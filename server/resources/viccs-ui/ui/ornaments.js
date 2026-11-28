@@ -54,12 +54,21 @@
         return svg;
     }
 
-    function applyHouseTheme(house) {
+    function normalizeHouseTheme(house) {
         const allowed = ['gryffindor', 'slytherin', 'ravenclaw', 'hufflepuff'];
         const normalized = String(house || '').trim().toLowerCase();
-        const theme = allowed.includes(normalized) ? normalized : 'gryffindor';
+        return allowed.includes(normalized) ? normalized : 'gryffindor';
+    }
+
+    function applyHouseTheme(house) {
+        const theme = normalizeHouseTheme(house);
         document.documentElement.setAttribute('data-house-theme', theme);
         return theme;
+    }
+
+    function getHouseEmblemUrl(house) {
+        const theme = normalizeHouseTheme(house);
+        return `fw://resources/viccs-ui/ui/assets/emblemas/${theme}.png`;
     }
 
     function houseEmblemUrl(house) {
@@ -72,6 +81,7 @@
         attachCorners: injectFrameCorners,
         createDivider,
         applyHouseTheme,
+        getHouseEmblemUrl,
         houseEmblemUrl,
     });
 })(window);

@@ -243,6 +243,32 @@ test('ticketBridge previewLinkCode checks without consuming, while consumeLinkCo
                 }],
             };
         }
+        if (method === 'GET' && url.includes('server_link_codes?code=eq.ACCIO-USED1111')) {
+            return {
+                ok: true,
+                json: async () => [{
+                    id: 'code-used',
+                    code: 'ACCIO-USED1111',
+                    discord_id: '149567984597466064',
+                    application_id: 'app-uuid-9',
+                    expires_at: '2099-01-01T00:00:00.000Z',
+                    used_at: '2026-11-28T00:10:00.000Z',
+                }],
+            };
+        }
+        if (method === 'GET' && url.includes('server_link_codes?code=eq.ACCIO-EXP1111')) {
+            return {
+                ok: true,
+                json: async () => [{
+                    id: 'code-exp',
+                    code: 'ACCIO-EXP1111',
+                    discord_id: '149567984597466064',
+                    application_id: 'app-uuid-9',
+                    expires_at: '2020-01-01T00:00:00.000Z',
+                    used_at: null,
+                }],
+            };
+        }
         if (method === 'PATCH' && url.includes('server_link_codes?code=eq.VICCS-AST-777')) {
             return {
                 ok: true,
@@ -281,6 +307,19 @@ test('ticketBridge previewLinkCode checks without consuming, while consumeLinkCo
             logger: { warn: () => {}, info: () => {} },
         });
 
+        const ticketTypo = await bridge.previewLinkCode(player, '#ACCIO-0001');
+        assert.equal(ticketTypo.ok, false);
+        assert.match(ticketTypo.reason, /Bilhete/i);
+        assert.equal(fetchLog.length, 0);
+
+        const usedRes = await bridge.previewLinkCode(player, 'ACCIO-USED1111');
+        assert.equal(usedRes.ok, false);
+        assert.match(usedRes.reason, /utilizado|substituído/i);
+
+        const expRes = await bridge.previewLinkCode(player, 'ACCIO-EXP1111');
+        assert.equal(expRes.ok, false);
+        assert.match(expRes.reason, /expirou/i);
+
         const preview = await bridge.previewLinkCode(player, 'viccs-ast-777');
         assert.equal(preview.ok, true);
         assert.equal(preview.code, 'VICCS-AST-777');
@@ -309,3 +348,44 @@ test('ticketBridge previewLinkCode checks without consuming, while consumeLinkCo
         global.fetch = prevFetch;
     }
 });
+
+test('ecosystemBridge dispatches viccs:sorting:completed webhook with destination + message payload', async () => {
+    const { createEcosystemBridge } = require('../server/ecosystemBridge');
+    const eventMap = new Map();
+    const webhookCalls = [];
+
+    const bridge = createEcosystemBridge({
+        core: {},
+        events: {
+            on: (name, fn) => eventMap.set(name, fn),
+            emit: () => {},
+        },
+        safeImport: (name) => (name === 'hmp-webhooks' ? {
+            send: (destination, message) => {
+                webhookCalls.push({ destination, message });
+                return true;
+            },
+        } : null),
+        auditApi: null,
+        ticketBridge: null,
+        config: {
+            featureToggles: { ecosystemWebhooks: true },
+            webhooks: { defaultDestination: 'discord', emitSortingWebhook: true },
+        },
+        logger: { debug: () => {}, warn: () => {}, info: () => {} },
+    });
+
+    bridge.registerListeners();
+    eventMap.get('viccs:sorting:completed')({
+        playerId: 3,
+        characterId: 7,
+        primaryHouse: 'ravenclaw',
+        hatstall: true,
+    });
+
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(webhookCalls.length, 1);
+    assert.equal(webhookCalls[0].destination, 'discord');
+    assert.match(webhookCalls[0].message.description, /Corvinal/);
+});
+

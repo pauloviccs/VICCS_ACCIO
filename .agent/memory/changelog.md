@@ -1,5 +1,24 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.0] — 2026-11-28
+
+### Webhooks Temáticos, Sincronia de Status, Seleção Canônica de Casa & Responsividade Web
+- **4 Webhooks Temáticos & Sincronia Supabase ↔ Servidor (`website/`, `viccs-characters`, `viccs-core`, `hmp-webhooks`, `scripts/migration_accio_rp.sql`):**
+  - Criada configuração centralizada no site ([`website/src/config/webhooks.json`](website/src/config/webhooks.json)) e no servidor (`server/data/hmp-webhooks.json` + `hmp-webhooks.example.json` + `viccs-characters` `config/default.json` / `server/data/viccs-characters.json`) cobrindo os canais **Pendente (Ministério da Magia)**, **Aprovado (Expresso de Hogwarts)**, **Reprovado (Ministério da Magia)** e **Chapéu Seletor (Salão Principal)**.
+  - Aplicada migration `add_application_status_webhook_tracking` no Supabase (`webhook_notified_status`, `webhook_notified_at` e RPCs atômicas `claim_application_webhook_dispatch`, `release_application_webhook_dispatch` e `list_pending_status_webhooks`) evitando envios duplicados entre site e servidor.
+  - Adicionados [`statusWebhookService.js`](server/resources/viccs-characters/server/statusWebhookService.js), migration `v5` em [`viccs-characters/server/database.js`](server/resources/viccs-characters/server/database.js) (`application_status`, `application_reviewed_by`, `application_reviewer_notes`, `application_status_updated_at`), polling periódico em `viccs:core:serverTick`, notificações `viccsUi.notify` in-game e comando administrativo `/fichastatus`.
+  - Corrigida assinatura de `sendWebhookSafe(destination, payload)` em [`viccs-core/server/ecosystemBridge.js`](server/resources/viccs-core/server/ecosystemBridge.js) e evitado disparo duplicado em `viccs:sorting:completed`.
+- **Chapéu Seletor Canônico & Sincronia Bidirecional de Casas (`viccs-sorting`, `viccs-characters`, `website/`):**
+  - Integrado `preferred_house` do portal web ao fluxo do Chapéu Seletor (`AWAITING_CHOICE`: jogador pode manter a preferência declarada no site ou aceitar o veredito do teste quando divergirem).
+  - Sincronização bidirecional entre `viccs:sorting:completed` / `hmp:houses:changed` e `character_applications.sorted_house` no Supabase + subscrições Realtime e [`houseResolution.ts`](website/src/lib/houseResolution.ts) no `website/`.
+  - Corrigida falha de inicialização `migration viccs-sorting:1 was modified after it was applied` em [`viccs-sorting/server/database.js`](server/resources/viccs-sorting/server/database.js), restaurando `version: 1` original e mantendo as colunas extras apenas na `version: 2`.
+- **Bilhete Único, Responsividade & Cantoneiras Fixas (`website/`):**
+  - Separado `#ACCIO-000X` (bilhete sequencial, [`ticketFormat.ts`](website/src/lib/ticketFormat.ts)) do código único in-game `ACCIO-XXXXXXXX` (`GameSyncCodeCard.tsx` + `issue_server_link_code`), corrigido overflow em modais responsivos e fixadas as 4 cantoneiras SVG em `<ArcaneFrame scrollable>` (`ArcaneOrnaments.tsx`).
+  - Website comitado e publicado em `accio_rp_website.git` (`8cb277c` -> `8a7d311`).
+- **Verificação:** `42/42` testes passando em `node --test` (`viccs-ui`, `viccs-core`, `viccs-characters`, `viccs-sorting`), `node --check` sem erros, JSONs válidos, `tsc -b && vite build` aprovado em `website/` e boot + sessão ao vivo validados em [`server/.agent/logs/9.log`](server/.agent/logs/9.log) (`34/34` resources iniciados, código `ACCIO-EA9B1EDD`, Chapéu Seletor -> `Hufflepuff`, sync Supabase e despacho `hmp-webhooks`).
+
+---
+
 ## [0.3.4] — 2026-11-27
 
 ### Sincronização Completa de Overview, Memória & Schema

@@ -29,6 +29,16 @@ function createDatabase({ mysql, logger }) {
                     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
             },
+            {
+                version: 2,
+                name: 'add preferred_house, suggested_house and player_choice columns',
+                statements: [
+                    `ALTER TABLE viccs_sorting_sessions
+                        ADD COLUMN IF NOT EXISTS preferred_house CHAR(1) NULL AFTER is_hatstall,
+                        ADD COLUMN IF NOT EXISTS suggested_house CHAR(1) NULL AFTER preferred_house,
+                        ADD COLUMN IF NOT EXISTS player_choice VARCHAR(24) NULL AFTER suggested_house`,
+                ],
+            },
         ]);
 
         migrated = true;
@@ -45,6 +55,9 @@ function createDatabase({ mysql, logger }) {
             currentIndex: Number(row.current_index),
             scores: JSON.parse(row.scores_json || '{"G":0,"R":0,"H":0,"S":0}'),
             isHatstallTriggered: Boolean(row.is_hatstall),
+            preferredHouse: row.preferred_house || null,
+            suggestedHouse: row.suggested_house || null,
+            playerChoice: row.player_choice || null,
             primaryHouse: row.primary_house || null,
             secondaryHouse: row.secondary_house || null,
             scoreDiff: row.score_diff !== null && row.score_diff !== undefined ? Number(row.score_diff) : null,
@@ -63,8 +76,8 @@ function createDatabase({ mysql, logger }) {
     async function saveSession(session) {
         await mysql.query(
             `INSERT INTO viccs_sorting_sessions
-                (character_id, status, question_ids_json, option_tokens_json, current_index, scores_json, is_hatstall, primary_house, secondary_house, score_diff, completed_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (character_id, status, question_ids_json, option_tokens_json, current_index, scores_json, is_hatstall, preferred_house, suggested_house, player_choice, primary_house, secondary_house, score_diff, completed_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE
                 status = VALUES(status),
                 question_ids_json = VALUES(question_ids_json),
@@ -72,6 +85,9 @@ function createDatabase({ mysql, logger }) {
                 current_index = VALUES(current_index),
                 scores_json = VALUES(scores_json),
                 is_hatstall = VALUES(is_hatstall),
+                preferred_house = VALUES(preferred_house),
+                suggested_house = VALUES(suggested_house),
+                player_choice = VALUES(player_choice),
                 primary_house = VALUES(primary_house),
                 secondary_house = VALUES(secondary_house),
                 score_diff = VALUES(score_diff),
@@ -84,6 +100,9 @@ function createDatabase({ mysql, logger }) {
                 Number(session.currentIndex) || 0,
                 JSON.stringify(session.scores || { G: 0, R: 0, H: 0, S: 0 }),
                 session.isHatstallTriggered ? 1 : 0,
+                session.preferredHouse || null,
+                session.suggestedHouse || null,
+                session.playerChoice || null,
                 session.primaryHouse || null,
                 session.secondaryHouse || null,
                 session.scoreDiff !== undefined ? session.scoreDiff : null,

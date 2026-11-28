@@ -8,6 +8,35 @@
 const crypto = require('crypto');
 
 const HOUSE_KEYS = ['G', 'R', 'H', 'S'];
+const SLUG_TO_KEY = Object.freeze({
+    gryffindor: 'G',
+    ravenclaw: 'R',
+    hufflepuff: 'H',
+    slytherin: 'S',
+});
+
+/**
+ * Converte slug ('gryffindor'...) ou chave ('G'...) para a chave canônica 'G'|'R'|'H'|'S'.
+ * @param {string|null|undefined} rawHouse
+ * @param {Record<string, { slug?: string }>|null} [housesMeta]
+ * @returns {'G'|'R'|'H'|'S'|null}
+ */
+function resolveHouseKey(rawHouse, housesMeta = null) {
+    if (!rawHouse) return null;
+    const clean = String(rawHouse).trim();
+    const upper = clean.toUpperCase();
+    if (HOUSE_KEYS.includes(upper)) return upper;
+
+    const lower = clean.toLowerCase();
+    if (housesMeta && typeof housesMeta === 'object') {
+        for (const key of HOUSE_KEYS) {
+            if (String(housesMeta[key]?.slug || '').trim().toLowerCase() === lower) {
+                return key;
+            }
+        }
+    }
+    return SLUG_TO_KEY[lower] || null;
+}
 
 /**
  * Embaralhamento Fisher-Yates sem viés estatístico.
@@ -56,6 +85,8 @@ function startCeremonySession({
     characterId,
     questionBank,
     questionsPerSession = 8,
+    preferredHouse = null,
+    housesMeta = null,
     rng = Math.random,
     tokenGen = defaultTokenGenerator,
 }) {
@@ -66,6 +97,7 @@ function startCeremonySession({
     const picked = shuffleArray(questionBank, rng).slice(0, questionsPerSession);
     const questionIds = picked.map((q) => q.id);
     const firstTokens = buildQuestionTokens(picked[0], rng, tokenGen);
+    const normalizedPreferredKey = resolveHouseKey(preferredHouse, housesMeta);
 
     return {
         characterId: Number(characterId),
@@ -75,6 +107,9 @@ function startCeremonySession({
         currentOptions: firstTokens,
         scores: emptyScores(),
         isHatstallTriggered: false,
+        preferredHouse: normalizedPreferredKey,
+        suggestedHouse: null,
+        playerChoice: null,
         primaryHouse: null,
         secondaryHouse: null,
         scoreDiff: null,
@@ -165,15 +200,95 @@ function submitAnswer({
         };
     }
 
+    const preferredKey = resolveHouseKey(session.preferredHouse);
+    if (preferredKey && preferredKey !== first.key) {
+        return {
+            ...session,
+            status: 'AWAITING_CHOICE',
+            currentIndex: nextIndex,
+            currentOptions: [],
+            scores: nextScores,
+            preferredHouse: preferredKey,
+            suggestedHouse: first.key,
+            playerChoice: null,
+            primaryHouse: null,
+            secondaryHouse: second.key,
+            scoreDiff: diff,
+        };
+    }
+
     return {
         ...session,
         status: 'DELIBERATING',
         currentIndex: nextIndex,
         currentOptions: [],
         scores: nextScores,
+        preferredHouse: preferredKey || null,
+        suggestedHouse: first.key,
+        playerChoice: preferredKey && preferredKey === first.key ? 'MATCHED' : 'QUIZ',
         primaryHouse: first.key,
         secondaryHouse: second.key,
         scoreDiff: diff,
+    };
+}
+
+/**
+ * Registra a decisão canônica do aluno quando há divergência entre o resultado do teste e a escolha do portal.
+ */
+function submitFinalChoice({ session, choice, preferredHouseOverride = null, housesMeta = null }) {
+    if (!session || session.status !== 'AWAITING_CHOICE') {
+        throw new Error('Sessão do Chapéu Seletor não está aguardando decisão final');
+    }
+
+    const normalizedChoice = String(choice || '').trim().toUpperCase();
+    const suggestedKey = resolveHouseKey(session.suggestedHouse, housesMeta);
+    const preferredKey = resolveHouseKey(preferredHouseOverride || session.preferredHouse, housesMeta);
+
+    if (normalizedChoice === 'WEBSITE') {
+        if (!preferredKey) {
+            throw new TypeError('Nenhuma casa pré-selecionada do portal disponível nesta sessão');
+        }
+        const secondaryKey = suggestedKey && suggestedKey !== preferredKey
+            ? suggestedKey
+            : resolveHouseKey(session.secondaryHouse, housesMeta);
+
+        return {
+            ...session,
+            status: 'DELIBERATING',
+            preferredHouse: preferredKey,
+            suggestedHouse: suggestedKey,
+            playerChoice: 'WEBSITE',
+            primaryHouse: preferredKey,
+            secondaryHouse: secondaryKey,
+        };
+    }
+
+    if (normalizedChoice === 'QUIZ') {
+        if (!suggestedKey) {
+            throw new TypeError('Resultado do questionário indisponível nesta sessão');
+        }
+        return {
+            ...session,
+            status: 'DELIBERATING',
+            preferredHouse: preferredKey,
+            suggestedHouse: suggestedKey,
+            playerChoice: 'QUIZ',
+            primaryHouse: suggestedKey,
+            secondaryHouse: resolveHouseKey(session.secondaryHouse, housesMeta),
+        };
+    }
+
+    throw new TypeError('Escolha final inválida (use QUIZ ou WEBSITE)');
+}
+
+function buildSafeHouseSummary(key, housesMeta, extra = {}) {
+    const meta = key ? housesMeta?.[key] : null;
+    if (!meta) return null;
+    return {
+        slug: meta.slug,
+        name: meta.name,
+        motto: meta.motto,
+        ...extra,
     };
 }
 
@@ -183,12 +298,49 @@ function submitAnswer({
 function buildClientPrompt({ session, questionBank, hatstallQuestion, housesMeta, whispers = [] }) {
     if (!session) return null;
 
+    const preferredKey = resolveHouseKey(session.preferredHouse, housesMeta);
+    const suggestedKey = resolveHouseKey(session.suggestedHouse || session.primaryHouse, housesMeta);
+    const preferredSummary = buildSafeHouseSummary(preferredKey, housesMeta);
+
+    if (session.status === 'AWAITING_CHOICE') {
+        const suggestedSummary = buildSafeHouseSummary(suggestedKey, housesMeta, { choice: 'QUIZ' });
+        const websiteChoiceSummary = buildSafeHouseSummary(preferredKey, housesMeta, { choice: 'WEBSITE' });
+        return {
+            status: 'AWAITING_CHOICE',
+            isHatstall: Boolean(session.isHatstallTriggered),
+            preferredHouse: preferredSummary,
+            choicePrompt: {
+                suggestedHouse: suggestedSummary,
+                preferredHouse: websiteChoiceSummary,
+            },
+        };
+    }
+
     if (session.status === 'COMPLETED' || session.status === 'DELIBERATING') {
         const primaryMeta = housesMeta?.[session.primaryHouse] || null;
         const secondaryMeta = housesMeta?.[session.secondaryHouse] || null;
+        const suggestedMeta = suggestedKey ? housesMeta?.[suggestedKey] || null : null;
+        const overrodeQuiz = Boolean(
+            session.playerChoice === 'WEBSITE'
+            && preferredKey
+            && suggestedKey
+            && preferredKey !== suggestedKey
+        );
+        const matchedPreference = Boolean(
+            preferredKey
+            && session.primaryHouse
+            && preferredKey === session.primaryHouse
+            && (session.playerChoice === 'MATCHED' || suggestedKey === preferredKey)
+        );
+
         return {
             status: session.status,
             isHatstall: Boolean(session.isHatstallTriggered),
+            preferredHouse: preferredSummary,
+            suggestedHouseName: suggestedMeta?.name || null,
+            matchedPreference,
+            overrodeQuiz,
+            playerChoice: session.playerChoice || null,
             secondaryHouseName: secondaryMeta?.name || null,
             result: session.status === 'COMPLETED' && primaryMeta
                 ? {
@@ -210,6 +362,7 @@ function buildClientPrompt({ session, questionBank, hatstallQuestion, housesMeta
         step: session.currentIndex + 1,
         totalSteps: session.questionIds.length,
         isHatstall: Boolean(session.isHatstallTriggered),
+        preferredHouse: preferredSummary,
         whisper: whispers.length ? whispers[session.currentIndex % whispers.length] : 'Hmm... interessante...',
         question: {
             category: q?.category || '',
@@ -224,10 +377,12 @@ function buildClientPrompt({ session, questionBank, hatstallQuestion, housesMeta
 
 module.exports = {
     HOUSE_KEYS,
+    resolveHouseKey,
     shuffleArray,
     startCeremonySession,
     rankScores,
     submitAnswer,
+    submitFinalChoice,
     buildClientPrompt,
 };
 

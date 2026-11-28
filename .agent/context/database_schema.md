@@ -14,6 +14,7 @@ Usado pelos resources do servidor para persistir dados de gameplay no schema `ho
 #### Tabelas Ativas Criadas Automaticamente (37 tabelas, 17 migrations)
 
 Gerenciadas por `hmp_schema_migrations` sem importação manual de DDL:
+
 - **Core (`hmp-core`):** `hmp_accounts`, `hmp_account_identities`, `hmp_account_groups`, `hmp_account_metadata`, `hmp_characters`, `hmp_character_groups`, `hmp_character_metadata`
 - **Casas (`hmp-houses`):** `hmp_house_memberships`, `hmp_house_membership_audit`, `hmp_house_standings`, `hmp_house_point_transactions`
 - **Inventário & Bestas (`hmp-inventory`, `hmp-beasts`):** `hmp_inventory_items`, `hmp_inventory_containers`, `hmp_inventory_native`, `hmp_beast_bags`
@@ -24,11 +25,12 @@ Gerenciadas por `hmp_schema_migrations` sem importação manual de DDL:
 #### Tabelas VICCS Fase 2 Ativas (5 tabelas via `MySQL.migrate`)
 
 Criadas automaticamente pelos resources autorais no boot do servidor:
+
 - **`viccs-core`:**
   - `viccs_audit` (`id`, `resource`, `action`, `actor_character_id`, `actor_name`, `target_character_id`, `reason`, `before_json`, `after_json`, `created_at`)
   - `viccs_era_state` (`id`, `era_id`, `academic_year`, `headmaster`, `term`, `updated_at`)
 - **`viccs-characters`:**
-  - `viccs_character_profiles` (`character_id` PK, `supabase_application_id` UNIQUE via `idx_viccs_profiles_app_unique`, `discord_id`, `full_name`, `birth_date`, `birth_place`, `blood_status`, `dormitory` [v4], `preferred_house` [v4], `academic_year`, `patronus`, `character_backstory` [MEDIUMTEXT v4 — integral], `word_count` [v4], `house`, `secondary_house`, `hatstall`, `sorted_at`, `intro_completed`, `robes_house` [v3], `robes_applied` [v3], `created_at`, `updated_at`)
+  - `viccs_character_profiles` (`character_id` PK, `supabase_application_id` UNIQUE via `idx_viccs_profiles_app_unique`, `discord_id`, `full_name`, `birth_date`, `birth_place`, `blood_status`, `dormitory` [v4], `preferred_house` [v4], `academic_year`, `patronus`, `character_backstory` [MEDIUMTEXT v4 — integral], `word_count` [v4], `house`, `secondary_house`, `hatstall`, `sorted_at`, `application_status` [v5], `application_reviewed_by` [v5], `application_reviewer_notes` [v5], `application_status_updated_at` [v5], `intro_completed`, `robes_house` [v3], `robes_applied` [v3], `created_at`, `updated_at`)
   - `viccs_character_wands` (`character_id` PK, `wood`, `core`, `length`, `flexibility`, `handle_id`, `chosen_at`, `updated_at`)
 - **`viccs-sorting`:**
   - `viccs_sorting_sessions` (`character_id` PK, `status`, `question_ids_json`, `option_tokens_json`, `current_index`, `scores_json`, `is_hatstall`, `primary_house`, `secondary_house`, `score_diff`, `started_at`, `completed_at`, `updated_at`)
@@ -78,6 +80,7 @@ Usado pela plataforma web para pré-registro de pioneiros, admissão ministerial
 -- 1. Candidaturas de Whitelist & Criação de Personagem
 CREATE TABLE public.character_applications (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    registration_number BIGINT NOT NULL UNIQUE, -- Sequencial automático (#ACCIO-0001, #ACCIO-0002...)
     created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
     discord_id TEXT NOT NULL,
@@ -108,8 +111,12 @@ CREATE TABLE public.character_applications (
     secondary_house TEXT,
     is_hatstall BOOLEAN NOT NULL DEFAULT false,
     sorted_at TIMESTAMPTZ,
-    game_character_id BIGINT
+    game_character_id BIGINT,
+    webhook_notified_status TEXT,     -- Deduplicação atômica de webhooks Discord
+    webhook_notified_at TIMESTAMPTZ
 );
+-- RPCs de Webhook/Sincronia:
+-- claim_application_webhook_dispatch(UUID, TEXT), release_application_webhook_dispatch(UUID, TEXT, TEXT), list_pending_status_webhooks(INTEGER)
 
 -- Índices ativos:
 -- idx_character_applications_discord_id (discord_id)
@@ -127,6 +134,7 @@ CREATE TABLE public.accio_settings (
 -- 3. Controle de Acesso Baseado em Cargos (RBAC)
 CREATE TABLE public.user_roles (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    registration_number BIGINT NOT NULL UNIQUE, -- Sequencial automático (#ACCIO-0001, #ACCIO-0002...)
     created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
     discord_id TEXT NOT NULL UNIQUE,
@@ -157,17 +165,17 @@ CREATE TABLE public.server_link_codes (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 -- RLS ativado sem políticas para anon/authenticated (acesso exclusivo via service_role).
--- RPC autenticada: public.issue_server_link_code(p_application_id UUID DEFAULT NULL) (SECURITY DEFINER, 30 min de validade).
+-- RPC autenticada: public.issue_server_link_code(p_application_id UUID DEFAULT NULL, p_force_new BOOLEAN DEFAULT false) (SECURITY DEFINER, 30 min de validade, reutiliza código ativo enquanto restar >5 min).
 ```
 
 #### Storage Buckets (Supabase Storage)
 
-* **`character_sheets`** (Público, limite de 10 MB, tipos permitidos: `application/pdf`): Armazena as fichas de matrícula geradas em PDF estilo pergaminho envelhecido, permitindo download tanto pelos alunos quanto pela moderação.
+- **`character_sheets`** (Público, limite de 10 MB, tipos permitidos: `application/pdf`): Armazena as fichas de matrícula geradas em PDF estilo pergaminho envelhecido, permitindo download tanto pelos alunos quanto pela moderação.
 
 #### Segurança (RLS) & Publicações Realtime
 
-* **RLS Ativo:** Políticas configuradas para leitura pública de contadores e submissão segura de candidaturas.
-* **Publicação `supabase_realtime`:** Ativa para `accio_settings`, `user_roles` e `character_applications`, garantindo atualização instantânea via WebSockets para todos os clientes conectados quando um admin ajusta o cronômetro ou altera um status.
+- **RLS Ativo:** Políticas configuradas para leitura pública de contadores e submissão segura de candidaturas.
+- **Publicação `supabase_realtime`:** Ativa para `accio_settings`, `user_roles` e `character_applications`, garantindo atualização instantânea via WebSockets para todos os clientes conectados quando um admin ajusta o cronômetro ou altera um status.
 
 ## Convenções
 

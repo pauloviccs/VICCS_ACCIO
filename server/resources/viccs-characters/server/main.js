@@ -93,6 +93,8 @@ const syncApi = Object.freeze({
         config.houseRobes?.outfitItemId || 'Outfit_001_Basic',
         config.houseRobes?.backItemId || 'Back_001_Basic',
     ],
+    syncStatusesNow: (source = 'api') => handlers.syncApplicationStatusesAndWebhooks({ source }),
+    updateApplicationStatus: (params) => handlers.setApplicationStatusByAdmin(params),
 });
 
 Exports.register('profiles', profilesApi);
@@ -109,7 +111,15 @@ ViccsCore.registry.register(RESOURCE_NAME, {
 });
 
 handlers.registerEvents();
-registerCommands({ hmp: Hmp, handlers, config, events: Events, logger });
+registerCommands({
+    hmp: Hmp,
+    core: Core,
+    viccsCore: ViccsCore,
+    handlers,
+    config,
+    events: Events,
+    logger,
+});
 
 Events.on('resourceStop', (name) => {
     if (!name || name === RESOURCE_NAME) {

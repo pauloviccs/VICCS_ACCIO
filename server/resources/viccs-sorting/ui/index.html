@@ -21,9 +21,20 @@
             </header>
 
             <div id="quiz-stage" class="stage">
+                <div id="preferred-hint" class="preferred-hint hidden">
+                    <img id="preferred-hint-emblem" class="preferred-hint-emblem" alt="" />
+                    <span id="preferred-hint-text"></span>
+                </div>
                 <p id="question-category" class="question-cat"></p>
                 <p id="question-text" class="question-text"></p>
                 <div id="options-list" class="options-list"></div>
+            </div>
+
+            <div id="choice-stage" class="stage hidden">
+                <p class="question-cat">Decisão Canônica · A Vontade do Bruxo</p>
+                <p id="choice-intro" class="question-text"></p>
+                <div id="choice-options" class="choice-grid"></div>
+                <p class="choice-footnote">O Chapéu Seletor sempre considera a decisão de quem o veste. Pressione <strong>[1]</strong> ou <strong>[2]</strong> ou clique em uma Casa.</p>
             </div>
 
             <div id="deliberation-stage" class="stage stage-center hidden">
@@ -45,6 +56,7 @@
                 <h2 id="result-house" class="result-house"></h2>
                 <p id="result-motto" class="result-motto"></p>
                 <div id="result-letters" class="result-letters"></div>
+                <p id="result-origin-note" class="result-origin-note hidden"></p>
                 <p id="result-robes-note" class="result-robes-note hidden"></p>
                 <div class="result-controls-guide">
                     <span><strong>[ESC]</strong> Abrir Livro do Jogador</span>

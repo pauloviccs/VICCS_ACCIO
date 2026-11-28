@@ -37,7 +37,22 @@ CREATE TABLE IF NOT EXISTS public.character_applications (
     pdf_url TEXT
 );
 
--- Colunas de sincronia bidirecional Jogo <-> Site (Fase 2) & Dormitório
+-- Colunas de sincronia bidirecional Jogo <-> Site (Fase 2), Número do Bilhete Único & Dormitório
+CREATE SEQUENCE IF NOT EXISTS public.character_applications_registration_number_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER TABLE public.character_applications ADD COLUMN IF NOT EXISTS registration_number BIGINT;
+ALTER TABLE public.character_applications
+    ALTER COLUMN registration_number SET DEFAULT nextval('public.character_applications_registration_number_seq');
+ALTER SEQUENCE public.character_applications_registration_number_seq
+    OWNED BY public.character_applications.registration_number;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_character_applications_registration_number
+    ON public.character_applications (registration_number);
+
 ALTER TABLE public.character_applications ADD COLUMN IF NOT EXISTS dormitory TEXT NOT NULL DEFAULT 'wizard';
 ALTER TABLE public.character_applications ADD COLUMN IF NOT EXISTS sorted_house TEXT;
 ALTER TABLE public.character_applications ADD COLUMN IF NOT EXISTS secondary_house TEXT;
@@ -201,11 +216,15 @@ ALTER TABLE public.server_link_codes ENABLE ROW LEVEL SECURITY;
 -- Nota: Nenhuma política SELECT/INSERT/UPDATE para anon ou authenticated.
 -- Apenas a service_role do servidor consulta/consome tickets e códigos.
 
--- Remover assinatura antiga sem parâmetros para evitar ambiguidade RPC no PostgREST
+-- Remover assinaturas antigas para evitar ambiguidade RPC no PostgREST
 DROP FUNCTION IF EXISTS public.issue_server_link_code();
+DROP FUNCTION IF EXISTS public.issue_server_link_code(UUID);
 
--- RPC autenticada para gerar código único de vínculo/criação por ficha (ex.: ACCIO-A1B2C3D4)
-CREATE OR REPLACE FUNCTION public.issue_server_link_code(p_application_id UUID DEFAULT NULL)
+-- RPC autenticada para gerar (ou reutilizar se ainda ativo) código único de criação por ficha (ex.: ACCIO-A1B2C3D4)
+CREATE OR REPLACE FUNCTION public.issue_server_link_code(
+    p_application_id UUID DEFAULT NULL,
+    p_force_new BOOLEAN DEFAULT false
+)
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -273,6 +292,30 @@ BEGIN
         RAISE EXCEPTION 'Esta ficha já está vinculada a um personagem criado no jogo (#%). Crie uma nova ficha no portal para outro personagem.', v_game_char_id USING ERRCODE = '23505';
     END IF;
 
+    IF NOT COALESCE(p_force_new, false) THEN
+        SELECT code, expires_at
+        INTO v_code, v_expires_at
+        FROM public.server_link_codes
+        WHERE discord_id = v_discord_id
+          AND application_id = v_app_id
+          AND used_at IS NULL
+          AND expires_at > NOW() + INTERVAL '5 minutes'
+        ORDER BY created_at DESC
+        LIMIT 1;
+
+        IF v_code IS NOT NULL THEN
+            RETURN jsonb_build_object(
+                'code', v_code,
+                'expires_at', v_expires_at,
+                'application_id', v_app_id,
+                'application_status', v_app_status,
+                'character_name', v_char_name,
+                'preferred_house', v_house,
+                'dormitory', v_dormitory
+            );
+        END IF;
+    END IF;
+
     UPDATE public.server_link_codes
     SET used_at = NOW()
     WHERE discord_id = v_discord_id
@@ -297,5 +340,204 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.issue_server_link_code(UUID) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.issue_server_link_code(UUID) TO authenticated;
+REVOKE ALL ON FUNCTION public.issue_server_link_code(UUID, BOOLEAN) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.issue_server_link_code(UUID, BOOLEAN) TO authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 9. RASTREIO ATÔMICO DE WEBHOOKS DE STATUS (PENDING / APPROVED / REJECTED)
+-- ---------------------------------------------------------------------------
+ALTER TABLE public.character_applications
+    ADD COLUMN IF NOT EXISTS webhook_notified_status TEXT NULL,
+    ADD COLUMN IF NOT EXISTS webhook_notified_at TIMESTAMPTZ NULL;
+
+CREATE OR REPLACE FUNCTION public.claim_application_webhook_dispatch(
+    p_application_id UUID,
+    p_expected_status TEXT DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_app public.character_applications%ROWTYPE;
+    v_prev_notified TEXT;
+    v_backstory_excerpt TEXT;
+BEGIN
+    SELECT *
+    INTO v_app
+    FROM public.character_applications
+    WHERE id = p_application_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('claimed', false, 'reason', 'not_found');
+    END IF;
+
+    IF v_app.status NOT IN ('pending', 'approved', 'rejected') THEN
+        RETURN jsonb_build_object('claimed', false, 'reason', 'unsupported_status', 'status', v_app.status);
+    END IF;
+
+    IF p_expected_status IS NOT NULL AND v_app.status IS DISTINCT FROM p_expected_status THEN
+        RETURN jsonb_build_object('claimed', false, 'reason', 'status_mismatch', 'status', v_app.status);
+    END IF;
+
+    IF v_app.webhook_notified_status IS NOT DISTINCT FROM v_app.status THEN
+        RETURN jsonb_build_object('claimed', false, 'reason', 'already_notified', 'status', v_app.status);
+    END IF;
+
+    v_prev_notified := v_app.webhook_notified_status;
+
+    UPDATE public.character_applications
+    SET
+        webhook_notified_status = v_app.status,
+        webhook_notified_at = timezone('utc'::text, now())
+    WHERE id = v_app.id
+    RETURNING * INTO v_app;
+
+    v_backstory_excerpt := CASE
+        WHEN length(COALESCE(v_app.character_backstory, '')) > 500
+            THEN left(v_app.character_backstory, 500)
+        ELSE COALESCE(v_app.character_backstory, '')
+    END;
+
+    RETURN jsonb_build_object(
+        'claimed', true,
+        'previous_status', v_prev_notified,
+        'status', v_app.status,
+        'application', jsonb_build_object(
+            'id', v_app.id,
+            'registration_number', v_app.registration_number,
+            'discord_id', v_app.discord_id,
+            'discord_username', v_app.discord_username,
+            'discord_avatar', v_app.discord_avatar,
+            'first_name', v_app.first_name,
+            'last_name', v_app.last_name,
+            'birth_date', v_app.birth_date,
+            'birth_place', v_app.birth_place,
+            'blood_status', v_app.blood_status,
+            'dormitory', v_app.dormitory,
+            'preferred_house', v_app.preferred_house,
+            'sorted_house', v_app.sorted_house,
+            'wand_wood', v_app.wand_wood,
+            'wand_core', v_app.wand_core,
+            'wand_length', v_app.wand_length,
+            'wand_flexibility', v_app.wand_flexibility,
+            'wand_handle', v_app.wand_handle,
+            'patronus', v_app.patronus,
+            'word_count', v_app.word_count,
+            'backstory_excerpt', v_backstory_excerpt,
+            'status', v_app.status,
+            'reviewer_notes', v_app.reviewer_notes,
+            'reviewed_by', v_app.reviewed_by,
+            'game_character_id', v_app.game_character_id,
+            'created_at', v_app.created_at,
+            'updated_at', v_app.updated_at
+        )
+    );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.release_application_webhook_dispatch(
+    p_application_id UUID,
+    p_failed_status TEXT,
+    p_restore_status TEXT DEFAULT NULL
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    UPDATE public.character_applications
+    SET
+        webhook_notified_status = p_restore_status,
+        webhook_notified_at = CASE WHEN p_restore_status IS NULL THEN NULL ELSE webhook_notified_at END
+    WHERE id = p_application_id
+      AND webhook_notified_status = p_failed_status;
+
+    RETURN FOUND;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.list_pending_status_webhooks(
+    p_limit INTEGER DEFAULT 25
+)
+RETURNS TABLE (
+    id UUID,
+    registration_number BIGINT,
+    discord_id TEXT,
+    discord_username TEXT,
+    discord_avatar TEXT,
+    first_name TEXT,
+    last_name TEXT,
+    birth_date TEXT,
+    birth_place TEXT,
+    blood_status TEXT,
+    dormitory TEXT,
+    preferred_house TEXT,
+    sorted_house TEXT,
+    wand_wood TEXT,
+    wand_core TEXT,
+    wand_length TEXT,
+    wand_flexibility TEXT,
+    wand_handle TEXT,
+    patronus TEXT,
+    word_count INTEGER,
+    backstory_excerpt TEXT,
+    status TEXT,
+    webhook_notified_status TEXT,
+    reviewer_notes TEXT,
+    reviewed_by TEXT,
+    game_character_id BIGINT,
+    created_at TIMESTAMPTZ,
+    updated_at TIMESTAMPTZ
+)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT
+        ca.id,
+        ca.registration_number,
+        ca.discord_id,
+        ca.discord_username,
+        ca.discord_avatar,
+        ca.first_name,
+        ca.last_name,
+        ca.birth_date,
+        ca.birth_place,
+        ca.blood_status,
+        ca.dormitory,
+        ca.preferred_house,
+        ca.sorted_house,
+        ca.wand_wood,
+        ca.wand_core,
+        ca.wand_length,
+        ca.wand_flexibility,
+        ca.wand_handle,
+        ca.patronus,
+        ca.word_count,
+        left(COALESCE(ca.character_backstory, ''), 500) AS backstory_excerpt,
+        ca.status,
+        ca.webhook_notified_status,
+        ca.reviewer_notes,
+        ca.reviewed_by,
+        ca.game_character_id,
+        ca.created_at,
+        ca.updated_at
+    FROM public.character_applications ca
+    WHERE ca.status IN ('pending', 'approved', 'rejected')
+      AND ca.webhook_notified_status IS DISTINCT FROM ca.status
+    ORDER BY ca.updated_at ASC NULLS LAST, ca.created_at ASC
+    LIMIT GREATEST(1, LEAST(COALESCE(p_limit, 25), 100));
+$$;
+
+REVOKE ALL ON FUNCTION public.claim_application_webhook_dispatch(UUID, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.claim_application_webhook_dispatch(UUID, TEXT) TO anon, authenticated, service_role;
+
+REVOKE ALL ON FUNCTION public.release_application_webhook_dispatch(UUID, TEXT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.release_application_webhook_dispatch(UUID, TEXT, TEXT) TO anon, authenticated, service_role;
+
+REVOKE ALL ON FUNCTION public.list_pending_status_webhooks(INTEGER) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.list_pending_status_webhooks(INTEGER) TO service_role;

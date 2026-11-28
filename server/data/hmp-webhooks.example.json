@@ -1,0 +1,88 @@
+{
+  "$description": "Template de configuração dos webhooks do servidor. Copie para server/data/hmp-webhooks.json e preencha url ou defina as variáveis de ambiente.",
+  "enabled": false,
+  "destinations": {
+    "application_approved": {
+      "enabled": true,
+      "provider": "discord",
+      "url": "",
+      "urlEnv": "HMP_WEBHOOKS_APPROVED_URL",
+      "username": "Expresso de Hogwarts",
+      "avatarUrl": "https://btxwhsbccfwhajrmopzm.supabase.co/storage/v1/object/public/assets/logohigh.jpg",
+      "minIntervalMs": 1200,
+      "queueLimit": 50,
+      "maxAttempts": 4,
+      "retryBaseMs": 1000,
+      "requestTimeoutMs": 10000
+    },
+    "application_rejected": {
+      "enabled": true,
+      "provider": "discord",
+      "url": "",
+      "urlEnv": "HMP_WEBHOOKS_REJECTED_URL",
+      "username": "Ministério da Magia",
+      "avatarUrl": "https://btxwhsbccfwhajrmopzm.supabase.co/storage/v1/object/public/assets/logohigh.jpg",
+      "minIntervalMs": 1200,
+      "queueLimit": 50,
+      "maxAttempts": 4,
+      "retryBaseMs": 1000,
+      "requestTimeoutMs": 10000
+    },
+    "application_pending": {
+      "enabled": true,
+      "provider": "discord",
+      "url": "",
+      "urlEnv": "HMP_WEBHOOKS_PENDING_URL",
+      "username": "Ministério da Magia",
+      "avatarUrl": "https://btxwhsbccfwhajrmopzm.supabase.co/storage/v1/object/public/assets/logohigh.jpg",
+      "minIntervalMs": 1200,
+      "queueLimit": 50,
+      "maxAttempts": 4,
+      "retryBaseMs": 1000,
+      "requestTimeoutMs": 10000
+    },
+    "sorting_hat": {
+      "enabled": true,
+      "provider": "discord",
+      "url": "",
+      "urlEnv": "HMP_WEBHOOKS_SORTING_URL",
+      "username": "Chapéu Seletor",
+      "avatarUrl": "https://btxwhsbccfwhajrmopzm.supabase.co/storage/v1/object/public/assets/logohigh.jpg",
+      "minIntervalMs": 1200,
+      "queueLimit": 50,
+      "maxAttempts": 4,
+      "retryBaseMs": 1000,
+      "requestTimeoutMs": 10000
+    },
+    "discord": {
+      "enabled": false,
+      "provider": "discord",
+      "urlEnv": "HMP_WEBHOOKS_DISCORD_URL",
+      "username": "Hogwarts MP",
+      "avatarUrl": "",
+      "minIntervalMs": 1500,
+      "queueLimit": 40,
+      "maxAttempts": 4,
+      "retryBaseMs": 1000,
+      "requestTimeoutMs": 10000
+    }
+  },
+  "routes": {
+    "gauntlet": {
+      "enabled": true,
+      "destination": "discord",
+      "only": []
+    },
+    "activities": {
+      "enabled": true,
+      "destination": "discord",
+      "only": ["duel:standard"]
+    },
+    "spells": {
+      "enabled": true,
+      "destination": "discord",
+      "only": ["AvadaKedavra", "Crucio", "Imperio"]
+    }
+  }
+}
+

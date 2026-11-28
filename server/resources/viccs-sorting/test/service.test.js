@@ -11,8 +11,10 @@ const assert = require('node:assert/strict');
 const defaultConfig = require('../config/default.json');
 const {
     shuffleArray,
+    resolveHouseKey,
     startCeremonySession,
     submitAnswer,
+    submitFinalChoice,
     buildClientPrompt,
 } = require('../server/service');
 
@@ -226,5 +228,233 @@ test('viccs-sorting auto-teleports unsorted player to FT_HW_GreatHall and opens 
     } finally {
         global.PlayerManager = prevPlayerManager;
     }
+});
+
+test('viccs-sorting integrates website preferred_house via AWAITING_CHOICE when quiz result differs and respects student choice', () => {
+    // Cria banco que sempre leva para Sonserina ('S')
+    const slythBank = Array.from({ length: 8 }, (_, idx) => ({
+        id: `qs_${idx}`,
+        category: 'Ambição',
+        text: `Dilema ${idx}`,
+        options: [
+            { text: 'Busco poder', weights: { S: 3.0, R: 0.1, G: 0.0, H: 0.0 } },
+            { text: 'Busco poder 2', weights: { S: 3.0, R: 0.1, G: 0.0, H: 0.0 } },
+            { text: 'Busco poder 3', weights: { S: 3.0, R: 0.1, G: 0.0, H: 0.0 } },
+            { text: 'Busco poder 4', weights: { S: 3.0, R: 0.1, G: 0.0, H: 0.0 } },
+        ],
+    }));
+
+    // Jogador escolheu Grifinória previamente no website
+    let session = startCeremonySession({
+        characterId: 7,
+        questionBank: slythBank,
+        questionsPerSession: 8,
+        preferredHouse: 'gryffindor',
+        housesMeta: defaultConfig.houses,
+    });
+    assert.equal(resolveHouseKey('gryffindor', defaultConfig.houses), 'G');
+    assert.equal(session.preferredHouse, 'G');
+
+    const firstPrompt = buildClientPrompt({
+        session,
+        questionBank: slythBank,
+        hatstallQuestion: defaultConfig.hatstallQuestion,
+        housesMeta: defaultConfig.houses,
+        whispers: defaultConfig.whispers,
+    });
+    assert.equal(firstPrompt.preferredHouse.slug, 'gryffindor');
+    assert.equal(firstPrompt.preferredHouse.name, 'Grifinória');
+
+    for (let i = 0; i < 8; i++) {
+        session = submitAnswer({
+            session,
+            token: session.currentOptions[0].token,
+            questionBank: slythBank,
+            hatstallQuestion: defaultConfig.hatstallQuestion,
+            hatstallThreshold: 1.6,
+        });
+    }
+
+    // Como quiz deu S e portal era G, entra em AWAITING_CHOICE com ambas opções
+    assert.equal(session.status, 'AWAITING_CHOICE');
+    assert.equal(session.suggestedHouse, 'S');
+    assert.equal(session.preferredHouse, 'G');
+
+    const choicePrompt = buildClientPrompt({
+        session,
+        questionBank: slythBank,
+        hatstallQuestion: defaultConfig.hatstallQuestion,
+        housesMeta: defaultConfig.houses,
+        whispers: defaultConfig.whispers,
+    });
+    assert.equal(choicePrompt.status, 'AWAITING_CHOICE');
+    assert.equal(choicePrompt.choicePrompt.suggestedHouse.slug, 'slytherin');
+    assert.equal(choicePrompt.choicePrompt.preferredHouse.slug, 'gryffindor');
+
+    // Rejeita escolha inventada
+    assert.throws(() => submitFinalChoice({ session, choice: 'INVALID', housesMeta: defaultConfig.houses }), TypeError);
+
+    // Jogador decide manter a escolha do Website (Grifinória)
+    const finalized = submitFinalChoice({ session, choice: 'WEBSITE', housesMeta: defaultConfig.houses });
+    assert.equal(finalized.status, 'DELIBERATING');
+    assert.equal(finalized.primaryHouse, 'G');
+    assert.equal(finalized.secondaryHouse, 'S');
+    assert.equal(finalized.playerChoice, 'WEBSITE');
+
+    const delibPrompt = buildClientPrompt({
+        session: finalized,
+        questionBank: slythBank,
+        hatstallQuestion: defaultConfig.hatstallQuestion,
+        housesMeta: defaultConfig.houses,
+        whispers: defaultConfig.whispers,
+    });
+    assert.equal(delibPrompt.overrodeQuiz, true);
+    assert.equal(delibPrompt.suggestedHouseName, 'Sonserina');
+});
+
+test('viccs-sorting auto-deliberates with matchedPreference when quiz matches website preferred_house', () => {
+    const gryffBank = Array.from({ length: 8 }, (_, idx) => ({
+        id: `qg_${idx}`,
+        category: 'Coragem',
+        text: `Dilema ${idx}`,
+        options: [
+            { text: 'Ajo com coragem', weights: { G: 3.0, H: 0.1, R: 0.0, S: 0.0 } },
+            { text: 'Ajo com coragem 2', weights: { G: 3.0, H: 0.1, R: 0.0, S: 0.0 } },
+            { text: 'Ajo com coragem 3', weights: { G: 3.0, H: 0.1, R: 0.0, S: 0.0 } },
+            { text: 'Ajo com coragem 4', weights: { G: 3.0, H: 0.1, R: 0.0, S: 0.0 } },
+        ],
+    }));
+
+    let session = startCeremonySession({
+        characterId: 8,
+        questionBank: gryffBank,
+        questionsPerSession: 8,
+        preferredHouse: 'gryffindor',
+        housesMeta: defaultConfig.houses,
+    });
+
+    for (let i = 0; i < 8; i++) {
+        session = submitAnswer({
+            session,
+            token: session.currentOptions[0].token,
+            questionBank: gryffBank,
+            hatstallQuestion: defaultConfig.hatstallQuestion,
+            hatstallThreshold: 1.6,
+        });
+    }
+
+    assert.equal(session.status, 'DELIBERATING');
+    assert.equal(session.primaryHouse, 'G');
+    assert.equal(session.playerChoice, 'MATCHED');
+});
+
+test('viccs-sorting handlers read preferred_house from viccs-characters, pause on AWAITING_CHOICE and finalize player decision', async () => {
+    const { createHandlers } = require('../server/handlers');
+    const eventMap = new Map();
+    const clientEmits = [];
+    const emittedEvents = [];
+    const setHouseCalls = [];
+    let savedSession = null;
+
+    const slythBank = Array.from({ length: 8 }, (_, idx) => ({
+        id: `qh_${idx}`,
+        category: 'Astúcia',
+        text: `Pergunta ${idx}`,
+        options: [
+            { text: 'Opção A', weights: { S: 3.0, R: 0.1, G: 0.0, H: 0.0 } },
+            { text: 'Opção B', weights: { S: 3.0, R: 0.1, G: 0.0, H: 0.0 } },
+            { text: 'Opção C', weights: { S: 3.0, R: 0.1, G: 0.0, H: 0.0 } },
+            { text: 'Opção D', weights: { S: 3.0, R: 0.1, G: 0.0, H: 0.0 } },
+        ],
+    }));
+
+    const player = {
+        id: 42,
+        nickname: 'Yester',
+        connected: true,
+        emit: (ev, raw) => clientEmits.push({ ev, payload: typeof raw === 'string' ? JSON.parse(raw) : raw }),
+        sendChat: () => {},
+    };
+
+    const handlers = createHandlers({
+        hmp: {
+            rateLimit: { create: () => ({ allow: () => true }) },
+            validation: { string: (v) => String(v) },
+        },
+        core: { characters: { active: () => ({ id: 7, name: 'Yester Alastair' }) } },
+        houses: {
+            membership: {
+                get: async () => null,
+                set: async (_p, slug) => {
+                    setHouseCalls.push(slug);
+                    return { house: slug };
+                },
+                clear: async () => true,
+            },
+        },
+        viccsCore: {
+            audit: { record: async () => true },
+            ecosystem: {
+                getApi: (name) => {
+                    if (name === 'viccs-characters') {
+                        return {
+                            profiles: {
+                                get: async () => ({ character_id: 7, preferred_house: 'gryffindor' }),
+                            },
+                            sync: { reapplyHouseRobes: async () => ({ ok: true }) },
+                        };
+                    }
+                    return null;
+                },
+            },
+            safeImport: () => null,
+        },
+        viccsUi: { fade: async () => true, notify: () => {}, audioCue: () => {} },
+        database: {
+            getSession: async () => savedSession,
+            saveSession: async (s) => {
+                savedSession = s;
+                return s;
+            },
+            deleteSession: async () => {},
+        },
+        config: {
+            ...defaultConfig,
+            rules: { ...defaultConfig.rules, deliberationMs: 10 },
+            questionBank: slythBank,
+        },
+        events: {
+            on: (ev, fn) => eventMap.set(ev, fn),
+            onClient: (ev, fn) => eventMap.set(`client:${ev}`, fn),
+            emit: (ev, payload) => emittedEvents.push({ ev, payload }),
+        },
+        logger: { info: () => {}, warn: () => {}, error: () => {} },
+    });
+
+    handlers.registerEvents();
+    await handlers.startOrResumeForPlayer(player, { silent: true });
+
+    const answerHandler = eventMap.get('client:viccs:sorting:answer');
+    for (let i = 0; i < 8; i++) {
+        await answerHandler(player, JSON.stringify({ token: savedSession.currentOptions[0].token }));
+    }
+
+    assert.equal(savedSession.status, 'AWAITING_CHOICE');
+    const awaitingEmit = clientEmits.filter((e) => e.ev === 'viccs:sorting:state').at(-1);
+    assert.equal(awaitingEmit.payload.status, 'AWAITING_CHOICE');
+    assert.equal(awaitingEmit.payload.choicePrompt.suggestedHouse.slug, 'slytherin');
+    assert.equal(awaitingEmit.payload.choicePrompt.preferredHouse.slug, 'gryffindor');
+
+    // Jogador decide manter Grifinória (pré-seleção do website)
+    await eventMap.get('client:viccs:sorting:chooseHouse')(player, JSON.stringify({ choice: 'WEBSITE' }));
+    await new Promise((r) => setTimeout(r, 2500));
+
+    assert.equal(savedSession.status, 'COMPLETED');
+    assert.deepEqual(setHouseCalls, ['gryffindor']);
+    const completedEv = emittedEvents.find((e) => e.ev === 'viccs:sorting:completed');
+    assert.ok(completedEv);
+    assert.equal(completedEv.payload.primaryHouse, 'gryffindor');
+    assert.equal(completedEv.payload.playerChoice, 'WEBSITE');
+    handlers.stopAll();
 });
 

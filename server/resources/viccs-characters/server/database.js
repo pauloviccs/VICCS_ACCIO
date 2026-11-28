@@ -75,6 +75,17 @@ function createDatabase({ mysql, logger }) {
                         ADD COLUMN IF NOT EXISTS word_count INT UNSIGNED NOT NULL DEFAULT 0 AFTER character_backstory`,
                 ],
             },
+            {
+                version: 5,
+                name: 'add application status, reviewer metadata and timestamp for Supabase sync',
+                statements: [
+                    `ALTER TABLE viccs_character_profiles
+                        ADD COLUMN IF NOT EXISTS application_status VARCHAR(24) NOT NULL DEFAULT 'approved' AFTER sorted_at,
+                        ADD COLUMN IF NOT EXISTS application_reviewed_by VARCHAR(120) NULL AFTER application_status,
+                        ADD COLUMN IF NOT EXISTS application_reviewer_notes TEXT NULL AFTER application_reviewed_by,
+                        ADD COLUMN IF NOT EXISTS application_status_updated_at TIMESTAMP NULL AFTER application_reviewer_notes`,
+                ],
+            },
         ]);
 
         migrated = true;
@@ -175,12 +186,14 @@ function createDatabase({ mysql, logger }) {
         return await getWand(characterId);
     }
 
-    async function updateSortingResult(characterId, { primaryHouse, secondaryHouse, hatstall }) {
+    async function updateSortingResult(characterId, { primaryHouse = null, secondaryHouse = null, hatstall = false } = {}) {
+        const cleanHouse = primaryHouse ? String(primaryHouse).trim().toLowerCase() : null;
+        const cleanSecondary = cleanHouse && secondaryHouse ? String(secondaryHouse).trim().toLowerCase() : null;
         await mysql.update(
             `UPDATE viccs_character_profiles
-             SET house = ?, secondary_house = ?, hatstall = ?, sorted_at = CURRENT_TIMESTAMP
+             SET house = ?, secondary_house = ?, hatstall = ?, sorted_at = ?
              WHERE character_id = ?`,
-            [primaryHouse, secondaryHouse || null, hatstall ? 1 : 0, Number(characterId)],
+            [cleanHouse, cleanSecondary, cleanHouse && hatstall ? 1 : 0, cleanHouse ? new Date() : null, Number(characterId)],
         );
         return await getProfile(characterId);
     }
@@ -200,17 +213,45 @@ function createDatabase({ mysql, logger }) {
         return await getProfile(characterId);
     }
 
+    async function findProfileByApplicationId(applicationId) {
+        if (!applicationId) return null;
+        return await mysql.single(
+            'SELECT * FROM viccs_character_profiles WHERE supabase_application_id = ? LIMIT 1',
+            [String(applicationId)],
+        );
+    }
+
+    async function updateApplicationStatus(characterId, { status, reviewedBy = null, reviewerNotes = null } = {}) {
+        const normalized = String(status || '').trim().toLowerCase();
+        if (!characterId || !normalized) return null;
+        await mysql.update(
+            `UPDATE viccs_character_profiles
+             SET application_status = ?, application_reviewed_by = ?, application_reviewer_notes = ?, application_status_updated_at = ?
+             WHERE character_id = ?`,
+            [
+                normalized.slice(0, 24),
+                reviewedBy ? String(reviewedBy).slice(0, 120) : null,
+                reviewerNotes ? String(reviewerNotes) : null,
+                new Date(),
+                Number(characterId),
+            ],
+        );
+        return await getProfile(characterId);
+    }
+
     return {
         isMigrated: () => migrated,
         init,
         getProfile,
         getWand,
+        findProfileByApplicationId,
         isApplicationClaimedElsewhere,
         upsertProfile,
         upsertWand,
         updateSortingResult,
         markIntroCompleted,
         updateRobesState,
+        updateApplicationStatus,
     };
 }
 

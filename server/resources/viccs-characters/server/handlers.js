@@ -12,11 +12,20 @@ const {
     buildCreatorPrefillFromApplication,
     planHouseRobePatch,
 } = require('./service');
+const {
+    normalizeApplicationStatus,
+    createApplicationWebhookDispatcher,
+} = require('./statusWebhookService');
 
 function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supabaseBridge, config, events, logger }) {
     const linkRateLimiter = hmp.rateLimit.create({ limit: 5, windowMs: 10000 });
     const pendingIntroTriggers = new Set();
     const pendingCreatorClaims = new Map();
+    const lastSyncedHouseByChar = new Map();
+    const houseSyncTimers = new Map();
+    const webhookDispatcher = createApplicationWebhookDispatcher({ viccsCore, config, logger });
+    let statusPollInFlight = false;
+    let lastStatusPollAt = 0;
 
     function isCreationCodeRequired() {
         return Boolean(
@@ -62,6 +71,255 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         return Boolean(player && player.id !== undefined && player.connected !== false);
     }
 
+    function resolveOnlinePlayerByCharacterId(characterId) {
+        const numericCharId = Number(characterId);
+        if (!Number.isSafeInteger(numericCharId) || numericCharId <= 0 || typeof PlayerManager === 'undefined' || typeof PlayerManager.getAll !== 'function') {
+            return null;
+        }
+        const online = PlayerManager.getAll();
+        if (!Array.isArray(online)) return null;
+        for (const player of online) {
+            if (!isPlayerConnected(player)) continue;
+            const activeChar = core.characters?.active ? core.characters.active(player) : null;
+            if (Number(activeChar?.id) === numericCharId) {
+                return player;
+            }
+        }
+        return null;
+    }
+
+    async function syncRemoteApplicationStatusToLocal(remoteApp, { notifyPlayer = false } = {}) {
+        const remoteStatus = normalizeApplicationStatus(remoteApp?.status);
+        if (!remoteApp?.id || !remoteStatus) return false;
+
+        let profile = Number(remoteApp.game_character_id) > 0
+            ? await database.getProfile(Number(remoteApp.game_character_id))
+            : null;
+        if (!profile && typeof database.findProfileByApplicationId === 'function') {
+            profile = await database.findProfileByApplicationId(remoteApp.id);
+        }
+        if (!profile) return false;
+
+        const prevStatus = normalizeApplicationStatus(profile.application_status) || null;
+        const reviewedBy = remoteApp.reviewed_by ? String(remoteApp.reviewed_by) : null;
+        const reviewerNotes = remoteApp.reviewer_notes ? String(remoteApp.reviewer_notes) : null;
+
+        const changed =
+            prevStatus !== remoteStatus
+            || (reviewedBy || null) !== (profile.application_reviewed_by || null)
+            || (reviewerNotes || null) !== (profile.application_reviewer_notes || null);
+
+        if (!changed) return false;
+
+        await database.updateApplicationStatus(profile.character_id, {
+            status: remoteStatus,
+            reviewedBy,
+            reviewerNotes,
+        });
+
+        events.emit('viccs:characters:applicationStatusChanged', {
+            characterId: profile.character_id,
+            applicationId: String(remoteApp.id),
+            previousStatus: prevStatus,
+            status: remoteStatus,
+            reviewedBy,
+            reviewerNotes,
+            timestamp: Date.now(),
+        });
+
+        if (notifyPlayer && prevStatus !== remoteStatus && config.statusSync?.notifyOnlinePlayers !== false) {
+            const targetPlayer = resolveOnlinePlayerByCharacterId(profile.character_id);
+            if (isPlayerConnected(targetPlayer)) {
+                const notice =
+                    remoteStatus === 'approved'
+                        ? {
+                            title: 'Expresso de Hogwarts — Aprovado!',
+                            description: 'Sua ficha foi aprovada com louvor pelo Ministério da Magia.',
+                            tone: 'success',
+                            duration: 7500,
+                        }
+                        : remoteStatus === 'rejected'
+                            ? {
+                                title: 'Ministério da Magia — Parecer Emitido',
+                                description: reviewerNotes
+                                    ? `Sua ficha foi indeferida: ${reviewerNotes.slice(0, 120)}`
+                                    : 'Sua ficha foi indeferida. Consulte os detalhes no portal ACCIO RP.',
+                                tone: 'warning',
+                                duration: 8500,
+                            }
+                            : {
+                                title: 'Ministério da Magia — Em Análise',
+                                description: 'Sua ficha retornou para análise ministerial.',
+                                tone: 'info',
+                                duration: 6500,
+                            };
+                viccsUi.notify(targetPlayer, notice);
+            }
+        }
+
+        return true;
+    }
+
+    async function dispatchAndSyncApplicationStatus(app, { expectedStatus = null, previousStatus = null, source = 'poll', notifyPlayer = true } = {}) {
+        const targetStatus = normalizeApplicationStatus(expectedStatus || app?.status);
+        if (!app?.id || !targetStatus || !supabaseBridge.isConfigured()) {
+            return { ok: false, reason: 'invalid_state' };
+        }
+
+        const claim = await supabaseBridge.claimWebhookDispatch(app.id, targetStatus);
+        if (!claim?.claimed) {
+            await syncRemoteApplicationStatusToLocal(app, { notifyPlayer });
+            return { ok: true, claimed: false, reason: claim?.reason || 'already_notified' };
+        }
+
+        const mergedApp = {
+            ...app,
+            ...(claim.application && typeof claim.application === 'object' ? claim.application : {}),
+            status: targetStatus,
+        };
+        const resolvedPrevStatus = previousStatus ?? claim.previous_status ?? null;
+
+        const dispatchResult = await webhookDispatcher.dispatch(mergedApp, {
+            status: targetStatus,
+            previousStatus: resolvedPrevStatus,
+        });
+
+        if (!dispatchResult.ok && dispatchResult.reason !== 'disabled_or_unsupported') {
+            await supabaseBridge.releaseWebhookDispatch(mergedApp.id, targetStatus, resolvedPrevStatus);
+            return { ok: false, claimed: true, reason: dispatchResult.reason || 'dispatch_failed' };
+        }
+
+        if (dispatchResult.ok && viccsCore.audit?.record) {
+            await viccsCore.audit.record({
+                resource: 'viccs-characters',
+                action: `application.webhook.${targetStatus}`,
+                actorCharacterId: null,
+                actorName: mergedApp.reviewed_by || config.statusSync?.defaultReviewer || 'Gabinete Ministerial',
+                targetCharacterId: Number(mergedApp.game_character_id) || null,
+                reason: `Webhook '${targetStatus}' enviado via ${dispatchResult.method} (${source})`,
+                before: resolvedPrevStatus ? { status: resolvedPrevStatus } : null,
+                after: {
+                    applicationId: mergedApp.id,
+                    status: targetStatus,
+                    destination: dispatchResult.destination,
+                },
+            });
+        }
+
+        await syncRemoteApplicationStatusToLocal(mergedApp, { notifyPlayer });
+        return { ok: true, claimed: true, dispatchResult, application: mergedApp };
+    }
+
+    async function syncApplicationStatusesAndWebhooks({ source = 'tick' } = {}) {
+        if (statusPollInFlight || !supabaseBridge.isConfigured() || config.statusSync?.enabled === false) {
+            return { processed: 0, skipped: true };
+        }
+        statusPollInFlight = true;
+        lastStatusPollAt = Date.now();
+        let processed = 0;
+
+        try {
+            const batchSize = Math.max(1, Math.min(100, Number(config.statusSync?.batchSize) || 25));
+            const pendingWebhooks = await supabaseBridge.listPendingWebhookApplications(batchSize);
+            for (const row of pendingWebhooks) {
+                const outcome = await dispatchAndSyncApplicationStatus(row, {
+                    expectedStatus: row.status,
+                    previousStatus: row.webhook_notified_status || null,
+                    source,
+                    notifyPlayer: true,
+                });
+                if (outcome.claimed && outcome.ok) {
+                    processed += 1;
+                }
+            }
+
+            if (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getAll === 'function') {
+                const onlinePlayers = PlayerManager.getAll();
+                const appIdsToCheck = [];
+                if (Array.isArray(onlinePlayers)) {
+                    for (const player of onlinePlayers) {
+                        if (!isPlayerConnected(player)) continue;
+                        const activeChar = core.characters?.active ? core.characters.active(player) : null;
+                        if (!activeChar?.id) continue;
+                        const profile = await database.getProfile(activeChar.id);
+                        if (profile?.supabase_application_id) {
+                            appIdsToCheck.push(profile.supabase_application_id);
+                        }
+                    }
+                }
+                if (appIdsToCheck.length > 0) {
+                    const remoteRows = await supabaseBridge.fetchApplicationsByIds(appIdsToCheck);
+                    for (const remoteApp of remoteRows) {
+                        const updatedLocal = await syncRemoteApplicationStatusToLocal(remoteApp, { notifyPlayer: true });
+                        if (updatedLocal) processed += 1;
+                    }
+                }
+            }
+
+            return { processed, skipped: false };
+        } catch (error) {
+            logger.warn(`Erro no ciclo de sincronia de status/webhooks (${source}): ${error instanceof Error ? error.message : String(error)}`);
+            return { processed, skipped: false, error: error instanceof Error ? error.message : String(error) };
+        } finally {
+            statusPollInFlight = false;
+        }
+    }
+
+    async function setApplicationStatusByAdmin({ identifier, status, reviewerNotes = '', reviewedBy = '' }) {
+        const targetStatus = normalizeApplicationStatus(status);
+        if (!targetStatus) {
+            return { ok: false, reason: 'Status inválido. Use pending, approved ou rejected.' };
+        }
+        if (!supabaseBridge.isConfigured()) {
+            return { ok: false, reason: 'Ponte Supabase desativada em viccs-characters.' };
+        }
+
+        const existing = await supabaseBridge.findApplicationForAdmin(identifier);
+        if (!existing) {
+            return { ok: false, reason: `Nenhuma ficha encontrada para '${identifier}'.` };
+        }
+
+        const previousStatus = normalizeApplicationStatus(existing.status);
+        const finalReviewer = String(reviewedBy || '').trim() || config.statusSync?.defaultReviewer || 'Gabinete Ministerial';
+        const updated = await supabaseBridge.updateApplicationStatus({
+            applicationId: existing.id,
+            status: targetStatus,
+            reviewerNotes,
+            reviewedBy: finalReviewer,
+        });
+        if (!updated) {
+            return { ok: false, reason: 'Falha ao gravar novo status no Supabase.' };
+        }
+
+        const outcome = await dispatchAndSyncApplicationStatus(updated, {
+            expectedStatus: targetStatus,
+            previousStatus,
+            source: 'admin-command',
+            notifyPlayer: true,
+        });
+
+        if (viccsCore.audit?.record) {
+            await viccsCore.audit.record({
+                resource: 'viccs-characters',
+                action: 'application.status.updated',
+                actorCharacterId: null,
+                actorName: finalReviewer,
+                targetCharacterId: Number(updated.game_character_id) || null,
+                reason: reviewerNotes || `Alteração administrativa para '${targetStatus}'`,
+                before: { status: previousStatus },
+                after: { applicationId: updated.id, status: targetStatus },
+            });
+        }
+
+        return {
+            ok: true,
+            application: updated,
+            previousStatus,
+            webhookSent: Boolean(outcome.dispatchResult?.ok),
+            webhookMethod: outcome.dispatchResult?.method || null,
+        };
+    }
+
     function resolveTrustedDiscord(session) {
         const verified = viccsCore.auth.getVerifiedSession(session?.player);
         if (verified?.discordId) {
@@ -103,6 +361,73 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                     whitelistData = normalizeApplicationToProfile(approved, config.defaults, config.wandHandles);
                     syncedFromSupabase = Boolean(whitelistData);
                 }
+            }
+        } else if (
+            profile?.supabase_application_id
+            && supabaseBridge.isConfigured()
+            && typeof supabaseBridge.fetchApplicationById === 'function'
+        ) {
+            try {
+                const remoteApp = await supabaseBridge.fetchApplicationById(profile.supabase_application_id, { requireApproved: false });
+                if (remoteApp) {
+                    const membership = houses?.membership?.get && session?.player ? await houses.membership.get(session.player) : null;
+                    const activeGameHouse = membership?.house || profile.house || null;
+                    const normalizedPref = normalizeApplicationToProfile(remoteApp, config.defaults, config.wandHandles);
+                    await syncRemoteApplicationStatusToLocal(remoteApp, { notifyPlayer: false });
+
+                    if (!profile.preferred_house && normalizedPref?.preferredHouse) {
+                        profile = await database.upsertProfile(character.id, {
+                            ...profile,
+                            supabaseApplicationId: profile.supabase_application_id,
+                            discordId: profile.discord_id,
+                            fullName: profile.full_name || normalizedPref.fullName,
+                            birthDate: profile.birth_date,
+                            birthPlace: profile.birth_place,
+                            bloodStatus: profile.blood_status,
+                            dormitory: profile.dormitory,
+                            academicYear: profile.academic_year,
+                            patronus: profile.patronus,
+                            preferredHouse: normalizedPref.preferredHouse,
+                            characterBackstory: profile.character_backstory || normalizedPref.characterBackstory,
+                            wordCount: profile.word_count || normalizedPref.wordCount,
+                            house: profile.house,
+                            secondaryHouse: profile.secondary_house,
+                            hatstall: Boolean(profile.hatstall),
+                            introCompleted: Boolean(profile.intro_completed),
+                        });
+                    }
+
+                    if (activeGameHouse && profile.house !== activeGameHouse) {
+                        profile = await database.updateSortingResult(character.id, {
+                            primaryHouse: activeGameHouse,
+                            secondaryHouse: profile.secondary_house || null,
+                            hatstall: Boolean(profile.hatstall),
+                        });
+                    }
+
+                    const remoteSorted = remoteApp.sorted_house ? String(remoteApp.sorted_house).trim().toLowerCase() : null;
+                    const remoteCharId = Number(remoteApp.game_character_id) || 0;
+                    if (
+                        (activeGameHouse && remoteSorted !== activeGameHouse)
+                        || (activeGameHouse && remoteCharId !== Number(character.id))
+                    ) {
+                        await supabaseBridge.syncSortingOutcome({
+                            applicationId: profile.supabase_application_id,
+                            sortedHouse: activeGameHouse,
+                            secondaryHouse: profile.secondary_house || null,
+                            isHatstall: Boolean(profile.hatstall),
+                            gameCharacterId: character.id,
+                        });
+                        lastSyncedHouseByChar.set(character.id, activeGameHouse || '');
+                    } else if (!activeGameHouse && remoteCharId !== Number(character.id) && supabaseBridge.linkGameCharacter) {
+                        await supabaseBridge.linkGameCharacter({
+                            applicationId: profile.supabase_application_id,
+                            gameCharacterId: character.id,
+                        });
+                    }
+                }
+            } catch (syncErr) {
+                logger.warn(`Reconciliação Supabase em char #${character.id} adiada: ${syncErr instanceof Error ? syncErr.message : String(syncErr)}`);
             }
         }
 
@@ -718,28 +1043,125 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         events.on('viccs:sorting:completed', async (payload) => {
             if (!payload?.characterId || !payload?.primaryHouse) return;
             try {
+                if (houseSyncTimers.has(payload.characterId)) {
+                    clearTimeout(houseSyncTimers.get(payload.characterId));
+                    houseSyncTimers.delete(payload.characterId);
+                }
                 const updated = await database.updateSortingResult(payload.characterId, {
                     primaryHouse: payload.primaryHouse,
                     secondaryHouse: payload.secondaryHouse || null,
                     hatstall: Boolean(payload.hatstall),
                 });
-                if (config.houseRobes?.autoApplyOnSorting !== false && payload?.playerId) {
-                    const player = resolveOnlinePlayer(payload.playerId);
-                    if (isPlayerConnected(player)) {
-                        await applyHouseRobesForPlayer(player, payload.primaryHouse, { force: false, silent: true });
-                    }
+                const player = payload?.playerId ? resolveOnlinePlayer(payload.playerId) : null;
+                if (config.houseRobes?.autoApplyOnSorting !== false && isPlayerConnected(player)) {
+                    await applyHouseRobesForPlayer(player, payload.primaryHouse, { force: false, silent: true });
                 }
                 if (updated?.supabase_application_id && supabaseBridge.isConfigured()) {
-                    await supabaseBridge.syncSortingOutcome({
+                    const synced = await supabaseBridge.syncSortingOutcome({
                         applicationId: updated.supabase_application_id,
                         sortedHouse: payload.primaryHouse,
                         secondaryHouse: payload.secondaryHouse || null,
                         isHatstall: Boolean(payload.hatstall),
                         gameCharacterId: payload.characterId,
                     });
+                    if (synced) {
+                        lastSyncedHouseByChar.set(payload.characterId, String(payload.primaryHouse).toLowerCase());
+                    }
+                }
+                try {
+                    const wand = typeof database.getWand === 'function'
+                        ? await database.getWand(payload.characterId)
+                        : null;
+                    const sortingWebhookRes = await webhookDispatcher.dispatchSortingResult({
+                        profile: updated,
+                        wand,
+                        sorting: payload,
+                        player,
+                    });
+                    if (sortingWebhookRes?.ok && viccsCore.audit?.record) {
+                        await viccsCore.audit.record({
+                            resource: 'viccs-characters',
+                            action: 'sorting.webhook.completed',
+                            actorCharacterId: Number(payload.characterId) || null,
+                            actorName: updated?.full_name || player?.nickname || `Char #${payload.characterId}`,
+                            targetCharacterId: Number(payload.characterId) || null,
+                            reason: `Veredito final do Chapéu Seletor ('${payload.primaryHouse}') enviado via ${sortingWebhookRes.method}`,
+                            after: {
+                                house: payload.primaryHouse,
+                                secondaryHouse: payload.secondaryHouse || null,
+                                hatstall: Boolean(payload.hatstall),
+                                playerChoice: payload.playerChoice || null,
+                                destination: sortingWebhookRes.destination,
+                            },
+                        });
+                    }
+                } catch (webhookErr) {
+                    logger.warn(`Webhook do Chapéu Seletor ignorado (#${payload.characterId}): ${webhookErr instanceof Error ? webhookErr.message : String(webhookErr)}`);
                 }
             } catch (error) {
                 logger.warn(`Erro ao persistir casa no perfil #${payload.characterId}: ${error instanceof Error ? error.message : String(error)}`);
+            }
+        });
+
+        events.on('hmp:houses:changed', async (payload) => {
+            const characterId = Number(payload?.character?.id || payload?.membership?.characterId || 0);
+            if (!characterId) return;
+
+            const newHouse = payload?.membership?.house ? String(payload.membership.house).trim().toLowerCase() : null;
+            try {
+                const currentProfile = await database.getProfile(characterId);
+                if (!currentProfile) return;
+
+                if (currentProfile.house !== newHouse) {
+                    await database.updateSortingResult(characterId, {
+                        primaryHouse: newHouse,
+                        secondaryHouse: newHouse ? (currentProfile.secondary_house || null) : null,
+                        hatstall: newHouse ? Boolean(currentProfile.hatstall) : false,
+                    });
+                }
+
+                const targetPlayer = payload?.player && isPlayerConnected(payload.player)
+                    ? payload.player
+                    : resolveOnlinePlayer(payload?.player?.id || payload?.playerId);
+                if (isPlayerConnected(targetPlayer)) {
+                    const robeTarget = newHouse || (config.houseRobes?.applyUnaffiliatedOnJoin !== false ? 'unaffiliated' : null);
+                    if (robeTarget && currentProfile.robes_house !== robeTarget) {
+                        await applyHouseRobesForPlayer(targetPlayer, robeTarget, {
+                            force: false,
+                            silent: true,
+                            allowUnaffiliated: true,
+                        });
+                    }
+                }
+
+                if (houseSyncTimers.has(characterId)) {
+                    clearTimeout(houseSyncTimers.get(characterId));
+                }
+                const syncKey = newHouse || '';
+                const timer = setTimeout(() => {
+                    houseSyncTimers.delete(characterId);
+                    void (async () => {
+                        if (lastSyncedHouseByChar.get(characterId) === syncKey) return;
+                        const latest = await database.getProfile(characterId);
+                        if (!latest?.supabase_application_id || !supabaseBridge.isConfigured()) return;
+                        const latestHouse = latest.house ? String(latest.house).toLowerCase() : null;
+                        const ok = await supabaseBridge.syncSortingOutcome({
+                            applicationId: latest.supabase_application_id,
+                            sortedHouse: latestHouse,
+                            secondaryHouse: latestHouse ? (latest.secondary_house || null) : null,
+                            isHatstall: latestHouse ? Boolean(latest.hatstall) : false,
+                            gameCharacterId: characterId,
+                        });
+                        if (ok) {
+                            lastSyncedHouseByChar.set(characterId, latestHouse || '');
+                        }
+                    })().catch((err) => {
+                        logger.warn(`Falha ao sincronizar alteração de casa com Supabase (#${characterId}): ${err instanceof Error ? err.message : String(err)}`);
+                    });
+                }, 150);
+                houseSyncTimers.set(characterId, timer);
+            } catch (error) {
+                logger.warn(`Erro ao tratar hmp:houses:changed (#${characterId}): ${error instanceof Error ? error.message : String(error)}`);
             }
         });
 
@@ -828,6 +1250,13 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             }
         });
 
+        events.on('viccs:core:serverTick', () => {
+            if (config.statusSync?.enabled === false || !supabaseBridge.isConfigured()) return;
+            const intervalMs = Math.max(5000, Math.min(300000, Number(config.statusSync?.pollIntervalMs) || 15000));
+            if (Date.now() - lastStatusPollAt < intervalMs) return;
+            void syncApplicationStatusesAndWebhooks({ source: 'serverTick' });
+        });
+
         events.on('playerDisconnect', (player) => {
             if (player) {
                 pendingIntroTriggers.delete(player.id);
@@ -845,6 +1274,8 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         verifyCreatorCodeForPlayer,
         prepareCreationForPlayer,
         commitCreatorClaimForCharacter,
+        syncApplicationStatusesAndWebhooks,
+        setApplicationStatusByAdmin,
         registerEvents,
     };
 }

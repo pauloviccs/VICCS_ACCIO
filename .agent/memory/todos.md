@@ -56,8 +56,10 @@
 - [x] Implementar trava anti-loop de áudio pós-Chapéu Seletor (`resolveAudioCue` one-shot + `stopPlayerAudio` em `viccs-ui`)
 - [x] Implementar fluxo automático contínuo pós-spawn (`Fade` → `viccs-sorting` → `Fade` → Ficha/Varinha → Olho Mágico `Alt`)
 - [x] Implementar ponte segura anti-spoofing Site ↔ Jogo (`server_join_tickets`, `server_link_codes`, RPC `issue_server_link_code`, `TicketModal.tsx`, `ticketBridge.js`, `idx_viccs_profiles_app_unique` e sync `sorted_*`)
-- [ ] Configurar `server/data/viccs-core.json` e `server/data/viccs-characters.json` + garantir aplicação de `scripts/migration_accio_rp.sql` no `ACCIO_Rp`
-- [ ] Validar em cliente gráfico ao vivo (áudio pós-Chapéu Seletor, vínculo `ACCIO-*`, pré-preenchimento do criador e todas as WebViews PT-BR)
+- [x] Configurar `server/data/viccs-core.json`, `server/data/viccs-characters.json` e `server/data/hmp-webhooks.json` + aplicar todas as migrations em `scripts/migration_accio_rp.sql` no `ACCIO_Rp`
+- [x] Implementar webhooks temáticos deduplicados (Pendente, Aprovado, Reprovado e Chapéu Seletor) + sincronia Supabase ↔ Servidor (`application_status`, `/fichastatus`)
+- [x] Integrar escolha prévia de Casa do portal no Chapéu Seletor (`AWAITING_CHOICE`), sincronia bidirecional de Casas e responsividade/cantoneiras fixas no `website/`
+- [x] Validar ao vivo no servidor ArcaneMP (`server/.agent/logs/9.log`): boot `34/34` resources, vínculo `ACCIO-*`, Chapéu Seletor -> `Hufflepuff`, sync Supabase e disparo via `hmp-webhooks`
 
 ## Fase 3 — Sistemas de Gameplay ⏳
 

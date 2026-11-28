@@ -36,13 +36,14 @@ Esta aplicação web em **React 19 + Vite 6 + TypeScript** gerencia o pré-cadas
   - Gera documento A4 estilizado como pergaminho envelhecido com `html2canvas` e `jsPDF`.
   - Faz download automático para o jogador e envia para o bucket público `character_sheets` no Supabase Storage.
 
-- 🎫 **Bilhete de Embarque & Validação (`TicketModal.tsx`, `ValidationModal.tsx`, `EnchantedSubmissionModal.tsx`):**
-  - Transição pós-envio, consulta de status da ficha (`pending`, `approved`, `rejected`, `revision_requested`) e exibição do Bilhete do Expresso de Hogwarts.
+- 🎫 **Bilhete de Embarque, Código In-Game & Validação (`TicketModal.tsx`, `GameSyncCodeCard.tsx`, `ValidationModal.tsx`, `EnchantedSubmissionModal.tsx`):**
+  - Bilhete sequencial único (`#ACCIO-0001`, `#ACCIO-0002`, ...) formatado por `ticketFormat.ts` e exibição fiel da Casa resolvida após o Chapéu Seletor (`houseResolution.ts` + Realtime).
+  - Emissão autenticada de código único temporário de 8 caracteres (`ACCIO-XXXXXXXX`, validade de 30 min via RPC `issue_server_link_code`) para vincular e pré-preencher o personagem no servidor **Arcane MP**.
 
-- 🛡️ **Painel Ministerial & Cronômetro Realtime (`AdminPanelModal.tsx`, `AppleTimerModal.tsx`):**
-  - Revisão de candidaturas com filtros por Casa/status, notas do revisor, download de PDF e gestão de cargos RBAC.
+- 🛡️ **Painel Ministerial, Realtime & Webhooks Temáticos (`AdminPanelModal.tsx`, `AppleTimerModal.tsx`, `src/config/webhooks.json`):**
+  - Revisão de candidaturas em tempo real (`supabase_realtime`) com filtros por Casa/status, notas do revisor, download de PDF e gestão de cargos RBAC.
   - Modal de cronômetro estilo iOS sincronizado via `supabase_realtime` com a chave `countdown_timer` em `accio_settings` (prazo padrão de 61 dias / `2027-01-21T23:59:59.000Z`).
-  - Notificações automáticas em Rich Embed para o Discord via `discordWebhook.ts`.
+  - Webhooks automáticos no Discord via `discordWebhook.ts` e configuração centralizada em [`src/config/webhooks.json`](src/config/webhooks.json) (Pendente / Reprovado -> Ministério da Magia; Aprovado -> Expresso de Hogwarts) com deduplicação atômica no Supabase (`claim_application_webhook_dispatch`).
 
 - 🎵 **Trilha Sonora & Efeitos Sonoros (`audio.ts`, `MusicPlayerWidget.tsx`):**
   - Efeitos sonoros procedurais gerados via **Web Audio API** (`soundManager`).
@@ -75,6 +76,11 @@ Crie um arquivo `.env` na pasta `website/` baseado em [`.env.example`](.env.exam
 ```env
 VITE_SUPABASE_URL=https://seu-projeto.supabase.co
 VITE_SUPABASE_ANON_KEY=sua-chave-anonima-publicavel
+
+# Opcionais (sobrescrevem src/config/webhooks.json quando preenchidos)
+VITE_DISCORD_WEBHOOK_APPROVED=
+VITE_DISCORD_WEBHOOK_REJECTED=
+VITE_DISCORD_WEBHOOK_PENDING=
 ```
 
 ### 3. Iniciar Servidor de Desenvolvimento

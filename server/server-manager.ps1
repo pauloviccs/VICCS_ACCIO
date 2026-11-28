@@ -165,10 +165,25 @@ function Invoke-LaunchServer([bool]$WithSuperAdmin, [bool]$AutoRestart) {
     }
 
     $cfg = Get-MysqlConfig
-    if ($cfg -and $cfg.enabled -and $cfg.password -eq 'CHANGE_ME' -and -not $env:HMP_MYSQL_URL) {
-        Write-Host '[ERRO] Configure a senha em data\hmp-mysql.json antes de iniciar.' -ForegroundColor Red
-        Pause-Menu
-        return
+    if ($cfg -and $cfg.enabled) {
+        if ($cfg.password -eq 'CHANGE_ME' -and -not $env:HMP_MYSQL_URL) {
+            Write-Host '[ERRO] Configure a senha em data\hmp-mysql.json antes de iniciar.' -ForegroundColor Red
+            Pause-Menu
+            return
+        }
+        if ((Test-Path (Join-Path $XamppMysqlBin 'mysql.exe'))) {
+            try {
+                Invoke-GameDbQuery 'SELECT 1;' | Out-Null
+            } catch {
+                $errMsg = $_.Exception.Message
+                if ($errMsg -match 'Access denied') {
+                    Write-Host "[ERRO] MySQL ativo, mas credenciais de data\hmp-mysql.json foram recusadas: $errMsg" -ForegroundColor Red
+                    Write-Host 'Crie/restaure o usuario e permissao GRANT ALL PRIVILEGES antes de iniciar o servidor.' -ForegroundColor Yellow
+                    Pause-Menu
+                    return
+                }
+            }
+        }
     }
 
     New-Item -ItemType Directory -Force -Path (Join-Path $ServerRoot 'logs') | Out-Null
@@ -560,7 +575,11 @@ while ($true) {
                 $statsLine = "Contas: $($parts[0]) | Personagens: $($parts[1]) | Admins: $($parts[2])"
             }
         } catch {
-            $statsLine = 'Banco conectado (tabelas aguardando 1o boot)'
+            if ($_.Exception.Message -match 'Access denied') {
+                $statsLine = 'ERRO AUTH: usuario MySQL recusado (verifique data\hmp-mysql.json)'
+            } else {
+                $statsLine = 'Banco conectado (tabelas aguardando 1o boot)'
+            }
         }
     }
 

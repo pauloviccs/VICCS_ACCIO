@@ -1,18 +1,12 @@
 # Active Task — VICCS Accio RP
 
 ## Estado Atual
-- **Nenhuma implementação pendente em aberto** — ciclo de correções da **Fase 2 (Imersão, Controles `Alt`/`Esc`, Vestes Iniciais e Salão Principal)** concluído, versionado (`eb29533` / `v.0.1.a`) e sincronizado no Cortex `.agent/`.
-- **Verificações Recentes:** `31/31` testes em `node --test`, `33/33` `.js` (`viccs-*`) aprovados no `node --check`, `39/39` JSONs válidos e `tsc --noEmit` limpo em `website/`.
-- **Ambiente local:** `0.0.0.0:27016` (`download-url: ""` em `server/server.json`), `34` resources JS ativos (`30` `hmp-*` + `4` `viccs-*`), MariaDB `hogwartsmp` em `127.0.0.1:3306`.
-
-## Última Entrega Verificada
-- Corrigidos no runtime real do ArcaneMP `1.15.1` / `hmp-lib`:
-  - Assinatura `handler(physicalKey, state)` e suporte a `alt`/`lalt`/`ralt` com debounce (`80ms`) no Olho Mágico (`viccs-ui/client/main.js`).
-  - Erro `attachCorners` → `injectFrameCorners` no Livro do Jogador (`viccs-ui/ui/book/app.js` + alias em `ornaments.js`) e pré-aquecimento das WebViews ocultas no `worldReady`.
-  - Substituição global de `PlayerManager.byId` inexistente por `PlayerManager.getById` (`resolveOnlinePlayer`) em `viccs-ui`, `viccs-characters` e `viccs-sorting`.
-  - Vestes escolares neutras (`Unaffiliated`: `Outfit_001_Basic` + `Back_001_Basic`) antes da Seleção e aplicação via `player.inventory.patch` (`give`) + `player.gear.equip` (`variation`).
-  - Teleporte automático para o Salão Principal (`FT_HW_GreatHall` via `player.fastTravel` + `playerFastTravelComplete`, ou `coordinates` configuráveis) antes da abertura automática do Chapéu Seletor.
+- **Nenhuma implementação pendente em aberto** — Fase 2 e integração completa Site <-> Servidor <-> Discord validadas tanto nos testes automatizados quanto na execução ao vivo (`server/.agent/logs/9.log`).
+- **Validação Ao Vivo (`9.log` · 28/11/2026 09:41–09:49):**
+  - `34/34` resources JS iniciados sem erros (`viccs-sorting` v2 e `hmp-webhooks` com `enabled=true, configured destinations=4`).
+  - Sessão real conectada (`player 4011` / `viccs`), personagem `#8` sincronizado via `ACCIO-EA9B1EDD`, transporte ao Salão Principal, conclusão do Chapéu Seletor para `Hufflepuff`, sincronização `sorted_house=hufflepuff` no Supabase e despacho de webhook via `hmp-webhooks`.
+- **Verificações Automatizadas:** `42/42` testes passando (`node --test` nas 4 suítes `viccs-ui`, `viccs-core`, `viccs-characters`, `viccs-sorting`), `npx tsc --noEmit` limpo em `website/` e subtree publicado em `accio_rp_website.git` (`8a7d311`).
 
 ## Próxima Ação
-1. Validar o fluxo completo ao vivo no cliente ArcaneMP conectado em `127.0.0.1:27016` (`ONE TWO` ou novo personagem → vestes iniciais → Salão Principal → Chapéu Seletor → Ficha/Varinha → `Alt` e `Esc`).
-2. Quando aprovado ao vivo, iniciar a **Fase 3 (`viccs-houses` / `viccs-spells`)**.
+1. Comitar/organizar as alterações pendentes de `server/`, `scripts/`, `.agent/` e `website/README.md` quando solicitado (ignorando `server.zip` e `server/data/*.json` locais).
+2. Iniciar o planejamento e implementação da **Fase 3 (`viccs-houses` / `viccs-spells`)**.

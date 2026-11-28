@@ -79,9 +79,15 @@ function createTicketBridge({ core, config, logger }) {
 
     async function validateLinkCodeRow(player, rawCode) {
         if (!player || !rawCode) return { ok: false, reason: 'Código inválido.' };
-        if (!isConfigured()) return { ok: false, reason: 'Ponte de verificação Supabase desativada no servidor.' };
 
-        const code = String(rawCode).trim().toUpperCase();
+        const code = String(rawCode).trim().toUpperCase().replace(/^#+/, '');
+        if (/^ACCIO-\d{1,4}$/.test(code)) {
+            return {
+                ok: false,
+                reason: 'Este é apenas o nº decorativo do Bilhete (#ACCIO-000X). No site, abra sua ficha aprovada (Validação ou Bilhete) e copie o Código do Personagem de 8 caracteres (ex.: ACCIO-A1B2C3D4).',
+            };
+        }
+        if (!isConfigured()) return { ok: false, reason: 'Ponte de verificação Supabase desativada no servidor.' };
         if (!/^[A-Z0-9-]{6,24}$/.test(code)) {
             return { ok: false, reason: 'Formato de código inválido.' };
         }
@@ -91,13 +97,18 @@ function createTicketBridge({ core, config, logger }) {
             return { ok: false, reason: 'Sessão de conta ainda não está pronta.' };
         }
 
-        const nowIso = new Date().toISOString();
         const rows = await supabaseFetch(
-            `server_link_codes?code=eq.${encodeURIComponent(code)}&used_at=is.null&expires_at=gt.${encodeURIComponent(nowIso)}&limit=1`,
+            `server_link_codes?code=eq.${encodeURIComponent(code)}&limit=1`,
         );
         const row = Array.isArray(rows) ? rows[0] : null;
         if (!row) {
-            return { ok: false, reason: 'Código não encontrado, expirado ou já utilizado.' };
+            return { ok: false, reason: 'Código não encontrado. Gere o Código do Personagem na tela de Validação ou Bilhete do site para a ficha selecionada.' };
+        }
+        if (row.used_at) {
+            return { ok: false, reason: 'Este código já foi utilizado em uma criação ou substituído por um código mais novo gerado no site.' };
+        }
+        if (row.expires_at && Date.parse(row.expires_at) <= Date.now()) {
+            return { ok: false, reason: 'Este código expirou (validade de 30 min). Gere um novo Código do Personagem no site.' };
         }
 
         return {

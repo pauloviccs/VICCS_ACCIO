@@ -56,5 +56,6 @@ server/server.json
 server/data/*.json
 !server/data/*.example.json
 server/resources/hmp-*/
+/server.zip
 
 

@@ -6,8 +6,10 @@
 'use strict';
 
 const {
+    resolveHouseKey,
     startCeremonySession,
     submitAnswer,
+    submitFinalChoice,
     buildClientPrompt,
 } = require('./service');
 
@@ -276,12 +278,47 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, confi
             playerId: player.id,
             primaryHouse: primaryMeta.slug,
             secondaryHouse: secondaryMeta?.slug || null,
+            preferredHouse: completedSession.preferredHouse
+                ? (config.houses?.[completedSession.preferredHouse]?.slug || null)
+                : null,
+            playerChoice: completedSession.playerChoice || null,
             hatstall: Boolean(completedSession.isHatstallTriggered),
             scoreDiff: completedSession.scoreDiff,
             timestamp: Date.now(),
         });
 
         return completedSession;
+    }
+
+    async function resolvePreferredHouseKey(characterId) {
+        if (!characterId) return null;
+        try {
+            const viccsChars = viccsCore.ecosystem?.getApi
+                ? viccsCore.ecosystem.getApi('viccs-characters')
+                : viccsCore.safeImport?.('viccs-characters');
+            if (!viccsChars?.profiles?.get) return null;
+            const profile = await viccsChars.profiles.get(characterId);
+            return resolveHouseKey(profile?.preferred_house || profile?.preferredHouse || null, config.houses);
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function scheduleDeliberationFinalize(player, updatedSession) {
+        const ms = Math.max(2000, Math.min(2600, Number(config.rules?.deliberationMs) || 2400));
+        const characterId = updatedSession.characterId;
+        const prevTimer = activeDeliberations.get(characterId);
+        if (prevTimer) clearTimeout(prevTimer);
+
+        const timer = setTimeout(() => {
+            activeDeliberations.delete(characterId);
+            if (!isPlayerConnected(player)) return;
+            finalizeCeremony(player, updatedSession).catch((err) => {
+                logger.error(`Erro ao finalizar seleção #${characterId}: ${err instanceof Error ? err.message : String(err)}`);
+            });
+        }, ms);
+
+        activeDeliberations.set(characterId, timer);
     }
 
     async function startOrResumeForPlayer(player, options = {}) {
@@ -311,13 +348,22 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, confi
             return false;
         }
 
+        const preferredHouseKey = await resolvePreferredHouseKey(character.id);
+
         if (!session) {
             session = startCeremonySession({
                 characterId: character.id,
                 questionBank: config.questionBank,
                 questionsPerSession: Number(config.rules?.questionsPerSession) || 8,
+                preferredHouse: preferredHouseKey,
+                housesMeta: config.houses,
             });
             session = await database.saveSession(session);
+        } else if (!session.preferredHouse && preferredHouseKey && session.status !== 'COMPLETED') {
+            session = await database.saveSession({
+                ...session,
+                preferredHouse: preferredHouseKey,
+            });
         }
 
         pausedCharacterIds.delete(character.id);
@@ -397,20 +443,55 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, confi
         player.emit('viccs:sorting:state', JSON.stringify(prompt));
 
         if (updated.status === 'DELIBERATING') {
-            const delayMs = Math.max(2200, Math.min(2600, Number(config.rules?.deliberationMs) || 2400));
-            const prevTimer = activeDeliberations.get(character.id);
-            if (prevTimer) clearTimeout(prevTimer);
-
-            const timer = setTimeout(() => {
-                activeDeliberations.delete(character.id);
-                if (!isPlayerConnected(player)) return;
-                finalizeCeremony(player, updated).catch((err) => {
-                    logger.error(`Erro ao finalizar seleção #${character.id}: ${err instanceof Error ? err.message : String(err)}`);
-                });
-            }, delayMs);
-
-            activeDeliberations.set(character.id, timer);
+            scheduleDeliberationFinalize(player, updated);
         }
+    }
+
+    async function handleChooseHouse(player, rawPayload) {
+        if (!rateLimiter.allow(player.id)) return;
+
+        const character = core.characters.active(player);
+        if (!character) return;
+
+        let payload = {};
+        try {
+            payload = typeof rawPayload === 'string' ? JSON.parse(rawPayload) : (rawPayload || {});
+        } catch (_) {
+            return;
+        }
+
+        const session = await database.getSession(character.id);
+        if (!session || session.status !== 'AWAITING_CHOICE') {
+            return;
+        }
+
+        const preferredOverride = session.preferredHouse ? null : await resolvePreferredHouseKey(character.id);
+        let updated;
+        try {
+            updated = submitFinalChoice({
+                session,
+                choice: payload.choice,
+                preferredHouseOverride: preferredOverride,
+                housesMeta: config.houses,
+            });
+        } catch (error) {
+            logger.warn(`Decisão de Casa rejeitada para char #${character.id}: ${error instanceof Error ? error.message : String(error)}`);
+            return;
+        }
+
+        await database.saveSession(updated);
+
+        const prompt = buildClientPrompt({
+            session: updated,
+            questionBank: config.questionBank,
+            hatstallQuestion: config.hatstallQuestion,
+            housesMeta: config.houses,
+            whispers: config.whispers,
+        });
+
+        viccsUi.audioCue(player, 'uiClick', 1.5);
+        player.emit('viccs:sorting:state', JSON.stringify(prompt));
+        scheduleDeliberationFinalize(player, updated);
     }
 
     async function resetForCharacter(targetPlayer, actorPlayer, reason = 'Re-sorteio administrativo') {
@@ -541,9 +622,9 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, confi
             }
         });
 
-        events.onClient('viccs:sorting:answer', (player, rawPayload) => {
-            void handleAnswer(player, rawPayload);
-        });
+        events.onClient('viccs:sorting:answer', (player, rawPayload) => handleAnswer(player, rawPayload));
+
+        events.onClient('viccs:sorting:chooseHouse', (player, rawPayload) => handleChooseHouse(player, rawPayload));
 
         events.onClient('viccs:sorting:pause', async (player) => {
             if (!player) return;

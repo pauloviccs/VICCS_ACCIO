@@ -127,13 +127,21 @@ function createEcosystemBridge({ core, events, safeImport, auditApi, ticketBridg
         }
     }
 
-    async function sendWebhookSafe(payload) {
+    async function sendWebhookSafe(destinationOrPayload, maybePayload = null) {
         if (config.featureToggles?.ecosystemWebhooks === false) return false;
         const webhooks = getApi('hmp-webhooks');
         if (!webhooks || typeof webhooks.send !== 'function') return false;
         try {
-            await webhooks.send(payload);
-            return true;
+            const hasExplicitDestination =
+                typeof destinationOrPayload === 'string'
+                && maybePayload
+                && typeof maybePayload === 'object';
+            const destination = hasExplicitDestination
+                ? destinationOrPayload
+                : String(config.webhooks?.defaultDestination || 'discord');
+            const payload = hasExplicitDestination ? maybePayload : destinationOrPayload;
+            if (!payload || typeof payload !== 'object') return false;
+            return Boolean(await webhooks.send(destination, payload));
         } catch (error) {
             logger.debug(`Webhook ignorado: ${error instanceof Error ? error.message : String(error)}`);
             return false;
@@ -493,7 +501,7 @@ function createEcosystemBridge({ core, events, safeImport, auditApi, ticketBridg
                 source: 'viccs-sorting',
             });
 
-            if (payload?.primaryHouse) {
+            if (config.webhooks?.emitSortingWebhook === true && payload?.primaryHouse) {
                 const housePt = formatHouseLabel(payload.primaryHouse) || payload.primaryHouse;
                 void sendWebhookSafe({
                     title: '🎩 Cerimônia do Chapéu Seletor',

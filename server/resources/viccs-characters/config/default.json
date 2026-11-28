@@ -46,6 +46,36 @@
         "timeoutMs": 6000
     },
 
+    "statusSync": {
+        "enabled": true,
+        "pollIntervalMs": 15000,
+        "batchSize": 25,
+        "notifyOnlinePlayers": true,
+        "defaultReviewer": "Gabinete Ministerial"
+    },
+
+    "webhooks": {
+        "// nota": "Usa destinos configurados em data/hmp-webhooks.json (ou urls/env diretos em data/viccs-characters.json como fallback).",
+        "enabled": true,
+        "notifyOnPending": true,
+        "notifyOnApproved": true,
+        "notifyOnRejected": true,
+        "notifyOnSortingCompleted": true,
+        "avatarUrl": "https://btxwhsbccfwhajrmopzm.supabase.co/storage/v1/object/public/assets/logohigh.jpg",
+        "destinations": {
+            "pending": "application_pending",
+            "approved": "application_approved",
+            "rejected": "application_rejected",
+            "sortingHat": "sorting_hat"
+        },
+        "urls": {
+            "pending": "",
+            "approved": "",
+            "rejected": "",
+            "sortingHat": ""
+        }
+    },
+
     "wandHandles": [
         {
             "id": "arrow-black",

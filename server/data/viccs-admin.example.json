@@ -1,0 +1,18 @@
+{
+  "$schema": "viccs-config",
+  "$resource": "viccs-admin",
+  "$version": "1.0.0",
+  "$description": "Modelo de override local em server/data/viccs-admin.json.",
+  "featureToggles": {
+    "enabled": true,
+    "enableShortcut": true
+  },
+  "shortcut": {
+    "key": "f4",
+    "priority": 45
+  },
+  "wallLines": {
+    "maxRangeCm": 25000,
+    "defaultFovDeg": 90
+  }
+}

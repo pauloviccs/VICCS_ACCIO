@@ -78,6 +78,12 @@ window.addEventListener('viccs:ui:parchment:close', () => closeParchment(false))
 
 btnClose.addEventListener('click', () => closeParchment(true));
 window.addEventListener('keydown', (event) => {
+    if (event.key === 'F10' && isOpen) {
+        event.preventDefault();
+        closeParchment(true);
+        send('nativeSettings');
+        return;
+    }
     if (event.key === 'Escape' && isOpen) {
         event.preventDefault();
         closeParchment(true);

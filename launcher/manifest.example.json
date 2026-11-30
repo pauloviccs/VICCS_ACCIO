@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-30T20:00:00.000Z",
+  "launcher": {
+    "displayVersion": "0.0.1.a",
+    "semver": "0.0.1",
+    "channel": "alpha",
+    "githubRepo": "pauloviccs/VICCS_ACCIO",
+    "releaseTag": "launcher-v0.0.1.a",
+    "installerUrl": "https://github.com/pauloviccs/VICCS_ACCIO/releases/latest/download/Accio.RP.Launcher_0.0.1_x64-setup.exe",
+    "installerSha256": "",
+    "releaseNotes": [
+      "Lançamento inicial v0.0.1.a do Accio RP Launcher.",
+      "Sincronização automática do mod Beco Diagonal & Travessa do Tranco (#1520949).",
+      "Login unificado com o portal ACCIO RP (Discord + Supabase) e conexão 1-clique."
+    ]
+  },
+  "servers": {
+    "production": {
+      "id": "production",
+      "label": "Accio RP · Oficial",
+      "host": "45.146.81.41",
+      "port": 27016,
+      "filesBaseUrl": "http://45.146.81.41:27016",
+      "staffOnly": false
+    },
+    "local": {
+      "id": "local",
+      "label": "Dev Local (127.0.0.1)",
+      "host": "127.0.0.1",
+      "port": 27016,
+      "filesBaseUrl": "http://127.0.0.1:27016",
+      "staffOnly": true
+    }
+  },
+  "clientRuntime": {
+    "arcanempVersion": "1.15.1",
+    "frameworkVersion": "44.1.1",
+    "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.15.1.zip",
+    "archiveSha256": "",
+    "requiredFiles": [
+      { "path": "ArcaneMPLauncher.exe", "sha256": "", "size": 6481408 },
+      { "path": "ArcaneMPClient.dll", "sha256": "", "size": 27705856 },
+      { "path": "files/paks/RemoteAvatar_P.pak", "sha256": "", "size": 347 },
+      { "path": "files/paks/RemoteAvatar_P.ucas", "sha256": "", "size": 59719 },
+      { "path": "files/paks/RemoteAvatar_P.utoc", "sha256": "", "size": 773 }
+    ]
+  },
+  "curseforgeMods": [
+    {
+      "modId": "1520949",
+      "fileId": "9012969",
+      "name": "Diagon Alley London & Knockturn Alley",
+      "slug": "diagon-alley-london",
+      "pluginName": "Sil_LondonDungeon",
+      "folderName": "1520949_9012969",
+      "requiredFile": "Sil_LondonDungeon.uplugin",
+      "downloadUrl": "http://45.146.81.41:27080/mods/1520949_9012969.zip",
+      "fallbackUrl": "https://edge.forgecdn.net/files/9012/969/Sil_LondonDungeon-windows.zip",
+      "sha256": "",
+      "size": 0
+    }
+  ],
+  "customPaks": [],
+  "resources": {
+    "serverVersion": "0.4.5",
+    "count": 35,
+    "items": [
+      { "name": "viccs-core", "version": "1.0.0", "kind": "viccs" },
+      { "name": "viccs-ui", "version": "1.0.0", "kind": "viccs" },
+      { "name": "viccs-characters", "version": "1.0.0", "kind": "viccs" },
+      { "name": "viccs-sorting", "version": "1.0.0", "kind": "viccs" },
+      { "name": "viccs-admin", "version": "1.0.0", "kind": "viccs" }
+    ]
+  }
+}
+

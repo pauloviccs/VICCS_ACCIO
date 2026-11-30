@@ -91,6 +91,12 @@
         });
 
         window.addEventListener('keydown', (e) => {
+            if (e.key === 'F10' && isOpen && canDismiss) {
+                e.preventDefault();
+                dismiss();
+                send('nativeSettings');
+                return;
+            }
             if (e.key === 'Escape' && isOpen && canDismiss) {
                 e.preventDefault();
                 dismiss();

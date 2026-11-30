@@ -1,0 +1,266 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-30T20:21:34.040Z",
+  "launcher": {
+    "displayVersion": "0.0.1.a",
+    "semver": "0.0.1",
+    "channel": "alpha",
+    "githubRepo": "pauloviccs/VICCS_ACCIO",
+    "releaseTag": "launcher-v0.0.1.a",
+    "installerUrl": "https://github.com/pauloviccs/VICCS_ACCIO/releases/latest/download/Accio.RP.Launcher_0.0.1_x64-setup.exe",
+    "installerSha256": "",
+    "releaseNotes": [
+      "Lançamento inicial v0.0.1.a do Accio RP Launcher.",
+      "Sincronização automática do mod Beco Diagonal & Travessa do Tranco (#1520949).",
+      "Login unificado com o portal ACCIO RP (Discord + Supabase) e conexão 1-clique."
+    ]
+  },
+  "servers": {
+    "production": {
+      "id": "production",
+      "label": "Accio RP · Oficial",
+      "host": "45.146.81.41",
+      "port": 27016,
+      "filesBaseUrl": "http://45.146.81.41:27016",
+      "staffOnly": false
+    },
+    "local": {
+      "id": "local",
+      "label": "Dev Local (127.0.0.1)",
+      "host": "127.0.0.1",
+      "port": 27016,
+      "filesBaseUrl": "http://127.0.0.1:27016",
+      "staffOnly": true
+    }
+  },
+  "clientRuntime": {
+    "arcanempVersion": "1.15.1",
+    "frameworkVersion": "44.1.1",
+    "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.15.1.zip",
+    "archiveSha256": "",
+    "requiredFiles": [
+      {
+        "path": "ArcaneMPLauncher.exe",
+        "sha256": "22173ef7d0126b0dcbd0dc59422338522d81fafaa07fcc06bb8e94c45e3f2d68",
+        "size": 6481408
+      },
+      {
+        "path": "ArcaneMPClient.dll",
+        "sha256": "eaaa77eb783c95ef98a856c5affe29f067169c1630f7e158fb538e796bedaeef",
+        "size": 27705856
+      },
+      {
+        "path": "files/paks/RemoteAvatar_P.pak",
+        "sha256": "75e7144577253917f6da7312ef5e585b12fb728226a22b0938323751a6b555cd",
+        "size": 347
+      },
+      {
+        "path": "files/paks/RemoteAvatar_P.ucas",
+        "sha256": "99cd8c64b9ede73bd0b578d2442b718ac36e229a02b2274e842d6143e8dee0e1",
+        "size": 59719
+      },
+      {
+        "path": "files/paks/RemoteAvatar_P.utoc",
+        "sha256": "8ba534f909a4bd7e80ad25b74ce287970c4f7e9f1f27fe2a280451489fa85f89",
+        "size": 773
+      }
+    ]
+  },
+  "curseforgeMods": [
+    {
+      "modId": "1520949",
+      "fileId": "9012969",
+      "name": "Diagon Alley London & Knockturn Alley",
+      "slug": "diagon-alley-london",
+      "pluginName": "Sil_LondonDungeon",
+      "folderName": "1520949_9012969",
+      "requiredFile": "Sil_LondonDungeon.uplugin",
+      "downloadUrl": "http://45.146.81.41:27080/mods/1520949_9012969.zip",
+      "fallbackUrl": "https://edge.forgecdn.net/files/9012/969/Sil_LondonDungeon-windows.zip",
+      "sha256": "",
+      "size": 168666547
+    }
+  ],
+  "customPaks": [],
+  "resources": {
+    "serverVersion": "0.4.5",
+    "count": 35,
+    "items": [
+      {
+        "name": "hmp-activities",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-admin",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-audio",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-banking",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-beasts",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-blips",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-business",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-characters",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-core",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-doors",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-duels",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-emotes",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-express",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-houses",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-interact",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-inventory",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-jobs",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-lib",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-loot",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-mysql",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-npcs",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-progression",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-pvp",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-shops",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-spawn",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-spells",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-ui",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-webhooks",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-world",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-worldstate",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "viccs-admin",
+        "version": "1.0.0",
+        "kind": "viccs"
+      },
+      {
+        "name": "viccs-characters",
+        "version": "1.0.0",
+        "kind": "viccs"
+      },
+      {
+        "name": "viccs-core",
+        "version": "1.0.0",
+        "kind": "viccs"
+      },
+      {
+        "name": "viccs-sorting",
+        "version": "1.0.0",
+        "kind": "viccs"
+      },
+      {
+        "name": "viccs-ui",
+        "version": "1.0.0",
+        "kind": "viccs"
+      }
+    ]
+  }
+}

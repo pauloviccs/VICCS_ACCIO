@@ -1,0 +1,246 @@
+// ═══════════════════════════════════════════════════════════════
+// VICCS Accio — Characters & Wand Client Bridge
+// Arquivo: client/main.js
+// ═══════════════════════════════════════════════════════════════
+
+'use strict';
+
+const Hmp = Imports.get('hmp-lib');
+
+const VIEW_URL = 'fw://resources/viccs-characters/ui/index.html';
+const LINK_URL = 'fw://resources/viccs-characters/ui/link/index.html';
+const SHEET_OWNER = { resource: 'viccs-characters', id: 'sheet' };
+const LINK_OWNER = { resource: 'viccs-characters', id: 'link' };
+
+let view = -1;
+let ready = false;
+let focused = false;
+let lease = null;
+let pendingOpen = null;
+
+let linkView = -1;
+let linkReady = false;
+let linkFocused = false;
+let linkLease = null;
+let pendingLink = null;
+
+function parseJsonSafe(raw, fallback = {}) {
+    if (raw && typeof raw === 'object') return raw;
+    if (typeof raw !== 'string') return fallback;
+    try {
+        return JSON.parse(raw);
+    } catch (_) {
+        return fallback;
+    }
+}
+
+function ensureSheetView() {
+    if (view >= 0) return true;
+    view = Web.createView(VIEW_URL, { visible: false, focus: false, zIndex: 210 });
+    if (view < 0) return false;
+
+    Web.on(view, 'ready', () => {
+        ready = true;
+        if (pendingOpen) {
+            const p = pendingOpen;
+            pendingOpen = null;
+            openSheet(p);
+        }
+    });
+
+    Web.on(view, 'avatar:claim', (raw) => {
+        const d = parseJsonSafe(raw, {});
+        try { Events.emit('viccs:ui:avatar:claim', { ...d, owner: 'characters-sheet', viewId: view }); } catch (_) {}
+    });
+    Web.on(view, 'avatar:bounds', (raw) => {
+        const d = parseJsonSafe(raw, {});
+        try { Events.emit('viccs:ui:avatar:bounds', { ...d, owner: 'characters-sheet', viewId: view }); } catch (_) {}
+    });
+    Web.on(view, 'avatar:rotate', (raw) => {
+        const d = parseJsonSafe(raw, {});
+        try { Events.emit('viccs:ui:avatar:rotate', { ...d, owner: 'characters-sheet' }); } catch (_) {}
+    });
+    Web.on(view, 'avatar:framing', (raw) => {
+        const d = parseJsonSafe(raw, {});
+        try { Events.emit('viccs:ui:avatar:framing', { ...d, owner: 'characters-sheet' }); } catch (_) {}
+    });
+    Web.on(view, 'avatar:release', () => {
+        try { Events.emit('viccs:ui:avatar:release', { owner: 'characters-sheet' }); } catch (_) {}
+    });
+    Web.on(view, 'wand:query', () => {
+        let style = '';
+        let styles = [];
+        try {
+            if (typeof LocalPlayer !== 'undefined' && LocalPlayer.wand) {
+                style = typeof LocalPlayer.wand.style === 'function' ? String(LocalPlayer.wand.style() || '') : '';
+                const list = typeof LocalPlayer.wand.styles === 'function' ? LocalPlayer.wand.styles() : [];
+                styles = Array.isArray(list) ? list : [];
+            }
+        } catch (_) {}
+        if (view >= 0 && ready) Web.emit(view, 'viccs:characters:wandStyles', { style, styles });
+    });
+    Web.on(view, 'wand:setStyle', (raw) => {
+        const d = parseJsonSafe(raw, {});
+        if (!d.style) return;
+        Events.emitServer('viccs:ui:equipment:apply', JSON.stringify({ kind: 'wand', style: String(d.style) }));
+    });
+
+    Web.on(view, 'close', () => {
+        closeSheet();
+        Events.emitServer('viccs:characters:sheet:closed', '{}');
+    });
+    Web.on(view, 'nativeSettings', () => {
+        closeSheet();
+        Events.emitServer('viccs:characters:sheet:closed', '{}');
+        try { Events.emit('viccs:ui:nativeMenu:toggle', '{}'); } catch (_) {}
+    });
+
+    return true;
+}
+
+function openSheet(data) {
+    if (!ensureSheetView() || !ready) {
+        pendingOpen = data;
+        return;
+    }
+    if (!focused) {
+        lease = Hmp.input.controls.acquire(SHEET_OWNER);
+        Web.showView(view);
+        Web.focusView(view);
+        focused = true;
+    }
+    Web.emit(view, 'viccs:characters:sheet:open', data || {});
+}
+
+function closeSheet() {
+    pendingOpen = null;
+    try { Events.emit('viccs:ui:avatar:release', { owner: 'characters-sheet' }); } catch (_) {}
+    if (view >= 0) {
+        Web.emit(view, 'viccs:characters:sheet:close', {});
+        Web.hideView(view);
+    }
+    if (focused) {
+        focused = false;
+        lease?.release();
+        lease = null;
+    }
+}
+
+Events.on('viccs:ui:avatar:state:characters-sheet', (raw) => {
+    if (view >= 0 && ready && focused) {
+        Web.emit(view, 'viccs:avatar:state', parseJsonSafe(raw, {}));
+    }
+});
+
+Events.on('viccs:ui:equipment:result', (raw) => {
+    const res = parseJsonSafe(raw, {});
+    if (view >= 0 && ready && focused) {
+        Web.emit(view, 'viccs:characters:wandApplied', res);
+    }
+});
+
+function ensureLinkView() {
+    if (linkView >= 0) return true;
+    linkView = Web.createView(LINK_URL, { visible: false, focus: false, zIndex: 230 });
+    if (linkView < 0) return false;
+
+    Web.on(linkView, 'ready', () => {
+        linkReady = true;
+        if (pendingLink) {
+            const l = pendingLink;
+            pendingLink = null;
+            openLinkModal(l);
+        }
+    });
+
+    Web.on(linkView, 'submit', (raw) => {
+        const payload = typeof raw === 'string' ? raw : JSON.stringify(raw || {});
+        Events.emitServer('viccs:characters:link:submit', payload);
+    });
+
+    Web.on(linkView, 'close', (raw) => {
+        closeLinkModal();
+        const payload = typeof raw === 'string' ? raw : JSON.stringify(raw || {});
+        Events.emitServer('viccs:characters:link:dismissed', payload);
+    });
+    Web.on(linkView, 'nativeSettings', () => {
+        try { Events.emit('viccs:ui:nativeMenu:toggle', '{}'); } catch (_) {}
+    });
+
+    return true;
+}
+
+function openLinkModal(data) {
+    if (!ensureLinkView() || !linkReady) {
+        pendingLink = data;
+        return;
+    }
+    if (!linkFocused) {
+        linkLease = Hmp.input.controls.acquire(LINK_OWNER);
+        Web.showView(linkView);
+        Web.focusView(linkView);
+        linkFocused = true;
+    }
+    Web.emit(linkView, 'viccs:characters:link:open', data || {});
+}
+
+function closeLinkModal() {
+    pendingLink = null;
+    if (linkView >= 0) {
+        Web.emit(linkView, 'viccs:characters:link:close', {});
+        Web.hideView(linkView);
+    }
+    if (linkFocused) {
+        linkFocused = false;
+        linkLease?.release();
+        linkLease = null;
+    }
+}
+
+Events.on('viccs:characters:sheet:open', (raw) => openSheet(parseJsonSafe(raw, {})));
+Events.on('viccs:characters:sheet:close', () => closeSheet());
+Events.on('viccs:ui:nativeMenu:closeCustom', () => {
+    if (focused) {
+        closeSheet();
+        Events.emitServer('viccs:characters:sheet:closed', '{}');
+    }
+    if (linkFocused) {
+        closeLinkModal();
+        Events.emitServer('viccs:characters:link:dismissed', '{}');
+    }
+});
+
+Events.on('viccs:characters:link:open', (raw) => openLinkModal(parseJsonSafe(raw, {})));
+Events.on('viccs:characters:link:error', (raw) => {
+    const err = parseJsonSafe(raw, {});
+    if (linkView >= 0 && linkReady) Web.emit(linkView, 'viccs:characters:link:error', err);
+});
+Events.on('viccs:characters:link:close', () => closeLinkModal());
+
+Events.on('viccs:characters:creatorPrefill', (raw) => {
+    const data = parseJsonSafe(raw, {});
+    if (data?.first || data?.last) {
+        Events.emit('viccs:creator:prefill', data);
+    }
+});
+
+Events.on('viccs:characters:creator:policy', (raw) => {
+    Events.emit('viccs:creator:policy', parseJsonSafe(raw, {}));
+});
+
+Events.on('viccs:characters:creator:codeResult', (raw) => {
+    Events.emit('viccs:creator:codeResult', parseJsonSafe(raw, {}));
+});
+
+Events.on('resourceStop', (name) => {
+    if (!name || name === 'viccs-characters') {
+        closeSheet();
+        closeLinkModal();
+        if (view >= 0) Web.destroyView(view);
+        if (linkView >= 0) Web.destroyView(linkView);
+        view = -1;
+        linkView = -1;
+        ready = false;
+        linkReady = false;
+    }
+});

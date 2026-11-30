@@ -610,10 +610,10 @@ function buildPlayerBookPayload({
     }
     sysActions.push({
         id: 'open-native-settings',
-        label: 'Configurações do Jogo',
+        label: 'Ativar Menu Nativo (F10)',
         kind: 'secondary',
         action: 'open-native-settings',
-        hint: 'Abre temporariamente o menu nativo de áudio, vídeo e atalhos.',
+        hint: 'Alterna o modo menu nativo padrão do jogo (ESC, I, M, G, T, Tab) até pressionar F10 novamente.',
     });
 
     pages.push({
@@ -627,7 +627,7 @@ function buildPlayerBookPayload({
             { label: 'Olho Mágico (Mundo)', value: '[ALT] Observar alvos sem travar a câmera' },
             { label: 'Confirmar Alvo', value: '[F] Executar alvo disponível na mira' },
             { label: 'Livro do Jogador', value: '[ESC] Abrir ou fechar este tomo pessoal' },
-            { label: 'Configurações Nativas', value: '[F10] ou botão abaixo para ajustes do jogo' },
+            { label: 'Configurações Nativas', value: '[F10] Alternar menus nativos padrão do jogo' },
             {
                 label: 'Vínculo Discord',
                 value: onb.verifiedDiscordId
@@ -650,6 +650,15 @@ function buildPlayerBookPayload({
             houseLabel: char.houseLabel || 'Sem Casa',
             houseMotto: char.houseMotto || '',
             academicYearLabel: char.academicYearLabel || '1º Ano',
+            dormitory: char.dormitory || null,
+        },
+        summary: {
+            dormitory: char.dormitory || (char.houseLabel ? `Comunal ${char.houseLabel}` : 'Aguardando'),
+            galleons: res.galleons ?? null,
+            inventoryLabel: res.inventoryAvailable
+                ? `${res.inventoryUsedSlots || 0}/${res.inventoryTotalSlots || 0} slots`
+                : null,
+            wandWood: wand?.wood || null,
         },
         onboarding: onb,
         robes,
@@ -660,8 +669,57 @@ function buildPlayerBookPayload({
     };
 }
 
+/**
+ * Monta metadados seguros para o HUD diegético mínimo da Fase 2.
+ */
+function buildHudPayload({
+    hasCharacter = false,
+    house = 'gryffindor',
+    houseLabel = 'Hogwarts',
+    yearLabel = '1º Ano',
+    name = 'Bruxo',
+    galleons = null,
+} = {}) {
+    return {
+        hasCharacter: Boolean(hasCharacter),
+        house: resolveHouseTheme(house, 'gryffindor'),
+        houseLabel: String(houseLabel || 'Hogwarts').trim().slice(0, 40),
+        yearLabel: String(yearLabel || '1º Ano').trim().slice(0, 24),
+        name: String(name || 'Bruxo').trim().slice(0, 64),
+        galleons: galleons !== null && galleons !== undefined && Number.isFinite(Number(galleons))
+            ? Number(galleons)
+            : null,
+    };
+}
+
+const GEAR_SLOT_SET = new Set(['Head', 'Face', 'Neck', 'Hand', 'Back', 'Outfit']);
+
+/**
+ * Valida pedido de alteração de equipamento ou estilo de varinha vindo da UI.
+ */
+function normalizeEquipmentRequest(raw = {}) {
+    if (!raw || typeof raw !== 'object') return null;
+    const kind = String(raw.kind || 'gear').trim().toLowerCase();
+    if (kind === 'wand') {
+        const style = String(raw.style || '').trim().slice(0, 96);
+        if (!style) return null;
+        return { kind: 'wand', style };
+    }
+    const slot = String(raw.slot || '').trim();
+    if (!GEAR_SLOT_SET.has(slot)) return null;
+    const itemId = raw.itemId ? String(raw.itemId).trim().slice(0, 96) : null;
+    const variation = raw.variation ? String(raw.variation).trim().slice(0, 96) : null;
+    return {
+        kind: 'gear',
+        slot,
+        itemId,
+        variation,
+    };
+}
+
 module.exports = {
     VALID_HOUSES,
+    GEAR_SLOT_SET,
     resolveHouseTheme,
     normalizeParchmentPayload,
     resolveAudioCue,
@@ -675,4 +733,6 @@ module.exports = {
     evaluateEyeTarget,
     selectMagicEyeTarget,
     buildPlayerBookPayload,
+    buildHudPayload,
+    normalizeEquipmentRequest,
 };

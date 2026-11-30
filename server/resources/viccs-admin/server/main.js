@@ -1,0 +1,1590 @@
+// ═══════════════════════════════════════════════════════════════
+// VICCS Accio — Admin & Moderation Panel (Server-Authoritative)
+// Arquivo: server/main.js
+// ═══════════════════════════════════════════════════════════════
+
+'use strict';
+
+const defaultConfig = require('../config/default.json');
+const {
+    resolveStaffAccess,
+    buildCoordinatesPayload,
+    buildWallLineTargets,
+    formatAdminPlayerRow,
+    buildInventoryInspectionView,
+    planAdminTeleport,
+    parseCoordinatesInput,
+    planWaypointTeleport,
+    listTeleportDestinations,
+    resolveTeleportPreset,
+    planWorldTeleportAction,
+    describeMapTravelFailure,
+    describeFastTravelFailure,
+} = require('./service');
+const { registerCommands } = require('./commands');
+
+const RESOURCE_NAME = 'viccs-admin';
+const RESOURCE_VERSION = '1.0.0';
+const startedAt = Date.now();
+
+const Hmp = Imports.get('hmp-lib');
+const Core = Imports.get('hmp-core');
+const ViccsCore = Imports.get('viccs-core');
+const ViccsUi = Imports.get('viccs-ui');
+const logger = Hmp.logger.create(RESOURCE_NAME);
+
+let config;
+try {
+    config = ViccsCore.config.load(RESOURCE_NAME, defaultConfig);
+} catch (error) {
+    logger.warn(`Fallback de config em ${RESOURCE_NAME}: ${error instanceof Error ? error.message : String(error)}`);
+    config = defaultConfig;
+}
+
+const panelLimiter = Hmp.rateLimit.create({ limit: 12, windowMs: 1000 });
+const actionLimiter = Hmp.rateLimit.create({ limit: 15, windowMs: 1000 });
+const coordsLimiter = Hmp.rateLimit.create({ limit: 10, windowMs: 1000 });
+
+const activeGod = new Set();
+const activeNoClip = new Set();
+const activeWallLines = new Set();
+const openPanels = new Map();
+const pendingTeleports = new Map();
+const pendingMapTravels = new Map();
+const pendingFastTravels = new Map();
+const clientTelemetry = new Map();
+
+let ready = false;
+let wallTimer = null;
+let pvpUnregister = null;
+let bookUnregister = null;
+
+function getOptApi(name) {
+    return ViccsCore.ecosystem?.getApi ? ViccsCore.ecosystem.getApi(name) : ViccsCore.safeImport(name);
+}
+
+function parseJsonSafe(raw, fallback = {}) {
+    if (raw && typeof raw === 'object') return raw;
+    if (typeof raw !== 'string') return fallback;
+    try {
+        return JSON.parse(raw);
+    } catch (_) {
+        return fallback;
+    }
+}
+
+function resolveOnlinePlayer(playerOrId) {
+    if (playerOrId && typeof playerOrId === 'object' && 'id' in playerOrId) {
+        return playerOrId;
+    }
+    const id = Number(playerOrId);
+    if (!Number.isSafeInteger(id) || id <= 0 || typeof PlayerManager === 'undefined') return null;
+    if (typeof PlayerManager.getById === 'function') {
+        const direct = PlayerManager.getById(id);
+        if (direct) return direct;
+    }
+    if (typeof PlayerManager.getAll === 'function') {
+        const all = PlayerManager.getAll();
+        if (Array.isArray(all)) return all.find((p) => Number(p?.id) === id) || null;
+    }
+    return null;
+}
+
+function listOnlinePlayers() {
+    if (typeof PlayerManager === 'undefined' || typeof PlayerManager.getAll !== 'function') return [];
+    const list = PlayerManager.getAll();
+    return Array.isArray(list) ? list.filter((p) => p && p.connected !== false) : [];
+}
+
+function safeLocation(player) {
+    try {
+        return typeof player?.location === 'function' ? player.location() : null;
+    } catch (_) {
+        return null;
+    }
+}
+
+function safePosition(player) {
+    try {
+        if (!player?.position) return null;
+        const x = Number(player.position.x);
+        const y = Number(player.position.y);
+        const z = Number(player.position.z);
+        return [x, y, z].every(Number.isFinite) ? { x, y, z } : null;
+    } catch (_) {
+        return null;
+    }
+}
+
+async function getAccess(player) {
+    if (!player || config.featureToggles?.enabled === false) {
+        return { allowed: false, roleLabel: null, capabilities: [] };
+    }
+    const session = Core.sessions?.get ? Core.sessions.get(player) : null;
+    if (!session) {
+        return { allowed: false, roleLabel: null, capabilities: [] };
+    }
+
+    let isHmpBootstrapped = false;
+    if (config.access?.allowHmpAdminBootstrap !== false) {
+        const hmpAdmin = getOptApi('hmp-admin');
+        try {
+            if (hmpAdmin?.permissions?.isBootstrapped) {
+                isHmpBootstrapped = Boolean(hmpAdmin.permissions.isBootstrapped(player));
+            }
+        } catch (_) {}
+    }
+
+    let groups = [];
+    try {
+        groups = Core.groups?.effective ? await Core.groups.effective(player) : [];
+    } catch (_) {
+        groups = [];
+    }
+
+    return resolveStaffAccess({
+        groups,
+        principal: session.principal || null,
+        roleRules: config.access?.roleRules || [],
+        requireVerifiedIdentity: config.access?.requireVerifiedIdentity === true,
+        isHmpBootstrapped,
+    });
+}
+
+async function hasCapability(player, capability) {
+    const access = await getAccess(player);
+    return {
+        access,
+        ok: access.allowed && (!capability || access.capabilities.includes(capability)),
+    };
+}
+
+async function recordAudit(actor, action, target = null, reason = '', after = null) {
+    try {
+        if (!ViccsCore.audit?.record) return;
+        const actorChar = Core.characters?.active ? Core.characters.active(actor) : null;
+        const targetChar = target && Core.characters?.active ? Core.characters.active(target) : null;
+        await ViccsCore.audit.record({
+            resource: RESOURCE_NAME,
+            action,
+            actorCharacterId: actorChar?.id || null,
+            actorName: actorChar?.name || actor?.nickname || `Staff #${actor?.id || '?'}`,
+            targetCharacterId: targetChar?.id || null,
+            reason: String(reason || action).slice(0, 220),
+            after,
+        });
+    } catch (_) {}
+}
+
+async function resolveHouseSlug(player) {
+    const houses = getOptApi('hmp-houses');
+    if (!houses?.membership?.get) return null;
+    try {
+        const membership = await houses.membership.get(player);
+        return membership?.house ? String(membership.house).toLowerCase() : null;
+    } catch (_) {
+        return null;
+    }
+}
+
+function isPlayerDead(player) {
+    try {
+        return typeof player?.isDead === 'function' && player.isDead() === true;
+    } catch (_) {
+        return false;
+    }
+}
+
+async function buildPlayersList(actor) {
+    const online = listOnlinePlayers();
+    const rows = await Promise.all(online.map(async (p) => {
+        const session = Core.sessions?.get ? Core.sessions.get(p) : null;
+        const char = Core.characters?.active ? Core.characters.active(p) : null;
+        const loc = safeLocation(p);
+        const house = char ? await resolveHouseSlug(p) : null;
+
+        return formatAdminPlayerRow({
+            playerId: p.id,
+            nickname: p.nickname,
+            ping: p.ping,
+            accountId: session?.account?.id || null,
+            character: char ? { id: char.id, name: char.name } : null,
+            house,
+            virtualWorld: p.virtualWorld || 0,
+            areaId: loc?.areaId || null,
+            position: safePosition(p),
+            dead: isPlayerDead(p),
+            godActive: activeGod.has(p.id),
+            noclipActive: activeNoClip.has(p.id),
+            wallLinesActive: activeWallLines.has(p.id),
+            isSelf: Number(p.id) === Number(actor?.id),
+        });
+    }));
+
+    rows.sort((a, b) => (a.isSelf === b.isSelf ? a.playerId - b.playerId : (a.isSelf ? -1 : 1)));
+    return rows;
+}
+
+function buildCoordsSnapshot(player) {
+    const loc = safeLocation(player);
+    const pos = safePosition(player);
+    const tele = clientTelemetry.get(player.id) || {};
+    return buildCoordinatesPayload({
+        position: tele.playerPos || pos,
+        rotation: tele.playerRot || null,
+        location: loc,
+        virtualWorld: player?.virtualWorld || 0,
+        camera: tele.camera || null,
+        traceHit: tele.traceHit || null,
+    });
+}
+
+function emitStaffState(player, access) {
+    if (!player || player.connected === false) return;
+    player.emit('viccs:admin:permissions', JSON.stringify({
+        allowed: Boolean(access?.allowed),
+        roleLabel: access?.roleLabel || null,
+        capabilities: access?.capabilities || [],
+        shortcut: {
+            enabled: config.featureToggles?.enableShortcut !== false,
+            key: config.shortcut?.key || 'f4',
+            priority: Number(config.shortcut?.priority) || 45,
+        },
+        coordsRefreshMs: Number(config.coords?.refreshIntervalMs) || 250,
+        raycastRangeCm: Number(config.coords?.raycastRangeCm) || 15000,
+    }));
+}
+
+function applyGodToPlayer(player, enabled) {
+    if (!player) return;
+    try {
+        if (config.godMode?.restoreHealthRecovery !== false && typeof player.setHealthRecovery === 'function') {
+            player.setHealthRecovery(true);
+        }
+        if (enabled && typeof player.isDead === 'function' && player.isDead() && typeof player.revive === 'function') {
+            player.revive();
+        }
+        if (typeof player.setInvulnerable === 'function') {
+            player.setInvulnerable(enabled);
+        }
+    } catch (_) {}
+    player.emit('viccs:admin:god', JSON.stringify({
+        enabled,
+        maintainMs: Number(config.godMode?.clientMaintainMs) || 250,
+    }));
+}
+
+async function setGodMode(player, enabled, reason = 'Painel Admin') {
+    if (config.featureToggles?.allowGodMode === false) {
+        return { ok: false, reason: 'God Powers está desabilitado na configuração.' };
+    }
+    const perm = await hasCapability(player, 'admin.god');
+    if (!perm.ok) return { ok: false, reason: 'Sem permissão para God Powers.' };
+
+    const next = Boolean(enabled);
+    if (next) activeGod.add(player.id);
+    else activeGod.delete(player.id);
+
+    applyGodToPlayer(player, next);
+    await recordAudit(player, `admin.god.${next ? 'enable' : 'disable'}`, player, reason, { enabled: next });
+    Events.emit('viccs:admin:godChanged', { playerId: player.id, enabled: next });
+    ViccsUi.audioCue?.(player, next ? 'uiConfirm' : 'uiClick', 1.5);
+    return { ok: true, enabled: next };
+}
+
+function applyNoClipToPlayer(player, enabled, overrides = {}) {
+    if (!player) return;
+    const noclipCfg = config.noclip || {};
+    const speed = Math.max(100, Math.min(50000, Number(overrides.speed ?? noclipCfg.speed) || 4500));
+    const hideFromPlayers = overrides.hideFromPlayers !== undefined
+        ? Boolean(overrides.hideFromPlayers)
+        : noclipCfg.hideFromPlayers !== false;
+    const hideLocal = overrides.hideLocal !== undefined
+        ? Boolean(overrides.hideLocal)
+        : noclipCfg.hideLocal === true;
+
+    try {
+        if (hideFromPlayers && typeof player.setVisible === 'function') {
+            player.setVisible(!enabled);
+        } else if (!enabled && typeof player.setVisible === 'function') {
+            player.setVisible(true);
+        }
+    } catch (_) {}
+
+    player.emit('viccs:admin:noclip', JSON.stringify({
+        enabled,
+        speed,
+        boost: Number(noclipCfg.boost) || 3,
+        slow: Number(noclipCfg.slow) || 0.25,
+        tickMs: Number(noclipCfg.tickMs) || 11,
+        hideLocal,
+        movement: noclipCfg.movement || {},
+    }));
+}
+
+async function setNoClip(player, enabled, options = {}) {
+    if (config.featureToggles?.allowNoClip === false) {
+        return { ok: false, reason: 'NoClip está desabilitado na configuração.' };
+    }
+    const perm = await hasCapability(player, 'admin.noclip');
+    if (!perm.ok) return { ok: false, reason: 'Sem permissão para NoClip.' };
+
+    const next = Boolean(enabled);
+    if (next) activeNoClip.add(player.id);
+    else activeNoClip.delete(player.id);
+
+    applyNoClipToPlayer(player, next, options);
+    await recordAudit(player, `admin.noclip.${next ? 'enable' : 'disable'}`, player, options.reason || 'Painel Admin', { enabled: next });
+    Events.emit('viccs:admin:noclipChanged', { playerId: player.id, enabled: next });
+    ViccsUi.audioCue?.(player, next ? 'uiConfirm' : 'uiClick', 1.5);
+    return { ok: true, enabled: next };
+}
+
+function ensureWallLinesTicker() {
+    if (activeWallLines.size === 0) {
+        if (wallTimer) {
+            clearInterval(wallTimer);
+            wallTimer = null;
+        }
+        return;
+    }
+    if (wallTimer) return;
+
+    const intervalMs = Math.max(60, Math.min(500, Number(config.wallLines?.syncIntervalMs) || 100));
+    wallTimer = setInterval(() => {
+        if (activeWallLines.size === 0) {
+            ensureWallLinesTicker();
+            return;
+        }
+
+        const online = listOnlinePlayers();
+        const snapshots = online.map((p) => {
+            const char = Core.characters?.active ? Core.characters.active(p) : null;
+            const loc = safeLocation(p);
+            const pos = safePosition(p);
+            return {
+                player: p,
+                playerId: p.id,
+                characterId: char?.id || null,
+                nickname: p.nickname || `Jogador ${p.id}`,
+                characterName: char?.name || p.nickname || `Bruxo #${p.id}`,
+                house: p._viccsHouseCache || null,
+                areaId: loc?.areaId || null,
+                virtualWorld: p.virtualWorld || 0,
+                position: pos,
+            };
+        });
+
+        for (const staffId of [...activeWallLines]) {
+            const staff = resolveOnlinePlayer(staffId);
+            if (!staff || staff.connected === false) {
+                activeWallLines.delete(staffId);
+                continue;
+            }
+            const staffLoc = safeLocation(staff);
+            const staffPos = safePosition(staff);
+            const targets = buildWallLineTargets({
+                actorId: staff.id,
+                actorPos: staffPos,
+                actorAreaId: staffLoc?.areaId || null,
+                actorVirtualWorld: staff.virtualWorld || 0,
+                players: snapshots,
+                maxRangeCm: Number(config.wallLines?.maxRangeCm) || 25000,
+                maxTargets: Number(config.wallLines?.maxTargets) || 48,
+            });
+            staff.emit('viccs:admin:wall:data', JSON.stringify({ targets }));
+        }
+
+        if (activeWallLines.size === 0) ensureWallLinesTicker();
+    }, intervalMs);
+}
+
+async function setWallLines(player, enabled, options = {}) {
+    if (config.featureToggles?.allowWallLines === false) {
+        return { ok: false, reason: 'Wall Lines está desabilitado na configuração.' };
+    }
+    const perm = await hasCapability(player, 'admin.walllines');
+    if (!perm.ok) return { ok: false, reason: 'Sem permissão para Wall Lines.' };
+
+    const next = Boolean(enabled);
+    if (next) activeWallLines.add(player.id);
+    else activeWallLines.delete(player.id);
+
+    player.emit('viccs:admin:wall:state', JSON.stringify({
+        enabled: next,
+        fovDeg: Math.max(55, Math.min(130, Number(options.fovDeg ?? config.wallLines?.defaultFovDeg) || 90)),
+        maxRangeCm: Number(options.maxRangeCm ?? config.wallLines?.maxRangeCm) || 25000,
+        showLabels: options.showLabels !== undefined ? Boolean(options.showLabels) : config.wallLines?.showLabels !== false,
+        showOffscreenIndicators: config.wallLines?.showOffscreenIndicators !== false,
+    }));
+
+    ensureWallLinesTicker();
+    await recordAudit(player, `admin.walllines.${next ? 'enable' : 'disable'}`, player, 'Painel Admin', { enabled: next });
+    ViccsUi.audioCue?.(player, next ? 'uiConfirm' : 'uiClick', 1.5);
+    return { ok: true, enabled: next };
+}
+
+function executeStreamedTeleport(moverPlayer, destination, snapDistance = null, yaw = null) {
+    return new Promise((resolve, reject) => {
+        if (!moverPlayer || typeof moverPlayer.teleport !== 'function') {
+            reject(new Error('O host atual não suporta player.teleport.'));
+            return;
+        }
+        let requestId;
+        try {
+            const opts = {
+                snapToGround: true,
+                groundSnapDistance: Number(snapDistance ?? config.teleport?.groundSnapDistance) || 2000,
+            };
+            if (Number.isFinite(Number(yaw))) {
+                opts.yaw = Number(yaw);
+            }
+            requestId = Number(moverPlayer.teleport(destination.x, destination.y, destination.z, opts));
+        } catch (err) {
+            reject(err);
+            return;
+        }
+
+        if (!Number.isSafeInteger(requestId) || requestId < 1) {
+            reject(new Error('O servidor recusou a solicitação de teleporte.'));
+            return;
+        }
+
+        const key = `${moverPlayer.id}:${requestId}`;
+        const timer = setTimeout(() => {
+            pendingTeleports.delete(key);
+            reject(new Error('Tempo limite excedido ao aguardar carregamento do destino.'));
+        }, Math.max(3000, Number(config.teleport?.timeoutMs) || 15000));
+
+        pendingTeleports.set(key, {
+            playerId: moverPlayer.id,
+            destination,
+            resolve,
+            reject,
+            timer,
+        });
+    });
+}
+
+function executeMapTravel(moverPlayer, plan) {
+    return new Promise((resolve, reject) => {
+        if (!moverPlayer) {
+            reject(new Error('Jogador destino inválido.'));
+            return;
+        }
+        if (plan.mode === 'place' && typeof moverPlayer.travelToPlace !== 'function') {
+            reject(new Error('O host atual não suporta player.travelToPlace.'));
+            return;
+        }
+        if (plan.mode === 'map' && typeof moverPlayer.travelToMap !== 'function') {
+            reject(new Error('O host atual não suporta player.travelToMap.'));
+            return;
+        }
+
+        let requestId;
+        try {
+            if (plan.mode === 'place') {
+                requestId = Number(moverPlayer.travelToPlace(plan.place));
+            } else {
+                const opts = plan.options && Object.keys(plan.options).length > 0 ? plan.options : undefined;
+                requestId = Number(moverPlayer.travelToMap(plan.map, opts));
+            }
+        } catch (err) {
+            reject(err);
+            return;
+        }
+
+        if (!Number.isSafeInteger(requestId) || requestId < 1) {
+            reject(new Error(`O servidor recusou a viagem de mapa para ${plan.preset?.name || 'destino'}.`));
+            return;
+        }
+
+        const key = `${moverPlayer.id}:${requestId}`;
+        const timer = setTimeout(() => {
+            pendingMapTravels.delete(key);
+            reject(new Error(describeMapTravelFailure(4, plan.preset)));
+        }, Math.max(15000, Number(config.teleport?.mapTravelTimeoutMs) || 190000));
+
+        pendingMapTravels.set(key, {
+            playerId: moverPlayer.id,
+            preset: plan.preset,
+            resolve,
+            reject,
+            timer,
+        });
+    });
+}
+
+function executeFastTravel(moverPlayer, plan) {
+    return new Promise((resolve, reject) => {
+        if (!moverPlayer || typeof moverPlayer.fastTravel !== 'function') {
+            reject(new Error('O host atual não suporta player.fastTravel.'));
+            return;
+        }
+        let requestId;
+        try {
+            moverPlayer.setFastTravelUnlocked?.(plan.fastTravelId, true);
+            requestId = Number(moverPlayer.fastTravel(plan.fastTravelId));
+        } catch (err) {
+            reject(err);
+            return;
+        }
+
+        if (!Number.isSafeInteger(requestId) || requestId < 1) {
+            reject(new Error('O servidor recusou a solicitação de viagem rápida.'));
+            return;
+        }
+
+        const key = `${moverPlayer.id}:${requestId}`;
+        const timer = setTimeout(() => {
+            pendingFastTravels.delete(key);
+            reject(new Error(describeFastTravelFailure(4)));
+        }, Math.max(15000, Number(config.teleport?.mapTravelTimeoutMs) || 190000));
+
+        pendingFastTravels.set(key, {
+            playerId: moverPlayer.id,
+            preset: plan.preset,
+            resolve,
+            reject,
+            timer,
+        });
+    });
+}
+
+async function performTeleport(actor, targetId, mode) {
+    if (config.featureToggles?.allowTeleport === false) {
+        return { ok: false, reason: 'Teleporte administrativo está desabilitado.' };
+    }
+    const cap = mode === 'me' ? 'admin.teleport.me' : 'admin.teleport.to';
+    const perm = await hasCapability(actor, cap);
+    if (!perm.ok) {
+        return { ok: false, reason: 'Sem permissão para realizar este teleporte.' };
+    }
+
+    const target = resolveOnlinePlayer(targetId);
+    if (!target) {
+        return { ok: false, reason: 'Jogador selecionado não está mais conectado.' };
+    }
+
+    const actorLoc = safeLocation(actor);
+    const targetLoc = safeLocation(target);
+    const plan = planAdminTeleport({
+        mode,
+        actor: {
+            playerId: actor.id,
+            virtualWorld: actor.virtualWorld || 0,
+            areaId: actorLoc?.areaId || null,
+            position: safePosition(actor),
+        },
+        target: {
+            playerId: target.id,
+            virtualWorld: target.virtualWorld || 0,
+            areaId: targetLoc?.areaId || null,
+            position: safePosition(target),
+        },
+        offset: {
+            x: Number(config.teleport?.offsetX) ?? 100,
+            y: Number(config.teleport?.offsetY) ?? 0,
+            z: Number(config.teleport?.offsetZ) ?? 45,
+        },
+    });
+
+    if (!plan.ok) return plan;
+
+    const mover = mode === 'me' ? target : actor;
+    try {
+        await executeStreamedTeleport(mover, plan.destination);
+        if (activeNoClip.has(mover.id)) {
+            mover.emit('viccs:admin:noclip:syncPosition', JSON.stringify(plan.destination));
+        }
+
+        await recordAudit(
+            actor,
+            mode === 'me' ? 'admin.teleport.to_me' : 'admin.teleport.to',
+            target,
+            'Painel Admin',
+            { destination: plan.destination },
+        );
+
+        const targetName = Core.characters?.active?.(target)?.name || target.nickname || `#${target.id}`;
+        if (mode === 'me') {
+            ViccsUi.notify?.(target, {
+                title: 'Ministério / Equipe',
+                description: 'Você foi teleportado até um membro da equipe administrativa.',
+                tone: 'inform',
+            });
+            return { ok: true, message: `${targetName} (#${target.id}) foi trazido até você.` };
+        }
+        return { ok: true, message: `Teleportado até ${targetName} (#${target.id}).` };
+    } catch (error) {
+        return {
+            ok: false,
+            reason: error instanceof Error ? error.message : 'Falha ao executar o teleporte.',
+        };
+    }
+}
+
+function getPlayerWaypoint(player) {
+    if (!player) return null;
+    const blips = getOptApi('hmp-blips');
+    try {
+        const wp = blips?.waypoints?.get ? blips.waypoints.get(player) : null;
+        if (wp) return wp;
+    } catch (_) {}
+    const teleWp = clientTelemetry.get(player.id)?.waypoint || null;
+    if (!teleWp) return null;
+    const loc = safeLocation(player);
+    return { ...teleWp, areaId: teleWp.areaId || loc?.areaId || undefined };
+}
+
+async function teleportToCoords(actor, rawCoords, options = {}) {
+    if (config.featureToggles?.allowTeleport === false) {
+        return { ok: false, reason: 'Teleporte administrativo está desabilitado.' };
+    }
+    const perm = await hasCapability(actor, 'admin.teleport.coords');
+    if (!perm.ok) {
+        return { ok: false, reason: 'Sem permissão para teleportar por coordenadas.' };
+    }
+
+    const parsed = parseCoordinatesInput(rawCoords, { inMeters: options.inMeters === true });
+    if (!parsed.ok) return parsed;
+
+    const targetId = options.targetId ? Number(options.targetId) : actor.id;
+    const mover = resolveOnlinePlayer(targetId) || actor;
+
+    try {
+        await executeStreamedTeleport(mover, parsed.destination);
+        if (activeNoClip.has(mover.id)) {
+            mover.emit('viccs:admin:noclip:syncPosition', JSON.stringify(parsed.destination));
+        }
+
+        await recordAudit(actor, 'admin.teleport.coords', mover, 'Painel Admin (Coordenadas)', {
+            destination: parsed.destination,
+        });
+
+        const posLabel = `${parsed.destination.x}, ${parsed.destination.y}, ${parsed.destination.z}`;
+        if (Number(mover.id) !== Number(actor.id)) {
+            const moverName = Core.characters?.active?.(mover)?.name || mover.nickname || `#${mover.id}`;
+            ViccsUi.notify?.(mover, {
+                title: 'Ministério / Equipe',
+                description: 'Você foi teleportado para novas coordenadas pela equipe.',
+                tone: 'inform',
+            });
+            return { ok: true, message: `${moverName} (#${mover.id}) teleportado para (${posLabel}).` };
+        }
+        return { ok: true, message: `Teleportado para (${posLabel}).` };
+    } catch (error) {
+        return {
+            ok: false,
+            reason: error instanceof Error ? error.message : 'Falha ao teleportar para as coordenadas.',
+        };
+    }
+}
+
+async function teleportToWaypoint(actor) {
+    if (config.featureToggles?.allowTeleport === false) {
+        return { ok: false, reason: 'Teleporte administrativo está desabilitado.' };
+    }
+    const perm = await hasCapability(actor, 'admin.teleport.waypoint');
+    if (!perm.ok) {
+        return { ok: false, reason: 'Sem permissão para teleportar pela marcação do mapa.' };
+    }
+
+    const waypoint = getPlayerWaypoint(actor);
+    const actorLoc = safeLocation(actor);
+    const plan = planWaypointTeleport({
+        actorAreaId: actorLoc?.areaId || null,
+        waypoint,
+    });
+    if (!plan.ok) return plan;
+
+    try {
+        const snap = Number(config.teleport?.waypointSnapDistance) || 8000;
+        await executeStreamedTeleport(actor, plan.destination, snap);
+        if (activeNoClip.has(actor.id)) {
+            actor.emit('viccs:admin:noclip:syncPosition', JSON.stringify(plan.destination));
+        }
+
+        await recordAudit(actor, 'admin.teleport.waypoint', actor, 'Painel Admin (Marcação no Mapa)', {
+            destination: plan.destination,
+            targetLabel: plan.targetLabel,
+        });
+
+        const destText = plan.targetLabel
+            ? `${plan.targetLabel} (${plan.destination.x}, ${plan.destination.y}, ${plan.destination.z})`
+            : `${plan.destination.x}, ${plan.destination.y}, ${plan.destination.z}`;
+        return { ok: true, message: `Teleportado para marcação no mapa: ${destText}.` };
+    } catch (error) {
+        return {
+            ok: false,
+            reason: error instanceof Error ? error.message : 'Falha ao teleportar para a marcação do mapa.',
+        };
+    }
+}
+
+async function teleportToPreset(actor, presetIdOrQuery, options = {}) {
+    if (config.featureToggles?.allowTeleport === false || config.featureToggles?.allowWorldTeleports === false) {
+        return { ok: false, reason: 'Teleportes de locais e mapas estão desabilitados na configuração.' };
+    }
+    const perm = await hasCapability(actor, 'admin.teleport.maps');
+    if (!perm.ok) {
+        return { ok: false, reason: 'Sem permissão para teleportar entre mapas e locais especiais.' };
+    }
+
+    const preset = resolveTeleportPreset(config.teleportCatalog || [], presetIdOrQuery);
+    if (!preset) {
+        return { ok: false, reason: `Local não encontrado no catálogo de teleportes ("${String(presetIdOrQuery || '')}").` };
+    }
+
+    const explicitTarget = options.targetId !== undefined && options.targetId !== null && String(options.targetId) !== '';
+    const mover = explicitTarget ? resolveOnlinePlayer(Number(options.targetId)) : actor;
+    if (!mover) {
+        return { ok: false, reason: 'Jogador selecionado não está mais conectado.' };
+    }
+
+    const moverLoc = safeLocation(mover);
+    const plan = planWorldTeleportAction({
+        preset,
+        targetAreaId: moverLoc?.areaId || null,
+    });
+    if (!plan.ok) return plan;
+
+    if (plan.mode !== 'teleport') {
+        const actorWasPanelOpen = openPanels.has(actor.id);
+        const moverWasPanelOpen = openPanels.has(mover.id);
+        if (actorWasPanelOpen) {
+            closePanel(actor);
+        }
+        if (moverWasPanelOpen && Number(mover.id) !== Number(actor.id)) {
+            closePanel(mover);
+        }
+        ViccsUi.notify?.(mover, {
+            title: 'Viagem de Mapa',
+            description: `Iniciando transição para ${preset.name}... aguarde o carregamento.`,
+            tone: 'inform',
+        });
+    }
+
+    try {
+        let travelResult = null;
+        if (plan.mode === 'teleport') {
+            travelResult = await executeStreamedTeleport(mover, plan.destination, null, plan.yaw);
+        } else if (plan.mode === 'fastTravel') {
+            travelResult = await executeFastTravel(mover, plan);
+        } else {
+            travelResult = await executeMapTravel(mover, plan);
+        }
+
+        const arrivedPos = travelResult?.destination || plan.destination || preset.position || safePosition(mover);
+        if (activeNoClip.has(mover.id) && arrivedPos) {
+            mover.emit('viccs:admin:noclip:syncPosition', JSON.stringify(arrivedPos));
+        }
+
+        await recordAudit(actor, 'admin.teleport.map', mover, `Painel Admin (${preset.name})`, {
+            presetId: preset.id,
+            mode: plan.mode,
+            map: plan.map || null,
+            place: plan.place || null,
+            fastTravelId: plan.fastTravelId || null,
+            destination: arrivedPos || null,
+        });
+
+        ViccsUi.audioCue?.(actor, 'uiConfirm', 1.5);
+        const partialNote = travelResult?.partialSublevels ? ' (aviso: subnível complementar não carregou)' : '';
+        if (Number(mover.id) !== Number(actor.id)) {
+            const moverName = Core.characters?.active?.(mover)?.name || mover.nickname || `#${mover.id}`;
+            ViccsUi.notify?.(mover, {
+                title: 'Ministério / Equipe',
+                description: `Você foi teleportado para ${preset.name}.`,
+                tone: 'inform',
+            });
+            return { ok: true, message: `${moverName} (#${mover.id}) teleportado para ${preset.name}${partialNote}.`, preset };
+        }
+        return { ok: true, message: `Teleportado para ${preset.name}${partialNote}.`, preset };
+    } catch (error) {
+        const reason = error instanceof Error ? error.message : `Falha ao teleportar para ${preset.name}.`;
+        const alreadyNotified = plan.mode !== 'teleport' && !openPanels.has(actor.id);
+        if (alreadyNotified) {
+            ViccsUi.notify?.(actor, {
+                title: 'Teleporte de Mapa Falhou',
+                description: reason,
+                tone: 'error',
+            });
+        }
+        return {
+            ok: false,
+            reason,
+            alreadyNotified,
+        };
+    }
+}
+
+async function inspectPlayerInventory(actor, targetId) {
+    if (config.featureToggles?.allowInventoryInspect === false) {
+        return { ok: false, reason: 'Inspeção de inventário está desabilitada.' };
+    }
+    const perm = await hasCapability(actor, 'admin.inspect.inventory');
+    if (!perm.ok) return { ok: false, reason: 'Sem permissão para inspecionar inventários.' };
+
+    const target = resolveOnlinePlayer(targetId);
+    if (!target) return { ok: false, reason: 'Jogador não está mais conectado.' };
+
+    const char = Core.characters?.active ? Core.characters.active(target) : null;
+    if (!char) {
+        return { ok: false, reason: 'Este jogador ainda não selecionou um personagem ativo.' };
+    }
+
+    const inventoryApi = getOptApi('hmp-inventory');
+    if (!inventoryApi) {
+        return { ok: false, reason: 'O módulo hmp-inventory não está disponível no momento.' };
+    }
+
+    const bankingApi = getOptApi('hmp-banking');
+    const viccsChars = getOptApi('viccs-characters');
+    const house = await resolveHouseSlug(target);
+
+    const [inventoryView, nativeRows, bankingAcc, wand] = await Promise.all([
+        inventoryApi.inventory?.get ? inventoryApi.inventory.get(target).catch(() => null) : null,
+        Promise.resolve(inventoryApi.native?.list ? inventoryApi.native.list(target) : []).catch(() => []),
+        bankingApi?.accounts?.personal ? bankingApi.accounts.personal(target, 'galleons').catch(() => null) : null,
+        viccsChars?.wands?.get ? viccsChars.wands.get(char.id).catch(() => null) : null,
+    ]);
+
+    const targetRow = formatAdminPlayerRow({
+        playerId: target.id,
+        nickname: target.nickname,
+        ping: target.ping,
+        accountId: Core.sessions?.get?.(target)?.account?.id || null,
+        character: { id: char.id, name: char.name },
+        house,
+        virtualWorld: target.virtualWorld || 0,
+        areaId: safeLocation(target)?.areaId || null,
+        position: safePosition(target),
+        godActive: activeGod.has(target.id),
+        noclipActive: activeNoClip.has(target.id),
+        wallLinesActive: activeWallLines.has(target.id),
+        isSelf: Number(target.id) === Number(actor.id),
+    });
+
+    await recordAudit(actor, 'admin.inspect.inventory', target, 'Painel Admin', { characterId: char.id });
+
+    return {
+        ok: true,
+        inspection: buildInventoryInspectionView({
+            targetPlayer: targetRow,
+            inventoryView,
+            nativeRows,
+            galleons: bankingAcc ? bankingAcc.balance : null,
+            wand,
+        }),
+    };
+}
+
+function applyReviveAndNeeds(targetPlayer, actorPlayer = null) {
+    if (!targetPlayer) return { revived: false, restored: false };
+    let revived = false;
+    try {
+        if (typeof targetPlayer.isDead === 'function' && targetPlayer.isDead()) {
+            if (typeof targetPlayer.revive === 'function') {
+                revived = Boolean(targetPlayer.revive());
+            }
+        }
+    } catch (_) {}
+    try {
+        if (typeof targetPlayer.endKneel === 'function') {
+            targetPlayer.endKneel();
+        }
+    } catch (_) {}
+    try {
+        if (typeof targetPlayer.setHealthRecovery === 'function') {
+            targetPlayer.setHealthRecovery(true);
+        }
+    } catch (_) {}
+    try {
+        targetPlayer.restoreVitals?.();
+    } catch (_) {}
+
+    const char = Core.characters?.active ? Core.characters.active(targetPlayer) : null;
+    targetPlayer.emit('viccs:admin:revive', JSON.stringify({ restoreNeeds: true }));
+    Events.emit('viccs:needs:restoreAll', {
+        playerId: targetPlayer.id,
+        characterId: char?.id || null,
+        source: RESOURCE_NAME,
+    });
+    Events.emit('viccs:admin:playerRevived', {
+        playerId: targetPlayer.id,
+        characterId: char?.id || null,
+        actorPlayerId: actorPlayer?.id || null,
+        revivedFromDeath: revived,
+        restoreNeeds: true,
+    });
+    return { revived, restored: true };
+}
+
+async function revivePlayer(actor, targetId) {
+    if (config.featureToggles?.allowRevive === false) {
+        return { ok: false, reason: 'Função de reviver está desabilitada na configuração.' };
+    }
+    const perm = await hasCapability(actor, 'admin.revive');
+    if (!perm.ok) {
+        return { ok: false, reason: 'Sem permissão para reviver jogadores.' };
+    }
+    const target = resolveOnlinePlayer(targetId);
+    if (!target) {
+        return { ok: false, reason: 'Jogador selecionado não está mais conectado.' };
+    }
+
+    const result = applyReviveAndNeeds(target, actor);
+    const targetName = Core.characters?.active?.(target)?.name || target.nickname || `#${target.id}`;
+    await recordAudit(actor, 'admin.revive.player', target, 'Painel Admin (Reviver + Necessidades)', {
+        revivedFromDeath: result.revived,
+    });
+
+    if (Number(target.id) !== Number(actor.id)) {
+        ViccsUi.notify?.(target, {
+            title: 'Restauração Ministerial',
+            description: 'Você foi revivido e todas as suas necessidades foram restauradas.',
+            tone: 'success',
+        });
+    }
+    ViccsUi.audioCue?.(actor, 'uiConfirm', 1.5);
+    return {
+        ok: true,
+        message: `${targetName} (#${target.id}) revivido e com todas as necessidades preenchidas.`,
+    };
+}
+
+async function reviveAllPlayers(actor) {
+    if (config.featureToggles?.allowRevive === false) {
+        return { ok: false, reason: 'Função de reviver está desabilitada na configuração.' };
+    }
+    const perm = await hasCapability(actor, 'admin.revive.all');
+    if (!perm.ok) {
+        return { ok: false, reason: 'Sem permissão para reviver todos os jogadores.' };
+    }
+
+    const online = listOnlinePlayers();
+    let count = 0;
+    let revivedCount = 0;
+
+    for (const p of online) {
+        const res = applyReviveAndNeeds(p, actor);
+        count += 1;
+        if (res.revived) revivedCount += 1;
+        if (Number(p.id) !== Number(actor.id)) {
+            ViccsUi.notify?.(p, {
+                title: 'Restauração Geral',
+                description: 'A equipe administrativa reviveu todos os bruxos e restaurou suas necessidades.',
+                tone: 'success',
+            });
+        }
+    }
+
+    await recordAudit(actor, 'admin.revive.all', null, 'Painel Admin (Reviver Todos + Necessidades)', {
+        totalAffected: count,
+        revivedFromDeath: revivedCount,
+    });
+    ViccsUi.audioCue?.(actor, 'uiConfirm', 1.5);
+    return {
+        ok: true,
+        count,
+        revivedCount,
+        message: `${count} jogador(es) restaurado(s) com sucesso (${revivedCount} reanimado(s) da queda).`,
+    };
+}
+
+async function buildPanelPayload(player, access, options = {}) {
+    const house = (await resolveHouseSlug(player)) || 'gryffindor';
+    const players = await buildPlayersList(player);
+    const coords = buildCoordsSnapshot(player);
+    let inspection = null;
+
+    if (options.inspectTargetId) {
+        const res = await inspectPlayerInventory(player, options.inspectTargetId);
+        if (res.ok) inspection = res.inspection;
+    }
+
+    return {
+        house,
+        roleLabel: access.roleLabel || 'Equipe',
+        capabilities: access.capabilities || [],
+        initialTab: options.initialTab || (inspection ? 'inspect' : 'powers'),
+        states: {
+            godMode: activeGod.has(player.id),
+            noclip: activeNoClip.has(player.id),
+            wallLines: activeWallLines.has(player.id),
+        },
+        settings: {
+            noclipSpeed: Number(config.noclip?.speed) || 4500,
+            noclipHide: config.noclip?.hideFromPlayers !== false,
+            wallMaxRangeCm: Number(config.wallLines?.maxRangeCm) || 25000,
+            wallFovDeg: Number(config.wallLines?.defaultFovDeg) || 90,
+            wallShowLabels: config.wallLines?.showLabels !== false,
+            shortcutKey: String(config.shortcut?.key || 'f4').toUpperCase(),
+        },
+        players,
+        coords,
+        waypoint: getPlayerWaypoint(player),
+        teleportCatalog: listTeleportDestinations(config.teleportCatalog || []),
+        inspection,
+    };
+}
+
+async function openPanel(player, initialTab = 'powers', options = {}) {
+    if (!player || config.featureToggles?.enabled === false) return false;
+    const access = await getAccess(player);
+    if (!access.allowed || !access.capabilities.includes('admin.panel')) {
+        ViccsUi.notify?.(player, {
+            title: 'Acesso Restrito',
+            description: 'Este painel é exclusivo para administradores e moderadores.',
+            tone: 'error',
+        });
+        return false;
+    }
+
+    const payload = await buildPanelPayload(player, access, { initialTab, ...options });
+    openPanels.set(player.id, { openedAt: Date.now() });
+    ViccsUi.audioCue?.(player, 'uiClick', 1.5);
+    player.emit('viccs:admin:open', JSON.stringify(payload));
+    return true;
+}
+
+function closePanel(player) {
+    if (!player) return false;
+    const had = openPanels.delete(player.id);
+    player.emit('viccs:admin:close', '{}');
+    return had;
+}
+
+async function togglePanel(player) {
+    if (!player) return false;
+    if (openPanels.has(player.id)) {
+        closePanel(player);
+        return false;
+    }
+    return await openPanel(player);
+}
+
+async function handlePanelAction(player, raw) {
+    if (!player || !actionLimiter.allow(player.id)) return;
+    const access = await getAccess(player);
+    if (!access.allowed) {
+        closePanel(player);
+        return;
+    }
+
+    const payload = parseJsonSafe(raw, {});
+    const action = String(payload.action || '').trim();
+
+    if (action === 'refresh-players') {
+        const players = await buildPlayersList(player);
+        player.emit('viccs:admin:players', JSON.stringify({ players }));
+        return;
+    }
+
+    if (action === 'toggle-god') {
+        const res = await setGodMode(player, payload.enabled !== undefined ? Boolean(payload.enabled) : !activeGod.has(player.id));
+        player.emit('viccs:admin:feedback', JSON.stringify({
+            ok: res.ok,
+            message: res.ok ? `God Powers ${res.enabled ? 'ativado' : 'desativado'}.` : res.reason,
+            states: {
+                godMode: activeGod.has(player.id),
+                noclip: activeNoClip.has(player.id),
+                wallLines: activeWallLines.has(player.id),
+            },
+        }));
+        return;
+    }
+
+    if (action === 'toggle-noclip') {
+        const res = await setNoClip(
+            player,
+            payload.enabled !== undefined ? Boolean(payload.enabled) : !activeNoClip.has(player.id),
+            {
+                speed: payload.speed,
+                hideFromPlayers: payload.hideFromPlayers,
+            },
+        );
+        player.emit('viccs:admin:feedback', JSON.stringify({
+            ok: res.ok,
+            message: res.ok ? `NoClip ${res.enabled ? 'ativado' : 'desativado'}.` : res.reason,
+            states: {
+                godMode: activeGod.has(player.id),
+                noclip: activeNoClip.has(player.id),
+                wallLines: activeWallLines.has(player.id),
+            },
+        }));
+        return;
+    }
+
+    if (action === 'toggle-wall') {
+        const res = await setWallLines(
+            player,
+            payload.enabled !== undefined ? Boolean(payload.enabled) : !activeWallLines.has(player.id),
+            {
+                fovDeg: payload.fovDeg,
+                maxRangeCm: payload.maxRangeCm,
+                showLabels: payload.showLabels,
+            },
+        );
+        player.emit('viccs:admin:feedback', JSON.stringify({
+            ok: res.ok,
+            message: res.ok ? `Wall Lines ${res.enabled ? 'ativado' : 'desativado'}.` : res.reason,
+            states: {
+                godMode: activeGod.has(player.id),
+                noclip: activeNoClip.has(player.id),
+                wallLines: activeWallLines.has(player.id),
+            },
+        }));
+        return;
+    }
+
+    if (action === 'update-wall-settings') {
+        if (activeWallLines.has(player.id)) {
+            player.emit('viccs:admin:wall:state', JSON.stringify({
+                enabled: true,
+                fovDeg: Math.max(55, Math.min(130, Number(payload.fovDeg) || 90)),
+                maxRangeCm: Number(payload.maxRangeCm) || 25000,
+                showLabels: payload.showLabels !== false,
+                showOffscreenIndicators: config.wallLines?.showOffscreenIndicators !== false,
+            }));
+        }
+        player.emit('viccs:admin:feedback', JSON.stringify({ ok: true, message: 'Configuração visual de Wall Lines atualizada.' }));
+        return;
+    }
+
+    if (action === 'teleport-to' || action === 'teleport-me') {
+        const mode = action === 'teleport-me' ? 'me' : 'to';
+        const res = await performTeleport(player, Number(payload.targetId), mode);
+        const players = await buildPlayersList(player);
+        player.emit('viccs:admin:players', JSON.stringify({ players }));
+        if (!res.alreadyNotified) {
+            player.emit('viccs:admin:feedback', JSON.stringify({
+                ok: res.ok,
+                message: res.ok ? res.message : res.reason,
+            }));
+        }
+        return;
+    }
+
+    if (action === 'teleport-coords') {
+        const res = await teleportToCoords(player, payload.coords ?? payload, {
+            inMeters: payload.inMeters === true,
+            targetId: payload.targetId ? Number(payload.targetId) : null,
+        });
+        const players = await buildPlayersList(player);
+        player.emit('viccs:admin:players', JSON.stringify({ players }));
+        if (!res.alreadyNotified) {
+            player.emit('viccs:admin:feedback', JSON.stringify({
+                ok: res.ok,
+                message: res.ok ? res.message : res.reason,
+            }));
+        }
+        return;
+    }
+
+    if (action === 'teleport-waypoint') {
+        const res = await teleportToWaypoint(player);
+        player.emit('viccs:admin:waypoint', JSON.stringify({ waypoint: getPlayerWaypoint(player) }));
+        if (!res.alreadyNotified) {
+            player.emit('viccs:admin:feedback', JSON.stringify({
+                ok: res.ok,
+                message: res.ok ? res.message : res.reason,
+            }));
+        }
+        return;
+    }
+
+    if (action === 'teleport-preset') {
+        const res = await teleportToPreset(player, payload.presetId || payload.id, {
+            targetId: payload.targetId ? Number(payload.targetId) : null,
+        });
+        const players = await buildPlayersList(player);
+        player.emit('viccs:admin:players', JSON.stringify({ players }));
+        player.emit('viccs:admin:coords', JSON.stringify({
+            coords: buildCoordsSnapshot(player),
+            waypoint: getPlayerWaypoint(player),
+        }));
+        if (!res.alreadyNotified) {
+            player.emit('viccs:admin:feedback', JSON.stringify({
+                ok: res.ok,
+                message: res.ok ? res.message : res.reason,
+            }));
+        }
+        return;
+    }
+
+    if (action === 'inspect-inventory') {
+        const res = await inspectPlayerInventory(player, Number(payload.targetId));
+        if (!res.ok) {
+            player.emit('viccs:admin:feedback', JSON.stringify({ ok: false, message: res.reason }));
+            return;
+        }
+        player.emit('viccs:admin:inspect', JSON.stringify({ inspection: res.inspection }));
+        return;
+    }
+
+    if (action === 'revive-player') {
+        const res = await revivePlayer(player, Number(payload.targetId));
+        const players = await buildPlayersList(player);
+        player.emit('viccs:admin:players', JSON.stringify({ players }));
+        if (!res.alreadyNotified) {
+            player.emit('viccs:admin:feedback', JSON.stringify({
+                ok: res.ok,
+                message: res.ok ? res.message : res.reason,
+            }));
+        }
+        return;
+    }
+
+    if (action === 'revive-all') {
+        const res = await reviveAllPlayers(player);
+        const players = await buildPlayersList(player);
+        player.emit('viccs:admin:players', JSON.stringify({ players }));
+        if (!res.alreadyNotified) {
+            player.emit('viccs:admin:feedback', JSON.stringify({
+                ok: res.ok,
+                message: res.ok ? res.message : res.reason,
+            }));
+        }
+        return;
+    }
+
+    if (action === 'refresh-coords') {
+        player.emit('viccs:admin:coords', JSON.stringify({
+            coords: buildCoordsSnapshot(player),
+            waypoint: getPlayerWaypoint(player),
+        }));
+    }
+}
+
+async function revalidateStaffSessions() {
+    for (const player of listOnlinePlayers()) {
+        const access = await getAccess(player);
+        emitStaffState(player, access);
+        if (!access.allowed) {
+            if (activeGod.delete(player.id)) applyGodToPlayer(player, false);
+            if (activeNoClip.delete(player.id)) applyNoClipToPlayer(player, false);
+            if (activeWallLines.delete(player.id)) {
+                player.emit('viccs:admin:wall:state', JSON.stringify({ enabled: false }));
+            }
+            if (openPanels.has(player.id)) closePanel(player);
+        }
+    }
+    ensureWallLinesTicker();
+}
+
+function registerBookIntegration() {
+    if (config.featureToggles?.registerBookPage === false || !ViccsUi?.book?.registerPageProvider) return;
+    bookUnregister = ViccsUi.book.registerPageProvider({
+        resource: RESOURCE_NAME,
+        id: 'staff-panel',
+        title: 'Painel da Equipe',
+        eyebrow: 'Administração & Moderação',
+        order: 85,
+        async resolve(player) {
+            const access = await getAccess(player);
+            if (!access.allowed) return { available: false };
+            return {
+                available: true,
+                id: 'staff-panel',
+                title: 'Painel da Equipe',
+                eyebrow: 'Administração & Moderação',
+                badge: access.roleLabel || 'Staff',
+                statusText: 'Acesso autorizado a ferramentas de moderação, voo, coordenadas e inspeção.',
+                stats: [
+                    { label: 'Cargo', value: access.roleLabel || 'Equipe' },
+                    { label: 'God Powers', value: activeGod.has(player.id) ? 'Ativo' : 'Desligado', highlight: activeGod.has(player.id) ? 'ok' : undefined },
+                    { label: 'NoClip', value: activeNoClip.has(player.id) ? 'Ativo' : 'Desligado', highlight: activeNoClip.has(player.id) ? 'ok' : undefined },
+                    { label: 'Wall Lines', value: activeWallLines.has(player.id) ? 'Ativo' : 'Desligado', highlight: activeWallLines.has(player.id) ? 'ok' : undefined },
+                    { label: 'Atalho Rápido', value: `[${String(config.shortcut?.key || 'f4').toUpperCase()}] ou /painel` },
+                ],
+                actions: [
+                    {
+                        id: 'open-viccs-admin',
+                        label: 'Abrir Painel Administrativo',
+                        kind: 'primary',
+                    },
+                ],
+            };
+        },
+        async onAction(player) {
+            ViccsUi.book.close(player);
+            setTimeout(() => {
+                if (player.connected !== false) {
+                    void openPanel(player);
+                }
+            }, 55);
+        },
+    });
+}
+
+function registerGodPvpProtection() {
+    if (config.godMode?.blockPvpHits === false) return;
+    const pvpApi = getOptApi('hmp-pvp');
+    if (!pvpApi?.policy?.register) return;
+    try {
+        pvpUnregister = pvpApi.policy.register({
+            id: 'viccs-admin-godmode',
+            resource: RESOURCE_NAME,
+            priority: 1000,
+            decide(hit) {
+                if (hit && activeGod.has(Number(hit.victimId))) {
+                    return false;
+                }
+                return undefined;
+            },
+        });
+    } catch (error) {
+        logger.warn(`Nao foi possivel registrar regra PvP de Godmode: ${error instanceof Error ? error.message : String(error)}`);
+    }
+}
+
+function clearPlayerState(player) {
+    if (!player) return;
+    const id = player.id;
+    activeGod.delete(id);
+    activeNoClip.delete(id);
+    activeWallLines.delete(id);
+    openPanels.delete(id);
+    clientTelemetry.delete(id);
+    for (const [key, pending] of pendingTeleports) {
+        if (pending.playerId === id) {
+            clearTimeout(pending.timer);
+            pendingTeleports.delete(key);
+            pending.reject(new Error('Jogador desconectado durante o teleporte.'));
+        }
+    }
+    for (const [key, pending] of pendingMapTravels) {
+        if (pending.playerId === id) {
+            clearTimeout(pending.timer);
+            pendingMapTravels.delete(key);
+            pending.reject(new Error('Jogador desconectado durante a viagem de mapa.'));
+        }
+    }
+    for (const [key, pending] of pendingFastTravels) {
+        if (pending.playerId === id) {
+            clearTimeout(pending.timer);
+            pendingFastTravels.delete(key);
+            pending.reject(new Error('Jogador desconectado durante a viagem rápida.'));
+        }
+    }
+    ensureWallLinesTicker();
+}
+
+function status() {
+    return {
+        resource: RESOURCE_NAME,
+        version: RESOURCE_VERSION,
+        enabled: config.featureToggles?.enabled !== false,
+        ready,
+        activeGod: activeGod.size,
+        activeNoClip: activeNoClip.size,
+        activeWallLines: activeWallLines.size,
+        openPanels: openPanels.size,
+        uptimeMs: Date.now() - startedAt,
+    };
+}
+
+const handlers = {
+    getAccess,
+    openPanel,
+    closePanel,
+    togglePanel,
+    toggleGod: (player) => setGodMode(player, !activeGod.has(player.id)),
+    toggleNoClip: (player) => setNoClip(player, !activeNoClip.has(player.id)),
+    toggleWallLines: (player) => setWallLines(player, !activeWallLines.has(player.id)),
+    teleportTo: (actor, targetId) => performTeleport(actor, targetId, 'to'),
+    teleportToMe: (actor, targetId) => performTeleport(actor, targetId, 'me'),
+    teleportToCoords,
+    teleportToWaypoint,
+    teleportToPreset,
+    inspectInventory: inspectPlayerInventory,
+    revivePlayer,
+    reviveAllPlayers,
+};
+
+Exports.register('permissions', {
+    getAccess,
+    hasCapability: async (player, cap) => (await hasCapability(player, cap)).ok,
+});
+Exports.register('god', {
+    isActive: (playerOrId) => activeGod.has(typeof playerOrId === 'object' ? Number(playerOrId?.id) : Number(playerOrId)),
+    set: setGodMode,
+});
+Exports.register('noclip', {
+    isActive: (playerOrId) => activeNoClip.has(typeof playerOrId === 'object' ? Number(playerOrId?.id) : Number(playerOrId)),
+    set: setNoClip,
+});
+Exports.register('wallLines', {
+    isActive: (playerOrId) => activeWallLines.has(typeof playerOrId === 'object' ? Number(playerOrId?.id) : Number(playerOrId)),
+    set: setWallLines,
+});
+Exports.register('panel', {
+    open: openPanel,
+    close: closePanel,
+    toggle: togglePanel,
+});
+Exports.register('revive', {
+    player: revivePlayer,
+    all: reviveAllPlayers,
+});
+Exports.register('status', status);
+
+ViccsCore.registry.register(RESOURCE_NAME, {
+    version: RESOURCE_VERSION,
+    priority: 40,
+    enabled: config.featureToggles?.enabled !== false,
+    ready: false,
+    statusProvider: status,
+});
+
+registerCommands({
+    hmp: Hmp,
+    handlers,
+    resolveOnlinePlayer,
+    config,
+    events: Events,
+    logger,
+});
+
+Events.onClient('viccs:admin:toggle', (player) => {
+    if (!player || !panelLimiter.allow(player.id)) return;
+    void togglePanel(player);
+});
+
+Events.onClient('viccs:admin:closed', (player) => {
+    if (player) openPanels.delete(player.id);
+});
+
+Events.onClient('viccs:admin:action', (player, raw) => {
+    void handlePanelAction(player, raw);
+});
+
+Events.onClient('viccs:admin:coords:telemetry', (player, raw) => {
+    if (!player || !coordsLimiter.allow(player.id)) return;
+    if (!openPanels.has(player.id)) return;
+    const data = parseJsonSafe(raw, null);
+    if (!data) return;
+    clientTelemetry.set(player.id, data);
+    player.emit('viccs:admin:coords', JSON.stringify({
+        coords: buildCoordsSnapshot(player),
+        waypoint: getPlayerWaypoint(player),
+    }));
+});
+
+Events.on('hmp:blips:waypoint', (payload) => {
+    const player = payload?.player;
+    if (!player || !openPanels.has(player.id)) return;
+    player.emit('viccs:admin:waypoint', JSON.stringify({ waypoint: getPlayerWaypoint(player) }));
+});
+
+Events.on('playerTeleportComplete', (player, requestId, st, completion) => {
+    const key = `${player?.id}:${Number(requestId)}`;
+    const pending = pendingTeleports.get(key);
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    pendingTeleports.delete(key);
+    if (Number(st) === 0 && completion?.destination) {
+        pending.resolve(completion);
+    } else {
+        pending.reject(new Error('O cliente não conseguiu completar o teleporte até o destino.'));
+    }
+});
+
+Events.on('playerMapTravelComplete', (player, requestId, st, completion) => {
+    const key = `${player?.id}:${Number(requestId)}`;
+    const pending = pendingMapTravels.get(key);
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    pendingMapTravels.delete(key);
+    const code = Number(st);
+    if (code === 0 || code === 6) {
+        pending.resolve({
+            ...(completion && typeof completion === 'object' ? completion : {}),
+            partialSublevels: code === 6,
+        });
+    } else {
+        pending.reject(new Error(describeMapTravelFailure(code, pending.preset)));
+    }
+});
+
+Events.on('playerFastTravelComplete', (player, requestId, st) => {
+    const key = `${player?.id}:${Number(requestId)}`;
+    const pending = pendingFastTravels.get(key);
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    pendingFastTravels.delete(key);
+    const code = Number(st);
+    if (code === 0) {
+        pending.resolve({ destination: pending.preset?.position || safePosition(player) });
+    } else {
+        pending.reject(new Error(describeFastTravelFailure(code)));
+    }
+});
+
+Events.on('hmp:character:loaded', (payload) => {
+    const player = payload?.session?.player;
+    if (!player) return;
+    void (async () => {
+        player._viccsHouseCache = await resolveHouseSlug(player);
+        const access = await getAccess(player);
+        emitStaffState(player, access);
+    })();
+});
+
+Events.on('hmp:houses:changed', (payload) => {
+    if (payload?.player && payload?.membership?.house) {
+        payload.player._viccsHouseCache = String(payload.membership.house).toLowerCase();
+    }
+});
+
+Events.on('hmp:groups:changed', () => {
+    void revalidateStaffSessions();
+});
+
+Events.on('playerDisconnect', clearPlayerState);
+
+Events.on('resourceStop', (name) => {
+    if (name && name !== RESOURCE_NAME) return;
+    if (wallTimer) {
+        clearInterval(wallTimer);
+        wallTimer = null;
+    }
+    for (const p of listOnlinePlayers()) {
+        if (activeGod.has(p.id)) applyGodToPlayer(p, false);
+        if (activeNoClip.has(p.id)) applyNoClipToPlayer(p, false);
+        if (activeWallLines.has(p.id)) p.emit('viccs:admin:wall:state', JSON.stringify({ enabled: false }));
+        if (openPanels.has(p.id)) closePanel(p);
+    }
+    activeGod.clear();
+    activeNoClip.clear();
+    activeWallLines.clear();
+    openPanels.clear();
+    clientTelemetry.clear();
+    if (typeof pvpUnregister === 'function') {
+        try { pvpUnregister(); } catch (_) {}
+        pvpUnregister = null;
+    }
+    if (typeof bookUnregister === 'function') {
+        try { bookUnregister(); } catch (_) {}
+        bookUnregister = null;
+    }
+    ready = false;
+    ViccsCore.registry.setReady(RESOURCE_NAME, false);
+});
+
+Events.on('resourceStart', (name) => {
+    if (name && name !== RESOURCE_NAME) return;
+    if (config.featureToggles?.enabled === false) {
+        logger.warn('viccs-admin desabilitado via featureToggles.enabled = false');
+        return;
+    }
+    registerGodPvpProtection();
+    registerBookIntegration();
+    void revalidateStaffSessions();
+    ready = true;
+    ViccsCore.registry.setReady(RESOURCE_NAME, true);
+    logger.info('Painel Administrativo VICCS Accio pronto (/painel, F4 e Livro do Jogador)');
+});
+

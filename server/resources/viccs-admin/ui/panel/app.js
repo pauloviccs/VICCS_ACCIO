@@ -1,0 +1,909 @@
+// ═══════════════════════════════════════════════════════════════
+// VICCS Accio — Painel Administrativo CEF (App)
+// Arquivo: ui/panel/app.js
+// ═══════════════════════════════════════════════════════════════
+
+(function () {
+    'use strict';
+
+    const overlay = document.getElementById('admin-overlay');
+    const panel = document.getElementById('admin-panel');
+    const emblem = document.getElementById('admin-emblem');
+    const subtitle = document.getElementById('admin-subtitle');
+    const dividerHost = document.getElementById('admin-divider');
+    const quickPills = document.getElementById('quick-pills');
+    const feedbackEl = document.getElementById('admin-feedback');
+    const kbdShortcut = document.getElementById('kbd-shortcut');
+
+    const tabButtons = [...document.querySelectorAll('.tab-btn')];
+    const tabPanels = {
+        powers: document.getElementById('tab-powers'),
+        teleports: document.getElementById('tab-teleports'),
+        players: document.getElementById('tab-players'),
+        coords: document.getElementById('tab-coords'),
+        inspect: document.getElementById('tab-inspect'),
+    };
+
+    const badgeGod = document.getElementById('badge-god');
+    const badgeNoclip = document.getElementById('badge-noclip');
+    const badgeWall = document.getElementById('badge-wall');
+    const btnToggleGod = document.getElementById('btn-toggle-god');
+    const btnToggleNoclip = document.getElementById('btn-toggle-noclip');
+    const btnToggleWall = document.getElementById('btn-toggle-wall');
+
+    const inpNoclipSpeed = document.getElementById('inp-noclip-speed');
+    const lblNoclipSpeed = document.getElementById('lbl-noclip-speed');
+    const chkNoclipHide = document.getElementById('chk-noclip-hide');
+    const inpWallRange = document.getElementById('inp-wall-range');
+    const lblWallRange = document.getElementById('lbl-wall-range');
+    const inpWallFov = document.getElementById('inp-wall-fov');
+    const lblWallFov = document.getElementById('lbl-wall-fov');
+    const chkWallLabels = document.getElementById('chk-wall-labels');
+
+    const inpPlayerSearch = document.getElementById('inp-player-search');
+    const btnReviveAll = document.getElementById('btn-revive-all');
+    const playersCount = document.getElementById('players-count');
+    const playersList = document.getElementById('players-list');
+    const coordsGrid = document.getElementById('coords-grid');
+    const inpTpX = document.getElementById('inp-tp-x');
+    const inpTpY = document.getElementById('inp-tp-y');
+    const inpTpZ = document.getElementById('inp-tp-z');
+    const inpTpPaste = document.getElementById('inp-tp-paste');
+    const chkTpMeters = document.getElementById('chk-tp-meters');
+    const selTpCoordsTarget = document.getElementById('sel-tp-coords-target');
+    const btnTpCoords = document.getElementById('btn-tp-coords');
+    const badgeWaypoint = document.getElementById('badge-waypoint');
+    const lblWaypointInfo = document.getElementById('lbl-waypoint-info');
+    const btnTpWaypoint = document.getElementById('btn-tp-waypoint');
+    const selInspectPlayer = document.getElementById('sel-inspect-player');
+    const inpInspectFilter = document.getElementById('inp-inspect-filter');
+    const inspectContent = document.getElementById('inspect-content');
+
+    const badgeCurrentArea = document.getElementById('badge-current-area');
+    const selTpPresetTarget = document.getElementById('sel-tp-preset-target');
+    const btnTpReturnHogwarts = document.getElementById('btn-tp-return-hogwarts');
+    const inpTpSearch = document.getElementById('inp-tp-search');
+    const tpCatalogCount = document.getElementById('tp-catalog-count');
+    const tpCategoryFilters = document.getElementById('tp-category-filters');
+    const tpCatalogGrid = document.getElementById('tp-catalog-grid');
+
+    let isOpen = false;
+    let activeTab = 'powers';
+    let capabilities = new Set();
+    let states = { godMode: false, noclip: false, wallLines: false };
+    let players = [];
+    let coordsData = null;
+    let waypointData = null;
+    let teleportCatalog = [];
+    let activeTeleportCategory = 'all';
+    let isTraveling = false;
+    let inspectionData = null;
+    let feedbackTimer = null;
+
+    if (window.ViccsOrnaments) {
+        window.ViccsOrnaments.injectFrameCorners(panel);
+        if (dividerHost) dividerHost.replaceWith(window.ViccsOrnaments.createDivider());
+    }
+
+    function send(eventName, payload = {}) {
+        try {
+            if (typeof callEvent === 'function') {
+                callEvent(eventName, JSON.stringify(payload));
+            }
+        } catch (_) {}
+    }
+
+    function showFeedback(message, isError = false) {
+        if (!message) return;
+        if (feedbackTimer) clearTimeout(feedbackTimer);
+        feedbackEl.textContent = String(message);
+        feedbackEl.classList.toggle('error', Boolean(isError));
+        feedbackEl.classList.remove('hidden');
+        feedbackTimer = setTimeout(() => {
+            feedbackEl.classList.add('hidden');
+        }, 4500);
+    }
+
+    function copyTextSafe(text) {
+        if (!text) return false;
+        try {
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                void navigator.clipboard.writeText(text);
+            }
+        } catch (_) {}
+        try {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            const ok = document.execCommand('copy');
+            document.body.removeChild(ta);
+            return ok;
+        } catch (_) {
+            return false;
+        }
+    }
+
+    function applyHouse(house) {
+        if (!house) return;
+        if (window.ViccsOrnaments) {
+            emblem.src = window.ViccsOrnaments.houseEmblemUrl(house);
+            emblem.classList.remove('hidden');
+        } else {
+            document.documentElement.setAttribute('data-house-theme', String(house).toLowerCase());
+        }
+    }
+
+    function switchTab(tabId) {
+        activeTab = tabPanels[tabId] ? tabId : 'powers';
+        for (const btn of tabButtons) {
+            btn.setAttribute('aria-selected', String(btn.dataset.tab === activeTab));
+        }
+        for (const [id, el] of Object.entries(tabPanels)) {
+            el.classList.toggle('hidden', id !== activeTab);
+        }
+        if (activeTab === 'players') send('action', { action: 'refresh-players' });
+        if (activeTab === 'teleports') {
+            send('action', { action: 'refresh-players' });
+            renderTeleports();
+        }
+        if (activeTab === 'coords') send('action', { action: 'refresh-coords' });
+    }
+
+    function renderStates() {
+        const setBadge = (el, active) => {
+            el.textContent = active ? 'Ativo' : 'Desligado';
+            el.classList.toggle('active', Boolean(active));
+        };
+        setBadge(badgeGod, states.godMode);
+        setBadge(badgeNoclip, states.noclip);
+        setBadge(badgeWall, states.wallLines);
+
+        btnToggleGod.textContent = states.godMode ? 'Desativar God Powers' : 'Ativar God Powers';
+        btnToggleNoclip.textContent = states.noclip ? 'Desativar NoClip' : 'Ativar NoClip';
+        btnToggleWall.textContent = states.wallLines ? 'Desativar Wall Lines' : 'Ativar Wall Lines';
+
+        btnToggleGod.disabled = !capabilities.has('admin.god');
+        btnToggleNoclip.disabled = !capabilities.has('admin.noclip');
+        btnToggleWall.disabled = !capabilities.has('admin.walllines');
+
+        quickPills.textContent = '';
+        const items = [
+            { label: 'God', on: states.godMode },
+            { label: 'NoClip', on: states.noclip },
+            { label: 'Wall', on: states.wallLines },
+        ];
+        for (const it of items) {
+            const span = document.createElement('span');
+            span.className = `state-pill${it.on ? ' active' : ''}`;
+            span.textContent = `${it.label}: ${it.on ? 'ON' : 'OFF'}`;
+            quickPills.appendChild(span);
+        }
+    }
+
+    function renderPlayers() {
+        const query = String(inpPlayerSearch.value || '').trim().toLowerCase();
+        const filtered = players.filter((p) => {
+            if (!query) return true;
+            const hay = `${p.playerId} ${p.nickname} ${p.characterName || ''} ${p.characterId || ''} ${p.houseLabel || ''} ${p.areaId || ''}`.toLowerCase();
+            return hay.includes(query);
+        });
+
+        playersCount.textContent = `${filtered.length} de ${players.length} jogador(es) online`;
+        playersList.textContent = '';
+
+        // Atualiza selects das abas Inspecionar, Teleporte por Coordenadas e Teleports de Mapas
+        const prevSelected = selInspectPlayer.value;
+        const prevTpTarget = selTpCoordsTarget ? selTpCoordsTarget.value : '';
+        const prevPresetTarget = selTpPresetTarget ? selTpPresetTarget.value : '';
+        selInspectPlayer.textContent = '';
+        if (selTpCoordsTarget) selTpCoordsTarget.textContent = '';
+        if (selTpPresetTarget) selTpPresetTarget.textContent = '';
+        for (const p of players) {
+            const opt = document.createElement('option');
+            opt.value = String(p.playerId);
+            opt.textContent = `#${p.playerId} · ${p.characterName || p.nickname}${p.characterId ? ` (Char #${p.characterId})` : ' (Sem personagem)'}`;
+            selInspectPlayer.appendChild(opt);
+
+            if (selTpCoordsTarget) {
+                const tpOpt = document.createElement('option');
+                tpOpt.value = String(p.playerId);
+                tpOpt.textContent = `${p.isSelf ? 'Você' : (p.characterName || p.nickname)} (#${p.playerId})`;
+                selTpCoordsTarget.appendChild(tpOpt);
+            }
+            if (selTpPresetTarget) {
+                const presetOpt = document.createElement('option');
+                presetOpt.value = String(p.playerId);
+                presetOpt.textContent = `${p.isSelf ? 'Você' : (p.characterName || p.nickname)} (#${p.playerId})`;
+                selTpPresetTarget.appendChild(presetOpt);
+            }
+        }
+        if (prevSelected && players.some((p) => String(p.playerId) === prevSelected)) {
+            selInspectPlayer.value = prevSelected;
+        }
+        if (selTpCoordsTarget && prevTpTarget && players.some((p) => String(p.playerId) === prevTpTarget)) {
+            selTpCoordsTarget.value = prevTpTarget;
+        }
+        if (selTpPresetTarget && prevPresetTarget && players.some((p) => String(p.playerId) === prevPresetTarget)) {
+            selTpPresetTarget.value = prevPresetTarget;
+        }
+        renderTeleports();
+
+        if (!filtered.length) {
+            const empty = document.createElement('div');
+            empty.className = 'empty-box';
+            empty.textContent = 'Nenhum jogador encontrado com esse filtro.';
+            playersList.appendChild(empty);
+            return;
+        }
+
+        const canTpTo = capabilities.has('admin.teleport.to');
+        const canTpMe = capabilities.has('admin.teleport.me');
+        const canInspect = capabilities.has('admin.inspect.inventory');
+        const canRevive = capabilities.has('admin.revive');
+        if (btnReviveAll) btnReviveAll.disabled = !capabilities.has('admin.revive.all') || !players.length;
+
+        for (const p of filtered) {
+            const row = document.createElement('article');
+            row.className = 'player-row';
+
+            const info = document.createElement('div');
+            info.className = 'player-main';
+
+            const nameEl = document.createElement('div');
+            nameEl.className = 'player-name';
+            nameEl.textContent = `${p.characterName || p.nickname} (#${p.playerId})${p.isSelf ? ' · Você' : ''}`;
+
+            const metaEl = document.createElement('div');
+            metaEl.className = 'player-meta';
+            const flags = [
+                p.houseLabel,
+                p.characterId ? `Char #${p.characterId}` : 'Sem personagem',
+                p.areaId || 'Sem área',
+                `VW ${p.virtualWorld}`,
+                `${p.ping}ms`,
+            ];
+            if (p.dead) flags.push('CAÍDO');
+            if (p.godActive) flags.push('GOD');
+            if (p.noclipActive) flags.push('NOCLIP');
+            metaEl.textContent = flags.join(' · ');
+
+            info.append(nameEl, metaEl);
+
+            const actions = document.createElement('div');
+            actions.className = 'player-actions';
+
+            const mkBtn = (label, cls, disabled, onClick) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = `${cls} btn-compact`;
+                b.textContent = label;
+                b.disabled = Boolean(disabled);
+                b.addEventListener('click', onClick);
+                return b;
+            };
+
+            actions.appendChild(mkBtn('Ir até', 'btn-secondary', !canTpTo || p.isSelf, () => {
+                send('action', { action: 'teleport-to', targetId: p.playerId });
+            }));
+            actions.appendChild(mkBtn('Trazer até mim', 'btn-secondary', !canTpMe || p.isSelf, () => {
+                send('action', { action: 'teleport-me', targetId: p.playerId });
+            }));
+            actions.appendChild(mkBtn(p.dead ? 'Reviver (Caído)' : 'Reviver & Curar', 'btn-secondary', !canRevive, () => {
+                send('action', { action: 'revive-player', targetId: p.playerId });
+            }));
+            actions.appendChild(mkBtn('Inspecionar', 'btn-primary', !canInspect || !p.characterId, () => {
+                selInspectPlayer.value = String(p.playerId);
+                switchTab('inspect');
+                send('action', { action: 'inspect-inventory', targetId: p.playerId });
+            }));
+
+            row.append(info, actions);
+            playersList.appendChild(row);
+        }
+    }
+
+    function renderWaypoint() {
+        const canWaypoint = capabilities.has('admin.teleport.waypoint');
+        const hasWp = Boolean(waypointData && Number.isFinite(Number(waypointData.x)));
+        if (badgeWaypoint) {
+            badgeWaypoint.textContent = hasWp ? 'Marcado' : 'Sem Marcação';
+            badgeWaypoint.classList.toggle('active', hasWp);
+        }
+        if (lblWaypointInfo) {
+            if (!hasWp) {
+                lblWaypointInfo.textContent = 'Nenhuma marcação ativa no mapa do jogo.';
+            } else {
+                const x = Math.round(Number(waypointData.x) * 100) / 100;
+                const y = Math.round(Number(waypointData.y) * 100) / 100;
+                const z = Math.round(Number(waypointData.z) * 100) / 100;
+                const details = [
+                    waypointData.target ? `Ícone: ${waypointData.target}` : 'Ponto livre no mapa',
+                    waypointData.areaId ? `Área: ${waypointData.areaId}` : null,
+                    `(${x}, ${y}, ${z})`,
+                ].filter(Boolean);
+                lblWaypointInfo.textContent = details.join(' · ');
+            }
+        }
+        if (btnTpWaypoint) {
+            btnTpWaypoint.disabled = !canWaypoint || !hasWp;
+        }
+        if (btnTpCoords) {
+            btnTpCoords.disabled = !capabilities.has('admin.teleport.coords');
+        }
+    }
+
+    function tryApplyQuickPaste(rawText) {
+        const text = String(rawText || '').trim();
+        if (!text) return;
+        let x;
+        let y;
+        let z;
+        if (text.startsWith('{')) {
+            try {
+                const parsed = JSON.parse(text);
+                const pos = parsed.position && typeof parsed.position === 'object' ? parsed.position : parsed;
+                x = Number(pos.x);
+                y = Number(pos.y);
+                z = Number(pos.z);
+            } catch (_) {}
+        } else {
+            const parts = text.split(/[\s,;]+/).filter(Boolean);
+            if (parts.length >= 3) {
+                x = Number(parts[0]);
+                y = Number(parts[1]);
+                z = Number(parts[2]);
+            }
+        }
+        if ([x, y, z].every(Number.isFinite)) {
+            inpTpX.value = String(x);
+            inpTpY.value = String(y);
+            inpTpZ.value = String(z);
+        }
+    }
+
+    function renderCoords() {
+        renderWaypoint();
+        coordsGrid.textContent = '';
+        const entries = coordsData?.entries || [];
+        if (!entries.length) {
+            const empty = document.createElement('div');
+            empty.className = 'empty-box';
+            empty.textContent = 'Aguardando telemetria de coordenadas...';
+            coordsGrid.appendChild(empty);
+            return;
+        }
+
+        for (const entry of entries) {
+            const card = document.createElement('article');
+            card.className = 'coord-card';
+
+            const head = document.createElement('div');
+            head.className = 'coord-head';
+
+            const lbl = document.createElement('span');
+            lbl.className = 'coord-label';
+            lbl.textContent = entry.label;
+
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'btn-secondary btn-copy';
+            btn.textContent = 'Copiar';
+            btn.disabled = !entry.copyText;
+            btn.addEventListener('click', () => {
+                const ok = copyTextSafe(entry.copyText);
+                btn.textContent = ok ? 'Copiado!' : 'Selecionado';
+                showFeedback(`${entry.label} copiado para a área de transferência.`);
+                setTimeout(() => { btn.textContent = 'Copiar'; }, 1400);
+            });
+
+            head.append(lbl, btn);
+
+            const val = document.createElement('pre');
+            val.className = 'coord-value';
+            val.textContent = entry.value || '-';
+
+            card.append(head, val);
+            coordsGrid.appendChild(card);
+        }
+    }
+
+    function renderInspect() {
+        inspectContent.textContent = '';
+        if (!inspectionData || !inspectionData.target) {
+            const empty = document.createElement('div');
+            empty.className = 'empty-box';
+            empty.textContent = 'Selecione um jogador conectado e clique em Inspecionar.';
+            inspectContent.appendChild(empty);
+            return;
+        }
+
+        const t = inspectionData.target;
+        const s = inspectionData.summary || {};
+        const filter = String(inpInspectFilter.value || '').trim().toLowerCase();
+
+        const summaryGrid = document.createElement('div');
+        summaryGrid.className = 'inspect-summary';
+        const stats = [
+            ['Personagem', `${t.characterName || t.nickname} (#${t.playerId})`],
+            ['Casa / CharID', `${t.houseLabel} · Char #${t.characterId || '-'}`],
+            ['Slots & Peso', `${s.usedSlots}/${s.totalSlots} slots · ${s.weight || 0}/${s.maxWeight || 0} kg`],
+            ['Gringotes / Varinha', `${s.galleons !== null ? `${s.galleons} Galeões` : '—'} · ${s.wandSummary || 'Sem varinha'}`],
+        ];
+        for (const [k, v] of stats) {
+            const box = document.createElement('div');
+            box.className = 'stat-box';
+            const sk = document.createElement('span');
+            sk.textContent = k;
+            const sv = document.createElement('strong');
+            sv.textContent = v;
+            box.append(sk, sv);
+            summaryGrid.appendChild(box);
+        }
+        inspectContent.appendChild(summaryGrid);
+
+        const cols = document.createElement('div');
+        cols.className = 'inspect-columns';
+
+        const buildSection = (title, items, mapper) => {
+            const sec = document.createElement('section');
+            sec.className = 'inspect-section';
+            const h3 = document.createElement('h3');
+            const filtered = items.filter((it) => {
+                if (!filter) return true;
+                return JSON.stringify(it).toLowerCase().includes(filter);
+            });
+            h3.textContent = `${title} (${filtered.length})`;
+            sec.appendChild(h3);
+
+            const list = document.createElement('div');
+            list.className = 'item-list';
+            if (!filtered.length) {
+                const emp = document.createElement('div');
+                emp.className = 'empty-box';
+                emp.textContent = 'Nenhum item encontrado.';
+                list.appendChild(emp);
+            } else {
+                for (const item of filtered) {
+                    const mapped = mapper(item);
+                    const row = document.createElement('div');
+                    row.className = 'item-row';
+                    const left = document.createElement('div');
+                    const titleEl = document.createElement('div');
+                    titleEl.className = 'item-title';
+                    titleEl.textContent = mapped.title;
+                    const subEl = document.createElement('div');
+                    subEl.className = 'item-sub';
+                    subEl.textContent = mapped.sub;
+                    left.append(titleEl, subEl);
+                    const qty = document.createElement('span');
+                    qty.className = 'item-qty';
+                    qty.textContent = mapped.qty;
+                    row.append(left, qty);
+                    list.appendChild(row);
+                }
+            }
+            sec.appendChild(list);
+            return sec;
+        };
+
+        cols.appendChild(buildSection('Itens Customizados', inspectionData.custom || [], (item) => ({
+            title: `${item.label} (${item.name})`,
+            sub: `Slot ${item.slot} · ${item.category} · ${item.weight} kg`,
+            qty: `x${item.amount}`,
+        })));
+
+        cols.appendChild(buildSection('Itens Nativos & Vestes', inspectionData.native || [], (item) => ({
+            title: `${item.label}`,
+            sub: `${item.itemId} · ${item.holder}${item.variation ? ` · ${item.variation}` : ''}${item.equipped ? ' · EQUIPADO' : ''}`,
+            qty: `x${item.amount}`,
+        })));
+
+        inspectContent.appendChild(cols);
+    }
+
+    function foldText(str) {
+        return String(str || '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase()
+            .trim();
+    }
+
+    function getSelectedPresetTargetPlayer() {
+        const targetId = selTpPresetTarget?.value ? Number(selTpPresetTarget.value) : null;
+        if (targetId) {
+            const found = players.find((p) => Number(p.playerId) === targetId);
+            if (found) return found;
+        }
+        return players.find((p) => p.isSelf) || players[0] || null;
+    }
+
+    function triggerPresetTeleport(presetId) {
+        if (!presetId || isTraveling) return;
+        isTraveling = true;
+        renderTeleports();
+        send('action', {
+            action: 'teleport-preset',
+            presetId,
+            targetId: selTpPresetTarget?.value ? Number(selTpPresetTarget.value) : null,
+        });
+    }
+
+    function renderTeleports() {
+        if (!tpCatalogGrid) return;
+
+        const canMaps = capabilities.has('admin.teleport.maps');
+        const targetPlayer = getSelectedPresetTargetPlayer();
+        const currentArea = targetPlayer?.areaId || coordsData?.raw?.areaId || 'Desconhecida';
+        if (badgeCurrentArea) {
+            badgeCurrentArea.textContent = `Área: ${currentArea}`;
+            badgeCurrentArea.classList.toggle('active', String(currentArea).toLowerCase() === 'overland');
+        }
+        if (btnTpReturnHogwarts) {
+            btnTpReturnHogwarts.disabled = !canMaps || isTraveling;
+            btnTpReturnHogwarts.textContent = isTraveling ? 'Viajando...' : 'Voltar para Hogwarts';
+        }
+
+        const list = Array.isArray(teleportCatalog) ? teleportCatalog : [];
+        const categoryOrder = [
+            { id: 'all', label: 'Todos' },
+            { id: 'special', label: 'Azkaban, Beco & Gringotes' },
+            { id: 'trials', label: 'Provas & História' },
+            { id: 'corridors', label: 'Corredores & Minas' },
+            { id: 'dungeons', label: 'Tumbas, Castelos & Cavernas' },
+            { id: 'hogwarts', label: 'Hogwarts & Hogsmeade' },
+            { id: 'arenas', label: 'Arenas' },
+        ];
+
+        const counts = new Map();
+        counts.set('all', list.length);
+        for (const item of list) {
+            counts.set(item.category, (counts.get(item.category) || 0) + 1);
+        }
+
+        if (tpCategoryFilters) {
+            tpCategoryFilters.textContent = '';
+            for (const cat of categoryOrder) {
+                const cnt = counts.get(cat.id) || 0;
+                if (cat.id !== 'all' && cnt === 0) continue;
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                chip.className = `filter-chip${activeTeleportCategory === cat.id ? ' active' : ''}`;
+                chip.setAttribute('aria-pressed', String(activeTeleportCategory === cat.id));
+                chip.textContent = `${cat.label} (${cnt})`;
+                chip.addEventListener('click', () => {
+                    activeTeleportCategory = cat.id;
+                    renderTeleports();
+                });
+                tpCategoryFilters.appendChild(chip);
+            }
+        }
+
+        const query = foldText(inpTpSearch?.value || '');
+        const filtered = list.filter((item) => {
+            if (activeTeleportCategory !== 'all' && item.category !== activeTeleportCategory) {
+                return false;
+            }
+            if (!query) return true;
+            const hay = foldText([
+                item.id,
+                item.name,
+                item.subtitle,
+                item.categoryLabel,
+                item.areaId,
+                item.map,
+                item.place,
+                item.coordSummary,
+                ...(item.tags || []),
+            ].filter(Boolean).join(' '));
+            return hay.includes(query);
+        });
+
+        const categoryRank = {
+            special: 0,
+            trials: 1,
+            corridors: 2,
+            dungeons: 3,
+            hogwarts: 4,
+            arenas: 5,
+        };
+        const ordered = [...filtered].sort((a, b) => {
+            if (activeTeleportCategory === 'all') {
+                const ra = categoryRank[a.category] ?? 9;
+                const rb = categoryRank[b.category] ?? 9;
+                if (ra !== rb) return ra - rb;
+            }
+            if (a.isReturnHome !== b.isReturnHome) return a.isReturnHome ? -1 : 1;
+            return 0;
+        });
+
+        if (tpCatalogCount) {
+            tpCatalogCount.textContent = `${ordered.length} de ${list.length} localidade(s)`;
+        }
+
+        tpCatalogGrid.textContent = '';
+        if (!ordered.length) {
+            const empty = document.createElement('div');
+            empty.className = 'empty-box';
+            empty.textContent = 'Nenhuma localidade encontrada para este filtro.';
+            tpCatalogGrid.appendChild(empty);
+            return;
+        }
+
+        for (const item of ordered) {
+            const card = document.createElement('article');
+            card.className = `tp-dest-card${item.isReturnHome ? ' is-home' : ''}`;
+
+            const head = document.createElement('div');
+            head.className = 'tp-dest-head';
+
+            const titleEl = document.createElement('h3');
+            titleEl.className = 'tp-dest-title';
+            titleEl.textContent = item.name;
+
+            const badges = document.createElement('div');
+            badges.className = 'tp-dest-badges';
+
+            const catBadge = document.createElement('span');
+            catBadge.className = 'state-pill';
+            catBadge.textContent = item.areaId || (item.method === 'place' ? 'RootLevel' : 'Mapa');
+            badges.appendChild(catBadge);
+
+            if (item.requiresMod) {
+                const modBadge = document.createElement('span');
+                modBadge.className = 'state-pill warn';
+                modBadge.textContent = item.requiresMod.label;
+                badges.appendChild(modBadge);
+            }
+
+            if (item.isReturnHome) {
+                const homeBadge = document.createElement('span');
+                homeBadge.className = 'state-pill active';
+                homeBadge.textContent = 'Hogwarts';
+                badges.appendChild(homeBadge);
+            }
+
+            head.append(titleEl, badges);
+
+            const descEl = document.createElement('p');
+            descEl.className = 'tp-dest-desc';
+            descEl.textContent = item.subtitle || item.categoryLabel;
+
+            const specEl = document.createElement('pre');
+            specEl.className = 'tp-dest-spec';
+            const pathLine = item.map ? item.map : `travelToPlace("${item.place}")`;
+            specEl.textContent = `${pathLine}\n${item.coordSummary}`;
+
+            const footer = document.createElement('div');
+            footer.className = 'tp-dest-footer';
+
+            const copyBtn = document.createElement('button');
+            copyBtn.type = 'button';
+            copyBtn.className = 'btn-secondary btn-copy';
+            copyBtn.textContent = item.position ? 'Copiar XYZ' : 'Copiar Path';
+            copyBtn.addEventListener('click', () => {
+                const copyValue = item.position ? JSON.stringify(item.position) : (item.map || item.place || '');
+                const ok = copyTextSafe(copyValue);
+                copyBtn.textContent = ok ? 'Copiado!' : 'Selecionado';
+                showFeedback(`${item.name}: ${copyValue} copiado.`);
+                setTimeout(() => {
+                    copyBtn.textContent = item.position ? 'Copiar XYZ' : 'Copiar Path';
+                }, 1400);
+            });
+
+            const goBtn = document.createElement('button');
+            goBtn.type = 'button';
+            goBtn.className = 'btn-primary btn-compact btn-tp-go';
+            goBtn.textContent = isTraveling ? 'Aguarde...' : 'Teleportar';
+            goBtn.disabled = !canMaps || isTraveling;
+            goBtn.addEventListener('click', () => triggerPresetTeleport(item.id));
+
+            footer.append(copyBtn, goBtn);
+            card.append(head, descEl, specEl, footer);
+            tpCatalogGrid.appendChild(card);
+        }
+    }
+
+    function openPanel(data) {
+        const payload = data || {};
+        applyHouse(payload.house);
+        capabilities = new Set(Array.isArray(payload.capabilities) ? payload.capabilities : []);
+        states = { ...states, ...(payload.states || {}) };
+        players = Array.isArray(payload.players) ? payload.players : [];
+        coordsData = payload.coords || coordsData;
+        waypointData = payload.waypoint !== undefined ? payload.waypoint : waypointData;
+        if (Array.isArray(payload.teleportCatalog)) teleportCatalog = payload.teleportCatalog;
+        isTraveling = false;
+        if (payload.inspection) inspectionData = payload.inspection;
+
+        subtitle.textContent = `Cargo ativo: ${payload.roleLabel || 'Equipe'} · ${players.length} conectado(s)`;
+        if (payload.settings) {
+            inpNoclipSpeed.value = String(payload.settings.noclipSpeed || 4500);
+            lblNoclipSpeed.textContent = inpNoclipSpeed.value;
+            chkNoclipHide.checked = payload.settings.noclipHide !== false;
+
+            const rangeM = Math.round((Number(payload.settings.wallMaxRangeCm) || 25000) / 100);
+            inpWallRange.value = String(rangeM);
+            lblWallRange.textContent = String(rangeM);
+
+            inpWallFov.value = String(payload.settings.wallFovDeg || 90);
+            lblWallFov.textContent = inpWallFov.value;
+            chkWallLabels.checked = payload.settings.wallShowLabels !== false;
+            kbdShortcut.textContent = payload.settings.shortcutKey || 'F4';
+        }
+
+        renderStates();
+        renderPlayers();
+        renderTeleports();
+        renderCoords();
+        renderInspect();
+        switchTab(payload.initialTab || activeTab);
+
+        isOpen = true;
+        overlay.classList.remove('hidden');
+    }
+
+    function closePanel(notifyClient = true) {
+        if (!isOpen) return;
+        isOpen = false;
+        overlay.classList.add('hidden');
+        if (notifyClient) send('close');
+    }
+
+    for (const btn of tabButtons) {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    }
+
+    document.getElementById('btn-admin-close').addEventListener('click', () => closePanel(true));
+
+    btnToggleGod.addEventListener('click', () => {
+        send('action', { action: 'toggle-god', enabled: !states.godMode });
+    });
+
+    btnToggleNoclip.addEventListener('click', () => {
+        send('action', {
+            action: 'toggle-noclip',
+            enabled: !states.noclip,
+            speed: Number(inpNoclipSpeed.value) || 4500,
+            hideFromPlayers: chkNoclipHide.checked,
+        });
+    });
+
+    btnToggleWall.addEventListener('click', () => {
+        send('action', {
+            action: 'toggle-wall',
+            enabled: !states.wallLines,
+            maxRangeCm: (Number(inpWallRange.value) || 250) * 100,
+            fovDeg: Number(inpWallFov.value) || 90,
+            showLabels: chkWallLabels.checked,
+        });
+    });
+
+    inpNoclipSpeed.addEventListener('input', () => {
+        lblNoclipSpeed.textContent = inpNoclipSpeed.value;
+    });
+
+    const syncWallVisuals = () => {
+        lblWallRange.textContent = inpWallRange.value;
+        lblWallFov.textContent = inpWallFov.value;
+        if (states.wallLines) {
+            send('action', {
+                action: 'update-wall-settings',
+                maxRangeCm: (Number(inpWallRange.value) || 250) * 100,
+                fovDeg: Number(inpWallFov.value) || 90,
+                showLabels: chkWallLabels.checked,
+            });
+        }
+    };
+    inpWallRange.addEventListener('input', syncWallVisuals);
+    inpWallFov.addEventListener('input', syncWallVisuals);
+    chkWallLabels.addEventListener('change', syncWallVisuals);
+
+    inpPlayerSearch.addEventListener('input', renderPlayers);
+    if (btnReviveAll) {
+        btnReviveAll.addEventListener('click', () => {
+            send('action', { action: 'revive-all' });
+        });
+    }
+    document.getElementById('btn-refresh-players').addEventListener('click', () => {
+        send('action', { action: 'refresh-players' });
+    });
+    document.getElementById('btn-refresh-coords').addEventListener('click', () => {
+        send('action', { action: 'refresh-coords' });
+    });
+    if (inpTpPaste) {
+        inpTpPaste.addEventListener('input', () => tryApplyQuickPaste(inpTpPaste.value));
+    }
+    if (btnTpCoords) {
+        btnTpCoords.addEventListener('click', () => {
+            const rawPaste = String(inpTpPaste?.value || '').trim();
+            const hasManual = inpTpX?.value !== '' && inpTpY?.value !== '' && inpTpZ?.value !== '';
+            const coords = hasManual
+                ? { x: Number(inpTpX.value), y: Number(inpTpY.value), z: Number(inpTpZ.value) }
+                : rawPaste;
+            send('action', {
+                action: 'teleport-coords',
+                coords,
+                inMeters: Boolean(chkTpMeters?.checked),
+                targetId: selTpCoordsTarget?.value ? Number(selTpCoordsTarget.value) : null,
+            });
+        });
+    }
+    if (btnTpWaypoint) {
+        btnTpWaypoint.addEventListener('click', () => {
+            send('action', { action: 'teleport-waypoint' });
+        });
+    }
+    if (btnTpReturnHogwarts) {
+        btnTpReturnHogwarts.addEventListener('click', () => {
+            triggerPresetTeleport('hogwarts-courtyard');
+        });
+    }
+    if (inpTpSearch) {
+        inpTpSearch.addEventListener('input', renderTeleports);
+    }
+    if (selTpPresetTarget) {
+        selTpPresetTarget.addEventListener('change', renderTeleports);
+    }
+    document.getElementById('btn-inspect-load').addEventListener('click', () => {
+        const id = Number(selInspectPlayer.value);
+        if (id > 0) send('action', { action: 'inspect-inventory', targetId: id });
+    });
+    inpInspectFilter.addEventListener('input', renderInspect);
+
+    window.addEventListener('viccs:admin:open', (e) => openPanel(e.detail));
+    window.addEventListener('viccs:admin:close', () => closePanel(false));
+    window.addEventListener('viccs:admin:theme', (e) => applyHouse(e.detail?.house));
+    window.addEventListener('viccs:admin:players', (e) => {
+        players = Array.isArray(e.detail?.players) ? e.detail.players : [];
+        renderPlayers();
+    });
+    window.addEventListener('viccs:admin:coords', (e) => {
+        if (e.detail?.coords) coordsData = e.detail.coords;
+        if (e.detail && 'waypoint' in e.detail) waypointData = e.detail.waypoint;
+        if (e.detail?.coords || (e.detail && 'waypoint' in e.detail)) renderCoords();
+    });
+    window.addEventListener('viccs:admin:waypoint', (e) => {
+        if (e.detail && 'waypoint' in e.detail) {
+            waypointData = e.detail.waypoint;
+            renderWaypoint();
+        }
+    });
+    window.addEventListener('viccs:admin:inspect', (e) => {
+        if (e.detail?.inspection) {
+            inspectionData = e.detail.inspection;
+            renderInspect();
+        }
+    });
+    window.addEventListener('viccs:admin:feedback', (e) => {
+        const d = e.detail || {};
+        if (!d.pending && isTraveling) {
+            isTraveling = false;
+            renderTeleports();
+        }
+        if (d.states) {
+            states = { ...states, ...d.states };
+            renderStates();
+        }
+        if (d.message) showFeedback(d.message, d.ok === false);
+    });
+
+    window.addEventListener('keydown', (e) => {
+        if (e.key === 'F10' && isOpen) {
+            e.preventDefault();
+            send('nativeSettings');
+            return;
+        }
+        if (e.key === 'Escape' && isOpen) {
+            e.preventDefault();
+            closePanel(true);
+        }
+    });
+
+    send('ready');
+})();
+

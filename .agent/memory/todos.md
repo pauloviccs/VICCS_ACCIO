@@ -44,13 +44,13 @@
 - [ ] Configurar Supabase CLI local (`supabase/`) se necessário para edge functions/migrations
 - [ ] Endurecer políticas RLS do Supabase e atualizar banco para MySQL 8.x / MariaDB 10.6+ antes da abertura pública em larga escala
 
-## Fase 2 — Core Resources, Ponte Universal, Visual & PT-BR 🟡 (Implementado · Em Validação Ao Vivo)
+## Fase 2 — Core Resources, Ponte Universal, Visual & PT-BR ✅ (Concluída & Validada Ao Vivo)
 
 - [x] Desenvolver `viccs-core` (identidade, `EraGate`, `ticketBridge`, auditoria, `safeImport` e eventos compartilhados)
 - [x] Desenvolver `viccs-ui` (kit visual `tokens.css`, `ornaments.js`, Pergaminho, Fade, Olho Mágico `Alt`, Livro do Jogador `Esc` e sincronia de tema por casa)
 - [x] Desenvolver `viccs-characters` (perfis, 11 famílias de varinhas, ponte Supabase e pré-preenchimento do criador)
 - [x] Desenvolver `viccs-sorting` (motor do Chapéu Seletor com 12 dilemas, Hatstall `< 1.6`, persistência `viccs_sorting_sessions` e integração `hmp-houses`)
-- [x] Construir Ponte Universal do Ecossistema (`viccs-core/server/ecosystemBridge.js`) conectando os 30 `hmp-*` e 4 `viccs-*`
+- [x] Construir Ponte Universal do Ecossistema (`viccs-core/server/ecosystemBridge.js`) conectando os 30 `hmp-*` e 5 `viccs-*`
 - [x] Aplicar design system `viccs-ui` / ArcaneMP nas 7 WebViews CEF do `hmp-*` (`hmp-ui`, `hmp-spawn`, `hmp-characters`, `creator.js`, `hmp-inventory`, `hmp-emotes`, `hmp-business`)
 - [x] Localizar 100% das interfaces, scripts `hmp-*` (`server.js` / `client.js`) e dados/catálogos de `server/data/` para PT-BR
 - [x] Implementar trava anti-loop de áudio pós-Chapéu Seletor (`resolveAudioCue` one-shot + `stopPlayerAudio` em `viccs-ui`)
@@ -60,6 +60,23 @@
 - [x] Implementar webhooks temáticos deduplicados (Pendente, Aprovado, Reprovado e Chapéu Seletor) + sincronia Supabase ↔ Servidor (`application_status`, `/fichastatus`)
 - [x] Integrar escolha prévia de Casa do portal no Chapéu Seletor (`AWAITING_CHOICE`), sincronia bidirecional de Casas e responsividade/cantoneiras fixas no `website/`
 - [x] Validar ao vivo no servidor ArcaneMP (`server/.agent/logs/9.log`): boot `34/34` resources, vínculo `ACCIO-*`, Chapéu Seletor -> `Hufflepuff`, sync Supabase e disparo via `hmp-webhooks`
+- [x] Gerar e validar dump SQL da Fase 2 para VPS/HeidiSQL (`server/.agent/banco-de-dados/viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql` — 42 tabelas, 25 migrations) e sincronizar monorepo (`9b319bf`) + subtree web (`f4ad0f5`)
+- [x] Desenvolver `viccs-admin` (Painel Admin/Moderação com God Powers, NoClip, Wall Lines, Coords + copiar, Teleport To/Me/Coords/Mapa, Inspecionar Inventário, Reviver Jogador e Reviver Todos + necessidades)
+- [x] Executar Rework UI/UX completo da Fase 2 (`v0.4.3`: HUD minimalista, Livro `Esc` com Diamond Cards + `AvatarPreview` 3D, Inventário Tarkov + Equipamento 3D `hmp.inventory.ui/v1`, Criador Vanilla JS, Ficha 3D + Varinhas e Câmera Orbital no Chapéu Seletor)
+- [x] Expandir aba **Teleportes** do F4 (`56` localidades com Azkaban, Beco Diagonal, Gringotes, Sala Precisa, Provas/Masmorras e retorno a Hogwarts via `/tpworld`), corrigir `options.yaw` sem `position`, estabilizar subníveis `.utoc`, configurar/instalar mod CurseForge `#1520949` e corrigir toggle global `F10` do Menu Nativo em todas as UIs
+- [ ] Validar em teste ao vivo na VPS (`45.146.81.41:27016`) os teleports especiais (`Azkaban`, `Beco Diagonal #1520949`, `Sala Precisa`, `Relíquias`, `Loja Assombrada`) e o toggle `F10` após atualizar `server.json` (`"mods": ["1520949"]`) e os resources na VPS
+- [ ] Concluir subida definitiva em produção na VPS (usuário MySQL `hogwartsmp` com `GRANT ALL PRIVILEGES`, importação do dump `.sql`, firewall `27016` TCP+UDP e conferência de `server/server.json`)
+
+## Accio RP Launcher (`v0.0.1.a`) & Sincronia Automática ✅
+
+- [x] Planejar arquitetura Tauri v2 + Rust + React 19 (`.agent/implementation-plans/accio-rp-launcher-plan.md`) e estruturar `launcher/`
+- [x] Gerar ícones e assets oficiais a partir de `.agent/assets/IDV_Logo/logohigh_4x.jpg` (`launcher/scripts/generate-icons.py`)
+- [x] Criar gerador de manifesto `launcher/scripts/generate-manifest.mjs` (`npm run manifest`), `scripts/manifest-server.mjs` (porta `27080`) e publicar `launcher_manifest` em `public.accio_settings` (Supabase + `scripts/migration_accio_rp.sql`)
+- [x] Implementar login Discord OAuth2 unificado (`auth_loopback.rs`), RPC `issue_server_join_ticket` no Supabase e auto-claim no `viccs-characters` (`56/56` testes JS)
+- [x] Implementar sincronização automática de mods CurseForge (`#1520949` + `library.json` BOM), `customPaks`, runtime ArcaneMP `1.15.1` (SHA-256), limpeza `.fwpak`, auto-updater (`updater.rs`) e build NSIS (`Accio RP Launcher_0.0.1_x64-setup.exe`)
+- [x] Corrigir fallback de manifesto remoto no Supabase, gate completo de prontidão de sistemas (`check_backend_health` + `systemReadiness`), detecção ao vivo flicker-free de `HogwartsLegacy.exe` (`CREATE_NO_WINDOW`) e `notifyClient` seguro em `viccs-admin` e `viccs-ui`
+- [x] Criar tutorial completo de manutenção e sincronia em `launcher/.agent/updating/GUIA_ATUALIZACAO_E_SINCRONIA.md`
+- [ ] Publicar Release `launcher-v0.0.1.a` no GitHub (`pauloviccs/VICCS_ACCIO`) com o instalador NSIS e ativar opcionalmente `scripts/manifest-server.mjs` na VPS (`27080`)
 
 ## Fase 3 — Sistemas de Gameplay ⏳
 
@@ -81,7 +98,8 @@
 
 ## Fase 5 — Administração e Integração Plataforma ⏳
 
-- [ ] `viccs-admin` (painel in-game para moderação e anti-cheat server-side)
+- [x] `viccs-admin` — Painel Administrativo e de Moderação in-game (entregue antecipadamente na Fase 2)
+- [ ] `viccs-admin` — Heurísticas anti-cheat server-side (anti-speedhack/teleporte não-autorizado) e auditoria econômica
 - [ ] Mover Webhook URL do Discord (`constants.ts`) para Supabase Edge Function / variável server-side segura
 
 ## Fase 6 — Polish e Launch ⏳
@@ -100,5 +118,5 @@
 - [x] `viccs-characters`: `applyUnaffiliatedOnJoin` (`Outfit_001_Basic` + `Back_001_Basic` antes da Seleção), separação `inventory.patch` (`give`) + `gear.equip` (`variation`) e `PlayerManager.getById`
 - [x] `viccs-sorting`: correção `PlayerManager.getById`, teleporte automático para o Salão Principal (`FT_HW_GreatHall` via `player.fastTravel` + fallback) e início automático do Chapéu Seletor pós-criação
 - [x] Validação automatizada completa pós-edição (`31/31` testes `node --test`, `node --check` em todos os `.js` e JSONs válidos)
-- [ ] Teste funcional in-game ao vivo no ArcaneMP local (`127.0.0.1:27016`)
+- [x] Teste funcional in-game ao vivo no ArcaneMP local (`127.0.0.1:27016`) — validado em `server/.agent/logs/9.log`
 - [ ] Fase 3 (`viccs-houses` — Sala Comunal, Quadro de Pontos e Eventos de Casa integrados ao `book.registerPageProvider` e `eye.registerTargetProvider`)

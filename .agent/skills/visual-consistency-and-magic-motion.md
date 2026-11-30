@@ -66,7 +66,8 @@ Nunca invente placeholders genéricos quando o jogo ou o projeto já oferece o a
 | Tipo de Asset | Fonte Real no Ecossistema | Como Consumir nos Scripts `viccs-*` |
 | :--- | :--- | :--- |
 | **Ícones & Itens Nativos (1.848 itens)** | `hmp-inventory` (`native:*`, `fw://resources/hmp-inventory/dist/icons/...`) | Reaproveitar ícones oficiais de poções, ervas, gear e consumíveis do HL no CEF e inventário. |
-| **Retratos Dinâmicos do Avatar** | `hmp-characters` (`Portrait`, `CreatorPreview`) | Renderizar o rosto/vestes reais do personagem em tempo real em fichas, diálogos e cartões. |
+| **Retratos & Figura 3D Viva do Avatar** | `AvatarPreview`, `CreatorPreview`, `Portrait`, `LocalPlayer.emotePreview` (`docs.arcane.mp`) | Exibir o personagem 3D vivo com rotação e troca de vestes em tempo real no Inventário/Equipamento (`AvatarPreview` + `#hole` + `backdrop.match: true`) e no Criador (`CreatorPreview.setCamera({ shift })`), ou retratos PNG via `Portrait.capture`. Ver `.agent/skills/live-avatar-and-camera-ui.md`. |
+| **Equipamento & Varinha Nativos** | `LocalPlayer.equippedGear()` / `availableGear()` / `LocalPlayer.wand` (`styles`, `setStyle`) | Visualizar e equipar vestes/acessórios por slot (`Head`, `Face`, `Neck`, `Hand`, `Back`, `Outfit`) e estilos `DT_CustomWandStyle` (1.034 combinações) diretamente no corpo 3D vivo. |
 | **Emblemas, Brasão & Varinhas** | `website/public/assets/emblemas/*.png`, `AccioEmblem`, `website/public/wands/` | Compartilhar via `viccs-ui/ui/assets/` para manter 100% de paridade entre site e jogo (11 famílias + Guia de Campo). |
 | **Áudio Mágico Nativo (Wwise)** | `hmp-audio` (~6.300 eventos Wwise: `UI_Menu_Select`, `accio_cast`, `Dueling_Round_Start_Play`, `Amb3D_*`) | Disparar feedback tátil sonoro via `Audio.sounds.playForPlayer` / `playAt` sincronizado com animações da UI e eventos de mundo. |
 | **Magias & Lições Customizadas** | `hmp-spells` (`Spells.define`, `SpellLessonDefinition`, `tint`) | Ícones customizados `<resource>/ui/assets/spells/<id>.png` no mesmo padrão do grimório e traçado 1024×1024 suave. |
@@ -88,6 +89,7 @@ Toda animação deve parecer **magia orgânica fluida** — nunca brusca, travad
    * **Transições Encadeadas Sem Piscar:** em fluxos multi-etapas (ex.: Chapéu Seletor, Criação de Personagem, Lojas), manter o backdrop contínuo e animar apenas o conteúdo interno (como faz `hmp-ui` em `transitionGraceMs`).
 3. **Acessibilidade & Performance no CEF:**
    * Animar apenas propriedades compositadas (`transform`, `opacity`, `filter`) — evitar animar `width`/`height`/`top`/`left` em loops contínuos.
+   * **Regra Sem-GPU no CEF (`docs.arcane.mp`):** WebViews do ArcaneMP renderizam sem GPU; evitar Three.js/WebGL dentro do CEF in-game e **nunca** animar um container `#hole` do `AvatarPreview` enquanto visível (revelar o `#hole` apenas após a transição assentar).
    * Respeitar `@media (prefers-reduced-motion: reduce)` e **desligar loops de Canvas/requestAnimationFrame** quando a View estiver escondida (`Web.hideView`).
    * Sempre acompanhar aberturas/confirmações importantes com som Wwise sutil via `hmp-audio` (ex.: `UI_Menu_Select`) e liberar controles (`Hmp.input.controls`) no fechamento.
 

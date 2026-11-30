@@ -17,6 +17,8 @@ const {
     evaluateEyeTarget,
     selectMagicEyeTarget,
     buildPlayerBookPayload,
+    buildHudPayload,
+    normalizeEquipmentRequest,
 } = require('../server/service');
 
 test('resolveHouseTheme normalizes valid houses and falls back safely', () => {
@@ -314,9 +316,254 @@ test('viccs-ui book/app.js initializes with ornaments.js cleanly without TypeErr
     sandbox.self = sandbox.window;
 
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/ornaments.js'), 'utf8'), sandbox, { filename: 'ornaments.js' });
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/avatar-hole.js'), 'utf8'), sandbox, { filename: 'avatar-hole.js' });
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/book/app.js'), 'utf8'), sandbox, { filename: 'book/app.js' });
 
     assert.equal(calledEvents.some((e) => e.ev === 'ready'), true);
     assert.ok(sandbox.window.ViccsOrnaments.injectFrameCorners);
     assert.ok(sandbox.window.ViccsOrnaments.attachCorners);
+    assert.ok(sandbox.window.ViccsAvatarHole.attach);
+
+    const openFn = windowListeners.get('viccs:ui:book:open');
+    assert.ok(openFn);
+    openFn({
+        detail: {
+            house: 'ravenclaw',
+            character: { name: 'Luna Lovegood', houseLabel: 'Corvinal', academicYearLabel: '4º Ano' },
+            onboarding: { hasCharacter: true, hasCompletedSorting: true },
+            pages: [{ id: 'character', title: 'Personagem', stats: [{ label: 'Nome', value: 'Luna' }] }],
+        },
+    });
+    assert.equal(calledEvents.some((e) => e.ev === 'avatar:claim'), true);
+    windowListeners.get('viccs:ui:book:close')?.();
+    assert.equal(calledEvents.some((e) => e.ev === 'avatar:release'), true);
 });
+
+test('buildHudPayload and normalizeEquipmentRequest validate real Phase 2 equipment payloads', () => {
+    const hud = buildHudPayload({
+        hasCharacter: true,
+        house: 'SLYTHERIN',
+        houseLabel: 'Sonserina',
+        yearLabel: '3º Ano',
+        name: 'Draco Malfoy',
+        galleons: '150',
+    });
+    assert.equal(hud.house, 'slytherin');
+    assert.equal(hud.galleons, 150);
+
+    assert.deepEqual(normalizeEquipmentRequest({ kind: 'gear', slot: 'Outfit', itemId: 'Outfit_001', variation: 'Slytherin' }), {
+        kind: 'gear',
+        slot: 'Outfit',
+        itemId: 'Outfit_001',
+        variation: 'Slytherin',
+    });
+    assert.equal(normalizeEquipmentRequest({ kind: 'gear', slot: 'InvalidSlot', itemId: 'X' }), null);
+    assert.deepEqual(normalizeEquipmentRequest({ kind: 'wand', style: 'Wand_Elder_01' }), {
+        kind: 'wand',
+        style: 'Wand_Elder_01',
+    });
+    assert.equal(normalizeEquipmentRequest({ kind: 'wand', style: '' }), null);
+});
+
+test('viccs-ui/ui/inventory/app.js renders Tarkov grid, Safe pocket, 2.5D inspect and 3D Equipment AvatarPreview bridge', () => {
+    const fs = require('node:fs');
+    const vm = require('node:vm');
+    const path = require('node:path');
+
+    const sentEvents = [];
+    const windowListeners = new Map();
+    const elements = new Map();
+
+    function makeEl(id = '') {
+        const classes = new Set();
+        const attrs = {};
+        const listeners = new Map();
+        const el = {
+            id,
+            textContent: '',
+            value: '',
+            src: '',
+            alt: '',
+            title: '',
+            disabled: false,
+            dataset: {},
+            children: [],
+            style: { setProperty: () => {} },
+            classList: {
+                add: (...c) => c.forEach((x) => classes.add(x)),
+                remove: (...c) => c.forEach((x) => classes.delete(x)),
+                toggle: (c, force) => (force === undefined ? (classes.has(c) ? classes.delete(c) : classes.add(c)) : (force ? classes.add(c) : classes.delete(c))),
+                contains: (c) => classes.has(c),
+            },
+            setAttribute: (k, v) => { attrs[k] = String(v); },
+            getAttribute: (k) => attrs[k] ?? null,
+            appendChild: (c) => { el.children.push(c); return c; },
+            append: (...c) => { el.children.push(...c); },
+            prepend: (...c) => { el.children.unshift(...c); },
+            replaceChildren: (...c) => { el.children.splice(0, el.children.length, ...c); },
+            addEventListener: (ev, fn) => listeners.set(ev, fn),
+            click: () => listeners.get('click')?.({ stopPropagation: () => {} }),
+            querySelector: () => null,
+            querySelectorAll: () => [],
+            focus: () => {},
+        };
+        if (id) elements.set(id, el);
+        return el;
+    }
+
+    const sandbox = {
+        console,
+        Math,
+        JSON,
+        Date,
+        setTimeout,
+        clearTimeout,
+        document: {
+            documentElement: makeEl('html'),
+            getElementById: (id) => elements.get(id) || makeEl(id),
+            createElement: (tag) => makeEl(tag),
+            createElementNS: (_ns, tag) => makeEl(tag),
+            querySelectorAll: () => [],
+        },
+        callEvent: (ev, raw) => sentEvents.push({ ev, payload: JSON.parse(raw || '{}') }),
+    };
+    sandbox.window = {
+        ...sandbox,
+        localStorage: { getItem: () => null, setItem: () => {} },
+        addEventListener: (ev, fn) => windowListeners.set(ev, fn),
+    };
+    sandbox.self = sandbox.window;
+
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/ornaments.js'), 'utf8'), sandbox, { filename: 'ornaments.js' });
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/avatar-hole.js'), 'utf8'), sandbox, { filename: 'avatar-hole.js' });
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/inventory/app.js'), 'utf8'), sandbox, { filename: 'inventory/app.js' });
+
+    assert.equal(sentEvents.some((e) => e.ev === 'ready'), true);
+
+    windowListeners.get('model')?.({
+        detail: {
+            title: 'Mochila Escolar',
+            usedSlots: 2,
+            weight: 1.5,
+            container: { slots: 12, maxWeight: 30 },
+            items: [
+                { source: 'custom', slot: 1, name: 'wiggenweld', label: 'Poção Wiggenweld', category: 'Poções', amount: 2, usable: true },
+                { source: 'native', itemId: 'Outfit_001', variation: 'Ravenclaw', label: 'Vestes Corvinal', category: 'Vestes', amount: 1, usable: false },
+            ],
+        },
+    });
+    assert.equal(elements.get('inv-slots-badge').textContent, '2 / 12 espaços');
+    assert.equal(elements.get('inv-tarkov-grid').children.length, 12);
+
+    // Alterna para Equipamento 3D -> deve emitir equipment:query e avatar:claim
+    elements.get('mode-equipment').click();
+    assert.equal(sentEvents.some((e) => e.ev === 'equipment:query'), true);
+    assert.equal(sentEvents.some((e) => e.ev === 'avatar:claim'), true);
+
+    // Recebe equipamento e estilos de varinha -> alternar de volta ou fechar libera AvatarPreview
+    windowListeners.get('viccs:equipment:snapshot')?.({
+        detail: {
+            slots: ['Head', 'Outfit'],
+            equipped: { Outfit: { itemId: 'Outfit_001', variation: 'Ravenclaw' } },
+            availableBySlot: { Outfit: [{ itemId: 'Outfit_001', variation: 'Ravenclaw' }] },
+            wandStyle: 'Wand_Elder_01',
+            wandStyles: ['Wand_Elder_01', 'Wand_Oak_02'],
+        },
+    });
+    elements.get('inv-close').click();
+    assert.equal(sentEvents.some((e) => e.ev === 'avatar:release'), true);
+    assert.equal(sentEvents.some((e) => e.ev === 'close'), true);
+});
+
+test('viccs-ui F10 native menu toggle works even with controls held, frees escape, and stays active until toggled back', () => {
+    const fs = require('node:fs');
+    const vm = require('node:vm');
+    const path = require('node:path');
+
+    const activeShortcuts = new Map();
+    const clientEmitted = [];
+    const clientListeners = new Map();
+    let pauseEnabled = true;
+    let fakeNow = 10000;
+    let controlsHeld = true;
+
+    const RealDate = Date;
+    class FakeDate extends RealDate {
+        static now() { return fakeNow; }
+    }
+
+    const sandbox = {
+        console,
+        Date: FakeDate,
+        Math,
+        JSON,
+        setTimeout,
+        clearTimeout,
+        setInterval: () => 1,
+        clearInterval: () => {},
+        Imports: {
+            get: () => ({
+                input: {
+                    shortcuts: {
+                        register: (spec) => {
+                            activeShortcuts.set(spec.id, spec);
+                            return () => activeShortcuts.delete(spec.id);
+                        },
+                    },
+                    controls: {
+                        held: () => controlsHeld,
+                        acquire: () => ({ release: () => {} }),
+                    },
+                },
+                ui: { notify: () => {} },
+            }),
+        },
+        Events: {
+            on: (ev, fn) => clientListeners.set(ev, fn),
+            emit: (ev, raw) => clientEmitted.push({ ev, raw }),
+            emitServer: () => {},
+        },
+        Web: {
+            createView: () => 1,
+            on: () => {},
+            emit: () => {},
+            showView: () => {},
+            hideView: () => {},
+            focusView: () => {},
+            destroyView: () => {},
+        },
+        Game: {
+            setPauseMenuEnabled: (enabled) => { pauseEnabled = Boolean(enabled); },
+            areControlsLocked: () => false,
+        },
+    };
+
+    const code = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+    vm.runInNewContext(code, sandbox, { filename: 'viccs-ui/client/main.js' });
+
+    // Inicia suprimindo o pause nativo com escape registrado
+    assert.equal(pauseEnabled, false);
+    assert.ok(activeShortcuts.has('player-book-open'));
+    const f10 = activeShortcuts.get('native-settings-bypass');
+    assert.ok(f10);
+    // Mesmo com outro modal segurando Hmp.input.controls (ex: Inventário/Ficha/Admin), F10 precisa estar elegível
+    assert.equal(f10.when(), true);
+
+    // Ativa Modo Menu Nativo via F10
+    f10.handler('f10', 'down');
+    assert.equal(pauseEnabled, true);
+    assert.equal(clientEmitted.some((e) => e.ev === 'viccs:ui:nativeMenu:closeCustom'), true);
+    assert.equal(activeShortcuts.has('player-book-open'), false);
+    assert.equal(activeShortcuts.has('native-settings-bypass'), true);
+
+    // Avança tempo além dos antigos 3.5s -> modo nativo deve continuar ativo sem fechar sozinho
+    fakeNow += 15000;
+    assert.equal(pauseEnabled, true);
+
+    // Pressionar F10 novamente restaura UIs do servidor e Book ESC
+    activeShortcuts.get('native-settings-bypass').handler('f10', 'down');
+    assert.equal(pauseEnabled, false);
+    assert.equal(activeShortcuts.has('player-book-open'), true);
+});
+
+

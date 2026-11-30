@@ -939,5 +939,219 @@ test('buildServerSortingWebhookMessage and viccs:sorting:completed dispatch offi
     }
 });
 
+test('vanilla hmp-characters/dist/creator.js handles full Creator IPC, right-sidebar negative camera shift, and ACCIO code sync', () => {
+    const fs = require('node:fs');
+    const vm = require('node:vm');
+    const path = require('node:path');
+
+    const sentEvents = [];
+    const windowListeners = new Map();
+    const elements = new Map();
+
+    function makeEl(id = '') {
+        const classes = new Set();
+        const attrs = {};
+        const listeners = new Map();
+        const el = {
+            id,
+            tagName: id.includes('input') || id.includes('textarea') ? 'INPUT' : 'DIV',
+            textContent: '',
+            innerHTML: '',
+            value: '',
+            disabled: false,
+            readOnly: false,
+            dataset: {},
+            children: [],
+            style: {},
+            classList: {
+                add: (...c) => c.forEach((x) => classes.add(x)),
+                remove: (...c) => c.forEach((x) => classes.delete(x)),
+                toggle: (c, force) => (force === undefined ? (classes.has(c) ? classes.delete(c) : classes.add(c)) : (force ? classes.add(c) : classes.delete(c))),
+                contains: (c) => classes.has(c),
+            },
+            setAttribute: (k, v) => { attrs[k] = String(v); },
+            getAttribute: (k) => attrs[k] ?? null,
+            appendChild: (c) => { el.children.push(c); return c; },
+            append: (...c) => { el.children.push(...c); },
+            prepend: (...c) => { el.children.unshift(...c); },
+            replaceChildren: (...c) => { el.children.splice(0, el.children.length, ...c); },
+            addEventListener: (ev, fn) => listeners.set(ev, fn),
+            click: () => listeners.get('click')?.({ stopPropagation: () => {} }),
+            querySelectorAll: () => [],
+            focus: () => {},
+        };
+        if (id) elements.set(id, el);
+        return el;
+    }
+
+    const sandbox = {
+        console,
+        Math,
+        JSON,
+        Date,
+        setTimeout,
+        clearTimeout,
+        document: {
+            getElementById: (id) => elements.get(id) || makeEl(id),
+            createElement: (tag) => makeEl(tag),
+            querySelectorAll: () => [],
+            body: makeEl('body'),
+        },
+        navigator: {},
+    };
+    sandbox.window = {
+        innerWidth: 1920,
+        __VICCS_VM_TEST__: true,
+        ViccsOrnaments: { injectFrameCorners: () => {} },
+        callEvent: (ev, raw) => sentEvents.push({ ev, payload: JSON.parse(raw || '{}') }),
+        addEventListener: (ev, fn) => windowListeners.set(ev, fn),
+    };
+    sandbox.self = sandbox.window;
+
+    const code = fs.readFileSync(path.join(__dirname, '../../hmp-characters/dist/creator.js'), 'utf8');
+    vm.runInNewContext(code, sandbox, { filename: 'hmp-characters/dist/creator.js' });
+
+    assert.equal(sentEvents.some((e) => e.ev === 'creator:ready'), true);
+
+    windowListeners.get('hmp-creator:open')?.({
+        detail: {
+            schema: {
+                version: 1,
+                gender: 1,
+                categories: {
+                    preset: { options: ['p1', 'p2'] },
+                    hairStyle: { options: ['h1', 'h2', 'h3'] },
+                },
+            },
+            state: {
+                gender: 1,
+                selections: { preset: 'p1', hairStyle: 'h2' },
+                voice: { tone: 0, pitch: 0 },
+                name: { first: '', last: '' },
+            },
+            capabilities: { pronoun: true, hairColourHex: true },
+        },
+    });
+
+    const camCall = sentEvents.find((e) => e.ev === 'creator:camera');
+    assert.ok(camCall);
+    assert.ok(camCall.payload.shift < 0);
+
+    windowListeners.get('hmp-creator:policy')?.({ detail: { requireCode: true, synced: false } });
+    assert.equal(elements.get('btn-confirm').disabled, true);
+
+    windowListeners.get('hmp-creator:code-result')?.({
+        detail: {
+            ok: true,
+            code: 'ACCIO-A1B2C3D4',
+            prefill: { first: 'Minerva', last: 'McGonagall', dormitory: 'witch', wordCount: 920 },
+        },
+    });
+    assert.equal(elements.get('btn-confirm').disabled, false);
+
+    elements.get('btn-confirm').click();
+    const confirmed = sentEvents.find((e) => e.ev === 'creator:confirm');
+    assert.deepEqual(confirmed?.payload, { first: 'Minerva', last: 'McGonagall', dorm: 'witch' });
+});
+
+test('viccs-characters auto-claims approved application when player joins via verified Launcher ticket', async () => {
+    const { createHandlers } = require('../server/handlers');
+    const eventMap = new Map();
+    const clientEmits = [];
+    const consumedCodes = [];
+    const linkedApps = [];
+    let upsertedProfile = null;
+
+    const player = {
+        id: 99,
+        nickname: 'LunaL',
+        connected: true,
+        emit: (ev, raw) => clientEmits.push({ ev, payload: typeof raw === 'string' ? JSON.parse(raw) : raw }),
+    };
+
+    const approvedApp = {
+        id: 'app-ticket-01',
+        status: 'approved',
+        discord_id: '777888999',
+        first_name: 'Luna',
+        last_name: 'Lovegood',
+        birth_date: '1989-02-13',
+        birth_place: 'Ottery St. Catchpole',
+        blood_status: 'pure-blood',
+        dormitory: 'witch',
+        preferred_house: 'ravenclaw',
+        wand_wood: 'Salgueiro',
+        wand_core: 'Pelo de Unicórnio',
+        wand_length: '11 polegadas',
+        wand_flexibility: 'Flexível',
+        wand_handle: 'celestial-blue',
+        character_backstory: 'Crônica verificada via Launcher.',
+        word_count: 3200,
+        game_character_id: null,
+    };
+
+    const handlers = createHandlers({
+        hmp: { rateLimit: { create: () => ({ allow: () => true }) } },
+        core: { sessions: { get: () => ({ player, playerId: 99 }) }, characters: { active: () => null } },
+        houses: null,
+        viccsCore: {
+            audit: { record: async () => {} },
+            auth: {
+                isTicketBridgeConfigured: () => true,
+                getVerifiedSession: () => ({ discordId: '777888999', applicationId: 'app-ticket-01' }),
+                consumeLinkCode: async (...args) => consumedCodes.push(args),
+            },
+            safeImport: () => null,
+        },
+        viccsUi: { fade: async () => true, notify: () => {}, audioCue: () => {} },
+        database: {
+            getProfile: async () => null,
+            getWand: async () => null,
+            isApplicationClaimedElsewhere: async () => false,
+            upsertProfile: async (charId, data) => {
+                upsertedProfile = { characterId: charId, ...data };
+                return upsertedProfile;
+            },
+            upsertWand: async (_charId, data) => data,
+            updateRobesState: async () => ({}),
+            updateSortingResult: async () => ({}),
+            markIntroCompleted: async () => {},
+        },
+        supabaseBridge: {
+            isConfigured: () => true,
+            fetchApplicationById: async (id) => (id === 'app-ticket-01' ? approvedApp : null),
+            linkGameCharacter: async (payload) => {
+                linkedApps.push(payload);
+                return true;
+            },
+        },
+        config: defaultConfig,
+        events: {
+            on: (ev, fn) => eventMap.set(ev, fn),
+            onClient: (ev, fn) => eventMap.set(`client:${ev}`, fn),
+            emit: () => {},
+        },
+        logger: { info: () => {}, warn: () => {}, error: () => {} },
+    });
+
+    handlers.registerEvents();
+    await eventMap.get('hmp:session:ready')({ player, playerId: 99 });
+
+    const policyEmit = clientEmits.find((e) => e.ev === 'viccs:characters:creator:policy');
+    assert.equal(policyEmit?.payload?.synced, true);
+    assert.equal(handlers.prepareCreationForPlayer(player).ok, true);
+
+    await eventMap.get('hmp:character:created')({
+        session: { player, playerId: 99 },
+        character: { id: 903, name: 'Luna Lovegood' },
+    });
+
+    assert.equal(consumedCodes.length, 0);
+    assert.equal(upsertedProfile?.supabaseApplicationId, 'app-ticket-01');
+    assert.deepEqual(linkedApps, [{ applicationId: 'app-ticket-01', gameCharacterId: 903 }]);
+});
+
+
+
 
 

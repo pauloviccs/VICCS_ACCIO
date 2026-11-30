@@ -1,253 +1,440 @@
 'use strict';
 
 const overlay = document.getElementById('book-overlay');
-const panel = document.getElementById('book-panel');
-const emblemEl = document.getElementById('book-emblem');
-const titleEl = document.getElementById('book-title');
-const subtitleEl = document.getElementById('book-subtitle');
+const crestEl = document.getElementById('house-crest');
+const charNameEl = document.getElementById('char-name');
+const charSubEl = document.getElementById('char-subtitle');
 const navEl = document.getElementById('book-nav');
-const alertsEl = document.getElementById('book-alerts');
-const pageEyebrow = document.getElementById('page-eyebrow');
-const pageTitle = document.getElementById('page-title');
-const pageBadge = document.getElementById('page-badge');
-const pageStatus = document.getElementById('page-status');
-const pageMissing = document.getElementById('page-missing');
-const pageStats = document.getElementById('page-stats');
-const pageStandings = document.getElementById('page-standings');
-const pageTags = document.getElementById('page-tags');
-const pageActions = document.getElementById('page-actions');
+const eyebrowEl = document.getElementById('page-eyebrow');
+const titleEl = document.getElementById('page-title');
+const badgeEl = document.getElementById('page-badge');
+const statusEl = document.getElementById('page-status');
+const missingEl = document.getElementById('page-missing');
+const hubViewEl = document.getElementById('hub-grid-view');
+const diamondGridEl = document.getElementById('diamond-grid');
+const detailViewEl = document.getElementById('detail-page-view');
+const statsEl = document.getElementById('page-stats');
+const standingsEl = document.getElementById('page-standings');
+const tagsEl = document.getElementById('page-tags');
+const actionsEl = document.getElementById('page-actions');
 const feedbackEl = document.getElementById('book-feedback');
+const summaryBadgeEl = document.getElementById('summary-house-badge');
+const summaryPillEl = document.getElementById('summary-status-pill');
+const summaryKvEl = document.getElementById('summary-kv-grid');
+const avatarHostEl = document.getElementById('book-avatar-host');
 
-let isOpen = false;
 let currentData = null;
-let activePageId = null;
+let activePageId = 'hub';
+let isOpen = false;
 let feedbackTimer = null;
+let avatarController = null;
 
-if (window.ViccsOrnaments) {
-    window.ViccsOrnaments.injectFrameCorners(panel);
-    document.getElementById('book-divider').appendChild(
-        window.ViccsOrnaments.createDivider('book-divider'),
-    );
+if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+    for (const frame of document.querySelectorAll('[data-frame]')) {
+        window.ViccsOrnaments?.injectFrameCorners?.(frame);
+    }
 }
 
-function send(eventName, payload = {}) {
+function send(event, payload = {}) {
     try {
         if (typeof callEvent === 'function') {
-            callEvent(eventName, JSON.stringify(payload));
+            callEvent(event, JSON.stringify(payload));
         }
     } catch (_) {}
 }
 
+function getAvatarController() {
+    if (!avatarController && window.ViccsAvatarHole?.attach && avatarHostEl) {
+        avatarController = window.ViccsAvatarHole.attach(avatarHostEl, {
+            owner: 'book',
+            framing: 'body',
+            yaw: 14,
+            settleMs: 120,
+            hintText: 'Arraste ou A / D para girar',
+        });
+    }
+    return avatarController;
+}
+
 function applyHouseTheme(house) {
-    if (!house) return;
-    document.documentElement.setAttribute('data-house-theme', String(house).toLowerCase());
+    const src = window.ViccsOrnaments?.houseEmblemUrl
+        ? window.ViccsOrnaments.houseEmblemUrl(house)
+        : `fw://resources/viccs-ui/ui/assets/emblemas/${String(house || 'gryffindor').toLowerCase()}.png`;
+    if (crestEl) crestEl.src = src;
+    avatarController?.updateFallbackHouse?.(house);
 }
 
-function setFeedback(text) {
-    if (feedbackTimer) {
-        clearTimeout(feedbackTimer);
-        feedbackTimer = null;
-    }
-    if (!text) {
+function setFeedback(message) {
+    if (!feedbackEl) return;
+    if (!message) {
+        feedbackEl.classList.add('hidden');
         feedbackEl.textContent = '';
-        feedbackEl.classList.add('hidden');
         return;
     }
-    feedbackEl.textContent = text;
+    feedbackEl.textContent = String(message);
     feedbackEl.classList.remove('hidden');
+    if (feedbackTimer) clearTimeout(feedbackTimer);
     feedbackTimer = setTimeout(() => {
+        feedbackTimer = null;
         feedbackEl.classList.add('hidden');
-    }, 3400);
+    }, 5000);
 }
 
-function triggerBookAction(actionSpec) {
-    if (!actionSpec) return;
-    if (actionSpec.serviceTarget === 'reapply-robes') {
-        setFeedback('Sincronizando vestes escolares com segurança...');
+function createStatCard(stat) {
+    const card = document.createElement('div');
+    card.className = 'stat-card';
+    if (stat.highlight === 'warn') card.classList.add('is-warn');
+    if (stat.highlight === 'ok') card.classList.add('is-ok');
+
+    const lbl = document.createElement('span');
+    lbl.textContent = String(stat.label || '');
+    const val = document.createElement('strong');
+    val.textContent = String(stat.value ?? '-');
+
+    card.append(lbl, val);
+    return card;
+}
+
+function renderIdentitySummary(data) {
+    if (!summaryKvEl) return;
+    const ch = data.character || {};
+    const onb = data.onboarding || {};
+    const robes = data.robes || {};
+    const summary = data.summary || {};
+
+    if (summaryBadgeEl) summaryBadgeEl.textContent = ch.houseLabel || 'Hogwarts';
+    if (summaryPillEl) {
+        summaryPillEl.textContent = robes.needsReapply
+            ? 'Vestes Pendentes'
+            : (onb.needsLink ? 'Vínculo Pendente' : 'Sincronizado');
     }
-    send('action', {
-        id: actionSpec.id || null,
-        action: actionSpec.action || 'open-service',
-        serviceTarget: actionSpec.serviceTarget || null,
-        providerId: actionSpec.providerId || null,
-        payload: actionSpec.payload || {},
+
+    const kvItems = [
+        { label: 'Ano Letivo', value: ch.academicYearLabel || '1º Ano' },
+        { label: 'Dormitório', value: summary.dormitory || ch.dormitory || 'Comunal' },
+        { label: 'Galeões', value: summary.galleons !== null && summary.galleons !== undefined ? String(summary.galleons) : '—' },
+        { label: 'Mochila', value: summary.inventoryLabel || '—' },
+    ];
+
+    const nodes = kvItems.map((item) => {
+        const box = document.createElement('div');
+        box.className = 'summary-kv';
+        const s = document.createElement('span');
+        s.textContent = item.label;
+        const v = document.createElement('strong');
+        v.textContent = item.value;
+        box.append(s, v);
+        return box;
     });
+    summaryKvEl.replaceChildren(...nodes);
 }
 
-function renderAlerts(recommendations = []) {
-    alertsEl.replaceChildren();
-    if (!Array.isArray(recommendations) || recommendations.length === 0) {
-        alertsEl.classList.add('hidden');
+function triggerPageAction(actionItem) {
+    if (!actionItem) return;
+    if (actionItem.openTab) {
+        activePageId = actionItem.openTab;
+        renderNav();
+        renderActivePage();
         return;
     }
-    alertsEl.classList.remove('hidden');
+    if (actionItem.action === 'open-native-settings') {
+        send('action', { action: 'open-native-settings' });
+        return;
+    }
+    if (actionItem.serviceTarget) {
+        send('action', {
+            action: 'open-service',
+            serviceTarget: actionItem.serviceTarget,
+            payload: actionItem.payload || {},
+        });
+        return;
+    }
+    if (actionItem.providerId) {
+        send('action', {
+            action: 'provider-action',
+            providerId: actionItem.providerId,
+            actionId: actionItem.id,
+        });
+    }
+}
 
-    for (const rec of recommendations) {
-        const card = document.createElement('div');
-        card.className = 'alert-card';
+function buildHubCards(data) {
+    const pages = Array.isArray(data?.pages) ? data.pages : [];
+    const onb = data?.onboarding || {};
+    const robes = data?.robes || {};
+    const summary = data?.summary || {};
+    const cards = [];
 
-        const copy = document.createElement('div');
-        copy.className = 'alert-copy';
-        const strong = document.createElement('strong');
-        strong.textContent = rec.title || '';
-        const span = document.createElement('span');
-        span.textContent = rec.detail || '';
-        copy.append(strong, span);
+    cards.push({
+        emblem: 'I',
+        title: 'Inventário & Equipamento',
+        desc: 'Grade tática, compartimento Seguro e vestes no bruxo 3D.',
+        badge: summary.inventoryLabel || 'Abrir Baú',
+        serviceTarget: 'inventory',
+    });
 
+    cards.push({
+        emblem: 'II',
+        title: 'Ficha 3D & Varinha',
+        desc: 'Dados ministeriais, biografia e escolha de madeira/estilo.',
+        badge: summary.wandWood || (onb.hasCharacter ? 'Identidade' : 'Pendente'),
+        serviceTarget: 'sheet',
+    });
+
+    const charPage = pages.find((p) => p.id === 'character');
+    if (charPage) {
+        cards.push({
+            emblem: 'III',
+            title: 'Casa & Dormitório',
+            desc: charPage.statusText || 'Detalhes acadêmicos, vestes escolares e pontos.',
+            badge: data?.character?.houseLabel || 'Casa',
+            openTab: 'character',
+        });
+    }
+
+    const secondaryTab = pages.find((p) => ['grimoire', 'classes', 'spells', 'wand'].includes(p.id));
+    if (secondaryTab) {
+        cards.push({
+            emblem: 'IV',
+            title: secondaryTab.title,
+            desc: secondaryTab.statusText || 'Consultar registros, cofres e repertório arcano.',
+            badge: secondaryTab.badge || 'Registros',
+            openTab: secondaryTab.id,
+        });
+    }
+
+    if (!onb.hasCompletedSorting && onb.hasCharacter) {
+        cards.push({
+            emblem: '★',
+            title: 'Chapéu Seletor',
+            desc: 'Retome a cerimônia de seleção da sua Casa em Hogwarts.',
+            badge: 'Prioritário',
+            highlight: true,
+            serviceTarget: 'sorting',
+        });
+    } else if (robes.canReapply) {
+        cards.push({
+            emblem: 'V',
+            title: 'Vestes Escolares',
+            desc: robes.needsReapply ? 'Sincronizar uniforme oficial da Casa no bruxo.' : 'Reaplicar vestes escolares padrão da Casa.',
+            badge: robes.needsReapply ? 'Sincronizar' : 'Em dia',
+            highlight: Boolean(robes.needsReapply),
+            serviceTarget: 'reapply-robes',
+        });
+    }
+
+    cards.push({
+        emblem: 'VI',
+        title: 'Expressões & Emotes',
+        desc: 'Posturas, gestos sociais e atalhos rápidos de roleplay.',
+        badge: 'Roda 8 Slots',
+        serviceTarget: 'emotes',
+    });
+
+    for (const extra of pages) {
+        if (['character', 'wand', 'classes', 'spells', 'grimoire', 'system'].includes(extra.id)) continue;
+        cards.push({
+            emblem: '✦',
+            title: extra.title,
+            desc: extra.statusText || 'Módulo estendido do servidor.',
+            badge: extra.badge || 'Abrir',
+            openTab: extra.id,
+        });
+    }
+
+    return cards.slice(0, 6);
+}
+
+function getAllTabs() {
+    const serverPages = Array.isArray(currentData?.pages) ? currentData.pages : [];
+    return [
+        { id: 'hub', title: 'Índice', badge: '' },
+        ...serverPages,
+    ];
+}
+
+function renderNav() {
+    if (!navEl) return;
+    const tabs = getAllTabs();
+    const nodes = tabs.map((tab) => {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'btn-primary btn-action';
-        btn.textContent = rec.actionLabel || 'Resolver';
-        btn.addEventListener('click', () => triggerBookAction({
-            id: rec.id,
-            action: 'open-service',
-            serviceTarget: rec.serviceTarget,
-        }));
+        btn.className = `nav-tab ${tab.id === activePageId ? 'is-active' : ''}`.trim();
+        btn.setAttribute('data-page-id', tab.id);
+        btn.setAttribute('aria-current', tab.id === activePageId ? 'page' : 'false');
+        btn.textContent = tab.title;
 
-        card.append(copy, btn);
-        alertsEl.appendChild(card);
-    }
+        if (tab.badge) {
+            const b = document.createElement('span');
+            b.className = 'nav-tab-badge';
+            b.textContent = tab.badge;
+            btn.appendChild(b);
+        }
+
+        btn.addEventListener('click', () => {
+            activePageId = tab.id;
+            renderNav();
+            renderActivePage();
+        });
+        return btn;
+    });
+    navEl.replaceChildren(...nodes);
 }
 
 function renderActivePage() {
     const pages = Array.isArray(currentData?.pages) ? currentData.pages : [];
+
+    if (activePageId === 'hub') {
+        eyebrowEl.textContent = 'ÍNDICE ARCANO';
+        titleEl.textContent = 'Guia do Bruxo';
+        badgeEl.textContent = currentData?.character?.houseLabel || 'Hogwarts';
+        badgeEl.classList.remove('hidden');
+
+        const stepText = currentData?.onboarding?.nextStep || 'Escolha um tomo abaixo ou inspecione seu bruxo em tempo real.';
+        statusEl.textContent = stepText;
+
+        const firstMissing = pages.find((p) => p.missingRequirement)?.missingRequirement || null;
+        if (firstMissing) {
+            missingEl.textContent = firstMissing;
+            missingEl.classList.remove('hidden');
+        } else {
+            missingEl.classList.add('hidden');
+        }
+
+        const cards = buildHubCards(currentData);
+        const cardNodes = cards.map((card) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `hub-card ${card.highlight ? 'is-highlight' : ''}`.trim();
+
+            const diamond = document.createElement('div');
+            diamond.className = 'hub-diamond-emblem';
+            const inner = document.createElement('span');
+            inner.className = 'hub-diamond-inner';
+            inner.textContent = card.emblem;
+            diamond.appendChild(inner);
+
+            const t = document.createElement('div');
+            t.className = 'hub-card-title';
+            t.textContent = card.title;
+
+            const d = document.createElement('div');
+            d.className = 'hub-card-desc';
+            d.textContent = card.desc;
+
+            btn.append(diamond, t, d);
+            if (card.badge) {
+                const b = document.createElement('span');
+                b.className = 'hub-card-badge';
+                b.textContent = card.badge;
+                btn.appendChild(b);
+            }
+
+            btn.addEventListener('click', () => triggerPageAction(card));
+            return btn;
+        });
+
+        diamondGridEl?.replaceChildren(...cardNodes);
+        hubViewEl?.classList.remove('hidden');
+        detailViewEl?.classList.add('hidden');
+        return;
+    }
+
     const page = pages.find((p) => p.id === activePageId) || pages[0];
     if (!page) return;
     activePageId = page.id;
 
-    for (const btn of navEl.querySelectorAll('.nav-tab')) {
-        const selected = btn.dataset.pageId === page.id;
-        btn.classList.toggle('active', selected);
-        btn.setAttribute('aria-selected', selected ? 'true' : 'false');
-    }
+    hubViewEl?.classList.add('hidden');
+    detailViewEl?.classList.remove('hidden');
 
-    pageEyebrow.textContent = page.eyebrow || '';
-    pageTitle.textContent = page.title || '';
+    eyebrowEl.textContent = String(page.eyebrow || 'Livro do Jogador');
+    titleEl.textContent = String(page.title || '');
+
     if (page.badge) {
-        pageBadge.textContent = page.badge;
-        pageBadge.classList.remove('hidden');
+        badgeEl.textContent = String(page.badge);
+        badgeEl.classList.remove('hidden');
     } else {
-        pageBadge.classList.add('hidden');
+        badgeEl.classList.add('hidden');
     }
 
-    pageStatus.textContent = page.statusText || '';
+    statusEl.textContent = String(page.statusText || '');
+
     if (page.missingRequirement) {
-        pageMissing.textContent = page.missingRequirement;
-        pageMissing.classList.remove('hidden');
+        missingEl.textContent = String(page.missingRequirement);
+        missingEl.classList.remove('hidden');
     } else {
-        pageMissing.textContent = '';
-        pageMissing.classList.add('hidden');
+        missingEl.classList.add('hidden');
     }
 
-    pageStats.replaceChildren();
-    for (const stat of Array.isArray(page.stats) ? page.stats : []) {
-        const card = document.createElement('div');
-        card.className = 'stat-card';
-        if (stat.highlight === 'warn') card.classList.add('is-warn');
-        if (stat.highlight === 'ok') card.classList.add('is-ok');
+    statsEl.replaceChildren(...(page.stats || []).map(createStatCard));
 
-        const label = document.createElement('span');
-        label.textContent = stat.label || '';
-        const val = document.createElement('strong');
-        val.textContent = stat.value ?? '-';
-        card.append(label, val);
-        pageStats.appendChild(card);
-    }
-
-    pageStandings.replaceChildren();
     if (Array.isArray(page.standings) && page.standings.length > 0) {
-        pageStandings.classList.remove('hidden');
-        const heading = document.createElement('p');
+        const heading = document.createElement('div');
         heading.className = 'standings-title';
         heading.textContent = 'Taça das Casas';
-        pageStandings.appendChild(heading);
-
-        for (const item of page.standings) {
-            const row = document.createElement('div');
-            row.className = 'standings-row';
-            const houseName = document.createElement('span');
-            houseName.textContent = item.label || item.house || '';
-            const pts = document.createElement('strong');
-            pts.textContent = `${item.points || 0} pts`;
-            row.append(houseName, pts);
-            pageStandings.appendChild(row);
-        }
+        const rows = page.standings.map((row) => {
+            const line = document.createElement('div');
+            line.className = 'standings-row';
+            const left = document.createElement('span');
+            left.textContent = String(row.houseName || row.house || '');
+            const right = document.createElement('strong');
+            right.textContent = `${Number(row.points || 0)} pts`;
+            line.append(left, right);
+            return line;
+        });
+        standingsEl.replaceChildren(heading, ...rows);
+        standingsEl.classList.remove('hidden');
     } else {
-        pageStandings.classList.add('hidden');
+        standingsEl.classList.add('hidden');
+        standingsEl.replaceChildren();
     }
 
-    pageTags.replaceChildren();
     if (Array.isArray(page.tags) && page.tags.length > 0) {
-        pageTags.classList.remove('hidden');
-        for (const tag of page.tags) {
-            const pill = document.createElement('span');
-            pill.className = 'spell-tag';
-            pill.textContent = String(tag);
-            pageTags.appendChild(pill);
-        }
+        tagsEl.replaceChildren(
+            ...page.tags.map((tag) => {
+                const chip = document.createElement('span');
+                chip.className = 'spell-tag';
+                chip.textContent = String(tag);
+                return chip;
+            })
+        );
+        tagsEl.classList.remove('hidden');
     } else {
-        pageTags.classList.add('hidden');
+        tagsEl.classList.add('hidden');
+        tagsEl.replaceChildren();
     }
 
-    pageActions.replaceChildren();
-    for (const actionSpec of Array.isArray(page.actions) ? page.actions : []) {
+    const actionNodes = (page.actions || []).map((act) => {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = `${actionSpec.kind === 'primary' ? 'btn-primary' : 'btn-secondary'} btn-action`;
-        btn.textContent = actionSpec.label || 'Abrir';
-        if (actionSpec.hint) btn.title = actionSpec.hint;
-        btn.addEventListener('click', () => triggerBookAction(actionSpec));
-        pageActions.appendChild(btn);
-    }
+        btn.className = `${act.kind === 'primary' ? 'btn-primary' : 'btn-secondary'} btn-action`;
+        btn.textContent = String(act.label || 'Abrir');
+        if (act.hint) btn.title = String(act.hint);
+        btn.addEventListener('click', () => triggerPageAction(act));
+        return btn;
+    });
+    actionsEl.replaceChildren(...actionNodes);
 }
 
-function renderBook(data, preservePage = false) {
+function renderBook(data, preservePage = true) {
     currentData = data || {};
-    applyHouseTheme(currentData.house);
+    applyHouseTheme(currentData.house || 'gryffindor');
 
-    const char = currentData.character || {};
-    titleEl.textContent = char.name || 'Livro do Jogador';
-    subtitleEl.textContent = `${char.houseLabel || 'Sem Casa'} · ${char.academicYearLabel || '1º Ano'}`;
+    const ch = currentData.character || {};
+    charNameEl.textContent = ch.name || 'Bruxo';
+    charSubEl.textContent = [ch.houseLabel, ch.academicYearLabel].filter(Boolean).join(' • ') || 'Hogwarts';
 
-    const houseKey = String(currentData.house || '').toLowerCase();
-    if (['gryffindor', 'slytherin', 'ravenclaw', 'hufflepuff'].includes(houseKey) && char.houseLabel !== 'Sem Casa') {
-        emblemEl.src = `fw://resources/viccs-ui/ui/assets/emblemas/${houseKey}.png`;
-        emblemEl.classList.remove('hidden');
-    } else {
-        emblemEl.classList.add('hidden');
+    const tabs = getAllTabs();
+    const fallbackId = currentData.activePage && currentData.activePage !== 'character'
+        ? currentData.activePage
+        : 'hub';
+
+    if (!preservePage || !tabs.some((p) => p.id === activePageId)) {
+        activePageId = tabs.some((p) => p.id === fallbackId) ? fallbackId : 'hub';
     }
 
-    renderAlerts(currentData.recommendations || []);
-
-    const pages = Array.isArray(currentData.pages) ? currentData.pages : [];
-    if (!preservePage || !pages.some((p) => p.id === activePageId)) {
-        activePageId = currentData.activePage || pages[0]?.id || 'character';
-    }
-
-    navEl.replaceChildren();
-    for (const page of pages) {
-        const tab = document.createElement('button');
-        tab.type = 'button';
-        tab.className = 'nav-tab';
-        tab.role = 'tab';
-        tab.dataset.pageId = page.id;
-
-        const title = document.createElement('span');
-        title.className = 'nav-tab-title';
-        title.textContent = page.title || page.id;
-
-        const meta = document.createElement('span');
-        meta.className = 'nav-tab-meta';
-        meta.textContent = page.badge || page.eyebrow || '';
-
-        tab.append(title, meta);
-        tab.addEventListener('click', () => {
-            activePageId = page.id;
-            renderActivePage();
-        });
-        navEl.appendChild(tab);
-    }
-
+    renderIdentitySummary(currentData);
+    renderNav();
     renderActivePage();
 }
 
@@ -256,18 +443,42 @@ function openBook(data) {
     setFeedback('');
     renderBook(data, false);
     overlay.classList.remove('hidden');
+    getAvatarController()?.open({
+        house: data?.house || 'gryffindor',
+        framing: 'body',
+        settleMs: 90,
+        subText: 'Projeção viva do seu bruxo',
+    });
 }
 
 function closeBook(notifyClient = true) {
     if (!isOpen) return;
     isOpen = false;
+    avatarController?.hide?.();
     overlay.classList.add('hidden');
     if (notifyClient) send('close');
 }
 
-document.getElementById('btn-book-close').addEventListener('click', () => closeBook(true));
+document.getElementById('btn-book-close')?.addEventListener('click', () => closeBook(true));
+document.getElementById('btn-native-settings')?.addEventListener('click', () => {
+    send('action', { action: 'open-native-settings' });
+});
+document.getElementById('btn-quick-inventory')?.addEventListener('click', () => {
+    triggerPageAction({ serviceTarget: 'inventory' });
+});
+document.getElementById('btn-quick-sheet')?.addEventListener('click', () => {
+    triggerPageAction({ serviceTarget: 'sheet' });
+});
+document.getElementById('btn-quick-emotes')?.addEventListener('click', () => {
+    triggerPageAction({ serviceTarget: 'emotes' });
+});
 
 window.addEventListener('keydown', (event) => {
+    if (event.key === 'F10') {
+        event.preventDefault();
+        send('action', { action: 'open-native-settings' });
+        return;
+    }
     if (!isOpen) return;
     if (event.key === 'Escape') {
         event.preventDefault();
@@ -275,18 +486,41 @@ window.addEventListener('keydown', (event) => {
         return;
     }
 
-    const pages = Array.isArray(currentData?.pages) ? currentData.pages : [];
-    if (!pages.length) return;
-    const idx = pages.findIndex((p) => p.id === activePageId);
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-        if (document.activeElement?.closest('#book-nav')) {
+    const tabs = getAllTabs();
+    if (!tabs.length) return;
+    const idx = Math.max(0, tabs.findIndex((p) => p.id === activePageId));
+    const k = String(event.key || '').toLowerCase();
+
+    if (k === 'q' || k === 'e') {
+        event.preventDefault();
+        const delta = k === 'e' ? 1 : -1;
+        activePageId = tabs[(idx + delta + tabs.length) % tabs.length].id;
+        renderNav();
+        renderActivePage();
+        return;
+    }
+
+    if (k === 'a' || k === 'd') {
+        event.preventDefault();
+        avatarController?.rotateBy?.(k === 'a' ? -24 : 24);
+        return;
+    }
+
+    if (k === 'r') {
+        event.preventDefault();
+        avatarController?.setYaw?.(14);
+        return;
+    }
+
+    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+        if (document.activeElement?.closest?.('#book-nav')) {
             event.preventDefault();
-            const delta = event.key === 'ArrowDown' ? 1 : -1;
-            const next = pages[(idx + delta + pages.length) % pages.length];
+            const delta = event.key === 'ArrowRight' ? 1 : -1;
+            const next = tabs[(idx + delta + tabs.length) % tabs.length];
             activePageId = next.id;
+            renderNav();
             renderActivePage();
-            const nextBtn = navEl.querySelector(`[data-page-id="${next.id}"]`);
-            nextBtn?.focus();
+            navEl?.querySelector?.(`[data-page-id="${next.id}"]`)?.focus?.();
         }
     }
 });
@@ -303,4 +537,3 @@ window.addEventListener('viccs:ui:book:close', () => closeBook(false));
 window.addEventListener('viccs:ui:theme', (ev) => applyHouseTheme(ev.detail?.house));
 
 send('ready');
-

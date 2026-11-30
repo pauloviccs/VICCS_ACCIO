@@ -541,3 +541,235 @@ GRANT EXECUTE ON FUNCTION public.release_application_webhook_dispatch(UUID, TEXT
 
 REVOKE ALL ON FUNCTION public.list_pending_status_webhooks(INTEGER) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.list_pending_status_webhooks(INTEGER) TO service_role;
+
+-- ---------------------------------------------------------------------------
+-- 10. EMISSÃO SEGURA DE JOIN TICKET PARA O LAUNCHER (CLICK-N-PLAY)
+-- ---------------------------------------------------------------------------
+DROP FUNCTION IF EXISTS public.issue_server_join_ticket();
+DROP FUNCTION IF EXISTS public.issue_server_join_ticket(UUID);
+
+CREATE OR REPLACE FUNCTION public.issue_server_join_ticket(
+    p_application_id UUID DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+    v_uid UUID;
+    v_discord_id TEXT;
+    v_discord_username TEXT;
+    v_app_id UUID;
+    v_app_status TEXT;
+    v_char_name TEXT;
+    v_ticket TEXT;
+    v_token_hash TEXT;
+    v_expires_at TIMESTAMPTZ;
+BEGIN
+    v_uid := auth.uid();
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'Sessão Discord não autenticada.' USING ERRCODE = '42501';
+    END IF;
+
+    SELECT
+        COALESCE(
+            (
+                SELECT NULLIF(i.provider_id, '')
+                FROM auth.identities i
+                WHERE i.user_id = v_uid AND i.provider = 'discord'
+                LIMIT 1
+            ),
+            NULLIF(u.raw_user_meta_data->>'provider_id', ''),
+            NULLIF(u.raw_user_meta_data->>'sub', '')
+        ),
+        COALESCE(
+            NULLIF(u.raw_user_meta_data->'custom_claims'->>'global_name', ''),
+            NULLIF(u.raw_user_meta_data->>'full_name', ''),
+            NULLIF(u.raw_user_meta_data->>'name', ''),
+            'Bruxo'
+        )
+    INTO v_discord_id, v_discord_username
+    FROM auth.users u
+    WHERE u.id = v_uid;
+
+    IF v_discord_id IS NULL THEN
+        RAISE EXCEPTION 'Nenhuma conta Discord vinculada foi encontrada na sessão.' USING ERRCODE = '42501';
+    END IF;
+
+    IF p_application_id IS NOT NULL THEN
+        SELECT id, status, trim(first_name || ' ' || last_name)
+        INTO v_app_id, v_app_status, v_char_name
+        FROM public.character_applications
+        WHERE id = p_application_id
+          AND discord_id = v_discord_id
+        LIMIT 1;
+
+        IF v_app_id IS NULL THEN
+            RAISE EXCEPTION 'A ficha selecionada não pertence a esta conta Discord.' USING ERRCODE = 'P0002';
+        END IF;
+    ELSE
+        SELECT id, status, trim(first_name || ' ' || last_name)
+        INTO v_app_id, v_app_status, v_char_name
+        FROM public.character_applications
+        WHERE discord_id = v_discord_id
+        ORDER BY
+            (CASE WHEN status = 'approved' THEN 0 ELSE 1 END),
+            created_at DESC
+        LIMIT 1;
+    END IF;
+
+    v_ticket := 'acciotk_' || replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
+    v_token_hash := encode(sha256(convert_to(v_ticket, 'UTF8')), 'hex');
+    v_expires_at := NOW() + INTERVAL '5 minutes';
+
+    INSERT INTO public.server_join_tickets (token_hash, discord_id, application_id, expires_at)
+    VALUES (v_token_hash, v_discord_id, v_app_id, v_expires_at);
+
+    RETURN jsonb_build_object(
+        'ticket', v_ticket,
+        'expires_at', v_expires_at,
+        'discord_id', v_discord_id,
+        'application_id', v_app_id,
+        'application_status', v_app_status,
+        'nickname', COALESCE(NULLIF(v_char_name, ''), v_discord_username, 'Bruxo')
+    );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.issue_server_join_ticket(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.issue_server_join_ticket(UUID) TO authenticated;
+
+-- 11. SEED DO MANIFESTO REMOTO DO ACCIO RP LAUNCHER EM accio_settings
+INSERT INTO public.accio_settings (key, value, updated_at)
+VALUES (
+    'launcher_manifest',
+    $manifest${
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-30T20:21:34.040Z",
+  "launcher": {
+    "displayVersion": "0.0.1.a",
+    "semver": "0.0.1",
+    "channel": "alpha",
+    "githubRepo": "pauloviccs/VICCS_ACCIO",
+    "releaseTag": "launcher-v0.0.1.a",
+    "installerUrl": "https://github.com/pauloviccs/VICCS_ACCIO/releases/latest/download/Accio.RP.Launcher_0.0.1_x64-setup.exe",
+    "installerSha256": "",
+    "releaseNotes": [
+      "Lançamento inicial v0.0.1.a do Accio RP Launcher.",
+      "Sincronização automática do mod Beco Diagonal & Travessa do Tranco (#1520949).",
+      "Login unificado com o portal ACCIO RP (Discord + Supabase) e conexão 1-clique."
+    ]
+  },
+  "servers": {
+    "production": {
+      "id": "production",
+      "label": "Accio RP · Oficial",
+      "host": "45.146.81.41",
+      "port": 27016,
+      "filesBaseUrl": "http://45.146.81.41:27016",
+      "staffOnly": false
+    },
+    "local": {
+      "id": "local",
+      "label": "Dev Local (127.0.0.1)",
+      "host": "127.0.0.1",
+      "port": 27016,
+      "filesBaseUrl": "http://127.0.0.1:27016",
+      "staffOnly": true
+    }
+  },
+  "clientRuntime": {
+    "arcanempVersion": "1.15.1",
+    "frameworkVersion": "44.1.1",
+    "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.15.1.zip",
+    "archiveSha256": "",
+    "requiredFiles": [
+      {
+        "path": "ArcaneMPLauncher.exe",
+        "sha256": "22173ef7d0126b0dcbd0dc59422338522d81fafaa07fcc06bb8e94c45e3f2d68",
+        "size": 6481408
+      },
+      {
+        "path": "ArcaneMPClient.dll",
+        "sha256": "eaaa77eb783c95ef98a856c5affe29f067169c1630f7e158fb538e796bedaeef",
+        "size": 27705856
+      },
+      {
+        "path": "files/paks/RemoteAvatar_P.pak",
+        "sha256": "75e7144577253917f6da7312ef5e585b12fb728226a22b0938323751a6b555cd",
+        "size": 347
+      },
+      {
+        "path": "files/paks/RemoteAvatar_P.ucas",
+        "sha256": "99cd8c64b9ede73bd0b578d2442b718ac36e229a02b2274e842d6143e8dee0e1",
+        "size": 59719
+      },
+      {
+        "path": "files/paks/RemoteAvatar_P.utoc",
+        "sha256": "8ba534f909a4bd7e80ad25b74ce287970c4f7e9f1f27fe2a280451489fa85f89",
+        "size": 773
+      }
+    ]
+  },
+  "curseforgeMods": [
+    {
+      "modId": "1520949",
+      "fileId": "9012969",
+      "name": "Diagon Alley London & Knockturn Alley",
+      "slug": "diagon-alley-london",
+      "pluginName": "Sil_LondonDungeon",
+      "folderName": "1520949_9012969",
+      "requiredFile": "Sil_LondonDungeon.uplugin",
+      "downloadUrl": "http://45.146.81.41:27080/mods/1520949_9012969.zip",
+      "fallbackUrl": "https://edge.forgecdn.net/files/9012/969/Sil_LondonDungeon-windows.zip",
+      "sha256": "",
+      "size": 168666547
+    }
+  ],
+  "customPaks": [],
+  "resources": {
+    "serverVersion": "0.4.5",
+    "count": 35,
+    "items": [
+      { "name": "hmp-activities", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-admin", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-audio", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-banking", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-beasts", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-blips", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-business", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-characters", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-core", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-doors", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-duels", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-emotes", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-express", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-houses", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-interact", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-inventory", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-jobs", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-lib", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-loot", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-mysql", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-npcs", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-progression", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-pvp", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-shops", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-spawn", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-spells", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-ui", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-webhooks", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-world", "version": "0.12.0", "kind": "hmp" },
+      { "name": "hmp-worldstate", "version": "0.12.0", "kind": "hmp" },
+      { "name": "viccs-admin", "version": "1.0.0", "kind": "viccs" },
+      { "name": "viccs-characters", "version": "1.0.0", "kind": "viccs" },
+      { "name": "viccs-core", "version": "1.0.0", "kind": "viccs" },
+      { "name": "viccs-sorting", "version": "1.0.0", "kind": "viccs" },
+      { "name": "viccs-ui", "version": "1.0.0", "kind": "viccs" }
+    ]
+  }
+}$manifest$::jsonb,
+    now()
+)
+ON CONFLICT (key) DO NOTHING;

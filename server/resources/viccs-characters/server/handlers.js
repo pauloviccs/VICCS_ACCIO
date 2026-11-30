@@ -777,20 +777,48 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
     async function pushCreatorPrefill(session) {
         const player = session?.player;
         if (!player || typeof player.emit !== 'function') return;
-        sendCreatorPolicy(player);
 
         const identity = resolveTrustedDiscord(session);
-        if (!identity || !supabaseBridge.isConfigured()) return;
+        if (!identity || !supabaseBridge.isConfigured()) {
+            sendCreatorPolicy(player);
+            return;
+        }
 
         try {
             const approved = identity.applicationId
                 ? await supabaseBridge.fetchApplicationById(identity.applicationId)
                 : await supabaseBridge.fetchApprovedApplication(identity.discordId);
             const prefill = buildCreatorPrefillFromApplication(approved, config.wandHandles);
-            if (!prefill) return;
+            if (!prefill) {
+                sendCreatorPolicy(player);
+                return;
+            }
 
+            if (
+                identity.verified
+                && approved?.id
+                && !approved.game_character_id
+                && !(await database.isApplicationClaimedElsewhere(approved.id, 0))
+            ) {
+                const normalizedProfile = normalizeApplicationToProfile(approved, config.defaults, config.wandHandles);
+                if (normalizedProfile) {
+                    pendingCreatorClaims.set(player.id, {
+                        code: 'LAUNCHER-TICKET',
+                        viaTicket: true,
+                        discordId: identity.discordId,
+                        application: approved,
+                        normalizedProfile,
+                        prefill,
+                        verifiedAt: Date.now(),
+                    });
+                }
+            }
+
+            sendCreatorPolicy(player);
             player.emit('viccs:characters:creatorPrefill', JSON.stringify(prefill));
-        } catch (_) {}
+        } catch (_) {
+            sendCreatorPolicy(player);
+        }
     }
 
     async function verifyCreatorCodeForPlayer(player, rawCode) {
@@ -888,12 +916,14 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         pendingCreatorClaims.delete(player.id);
 
         try {
-            const redeemed = await viccsCore.auth.consumeLinkCode(player, claim.code, {
-                expectedDiscordId: claim.discordId,
-            });
-            if (!redeemed?.ok) {
-                logger.warn(`Código ${claim.code} não pôde ser consumido na criação de #${character.id}: ${redeemed?.reason || 'erro'}`);
-                return false;
+            if (!claim.viaTicket) {
+                const redeemed = await viccsCore.auth.consumeLinkCode(player, claim.code, {
+                    expectedDiscordId: claim.discordId,
+                });
+                if (!redeemed?.ok) {
+                    logger.warn(`Código ${claim.code} não pôde ser consumido na criação de #${character.id}: ${redeemed?.reason || 'erro'}`);
+                    return false;
+                }
             }
 
             const p = claim.normalizedProfile;
@@ -973,8 +1003,9 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
     function registerEvents() {
         events.on('hmp:session:ready', (session) => {
             if (session?.player) {
-                void pushCreatorPrefill(session);
+                return pushCreatorPrefill(session);
             }
+            return undefined;
         });
 
         events.on('hmp:character:created', async (payload) => {

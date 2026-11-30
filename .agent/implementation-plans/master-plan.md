@@ -5,10 +5,10 @@
 ```
 Fase 0 ✅  Biblioteca de Contexto (.agent cortex)
 Fase 1 ✅/⏳ Setup do Servidor e Infraestrutura (Arcane MP local operacional em server/ + MariaDB ✅; hardening de produção ⏳; Supabase ACCIO_Rp ✅)
-Fase 2 🟡  Core Resources (viccs-core, viccs-ui, viccs-characters, viccs-sorting + Ponte Universal + PT-BR implementados; em validação ao vivo)
+Fase 2 ✅  Core Resources & Painel Staff (viccs-core, viccs-ui, viccs-characters, viccs-sorting, viccs-admin + Rework UI/UX 3D + Teleportes F4 + Toggle F10 + Mod #1520949; aguardando validação final na VPS)
 Fase 3 ⏳  Sistemas de Gameplay (mecânicas principais)
 Fase 4 ⏳  Mundo e Imersão (NPCs, beasts, world)
-Fase 5 ✅/⏳ Administração e Plataforma Web (Website Pré-Registro & Painel Admin Web ✅; viccs-admin ⏳)
+Fase 5 ✅/⏳ Administração e Plataforma Web (Website Pré-Registro & Painel Admin Web ✅; Painel in-game viccs-admin ✅; anti-cheat server-side ⏳)
 Fase 6 ⏳  Polish, Testes e Launch
 ```
 
@@ -17,12 +17,14 @@ Fase 6 ⏳  Polish, Testes e Launch
 ## Fase 1 — Setup do Servidor e Infraestrutura
 
 ### Objetivos
+
 - Servidor Arcane MP funcional localmente
 - Banco de dados MySQL/MariaDB configurado
 - Projeto Supabase configurado
 - HMP Foundations instalado e validado
 
 ### Tarefas
+
 1. Baixar/instalar Arcane MP Server
 2. Configurar `server.json` (nome, porta, maxPlayers, etc.)
 3. Instalar e configurar MySQL/MariaDB
@@ -33,6 +35,7 @@ Fase 6 ⏳  Polish, Testes e Launch
 8. Testar spawn básico de jogador
 
 ### Critério de Sucesso
+
 - Servidor roda localmente sem erros
 - Jogador conecta e spawna no mundo
 - Banco de dados acessível e funcional
@@ -42,77 +45,83 @@ Fase 6 ⏳  Polish, Testes e Launch
 ## Fase 2 — Core Resources
 
 ### Objetivos
+
 - Fundação do ecossistema VICCS
-- API compartilhada para todos os resources
-- Framework UI customizado
-- Sistema de personagens expandido
+- API compartilhada para todos os resources + Ponte Universal (`ecosystemBridge.js`)
+- Framework UI customizado + unificação visual CEF e localização PT-BR
+- Sistema de personagens expandido + Cerimônia do Chapéu Seletor + Painel Staff
 
-### Resources
-1. **viccs-core** (priority: 20)
-   - API compartilhada (exports de utilidades)
-   - Sistema de permissões estendido
-   - Player data management
-   - Server tick system
-   - Event bus helpers
+### Resources (Entregues na Fase 2)
 
-2. **viccs-ui** (priority: 25)
-   - Componentes visuais padrão (Wizarding Elegance)
-   - Notifications, dialogs, context menus
-   - Tooltips, progress bars, tabs
-   - Sistema de temas por Casa
+1. **viccs-core** (`priority: 20`)
+   - API compartilhada, `EraGate` (anos 2000), `safeImport`, `ticketBridge` e `ecosystemBridge.js`
+   - Auditoria central (`viccs_audit`), server tick system e snapshot do Livro do Jogador
 
-3. **viccs-characters** (priority: 30)
-   - Criação de personagem expandida
-   - Backstory, personalidade, objetivos RP
-   - Aparência customizada
-   - Multi-character management
+2. **viccs-ui** (`priority: 25`)
+   - Design system CEF (`tokens.css`, `ornaments.js`), Pergaminho, Fade e Audio Guard
+   - Olho Mágico (`Alt`), Livro do Jogador (`Esc`, bypass `F10`) e temas dinâmicos por Casa
 
-### Critério de Sucesso
-- viccs-core exporta API funcional consumida por outros resources
-- viccs-ui renderiza componentes com estética Wizarding Elegance
-- Jogadores criam personagens com atributos customizados
+3. **viccs-characters** (`priority: 30`)
+   - Perfis RP (`viccs_character_profiles` v5), 11 famílias de varinhas (`viccs_character_wands`)
+   - Ponte segura Supabase ↔ MariaDB (`ACCIO-*`), uniformes/vestes e webhooks temáticos + `/fichastatus`
+
+4. **viccs-sorting** (`priority: 35`)
+   - Motor *Fail-Proof* do Chapéu Seletor (`viccs_sorting_sessions` v2, 12 dilemas, Hatstall `< 1.6`)
+   - Teleporte ao Salão Principal (`FT_HW_GreatHall`), escolha canônica do portal (`AWAITING_CHOICE`) e sync `hmp-houses`
+
+5. **viccs-admin** (`priority: 40` · antecipado da Fase 5)
+   - Painel Admin & Moderação (`F4`, `/painel`, página staff no Livro): God Powers, NoClip 3D, Wall Lines, Coords (9 formatos), Teleportes (`/tpto`, `/tpme`, `/tpcoords`, `/tpmap`), Inspec e Revive (`/reviver`)
+
+### Critério de Conclusão
+
+- `viccs-core` exporta API funcional consumida por todos os resources (`ecosystemBridge.js`)
+- `viccs-ui` renderiza componentes com estética Wizarding Elegance alinhada ao `website/`
+- Jogadores vinculam ficha via `ACCIO-*`, passam pelo Chapéu Seletor e acessam Painel Staff (`55/55` testes passando)
 
 ---
 
 ## Fase 3 — Sistemas de Gameplay
 
 ### Objetivos
+
 - Mecânicas centrais de jogo funcionais
 - Sistemas integrados via Event Bus
 - Tudo configurável via JSON
 
 ### Resources (em ordem de prioridade)
-1. **viccs-spells** (priority: 40)
+
+1. **viccs-spells** (priority: 42)
    - Sistema de magias completo
    - Cooldowns, mastery, efeitos
    - Integração com combat
 
-2. **viccs-inventory** (priority: 42)
+2. **viccs-inventory** (priority: 44)
    - Inventário expandido
    - Slots customizados
    - Transferências atômicas
 
-3. **viccs-economy** (priority: 44)
+3. **viccs-economy** (priority: 46)
    - Sistema de Galeões/Sicles/Knuts
    - API de transações
    - Anti-exploit
 
-4. **viccs-combat** (priority: 46)
+4. **viccs-combat** (priority: 48)
    - PvP e PvE expandido
    - Duelos formais
    - Sistema de dano integrado
 
-5. **viccs-classes** (priority: 48)
+5. **viccs-classes** (priority: 50)
    - Matérias e progressão acadêmica
    - Schedule de aulas
    - Sistema de XP por matéria
 
-6. **viccs-quests** (priority: 50)
+6. **viccs-quests** (priority: 52)
    - Missões dinâmicas
    - Quest chains
    - Objetivos multi-tipo
 
 ### Critério de Sucesso
+
 - Jogador lança magias, compra items, completa quests
 - Sistemas conversam entre si via eventos
 - Toda mecânica ajustável via config sem tocar em código
@@ -122,6 +131,7 @@ Fase 6 ⏳  Polish, Testes e Launch
 ## Fase 4 — Mundo e Imersão
 
 ### Resources
+
 1. **viccs-world** — Clima, tempo, zonas, eventos mundiais
 2. **viccs-npc** — NPCs com IA, schedules, diálogos
 3. **viccs-beasts** — Criaturas mágicas expandidas
@@ -134,9 +144,10 @@ Fase 6 ⏳  Polish, Testes e Launch
 ## Fase 5 — Administração e Plataforma
 
 ### Resources e Projetos
-1. **viccs-admin** — Ferramentas de moderação avançadas
-2. **Website** — Site público (informações, regras, aplicações)
-3. **Painel Admin Web** — Gestão remota via Supabase
+
+1. **viccs-admin** — Painel in-game entregue antecipadamente na Fase 2; expansão pendente para heurísticas anti-cheat server-side e auditoria econômica
+2. **Website** — Site público (informações, regras, aplicações) — ✅ Entregue
+3. **Painel Admin Web** — Gestão remota via Supabase — ✅ Entregue
 
 ---
 
@@ -148,8 +159,6 @@ Fase 6 ⏳  Polish, Testes e Launch
 4. Beta fechado com community testers
 5. Iteração baseada em feedback
 6. Launch público
-
-
 
 ---
 

@@ -1,12 +1,14 @@
 # Active Task — VICCS Accio RP
 
 ## Estado Atual
-- **Nenhuma implementação pendente em aberto** — Fase 2 e integração completa Site <-> Servidor <-> Discord validadas tanto nos testes automatizados quanto na execução ao vivo (`server/.agent/logs/9.log`).
-- **Validação Ao Vivo (`9.log` · 28/11/2026 09:41–09:49):**
-  - `34/34` resources JS iniciados sem erros (`viccs-sorting` v2 e `hmp-webhooks` com `enabled=true, configured destinations=4`).
-  - Sessão real conectada (`player 4011` / `viccs`), personagem `#8` sincronizado via `ACCIO-EA9B1EDD`, transporte ao Salão Principal, conclusão do Chapéu Seletor para `Hufflepuff`, sincronização `sorted_house=hufflepuff` no Supabase e despacho de webhook via `hmp-webhooks`.
-- **Verificações Automatizadas:** `42/42` testes passando (`node --test` nas 4 suítes `viccs-ui`, `viccs-core`, `viccs-characters`, `viccs-sorting`), `npx tsc --noEmit` limpo em `website/` e subtree publicado em `accio_rp_website.git` (`8a7d311`).
+- Nenhuma tarefa de implementação em andamento (sessão concluída com o **Accio RP Launcher `v0.0.1.a`**, correções pós-teste de runtime/teleporte F4 e guia completo em [`launcher/.agent/updating/GUIA_ATUALIZACAO_E_SINCRONIA.md`](../../launcher/.agent/updating/GUIA_ATUALIZACAO_E_SINCRONIA.md), devidamente registrados no `changelog.md`).
+- **Baseline Verificada (`2026-11-30`):**
+  - `node --test server/resources/viccs-*/test/service.test.js`: `56/56` passando (`0` falhas).
+  - `cargo test` (`launcher/src-tauri`): `6/6` passando (`0` falhas).
+  - `launcher/` (`npm run build` + `npm run tauri:build`): `accio-rp-launcher.exe` (`18.249.216` bytes) e `Accio RP Launcher_0.0.1_x64-setup.exe` (`8.056.023` bytes) compilados com êxito.
+  - `website/` (`npx tsc --noEmit`): `0` erros.
+  - **Supabase Cloud (`ACCIO_Rp`):** `public.accio_settings.launcher_manifest` (`v0.0.1.a`, server `0.4.5`, mod `#1520949`) e RPC `issue_server_join_ticket` ativos e verificados via REST.
 
 ## Próxima Ação
-1. Comitar/organizar as alterações pendentes de `server/`, `scripts/`, `.agent/` e `website/README.md` quando solicitado (ignorando `server.zip` e `server/data/*.json` locais).
-2. Iniciar o planejamento e implementação da **Fase 3 (`viccs-houses` / `viccs-spells`)**.
+1. Atualizar na VPS (`45.146.81.41:27016`) o `server.json` (`"mods": ["1520949"]` como array de strings) e os resources `viccs-characters`, `viccs-admin` e `viccs-ui`, reiniciar o servidor e retestar o teleporte F4 do **Beco Diagonal** conectado via **Accio RP Launcher (`v0.0.1.a`)**.
+2. Quando solicitado, realizar commit/push consolidado no monorepo (`VICCS_ACCIO.git`) + `accio_rp_website.git`, publicar a Release `launcher-v0.0.1.a` no GitHub com o instalador NSIS e iniciar a **Fase 3** (`viccs-houses` expandido, `viccs-spells`, `viccs-inventory`, `viccs-economy`, `viccs-combat`, `viccs-classes`, `viccs-quests`).

@@ -45,6 +45,7 @@ const VICCS_MODULES = Object.freeze([
     'viccs-ui',
     'viccs-characters',
     'viccs-sorting',
+    'viccs-admin',
 ]);
 
 const HOUSE_LABELS_PT = Object.freeze({

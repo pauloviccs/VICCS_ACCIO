@@ -1,0 +1,604 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Home, Layers, Settings } from 'lucide-react';
+import {
+  CharacterApplication,
+  DiscordUser,
+  EnvironmentDiagnostics,
+  LauncherManifest,
+  LauncherSettings,
+  LauncherUpdateCheck,
+  ServerEndpointSpec,
+  ServerProbeResult,
+  SyncInspectionReport,
+  SyncProgressEvent,
+  SystemReadiness,
+  UserRole,
+} from './types/launcher';
+import {
+  buildDiscordOAuthUrl,
+  completeOAuthCallback,
+  extractDiscordUser,
+  fetchUserRole,
+  getUserApplications,
+  issueServerJoinTicket,
+  supabase,
+} from './lib/supabase';
+import { tauriBridge } from './lib/tauriBridge';
+import { resolveApplicationHouse } from './lib/theme';
+import { soundFx } from './lib/sound';
+import { OpeningSplash } from './components/OpeningSplash';
+import { TitleBar } from './components/TitleBar';
+import { SidebarAuthPanel } from './components/SidebarAuthPanel';
+import { HomeStage } from './components/HomeStage';
+import { ModsSyncStage } from './components/ModsSyncStage';
+import { SettingsStage } from './components/SettingsStage';
+
+type ActiveTab = 'home' | 'mods' | 'settings';
+
+export const App: React.FC = () => {
+  const [showSplash, setShowSplash] = useState(true);
+  const [activeTab, setActiveTab] = useState<ActiveTab>('home');
+
+  const [settings, setSettings] = useState<LauncherSettings | null>(null);
+  const [diagnostics, setDiagnostics] = useState<EnvironmentDiagnostics | null>(null);
+  const [manifest, setManifest] = useState<LauncherManifest | null>(null);
+  const [manifestSource, setManifestSource] = useState<string>('embedded');
+  const [manifestWarning, setManifestWarning] = useState<string | null>(null);
+  const [supabaseOnline, setSupabaseOnline] = useState<boolean>(false);
+  const [syncReport, setSyncReport] = useState<SyncInspectionReport | null>(null);
+  const [syncProgress, setSyncProgress] = useState<SyncProgressEvent | null>(null);
+  const [updateInfo, setUpdateInfo] = useState<LauncherUpdateCheck | null>(null);
+  const [isBooting, setIsBooting] = useState(true);
+  const [isRefreshingEnv, setIsRefreshingEnv] = useState(false);
+  const [authInitialized, setAuthInitialized] = useState(false);
+
+  const [user, setUser] = useState<DiscordUser | null>(null);
+  const [userRole, setUserRole] = useState<UserRole | null>(null);
+  const [applications, setApplications] = useState<CharacterApplication[]>([]);
+  const [selectedAppId, setSelectedAppId] = useState<string | null>(null);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const [serverProbe, setServerProbe] = useState<ServerProbeResult | null>(null);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [isLaunching, setIsLaunching] = useState(false);
+  const [updatingApp, setUpdatingApp] = useState(false);
+  const [bannerNotice, setBannerNotice] = useState<{ tone: 'error' | 'info' | 'success'; text: string } | null>(null);
+
+  const activeApp = useMemo(
+    () => applications.find((a) => a.id === selectedAppId) || applications[0] || null,
+    [applications, selectedAppId]
+  );
+
+  const serverList = useMemo<ServerEndpointSpec[]>(() => {
+    if (!manifest?.servers) return [];
+    return Object.values(manifest.servers);
+  }, [manifest]);
+
+  const activeServer = useMemo<ServerEndpointSpec | null>(() => {
+    if (!serverList.length) return null;
+    const chosen = serverList.find((s) => s.id === (settings?.selectedServer || 'production'));
+    return chosen || serverList.find((s) => s.id === 'production') || serverList[0];
+  }, [serverList, settings?.selectedServer]);
+
+  // Tema dinamico das Quatro Casas sincronizado com o website/
+  useEffect(() => {
+    const { houseKey } = resolveApplicationHouse(activeApp);
+    document.documentElement.setAttribute('data-house-theme', houseKey);
+  }, [activeApp]);
+
+  useEffect(() => {
+    soundFx.setEnabled(settings?.soundEnabled !== false);
+  }, [settings?.soundEnabled]);
+
+  const hydrateAccountData = useCallback(async (sessionUser: Parameters<typeof extractDiscordUser>[0]) => {
+    const discordUser = extractDiscordUser(sessionUser);
+    setUser(discordUser);
+    const [role, apps] = await Promise.all([
+      fetchUserRole(discordUser.id, discordUser.username, discordUser.avatar),
+      getUserApplications(discordUser.id),
+    ]);
+    setUserRole(role);
+    setApplications(apps);
+    if (apps.length > 0 && apps[0].id) {
+      setSelectedAppId((prev) => prev || apps[0].id || null);
+    }
+  }, []);
+
+  const refreshLauncherEnvironment = useCallback(async (manifestUrlOverride?: string) => {
+    setIsRefreshingEnv(true);
+    try {
+      const [loadedSettings, diag, manifestOutcome] = await Promise.all([
+        tauriBridge.getSettings(),
+        tauriBridge.getDiagnostics(),
+        tauriBridge.getManifest(manifestUrlOverride),
+      ]);
+      setSettings(loadedSettings);
+      setDiagnostics(diag);
+      setManifest(manifestOutcome.manifest);
+      setManifestSource(manifestOutcome.source);
+      setManifestWarning(manifestOutcome.warning);
+      setSupabaseOnline(manifestOutcome.supabaseOnline);
+
+      const resolvedServers = Object.values(manifestOutcome.manifest?.servers || {});
+      const targetServer =
+        resolvedServers.find((s) => s.id === (loadedSettings.selectedServer || 'production')) ||
+        resolvedServers.find((s) => s.id === 'production') ||
+        resolvedServers[0] ||
+        null;
+
+      const targetManifestUrl = manifestUrlOverride ?? loadedSettings.manifestUrl;
+      const [report, upd, probe] = await Promise.all([
+        tauriBridge.inspectModsAndRuntime(targetManifestUrl),
+        tauriBridge.checkLauncherUpdate(targetManifestUrl),
+        targetServer ? tauriBridge.checkServerStatus(targetServer) : Promise.resolve(null),
+      ]);
+      setSyncReport(report);
+      setUpdateInfo(upd);
+      if (probe) {
+        setServerProbe(probe);
+      }
+    } finally {
+      setIsRefreshingEnv(false);
+      setIsBooting(false);
+    }
+  }, []);
+
+  // Boot inicial + listeners de eventos Rust
+  useEffect(() => {
+    void refreshLauncherEnvironment();
+
+    supabase.auth
+      .getSession()
+      .then(({ data: { session } }) => {
+        if (session?.user) {
+          void hydrateAccountData(session.user);
+        }
+      })
+      .finally(() => {
+        setAuthInitialized(true);
+      });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        void hydrateAccountData(session.user);
+      } else {
+        setUser(null);
+        setUserRole(null);
+        setApplications([]);
+        setSelectedAppId(null);
+      }
+    });
+
+    let unlistenSync: (() => void) | undefined;
+    let unlistenOAuth: (() => void) | undefined;
+
+    tauriBridge.onSyncProgress((ev) => {
+      setSyncProgress(ev);
+    }).then((fn) => {
+      unlistenSync = fn;
+    });
+
+    tauriBridge.onOAuthCallback(async (payload) => {
+      try {
+        await completeOAuthCallback(payload);
+        setAuthError(null);
+        soundFx.playSparkle();
+      } catch (err) {
+        setAuthError(err instanceof Error ? err.message : 'Falha na autenticacao Discord.');
+      } finally {
+        setAuthLoading(false);
+      }
+    }).then((fn) => {
+      unlistenOAuth = fn;
+    });
+
+    return () => {
+      subscription.unsubscribe();
+      unlistenSync?.();
+      unlistenOAuth?.();
+    };
+  }, [hydrateAccountData, refreshLauncherEnvironment]);
+
+  // Monitoramento continuo de HogwartsLegacy.exe / ArcaneMPLauncher.exe e foco da janela
+  useEffect(() => {
+    let cancelled = false;
+    const pollDiagnostics = async () => {
+      try {
+        const diag = await tauriBridge.getDiagnostics();
+        if (!cancelled) {
+          setDiagnostics(diag);
+        }
+      } catch {
+        // ignora erro pontual de diagnostico
+      }
+    };
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState !== 'hidden') {
+        void pollDiagnostics();
+      }
+    };
+
+    const timer = window.setInterval(() => {
+      void pollDiagnostics();
+    }, 2000);
+
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+    };
+  }, []);
+
+  // Ping periodico do servidor selecionado + saude do back-end (VPS / Supabase)
+  useEffect(() => {
+    if (!activeServer) return;
+    let cancelled = false;
+    const probe = async () => {
+      try {
+        const [res, backendHealth] = await Promise.all([
+          tauriBridge.checkServerStatus(activeServer),
+          tauriBridge.checkBackendHealth(settings?.manifestUrl),
+        ]);
+        if (!cancelled) {
+          setServerProbe(res);
+          setSupabaseOnline(backendHealth.supabaseOnline);
+          if (backendHealth.manifestSource !== 'embedded' && manifestSource === 'embedded') {
+            void refreshLauncherEnvironment(settings?.manifestUrl);
+          }
+        }
+      } catch {
+        // ignora falha momentanea de probe
+      }
+    };
+    void probe();
+    const intervalMs = supabaseOnline && manifestSource !== 'embedded' ? 15000 : 6000;
+    const timer = window.setInterval(() => {
+      void probe();
+    }, intervalMs);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [activeServer, manifestSource, refreshLauncherEnvironment, settings?.manifestUrl, supabaseOnline]);
+
+  const systemReadiness = useMemo<SystemReadiness>(() => {
+    const booting = isBooting || !authInitialized;
+    const diagnosticsReady = Boolean(diagnostics && settings);
+    const manifestReady = Boolean(manifest) && manifestSource !== 'embedded';
+    const syncReady = Boolean(syncReport);
+    const updateCheckReady = Boolean(updateInfo);
+    const serverChecked = Boolean(serverProbe);
+    const serverOnline = Boolean(serverProbe?.online);
+
+    const pendingReasons: string[] = [];
+    if (booting || isRefreshingEnv) {
+      pendingReasons.push('Inicializando subsistemas do Launcher...');
+    } else {
+      if (!diagnosticsReady) pendingReasons.push('Diagnóstico local indisponível');
+      if (!supabaseOnline) pendingReasons.push('Back-end Supabase offline');
+      if (!manifestReady) pendingReasons.push('Manifesto remoto offline');
+      if (!syncReady) pendingReasons.push('Inspeção de mods pendente');
+      if (!updateCheckReady) pendingReasons.push('Checagem de versão pendente');
+      if (!serverChecked) pendingReasons.push('Verificando servidor do jogo...');
+      else if (!serverOnline) pendingReasons.push(`${activeServer?.label || 'Servidor'} offline`);
+    }
+
+    const allSystemsOnline =
+      !booting &&
+      !isRefreshingEnv &&
+      diagnosticsReady &&
+      manifestReady &&
+      supabaseOnline &&
+      syncReady &&
+      updateCheckReady &&
+      serverChecked &&
+      serverOnline;
+
+    return {
+      booting,
+      diagnosticsReady,
+      manifestReady,
+      supabaseOnline,
+      syncReady,
+      updateCheckReady,
+      serverChecked,
+      serverOnline,
+      allSystemsOnline,
+      pendingReasons,
+    };
+  }, [
+    activeServer?.label,
+    authInitialized,
+    diagnostics,
+    isBooting,
+    isRefreshingEnv,
+    manifest,
+    manifestSource,
+    serverProbe,
+    settings,
+    supabaseOnline,
+    syncReport,
+    updateInfo,
+  ]);
+
+  const handleLoginDiscord = async () => {
+    if (!systemReadiness.allSystemsOnline) return;
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      const redirectUrl = await tauriBridge.startDiscordOAuthListener();
+      const oauthUrl = await buildDiscordOAuthUrl(redirectUrl);
+      await tauriBridge.openExternalUrl(oauthUrl);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Nao foi possivel iniciar o login via Discord.');
+      setAuthLoading(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+  };
+
+  const handleSaveSettings = async (next: LauncherSettings) => {
+    const saved = await tauriBridge.updateSettings(next);
+    setSettings(saved);
+    await refreshLauncherEnvironment(saved.manifestUrl);
+    setBannerNotice({ tone: 'success', text: 'Ajustes salvos e ambiente reverificado.' });
+  };
+
+  const handleSelectServer = async (id: string) => {
+    if (!settings) return;
+    setServerProbe(null);
+    const updated = await tauriBridge.updateSettings({ ...settings, selectedServer: id });
+    setSettings(updated);
+  };
+
+  const handleSyncNow = async (): Promise<SyncInspectionReport | null> => {
+    if (!systemReadiness.allSystemsOnline || diagnostics?.gameRunning) return null;
+    setIsSyncing(true);
+    setBannerNotice(null);
+    try {
+      const updated = await tauriBridge.runFullSync(settings?.manifestUrl);
+      setSyncReport(updated);
+      const diag = await tauriBridge.getDiagnostics();
+      setDiagnostics(diag);
+      soundFx.playSparkle();
+      setBannerNotice({ tone: 'success', text: 'Mods e cliente sincronizados com sucesso.' });
+      return updated;
+    } catch (err) {
+      setBannerNotice({
+        tone: 'error',
+        text: err instanceof Error ? err.message : 'Falha durante a sincronizacao.',
+      });
+      return null;
+    } finally {
+      setIsSyncing(false);
+      window.setTimeout(() => setSyncProgress(null), 1800);
+    }
+  };
+
+  const handlePlayNow = async () => {
+    if (!user || !activeServer || !systemReadiness.allSystemsOnline || diagnostics?.gameRunning) return;
+    setIsLaunching(true);
+    setBannerNotice(null);
+    try {
+      let report = await tauriBridge.inspectModsAndRuntime(settings?.manifestUrl);
+      if (!report.readyToPlay) {
+        const synced = await handleSyncNow();
+        if (!synced?.readyToPlay) {
+          return;
+        }
+        report = synced;
+      }
+
+      const ticketData = await issueServerJoinTicket(activeApp?.id || null);
+      await tauriBridge.launchAccioClient({
+        host: activeServer.host,
+        port: activeServer.port,
+        ticket: ticketData.ticket,
+        nickname: ticketData.nickname || user.global_name || user.username,
+      });
+
+      setBannerNotice({
+        tone: 'success',
+        text: `Iniciando Hogwarts Legacy conectado em ${activeServer.label}...`,
+      });
+      const diag = await tauriBridge.getDiagnostics();
+      setDiagnostics(diag);
+    } catch (err) {
+      setBannerNotice({
+        tone: 'error',
+        text: err instanceof Error ? err.message : 'Falha ao iniciar o jogo.',
+      });
+    } finally {
+      setIsLaunching(false);
+    }
+  };
+
+  const handleApplyUpdate = async () => {
+    if (!updateInfo?.downloadUrl || !systemReadiness.allSystemsOnline) return;
+    setUpdatingApp(true);
+    try {
+      await tauriBridge.installLauncherUpdate(updateInfo.downloadUrl, updateInfo.sha256);
+    } catch (err) {
+      setBannerNotice({
+        tone: 'error',
+        text: err instanceof Error ? err.message : 'Nao foi possivel baixar a atualizacao.',
+      });
+      setUpdatingApp(false);
+    }
+  };
+
+  const handleClearCache = async () => {
+    if (!systemReadiness.allSystemsOnline || diagnostics?.gameRunning || isSyncing) return;
+    try {
+      const removed = await tauriBridge.clearResourceCache();
+      setBannerNotice({
+        tone: 'info',
+        text:
+          removed > 0
+            ? `Cache de resources limpo (${removed} pasta(s)). O jogo baixará os pacotes limpos na próxima conexão.`
+            : 'Nenhum cache local pendente para remoção.',
+      });
+    } catch (err) {
+      setBannerNotice({
+        tone: 'error',
+        text: err instanceof Error ? err.message : 'Erro ao limpar cache.',
+      });
+    }
+  };
+
+  return (
+    <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[#090e17] text-[#ece7da]">
+      {showSplash && (
+        <OpeningSplash
+          reducedMotion={Boolean(settings?.reducedMotion)}
+          onComplete={() => setShowSplash(false)}
+        />
+      )}
+
+      <TitleBar
+        displayVersion={manifest?.launcher.displayVersion || '0.0.1.a'}
+        serverProbe={serverProbe}
+        serverLabel={activeServer?.label || 'Accio RP'}
+        updateInfo={updateInfo}
+        onApplyUpdate={handleApplyUpdate}
+        updatingApp={updatingApp}
+        allSystemsOnline={systemReadiness.allSystemsOnline}
+      />
+
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <SidebarAuthPanel
+          user={user}
+          userRole={userRole}
+          authLoading={authLoading}
+          authError={authError}
+          applications={applications}
+          selectedApplicationId={selectedAppId}
+          onSelectApplication={setSelectedAppId}
+          onLoginDiscord={handleLoginDiscord}
+          onLogout={handleLogout}
+          onOpenPortal={(url) => void tauriBridge.openExternalUrl(url)}
+          syncReport={syncReport}
+          syncProgress={syncProgress}
+          isSyncing={isSyncing}
+          isLaunching={isLaunching}
+          diagnostics={diagnostics}
+          servers={serverList}
+          selectedServerId={activeServer?.id || 'production'}
+          onSelectServer={(id) => void handleSelectServer(id)}
+          serverProbe={serverProbe}
+          readiness={systemReadiness}
+          soundEnabled={settings?.soundEnabled !== false}
+          onToggleSound={() => {
+            if (settings) {
+              void handleSaveSettings({ ...settings, soundEnabled: !settings.soundEnabled });
+            }
+          }}
+          onSyncNow={() => void handleSyncNow()}
+          onPlayNow={() => void handlePlayNow()}
+        />
+
+        {/* Palco Direito: Navegacao Superior + Conteudo */}
+        <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+          <nav className="flex shrink-0 items-center justify-between border-b border-[var(--hair-soft)] bg-[#0a0f19]/80 px-6 py-3">
+            <div className="flex items-center gap-2">
+              {[
+                { id: 'home' as const, label: 'Início', icon: Home },
+                { id: 'mods' as const, label: 'Mods & Resources', icon: Layers },
+                { id: 'settings' as const, label: 'Ajustes', icon: Settings },
+              ].map((tab) => {
+                const Icon = tab.icon;
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onMouseEnter={() => soundFx.playHover()}
+                    onClick={() => {
+                      soundFx.playClick();
+                      setActiveTab(tab.id);
+                    }}
+                    className={`relative flex items-center gap-2 border px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] transition-all duration-250 cursor-pointer ${
+                      active
+                        ? 'border-[var(--house-border-strong)] bg-[#0d1422] text-[var(--house-accent)] shadow-[0_0_16px_var(--house-glow)]'
+                        : 'border-transparent text-[#b6bbc5] hover:border-[var(--hair-soft)] hover:bg-[#0d1422]/60 hover:text-[#ece7da]'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {bannerNotice && (
+              <div
+                className={`border px-3 py-1.5 text-xs animate-stagger-in ${
+                  bannerNotice.tone === 'error'
+                    ? 'border-[#b5675e]/70 bg-[#5b1009]/50 text-[#f2b8b1]'
+                    : bannerNotice.tone === 'success'
+                      ? 'border-[#6e9e81]/70 bg-[#123524]/50 text-[#d7efe0]'
+                      : 'border-[var(--hair)] bg-[#0d1422] text-[#ead6a6]'
+                }`}
+              >
+                {bannerNotice.text}
+              </div>
+            )}
+          </nav>
+
+          <div className="flex-1 overflow-y-auto px-6 pt-5">
+            {activeTab === 'home' && (
+              <HomeStage
+                manifest={manifest}
+                manifestWarning={manifestWarning}
+                activeApp={activeApp}
+                syncReport={syncReport}
+                onOpenPortal={(url) => void tauriBridge.openExternalUrl(url)}
+                onOpenModsTab={() => setActiveTab('mods')}
+              />
+            )}
+
+            {activeTab === 'mods' && (
+              <ModsSyncStage
+                manifest={manifest}
+                syncReport={syncReport}
+                diagnostics={diagnostics}
+                isSyncing={isSyncing}
+                isRefreshing={isRefreshingEnv}
+                allSystemsOnline={systemReadiness.allSystemsOnline}
+                onSyncNow={() => void handleSyncNow()}
+                onRefreshCheck={() => void refreshLauncherEnvironment(settings?.manifestUrl)}
+                onClearCache={() => void handleClearCache()}
+                onOpenFolder={(p) => void tauriBridge.openFolder(p)}
+              />
+            )}
+
+            {activeTab === 'settings' && (
+              <SettingsStage
+                settings={settings}
+                diagnostics={diagnostics}
+                updateInfo={updateInfo}
+                allSystemsOnline={systemReadiness.allSystemsOnline}
+                isRefreshing={isRefreshingEnv}
+                updatingApp={updatingApp}
+                onSaveSettings={handleSaveSettings}
+                onCheckUpdate={() => void refreshLauncherEnvironment(settings?.manifestUrl)}
+                onInstallUpdate={() => void handleApplyUpdate()}
+              />
+            )}
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+};
+

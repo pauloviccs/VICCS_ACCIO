@@ -1,6 +1,6 @@
 # UI/UX Guidelines — VICCS Accio HL Server
 
-> **Referência Obrigatória Complementar:** `.agent/skills/visual-consistency-and-magic-motion.md` e `website/src/index.css` / `website/src/components/ArcaneOrnaments.tsx`.
+> **Referência Obrigatória Complementar:** `.agent/skills/visual-consistency-and-magic-motion.md`, `.agent/skills/live-avatar-and-camera-ui.md` e `website/src/index.css` / `website/src/components/ArcaneOrnaments.tsx`.
 
 ## Filosofia de Design
 
@@ -74,9 +74,10 @@
 
 ## Princípios de UI & Animações Mágicas
 
-### 1. Continuidade Site ↔ Jogo + Assets HL
+### 1. Continuidade Site ↔ Jogo + Assets HL + Personagem 3D Vivo
 - Toda tela CEF usa `.frame`, cantoneiras `CornerBracket`, `ArcaneDivider`, `.eyebrow`, `.title` e botões `--bevel` idênticos ao `website/`.
-- Reaproveitar assets nativos do jogo (`hmp-inventory` ícones nativos, `hmp-characters` `Portrait` ao vivo, `hmp-audio` eventos Wwise) e os emblemas/varinhas de `website/public/`.
+- Reaproveitar assets nativos do jogo (`hmp-inventory` ícones nativos, `AvatarPreview`, `CreatorPreview`, `Portrait`, `LocalPlayer.emotePreview`, `LocalPlayer.wand`, `hmp-audio` eventos Wwise) e os emblemas/varinhas de `website/public/`.
+- Como WebViews CEF do ArcaneMP renderizam sem GPU (`docs.arcane.mp`), 3D em tempo real no painel usa `AvatarPreview` (`#hole` transparente com `backdrop.match: true`) ou `CreatorPreview`/`Camera` — nunca WebGL pesado dentro do CEF.
 
 ### 2. Animações Suaves, Intuitivas e Premium
 - Curvas padrão: `--ease-arcane: cubic-bezier(0.22, 1, 0.36, 1)` e `--ease-sheet: cubic-bezier(0.16, 1, 0.3, 1)`.

@@ -1,0 +1,53 @@
+import { invoke } from '@tauri-apps/api/core';
+import { listen, UnlistenFn } from '@tauri-apps/api/event';
+import { openUrl } from '@tauri-apps/plugin-opener';
+import { open as openDialog } from '@tauri-apps/plugin-dialog';
+import {
+  BackendHealthStatus,
+  EnvironmentDiagnostics,
+  LauncherSettings,
+  LauncherUpdateCheck,
+  ManifestFetchOutcome,
+  ServerEndpointSpec,
+  ServerProbeResult,
+  SyncInspectionReport,
+  SyncProgressEvent,
+} from '../types/launcher';
+
+export interface OAuthCallbackEvent {
+  code?: string | null;
+  accessToken?: string | null;
+  refreshToken?: string | null;
+  error?: string | null;
+  errorDescription?: string | null;
+}
+
+export const tauriBridge = {
+  getSettings: () => invoke<LauncherSettings>('get_settings'),
+  updateSettings: (settings: LauncherSettings) => invoke<LauncherSettings>('update_settings', { settings }),
+  getDiagnostics: () => invoke<EnvironmentDiagnostics>('get_environment_diagnostics'),
+  getManifest: (manifestUrl?: string) => invoke<ManifestFetchOutcome>('get_manifest', { manifestUrl }),
+  checkBackendHealth: (manifestUrl?: string) =>
+    invoke<BackendHealthStatus>('check_backend_health', { manifestUrl }),
+  checkServerStatus: (server: ServerEndpointSpec) => invoke<ServerProbeResult>('check_server_status', { server }),
+  inspectModsAndRuntime: (manifestUrl?: string) =>
+    invoke<SyncInspectionReport>('inspect_mods_and_runtime', { manifestUrl }),
+  runFullSync: (manifestUrl?: string) => invoke<SyncInspectionReport>('run_full_sync', { manifestUrl }),
+  clearResourceCache: () => invoke<number>('clear_resource_cache'),
+  checkLauncherUpdate: (manifestUrl?: string) =>
+    invoke<LauncherUpdateCheck>('check_launcher_update', { manifestUrl }),
+  installLauncherUpdate: (downloadUrl: string, sha256: string) =>
+    invoke<void>('install_launcher_update', { downloadUrl, sha256 }),
+  startDiscordOAuthListener: () => invoke<string>('start_discord_oauth_listener'),
+  launchAccioClient: (payload: { host: string; port: number; ticket: string; nickname: string }) =>
+    invoke<string>('launch_accio_client', payload),
+  openFolder: (path: string) => invoke<void>('open_folder_in_explorer', { path }),
+  openExternalUrl: (url: string) => openUrl(url),
+  pickDirectory: (title: string, defaultPath?: string) =>
+    openDialog({ directory: true, multiple: false, title, defaultPath }),
+  onSyncProgress: (cb: (ev: SyncProgressEvent) => void): Promise<UnlistenFn> =>
+    listen<SyncProgressEvent>('accio-sync-progress', (event) => cb(event.payload)),
+  onOAuthCallback: (cb: (ev: OAuthCallbackEvent) => void): Promise<UnlistenFn> =>
+    listen<OAuthCallbackEvent>('accio-oauth-callback', (event) => cb(event.payload)),
+};
+

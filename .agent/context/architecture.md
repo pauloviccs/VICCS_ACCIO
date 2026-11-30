@@ -7,12 +7,12 @@ O VICCS Accio é um servidor de Roleplay MMO-RPG ambientado no universo de Hogwa
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │                     CAMADA DE APRESENTAÇÃO                       │
-│  Website (React 19 + Vite 6 + Three.js) │ Painel Admin │ Arcane MP│
+│  Website (React/Three) │ Accio RP Launcher (Tauri/Rust) │ CEF UI│
 └─────────────────────┬───────────────────────┬───────────────────┘
                       │                       │
 ┌─────────────────────▼───────────────────────▼───────────────────┐
 │                     CAMADA CLIENT-SIDE                            │
-│  V8 Sandbox │ CEF UI Panels (HTML/CSS/JS) │ HUD │ Inputs        │
+│  V8 Sandbox │ CEF UI Panels (HTML/CSS/JS) │ HUD │ ModSync/DeepLk│
 │  clientScripts → Renderização local, câmera, UI overlays        │
 └─────────────────────┬───────────────────────────────────────────┘
                       │ Events.emit / Events.on (Event Bus)
@@ -75,9 +75,10 @@ server/resources/
 ├── hmp-* (30 módulos)    # HMP Foundations v0.12.0 (base física, inventário, casas, bancos, lojas, feitiços, duelos, etc.)
 │                         # Visual unificado com viccs-ui + localização PT-BR + sync de [data-house-theme]
 ├── viccs-core/           # [ATIVO] Identidade, EraGate, auditoria, safeImport, ticketBridge e Ponte Universal HMP <-> VICCS
-├── viccs-ui/             # [ATIVO] Design system CEF (tokens.css, ornaments.js), Pergaminho, Fade, Olho Mágico (Alt) e Livro do Jogador (Esc)
-├── viccs-characters/     # [ATIVO] Perfis, 11 famílias de varinhas, ponte Supabase ↔ MariaDB, webhooks (status + Chapéu Seletor), /fichastatus e criador
-├── viccs-sorting/        # [ATIVO] Cerimônia do Chapéu Seletor (12 dilemas, Hatstall < 1.6, escolha canônica do portal, sessão DB e hmp-houses)
+├── viccs-ui/             # [ATIVO] Design system CEF (tokens.css, ornaments.js, avatar-hole.js), HUD minimalista, Pergaminho, Fade, Olho Mágico (Alt), Livro do Jogador (Esc + Diamond Cards + AvatarPreview 3D), Inventário Tarkov + Equipamento 3D (hmp.inventory.ui/v1) e Toggle Global F10
+├── viccs-characters/     # [ATIVO] Perfis, 11 famílias de varinhas, ponte Supabase ↔ MariaDB, webhooks (status + Chapéu Seletor), /fichastatus e Ficha 3D CEF
+├── viccs-sorting/        # [ATIVO] Cerimônia do Chapéu Seletor (12 dilemas, Hatstall < 1.6, escolha canônica do portal, câmera orbital, sessão DB e hmp-houses)
+├── viccs-admin/          # [ATIVO] Painel Admin & Moderação (God Powers, NoClip, Wall Lines, Coords, Teleportes 56 localidades /tpworld, Inspec, Revive; anti-cheat expande na Fase 5)
 ├── viccs-spells/         # [FASE 3] Sistema de magias customizado
 ├── viccs-inventory/      # [FASE 3] Inventário expandido
 ├── viccs-economy/        # [FASE 3] Economia, comércio, Galeões
@@ -90,7 +91,7 @@ server/resources/
 ├── viccs-housing/        # [FASE 4] Habitações de jogadores
 ├── viccs-crafting/       # [FASE 4] Poções, Herbologia, Crafting
 ├── viccs-social/         # [FASE 4] Chat RP, emotes, interações
-└── viccs-admin/          # [FASE 5] Ferramentas avançadas de administração
+└── (anti-cheat av.)      # [FASE 5] Expansão anti-cheat no viccs-admin
 ```
 
 ## Princípios Arquiteturais

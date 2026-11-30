@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="pt-BR" data-house-theme="gryffindor">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ACCIO — Painel Ministerial da Equipe</title>
+    <link rel="stylesheet" href="fw://resources/viccs-ui/ui/tokens.css" />
+    <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+    <div id="admin-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="admin-title">
+        <section id="admin-panel" class="frame admin-shell">
+            <header class="admin-header">
+                <div class="admin-identity">
+                    <img id="admin-emblem" class="admin-emblem hidden" alt="" />
+                    <div>
+                        <p class="eyebrow">Ministério da Magia · Equipe VICCS</p>
+                        <h1 id="admin-title" class="title admin-title">Painel Administrativo</h1>
+                        <p id="admin-subtitle" class="admin-subtitle"></p>
+                    </div>
+                </div>
+                <div class="header-actions">
+                    <div class="quick-pills" id="quick-pills" aria-label="Estados ativos"></div>
+                    <button type="button" id="btn-admin-close" class="btn-secondary btn-close" aria-label="Fechar Painel">
+                        <span>Fechar</span>
+                        <kbd class="kbd-inline">ESC</kbd>
+                    </button>
+                </div>
+            </header>
+
+            <div id="admin-divider"></div>
+
+            <nav id="admin-tabs" class="admin-tabs" role="tablist" aria-label="Seções do Painel Administrativo">
+                <button type="button" class="tab-btn" role="tab" data-tab="powers" aria-selected="true">Poderes</button>
+                <button type="button" class="tab-btn" role="tab" data-tab="teleports" aria-selected="false">Teleports</button>
+                <button type="button" class="tab-btn" role="tab" data-tab="players" aria-selected="false">Jogadores</button>
+                <button type="button" class="tab-btn" role="tab" data-tab="coords" aria-selected="false">Coordenadas</button>
+                <button type="button" class="tab-btn" role="tab" data-tab="inspect" aria-selected="false">Inspecionar Inventário</button>
+            </nav>
+
+            <main class="admin-body">
+                <!-- TAB 1: PODERES -->
+                <section id="tab-powers" class="tab-panel" role="tabpanel">
+                    <div class="powers-grid">
+                        <article class="power-card" data-cap="admin.god">
+                            <div class="power-head">
+                                <div>
+                                    <p class="eyebrow">Proteção Absoluta</p>
+                                    <h2 class="power-title">God Powers</h2>
+                                </div>
+                                <span id="badge-god" class="state-pill">Desligado</span>
+                            </div>
+                            <p class="power-desc">
+                                Invencibilidade total: bloqueia dano PvP/NPC/queda, mantém vida, stamina, mana, foco e vitais restaurados continuamente.
+                            </p>
+                            <div class="power-footer">
+                                <button type="button" id="btn-toggle-god" class="btn-primary btn-full">Ativar God Powers</button>
+                            </div>
+                        </article>
+
+                        <article class="power-card" data-cap="admin.noclip">
+                            <div class="power-head">
+                                <div>
+                                    <p class="eyebrow">Deslocamento 3D</p>
+                                    <h2 class="power-title">NoClip</h2>
+                                </div>
+                                <span id="badge-noclip" class="state-pill">Desligado</span>
+                            </div>
+                            <p class="power-desc">
+                                Voe livremente atravessando paredes, pisos e tetos (<kbd class="kbd-inline">WASD</kbd> câmera, <kbd class="kbd-inline">Espaço/Ctrl</kbd>, <kbd class="kbd-inline">Shift</kbd> turbo, <kbd class="kbd-inline">Alt</kbd> preciso).
+                            </p>
+                            <div class="power-controls">
+                                <label class="field-row">
+                                    <span>Velocidade: <strong id="lbl-noclip-speed">4500</strong> cm/s</span>
+                                    <input type="range" id="inp-noclip-speed" min="500" max="15000" step="250" value="4500" />
+                                </label>
+                                <label class="check-row">
+                                    <input type="checkbox" id="chk-noclip-hide" checked />
+                                    <span>Ficar invisível para jogadores durante o voo</span>
+                                </label>
+                            </div>
+                            <div class="power-footer">
+                                <button type="button" id="btn-toggle-noclip" class="btn-primary btn-full">Ativar NoClip</button>
+                            </div>
+                        </article>
+
+                        <article class="power-card" data-cap="admin.walllines">
+                            <div class="power-head">
+                                <div>
+                                    <p class="eyebrow">Visão Tática</p>
+                                    <h2 class="power-title">Wall Lines</h2>
+                                </div>
+                                <span id="badge-wall" class="state-pill">Desligado</span>
+                            </div>
+                            <p class="power-desc">
+                                Desenha linhas diretas até jogadores próximos com indicador de borda, nome, ID e distância em tempo real.
+                            </p>
+                            <div class="power-controls">
+                                <label class="field-row">
+                                    <span>Alcance: <strong id="lbl-wall-range">250</strong> m</span>
+                                    <input type="range" id="inp-wall-range" min="50" max="600" step="25" value="250" />
+                                </label>
+                                <label class="field-row">
+                                    <span>FOV da câmera: <strong id="lbl-wall-fov">90</strong>°</span>
+                                    <input type="range" id="inp-wall-fov" min="60" max="120" step="2" value="90" />
+                                </label>
+                                <label class="check-row">
+                                    <input type="checkbox" id="chk-wall-labels" checked />
+                                    <span>Exibir nome, ID e distância nos alvos</span>
+                                </label>
+                            </div>
+                            <div class="power-footer">
+                                <button type="button" id="btn-toggle-wall" class="btn-primary btn-full">Ativar Wall Lines</button>
+                            </div>
+                        </article>
+                    </div>
+                </section>
+
+                <!-- TAB 2: TELEPORTS DE MAPAS & LOCAIS ISOLADOS -->
+                <section id="tab-teleports" class="tab-panel hidden" role="tabpanel">
+                    <article class="tp-home-banner">
+                        <div class="tp-home-info">
+                            <div class="tp-home-meta">
+                                <span class="state-pill active">Retorno Padrão</span>
+                                <span id="badge-current-area" class="state-pill">Área: —</span>
+                            </div>
+                            <h2 class="power-title">Voltar para Hogwarts (Terrenos)</h2>
+                            <p class="power-desc">
+                                Sai instantaneamente de Azkaban, Gringotes, Beco Diagonal ou qualquer masmorra isolada de volta ao mundo aberto (<code class="coord-inline">Overland · X 366784 · Y -461527 · Z -82610</code>).
+                            </p>
+                        </div>
+                        <div class="tp-home-actions">
+                            <select id="sel-tp-preset-target" class="arcane-select tp-target-select" aria-label="Jogador destino do teleporte de mapa"></select>
+                            <button type="button" id="btn-tp-return-hogwarts" class="btn-primary btn-compact">Voltar para Hogwarts</button>
+                        </div>
+                    </article>
+
+                    <div class="toolbar">
+                        <input
+                            type="search"
+                            id="inp-tp-search"
+                            class="arcane-input"
+                            placeholder="Filtrar Azkaban, Beco Diagonal, Gringotes, Penseira, Mina, Sala Precisa..."
+                            autocomplete="off"
+                        />
+                        <span id="tp-catalog-count" class="section-meta"></span>
+                    </div>
+
+                    <div id="tp-category-filters" class="tp-filters" role="group" aria-label="Filtrar por categoria"></div>
+                    <div id="tp-catalog-grid" class="tp-catalog-grid"></div>
+                </section>
+
+                <!-- TAB 3: JOGADORES -->
+                <section id="tab-players" class="tab-panel hidden" role="tabpanel">
+                    <div class="toolbar">
+                        <input
+                            type="search"
+                            id="inp-player-search"
+                            class="arcane-input"
+                            placeholder="Filtrar por nome, #ID, personagem, Casa ou área..."
+                            autocomplete="off"
+                        />
+                        <button type="button" id="btn-revive-all" class="btn-primary">Reviver Todos</button>
+                        <button type="button" id="btn-refresh-players" class="btn-secondary">Atualizar Lista</button>
+                    </div>
+                    <p id="players-count" class="section-meta"></p>
+                    <div id="players-list" class="players-list"></div>
+                </section>
+
+                <!-- TAB 3: COORDENADAS -->
+                <section id="tab-coords" class="tab-panel hidden" role="tabpanel">
+                    <div class="tp-panel-grid">
+                        <article class="coord-card">
+                            <div class="coord-head">
+                                <span class="coord-label">Teleporte por Coordenadas</span>
+                                <label class="check-row">
+                                    <input type="checkbox" id="chk-tp-meters" />
+                                    <span>Metros (x100 cm)</span>
+                                </label>
+                            </div>
+                            <div class="tp-inputs-row">
+                                <input type="number" step="any" id="inp-tp-x" class="arcane-input tp-axis" placeholder="X" aria-label="Coordenada X" />
+                                <input type="number" step="any" id="inp-tp-y" class="arcane-input tp-axis" placeholder="Y" aria-label="Coordenada Y" />
+                                <input type="number" step="any" id="inp-tp-z" class="arcane-input tp-axis" placeholder="Z" aria-label="Coordenada Z" />
+                            </div>
+                            <div class="tp-actions-row">
+                                <input
+                                    type="text"
+                                    id="inp-tp-paste"
+                                    class="arcane-input"
+                                    placeholder='Colar rápido: { "x": 100, "y": 200, "z": 300 } ou 100, 200, 300'
+                                    autocomplete="off"
+                                />
+                                <select id="sel-tp-coords-target" class="arcane-select tp-target-select" aria-label="Jogador destino do teleporte"></select>
+                                <button type="button" id="btn-tp-coords" class="btn-primary btn-compact">Teleportar</button>
+                            </div>
+                        </article>
+
+                        <article class="coord-card">
+                            <div class="coord-head">
+                                <span class="coord-label">Teleporte pela Marcação no Mapa</span>
+                                <span id="badge-waypoint" class="state-pill">Sem Marcação</span>
+                            </div>
+                            <pre id="lbl-waypoint-info" class="coord-value">Nenhuma marcação ativa no mapa do jogo.</pre>
+                            <div class="tp-actions-row">
+                                <button type="button" id="btn-tp-waypoint" class="btn-primary btn-full" disabled>Teleportar para Marcação</button>
+                            </div>
+                        </article>
+                    </div>
+
+                    <div class="toolbar">
+                        <p class="section-meta" id="coords-meta">Leitura ao vivo de posição, câmera, rotação e raycast 3D.</p>
+                        <button type="button" id="btn-refresh-coords" class="btn-secondary">Atualizar Agora</button>
+                    </div>
+                    <div id="coords-grid" class="coords-grid"></div>
+                </section>
+
+                <!-- TAB 4: INSPECIONAR INVENTÁRIO -->
+                <section id="tab-inspect" class="tab-panel hidden" role="tabpanel">
+                    <div class="toolbar">
+                        <select id="sel-inspect-player" class="arcane-select" aria-label="Selecionar jogador para inspeção"></select>
+                        <button type="button" id="btn-inspect-load" class="btn-primary">Inspecionar</button>
+                        <input
+                            type="search"
+                            id="inp-inspect-filter"
+                            class="arcane-input"
+                            placeholder="Filtrar itens no inventário..."
+                            autocomplete="off"
+                        />
+                    </div>
+                    <div id="inspect-content" class="inspect-content">
+                        <div class="empty-box">Selecione um jogador na lista acima ou clique em <strong>Inspecionar</strong> na aba Jogadores.</div>
+                    </div>
+                </section>
+            </main>
+
+            <footer class="admin-footer">
+                <div class="controls-legend">
+                    <span><kbd class="kbd-inline" id="kbd-shortcut">F4</kbd> Painel Equipe</span>
+                    <span><kbd class="kbd-inline">ESC</kbd> Fechar</span>
+                    <span>Todas as ações são auditadas</span>
+                </div>
+                <p id="admin-feedback" class="admin-feedback hidden" aria-live="polite"></p>
+            </footer>
+        </section>
+    </div>
+
+    <script src="fw://resources/viccs-ui/ui/ornaments.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
+

@@ -5,9 +5,10 @@ Estrutura base preparada de acordo com a documentação oficial do **ArcaneMP** 
 ## O que já está instalado e testado aqui
 
 - **Runtime Windows do ArcaneMP** (`ArcaneMPServer.exe`, `crashpad_handler.exe`, `libnode.dll`) instalado em `server/`, e launcher do jogador em `../client/ArcaneMPLauncher.exe`.
-- `server.json` (e modelo `server.example.json`) configurado na porta `27016` (UDP + TCP — evitando conflito local com o `AppleMobileDeviceProcess` que ocupa `127.0.0.1:27015` no Windows), `maxplayers: 32`, `server-token: ""` (não listado na masterlist pública, acessível via Direct Connect em `127.0.0.1:27016`) e `mod.autoRespawn: true`.
-- **HMP Foundations v0.12.0** instalado em `resources/` (todos os 30 módulos oficiais `hmp-*`: contas, personagens, casas de Hogwarts, inventário, spawn, feitiços, mundo, administração, etc.).
-- Configurações em `data/hmp-*.json` + credenciais gravadas em `data/hmp-mysql.json` apontando para o banco `hogwartsmp` no MySQL/MariaDB do XAMPP (`127.0.0.1:3306`, usuário dedicado `hogwartsmp`, já validado com as 37 tabelas e 17 migrations criadas).
+- `server.json` (e modelo `server.example.json`) configurado na porta `27016` (UDP + TCP — evitando conflito local com o `AppleMobileDeviceProcess` que ocupa `127.0.0.1:27015` no Windows), `maxplayers: 32`, `server-token: ""` (não listado na masterlist pública, acessível via Direct Connect em `127.0.0.1:27016`), `mod.curseforge.mods: [1520949]` (**Diagon Alley London & Knockturn Alley**) e `mod.autoRespawn: true`.
+- **HMP Foundations v0.12.0 + Resources Autorais VICCS** instalados em `resources/` (`35` resources JS: `30` módulos oficiais `hmp-*` localizados em PT-BR com rework visual CEF + `5` módulos `viccs-core`, `viccs-ui`, `viccs-characters`, `viccs-sorting` e `viccs-admin`, incluindo aba de **56 teleportes especiais** em `F4` e toggle global `F10` de Menu Nativo).
+- Configurações em `data/hmp-*.json` + `data/viccs-*.json` e credenciais gravadas em `data/hmp-mysql.json` apontando para o banco `hogwartsmp` no MySQL/MariaDB do XAMPP (`127.0.0.1:3306`, usuário dedicado `hogwartsmp`, validado com `42` tabelas e `25` migrations registradas em `hmp_schema_migrations`).
+- Dump SQL completo da Fase 2 pronto para importação em VPS/HeidiSQL em `.agent/banco-de-dados/viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql`.
 - Pastas `logs/` e `start-server.ps1` com checagem automática de executável e banco antes de iniciar.
 
 ---

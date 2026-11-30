@@ -304,6 +304,15 @@ window.addEventListener('keydown', (event) => {
     } else if (num >= 1 && num <= currentChoices.length && !choiceStage.classList.contains('hidden')) {
         event.preventDefault();
         submitHouseChoice(currentChoices[num - 1].choice);
+    } else if (event.key === 'F10') {
+        event.preventDefault();
+        if (currentStatus === 'COMPLETED') {
+            closeModal();
+            send('close');
+        } else {
+            pauseCeremony();
+        }
+        send('nativeSettings');
     } else if (event.key === 'Escape') {
         event.preventDefault();
         if (currentStatus === 'COMPLETED') {

@@ -97,3 +97,46 @@ Ao criar novos scripts `viccs-*`, conecte-se diretamente aos eventos existentes 
 * **`hmp-characters`:** `hmp:character:may-switch` (permite bloquear troca de personagem em combate/custódia via `payload.allow = false`), `hmp:character:selected`.
 * **Contratos completos:** sempre consultar `server/resources/hmp-<nome>/types.d.ts` e `README.md` antes de implementar um novo `viccs-<nome>`.
 
+---
+
+## 4. APIs Verificadas de UI 3D, Avatar, Câmera e Substituição (`docs.arcane.mp`)
+
+Referência extraída diretamente de `https://docs.arcane.mp/guides/` e `https://docs.arcane.mp/reference/`:
+
+### 4.1 `AvatarPreview` (Personagem 3D Vivo dentro de WebView CEF)
+* **O que faz:** Renderiza uma cópia viva do próprio personagem (`subject: "self"`) em frente a uma placa *camera-locked* dentro de um retângulo transparente da página CEF.
+* **Métodos:** `AvatarPreview.create(options): number`, `AvatarPreview.update(id, partialOptions): boolean`, `AvatarPreview.play(id, clipPath, loop?): boolean`, `AvatarPreview.state(id): AvatarPreviewState`, `AvatarPreview.destroy(id): boolean`.
+* **Opções principais (`AvatarPreviewOptions`):**
+  * `anchor`: `{ view, rect: { x, y, w, h, visible } }` (em CSS pixels relativos à view via `getBoundingClientRect()`) ou `{ screen: { x, y, w, h } }`.
+  * `camera`: `{ framing: "full" | "body" | "head", yaw }` (`yaw` default `-15`, gira o personagem em tempo real).
+  * `backdrop`: `{ color, gradient, match: true }` ou `"none"`. Com `match: true`, o jogo calibra o fundo do mundo à cor CSS e dispara `amp:hole:cover` (`detail.cover`) enquanto converge.
+  * `light`: `{ rig: "studio" | "none", scale }` | `world`: `{ scale, depth, margin, isolate }`.
+* **Restrições críticas:**
+  1. **1 figura por cliente:** criar um novo `AvatarPreview` (ou ativar `LocalPlayer.emotePreview({ show: true })`) toma o lugar do anterior.
+  2. **Sem animação no `#hole`:** o modelo 3D renderiza 1–2 frames atrás do CEF; manter `visible: false` durante animações de abertura/deslizamento do modal e reportar `rect` somente após estabilizar.
+  3. **Hardware / WebView sem GPU:** o guia oficial `web-views` alerta que WebViews renderizam **sem GPU** (*"Pages render without the GPU, so leave heavy animation and WebGL out"*). Nunca usar Three.js pesado para itens in-game; usar `AvatarPreview`, `Portrait`, `LocalPlayer.equipProp`/`wand` ou CSS 2.5D com ícones nativos.
+
+### 4.2 `Creator` & `CreatorPreview` (Criador de Personagem Full-Viewport)
+* **`Creator`:** `getCapabilities()`, `begin({ preserveCurrent })`, `getSchema()`, `getState()`, `applyPatch(patch)`, `setVoice({ tone, pitch })`, `previewVoice()`, `setName(first, last)`, `importLook(look)`, `exportLook()`, `commit()`, `cancel()`, `isActive()`.
+* **`CreatorPreview`:** `setCamera({ dist, height, pitch, fov, shift })` (`shift` desloca o avatar lateralmente para abrir espaço a painéis sem cobrir o personagem), `rotate(deltaYaw)`, `freeze(frozen?)`, `playIdle(abilityClassPath, channel?)`, `restoreCamera()`.
+
+### 4.3 `Portrait`, `LocalPlayer` (Gear, Varinha, Emotes, Props) & `Player` (Server)
+* **`Portrait`:** `capture({ subjectId, look, transmog, framing: "face"|"bust"|"waist"|"body", pose, size, matte })`, `busy()`, `result()`, `lastImage(maxBytes?)`, `tune({ fov, rigScale, keyScale, fillScale, rimScale, backdropColor, backdropGradient, isolate, ... })`.
+* **`LocalPlayer` (Client):**
+  * `gearSlots()`, `equippedGear()`, `availableGear(slot)`, `gearStats(itemId, variation)`, `gameplayStat(name, field?)`, `identifyGear()`, `unidentifiedGearCount()`.
+  * `wand`: `isEquipped()`, `equip()`, `unequip()`, `style()`, `styles()` (1.034 estilos `DT_CustomWandStyle`), `setStyle(style)`.
+  * `emotePreview({ clip, emote, loop, show, tune })` (cópia local para menu de emotes), `playClip()`, `playAbility()`, `startActivity()`, `finishActivity()`.
+  * `equipProp(path, socket?)`, `setPropOffset(...)`, `clearProp()`, `setVisibility(bool)`, `stopPlayerInput()`, `restorePlayerInput()`.
+* **`Player` (Server):** `player.gear` (`slots()`, `equipped()`, `available(slot)`, `equip()`, `unequip()`, `apply(changes, cb)`), `player.wand` (`style()`, `styles()`, `setStyle(style, cb)`, `equip()`, `unequip()`), `player.house`, `player.gender`, `player.setScale()`, `player.equipProp()`.
+
+### 4.4 `Camera`, `Hud`, `Game`, `Minimap`, `MapCapture`, `MapIcons` & `Spells`
+* **`Camera`:** `capture()`, `activate(view, transition?)`, `setPose()`, `animateTo()`, `playPath(keyframes, { loop, pingPong })`, `orbit(target, { radius, height, speed })`, `lookAt(target, track?)`, `clearLookAt()`, `fade({ from, to, duration, hold, color, fadeAudio })`, `stopFade()`, `setLens({ fov, focalLength, aperture })`, `setPostProcess(key, layer)`, `setDistanceScale()`, `setFirstPerson()`, `setFovOffset()`, `getLookInput()`, `restore(transition?)`. *Sempre restaurar em `resourceStop` quando `Camera.active` pertencer ao resource.*
+* **`Hud` & `Game`:** `Hud.groups()`, `Hud.hideGroup(g)`, `Hud.showGroup(g)` (empilha por dono e restaura ao desconectar; preferível a `Hud.setVisible`), `Hud.showPrompt(key, label, x, y, z)`; `Game.setPauseMenuEnabled(bool)`, `Game.setMenuPageEnabled(page, bool)` (`"inventory"`, `"gear"`, `"talents"`, `"quests"`, `"map"`, `"mail"`, `"collections"`, `"challenges"`, `"settings"`), `Game.setActionScreenEnabled(bool)`, `Game.setToolWheelEnabled(bool)`.
+* **`Spells` (Client):** `Spells.currentLoadout()`, `Spells.loadout(index)` + eventos `spellLoadoutChanged`, `spellCast`, `spellStopped`.
+* **`Minimap`, `MapCapture` & `MapIcons`:** leitura do andar/mapa atual (`Minimap.state()`, `floorAt(z)`), captura ortográfica top-down (`MapCapture.capture()` / `lastImage()`) e ocultação/renomeação de ícones nativos (`MapIcons.setHidden`, `setLabel`).
+
+### 4.5 Contratos Nativos de Substituição de UI no HMP Foundations
+* **`hmp-inventory` (`hmp.inventory.ui/v1`):** substituível sem fork via `server/data/hmp-inventory.json` (`"ui": { "url": "fw://resources/..." }`).
+* **`hmp-emotes` (`hmp.emotes.ui/v1`):** substituível sem fork via `server/data/hmp-emotes.json` (`"ui": { "url": "fw://resources/..." }`).
+* **`hmp-ui`:** `hmp-ui` serializa notificações, alerts, inputs e menus de contexto; `Web.createView` aceita `x`, `y`, `width`, `height`, `zIndex`, `visible`, `focus` e é transparente por padrão.
+

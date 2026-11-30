@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ACCIO — Wall Lines Staff Overlay</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: transparent;
+            pointer-events: none;
+            user-select: none;
+            font-family: "Source Sans 3", system-ui, sans-serif;
+        }
+        canvas {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="wall-canvas"></canvas>
+    <script>
+        (function () {
+            'use strict';
+
+            const canvas = document.getElementById('wall-canvas');
+            const ctx = canvas.getContext('2d');
+
+            const HOUSE_COLORS = {
+                gryffindor: '#e06c58',
+                slytherin: '#6fc48f',
+                ravenclaw: '#7ea8e0',
+                hufflepuff: '#f0c451',
+                default: '#ead6a6',
+            };
+
+            let state = {
+                camera: null,
+                targets: [],
+                settings: { fovDeg: 90, showLabels: true, showOffscreenIndicators: true },
+            };
+
+            function resize() {
+                const dpr = Math.min(2, window.devicePixelRatio || 1);
+                canvas.width = Math.floor(window.innerWidth * dpr);
+                canvas.height = Math.floor(window.innerHeight * dpr);
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+
+            function buildBasis(rot) {
+                const toRad = Math.PI / 180;
+                const pitch = (Number(rot?.pitch) || 0) * toRad;
+                const yaw = (Number(rot?.yaw) || 0) * toRad;
+                const cp = Math.cos(pitch);
+                const sp = Math.sin(pitch);
+                const cy = Math.cos(yaw);
+                const sy = Math.sin(yaw);
+
+                const forward = { x: cp * cy, y: cp * sy, z: sp };
+                const right = { x: -sy, y: cy, z: 0 };
+                // Unreal Z-up: forward x right
+                const up = {
+                    x: (forward.y * right.z) - (forward.z * right.y),
+                    y: (forward.z * right.x) - (forward.x * right.z),
+                    z: (forward.x * right.y) - (forward.y * right.x),
+                };
+                return { forward, right, up };
+            }
+
+            function projectTarget(targetPos, camera, width, height, fovDeg) {
+                const basis = buildBasis(camera.rotation);
+                const dx = Number(targetPos.x) - Number(camera.position.x);
+                const dy = Number(targetPos.y) - Number(camera.position.y);
+                const dz = (Number(targetPos.z) + 55) - Number(camera.position.z);
+
+                const fwd = (dx * basis.forward.x) + (dy * basis.forward.y) + (dz * basis.forward.z);
+                const right = (dx * basis.right.x) + (dy * basis.right.y) + (dz * basis.right.z);
+                const up = (dx * basis.up.x) + (dy * basis.up.y) + (dz * basis.up.z);
+
+                const fovRad = (Math.max(55, Math.min(130, fovDeg)) * Math.PI) / 180;
+                const tanHalfX = Math.tan(fovRad / 2);
+                const aspect = width / Math.max(1, height);
+                const tanHalfY = tanHalfX / Math.max(0.5, aspect);
+
+                if (fwd > 8) {
+                    const ndcX = (right / fwd) / tanHalfX;
+                    const ndcY = (up / fwd) / tanHalfY;
+                    const x = (0.5 + (0.5 * ndcX)) * width;
+                    const y = (0.5 - (0.5 * ndcY)) * height;
+                    const inBounds = x >= 16 && x <= width - 16 && y >= 16 && y <= height - 16;
+                    return { x, y, onScreen: inBounds, behind: false };
+                }
+
+                // Alvo atrás ou muito próximo: projeta na borda direcional
+                const len = Math.hypot(right, up) || 1;
+                const nx = right / len;
+                const ny = -up / len;
+                const pad = 28;
+                const cx = width * 0.5;
+                const cy = height * 0.5;
+                const sx = nx === 0 ? Infinity : ((nx > 0 ? (width - pad - cx) : (pad - cx)) / nx);
+                const sy = ny === 0 ? Infinity : ((ny > 0 ? (height - pad - cy) : (pad - cy)) / ny);
+                const scale = Math.min(Math.abs(sx), Math.abs(sy));
+                return {
+                    x: cx + (nx * scale),
+                    y: cy + (ny * scale),
+                    onScreen: false,
+                    behind: true,
+                };
+            }
+
+            function draw() {
+                const width = window.innerWidth;
+                const height = window.innerHeight;
+                ctx.clearRect(0, 0, width, height);
+
+                const camera = state.camera;
+                const targets = state.targets || [];
+                if (!camera?.position || !camera?.rotation || !targets.length) return;
+
+                const originX = width * 0.5;
+                const originY = height - 18;
+                const fovDeg = Number(state.settings?.fovDeg) || 90;
+                const showLabels = state.settings?.showLabels !== false;
+                const showOffscreen = state.settings?.showOffscreenIndicators !== false;
+
+                ctx.lineCap = 'round';
+                ctx.font = '600 12px "Source Sans 3", system-ui, sans-serif';
+
+                for (const t of targets) {
+                    if (!t?.position) continue;
+                    const proj = projectTarget(t.position, camera, width, height, fovDeg);
+                    if (!proj.onScreen && !showOffscreen) continue;
+
+                    const color = HOUSE_COLORS[t.house] || HOUSE_COLORS.default;
+                    const tx = Math.max(16, Math.min(width - 16, proj.x));
+                    const ty = Math.max(16, Math.min(height - 16, proj.y));
+
+                    const grad = ctx.createLinearGradient(originX, originY, tx, ty);
+                    grad.addColorStop(0, 'rgba(201, 176, 122, 0.16)');
+                    grad.addColorStop(1, color);
+
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.moveTo(originX, originY);
+                    ctx.lineTo(tx, ty);
+                    ctx.strokeStyle = grad;
+                    ctx.lineWidth = proj.onScreen ? 1.75 : 1.2;
+                    if (proj.behind) ctx.setLineDash([5, 5]);
+                    ctx.stroke();
+                    ctx.restore();
+
+                    // Diamante marcador no alvo
+                    ctx.save();
+                    ctx.translate(tx, ty);
+                    ctx.rotate(Math.PI / 4);
+                    ctx.fillStyle = color;
+                    ctx.fillRect(-4, -4, 8, 8);
+                    ctx.strokeStyle = '#090e17';
+                    ctx.lineWidth = 1.5;
+                    ctx.strokeRect(-4, -4, 8, 8);
+                    ctx.restore();
+
+                    if (showLabels) {
+                        const text = `${t.characterName || t.nickname} #${t.playerId} · ${Math.round(t.distanceMeters || 0)}m`;
+                        const metrics = ctx.measureText(text);
+                        const padX = 7;
+                        const boxW = metrics.width + (padX * 2);
+                        const boxH = 20;
+                        const lx = Math.max(8, Math.min(width - boxW - 8, tx - (boxW * 0.5)));
+                        const ly = Math.max(8, ty - 26);
+
+                        ctx.fillStyle = 'rgba(9, 14, 23, 0.86)';
+                        ctx.fillRect(lx, ly, boxW, boxH);
+                        ctx.strokeStyle = color;
+                        ctx.lineWidth = 1;
+                        ctx.strokeRect(lx, ly, boxW, boxH);
+
+                        ctx.fillStyle = '#ece7da';
+                        ctx.fillText(text, lx + padX, ly + 14);
+                    }
+                }
+            }
+
+            window.addEventListener('resize', resize);
+            window.addEventListener('viccs:admin:wall:config', (e) => {
+                state.settings = { ...state.settings, ...(e.detail || {}) };
+                draw();
+            });
+            window.addEventListener('viccs:admin:wall:render', (e) => {
+                const detail = e.detail || {};
+                state.camera = detail.camera || null;
+                state.targets = Array.isArray(detail.targets) ? detail.targets : [];
+                if (detail.settings) state.settings = { ...state.settings, ...detail.settings };
+                draw();
+            });
+            window.addEventListener('viccs:admin:wall:clear', () => {
+                state.targets = [];
+                ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+            });
+
+            resize();
+            if (typeof callEvent === 'function') callEvent('ready', '{}');
+        })();
+    </script>
+</body>
+</html>
+

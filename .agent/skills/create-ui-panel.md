@@ -1,13 +1,16 @@
 # Skill: Criar UI Panel (CEF — ArcaneMP + Visual ACCIO)
 
 ## Quando Usar
+
 Sempre que um resource precisar de uma interface visual renderizada sobre o jogo:
 menus, inventários, grimórios, Chapéu Seletor, cartas, HUDs, formulários, Moments 2D, etc.
 
 ## Pré-Requisitos
+
 1. Ler `.agent/guidelines/ui_ux.md` e `.agent/skills/visual-consistency-and-magic-motion.md` — **OBRIGATÓRIO**
-2. O resource deve declarar `"files": ["client/main.js", "ui/**/*"]` no `package.json`
-3. O resource deve depender de `hmp-lib` (para `input.controls` e foco seguro) e `viccs-ui` (tokens/fontes/ornamentos compartilhados)
+2. Se o painel exibir personagem 3D vivo (`AvatarPreview` / `CreatorPreview` / `Portrait`), câmera cinematográfica ou substituir `hmp-inventory`/`hmp-emotes`, ler `.agent/skills/live-avatar-and-camera-ui.md` — **OBRIGATÓRIO**
+3. O resource deve declarar `"files": ["client/main.js", "ui/**/*"]` no `package.json`
+4. O resource deve depender de `hmp-lib` (para `input.controls` e foco seguro) e `viccs-ui` (tokens/fontes/ornamentos compartilhados)
 
 ## Arquitetura UI Real no ArcaneMP (`1.15.1`)
 
@@ -347,8 +350,8 @@ send('ready');
 2. **SEMPRE** use o protocolo real do ArcaneMP (`Web.createView`, `Web.emit`, `Web.on`, `callEvent`, `window.addEventListener`), nunca APIs de outros mods (`mp.trigger`).
 3. **SEMPRE** adquira e libere `Hmp.input.controls` com owner único (`{ resource, id }`), inclusive em `resourceStop` e em rotas de erro (`try/finally`).
 4. **SEMPRE** mantenha os tokens, `[data-house-theme]`, moldura `.frame`, `--bevel` e animações mágicas suaves idênticas ao `website/`.
-5. **NUNCA** use frameworks pesados (React/Vue) dentro de WebViews in-game leves — HTML/CSS/JS vanilla é instantâneo e mantém 60+ FPS no jogo.
-6. **SEMPRE** aproveite assets reais do HL/ArcaneMP (`hmp-inventory` icons, `hmp-characters` `Portrait`, `hmp-audio` Wwise) e `website/public/` (emblemas, varinhas).
+5. **NUNCA** use frameworks pesados (React/Vue) nem WebGL/Three.js pesado dentro de WebViews CEF in-game — o CEF do ArcaneMP renderiza sem aceleração de GPU (`docs.arcane.mp/guides/user-interface/web-views/`). Para 3D ao vivo, usar `AvatarPreview`, `CreatorPreview`, `Portrait` ou `Camera`.
+6. **SEMPRE** aproveite assets reais do HL/ArcaneMP (`hmp-inventory` icons, `AvatarPreview` / `CreatorPreview` / `Portrait`, `LocalPlayer.wand` / `equippedGear`, `hmp-audio` Wwise) e `website/public/` (emblemas, varinhas). Quando usar `AvatarPreview`, nunca animar a posição/escala do `#hole` enquanto `visible: true` (ver `live-avatar-and-camera-ui.md`).
 7. **SEMPRE** respeite a separação rígida de controles:
    - `Alt` = **Olho Mágico** (apenas retícula central no mundo em modo de observação, **sem** travar controles/câmera e **sem** abrir menu geral de sistemas).
    - `Esc` = **Livro do Jogador** via `viccs-ui` (`book.registerPageProvider`), mantendo `Game.setPauseMenuEnabled(false)` em gameplay livre e protegendo modais abertos de sobreposição.
@@ -365,4 +368,3 @@ send('ready');
 
 - Sistemas pessoais (Varinha, Aulas, Magias, Grimório, Trabalho, Criaturas, etc.) das Fases 2 a 6 devem expor uma página/resumo no **Livro do Jogador** usando `viccsUi.book.registerPageProvider({ id, title, group, order, resolve(context) })` em vez de criar menus ou atalhos concorrentes.
 - Interações no mundo (objetos, NPCs, portais, quadros) devem aparecer no **Olho Mágico (`Alt`)** registrando um provedor via `viccsUi.eye.registerTargetProvider({ id, resolveTargets(player, context) })` e revalidando estado (`available` / `unavailable` / `blocked`) no servidor antes da execução.
-

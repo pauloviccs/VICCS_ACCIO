@@ -1,8 +1,3 @@
-// ═══════════════════════════════════════════════════════════════
-// VICCS Accio — Character Sheet CEF App
-// Arquivo: ui/app.js
-// ═══════════════════════════════════════════════════════════════
-
 'use strict';
 
 const overlay = document.getElementById('overlay');
@@ -12,13 +7,21 @@ const dividerSlot = document.getElementById('divider-slot');
 const tabButtons = document.querySelectorAll('.tab-btn');
 const modeButtons = document.querySelectorAll('.mode-pill');
 const wandVisual = document.getElementById('wand-visual');
+const wandStage = document.getElementById('wand-stage');
+const avatarHost = document.getElementById('sheet-avatar-host');
+const wandStylesBox = document.getElementById('wand-styles-box');
+const wandStyleSearch = document.getElementById('wand-style-search');
+const wandStyleList = document.getElementById('wand-style-list');
+const wandStyleActive = document.getElementById('wand-style-active');
 
 let isOpen = false;
 let currentVm = null;
 let wandMode = 'macro';
+let avatarController = null;
+let nativeWandState = { style: '', styles: [], query: '' };
 
-window.ViccsOrnaments.injectFrameCorners(panel);
-dividerSlot.appendChild(window.ViccsOrnaments.createDivider('sheet-divider'));
+window.ViccsOrnaments?.injectFrameCorners?.(panel);
+dividerSlot?.appendChild?.(window.ViccsOrnaments.createDivider('sheet-divider'));
 
 function send(eventName, payload = {}) {
     try {
@@ -26,11 +29,25 @@ function send(eventName, payload = {}) {
     } catch (_) {}
 }
 
+function getAvatar() {
+    if (!avatarController && window.ViccsAvatarHole?.attach && avatarHost) {
+        avatarController = window.ViccsAvatarHole.attach(avatarHost, {
+            owner: 'characters-sheet',
+            framing: 'body',
+            yaw: 16,
+            settleMs: 140,
+            hintText: 'Arraste ou A / D para girar',
+        });
+    }
+    return avatarController;
+}
+
 function setActiveTab(tab) {
     const target = tab === 'wand' ? 'wand' : 'sheet';
     document.getElementById('tab-sheet').classList.toggle('hidden', target !== 'sheet');
     document.getElementById('tab-wand').classList.toggle('hidden', target !== 'wand');
     tabButtons.forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === target));
+    if (target === 'wand') send('wand:query');
 }
 
 function updateWandImage() {
@@ -39,14 +56,39 @@ function updateWandImage() {
     modeButtons.forEach((btn) => btn.classList.toggle('active', btn.dataset.mode === wandMode));
 }
 
+function renderWandStyles() {
+    if (!wandStylesBox || !wandStyleList) return;
+    const all = Array.isArray(nativeWandState.styles) ? nativeWandState.styles : [];
+    if (!all.length) {
+        wandStylesBox.classList.add('hidden');
+        return;
+    }
+    wandStylesBox.classList.remove('hidden');
+    if (wandStyleActive) wandStyleActive.textContent = nativeWandState.style || 'Padrão';
+
+    const q = String(nativeWandState.query || '').trim().toLowerCase();
+    const filtered = q ? all.filter((s) => String(s).toLowerCase().includes(q)) : all;
+    const nodes = filtered.slice(0, 48).map((styleId) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `wand-style-btn ${styleId === nativeWandState.style ? 'is-active' : ''}`.trim();
+        btn.textContent = styleId;
+        btn.addEventListener('click', () => {
+            send('wand:setStyle', { style: styleId });
+        });
+        return btn;
+    });
+    wandStyleList.replaceChildren(...nodes);
+}
+
 function renderSheet(vm) {
     currentVm = vm || {};
     if (vm.house) {
-        window.ViccsOrnaments.applyHouseTheme(vm.house);
+        window.ViccsOrnaments?.applyHouseTheme?.(vm.house);
         emblem.src = window.ViccsOrnaments.houseEmblemUrl(vm.house);
         emblem.classList.remove('hidden');
     } else {
-        window.ViccsOrnaments.applyHouseTheme('gryffindor');
+        window.ViccsOrnaments?.applyHouseTheme?.('gryffindor');
         emblem.classList.add('hidden');
     }
 
@@ -78,11 +120,18 @@ function openSheet(vm) {
     isOpen = true;
     panel.style.animation = 'magicPanelIn 0.32s var(--ease-sheet) forwards';
     overlay.classList.remove('hidden');
+    getAvatar()?.open({
+        house: vm?.house || 'gryffindor',
+        framing: 'body',
+        settleMs: 120,
+        subText: 'Identidade viva do bruxo',
+    });
 }
 
 function closeSheet(notifyClient = true) {
     if (!isOpen) return;
     isOpen = false;
+    avatarController?.hide?.();
     panel.style.animation = 'magicPanelOut 0.2s var(--ease-arcane) forwards';
     setTimeout(() => {
         overlay.classList.add('hidden');
@@ -91,21 +140,64 @@ function closeSheet(notifyClient = true) {
     }, 200);
 }
 
+wandStage?.addEventListener('mousemove', (ev) => {
+    if (!wandVisual || typeof wandStage.getBoundingClientRect !== 'function') return;
+    const rect = wandStage.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const nx = ((ev.clientX - rect.left) / rect.width - 0.5) * 2;
+    const ny = ((ev.clientY - rect.top) / rect.height - 0.5) * 2;
+    wandVisual.style.transform = `perspective(600px) rotateY(${(nx * 10).toFixed(1)}deg) rotateX(${(-ny * 8).toFixed(1)}deg) scale(1.04)`;
+});
+wandStage?.addEventListener('mouseleave', () => {
+    if (wandVisual?.style) wandVisual.style.transform = '';
+});
+
+wandStyleSearch?.addEventListener('input', (ev) => {
+    nativeWandState.query = ev.target.value;
+    renderWandStyles();
+});
+
 tabButtons.forEach((btn) => btn.addEventListener('click', () => setActiveTab(btn.dataset.tab)));
 modeButtons.forEach((btn) => btn.addEventListener('click', () => {
     wandMode = btn.dataset.mode === 'sketch' ? 'sketch' : 'macro';
     updateWandImage();
 }));
 
-document.getElementById('btn-x').addEventListener('click', () => closeSheet(true));
+document.getElementById('btn-x')?.addEventListener('click', () => closeSheet(true));
 window.addEventListener('viccs:characters:sheet:open', (event) => openSheet(event.detail));
 window.addEventListener('viccs:characters:sheet:close', () => closeSheet(false));
+window.addEventListener('viccs:characters:wandStyles', (event) => {
+    const d = event.detail || {};
+    nativeWandState.style = d.style || '';
+    nativeWandState.styles = Array.isArray(d.styles) ? d.styles : [];
+    renderWandStyles();
+});
+window.addEventListener('viccs:characters:wandApplied', (event) => {
+    const res = event.detail || {};
+    if (res.ok && res.style) {
+        nativeWandState.style = res.style;
+        renderWandStyles();
+    }
+});
 window.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && isOpen) {
+    if (!isOpen) return;
+    if (event.key === 'F10') {
+        event.preventDefault();
+        send('nativeSettings');
+        return;
+    }
+    if (event.key === 'Escape') {
         event.preventDefault();
         closeSheet(true);
+        return;
+    }
+    const tag = String(event.target?.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea') return;
+    const k = String(event.key || '').toLowerCase();
+    if (k === 'a' || k === 'd') {
+        event.preventDefault();
+        avatarController?.rotateBy?.(k === 'a' ? -24 : 24);
     }
 });
 
 send('ready');
-

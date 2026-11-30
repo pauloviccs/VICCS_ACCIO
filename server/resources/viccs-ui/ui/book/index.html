@@ -1,69 +1,105 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="pt-BR" data-house-theme="gryffindor">
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ACCIO — Livro do Jogador</title>
-    <link rel="stylesheet" href="fw://resources/viccs-ui/ui/tokens.css" />
-    <link rel="stylesheet" href="styles.css" />
+    <title>VICCS Accio — Livro do Jogador</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-    <div id="book-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="book-title">
-        <section id="book-panel" class="frame book-shell">
-            <header class="book-header">
-                <div class="book-identity">
-                    <img id="book-emblem" class="book-emblem hidden" alt="" />
-                    <div>
-                        <p class="eyebrow">Tomo Pessoal de Hogwarts</p>
-                        <h1 id="book-title" class="title book-title">Livro do Jogador</h1>
-                        <p id="book-subtitle" class="book-subtitle"></p>
+    <main id="book-overlay" class="book-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="page-title">
+        <div class="book-shell" id="book-shell">
+            <header class="book-header frame" data-frame>
+                <div class="book-brand">
+                    <img id="house-crest" class="house-crest" src="fw://resources/viccs-ui/ui/assets/emblemas/gryffindor.png" alt="Brasão da Casa" />
+                    <div class="brand-meta">
+                        <div class="eyebrow" id="char-subtitle">HOGWARTS • 1º ANO</div>
+                        <h1 class="char-name title" id="char-name">Carregando Bruxo...</h1>
                     </div>
                 </div>
-                <button type="button" id="btn-book-close" class="btn-secondary btn-close" aria-label="Fechar Livro do Jogador">
-                    <span>Fechar</span>
-                    <kbd class="kbd-inline">ESC</kbd>
-                </button>
+
+                <nav id="book-nav" class="book-nav" aria-label="Páginas do Livro"></nav>
+
+                <div class="header-actions">
+                    <button type="button" id="btn-native-settings" class="btn-secondary btn-header-compact" title="Alternar Modo Menu Nativo (libera ESC, I, M, G, T e Tab do jogo)">
+                        F10 Menu Nativo
+                    </button>
+                    <button type="button" id="btn-book-close" class="btn-secondary btn-close" aria-label="Fechar Livro do Jogador">
+                        Esc • Fechar
+                    </button>
+                </div>
             </header>
 
-            <div id="book-divider"></div>
-
             <div class="book-layout">
-                <nav id="book-nav" class="book-nav" role="tablist" aria-label="Páginas do Livro"></nav>
+                <aside class="book-identity-col" aria-label="Modelo e Identidade do Bruxo">
+                    <div class="book-avatar-wrap">
+                        <div id="book-avatar-host" class="book-avatar-host"></div>
+                    </div>
 
-                <main id="book-page" class="book-page" role="tabpanel" tabindex="-1">
-                    <div id="book-alerts" class="book-alerts hidden"></div>
+                    <div class="identity-summary frame" data-frame>
+                        <div class="summary-headline">
+                            <span class="eyebrow" id="summary-house-badge">CASA</span>
+                            <span class="summary-pill" id="summary-status-pill">Sincronizado</span>
+                        </div>
+                        <div class="summary-kv-grid" id="summary-kv-grid"></div>
+                        <div class="summary-quick-links">
+                            <button type="button" id="btn-quick-inventory" class="btn-primary btn-full">
+                                Baú &amp; Equipamento 3D
+                            </button>
+                            <div class="summary-sub-row">
+                                <button type="button" id="btn-quick-sheet" class="btn-secondary btn-sm">Ficha &amp; Varinha</button>
+                                <button type="button" id="btn-quick-emotes" class="btn-secondary btn-sm">Emotes</button>
+                            </div>
+                        </div>
+                    </div>
+                </aside>
 
+                <section class="book-main frame" data-frame aria-live="polite">
                     <div class="page-head">
                         <div>
-                            <p id="page-eyebrow" class="eyebrow"></p>
-                            <h2 id="page-title" class="page-title"></h2>
+                            <div class="eyebrow" id="page-eyebrow">ÍNDICE ARCANO</div>
+                            <h2 class="title page-title" id="page-title">Guia do Bruxo</h2>
                         </div>
                         <span id="page-badge" class="page-badge hidden"></span>
                     </div>
 
-                    <p id="page-status" class="page-status"></p>
-                    <p id="page-missing" class="page-missing hidden"></p>
+                    <svg class="divider" viewBox="0 0 240 14" aria-hidden="true">
+                        <path d="M100 7H0M140 7h100" />
+                        <path fill="currentColor" opacity=".6" d="M104 7l4-4 4 4-4 4zM128 7l4-4 4 4-4 4z" />
+                        <path d="M120 1l6 6-6 6-6-6z" />
+                    </svg>
 
-                    <div id="page-stats" class="stats-grid"></div>
-                    <div id="page-standings" class="standings-box hidden"></div>
-                    <div id="page-tags" class="tags-wrap hidden"></div>
-                    <div id="page-actions" class="page-actions"></div>
-                </main>
+                    <p id="page-status" class="page-status"></p>
+                    <div id="page-missing" class="missing-banner hidden"></div>
+
+                    <div id="hub-grid-view" class="hub-grid-view">
+                        <div id="diamond-grid" class="diamond-grid"></div>
+                    </div>
+
+                    <div id="detail-page-view" class="detail-page-view hidden">
+                        <div id="page-stats" class="stats-grid"></div>
+                        <div id="page-standings" class="standings-box hidden"></div>
+                        <div id="page-tags" class="tags-wrap hidden"></div>
+                        <div id="page-actions" class="page-actions"></div>
+                    </div>
+                </section>
             </div>
 
-            <footer class="book-footer">
+            <footer class="book-footer frame">
                 <div class="controls-legend">
-                    <span><kbd class="kbd-inline">ALT</kbd> Olho Mágico (Mundo)</span>
-                    <span><kbd class="kbd-inline">ESC</kbd> Livro do Jogador</span>
-                    <span><kbd class="kbd-inline">F</kbd> Confirmar no Olho</span>
+                    <span><strong>Q / E</strong> trocar página</span>
+                    <span><strong>A / D</strong> girar modelo</span>
+                    <span><strong>Alt</strong> Olho Mágico (mundo)</span>
+                    <span><strong>F10</strong> Config. Nativas</span>
                 </div>
-                <p id="book-feedback" class="book-feedback hidden" aria-live="polite"></p>
+                <div id="book-feedback" class="book-feedback hidden"></div>
             </footer>
-        </section>
-    </div>
+        </div>
+    </main>
 
-    <script src="fw://resources/viccs-ui/ui/ornaments.js"></script>
-    <script src="app.js"></script>
+    <script src="../ornaments.js"></script>
+    <script src="../avatar-hole.js"></script>
+    <script src="./app.js"></script>
 </body>
 </html>
-

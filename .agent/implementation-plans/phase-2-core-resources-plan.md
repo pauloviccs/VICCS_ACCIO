@@ -1,7 +1,8 @@
 # Plano de Implementação — Fase 2: Core Resources & Chapéu Seletor (`viccs-*`)
 
-> **Objetivo:** Construir sequencialmente e validar um por um os 4 primeiros scripts autorais do ecossistema **VICCS Accio** sobre **ArcaneMP `1.15.1`** + **HMP Foundations `v0.12.0`**, com 100% de aderência às skills do Cortex (`.agent/skills/`) e continuidade visual total com `website/`.
-> **Ordem de Execução:** `1. viccs-core` → `2. viccs-ui` → `3. viccs-characters` → `4. viccs-sorting`.
+> **Status:** ✅ Concluído e validado localmente (`v0.4.4` · `55/55` testes em `node --test`, `43/43` `.js` em `node --check`, `45/45` JSONs válidos; sessão base da Fase 2 validada ao vivo em `server/.agent/logs/9.log` e entregas `v0.4.2`–`v0.4.4` prontas para validação final na VPS).
+> **Objetivo:** Construir sequencialmente e validar um por um os 5 resources autorais base do ecossistema **VICCS Accio** sobre **ArcaneMP `1.15.1`** + **HMP Foundations `v0.12.0`**, com 100% de aderência às skills do Cortex (`.agent/skills/`) e continuidade visual total com `website/`.
+> **Ordem de Execução:** `1. viccs-core` → `2. viccs-ui` → `3. viccs-characters` → `4. viccs-sorting` → `5. viccs-admin`.
 
 ---
 
@@ -26,6 +27,7 @@
 **Propósito:** Espinha dorsal do ecossistema VICCS: registro de saúde dos módulos, `EraGate` (anos 2000 / Diretor Aurelian Vale Diggory por padrão), ticker global do servidor, auditoria centralizada (`viccs_audit`) e helpers universais (`safeImport`, carregamento de configs).
 
 ### Arquivos a Criar
+
 - `server/resources/viccs-core/package.json` (`resourceDependencies`: `hmp-mysql`, `hmp-lib`, `hmp-core`, `hmp-houses`; `exports`: `["status", "registry", "era", "audit", "config", "safeImport"]`)
 - `server/resources/viccs-core/config/default.json` (toggles, `canonEra` anos 2000, `tickIntervalMs`, `auditRetentionDays`)
 - `server/data/viccs-core.example.json`
@@ -37,8 +39,9 @@
 - `server/resources/viccs-core/test/service.test.js`
 
 ### Critério de Conclusão (DoD Passo 1)
-- [ ] `node --test server/resources/viccs-core/test/service.test.js` passa 100%.
-- [ ] Servidor sobe via `Accio_Server_Manager.bat`, aplica migration `viccs-core` em `hogwartsmp` (`hmp_schema_migrations`) e `/viccsstatus` lista saúde da base + `viccs-core`.
+
+- [x] `node --test server/resources/viccs-core/test/service.test.js` passa 100%.
+- [x] Servidor sobe via `Accio_Server_Manager.bat`, aplica migration `viccs-core` em `hogwartsmp` (`hmp_schema_migrations`) e `/viccsstatus` lista saúde da base + `viccs-core`.
 
 ---
 
@@ -47,6 +50,7 @@
 **Propósito:** Kit visual e sonoro compartilhado do servidor em CEF, replicando com fidelidade o `website/` e o visual ArcaneMP + assets nativos de Hogwarts Legacy (`hmp-audio`, `hmp-inventory`, emblemas e varinhas).
 
 ### Arquivos a Criar
+
 - `server/resources/viccs-ui/package.json` (`resourceDependencies`: `hmp-lib`, `hmp-ui`, `hmp-audio`, `hmp-houses`, `viccs-core`; `files`: `["client/main.js", "ui/**/*"]`; `exports`: `["notify", "parchment", "houseTheme", "audioCue", "status"]`)
 - `server/resources/viccs-ui/config/default.json` (toggles de áudio Wwise, mapeamento de sons padrão como `UI_Menu_Select`, durações de animação, tema padrão)
 - `server/data/viccs-ui.example.json`
@@ -60,8 +64,9 @@
 - `server/resources/viccs-ui/test/service.test.js`
 
 ### Critério de Conclusão (DoD Passo 2)
-- [ ] Testes unitários passam (`node --test`).
-- [ ] Abertura do modal diegético de pergaminho no cliente exibe fontes locais, emblema da casa correta (`[data-house-theme]`), animações suaves, som Wwise e fecha com `ESC` liberando `Hmp.input.controls`.
+
+- [x] Testes unitários passam (`node --test`).
+- [x] Abertura do modal diegético de pergaminho no cliente exibe fontes locais, emblema da casa correta (`[data-house-theme]`), animações suaves, som Wwise e fecha com `ESC` liberando `Hmp.input.controls`.
 
 ---
 
@@ -70,6 +75,7 @@
 **Propósito:** Estender `hmp-characters` (sem duplicar seu seletor/criador) com metadados de roleplay (linhagem, varinha completa com família de cabo, ano letivo, patrono), ponte opcional com fichas aprovadas do **Supabase (`ACCIO_Rp`)** e Ficha Diegética in-game com retrato ao vivo (`Portrait` API) + visualização da varinha.
 
 ### Arquivos a Criar
+
 - `server/resources/viccs-characters/package.json` (`resourceDependencies`: `hmp-mysql`, `hmp-lib`, `hmp-core`, `hmp-characters`, `hmp-houses`, `viccs-core`, `viccs-ui`; `exports`: `["profiles", "wands", "sync", "status"]`)
 - `server/resources/viccs-characters/config/default.json` (catálogo das 11 famílias de varinha, madeiras/núcleos/flexibilidades canônicas, `supabaseSync` desligado por padrão com endpoint/timeout configuráveis, ano letivo inicial)
 - `server/data/viccs-characters.example.json`
@@ -82,8 +88,9 @@
 - `server/resources/viccs-characters/test/service.test.js`
 
 ### Critério de Conclusão (DoD Passo 3)
-- [ ] Testes unitários da normalização de ficha/varinha e validação passam (`node --test`).
-- [ ] Ao carregar personagem no jogo (`hmp:character:loaded`), perfil VICCS é criado/carregado automaticamente e `/ficha` / `/varinha` abrem a UI diegética com tema da Casa e assets de varinha.
+
+- [x] Testes unitários da normalização de ficha/varinha e validação passam (`node --test`).
+- [x] Ao carregar personagem no jogo (`hmp:character:loaded`), perfil VICCS é criado/carregado automaticamente e `/ficha` / `/varinha` abrem a UI diegética com tema da Casa e assets de varinha.
 
 ---
 
@@ -92,6 +99,7 @@
 **Propósito:** Cerimônia oficial do **Chapéu Seletor** in-game (*Fail-Proof* + CEF Dark Academia/Pergaminho), 100% autoritativa no servidor, persistida contra re-roll por desconexão e disparando a cascata oficial sobre `hmp-houses` e o ecossistema.
 
 ### Arquivos a Criar
+
 - `server/resources/viccs-sorting/package.json` (`resourceDependencies`: `hmp-mysql`, `hmp-lib`, `hmp-core`, `hmp-houses`, `hmp-audio`, `viccs-core`, `viccs-ui`, `viccs-characters`; `exports`: `["ceremony", "status"]`)
 - `server/resources/viccs-sorting/config/default.json` (12 perguntas do banco + `HATSTALL_QUESTION` + pesos calibrados + textos das casas + `hatstallThreshold: 1.6` + `deliberationMs: 2400` + `questionsPerSession: 8`)
 - `server/data/viccs-sorting.example.json`
@@ -104,10 +112,9 @@
 - `server/resources/viccs-sorting/test/service.test.js` (testa Fisher-Yates, ausência de vazamento de pesos no payload do cliente, disparo de Hatstall quando `diff < 1.6`, idempotência/anti-reroll)
 
 ### Critério de Conclusão (DoD Passo 4)
-- [ ] `node --test server/resources/viccs-sorting/test/service.test.js` valida embaralhamento, tokens opacos, Hatstall (`diff < 1.6`) e máquina de estados.
-- [ ] Teste completo no servidor local (`127.0.0.1:27016`): iniciar `/chapeu`, desconectar no meio da 3ª pergunta, reconectar e confirmar que retoma a mesma 3ª pergunta; concluir cerimônia, validar mudança real em `hmp-houses` (`player.house`, vestes, acesso à sala comunal), recebimento do pergaminho final via `viccs-ui` e disparo de `viccs:sorting:completed`.
 
-
+- [x] `node --test server/resources/viccs-sorting/test/service.test.js` valida embaralhamento, tokens opacos, Hatstall (`diff < 1.6`) e máquina de estados.
+- [x] Teste completo no servidor local (`127.0.0.1:27016`): iniciar `/chapeu`, desconectar no meio da 3ª pergunta, reconectar e confirmar que retoma a mesma 3ª pergunta; concluir cerimônia, validar mudança real em `hmp-houses` (`player.house`, vestes, acesso à sala comunal), recebimento do pergaminho final via `viccs-ui` e disparo de `viccs:sorting:completed`.
 
 ---
 
@@ -135,3 +142,24 @@ Regras aplicadas a partir de `server/.agent/scripting/regras-de-implementacao-ex
    - Pré-preenchimento correto de `first_name` / `last_name` no criador (`hmp-characters`).
    - Aplicação automática e não-destrutiva do uniforme escolar / vestes da Casa após a seleção no Chapéu (`robes_house` / `robes_applied` em `viccs_character_profiles`) + botão seguro **"Reaplicar Vestes da Casa"** no Livro do Jogador.
    - Pausa/retomada segura do Chapéu Seletor sem reroll, continuidade após falhas/reconexões sem repetir etapas concluídas e tela final apresentando `[ESC]` Livro do Jogador e `[ALT]` Olho Mágico.
+
+---
+
+## Passo 6 — `viccs-admin` (`priority: 40` · Antecipado da Fase 5)
+
+**Propósito:** Painel administrativo e de moderação server-authoritative para **Moderadores** (`mod`, `moderator`) e **Administradores** (`admin`, `super_admin` + bootstrap `hmp-admin`), com registro automático em `viccs_audit`, atalho `F4`, comandos de chat e página exclusiva para staff no **Livro do Jogador (`Esc`)**.
+
+### Arquivos Criados
+
+- `server/resources/viccs-admin/package.json` (`resourceDependencies`: `hmp-lib`, `hmp-core`, `viccs-core`, `viccs-ui`; `exports`: `["permissions", "god", "noclip", "wallLines", "panel", "revive", "status"]`)
+- `server/resources/viccs-admin/config/default.json` & `server/data/viccs-admin.example.json`
+- `server/resources/viccs-admin/server/service.js` (`resolveStaffAccess`, `buildCoordinatesPayload`, `buildWallLineTargets`, `formatAdminPlayerRow`, `buildInventoryInspectionView`, `planAdminTeleport`, `parseCoordinatesInput`, `planWaypointTeleport`)
+- `server/resources/viccs-admin/server/commands.js` (`/painel`, `/god`, `/nc`, `/wall`, `/coords`, `/tpto`, `/tpme`, `/tpcoords`, `/tpmap`, `/inspec`, `/reviver`)
+- `server/resources/viccs-admin/server/main.js` & `client/main.js`
+- `server/resources/viccs-admin/ui/panel/` (`index.html`, `styles.css`, `app.js`) & `ui/wall/index.html` (Wall Lines 3D→2D)
+- `server/resources/viccs-admin/test/service.test.js` (`7` testes unitários/CEF)
+
+### Critério de Conclusão (DoD Passo 6)
+
+- [x] `node --test server/resources/viccs-admin/test/service.test.js` passa 100% (`7/7`), `node --check` e JSONs sem erros.
+- [ ] Validação ao vivo no ArcaneMP local (`127.0.0.1:27016`) para God Powers, NoClip 3D, Wall Lines, Coords, Teleportes (`/tpto`, `/tpme`, `/tpcoords`, `/tpmap`), Inspec e Revive (`/reviver <id|all>`).

@@ -1,5 +1,92 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.6] / [Launcher 0.0.1.a] — 2026-11-30
+
+### Accio RP Launcher (`v0.0.1.a`), Manifesto em Nuvem, Gate de Prontidão & Correções Pós-Teste
+- **Novo Accio RP Launcher (`launcher/` — `v0.0.1.a`, Tauri v2 + Rust + React 19 + Tailwind v4):**
+  - Construído cliente desktop instalável com wireframe inspirado no Riot Client, splash animada (`OpeningSplash`), SFX Web Audio, ícones oficiais gerados de `.agent/assets/IDV_Logo/logohigh_4x.jpg`, troca dinâmica de tema das 4 Casas (`[data-house-theme]`) e instalador Windows NSIS (`Accio RP Launcher_0.0.1_x64-setup.exe`).
+  - **Login Unificado & Conexão 1-Clique:** Autenticação via Discord OAuth2 idêntica ao `website/` (`auth_loopback.rs`), nova RPC `issue_server_join_ticket` em [`scripts/migration_accio_rp.sql`](scripts/migration_accio_rp.sql) (aplicada no Supabase `ACCIO_Rp`) e auto-claim de fichas aprovadas em [`viccs-characters/server/handlers.js`](server/resources/viccs-characters/server/handlers.js).
+  - **Sincronização Automática (`mod_sync.rs`, `generate-manifest.mjs`, `manifest-server.mjs`):** Checagem por SHA-256 do runtime `ArcaneMP 1.15.1`, instalação e registro automático do mod CurseForge `#1520949` (`Sil_LondonDungeon`) em `Documents\Hogwarts Legacy\Mods\87986\` + `library.json` (preservando UTF-8 BOM), suporte a `customPaks`, limpeza segura de cache `.fwpak` e auto-updater (`updater.rs`).
+- **Correções Pós-Teste ao Vivo (`Beco Diagonal F4`, `Manifesto`, `Gate` e `Hogwarts Aberto`):**
+  - **Manifesto Remoto via Supabase (`manifest.rs` + `accio_settings.launcher_manifest`):** Publicado o manifesto oficial na tabela `public.accio_settings` (chave `launcher_manifest`) e adicionado fetch paralelo VPS + Supabase REST API em `fetch_manifest`, eliminando o aviso de manifesto offline quando a porta `27080` da VPS não estiver aberta.
+  - **Gate Estrito de Prontidão (`App.tsx`, `TitleBar.tsx`, `SidebarAuthPanel.tsx`, `ModsSyncStage.tsx`, `SettingsStage.tsx`):** Adicionado comando `check_backend_health` e estado `systemReadiness` para manter os botões de ação (**Jogar**, **Sincronizar**, **Entrar com Discord**, **Atualizar**, **Limpar Cache**) desabilitados até todos os subsistemas front-end e back-end responderem online.
+  - **Detecção Live do Jogo (`game_detect.rs` + `App.tsx`):** Adicionado `.creation_flags(0x0800_0000)` (`CREATE_NO_WINDOW`), parser CSV exato (`tasklist_has_active_game`) e polling a cada `2s` (+ `focus`/`visibilitychange`), limpando automaticamente o estado `"Hogwarts Aberto"` ao fechar `HogwartsLegacy.exe`.
+  - **Teleporte F4 & Notificações Seguras (`viccs-admin`, `viccs-ui`, `server.json`):** Corrigido `"mods": ["1520949"]` em [`server/server.json`](server/server.json#L12) (string array exigido pelo `ArcaneMPServer.exe`; pendente de replicação na VPS `45.146.81.41`), substituídas as chamadas quebradas `Hmp.ui.notify` pelo helper `notifyClient` em [`viccs-admin/client/main.js`](server/resources/viccs-admin/client/main.js#L79-L97) e [`viccs-ui/client/main.js`](server/resources/viccs-ui/client/main.js#L89-L107) e evitado toast duplicado pós-teleporte em [`viccs-admin/server/main.js`](server/resources/viccs-admin/server/main.js#L806-L819).
+- **Documentação & Governança:**
+  - Criado guia completo passo a passo para manter Launcher, Servidor, Mods e ArcaneMP sincronizados em [`launcher/.agent/updating/GUIA_ATUALIZACAO_E_SINCRONIA.md`](launcher/.agent/updating/GUIA_ATUALIZACAO_E_SINCRONIA.md).
+  - Atualizados `.agent/overview/PROJECT_STATUS.md`, `.agent/memory/`, `.agent/context/` e `README.md`.
+- **Verificação:** `56/56` testes em `node --test server/resources/viccs-*/test/service.test.js`, `6/6` testes em `cargo test` (`launcher/src-tauri`), `npm run build` + `npm run tauri:build` NSIS (`8.056.023` bytes), `npx tsc --noEmit` limpo em `website/` e leitura REST confirmada de `accio_settings.launcher_manifest` no Supabase.
+
+---
+
+## [0.4.5] — 2026-11-30
+
+### Sincronização Completa de Overview, Memória, Contexto & Planos (`.agent/`)
+- **Cortex `.agent/` Sincronizado:**
+  - Atualizados [`stack.md`](.agent/context/stack.md), [`architecture.md`](.agent/context/architecture.md), [`master-plan.md`](.agent/implementation-plans/master-plan.md), [`phase-2-core-resources-plan.md`](.agent/implementation-plans/phase-2-core-resources-plan.md) e [`phase-2-ui-ux-rework-plan.md`](.agent/implementation-plans/phase-2-ui-ux-rework-plan.md) para refletir a conclusão local integral da Fase 2 (`v0.4.3` Rework UI/UX 3D e `v0.4.4` Teleportes F4 + `F10` global + Mod `#1520949`).
+  - Limpo [`active_task.md`](.agent/memory/active_task.md) após registro concluído e atualizado [`PROJECT_STATUS.md`](.agent/overview/PROJECT_STATUS.md) com as contagens exatas verificadas do workspace.
+- **Verificação:** `55/55` testes passando em `node --test`, `43/43` arquivos `.js` (`viccs-*`) aprovados no `node --check`, `45/45` `.json` (`server/data/` + `viccs-*`) válidos, `server/server.json` válido (`[1520949]`), `56` presets em `viccs-admin` e `npx tsc --noEmit` limpo em `website/`.
+
+---
+
+## [0.4.4] — 2026-11-29
+
+### Teleportes F4 (`viccs-admin`), Correções de Runtime, Toggle Global `F10` & Mod `#1520949`
+- **Catálogo de Teleportes Especiais & Correção de `yaw` (`viccs-admin`):**
+  - Implementada aba **Teleportes** no painel `F4` e comando `/tpworld` com **`56` presets** filtráveis por categoria (Azkaban, Beco Diagonal `#1520949`, Gringotes via `travelToPlace`, Sala Precisa + `FT_HW_RoomOfRequirement`, Provas & História, Corredores & Minas, Tumbas/Castelos/Cavernas, Arenas e retorno para Hogwarts/Hogsmeade).
+  - Corrigida dupla normalização em [`viccs-admin/server/service.js`](server/resources/viccs-admin/server/service.js#L589-L593) que transformava `yaw: null` em `yaw: 0` e causava `travelToMap options.yaw needs options.position` em mapas `usePlayerStart`.
+  - Validados todos os subníveis contra os arquivos `.utoc` reais de Hogwarts Legacy: corrigidos `sanctuary-ror` (8 subníveis com `SUB_Global_Light` e estruturas), `deathly-hallows` (`AreaCloak`/`Stone`/`Wand` Render + Lights), `haunted-shop` (`_Rendering`/`_Landscape`/`_Lighting`/`_Mission`), `azkaban` (`Azkaban_Render_1`/`_Light`), substituído `Intro_HogwartsTour` por `intro-glade` (`Intro_Glade_Render`), e fechado o painel F4 antes de `travelToMap` / `travelToPlace` / `fastTravel` em [`viccs-admin/server/main.js`](server/resources/viccs-admin/server/main.js#L752-L815) e [`viccs-ui/client/main.js`](server/resources/viccs-ui/client/main.js#L981-L999).
+- **Toggle Global `F10` (Modo Menu Nativo) em Todas as UIs:**
+  - Removido o timer de auto-bloqueio de `3,5s` em [`viccs-ui/client/main.js`](server/resources/viccs-ui/client/main.js#L335-L407); `F10` agora alterna persistentemente o Modo Menu Nativo mesmo com `Hmp.input.controls.held()` ativo, fecha overlays via `viccs:ui:nativeMenu:closeCustom`, desregistra `escape` enquanto ativo e recebe `keydown` direto nas WebViews CEF de `viccs-ui`, `viccs-characters`, `viccs-admin`, `viccs-sorting`, `hmp-inventory`, `hmp-emotes`, `hmp-business` e `hmp-characters`.
+- **Mod CurseForge `#1520949` (`Sil_LondonDungeon` — Diagon Alley London & Knockturn Alley):**
+  - Configurado `1520949` em [`server/server.json`](server/server.json#L10-L15) para sincronização automática no cliente via ModSync e instalado localmente em `Documents\Hogwarts Legacy\Mods\87986\1520949_9012969`.
+- **Verificação:** `55/55` testes passando em `node --test`, `20/20` `.js` aprovados no `node --check`, `7/7` scripts inline HTML válidos e `56/56` presets validados contra os `.utoc` do jogo e do mod.
+
+---
+
+## [0.4.3] — 2026-11-29
+
+### Rework Completo de UI/UX da Fase 2 (3D em Tempo Real + Identidade Unificada)
+- **Skills & Documentação Técnica (`docs.arcane.mp`):**
+  - Atualizados [`arcanemp-scripting-foundations.md`](.agent/context/arcanemp-scripting-foundations.md), [`create-ui-panel.md`](.agent/skills/create-ui-panel.md), [`visual-consistency-and-magic-motion.md`](.agent/skills/visual-consistency-and-magic-motion.md), [`ui_ux.md`](.agent/guidelines/ui_ux.md) e criada a skill [`live-avatar-and-camera-ui.md`](.agent/skills/live-avatar-and-camera-ui.md) para uso de `AvatarPreview` (`#hole` + `amp:hole:cover`), `CreatorPreview`, `Camera`, `Hud.hideGroup`, `LocalPlayer.gear` / `wand` e `hmp.inventory.ui/v1`.
+- **Livro do Jogador (`Esc`), HUD Minimalista & Coordenador `AvatarPreview` (`viccs-ui`):**
+  - Adicionado [`avatar-hole.js`](server/resources/viccs-ui/ui/avatar-hole.js), coordenador singleton de `AvatarPreview` em [`viccs-ui/client/main.js`](server/resources/viccs-ui/client/main.js), HUD mínimo configurável (`featureToggles.hudEnabled`) em [`ui/hud/`](server/resources/viccs-ui/ui/hud/index.html), ponte `viccs:ui:equipment:apply` com rate limit `2/s` e novo Hub com Diamond Cards + avatar 3D vivo em [`ui/book/`](server/resources/viccs-ui/ui/book/index.html).
+- **Criador Vanilla JS, Seletor & Spawn Cinemático (`hmp-characters`, `hmp-spawn`):**
+  - Reescritos [`creator.html`](server/resources/hmp-characters/dist/creator.html) e [`creator.js`](server/resources/hmp-characters/dist/creator.js) em Vanilla JS puro (sem React no CEF) com sidebar translúcida à direita, rotação por arrasto, presets de câmera e pílula discreta do Código `ACCIO-*`; modernizados [`hmp-characters/dist/index.html`](server/resources/hmp-characters/dist/index.html) e [`hmp-spawn`](server/resources/hmp-spawn/dist/index.html).
+- **Inventário Tático Tarkov + Equipamento 3D (`hmp.inventory.ui/v1`):**
+  - Implementado [`viccs-ui/ui/inventory/`](server/resources/viccs-ui/ui/inventory/index.html) + integração em [`hmp-inventory/dist/client.js`](server/resources/hmp-inventory/dist/client.js) e [`server/data/hmp-inventory.json`](server/data/hmp-inventory.json) com grade 2D, compartimento `SEGURO`, inspeção CSS 2.5D e aba `Equipamento 3D` com `AvatarPreview` rotacionável (`Head`, `Face`, `Neck`, `Hand`, `Outfit`, `Back`, estilos nativos de varinha).
+- **Ficha 3D, Seleção no Salão Principal, Emotes & Lojas:**
+  - Integradas projeção 3D + troca de estilo de varinha em [`viccs-characters/ui/`](server/resources/viccs-characters/ui/index.html), câmera `Camera.orbit` + painel lateral em [`viccs-sorting`](server/resources/viccs-sorting/client/main.js), atalhos rápidos 1–8 + exclusividade de figura em [`hmp-emotes`](server/resources/hmp-emotes/dist/menu.html) e painel lateral de loja em [`hmp-business`](server/resources/hmp-business/dist/index.html).
+- **Verificação:** `52/52` testes passando em `node --test`, `48/48` `.js` validados com `node --check`, `45/45` `.json` válidos e inline scripts verificados.
+
+---
+
+## [0.4.2] — 2026-11-29
+
+### Painel Administrativo & de Moderação (`viccs-admin` — Fase 2)
+- **Novo Resource [`viccs-admin`](server/resources/viccs-admin/) (`priority: 40`):**
+  - Controle de acesso server-authoritative para **Moderadores** (`mod`, `moderator`) e **Administradores** (`admin`, `super_admin` + bootstrap `hmp-admin`), com registro automático de todas as ações em `viccs_audit`, atalho `F4`, página exclusiva para staff no **Livro do Jogador (`Esc`)** e registro em [`viccs-core/server/ecosystemBridge.js`](server/resources/viccs-core/server/ecosystemBridge.js).
+  - **God Powers:** Invencibilidade cliente + regra prioritária `hmp-pvp` (`priority: 1000`), `setHealthRecovery(true)`, restauração contínua/defensiva de vitais e export `god.isActive(player)` para futuros sistemas de sobrevivência/magia.
+  - **NoClip:** Voo 3D livre atravessando colisões, ajuste de velocidade e invisibilidade no painel, proteção de pouso (`resetFall`) e sincronização de posição após teleporte.
+  - **Wall Lines:** Overlay passivo CEF (`ui/wall/index.html`, `pointer-events: none`) com projeção 3D→2D de jogadores próximos, cor da Casa, distância, rótulos e indicadores na borda da tela.
+  - **Dashboard de Coordenadas & Teleportes Avançados:** `9` formatos de coordenadas ao vivo (cm, metros, rotação, área/VW, câmera, raycast 3D e snippet `Interact`) com botão **Copiar** (fallback `execCommand` CEF), **Teleporte por Coordenadas** (`/tpcoords`, input/colagem rápida JSON e unidade em metros) e **Teleporte por Marcação no Mapa** (`/tpmap` via `hmp-blips.waypoints` + fallback `Blips.waypoint()`).
+  - **Gestão de Jogadores, Inspec & Revive:** Lista filtrável de jogadores online com **Ir até** (`/tpto`), **Trazer até mim** (`/tpme`), **Inspecionar Inventário** (`/inspec`: itens customizados `hmp-inventory`, nativos `hmp_inventory_native`, Galeões e varinha), **Reviver Jogador** e **Reviver Todos** com restauração completa de necessidades (`/reviver <id|all>` + evento `viccs:needs:restoreAll`).
+- **Verificação:** `49/49` testes aprovados em `node --test` (`viccs-admin`, `viccs-ui`, `viccs-core`, `viccs-characters`, `viccs-sorting`), `40/40` `.js` aprovados no `node --check` e `45/45` arquivos `.json` válidos.
+
+---
+
+## [0.4.1] — 2026-11-28
+
+### Dump SQL para VPS (HeidiSQL) & Sincronização Completa dos Repositórios
+- **Banco de Dados VPS (`server/.agent/banco-de-dados/`):**
+  - Gerado e validado via importação limpa em schema temporário o dump [`viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql) (`42` tabelas completas, `25` migrations registradas em `hmp_schema_migrations`, `utf8mb4_unicode_ci`, sem `DROP DATABASE` e sem `DEFINER`).
+- **Git, Cortex `.agent/` & Higiene:**
+  - Adicionado `/server.zip` ao `.gitignore` para impedir envio acidental de pacotes/binários locais.
+  - Realizado full commit & push na raiz (`9b319bf` -> `VICCS_ACCIO.git` `origin/main`) e atualização automática do subtree web (`f4ad0f5` -> `accio_rp_website.git` `website/main`).
+  - Sincronizados integralmente `.agent/overview/PROJECT_STATUS.md`, `.agent/memory/active_task.md`, `.agent/memory/todos.md`, `.agent/context/database_schema.md`, `.agent/implementation-plans/master-plan.md`, `.agent/implementation-plans/phase-2-core-resources-plan.md`, `README.md` e `server/README.md` com o estado validado da Fase 2 (`42/42` testes `node --test`, `34/34` `.js` em `node --check`, `42/42` JSONs válidos, `npx tsc --noEmit` limpo em `website/` e `server/.agent/logs/9.log`).
+
+---
+
 ## [0.4.0] — 2026-11-28
 
 ### Webhooks Temáticos, Sincronia de Status, Seleção Canônica de Casa & Responsividade Web

@@ -16,6 +16,8 @@ const {
     evaluateEyeTarget,
     selectMagicEyeTarget,
     buildPlayerBookPayload,
+    buildHudPayload,
+    normalizeEquipmentRequest,
 } = require('./service');
 
 const RESOURCE_NAME = 'viccs-ui';
@@ -38,6 +40,7 @@ try {
 const eyeRateLimiter = Hmp.rateLimit.create({ limit: 8, windowMs: 1000 });
 const eyeScanLimiter = Hmp.rateLimit.create({ limit: 12, windowMs: 1000 });
 const bookRateLimiter = Hmp.rateLimit.create({ limit: 6, windowMs: 1000 });
+const equipmentRateLimiter = Hmp.rateLimit.create({ limit: 2, windowMs: 1000 });
 const activeAudioHandles = new Map();
 const eyeTargetProviders = new Map();
 const bookPageProviders = new Map();
@@ -687,6 +690,102 @@ Events.onClient('viccs:ui:book:closed', (player) => {
     }
 });
 
+async function emitHudMeta(playerOrId) {
+    if (config.featureToggles?.enabled === false || config.featureToggles?.hudEnabled === false) return;
+    const player = resolveOnlinePlayer(playerOrId);
+    if (!player || typeof player.emit !== 'function' || player.connected === false) return;
+
+    const snapshot = ViccsCore.ecosystem?.getPlayerBookSnapshot
+        ? await ViccsCore.ecosystem.getPlayerBookSnapshot(player).catch(() => null)
+        : null;
+    const char = snapshot?.character || {};
+    const onb = snapshot?.onboarding || {};
+    const res = snapshot?.resources || {};
+
+    const payload = buildHudPayload({
+        hasCharacter: Boolean(onb.hasCharacter),
+        house: char.house || snapshot?.house || config.theme?.defaultHouse,
+        houseLabel: char.houseLabel || 'Hogwarts',
+        yearLabel: char.academicYearLabel || '1º Ano',
+        name: char.name || player.nickname || 'Bruxo',
+        galleons: res.galleons ?? null,
+    });
+
+    player.emit('viccs:ui:hud:meta', JSON.stringify(payload));
+}
+
+async function handleEquipmentApply(player, rawPayload) {
+    if (!player || player.connected === false) return;
+    if (!equipmentRateLimiter.allow(player.id)) {
+        audioCue(player, 'denied', 1.2);
+        player.emit('viccs:ui:equipment:result', JSON.stringify({
+            ok: false,
+            reason: 'Aguarde um instante antes de trocar outro equipamento.',
+        }));
+        return;
+    }
+
+    let parsed = {};
+    try {
+        parsed = typeof rawPayload === 'string' ? JSON.parse(rawPayload || '{}') : (rawPayload || {});
+    } catch (_) {
+        return;
+    }
+
+    const req = normalizeEquipmentRequest(parsed);
+    if (!req) {
+        audioCue(player, 'denied', 1.2);
+        player.emit('viccs:ui:equipment:result', JSON.stringify({
+            ok: false,
+            reason: 'Solicitação de equipamento inválida.',
+        }));
+        return;
+    }
+
+    const done = (ok, extra = {}) => {
+        audioCue(player, ok ? 'uiConfirm' : 'denied', 1.2);
+        player.emit('viccs:ui:equipment:result', JSON.stringify({ ok, ...req, ...extra }));
+        if (ok) refreshBookForPlayerOrId(player);
+    };
+
+    try {
+        if (req.kind === 'wand') {
+            if (!player.wand || typeof player.wand.setStyle !== 'function') {
+                return done(false, { reason: 'API de varinha indisponível.' });
+            }
+            const ret = player.wand.setStyle(req.style, (err) => {
+                done(!err, err ? { reason: String(err?.message || err) } : {});
+            });
+            if (ret && typeof ret.then === 'function') {
+                await ret;
+                done(true);
+            }
+            return;
+        }
+
+        if (!player.gear || typeof player.gear.apply !== 'function') {
+            return done(false, { reason: 'API de vestimentas indisponível.' });
+        }
+
+        const patch = {
+            [req.slot]: req.itemId
+                ? (req.variation ? { itemId: req.itemId, variation: req.variation } : req.itemId)
+                : null,
+        };
+        const ret = player.gear.apply(patch, (err) => {
+            done(!err, err ? { reason: String(err?.message || err) } : {});
+        });
+        if (ret && typeof ret.then === 'function') {
+            await ret;
+            done(true);
+        }
+    } catch (error) {
+        done(false, { reason: error instanceof Error ? error.message : 'Falha ao atualizar aparência.' });
+    }
+}
+
+Events.onClient('viccs:ui:equipment:apply', (player, raw) => { void handleEquipmentApply(player, raw); });
+
 Events.on('hmp:character:loaded', (payload) => {
     const player = payload?.session?.player;
     if (!player || typeof player.emit !== 'function') return;
@@ -705,15 +804,22 @@ Events.on('hmp:character:loaded', (payload) => {
         key: config.book?.key || 'escape',
         settingsKey: config.book?.settingsKey || 'f10',
     }));
+    player.emit('viccs:ui:hud:config', JSON.stringify({
+        enabled: config.featureToggles?.enabled !== false && config.featureToggles?.hudEnabled !== false,
+        pollIntervalMs: Number(config.hud?.pollIntervalMs) || 900,
+    }));
+    void emitHudMeta(player);
 });
 
 Events.on('hmp:houses:changed', (payload) => {
     if (payload?.player) {
         emitPlayerHouseTheme(payload.player, payload.membership?.house || null);
         refreshBookForPlayerOrId(payload.player);
+        void emitHudMeta(payload.player);
     }
 });
 
+Events.on('hmp:banking:changed', (payload) => { void emitHudMeta(payload?.player || payload?.playerId); });
 Events.on('hmp:progression:changed', (payload) => refreshBookForPlayerOrId(payload?.player || payload?.playerId));
 Events.on('hmp:spells:granted', (payload) => refreshBookForPlayerOrId(payload?.player));
 Events.on('hmp:spells:revoked', (payload) => refreshBookForPlayerOrId(payload?.player));
@@ -727,10 +833,14 @@ Events.on('viccs:sorting:completed', (payload) => {
         emitPlayerHouseTheme(player, payload.primaryHouse);
     }
     refreshBookForPlayerOrId(player || payload?.playerId);
+    void emitHudMeta(player || payload?.playerId);
 });
 Events.on('viccs:sorting:paused', (payload) => refreshBookForPlayerOrId(payload?.playerId));
 Events.on('viccs:sorting:closed', (payload) => refreshBookForPlayerOrId(payload?.playerId));
-Events.on('viccs:characters:profileUpdated', (payload) => refreshBookForPlayerOrId(payload?.playerId));
+Events.on('viccs:characters:profileUpdated', (payload) => {
+    refreshBookForPlayerOrId(payload?.playerId);
+    void emitHudMeta(payload?.playerId);
+});
 Events.on('viccs:characters:robesUpdated', (payload) => refreshBookForPlayerOrId(payload?.playerId));
 Events.on('viccs:auth:linked', (payload) => refreshBookForPlayerOrId(payload?.playerId));
 

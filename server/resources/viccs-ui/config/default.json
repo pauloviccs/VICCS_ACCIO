@@ -10,7 +10,11 @@
     "magicEyeEnabled": true,
     "playerBookEnabled": true,
     "disableNativePauseMenu": true,
+    "hudEnabled": true,
     "fadeEnabled": true
+  },
+  "hud": {
+    "pollIntervalMs": 900
   },
   "theme": {
     "defaultHouse": "gryffindor"

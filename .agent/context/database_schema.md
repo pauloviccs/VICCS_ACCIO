@@ -22,18 +22,18 @@ Gerenciadas por `hmp_schema_migrations` sem importação manual de DDL:
 - **Progressão, Mundo & Emotes (`hmp-progression`, `hmp-loot`, `hmp-worldstate`, `hmp-emotes`):** `hmp_progression_profiles`, `hmp_progression_talents`, `hmp_progression_rewards`, `hmp_progression_floo_flames`, `hmp_progression_field_guides`, `hmp_loot_takes`, `hmp_world_state`, `hmp_emote_aliases`
 - **Administração (`hmp-admin`):** `hmp_admin_warnings`, `hmp_admin_bans`, `hmp_admin_audit`
 
-#### Tabelas VICCS Fase 2 Ativas (5 tabelas via `MySQL.migrate`)
+#### Tabelas VICCS Fase 2 Ativas (5 tabelas via `MySQL.migrate` — total de `42` tabelas e `25` migrations em `hmp_schema_migrations`)
 
-Criadas automaticamente pelos resources autorais no boot do servidor:
+Criadas automaticamente pelos resources autorais no boot do servidor (e consolidadas no dump de produção/VPS [`server/.agent/banco-de-dados/viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql)):
 
-- **`viccs-core`:**
+- **`viccs-core` (1 migration):**
   - `viccs_audit` (`id`, `resource`, `action`, `actor_character_id`, `actor_name`, `target_character_id`, `reason`, `before_json`, `after_json`, `created_at`)
   - `viccs_era_state` (`id`, `era_id`, `academic_year`, `headmaster`, `term`, `updated_at`)
-- **`viccs-characters`:**
+- **`viccs-characters` (5 migrations):**
   - `viccs_character_profiles` (`character_id` PK, `supabase_application_id` UNIQUE via `idx_viccs_profiles_app_unique`, `discord_id`, `full_name`, `birth_date`, `birth_place`, `blood_status`, `dormitory` [v4], `preferred_house` [v4], `academic_year`, `patronus`, `character_backstory` [MEDIUMTEXT v4 — integral], `word_count` [v4], `house`, `secondary_house`, `hatstall`, `sorted_at`, `application_status` [v5], `application_reviewed_by` [v5], `application_reviewer_notes` [v5], `application_status_updated_at` [v5], `intro_completed`, `robes_house` [v3], `robes_applied` [v3], `created_at`, `updated_at`)
   - `viccs_character_wands` (`character_id` PK, `wood`, `core`, `length`, `flexibility`, `handle_id`, `chosen_at`, `updated_at`)
-- **`viccs-sorting`:**
-  - `viccs_sorting_sessions` (`character_id` PK, `status`, `question_ids_json`, `option_tokens_json`, `current_index`, `scores_json`, `is_hatstall`, `primary_house`, `secondary_house`, `score_diff`, `started_at`, `completed_at`, `updated_at`)
+- **`viccs-sorting` (2 migrations):**
+  - `viccs_sorting_sessions` (`character_id` PK, `status`, `question_ids_json`, `option_tokens_json`, `current_index`, `scores_json`, `is_hatstall`, `primary_house`, `secondary_house`, `score_diff`, `preferred_house` [v2], `suggested_house` [v2], `player_choice` [v2], `started_at`, `completed_at`, `updated_at`)
 
 #### Tabelas VICCS Custom (Fases 3–4 — A criar)
 
@@ -123,13 +123,15 @@ CREATE TABLE public.character_applications (
 -- idx_character_applications_status (status)
 -- idx_character_applications_created_at (created_at DESC)
 
--- 2. Configurações Globais & Realtime (Cronômetro Apple, Fases)
+-- 2. Configurações Globais & Realtime (Cronômetro Apple, Manifesto do Launcher, Fases)
 CREATE TABLE public.accio_settings (
     key TEXT PRIMARY KEY,
     value JSONB NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
 );
--- Chaves padrão: 'countdown_timer' (target_date, days, hours, minutes, seconds)
+-- Chaves padrão:
+-- • 'countdown_timer' (target_date, days, hours, minutes, seconds)
+-- • 'launcher_manifest' (schemaVersion, launcher v0.0.1.a, servers, clientRuntime ArcaneMP 1.15.1, curseforgeMods #1520949, resources)
 
 -- 3. Controle de Acesso Baseado em Cargos (RBAC)
 CREATE TABLE public.user_roles (
@@ -165,7 +167,9 @@ CREATE TABLE public.server_link_codes (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 -- RLS ativado sem políticas para anon/authenticated (acesso exclusivo via service_role).
--- RPC autenticada: public.issue_server_link_code(p_application_id UUID DEFAULT NULL, p_force_new BOOLEAN DEFAULT false) (SECURITY DEFINER, 30 min de validade, reutiliza código ativo enquanto restar >5 min).
+-- RPCs autenticadas (SECURITY DEFINER):
+-- • public.issue_server_link_code(p_application_id UUID DEFAULT NULL, p_force_new BOOLEAN DEFAULT false) (30 min de validade)
+-- • public.issue_server_join_ticket(p_application_id UUID DEFAULT NULL) (5 min de validade, emite ticket único SHA-256 para o Accio RP Launcher Click-n-Play)
 ```
 
 #### Storage Buckets (Supabase Storage)

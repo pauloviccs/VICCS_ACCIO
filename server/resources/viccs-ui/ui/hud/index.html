@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-house-theme="gryffindor">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VICCS Accio — HUD</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+    <div id="hud-root" class="hud-root hidden" aria-hidden="true">
+        <div class="hud-vitals" id="hud-vitals">
+            <div class="hud-crest-wrap">
+                <img id="hud-crest" class="hud-crest" src="fw://resources/viccs-ui/ui/assets/emblemas/gryffindor.png" alt="" />
+            </div>
+            <div class="hud-bars">
+                <div class="hud-name-line">
+                    <span id="hud-name" class="hud-name">Bruxo</span>
+                    <span id="hud-house-year" class="hud-sub">Grifinória • 1º Ano</span>
+                </div>
+                <div id="hud-health-track" class="hud-bar-track hidden">
+                    <div id="hud-health-fill" class="hud-bar-fill"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="hud-corner-card">
+            <div class="hud-corner-row">
+                <span class="hud-tag" id="hud-wand-state">Varinha Guardada</span>
+                <span class="hud-dot">•</span>
+                <span class="hud-tag" id="hud-galleons">0 Galeões</span>
+            </div>
+            <div class="hud-keys-line">
+                <span><kbd class="keycap">ALT</kbd> Olho</span>
+                <span><kbd class="keycap">ESC</kbd> Livro</span>
+                <span id="hud-inv-hint"><kbd class="keycap">I</kbd> Baú</span>
+                <span><kbd class="keycap">F10</kbd> Nativo</span>
+            </div>
+        </div>
+    </div>
+
+    <script src="../ornaments.js"></script>
+    <script src="./app.js"></script>
+</body>
+</html>
+

@@ -1,0 +1,386 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-sans: "Source Sans 3", ui-sans-serif, system-ui, sans-serif;
+    --font-display: "Marcellus", Georgia, serif;
+    --font-crimson: "Crimson Pro", Georgia, serif;
+    --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+
+    --color-base: #090e17;
+    --color-surface: #0a0f19;
+    --color-surface-elevated: #0d1422;
+    --color-ink: #ece7da;
+    --color-muted: #b6bbc5;
+    --color-subtle: #8b93a1;
+    --color-gold: #c9b07a;
+    --color-gold-bright: #ead6a6;
+    --color-gold-deep: #9c7f4a;
+
+    --hair: rgba(201, 176, 122, 0.32);
+    --hair-soft: rgba(201, 176, 122, 0.14);
+    --bevel: polygon(12px 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0 50%);
+    --ease-arcane: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-sheet: cubic-bezier(0.16, 1, 0.3, 1);
+
+    --house-primary: #b5675e;
+    --house-secondary: #5b1009;
+    --house-accent: #ead6a6;
+    --house-accent-secondary: #ffc34f;
+    --house-accent-bright: #ece7da;
+    --house-glow: rgba(201, 176, 122, 0.34);
+    --house-bg-deep: #090e17;
+    --house-bg-radial: #1c1318;
+    --house-card-bg: rgba(10, 15, 25, 0.92);
+    --house-border: rgba(201, 176, 122, 0.34);
+    --house-border-strong: rgba(234, 214, 166, 0.6);
+    --house-grad-start: #f6ead0;
+    --house-grad-mid: #dcc28d;
+    --house-grad-end: #b39257;
+    --house-btn-start: #efdcab;
+    --house-btn-mid: #cdae6a;
+    --house-btn-end: #a8874c;
+    --house-btn-text: #17130b;
+  }
+
+  [data-house-theme="gryffindor"] {
+    --house-primary: #b5675e;
+    --house-secondary: #5b1009;
+    --house-accent: #ead6a6;
+    --house-accent-secondary: #ffc34f;
+    --house-accent-bright: #ece7da;
+    --house-glow: rgba(201, 176, 122, 0.34);
+    --house-bg-deep: #090e17;
+    --house-bg-radial: #1c1318;
+    --house-card-bg: rgba(10, 15, 25, 0.92);
+    --house-border: rgba(201, 176, 122, 0.34);
+    --house-border-strong: rgba(234, 214, 166, 0.6);
+    --house-grad-start: #f6ead0;
+    --house-grad-mid: #dcc28d;
+    --house-grad-end: #b39257;
+    --house-btn-start: #efdcab;
+    --house-btn-mid: #cdae6a;
+    --house-btn-end: #a8874c;
+    --house-btn-text: #17130b;
+  }
+
+  [data-house-theme="slytherin"] {
+    --house-primary: #6e9e81;
+    --house-secondary: #123524;
+    --house-accent: #9fd3b4;
+    --house-accent-secondary: #6e9e81;
+    --house-accent-bright: #e6f2ec;
+    --house-glow: rgba(110, 158, 129, 0.34);
+    --house-bg-deep: #080f14;
+    --house-bg-radial: #0e1e1c;
+    --house-card-bg: rgba(9, 17, 20, 0.92);
+    --house-border: rgba(110, 158, 129, 0.36);
+    --house-border-strong: rgba(159, 211, 180, 0.6);
+    --house-grad-start: #e6f2ec;
+    --house-grad-mid: #9fd3b4;
+    --house-grad-end: #6e9e81;
+    --house-btn-start: #d7efe0;
+    --house-btn-mid: #8ec1a2;
+    --house-btn-end: #5d8d70;
+    --house-btn-text: #091510;
+  }
+
+  [data-house-theme="ravenclaw"] {
+    --house-primary: #7e98bd;
+    --house-secondary: #112442;
+    --house-accent: #b6cbe8;
+    --house-accent-secondary: #c9b07a;
+    --house-accent-bright: #e8eef7;
+    --house-glow: rgba(126, 152, 189, 0.35);
+    --house-bg-deep: #070d18;
+    --house-bg-radial: #101c33;
+    --house-card-bg: rgba(10, 16, 29, 0.92);
+    --house-border: rgba(126, 152, 189, 0.36);
+    --house-border-strong: rgba(182, 203, 232, 0.6);
+    --house-grad-start: #edf3fc;
+    --house-grad-mid: #b6cbe8;
+    --house-grad-end: #7e98bd;
+    --house-btn-start: #dbe7f8;
+    --house-btn-mid: #9cb4d6;
+    --house-btn-end: #6d86aa;
+    --house-btn-text: #081222;
+  }
+
+  [data-house-theme="hufflepuff"] {
+    --house-primary: #c7ac63;
+    --house-secondary: #2e2410;
+    --house-accent: #ead6a6;
+    --house-accent-secondary: #ffc34f;
+    --house-accent-bright: #f7f1de;
+    --house-glow: rgba(199, 172, 99, 0.35);
+    --house-bg-deep: #0c0d12;
+    --house-bg-radial: #1f1b12;
+    --house-card-bg: rgba(15, 16, 22, 0.92);
+    --house-border: rgba(199, 172, 99, 0.36);
+    --house-border-strong: rgba(234, 214, 166, 0.62);
+    --house-grad-start: #f9efd2;
+    --house-grad-mid: #e0c378;
+    --house-grad-end: #b79647;
+    --house-btn-start: #f2dfb0;
+    --house-btn-mid: #d7b665;
+    --house-btn-end: #aa893f;
+    --house-btn-text: #171308;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background: radial-gradient(circle at 75% 20%, var(--house-bg-radial) 0%, var(--house-bg-deep) 65%);
+    color: var(--color-ink);
+    user-select: none;
+    transition: background 0.6s var(--ease-arcane);
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-crimson {
+  font-family: var(--font-crimson);
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Moldura Dupla ArcaneMP */
+.frame {
+  isolation: isolate;
+  position: relative;
+  border: 1px solid var(--house-border);
+  background: var(--house-card-bg);
+  transition:
+    border-color 0.32s var(--ease-arcane),
+    box-shadow 0.32s var(--ease-arcane),
+    transform 0.32s var(--ease-arcane);
+}
+
+.frame::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border: 1px solid var(--hair-soft);
+  pointer-events: none;
+}
+
+.frame-interactive:hover {
+  border-color: var(--house-border-strong);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 22px var(--house-glow);
+  transform: translateY(-2px);
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--house-accent);
+}
+
+.eyebrow::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--house-accent);
+  transform: rotate(45deg);
+  flex-shrink: 0;
+}
+
+.title-metallic {
+  background: linear-gradient(180deg, var(--house-grad-start) 0%, var(--house-grad-mid) 52%, var(--house-grad-end) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Botao Hexagonal Chanfrado (--bevel) */
+.btn-bevel-primary {
+  position: relative;
+  overflow: hidden;
+  clip-path: var(--bevel);
+  background: linear-gradient(180deg, var(--house-btn-start) 0%, var(--house-btn-mid) 55%, var(--house-btn-end) 100%);
+  color: var(--house-btn-text);
+  font-family: var(--font-display);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  transition: transform 0.25s var(--ease-arcane), filter 0.25s var(--ease-arcane), box-shadow 0.25s var(--ease-arcane);
+}
+
+.btn-bevel-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.45) 50%, transparent 80%);
+  transform: translateX(-130%);
+  transition: transform 0.65s var(--ease-arcane);
+  pointer-events: none;
+}
+
+.btn-bevel-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-2px) scale(1.015);
+}
+
+.btn-bevel-primary:hover:not(:disabled)::after {
+  transform: translateX(130%);
+}
+
+.btn-bevel-primary:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+}
+
+.btn-bevel-secondary {
+  position: relative;
+  overflow: hidden;
+  clip-path: var(--bevel);
+  background: rgba(13, 20, 34, 0.9);
+  border: 1px solid var(--house-border);
+  color: var(--color-ink);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  transition: transform 0.24s var(--ease-arcane), border-color 0.24s var(--ease-arcane), background-color 0.24s var(--ease-arcane);
+}
+
+.btn-bevel-secondary:hover:not(:disabled) {
+  background: rgba(22, 33, 54, 0.96);
+  border-color: var(--house-border-strong);
+  transform: translateY(-1.5px);
+}
+
+.btn-bevel-secondary:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* Animacoes Magicas */
+@keyframes splashEmblemReveal {
+  0% {
+    opacity: 0;
+    transform: scale(0.84) translateY(14px);
+    filter: blur(8px);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.02) translateY(0);
+    filter: blur(0px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    filter: blur(0px);
+  }
+}
+
+@keyframes titleGlintSweep {
+  0% {
+    transform: translateX(-130%) skewX(-18deg);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateX(220%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes cardStaggerIn {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes livePulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.35);
+    opacity: 0.55;
+  }
+}
+
+@keyframes shimmerFlow {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(200%);
+  }
+}
+
+@keyframes mistDrift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-18px, 10px, 0) scale(1.06);
+  }
+}
+
+.animate-splash-emblem {
+  animation: splashEmblemReveal 0.9s var(--ease-sheet) both;
+}
+
+.animate-title-glint {
+  animation: titleGlintSweep 1.3s var(--ease-arcane) 0.35s both;
+}
+
+.animate-stagger-in {
+  animation: cardStaggerIn 0.45s var(--ease-sheet) both;
+}
+
+.animate-live-dot {
+  animation: livePulse 2s ease-in-out infinite;
+}
+
+.animate-shimmer {
+  animation: shimmerFlow 1.6s linear infinite;
+}
+
+.animate-mist {
+  animation: mistDrift 14s ease-in-out infinite;
+}
+
+/* Scrollbar elegante */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(9, 14, 23, 0.8);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(201, 176, 122, 0.35);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(234, 214, 166, 0.6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+

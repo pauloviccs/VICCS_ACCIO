@@ -15,6 +15,10 @@ pnpm-lock.yaml
 dist/
 build/
 bin/
+*.tsbuildinfo
+launcher/src-tauri/target/
+launcher/src-tauri/gen/
+launcher/dist-assets/
 *.exe
 *.dll
 *.pdb
@@ -39,7 +43,7 @@ temp/
 *.tmp
 
 # Servidor Arcane MP (binários proprietários, pacotes third-party, cache e credenciais locais)
-client/
+/client/
 server/client/
 server/ArcaneMPServer.exe
 server/HogwartsMPServer.exe

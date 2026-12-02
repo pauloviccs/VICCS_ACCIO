@@ -85,6 +85,38 @@ let avatarFraming = 'body';
 let avatarYaw = 14;
 let avatarSurround = '#090e17';
 let avatarPollTimer = null;
+const bookHiddenHudGroups = new Set();
+
+function setBookHudHidden(hidden) {
+    if (typeof Hud === 'undefined') return;
+    if (hidden) {
+        let groups = [];
+        try {
+            if (typeof Hud.groups === 'function') {
+                const detected = Hud.groups();
+                if (Array.isArray(detected) && detected.length) groups = detected;
+            }
+        } catch (_) {}
+        if (!groups.length) groups = ['minimap', 'status', 'spellbar', 'reticle', 'quests', 'chat'];
+        for (const grp of groups) {
+            const key = String(grp || '').trim();
+            if (!key || bookHiddenHudGroups.has(key)) continue;
+            try {
+                if (typeof Hud.hideGroup === 'function') {
+                    Hud.hideGroup(key);
+                    bookHiddenHudGroups.add(key);
+                }
+            } catch (_) {}
+        }
+        return;
+    }
+    for (const key of Array.from(bookHiddenHudGroups)) {
+        bookHiddenHudGroups.delete(key);
+        try {
+            if (typeof Hud.showGroup === 'function') Hud.showGroup(key);
+        } catch (_) {}
+    }
+}
 
 function notifyClient(message, tone = 'inform', title = null) {
     const text = String(message || '').trim();
@@ -152,7 +184,12 @@ function startAvatarPoll() {
             if (avatarViewId >= 0) Web.emit(avatarViewId, 'viccs:avatar:state', payload);
             if (avatarOwner) Events.emit(`viccs:ui:avatar:state:${avatarOwner}`, payload);
         } catch (_) {}
-    }, 220);
+    }, 140);
+}
+
+function safeAvatarHexColor(input, fallback = '#090e17') {
+    const raw = String(input || '').trim();
+    return /^#[0-9a-f]{6}$/i.test(raw) ? raw : fallback;
 }
 
 function claimAvatarPreview(owner, viewId, opts = {}) {
@@ -160,8 +197,8 @@ function claimAvatarPreview(owner, viewId, opts = {}) {
     avatarOwner = String(owner || 'default');
     avatarViewId = Number.isInteger(viewId) && viewId >= 0 ? viewId : -1;
     avatarFraming = String(opts.framing || 'body');
-    avatarYaw = Number.isFinite(Number(opts.yaw)) ? Number(opts.yaw) : 14;
-    avatarSurround = String(opts.surround || '#090e17');
+    avatarYaw = Number.isFinite(Number(opts.yaw)) ? Number(opts.yaw) : -15;
+    avatarSurround = safeAvatarHexColor(opts.surround, '#090e17');
 
     try {
         if (typeof LocalPlayer !== 'undefined' && typeof LocalPlayer.emotePreview === 'function') {
@@ -170,9 +207,16 @@ function claimAvatarPreview(owner, viewId, opts = {}) {
     } catch (_) {}
 
     if (avatarViewId < 0 || typeof AvatarPreview === 'undefined' || typeof AvatarPreview.create !== 'function') {
-        Events.emit(`viccs:ui:avatar:state:${avatarOwner}`, { owner: avatarOwner, ok: false, ready: false, status: 'Indisponível neste cliente' });
+        Events.emit(`viccs:ui:avatar:state:${avatarOwner}`, { owner: avatarOwner, ok: false, ready: false, visible: false, status: 'Indisponível neste cliente' });
         return 0;
     }
+
+    const backdropOption = opts.backdrop === 'none'
+        ? 'none'
+        : {
+            match: opts.backdrop?.match !== false,
+            color: safeAvatarHexColor(opts.backdrop?.color || avatarSurround, '#090e17'),
+        };
 
     try {
         avatarPreviewId = AvatarPreview.create({
@@ -181,23 +225,41 @@ function claimAvatarPreview(owner, viewId, opts = {}) {
                 view: avatarViewId,
                 rect: { x: 0, y: 0, w: 0, h: 0, visible: false },
             },
-            backdrop: {
-                match: true,
-                color: avatarSurround,
-                gradient: 'radial',
-            },
+            backdrop: backdropOption,
             camera: {
                 framing: avatarFraming,
                 yaw: avatarYaw,
             },
             light: {
                 rig: 'studio',
-                scale: 1,
+                scale: 0.9,
+            },
+            world: {
+                scale: 0.22,
+                depth: 20,
+                margin: 10,
             },
         }) || 0;
-        if (avatarPreviewId > 0) startAvatarPoll();
-    } catch (_) {
+        if (avatarPreviewId > 0) {
+            if (typeof AvatarPreview.state === 'function') {
+                const st = AvatarPreview.state(avatarPreviewId) || {};
+                const payload = { owner: avatarOwner, ...st };
+                Web.emit(avatarViewId, 'viccs:avatar:state', payload);
+                Events.emit(`viccs:ui:avatar:state:${avatarOwner}`, payload);
+            }
+            startAvatarPoll();
+        } else if (typeof AvatarPreview.state === 'function') {
+            const failState = AvatarPreview.state(0) || {};
+            const failStatus = String(failState.status || 'AvatarPreview.create recusado');
+            console.warn(`[viccs-ui] AvatarPreview.create retornou 0 para '${avatarOwner}': ${failStatus}`);
+            const failPayload = { owner: avatarOwner, ok: false, ready: false, visible: false, status: failStatus };
+            if (avatarViewId >= 0) Web.emit(avatarViewId, 'viccs:avatar:state', failPayload);
+            Events.emit(`viccs:ui:avatar:state:${avatarOwner}`, failPayload);
+        }
+    } catch (err) {
         avatarPreviewId = 0;
+        const errMsg = err instanceof Error ? err.message : String(err || 'erro desconhecido');
+        console.warn(`[viccs-ui] Erro em AvatarPreview.create (${avatarOwner}): ${errMsg}`);
     }
     return avatarPreviewId;
 }
@@ -226,9 +288,12 @@ function updateAvatarPreview(owner, patch = {}) {
     }
 
     try {
-        AvatarPreview.update(avatarPreviewId, payload);
+        const updated = AvatarPreview.update(avatarPreviewId, payload);
         if (typeof AvatarPreview.state === 'function') {
             const st = AvatarPreview.state(avatarPreviewId) || {};
+            if (updated === false && st.status) {
+                console.warn(`[viccs-ui] AvatarPreview.update recusado (${avatarOwner}): ${st.status}`);
+            }
             const statePayload = { owner: avatarOwner, ...st };
             if (avatarViewId >= 0) Web.emit(avatarViewId, 'viccs:avatar:state', statePayload);
             if (avatarOwner) Events.emit(`viccs:ui:avatar:state:${avatarOwner}`, statePayload);
@@ -732,6 +797,7 @@ function openBookOverlay(data) {
     clearBookPendingTimer();
     if (!bookOpen) {
         bookLease = Hmp.input.controls.acquire({ resource: 'viccs-ui', id: 'player-book' });
+        setBookHudHidden(true);
         Web.showView(bookView);
         Web.focusView(bookView);
         bookOpen = true;
@@ -752,6 +818,7 @@ function closeBookOverlay(notifyServer = false) {
         bookOpen = false;
         bookLease?.release();
         bookLease = null;
+        setBookHudHidden(false);
         pushHudUpdate();
         if (notifyServer) {
             Events.emitServer('viccs:ui:book:closed', '{}');
@@ -1035,6 +1102,7 @@ Events.on('resourceStop', (name) => {
         closeParchment();
         closeEyeOverlay();
         closeBookOverlay(false);
+        setBookHudHidden(false);
         if (parchmentView >= 0) Web.destroyView(parchmentView);
         if (fadeView >= 0) Web.destroyView(fadeView);
         if (eyeView >= 0) Web.destroyView(eyeView);

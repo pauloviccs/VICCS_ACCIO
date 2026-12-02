@@ -1,14 +1,15 @@
 # Active Task — VICCS Accio RP
 
 ## Estado Atual
-- Nenhuma tarefa de implementação em andamento (sessão concluída com o **Accio RP Launcher `v0.0.1.a`**, correções pós-teste de runtime/teleporte F4 e guia completo em [`launcher/.agent/updating/GUIA_ATUALIZACAO_E_SINCRONIA.md`](../../launcher/.agent/updating/GUIA_ATUALIZACAO_E_SINCRONIA.md), devidamente registrados no `changelog.md`).
-- **Baseline Verificada (`2026-11-30`):**
-  - `node --test server/resources/viccs-*/test/service.test.js`: `56/56` passando (`0` falhas).
-  - `cargo test` (`launcher/src-tauri`): `6/6` passando (`0` falhas).
-  - `launcher/` (`npm run build` + `npm run tauri:build`): `accio-rp-launcher.exe` (`18.249.216` bytes) e `Accio RP Launcher_0.0.1_x64-setup.exe` (`8.056.023` bytes) compilados com êxito.
-  - `website/` (`npx tsc --noEmit`): `0` erros.
-  - **Supabase Cloud (`ACCIO_Rp`):** `public.accio_settings.launcher_manifest` (`v0.0.1.a`, server `0.4.5`, mod `#1520949`) e RPC `issue_server_join_ticket` ativos e verificados via REST.
+
+- Nenhuma tarefa de implementação em andamento (**Sincronização Bidirecional de Exclusão de Personagens**, **Atualização ArcaneMP `1.16.1`**, **Polimentos de UI/Book ESC `AvatarPreview`** e **Accio RP Launcher `v0.0.4.a`** concluídos, testados e registrados).
+- **Baseline Verificada (`2026-12-01`):**
+  - **Servidor (`node --test`):** `73/73` testes passando em `server/resources/viccs-*/test/service.test.js`.
+  - **Launcher (`v0.0.4.a`):** `9/9` testes passando em `cargo test` (`launcher/src-tauri`), `npm --prefix launcher run build` (`3.21s`), instalador [`Accio.RP.Launcher_0.0.4_x64-setup.exe`](launcher/dist-assets/launcher/Accio.RP.Launcher_0.0.4_x64-setup.exe) (`8.087.882` bytes, SHA-256 `0fb709e96b421595669e431ab520abd6bfd689369a0e5dae081c56598557da1d`) e filtro estrito exibindo apenas personagens aprovados e não deletados.
+  - **Website (`website/`):** sincronizado via `git subtree push` no repositório `accio_rp_website.git` (commit `4f1703d`).
+  - **Supabase (`ACCIO_Rp`):** migration `character_delete_sync_20261201` aplicada (`deleted_at`, `deleted_by`, `deleted_reason`, `last_game_character_id` + RPCs `soft_delete_character_application` e `mark_character_application_deleted_by_server`) e `public.accio_settings.launcher_manifest` atualizado para `v0.0.4.a` + `ArcaneMP 1.16.1`.
 
 ## Próxima Ação
-1. Atualizar na VPS (`45.146.81.41:27016`) o `server.json` (`"mods": ["1520949"]` como array de strings) e os resources `viccs-characters`, `viccs-admin` e `viccs-ui`, reiniciar o servidor e retestar o teleporte F4 do **Beco Diagonal** conectado via **Accio RP Launcher (`v0.0.1.a`)**.
-2. Quando solicitado, realizar commit/push consolidado no monorepo (`VICCS_ACCIO.git`) + `accio_rp_website.git`, publicar a Release `launcher-v0.0.1.a` no GitHub com o instalador NSIS e iniciar a **Fase 3** (`viccs-houses` expandido, `viccs-spells`, `viccs-inventory`, `viccs-economy`, `viccs-combat`, `viccs-classes`, `viccs-quests`).
+
+1. Subir na VPS (`45.146.81.41`): `Accio.RP.Launcher_0.0.4_x64-setup.exe` + `launcher/manifest.json` para a rota HTTP `27080`, executar [`viccs_accio_hogwartsmp_character_delete_sync_20261201.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_character_delete_sync_20261201.sql) no MariaDB e atualizar os resources `viccs-characters` e `viccs-sorting`.
+2. Corrigir os avisos apontados no log da VPS (`hmp-pvp` em `viccs-admin/package.json`, política de `hmp-loot.json` / job `pippins` e `package-secret`), fazer push da branch `main` no `origin` e iniciar a **Fase 3**.

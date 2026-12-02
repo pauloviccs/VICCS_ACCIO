@@ -17,12 +17,45 @@ let ready = false;
 let focused = false;
 let lease = null;
 let pendingOpen = null;
+let sheetPendingTimer = null;
 
 let linkView = -1;
 let linkReady = false;
 let linkFocused = false;
 let linkLease = null;
 let pendingLink = null;
+const sheetHiddenHudGroups = new Set();
+
+function setSheetHudHidden(hidden) {
+    if (typeof Hud === 'undefined') return;
+    if (hidden) {
+        let groups = [];
+        try {
+            if (typeof Hud.groups === 'function') {
+                const detected = Hud.groups();
+                if (Array.isArray(detected) && detected.length) groups = detected;
+            }
+        } catch (_) {}
+        if (!groups.length) groups = ['minimap', 'status', 'spellbar', 'reticle', 'quests', 'chat'];
+        for (const grp of groups) {
+            const key = String(grp || '').trim();
+            if (!key || sheetHiddenHudGroups.has(key)) continue;
+            try {
+                if (typeof Hud.hideGroup === 'function') {
+                    Hud.hideGroup(key);
+                    sheetHiddenHudGroups.add(key);
+                }
+            } catch (_) {}
+        }
+        return;
+    }
+    for (const key of Array.from(sheetHiddenHudGroups)) {
+        sheetHiddenHudGroups.delete(key);
+        try {
+            if (typeof Hud.showGroup === 'function') Hud.showGroup(key);
+        } catch (_) {}
+    }
+}
 
 function parseJsonSafe(raw, fallback = {}) {
     if (raw && typeof raw === 'object') return raw;
@@ -34,13 +67,21 @@ function parseJsonSafe(raw, fallback = {}) {
     }
 }
 
+function clearSheetPendingTimer() {
+    if (sheetPendingTimer) {
+        clearTimeout(sheetPendingTimer);
+        sheetPendingTimer = null;
+    }
+}
+
 function ensureSheetView() {
     if (view >= 0) return true;
-    view = Web.createView(VIEW_URL, { visible: false, focus: false, zIndex: 210 });
+    view = Web.createView(VIEW_URL, { visible: false, focus: false, zIndex: 225 });
     if (view < 0) return false;
 
     Web.on(view, 'ready', () => {
         ready = true;
+        clearSheetPendingTimer();
         if (pendingOpen) {
             const p = pendingOpen;
             pendingOpen = null;
@@ -99,20 +140,42 @@ function ensureSheetView() {
 }
 
 function openSheet(data) {
-    if (!ensureSheetView() || !ready) {
-        pendingOpen = data;
+    if (!ensureSheetView()) {
+        try {
+            const hmpUi = Imports.get('hmp-ui');
+            hmpUi?.notify?.({
+                title: 'Ficha Indisponível',
+                description: 'Não foi possível criar a interface da Ficha & Varinha.',
+                tone: 'error',
+            });
+        } catch (_) {}
         return;
     }
     if (!focused) {
         lease = Hmp.input.controls.acquire(SHEET_OWNER);
+        setSheetHudHidden(true);
         Web.showView(view);
         Web.focusView(view);
         focused = true;
     }
+    if (!ready) {
+        pendingOpen = data || {};
+        clearSheetPendingTimer();
+        sheetPendingTimer = setTimeout(() => {
+            sheetPendingTimer = null;
+            if (!ready && pendingOpen) {
+                console.warn('[viccs-characters] sheet view ready timeout; liberando controles');
+                closeSheet();
+            }
+        }, 3500);
+        return;
+    }
+    clearSheetPendingTimer();
     Web.emit(view, 'viccs:characters:sheet:open', data || {});
 }
 
 function closeSheet() {
+    clearSheetPendingTimer();
     pendingOpen = null;
     try { Events.emit('viccs:ui:avatar:release', { owner: 'characters-sheet' }); } catch (_) {}
     if (view >= 0) {
@@ -121,6 +184,7 @@ function closeSheet() {
     }
     if (focused) {
         focused = false;
+        setSheetHudHidden(false);
         lease?.release();
         lease = null;
     }
@@ -230,6 +294,10 @@ Events.on('viccs:characters:creator:policy', (raw) => {
 
 Events.on('viccs:characters:creator:codeResult', (raw) => {
     Events.emit('viccs:creator:codeResult', parseJsonSafe(raw, {}));
+});
+
+Events.on('worldReady', () => {
+    ensureSheetView();
 });
 
 Events.on('resourceStop', (name) => {

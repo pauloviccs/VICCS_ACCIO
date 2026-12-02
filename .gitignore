@@ -19,6 +19,7 @@ bin/
 launcher/src-tauri/target/
 launcher/src-tauri/gen/
 launcher/dist-assets/
+launcher/dist-assets.zip
 *.exe
 *.dll
 *.pdb

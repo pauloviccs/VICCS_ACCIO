@@ -32,58 +32,62 @@
             </header>
 
             <div class="book-layout">
-                <aside class="book-identity-col" aria-label="Modelo e Identidade do Bruxo">
+                <aside class="book-avatar-col" aria-label="Modelo e Identidade do Bruxo">
                     <div class="book-avatar-wrap">
                         <div id="book-avatar-host" class="book-avatar-host"></div>
                     </div>
-
-                    <div class="identity-summary frame" data-frame>
-                        <div class="summary-headline">
-                            <span class="eyebrow" id="summary-house-badge">CASA</span>
-                            <span class="summary-pill" id="summary-status-pill">Sincronizado</span>
-                        </div>
-                        <div class="summary-kv-grid" id="summary-kv-grid"></div>
-                        <div class="summary-quick-links">
-                            <button type="button" id="btn-quick-inventory" class="btn-primary btn-full">
-                                Baú &amp; Equipamento 3D
-                            </button>
-                            <div class="summary-sub-row">
-                                <button type="button" id="btn-quick-sheet" class="btn-secondary btn-sm">Ficha &amp; Varinha</button>
-                                <button type="button" id="btn-quick-emotes" class="btn-secondary btn-sm">Emotes</button>
-                            </div>
-                        </div>
-                    </div>
                 </aside>
 
-                <section class="book-main frame" data-frame aria-live="polite">
-                    <div class="page-head">
-                        <div>
-                            <div class="eyebrow" id="page-eyebrow">ÍNDICE ARCANO</div>
-                            <h2 class="title page-title" id="page-title">Guia do Bruxo</h2>
+                <div class="book-right-col">
+                    <div class="identity-summary frame" data-frame>
+                        <div class="summary-meta-band">
+                            <div class="summary-headline">
+                                <span class="eyebrow" id="summary-house-badge">CASA</span>
+                                <span class="summary-pill" id="summary-status-pill">Sincronizado</span>
+                            </div>
+                            <div class="summary-kv-grid" id="summary-kv-grid"></div>
                         </div>
-                        <span id="page-badge" class="page-badge hidden"></span>
+                        <div class="summary-quick-links">
+                            <button type="button" id="btn-quick-inventory" class="btn-primary btn-sm">
+                                Baú &amp; Equipamento 3D
+                            </button>
+                            <button type="button" id="btn-quick-sheet" class="btn-secondary btn-sm">Ficha &amp; Varinha</button>
+                            <button type="button" id="btn-quick-emotes" class="btn-secondary btn-sm">Emotes</button>
+                        </div>
                     </div>
 
-                    <svg class="divider" viewBox="0 0 240 14" aria-hidden="true">
-                        <path d="M100 7H0M140 7h100" />
-                        <path fill="currentColor" opacity=".6" d="M104 7l4-4 4 4-4 4zM128 7l4-4 4 4-4 4z" />
-                        <path d="M120 1l6 6-6 6-6-6z" />
-                    </svg>
+                    <section class="book-main frame" data-frame aria-live="polite">
+                        <div class="book-main-scroll">
+                            <div class="page-head">
+                                <div>
+                                    <div class="eyebrow" id="page-eyebrow">ÍNDICE ARCANO</div>
+                                    <h2 class="title page-title" id="page-title">Guia do Bruxo</h2>
+                                </div>
+                                <span id="page-badge" class="page-badge hidden"></span>
+                            </div>
 
-                    <p id="page-status" class="page-status"></p>
-                    <div id="page-missing" class="missing-banner hidden"></div>
+                            <svg class="divider" viewBox="0 0 240 14" aria-hidden="true">
+                                <path d="M100 7H0M140 7h100" />
+                                <path fill="currentColor" opacity=".6" d="M104 7l4-4 4 4-4 4zM128 7l4-4 4 4-4 4z" />
+                                <path d="M120 1l6 6-6 6-6-6z" />
+                            </svg>
 
-                    <div id="hub-grid-view" class="hub-grid-view">
-                        <div id="diamond-grid" class="diamond-grid"></div>
-                    </div>
+                            <p id="page-status" class="page-status"></p>
+                            <div id="page-missing" class="missing-banner hidden"></div>
 
-                    <div id="detail-page-view" class="detail-page-view hidden">
-                        <div id="page-stats" class="stats-grid"></div>
-                        <div id="page-standings" class="standings-box hidden"></div>
-                        <div id="page-tags" class="tags-wrap hidden"></div>
-                        <div id="page-actions" class="page-actions"></div>
-                    </div>
-                </section>
+                            <div id="hub-grid-view" class="hub-grid-view">
+                                <div id="diamond-grid" class="diamond-grid"></div>
+                            </div>
+
+                            <div id="detail-page-view" class="detail-page-view hidden">
+                                <div id="page-stats" class="stats-grid"></div>
+                                <div id="page-standings" class="standings-box hidden"></div>
+                                <div id="page-tags" class="tags-wrap hidden"></div>
+                                <div id="page-actions" class="page-actions"></div>
+                            </div>
+                        </div>
+                    </section>
+                </div>
             </div>
 
             <footer class="book-footer frame">

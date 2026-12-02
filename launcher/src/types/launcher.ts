@@ -30,9 +30,13 @@ export interface CharacterApplication {
   wand_flexibility: string;
   wand_handle: string;
   patronus?: string;
-  status?: 'pending' | 'approved' | 'rejected' | 'revision_requested';
+  status?: 'pending' | 'approved' | 'rejected' | 'revision_requested' | 'deleted';
   reviewer_notes?: string;
   game_character_id?: number | null;
+  last_game_character_id?: number | null;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
+  deleted_reason?: string | null;
 }
 
 export interface LauncherSettings {
@@ -199,5 +203,21 @@ export interface JoinTicketResult {
   application_id: string | null;
   application_status: string | null;
   nickname: string;
+}
+
+export interface LogOverview {
+  logsDir: string;
+  sessionLogPath: string;
+  sessionLogName: string;
+  fileCount: number;
+  entryCount: number;
+}
+
+export interface LogExportResult {
+  filePath: string;
+  fileName: string;
+  logsDir: string;
+  lineCount: number;
+  content: string;
 }
 

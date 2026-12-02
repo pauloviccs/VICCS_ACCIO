@@ -167,7 +167,7 @@ export const HomeStage: React.FC<HomeStageProps> = ({
             </p>
             <p className="text-xs text-[#b6bbc5]">
               Inclui Beco Diagonal & Travessa do Tranco (<span className="font-mono">#1520949</span>), runtime ArcaneMP{' '}
-              <span className="font-mono">{manifest?.clientRuntime.arcanempVersion || '1.15.1'}</span> e{' '}
+              <span className="font-mono">{manifest?.clientRuntime.arcanempVersion || '1.16.1'}</span> e{' '}
               <span className="font-mono">{syncReport?.resourceCount || 35}</span> resources ativos.
             </p>
           </div>

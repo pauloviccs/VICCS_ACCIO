@@ -528,6 +528,23 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, confi
         return true;
     }
 
+    async function handleCharacterDeletedCleanup(rawCharacterId) {
+        const characterId = Number(rawCharacterId || 0);
+        if (!Number.isSafeInteger(characterId) || characterId <= 0) return false;
+        pausedCharacterIds.delete(characterId);
+        if (activeDeliberations.has(characterId)) {
+            clearTimeout(activeDeliberations.get(characterId));
+            activeDeliberations.delete(characterId);
+        }
+        try {
+            await database.deleteSession(characterId);
+            return true;
+        } catch (error) {
+            logger.warn(`Erro ao limpar sessão de seleção do personagem #${characterId}: ${error instanceof Error ? error.message : String(error)}`);
+            return false;
+        }
+    }
+
     function registerEvents() {
         events.on('playerFastTravelComplete', (ftPlayer, requestId, status) => {
             if (!ftPlayer) return;
@@ -711,6 +728,14 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, confi
                     activeDeliberations.delete(character.id);
                 }
             }
+        });
+
+        events.on('hmp:character:deleted', (payload) => {
+            void handleCharacterDeletedCleanup(payload?.character?.id);
+        });
+
+        events.on('viccs:characters:deleted', (payload) => {
+            void handleCharacterDeletedCleanup(payload?.characterId);
         });
     }
 

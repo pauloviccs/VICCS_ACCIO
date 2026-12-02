@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Home, Layers, Settings } from 'lucide-react';
 import {
   CharacterApplication,
@@ -7,6 +7,8 @@ import {
   LauncherManifest,
   LauncherSettings,
   LauncherUpdateCheck,
+  LogExportResult,
+  LogOverview,
   ServerEndpointSpec,
   ServerProbeResult,
   SyncInspectionReport,
@@ -21,6 +23,7 @@ import {
   fetchUserRole,
   getUserApplications,
   issueServerJoinTicket,
+  subscribeToUserApplications,
   supabase,
 } from './lib/supabase';
 import { tauriBridge } from './lib/tauriBridge';
@@ -35,6 +38,16 @@ import { SettingsStage } from './components/SettingsStage';
 
 type ActiveTab = 'home' | 'mods' | 'settings';
 
+function formatAppError(err: unknown, fallback: string): string {
+  if (typeof err === 'string' && err.trim()) return err.trim();
+  if (err instanceof Error && err.message.trim()) return err.message.trim();
+  if (err && typeof err === 'object' && 'message' in err) {
+    const msg = String((err as { message?: unknown }).message || '').trim();
+    if (msg) return msg;
+  }
+  return fallback;
+}
+
 export const App: React.FC = () => {
   const [showSplash, setShowSplash] = useState(true);
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
@@ -48,6 +61,7 @@ export const App: React.FC = () => {
   const [syncReport, setSyncReport] = useState<SyncInspectionReport | null>(null);
   const [syncProgress, setSyncProgress] = useState<SyncProgressEvent | null>(null);
   const [updateInfo, setUpdateInfo] = useState<LauncherUpdateCheck | null>(null);
+  const [logsOverview, setLogsOverview] = useState<LogOverview | null>(null);
   const [isBooting, setIsBooting] = useState(true);
   const [isRefreshingEnv, setIsRefreshingEnv] = useState(false);
   const [authInitialized, setAuthInitialized] = useState(false);
@@ -65,9 +79,24 @@ export const App: React.FC = () => {
   const [updatingApp, setUpdatingApp] = useState(false);
   const [bannerNotice, setBannerNotice] = useState<{ tone: 'error' | 'info' | 'success'; text: string } | null>(null);
 
+  const approvedApplications = useMemo(
+    () => applications.filter((a) => a.status === 'approved' && !a.deleted_at),
+    [applications]
+  );
+
+  const deletedApplications = useMemo(
+    () => applications.filter((a) => a.status === 'deleted' || Boolean(a.deleted_at)),
+    [applications]
+  );
+
+  const nonApprovedApplications = useMemo(
+    () => applications.filter((a) => a.status !== 'approved' && a.status !== 'deleted' && !a.deleted_at),
+    [applications]
+  );
+
   const activeApp = useMemo(
-    () => applications.find((a) => a.id === selectedAppId) || applications[0] || null,
-    [applications, selectedAppId]
+    () => approvedApplications.find((a) => a.id === selectedAppId) || approvedApplications[0] || null,
+    [approvedApplications, selectedAppId]
   );
 
   const serverList = useMemo<ServerEndpointSpec[]>(() => {
@@ -91,6 +120,31 @@ export const App: React.FC = () => {
     soundFx.setEnabled(settings?.soundEnabled !== false);
   }, [settings?.soundEnabled]);
 
+  const refreshUserApplications = useCallback(async (discordId: string) => {
+    const apps = await getUserApplications(discordId);
+    const playableApps = apps.filter((a) => a.status === 'approved' && !a.deleted_at);
+    setApplications((prev) => {
+      const prevPlayableIds = new Set(
+        prev.filter((a) => a.status === 'approved' && !a.deleted_at).map((a) => a.id).filter(Boolean)
+      );
+      const newlyDeleted = apps.find(
+        (a) => a.id && prevPlayableIds.has(a.id) && (a.status === 'deleted' || Boolean(a.deleted_at))
+      );
+      if (newlyDeleted) {
+        setBannerNotice({
+          tone: 'info',
+          text: `${newlyDeleted.first_name} ${newlyDeleted.last_name} foi deletado e removido da lista de seleção.`,
+        });
+      }
+      return apps;
+    });
+    setSelectedAppId((prev) => {
+      if (prev && playableApps.some((a) => a.id === prev)) return prev;
+      return playableApps[0]?.id || null;
+    });
+    return apps;
+  }, []);
+
   const hydrateAccountData = useCallback(async (sessionUser: Parameters<typeof extractDiscordUser>[0]) => {
     const discordUser = extractDiscordUser(sessionUser);
     setUser(discordUser);
@@ -98,12 +152,45 @@ export const App: React.FC = () => {
       fetchUserRole(discordUser.id, discordUser.username, discordUser.avatar),
       getUserApplications(discordUser.id),
     ]);
+    const playableApps = apps.filter((a) => a.status === 'approved' && !a.deleted_at);
     setUserRole(role);
     setApplications(apps);
-    if (apps.length > 0 && apps[0].id) {
-      setSelectedAppId((prev) => prev || apps[0].id || null);
-    }
+    setSelectedAppId((prev) => {
+      if (prev && playableApps.some((a) => a.id === prev)) return prev;
+      return playableApps[0]?.id || null;
+    });
   }, []);
+
+  const prevGameRunningRef = useRef<boolean>(false);
+
+  // Ao encerrar o jogo in-game, ressincroniza fichas imediatamente (captura exclusao feita dentro do jogo)
+  useEffect(() => {
+    const running = Boolean(diagnostics?.gameRunning);
+    if (prevGameRunningRef.current && !running && user?.id) {
+      void refreshUserApplications(user.id);
+    }
+    prevGameRunningRef.current = running;
+  }, [diagnostics?.gameRunning, refreshUserApplications, user?.id]);
+
+  // Sincronizacao Realtime + polling de seguranca + foco da janela
+  useEffect(() => {
+    if (!user?.id) return;
+    const unsub = subscribeToUserApplications(user.id, () => {
+      void refreshUserApplications(user.id);
+    });
+    const handleFocusRefresh = () => {
+      void refreshUserApplications(user.id);
+    };
+    const pollTimer = window.setInterval(() => {
+      void refreshUserApplications(user.id);
+    }, 20000);
+    window.addEventListener('focus', handleFocusRefresh);
+    return () => {
+      unsub();
+      window.clearInterval(pollTimer);
+      window.removeEventListener('focus', handleFocusRefresh);
+    };
+  }, [refreshUserApplications, user?.id]);
 
   const refreshLauncherEnvironment = useCallback(async (manifestUrlOverride?: string) => {
     setIsRefreshingEnv(true);
@@ -128,15 +215,19 @@ export const App: React.FC = () => {
         null;
 
       const targetManifestUrl = manifestUrlOverride ?? loadedSettings.manifestUrl;
-      const [report, upd, probe] = await Promise.all([
+      const [report, upd, probe, logsInfo] = await Promise.all([
         tauriBridge.inspectModsAndRuntime(targetManifestUrl),
         tauriBridge.checkLauncherUpdate(targetManifestUrl),
         targetServer ? tauriBridge.checkServerStatus(targetServer) : Promise.resolve(null),
+        tauriBridge.getLogsOverview().catch(() => null),
       ]);
       setSyncReport(report);
       setUpdateInfo(upd);
       if (probe) {
         setServerProbe(probe);
+      }
+      if (logsInfo) {
+        setLogsOverview(logsInfo);
       }
     } finally {
       setIsRefreshingEnv(false);
@@ -187,7 +278,9 @@ export const App: React.FC = () => {
         setAuthError(null);
         soundFx.playSparkle();
       } catch (err) {
-        setAuthError(err instanceof Error ? err.message : 'Falha na autenticacao Discord.');
+        const msg = formatAppError(err, 'Falha na autenticacao Discord.');
+        void tauriBridge.logFrontendEvent('ERROR', 'AUTH', msg);
+        setAuthError(msg);
       } finally {
         setAuthLoading(false);
       }
@@ -338,7 +431,9 @@ export const App: React.FC = () => {
       const oauthUrl = await buildDiscordOAuthUrl(redirectUrl);
       await tauriBridge.openExternalUrl(oauthUrl);
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Nao foi possivel iniciar o login via Discord.');
+      const msg = formatAppError(err, 'Nao foi possivel iniciar o login via Discord.');
+      void tauriBridge.logFrontendEvent('ERROR', 'AUTH', msg);
+      setAuthError(msg);
       setAuthLoading(false);
     }
   };
@@ -374,9 +469,12 @@ export const App: React.FC = () => {
       setBannerNotice({ tone: 'success', text: 'Mods e cliente sincronizados com sucesso.' });
       return updated;
     } catch (err) {
+      const msg = formatAppError(err, 'Falha durante a sincronizacao.');
+      void tauriBridge.logFrontendEvent('ERROR', 'SYNC', msg);
+      void tauriBridge.getLogsOverview().then(setLogsOverview).catch(() => undefined);
       setBannerNotice({
         tone: 'error',
-        text: err instanceof Error ? err.message : 'Falha durante a sincronizacao.',
+        text: msg,
       });
       return null;
     } finally {
@@ -387,6 +485,13 @@ export const App: React.FC = () => {
 
   const handlePlayNow = async () => {
     if (!user || !activeServer || !systemReadiness.allSystemsOnline || diagnostics?.gameRunning) return;
+    if (!activeApp || activeApp.status !== 'approved' || activeApp.deleted_at) {
+      setBannerNotice({
+        tone: 'error',
+        text: 'Nenhum personagem aprovado e ativo disponível para seleção. Crie ou aguarde aprovação no Portal Web.',
+      });
+      return;
+    }
     setIsLaunching(true);
     setBannerNotice(null);
     try {
@@ -414,9 +519,12 @@ export const App: React.FC = () => {
       const diag = await tauriBridge.getDiagnostics();
       setDiagnostics(diag);
     } catch (err) {
+      const msg = formatAppError(err, 'Falha ao iniciar o jogo.');
+      void tauriBridge.logFrontendEvent('ERROR', 'LAUNCH', msg);
+      void tauriBridge.getLogsOverview().then(setLogsOverview).catch(() => undefined);
       setBannerNotice({
         tone: 'error',
-        text: err instanceof Error ? err.message : 'Falha ao iniciar o jogo.',
+        text: msg,
       });
     } finally {
       setIsLaunching(false);
@@ -429,9 +537,11 @@ export const App: React.FC = () => {
     try {
       await tauriBridge.installLauncherUpdate(updateInfo.downloadUrl, updateInfo.sha256);
     } catch (err) {
+      const msg = formatAppError(err, 'Nao foi possivel baixar a atualizacao.');
+      void tauriBridge.logFrontendEvent('ERROR', 'UPDATE', msg);
       setBannerNotice({
         tone: 'error',
-        text: err instanceof Error ? err.message : 'Nao foi possivel baixar a atualizacao.',
+        text: msg,
       });
       setUpdatingApp(false);
     }
@@ -441,6 +551,7 @@ export const App: React.FC = () => {
     if (!systemReadiness.allSystemsOnline || diagnostics?.gameRunning || isSyncing) return;
     try {
       const removed = await tauriBridge.clearResourceCache();
+      void tauriBridge.logFrontendEvent('INFO', 'CACHE', `Limpeza .fwpak concluida (${removed} pasta(s)).`);
       setBannerNotice({
         tone: 'info',
         text:
@@ -449,24 +560,47 @@ export const App: React.FC = () => {
             : 'Nenhum cache local pendente para remoção.',
       });
     } catch (err) {
+      const msg = formatAppError(err, 'Erro ao limpar cache.');
+      void tauriBridge.logFrontendEvent('ERROR', 'CACHE', msg);
       setBannerNotice({
         tone: 'error',
-        text: err instanceof Error ? err.message : 'Erro ao limpar cache.',
+        text: msg,
       });
     }
+  };
+
+  const handleExportLog = async (): Promise<LogExportResult> => {
+    const summaryLines = [
+      `allSystemsOnline=${systemReadiness.allSystemsOnline}`,
+      `booting=${systemReadiness.booting} | supabaseOnline=${systemReadiness.supabaseOnline} | manifestReady=${systemReadiness.manifestReady} | serverOnline=${systemReadiness.serverOnline}`,
+      `pendingReasons=${systemReadiness.pendingReasons.join(', ') || 'nenhuma'}`,
+      `authUser=${user ? `${user.global_name || user.username} (${userRole || 'user'})` : 'desconectado'}`,
+      `ultimoAvisoUI=${bannerNotice?.text || 'nenhum'}`,
+    ];
+    const result = await tauriBridge.exportDiagnosticLog(settings?.manifestUrl, summaryLines.join('\n'));
+    const nextOverview = await tauriBridge.getLogsOverview().catch(() => null);
+    if (nextOverview) {
+      setLogsOverview(nextOverview);
+    }
+    setBannerNotice({
+      tone: 'success',
+      text: `Log salvo: ${result.fileName}`,
+    });
+    return result;
   };
 
   return (
     <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[#090e17] text-[#ece7da]">
       {showSplash && (
         <OpeningSplash
+          displayVersion={updateInfo?.currentVersion || '0.0.4.a'}
           reducedMotion={Boolean(settings?.reducedMotion)}
           onComplete={() => setShowSplash(false)}
         />
       )}
 
       <TitleBar
-        displayVersion={manifest?.launcher.displayVersion || '0.0.1.a'}
+        displayVersion={updateInfo?.currentVersion || '0.0.4.a'}
         serverProbe={serverProbe}
         serverLabel={activeServer?.label || 'Accio RP'}
         updateInfo={updateInfo}
@@ -481,7 +615,9 @@ export const App: React.FC = () => {
           userRole={userRole}
           authLoading={authLoading}
           authError={authError}
-          applications={applications}
+          applications={approvedApplications}
+          deletedApplicationsCount={deletedApplications.length}
+          pendingApplicationsCount={nonApprovedApplications.length}
           selectedApplicationId={selectedAppId}
           onSelectApplication={setSelectedAppId}
           onLoginDiscord={handleLoginDiscord}
@@ -587,12 +723,15 @@ export const App: React.FC = () => {
                 settings={settings}
                 diagnostics={diagnostics}
                 updateInfo={updateInfo}
+                logsOverview={logsOverview}
                 allSystemsOnline={systemReadiness.allSystemsOnline}
                 isRefreshing={isRefreshingEnv}
                 updatingApp={updatingApp}
                 onSaveSettings={handleSaveSettings}
                 onCheckUpdate={() => void refreshLauncherEnvironment(settings?.manifestUrl)}
                 onInstallUpdate={() => void handleApplyUpdate()}
+                onExportLog={handleExportLog}
+                onOpenFolder={(p) => void tauriBridge.openFolder(p)}
               />
             )}
           </div>

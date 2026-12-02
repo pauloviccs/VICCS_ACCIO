@@ -3,11 +3,16 @@ import { ArcaneDivider, ArcaneFrame } from './ArcaneOrnaments';
 import { soundFx } from '../lib/sound';
 
 interface OpeningSplashProps {
+  displayVersion: string;
   onComplete: () => void;
   reducedMotion: boolean;
 }
 
-export const OpeningSplash: React.FC<OpeningSplashProps> = ({ onComplete, reducedMotion }) => {
+export const OpeningSplash: React.FC<OpeningSplashProps> = ({
+  displayVersion,
+  onComplete,
+  reducedMotion,
+}) => {
   const [exiting, setExiting] = useState(false);
 
   useEffect(() => {
@@ -60,7 +65,7 @@ export const OpeningSplash: React.FC<OpeningSplashProps> = ({ onComplete, reduce
         <ArcaneDivider className="my-4" />
 
         <p className="font-mono text-xs tracking-[0.2em] text-[#b6bbc5]">
-          VERSÃO 0.0.1.a · PREPARANDO O EXPRESSO DE HOGWARTS
+          VERSÃO {displayVersion.toUpperCase()} · PREPARANDO O EXPRESSO DE HOGWARTS
         </p>
 
         <button

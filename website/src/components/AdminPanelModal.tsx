@@ -2,12 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { 
   X, Shield, Clock, 
   Search, RefreshCw, BookOpen, Check, Ban, UserCheck, Lock, FileDown,
-  Crown, Scale, Wand2, User
+  Crown, Scale, Wand2, User, Trash2
 } from 'lucide-react';
 import { CharacterApplication, UserRole, UserRoleRecord } from '../types';
 import { 
   getAllApplications, 
   updateApplicationStatus, 
+  deleteCharacterApplication,
   getAllUserRoles, 
   updateUserRole,
   subscribeToAllApplications
@@ -41,6 +42,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [selectedApp, setSelectedApp] = useState<CharacterApplication | null>(null);
   const [reviewerNotes, setReviewerNotes] = useState('');
   const [isUpdating, setIsUpdating] = useState(false);
+  const [confirmDeleteAdmin, setConfirmDeleteAdmin] = useState(false);
+  const [deleteErrorAdmin, setDeleteErrorAdmin] = useState<string | null>(null);
 
   // Estado de Cargos
   const [rolesList, setRolesList] = useState<UserRoleRecord[]>([]);
@@ -103,6 +106,42 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     }
   };
 
+  const handleDeleteSelected = async () => {
+    if (!selectedApp?.id) return;
+    setIsUpdating(true);
+    setDeleteErrorAdmin(null);
+    try {
+      soundManager.playClick();
+      const result = await deleteCharacterApplication(
+        selectedApp.id,
+        reviewerNotes?.trim() || 'Deletado pela equipe ministerial'
+      );
+      soundManager.playSparkle();
+      setApplications((prev) =>
+        prev.map((app) =>
+          app.id === selectedApp.id
+            ? {
+                ...app,
+                status: 'deleted',
+                deleted_at: result.deleted_at || new Date().toISOString(),
+                deleted_by: result.deleted_by || 'Gabinete Ministerial',
+                deleted_reason: reviewerNotes?.trim() || 'Deletado pela equipe ministerial',
+                last_game_character_id: result.last_game_character_id ?? app.game_character_id ?? app.last_game_character_id ?? null,
+                game_character_id: null,
+              }
+            : app
+        )
+      );
+      setConfirmDeleteAdmin(false);
+      setSelectedApp(null);
+      setReviewerNotes('');
+    } catch (err) {
+      setDeleteErrorAdmin(err instanceof Error ? err.message : 'Falha ao deletar personagem.');
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
   const handleRoleChange = async (discordId: string, newRole: UserRole) => {
     setRoleUpdatingId(discordId);
     soundManager.playClick();
@@ -151,20 +190,24 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   // Filtros de Inscrições
   const filteredApps = applications.filter((app) => {
     const ticketLabel = formatTicketNumber(app);
+    const isDeleted = app.status === 'deleted' || Boolean(app.deleted_at);
+    const effectiveStatus = isDeleted ? 'deleted' : (app.status || 'pending');
     const matchesSearch =
       `${app.first_name} ${app.last_name} ${app.discord_username} ${ticketLabel}`
         .toLowerCase()
         .includes(searchTerm.toLowerCase());
     const matchesHouse = selectedHouse === 'all' || resolveEffectiveHouse(app).houseKey === selectedHouse;
-    const matchesStatus = selectedStatus === 'all' || app.status === selectedStatus;
+    const matchesStatus = selectedStatus === 'all' || effectiveStatus === selectedStatus;
     return matchesSearch && matchesHouse && matchesStatus;
   });
 
-  const totalCount = applications.length;
-  const approvedCount = applications.filter((a) => a.status === 'approved').length;
-  const pendingCount = applications.filter((a) => a.status === 'pending' || !a.status).length;
-  const rejectedCount = applications.filter((a) => a.status === 'rejected').length;
-  const totalWords = applications.reduce((acc, a) => acc + (a.word_count || 0), 0);
+  const activeApps = applications.filter((a) => a.status !== 'deleted' && !a.deleted_at);
+  const totalCount = activeApps.length;
+  const approvedCount = activeApps.filter((a) => a.status === 'approved').length;
+  const pendingCount = activeApps.filter((a) => a.status === 'pending' || !a.status).length;
+  const rejectedCount = activeApps.filter((a) => a.status === 'rejected').length;
+  const deletedCount = applications.length - activeApps.length;
+  const totalWords = activeApps.reduce((acc, a) => acc + (a.word_count || 0), 0);
 
   // Filtro de Cargos
   const filteredRoles = rolesList.filter((r) =>
@@ -297,8 +340,11 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 <span className="font-mono text-xl font-bold text-[var(--house-accent)]">{pendingCount}</span>
               </div>
               <div className="bg-[#090e17] border border-[#b5675e]/40 p-3">
-                <span className="text-[11px] text-[#b5675e] block mb-0.5">Rejeitados</span>
-                <span className="font-mono text-xl font-bold text-[#b5675e]">{rejectedCount}</span>
+                <span className="text-[11px] text-[#b5675e] block mb-0.5">Rejeitados / Deletados</span>
+                <span className="font-mono text-xl font-bold text-[#b5675e]">
+                  {rejectedCount}
+                  <span className="text-xs font-normal text-[#8b93a1] ml-1.5">/ {deletedCount} del.</span>
+                </span>
               </div>
               <div className="bg-[#090e17] border border-[var(--hair-soft)] p-3 col-span-2 sm:col-span-1">
                 <span className="text-[11px] text-[#8b93a1] block mb-0.5">Palavras Totais</span>
@@ -340,6 +386,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 <option value="pending">Pendente</option>
                 <option value="approved">Aprovado</option>
                 <option value="rejected">Rejeitado</option>
+                <option value="deleted">Deletado</option>
               </select>
             </div>
 
@@ -369,14 +416,17 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     filteredApps.map((app) => {
                       const { houseInfo: house, isSortedOfficial, preferredHouseInfo, differsFromPreferred } = resolveEffectiveHouse(app);
                       const regCode = formatTicketNumber(app);
-                      const appStatus = app.status || 'pending';
+                      const isDeletedRow = app.status === 'deleted' || Boolean(app.deleted_at);
+                      const appStatus = isDeletedRow ? 'deleted' : (app.status || 'pending');
 
                       return (
-                        <tr key={app.id || app.discord_id} className="hover:bg-white/[0.02] transition">
+                        <tr key={app.id || app.discord_id} className={`hover:bg-white/[0.02] transition ${isDeletedRow ? 'opacity-65' : ''}`}>
                           <td className="py-3 px-3 font-mono font-bold text-gold-gradient">
                             {regCode}
                             {app.game_character_id ? (
                               <span className="block text-[9px] text-[#7fd29a] font-normal">ID #{app.game_character_id}</span>
+                            ) : app.last_game_character_id ? (
+                              <span className="block text-[9px] text-[#b5675e] font-normal">Ex-ID #{app.last_game_character_id}</span>
                             ) : null}
                           </td>
                           <td className="py-3 px-3">
@@ -406,6 +456,14 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                             {appStatus === 'approved' && <span className="text-[#4CAF7C] font-semibold">Aprovado</span>}
                             {appStatus === 'rejected' && <span className="text-[#CF4A4A] font-semibold">Rejeitado</span>}
                             {appStatus === 'pending' && <span className="text-[#FFC34F] font-semibold">Pendente</span>}
+                            {appStatus === 'deleted' && (
+                              <span className="text-[#F2B8B1] font-semibold block">
+                                Deletado
+                                {app.deleted_by ? (
+                                  <span className="block text-[9px] text-[#8b93a1] font-normal">por {app.deleted_by}</span>
+                                ) : null}
+                              </span>
+                            )}
                           </td>
                           <td className="py-3 px-3 text-right">
                             <div className="flex items-center justify-end space-x-1.5">
@@ -422,6 +480,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                               <button
                                 onClick={() => {
                                   soundManager.playClick();
+                                  setConfirmDeleteAdmin(false);
+                                  setDeleteErrorAdmin(null);
                                   setSelectedApp(app);
                                   setReviewerNotes(app.reviewer_notes || '');
                                 }}
@@ -576,39 +636,101 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 />
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-white/10">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    soundManager.playSparkle();
-                    await generateAndDownloadCharacterPdf(selectedApp);
-                  }}
-                  className="px-3.5 py-2 rounded-xl bg-[#210604] hover:bg-[#5B1009] border border-[#FFC34F]/40 text-[#FFF0B2] text-xs font-semibold transition flex items-center space-x-1.5 cursor-pointer"
-                  title="Baixar a Ficha Oficial do Aluno em PDF"
-                >
-                  <FileDown className="w-3.5 h-3.5 text-[#FFC34F]" />
-                  <span>Baixar Ficha em PDF</span>
-                </button>
-
-                <div className="flex items-center space-x-2">
-                  <button
-                    onClick={() => handleUpdateStatus('rejected')}
-                    disabled={isUpdating}
-                    className="px-3.5 py-2 rounded-xl bg-[#CF4A4A]/20 hover:bg-[#CF4A4A]/40 border border-[#CF4A4A]/40 text-[#CF4A4A] text-xs font-bold transition flex items-center space-x-1"
-                  >
-                    <Ban className="w-3.5 h-3.5" />
-                    <span>Rejeitar</span>
-                  </button>
-
-                  <button
-                    onClick={() => handleUpdateStatus('approved')}
-                    disabled={isUpdating}
-                    className="px-4 py-2 rounded-xl bg-[#1A6B3C] hover:bg-[#1A6B3C]/80 text-white text-xs font-bold transition flex items-center space-x-1 shadow-lg shadow-[#1A6B3C]/30"
-                  >
-                    <Check className="w-3.5 h-3.5" />
-                    <span>Aprovar Inscrição</span>
-                  </button>
+              {(selectedApp.status === 'deleted' || selectedApp.deleted_at) && (
+                <div className="p-3 rounded-xl bg-[#CF4A4A]/15 border border-[#CF4A4A]/40 text-xs text-[#F2B8B1] space-y-1">
+                  <strong className="block">Registro Deletado{selectedApp.last_game_character_id ? ` · Ex-ID #${selectedApp.last_game_character_id}` : ''}</strong>
+                  <span className="block text-[#FFF0B2]/80">
+                    {selectedApp.deleted_reason || 'Personagem removido no ecossistema.'}
+                    {selectedApp.deleted_by ? ` (${selectedApp.deleted_by})` : ''}
+                  </span>
                 </div>
+              )}
+
+              {confirmDeleteAdmin && (selectedApp.status !== 'deleted' && !selectedApp.deleted_at) && (
+                <div className="p-3 rounded-xl bg-[#3A0C0A] border border-[#CF4A4A]/60 space-y-2.5">
+                  <p className="text-xs text-[#FFF0B2]">
+                    Confirmar exclusão definitiva de <strong>{selectedApp.first_name} {selectedApp.last_name}</strong>? Esta ação deleta o personagem no Supabase, Portal, Launcher e Servidor ArcaneMP.
+                  </p>
+                  {deleteErrorAdmin && (
+                    <p className="text-xs text-[#F2B8B1] font-semibold">{deleteErrorAdmin}</p>
+                  )}
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      disabled={isUpdating}
+                      onClick={() => {
+                        setConfirmDeleteAdmin(false);
+                        setDeleteErrorAdmin(null);
+                      }}
+                      className="px-3 py-1.5 rounded-lg border border-white/15 text-xs text-[#FFF0B2]/80 hover:text-white cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isUpdating}
+                      onClick={handleDeleteSelected}
+                      className="px-3.5 py-1.5 rounded-lg bg-[#CF4A4A] hover:bg-[#B23636] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {isUpdating ? 'Deletando...' : 'Confirmar Exclusão'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      soundManager.playSparkle();
+                      await generateAndDownloadCharacterPdf(selectedApp);
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-[#210604] hover:bg-[#5B1009] border border-[#FFC34F]/40 text-[#FFF0B2] text-xs font-semibold transition flex items-center space-x-1.5 cursor-pointer"
+                    title="Baixar a Ficha Oficial do Aluno em PDF"
+                  >
+                    <FileDown className="w-3.5 h-3.5 text-[#FFC34F]" />
+                    <span>Baixar Ficha em PDF</span>
+                  </button>
+
+                  {selectedApp.status !== 'deleted' && !selectedApp.deleted_at && (
+                    <button
+                      type="button"
+                      disabled={isUpdating}
+                      onClick={() => {
+                        soundManager.playClick();
+                        setDeleteErrorAdmin(null);
+                        setConfirmDeleteAdmin((prev) => !prev);
+                      }}
+                      className="px-3 py-2 rounded-xl bg-[#3A0C0A] hover:bg-[#6A1612] border border-[#CF4A4A]/50 text-[#F2B8B1] text-xs font-semibold transition flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Deletar Personagem</span>
+                    </button>
+                  )}
+                </div>
+
+                {selectedApp.status !== 'deleted' && !selectedApp.deleted_at && (
+                  <div className="flex items-center space-x-2">
+                    <button
+                      onClick={() => handleUpdateStatus('rejected')}
+                      disabled={isUpdating}
+                      className="px-3.5 py-2 rounded-xl bg-[#CF4A4A]/20 hover:bg-[#CF4A4A]/40 border border-[#CF4A4A]/40 text-[#CF4A4A] text-xs font-bold transition flex items-center space-x-1"
+                    >
+                      <Ban className="w-3.5 h-3.5" />
+                      <span>Rejeitar</span>
+                    </button>
+
+                    <button
+                      onClick={() => handleUpdateStatus('approved')}
+                      disabled={isUpdating}
+                      className="px-4 py-2 rounded-xl bg-[#1A6B3C] hover:bg-[#1A6B3C]/80 text-white text-xs font-bold transition flex items-center space-x-1 shadow-lg shadow-[#1A6B3C]/30"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Aprovar Inscrição</span>
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>

@@ -122,10 +122,7 @@ function inspectCurseforgeMods(modIds) {
       folderName,
       requiredFile,
       downloadUrl: `${baseUrl}/mods/${folderName}.zip`,
-      fallbackUrl:
-        modId === '1520949'
-          ? 'https://edge.forgecdn.net/files/9012/969/Sil_LondonDungeon-windows.zip'
-          : '',
+      fallbackUrl: '',
       sha256,
       size,
     };

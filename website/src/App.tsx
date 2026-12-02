@@ -35,8 +35,18 @@ export const App: React.FC = () => {
   const [userRole, setUserRole] = useState<UserRole | null>(null);
   const [applications, setApplications] = useState<CharacterApplication[]>([]);
   const [selectedApplicationId, setSelectedApplicationId] = useState<string | null>(null);
+  const activeApplications = applications.filter(
+    (item) => item.status !== 'deleted' && !item.deleted_at
+  );
   const application =
-    applications.find((item) => item.id && item.id === selectedApplicationId) || applications[0] || null;
+    activeApplications.find((item) => item.id && item.id === selectedApplicationId) ||
+    activeApplications[0] ||
+    null;
+  const validationApplication =
+    applications.find((item) => item.id && item.id === selectedApplicationId) ||
+    activeApplications[0] ||
+    applications[0] ||
+    null;
   const [totalRegistered, setTotalRegistered] = useState<number>(0);
   const [targetEndDate, setTargetEndDate] = useState<string | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -168,10 +178,14 @@ export const App: React.FC = () => {
   const loadUserApplication = async (discordId: string, autoOpen = true) => {
     const list = await getUserApplications(discordId);
     setApplications(list);
+    const activeList = list.filter((a) => a.status !== 'deleted' && !a.deleted_at);
     if (list.length > 0) {
-      const preferred = list.find((a) => !a.game_character_id) || list[0];
+      const preferred =
+        activeList.find((a) => !a.game_character_id) ||
+        activeList[0] ||
+        list[0];
       setSelectedApplicationId((prev) => (prev && list.some((a) => a.id === prev) ? prev : preferred.id || null));
-      if (autoOpen) {
+      if (autoOpen && activeList.length > 0) {
         setIsValidationOpen(true);
       }
     } else {
@@ -183,6 +197,7 @@ export const App: React.FC = () => {
     if (!user?.id) return;
     const unsubscribe = subscribeToUserApplications(user.id, () => {
       void loadUserApplication(user.id, false);
+      void getTotalApplicationsCount().then((count) => setTotalRegistered(count));
     });
     return () => {
       unsubscribe();
@@ -343,10 +358,26 @@ export const App: React.FC = () => {
       <ValidationModal
         isOpen={isValidationOpen}
         onClose={() => setIsValidationOpen(false)}
-        application={application}
+        application={validationApplication}
         applications={applications}
         onSelectApplication={(appItem) => setSelectedApplicationId(appItem.id || null)}
         onCreateNewCharacter={() => setIsFormOpen(true)}
+        onApplicationDeleted={(deletedId) => {
+          setApplications((prev) =>
+            prev.map((item) =>
+              item.id === deletedId
+                ? {
+                    ...item,
+                    status: 'deleted',
+                    deleted_at: new Date().toISOString(),
+                    last_game_character_id: item.game_character_id ?? item.last_game_character_id ?? null,
+                    game_character_id: null,
+                  }
+                : item
+            )
+          );
+          void getTotalApplicationsCount().then((count) => setTotalRegistered(count));
+        }}
         onViewTicket={() => {
           setIsValidationOpen(false);
           setIsTicketOpen(true);

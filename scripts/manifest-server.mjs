@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
  * Servidor HTTP leve para hospedar na VPS (`45.146.81.41:27080`):
- * - GET /manifest.json  -> Manifesto atualizado do Accio RP Launcher
- * - GET /mods/<arquivo> -> Pacotes .zip de mods (CurseForge espelho / custom paks)
- * - GET /client/<arq>   -> Runtime ArcaneMP empacotado
- * - GET /health         -> Status rapido para o Launcher
+ * - GET /manifest.json      -> Manifesto atualizado do Accio RP Launcher
+ * - GET /launcher/<arquivo> -> Instalador do Launcher (.exe) para auto-update
+ * - GET /mods/<arquivo>     -> Pacotes .zip de mods (CurseForge espelho / custom paks)
+ * - GET /client/<arq>       -> Runtime ArcaneMP empacotado
+ * - GET /health             -> Status rapido para o Launcher
  */
 
 import http from 'node:http';
@@ -73,7 +74,11 @@ const server = http.createServer((req, res) => {
     return req.method === 'HEAD' ? res.end() : res.end(content);
   }
 
-  if (url.pathname.startsWith('/mods/') || url.pathname.startsWith('/client/')) {
+  if (
+    url.pathname.startsWith('/mods/') ||
+    url.pathname.startsWith('/client/') ||
+    url.pathname.startsWith('/launcher/')
+  ) {
     const rel = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
     const target = safeSubPath(DIST_ASSETS_DIR, rel);
     if (!target || !fs.existsSync(target) || fs.statSync(target).isDirectory()) {

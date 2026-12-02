@@ -47,8 +47,12 @@ function getAvatarController() {
     if (!avatarController && window.ViccsAvatarHole?.attach && avatarHostEl) {
         avatarController = window.ViccsAvatarHole.attach(avatarHostEl, {
             owner: 'book',
-            framing: 'body',
-            yaw: 14,
+            framing: 'full',
+            allowFramingToggle: true,
+            allowStageOverflow: true,
+            holeInset: { top: 34, right: 16, bottom: 44, left: 16 },
+            yaw: -14,
+            surround: '#090e17',
             settleMs: 120,
             hintText: 'Arraste ou A / D para girar',
         });
@@ -253,6 +257,26 @@ function getAllTabs() {
     ];
 }
 
+function formatNavTabTitle(tab) {
+    const map = {
+        character: 'Personagem',
+        classes: 'Aulas',
+        grimoire: 'Grimório',
+        admin: 'Equipe',
+        system: 'Sistema',
+    };
+    return map[tab?.id] || tab?.title || '';
+}
+
+function formatNavTabBadge(tab) {
+    const raw = String(tab?.badge || '').trim();
+    if (!raw || tab?.id === 'system' || tab?.id === 'admin') return '';
+    return raw
+        .replace(/\s*feitiço\(s\)/i, '')
+        .replace(/\s*registro\(s\)/i, '')
+        .replace(/^nível\s*/i, 'Nv ');
+}
+
 function renderNav() {
     if (!navEl) return;
     const tabs = getAllTabs();
@@ -262,12 +286,13 @@ function renderNav() {
         btn.className = `nav-tab ${tab.id === activePageId ? 'is-active' : ''}`.trim();
         btn.setAttribute('data-page-id', tab.id);
         btn.setAttribute('aria-current', tab.id === activePageId ? 'page' : 'false');
-        btn.textContent = tab.title;
+        btn.textContent = formatNavTabTitle(tab);
 
-        if (tab.badge) {
+        const compactBadge = formatNavTabBadge(tab);
+        if (compactBadge) {
             const b = document.createElement('span');
             b.className = 'nav-tab-badge';
-            b.textContent = tab.badge;
+            b.textContent = compactBadge;
             btn.appendChild(b);
         }
 
@@ -444,8 +469,8 @@ function openBook(data) {
     renderBook(data, false);
     overlay.classList.remove('hidden');
     getAvatarController()?.open({
-        house: data?.house || 'gryffindor',
-        framing: 'body',
+        house: data?.house || data?.character?.house || 'gryffindor',
+        framing: 'full',
         settleMs: 90,
         subText: 'Projeção viva do seu bruxo',
     });

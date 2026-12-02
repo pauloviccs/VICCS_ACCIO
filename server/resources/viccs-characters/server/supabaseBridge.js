@@ -53,16 +53,17 @@ function createSupabaseBridge({ config, logger }) {
     async function fetchApprovedApplication(discordId) {
         if (!isConfigured() || !discordId) return null;
         const rows = await request(
-            `character_applications?discord_id=eq.${encodeURIComponent(String(discordId))}&status=eq.approved&order=created_at.desc&limit=1`,
+            `character_applications?discord_id=eq.${encodeURIComponent(String(discordId))}&status=eq.approved&deleted_at=is.null&order=created_at.desc&limit=1`,
         );
         return Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
     }
 
-    async function fetchApplicationById(applicationId, { requireApproved = true } = {}) {
+    async function fetchApplicationById(applicationId, { requireApproved = true, includeDeleted = false } = {}) {
         if (!isConfigured() || !applicationId) return null;
         const statusFilter = requireApproved ? '&status=eq.approved' : '';
+        const deletedFilter = includeDeleted ? '' : '&deleted_at=is.null';
         const rows = await request(
-            `character_applications?id=eq.${encodeURIComponent(String(applicationId))}${statusFilter}&limit=1`,
+            `character_applications?id=eq.${encodeURIComponent(String(applicationId))}${statusFilter}${deletedFilter}&limit=1`,
         );
         return Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
     }
@@ -174,6 +175,10 @@ function createSupabaseBridge({ config, logger }) {
             'reviewed_by',
             'reviewer_notes',
             'game_character_id',
+            'last_game_character_id',
+            'deleted_at',
+            'deleted_by',
+            'deleted_reason',
             'updated_at',
         ].join(',');
         const rows = await request(
@@ -219,6 +224,52 @@ function createSupabaseBridge({ config, logger }) {
         return Array.isArray(patched) && patched.length > 0 ? patched[0] : null;
     }
 
+    async function markApplicationDeleted({
+        applicationId = null,
+        gameCharacterId = null,
+        deletedBy = 'Servidor In-Game',
+        reason = 'Personagem deletado no jogo',
+    } = {}) {
+        if (!isConfigured()) return false;
+        const cleanAppId = applicationId ? String(applicationId).trim() : null;
+        const numericCharId = Number(gameCharacterId);
+        const hasCharId = Number.isSafeInteger(numericCharId) && numericCharId > 0;
+        if (!cleanAppId && !hasCharId) return false;
+
+        const rpcResult = await callRpc('mark_character_application_deleted_by_server', {
+            p_application_id: cleanAppId,
+            p_game_character_id: hasCharId ? numericCharId : null,
+            p_deleted_by: deletedBy ? String(deletedBy).slice(0, 120) : 'Servidor In-Game',
+            p_reason: reason ? String(reason).slice(0, 500) : 'Personagem deletado no jogo',
+        });
+        if (rpcResult && typeof rpcResult === 'object') {
+            return Boolean(rpcResult.deleted);
+        }
+
+        const nowIso = new Date().toISOString();
+        const filter = cleanAppId
+            ? `id=eq.${encodeURIComponent(cleanAppId)}&deleted_at=is.null`
+            : `game_character_id=eq.${numericCharId}&deleted_at=is.null`;
+        const body = {
+            status: 'deleted',
+            deleted_at: nowIso,
+            deleted_by: deletedBy ? String(deletedBy).slice(0, 120) : 'Servidor In-Game',
+            deleted_reason: reason ? String(reason).slice(0, 500) : 'Personagem deletado no jogo',
+            game_character_id: null,
+            webhook_notified_status: 'deleted',
+            webhook_notified_at: nowIso,
+            updated_at: nowIso,
+        };
+        if (hasCharId) {
+            body.last_game_character_id = numericCharId;
+        }
+        const patched = await request(`character_applications?${filter}`, {
+            method: 'PATCH',
+            body,
+        });
+        return Array.isArray(patched) && patched.length > 0;
+    }
+
     return {
         isConfigured,
         fetchApprovedApplication,
@@ -231,6 +282,7 @@ function createSupabaseBridge({ config, logger }) {
         fetchApplicationsByIds,
         findApplicationForAdmin,
         updateApplicationStatus,
+        markApplicationDeleted,
     };
 }
 

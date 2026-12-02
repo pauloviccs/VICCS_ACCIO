@@ -412,10 +412,16 @@ function createEcosystemBridge({ core, events, safeImport, auditApi, ticketBridg
             }
             case 'sheet':
             case 'wand': {
-                const chars = getApi('viccs-characters');
+                let chars = getApi('viccs-characters');
+                if (!chars) {
+                    apis.delete('viccs-characters');
+                    missingUntil.delete('viccs-characters');
+                    chars = getApi('viccs-characters');
+                }
                 if (chars?.profiles?.openSheet) {
                     return await chars.profiles.openSheet(player, target);
                 }
+                logger.warn?.('[ecosystem] openService(sheet) indisponivel: export viccs-characters.profiles.openSheet ausente');
                 return false;
             }
             case 'link': {

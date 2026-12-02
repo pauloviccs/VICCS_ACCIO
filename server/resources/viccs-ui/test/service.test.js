@@ -566,4 +566,369 @@ test('viccs-ui F10 native menu toggle works even with controls held, frees escap
     assert.equal(activeShortcuts.has('player-book-open'), true);
 });
 
+test('viccs-ui avatar-hole marks stage ready even when ArcaneMP state omits ok flag', () => {
+    const fs = require('node:fs');
+    const vm = require('node:vm');
+    const path = require('node:path');
+
+    const attrs = {};
+    const windowListeners = new Map();
+    const createEl = () => ({
+        id: '',
+        className: '',
+        textContent: '',
+        alt: '',
+        src: '',
+        children: [],
+        style: { setProperty: () => {} },
+        classList: { add: () => {}, remove: () => {} },
+        setAttribute: (k, v) => { attrs[k] = String(v); },
+        getAttribute: (k) => attrs[k] ?? null,
+        appendChild: () => {},
+        append: () => {},
+        replaceChildren: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        getBoundingClientRect: () => ({ left: 20, top: 80, width: 280, height: 340 }),
+    });
+
+    const sandbox = {
+        console,
+        Math,
+        JSON,
+        Date,
+        setTimeout,
+        clearTimeout,
+        document: {
+            head: { appendChild: () => {} },
+            getElementById: () => null,
+            createElement: () => createEl(),
+        },
+    };
+    sandbox.window = {
+        callEvent: () => {},
+        addEventListener: (ev, fn) => windowListeners.set(ev, fn),
+        removeEventListener: () => {},
+        ViccsOrnaments: { getHouseEmblemUrl: (h) => `emblemas/${h}.png` },
+    };
+    sandbox.globalThis = sandbox.window;
+
+    const code = fs.readFileSync(path.join(__dirname, '../ui/avatar-hole.js'), 'utf8');
+    vm.runInNewContext(code, sandbox, { filename: 'viccs-ui/ui/avatar-hole.js' });
+
+    const ctrl = sandbox.window.ViccsAvatarHole.attach(createEl(), { owner: 'book', settleMs: 10 });
+    ctrl.open({ house: 'hufflepuff' });
+    ctrl.applyState({ ready: true, visible: true, hold: false });
+    assert.equal(ctrl.stage.getAttribute('data-avatar-ready'), 'true');
+});
+
+test('viccs-ui inventory maps _Basic native gear items and sealed_letter to local PNG item icons', () => {
+    const fs = require('node:fs');
+    const vm = require('node:vm');
+    const path = require('node:path');
+
+    const sentEvents = [];
+    const windowListeners = new Map();
+    const elements = new Map();
+
+    function makeEl(id = '') {
+        const classes = new Set();
+        const attrs = {};
+        const listeners = new Map();
+        const el = {
+            id,
+            className: '',
+            textContent: '',
+            src: '',
+            disabled: false,
+            children: [],
+            style: {},
+            classList: {
+                add: (...c) => c.forEach((x) => classes.add(x)),
+                remove: (...c) => c.forEach((x) => classes.delete(x)),
+                toggle: () => {},
+                contains: (c) => classes.has(c),
+            },
+            setAttribute: (k, v) => { attrs[k] = String(v); },
+            append: (...c) => el.children.push(...c),
+            appendChild: (c) => { el.children.push(c); return c; },
+            replaceChildren: (...c) => { el.children = [...c]; },
+            addEventListener: (ev, fn) => listeners.set(ev, fn),
+        };
+        if (id) elements.set(id, el);
+        return el;
+    }
+
+    const sandbox = {
+        console,
+        Math,
+        JSON,
+        Date,
+        setTimeout,
+        clearTimeout,
+        document: {
+            getElementById: (id) => elements.get(id) || makeEl(id),
+            createElement: (tag) => makeEl(tag),
+            querySelectorAll: () => [],
+        },
+        window: {
+            localStorage: { getItem: () => '[]', setItem: () => {} },
+            ViccsOrnaments: { injectFrameCorners: () => {}, applyHouseTheme: () => {}, houseEmblemUrl: () => 'x.png' },
+            ViccsAvatarHole: { attach: () => ({ open: () => {}, hide: () => {}, rotateBy: () => {}, setYaw: () => {}, syncBounds: () => {}, updateFallbackHouse: () => {} }) },
+            callEvent: (ev, raw) => sentEvents.push({ ev, payload: JSON.parse(raw || '{}') }),
+            addEventListener: (ev, fn) => windowListeners.set(ev, fn),
+        },
+    };
+
+    const code = fs.readFileSync(path.join(__dirname, '../ui/inventory/app.js'), 'utf8');
+    vm.runInNewContext(code, sandbox, { filename: 'viccs-ui/ui/inventory/app.js' });
+
+    windowListeners.get('model')?.({
+        detail: {
+            title: 'Teste',
+            usedSlots: 2,
+            weight: 0.1,
+            container: { slots: 36, maxWeight: 60 },
+            items: [
+                { source: 'custom', name: 'sealed_letter', label: 'Carta Selada', icon: 'fw://resources/hmp-inventory/icons/item.svg', amount: 1 },
+                { source: 'native', itemId: 'Head_034_Basic', label: 'Head 034 Basic', icon: 'fw://resources/hmp-inventory/dist/icons/gear.svg', amount: 1 },
+            ],
+        },
+    });
+
+    const bagChildren = elements.get('inv-tarkov-grid').children;
+    const letterImg = bagChildren[0].children.find((c) => c.className === 'cell-icon');
+    const hatImg = bagChildren[1].children.find((c) => c.className === 'cell-icon');
+
+    assert.ok(letterImg.src.endsWith('/items/carta-selada.png'));
+    assert.ok(hatImg.src.endsWith('/items/gear-head.png'));
+});
+
+test('ViccsAvatarHole honors string hold="none" from ArcaneMP AvatarPreviewState and sends valid #rrggbb surround', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+
+    const sent = [];
+    const windowListeners = new Map();
+    const makeEl = (tag) => {
+        const el = {
+            tagName: tag.toUpperCase(),
+            children: [],
+            style: { setProperty: () => {} },
+            attrs: {},
+            setAttribute(k, v) { this.attrs[k] = String(v); },
+            getAttribute(k) { return this.attrs[k]; },
+            addEventListener: () => {},
+            removeEventListener: () => {},
+            append(...args) { this.children.push(...args); },
+            appendChild(a) { this.children.push(a); },
+            replaceChildren(...args) { this.children = [...args]; },
+            getBoundingClientRect: () => ({ left: 40, top: 80, width: 280, height: 340 }),
+        };
+        return el;
+    };
+
+    const windowObj = {
+        callEvent: (ev, raw) => sent.push({ ev, payload: JSON.parse(raw || '{}') }),
+        addEventListener: (ev, fn) => windowListeners.set(ev, fn),
+        removeEventListener: () => {},
+        matchMedia: () => ({ matches: false }),
+    };
+
+    const sandbox = {
+        console,
+        Math,
+        JSON,
+        Date,
+        setTimeout,
+        clearTimeout,
+        document: {
+            head: makeEl('head'),
+            getElementById: () => null,
+            createElement: makeEl,
+        },
+        window: windowObj,
+    };
+    windowObj.window = windowObj;
+
+    const code = fs.readFileSync(path.join(__dirname, '../ui/avatar-hole.js'), 'utf8');
+    vm.runInNewContext(code, sandbox, { filename: 'viccs-ui/ui/avatar-hole.js' });
+
+    const host = makeEl('div');
+    const ctrl = windowObj.ViccsAvatarHole.attach(host, { owner: 'book', surround: 'var(--invalid-var)' });
+    ctrl.open({ house: 'hufflepuff', settleMs: 40 });
+
+    const claim = sent.find((item) => item.ev === 'avatar:claim');
+    assert.ok(claim);
+    assert.equal(claim.payload.surround, '#090e17');
+
+    // Estado oficial ArcaneMP retorna hold: "none" quando pronto (nao isolado)
+    ctrl.applyState({ ok: true, ready: true, visible: true, hold: 'none', match: { status: 'converged' } });
+    assert.equal(ctrl.stage.getAttribute('data-avatar-ready'), 'true');
+
+    ctrl.applyState({ ok: true, ready: true, visible: true, hold: 'isolate' });
+    assert.equal(ctrl.stage.getAttribute('data-avatar-ready'), 'false');
+    ctrl.hide();
+});
+
+test('Book header CSS stacks nav cleanly across full width so no tab clips', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const css = fs.readFileSync(path.join(__dirname, '../ui/book/styles.css'), 'utf8');
+    assert.match(css, /\.book-header\s*\{[^}]*grid-template-areas:\s*"brand actions"\s*"nav nav"/s);
+    assert.match(css, /\.book-nav\s*\{[^}]*flex-wrap:\s*wrap/s);
+    assert.match(css, /\.book-main\s*\{[^}]*overflow:\s*hidden/s);
+    assert.match(css, /\.book-main-scroll\s*\{[^}]*overflow-y:\s*auto/s);
+});
+
+test('ViccsAvatarHole hides framing pills in portrait-only mode and does not capture clicks on toolbar buttons', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+
+    const sent = [];
+    const makeEl = (tag) => ({
+        tagName: tag.toUpperCase(),
+        children: [],
+        listeners: {},
+        style: { setProperty: () => {} },
+        attrs: {},
+        classList: { add: () => {}, remove: () => {} },
+        setAttribute(k, v) { this.attrs[k] = String(v); },
+        getAttribute(k) { return this.attrs[k]; },
+        addEventListener(ev, fn) { this.listeners[ev] = fn; },
+        removeEventListener: () => {},
+        setPointerCapture() { throw new Error('must not capture toolbar button click'); },
+        append(...args) { this.children.push(...args); },
+        appendChild(a) { this.children.push(a); },
+        replaceChildren(...args) { this.children = [...args]; },
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 280, height: 240 }),
+    });
+
+    const windowObj = {
+        callEvent: (ev, raw) => sent.push({ ev, payload: JSON.parse(raw || '{}') }),
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        matchMedia: () => ({ matches: false }),
+    };
+
+    const sandbox = {
+        console,
+        Math,
+        JSON,
+        Date,
+        setTimeout,
+        clearTimeout,
+        document: {
+            head: makeEl('head'),
+            getElementById: () => null,
+            createElement: makeEl,
+        },
+        window: windowObj,
+    };
+    windowObj.window = windowObj;
+
+    const code = fs.readFileSync(path.join(__dirname, '../ui/avatar-hole.js'), 'utf8');
+    vm.runInNewContext(code, sandbox, { filename: 'viccs-ui/ui/avatar-hole.js' });
+
+    const host = makeEl('div');
+    const ctrl = windowObj.ViccsAvatarHole.attach(host, { owner: 'book', framing: 'head', allowFramingToggle: false });
+    const toolbar = ctrl.stage.children.find((c) => c.className === 'viccs-avatar-toolbar');
+    assert.equal(toolbar.children.length, 1);
+
+    ctrl.stage.listeners.pointerdown({
+        button: 0,
+        clientX: 10,
+        pointerId: 1,
+        target: { closest: (sel) => (sel.includes('.viccs-avatar-toolbar') ? toolbar : null) },
+    });
+});
+
+test('ViccsAvatarHole supports allowStageOverflow pane mask and anchorZoom portrait scaling', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+
+    const sent = [];
+    const props = new Map();
+    const makeEl = (tag) => ({
+        tagName: tag.toUpperCase(),
+        children: [],
+        style: { setProperty: (k, v) => props.set(k, v) },
+        attrs: {},
+        setAttribute(k, v) { this.attrs[k] = String(v); },
+        getAttribute(k) { return this.attrs[k]; },
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        append(...args) { this.children.push(...args); },
+        appendChild(a) { this.children.push(a); },
+        replaceChildren(...args) { this.children = [...args]; },
+        getBoundingClientRect: () => ({ left: 100, top: 180, width: 280, height: 220 }),
+    });
+
+    const windowObj = {
+        callEvent: (ev, raw) => sent.push({ ev, payload: JSON.parse(raw || '{}') }),
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        matchMedia: () => ({ matches: false }),
+    };
+
+    const sandbox = {
+        console,
+        Math,
+        JSON,
+        Date,
+        setTimeout,
+        clearTimeout,
+        document: {
+            head: makeEl('head'),
+            getElementById: () => null,
+            createElement: makeEl,
+        },
+        window: windowObj,
+    };
+    windowObj.window = windowObj;
+
+    const code = fs.readFileSync(path.join(__dirname, '../ui/avatar-hole.js'), 'utf8');
+    vm.runInNewContext(code, sandbox, { filename: 'viccs-ui/ui/avatar-hole.js' });
+
+    const host = makeEl('div');
+    const ctrl = windowObj.ViccsAvatarHole.attach(host, {
+        owner: 'book',
+        framing: 'head',
+        allowStageOverflow: true,
+        holeInset: { top: 32, right: 14, bottom: 38, left: 14 },
+        anchorZoom: { topRatio: 0.22, bottomRatio: 0.08 },
+    });
+
+    assert.equal(ctrl.stage.className, 'viccs-avatar-stage is-pane-masked');
+    assert.equal(props.get('--hole-top'), '32px');
+    ctrl.open({ house: 'ravenclaw', settleMs: 10 });
+    ctrl.syncBounds();
+
+    const bounds = sent.find((item) => item.ev === 'avatar:bounds');
+    assert.ok(bounds);
+    assert.equal(bounds.payload.y, 132);
+    assert.equal(bounds.payload.h, 286);
+    ctrl.hide();
+});
+
+test('Book Index layout dedicates full-height avatar column and keeps AvatarPreview near camera without dual gradient fog drift', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const html = fs.readFileSync(path.join(__dirname, '../ui/book/index.html'), 'utf8');
+    const css = fs.readFileSync(path.join(__dirname, '../ui/book/styles.css'), 'utf8');
+    const clientJs = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+
+    assert.match(html, /class="book-avatar-col"/);
+    assert.match(html, /class="book-right-col"/);
+    assert.match(css, /\.book-avatar-col\s*\{[^}]*height:\s*100%/s);
+    assert.match(css, /\.identity-summary\s*\{[^}]*display:\s*flex/s);
+    assert.match(clientJs, /world:\s*\{\s*scale:\s*0\.22/);
+    assert.doesNotMatch(clientJs, /gradient:\s*safeAvatarHexColor/);
+});
+
+
+
 

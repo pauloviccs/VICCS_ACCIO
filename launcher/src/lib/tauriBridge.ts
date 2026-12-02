@@ -7,6 +7,8 @@ import {
   EnvironmentDiagnostics,
   LauncherSettings,
   LauncherUpdateCheck,
+  LogExportResult,
+  LogOverview,
   ManifestFetchOutcome,
   ServerEndpointSpec,
   ServerProbeResult,
@@ -41,6 +43,11 @@ export const tauriBridge = {
   startDiscordOAuthListener: () => invoke<string>('start_discord_oauth_listener'),
   launchAccioClient: (payload: { host: string; port: number; ticket: string; nickname: string }) =>
     invoke<string>('launch_accio_client', payload),
+  getLogsOverview: () => invoke<LogOverview>('get_logs_overview'),
+  logFrontendEvent: (level: 'INFO' | 'WARN' | 'ERROR', category: string, message: string) =>
+    invoke<void>('log_frontend_event', { level, category, message }).catch(() => undefined),
+  exportDiagnosticLog: (manifestUrl?: string, frontendSummary?: string) =>
+    invoke<LogExportResult>('export_diagnostic_log', { manifestUrl, frontendSummary }),
   openFolder: (path: string) => invoke<void>('open_folder_in_explorer', { path }),
   openExternalUrl: (url: string) => openUrl(url),
   pickDirectory: (title: string, defaultPath?: string) =>

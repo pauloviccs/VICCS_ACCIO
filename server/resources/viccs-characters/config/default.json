@@ -18,6 +18,18 @@
         "enablePlayerCommands": false
     },
 
+    "creatorBackdrop": {
+        "enabled": true,
+        "areaId": "Overland",
+        "x": 366784,
+        "y": -461527,
+        "z": -82610,
+        "yaw": -130,
+        "snapToGround": true,
+        "groundSnapDistance": 2500,
+        "virtualWorldBase": 10000
+    },
+
     "houseRobes": {
         "autoApplyOnSorting": true,
         "restoreOnCharacterLoaded": true,

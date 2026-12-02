@@ -3,6 +3,19 @@
 (() => {
     const SAFE_PIN_KEY = 'viccs_accio_safe_pins_v1';
     const DEFAULT_ICON = 'fw://resources/hmp-inventory/dist/icons/item.svg';
+    const ITEM_ICON_BASE = 'fw://resources/viccs-ui/ui/assets/items';
+    const NATIVE_SLOT_ICONS = Object.freeze({
+        head: `${ITEM_ICON_BASE}/gear-head.png`,
+        face: `${ITEM_ICON_BASE}/gear-face.png`,
+        neck: `${ITEM_ICON_BASE}/gear-neck.png`,
+        hand: `${ITEM_ICON_BASE}/gear-hand.png`,
+        back: `${ITEM_ICON_BASE}/gear-back.png`,
+        outfit: `${ITEM_ICON_BASE}/gear-outfit.png`,
+    });
+    const CUSTOM_ITEM_ICONS = Object.freeze({
+        sealed_letter: `${ITEM_ICON_BASE}/carta-selada.png`,
+        evidence_bag: `${ITEM_ICON_BASE}/bolsa-evidencias.png`,
+    });
     const SLOT_DEFS = [
         { id: 'Head', label: 'Cabeça', col: 'left' },
         { id: 'Face', label: 'Rosto', col: 'left' },
@@ -59,7 +72,7 @@
             if (typeof callEvent === 'function') {
                 callEvent(event, JSON.stringify(payload));
             }
-        } catch (_) {}
+        } catch (_) { }
     }
 
     function loadSafePins() {
@@ -75,7 +88,7 @@
     function saveSafePins(pins) {
         try {
             window.localStorage?.setItem(SAFE_PIN_KEY, JSON.stringify(pins.slice(0, 4)));
-        } catch (_) {}
+        } catch (_) { }
     }
 
     function itemKey(item) {
@@ -84,8 +97,23 @@
         return `c:${item.name || item.label || ''}:${item.slot || ''}`;
     }
 
-    function safeIcon(url) {
-        return /^(?:https?|fw):\/\//i.test(String(url || '')) ? String(url) : DEFAULT_ICON;
+    function safeIcon(url, item = null) {
+        if (item && typeof item === 'object') {
+            const customName = String(item.name || '').trim().toLowerCase();
+            if (CUSTOM_ITEM_ICONS[customName]) return CUSTOM_ITEM_ICONS[customName];
+
+            const itemId = String(item.itemId || '').trim();
+            const prefix = itemId.split('_')[0].toLowerCase();
+            if (NATIVE_SLOT_ICONS[prefix]) return NATIVE_SLOT_ICONS[prefix];
+
+            const holder = String(item.holder || '').trim().toLowerCase();
+            for (const [slotKey, iconPath] of Object.entries(NATIVE_SLOT_ICONS)) {
+                if (holder.includes(slotKey)) return iconPath;
+            }
+        }
+        const raw = String(url || '').trim();
+        if (!raw || raw.includes('/hmp-inventory/icons/')) return DEFAULT_ICON;
+        return /^(?:https?|fw):\/\//i.test(raw) ? raw : DEFAULT_ICON;
     }
 
     const state = {
@@ -115,8 +143,11 @@
         if (!state.avatarCtrl && window.ViccsAvatarHole?.attach && avatarHostEl) {
             state.avatarCtrl = window.ViccsAvatarHole.attach(avatarHostEl, {
                 owner: 'inventory',
-                framing: 'body',
-                yaw: 18,
+                framing: 'full',
+                yaw: -15,
+                surround: '#090e17',
+                allowStageOverflow: true,
+                holeInset: { top: 34, right: 14, bottom: 44, left: 14 },
                 settleMs: 110,
                 hintText: 'Arraste ou A / D para girar',
             });
@@ -210,7 +241,10 @@
 
         const img = document.createElement('img');
         img.className = 'cell-icon';
-        img.src = safeIcon(item.icon);
+        img.src = safeIcon(item.icon, item);
+        img.onerror = () => {
+            if (img.src !== DEFAULT_ICON) img.src = DEFAULT_ICON;
+        };
         img.alt = '';
 
         const name = document.createElement('span');
@@ -312,7 +346,12 @@
         inspectCardEl?.classList.remove('hidden');
 
         if (insSourceEl) insSourceEl.textContent = selected.source === 'native' ? 'ITEM NATIVO (HOGWARTS)' : 'ITEM DO SERVIDOR';
-        if (insHeroImgEl) insHeroImgEl.src = safeIcon(selected.icon);
+        if (insHeroImgEl) {
+            insHeroImgEl.src = safeIcon(selected.icon, selected);
+            insHeroImgEl.onerror = () => {
+                if (insHeroImgEl.src !== DEFAULT_ICON) insHeroImgEl.src = DEFAULT_ICON;
+            };
+        }
         if (insNameEl) insNameEl.textContent = selected.label || selected.name || 'Item';
         if (insDescEl) insDescEl.textContent = selected.description || 'Objeto catalogado no baú do bruxo.';
 
@@ -526,7 +565,7 @@
         if (isEq) {
             send('equipment:query');
             renderEquipmentView();
-            getAvatar()?.open({ house: state.house, framing: 'body', settleMs: 90, subText: 'Sincronizando modelo 3D...' });
+            getAvatar()?.open({ house: state.house, framing: 'full', yaw: -15, settleMs: 90, subText: 'Sincronizando modelo 3D...' });
         } else {
             state.avatarCtrl?.hide?.();
             renderInventoryView();

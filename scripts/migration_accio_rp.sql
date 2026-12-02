@@ -59,10 +59,15 @@ ALTER TABLE public.character_applications ADD COLUMN IF NOT EXISTS secondary_hou
 ALTER TABLE public.character_applications ADD COLUMN IF NOT EXISTS is_hatstall BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE public.character_applications ADD COLUMN IF NOT EXISTS sorted_at TIMESTAMPTZ;
 ALTER TABLE public.character_applications ADD COLUMN IF NOT EXISTS game_character_id BIGINT;
+ALTER TABLE public.character_applications ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+ALTER TABLE public.character_applications ADD COLUMN IF NOT EXISTS deleted_by TEXT;
+ALTER TABLE public.character_applications ADD COLUMN IF NOT EXISTS deleted_reason TEXT;
+ALTER TABLE public.character_applications ADD COLUMN IF NOT EXISTS last_game_character_id BIGINT;
 
 CREATE INDEX IF NOT EXISTS idx_character_applications_discord_id ON public.character_applications(discord_id);
 CREATE INDEX IF NOT EXISTS idx_character_applications_status ON public.character_applications(status);
 CREATE INDEX IF NOT EXISTS idx_character_applications_created_at ON public.character_applications(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_character_applications_deleted_at ON public.character_applications(deleted_at) WHERE deleted_at IS NOT NULL;
 
 -- 3. TABELA accio_settings (Cronômetro Apple, Fases & Configs em Realtime)
 CREATE TABLE IF NOT EXISTS public.accio_settings (
@@ -239,6 +244,7 @@ DECLARE
     v_house TEXT;
     v_dormitory TEXT;
     v_game_char_id BIGINT;
+    v_deleted_at TIMESTAMPTZ;
     v_code TEXT;
     v_expires_at TIMESTAMPTZ;
 BEGIN
@@ -266,17 +272,19 @@ BEGIN
     END IF;
 
     IF p_application_id IS NOT NULL THEN
-        SELECT id, status, trim(first_name || ' ' || last_name), preferred_house, dormitory, game_character_id
-        INTO v_app_id, v_app_status, v_char_name, v_house, v_dormitory, v_game_char_id
+        SELECT id, status, trim(first_name || ' ' || last_name), preferred_house, dormitory, game_character_id, deleted_at
+        INTO v_app_id, v_app_status, v_char_name, v_house, v_dormitory, v_game_char_id, v_deleted_at
         FROM public.character_applications
         WHERE id = p_application_id
           AND discord_id = v_discord_id
         LIMIT 1;
     ELSE
-        SELECT id, status, trim(first_name || ' ' || last_name), preferred_house, dormitory, game_character_id
-        INTO v_app_id, v_app_status, v_char_name, v_house, v_dormitory, v_game_char_id
+        SELECT id, status, trim(first_name || ' ' || last_name), preferred_house, dormitory, game_character_id, deleted_at
+        INTO v_app_id, v_app_status, v_char_name, v_house, v_dormitory, v_game_char_id, v_deleted_at
         FROM public.character_applications
         WHERE discord_id = v_discord_id
+          AND status <> 'deleted'
+          AND deleted_at IS NULL
         ORDER BY
             (CASE WHEN game_character_id IS NULL THEN 0 ELSE 1 END),
             (CASE WHEN status = 'approved' THEN 0 ELSE 1 END),
@@ -286,6 +294,10 @@ BEGIN
 
     IF v_app_id IS NULL THEN
         RAISE EXCEPTION 'Nenhuma ficha correspondente a este Discord foi encontrada.' USING ERRCODE = 'P0002';
+    END IF;
+
+    IF v_app_status = 'deleted' OR v_deleted_at IS NOT NULL THEN
+        RAISE EXCEPTION 'Esta ficha/personagem foi deletada e não pode gerar código de embarque.' USING ERRCODE = 'P0002';
     END IF;
 
     IF v_game_char_id IS NOT NULL THEN
@@ -563,6 +575,7 @@ DECLARE
     v_app_id UUID;
     v_app_status TEXT;
     v_char_name TEXT;
+    v_deleted_at TIMESTAMPTZ;
     v_ticket TEXT;
     v_token_hash TEXT;
     v_expires_at TIMESTAMPTZ;
@@ -598,8 +611,8 @@ BEGIN
     END IF;
 
     IF p_application_id IS NOT NULL THEN
-        SELECT id, status, trim(first_name || ' ' || last_name)
-        INTO v_app_id, v_app_status, v_char_name
+        SELECT id, status, trim(first_name || ' ' || last_name), deleted_at
+        INTO v_app_id, v_app_status, v_char_name, v_deleted_at
         FROM public.character_applications
         WHERE id = p_application_id
           AND discord_id = v_discord_id
@@ -608,11 +621,17 @@ BEGIN
         IF v_app_id IS NULL THEN
             RAISE EXCEPTION 'A ficha selecionada não pertence a esta conta Discord.' USING ERRCODE = 'P0002';
         END IF;
+
+        IF v_app_status = 'deleted' OR v_deleted_at IS NOT NULL THEN
+            RAISE EXCEPTION 'Esta ficha/personagem foi deletada. Selecione outra ficha ativa ou crie uma nova no portal.' USING ERRCODE = 'P0002';
+        END IF;
     ELSE
         SELECT id, status, trim(first_name || ' ' || last_name)
         INTO v_app_id, v_app_status, v_char_name
         FROM public.character_applications
         WHERE discord_id = v_discord_id
+          AND status <> 'deleted'
+          AND deleted_at IS NULL
         ORDER BY
             (CASE WHEN status = 'approved' THEN 0 ELSE 1 END),
             created_at DESC
@@ -640,25 +659,222 @@ $$;
 REVOKE ALL ON FUNCTION public.issue_server_join_ticket(UUID) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.issue_server_join_ticket(UUID) TO authenticated;
 
+-- 10.1 EXCLUSAO BIDIRECIONAL DE PERSONAGEM / FICHA (SITE / ADMIN / SERVIDOR)
+CREATE OR REPLACE FUNCTION public.soft_delete_character_application(
+    p_application_id UUID,
+    p_reason TEXT DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+    v_uid UUID;
+    v_discord_id TEXT;
+    v_actor_name TEXT;
+    v_actor_role TEXT;
+    v_app public.character_applications%ROWTYPE;
+    v_clean_reason TEXT;
+    v_now TIMESTAMPTZ := NOW();
+BEGIN
+    v_uid := auth.uid();
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'Sessão Discord não autenticada.' USING ERRCODE = '42501';
+    END IF;
+
+    SELECT
+        COALESCE(
+            (
+                SELECT NULLIF(i.provider_id, '')
+                FROM auth.identities i
+                WHERE i.user_id = v_uid AND i.provider = 'discord'
+                LIMIT 1
+            ),
+            NULLIF(u.raw_user_meta_data->>'provider_id', ''),
+            NULLIF(u.raw_user_meta_data->>'sub', '')
+        ),
+        COALESCE(
+            NULLIF(u.raw_user_meta_data->'custom_claims'->>'global_name', ''),
+            NULLIF(u.raw_user_meta_data->>'full_name', ''),
+            NULLIF(u.raw_user_meta_data->>'name', ''),
+            'Bruxo'
+        )
+    INTO v_discord_id, v_actor_name
+    FROM auth.users u
+    WHERE u.id = v_uid;
+
+    IF v_discord_id IS NULL THEN
+        RAISE EXCEPTION 'Nenhuma conta Discord vinculada foi encontrada na sessão.' USING ERRCODE = '42501';
+    END IF;
+
+    SELECT * INTO v_app
+    FROM public.character_applications
+    WHERE id = p_application_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Ficha não encontrada.' USING ERRCODE = 'P0002';
+    END IF;
+
+    IF v_app.discord_id <> v_discord_id THEN
+        SELECT role INTO v_actor_role
+        FROM public.user_roles
+        WHERE discord_id = v_discord_id
+        LIMIT 1;
+
+        IF v_actor_role IS NULL OR v_actor_role NOT IN ('mod', 'admin', 'super_admin') THEN
+            RAISE EXCEPTION 'Você não tem permissão para deletar este personagem.' USING ERRCODE = '42501';
+        END IF;
+    END IF;
+
+    IF v_app.status = 'deleted' OR v_app.deleted_at IS NOT NULL THEN
+        UPDATE public.server_link_codes
+        SET used_at = COALESCE(used_at, v_now)
+        WHERE application_id = v_app.id AND used_at IS NULL;
+
+        UPDATE public.server_join_tickets
+        SET used_at = COALESCE(used_at, v_now)
+        WHERE application_id = v_app.id AND used_at IS NULL;
+
+        RETURN jsonb_build_object(
+            'deleted', true,
+            'already_deleted', true,
+            'application_id', v_app.id,
+            'registration_number', v_app.registration_number,
+            'character_name', trim(COALESCE(v_app.first_name, '') || ' ' || COALESCE(v_app.last_name, '')),
+            'previous_status', v_app.status,
+            'last_game_character_id', COALESCE(v_app.last_game_character_id, v_app.game_character_id),
+            'deleted_at', v_app.deleted_at,
+            'deleted_by', v_app.deleted_by
+        );
+    END IF;
+
+    v_clean_reason := NULLIF(left(trim(COALESCE(p_reason, '')), 500), '');
+
+    UPDATE public.character_applications
+    SET
+        status = 'deleted',
+        deleted_at = v_now,
+        deleted_by = COALESCE(NULLIF(v_actor_name, ''), v_discord_id),
+        deleted_reason = COALESCE(v_clean_reason, CASE WHEN v_app.discord_id <> v_discord_id THEN 'Deletado pela equipe ministerial' ELSE 'Deletado pelo jogador no portal' END),
+        last_game_character_id = COALESCE(game_character_id, last_game_character_id),
+        game_character_id = NULL,
+        webhook_notified_status = 'deleted',
+        webhook_notified_at = COALESCE(webhook_notified_at, v_now),
+        updated_at = v_now
+    WHERE id = v_app.id;
+
+    UPDATE public.server_link_codes
+    SET used_at = v_now
+    WHERE application_id = v_app.id AND used_at IS NULL;
+
+    UPDATE public.server_join_tickets
+    SET used_at = v_now
+    WHERE application_id = v_app.id AND used_at IS NULL;
+
+    RETURN jsonb_build_object(
+        'deleted', true,
+        'already_deleted', false,
+        'application_id', v_app.id,
+        'registration_number', v_app.registration_number,
+        'character_name', trim(COALESCE(v_app.first_name, '') || ' ' || COALESCE(v_app.last_name, '')),
+        'previous_status', v_app.status,
+        'last_game_character_id', COALESCE(v_app.game_character_id, v_app.last_game_character_id),
+        'deleted_at', v_now,
+        'deleted_by', COALESCE(NULLIF(v_actor_name, ''), v_discord_id)
+    );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.soft_delete_character_application(UUID, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.soft_delete_character_application(UUID, TEXT) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.mark_character_application_deleted_by_server(
+    p_application_id UUID DEFAULT NULL,
+    p_game_character_id BIGINT DEFAULT NULL,
+    p_deleted_by TEXT DEFAULT 'Servidor In-Game',
+    p_reason TEXT DEFAULT 'Personagem deletado no jogo'
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_app public.character_applications%ROWTYPE;
+    v_now TIMESTAMPTZ := NOW();
+BEGIN
+    IF p_application_id IS NOT NULL THEN
+        SELECT * INTO v_app
+        FROM public.character_applications
+        WHERE id = p_application_id
+        FOR UPDATE;
+    ELSIF p_game_character_id IS NOT NULL AND p_game_character_id > 0 THEN
+        SELECT * INTO v_app
+        FROM public.character_applications
+        WHERE (game_character_id = p_game_character_id OR last_game_character_id = p_game_character_id)
+        ORDER BY (CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END), updated_at DESC
+        LIMIT 1
+        FOR UPDATE;
+    END IF;
+
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('deleted', false, 'reason', 'not_found');
+    END IF;
+
+    UPDATE public.character_applications
+    SET
+        status = 'deleted',
+        deleted_at = COALESCE(deleted_at, v_now),
+        deleted_by = COALESCE(NULLIF(trim(deleted_by), ''), NULLIF(trim(p_deleted_by), ''), 'Servidor In-Game'),
+        deleted_reason = COALESCE(NULLIF(trim(deleted_reason), ''), NULLIF(trim(p_reason), ''), 'Personagem deletado no jogo'),
+        last_game_character_id = COALESCE(game_character_id, last_game_character_id, p_game_character_id),
+        game_character_id = NULL,
+        webhook_notified_status = COALESCE(webhook_notified_status, 'deleted'),
+        webhook_notified_at = COALESCE(webhook_notified_at, v_now),
+        updated_at = v_now
+    WHERE id = v_app.id;
+
+    UPDATE public.server_link_codes
+    SET used_at = COALESCE(used_at, v_now)
+    WHERE application_id = v_app.id AND used_at IS NULL;
+
+    UPDATE public.server_join_tickets
+    SET used_at = COALESCE(used_at, v_now)
+    WHERE application_id = v_app.id AND used_at IS NULL;
+
+    RETURN jsonb_build_object(
+        'deleted', true,
+        'application_id', v_app.id,
+        'last_game_character_id', COALESCE(v_app.game_character_id, v_app.last_game_character_id, p_game_character_id),
+        'deleted_at', COALESCE(v_app.deleted_at, v_now)
+    );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.mark_character_application_deleted_by_server(UUID, BIGINT, TEXT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mark_character_application_deleted_by_server(UUID, BIGINT, TEXT, TEXT) TO service_role;
+
 -- 11. SEED DO MANIFESTO REMOTO DO ACCIO RP LAUNCHER EM accio_settings
 INSERT INTO public.accio_settings (key, value, updated_at)
 VALUES (
     'launcher_manifest',
     $manifest${
   "schemaVersion": 1,
-  "generatedAt": "2026-11-30T20:21:34.040Z",
+  "generatedAt": "2026-12-01T22:00:10.000Z",
   "launcher": {
-    "displayVersion": "0.0.1.a",
-    "semver": "0.0.1",
+    "displayVersion": "0.0.4.a",
+    "semver": "0.0.4",
     "channel": "alpha",
-    "githubRepo": "pauloviccs/VICCS_ACCIO",
-    "releaseTag": "launcher-v0.0.1.a",
-    "installerUrl": "https://github.com/pauloviccs/VICCS_ACCIO/releases/latest/download/Accio.RP.Launcher_0.0.1_x64-setup.exe",
-    "installerSha256": "",
+    "githubRepo": "",
+    "releaseTag": "launcher-v0.0.4.a",
+    "installerUrl": "http://45.146.81.41:27080/launcher/Accio.RP.Launcher_0.0.4_x64-setup.exe",
+    "installerSha256": "0fb709e96b421595669e431ab520abd6bfd689369a0e5dae081c56598557da1d",
     "releaseNotes": [
-      "Lançamento inicial v0.0.1.a do Accio RP Launcher.",
-      "Sincronização automática do mod Beco Diagonal & Travessa do Tranco (#1520949).",
-      "Login unificado com o portal ACCIO RP (Discord + Supabase) e conexão 1-clique."
+      "Versao 0.0.4.a: apenas personagens aprovados e ativos aparecem para selecao e Play.",
+      "Sincronia em tempo real + foco/pos-jogo para remover personagens deletados da lista.",
+      "Splash screen inicial e identificadores atualizados para a versao 0.0.4.a."
     ]
   },
   "servers": {
@@ -680,20 +896,20 @@ VALUES (
     }
   },
   "clientRuntime": {
-    "arcanempVersion": "1.15.1",
-    "frameworkVersion": "44.1.1",
-    "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.15.1.zip",
-    "archiveSha256": "",
+    "arcanempVersion": "1.16.1",
+    "frameworkVersion": "44.1.6",
+    "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.16.1.zip",
+    "archiveSha256": "6cff8bb2b6a0588e7f0c9568a22c910adfc7fb8642bce0c8644d7037954aa7d8",
     "requiredFiles": [
       {
         "path": "ArcaneMPLauncher.exe",
-        "sha256": "22173ef7d0126b0dcbd0dc59422338522d81fafaa07fcc06bb8e94c45e3f2d68",
-        "size": 6481408
+        "sha256": "32f163afc39e2f4272d9655a2dc2a066105af4fd3dc1f8676b1f01496230b2cf",
+        "size": 6596608
       },
       {
         "path": "ArcaneMPClient.dll",
-        "sha256": "eaaa77eb783c95ef98a856c5affe29f067169c1630f7e158fb538e796bedaeef",
-        "size": 27705856
+        "sha256": "02998e5c72c2ecb755fcbd42497c7f597078487a43739dca13d73bf8a7403ae5",
+        "size": 45288960
       },
       {
         "path": "files/paks/RemoteAvatar_P.pak",
@@ -722,7 +938,7 @@ VALUES (
       "folderName": "1520949_9012969",
       "requiredFile": "Sil_LondonDungeon.uplugin",
       "downloadUrl": "http://45.146.81.41:27080/mods/1520949_9012969.zip",
-      "fallbackUrl": "https://edge.forgecdn.net/files/9012/969/Sil_LondonDungeon-windows.zip",
+      "fallbackUrl": "",
       "sha256": "",
       "size": 168666547
     }

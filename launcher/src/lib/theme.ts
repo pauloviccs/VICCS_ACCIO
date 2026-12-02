@@ -85,6 +85,11 @@ export function formatStatusBadge(status?: string): { label: string; toneClass: 
         label: 'Revisão Solicitada',
         toneClass: 'border-[#c9b07a]/60 bg-[#2e2410]/45 text-[#ead6a6]',
       };
+    case 'deleted':
+      return {
+        label: 'Deletado',
+        toneClass: 'border-[#b5675e]/70 bg-[#5b1009]/60 text-[#f2b8b1]',
+      };
     default:
       return {
         label: 'Em Análise',

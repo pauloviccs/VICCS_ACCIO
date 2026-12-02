@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { X, CheckCircle2, Clock, AlertTriangle, ExternalLink, Ticket, BookOpen, Wand2, Shield, Calendar, MapPin, FileDown, Check, PlusCircle } from 'lucide-react';
+import { X, CheckCircle2, Clock, AlertTriangle, ExternalLink, Ticket, BookOpen, Wand2, Shield, Calendar, MapPin, FileDown, Check, PlusCircle, Trash2 } from 'lucide-react';
 import { CharacterApplication } from '../types';
 import { DISCORD_INVITE_URL } from '../lib/constants';
 import { resolveEffectiveHouse } from '../lib/houseResolution';
 import { formatTicketNumber } from '../lib/ticketFormat';
 import { generateAndDownloadCharacterPdf } from '../lib/pdfGenerator';
+import { deleteCharacterApplication } from '../lib/supabase';
 import { soundManager } from '../lib/audio';
 import { ArcaneFrame } from './ArcaneOrnaments';
 import { GameSyncCodeCard } from './GameSyncCodeCard';
@@ -16,6 +17,7 @@ interface ValidationModalProps {
   applications?: CharacterApplication[];
   onSelectApplication?: (app: CharacterApplication) => void;
   onCreateNewCharacter?: () => void;
+  onApplicationDeleted?: (applicationId: string) => void;
   onViewTicket: () => void;
 }
 
@@ -26,11 +28,15 @@ export const ValidationModal: React.FC<ValidationModalProps> = ({
   applications = [],
   onSelectApplication,
   onCreateNewCharacter,
+  onApplicationDeleted,
   onViewTicket,
 }) => {
   const [isReadingStory, setIsReadingStory] = useState(false);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [pdfProgress, setPdfProgress] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   if (!isOpen || !application) return null;
 
@@ -41,7 +47,8 @@ export const ValidationModal: React.FC<ValidationModalProps> = ({
     differsFromPreferred,
   } = resolveEffectiveHouse(application);
   const registrationCode = formatTicketNumber(application);
-  const status = application.status || 'pending';
+  const isDeleted = application.status === 'deleted' || Boolean(application.deleted_at);
+  const status = isDeleted ? 'deleted' : (application.status || 'pending');
 
   const bloodStatusMap: Record<string, string> = {
     'pure-blood': 'Sangue Puro',
@@ -94,22 +101,31 @@ export const ValidationModal: React.FC<ValidationModalProps> = ({
             <div className="flex flex-wrap items-center gap-1.5">
               {applications.map((item) => {
                 const isSelected = item.id === application.id;
+                const itemDeleted = item.status === 'deleted' || Boolean(item.deleted_at);
                 return (
                   <button
                     key={item.id || `${item.first_name}-${item.last_name}`}
                     type="button"
                     onClick={() => {
                       soundManager.playClick();
+                      setConfirmDeleteId(null);
+                      setDeleteError(null);
                       onSelectApplication?.(item);
                     }}
                     className={`px-3 py-1.5 text-xs font-semibold border transition cursor-pointer ${
                       isSelected
-                        ? 'bg-[var(--house-secondary)] border-[var(--house-accent)] text-[#FFF0B2]'
-                        : 'bg-[#0d1422] border-white/10 text-[#b6bbc5] hover:border-[var(--house-border)] hover:text-white'
+                        ? itemDeleted
+                          ? 'bg-[#5B1009]/70 border-[#CF4A4A] text-[#FFD0CB]'
+                          : 'bg-[var(--house-secondary)] border-[var(--house-accent)] text-[#FFF0B2]'
+                        : itemDeleted
+                          ? 'bg-[#1a0909]/70 border-[#CF4A4A]/30 text-[#CF4A4A]/80 hover:border-[#CF4A4A]'
+                          : 'bg-[#0d1422] border-white/10 text-[#b6bbc5] hover:border-[var(--house-border)] hover:text-white'
                     }`}
                   >
-                    {item.first_name} {item.last_name}
-                    {item.game_character_id ? ' ✓' : ''}
+                    <span className={itemDeleted ? 'line-through opacity-80' : ''}>
+                      {item.first_name} {item.last_name}
+                    </span>
+                    {itemDeleted ? ' (Deletado)' : item.game_character_id ? ' ✓' : ''}
                   </button>
                 );
               })}
@@ -174,7 +190,23 @@ export const ValidationModal: React.FC<ValidationModalProps> = ({
           </div>
         )}
 
-        {(status === 'approved' || application.game_character_id) && (
+        {status === 'deleted' && (
+          <div className="mb-6 p-4 rounded-2xl bg-[#CF4A4A]/15 border border-[#CF4A4A]/50 flex items-start space-x-3 shadow-lg">
+            <Trash2 className="w-6 h-6 text-[#CF4A4A] flex-shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <h4 className="text-sm font-bold text-[#F2B8B1]">
+                Personagem Deletado{application.last_game_character_id ? ` (Ex-ID #${application.last_game_character_id})` : ''}
+              </h4>
+              <p className="text-xs text-[#FFF0B2]/80 leading-relaxed">
+                {application.deleted_reason || 'Este personagem foi removido do servidor, do portal e do launcher.'}
+                {application.deleted_by ? ` Responsável: ${application.deleted_by}.` : ''}
+                {application.deleted_at ? ` Em ${new Date(application.deleted_at).toLocaleString('pt-BR')}.` : ''}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {(status === 'approved' || application.game_character_id) && !isDeleted && (
           <div className="mb-6">
             <GameSyncCodeCard application={application} isOpen={isOpen} />
           </div>
@@ -317,16 +349,66 @@ export const ValidationModal: React.FC<ValidationModalProps> = ({
           )}
         </div>
 
+        {/* Confirmação de Exclusão */}
+        {!isDeleted && application.id && confirmDeleteId === application.id && (
+          <div className="mb-4 p-4 rounded-2xl bg-[#3A0C0A]/90 border border-[#CF4A4A]/60 space-y-3">
+            <p className="text-xs text-[#FFF0B2] leading-relaxed">
+              Confirmar exclusão definitiva de <strong>{application.first_name} {application.last_name}</strong>? Isso removerá o personagem do jogo, do Portal Web e do Launcher, invalidando códigos pendentes.
+            </p>
+            {deleteError && (
+              <p className="text-xs text-[#F2B8B1] font-semibold">{deleteError}</p>
+            )}
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => {
+                  setConfirmDeleteId(null);
+                  setDeleteError(null);
+                }}
+                className="px-3 py-1.5 text-xs font-semibold border border-white/15 text-[#FFF0B2]/80 hover:text-white transition cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={async () => {
+                  if (!application.id) return;
+                  setIsDeleting(true);
+                  setDeleteError(null);
+                  try {
+                    soundManager.playClick();
+                    await deleteCharacterApplication(application.id, 'Deletado pelo jogador no Portal Web');
+                    soundManager.playSparkle();
+                    setConfirmDeleteId(null);
+                    onApplicationDeleted?.(application.id);
+                  } catch (err) {
+                    setDeleteError(err instanceof Error ? err.message : 'Falha ao deletar personagem.');
+                  } finally {
+                    setIsDeleting(false);
+                  }
+                }}
+                className="px-3.5 py-1.5 text-xs font-bold bg-[#CF4A4A] hover:bg-[#B23636] text-white transition disabled:opacity-50 cursor-pointer"
+              >
+                {isDeleting ? 'Deletando...' : 'Sim, Deletar Definitivamente'}
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Ações Inferiores */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
           <div className="flex flex-col sm:flex-row items-center gap-2.5 w-full sm:w-auto">
-            <button
-              onClick={onViewTicket}
-              className="w-full sm:w-auto btn-primary btn-sm"
-            >
-              <Ticket />
-              <span>Ver Bilhete</span>
-            </button>
+            {!isDeleted && (
+              <button
+                onClick={onViewTicket}
+                className="w-full sm:w-auto btn-primary btn-sm"
+              >
+                <Ticket />
+                <span>Ver Bilhete</span>
+              </button>
+            )}
 
             <button
               onClick={async () => {
@@ -343,6 +425,22 @@ export const ValidationModal: React.FC<ValidationModalProps> = ({
               <FileDown />
               <span>{isDownloadingPdf ? (pdfProgress || 'Gerando PDF...') : 'Baixar PDF'}</span>
             </button>
+
+            {!isDeleted && application.id && (
+              <button
+                type="button"
+                onClick={() => {
+                  soundManager.playClick();
+                  setDeleteError(null);
+                  setConfirmDeleteId(confirmDeleteId === application.id ? null : application.id || null);
+                }}
+                className="w-full sm:w-auto px-3 py-2 border border-[#CF4A4A]/45 bg-[#5B1009]/40 hover:bg-[#7A180F] text-[#F2B8B1] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+                title="Deletar personagem em todo o ecossistema (Jogo, Site e Launcher)"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Deletar Personagem</span>
+              </button>
+            )}
           </div>
 
           <a

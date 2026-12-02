@@ -318,7 +318,7 @@ fn emit_progress(app: &AppHandle, event: SyncProgressEvent) {
     let _ = app.emit("accio-sync-progress", event);
 }
 
-async fn download_to_temp(
+async fn download_to_temp_once(
     app: &AppHandle,
     item_id: &str,
     item_name: &str,
@@ -328,21 +328,30 @@ async fn download_to_temp(
     if let Some(parent) = dest_tmp.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("Falha ao preparar pasta temporaria: {e}"))?;
     }
+    let _ = fs::remove_file(dest_tmp);
 
     let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(300))
-        .user_agent("AccioRPLauncher/0.0.1.a")
+        .connect_timeout(std::time::Duration::from_secs(15))
+        .read_timeout(std::time::Duration::from_secs(45))
+        .user_agent(format!("AccioRPLauncher/{}", crate::manifest::LAUNCHER_DISPLAY_VERSION))
         .build()
         .map_err(|e| format!("Falha ao criar cliente HTTP: {e}"))?;
 
+    crate::logger::info("SYNC", &format!("Iniciando download [{item_id}] de {url}"));
     let resp = client
         .get(url)
         .send()
         .await
-        .map_err(|e| format!("Falha ao conectar em {url}: {e}"))?;
+        .map_err(|e| {
+            let msg = format!("Falha ao conectar em {url}: {e}");
+            crate::logger::error("SYNC", &msg);
+            msg
+        })?;
 
     if !resp.status().is_success() {
-        return Err(format!("Download falhou (HTTP {}) em {url}", resp.status().as_u16()));
+        let msg = format!("Download falhou (HTTP {}) em {url}", resp.status().as_u16());
+        crate::logger::error("SYNC", &msg);
+        return Err(msg);
     }
 
     let total = resp.content_length().unwrap_or(0);
@@ -352,7 +361,11 @@ async fn download_to_temp(
     let mut last_pct = -1.0_f64;
 
     while let Some(chunk) = stream.next().await {
-        let bytes = chunk.map_err(|e| format!("Erro durante download: {e}"))?;
+        let bytes = chunk.map_err(|e| {
+            let msg = format!("Erro durante download ({downloaded}/{total} bytes): {e}");
+            crate::logger::error("SYNC", &msg);
+            msg
+        })?;
         file.write_all(&bytes).map_err(|e| format!("Erro ao gravar download: {e}"))?;
         downloaded += bytes.len() as u64;
         let pct = if total > 0 {
@@ -377,7 +390,43 @@ async fn download_to_temp(
         }
     }
     file.flush().map_err(|e| format!("Erro ao finalizar arquivo: {e}"))?;
+    drop(file);
+
+    if total > 0 && downloaded != total {
+        let _ = fs::remove_file(dest_tmp);
+        let msg = format!("Download incompleto ({downloaded} de {total} bytes) em {url}");
+        crate::logger::error("SYNC", &msg);
+        return Err(msg);
+    }
+
+    crate::logger::info("SYNC", &format!("Download concluido [{item_id}]: {downloaded} bytes"));
     Ok(())
+}
+
+async fn download_to_temp(
+    app: &AppHandle,
+    item_id: &str,
+    item_name: &str,
+    url: &str,
+    dest_tmp: &Path,
+) -> Result<(), String> {
+    let mut last_err = String::new();
+    for attempt in 1..=3 {
+        match download_to_temp_once(app, item_id, item_name, url, dest_tmp).await {
+            Ok(()) => return Ok(()),
+            Err(err) => {
+                last_err = err;
+                if attempt < 3 {
+                    crate::logger::warn(
+                        "SYNC",
+                        &format!("Tentativa {attempt}/3 falhou para [{item_id}]; tentando novamente..."),
+                    );
+                    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                }
+            }
+        }
+    }
+    Err(last_err)
 }
 
 fn extract_zip_safely(zip_path: &Path, dest_dir: &Path, required_file: Option<&str>) -> Result<(), String> {
@@ -445,8 +494,23 @@ pub async fn sync_all_required(
 
     let initial = inspect_sync_state(manifest, settings);
     let client_dir = PathBuf::from(&settings.arcanemp_client_dir);
+    crate::logger::info(
+        "SYNC",
+        &format!(
+            "Sincronia iniciada (clientDir={}, missingRuntime={}, pendingMods={}, archiveUrl={})",
+            client_dir.display(),
+            initial.missing_runtime_count,
+            initial.needs_sync_count,
+            manifest.client_runtime.archive_url
+        ),
+    );
 
     // 1. Sincronizar runtime do cliente ArcaneMP se estiver faltando/desatualizado
+    if initial.missing_runtime_count > 0 && manifest.client_runtime.archive_url.trim().is_empty() {
+        let msg = "clientRuntime.archiveUrl vazio no manifesto; nao foi possivel baixar o cliente ArcaneMP.".to_string();
+        crate::logger::error("SYNC", &msg);
+        return Err(msg);
+    }
     if initial.missing_runtime_count > 0 && !manifest.client_runtime.archive_url.trim().is_empty() {
         let tmp_zip = tmp_root.join("arcanemp-runtime.zip");
         download_to_temp(
@@ -460,9 +524,20 @@ pub async fn sync_all_required(
 
         if !manifest.client_runtime.archive_sha256.trim().is_empty() {
             let actual = sha256_file_hex(&tmp_zip)?;
-            if !actual.eq_ignore_ascii_case(manifest.client_runtime.archive_sha256.trim()) {
+            let expected = manifest.client_runtime.archive_sha256.trim();
+            if !actual.eq_ignore_ascii_case(expected) {
+                let actual_size = fs::metadata(&tmp_zip).map(|m| m.len()).unwrap_or(0);
                 let _ = fs::remove_file(&tmp_zip);
-                return Err("Falha na verificacao SHA-256 do pacote do cliente ArcaneMP.".to_string());
+                let log_msg = format!(
+                    "SHA-256 divergente do pacote do cliente ArcaneMP (url={}, size={} bytes, esperado={}, obtido={})",
+                    manifest.client_runtime.archive_url, actual_size, expected, actual
+                );
+                crate::logger::error("SYNC", &log_msg);
+                return Err(format!(
+                    "Falha na verificacao SHA-256 do pacote do cliente ArcaneMP ({actual_size} bytes; esperado {}..., obtido {}...).",
+                    &expected[..expected.len().min(8)],
+                    &actual[..actual.len().min(8)]
+                ));
             }
         }
 

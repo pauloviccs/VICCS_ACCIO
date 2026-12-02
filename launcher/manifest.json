@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-30T20:21:34.040Z",
+  "generatedAt": "2026-12-01T22:00:10.000Z",
   "launcher": {
-    "displayVersion": "0.0.1.a",
-    "semver": "0.0.1",
+    "displayVersion": "0.0.4.a",
+    "semver": "0.0.4",
     "channel": "alpha",
-    "githubRepo": "pauloviccs/VICCS_ACCIO",
-    "releaseTag": "launcher-v0.0.1.a",
-    "installerUrl": "https://github.com/pauloviccs/VICCS_ACCIO/releases/latest/download/Accio.RP.Launcher_0.0.1_x64-setup.exe",
-    "installerSha256": "",
+    "githubRepo": "",
+    "releaseTag": "launcher-v0.0.4.a",
+    "installerUrl": "http://45.146.81.41:27080/launcher/Accio.RP.Launcher_0.0.4_x64-setup.exe",
+    "installerSha256": "0fb709e96b421595669e431ab520abd6bfd689369a0e5dae081c56598557da1d",
     "releaseNotes": [
-      "Lançamento inicial v0.0.1.a do Accio RP Launcher.",
-      "Sincronização automática do mod Beco Diagonal & Travessa do Tranco (#1520949).",
-      "Login unificado com o portal ACCIO RP (Discord + Supabase) e conexão 1-clique."
+      "Versao 0.0.4.a: apenas personagens aprovados e ativos aparecem para selecao e Play.",
+      "Sincronia em tempo real + foco/pos-jogo para remover personagens deletados da lista.",
+      "Splash screen inicial e identificadores atualizados para a versao 0.0.4.a."
     ]
   },
   "servers": {
@@ -34,20 +34,20 @@
     }
   },
   "clientRuntime": {
-    "arcanempVersion": "1.15.1",
-    "frameworkVersion": "44.1.1",
-    "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.15.1.zip",
-    "archiveSha256": "",
+    "arcanempVersion": "1.16.1",
+    "frameworkVersion": "44.1.6",
+    "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.16.1.zip",
+    "archiveSha256": "6cff8bb2b6a0588e7f0c9568a22c910adfc7fb8642bce0c8644d7037954aa7d8",
     "requiredFiles": [
       {
         "path": "ArcaneMPLauncher.exe",
-        "sha256": "22173ef7d0126b0dcbd0dc59422338522d81fafaa07fcc06bb8e94c45e3f2d68",
-        "size": 6481408
+        "sha256": "32f163afc39e2f4272d9655a2dc2a066105af4fd3dc1f8676b1f01496230b2cf",
+        "size": 6596608
       },
       {
         "path": "ArcaneMPClient.dll",
-        "sha256": "eaaa77eb783c95ef98a856c5affe29f067169c1630f7e158fb538e796bedaeef",
-        "size": 27705856
+        "sha256": "02998e5c72c2ecb755fcbd42497c7f597078487a43739dca13d73bf8a7403ae5",
+        "size": 45288960
       },
       {
         "path": "files/paks/RemoteAvatar_P.pak",
@@ -76,7 +76,7 @@
       "folderName": "1520949_9012969",
       "requiredFile": "Sil_LondonDungeon.uplugin",
       "downloadUrl": "http://45.146.81.41:27080/mods/1520949_9012969.zip",
-      "fallbackUrl": "https://edge.forgecdn.net/files/9012/969/Sil_LondonDungeon-windows.zip",
+      "fallbackUrl": "",
       "sha256": "",
       "size": 168666547
     }

@@ -1,6 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { FolderSearch, RefreshCw, Save, Sparkles } from 'lucide-react';
-import { EnvironmentDiagnostics, LauncherSettings, LauncherUpdateCheck } from '../types/launcher';
+import { Check, Copy, FileText, FolderOpen, FolderSearch, RefreshCw, Save, Sparkles } from 'lucide-react';
+import {
+  EnvironmentDiagnostics,
+  LauncherSettings,
+  LauncherUpdateCheck,
+  LogExportResult,
+  LogOverview,
+} from '../types/launcher';
 import { tauriBridge } from '../lib/tauriBridge';
 import { soundFx } from '../lib/sound';
 import { ArcaneFrame } from './ArcaneOrnaments';
@@ -9,28 +15,37 @@ interface SettingsStageProps {
   settings: LauncherSettings | null;
   diagnostics: EnvironmentDiagnostics | null;
   updateInfo: LauncherUpdateCheck | null;
+  logsOverview: LogOverview | null;
   allSystemsOnline: boolean;
   isRefreshing: boolean;
   updatingApp: boolean;
   onSaveSettings: (next: LauncherSettings) => Promise<void>;
   onCheckUpdate: () => void;
   onInstallUpdate: () => void;
+  onExportLog: () => Promise<LogExportResult>;
+  onOpenFolder: (path: string) => void;
 }
 
 export const SettingsStage: React.FC<SettingsStageProps> = ({
   settings,
   diagnostics,
   updateInfo,
+  logsOverview,
   allSystemsOnline,
   isRefreshing,
   updatingApp,
   onSaveSettings,
   onCheckUpdate,
   onInstallUpdate,
+  onExportLog,
+  onOpenFolder,
 }) => {
   const [draft, setDraft] = useState<LauncherSettings | null>(settings);
   const [saving, setSaving] = useState(false);
   const [savedFeedback, setSavedFeedback] = useState(false);
+  const [exportingLog, setExportingLog] = useState(false);
+  const [latestLog, setLatestLog] = useState<LogExportResult | null>(null);
+  const [copiedLog, setCopiedLog] = useState(false);
 
   useEffect(() => {
     setDraft(settings);
@@ -181,8 +196,8 @@ export const SettingsStage: React.FC<SettingsStageProps> = ({
         <div className="space-y-1">
           <span className="eyebrow text-[10px]">Atualizações (Canal {draft.updateChannel})</span>
           <p className="font-mono text-xs text-[#ece7da]">
-            Versão instalada: <strong>v{updateInfo?.currentVersion || '0.0.1.a'}</strong> · Última conhecida:{' '}
-            <strong>v{updateInfo?.latestVersion || '0.0.1.a'}</strong>
+            Versão instalada: <strong>v{updateInfo?.currentVersion || '0.0.4.a'}</strong> · Última conhecida:{' '}
+            <strong>v{updateInfo?.latestVersion || '0.0.4.a'}</strong>
           </p>
         </div>
 
@@ -220,6 +235,106 @@ export const SettingsStage: React.FC<SettingsStageProps> = ({
               <Sparkles className="h-3.5 w-3.5" />
               <span>{updatingApp ? 'Baixando...' : `Instalar v${updateInfo.latestVersion}`}</span>
             </button>
+          )}
+        </div>
+      </ArcaneFrame>
+
+      {/* Logs & Diagnostico Simples */}
+      <ArcaneFrame className="p-5 space-y-3.5 animate-stagger-in" style={{ animationDelay: '150ms' }}>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <span className="eyebrow text-[10px]">Diagnóstico & Suporte</span>
+            <h3 className="font-display text-lg text-[#ece7da]">Logs do Launcher (.log)</h3>
+            <p className="text-xs text-[#b6bbc5]">
+              Gere um arquivo datado e numerado (<span className="font-mono">data_hora_log_NNN.log</span>) ou abra a pasta de logs para enviar ao suporte.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={exportingLog}
+              onMouseEnter={() => soundFx.playHover()}
+              onClick={async () => {
+                soundFx.playClick();
+                setExportingLog(true);
+                try {
+                  const res = await onExportLog();
+                  setLatestLog(res);
+                  soundFx.playSparkle();
+                } finally {
+                  setExportingLog(false);
+                }
+              }}
+              className="btn-bevel-primary inline-flex items-center gap-2 px-4 py-2 text-xs font-bold cursor-pointer disabled:opacity-50"
+            >
+              <FileText className="h-3.5 w-3.5" />
+              <span>{exportingLog ? 'Gerando Log...' : 'Gerar Log (.log)'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={exportingLog}
+              onMouseEnter={() => soundFx.playHover()}
+              onClick={async () => {
+                soundFx.playClick();
+                setExportingLog(true);
+                try {
+                  const res = latestLog || (await onExportLog());
+                  setLatestLog(res);
+                  await navigator.clipboard.writeText(res.content);
+                  setCopiedLog(true);
+                  window.setTimeout(() => setCopiedLog(false), 2200);
+                } finally {
+                  setExportingLog(false);
+                }
+              }}
+              className="btn-bevel-secondary inline-flex items-center gap-2 px-3.5 py-2 text-xs cursor-pointer disabled:opacity-50"
+            >
+              {copiedLog ? <Check className="h-3.5 w-3.5 text-[#9fd3b4]" /> : <Copy className="h-3.5 w-3.5" />}
+              <span>{copiedLog ? 'Copiado!' : 'Copiar Log'}</span>
+            </button>
+
+            <button
+              type="button"
+              onMouseEnter={() => soundFx.playHover()}
+              onClick={() => {
+                soundFx.playClick();
+                const targetDir = latestLog?.logsDir || logsOverview?.logsDir;
+                if (targetDir) {
+                  onOpenFolder(targetDir);
+                }
+              }}
+              disabled={!latestLog?.logsDir && !logsOverview?.logsDir}
+              className="btn-bevel-secondary inline-flex items-center gap-2 px-3.5 py-2 text-xs cursor-pointer disabled:opacity-50"
+            >
+              <FolderOpen className="h-3.5 w-3.5 text-[var(--house-accent)]" />
+              <span>Abrir Pasta de Logs</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="border border-[var(--hair-soft)] bg-[#090e17]/90 px-3.5 py-2.5 font-mono text-[11px] text-[#b6bbc5] space-y-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="truncate">
+              <span className="text-[#8b93a1]">Pasta:</span> {latestLog?.logsDir || logsOverview?.logsDir || '...'}
+            </span>
+            {logsOverview && (
+              <span className="text-[#8b93a1]">
+                {logsOverview.fileCount} arquivo(s) · {logsOverview.entryCount} evento(s) nesta sessão
+              </span>
+            )}
+          </div>
+          {latestLog ? (
+            <p className="text-[#9fd3b4] truncate">
+              Último log gerado: <strong>{latestLog.fileName}</strong> ({latestLog.lineCount} linhas)
+            </p>
+          ) : (
+            logsOverview?.sessionLogName && (
+              <p className="text-[#ead6a6] truncate">
+                Sessão ativa: <strong>{logsOverview.sessionLogName}</strong>
+              </p>
+            )
           )}
         </div>
       </ArcaneFrame>

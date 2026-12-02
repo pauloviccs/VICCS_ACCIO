@@ -1,24 +1,40 @@
+html,
+body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    background: transparent !important;
+    overflow: hidden;
+}
+
 .overlay {
     position: fixed;
     inset: 0;
     display: grid;
     place-items: center;
     padding: 24px;
-    background: radial-gradient(ellipse at 50% 25%, rgba(201, 176, 122, 0.08), transparent 62%), rgba(5, 8, 15, 0.72);
+    background: transparent;
 }
 
 .overlay.hidden { display: none; }
 
 .sheet-layout-frame {
-    width: min(1080px, 95vw);
-    max-height: 86vh;
+    position: relative;
+    width: min(1110px, 95vw);
+    height: min(760px, 90vh);
+    max-height: 90vh;
     display: grid;
-    grid-template-columns: 280px minmax(0, 1fr);
+    grid-template-columns: 324px minmax(0, 1fr);
     gap: 14px;
     background: transparent;
+    box-shadow:
+        0 0 0 54px #060a12,
+        0 0 0 100vmax rgba(5, 8, 15, 0.86);
+    overflow: hidden;
 }
 
 .sheet-avatar-col {
+    height: 100%;
     min-height: 360px;
     background: transparent;
 }
@@ -30,12 +46,16 @@
 }
 
 .sheet-shell {
+    position: relative;
+    z-index: 5;
     width: 100%;
-    max-height: 86vh;
-    padding: 26px 30px;
+    height: 100%;
+    max-height: 90vh;
+    padding: 20px 24px;
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    background: #0a0f19;
     animation: magicPanelIn 0.32s var(--ease-sheet) forwards;
 }
 
@@ -67,9 +87,10 @@
 .sheet-divider { margin: 16px auto; }
 
 .tab-bar {
+    flex: none;
     display: flex;
     gap: 10px;
-    margin-bottom: 18px;
+    margin-bottom: 14px;
 }
 
 .tab-btn {
@@ -99,6 +120,16 @@
     background: rgba(201, 176, 122, 0.16);
     outline: 2px solid var(--house-accent-secondary);
     outline-offset: -2px;
+}
+
+.tab-panel {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
 }
 
 .tab-panel.hidden { display: none; }
@@ -208,7 +239,7 @@
 
 .wand-visual {
     width: 100%;
-    max-height: 170px;
+    max-height: 126px;
     object-fit: contain;
     filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.7));
     transition: transform 0.6s var(--ease-arcane);
@@ -217,19 +248,21 @@
 .wand-stage:hover .wand-visual { transform: scale(1.045); }
 .wand-handle-title { font-family: var(--font-display); font-size: 13px; color: var(--house-accent); text-align: center; }
 
-.wand-specs { display: grid; gap: 10px; }
+.wand-specs { display: grid; gap: 8px; }
+.wand-specs .spec-row { padding: 9px 13px; }
 
 .wand-styles-box {
-    margin-top: 12px;
-    padding: 12px 14px;
-    background: rgba(13, 20, 34, 0.78);
+    margin-top: 2px;
+    padding: 11px 14px;
+    background: rgba(13, 20, 34, 0.86);
     border: 1px solid var(--hair-soft);
     display: grid;
     gap: 8px;
+    flex: none;
 }
 
 .wand-style-list {
-    max-height: 124px;
+    max-height: 148px;
     overflow-y: auto;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -262,6 +295,17 @@
 .btn-close:focus-visible {
     outline: 2px solid var(--house-accent-secondary);
     outline-offset: 2px;
+}
+
+@keyframes magicPanelOut {
+    from {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+    to {
+        opacity: 0;
+        transform: translateY(6px) scale(0.985);
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {

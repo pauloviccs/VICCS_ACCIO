@@ -21,7 +21,9 @@ let avatarController = null;
 let nativeWandState = { style: '', styles: [], query: '' };
 
 window.ViccsOrnaments?.injectFrameCorners?.(panel);
-dividerSlot?.appendChild?.(window.ViccsOrnaments.createDivider('sheet-divider'));
+if (dividerSlot && window.ViccsOrnaments?.createDivider) {
+    dividerSlot.appendChild(window.ViccsOrnaments.createDivider('sheet-divider'));
+}
 
 function send(eventName, payload = {}) {
     try {
@@ -34,8 +36,11 @@ function getAvatar() {
         avatarController = window.ViccsAvatarHole.attach(avatarHost, {
             owner: 'characters-sheet',
             framing: 'body',
-            yaw: 16,
-            settleMs: 140,
+            yaw: -14,
+            surround: '#090e17',
+            allowStageOverflow: true,
+            holeInset: { top: 36, right: 18, bottom: 46, left: 18 },
+            settleMs: 120,
             hintText: 'Arraste ou A / D para girar',
         });
     }
@@ -85,11 +90,15 @@ function renderSheet(vm) {
     currentVm = vm || {};
     if (vm.house) {
         window.ViccsOrnaments?.applyHouseTheme?.(vm.house);
-        emblem.src = window.ViccsOrnaments.houseEmblemUrl(vm.house);
-        emblem.classList.remove('hidden');
+        if (emblem) {
+            emblem.src = window.ViccsOrnaments?.houseEmblemUrl
+                ? window.ViccsOrnaments.houseEmblemUrl(vm.house)
+                : `fw://resources/viccs-ui/ui/assets/emblemas/${String(vm.house).toLowerCase()}.png`;
+            emblem.classList.remove('hidden');
+        }
     } else {
         window.ViccsOrnaments?.applyHouseTheme?.('gryffindor');
-        emblem.classList.add('hidden');
+        emblem?.classList?.add('hidden');
     }
 
     document.getElementById('char-name').textContent = vm.characterName || 'Bruxo';

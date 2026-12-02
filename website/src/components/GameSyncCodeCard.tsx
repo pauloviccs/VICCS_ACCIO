@@ -25,7 +25,8 @@ export const GameSyncCodeCard: React.FC<GameSyncCodeCardProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const isApproved = application.status === 'approved';
+  const isDeleted = application.status === 'deleted' || Boolean(application.deleted_at);
+  const isApproved = application.status === 'approved' && !isDeleted;
   const ticketCode = formatTicketNumber(application);
 
   const fetchCode = async (forceNew: boolean) => {
@@ -51,7 +52,7 @@ export const GameSyncCodeCard: React.FC<GameSyncCodeCardProps> = ({
     setError(null);
     setCopied(false);
 
-    if (!isOpen || !application.id || !isApproved || application.game_character_id) {
+    if (!isOpen || !application.id || !isApproved || isDeleted || application.game_character_id) {
       return;
     }
 
@@ -78,6 +79,19 @@ export const GameSyncCodeCard: React.FC<GameSyncCodeCardProps> = ({
       cancelled = true;
     };
   }, [isOpen, application.id, application.status, application.game_character_id]);
+
+  if (isDeleted) {
+    return (
+      <div className="p-4 bg-[#1a0909] border border-[#CF4A4A]/50 text-left">
+        <span className="text-[10px] uppercase tracking-[0.18em] text-[#F2B8B1] block mb-1">
+          Personagem Deletado{application.last_game_character_id ? ` · Ex-ID #${application.last_game_character_id}` : ''}
+        </span>
+        <p className="text-xs text-[#FFF0B2]/80">
+          Este personagem foi deletado e todos os seus códigos de sincronia foram revogados automaticamente no servidor e no portal.
+        </p>
+      </div>
+    );
+  }
 
   if (application.game_character_id) {
     return (

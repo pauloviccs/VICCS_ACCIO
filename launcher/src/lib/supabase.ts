@@ -81,7 +81,7 @@ export async function getUserApplications(discordId: string): Promise<CharacterA
   const { data, error } = await supabase
     .from('character_applications')
     .select(
-      'id,registration_number,created_at,discord_id,discord_username,first_name,last_name,blood_status,dormitory,preferred_house,sorted_house,secondary_house,is_hatstall,wand_wood,wand_core,wand_length,wand_flexibility,wand_handle,patronus,status,reviewer_notes,game_character_id'
+      'id,registration_number,created_at,discord_id,discord_username,first_name,last_name,blood_status,dormitory,preferred_house,sorted_house,secondary_house,is_hatstall,wand_wood,wand_core,wand_length,wand_flexibility,wand_handle,patronus,status,reviewer_notes,game_character_id,last_game_character_id,deleted_at,deleted_by,deleted_reason'
     )
     .eq('discord_id', discordId)
     .order('created_at', { ascending: false });
@@ -91,6 +91,31 @@ export async function getUserApplications(discordId: string): Promise<CharacterA
     return [];
   }
   return (data || []) as CharacterApplication[];
+}
+
+export function subscribeToUserApplications(
+  discordId: string,
+  onChange: () => void
+): () => void {
+  const channel = supabase
+    .channel(`launcher_apps_${discordId}`)
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'character_applications',
+        filter: `discord_id=eq.${discordId}`,
+      },
+      () => {
+        onChange();
+      }
+    )
+    .subscribe();
+
+  return () => {
+    supabase.removeChannel(channel);
+  };
 }
 
 export async function fetchUserRole(discordId: string, discordUsername: string, avatar: string | null): Promise<UserRole> {

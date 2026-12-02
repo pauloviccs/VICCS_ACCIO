@@ -588,10 +588,27 @@ async function handleBookAction(player, rawPayload) {
 
         openBookPlayers.delete(player.id);
         player.emit('viccs:ui:book:close', '{}');
-        setTimeout(() => {
+        setTimeout(async () => {
             if (player.connected === false) return;
-            void ViccsCore.ecosystem?.openService?.(player, serviceTarget, payload.payload || {});
-        }, 45);
+            try {
+                const opened = await ViccsCore.ecosystem?.openService?.(player, serviceTarget, payload.payload || {});
+                if (!opened) {
+                    logger.warn(`Serviço '${serviceTarget}' retornou false ao abrir pelo Livro para player #${player.id}`);
+                    notify(player, {
+                        title: 'Serviço Indisponível',
+                        description: 'Não foi possível abrir esta interface agora. Tente novamente em instantes.',
+                        tone: 'warning',
+                    });
+                }
+            } catch (error) {
+                logger.error(`Erro ao abrir serviço '${serviceTarget}' pelo Livro: ${error instanceof Error ? error.message : String(error)}`);
+                notify(player, {
+                    title: 'Erro ao Abrir Interface',
+                    description: 'Ocorreu uma falha ao abrir o painel solicitado.',
+                    tone: 'error',
+                });
+            }
+        }, 65);
     }
 }
 

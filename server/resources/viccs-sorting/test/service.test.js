@@ -458,3 +458,43 @@ test('viccs-sorting handlers read preferred_house from viccs-characters, pause o
     handlers.stopAll();
 });
 
+test('sorting handlers clean up sorting sessions on hmp:character:deleted and viccs:characters:deleted', async () => {
+    const { createHandlers } = require('../server/handlers');
+    const eventMap = new Map();
+    const deletedSessionIds = [];
+
+    const handlers = createHandlers({
+        hmp: {
+            rateLimit: { create: () => ({ allow: () => true }) },
+            validation: { string: (v) => String(v) },
+        },
+        core: { characters: { active: () => null } },
+        houses: { membership: { get: async () => null } },
+        viccsCore: {
+            audit: { record: async () => true },
+            ecosystem: { getApi: () => null },
+            safeImport: () => null,
+        },
+        viccsUi: { fade: async () => true, notify: () => {}, audioCue: () => {} },
+        database: {
+            getSession: async () => null,
+            saveSession: async (s) => s,
+            deleteSession: async (id) => deletedSessionIds.push(id),
+        },
+        config: defaultConfig,
+        events: {
+            on: (ev, fn) => eventMap.set(ev, fn),
+            onClient: () => {},
+            emit: () => {},
+        },
+        logger: { info: () => {}, warn: () => {}, error: () => {} },
+    });
+
+    handlers.registerEvents();
+    await eventMap.get('hmp:character:deleted')({ character: { id: 12 } });
+    await eventMap.get('viccs:characters:deleted')({ characterId: 13 });
+
+    assert.deepEqual(deletedSessionIds, [12, 13]);
+    handlers.stopAll();
+});
+

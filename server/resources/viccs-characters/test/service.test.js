@@ -14,6 +14,7 @@ const {
     normalizeApplicationToProfile,
     buildCharacterSheetViewModel,
     buildCreatorPrefillFromApplication,
+    planCreatorBackdropMove,
     planHouseRobePatch,
 } = require('../server/service');
 
@@ -939,7 +940,7 @@ test('buildServerSortingWebhookMessage and viccs:sorting:completed dispatch offi
     }
 });
 
-test('vanilla hmp-characters/dist/creator.js handles full Creator IPC, right-sidebar negative camera shift, and ACCIO code sync', () => {
+test('hmp-characters/dist/creator.js handles Dual-Wing CAS IPC, centered camera framing, lighting and ACCIO code sync', () => {
     const fs = require('node:fs');
     const vm = require('node:vm');
     const path = require('node:path');
@@ -954,15 +955,16 @@ test('vanilla hmp-characters/dist/creator.js handles full Creator IPC, right-sid
         const listeners = new Map();
         const el = {
             id,
-            tagName: id.includes('input') || id.includes('textarea') ? 'INPUT' : 'DIV',
+            tagName: id.includes('inp') || id.includes('textarea') ? 'INPUT' : 'DIV',
             textContent: '',
             innerHTML: '',
             value: '',
             disabled: false,
             readOnly: false,
+            checked: true,
             dataset: {},
             children: [],
-            style: {},
+            style: { setProperty: () => {} },
             classList: {
                 add: (...c) => c.forEach((x) => classes.add(x)),
                 remove: (...c) => c.forEach((x) => classes.delete(x)),
@@ -1002,7 +1004,7 @@ test('vanilla hmp-characters/dist/creator.js handles full Creator IPC, right-sid
     sandbox.window = {
         innerWidth: 1920,
         __VICCS_VM_TEST__: true,
-        ViccsOrnaments: { injectFrameCorners: () => {} },
+        ViccsOrnaments: { injectFrameCorners: () => {}, applyHouseTheme: () => {} },
         callEvent: (ev, raw) => sentEvents.push({ ev, payload: JSON.parse(raw || '{}') }),
         addEventListener: (ev, fn) => windowListeners.set(ev, fn),
     };
@@ -1015,6 +1017,7 @@ test('vanilla hmp-characters/dist/creator.js handles full Creator IPC, right-sid
 
     windowListeners.get('hmp-creator:open')?.({
         detail: {
+            canReset: true,
             schema: {
                 version: 1,
                 gender: 1,
@@ -1035,10 +1038,15 @@ test('vanilla hmp-characters/dist/creator.js handles full Creator IPC, right-sid
 
     const camCall = sentEvents.find((e) => e.ev === 'creator:camera');
     assert.ok(camCall);
-    assert.ok(camCall.payload.shift < 0);
+    assert.equal(camCall.payload.shift, 0);
+    assert.equal(sentEvents.some((e) => e.ev === 'creator:lighting'), true);
+
+    // Avança Etapa 1 -> Etapa 2 -> Etapa 3 (História)
+    elements.get('btn-next-step').click();
+    elements.get('btn-next-step').click();
 
     windowListeners.get('hmp-creator:policy')?.({ detail: { requireCode: true, synced: false } });
-    assert.equal(elements.get('btn-confirm').disabled, true);
+    assert.equal(elements.get('btn-next-step').disabled, true);
 
     windowListeners.get('hmp-creator:code-result')?.({
         detail: {
@@ -1047,9 +1055,9 @@ test('vanilla hmp-characters/dist/creator.js handles full Creator IPC, right-sid
             prefill: { first: 'Minerva', last: 'McGonagall', dormitory: 'witch', wordCount: 920 },
         },
     });
-    assert.equal(elements.get('btn-confirm').disabled, false);
+    assert.equal(elements.get('btn-next-step').disabled, false);
 
-    elements.get('btn-confirm').click();
+    elements.get('btn-next-step').click();
     const confirmed = sentEvents.find((e) => e.ev === 'creator:confirm');
     assert.deepEqual(confirmed?.payload, { first: 'Minerva', last: 'McGonagall', dorm: 'witch' });
 });
@@ -1151,7 +1159,341 @@ test('viccs-characters auto-claims approved application when player joins via ve
     assert.deepEqual(linkedApps, [{ applicationId: 'app-ticket-01', gameCharacterId: 903 }]);
 });
 
+test('planCreatorBackdropMove moves away from dark spawn rooms and isolates virtual world', () => {
+    const plan = planCreatorBackdropMove({
+        currentPosition: { x: 1000, y: 2000, z: 500 },
+        currentLocation: { areaId: 'Overland', yaw: 45 },
+        currentVirtualWorld: 0,
+        playerId: 7,
+        backdropConfig: defaultConfig.creatorBackdrop,
+    });
 
+    assert.equal(plan.shouldTeleport, true);
+    assert.equal(plan.creatorVirtualWorld, 10007);
+    assert.equal(plan.destination.x, defaultConfig.creatorBackdrop.x);
+    assert.equal(plan.saved.yaw, 45);
 
+    const alreadyOutside = planCreatorBackdropMove({
+        currentPosition: {
+            x: defaultConfig.creatorBackdrop.x + 20,
+            y: defaultConfig.creatorBackdrop.y - 15,
+            z: defaultConfig.creatorBackdrop.z,
+        },
+        currentLocation: { areaId: 'Overland' },
+        playerId: 7,
+        backdropConfig: defaultConfig.creatorBackdrop,
+    });
+    assert.equal(alreadyOutside.shouldTeleport, false);
+});
+
+test('creator:opened moves player to creatorBackdrop and cancel restores prior world/coords when active', () => {
+    const { createHandlers } = require('../server/handlers');
+    const eventMap = new Map();
+    const teleports = [];
+    const vwChanges = [];
+
+    const player = {
+        id: 14,
+        position: { x: 355000, y: -451200, z: -80700 },
+        virtualWorld: 0,
+        location: () => ({ areaId: 'Overland', yaw: 12 }),
+        teleport: (x, y, z, opts) => {
+            teleports.push({ x, y, z, opts });
+            return 1;
+        },
+        setVirtualWorld: (vw) => vwChanges.push(vw),
+        emit: () => {},
+    };
+
+    const handlers = createHandlers({
+        hmp: { rateLimit: { create: () => ({ allow: () => true }) } },
+        core: { sessions: { get: () => null }, characters: { active: () => ({ id: 55, name: 'Test' }) } },
+        houses: null,
+        viccsCore: { audit: null, auth: { isTicketBridgeConfigured: () => false }, safeImport: () => null },
+        viccsUi: { fade: async () => true, notify: () => {}, audioCue: () => {} },
+        database: {},
+        supabaseBridge: { isConfigured: () => false },
+        config: defaultConfig,
+        events: {
+            on: (ev, fn) => eventMap.set(ev, fn),
+            onClient: (ev, fn) => eventMap.set(`client:${ev}`, fn),
+            emit: () => {},
+        },
+        logger: { info: () => {}, warn: () => {}, error: () => {} },
+    });
+
+    handlers.registerEvents();
+    eventMap.get('client:viccs:characters:creator:opened')(player);
+
+    assert.equal(vwChanges[0], 10014);
+    assert.equal(teleports.length, 1);
+    assert.equal(teleports[0].x, defaultConfig.creatorBackdrop.x);
+
+    eventMap.get('client:hmp-characters:cancelled')(player);
+    assert.equal(vwChanges[1], 0);
+    assert.equal(teleports.length, 2);
+    assert.equal(teleports[1].x, 355000);
+});
+
+test('creator.js Dual-Wing CAS math, calibrated framing heights and validation behave accurately', () => {
+    const creatorApi = require('../../hmp-characters/dist/creator.js');
+
+    assert.equal(creatorApi.STAGES.length, 3);
+    assert.ok(creatorApi.CAMERA_PRESETS.head.height <= 64);
+    assert.ok(creatorApi.CAMERA_PRESETS.bust.height <= 60);
+    assert.ok(creatorApi.CAMERA_PRESETS.body.height <= 50);
+
+    const midZoom = creatorApi.distToZoomPct(creatorApi.zoomPctToDist(65));
+    assert.ok(Math.abs(midZoom - 65) <= 1);
+
+    assert.equal(creatorApi.normalizeAngle(270), -90);
+    assert.equal(creatorApi.normalizeAngle(-190), 170);
+
+    const blocked = creatorApi.computeValidation({
+        firstName: 'Albus',
+        lastName: 'Vance',
+        dorm: 'wizard',
+        needsPronoun: true,
+        requireCode: true,
+        hasSync: false,
+    });
+    assert.equal(blocked.ready, false);
+    assert.match(blocked.reason, /ACCIO/i);
+
+    const ok = creatorApi.computeValidation({
+        firstName: 'Albus',
+        lastName: 'Vance',
+        dorm: 'wizard',
+        needsPronoun: true,
+        requireCode: true,
+        hasSync: true,
+    });
+    assert.equal(ok.ready, true);
+});
+
+test('openSheetForPlayer tolerates supabase errors gracefully and emits valid view-model', async () => {
+    const { createHandlers } = require('../server/handlers');
+    const emitted = [];
+    const notifications = [];
+    const handlers = createHandlers({
+        hmp: {
+            command: { createRouter: () => ({ register: () => {}, handle: () => {} }) },
+            rateLimit: { create: () => ({ allow: () => true }) },
+        },
+        core: {
+            sessions: { get: () => ({ id: 'sess-1', player: { id: 77 }, principal: { subject: '123' } }) },
+            characters: { active: () => ({ id: 9, name: 'Aju Liacosta' }) },
+        },
+        houses: {
+            membership: { get: async () => ({ house: 'hufflepuff' }) },
+        },
+        viccsCore: {
+            auth: { getVerifiedSession: () => ({ discordId: '123', applicationId: 'app-1' }) },
+            ecosystem: { getApi: () => null },
+            era: { isAvailable: () => true },
+        },
+        viccsUi: {
+            notify: (p, msg) => notifications.push({ p, msg }),
+            audioCue: () => true,
+        },
+        database: {
+            getProfile: async () => null,
+            getWand: async () => null,
+            upsertProfile: async (_id, data) => ({ character_id: 9, ...data }),
+            upsertWand: async (_id, data) => ({ character_id: 9, ...data }),
+        },
+        supabaseBridge: {
+            isConfigured: () => true,
+            fetchApplicationById: async () => { throw new Error('network timeout'); },
+        },
+        config: defaultConfig,
+        events: { on: () => {}, onClient: () => {}, emit: () => {} },
+        logger: { info: () => {}, warn: () => {}, error: () => {} },
+    });
+
+    const player = { id: 77, emit: (ev, payload) => emitted.push({ ev, payload: JSON.parse(payload) }) };
+    const opened = await handlers.openSheetForPlayer(player, 'sheet');
+
+    assert.equal(opened, true);
+    assert.equal(emitted.length, 1);
+    assert.equal(emitted[0].ev, 'viccs:characters:sheet:open');
+    assert.equal(emitted[0].payload.house, 'hufflepuff');
+    assert.equal(notifications.length, 0);
+});
+
+test('hmp-characters dist/index.html bounds card shot height so selection never overflows 720p', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const html = fs.readFileSync(path.join(__dirname, '../../hmp-characters/dist/index.html'), 'utf8');
+    assert.match(html, /\.shot\s*\{[^}]*height:\s*clamp\(165px,\s*34vh,\s*276px\)/s);
+    assert.match(html, /\.outer-frame\s*\{[^}]*height:\s*100%/s);
+});
+
+test('viccs-characters sheet styles keep frame fixed while tab-panel scrolls native wand styles cleanly', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const css = fs.readFileSync(path.join(__dirname, '../ui/styles.css'), 'utf8');
+    assert.match(css, /\.sheet-shell\s*\{[^}]*overflow:\s*hidden/s);
+    assert.match(css, /\.tab-panel\s*\{[^}]*overflow-y:\s*auto/s);
+});
+
+test('buildCreatorPrefillFromApplication returns null for deleted applications', () => {
+    assert.equal(
+        buildCreatorPrefillFromApplication({
+            id: 'app-del',
+            first_name: 'Tom',
+            last_name: 'Riddle',
+            status: 'deleted',
+            deleted_at: '2026-12-01T12:00:00Z',
+        }, defaultConfig.wandHandles),
+        null,
+    );
+});
+
+test('handleCharacterDeleted cleans local profile, emits viccs:characters:deleted, and syncs deletion to Supabase', async () => {
+    const { createHandlers } = require('../server/handlers');
+    const emittedEvents = [];
+    const auditLogs = [];
+    const deletedProfiles = [];
+    const supabaseDeletedCalls = [];
+
+    const handlers = createHandlers({
+        hmp: {
+            command: { createRouter: () => ({ register: () => {}, handle: () => {} }) },
+            rateLimit: { create: () => ({ allow: () => true }) },
+        },
+        core: {
+            sessions: { get: () => null },
+            characters: { active: () => null },
+        },
+        houses: { membership: { get: async () => null } },
+        viccsCore: {
+            auth: { getVerifiedSession: () => null },
+            audit: { record: async (entry) => auditLogs.push(entry) },
+        },
+        viccsUi: { notify: () => {} },
+        database: {
+            markProfileDeleted: async (charId, meta) => {
+                deletedProfiles.push({ charId, meta });
+                return {
+                    previousProfile: {
+                        character_id: charId,
+                        supabase_application_id: 'app-uuid-77',
+                        discord_id: '181406123390271488',
+                        full_name: 'Yester Alastair',
+                        house: 'slytherin',
+                    },
+                    deletedApplicationId: 'app-uuid-77',
+                };
+            },
+        },
+        supabaseBridge: {
+            isConfigured: () => true,
+            markApplicationDeleted: async (payload) => {
+                supabaseDeletedCalls.push(payload);
+                return true;
+            },
+        },
+        config: defaultConfig,
+        events: {
+            on: () => {},
+            onClient: () => {},
+            emit: (name, payload) => emittedEvents.push({ name, payload }),
+        },
+        logger: { info: () => {}, warn: () => {}, error: () => {} },
+    });
+
+    const ok = await handlers.handleCharacterDeleted({
+        session: { account: { displayName: 'Yester' }, player: { id: 1, nickname: 'Yester' } },
+        character: { id: 7, name: 'Yester Alastair' },
+    });
+
+    assert.equal(ok, true);
+    assert.equal(deletedProfiles.length, 1);
+    assert.equal(deletedProfiles[0].charId, 7);
+    assert.equal(supabaseDeletedCalls.length, 1);
+    assert.deepEqual(supabaseDeletedCalls[0], {
+        applicationId: 'app-uuid-77',
+        gameCharacterId: 7,
+        deletedBy: 'Yester',
+        reason: 'Personagem deletado no jogo',
+    });
+    assert.equal(emittedEvents.length, 1);
+    assert.equal(emittedEvents[0].name, 'viccs:characters:deleted');
+    assert.equal(emittedEvents[0].payload.characterId, 7);
+    assert.equal(emittedEvents[0].payload.source, 'ingame');
+    assert.equal(auditLogs.length, 1);
+    assert.equal(auditLogs[0].action, 'character.deleted_synced');
+});
+
+test('syncApplicationStatusesAndWebhooks deletes offline local character when Supabase marks it deleted', async () => {
+    const { createHandlers } = require('../server/handlers');
+    const emittedEvents = [];
+    const hmpDeletedIds = [];
+    const profileDeletedIds = [];
+    const supabaseMarkCalls = [];
+
+    const handlers = createHandlers({
+        hmp: {
+            command: { createRouter: () => ({ register: () => {}, handle: () => {} }) },
+            rateLimit: { create: () => ({ allow: () => true }) },
+        },
+        core: {
+            sessions: { get: () => null },
+            characters: { active: () => null },
+        },
+        houses: { membership: { get: async () => null } },
+        viccsCore: {
+            auth: { getVerifiedSession: () => null },
+            audit: { record: async () => {} },
+        },
+        viccsUi: { notify: () => {} },
+        database: {
+            listUnreconciledDeletedCharacters: async () => [],
+            listActiveLinkedProfiles: async () => [{ character_id: 8, supabase_application_id: 'app-88' }],
+            getProfile: async (id) => (id === 8 ? { character_id: 8, supabase_application_id: 'app-88', discord_id: 'disc-8' } : null),
+            markHmpCharacterDeleted: async (id) => {
+                hmpDeletedIds.push(id);
+                return true;
+            },
+            markProfileDeleted: async (id) => {
+                profileDeletedIds.push(id);
+                return { previousProfile: { character_id: id }, deletedApplicationId: 'app-88' };
+            },
+        },
+        supabaseBridge: {
+            isConfigured: () => true,
+            listPendingWebhookApplications: async () => [],
+            fetchApplicationsByIds: async () => [{
+                id: 'app-88',
+                status: 'deleted',
+                deleted_at: '2026-12-01T15:00:00Z',
+                deleted_by: 'PauloViccs',
+                deleted_reason: 'Deletado via Portal Web',
+                last_game_character_id: 8,
+                game_character_id: null,
+            }],
+            markApplicationDeleted: async (payload) => {
+                supabaseMarkCalls.push(payload);
+                return true;
+            },
+        },
+        config: defaultConfig,
+        events: {
+            on: () => {},
+            onClient: () => {},
+            emit: (name, payload) => emittedEvents.push({ name, payload }),
+        },
+        logger: { info: () => {}, warn: () => {}, error: () => {} },
+    });
+
+    const res = await handlers.syncApplicationStatusesAndWebhooks({ source: 'test' });
+
+    assert.equal(res.processed, 1);
+    assert.deepEqual(hmpDeletedIds, [8]);
+    assert.deepEqual(profileDeletedIds, [8]);
+    assert.equal(supabaseMarkCalls.length, 0);
+    assert.equal(emittedEvents.some((e) => e.name === 'viccs:characters:deleted' && e.payload.characterId === 8 && e.payload.source === 'remote'), true);
+});
 
 

@@ -1,12 +1,26 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::net::TcpStream;
 
 pub const EMBEDDED_DEFAULT_MANIFEST: &str = include_str!("../../manifest.example.json");
-pub const LAUNCHER_DISPLAY_VERSION: &str = "0.0.1.a";
+pub const LAUNCHER_DISPLAY_VERSION: &str = "0.0.4.a";
 #[allow(dead_code)]
-pub const LAUNCHER_SEMVER: &str = "0.0.1";
+pub const LAUNCHER_SEMVER: &str = "0.0.4";
+
+fn log_manifest_once(level: &str, msg: &str) {
+    static LAST_MSG: OnceLock<Mutex<Option<String>>> = OnceLock::new();
+    let lock = LAST_MSG.get_or_init(|| Mutex::new(None));
+    if let Ok(mut guard) = lock.lock() {
+        let key = format!("{level}:{msg}");
+        if guard.as_deref() == Some(key.as_str()) {
+            return;
+        }
+        *guard = Some(key);
+    }
+    crate::logger::log(level, "MANIFEST", msg);
+}
 pub const SUPABASE_URL: &str = "https://siwjyavftankitbdagzo.supabase.co";
 pub const SUPABASE_ANON_KEY: &str = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNpd2p5YXZmdGFua2l0YmRhZ3pvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUyNzU3NjcsImV4cCI6MjExMDg1MTc2N30.wnRe2Pk2f0PQbY4JT-iKjN27_xKot88QO3WY-YkphtU";
 
@@ -232,6 +246,7 @@ pub async fn fetch_manifest(manifest_url: &str) -> ManifestFetchOutcome {
     let supabase_online = supabase_res.is_ok();
 
     if let Ok(remote) = remote_res {
+        log_manifest_once("INFO", &format!("Manifesto carregado da VPS/URL ({manifest_url})"));
         return ManifestFetchOutcome {
             manifest: remote,
             source: "remote".to_string(),
@@ -241,6 +256,13 @@ pub async fn fetch_manifest(manifest_url: &str) -> ManifestFetchOutcome {
     }
 
     if let Ok(cloud) = supabase_res {
+        let vps_err = remote_res
+            .err()
+            .unwrap_or_else(|| "endpoint VPS indisponivel".to_string());
+        log_manifest_once(
+            "INFO",
+            &format!("Manifesto carregado do Supabase (VPS indisponivel: {vps_err})"),
+        );
         return ManifestFetchOutcome {
             manifest: cloud,
             source: "supabase".to_string(),
@@ -255,6 +277,10 @@ pub async fn fetch_manifest(manifest_url: &str) -> ManifestFetchOutcome {
     let supa_detail = supabase_res
         .err()
         .unwrap_or_else(|| "Supabase indisponivel".to_string());
+    log_manifest_once(
+        "WARN",
+        &format!("Usando catalogo local de contingencia (VPS: {detail} | Supabase: {supa_detail})"),
+    );
 
     ManifestFetchOutcome {
         manifest: fallback,
@@ -326,7 +352,7 @@ mod tests {
     #[test]
     fn embedded_manifest_parses_cleanly_with_diagon_alley_mod() {
         let parsed = parse_fallback_manifest().expect("embedded manifest should parse");
-        assert_eq!(parsed.launcher.display_version, "0.0.1.a");
+        assert_eq!(parsed.launcher.display_version, LAUNCHER_DISPLAY_VERSION);
         assert!(parsed.servers.contains_key("production"));
         assert!(parsed.servers.contains_key("local"));
         assert!(parsed.curseforge_mods.iter().any(|m| m.mod_id == "1520949"));
@@ -337,7 +363,7 @@ mod tests {
         let payload = format!("[{{\"value\":{EMBEDDED_DEFAULT_MANIFEST}}}]");
         let parsed = parse_supabase_manifest_response(&payload)
             .expect("supabase settings wrapper array should parse");
-        assert_eq!(parsed.launcher.display_version, "0.0.1.a");
+        assert_eq!(parsed.launcher.display_version, LAUNCHER_DISPLAY_VERSION);
         assert!(parsed.curseforge_mods.iter().any(|m| m.mod_id == "1520949"));
     }
 }

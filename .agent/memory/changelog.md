@@ -1,5 +1,39 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.8] / [Launcher 0.0.4.a] — 2026-12-01
+
+### Sincronização Bidirecional de Exclusão de Personagens, ArcaneMP `1.16.1` & Accio RP Launcher `v0.0.4.a`
+- **Banco de Dados Supabase (`ACCIO_Rp`, migration `character_delete_sync_20261201`) & [`migration_accio_rp.sql`](scripts/migration_accio_rp.sql):**
+  - Adicionadas as colunas `deleted_at`, `deleted_by`, `deleted_reason` e `last_game_character_id` (+ índice `idx_character_applications_deleted_at`) em `public.character_applications`.
+  - Criadas as RPCs `soft_delete_character_application(UUID, TEXT)` (usuário dono ou staff) e `mark_character_application_deleted_by_server(UUID, BIGINT, TEXT, TEXT)` (`service_role`), revogando automaticamente códigos/tickets em `server_link_codes` e `server_join_tickets` e bloqueando fichas deletadas em `issue_server_link_code` e `issue_server_join_ticket`.
+- **Banco de Dados MariaDB & Resources do Servidor (`viccs-characters`, `viccs-sorting`):**
+  - Criada migration `v6` em [`viccs-characters/server/database.js`](server/resources/viccs-characters/server/database.js), arquivo SQL incremental [`viccs_accio_hogwartsmp_character_delete_sync_20261201.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_character_delete_sync_20261201.sql) e atualizado o dump geral [`viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql).
+  - [`viccs-characters/server/handlers.js`](server/resources/viccs-characters/server/handlers.js) e [`supabaseBridge.js`](server/resources/viccs-characters/server/supabaseBridge.js): sincronização automática in-game ➔ Supabase (`hmp:character:deleted` + reconciliação de deletados locais) e Portal Web/Supabase ➔ servidor (descarrega/deleta online e offline no MariaDB sem loop), com limpeza automática de sessões em [`viccs-sorting/server/handlers.js`](server/resources/viccs-sorting/server/handlers.js).
+- **Portal Web (`website/` — push subtree `4f1703d` em `accio_rp_website.git`):**
+  - Suporte ao status `'deleted'` e exclusão com confirmação inline em [`ValidationModal.tsx`](website/src/components/ValidationModal.tsx) e [`AdminPanelModal.tsx`](website/src/components/AdminPanelModal.tsx), revogação visual em [`GameSyncCodeCard.tsx`](website/src/components/GameSyncCodeCard.tsx) e contagem ativa ajustada em [`supabase.ts`](website/src/lib/supabase.ts).
+- **Accio RP Launcher (`v0.0.4.a`) + ArcaneMP `1.16.1`:**
+  - Atualizado [`App.tsx`](launcher/src/App.tsx) e [`SidebarAuthPanel.tsx`](launcher/src/components/SidebarAuthPanel.tsx) para exibir **apenas personagens aprovados e não deletados** (`status === 'approved' && !deleted_at`), bloqueando **Jogar** sem personagem aprovado e ressincronizando em tempo real, no foco, após encerrar o jogo e a cada `20s`.
+  - Atualizada [`OpeningSplash.tsx`](launcher/src/components/OpeningSplash.tsx) para exibir `displayVersion` dinâmico (`0.0.4.a`), compilado o instalador [`Accio.RP.Launcher_0.0.4_x64-setup.exe`](launcher/dist-assets/launcher/Accio.RP.Launcher_0.0.4_x64-setup.exe) (`8.087.882` bytes, SHA-256 `0fb709e96b421595669e431ab520abd6bfd689369a0e5dae081c56598557da1d`) e atualizado `public.accio_settings.launcher_manifest` no Supabase com `0.0.4.a` e runtime ArcaneMP `1.16.1`.
+- **Verificação:** `73/73` testes `node --test` (`viccs-*`), `9/9` testes `cargo test`, `npm --prefix launcher run tauri:build`, `npm --prefix launcher run build` (`3.21s`) e `npm --prefix website run build` (`5.95s`).
+
+---
+
+## [0.4.7] / [Launcher 0.0.2.a] — 2026-12-01
+
+### Accio RP Launcher `v0.0.2.a` (Logs Diagnósticos), CDN Própria na VPS (`27080`) & Fim da Dependência de GitHub Releases
+- **Sistema de Logs Datados & Numerados (`v0.0.2.a`):**
+  - Criado [`launcher/src-tauri/src/logger.rs`](launcher/src-tauri/src/logger.rs) gerando arquivos em `%LOCALAPPDATA%\AccioRPLauncher\logs\` no formato `YYYY-MM-DD_HH-MM-SS_log_NNN.log` com redação automática de segredos (`ticket=[REDACTED]`) e registro automático de eventos de boot, manifesto, downloads/erros de sync, updates e launch.
+  - Adicionados comandos `get_logs_overview`, `log_frontend_event` e `export_diagnostic_log` em [`launcher/src-tauri/src/lib.rs`](launcher/src-tauri/src/lib.rs) e card simples na aba **Ajustes** ([`SettingsStage.tsx`](launcher/src/components/SettingsStage.tsx)) com botões **Gerar Log (.log)**, **Copiar Log** e **Abrir Pasta de Logs**.
+  - Corrigida exibição de erros Tauri (`string` pura) via `formatAppError` em [`App.tsx`](launcher/src/App.tsx) e adicionado `connect_timeout(12s)` em [`mod_sync.rs`](launcher/src-tauri/src/mod_sync.rs).
+  - Compilada versão `0.0.2.a` (`Accio RP Launcher_0.0.2_x64-setup.exe`, `8.089.300` bytes, SHA-256 `13d9902401afec79811d803f811490aaab54924f6fd38e6173a4ad259c24286c`).
+- **CDN 100% na VPS (`45.146.81.41:27080`) + Remoção de GitHub Releases:**
+  - Empacotado [`arcanemp-client-1.15.1.zip`](launcher/dist-assets/client/arcanemp-client-1.15.1.zip) (`250` arquivos, `246.388.189` bytes, SHA-256 `dc60c290aecb29dec9fb449d22582286fc08564d2275c22b6495428f76f2701c`).
+  - Validado servidor [`scripts/manifest-server.mjs`](scripts/manifest-server.mjs) ao vivo na VPS (`HTTP 200` em `/health`, `/manifest.json`, `/client/arcanemp-client-1.15.1.zip` e `/mods/1520949_9012969.zip`) e confirmada leitura direta pelo Launcher no log `2026-12-01_00-18-18_log_003.log`.
+  - Adicionada rota `/launcher/` em [`scripts/manifest-server.mjs`](scripts/manifest-server.mjs), zerado `githubRepo: ""` e removido fallback `edge.forgecdn.net` (`403`) em [`manifest.example.json`](launcher/manifest.example.json), [`manifest.json`](launcher/manifest.json), [`generate-manifest.mjs`](launcher/scripts/generate-manifest.mjs), [`GUIA_ATUALIZACAO_E_SINCRONIA.md`](launcher/.agent/updating/GUIA_ATUALIZACAO_E_SINCRONIA.md), [`scripts/migration_accio_rp.sql`](scripts/migration_accio_rp.sql) e na tabela `public.accio_settings` (`launcher_manifest`) no Supabase.
+- **Verificação:** `9/9` testes em `cargo test` (`launcher/src-tauri`), `node --check scripts/manifest-server.mjs`, `npm run manifest` (`35` resources, `1` mod) e atualização ao vivo confirmada no Supabase `accio_settings`.
+
+---
+
 ## [0.4.6] / [Launcher 0.0.1.a] — 2026-11-30
 
 ### Accio RP Launcher (`v0.0.1.a`), Manifesto em Nuvem, Gate de Prontidão & Correções Pós-Teste

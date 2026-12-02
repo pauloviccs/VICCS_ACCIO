@@ -67,16 +67,18 @@
 - [ ] Validar em teste ao vivo na VPS (`45.146.81.41:27016`) os teleports especiais (`Azkaban`, `Beco Diagonal #1520949`, `Sala Precisa`, `Relíquias`, `Loja Assombrada`) e o toggle `F10` após atualizar `server.json` (`"mods": ["1520949"]`) e os resources na VPS
 - [ ] Concluir subida definitiva em produção na VPS (usuário MySQL `hogwartsmp` com `GRANT ALL PRIVILEGES`, importação do dump `.sql`, firewall `27016` TCP+UDP e conferência de `server/server.json`)
 
-## Accio RP Launcher (`v0.0.1.a`) & Sincronia Automática ✅
+## Accio RP Launcher (`v0.0.4.a`), ArcaneMP `1.16.1` & Exclusão Sincronizada ✅
 
 - [x] Planejar arquitetura Tauri v2 + Rust + React 19 (`.agent/implementation-plans/accio-rp-launcher-plan.md`) e estruturar `launcher/`
 - [x] Gerar ícones e assets oficiais a partir de `.agent/assets/IDV_Logo/logohigh_4x.jpg` (`launcher/scripts/generate-icons.py`)
 - [x] Criar gerador de manifesto `launcher/scripts/generate-manifest.mjs` (`npm run manifest`), `scripts/manifest-server.mjs` (porta `27080`) e publicar `launcher_manifest` em `public.accio_settings` (Supabase + `scripts/migration_accio_rp.sql`)
-- [x] Implementar login Discord OAuth2 unificado (`auth_loopback.rs`), RPC `issue_server_join_ticket` no Supabase e auto-claim no `viccs-characters` (`56/56` testes JS)
-- [x] Implementar sincronização automática de mods CurseForge (`#1520949` + `library.json` BOM), `customPaks`, runtime ArcaneMP `1.15.1` (SHA-256), limpeza `.fwpak`, auto-updater (`updater.rs`) e build NSIS (`Accio RP Launcher_0.0.1_x64-setup.exe`)
-- [x] Corrigir fallback de manifesto remoto no Supabase, gate completo de prontidão de sistemas (`check_backend_health` + `systemReadiness`), detecção ao vivo flicker-free de `HogwartsLegacy.exe` (`CREATE_NO_WINDOW`) e `notifyClient` seguro em `viccs-admin` e `viccs-ui`
-- [x] Criar tutorial completo de manutenção e sincronia em `launcher/.agent/updating/GUIA_ATUALIZACAO_E_SINCRONIA.md`
-- [ ] Publicar Release `launcher-v0.0.1.a` no GitHub (`pauloviccs/VICCS_ACCIO`) com o instalador NSIS e ativar opcionalmente `scripts/manifest-server.mjs` na VPS (`27080`)
+- [x] Implementar login Discord OAuth2 unificado (`auth_loopback.rs`), RPC `issue_server_join_ticket` no Supabase e auto-claim no `viccs-characters`
+- [x] Implementar sincronização automática de mods CurseForge (`#1520949` + `library.json` BOM), `customPaks`, runtime ArcaneMP `1.16.1` (`44.1.6`), limpeza `.fwpak`, auto-updater (`updater.rs`) e logs datados (`logger.rs` -> `9/9` testes Rust)
+- [x] Remover dependência de GitHub Releases (`githubRepo: ""`) e centralizar downloads em VPS (`45.146.81.41:27080`) + fallback Supabase + guia `GUIA_ATUALIZACAO_E_SINCRONIA.md`
+- [x] Implementar sincronização bidirecional completa de **exclusão de personagens** entre ArcaneMP/MariaDB (`viccs_character_profiles` v6, `viccs-characters`, `viccs-sorting`), Supabase (`character_delete_sync_20261201`), Website (`ValidationModal`/`AdminPanelModal`/`GameSyncCodeCard`, push `4f1703d`) e SQL incremental + geral (`73/73` testes `node --test`)
+- [x] Lançar **Accio RP Launcher `v0.0.4.a`** (`Accio.RP.Launcher_0.0.4_x64-setup.exe`), restringindo seleção e Play apenas a personagens **aprovados e não deletados** (Realtime + foco + pós-jogo + polling `20s`), atualizar Splash Screen dinâmica e sincronizar `launcher_manifest` no Supabase + manifestos locais
+- [ ] Subir na VPS `launcher/manifest.json`, `Accio.RP.Launcher_0.0.4_x64-setup.exe`, resources `viccs-characters`/`viccs-sorting` e rodar `viccs_accio_hogwartsmp_character_delete_sync_20261201.sql` no MariaDB
+- [ ] Corrigir avisos do log da VPS (`hmp-pvp` em `viccs-admin/package.json`, `hmp-loot.json` / job `pippins` e `package-secret` em `server.json`)
 
 ## Fase 3 — Sistemas de Gameplay ⏳
 

@@ -201,6 +201,7 @@ body {
 }
 
 .frame {
+    box-sizing: border-box;
     isolation: isolate;
     position: relative;
     border: 1px solid var(--house-border);

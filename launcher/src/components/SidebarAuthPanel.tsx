@@ -40,6 +40,8 @@ interface SidebarAuthPanelProps {
   authLoading: boolean;
   authError: string | null;
   applications: CharacterApplication[];
+  deletedApplicationsCount?: number;
+  pendingApplicationsCount?: number;
   selectedApplicationId: string | null;
   onSelectApplication: (id: string) => void;
   onLoginDiscord: () => void;
@@ -67,6 +69,8 @@ export const SidebarAuthPanel: React.FC<SidebarAuthPanelProps> = ({
   authLoading,
   authError,
   applications,
+  deletedApplicationsCount = 0,
+  pendingApplicationsCount = 0,
   selectedApplicationId,
   onSelectApplication,
   onLoginDiscord,
@@ -97,8 +101,10 @@ export const SidebarAuthPanel: React.FC<SidebarAuthPanelProps> = ({
   const gameRunning = Boolean(diagnostics?.gameRunning);
   const systemsReady = readiness.allSystemsOnline;
 
+  const playableApp =
+    activeApp && activeApp.status === 'approved' && !activeApp.deleted_at ? activeApp : null;
   const canSync = systemsReady && !isSyncing && !gameRunning;
-  const canPlay = Boolean(user) && systemsReady && !isSyncing && !isLaunching && !gameRunning;
+  const canPlay = Boolean(user && playableApp) && systemsReady && !isSyncing && !isLaunching && !gameRunning;
 
   return (
     <aside className="relative z-20 flex h-full w-[348px] shrink-0 flex-col justify-between border-r border-[var(--hair)] bg-[#080d16]/96 p-4">
@@ -254,7 +260,11 @@ export const SidebarAuthPanel: React.FC<SidebarAuthPanelProps> = ({
               ) : (
                 <div className="space-y-2 border-t border-[var(--hair-soft)] pt-2.5">
                   <p className="text-[11px] text-[#b6bbc5]">
-                    Nenhuma ficha enviada ainda. Você já pode conectar para explorar ou criar sua matrícula no portal.
+                    {pendingApplicationsCount > 0
+                      ? 'Sua ficha ainda aguarda aprovação ministerial. Apenas personagens aprovados e ativos aparecem aqui para jogar.'
+                      : deletedApplicationsCount > 0
+                        ? 'Seu personagem anterior foi deletado. Crie uma nova ficha aprovada no Portal Web para jogar.'
+                        : 'Nenhum personagem aprovado encontrado. Crie sua ficha no portal e aguarde a aprovação.'}
                   </p>
                   <button
                     type="button"
@@ -422,7 +432,13 @@ export const SidebarAuthPanel: React.FC<SidebarAuthPanelProps> = ({
           <button
             type="button"
             disabled={!canPlay}
-            title={!systemsReady ? 'Aguardando todos os sistemas ficarem online.' : undefined}
+            title={
+              !systemsReady
+                ? 'Aguardando todos os sistemas ficarem online.'
+                : user && !playableApp
+                  ? 'É necessário ter um personagem aprovado e ativo para embarcar.'
+                  : undefined
+            }
             onMouseEnter={() => soundFx.playHover()}
             onClick={() => {
               soundFx.playSparkle();
@@ -444,9 +460,11 @@ export const SidebarAuthPanel: React.FC<SidebarAuthPanelProps> = ({
                     ? 'Hogwarts Aberto'
                     : isLaunching
                       ? 'Conectando...'
-                      : user
-                        ? 'Jogar'
-                        : 'Entre p/ Jogar'}
+                      : !user
+                        ? 'Entre p/ Jogar'
+                        : !playableApp
+                          ? 'Sem Personagem Aprovado'
+                          : 'Jogar'}
             </span>
           </button>
         )}

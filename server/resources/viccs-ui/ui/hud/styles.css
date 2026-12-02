@@ -18,13 +18,13 @@ body {
 
 .hud-vitals {
     position: fixed;
-    left: 24px;
-    bottom: 22px;
+    left: 254px;
+    bottom: 20px;
     display: flex;
     align-items: center;
     gap: 12px;
     padding: 8px 16px 8px 10px;
-    background: rgba(9, 14, 23, 0.78);
+    background: rgba(9, 14, 23, 0.82);
     border: 1px solid var(--house-border);
     box-shadow: 0 12px 28px rgba(0, 0, 0, 0.52);
     backdrop-filter: blur(12px);
@@ -93,11 +93,11 @@ body {
 .hud-corner-card {
     position: fixed;
     right: 24px;
-    bottom: 22px;
+    bottom: 174px;
     display: grid;
     gap: 5px;
     padding: 8px 14px;
-    background: rgba(9, 14, 23, 0.74);
+    background: rgba(9, 14, 23, 0.78);
     border: 1px solid var(--hair);
     backdrop-filter: blur(12px);
     text-align: right;

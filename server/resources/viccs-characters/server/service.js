@@ -130,6 +130,7 @@ function buildCharacterSheetViewModel({ character, profile, wand, house, handles
  */
 function buildCreatorPrefillFromApplication(approved, handles = []) {
     if (!approved || typeof approved !== 'object') return null;
+    if (String(approved.status || '').trim().toLowerCase() === 'deleted' || approved.deleted_at) return null;
 
     let first = String(approved.first_name || '').trim();
     let last = String(approved.last_name || '').trim();
@@ -150,6 +151,9 @@ function buildCreatorPrefillFromApplication(approved, handles = []) {
     const preferredHouseLabel = HOUSE_LABELS[approved.preferred_house] || null;
     const rawStory = String(approved.character_backstory || '').trim();
     const wordCount = Math.max(0, Math.trunc(Number(approved.word_count)) || (rawStory ? rawStory.split(/\s+/).filter(Boolean).length : 0));
+    const backstoryExcerpt = rawStory
+        ? (rawStory.length > 260 ? `${rawStory.slice(0, 257).trim()}...` : rawStory)
+        : '';
 
     return {
         applicationId: approved.id ? String(approved.id) : null,
@@ -164,6 +168,7 @@ function buildCreatorPrefillFromApplication(approved, handles = []) {
         birthPlace: approved.birth_place || 'Grã-Bretanha',
         patronus: approved.patronus || 'Em despertar interior',
         wordCount,
+        backstoryExcerpt,
         wand: {
             wood: approved.wand_wood || 'Carvalho Inglês',
             core: approved.wand_core || 'Pena de Fênix',
@@ -172,6 +177,54 @@ function buildCreatorPrefillFromApplication(approved, handles = []) {
             handleName: handle.name,
             handleFamily: handle.family,
         },
+    };
+}
+
+/**
+ * Planeja o deslocamento de backdrop iluminado ao abrir o Criador de Personagem.
+ */
+function planCreatorBackdropMove({ currentPosition = null, currentLocation = null, currentVirtualWorld = 0, playerId = 0, backdropConfig = {} } = {}) {
+    if (!backdropConfig || backdropConfig.enabled === false) return null;
+
+    const targetX = Number(backdropConfig.x);
+    const targetY = Number(backdropConfig.y);
+    const targetZ = Number(backdropConfig.z);
+    if (!Number.isFinite(targetX) || !Number.isFinite(targetY) || !Number.isFinite(targetZ)) return null;
+
+    const areaId = String(currentLocation?.areaId || '').trim();
+    const expectedArea = String(backdropConfig.areaId || 'Overland').trim();
+    const alreadyOverland = !areaId || areaId.toLowerCase() === expectedArea.toLowerCase();
+
+    const saved = currentPosition && Number.isFinite(Number(currentPosition.x))
+        ? {
+            x: Number(currentPosition.x),
+            y: Number(currentPosition.y),
+            z: Number(currentPosition.z),
+            yaw: Number.isFinite(Number(currentLocation?.yaw)) ? Number(currentLocation.yaw) : undefined,
+            areaId: areaId || expectedArea,
+            virtualWorld: Number.isSafeInteger(Number(currentVirtualWorld)) ? Number(currentVirtualWorld) : 0,
+        }
+        : null;
+
+    const distSq = saved
+        ? ((saved.x - targetX) ** 2 + (saved.y - targetY) ** 2 + (saved.z - targetZ) ** 2)
+        : Infinity;
+
+    const vwBase = Math.max(1000, Math.trunc(Number(backdropConfig.virtualWorldBase) || 10000));
+    const pid = Math.max(1, Math.trunc(Number(playerId) || 1));
+
+    return {
+        saved,
+        shouldTeleport: alreadyOverland && distSq > (250 * 250),
+        destination: {
+            x: targetX,
+            y: targetY,
+            z: targetZ,
+            yaw: Number.isFinite(Number(backdropConfig.yaw)) ? Number(backdropConfig.yaw) : -130,
+            snapToGround: backdropConfig.snapToGround !== false,
+            groundSnapDistance: Math.max(500, Number(backdropConfig.groundSnapDistance) || 2500),
+        },
+        creatorVirtualWorld: vwBase + pid,
     };
 }
 
@@ -283,6 +336,7 @@ module.exports = {
     normalizeApplicationToProfile,
     buildCharacterSheetViewModel,
     buildCreatorPrefillFromApplication,
+    planCreatorBackdropMove,
     planHouseRobePatch,
 };
 

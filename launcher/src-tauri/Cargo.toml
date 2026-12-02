@@ -1,6 +1,6 @@
 [package]
 name = "accio-rp-launcher"
-version = "0.0.1"
+version = "0.0.4"
 description = "Accio RP Launcher — Cliente oficial com sincronizacao automatica de mods, resources e conexao 1-clique para VICCS Accio (ArcaneMP)."
 authors = ["VICCS Accio RP"]
 edition = "2021"

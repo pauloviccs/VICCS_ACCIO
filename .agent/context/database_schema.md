@@ -22,15 +22,15 @@ Gerenciadas por `hmp_schema_migrations` sem importação manual de DDL:
 - **Progressão, Mundo & Emotes (`hmp-progression`, `hmp-loot`, `hmp-worldstate`, `hmp-emotes`):** `hmp_progression_profiles`, `hmp_progression_talents`, `hmp_progression_rewards`, `hmp_progression_floo_flames`, `hmp_progression_field_guides`, `hmp_loot_takes`, `hmp_world_state`, `hmp_emote_aliases`
 - **Administração (`hmp-admin`):** `hmp_admin_warnings`, `hmp_admin_bans`, `hmp_admin_audit`
 
-#### Tabelas VICCS Fase 2 Ativas (5 tabelas via `MySQL.migrate` — total de `42` tabelas e `25` migrations em `hmp_schema_migrations`)
+#### Tabelas VICCS Fase 2 Ativas (5 tabelas via `MySQL.migrate` — total de `42` tabelas e `26` migrations em `hmp_schema_migrations`)
 
-Criadas automaticamente pelos resources autorais no boot do servidor (e consolidadas no dump de produção/VPS [`server/.agent/banco-de-dados/viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql)):
+Criadas automaticamente pelos resources autorais no boot do servidor (consolidadas em [`viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql) + migration incremental [`viccs_accio_hogwartsmp_character_delete_sync_20261201.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_character_delete_sync_20261201.sql)):
 
 - **`viccs-core` (1 migration):**
   - `viccs_audit` (`id`, `resource`, `action`, `actor_character_id`, `actor_name`, `target_character_id`, `reason`, `before_json`, `after_json`, `created_at`)
   - `viccs_era_state` (`id`, `era_id`, `academic_year`, `headmaster`, `term`, `updated_at`)
-- **`viccs-characters` (5 migrations):**
-  - `viccs_character_profiles` (`character_id` PK, `supabase_application_id` UNIQUE via `idx_viccs_profiles_app_unique`, `discord_id`, `full_name`, `birth_date`, `birth_place`, `blood_status`, `dormitory` [v4], `preferred_house` [v4], `academic_year`, `patronus`, `character_backstory` [MEDIUMTEXT v4 — integral], `word_count` [v4], `house`, `secondary_house`, `hatstall`, `sorted_at`, `application_status` [v5], `application_reviewed_by` [v5], `application_reviewer_notes` [v5], `application_status_updated_at` [v5], `intro_completed`, `robes_house` [v3], `robes_applied` [v3], `created_at`, `updated_at`)
+- **`viccs-characters` (6 migrations):**
+  - `viccs_character_profiles` (`character_id` PK, `supabase_application_id` UNIQUE via `idx_viccs_profiles_app_unique`, `deleted_application_id` [v6], `discord_id`, `full_name`, `birth_date`, `birth_place`, `blood_status`, `dormitory` [v4], `preferred_house` [v4], `academic_year`, `patronus`, `character_backstory` [MEDIUMTEXT v4 — integral], `word_count` [v4], `house`, `secondary_house`, `hatstall`, `sorted_at`, `application_status` [v5], `application_reviewed_by` [v5], `application_reviewer_notes` [v5], `application_status_updated_at` [v5], `intro_completed`, `robes_house` [v3], `robes_applied` [v3], `deleted_at` [v6], `deleted_by` [v6], `deleted_reason` [v6], `created_at`, `updated_at`)
   - `viccs_character_wands` (`character_id` PK, `wood`, `core`, `length`, `flexibility`, `handle_id`, `chosen_at`, `updated_at`)
 - **`viccs-sorting` (2 migrations):**
   - `viccs_sorting_sessions` (`character_id` PK, `status`, `question_ids_json`, `option_tokens_json`, `current_index`, `scores_json`, `is_hatstall`, `primary_house`, `secondary_house`, `score_diff`, `preferred_house` [v2], `suggested_house` [v2], `player_choice` [v2], `started_at`, `completed_at`, `updated_at`)
@@ -103,7 +103,7 @@ CREATE TABLE public.character_applications (
     word_count INTEGER NOT NULL DEFAULT 0,
     rp_experience TEXT,
     rules_accepted BOOLEAN NOT NULL DEFAULT true,
-    status TEXT NOT NULL DEFAULT 'pending', -- 'pending', 'approved', 'rejected' (e 'revision_requested' previsto no frontend)
+    status TEXT NOT NULL DEFAULT 'pending', -- 'pending', 'approved', 'rejected', 'revision_requested', 'deleted'
     reviewer_notes TEXT,
     reviewed_by TEXT,
     pdf_url TEXT,                     -- Link público do pergaminho em PDF
@@ -112,11 +112,16 @@ CREATE TABLE public.character_applications (
     is_hatstall BOOLEAN NOT NULL DEFAULT false,
     sorted_at TIMESTAMPTZ,
     game_character_id BIGINT,
+    last_game_character_id BIGINT,    -- Último ID no jogo antes da exclusão sincronizada
+    deleted_at TIMESTAMPTZ,
+    deleted_by TEXT,
+    deleted_reason TEXT,
     webhook_notified_status TEXT,     -- Deduplicação atômica de webhooks Discord
     webhook_notified_at TIMESTAMPTZ
 );
--- RPCs de Webhook/Sincronia:
+-- RPCs de Webhook/Sincronia/Exclusão:
 -- claim_application_webhook_dispatch(UUID, TEXT), release_application_webhook_dispatch(UUID, TEXT, TEXT), list_pending_status_webhooks(INTEGER)
+-- soft_delete_character_application(UUID, TEXT), mark_character_application_deleted_by_server(UUID, BIGINT, TEXT, TEXT)
 
 -- Índices ativos:
 -- idx_character_applications_discord_id (discord_id)

@@ -10,6 +10,7 @@ const {
     normalizeApplicationToProfile,
     buildCharacterSheetViewModel,
     buildCreatorPrefillFromApplication,
+    planCreatorBackdropMove,
     planHouseRobePatch,
 } = require('./service');
 const {
@@ -21,8 +22,10 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
     const linkRateLimiter = hmp.rateLimit.create({ limit: 5, windowMs: 10000 });
     const pendingIntroTriggers = new Set();
     const pendingCreatorClaims = new Map();
+    const creatorBackdropStates = new Map();
     const lastSyncedHouseByChar = new Map();
     const houseSyncTimers = new Map();
+    const remoteDeletionInProgress = new Set();
     const webhookDispatcher = createApplicationWebhookDispatcher({ viccsCore, config, logger });
     let statusPollInFlight = false;
     let lastStatusPollAt = 0;
@@ -42,6 +45,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             requireCode: isCreationCodeRequired(),
             requireApproved: config.featureToggles?.requireApprovedApplication !== false,
             synced: Boolean(claim),
+            code: claim?.code || null,
             prefill: claim?.prefill || null,
         }));
     }
@@ -88,7 +92,231 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         return null;
     }
 
+    async function handleCharacterDeleted(payload) {
+        const character = payload?.character || null;
+        const characterId = Number(character?.id || payload?.characterId || 0);
+        if (!Number.isSafeInteger(characterId) || characterId <= 0) return false;
+
+        if (houseSyncTimers.has(characterId)) {
+            clearTimeout(houseSyncTimers.get(characterId));
+            houseSyncTimers.delete(characterId);
+        }
+        lastSyncedHouseByChar.delete(characterId);
+
+        const isRemoteOrigin = remoteDeletionInProgress.delete(characterId);
+        const session = payload?.session || null;
+        const actorName =
+            String(
+                payload?.deletedBy
+                || session?.account?.displayName
+                || session?.player?.nickname
+                || character?.name
+                || (isRemoteOrigin ? 'Portal Web / Ministério' : 'Jogador In-Game')
+            ).trim();
+        const reason = String(
+            payload?.reason
+            || (isRemoteOrigin ? 'Personagem deletado via Portal Web/Admin' : 'Personagem deletado no jogo')
+        ).trim();
+
+        let previousProfile = null;
+        let deletedApplicationId = null;
+
+        try {
+            if (typeof database.markProfileDeleted === 'function') {
+                const cleanup = await database.markProfileDeleted(characterId, {
+                    deletedBy: actorName,
+                    deletedReason: reason,
+                });
+                previousProfile = cleanup?.previousProfile || null;
+                deletedApplicationId = cleanup?.deletedApplicationId || null;
+            } else {
+                previousProfile = await database.getProfile(characterId);
+                deletedApplicationId = previousProfile?.supabase_application_id || previousProfile?.deleted_application_id || null;
+            }
+        } catch (error) {
+            logger.warn(`Falha ao limpar perfil/varinha de char deletado #${characterId}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+
+        try {
+            events.emit('viccs:characters:deleted', {
+                characterId,
+                applicationId: deletedApplicationId,
+                discordId: previousProfile?.discord_id || null,
+                source: isRemoteOrigin ? 'remote' : 'ingame',
+                timestamp: Date.now(),
+            });
+        } catch (_) {}
+
+        let syncedRemote = false;
+        if (!isRemoteOrigin && supabaseBridge.isConfigured() && typeof supabaseBridge.markApplicationDeleted === 'function') {
+            try {
+                syncedRemote = await supabaseBridge.markApplicationDeleted({
+                    applicationId: deletedApplicationId,
+                    gameCharacterId: characterId,
+                    deletedBy: actorName,
+                    reason,
+                });
+            } catch (error) {
+                logger.warn(`Erro ao sincronizar exclusão de #${characterId} para o Supabase: ${error instanceof Error ? error.message : String(error)}`);
+            }
+        }
+
+        if (viccsCore.audit?.record) {
+            try {
+                await viccsCore.audit.record({
+                    resource: 'viccs-characters',
+                    action: isRemoteOrigin ? 'character.deleted_from_remote' : 'character.deleted_synced',
+                    actorCharacterId: null,
+                    actorName,
+                    targetCharacterId: characterId,
+                    reason,
+                    before: previousProfile ? {
+                        fullName: previousProfile.full_name || character?.name || null,
+                        supabaseApplicationId: deletedApplicationId,
+                        house: previousProfile.house || null,
+                    } : null,
+                    after: {
+                        characterId,
+                        applicationId: deletedApplicationId,
+                        syncedRemote: isRemoteOrigin ? true : Boolean(syncedRemote),
+                    },
+                });
+            } catch (_) {}
+        }
+
+        logger.info(`Exclusão sincronizada para personagem #${characterId} (app=${deletedApplicationId || 'sem-app'}, origem=${isRemoteOrigin ? 'portal' : 'jogo'}, supabase=${syncedRemote || isRemoteOrigin})`);
+        return true;
+    }
+
+    async function syncRemoteDeletionToLocal(remoteApp, { notifyPlayer = false } = {}) {
+        const remoteStatus = String(remoteApp?.status || '').trim().toLowerCase();
+        if (!remoteApp?.id || (remoteStatus !== 'deleted' && !remoteApp.deleted_at)) {
+            return false;
+        }
+
+        let profile = null;
+        const candidateIds = [
+            Number(remoteApp.game_character_id) || 0,
+            Number(remoteApp.last_game_character_id) || 0,
+        ].filter((id) => Number.isSafeInteger(id) && id > 0);
+
+        for (const candidateId of candidateIds) {
+            profile = await database.getProfile(candidateId);
+            if (profile) break;
+        }
+        if (!profile && typeof database.findProfileByAnyApplicationId === 'function') {
+            profile = await database.findProfileByAnyApplicationId(remoteApp.id);
+        } else if (!profile && typeof database.findProfileByApplicationId === 'function') {
+            profile = await database.findProfileByApplicationId(remoteApp.id);
+        }
+
+        const characterId = Number(profile?.character_id || candidateIds[0] || 0);
+        if (!Number.isSafeInteger(characterId) || characterId <= 0) {
+            return false;
+        }
+
+        const deletedBy = remoteApp.deleted_by ? String(remoteApp.deleted_by) : 'Portal Web / Ministério';
+        const deletedReason = remoteApp.deleted_reason ? String(remoteApp.deleted_reason) : 'Personagem deletado via Portal Web/Admin';
+        const onlinePlayer = resolveOnlinePlayerByCharacterId(characterId);
+
+        if (isPlayerConnected(onlinePlayer) && typeof core.characters?.delete === 'function') {
+            if (notifyPlayer && viccsUi?.notify) {
+                viccsUi.notify(onlinePlayer, {
+                    title: 'Personagem Deletado',
+                    description: deletedReason.slice(0, 140),
+                    tone: 'warning',
+                    duration: 9000,
+                });
+            }
+            remoteDeletionInProgress.add(characterId);
+            try {
+                const deletedOnline = await core.characters.delete(onlinePlayer, characterId);
+                if (deletedOnline) return true;
+            } catch (error) {
+                logger.warn(`Exclusão online de #${characterId} falhou, aplicando limpeza em banco: ${error instanceof Error ? error.message : String(error)}`);
+            } finally {
+                remoteDeletionInProgress.delete(characterId);
+            }
+        }
+
+        const markedHmp = typeof database.markHmpCharacterDeleted === 'function'
+            ? await database.markHmpCharacterDeleted(characterId)
+            : false;
+        const alreadyCleaned = Boolean(profile?.deleted_at && !profile?.supabase_application_id && profile?.application_status === 'deleted');
+        if (!markedHmp && alreadyCleaned) {
+            return false;
+        }
+
+        if (typeof database.markProfileDeleted === 'function') {
+            await database.markProfileDeleted(characterId, {
+                deletedBy,
+                deletedReason,
+            });
+        }
+
+        try {
+            events.emit('viccs:characters:deleted', {
+                characterId,
+                applicationId: String(remoteApp.id),
+                discordId: remoteApp.discord_id || profile?.discord_id || null,
+                source: 'remote',
+                timestamp: Date.now(),
+            });
+        } catch (_) {}
+
+        if (viccsCore.audit?.record) {
+            try {
+                await viccsCore.audit.record({
+                    resource: 'viccs-characters',
+                    action: 'character.deleted_from_remote',
+                    actorCharacterId: null,
+                    actorName: deletedBy,
+                    targetCharacterId: characterId,
+                    reason: deletedReason,
+                    after: {
+                        characterId,
+                        applicationId: String(remoteApp.id),
+                        markedHmp,
+                    },
+                });
+            } catch (_) {}
+        }
+
+        logger.info(`Exclusão remota sincronizada para personagem local #${characterId} (app=${remoteApp.id}, hmpUpdated=${markedHmp})`);
+        return true;
+    }
+
+    async function reconcileUnreconciledLocalDeletions(limit = 15) {
+        if (typeof database.listUnreconciledDeletedCharacters !== 'function') return 0;
+        let rows = [];
+        try {
+            rows = await database.listUnreconciledDeletedCharacters(limit);
+        } catch (_) {
+            return 0;
+        }
+        if (!Array.isArray(rows) || !rows.length) return 0;
+
+        let count = 0;
+        for (const row of rows) {
+            const characterId = Number(row?.character_id || 0);
+            if (!Number.isSafeInteger(characterId) || characterId <= 0) continue;
+            await handleCharacterDeleted({
+                characterId,
+                character: { id: characterId },
+                deletedBy: 'Reconciliação Automática',
+                reason: 'Personagem deletado no jogo',
+            });
+            count += 1;
+        }
+        return count;
+    }
+
     async function syncRemoteApplicationStatusToLocal(remoteApp, { notifyPlayer = false } = {}) {
+        const rawStatus = String(remoteApp?.status || '').trim().toLowerCase();
+        if (remoteApp?.id && (rawStatus === 'deleted' || remoteApp?.deleted_at)) {
+            return await syncRemoteDeletionToLocal(remoteApp, { notifyPlayer });
+        }
+
         const remoteStatus = normalizeApplicationStatus(remoteApp?.status);
         if (!remoteApp?.id || !remoteStatus) return false;
 
@@ -233,9 +461,11 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                 }
             }
 
+            processed += await reconcileUnreconciledLocalDeletions(15);
+
+            const appIdsSet = new Set();
             if (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getAll === 'function') {
                 const onlinePlayers = PlayerManager.getAll();
-                const appIdsToCheck = [];
                 if (Array.isArray(onlinePlayers)) {
                     for (const player of onlinePlayers) {
                         if (!isPlayerConnected(player)) continue;
@@ -243,16 +473,29 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                         if (!activeChar?.id) continue;
                         const profile = await database.getProfile(activeChar.id);
                         if (profile?.supabase_application_id) {
-                            appIdsToCheck.push(profile.supabase_application_id);
+                            appIdsSet.add(String(profile.supabase_application_id));
                         }
                     }
                 }
-                if (appIdsToCheck.length > 0) {
-                    const remoteRows = await supabaseBridge.fetchApplicationsByIds(appIdsToCheck);
-                    for (const remoteApp of remoteRows) {
-                        const updatedLocal = await syncRemoteApplicationStatusToLocal(remoteApp, { notifyPlayer: true });
-                        if (updatedLocal) processed += 1;
+            }
+
+            if (typeof database.listActiveLinkedProfiles === 'function') {
+                const linkedProfiles = await database.listActiveLinkedProfiles(50);
+                if (Array.isArray(linkedProfiles)) {
+                    for (const row of linkedProfiles) {
+                        if (row?.supabase_application_id) {
+                            appIdsSet.add(String(row.supabase_application_id));
+                        }
                     }
+                }
+            }
+
+            const appIdsToCheck = [...appIdsSet];
+            if (appIdsToCheck.length > 0) {
+                const remoteRows = await supabaseBridge.fetchApplicationsByIds(appIdsToCheck);
+                for (const remoteApp of remoteRows) {
+                    const updatedLocal = await syncRemoteApplicationStatusToLocal(remoteApp, { notifyPlayer: true });
+                    if (updatedLocal) processed += 1;
                 }
             }
 
@@ -349,18 +592,22 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         let whitelistData = null;
 
         if ((!profile || !profile.supabase_application_id) && identity && supabaseBridge.isConfigured()) {
-            const approved = identity.applicationId
-                ? await supabaseBridge.fetchApplicationById(identity.applicationId)
-                : await supabaseBridge.fetchApprovedApplication(identity.discordId);
+            try {
+                const approved = identity.applicationId
+                    ? await supabaseBridge.fetchApplicationById(identity.applicationId)
+                    : await supabaseBridge.fetchApprovedApplication(identity.discordId);
 
-            if (approved) {
-                const alreadyOwned = await database.isApplicationClaimedElsewhere(approved.id, character.id);
-                if (alreadyOwned) {
-                    logger.warn(`Tentativa bloqueada de reutilizar ficha Supabase ${approved.id} no personagem #${character.id}`);
-                } else {
-                    whitelistData = normalizeApplicationToProfile(approved, config.defaults, config.wandHandles);
-                    syncedFromSupabase = Boolean(whitelistData);
+                if (approved) {
+                    const alreadyOwned = await database.isApplicationClaimedElsewhere(approved.id, character.id);
+                    if (alreadyOwned) {
+                        logger.warn(`Tentativa bloqueada de reutilizar ficha Supabase ${approved.id} no personagem #${character.id}`);
+                    } else {
+                        whitelistData = normalizeApplicationToProfile(approved, config.defaults, config.wandHandles);
+                        syncedFromSupabase = Boolean(whitelistData);
+                    }
                 }
+            } catch (syncErr) {
+                logger.warn(`Busca inicial Supabase para char #${character.id} adiada: ${syncErr instanceof Error ? syncErr.message : String(syncErr)}`);
             }
         } else if (
             profile?.supabase_application_id
@@ -368,7 +615,14 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             && typeof supabaseBridge.fetchApplicationById === 'function'
         ) {
             try {
-                const remoteApp = await supabaseBridge.fetchApplicationById(profile.supabase_application_id, { requireApproved: false });
+                const remoteApp = await supabaseBridge.fetchApplicationById(profile.supabase_application_id, {
+                    requireApproved: false,
+                    includeDeleted: true,
+                });
+                if (remoteApp && (String(remoteApp.status || '').trim().toLowerCase() === 'deleted' || remoteApp.deleted_at)) {
+                    await syncRemoteDeletionToLocal(remoteApp, { notifyPlayer: true });
+                    return { deleted: true, profile: null, wand: null };
+                }
                 if (remoteApp) {
                     const membership = houses?.membership?.get && session?.player ? await houses.membership.get(session.player) : null;
                     const activeGameHouse = membership?.house || profile.house || null;
@@ -502,24 +756,39 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             return false;
         }
 
-        const ensured = await ensureCharacterData(session, character);
-        const membership = houses?.membership?.get ? await houses.membership.get(player) : null;
-        const vm = buildCharacterSheetViewModel({
-            character,
-            profile: ensured?.profile,
-            wand: ensured?.wand,
-            house: membership?.house || ensured?.profile?.house,
-            handles: config.wandHandles,
-            initialTab,
-        });
+        try {
+            const ensured = await ensureCharacterData(session, character);
+            let membership = null;
+            try {
+                membership = houses?.membership?.get ? await houses.membership.get(player) : null;
+            } catch (houseErr) {
+                logger.warn(`Falha ao consultar casa em openSheetForPlayer(#${character.id}): ${houseErr instanceof Error ? houseErr.message : String(houseErr)}`);
+            }
+            const vm = buildCharacterSheetViewModel({
+                character,
+                profile: ensured?.profile,
+                wand: ensured?.wand,
+                house: membership?.house || ensured?.profile?.house,
+                handles: config.wandHandles,
+                initialTab,
+            });
 
-        if (isIntroOnboarding) {
-            pendingIntroTriggers.add(player.id);
+            if (isIntroOnboarding) {
+                pendingIntroTriggers.add(player.id);
+            }
+
+            viccsUi.audioCue(player, 'uiOpen', 2);
+            player.emit('viccs:characters:sheet:open', JSON.stringify({ ...vm, isIntroOnboarding }));
+            return true;
+        } catch (error) {
+            logger.error(`Erro ao abrir Ficha & Varinha para player #${player.id}: ${error instanceof Error ? error.message : String(error)}`);
+            viccsUi.notify(player, {
+                title: 'Erro na Ficha Ministerial',
+                description: 'Não foi possível carregar os dados da sua ficha agora.',
+                tone: 'error',
+            });
+            return false;
         }
-
-        viccsUi.audioCue(player, 'uiOpen', 2);
-        player.emit('viccs:characters:sheet:open', JSON.stringify({ ...vm, isIntroOnboarding }));
-        return true;
     }
 
     function getOptApi(name) {
@@ -749,6 +1018,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         }
 
         const ensured = await ensureCharacterData(session, character);
+        if (ensured?.deleted) return;
         const membership = houses?.membership?.get ? await houses.membership.get(player) : null;
         const activeHouse = membership?.house || ensured?.profile?.house || null;
         const desiredRobesState = activeHouse || (config.houseRobes?.applyUnaffiliatedOnJoin !== false ? 'unaffiliated' : null);
@@ -988,6 +1258,75 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         }
     }
 
+    function enterCreatorBackdrop(player) {
+        if (!player || creatorBackdropStates.has(player.id)) return;
+        const backdropConfig = config.creatorBackdrop || {};
+        if (backdropConfig.enabled === false) return;
+
+        let loc = null;
+        let vw = 0;
+        try { loc = typeof player.location === 'function' ? player.location() : null; } catch (_) {}
+        try { vw = Number(player.virtualWorld ?? 0) || 0; } catch (_) {}
+
+        const plan = planCreatorBackdropMove({
+            currentPosition: player.position || loc || null,
+            currentLocation: loc,
+            currentVirtualWorld: vw,
+            playerId: player.id,
+            backdropConfig,
+        });
+        if (!plan) return;
+
+        let teleported = false;
+        let vwChanged = false;
+        if (typeof player.setVirtualWorld === 'function') {
+            try {
+                player.setVirtualWorld(plan.creatorVirtualWorld);
+                vwChanged = true;
+            } catch (_) {}
+        }
+        if (plan.shouldTeleport && typeof player.teleport === 'function') {
+            try {
+                const dest = plan.destination;
+                player.teleport(dest.x, dest.y, dest.z, {
+                    yaw: dest.yaw,
+                    snapToGround: dest.snapToGround,
+                    groundSnapDistance: dest.groundSnapDistance,
+                });
+                teleported = true;
+            } catch (_) {}
+        }
+
+        creatorBackdropStates.set(player.id, {
+            saved: plan.saved,
+            previousVirtualWorld: vw,
+            vwChanged,
+            teleported,
+        });
+    }
+
+    function exitCreatorBackdrop(player, { restorePosition = false } = {}) {
+        if (!player) return;
+        const state = creatorBackdropStates.get(player.id);
+        if (!state) return;
+        creatorBackdropStates.delete(player.id);
+
+        if (state.vwChanged && typeof player.setVirtualWorld === 'function') {
+            try {
+                player.setVirtualWorld(Number.isSafeInteger(state.previousVirtualWorld) ? state.previousVirtualWorld : 0);
+            } catch (_) {}
+        }
+        if (restorePosition && state.teleported && state.saved && typeof player.teleport === 'function') {
+            try {
+                player.teleport(state.saved.x, state.saved.y, state.saved.z, {
+                    ...(state.saved.yaw !== undefined ? { yaw: state.saved.yaw } : {}),
+                    snapToGround: true,
+                    groundSnapDistance: 2000,
+                });
+            } catch (_) {}
+        }
+    }
+
     function openLinkModal(player) {
         if (!player || typeof player.emit !== 'function') return false;
         const character = core.characters.active(player);
@@ -1015,8 +1354,16 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             await commitCreatorClaimForCharacter(session, character);
         });
 
+        events.on('hmp:character:deleted', (payload) => {
+            handleCharacterDeleted(payload).catch((error) => {
+                logger.warn(`Falha ao tratar hmp:character:deleted: ${error instanceof Error ? error.message : String(error)}`);
+            });
+        });
+
         events.onClient('viccs:characters:creator:opened', (player) => {
-            if (player) sendCreatorPolicy(player);
+            if (!player) return;
+            enterCreatorBackdrop(player);
+            sendCreatorPolicy(player);
         });
 
         events.onClient('viccs:characters:creator:verifyCode', async (player, raw) => {
@@ -1039,6 +1386,8 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         events.onClient('hmp-characters:cancelled', (player) => {
             if (!player) return;
             pendingCreatorClaims.delete(player.id);
+            const hasActiveChar = Boolean(core.characters?.active && core.characters.active(player));
+            exitCreatorBackdrop(player, { restorePosition: hasActiveChar });
             sendCreatorPolicy(player);
         });
 
@@ -1046,6 +1395,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             const session = payload?.session;
             const character = payload?.character;
             if (!session?.player || !character) return;
+            exitCreatorBackdrop(session.player, { restorePosition: false });
 
             try {
                 const ensured = await ensureCharacterData(session, character);
@@ -1292,6 +1642,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             if (player) {
                 pendingIntroTriggers.delete(player.id);
                 pendingCreatorClaims.delete(player.id);
+                creatorBackdropStates.delete(player.id);
             }
         });
     }
@@ -1305,6 +1656,8 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         verifyCreatorCodeForPlayer,
         prepareCreationForPlayer,
         commitCreatorClaimForCharacter,
+        handleCharacterDeleted,
+        syncRemoteDeletionToLocal,
         syncApplicationStatusesAndWebhooks,
         setApplicationStatusByAdmin,
         registerEvents,

@@ -228,7 +228,9 @@ export async function getTotalApplicationsCount(): Promise<number> {
   try {
     const { count, error } = await supabase
       .from('character_applications')
-      .select('*', { count: 'exact', head: true });
+      .select('*', { count: 'exact', head: true })
+      .neq('status', 'deleted')
+      .is('deleted_at', null);
 
     if (error) {
       console.warn('Falha na consulta de contagem:', error.message);
@@ -239,6 +241,34 @@ export async function getTotalApplicationsCount(): Promise<number> {
     console.error('Falha de rede ao consultar contagem:', err);
     return 0;
   }
+}
+
+export interface DeleteApplicationResult {
+  deleted: boolean;
+  already_deleted?: boolean;
+  application_id: string;
+  registration_number?: number;
+  character_name?: string;
+  previous_status?: string;
+  last_game_character_id?: number | null;
+  deleted_at?: string;
+  deleted_by?: string;
+}
+
+export async function deleteCharacterApplication(
+  applicationId: string,
+  reason?: string
+): Promise<DeleteApplicationResult> {
+  const { data, error } = await supabase.rpc('soft_delete_character_application', {
+    p_application_id: applicationId,
+    p_reason: reason?.trim() || null,
+  });
+
+  if (error || !data) {
+    throw new Error(error?.message || 'Não foi possível deletar o personagem.');
+  }
+
+  return data as DeleteApplicationResult;
 }
 
 export interface CountdownTimerData {

@@ -69,9 +69,9 @@ Resources padrão do Arcane MP que utilizamos como fundação:
 | ----------- | ----- |
 | Git | Versionamento (monorepo `VICCS_ACCIO.git` + subtree `accio_rp_website.git`) |
 | `node --test` / `node --check` | Suíte unitária/DOM/VM (`56` testes em `viccs-*`) e validação sintática JS |
-| `cargo test` / `tauri build` | Testes unitários Rust (`6` testes) e empacotamento Windows NSIS (`Accio RP Launcher_0.0.1_x64-setup.exe`) |
+| `cargo test` / `tauri build` | Testes unitários Rust (`9` testes) e empacotamento Windows NSIS (`Accio RP Launcher_0.0.2_x64-setup.exe`) |
 | `Accio_Server_Manager.bat` | Painel Windows (`server-manager.ps1` / `start-server.ps1`) com Super Admin, backup SQL e logs |
-| `scripts/manifest-server.mjs` | Servidor HTTP leve (porta `27080`) para `/manifest.json`, `/mods/*.zip` e `/client/*.zip` na VPS |
+| `scripts/manifest-server.mjs` | Servidor HTTP leve na VPS (`45.146.81.41:27080`) para `/manifest.json`, `/launcher/*.exe`, `/mods/*.zip` e `/client/*.zip` |
 | Vite 6 + TypeScript | Build, `tsc --noEmit` e bundling de `website/` e `launcher/` |
 | Python / OpenCV | Processamento e recorte alfa de assets de varinhas |
 | Supabase CLI | Gestão de banco e migrations (`supabase/` reservado) |

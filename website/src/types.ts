@@ -4,7 +4,7 @@ export type BloodStatus = 'pure-blood' | 'half-blood' | 'muggle-born';
 
 export type DormitoryType = 'witch' | 'wizard';
 
-export type ApplicationStatus = 'pending' | 'approved' | 'rejected' | 'revision_requested';
+export type ApplicationStatus = 'pending' | 'approved' | 'rejected' | 'revision_requested' | 'deleted';
 
 export interface CharacterApplication {
   id?: string;
@@ -39,6 +39,10 @@ export interface CharacterApplication {
   is_hatstall?: boolean;
   sorted_at?: string | null;
   game_character_id?: number | null;
+  last_game_character_id?: number | null;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
+  deleted_reason?: string | null;
   created_at?: string;
   updated_at?: string;
 }

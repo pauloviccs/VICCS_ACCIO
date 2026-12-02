@@ -78,11 +78,22 @@ pub fn launch_game_with_ticket(
         deep_link.push_str(&url_encode_component(clean_nick));
     }
 
+    crate::logger::info(
+        "LAUNCH",
+        &format!(
+            "Iniciando ArcaneMPLauncher.exe para {host}:{port} (clientDir={})",
+            client_dir.display()
+        ),
+    );
     Command::new(&launcher_exe)
         .arg(&deep_link)
         .current_dir(&client_dir)
         .spawn()
-        .map_err(|e| format!("Falha ao iniciar ArcaneMPLauncher.exe: {e}"))?;
+        .map_err(|e| {
+            let msg = format!("Falha ao iniciar ArcaneMPLauncher.exe: {e}");
+            crate::logger::error("LAUNCH", &msg);
+            msg
+        })?;
 
     Ok(format!("arcanemp://{host}:{port}"))
 }

@@ -17,7 +17,7 @@ Quando o jogador abre o **Accio RP Launcher**, acontecem 4 checagens automática
        └─ Fallback automático: Supabase → tabela public.accio_settings (key = 'launcher_manifest')
 
 [2] Launcher compara versões e hashes (SHA-256) no PC do jogador
-       ├─ launcher/           → versão instalada (ex: 0.0.1.a) vs GitHub Releases / Manifesto
+       ├─ launcher/           → versão instalada (ex: 0.0.2.a) vs Manifesto (VPS / Supabase)
        ├─ client/             → ArcaneMPLauncher.exe, ArcaneMPClient.dll, files/paks/RemoteAvatar_P.*
        ├─ Mods CurseForge     → Documents\Hogwarts Legacy\Mods\87986\<modId>_<fileId>\ + library.json
        └─ Custom .pak (se houver) → client\files\paks\<arquivo>
@@ -35,7 +35,7 @@ Quando o jogador abre o **Accio RP Launcher**, acontecem 4 checagens automática
 | Peça | Onde fica | Quem atualiza no PC do jogador |
 | :--- | :--- | :--- |
 | **Cardápio oficial (Manifesto)** | `launcher/manifest.json` + Supabase (`accio_settings.launcher_manifest`) | Baixado automaticamente ao abrir o Launcher |
-| **Código e instalador do Launcher** | `launcher/` (`src/`, `src-tauri/`) | Botão **Atualizar** (baixa instalador do GitHub/URL) |
+| **Código e instalador do Launcher** | `launcher/` (`src/`, `src-tauri/`) | Botão **Atualizar** (baixa instalador direto da VPS `http://45.146.81.41:27080/launcher/...`) |
 | **Runtime do cliente ArcaneMP** | `client/` (`ArcaneMPLauncher.exe`, `ArcaneMPClient.dll`, `files/paks/*`) | Botão **Sincronizar & Preparar** (via `clientRuntime.archiveUrl`) |
 | **Mods do CurseForge** | `Documents\Hogwarts Legacy\Mods\87986\` + `library.json` | Botão **Sincronizar & Preparar** (via `curseforgeMods`) |
 | **Servidor & Scripts/UIs** | `server/` (`ArcaneMPServer.exe`, `server.json`, `resources/*`) | Na VPS manualmente; scripts vão pela rede do ArcaneMP ao entrar |
@@ -51,7 +51,7 @@ Use esta tabela para saber exatamente o que fazer sem precisar adivinhar:
 | **A. Só mexi em scripts/UIs** (`viccs-*` ou `hmp-*`) sem trocar versão do ArcaneMP nem mods | 1. Subir os resources na VPS e reiniciar o servidor.<br>2. *(Se criou/renomeou resource ou subiu versão do servidor)*: rodar `npm run manifest` e publicar no Supabase. |
 | **B. Adicionei ou troquei um mod do CurseForge** (ex.: Beco Diagonal `#1520949`) | 1. Atualizar `server/server.json` (local + VPS) com array de **strings**.<br>2. Instalar o mod no seu PC de referência.<br>3. Rodar `npm run manifest` em `launcher/` e ajustar `curseforgeMods`.<br>4. Publicar `launcher/manifest.json` no Supabase (e VPS se porta `27080` ativa). |
 | **C. Saiu atualização do ArcaneMP** (`ArcaneMPServer.exe`, `ArcaneMPClient.dll`, etc.) | 1. Atualizar `server/` (local + VPS) e `client/` (local).<br>2. Atualizar `arcanempVersion` e `frameworkVersion` em `launcher/manifest.example.json`.<br>3. Gerar o `.zip` do cliente e rodar `npm run manifest`.<br>4. Subir o `.zip` e publicar `manifest.json` no Supabase/VPS. |
-| **D. Atualizei o código/visual do próprio Accio RP Launcher** | 1. Subir a versão nos **5 arquivos** de versão.<br>2. Rodar testes e gerar o `.exe` com `npm run tauri:build`.<br>3. Criar Release no GitHub (`launcher-vX.Y.Z.a`) com o instalador.<br>4. Rodar `npm run manifest` e publicar o novo manifesto no Supabase. |
+| **D. Atualizei o código/visual do próprio Accio RP Launcher** | 1. Subir a versão nos **5 arquivos** de versão.<br>2. Rodar testes e gerar o `.exe` com `npm run tauri:build`.<br>3. Copiar o instalador para `C:\launcher\dist-assets\launcher\` na VPS.<br>4. Rodar `npm run manifest`, atualizar `C:\launcher\manifest.json` na VPS e publicar no Supabase. |
 
 ---
 
@@ -227,21 +227,29 @@ Ao terminar, os arquivos gerados estarão em:
 (Get-FileHash ".\src-tauri\target\release\bundle\nsis\Accio RP Launcher_0.0.2_x64-setup.exe" -Algorithm SHA256).Hash.ToLower()
 ```
 
-### Passo 3 — Publicar o instalador no GitHub Releases
-O auto-updater consulta o repositório configurado em `githubRepo` (`pauloviccs/VICCS_ACCIO`):
-1. Crie uma **Release** no GitHub com a **Tag** exatamente no padrão `launcher-v0.0.2.a` (obrigatório começar com `launcher-v`).
-2. Faça upload do arquivo `Accio RP Launcher_0.0.2_x64-setup.exe` nos anexos (*Assets*) dessa Release (precisa terminar com `.exe`).
-3. Escreva as notas da versão na descrição da Release (bullets com `- ` aparecem automaticamente no update).
-4. Publique a Release e atualize o manifesto no Supabase (Seção 7).
+### Passo 3 — Publicar o instalador na VPS (sem depender de GitHub Releases)
+Com `"githubRepo": ""` no manifesto, o auto-updater consulta **diretamente** `launcher.installerUrl`, `launcher.displayVersion` e `launcher.installerSha256` vindos da VPS (`http://45.146.81.41:27080/manifest.json`) ou do Supabase:
+1. Copie o instalador compilado para `C:\launcher\dist-assets\launcher\Accio.RP.Launcher_<SEMVER>_x64-setup.exe` na VPS (equivalente à URL `http://45.146.81.41:27080/launcher/Accio.RP.Launcher_<SEMVER>_x64-setup.exe`).
+2. Preencha `installerUrl` e `installerSha256` em `launcher/manifest.example.json` e rode `npm run manifest`.
+3. Copie o novo `launcher/manifest.json` para `C:\launcher\manifest.json` na VPS e publique também no Supabase (Seção 7).
 
 ---
 
-## 7. Como Publicar o `manifest.json` na Nuvem (Supabase + VPS)
+## 7. Como Publicar o `manifest.json` na VPS e no Supabase
 
 > [!CAUTION]
-> Rodar `npm run manifest` atualiza apenas o arquivo local `launcher/manifest.json` no seu computador. Para os jogadores receberem a mudança, você precisa enviar o conteúdo dele para o **Supabase**.
+> Rodar `npm run manifest` atualiza apenas o arquivo local `launcher/manifest.json` no seu computador. Para os jogadores receberem a mudança, você precisa atualizar **`C:\launcher\manifest.json` na VPS** e enviar o conteúdo dele para o **Supabase** (backup em nuvem).
 
-### Passo 1 — Publicar no Supabase (obrigatório)
+### Passo 1 — Publicar na VPS (`45.146.81.41:27080`)
+O servidor [scripts/manifest-server.mjs](../../../scripts/manifest-server.mjs) (em `C:\scripts\manifest-server.mjs` na VPS) serve automaticamente:
+- `GET http://45.146.81.41:27080/manifest.json` → `C:\launcher\manifest.json`
+- `GET http://45.146.81.41:27080/launcher/<arquivo>.exe` → `C:\launcher\dist-assets\launcher\<arquivo>.exe`
+- `GET http://45.146.81.41:27080/mods/<modId>_<fileId>.zip` → `C:\launcher\dist-assets\mods\<modId>_<fileId>.zip`
+- `GET http://45.146.81.41:27080/client/arcanemp-client-<VERSAO>.zip` → `C:\launcher\dist-assets\client\arcanemp-client-<VERSAO>.zip`
+
+Basta copiar os novos arquivos para `C:\launcher\` na VPS e reiniciar apenas se alterar o script `.mjs` (o `manifest.json` e os `.zip`/`.exe` são lidos direto do disco).
+
+### Passo 2 — Atualizar o backup em nuvem no Supabase
 1. Copie **todo o conteúdo JSON** do arquivo `launcher/manifest.json` já atualizado.
 2. Abra o painel do projeto **ACCIO_Rp** no Supabase → **SQL Editor**.
 3. Rode o comando abaixo colando o JSON do `manifest.json` entre os delimitadores `$manifest$ ... $manifest$`:
@@ -260,14 +268,6 @@ O auto-updater consulta o repositório configurado em `githubRepo` (`pauloviccs/
    RETURNING key, updated_at, value->'launcher'->>'displayVersion' AS version;
    ```
 4. *(Boa prática)* Se quiser deixar o repositório 100% alinhado para futuras reinstalações do zero, cole esse mesmo JSON também no bloco de seed em `scripts/migration_accio_rp.sql`.
-
-### Passo 2 — Publicar no endpoint HTTP da VPS (opcional / se usar porta `27080`)
-Se você subir um servidor web estático (Nginx/Caddy) na porta `27080` de `45.146.81.41`:
-- `GET http://45.146.81.41:27080/manifest.json` → arquivo `launcher/manifest.json`
-- `GET http://45.146.81.41:27080/mods/<modId>_<fileId>.zip` → ZIP de mods CurseForge
-- `GET http://45.146.81.41:27080/client/arcanemp-client-<VERSAO>.zip` → ZIP do cliente ArcaneMP
-
-Mesmo se a porta `27080` estiver offline, o Launcher continuará lendo o `manifest.json` publicado no Supabase sem exibir avisos de erro.
 
 ---
 

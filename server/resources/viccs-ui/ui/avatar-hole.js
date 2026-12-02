@@ -7,7 +7,12 @@
     'use strict';
 
     const STYLE_ID = 'viccs-avatar-hole-styles';
-    const DEFAULT_SURROUND = 'var(--hole-surround, #090e17)';
+    const DEFAULT_SURROUND = '#090e17';
+
+    function safeHexColor(value, fallback = DEFAULT_SURROUND) {
+        const raw = String(value || '').trim();
+        return /^#[0-9a-f]{6}$/i.test(raw) ? raw : fallback;
+    }
 
     function ensureStyles() {
         if (typeof document === 'undefined' || !document.head || document.getElementById(STYLE_ID)) return;
@@ -18,32 +23,42 @@
                 position: relative;
                 width: 100%;
                 height: 100%;
-                min-height: 220px;
+                min-height: 160px;
                 overflow: hidden;
                 background: transparent;
                 border: 1px solid var(--house-border, rgba(201, 176, 122, 0.35));
                 cursor: grab;
                 touch-action: none;
             }
+            .viccs-avatar-stage.is-pane-masked {
+                overflow: visible;
+            }
             .viccs-avatar-stage.is-dragging {
                 cursor: grabbing;
             }
             .viccs-avatar-hole {
                 position: absolute;
-                inset: 0;
+                top: var(--hole-top, 36px);
+                right: var(--hole-right, 16px);
+                bottom: var(--hole-bottom, 44px);
+                left: var(--hole-left, 16px);
                 z-index: 1;
                 background: transparent;
-                box-shadow: inset 0 0 0 1px rgba(201, 176, 122, 0.24);
+                box-shadow:
+                    inset 0 0 0 2px rgba(201, 176, 122, 0.34),
+                    0 0 0 100vmax var(--hole-surround, #090e17);
                 transition: opacity 0.18s ease;
             }
             .viccs-avatar-scrim {
                 position: absolute;
-                inset: 0;
+                top: var(--hole-top, 36px);
+                right: var(--hole-right, 16px);
+                bottom: var(--hole-bottom, 44px);
+                left: var(--hole-left, 16px);
                 z-index: 2;
                 pointer-events: none;
                 background:
-                    radial-gradient(circle at 50% 34%, transparent 38%, rgba(9, 14, 23, 0.42) 100%),
-                    linear-gradient(180deg, rgba(9, 14, 23, 0.42) 0%, transparent 22%, transparent 72%, rgba(9, 14, 23, 0.84) 100%);
+                    linear-gradient(180deg, rgba(9, 14, 23, 0.16) 0%, transparent 14%, transparent 86%, rgba(9, 14, 23, 0.28) 100%);
             }
             .viccs-avatar-fallback {
                 position: absolute;
@@ -129,13 +144,15 @@
             }
             .viccs-avatar-hint {
                 position: absolute;
-                top: 10px;
-                left: 10px;
+                top: 6px;
+                left: 50%;
+                transform: translateX(-50%);
                 z-index: 4;
-                padding: 4px 9px;
-                background: rgba(9, 14, 23, 0.78);
+                padding: 3px 10px;
+                background: rgba(9, 14, 23, 0.92);
                 border: 1px solid var(--hair, rgba(255, 255, 255, 0.12));
-                font-size: 11px;
+                font-size: 10.5px;
+                white-space: nowrap;
                 color: var(--color-muted, #bcc7dc);
                 pointer-events: none;
             }
@@ -170,9 +187,9 @@
         ensureStyles();
 
         const owner = String(options.owner || 'default');
-        const surround = options.surround || DEFAULT_SURROUND;
+        const surround = safeHexColor(options.surround, DEFAULT_SURROUND);
         let currentFraming = options.framing || 'body';
-        let currentYaw = normalizeYaw(options.yaw ?? 14);
+        let currentYaw = normalizeYaw(options.yaw ?? -15);
         let active = false;
         let ready = false;
         let settleTimer = null;
@@ -184,10 +201,15 @@
         let lastBoundsSig = '';
 
         const stage = document.createElement('div');
-        stage.className = 'viccs-avatar-stage';
+        stage.className = options.allowStageOverflow ? 'viccs-avatar-stage is-pane-masked' : 'viccs-avatar-stage';
         stage.setAttribute('data-avatar-ready', 'false');
         if (typeof stage.style?.setProperty === 'function') {
             stage.style.setProperty('--hole-surround', surround);
+            const hi = options.holeInset || {};
+            if (hi.top !== undefined) stage.style.setProperty('--hole-top', `${Number(hi.top)}px`);
+            if (hi.right !== undefined) stage.style.setProperty('--hole-right', `${Number(hi.right)}px`);
+            if (hi.bottom !== undefined) stage.style.setProperty('--hole-bottom', `${Number(hi.bottom)}px`);
+            if (hi.left !== undefined) stage.style.setProperty('--hole-left', `${Number(hi.left)}px`);
         }
 
         const hole = document.createElement('div');
@@ -227,23 +249,29 @@
         const framingGroup = document.createElement('div');
         framingGroup.className = 'viccs-avatar-chip-group';
         const framingButtons = new Map();
+        const showFramingToggle = options.allowFramingToggle !== false;
         const framingDefs = options.framings || [
             { id: 'full', label: 'Corpo' },
             { id: 'body', label: 'Busto' },
             { id: 'head', label: 'Rosto' },
         ];
-        for (const f of framingDefs) {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'viccs-avatar-chip';
-            btn.textContent = f.label;
-            btn.setAttribute('aria-pressed', f.id === currentFraming ? 'true' : 'false');
-            btn.addEventListener('click', (ev) => {
-                ev.stopPropagation();
-                setFraming(f.id);
-            });
-            framingButtons.set(f.id, btn);
-            framingGroup.appendChild(btn);
+        if (showFramingToggle) {
+            for (const f of framingDefs) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'viccs-avatar-chip';
+                btn.textContent = f.label;
+                btn.setAttribute('aria-pressed', f.id === currentFraming ? 'true' : 'false');
+                btn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+                btn.addEventListener('click', (ev) => {
+                    ev.stopPropagation();
+                    setFraming(f.id);
+                });
+                framingButtons.set(f.id, btn);
+                framingGroup.appendChild(btn);
+            }
+        } else {
+            toolbar.style.justifyContent = 'flex-end';
         }
 
         const rotateGroup = document.createElement('div');
@@ -254,6 +282,7 @@
         btnLeft.className = 'viccs-avatar-chip';
         btnLeft.title = 'Girar à esquerda (A)';
         btnLeft.textContent = '↺';
+        btnLeft.addEventListener('pointerdown', (ev) => ev.stopPropagation());
         btnLeft.addEventListener('click', (ev) => {
             ev.stopPropagation();
             rotateBy(-28);
@@ -264,9 +293,10 @@
         btnReset.className = 'viccs-avatar-chip';
         btnReset.title = 'Centralizar postura (R)';
         btnReset.textContent = '•';
+        btnReset.addEventListener('pointerdown', (ev) => ev.stopPropagation());
         btnReset.addEventListener('click', (ev) => {
             ev.stopPropagation();
-            setYaw(options.yaw ?? 14);
+            setYaw(options.yaw ?? -15);
         });
 
         const btnRight = document.createElement('button');
@@ -274,13 +304,18 @@
         btnRight.className = 'viccs-avatar-chip';
         btnRight.title = 'Girar à direita (D)';
         btnRight.textContent = '↻';
+        btnRight.addEventListener('pointerdown', (ev) => ev.stopPropagation());
         btnRight.addEventListener('click', (ev) => {
             ev.stopPropagation();
             rotateBy(28);
         });
 
         rotateGroup.append(btnLeft, btnReset, btnRight);
-        toolbar.append(framingGroup, rotateGroup);
+        if (showFramingToggle) {
+            toolbar.append(framingGroup, rotateGroup);
+        } else {
+            toolbar.append(rotateGroup);
+        }
 
         stage.append(hole, scrim, fallback, hintEl, toolbar);
         if (hostEl) {
@@ -302,6 +337,24 @@
                 : `fw://resources/viccs-ui/ui/assets/emblemas/${String(house || 'gryffindor').toLowerCase()}.png`;
         }
 
+        function computeAnchorRect(rawRect) {
+            if (!rawRect) return null;
+            const zoom = options.anchorZoom;
+            if (!zoom || typeof zoom !== 'object') return rawRect;
+            const padTop = Math.round(rawRect.h * Math.max(0, Number(zoom.topRatio) || 0) + (Number(zoom.topPx) || 0));
+            const padBottom = Math.round(rawRect.h * Math.max(0, Number(zoom.bottomRatio) || 0) + (Number(zoom.bottomPx) || 0));
+            const padLeft = Math.round(rawRect.w * Math.max(0, Number(zoom.leftRatio) || 0) + (Number(zoom.leftPx) || 0));
+            const padRight = Math.round(rawRect.w * Math.max(0, Number(zoom.rightRatio) || 0) + (Number(zoom.rightPx) || 0));
+            const nextY = Math.max(2, rawRect.y - padTop);
+            const appliedTop = rawRect.y - nextY;
+            return {
+                x: Math.max(2, rawRect.x - padLeft),
+                y: nextY,
+                w: Math.max(40, rawRect.w + padLeft + padRight),
+                h: Math.max(40, rawRect.h + appliedTop + padBottom),
+            };
+        }
+
         function measureRect() {
             if (!hole || typeof hole.getBoundingClientRect !== 'function') return null;
             const rect = hole.getBoundingClientRect();
@@ -310,7 +363,7 @@
             const w = Math.round(rect.width || 0);
             const h = Math.round(rect.height || 0);
             if (w < 40 || h < 40) return null;
-            return { x, y, w, h };
+            return computeAnchorRect({ x, y, w, h });
         }
 
         function emitBounds(visible) {
@@ -347,7 +400,7 @@
         }
 
         function scheduleSync() {
-            if (!active) return;
+            if (!active || settleTimer) return;
             if (typeof global.requestAnimationFrame === 'function') {
                 if (boundsRaf) return;
                 boundsRaf = global.requestAnimationFrame(() => {
@@ -440,10 +493,16 @@
         }
 
         function applyState(state = {}) {
-            ready = Boolean(state?.ok && state?.ready && state?.visible && !state?.hold);
+            // ArcaneMP AvatarPreviewState.hold e string ("none" | "isolate"), nunca boolean
+            const isolatedHold = state?.hold === 'isolate';
+            ready = Boolean(state?.ok !== false && state?.ready === true && state?.visible === true && !isolatedHold);
             stage.setAttribute('data-avatar-ready', ready ? 'true' : 'false');
-            if (state?.status && !ready && active) {
-                fallbackSub.textContent = String(state.status);
+            if (!ready && active) {
+                if (state?.status && state.status !== 'off') {
+                    fallbackSub.textContent = String(state.status);
+                } else if (state?.match?.status === 'waiting' || state?.match?.status === 'converging') {
+                    fallbackSub.textContent = 'Ajustando exposição arcana...';
+                }
             }
         }
 
@@ -460,6 +519,9 @@
 
         const onPointerDown = (ev) => {
             if (ev.button !== undefined && ev.button !== 0) return;
+            if (typeof ev.target?.closest === 'function' && ev.target.closest('.viccs-avatar-toolbar, button')) {
+                return;
+            }
             dragging = true;
             dragLastX = Number(ev.clientX) || 0;
             stage.classList.add('is-dragging');

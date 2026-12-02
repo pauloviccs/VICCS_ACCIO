@@ -86,6 +86,21 @@ function createDatabase({ mysql, logger }) {
                         ADD COLUMN IF NOT EXISTS application_status_updated_at TIMESTAMP NULL AFTER application_reviewer_notes`,
                 ],
             },
+            {
+                version: 6,
+                name: 'add deletion tracking columns for bidirectional character delete sync',
+                statements: [
+                    `ALTER TABLE viccs_character_profiles
+                        ADD COLUMN IF NOT EXISTS deleted_application_id VARCHAR(64) NULL AFTER supabase_application_id,
+                        ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP NULL AFTER robes_applied,
+                        ADD COLUMN IF NOT EXISTS deleted_by VARCHAR(120) NULL AFTER deleted_at,
+                        ADD COLUMN IF NOT EXISTS deleted_reason TEXT NULL AFTER deleted_by`,
+                    `CREATE INDEX IF NOT EXISTS idx_viccs_profiles_deleted_app
+                        ON viccs_character_profiles (deleted_application_id)`,
+                    `CREATE INDEX IF NOT EXISTS idx_viccs_profiles_deleted_at
+                        ON viccs_character_profiles (deleted_at)`,
+                ],
+            },
         ]);
 
         migrated = true;
@@ -221,6 +236,106 @@ function createDatabase({ mysql, logger }) {
         );
     }
 
+    async function findProfileByAnyApplicationId(applicationId) {
+        if (!applicationId) return null;
+        return await mysql.single(
+            'SELECT * FROM viccs_character_profiles WHERE supabase_application_id = ? OR deleted_application_id = ? LIMIT 1',
+            [String(applicationId), String(applicationId)],
+        );
+    }
+
+    async function listActiveLinkedProfiles(limit = 50) {
+        const cleanLimit = Math.max(1, Math.min(200, Number(limit) || 50));
+        return await mysql.query(
+            `SELECT p.*
+             FROM viccs_character_profiles p
+             INNER JOIN hmp_characters c ON c.id = p.character_id
+             WHERE c.status = 'active'
+               AND p.supabase_application_id IS NOT NULL
+               AND p.deleted_at IS NULL
+             ORDER BY p.updated_at ASC
+             LIMIT ?`,
+            [cleanLimit],
+        );
+    }
+
+    async function listUnreconciledDeletedCharacters(limit = 25) {
+        const cleanLimit = Math.max(1, Math.min(100, Number(limit) || 25));
+        return await mysql.query(
+            `SELECT c.id AS character_id,
+                    c.deleted_at AS hmp_deleted_at,
+                    COALESCE(p.deleted_application_id, p.supabase_application_id) AS application_id
+             FROM hmp_characters c
+             LEFT JOIN viccs_character_profiles p ON p.character_id = c.id
+             WHERE c.status = 'deleted'
+               AND (
+                   p.deleted_at IS NULL
+                   OR p.supabase_application_id IS NOT NULL
+                   OR p.application_status <> 'deleted'
+               )
+             ORDER BY c.deleted_at DESC, c.id DESC
+             LIMIT ?`,
+            [cleanLimit],
+        );
+    }
+
+    async function markProfileDeleted(characterId, { deletedBy = null, deletedReason = null } = {}) {
+        const numericId = Number(characterId);
+        if (!Number.isSafeInteger(numericId) || numericId <= 0) {
+            return { previousProfile: null, deletedApplicationId: null };
+        }
+        const existing = await getProfile(numericId);
+        const deletedApplicationId = existing?.supabase_application_id || existing?.deleted_application_id || null;
+        const now = new Date();
+        if (existing) {
+            await mysql.update(
+                `UPDATE viccs_character_profiles
+                 SET deleted_application_id = COALESCE(deleted_application_id, supabase_application_id),
+                     supabase_application_id = NULL,
+                     application_status = 'deleted',
+                     house = NULL,
+                     secondary_house = NULL,
+                     hatstall = 0,
+                     robes_house = NULL,
+                     robes_applied = 0,
+                     deleted_at = COALESCE(deleted_at, ?),
+                     deleted_by = COALESCE(deleted_by, ?),
+                     deleted_reason = COALESCE(deleted_reason, ?)
+                 WHERE character_id = ?`,
+                [
+                    now,
+                    deletedBy ? String(deletedBy).slice(0, 120) : 'In-Game Cleanup',
+                    deletedReason ? String(deletedReason).slice(0, 1000) : 'Personagem deletado',
+                    numericId,
+                ],
+            );
+        }
+        await mysql.query('DELETE FROM viccs_character_wands WHERE character_id = ?', [numericId]);
+        return { previousProfile: existing, deletedApplicationId };
+    }
+
+    async function markHmpCharacterDeleted(characterId) {
+        const numericId = Number(characterId);
+        if (!Number.isSafeInteger(numericId) || numericId <= 0) return false;
+        const now = new Date();
+        const affected = await mysql.update(
+            `UPDATE hmp_characters
+             SET status = 'deleted',
+                 deleted_at = COALESCE(deleted_at, ?),
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE id = ? AND status = 'active'`,
+            [now, numericId],
+        );
+        await mysql.query('DELETE FROM hmp_house_memberships WHERE character_id = ?', [numericId]);
+        await mysql.query(
+            `DELETE FROM hmp_account_metadata
+             WHERE meta_key = 'hmp-characters:last'
+               AND (value_json = ? OR value_json = ?)`,
+            [String(numericId), JSON.stringify(numericId)],
+        );
+        return Boolean(affected);
+    }
+
     async function updateApplicationStatus(characterId, { status, reviewedBy = null, reviewerNotes = null } = {}) {
         const normalized = String(status || '').trim().toLowerCase();
         if (!characterId || !normalized) return null;
@@ -245,13 +360,18 @@ function createDatabase({ mysql, logger }) {
         getProfile,
         getWand,
         findProfileByApplicationId,
+        findProfileByAnyApplicationId,
         isApplicationClaimedElsewhere,
+        listActiveLinkedProfiles,
+        listUnreconciledDeletedCharacters,
         upsertProfile,
         upsertWand,
         updateSortingResult,
         markIntroCompleted,
         updateRobesState,
         updateApplicationStatus,
+        markProfileDeleted,
+        markHmpCharacterDeleted,
     };
 }
 

@@ -1,0 +1,18 @@
+{
+  "$schema": "viccs-config",
+  "$resource": "viccs-quests",
+  "$version": "1.0.0",
+  "$description": "Override de exemplo para viccs-quests (copie para server/data/viccs-quests.json para personalizar coordenadas, lojas e recompensas).",
+  "featureToggles": {
+    "enabled": true,
+    "requireTermsAcceptance": true,
+    "disconnectOnTermsDecline": false,
+    "teleportNewCharactersToLondon": true,
+    "deferSortingUntilJourneyCompleted": true
+  },
+  "rewards": {
+    "quest1Galleons": 40,
+    "quest3Galleons": 35
+  }
+}
+

@@ -16,6 +16,7 @@ const {
     buildCreatorPrefillFromApplication,
     planCreatorBackdropMove,
     planHouseRobePatch,
+    normalizeIngameWandModel,
 } = require('../server/service');
 
 test('resolveWandHandle returns exact handle or falls back safely', () => {
@@ -178,8 +179,19 @@ test('planHouseRobePatch grants uniform cleanly and preserves custom equipped ge
     assert.equal(unaffiliated.ok, true);
     assert.equal(unaffiliated.house, 'unaffiliated');
     assert.deepEqual(unaffiliated.operations, [
-        { op: 'give', itemId: 'Outfit_001_Basic', identified: true, equipped: true },
-        { op: 'give', itemId: 'Back_001_Basic', identified: true, equipped: true },
+        { op: 'give', itemId: 'Outfit_003_Basic', identified: true, equipped: true },
+    ]);
+
+    const unaffiliatedCustom = planHouseRobePatch({
+        house: 'unaffiliated',
+        outfitItemId: 'Outfit_009_Basic',
+        backItemId: 'Back_004_Basic',
+        nativeRows: [],
+        force: false,
+    });
+    assert.deepEqual(unaffiliatedCustom.operations, [
+        { op: 'give', itemId: 'Outfit_009_Basic', identified: true, equipped: true },
+        { op: 'give', itemId: 'Back_004_Basic', identified: true, equipped: true },
     ]);
 
     const unaffiliatedNullAllow = planHouseRobePatch({
@@ -189,6 +201,80 @@ test('planHouseRobePatch grants uniform cleanly and preserves custom equipped ge
     });
     assert.equal(unaffiliatedNullAllow.ok, true);
     assert.equal(unaffiliatedNullAllow.house, 'unaffiliated');
+});
+
+test('Character Creator exposes 4th Vestes stage, previews gear live without presets, enforces wardrobe config blocklist + zero stats, and persists viccs:starterWardrobe', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const {
+        loadWardrobeConfig,
+        filterWardrobeCatalog,
+        sanitizeCreatorWardrobeSelection,
+    } = require('../server/wardrobeService');
+    const creatorHtml = fs.readFileSync(path.join(__dirname, '../../hmp-characters/dist/creator.html'), 'utf8');
+    const creatorJs = fs.readFileSync(path.join(__dirname, '../../hmp-characters/dist/creator.js'), 'utf8');
+    const charClient = fs.readFileSync(path.join(__dirname, '../../hmp-characters/dist/client.js'), 'utf8');
+    const charServer = fs.readFileSync(path.join(__dirname, '../../hmp-characters/dist/server.js'), 'utf8');
+    const charHandlers = fs.readFileSync(path.join(__dirname, '../server/handlers.js'), 'utf8');
+
+    assert.match(creatorHtml, /repeat\(4,\s*minmax\(0,\s*1fr\)\)/);
+    assert.match(creatorHtml, /ETAPA 1 DE 4/);
+    assert.match(creatorJs, /id:\s*'wardrobe',\s*numeral:\s*'3',\s*label:\s*'Vestes'/);
+    assert.match(creatorJs, /buildWardrobeStage/);
+    assert.doesNotMatch(creatorJs, /Sortear Vestes/i);
+    assert.doesNotMatch(creatorJs, /Outfit_001_Basic/);
+    assert.doesNotMatch(creatorJs, /Back_001_Basic/);
+    assert.match(charClient, /Web\.on\(creatorView,\s*"creator:wardrobe"/);
+    assert.match(charClient, /Events\.on\("viccs:creator:wardrobeConfig"/);
+    assert.match(charClient, /var applyCreatorWardrobe =|function applyCreatorWardrobe\(/);
+    assert.match(creatorJs, /buildWardrobeCard/);
+    assert.match(creatorJs, /className = `tile-btn/);
+    assert.match(creatorJs, /tile-grid/);
+    assert.doesNotMatch(creatorJs, /Alfaiataria Civil/);
+    assert.match(charClient, /Events\.emitServer\("viccs:characters:creator:previewWardrobe"/);
+    assert.doesNotMatch(charClient, /Creator\.importLook\(\{\s*\.\.\.baseLook,\s*faceGear/s);
+    assert.match(charServer, /viccs:starterWardrobe/);
+    assert.match(charHandlers, /shouldForceHouseUniform/);
+    assert.doesNotMatch(charHandlers, /&&\s*termsAccepted\s*\n\s*&&\s*String\(currentArea\)/);
+
+    const wardrobeCfg = loadWardrobeConfig({ cwd: path.resolve(__dirname, '../../..') });
+    // Inject house uniform, professor clothing & stat-boosted gear to prove blocklist + zero-stat enforcement
+    const testCfg = {
+        ...wardrobeCfg,
+        slots: [
+            {
+                slot: 'outfit',
+                label: 'Roupa',
+                clearable: false,
+                options: [
+                    ...wardrobeCfg.slots[0].options,
+                    { id: 'Outfit_001_Basic', label: 'Uniforme Casa', tags: ['house', 'uniform'], stats: { offense: 0, defense: 0 } },
+                    { id: 'Outfit_Professor_01', label: 'Traje Professor', tags: ['civil'], stats: { offense: 0, defense: 0 } },
+                    { id: 'Outfit_Strong_Basic', label: 'Traje Forte', tags: ['civil'], stats: { offense: 10, defense: 5 } },
+                ],
+            },
+            ...wardrobeCfg.slots.slice(1),
+        ],
+    };
+    const filtered = filterWardrobeCatalog(testCfg);
+    const outfitIds = filtered.categories.find((c) => c.slot === 'outfit').options.map((o) => o.id);
+    assert.equal(outfitIds.length, 30);
+    assert.equal(filtered.categories.find((c) => c.slot === 'back').options.length, 26);
+    assert.equal(filtered.categories.find((c) => c.slot === 'neck').options.length, 14);
+    assert.equal(filtered.categories.find((c) => c.slot === 'head').options.length, 26);
+    assert.equal(filtered.categories.find((c) => c.slot === 'hand').options.length, 10);
+    assert.equal(filtered.categories.find((c) => c.slot === 'face').options.length, 15);
+    assert.equal(outfitIds.includes('Outfit_001_Basic'), false);
+    assert.equal(outfitIds.includes('Outfit_Professor_01'), false);
+    assert.equal(outfitIds.includes('Outfit_Strong_Basic'), false);
+    assert.equal(filtered.initialStats.enforceZeroBonusStats, true);
+    assert.equal(filtered.initialStats.maxGearOffense, 0);
+    assert.equal(filtered.initialStats.maxGearDefense, 0);
+
+    const sanitized = sanitizeCreatorWardrobeSelection({ outfit: 'Outfit_001_Basic', back: 'Back_001_Basic', head: 'Head_010_Basic' }, filtered);
+    assert.equal(sanitized.outfit, 'Outfit_003_Basic');
+    assert.equal(sanitized.back, '');
+    assert.equal(sanitized.head, 'Head_010_Basic');
 });
 
 test('viccs-characters handlers dress unaffiliated students via inventory.patch + gear.equip and use PlayerManager.getById', async () => {
@@ -293,18 +379,17 @@ test('viccs-characters handlers dress unaffiliated students via inventory.patch 
 
         assert.equal(patchCalls.length, 1);
         assert.deepEqual(patchCalls[0].map((op) => op.op), ['give']);
-        assert.equal(patchCalls[0][0].itemId, 'Back_001_Basic');
-        assert.equal(equipCalls.length, 1);
-        assert.equal(equipCalls[0].itemId, 'Outfit_001_Basic');
-        assert.equal(equipCalls[0].opts.variation, 'var-outfit-1');
+        assert.equal(patchCalls[0][0].itemId, 'Outfit_003_Basic');
+        assert.equal(equipCalls.length, 0);
         assert.equal(currentProfile.robes_house, 'unaffiliated');
         assert.equal(currentProfile.robes_applied, 1);
         assert.equal(emittedEvents.some((e) => e.ev === 'viccs:characters:onboardingReady'), true);
 
-        // Sorting completed -> resolved via PlayerManager.getById and updates robes_house
+        // Sorting completed -> transitions from unaffiliated clothes to Ravenclaw House uniform
         await eventMap.get('viccs:sorting:completed')({ playerId: 77, characterId: 501, primaryHouse: 'ravenclaw', hatstall: false });
         assert.equal(currentProfile.house, 'ravenclaw');
         assert.equal(currentProfile.robes_house, 'ravenclaw');
+        assert.equal(equipCalls.some((c) => c.itemId === 'Outfit_001_Basic'), true);
     } finally {
         global.PlayerManager = prevPlayerManager;
     }
@@ -1041,7 +1126,8 @@ test('hmp-characters/dist/creator.js handles Dual-Wing CAS IPC, centered camera 
     assert.equal(camCall.payload.shift, 0);
     assert.equal(sentEvents.some((e) => e.ev === 'creator:lighting'), true);
 
-    // Avança Etapa 1 -> Etapa 2 -> Etapa 3 (História)
+    // Avança Etapa 1 -> Etapa 2 -> Etapa 3 (Vestes) -> Etapa 4 (História)
+    elements.get('btn-next-step').click();
     elements.get('btn-next-step').click();
     elements.get('btn-next-step').click();
 
@@ -1059,7 +1145,20 @@ test('hmp-characters/dist/creator.js handles Dual-Wing CAS IPC, centered camera 
 
     elements.get('btn-next-step').click();
     const confirmed = sentEvents.find((e) => e.ev === 'creator:confirm');
-    assert.deepEqual(confirmed?.payload, { first: 'Minerva', last: 'McGonagall', dorm: 'witch' });
+    assert.deepEqual(confirmed?.payload, {
+        first: 'Minerva',
+        last: 'McGonagall',
+        dorm: 'witch',
+        wardrobe: {
+            outfit: 'Outfit_003_Basic',
+            back: '',
+            neck: '',
+            head: '',
+            hand: '',
+            face: '',
+            hoodUp: false,
+        },
+    });
 });
 
 test('viccs-characters auto-claims approved application when player joins via verified Launcher ticket', async () => {
@@ -1159,8 +1258,8 @@ test('viccs-characters auto-claims approved application when player joins via ve
     assert.deepEqual(linkedApps, [{ applicationId: 'app-ticket-01', gameCharacterId: 903 }]);
 });
 
-test('planCreatorBackdropMove moves away from dark spawn rooms and isolates virtual world', () => {
-    const plan = planCreatorBackdropMove({
+test('planCreatorBackdropMove travels cross-map to London and isolates virtual world', () => {
+    const crossMapPlan = planCreatorBackdropMove({
         currentPosition: { x: 1000, y: 2000, z: 500 },
         currentLocation: { areaId: 'Overland', yaw: 45 },
         currentVirtualWorld: 0,
@@ -1168,77 +1267,326 @@ test('planCreatorBackdropMove moves away from dark spawn rooms and isolates virt
         backdropConfig: defaultConfig.creatorBackdrop,
     });
 
-    assert.equal(plan.shouldTeleport, true);
-    assert.equal(plan.creatorVirtualWorld, 10007);
-    assert.equal(plan.destination.x, defaultConfig.creatorBackdrop.x);
-    assert.equal(plan.saved.yaw, 45);
+    assert.equal(crossMapPlan.shouldTravelToMap, true);
+    assert.equal(crossMapPlan.shouldTeleport, false);
+    assert.equal(crossMapPlan.creatorVirtualWorld, 10007);
+    assert.equal(crossMapPlan.destination.areaId, 'Sil_LondonDungeon_DungeonMap');
+    assert.equal(crossMapPlan.destination.x, defaultConfig.creatorBackdrop.x);
+    assert.equal(crossMapPlan.saved.yaw, 45);
 
-    const alreadyOutside = planCreatorBackdropMove({
+    const sameAreaFar = planCreatorBackdropMove({
+        currentPosition: { x: 1000, y: 2000, z: 500 },
+        currentLocation: { areaId: 'Sil_LondonDungeon_DungeonMap', yaw: 15 },
+        currentVirtualWorld: 0,
+        playerId: 7,
+        backdropConfig: defaultConfig.creatorBackdrop,
+    });
+    assert.equal(sameAreaFar.shouldTravelToMap, false);
+    assert.equal(sameAreaFar.shouldTeleport, true);
+
+    const alreadyAtBackdrop = planCreatorBackdropMove({
         currentPosition: {
             x: defaultConfig.creatorBackdrop.x + 20,
             y: defaultConfig.creatorBackdrop.y - 15,
             z: defaultConfig.creatorBackdrop.z,
         },
-        currentLocation: { areaId: 'Overland' },
+        currentLocation: { areaId: 'Sil_LondonDungeon_DungeonMap' },
         playerId: 7,
         backdropConfig: defaultConfig.creatorBackdrop,
     });
-    assert.equal(alreadyOutside.shouldTeleport, false);
+    assert.equal(alreadyAtBackdrop.shouldTravelToMap, false);
+    assert.equal(alreadyAtBackdrop.shouldTeleport, false);
 });
 
-test('creator:opened moves player to creatorBackdrop and cancel restores prior world/coords when active', () => {
+test('creator:opened travels to London, hides other players, swaps native gear without overlap and restores on cancel', async () => {
     const { createHandlers } = require('../server/handlers');
     const eventMap = new Map();
-    const teleports = [];
+    const travels = [];
     const vwChanges = [];
+    const cosmetics = [];
+    const replacedInventories = [];
+    const gearApplies = [];
+    const visibilitySelf = [];
+    const visibilityFor = [];
+    const initialSavedRows = [{ itemId: 'Outfit_010_Basic', holder: 'ActorBackpack', count: 1, equipped: true }];
 
     const player = {
         id: 14,
+        connected: true,
         position: { x: 355000, y: -451200, z: -80700 },
         virtualWorld: 0,
         location: () => ({ areaId: 'Overland', yaw: 12 }),
-        teleport: (x, y, z, opts) => {
-            teleports.push({ x, y, z, opts });
+        travelToMap: (map, opts) => {
+            travels.push({ map, opts });
             return 1;
         },
         setVirtualWorld: (vw) => vwChanges.push(vw),
+        setCosmetic: (slot, val) => cosmetics.push({ slot, val }),
+        setVisible: (v) => visibilitySelf.push(v),
+        inventory: {
+            list: () => initialSavedRows,
+            replace: (rows, cb) => {
+                replacedInventories.push(rows);
+                cb(null, { revision: replacedInventories.length });
+            },
+            waitForRevision: async () => true,
+        },
+        gear: {
+            apply: (slotMap, cb) => {
+                gearApplies.push(slotMap);
+                cb(null, { ok: true });
+            },
+        },
         emit: () => {},
     };
 
-    const handlers = createHandlers({
-        hmp: { rateLimit: { create: () => ({ allow: () => true }) } },
-        core: { sessions: { get: () => null }, characters: { active: () => ({ id: 55, name: 'Test' }) } },
-        houses: null,
-        viccsCore: { audit: null, auth: { isTicketBridgeConfigured: () => false }, safeImport: () => null },
-        viccsUi: { fade: async () => true, notify: () => {}, audioCue: () => {} },
-        database: {},
-        supabaseBridge: { isConfigured: () => false },
-        config: defaultConfig,
-        events: {
-            on: (ev, fn) => eventMap.set(ev, fn),
-            onClient: (ev, fn) => eventMap.set(`client:${ev}`, fn),
-            emit: () => {},
+    const otherPlayer = {
+        id: 22,
+        connected: true,
+        setVisibleFor: (viewer, vis) => visibilityFor.push({ viewerId: viewer.id, vis }),
+    };
+    const prevPM = global.PlayerManager;
+    global.PlayerManager = { getAll: () => [player, otherPlayer] };
+
+    try {
+        const handlers = createHandlers({
+            hmp: { rateLimit: { create: () => ({ allow: () => true }) } },
+            core: { sessions: { get: () => null }, characters: { active: () => ({ id: 55, name: 'Test' }) } },
+            houses: null,
+            viccsCore: { audit: null, auth: { isTicketBridgeConfigured: () => false }, safeImport: () => null },
+            viccsUi: { fade: async () => true, notify: () => {}, audioCue: () => {} },
+            database: {},
+            supabaseBridge: { isConfigured: () => false },
+            config: defaultConfig,
+            events: {
+                on: (ev, fn) => eventMap.set(ev, fn),
+                onClient: (ev, fn) => eventMap.set(`client:${ev}`, fn),
+                emit: () => {},
+            },
+            logger: { info: () => {}, warn: () => {}, error: () => {} },
+        });
+
+        handlers.registerEvents();
+        eventMap.get('client:viccs:characters:creator:opened')(player);
+        await new Promise((r) => setTimeout(r, 25));
+
+        assert.equal(vwChanges[0], 10014);
+        assert.equal(travels.length, 1);
+        assert.equal(travels[0].map, defaultConfig.creatorBackdrop.map);
+        assert.equal(travels[0].opts.position.x, defaultConfig.creatorBackdrop.x);
+        assert.equal(visibilitySelf[0], false);
+        assert.deepEqual(visibilityFor[0], { viewerId: 14, vis: false });
+        assert.equal(cosmetics.some((c) => c.slot === 'creator_outfit' && c.val === null), true);
+        assert.equal(cosmetics.some((c) => c.val !== null), false);
+        assert.equal(replacedInventories[0].some((r) => r.itemId === 'Outfit_003_Basic' && r.equipped === true && Boolean(r.variation) && r.unique === true), true);
+        assert.deepEqual(gearApplies[0], {
+            Outfit: 'Outfit_003_Basic',
+            Back: null,
+            Neck: null,
+            Head: null,
+            Hand: null,
+            Face: null,
+        });
+
+        eventMap.get('client:viccs:characters:creator:previewWardrobe')(player, JSON.stringify({
+            outfit: 'Outfit_009_Basic',
+            back: 'Back_004_Basic',
+            face: 'Face_007_Basic',
+        }));
+        await new Promise((r) => setTimeout(r, 25));
+        assert.deepEqual(gearApplies[1], {
+            Outfit: 'Outfit_009_Basic',
+            Back: 'Back_004_Basic',
+            Neck: null,
+            Head: null,
+            Hand: null,
+            Face: 'Face_007_Basic',
+        });
+
+        eventMap.get('client:hmp-characters:cancelled')(player);
+        await new Promise((r) => setTimeout(r, 25));
+        assert.equal(vwChanges[1], 0);
+        assert.equal(visibilitySelf[1], null);
+        assert.deepEqual(visibilityFor[1], { viewerId: 14, vis: null });
+        assert.equal(travels.length, 2);
+        assert.equal(travels[1].opts.position.x, 355000);
+        assert.deepEqual(replacedInventories[replacedInventories.length - 1], initialSavedRows);
+    } finally {
+        global.PlayerManager = prevPM;
+    }
+});
+
+test('viccs-characters creator wardrobe preview patches native inventory atomically and skips empty unequip slots', async () => {
+    const { createHandlers } = require('../server/handlers');
+    const cfg = { ...defaultConfig, creatorBackdrop: { ...defaultConfig.creatorBackdrop, enabled: true } };
+
+    const eventMap = new Map();
+    const patchCalls = [];
+    const gearApplies = [];
+    const liveRows = [];
+    const equippedSlots = { Outfit: { itemId: 'Outfit_003_Basic', variation: 'var-init' } };
+
+    const player = {
+        id: 29,
+        connected: true,
+        position: { x: 355000, y: -451200, z: -80700 },
+        virtualWorld: 0,
+        location: () => ({ areaId: 'Overland', yaw: 0 }),
+        travelToMap: () => 1,
+        setVirtualWorld: () => {},
+        setCosmetic: () => {},
+        setGearStatMultiplier: () => {},
+        setVisible: () => {},
+        inventory: {
+            list: () => liveRows.map((r) => ({ ...r })),
+            patch: (ops, _opts, cb) => {
+                patchCalls.push(ops);
+                for (const op of ops) {
+                    if (op.op === 'remove') {
+                        const idx = liveRows.findIndex((r) => r.itemId === op.itemId && (!op.variation || r.variation === op.variation));
+                        if (idx >= 0) {
+                            liveRows.splice(idx, 1);
+                            for (const [slotName, cur] of Object.entries(equippedSlots)) {
+                                if (cur && cur.itemId === op.itemId) delete equippedSlots[slotName];
+                            }
+                        }
+                    } else if (op.op === 'give') {
+                        const row = {
+                            itemId: op.itemId,
+                            holder: 'ActorBackpack',
+                            count: op.count || 1,
+                            variation: `auto_${op.itemId}`,
+                            unique: true,
+                            identified: Boolean(op.identified),
+                            equipped: Boolean(op.equipped),
+                            hoodUp: Boolean(op.hoodUp),
+                        };
+                        liveRows.push(row);
+                        const slotMatch = /^([A-Za-z]+)_/.exec(op.itemId);
+                        if (op.equipped && slotMatch) {
+                            equippedSlots[slotMatch[1]] = { itemId: op.itemId, variation: row.variation };
+                        }
+                    }
+                }
+                cb(null, { revision: patchCalls.length });
+            },
+            waitForRevision: async () => true,
         },
-        logger: { info: () => {}, warn: () => {}, error: () => {} },
-    });
+        gear: {
+            get equipped() {
+                return { ...equippedSlots };
+            },
+            apply: (slotMap, cb) => {
+                gearApplies.push(slotMap);
+                cb(null, { ok: true });
+            },
+        },
+        emit: () => {},
+    };
 
-    handlers.registerEvents();
-    eventMap.get('client:viccs:characters:creator:opened')(player);
+    const prevPM = global.PlayerManager;
+    global.PlayerManager = { getAll: () => [player] };
 
-    assert.equal(vwChanges[0], 10014);
-    assert.equal(teleports.length, 1);
-    assert.equal(teleports[0].x, defaultConfig.creatorBackdrop.x);
+    try {
+            const { filterWardrobeCatalog } = require('../server/wardrobeService');
+            const liveWardrobe = filterWardrobeCatalog(require('../../../data/viccs-creator-wardrobe.json'));
+            const handlers = createHandlers({
+            hmp: { rateLimit: { create: () => ({ allow: () => true }) } },
+            core: { sessions: { get: () => null }, characters: { active: () => null } },
+            houses: null,
+            viccsCore: { audit: null, auth: { isTicketBridgeConfigured: () => false }, safeImport: () => null },
+            viccsUi: { fade: async () => true, notify: () => {}, audioCue: () => {} },
+            database: {},
+            supabaseBridge: { isConfigured: () => false },
+            config: cfg,
+            wardrobeCatalog: liveWardrobe,
+            events: {
+                on: (ev, fn) => eventMap.set(ev, fn),
+                onClient: (ev, fn) => eventMap.set(`client:${ev}`, fn),
+                emit: () => {},
+            },
+            logger: { info: () => {}, warn: () => {}, error: () => {} },
+        });
 
-    eventMap.get('client:hmp-characters:cancelled')(player);
-    assert.equal(vwChanges[1], 0);
-    assert.equal(teleports.length, 2);
-    assert.equal(teleports[1].x, 355000);
+        handlers.registerEvents();
+        eventMap.get('client:viccs:characters:creator:opened')(player);
+        await new Promise((r) => setTimeout(r, 30));
+
+        assert.equal(patchCalls.length, 1);
+        assert.equal(patchCalls[0].some((op) => op.op === 'give' && op.itemId === 'Outfit_003_Basic' && op.equipped === true), true);
+        assert.equal(gearApplies.length, 0);
+
+        eventMap.get('client:viccs:characters:creator:previewWardrobe')(player, JSON.stringify({
+            outfit: 'Outfit_020_Common',
+            head: 'Head_027_Basic',
+        }));
+        await new Promise((r) => setTimeout(r, 30));
+
+        const ops2 = patchCalls[1];
+        assert.equal(ops2.some((op) => op.op === 'remove' && op.itemId === 'Outfit_003_Basic'), true);
+        assert.equal(ops2.some((op) => op.op === 'give' && op.itemId === 'Outfit_020_Common'), true);
+        assert.equal(ops2.some((op) => op.op === 'give' && op.itemId === 'Head_027_Basic'), true);
+        assert.equal(liveRows.some((r) => r.itemId === 'Outfit_020_Common'), true);
+        assert.equal(liveRows.some((r) => r.itemId === 'Head_027_Basic'), true);
+        assert.equal(gearApplies.length, 0);
+
+        // Simulate clearing the hat when client still holds Head_027_Basic equipped
+        liveRows.pop();
+        equippedSlots.Head = { itemId: 'Head_027_Basic', variation: 'auto_Head_027_Basic' };
+        liveRows.push({ itemId: 'Head_027_Basic', variation: 'auto_Head_027_Basic', count: 1, unique: true });
+
+        eventMap.get('client:viccs:characters:creator:previewWardrobe')(player, JSON.stringify({
+            outfit: 'Outfit_020_Common',
+            head: '',
+        }));
+        await new Promise((r) => setTimeout(r, 30));
+
+        assert.equal(liveRows.some((r) => r.itemId === 'Head_027_Basic'), false);
+        assert.equal(gearApplies.length, 0);
+
+        // If inventory patch left Head occupied in gear.equipped, only Head: null is applied (never Back/Neck/Hand/Face null)
+        player.inventory.patch = (ops, _opts, cb) => {
+            patchCalls.push(ops);
+            for (const op of ops) {
+                if (op.op === 'remove') {
+                    const idx = liveRows.findIndex((r) => r.itemId === op.itemId);
+                    if (idx >= 0) liveRows.splice(idx, 1);
+                } else if (op.op === 'give') {
+                    liveRows.push({ itemId: op.itemId, variation: `auto_${op.itemId}`, count: 1, unique: true, identified: true, equipped: true });
+                }
+            }
+            cb(null, { revision: patchCalls.length });
+        };
+        eventMap.get('client:viccs:characters:creator:previewWardrobe')(player, JSON.stringify({
+            outfit: 'Outfit_026_Common',
+            head: 'Head_027_Basic',
+        }));
+        await new Promise((r) => setTimeout(r, 30));
+        assert.deepEqual(gearApplies[0], {
+            Outfit: { itemId: 'Outfit_026_Common', variation: 'auto_Outfit_026_Common' },
+            Head: { itemId: 'Head_027_Basic', variation: 'auto_Head_027_Basic' },
+        });
+        // And when Head is cleared while still present in gear.equipped, ONLY Head: null is applied (never Back/Neck/Hand/Face null)
+        equippedSlots.Outfit = { itemId: 'Outfit_026_Common', variation: 'auto_Outfit_026_Common' };
+        equippedSlots.Head = { itemId: 'Head_027_Basic', variation: 'auto_Head_027_Basic' };
+        eventMap.get('client:viccs:characters:creator:previewWardrobe')(player, JSON.stringify({
+            outfit: 'Outfit_026_Common',
+            head: '',
+        }));
+        await new Promise((r) => setTimeout(r, 30));
+        assert.deepEqual(gearApplies[1], {
+            Head: null,
+        });
+    } finally {
+        global.PlayerManager = prevPM;
+    }
 });
 
 test('creator.js Dual-Wing CAS math, calibrated framing heights and validation behave accurately', () => {
     const creatorApi = require('../../hmp-characters/dist/creator.js');
 
-    assert.equal(creatorApi.STAGES.length, 3);
+    assert.equal(creatorApi.STAGES.length, 4);
+    assert.equal(creatorApi.STAGES[2].id, 'wardrobe');
     assert.ok(creatorApi.CAMERA_PRESETS.head.height <= 64);
     assert.ok(creatorApi.CAMERA_PRESETS.bust.height <= 60);
     assert.ok(creatorApi.CAMERA_PRESETS.body.height <= 50);
@@ -1494,6 +1842,196 @@ test('syncApplicationStatusesAndWebhooks deletes offline local character when Su
     assert.deepEqual(profileDeletedIds, [8]);
     assert.equal(supabaseMarkCalls.length, 0);
     assert.equal(emittedEvents.some((e) => e.name === 'viccs:characters:deleted' && e.payload.characterId === 8 && e.payload.source === 'remote'), true);
+});
+
+test('resetCreationForPlayer resets local character progress, keeps Supabase application active and pre-links creator', async () => {
+    const { createHandlers } = require('../server/handlers');
+    const emittedEvents = [];
+    const clientEmits = [];
+    const deletedAccountMeta = [];
+    const supabaseMarkDeletedCalls = [];
+    const supabaseUnlinkCalls = [];
+    const creatorOpenCalls = [];
+    const cleanups = { quests: [], spells: [], needs: [] };
+
+    const targetPlayer = {
+        id: 14,
+        nickname: 'PhaseTwoTester',
+        connected: true,
+        emit: (ev, payload) => clientEmits.push({ ev, payload: JSON.parse(payload || '{}') }),
+    };
+    const activeCharacter = { id: 77, name: 'Phase Two' };
+    const handlersMap = { on: new Map(), onClient: new Map() };
+
+    const handlers = createHandlers({
+        hmp: {
+            command: { createRouter: () => ({ register: () => {}, handle: () => {} }) },
+            rateLimit: { create: () => ({ allow: () => true }) },
+        },
+        core: {
+            sessions: { get: (p) => (p === targetPlayer ? { account: { id: 900, displayName: 'PhaseAcc' } } : null) },
+            characters: {
+                active: (p) => (p === targetPlayer && !cleanups.deleted ? activeCharacter : null),
+                delete: async (_p, charId) => {
+                    cleanups.deleted = charId;
+                    await handlers.handleCharacterDeleted({
+                        session: { account: { id: 900 }, player: targetPlayer },
+                        character: activeCharacter,
+                    });
+                    return true;
+                },
+            },
+            metadata: {
+                deleteAccount: async (accountId, key) => deletedAccountMeta.push({ accountId, key }),
+            },
+        },
+        houses: { membership: { get: async () => null } },
+        viccsCore: {
+            auth: { isTicketBridgeConfigured: () => true, getVerifiedSession: () => null },
+            audit: { record: async () => {} },
+            ecosystem: {
+                getApi: (name) => {
+                    if (name === 'viccs-quests') return { quests: { resetCharacterProgress: async (id) => cleanups.quests.push(id) } };
+                    if (name === 'viccs-spells') return { spells: { resetCharacterProgress: async (id) => cleanups.spells.push(id) } };
+                    if (name === 'viccs-needs') return { needs: { resetCharacterProgress: async (id) => cleanups.needs.push(id) } };
+                    return null;
+                },
+            },
+            safeImport: (name) => {
+                if (name === 'hmp-characters') {
+                    return {
+                        ui: {
+                            open: async (p, opts) => creatorOpenCalls.push({ playerId: p.id, opts }),
+                        },
+                    };
+                }
+                return null;
+            },
+        },
+        viccsUi: { notify: () => {} },
+        database: {
+            getProfile: async () => ({
+                character_id: 77,
+                supabase_application_id: 'app-linked-77',
+                application_status: 'approved',
+                discord_id: '999999999',
+                full_name: 'Phase Two',
+                dormitory: 'witch',
+                blood_status: 'half-blood',
+                birth_place: 'Londres',
+            }),
+            getWand: async () => ({ wood: 'Salgueiro', core: 'Pena de Fênix', length: '11 polegadas', flexibility: 'Maleável', handle_id: 'regal-blue' }),
+            markProfileDeleted: async () => ({ previousProfile: { character_id: 77 }, deletedApplicationId: 'app-linked-77' }),
+        },
+        supabaseBridge: {
+            isConfigured: () => true,
+            fetchApplicationById: async () => ({
+                id: 'app-linked-77',
+                status: 'approved',
+                discord_id: '999999999',
+                first_name: 'Phase',
+                last_name: 'Two',
+                dormitory: 'witch',
+                blood_status: 'half-blood',
+                wand_wood: 'Salgueiro',
+                wand_core: 'Pena de Fênix',
+                wand_length: '11 polegadas',
+                wand_flexibility: 'Maleável',
+                wand_handle: 'regal-blue',
+            }),
+            markApplicationDeleted: async (payload) => supabaseMarkDeletedCalls.push(payload),
+            unlinkGameCharacter: async (payload) => supabaseUnlinkCalls.push(payload),
+        },
+        config: defaultConfig,
+        events: {
+            on: (n, fn) => handlersMap.on.set(n, fn),
+            onClient: (n, fn) => handlersMap.onClient.set(n, fn),
+            emit: (name, payload) => emittedEvents.push({ name, payload }),
+        },
+        logger: { info: () => {}, warn: () => {}, error: () => {} },
+    });
+
+    const res = await handlers.resetCreationForPlayer(targetPlayer, { actor: { id: 1, nickname: 'Admin' } });
+
+    assert.equal(res.ok, true);
+    assert.equal(res.preservedLink, true);
+    assert.equal(res.applicationId, 'app-linked-77');
+    assert.equal(supabaseMarkDeletedCalls.length, 0);
+    assert.deepEqual(supabaseUnlinkCalls, [{ applicationId: 'app-linked-77' }]);
+    assert.deepEqual(deletedAccountMeta, [{ accountId: 900, key: 'hmp-characters:last' }]);
+    assert.deepEqual(cleanups.quests, [77]);
+    assert.deepEqual(cleanups.spells, [77]);
+    assert.deepEqual(cleanups.needs, [77]);
+    assert.deepEqual(creatorOpenCalls, [{ playerId: 14, opts: { mode: 'create', autoCreate: true } }]);
+
+    const gate = handlers.prepareCreationForPlayer(targetPlayer);
+    assert.equal(gate.ok, true);
+    assert.equal(gate.claim.applicationId, 'app-linked-77');
+    assert.equal(gate.claim.prefill.first, 'Phase');
+
+    const policyEvent = clientEmits.find((e) => e.ev === 'viccs:characters:creator:policy');
+    assert.ok(policyEvent);
+    assert.equal(policyEvent.payload.synced, true);
+    assert.equal(emittedEvents.some((e) => e.name === 'viccs:characters:resetCreationCleanup' && e.payload.characterId === 77), true);
+});
+
+test('Ollivanders in-game wand model stays separate from canonical wand across migration v7, view model, and spawn restore', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+
+    const canonical = {
+        wood: 'Sabugueiro',
+        core: 'Pena de Fênix',
+        length: '15 polegadas',
+        flexibility: 'Inflexível',
+        handle_id: 'regal-black',
+    };
+    const normalized = normalizeIngameWandModel({
+        styleId: 'Natural_Grey_Ringed',
+        wood: 'Salgueiro',
+        core: 'Pelo de Unicórnio',
+        length: '12.5 polegadas',
+        flexibility: 'Flexível',
+        markCompleted: true,
+    }, canonical);
+    assert.equal(normalized.styleId, 'Natural_Grey_Ringed');
+    assert.equal(normalized.wood, 'Salgueiro');
+    assert.equal(normalized.markCompleted, true);
+
+    const view = buildCharacterSheetViewModel({
+        character: { id: 91, name: 'Garrick Ollivander Jr' },
+        profile: { full_name: 'Garrick', house: 'ravenclaw' },
+        wand: {
+            ...canonical,
+            ingame_style_id: 'Natural_Grey_Ringed',
+            ingame_wood: 'Salgueiro',
+            ingame_core: 'Pelo de Unicórnio',
+            ingame_length: '12.5 polegadas',
+            ingame_flexibility: 'Flexível',
+            ollivanders_completed_at: '2026-12-03T12:00:00Z',
+        },
+        house: 'ravenclaw',
+        handles: defaultConfig.wandHandles,
+    });
+    assert.equal(view.wand.wood, 'Sabugueiro', 'varinha canonica nao pode ser sobrescrita pelo modelo in-game');
+    assert.equal(view.wand.core, 'Pena de Fênix');
+    assert.equal(view.ingameWand.styleId, 'Natural_Grey_Ringed');
+    assert.equal(view.ingameWand.wood, 'Salgueiro');
+    assert.equal(view.ingameWand.ollivandersCompletedAt, '2026-12-03T12:00:00Z');
+
+    const dbSrc = fs.readFileSync(path.join(__dirname, '../server/database.js'), 'utf8');
+    assert.ok(dbSrc.includes('version: 7'));
+    assert.ok(dbSrc.includes('ingame_style_id'));
+    assert.ok(dbSrc.includes('ollivanders_completed_at'));
+    assert.ok(dbSrc.includes('async function saveIngameWandModel'));
+
+    const handlersSrc = fs.readFileSync(path.join(__dirname, '../server/handlers.js'), 'utf8');
+    assert.ok(handlersSrc.includes('ingame_style_id'));
+    assert.ok(handlersSrc.includes('player.wand.setStyle'));
+
+    const sheetHtml = fs.readFileSync(path.join(__dirname, '../ui/index.html'), 'utf8');
+    assert.ok(sheetHtml.includes('id="wand-ingame-model"'));
+    assert.ok(sheetHtml.includes('Madeira (Canônica)'));
 });
 
 

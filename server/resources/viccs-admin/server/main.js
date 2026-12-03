@@ -20,6 +20,7 @@ const {
     planWorldTeleportAction,
     describeMapTravelFailure,
     describeFastTravelFailure,
+    mergeTeleportPresetsWithLocations,
 } = require('./service');
 const { registerCommands } = require('./commands');
 
@@ -39,6 +40,15 @@ try {
 } catch (error) {
     logger.warn(`Fallback de config em ${RESOURCE_NAME}: ${error instanceof Error ? error.message : String(error)}`);
     config = defaultConfig;
+}
+try {
+    const centralLocs = ViccsCore.locations?.load?.({}) || {};
+    config = {
+        ...config,
+        teleportCatalog: mergeTeleportPresetsWithLocations(config.teleportCatalog || [], centralLocs),
+    };
+} catch (error) {
+    logger.warn(`Erro ao aplicar coordenadas centrais em ${RESOURCE_NAME}: ${error instanceof Error ? error.message : String(error)}`);
 }
 
 const panelLimiter = Hmp.rateLimit.create({ limit: 12, windowMs: 1000 });
@@ -993,6 +1003,91 @@ async function reviveAllPlayers(actor) {
     };
 }
 
+async function resetPlayerCharacterCreation(actor, targetId) {
+    if (config.featureToggles?.allowCharacterReset === false) {
+        return { ok: false, reason: 'Reinício de criação está desabilitado na configuração.' };
+    }
+    const perm = await hasCapability(actor, 'admin.characters.resetCreation');
+    if (!perm.ok) {
+        return { ok: false, reason: 'Sem permissão administrativa para reiniciar criação de personagens.' };
+    }
+
+    const target = resolveOnlinePlayer(targetId);
+    if (!target) {
+        return { ok: false, reason: 'Jogador alvo não encontrado online.' };
+    }
+
+    const viccsChars = getOptApi('viccs-characters');
+    if (!viccsChars?.sync?.resetCreation) {
+        return { ok: false, reason: 'Serviço viccs-characters.sync.resetCreation indisponível no momento.' };
+    }
+
+    if (Number(target.id) === Number(actor.id) && openPanels.has(target.id)) {
+        closePanel(target);
+    }
+
+    const res = await viccsChars.sync.resetCreation(target, {
+        actor,
+        reason: 'Reinício de criação acionado pelo Painel Admin (F4)',
+    });
+    if (!res?.ok) {
+        return { ok: false, reason: res?.reason || 'Não foi possível reiniciar a criação.' };
+    }
+
+    await recordAudit(actor, 'admin.characters.reset_creation', target, 'Painel Admin (F4) — Reiniciar Criação', {
+        targetPlayerId: target.id,
+        oldCharacterId: res.oldCharId || null,
+        oldCharacterName: res.oldCharName || null,
+        preservedLink: Boolean(res.preservedLink),
+        applicationId: res.applicationId || null,
+    });
+    ViccsUi.audioCue?.(actor, 'uiConfirm', 1.5);
+    return res;
+}
+
+async function triggerOllivandersWandTest(actor, targetId, { skipMinigame = false } = {}) {
+    const perm = await hasCapability(actor, 'admin.quests.testWand');
+    if (!perm.ok) {
+        return { ok: false, reason: 'Sem permissão administrativa para disparar o teste da varinha.' };
+    }
+
+    const resolvedTargetId = targetId == null || Number(targetId) <= 0 ? actor.id : Number(targetId);
+    const target = resolveOnlinePlayer(resolvedTargetId);
+    if (!target) {
+        return { ok: false, reason: 'Jogador alvo não encontrado online.' };
+    }
+
+    const viccsQuests = getOptApi('viccs-quests');
+    if (!viccsQuests?.quests?.triggerTestWandFlow) {
+        return { ok: false, reason: 'Serviço viccs-quests.quests.triggerTestWandFlow indisponível no momento.' };
+    }
+
+    if (openPanels.has(actor.id) && Number(target.id) === Number(actor.id)) {
+        closePanel(actor);
+    }
+    if (openPanels.has(target.id)) {
+        closePanel(target);
+    }
+
+    const res = await viccsQuests.quests.triggerTestWandFlow(target, {
+        skipMinigame: Boolean(skipMinigame),
+    });
+    if (!res?.ok) {
+        return { ok: false, reason: res?.reason || 'Não foi possível iniciar a cerimônia do Olivaras.' };
+    }
+
+    await recordAudit(actor, 'admin.quests.test_wand', target, 'Painel Admin (F4) — Teste Cerimônia Olivaras', {
+        targetPlayerId: target.id,
+        skipMinigame: Boolean(skipMinigame),
+    });
+    ViccsUi.audioCue?.(actor, 'uiConfirm', 1.5);
+    return {
+        ok: true,
+        alreadyNotified: Number(target.id) === Number(actor.id),
+        message: `Cerimônia do Olivaras iniciada para ${target.name || `#${target.id}`}${skipMinigame ? ' (somente cutscene)' : ' (minigame + cutscene)'}.`,
+    };
+}
+
 async function buildPanelPayload(player, access, options = {}) {
     const house = (await resolveHouseSlug(player)) || 'gryffindor';
     const players = await buildPlayersList(player);
@@ -1250,6 +1345,30 @@ async function handlePanelAction(player, raw) {
         return;
     }
 
+    if (action === 'reset-character-creation') {
+        const res = await resetPlayerCharacterCreation(player, Number(payload.targetId));
+        const players = await buildPlayersList(player);
+        player.emit('viccs:admin:players', JSON.stringify({ players }));
+        player.emit('viccs:admin:feedback', JSON.stringify({
+            ok: res.ok,
+            message: res.ok ? res.message : res.reason,
+        }));
+        return;
+    }
+
+    if (action === 'test-ollivanders-wand') {
+        const res = await triggerOllivandersWandTest(player, payload.targetId, {
+            skipMinigame: Boolean(payload.skipMinigame),
+        });
+        if (!res.alreadyNotified) {
+            player.emit('viccs:admin:feedback', JSON.stringify({
+                ok: res.ok,
+                message: res.ok ? res.message : res.reason,
+            }));
+        }
+        return;
+    }
+
     if (action === 'refresh-coords') {
         player.emit('viccs:admin:coords', JSON.stringify({
             coords: buildCoordsSnapshot(player),
@@ -1402,6 +1521,7 @@ const handlers = {
     inspectInventory: inspectPlayerInventory,
     revivePlayer,
     reviveAllPlayers,
+    testOllivandersWand: triggerOllivandersWandTest,
 };
 
 Exports.register('permissions', {

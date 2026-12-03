@@ -1,0 +1,20 @@
+{
+  "$schema": "viccs-config",
+  "$resource": "viccs-spells",
+  "$version": "1.0.0",
+  "$description": "Override de exemplo para viccs-spells (copie para server/data/viccs-spells.json para personalizar).",
+  "featureToggles": {
+    "enabled": true,
+    "allowDuplicateSlots": false,
+    "syncNativeLoadout": true
+  },
+  "panel": {
+    "shortcutKey": "k",
+    "slotCount": 5
+  },
+  "starter": {
+    "initialSpells": ["Lumos"],
+    "initialSlots": ["Lumos", null, null, null, null]
+  }
+}
+

@@ -1,0 +1,79 @@
+{
+  "$schema": "viccs-creator-wardrobe",
+  "$version": "1.0.0",
+  "$description": "Modelo de configuração das roupas iniciais do Criador de Personagens (copie ou edite server/data/viccs-creator-wardrobe.json).",
+  "initialStats": {
+    "enforceZeroBonusStats": true,
+    "maxRarityTier": "Common",
+    "maxGearOffense": 0,
+    "maxGearDefense": 0,
+    "allowStatModifiers": false,
+    "baseCharacterStats": {
+      "health": 100,
+      "mana": 100,
+      "offense": 0,
+      "defense": 0
+    }
+  },
+  "blockedCategories": [],
+  "blockedTags": [
+    "house",
+    "uniform",
+    "school_uniform",
+    "professor",
+    "staff",
+    "legendary",
+    "epic",
+    "rare"
+  ],
+  "blockedPatterns": [
+    "*_Gryffindor*",
+    "*_Slytherin*",
+    "*_Ravenclaw*",
+    "*_Hufflepuff*",
+    "*House*",
+    "*Uniform*",
+    "*Professor*",
+    "*Hogwarts*",
+    "*School*",
+    "*Legendary*",
+    "*Epic*",
+    "*Rare*",
+    "Outfit_001*"
+  ],
+  "blockedItems": [
+    "Outfit_001_Basic",
+    "Outfit_001_Common",
+    "Outfit_013_Basic",
+    "Outfit_016_Basic",
+    "Outfit_017_Basic",
+    "Outfit_054_Basic",
+    "Outfit_055_Basic",
+    "Outfit_057_Basic",
+    "Outfit_061_Basic",
+    "Outfit_062_Basic",
+    "Outfit_065_Basic",
+    "Outfit_068_Basic",
+    "Outfit_071_Basic",
+    "Outfit_080_Basic",
+    "Outfit_086_Basic",
+    "Outfit_087_Basic",
+    "Outfit_099_Basic",
+    "Outfit_100_Basic",
+    "Back_001_Basic",
+    "Back_001_Common",
+    "Neck_001_Basic",
+    "Neck_001_Common"
+  ],
+  "defaults": {
+    "outfit": "Outfit_003_Basic",
+    "back": "",
+    "neck": "",
+    "head": "",
+    "hand": "",
+    "face": "",
+    "hoodUp": false
+  },
+  "slots": []
+}
+

@@ -1,7 +1,7 @@
 # Skill: Sistema do Chapéu Seletor (Sorting Hat Engine — Fail-Proof)
 
 > **Fontes:** `server/.agent/implementation-plans/especifica_o_t_cnica_sistema_chap_u_seletor.md` e `server/.agent/scripting/hogwarts-rp-gdd.md` (§6.2.4, §8.6).  
-> **Integração ArcaneMP `1.15.1`:** `hmp-houses` (`membership`, `points`, `commonRooms`), `hmp-core` (`characters`, `metadata`), `hmp-lib` (`config`, `rateLimit`, `validation`, `input`), `hmp-mysql` (`migrate`, `transaction`).
+> **Integração ArcaneMP `1.16.2`:** `hmp-houses` (`membership`, `points`, `commonRooms` — com estado das entradas das salas comunais sincronizado em `1.16.0+`), `hmp-core` (`characters`, `metadata`), `hmp-lib` (`config`, `rateLimit`, `validation`, `input`), `hmp-mysql` (`migrate`, `transaction`).
 
 ---
 

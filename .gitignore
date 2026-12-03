@@ -63,4 +63,9 @@ server/data/*.json
 server/resources/hmp-*/
 /server.zip
 
+# Pacotes compilados de deploy para VPS (manter apenas guias INSTRUCOES_DEPLOY_VPS_*.md)
+.agent/vps/updates/**/*.zip
+.agent/vps/updates/**/server/
+.agent/vps/updates/**/launcher/
+
 

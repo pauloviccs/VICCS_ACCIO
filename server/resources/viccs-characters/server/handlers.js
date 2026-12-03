@@ -18,14 +18,33 @@ const {
     createApplicationWebhookDispatcher,
 } = require('./statusWebhookService');
 
-function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supabaseBridge, config, events, logger }) {
+const {
+    FALLBACK_WARDROBE_CONFIG,
+    filterWardrobeCatalog,
+    sanitizeCreatorWardrobeSelection,
+} = require('./wardrobeService');
+
+const CREATOR_COSMETIC_SLOTS = Object.freeze({
+    outfit: 'creator_outfit',
+    back: 'creator_back',
+    neck: 'creator_neck',
+    head: 'creator_head',
+    hand: 'creator_hand',
+    face: 'creator_face',
+});
+
+function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supabaseBridge, config, wardrobeCatalog, events, logger }) {
+    const resolvedWardrobe = wardrobeCatalog?.categories ? wardrobeCatalog : filterWardrobeCatalog(FALLBACK_WARDROBE_CONFIG);
     const linkRateLimiter = hmp.rateLimit.create({ limit: 5, windowMs: 10000 });
+    const wardrobeRateLimiter = hmp.rateLimit.create({ limit: 50, windowMs: 4000 });
+    const wardrobePreviewState = new Map();
     const pendingIntroTriggers = new Set();
     const pendingCreatorClaims = new Map();
     const creatorBackdropStates = new Map();
     const lastSyncedHouseByChar = new Map();
     const houseSyncTimers = new Map();
     const remoteDeletionInProgress = new Set();
+    const adminResetInProgress = new Set();
     const webhookDispatcher = createApplicationWebhookDispatcher({ viccsCore, config, logger });
     let statusPollInFlight = false;
     let lastStatusPollAt = 0;
@@ -104,6 +123,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         lastSyncedHouseByChar.delete(characterId);
 
         const isRemoteOrigin = remoteDeletionInProgress.delete(characterId);
+        const isAdminReset = adminResetInProgress.delete(characterId);
         const session = payload?.session || null;
         const actorName =
             String(
@@ -111,11 +131,11 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                 || session?.account?.displayName
                 || session?.player?.nickname
                 || character?.name
-                || (isRemoteOrigin ? 'Portal Web / Ministério' : 'Jogador In-Game')
+                || (isAdminReset ? 'Equipe Administrativa' : (isRemoteOrigin ? 'Portal Web / Ministério' : 'Jogador In-Game'))
             ).trim();
         const reason = String(
             payload?.reason
-            || (isRemoteOrigin ? 'Personagem deletado via Portal Web/Admin' : 'Personagem deletado no jogo')
+            || (isAdminReset ? 'Reinício de criação pelo Painel Admin (F4)' : (isRemoteOrigin ? 'Personagem deletado via Portal Web/Admin' : 'Personagem deletado no jogo'))
         ).trim();
 
         let previousProfile = null;
@@ -142,13 +162,13 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                 characterId,
                 applicationId: deletedApplicationId,
                 discordId: previousProfile?.discord_id || null,
-                source: isRemoteOrigin ? 'remote' : 'ingame',
+                source: isAdminReset ? 'admin_reset' : (isRemoteOrigin ? 'remote' : 'ingame'),
                 timestamp: Date.now(),
             });
         } catch (_) {}
 
         let syncedRemote = false;
-        if (!isRemoteOrigin && supabaseBridge.isConfigured() && typeof supabaseBridge.markApplicationDeleted === 'function') {
+        if (!isRemoteOrigin && !isAdminReset && supabaseBridge.isConfigured() && typeof supabaseBridge.markApplicationDeleted === 'function') {
             try {
                 syncedRemote = await supabaseBridge.markApplicationDeleted({
                     applicationId: deletedApplicationId,
@@ -876,13 +896,25 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         } catch (_) {}
 
         const nativeRows = typeof player.inventory?.list === 'function' ? player.inventory.list() : [];
+        const isUnaffiliated = targetHouse === 'unaffiliated';
+        let starterWardrobe = null;
+        if (isUnaffiliated && core.metadata?.getCharacter) {
+            try {
+                starterWardrobe = await core.metadata.getCharacter(character.id, 'viccs:starterWardrobe');
+            } catch (_) {
+                starterWardrobe = null;
+            }
+        }
+        const unaffiOutfit = starterWardrobe?.outfit || config.houseRobes?.unaffiliatedOutfitItemId || 'Outfit_003_Basic';
+        const unaffiBack = starterWardrobe ? (starterWardrobe.back || '') : '';
         const plan = planHouseRobePatch({
             nativeRows,
             house: targetHouse,
-            outfitItemId: config.houseRobes?.outfitItemId || 'Outfit_001_Basic',
-            backItemId: config.houseRobes?.backItemId || 'Back_001_Basic',
+            outfitItemId: isUnaffiliated ? unaffiOutfit : (config.houseRobes?.outfitItemId || 'Outfit_001_Basic'),
+            unaffiliatedOutfitItemId: unaffiOutfit,
+            backItemId: isUnaffiliated ? unaffiBack : (config.houseRobes?.backItemId || 'Back_001_Basic'),
             force: Boolean(options.force),
-            allowUnaffiliated: Boolean(options.allowUnaffiliated !== false && targetHouse === 'unaffiliated'),
+            allowUnaffiliated: Boolean(options.allowUnaffiliated !== false && isUnaffiliated),
         });
 
         if (!plan.ok) {
@@ -954,7 +986,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             const successMsg = plan.preservedCustomGear
                 ? 'Uniforme salvo no inventário sem sobrescrever seu traje atual.'
                 : (plan.house === 'unaffiliated'
-                    ? 'Uniforme escolar de Hogwarts equipado!'
+                    ? 'Vestes iniciais equipadas!'
                     : 'Vestes escolares da Casa aplicadas com sucesso!');
 
             return {
@@ -1035,11 +1067,65 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             });
         }
 
+        const savedIngameStyle = String(ensured?.wand?.ingame_style_id || '').trim();
+        if (savedIngameStyle && typeof player?.wand?.setStyle === 'function') {
+            try {
+                const ret = player.wand.setStyle(savedIngameStyle, () => {});
+                if (ret && typeof ret.then === 'function') await ret;
+            } catch (_) {}
+        }
+
+        let deferSortingForQuests = false;
+        let travellingToLondon = false;
+        try {
+            const questsApi = viccsCore.ecosystem?.getApi ? viccsCore.ecosystem.getApi('viccs-quests') : null;
+            if (questsApi?.quests?.shouldDeferSorting) {
+                deferSortingForQuests = await questsApi.quests.shouldDeferSorting(character.id);
+            }
+            if (deferSortingForQuests && !activeHouse && !ensured?.profile?.intro_completed) {
+                const journeyCompleted = questsApi?.quests?.isJourneyCompleted
+                    ? await questsApi.quests.isJourneyCompleted(character.id)
+                    : false;
+                const londonSpawn = questsApi?.quests?.getLondonSpawn?.()
+                    || viccsCore?.locations?.load?.({})?.spawns?.londonDiagonAlley
+                    || null;
+                const currentArea = (() => {
+                    try {
+                        const loc = typeof player.location === 'function' ? player.location() : null;
+                        return loc?.areaId || player.areaId || '';
+                    } catch (_) {
+                        return '';
+                    }
+                })();
+                if (
+                    !journeyCompleted
+                    && londonSpawn?.position
+                    && String(currentArea).toLowerCase() !== String(londonSpawn.areaId || '').toLowerCase()
+                ) {
+                    if (typeof londonSpawn.virtualWorld === 'number' && typeof player.setVirtualWorld === 'function') {
+                        player.setVirtualWorld(londonSpawn.virtualWorld);
+                    }
+                    const mapTarget = String(londonSpawn.map || londonSpawn.areaId || '').trim();
+                    if (mapTarget && typeof player.travelToMap === 'function') {
+                        player.travelToMap(mapTarget, {
+                            position: { ...londonSpawn.position },
+                            yaw: londonSpawn.yaw,
+                        });
+                        travellingToLondon = true;
+                    }
+                }
+            }
+        } catch (err) {
+            logger.warn?.(`Falha no encaminhamento pós-spawn para Londres: ${err instanceof Error ? err.message : String(err)}`);
+        }
+
         events.emit('viccs:characters:onboardingReady', {
             playerId: player.id,
             characterId: character.id,
             house: activeHouse,
             introCompleted: Boolean(ensured?.profile?.intro_completed),
+            deferSortingForQuests,
+            travellingToLondon,
             timestamp: Date.now(),
         });
     }
@@ -1258,6 +1344,310 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         }
     }
 
+    function listConnectedPlayers() {
+        try {
+            if (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getAll === 'function') {
+                return PlayerManager.getAll().filter((p) => p && p.connected !== false);
+            }
+        } catch (_) {}
+        return [];
+    }
+
+    function runInventoryReplace(player, rows) {
+        if (!player?.inventory || typeof player.inventory.replace !== 'function') return Promise.resolve(null);
+        return new Promise((resolve) => {
+            let settled = false;
+            const finish = (err, res) => {
+                if (settled) return;
+                settled = true;
+                if (err) {
+                    logger.warn?.(`[viccs-characters] inventory.replace falhou para #${player.id}: ${err?.message || err}`);
+                }
+                resolve(err ? null : (res || { revision: player.inventory?.revision }));
+            };
+            try {
+                const ret = player.inventory.replace(rows, finish);
+                if (ret && typeof ret.then === 'function') {
+                    ret.then((r) => finish(null, r), (e) => finish(e, null));
+                }
+            } catch (e) {
+                finish(e, null);
+            }
+        });
+    }
+
+    function runGearApplySlots(player, slotMap) {
+        if (!player?.gear || typeof player.gear.apply !== 'function') return Promise.resolve(false);
+        return new Promise((resolve) => {
+            let settled = false;
+            const finish = (err) => {
+                if (settled) return;
+                settled = true;
+                if (err) {
+                    logger.warn?.(`[viccs-characters] gear.apply falhou para #${player.id}: ${err?.message || err}`);
+                }
+                resolve(!err);
+            };
+            try {
+                const ret = player.gear.apply(slotMap, finish);
+                if (ret && typeof ret.then === 'function') {
+                    ret.then(() => finish(null), (e) => finish(e));
+                }
+            } catch (e) {
+                finish(e || new Error('gear_apply_failed'));
+            }
+        });
+    }
+
+    function clearCreatorWardrobeCosmetics(player, { resetMultiplier = true } = {}) {
+        if (!player) return;
+        if (typeof player.setCosmetic === 'function') {
+            for (const cosmeticSlot of Object.values(CREATOR_COSMETIC_SLOTS)) {
+                try {
+                    player.setCosmetic(cosmeticSlot, null);
+                } catch (_) {}
+            }
+        }
+        if (resetMultiplier && typeof player.setGearStatMultiplier === 'function') {
+            try {
+                player.setGearStatMultiplier(null);
+            } catch (_) {}
+        }
+    }
+
+    function readEquippedSlotItemId(equippedMap, slotName) {
+        if (!equippedMap || typeof equippedMap !== 'object') return null;
+        const raw = equippedMap[slotName];
+        if (!raw) return null;
+        if (typeof raw === 'string') return raw.trim() || null;
+        if (typeof raw === 'object' && raw.itemId) return String(raw.itemId).trim() || null;
+        return null;
+    }
+
+    function resolveNativeCatalogHolder(itemId) {
+        try {
+            if (typeof InventoryCatalog !== 'undefined' && typeof InventoryCatalog?.get === 'function') {
+                const def = InventoryCatalog.get(itemId);
+                if (def && def.holder) return String(def.holder).trim() || 'ActorBackpack';
+            }
+        } catch (_) {}
+        return 'ActorBackpack';
+    }
+
+    function buildCreatorReplaceRows(slotEntries) {
+        return slotEntries
+            .filter((e) => Boolean(e.itemId))
+            .map((e) => ({
+                itemId: e.itemId,
+                holder: resolveNativeCatalogHolder(e.itemId),
+                count: 1,
+                variation: `creator_${e.slot.toLowerCase()}`,
+                unique: true,
+                identified: true,
+                equipped: true,
+                ...(e.slot === 'Back' ? { hoodUp: e.hoodUp } : {}),
+                stats: { level: 0, offense: 0, defense: 0, cooldown: 0, upgrades: 0, traits: [] },
+            }));
+    }
+
+    function buildCreatorGearApplyDiff(slotEntries, equippedNow, rowsNow) {
+        const hasEquippedSnapshot = Boolean(equippedNow && typeof equippedNow === 'object');
+        const rowById = new Map();
+        for (const r of Array.isArray(rowsNow) ? rowsNow : []) {
+            const id = String(r?.itemId || '').trim();
+            if (id && !rowById.has(id)) rowById.set(id, r);
+        }
+        const applyMap = {};
+        for (const entry of slotEntries) {
+            const currentId = hasEquippedSnapshot ? readEquippedSlotItemId(equippedNow, entry.slot) : null;
+            if (entry.itemId) {
+                if (!hasEquippedSnapshot || currentId !== entry.itemId) {
+                    const matched = rowById.get(entry.itemId);
+                    applyMap[entry.slot] = matched?.variation
+                        ? { itemId: entry.itemId, variation: String(matched.variation) }
+                        : entry.itemId;
+                }
+            } else if (!hasEquippedSnapshot || currentId) {
+                applyMap[entry.slot] = null;
+            }
+        }
+        return applyMap;
+    }
+
+    async function applyCreatorWardrobeNativePreview(player, clean) {
+        if (!player || player.connected === false) return;
+        clearCreatorWardrobeCosmetics(player, { resetMultiplier: false });
+
+        if (typeof player.setGearStatMultiplier === 'function') {
+            try {
+                player.setGearStatMultiplier(0);
+            } catch (_) {}
+        }
+
+        const slotEntries = [
+            { slot: 'Outfit', itemId: clean.outfit },
+            { slot: 'Back', itemId: clean.back, hoodUp: Boolean(clean.back && clean.hoodUp) },
+            { slot: 'Neck', itemId: clean.neck },
+            { slot: 'Head', itemId: clean.head },
+            { slot: 'Hand', itemId: clean.hand },
+            { slot: 'Face', itemId: clean.face },
+        ];
+
+        const desiredById = new Map(slotEntries.filter((e) => Boolean(e.itemId)).map((e) => [e.itemId, e]));
+        const currentRows = typeof player.inventory?.list === 'function' ? player.inventory.list() : [];
+        let inventorySynced = false;
+
+        if (typeof player.inventory?.patch === 'function') {
+            const keepIds = new Set();
+            const removeOps = [];
+            const giveOps = [];
+            for (const row of Array.isArray(currentRows) ? currentRows : []) {
+                if (!row || typeof row !== 'object') continue;
+                const itemId = String(row.itemId || '').trim();
+                if (!itemId) continue;
+                const wanted = desiredById.get(itemId);
+                const keepRow = Boolean(wanted)
+                    && !keepIds.has(itemId)
+                    && (wanted.slot !== 'Back' || Boolean(row.hoodUp) === wanted.hoodUp);
+                if (keepRow) {
+                    keepIds.add(itemId);
+                } else {
+                    removeOps.push({
+                        op: 'remove',
+                        itemId,
+                        count: Math.max(1, Math.trunc(Number(row.count) || 1)),
+                        ...(row.variation ? { variation: String(row.variation) } : {}),
+                        ...(row.unique === true ? { unique: true } : {}),
+                    });
+                }
+            }
+            for (const entry of slotEntries) {
+                if (entry.itemId && !keepIds.has(entry.itemId)) {
+                    giveOps.push({
+                        op: 'give',
+                        itemId: entry.itemId,
+                        count: 1,
+                        identified: true,
+                        equipped: true,
+                        ...(entry.slot === 'Back' ? { hoodUp: entry.hoodUp } : {}),
+                    });
+                }
+            }
+            const ops = [...removeOps, ...giveOps];
+            if (ops.length === 0) {
+                inventorySynced = true;
+            } else {
+                try {
+                    const patchRes = await runInventoryPatch(player, ops);
+                    const patchRev = Number(patchRes?.revision);
+                    if (Number.isSafeInteger(patchRev) && patchRev > 0 && typeof player.inventory?.waitForRevision === 'function') {
+                        await player.inventory.waitForRevision(patchRev);
+                    }
+                    inventorySynced = true;
+                } catch (err) {
+                    logger.warn?.(`[viccs-characters] Prévia patch falhou para #${player.id}: ${err instanceof Error ? err.message : String(err)}`);
+                }
+            }
+        }
+
+        if (!inventorySynced && typeof player.inventory?.replace === 'function') {
+            const rows = buildCreatorReplaceRows(slotEntries);
+            const repRes = await runInventoryReplace(player, rows);
+            const rev = Number(repRes?.revision);
+            if (Number.isSafeInteger(rev) && rev > 0 && typeof player.inventory?.waitForRevision === 'function') {
+                try {
+                    await player.inventory.waitForRevision(rev);
+                } catch (_) {}
+            }
+        }
+
+        const refreshedRows = typeof player.inventory?.list === 'function' ? player.inventory.list() : [];
+        const equippedNow = player.gear && 'equipped' in player.gear && player.gear.equipped && typeof player.gear.equipped === 'object'
+            ? player.gear.equipped
+            : null;
+        const applyMap = buildCreatorGearApplyDiff(slotEntries, equippedNow, refreshedRows);
+        if (Object.keys(applyMap).length === 0) return;
+
+        const applied = await runGearApplySlots(player, applyMap);
+        if (!applied && player.gear) {
+            for (const [slotName, target] of Object.entries(applyMap)) {
+                try {
+                    if (target && typeof player.gear.equip === 'function') {
+                        const targetId = typeof target === 'string' ? target : target.itemId;
+                        const targetVar = typeof target === 'object' ? (target.variation || null) : null;
+                        await runGearEquip(player, targetId, targetVar);
+                    } else if (!target && typeof player.gear.unequip === 'function') {
+                        player.gear.unequip(slotName);
+                    }
+                } catch (_) {}
+            }
+        }
+    }
+
+    function applyCreatorWardrobeCosmetics(player, rawSelection = null) {
+        if (!player) return null;
+        const clean = sanitizeCreatorWardrobeSelection(rawSelection || resolvedWardrobe.defaults, resolvedWardrobe);
+        const state = creatorBackdropStates.get(player.id);
+        if (state) {
+            state.lastWardrobe = clean;
+        }
+        let queueState = wardrobePreviewState.get(player.id);
+        if (!queueState) {
+            queueState = { inFlight: false, next: null };
+            wardrobePreviewState.set(player.id, queueState);
+        }
+        queueState.next = clean;
+        if (!queueState.inFlight) {
+            queueState.inFlight = true;
+            void (async () => {
+                try {
+                    while (queueState.next && creatorBackdropStates.has(player.id) && player.connected !== false) {
+                        const target = queueState.next;
+                        queueState.next = null;
+                        await applyCreatorWardrobeNativePreview(player, target);
+                    }
+                } catch (err) {
+                    logger.warn?.(`[viccs-characters] Falha na prévia nativa de vestes (#${player.id}): ${err instanceof Error ? err.message : String(err)}`);
+                } finally {
+                    queueState.inFlight = false;
+                }
+            })();
+        }
+        return clean;
+    }
+
+    function hideOtherPlayersForCreator(creatorPlayer, state) {
+        if (!creatorPlayer || !state) return;
+        if (typeof creatorPlayer.setVisible === 'function') {
+            try {
+                creatorPlayer.setVisible(false);
+                state.hidSelf = true;
+            } catch (_) {}
+        }
+        for (const other of listConnectedPlayers()) {
+            if (!other || other.id === creatorPlayer.id) continue;
+            if (typeof other.setVisibleFor === 'function') {
+                try {
+                    other.setVisibleFor(creatorPlayer, false);
+                    state.hiddenOthers.add(other);
+                } catch (_) {}
+            }
+        }
+    }
+
+    function hidePlayerFromActiveCreators(joiningPlayer) {
+        if (!joiningPlayer) return;
+        for (const [creatorId, state] of creatorBackdropStates.entries()) {
+            if (creatorId === joiningPlayer.id || !state?.player) continue;
+            if (typeof joiningPlayer.setVisibleFor === 'function') {
+                try {
+                    joiningPlayer.setVisibleFor(state.player, false);
+                    state.hiddenOthers.add(joiningPlayer);
+                } catch (_) {}
+            }
+        }
+    }
+
     function enterCreatorBackdrop(player) {
         if (!player || creatorBackdropStates.has(player.id)) return;
         const backdropConfig = config.creatorBackdrop || {};
@@ -1278,6 +1668,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         if (!plan) return;
 
         let teleported = false;
+        let traveledMap = false;
         let vwChanged = false;
         if (typeof player.setVirtualWorld === 'function') {
             try {
@@ -1285,7 +1676,17 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                 vwChanged = true;
             } catch (_) {}
         }
-        if (plan.shouldTeleport && typeof player.teleport === 'function') {
+        if (plan.shouldTravelToMap && plan.destination.map && typeof player.travelToMap === 'function') {
+            try {
+                player.travelToMap(plan.destination.map, {
+                    position: { x: plan.destination.x, y: plan.destination.y, z: plan.destination.z },
+                    yaw: plan.destination.yaw,
+                });
+                traveledMap = true;
+            } catch (err) {
+                logger.warn?.(`Falha ao viajar backdrop do criador para Londres: ${err instanceof Error ? err.message : String(err)}`);
+            }
+        } else if (plan.shouldTeleport && typeof player.teleport === 'function') {
             try {
                 const dest = plan.destination;
                 player.teleport(dest.x, dest.y, dest.z, {
@@ -1297,12 +1698,30 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             } catch (_) {}
         }
 
-        creatorBackdropStates.set(player.id, {
+        let savedInventoryRows = null;
+        if (core.characters?.active && core.characters.active(player) && typeof player.inventory?.list === 'function') {
+            try {
+                savedInventoryRows = player.inventory.list().map((row) => ({ ...row }));
+            } catch (_) {
+                savedInventoryRows = null;
+            }
+        }
+
+        const state = {
+            player,
             saved: plan.saved,
+            savedInventoryRows,
             previousVirtualWorld: vw,
             vwChanged,
             teleported,
-        });
+            traveledMap,
+            hidSelf: false,
+            hiddenOthers: new Set(),
+            lastWardrobe: resolvedWardrobe.defaults,
+        };
+        hideOtherPlayersForCreator(player, state);
+        creatorBackdropStates.set(player.id, state);
+        applyCreatorWardrobeCosmetics(player, resolvedWardrobe.defaults);
     }
 
     function exitCreatorBackdrop(player, { restorePosition = false } = {}) {
@@ -1310,20 +1729,73 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         const state = creatorBackdropStates.get(player.id);
         if (!state) return;
         creatorBackdropStates.delete(player.id);
+        wardrobePreviewState.delete(player.id);
+
+        clearCreatorWardrobeCosmetics(player, { resetMultiplier: true });
+
+        if (restorePosition) {
+            if (Array.isArray(state.savedInventoryRows)) {
+                void runInventoryReplace(player, state.savedInventoryRows);
+            } else {
+                void (async () => {
+                    await runInventoryReplace(player, []);
+                    const equippedNow = player.gear && 'equipped' in player.gear && player.gear.equipped && typeof player.gear.equipped === 'object'
+                        ? player.gear.equipped
+                        : null;
+                    const clearMap = {};
+                    for (const slotName of ['Outfit', 'Back', 'Neck', 'Head', 'Hand', 'Face']) {
+                        if (!equippedNow || readEquippedSlotItemId(equippedNow, slotName)) {
+                            clearMap[slotName] = null;
+                        }
+                    }
+                    if (Object.keys(clearMap).length > 0) {
+                        await runGearApplySlots(player, clearMap);
+                    }
+                })();
+            }
+        }
+
+        for (const other of state.hiddenOthers) {
+            if (!other || other.connected === false) continue;
+            if (typeof other.setVisibleFor === 'function') {
+                try {
+                    other.setVisibleFor(player, null);
+                } catch (_) {}
+            }
+        }
+        state.hiddenOthers.clear();
+
+        if (state.hidSelf && typeof player.setVisible === 'function') {
+            try {
+                player.setVisible(null);
+            } catch (_) {}
+        }
 
         if (state.vwChanged && typeof player.setVirtualWorld === 'function') {
             try {
                 player.setVirtualWorld(Number.isSafeInteger(state.previousVirtualWorld) ? state.previousVirtualWorld : 0);
             } catch (_) {}
         }
-        if (restorePosition && state.teleported && state.saved && typeof player.teleport === 'function') {
-            try {
-                player.teleport(state.saved.x, state.saved.y, state.saved.z, {
-                    ...(state.saved.yaw !== undefined ? { yaw: state.saved.yaw } : {}),
-                    snapToGround: true,
-                    groundSnapDistance: 2000,
-                });
-            } catch (_) {}
+        if (restorePosition && state.saved) {
+            if (state.traveledMap && typeof player.travelToMap === 'function') {
+                const targetMap = state.saved.areaId === 'Sil_LondonDungeon_DungeonMap'
+                    ? '/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap'
+                    : '/Game/Levels/Overland/Overland';
+                try {
+                    player.travelToMap(targetMap, {
+                        position: { x: state.saved.x, y: state.saved.y, z: state.saved.z },
+                        ...(state.saved.yaw !== undefined ? { yaw: state.saved.yaw } : {}),
+                    });
+                } catch (_) {}
+            } else if (state.teleported && typeof player.teleport === 'function') {
+                try {
+                    player.teleport(state.saved.x, state.saved.y, state.saved.z, {
+                        ...(state.saved.yaw !== undefined ? { yaw: state.saved.yaw } : {}),
+                        snapToGround: true,
+                        groundSnapDistance: 2000,
+                    });
+                } catch (_) {}
+            }
         }
     }
 
@@ -1340,8 +1812,13 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
     }
 
     function registerEvents() {
+        events.on('playerConnect', (player) => {
+            if (player) hidePlayerFromActiveCreators(player);
+        });
+
         events.on('hmp:session:ready', (session) => {
             if (session?.player) {
+                hidePlayerFromActiveCreators(session.player);
                 return pushCreatorPrefill(session);
             }
             return undefined;
@@ -1351,6 +1828,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             const session = payload?.session;
             const character = payload?.character;
             if (!session?.player || !character) return;
+            clearCreatorWardrobeCosmetics(session.player);
             await commitCreatorClaimForCharacter(session, character);
         });
 
@@ -1364,6 +1842,38 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             if (!player) return;
             enterCreatorBackdrop(player);
             sendCreatorPolicy(player);
+            try {
+                player.emit('viccs:characters:creator:wardrobeConfig', JSON.stringify({
+                    initialStats: resolvedWardrobe.initialStats,
+                    defaults: resolvedWardrobe.defaults,
+                    categories: resolvedWardrobe.categories,
+                }));
+            } catch (_) {}
+            const activeClaim = pendingCreatorClaims.get(player.id);
+            if (activeClaim?.prefill) {
+                player.emit('viccs:characters:creatorPrefill', JSON.stringify(activeClaim.prefill));
+            }
+        });
+
+        events.onClient('viccs:characters:creator:previewWardrobe', (player, raw) => {
+            if (!player || !wardrobeRateLimiter.allow(player.id)) return;
+            let payload = {};
+            try {
+                payload = typeof raw === 'string' ? JSON.parse(raw) : (raw || {});
+            } catch (_) {
+                return;
+            }
+            const selection = payload?.wardrobe && typeof payload.wardrobe === 'object' ? payload.wardrobe : payload;
+            applyCreatorWardrobeCosmetics(player, selection);
+        });
+
+        events.on('playerMapTravelCompleted', (player, areaId) => {
+            const state = player ? creatorBackdropStates.get(player.id) : null;
+            if (!state) return;
+            const resolvedArea = String(areaId || player?.location?.areaId || '');
+            if (/Sil_LondonDungeon/i.test(resolvedArea)) {
+                applyCreatorWardrobeCosmetics(player, state.lastWardrobe || resolvedWardrobe.defaults);
+            }
         });
 
         events.onClient('viccs:characters:creator:verifyCode', async (player, raw) => {
@@ -1428,14 +1938,19 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                     clearTimeout(houseSyncTimers.get(payload.characterId));
                     houseSyncTimers.delete(payload.characterId);
                 }
+                const player = payload?.playerId ? resolveOnlinePlayer(payload.playerId) : null;
+                const willApplyRobes = config.houseRobes?.autoApplyOnSorting !== false && isPlayerConnected(player);
+                const currentBeforeSort = willApplyRobes && typeof database.getProfile === 'function'
+                    ? await database.getProfile(payload.characterId)
+                    : null;
                 const updated = await database.updateSortingResult(payload.characterId, {
                     primaryHouse: payload.primaryHouse,
                     secondaryHouse: payload.secondaryHouse || null,
                     hatstall: Boolean(payload.hatstall),
                 });
-                const player = payload?.playerId ? resolveOnlinePlayer(payload.playerId) : null;
-                if (config.houseRobes?.autoApplyOnSorting !== false && isPlayerConnected(player)) {
-                    await applyHouseRobesForPlayer(player, payload.primaryHouse, { force: false, silent: true });
+                if (willApplyRobes) {
+                    const shouldForceHouseUniform = !currentBeforeSort?.robes_house || currentBeforeSort.robes_house === 'unaffiliated';
+                    await applyHouseRobesForPlayer(player, payload.primaryHouse, { force: shouldForceHouseUniform, silent: true });
                 }
                 if (updated?.supabase_application_id && supabaseBridge.isConfigured()) {
                     const synced = await supabaseBridge.syncSortingOutcome({
@@ -1642,9 +2157,216 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             if (player) {
                 pendingIntroTriggers.delete(player.id);
                 pendingCreatorClaims.delete(player.id);
-                creatorBackdropStates.delete(player.id);
+                exitCreatorBackdrop(player, { restorePosition: false });
             }
         });
+    }
+
+    function buildPreservedApplicationFromProfile({ character = null, profile = null, wand = null, applicationId = null } = {}) {
+        const rawFullName = String(profile?.full_name || character?.name || '').trim();
+        if (!applicationId && !rawFullName) return null;
+        const parts = rawFullName.split(/\s+/).filter(Boolean);
+        const firstName = parts[0] || 'Estudante';
+        const lastName = parts.slice(1).join(' ');
+        return {
+            id: applicationId || null,
+            status: 'approved',
+            discord_id: profile?.discord_id || null,
+            character_name: rawFullName || null,
+            first_name: firstName,
+            last_name: lastName,
+            birth_date: profile?.birth_date || '',
+            birth_place: profile?.birth_place || config.defaults?.defaultBirthPlace || 'Grã-Bretanha',
+            blood_status: profile?.blood_status || config.defaults?.defaultBloodStatus || 'half-blood',
+            dormitory: profile?.dormitory === 'witch' ? 'witch' : 'wizard',
+            patronus: profile?.patronus || '',
+            preferred_house: profile?.preferred_house || null,
+            character_backstory: profile?.character_backstory || '',
+            word_count: Number(profile?.word_count || 0),
+            wand_wood: wand?.wood || config.defaults?.defaultWand?.wood || 'Carvalho Inglês',
+            wand_core: wand?.core || config.defaults?.defaultWand?.core || 'Pena de Fênix',
+            wand_length: wand?.length || config.defaults?.defaultWand?.length || '11 polegadas',
+            wand_flexibility: wand?.flexibility || config.defaults?.defaultWand?.flexibility || 'Firme',
+            wand_handle: wand?.handle_id || config.defaults?.defaultWand?.handleId || null,
+        };
+    }
+
+    async function resetCreationForPlayer(targetOrId, { actor = null, reason = '' } = {}) {
+        const targetPlayer = resolveOnlinePlayer(targetOrId);
+        if (!isPlayerConnected(targetPlayer)) {
+            return { ok: false, reason: 'Jogador alvo offline ou inválido.' };
+        }
+        const session = core.sessions?.get ? core.sessions.get(targetPlayer) : null;
+        if (!session?.account?.id) {
+            return { ok: false, reason: 'Sessão do jogador ainda não autenticada no hmp-core.' };
+        }
+
+        const activeChar = core.characters?.active ? core.characters.active(targetPlayer) : null;
+        const oldCharId = Number(activeChar?.id || 0);
+        const oldCharName = activeChar?.name || null;
+        const existingClaim = pendingCreatorClaims.get(targetPlayer.id) || null;
+
+        let oldProfile = null;
+        let oldWand = null;
+        if (oldCharId > 0) {
+            oldProfile = await database.getProfile(oldCharId).catch(() => null);
+            oldWand = await database.getWand(oldCharId).catch(() => null);
+        }
+
+        const linkedAppId = oldProfile?.supabase_application_id || existingClaim?.application?.id || null;
+        let preservedClaim = null;
+        if (linkedAppId || existingClaim?.application || oldProfile) {
+            let appObj = null;
+            if (linkedAppId && supabaseBridge.isConfigured() && typeof supabaseBridge.fetchApplicationById === 'function') {
+                appObj = await supabaseBridge.fetchApplicationById(linkedAppId, { requireApproved: false, includeDeleted: false }).catch(() => null);
+            }
+            if (!appObj) {
+                appObj = existingClaim?.application || buildPreservedApplicationFromProfile({
+                    character: activeChar,
+                    profile: oldProfile,
+                    wand: oldWand,
+                    applicationId: linkedAppId,
+                });
+            }
+            if (appObj) {
+                const normalizedProfile = normalizeApplicationToProfile(appObj, config.defaults, config.wandHandles);
+                const prefill = buildCreatorPrefillFromApplication(appObj, config.wandHandles);
+                if (normalizedProfile) {
+                    preservedClaim = {
+                        code: existingClaim?.code || (linkedAppId ? 'VINCULADO-ADMIN' : 'RECRIACAO-ADMIN'),
+                        viaTicket: true,
+                        discordId: appObj.discord_id || oldProfile?.discord_id || existingClaim?.discordId || null,
+                        application: appObj,
+                        normalizedProfile,
+                        prefill,
+                        verifiedAt: Date.now(),
+                    };
+                }
+            }
+        }
+
+        pendingIntroTriggers.delete(targetPlayer.id);
+
+        if (oldCharId > 0) {
+            adminResetInProgress.add(oldCharId);
+            try {
+                if (typeof core.characters?.delete === 'function') {
+                    await core.characters.delete(targetPlayer, oldCharId);
+                } else {
+                    adminResetInProgress.delete(oldCharId);
+                    return { ok: false, reason: 'API core.characters.delete indisponível.' };
+                }
+            } catch (error) {
+                adminResetInProgress.delete(oldCharId);
+                return {
+                    ok: false,
+                    reason: `Falha ao remover personagem #${oldCharId}: ${error instanceof Error ? error.message : String(error)}`,
+                };
+            }
+
+            try {
+                if (core.metadata?.deleteAccount) {
+                    await core.metadata.deleteAccount(session.account.id, 'hmp-characters:last');
+                }
+            } catch (_) {}
+
+            try {
+                const questsApi = viccsCore.ecosystem?.getApi ? viccsCore.ecosystem.getApi('viccs-quests') : viccsCore.safeImport?.('viccs-quests');
+                await questsApi?.quests?.resetCharacterProgress?.(oldCharId);
+            } catch (_) {}
+            try {
+                const spellsApi = viccsCore.ecosystem?.getApi ? viccsCore.ecosystem.getApi('viccs-spells') : viccsCore.safeImport?.('viccs-spells');
+                await spellsApi?.spells?.resetCharacterProgress?.(oldCharId);
+            } catch (_) {}
+            try {
+                const needsApi = viccsCore.ecosystem?.getApi ? viccsCore.ecosystem.getApi('viccs-needs') : viccsCore.safeImport?.('viccs-needs');
+                await needsApi?.needs?.resetCharacterProgress?.(oldCharId);
+            } catch (_) {}
+
+            try {
+                events.emit('viccs:characters:resetCreationCleanup', {
+                    characterId: oldCharId,
+                    playerId: targetPlayer.id,
+                    preservedApplicationId: linkedAppId,
+                });
+            } catch (_) {}
+
+            if (linkedAppId && supabaseBridge.isConfigured() && typeof supabaseBridge.unlinkGameCharacter === 'function') {
+                await supabaseBridge.unlinkGameCharacter({ applicationId: linkedAppId }).catch(() => false);
+            }
+        }
+
+        if (preservedClaim) {
+            pendingCreatorClaims.set(targetPlayer.id, preservedClaim);
+        } else {
+            pendingCreatorClaims.delete(targetPlayer.id);
+        }
+
+        try {
+            targetPlayer.emit('viccs:ui:nativeMenu:closeCustom', '{}');
+        } catch (_) {}
+
+        sendCreatorPolicy(targetPlayer);
+        if (preservedClaim?.prefill) {
+            targetPlayer.emit('viccs:characters:creatorPrefill', JSON.stringify(preservedClaim.prefill));
+            targetPlayer.emit('viccs:characters:creator:codeResult', JSON.stringify({
+                ok: true,
+                code: preservedClaim.code,
+                prefill: preservedClaim.prefill,
+            }));
+        }
+
+        let creatorOpened = false;
+        try {
+            const hmpChars = viccsCore.safeImport?.('hmp-characters') || Imports.get('hmp-characters');
+            if (hmpChars?.ui?.open) {
+                await hmpChars.ui.open(targetPlayer, { mode: 'create', autoCreate: true });
+                creatorOpened = true;
+            }
+        } catch (error) {
+            logger.warn(`Falha ao abrir criador após reset de #${oldCharId || '?'}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+
+        if (!creatorOpened) {
+            return {
+                ok: false,
+                reason: 'Personagem resetado no banco, mas hmp-characters.ui.open não respondeu.',
+            };
+        }
+
+        viccsUi.notify(targetPlayer, {
+            title: 'Recriação Liberada',
+            description: preservedClaim
+                ? 'A equipe reiniciou sua criação de personagem com sua chave do site já vinculada.'
+                : 'A equipe liberou o criador para você refazer seu personagem do zero.',
+            tone: 'info',
+            duration: 6500,
+        });
+
+        if (viccsCore.audit?.record) {
+            const actorChar = actor && core.characters?.active ? core.characters.active(actor) : null;
+            await viccsCore.audit.record({
+                resource: 'viccs-characters',
+                action: 'character.reset_creation',
+                actorCharacterId: actorChar?.id || null,
+                actorName: actorChar?.name || actor?.nickname || 'Equipe Administrativa',
+                targetCharacterId: oldCharId || null,
+                reason: reason || 'Reinício de criação pelo Painel Admin (F4)',
+                before: oldCharId ? { characterId: oldCharId, characterName: oldCharName, linkedApplicationId: linkedAppId } : null,
+                after: { preservedWebsiteLink: Boolean(preservedClaim), code: preservedClaim?.code || null },
+            }).catch(() => {});
+        }
+
+        return {
+            ok: true,
+            oldCharId: oldCharId || null,
+            oldCharName: oldCharName || null,
+            preservedLink: Boolean(preservedClaim),
+            applicationId: linkedAppId,
+            message: preservedClaim
+                ? `Criação reiniciada para ${oldCharName || targetPlayer.nickname} (#${targetPlayer.id}) com vínculo do site preservado.`
+                : `Criação reiniciada para ${oldCharName || targetPlayer.nickname} (#${targetPlayer.id}).`,
+        };
     }
 
     return {
@@ -1660,6 +2382,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         syncRemoteDeletionToLocal,
         syncApplicationStatusesAndWebhooks,
         setApplicationStatusByAdmin,
+        resetCreationForPlayer,
         registerEvents,
     };
 }

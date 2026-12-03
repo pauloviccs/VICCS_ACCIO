@@ -118,3 +118,9 @@ Events.on('viccs:social:chatIC', (player, message) => {
 5. **Emotes** respeitam cooldown para prevenir spam de animações
 6. **TODA mensagem** de chat passa pelo server para validação
 
+## Notas do Runtime ArcaneMP (`v1.16.0 – v1.16.2`)
+
+- **Assentos Nativos (`seats`, `v1.16.0+`):** jogadores podem sentar em cadeiras, bancos, sofás e poltronas do mundo com animações nativas (`F` para levantar; feitiços bloqueados sentado).
+- **Props & Cosméticos:** até **`6` props simultâneos** por jogador (com escala e materiais individuais) e slots cosméticos por cima dos trajes.
+- **Voz, Emotes & Multidões (`v1.16.0 – v1.16.2`):** corrigidos movimento após emotes longos, *push-to-talk* com menu em foco, movimento labial no chat de voz, afundamento (`~60 cm`) em escadas/nado/escalada, escala de vassouras pequenas (ex.: dragão) e ocultação de jogadores recém-carregados até suas roupas aparecerem (com cache de proximidade de `45 s`).
+

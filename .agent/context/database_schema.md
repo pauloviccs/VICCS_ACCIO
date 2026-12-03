@@ -22,18 +22,28 @@ Gerenciadas por `hmp_schema_migrations` sem importação manual de DDL:
 - **Progressão, Mundo & Emotes (`hmp-progression`, `hmp-loot`, `hmp-worldstate`, `hmp-emotes`):** `hmp_progression_profiles`, `hmp_progression_talents`, `hmp_progression_rewards`, `hmp_progression_floo_flames`, `hmp_progression_field_guides`, `hmp_loot_takes`, `hmp_world_state`, `hmp_emote_aliases`
 - **Administração (`hmp-admin`):** `hmp_admin_warnings`, `hmp_admin_bans`, `hmp_admin_audit`
 
-#### Tabelas VICCS Fase 2 Ativas (5 tabelas via `MySQL.migrate` — total de `42` tabelas e `26` migrations em `hmp_schema_migrations`)
+#### Tabelas VICCS Ativas (11 tabelas via `MySQL.migrate` — total de `48` tabelas e `31` migrations no `hogwartsmp`)
 
-Criadas automaticamente pelos resources autorais no boot do servidor (consolidadas em [`viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql) + migration incremental [`viccs_accio_hogwartsmp_character_delete_sync_20261201.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_character_delete_sync_20261201.sql)):
+Criadas automaticamente pelos resources autorais no boot do servidor (`14` migrations VICCS + `17` migrations HMP = `31` migrations; base Fase 2 consolidada em [`viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql) + migration incremental [`viccs_accio_hogwartsmp_character_delete_sync_20261201.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_character_delete_sync_20261201.sql)):
 
 - **`viccs-core` (1 migration):**
   - `viccs_audit` (`id`, `resource`, `action`, `actor_character_id`, `actor_name`, `target_character_id`, `reason`, `before_json`, `after_json`, `created_at`)
   - `viccs_era_state` (`id`, `era_id`, `academic_year`, `headmaster`, `term`, `updated_at`)
-- **`viccs-characters` (6 migrations):**
-  - `viccs_character_profiles` (`character_id` PK, `supabase_application_id` UNIQUE via `idx_viccs_profiles_app_unique`, `deleted_application_id` [v6], `discord_id`, `full_name`, `birth_date`, `birth_place`, `blood_status`, `dormitory` [v4], `preferred_house` [v4], `academic_year`, `patronus`, `character_backstory` [MEDIUMTEXT v4 — integral], `word_count` [v4], `house`, `secondary_house`, `hatstall`, `sorted_at`, `application_status` [v5], `application_reviewed_by` [v5], `application_reviewer_notes` [v5], `application_status_updated_at` [v5], `intro_completed`, `robes_house` [v3], `robes_applied` [v3], `deleted_at` [v6], `deleted_by` [v6], `deleted_reason` [v6], `created_at`, `updated_at`)
-  - `viccs_character_wands` (`character_id` PK, `wood`, `core`, `length`, `flexibility`, `handle_id`, `chosen_at`, `updated_at`)
+- **`viccs-characters` (7 migrations):**
+  - `viccs_character_profiles` (`character_id` PK, `supabase_application_id` UNIQUE via `idx_viccs_profiles_app_unique`, `deleted_application_id` [v6], `discord_id`, `full_name`, `birth_date`, `birth_place`, `blood_status`, `dormitory` [v4], `preferred_house` [v4], `academic_year`, `patronus`, `character_backstory` [LONGTEXT v2], `word_count` [v4], `house`, `secondary_house`, `hatstall`, `sorted_at`, `application_status` [v5], `application_reviewed_by` [v5], `application_reviewer_notes` [v5], `application_status_updated_at` [v5], `intro_completed`, `robes_house` [v3], `robes_applied` [v3], `deleted_at` [v6], `deleted_by` [v6], `deleted_reason` [v6], `created_at`, `updated_at`)
+  - `viccs_character_wands` (`character_id` PK, `wood`, `core`, `length`, `flexibility`, `handle_id`, `ingame_style_id` [v7], `ingame_wood` [v7], `ingame_core` [v7], `ingame_length` [v7], `ingame_flexibility` [v7], `ollivanders_completed_at` [v7], `chosen_at`, `updated_at`)
 - **`viccs-sorting` (2 migrations):**
   - `viccs_sorting_sessions` (`character_id` PK, `status`, `question_ids_json`, `option_tokens_json`, `current_index`, `scores_json`, `is_hatstall`, `primary_house`, `secondary_house`, `score_diff`, `preferred_house` [v2], `suggested_house` [v2], `player_choice` [v2], `started_at`, `completed_at`, `updated_at`)
+- **`viccs-ui` (1 migration):**
+  - `viccs_hud_layouts` (`id`, `character_id`, `slot_index`, `slot_name`, `is_active`, `layout_json`, `updated_at` — até 5 slots nomeados por personagem)
+- **`viccs-needs` (1 migration):**
+  - `viccs_character_needs` (`character_id` PK, `hunger`, `thirst`, `mana`, `max_mana`, `updated_at`)
+- **`viccs-quests` (1 migration):**
+  - `viccs_character_terms` (`character_id` PK, `account_id`, `terms_version`, `accepted_at`)
+  - `viccs_character_quests` (`character_id` PK, `stage`, `q1_completed_at`, `q2_completed_at`, `q3_completed_at`, `portkey_used_at`, `updated_at`)
+- **`viccs-spells` (1 migration):**
+  - `viccs_character_spells` (`character_id`, `spell_id`, `source`, `learned_at`)
+  - `viccs_character_spell_slots` (`character_id` PK, `slot_1`..`slot_5`, `updated_at`)
 
 #### Tabelas VICCS Custom (Fases 3–4 — A criar)
 
@@ -124,9 +134,11 @@ CREATE TABLE public.character_applications (
 -- soft_delete_character_application(UUID, TEXT), mark_character_application_deleted_by_server(UUID, BIGINT, TEXT, TEXT)
 
 -- Índices ativos:
+-- idx_character_applications_registration_number (registration_number UNIQUE)
 -- idx_character_applications_discord_id (discord_id)
 -- idx_character_applications_status (status)
 -- idx_character_applications_created_at (created_at DESC)
+-- idx_character_applications_deleted_at (deleted_at) WHERE deleted_at IS NOT NULL
 
 -- 2. Configurações Globais & Realtime (Cronômetro Apple, Manifesto do Launcher, Fases)
 CREATE TABLE public.accio_settings (
@@ -136,7 +148,7 @@ CREATE TABLE public.accio_settings (
 );
 -- Chaves padrão:
 -- • 'countdown_timer' (target_date, days, hours, minutes, seconds)
--- • 'launcher_manifest' (schemaVersion, launcher v0.0.1.a, servers, clientRuntime ArcaneMP 1.15.1, curseforgeMods #1520949, resources)
+-- • 'launcher_manifest' (schemaVersion, launcher v0.0.4.a, servers, clientRuntime ArcaneMP 1.16.2 / FW 44.2.0, curseforgeMods #1520949, 39 resources em launcher/manifest.json)
 
 -- 3. Controle de Acesso Baseado em Cargos (RBAC)
 CREATE TABLE public.user_roles (

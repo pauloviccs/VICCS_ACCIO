@@ -81,6 +81,31 @@ function normalizeApplicationToProfile(app, configDefaults = {}, handles = []) {
 }
 
 /**
+ * Normaliza os dados do modelo in-game escolhido no Olivaras (sem alterar a varinha canônica da ficha).
+ */
+function normalizeIngameWandModel(raw = {}, canonicalWand = {}) {
+    const cleanStr = (val, fallback, maxLen) => {
+        const s = String(val || '').trim();
+        if (s) return s.slice(0, maxLen);
+        const fb = String(fallback || '').trim();
+        return fb ? fb.slice(0, maxLen) : '';
+    };
+    const styleId = cleanStr(raw.styleId || raw.style || raw.ingame_style_id, '', 96) || null;
+    const wood = cleanStr(raw.wood || raw.ingame_wood, canonicalWand?.wood || 'Carvalho Inglês', 64);
+    const core = cleanStr(raw.core || raw.ingame_core, canonicalWand?.core || 'Pena de Fênix', 80);
+    const length = cleanStr(raw.length || raw.ingame_length, canonicalWand?.length || '11 polegadas', 32);
+    const flexibility = cleanStr(raw.flexibility || raw.ingame_flexibility, canonicalWand?.flexibility || 'Firme', 48);
+    return {
+        styleId,
+        wood,
+        core,
+        length,
+        flexibility,
+        markCompleted: Boolean(raw.markCompleted),
+    };
+}
+
+/**
  * Monta view-model seguro para o painel CEF `/ficha` e `/varinha`.
  */
 function buildCharacterSheetViewModel({ character, profile, wand, house, handles = [], initialTab = 'sheet' }) {
@@ -121,6 +146,14 @@ function buildCharacterSheetViewModel({ character, profile, wand, house, handles
             colorName: handle.colorName,
             cutoutUrl: handle.cutoutUrl,
             sketchUrl: handle.sketchUrl,
+        },
+        ingameWand: {
+            styleId: wand?.ingame_style_id || wand?.ingameStyleId || null,
+            wood: wand?.ingame_wood || wand?.ingameWood || wand?.wood || 'Carvalho Inglês',
+            core: wand?.ingame_core || wand?.ingameCore || wand?.core || 'Pena de Fênix',
+            length: wand?.ingame_length || wand?.ingameLength || wand?.length || '11 polegadas',
+            flexibility: wand?.ingame_flexibility || wand?.ingameFlexibility || wand?.flexibility || 'Firme',
+            ollivandersCompletedAt: wand?.ollivanders_completed_at || wand?.ollivandersCompletedAt || null,
         },
     };
 }
@@ -192,8 +225,14 @@ function planCreatorBackdropMove({ currentPosition = null, currentLocation = nul
     if (!Number.isFinite(targetX) || !Number.isFinite(targetY) || !Number.isFinite(targetZ)) return null;
 
     const areaId = String(currentLocation?.areaId || '').trim();
-    const expectedArea = String(backdropConfig.areaId || 'Overland').trim();
-    const alreadyOverland = !areaId || areaId.toLowerCase() === expectedArea.toLowerCase();
+    const expectedArea = String(backdropConfig.areaId || 'Sil_LondonDungeon_DungeonMap').trim();
+    const expectedMap = String(
+        backdropConfig.map
+        || (expectedArea === 'Sil_LondonDungeon_DungeonMap' ? '/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap' : ''),
+    ).trim();
+    const sameArea = !areaId
+        ? expectedArea.toLowerCase() === 'overland'
+        : areaId.toLowerCase() === expectedArea.toLowerCase();
 
     const saved = currentPosition && Number.isFinite(Number(currentPosition.x))
         ? {
@@ -201,7 +240,7 @@ function planCreatorBackdropMove({ currentPosition = null, currentLocation = nul
             y: Number(currentPosition.y),
             z: Number(currentPosition.z),
             yaw: Number.isFinite(Number(currentLocation?.yaw)) ? Number(currentLocation.yaw) : undefined,
-            areaId: areaId || expectedArea,
+            areaId: areaId || 'Overland',
             virtualWorld: Number.isSafeInteger(Number(currentVirtualWorld)) ? Number(currentVirtualWorld) : 0,
         }
         : null;
@@ -215,12 +254,15 @@ function planCreatorBackdropMove({ currentPosition = null, currentLocation = nul
 
     return {
         saved,
-        shouldTeleport: alreadyOverland && distSq > (250 * 250),
+        shouldTravelToMap: !sameArea && Boolean(expectedMap),
+        shouldTeleport: sameArea && distSq > (250 * 250),
         destination: {
+            map: expectedMap || null,
+            areaId: expectedArea,
             x: targetX,
             y: targetY,
             z: targetZ,
-            yaw: Number.isFinite(Number(backdropConfig.yaw)) ? Number(backdropConfig.yaw) : -130,
+            yaw: Number.isFinite(Number(backdropConfig.yaw)) ? Number(backdropConfig.yaw) : 109.96,
             snapToGround: backdropConfig.snapToGround !== false,
             groundSnapDistance: Math.max(500, Number(backdropConfig.groundSnapDistance) || 2500),
         },
@@ -235,7 +277,8 @@ function planHouseRobePatch({
     nativeRows = [],
     house = null,
     outfitItemId = 'Outfit_001_Basic',
-    backItemId = 'Back_001_Basic',
+    unaffiliatedOutfitItemId = 'Outfit_003_Basic',
+    backItemId = null,
     force = false,
     allowUnaffiliated = false,
 } = {}) {
@@ -253,7 +296,7 @@ function planHouseRobePatch({
             ok: false,
             house: null,
             operations: [],
-            items: [outfitItemId, backItemId],
+            items: [outfitItemId, backItemId].filter(Boolean),
             preservedCustomGear: false,
             alreadySynced: false,
             reason: 'Casa ainda não definida.',
@@ -261,8 +304,14 @@ function planHouseRobePatch({
     }
 
     const rows = Array.isArray(nativeRows) ? nativeRows : [];
-    const outfitId = String(outfitItemId || 'Outfit_001_Basic').trim();
-    const backId = String(backItemId || 'Back_001_Basic').trim();
+    const safeUnaffiliatedOutfit = String(unaffiliatedOutfitItemId || 'Outfit_003_Basic').trim() || 'Outfit_003_Basic';
+    const rawOutfitId = String(outfitItemId || 'Outfit_001_Basic').trim();
+    const outfitId = normalizedHouse === 'unaffiliated' && (!rawOutfitId || rawOutfitId === 'Outfit_001_Basic')
+        ? safeUnaffiliatedOutfit
+        : rawOutfitId;
+    const backId = backItemId === null || backItemId === undefined
+        ? (normalizedHouse === 'unaffiliated' ? '' : 'Back_001_Basic')
+        : String(backItemId).trim();
 
     let hasOutfitOwned = false;
     let hasBackOwned = false;
@@ -275,8 +324,8 @@ function planHouseRobePatch({
         const holder = String(row.holder || '').trim();
         if (!id) continue;
 
-        if (id === outfitId) hasOutfitOwned = true;
-        if (id === backId) hasBackOwned = true;
+        if (outfitId && id === outfitId) hasOutfitOwned = true;
+        if (backId && id === backId) hasBackOwned = true;
 
         if (row.equipped === true) {
             if (!equippedOutfit && (/outfit/i.test(holder) || /^Outfit_/i.test(id))) {
@@ -290,8 +339,8 @@ function planHouseRobePatch({
 
     const operations = [];
     const slotPairs = [
-        { itemId: outfitId, owned: hasOutfitOwned, equippedInSlot: equippedOutfit },
-        { itemId: backId, owned: hasBackOwned, equippedInSlot: equippedBack },
+        ...(outfitId ? [{ itemId: outfitId, owned: hasOutfitOwned, equippedInSlot: equippedOutfit }] : []),
+        ...(backId ? [{ itemId: backId, owned: hasBackOwned, equippedInSlot: equippedBack }] : []),
     ];
 
     for (const slot of slotPairs) {
@@ -315,14 +364,14 @@ function planHouseRobePatch({
     }
 
     const preservedCustomGear = Boolean(
-        !force && ((equippedOutfit && equippedOutfit !== outfitId) || (equippedBack && equippedBack !== backId)),
+        !force && ((equippedOutfit && outfitId && equippedOutfit !== outfitId) || (equippedBack && backId && equippedBack !== backId)),
     );
 
     return {
         ok: true,
         house: normalizedHouse,
         operations,
-        items: [outfitId, backId],
+        items: [outfitId, backId].filter(Boolean),
         preservedCustomGear,
         alreadySynced: operations.length === 0,
     };
@@ -333,6 +382,7 @@ module.exports = {
     HOUSE_LABELS,
     DORMITORY_LABELS,
     resolveWandHandle,
+    normalizeIngameWandModel,
     normalizeApplicationToProfile,
     buildCharacterSheetViewModel,
     buildCreatorPrefillFromApplication,

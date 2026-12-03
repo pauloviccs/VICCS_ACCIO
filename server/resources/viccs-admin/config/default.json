@@ -13,6 +13,7 @@
     "allowWorldTeleports": true,
     "allowInventoryInspect": true,
     "allowRevive": true,
+    "allowCharacterReset": true,
     "registerBookPage": true,
     "enableShortcut": true,
     "enableCommands": true

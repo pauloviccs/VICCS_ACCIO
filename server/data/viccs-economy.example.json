@@ -1,0 +1,18 @@
+{
+  "$schema": "viccs-config",
+  "$resource": "viccs-economy",
+  "$version": "1.0.0",
+  "$description": "Override de exemplo para viccs-economy (copie para server/data/viccs-economy.json para ajustar bolsas iniciais, precos e teto anti-inflacao).",
+  "quests": {
+    "q1InstructionsStipendGalleons": 40,
+    "q3GringottsBagGalleons": 35
+  },
+  "fiscal": {
+    "commercialTaxPercent": 4,
+    "transferFeePercent": 2,
+    "transferFeeMinAmount": 50,
+    "dailySystemMintCapPerChar": 120,
+    "suspiciousCreditThreshold": 150
+  }
+}
+

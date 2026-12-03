@@ -83,6 +83,21 @@ function createSupabaseBridge({ config, logger }) {
         return Array.isArray(patched) && patched.length > 0;
     }
 
+    async function unlinkGameCharacter({ applicationId }) {
+        if (!isConfigured() || !applicationId) return false;
+        const patched = await request(
+            `character_applications?id=eq.${encodeURIComponent(String(applicationId))}`,
+            {
+                method: 'PATCH',
+                body: {
+                    game_character_id: null,
+                    updated_at: new Date().toISOString(),
+                },
+            },
+        );
+        return Array.isArray(patched) && patched.length > 0;
+    }
+
     async function syncSortingOutcome({ applicationId, sortedHouse, secondaryHouse, isHatstall, gameCharacterId }) {
         if (!isConfigured() || !applicationId) return false;
         const normalizedHouse = sortedHouse ? String(sortedHouse).trim().toLowerCase() : null;
@@ -275,6 +290,7 @@ function createSupabaseBridge({ config, logger }) {
         fetchApprovedApplication,
         fetchApplicationById,
         linkGameCharacter,
+        unlinkGameCharacter,
         syncSortingOutcome,
         listPendingWebhookApplications,
         claimWebhookDispatch,

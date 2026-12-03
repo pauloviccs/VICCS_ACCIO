@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-house-theme="gryffindor">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Carta de Instruções — VICCS Accio</title>
+  <link rel="stylesheet" href="fw://resources/viccs-ui/ui/tokens.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+
+<body>
+  <main class="backdrop">
+    <div class="magic-particles" aria-hidden="true">
+      <span class="spark s1"></span>
+      <span class="spark s2"></span>
+      <span class="spark s3"></span>
+      <span class="spark s4"></span>
+    </div>
+
+    <article id="letterSheet" class="letter-sheet frame" data-frame role="dialog" aria-modal="true"
+      aria-labelledby="letterTitle">
+      <header class="letter-header">
+        <img class="hogwarts-seal" src="fw://resources/viccs-ui/ui/assets/seals/hogwarts-crest.png"
+          alt="Brasão de Hogwarts" />
+        <div class="letter-heading">
+          <p class="eyebrow">Correspondência Oficial de Hogwarts</p>
+          <h1 id="letterTitle" class="title">Carta de Instruções do 1º Ano</h1>
+        </div>
+        <div class="wax-badge" aria-hidden="true"><span>H</span></div>
+      </header>
+
+      <div id="letterDivider" class="divider-slot"></div>
+
+      <p id="letterBody" class="body-text"></p>
+      <div class="list-box">
+        <h2>Lista de Materiais — Beco Diagonal</h2>
+        <ul id="materialsList"></ul>
+      </div>
+      <p id="rewardText" class="reward-banner"></p>
+
+      <footer class="letter-footer">
+        <span class="shortcut-hint"><strong>ESC</strong> Fechar &nbsp;•&nbsp; Reabra pelo Livro
+          (<strong>ESC</strong>)</span>
+        <div class="actions">
+          <button id="closeBtn" class="btn-secondary btn-sm" type="button">Fechar</button>
+          <button id="confirmBtn" class="btn-primary btn-sm" type="button">Confirmar Leitura</button>
+        </div>
+      </footer>
+    </article>
+  </main>
+  <script src="fw://resources/viccs-ui/ui/ornaments.js"></script>
+  <script src="app.js"></script>
+</body>
+
+</html>

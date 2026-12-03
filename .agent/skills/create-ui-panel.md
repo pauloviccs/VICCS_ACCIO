@@ -12,7 +12,7 @@ menus, inventários, grimórios, Chapéu Seletor, cartas, HUDs, formulários, Mo
 3. O resource deve declarar `"files": ["client/main.js", "ui/**/*"]` no `package.json`
 4. O resource deve depender de `hmp-lib` (para `input.controls` e foco seguro) e `viccs-ui` (tokens/fontes/ornamentos compartilhados)
 
-## Arquitetura UI Real no ArcaneMP (`1.15.1`)
+## Arquitetura UI Real no ArcaneMP (`1.16.2` / `FW 44.2.0`)
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
@@ -350,7 +350,7 @@ send('ready');
 2. **SEMPRE** use o protocolo real do ArcaneMP (`Web.createView`, `Web.emit`, `Web.on`, `callEvent`, `window.addEventListener`), nunca APIs de outros mods (`mp.trigger`).
 3. **SEMPRE** adquira e libere `Hmp.input.controls` com owner único (`{ resource, id }`), inclusive em `resourceStop` e em rotas de erro (`try/finally`).
 4. **SEMPRE** mantenha os tokens, `[data-house-theme]`, moldura `.frame`, `--bevel` e animações mágicas suaves idênticas ao `website/`.
-5. **NUNCA** use frameworks pesados (React/Vue) nem WebGL/Three.js pesado dentro de WebViews CEF in-game — o CEF do ArcaneMP renderiza sem aceleração de GPU (`docs.arcane.mp/guides/user-interface/web-views/`). Para 3D ao vivo, usar `AvatarPreview`, `CreatorPreview`, `Portrait` ou `Camera`.
+5. **NUNCA** use frameworks pesados (React/Vue) nem WebGL/Three.js pesado dentro de WebViews CEF in-game — o CEF do ArcaneMP renderiza sem aceleração de GPU (`docs.arcane.mp/guides/user-interface/web-views/`). Para 3D ao vivo, usar `AvatarPreview`, `CreatorPreview`, `Portrait` ou `Camera`. *(Na `v1.16.0+`, chat e menus CEF são compatíveis com DLSS/FSR Frame Generation sem flickering; nunca usar chamadas debug `_*` como `Portrait._*` ou `Blips._setHud`.)*
 6. **SEMPRE** aproveite assets reais do HL/ArcaneMP (`hmp-inventory` icons, `AvatarPreview` / `CreatorPreview` / `Portrait`, `LocalPlayer.wand` / `equippedGear`, `hmp-audio` Wwise) e `website/public/` (emblemas, varinhas). Quando usar `AvatarPreview`, nunca animar a posição/escala do `#hole` enquanto `visible: true` (ver `live-avatar-and-camera-ui.md`).
 7. **SEMPRE** respeite a separação rígida de controles:
    - `Alt` = **Olho Mágico** (apenas retícula central no mundo em modo de observação, **sem** travar controles/câmera e **sem** abrir menu geral de sistemas).

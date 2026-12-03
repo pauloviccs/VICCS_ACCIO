@@ -1,0 +1,316 @@
+{
+  "$schema": "viccs-config",
+  "$resource": "viccs-quests",
+  "$version": "1.0.0",
+  "$description": "Onboarding inicial de Londres/Beco Diagonal até Hogsmeade, Termos de Uso, Quests 1-3, lojas e Chave de Portal.",
+  "featureToggles": {
+    "enabled": true,
+    "debugMode": false,
+    "requireTermsAcceptance": true,
+    "disconnectOnTermsDecline": false,
+    "teleportNewCharactersToLondon": true,
+    "deferSortingUntilJourneyCompleted": true,
+    "registerDiagonShops": true,
+    "registerWorldMarkers": true
+  },
+  "locations": {
+    "londonSpawn": {
+      "label": "Beco Diagonal (Londres)",
+      "map": "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
+      "areaId": "Sil_LondonDungeon_DungeonMap",
+      "regionId": "Hogwarts",
+      "virtualWorld": 0,
+      "position": {
+        "x": 305.65,
+        "y": -1162.27,
+        "z": 308.65
+      },
+      "yaw": 109.96
+    },
+    "gringottsCounter": {
+      "id": "viccs_gringotts_counter",
+      "label": "Balcão de Gringotts — Bolsa de Estudante",
+      "map": "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
+      "areaId": "Sil_LondonDungeon_DungeonMap",
+      "virtualWorld": 0,
+      "position": {
+        "x": 7465.54,
+        "y": 11738.5,
+        "z": 186.48
+      },
+      "yaw": 78.33,
+      "radius": 260,
+      "maxValidateDistance": 450
+    },
+    "hogsmeadeStation": {
+      "label": "Estação de Trem de Hogsmeade",
+      "map": "/Game/Levels/Overland/Overland",
+      "areaId": "Overland",
+      "regionId": "RegionNameMouthOfForbiddenForest",
+      "virtualWorld": 0,
+      "position": {
+        "x": 399893.84,
+        "y": -486100.69,
+        "z": -84959.85
+      },
+      "yaw": -73.38
+    },
+    "ollivandersStage": {
+      "label": "Olivaras — Palco de Escolha da Varinha",
+      "map": "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
+      "areaId": "Sil_LondonDungeon_DungeonMap",
+      "position": {
+        "x": 4196.0,
+        "y": 6993.0,
+        "z": 189.12
+      },
+      "yaw": -39.0,
+      "snapToGround": true,
+      "groundSnapDistance": 2000,
+      "virtualWorldBase": 20000
+    }
+  },
+  "shortcuts": {
+    "reopenTermsKey": "f6"
+  },
+  "terms": {
+    "version": "2026.12b",
+    "eyebrow": "Ministério da Magia & Diretoria VICCS Accio",
+    "title": "Termos de Uso & Código de Conduta",
+    "intro": "Bem-vindo(a) ao Beco Diagonal (Accio Roleplay). Antes de iniciar sua jornada inicial, leia com atenção e aceite as cláusulas jurídicas e de convivência obrigatórias do servidor.",
+    "clauses": [
+      "1. Responsabilidade Jurídica Pessoal: Todo e qualquer conteúdo, ação, interpretação, texto ou voz criada por você é de sua exclusiva e integral responsabilidade jurídica. O servidor VICCS Accio não se responsabiliza pelas ações ou falas de nenhum jogador.",
+      "2. Direitos de Propriedade Intelectual: Todos os direitos sobre a franquia e ativos originais do jogo pertencem às suas respectivas detentoras originais (Warner Bros. Entertainment, Portkey Games, Avalanche Software e afiliadas).",
+      "3. História 100% Original: Toda a história, enredo, personagens e lore escritos para este servidor não possuem qualquer conexão com a propriedade intelectual criada pela J.K. Rowling, tratando-se de narrativa inteiramente original.",
+      "4. Política de Doações e Compras: Qualquer compra ou apoio financeiro feito no servidor é voluntário e o comprador declara estar ciente de que não haverá reembolso após 3 (três) horas de uso do benefício adquirido por meio da doação/compra.",
+      "5. Tolerância Zero (LGBTQIAPN+fobia): Qualquer forma de LGBTQIAPN+fobia, discriminação ou discurso de ódio resulta em banimento permanente imediato, sem necessidade de aviso prévio.",
+      "6. Roleplay & Auditoria: Interprete com respeito, reporte bugs sem explorá-los e esteja ciente de que registros de termos, inventário, feitiços e transações bancárias são auditados pelo servidor."
+    ],
+    "acceptLabel": "Li e Aceito os Termos",
+    "declineLabel": "Recusar por Enquanto"
+  },
+  "rewards": {
+    "quest1Galleons": 40,
+    "quest3Galleons": 35
+  },
+  "items": {
+    "instructionsLetter": {
+      "name": "instructions_letter",
+      "label": "Carta de Instruções de Hogwarts",
+      "description": "Carta selada com sua lista de materiais escolares do 1º ano no Beco Diagonal. Use no inventário para ler.",
+      "icon": "fw://resources/viccs-ui/ui/assets/items/carta-selada.png",
+      "category": "Correspondência",
+      "weight": 0.05,
+      "maxStack": 1,
+      "unique": true,
+      "usable": true,
+      "consumable": false
+    },
+    "portkeyHogsmeade": {
+      "name": "portkey_hogsmeade",
+      "label": "Chave de Portal: Hogsmeade",
+      "description": "Artefato encantado que transporta o portador diretamente para a Estação de Trem de Hogsmeade.",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/items/portkey-hogsmeade.png",
+      "category": "Artefatos",
+      "weight": 0.2,
+      "maxStack": 1,
+      "unique": true,
+      "usable": true,
+      "consumable": false
+    },
+    "materials": [
+      {
+        "item": "diagon_apprentice_wand",
+        "label": "Varinha Escolar de Aprendiz",
+        "description": "Varinha básica regulamentada pelo Ministério para alunos ingressantes.",
+        "icon": "fw://resources/viccs-ui/ui/assets/hl/items/apprentice-wand.png",
+        "category": "Materiais Escolares",
+        "weight": 0.3,
+        "maxStack": 1,
+        "requiredQty": 1,
+        "shopId": "ollivanders_diagon",
+        "buyPrice": 12,
+        "sellPrice": 4
+      },
+      {
+        "item": "diagon_pewter_cauldron",
+        "label": "Caldeirão de Estanho Nº 2",
+        "description": "Caldeirão padrão de estanho exigido nas aulas de Poções.",
+        "icon": "fw://resources/viccs-ui/ui/assets/hl/items/pewter-cauldron.png",
+        "category": "Materiais Escolares",
+        "weight": 1.8,
+        "maxStack": 1,
+        "requiredQty": 1,
+        "shopId": "potages_diagon",
+        "buyPrice": 8,
+        "sellPrice": 3
+      },
+      {
+        "item": "diagon_spellbook_y1",
+        "label": "Livro Padrão de Feitiços (1º Ano)",
+        "description": "Exemplar escrito por Miranda Goshawk indispensável para iniciantes.",
+        "icon": "fw://resources/viccs-ui/ui/assets/hl/items/spellbook-y1.png",
+        "category": "Materiais Escolares",
+        "weight": 0.6,
+        "maxStack": 1,
+        "requiredQty": 1,
+        "shopId": "flourish_blotts_diagon",
+        "buyPrice": 6,
+        "sellPrice": 2
+      },
+      {
+        "item": "diagon_school_robes",
+        "label": "Túnica Escolar Simples",
+        "description": "Conjunto de vestes pretas lisas ajustado sob medida no Beco Diagonal.",
+        "icon": "fw://resources/viccs-ui/ui/assets/hl/items/school-robe.png",
+        "category": "Materiais Escolares",
+        "weight": 0.8,
+        "maxStack": 1,
+        "requiredQty": 1,
+        "shopId": "malkin_diagon",
+        "buyPrice": 9,
+        "sellPrice": 3
+      }
+    ]
+  },
+  "diagonShops": [
+    {
+      "id": "ollivanders_diagon",
+      "label": "Olivaras — Varinhas do Beco",
+      "description": "Varinhas escolares e núcleos tradicionais do Beco Diagonal.",
+      "map": "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
+      "areaId": "Sil_LondonDungeon_DungeonMap",
+      "position": {
+        "x": 4171.29,
+        "y": 7013.47,
+        "z": 189.12
+      },
+      "yaw": 151.11,
+      "radius": 240,
+      "offers": [
+        {
+          "id": "diagon-wand",
+          "item": "diagon_apprentice_wand",
+          "buyPrice": 12,
+          "sellPrice": 4,
+          "maxQuantity": 1
+        }
+      ]
+    },
+    {
+      "id": "potages_diagon",
+      "label": "Caldeirões & Poções do Beco",
+      "description": "Caldeirões regulamentados e poções básicas de boticário.",
+      "map": "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
+      "areaId": "Sil_LondonDungeon_DungeonMap",
+      "position": {
+        "x": 4181.95,
+        "y": 3876.6,
+        "z": 217.51
+      },
+      "yaw": 52.62,
+      "radius": 240,
+      "offers": [
+        {
+          "id": "diagon-cauldron",
+          "item": "diagon_pewter_cauldron",
+          "buyPrice": 8,
+          "sellPrice": 3,
+          "maxQuantity": 1
+        },
+        {
+          "id": "diagon-wiggenweld",
+          "item": "native:wiggenweld_potion",
+          "buyPrice": 8,
+          "sellPrice": 3,
+          "maxQuantity": 5
+        }
+      ]
+    },
+    {
+      "id": "flourish_blotts_diagon",
+      "label": "Floreios e Borrões",
+      "description": "Livraria oficial de livros didáticos e compêndios mágicos.",
+      "map": "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
+      "areaId": "Sil_LondonDungeon_DungeonMap",
+      "position": {
+        "x": 3787.28,
+        "y": 10629.5,
+        "z": 168.51
+      },
+      "yaw": -173.32,
+      "radius": 240,
+      "offers": [
+        {
+          "id": "diagon-spellbook",
+          "item": "diagon_spellbook_y1",
+          "buyPrice": 6,
+          "sellPrice": 2,
+          "maxQuantity": 1
+        }
+      ]
+    },
+    {
+      "id": "malkin_diagon",
+      "label": "Madame Malkin — Vestes",
+      "description": "Vestes escolares e provisões de viagem para jovens bruxos.",
+      "map": "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
+      "areaId": "Sil_LondonDungeon_DungeonMap",
+      "position": {
+        "x": 4687.3,
+        "y": 4671.28,
+        "z": 210.15
+      },
+      "yaw": -37,
+      "radius": 240,
+      "offers": [
+        {
+          "id": "diagon-robes",
+          "item": "diagon_school_robes",
+          "buyPrice": 9,
+          "sellPrice": 3,
+          "maxQuantity": 1
+        },
+        {
+          "id": "diagon-pumpkin-juice",
+          "item": "pumpkin_juice",
+          "buyPrice": 2,
+          "sellPrice": 1,
+          "maxQuantity": 5
+        },
+        {
+          "id": "diagon-cornish-pasty",
+          "item": "cornish_pasty",
+          "buyPrice": 3,
+          "sellPrice": 1,
+          "maxQuantity": 5
+        }
+      ]
+    },
+    {
+      "id": "quality_quidditch_diagon",
+      "label": "Artigos de Quadribol — Vassouras",
+      "description": "Vassouras esportivas e equipamentos de voo no Beco Diagonal.",
+      "map": "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
+      "areaId": "Sil_LondonDungeon_DungeonMap",
+      "position": {
+        "x": 3116.23,
+        "y": 5941.55,
+        "z": 209.01
+      },
+      "yaw": 122.72,
+      "radius": 240,
+      "offers": [
+        { "id": "diagon-broom-moontrimmer", "item": "native:broommoontrimmer", "label": "Aparadora da Lua", "icon": "fw://resources/viccs-ui/ui/assets/hl/brooms/moontrimmer.jpg", "buyPrice": 140, "sellPrice": 45, "maxQuantity": 1 },
+        { "id": "diagon-broom-yewweaver", "item": "native:broomyewweaver", "label": "Tecelã de Teixo", "icon": "fw://resources/viccs-ui/ui/assets/hl/brooms/yewweaver.jpg", "buyPrice": 140, "sellPrice": 45, "maxQuantity": 1 },
+        { "id": "diagon-broom-windwisp", "item": "native:broomwindwisp", "label": "Fio de Vento", "icon": "fw://resources/viccs-ui/ui/assets/hl/brooms/windwisp.jpg", "buyPrice": 140, "sellPrice": 45, "maxQuantity": 1 },
+        { "id": "diagon-broom-emberdash", "item": "native:broomemberdash", "label": "Arrancada de Brasa", "icon": "fw://resources/viccs-ui/ui/assets/hl/brooms/emberdash.jpg", "buyPrice": 140, "sellPrice": 45, "maxQuantity": 1 },
+        { "id": "diagon-broom-licketyswift", "item": "native:broomlicketyswift", "label": "Veloz como um Raio", "icon": "fw://resources/viccs-ui/ui/assets/hl/brooms/licketyswift.jpg", "buyPrice": 210, "sellPrice": 70, "maxQuantity": 1 },
+        { "id": "diagon-broom-brightspark", "item": "native:broombrightspark", "label": "Centelha Brilhante", "icon": "fw://resources/viccs-ui/ui/assets/hl/brooms/brightspark.jpg", "buyPrice": 290, "sellPrice": 95, "maxQuantity": 1 },
+        { "id": "diagon-broom-nightdancer", "item": "native:broomnightdancer", "label": "Dançarina Noturna", "icon": "fw://resources/viccs-ui/ui/assets/hl/brooms/nightdancer.jpg", "buyPrice": 290, "sellPrice": 95, "maxQuantity": 1 },
+        { "id": "diagon-broom-wildfire", "item": "native:broomwildfire", "label": "Fogo Selvagem", "icon": "fw://resources/viccs-ui/ui/assets/hl/brooms/wildfire.jpg", "buyPrice": 290, "sellPrice": 95, "maxQuantity": 1 },
+        { "id": "diagon-broom-silverarrow", "item": "native:broomsilverarrow", "label": "Flecha de Prata", "icon": "fw://resources/viccs-ui/ui/assets/hl/brooms/silverarrow.jpg", "buyPrice": 650, "sellPrice": 220, "maxQuantity": 1 }
+      ]
+    }
+  ]
+}

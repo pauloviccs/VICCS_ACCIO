@@ -1,0 +1,184 @@
+html,
+body {
+    background: transparent !important;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.banner-stage {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-bottom: 18vh;
+    pointer-events: none;
+    z-index: 212;
+}
+
+.banner-stage.hidden {
+    display: none !important;
+}
+
+@keyframes bannerIn {
+    0% {
+        opacity: 0;
+        transform: translateY(14px) scale(0.92);
+        filter: blur(4px);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+        filter: blur(0);
+    }
+}
+
+@keyframes bannerOut {
+    0% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+    100% {
+        opacity: 0;
+        transform: translateY(-10px) scale(0.97);
+    }
+}
+
+@keyframes ruleExpand {
+    0% { transform: scaleX(0); opacity: 0; }
+    100% { transform: scaleX(1); opacity: 1; }
+}
+
+@keyframes titleGlintSweep {
+    0% { background-position: -140% center; }
+    100% { background-position: 180% center; }
+}
+
+.banner-box {
+    position: relative;
+    width: min(680px, 88vw);
+    padding: 18px 34px 20px;
+    text-align: center;
+    background: radial-gradient(ellipse at center, rgba(10, 15, 25, 0.84) 0%, rgba(10, 15, 25, 0.45) 62%, transparent 100%);
+    animation: bannerIn 0.65s var(--ease-arcane) forwards;
+}
+
+.banner-box.leaving {
+    animation: bannerOut 0.48s var(--ease-arcane) forwards;
+}
+
+.banner-glow {
+    position: absolute;
+    left: 50%;
+    top: 48%;
+    width: 460px;
+    height: 150px;
+    transform: translate(-50%, -50%);
+    background: radial-gradient(ellipse at center, rgba(234, 214, 166, 0.24), transparent 70%);
+    pointer-events: none;
+}
+
+.banner-box.is-accepted .banner-glow {
+    background: radial-gradient(ellipse at center, rgba(126, 227, 255, 0.16), transparent 70%);
+}
+
+.banner-crest-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    margin-bottom: 10px;
+}
+
+.banner-rule {
+    height: 1px;
+    flex: 1;
+    max-width: 190px;
+    background: linear-gradient(90deg, transparent, var(--house-accent-bright));
+    animation: ruleExpand 0.75s var(--ease-arcane) forwards;
+}
+
+.banner-rule.right {
+    background: linear-gradient(90deg, var(--house-accent-bright), transparent);
+}
+
+.banner-crest-badge {
+    width: 46px;
+    height: 46px;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--house-border-strong);
+    background: radial-gradient(circle, rgba(25, 34, 54, 0.94), rgba(9, 14, 23, 0.96));
+    transform: rotate(45deg);
+    box-shadow: 0 0 22px rgba(234, 214, 166, 0.45);
+}
+
+.banner-icon {
+    width: 28px;
+    height: 28px;
+    object-fit: contain;
+    transform: rotate(-45deg);
+    filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.8));
+}
+
+.banner-eyebrow {
+    font-family: var(--font-display);
+    font-size: 11px;
+    letter-spacing: 0.34em;
+    text-transform: uppercase;
+    color: var(--house-accent);
+    margin: 2px 0 4px;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+}
+
+.banner-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(24px, 3vw, 34px);
+    font-weight: 400;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    line-height: 1.15;
+    color: #f6ead0;
+    background-image: linear-gradient(110deg, #b8985b 0%, #f6ead0 35%, #fff8e2 50%, #e4c788 65%, #b8985b 100%);
+    background-size: 200% auto;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 3px 14px rgba(0, 0, 0, 0.92));
+    animation: titleGlintSweep 2.4s var(--ease-arcane) 0.2s 1;
+}
+
+.banner-box.is-accepted .banner-title {
+    font-size: clamp(20px, 2.4vw, 27px);
+}
+
+.banner-subtitle {
+    margin: 7px auto 0;
+    max-width: 520px;
+    font-family: var(--font-crimson);
+    font-size: 15px;
+    color: #e9e2d2;
+    line-height: 1.4;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95);
+}
+
+.banner-bottom-ornament {
+    margin-top: 8px;
+    font-size: 10px;
+    color: var(--house-accent-bright);
+    opacity: 0.85;
+    letter-spacing: 0.3em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .banner-box,
+    .banner-rule,
+    .banner-title {
+        animation: none !important;
+        opacity: 1 !important;
+        transform: none !important;
+    }
+}
+

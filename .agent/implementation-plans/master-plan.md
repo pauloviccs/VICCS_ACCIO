@@ -6,7 +6,7 @@
 Fase 0 ✅  Biblioteca de Contexto (.agent cortex)
 Fase 1 ✅/⏳ Setup do Servidor e Infraestrutura (Arcane MP local operacional em server/ + MariaDB ✅; hardening de produção ⏳; Supabase ACCIO_Rp ✅)
 Fase 2 ✅  Core Resources & Painel Staff (viccs-core, viccs-ui, viccs-characters, viccs-sorting, viccs-admin + Rework UI/UX 3D + Teleportes F4 + Toggle F10 + Mod #1520949; aguardando validação final na VPS)
-Fase 3 ⏳  Sistemas de Gameplay (mecânicas principais)
+Fase 3 🔄  Sistemas de Gameplay (viccs-economy, viccs-needs, viccs-quests, viccs-spells entregues; pendentes viccs-inventory, viccs-combat, viccs-classes)
 Fase 4 ⏳  Mundo e Imersão (NPCs, beasts, world)
 Fase 5 ✅/⏳ Administração e Plataforma Web (Website Pré-Registro & Painel Admin Web ✅; Painel in-game viccs-admin ✅; anti-cheat server-side ⏳)
 Fase 6 ⏳  Polish, Testes e Launch
@@ -62,8 +62,8 @@ Fase 6 ⏳  Polish, Testes e Launch
    - Olho Mágico (`Alt`), Livro do Jogador (`Esc`, bypass `F10`) e temas dinâmicos por Casa
 
 3. **viccs-characters** (`priority: 30`)
-   - Perfis RP (`viccs_character_profiles` v5), 11 famílias de varinhas (`viccs_character_wands`)
-   - Ponte segura Supabase ↔ MariaDB (`ACCIO-*`), uniformes/vestes e webhooks temáticos + `/fichastatus`
+   - Perfis RP (`viccs_character_profiles` v6 com rastreio de exclusão), 11 famílias de varinhas (`viccs_character_wands` v7 com modelo in-game separado)
+   - Ponte segura Supabase ↔ MariaDB (`ACCIO-*`, criação e exclusão bidirecional), uniformes/vestes e webhooks temáticos + `/fichastatus`
 
 4. **viccs-sorting** (`priority: 35`)
    - Motor *Fail-Proof* do Chapéu Seletor (`viccs_sorting_sessions` v2, 12 dilemas, Hatstall `< 1.6`)
@@ -76,7 +76,7 @@ Fase 6 ⏳  Polish, Testes e Launch
 
 - `viccs-core` exporta API funcional consumida por todos os resources (`ecosystemBridge.js`)
 - `viccs-ui` renderiza componentes com estética Wizarding Elegance alinhada ao `website/`
-- Jogadores vinculam ficha via `ACCIO-*`, passam pelo Chapéu Seletor e acessam Painel Staff (`55/55` testes passando)
+- Jogadores vinculam ficha via `ACCIO-*`, passam pelo Chapéu Seletor e acessam Painel Staff (`120/120` testes passando nos `9` resources `viccs-*`)
 
 ---
 
@@ -88,37 +88,28 @@ Fase 6 ⏳  Polish, Testes e Launch
 - Sistemas integrados via Event Bus
 - Tudo configurável via JSON
 
-### Resources (em ordem de prioridade)
+### Resources (em ordem de prioridade real / roadmap)
 
-1. **viccs-spells** (priority: 42)
-   - Sistema de magias completo
-   - Cooldowns, mastery, efeitos
-   - Integração com combat
+1. **viccs-economy** (`priority: 35` — ✅ Entregue)
+   - Política econômica configurável (`server/data/viccs-economy.json`), controle inicial de Galeões e integração Gringotts ↔ Lojas
 
-2. **viccs-inventory** (priority: 44)
-   - Inventário expandido
-   - Slots customizados
-   - Transferências atômicas
+2. **viccs-needs** (`priority: 42` — ✅ Entregue)
+   - Vitais de fome, sede, mana e bem-estar persistidos em `viccs_character_needs` com HUD SVG
 
-3. **viccs-economy** (priority: 46)
-   - Sistema de Galeões/Sicles/Knuts
-   - API de transações
-   - Anti-exploit
+3. **viccs-spells** (`priority: 44` — ✅ Entregue base / 🔄 Expansão futura)
+   - Magias básicas, barra rápida de 5 slots (`K`), persistência (`viccs_character_spells` / `viccs_character_spell_slots`) e futura integração com combate
 
-4. **viccs-combat** (priority: 48)
-   - PvP e PvE expandido
-   - Duelos formais
-   - Sistema de dano integrado
+4. **viccs-quests** (`priority: 60` — ✅ Entregue jornada inicial / 🔄 Expansão futura)
+   - Termos fullscreen (`viccs_character_terms`), Carta no inventário, jornada inicial Q1→Q3 (Olivaras cutscene fixa, Gringotts, Chave de Portal → Hogsmeade + vassoura *Aparadora da Lua*), banners épicos, recompensa clicável e VFX/SFX
 
-5. **viccs-classes** (priority: 50)
-   - Matérias e progressão acadêmica
-   - Schedule de aulas
-   - Sistema de XP por matéria
+5. **viccs-inventory** (`priority: 44` — ⏳ Pendente expansão além da ponte `hmp-inventory` + `viccs-ui`)
+   - Inventário expandido, slots customizados e transferências atômicas
 
-6. **viccs-quests** (priority: 52)
-   - Missões dinâmicas
-   - Quest chains
-   - Objetivos multi-tipo
+6. **viccs-combat** (`priority: 48` — ⏳ Pendente)
+   - PvP e PvE expandido, duelos formais e sistema de dano integrado
+
+7. **viccs-classes** (`priority: 50` — ⏳ Pendente)
+   - Matérias, progressão acadêmica, schedule de aulas e XP por matéria
 
 ### Critério de Sucesso
 
@@ -146,8 +137,9 @@ Fase 6 ⏳  Polish, Testes e Launch
 ### Resources e Projetos
 
 1. **viccs-admin** — Painel in-game entregue antecipadamente na Fase 2; expansão pendente para heurísticas anti-cheat server-side e auditoria econômica
-2. **Website** — Site público (informações, regras, aplicações) — ✅ Entregue
+2. **Website** — Site público (informações, regras, aplicações, exclusão sincronizada) — ✅ Entregue
 3. **Painel Admin Web** — Gestão remota via Supabase — ✅ Entregue
+4. **Accio RP Launcher (`v0.0.4.a`)** — Cliente desktop Tauri v2 + Rust + React 19 (OAuth2, 1-clique `arcanemp://`, Sync CurseForge `#1520949`, ArcaneMP `1.16.2` / `FW 44.2.0`, logs diagnósticos e filtro estrito de fichas aprovadas ativas) — ✅ Entregue
 
 ---
 

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-house-theme="gryffindor">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Termos de Uso — VICCS Accio</title>
+  <link rel="stylesheet" href="fw://resources/viccs-ui/ui/tokens.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="backdrop">
+    <div class="magic-particles" aria-hidden="true">
+      <span class="spark s1"></span>
+      <span class="spark s2"></span>
+      <span class="spark s3"></span>
+      <span class="spark s4"></span>
+      <span class="spark s5"></span>
+      <span class="spark s6"></span>
+    </div>
+
+    <section id="termsSheet" class="parchment-sheet frame" data-frame role="dialog" aria-modal="true" aria-labelledby="termsTitle">
+      <div class="crest-ribbon">
+        <img class="seal-emblem" src="fw://resources/viccs-ui/ui/assets/seals/ministry-of-magic-seal.png" alt="Selo do Ministério da Magia" />
+        <div class="crest-titles">
+          <p id="termsEyebrow" class="eyebrow">Ministério da Magia &amp; Diretoria VICCS Accio</p>
+          <h1 id="termsTitle" class="title">Termos de Uso &amp; Código de Conduta</h1>
+        </div>
+        <img class="seal-emblem secondary-seal" src="fw://resources/viccs-ui/ui/assets/seals/hogwarts-crest.png" alt="Brasão de Hogwarts" />
+      </div>
+
+      <div id="termsDivider" class="divider-slot"></div>
+
+      <p id="termsGreeting" class="greeting"></p>
+      <p id="termsIntro" class="intro"></p>
+      <ul id="clausesList" class="clauses"></ul>
+
+      <footer class="sheet-footer">
+        <span class="shortcut-hint"><strong>F6</strong> Reabrir Termos &nbsp;•&nbsp; <strong>ESC</strong> Fechar</span>
+        <div class="actions">
+          <button id="declineBtn" class="btn-secondary btn-sm" type="button">Recusar por Enquanto</button>
+          <button id="acceptBtn" class="btn-primary btn-sm" type="button">Li e Aceito os Termos</button>
+        </div>
+      </footer>
+    </section>
+  </main>
+  <script src="fw://resources/viccs-ui/ui/ornaments.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -590,10 +590,18 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, confi
                 config.featureToggles?.autoStartOnOnboarding === false
                 || payload?.house
                 || payload?.introCompleted
+                || payload?.deferSortingForQuests
                 || pausedCharacterIds.has(payload?.characterId)
             ) {
                 return;
             }
+            try {
+                const questsApi = viccsCore?.ecosystem?.getApi ? viccsCore.ecosystem.getApi('viccs-quests') : null;
+                if (payload?.characterId && questsApi?.quests?.shouldDeferSorting) {
+                    const shouldDefer = await questsApi.quests.shouldDeferSorting(payload.characterId);
+                    if (shouldDefer) return;
+                }
+            } catch (_) {}
             const player = resolveOnlinePlayer(payload?.playerId);
             if (!isPlayerConnected(player)) return;
             if (activeOnboardingFlows.has(player.id)) return;

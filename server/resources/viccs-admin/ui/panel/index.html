@@ -114,6 +114,26 @@
                             </div>
                         </article>
                     </div>
+
+                    <article class="tp-home-banner power-test-banner" data-cap="admin.quests.testWand">
+                        <div class="tp-home-info">
+                            <div class="tp-home-meta">
+                                <span class="state-pill active">Teste Staff · Cena HL</span>
+                            </div>
+                            <h2 class="power-title">Cerimônia da Varinha · Olivaras</h2>
+                            <p class="power-desc">
+                                Teleporta suavemente para o palco isolado do Olivaras, abre o minigame de modelo 3D + cutscene de 2 estágios e retorna exatamente para onde você estava.
+                            </p>
+                            <label class="check-row" style="margin-top: 8px;">
+                                <input type="checkbox" id="chk-test-wand-skip" />
+                                <span>Pular minigame (testar somente a cutscene e câmera)</span>
+                            </label>
+                        </div>
+                        <div class="tp-home-actions">
+                            <select id="sel-test-wand-target" class="arcane-select tp-target-select" aria-label="Jogador destino do teste da varinha"></select>
+                            <button type="button" id="btn-test-wand-ceremony" class="btn-primary btn-compact">Testar Varinha</button>
+                        </div>
+                    </article>
                 </section>
 
                 <!-- TAB 2: TELEPORTS DE MAPAS & LOCAIS ISOLADOS -->
@@ -210,7 +230,10 @@
 
                     <div class="toolbar">
                         <p class="section-meta" id="coords-meta">Leitura ao vivo de posição, câmera, rotação e raycast 3D.</p>
-                        <button type="button" id="btn-refresh-coords" class="btn-secondary">Atualizar Agora</button>
+                        <div class="toolbar-actions">
+                            <button type="button" id="btn-copy-all-coords" class="btn-primary btn-compact" disabled>Copiar Todas</button>
+                            <button type="button" id="btn-refresh-coords" class="btn-secondary">Atualizar Agora</button>
+                        </div>
                     </div>
                     <div id="coords-grid" class="coords-grid"></div>
                 </section>

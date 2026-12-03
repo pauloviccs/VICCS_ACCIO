@@ -81,6 +81,19 @@ function loadLayeredConfig(resourceName, defaultConfig, options = {}) {
 }
 
 /**
+ * Carrega o arquivo centralizado de coordenadas (`data/viccs-locations.json`) sobre um fallback seguro.
+ * @param {Record<string, unknown>} [defaults]
+ * @param {object} [options]
+ * @returns {Record<string, unknown>}
+ */
+function loadCentralLocations(defaults = {}, options = {}) {
+    return loadLayeredConfig('viccs-locations', defaults || {}, {
+        ...options,
+        overridePath: options.overridePath || path.join('data', 'viccs-locations.json'),
+    });
+}
+
+/**
  * Resolve uma dependência opcional com degradação graciosa.
  * @param {(name: string) => unknown} importer
  * @param {string} resourceName
@@ -596,6 +609,7 @@ function buildPlayerBookSnapshot(raw = {}) {
 module.exports = {
     deepMergePlain,
     loadLayeredConfig,
+    loadCentralLocations,
     safeImportWith,
     createEraGate,
     createRegistry,

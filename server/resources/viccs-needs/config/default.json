@@ -1,0 +1,116 @@
+{
+  "$schema": "viccs-config",
+  "$resource": "viccs-needs",
+  "$version": "1.0.0",
+  "$description": "Limites, taxas de decaimento, mana e catálogo configurável de alimentos e bebidas.",
+  "featureToggles": {
+    "enabled": true,
+    "debugMode": false,
+    "decayEnabled": true,
+    "manaEnabled": true,
+    "registerConsumables": true,
+    "offlineDecayEnabled": false,
+    "notifyCritical": true
+  },
+  "vitals": {
+    "decayIntervalMs": 60000,
+    "manaRegenIntervalMs": 5000,
+    "hungerMax": 100,
+    "thirstMax": 100,
+    "manaMax": 100,
+    "hungerDecayPerTick": 1.5,
+    "thirstDecayPerTick": 2.0,
+    "manaRegenPerTick": 4.0,
+    "criticalHungerThreshold": 20,
+    "criticalThirstThreshold": 20,
+    "lowManaThreshold": 15,
+    "criticalNotifyCooldownMs": 120000
+  },
+  "consumables": [
+    {
+      "name": "cauldron_cake",
+      "label": "Bolo de Caldeirão",
+      "description": "Doce macio e quente muito popular nas viagens do Expresso de Hogwarts.",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/items/cauldron-cake.png",
+      "category": "Alimentos",
+      "weight": 0.25,
+      "maxStack": 10,
+      "referenceValue": 2,
+      "hungerDelta": 28,
+      "thirstDelta": -4,
+      "manaDelta": 4,
+      "healthDelta": 0
+    },
+    {
+      "name": "chocolate_frog",
+      "label": "Sapo de Chocolate",
+      "description": "Chocolate fino da Dedosdemel que renova as forças e o ânimo.",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/items/chocolate-frog.png",
+      "category": "Alimentos",
+      "weight": 0.15,
+      "maxStack": 10,
+      "referenceValue": 3,
+      "hungerDelta": 18,
+      "thirstDelta": -2,
+      "manaDelta": 10,
+      "healthDelta": 0
+    },
+    {
+      "name": "cornish_pasty",
+      "label": "Pastel da Cornualha",
+      "description": "Massa dourada recheada, ideal para sustentar longas caminhadas pelo castelo.",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/items/cornish-pasty.png",
+      "category": "Alimentos",
+      "weight": 0.35,
+      "maxStack": 8,
+      "referenceValue": 3,
+      "hungerDelta": 42,
+      "thirstDelta": -6,
+      "manaDelta": 0,
+      "healthDelta": 0
+    },
+    {
+      "name": "pumpkin_juice",
+      "label": "Suco de Abóbora",
+      "description": "Bebida refrescante tradicional servida nas mesas das quatro Casas.",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/items/pumpkin-juice.png",
+      "category": "Bebidas",
+      "weight": 0.3,
+      "maxStack": 10,
+      "referenceValue": 2,
+      "hungerDelta": -2,
+      "thirstDelta": 35,
+      "manaDelta": 6,
+      "healthDelta": 0
+    },
+    {
+      "name": "butterbeer",
+      "label": "Cerveja Amanteigada",
+      "description": "Clássico de Hogsmeade e do Caldeirão Furado: aquece o corpo e alivia a sede.",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/items/butterbeer.png",
+      "category": "Bebidas",
+      "weight": 0.35,
+      "maxStack": 8,
+      "referenceValue": 4,
+      "hungerDelta": 5,
+      "thirstDelta": 40,
+      "manaDelta": 12,
+      "healthDelta": 0
+    },
+    {
+      "name": "spring_water_flask",
+      "label": "Cantil de Água Pura",
+      "description": "Água fresca das nascentes das Terras Médias para hidratação imediata.",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/items/spring-water-flask.png",
+      "category": "Bebidas",
+      "weight": 0.3,
+      "maxStack": 10,
+      "referenceValue": 1,
+      "hungerDelta": 0,
+      "thirstDelta": 45,
+      "manaDelta": 0,
+      "healthDelta": 0
+    }
+  ]
+}
+

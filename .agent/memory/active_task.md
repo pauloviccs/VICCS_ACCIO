@@ -2,14 +2,12 @@
 
 ## Estado Atual
 
-- Nenhuma tarefa de implementação em andamento (**Sincronização Bidirecional de Exclusão de Personagens**, **Atualização ArcaneMP `1.16.1`**, **Polimentos de UI/Book ESC `AvatarPreview`** e **Accio RP Launcher `v0.0.4.a`** concluídos, testados e registrados).
-- **Baseline Verificada (`2026-12-01`):**
-  - **Servidor (`node --test`):** `73/73` testes passando em `server/resources/viccs-*/test/service.test.js`.
-  - **Launcher (`v0.0.4.a`):** `9/9` testes passando em `cargo test` (`launcher/src-tauri`), `npm --prefix launcher run build` (`3.21s`), instalador [`Accio.RP.Launcher_0.0.4_x64-setup.exe`](launcher/dist-assets/launcher/Accio.RP.Launcher_0.0.4_x64-setup.exe) (`8.087.882` bytes, SHA-256 `0fb709e96b421595669e431ab520abd6bfd689369a0e5dae081c56598557da1d`) e filtro estrito exibindo apenas personagens aprovados e não deletados.
-  - **Website (`website/`):** sincronizado via `git subtree push` no repositório `accio_rp_website.git` (commit `4f1703d`).
-  - **Supabase (`ACCIO_Rp`):** migration `character_delete_sync_20261201` aplicada (`deleted_at`, `deleted_by`, `deleted_reason`, `last_game_character_id` + RPCs `soft_delete_character_application` e `mark_character_application_deleted_by_server`) e `public.accio_settings.launcher_manifest` atualizado para `v0.0.4.a` + `ArcaneMP 1.16.1`.
+- Nenhuma tarefa de código em aberto (**Ciclo cumulativo `1.62.1.0.0.5l` → `1.62.1.0.0.5m` concluído, empacotado, sincronizado em documentação/memória e pronto no Git**).
+- **Baseline Verificada (`2026-12-03`):**
+  - **Servidor (`node --test`):** `120/120` testes aprovados (`0` falhas, `0` pulados) cobrindo os **`9` resources `viccs-*`** (`viccs-admin`, `viccs-characters`, `viccs-core`, `viccs-economy`, `viccs-needs`, `viccs-quests`, `viccs-sorting`, `viccs-spells`, `viccs-ui`), `31` migrations MariaDB (`48` tabelas no `hogwartsmp`, incluindo `viccs_character_wands` v7) e configurações em `server/data/`.
+  - **Pacote VPS Mais Recente (`.agent/vps/updates/1.62.1.0.0.5m/`):** `server.zip` local (`348` arquivos, `12.859.527` bytes, SHA-256 `a5fbc64509201e78d1f5b8301491d796782d74270248b9e24faa5d7085cb41ad`, `0` divergências contra `server/`) + [`INSTRUCOES_DEPLOY_VPS_1_62_1_0_0_5m.md`](.agent/vps/updates/1.62.1.0.0.5m/INSTRUCOES_DEPLOY_VPS_1_62_1_0_0_5m.md).
+  - **Regra de Release:** `.agent/global-rules/rules.md` (Regra 11) registra empacotamento cumulativo alfabético em `.agent/vps/updates/<versao>` a cada nova compilação.
 
 ## Próxima Ação
 
-1. Subir na VPS (`45.146.81.41`): `Accio.RP.Launcher_0.0.4_x64-setup.exe` + `launcher/manifest.json` para a rota HTTP `27080`, executar [`viccs_accio_hogwartsmp_character_delete_sync_20261201.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_character_delete_sync_20261201.sql) no MariaDB e atualizar os resources `viccs-characters` e `viccs-sorting`.
-2. Corrigir os avisos apontados no log da VPS (`hmp-pvp` em `viccs-admin/package.json`, política de `hmp-loot.json` / job `pippins` e `package-secret`), fazer push da branch `main` no `origin` e iniciar a **Fase 3**.
+1. Extrair `.agent/vps/updates/1.62.1.0.0.5m/server.zip` sobre a raiz do servidor na VPS (`ArcaneMPServer.exe` parado) e validar em jogo via **F4 > Poderes > Testar Varinha** (minigame numerado `01..N`, alternância **Corpo Inteiro / Foco na Varinha / Erguer Varinha** e cutscene em 2 estágios) + compra inicial no Olivaras pela Quest 2.

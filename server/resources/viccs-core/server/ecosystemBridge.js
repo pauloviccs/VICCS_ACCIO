@@ -44,7 +44,11 @@ const VICCS_MODULES = Object.freeze([
     'viccs-core',
     'viccs-ui',
     'viccs-characters',
+    'viccs-economy',
+    'viccs-needs',
+    'viccs-spells',
     'viccs-sorting',
+    'viccs-quests',
     'viccs-admin',
 ]);
 
@@ -206,6 +210,7 @@ function createEcosystemBridge({ core, events, safeImport, auditApi, ticketBridg
         }
 
         const banking = getApi('hmp-banking');
+        const economyApi = getApi('viccs-economy');
         if (banking?.accounts?.personal) {
             try {
                 const acc = await banking.accounts.personal(player, 'galleons');
@@ -214,6 +219,7 @@ function createEcosystemBridge({ core, events, safeImport, auditApi, ticketBridg
                         accountNumber: acc.number,
                         balance: acc.balance,
                         currency: 'galleons',
+                        policySummary: economyApi?.catalog?.getQuestRewards ? economyApi.catalog.getQuestRewards() : null,
                     };
                 }
             } catch (_) {}
@@ -449,6 +455,18 @@ function createEcosystemBridge({ core, events, safeImport, auditApi, ticketBridg
             case 'sorting': {
                 const sorting = getApi('viccs-sorting');
                 if (sorting?.ceremony?.start) return await sorting.ceremony.start(player);
+                return false;
+            }
+            case 'spells': {
+                player.emit('viccs:spells:panel:open', '{}');
+                return true;
+            }
+            case 'terms': {
+                const quests = getApi('viccs-quests');
+                if (quests?.quests?.openTerms) {
+                    await quests.quests.openTerms(player);
+                    return true;
+                }
                 return false;
             }
             case 'banking': {

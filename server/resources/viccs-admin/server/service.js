@@ -19,6 +19,8 @@ const ALL_CAPABILITIES = Object.freeze([
     'admin.inspect.inventory',
     'admin.revive',
     'admin.revive.all',
+    'admin.characters.resetCreation',
+    'admin.quests.testWand',
 ]);
 
 const HOUSE_LABELS_PT = Object.freeze({
@@ -758,6 +760,32 @@ function describeFastTravelFailure(status) {
     return `Falha na viagem rápida (status ${Number.isFinite(code) ? code : 'desconhecido'}).`;
 }
 
+function mergeTeleportPresetsWithLocations(catalog = [], centralLocations = {}) {
+    const presets = centralLocations?.adminPresets;
+    const base = Array.isArray(catalog) ? catalog.map((item) => ({ ...item })) : [];
+    if (!presets || typeof presets !== 'object') return base;
+
+    const byId = new Map();
+    for (let i = 0; i < base.length; i += 1) {
+        const id = String(base[i]?.id || '').trim().toLowerCase();
+        if (id) byId.set(id, i);
+    }
+
+    for (const [presetId, override] of Object.entries(presets)) {
+        if (!override || typeof override !== 'object') continue;
+        const key = String(presetId).trim().toLowerCase();
+        if (!key) continue;
+        if (byId.has(key)) {
+            const idx = byId.get(key);
+            base[idx] = { ...base[idx], ...override, id: base[idx].id || presetId };
+        } else {
+            byId.set(key, base.length);
+            base.push({ id: presetId, ...override });
+        }
+    }
+    return base;
+}
+
 module.exports = {
     ALL_CAPABILITIES,
     HOUSE_LABELS_PT,
@@ -776,5 +804,6 @@ module.exports = {
     planWorldTeleportAction,
     describeMapTravelFailure,
     describeFastTravelFailure,
+    mergeTeleportPresetsWithLocations,
 };
 

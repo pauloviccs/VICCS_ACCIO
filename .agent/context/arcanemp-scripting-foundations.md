@@ -1,11 +1,11 @@
-# ArcaneMP 1.15.1 & HMP Foundations v0.12.0 — Mapa de Scripting
+# ArcaneMP 1.16.2 & HMP Foundations v0.12.0 — Mapa de Scripting
 
 > Referência técnica baseada na documentação oficial do **ArcaneMP** (`https://arcane.mp/scripting`) e na inspeção direta dos 30 resources base instalados em `server/resources/hmp-*` (`v0.12.0`).
 > **Princípio VICCS:** Os scripts base `hmp-*` são o ponto de partida e aprendizado; os resources `viccs-*` devem **consumir, estender e expandir** essas APIs sem duplicar tabelas ou competir com o estado nativo.
 
 ---
 
-## 1. Primitivas Reais do Runtime ArcaneMP (`1.15.1` / Framework `44.1.1`)
+## 1. Primitivas Reais do Runtime ArcaneMP (`1.16.2` / Framework `44.2.0`)
 
 ### Manifesto (`package.json`)
 Baseado nos manifests reais em `server/resources/hmp-*/package.json`:
@@ -130,7 +130,7 @@ Referência extraída diretamente de `https://docs.arcane.mp/guides/` e `https:/
 * **`Player` (Server):** `player.gear` (`slots()`, `equipped()`, `available(slot)`, `equip()`, `unequip()`, `apply(changes, cb)`), `player.wand` (`style()`, `styles()`, `setStyle(style, cb)`, `equip()`, `unequip()`), `player.house`, `player.gender`, `player.setScale()`, `player.equipProp()`.
 
 ### 4.4 `Camera`, `Hud`, `Game`, `Minimap`, `MapCapture`, `MapIcons` & `Spells`
-* **`Camera`:** `capture()`, `activate(view, transition?)`, `setPose()`, `animateTo()`, `playPath(keyframes, { loop, pingPong })`, `orbit(target, { radius, height, speed })`, `lookAt(target, track?)`, `clearLookAt()`, `fade({ from, to, duration, hold, color, fadeAudio })`, `stopFade()`, `setLens({ fov, focalLength, aperture })`, `setPostProcess(key, layer)`, `setDistanceScale()`, `setFirstPerson()`, `setFovOffset()`, `getLookInput()`, `restore(transition?)`. *Sempre restaurar em `resourceStop` quando `Camera.active` pertencer ao resource.*
+* **`Camera`:** `capture()`, `activate(view, transition?)`, `setPose()`, `animateTo()`, `playPath(keyframes, { loop, pingPong })`, `orbit(target, { radius, height, speed })`, `lookAt(target, track?)`, `clearLookAt()`, `fade({ from, to, duration, hold, color, fadeAudio })`, `stopFade()`, `setLens({ fov, focalLength, aperture })`, `setPostProcess(key, layer)`, `setDistanceScale()`, `setFirstPerson()`, `setFovOffset()`, `getLookInput()`, `worldToScreen()`, `screenToRay()` (`1.16.0+`), `restore(transition?)`. *Sempre restaurar em `resourceStop` quando `Camera.active` pertencer ao resource.*
 * **`Hud` & `Game`:** `Hud.groups()`, `Hud.hideGroup(g)`, `Hud.showGroup(g)` (empilha por dono e restaura ao desconectar; preferível a `Hud.setVisible`), `Hud.showPrompt(key, label, x, y, z)`; `Game.setPauseMenuEnabled(bool)`, `Game.setMenuPageEnabled(page, bool)` (`"inventory"`, `"gear"`, `"talents"`, `"quests"`, `"map"`, `"mail"`, `"collections"`, `"challenges"`, `"settings"`), `Game.setActionScreenEnabled(bool)`, `Game.setToolWheelEnabled(bool)`.
 * **`Spells` (Client):** `Spells.currentLoadout()`, `Spells.loadout(index)` + eventos `spellLoadoutChanged`, `spellCast`, `spellStopped`.
 * **`Minimap`, `MapCapture` & `MapIcons`:** leitura do andar/mapa atual (`Minimap.state()`, `floorAt(z)`), captura ortográfica top-down (`MapCapture.capture()` / `lastImage()`) e ocultação/renomeação de ícones nativos (`MapIcons.setHidden`, `setLabel`).
@@ -139,4 +139,32 @@ Referência extraída diretamente de `https://docs.arcane.mp/guides/` e `https:/
 * **`hmp-inventory` (`hmp.inventory.ui/v1`):** substituível sem fork via `server/data/hmp-inventory.json` (`"ui": { "url": "fw://resources/..." }`).
 * **`hmp-emotes` (`hmp.emotes.ui/v1`):** substituível sem fork via `server/data/hmp-emotes.json` (`"ui": { "url": "fw://resources/..." }`).
 * **`hmp-ui`:** `hmp-ui` serializa notificações, alerts, inputs e menus de contexto; `Web.createView` aceita `x`, `y`, `width`, `height`, `zIndex`, `visible`, `focus` e é transparente por padrão.
+
+---
+
+## 5. Mudanças, Breaking Changes e Correções (`ArcaneMP v1.16.0 – v1.16.2`)
+
+Baseado nos patch notes oficiais (`v1.16.0` → `v1.16.2`, Framework `44.2.0`) para o patch de dezembro de 2026 de *Hogwarts Legacy* (`1.0.2206568` — Steam & Epic Games Store):
+
+### 5.1 Breaking Changes (Obrigatório Respeitar)
+1. **`World.suppressLoot` e `World.lootSuppressed` removidos (`v1.16.0+`):** usar o evento de cliente **`worldLootRequest`** para recusar saques (baús, bolsas, pilhas de Nuques, pedras da lua). No `hmp-loot`, manter `suppressGameLoot.chests: false` e `suppressGameLoot.pouches: false` em `server/data/hmp-loot.json`.
+2. **Chamadas debug com prefixo `_`:** chamadas exclusivas de depuração em `Blips`, `Races`, `Portrait`, `Spells` e `World` agora começam com underscore (ex.: `Blips._setHud`). Nunca usá-las em scripts de produção.
+
+### 5.2 Novas APIs e Recursos (`v1.16.0+`)
+* **Props & Cosméticos:** até **`6` props simultâneos** por jogador (escala e materiais próprios) + slots cosméticos extras sobre trajes.
+* **Assentos (`seats`) & Salas Comunais:** jogadores sentam nativamente em cadeiras/bancos/sofás/poltronas (`F` para levantar; conjuração bloqueada enquanto sentado); portas comuns e entradas das salas comunais mantêm estado aberto/fechado sincronizado entre jogadores (`v1.16.2` corrigiu a dessincronização de portas).
+* **Magias, Voz & Controle:** `playerSpellCast` expõe o alvo da conjuração; feitiços bloqueados pelo servidor reproduzem som e animação nativos de falha; suporte a encantamentos por voz via microfone no client script; bloqueio de conjuração, mira e teclas nativas; ataques nativos de forma animal.
+* **Áudio, Câmera & Mundo:** `Audio.setMutedEvents` (silenciar sons nativos pelo nome); `Camera.worldToScreen` e `Camera.screenToRay`; marcadores do servidor aparecem nos mapas *Overland*, Castelo e Hogsmeade com rótulos; controle de estações da Sala Precisa (vasos, poções, Tear Encantado).
+* **NPCs & Loot:** `NPC.create` aceita inimigos modificados (*modded*) e *kill loot* aceita itens modificados; recurso `roles` com hierarquias/poderes e APIs nativas de moderação.
+
+### 5.3 Performance, Render & Correções (`v1.16.0 – v1.16.2`)
+* **Multidões & Streaming:** Skin Cache padrão de **`1 GB`**, render de outros jogadores a **`200 m`** (NPCs e objetos permanecem a **`500 m`**), cache de proximidade de **`45 s`** e ocultação de jogadores até suas roupas carregarem.
+* **UI / Frame Generation:** chat e menus CEF funcionam com **DLSS/FSR Frame Generation** sem flickering.
+* **Correções `v1.16.2`:** fim do afundamento (`~60 cm`) em saltos, escaladas, escadas e nado; janela de `4 s` para troca de LOD animado em multidões; colisão pós-respawn/forma animal; escala de vassouras pequenas (ex.: dragão); correções de crash na Steam, shaders, desconexão durante startup, troca de mapa e scripts com objetos removidos; GPU/VRAM dump nos crash reports e logs mais enxutos.
+
+### 5.4 Invariantes Verificados na `ArcaneMPClient.dll` (`1.16.2`)
+* **`Web.focusView(viewId, focus?)`:** controla captura de teclado/mouse (`focus` default `true`). Overlays que permanecem visíveis (`viccs-ui` HUD em modo edição) ou cards clicáveis (`viccs-quests` reward) DEVEM chamar `Web.focusView(viewId, true)` ao pedir interação e `Web.focusView(viewId, false)` ao devolver o controle ao jogador.
+* **`Camera.activate` / `Camera.restore` / `Camera.orbit`:** `activate(view, transition)` e `restore(transition)` aceitam objeto `CameraTransition` (`{ duration, curve, exponent, lockOutgoing }`) ou `undefined`; passar número solto (ex.: `0.35` ou `0`) lança `TypeError` silencioso em `try/catch` e trava a câmera mesmo após soltar os controles. `Camera.orbit(target, options)` usa apenas `{ radius, height, speed }` (default `radius: 300`, `speed: 20`).
+* **`World.lineTrace(start, end, options)`:** retorna `null` quando não há colisão e `TraceHit` (`impactPoint`/`location`/`position`/`distance`/`fraction`) no primeiro bloqueio. Usar `{ channel: 'camera', ignoreSelf: true }` para validar cutscenes internas (ex.: Olivaras) contra paredes.
+* **Global `Input` inexistente:** `Input.showCursor` não existe no V8 client sandbox (`ReferenceError: Input is not defined`); sempre proteger com `typeof Input !== 'undefined'` e gerenciar cursor/trava exclusivamente via `Hmp.input.controls` + `Web.focusView`.
 

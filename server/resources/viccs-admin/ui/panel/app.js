@@ -45,6 +45,7 @@
     const playersCount = document.getElementById('players-count');
     const playersList = document.getElementById('players-list');
     const coordsGrid = document.getElementById('coords-grid');
+    const btnCopyAllCoords = document.getElementById('btn-copy-all-coords');
     const inpTpX = document.getElementById('inp-tp-x');
     const inpTpY = document.getElementById('inp-tp-y');
     const inpTpZ = document.getElementById('inp-tp-z');
@@ -61,6 +62,9 @@
 
     const badgeCurrentArea = document.getElementById('badge-current-area');
     const selTpPresetTarget = document.getElementById('sel-tp-preset-target');
+    const selTestWandTarget = document.getElementById('sel-test-wand-target');
+    const chkTestWandSkip = document.getElementById('chk-test-wand-skip');
+    const btnTestWandCeremony = document.getElementById('btn-test-wand-ceremony');
     const btnTpReturnHogwarts = document.getElementById('btn-tp-return-hogwarts');
     const inpTpSearch = document.getElementById('inp-tp-search');
     const tpCatalogCount = document.getElementById('tp-catalog-count');
@@ -79,6 +83,8 @@
     let isTraveling = false;
     let inspectionData = null;
     let feedbackTimer = null;
+    let pendingResetTargetId = null;
+    let pendingResetTimer = null;
 
     if (window.ViccsOrnaments) {
         window.ViccsOrnaments.injectFrameCorners(panel);
@@ -169,6 +175,9 @@
         btnToggleGod.disabled = !capabilities.has('admin.god');
         btnToggleNoclip.disabled = !capabilities.has('admin.noclip');
         btnToggleWall.disabled = !capabilities.has('admin.walllines');
+        if (btnTestWandCeremony) {
+            btnTestWandCeremony.disabled = !capabilities.has('admin.quests.testWand');
+        }
 
         quickPills.textContent = '';
         const items = [
@@ -199,9 +208,11 @@
         const prevSelected = selInspectPlayer.value;
         const prevTpTarget = selTpCoordsTarget ? selTpCoordsTarget.value : '';
         const prevPresetTarget = selTpPresetTarget ? selTpPresetTarget.value : '';
+        const prevWandTarget = selTestWandTarget ? selTestWandTarget.value : '';
         selInspectPlayer.textContent = '';
         if (selTpCoordsTarget) selTpCoordsTarget.textContent = '';
         if (selTpPresetTarget) selTpPresetTarget.textContent = '';
+        if (selTestWandTarget) selTestWandTarget.textContent = '';
         for (const p of players) {
             const opt = document.createElement('option');
             opt.value = String(p.playerId);
@@ -220,6 +231,12 @@
                 presetOpt.textContent = `${p.isSelf ? 'Você' : (p.characterName || p.nickname)} (#${p.playerId})`;
                 selTpPresetTarget.appendChild(presetOpt);
             }
+            if (selTestWandTarget) {
+                const wandOpt = document.createElement('option');
+                wandOpt.value = String(p.playerId);
+                wandOpt.textContent = `${p.isSelf ? 'Você' : (p.characterName || p.nickname)} (#${p.playerId})`;
+                selTestWandTarget.appendChild(wandOpt);
+            }
         }
         if (prevSelected && players.some((p) => String(p.playerId) === prevSelected)) {
             selInspectPlayer.value = prevSelected;
@@ -229,6 +246,9 @@
         }
         if (selTpPresetTarget && prevPresetTarget && players.some((p) => String(p.playerId) === prevPresetTarget)) {
             selTpPresetTarget.value = prevPresetTarget;
+        }
+        if (selTestWandTarget && prevWandTarget && players.some((p) => String(p.playerId) === prevWandTarget)) {
+            selTestWandTarget.value = prevWandTarget;
         }
         renderTeleports();
 
@@ -244,6 +264,7 @@
         const canTpMe = capabilities.has('admin.teleport.me');
         const canInspect = capabilities.has('admin.inspect.inventory');
         const canRevive = capabilities.has('admin.revive');
+        const canResetCreation = capabilities.has('admin.characters.resetCreation');
         if (btnReviveAll) btnReviveAll.disabled = !capabilities.has('admin.revive.all') || !players.length;
 
         for (const p of filtered) {
@@ -301,6 +322,32 @@
                 send('action', { action: 'inspect-inventory', targetId: p.playerId });
             }));
 
+            const isConfirmingReset = Number(pendingResetTargetId) === Number(p.playerId);
+            actions.appendChild(mkBtn(
+                isConfirmingReset ? 'Confirmar Reset?' : 'Reiniciar Criação',
+                isConfirmingReset ? 'btn-warning confirming' : 'btn-warning',
+                !canResetCreation,
+                () => {
+                    if (Number(pendingResetTargetId) !== Number(p.playerId)) {
+                        pendingResetTargetId = p.playerId;
+                        if (pendingResetTimer) clearTimeout(pendingResetTimer);
+                        pendingResetTimer = setTimeout(() => {
+                            pendingResetTargetId = null;
+                            renderPlayers();
+                        }, 6000);
+                        renderPlayers();
+                        showFeedback(`Clique novamente em "Confirmar Reset?" para reiniciar a criação de ${p.characterName || p.nickname} (#${p.playerId}) mantendo a chave do site vinculada.`, false);
+                        return;
+                    }
+                    pendingResetTargetId = null;
+                    if (pendingResetTimer) {
+                        clearTimeout(pendingResetTimer);
+                        pendingResetTimer = null;
+                    }
+                    send('action', { action: 'reset-character-creation', targetId: p.playerId });
+                },
+            ));
+
             row.append(info, actions);
             playersList.appendChild(row);
         }
@@ -334,6 +381,7 @@
         if (btnTpCoords) {
             btnTpCoords.disabled = !capabilities.has('admin.teleport.coords');
         }
+        syncCopyAllCoordsButton();
     }
 
     function tryApplyQuickPaste(rawText) {
@@ -365,8 +413,30 @@
         }
     }
 
+    function formatAllCoordsCopyText(data, waypoint) {
+        const blocks = [];
+        const entries = Array.isArray(data?.entries) ? data.entries : [];
+        for (const entry of entries) {
+            if (!entry?.copyText) continue;
+            blocks.push(`[${entry.label || entry.id}]\n${entry.copyText}`);
+        }
+        if (waypoint?.active && waypoint?.position) {
+            blocks.push(`[Marcação no Mapa]\n${JSON.stringify({
+                position: waypoint.position,
+                areaId: waypoint.areaId || null,
+            })}`);
+        }
+        return blocks.join('\n\n');
+    }
+
+    function syncCopyAllCoordsButton() {
+        if (!btnCopyAllCoords) return;
+        btnCopyAllCoords.disabled = !formatAllCoordsCopyText(coordsData, waypointData);
+    }
+
     function renderCoords() {
         renderWaypoint();
+        syncCopyAllCoordsButton();
         coordsGrid.textContent = '';
         const entries = coordsData?.entries || [];
         if (!entries.length) {
@@ -815,6 +885,19 @@
     document.getElementById('btn-refresh-coords').addEventListener('click', () => {
         send('action', { action: 'refresh-coords' });
     });
+    if (btnCopyAllCoords) {
+        btnCopyAllCoords.addEventListener('click', () => {
+            const payloadText = formatAllCoordsCopyText(coordsData, waypointData);
+            if (!payloadText) {
+                showFeedback('Nenhuma coordenada disponível para copiar.', true);
+                return;
+            }
+            const ok = copyTextSafe(payloadText);
+            btnCopyAllCoords.textContent = ok ? 'Copiado!' : 'Selecionado';
+            showFeedback('Todas as coordenadas disponíveis foram copiadas para a área de transferência.');
+            setTimeout(() => { btnCopyAllCoords.textContent = 'Copiar Todas'; }, 1400);
+        });
+    }
     if (inpTpPaste) {
         inpTpPaste.addEventListener('input', () => tryApplyQuickPaste(inpTpPaste.value));
     }
@@ -841,6 +924,15 @@
     if (btnTpReturnHogwarts) {
         btnTpReturnHogwarts.addEventListener('click', () => {
             triggerPresetTeleport('hogwarts-courtyard');
+        });
+    }
+    if (btnTestWandCeremony) {
+        btnTestWandCeremony.addEventListener('click', () => {
+            send('action', {
+                action: 'test-ollivanders-wand',
+                targetId: selTestWandTarget?.value ? Number(selTestWandTarget.value) : null,
+                skipMinigame: Boolean(chkTestWandSkip?.checked),
+            });
         });
     }
     if (inpTpSearch) {

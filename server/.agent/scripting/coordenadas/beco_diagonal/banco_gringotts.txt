@@ -1,0 +1,24 @@
+{"x":7465.54,"y":11738.5,"z":186.48}
+
+7465.54, 11738.5, 186.48
+
+74.66, 117.39, 1.86
+
+{"x":7465.54,"y":11738.5,"z":186.48,"yaw":78.33,"areaId":"Sil_LondonDungeon_DungeonMap"}
+
+{"yaw":78.33,"pitch":0,"roll":0}
+
+{"areaId":"Sil_LondonDungeon_DungeonMap","regionId":null,"virtualWorld":0}
+
+{"position":{"x":7294.71,"y":11457.5,"z":260.95},"rotation":{"pitch":-9.71,"yaw":72.98,"roll":0.05}}
+
+{
+  "position": {
+    "x": 7465.54,
+    "y": 11738.5,
+    "z": 186.48
+  },
+  "yaw": 78.33,
+  "areaId": "Sil_LondonDungeon_DungeonMap",
+  "virtualWorld": 0
+}

@@ -17,8 +17,13 @@ const {
     selectMagicEyeTarget,
     buildPlayerBookPayload,
     buildHudPayload,
+    buildHudConfigPayload,
+    HUD_LAYOUT_MAX_SLOTS,
+    normalizeHudSlotName,
+    normalizeHudLayout,
     normalizeEquipmentRequest,
 } = require('./service');
+const { createDatabase } = require('./database');
 
 const RESOURCE_NAME = 'viccs-ui';
 const RESOURCE_VERSION = '1.0.0';
@@ -51,6 +56,54 @@ function getOptApi(name) {
     return ViccsCore.ecosystem?.getApi ? ViccsCore.ecosystem.getApi(name) : ViccsCore.safeImport(name);
 }
 
+let hudDatabase = null;
+function getHudDatabase() {
+    if (!hudDatabase) {
+        let mysqlApi = getOptApi('hmp-mysql');
+        if (!mysqlApi) {
+            try { mysqlApi = Imports.get('hmp-mysql'); } catch (_) { }
+        }
+        hudDatabase = createDatabase({ mysql: mysqlApi || null, logger });
+    }
+    return hudDatabase;
+}
+
+function getActiveCharacterId(player) {
+    try {
+        const coreApi = getOptApi('hmp-core');
+        const active = coreApi?.characters?.active?.(player);
+        return Number(active?.id || 0);
+    } catch (_) {
+        return 0;
+    }
+}
+
+async function resolveHudLayoutState(characterId) {
+    const cid = Number(characterId || 0);
+    if (!cid) {
+        return { maxSlots: HUD_LAYOUT_MAX_SLOTS, activeSlotIndex: 0, activeSlotName: 'Padrão ACCIO', layout: null, slots: [] };
+    }
+    const db = getHudDatabase();
+    const slots = await db.listLayouts(cid).catch(() => []);
+    const active = slots.find((s) => s.isActive) || null;
+    return {
+        maxSlots: HUD_LAYOUT_MAX_SLOTS,
+        activeSlotIndex: active ? Number(active.slotIndex) : 0,
+        activeSlotName: active ? active.slotName : 'Padrão ACCIO',
+        layout: active ? active.layout : null,
+        slots,
+    };
+}
+
+async function emitHudLayoutState(playerOrId, charIdOverride = 0) {
+    const player = resolveOnlinePlayer(playerOrId);
+    if (!player || typeof player.emit !== 'function' || player.connected === false) return null;
+    const charId = Number(charIdOverride || getActiveCharacterId(player));
+    const state = await resolveHudLayoutState(charId);
+    player.emit('viccs:ui:hud:layout', JSON.stringify(state));
+    return state;
+}
+
 function stopPlayerAudio(playerId) {
     const prev = activeAudioHandles.get(playerId);
     const audioApi = getOptApi('hmp-audio');
@@ -58,7 +111,7 @@ function stopPlayerAudio(playerId) {
     activeAudioHandles.delete(playerId);
     try {
         audioApi.sounds.stop(prev.owner, prev.handle);
-    } catch (_) {}
+    } catch (_) { }
 }
 
 function audioCue(player, cueOrEvent, durationSeconds = null) {
@@ -107,7 +160,7 @@ function emitPlayerHouseTheme(player, explicitHouse = null) {
                 player.emit('viccs:ui:theme', JSON.stringify({ house: theme }));
             }
         })
-        .catch(() => {});
+        .catch(() => { });
 }
 
 function notify(player, payload) {
@@ -262,7 +315,7 @@ async function collectWorldEyeCandidates(player) {
     let location = null;
     try {
         location = typeof player.location === 'function' ? player.location() : null;
-    } catch (_) {}
+    } catch (_) { }
 
     const candidates = [];
     const allInteract = interactApi?.list ? interactApi.list() : [];
@@ -348,6 +401,7 @@ async function handleEyeQuery(player, rawPayload, isScan = false) {
             active: true,
             target: selection.target,
             nearbyCount: selection.nearbyCount,
+            nearbyPoints: selection.nearbyPoints || [],
         }));
         return;
     }
@@ -357,6 +411,7 @@ async function handleEyeQuery(player, rawPayload, isScan = false) {
         active: true,
         target: selection.target,
         nearbyCount: selection.nearbyCount,
+        nearbyPoints: selection.nearbyPoints || [],
     }));
 }
 
@@ -440,13 +495,22 @@ async function handleEyeTrigger(player, rawPayload) {
     const interactApi = getOptApi('hmp-interact');
     if (evaluated.kind === 'world' && interactApi?.trigger) {
         try {
-            await interactApi.trigger(player, evaluated.id);
-            audioCue(player, 'uiConfirm', 1.5);
+            const triggered = await interactApi.trigger(player, evaluated.id);
+            if (triggered) {
+                audioCue(player, 'uiConfirm', 1.5);
+                player.emit('viccs:ui:eye:feedback', JSON.stringify({
+                    ok: true,
+                    id: evaluated.id,
+                    closeOnTrigger: config.eye?.closeOnTrigger !== false,
+                }));
+                return;
+            }
             player.emit('viccs:ui:eye:feedback', JSON.stringify({
-                ok: true,
-                id: evaluated.id,
-                closeOnTrigger: config.eye?.closeOnTrigger !== false,
+                ok: false,
+                state: 'unavailable',
+                reason: 'Aproxime-se ou conclua o menu atual antes de interagir.',
             }));
+            audioCue(player, 'denied', 1.5);
             return;
         } catch (error) {
             logger.warn(`Falha hmp-interact.trigger(${evaluated.id}): ${error instanceof Error ? error.message : String(error)}`);
@@ -491,11 +555,16 @@ async function resolveBookData(player, initialPage = null) {
         if (res.status === 'fulfilled' && res.value) customPages.push(res.value);
     }
 
+    const charId = Number(snapshot?.character?.id || getActiveCharacterId(player) || 0);
+    const hudLayoutState = charId ? await resolveHudLayoutState(charId) : { activeSlotIndex: 0, slots: [] };
+
     return buildPlayerBookPayload({
         snapshot,
         customPages,
         initialPage,
         bookConfig: config.book || {},
+        hudLayouts: hudLayoutState.slots || [],
+        activeHudSlotIndex: hudLayoutState.activeSlotIndex || 0,
     });
 }
 
@@ -560,11 +629,63 @@ async function handleBookAction(player, rawPayload) {
         return;
     }
 
+    if (action === 'open-hud-editor') {
+        const charId = getActiveCharacterId(player);
+        const state = await resolveHudLayoutState(charId);
+        openBookPlayers.delete(player.id);
+        player.emit('viccs:ui:book:close', '{}');
+        setTimeout(() => {
+            if (player.connected === false) return;
+            player.emit('viccs:ui:hud:editor:open', JSON.stringify(state));
+        }, 75);
+        return;
+    }
+
+    if (action === 'hud-slot-load' || action === 'hud-slot-reset' || action === 'hud-slot-rename') {
+        const charId = getActiveCharacterId(player);
+        if (!charId) {
+            player.emit('viccs:ui:book:feedback', JSON.stringify({ message: 'Nenhum personagem ativo para gerenciar HUD.' }));
+            return;
+        }
+        const db = getHudDatabase();
+        const slotIndex = action === 'hud-slot-reset' ? 0 : Math.trunc(Number(payload.slotIndex) || 0);
+        try {
+            if (action === 'hud-slot-rename') {
+                const slotName = normalizeHudSlotName(payload.slotName, slotIndex);
+                await db.renameLayoutSlot(charId, slotIndex, slotName);
+                player.emit('viccs:ui:book:feedback', JSON.stringify({ message: `Slot ${slotIndex} renomeado para "${slotName}".` }));
+            } else {
+                const activated = await db.activateLayoutSlot(charId, slotIndex);
+                player.emit('viccs:ui:book:feedback', JSON.stringify({
+                    message: slotIndex === 0
+                        ? 'Posição da HUD restaurada para o padrão.'
+                        : (activated ? `HUD "${activated.slotName}" carregada.` : 'Slot vazio.'),
+                }));
+            }
+            await emitHudLayoutState(player, charId);
+            await refreshBook(player);
+        } catch (err) {
+            player.emit('viccs:ui:book:feedback', JSON.stringify({
+                message: err instanceof Error ? err.message : 'Falha ao atualizar HUD salva.',
+            }));
+        }
+        return;
+    }
+
     if (action === 'provider-action' && providerId && bookPageProviders.has(providerId)) {
         const provider = bookPageProviders.get(providerId);
         if (typeof provider.onAction === 'function') {
             try {
-                await provider.onAction(player, payload);
+                const outcome = await provider.onAction(player, payload);
+                if (outcome && typeof outcome === 'object' && outcome.closeBook === true) {
+                    closeBook(player, false);
+                    if (typeof outcome.afterClose === 'function') {
+                        setTimeout(() => {
+                            Promise.resolve(outcome.afterClose()).catch(() => {});
+                        }, 65);
+                    }
+                    return;
+                }
                 await refreshBook(player);
             } catch (error) {
                 player.emit('viccs:ui:book:feedback', JSON.stringify({
@@ -697,7 +818,7 @@ Events.onClient('viccs:ui:book:toggle', (player, raw) => {
     let opts = {};
     try {
         opts = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {});
-    } catch (_) {}
+    } catch (_) { }
     void toggleBook(player, opts);
 });
 Events.onClient('viccs:ui:book:action', (player, raw) => { void handleBookAction(player, raw); });
@@ -777,6 +898,15 @@ async function handleEquipmentApply(player, rawPayload) {
                 await ret;
                 done(true);
             }
+            const charId = getActiveCharacterId(player);
+            if (charId > 0) {
+                try {
+                    const charsApi = ViccsCore?.ecosystem?.getApi?.('viccs-characters') || ViccsCore?.safeImport?.('viccs-characters');
+                    if (charsApi?.wands?.saveIngameModel) {
+                        void charsApi.wands.saveIngameModel(charId, { styleId: req.style }).catch(() => {});
+                    }
+                } catch (_) {}
+            }
             return;
         }
 
@@ -803,6 +933,79 @@ async function handleEquipmentApply(player, rawPayload) {
 
 Events.onClient('viccs:ui:equipment:apply', (player, raw) => { void handleEquipmentApply(player, raw); });
 
+Events.onClient('viccs:ui:hud:layout:save', (player, raw) => {
+    if (!player || !bookRateLimiter.allow(player.id)) return;
+    const charId = getActiveCharacterId(player);
+    if (!charId) return;
+    let body = {};
+    try { body = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {}); } catch (_) { return; }
+    const slotIndex = Math.trunc(Number(body.slotIndex) || 1);
+    const slotName = normalizeHudSlotName(body.slotName, slotIndex);
+    const layout = normalizeHudLayout(body.layout || {});
+    const activate = body.activate !== false;
+    void (async () => {
+        const db = getHudDatabase();
+        const saved = await db.saveLayoutSlot(charId, { slotIndex, slotName, layout, activate });
+        const state = await emitHudLayoutState(player, charId);
+        audioCue(player, 'uiConfirm', 1.2);
+        refreshBookForPlayerOrId(player);
+        notify(player, {
+            title: 'HUD Personalizada Salva',
+            description: saved ? `Slot ${saved.slotIndex} ("${saved.slotName}") salvo e aplicado.` : 'Layout salvo.',
+            tone: 'success',
+        });
+        if (openBookPlayers.has(player.id) && state) {
+            void refreshBook(player);
+        }
+    })().catch((err) => {
+        logger.warn(`Erro ao salvar layout da HUD para char #${charId}: ${err instanceof Error ? err.message : String(err)}`);
+    });
+});
+
+Events.onClient('viccs:ui:hud:layout:load', (player, raw) => {
+    if (!player || !bookRateLimiter.allow(player.id)) return;
+    const charId = getActiveCharacterId(player);
+    if (!charId) return;
+    let body = {};
+    try { body = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {}); } catch (_) { return; }
+    const slotIndex = Math.trunc(Number(body.slotIndex) || 0);
+    void (async () => {
+        const db = getHudDatabase();
+        const activated = await db.activateLayoutSlot(charId, slotIndex);
+        await emitHudLayoutState(player, charId);
+        audioCue(player, 'uiConfirm', 1.2);
+        refreshBookForPlayerOrId(player);
+        notify(player, {
+            title: 'HUD Atualizada',
+            description: slotIndex === 0
+                ? 'Layout padrão da HUD restaurado.'
+                : (activated ? `Layout "${activated.slotName}" carregado.` : 'Slot selecionado está vazio.'),
+            tone: 'inform',
+        });
+    })().catch((err) => {
+        logger.warn(`Erro ao carregar layout da HUD para char #${charId}: ${err instanceof Error ? err.message : String(err)}`);
+    });
+});
+
+Events.onClient('viccs:ui:hud:layout:rename', (player, raw) => {
+    if (!player || !bookRateLimiter.allow(player.id)) return;
+    const charId = getActiveCharacterId(player);
+    if (!charId) return;
+    let body = {};
+    try { body = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {}); } catch (_) { return; }
+    const slotIndex = Math.trunc(Number(body.slotIndex) || 1);
+    const slotName = normalizeHudSlotName(body.slotName, slotIndex);
+    void (async () => {
+        const db = getHudDatabase();
+        await db.renameLayoutSlot(charId, slotIndex, slotName);
+        await emitHudLayoutState(player, charId);
+        audioCue(player, 'uiClick', 1.0);
+        refreshBookForPlayerOrId(player);
+    })().catch((err) => {
+        logger.warn(`Erro ao renomear slot da HUD para char #${charId}: ${err instanceof Error ? err.message : String(err)}`);
+    });
+});
+
 Events.on('hmp:character:loaded', (payload) => {
     const player = payload?.session?.player;
     if (!player || typeof player.emit !== 'function') return;
@@ -810,7 +1013,7 @@ Events.on('hmp:character:loaded', (payload) => {
     player.emit('viccs:ui:eye:config', JSON.stringify({
         enabled: config.featureToggles?.magicEyeEnabled !== false,
         key: config.eye?.key || 'alt',
-        mode: config.eye?.mode === 'hold' ? 'hold' : 'toggle',
+        mode: config.eye?.mode === 'toggle' ? 'toggle' : 'hold',
         radiusCm: Number(config.eye?.radiusCm) || 1800,
         scanIntervalMs: Number(config.eye?.scanIntervalMs) || 140,
         syncIntervalMs: Number(config.eye?.syncIntervalMs) || 450,
@@ -821,10 +1024,8 @@ Events.on('hmp:character:loaded', (payload) => {
         key: config.book?.key || 'escape',
         settingsKey: config.book?.settingsKey || 'f10',
     }));
-    player.emit('viccs:ui:hud:config', JSON.stringify({
-        enabled: config.featureToggles?.enabled !== false && config.featureToggles?.hudEnabled !== false,
-        pollIntervalMs: Number(config.hud?.pollIntervalMs) || 900,
-    }));
+    player.emit('viccs:ui:hud:config', JSON.stringify(buildHudConfigPayload(config)));
+    void emitHudLayoutState(player, payload?.character?.id);
     void emitHudMeta(player);
 });
 
@@ -836,7 +1037,36 @@ Events.on('hmp:houses:changed', (payload) => {
     }
 });
 
-Events.on('hmp:banking:changed', (payload) => { void emitHudMeta(payload?.player || payload?.playerId); });
+function syncPlayerEconomyUi(playerOrId) {
+    const p = resolveOnlinePlayer(playerOrId);
+    if (!p) return;
+    void emitHudMeta(p);
+    refreshBookForPlayerOrId(p);
+}
+
+function findPlayerByCharacterId(characterId) {
+    const targetId = Number(characterId || 0);
+    if (!targetId || typeof PlayerManager === 'undefined' || typeof PlayerManager.getAll !== 'function') return null;
+    const coreApi = getOptApi('hmp-core');
+    if (!coreApi?.characters?.active) return null;
+    for (const p of PlayerManager.getAll() || []) {
+        const active = coreApi.characters.active(p);
+        if (Number(active?.id || 0) === targetId) return p;
+    }
+    return null;
+}
+
+Events.on('hmp:banking:changed', (payload) => { syncPlayerEconomyUi(payload?.player || payload?.playerId); });
+Events.on('hmp:banking:deposited', (payload) => { syncPlayerEconomyUi(payload?.player || payload?.playerId); });
+Events.on('hmp:banking:withdrawn', (payload) => { syncPlayerEconomyUi(payload?.player || payload?.playerId); });
+Events.on('hmp:banking:transferred', (payload) => { syncPlayerEconomyUi(payload?.player || payload?.playerId); });
+Events.on('hmp:banking:transaction', (payload) => {
+    const charId = payload?.transaction?.actorCharacterId || payload?.characterId;
+    const p = resolveOnlinePlayer(payload?.player || payload?.playerId) || findPlayerByCharacterId(charId);
+    if (p) syncPlayerEconomyUi(p);
+});
+Events.on('hmp:shop:purchased', (payload) => { syncPlayerEconomyUi(payload?.player || payload?.playerId); });
+Events.on('hmp:shop:sold', (payload) => { syncPlayerEconomyUi(payload?.player || payload?.playerId); });
 Events.on('hmp:progression:changed', (payload) => refreshBookForPlayerOrId(payload?.player || payload?.playerId));
 Events.on('hmp:spells:granted', (payload) => refreshBookForPlayerOrId(payload?.player));
 Events.on('hmp:spells:revoked', (payload) => refreshBookForPlayerOrId(payload?.player));
@@ -860,6 +1090,26 @@ Events.on('viccs:characters:profileUpdated', (payload) => {
 });
 Events.on('viccs:characters:robesUpdated', (payload) => refreshBookForPlayerOrId(payload?.playerId));
 Events.on('viccs:auth:linked', (payload) => refreshBookForPlayerOrId(payload?.playerId));
+Events.on('viccs:needs:updated', (payload) => {
+    const player = resolveOnlinePlayer(payload?.playerId);
+    if (player && payload?.needs) {
+        player.emit('viccs:ui:hud:needs', JSON.stringify(payload.needs));
+    }
+});
+Events.on('viccs:spells:updated', (payload) => {
+    const player = resolveOnlinePlayer(payload?.playerId);
+    if (player && payload?.spells) {
+        player.emit('viccs:ui:hud:spells', JSON.stringify(payload.spells));
+    }
+    refreshBookForPlayerOrId(player || payload?.playerId);
+});
+Events.on('viccs:quests:updated', (payload) => {
+    const player = resolveOnlinePlayer(payload?.playerId);
+    if (player && payload?.state) {
+        player.emit('viccs:ui:hud:quests', JSON.stringify(payload.state));
+    }
+    refreshBookForPlayerOrId(player || payload?.playerId);
+});
 
 Events.on('playerDisconnect', (player) => {
     if (!player) return;
@@ -887,6 +1137,9 @@ Events.on('resourceStart', (name) => {
         return;
     }
 
+    void getHudDatabase().init().catch((err) => {
+        logger.warn(`Inicialização de viccs_hud_layouts em modo fallback: ${err instanceof Error ? err.message : String(err)}`);
+    });
     ready = true;
     ViccsCore.registry.setReady(RESOURCE_NAME, true);
     logger.info(`Kit visual ArcaneMP + Olho Magico (${config.eye?.key || 'alt'}) + Livro do Jogador (${config.book?.key || 'escape'}) pronto`);

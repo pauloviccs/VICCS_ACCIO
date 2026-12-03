@@ -77,17 +77,25 @@
 - [x] Remover dependência de GitHub Releases (`githubRepo: ""`) e centralizar downloads em VPS (`45.146.81.41:27080`) + fallback Supabase + guia `GUIA_ATUALIZACAO_E_SINCRONIA.md`
 - [x] Implementar sincronização bidirecional completa de **exclusão de personagens** entre ArcaneMP/MariaDB (`viccs_character_profiles` v6, `viccs-characters`, `viccs-sorting`), Supabase (`character_delete_sync_20261201`), Website (`ValidationModal`/`AdminPanelModal`/`GameSyncCodeCard`, push `4f1703d`) e SQL incremental + geral (`73/73` testes `node --test`)
 - [x] Lançar **Accio RP Launcher `v0.0.4.a`** (`Accio.RP.Launcher_0.0.4_x64-setup.exe`), restringindo seleção e Play apenas a personagens **aprovados e não deletados** (Realtime + foco + pós-jogo + polling `20s`), atualizar Splash Screen dinâmica e sincronizar `launcher_manifest` no Supabase + manifestos locais
-- [ ] Subir na VPS `launcher/manifest.json`, `Accio.RP.Launcher_0.0.4_x64-setup.exe`, resources `viccs-characters`/`viccs-sorting` e rodar `viccs_accio_hogwartsmp_character_delete_sync_20261201.sql` no MariaDB
+- [x] Atualizar `stack.md`, `database_schema.md`, `master-plan.md`, `launcher/README.md`, `server/README.md`, `PROJECT_STATUS.md`, `memory/*` e `README.md` com o estado verificado em `2026-12-02`
+- [x] Atualizar manifestos, seed SQL, pacote `arcanemp-client-1.16.2.zip`, `hmp-loot.json` e montar pacote de deploy VPS em `.agent/vps/updates/1.62.1/` para o ArcaneMP `1.16.2` (`FW 44.2.0`)
+- [x] Criar scripts auxiliares de bandeja Windows para o servidor de manifesto (`scripts/ManifestTray.ps1` + `scripts/IniciarTray.vbs`) e sincronizar documentação/memória completa do projeto
+- [ ] Subir na VPS os binários/manifesto de `.agent/vps/updates/1.62.1/` (`launcher/` + `ArcaneMP 1.16.2`), `Accio.RP.Launcher_0.0.4_x64-setup.exe`, atualizar `accio_settings.launcher_manifest` no Supabase (com `39` resources) e rodar `viccs_accio_hogwartsmp_character_delete_sync_20261201.sql` se o banco da VPS vier do dump `0.4.0`
 - [ ] Corrigir avisos do log da VPS (`hmp-pvp` em `viccs-admin/package.json`, `hmp-loot.json` / job `pippins` e `package-secret` em `server.json`)
+- [x] Atualizar overview/memória e fazer commit + push da branch `main` para `origin` (`VICCS_ACCIO.git`)
 
-## Fase 3 — Sistemas de Gameplay ⏳
+## Fase 3 — Sistemas Iniciais de Gameplay (Entregues `viccs-economy`, `viccs-needs`, `viccs-quests`, `viccs-spells`) 🔄
 
-- [ ] `viccs-spells` (magias customizadas, cooldowns e partículas)
-- [ ] `viccs-inventory` (inventário com slots de varinha e cabos)
-- [ ] `viccs-economy` (sistema econômico de Galeões, Sicles e Knuts)
+- [x] `viccs-economy` (política econômica configurável `server/data/viccs-economy.json`, ajuste inicial de Galeões e sincronia Gringotts ↔ Lojas)
+- [x] `viccs-needs` (fome, sede, energia e bem-estar em `viccs_character_needs` + barra HUD com ícones SVG)
+- [x] `viccs-quests` (Termos de Uso em tela cheia, Carta no inventário, jornada inicial Q1→Q3 no Beco Diagonal/Gringotts, Olivaras cutscene fixa, Chave de Portal → Hogsmeade, vassoura inicial *Aparadora da Lua*, card de recompensa clicável, banners épicos + VFX/SFX oficiais)
+- [x] `viccs-spells` (magias básicas, barra rápida de 5 slots em HUD/atributos `K` e persistência `viccs_character_spells` / `viccs_character_spell_slots`)
+- [x] **Patches Cumulativos `1.62.1.0.0.5b` → `1.62.1.0.0.5k`:** criador de Vestes sem presets + bloqueio de casas/status zero (`viccs-creator-wardrobe.json`), coordenadas reais do Beco Diagonal (`viccs-locations.json`) + botão `Copiar Todas` no F4, Olho Mágico hold-`ALT` mantendo HUD sem prompt duplicado, Mapa `M` liberando `ESC` e ocultando HUD, ícones PNG estilo Hogwarts Legacy para itens/ações HUD, minimapa clareado, spawn automático na última posição de logout (`hmp-spawn`), Editor Visual de HUD (`viccs_hud_layouts` + `Web.focusView(hudView, false)` ao salvar), notificações `hmp-ui` sutis `top-left` com SFX por severidade (`viccs-notifications.json`) e `114/114` testes `node --test` aprovados.
+- [x] **Patches Cumulativos `1.62.1.0.0.5l` → `1.62.1.0.0.5m` (Rework Olivaras HL, Separação Canônica v7 & Staff Test F4):** palco isolado em `interactions.ollivandersStage` (Virtual World `20000+id` + `setVisibleFor` + retorno suave ao ponto de origem), minigame 3 etapas `ui/wand/*` com grade numerada estilo Criador (`01..N` cobrindo todos os `1.034` modelos nativos), câmera calibrada para Horizontal FOV `16:9` (modos `Corpo Inteiro`, `Foco na Varinha` em mão direita, `Erguer Varinha` e cutscene em 2 estágios sem cortar cabeça/axila), persistência separada canônica vs. in-game (`viccs_character_wands` v7 + spawn auto-apply), botão **Testar Varinha** (`admin.quests.testWand`) no Painel F4 e `120/120` testes `node --test` aprovados.
 - [ ] `viccs-combat` (PvP e PvE com duelos formais)
 - [ ] `viccs-classes` (aulas acadêmicas, matérias e pontuação das Casas)
-- [ ] `viccs-quests` (missões dinâmicas e chains)
+- [ ] `viccs-inventory` (inventário expandido além da ponte `hmp-inventory` + `viccs-ui`)
+- [ ] Extrair `.agent/vps/updates/1.62.1.0.0.5m/server.zip` na VPS e validar em jogo Olivaras (`F4 > Testar Varinha` + Quest 2), Editor de HUD e botão **Continuar**
 
 ## Fase 4 — Mundo e Imersão ⏳
 

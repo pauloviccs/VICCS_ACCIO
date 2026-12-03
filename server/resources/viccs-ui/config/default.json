@@ -11,10 +11,19 @@
     "playerBookEnabled": true,
     "disableNativePauseMenu": true,
     "hudEnabled": true,
+    "hideNativeHudGroups": true,
+    "reduceMotion": false,
     "fadeEnabled": true
   },
   "hud": {
-    "pollIntervalMs": 900
+    "pollIntervalMs": 180,
+    "minimapPollMs": 1800,
+    "minimapCaptureSpanCm": 5500,
+    "minimapCaptureHeightCm": 1600,
+    "nativeGroupsToHide": [
+      "*"
+    ],
+    "nativeGroupsKeepVisible": []
   },
   "theme": {
     "defaultHouse": "gryffindor"
@@ -29,8 +38,8 @@
   "eye": {
     "// key": "Tecla fisica exclusiva para a retícula de observação no mundo (padrão: alt).",
     "key": "alt",
-    "// mode": "'toggle' (aperta Alt para ligar/desligar) ou 'hold' (segurar Alt).",
-    "mode": "toggle",
+    "// mode": "'hold' (ativo apenas enquanto segura Alt) ou 'toggle' (aperta Alt para ligar/desligar).",
+    "mode": "hold",
     "// radiusCm": "Raio em centimetros ao redor do jogador para observar alvos válidos (1800 = 18m).",
     "radiusCm": 1800,
     "scanIntervalMs": 140,

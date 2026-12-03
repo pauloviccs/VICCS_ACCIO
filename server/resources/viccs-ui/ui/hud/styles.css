@@ -8,7 +8,7 @@ body {
     position: fixed;
     inset: 0;
     pointer-events: none;
-    transition: opacity 0.25s var(--ease-arcane);
+    transition: opacity 0.28s var(--ease-arcane);
 }
 
 .hud-root.hidden {
@@ -16,23 +16,350 @@ body {
     visibility: hidden;
 }
 
-.hud-vitals {
+.hud-root.reduce-motion,
+.hud-root.reduce-motion * {
+    transition: none !important;
+    animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hud-root,
+    .hud-root * {
+        transition: none !important;
+        animation: none !important;
+    }
+}
+
+@keyframes questPulseGlow {
+    0%, 100% { box-shadow: 0 12px 32px rgba(0, 0, 0, 0.58), inset 0 0 18px rgba(212, 175, 55, 0.06); }
+    50% { box-shadow: 0 12px 34px rgba(0, 0, 0, 0.65), inset 0 0 24px rgba(212, 175, 55, 0.14); }
+}
+
+/* ── Bússola Horizontal MMORPG (Topo Central) ─────────────────── */
+.hud-compass-shell {
     position: fixed;
-    left: 254px;
+    top: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(520px, 44vw);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+}
+
+.hud-compass-viewport {
+    position: relative;
+    width: 100%;
+    height: 36px;
+    background: linear-gradient(90deg, rgba(9, 14, 23, 0.15) 0%, rgba(9, 14, 23, 0.88) 18%, rgba(9, 14, 23, 0.88) 82%, rgba(9, 14, 23, 0.15) 100%);
+    border-top: 1px solid var(--house-border);
+    border-bottom: 1px solid var(--house-border);
+    backdrop-filter: blur(8px);
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 14%, #000 86%, transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0%, #000 14%, #000 86%, transparent 100%);
+}
+
+.hud-compass-ribbon {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    white-space: nowrap;
+    will-change: transform;
+    transition: transform 0.16s linear;
+}
+
+.compass-tick {
+    width: 60px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font-family: var(--font-display);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    color: var(--color-muted);
+}
+
+.compass-tick.cardinal {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--house-accent-bright);
+    text-shadow: 0 0 8px rgba(230, 198, 117, 0.55);
+}
+
+.compass-tick-bar {
+    width: 1px;
+    height: 6px;
+    background: rgba(212, 175, 55, 0.35);
+}
+
+.compass-tick.cardinal .compass-tick-bar {
+    height: 9px;
+    width: 1.5px;
+    background: var(--house-accent-bright);
+}
+
+.hud-compass-center-mark {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 10px;
+    color: #ffe39b;
+    text-shadow: 0 0 8px rgba(255, 227, 155, 0.9);
+    pointer-events: none;
+}
+
+.hud-compass-target-pin {
+    position: absolute;
+    top: 3px;
+    transform: translateX(-50%);
+    transition: left 0.16s linear;
+}
+
+.hud-compass-target-pin.hidden {
+    display: none;
+}
+
+.pin-diamond {
+    display: inline-block;
+    font-size: 12px;
+    color: #6ee2ff;
+    text-shadow: 0 0 10px rgba(110, 226, 255, 0.95);
+}
+
+.hud-compass-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.compass-heading-pill,
+.compass-target-pill {
+    padding: 2px 10px;
+    background: rgba(9, 14, 23, 0.84);
+    border: 1px solid rgba(212, 175, 55, 0.28);
+    font-family: var(--font-display);
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    color: var(--house-accent);
+}
+
+.compass-target-pill {
+    color: #7ee3ff;
+    border-color: rgba(126, 227, 255, 0.38);
+}
+
+.compass-target-pill.hidden {
+    display: none;
+}
+
+/* ── Painel de Quests MMORPG (Lateral Direita — WoW / New World) ── */
+.hud-quest-card {
+    position: fixed;
+    top: 104px;
+    right: 24px;
+    width: 312px;
+    padding: 12px 15px;
+    background: linear-gradient(155deg, rgba(12, 17, 28, 0.88) 0%, rgba(19, 16, 28, 0.84) 100%);
+    border: 1px solid var(--house-border);
+    border-left: 3px solid var(--house-accent-bright);
+    backdrop-filter: blur(12px);
+    animation: questPulseGlow 5s ease-in-out infinite;
+}
+
+.hud-quest-card.hidden {
+    display: none;
+}
+
+.hud-quest-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.hud-quest-seal {
+    width: 32px;
+    height: 32px;
+    object-fit: contain;
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.65));
+}
+
+.hud-quest-eyebrow {
+    font-size: 9.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+    color: var(--house-accent);
+    margin-bottom: 2px;
+}
+
+.hud-quest-title {
+    font-family: var(--font-display);
+    font-size: 14px;
+    color: var(--house-accent-bright);
+    line-height: 1.2;
+}
+
+.hud-quest-divider {
+    margin: 8px 0;
+}
+
+.hud-quest-obj {
+    font-size: 12px;
+    color: #ebe4d5;
+    line-height: 1.4;
+    margin-bottom: 8px;
+}
+
+.hud-quest-steps {
+    list-style: none;
+    display: grid;
+    gap: 4px;
+    margin-bottom: 9px;
+}
+
+.hud-quest-steps li {
+    font-size: 11.5px;
+    color: #cfc8b8;
+    padding-left: 2px;
+}
+
+.hud-quest-steps li.done {
+    color: #84e69a;
+    text-decoration: line-through;
+    opacity: 0.85;
+}
+
+.hud-quest-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    padding-top: 6px;
+    font-size: 10.5px;
+    color: var(--color-muted);
+}
+
+/* ── Minimapa Quadrado + Vitais (Canto Inferior Esquerdo) ─────── */
+.hud-bottom-left {
+    position: fixed;
+    left: 24px;
     bottom: 20px;
+    display: flex;
+    align-items: flex-end;
+    gap: 12px;
+}
+
+.hud-minimap-frame {
+    position: relative;
+    width: 144px;
+    height: 144px;
+    background: radial-gradient(circle at center, rgba(24, 34, 52, 0.94), rgba(14, 20, 32, 0.96));
+    border: 2px solid var(--house-border);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.54), inset 0 0 10px rgba(0, 0, 0, 0.34);
+    overflow: hidden;
+}
+
+.hud-minimap-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: brightness(1.42) contrast(1.1) saturate(1.08);
+    opacity: 1;
+}
+
+.hud-minimap-img.hidden {
+    display: none;
+}
+
+.hud-minimap-radar {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.hud-minimap-player {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 12px;
+    height: 12px;
+    margin: -6px 0 0 -6px;
+    background: #ffe082;
+    border: 1.5px solid #090e17;
+    box-shadow: 0 0 8px rgba(255, 224, 130, 0.8);
+    clip-path: polygon(50% 0%, 100% 100%, 50% 74%, 0% 100%);
+    transition: transform 0.14s linear;
+}
+
+.hud-minimap-target {
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    margin: -4px 0 0 -4px;
+    background: #ffcf5c;
+    border: 1.5px solid #090e17;
+    transform: rotate(45deg);
+    box-shadow: 0 0 8px rgba(255, 207, 92, 0.9);
+    pointer-events: none;
+}
+
+.hud-minimap-target.hidden {
+    display: none;
+}
+
+.hud-minimap-north {
+    position: absolute;
+    top: 4px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: var(--font-display);
+    font-size: 9.5px;
+    font-weight: 700;
+    color: var(--house-accent-bright);
+    text-shadow: 0 1px 4px #000;
+}
+
+.hud-minimap-region {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    padding: 2px 6px;
+    background: rgba(7, 11, 18, 0.84);
+    border-top: 1px solid rgba(212, 175, 55, 0.25);
+    font-size: 9.5px;
+    text-align: center;
+    color: var(--house-accent);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.hud-vitals {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 8px 16px 8px 10px;
-    background: rgba(9, 14, 23, 0.82);
+    padding: 10px 14px;
+    background: rgba(9, 14, 23, 0.86);
     border: 1px solid var(--house-border);
-    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.52);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.56);
     backdrop-filter: blur(12px);
 }
 
 .hud-crest-wrap {
-    width: 36px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
     display: grid;
     place-items: center;
     border: 1px solid var(--hair);
@@ -40,15 +367,15 @@ body {
 }
 
 .hud-crest {
-    width: 28px;
-    height: 28px;
+    width: 30px;
+    height: 30px;
     object-fit: contain;
 }
 
 .hud-bars {
     display: grid;
     gap: 5px;
-    min-width: 170px;
+    min-width: 196px;
 }
 
 .hud-name-line {
@@ -67,37 +394,135 @@ body {
 }
 
 .hud-sub {
-    font-size: 11px;
+    font-size: 10.5px;
     color: var(--color-muted);
 }
 
+.hud-stat-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.hud-needs-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.hud-stat-label {
+    width: 18px;
+    height: 16px;
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+}
+
+.hud-stat-icon {
+    width: 14px;
+    height: 14px;
+    display: block;
+    object-fit: contain;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.78));
+}
+
 .hud-bar-track {
-    width: 100%;
-    height: 5px;
+    flex: 1;
+    height: 6px;
     background: rgba(255, 255, 255, 0.09);
     border: 1px solid var(--hair-soft);
     overflow: hidden;
 }
 
-.hud-bar-track.hidden {
-    display: none;
-}
-
 .hud-bar-fill {
     height: 100%;
     width: 100%;
-    background: linear-gradient(90deg, var(--house-primary), var(--house-accent));
     transition: width 0.25s ease;
 }
 
-.hud-corner-card {
+.hud-bar-fill.health { background: linear-gradient(90deg, #982c2c, #e25353); }
+.hud-bar-fill.mana { background: linear-gradient(90deg, #275e9f, #5ab5ff); }
+.hud-bar-fill.hunger { background: linear-gradient(90deg, #8b5c22, #e4a34c); }
+.hud-bar-fill.thirst { background: linear-gradient(90deg, #227988, #5ed4e8); }
+
+.hud-stat-row.critical .hud-stat-label {
+    color: #ff7a7a;
+}
+
+/* ── Magias (5 Espaços) + Atalhos ──────────────────────────────── */
+.hud-bottom-right {
     position: fixed;
     right: 24px;
-    bottom: 174px;
+    bottom: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+}
+
+.hud-spells-bar {
+    display: flex;
+    gap: 6px;
+}
+
+.hud-spell-slot {
+    position: relative;
+    width: 50px;
+    height: 50px;
+    background: rgba(9, 14, 23, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 3px;
+}
+
+.hud-spell-slot.filled {
+    border-color: var(--house-border);
+}
+
+.hud-spell-slot.active {
+    border-color: #7ee3ff;
+    box-shadow: 0 0 12px rgba(126, 227, 255, 0.45);
+}
+
+.hud-spell-slot.cooldown {
+    opacity: 0.62;
+}
+
+.hud-spell-slot img {
+    width: 28px;
+    height: 28px;
+    object-fit: contain;
+}
+
+.hud-spell-num {
+    position: absolute;
+    top: 2px;
+    left: 4px;
+    font-size: 9px;
+    color: var(--color-muted);
+}
+
+.hud-spell-cost {
+    position: absolute;
+    bottom: 2px;
+    right: 4px;
+    font-size: 8.5px;
+    color: #7bc7ff;
+}
+
+.hud-spell-empty {
+    font-size: 9px;
+    color: rgba(255, 255, 255, 0.25);
+}
+
+.hud-corner-card {
     display: grid;
     gap: 5px;
     padding: 8px 14px;
-    background: rgba(9, 14, 23, 0.78);
+    background: rgba(9, 14, 23, 0.84);
     border: 1px solid var(--hair);
     backdrop-filter: blur(12px);
     text-align: right;
@@ -110,6 +535,21 @@ body {
     gap: 8px;
     font-size: 11.5px;
     color: var(--house-accent);
+}
+
+.hud-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.hud-inline-icon,
+.hud-action-icon {
+    width: 13px;
+    height: 13px;
+    flex: none;
+    object-fit: contain;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.72));
 }
 
 .hud-dot {
@@ -125,10 +565,149 @@ body {
     color: var(--color-muted);
 }
 
+.hud-key-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+/* ── Editor Visual da HUD Personalizada ────────────────────────── */
+body.hud-editor-active {
+    pointer-events: auto;
+    background: rgba(5, 8, 15, 0.34) !important;
+}
+
+.hud-root.editor-mode {
+    pointer-events: auto;
+}
+
+.hud-root.editor-mode [data-hud-widget] {
+    pointer-events: auto;
+    cursor: grab;
+    outline: 1.5px dashed var(--house-accent-bright);
+    outline-offset: 4px;
+    background-color: rgba(12, 18, 30, 0.25);
+    user-select: none;
+}
+
+.hud-root.editor-mode [data-hud-widget].hidden {
+    display: block !important;
+    min-height: 92px;
+    opacity: 0.92;
+}
+
+.hud-root.editor-mode [data-hud-widget].dragging {
+    cursor: grabbing;
+    outline-style: solid;
+    box-shadow: 0 0 22px rgba(234, 214, 166, 0.35);
+    z-index: 60;
+}
+
+.hud-root.editor-mode [data-hud-widget]::after {
+    content: attr(data-widget-label) " · arraste";
+    position: absolute;
+    top: -19px;
+    left: 0;
+    padding: 1px 7px;
+    background: rgba(10, 15, 25, 0.95);
+    border: 1px solid var(--house-border);
+    color: var(--house-accent-bright);
+    font-family: var(--font-display);
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    pointer-events: none;
+    white-space: nowrap;
+}
+
+.hud-editor-bar {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 90;
+    width: min(510px, 92vw);
+    padding: 16px 18px;
+    background: rgba(10, 15, 25, 0.96);
+    border: 1px solid var(--house-border-strong);
+    box-shadow: 0 20px 55px rgba(0, 0, 0, 0.8);
+    display: grid;
+    gap: 12px;
+    pointer-events: auto;
+}
+
+.hud-editor-bar.hidden {
+    display: none !important;
+}
+
+.hud-editor-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.hud-editor-title {
+    font-family: var(--font-display);
+    font-size: 14px;
+    color: var(--house-accent-bright);
+    margin-top: 2px;
+}
+
+.hud-editor-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.hud-editor-field {
+    display: grid;
+    gap: 4px;
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+}
+
+.hud-editor-field.grow {
+    flex: 1 1 200px;
+}
+
+.hud-ed-input {
+    min-height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--hair);
+    background: rgba(15, 23, 38, 0.92);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+}
+
+.hud-ed-input:focus {
+    outline: none;
+    border-color: var(--house-accent-bright);
+}
+
+.hud-editor-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-end;
+}
+
+.hud-editor-actions .btn-primary,
+.hud-editor-actions .btn-secondary,
+.hud-editor-head .btn-secondary {
+    min-height: 34px;
+    padding: 0 13px;
+    font-size: 10px;
+    cursor: pointer;
+}
+
 .keycap {
     display: inline-grid;
     place-items: center;
-    min-width: 24px;
+    min-width: 22px;
     height: 18px;
     padding: 0 5px;
     border: 1px solid var(--house-border);
@@ -138,4 +717,3 @@ body {
     font-size: 9px;
     letter-spacing: 0.08em;
 }
-

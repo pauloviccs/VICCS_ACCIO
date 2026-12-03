@@ -1,0 +1,39 @@
+{
+  "name": "viccs-quests",
+  "version": "1.0.0",
+  "author": "VICCS Team",
+  "description": "VICCS Accio — Termos de Uso, Jornada Inicial (Carta, Materiais, Gringotts), Lojas do Beco Diagonal e Chave de Portal.",
+  "license": "MIT",
+  "mafiahub": {
+    "serverScripts": [
+      "server/main.js"
+    ],
+    "clientScripts": [
+      "client/main.js"
+    ],
+    "files": [
+      "client/main.js",
+      "ui/**/*"
+    ],
+    "exports": [
+      "quests",
+      "status"
+    ],
+    "resourceDependencies": [
+      { "name": "hmp-lib", "version": "0.12.0" },
+      { "name": "hmp-mysql", "version": "0.12.0" },
+      { "name": "hmp-core", "version": "0.12.0" },
+      { "name": "hmp-inventory", "version": "0.12.0" },
+      { "name": "hmp-banking", "version": "0.12.0" },
+      { "name": "hmp-shops", "version": "0.12.0" },
+      { "name": "hmp-interact", "version": "0.12.0" },
+      { "name": "hmp-blips", "version": "0.12.0" },
+      { "name": "viccs-core", "version": "1.0.0" },
+      { "name": "viccs-ui", "version": "1.0.0" },
+      { "name": "viccs-economy", "version": "1.0.0" },
+      { "name": "viccs-needs", "version": "1.0.0" }
+    ],
+    "errorBehavior": "stop",
+    "priority": 60
+  }
+}

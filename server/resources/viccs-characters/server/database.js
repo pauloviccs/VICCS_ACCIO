@@ -101,6 +101,19 @@ function createDatabase({ mysql, logger }) {
                         ON viccs_character_profiles (deleted_at)`,
                 ],
             },
+            {
+                version: 7,
+                name: 'add in-game Ollivanders wand model columns preserving canonical sheet wand',
+                statements: [
+                    `ALTER TABLE viccs_character_wands
+                        ADD COLUMN IF NOT EXISTS ingame_style_id VARCHAR(96) NULL AFTER handle_id,
+                        ADD COLUMN IF NOT EXISTS ingame_wood VARCHAR(64) NULL AFTER ingame_style_id,
+                        ADD COLUMN IF NOT EXISTS ingame_core VARCHAR(80) NULL AFTER ingame_wood,
+                        ADD COLUMN IF NOT EXISTS ingame_length VARCHAR(32) NULL AFTER ingame_core,
+                        ADD COLUMN IF NOT EXISTS ingame_flexibility VARCHAR(48) NULL AFTER ingame_length,
+                        ADD COLUMN IF NOT EXISTS ollivanders_completed_at TIMESTAMP NULL AFTER ingame_flexibility`,
+                ],
+            },
         ]);
 
         migrated = true;
@@ -199,6 +212,54 @@ function createDatabase({ mysql, logger }) {
         );
 
         return await getWand(characterId);
+    }
+
+    async function saveIngameWandModel(characterId, model = {}) {
+        const cid = Number(characterId);
+        if (!Number.isSafeInteger(cid) || cid <= 0) return null;
+        const existing = await getWand(cid);
+        const styleId = model.styleId ? String(model.styleId).trim().slice(0, 96) : (existing?.ingame_style_id || null);
+        const wood = model.wood ? String(model.wood).trim().slice(0, 64) : (existing?.ingame_wood || existing?.wood || 'Carvalho Inglês');
+        const core = model.core ? String(model.core).trim().slice(0, 80) : (existing?.ingame_core || existing?.core || 'Pena de Fênix');
+        const length = model.length ? String(model.length).trim().slice(0, 32) : (existing?.ingame_length || existing?.length || '11 polegadas');
+        const flexibility = model.flexibility ? String(model.flexibility).trim().slice(0, 48) : (existing?.ingame_flexibility || existing?.flexibility || 'Firme');
+        const completedAt = model.markCompleted ? new Date() : (existing?.ollivanders_completed_at || null);
+
+        if (!existing) {
+            await mysql.query(
+                `INSERT INTO viccs_character_wands
+                    (character_id, wood, core, length, flexibility, handle_id, ingame_style_id, ingame_wood, ingame_core, ingame_length, ingame_flexibility, ollivanders_completed_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                [
+                    cid,
+                    wood,
+                    core,
+                    length,
+                    flexibility,
+                    model.fallbackHandleId || 'imperial-brown-gold',
+                    styleId,
+                    wood,
+                    core,
+                    length,
+                    flexibility,
+                    completedAt,
+                ],
+            );
+        } else {
+            await mysql.update(
+                `UPDATE viccs_character_wands
+                 SET ingame_style_id = COALESCE(?, ingame_style_id),
+                     ingame_wood = COALESCE(?, ingame_wood),
+                     ingame_core = COALESCE(?, ingame_core),
+                     ingame_length = COALESCE(?, ingame_length),
+                     ingame_flexibility = COALESCE(?, ingame_flexibility),
+                     ollivanders_completed_at = COALESCE(ollivanders_completed_at, ?)
+                 WHERE character_id = ?`,
+                [styleId, wood, core, length, flexibility, completedAt, cid],
+            );
+        }
+
+        return await getWand(cid);
     }
 
     async function updateSortingResult(characterId, { primaryHouse = null, secondaryHouse = null, hatstall = false } = {}) {
@@ -366,6 +427,7 @@ function createDatabase({ mysql, logger }) {
         listUnreconciledDeletedCharacters,
         upsertProfile,
         upsertWand,
+        saveIngameWandModel,
         updateSortingResult,
         markIntroCompleted,
         updateRobesState,

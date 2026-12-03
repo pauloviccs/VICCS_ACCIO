@@ -1,0 +1,21 @@
+{
+  "$schema": "viccs-config",
+  "$resource": "viccs-needs",
+  "$version": "1.0.0",
+  "$description": "Override de exemplo para viccs-needs (copie para server/data/viccs-needs.json para personalizar).",
+  "featureToggles": {
+    "enabled": true,
+    "manaEnabled": true,
+    "hungerEnabled": true,
+    "thirstEnabled": true,
+    "notifyCritical": true
+  },
+  "vitals": {
+    "maxMana": 100,
+    "manaRegenPerTick": 4,
+    "hungerDecayPerMinute": 1.4,
+    "thirstDecayPerMinute": 1.8,
+    "criticalThreshold": 20
+  }
+}
+

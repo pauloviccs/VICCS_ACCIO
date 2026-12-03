@@ -113,12 +113,21 @@ function renderSheet(vm) {
     document.getElementById('val-backstory').textContent = vm.fullBackstory || vm.backstoryExcerpt || '-';
 
     const wand = vm.wand || {};
+    const ingame = vm.ingameWand || {};
     document.getElementById('wand-wood').textContent = wand.wood || '-';
     document.getElementById('wand-core').textContent = wand.core || '-';
     document.getElementById('wand-length').textContent = wand.length || '-';
     document.getElementById('wand-flex').textContent = wand.flexibility || '-';
     document.getElementById('wand-family').textContent = `${wand.handleFamily || ''} (${wand.colorName || ''})`;
     document.getElementById('wand-handle-title').textContent = wand.handleName || '';
+    const ingameEl = document.getElementById('wand-ingame-model');
+    if (ingameEl) {
+        const stylePart = ingame.styleId || nativeWandState.style || 'Estilo Padrão';
+        const attrPart = ingame.ollivandersCompletedAt
+            ? `${ingame.wood || wand.wood || ''} · ${ingame.core || wand.core || ''}`
+            : 'Aguardando Olivaras';
+        ingameEl.textContent = `${stylePart} (${attrPart})`;
+    }
 
     setActiveTab(vm.initialTab || 'sheet');
     updateWandImage();
@@ -185,6 +194,14 @@ window.addEventListener('viccs:characters:wandApplied', (event) => {
     const res = event.detail || {};
     if (res.ok && res.style) {
         nativeWandState.style = res.style;
+        const ingameEl = document.getElementById('wand-ingame-model');
+        if (ingameEl && currentVm?.ingameWand) {
+            currentVm.ingameWand.styleId = res.style;
+            const attrPart = currentVm.ingameWand.ollivandersCompletedAt
+                ? `${currentVm.ingameWand.wood || currentVm.wand?.wood || ''} · ${currentVm.ingameWand.core || currentVm.wand?.core || ''}`
+                : 'Personalizada';
+            ingameEl.textContent = `${res.style} (${attrPart})`;
+        }
         renderWandStyles();
     }
 });

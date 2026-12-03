@@ -9,6 +9,7 @@
 const defaultConfig = require('../config/default.json');
 const {
     loadLayeredConfig,
+    loadCentralLocations,
     safeImportWith,
     createEraGate,
     createRegistry,
@@ -97,6 +98,12 @@ const configApi = Object.freeze({
     },
 });
 
+const locationsApi = Object.freeze({
+    load(defaults = {}, options = {}) {
+        return loadCentralLocations(defaults, options);
+    },
+});
+
 const eraApi = Object.freeze({
     get: () => eraGate.getState(),
     isAvailable: (entry) => eraGate.isAvailable(entry),
@@ -160,6 +167,7 @@ Exports.register('registry', registryApi);
 Exports.register('era', eraApi);
 Exports.register('audit', auditApi);
 Exports.register('config', configApi);
+Exports.register('locations', locationsApi);
 Exports.register('safeImport', safeImport);
 Exports.register('auth', authApi);
 Exports.register('ecosystem', ecosystemApi);

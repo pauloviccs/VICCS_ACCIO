@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-house-theme="gryffindor">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gringotts — Bolsa de Estudante</title>
+  <link rel="stylesheet" href="fw://resources/viccs-ui/ui/tokens.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="backdrop">
+    <div class="magic-particles" aria-hidden="true">
+      <span class="spark s1"></span>
+      <span class="spark s2"></span>
+      <span class="spark s3"></span>
+      <span class="spark s4"></span>
+    </div>
+
+    <section id="vaultCard" class="vault-card frame" data-frame role="dialog" aria-modal="true" aria-labelledby="gringottsTitle">
+      <header class="vault-header">
+        <img class="vault-seal" src="fw://resources/viccs-ui/ui/assets/seals/ministry-of-magic-seal.png" alt="Selo Oficial de Crédito Bruxo" />
+        <div class="vault-titles">
+          <p class="eyebrow">Banco Bruxo de Gringotts • Beco Diagonal</p>
+          <h1 id="gringottsTitle" class="title">Balcão de Bolsa de Estudante</h1>
+        </div>
+        <img class="vault-seal secondary" src="fw://resources/viccs-ui/ui/assets/seals/hogwarts-crest.png" alt="Brasão de Hogwarts" />
+      </header>
+
+      <div id="vaultDivider" class="divider-slot"></div>
+
+      <p id="statusDesc" class="desc"></p>
+
+      <footer class="vault-footer">
+        <span class="shortcut-hint"><strong>ESC</strong> Fechar</span>
+        <div class="actions">
+          <button id="closeBtn" class="btn-secondary btn-sm" type="button">Fechar</button>
+          <button id="claimBtn" class="btn-primary btn-sm" type="button">Retirar Bolsa &amp; Chave de Portal</button>
+          <button id="portkeyBtn" class="btn-primary btn-sm btn-emerald hidden" type="button">Viajar para Hogsmeade Agora</button>
+        </div>
+      </footer>
+    </section>
+  </main>
+  <script src="fw://resources/viccs-ui/ui/ornaments.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

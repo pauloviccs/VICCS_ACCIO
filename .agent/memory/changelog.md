@@ -1,5 +1,79 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.13 / Pacotes 1.62.1.0.0.5l → 1.62.1.0.0.5m] — 2026-12-03
+
+### Rework Completo do Olivaras (Minigame HL Numerado, Cutscene em 2 Estágios 16:9, Varinha Canônica vs. In-Game & Teste Staff F4)
+- **Palco Isolado & Retorno Suave ([`viccs-locations.json`](server/data/viccs-locations.json), [`viccs-quests/server/`](server/resources/viccs-quests/server/main.js)):**
+  - Configurado palco `interactions.ollivandersStage` (`x: 4196.0, y: 6993.0, z: 189.12`, `yaw: -39.0`) com fade curto, isolamento em `Virtual World` temporário (`20000 + player.id`), ocultamento mútuo de terceiros (`setVisibleFor`) e retorno ao ponto/mapa/`Virtual World` originais.
+- **Minigame CEF Estilo Hogwarts Legacy + Criador Numerado ([`viccs-quests/ui/wand/`](server/resources/viccs-quests/ui/wand/index.html)):**
+  - Interface 3 etapas pré-preenchida pela ficha ministerial (`Modelo 3D`, `Madeira & Medida`, `Núcleo`), migrada na `5m` para grade `.tile-grid` de 5 colunas com botões numerados `01..N` (estilo Criador de Personagem `hmp-characters`), controles `‹ contador ›`, paginação cobrindo os `1.034` estilos nativos sem textos crus `T000 M01`, filtros por **Haste I–VIII** / **Clássicas** e busca por número.
+- **Câmera Calibrada para Horizontal FOV `16:9` & Cutscene em 2 Estágios ([`viccs-quests/client/main.js`](server/resources/viccs-quests/client/main.js)):**
+  - Corrigida altura de alvo baseada no centro real da cápsula (`pz`) e FOV horizontal `16:9`: modo `Corpo Inteiro` (`fov: 58`, `dist: 225`, `targetZOffset: 16`), modo `Foco na Varinha` mirando diretamente a mão direita e haste (`targetForwardCm: 18`, `targetRightCm: 20`, `targetZOffset: -12`, `dist: 98`, `fov: 48`), além do botão `✦ Erguer Varinha`.
+  - Cutscene em 2 momentos (`Momento 1`: plano médio peito/rosto/varinha `fov: 56 -> 54`, `dist: 180 -> 164`; `Momento 2`: push-in heroico de baixo para cima `camZOffset: 10`, `targetZOffset: 34`, `dist: 160`, `fov: 55` preservando cabeça, braço e aura azul-dourada `VFX_NS_Accio_AOE` / `VFX_NS_Lumos_LensFlare_Muzzle` + `COM_38_Chest_Appearing_Stinger`) com legendas diegéticas sutis de `Gerbold Olivaras` e skip por `[ESC]`.
+- **Separação Canônica vs. In-Game & Gatilho Staff F4 ([`viccs-characters`](server/resources/viccs-characters/server/database.js), [`viccs-admin`](server/resources/viccs-admin/server/main.js)):**
+  - Adicionada migration `version: 7` em `viccs_character_wands` (`ingame_style_id`, `ingame_wood`, `ingame_core`, `ingame_length`, `ingame_flexibility`, `ollivanders_completed_at` via `saveIngameWandModel`), preservando os campos canônicos do site intactos e reaplicando `ingame_style_id` no spawn. Total: `31` migrations no MariaDB (`14` VICCS + `17` HMP).
+  - Adicionada permissão `'admin.quests.testWand'` e botão auditado **Testar Varinha** (com opção **Pular minigame**) na aba Poderes do Painel F4 (`viccs-admin`).
+- **Governança de Releases & Verificação:**
+  - Registrada a Regra 11 em [`.agent/global-rules/rules.md`](.agent/global-rules/rules.md) (`1.62.1.0.0.5l` → `1.62.1.0.0.5m` em `.agent/vps/updates/`), atualizados overview, memória e READMEs, excluídos binários/ZIPs de `.agent/vps/updates/` do Git no [`.gitignore`](.gitignore) e validados **`120/120` testes aprovados** em `node --test server/resources/viccs-*/test/*.test.js` (`0` falhas, `0` pulados).
+
+---
+
+## [0.4.12] — 2026-12-03
+
+### Sincronização Completa de Overview, Memória, Contexto & READMEs (Pós-`1.62.1.0.0.5k`)
+- **Auditoria & Alinhamento do Cortex (`.agent/`):**
+  - Atualizados [`.agent/overview/PROJECT_STATUS.md`](.agent/overview/PROJECT_STATUS.md), [`.agent/memory/active_task.md`](.agent/memory/active_task.md), [`.agent/memory/todos.md`](.agent/memory/todos.md), [`.agent/context/stack.md`](.agent/context/stack.md), [`.agent/context/database_schema.md`](.agent/context/database_schema.md) e [`.agent/implementation-plans/master-plan.md`](.agent/implementation-plans/master-plan.md) refletindo exatamente `39` resources ativos (`30` `hmp-*` + `9` `viccs-*`), `48` tabelas (`37` HMP + `11` VICCS) em `30` migrations (`17` HMP + `13` VICCS), Fase 3 em andamento (`viccs-economy`, `viccs-needs`, `viccs-quests`, `viccs-spells` entregues) e os utilitários `scripts/ManifestTray.ps1` + `scripts/IniciarTray.vbs`.
+- **READMEs Alinhados (`README.md`, `server/README.md`, `launcher/README.md`):**
+  - Corrigidas divergências residuais de contagem em [`server/README.md`](server/README.md) (de `38` para `39` resources incluindo `viccs-economy`; `48` tabelas e `30` migrations em runtime) e [`launcher/README.md`](launcher/README.md) (de `5 viccs-*` para `9 viccs-*` = `39` resources + referência a `ManifestTray.ps1`), além de inclusão de `scripts/ManifestTray.ps1` e `scripts/IniciarTray.vbs` em [`README.md`](README.md).
+- **Verificação:** `114/114` testes aprovados em `node --test server/resources/viccs-*/test/*.test.js` (`0` falhas, `0` pulados).
+
+---
+
+## [0.4.11 / Pacotes 1.62.1.0.0.5b → 1.62.1.0.0.5k] — 2026-12-03
+
+### Jornada Inicial, Vestes Sem Presets, Economias, Ícones HL, HUD Customizável & Correções Críticas
+- **Novos Resources & Bancos (`viccs-economy`, `viccs-needs`, `viccs-quests`, `viccs-spells`, `viccs_hud_layouts`):**
+  - Servidor expandido para **`39` resources ativos** (`30` `hmp-*` + `9` `viccs-*`) e **`48` tabelas** no MariaDB (`37` HMP + `11` VICCS criadas via `MySQL.migrate`, incluindo `viccs_character_needs`, `viccs_character_terms`, `viccs_character_quests`, `viccs_character_spells`, `viccs_character_spell_slots` e `viccs_hud_layouts`).
+  - Centralizadas configurações editáveis em [`server/data/`](server/data/): `viccs-economy.json`, `viccs-creator-wardrobe.json`, `viccs-locations.json` (Beco Diagonal & Gringotts) e `viccs-notifications.json` (+ `.example.json`).
+- **Patches `5b`–`5i` (UX, Mapa, Minimapa, Vestes, Spawn, Ícones HL & Recompensas):**
+  - Criador de personagem expandido com etapa **Vestes** modular por peças sem presets, bloqueio de vestes das Casas/professores e bônus zero; backdrop e spawn alinhados ao Beco Diagonal; auto-spawn na última posição exata de logout (`hmp-spawn` sem seletor + gravação imediata no `playerDisconnect`).
+  - Substituídos textos `VID/MAN/FOM/SED` e atalhos da HUD por ícones SVG; gerados ícones `256x256` PNG no padrão Hogwarts Legacy em `viccs-ui/ui/assets/hl/items/` (`apprentice-wand`, `pewter-cauldron`, `school-robe`, `spellbook-y1`, `portkey-hogsmeade`, `pumpkin-juice`, `cornish-pasty`, `cauldron-cake`, `spring-water-flask`, `galleons`, `item-generic`); minimapa clareado com compensação adaptativa noturna; HUD oculta durante Mapa Mundial `M` sem travar `ESC`; Olho Mágico alterado para modo hold-`ALT` discreto sem esconder HUD nem duplicar prompt de interação; botão `Copiar Todas` na aba Coords do painel `F4`.
+  - Adicionado Editor Visual de HUD arrastável (`ESC > Sistema`) salvando em até `5` slots nomeados no MariaDB e entrega automática da vassoura *Aparadora da Lua* (`native:broommoontrimmer`, `140 G`) na chegada à Estação de Hogsmeade.
+- **Patches `5j`–`5k` (Olivaras Cutscene Fixa, Banners Épicos + VFX/SFX, Notificações Sutis, Focus HUD & Botão Continuar):**
+  - **Notificações & Feedback de Quest (`viccs-notifications.json`, `hmp-ui/dist/*`, `viccs-quests`):** toasts `hmp-ui` reposicionados para `top: 20px; left: 24px` (`310 px`, `opacity: 0.84`), correção da fila antes do `ready` e SFX Wwise por severidade (`inform`, `success`, `warning`, `error`); criados banners épicos centralizados (`viccs-quests/ui/banner/*`) e gatilhos de Niagara VFX (`Fx.spawn`) + Wwise SFX na aceitação, progresso de materiais, conclusões e Chave de Portal.
+  - **Correções Críticas pós-`logs/17` (`ArcaneMPClient.dll` `1.16.2`):** corrigida cutscene do Olivaras em [`viccs-quests/client/main.js`](server/resources/viccs-quests/client/main.js) para **câmera fixa interna** validada via `World.lineTrace(..., { channel: 'camera', ignoreSelf: true })` + `Camera.activate` e liberação garantida via `Camera.restore({ duration: 0.28, curve: 'easeInOut' })` + fallback sem argumentos (objetos `CameraTransition` no lugar de números soltos); corrigido travamento ao salvar Editor de HUD (`viccs-ui/client/main.js` chamando `Web.focusView(hudView, false)` + fechando editor em `hud:layout:save`); corrigido botão **Continuar** em `viccs-quests/ui/reward/*` (`Web.focusView(rewardView, true)` + lease temporário).
+- **Verificação:** `114/114` testes aprovados em `node --test`, `node --check` sem erros e pacote cumulativo [`.agent/vps/updates/1.62.1.0.0.5k/server.zip`](.agent/vps/updates/1.62.1.0.0.5k/server.zip) (`322` arquivos, `12.621.323` bytes, `0` divergências SHA-256 contra o `server/` local).
+
+---
+
+## [0.4.10] — 2026-12-02
+
+### Atualização do Runtime para ArcaneMP `v1.16.2` (`Framework 44.2.0`) & Pacote VPS `1.62.1`
+- **Análise dos Patch Notes (`v1.16.0` – `v1.16.2`):**
+  - Verificados binários atualizados: `server/ArcaneMPServer.exe` (`19.418.112` bytes, `FW 44.2.0`), `client/ArcaneMPLauncher.exe` (`6.665.216` bytes, `1.16.2`) e `client/ArcaneMPClient.dll` (`45.277.184` bytes, `1.16.2`).
+  - Identificada *breaking change* da `v1.16.0` (`World.suppressLoot` e `World.lootSuppressed` removidos em favor de `worldLootRequest`) afetando [`server/data/hmp-loot.json`](server/data/hmp-loot.json); ajustado `suppressGameLoot.chests` e `suppressGameLoot.pouches` para `false` evitando erro de startup em `hmp-loot`. Confirmado zero uso de chamadas debug antigas (`Blips._setHud`, etc.) nos resources `viccs-*`.
+- **Empacotamento & Manifestos (`launcher/` + `scripts/`):**
+  - Gerado pacote limpo `launcher/dist-assets/client/arcanemp-client-1.16.2.zip` (`405.698.456` bytes, SHA-256 `b006f474a5bd63d332b9df7fdfeac5e377e0689b0c8e676279a0647883bf69b4`), excluindo caches locais e `ArcaneMP_launcher.json`.
+  - Atualizados [`launcher/manifest.example.json`](launcher/manifest.example.json), [`launcher/manifest.json`](launcher/manifest.json) (via `npm --prefix launcher run manifest`) e o seed de [`scripts/migration_accio_rp.sql`](scripts/migration_accio_rp.sql) com os novos hashes SHA-256 e tamanhos exatos de `1.16.2` / `44.2.0`.
+- **Staging VPS (`.agent/vps/updates/1.62.1/`):**
+  - Preparada hierarquia pronta para copiar e colar na VPS contendo `server/` (`ArcaneMPServer.exe`, `crashpad_handler.exe`, `libnode.dll`, `data/hmp-loot.json`), `launcher/` (`manifest.json`, `dist-assets/client/arcanemp-client-1.16.2.zip`) e [`INSTRUCOES_DEPLOY_VPS_1_62_1.md`](.agent/vps/updates/1.62.1/INSTRUCOES_DEPLOY_VPS_1_62_1.md).
+- **Documentação & Contexto (`dev-progress/`):**
+  - Criados guias práticos em `.agent/dev-progress/`: `CONTEXTO_COMPLETO_DO_PROJETO.md`, `GUIA_EDICAO_E_CRIACAO_DE_MAPAS.md` e `GUIA_ATUALIZACAO_ARCANEMP_E_VPS.md`, além da sincronização de `README.md`, `launcher/README.md`, `server/README.md`, `stack.md`, `database_schema.md`, `PROJECT_STATUS.md`, `active_task.md` e `todos.md`.
+
+---
+
+## [0.4.9] — 2026-12-02
+
+### Sincronização Completa de Overview, Memória, Contexto & READMEs
+- **Alinhamento do Cortex `.agent/`:**
+  - Atualizados [`.agent/context/stack.md`](.agent/context/stack.md) (`ArcaneMP 1.16.1 / FW 44.1.6`, `73` testes `viccs-*`, `Accio.RP.Launcher_0.0.4_x64-setup.exe`), [`.agent/context/database_schema.md`](.agent/context/database_schema.md) (`LONGTEXT v2` em `character_backstory`, índice `idx_character_applications_deleted_at` e `launcher_manifest` `v0.0.4.a` / `1.16.1`) e [`.agent/implementation-plans/master-plan.md`](.agent/implementation-plans/master-plan.md) (`viccs_character_profiles` v6, `73/73` testes e entrega do Launcher `v0.0.4.a`).
+  - Atualizados [`.agent/overview/PROJECT_STATUS.md`](.agent/overview/PROJECT_STATUS.md), [`.agent/memory/active_task.md`](.agent/memory/active_task.md) e [`.agent/memory/todos.md`](.agent/memory/todos.md) incluindo pendência explícita de `git push` para `origin/main` (`4caa095`+).
+- **READMEs Atualizados:**
+  - Sincronizados [`README.md`](README.md), [`launcher/README.md`](launcher/README.md) (de `v0.0.1.a`/GitHub Releases para `v0.0.4.a`/CDN VPS `27080` + logs diagnósticos + filtro estrito de fichas aprovadas) e [`server/README.md`](server/README.md) (`ArcaneMP 1.16.1`, `26` migrations em runtime e script incremental `viccs_accio_hogwartsmp_character_delete_sync_20261201.sql`).
+- **Verificação:** `73/73` testes passando em `node --test server/resources/viccs-*/test/*.test.js`, `9/9` testes passando em `cargo test` (`launcher/src-tauri`) e `tsc --noEmit` limpo (`exit 0`) em `website/` e `launcher/`.
+
+---
+
 ## [0.4.8] / [Launcher 0.0.4.a] — 2026-12-01
 
 ### Sincronização Bidirecional de Exclusão de Personagens, ArcaneMP `1.16.1` & Accio RP Launcher `v0.0.4.a`

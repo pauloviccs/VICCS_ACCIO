@@ -1,0 +1,71 @@
+{
+  "$schema": "viccs-config",
+  "$resource": "viccs-economy",
+  "$version": "1.0.0",
+  "$description": "Valores centrais realistas da economia bruxa (Galeões), comunicados entre quests, lojas, necessidades, trabalhos e banco.",
+  "featureToggles": {
+    "enabled": true,
+    "debugMode": false,
+    "auditHighValueCredits": true,
+    "enforceMintGuardrails": true,
+    "registerTreasuryOrganization": true,
+    "registerBookPage": true
+  },
+  "currency": {
+    "id": "galleons",
+    "label": "Galeão",
+    "pluralLabel": "Galeões",
+    "symbol": "G",
+    "subunits": {
+      "sicklesPerGalleon": 17,
+      "knutsPerSickle": 29
+    }
+  },
+  "quests": {
+    "q1InstructionsStipendGalleons": 40,
+    "q3GringottsBagGalleons": 35
+  },
+  "items": {
+    "diagon_apprentice_wand": { "buyPrice": 12, "sellPrice": 4 },
+    "diagon_pewter_cauldron": { "buyPrice": 8, "sellPrice": 3 },
+    "diagon_spellbook_y1": { "buyPrice": 6, "sellPrice": 2 },
+    "diagon_school_robes": { "buyPrice": 9, "sellPrice": 3 },
+    "spring_water_flask": { "buyPrice": 1, "sellPrice": 0 },
+    "cauldron_cake": { "buyPrice": 2, "sellPrice": 1 },
+    "pumpkin_juice": { "buyPrice": 2, "sellPrice": 1 },
+    "chocolate_frog": { "buyPrice": 3, "sellPrice": 1 },
+    "cornish_pasty": { "buyPrice": 3, "sellPrice": 1 },
+    "butterbeer": { "buyPrice": 4, "sellPrice": 1 },
+    "native:horklump_juice": { "buyPrice": 2, "sellPrice": 1 },
+    "native:wiggenweld_potion": { "buyPrice": 8, "sellPrice": 3 },
+    "native:edurus_potion": { "buyPrice": 14, "sellPrice": 5 },
+    "native:broommoontrimmer": { "buyPrice": 140, "sellPrice": 45 },
+    "native:broomyewweaver": { "buyPrice": 140, "sellPrice": 45 },
+    "native:broomwindwisp": { "buyPrice": 140, "sellPrice": 45 },
+    "native:broomemberdash": { "buyPrice": 140, "sellPrice": 45 },
+    "native:broomlicketyswift": { "buyPrice": 210, "sellPrice": 70 },
+    "native:broombrightspark": { "buyPrice": 290, "sellPrice": 95 },
+    "native:broomnightdancer": { "buyPrice": 290, "sellPrice": 95 },
+    "native:broomwildfire": { "buyPrice": 290, "sellPrice": 95 },
+    "native:broomsilverarrow": { "buyPrice": 650, "sellPrice": 220 }
+  },
+  "salaries": {
+    "student_stipend": 8,
+    "shop_apprentice": 14,
+    "prefect": 18,
+    "auror_trainee": 22,
+    "shop_keeper": 26,
+    "healer": 30,
+    "professor": 38
+  },
+  "fiscal": {
+    "treasuryOrgId": "treasury",
+    "treasuryLabel": "Tesouro Ministerial (Gringotts)",
+    "commercialTaxPercent": 4,
+    "transferFeePercent": 2,
+    "transferFeeMinAmount": 50,
+    "dailySystemMintCapPerChar": 120,
+    "suspiciousCreditThreshold": 150
+  }
+}
+

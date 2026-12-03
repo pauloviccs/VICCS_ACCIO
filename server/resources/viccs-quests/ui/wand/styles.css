@@ -1,0 +1,683 @@
+html,
+body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    background: transparent !important;
+    overflow: hidden;
+    user-select: none;
+}
+
+.hidden {
+    display: none !important;
+}
+
+/* ── MINIGAME LATERAL ESQUERDO (DEIXA PERSONAGEM 3D LIVRE À DIREITA) ───────── */
+.wand-stage {
+    position: fixed;
+    inset: 0;
+    padding: 24px;
+    display: flex;
+    align-items: stretch;
+    justify-content: flex-start;
+    background: linear-gradient(90deg, rgba(6, 9, 16, 0.72) 0%, rgba(6, 9, 16, 0.36) 44%, rgba(6, 9, 16, 0.04) 68%, transparent 100%);
+}
+
+.wand-panel {
+    width: min(510px, 45vw);
+    height: 100%;
+    max-height: calc(100vh - 48px);
+    padding: 20px 22px 18px;
+    display: flex;
+    flex-direction: column;
+    background: rgba(10, 15, 25, 0.92);
+    border: 1px solid var(--house-border-strong);
+    box-shadow:
+        0 28px 75px rgba(0, 0, 0, 0.78),
+        0 0 36px var(--house-glow);
+    animation: magicPanelIn 0.32s var(--ease-sheet) forwards;
+}
+
+.wand-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.wand-title-block {
+    min-width: 0;
+}
+
+.live-dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--house-accent-secondary);
+    box-shadow: 0 0 8px var(--house-accent-secondary);
+    margin-right: 6px;
+    vertical-align: middle;
+}
+
+.wand-title {
+    font-size: 24px;
+    line-height: 1.15;
+    margin-top: 2px;
+}
+
+.canonical-badge {
+    margin-top: 6px;
+    display: inline-block;
+    padding: 3px 10px;
+    border: 1px solid var(--hair);
+    background: rgba(13, 20, 34, 0.85);
+    color: var(--color-muted);
+    font-size: 11px;
+    letter-spacing: 0.04em;
+}
+
+#wand-divider {
+    margin: 12px 0;
+}
+
+/* ── STEPPER 3 ETAPAS ESTILO HL ────────────────────────────────────────────── */
+.step-nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.step-btn {
+    min-height: 44px;
+    padding: 6px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 1px solid var(--hair-soft);
+    background: rgba(13, 20, 34, 0.78);
+    color: var(--color-muted);
+    font-family: var(--font-display);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: border-color 0.2s var(--ease-arcane), color 0.2s var(--ease-arcane), background-color 0.2s var(--ease-arcane);
+}
+
+.step-orb {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 1px solid var(--hair);
+    display: grid;
+    place-items: center;
+    font-size: 10px;
+    color: var(--house-accent);
+    flex: none;
+}
+
+.step-btn.active,
+.step-btn:hover {
+    color: var(--house-accent-bright);
+    border-color: var(--house-border-strong);
+    background: rgba(201, 176, 122, 0.14);
+}
+
+.step-btn.active .step-orb {
+    background: var(--house-accent-secondary);
+    border-color: var(--house-accent-secondary);
+    color: #141008;
+    font-weight: 700;
+}
+
+/* ── CONTEÚDO DAS ETAPAS ───────────────────────────────────────────────────── */
+.step-panel {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.section-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.section-head h2 {
+    font-family: var(--font-display);
+    font-size: 16px;
+    color: var(--house-accent);
+    letter-spacing: 0.04em;
+    margin-bottom: 2px;
+}
+
+.section-head p {
+    font-size: 12px;
+    color: var(--color-muted);
+    line-height: 1.45;
+}
+
+.active-pill {
+    padding: 4px 10px;
+    border: 1px solid var(--house-border);
+    background: rgba(9, 14, 23, 0.9);
+    color: var(--house-accent-bright);
+    font-size: 11px;
+    max-width: 170px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: none;
+}
+
+.arcane-input {
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 12px;
+    border: 1px solid var(--hair);
+    background: rgba(9, 14, 23, 0.9);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 13px;
+}
+
+.arcane-input:focus {
+    outline: none;
+    border-color: var(--house-accent-secondary);
+}
+
+.style-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.chip-btn {
+    min-height: 30px;
+    padding: 4px 10px;
+    border: 1px solid var(--hair-soft);
+    background: rgba(13, 20, 34, 0.8);
+    color: var(--color-muted);
+    font-size: 11px;
+    cursor: pointer;
+    transition: border-color 0.18s, color 0.18s, background-color 0.18s;
+}
+
+.chip-btn.active,
+.chip-btn:hover {
+    border-color: var(--house-accent-secondary);
+    color: var(--house-accent-bright);
+    background: rgba(201, 176, 122, 0.16);
+}
+
+/* ── GRADE NUMERADA ESTILO CRIADOR DE PERSONAGEM (.tile-grid / .tile-btn) ──── */
+.cas-card {
+    padding: 12px 14px;
+    border: 1px solid var(--hair);
+    background: rgba(13, 20, 34, 0.82);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.cas-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.cas-card-title {
+    font-family: var(--font-display);
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--house-accent);
+}
+
+.cas-card-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--color-muted);
+}
+
+.mini-nav-btn {
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0 6px;
+    border: 1px solid var(--hair);
+    background: rgba(9, 14, 23, 0.88);
+    color: var(--color-ink);
+    font-family: var(--font-display);
+    font-size: 14px;
+    line-height: 1;
+    display: inline-grid;
+    place-items: center;
+    cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.mini-nav-btn:hover {
+    border-color: var(--house-accent-secondary);
+    color: var(--house-accent-bright);
+    background: rgba(201, 176, 122, 0.16);
+}
+
+.tile-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+    max-height: 248px;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+
+.tile-btn {
+    min-height: 36px;
+    border: 1px solid var(--hair);
+    background: rgba(8, 13, 22, 0.86);
+    color: var(--color-muted);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.tile-btn:hover {
+    border-color: var(--house-border-strong);
+    color: var(--color-ink);
+}
+
+.tile-btn.is-active {
+    border-color: var(--house-accent-secondary);
+    background: rgba(201, 176, 122, 0.22);
+    color: var(--house-accent-bright);
+    box-shadow: 0 0 10px rgba(201, 176, 122, 0.24);
+    font-weight: 700;
+}
+
+.tile-swatch-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    flex: none;
+}
+
+.tile-pager {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 6px;
+    border-top: 1px solid var(--hair-soft);
+    font-size: 11px;
+    color: var(--color-muted);
+}
+
+/* ── SELETORES DE MADEIRA / MEDIDA / FLEXIBILIDADE ─────────────────────────── */
+.selector-card {
+    padding: 12px 14px;
+    border: 1px solid var(--hair-soft);
+    background: rgba(13, 20, 34, 0.82);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.selector-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.selector-head span {
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-subtle);
+}
+
+.selector-value {
+    font-family: var(--font-display);
+    font-size: 15px;
+    color: var(--house-accent-bright);
+}
+
+.selector-track {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.arrow-btn {
+    min-width: 44px;
+    min-height: 44px;
+    border: 1px solid var(--hair);
+    background: rgba(9, 14, 23, 0.9);
+    color: var(--house-accent);
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+    flex: none;
+    transition: border-color 0.18s, background-color 0.18s;
+}
+
+.arrow-btn:hover {
+    border-color: var(--house-accent-secondary);
+    background: rgba(201, 176, 122, 0.16);
+}
+
+.track-dots {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 0 4px;
+    position: relative;
+}
+
+.track-dots::before {
+    content: "";
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    top: 50%;
+    height: 1px;
+    background: var(--hair);
+    z-index: 0;
+}
+
+.track-dot {
+    position: relative;
+    z-index: 1;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 1px solid var(--hair);
+    background: #0a0f19;
+    cursor: pointer;
+    padding: 0;
+    transition: transform 0.18s, background-color 0.18s, border-color 0.18s;
+}
+
+.track-dot.active {
+    width: 14px;
+    height: 14px;
+    border-color: var(--house-accent-secondary);
+    background: var(--house-accent-secondary);
+    box-shadow: 0 0 10px var(--house-accent-secondary);
+}
+
+.track-dot.canonical {
+    border-color: #7cc4ff;
+}
+
+/* ── CARTAS DE NÚCLEO (ESTILO HL) ──────────────────────────────────────────── */
+.core-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.core-card {
+    position: relative;
+    padding: 14px 10px 12px;
+    border: 1px solid var(--hair);
+    background:
+        radial-gradient(circle at 50% 24%, rgba(201, 176, 122, 0.16), transparent 64%),
+        linear-gradient(175deg, rgba(16, 24, 42, 0.94), rgba(9, 14, 23, 0.98));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 10px;
+    cursor: pointer;
+    transition: transform 0.2s var(--ease-arcane), border-color 0.2s, box-shadow 0.2s;
+}
+
+.core-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--house-border-strong);
+}
+
+.core-card.is-active {
+    border-color: var(--house-accent-secondary);
+    box-shadow:
+        0 0 22px rgba(201, 176, 122, 0.26),
+        inset 0 0 18px rgba(201, 176, 122, 0.12);
+}
+
+.core-sigil {
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    border: 1px solid var(--house-border);
+    background: rgba(9, 14, 23, 0.85);
+    display: grid;
+    place-items: center;
+}
+
+.core-sigil svg {
+    width: 34px;
+    height: 34px;
+    stroke: var(--house-accent-secondary);
+    fill: none;
+    stroke-width: 1.5;
+}
+
+.core-card-title {
+    font-family: var(--font-display);
+    font-size: 12px;
+    line-height: 1.25;
+    color: var(--color-ink);
+}
+
+.core-card-tag {
+    font-size: 10px;
+    color: var(--color-subtle);
+}
+
+.core-rare-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.rare-label {
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-subtle);
+}
+
+.core-desc-box {
+    padding: 12px 14px;
+    border: 1px solid var(--hair-soft);
+    background: rgba(13, 20, 34, 0.82);
+    font-family: var(--font-crimson);
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--color-muted);
+}
+
+/* ── RODAPÉ & CONTROLES DE CÂMERA 3D ───────────────────────────────────────── */
+.wand-footer {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--hair-soft);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.summary-col {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.summary-col strong {
+    font-family: var(--font-display);
+    font-size: 13px;
+    color: var(--house-accent-bright);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.summary-col span {
+    font-size: 11px;
+    color: var(--color-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.footer-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+}
+
+.btn-compact {
+    min-height: 44px;
+    padding: 0 18px;
+    font-size: 11px;
+}
+
+.btn-xs {
+    min-height: 32px;
+    padding: 0 12px;
+    font-size: 10px;
+}
+
+.camera-hud-bar {
+    position: fixed;
+    right: 32px;
+    bottom: 28px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.cam-pill {
+    min-height: 40px;
+    padding: 0 14px;
+    border: 1px solid var(--house-border);
+    background: rgba(10, 15, 25, 0.86);
+    color: var(--house-accent);
+    font-family: var(--font-display);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: border-color 0.2s, background-color 0.2s;
+}
+
+.cam-pill:hover,
+.cam-pill.active {
+    border-color: var(--house-accent-secondary);
+    background: rgba(201, 176, 122, 0.18);
+    color: var(--house-accent-bright);
+}
+
+/* ── LEGENDAS DIEGÉTICAS ESTILO HOGWARTS LEGACY (SEM CAIXA PESADA) ─────────── */
+.cutscene-overlay {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 0 36px 46px;
+}
+
+.cutscene-subtitle {
+    max-width: min(760px, 88vw);
+    text-align: center;
+    font-family: var(--font-crimson);
+    font-size: clamp(18px, 2vw, 22px);
+    line-height: 1.4;
+    color: #f4efe3;
+    text-shadow:
+        0 2px 6px rgba(0, 0, 0, 0.96),
+        0 0 18px rgba(0, 0, 0, 0.9);
+    animation: subtitleFadeIn 0.35s var(--ease-arcane) both;
+}
+
+.subtitle-speaker {
+    color: #e6c67c;
+    font-weight: 700;
+    margin-right: 6px;
+}
+
+.cutscene-skip-hint {
+    position: fixed;
+    right: 26px;
+    bottom: 20px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    background: rgba(9, 14, 23, 0.64);
+    border: 1px solid rgba(201, 176, 122, 0.25);
+    color: rgba(236, 231, 218, 0.78);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.kbd-inline {
+    padding: 1px 6px;
+    border: 1px solid var(--hair);
+    background: rgba(9, 14, 23, 0.9);
+    color: var(--house-accent);
+    font-family: var(--font-mono);
+    font-size: 10px;
+}
+
+@keyframes subtitleFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .wand-panel,
+    .cutscene-subtitle {
+        animation: none !important;
+    }
+}
+

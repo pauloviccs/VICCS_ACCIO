@@ -1,17 +1,17 @@
 # 🏰 VICCS Accio — Hogwarts Legacy Roleplay Server
 
-> Servidor de Roleplay MMO-RPG ambientado no universo de Hogwarts Legacy nos anos 2000 (pós-Batalha de Hogwarts, sob a diretoria de Aurelian Vale Diggory), rodando sobre o framework [ArcaneMP](https://arcane.mp/) (`1.16.1`) + **HMP Foundations (`v0.12.0`)**, expandido pelos módulos autorais **`viccs-*`** e integrado à plataforma web de pré-registro em **React + Supabase + Discord**.
+> Servidor de Roleplay MMO-RPG ambientado no universo de Hogwarts Legacy nos anos 2000 (pós-Batalha de Hogwarts, sob a diretoria de Aurelian Vale Diggory), rodando sobre o framework [ArcaneMP](https://arcane.mp/) (`1.16.2`) + **HMP Foundations (`v0.12.0`)**, expandido pelos módulos autorais **`viccs-*`** e integrado à plataforma web de pré-registro em **React + Supabase + Discord**.
 
 ---
 
 ## ⚡ Status Atual do Projeto
 
-* **🚀 Accio RP Launcher (`launcher/` — `v0.0.4.a`):** Cliente desktop instalável em **Tauri v2 + Rust + React 19 + Tailwind v4** com Splash Screen dinâmica mostrando a versão atual, login unificado via Discord (`issue_server_join_ticket`), conexão 1-clique sem digitar IP, lista de personagens filtrada **apenas para fichas aprovadas e não deletadas** (`Realtime` + foco + pós-jogo + polling `20s`), verificação SHA-256 de 64 caracteres para o runtime **ArcaneMP `1.16.1`** e mods CurseForge (`#1520949` em `Documents/Hogwarts Legacy/Mods/87986` + `library.json`) direto pela **VPS (`45.146.81.41:27080`)**, manifesto espelhado no Supabase (`accio_settings.launcher_manifest`), auto-updater e logs diagnósticos (`9/9` testes Rust em `cargo test` + instalador NSIS Windows x64 `Accio.RP.Launcher_0.0.4_x64-setup.exe`).
+* **🚀 Accio RP Launcher (`launcher/` — `v0.0.4.a`):** Cliente desktop instalável em **Tauri v2 + Rust + React 19 + Tailwind v4** com Splash Screen dinâmica mostrando a versão atual, login unificado via Discord (`issue_server_join_ticket`), conexão 1-clique sem digitar IP, lista de personagens filtrada **apenas para fichas aprovadas e não deletadas** (`Realtime` + foco + pós-jogo + polling `20s`), verificação SHA-256 de 64 caracteres para o runtime **ArcaneMP `1.16.2` (`FW 44.2.0`)** e mods CurseForge (`#1520949` em `Documents/Hogwarts Legacy/Mods/87986` + `library.json`) direto pela **VPS (`45.146.81.41:27080`)**, manifesto espelhado no Supabase (`accio_settings.launcher_manifest`), auto-updater e logs diagnósticos (`9/9` testes Rust em `cargo test` + `tsc --noEmit` limpo + instalador NSIS Windows x64 `Accio.RP.Launcher_0.0.4_x64-setup.exe`).
 * **🌐 Plataforma Web (`website/`):** Sincronizada com [`accio_rp_website.git`](https://github.com/pauloviccs/accio_rp_website.git) (subtree `4f1703d`), com 16 componentes React responsivos, Three.js, PDF, áudio, Realtime, exclusão de personagens no modal do jogador (`ValidationModal`) e Painel Ministerial (`AdminPanelModal`), resolução dinâmica de Casa e webhooks temáticos via [`website/src/config/webhooks.json`](website/src/config/webhooks.json).
-* **🧙 Servidor de Jogo (`server/` — Fase 2 Ativa):** Operacional em `27016` com **35 resources JS** (30 módulos **HMP Foundations v0.12.0** `hmp-*` + 5 resources autorais **`viccs-core`**, **`viccs-ui`**, **`viccs-characters`**, **`viccs-sorting`**, **`viccs-admin`**), mod CurseForge `#1520949` (`"mods": ["1520949"]` em [`server/server.json`](server/server.json)), controles imersivos (`Alt` Olho Mágico / `Esc` Livro do Jogador / `F10` Toggle Global de Menu Nativo / `F4` Painel Staff com **56 localidades** de teleporte), HUD diegético mínimo, sincronização bidirecional de vínculo e **exclusão de personagens** (`hmp:character:deleted` ↔ Supabase ↔ Launcher ↔ Site), Chapéu Seletor com câmera cinemática e **`73/73` testes passando** em `node --test`.
+* **🧙 Servidor de Jogo (`server/` — `39` Resources Ativos):** Operacional em `27016` com **`39` resources JS** (`30` módulos **HMP Foundations v0.12.0** `hmp-*` + **`9` resources autorais**: `viccs-core`, `viccs-ui`, `viccs-characters`, `viccs-sorting`, `viccs-admin`, `viccs-economy`, `viccs-needs`, `viccs-quests`, `viccs-spells`), mod CurseForge `#1520949` (`"mods": ["1520949"]` em [`server/server.json`](server/server.json)), configs centralizadas em [`server/data/`](server/data/) (`viccs-locations.json`, `viccs-creator-wardrobe.json`, `viccs-economy.json`, `viccs-notifications.json`), controles imersivos (Olho Mágico por `Alt` segurado / `Esc` Livro + Editor Visual de HUD / `M` Mapa / `K` Magias / `I` Inventário / `F10` Menu Nativo / `F4` Painel Staff), jornada inicial Beco Diagonal → Olivaras (minigame numerado 3D + cutscene em 2 estágios) → Gringotts → Hogsmeade, banners épicos + VFX/SFX oficiais e **`120/120` testes aprovados** em `node --test` (guia VPS atual em [`.agent/vps/updates/1.62.1.0.0.5m/`](.agent/vps/updates/1.62.1.0.0.5m/INSTRUCOES_DEPLOY_VPS_1_62_1_0_0_5m.md)).
 * **🔔 Webhooks Temáticos & Sincronia Supabase ↔ Servidor:** 4 canais Discord configuráveis (**Pendente** e **Reprovado** no Ministério da Magia, **Aprovado** no Expresso de Hogwarts e resultado in-game do **Chapéu Seletor**) com deduplicação atômica no Supabase (`claim_application_webhook_dispatch`), polling automático e comando ministerial `/fichastatus`.
-* **🎨 Identidade Visual Unificada, CAC Dual-Wing CAS & 3D Ao Vivo (`AvatarPreview`):** Criador de personagem 3D em estilo CAS 3 etapas (`hmp-characters/dist/creator.html`) com isolamento por Virtual World e teleporte diurno, seleção Hero Star responsiva (`720p`/`1080p`), WebViews CEF unificadas (`viccs-ui` Livro Portrait/HUD/Inventário Tarkov + Equipamento 3D `hmp.inventory.ui/v1` com 8 ícones PNG locais, `viccs-characters` Ficha 3D/Oficina Ollivanders rolável, `viccs-sorting`, `hmp-spawn`, `hmp-emotes` e `hmp-business`) usando `tokens.css`, `ornaments.js`, `avatar-hole.js` com máscara sólida anti-vazamento (`allowStageOverflow`) e temas reativos por Casa em Português Brasileiro.
-* **🗄️ Persistência Local, Nuvem & Migração VPS:** MariaDB (`hogwartsmp`, 37 tabelas HMP + 5 tabelas `viccs_*` criadas via `MySQL.migrate`) sincronizado com o PostgreSQL do Supabase (`ACCIO_Rp`), gerenciado por **`Accio_Server_Manager.bat`**, com dump geral em [`viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql) e incremental de exclusão em [`viccs_accio_hogwartsmp_character_delete_sync_20261201.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_character_delete_sync_20261201.sql).
+* **🎨 Identidade Visual, Criador Modular & Ícones Hogwarts Legacy (`AvatarPreview`):** Criador de personagem 3D CAS com etapa **Vestes** modular peça a peça sem presets e bloqueio configurável (`viccs-creator-wardrobe.json`), backdrop isolado no Beco Diagonal, spawn automático na última posição exata de logout (`hmp-spawn`), HUD customizável arrastável por slots salvos no banco (`ESC > Sistema`), minimapa clareado com ganho adaptativo, toasts sutis no canto superior esquerdo (`hmp-ui`) e WebViews CEF unificadas com ícones PNG `256x256` no padrão Hogwarts Legacy (`tokens.css`, `ornaments.js`, `avatar-hole.js` e temas `[data-house-theme]` em PT-BR).
+* **🗄️ Persistência Local, Nuvem & Migração VPS:** MariaDB (`hogwartsmp`, **`37` tabelas HMP + `11` tabelas `viccs_*` = `48` tabelas** em **`31` migrations** via `MySQL.migrate`) sincronizado com o PostgreSQL do Supabase (`ACCIO_Rp`), gerenciado por **`Accio_Server_Manager.bat`**, com dump geral em [`viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql) e incremental de exclusão em [`viccs_accio_hogwartsmp_character_delete_sync_20261201.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_character_delete_sync_20261201.sql).
 
 ---
 
@@ -27,17 +27,20 @@
 
 ---
 
-## 🧱 Resources Autorais VICCS (Fase 2 Ativa + Roadmap)
+## 🧱 Resources Autorais VICCS (`9` Ativos + Roadmap)
 
 | Resource | Status | Responsabilidade |
 | :--- | :--- | :--- |
 | **`viccs-core`** | 🟢 **Implementado (v1.0.0)** | Identidade, `EraGate`, auditoria (`viccs_audit`), `safeImport`, `ticketBridge`, snapshot do Livro do Jogador (`getPlayerBookSnapshot`), análise de vestes e **Ponte Universal (`ecosystemBridge.js`)**. |
-| **`viccs-ui`** | 🟢 **Implementado (v1.0.0)** | Design System compartilhado (`tokens.css`, `ornaments.js`, `avatar-hole.js`, emblemas, varinhas), HUD minimalista, Pergaminho, Fade, **Olho Mágico (`Alt`)**, **Livro do Jogador (`Esc`)** com Diamond Cards, Inventário Tarkov + Equipamento 3D (`hmp.inventory.ui/v1`) e **Toggle Global `F10`** do Menu Nativo. |
-| **`viccs-characters`** | 🟢 **Implementado (v1.0.0)** | Perfis e varinhas (`viccs_character_profiles` v6 com rastreio de exclusão, `viccs_character_wands`), vínculo por código `ACCIO-*`, uniforme inicial/Casa via `gear.equip`, sincronia bidirecional Supabase ↔ MariaDB (criação, status e exclusão), webhooks e comando `/fichastatus`. |
+| **`viccs-ui`** | 🟢 **Implementado (v1.0.0)** | Design System compartilhado (`tokens.css`, `ornaments.js`, `avatar-hole.js`, ícones HL PNG/SVG), HUD minimalista + **Editor Visual por Slots (`viccs_hud_layouts`)**, Pergaminho, Fade, **Olho Mágico (`Alt` hold)**, **Livro do Jogador (`Esc`)**, ocultamento de HUD no Mapa (`M`), Inventário 3D e **Toggle `F10`**. |
+| **`viccs-characters`** | 🟢 **Implementado (v1.0.0)** | Perfis e varinhas (`viccs_character_profiles` v6 com rastreio de exclusão, `viccs_character_wands` v7 separando varinha canônica vs. modelo in-game), etapa **Vestes** modular configurável (`viccs-creator-wardrobe.json`), vínculo por código `ACCIO-*`, sincronia bidirecional Supabase ↔ MariaDB, webhooks e comando `/fichastatus`. |
 | **`viccs-sorting`** | 🟢 **Implementado (v1.0.0)** | Teleporte ao Salão Principal (`FT_HW_GreatHall`), Chapéu Seletor (`viccs_sorting_sessions` v2, 12 dilemas, Hatstall `< 1.6`), opção canônica mantendo preferência do portal (`AWAITING_CHOICE`) e sync bidirecional com `hmp-houses`. |
-| **`viccs-admin`** | 🟢 **Implementado (v1.0.0)** | Painel para Admins e Moderadores (`F4`, `/painel`, Livro do Jogador) com God Powers, NoClip 3D, Wall Lines, Coords + cópia, Teleport To/Me/Coords/Waypoint, aba **Teleportes** com **56 localidades especiais/isoladas** (`/tpworld`: Azkaban, Beco Diagonal `#1520949`, Gringotes, Sala Precisa, Provas e retorno a Hogwarts), Inspec e Reviver (`<id|all>`). |
-| `viccs-spells`, `viccs-inventory`, `viccs-combat` | ⏳ **Fase 3 (Planejado)** | Feitiços customizados além do pack base, slots/inventário expandido, maestria gradual, cooldowns e duelos. |
-| `viccs-classes`, `viccs-housecup`, `viccs-economy`, `viccs-quests` | ⏳ **Fases 3–4 (Planejado)** | Aulas acadêmicas, Taça das Casas, Galeões/Sicles/Knuts e missões narrativas. |
+| **`viccs-admin`** | 🟢 **Implementado (v1.0.0)** | Painel para Admins e Moderadores (`F4`, `/painel`, Livro do Jogador) com God Powers, NoClip 3D, Wall Lines, Coords + **Copiar Todas** e presets Beco Diagonal, Teleport To/Me/Coords/Waypoint, aba **Teleportes** com **56 localidades especiais/isoladas** (`/tpworld`), botão **Testar Varinha**, Inspec e Reviver (`<id | all>`). |
+| **`viccs-economy`** | 🟢 **Implementado (v1.0.0)** | Política econômica central (`viccs-economy.json`), ajuste realista de Galeões iniciais e sincronia em tempo real Gringotts ↔ Lojas. |
+| **`viccs-needs`** | 🟢 **Implementado (v1.0.0)** | Vitais de fome, sede, energia e bem-estar persistidos (`viccs_character_needs`), consumo e atualização com ícones na HUD. |
+| **`viccs-quests`** | 🟢 **Implementado (v1.0.0)** | Termos de Uso em tela cheia (`viccs_character_terms`), Carta de instruções, jornada inicial Q1→Q3 (palco isolado no Olivaras + minigame numerado HL `ui/wand` + cutscene 2 estágios `16:9` + Gringotts + Chave de Portal → Hogsmeade + vassoura *Aparadora da Lua*), card de recompensa clicável, banners épicos + VFX/SFX configurados em `viccs-notifications.json`. |
+| **`viccs-spells`** | 🟢 **Implementado (v1.0.0)** | Magias iniciais, barra rápida de 5 slots em HUD/atributos (`K`) e persistência (`viccs_character_spells`, `viccs_character_spell_slots`). |
+| `viccs-inventory`, `viccs-classes`, `viccs-combat` | ⏳ **Fase 3+ (Planejado)** | Expansão de inventário além da ponte `hmp-inventory`, aulas acadêmicas, Taça das Casas e duelos avançados. |
 | `viccs-world`, `viccs-npc`, `viccs-beasts`, `viccs-housing`, `viccs-crafting`, `viccs-social` | ⏳ **Fases 4–5 (Planejado)** | Clima/estações, NPCs, criaturas, habitações, poções/herbologia, social e expansão anti-cheat no `viccs-admin`. |
 
 ---
@@ -67,11 +70,11 @@ A pasta [`website/`](website/) contém a aplicação oficial em **React 19 + Vit
 │                      VICCS ACCIO HL SERVER                           │
 ├───────────────────────┬──────────────────────────┬───────────────────┤
 │  Plataforma Web       │  Accio RP Launcher       │  Servidor de Jogo │
-│  React 19 + Vite 6    │  Tauri v2 + Rust + React │  ArcaneMP 1.16.1  │
-│  Three.js + Tailwind  │  Sync Mods + Auto-Update │  35 Resources JS  │
+│  React 19 + Vite 6    │  Tauri v2 + Rust + React │  ArcaneMP 1.16.2  │
+│  Three.js + Tailwind  │  Sync Mods + Auto-Update │  39 Resources JS  │
 ├───────────────────────┴──────────────────────────┼───────────────────┤
 │  Supabase Cloud (ACCIO_Rp)                       │  MariaDB (Jogo)   │
-│  PostgreSQL + Auth + Storage + Realtime          │  42 tabelas       │
+│  PostgreSQL + Auth + Storage + Realtime          │  48 tabelas       │
 │  + launcher_manifest + server_join_tickets       │  via hmp-mysql    │
 └──────────────────────────────────────────────────┴───────────────────┘
 ```
@@ -83,10 +86,10 @@ A pasta [`website/`](website/) contém a aplicação oficial em **React 19 + Vit
 ```text
 VICCS_Accio_HL_Server/
 ├── .agent/              # Cortex do Projeto (Contexto, Memória, Diretrizes, Planos e Skills)
-├── client/              # (Local / .gitignore) Launcher base e cliente ArcaneMP 1.16.1
+├── client/              # (Local / .gitignore) Launcher base e cliente ArcaneMP 1.16.2
 ├── launcher/            # Accio RP Launcher v0.0.4.a (Tauri v2 + Rust + React 19 + NSIS)
-├── scripts/             # Scripts SQL (migration_accio_rp.sql) e CDN VPS 27080 (manifest-server.mjs)
-├── server/              # Servidor ArcaneMP 1.16.1 + 30 hmp-* + 5 viccs-* + Accio_Server_Manager.bat
+├── scripts/             # Scripts SQL (migration_accio_rp.sql), CDN VPS 27080 (manifest-server.mjs) e bandeja (ManifestTray.ps1 / IniciarTray.vbs)
+├── server/              # Servidor ArcaneMP 1.16.2 + 30 hmp-* + 9 viccs-* + Accio_Server_Manager.bat
 ├── supabase/            # (Reservado) Configurações locais da CLI do Supabase
 └── website/             # Plataforma Web de Pré-Registro e Admissão (React + Vite + Three.js)
 ```

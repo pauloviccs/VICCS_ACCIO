@@ -15,6 +15,7 @@
         "autoApplyOnSorting": true,
         "restoreOnCharacterLoaded": true,
         "outfitItemId": "Outfit_001_Basic",
+        "unaffiliatedOutfitItemId": "Outfit_003_Basic",
         "backItemId": "Back_001_Basic"
     },
     "supabase": {

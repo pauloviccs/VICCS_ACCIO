@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-house-theme="gryffindor">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VICCS Accio — Recompensa de Missão</title>
+    <link rel="stylesheet" href="../../../viccs-ui/ui/tokens.css" />
+    <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+    <div id="reward-stage" class="reward-stage hidden" aria-live="polite">
+        <canvas id="reward-particles" class="reward-particles" width="900" height="460"></canvas>
+
+        <article id="reward-card" class="reward-card frame" data-frame>
+            <div class="reward-aurora" aria-hidden="true"></div>
+            <header class="reward-header">
+                <img class="reward-seal" src="fw://resources/viccs-ui/ui/assets/hl/icons/main-quest.png" alt="" />
+                <div class="reward-titles">
+                    <p class="eyebrow" id="reward-eyebrow">Recompensa de Jornada</p>
+                    <h2 class="title reward-title" id="reward-title">Missão Concluída!</h2>
+                    <p class="reward-subtitle" id="reward-subtitle"></p>
+                </div>
+            </header>
+
+            <div id="reward-divider"></div>
+
+            <div class="reward-items-grid" id="reward-items-grid"></div>
+
+            <footer class="reward-footer">
+                <div class="reward-timer-track">
+                    <div id="reward-timer-fill" class="reward-timer-fill"></div>
+                </div>
+                <button type="button" id="reward-dismiss-btn" class="btn-secondary btn-sm">Continuar</button>
+            </footer>
+        </article>
+    </div>
+
+    <script src="../../../viccs-ui/ui/ornaments.js"></script>
+    <script src="./app.js"></script>
+</body>
+</html>
+

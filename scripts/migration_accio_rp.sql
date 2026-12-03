@@ -896,20 +896,20 @@ VALUES (
     }
   },
   "clientRuntime": {
-    "arcanempVersion": "1.16.1",
-    "frameworkVersion": "44.1.6",
-    "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.16.1.zip",
-    "archiveSha256": "6cff8bb2b6a0588e7f0c9568a22c910adfc7fb8642bce0c8644d7037954aa7d8",
+    "arcanempVersion": "1.16.2",
+    "frameworkVersion": "44.2.0",
+    "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.16.2.zip",
+    "archiveSha256": "b006f474a5bd63d332b9df7fdfeac5e377e0689b0c8e676279a0647883bf69b4",
     "requiredFiles": [
       {
         "path": "ArcaneMPLauncher.exe",
-        "sha256": "32f163afc39e2f4272d9655a2dc2a066105af4fd3dc1f8676b1f01496230b2cf",
-        "size": 6596608
+        "sha256": "b97c88044c7181c7b106a154c1d89a3c7809b691b24ed0f5dc8426f7b6e88408",
+        "size": 6665216
       },
       {
         "path": "ArcaneMPClient.dll",
-        "sha256": "02998e5c72c2ecb755fcbd42497c7f597078487a43739dca13d73bf8a7403ae5",
-        "size": 45288960
+        "sha256": "4a5fa356daa2f3dc125f8373c822aa195b150bb4071270af6566e1214b985d03",
+        "size": 45277184
       },
       {
         "path": "files/paks/RemoteAvatar_P.pak",
@@ -945,8 +945,8 @@ VALUES (
   ],
   "customPaks": [],
   "resources": {
-    "serverVersion": "0.4.5",
-    "count": 35,
+    "serverVersion": "0.5.0",
+    "count": 38,
     "items": [
       { "name": "hmp-activities", "version": "0.12.0", "kind": "hmp" },
       { "name": "hmp-admin", "version": "0.12.0", "kind": "hmp" },
@@ -981,7 +981,10 @@ VALUES (
       { "name": "viccs-admin", "version": "1.0.0", "kind": "viccs" },
       { "name": "viccs-characters", "version": "1.0.0", "kind": "viccs" },
       { "name": "viccs-core", "version": "1.0.0", "kind": "viccs" },
+      { "name": "viccs-needs", "version": "1.0.0", "kind": "viccs" },
+      { "name": "viccs-quests", "version": "1.0.0", "kind": "viccs" },
       { "name": "viccs-sorting", "version": "1.0.0", "kind": "viccs" },
+      { "name": "viccs-spells", "version": "1.0.0", "kind": "viccs" },
       { "name": "viccs-ui", "version": "1.0.0", "kind": "viccs" }
     ]
   }

@@ -66,5 +66,5 @@ Mapeia o tempo real do servidor para o **calendário escolar canônico** via `ti
   * `viccs:clock:dayChanged` `{ canonDate, weekday, term, timestamp }`
   * `viccs:clock:termChanged` `{ term, academicYear, timestamp }`
   * `viccs:clock:holidayStarted` `{ holidayId, name, timestamp }`
-* **Integração ArcaneMP `1.15.1`:** sincronizar horário/clima/decorações por cima de `hmp-world` (`environment`) e trens por `hmp-express` (`train`), mantendo todas as escalas de tempo ajustáveis em `config/`.
+* **Integração ArcaneMP `1.16.2`:** sincronizar horário/clima/decorações por cima de `hmp-world` (`environment`) e trens por `hmp-express` (`train`), mantendo todas as escalas de tempo ajustáveis em `config/`.
 

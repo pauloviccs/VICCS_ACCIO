@@ -1,0 +1,156 @@
+body {
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+}
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(234, 214, 166, 0.14) 0%, rgba(7, 9, 15, 0.85) 62%, rgba(4, 6, 11, 0.94) 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  animation: backdropFadeIn 0.35s var(--ease-arcane) both;
+}
+
+.magic-particles {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.spark {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff8dc 0%, #ffc34f 50%, transparent 100%);
+  box-shadow: 0 0 12px rgba(255, 195, 79, 0.78);
+  opacity: 0;
+  animation: sparkFloat 6s ease-in-out infinite;
+}
+
+.s1 { left: 22%; bottom: 18%; animation-delay: 0s; }
+.s2 { left: 38%; bottom: 12%; animation-delay: 1.4s; width: 4px; height: 4px; }
+.s3 { left: 66%; bottom: 20%; animation-delay: 0.7s; }
+.s4 { left: 78%; bottom: 14%; animation-delay: 2.1s; width: 4px; height: 4px; }
+
+.vault-card {
+  position: relative;
+  z-index: 1;
+  width: min(620px, 92vw);
+  background:
+    radial-gradient(ellipse at top right, rgba(255, 195, 79, 0.13), transparent 58%),
+    linear-gradient(165deg, rgba(16, 21, 33, 0.97) 0%, rgba(9, 13, 22, 0.98) 100%);
+  padding: 28px 30px 24px;
+  box-shadow:
+    0 28px 72px rgba(0, 0, 0, 0.78),
+    inset 0 0 34px rgba(201, 176, 122, 0.08);
+  animation: magicPanelIn 0.4s var(--ease-sheet) both;
+}
+
+.vault-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.vault-seal {
+  width: 54px;
+  height: 54px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 4px 12px rgba(234, 214, 166, 0.34));
+}
+
+.vault-seal.secondary {
+  width: 48px;
+  height: 48px;
+  opacity: 0.85;
+}
+
+.vault-titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.vault-titles h1 {
+  font-size: clamp(19px, 2.2vw, 24px);
+}
+
+.divider-slot {
+  margin: 14px 0 16px;
+  display: flex;
+  justify-content: center;
+}
+
+.divider-slot .divider {
+  width: min(290px, 68%);
+}
+
+.desc {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--color-ink);
+  opacity: 0.93;
+  background: rgba(9, 13, 21, 0.65);
+  border: 1px solid var(--hair);
+  padding: 16px 18px;
+  margin-bottom: 20px;
+}
+
+.vault-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.shortcut-hint {
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.shortcut-hint strong {
+  font-family: var(--font-display);
+  color: var(--color-gold-bright);
+  font-size: 11px;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.btn-sm {
+  min-height: 40px;
+  padding: 0 18px;
+  font-size: 11.5px;
+}
+
+.btn-emerald {
+  background: linear-gradient(#99dfc0, #469b75 55%, #24684a);
+  color: #071910;
+}
+
+.hidden {
+  display: none !important;
+}
+
+@keyframes backdropFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes sparkFloat {
+  0% { transform: translateY(0) scale(0.8); opacity: 0; }
+  30% { opacity: 0.85; }
+  100% { transform: translateY(-110px) scale(0.35); opacity: 0; }
+}

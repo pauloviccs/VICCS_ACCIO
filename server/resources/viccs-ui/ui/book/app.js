@@ -13,7 +13,9 @@ const missingEl = document.getElementById('page-missing');
 const hubViewEl = document.getElementById('hub-grid-view');
 const diamondGridEl = document.getElementById('diamond-grid');
 const detailViewEl = document.getElementById('detail-page-view');
+const clausesEl = document.getElementById('page-clauses');
 const statsEl = document.getElementById('page-stats');
+const hudLayoutsEl = document.getElementById('page-hud-layouts');
 const standingsEl = document.getElementById('page-standings');
 const tagsEl = document.getElementById('page-tags');
 const actionsEl = document.getElementById('page-actions');
@@ -382,7 +384,7 @@ function renderActivePage() {
         badgeEl.classList.add('hidden');
     }
 
-    statusEl.textContent = String(page.statusText || '');
+    statusEl.textContent = String(page.statusText ?? page.body ?? '');
 
     if (page.missingRequirement) {
         missingEl.textContent = String(page.missingRequirement);
@@ -391,7 +393,116 @@ function renderActivePage() {
         missingEl.classList.add('hidden');
     }
 
-    statsEl.replaceChildren(...(page.stats || []).map(createStatCard));
+    if (clausesEl) {
+        const clauses = Array.isArray(page.clauses) ? page.clauses : [];
+        if (clauses.length > 0) {
+            const cTitle = document.createElement('div');
+            cTitle.className = 'clauses-box-title';
+            cTitle.textContent = String(page.clausesTitle || 'Diretrizes & Cláusulas Obrigatórias');
+            const cList = document.createElement('ul');
+            cList.className = 'clauses-list';
+            for (const clause of clauses) {
+                const li = document.createElement('li');
+                li.textContent = String(clause);
+                cList.appendChild(li);
+            }
+            clausesEl.replaceChildren(cTitle, cList);
+            clausesEl.classList.remove('hidden');
+        } else {
+            clausesEl.classList.add('hidden');
+            clausesEl.replaceChildren();
+        }
+    }
+
+    const statItems = Array.isArray(page.stats) ? page.stats : (Array.isArray(page.highlights) ? page.highlights : []);
+    statsEl.replaceChildren(...statItems.map(createStatCard));
+
+    if (hudLayoutsEl) {
+        const hl = page.hudLayouts;
+        if (hl && Number(hl.maxSlots) > 0) {
+            const header = document.createElement('div');
+            header.className = 'hud-layouts-head';
+            const hTitle = document.createElement('div');
+            hTitle.className = 'hud-layouts-title';
+            hTitle.textContent = 'Interfaces & HUDs Personalizadas (Salvas no Banco)';
+            const resetBtn = document.createElement('button');
+            resetBtn.type = 'button';
+            resetBtn.className = 'btn-secondary btn-sm';
+            resetBtn.textContent = 'Usar Padrão';
+            resetBtn.addEventListener('click', () => {
+                send('action', { action: 'hud-slot-reset', slotIndex: 0 });
+            });
+            header.append(hTitle, resetBtn);
+
+            const list = document.createElement('div');
+            list.className = 'hud-slots-list';
+            const savedMap = new Map((Array.isArray(hl.slots) ? hl.slots : []).map((s) => [Number(s.slotIndex), s]));
+            const maxSlots = Math.max(1, Math.min(8, Number(hl.maxSlots) || 5));
+
+            for (let i = 1; i <= maxSlots; i += 1) {
+                const slot = savedMap.get(i) || null;
+                const isActive = slot && (Number(hl.activeSlotIndex) === i || slot.isActive);
+                const row = document.createElement('div');
+                row.className = `hud-slot-row${isActive ? ' is-active' : ''}`;
+
+                const meta = document.createElement('div');
+                meta.className = 'hud-slot-meta';
+                const num = document.createElement('span');
+                num.className = 'hud-slot-num';
+                num.textContent = isActive ? `SLOT ${i} · ATIVO` : `SLOT ${i}`;
+                meta.appendChild(num);
+
+                const btns = document.createElement('div');
+                btns.className = 'hud-slot-btns';
+
+                if (slot) {
+                    const input = document.createElement('input');
+                    input.type = 'text';
+                    input.maxLength = 40;
+                    input.className = 'hud-slot-input';
+                    input.value = slot.slotName || `Slot ${i}`;
+                    input.setAttribute('aria-label', `Nome do Slot ${i}`);
+                    meta.appendChild(input);
+
+                    const renameBtn = document.createElement('button');
+                    renameBtn.type = 'button';
+                    renameBtn.className = 'btn-secondary';
+                    renameBtn.textContent = 'Renomear';
+                    renameBtn.addEventListener('click', () => {
+                        send('action', {
+                            action: 'hud-slot-rename',
+                            slotIndex: i,
+                            slotName: input.value.trim() || `Slot ${i}`,
+                        });
+                    });
+
+                    const loadBtn = document.createElement('button');
+                    loadBtn.type = 'button';
+                    loadBtn.className = isActive ? 'btn-secondary' : 'btn-primary';
+                    loadBtn.textContent = isActive ? 'Aplicado' : 'Carregar';
+                    loadBtn.addEventListener('click', () => {
+                        send('action', { action: 'hud-slot-load', slotIndex: i });
+                    });
+
+                    btns.append(renameBtn, loadBtn);
+                } else {
+                    const empty = document.createElement('span');
+                    empty.className = 'hud-slot-empty';
+                    empty.textContent = 'Slot vazio — configure e salve no Editor Visual';
+                    meta.appendChild(empty);
+                }
+
+                row.append(meta, btns);
+                list.appendChild(row);
+            }
+
+            hudLayoutsEl.replaceChildren(header, list);
+            hudLayoutsEl.classList.remove('hidden');
+        } else {
+            hudLayoutsEl.classList.add('hidden');
+            hudLayoutsEl.replaceChildren();
+        }
+    }
 
     if (Array.isArray(page.standings) && page.standings.length > 0) {
         const heading = document.createElement('div');
@@ -432,10 +543,17 @@ function renderActivePage() {
     const actionNodes = (page.actions || []).map((act) => {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = `${act.kind === 'primary' ? 'btn-primary' : 'btn-secondary'} btn-action`;
+        const isPrimary = act.kind === 'primary' || act.tone === 'primary';
+        btn.className = `${isPrimary ? 'btn-primary' : 'btn-secondary'} btn-action`;
         btn.textContent = String(act.label || 'Abrir');
         if (act.hint) btn.title = String(act.hint);
-        btn.addEventListener('click', () => triggerPageAction(act));
+        btn.addEventListener('click', () => {
+            if (act.action && !act.providerId && !act.serviceTarget && !act.openTab) {
+                send('action', { action: act.action });
+                return;
+            }
+            triggerPageAction(act);
+        });
         return btn;
     });
     actionsEl.replaceChildren(...actionNodes);
@@ -508,6 +626,11 @@ window.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
         event.preventDefault();
         closeBook(true);
+        return;
+    }
+
+    const activeTag = String(document.activeElement?.tagName || '').toUpperCase();
+    if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') {
         return;
     }
 

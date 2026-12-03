@@ -40,7 +40,12 @@ Todo elemento visual e fluxo de jogador (WebView CEF, HUD, sobreposição ou pá
   - **`Alt` — Olho Mágico (Mundo):** ativa mira/retículo discreto no centro da tela para observar/identificar alvos e interações válidas no mundo (`Disponível`/`Indisponível`/`Bloqueado`) e confirmar/cancelar sem abrir menu geral.
   - **`Esc` — Livro do Jogador (Sistemas Pessoais):** porta de entrada única dos sistemas do personagem (ficha, casa/vestes, varinha, aulas, evolução, magias e serviços HMP/VICCS), com estado atual, próxima ação e requisitos. Nunca abrir sobre outro modal ativo; fechar sempre libera `Hmp.input.controls`.
 - **Perguntas Obrigatórias (Fases 2–6):** nenhum sistema de jogador é considerado especificado/concluído sem definir o que o jogador vê/faz, resposta e conclusão, cancelamento/recuperação de falha, persistência autoritativa, ponto real de integração HMP/ArcaneMP e preservação do front-end.
-- **Identidade Visual & Assets:** continuidade exata com `website/` e ArcaneMP (`#090e17`, `#c9b07a`, `[data-house-theme]`, molduras `.frame` + `.frame-corner`, botões chanfrados `--bevel`, tipografia `Marcellus`/`Cinzel` + `Source Sans 3` + `Crimson Pro`), fontes locais e animações `--ease-arcane`.
+- **Identidade Visual & Assets:** continuidade exata com `website/` e ArcaneMP (`#090e17`, `#c9b07a`, `[data-house-theme]`, molduras `.frame` + `.frame-corner`, botões chanfrados `--bevel`, tipografia `Marcellus`/`Cinzel` + `Source Sans 3` + `Crimson Pro`), fontes locais, animações `--ease-arcane` e ícones/VFX/SFX oficiais de *Hogwarts Legacy* (`resources/viccs-ui/ui/assets/hl/`, `/Game/VFX/...`, Wwise events).
+- **Contrato Estrito do Runtime Cliente (`ArcaneMPClient.dll` `1.16.2`):**
+  - Nunca assumir global `Input` no V8 cliente (inexistente no runtime — sempre checar `typeof Input !== 'undefined'`); usar `Hmp.input.controls.acquire(...)` + `Web.focusView(viewId, true/false)`.
+  - Views visíveis que recebem `Web.focusView(id, true)` (ex.: HUD editor ou modais sem `hideView`) DEVEM chamar explicitamente `Web.focusView(id, false)` ao fechar, caso contrário o CEF mantém teclado e mouse presos.
+  - `Camera.activate(view, transition)` e `Camera.restore(transition)` exigem objeto `CameraTransition` (`{ duration, curve }`) ou chamada sem argumentos em `Camera.restore()` — nunca passar número solto; `Camera.orbit` aceita apenas `{ radius, height, speed }`. Cutscenes internas devem validar obstáculo com `World.lineTrace(..., { channel: 'camera', ignoreSelf: true })`.
+- **Configs Centralizadas Obrigatórias (`server/data/`):** spawn/teleport (`viccs-locations.json`), vestes iniciais do criador (`viccs-creator-wardrobe.json`), economia (`viccs-economy.json`), notificações/VFX/SFX (`viccs-notifications.json`), todos sincronizados com `.example.json`.
 
 ### 7. Logs Obrigatórios
 Todo resource loga com prefixo `[viccs-{nome}]`.
@@ -62,6 +67,12 @@ Falhas silenciosas são proibidas — sempre log o erro.
 Cada funcionalidade é um resource independente.
 Dependencies declaradas no package.json.
 Remoção de um resource NÃO deve quebrar o servidor — apenas desabilitar a feature.
+
+### 11. Empacotamento & Versionamento de Releases para a VPS (`.agent/vps/updates`)
+Sempre que uma nova compilação/entrega de servidor for concluída:
+- Crie a nova pasta cumulativa em `.agent/vps/updates/<versao>` seguindo a sequência alfabética atual (`1.62.1.0.0.5a` → `...` → `1.62.1.0.0.5z`, incrementando o sufixo numérico após `z`, ex.: `1.62.1.0.0.6a`).
+- Copie para `.agent/vps/updates/<versao>/server/` os arquivos seguros necessários à VPS (`data/` públicos/`.example.json` + os resources ativos em `resources/`, excluindo `node_modules` e credenciais sensíveis como `hmp-mysql.json`, `hmp-webhooks.json`, `viccs-characters.json`).
+- Gere `server.zip` na pasta da versão (com raiz `server/` e `0` divergências de SHA-256) e o respectivo arquivo `INSTRUCOES_DEPLOY_VPS_<versao>.md` contendo o resumo das mudanças, contagens de verificação e instruções de extração na VPS.
 
 ## Hierarquia de Prioridade
 

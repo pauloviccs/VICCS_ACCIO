@@ -2,7 +2,8 @@
 
 (() => {
     const SAFE_PIN_KEY = 'viccs_accio_safe_pins_v1';
-    const DEFAULT_ICON = 'fw://resources/hmp-inventory/dist/icons/item.svg';
+    const HL_ICON_BASE = 'fw://resources/viccs-ui/ui/assets/hl/items';
+    const DEFAULT_ICON = `${HL_ICON_BASE}/item-generic.png`;
     const ITEM_ICON_BASE = 'fw://resources/viccs-ui/ui/assets/items';
     const NATIVE_SLOT_ICONS = Object.freeze({
         head: `${ITEM_ICON_BASE}/gear-head.png`,
@@ -14,7 +15,21 @@
     });
     const CUSTOM_ITEM_ICONS = Object.freeze({
         sealed_letter: `${ITEM_ICON_BASE}/carta-selada.png`,
+        instructions_letter: `${ITEM_ICON_BASE}/carta-selada.png`,
         evidence_bag: `${ITEM_ICON_BASE}/bolsa-evidencias.png`,
+        cauldron_cake: `${HL_ICON_BASE}/cauldron-cake.png`,
+        chocolate_frog: `${HL_ICON_BASE}/chocolate-frog.png`,
+        cornish_pasty: `${HL_ICON_BASE}/cornish-pasty.png`,
+        pumpkin_juice: `${HL_ICON_BASE}/pumpkin-juice.png`,
+        butterbeer: `${HL_ICON_BASE}/butterbeer.png`,
+        spring_water_flask: `${HL_ICON_BASE}/spring-water-flask.png`,
+        diagon_apprentice_wand: `${HL_ICON_BASE}/apprentice-wand.png`,
+        diagon_pewter_cauldron: `${HL_ICON_BASE}/pewter-cauldron.png`,
+        diagon_spellbook_y1: `${HL_ICON_BASE}/spellbook-y1.png`,
+        diagon_school_robes: `${HL_ICON_BASE}/school-robe.png`,
+        portkey_hogsmeade: `${HL_ICON_BASE}/portkey-hogsmeade.png`,
+        galleons: `${HL_ICON_BASE}/galleons.png`,
+        knuts: `${HL_ICON_BASE}/galleons.png`,
     });
     const SLOT_DEFS = [
         { id: 'Head', label: 'Cabeça', col: 'left' },
@@ -393,7 +408,7 @@
             insBtnUse.onclick = () => {
                 send('use', selected.source === 'native'
                     ? { source: 'native', itemId: selected.itemId, variation: selected.variation || '' }
-                    : { source: 'custom', slot: selected.slot });
+                    : { source: 'custom', slot: selected.slot, name: selected.name });
             };
         }
     }
@@ -618,6 +633,11 @@
         const tag = String(ev.target?.tagName || '').toLowerCase();
         if (tag === 'input' || tag === 'textarea') return;
         const k = String(ev.key || '').toLowerCase();
+        if (k === 'i' && !ev.repeat) {
+            ev.preventDefault();
+            closeView();
+            return;
+        }
         if (k === 'q' || k === 'e') {
             ev.preventDefault();
             setMode(state.mode === 'inventory' ? 'equipment' : 'inventory');

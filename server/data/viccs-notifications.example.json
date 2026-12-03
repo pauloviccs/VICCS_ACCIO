@@ -1,0 +1,57 @@
+{
+  "$schema": "viccs-config",
+  "$version": "1.0.0",
+  "$description": "Modelo de configuração central de notificações (hmp-ui / viccs-ui) e feedbacks VFX/SFX de missões (viccs-quests).",
+  "notifications": {
+    "enabled": true,
+    "position": "top-left",
+    "offsetX": 24,
+    "offsetY": 20,
+    "maxWidth": 310,
+    "maxVisible": 3,
+    "opacity": 0.84,
+    "compact": true,
+    "defaultDurationMs": 3800,
+    "suppressDuplicateMs": 2000,
+    "sounds": {
+      "enabled": true,
+      "inform": {
+        "wwise": "UI_Menu_Open",
+        "cooldownMs": 350,
+        "fallbackFreqHz": 587.33
+      },
+      "success": {
+        "wwise": "Nurturing_Brewing_CompleteBrewing_Play",
+        "cooldownMs": 350,
+        "fallbackFreqHz": 783.99
+      },
+      "warning": {
+        "wwise": "UI_Vendor_Not_Enough_Money",
+        "cooldownMs": 450,
+        "fallbackFreqHz": 440.0
+      },
+      "error": {
+        "wwise": "UI_Menu_Close",
+        "cooldownMs": 450,
+        "fallbackFreqHz": 293.66
+      }
+    }
+  },
+  "questsAudio": {
+    "enabled": true,
+    "questAccepted": "UI_OwlMail_Envelope_Open",
+    "questStep": "fgb_magic_item_pickup_Play",
+    "questCompleted": "COM_38_Chest_Appearing_Stinger",
+    "wandAcquired": "COM_38_Chest_Appearing_Stinger",
+    "wandPickup": "fgb_magic_item_pickup_Play",
+    "portkeyActivated": "accio_cast"
+  },
+  "questsVfx": {
+    "enabled": true,
+    "wandAcquireVfx": "/Game/VFX/Particles/Magic/Lumos/VFX_NS_Lumos_LensFlare_Muzzle.VFX_NS_Lumos_LensFlare_Muzzle",
+    "wandSparkleVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies",
+    "questCompleteVfx": "/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE",
+    "questBannerVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_DustMotes_Local.VFX_NS_DustMotes_Local"
+  }
+}
+

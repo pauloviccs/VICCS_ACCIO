@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="pt-BR" data-house-theme="gryffindor">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ACCIO — Oficina de Olivaras</title>
+    <link rel="stylesheet" href="fw://resources/viccs-ui/ui/tokens.css" />
+    <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+    <!-- MODO 1: MINIGAME DE ESCOLHA DO MODELO DA VARINHA (LATERAL ESQUERDA) -->
+    <div id="wand-minigame" class="wand-stage hidden" role="dialog" aria-modal="true" aria-labelledby="wand-title">
+        <aside id="wand-panel" class="frame wand-panel">
+            <header class="wand-header">
+                <div class="wand-title-block">
+                    <p class="eyebrow"><span class="live-dot"></span> Beco Diagonal · Gerbold Olivaras</p>
+                    <h1 id="wand-title" class="title wand-title">Finalizar Varinha</h1>
+                    <p id="wand-canonical-badge" class="canonical-badge">Ficha Canônica: —</p>
+                </div>
+                <button type="button" id="btn-wand-cancel" class="btn-secondary btn-compact hidden" title="Cancelar teste">Fechar</button>
+            </header>
+
+            <div id="wand-divider"></div>
+
+            <!-- Navegação em 3 etapas estilo Hogwarts Legacy -->
+            <nav class="step-nav" role="tablist" aria-label="Etapas da Varinha">
+                <button type="button" class="step-btn active" data-step="style" role="tab" aria-selected="true">
+                    <span class="step-orb">I</span>
+                    <span>Modelo 3D</span>
+                </button>
+                <button type="button" class="step-btn" data-step="craft" role="tab" aria-selected="false">
+                    <span class="step-orb">II</span>
+                    <span>Madeira &amp; Medida</span>
+                </button>
+                <button type="button" class="step-btn" data-step="core" role="tab" aria-selected="false">
+                    <span class="step-orb">III</span>
+                    <span>Núcleo</span>
+                </button>
+            </nav>
+
+            <!-- ETAPA 1: ESTILO 3D NATIVO (1034 ESTILOS HL) -->
+            <section id="step-style" class="step-panel">
+                <div class="section-head">
+                    <div>
+                        <h2>Modelo 3D da Varinha</h2>
+                        <p>Escolha o modelo numerado como no criador. A ficha do site permanece canônica.</p>
+                    </div>
+                    <span id="lbl-active-style" class="mono active-pill">Modelo #001</span>
+                </div>
+
+                <div class="style-controls">
+                    <input type="search" id="inp-style-search" class="arcane-input" placeholder="Buscar por número (ex.: 42) ou haste..." autocomplete="off" />
+                    <div id="style-family-chips" class="chip-row" role="group" aria-label="Filtrar categoria visual"></div>
+                </div>
+
+                <div class="cas-card">
+                    <div class="cas-card-head">
+                        <span id="style-cat-title" class="cas-card-title">Modelos Disponíveis</span>
+                        <div class="cas-card-meta">
+                            <button type="button" id="btn-style-prev" class="mini-nav-btn" aria-label="Modelo anterior">‹</button>
+                            <span id="style-counter" class="mono">01/01</span>
+                            <button type="button" id="btn-style-next" class="mini-nav-btn" aria-label="Próximo modelo">›</button>
+                        </div>
+                    </div>
+                    <div id="style-grid" class="tile-grid"></div>
+                    <div id="style-pager" class="tile-pager hidden">
+                        <button type="button" id="btn-page-prev" class="mini-nav-btn" aria-label="Página anterior">«</button>
+                        <span id="lbl-page-info" class="mono">Página 1 / 1</span>
+                        <button type="button" id="btn-page-next" class="mini-nav-btn" aria-label="Próxima página">»</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ETAPA 2: MADEIRA, COMPRIMENTO & FLEXIBILIDADE -->
+            <section id="step-craft" class="step-panel hidden">
+                <div class="section-head">
+                    <div>
+                        <h2>Madeira &amp; Dimensões</h2>
+                        <p>Pré-preenchido com sua ficha ministerial. Ajuste para personalizar seu modelo in-game.</p>
+                    </div>
+                    <button type="button" id="btn-restore-canonical" class="btn-secondary btn-xs">Usar da Ficha</button>
+                </div>
+
+                <div class="selector-card">
+                    <div class="selector-head">
+                        <span>Tipo de Madeira</span>
+                        <strong id="val-wood" class="selector-value">—</strong>
+                    </div>
+                    <div class="selector-track">
+                        <button type="button" class="arrow-btn" data-target="wood" data-dir="-1" aria-label="Madeira anterior">‹</button>
+                        <div id="dots-wood" class="track-dots"></div>
+                        <button type="button" class="arrow-btn" data-target="wood" data-dir="1" aria-label="Próxima madeira">›</button>
+                    </div>
+                </div>
+
+                <div class="selector-card">
+                    <div class="selector-head">
+                        <span>Comprimento</span>
+                        <strong id="val-length" class="selector-value">—</strong>
+                    </div>
+                    <div class="selector-track">
+                        <button type="button" class="arrow-btn" data-target="length" data-dir="-1" aria-label="Menor comprimento">‹</button>
+                        <div id="dots-length" class="track-dots"></div>
+                        <button type="button" class="arrow-btn" data-target="length" data-dir="1" aria-label="Maior comprimento">›</button>
+                    </div>
+                </div>
+
+                <div class="selector-card">
+                    <div class="selector-head">
+                        <span>Flexibilidade</span>
+                        <strong id="val-flex" class="selector-value">—</strong>
+                    </div>
+                    <div class="selector-track">
+                        <button type="button" class="arrow-btn" data-target="flexibility" data-dir="-1" aria-label="Flexibilidade anterior">‹</button>
+                        <div id="dots-flex" class="track-dots"></div>
+                        <button type="button" class="arrow-btn" data-target="flexibility" data-dir="1" aria-label="Próxima flexibilidade">›</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ETAPA 3: NÚCLEO DA VARINHA (CARTAS ILUSTRADAS HL) -->
+            <section id="step-core" class="step-panel hidden">
+                <div class="section-head">
+                    <div>
+                        <h2>Núcleo Mágico</h2>
+                        <p>Os três núcleos supremos estudados por Garrick e Gerbold Olivaras.</p>
+                    </div>
+                </div>
+
+                <div id="core-cards-grid" class="core-cards-grid"></div>
+                <div id="core-rare-row" class="core-rare-row hidden">
+                    <span class="rare-label">Núcleos Raros (Ficha Ministerial):</span>
+                    <div id="core-rare-chips" class="chip-row"></div>
+                </div>
+                <div id="core-desc-box" class="core-desc-box"></div>
+            </section>
+
+            <footer class="wand-footer">
+                <div class="summary-col">
+                    <strong id="summary-title">Varinha Pessoal</strong>
+                    <span id="summary-sub">Selecione seu modelo e confirme</span>
+                </div>
+                <div class="footer-actions">
+                    <button type="button" id="btn-next-step" class="btn-secondary btn-compact">Avançar</button>
+                    <button type="button" id="btn-confirm-wand" class="btn-primary btn-compact">Confirmar Varinha</button>
+                </div>
+            </footer>
+        </aside>
+
+        <!-- Barra discreta à direita sobre o preview 3D ao vivo -->
+        <div class="camera-hud-bar" aria-label="Controles de câmera 3D">
+            <button type="button" id="btn-cam-rot-left" class="cam-pill" title="Girar para esquerda">⟲ Girar [A]</button>
+            <button type="button" id="btn-cam-framing" class="cam-pill" title="Alternar zoom na varinha">✦ Foco na Varinha</button>
+            <button type="button" id="btn-wand-wave" class="cam-pill" title="Erguer a varinha em mãos">✦ Erguer Varinha</button>
+            <button type="button" id="btn-cam-rot-right" class="cam-pill" title="Girar para direita">Girar [D] ⟳</button>
+        </div>
+    </div>
+
+    <!-- MODO 2: LEGENDAS DIEGÉTICAS ESTILO HOGWARTS LEGACY DURANTE A CUTSCENE -->
+    <div id="cutscene-overlay" class="cutscene-overlay hidden" aria-live="polite">
+        <div id="cutscene-subtitle" class="cutscene-subtitle hidden">
+            <span id="subtitle-speaker" class="subtitle-speaker">Gerbold Olivaras:</span>
+            <span id="subtitle-text" class="subtitle-text"></span>
+        </div>
+        <div class="cutscene-skip-hint">
+            <kbd class="kbd-inline">ESC</kbd>
+            <span>Pular cena</span>
+        </div>
+    </div>
+
+    <script src="fw://resources/viccs-ui/ui/ornaments.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>

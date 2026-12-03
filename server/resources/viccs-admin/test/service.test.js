@@ -22,6 +22,7 @@ const {
     planWorldTeleportAction,
     describeMapTravelFailure,
     describeFastTravelFailure,
+    mergeTeleportPresetsWithLocations,
 } = require('../server/service');
 
 test('resolveStaffAccess grants access to mod, moderator, admin, super_admin and bootstrap, denying regular players', () => {
@@ -405,5 +406,85 @@ test('planWorldTeleportAction routes same-map via teleport, cross-map via travel
     const modMsg = describeMapTravelFailure(3, diagon);
     assert.match(modMsg, /1520949/);
     assert.match(describeFastTravelFailure(2), /bloqueada/i);
+});
+
+test('Admin panel exposes character creation reset capability and 2-step UI confirmation without window.confirm', () => {
+    assert.ok(ALL_CAPABILITIES.includes('admin.characters.resetCreation'));
+    const adminAccess = resolveStaffAccess({
+        groups: [{ key: 'admin', grade: 1 }],
+        roleRules: defaultConfig.access.roleRules,
+    });
+    assert.ok(adminAccess.capabilities.includes('admin.characters.resetCreation'));
+
+    const panelJs = fs.readFileSync(path.join(__dirname, '../ui/panel/app.js'), 'utf8');
+    const panelCss = fs.readFileSync(path.join(__dirname, '../ui/panel/styles.css'), 'utf8');
+    const adminMain = fs.readFileSync(path.join(__dirname, '../server/main.js'), 'utf8');
+
+    assert.match(panelJs, /admin\.characters\.resetCreation/);
+    assert.match(panelJs, /Reiniciar Criação/);
+    assert.match(panelJs, /Confirmar Reset\?/);
+    assert.match(panelJs, /action:\s*'reset-character-creation'/);
+    assert.doesNotMatch(panelJs, /confirm\(/);
+    assert.match(panelCss, /\.btn-warning\.confirming/);
+    assert.match(adminMain, /reset-character-creation/);
+    assert.match(adminMain, /resetPlayerCharacterCreation/);
+});
+
+test('mergeTeleportPresetsWithLocations updates Diagon Alley and adds Hogsmeade Station from central viccs-locations.json', () => {
+    const centralLocs = require('../../../data/viccs-locations.json');
+    const merged = mergeTeleportPresetsWithLocations(defaultConfig.teleportCatalog, centralLocs);
+    const diagon = resolveTeleportPreset(merged, 'diagon-alley');
+    const station = resolveTeleportPreset(merged, 'hogsmeade-station');
+
+    assert.equal(diagon.usePlayerStart, false);
+    assert.deepEqual(diagon.position, centralLocs.spawns.londonDiagonAlley.position);
+    assert.equal(diagon.yaw, centralLocs.spawns.londonDiagonAlley.yaw);
+    assert.equal(station.areaId, 'Overland');
+    assert.deepEqual(station.position, centralLocs.spawns.hogsmeadeStation.position);
+});
+
+test('1.62.1.0.0.5f Admin coords tab exposes Copiar Todas and Diagon Alley presets from beco_diagonal', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const panelHtml = fs.readFileSync(path.join(__dirname, '../ui/panel/index.html'), 'utf8');
+    const panelJs = fs.readFileSync(path.join(__dirname, '../ui/panel/app.js'), 'utf8');
+    const centralLocs = require('../../../data/viccs-locations.json');
+
+    assert.match(panelHtml, /id="btn-copy-all-coords"/);
+    assert.match(panelJs, /formatAllCoordsCopyText/);
+    assert.match(panelJs, /btn-copy-all-coords/);
+
+    const merged = mergeTeleportPresetsWithLocations(defaultConfig.teleportCatalog, centralLocs);
+    for (const presetId of ['diagon-banco-gringotts', 'diagon-ollivanders', 'diagon-potages', 'diagon-flourish-blotts', 'diagon-malkin', 'diagon-vassouras']) {
+        const preset = resolveTeleportPreset(merged, presetId);
+        assert.ok(preset, `Missing Diagon preset ${presetId}`);
+        assert.equal(preset.areaId, 'Sil_LondonDungeon_DungeonMap');
+    }
+    // Preserva compatibilidade com busca 'gringotes' -> 'intro-gringotts'
+    assert.equal(resolveTeleportPreset(merged, 'gringotes').id, 'intro-gringotts');
+});
+
+test('Admin F4 panel exposes test-ollivanders-wand button and server trigger with audit and skipMinigame toggle', () => {
+    assert.ok(ALL_CAPABILITIES.includes('admin.quests.testWand'));
+    const adminAccess = resolveStaffAccess({
+        groups: [{ key: 'admin', grade: 1 }],
+        roleRules: defaultConfig.access.roleRules,
+    });
+    assert.ok(adminAccess.capabilities.includes('admin.quests.testWand'));
+
+    const panelHtml = fs.readFileSync(path.join(__dirname, '../ui/panel/index.html'), 'utf8');
+    const panelApp = fs.readFileSync(path.join(__dirname, '../ui/panel/app.js'), 'utf8');
+    const serverSrc = fs.readFileSync(path.join(__dirname, '../server/main.js'), 'utf8');
+
+    assert.ok(panelHtml.includes('data-cap="admin.quests.testWand"'));
+    assert.ok(panelHtml.includes('id="btn-test-wand-ceremony"'));
+    assert.ok(panelHtml.includes('id="sel-test-wand-target"'));
+    assert.ok(panelHtml.includes('id="chk-test-wand-skip"'));
+
+    assert.ok(panelApp.includes("action: 'test-ollivanders-wand'"));
+    assert.ok(serverSrc.includes('triggerOllivandersWandTest'));
+    assert.ok(serverSrc.includes("action === 'test-ollivanders-wand'"));
+    assert.ok(serverSrc.includes('triggerTestWandFlow'));
+    assert.ok(serverSrc.includes('admin.quests.test_wand'));
 });
 

@@ -1,0 +1,29 @@
+{
+  "name": "viccs-needs",
+  "version": "1.0.0",
+  "author": "VICCS Team",
+  "description": "Sistema autoritativo de necessidades (Fome, Sede, Mana e leitura de Saúde) com consumo equilibrado de alimentos e bebidas.",
+  "license": "MIT",
+  "mafiahub": {
+    "serverScripts": [
+      "server/main.js"
+    ],
+    "exports": [
+      "needs",
+      "status"
+    ],
+    "resourceDependencies": [
+      { "name": "hmp-mysql", "version": "0.12.0" },
+      { "name": "hmp-lib", "version": "0.12.0" },
+      { "name": "hmp-core", "version": "0.12.0" },
+      { "name": "hmp-pvp", "version": "0.12.0" },
+      { "name": "hmp-inventory", "version": "0.12.0" },
+      { "name": "viccs-core", "version": "1.0.0" },
+      { "name": "viccs-ui", "version": "1.0.0" },
+      { "name": "viccs-economy", "version": "1.0.0" }
+    ],
+    "errorBehavior": "stop",
+    "priority": 42
+  }
+}
+

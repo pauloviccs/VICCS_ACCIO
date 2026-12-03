@@ -9,38 +9,130 @@
 </head>
 <body>
     <div id="hud-root" class="hud-root hidden" aria-hidden="true">
-        <div class="hud-vitals" id="hud-vitals">
-            <div class="hud-crest-wrap">
-                <img id="hud-crest" class="hud-crest" src="fw://resources/viccs-ui/ui/assets/emblemas/gryffindor.png" alt="" />
-            </div>
-            <div class="hud-bars">
-                <div class="hud-name-line">
-                    <span id="hud-name" class="hud-name">Bruxo</span>
-                    <span id="hud-house-year" class="hud-sub">Grifinória • 1º Ano</span>
+        <!-- Bússola Horizontal MMORPG (Topo Central) -->
+        <div class="hud-compass-shell" id="hud-compass-wrap" data-hud-widget="compass" data-widget-label="Bússola">
+            <div class="hud-compass-viewport">
+                <div class="hud-compass-ribbon" id="hud-compass-ribbon"></div>
+                <div class="hud-compass-target-pin hidden" id="hud-compass-pin">
+                    <span class="pin-diamond">◆</span>
                 </div>
-                <div id="hud-health-track" class="hud-bar-track hidden">
-                    <div id="hud-health-fill" class="hud-bar-fill"></div>
+                <div class="hud-compass-center-mark" aria-hidden="true">▼</div>
+            </div>
+            <div class="hud-compass-meta">
+                <span class="compass-heading-pill" id="compass-heading-text">N 0°</span>
+                <span class="compass-target-pill hidden" id="hud-compass-target"></span>
+            </div>
+        </div>
+
+        <!-- Painel de Quests MMORPG (Lado Direito — estilo WoW / New World / Hogwarts Legacy) -->
+        <aside class="hud-quest-card frame hidden" id="hud-quest-card" data-hud-widget="quests" data-widget-label="Missões">
+            <header class="hud-quest-head">
+                <img class="hud-quest-seal" src="fw://resources/viccs-ui/ui/assets/hl/icons/main-quest.png" alt="" />
+                <div class="hud-quest-titles">
+                    <p class="hud-quest-eyebrow">Jornada Ativa</p>
+                    <h2 class="hud-quest-title" id="hud-quest-title"></h2>
+                </div>
+            </header>
+            <div class="hud-quest-divider" id="hud-quest-divider"></div>
+            <p class="hud-quest-obj" id="hud-quest-obj"></p>
+            <ul class="hud-quest-steps" id="hud-quest-steps"></ul>
+            <footer class="hud-quest-foot">
+                <span class="hud-key-item"><img class="hud-action-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-book.svg" alt="" /><kbd class="keycap">ESC</kbd> Diário</span>
+                <span class="hud-quest-hint" id="hud-quest-action-hint">Pressione para detalhes</span>
+            </footer>
+        </aside>
+
+        <!-- Minimapa Quadrado + Vitais (Canto Inferior Esquerdo) -->
+        <div class="hud-bottom-left" id="hud-bottom-left" data-hud-widget="vitals" data-widget-label="Minimapa &amp; Vitais">
+            <div class="hud-minimap-frame" id="hud-minimap">
+                <img id="hud-minimap-img" class="hud-minimap-img hidden" alt="" />
+                <canvas id="hud-minimap-radar" class="hud-minimap-radar" width="144" height="144"></canvas>
+                <div class="hud-minimap-player" id="hud-minimap-player"></div>
+                <div class="hud-minimap-target hidden" id="hud-minimap-target"></div>
+                <span class="hud-minimap-north">N</span>
+                <span class="hud-minimap-region" id="hud-minimap-region">Mundo Bruxo</span>
+            </div>
+
+            <div class="hud-vitals" id="hud-vitals">
+                <div class="hud-crest-wrap">
+                    <img id="hud-crest" class="hud-crest" src="fw://resources/viccs-ui/ui/assets/emblemas/gryffindor.png" alt="" />
+                </div>
+                <div class="hud-bars">
+                    <div class="hud-name-line">
+                        <span id="hud-name" class="hud-name">Bruxo</span>
+                        <span id="hud-house-year" class="hud-sub">Hogwarts • 1º Ano</span>
+                    </div>
+
+                    <div class="hud-stat-row" id="hud-health-row" title="Vitalidade">
+                        <span class="hud-stat-label" aria-label="Vitalidade"><img class="hud-stat-icon" src="fw://resources/viccs-ui/ui/assets/hud/vital-health.svg" alt="Vitalidade" /></span>
+                        <div class="hud-bar-track"><div id="hud-health-fill" class="hud-bar-fill health"></div></div>
+                    </div>
+                    <div class="hud-stat-row" id="hud-mana-row" title="Mana Arcana">
+                        <span class="hud-stat-label" aria-label="Mana"><img class="hud-stat-icon" src="fw://resources/viccs-ui/ui/assets/hud/vital-mana.svg" alt="Mana" /></span>
+                        <div class="hud-bar-track"><div id="hud-mana-fill" class="hud-bar-fill mana"></div></div>
+                    </div>
+                    <div class="hud-needs-pair">
+                        <div class="hud-stat-row compact" id="hud-hunger-row" title="Saciedade">
+                            <span class="hud-stat-label" aria-label="Fome"><img class="hud-stat-icon" src="fw://resources/viccs-ui/ui/assets/hud/vital-hunger.svg" alt="Fome" /></span>
+                            <div class="hud-bar-track"><div id="hud-hunger-fill" class="hud-bar-fill hunger"></div></div>
+                        </div>
+                        <div class="hud-stat-row compact" id="hud-thirst-row" title="Hidratação">
+                            <span class="hud-stat-label" aria-label="Sede"><img class="hud-stat-icon" src="fw://resources/viccs-ui/ui/assets/hud/vital-thirst.svg" alt="Sede" /></span>
+                            <div class="hud-bar-track"><div id="hud-thirst-fill" class="hud-bar-fill thirst"></div></div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
 
-        <div class="hud-corner-card">
-            <div class="hud-corner-row">
-                <span class="hud-tag" id="hud-wand-state">Varinha Guardada</span>
-                <span class="hud-dot">•</span>
-                <span class="hud-tag" id="hud-galleons">0 Galeões</span>
-            </div>
-            <div class="hud-keys-line">
-                <span><kbd class="keycap">ALT</kbd> Olho</span>
-                <span><kbd class="keycap">ESC</kbd> Livro</span>
-                <span id="hud-inv-hint"><kbd class="keycap">I</kbd> Baú</span>
-                <span><kbd class="keycap">F10</kbd> Nativo</span>
+        <!-- Barra de 5 Espaços de Magias + Atalhos (Canto Inferior Direito) -->
+        <div class="hud-bottom-right" id="hud-bottom-right" data-hud-widget="spells" data-widget-label="Magias &amp; Atalhos">
+            <div class="hud-spells-bar" id="hud-spells-bar"></div>
+            <div class="hud-corner-card">
+                <div class="hud-corner-row">
+                    <span class="hud-tag" id="hud-wand-state"><img class="hud-inline-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-wand.svg" alt="" /><span id="hud-wand-text">Varinha Guardada</span></span>
+                    <span class="hud-dot">•</span>
+                    <span class="hud-tag" id="hud-galleons"><img class="hud-inline-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-galleons.svg" alt="" /><span id="hud-galleons-text">0 Galeões</span></span>
+                </div>
+                <div class="hud-keys-line">
+                    <span class="hud-key-item"><img class="hud-action-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-map.svg" alt="" /><kbd class="keycap">M</kbd> Mapa</span>
+                    <span class="hud-key-item"><img class="hud-action-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-spells.svg" alt="" /><kbd class="keycap">K</kbd> Magias</span>
+                    <span class="hud-key-item"><img class="hud-action-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-eye.svg" alt="" /><kbd class="keycap">ALT</kbd> Olho</span>
+                    <span class="hud-key-item"><img class="hud-action-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-book.svg" alt="" /><kbd class="keycap">ESC</kbd> Livro</span>
+                    <span class="hud-key-item" id="hud-inv-hint"><img class="hud-action-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-bag.svg" alt="" /><kbd class="keycap">I</kbd> Baú</span>
+                    <span class="hud-key-item"><img class="hud-action-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-native.svg" alt="" /><kbd class="keycap">F10</kbd> Nativo</span>
+                </div>
             </div>
         </div>
+
+        <!-- Barra Flutuante do Editor Visual da HUD -->
+        <section id="hud-editor-bar" class="hud-editor-bar frame hidden" aria-label="Editor de Posição da HUD">
+            <div class="hud-editor-head">
+                <div>
+                    <div class="eyebrow">Editor de HUD Personalizada</div>
+                    <h3 class="hud-editor-title">Arraste os módulos na tela e salve no slot</h3>
+                </div>
+                <button type="button" id="hud-ed-close" class="btn-secondary btn-sm">ESC · Fechar</button>
+            </div>
+            <div class="hud-editor-controls">
+                <label class="hud-editor-field">
+                    <span>Slot</span>
+                    <select id="hud-ed-slot" class="hud-ed-input"></select>
+                </label>
+                <label class="hud-editor-field grow">
+                    <span>Nome do Slot</span>
+                    <input type="text" id="hud-ed-name" class="hud-ed-input" maxlength="40" placeholder="Ex: Combate, Imersivo..." />
+                </label>
+            </div>
+            <div class="hud-editor-actions">
+                <button type="button" id="hud-ed-save" class="btn-primary btn-sm">Salvar &amp; Aplicar</button>
+                <button type="button" id="hud-ed-load" class="btn-secondary btn-sm">Carregar Slot</button>
+                <button type="button" id="hud-ed-reset" class="btn-secondary btn-sm">Restaurar Padrão</button>
+            </div>
+        </section>
     </div>
 
     <script src="../ornaments.js"></script>
     <script src="./app.js"></script>
 </body>
 </html>
-

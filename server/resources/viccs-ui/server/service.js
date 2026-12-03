@@ -305,6 +305,20 @@ function selectMagicEyeTarget({
     let best = null;
     let bestScore = -Infinity;
     let nearbyCount = 0;
+    const projectedCandidates = [];
+
+    let rightVec = null;
+    let upVec = null;
+    if (camera?.rotation) {
+        const yawRad = (Number(camera.rotation.yaw) || 0) * (Math.PI / 180);
+        const pitchRad = (Number(camera.rotation.pitch) || 0) * (Math.PI / 180);
+        rightVec = { x: -Math.sin(yawRad), y: Math.cos(yawRad), z: 0 };
+        upVec = {
+            x: -Math.sin(pitchRad) * Math.cos(yawRad),
+            y: -Math.sin(pitchRad) * Math.sin(yawRad),
+            z: Math.cos(pitchRad),
+        };
+    }
 
     for (const rawCandidate of Array.isArray(candidates) ? candidates : []) {
         if (!rawCandidate || PERSONAL_SERVICE_TARGETS.has(rawCandidate.serviceTarget || rawCandidate.id)) {
@@ -323,6 +337,28 @@ function selectMagicEyeTarget({
             continue;
         }
         nearbyCount += 1;
+
+        if (aim && evaluated.position && rightVec && upVec) {
+            const dx = (Number(evaluated.position.x) || 0) - aim.start.x;
+            const dy = (Number(evaluated.position.y) || 0) - aim.start.y;
+            const dz = (Number(evaluated.position.z) || 0) - aim.start.z;
+            const depth = (dx * aim.forward.x) + (dy * aim.forward.y) + (dz * aim.forward.z);
+            if (depth > 30) {
+                const horiz = (dx * rightVec.x) + (dy * rightVec.y) + (dz * rightVec.z);
+                const vert = (dx * upVec.x) + (dy * upVec.y) + (dz * upVec.z);
+                const sx = 50 + Math.max(-36, Math.min(36, (horiz / depth) * 58));
+                const sy = 50 - Math.max(-34, Math.min(34, (vert / depth) * 92));
+                projectedCandidates.push({
+                    id: evaluated.id,
+                    label: evaluated.label,
+                    state: evaluated.state,
+                    distanceLabel: evaluated.distanceLabel || '',
+                    distanceCm: evaluated.distanceCm,
+                    xPct: Math.round(sx * 10) / 10,
+                    yPct: Math.round(sy * 10) / 10,
+                });
+            }
+        }
 
         let matchedByTrace = false;
         let score = 0;
@@ -371,9 +407,15 @@ function selectMagicEyeTarget({
         }
     }
 
+    const nearbyPoints = projectedCandidates
+        .filter((p) => !best || p.id !== best.id)
+        .sort((a, b) => (Number(a.distanceCm) || 99999) - (Number(b.distanceCm) || 99999))
+        .slice(0, 6);
+
     return {
         target: best,
         nearbyCount,
+        nearbyPoints,
     };
 }
 
@@ -385,6 +427,8 @@ function buildPlayerBookPayload({
     customPages = [],
     initialPage = null,
     bookConfig = {},
+    hudLayouts = [],
+    activeHudSlotIndex = 0,
 } = {}) {
     const safeSnap = snapshot && typeof snapshot === 'object' ? snapshot : {};
     const char = safeSnap.character || {};
@@ -599,7 +643,15 @@ function buildPlayerBookPayload({
         });
     }
 
-    const sysActions = [];
+    const sysActions = [
+        {
+            id: 'open-hud-editor',
+            label: 'Configurar Posição da HUD',
+            kind: 'primary',
+            action: 'open-hud-editor',
+            hint: 'Arraste os elementos da HUD na tela e salve em slots personalizados com nome.',
+        },
+    ];
     if (onb.needsLink) {
         sysActions.push({
             id: 'link-account',
@@ -616,18 +668,25 @@ function buildPlayerBookPayload({
         hint: 'Alterna o modo menu nativo padrão do jogo (ESC, I, M, G, T, Tab) até pressionar F10 novamente.',
     });
 
+    const normalizedSlots = Array.isArray(hudLayouts) ? hudLayouts : [];
+    const activeHudSlot = normalizedSlots.find((s) => Number(s.slotIndex) === Number(activeHudSlotIndex) || s.isActive) || null;
+
     pages.push({
         id: 'system',
         order: 90,
         title: bookConfig?.pages?.system || 'Sistema & Controles',
         eyebrow: 'Orientação & Ajustes',
-        badge: onb.needsLink ? 'Vínculo Pendente' : 'Sincronizado',
-        statusText: 'Use [ALT] apenas para mirar e interagir no mundo; [ESC] abre e fecha este Livro.',
+        badge: activeHudSlot ? activeHudSlot.slotName : (onb.needsLink ? 'Vínculo Pendente' : 'Sincronizado'),
+        statusText: 'Personalize o posicionamento da sua HUD por slots ou alterne para o modo nativo do jogo.',
         stats: [
             { label: 'Olho Mágico (Mundo)', value: '[ALT] Observar alvos sem travar a câmera' },
             { label: 'Confirmar Alvo', value: '[F] Executar alvo disponível na mira' },
             { label: 'Livro do Jogador', value: '[ESC] Abrir ou fechar este tomo pessoal' },
             { label: 'Configurações Nativas', value: '[F10] Alternar menus nativos padrão do jogo' },
+            {
+                label: 'HUD Ativa',
+                value: activeHudSlot ? `Slot ${activeHudSlot.slotIndex}: ${activeHudSlot.slotName}` : 'Padrão ACCIO',
+            },
             {
                 label: 'Vínculo Discord',
                 value: onb.verifiedDiscordId
@@ -635,6 +694,11 @@ function buildPlayerBookPayload({
                     : (onb.isTicketBridgeConfigured ? 'Aguardando código de vínculo' : 'Opcional / Local'),
             },
         ],
+        hudLayouts: {
+            maxSlots: HUD_LAYOUT_MAX_SLOTS,
+            activeSlotIndex: activeHudSlot ? Number(activeHudSlot.slotIndex) : 0,
+            slots: normalizedSlots,
+        },
         actions: sysActions,
     });
 
@@ -717,6 +781,83 @@ function normalizeEquipmentRequest(raw = {}) {
     };
 }
 
+/**
+ * Normaliza configuração de HUD e política central de ocultação de HUD nativa.
+ */
+function buildHudConfigPayload(cfg = {}) {
+    const toggles = cfg?.featureToggles || {};
+    const hud = cfg?.hud || {};
+    const rawGroups = Array.isArray(hud.nativeGroupsToHide) ? hud.nativeGroupsToHide : ['*'];
+    const nativeGroupsToHide = [...new Set(rawGroups.map((g) => String(g || '').trim()).filter(Boolean))];
+    const rawKeep = Array.isArray(hud.nativeGroupsKeepVisible) ? hud.nativeGroupsKeepVisible : [];
+    const nativeGroupsKeepVisible = [...new Set(rawKeep.map((g) => String(g || '').trim()).filter(Boolean))];
+    const normalizedHeight = Number(hud.minimapCaptureHeightCm);
+    const minimapCaptureHeightCm = Math.max(
+        400,
+        Math.min(8000, Number.isFinite(normalizedHeight) && normalizedHeight > 0 ? normalizedHeight : 1600),
+    );
+    return {
+        enabled: toggles.enabled !== false && toggles.hudEnabled !== false,
+        hideNativeHudGroups: toggles.hideNativeHudGroups !== false,
+        reduceMotion: Boolean(toggles.reduceMotion),
+        pollIntervalMs: Math.max(120, Math.min(3000, Number(hud.pollIntervalMs) || 180)),
+        minimapPollMs: Math.max(800, Math.min(10000, Number(hud.minimapPollMs) || 1800)),
+        minimapCaptureSpanCm: Math.max(1200, Math.min(20000, Number(hud.minimapCaptureSpanCm) || 5500)),
+        minimapCaptureHeightCm,
+        nativeGroupsToHide,
+        nativeGroupsKeepVisible,
+    };
+}
+
+const HUD_LAYOUT_MAX_SLOTS = 5;
+const HUD_LAYOUT_WIDGETS = Object.freeze(['compass', 'quests', 'vitals', 'spells']);
+
+function normalizeHudSlotName(rawName, slotIndex = 1) {
+    const fallback = `Slot ${Math.max(1, Math.min(HUD_LAYOUT_MAX_SLOTS, Math.trunc(Number(slotIndex) || 1)))}`;
+    const clean = String(rawName ?? '')
+        .replace(/[\u0000-\u001f\u007f]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 40);
+    return clean || fallback;
+}
+
+function normalizeHudLayout(rawLayout = {}) {
+    const source = rawLayout && typeof rawLayout === 'object' ? rawLayout : {};
+    const out = {};
+    for (const widget of HUD_LAYOUT_WIDGETS) {
+        const entry = source[widget];
+        if (!entry || typeof entry !== 'object') {
+            out[widget] = null;
+            continue;
+        }
+        const leftPct = Number(entry.leftPct);
+        const topPct = Number(entry.topPct);
+        if (!Number.isFinite(leftPct) || !Number.isFinite(topPct)) {
+            out[widget] = null;
+            continue;
+        }
+        out[widget] = {
+            leftPct: Math.round(Math.max(0, Math.min(92, leftPct)) * 100) / 100,
+            topPct: Math.round(Math.max(0, Math.min(92, topPct)) * 100) / 100,
+        };
+    }
+    return out;
+}
+
+/**
+ * Calcula azimute em graus (0..360) entre origem e destino no plano XY.
+ */
+function computeCompassBearingDeg(fromPos, toPos) {
+    if (!fromPos || !toPos) return null;
+    const dx = Number(toPos.x || 0) - Number(fromPos.x || 0);
+    const dy = Number(toPos.y || 0) - Number(fromPos.y || 0);
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return null;
+    const rad = Math.atan2(dy, dx);
+    const deg = ((rad * 180) / Math.PI + 360) % 360;
+    return Math.round(deg);
+}
+
 module.exports = {
     VALID_HOUSES,
     GEAR_SLOT_SET,
@@ -734,5 +875,11 @@ module.exports = {
     selectMagicEyeTarget,
     buildPlayerBookPayload,
     buildHudPayload,
+    buildHudConfigPayload,
+    HUD_LAYOUT_MAX_SLOTS,
+    HUD_LAYOUT_WIDGETS,
+    normalizeHudSlotName,
+    normalizeHudLayout,
+    computeCompassBearingDeg,
     normalizeEquipmentRequest,
 };

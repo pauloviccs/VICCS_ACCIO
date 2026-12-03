@@ -296,6 +296,10 @@ Events.on('viccs:characters:creator:codeResult', (raw) => {
     Events.emit('viccs:creator:codeResult', parseJsonSafe(raw, {}));
 });
 
+Events.on('viccs:characters:creator:wardrobeConfig', (raw) => {
+    Events.emit('viccs:creator:wardrobeConfig', parseJsonSafe(raw, {}));
+});
+
 Events.on('worldReady', () => {
     ensureSheetView();
 });

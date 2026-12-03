@@ -14,6 +14,7 @@ const path = require('path');
 const {
     deepMergePlain,
     loadLayeredConfig,
+    loadCentralLocations,
     safeImportWith,
     createEraGate,
     createRegistry,
@@ -387,5 +388,21 @@ test('ecosystemBridge dispatches viccs:sorting:completed webhook with destinatio
     assert.equal(webhookCalls.length, 1);
     assert.equal(webhookCalls[0].destination, 'discord');
     assert.match(webhookCalls[0].message.description, /Corvinal/);
+});
+
+test('loadCentralLocations reads data/viccs-locations.json overrides over defaults', () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'viccs-loc-cfg-'));
+    fs.mkdirSync(path.join(tempDir, 'data'));
+    fs.writeFileSync(
+        path.join(tempDir, 'data', 'viccs-locations.json'),
+        JSON.stringify({ spawns: { londonDiagonAlley: { yaw: 120.5 } } }),
+        'utf8',
+    );
+    const loaded = loadCentralLocations({
+        spawns: { londonDiagonAlley: { areaId: 'Sil_LondonDungeon_DungeonMap', yaw: 109.96 } },
+    }, { cwd: tempDir });
+    assert.equal(loaded.spawns.londonDiagonAlley.areaId, 'Sil_LondonDungeon_DungeonMap');
+    assert.equal(loaded.spawns.londonDiagonAlley.yaw, 120.5);
+    fs.rmSync(tempDir, { recursive: true, force: true });
 });
 

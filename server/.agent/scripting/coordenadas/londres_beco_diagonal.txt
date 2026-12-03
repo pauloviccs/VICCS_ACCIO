@@ -1,0 +1,28 @@
+--------------------------------------------------------------------------- [ LONDRES - BECO DIAGONAL ] --------------------------------------------------------------------------
+
+
+{"x":305.65,"y":-1162.27,"z":308.65}
+
+305.65, -1162.27, 308.65
+
+3.06, -11.62, 3.09
+
+{"x":305.65,"y":-1162.27,"z":308.65,"yaw":109.96,"areaId":"Sil_LondonDungeon_DungeonMap"}
+
+{"yaw":109.96,"pitch":0,"roll":0}
+
+{"areaId":"Sil_LondonDungeon_DungeonMap","regionId":"Hogwarts","virtualWorld":0}
+
+{"position":{"x":322.64,"y":-1333.01,"z":385.14},"rotation":{"pitch":-11.37,"yaw":110.02,"roll":0.02}}
+
+{
+  "position": {
+    "x": 305.65,
+    "y": -1162.27,
+    "z": 308.65
+  },
+  "yaw": 109.96,
+  "areaId": "Sil_LondonDungeon_DungeonMap",
+  "regionId": "Hogwarts",
+  "virtualWorld": 0
+}

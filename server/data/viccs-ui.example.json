@@ -1,21 +1,29 @@
 {
-    "$description": "Override opcional do viccs-ui. Copie para server/data/viccs-ui.json para ajustar teclas do Olho Magico (Alt) ou Livro do Jogador (Esc).",
-    "featureToggles": {
-        "audioEnabled": true,
-        "magicEyeEnabled": true,
-        "playerBookEnabled": true,
-        "disableNativePauseMenu": true
-    },
-    "eye": {
-        "key": "alt",
-        "mode": "toggle",
-        "radiusCm": 1800,
-        "scanIntervalMs": 140,
-        "syncIntervalMs": 450,
-        "closeOnTrigger": true
-    },
-    "book": {
-        "key": "escape",
-        "settingsKey": "f10"
-    }
+  "$schema": "viccs-config",
+  "$resource": "viccs-ui",
+  "$version": "1.2.0",
+  "$description": "Override de exemplo para viccs-ui (copie para server/data/viccs-ui.json para personalizar HUD, Olho Mágico (hold ALT), minimapa e acessibilidade).",
+  "featureToggles": {
+    "enabled": true,
+    "hudEnabled": true,
+    "hideNativeHudGroups": true,
+    "reduceMotion": false,
+    "magicEyeEnabled": true
+  },
+  "eye": {
+    "key": "alt",
+    "mode": "hold",
+    "radiusCm": 1800,
+    "scanIntervalMs": 140,
+    "syncIntervalMs": 450,
+    "closeOnTrigger": true
+  },
+  "hud": {
+    "pollIntervalMs": 180,
+    "minimapPollMs": 1800,
+    "minimapCaptureSpanCm": 5500,
+    "minimapCaptureHeightCm": 1800,
+    "nativeGroupsToHide": ["*"],
+    "nativeGroupsKeepVisible": []
+  }
 }

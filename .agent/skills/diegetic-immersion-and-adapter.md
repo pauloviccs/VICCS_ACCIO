@@ -1,6 +1,6 @@
 # Skill: Imersão Diegética, Adapter & Arquitetura Testável
 
-> **Fonte:** `server/.agent/scripting/hogwarts-rp-gdd.md` (§0, §1, §2, §4.3, §5.1, §5.4, §6.1, §10) reconciliado com `server/resources/hmp-*` (`v0.12.0`) e ArcaneMP `1.15.1`.
+> **Fonte:** `server/.agent/scripting/hogwarts-rp-gdd.md` (§0, §1, §2, §4.3, §5.1, §5.4, §6.1, §10) reconciliado com `server/resources/hmp-*` (`v0.12.0`) e ArcaneMP `1.16.2` (`FW 44.2.0`).
 
 ---
 
@@ -27,7 +27,7 @@ viccs-{nome}/
 ```
 
 * **Regra de Ouro:** toda matemática, validação de estado, máquina de estados e regra de lore vive em `service.js` puro (testável em Node.js sem subir o `ArcaneMPServer.exe`).
-* **Ponte Centralizada (`viccs-core` / `adapter`):** chamadas diretas a APIs voláteis do host (ex.: `World.*`, `NPC.*`, `Doors.*`, `Spells.define`, `Nametags`, `Audio.setDialoguePolicy`) ficam encapsuladas em wrappers versionados e verificados nos `.d.ts` reais de `server/resources/hmp-*/types.d.ts` e na documentação `https://docs.arcane.mp`.
+* **Ponte Centralizada (`viccs-core` / `adapter`):** chamadas diretas a APIs voláteis do host (ex.: `World.*`, `NPC.*`, `Doors.*`, `Spells.define`, `Nametags`, `Audio.setDialoguePolicy`, `Audio.setMutedEvents`, `worldLootRequest`) ficam encapsuladas em wrappers versionados e verificados nos `.d.ts` reais de `server/resources/hmp-*/types.d.ts` e na documentação `https://docs.arcane.mp`. *(Nota `1.16.0+`: `World.suppressLoot` e `World.lootSuppressed` foram removidos; recusar saques via evento cliente `worldLootRequest`.)*
 * **Degradação Graciosa:** módulos secundários são acessados via `safeImport('viccs-...')` (`try/catch` em `Imports.get`), e nunca via `require` cruzado.
 
 ---

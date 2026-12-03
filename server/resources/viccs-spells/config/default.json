@@ -1,0 +1,85 @@
+{
+  "$schema": "viccs-config",
+  "$resource": "viccs-spells",
+  "$version": "1.0.0",
+  "$description": "Regras de repertório inicial (Lumos apenas), 5 slots equipáveis, custos de mana e atalho do painel de magias.",
+  "featureToggles": {
+    "enabled": true,
+    "debugMode": false,
+    "enforceStrictLearnedPolicy": true,
+    "allowDuplicateSlots": false,
+    "syncNativeLoadout": true
+  },
+  "panel": {
+    "shortcutKey": "k",
+    "slotCount": 5
+  },
+  "starter": {
+    "initialSpells": ["Lumos"],
+    "initialSlots": ["Lumos", null, null, null, null]
+  },
+  "catalog": [
+    {
+      "id": "Lumos",
+      "name": "Lumos",
+      "incantation": "Lumos",
+      "category": "Utilitária",
+      "description": "Acende uma luz clara na ponta da varinha para iluminar passagens e corredores escuros.",
+      "manaCost": 4,
+      "cooldownSeconds": 1,
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/spells/lumos.png",
+      "isToggle": true
+    },
+    {
+      "id": "Revelio",
+      "name": "Revelio",
+      "incantation": "Revelio",
+      "category": "Utilitária",
+      "description": "Revela objetos encantados, passagens e vestígios mágicos ao redor.",
+      "manaCost": 8,
+      "cooldownSeconds": 3,
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/spells/revelio.png"
+    },
+    {
+      "id": "Accio",
+      "name": "Accio",
+      "incantation": "Accio",
+      "category": "Força",
+      "description": "Feitiço convocatório que puxa objetos e alvos em direção ao bruxo.",
+      "manaCost": 10,
+      "cooldownSeconds": 6,
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/spells/accio.png"
+    },
+    {
+      "id": "Levioso",
+      "name": "Levioso",
+      "incantation": "Levioso",
+      "category": "Controle",
+      "description": "Faz objetos ou oponentes levitarem no ar por alguns instantes.",
+      "manaCost": 10,
+      "cooldownSeconds": 8,
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/spells/levioso.png"
+    },
+    {
+      "id": "Incendio",
+      "name": "Incendio",
+      "incantation": "Incendio",
+      "category": "Dano",
+      "description": "Conjura uma labareda curta de fogo a partir da ponta da varinha.",
+      "manaCost": 14,
+      "cooldownSeconds": 8,
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/spells/incendio.png"
+    },
+    {
+      "id": "Protego",
+      "name": "Protego",
+      "incantation": "Protego",
+      "category": "Defesa",
+      "description": "Ergue um escudo mágico capaz de repelir feitiços e golpes.",
+      "manaCost": 8,
+      "cooldownSeconds": 2,
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/spells/protego.png"
+    }
+  ]
+}
+

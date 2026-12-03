@@ -1,0 +1,224 @@
+{
+  "$schema": "viccs-locations",
+  "$version": "1.1.0",
+  "$description": "Arquivo central de coordenadas do VICCS Accio. Edite estas coordenadas e reinicie o servidor para atualizar spawns, lojas do Beco Diagonal, Gringotts, Hogsmeade, cenário de criação e presets admin.",
+  "spawns": {
+    "londonDiagonAlley": {
+      "label": "Beco Diagonal (Londres)",
+      "map": "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
+      "areaId": "Sil_LondonDungeon_DungeonMap",
+      "regionId": "Hogwarts",
+      "virtualWorld": 0,
+      "position": { "x": 305.65, "y": -1162.27, "z": 308.65 },
+      "yaw": 109.96
+    },
+    "hogsmeadeStation": {
+      "label": "Estação de Trem de Hogsmeade",
+      "map": "/Game/Levels/Overland/Overland",
+      "areaId": "Overland",
+      "regionId": "RegionNameMouthOfForbiddenForest",
+      "virtualWorld": 0,
+      "position": { "x": 399893.84, "y": -486100.69, "z": -84959.85 },
+      "yaw": -73.38
+    }
+  },
+  "interactions": {
+    "gringottsCounter": {
+      "id": "viccs_gringotts_counter",
+      "label": "Balcão de Gringotts — Bolsa de Estudante",
+      "map": "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
+      "areaId": "Sil_LondonDungeon_DungeonMap",
+      "virtualWorld": 0,
+      "position": { "x": 7465.54, "y": 11738.5, "z": 186.48 },
+      "yaw": 78.33,
+      "radius": 260,
+      "maxValidateDistance": 450
+    },
+    "ollivandersStage": {
+      "label": "Olivaras — Palco de Escolha da Varinha",
+      "map": "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
+      "areaId": "Sil_LondonDungeon_DungeonMap",
+      "position": { "x": 4196.0, "y": 6993.0, "z": 189.12 },
+      "yaw": -39.0,
+      "snapToGround": true,
+      "groundSnapDistance": 2000,
+      "virtualWorldBase": 20000
+    }
+  },
+  "diagonShops": {
+    "ollivanders_diagon": {
+      "label": "Olivaras — Varinhas do Beco",
+      "description": "Varinhas escolares e núcleos tradicionais do Beco Diagonal.",
+      "map": "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
+      "areaId": "Sil_LondonDungeon_DungeonMap",
+      "position": { "x": 4171.29, "y": 7013.47, "z": 189.12 },
+      "yaw": 151.11,
+      "radius": 240
+    },
+    "potages_diagon": {
+      "label": "Caldeirões & Poções do Beco",
+      "description": "Caldeirões regulamentados e poções básicas de boticário.",
+      "map": "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
+      "areaId": "Sil_LondonDungeon_DungeonMap",
+      "position": { "x": 4181.95, "y": 3876.6, "z": 217.51 },
+      "yaw": 52.62,
+      "radius": 240
+    },
+    "flourish_blotts_diagon": {
+      "label": "Floreios e Borrões",
+      "description": "Livraria oficial de livros didáticos e compêndios mágicos.",
+      "map": "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
+      "areaId": "Sil_LondonDungeon_DungeonMap",
+      "position": { "x": 3787.28, "y": 10629.5, "z": 168.51 },
+      "yaw": -173.32,
+      "radius": 240
+    },
+    "malkin_diagon": {
+      "label": "Madame Malkin — Vestes",
+      "description": "Vestes escolares e provisões de viagem para jovens bruxos.",
+      "map": "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
+      "areaId": "Sil_LondonDungeon_DungeonMap",
+      "position": { "x": 4687.3, "y": 4671.28, "z": 210.15 },
+      "yaw": -37,
+      "radius": 240
+    },
+    "quality_quidditch_diagon": {
+      "label": "Artigos de Quadribol — Vassouras",
+      "description": "Vassouras esportivas e equipamentos de voo no Beco Diagonal.",
+      "map": "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
+      "areaId": "Sil_LondonDungeon_DungeonMap",
+      "position": { "x": 3116.23, "y": 5941.55, "z": 209.01 },
+      "yaw": 122.72,
+      "radius": 240,
+      "offers": [
+        { "id": "diagon-broom-moontrimmer", "item": "native:broommoontrimmer", "label": "Aparadora da Lua", "icon": "fw://resources/viccs-ui/ui/assets/hl/brooms/moontrimmer.jpg", "buyPrice": 140, "sellPrice": 45, "maxQuantity": 1 },
+        { "id": "diagon-broom-yewweaver", "item": "native:broomyewweaver", "label": "Tecelã de Teixo", "icon": "fw://resources/viccs-ui/ui/assets/hl/brooms/yewweaver.jpg", "buyPrice": 140, "sellPrice": 45, "maxQuantity": 1 },
+        { "id": "diagon-broom-windwisp", "item": "native:broomwindwisp", "label": "Fio de Vento", "icon": "fw://resources/viccs-ui/ui/assets/hl/brooms/windwisp.jpg", "buyPrice": 140, "sellPrice": 45, "maxQuantity": 1 },
+        { "id": "diagon-broom-emberdash", "item": "native:broomemberdash", "label": "Arrancada de Brasa", "icon": "fw://resources/viccs-ui/ui/assets/hl/brooms/emberdash.jpg", "buyPrice": 140, "sellPrice": 45, "maxQuantity": 1 },
+        { "id": "diagon-broom-licketyswift", "item": "native:broomlicketyswift", "label": "Veloz como um Raio", "icon": "fw://resources/viccs-ui/ui/assets/hl/brooms/licketyswift.jpg", "buyPrice": 210, "sellPrice": 70, "maxQuantity": 1 },
+        { "id": "diagon-broom-brightspark", "item": "native:broombrightspark", "label": "Centelha Brilhante", "icon": "fw://resources/viccs-ui/ui/assets/hl/brooms/brightspark.jpg", "buyPrice": 290, "sellPrice": 95, "maxQuantity": 1 },
+        { "id": "diagon-broom-nightdancer", "item": "native:broomnightdancer", "label": "Dançarina Noturna", "icon": "fw://resources/viccs-ui/ui/assets/hl/brooms/nightdancer.jpg", "buyPrice": 290, "sellPrice": 95, "maxQuantity": 1 },
+        { "id": "diagon-broom-wildfire", "item": "native:broomwildfire", "label": "Fogo Selvagem", "icon": "fw://resources/viccs-ui/ui/assets/hl/brooms/wildfire.jpg", "buyPrice": 290, "sellPrice": 95, "maxQuantity": 1 },
+        { "id": "diagon-broom-silverarrow", "item": "native:broomsilverarrow", "label": "Flecha de Prata", "icon": "fw://resources/viccs-ui/ui/assets/hl/brooms/silverarrow.jpg", "buyPrice": 650, "sellPrice": 220, "maxQuantity": 1 }
+      ]
+    }
+  },
+  "creatorBackdrop": {
+    "enabled": true,
+    "map": "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
+    "areaId": "Sil_LondonDungeon_DungeonMap",
+    "x": 305.65,
+    "y": -1162.27,
+    "z": 308.65,
+    "yaw": 109.96,
+    "snapToGround": true,
+    "groundSnapDistance": 2500,
+    "virtualWorldBase": 10000
+  },
+  "adminPresets": {
+    "diagon-alley": {
+      "name": "Beco Diagonal & Travessa do Tranco",
+      "category": "special",
+      "categoryLabel": "Locais Isolados & Especiais",
+      "subtitle": "Entrada principal do Beco Diagonal (Londres · mod CurseForge #1520949).",
+      "method": "map",
+      "areaId": "Sil_LondonDungeon_DungeonMap",
+      "map": "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
+      "usePlayerStart": false,
+      "position": { "x": 305.65, "y": -1162.27, "z": 308.65 },
+      "yaw": 109.96,
+      "tags": ["beco diagonal", "diagon alley", "londres", "spawn"]
+    },
+    "diagon-banco-gringotts": {
+      "name": "Beco Diagonal · Banco Gringotts (Mod)",
+      "category": "special",
+      "categoryLabel": "Locais Isolados & Especiais",
+      "subtitle": "Balcão de atendimento e Bolsa de Estudante no mapa do Beco Diagonal.",
+      "method": "map",
+      "areaId": "Sil_LondonDungeon_DungeonMap",
+      "map": "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
+      "usePlayerStart": false,
+      "position": { "x": 7465.54, "y": 11738.5, "z": 186.48 },
+      "yaw": 78.33,
+      "tags": ["beco diagonal", "banco", "gringotts", "bolsa"]
+    },
+    "diagon-ollivanders": {
+      "name": "Beco Diagonal · Olivaras (Varinhas)",
+      "category": "special",
+      "categoryLabel": "Locais Isolados & Especiais",
+      "subtitle": "Loja de varinhas no mapa do Beco Diagonal.",
+      "method": "map",
+      "areaId": "Sil_LondonDungeon_DungeonMap",
+      "map": "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
+      "usePlayerStart": false,
+      "position": { "x": 4171.29, "y": 7013.47, "z": 189.12 },
+      "yaw": 151.11,
+      "tags": ["beco diagonal", "olivaras", "varinhas", "loja"]
+    },
+    "diagon-potages": {
+      "name": "Beco Diagonal · Loja de Caldeirões",
+      "category": "special",
+      "categoryLabel": "Locais Isolados & Especiais",
+      "subtitle": "Loja de caldeirões e poções no mapa do Beco Diagonal.",
+      "method": "map",
+      "areaId": "Sil_LondonDungeon_DungeonMap",
+      "map": "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
+      "usePlayerStart": false,
+      "position": { "x": 4181.95, "y": 3876.6, "z": 217.51 },
+      "yaw": 52.62,
+      "tags": ["beco diagonal", "caldeiroes", "pocoes", "loja"]
+    },
+    "diagon-flourish-blotts": {
+      "name": "Beco Diagonal · Floreios e Borrões (Livros)",
+      "category": "special",
+      "categoryLabel": "Locais Isolados & Especiais",
+      "subtitle": "Livraria escolar no mapa do Beco Diagonal.",
+      "method": "map",
+      "areaId": "Sil_LondonDungeon_DungeonMap",
+      "map": "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
+      "usePlayerStart": false,
+      "position": { "x": 3787.28, "y": 10629.5, "z": 168.51 },
+      "yaw": -173.32,
+      "tags": ["beco diagonal", "floreios", "borroes", "livros", "loja"]
+    },
+    "diagon-malkin": {
+      "name": "Beco Diagonal · Madame Malkin (Roupas)",
+      "category": "special",
+      "categoryLabel": "Locais Isolados & Especiais",
+      "subtitle": "Loja de vestes escolares no mapa do Beco Diagonal.",
+      "method": "map",
+      "areaId": "Sil_LondonDungeon_DungeonMap",
+      "map": "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
+      "usePlayerStart": false,
+      "position": { "x": 4687.3, "y": 4671.28, "z": 210.15 },
+      "yaw": -37,
+      "tags": ["beco diagonal", "malkin", "roupas", "vestes", "loja"]
+    },
+    "diagon-vassouras": {
+      "name": "Beco Diagonal · Loja de Vassouras",
+      "category": "special",
+      "categoryLabel": "Locais Isolados & Especiais",
+      "subtitle": "Loja de artigos de Quadribol e vassouras no mapa do Beco Diagonal.",
+      "method": "map",
+      "areaId": "Sil_LondonDungeon_DungeonMap",
+      "map": "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
+      "usePlayerStart": false,
+      "position": { "x": 3116.23, "y": 5941.55, "z": 209.01 },
+      "yaw": 122.72,
+      "tags": ["beco diagonal", "vassouras", "quadribol", "loja"]
+    },
+    "hogsmeade-station": {
+      "name": "Hogsmeade · Estação de Trem",
+      "category": "hogwarts",
+      "categoryLabel": "Hogwarts & Mundo Aberto",
+      "subtitle": "Chegada da Chave de Portal e Expresso de Hogwarts em Overland.",
+      "method": "map",
+      "areaId": "Overland",
+      "map": "/Game/Levels/Overland/Overland",
+      "usePlayerStart": false,
+      "position": { "x": 399893.84, "y": -486100.69, "z": -84959.85 },
+      "yaw": -73.38,
+      "tags": ["hogsmeade", "estacao", "trem", "chave de portal", "overland"]
+    }
+  }
+}

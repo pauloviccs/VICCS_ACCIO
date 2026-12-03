@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-house-theme="gryffindor">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Grimório de Feitiços — VICCS Accio</title>
+  <link rel="stylesheet" href="fw://resources/viccs-ui/ui/tokens.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="spellOverlay" class="spell-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="spellTitle">
+    <div class="magic-particles" aria-hidden="true">
+      <span class="spark s1"></span>
+      <span class="spark s2"></span>
+      <span class="spark s3"></span>
+      <span class="spark s4"></span>
+      <span class="spark s5"></span>
+    </div>
+
+    <section id="spellModal" class="spell-modal frame" data-frame>
+      <header class="spell-header">
+        <div class="spell-brand">
+          <img class="spell-seal" src="fw://resources/viccs-ui/ui/assets/seals/hogwarts-crest.png" alt="Brasão Arcano de Hogwarts" />
+          <div>
+            <p class="eyebrow">Repertório Arcano &amp; Varinha</p>
+            <h1 id="spellTitle" class="title">Grimório de Feitiços</h1>
+          </div>
+        </div>
+        <button id="closeBtn" class="btn-secondary btn-compact" type="button" aria-label="Fechar Grimório">Fechar (K / Esc)</button>
+      </header>
+
+      <div id="spellDivider" class="divider-slot"></div>
+
+      <div class="slots-section">
+        <div class="section-head">
+          <h2>5 Espaços Ativos da Barra (Teclas 1–5)</h2>
+          <span class="hint-pill">Selecione o espaço e clique no feitiço abaixo</span>
+        </div>
+        <div id="slotsRow" class="slots-row"></div>
+      </div>
+
+      <div class="learned-section">
+        <div class="learned-head">
+          <h2>Feitiços Aprendidos</h2>
+          <span id="learnedCountBadge" class="viccs-badge">1 aprendido</span>
+        </div>
+        <div id="learnedGrid" class="learned-grid"></div>
+      </div>
+    </section>
+  </div>
+  <script src="fw://resources/viccs-ui/ui/ornaments.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

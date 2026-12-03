@@ -6,7 +6,12 @@
 'use strict';
 
 const defaultConfig = require('../config/default.json');
-const { resolveWandHandle } = require('./service');
+const { resolveWandHandle, normalizeIngameWandModel } = require('./service');
+const {
+    loadWardrobeConfig,
+    filterWardrobeCatalog,
+    sanitizeCreatorWardrobeSelection,
+} = require('./wardrobeService');
 const { createDatabase } = require('./database');
 const { createSupabaseBridge } = require('./supabaseBridge');
 const { createHandlers } = require('./handlers');
@@ -31,6 +36,20 @@ try {
     logger.warn(`Fallback de config em ${RESOURCE_NAME}: ${error instanceof Error ? error.message : String(error)}`);
     config = defaultConfig;
 }
+try {
+    const centralLocs = ViccsCore.locations?.load?.({}) || {};
+    if (centralLocs.creatorBackdrop && typeof centralLocs.creatorBackdrop === 'object') {
+        config = {
+            ...config,
+            creatorBackdrop: { ...(config.creatorBackdrop || {}), ...centralLocs.creatorBackdrop },
+        };
+    }
+} catch (error) {
+    logger.warn(`Erro ao aplicar creatorBackdrop central em ${RESOURCE_NAME}: ${error instanceof Error ? error.message : String(error)}`);
+}
+
+const wardrobeConfig = loadWardrobeConfig({ configLoader: ViccsCore.config.load });
+const filteredWardrobe = filterWardrobeCatalog(wardrobeConfig);
 
 const database = createDatabase({ mysql: MySQL, logger });
 const supabaseBridge = createSupabaseBridge({ config, logger });
@@ -43,6 +62,7 @@ const handlers = createHandlers({
     database,
     supabaseBridge,
     config,
+    wardrobeCatalog: filteredWardrobe,
     events: Events,
     logger,
 });
@@ -75,6 +95,25 @@ const wandsApi = Object.freeze({
     listHandles: () => (config.wandHandles || []).slice(),
     resolveHandle: (handleId) => resolveWandHandle(handleId, config.wandHandles),
     set: (characterId, wand) => database.upsertWand(characterId, wand),
+    async saveIngameModel(characterId, model = {}) {
+        const current = await database.getWand(characterId);
+        const clean = normalizeIngameWandModel(model, current || config.defaults?.defaultWand || {});
+        return await database.saveIngameWandModel(characterId, {
+            ...clean,
+            fallbackHandleId: config.defaults?.defaultWand?.handleId || 'imperial-brown-gold',
+        });
+    },
+    async applyStyleToPlayer(player, styleId) {
+        const cleanStyle = String(styleId || '').trim();
+        if (!player || !cleanStyle || typeof player.wand?.setStyle !== 'function') return false;
+        try {
+            const ret = player.wand.setStyle(cleanStyle, () => {});
+            if (ret && typeof ret.then === 'function') await ret;
+            return true;
+        } catch (_) {
+            return false;
+        }
+    },
 });
 
 const syncApi = Object.freeze({
@@ -91,15 +130,28 @@ const syncApi = Object.freeze({
     reapplyHouseRobes: (player, options = {}) => handlers.applyHouseRobesForPlayer(player, options?.house || null, options),
     getHouseRobeItems: () => [
         config.houseRobes?.outfitItemId || 'Outfit_001_Basic',
+        config.houseRobes?.unaffiliatedOutfitItemId || 'Outfit_003_Basic',
         config.houseRobes?.backItemId || 'Back_001_Basic',
     ],
     syncStatusesNow: (source = 'api') => handlers.syncApplicationStatusesAndWebhooks({ source }),
     updateApplicationStatus: (params) => handlers.setApplicationStatusByAdmin(params),
+    resetCreation: (targetPlayer, options = {}) => handlers.resetCreationForPlayer(targetPlayer, options),
+});
+
+const wardrobeApi = Object.freeze({
+    getCatalog: () => ({
+        initialStats: { ...filteredWardrobe.initialStats },
+        defaults: { ...filteredWardrobe.defaults },
+        categories: filteredWardrobe.categories,
+    }),
+    getInitialStats: () => ({ ...filteredWardrobe.initialStats }),
+    sanitizeSelection: (raw) => sanitizeCreatorWardrobeSelection(raw, filteredWardrobe),
 });
 
 Exports.register('profiles', profilesApi);
 Exports.register('wands', wandsApi);
 Exports.register('sync', syncApi);
+Exports.register('wardrobe', wardrobeApi);
 Exports.register('status', status);
 
 ViccsCore.registry.register(RESOURCE_NAME, {

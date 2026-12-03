@@ -145,3 +145,8 @@ players.forEach((p) => {
 4. **Virtual Worlds** isolam completamente — sem interferência entre instâncias
 5. **Server tick** é o heartbeat — 1 segundo, gerencia tudo que é temporal
 
+## Notas do Runtime ArcaneMP (`v1.16.0 – v1.16.2`)
+
+- **Breaking Change — Loot (`v1.16.0+`):** `World.suppressLoot` e `World.lootSuppressed` **foram removidos**. Para bloquear baús, bolsas, pilhas de Nuques ou pedras da lua do jogo base, intercepte pelo evento de cliente **`worldLootRequest`** (em `hmp-loot`, manter `suppressGameLoot.chests` e `suppressGameLoot.pouches` como `false` em `server/data/hmp-loot.json`).
+- **Marcadores, Portas & Santuário (`v1.16.0 – v1.16.2`):** marcadores do servidor aparecem com rótulos nos mapas *Overland*, Castelo e Hogsmeade; entradas de salas comunais e portas comuns sincronizam estado aberto/fechado entre jogadores; é possível desativar vasos de plantas, estações de poções e Tear Encantado por tipo, silenciar eventos sonoros nativos via `Audio.setMutedEvents` e ignorar chamadas debug `World._*` / `Blips._*`.
+

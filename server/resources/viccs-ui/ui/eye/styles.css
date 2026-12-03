@@ -12,236 +12,255 @@ body {
     position: fixed;
     inset: 0;
     pointer-events: none;
-    display: grid;
-    place-items: center;
 }
 
 .eye-hud.hidden {
     display: none;
 }
 
-/* ── Retícula Central (Sem bloqueio de câmera) ── */
+/* ── Pontos de Interação Revelados ao Redor ── */
+.eye-nearby {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+}
+
+.nearby-glint {
+    position: fixed;
+    transform: translate(-50%, -50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    opacity: 0.68;
+    transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.nearby-glint-dot {
+    width: 6px;
+    height: 6px;
+    transform: rotate(45deg);
+    border: 1px solid rgba(234, 214, 166, 0.85);
+    background: rgba(234, 214, 166, 0.28);
+    box-shadow: 0 0 8px rgba(234, 214, 166, 0.35);
+}
+
+.nearby-glint.is-available .nearby-glint-dot {
+    border-color: var(--house-accent-secondary, #e8cc84);
+    background: rgba(232, 204, 132, 0.36);
+}
+
+.nearby-glint.is-unavailable .nearby-glint-dot {
+    border-color: rgba(244, 188, 102, 0.72);
+    background: rgba(244, 188, 102, 0.22);
+}
+
+.nearby-glint.is-blocked .nearby-glint-dot {
+    border-color: rgba(217, 94, 94, 0.72);
+    background: rgba(217, 94, 94, 0.22);
+}
+
+.nearby-glint-label {
+    font-family: var(--font-sans);
+    font-size: 11px;
+    letter-spacing: 0.03em;
+    color: rgba(245, 240, 226, 0.78);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+    white-space: nowrap;
+}
+
+/* ── Ponto Focal Discreto do Olho Mágico ── */
 .reticle {
     position: fixed;
     top: 50%;
     left: 50%;
-    width: 46px;
-    height: 46px;
     transform: translate(-50%, -50%);
     display: grid;
     place-items: center;
     pointer-events: none;
+    opacity: 0.56;
     transition: transform 0.16s var(--ease-arcane), opacity 0.16s ease;
 }
 
-.reticle-ring {
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    border: 1.5px solid rgba(234, 214, 166, 0.42);
-    box-shadow: 0 0 12px rgba(0, 0, 0, 0.45);
-    transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s var(--ease-arcane);
+.eye-focal-glyph {
+    overflow: visible;
+    filter: drop-shadow(0 0 6px rgba(0, 0, 0, 0.65));
 }
 
-.reticle-pip {
-    width: 7px;
-    height: 7px;
-    transform: rotate(45deg);
-    background: rgba(234, 214, 166, 0.85);
-    box-shadow: 0 0 8px rgba(234, 214, 166, 0.55);
-    transition: background-color 0.16s ease, transform 0.16s var(--ease-arcane);
+.eye-lid {
+    stroke: rgba(234, 214, 166, 0.74);
+    transition: stroke 0.16s ease;
 }
 
-.reticle.is-available .reticle-ring {
-    border-color: var(--house-accent-secondary);
-    box-shadow: 0 0 18px var(--house-glow);
-    transform: scale(1.08);
+.eye-iris {
+    stroke: rgba(234, 214, 166, 0.68);
+    transition: stroke 0.16s ease, transform 0.16s ease;
+    transform-origin: center;
 }
 
-.reticle.is-available .reticle-pip {
-    background: var(--house-accent-secondary);
-    transform: rotate(45deg) scale(1.25);
+.eye-pupil {
+    fill: rgba(244, 229, 192, 0.9);
+    transition: fill 0.16s ease;
 }
 
-.reticle.is-unavailable .reticle-ring {
-    border-color: rgba(244, 188, 102, 0.65);
+.reticle.is-available {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(1.08);
 }
 
-.reticle.is-unavailable .reticle-pip {
-    background: #f4bc66;
+.reticle.is-available .eye-lid,
+.reticle.is-available .eye-iris {
+    stroke: var(--house-accent-secondary, #e8cc84);
 }
 
-.reticle.is-blocked .reticle-ring {
-    border-color: rgba(217, 94, 94, 0.72);
+.reticle.is-available .eye-pupil {
+    fill: var(--house-accent-secondary, #e8cc84);
 }
 
-.reticle.is-blocked .reticle-pip {
-    background: #e17878;
+.reticle.is-available .eye-focal-glyph {
+    filter: drop-shadow(0 0 8px var(--house-glow, rgba(232, 204, 132, 0.45)));
 }
 
-/* ── Pill Compacto abaixo da Mira ── */
+.reticle.is-unavailable {
+    opacity: 0.78;
+}
+
+.reticle.is-unavailable .eye-lid,
+.reticle.is-unavailable .eye-iris {
+    stroke: rgba(244, 188, 102, 0.82);
+}
+
+.reticle.is-unavailable .eye-pupil {
+    fill: #f4bc66;
+}
+
+.reticle.is-blocked {
+    opacity: 0.78;
+}
+
+.reticle.is-blocked .eye-lid,
+.reticle.is-blocked .eye-iris {
+    stroke: rgba(217, 94, 94, 0.84);
+}
+
+.reticle.is-blocked .eye-pupil {
+    fill: #e17878;
+}
+
+/* ── Etiqueta Flutuante Sutil (Apenas com Alvo sob o Olho) ── */
 .callout {
     position: fixed;
-    top: calc(50% + 36px);
+    top: calc(50% + 22px);
     left: 50%;
     transform: translateX(-50%);
-    min-width: 240px;
-    max-width: min(380px, 84vw);
-    padding: 9px 14px;
-    background: rgba(9, 14, 23, 0.86);
-    border: 1px solid var(--hair);
-    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.62);
-    backdrop-filter: blur(12px);
+    max-width: min(300px, 76vw);
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(9, 14, 23, 0.48);
+    border: 1px solid rgba(234, 214, 166, 0.24);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.36);
+    backdrop-filter: blur(6px);
     pointer-events: none;
-    transition: border-color 0.16s ease, opacity 0.16s ease;
+    transition: opacity 0.14s ease, border-color 0.16s ease;
 }
 
-.callout.is-available {
-    border-color: var(--house-border-strong);
-}
-
-.callout.is-unavailable {
-    border-color: rgba(244, 188, 102, 0.52);
-}
-
-.callout.is-blocked {
-    border-color: rgba(217, 94, 94, 0.58);
-}
-
-.callout-idle-msg {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    font-size: 12px;
-    color: var(--color-muted);
-    letter-spacing: 0.04em;
-    text-align: center;
-}
-
-.callout-idle-msg.hidden,
+.callout.hidden,
 .callout-target.hidden,
 .target-reason.hidden,
 .eye-feedback.hidden {
     display: none;
 }
 
+.callout.is-available {
+    border-color: rgba(232, 204, 132, 0.42);
+}
+
+.callout.is-unavailable {
+    border-color: rgba(244, 188, 102, 0.38);
+}
+
+.callout.is-blocked {
+    border-color: rgba(217, 94, 94, 0.44);
+}
+
 .callout-target {
     display: grid;
-    gap: 6px;
+    gap: 2px;
+    justify-items: center;
 }
 
-.callout-top {
+.callout-line {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-}
-
-.target-name {
-    font-family: var(--font-display);
-    font-size: 14px;
-    color: var(--color-ink);
-    letter-spacing: 0.03em;
+    gap: 7px;
+    font-size: 12px;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
 
-.state-pill {
-    flex: none;
-    padding: 2px 8px;
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    border: 1px solid currentColor;
-}
-
-.state-pill.available {
-    color: #9de0a8;
-    background: rgba(58, 140, 82, 0.22);
-}
-
-.state-pill.unavailable {
-    color: #f6ca7c;
-    background: rgba(173, 120, 34, 0.22);
-}
-
-.state-pill.blocked {
-    color: #f19999;
-    background: rgba(154, 48, 48, 0.24);
-}
-
-.callout-meta {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 13px;
-}
-
-.keycap,
-.keycap-mini {
+.keycap {
     display: inline-grid;
     place-items: center;
-    min-width: 24px;
-    height: 24px;
-    padding: 0 7px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 4px;
     font-family: var(--font-mono);
-    font-size: 11px;
-    font-weight: 700;
-    border: 1px solid var(--house-border-strong);
-    color: var(--house-accent);
-    background: rgba(201, 176, 122, 0.14);
-}
-
-.keycap-mini {
-    min-width: auto;
-    height: 20px;
     font-size: 10px;
+    font-weight: 700;
+    border: 1px solid rgba(232, 204, 132, 0.48);
+    color: var(--house-accent-secondary, #e8cc84);
+    background: rgba(201, 176, 122, 0.14);
 }
 
 .keycap.is-disabled {
     opacity: 0.45;
-    border-color: var(--hair-soft);
-    color: var(--color-subtle);
+    border-color: rgba(255, 255, 255, 0.16);
+    color: rgba(255, 255, 255, 0.55);
 }
 
-.target-action {
-    flex: 1;
-    color: var(--color-ink);
+.target-name {
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 500;
+    color: rgba(245, 240, 226, 0.94);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+    max-width: 190px;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .target-distance {
     font-family: var(--font-mono);
-    font-size: 11px;
-    color: var(--color-subtle);
+    font-size: 10px;
+    color: rgba(234, 214, 166, 0.72);
 }
 
 .target-reason {
-    font-size: 12px;
-    color: #f0b59c;
-    line-height: 1.35;
+    font-size: 11px;
+    color: rgba(240, 181, 156, 0.9);
+    text-align: center;
 }
 
 .eye-feedback {
     position: fixed;
-    top: calc(50% + 128px);
+    top: calc(50% + 66px);
     left: 50%;
     transform: translateX(-50%);
-    padding: 8px 14px;
-    background: rgba(24, 12, 16, 0.92);
-    border: 1px solid rgba(217, 94, 94, 0.65);
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(24, 12, 16, 0.68);
+    border: 1px solid rgba(217, 94, 94, 0.45);
     color: #f7c9c9;
-    font-size: 12px;
-    letter-spacing: 0.04em;
+    font-size: 11px;
+    letter-spacing: 0.03em;
     pointer-events: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
     .reticle,
-    .reticle-ring,
-    .reticle-pip,
+    .eye-lid,
+    .eye-iris,
+    .eye-pupil,
+    .nearby-glint,
     .callout {
         transition: none;
     }

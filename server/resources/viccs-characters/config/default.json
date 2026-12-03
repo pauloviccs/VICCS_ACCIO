@@ -20,11 +20,12 @@
 
     "creatorBackdrop": {
         "enabled": true,
-        "areaId": "Overland",
-        "x": 366784,
-        "y": -461527,
-        "z": -82610,
-        "yaw": -130,
+        "map": "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
+        "areaId": "Sil_LondonDungeon_DungeonMap",
+        "x": 305.65,
+        "y": -1162.27,
+        "z": 308.65,
+        "yaw": 109.96,
         "snapToGround": true,
         "groundSnapDistance": 2500,
         "virtualWorldBase": 10000
@@ -35,6 +36,7 @@
         "restoreOnCharacterLoaded": true,
         "applyUnaffiliatedOnJoin": true,
         "outfitItemId": "Outfit_001_Basic",
+        "unaffiliatedOutfitItemId": "Outfit_003_Basic",
         "backItemId": "Back_001_Basic"
     },
 

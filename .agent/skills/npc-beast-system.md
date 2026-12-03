@@ -234,3 +234,9 @@ beast.follow({
 5. **Captura de beasts** é validada no server (anti-cheat)
 6. **StateBags** controlam estado visual dos NPCs (animação, equipamento)
 
+## Notas do Runtime ArcaneMP (`v1.16.0 – v1.16.2`)
+
+- **Render Distance (`v1.16.0+`):** NPCs e objetos do mundo continuam visíveis em até **`500 m`** (enquanto outros jogadores são renderizados até `200 m`).
+- **Inimigos & Loot Modificados:** `NPC.create` suporta inimigos vindos de mods e *kill loot* aceita itens modificados (*modded*).
+- **Criaturas Montadas & Forma Animal (`v1.16.0 – v1.16.2`):** scripts podem reproduzir ataques nativos de forma animal; corrigidos o crash após morte de criatura montada e a manutenção da colisão ao desmontar/mudar de forma durante saltos, escadas ou nado.
+

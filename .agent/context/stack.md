@@ -4,7 +4,7 @@
 
 | Camada | Tecnologia | Versão | Notas |
 | -------- | ----------- | -------- | ------- |
-| Framework Core | Arcane MP (MafiaHub) | 1.15.1 (FW 44.1.1) | Framework C++ com hooks no Hogwarts Legacy |
+| Framework Core | Arcane MP (MafiaHub) | 1.16.2 (FW 44.2.0) | Framework C++ com hooks no Hogwarts Legacy |
 | HMP Foundations | Base Resources (`hmp-*`) | v0.12.0 | 30 resources em `server/resources/` |
 | Server Runtime | Node.js | 18+ LTS | Runtime dos serverScripts |
 | Client Runtime | V8 (Sandboxed) | Embarcado | Execução isolada no cliente |
@@ -53,25 +53,29 @@ Resources padrão do Arcane MP que utilizamos como fundação:
 | `hmp-audio` | Playback de áudio via Wwise |
 | `hmp-webhooks` | Envio de Rich Embeds e notificações para webhooks Discord |
 
-## Ecossistema VICCS (5 Resources Autorais em `server/resources/`)
+## Ecossistema VICCS (9 Resources Autorais em `server/resources/`)
 
-| Resource | Prioridade | Função |
-| ---------- | ------------ | -------- |
-| `viccs-core` | `20` | Fundação, `EraGate`, `viccs_audit`, `ticketBridge`, `ecosystemBridge.js` e snapshot do Livro |
-| `viccs-ui` | `25` | Design System CEF (`tokens.css`, `ornaments.js`), Pergaminho, Fade, Olho Mágico (`Alt`) e Livro do Jogador (`Esc`) |
-| `viccs-characters` | `30` | Perfis RP, 11 varinhas, ponte Supabase ↔ MariaDB, webhooks de status/Sorting Hat, `/fichastatus` e Ficha CEF |
-| `viccs-sorting` | `35` | Cerimônia do Chapéu Seletor (`FT_HW_GreatHall`, 12 dilemas, Hatstall `< 1.6`, escolha canônica do portal) |
-| `viccs-admin` | `40` | Painel Admin/Moderação (`F4`, `/painel`): God Powers, NoClip 3D, Wall Lines, Coords, TPs, Inspec e Revive |
+| Resource | Categoria | Função |
+| ---------- | ----------- | -------- |
+| `viccs-core` | Fundação | `EraGate`, `viccs_audit`, `ticketBridge`, `ecosystemBridge.js` e snapshot do Livro |
+| `viccs-ui` | Interface & HUD | Design System CEF, ícones HL PNG/SVG, HUD customizável (5 slots DB), Olho Mágico `Alt` (hold), Livro `Esc`, Mapa `M`, Inventário 3D e Toggle `F10` |
+| `viccs-characters` | Identidade | Perfis RP (`v6`), 11 varinhas, criador Vestes sem presets (`viccs-creator-wardrobe.json`), sync Supabase ↔ MariaDB, webhooks e Ficha 3D |
+| `viccs-sorting` | Admissão | Cerimônia do Chapéu Seletor (`FT_HW_GreatHall`, 12 dilemas, Hatstall `< 1.6`, sync `hmp-houses`) |
+| `viccs-admin` | Moderação | Painel `F4` / `/painel`: God, NoClip 3D, Wall Lines, Coords (`Copiar Todas` + Beco Diagonal), Teleportes (`56` locais), Inspec e Revive |
+| `viccs-economy` | Gameplay Inicial | Política econômica central (`viccs-economy.json`), controle inicial de Galeões e integração Gringotts ↔ Lojas |
+| `viccs-needs` | Gameplay Inicial | Necessidades vitais (`viccs_character_needs`), consumo, regen e HUD |
+| `viccs-quests` | Gameplay Inicial | Termos em tela cheia, Carta, Jornada Q1→Q3 (Olivaras minigame numerado `ui/wand` + cutscene 2 estágios, Gringotts, Hogsmeade, Vassoura), Banner Épico + Recompensa + VFX/SFX |
+| `viccs-spells` | Gameplay Inicial | Barra rápida 5 slots (`K`), magias e persistência em MariaDB |
 
 ## Ferramentas de Desenvolvimento
 
 | Ferramenta | Uso |
 | ----------- | ----- |
 | Git | Versionamento (monorepo `VICCS_ACCIO.git` + subtree `accio_rp_website.git`) |
-| `node --test` / `node --check` | Suíte unitária/DOM/VM (`56` testes em `viccs-*`) e validação sintática JS |
-| `cargo test` / `tauri build` | Testes unitários Rust (`9` testes) e empacotamento Windows NSIS (`Accio RP Launcher_0.0.2_x64-setup.exe`) |
+| `node --test` / `node --check` | Suíte unitária/DOM/VM (`120/120` testes aprovados nos `9` `viccs-*`) e validação sintática JS |
+| `cargo test` / `tauri build` | Testes unitários Rust (`9` testes) e empacotamento Windows NSIS (`Accio.RP.Launcher_0.0.4_x64-setup.exe`) |
 | `Accio_Server_Manager.bat` | Painel Windows (`server-manager.ps1` / `start-server.ps1`) com Super Admin, backup SQL e logs |
-| `scripts/manifest-server.mjs` | Servidor HTTP leve na VPS (`45.146.81.41:27080`) para `/manifest.json`, `/launcher/*.exe`, `/mods/*.zip` e `/client/*.zip` |
+| `scripts/manifest-server.mjs` | Servidor HTTP leve na VPS (`45.146.81.41:27080`) para `/manifest.json`, `/launcher/*.exe`, `/mods/*.zip` e `/client/*.zip` (com bandeja Windows em `scripts/ManifestTray.ps1` + `scripts/IniciarTray.vbs`) |
 | Vite 6 + TypeScript | Build, `tsc --noEmit` e bundling de `website/` e `launcher/` |
 | Python / OpenCV | Processamento e recorte alfa de assets de varinhas |
 | Supabase CLI | Gestão de banco e migrations (`supabase/` reservado) |

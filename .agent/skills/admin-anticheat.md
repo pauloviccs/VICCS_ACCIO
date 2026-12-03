@@ -183,3 +183,8 @@ function validateMovement(player, newPosition) {
 5. **Bans persistem** no banco de dados — sobrevivem a restarts
 6. **Staff NUNCA** vê dados sensíveis (IPs, senhas) — apenas IDs de conta
 
+## Notas do Runtime ArcaneMP (`v1.16.0 – v1.16.2`)
+
+- **Moderação & `roles` Nativos (`v1.16.0+`):** o runtime passou a expor primitivas nativas de moderação (bans, kicks com motivo, freezes, registro de ações da equipe) e `roles` com hierarquias/poderes, além de bloqueio de conjuração, mira e teclas nativas.
+- **Diagnóstico & Logs (`v1.16.2`):** logs de cliente/servidor ficaram mais enxutos (checagens de inventário e alvo de feitiço só logam quando falham) e crash reports passaram a incluir uso de memória e dump de GPU/VRAM. Evitar métodos debug `_*` (`Blips._setHud`, `World._*`, etc.) em produção.
+

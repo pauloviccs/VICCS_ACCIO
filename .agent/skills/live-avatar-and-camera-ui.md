@@ -1,4 +1,4 @@
-# Skill: Avatar 3D Vivo, Câmera Cinematográfica & Substituição de UIs (ArcaneMP `1.15.1`)
+# Skill: Avatar 3D Vivo, Câmera Cinematográfica & Substituição de UIs (ArcaneMP `1.16.2`)
 
 > **Fontes Oficiais:** `https://docs.arcane.mp/guides/user-interface/avatar-preview/`, `/web-views/`, `/hud-and-nametags/`, `/keys-and-menus/`, `/camera-and-sound/camera/`, `/players/appearance/` e `.agent/context/arcanemp-scripting-foundations.md`.
 
@@ -15,7 +15,7 @@ Sempre que uma interface in-game (Inventário/Equipamento, Criador de Personagem
 
 ## 1. Regra de Hardware & Arquitetura Visual no CEF
 
-1. **WebViews CEF no ArcaneMP rodam sem GPU:** nunca usar Three.js/WebGL pesado dentro de painéis in-game (`"Pages render without the GPU, so leave heavy animation and WebGL out"`).
+1. **WebViews CEF no ArcaneMP rodam sem GPU:** nunca usar Three.js/WebGL pesado dentro de painéis in-game (`"Pages render without the GPU, so leave heavy animation and WebGL out"`). Na `v1.16.0+`, chat e menus CEF são compatíveis com DLSS/FSR Frame Generation sem flickering, e o *Skin Cache* padrão de `1 GB` evita partes faltando em multidões.
 2. **Para 3D real no jogo, usar as primitivas nativas da Unreal Engine:**
    - **Equipamentos, vestes e corpo do jogador em painéis:** `AvatarPreview` (dentro de um `#hole` transparente no CEF).
    - **Criador de Personagem em tela cheia:** `Creator` + `CreatorPreview` diretamente no mundo.
@@ -144,4 +144,5 @@ window.addEventListener('resize', () => reportHole(false));
 2. Nenhum `#hole` do `AvatarPreview` está sendo animado com `transform` enquanto `visible: true`?
 3. Todo recurso vivo (`AvatarPreview`, `CreatorPreview`, `Camera`, `Hud.hideGroup`, `Hmp.input.controls`) é liberado em `close`, `cancel`, `playerDisconnect` e `resourceStop`?
 4. Toda ação de equipar, consumir, mover item, alterar estilo de varinha ou confirmar aparência é validada no servidor (`Server-Authoritative`)?
+5. **Novas primitivas de Câmera & Áudio (`1.16.0+`):** utilizar `Camera.worldToScreen` / `Camera.screenToRay` para projeções/raycasts diegéticos (ex.: Wall Lines / Olho Mágico), `Audio.setMutedEvents` para silenciar sons nativos em cenas imersivas, e nunca invocar métodos de depuração com prefixo `_` (ex.: `Portrait._*`).
 

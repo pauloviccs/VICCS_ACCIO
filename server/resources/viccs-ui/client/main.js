@@ -27,21 +27,31 @@ let fadeFallbackTimer = null;
 let eyeView = -1;
 let eyeReady = false;
 let eyeOpen = false;
+let eyeHoldPressed = false;
 let pendingEye = null;
 let lastEyeDownAt = 0;
 let lastEyeUpAt = 0;
 let eyeConfig = {
     enabled: true,
     key: 'alt',
-    mode: 'toggle',
+    mode: 'hold',
     radiusCm: 1800,
     scanIntervalMs: 140,
     syncIntervalMs: 450,
+    closeOnTrigger: true,
 };
 let eyeScanTimer = null;
+let eyeKeyPollTimer = null;
+let eyeHoldConfirmedDown = false;
+let eyeConfirmKeyWasDown = { f: false, enter: false };
+let lastEyeConfirmAt = 0;
+let eyeFSwallowedByUs = false;
 let lastEyeTarget = null;
 let lastEyeSignature = '';
 let lastEyeEmitAt = 0;
+let nativeMapRetryTimer = null;
+let nativeMenuWatchTimer = null;
+let nativeMenuPendingUntil = 0;
 
 let bookView = -1;
 let bookReady = false;
@@ -57,6 +67,19 @@ let bookConfig = {
 };
 let nativeSettingsBypass = false;
 let lastNativeMenuToggleAt = 0;
+let escapeSwallowedByUs = false;
+let nativeMenuPagesSuppressed = false;
+let nativeMapWasOpen = false;
+const DISABLED_NATIVE_MENU_PAGES = Object.freeze([
+    'inventory',
+    'gear',
+    'talents',
+    'quests',
+    'mail',
+    'collections',
+    'challenges',
+    'settings',
+]);
 
 let currentHouseTheme = 'gryffindor';
 const shortcutDisposers = [];
@@ -64,10 +87,24 @@ const shortcutDisposers = [];
 let hudView = -1;
 let hudReady = false;
 let hudVisible = false;
+let hudEditorOpen = false;
+let hudEditorLease = null;
+let hudLayoutState = { maxSlots: 5, activeSlotIndex: 0, activeSlotName: 'Padrão ACCIO', layout: null, slots: [] };
 let hudPollTimer = null;
+let lastMinimapPollAt = 0;
+let mapCaptureInFlight = false;
+let lastCapturedPos = null;
+let nativeMapOpenGraceUntil = 0;
 let hudConfig = {
     enabled: true,
-    pollIntervalMs: 900,
+    hideNativeHudGroups: true,
+    reduceMotion: false,
+    pollIntervalMs: 180,
+    minimapPollMs: 1800,
+    minimapCaptureSpanCm: 5500,
+    minimapCaptureHeightCm: 1600,
+    nativeGroupsToHide: ['*'],
+    nativeGroupsKeepVisible: [],
 };
 let hudMeta = {
     hasCharacter: false,
@@ -77,6 +114,13 @@ let hudMeta = {
     name: 'Bruxo',
     galleons: null,
 };
+let hudNeeds = null;
+let hudSpells = null;
+let hudQuests = null;
+let hudMinimapImage = null;
+const hudPolicyHiddenGroups = new Set();
+let lastHudPolicyEnforceAt = 0;
+const hudPolicyTimers = [];
 
 let avatarPreviewId = 0;
 let avatarOwner = null;
@@ -96,7 +140,7 @@ function setBookHudHidden(hidden) {
                 const detected = Hud.groups();
                 if (Array.isArray(detected) && detected.length) groups = detected;
             }
-        } catch (_) {}
+        } catch (_) { }
         if (!groups.length) groups = ['minimap', 'status', 'spellbar', 'reticle', 'quests', 'chat'];
         for (const grp of groups) {
             const key = String(grp || '').trim();
@@ -106,15 +150,28 @@ function setBookHudHidden(hidden) {
                     Hud.hideGroup(key);
                     bookHiddenHudGroups.add(key);
                 }
-            } catch (_) {}
+            } catch (_) { }
         }
+        return;
+    }
+    const keepNativePolicy = Boolean(hudConfig.enabled && hudConfig.hideNativeHudGroups !== false && !nativeSettingsBypass);
+    if (keepNativePolicy) {
+        for (const key of Array.from(bookHiddenHudGroups)) {
+            bookHiddenHudGroups.delete(key);
+            if (!hudPolicyHiddenGroups.has(key)) {
+                try {
+                    if (typeof Hud.showGroup === 'function') Hud.showGroup(key);
+                } catch (_) { }
+            }
+        }
+        syncNativeHudPolicy(true);
         return;
     }
     for (const key of Array.from(bookHiddenHudGroups)) {
         bookHiddenHudGroups.delete(key);
         try {
             if (typeof Hud.showGroup === 'function') Hud.showGroup(key);
-        } catch (_) {}
+        } catch (_) { }
     }
 }
 
@@ -132,10 +189,10 @@ function notifyClient(message, tone = 'inform', title = null) {
             });
             return;
         }
-    } catch (_) {}
+    } catch (_) { }
     try {
         Game?.notify?.(text);
-    } catch (_) {}
+    } catch (_) { }
 }
 
 function stopAvatarPoll() {
@@ -155,7 +212,7 @@ function releaseAvatarPreview(ownerFilter = null) {
             if (typeof AvatarPreview !== 'undefined' && typeof AvatarPreview.destroy === 'function') {
                 AvatarPreview.destroy(avatarPreviewId);
             }
-        } catch (_) {}
+        } catch (_) { }
     }
     avatarPreviewId = 0;
     avatarOwner = null;
@@ -163,12 +220,12 @@ function releaseAvatarPreview(ownerFilter = null) {
     if (prevView >= 0) {
         try {
             Web.emit(prevView, 'viccs:avatar:state', { owner: prevOwner, ok: false, ready: false, visible: false });
-        } catch (_) {}
+        } catch (_) { }
     }
     if (prevOwner) {
         try {
             Events.emit(`viccs:ui:avatar:state:${prevOwner}`, { owner: prevOwner, ok: false, ready: false, visible: false });
-        } catch (_) {}
+        } catch (_) { }
     }
 }
 
@@ -183,7 +240,7 @@ function startAvatarPoll() {
             const payload = { owner: avatarOwner, ...st };
             if (avatarViewId >= 0) Web.emit(avatarViewId, 'viccs:avatar:state', payload);
             if (avatarOwner) Events.emit(`viccs:ui:avatar:state:${avatarOwner}`, payload);
-        } catch (_) {}
+        } catch (_) { }
     }, 140);
 }
 
@@ -204,7 +261,7 @@ function claimAvatarPreview(owner, viewId, opts = {}) {
         if (typeof LocalPlayer !== 'undefined' && typeof LocalPlayer.emotePreview === 'function') {
             LocalPlayer.emotePreview({ show: false });
         }
-    } catch (_) {}
+    } catch (_) { }
 
     if (avatarViewId < 0 || typeof AvatarPreview === 'undefined' || typeof AvatarPreview.create !== 'function') {
         Events.emit(`viccs:ui:avatar:state:${avatarOwner}`, { owner: avatarOwner, ok: false, ready: false, visible: false, status: 'Indisponível neste cliente' });
@@ -298,7 +355,7 @@ function updateAvatarPreview(owner, patch = {}) {
             if (avatarViewId >= 0) Web.emit(avatarViewId, 'viccs:avatar:state', statePayload);
             if (avatarOwner) Events.emit(`viccs:ui:avatar:state:${avatarOwner}`, statePayload);
         }
-    } catch (_) {}
+    } catch (_) { }
 }
 
 function bindAvatarViewHandlers(viewId, defaultOwner) {
@@ -331,24 +388,238 @@ function ensureHudView() {
     if (hudView < 0) return false;
     Web.on(hudView, 'ready', () => {
         hudReady = true;
+        Web.emit(hudView, 'viccs:ui:hud:layout', hudLayoutState);
         pushHudUpdate();
+    });
+    Web.on(hudView, 'hud:layout:save', (raw) => {
+        const d = parseJsonSafe(raw, {});
+        Events.emitServer('viccs:ui:hud:layout:save', JSON.stringify(d));
+        closeHudEditor();
+    });
+    Web.on(hudView, 'hud:layout:load', (raw) => {
+        const d = parseJsonSafe(raw, {});
+        Events.emitServer('viccs:ui:hud:layout:load', JSON.stringify(d));
+    });
+    Web.on(hudView, 'hud:layout:rename', (raw) => {
+        const d = parseJsonSafe(raw, {});
+        Events.emitServer('viccs:ui:hud:layout:rename', JSON.stringify(d));
+    });
+    Web.on(hudView, 'hud:editor:close', () => {
+        closeHudEditor();
     });
     return true;
 }
 
+function openHudEditor(stateOverride = null) {
+    if (stateOverride && typeof stateOverride === 'object') {
+        hudLayoutState = { ...hudLayoutState, ...stateOverride };
+    }
+    if (!ensureHudView()) return;
+    closeEyeOverlay();
+    closeParchment();
+    closeBookOverlay(true);
+    hudEditorOpen = true;
+    if (!hudEditorLease) {
+        try {
+            hudEditorLease = Hmp.input.controls.acquire({ resource: 'viccs-ui', id: 'hud-editor' });
+        } catch (_) { }
+    }
+    try {
+        if (typeof Input !== 'undefined' && typeof Input.showCursor === 'function') Input.showCursor(true);
+    } catch (_) { }
+    hudVisible = true;
+    Web.showView(hudView);
+    Web.focusView(hudView, true);
+    pushHudUpdate();
+    Web.emit(hudView, 'viccs:ui:hud:editor', {
+        open: true,
+        ...hudLayoutState,
+    });
+}
+
+function closeHudEditor() {
+    const wasOpen = hudEditorOpen;
+    hudEditorOpen = false;
+    if (hudView >= 0) {
+        try { Web.focusView(hudView, false); } catch (_) { }
+        if (hudReady) {
+            try { Web.emit(hudView, 'viccs:ui:hud:editor', { open: false }); } catch (_) { }
+        }
+    }
+    try {
+        if (typeof Input !== 'undefined' && typeof Input.showCursor === 'function') Input.showCursor(false);
+    } catch (_) { }
+    if (hudEditorLease) {
+        try { hudEditorLease.release(); } catch (_) { }
+        hudEditorLease = null;
+    }
+    try {
+        if (typeof LocalPlayer !== 'undefined' && typeof LocalPlayer.restorePlayerInput === 'function') {
+            LocalPlayer.restorePlayerInput();
+        }
+    } catch (_) { }
+    if (wasOpen) {
+        pushHudUpdate();
+    }
+}
+
 function shouldShowHud() {
     if (!hudConfig.enabled || !hudMeta.hasCharacter) return false;
-    if (bookOpen || eyeOpen || parchmentFocused || nativeSettingsBypass) return false;
+    if (hudEditorOpen) return true;
+    if (bookOpen || parchmentFocused || nativeSettingsBypass || isNativeMapOpen() || Date.now() < nativeMapOpenGraceUntil) {
+        return false;
+    }
     try {
         if (Hmp.input.controls.held()) return false;
-    } catch (_) {}
+    } catch (_) { }
     return true;
 }
 
+function syncNativeHudPolicy(shouldHideNative, options = {}) {
+    if (typeof Hud === 'undefined') return;
+    if (shouldHideNative && hudConfig.hideNativeHudGroups !== false) {
+        const force = Boolean(options?.force);
+        const now = Date.now();
+        const periodicRefreshDue = (now - lastHudPolicyEnforceAt) >= 1200;
+        const keepSet = new Set(
+            (Array.isArray(hudConfig.nativeGroupsKeepVisible) ? hudConfig.nativeGroupsKeepVisible : [])
+                .map((g) => String(g || '').trim().toLowerCase())
+                .filter(Boolean),
+        );
+        let detectedGroups = [];
+        try {
+            if (typeof Hud.groups === 'function') {
+                const list = Hud.groups();
+                if (Array.isArray(list) && list.length) {
+                    detectedGroups = list;
+                }
+            }
+        } catch (_) { }
+
+        const configured = Array.isArray(hudConfig.nativeGroupsToHide) ? hudConfig.nativeGroupsToHide : ['*'];
+        const hideAll = configured.includes('*') || configured.length === 0;
+
+        let targets = [];
+        if (hideAll) {
+            targets = detectedGroups.length
+                ? detectedGroups
+                : ['minimap', 'status', 'spellbar', 'reticle', 'quests', 'chat', 'actionring', 'tools'];
+        } else {
+            const wantLower = new Set(configured.map((g) => String(g || '').trim().toLowerCase()).filter(Boolean));
+            targets = detectedGroups.length
+                ? detectedGroups.filter((g) => wantLower.has(String(g || '').trim().toLowerCase()))
+                : configured;
+        }
+
+        let appliedAny = false;
+        for (const rawGroup of targets) {
+            const grp = String(rawGroup || '').trim();
+            if (!grp) continue;
+            if (keepSet.has(grp.toLowerCase())) continue;
+            if (!force && !periodicRefreshDue && hudPolicyHiddenGroups.has(grp)) continue;
+            try {
+                if (typeof Hud.hideGroup === 'function') {
+                    Hud.hideGroup(grp);
+                    hudPolicyHiddenGroups.add(grp);
+                    appliedAny = true;
+                }
+            } catch (_) { }
+        }
+        if (force || periodicRefreshDue || appliedAny) {
+            lastHudPolicyEnforceAt = now;
+        }
+        return;
+    }
+
+    lastHudPolicyEnforceAt = 0;
+    for (const grp of Array.from(hudPolicyHiddenGroups)) {
+        hudPolicyHiddenGroups.delete(grp);
+        try {
+            if (typeof Hud.showGroup === 'function') Hud.showGroup(grp);
+        } catch (_) { }
+    }
+}
+
+function clearHudPolicyTimers() {
+    while (hudPolicyTimers.length > 0) {
+        const t = hudPolicyTimers.pop();
+        try { clearTimeout(t); } catch (_) { }
+    }
+}
+
+function scheduleNativeHudEnforcement() {
+    clearHudPolicyTimers();
+    const apply = () => {
+        if (nativeSettingsBypass || !hudConfig.enabled || hudConfig.hideNativeHudGroups === false) return;
+        syncNativeHudPolicy(true, { force: true });
+    };
+    apply();
+    for (const delayMs of [150, 500, 1200, 2500]) {
+        hudPolicyTimers.push(setTimeout(apply, delayMs));
+    }
+}
+
+function readLocalPlayerPosition() {
+    try {
+        if (typeof LocalPlayer?.getPosition === 'function') {
+            const pos = LocalPlayer.getPosition();
+            if (pos && Number.isFinite(Number(pos.x))) {
+                return { x: Number(pos.x), y: Number(pos.y), z: Number(pos.z) };
+            }
+        }
+        if (LocalPlayer?.position && Number.isFinite(Number(LocalPlayer.position.x))) {
+            return {
+                x: Number(LocalPlayer.position.x),
+                y: Number(LocalPlayer.position.y),
+                z: Number(LocalPlayer.position.z),
+            };
+        }
+    } catch (_) { }
+    return null;
+}
+
+function readLocalCameraYaw() {
+    try {
+        if (typeof Camera?.capture === 'function') {
+            const cam = Camera.capture();
+            const rotYaw = Number(cam?.rotation?.yaw ?? cam?.yaw);
+            if (Number.isFinite(rotYaw)) return rotYaw;
+        }
+        if (typeof LocalPlayer?.getControlRotation === 'function') {
+            const ctrlYaw = Number(LocalPlayer.getControlRotation()?.yaw);
+            if (Number.isFinite(ctrlYaw)) return ctrlYaw;
+        }
+    } catch (_) { }
+    return 0;
+}
+
+function readLatestMapImage() {
+    if (typeof MapCapture?.lastImage !== 'function') return null;
+    try {
+        const uri = MapCapture.lastImage({ maxBytes: 2097152 });
+        if (typeof uri === 'string' && uri.startsWith('data:image/')) return uri;
+    } catch (_) { }
+    try {
+        const fallbackUri = MapCapture.lastImage();
+        if (typeof fallbackUri === 'string' && fallbackUri.startsWith('data:image/')) return fallbackUri;
+    } catch (_) { }
+    return null;
+}
+
 function pushHudUpdate() {
+    syncNativeMenuEscapeGate();
     if (hudView < 0 || !hudReady) return;
     const allow = shouldShowHud();
     if (!allow) {
+        if (isNativeMapOpen() && !nativeMenuWatchTimer) {
+            startNativeMenuWatcher(800);
+        }
+        const keepNativeHidden = Boolean(
+            hudConfig.enabled
+            && hudConfig.hideNativeHudGroups !== false
+            && !nativeSettingsBypass
+        );
+        syncNativeHudPolicy(keepNativeHidden);
         if (hudVisible) {
             hudVisible = false;
             Web.emit(hudView, 'viccs:ui:hud:hide', {});
@@ -357,9 +628,15 @@ function pushHudUpdate() {
         return;
     }
 
+    syncNativeHudPolicy(true);
+
     let health = null;
     let maxHealth = null;
     let wandEquipped = false;
+    const playerPos = readLocalPlayerPosition();
+    const cameraYaw = readLocalCameraYaw();
+    let minimapState = null;
+
     try {
         if (typeof LocalPlayer?.gameplayStat === 'function') {
             health = LocalPlayer.gameplayStat('Health');
@@ -368,7 +645,44 @@ function pushHudUpdate() {
         if (typeof LocalPlayer?.wand?.isEquipped === 'function') {
             wandEquipped = Boolean(LocalPlayer.wand.isEquipped());
         }
-    } catch (_) {}
+        if (typeof Minimap?.state === 'function') {
+            minimapState = Minimap.state();
+        }
+
+        const latestImg = readLatestMapImage();
+        if (latestImg) hudMinimapImage = latestImg;
+
+        const now = Date.now();
+        const movedDist = (playerPos && lastCapturedPos)
+            ? Math.hypot(playerPos.x - lastCapturedPos.x, playerPos.y - lastCapturedPos.y)
+            : Infinity;
+        const intervalDue = (now - lastMinimapPollAt) >= (Number(hudConfig.minimapPollMs) || 1800);
+
+        if (!mapCaptureInFlight && (intervalDue || movedDist >= 450) && typeof MapCapture?.capture === 'function') {
+            lastMinimapPollAt = now;
+            if (playerPos) lastCapturedPos = { ...playerPos };
+            const heightOffset = Number(hudConfig.minimapCaptureHeightCm) || 1600;
+            const spanCm = Number(hudConfig.minimapCaptureSpanCm) || 5500;
+            let queued = false;
+            try {
+                queued = Boolean(playerPos
+                    ? MapCapture.capture({
+                        x: playerPos.x,
+                        y: playerPos.y,
+                        z: playerPos.z + heightOffset,
+                        span: spanCm,
+                        size: 256,
+                        yaw: 0,
+                        atmosphere: false,
+                        name: 'viccs_minimap',
+                    })
+                    : MapCapture.capture({ span: spanCm, size: 256, atmosphere: false, name: 'viccs_minimap' }));
+            } catch (_) {
+                try { queued = Boolean(MapCapture.capture()); } catch (_) { }
+            }
+            if (queued) mapCaptureInFlight = true;
+        }
+    } catch (_) { }
 
     if (!hudVisible) {
         hudVisible = true;
@@ -376,6 +690,7 @@ function pushHudUpdate() {
     }
     Web.emit(hudView, 'viccs:ui:hud:update', {
         visible: true,
+        reduceMotion: Boolean(hudConfig.reduceMotion),
         house: currentHouseTheme || hudMeta.house,
         houseLabel: hudMeta.houseLabel,
         yearLabel: hudMeta.yearLabel,
@@ -384,12 +699,22 @@ function pushHudUpdate() {
         health,
         maxHealth,
         wandEquipped,
+        playerPos,
+        cameraYaw,
+        minimapImage: hudMinimapImage,
+        minimapSpanCm: Number(hudConfig.minimapCaptureSpanCm) || 5500,
+        minimapState,
+        needs: hudNeeds,
+        spells: hudSpells,
+        quests: hudQuests,
+        layout: hudLayoutState?.layout || null,
+        editorOpen: hudEditorOpen,
     });
 }
 
 function startHudPoll() {
     if (hudPollTimer) clearInterval(hudPollTimer);
-    const interval = Math.max(450, Number(hudConfig.pollIntervalMs) || 900);
+    const interval = Math.max(120, Number(hudConfig.pollIntervalMs) || 180);
     hudPollTimer = setInterval(() => {
         if (hudView >= 0 && hudReady) pushHudUpdate();
     }, interval);
@@ -411,27 +736,240 @@ function publishLocalTheme(house) {
     currentHouseTheme = normalized;
     try {
         Events.emit('viccs:theme:changed', { house: currentHouseTheme });
-    } catch (_) {}
+    } catch (_) { }
     if (eyeView >= 0 && eyeReady) Web.emit(eyeView, 'viccs:ui:theme', { house: currentHouseTheme });
     if (bookView >= 0 && bookReady) Web.emit(bookView, 'viccs:ui:theme', { house: currentHouseTheme });
     if (hudView >= 0 && hudReady) Web.emit(hudView, 'viccs:ui:theme', { house: currentHouseTheme });
 }
 
+function isNativeMapOpen() {
+    try {
+        if (typeof Game === 'undefined') return false;
+        if (typeof Game._mapState === 'function') {
+            const ms = Game._mapState();
+            if (ms && (
+                ms.mapActive === true
+                || ms.uiShown === true
+                || ms.inMenuTransition === true
+                || ms.fieldGuideTransition === true
+                || ms.possessedIsMapPawn === true
+                || ms.standInHeld === true
+                || (ms.uiManager === true && ms.possessedIsBody === false)
+            )) {
+                return true;
+            }
+            const possessedCls = String(ms?.possessedClass || '').trim().toLowerCase();
+            if (possessedCls.includes('mappawn')) return true;
+            const msMenu = String(ms?.activeMenu || '').trim().toLowerCase();
+            if (msMenu && msMenu !== 'none') return true;
+        }
+        if (typeof Game._menuPagesState === 'function') {
+            const st = Game._menuPagesState();
+            if (st && (st.open === true || st.uiShown === true || st.inMenuTransition === true || st.fieldGuideTransition === true || st.pauseLock === true)) {
+                return true;
+            }
+            const activeMenu = String(st?.activeMenu || '').trim().toLowerCase();
+            if (activeMenu && activeMenu !== 'none') return true;
+            if (st?.tabIndex !== null && st?.tabIndex !== undefined && Number.isFinite(Number(st.tabIndex)) && Number(st.tabIndex) >= 0) {
+                return true;
+            }
+        }
+        if (typeof Game.menuPageState === 'function') {
+            try {
+                const legacy = Game.menuPageState('map');
+                if (legacy && (legacy.open || legacy.mapActive)) return true;
+            } catch (_) { }
+        }
+    } catch (_) { }
+    return false;
+}
+
+function stopNativeMenuWatcher() {
+    if (nativeMenuWatchTimer) {
+        clearInterval(nativeMenuWatchTimer);
+        nativeMenuWatchTimer = null;
+    }
+}
+
+function startNativeMenuWatcher(holdMs = 3500) {
+    nativeMenuPendingUntil = Math.max(nativeMenuPendingUntil, Date.now() + Math.max(250, Number(holdMs) || 3500));
+    if (nativeMenuWatchTimer) return;
+    nativeMenuWatchTimer = setInterval(() => {
+        const openNow = isNativeMapOpen();
+        const stillWaiting = Date.now() < nativeMenuPendingUntil || Date.now() < nativeMapOpenGraceUntil;
+        syncNativeMenuEscapeGate();
+        if (openNow) {
+            if (hudVisible) {
+                hudVisible = false;
+                Web.emit(hudView, 'viccs:ui:hud:hide', {});
+                Web.hideView(hudView);
+            }
+        } else if (!stillWaiting) {
+            stopNativeMenuWatcher();
+            pushHudUpdate();
+        }
+    }, 50);
+}
+
+function setEscapeSwallowed(swallow) {
+    const next = Boolean(swallow);
+    if (next === escapeSwallowedByUs) return;
+    try {
+        if (typeof Game !== 'undefined' && typeof Game.setKeySwallowed === 'function') {
+            Game.setKeySwallowed('escape', next);
+            escapeSwallowedByUs = next;
+        }
+    } catch (_) { }
+}
+
+function syncNativeMenuEscapeGate() {
+    const shouldSuppress = Boolean(bookConfig.enabled && bookConfig.disableNativePauseMenu && !nativeSettingsBypass);
+    const mapNow = isNativeMapOpen();
+    if (!shouldSuppress) {
+        nativeMapWasOpen = false;
+        setEscapeSwallowed(false);
+        return;
+    }
+    if (typeof Game !== 'undefined' && typeof Game.setMenuPageEnabled === 'function' && typeof Game.setKeySwallowed === 'function') {
+        const holdWindow = Date.now() < nativeMenuPendingUntil;
+        setEscapeSwallowed(!mapNow && !holdWindow);
+    }
+    if (mapNow !== nativeMapWasOpen) {
+        nativeMapWasOpen = mapNow;
+        if (mapNow) {
+            startNativeMenuWatcher(800);
+        } else {
+            syncNativeHudPolicy(Boolean(hudConfig.enabled && hudConfig.hideNativeHudGroups !== false && !nativeSettingsBypass));
+        }
+    }
+}
+
+function ensureNativeMapUnlocked() {
+    try {
+        if (typeof Game === 'undefined') return;
+        if (typeof Game.setPauseMenuEnabled === 'function') {
+            Game.setPauseMenuEnabled(true);
+        }
+        if (typeof Game.setMenuPageEnabled === 'function') {
+            Game.setMenuPageEnabled('map', true);
+        }
+        if (typeof Game.setKeySwallowed === 'function') {
+            Game.setKeySwallowed('m', false);
+        }
+        const st = typeof Game._menuPagesState === 'function' ? Game._menuPagesState() : null;
+        if (st && Array.isArray(st.hidden) && st.hidden.includes('map') && typeof Game._menuTabToggle === 'function') {
+            Game._menuTabToggle('map', true);
+        }
+    } catch (_) { }
+}
+
+function tryOpenNativeWorldMap() {
+    if (nativeMapRetryTimer) {
+        clearTimeout(nativeMapRetryTimer);
+        nativeMapRetryTimer = null;
+    }
+    const wasOpen = isNativeMapOpen();
+    ensureNativeMapUnlocked();
+    setEscapeSwallowed(false);
+    if (!wasOpen) {
+        nativeMapOpenGraceUntil = Date.now() + 700;
+    } else {
+        nativeMapOpenGraceUntil = 0;
+    }
+    startNativeMenuWatcher(wasOpen ? 1600 : 3500);
+    if (!wasOpen && hudVisible) {
+        hudVisible = false;
+        Web.emit(hudView, 'viccs:ui:hud:hide', {});
+        Web.hideView(hudView);
+    }
+
+    nativeMapRetryTimer = setTimeout(() => {
+        nativeMapRetryTimer = null;
+        if (wasOpen) {
+            if (isNativeMapOpen()) {
+                try {
+                    if (typeof Game?._closeMap === 'function') {
+                        Game._closeMap();
+                    }
+                } catch (_) { }
+            }
+            syncNativeMenuEscapeGate();
+            pushHudUpdate();
+            return;
+        }
+        if (isNativeMapOpen()) {
+            syncNativeMenuEscapeGate();
+            pushHudUpdate();
+            return;
+        }
+        try {
+            if (typeof Game !== 'undefined') {
+                if (typeof Game._menuTabToggle === 'function') {
+                    Game._menuTabToggle('map', true);
+                }
+                if (typeof Game._openMap === 'function') {
+                    Game._openMap();
+                } else if (typeof Game._menuPageHotkey === 'function') {
+                    Game._menuPageHotkey('map');
+                }
+            }
+        } catch (_) { }
+
+        nativeMapRetryTimer = setTimeout(() => {
+            nativeMapRetryTimer = null;
+            syncNativeMenuEscapeGate();
+            pushHudUpdate();
+            if (!isNativeMapOpen()) {
+                nativeMapOpenGraceUntil = 0;
+                nativeMenuPendingUntil = 0;
+                stopNativeMenuWatcher();
+                syncNativeMenuEscapeGate();
+                pushHudUpdate();
+                notifyClient('O mapa mundial padrão do jogo não pôde ser aberto nesta área.', 'inform');
+            }
+        }, 160);
+    }, 140);
+}
+
 function setNativePauseSuppressed(suppressed) {
     try {
-        if (typeof Game !== 'undefined' && typeof Game.setPauseMenuEnabled === 'function') {
-            Game.setPauseMenuEnabled(!suppressed);
+        if (typeof Game !== 'undefined') {
+            const hasGranularMenuControl = typeof Game.setMenuPageEnabled === 'function' && typeof Game.setKeySwallowed === 'function';
+            if (hasGranularMenuControl) {
+                // Mantém o Field Guide acessível para que a tecla M abra o mapa nativo,
+                // mas desabilita as páginas substituídas pelo servidor e intercepta ESC fora do mapa.
+                if (suppressed) {
+                    ensureNativeMapUnlocked();
+                    for (const page of DISABLED_NATIVE_MENU_PAGES) {
+                        Game.setMenuPageEnabled(page, false);
+                    }
+                    nativeMenuPagesSuppressed = true;
+                    setEscapeSwallowed(!isNativeMapOpen());
+                } else {
+                    setEscapeSwallowed(false);
+                    if (nativeMenuPagesSuppressed) {
+                        Game.setMenuPageEnabled('map', true);
+                        for (const page of DISABLED_NATIVE_MENU_PAGES) {
+                            Game.setMenuPageEnabled(page, true);
+                        }
+                        nativeMenuPagesSuppressed = false;
+                    }
+                }
+            } else if (typeof Game.setPauseMenuEnabled === 'function') {
+                Game.setPauseMenuEnabled(!suppressed);
+            }
+            if (!suppressed) {
+                if (typeof Game.setActionScreenEnabled === 'function') Game.setActionScreenEnabled(true);
+                if (typeof Game.setToolWheelEnabled === 'function') Game.setToolWheelEnabled(true);
+            }
         }
-        if (!suppressed && typeof Game !== 'undefined') {
-            if (typeof Game.setActionScreenEnabled === 'function') Game.setActionScreenEnabled(true);
-            if (typeof Game.setToolWheelEnabled === 'function') Game.setToolWheelEnabled(true);
-        }
-    } catch (_) {}
+    } catch (_) { }
 }
 
 function applyNativePauseRule() {
     const shouldSuppress = Boolean(bookConfig.enabled && bookConfig.disableNativePauseMenu && !nativeSettingsBypass);
     setNativePauseSuppressed(shouldSuppress);
+    if (nativeSettingsBypass) syncNativeHudPolicy(false);
 }
 
 function clearNativeSettingsWatcher() {
@@ -439,12 +977,13 @@ function clearNativeSettingsWatcher() {
 }
 
 function closeAllCustomOverlaysForNativeMenu() {
+    closeHudEditor();
     closeEyeOverlay();
     closeParchment();
     closeBookOverlay(true);
     try {
         Events.emit('viccs:ui:nativeMenu:closeCustom', JSON.stringify({ reason: 'f10', active: true }));
-    } catch (_) {}
+    } catch (_) { }
 }
 
 function setNativeMenuMode(enabled, options = {}) {
@@ -527,6 +1066,7 @@ function openParchment(data) {
 
 function closeParchment() {
     if (parchmentView >= 0) {
+        try { Web.focusView(parchmentView, false); } catch (_) { }
         Web.emit(parchmentView, 'viccs:ui:parchment:close', {});
         Web.hideView(parchmentView);
     }
@@ -592,13 +1132,13 @@ function captureAimSnapshot() {
                 camera = { position: cam.position, rotation: cam.rotation };
             }
         }
-    } catch (_) {}
+    } catch (_) { }
 
     try {
         if (typeof LocalPlayer !== 'undefined' && typeof LocalPlayer.getPosition === 'function') {
             playerPos = LocalPlayer.getPosition();
         }
-    } catch (_) {}
+    } catch (_) { }
 
     try {
         if (camera && typeof World !== 'undefined' && typeof World.lineTrace === 'function') {
@@ -624,7 +1164,7 @@ function captureAimSnapshot() {
                 };
             }
         }
-    } catch (_) {}
+    } catch (_) { }
 
     return { camera, playerPos, traceHit };
 }
@@ -654,11 +1194,55 @@ function ensureEyeView() {
     return true;
 }
 
+function isPhysicalKeyDown(keyName) {
+    try {
+        return typeof Key !== 'undefined' && typeof Key.isDown === 'function' && Boolean(Key.isDown(keyName));
+    } catch (_) {
+        return false;
+    }
+}
+
+function isEyeHoldKeyPhysicallyDown() {
+    const configured = String(eyeConfig.key || 'alt').trim().toLowerCase() || 'alt';
+    if (configured === 'alt') {
+        return isPhysicalKeyDown('alt') || isPhysicalKeyDown('lalt') || isPhysicalKeyDown('ralt');
+    }
+    return isPhysicalKeyDown(configured);
+}
+
+function setEyeFSwallowed(swallow) {
+    const next = Boolean(swallow);
+    if (next === eyeFSwallowedByUs) return;
+    try {
+        if (typeof Game !== 'undefined' && typeof Game.setKeySwallowed === 'function') {
+            Game.setKeySwallowed('f', next);
+            eyeFSwallowedByUs = next;
+        }
+    } catch (_) { }
+}
+
+function syncStandaloneInteractPrompt() {
+    const standalone = !eyeConfig.enabled || nativeSettingsBypass;
+    try {
+        Events.emit('hmp-interact:standalone', standalone);
+    } catch (_) { }
+    try {
+        const interactApi = Imports.get('hmp-interact');
+        interactApi?.setStandalonePrompt?.(standalone);
+    } catch (_) { }
+}
+
 function stopEyeScanLoop() {
     if (eyeScanTimer) {
         clearInterval(eyeScanTimer);
         eyeScanTimer = null;
     }
+    if (eyeKeyPollTimer) {
+        clearInterval(eyeKeyPollTimer);
+        eyeKeyPollTimer = null;
+    }
+    eyeConfirmKeyWasDown = { f: false, enter: false };
+    eyeHoldConfirmedDown = false;
     lastEyeSignature = '';
     lastEyeEmitAt = 0;
 }
@@ -667,6 +1251,12 @@ function startEyeScanLoop() {
     stopEyeScanLoop();
     const intervalMs = Math.max(100, Math.min(400, Number(eyeConfig.scanIntervalMs) || 140));
     const syncMs = Math.max(250, Math.min(1200, Number(eyeConfig.syncIntervalMs) || 450));
+
+    eyeHoldConfirmedDown = isEyeHoldKeyPhysicallyDown();
+    eyeConfirmKeyWasDown = {
+        f: isPhysicalKeyDown('f'),
+        enter: isPhysicalKeyDown('enter') || isPhysicalKeyDown('return'),
+    };
 
     eyeScanTimer = setInterval(() => {
         if (!eyeOpen) return;
@@ -679,20 +1269,45 @@ function startEyeScanLoop() {
             Events.emitServer('viccs:ui:eye:scan', JSON.stringify(scan));
         }
     }, intervalMs);
+
+    // Polling de baixa latência para ALT+F: no Windows, segurar ALT gera WM_SYSKEYDOWN
+    // e pode não disparar Key.bind('f'), então monitoramos Key.isDown('f') enquanto eyeOpen.
+    eyeKeyPollTimer = setInterval(() => {
+        if (!eyeOpen || bookOpen || parchmentFocused || nativeSettingsBypass) return;
+        if (eyeConfig.mode === 'hold' && eyeHoldPressed) {
+            const heldNow = isEyeHoldKeyPhysicallyDown();
+            if (heldNow) eyeHoldConfirmedDown = true;
+            else if (eyeHoldConfirmedDown || (Date.now() - lastEyeDownAt) >= 160) {
+                closeEyeOverlay();
+                return;
+            }
+        }
+        const fNow = isPhysicalKeyDown('f');
+        const enterNow = isPhysicalKeyDown('enter') || isPhysicalKeyDown('return');
+        const fEdge = fNow && !eyeConfirmKeyWasDown.f;
+        const enterEdge = enterNow && !eyeConfirmKeyWasDown.enter;
+        eyeConfirmKeyWasDown.f = fNow;
+        eyeConfirmKeyWasDown.enter = enterNow;
+        if (fEdge || enterEdge) {
+            confirmCurrentEyeTarget();
+        }
+    }, 40);
 }
 
-function openEyeOverlay(data) {
-    if (bookOpen || parchmentFocused || Hmp.input.controls.held()) return;
+function openEyeOverlay(data, options = {}) {
+    if (bookOpen || parchmentFocused || nativeSettingsBypass) return;
+    if (!options.localPreview && Hmp.input.controls.held()) return;
+    if (eyeConfig.mode === 'hold' && !eyeHoldPressed && !options.forceOpen) return;
     if (!ensureEyeView() || !eyeReady) {
         pendingEye = data;
         return;
     }
     lastEyeTarget = data?.target || null;
     if (!eyeOpen) {
-        // IMPORTANTE: Nunca adquire Hmp.input.controls nem Web.focusView para manter câmera 100% livre
+        // IMPORTANTE: Nunca adquire Hmp.input.controls nem Web.focusView para manter câmera livre e HUD visível
+        setEyeFSwallowed(true);
         Web.showView(eyeView);
         eyeOpen = true;
-        pushHudUpdate();
         startEyeScanLoop();
     }
     Web.emit(eyeView, 'viccs:ui:eye:open', {
@@ -701,7 +1316,11 @@ function openEyeOverlay(data) {
     });
 }
 
-function closeEyeOverlay() {
+function closeEyeOverlay(options = {}) {
+    if (options.clearHold !== false) {
+        eyeHoldPressed = false;
+    }
+    setEyeFSwallowed(false);
     stopEyeScanLoop();
     lastEyeTarget = null;
     pendingEye = null;
@@ -709,12 +1328,12 @@ function closeEyeOverlay() {
         Web.emit(eyeView, 'viccs:ui:eye:close', {});
         Web.hideView(eyeView);
     }
-    const wasOpen = eyeOpen;
     eyeOpen = false;
-    if (wasOpen) pushHudUpdate();
 }
 
 function confirmCurrentEyeTarget() {
+    const now = Date.now();
+    if ((now - lastEyeConfirmAt) < 240) return;
     if (!eyeOpen || !lastEyeTarget) {
         if (eyeView >= 0 && eyeReady) {
             Web.emit(eyeView, 'viccs:ui:eye:feedback', {
@@ -723,13 +1342,18 @@ function confirmCurrentEyeTarget() {
         }
         return;
     }
+    lastEyeConfirmAt = now;
+    const targetSnapshot = lastEyeTarget;
     const scan = captureAimSnapshot();
     Events.emitServer('viccs:ui:eye:trigger', JSON.stringify({
-        id: lastEyeTarget.id,
-        kind: lastEyeTarget.kind,
-        providerId: lastEyeTarget.providerId,
+        id: targetSnapshot.id,
+        kind: targetSnapshot.kind,
+        providerId: targetSnapshot.providerId,
         ...scan,
     }));
+    if (eyeConfig.closeOnTrigger !== false && targetSnapshot.state === 'available') {
+        closeEyeOverlay({ clearHold: false });
+    }
 }
 
 // ── Livro do Jogador (Esc — Hub Pessoal Único) ──────────────────
@@ -811,6 +1435,7 @@ function closeBookOverlay(notifyServer = false) {
     pendingBook = null;
     releaseAvatarPreview('book');
     if (bookView >= 0) {
+        try { Web.focusView(bookView, false); } catch (_) { }
         Web.emit(bookView, 'viccs:ui:book:close', {});
         Web.hideView(bookView);
     }
@@ -841,16 +1466,24 @@ function handleEyeShortcutInput(mode, state) {
         if (mode === 'toggle') {
             if (eyeOpen) closeEyeOverlay();
             else Events.emitServer('viccs:ui:eye:query', JSON.stringify(captureAimSnapshot()));
-        } else if (!eyeOpen) {
-            Events.emitServer('viccs:ui:eye:query', JSON.stringify(captureAimSnapshot()));
+        } else {
+            const wasHeld = eyeHoldPressed;
+            eyeHoldPressed = true;
+            if (!eyeOpen && !wasHeld) {
+                openEyeOverlay({ target: null, nearbyPoints: [] }, { localPreview: true });
+                Events.emitServer('viccs:ui:eye:query', JSON.stringify(captureAimSnapshot()));
+            }
         }
         return;
     }
     if (state === 'up') {
-        if ((now - lastEyeUpAt) < 80) return;
-        lastEyeUpAt = now;
-        if (mode === 'hold' && eyeOpen) {
-            closeEyeOverlay();
+        if (mode === 'hold') {
+            if ((now - lastEyeUpAt) < 80 && !eyeHoldPressed && !eyeOpen) return;
+            lastEyeUpAt = now;
+            eyeHoldPressed = false;
+            if (eyeOpen || pendingEye) {
+                closeEyeOverlay();
+            }
         }
     }
 }
@@ -861,11 +1494,11 @@ function registerShortcuts() {
         const dispose = shortcutDisposers.pop();
         try {
             if (typeof dispose === 'function') dispose();
-        } catch (_) {}
+        } catch (_) { }
     }
 
     if (eyeConfig.enabled && !nativeSettingsBypass) {
-        const mode = eyeConfig.mode === 'hold' ? 'hold' : 'toggle';
+        const mode = eyeConfig.mode === 'toggle' ? 'toggle' : 'hold';
         const configuredEyeKey = String(eyeConfig.key || 'alt').trim().toLowerCase() || 'alt';
         const eyeKeys = configuredEyeKey === 'alt' ? ['alt', 'lalt', 'ralt'] : [configuredEyeKey];
 
@@ -876,7 +1509,7 @@ function registerShortcuts() {
                 key: keyName,
                 state: 'both',
                 priority: 50,
-                when: () => eyeConfig.enabled && !nativeSettingsBypass && !bookOpen && !parchmentFocused && (!Hmp.input.controls.held() || eyeOpen),
+                when: () => eyeConfig.enabled && !nativeSettingsBypass && !bookOpen && !parchmentFocused && (!Hmp.input.controls.held() || eyeOpen || eyeHoldPressed),
                 handler: (physicalKey, state) => {
                     handleEyeShortcutInput(mode, normalizeShortcutState(physicalKey, state));
                 },
@@ -909,6 +1542,19 @@ function registerShortcuts() {
         if (typeof escCloseEyeDispose === 'function') shortcutDisposers.push(escCloseEyeDispose);
     }
 
+    const mapOpenDispose = Hmp.input.shortcuts.register({
+        resource: 'viccs-ui',
+        id: 'native-world-map-open',
+        key: 'm',
+        state: 'down',
+        priority: 35,
+        when: () => bookConfig.enabled && !eyeOpen && !bookOpen && !parchmentFocused && !nativeSettingsBypass && !Hmp.input.controls.held(),
+        handler: () => tryOpenNativeWorldMap(),
+    });
+    if (typeof mapOpenDispose === 'function') shortcutDisposers.push(mapOpenDispose);
+
+    syncStandaloneInteractPrompt();
+
     if (bookConfig.enabled) {
         if (!nativeSettingsBypass) {
             const escOpenBookDispose = Hmp.input.shortcuts.register({
@@ -917,7 +1563,7 @@ function registerShortcuts() {
                 key: bookConfig.key || 'escape',
                 state: 'down',
                 priority: 40,
-                when: () => bookConfig.enabled && !eyeOpen && !parchmentFocused && !nativeSettingsBypass && !Hmp.input.controls.held(),
+                when: () => bookConfig.enabled && !eyeOpen && !parchmentFocused && !nativeSettingsBypass && !isNativeMapOpen() && Date.now() >= nativeMenuPendingUntil && !Hmp.input.controls.held(),
                 handler: () => {
                     Events.emitServer('viccs:ui:book:toggle', '{}');
                 },
@@ -934,6 +1580,17 @@ function registerShortcuts() {
                 handler: () => closeBookOverlay(true),
             });
             if (typeof escCloseBookDispose === 'function') shortcutDisposers.push(escCloseBookDispose);
+
+            const escCloseHudEditorDispose = Hmp.input.shortcuts.register({
+                resource: 'viccs-ui',
+                id: 'hud-editor-close',
+                key: bookConfig.key || 'escape',
+                state: 'down',
+                priority: 68,
+                when: () => hudEditorOpen,
+                handler: () => closeHudEditor(),
+            });
+            if (typeof escCloseHudEditorDispose === 'function') shortcutDisposers.push(escCloseHudEditorDispose);
         }
 
         const settingsDispose = Hmp.input.shortcuts.register({
@@ -958,6 +1615,7 @@ Events.on('viccs:ui:theme', (raw) => publishLocalTheme(parseJsonSafe(raw, {}).ho
 Events.on('viccs:ui:eye:open', (raw) => openEyeOverlay(parseJsonSafe(raw, {})));
 Events.on('viccs:ui:eye:update', (raw) => {
     const data = parseJsonSafe(raw, {});
+    if (eyeConfig.mode === 'hold' && !eyeHoldPressed) return;
     lastEyeTarget = data?.target || null;
     if (eyeOpen && eyeView >= 0 && eyeReady) {
         Web.emit(eyeView, 'viccs:ui:eye:update', data);
@@ -981,6 +1639,7 @@ Events.on('viccs:ui:eye:config', (raw) => {
     if (!cfg) return;
     eyeConfig = { ...eyeConfig, ...cfg };
     if (eyeConfig.enabled) ensureEyeView();
+    syncStandaloneInteractPrompt();
     registerShortcuts();
 });
 
@@ -1009,6 +1668,34 @@ Events.on('viccs:ui:book:config', (raw) => {
     if (bookConfig.enabled) ensureBookView();
     applyNativePauseRule();
     registerShortcuts();
+    scheduleNativeHudEnforcement();
+});
+
+Events.on('loadingFinished', () => {
+    scheduleNativeHudEnforcement();
+});
+
+Events.on('hmp-spawn:complete', () => {
+    scheduleNativeHudEnforcement();
+});
+
+Events.on('playerMapTravelComplete', () => {
+    scheduleNativeHudEnforcement();
+});
+
+Events.on('hmp-characters:close', () => {
+    scheduleNativeHudEnforcement();
+});
+
+Events.on('mapCaptured', (raw) => {
+    mapCaptureInFlight = false;
+    const res = parseJsonSafe(raw, null);
+    if (res && res.ok === false) return;
+    const uri = readLatestMapImage();
+    if (uri) {
+        hudMinimapImage = uri;
+        pushHudUpdate();
+    }
 });
 
 Events.on('viccs:ui:hud:config', (raw) => {
@@ -1030,11 +1717,75 @@ Events.on('viccs:ui:hud:meta', (raw) => {
     if (!meta) return;
     hudMeta = { ...hudMeta, ...meta };
     if (meta.house) publishLocalTheme(meta.house);
+    scheduleNativeHudEnforcement();
     if (hudConfig.enabled) {
         ensureHudView();
         startHudPoll();
     }
     pushHudUpdate();
+});
+
+Events.on('viccs:ui:hud:needs', (raw) => {
+    const data = parseJsonSafe(raw, null);
+    if (data) {
+        hudNeeds = data;
+        pushHudUpdate();
+    }
+});
+Events.on('viccs:needs:state', (raw) => {
+    const data = parseJsonSafe(raw, null);
+    if (data) {
+        hudNeeds = data;
+        pushHudUpdate();
+    }
+});
+
+Events.on('viccs:ui:hud:spells', (raw) => {
+    const data = parseJsonSafe(raw, null);
+    if (data) {
+        hudSpells = data;
+        pushHudUpdate();
+    }
+});
+Events.on('viccs:spells:hudSync', (raw) => {
+    const data = parseJsonSafe(raw, null);
+    if (data) {
+        hudSpells = data;
+        pushHudUpdate();
+    }
+});
+
+Events.on('viccs:ui:hud:quests', (raw) => {
+    const data = parseJsonSafe(raw, null);
+    if (data) {
+        hudQuests = data;
+        pushHudUpdate();
+    }
+});
+Events.on('viccs:quests:hudSync', (raw) => {
+    const data = parseJsonSafe(raw, null);
+    if (data) {
+        hudQuests = data;
+        pushHudUpdate();
+    }
+});
+Events.on('viccs:quests:hudSync:refresh', () => {
+    pushHudUpdate();
+});
+
+Events.on('viccs:ui:hud:layout', (raw) => {
+    const data = parseJsonSafe(raw, null);
+    if (!data) return;
+    hudLayoutState = { ...hudLayoutState, ...data };
+    if (hudView >= 0 && hudReady) {
+        Web.emit(hudView, 'viccs:ui:hud:layout', hudLayoutState);
+    }
+    pushHudUpdate();
+});
+
+Events.on('viccs:ui:hud:editor:open', (raw) => {
+    const data = parseJsonSafe(raw, {});
+    openHudEditor(data);
 });
 
 // Coordenação cross-resource do único AvatarPreview permitido por cliente
@@ -1066,7 +1817,7 @@ Events.on('worldReady', () => {
             clearTimeout(fadeFallbackTimer);
             fadeFallbackTimer = null;
         }
-        try { Web.hideView(fadeView); } catch (_) {}
+        try { Web.hideView(fadeView); } catch (_) { }
     }
     if (eyeConfig.enabled) ensureEyeView();
     if (bookConfig.enabled) ensureBookView();
@@ -1075,7 +1826,32 @@ Events.on('worldReady', () => {
         startHudPoll();
     }
     applyNativePauseRule();
+    syncStandaloneInteractPrompt();
     registerShortcuts();
+    scheduleNativeHudEnforcement();
+});
+
+Events.on('loadingFinished', () => {
+    ensureNativeMapUnlocked();
+    syncStandaloneInteractPrompt();
+    scheduleNativeHudEnforcement();
+});
+
+Events.on('hmp-spawn:complete', () => {
+    ensureNativeMapUnlocked();
+    syncStandaloneInteractPrompt();
+    scheduleNativeHudEnforcement();
+});
+
+Events.on('playerMapTravelComplete', () => {
+    ensureNativeMapUnlocked();
+    syncStandaloneInteractPrompt();
+    scheduleNativeHudEnforcement();
+});
+
+Events.on('hmp-characters:close', () => {
+    ensureNativeMapUnlocked();
+    scheduleNativeHudEnforcement();
 });
 
 Events.on('resourceStop', (name) => {
@@ -1083,6 +1859,12 @@ Events.on('resourceStop', (name) => {
         clearBookPendingTimer();
         stopAvatarPoll();
         releaseAvatarPreview();
+        stopNativeMenuWatcher();
+        if (nativeMapRetryTimer) {
+            clearTimeout(nativeMapRetryTimer);
+            nativeMapRetryTimer = null;
+        }
+        setEyeFSwallowed(false);
         if (hudPollTimer) {
             clearInterval(hudPollTimer);
             hudPollTimer = null;
@@ -1091,18 +1873,21 @@ Events.on('resourceStop', (name) => {
             const dispose = shortcutDisposers.pop();
             try {
                 if (typeof dispose === 'function') dispose();
-            } catch (_) {}
+            } catch (_) { }
         }
         clearNativeSettingsWatcher();
+        clearHudPolicyTimers();
         setNativePauseSuppressed(false);
         if (fadeFallbackTimer) {
             clearTimeout(fadeFallbackTimer);
             fadeFallbackTimer = null;
         }
         closeParchment();
+        closeHudEditor();
         closeEyeOverlay();
         closeBookOverlay(false);
         setBookHudHidden(false);
+        syncNativeHudPolicy(false);
         if (parchmentView >= 0) Web.destroyView(parchmentView);
         if (fadeView >= 0) Web.destroyView(fadeView);
         if (eyeView >= 0) Web.destroyView(eyeView);

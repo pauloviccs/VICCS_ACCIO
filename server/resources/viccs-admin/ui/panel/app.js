@@ -65,6 +65,21 @@
     const selTestWandTarget = document.getElementById('sel-test-wand-target');
     const chkTestWandSkip = document.getElementById('chk-test-wand-skip');
     const btnTestWandCeremony = document.getElementById('btn-test-wand-ceremony');
+    const btnToggleNativeMenu = document.getElementById('btn-toggle-native-menu');
+    const cardPolyzoneSuper = document.getElementById('card-polyzone-super');
+    const btnOpenPolyzone = document.getElementById('btn-open-polyzone');
+    const btnOpenSpellsModal = document.getElementById('btn-open-spells-modal');
+    const spellsModalBackdrop = document.getElementById('spells-modal-backdrop');
+    const spellsModalEl = document.getElementById('spells-modal');
+    const selSpellsTarget = document.getElementById('sel-spells-target');
+    const btnRefreshPlayerSpells = document.getElementById('btn-refresh-player-spells');
+    const btnCloseSpellsModal = document.getElementById('btn-close-spells-modal');
+    const inpSpellsSearch = document.getElementById('inp-spells-search');
+    const spellsFilterChips = document.getElementById('spells-filter-chips');
+    const spellsModalGrid = document.getElementById('spells-modal-grid');
+    const spellsModalSummary = document.getElementById('spells-modal-summary');
+    const spellsModalCount = document.getElementById('spells-modal-count');
+    const spellsModalFeedback = document.getElementById('spells-modal-feedback');
     const btnTpReturnHogwarts = document.getElementById('btn-tp-return-hogwarts');
     const inpTpSearch = document.getElementById('inp-tp-search');
     const tpCatalogCount = document.getElementById('tp-catalog-count');
@@ -74,6 +89,15 @@
     let isOpen = false;
     let activeTab = 'powers';
     let capabilities = new Set();
+    let actorRoleKey = 'user';
+    let isBootstrapped = false;
+    let roleOptions = [
+        { key: 'user', label: 'Usuário', isStaff: false, rank: 0 },
+        { key: 'student', label: 'Estudante', isStaff: false, rank: 1 },
+        { key: 'mod', label: 'Moderador', isStaff: true, rank: 2 },
+        { key: 'admin', label: 'Administrador', isStaff: true, rank: 3 },
+        { key: 'super_admin', label: 'Super Admin', isStaff: true, rank: 4 },
+    ];
     let states = { godMode: false, noclip: false, wallLines: false };
     let players = [];
     let coordsData = null;
@@ -85,9 +109,15 @@
     let feedbackTimer = null;
     let pendingResetTargetId = null;
     let pendingResetTimer = null;
+    let spellsModalOpen = false;
+    let spellsCatalogCache = [];
+    let playerSpellsData = null;
+    let activeSpellFilter = 'all';
+    let spellsFeedbackTimer = null;
 
     if (window.ViccsOrnaments) {
         window.ViccsOrnaments.injectFrameCorners(panel);
+        if (spellsModalEl) window.ViccsOrnaments.injectFrameCorners(spellsModalEl);
         if (dividerHost) dividerHost.replaceWith(window.ViccsOrnaments.createDivider());
     }
 
@@ -108,6 +138,16 @@
         feedbackTimer = setTimeout(() => {
             feedbackEl.classList.add('hidden');
         }, 4500);
+
+        if (spellsModalOpen && spellsModalFeedback) {
+            if (spellsFeedbackTimer) clearTimeout(spellsFeedbackTimer);
+            spellsModalFeedback.textContent = String(message);
+            spellsModalFeedback.classList.toggle('error', Boolean(isError));
+            spellsModalFeedback.classList.remove('hidden');
+            spellsFeedbackTimer = setTimeout(() => {
+                spellsModalFeedback.classList.add('hidden');
+            }, 4500);
+        }
     }
 
     function copyTextSafe(text) {
@@ -178,6 +218,16 @@
         if (btnTestWandCeremony) {
             btnTestWandCeremony.disabled = !capabilities.has('admin.quests.testWand');
         }
+        if (btnOpenSpellsModal) {
+            btnOpenSpellsModal.disabled = !capabilities.has('admin.spells.manage');
+        }
+        const canOpenPolyzone = (isBootstrapped || actorRoleKey === 'super_admin') && capabilities.has('admin.zones.manage');
+        if (cardPolyzoneSuper) {
+            cardPolyzoneSuper.classList.toggle('hidden', !canOpenPolyzone);
+        }
+        if (btnOpenPolyzone) {
+            btnOpenPolyzone.disabled = !canOpenPolyzone;
+        }
 
         quickPills.textContent = '';
         const items = [
@@ -209,10 +259,12 @@
         const prevTpTarget = selTpCoordsTarget ? selTpCoordsTarget.value : '';
         const prevPresetTarget = selTpPresetTarget ? selTpPresetTarget.value : '';
         const prevWandTarget = selTestWandTarget ? selTestWandTarget.value : '';
+        const prevSpellsTarget = selSpellsTarget ? selSpellsTarget.value : '';
         selInspectPlayer.textContent = '';
         if (selTpCoordsTarget) selTpCoordsTarget.textContent = '';
         if (selTpPresetTarget) selTpPresetTarget.textContent = '';
         if (selTestWandTarget) selTestWandTarget.textContent = '';
+        if (selSpellsTarget) selSpellsTarget.textContent = '';
         for (const p of players) {
             const opt = document.createElement('option');
             opt.value = String(p.playerId);
@@ -237,6 +289,12 @@
                 wandOpt.textContent = `${p.isSelf ? 'Você' : (p.characterName || p.nickname)} (#${p.playerId})`;
                 selTestWandTarget.appendChild(wandOpt);
             }
+            if (selSpellsTarget) {
+                const spOpt = document.createElement('option');
+                spOpt.value = String(p.playerId);
+                spOpt.textContent = `${p.isSelf ? 'Você · ' : ''}${p.characterName || p.nickname} (#${p.playerId})`;
+                selSpellsTarget.appendChild(spOpt);
+            }
         }
         if (prevSelected && players.some((p) => String(p.playerId) === prevSelected)) {
             selInspectPlayer.value = prevSelected;
@@ -249,6 +307,13 @@
         }
         if (selTestWandTarget && prevWandTarget && players.some((p) => String(p.playerId) === prevWandTarget)) {
             selTestWandTarget.value = prevWandTarget;
+        }
+        if (selSpellsTarget) {
+            if (playerSpellsData?.targetPlayerId && players.some((p) => Number(p.playerId) === Number(playerSpellsData.targetPlayerId))) {
+                selSpellsTarget.value = String(playerSpellsData.targetPlayerId);
+            } else if (prevSpellsTarget && players.some((p) => String(p.playerId) === prevSpellsTarget)) {
+                selSpellsTarget.value = prevSpellsTarget;
+            }
         }
         renderTeleports();
 
@@ -265,7 +330,11 @@
         const canInspect = capabilities.has('admin.inspect.inventory');
         const canRevive = capabilities.has('admin.revive');
         const canResetCreation = capabilities.has('admin.characters.resetCreation');
+        const canManageRoles = capabilities.has('admin.roles.manage');
+        const canManageSpells = capabilities.has('admin.spells.manage');
         if (btnReviveAll) btnReviveAll.disabled = !capabilities.has('admin.revive.all') || !players.length;
+
+        const isActorSuper = isBootstrapped || actorRoleKey === 'super_admin';
 
         for (const p of filtered) {
             const row = document.createElement('article');
@@ -274,9 +343,19 @@
             const info = document.createElement('div');
             info.className = 'player-main';
 
+            const nameRow = document.createElement('div');
+            nameRow.className = 'player-name-row';
+
             const nameEl = document.createElement('div');
             nameEl.className = 'player-name';
             nameEl.textContent = `${p.characterName || p.nickname} (#${p.playerId})${p.isSelf ? ' · Você' : ''}`;
+
+            const targetRoleKey = String(p.roleKey || 'user');
+            const roleBadge = document.createElement('span');
+            roleBadge.className = `state-pill role-pill role-${targetRoleKey}`;
+            roleBadge.textContent = p.roleLabel || 'Usuário';
+
+            nameRow.append(nameEl, roleBadge);
 
             const metaEl = document.createElement('div');
             metaEl.className = 'player-meta';
@@ -287,12 +366,13 @@
                 `VW ${p.virtualWorld}`,
                 `${p.ping}ms`,
             ];
+            if (p.discordId) flags.push(`Discord ${p.discordId}`);
             if (p.dead) flags.push('CAÍDO');
             if (p.godActive) flags.push('GOD');
             if (p.noclipActive) flags.push('NOCLIP');
             metaEl.textContent = flags.join(' · ');
 
-            info.append(nameEl, metaEl);
+            info.append(nameRow, metaEl);
 
             const actions = document.createElement('div');
             actions.className = 'player-actions';
@@ -321,6 +401,40 @@
                 switchTab('inspect');
                 send('action', { action: 'inspect-inventory', targetId: p.playerId });
             }));
+            actions.appendChild(mkBtn('Magias', 'btn-primary', !canManageSpells || !p.characterId, () => {
+                openSpellsModal(p.playerId);
+            }));
+
+            if (canManageRoles && !p.isSelf) {
+                const targetLockedForActor = !isActorSuper && (targetRoleKey === 'admin' || targetRoleKey === 'super_admin');
+                const roleGroup = document.createElement('div');
+                roleGroup.className = 'role-assign-group';
+
+                const selRole = document.createElement('select');
+                selRole.className = 'arcane-select role-select';
+                selRole.setAttribute('aria-label', `Cargo de ${p.characterName || p.nickname}`);
+                selRole.disabled = targetLockedForActor;
+                for (const r of roleOptions) {
+                    const opt = document.createElement('option');
+                    opt.value = r.key;
+                    opt.textContent = r.label;
+                    if (!isActorSuper && (r.key === 'admin' || r.key === 'super_admin')) {
+                        opt.disabled = true;
+                    }
+                    if (r.key === targetRoleKey) opt.selected = true;
+                    selRole.appendChild(opt);
+                }
+
+                const btnApplyRole = mkBtn('Aplicar Cargo', 'btn-primary', targetLockedForActor, () => {
+                    send('action', {
+                        action: 'set-player-role',
+                        targetId: p.playerId,
+                        roleKey: selRole.value,
+                    });
+                });
+                roleGroup.append(selRole, btnApplyRole);
+                actions.appendChild(roleGroup);
+            }
 
             const isConfirmingReset = Number(pendingResetTargetId) === Number(p.playerId);
             actions.appendChild(mkBtn(
@@ -782,11 +896,17 @@
         const payload = data || {};
         applyHouse(payload.house);
         capabilities = new Set(Array.isArray(payload.capabilities) ? payload.capabilities : []);
+        actorRoleKey = String(payload.roleKey || 'user');
+        isBootstrapped = Boolean(payload.isBootstrapped);
+        if (Array.isArray(payload.roleOptions) && payload.roleOptions.length) {
+            roleOptions = payload.roleOptions;
+        }
         states = { ...states, ...(payload.states || {}) };
         players = Array.isArray(payload.players) ? payload.players : [];
         coordsData = payload.coords || coordsData;
         waypointData = payload.waypoint !== undefined ? payload.waypoint : waypointData;
         if (Array.isArray(payload.teleportCatalog)) teleportCatalog = payload.teleportCatalog;
+        if (Array.isArray(payload.spellsCatalog)) spellsCatalogCache = payload.spellsCatalog;
         isTraveling = false;
         if (payload.inspection) inspectionData = payload.inspection;
 
@@ -817,7 +937,174 @@
         overlay.classList.remove('hidden');
     }
 
+    function openSpellsModal(targetPlayerId = null) {
+        if (!capabilities.has('admin.spells.manage') || !spellsModalBackdrop) return;
+        const defaultTarget = players.find((p) => p.isSelf)?.playerId || players[0]?.playerId || null;
+        const resolvedId = Number(targetPlayerId || selSpellsTarget?.value || defaultTarget || 0);
+        spellsModalOpen = true;
+        spellsModalBackdrop.classList.remove('hidden');
+        if (selSpellsTarget && resolvedId > 0) {
+            selSpellsTarget.value = String(resolvedId);
+        }
+        renderSpellsModal();
+        if (resolvedId > 0) {
+            send('action', { action: 'get-player-spells', targetId: resolvedId });
+        }
+    }
+
+    function closeSpellsModal() {
+        spellsModalOpen = false;
+        if (spellsModalBackdrop) spellsModalBackdrop.classList.add('hidden');
+    }
+
+    function renderSpellsModal() {
+        if (!spellsModalGrid || !spellsFilterChips) return;
+        const catalog = Array.isArray(playerSpellsData?.catalog) && playerSpellsData.catalog.length
+            ? playerSpellsData.catalog
+            : spellsCatalogCache;
+        const learnedSet = new Set((playerSpellsData?.learnedIds || []).map((s) => String(s).toLowerCase()));
+        const targetId = Number(playerSpellsData?.targetPlayerId || selSpellsTarget?.value || 0);
+        const canEditTarget = capabilities.has('admin.spells.manage') && targetId > 0 && Boolean(playerSpellsData?.characterId);
+
+        if (spellsModalSummary) {
+            spellsModalSummary.textContent = playerSpellsData?.targetName
+                ? `Alvo: ${playerSpellsData.targetName}${playerSpellsData.isSelf ? ' (Você)' : ''} · ${learnedSet.size} feitiço(s) aprendido(s)`
+                : 'Carregando grimório do jogador...';
+        }
+
+        const categories = [...new Set(catalog.map((s) => String(s.category || 'Avançada')))];
+        const filterDefs = [
+            { id: 'all', label: `Todos (${catalog.length})` },
+            { id: 'learned', label: `Aprendidos (${catalog.filter((s) => learnedSet.has(s.id.toLowerCase())).length})` },
+            { id: 'locked', label: `Bloqueados (${catalog.filter((s) => !learnedSet.has(s.id.toLowerCase())).length})` },
+            ...categories.map((cat) => ({ id: `cat:${cat}`, label: cat })),
+        ];
+
+        spellsFilterChips.textContent = '';
+        for (const f of filterDefs) {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = `filter-chip spell-filter-chip${activeSpellFilter === f.id ? ' active' : ''}`;
+            chip.textContent = f.label;
+            chip.addEventListener('click', () => {
+                activeSpellFilter = f.id;
+                renderSpellsModal();
+            });
+            spellsFilterChips.appendChild(chip);
+        }
+
+        const q = foldText(inpSpellsSearch?.value || '');
+        const visibleSpells = catalog.filter((sp) => {
+            const isLearned = learnedSet.has(sp.id.toLowerCase());
+            if (activeSpellFilter === 'learned' && !isLearned) return false;
+            if (activeSpellFilter === 'locked' && isLearned) return false;
+            if (activeSpellFilter.startsWith('cat:') && String(sp.category || 'Avançada') !== activeSpellFilter.slice(4)) {
+                return false;
+            }
+            if (!q) return true;
+            const hay = foldText(`${sp.id} ${sp.name} ${sp.category} ${sp.description || ''} ${sp.manaCost || 0}`);
+            return hay.includes(q);
+        });
+
+        visibleSpells.sort((a, b) => {
+            const aOn = learnedSet.has(a.id.toLowerCase()) ? 0 : 1;
+            const bOn = learnedSet.has(b.id.toLowerCase()) ? 0 : 1;
+            if (aOn !== bOn) return aOn - bOn;
+            return a.name.localeCompare(b.name, 'pt-BR');
+        });
+
+        if (spellsModalCount) {
+            spellsModalCount.textContent = `${visibleSpells.length} de ${catalog.length} feitiço(s) exibido(s)`;
+        }
+
+        spellsModalGrid.textContent = '';
+        if (!visibleSpells.length) {
+            const empty = document.createElement('div');
+            empty.className = 'empty-box';
+            empty.textContent = 'Nenhum feitiço encontrado para este filtro.';
+            spellsModalGrid.appendChild(empty);
+            return;
+        }
+
+        for (const sp of visibleSpells) {
+            const isLearned = learnedSet.has(sp.id.toLowerCase());
+            const card = document.createElement('article');
+            card.className = `spell-admin-card${isLearned ? ' is-learned' : ''}`;
+            card.setAttribute('role', 'listitem');
+
+            const head = document.createElement('div');
+            head.className = 'spell-admin-head';
+
+            const iconBox = document.createElement('div');
+            iconBox.className = 'spell-admin-icon-box';
+            const fallbackGlyph = document.createElement('span');
+            fallbackGlyph.className = 'spell-admin-glyph hidden';
+            fallbackGlyph.textContent = sp.name.slice(0, 2).toUpperCase();
+            const img = document.createElement('img');
+            img.className = 'spell-admin-icon';
+            img.src = sp.icon || '';
+            img.alt = sp.name;
+            img.addEventListener('error', () => {
+                img.classList.add('hidden');
+                fallbackGlyph.classList.remove('hidden');
+            });
+            if (!sp.icon) {
+                img.classList.add('hidden');
+                fallbackGlyph.classList.remove('hidden');
+            }
+            iconBox.append(img, fallbackGlyph);
+
+            const titleCol = document.createElement('div');
+            titleCol.className = 'spell-admin-titles';
+            const nameEl = document.createElement('h3');
+            nameEl.className = 'spell-admin-name';
+            nameEl.textContent = sp.name;
+
+            const metaLine = document.createElement('div');
+            metaLine.className = 'spell-admin-meta';
+            const catSpan = document.createElement('span');
+            catSpan.textContent = sp.category || 'Arcana';
+            const statusPill = document.createElement('span');
+            statusPill.className = `state-pill${isLearned ? ' active' : ''}`;
+            statusPill.textContent = isLearned ? 'Aprendido' : 'Bloqueado';
+            metaLine.append(catSpan, statusPill);
+
+            titleCol.append(nameEl, metaLine);
+            head.append(iconBox, titleCol);
+
+            const descEl = document.createElement('p');
+            descEl.className = 'spell-admin-desc';
+            descEl.textContent = sp.description || 'Feitiço disponível no mundo bruxo.';
+
+            const footer = document.createElement('div');
+            footer.className = 'spell-admin-footer';
+
+            const statsSpan = document.createElement('span');
+            statsSpan.className = 'spell-admin-stats';
+            statsSpan.textContent = `${Number(sp.manaCost) || 0} Mana · ${Number(sp.cooldownSeconds) || 0}s CD`;
+
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = isLearned ? 'btn-warning btn-compact spell-admin-btn' : 'btn-primary btn-compact spell-admin-btn';
+            btn.textContent = isLearned ? 'Remover Acesso' : 'Ensinar Feitiço';
+            btn.disabled = !canEditTarget;
+            btn.addEventListener('click', () => {
+                send('action', {
+                    action: 'manage-player-spell',
+                    targetId,
+                    spellId: sp.id,
+                    mode: isLearned ? 'revoke' : 'grant',
+                });
+            });
+
+            footer.append(statsSpan, btn);
+            card.append(head, descEl, footer);
+            spellsModalGrid.appendChild(card);
+        }
+    }
+
     function closePanel(notifyClient = true) {
+        if (spellsModalOpen) closeSpellsModal();
         if (!isOpen) return;
         isOpen = false;
         overlay.classList.add('hidden');
@@ -935,6 +1222,42 @@
             });
         });
     }
+    if (btnToggleNativeMenu) {
+        btnToggleNativeMenu.addEventListener('click', () => {
+            send('nativeSettings');
+        });
+    }
+    if (btnOpenPolyzone) {
+        btnOpenPolyzone.addEventListener('click', () => {
+            send('action', { action: 'open-polyzone' });
+        });
+    }
+    if (btnOpenSpellsModal) {
+        btnOpenSpellsModal.addEventListener('click', () => openSpellsModal(null));
+    }
+    if (btnCloseSpellsModal) {
+        btnCloseSpellsModal.addEventListener('click', () => closeSpellsModal());
+    }
+    if (spellsModalBackdrop) {
+        spellsModalBackdrop.addEventListener('click', (e) => {
+            if (e.target === spellsModalBackdrop) closeSpellsModal();
+        });
+    }
+    if (selSpellsTarget) {
+        selSpellsTarget.addEventListener('change', () => {
+            const id = Number(selSpellsTarget.value);
+            if (id > 0) send('action', { action: 'get-player-spells', targetId: id });
+        });
+    }
+    if (btnRefreshPlayerSpells) {
+        btnRefreshPlayerSpells.addEventListener('click', () => {
+            const id = Number(selSpellsTarget?.value || 0);
+            if (id > 0) send('action', { action: 'get-player-spells', targetId: id });
+        });
+    }
+    if (inpSpellsSearch) {
+        inpSpellsSearch.addEventListener('input', renderSpellsModal);
+    }
     if (inpTpSearch) {
         inpTpSearch.addEventListener('input', renderTeleports);
     }
@@ -971,6 +1294,18 @@
             renderInspect();
         }
     });
+    window.addEventListener('viccs:admin:playerSpells', (e) => {
+        if (e.detail?.playerSpells) {
+            playerSpellsData = e.detail.playerSpells;
+            if (Array.isArray(playerSpellsData.catalog) && playerSpellsData.catalog.length) {
+                spellsCatalogCache = playerSpellsData.catalog;
+            }
+            if (selSpellsTarget && playerSpellsData.targetPlayerId) {
+                selSpellsTarget.value = String(playerSpellsData.targetPlayerId);
+            }
+            renderSpellsModal();
+        }
+    });
     window.addEventListener('viccs:admin:feedback', (e) => {
         const d = e.detail || {};
         if (!d.pending && isTraveling) {
@@ -992,7 +1327,11 @@
         }
         if (e.key === 'Escape' && isOpen) {
             e.preventDefault();
-            closePanel(true);
+            if (spellsModalOpen) {
+                closeSpellsModal();
+            } else {
+                closePanel(true);
+            }
         }
     });
 

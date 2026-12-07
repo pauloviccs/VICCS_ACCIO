@@ -21,7 +21,60 @@ const ALL_CAPABILITIES = Object.freeze([
     'admin.revive.all',
     'admin.characters.resetCreation',
     'admin.quests.testWand',
+    'admin.roles.manage',
+    'admin.spells.manage',
+    'admin.zones.manage',
 ]);
+
+const ROLE_OPTIONS = Object.freeze([
+    { key: 'user', label: 'Usuário', isStaff: false, rank: 0 },
+    { key: 'student', label: 'Estudante', isStaff: false, rank: 1 },
+    { key: 'mod', label: 'Moderador', isStaff: true, rank: 2 },
+    { key: 'admin', label: 'Administrador', isStaff: true, rank: 3 },
+    { key: 'super_admin', label: 'Super Admin', isStaff: true, rank: 4 },
+]);
+
+const ROLE_RANK_BY_KEY = new Map(ROLE_OPTIONS.map((r) => [r.key, r.rank]));
+const ROLE_LABEL_BY_KEY = new Map(ROLE_OPTIONS.map((r) => [r.key, r.label]));
+
+function normalizeRoleKey(value) {
+    const raw = String(value ?? '').trim().toLowerCase();
+    if (!raw) return 'user';
+    if (raw === 'moderator') return 'mod';
+    if (raw === 'superadmin' || raw === 'super-admin') return 'super_admin';
+    return ROLE_RANK_BY_KEY.has(raw) ? raw : 'user';
+}
+
+function evaluateRoleChangePermission({
+    actorRoleKey = 'user',
+    isBootstrapped = false,
+    targetRoleKey = 'user',
+    nextRoleKey = 'user',
+    isSelf = false,
+} = {}) {
+    if (isSelf) {
+        return { ok: false, reason: 'Selecione outro jogador conectado para alterar o cargo.' };
+    }
+    const normalizedNext = normalizeRoleKey(nextRoleKey);
+    const normalizedTarget = normalizeRoleKey(targetRoleKey);
+    const normalizedActor = normalizeRoleKey(actorRoleKey);
+    if (!ROLE_RANK_BY_KEY.has(normalizedNext)) {
+        return { ok: false, reason: 'Cargo selecionado inválido.' };
+    }
+    if (isBootstrapped || normalizedActor === 'super_admin') {
+        return { ok: true, nextRoleKey: normalizedNext };
+    }
+    if (normalizedActor === 'admin') {
+        if (normalizedTarget === 'admin' || normalizedTarget === 'super_admin') {
+            return { ok: false, reason: 'Apenas Super Admins podem alterar o cargo de outro Administrador ou Super Admin.' };
+        }
+        if (normalizedNext === 'admin' || normalizedNext === 'super_admin') {
+            return { ok: false, reason: 'Apenas Super Admins podem promover alguém para Administrador ou Super Admin.' };
+        }
+        return { ok: true, nextRoleKey: normalizedNext };
+    }
+    return { ok: false, reason: 'Seu cargo atual não permite alterar cargos de outros jogadores.' };
+}
 
 const HOUSE_LABELS_PT = Object.freeze({
     gryffindor: 'Grifinória',
@@ -53,6 +106,8 @@ function resolveStaffAccess({
     if (isHmpBootstrapped) {
         return {
             allowed: true,
+            roleKey: 'super_admin',
+            isBootstrapped: true,
             roleLabel: 'Super Admin (Sessão)',
             capabilities: [...ALL_CAPABILITIES],
         };
@@ -61,6 +116,8 @@ function resolveStaffAccess({
     if (requireVerifiedIdentity && principal?.trust !== 'verified') {
         return {
             allowed: false,
+            roleKey: 'user',
+            isBootstrapped: false,
             roleLabel: null,
             capabilities: [],
         };
@@ -70,7 +127,8 @@ function resolveStaffAccess({
     const rules = Array.isArray(roleRules) ? roleRules : [];
     const granted = new Set();
     let bestRoleLabel = null;
-    let bestPriority = -1;
+    let bestRoleKey = 'user';
+    let bestRank = -1;
 
     for (const rule of rules) {
         if (!rule || !rule.group) continue;
@@ -81,11 +139,12 @@ function resolveStaffAccess({
         );
         if (!match) continue;
 
-        const isFullAdmin = Array.isArray(rule.capabilities) && rule.capabilities.includes('*');
-        const weight = isFullAdmin ? 2 : 1;
-        if (weight > bestPriority) {
-            bestPriority = weight;
-            bestRoleLabel = String(rule.label || rule.group);
+        const normalizedRuleRole = normalizeRoleKey(key);
+        const rank = ROLE_RANK_BY_KEY.get(normalizedRuleRole) ?? 1;
+        if (rank > bestRank) {
+            bestRank = rank;
+            bestRoleKey = normalizedRuleRole;
+            bestRoleLabel = String(rule.label || ROLE_LABEL_BY_KEY.get(normalizedRuleRole) || rule.group);
         }
 
         for (const cap of Array.isArray(rule.capabilities) ? rule.capabilities : []) {
@@ -97,8 +156,14 @@ function resolveStaffAccess({
         }
     }
 
+    if (bestRoleKey !== 'super_admin') {
+        granted.delete('admin.zones.manage');
+    }
+
     return {
         allowed: granted.size > 0,
+        roleKey: bestRoleKey,
+        isBootstrapped: false,
         roleLabel: bestRoleLabel,
         capabilities: [...granted],
     };
@@ -314,6 +379,9 @@ function formatAdminPlayerRow({
     nickname,
     ping = 0,
     accountId = null,
+    discordId = null,
+    roleKey = 'user',
+    roleLabel = null,
     character = null,
     house = null,
     virtualWorld = 0,
@@ -326,11 +394,15 @@ function formatAdminPlayerRow({
     isSelf = false,
 } = {}) {
     const houseSlug = house ? String(house).toLowerCase() : null;
+    const normalizedRole = normalizeRoleKey(roleKey);
     return {
         playerId: Number(playerId),
         nickname: String(nickname || `Jogador ${playerId}`),
         ping: Math.max(0, Math.trunc(Number(ping) || 0)),
         accountId: accountId ? Number(accountId) : null,
+        discordId: discordId ? String(discordId) : null,
+        roleKey: normalizedRole,
+        roleLabel: roleLabel ? String(roleLabel) : (ROLE_LABEL_BY_KEY.get(normalizedRole) || 'Usuário'),
         characterId: character?.id ? Number(character.id) : null,
         characterName: character?.name ? String(character.name) : null,
         house: houseSlug,
@@ -786,9 +858,99 @@ function mergeTeleportPresetsWithLocations(catalog = [], centralLocations = {}) 
     return base;
 }
 
+const HIDDEN_TECHNICAL_SPELLS = new Set([
+    'aimmode',
+    'ampushaoe',
+    'animagusform',
+    'apparition',
+    'conjuration',
+    'finisherambosskiller',
+    'finisherblackparticleexplode',
+    'finisherdeepfreeze',
+    'finisherfierysend',
+    'finisherfirestorm',
+    'finisherlightningstorm',
+    'finishers',
+    'finisherscarabburst',
+    'finishersuperslams',
+    'mechanic_apparateblink',
+    'parrycounter',
+    'transformationoverland',
+    'vanishment',
+    'alohomora_l2',
+    'alohomora_l3',
+]);
+
+const EXTRA_SPELL_META = Object.freeze({
+    alohomora: { name: 'Alohomora', category: 'Utilitária', description: 'Destranca fechaduras e portas encantadas.' },
+    wingardium: { name: 'Wingardium Leviosa', category: 'Força', description: 'Ergue e manipula objetos pesados no ar.' },
+    transformation: { name: 'Transfiguração', category: 'Controle', description: 'Transforma objetos ou oponentes à frente do bruxo.' },
+    expectopatronum: { name: 'Expecto Patronum', category: 'Defesa', description: 'Conjura um Patrono prateado para repelir Dementadores.' },
+    episkey: { name: 'Episkey', category: 'Utilitária', description: 'Feitiço de cura leve para ferimentos imediatos.' },
+    aguamenti: { name: 'Aguamenti', category: 'Utilitária', description: 'Produz um jato de água limpa da ponta da varinha.' },
+    avadakedavra: { name: 'Avada Kedavra', category: 'Imperdoáveis', description: 'A Maldição da Morte.' },
+    crucio: { name: 'Crucio', category: 'Imperdoáveis', description: 'A Maldição Cruciatus.' },
+    imperius: { name: 'Imperio', category: 'Imperdoáveis', description: 'A Maldição Imperius.' },
+    confundo: { name: 'Confundo', category: 'Controle', description: 'Causa desorientação e confusão mental ao alvo.' },
+    engorgio: { name: 'Engorgio', category: 'Utilitária', description: 'Aumenta o tamanho físico do alvo atingido.' },
+    reducio: { name: 'Reducio', category: 'Utilitária', description: 'Encolhe objetos ampliados de volta ao porte reduzido.' },
+    petrificus: { name: 'Petrificus Totalus', category: 'Controle', description: 'Imobiliza completamente o corpo do oponente.' },
+    silencio: { name: 'Silencio', category: 'Controle', description: 'Silencia instantaneamente o alvo conjurado.' },
+    obliviate: { name: 'Obliviate', category: 'Avançada', description: 'Altera ou apaga memórias recentes.' },
+    expulso: { name: 'Expulso', category: 'Dano', description: 'Explosão arcana de impacto direto.' },
+    incarcerous: { name: 'Incarcerous', category: 'Controle', description: 'Amarra o oponente com cordas mágicas.' },
+    finite: { name: 'Finite Incantatem', category: 'Defesa', description: 'Dissipa encantamentos e efeitos mágicos menores.' },
+    oppugno: { name: 'Oppugno', category: 'Dano', description: 'Arremessa objetos conjurados contra o alvo.' },
+    fiendfyre: { name: 'Fogomaldito', category: 'Avançada', description: 'Chamas amaldiçoadas extremamente instáveis.' },
+});
+
+function buildAdminSpellCatalog({
+    viccsCatalog = [],
+    hmpCatalog = [],
+} = {}) {
+    const byLower = new Map();
+
+    const addEntry = (raw, fromHmp = false) => {
+        const id = String(raw?.id || raw?.name || '').trim();
+        if (!id) return;
+        const lower = id.toLowerCase();
+        if (fromHmp && HIDDEN_TECHNICAL_SPELLS.has(lower) && !byLower.has(lower)) {
+            return;
+        }
+        const extra = EXTRA_SPELL_META[lower] || {};
+        const prev = byLower.get(lower);
+        if (prev) {
+            if (!prev.icon && raw?.icon) prev.icon = String(raw.icon);
+            if (!prev.manaCost && Number(raw?.manaCost) > 0) prev.manaCost = Number(raw.manaCost);
+            if (!prev.cooldownSeconds && Number(raw?.cooldownSeconds) > 0) prev.cooldownSeconds = Number(raw.cooldownSeconds);
+            return;
+        }
+        const slugIcon = lower === 'arrestomomentum' ? 'arresto_momentum' : lower;
+        byLower.set(lower, {
+            id,
+            name: String(raw?.label || raw?.name || extra.name || id),
+            category: String(raw?.category || extra.category || 'Avançada'),
+            description: String(raw?.description || extra.description || 'Feitiço disponível no catálogo do mundo mágico.'),
+            manaCost: Number(raw?.manaCost) || 0,
+            cooldownSeconds: Number(raw?.cooldownSeconds) || 0,
+            isToggle: Boolean(raw?.isToggle),
+            icon: raw?.icon ? String(raw.icon) : `fw://resources/viccs-ui/ui/assets/hl/spells/${slugIcon}.png`,
+        });
+    };
+
+    for (const s of Array.isArray(viccsCatalog) ? viccsCatalog : []) addEntry(s, false);
+    for (const h of Array.isArray(hmpCatalog) ? hmpCatalog : []) addEntry(h, true);
+
+    return [...byLower.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+}
+
 module.exports = {
     ALL_CAPABILITIES,
+    ROLE_OPTIONS,
     HOUSE_LABELS_PT,
+    normalizeRoleKey,
+    evaluateRoleChangePermission,
+    buildAdminSpellCatalog,
     resolveStaffAccess,
     buildCoordinatesPayload,
     distanceCm,

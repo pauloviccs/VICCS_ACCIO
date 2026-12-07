@@ -22,7 +22,147 @@ let currentState = {
 };
 
 let shortcutHandle = null;
+const slotShortcutDisposers = [];
 let keyLease = null;
+const activeNativeToggles = new Set();
+let lastKnownManaExact = 100;
+let lastFizzleAt = 0;
+let targetEffectTimer = null;
+let targetEffectLease = false;
+
+function readNumericMana(needsPayload) {
+    if (!needsPayload || typeof needsPayload !== 'object') return null;
+    const raw = needsPayload.manaExact ?? needsPayload.mana ?? needsPayload.needs?.manaExact ?? needsPayload.needs?.mana;
+    const num = Number(raw);
+    return Number.isFinite(num) ? num : null;
+}
+
+function playSpellFailAnimationVfxSfx() {
+    const now = Date.now();
+    if ((now - lastFizzleAt) < 280) return false;
+    lastFizzleAt = now;
+
+    try {
+        if (typeof Spells !== 'undefined' && typeof Spells.fizzle === 'function') {
+            const fizzled = Spells.fizzle();
+            if (fizzled) return true;
+        }
+    } catch (_) { }
+
+    let fallbackUsed = false;
+    try {
+        if (typeof LocalPlayer !== 'undefined' && typeof LocalPlayer.playAbility === 'function') {
+            fallbackUsed = Boolean(LocalPlayer.playAbility(
+                '/Game/Pawn/Student/Abilities/PartialBody/Wand/ABL_WandCastFail.ABL_WandCastFail',
+                'PartialBody',
+            )) || fallbackUsed;
+        }
+    } catch (_) { }
+
+    try {
+        const audioApi = Imports.get('hmp-audio');
+        if (audioApi?.sounds?.play) {
+            audioApi.sounds.play('close', { volume: 0.9 });
+            fallbackUsed = true;
+        } else if (typeof Audio !== 'undefined' && typeof Audio.playSound === 'function') {
+            Audio.playSound('UI_Menu_Close');
+            fallbackUsed = true;
+        }
+    } catch (_) { }
+
+    try {
+        if (typeof Fx !== 'undefined' && typeof Fx.spawn === 'function' && typeof LocalPlayer?.getPosition === 'function') {
+            const pos = LocalPlayer.getPosition();
+            if (pos && Number.isFinite(Number(pos.x))) {
+                const yawRad = (Number(LocalPlayer?.getRotation?.()?.yaw) || 0) * (Math.PI / 180);
+                Fx.spawn('/Game/VFX/Particles/Magic/BasicCast/VFX_P_BasicCast_Fizzle.VFX_P_BasicCast_Fizzle', {
+                    x: Number(pos.x) + Math.cos(yawRad) * 65,
+                    y: Number(pos.y) + Math.sin(yawRad) * 65,
+                    z: Number(pos.z) + 125,
+                    scale: 0.9,
+                });
+                fallbackUsed = true;
+            }
+        }
+    } catch (_) { }
+
+    return fallbackUsed;
+}
+
+function extractSpellNameFromNative(raw) {
+    const str = String(raw || '').trim();
+    if (!str) return '';
+    const match = /\/Spells\/([^/]+)\//i.exec(str);
+    if (match && match[1]) return match[1].trim();
+    const colon = str.indexOf(':');
+    if (colon >= 0) return str.slice(colon + 1).trim();
+    return str;
+}
+
+function findDiamondSlotForSpell(spellId) {
+    const clean = String(spellId || '').trim().toLowerCase();
+    if (!clean || typeof Spells === 'undefined' || typeof Spells.loadout !== 'function') return -1;
+    try {
+        const curIdx = typeof Spells.currentLoadout === 'function' ? Number(Spells.currentLoadout()) : 0;
+        const loadoutState = Spells.loadout(Number.isInteger(curIdx) ? curIdx : 0);
+        const slots = Array.isArray(loadoutState?.slots) ? loadoutState.slots : [];
+        for (let i = 0; i < slots.length; i++) {
+            const name = extractSpellNameFromNative(slots[i]).toLowerCase();
+            if (name && name === clean) return i;
+        }
+    } catch (_) {}
+    return -1;
+}
+
+function syncHudWithNativeCooldowns() {
+    if (!currentState || !Array.isArray(currentState.slots)) return currentState;
+    const now = Date.now();
+    let nativeCooldowns = [];
+    try {
+        if (typeof Spells !== 'undefined' && typeof Spells.cooldowns === 'function') {
+            nativeCooldowns = Spells.cooldowns() || [];
+        }
+    } catch (_) {
+        nativeCooldowns = [];
+    }
+    const byName = new Map();
+    for (const cd of Array.isArray(nativeCooldowns) ? nativeCooldowns : []) {
+        const name = extractSpellNameFromNative(cd?.spell).toLowerCase();
+        if (name && Number(cd?.remaining) > 0) {
+            byName.set(name, cd);
+        }
+    }
+
+    let changed = false;
+    const mergedSlots = currentState.slots.map((slot) => {
+        if (!slot?.spellId) return slot;
+        const rawEndsAt = Number(slot.cooldownEndsAt) || 0;
+        let nextSlot = slot;
+        if (rawEndsAt > 0 && rawEndsAt <= now) {
+            changed = true;
+            nextSlot = { ...slot, cooldownRemainingMs: 0, cooldownEndsAt: 0, onCooldown: false };
+        }
+        const nat = byName.get(String(slot.spellId).toLowerCase());
+        if (!nat) return nextSlot;
+        const natRemMs = Math.max(0, Math.round(Number(nat.remaining) * 1000));
+        const natTotalMs = Math.max(natRemMs, Math.round(Number(nat.total) * 1000));
+        const srvRemMs = Number(nextSlot.cooldownEndsAt) > now
+            ? Math.max(0, Number(nextSlot.cooldownEndsAt) - now)
+            : (Number(nextSlot.cooldownRemainingMs) || 0);
+        if (natRemMs <= srvRemMs) return nextSlot;
+        changed = true;
+        return {
+            ...nextSlot,
+            cooldownRemainingMs: natRemMs,
+            cooldownTotalMs: Math.max(Number(nextSlot.cooldownTotalMs) || 0, natTotalMs),
+            cooldownEndsAt: now + natRemMs,
+            onCooldown: natRemMs > 0,
+        };
+    });
+    if (!changed) return currentState;
+    currentState = { ...currentState, slots: mergedSlots };
+    return currentState;
+}
 
 function parseJsonSafe(raw, fallback = {}) {
     if (typeof raw === 'string') {
@@ -61,18 +201,130 @@ function ensureWebView() {
 
     Web.on(panelView, 'viccs:spells:ui:assign', (raw) => {
         const payload = parseJsonSafe(raw, {});
-        if (!Number.isInteger(Number(payload.slotIndex))) return;
-        Events.emitServer('viccs:spells:slot:assign', Number(payload.slotIndex), payload.spellId || null);
+        const slotIndex = Number(payload.slotIndex);
+        if (!Number.isInteger(slotIndex)) return;
+        Events.emitServer('viccs:spells:slot:assign', JSON.stringify({
+            slotIndex,
+            spellId: payload.spellId || null,
+        }));
     });
 
     Web.on(panelView, 'viccs:spells:ui:cast', (raw) => {
         const payload = parseJsonSafe(raw, {});
         const idx = Number(payload?.slotIndex);
         if (Number.isInteger(idx)) {
-            Events.emitServer('viccs:spells:slot:cast', idx);
+            emitSlotCastToServer(idx);
         }
     });
     return true;
+}
+
+function readClientAimSnapshot() {
+    let origin = null;
+    let aimYaw = 0;
+    let hitPosition = null;
+    try {
+        if (typeof LocalPlayer !== 'undefined' && typeof LocalPlayer.getPosition === 'function') {
+            origin = LocalPlayer.getPosition();
+        }
+    } catch (_) { }
+    try {
+        if (typeof Camera !== 'undefined' && typeof Camera.capture === 'function') {
+            const cam = Camera.capture();
+            if (cam?.rotation && Number.isFinite(Number(cam.rotation.yaw))) {
+                aimYaw = Number(cam.rotation.yaw);
+            }
+            if (cam?.position && cam?.rotation && typeof World !== 'undefined' && typeof World.lineTrace === 'function') {
+                const pitch = (Number(cam.rotation.pitch) || 0) * (Math.PI / 180);
+                const yaw = (Number(cam.rotation.yaw) || 0) * (Math.PI / 180);
+                const cosP = Math.cos(pitch);
+                const end = {
+                    x: cam.position.x + cosP * Math.cos(yaw) * 2600,
+                    y: cam.position.y + cosP * Math.sin(yaw) * 2600,
+                    z: cam.position.z + Math.sin(pitch) * 2600,
+                };
+                const hit = World.lineTrace(cam.position, end, { channel: 'visibility', ignoreLocalPlayer: true });
+                if (hit && (hit.position || hit.impactPoint || hit.hitPoint)) {
+                    hitPosition = hit.position || hit.impactPoint || hit.hitPoint;
+                }
+            }
+        }
+    } catch (_) { }
+    return { origin, aimYaw, hitPosition };
+}
+
+function emitSlotCastToServer(slotIndex) {
+    const idx = Number(slotIndex);
+    if (!Number.isInteger(idx) || idx < 0 || idx > 4) return;
+    const snap = readClientAimSnapshot();
+    Events.emitServer('viccs:spells:slot:cast', JSON.stringify({
+        slotIndex: idx,
+        ...snap,
+    }));
+}
+
+function resolveCatalogVfxFallback(effectType) {
+    const fallbackByType = {
+        fire_bolt: '/Game/VFX/Niagara/Basic/Fire/TorchFires/VFX_NS_Fire_Uni_Campfire_Low.VFX_NS_Fire_Uni_Campfire_Low',
+        fire_burst: '/Game/VFX/Niagara/Basic/Fire/TorchFires/VFX_NS_Fire_Uni_Campfire_Low.VFX_NS_Fire_Uni_Campfire_Low',
+        cursed_flame: '/Game/VFX/Niagara/Basic/Fire/TorchFires/VFX_NS_Fire_Uni_Campfire_Low.VFX_NS_Fire_Uni_Campfire_Low',
+        explosive_blast: '/Game/VFX/Particles/Magic/Apparition/P_Disapparate.P_Disapparate',
+        heal: '/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies',
+        water_jet: '/Game/VFX/Particles/Magic/Lumos/VFX_NS_Lumos_LensFlare_Muzzle.VFX_NS_Lumos_LensFlare_Muzzle',
+    };
+    return fallbackByType[String(effectType || '')] || '/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE';
+}
+
+function playCustomSpellCastVisualsAndAudio(data) {
+    const ability = data?.castAbility || '/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast.ABL_WandCast';
+    try {
+        if (typeof LocalPlayer !== 'undefined' && typeof LocalPlayer.playAbility === 'function') {
+            LocalPlayer.playAbility(ability, 'PartialBody');
+        }
+    } catch (_) { }
+
+    const sfx = data?.castSfx;
+    if (sfx) {
+        let playedSfx = false;
+        try {
+            if (typeof Audio !== 'undefined' && typeof Audio.playSound === 'function') {
+                playedSfx = Boolean(Audio.playSound(sfx));
+            }
+        } catch (_) { }
+        if (!playedSfx) {
+            try {
+                const audioApi = Imports.get('hmp-audio');
+                audioApi?.sounds?.play?.(sfx, { volume: 0.95 });
+            } catch (_) { }
+        }
+    }
+
+    try {
+        if (typeof Fx !== 'undefined' && typeof Fx.spawn === 'function') {
+            const snap = readClientAimSnapshot();
+            const pos = snap.origin;
+            const yawRad = (Number(snap.aimYaw) || 0) * (Math.PI / 180);
+            if (pos && Number.isFinite(Number(pos.x))) {
+                const muzzlePath = data?.muzzleVfx || resolveCatalogVfxFallback(data?.effectType);
+                Fx.spawn(muzzlePath, {
+                    x: Number(pos.x) + Math.cos(yawRad) * 65,
+                    y: Number(pos.y) + Math.sin(yawRad) * 65,
+                    z: Number(pos.z) + 130,
+                    scale: 0.9,
+                });
+            }
+            const impactPos = data?.targetPoint || snap.hitPosition;
+            if (impactPos && Number.isFinite(Number(impactPos.x))) {
+                const impactPath = data?.impactVfx || data?.muzzleVfx || resolveCatalogVfxFallback(data?.effectType);
+                Fx.spawn(impactPath, {
+                    x: Number(impactPos.x),
+                    y: Number(impactPos.y),
+                    z: Number(impactPos.z),
+                    scale: 1.0,
+                });
+            }
+        }
+    } catch (_) { }
 }
 
 function openPanel() {
@@ -84,8 +336,7 @@ function openPanel() {
             keyLease = Hmp.input.controls.acquire({ resource: RESOURCE_NAME, id: 'spellbook' });
         }
         Web.showView(panelView);
-        Web.focusView(panelView);
-        Input.showCursor(true);
+        Web.focusView(panelView, true);
     } catch (error) {
         logger.warn(`Erro ao abrir painel de magias: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -97,8 +348,10 @@ function closePanel() {
     if (!panelOpen) return;
     panelOpen = false;
     try {
-        if (panelView >= 0) Web.hideView(panelView);
-        Input.showCursor(false);
+        if (panelView >= 0) {
+            Web.focusView(panelView, false);
+            Web.hideView(panelView);
+        }
     } catch (_) { }
     if (keyLease) {
         try { keyLease.release(); } catch (_) { }
@@ -140,6 +393,38 @@ function registerShortcut(shortcutKey) {
     }
 }
 
+function isSlotHandledByCustomCast(slotIndex) {
+    const slot = Array.isArray(currentState?.slots) ? currentState.slots[slotIndex] : null;
+    if (!slot || slot.empty || !slot.spellId) return false;
+    if (slotIndex === 4) return true;
+    return slot.nativeCastable === false;
+}
+
+function registerSlotHotkeys() {
+    while (slotShortcutDisposers.length > 0) {
+        const dispose = slotShortcutDisposers.pop();
+        try { if (typeof dispose === 'function') dispose(); } catch (_) { }
+    }
+    if (!Hmp.input?.shortcuts?.register) return;
+    for (let i = 0; i < 5; i++) {
+        const keyName = String(i + 1);
+        try {
+            const dispose = Hmp.input.shortcuts.register({
+                resource: RESOURCE_NAME,
+                id: `cast-custom-slot-${i + 1}`,
+                key: keyName,
+                state: 'down',
+                priority: 36,
+                when: () => !panelOpen && !Hmp.input.controls.held() && isSlotHandledByCustomCast(i),
+                handler: () => {
+                    emitSlotCastToServer(i);
+                },
+            });
+            if (typeof dispose === 'function') slotShortcutDisposers.push(dispose);
+        } catch (_) { }
+    }
+}
+
 Events.on('viccs:spells:state', (rawJson) => {
     const parsed = parseJsonSafe(rawJson, null);
     if (parsed && typeof parsed === 'object') {
@@ -149,7 +434,7 @@ Events.on('viccs:spells:state', (rawJson) => {
             registerShortcut(parsed.shortcutKey);
         }
         pushPanelState();
-        Events.emit('viccs:spells:hudSync', parsed);
+        Events.emit('viccs:spells:hudSync', syncHudWithNativeCooldowns());
     }
 });
 
@@ -160,18 +445,144 @@ Events.on('viccs:spells:panel:open', () => {
 Events.on('viccs:spells:castApproved', (rawJson) => {
     const data = parseJsonSafe(rawJson, {});
     if (!data?.spellId) return;
+    if (data.nativeCast !== false) {
+        try {
+            if (typeof Spells !== 'undefined' && typeof Spells.cast === 'function') {
+                const diamondSlot = findDiamondSlotForSpell(data.spellId);
+                const fallbackSlot = Number.isInteger(Number(data.slot)) ? Number(data.slot) - 1 : -1;
+                const targetSlot = diamondSlot >= 0 ? diamondSlot : fallbackSlot;
+                if (targetSlot >= 0 && targetSlot <= 3) {
+                    Spells.cast(targetSlot);
+                    return;
+                }
+            }
+        } catch (_) { }
+    }
+    playCustomSpellCastVisualsAndAudio(data);
+});
+
+Events.on('viccs:spells:targetEffect', (rawJson) => {
+    const data = parseJsonSafe(rawJson, {});
+    if (!data?.spellId) return;
+
     try {
-        if (typeof Spells !== 'undefined' && typeof Spells.cast === 'function') {
-            Spells.cast(data.spellId);
+        if (typeof Fx !== 'undefined' && typeof Fx.spawn === 'function' && typeof LocalPlayer?.getPosition === 'function') {
+            const pos = LocalPlayer.getPosition();
+            if (pos && Number.isFinite(Number(pos.x))) {
+                Fx.spawn(data.impactVfx || resolveCatalogVfxFallback(data.effectType), {
+                    x: Number(pos.x),
+                    y: Number(pos.y),
+                    z: Number(pos.z) + 100,
+                    scale: 0.95,
+                });
+            }
         }
     } catch (_) { }
+
+    try {
+        if (data.impactSfx && typeof Audio !== 'undefined' && typeof Audio.playSound === 'function') {
+            Audio.playSound(data.impactSfx);
+        }
+    } catch (_) { }
+
+    const clearTargetHold = () => {
+        if (targetEffectTimer) {
+            clearTimeout(targetEffectTimer);
+            targetEffectTimer = null;
+        }
+        if (targetEffectLease) {
+            targetEffectLease = false;
+            try { LocalPlayer?.restorePlayerInput?.(); } catch (_) { }
+        }
+    };
+
+    if (data.clearDebuffs) {
+        clearTargetHold();
+        return;
+    }
+
+    const durSec = Math.min(5, Math.max(0, Number(data.durationSeconds) || 0));
+    if ((data.effectType === 'bind_root' || data.effectType === 'silence' || data.effectType === 'confuse') && durSec > 0) {
+        clearTargetHold();
+        if (data.effectType === 'bind_root' && typeof LocalPlayer?.stopPlayerInput === 'function') {
+            try {
+                targetEffectLease = Boolean(LocalPlayer.stopPlayerInput());
+            } catch (_) { }
+        }
+        targetEffectTimer = setTimeout(clearTargetHold, Math.round(durSec * 1000));
+    }
+});
+
+Events.on('viccs:spells:forceStop', (rawJson) => {
+    const data = parseJsonSafe(rawJson, {});
+    const spellId = String(data?.spellId || '').trim();
+    if (!spellId) return;
+    const key = spellId.toLowerCase();
+    const isLit = activeNativeToggles.has(key);
+    activeNativeToggles.delete(key);
+    if (!isLit) return;
+    try {
+        if (typeof Spells !== 'undefined' && typeof Spells.cast === 'function') {
+            const diamondSlot = findDiamondSlotForSpell(spellId);
+            if (diamondSlot >= 0 && diamondSlot <= 3) {
+                Spells.cast(diamondSlot);
+            }
+        }
+    } catch (_) { }
+});
+
+Events.on('viccs:spells:castFailed', (rawJson) => {
+    const data = parseJsonSafe(rawJson, {});
+    if (data?.code === 'insufficient_mana' || data?.code === 'cooldown') {
+        playSpellFailAnimationVfxSfx();
+    }
+});
+
+Events.on('viccs:needs:state', (rawJson) => {
+    const m = readNumericMana(parseJsonSafe(rawJson, null));
+    if (m !== null) lastKnownManaExact = m;
+});
+
+Events.on('viccs:ui:hud:needs', (rawJson) => {
+    const m = readNumericMana(parseJsonSafe(rawJson, null));
+    if (m !== null) lastKnownManaExact = m;
+});
+
+Events.on('localSpellCast', (spellPath) => {
+    const name = extractSpellNameFromNative(spellPath);
+    if (!name) return;
+    const key = name.toLowerCase();
+    const slotInfo = Array.isArray(currentState?.slots)
+        ? currentState.slots.find((s) => s?.spellId && s.spellId.toLowerCase() === key)
+        : null;
+    const isToggle = Boolean(slotInfo?.isToggle || key === 'lumos' || key === 'disillusionment');
+    const wasActive = activeNativeToggles.has(key);
+    const manaCost = Number(slotInfo?.manaCost) || 0;
+
+    if (!wasActive && manaCost > 0 && lastKnownManaExact < manaCost) {
+        playSpellFailAnimationVfxSfx();
+        return;
+    }
+    if (isToggle) {
+        activeNativeToggles.add(key);
+    }
+});
+
+Events.on('localSpellStopped', (spellPath) => {
+    const name = extractSpellNameFromNative(spellPath);
+    if (!name) return;
+    activeNativeToggles.delete(name.toLowerCase());
+});
+
+Events.on('spellCooldownChanged', () => {
+    Events.emit('viccs:spells:hudSync', syncHudWithNativeCooldowns());
 });
 
 Events.on('viccs:spells:castSlotRequest', (raw) => {
     const data = parseJsonSafe(raw, raw);
     const slotIndex = typeof data === 'object' ? Number(data?.slotIndex) : Number(data);
     if (Number.isInteger(slotIndex)) {
-        Events.emitServer('viccs:spells:slot:cast', slotIndex);
+        emitSlotCastToServer(slotIndex);
     }
 });
 
@@ -186,6 +597,18 @@ Events.on('viccs:ui:nativeMenu:closeCustom', () => {
 Events.on('resourceStop', (name) => {
     if (name && name !== RESOURCE_NAME) return;
     closePanel();
+    if (targetEffectTimer) {
+        clearTimeout(targetEffectTimer);
+        targetEffectTimer = null;
+    }
+    if (targetEffectLease) {
+        targetEffectLease = false;
+        try { LocalPlayer?.restorePlayerInput?.(); } catch (_) { }
+    }
+    while (slotShortcutDisposers.length > 0) {
+        const dispose = slotShortcutDisposers.pop();
+        try { if (typeof dispose === 'function') dispose(); } catch (_) { }
+    }
     if (shortcutHandle && typeof shortcutHandle.dispose === 'function') {
         try { shortcutHandle.dispose(); } catch (_) { }
     } else if (typeof shortcutHandle === 'function') {
@@ -201,4 +624,5 @@ Events.on('resourceStop', (name) => {
 
 ensureWebView();
 registerShortcut(currentState.shortcutKey);
+registerSlotHotkeys();
 Events.emitServer('viccs:spells:panel:request');

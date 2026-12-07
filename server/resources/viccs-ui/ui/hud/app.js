@@ -5,6 +5,7 @@ const crestEl = document.getElementById('hud-crest');
 const nameEl = document.getElementById('hud-name');
 const houseYearEl = document.getElementById('hud-house-year');
 const healthFillEl = document.getElementById('hud-health-fill');
+const manaRowEl = document.getElementById('hud-mana-row');
 const manaFillEl = document.getElementById('hud-mana-fill');
 const hungerFillEl = document.getElementById('hud-hunger-fill');
 const thirstFillEl = document.getElementById('hud-thirst-fill');
@@ -15,6 +16,15 @@ const wandStateEl = document.getElementById('hud-wand-state');
 const wandTextEl = document.getElementById('hud-wand-text');
 const galleonsEl = document.getElementById('hud-galleons');
 const galleonsTextEl = document.getElementById('hud-galleons-text');
+const seatingPillEl = document.getElementById('hud-seating-pill');
+const voicePillEl = document.getElementById('hud-voice-pill');
+const voiceTextEl = document.getElementById('hud-voice-text');
+const voiceSepEl = document.getElementById('hud-voice-sep');
+const voicePttHintEl = document.getElementById('hud-voice-ptt-hint');
+const voicePttKeyEl = document.getElementById('hud-voice-ptt-key');
+const voiceTierHintEl = document.getElementById('hud-voice-tier-hint');
+const voiceTierKeyEl = document.getElementById('hud-voice-tier-key');
+const nativeHintEl = document.getElementById('hud-native-hint');
 const spellsBarEl = document.getElementById('hud-spells-bar');
 
 const compassWrapEl = document.getElementById('hud-compass-wrap');
@@ -27,6 +37,14 @@ const editorSaveBtn = document.getElementById('hud-ed-save');
 const editorLoadBtn = document.getElementById('hud-ed-load');
 const editorResetBtn = document.getElementById('hud-ed-reset');
 const editorCloseBtn = document.getElementById('hud-ed-close');
+const editorVisListEl = document.getElementById('hud-ed-vis-list');
+
+const WIDGET_LABELS = {
+    compass: 'Bússola',
+    quests: 'Missões',
+    vitals: 'Minimapa & Vitais',
+    spells: 'Magias & Atalhos',
+};
 
 const compassRibbonEl = document.getElementById('hud-compass-ribbon');
 const compassPinEl = document.getElementById('hud-compass-pin');
@@ -40,8 +58,12 @@ const questObjEl = document.getElementById('hud-quest-obj');
 const questStepsEl = document.getElementById('hud-quest-steps');
 const questActionHintEl = document.getElementById('hud-quest-action-hint');
 
+const minimapFrameEl = document.getElementById('hud-minimap');
 const minimapImgEl = document.getElementById('hud-minimap-img');
+const minimapArtCanvas = document.getElementById('hud-minimap-art');
 const minimapRadarCanvas = document.getElementById('hud-minimap-radar');
+let lastStyledMinimapUri = null;
+let currentMinimapStyle = 'illustrated';
 const minimapPlayerEl = document.getElementById('hud-minimap-player');
 const minimapTargetEl = document.getElementById('hud-minimap-target');
 const minimapRegionEl = document.getElementById('hud-minimap-region');
@@ -51,6 +73,7 @@ const PX_PER_DEG = PX_PER_15_DEG / 15; // 4px por grau (360° = 1440px)
 const RIBBON_CYCLE_PX = 360 * PX_PER_DEG;
 
 let lastValidatedUri = null;
+let lastCleanMinimapUri = null;
 let lastUriWasBrightBlank = false;
 let currentLayout = null;
 let editorOpen = false;
@@ -58,6 +81,12 @@ let editorDraftLayout = {};
 let editorSlots = [];
 let editorMaxSlots = 5;
 let dragState = null;
+let lastKnownMana = 100;
+let lastSpellsSignature = '';
+let spellCooldownRaf = null;
+let lastVoiceTierRendered = null;
+const slotCooldownTrack = new Map();
+const slotReadyBurstUntil = new Map();
 
 if (window.ViccsOrnaments) {
     if (questCardEl) window.ViccsOrnaments.injectFrameCorners(questCardEl);
@@ -136,13 +165,23 @@ function drawArcaneRadar(playerYaw, activeTarget) {
 
     ctx.clearRect(0, 0, w, h);
 
-    if (activeTarget && !lastUriWasBrightBlank && lastValidatedUri) {
-        // Quando temos captura nítida por baixo, desenha apenas retículo discreto
-        ctx.strokeStyle = 'rgba(212, 175, 55, 0.25)';
+    if (!lastUriWasBrightBlank && lastValidatedUri) {
+        // Quando temos mapa ilustrado/captura nítida por baixo, desenha moldura cartográfica discreta
+        ctx.strokeStyle = 'rgba(212, 175, 55, 0.24)';
         ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.arc(cx, cy, 46, 0, Math.PI * 2);
+        ctx.arc(cx, cy, 48, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.strokeStyle = 'rgba(212, 175, 55, 0.14)';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 26, 0, Math.PI * 2);
+        ctx.stroke();
+        for (const angle of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) {
+            ctx.beginPath();
+            ctx.moveTo(cx + Math.cos(angle) * 54, cy + Math.sin(angle) * 54);
+            ctx.lineTo(cx + Math.cos(angle) * 62, cy + Math.sin(angle) * 62);
+            ctx.stroke();
+        }
         return;
     }
 
@@ -179,28 +218,171 @@ function drawArcaneRadar(playerYaw, activeTarget) {
     ctx.fill();
 }
 
-function validateAndApplyMinimapImage(uri) {
-    if (!uri) {
-        lastValidatedUri = null;
-        lastUriWasBrightBlank = true;
-        minimapImgEl.classList.add('hidden');
+function clampByte(n) {
+    return n < 0 ? 0 : (n > 255 ? 255 : Math.round(n));
+}
+
+function renderIllustratedMinimap(probeImg, canvas) {
+    if (!canvas || !probeImg || typeof canvas.getContext !== 'function') return false;
+    const ctx = canvas.getContext('2d');
+    if (!ctx || typeof ctx.drawImage !== 'function' || typeof ctx.getImageData !== 'function') return false;
+    const w = Number(canvas.width) || 144;
+    const h = Number(canvas.height) || 144;
+    if (w <= 4 || h <= 4) return false;
+
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(probeImg, 0, 0, w, h);
+    const frame = ctx.getImageData(0, 0, w, h);
+    const data = frame?.data;
+    if (!data || data.length < w * h * 4) return false;
+
+    const total = w * h;
+    const lum = new Float32Array(total);
+    let minLum = 255;
+    let maxLum = 0;
+
+    for (let i = 0; i < total; i++) {
+        const idx = i * 4;
+        const r = data[idx];
+        const g = data[idx + 1];
+        const b = data[idx + 2];
+        // Suaviza picos de tochas/fogo neon para não estourar o pergaminho ilustrado
+        const warmExcess = Math.max(0, r - b - 42);
+        const dampedR = r - warmExcess * 0.55;
+        const y = 0.299 * dampedR + 0.587 * g + 0.114 * b;
+        lum[i] = y;
+        if (y < minLum) minLum = y;
+        if (y > maxLum) maxLum = y;
+    }
+
+    const low = minLum;
+    const span = Math.max(36, maxLum - low);
+    const halfW = w * 0.5;
+    const halfH = h * 0.5;
+
+    for (let py = 0; py < h; py++) {
+        const y0 = py > 0 ? py - 1 : 0;
+        const y2 = py + 1 < h ? py + 1 : h - 1;
+        const dyNorm = (py - halfH) / halfH;
+        for (let px = 0; px < w; px++) {
+            const x0 = px > 0 ? px - 1 : 0;
+            const x2 = px + 1 < w ? px + 1 : w - 1;
+            const i = py * w + px;
+            const idx = i * 4;
+
+            // Contorno cartográfico Sobel 3x3
+            const gx = -lum[y0 * w + x0] - 2 * lum[py * w + x0] - lum[y2 * w + x0]
+                + lum[y0 * w + x2] + 2 * lum[py * w + x2] + lum[y2 * w + x2];
+            const gy = -lum[y0 * w + x0] - 2 * lum[y0 * w + px] - lum[y0 * w + x2]
+                + lum[y2 * w + x0] + 2 * lum[y2 * w + px] + lum[y2 * w + x2];
+            const grad = Math.abs(gx) + Math.abs(gy);
+            const ink = Math.max(0, Math.min(1, (grad - 34) / 150));
+
+            const norm = Math.max(0, Math.min(1, (lum[i] - low) / span));
+            const gamma = Math.pow(norm, 0.86);
+            const quant = Math.round(gamma * 5) / 5;
+            const tone = gamma * 0.45 + quant * 0.55;
+
+            // Paleta Field Guide / Hogwarts Legacy: ardósia noturna -> pedra sépia -> pergaminho antigo
+            let pr;
+            let pg;
+            let pb;
+            if (tone < 0.35) {
+                const k = tone / 0.35;
+                pr = 18 + k * 28;
+                pg = 26 + k * 34;
+                pb = 40 + k * 34;
+            } else if (tone < 0.72) {
+                const k = (tone - 0.35) / 0.37;
+                pr = 46 + k * 66;
+                pg = 60 + k * 52;
+                pb = 74 + k * 24;
+            } else {
+                const k = (tone - 0.72) / 0.28;
+                pr = 112 + k * 82;
+                pg = 112 + k * 66;
+                pb = 98 + k * 44;
+            }
+
+            // Preserva apenas 10% de nuance natural para distinguir água de vegetação e pedra
+            const origR = data[idx];
+            const origG = data[idx + 1];
+            const origB = data[idx + 2];
+            pr = pr * 0.9 + origR * 0.1;
+            pg = pg * 0.9 + origG * 0.1;
+            pb = pb * 0.9 + origB * 0.1;
+
+            // Contornos em tinta nanquim escura + micro-vinheta cartográfica
+            const dxNorm = (px - halfW) / halfW;
+            const radial = Math.min(1, Math.hypot(dxNorm, dyNorm));
+            const vignette = 1 - Math.max(0, (radial - 0.68) / 0.45) * 0.32;
+            const inkMix = ink * 0.78;
+
+            data[idx] = clampByte((pr * (1 - inkMix) + 11 * inkMix) * vignette);
+            data[idx + 1] = clampByte((pg * (1 - inkMix) + 15 * inkMix) * vignette);
+            data[idx + 2] = clampByte((pb * (1 - inkMix) + 22 * inkMix) * vignette);
+            data[idx + 3] = 255;
+        }
+    }
+
+    ctx.putImageData(frame, 0, 0);
+    return true;
+}
+
+function hideMinimapVisuals() {
+    if (minimapImgEl) minimapImgEl.classList.add('hidden');
+    if (minimapArtCanvas) minimapArtCanvas.classList.add('hidden');
+}
+
+function applyMinimapVisualSource(uri, probeImg = null) {
+    const illustrated = currentMinimapStyle !== 'raw';
+    if (illustrated && probeImg && minimapArtCanvas && renderIllustratedMinimap(probeImg, minimapArtCanvas)) {
+        lastStyledMinimapUri = uri;
+        if (minimapImgEl) minimapImgEl.classList.add('hidden');
+        minimapArtCanvas.classList.remove('hidden');
         return;
     }
-    if (uri === lastValidatedUri) {
-        minimapImgEl.classList.toggle('hidden', lastUriWasBrightBlank);
+    if (minimapArtCanvas) minimapArtCanvas.classList.add('hidden');
+    if (minimapImgEl) {
+        minimapImgEl.style.filter = illustrated
+            ? 'grayscale(0.55) sepia(0.32) contrast(1.12) brightness(0.95)'
+            : 'contrast(1.06) saturate(0.88)';
+        minimapImgEl.src = uri;
+        minimapImgEl.classList.remove('hidden');
+    }
+}
+
+function validateAndApplyMinimapImage(uri, minimapStyle = 'illustrated') {
+    const nextStyle = String(minimapStyle || 'illustrated').toLowerCase() === 'raw' ? 'raw' : 'illustrated';
+    const styleChanged = nextStyle !== currentMinimapStyle;
+    currentMinimapStyle = nextStyle;
+
+    if (!uri) {
+        lastValidatedUri = null;
+        if (!lastCleanMinimapUri) {
+            lastUriWasBrightBlank = true;
+            hideMinimapVisuals();
+        }
+        return;
+    }
+    if (uri === lastValidatedUri && !styleChanged && (currentMinimapStyle === 'raw' || lastStyledMinimapUri === uri)) {
+        if (lastUriWasBrightBlank && !lastCleanMinimapUri) {
+            hideMinimapVisuals();
+        }
         return;
     }
     lastValidatedUri = uri;
 
     if (typeof Image === 'undefined') {
         lastUriWasBrightBlank = false;
-        minimapImgEl.src = uri;
-        minimapImgEl.classList.remove('hidden');
+        lastCleanMinimapUri = uri;
+        applyMinimapVisualSource(uri, null);
         return;
     }
 
     const probe = new Image();
     probe.onload = () => {
+        let corruptedBySpellGlow = false;
         try {
             const c = document.createElement('canvas');
             c.width = 24;
@@ -209,32 +391,52 @@ function validateAndApplyMinimapImage(uri) {
             pctx.drawImage(probe, 0, 0, 24, 24);
             const pixels = pctx.getImageData(0, 0, 24, 24).data;
             let sum = 0;
+            let chromaGlowCount = 0;
+            let centerGlowCount = 0;
             const total = pixels.length / 4;
-            for (let i = 0; i < pixels.length; i += 4) {
-                sum += 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
+            for (let py = 0; py < 24; py++) {
+                for (let px = 0; px < 24; px++) {
+                    const idx = (py * 24 + px) * 4;
+                    const r = pixels[idx];
+                    const g = pixels[idx + 1];
+                    const b = pixels[idx + 2];
+                    const maxC = Math.max(r, g, b);
+                    const minC = Math.min(r, g, b);
+                    const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+                    sum += luma;
+
+                    if (maxC > 145 && (maxC - minC) > 55) {
+                        chromaGlowCount += 1;
+                    }
+                    if (px >= 8 && px < 16 && py >= 8 && py < 16 && (luma > 215 || (maxC > 165 && (maxC - minC) > 45))) {
+                        centerGlowCount += 1;
+                    }
+                }
             }
             const meanLuma = total > 0 ? sum / total : 255;
-            lastUriWasBrightBlank = meanLuma > 234;
-            if (!lastUriWasBrightBlank) {
-                const adaptiveGain = meanLuma < 118
-                    ? Math.min(2.25, Math.max(1.42, 160 / Math.max(28, meanLuma)))
-                    : 1.38;
-                minimapImgEl.style.filter = `brightness(${adaptiveGain.toFixed(2)}) contrast(1.1) saturate(1.08)`;
-            }
+            corruptedBySpellGlow = meanLuma > 234 || (chromaGlowCount / total) > 0.18 || (centerGlowCount / 64) > 0.28;
+            lastUriWasBrightBlank = corruptedBySpellGlow;
         } catch (_) {
             lastUriWasBrightBlank = false;
-            minimapImgEl.style.filter = 'brightness(1.45) contrast(1.1) saturate(1.08)';
         }
-        if (lastUriWasBrightBlank) {
-            minimapImgEl.classList.add('hidden');
+        if (corruptedBySpellGlow) {
+            if (lastCleanMinimapUri) {
+                if (currentMinimapStyle === 'raw' || lastStyledMinimapUri !== lastCleanMinimapUri) {
+                    applyMinimapVisualSource(lastCleanMinimapUri, null);
+                }
+            } else {
+                hideMinimapVisuals();
+            }
         } else {
-            minimapImgEl.src = uri;
-            minimapImgEl.classList.remove('hidden');
+            lastCleanMinimapUri = uri;
+            applyMinimapVisualSource(uri, probe);
         }
     };
     probe.onerror = () => {
-        lastUriWasBrightBlank = true;
-        minimapImgEl.classList.add('hidden');
+        if (!lastCleanMinimapUri) {
+            lastUriWasBrightBlank = true;
+            hideMinimapVisuals();
+        }
     };
     probe.src = uri;
 }
@@ -246,29 +448,194 @@ function setBar(fillEl, val, max = 100) {
         fillEl.style.width = '100%';
         return;
     }
-    const pct = Math.max(0, Math.min(100, Math.round((n / m) * 100)));
+    const pct = Math.max(0, Math.min(100, Math.round((n / m) * 1000) / 10));
     fillEl.style.width = `${pct}%`;
 }
 
-function renderSpells(spellsData) {
-    spellsBarEl.innerHTML = '';
+const slotCompletedCooldownEnds = new Map();
+const slotCompletedLegacyKey = new Map();
+
+function formatCooldownText(ms) {
+    if (ms <= 0) return '';
+    if (ms >= 9500) return `${Math.ceil(ms / 1000)}s`;
+    return `${(ms / 1000).toFixed(1)}s`;
+}
+
+function updateSpellCooldownFrames() {
+    const now = Date.now();
+    let anyActiveCooldown = false;
+    const slots = spellsBarEl?.querySelectorAll?.('.hud-spell-slot[data-spell-slot]') || [];
+    for (const el of slots) {
+        const slotNum = Number(el.dataset.spellSlot || 0);
+        const track = slotCooldownTrack.get(slotNum);
+        const sweepEl = el.querySelector('.hud-spell-cd-sweep');
+        const barEl = el.querySelector('.hud-spell-cd-bar');
+        const timerEl = el.querySelector('.hud-spell-cd-timer');
+
+        if (track && track.endsAt > now && track.totalMs > 0) {
+            anyActiveCooldown = true;
+            const remMs = Math.max(0, track.endsAt - now);
+            const ratio = Math.max(0, Math.min(1, remMs / track.totalMs));
+            const deg = Math.round(ratio * 3600) / 10;
+            el.classList.add('cooldown');
+            if (sweepEl) {
+                sweepEl.style.setProperty('--cd-deg', `${deg}deg`);
+            }
+            if (barEl) {
+                barEl.style.width = `${Math.round(ratio * 1000) / 10}%`;
+            }
+            if (timerEl) {
+                timerEl.textContent = formatCooldownText(remMs);
+            }
+        } else if (track && track.endsAt > 0) {
+            if (track.rawEndsAt > 0) {
+                slotCompletedCooldownEnds.set(slotNum, track.rawEndsAt);
+            }
+            if (track.legacyKey) {
+                slotCompletedLegacyKey.set(slotNum, track.legacyKey);
+            }
+            slotCooldownTrack.delete(slotNum);
+            slotReadyBurstUntil.set(slotNum, now + 680);
+            el.classList.remove('cooldown');
+            el.classList.add('cd-ready-burst');
+            if (sweepEl) sweepEl.style.setProperty('--cd-deg', '0deg');
+            if (barEl) barEl.style.width = '0%';
+            if (timerEl) timerEl.textContent = '';
+            setTimeout(() => {
+                el.classList.remove('cd-ready-burst');
+                if ((Number(slotReadyBurstUntil.get(slotNum)) || 0) <= Date.now()) {
+                    slotReadyBurstUntil.delete(slotNum);
+                }
+            }, 700);
+        } else {
+            const burstUntil = Number(slotReadyBurstUntil.get(slotNum) || 0);
+            if (burstUntil > now) {
+                el.classList.add('cd-ready-burst');
+            } else {
+                slotReadyBurstUntil.delete(slotNum);
+                el.classList.remove('cd-ready-burst');
+            }
+        }
+    }
+
+    if (anyActiveCooldown && typeof requestAnimationFrame === 'function') {
+        spellCooldownRaf = requestAnimationFrame(updateSpellCooldownFrames);
+    } else {
+        spellCooldownRaf = null;
+    }
+}
+
+function scheduleCooldownLoop() {
+    if (spellCooldownRaf !== null || typeof requestAnimationFrame !== 'function') return;
+    spellCooldownRaf = requestAnimationFrame(updateSpellCooldownFrames);
+}
+
+function renderSpells(spellsData, currentMana = lastKnownMana) {
     const slots = Array.isArray(spellsData?.slots)
         ? spellsData.slots
         : [
-            { slot: 1, spellId: 'Lumos', name: 'Lumos', manaCost: 4, icon: 'fw://resources/viccs-ui/ui/assets/hl/spells/lumos.png', empty: false },
+            { slot: 1, spellId: 'Lumos', name: 'Lumos', manaCost: 3, manaDrainPerSecond: 2.5, isToggle: true, icon: 'fw://resources/viccs-ui/ui/assets/hl/spells/lumos.png', empty: false },
             { slot: 2, empty: true },
             { slot: 3, empty: true },
             { slot: 4, empty: true },
             { slot: 5, empty: true },
         ];
 
+    const now = Date.now();
+    let hasRunningCooldown = false;
     for (const slot of slots) {
+        const slotNum = Number(slot.slot || 0);
+        const rawEndsAt = Number(slot.cooldownEndsAt) || 0;
+        const remMs = Math.max(0, Number(slot.cooldownRemainingMs) || 0);
+        const totalMs = Math.max(remMs, Number(slot.cooldownTotalMs) || (Number(slot.cooldownSeconds) || 0) * 1000);
+        const existingTrack = slotCooldownTrack.get(slotNum);
+        let endsAt = 0;
+        let legacyKey = '';
+
+        if (!slot.empty && slot.spellId && totalMs > 0) {
+            if (rawEndsAt > 0) {
+                if (rawEndsAt > now && slotCompletedCooldownEnds.get(slotNum) !== rawEndsAt) {
+                    endsAt = rawEndsAt;
+                    slotCompletedCooldownEnds.delete(slotNum);
+                }
+                slotCompletedLegacyKey.delete(slotNum);
+            } else if (remMs > 0) {
+                legacyKey = `${slot.spellId}:${remMs}:${totalMs}`;
+                if (slotCompletedLegacyKey.get(slotNum) !== legacyKey) {
+                    if (existingTrack && existingTrack.spellId === slot.spellId && existingTrack.endsAt > now) {
+                        endsAt = existingTrack.endsAt;
+                    } else {
+                        endsAt = now + remMs;
+                    }
+                }
+            } else {
+                slotCompletedLegacyKey.delete(slotNum);
+            }
+        } else {
+            slotCompletedLegacyKey.delete(slotNum);
+        }
+
+        if (endsAt > now && totalMs > 0) {
+            slotReadyBurstUntil.delete(slotNum);
+            slotCooldownTrack.set(slotNum, {
+                endsAt,
+                totalMs,
+                rawEndsAt,
+                spellId: slot.spellId,
+                legacyKey,
+            });
+            hasRunningCooldown = true;
+        } else {
+            if (existingTrack && existingTrack.endsAt > 0) {
+                if (existingTrack.rawEndsAt > 0) {
+                    slotCompletedCooldownEnds.set(slotNum, existingTrack.rawEndsAt);
+                }
+                if (existingTrack.legacyKey) {
+                    slotCompletedLegacyKey.set(slotNum, existingTrack.legacyKey);
+                }
+                slotReadyBurstUntil.set(slotNum, now + 680);
+            }
+            slotCooldownTrack.delete(slotNum);
+        }
+    }
+
+    const sig = JSON.stringify(slots.map((s) => [
+        s.slot,
+        s.spellId || '',
+        s.icon || '',
+        Boolean(s.empty),
+        Boolean(s.active),
+        Boolean(s.draining),
+        Number(s.manaCost) || 0,
+        Number(s.manaDrainPerSecond) || 0,
+        Number(s.manaCost) > 0 && Number(currentMana) < Number(s.manaCost),
+        slotCooldownTrack.has(Number(s.slot || 0)),
+        Number(slotCooldownTrack.get(Number(s.slot || 0))?.endsAt || 0),
+    ]));
+
+    if (sig === lastSpellsSignature && spellsBarEl.childElementCount === slots.length) {
+        if (hasRunningCooldown) scheduleCooldownLoop();
+        return;
+    }
+    lastSpellsSignature = sig;
+
+    spellsBarEl.innerHTML = '';
+    for (const slot of slots) {
+        const slotNum = Number(slot.slot || 0);
         const el = document.createElement('div');
         el.className = 'hud-spell-slot';
+        el.dataset.spellSlot = String(slotNum);
+        const cdTrack = slotCooldownTrack.get(slotNum);
+        const onCooldown = Boolean(cdTrack && cdTrack.endsAt > now);
+        const insufficientMana = !slot.empty && slot.spellId && !slot.active && Number(slot.manaCost) > 0 && Number(currentMana) < Number(slot.manaCost);
+
         if (!slot.empty && slot.spellId) {
             el.classList.add('filled');
             if (slot.active) el.classList.add('active');
-            if (Number(slot.cooldownRemainingMs) > 0) el.classList.add('cooldown');
+            if (slot.draining) el.classList.add('draining');
+            if (onCooldown) el.classList.add('cooldown');
+            if (insufficientMana) el.classList.add('no-mana');
+            if ((Number(slotReadyBurstUntil.get(slotNum)) || 0) > now) el.classList.add('cd-ready-burst');
         }
 
         const num = document.createElement('span');
@@ -282,10 +649,23 @@ function renderSpells(spellsData) {
             emptyText.textContent = 'Vazio';
             el.appendChild(emptyText);
         } else {
+            if (slot.active) {
+                const aura = document.createElement('span');
+                aura.className = 'hud-spell-active-aura';
+                el.appendChild(aura);
+            }
+
             const img = document.createElement('img');
             img.src = slot.icon || 'fw://resources/viccs-ui/ui/assets/hl/icons/ancient-magic.png';
             img.alt = slot.name || slot.spellId;
             el.appendChild(img);
+
+            if (slot.active && Number(slot.manaDrainPerSecond) > 0) {
+                const drainBadge = document.createElement('span');
+                drainBadge.className = 'hud-spell-drain';
+                drainBadge.textContent = `-${slot.manaDrainPerSecond}/s`;
+                el.appendChild(drainBadge);
+            }
 
             if (Number(slot.manaCost) > 0) {
                 const cost = document.createElement('span');
@@ -293,8 +673,28 @@ function renderSpells(spellsData) {
                 cost.textContent = `${slot.manaCost}`;
                 el.appendChild(cost);
             }
+
+            const sweep = document.createElement('div');
+            sweep.className = 'hud-spell-cd-sweep';
+            el.appendChild(sweep);
+
+            const timer = document.createElement('span');
+            timer.className = 'hud-spell-cd-timer';
+            if (onCooldown) {
+                timer.textContent = formatCooldownText(cdTrack.endsAt - now);
+            }
+            el.appendChild(timer);
+
+            const bar = document.createElement('div');
+            bar.className = 'hud-spell-cd-bar';
+            el.appendChild(bar);
         }
         spellsBarEl.appendChild(el);
+    }
+
+    if (hasRunningCooldown) {
+        updateSpellCooldownFrames();
+        scheduleCooldownLoop();
     }
 }
 
@@ -396,7 +796,8 @@ function applyHudLayout(layout = null) {
     for (const [key, el] of Object.entries(map)) {
         if (!el) continue;
         const pos = currentLayout?.[key];
-        if (pos && Number.isFinite(Number(pos.leftPct)) && Number.isFinite(Number(pos.topPct))) {
+        const hasCoords = pos && Number.isFinite(Number(pos.leftPct)) && Number.isFinite(Number(pos.topPct));
+        if (hasCoords) {
             const left = Math.max(0, Math.min(92, Number(pos.leftPct)));
             const top = Math.max(0, Math.min(92, Number(pos.topPct)));
             el.style.left = `${left}%`;
@@ -411,7 +812,55 @@ function applyHudLayout(layout = null) {
             el.style.bottom = '';
             el.style.transform = '';
         }
+        const isHidden = Boolean(pos && pos.hidden);
+        el.classList.toggle('hud-widget-hidden', isHidden);
+        const cornerBtn = el.querySelector?.('.hud-widget-vis-btn');
+        if (cornerBtn) {
+            cornerBtn.classList.toggle('is-off', isHidden);
+            cornerBtn.textContent = isHidden ? 'Mostrar' : 'Ocultar';
+        }
     }
+}
+
+function toggleWidgetDraftVisibility(key) {
+    if (!WIDGET_LABELS[key]) return;
+    const prev = editorDraftLayout[key] && typeof editorDraftLayout[key] === 'object'
+        ? { ...editorDraftLayout[key] }
+        : {};
+    const nextHidden = !prev.hidden;
+    if (nextHidden) {
+        prev.hidden = true;
+        editorDraftLayout[key] = prev;
+    } else {
+        delete prev.hidden;
+        if (Number.isFinite(Number(prev.leftPct)) && Number.isFinite(Number(prev.topPct))) {
+            editorDraftLayout[key] = prev;
+        } else {
+            delete editorDraftLayout[key];
+        }
+    }
+    applyHudLayout(editorDraftLayout);
+    renderEditorVisibilityControls();
+}
+
+function renderEditorVisibilityControls() {
+    if (!editorVisListEl) return;
+    const nodes = Object.entries(WIDGET_LABELS).map(([key, label]) => {
+        const isHidden = Boolean(editorDraftLayout?.[key]?.hidden);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `hud-ed-vis-btn${isHidden ? ' is-hidden-widget' : ''}`;
+        btn.dataset.hudVisWidget = key;
+        const nameSpan = document.createElement('span');
+        nameSpan.textContent = label;
+        const stateSpan = document.createElement('span');
+        stateSpan.className = 'hud-ed-vis-state';
+        stateSpan.textContent = isHidden ? 'Oculto' : 'Visível';
+        btn.append(nameSpan, stateSpan);
+        btn.addEventListener('click', () => toggleWidgetDraftVisibility(key));
+        return btn;
+    });
+    editorVisListEl.replaceChildren(...nodes);
 }
 
 function refreshEditorSlotControls(selectedSlotIndex = 1) {
@@ -460,6 +909,8 @@ function setHudEditorOpen(open, state = {}) {
         }
         questCardEl?.classList?.remove('hidden');
         refreshEditorSlotControls(Number(state.activeSlotIndex) || 1);
+        renderEditorVisibilityControls();
+        applyHudLayout(editorDraftLayout);
     }
 }
 
@@ -467,8 +918,22 @@ function setupHudWidgetDrag() {
     const map = getWidgetMap();
     for (const [key, el] of Object.entries(map)) {
         if (!el) continue;
+        if (typeof document !== 'undefined' && !el.querySelector?.('.hud-widget-vis-btn')) {
+            const visBtn = document.createElement('button');
+            visBtn.type = 'button';
+            visBtn.className = 'hud-widget-vis-btn';
+            visBtn.textContent = 'Ocultar';
+            visBtn.title = `Ocultar ou exibir ${WIDGET_LABELS[key] || key}`;
+            visBtn.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                if (!editorOpen) return;
+                toggleWidgetDraftVisibility(key);
+            });
+            el.appendChild(visBtn);
+        }
         el.addEventListener('mousedown', (ev) => {
             if (!editorOpen || ev.button !== 0) return;
+            if (ev.target?.closest?.('.hud-widget-vis-btn')) return;
             ev.preventDefault();
             const rect = el.getBoundingClientRect();
             el.classList.add('dragging');
@@ -493,7 +958,8 @@ function setupHudWidgetDrag() {
         const nextTopPx = Math.max(0, Math.min(maxTopPx, ev.clientY - dragState.offsetY));
         const leftPct = Math.round((nextLeftPx / vw) * 10000) / 100;
         const topPct = Math.round((nextTopPx / vh) * 10000) / 100;
-        editorDraftLayout[dragState.key] = { leftPct, topPct };
+        const existingHidden = Boolean(editorDraftLayout[dragState.key]?.hidden);
+        editorDraftLayout[dragState.key] = existingHidden ? { leftPct, topPct, hidden: true } : { leftPct, topPct };
         applyHudLayout(editorDraftLayout);
     });
 
@@ -533,6 +999,7 @@ editorLoadBtn?.addEventListener('click', () => {
 editorResetBtn?.addEventListener('click', () => {
     editorDraftLayout = {};
     applyHudLayout(null);
+    renderEditorVisibilityControls();
     send('hud:layout:load', { slotIndex: 0 });
 });
 
@@ -570,17 +1037,34 @@ function renderHud(data = {}) {
     setBar(healthFillEl, Number.isFinite(hp) ? hp : 100, Number.isFinite(maxHp) ? maxHp : 100);
 
     const needs = data.needs || {};
-    setBar(manaFillEl, needs.mana ?? 100, needs.maxMana ?? 100);
+    const manaVal = Number(needs.manaExact ?? needs.mana ?? 100);
+    const manaMax = Number(needs.manaMax ?? 100);
+    lastKnownMana = Number.isFinite(manaVal) ? manaVal : 100;
+    setBar(manaFillEl, lastKnownMana, manaMax);
+    const isDrainingMana = Boolean(data.spells?.draining || data.spells?.activeSpell);
+    if (manaRowEl) {
+        manaRowEl.classList.toggle('draining', isDrainingMana);
+        manaRowEl.classList.toggle('critical', Boolean(needs.warnings?.manaLow));
+    }
     setBar(hungerFillEl, needs.hunger ?? 100, 100);
     setBar(thirstFillEl, needs.thirst ?? 100, 100);
     hungerRowEl.classList.toggle('critical', Boolean(needs.warnings?.hungerCritical));
     thirstRowEl.classList.toggle('critical', Boolean(needs.warnings?.thirstCritical));
 
+    if (data.visible === false && !editorOpen) {
+        rootEl.classList.add('hidden');
+        return;
+    }
+
     const yaw = Number(data.cameraYaw) || 0;
     minimapPlayerEl.style.transform = `rotate(${Math.round(yaw)}deg)`;
-
-    validateAndApplyMinimapImage(data.minimapImage || null);
-    drawArcaneRadar(yaw, data.quests?.activeTarget || null);
+    if (minimapFrameEl) {
+        minimapFrameEl.classList.toggle('hidden', Boolean(data.useNativeMinimap));
+    }
+    if (!data.useNativeMinimap) {
+        validateAndApplyMinimapImage(data.minimapImage || null, data.minimapStyle || 'illustrated');
+        drawArcaneRadar(yaw, data.quests?.activeTarget || null);
+    }
     if (minimapRegionEl) {
         minimapRegionEl.textContent = formatRegionLabel(
             data.minimapState || null,
@@ -604,10 +1088,68 @@ function renderHud(data = {}) {
         galleonsEl.style.display = 'none';
     }
 
-    renderSpells(data.spells || null);
+    renderSpells(data.spells || null, lastKnownMana);
     renderQuestTracker(data.quests || null, data.playerPos || null, yaw, data.minimapSpanCm);
 
+    if (nativeHintEl) {
+        nativeHintEl.classList.toggle('hidden', !Boolean(data.allowNativeMenuToggle));
+    }
+
+    renderVoiceHud(data.voice || null);
+
+    if (seatingPillEl) {
+        if (data.seating?.active) {
+            const verb = data.seating.action === 'lie' ? 'Deitado' : 'Sentado';
+            const seatLabel = data.seating.label ? ` · ${data.seating.label}` : '';
+            seatingPillEl.textContent = `${verb}${seatLabel} · [Espaço] Levantar`;
+            seatingPillEl.classList.remove('hidden');
+        } else {
+            seatingPillEl.textContent = '';
+            seatingPillEl.classList.add('hidden');
+        }
+    }
+
     rootEl.classList.remove('hidden');
+}
+
+function renderVoiceHud(voice) {
+    const enabled = Boolean(voice && voice.enabled !== false);
+    if (voicePillEl) voicePillEl.classList.toggle('hidden', !enabled);
+    if (voiceSepEl) voiceSepEl.classList.toggle('hidden', !enabled);
+    if (voicePttHintEl) voicePttHintEl.classList.toggle('hidden', !enabled);
+    if (voiceTierHintEl) voiceTierHintEl.classList.toggle('hidden', !enabled);
+    if (!enabled || !voicePillEl) return;
+
+    const tier = Number(voice.tier) === 0 || Number(voice.tier) === 2 ? Number(voice.tier) : 1;
+    const muted = Boolean(voice.selfMuted || voice.serverMuted || voice.clientEnabled === false);
+    const noMic = voice.hasMicrophone === false;
+    const talking = Boolean(voice.talking && !muted && !noMic);
+    const lvl = talking ? Math.max(0.2, Math.min(1, Number(voice.inputLevel) || 0.45)) : 0;
+
+    voicePillEl.classList.remove('tier-0', 'tier-1', 'tier-2');
+    voicePillEl.classList.add(`tier-${tier}`);
+    voicePillEl.classList.toggle('is-talking', talking);
+    voicePillEl.classList.toggle('is-muted', muted);
+    voicePillEl.classList.toggle('no-mic', !muted && noMic);
+    voicePillEl.style.setProperty('--voice-level', String(lvl));
+
+    if (voice.switching || (lastVoiceTierRendered !== null && lastVoiceTierRendered !== tier)) {
+        voicePillEl.classList.remove('is-switching');
+        void voicePillEl.offsetWidth;
+        voicePillEl.classList.add('is-switching');
+    }
+    lastVoiceTierRendered = tier;
+
+    const shortLabel = String(voice.shortLabel || (tier === 0 ? 'Sussurro' : (tier === 2 ? 'Grito' : 'Normal')));
+    const meters = Number(voice.rangeMeters) || (tier === 0 ? 6 : (tier === 2 ? 60 : 25));
+    let text = `${shortLabel} · ${meters}m`;
+    if (voice.serverMuted) text = 'Voz Silenciada';
+    else if (voice.selfMuted || voice.clientEnabled === false) text = 'Mic Desligado';
+    else if (noMic) text = `Sem Mic · ${shortLabel}`;
+
+    if (voiceTextEl) voiceTextEl.textContent = text;
+    if (voicePttKeyEl && voice.pushToTalkKey) voicePttKeyEl.textContent = String(voice.pushToTalkKey).toUpperCase();
+    if (voiceTierKeyEl && voice.cycleTierKey) voiceTierKeyEl.textContent = String(voice.cycleTierKey).toUpperCase();
 }
 
 window.addEventListener('viccs:ui:hud:update', (ev) => renderHud(ev.detail || {}));
@@ -622,7 +1164,14 @@ window.addEventListener('viccs:ui:hud:layout', (ev) => {
     if (editorOpen) {
         editorDraftLayout = JSON.parse(JSON.stringify(d.layout || {}));
         refreshEditorSlotControls(Number(d.activeSlotIndex) || Number(editorSlotEl?.value) || 1);
+        renderEditorVisibilityControls();
     }
+});
+window.addEventListener('viccs:ui:hud:fadeIn', () => {
+    if (!rootEl) return;
+    rootEl.classList.remove('hud-fade-reveal');
+    void rootEl.offsetWidth;
+    rootEl.classList.add('hud-fade-reveal');
 });
 window.addEventListener('viccs:ui:hud:editor', (ev) => {
     const d = ev.detail || {};

@@ -6,6 +6,14 @@
 'use strict';
 
 const defaultConfig = require('../config/default.json');
+const defaultSeatingConfig = require('../config/seating.default.json');
+const {
+    buildSeatingEyeCandidates,
+    SeatingOccupancyTracker,
+} = require('./seating');
+const {
+    createVoiceController,
+} = require('./voice');
 const {
     resolveHouseTheme,
     normalizeParchmentPayload,
@@ -18,6 +26,7 @@ const {
     buildPlayerBookPayload,
     buildHudPayload,
     buildHudConfigPayload,
+    buildLogoutConfigPayload,
     HUD_LAYOUT_MAX_SLOTS,
     normalizeHudSlotName,
     normalizeHudLayout,
@@ -42,6 +51,14 @@ try {
     config = defaultConfig;
 }
 
+let seatingConfig;
+try {
+    seatingConfig = ViccsCore.config.load('viccs-seating', defaultSeatingConfig);
+} catch (error) {
+    logger.warn(`Fallback de config em viccs-seating: ${error instanceof Error ? error.message : String(error)}`);
+    seatingConfig = defaultSeatingConfig;
+}
+
 const eyeRateLimiter = Hmp.rateLimit.create({ limit: 8, windowMs: 1000 });
 const eyeScanLimiter = Hmp.rateLimit.create({ limit: 12, windowMs: 1000 });
 const bookRateLimiter = Hmp.rateLimit.create({ limit: 6, windowMs: 1000 });
@@ -50,10 +67,106 @@ const activeAudioHandles = new Map();
 const eyeTargetProviders = new Map();
 const bookPageProviders = new Map();
 const openBookPlayers = new Map();
+const pendingLogoutKicks = new Map();
+const seatingTracker = new SeatingOccupancyTracker();
+const RESTED_LOGOUT_META_KEY = 'viccs:restedLogoutState';
+const voiceController = createVoiceController({
+    config,
+    events: Events,
+    playerManager: typeof PlayerManager !== 'undefined' ? PlayerManager : null,
+    logger,
+});
+
+function buildClientSeatingConfig(raw = seatingConfig) {
+    const s = raw?.settings || {};
+    return {
+        enabled: s.enabled !== false,
+        scanRadiusCm: Math.max(200, Math.min(2000, Number(s.scanRadiusCm) || 900)),
+        interactRadiusCm: Math.max(120, Math.min(600, Number(s.interactRadiusCm) || 260)),
+        scanLimit: Math.max(4, Math.min(64, Number(s.scanLimit) || 32)),
+        includeProplessSeats: s.includeProplessSeats !== false,
+        allowFallbackMeshScan: s.allowFallbackMeshScan !== false,
+        lockSpellsWhileSeated: s.lockSpellsWhileSeated !== false,
+        alignCameraOnSit: Boolean(s.alignCameraOnSit),
+        standKeys: Array.isArray(s.standKeys) && s.standKeys.length ? s.standKeys.map((k) => String(k).toLowerCase()) : ['space', 'w'],
+        standGraceMs: Math.max(250, Math.min(3000, Number(s.standGraceMs) || 850)),
+        excludePropTypes: Array.isArray(s.excludePropTypes) ? s.excludePropTypes : [],
+        models: raw?.models || {},
+        propTypes: raw?.propTypes || {},
+        patterns: Array.isArray(raw?.patterns) ? raw.patterns : [],
+    };
+}
+
+async function resolvePlayerGender(player, explicitCharId = 0) {
+    try {
+        const coreApi = getOptApi('hmp-core');
+        const charId = Number(explicitCharId || getActiveCharacterId(player) || 0);
+        if (charId > 0 && coreApi?.metadata?.getCharacter) {
+            const look = await coreApi.metadata.getCharacter(charId, 'hmp-characters:look');
+            if (look && typeof look === 'object') {
+                if (look.pronoun === 'witch' || look.gender === 'female') return 'female';
+                if (look.pronoun === 'wizard' || look.gender === 'male') return 'male';
+            }
+        }
+    } catch (_) { }
+    try {
+        if (typeof player?.getLook === 'function') {
+            const liveLook = player.getLook();
+            if (liveLook?.pronoun === 'witch' || liveLook?.gender === 'female') return 'female';
+        }
+    } catch (_) { }
+    return 'male';
+}
+
+function clearPendingLogoutKick(playerId) {
+    const id = Number(playerId);
+    const t = pendingLogoutKicks.get(id);
+    if (t) {
+        clearTimeout(t);
+        pendingLogoutKicks.delete(id);
+    }
+}
 
 let ready = false;
+const STAFF_NATIVE_MENU_GROUPS = new Set(['mod', 'moderator', 'admin', 'super_admin']);
+
 function getOptApi(name) {
     return ViccsCore.ecosystem?.getApi ? ViccsCore.ecosystem.getApi(name) : ViccsCore.safeImport(name);
+}
+
+async function isPlayerStaffForNativeMenu(player) {
+    if (!player || player.connected === false) return false;
+    try {
+        const viccsAdmin = getOptApi('viccs-admin');
+        if (viccsAdmin?.permissions?.getAccess) {
+            const access = await viccsAdmin.permissions.getAccess(player);
+            return Boolean(access?.allowed);
+        }
+    } catch (_) {}
+    try {
+        const hmpAdmin = getOptApi('hmp-admin');
+        if (hmpAdmin?.permissions?.isBootstrapped?.(player)) return true;
+    } catch (_) {}
+    try {
+        const coreApi = getOptApi('hmp-core');
+        const groups = coreApi?.groups?.effective ? await coreApi.groups.effective(player) : [];
+        if (Array.isArray(groups)) {
+            for (const g of groups) {
+                const key = String(typeof g === 'string' ? g : (g?.key || g?.name || g?.id || '')).trim().toLowerCase();
+                if (STAFF_NATIVE_MENU_GROUPS.has(key)) return true;
+            }
+        }
+    } catch (_) {}
+    return false;
+}
+
+async function syncNativeMenuAuthForPlayer(player) {
+    if (!player || typeof player.emit !== 'function' || player.connected === false) return false;
+    const allowed = await isPlayerStaffForNativeMenu(player);
+    try {
+        player.emit('viccs:ui:nativeMenu:auth', JSON.stringify({ allowed }));
+    } catch (_) {}
+    return allowed;
 }
 
 let hudDatabase = null;
@@ -246,6 +359,29 @@ function sanitizeScanPayload(rawPayload) {
         }
         : null;
 
+    const rawLocalSeats = Array.isArray(payload?.localSeats) ? payload.localSeats.slice(0, 48) : [];
+    const localSeats = [];
+    for (const s of rawLocalSeats) {
+        if (!s || typeof s !== 'object') continue;
+        const pos = sanitizeVec3(s.position || s.pos);
+        if (!pos) continue;
+        localSeats.push({
+            key: s.key ? String(s.key).slice(0, 160) : '',
+            levelObjectKey: s.levelObjectKey ? String(s.levelObjectKey).slice(0, 128) : '',
+            station: s.station ? String(s.station).slice(0, 96) : null,
+            index: Number.isFinite(Number(s.index)) ? Number(s.index) : 0,
+            position: pos,
+            yaw: Number.isFinite(Number(s.yaw)) ? Number(s.yaw) : null,
+            bed: Boolean(s.bed === true || s.isBed === true),
+            propType: s.propType ? String(s.propType).slice(0, 48) : (s.prop ? String(s.prop).slice(0, 48) : ''),
+            mesh: s.mesh ? String(s.mesh).slice(0, 200) : '',
+            actorName: s.actorName ? String(s.actorName).slice(0, 96) : '',
+            distance: Number.isFinite(Number(s.distance)) ? Number(s.distance) : null,
+            fromObjectFallback: Boolean(s.fromObjectFallback),
+            hitNormal: sanitizeVec3(s.hitNormal),
+        });
+    }
+
     return {
         id: payload?.id ? String(payload.id).trim().slice(0, 96) : '',
         kind: payload?.kind ? String(payload.kind).trim().slice(0, 32) : '',
@@ -253,6 +389,7 @@ function sanitizeScanPayload(rawPayload) {
         playerPos: sanitizeVec3(payload?.playerPos),
         camera: cameraPos && cameraRot ? { position: cameraPos, rotation: cameraRot } : null,
         traceHit,
+        localSeats,
     };
 }
 
@@ -305,7 +442,7 @@ function clearProvidersForResource(resourceName) {
     }
 }
 
-async function collectWorldEyeCandidates(player) {
+async function collectWorldEyeCandidates(player, scan = null) {
     const hmpCore = getOptApi('hmp-core');
     const interactApi = getOptApi('hmp-interact');
     const housesApi = getOptApi('hmp-houses');
@@ -336,6 +473,19 @@ async function collectWorldEyeCandidates(player) {
             actorName: entry.actorName || null,
             requiresCharacter: entry.requiresCharacter !== false,
         });
+    }
+
+    if (seatingConfig?.settings?.enabled !== false && (Array.isArray(scan?.localSeats) && scan.localSeats.length > 0 || seatingTracker.getActiveSeat(player.id))) {
+        const gender = activeChar ? await resolvePlayerGender(player, activeChar.id) : 'male';
+        const seatCandidates = buildSeatingEyeCandidates({
+            seats: scan?.localSeats || [],
+            config: seatingConfig,
+            playerId: player.id,
+            gender,
+            playerPos: player.position || scan?.playerPos || null,
+            tracker: seatingTracker,
+        });
+        candidates.push(...seatCandidates);
     }
 
     const providerContext = {
@@ -383,7 +533,7 @@ async function handleEyeQuery(player, rawPayload, isScan = false) {
 
     const scan = sanitizeScanPayload(rawPayload);
     const house = await houseTheme(player);
-    const { candidates, hasCharacter, serverPos } = await collectWorldEyeCandidates(player);
+    const { candidates, hasCharacter, serverPos } = await collectWorldEyeCandidates(player, scan);
 
     const selection = selectMagicEyeTarget({
         candidates,
@@ -429,7 +579,7 @@ async function handleEyeTrigger(player, rawPayload) {
         return;
     }
 
-    const { candidates, hasCharacter, serverPos } = await collectWorldEyeCandidates(player);
+    const { candidates, hasCharacter, serverPos } = await collectWorldEyeCandidates(player, scan);
     const candidate = candidates.find((c) => c.id === scan.id && (!scan.providerId || c.providerId === scan.providerId));
     if (!candidate) {
         player.emit('viccs:ui:eye:feedback', JSON.stringify({
@@ -455,6 +605,38 @@ async function handleEyeTrigger(player, rawPayload) {
             reason: evaluated?.reason || 'Interação indisponível no momento.',
         }));
         audioCue(player, 'denied', 1.5);
+        return;
+    }
+
+    if (evaluated.providerId === 'viccs-ui:seating' && evaluated.seatAction) {
+        if (evaluated.seatAction.mode === 'stand') {
+            seatingTracker.releasePlayer(player.id);
+            player.emit('viccs:ui:seating:stop', JSON.stringify({
+                ...evaluated.seatAction,
+                reason: 'eye',
+            }));
+        } else {
+            const claimed = seatingTracker.claim(player.id, {
+                ...evaluated.seatAction,
+                actorName: evaluated.actorName || null,
+            });
+            if (!claimed) {
+                player.emit('viccs:ui:eye:feedback', JSON.stringify({
+                    ok: false,
+                    state: 'blocked',
+                    reason: 'Este lugar já está ocupado por outro bruxo.',
+                }));
+                audioCue(player, 'denied', 1.5);
+                return;
+            }
+            player.emit('viccs:ui:seating:start', JSON.stringify(evaluated.seatAction));
+        }
+        audioCue(player, 'uiConfirm', 1.5);
+        player.emit('viccs:ui:eye:feedback', JSON.stringify({
+            ok: true,
+            id: evaluated.id,
+            closeOnTrigger: config.eye?.closeOnTrigger !== false,
+        }));
         return;
     }
 
@@ -565,6 +747,7 @@ async function resolveBookData(player, initialPage = null) {
         bookConfig: config.book || {},
         hudLayouts: hudLayoutState.slots || [],
         activeHudSlotIndex: hudLayoutState.activeSlotIndex || 0,
+        logoutConfig: config.logout || {},
     });
 }
 
@@ -626,6 +809,24 @@ async function handleBookAction(player, rawPayload) {
         openBookPlayers.delete(player.id);
         player.emit('viccs:ui:book:close', '{}');
         player.emit('viccs:ui:book:nativeSettings', '{}');
+        return;
+    }
+
+    if (action === 'start-logout-ritual') {
+        const logoutCfg = buildLogoutConfigPayload(config);
+        if (!logoutCfg.enabled) {
+            player.emit('viccs:ui:book:feedback', JSON.stringify({ message: 'Saída segura desabilitada nas configurações.' }));
+            return;
+        }
+        const charId = getActiveCharacterId(player);
+        const gender = await resolvePlayerGender(player, charId);
+        const house = await houseTheme(player);
+        closeBook(player, false);
+        player.emit('viccs:ui:logout:start', JSON.stringify({
+            ...logoutCfg,
+            gender,
+            house,
+        }));
         return;
     }
 
@@ -813,6 +1014,9 @@ Events.on('viccs:ui:parchment', (player, payload) => { void parchment(player, pa
 Events.onClient('viccs:ui:eye:query', (player, raw) => { void handleEyeQuery(player, raw, false); });
 Events.onClient('viccs:ui:eye:scan', (player, raw) => { void handleEyeQuery(player, raw, true); });
 Events.onClient('viccs:ui:eye:trigger', (player, raw) => { void handleEyeTrigger(player, raw); });
+Events.onClient('viccs:ui:seating:ended', (player) => {
+    if (player) seatingTracker.releasePlayer(player.id);
+});
 
 Events.onClient('viccs:ui:book:toggle', (player, raw) => {
     let opts = {};
@@ -919,11 +1123,30 @@ async function handleEquipmentApply(player, rawPayload) {
                 ? (req.variation ? { itemId: req.itemId, variation: req.variation } : req.itemId)
                 : null,
         };
+        const persistAppliedGear = () => {
+            const char = Core?.characters?.active?.(player);
+            if (!char?.id) return;
+            try {
+                const invApi = getOptApi('hmp-inventory');
+                if (invApi?.native?.save) {
+                    void invApi.native.save(player, char).catch(() => {});
+                }
+            } catch (_) {}
+            try {
+                const charsApi = ViccsCore?.ecosystem?.getApi?.('viccs-characters') || ViccsCore?.safeImport?.('viccs-characters');
+                if (charsApi?.wardrobe?.syncGearSnapshot) {
+                    void charsApi.wardrobe.syncGearSnapshot(player, char).catch(() => {});
+                }
+            } catch (_) {}
+        };
         const ret = player.gear.apply(patch, (err) => {
-            done(!err, err ? { reason: String(err?.message || err) } : {});
+            const ok = !err;
+            if (ok) persistAppliedGear();
+            done(ok, err ? { reason: String(err?.message || err) } : {});
         });
         if (ret && typeof ret.then === 'function') {
             await ret;
+            persistAppliedGear();
             done(true);
         }
     } catch (error) {
@@ -1023,10 +1246,81 @@ Events.on('hmp:character:loaded', (payload) => {
         disableNativePauseMenu: config.featureToggles?.disableNativePauseMenu !== false,
         key: config.book?.key || 'escape',
         settingsKey: config.book?.settingsKey || 'f10',
+        allowNativeMenuToggle: false,
     }));
-    player.emit('viccs:ui:hud:config', JSON.stringify(buildHudConfigPayload(config)));
+    player.emit('viccs:ui:hud:config', JSON.stringify({
+        ...buildHudConfigPayload(config),
+        allowNativeMenuToggle: false,
+    }));
+    void syncNativeMenuAuthForPlayer(player);
+    player.emit('viccs:ui:seating:config', JSON.stringify(buildClientSeatingConfig(seatingConfig)));
+    player.emit('viccs:ui:logout:config', JSON.stringify(buildLogoutConfigPayload(config)));
+    voiceController.syncPlayerConfig(player, { resetDefaultTier: false });
     void emitHudLayoutState(player, payload?.character?.id);
     void emitHudMeta(player);
+
+    const charId = Number(payload?.character?.id || 0);
+    if (charId > 0) {
+        void (async () => {
+            const coreApi = getOptApi('hmp-core');
+            if (!coreApi?.metadata?.getCharacter) return;
+            const savedLogout = await coreApi.metadata.getCharacter(charId, RESTED_LOGOUT_META_KEY).catch(() => null);
+            if (!savedLogout || savedLogout.pendingWakeUp !== true) return;
+            await coreApi.metadata.deleteCharacter?.(charId, RESTED_LOGOUT_META_KEY).catch(() => {});
+            const logoutCfg = buildLogoutConfigPayload(config);
+            if (!logoutCfg.enabled || player.connected === false) return;
+            const gender = savedLogout.gender === 'female' ? 'female' : await resolvePlayerGender(player, charId);
+            const house = await houseTheme(player);
+            if (player.connected === false) return;
+            player.emit('viccs:ui:logout:wake', JSON.stringify({
+                ...logoutCfg,
+                gender,
+                house,
+            }));
+        })();
+    }
+});
+
+Events.onClient('viccs:ui:logout:commit', (player) => {
+    if (!player || player.connected === false) return;
+    clearPendingLogoutKick(player.id);
+    const pid = player.id;
+    void (async () => {
+        const coreApi = getOptApi('hmp-core');
+        const char = coreApi?.characters?.active?.(player);
+        const charId = Number(char?.id || 0);
+        const gender = await resolvePlayerGender(player, charId);
+        if (charId > 0 && coreApi?.metadata?.setCharacter) {
+            await coreApi.metadata.setCharacter(charId, RESTED_LOGOUT_META_KEY, {
+                pendingWakeUp: true,
+                gender,
+                savedAt: Date.now(),
+            });
+        }
+        try {
+            const invApi = getOptApi('hmp-inventory');
+            if (invApi?.native?.save && char) await invApi.native.save(player, char);
+        } catch (_) {}
+        try {
+            const charsApi = ViccsCore?.ecosystem?.getApi?.('viccs-characters') || ViccsCore?.safeImport?.('viccs-characters');
+            if (charsApi?.wardrobe?.syncGearSnapshot && char) await charsApi.wardrobe.syncGearSnapshot(player, char);
+        } catch (_) {}
+        try {
+            Events.emit('viccs:spawn:savePlayer', { player, character: char || null });
+        } catch (_) {}
+
+        clearPendingLogoutKick(pid);
+        const t = setTimeout(() => {
+            pendingLogoutKicks.delete(pid);
+            const live = resolveOnlinePlayer(pid);
+            if (live && live.connected !== false && typeof live.kick === 'function') {
+                try { live.kick('Você descansou e deixou Hogwarts com segurança.'); } catch (_) {}
+            }
+        }, 1200);
+        pendingLogoutKicks.set(pid, t);
+    })().catch((err) => {
+        logger.warn(`Falha ao registrar logout seguro do player #${pid}: ${err instanceof Error ? err.message : String(err)}`);
+    });
 });
 
 Events.on('hmp:houses:changed', (payload) => {
@@ -1111,15 +1405,38 @@ Events.on('viccs:quests:updated', (payload) => {
     refreshBookForPlayerOrId(player || payload?.playerId);
 });
 
+function syncAllNativeMenuAuth() {
+    if (typeof PlayerManager === 'undefined' || typeof PlayerManager.getAll !== 'function') return;
+    const all = PlayerManager.getAll();
+    if (!Array.isArray(all)) return;
+    for (const p of all) {
+        if (p && p.connected !== false) void syncNativeMenuAuthForPlayer(p);
+    }
+}
+
+Events.on('hmp:groups:changed', syncAllNativeMenuAuth);
+Events.on('viccs:roles:changed', syncAllNativeMenuAuth);
+
+Events.on('hmp:character:unloading', (payload) => {
+    const pid = payload?.session?.player?.id ?? payload?.player?.id;
+    if (pid) seatingTracker.releasePlayer(pid);
+});
+
 Events.on('playerDisconnect', (player) => {
     if (!player) return;
     stopPlayerAudio(player.id);
+    clearPendingLogoutKick(player.id);
+    seatingTracker.releasePlayer(player.id);
     openBookPlayers.delete(player.id);
 });
 
 Events.on('resourceStop', (name) => {
     if (!name || name === RESOURCE_NAME) {
         for (const playerId of activeAudioHandles.keys()) stopPlayerAudio(playerId);
+        for (const t of pendingLogoutKicks.values()) clearTimeout(t);
+        pendingLogoutKicks.clear();
+        voiceController.stop();
+        seatingTracker.clear();
         openBookPlayers.clear();
         eyeTargetProviders.clear();
         bookPageProviders.clear();
@@ -1140,6 +1457,7 @@ Events.on('resourceStart', (name) => {
     void getHudDatabase().init().catch((err) => {
         logger.warn(`Inicialização de viccs_hud_layouts em modo fallback: ${err instanceof Error ? err.message : String(err)}`);
     });
+    voiceController.start();
     ready = true;
     ViccsCore.registry.setReady(RESOURCE_NAME, true);
     logger.info(`Kit visual ArcaneMP + Olho Magico (${config.eye?.key || 'alt'}) + Livro do Jogador (${config.book?.key || 'escape'}) pronto`);

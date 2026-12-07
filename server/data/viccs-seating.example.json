@@ -1,0 +1,564 @@
+{
+  "$schema": "viccs-config",
+  "$resource": "viccs-seating",
+  "$version": "1.1.0",
+  "$description": "Catalogo completo de assentos, camas, mobílias e animacoes default de Hogwarts Legacy para interacao via Olho Magico (Alt + F).",
+  "settings": {
+    "enabled": true,
+    "scanRadiusCm": 900,
+    "interactRadiusCm": 260,
+    "scanLimit": 32,
+    "includeProplessSeats": true,
+    "allowFallbackMeshScan": true,
+    "lockSpellsWhileSeated": true,
+    "alignCameraOnSit": false,
+    "standKeys": [
+      "space",
+      "w"
+    ],
+    "standGraceMs": 200,
+    "excludePropTypes": [
+      "stand1p",
+      "stand1x1p",
+      "stand1x2p",
+      "stand1x3p",
+      "stand2p",
+      "stand4p",
+      "standinque",
+      "patrol",
+      "guard",
+      "vendor",
+      "register",
+      "service",
+      "mailinteraction",
+      "missioninteraction",
+      "telescope",
+      "globe",
+      "bookshelf",
+      "browsingshelf",
+      "candydisplaycase",
+      "cleanshelves",
+      "dresser",
+      "wardrobe",
+      "windowshop",
+      "herbology",
+      "potion",
+      "job",
+      "occupation",
+      "investigate",
+      "fluid",
+      "wall",
+      "wallsit",
+      "wall1p",
+      "wall2p",
+      "wall1x3p",
+      "windowseat",
+      "stairs",
+      "stairssit",
+      "stairssit2p",
+      "stairs1p",
+      "stairs2p",
+      "ground",
+      "groundsit",
+      "groundnapping"
+    ]
+  },
+  "categories": {
+    "bed": {
+      "action": "lie",
+      "verb": "Deitar",
+      "label": "Cama",
+      "yawOffset": 0,
+      "positionOffset": {
+        "forward": 0,
+        "right": 0,
+        "z": 0
+      },
+      "exitOffset": {
+        "forward": 0,
+        "right": 95,
+        "z": 0
+      },
+      "enterDurationMs": 0,
+      "exitDurationMs": 0,
+      "enter": {
+        "male": "/Game/Animation/Human/Stations/Sitting/STUM_STN_SIT_Bed_Enter_FL_anm.STUM_STN_SIT_Bed_Enter_FL_anm",
+        "female": "/Game/Animation/Human/Stations/Sitting/STUF_STN_SIT_Bed_Enter_R_anm.STUF_STN_SIT_Bed_Enter_R_anm",
+        "neutral": "/Game/Animation/Human/Stations/Sitting/STU_STN_SIT_Bed_Enter_B_anm.STU_STN_SIT_Bed_Enter_B_anm"
+      },
+      "loop": {
+        "male": "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bed_Sleeping_SideA_v1_ANM.HU_STN_SIT_Bed_Sleeping_SideA_v1_ANM",
+        "female": "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bed_Sleeping_SideA_v1_ANM.HU_STN_SIT_Bed_Sleeping_SideA_v1_ANM",
+        "neutral": "/Game/Animation/Human/WorldEvents/Late_Night_Study/HU_WE_Late_Night_Study_Day_Laying_anm.HU_WE_Late_Night_Study_Day_Laying_anm"
+      },
+      "fallbackLoop": {
+        "male": "/Game/Animation/Human/WorldEvents/Late_Night_Study/HU_WE_Late_Night_Study_Day_Laying_anm.HU_WE_Late_Night_Study_Day_Laying_anm",
+        "female": "/Game/Animation/Human/WorldEvents/Late_Night_Study/HU_WE_Late_Night_Study_Day_Laying_anm.HU_WE_Late_Night_Study_Day_Laying_anm",
+        "neutral": "/Game/Animation/Human/WorldEvents/Late_Night_Study/HU_WE_Late_Night_Study_Day_Laying_anm.HU_WE_Late_Night_Study_Day_Laying_anm"
+      },
+      "exit": {
+        "male": "/Game/Animation/Human/Stations/Sitting/STUM_STN_SIT_Bed_Exit_F_anm.STUM_STN_SIT_Bed_Exit_F_anm",
+        "female": "/Game/Animation/Human/Stations/Sitting/STUF_STN_SIT_Bed_Exit_R_anm.STUF_STN_SIT_Bed_Exit_R_anm",
+        "neutral": "/Game/Animation/Human/Stations/Sitting/STU_STN_SIT_Bed_Exit_B_anm.STU_STN_SIT_Bed_Exit_B_anm"
+      }
+    },
+    "desk": {
+      "action": "sit",
+      "verb": "Sentar na Carteira",
+      "label": "Carteira Escolar",
+      "yawOffset": 0,
+      "positionOffset": {
+        "forward": 0,
+        "right": 0,
+        "z": 0
+      },
+      "exitOffset": {
+        "forward": -55,
+        "right": 50,
+        "z": 0
+      },
+      "enterDurationMs": 0,
+      "exitDurationMs": 0,
+      "enter": {
+        "male": "/Game/Animation/Human/Stations/Sitting/STU_STN_SIT_Desk_MMI_Study_Enter_Short_ANM.STU_STN_SIT_Desk_MMI_Study_Enter_Short_ANM",
+        "female": "/Game/Animation/Human/Stations/Sitting/STU_STN_SIT_Desk_MMI_Study_Enter_Short_ANM.STU_STN_SIT_Desk_MMI_Study_Enter_Short_ANM",
+        "neutral": "/Game/Animation/Human/Stations/Sitting/STU_STN_SIT_Desk_MMI_Study_Enter_Short_ANM.STU_STN_SIT_Desk_MMI_Study_Enter_Short_ANM"
+      },
+      "loop": {
+        "male": "/Game/Animation/Human/Stations/Sitting/STU_STN_SIT_Desk_Idle_Standard_v2_LOOP_ANM.STU_STN_SIT_Desk_Idle_Standard_v2_LOOP_ANM",
+        "female": "/Game/Animation/Human/Stations/Sitting/STU_STN_SIT_Desk_Idle_Standard_v2_LOOP_ANM.STU_STN_SIT_Desk_Idle_Standard_v2_LOOP_ANM",
+        "neutral": "/Game/Animation/Human/Stations/Sitting/STU_STN_SIT_Desk_Idle_Standard_v2_LOOP_ANM.STU_STN_SIT_Desk_Idle_Standard_v2_LOOP_ANM"
+      },
+      "exit": {
+        "male": "/Game/Animation/Human/Stations/Sitting/STU_STN_SIT_Desk_SOC_Convo_Exit2P_A1_Short_ANM.STU_STN_SIT_Desk_SOC_Convo_Exit2P_A1_Short_ANM",
+        "female": "/Game/Animation/Human/Stations/Sitting/STU_STN_SIT_Desk_SOC_Convo_Exit2P_A1_Short_ANM.STU_STN_SIT_Desk_SOC_Convo_Exit2P_A1_Short_ANM",
+        "neutral": "/Game/Animation/Human/Stations/Sitting/STU_STN_SIT_Desk_SOC_Convo_Exit2P_A1_Short_ANM.STU_STN_SIT_Desk_SOC_Convo_Exit2P_A1_Short_ANM"
+      }
+    },
+    "chair": {
+      "action": "sit",
+      "verb": "Sentar",
+      "label": "Cadeira",
+      "yawOffset": 0,
+      "positionOffset": {
+        "forward": 0,
+        "right": 0,
+        "z": 0
+      },
+      "exitOffset": {
+        "forward": 58,
+        "right": 0,
+        "z": 0
+      },
+      "enterDurationMs": 0,
+      "exitDurationMs": 0,
+      "enter": {
+        "male": "/Game/Animation/Human/Stations/Sitting/STUMY_STN_SIT_TableChair_Enter_L_anm.STUMY_STN_SIT_TableChair_Enter_L_anm",
+        "female": "/Game/Animation/Human/Stations/Sitting/STUFY_STN_SIT_TableChair_Enter_L_anm.STUFY_STN_SIT_TableChair_Enter_L_anm",
+        "neutral": "/Game/Animation/Human/Stations/Sitting/STU_STN_SIT_TableChair_Enter_L_Short_anm.STU_STN_SIT_TableChair_Enter_L_Short_anm"
+      },
+      "loop": {
+        "male": "/Game/Animation/Human/Stations/Sitting/STUM_STN_SIT_ArmChair_Proper_ANM.STUM_STN_SIT_ArmChair_Proper_ANM",
+        "female": "/Game/Animation/Human/Stations/Sitting/STUM_STN_SIT_ArmChair_Proper_ANM.STUM_STN_SIT_ArmChair_Proper_ANM",
+        "neutral": "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Idle_ANM.HU_STN_SIT_Bench_Idle_ANM"
+      },
+      "exit": {
+        "male": "/Game/Animation/Human/Stations/Sitting/STUMY_STN_SIT_TableChair_Exit_L_anm.STUMY_STN_SIT_TableChair_Exit_L_anm",
+        "female": "/Game/Animation/Human/Stations/Sitting/STUFY_STN_SIT_TableChair_Exit_L_anm.STUFY_STN_SIT_TableChair_Exit_L_anm",
+        "neutral": "/Game/Animation/Human/Stations/Sitting/STU_STN_SIT_TableChair_Exit_L_Stand_anm.STU_STN_SIT_TableChair_Exit_L_Stand_anm"
+      }
+    },
+    "armchair": {
+      "action": "sit",
+      "verb": "Sentar",
+      "label": "Poltrona",
+      "yawOffset": 0,
+      "positionOffset": {
+        "forward": 0,
+        "right": 0,
+        "z": 0
+      },
+      "exitOffset": {
+        "forward": 65,
+        "right": 0,
+        "z": 0
+      },
+      "enterDurationMs": 0,
+      "exitDurationMs": 0,
+      "enter": {
+        "male": "/Game/Animation/Human/Stations/Sitting/STUMY_STN_SIT_TableChair_Enter_L_anm.STUMY_STN_SIT_TableChair_Enter_L_anm",
+        "female": "/Game/Animation/Human/Stations/Sitting/STUFY_STN_SIT_TableChair_Enter_L_anm.STUFY_STN_SIT_TableChair_Enter_L_anm",
+        "neutral": "/Game/Animation/Human/Stations/Sitting/STU_STN_SIT_TableChair_Enter_L_Short_anm.STU_STN_SIT_TableChair_Enter_L_Short_anm"
+      },
+      "loop": {
+        "male": "/Game/Animation/Human/Stations/Sitting/STUM_STN_SIT_ArmChair_Proper_ANM.STUM_STN_SIT_ArmChair_Proper_ANM",
+        "female": "/Game/Animation/Human/Stations/Sitting/STUM_STN_SIT_ArmChair_Proper_ANM.STUM_STN_SIT_ArmChair_Proper_ANM",
+        "neutral": "/Game/Animation/Human/Stations/Sitting/STUM_STN_SIT_ArmChair_Proper_ANM.STUM_STN_SIT_ArmChair_Proper_ANM"
+      },
+      "exit": {
+        "male": "/Game/Animation/Human/Stations/Sitting/STUMY_STN_SIT_TableChair_Exit_L_anm.STUMY_STN_SIT_TableChair_Exit_L_anm",
+        "female": "/Game/Animation/Human/Stations/Sitting/STUFY_STN_SIT_TableChair_Exit_L_anm.STUFY_STN_SIT_TableChair_Exit_L_anm",
+        "neutral": "/Game/Animation/Human/Stations/Sitting/STU_STN_SIT_TableChair_Exit_L_Stand_anm.STU_STN_SIT_TableChair_Exit_L_Stand_anm"
+      }
+    },
+    "bench": {
+      "action": "sit",
+      "verb": "Sentar",
+      "label": "Banco",
+      "yawOffset": 0,
+      "positionOffset": {
+        "forward": 0,
+        "right": 0,
+        "z": 0
+      },
+      "exitOffset": {
+        "forward": 65,
+        "right": 0,
+        "z": 0
+      },
+      "enterDurationMs": 0,
+      "exitDurationMs": 0,
+      "enter": {
+        "male": "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Enter_F_Short_ANM.HU_STN_SIT_Bench_Enter_F_Short_ANM",
+        "female": "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Enter_F_Short_ANM.HU_STN_SIT_Bench_Enter_F_Short_ANM",
+        "neutral": "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Enter_F_Short_ANM.HU_STN_SIT_Bench_Enter_F_Short_ANM"
+      },
+      "loop": {
+        "male": "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Idle_ANM.HU_STN_SIT_Bench_Idle_ANM",
+        "female": "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Idle_ANM.HU_STN_SIT_Bench_Idle_ANM",
+        "neutral": "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Idle_ANM.HU_STN_SIT_Bench_Idle_ANM"
+      },
+      "exit": {
+        "male": "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Exit_F_ANM.HU_STN_SIT_Bench_Exit_F_ANM",
+        "female": "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Exit_F_ANM.HU_STN_SIT_Bench_Exit_F_ANM",
+        "neutral": "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Exit_F_ANM.HU_STN_SIT_Bench_Exit_F_ANM"
+      }
+    },
+    "couch": {
+      "action": "sit",
+      "verb": "Sentar",
+      "label": "Sofa",
+      "yawOffset": 0,
+      "positionOffset": {
+        "forward": 0,
+        "right": 0,
+        "z": 0
+      },
+      "exitOffset": {
+        "forward": 70,
+        "right": 0,
+        "z": 0
+      },
+      "enterDurationMs": 0,
+      "exitDurationMs": 0,
+      "enter": {
+        "male": "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Enter_F_Short_ANM.HU_STN_SIT_Bench_Enter_F_Short_ANM",
+        "female": "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Enter_F_Short_ANM.HU_STN_SIT_Bench_Enter_F_Short_ANM",
+        "neutral": "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Enter_F_Short_ANM.HU_STN_SIT_Bench_Enter_F_Short_ANM"
+      },
+      "loop": {
+        "male": "/Game/Animation/Human/Stations/Sitting/STUM_STN_SIT_Couch_Observe_Relaxed_ANM.STUM_STN_SIT_Couch_Observe_Relaxed_ANM",
+        "female": "/Game/Animation/Human/Stations/Sitting/STUF_STN_SIT_Couch_Study_Relaxed_ANM.STUF_STN_SIT_Couch_Study_Relaxed_ANM",
+        "neutral": "/Game/Animation/Human/Stations/Sitting/STUM_STN_SIT_Couch_Observe_Upright_ANM.STUM_STN_SIT_Couch_Observe_Upright_ANM"
+      },
+      "exit": {
+        "male": "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Exit_F_ANM.HU_STN_SIT_Bench_Exit_F_ANM",
+        "female": "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Exit_F_ANM.HU_STN_SIT_Bench_Exit_F_ANM",
+        "neutral": "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Exit_F_ANM.HU_STN_SIT_Bench_Exit_F_ANM"
+      }
+    },
+    "stool": {
+      "action": "sit",
+      "verb": "Sentar",
+      "label": "Banqueta",
+      "yawOffset": 0,
+      "positionOffset": {
+        "forward": 0,
+        "right": 0,
+        "z": 0
+      },
+      "exitOffset": {
+        "forward": 58,
+        "right": 0,
+        "z": 0
+      },
+      "enterDurationMs": 0,
+      "exitDurationMs": 0,
+      "enter": {
+        "male": "/Game/Animation/Human/Stations/Sitting/Hu_Stn_Sit_Stool_Enter_F_anm.Hu_Stn_Sit_Stool_Enter_F_anm",
+        "female": "/Game/Animation/Human/Stations/Sitting/Hu_Stn_Sit_Stool_Enter_F_anm.Hu_Stn_Sit_Stool_Enter_F_anm",
+        "neutral": "/Game/Animation/Human/Stations/Sitting/Hu_Stn_Sit_Stool_Enter_F_anm.Hu_Stn_Sit_Stool_Enter_F_anm"
+      },
+      "loop": {
+        "male": "/Game/Animation/Human/Stations/Sitting/Hu_Stn_Sit_Stool_Loop_anm.Hu_Stn_Sit_Stool_Loop_anm",
+        "female": "/Game/Animation/Human/Stations/Sitting/Hu_Stn_Sit_Stool_Loop_anm.Hu_Stn_Sit_Stool_Loop_anm",
+        "neutral": "/Game/Animation/Human/Stations/Sitting/Hu_Stn_Sit_Stool_Loop_anm.Hu_Stn_Sit_Stool_Loop_anm"
+      },
+      "exit": {
+        "male": "/Game/Animation/Human/Stations/Sitting/Hu_Stn_Sit_Stool_Exit_F_anm.Hu_Stn_Sit_Stool_Exit_F_anm",
+        "female": "/Game/Animation/Human/Stations/Sitting/Hu_Stn_Sit_Stool_Exit_F_anm.Hu_Stn_Sit_Stool_Exit_F_anm",
+        "neutral": "/Game/Animation/Human/Stations/Sitting/Hu_Stn_Sit_Stool_Exit_F_anm.Hu_Stn_Sit_Stool_Exit_F_anm"
+      }
+    },
+    "stairs": {
+      "action": "sit",
+      "verb": "Sentar",
+      "label": "Degrau",
+      "yawOffset": 0,
+      "positionOffset": {
+        "forward": 0,
+        "right": 0,
+        "z": 0
+      },
+      "exitOffset": {
+        "forward": 60,
+        "right": 0,
+        "z": 0
+      },
+      "enterDurationMs": 0,
+      "exitDurationMs": 0,
+      "enter": {
+        "male": "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_Stairs_Enter_F_ANM.HUM_STN_SIT_Stairs_Enter_F_ANM",
+        "female": "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_Stairs_Enter_F_ANM.HUM_STN_SIT_Stairs_Enter_F_ANM",
+        "neutral": "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_Stairs_Enter_F_ANM.HUM_STN_SIT_Stairs_Enter_F_ANM"
+      },
+      "loop": {
+        "male": "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_Stairs_Observe_LeanBack_anm.HUM_STN_SIT_Stairs_Observe_LeanBack_anm",
+        "female": "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_Stairs_Observe_LeanBack_anm.HUM_STN_SIT_Stairs_Observe_LeanBack_anm",
+        "neutral": "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_Stairs_Observe_LeanBack_anm.HUM_STN_SIT_Stairs_Observe_LeanBack_anm"
+      },
+      "exit": {
+        "male": "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_Stairs_Exit_F_ANM.HUM_STN_SIT_Stairs_Exit_F_ANM",
+        "female": "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_Stairs_Exit_F_ANM.HUM_STN_SIT_Stairs_Exit_F_ANM",
+        "neutral": "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_Stairs_Exit_F_ANM.HUM_STN_SIT_Stairs_Exit_F_ANM"
+      }
+    },
+    "wall": {
+      "action": "sit",
+      "verb": "Sentar",
+      "label": "Mureta",
+      "yawOffset": 0,
+      "positionOffset": {
+        "forward": 0,
+        "right": 0,
+        "z": 0
+      },
+      "exitOffset": {
+        "forward": 55,
+        "right": 0,
+        "z": 0
+      },
+      "enterDurationMs": 0,
+      "exitDurationMs": 0,
+      "enter": null,
+      "loop": {
+        "male": "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Wall_Idle_CrossLegsUpright_ANM.HU_STN_SIT_Wall_Idle_CrossLegsUpright_ANM",
+        "female": "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Wall_Idle_CrossLegsUpright_ANM.HU_STN_SIT_Wall_Idle_CrossLegsUpright_ANM",
+        "neutral": "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Wall_Idle_CrossLegsUpright_ANM.HU_STN_SIT_Wall_Idle_CrossLegsUpright_ANM"
+      },
+      "exit": null
+    },
+    "ground": {
+      "action": "sit",
+      "verb": "Sentar no Chao",
+      "label": "Assento no Chao",
+      "yawOffset": 0,
+      "positionOffset": {
+        "forward": 0,
+        "right": 0,
+        "z": 0
+      },
+      "exitOffset": {
+        "forward": 40,
+        "right": 0,
+        "z": 0
+      },
+      "enterDurationMs": 0,
+      "exitDurationMs": 0,
+      "enter": {
+        "male": "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_RelaxOnFloor_Enter_ANM.HUM_STN_SIT_RelaxOnFloor_Enter_ANM",
+        "female": "/Game/Animation/Human/Stations/Sitting/HUF_STN_SIT_RelaxOnFloor_Enter_ANM.HUF_STN_SIT_RelaxOnFloor_Enter_ANM",
+        "neutral": "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_RelaxOnFloor_Enter_ANM.HUM_STN_SIT_RelaxOnFloor_Enter_ANM"
+      },
+      "loop": {
+        "male": "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_RelaxOnFloor_Loop_ANM.HUM_STN_SIT_RelaxOnFloor_Loop_ANM",
+        "female": "/Game/Animation/Human/Stations/Sitting/HUF_STN_SIT_RelaxOnFloor_Loop_ANM.HUF_STN_SIT_RelaxOnFloor_Loop_ANM",
+        "neutral": "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_RelaxOnFloor_Loop_ANM.HUM_STN_SIT_RelaxOnFloor_Loop_ANM"
+      },
+      "exit": {
+        "male": "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_RelaxOnFloor_Exit_ANM.HUM_STN_SIT_RelaxOnFloor_Exit_ANM",
+        "female": "/Game/Animation/Human/Stations/Sitting/HUF_STN_SIT_RelaxOnFloor_Exit_ANM.HUF_STN_SIT_RelaxOnFloor_Exit_ANM",
+        "neutral": "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_RelaxOnFloor_Exit_ANM.HUM_STN_SIT_RelaxOnFloor_Exit_ANM"
+      }
+    }
+  },
+  "propTypes": {
+    "bed": { "category": "bed", "label": "Cama", "yawOffset": 0 },
+    "bed1p": { "category": "bed", "label": "Cama de Solteiro", "yawOffset": 0 },
+    "bed2p": { "category": "bed", "label": "Cama Dupla", "yawOffset": 0 },
+    "dormbed": { "category": "bed", "label": "Cama de Dormitorio", "yawOffset": 0 },
+    "infirmarybed": { "category": "bed", "label": "Leito da Enfermaria", "yawOffset": 0 },
+    "hospitalbed": { "category": "bed", "label": "Leito da Ala Hospitalar", "yawOffset": 0 },
+    "cot": { "category": "bed", "label": "Cama de Campanha", "yawOffset": 0 },
+    "bunkbed": { "category": "bed", "label": "Beliche", "yawOffset": 0 },
+    "daybed": { "category": "bed", "label": "Divan / Cama", "yawOffset": 0 },
+    "hammock": { "category": "bed", "label": "Rede de Descanso", "yawOffset": 0 },
+    "napping": { "category": "bed", "label": "Descanso", "yawOffset": 0 },
+    "groundnapping": { "category": "bed", "label": "Soneca no Chao", "yawOffset": 0 },
+    "chair": { "category": "chair", "label": "Cadeira", "yawOffset": 0 },
+    "chair1p": { "category": "chair", "label": "Cadeira", "yawOffset": 0 },
+    "chair1x1p": { "category": "chair", "label": "Cadeira", "yawOffset": 0 },
+    "chair2p": { "category": "chair", "label": "Cadeira", "yawOffset": 0 },
+    "chairnoarms": { "category": "chair", "label": "Cadeira Sem Bracos", "yawOffset": 0 },
+    "diningchair": { "category": "chair", "label": "Cadeira de Jantar", "yawOffset": 0 },
+    "classroomchair": { "category": "chair", "label": "Cadeira de Aula", "yawOffset": 0 },
+    "readingchair": { "category": "armchair", "label": "Poltrona de Leitura", "yawOffset": 0 },
+    "loungechair": { "category": "armchair", "label": "Poltrona", "yawOffset": 0 },
+    "armchair": { "category": "armchair", "label": "Poltrona", "yawOffset": 0 },
+    "armchair1p": { "category": "armchair", "label": "Poltrona", "yawOffset": 0 },
+    "wingbackchair": { "category": "armchair", "label": "Poltrona Classica", "yawOffset": 0 },
+    "rockingchair": { "category": "armchair", "label": "Cadeira de Balanco", "yawOffset": 0 },
+    "headmasterchair": { "category": "armchair", "label": "Trono da Diretoria", "yawOffset": 0 },
+    "throne": { "category": "armchair", "label": "Trono", "yawOffset": 0 },
+    "barberchair": { "category": "chair", "label": "Cadeira de Barbeiro", "yawOffset": 0 },
+    "teachair": { "category": "chair", "label": "Cadeira de Cha", "yawOffset": 0 },
+    "studydesk": { "category": "desk", "label": "Carteira Escolar", "yawOffset": 0 },
+    "desk": { "category": "desk", "label": "Carteira", "yawOffset": 0 },
+    "desk1p": { "category": "desk", "label": "Carteira Individual", "yawOffset": 0 },
+    "desk1x1p": { "category": "desk", "label": "Carteira de Aula", "yawOffset": 0 },
+    "desk2p": { "category": "desk", "label": "Carteira Dupla", "yawOffset": 0 },
+    "officedesk": { "category": "desk", "label": "Escrivaninha", "yawOffset": 0 },
+    "facultydesk": { "category": "desk", "label": "Mesa de Professor", "yawOffset": 0 },
+    "librariandesk": { "category": "desk", "label": "Mesa da Biblioteca", "yawOffset": 0 },
+    "transfigdesk": { "category": "desk", "label": "Carteira de Transfiguracao", "yawOffset": 0 },
+    "greathalltable": { "category": "bench", "label": "Banco do Salao Principal", "yawOffset": 0 },
+    "greathalltableendcap": { "category": "bench", "label": "Banco do Salao Principal", "yawOffset": 0 },
+    "greathalltableshort6p": { "category": "bench", "label": "Banco do Salao Principal", "yawOffset": 0 },
+    "taverntable": { "category": "bench", "label": "Banco da Taverna", "yawOffset": 0 },
+    "taverntable2p": { "category": "bench", "label": "Banco da Taverna", "yawOffset": 0 },
+    "taverntable4p": { "category": "bench", "label": "Banco da Taverna", "yawOffset": 0 },
+    "table1p": { "category": "chair", "label": "Cadeira de Mesa", "yawOffset": 0 },
+    "table2p": { "category": "chair", "label": "Cadeira de Mesa", "yawOffset": 0 },
+    "table3p": { "category": "chair", "label": "Cadeira de Mesa", "yawOffset": 0 },
+    "table4p": { "category": "chair", "label": "Cadeira de Mesa", "yawOffset": 0 },
+    "table6p": { "category": "bench", "label": "Banco de Mesa", "yawOffset": 0 },
+    "table8p": { "category": "bench", "label": "Banco de Mesa", "yawOffset": 0 },
+    "bench": { "category": "bench", "label": "Banco", "yawOffset": 0 },
+    "bench1p": { "category": "bench", "label": "Banco", "yawOffset": 0 },
+    "bench2p": { "category": "bench", "label": "Banco", "yawOffset": 0 },
+    "bench2x2p": { "category": "bench", "label": "Banco", "yawOffset": 0 },
+    "bench3p": { "category": "bench", "label": "Banco Longo", "yawOffset": 0 },
+    "bench4p": { "category": "bench", "label": "Banco Longo", "yawOffset": 0 },
+    "stonebench": { "category": "bench", "label": "Banco de Pedra", "yawOffset": 0 },
+    "woodbench": { "category": "bench", "label": "Banco de Madeira", "yawOffset": 0 },
+    "gardenbench": { "category": "bench", "label": "Banco de Jardim", "yawOffset": 0 },
+    "pew": { "category": "bench", "label": "Banco Comprido", "yawOffset": 0 },
+    "fireside": { "category": "bench", "label": "Banco da Lareira", "yawOffset": 0 },
+    "firesidebench": { "category": "bench", "label": "Banco da Lareira", "yawOffset": 0 },
+    "firesidebench2p": { "category": "bench", "label": "Banco da Lareira", "yawOffset": 0 },
+    "couch": { "category": "couch", "label": "Sofa", "yawOffset": 0 },
+    "couch1p": { "category": "couch", "label": "Poltrona Sofisticada", "yawOffset": 0 },
+    "couch2p": { "category": "couch", "label": "Sofa", "yawOffset": 0 },
+    "couch2x2p": { "category": "couch", "label": "Sofa", "yawOffset": 0 },
+    "couch3p": { "category": "couch", "label": "Sofa Grande", "yawOffset": 0 },
+    "sofa": { "category": "couch", "label": "Sofa", "yawOffset": 0 },
+    "sofa2p": { "category": "couch", "label": "Sofa", "yawOffset": 0 },
+    "sofa3p": { "category": "couch", "label": "Sofa Grande", "yawOffset": 0 },
+    "settee": { "category": "couch", "label": "Recamier / Sofa", "yawOffset": 0 },
+    "loveseat": { "category": "couch", "label": "Sofa de Dois Lugares", "yawOffset": 0 },
+    "chaise": { "category": "couch", "label": "Chaise Longue", "yawOffset": 0 },
+    "divan": { "category": "couch", "label": "Diva", "yawOffset": 0 },
+    "ottoman": { "category": "stool", "label": "Pufe / Banqueta", "yawOffset": 0 },
+    "stool": { "category": "stool", "label": "Banqueta", "yawOffset": 0 },
+    "stooltall": { "category": "stool", "label": "Banqueta Alta", "yawOffset": 0 },
+    "barstool": { "category": "stool", "label": "Banqueta de Bar", "yawOffset": 0 },
+    "tavernstool": { "category": "stool", "label": "Banqueta de Taverna", "yawOffset": 0 },
+    "stairssit": { "category": "stairs", "label": "Escadaria", "yawOffset": 0 },
+    "stairssit2p": { "category": "stairs", "label": "Escadaria", "yawOffset": 0 },
+    "stairs1p": { "category": "stairs", "label": "Degrau", "yawOffset": 0 },
+    "stairs2p": { "category": "stairs", "label": "Degrau", "yawOffset": 0 },
+    "wallsit": { "category": "wall", "label": "Mureta", "yawOffset": 0 },
+    "wall1p": { "category": "wall", "label": "Mureta", "yawOffset": 0 },
+    "wall2p": { "category": "wall", "label": "Mureta", "yawOffset": 0 },
+    "wall1x3p": { "category": "wall", "label": "Mureta", "yawOffset": 0 },
+    "windowseat": { "category": "wall", "label": "Banco de Janela", "yawOffset": 0 },
+    "groundsit": { "category": "ground", "label": "Assento no Chao", "yawOffset": 0 }
+  },
+  "models": {
+    "/Game/Gameplay/Stations/Bed/Props/SM_Bed_HM_Twin_B.SM_Bed_HM_Twin_B": { "category": "bed", "label": "Cama de Dormitorio", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Bed/Props/SM_FreeStanding_1s.SM_FreeStanding_1s": { "category": "bed", "label": "Cama", "yawOffset": 0 },
+    "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Dorm_Bed_A.SM_HW_Dorm_Bed_A": { "category": "bed", "label": "Cama de Dormitorio", "yawOffset": 0 },
+    "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Dorm_Bed_B.SM_HW_Dorm_Bed_B": { "category": "bed", "label": "Cama de Dormitorio", "yawOffset": 0 },
+    "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Bed_GRF_A.SM_HW_Bed_GRF_A": { "category": "bed", "label": "Cama da Grifinoria", "yawOffset": 0 },
+    "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Bed_SLY_A.SM_HW_Bed_SLY_A": { "category": "bed", "label": "Cama da Sonserina", "yawOffset": 0 },
+    "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Bed_RAV_A.SM_HW_Bed_RAV_A": { "category": "bed", "label": "Cama da Corvinal", "yawOffset": 0 },
+    "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Bed_HUF_A.SM_HW_Bed_HUF_A": { "category": "bed", "label": "Cama da Lufa-Lufa", "yawOffset": 0 },
+    "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Infirmary_Bed_A.SM_HW_Infirmary_Bed_A": { "category": "bed", "label": "Leito da Enfermaria", "yawOffset": 0 },
+    "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Hospital_Bed_A.SM_HW_Hospital_Bed_A": { "category": "bed", "label": "Leito Hospitalar", "yawOffset": 0 },
+    "/Game/Environment/Hogsmeade/Meshes/Props/SM_HM_Bed_A.SM_HM_Bed_A": { "category": "bed", "label": "Cama de Hogsmeade", "yawOffset": 0 },
+    "/Game/Environment/Hogsmeade/Meshes/Props/SM_HM_Bed_B.SM_HM_Bed_B": { "category": "bed", "label": "Cama de Hogsmeade", "yawOffset": 0 },
+    "/Game/Environment/Overland_Common/Meshes/Props/SM_OL_Bed_Cot_A.SM_OL_Bed_Cot_A": { "category": "bed", "label": "Cama de Campanha", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Bench/Props/SM_Bench_NoProp.SM_Bench_NoProp": { "category": "bench", "label": "Banco", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Bench/Props/SM_HM_Bench_A.SM_HM_Bench_A": { "category": "bench", "label": "Banco de Hogsmeade", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Bench/Props/SM_HW_Bench_A1_2P.SM_HW_Bench_A1_2P": { "category": "bench", "label": "Banco de Hogwarts", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Bench/Props/SM_HW_StoneBench_A.SM_HW_StoneBench_A": { "category": "bench", "label": "Banco de Pedra", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Bench/Props/SM_HW_StoneBench_B.SM_HW_StoneBench_B": { "category": "bench", "label": "Banco de Pedra", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Bench/Props/SM_HW_WoodenBench_AC_2P.SM_HW_WoodenBench_AC_2P": { "category": "bench", "label": "Banco de Madeira", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Bench/Props/SM_HW_WoodenBench_A_2P.SM_HW_WoodenBench_A_2P": { "category": "bench", "label": "Banco de Madeira", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Bench/Props/SM_HighLedge_2s.SM_HighLedge_2s": { "category": "wall", "label": "Peitoril de Pedra", "yawOffset": 0, "enabled": false },
+    "/Game/Gameplay/Stations/Stand/Props/SM_Bench_NoProp_4p.SM_Bench_NoProp_4p": { "category": "bench", "label": "Banco Longo", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Chair/Props/SM_HW_StoneBench_A_1P.SM_HW_StoneBench_A_1P": { "category": "bench", "label": "Banco de Pedra", "yawOffset": 0 },
+    "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_GreatHall_Bench_A.SM_HW_GreatHall_Bench_A": { "category": "bench", "label": "Banco do Salao Principal", "yawOffset": 0 },
+    "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_GreatHall_Bench_B.SM_HW_GreatHall_Bench_B": { "category": "bench", "label": "Banco do Salao Principal", "yawOffset": 0 },
+    "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Courtyard_Bench_A.SM_HW_Courtyard_Bench_A": { "category": "bench", "label": "Banco do Patio", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Chair/Breakable/Props/SM_BCProps_Stool_001_D_BREAKABLE.SM_BCProps_Stool_001_D_BREAKABLE": { "category": "stool", "label": "Banquinho de Madeira", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Chair/StoolTall/Props/SM_HM_3Broom_Chair_A_2.SM_HM_3Broom_Chair_A_2": { "category": "stool", "label": "Banqueta de Taverna", "yawOffset": 0 },
+    "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Potion_Stool_A.SM_HW_Potion_Stool_A": { "category": "stool", "label": "Banqueta de Pocoes", "yawOffset": 0 },
+    "/Game/Environment/Hogsmeade/Meshes/Props/SM_HM_Stool_A.SM_HM_Stool_A": { "category": "stool", "label": "Banqueta de Madeira", "yawOffset": 0 },
+    "/Game/Environment/Hogsmeade/Meshes/Props/SM_HM_Tavern_Stool_A.SM_HM_Tavern_Stool_A": { "category": "stool", "label": "Banqueta de Taverna", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Chair/Chair1x1p/Props/SM_Chair_NoProp_1x1P.SM_Chair_NoProp_1x1P": { "category": "chair", "label": "Cadeira", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Chair/Props/SM_Chair_NoProp.SM_Chair_NoProp": { "category": "chair", "label": "Cadeira", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Chair/Props/SM_ArmChair_Leather.SM_ArmChair_Leather": { "category": "armchair", "label": "Poltrona de Couro", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Chair/Props/SM_HW_Chair_Leather_A.SM_HW_Chair_Leather_A": { "category": "armchair", "label": "Poltrona de Couro", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Chair/Props/SM_HW_HB_Chair_A.SM_HW_HB_Chair_A": { "category": "chair", "label": "Cadeira de Classe", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Chair/Props/SM_HW_L_Chair_A.SM_HW_L_Chair_A": { "category": "chair", "label": "Cadeira da Biblioteca", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Chair/Props/SM_HW_L_Chair_B.SM_HW_L_Chair_B": { "category": "chair", "label": "Cadeira da Biblioteca", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Chair/Props/SM_HW_L_Chair_B_Green.SM_HW_L_Chair_B_Green": { "category": "chair", "label": "Cadeira Estofada", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Chair/Props/SM_HW_L_Chair_C.SM_HW_L_Chair_C": { "category": "chair", "label": "Cadeira de Madeira", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Chair/Props/SM_HW_RT_ChairA.SM_HW_RT_ChairA": { "category": "chair", "label": "Cadeira de Classe", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Chair/Props/SM_HW_SD_Armchair_A.SM_HW_SD_Armchair_A": { "category": "armchair", "label": "Poltrona Comunal", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Chair/Props/SM_HW_SD_Armchair_B_Green.SM_HW_SD_Armchair_B_Green": { "category": "armchair", "label": "Poltrona da Sonserina", "yawOffset": 0 },
+    "/Game/Environment/Hogwarts/SUB_GryffindorTower/Meshes/Props/SM_Chair_GRF_Common.SM_Chair_GRF_Common": { "category": "armchair", "label": "Poltrona da Grifinoria", "yawOffset": 0 },
+    "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Storage_Draped_Chair_A.SM_HW_Storage_Draped_Chair_A": { "category": "chair", "label": "Cadeira", "yawOffset": 0 },
+    "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Couch_GRF_A.SM_HW_Couch_GRF_A": { "category": "couch", "label": "Sofa da Grifinoria", "yawOffset": 0 },
+    "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Couch_SLY_A.SM_HW_Couch_SLY_A": { "category": "couch", "label": "Sofa da Sonserina", "yawOffset": 0 },
+    "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Couch_RAV_A.SM_HW_Couch_RAV_A": { "category": "couch", "label": "Sofa da Corvinal", "yawOffset": 0 },
+    "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Couch_HUF_A.SM_HW_Couch_HUF_A": { "category": "couch", "label": "Sofa da Lufa-Lufa", "yawOffset": 0 },
+    "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Armchair_RAV_A.SM_HW_Armchair_RAV_A": { "category": "armchair", "label": "Poltrona da Corvinal", "yawOffset": 0 },
+    "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Armchair_HUF_A.SM_HW_Armchair_HUF_A": { "category": "armchair", "label": "Poltrona da Lufa-Lufa", "yawOffset": 0 },
+    "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Headmaster_Chair_A.SM_HW_Headmaster_Chair_A": { "category": "armchair", "label": "Poltrona da Diretoria", "yawOffset": 0 },
+    "/Game/Environment/Hogsmeade/Meshes/Props/SM_HM_Chair_A.SM_HM_Chair_A": { "category": "chair", "label": "Cadeira de Hogsmeade", "yawOffset": 0 },
+    "/Game/Environment/Hogsmeade/Meshes/Props/SM_HM_Armchair_A.SM_HM_Armchair_A": { "category": "armchair", "label": "Poltrona de Hogsmeade", "yawOffset": 0 },
+    "/Game/Environment/Hogsmeade/Meshes/Props/SM_HM_Couch_A.SM_HM_Couch_A": { "category": "couch", "label": "Sofa de Hogsmeade", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Desk/OfficeDesk/Props/SM_HW_L_LibrarianDesk_SM_HW_L_LibrarianDesk.SM_HW_L_LibrarianDesk_SM_HW_L_LibrarianDesk": { "category": "desk", "label": "Mesa da Biblioteca", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Desk/Props/SM_Desk_Transfig_Flat_2s.SM_Desk_Transfig_Flat_2s": { "category": "desk", "label": "Carteira de Transfiguracao", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Desk/StudyDesk/Props/SM_DeskChair_Propless_1s_ConvSocket_L.SM_DeskChair_Propless_1s_ConvSocket_L": { "category": "desk", "label": "Carteira Escolar", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Desk/StudyDesk/Props/SM_Desk_GRF.SM_Desk_GRF": { "category": "desk", "label": "Escrivaninha Comunal", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Desk/StudyDesk/Props/SM_HW_Chair_Leather_A.SM_HW_Chair_Leather_A": { "category": "desk", "label": "Cadeira de Estudo", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Desk/StudyDesk/Props/SM_HW_Desk_Faculty_C.SM_HW_Desk_Faculty_C": { "category": "desk", "label": "Mesa de Professor", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Desk/StudyDesk/Props/SM_HW_L_Chair_B_NoArms.SM_HW_L_Chair_B_NoArms": { "category": "desk", "label": "Cadeira de Carteira", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Desk/StudyDesk/Props/SM_HW_L_Chair_B_NoArms_Green.SM_HW_L_Chair_B_NoArms_Green": { "category": "desk", "label": "Cadeira de Carteira", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Desk/StudyDesk/Props/SM_HW_TableChair_C.SM_HW_TableChair_C": { "category": "desk", "label": "Carteira de Aula", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Desk/StudyDesk/Props/SM_HW_TableChair_C_ConvSocket_L.SM_HW_TableChair_C_ConvSocket_L": { "category": "desk", "label": "Carteira de Aula", "yawOffset": 0 },
+    "/Game/Gameplay/Stations/Ground/Props/SM_FreeSitting_4s.SM_FreeSitting_4s": { "category": "ground", "label": "Assento no Chao", "yawOffset": 0, "enabled": false }
+  },
+  "patterns": [
+    { "match": ["bed", "mattress", "cot", "bunk", "hammock", "cama", "infirmary_bed", "hospital_bed", "daybed", "leito"], "category": "bed", "label": "Cama" },
+    { "match": ["couch", "sofa", "settee", "loveseat", "chaise", "divan", "recamier"], "category": "couch", "label": "Sofa" },
+    { "match": ["armchair", "lounge", "wingback", "recliner", "rockingchair", "headmaster_chair", "throne", "poltrona"], "category": "armchair", "label": "Poltrona" },
+    { "match": ["studydesk", "deskchair", "tablechair", "librariandesk", "faculty", "transfig", "officedesk"], "category": "desk", "label": "Carteira Escolar" },
+    { "match": ["stool", "barstool", "tavernstool", "ottoman", "pouf", "banquet", "tabouret"], "category": "stool", "label": "Banqueta" },
+    { "match": ["bench", "pew", "fireside", "greathalltable", "greathall_bench", "stonebench", "woodbench"], "category": "bench", "label": "Banco" },
+    { "match": ["chair", "seat", "cadeira"], "category": "chair", "label": "Cadeira" }
+  ]
+}

@@ -18,6 +18,7 @@ const { createDatabase } = require('./database');
 const { createEventsBridge } = require('./events');
 const { registerCommands } = require('./commands');
 const { createTicketBridge } = require('./ticketBridge');
+const { createRoleBridge } = require('./roleBridge');
 const { createEcosystemBridge } = require('./ecosystemBridge');
 
 const RESOURCE_NAME = 'viccs-core';
@@ -45,6 +46,14 @@ const database = createDatabase({
     auditMaxReasonLength: config.audit?.maxReasonLength || 240,
 });
 const ticketBridge = createTicketBridge({ core: Core, config, logger });
+const roleBridge = createRoleBridge({
+    core: Core,
+    mysql: MySQL,
+    ticketBridge,
+    config,
+    events: Events,
+    logger,
+});
 
 const eventsBridge = createEventsBridge({
     events: Events,
@@ -162,6 +171,16 @@ const ecosystemApi = Object.freeze({
     summary: () => ecosystem.summary(),
 });
 
+const rolesApi = Object.freeze({
+    isSupabaseConfigured: () => roleBridge.isSupabaseConfigured(),
+    resolvePlayerDiscordId: (player) => roleBridge.resolvePlayerDiscordId(player),
+    fetchSupabaseUserRole: (discordId) => roleBridge.fetchSupabaseUserRole(discordId),
+    syncPlayerRole: (player, opts) => roleBridge.syncPlayerRole(player, opts),
+    setPlayerRole: (opts) => roleBridge.setPlayerRole(opts),
+    getPlayerRoleInfo: (player) => roleBridge.getPlayerRoleInfo(player),
+    listRoleOptions: () => roleBridge.listRoleOptions(),
+});
+
 Exports.register('status', status);
 Exports.register('registry', registryApi);
 Exports.register('era', eraApi);
@@ -172,10 +191,21 @@ Exports.register('safeImport', safeImport);
 Exports.register('auth', authApi);
 Exports.register('ecosystem', ecosystemApi);
 Exports.register('bridge', ecosystemApi);
+Exports.register('roles', rolesApi);
 
 ticketBridge.registerWithCore();
 ecosystem.registerListeners();
-Events.on('playerDisconnect', (player) => ticketBridge.clearPlayer(player));
+Events.on('hmp:session:ready', (session) => {
+    if (session?.player) void roleBridge.syncPlayerRole(session.player, { force: true });
+});
+Events.on('hmp:character:loaded', (payload) => {
+    const player = payload?.session?.player;
+    if (player) void roleBridge.syncPlayerRole(player, { force: true });
+});
+Events.on('playerDisconnect', (player) => {
+    ticketBridge.clearPlayer(player);
+    roleBridge.clearPlayer(player);
+});
 
 registry.register(RESOURCE_NAME, {
     version: RESOURCE_VERSION,

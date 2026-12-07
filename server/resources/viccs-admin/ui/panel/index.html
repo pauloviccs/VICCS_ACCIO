@@ -115,6 +115,21 @@
                         </article>
                     </div>
 
+                    <article class="tp-home-banner power-test-banner" data-cap="admin.spells.manage">
+                        <div class="tp-home-info">
+                            <div class="tp-home-meta">
+                                <span class="state-pill active">Grimório · Tempo Real</span>
+                            </div>
+                            <h2 class="power-title">Ensinar &amp; Revogar Feitiços</h2>
+                            <p class="power-desc">
+                                Abra o Grimório Ministerial para liberar novos feitiços ou remover o acesso de qualquer jogador conectado — inclusive do seu próprio personagem.
+                            </p>
+                        </div>
+                        <div class="tp-home-actions">
+                            <button type="button" id="btn-open-spells-modal" class="btn-primary btn-compact">Gerenciar Feitiços</button>
+                        </div>
+                    </article>
+
                     <article class="tp-home-banner power-test-banner" data-cap="admin.quests.testWand">
                         <div class="tp-home-info">
                             <div class="tp-home-meta">
@@ -132,6 +147,36 @@
                         <div class="tp-home-actions">
                             <select id="sel-test-wand-target" class="arcane-select tp-target-select" aria-label="Jogador destino do teste da varinha"></select>
                             <button type="button" id="btn-test-wand-ceremony" class="btn-primary btn-compact">Testar Varinha</button>
+                        </div>
+                    </article>
+
+                    <article class="tp-home-banner power-test-banner" data-cap="admin.panel">
+                        <div class="tp-home-info">
+                            <div class="tp-home-meta">
+                                <span class="state-pill active">Exclusivo Staff · F10</span>
+                            </div>
+                            <h2 class="power-title">Menu Padrão · Hogwarts Legacy</h2>
+                            <p class="power-desc">
+                                Libera temporariamente os menus nativos padrão do jogo (<kbd class="kbd-inline">ESC</kbd>, <kbd class="kbd-inline">I</kbd>, <kbd class="kbd-inline">M</kbd>, <kbd class="kbd-inline">G</kbd>, <kbd class="kbd-inline">T</kbd>, <kbd class="kbd-inline">Tab</kbd>). Pressione <kbd class="kbd-inline">F10</kbd> novamente para retornar às UIs do servidor.
+                            </p>
+                        </div>
+                        <div class="tp-home-actions">
+                            <button type="button" id="btn-toggle-native-menu" class="btn-primary btn-compact">Abrir Menu Nativo (F10)</button>
+                        </div>
+                    </article>
+
+                    <article class="tp-home-banner power-test-banner hidden" id="card-polyzone-super" data-cap="admin.zones.manage">
+                        <div class="tp-home-info">
+                            <div class="tp-home-meta">
+                                <span class="state-pill active">Exclusivo Super Admin · /poly</span>
+                            </div>
+                            <h2 class="power-title">PolyZone Studio · Zonas &amp; Spawners</h2>
+                            <p class="power-desc">
+                                Abre o editor espacial 3D do <code class="coord-inline">viccs-zones</code> para delimitar polígonos no mundo, banners cinematográficos, mobs hostis e minérios procedurais.
+                            </p>
+                        </div>
+                        <div class="tp-home-actions">
+                            <button type="button" id="btn-open-polyzone" class="btn-primary btn-compact">Polyzone</button>
                         </div>
                     </article>
                 </section>
@@ -266,6 +311,43 @@
                 <p id="admin-feedback" class="admin-feedback hidden" aria-live="polite"></p>
             </footer>
         </section>
+
+        <!-- MODAL: GERENCIAR FEITIÇOS DO JOGADOR -->
+        <div id="spells-modal-backdrop" class="spells-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="spells-modal-title">
+            <section id="spells-modal" class="frame spells-modal">
+                <header class="spells-modal-head">
+                    <div>
+                        <p class="eyebrow">Controle de Grimório · Tempo Real</p>
+                        <h2 id="spells-modal-title" class="title spells-modal-title">Feitiços do Jogador</h2>
+                        <p id="spells-modal-summary" class="admin-subtitle">Selecione um bruxo para ensinar ou remover magias.</p>
+                    </div>
+                    <div class="spells-modal-head-actions">
+                        <select id="sel-spells-target" class="arcane-select spells-target-select" aria-label="Jogador alvo dos feitiços"></select>
+                        <button type="button" id="btn-refresh-player-spells" class="btn-secondary btn-compact">Atualizar</button>
+                        <button type="button" id="btn-close-spells-modal" class="btn-secondary btn-compact">Fechar</button>
+                    </div>
+                </header>
+
+                <div class="spells-modal-toolbar">
+                    <input
+                        type="search"
+                        id="inp-spells-search"
+                        class="arcane-input"
+                        placeholder="Buscar feitiço por nome, categoria ou custo de mana..."
+                        autocomplete="off"
+                    />
+                </div>
+
+                <div id="spells-filter-chips" class="spells-filter-chips" role="group" aria-label="Filtrar feitiços"></div>
+
+                <div id="spells-modal-grid" class="spells-modal-grid" role="list"></div>
+
+                <footer class="spells-modal-footer">
+                    <span class="section-meta" id="spells-modal-count">0 feitiço(s) exibido(s)</span>
+                    <p id="spells-modal-feedback" class="admin-feedback hidden" aria-live="polite"></p>
+                </footer>
+            </section>
+        </div>
     </div>
 
     <script src="fw://resources/viccs-ui/ui/ornaments.js"></script>

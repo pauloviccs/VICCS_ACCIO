@@ -85,3 +85,34 @@ test('All consumable icons configured in default.json exist in viccs-ui assets',
     }
 });
 
+test('1.62.1.0.0.5q tryDrainMana drena mana continuamente ate esgotar e buildNeedsHudPayload expoe manaExact', () => {
+    const {
+        createDefaultNeedsState,
+        tryDrainMana,
+        buildNeedsHudPayload,
+    } = require('../server/service');
+
+    const start = { ...createDefaultNeedsState(1, { manaMax: 100 }), mana: 4.5 };
+    const step1 = tryDrainMana(start, 2.5);
+    assert.equal(step1.ok, true);
+    assert.equal(step1.spent, 2.5);
+    assert.equal(step1.remaining, 2);
+    assert.equal(step1.depleted, false);
+
+    const hud1 = buildNeedsHudPayload(step1.state);
+    assert.equal(hud1.mana, 2);
+    assert.equal(hud1.manaExact, 2);
+
+    const step2 = tryDrainMana(step1.state, 5);
+    assert.equal(step2.ok, true);
+    assert.equal(step2.spent, 2);
+    assert.equal(step2.remaining, 0);
+    assert.equal(step2.depleted, true);
+    assert.equal(step2.state.mana, 0);
+
+    const step3 = tryDrainMana(step2.state, 1);
+    assert.equal(step3.ok, false);
+    assert.equal(step3.depleted, true);
+});
+
+

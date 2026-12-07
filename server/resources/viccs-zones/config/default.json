@@ -1,0 +1,197 @@
+{
+    "$schema": "viccs-config",
+    "$resource": "viccs-zones",
+    "$version": "1.1.0",
+    "$description": "Configuração das zonas espaciais, banners cinematográficos e spawners procedurais",
+    "featureToggles": {
+        "// enabled": "Liga ou desliga todo o motor viccs-zones",
+        "enabled": true,
+        "// debugMode": "Ativa logs verbosos e telemetria detalhada no servidor",
+        "debugMode": false,
+        "// enableProceduralMobs": "Habilita spawners procedurais de criaturas/bruxos hostis",
+        "enableProceduralMobs": true,
+        "// enableProceduralResources": "Habilita nós procedurais de minérios e herbologia",
+        "enableProceduralResources": true,
+        "// enableEntryBanner": "Exibe o banner cinematográfico ao cruzar a borda de uma zona",
+        "enableEntryBanner": true,
+        "// enableZoneModifiers": "Aplica regras de PvP, bloqueio de categorias de feitiços, voo e casas",
+        "enableZoneModifiers": true,
+        "// syncToDataFile": "Exporta alterações do dashboard /poly para server/data/viccs-zones.json",
+        "syncToDataFile": true
+    },
+    "engine": {
+        "// tickIntervalMs": "Intervalo de verificação espacial dos jogadores em ms (100-1000)",
+        "tickIntervalMs": 200,
+        "// proceduralTickMs": "Intervalo do ciclo procedural de mobs/minérios em ms (500-10000)",
+        "proceduralTickMs": 2000,
+        "// spatialCellSizeUnits": "Tamanho da célula da grade espacial em unidades Unreal/cm (ex.: 5000 = 50m)",
+        "spatialCellSizeUnits": 5000,
+        "// despawnEmptyZoneDelayMs": "Tempo em ms para hibernar zona sem jogadores próximos",
+        "despawnEmptyZoneDelayMs": 30000,
+        "// bannerCooldownMs": "Cooldown por jogador+zona em ms antes de repetir o banner de entrada",
+        "bannerCooldownMs": 45000,
+        "// groundTraceTimeoutMs": "Tempo máximo de espera por resposta de lineTrace do cliente em ms",
+        "groundTraceTimeoutMs": 1200,
+        "// defaultFloorHalfHeightCm": "Meia-altura padrão ao auto-ajustar minZ/maxZ em cm",
+        "defaultFloorHalfHeightCm": 600
+    },
+    "access": {
+        "// allowedRoles": "Cargos autorizados a abrir e operar o dashboard /poly",
+        "allowedRoles": [
+            "admin",
+            "super_admin"
+        ],
+        "// allowHmpAdminBootstrap": "Permite acesso ao /poly quando autenticado via Super Admin bootstrap",
+        "allowHmpAdminBootstrap": true,
+        "// command": "Comando principal no chat",
+        "command": "poly",
+        "// commandAliases": "Aliases do comando no chat",
+        "commandAliases": [
+            "polyzone",
+            "zonas",
+            "zones"
+        ]
+    },
+    "bannerDefaults": {
+        "durationMs": 4500,
+        "theme": "dark-arcane",
+        "soundEvent": "UI_Location_Discover_Danger",
+        "screenVfx": "gold_vignette_subtle"
+    },
+    "zones": {
+        "forbidden_forest_spider_hollow": {
+            "label": "Clareira das Acromântulas",
+            "type": "poly",
+            "enabled": true,
+            "virtualWorld": 0,
+            "floorId": null,
+            "minZ": -86800.0,
+            "maxZ": -83500.0,
+            "points": [
+                {
+                    "x": -42150.0,
+                    "y": 19320.0
+                },
+                {
+                    "x": -39800.0,
+                    "y": 19320.0
+                },
+                {
+                    "x": -39400.0,
+                    "y": 21950.0
+                },
+                {
+                    "x": -42500.0,
+                    "y": 22100.0
+                }
+            ],
+            "banner": {
+                "enabled": true,
+                "title": "Clareira das Acromântulas",
+                "subtitle": "Floresta Proibida • Território Infestado (Nível 18+)",
+                "dangerLevel": "dangerous",
+                "theme": "dark-arcane",
+                "durationMs": 4800,
+                "soundEvent": "UI_Location_Discover_Danger",
+                "screenVfx": "crimson_vignette_subtle"
+            },
+            "rules": {
+                "pvpAllowed": true,
+                "allowBroomFlight": false,
+                "blockedSpellCategories": [],
+                "manaRegenMultiplier": 1.0,
+                "allowedHouses": []
+            },
+            "proceduralMobs": [
+                {
+                    "spawnerId": "acromantula_workers",
+                    "displayName": "Acromântula Caçadora",
+                    "archetypeId": "Spider_Venomous",
+                    "maxAlive": 5,
+                    "respawnSec": 45,
+                    "activeTime": "any",
+                    "patrolRadius": 1200.0,
+                    "aggroRadius": 1800.0,
+                    "stats": {
+                        "level": 18,
+                        "maxHealth": 850,
+                        "damageMultiplier": 1.35,
+                        "moveSpeedMultiplier": 1.15,
+                        "scale": 1.1
+                    },
+                    "lootTable": [
+                        {
+                            "itemId": "spider_fang",
+                            "chance": 0.75,
+                            "min": 1,
+                            "max": 2
+                        },
+                        {
+                            "itemId": "acromantula_venom",
+                            "chance": 0.2,
+                            "min": 1,
+                            "max": 1
+                        }
+                    ]
+                },
+                {
+                    "spawnerId": "acromantula_matriarch",
+                    "displayName": "Matriarca Teia-Sombria",
+                    "archetypeId": "Spider_Venomous",
+                    "maxAlive": 1,
+                    "respawnSec": 300,
+                    "activeTime": "night",
+                    "patrolRadius": 800.0,
+                    "aggroRadius": 2200.0,
+                    "stats": {
+                        "level": 25,
+                        "maxHealth": 3200,
+                        "damageMultiplier": 1.8,
+                        "moveSpeedMultiplier": 1.05,
+                        "scale": 1.45
+                    },
+                    "lootTable": [
+                        {
+                            "itemId": "acromantula_venom",
+                            "chance": 1.0,
+                            "min": 2,
+                            "max": 3
+                        }
+                    ]
+                }
+            ],
+            "proceduralResources": [
+                {
+                    "nodePoolId": "moonstone_veins_forest",
+                    "label": "Veio de Pedra da Lua",
+                    "maxNodes": 6,
+                    "minSpacingUnits": 450.0,
+                    "respawnSec": 120,
+                    "harvestMethod": "spell_or_interact",
+                    "requiredSpells": [
+                        "diffindo",
+                        "confringo",
+                        "depulso"
+                    ],
+                    "hitsRequired": 2,
+                    "variants": [
+                        {
+                            "weight": 70,
+                            "propAsset": "/Game/Gameplay/Moonstone/Blueprints/BP_Moonstone_S.BP_Moonstone_S_C",
+                            "itemId": "moonstone",
+                            "minYield": 2,
+                            "maxYield": 4
+                        },
+                        {
+                            "weight": 30,
+                            "propAsset": "/Game/Gameplay/Moonstone/Blueprints/BP_Moonstone_L.BP_Moonstone_L_C",
+                            "itemId": "moonstone",
+                            "minYield": 5,
+                            "maxYield": 8
+                        }
+                    ]
+                }
+            ]
+        }
+    }
+}

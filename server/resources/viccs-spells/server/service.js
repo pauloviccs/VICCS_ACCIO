@@ -7,8 +7,22 @@
 
 const DEFAULT_SLOT_COUNT = 5;
 
-function normalizeSpellId(rawId, catalog = []) {
+function extractSpellSlug(rawId) {
     const raw = String(rawId || '').trim();
+    if (!raw) return '';
+    const spellsPath = /\/Spells\/([^/]+)\//i.exec(raw);
+    if (spellsPath && spellsPath[1]) {
+        return spellsPath[1].trim();
+    }
+    if (raw.includes('/') || raw.includes(':') || /^(?:DA|BP)_/i.test(raw)) {
+        const cleaned = raw.replace(/^.*[/:]/, '').replace(/^(?:DA|BP)_/i, '').replace(/(?:SpellTool|Tool)$/i, '').trim();
+        if (cleaned) return cleaned;
+    }
+    return raw;
+}
+
+function normalizeSpellId(rawId, catalog = []) {
+    const raw = extractSpellSlug(rawId);
     if (!raw) return null;
     const lower = raw.toLowerCase();
     for (const entry of Array.isArray(catalog) ? catalog : []) {
@@ -19,22 +33,93 @@ function normalizeSpellId(rawId, catalog = []) {
     return raw;
 }
 
-function getSpellMeta(spellId, catalog = []) {
+function round2(n) {
+    const num = Number(n);
+    return Number.isFinite(num) ? Math.round(num * 100) / 100 : 0;
+}
+
+function mergeSpellBalanceConfig(catalog = [], balanceConfig = {}) {
+    const globalCfg = balanceConfig?.global && typeof balanceConfig.global === 'object' ? balanceConfig.global : {};
+    const spellsMap = balanceConfig?.spells && typeof balanceConfig.spells === 'object' ? balanceConfig.spells : {};
+    const manaMult = Math.max(0, Number(globalCfg.manaMultiplier ?? 1) || 1);
+    const cdMult = Math.max(0, Number(globalCfg.cooldownMultiplier ?? 1) || 1);
+    const dmgMult = Math.max(0, Number(globalCfg.damageMultiplier ?? 1) || 1);
+
+    const byLower = new Map();
+    for (const [k, v] of Object.entries(spellsMap)) {
+        if (v && typeof v === 'object') byLower.set(String(k).toLowerCase(), v);
+    }
+
+    return (Array.isArray(catalog) ? catalog : []).map((entry) => {
+        const key = String(entry?.id || '').toLowerCase();
+        const override = byLower.get(key) || {};
+        const baseMana = override.manaCost !== undefined ? Number(override.manaCost) : Number(entry.manaCost || 0);
+        const baseDrain = override.manaDrainPerSecond !== undefined ? Number(override.manaDrainPerSecond) : Number(entry.manaDrainPerSecond || 0);
+        const baseCd = override.cooldownSeconds !== undefined ? Number(override.cooldownSeconds) : Number(entry.cooldownSeconds || 0);
+        const baseDmg = override.damage !== undefined ? Number(override.damage) : Number(entry.damage || 0);
+        const isToggle = override.isToggle !== undefined ? Boolean(override.isToggle) : Boolean(entry.isToggle);
+        const cooldownOnDeactivate = override.cooldownOnDeactivate !== undefined
+            ? Boolean(override.cooldownOnDeactivate)
+            : (entry.cooldownOnDeactivate !== undefined ? Boolean(entry.cooldownOnDeactivate) : isToggle);
+
+        const slugIcon = key === 'arrestomomentum' ? 'arresto_momentum' : key;
+        const baseHeal = override.healAmount !== undefined ? Number(override.healAmount) : Number(entry.healAmount || 0);
+
+        return {
+            ...entry,
+            enabled: override.enabled !== undefined ? Boolean(override.enabled) : entry.enabled !== false,
+            isToggle,
+            cooldownOnDeactivate,
+            icon: entry.icon || `fw://resources/viccs-ui/ui/assets/hl/spells/${slugIcon}.png`,
+            manaCost: round2(Math.max(0, baseMana * manaMult)),
+            manaDrainPerSecond: round2(Math.max(0, baseDrain * manaMult)),
+            cooldownSeconds: round2(Math.max(0, baseCd * cdMult)),
+            damage: round2(Math.max(0, baseDmg * dmgMult)),
+            healAmount: round2(Math.max(0, baseHeal)),
+            objectDamage: override.objectDamage !== undefined ? round2(Math.max(0, Number(override.objectDamage) * dmgMult)) : (Number(entry.objectDamage) || 0),
+            rangeMeters: override.rangeMeters !== undefined ? Math.max(0, Number(override.rangeMeters) || 0) : (Number(entry.rangeMeters) || 0),
+            durationSeconds: override.durationSeconds !== undefined ? Math.max(0, Number(override.durationSeconds) || 0) : (Number(entry.durationSeconds) || 0),
+            pvpDamageMultiplier: override.pvpDamageMultiplier !== undefined ? Math.max(0, Number(override.pvpDamageMultiplier) || 0) : (Number(entry.pvpDamageMultiplier) || 0),
+        };
+    });
+}
+
+function getSpellMeta(spellId, catalog = [], balanceConfig = null) {
     const normalized = normalizeSpellId(spellId, catalog);
     if (!normalized) return null;
     const found = (Array.isArray(catalog) ? catalog : []).find(
         (entry) => String(entry.id || '').toLowerCase() === normalized.toLowerCase(),
     );
     if (found) return { ...found, id: String(found.id) };
+
+    const spellsMap = balanceConfig?.spells && typeof balanceConfig.spells === 'object' ? balanceConfig.spells : {};
+    const balEntry = Object.entries(spellsMap).find(([k]) => String(k).toLowerCase() === normalized.toLowerCase())?.[1] || null;
+    const globalCfg = balanceConfig?.global || {};
+    const manaMult = Math.max(0, Number(globalCfg.manaMultiplier ?? 1) || 1);
+    const cdMult = Math.max(0, Number(globalCfg.cooldownMultiplier ?? 1) || 1);
+    const dmgMult = Math.max(0, Number(globalCfg.damageMultiplier ?? 1) || 1);
+    const isToggle = Boolean(balEntry?.isToggle);
+
+    const slugIcon = normalized.toLowerCase() === 'arrestomomentum' ? 'arresto_momentum' : normalized.toLowerCase();
+
     return {
         id: normalized,
         name: normalized,
         incantation: normalized,
         category: 'Arcana',
         description: 'Feitiço registrado no repertório do bruxo.',
-        manaCost: 5,
-        cooldownSeconds: 2,
-        icon: 'fw://resources/viccs-ui/ui/assets/hl/icons/ancient-magic.png',
+        enabled: balEntry?.enabled !== false,
+        isToggle,
+        cooldownOnDeactivate: balEntry?.cooldownOnDeactivate !== undefined ? Boolean(balEntry.cooldownOnDeactivate) : isToggle,
+        nativeCastable: false,
+        manaCost: round2(Math.max(0, (balEntry?.manaCost !== undefined ? Number(balEntry.manaCost) : 5) * manaMult)),
+        manaDrainPerSecond: round2(Math.max(0, (Number(balEntry?.manaDrainPerSecond) || 0) * manaMult)),
+        cooldownSeconds: round2(Math.max(0, (balEntry?.cooldownSeconds !== undefined ? Number(balEntry.cooldownSeconds) : 2) * cdMult)),
+        damage: round2(Math.max(0, (Number(balEntry?.damage) || 0) * dmgMult)),
+        healAmount: round2(Math.max(0, Number(balEntry?.healAmount) || 0)),
+        rangeMeters: Math.max(0, Number(balEntry?.rangeMeters) || 18),
+        durationSeconds: Math.max(0, Number(balEntry?.durationSeconds) || 2),
+        icon: `fw://resources/viccs-ui/ui/assets/hl/spells/${slugIcon}.png`,
     };
 }
 
@@ -129,15 +214,27 @@ function buildSpellsPayload({
     learned = [],
     slots = [],
     activeSpell = null,
+    activeSpells = null,
     catalog = [],
+    balanceConfig = null,
     allowDuplicateSlots = false,
     shortcutKey = 'k',
 } = {}) {
+    const activeSet = new Set();
+    if (activeSpell) activeSet.add(String(activeSpell).toLowerCase());
+    if (activeSpells instanceof Map) {
+        for (const k of activeSpells.keys()) activeSet.add(String(k).toLowerCase());
+    } else if (Array.isArray(activeSpells)) {
+        for (const k of activeSpells) activeSet.add(String(k).toLowerCase());
+    }
+
     const detailedSlots = slots.map((id, idx) => {
         if (!id) {
             return { slot: idx + 1, spellId: null, empty: true };
         }
-        const meta = getSpellMeta(id, catalog);
+        const meta = getSpellMeta(id, catalog, balanceConfig);
+        const isActive = activeSet.has(meta.id.toLowerCase());
+        const drainRate = Number(meta.manaDrainPerSecond) || 0;
         return {
             slot: idx + 1,
             spellId: meta.id,
@@ -146,16 +243,23 @@ function buildSpellsPayload({
             category: meta.category,
             description: meta.description,
             manaCost: Number(meta.manaCost) || 0,
+            manaDrainPerSecond: drainRate,
             cooldownSeconds: Number(meta.cooldownSeconds) || 0,
+            cooldownOnDeactivate: Boolean(meta.cooldownOnDeactivate),
+            damage: Number(meta.damage) || 0,
+            healAmount: Number(meta.healAmount) || 0,
+            nativeCastable: meta.nativeCastable !== false,
+            effectType: meta.effectType || null,
             icon: meta.icon,
             isToggle: Boolean(meta.isToggle),
-            active: Boolean(activeSpell && String(activeSpell).toLowerCase() === meta.id.toLowerCase()),
+            active: isActive,
+            draining: Boolean(isActive && drainRate > 0),
             empty: false,
         };
     });
 
     const learnedDetailed = learned.map((id) => {
-        const meta = getSpellMeta(id, catalog);
+        const meta = getSpellMeta(id, catalog, balanceConfig);
         const equippedSlotIdx = detailedSlots.findIndex((s) => s.spellId && s.spellId.toLowerCase() === meta.id.toLowerCase());
         return {
             ...meta,
@@ -168,6 +272,7 @@ function buildSpellsPayload({
         learned: learnedDetailed,
         slots: detailedSlots,
         activeSpell: activeSpell || null,
+        draining: detailedSlots.some((s) => s.draining),
         allowDuplicateSlots: Boolean(allowDuplicateSlots),
         shortcutKey: String(shortcutKey || 'k'),
     };
@@ -175,6 +280,8 @@ function buildSpellsPayload({
 
 module.exports = {
     DEFAULT_SLOT_COUNT,
+    round2,
+    mergeSpellBalanceConfig,
     normalizeSpellId,
     getSpellMeta,
     createInitialSlots,

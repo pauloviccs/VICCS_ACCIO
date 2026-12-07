@@ -261,10 +261,19 @@ body {
     position: relative;
     width: 144px;
     height: 144px;
-    background: radial-gradient(circle at center, rgba(24, 34, 52, 0.94), rgba(14, 20, 32, 0.96));
+    background: radial-gradient(circle at center, rgba(22, 31, 46, 0.96), rgba(11, 16, 26, 0.98));
     border: 2px solid var(--house-border);
-    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.54), inset 0 0 10px rgba(0, 0, 0, 0.34);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.58), inset 0 0 14px rgba(8, 12, 20, 0.72);
     overflow: hidden;
+}
+
+.hud-minimap-frame::after {
+    content: "";
+    position: absolute;
+    inset: 3px;
+    border: 1px solid rgba(212, 175, 55, 0.22);
+    box-shadow: inset 0 0 18px rgba(8, 12, 20, 0.65);
+    pointer-events: none;
 }
 
 .hud-minimap-img {
@@ -273,12 +282,21 @@ body {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    filter: brightness(1.42) contrast(1.1) saturate(1.08);
+    filter: grayscale(0.45) sepia(0.28) contrast(1.1) brightness(0.95);
     opacity: 1;
 }
 
-.hud-minimap-img.hidden {
+.hud-minimap-img.hidden,
+.hud-minimap-art.hidden {
     display: none;
+}
+
+.hud-minimap-art {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
 }
 
 .hud-minimap-radar {
@@ -441,9 +459,29 @@ body {
 }
 
 .hud-bar-fill.health { background: linear-gradient(90deg, #982c2c, #e25353); }
-.hud-bar-fill.mana { background: linear-gradient(90deg, #275e9f, #5ab5ff); }
+.hud-bar-fill.mana {
+    position: relative;
+    background: linear-gradient(90deg, #275e9f, #5ab5ff);
+    transition: width 0.18s linear;
+}
 .hud-bar-fill.hunger { background: linear-gradient(90deg, #8b5c22, #e4a34c); }
 .hud-bar-fill.thirst { background: linear-gradient(90deg, #227988, #5ed4e8); }
+
+.hud-stat-row.draining .hud-bar-track {
+    border-color: rgba(126, 227, 255, 0.58);
+    box-shadow: 0 0 10px rgba(90, 181, 255, 0.35);
+}
+
+.hud-stat-row.draining .hud-bar-fill.mana {
+    background: linear-gradient(90deg, #2b6ec1 0%, #62cbff 48%, #d7f3ff 54%, #459be8 100%);
+    background-size: 200% 100%;
+    animation: manaDrainFlow 1.25s linear infinite;
+}
+
+@keyframes manaDrainFlow {
+    0% { background-position: 100% 0%; }
+    100% { background-position: -100% 0%; }
+}
 
 .hud-stat-row.critical .hud-stat-label {
     color: #ff7a7a;
@@ -465,36 +503,108 @@ body {
     gap: 6px;
 }
 
+@keyframes spellAuraSpin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+@keyframes spellActivePulse {
+    0%, 100% { box-shadow: 0 0 14px rgba(126, 227, 255, 0.45), inset 0 0 10px rgba(235, 204, 128, 0.22); }
+    50% { box-shadow: 0 0 22px rgba(154, 236, 255, 0.78), inset 0 0 14px rgba(235, 204, 128, 0.38); }
+}
+
+@keyframes spellReadyFlash {
+    0% {
+        box-shadow: 0 0 0 0 rgba(230, 198, 117, 0.9), inset 0 0 18px rgba(126, 227, 255, 0.75);
+        border-color: #ffe8a3;
+        transform: scale(1.06);
+    }
+    100% {
+        box-shadow: 0 0 18px 8px rgba(230, 198, 117, 0), inset 0 0 0 rgba(126, 227, 255, 0);
+        transform: scale(1);
+    }
+}
+
 .hud-spell-slot {
     position: relative;
-    width: 50px;
-    height: 50px;
-    background: rgba(9, 14, 23, 0.88);
+    width: 52px;
+    height: 52px;
+    background: radial-gradient(circle at 50% 35%, rgba(20, 29, 46, 0.92), rgba(7, 11, 19, 0.94));
     border: 1px solid rgba(255, 255, 255, 0.16);
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     padding: 3px;
+    overflow: hidden;
+    transition: border-color 0.22s ease, transform 0.2s ease, box-shadow 0.22s ease;
 }
 
 .hud-spell-slot.filled {
     border-color: var(--house-border);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55), inset 0 0 8px rgba(201, 176, 122, 0.08);
 }
 
 .hud-spell-slot.active {
-    border-color: #7ee3ff;
-    box-shadow: 0 0 12px rgba(126, 227, 255, 0.45);
+    border-color: #9be7ff;
+    animation: spellActivePulse 1.8s ease-in-out infinite;
 }
 
-.hud-spell-slot.cooldown {
+.hud-spell-active-aura {
+    position: absolute;
+    inset: -14px;
+    background: conic-gradient(
+        from 0deg,
+        transparent 0deg,
+        rgba(126, 227, 255, 0.35) 55deg,
+        rgba(242, 212, 134, 0.52) 115deg,
+        transparent 185deg,
+        rgba(126, 227, 255, 0.25) 265deg,
+        transparent 360deg
+    );
+    animation: spellAuraSpin 3.4s linear infinite;
+    pointer-events: none;
+    z-index: 0;
+}
+
+.hud-spell-slot.active::after {
+    content: "";
+    position: absolute;
+    inset: 2px;
+    background: radial-gradient(circle at center, rgba(20, 32, 52, 0.72), rgba(7, 11, 19, 0.9));
+    z-index: 1;
+    pointer-events: none;
+}
+
+.hud-spell-slot.active img {
+    filter: drop-shadow(0 0 9px rgba(154, 232, 255, 0.92)) brightness(1.14);
+}
+
+.hud-spell-slot.cooldown img {
+    filter: grayscale(0.76) brightness(0.45);
+}
+
+.hud-spell-slot.no-mana:not(.cooldown) img {
     opacity: 0.62;
+    filter: saturate(0.65);
+}
+
+.hud-spell-slot.no-mana .hud-spell-cost {
+    color: #ff7c7c;
+    text-shadow: 0 0 6px rgba(255, 92, 92, 0.65);
+}
+
+.hud-spell-slot.cd-ready-burst {
+    animation: spellReadyFlash 0.66s ease-out forwards;
 }
 
 .hud-spell-slot img {
-    width: 28px;
-    height: 28px;
+    position: relative;
+    z-index: 2;
+    width: 30px;
+    height: 30px;
     object-fit: contain;
+    transition: filter 0.2s ease, opacity 0.2s ease;
 }
 
 .hud-spell-num {
@@ -503,6 +613,7 @@ body {
     left: 4px;
     font-size: 9px;
     color: var(--color-muted);
+    z-index: 5;
 }
 
 .hud-spell-cost {
@@ -510,12 +621,86 @@ body {
     bottom: 2px;
     right: 4px;
     font-size: 8.5px;
+    font-weight: 700;
     color: #7bc7ff;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+    z-index: 5;
+}
+
+.hud-spell-drain {
+    position: absolute;
+    top: 2px;
+    right: 3px;
+    padding: 0 3px;
+    background: rgba(8, 22, 38, 0.86);
+    border: 1px solid rgba(126, 227, 255, 0.55);
+    color: #8ce9ff;
+    font-size: 7.5px;
+    font-weight: 700;
+    line-height: 1.3;
+    z-index: 5;
+}
+
+.hud-spell-cd-sweep {
+    display: none;
+    position: absolute;
+    inset: 0;
+    --cd-deg: 0deg;
+    background: conic-gradient(
+        from 0deg,
+        rgba(5, 8, 15, 0.84) 0deg,
+        rgba(5, 8, 15, 0.84) var(--cd-deg),
+        rgba(218, 180, 96, 0.16) var(--cd-deg),
+        rgba(218, 180, 96, 0.04) 360deg
+    );
+    z-index: 3;
+    pointer-events: none;
+}
+
+.hud-spell-slot.cooldown .hud-spell-cd-sweep {
+    display: block;
+}
+
+.hud-spell-cd-timer {
+    display: none;
+    position: absolute;
+    inset: 0;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-display);
+    font-size: 12px;
+    font-weight: 700;
+    color: #ffe8ad;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95), 0 0 8px rgba(212, 175, 55, 0.55);
+    z-index: 4;
+    pointer-events: none;
+}
+
+.hud-spell-slot.cooldown .hud-spell-cd-timer {
+    display: flex;
+}
+
+.hud-spell-cd-bar {
+    display: none;
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 2.5px;
+    width: 100%;
+    background: linear-gradient(90deg, #5ab5ff, #f3d27a);
+    box-shadow: 0 0 6px rgba(243, 210, 122, 0.75);
+    z-index: 5;
+    pointer-events: none;
+}
+
+.hud-spell-slot.cooldown .hud-spell-cd-bar {
+    display: block;
 }
 
 .hud-spell-empty {
     font-size: 9px;
     color: rgba(255, 255, 255, 0.25);
+    z-index: 2;
 }
 
 .hud-corner-card {
@@ -594,6 +779,112 @@ body.hud-editor-active {
     display: block !important;
     min-height: 92px;
     opacity: 0.92;
+}
+
+.hud-root:not(.editor-mode) [data-hud-widget].hud-widget-hidden {
+    display: none !important;
+}
+
+.hud-root.editor-mode [data-hud-widget].hud-widget-hidden {
+    display: block !important;
+    opacity: 0.36;
+    filter: grayscale(0.75);
+    outline-style: dotted;
+}
+
+.hud-root.editor-mode [data-hud-widget].hud-widget-hidden::after {
+    content: attr(data-widget-label) " · OCULTO";
+    color: var(--color-muted);
+}
+
+.hud-widget-vis-btn {
+    display: none;
+    position: absolute;
+    top: -19px;
+    right: 0;
+    padding: 1px 7px;
+    background: rgba(10, 15, 25, 0.95);
+    border: 1px solid var(--house-border);
+    color: var(--house-accent);
+    font-family: var(--font-display);
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    z-index: 65;
+}
+
+.hud-root.editor-mode [data-hud-widget] .hud-widget-vis-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.hud-widget-vis-btn.is-off {
+    color: #e69494;
+    border-color: rgba(214, 114, 114, 0.5);
+}
+
+.hud-editor-vis-wrap {
+    display: grid;
+    gap: 6px;
+}
+
+.hud-editor-vis-label {
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+}
+
+.hud-editor-vis-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+}
+
+.hud-ed-vis-btn {
+    min-height: 30px;
+    padding: 4px 9px;
+    border: 1px solid var(--house-border);
+    background: rgba(16, 25, 41, 0.85);
+    color: var(--color-ink);
+    font-family: var(--font-display);
+    font-size: 10px;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    cursor: pointer;
+}
+
+.hud-ed-vis-btn.is-hidden-widget {
+    border-color: rgba(201, 176, 122, 0.2);
+    background: rgba(9, 14, 23, 0.6);
+    color: var(--color-muted);
+}
+
+.hud-ed-vis-state {
+    font-family: var(--font-sans);
+    font-size: 10px;
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--house-accent-bright);
+}
+
+.hud-ed-vis-btn.is-hidden-widget .hud-ed-vis-state {
+    color: #e69494;
+}
+
+.hud-root.hud-fade-reveal {
+    animation: hudFadeReveal 0.7s ease-out both;
+}
+
+@keyframes hudFadeReveal {
+    from { opacity: 0; }
+    to { opacity: 1; }
 }
 
 .hud-root.editor-mode [data-hud-widget].dragging {
@@ -716,4 +1007,197 @@ body.hud-editor-active {
     font-family: var(--font-display);
     font-size: 9px;
     letter-spacing: 0.08em;
+}
+
+.hud-seating-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border: 1px solid var(--house-border);
+    background: rgba(212, 175, 55, 0.14);
+    color: var(--house-accent-bright);
+    font-size: 10.5px;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+}
+
+.hud-seating-pill.hidden {
+    display: none;
+}
+
+/* ── Indicador Arcano de Voice Chat por Proximidade ───────────── */
+@keyframes voicePulseRing {
+    0% {
+        transform: scale(0.92);
+        opacity: 0.72;
+    }
+    100% {
+        transform: scale(1.24);
+        opacity: 0;
+    }
+}
+
+@keyframes voiceTierSwitch {
+    0% {
+        transform: scale(0.95);
+        box-shadow: 0 0 0 0 rgba(255, 224, 138, 0.8);
+    }
+    55% {
+        transform: scale(1.06);
+        box-shadow: 0 0 18px 4px rgba(255, 224, 138, 0.36);
+    }
+    100% {
+        transform: scale(1);
+        box-shadow: 0 0 0 0 rgba(255, 224, 138, 0);
+    }
+}
+
+@keyframes voiceEqBar {
+    0%, 100% { transform: scaleY(0.35); }
+    50% { transform: scaleY(calc(0.45 + var(--voice-level, 0.65) * 0.75)); }
+}
+
+.hud-voice-pill {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 9px 2px 7px;
+    border: 1px solid rgba(201, 176, 122, 0.34);
+    background: rgba(14, 21, 35, 0.82);
+    color: var(--house-accent);
+    font-size: 11px;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+    transition: border-color 0.22s ease, background-color 0.22s ease, box-shadow 0.22s ease, color 0.22s ease, transform 0.2s ease;
+    --voice-level: 0;
+}
+
+.hud-voice-pill.hidden {
+    display: none;
+}
+
+.hud-voice-ring {
+    position: absolute;
+    inset: -2px;
+    border: 1px solid currentColor;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.hud-voice-icon-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 15px;
+    height: 15px;
+    flex: none;
+}
+
+.hud-voice-svg {
+    width: 15px;
+    height: 15px;
+    display: block;
+}
+
+.hud-voice-svg .voice-slash {
+    display: none;
+}
+
+.hud-voice-pill.tier-0 {
+    color: #93d3ff;
+    border-color: rgba(126, 200, 255, 0.35);
+}
+
+.hud-voice-pill.tier-0 .voice-arc.arc-2 {
+    opacity: 0.16;
+}
+
+.hud-voice-pill.tier-1 {
+    color: #ead6a6;
+    border-color: rgba(212, 175, 55, 0.38);
+}
+
+.hud-voice-pill.tier-2 {
+    color: #ffdd7c;
+    border-color: rgba(255, 212, 102, 0.56);
+    background: rgba(38, 28, 12, 0.78);
+}
+
+.hud-voice-pill.tier-2 .voice-arc {
+    filter: drop-shadow(0 0 4px rgba(255, 214, 110, 0.7));
+}
+
+.hud-voice-eq {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 11px;
+    width: 11px;
+}
+
+.hud-voice-eq i {
+    display: block;
+    width: 2px;
+    height: 100%;
+    border-radius: 1px;
+    background: currentColor;
+    opacity: 0.32;
+    transform-origin: bottom center;
+    transform: scaleY(0.28);
+    transition: transform 0.08s linear, opacity 0.16s ease;
+}
+
+.hud-voice-pill.is-talking {
+    border-color: currentColor;
+    box-shadow: 0 0 14px rgba(235, 204, 128, 0.38), inset 0 0 10px rgba(255, 255, 255, 0.08);
+    background: rgba(24, 36, 56, 0.92);
+}
+
+.hud-voice-pill.is-talking.tier-0 {
+    box-shadow: 0 0 12px rgba(126, 212, 255, 0.42), inset 0 0 8px rgba(126, 212, 255, 0.12);
+}
+
+.hud-voice-pill.is-talking.tier-2 {
+    box-shadow: 0 0 18px rgba(255, 210, 96, 0.58), inset 0 0 12px rgba(255, 210, 96, 0.16);
+}
+
+.hud-voice-pill.is-talking .hud-voice-ring {
+    animation: voicePulseRing 1.15s cubic-bezier(0.2, 0.8, 0.3, 1) infinite;
+}
+
+.hud-voice-pill.is-talking .hud-voice-eq i {
+    opacity: 1;
+    animation: voiceEqBar 0.46s ease-in-out infinite;
+}
+
+.hud-voice-pill.is-talking .hud-voice-eq i:nth-child(2) {
+    animation-delay: 0.12s;
+}
+
+.hud-voice-pill.is-talking .hud-voice-eq i:nth-child(3) {
+    animation-delay: 0.24s;
+}
+
+.hud-voice-pill.is-switching {
+    animation: voiceTierSwitch 0.65s ease-out;
+}
+
+.hud-voice-pill.is-muted,
+.hud-voice-pill.no-mic {
+    color: #e69e9e;
+    border-color: rgba(224, 118, 118, 0.44);
+    background: rgba(34, 15, 19, 0.78);
+}
+
+.hud-voice-pill.is-muted .voice-arc,
+.hud-voice-pill.no-mic .voice-arc {
+    opacity: 0.12;
+}
+
+.hud-voice-pill.is-muted .voice-slash,
+.hud-voice-pill.no-mic .voice-slash {
+    display: block;
 }

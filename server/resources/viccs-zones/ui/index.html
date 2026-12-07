@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="pt-BR" data-house-theme="gryffindor">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ACCIO — Engenharia Espacial PolyZone (/poly)</title>
+    <link rel="stylesheet" href="fw://resources/viccs-ui/ui/tokens.css" />
+    <link rel="stylesheet" href="styles.css" />
+</head>
+<body data-layer="dashboard">
+    <!-- Camada Passiva: Canvas 2D de Projeção 3D -->
+    <canvas id="debug-canvas" class="debug-canvas hidden" aria-hidden="true"></canvas>
+
+    <!-- Camada Passiva: Banner Cinematográfico de Entrada -->
+    <div id="banner-overlay" class="banner-overlay hidden" aria-live="polite" aria-hidden="true">
+        <div id="banner-vignette" class="banner-vignette"></div>
+        <section id="banner-card" class="frame banner-card danger-safe">
+            <div class="banner-crest" id="banner-crest" aria-hidden="true">◆</div>
+            <p class="banner-badge" id="banner-badge">Zona Segura</p>
+            <h1 class="banner-title title-glint" id="banner-title"></h1>
+            <div id="banner-divider"></div>
+            <p class="banner-subtitle" id="banner-subtitle"></p>
+        </section>
+    </div>
+
+    <!-- Barra Compacta: Voo Noclip 3D sem UI atrapalhando -->
+    <div id="fly-hud-bar" class="frame draw-hud-bar hidden" role="region" aria-label="Modo Voo Noclip 3D">
+        <div class="draw-hud-info">
+            <span class="state-pill active">Voo Noclip 3D</span>
+            <strong id="fly-zone-name">Nova Zona</strong>
+            <span class="draw-count" id="fly-nodes-count">0 nodes</span>
+        </div>
+        <div class="draw-hud-keys">
+            <span class="key-hint"><kbd class="kbd-inline">WASD</kbd> Voar</span>
+            <span class="key-hint"><kbd class="kbd-inline">Espaço/Ctrl</kbd> Subir/Descer</span>
+            <span class="key-hint"><kbd class="kbd-inline">Shift/Alt</kbd> Rápido/Lento</span>
+            <span class="key-hint"><kbd class="kbd-inline">N</kbd> Nodes</span>
+            <span class="key-hint"><kbd class="kbd-inline">TAB/ESC</kbd> Voltar</span>
+        </div>
+        <button type="button" id="btn-fly-return" class="btn-primary btn-compact">Voltar ao Painel</button>
+    </div>
+
+    <!-- Barra Compacta: Modo Desenho ao Vivo -->
+    <div id="draw-hud-bar" class="frame draw-hud-bar hidden" role="region" aria-label="Modo Desenho ao Vivo">
+        <div class="draw-hud-info">
+            <span class="state-pill active">Desenho 3D Ativo</span>
+            <strong id="draw-zone-name">Nova Zona</strong>
+            <span class="draw-count" id="draw-vertex-count">0 vértices</span>
+        </div>
+        <div class="draw-hud-keys">
+            <span class="key-hint"><kbd class="kbd-inline">E</kbd> Marcar Mira</span>
+            <span class="key-hint"><kbd class="kbd-inline">P</kbd> Posição</span>
+            <span class="key-hint"><kbd class="kbd-inline">Z</kbd> Desfazer</span>
+            <span class="key-hint"><kbd class="kbd-inline">TAB</kbd> Voltar ao Painel</span>
+        </div>
+        <button type="button" id="btn-draw-return" class="btn-primary btn-compact">Voltar ao Painel</button>
+    </div>
+
+    <!-- Camada Interativa: Dashboard /poly -->
+    <div id="poly-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="poly-title">
+        <section id="poly-panel" class="frame poly-shell">
+            <header class="poly-header">
+                <div class="poly-identity">
+                    <div class="poly-seal" aria-hidden="true">◈</div>
+                    <div>
+                        <p class="eyebrow">Engenharia Espacial &amp; Procedural · VICCS Accio</p>
+                        <h1 id="poly-title" class="title poly-title">PolyZone Studio <span class="title-cmd">/poly</span></h1>
+                        <p id="poly-subtitle" class="poly-subtitle">Zonas Server-Authoritative, Spawners e Atmosfera</p>
+                    </div>
+                </div>
+                <div class="header-actions">
+                    <select id="sel-zone-picker" class="arcane-select zone-picker" aria-label="Selecionar zona"></select>
+                    <button type="button" id="btn-fly-mode-top" class="btn-secondary btn-compact" title="Voar pelo mapa em Noclip sem o painel cobrindo a área">✈ Voar (Noclip)</button>
+                    <button type="button" id="btn-new-zone" class="btn-secondary btn-compact">+ Nova Zona</button>
+                    <button type="button" id="btn-save-zone" class="btn-primary btn-compact">Salvar Zona</button>
+                    <button type="button" id="btn-close-dashboard" class="btn-secondary btn-close" aria-label="Fechar">
+                        <span>Fechar</span>
+                        <kbd class="kbd-inline">ESC</kbd>
+                    </button>
+                </div>
+            </header>
+
+            <div id="poly-divider"></div>
+
+            <nav id="poly-tabs" class="poly-tabs" role="tablist" aria-label="Abas do PolyZone">
+                <button type="button" class="tab-btn" role="tab" data-tab="geometry" aria-selected="true">1. Geometria</button>
+                <button type="button" class="tab-btn" role="tab" data-tab="banner" aria-selected="false">2. Banner &amp; Regras</button>
+                <button type="button" class="tab-btn" role="tab" data-tab="mobs" aria-selected="false">3. Mobs Hostis</button>
+                <button type="button" class="tab-btn" role="tab" data-tab="resources" aria-selected="false">4. Minérios &amp; Recursos</button>
+                <button type="button" class="tab-btn" role="tab" data-tab="zones" aria-selected="false">5. Zonas &amp; Teleporte</button>
+            </nav>
+
+            <div id="poly-feedback" class="feedback-bar hidden" role="status"></div>
+
+            <main class="poly-body">
+                <!-- ABA 1: GEOMETRIA & DELIMITAÇÃO -->
+                <section id="tab-geometry" class="tab-panel" role="tabpanel">
+                    <div class="two-col">
+                        <div class="panel-card">
+                            <div class="card-head">
+                                <h2>Identidade &amp; Tipo</h2>
+                                <label class="check-row">
+                                    <input type="checkbox" id="inp-zone-enabled" checked />
+                                    <span>Zona Ativa</span>
+                                </label>
+                            </div>
+                            <div class="form-grid">
+                                <label class="field-col">
+                                    <span>ID Técnico (zone_id)</span>
+                                    <input type="text" id="inp-zone-id" placeholder="ex: forbidden_forest_hollow" />
+                                </label>
+                                <label class="field-col">
+                                    <span>Nome Exibido</span>
+                                    <input type="text" id="inp-zone-label" placeholder="ex: Clareira das Acromântulas" />
+                                </label>
+                                <label class="field-col">
+                                    <span>Geometria</span>
+                                    <select id="inp-zone-type" class="arcane-select">
+                                        <option value="poly">Polígono Livre (PolyZone)</option>
+                                        <option value="box">Caixa Rotacionada (BoxZone)</option>
+                                        <option value="sphere">Esfera / Cilindro (SphereZone)</option>
+                                    </select>
+                                </label>
+                                <label class="field-col">
+                                    <span>Virtual World</span>
+                                    <input type="number" id="inp-zone-vw" value="0" min="0" step="1" />
+                                </label>
+                            </div>
+
+                            <div class="form-grid three-cols">
+                                <label class="field-col">
+                                    <span>Andar (floorId opcional)</span>
+                                    <div class="inline-input">
+                                        <input type="number" id="inp-zone-floor" placeholder="Qualquer" />
+                                        <button type="button" id="btn-read-floor" class="btn-secondary btn-mini">Ler</button>
+                                    </div>
+                                </label>
+                                <label class="field-col">
+                                    <span>minZ (cm)</span>
+                                    <input type="number" id="inp-zone-minz" value="-1800" step="50" />
+                                </label>
+                                <label class="field-col">
+                                    <span>maxZ (cm)</span>
+                                    <input type="number" id="inp-zone-maxz" value="400" step="50" />
+                                </label>
+                            </div>
+
+                            <div class="btn-row">
+                                <button type="button" id="btn-auto-z" class="btn-secondary btn-compact">Auto-ajustar ao Chão/Teto</button>
+                                <button type="button" id="btn-fly-mode" class="btn-primary btn-compact">✈ Voar / Noclip 3D</button>
+                                <label class="check-row">
+                                    <input type="checkbox" id="chk-debug-preview" />
+                                    <span>Preview 3D no Mundo</span>
+                                </label>
+                                <label class="check-row">
+                                    <input type="checkbox" id="chk-show-nodes" />
+                                    <span>Ver Nodes Procedurais (<span id="lbl-nodes-count">0</span>)</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Painel Dinâmico por Tipo -->
+                        <div class="panel-card">
+                            <div id="geo-poly-box">
+                                <div class="card-head">
+                                    <h2>Vértices do Polígono (<span id="lbl-poly-count">0</span>)</h2>
+                                    <div class="btn-row-tight">
+                                        <button type="button" id="btn-add-self-pt" class="btn-secondary btn-mini">+ Minha Posição</button>
+                                        <button type="button" id="btn-enter-draw" class="btn-primary btn-mini">Marcar Pontos no Mundo</button>
+                                    </div>
+                                </div>
+                                <div id="vertices-list" class="vertices-list"></div>
+                            </div>
+
+                            <div id="geo-box-box" class="hidden">
+                                <div class="card-head">
+                                    <h2>Dimensões da BoxZone</h2>
+                                    <button type="button" id="btn-center-self-box" class="btn-secondary btn-mini">Centralizar em Mim</button>
+                                </div>
+                                <div class="form-grid">
+                                    <label class="field-col"><span>Centro X</span><input type="number" id="inp-box-x" step="10" /></label>
+                                    <label class="field-col"><span>Centro Y</span><input type="number" id="inp-box-y" step="10" /></label>
+                                    <label class="field-col"><span>Comprimento (cm)</span><input type="number" id="inp-box-length" value="800" min="20" step="50" /></label>
+                                    <label class="field-col"><span>Largura (cm)</span><input type="number" id="inp-box-width" value="600" min="20" step="50" /></label>
+                                    <label class="field-col"><span>Rotação Heading (°)</span><input type="number" id="inp-box-heading" value="0" min="0" max="360" step="5" /></label>
+                                </div>
+                            </div>
+
+                            <div id="geo-sphere-box" class="hidden">
+                                <div class="card-head">
+                                    <h2>Dimensões da SphereZone</h2>
+                                    <button type="button" id="btn-center-self-sphere" class="btn-secondary btn-mini">Centralizar em Mim</button>
+                                </div>
+                                <div class="form-grid">
+                                    <label class="field-col"><span>Centro X</span><input type="number" id="inp-sphere-x" step="10" /></label>
+                                    <label class="field-col"><span>Centro Y</span><input type="number" id="inp-sphere-y" step="10" /></label>
+                                    <label class="field-col"><span>Centro Z</span><input type="number" id="inp-sphere-z" step="10" /></label>
+                                    <label class="field-col"><span>Raio (cm)</span><input type="number" id="inp-sphere-radius" value="600" min="20" step="50" /></label>
+                                </div>
+                                <label class="check-row" style="margin-top:10px;">
+                                    <input type="checkbox" id="inp-sphere-usez" checked />
+                                    <span>Esfera 3D completa (desmarque para usar cilindro minZ..maxZ)</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ABA 2: ATMOSFERA, BANNER & REGRAS -->
+                <section id="tab-banner" class="tab-panel hidden" role="tabpanel">
+                    <div class="two-col">
+                        <div class="panel-card">
+                            <div class="card-head">
+                                <h2>Banner Cinematográfico de Entrada</h2>
+                                <label class="check-row">
+                                    <input type="checkbox" id="inp-banner-enabled" checked />
+                                    <span>Ativo</span>
+                                </label>
+                            </div>
+                            <div class="form-grid">
+                                <label class="field-col">
+                                    <span>Título Principal</span>
+                                    <input type="text" id="inp-banner-title" placeholder="Floresta Proibida — Clareira" />
+                                </label>
+                                <label class="field-col">
+                                    <span>Subtítulo / Lore</span>
+                                    <input type="text" id="inp-banner-subtitle" placeholder="Território Sombrio • Nível 18+" />
+                                </label>
+                                <label class="field-col">
+                                    <span>Duração (ms)</span>
+                                    <input type="number" id="inp-banner-duration" value="4500" min="1500" max="15000" step="250" />
+                                </label>
+                                <label class="field-col">
+                                    <span>Preset de Som Wwise</span>
+                                    <select id="sel-banner-sound" class="arcane-select"></select>
+                                </label>
+                            </div>
+                            <label class="field-col" style="margin-top:8px;">
+                                <span>Sound Event Customizado (Wwise)</span>
+                                <input type="text" id="inp-banner-sound" placeholder="UI_Location_Discover_Danger" />
+                            </label>
+
+                            <p class="section-label">Nível de Perigo</p>
+                            <div id="danger-presets" class="danger-grid"></div>
+
+                            <div class="btn-row" style="margin-top:12px;">
+                                <button type="button" id="btn-test-banner" class="btn-primary btn-compact">Testar Banner na Tela</button>
+                            </div>
+                        </div>
+
+                        <div class="panel-card">
+                            <div class="card-head">
+                                <h2>Regras Autoritativas da Área</h2>
+                            </div>
+                            <div class="rules-toggles">
+                                <label class="check-row">
+                                    <input type="checkbox" id="inp-rule-pvp" checked />
+                                    <span>Permitir PvP (Duelos / Feitiços Hostis)</span>
+                                </label>
+                                <label class="check-row">
+                                    <input type="checkbox" id="inp-rule-broom" checked />
+                                    <span>Permitir Voo de Vassoura</span>
+                                </label>
+                            </div>
+                            <label class="field-col" style="margin-top:10px;">
+                                <span>Multiplicador de Regeneração de Mana (<strong id="lbl-mana-mult">1.0x</strong>)</span>
+                                <input type="range" id="inp-rule-mana" min="0" max="3" step="0.1" value="1.0" />
+                            </label>
+
+                            <p class="section-label">Categorias de Feitiços Bloqueadas</p>
+                            <div id="rule-spell-cats" class="chip-grid"></div>
+
+                            <p class="section-label">Casas Permitidas (vazio = todas)</p>
+                            <div id="rule-houses" class="chip-grid"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ABA 3: GERADOR PROCEDURAL DE MOBS -->
+                <section id="tab-mobs" class="tab-panel hidden" role="tabpanel">
+                    <div class="two-col-asymmetric">
+                        <div class="panel-card">
+                            <div class="card-head">
+                                <h2>Spawners Vinculados</h2>
+                                <button type="button" id="btn-add-mob" class="btn-primary btn-mini">+ Novo Spawner</button>
+                            </div>
+                            <div class="quick-preset-box">
+                                <select id="sel-mob-quick" class="arcane-select"></select>
+                            </div>
+                            <div id="mobs-list" class="item-list"></div>
+                        </div>
+
+                        <div class="panel-card" id="mob-editor-card">
+                            <div class="card-head">
+                                <h2>Configuração do Mob Hostil</h2>
+                                <button type="button" id="btn-del-mob" class="btn-secondary btn-mini">Remover</button>
+                            </div>
+                            <div id="mob-editor-empty" class="empty-note">Selecione uma entidade HL acima e clique em "+ Novo Spawner", ou selecione um item ao lado.</div>
+                            <div id="mob-editor-form" class="hidden">
+                                <div class="form-grid">
+                                    <label class="field-col"><span>ID do Spawner</span><input type="text" id="inp-mob-id" /></label>
+                                    <label class="field-col"><span>Nome Exibido</span><input type="text" id="inp-mob-name" /></label>
+                                    <label class="field-col">
+                                        <span>Entidade HL (hmp-npcs)</span>
+                                        <div class="inline-input">
+                                            <select id="sel-mob-archetype" class="arcane-select"></select>
+                                            <button type="button" id="btn-apply-mob-preset" class="btn-secondary btn-mini" title="Preencher ID, nome, status e loot desta entidade">Auto</button>
+                                        </div>
+                                    </label>
+                                    <label class="field-col">
+                                        <span>Arquétipo Custom / ID Ativo</span>
+                                        <input type="text" id="inp-mob-archetype" />
+                                    </label>
+                                </div>
+                                <div class="sliders-grid">
+                                    <label class="field-col">
+                                        <span>Nível: <strong id="lbl-mob-level">15</strong></span>
+                                        <input type="range" id="inp-mob-level" min="1" max="50" step="1" value="15" />
+                                    </label>
+                                    <label class="field-col">
+                                        <span>Escala Física: <strong id="lbl-mob-scale">1.0x</strong></span>
+                                        <input type="range" id="inp-mob-scale" min="0.5" max="2.5" step="0.05" value="1.0" />
+                                    </label>
+                                    <label class="field-col">
+                                        <span>Multiplicador Dano: <strong id="lbl-mob-dmg">1.0x</strong></span>
+                                        <input type="range" id="inp-mob-dmg" min="0.2" max="5.0" step="0.05" value="1.0" />
+                                    </label>
+                                    <label class="field-col">
+                                        <span>Velocidade: <strong id="lbl-mob-spd">1.0x</strong></span>
+                                        <input type="range" id="inp-mob-spd" min="0.4" max="2.5" step="0.05" value="1.0" />
+                                    </label>
+                                </div>
+                                <div class="form-grid three-cols">
+                                    <label class="field-col"><span>Vida Máxima</span><input type="number" id="inp-mob-hp" min="50" step="50" value="600" /></label>
+                                    <label class="field-col"><span>Máx. Simultâneo</span><input type="number" id="inp-mob-maxalive" min="1" max="25" value="3" /></label>
+                                    <label class="field-col"><span>Respawn (s)</span><input type="number" id="inp-mob-respawn" min="5" value="45" /></label>
+                                    <label class="field-col"><span>Raio Patrulha (cm)</span><input type="number" id="inp-mob-patrol" min="0" step="100" value="900" /></label>
+                                    <label class="field-col"><span>Raio Aggro (cm)</span><input type="number" id="inp-mob-aggro" min="100" step="100" value="1600" /></label>
+                                    <label class="field-col">
+                                        <span>Horário Ativo</span>
+                                        <select id="inp-mob-time" class="arcane-select">
+                                            <option value="any">Qualquer Hora</option>
+                                            <option value="day">Apenas Dia</option>
+                                            <option value="night">Apenas Noite</option>
+                                        </select>
+                                    </label>
+                                </div>
+                                <label class="field-col" style="margin-top:8px;">
+                                    <span>Loot Table (formato: itemId:chance:min:max por linha)</span>
+                                    <textarea id="inp-mob-loot" rows="3" placeholder="spider_fang:0.75:1:2"></textarea>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ABA 4: MINÉRIOS & RECURSOS PROCEDURAIS -->
+                <section id="tab-resources" class="tab-panel hidden" role="tabpanel">
+                    <div class="two-col-asymmetric">
+                        <div class="panel-card">
+                            <div class="card-head">
+                                <h2>Pools de Recursos</h2>
+                                <button type="button" id="btn-add-res" class="btn-primary btn-mini">+ Novo Pool</button>
+                            </div>
+                            <div class="quick-preset-box">
+                                <select id="sel-res-quick" class="arcane-select"></select>
+                            </div>
+                            <div id="resources-list" class="item-list"></div>
+                        </div>
+
+                        <div class="panel-card" id="res-editor-card">
+                            <div class="card-head">
+                                <h2>Configuração de Extração</h2>
+                                <button type="button" id="btn-del-res" class="btn-secondary btn-mini">Remover</button>
+                            </div>
+                            <div id="res-editor-empty" class="empty-note">Escolha um recurso HL acima e clique em "+ Novo Pool", ou selecione ao lado.</div>
+                            <div id="res-editor-form" class="hidden">
+                                <div class="form-grid">
+                                    <label class="field-col"><span>ID do Pool</span><input type="text" id="inp-res-id" /></label>
+                                    <label class="field-col"><span>Nome Exibido</span><input type="text" id="inp-res-label" /></label>
+                                    <label class="field-col"><span>Máx. Nós Ativos</span><input type="number" id="inp-res-max" min="1" max="30" value="5" /></label>
+                                    <label class="field-col"><span>Espaçamento Mín. (cm)</span><input type="number" id="inp-res-spacing" min="50" step="50" value="400" /></label>
+                                    <label class="field-col"><span>Regeneração (s)</span><input type="number" id="inp-res-respawn" min="5" value="120" /></label>
+                                    <label class="field-col"><span>Golpes / Cargas</span><input type="number" id="inp-res-hits" min="1" max="10" value="2" /></label>
+                                    <label class="field-col">
+                                        <span>Mecânica de Extração</span>
+                                        <select id="inp-res-method" class="arcane-select">
+                                            <option value="spell_or_interact">Feitiço ou Interagir (F)</option>
+                                            <option value="spell">Apenas Feitiço</option>
+                                            <option value="interact">Apenas Interagir (F)</option>
+                                        </select>
+                                    </label>
+                                    <label class="field-col">
+                                        <span>Feitiços Exigidos (vírgula)</span>
+                                        <input type="text" id="inp-res-spells" placeholder="diffindo, confringo, depulso" />
+                                    </label>
+                                </div>
+                                <div class="inline-preset-row">
+                                    <select id="sel-res-preset" class="arcane-select"></select>
+                                    <button type="button" id="btn-apply-res-preset" class="btn-secondary btn-mini">Aplicar Preset</button>
+                                    <button type="button" id="btn-add-res-variant" class="btn-secondary btn-mini">+ Variante</button>
+                                </div>
+                                <label class="field-col" style="margin-top:8px;">
+                                    <span>Variantes Ponderadas (peso | propAsset | itemId | min | max)</span>
+                                    <textarea id="inp-res-variants" rows="4" placeholder="70 | /Game/Environment/Props/Moonstone_Cluster_Small | moonstone | 2 | 4"></textarea>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ABA 5: LISTA DE ZONAS & TELEPORTE -->
+                <section id="tab-zones" class="tab-panel hidden" role="tabpanel">
+                    <div class="zones-toolbar">
+                        <input type="search" id="inp-zones-search" placeholder="Buscar por nome ou ID técnico..." />
+                        <select id="sel-zones-filter-danger" class="arcane-select">
+                            <option value="all">Todos os Perigos</option>
+                            <option value="safe">Santuário Seguro</option>
+                            <option value="caution">Cautela</option>
+                            <option value="dangerous">Perigo</option>
+                            <option value="lethal">Letal</option>
+                        </select>
+                        <button type="button" id="btn-zones-refresh" class="btn-secondary btn-compact">Atualizar</button>
+                    </div>
+                    <div id="zones-table-wrap" class="zones-table-wrap"></div>
+                </section>
+            </main>
+        </section>
+    </div>
+
+    <script src="fw://resources/viccs-ui/ui/ornaments.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
+

@@ -202,6 +202,7 @@ test('viccs-sorting auto-teleports unsorted player to FT_HW_GreatHall and opens 
             },
             config: {
                 ...defaultConfig,
+                featureToggles: { ...defaultConfig.featureToggles, autoStartOnOnboarding: true },
                 ceremonyLocation: { enabled: true, fastTravelId: 'FT_HW_GreatHall', timeoutMs: 2000, settleMs: 10 },
             },
             events: {
@@ -496,5 +497,71 @@ test('sorting handlers clean up sorting sessions on hmp:character:deleted and vi
 
     assert.deepEqual(deletedSessionIds, [12, 13]);
     handlers.stopAll();
+});
+
+test('1.62.1.0.0.5p defaultConfig nunca teleporta jogador sem casa para Hogwarts nem abre Chapeu Seletor no relog', async () => {
+    assert.equal(defaultConfig.featureToggles.autoStartOnOnboarding, false);
+
+    const { createHandlers } = require('../server/handlers');
+    const eventMap = new Map();
+    const fastTravels = [];
+    const clientEmits = [];
+
+    const player = {
+        id: 89,
+        nickname: 'SemCasaRelog',
+        connected: true,
+        position: { x: 399893.84, y: -486100.7, z: -84959.85 },
+        location: () => ({ areaId: 'Overland', x: 399893.84, y: -486100.7, z: -84959.85 }),
+        fastTravel: (dest) => { fastTravels.push(dest); return 1; },
+        emit: (ev, raw) => clientEmits.push({ ev, raw }),
+    };
+
+    const prevPlayerManager = global.PlayerManager;
+    global.PlayerManager = { getById: () => player, getAll: () => [player] };
+
+    try {
+        const handlers = createHandlers({
+            hmp: {
+                rateLimit: { create: () => ({ allow: () => true }) },
+                validation: { string: (v) => String(v) },
+            },
+            core: { characters: { active: () => ({ id: 602, name: 'Sem Casa' }) } },
+            houses: { membership: { get: async () => null, set: async () => true, clear: async () => true } },
+            viccsCore: {
+                audit: { record: async () => true },
+                ecosystem: { getApi: () => null },
+                safeImport: () => null,
+            },
+            viccsUi: { fade: async () => true, notify: () => {}, audioCue: () => {} },
+            database: {
+                getSession: async () => null,
+                saveSession: async (s) => s,
+                deleteSession: async () => {},
+            },
+            config: defaultConfig,
+            events: {
+                on: (ev, fn) => eventMap.set(ev, fn),
+                onClient: () => {},
+                emit: () => {},
+            },
+            logger: { info: () => {}, warn: () => {}, error: () => {} },
+        });
+
+        handlers.registerEvents();
+        await eventMap.get('viccs:characters:onboardingReady')({
+            playerId: 89,
+            characterId: 602,
+            house: null,
+            introCompleted: false,
+            deferSortingForQuests: false,
+        });
+
+        assert.deepEqual(fastTravels, [], 'nao deve puxar jogador sem casa para FT_HW_GreatHall no login');
+        assert.equal(clientEmits.some((e) => e.ev === 'viccs:sorting:state'), false, 'nao deve forcar UI do Chapeu Seletor no spawn');
+        handlers.stopAll();
+    } finally {
+        global.PlayerManager = prevPlayerManager;
+    }
 });
 

@@ -2,7 +2,7 @@
     "$description": "Override opcional do viccs-sorting. Copie para server/data/viccs-sorting.json para calibrar perguntas ou limiares sem alterar o codigo.",
     "featureToggles": {
         "announceVerdictToAll": true,
-        "autoStartOnOnboarding": true,
+        "autoStartOnOnboarding": false,
         "enablePlayerCommands": false
     },
     "rules": {

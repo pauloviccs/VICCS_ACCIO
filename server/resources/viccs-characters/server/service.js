@@ -377,10 +377,218 @@ function planHouseRobePatch({
     };
 }
 
+const GEAR_SLOTS = Object.freeze(['Outfit', 'Back', 'Head', 'Neck', 'Hand', 'Face']);
+
+function extractSlotItemEntry(slotVal) {
+    if (!slotVal) return { itemId: null, variation: null };
+    if (typeof slotVal === 'string') {
+        const clean = slotVal.trim();
+        return { itemId: clean || null, variation: null };
+    }
+    if (typeof slotVal === 'object') {
+        const clean = String(slotVal.itemId || slotVal.id || '').trim();
+        const variation = slotVal.variation ? String(slotVal.variation).trim() : null;
+        return { itemId: clean || null, variation: variation || null };
+    }
+    return { itemId: null, variation: null };
+}
+
+function inferGearSlotFromRow(row = {}) {
+    const holder = String(row.holder || '').trim();
+    const id = String(row.itemId || '').trim();
+    for (const slot of GEAR_SLOTS) {
+        if (holder && holder.toLowerCase().startsWith(slot.toLowerCase())) return slot;
+        if (id && id.toLowerCase().startsWith(`${slot.toLowerCase()}_`)) return slot;
+    }
+    return null;
+}
+
+/**
+ * Monta snapshot autoritativo de todos os slots de roupa equipados no personagem.
+ */
+function buildGearSnapshotFromState({ equipped = null, nativeRows = [] } = {}) {
+    const rows = Array.isArray(nativeRows) ? nativeRows : [];
+    const rowBySlotAndId = new Map();
+    const fallbackBySlot = {};
+    let hoodUp = false;
+
+    for (const row of rows) {
+        if (!row || typeof row !== 'object') continue;
+        const itemId = String(row.itemId || '').trim();
+        const slot = inferGearSlotFromRow(row);
+        if (!itemId || !slot) continue;
+        rowBySlotAndId.set(`${slot}:${itemId}`, row);
+        if (row.equipped === true && !fallbackBySlot[slot]) {
+            fallbackBySlot[slot] = {
+                itemId,
+                variation: row.variation ? String(row.variation).trim() : null,
+            };
+            if (slot === 'Back' && row.hoodUp === true) hoodUp = true;
+        }
+    }
+
+    const slots = {};
+    const variations = {};
+    const appearanceOverrides = {};
+    const hasEquippedObj = Boolean(equipped && typeof equipped === 'object');
+    const hasOwnedGearRows = rowBySlotAndId.size > 0;
+
+    for (const slot of GEAR_SLOTS) {
+        if (hasEquippedObj) {
+            const parsed = extractSlotItemEntry(equipped[slot]);
+            const matched = parsed.itemId ? rowBySlotAndId.get(`${slot}:${parsed.itemId}`) : null;
+            // Nunca persiste gear fantasma do pawn padrao (ex.: coat sem posse real no inventario)
+            const isOwnedOrUnverified = Boolean(parsed.itemId && (!hasOwnedGearRows || matched));
+            slots[slot] = isOwnedOrUnverified ? parsed.itemId : null;
+            if (isOwnedOrUnverified) {
+                const variation = parsed.variation || (matched?.variation ? String(matched.variation).trim() : null);
+                if (variation) variations[slot] = variation;
+                const appOverride = matched?.appearanceOverride ? String(matched.appearanceOverride).trim() : null;
+                if (appOverride) appearanceOverrides[slot] = appOverride;
+                if (slot === 'Back' && matched?.hoodUp === true) hoodUp = true;
+            }
+        } else {
+            const fb = fallbackBySlot[slot];
+            slots[slot] = fb?.itemId || null;
+            if (fb?.variation) variations[slot] = fb.variation;
+            if (fb?.itemId) {
+                const matchedFb = rowBySlotAndId.get(`${slot}:${fb.itemId}`);
+                if (matchedFb?.appearanceOverride) appearanceOverrides[slot] = String(matchedFb.appearanceOverride).trim();
+            }
+        }
+    }
+
+    return {
+        version: 1,
+        slots,
+        variations,
+        appearanceOverrides,
+        hoodUp,
+        hasExplicitState: hasEquippedObj || hasOwnedGearRows,
+        updatedAt: Date.now(),
+    };
+}
+
+function extractGhostGearSlotsFromLook(look) {
+    const slots = new Set();
+    const list = Array.isArray(look?.gear) ? look.gear : [];
+    for (const rawEntry of list) {
+        const clean = String(rawEntry || '').trim();
+        const match = /^(?:GA_)?(Outfit|Back|Head|Neck|Hand|Face)_/i.exec(clean);
+        if (match) {
+            const normalized = match[1].charAt(0).toUpperCase() + match[1].slice(1).toLowerCase();
+            slots.add(normalized);
+            continue;
+        }
+        if (/^(?:SK_|M_|F_)?(?:Overcoat|Coat|Cloak|Mantle|Robe)/i.test(clean)) {
+            slots.add('Back');
+        }
+    }
+    return slots;
+}
+
+/**
+ * Remove entradas fantasma de `look.gear` cujos slots estao vazios no snapshot/guarda-roupa salvo.
+ */
+function sanitizeLookGearWithSnapshot(look, snapshotSlots = null) {
+    if (!look || typeof look !== 'object' || !snapshotSlots || typeof snapshotSlots !== 'object') {
+        return { look, changed: false };
+    }
+    const rawGear = Array.isArray(look.gear) ? look.gear : null;
+    let changed = false;
+    let nextGear = rawGear;
+
+    if (rawGear) {
+        const filtered = [];
+        for (const entry of rawGear) {
+            const clean = String(entry || '').trim();
+            const match = /^(?:GA_)?(Outfit|Back|Head|Neck|Hand|Face)_/i.exec(clean);
+            if (match) {
+                const slotName = match[1].charAt(0).toUpperCase() + match[1].slice(1).toLowerCase();
+                if (!snapshotSlots[slotName]) {
+                    changed = true;
+                    continue;
+                }
+            } else if (/^(?:SK_|M_|F_)?(?:Overcoat|Coat|Cloak|Mantle|Robe)/i.test(clean) && !snapshotSlots.Back) {
+                changed = true;
+                continue;
+            }
+            filtered.push(entry);
+        }
+        nextGear = filtered;
+    }
+
+    const nextHoodUp = !snapshotSlots.Back && look.hoodUp ? false : look.hoodUp;
+    if (nextHoodUp !== look.hoodUp) changed = true;
+
+    if (!changed) return { look, changed: false };
+    return {
+        look: {
+            ...look,
+            ...(nextGear ? { gear: nextGear } : {}),
+            ...(nextHoodUp !== undefined ? { hoodUp: nextHoodUp } : {}),
+        },
+        changed: true,
+    };
+}
+
+/**
+ * Calcula patch exato para restaurar as roupas do logoff em cima de qualquer roupa padrao aplicada no spawn.
+ */
+function planGearRestorePatch({ savedSnapshot = null, currentEquipped = null, nativeRows = [], currentLook = null } = {}) {
+    const snap = savedSnapshot && typeof savedSnapshot === 'object' ? savedSnapshot : null;
+    if (!snap?.slots || typeof snap.slots !== 'object') {
+        return { hasSavedGear: false, diff: {}, shouldApply: false, hoodUp: false };
+    }
+
+    const rows = Array.isArray(nativeRows) ? nativeRows : [];
+    const ownedById = new Map();
+    for (const row of rows) {
+        const id = String(row?.itemId || '').trim();
+        if (id && !ownedById.has(id)) ownedById.set(id, row);
+    }
+
+    const hasAnyEquippedInSnap = GEAR_SLOTS.some((s) => Boolean(snap.slots[s]));
+    if (!hasAnyEquippedInSnap && !snap.hasExplicitState) {
+        return { hasSavedGear: false, diff: {}, shouldApply: false, hoodUp: false };
+    }
+
+    const curObj = currentEquipped && typeof currentEquipped === 'object' ? currentEquipped : null;
+    const lookGhostSlots = extractGhostGearSlotsFromLook(currentLook);
+    const diff = {};
+
+    for (const slot of GEAR_SLOTS) {
+        const targetId = snap.slots[slot] ? String(snap.slots[slot]).trim() : null;
+        const curParsed = curObj ? extractSlotItemEntry(curObj[slot]) : { itemId: null, variation: null };
+        if (targetId) {
+            // So aplica item que exista no inventario ou ja esteja disponivel
+            const ownedRow = ownedById.get(targetId);
+            if (!ownedRow && curParsed.itemId !== targetId) continue;
+            const targetVar = (snap.variations && snap.variations[slot]) || (ownedRow?.variation ? String(ownedRow.variation).trim() : null);
+            const targetApp = (snap.appearanceOverrides && snap.appearanceOverrides[slot]) || null;
+            if (!curObj || curParsed.itemId !== targetId || (targetVar && curParsed.variation !== targetVar)) {
+                diff[slot] = (targetVar || targetApp)
+                    ? { itemId: targetId, ...(targetVar ? { variation: targetVar } : {}), ...(targetApp ? { appearanceOverride: targetApp } : {}) }
+                    : targetId;
+            }
+        } else if ((curObj && curParsed.itemId) || lookGhostSlots.has(slot)) {
+            diff[slot] = null;
+        }
+    }
+
+    return {
+        hasSavedGear: true,
+        diff,
+        shouldApply: Object.keys(diff).length > 0,
+        hoodUp: Boolean(snap.slots.Back && snap.hoodUp),
+    };
+}
+
 module.exports = {
     BLOOD_LABELS,
     HOUSE_LABELS,
     DORMITORY_LABELS,
+    GEAR_SLOTS,
     resolveWandHandle,
     normalizeIngameWandModel,
     normalizeApplicationToProfile,
@@ -388,5 +596,9 @@ module.exports = {
     buildCreatorPrefillFromApplication,
     planCreatorBackdropMove,
     planHouseRobePatch,
+    buildGearSnapshotFromState,
+    extractGhostGearSlotsFromLook,
+    sanitizeLookGearWithSnapshot,
+    planGearRestorePatch,
 };
 

@@ -132,21 +132,65 @@ function evaluateNeedsWarnings(state, vitalsConfig = {}) {
 function tryConsumeMana(state, cost = 0) {
     if (!state) return { ok: false, reason: 'Estado mágico indisponível.' };
     const cleanCost = Math.max(0, Number(cost) || 0);
-    if (cleanCost <= 0) return { ok: true, state, spent: 0 };
+    if (cleanCost <= 0) {
+        return { ok: true, state, spent: 0, remaining: Number(state.mana), depleted: Number(state.mana) <= 0.01 };
+    }
     if (Number(state.mana) < cleanCost) {
         return {
             ok: false,
             reason: 'Mana insuficiente no momento.',
             needed: cleanCost,
             available: Number(state.mana),
+            remaining: Number(state.mana),
+            depleted: Number(state.mana) <= 0.01,
         };
     }
+    const nextMana = clampStat(state.mana - cleanCost, 0, state.manaMax);
     return {
         ok: true,
         spent: cleanCost,
+        remaining: nextMana,
+        depleted: nextMana <= 0.01,
         state: {
             ...state,
-            mana: clampStat(state.mana - cleanCost, 0, state.manaMax),
+            mana: nextMana,
+            updatedAt: Date.now(),
+        },
+    };
+}
+
+/**
+ * Drena mana continuamente (ex.: Lumos) até o limite disponível; sinaliza depleted quando zera.
+ */
+function tryDrainMana(state, amount = 0) {
+    if (!state) return { ok: false, reason: 'Estado mágico indisponível.', spent: 0, remaining: 0, depleted: true };
+    const cleanAmount = Math.max(0, Number(amount) || 0);
+    const current = Number(state.mana) || 0;
+    if (current <= 0.01) {
+        return {
+            ok: false,
+            reason: 'Mana esgotada.',
+            spent: 0,
+            remaining: 0,
+            depleted: true,
+            state: { ...state, mana: 0, updatedAt: Date.now() },
+        };
+    }
+    if (cleanAmount <= 0) {
+        return { ok: true, state, spent: 0, remaining: current, depleted: false };
+    }
+    const spent = Math.min(current, cleanAmount);
+    const nextMana = clampStat(current - spent, 0, state.manaMax);
+    const depleted = nextMana <= 0.01;
+    const finalMana = depleted ? 0 : nextMana;
+    return {
+        ok: !depleted || spent > 0,
+        spent: Math.round(spent * 100) / 100,
+        remaining: finalMana,
+        depleted,
+        state: {
+            ...state,
+            mana: finalMana,
             updatedAt: Date.now(),
         },
     };
@@ -161,6 +205,7 @@ function buildNeedsHudPayload(state, vitalsSnapshot = null, vitalsConfig = {}) {
         thirst: Math.round(state.thirst),
         thirstMax: Math.round(state.thirstMax),
         mana: Math.round(state.mana),
+        manaExact: Math.round(Number(state.mana) * 100) / 100,
         manaMax: Math.round(state.manaMax),
         health: vitalsSnapshot && Number.isFinite(Number(vitalsSnapshot.hp)) ? Number(vitalsSnapshot.hp) : null,
         maxHealth: vitalsSnapshot && Number.isFinite(Number(vitalsSnapshot.max)) ? Number(vitalsSnapshot.max) : null,
@@ -176,6 +221,7 @@ module.exports = {
     applyConsumableEffects,
     evaluateNeedsWarnings,
     tryConsumeMana,
+    tryDrainMana,
     buildNeedsHudPayload,
 };
 

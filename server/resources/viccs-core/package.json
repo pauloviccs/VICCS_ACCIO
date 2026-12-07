@@ -17,7 +17,9 @@
       "safeImport",
       "auth",
       "ecosystem",
-      "bridge"
+      "bridge",
+      "locations",
+      "roles"
     ],
     "resourceDependencies": [
       {

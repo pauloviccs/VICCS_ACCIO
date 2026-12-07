@@ -283,6 +283,7 @@ function evaluateEyeTarget(candidate, context = {}) {
         priority: Number(candidate.priority) || 0,
         actorName: candidate.actorName || null,
         levelObjectKey: candidate.levelObjectKey || null,
+        seatAction: candidate.seatAction || null,
     };
 }
 
@@ -429,6 +430,7 @@ function buildPlayerBookPayload({
     bookConfig = {},
     hudLayouts = [],
     activeHudSlotIndex = 0,
+    logoutConfig = {},
 } = {}) {
     const safeSnap = snapshot && typeof snapshot === 'object' ? snapshot : {};
     const char = safeSnap.character || {};
@@ -646,10 +648,10 @@ function buildPlayerBookPayload({
     const sysActions = [
         {
             id: 'open-hud-editor',
-            label: 'Configurar Posição da HUD',
+            label: 'Editar Posição & Visibilidade da HUD',
             kind: 'primary',
             action: 'open-hud-editor',
-            hint: 'Arraste os elementos da HUD na tela e salve em slots personalizados com nome.',
+            hint: 'Arraste ou oculte elementos individuais da HUD e salve em slots personalizados com nome.',
         },
     ];
     if (onb.needsLink) {
@@ -660,13 +662,16 @@ function buildPlayerBookPayload({
             serviceTarget: 'link',
         });
     }
-    sysActions.push({
-        id: 'open-native-settings',
-        label: 'Ativar Menu Nativo (F10)',
-        kind: 'secondary',
-        action: 'open-native-settings',
-        hint: 'Alterna o modo menu nativo padrão do jogo (ESC, I, M, G, T, Tab) até pressionar F10 novamente.',
-    });
+    if (logoutConfig?.enabled !== false) {
+        const secs = Math.max(3, Math.min(60, Math.trunc(Number(logoutConfig?.countdownSeconds) || 10)));
+        sysActions.push({
+            id: 'quit-game-ritual',
+            label: 'Sair e Fechar o Jogo',
+            kind: 'secondary',
+            action: 'start-logout-ritual',
+            hint: `Senta seu personagem no chão por ${secs}s com ritual arcano e fecha o jogo salvando seu estado.`,
+        });
+    }
 
     const normalizedSlots = Array.isArray(hudLayouts) ? hudLayouts : [];
     const activeHudSlot = normalizedSlots.find((s) => Number(s.slotIndex) === Number(activeHudSlotIndex) || s.isActive) || null;
@@ -677,12 +682,11 @@ function buildPlayerBookPayload({
         title: bookConfig?.pages?.system || 'Sistema & Controles',
         eyebrow: 'Orientação & Ajustes',
         badge: activeHudSlot ? activeHudSlot.slotName : (onb.needsLink ? 'Vínculo Pendente' : 'Sincronizado'),
-        statusText: 'Personalize o posicionamento da sua HUD por slots ou alterne para o modo nativo do jogo.',
+        statusText: 'Personalize o posicionamento da sua HUD por slots ou encerre sua sessão pelo Ritual de Saída.',
         stats: [
             { label: 'Olho Mágico (Mundo)', value: '[ALT] Observar alvos sem travar a câmera' },
             { label: 'Confirmar Alvo', value: '[F] Executar alvo disponível na mira' },
             { label: 'Livro do Jogador', value: '[ESC] Abrir ou fechar este tomo pessoal' },
-            { label: 'Configurações Nativas', value: '[F10] Alternar menus nativos padrão do jogo' },
             {
                 label: 'HUD Ativa',
                 value: activeHudSlot ? `Slot ${activeHudSlot.slotIndex}: ${activeHudSlot.slotName}` : 'Padrão ACCIO',
@@ -802,10 +806,49 @@ function buildHudConfigPayload(cfg = {}) {
         reduceMotion: Boolean(toggles.reduceMotion),
         pollIntervalMs: Math.max(120, Math.min(3000, Number(hud.pollIntervalMs) || 180)),
         minimapPollMs: Math.max(800, Math.min(10000, Number(hud.minimapPollMs) || 1800)),
+        minimapSpellSuppressMs: Math.max(0, Math.min(8000, Number(hud.minimapSpellSuppressMs) || 2800)),
+        useNativeMinimap: Boolean(hud.useNativeMinimap),
+        minimapStyle: ['illustrated', 'raw'].includes(String(hud.minimapStyle || '').toLowerCase())
+            ? String(hud.minimapStyle).toLowerCase()
+            : 'illustrated',
         minimapCaptureSpanCm: Math.max(1200, Math.min(20000, Number(hud.minimapCaptureSpanCm) || 5500)),
         minimapCaptureHeightCm,
         nativeGroupsToHide,
         nativeGroupsKeepVisible,
+    };
+}
+
+function buildLogoutConfigPayload(cfg = {}) {
+    const logout = cfg?.logout || {};
+    const secs = Number(logout.countdownSeconds);
+    const moveCm = Number(logout.moveCancelDistanceCm);
+    const fadeOutMs = Number(logout.fadeOutMs);
+    const hudFadeInMs = Number(logout.hudFadeInMs);
+    const standUpHoldMs = Number(logout.standUpHoldMs);
+    return {
+        enabled: cfg?.featureToggles?.enabled !== false && logout.enabled !== false,
+        countdownSeconds: Math.max(3, Math.min(60, Number.isFinite(secs) && secs > 0 ? Math.trunc(secs) : 10)),
+        closeGameOnComplete: logout.closeGameOnComplete !== false,
+        moveCancelDistanceCm: Math.max(10, Math.min(300, Number.isFinite(moveCm) && moveCm > 0 ? moveCm : 35)),
+        fadeOutMs: Math.max(200, Math.min(3000, Number.isFinite(fadeOutMs) && fadeOutMs > 0 ? fadeOutMs : 650)),
+        hudFadeInMs: Math.max(200, Math.min(3000, Number.isFinite(hudFadeInMs) && hudFadeInMs > 0 ? hudFadeInMs : 700)),
+        standUpHoldMs: Math.max(800, Math.min(6000, Number.isFinite(standUpHoldMs) && standUpHoldMs > 0 ? standUpHoldMs : 2200)),
+        vfxSpawnAsset: String(logout.vfxSpawnAsset || '/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE'),
+        vfxAuraAsset: String(logout.vfxAuraAsset || '/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies'),
+        vfxFinishAsset: String(logout.vfxFinishAsset || '/Game/VFX/Particles/Magic/Apparition/P_Disapparate.P_Disapparate'),
+        sfxStart: String(logout.sfxStart || 'UI_Menu_Open'),
+        sfxTick: String(logout.sfxTick || 'UI_Menu_Select'),
+        sfxCancel: String(logout.sfxCancel || 'UI_Menu_Close'),
+        sfxComplete: String(logout.sfxComplete || 'COM_38_Chest_Appearing_Stinger'),
+        sfxWake: String(logout.sfxWake || 'fgb_magic_item_pickup_Play'),
+        sitMaleEnterClip: String(logout.sitMaleEnterClip || '/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_RelaxOnFloor_Enter_ANM.HUM_STN_SIT_RelaxOnFloor_Enter_ANM'),
+        sitMaleLoopClip: String(logout.sitMaleLoopClip || '/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_RelaxOnFloor_Loop_ANM.HUM_STN_SIT_RelaxOnFloor_Loop_ANM'),
+        sitMaleExitClip: String(logout.sitMaleExitClip || '/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_RelaxOnFloor_Exit_ANM.HUM_STN_SIT_RelaxOnFloor_Exit_ANM'),
+        sitFemaleEnterClip: String(logout.sitFemaleEnterClip || '/Game/Animation/Human/Stations/Sitting/HUF_STN_SIT_RelaxOnFloor_Enter_ANM.HUF_STN_SIT_RelaxOnFloor_Enter_ANM'),
+        sitFemaleLoopClip: String(logout.sitFemaleLoopClip || '/Game/Animation/Human/Stations/Sitting/HUF_STN_SIT_RelaxOnFloor_Loop_ANM.HUF_STN_SIT_RelaxOnFloor_Loop_ANM'),
+        sitFemaleExitClip: String(logout.sitFemaleExitClip || '/Game/Animation/Human/Stations/Sitting/HUF_STN_SIT_RelaxOnFloor_Exit_ANM.HUF_STN_SIT_RelaxOnFloor_Exit_ANM'),
+        sitFallbackClip: String(logout.sitFallbackClip || '/Game/Animation/Human/Hu_Sit_RelaxOnFloor_ForFloo_anm.Hu_Sit_RelaxOnFloor_ForFloo_anm'),
+        standFallbackAbility: String(logout.standFallbackAbility || '/Game/Pawn/Student/Abilities/Reactions/ABL_Getup.ABL_Getup'),
     };
 }
 
@@ -831,16 +874,26 @@ function normalizeHudLayout(rawLayout = {}) {
             out[widget] = null;
             continue;
         }
-        const leftPct = Number(entry.leftPct);
-        const topPct = Number(entry.topPct);
-        if (!Number.isFinite(leftPct) || !Number.isFinite(topPct)) {
+        const hidden = Boolean(entry.hidden);
+        const rawLeft = entry.leftPct;
+        const rawTop = entry.topPct;
+        const hasCoords = rawLeft !== null && rawLeft !== undefined && rawLeft !== ''
+            && rawTop !== null && rawTop !== undefined && rawTop !== ''
+            && Number.isFinite(Number(rawLeft)) && Number.isFinite(Number(rawTop));
+
+        if (!hasCoords && !hidden) {
             out[widget] = null;
             continue;
         }
-        out[widget] = {
-            leftPct: Math.round(Math.max(0, Math.min(92, leftPct)) * 100) / 100,
-            topPct: Math.round(Math.max(0, Math.min(92, topPct)) * 100) / 100,
-        };
+        const item = {};
+        if (hasCoords) {
+            item.leftPct = Math.round(Math.max(0, Math.min(92, Number(rawLeft))) * 100) / 100;
+            item.topPct = Math.round(Math.max(0, Math.min(92, Number(rawTop))) * 100) / 100;
+        }
+        if (hidden) {
+            item.hidden = true;
+        }
+        out[widget] = item;
     }
     return out;
 }
@@ -876,6 +929,7 @@ module.exports = {
     buildPlayerBookPayload,
     buildHudPayload,
     buildHudConfigPayload,
+    buildLogoutConfigPayload,
     HUD_LAYOUT_MAX_SLOTS,
     HUD_LAYOUT_WIDGETS,
     normalizeHudSlotName,

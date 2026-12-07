@@ -287,11 +287,35 @@ html, body {
     min-height: 44px;
     padding: 0 14px;
     border: 1px solid var(--hair);
-    background: rgba(9, 14, 23, 0.9);
+    background-color: #0b101b;
     color: var(--color-ink);
+    color-scheme: dark;
     font-family: var(--font-sans);
     font-size: 14px;
     outline: none;
+}
+
+.arcane-select option,
+.arcane-select optgroup {
+    background-color: #0b101b;
+    color: #ece7da;
+}
+
+.arcane-select optgroup {
+    color: #c9b07a;
+    font-weight: 700;
+}
+
+.arcane-select option:checked,
+.arcane-select option:hover {
+    background-color: #1a2438;
+    color: #ead6a6;
+}
+
+.admin-shell .viccs-select-trigger {
+    min-height: 44px;
+    padding: 0 14px;
+    font-size: 14px;
 }
 
 .arcane-input:focus,
@@ -332,6 +356,54 @@ html, body {
     font-family: var(--font-display);
     font-size: 16px;
     color: var(--color-ink);
+}
+
+.player-name-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.role-pill {
+    font-size: 10px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.role-pill.role-super_admin {
+    background: rgba(139, 92, 246, 0.2);
+    border-color: rgba(167, 139, 250, 0.55);
+    color: #e9d5ff;
+}
+
+.role-pill.role-admin {
+    background: rgba(212, 175, 55, 0.2);
+    border-color: rgba(235, 204, 128, 0.6);
+    color: #ffe8ad;
+}
+
+.role-pill.role-mod {
+    background: rgba(59, 130, 246, 0.18);
+    border-color: rgba(96, 165, 250, 0.52);
+    color: #bfdbfe;
+}
+
+.role-assign-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.role-select {
+    min-width: 142px;
+    flex: 0 0 auto;
+    min-height: 44px;
+    font-size: 12.5px;
+    padding: 0 10px;
 }
 
 .player-meta {
@@ -705,6 +777,232 @@ html, body {
     display: flex;
     align-items: center;
     gap: 6px;
+    flex-wrap: wrap;
+}
+
+/* ── MODAL DE FEITIÇOS DO ADMINISTRADOR ── */
+.spells-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 22px;
+    background: rgba(5, 8, 15, 0.78);
+    backdrop-filter: blur(6px);
+}
+
+.spells-modal-backdrop.hidden {
+    display: none !important;
+}
+
+.spells-modal {
+    position: relative;
+    width: min(1040px, 95vw);
+    max-height: 86vh;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 18px 20px;
+    background: linear-gradient(160deg, rgba(10, 15, 25, 0.98) 0%, rgba(15, 22, 37, 0.96) 100%);
+    border: 1px solid var(--house-border-strong);
+    box-shadow: 0 24px 68px rgba(0, 0, 0, 0.88), 0 0 36px rgba(201, 176, 122, 0.16);
+}
+
+.spells-modal-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--hair-soft);
+}
+
+.spells-modal-title {
+    font-size: 20px;
+    margin-top: 2px;
+}
+
+.spells-modal-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.spells-target-select {
+    min-width: 230px;
+    max-width: 300px;
+    flex: 0 0 auto;
+}
+
+.spells-modal-toolbar {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+
+.spells-filter-chips {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.spell-filter-chip {
+    min-height: 36px;
+    padding: 0 12px;
+    font-size: 12px;
+}
+
+.spells-modal-grid {
+    flex: 1;
+    min-height: 220px;
+    overflow-y: auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 12px;
+    padding: 4px 6px 4px 2px;
+}
+
+.spells-modal-grid::-webkit-scrollbar {
+    width: 8px;
+}
+
+.spells-modal-grid::-webkit-scrollbar-track {
+    background: rgba(9, 14, 23, 0.72);
+    border: 1px solid var(--hair-soft);
+}
+
+.spells-modal-grid::-webkit-scrollbar-thumb {
+    background: rgba(201, 176, 122, 0.42);
+    border-radius: 2px;
+}
+
+.spell-admin-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 13px 14px;
+    background: rgba(13, 21, 36, 0.94);
+    border: 1px solid var(--hair);
+    transition: border-color 0.2s var(--ease-arcane), box-shadow 0.2s var(--ease-arcane), transform 0.15s ease;
+}
+
+.spell-admin-card:hover {
+    border-color: var(--house-border);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+}
+
+.spell-admin-card.is-learned {
+    border-color: rgba(132, 230, 154, 0.46);
+    background: linear-gradient(155deg, rgba(16, 32, 34, 0.95) 0%, rgba(12, 20, 34, 0.94) 100%);
+}
+
+.spell-admin-head {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+}
+
+.spell-admin-icon-box {
+    width: 44px;
+    height: 44px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    background: radial-gradient(circle at 50% 35%, rgba(28, 39, 61, 0.95), rgba(8, 12, 21, 0.96));
+    border: 1px solid var(--house-border);
+    overflow: hidden;
+}
+
+.spell-admin-icon {
+    width: 34px;
+    height: 34px;
+    object-fit: contain;
+}
+
+.spell-admin-icon.hidden,
+.spell-admin-glyph.hidden {
+    display: none;
+}
+
+.spell-admin-glyph {
+    font-family: var(--font-display);
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--house-accent-bright);
+    letter-spacing: 0.06em;
+}
+
+.spell-admin-titles {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.spell-admin-name {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--color-ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.spell-admin-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--color-muted);
+}
+
+.spell-admin-desc {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.42;
+    color: #c8d0df;
+    flex: 1;
+}
+
+.spell-admin-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--hair-soft);
+}
+
+.spell-admin-stats {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--house-accent);
+}
+
+.spell-admin-btn {
+    min-height: 38px;
+    padding: 0 14px;
+    white-space: nowrap;
+}
+
+.spells-modal-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-top: 8px;
+    border-top: 1px solid var(--hair-soft);
+}
     flex-wrap: wrap;
     justify-content: flex-end;
 }

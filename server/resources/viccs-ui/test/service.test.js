@@ -18,6 +18,9 @@ const {
     selectMagicEyeTarget,
     buildPlayerBookPayload,
     buildHudPayload,
+    buildHudConfigPayload,
+    buildLogoutConfigPayload,
+    normalizeHudLayout,
     normalizeEquipmentRequest,
 } = require('../server/service');
 
@@ -541,12 +544,19 @@ test('viccs-ui F10 native menu toggle works even with controls held, frees escap
     const code = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
     vm.runInNewContext(code, sandbox, { filename: 'viccs-ui/client/main.js' });
 
-    // Inicia suprimindo o pause nativo com escape registrado
+    // Inicia suprimindo o pause nativo com escape registrado e F10 bloqueado para jogadores comuns
     assert.equal(pauseEnabled, false);
     assert.ok(activeShortcuts.has('player-book-open'));
+    const f10Blocked = activeShortcuts.get('native-settings-bypass');
+    assert.ok(f10Blocked);
+    assert.equal(f10Blocked.when(), false, 'jogador comum nao pode usar F10 para abrir menu nativo');
+    clientListeners.get('viccs:ui:nativeMenu:toggle')?.('{}');
+    assert.equal(pauseEnabled, false, 'viccs:ui:nativeMenu:toggle deve ser ignorado sem permissao Staff');
+
+    // Autoriza Staff via permissao do viccs-admin -> agora F10 funciona mesmo com controlsHeld
+    clientListeners.get('viccs:admin:permissions')?.(JSON.stringify({ allowed: true }));
     const f10 = activeShortcuts.get('native-settings-bypass');
     assert.ok(f10);
-    // Mesmo com outro modal segurando Hmp.input.controls (ex: Inventário/Ficha/Admin), F10 precisa estar elegível
     assert.equal(f10.when(), true);
 
     // Ativa Modo Menu Nativo via F10
@@ -1465,7 +1475,8 @@ test('1.62.1.0.0.5i Item HL icons, HUD action icons, brighter minimap, Map M HUD
     assert.ok(hudHtml.includes('hud-editor-bar'));
 
     const hudCss = fs.readFileSync(path.join(__dirname, '../ui/hud/styles.css'), 'utf8');
-    assert.match(hudCss, /brightness\(1\.4[0-9]\)/);
+    assert.ok(hudCss.includes('.hud-minimap-art'), 'HUD CSS deve conter camada ilustrada .hud-minimap-art');
+    assert.equal(hudCss.includes('saturate(1.08)'), false, 'Minimapa nao deve usar filtro super saturado antigo');
 
     // 3. Verificar persistencia em DB (e fallback) de slots de HUD personalizada e aba Sistema no Livro
     const db = createDatabase({ mysql: null });
@@ -1857,6 +1868,1863 @@ test('1.62.1.0.0.5k salvar editor de HUD remove focusView(false), solta controle
     assert.ok(focusCalls.some((c) => c.id === 12 && c.focus === false), 'Web.focusView(hudView, false) deve ser chamado ao fechar/salvar');
     assert.ok(restoredInput >= 1);
 });
+
+test('buildHudConfigPayload propaga minimapSpellSuppressMs e useNativeMinimap com seguranca', () => {
+    const defaults = buildHudConfigPayload({});
+    assert.equal(defaults.minimapSpellSuppressMs, 2800);
+    assert.equal(defaults.useNativeMinimap, false);
+
+    const custom = buildHudConfigPayload({
+        featureToggles: { enabled: true, hudEnabled: true },
+        hud: {
+            minimapSpellSuppressMs: 4200,
+            useNativeMinimap: true,
+            minimapCaptureHeightCm: 1800,
+        },
+    });
+    assert.equal(custom.minimapSpellSuppressMs, 4200);
+    assert.equal(custom.useNativeMinimap, true);
+    assert.equal(custom.minimapCaptureHeightCm, 1800);
+});
+
+test('viccs-ui client suprime capturas de minimapa durante feiticos e preserva lastCleanMinimapUri no HUD', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+
+    const clientSrc = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+    const clientEvents = new Map();
+    const mapCaptureCalls = [];
+    const hudEmits = [];
+    const showGroupCalls = [];
+
+    const sandbox = {
+        console,
+        Date,
+        Math,
+        JSON,
+        Number,
+        String,
+        Boolean,
+        Array,
+        Object,
+        Map,
+        Set,
+        Promise,
+        setTimeout: () => 0,
+        clearTimeout: () => {},
+        setInterval: () => 1,
+        clearInterval: () => {},
+        Imports: {
+            get: () => ({
+                logger: { create: () => ({ info: () => {}, warn: () => {}, debug: () => {} }) },
+                input: {
+                    controls: {
+                        acquire: () => ({ release: () => {} }),
+                        held: () => false,
+                    },
+                    shortcuts: {
+                        register: () => () => {},
+                    },
+                },
+            }),
+        },
+        Events: {
+            on: (ev, fn) => clientEvents.set(ev, fn),
+            emit: () => {},
+            emitServer: () => {},
+        },
+        Web: {
+            createView: () => 12,
+            on: (id, ev, fn) => {
+                if (ev === 'ready') fn();
+            },
+            emit: (id, ev, payload) => hudEmits.push({ id, ev, payload }),
+            showView: () => {},
+            hideView: () => {},
+            focusView: () => {},
+            destroyView: () => {},
+        },
+        Hud: {
+            hideGroup: () => {},
+            showGroup: (g) => showGroupCalls.push(g),
+        },
+        Game: { _menuPagesState: () => ({}), _mapState: () => ({}) },
+        Camera: { capture: () => ({ rotation: { yaw: 0 } }) },
+        MapCapture: {
+            capture: (opts) => mapCaptureCalls.push(opts),
+        },
+        LocalPlayer: { restorePlayerInput: () => {} },
+    };
+
+    vm.runInNewContext(clientSrc, sandbox, { filename: 'viccs-ui/client/main.js' });
+
+    // Verifica guarda anti-clarão de feitiço durante localSpellCast
+    clientEvents.get('viccs:ui:hud:config')?.(JSON.stringify({
+        enabled: true,
+        hideNativeHudGroups: true,
+        minimapSpellSuppressMs: 3000,
+        useNativeMinimap: false,
+    }));
+    clientEvents.get('localSpellCast')?.('Lumos');
+    clientEvents.get('mapCaptured')?.('data:image/jpeg;base64,SPELL_GLOW_FRAME');
+    assert.equal(mapCaptureCalls.length, 0, 'MapCapture.capture nao deve rodar durante janela de supressao');
+    assert.equal(
+        hudEmits.some((e) => e.ev === 'hud:minimap' && String(e.payload).includes('SPELL_GLOW_FRAME')),
+        false,
+        'mapCaptured disparado durante feitico deve ser descartado',
+    );
+
+    // Verifica modo opcional useNativeMinimap
+    clientEvents.get('viccs:ui:hud:config')?.(JSON.stringify({
+        enabled: true,
+        hideNativeHudGroups: true,
+        useNativeMinimap: true,
+        nativeGroupsToHide: ['*'],
+        nativeGroupsKeepVisible: [],
+    }));
+    assert.ok(showGroupCalls.includes('minimap'), 'useNativeMinimap=true deve manter grupo nativo minimap visivel');
+
+    const hudAppSrc = fs.readFileSync(path.join(__dirname, '../ui/hud/app.js'), 'utf8');
+    assert.ok(hudAppSrc.includes('lastCleanMinimapUri'));
+    assert.ok(hudAppSrc.includes('validateAndApplyMinimapImage'));
+    assert.ok(hudAppSrc.includes('useNativeMinimap'));
+});
+
+test('normalizeHudLayout preserves hidden widgets with or without coords and HUD editor exposes visibility controls', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+
+    const normalized = normalizeHudLayout({
+        compass: { hidden: true },
+        quests: { leftPct: 72, topPct: 18, hidden: true },
+        vitals: { leftPct: 4, topPct: 80 },
+        spells: {},
+    });
+
+    assert.deepEqual(normalized.compass, { hidden: true });
+    assert.deepEqual(normalized.quests, { leftPct: 72, topPct: 18, hidden: true });
+    assert.deepEqual(normalized.vitals, { leftPct: 4, topPct: 80 });
+    assert.equal(normalized.spells, null);
+
+    const hudHtml = fs.readFileSync(path.join(__dirname, '../ui/hud/index.html'), 'utf8');
+    const hudCss = fs.readFileSync(path.join(__dirname, '../ui/hud/styles.css'), 'utf8');
+    const hudApp = fs.readFileSync(path.join(__dirname, '../ui/hud/app.js'), 'utf8');
+    assert.ok(hudHtml.includes('id="hud-ed-vis-list"'));
+    assert.ok(hudCss.includes('.hud-widget-hidden'));
+    assert.ok(hudCss.includes('.hud-fade-reveal'));
+    assert.ok(hudApp.includes('hud-widget-vis-btn'));
+    assert.ok(hudApp.includes('viccs:ui:hud:fadeIn'));
+
+    const invHtml = fs.readFileSync(path.join(__dirname, '../../hmp-inventory/dist/index.html'), 'utf8');
+    assert.equal(/\bender\s*\(\s*\)/.test(invHtml), false, 'typo ender() deve estar corrigido em hmp-inventory');
+    assert.ok(/\brender\s*\(\s*\)/.test(invHtml));
+});
+
+test('buildLogoutConfigPayload, Sistema quit-game-ritual button, and client sit/cancel/wake-up lifecycle behave cohesively', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+
+    const defaultCfg = require('../config/default.json');
+    const logoutCfg = buildLogoutConfigPayload(defaultCfg);
+    assert.equal(logoutCfg.enabled, true);
+    assert.equal(logoutCfg.countdownSeconds, 10);
+    assert.equal(logoutCfg.closeGameOnComplete, true);
+    assert.equal(logoutCfg.moveCancelDistanceCm, 35);
+
+    const clamped = buildLogoutConfigPayload({ logout: { countdownSeconds: 999, moveCancelDistanceCm: 1 } });
+    assert.equal(clamped.countdownSeconds, 60);
+    assert.equal(clamped.moveCancelDistanceCm, 10);
+
+    const bookPayload = buildPlayerBookPayload({
+        character: { id: 1, name: 'Teste', house: 'ravenclaw', year: 1, spells: [] },
+        logoutConfig: logoutCfg,
+    });
+    const sysPage = bookPayload.pages.find((p) => p.id === 'system');
+    assert.ok(sysPage, 'pagina system deve existir');
+    assert.ok(sysPage.actions.some((n) => n.id === 'quit-game-ritual' && n.action === 'start-logout-ritual'));
+
+    const disabledBook = buildPlayerBookPayload({
+        character: { id: 1, name: 'Teste', house: 'ravenclaw', year: 1, spells: [] },
+        logoutConfig: { enabled: false },
+    });
+    const disabledSys = disabledBook.pages.find((p) => p.id === 'system');
+    assert.equal(disabledSys.actions.some((n) => n.id === 'quit-game-ritual'), false);
+
+    // Teste VM do ciclo de sentar -> cancelar ao mover -> despertar e fadeIn
+    const clientSrc = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+    const clientEvents = new Map();
+    const serverEmits = [];
+    const webEmits = [];
+    const playClips = [];
+    const playSounds = [];
+    const spawnedFx = [];
+    const hideViews = [];
+    const showViews = [];
+    const hideGroups = [];
+    let currentPos = { x: 100, y: 200, z: 300 };
+    const timers = [];
+
+    const sandbox = {
+        Object,
+        Array,
+        Map,
+        Set,
+        Promise,
+        Math,
+        Number,
+        String,
+        Boolean,
+        Date,
+        setTimeout: (fn, ms) => {
+            const id = timers.length + 1;
+            timers.push({ id, fn, ms, cleared: false });
+            return id;
+        },
+        clearTimeout: (id) => {
+            const t = timers.find((x) => x.id === id);
+            if (t) t.cleared = true;
+        },
+        setInterval: (fn, ms) => {
+            const id = timers.length + 1;
+            timers.push({ id, fn, ms, cleared: false, interval: true });
+            return id;
+        },
+        clearInterval: (id) => {
+            const t = timers.find((x) => x.id === id);
+            if (t) t.cleared = true;
+        },
+        Imports: {
+            get: () => ({
+                logger: { create: () => ({ info: () => {}, warn: () => {}, debug: () => {} }) },
+                input: {
+                    controls: {
+                        acquire: () => ({ release: () => {} }),
+                        held: () => false,
+                    },
+                    shortcuts: {
+                        register: () => () => {},
+                    },
+                },
+            }),
+        },
+        Events: {
+            on: (ev, fn) => clientEvents.set(ev, fn),
+            emit: () => {},
+            emitServer: (ev, payload) => serverEmits.push({ ev, payload }),
+        },
+        Web: {
+            createView: (_url) => 10 + showViews.length,
+            on: (id, ev, fn) => {
+                if (ev === 'ready') fn();
+            },
+            emit: (id, ev, payload) => webEmits.push({ id, ev, payload }),
+            showView: (id) => showViews.push(id),
+            hideView: (id) => hideViews.push(id),
+            focusView: () => {},
+            destroyView: () => {},
+        },
+        Hud: {
+            hideGroup: (g) => hideGroups.push(g),
+            showGroup: () => {},
+            groups: () => ['minimap', 'status'],
+        },
+        Game: { _menuPagesState: () => ({}), _mapState: () => ({}), _settingsMenuSend: () => {} },
+        Camera: { capture: () => ({ rotation: { yaw: 0 } }) },
+        MapCapture: { capture: () => false },
+        Audio: { playSound: (name) => playSounds.push(name), stopSound: () => {} },
+        Fx: { spawn: (asset, pos, opts) => { spawnedFx.push({ asset, pos, opts }); return 71; }, destroy: () => {} },
+        LocalPlayer: {
+            getPosition: () => ({ ...currentPos }),
+            playClip: (clip, opts) => { playClips.push({ clip, opts }); return true; },
+            stopEmote: () => {},
+            restorePlayerInput: () => {},
+        },
+    };
+
+    vm.runInNewContext(clientSrc, sandbox, { filename: 'viccs-ui/client/main.js' });
+
+    // Inicia configuracao da HUD + estado do personagem + inicia ritual de saida
+    clientEvents.get('viccs:ui:hud:config')?.(JSON.stringify({
+        enabled: true,
+        hideNativeHudGroups: true,
+    }));
+    clientEvents.get('viccs:ui:hud:meta')?.(JSON.stringify({
+        hasCharacter: true,
+        house: 'ravenclaw',
+        name: 'Teste',
+    }));
+    clientEvents.get('viccs:ui:logout:start')?.(JSON.stringify({
+        ...logoutCfg,
+        house: 'ravenclaw',
+        gender: 'male',
+    }));
+
+    assert.ok(playClips.some((c) => c.clip.includes('HUM_STN_SIT_RelaxOnFloor_Enter_ANM')), 'deve tocar animacao de sentar no chao');
+    assert.ok(playSounds.includes(logoutCfg.sfxStart), 'deve tocar SFX inicial ao abrir o timer');
+    assert.ok(spawnedFx.some((f) => f.asset === logoutCfg.vfxSpawnAsset), 'deve spawnar VFX magico de inicio');
+    assert.ok(webEmits.some((e) => e.ev === 'viccs:ui:logout:state' && e.payload?.visible === true), 'deve abrir overlay CEF do countdown');
+
+    // Simula jogador andando além de moveCancelDistanceCm e dispara timer de checagem (65ms)
+    currentPos = { x: 250, y: 200, z: 300 };
+    const activeIntervals = timers.filter((t) => !t.cleared && t.interval && t.ms === 65);
+    for (const t of activeIntervals) t.fn();
+
+    assert.ok(playSounds.includes(logoutCfg.sfxCancel), 'mover durante o timer deve cancelar e tocar SFX de cancelamento');
+    assert.ok(webEmits.some((e) => e.ev === 'viccs:ui:logout:state' && e.payload?.status === 'cancelling'), 'mover deve sinalizar cancelamento no overlay');
+
+    // Simula relog despertando sentado com HUD oculta -> levantar -> HUD fadeIn
+    clientEvents.get('viccs:ui:logout:wake')?.(JSON.stringify({
+        ...logoutCfg,
+        house: 'ravenclaw',
+        gender: 'female',
+    }));
+    // Executa timers do wake (1500ms + 700ms + 2900ms)
+    for (let pass = 0; pass < 3; pass++) {
+        for (const t of [...timers]) {
+            if (!t.cleared && !t.interval && (t.ms === 1500 || t.ms === 700 || t.ms === 2900)) {
+                t.cleared = true;
+                t.fn();
+            }
+        }
+    }
+
+    assert.ok(playClips.some((c) => c.clip.includes('HUF_STN_SIT_RelaxOnFloor_Loop_ANM')), 'ao relogar deve iniciar sentado no chao');
+    assert.ok(playClips.some((c) => c.clip.includes('HUF_STN_SIT_RelaxOnFloor_Exit_ANM')), 'deve tocar animacao de levantar');
+    assert.ok(playSounds.includes(logoutCfg.sfxWake), 'deve tocar SFX ao despertar');
+    assert.ok(webEmits.some((e) => e.ev === 'viccs:ui:hud:fadeIn'), 'deve emitir fadeIn da HUD apos levantar');
+});
+
+test('1.62.1.0.0.5q HUD renderiza animacoes de dreno de mana, aura ativa, cooldown radial e burst pronto', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+
+    const hudApp = fs.readFileSync(path.join(__dirname, '../ui/hud/app.js'), 'utf8');
+    const hudCss = fs.readFileSync(path.join(__dirname, '../ui/hud/styles.css'), 'utf8');
+
+    // Verifica presença das classes e keyframes mágicos no CSS
+    assert.ok(hudCss.includes('.hud-stat-row.draining'));
+    assert.ok(hudCss.includes('.hud-spell-slot.active'));
+    assert.ok(hudCss.includes('.hud-spell-active-aura'));
+    assert.ok(hudCss.includes('.hud-spell-cd-sweep') && hudCss.includes('conic-gradient'));
+    assert.ok(hudCss.includes('.hud-spell-cd-bar'));
+    assert.ok(hudCss.includes('.hud-spell-slot.no-mana'));
+    assert.ok(hudCss.includes('.hud-spell-slot.cd-ready-burst'));
+
+    function makeEl(tag = 'div') {
+        const classes = new Set();
+        const children = [];
+        const listeners = new Map();
+        const styleObj = {
+            width: '', left: '', top: '', right: '', bottom: '', transform: '', filter: '',
+            setProperty(k, v) { this[k] = v; },
+        };
+        return {
+            tagName: tag.toUpperCase(),
+            dataset: {},
+            style: styleObj,
+            textContent: '',
+            value: '',
+            src: '',
+            alt: '',
+            children,
+            get childElementCount() { return children.length; },
+            classList: {
+                add: (...c) => c.forEach((x) => classes.add(x)),
+                remove: (...c) => c.forEach((x) => classes.delete(x)),
+                toggle: (c, force) => (force === undefined ? (classes.has(c) ? classes.delete(c) : classes.add(c)) : (force ? classes.add(c) : classes.delete(c))),
+                contains: (c) => classes.has(c),
+            },
+            set className(v) { classes.clear(); String(v || '').split(/\s+/).filter(Boolean).forEach((x) => classes.add(x)); },
+            get className() { return [...classes].join(' '); },
+            set innerHTML(_v) { children.length = 0; },
+            append: (...els) => children.push(...els),
+            appendChild: (el) => { children.push(el); return el; },
+            replaceChildren: (...els) => { children.length = 0; children.push(...els); },
+            addEventListener: (ev, fn) => listeners.set(ev, fn),
+            getContext: () => ({
+                clearRect: () => {}, beginPath: () => {}, arc: () => {}, stroke: () => {},
+                fill: () => {}, moveTo: () => {}, lineTo: () => {}, closePath: () => {},
+                save: () => {}, restore: () => {}, translate: () => {}, rotate: () => {},
+            }),
+            querySelector: (sel) => {
+                const cls = sel.replace(/^\./, '').split('[')[0];
+                return children.find((ch) => ch.classList?.contains(cls)) || null;
+            },
+            querySelectorAll: (sel) => {
+                const cls = sel.replace(/^\./, '').split('[')[0];
+                return children.filter((ch) => ch.classList?.contains(cls));
+            },
+            getBoundingClientRect: () => ({ left: 0, top: 0, width: 120, height: 60 }),
+        };
+    }
+
+    const elementsById = new Map();
+    const getOrCreateEl = (id) => {
+        if (!elementsById.has(id)) elementsById.set(id, makeEl(id.includes('canvas') ? 'canvas' : 'div'));
+        return elementsById.get(id);
+    };
+    const manaRowEl = getOrCreateEl('hud-mana-row');
+    getOrCreateEl('hud-mana-fill').closest = () => manaRowEl;
+    getOrCreateEl('hud-hunger-fill').closest = () => getOrCreateEl('__hunger_row');
+    getOrCreateEl('hud-thirst-fill').closest = () => getOrCreateEl('__thirst_row');
+
+    const winListeners = new Map();
+    let lastRaf = null;
+    const hudSandbox = {
+        JSON, Math, Number, String, Boolean, Error, Date, Map, Set, Array, Object,
+        console,
+        setTimeout: () => 1,
+        clearTimeout: () => {},
+        requestAnimationFrame: (fn) => { lastRaf = fn; return 1; },
+        window: {
+            innerWidth: 1920,
+            innerHeight: 1080,
+            addEventListener: (ev, fn) => winListeners.set(ev, fn),
+        },
+        document: {
+            body: makeEl('body'),
+            documentElement: makeEl('html'),
+            getElementById: (id) => getOrCreateEl(id),
+            createElement: (tag) => makeEl(tag),
+        },
+        AccioUI: {
+            on: (ev, fn) => winListeners.set(ev, fn),
+            send: () => {},
+        },
+    };
+
+    vm.runInNewContext(hudApp, hudSandbox, { filename: 'viccs-ui/ui/hud/app.js' });
+
+    const onUpdate = winListeners.get('viccs:ui:hud:update');
+    assert.equal(typeof onUpdate, 'function');
+
+    // Estado 1: Lumos ativo + drenando mana + Accio em recarga
+    onUpdate({
+        detail: {
+            needs: { health: 100, maxHealth: 100, mana: 42, manaExact: 42.5, manaMax: 100, hunger: 90, thirst: 90 },
+            spells: {
+                draining: true,
+                slots: [
+                    { slot: 1, spellId: 'Lumos', name: 'Lumos', manaCost: 3, manaDrainPerSecond: 2.5, cooldownSeconds: 4, isToggle: true, active: true, draining: true, icon: 'fw://resources/viccs-ui/ui/assets/hl/spells/lumos.png' },
+                    { slot: 2, spellId: 'Accio', name: 'Accio', manaCost: 8, manaDrainPerSecond: 0, cooldownSeconds: 5, cooldownRemainingMs: 2500, cooldownTotalMs: 5000, icon: 'fw://resources/viccs-ui/ui/assets/hl/spells/accio.png' },
+                    { slot: 3, empty: true },
+                    { slot: 4, empty: true },
+                    { slot: 5, empty: true },
+                ],
+            },
+        },
+    });
+
+    assert.equal(manaRowEl.classList.contains('draining'), true, 'barra de mana deve animar classe .draining quando Lumos estiver dreno ativo');
+    assert.equal(getOrCreateEl('hud-mana-fill').style.width, '42.5%', 'barra de mana usa manaExact com precisao fluida');
+
+    const spellSlots = getOrCreateEl('hud-spells-bar').children;
+    assert.equal(spellSlots[0].classList.contains('active'), true);
+    assert.equal(spellSlots[0].classList.contains('draining'), true);
+    assert.ok(spellSlots[0].querySelector('.hud-spell-active-aura'), 'slot ativo exibe aura arcana giratoria');
+    assert.equal(spellSlots[0].querySelector('.hud-spell-drain')?.textContent, '-2.5/s');
+
+    assert.equal(spellSlots[1].classList.contains('cooldown'), true, 'slot 2 em cooldown exibe classe .cooldown');
+    assert.ok(Number.parseFloat(spellSlots[1].querySelector('.hud-spell-cd-sweep').style['--cd-deg']) > 0);
+    assert.ok(spellSlots[1].querySelector('.hud-spell-cd-timer').textContent.endsWith('s'));
+    assert.equal(typeof lastRaf, 'function', 'cooldown agenda rAF a 60fps');
+
+    // Estado 2: mana baixa (< manaCost de Accio) marca .no-mana
+    onUpdate({
+        detail: {
+            needs: { health: 100, maxHealth: 100, mana: 2, manaExact: 2, manaMax: 100, hunger: 90, thirst: 90 },
+            spells: {
+                draining: false,
+                slots: [
+                    { slot: 1, spellId: 'Lumos', name: 'Lumos', manaCost: 3, manaDrainPerSecond: 2.5, cooldownSeconds: 4, isToggle: true, active: false, draining: false },
+                    { slot: 2, spellId: 'Accio', name: 'Accio', manaCost: 8, manaDrainPerSecond: 0, cooldownSeconds: 5 },
+                    { slot: 3, empty: true },
+                    { slot: 4, empty: true },
+                    { slot: 5, empty: true },
+                ],
+            },
+        },
+    });
+    const updatedSlots = getOrCreateEl('hud-spells-bar').children;
+    assert.equal(manaRowEl.classList.contains('draining'), false);
+    assert.equal(updatedSlots[1].classList.contains('no-mana'), true, 'slot sem mana suficiente marca .no-mana');
+});
+
+test('1.64.1.0.0.6b remove F10/Nativo do Book ESC e HUD de jogadores, e protege quebra de linha dos toasts em hmp-ui', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+
+    const bookHtml = fs.readFileSync(path.join(__dirname, '../ui/book/index.html'), 'utf8');
+    const bookApp = fs.readFileSync(path.join(__dirname, '../ui/book/app.js'), 'utf8');
+    const hudHtml = fs.readFileSync(path.join(__dirname, '../ui/hud/index.html'), 'utf8');
+    const hudApp = fs.readFileSync(path.join(__dirname, '../ui/hud/app.js'), 'utf8');
+    const hmpUiHtml = fs.readFileSync(path.resolve(__dirname, '../../hmp-ui/dist/index.html'), 'utf8');
+
+    assert.equal(bookHtml.includes('btn-native-settings'), false, 'Livro ESC nao pode mais ter botao F10 Menu Nativo');
+    assert.equal(bookHtml.includes('<strong>F10</strong>'), false, 'rodape do Livro ESC nao pode exibir F10 Nativo');
+    assert.equal(bookApp.includes('open-native-settings'), false, 'Book UI nao deve enviar acao open-native-settings');
+
+    assert.ok(hudHtml.includes('id="hud-native-hint"') && /class="hud-key-item hidden"[^>]*id="hud-native-hint"/.test(hudHtml), 'dica F10 na HUD inicia oculta para jogadores');
+    assert.ok(hudApp.includes('allowNativeMenuToggle'), 'HUD controla visibilidade de F10 somente via allowNativeMenuToggle (Staff)');
+
+    const bookPayload = buildPlayerBookPayload({
+        character: { id: 23, name: 'Teste E' },
+        profile: { full_name: 'Teste E', academic_year: 1 },
+        bookConfig: { pages: { system: 'Sistema & Controles' } },
+        logoutConfig: { enabled: true, countdownSeconds: 10 },
+    });
+    const sysPage = bookPayload.pages.find((p) => p.id === 'system');
+    assert.ok(sysPage);
+    assert.equal(sysPage.actions.some((a) => a.id === 'open-native-settings'), false, 'aba Sistema do Livro ESC nao deve mais listar Ativar Menu Nativo (F10)');
+    assert.equal(sysPage.stats.some((s) => String(s.value || '').includes('[F10]')), false);
+
+    assert.ok(hmpUiHtml.includes('overflow-wrap:anywhere') || hmpUiHtml.includes('overflow-wrap: anywhere'), 'toasts em hmp-ui devem quebrar palavras longas sem cortar texto');
+});
+
+test('1.64.1.0.0.6c Lumos cooldown terminates cleanly without infinite restart loop across stale 180ms polls', () => {
+    const fs = require('node:fs');
+    const vm = require('node:vm');
+    const path = require('node:path');
+
+    const hudApp = fs.readFileSync(path.join(__dirname, '../ui/hud/app.js'), 'utf8');
+    const winListeners = new Map();
+    const elements = new Map();
+    let fakeNow = 100000;
+    const rafQueue = [];
+
+    class FakeDate extends Date {
+        constructor(...args) {
+            super(...(args.length ? args : [fakeNow]));
+        }
+        static now() {
+            return fakeNow;
+        }
+    }
+
+    function createMockEl(tag = 'div', id = '') {
+        const classes = new Set();
+        const style = {
+            setProperty(k, v) { this[k] = String(v); },
+        };
+        const el = {
+            tagName: tag.toUpperCase(),
+            id,
+            className: '',
+            textContent: '',
+            innerHTML: '',
+            src: '',
+            width: 144,
+            height: 144,
+            style,
+            dataset: {},
+            children: [],
+            classList: {
+                add: (...c) => c.forEach((x) => classes.add(x)),
+                remove: (...c) => c.forEach((x) => classes.delete(x)),
+                toggle: (c, force) => (force === undefined ? (classes.has(c) ? classes.delete(c) : classes.add(c)) : (force ? classes.add(c) : classes.delete(c))),
+                contains: (c) => classes.has(c),
+            },
+            setAttribute: () => {},
+            getAttribute: () => null,
+            append: (...nodes) => { el.children.push(...nodes); },
+            appendChild: (node) => { el.children.push(node); return node; },
+            addEventListener: () => {},
+            querySelector: (sel) => {
+                const cls = sel.replace(/^\./, '').split('[')[0];
+                for (const c of el.children) {
+                    if (String(c.className || '').split(/\s+/).includes(cls)) return c;
+                    const deep = c.querySelector?.(sel);
+                    if (deep) return deep;
+                }
+                return null;
+            },
+            querySelectorAll: (sel) => {
+                const cls = sel.replace(/^\./, '').split('[')[0];
+                const found = [];
+                for (const c of el.children) {
+                    if (String(c.className || '').split(/\s+/).includes(cls)) found.push(c);
+                    if (c.querySelectorAll) found.push(...c.querySelectorAll(sel));
+                }
+                return found;
+            },
+            getContext: () => ({
+                clearRect: () => {},
+                fillRect: () => {},
+                beginPath: () => {},
+                moveTo: () => {},
+                lineTo: () => {},
+                arc: () => {},
+                stroke: () => {},
+                fill: () => {},
+                closePath: () => {},
+                drawImage: () => {},
+            }),
+        };
+        if (id) elements.set(id, el);
+        return el;
+    }
+
+    const getOrCreate = (id) => elements.get(id) || createMockEl('div', id);
+    const hudSandbox = {
+        console,
+        Math,
+        JSON,
+        Date: FakeDate,
+        Number,
+        String,
+        Array,
+        Object,
+        Map,
+        Set,
+        Float32Array,
+        setTimeout: () => 1,
+        clearTimeout: () => {},
+        requestAnimationFrame: (fn) => {
+            rafQueue.push(fn);
+            return rafQueue.length;
+        },
+        callEvent: () => {},
+        document: {
+            documentElement: createMockEl('html'),
+            getElementById: (id) => getOrCreate(id),
+            createElement: (tag) => createMockEl(tag),
+        },
+    };
+    hudSandbox.window = {
+        ...hudSandbox,
+        addEventListener: (ev, fn) => winListeners.set(ev, fn),
+    };
+    hudSandbox.self = hudSandbox.window;
+
+    vm.runInNewContext(hudApp, hudSandbox, { filename: 'viccs-ui/ui/hud/app.js' });
+    const onUpdate = winListeners.get('viccs:ui:hud:update');
+
+    const lumosCooldownSlot = {
+        slot: 1,
+        spellId: 'Lumos',
+        name: 'Lumos',
+        manaCost: 3,
+        manaDrainPerSecond: 2.5,
+        cooldownSeconds: 4,
+        cooldownRemainingMs: 4000,
+        cooldownTotalMs: 4000,
+        cooldownEndsAt: 104000,
+        isToggle: true,
+        active: false,
+        draining: false,
+        icon: 'fw://resources/viccs-ui/ui/assets/hl/spells/lumos.png',
+    };
+
+    // 1. Entra em recarga de 4.0s
+    onUpdate({
+        detail: {
+            visible: true,
+            needs: { health: 100, maxHealth: 100, mana: 80, manaExact: 80, manaMax: 100, hunger: 100, thirst: 100 },
+            spells: { slots: [lumosCooldownSlot, { slot: 2, empty: true }, { slot: 3, empty: true }, { slot: 4, empty: true }, { slot: 5, empty: true }] },
+        },
+    });
+    const getSlot1 = () => getOrCreate('hud-spells-bar').children[0];
+    assert.equal(getSlot1().classList.contains('cooldown'), true);
+    assert.equal(getSlot1().querySelector('.hud-spell-cd-timer').textContent, '4.0s');
+    assert.equal(rafQueue.length > 0, true);
+
+    // 2. Clock passa dos 4.0s e rAF conclui a animacao
+    fakeNow = 104100;
+    const rafCb = rafQueue.shift();
+    rafCb();
+    assert.equal(getSlot1().classList.contains('cooldown'), false, 'cooldown deve encerrar apos 4.0s');
+    assert.equal(getSlot1().classList.contains('cd-ready-burst'), true, 'burst de conclusao dispara uma vez');
+    assert.equal(getSlot1().querySelector('.hud-spell-cd-timer').textContent, '');
+    assert.equal(rafQueue.length, 0, 'loop rAF deve parar ao concluir o cooldown');
+
+    // 3. Mesmo que client poller reenvie slot stale com cooldownRemainingMs=4000 & cooldownEndsAt=104000, NAO pode reiniciar loop
+    for (const stepNow of [104280, 104460, 104820]) {
+        fakeNow = stepNow;
+        onUpdate({
+            detail: {
+                visible: true,
+                needs: { health: 100, maxHealth: 100, mana: 82, manaExact: 82, manaMax: 100, hunger: 100, thirst: 100 },
+                spells: { slots: [lumosCooldownSlot, { slot: 2, empty: true }, { slot: 3, empty: true }, { slot: 4, empty: true }, { slot: 5, empty: true }] },
+            },
+        });
+        assert.equal(getSlot1().classList.contains('cooldown'), false, `poll stale em t=${stepNow} nao pode reiniciar cooldown`);
+        assert.equal(getSlot1().querySelector('.hud-spell-cd-timer').textContent, '');
+        assert.equal(rafQueue.length, 0, `nenhum rAF extra em t=${stepNow}`);
+    }
+
+    // 4. Novo uso futuro de Lumos com novo cooldownEndsAt funciona normalmente
+    fakeNow = 106000;
+    onUpdate({
+        detail: {
+            visible: true,
+            needs: { health: 100, maxHealth: 100, mana: 79, manaExact: 79, manaMax: 100, hunger: 100, thirst: 100 },
+            spells: {
+                slots: [
+                    { ...lumosCooldownSlot, cooldownEndsAt: 110000, cooldownRemainingMs: 4000 },
+                    { slot: 2, empty: true }, { slot: 3, empty: true }, { slot: 4, empty: true }, { slot: 5, empty: true },
+                ],
+            },
+        },
+    });
+    assert.equal(getSlot1().classList.contains('cooldown'), true, 'novo cooldown apos reuso deve iniciar normalmente');
+    assert.equal(getSlot1().querySelector('.hud-spell-cd-timer').textContent, '4.0s');
+});
+
+test('1.64.1.0.0.6c hides entire server HUD on M map key across slow Field Guide transitions and prunes expired cooldowns', () => {
+    const fs = require('node:fs');
+    const vm = require('node:vm');
+    const path = require('node:path');
+
+    const code = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+    let fakeNow = 50000;
+    let nextTimerId = 1;
+    const timers = new Map();
+    const shortcuts = [];
+    const clientEvents = new Map();
+    const viewHandlers = new Map();
+    const emittedWeb = [];
+    let hudShown = false;
+    let mapActive = false;
+    let minimapRegion = 'hogsmeade';
+
+    class FakeDate extends Date {
+        static now() { return fakeNow; }
+    }
+    function fakeSetTimeout(fn, ms = 0) {
+        const id = nextTimerId++;
+        timers.set(id, { fn, runAt: fakeNow + Number(ms || 0), interval: null });
+        return id;
+    }
+    function fakeSetInterval(fn, ms = 16) {
+        const id = nextTimerId++;
+        timers.set(id, { fn, runAt: fakeNow + Number(ms || 16), interval: Math.max(1, Number(ms || 16)) });
+        return id;
+    }
+    function fakeClearTimer(id) {
+        timers.delete(id);
+    }
+    function advanceClock(ms) {
+        const target = fakeNow + ms;
+        while (true) {
+            let earliest = null;
+            for (const [id, entry] of timers.entries()) {
+                if (entry.runAt <= target && (!earliest || entry.runAt < earliest.entry.runAt)) {
+                    earliest = { id, entry };
+                }
+            }
+            if (!earliest) break;
+            fakeNow = earliest.entry.runAt;
+            if (earliest.entry.interval) {
+                earliest.entry.runAt += earliest.entry.interval;
+            } else {
+                timers.delete(earliest.id);
+            }
+            earliest.entry.fn();
+        }
+        fakeNow = target;
+    }
+
+    const sandbox = {
+        console,
+        Date: FakeDate,
+        Math,
+        JSON,
+        Set,
+        Map,
+        Array,
+        Object,
+        Number,
+        String,
+        Boolean,
+        setTimeout: fakeSetTimeout,
+        clearTimeout: fakeClearTimer,
+        setInterval: fakeSetInterval,
+        clearInterval: fakeClearTimer,
+        Imports: {
+            get: () => ({
+                input: {
+                    shortcuts: { register: (s) => { shortcuts.push(s); return () => {}; } },
+                    controls: { held: () => false, acquire: () => ({ release: () => {} }) },
+                },
+                ui: { notify: () => {} },
+            }),
+        },
+        Events: {
+            on: (ev, fn) => clientEvents.set(ev, fn),
+            onServer: () => {},
+            emit: () => {},
+            emitServer: () => {},
+        },
+        Web: {
+            createView: (url) => (String(url).includes('/hud/') ? 1 : 2),
+            on: (id, ev, fn) => viewHandlers.set(`${id}:${ev}`, fn),
+            emit: (id, ev, data) => emittedWeb.push({ id, ev, data }),
+            showView: (id) => { if (id === 1) hudShown = true; },
+            hideView: (id) => { if (id === 1) hudShown = false; },
+            isViewVisible: (id) => (id === 1 ? hudShown : false),
+            focusView: () => {},
+            destroyView: () => {},
+        },
+        Game: {
+            setPauseMenuEnabled: () => {},
+            setMenuPageEnabled: () => {},
+            setKeySwallowed: () => {},
+            _menuTabToggle: () => {},
+            _openMap: () => {
+                // Simula transicao demorada (~1200ms) no Field Guide antes de marcar mapActive
+                fakeSetTimeout(() => {
+                    mapActive = true;
+                    minimapRegion = 'none';
+                }, 1200);
+                return { requested: true };
+            },
+            _closeMap: () => {
+                mapActive = false;
+                minimapRegion = 'hogsmeade';
+            },
+            _mapState: () => ({
+                uiManager: true,
+                mapActive,
+                uiShown: mapActive,
+                inMenuTransition: false,
+                fieldGuideTransition: false,
+                activeMenu: mapActive ? 'Map' : 'none',
+                possessedClass: 'BP_Student_PlayerPawn_C',
+                possessedIsBody: true,
+                possessedIsMapPawn: false,
+                standInHeld: false,
+            }),
+            _menuPagesState: () => ({
+                uiManager: true,
+                open: mapActive,
+                uiShown: mapActive,
+                inMenuTransition: false,
+                fieldGuideTransition: false,
+                pauseLock: false,
+                tabIndex: mapActive ? 5 : null,
+                activeMenu: mapActive ? 'Map' : 'none',
+            }),
+        },
+        Hud: { groups: () => ['minimap', 'status', 'spellbar'], hideGroup: () => {}, showGroup: () => {} },
+        Minimap: { state: () => ({ map: minimapRegion, floor: 0 }) },
+        Camera: { capture: () => ({ rotation: { yaw: 270 } }) },
+        LocalPlayer: { getPosition: () => ({ x: 0, y: 0, z: 0 }), gameplayStat: () => 100, wand: { isEquipped: () => false } },
+        World: { lineTrace: () => null },
+    };
+
+    vm.runInNewContext(code, sandbox, { filename: 'viccs-ui/client/main.js' });
+    clientEvents.get('viccs:ui:hud:meta')?.(JSON.stringify({ hasCharacter: true, house: 'gryffindor', name: 'Teste E' }));
+    viewHandlers.get('1:ready')?.();
+    clientEvents.get('viccs:ui:hud:spells')?.(JSON.stringify({
+        slots: [{ slot: 1, spellId: 'Lumos', name: 'Lumos', cooldownRemainingMs: 4000, cooldownTotalMs: 4000, cooldownEndsAt: fakeNow + 1000 }],
+    }));
+    assert.equal(hudShown, true, 'HUD deve iniciar visivel apos personagem entrar no mundo');
+
+    // Pressiona M para abrir mapa
+    const mapBinding = shortcuts.find((s) => s.id === 'native-world-map' || s.key === 'm');
+    assert.ok(mapBinding);
+    mapBinding.handler('m', 'down');
+    assert.equal(hudShown, false, 'HUD deve ocultar imediatamente ao apertar M');
+
+    // Avanca 400ms (passava dos antigos 300ms onde a HUD voltava antes do mapa terminar de abrir)
+    advanceClock(400);
+    assert.equal(hudShown, false, 'HUD deve continuar totalmente oculta enquanto Field Guide/Mapa carrega (400ms)');
+
+    // Avanca para mapa aberto (1600ms) e garante que nenhum poll reexibe a HUD
+    advanceClock(1200);
+    assert.equal(mapActive, true);
+    assert.equal(hudShown, false, 'HUD nao pode aparecer por cima do mapa aberto');
+
+    // Fecha mapa -> HUD volta com cooldown ja expirado limpo
+    sandbox.Game._closeMap();
+    advanceClock(300);
+    assert.equal(hudShown, true, 'HUD deve reaparecer quando o mapa for fechado');
+    const lastHudPayload = [...emittedWeb].reverse().find((e) => e.ev === 'viccs:ui:hud:update')?.data;
+    assert.equal(lastHudPayload.spells.slots[0].cooldownRemainingMs, 0, 'cooldown expirado durante mapa aberto deve ser zerado');
+    assert.equal(lastHudPayload.spells.slots[0].cooldownEndsAt, 0);
+});
+
+test('1.64.1.0.0.6c renders illustrated HL parchment/ink minimap without neon oversaturation', () => {
+    const fs = require('node:fs');
+    const vm = require('node:vm');
+    const path = require('node:path');
+
+    const hudHtml = fs.readFileSync(path.join(__dirname, '../ui/hud/index.html'), 'utf8');
+    assert.ok(hudHtml.includes('id="hud-minimap-art"'), 'HUD HTML deve conter canvas dedicado para minimapa ilustrado');
+
+    const cfg = buildHudConfigPayload({ hud: {} });
+    assert.equal(cfg.minimapStyle, 'illustrated', 'padrao de minimapStyle deve ser illustrated');
+    assert.equal(buildHudConfigPayload({ hud: { minimapStyle: 'RAW' } }).minimapStyle, 'raw');
+    assert.equal(buildHudConfigPayload({ hud: { minimapStyle: 'unknown' } }).minimapStyle, 'illustrated');
+
+    const hudApp = fs.readFileSync(path.join(__dirname, '../ui/hud/app.js'), 'utf8');
+    const elements = new Map();
+    const winListeners = new Map();
+    const w = 32;
+    const h = 32;
+    const artBuffer = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+            const idx = (y * w + x) * 4;
+            const insideWall = x >= 10 && x <= 20 && y >= 10 && y <= 20;
+            const isTorchPatch = x >= 2 && x <= 5 && y >= 2 && y <= 5;
+            // Terreno natural + bloco arquitetonico + ponto quente de tocha (<8% para nao acionar filtro anti-flash)
+            artBuffer[idx] = isTorchPatch ? 255 : (insideWall ? 40 : 76);
+            artBuffer[idx + 1] = isTorchPatch ? 108 : (insideWall ? 45 : 88);
+            artBuffer[idx + 2] = isTorchPatch ? 14 : (insideWall ? 52 : 64);
+            artBuffer[idx + 3] = 255;
+        }
+    }
+
+    function mkEl(tag = 'div', id = '') {
+        const classes = new Set();
+        const el = {
+            id,
+            width: w,
+            height: h,
+            style: { setProperty() {} },
+            dataset: {},
+            children: [],
+            textContent: '',
+            src: '',
+            className: '',
+            classList: {
+                add: (...c) => c.forEach((x) => classes.add(x)),
+                remove: (...c) => c.forEach((x) => classes.delete(x)),
+                toggle: (c, force) => (force === undefined ? (classes.has(c) ? classes.delete(c) : classes.add(c)) : (force ? classes.add(c) : classes.delete(c))),
+                contains: (c) => classes.has(c),
+            },
+            setAttribute: () => {},
+            getAttribute: () => null,
+            append: (...n) => el.children.push(...n),
+            appendChild: (n) => { el.children.push(n); return n; },
+            addEventListener: () => {},
+            querySelector: () => null,
+            querySelectorAll: () => [],
+            getContext: () => ({
+                clearRect: () => {},
+                fillRect: () => {},
+                beginPath: () => {},
+                moveTo: () => {},
+                lineTo: () => {},
+                arc: () => {},
+                stroke: () => {},
+                fill: () => {},
+                closePath: () => {},
+                drawImage: () => {},
+                getImageData: () => ({ data: artBuffer }),
+                putImageData: (frame) => {
+                    artBuffer.set(frame.data);
+                },
+            }),
+        };
+        if (id) elements.set(id, el);
+        return el;
+    }
+
+    class FakeImage {
+        set src(val) {
+            this._src = val;
+            if (typeof this.onload === 'function') this.onload();
+        }
+    }
+
+    const sandbox = {
+        console,
+        Math,
+        JSON,
+        Date,
+        Number,
+        String,
+        Array,
+        Object,
+        Map,
+        Set,
+        Float32Array,
+        Image: FakeImage,
+        setTimeout: () => 1,
+        clearTimeout: () => {},
+        callEvent: () => {},
+        document: {
+            documentElement: mkEl('html'),
+            getElementById: (id) => elements.get(id) || mkEl('div', id),
+            createElement: (tag) => mkEl(tag),
+        },
+    };
+    sandbox.window = { ...sandbox, addEventListener: (ev, fn) => winListeners.set(ev, fn) };
+    sandbox.self = sandbox.window;
+
+    vm.runInNewContext(hudApp, sandbox, { filename: 'viccs-ui/ui/hud/app.js' });
+    winListeners.get('viccs:ui:hud:update')?.({
+        detail: {
+            visible: true,
+            minimapStyle: 'illustrated',
+            minimapImage: 'data:image/png;base64,FAKE_NEON_CAPTURE',
+            cameraYaw: 90,
+            needs: { health: 100, maxHealth: 100, mana: 100, manaMax: 100, hunger: 100, thirst: 100 },
+        },
+    });
+
+    assert.equal(elements.get('hud-minimap-art').classList.contains('hidden'), false, 'canvas ilustrado deve estar visivel');
+    assert.equal(elements.get('hud-minimap-img').classList.contains('hidden'), true, 'imagem crua de camera deve permanecer oculta no modo ilustrado');
+
+    // Ponto de tocha laranja neon (offset 2,2 -> (255,108,14), chroma 241) deve ser suavizado para pergaminho sem saturacao estourada
+    const torchIdx = (2 * w + 2) * 4;
+    const r = artBuffer[torchIdx];
+    const g = artBuffer[torchIdx + 1];
+    const b = artBuffer[torchIdx + 2];
+    const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+    assert.ok(chroma < 85, `chroma ilustrado deve ser contido (<85), recebido ${chroma} (${r},${g},${b})`);
+});
+
+test('seating catalog (viccs-seating.json) validates all HL animations against hmp-emotes, resolves directions, and tracks occupancy', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const {
+        normalizeYawDeg,
+        rotateLocalOffset,
+        resolveSeatProfile,
+        buildSeatingEyeCandidates,
+        SeatingOccupancyTracker,
+    } = require('../server/seating');
+
+    const defaultSeating = JSON.parse(fs.readFileSync(path.join(__dirname, '../config/seating.default.json'), 'utf8'));
+    const dataSeating = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../data/viccs-seating.json'), 'utf8'));
+    assert.deepEqual(dataSeating, defaultSeating, 'server/data/viccs-seating.json deve acompanhar seating.default.json');
+
+    const emoteAssets = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../hmp-emotes/dist/emote_assets.json'), 'utf8'));
+    const validClips = new Set();
+    for (const [folder, rows] of Object.entries(emoteAssets.poses || {})) {
+        for (const row of rows) {
+            const name = String(row).split('|')[0];
+            validClips.add(`/Game/${folder}/${name}.${name}`);
+        }
+    }
+
+    for (const [catName, cat] of Object.entries(defaultSeating.categories)) {
+        for (const phase of ['enter', 'loop', 'exit']) {
+            if (!cat[phase]) continue;
+            for (const [genderKey, clipPath] of Object.entries(cat[phase])) {
+                assert.equal(validClips.has(clipPath), true, `Clip inexistente em ${catName}.${phase}.${genderKey}: ${clipPath}`);
+            }
+        }
+    }
+
+    // Vetor rotacionado: yaw 90 (+Y forward, -X right)
+    const rot90 = rotateLocalOffset({ forward: 100, right: 50, z: 0 }, 90);
+    assert.equal(Math.round(rot90.x), -50);
+    assert.equal(Math.round(rot90.y), 100);
+    assert.equal(normalizeYawDeg(270), -90);
+
+    // 1. Cama default -> Deitar com animacoes femininas e exitPosition ao lado
+    const bedProfile = resolveSeatProfile({
+        key: 'HW_Gryffindor:Bed_01.Station#0',
+        position: { x: 1000, y: 2000, z: 300 },
+        yaw: 90,
+        bed: true,
+        propType: 'bed',
+        mesh: '/Game/Gameplay/Stations/Bed/Props/SM_Bed_HM_Twin_B.SM_Bed_HM_Twin_B',
+    }, defaultSeating, { gender: 'female' });
+    assert.equal(bedProfile.action, 'lie');
+    assert.equal(bedProfile.verb, 'Deitar');
+    assert.equal(bedProfile.yaw, 90);
+    assert.ok(bedProfile.enterClip.includes('STUF_STN_SIT_Bed_Enter_R_anm'));
+    assert.ok(bedProfile.loopClip.includes('Sleeping'));
+    assert.equal(Math.round(bedProfile.exitPosition.x), 905);
+
+    // 2. Carteira escolar -> Sentar na Carteira
+    const deskProfile = resolveSeatProfile({
+        key: 'HW_Potions:Desk_04.Station#0',
+        position: { x: 1200, y: 2100, z: 300 },
+        yaw: 180,
+        bed: false,
+        propType: 'studydesk',
+        mesh: '/Game/Gameplay/Stations/Desk/StudyDesk/Props/SM_HW_TableChair_C.SM_HW_TableChair_C',
+    }, defaultSeating, { gender: 'male' });
+    assert.equal(deskProfile.action, 'sit');
+    assert.equal(deskProfile.verb, 'Sentar na Carteira');
+    assert.equal(deskProfile.yaw, 180);
+    assert.ok(deskProfile.loopClip.includes('Desk_Idle_Standard'));
+
+    // 3. Station de standing nao vira assento
+    const standIgnored = resolveSeatProfile({
+        key: 'HW:Guard_01.Station#0',
+        position: { x: 1000, y: 2000, z: 300 },
+        yaw: 0,
+        propType: 'stand1p',
+    }, defaultSeating);
+    assert.equal(standIgnored, null);
+
+    // 4. Ocupacao por outro jogador bloqueia assento ate liberar
+    const tracker = new SeatingOccupancyTracker();
+    const rawSeats = [{
+        key: 'HW_Potions:Desk_04.Station#0',
+        position: { x: 1200, y: 2100, z: 300 },
+        yaw: 180,
+        propType: 'studydesk',
+        mesh: '/Game/Gameplay/Stations/Desk/StudyDesk/Props/SM_HW_TableChair_C.SM_HW_TableChair_C',
+    }];
+    const c1 = buildSeatingEyeCandidates({
+        seats: rawSeats,
+        config: defaultSeating,
+        playerId: 1,
+        playerPos: { x: 1180, y: 2100, z: 300 },
+        tracker,
+    });
+    assert.equal(c1.length, 1);
+    assert.equal(c1[0].blocked, false);
+    assert.equal(c1[0].position.z, 342, 'reticula aponta altura do assento sem alterar floor z do anchor');
+    assert.equal(c1[0].seatAction.position.z, 300);
+
+    assert.equal(tracker.claim(1, c1[0].seatAction), true);
+    const c2 = buildSeatingEyeCandidates({
+        seats: rawSeats,
+        config: defaultSeating,
+        playerId: 2,
+        playerPos: { x: 1180, y: 2100, z: 300 },
+        tracker,
+    });
+    assert.equal(c2[0].blocked, true);
+
+    tracker.releasePlayer(1);
+    const c2After = buildSeatingEyeCandidates({
+        seats: rawSeats,
+        config: defaultSeating,
+        playerId: 2,
+        playerPos: { x: 1180, y: 2100, z: 300 },
+        tracker,
+    });
+    assert.equal(c2After[0].blocked, false);
+});
+
+test('viccs-ui client collects LevelObjects.seats on Alt Eye scan, anchors with facing yaw, plays clips, and stands up cleanly', () => {
+    const fs = require('node:fs');
+    const vm = require('node:vm');
+    const path = require('node:path');
+
+    const code = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+    let fakeNow = 20000;
+    let nextTimer = 1;
+    const timers = new Map();
+    const shortcuts = [];
+    const clientEvents = new Map();
+    const emittedServer = [];
+    const playedClips = [];
+    const anchors = [];
+    const releasedAnchors = [];
+    let stopEmoteCount = 0;
+    const keysDown = new Set();
+
+    class FakeDate extends Date {
+        static now() { return fakeNow; }
+    }
+    function advance(ms) {
+        const end = fakeNow + ms;
+        while (true) {
+            let next = null;
+            for (const [id, item] of timers.entries()) {
+                if (item.at <= end && (!next || item.at < next.item.at)) next = { id, item };
+            }
+            if (!next) break;
+            fakeNow = next.item.at;
+            if (next.item.interval) next.item.at += next.item.interval;
+            else timers.delete(next.id);
+            next.item.fn();
+        }
+        fakeNow = end;
+    }
+
+    const sandbox = {
+        console,
+        Date: FakeDate,
+        Math,
+        JSON,
+        Number,
+        String,
+        Boolean,
+        Array,
+        Object,
+        Map,
+        Set,
+        setTimeout: (fn, ms = 0) => {
+            const id = nextTimer++;
+            timers.set(id, { fn, at: fakeNow + Number(ms || 0), interval: null });
+            return id;
+        },
+        clearTimeout: (id) => timers.delete(id),
+        setInterval: (fn, ms = 16) => {
+            const id = nextTimer++;
+            timers.set(id, { fn, at: fakeNow + Number(ms || 16), interval: Math.max(1, Number(ms || 16)) });
+            return id;
+        },
+        clearInterval: (id) => timers.delete(id),
+        Imports: {
+            get: () => ({
+                input: {
+                    shortcuts: { register: (s) => { shortcuts.push(s); return () => {}; } },
+                    controls: { held: () => false, acquire: () => ({ release: () => {} }) },
+                },
+                ui: { notify: () => {} },
+            }),
+        },
+        Events: {
+            on: (ev, fn) => clientEvents.set(ev, fn),
+            emit: () => {},
+            emitServer: (ev, raw) => emittedServer.push({ ev, data: raw ? JSON.parse(raw) : {} }),
+        },
+        Web: { createView: () => 1, on: () => {}, emit: () => {}, showView: () => {}, hideView: () => {}, isViewVisible: () => false, focusView: () => {}, destroyView: () => {} },
+        Game: { setPauseMenuEnabled: () => {}, setMenuPageEnabled: () => {}, setKeySwallowed: () => {}, areControlsLocked: () => false },
+        Chat: { isUIVisible: () => false },
+        Hud: { groups: () => [], hideGroup: () => {}, showGroup: () => {} },
+        Key: { isDown: (k) => keysDown.has(String(k).toLowerCase()) },
+        Camera: { capture: () => ({ position: { x: 100, y: 100, z: 220 }, rotation: { pitch: -10, yaw: 90 } }) },
+        World: { lineTrace: () => ({ levelObjectKey: 'HW:Chair_01', position: { x: 100, y: 240, z: 140 } }) },
+        LevelObjects: {
+            seats: () => ([{
+                key: 'HW:Chair_01.Station#0',
+                station: 'Station',
+                index: 0,
+                position: { x: 100, y: 240, z: 100 },
+                yaw: 180,
+                bed: false,
+                propType: 'studydesk',
+                mesh: '/Game/Gameplay/Stations/Desk/StudyDesk/Props/SM_HW_TableChair_C.SM_HW_TableChair_C',
+                distance: 140,
+            }]),
+            objects: () => [],
+            describe: () => null,
+        },
+        LocalPlayer: {
+            getPosition: () => ({ x: 100, y: 100, z: 100 }),
+            anchor: (opts) => { anchors.push(opts); return true; },
+            releaseAnchor: (exitPos) => { releasedAnchors.push(exitPos); return true; },
+            playClip: (clip, opts) => { playedClips.push({ clip, opts }); return true; },
+            stopEmote: () => { stopEmoteCount++; },
+            gameplayStat: () => 100,
+            wand: { isEquipped: () => false },
+        },
+    };
+
+    vm.runInNewContext(code, sandbox, { filename: 'viccs-ui/client/main.js' });
+    const altShortcut = shortcuts.find((s) => s.id === 'magic-eye');
+    assert.ok(altShortcut);
+    altShortcut.handler('alt', 'down');
+
+    const eyeQuery = emittedServer.find((e) => e.ev === 'viccs:ui:eye:query');
+    assert.ok(eyeQuery);
+    assert.equal(eyeQuery.data.localSeats.length, 1);
+    assert.equal(eyeQuery.data.localSeats[0].key, 'HW:Chair_01.Station#0');
+    assert.equal(eyeQuery.data.localSeats[0].yaw, 180);
+
+    // Servidor aprova e envia viccs:ui:seating:start
+    clientEvents.get('viccs:ui:seating:start')?.(JSON.stringify({
+        seatKey: 'HW:Chair_01.Station#0',
+        action: 'sit',
+        label: 'Carteira Escolar',
+        position: { x: 100, y: 240, z: 100 },
+        exitPosition: { x: 155, y: 290, z: 100 },
+        yaw: 180,
+        enterClip: '/Game/Animation/Human/Stations/Sitting/STU_STN_SIT_Desk_MMI_Study_Enter_Short_ANM.STU_STN_SIT_Desk_MMI_Study_Enter_Short_ANM',
+        enterDurationMs: 800,
+        loopClip: '/Game/Animation/Human/Stations/Sitting/STU_STN_SIT_Desk_Idle_Standard_v2_LOOP_ANM.STU_STN_SIT_Desk_Idle_Standard_v2_LOOP_ANM',
+        exitClip: '/Game/Animation/Human/Stations/Sitting/STU_STN_SIT_Desk_SOC_Convo_Exit2P_A1_Short_ANM.STU_STN_SIT_Desk_SOC_Convo_Exit2P_A1_Short_ANM',
+        exitDurationMs: 700,
+        lockSpells: true,
+        alignCamera: false,
+    }));
+
+    assert.equal(anchors.length, 1);
+    assert.deepEqual(JSON.parse(JSON.stringify(anchors[0])), { x: 100, y: 240, z: 100, yaw: 180, camera: false, seated: true });
+    assert.ok(playedClips[0].clip.includes('Study_Enter_Short_ANM'));
+
+    advance(900);
+    assert.ok(playedClips.some((p) => p.clip.includes('Desk_Idle_Standard') && p.opts?.loop === true && p.opts?.hold === true));
+
+    // Pressiona Espaco para levantar apos grace period (cancelamento imediato)
+    keysDown.add('space');
+    advance(60);
+    assert.equal(stopEmoteCount, 1);
+    assert.deepEqual(JSON.parse(JSON.stringify(releasedAnchors[0])), { x: 155, y: 290, z: 100 });
+    assert.equal(emittedServer.some((e) => e.ev === 'viccs:ui:seating:ended'), true);
+});
+
+test('1.64.1.0.0.6e Proximity Voice controller enforces server ranges, dead mute, and tier metadata cleanly', () => {
+    const {
+        normalizeVoiceConfig,
+        getVoiceTierMeta,
+        buildVoiceConfigPayload,
+        createVoiceController,
+    } = require('../server/voice');
+
+    const cfg = normalizeVoiceConfig({
+        voice: {
+            enabled: true,
+            pushToTalkKey: 'v',
+            cycleTierKey: 'f3',
+            rangesCm: { whisper: 600, normal: 2500, shout: 6000 },
+        },
+    });
+    assert.equal(cfg.pushToTalkKey, 'v');
+    assert.equal(cfg.cycleTierKey, 'f3');
+    assert.equal(getVoiceTierMeta(0, cfg).rangeMeters, 6);
+    assert.equal(getVoiceTierMeta(2, cfg).rangeMeters, 60);
+    assert.equal(buildVoiceConfigPayload(cfg).tiers[2].label, 'Gritar');
+
+    const serverCalls = [];
+    const emittedPlayer = [];
+    const emittedAll = [];
+    const eventHandlers = new Map();
+    const player = {
+        id: 21,
+        connected: true,
+        emit: (ev, raw) => emittedPlayer.push({ ev, data: JSON.parse(raw) }),
+    };
+
+    let currentTier = 1;
+    let isMuted = false;
+
+    const controller = createVoiceController({
+        config: { voice: cfg },
+        playerManager: { getById: (id) => (Number(id) === 21 ? player : null) },
+        voiceApi: {
+            setRange: (r) => serverCalls.push(['setRange', r]),
+            setTierRange: (t, r) => serverCalls.push(['setTierRange', t, r]),
+            getPlayerTier: () => currentTier,
+            isPlayerTalking: () => false,
+            isPlayerMuted: () => isMuted,
+            isPlayerDeaf: () => false,
+            isPlayerVoiceEnabled: () => true,
+            setPlayerTier: (_p, t) => { currentTier = t; },
+            setPlayerMuted: (_p, m) => {
+                isMuted = Boolean(m);
+                serverCalls.push(['setPlayerMuted', isMuted]);
+            },
+        },
+        events: {
+            on: (name, fn) => eventHandlers.set(name, fn),
+            onClient: () => {},
+            emitAllClients: (ev, raw) => emittedAll.push({ ev, data: JSON.parse(raw) }),
+        },
+        logger: { info: () => {}, warn: () => {} },
+    });
+
+    controller.start();
+    assert.deepEqual(serverCalls.slice(0, 4), [
+        ['setRange', 2500],
+        ['setTierRange', 0, 600],
+        ['setTierRange', 1, 0],
+        ['setTierRange', 2, 6000],
+    ]);
+
+    eventHandlers.get('playerVoiceTierChange')(player, 2);
+    assert.equal(emittedPlayer.at(-1).ev, 'viccs:ui:voice:state');
+    assert.equal(emittedPlayer.at(-1).data.tier, 2);
+    assert.equal(emittedPlayer.at(-1).data.rangeMeters, 60);
+
+    eventHandlers.get('playerVoiceStart')(player);
+    assert.equal(emittedAll.at(-1).ev, 'viccs:ui:voice:peerTalking');
+    assert.equal(emittedAll.at(-1).data.talking, true);
+
+    eventHandlers.get('playerDied')(player);
+    assert.equal(isMuted, true);
+
+    eventHandlers.get('viccs:admin:playerRevived')({ playerId: 21 });
+    assert.equal(isMuted, false);
+});
+
+test('1.64.1.0.0.6e client Voice shortcut cycles proximity, syncs HUD pill animations, and renders voice UI cleanly', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+
+    const code = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+    const shortcuts = [];
+    const clientEvents = new Map();
+    const emittedServer = [];
+    const webEmitted = [];
+    const voiceCalls = [];
+    const nametagCalls = [];
+    let currentTier = 1;
+
+    const sandbox = {
+        console,
+        Math,
+        JSON,
+        Date,
+        Map,
+        Set,
+        setTimeout,
+        clearTimeout,
+        setInterval,
+        clearInterval,
+        Imports: {
+            get: (name) => {
+                if (name === 'hmp-lib') {
+                    return {
+                        input: {
+                            controls: { held: () => false, acquire: () => ({ release() {} }) },
+                            shortcuts: {
+                                register: (def) => {
+                                    shortcuts.push(def);
+                                    return () => {};
+                                },
+                            },
+                        },
+                    };
+                }
+                if (name === 'hmp-audio') {
+                    return { sounds: { play: () => true } };
+                }
+                return null;
+            },
+        },
+        Events: {
+            on: (ev, fn) => clientEvents.set(ev, fn),
+            emit: () => {},
+            emitServer: (ev, raw) => emittedServer.push({ ev, data: JSON.parse(raw || '{}') }),
+        },
+        Web: {
+            createView: () => 5,
+            on: (id, ev, fn) => {
+                if (ev === 'ready' && id === 5) fn();
+            },
+            emit: (_id, ev, data) => webEmitted.push({ ev, data }),
+            showView: () => {},
+            hideView: () => {},
+            focusView: () => {},
+            destroyView: () => {},
+        },
+        Game: { notify: () => {} },
+        Voice: {
+            setEnabled: (v) => voiceCalls.push(['setEnabled', v]),
+            setTransmitMode: (m) => voiceCalls.push(['setTransmitMode', m]),
+            setPushToTalkKey: (k) => voiceCalls.push(['setPushToTalkKey', k]),
+            setPushToTalkReleaseDelay: (ms) => voiceCalls.push(['setPushToTalkReleaseDelay', ms]),
+            setNoiseSuppression: (b) => voiceCalls.push(['setNoiseSuppression', b]),
+            setVolume: (v) => voiceCalls.push(['setVolume', v]),
+            hasMicrophone: () => true,
+            isEnabled: () => true,
+            getTier: () => currentTier,
+            setTier: (t) => {
+                currentTier = t;
+                voiceCalls.push(['setTier', t]);
+            },
+            isTalking: () => true,
+            getInputLevel: () => 0.72,
+        },
+        Nametags: {
+            setLabel: (id, label) => nametagCalls.push(['set', id, label]),
+            clearLabel: (id) => nametagCalls.push(['clear', id]),
+        },
+        LocalPlayer: { gameplayStat: () => 100, wand: { isEquipped: () => false } },
+    };
+
+    vm.runInNewContext(code, sandbox, { filename: 'viccs-ui/client/main.js' });
+    clientEvents.get('viccs:ui:hud:meta')?.(JSON.stringify({ hasCharacter: true, name: 'Coelho', house: 'slytherin' }));
+    clientEvents.get('viccs:ui:voice:config')?.(JSON.stringify({
+        enabled: true,
+        pushToTalkKey: 'v',
+        cycleTierKey: 'f3',
+        muteToggleKey: 'f8',
+        transmitMode: 'pushToTalk',
+        releaseDelayMs: 180,
+        noiseSuppression: true,
+        defaultVolume: 1,
+        defaultTier: 1,
+        showNametagIndicator: true,
+        tiers: {
+            0: { id: 'whisper', label: 'Sussurro', shortLabel: 'Sussurro', rangeCm: 600, rangeMeters: 6 },
+            1: { id: 'normal', label: 'Voz Normal', shortLabel: 'Normal', rangeCm: 2500, rangeMeters: 25 },
+            2: { id: 'shout', label: 'Gritar', shortLabel: 'Grito', rangeCm: 6000, rangeMeters: 60 },
+        },
+    }));
+
+    const cycleShortcut = shortcuts.find((s) => s.id === 'voice-tier-cycle');
+    assert.ok(cycleShortcut);
+    cycleShortcut.handler('f3', 'down');
+    assert.equal(currentTier, 2);
+    assert.ok(voiceCalls.some((c) => c[0] === 'setTier' && c[1] === 2));
+    assert.ok(emittedServer.some((e) => e.ev === 'viccs:ui:voice:tierRequest' && e.data.tier === 2));
+
+    clientEvents.get('voiceStart')?.();
+    const lastHud = webEmitted.filter((e) => e.ev === 'viccs:ui:hud:update').at(-1);
+    assert.ok(lastHud?.data?.voice);
+    assert.equal(lastHud.data.voice.tier, 2);
+    assert.equal(lastHud.data.voice.talking, true);
+    assert.equal(lastHud.data.voice.rangeMeters, 60);
+    assert.equal(lastHud.data.voice.switching, true);
+    assert.ok(lastHud.data.voice.inputLevel >= 0.7);
+
+    clientEvents.get('viccs:ui:voice:peerTalking')?.(JSON.stringify({ playerId: 99, talking: true, tier: 0 }));
+    clientEvents.get('viccs:ui:voice:peerTalking')?.(JSON.stringify({ playerId: 99, talking: false }));
+    assert.deepEqual(nametagCalls, [
+        ['set', 99, '(( sussurrando ))'],
+        ['clear', 99],
+    ]);
+
+    clientEvents.get('resourceStop')?.('viccs-ui');
+
+    const hudHtml = fs.readFileSync(path.join(__dirname, '../ui/hud/index.html'), 'utf8');
+    const hudCss = fs.readFileSync(path.join(__dirname, '../ui/hud/styles.css'), 'utf8');
+    const hudApp = fs.readFileSync(path.join(__dirname, '../ui/hud/app.js'), 'utf8');
+    assert.match(hudHtml, /id="hud-voice-pill"/);
+    assert.match(hudHtml, /id="hud-voice-tier-key"/);
+    assert.match(hudCss, /\.hud-voice-pill\.is-talking/);
+    assert.match(hudCss, /@keyframes voicePulseRing/);
+    assert.match(hudCss, /@keyframes voiceTierSwitch/);
+    assert.match(hudApp, /function renderVoiceHud/);
+    assert.match(hudApp, /--voice-level/);
+});
+
+test('1.64.1.0.0.6f Logout ritual renders centered magical countdown overlay and uses callEvent(ready) without mp.trigger', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+
+    const logoutHtml = fs.readFileSync(path.join(__dirname, '../ui/logout/index.html'), 'utf8');
+    const logoutCss = fs.readFileSync(path.join(__dirname, '../ui/logout/styles.css'), 'utf8');
+    const logoutApp = fs.readFileSync(path.join(__dirname, '../ui/logout/app.js'), 'utf8');
+    const uiClient = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+
+    assert.match(logoutHtml, /id="logout-seconds"/);
+    assert.match(logoutHtml, /id="logout-title"/);
+    assert.match(logoutCss, /\.logout-stage\s*\{[^}]*align-items:\s*center;[^}]*justify-content:\s*center;/s);
+    assert.match(logoutCss, /@keyframes logoutSecondTick/);
+    assert.doesNotMatch(logoutApp, /mp\.trigger/);
+    assert.match(logoutApp, /callEvent\s*\(/);
+    assert.match(uiClient, /pendingLogoutState/);
+
+    const calls = [];
+    const listeners = new Map();
+    const els = {};
+    const makeEl = (id) => {
+        const el = {
+            id,
+            textContent: '',
+            style: {},
+            attrs: {},
+            classList: {
+                _set: new Set(),
+                add(...c) { c.forEach((x) => this._set.add(x)); },
+                remove(...c) { c.forEach((x) => this._set.delete(x)); },
+                contains(x) { return this._set.has(x); },
+            },
+            setAttribute(k, v) { this.attrs[k] = String(v); },
+            replaceWith() {},
+            offsetWidth: 10,
+        };
+        els[id] = el;
+        return el;
+    };
+    const sandbox = {
+        callEvent: (ev, raw) => calls.push({ ev, raw }),
+        document: {
+            documentElement: { setAttribute() {} },
+            getElementById: (id) => els[id] || makeEl(id),
+        },
+        window: {
+            addEventListener: (ev, fn) => listeners.set(ev, fn),
+            ViccsOrnaments: null,
+        },
+        Math,
+        Number,
+        String,
+        JSON,
+    };
+    vm.runInNewContext(logoutApp, sandbox, { filename: 'viccs-ui/ui/logout/app.js' });
+    assert.equal(calls[0]?.ev, 'ready');
+
+    listeners.get('viccs:ui:logout:state')?.({
+        detail: {
+            visible: true,
+            status: 'counting',
+            totalSeconds: 10,
+            remainingSeconds: 7,
+            title: 'Desconectando com Segurança',
+            subtitle: 'Seu bruxo repousa em meditação.',
+            house: 'ravenclaw',
+        },
+    });
+    assert.equal(els['logout-seconds'].textContent, '7');
+    assert.equal(els['logout-stage'].classList.contains('hidden'), false);
+    assert.equal(els['logout-seconds'].classList.contains('is-ticking'), true);
+});
+
+test('1.64.1.0.0.6g Seating covers expanded HL furniture catalog, LevelObjects.near + direction probing, and immediate Space stand-up', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+    const { normalizeRawSeat, resolveSeatProfile, computeFallbackYaw } = require('../server/seating');
+    const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, '../config/seating.default.json'), 'utf8'));
+    const dataCfg = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../data/viccs-seating.json'), 'utf8'));
+    assert.deepEqual(dataCfg, cfg);
+    assert.ok(cfg.settings.standGraceMs <= 250);
+    assert.ok(Object.keys(cfg.propTypes).length >= 60);
+    assert.ok(Object.keys(cfg.models).length >= 50);
+
+    // 1) Native LevelSeat schema uses kind/prop/dist (ArcaneMP 1.64.1)
+    const nativeBed = normalizeRawSeat({
+        key: 'dorm_bed#0',
+        kind: 'bed',
+        prop: 'SM_HW_Dorm_FourPoster_Bed',
+        dist: 95,
+        position: { x: 1000, y: 2000, z: 500 },
+        yaw: 180,
+    });
+    assert.equal(nativeBed.bed, true);
+    assert.equal(nativeBed.propType, 'bed');
+    const bedProfile = resolveSeatProfile(nativeBed, cfg);
+    assert.equal(bedProfile.action, 'lie');
+
+    // 2) Fallback orientation prefers open probeYaw over player vector, and computes bed long axis vs bench short axis
+    assert.equal(computeFallbackYaw(
+        normalizeRawSeat({ key: 'p1', position: { x: 500, y: 500, z: 100 }, probeYaw: 90 }),
+        { x: 300, y: 500, z: 100 },
+        'chair'
+    ), 90);
+    assert.equal(computeFallbackYaw(
+        normalizeRawSeat({
+            key: 'b1',
+            position: { x: 500, y: 500, z: 100 },
+            bounds: { boxExtent: { x: 110, y: 45, z: 60 } },
+        }),
+        { x: 250, y: 520, z: 100 },
+        'bed'
+    ), 0);
+    assert.equal(computeFallbackYaw(
+        normalizeRawSeat({
+            key: 'bench1',
+            position: { x: 500, y: 500, z: 100 },
+            bounds: { boxExtent: { x: 120, y: 38, z: 45 } },
+        }),
+        { x: 510, y: 690, z: 100 },
+        'bench'
+    ), 90);
+
+    // 3) Client uses LevelObjects.near + Hmp.input.shortcuts & Key.bind for immediate Space stand-up
+    const clientSrc = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+    assert.match(clientSrc, /LevelObjects\.near/);
+    assert.match(clientSrc, /seating-stand-/);
+
+    const serverEvents = new Map();
+    const shortcuts = new Map();
+    const keyBinds = new Map();
+    const emittedServer = [];
+    let stopEmoteCount = 0;
+    const releasedAnchors = [];
+    let fakeNow = 50000;
+    const hmpLib = {
+        logger: { create: () => ({ info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }) },
+        input: {
+            controls: { hold: () => {}, release: () => {}, held: () => true },
+            shortcuts: {
+                register: (def) => {
+                    shortcuts.set(def.id, def);
+                    return () => shortcuts.delete(def.id);
+                },
+            },
+        },
+    };
+    const sandbox = {
+        console,
+        Math,
+        Number,
+        String,
+        Boolean,
+        Array,
+        Object,
+        Set,
+        Map,
+        JSON,
+        Date: { now: () => fakeNow },
+        setTimeout,
+        clearTimeout,
+        setInterval,
+        clearInterval,
+        Imports: { get: (name) => (name === 'hmp-lib' ? hmpLib : null), hmpLib },
+        Events: {
+            onServer: (ev, fn) => serverEvents.set(ev, fn),
+            on: (ev, fn) => serverEvents.set(ev, fn),
+            emitServer: (ev, raw) => emittedServer.push({ ev, raw }),
+            emit: () => {},
+        },
+        Web: { createView: () => 1, showView: () => {}, hideView: () => {}, focusView: () => {}, emit: () => {} },
+        Game: { isHUDReady: () => true, areControlsLocked: () => true },
+        Key: {
+            isDown: () => false,
+            bind: (k, st, fn) => {
+                keyBinds.set(`${k}:${st}`, typeof st === 'function' ? st : fn);
+                return () => keyBinds.delete(`${k}:${st}`);
+            },
+        },
+        Hmp: hmpLib,
+        LocalPlayer: {
+            getPosition: () => ({ x: 100, y: 200, z: 50 }),
+            anchor: () => true,
+            releaseAnchor: (p) => releasedAnchors.push(p),
+            playClip: () => true,
+            stopEmote: () => { stopEmoteCount += 1; },
+        },
+        UI: { playSound: () => {} },
+        Voice: { getState: () => ({}), setTier: () => {} },
+        LevelObjects: { near: () => [], seats: () => [] },
+    };
+    vm.runInNewContext(clientSrc, sandbox, { filename: 'viccs-ui/client/main.js' });
+    serverEvents.get('viccs:ui:seating:config')?.(JSON.stringify(cfg.settings));
+    serverEvents.get('viccs:ui:seating:start')?.(JSON.stringify({
+        seatKey: 'chair_1',
+        action: 'sit',
+        label: 'Cadeira',
+        position: { x: 200, y: 200, z: 50 },
+        exitPosition: { x: 170, y: 200, z: 50 },
+        yaw: 0,
+        loopClip: 'SIT_CHAIR_LOOP',
+        exitClip: 'EXIT_CHAIR',
+        enterDurationMs: 0,
+        exitDurationMs: 0,
+    }));
+
+    fakeNow += 300;
+    const spaceShortcut = shortcuts.get('seating-stand-space');
+    assert.ok(spaceShortcut && spaceShortcut.when() === true);
+    spaceShortcut.handler();
+    assert.equal(stopEmoteCount, 1);
+    assert.equal(releasedAnchors.length, 1);
+    assert.ok(emittedServer.some((e) => e.ev === 'viccs:ui:seating:ended'));
+});
+
+test('1.64.1.0.0.6h Seating places beds on top of mattress, fallback chairs at floor AnimStart, ignores walls/stairs fallback, and pauses MapCapture during teleport', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+    const { normalizeRawSeat, resolveSeatProfile } = require('../server/seating');
+    const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, '../config/seating.default.json'), 'utf8'));
+
+    // 1) chair uses pure Station clip (not 0,0-centered AnimForge) and walls/stairs excluded
+    assert.ok(cfg.categories.chair.loop.male.includes('/Stations/Sitting/'));
+    assert.ok(cfg.settings.excludePropTypes.includes('wall'));
+    assert.ok(cfg.settings.excludePropTypes.includes('stairs'));
+
+    // 2) Fallback wall/stairs candidate rejected by solver; fallback chair uses floorZ + front AnimStart offset
+    const ignoredWall = resolveSeatProfile({
+        key: 'wall_fallback',
+        position: { x: 100, y: 100, z: 200 },
+        propType: 'wall',
+        fromObjectFallback: true,
+    }, cfg);
+    assert.equal(ignoredWall, null);
+
+    const fbChair = resolveSeatProfile(normalizeRawSeat({
+        key: 'fb_chair',
+        position: { x: 500, y: 500, z: 540 },
+        bounds: { origin: { x: 500, y: 500, z: 540 }, boxExtent: { x: 30, y: 30, z: 45 } },
+        mesh: 'SM_HW_L_Chair_C',
+        fromObjectFallback: true,
+        probeYaw: 0,
+        surfaceZ: 548,
+        roomFloorZ: 500,
+    }), cfg);
+    assert.ok(fbChair);
+    assert.equal(fbChair.position.z, 500, 'fallback chair anchor Z must be roomFloorZ, never cushion surfaceZ');
+    assert.equal(fbChair.position.x, 544, 'fallback chair anchor XY must sit in front along AnimStart (+44cm)');
+
+    // 3) Bed (even native LevelSeat with mattressZ & bounds) centers on bed at mattress height with Laying loop
+    const nativeBedWithBounds = resolveSeatProfile(normalizeRawSeat({
+        key: 'native_dorm_bed#0',
+        kind: 'bed',
+        prop: 'SM_HW_Dorm_Bed_A',
+        position: { x: 1120, y: 2000, z: 500 },
+        yaw: 180,
+        bounds: { origin: { x: 1000, y: 2000, z: 590 }, boxExtent: { x: 110, y: 55, z: 90 } },
+        roomFloorZ: 500,
+        mattressZ: 552,
+        probeYaw: 0,
+        fromObjectFallback: false,
+    }), cfg);
+    assert.equal(nativeBedWithBounds.action, 'lie');
+    assert.equal(nativeBedWithBounds.position.x, 1000);
+    assert.equal(nativeBedWithBounds.position.z, 552);
+    assert.ok(nativeBedWithBounds.loopClip.includes('Laying'));
+
+    // 4) Client rejects oversized architectural wall/stair objects in LevelObjects.near and suppresses MapCapture during hmp-spawn:transition
+    const clientSrc = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+    const serverEvents = new Map();
+    const addServerEv = (ev, fn) => {
+        const list = serverEvents.get(ev) || [];
+        list.push(fn);
+        serverEvents.set(ev, list);
+    };
+    const fireServerEv = (ev, raw) => {
+        for (const fn of (serverEvents.get(ev) || [])) fn(raw);
+    };
+    let captureCount = 0;
+    const emittedEye = [];
+    let fakeNow = 90000;
+    const hmpLib = {
+        logger: { create: () => ({ info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }) },
+        input: { controls: { hold: () => {}, release: () => {}, held: () => false }, shortcuts: { register: () => () => {} } },
+    };
+    const activeIntervals = new Set();
+    const activeTimeouts = new Set();
+    const uiCallbacks = new Map();
+    const sandbox = {
+        console, Math, Number, String, Boolean, Array, Object, Set, Map, JSON,
+        Date: { now: () => fakeNow },
+        setTimeout: (fn, ms) => { const t = setTimeout(fn, ms); if (typeof t?.unref === 'function') t.unref(); activeTimeouts.add(t); return t; },
+        clearTimeout: (t) => { activeTimeouts.delete(t); return clearTimeout(t); },
+        setInterval: (fn, ms) => { const i = setInterval(fn, ms); if (typeof i?.unref === 'function') i.unref(); activeIntervals.add(i); return i; },
+        clearInterval: (i) => { activeIntervals.delete(i); return clearInterval(i); },
+        Imports: { get: (n) => (n === 'hmp-lib' ? hmpLib : null), hmpLib },
+        Events: {
+            on: addServerEv,
+            onServer: addServerEv,
+            emitServer: (ev, raw) => emittedEye.push({ ev, raw }),
+            emit: () => {},
+        },
+        Web: { createView: () => 1, destroyView: () => {}, showView: () => {}, hideView: () => {}, focusView: () => {}, emit: () => {}, on: (_vid, ev, fn) => uiCallbacks.set(ev, fn) },
+        Game: { isHUDReady: () => true },
+        Key: { isDown: () => false },
+        Hmp: hmpLib,
+        LocalPlayer: { getPosition: () => ({ x: 1000, y: 2000, z: 588 }), gameplayStat: () => 100, wand: { isEquipped: () => false }, restorePlayerInput: () => {} },
+        MapCapture: { capture: () => { captureCount += 1; return true; }, lastImage: () => null },
+        Minimap: { state: () => ({ visible: true }) },
+        LevelObjects: {
+            seats: () => [],
+            near: () => [
+                { key: 'huge_wall_1', label: 'Wall', category: 'wall', position: { x: 1020, y: 2000, z: 500 }, bounds: { origin: { x: 1020, y: 2000, z: 650 }, boxExtent: { x: 600, y: 40, z: 300 } }, mesh: 'SM_HW_Wall_Parapet_A' },
+                { key: 'good_bed_1', label: 'DormBed', category: 'furniture', position: { x: 1000, y: 2080, z: 500 }, bounds: { origin: { x: 1000, y: 2080, z: 590 }, boxExtent: { x: 110, y: 55, z: 90 } }, mesh: 'SM_HW_Dorm_Bed_A' },
+            ],
+        },
+        World: {
+            lineTrace: (a, b) => {
+                if (a.z === b.z) return null;
+                if (Math.abs(a.x - 1000) < 20 && Math.abs(a.y - 2080) < 20 && a.z > 550 && b.z < 560) {
+                    return { hit: true, position: { x: 1000, y: 2080, z: 554 } };
+                }
+                return { hit: true, position: { x: a.x, y: a.y, z: 500 } };
+            },
+        },
+    };
+    vm.runInNewContext(clientSrc, sandbox, { filename: 'viccs-ui/client/main.js' });
+    fireServerEv('hmp-spawn:transition', '{}');
+    fireServerEv('viccs:ui:hud:meta', JSON.stringify({ hasCharacter: true, name: 'Teste E', house: 'gryffindor' }));
+    uiCallbacks.get('ready')?.('{}');
+    assert.equal(captureCount, 0, 'MapCapture must stay paused while DestinationTeleport is active');
+
+    fireServerEv('hmp-spawn:complete', '{}');
+    assert.equal(captureCount, 1, 'MapCapture resumes once hmp-spawn:complete arrives');
+    fireServerEv('resourceStop', 'viccs-ui');
+    for (const i of activeIntervals) clearInterval(i);
+    for (const t of activeTimeouts) clearTimeout(t);
+});
+
+
+
+
+
 
 
 

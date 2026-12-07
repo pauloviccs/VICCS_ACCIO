@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-house-theme="gryffindor">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VICCS Accio — Partida Arcana</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+    <main id="logout-stage" class="logout-stage hidden" aria-live="polite" aria-hidden="true">
+        <section id="logout-card" class="logout-card">
+            <div class="logout-ambient-halo" aria-hidden="true"></div>
+
+            <div class="logout-sigil" aria-hidden="true">
+                <svg class="logout-sigil-rings" viewBox="0 0 148 148">
+                    <circle class="ring-outer" cx="74" cy="74" r="68" />
+                    <circle class="ring-dashed" cx="74" cy="74" r="61" />
+                    <circle class="ring-inner-orbit" cx="74" cy="74" r="56" />
+                    <circle class="ring-progress-bg" cx="74" cy="74" r="49" />
+                    <circle id="logout-ring-fill" class="ring-progress-fill" cx="74" cy="74" r="49" />
+                    <polygon class="ring-star" points="74,21 80,55 114,74 80,93 74,127 68,93 34,74 68,55" />
+                </svg>
+                <span id="logout-seconds" class="logout-seconds">10</span>
+            </div>
+
+            <div class="logout-lettering">
+                <p class="logout-eyebrow">✦ Retorno ao Repouso ✦</p>
+                <h1 id="logout-title" class="logout-title">Desconectando com Segurança</h1>
+                <div id="logout-divider" class="logout-divider"></div>
+                <p id="logout-subtitle" class="logout-subtitle">Seu bruxo repousa em meditação. Mova-se ou pressione ESC para cancelar.</p>
+                <div class="logout-bar-track">
+                    <div id="logout-bar-fill" class="logout-bar-fill"></div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script src="../ornaments.js"></script>
+    <script src="./app.js"></script>
+</body>
+</html>

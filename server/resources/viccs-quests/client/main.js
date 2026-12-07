@@ -42,7 +42,7 @@ const WAND_EQUIP_ABILITY = '/Game/Pawn/Student/Abilities/PartialBody/Wand/ABL_Wa
 const DEFAULT_VFX_WAND_MUZZLE = '/Game/VFX/Particles/Magic/Lumos/VFX_NS_Lumos_LensFlare_Muzzle.VFX_NS_Lumos_LensFlare_Muzzle';
 const DEFAULT_VFX_SPARKLES = '/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies';
 const DEFAULT_VFX_COMPLETE = '/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE';
-const DEFAULT_VFX_MOTES = '/Game/VFX/Niagara/AmbientFX/VFX_NS_DustMotes_Local.VFX_NS_DustMotes_Local';
+const DEFAULT_VFX_MOTES = '/Game/VFX/Niagara/AmbientFX/Dust/VFX_NS_DustMotes_Local.VFX_NS_DustMotes_Local';
 
 function disposeTermsShortcut() {
     if (termsShortcutHandle && typeof termsShortcutHandle.dispose === 'function') {

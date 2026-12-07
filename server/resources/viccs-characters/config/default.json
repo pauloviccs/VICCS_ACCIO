@@ -37,6 +37,7 @@
         "applyUnaffiliatedOnJoin": true,
         "outfitItemId": "Outfit_001_Basic",
         "unaffiliatedOutfitItemId": "Outfit_003_Basic",
+        "unaffiliatedBackItemId": "",
         "backItemId": "Back_001_Basic"
     },
 

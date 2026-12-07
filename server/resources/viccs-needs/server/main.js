@@ -14,6 +14,7 @@ const {
     applyConsumableEffects,
     evaluateNeedsWarnings,
     tryConsumeMana,
+    tryDrainMana,
     buildNeedsHudPayload,
 } = require('./service');
 const { createDatabase } = require('./database');
@@ -50,6 +51,8 @@ const database = createDatabase({ mysql: MySQL, logger });
 const activeByCharacter = new Map();
 const playerByCharacter = new Map();
 const lastCriticalAlertAt = new Map();
+const manaRegenPausedChars = new Set();
+const lastDrainSaveAt = new Map();
 let ready = false;
 let decayTimer = null;
 let manaTimer = null;
@@ -197,9 +200,10 @@ async function runDecayTick({ decayNeeds = true, regenMana = false } = {}) {
         const player = playerId ? resolveOnlinePlayer(playerId) : null;
         if (!player || player.connected === false) continue;
 
+        const pauseMana = regenMana && manaRegenPausedChars.has(charId);
         const next = applyNeedsTick(current, config.vitals || {}, {
             decayNeeds: decayNeeds && config.featureToggles?.decayEnabled !== false,
-            regenMana: regenMana && config.featureToggles?.manaEnabled !== false,
+            regenMana: regenMana && !pauseMana && config.featureToggles?.manaEnabled !== false,
         });
         if (!next) continue;
         activeByCharacter.set(charId, next);
@@ -222,7 +226,7 @@ const needsApi = Object.freeze({
         return buildNeedsHudPayload(state, vitals, config.vitals || {});
     },
     async consumeMana(player, amount) {
-        if (!player || config.featureToggles?.manaEnabled === false) return { ok: true, spent: 0 };
+        if (!player || config.featureToggles?.manaEnabled === false) return { ok: true, spent: 0, remaining: 100, depleted: false };
         const char = Core.characters?.active?.(player);
         if (!char?.id) return { ok: false, reason: 'Nenhum personagem ativo.' };
         const state = await ensurePlayerNeeds(player, char.id);
@@ -232,6 +236,32 @@ const needsApi = Object.freeze({
         void database.saveNeeds(res.state).catch(() => {});
         syncNeedsToPlayer(player, res.state);
         return res;
+    },
+    async drainMana(player, amount) {
+        if (!player || config.featureToggles?.manaEnabled === false) return { ok: true, spent: 0, remaining: 100, depleted: false };
+        const char = Core.characters?.active?.(player);
+        if (!char?.id) return { ok: false, reason: 'Nenhum personagem ativo.', spent: 0, remaining: 0, depleted: true };
+        const state = await ensurePlayerNeeds(player, char.id);
+        const res = tryDrainMana(state, amount);
+        if (res.state) {
+            activeByCharacter.set(char.id, res.state);
+            const now = Date.now();
+            const lastSave = lastDrainSaveAt.get(char.id) || 0;
+            if (res.depleted || (now - lastSave) >= 4000) {
+                lastDrainSaveAt.set(char.id, now);
+                void database.saveNeeds(res.state).catch(() => {});
+            }
+            syncNeedsToPlayer(player, res.state);
+        }
+        return res;
+    },
+    setManaRegenPaused(playerOrCharId, paused) {
+        const isObj = playerOrCharId && typeof playerOrCharId === 'object';
+        const charId = isObj ? Number(Core.characters?.active?.(playerOrCharId)?.id || 0) : Number(playerOrCharId);
+        if (!charId) return false;
+        if (paused) manaRegenPausedChars.add(charId);
+        else manaRegenPausedChars.delete(charId);
+        return true;
     },
     async restoreAll(player) {
         if (!player) return false;
@@ -291,6 +321,8 @@ Events.on('hmp:character:unloading', (payload) => {
     }
     activeByCharacter.delete(charId);
     playerByCharacter.delete(charId);
+    manaRegenPausedChars.delete(charId);
+    lastDrainSaveAt.delete(charId);
 });
 
 Events.on('playerDisconnect', (player) => {
@@ -301,6 +333,8 @@ Events.on('playerDisconnect', (player) => {
             if (state) void database.saveNeeds(state).catch(() => {});
             activeByCharacter.delete(charId);
             playerByCharacter.delete(charId);
+            manaRegenPausedChars.delete(charId);
+            lastDrainSaveAt.delete(charId);
         }
     }
 });

@@ -106,3 +106,646 @@ test('Grimoire shortcut (K) uses object registration compatible with hmp-lib', (
     assert.match(spellsClient, /fw:\/\/resources\/viccs-spells\/ui\/index\.html/);
 });
 
+test('Spell dialogue policy mutes character verbal incantations while keeping spell SFX active', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+
+    assert.equal(defaultConfig.dialoguePolicy?.enabled, true);
+    assert.equal(defaultConfig.dialoguePolicy?.player, 'nonverbal');
+    assert.equal(defaultConfig.dialoguePolicy?.players, 'nonverbal');
+
+    const hmpAudioCfg = JSON.parse(
+        fs.readFileSync(path.join(__dirname, '../../../data/hmp-audio.json'), 'utf8'),
+    );
+    assert.equal(hmpAudioCfg.dialogue?.player, 'nonverbal');
+    assert.equal(hmpAudioCfg.dialogue?.players, 'nonverbal');
+
+    const serverMain = fs.readFileSync(path.join(__dirname, '../server/main.js'), 'utf8');
+    assert.ok(serverMain.includes('function applySpellDialoguePolicy'));
+    assert.ok(serverMain.includes('setDialoguePolicy'));
+});
+
+test('1.62.1.0.0.5q config viccs-spells-balance, dreno continuo de Lumos e cooldown ao desativar funcionam no server e client', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+    const { mergeSpellBalanceConfig } = require('../server/service');
+
+    const defaultCfg = JSON.parse(fs.readFileSync(path.join(__dirname, '../config/default.json'), 'utf8'));
+    const balanceDefault = JSON.parse(fs.readFileSync(path.join(__dirname, '../config/balance.default.json'), 'utf8'));
+    const balanceExample = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../data/viccs-spells-balance.example.json'), 'utf8'));
+    const balanceLive = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../data/viccs-spells-balance.json'), 'utf8'));
+
+    assert.equal(balanceDefault.spells.Lumos.isToggle, true);
+    assert.equal(balanceDefault.spells.Lumos.cooldownOnDeactivate, true);
+    assert.ok(balanceDefault.spells.Lumos.manaDrainPerSecond > 0);
+    assert.deepEqual(Object.keys(balanceLive.spells).length, Object.keys(balanceExample.spells).length);
+
+    const merged = mergeSpellBalanceConfig(defaultCfg.catalog, {
+        global: { manaMultiplier: 2, cooldownMultiplier: 1.5, damageMultiplier: 1 },
+        spells: { Lumos: { manaCost: 3, manaDrainPerSecond: 2.5, cooldownSeconds: 4, isToggle: true, cooldownOnDeactivate: true } },
+    });
+    const mergedLumos = merged.find((s) => s.id === 'Lumos');
+    assert.equal(mergedLumos.manaCost, 6);
+    assert.equal(mergedLumos.manaDrainPerSecond, 5);
+    assert.equal(mergedLumos.cooldownSeconds, 6);
+
+    // Testa runtime de viccs-spells/server/main.js em VM
+    const serverSrc = fs.readFileSync(path.join(__dirname, '../server/main.js'), 'utf8');
+    const events = new Map();
+    const clientEvents = new Map();
+    const emittedClient = [];
+    let manaState = 3.5;
+    const regenPauseCalls = [];
+    const intervals = [];
+
+    const player = {
+        id: 77,
+        connected: true,
+        emit: (ev, raw) => emittedClient.push({ ev, payload: JSON.parse(raw) }),
+    };
+
+    const serverSandbox = {
+        module: { exports: {} },
+        exports: {},
+        require: (id) => {
+            if (id === '../config/default.json') return defaultCfg;
+            if (id === '../config/balance.default.json') return balanceLive;
+            if (id === './service') return require('../server/service');
+            if (id === './database') {
+                return {
+                    createDatabase: () => ({
+                        init: async () => {},
+                        listLearned: async () => [{ spell_id: 'Lumos' }, { spell_id: 'Accio' }],
+                        getSlots: async () => ({ slot_1: 'Lumos', slot_2: 'Accio', slot_3: null, slot_4: null, slot_5: null }),
+                        learnSpell: async () => {},
+                        saveSlots: async () => {},
+                        deleteCharacterSpells: async () => {},
+                    }),
+                };
+            }
+            throw new Error(`Unexpected require: ${id}`);
+        },
+        Buffer, JSON, Promise, Math, Number, String, Boolean, Error, Date, Map, Set, Array, Object,
+        console,
+        setTimeout,
+        clearTimeout,
+        setInterval: (fn, ms) => {
+            const handle = { fn, ms };
+            intervals.push(handle);
+            return handle;
+        },
+        clearInterval: () => {},
+        PlayerManager: { getById: () => player, getAll: () => [player] },
+        Exports: { register: () => {} },
+        Imports: {
+            get: (name) => {
+                if (name === 'hmp-lib') {
+                    return {
+                        logger: { create: () => ({ info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }) },
+                        rateLimit: { create: () => ({ allow: () => true }) },
+                    };
+                }
+                if (name === 'hmp-mysql') return {};
+                if (name === 'hmp-core') return { characters: { active: () => ({ id: 501, name: 'BruxoTeste' }) } };
+                if (name === 'hmp-spells') {
+                    return {
+                        grant: async () => {},
+                        slots: { load: async () => ['Lumos', 'Accio', null, null], set: async () => {} },
+                    };
+                }
+                if (name === 'viccs-core') {
+                    return {
+                        config: { load: (nameKey, fb) => (nameKey === 'viccs-spells-balance' ? balanceLive : fb) },
+                        registry: { register: () => {} },
+                        ecosystem: {
+                            getApi: (mod) => {
+                                if (mod === 'viccs-needs') {
+                                    return {
+                                        needs: {
+                                            consumeMana: async (_p, cost) => {
+                                                if (manaState < cost) return { ok: false, reason: 'Mana insuficiente.' };
+                                                manaState = Math.round((manaState - cost) * 100) / 100;
+                                                return { ok: true, spent: cost, remaining: manaState, depleted: manaState <= 0.01 };
+                                            },
+                                            drainMana: async (_p, cost) => {
+                                                if (manaState <= 0.01) return { ok: false, spent: 0, remaining: 0, depleted: true };
+                                                const spent = Math.min(manaState, cost);
+                                                manaState = Math.round((manaState - spent) * 100) / 100;
+                                                const depleted = manaState <= 0.01;
+                                                if (depleted) manaState = 0;
+                                                return { ok: true, spent, remaining: manaState, depleted };
+                                            },
+                                            setManaRegenPaused: (_p, paused) => regenPauseCalls.push(Boolean(paused)),
+                                        },
+                                    };
+                                }
+                                return null;
+                            },
+                        },
+                    };
+                }
+                if (name === 'viccs-ui') return { notify: () => {} };
+                return null;
+            },
+        },
+        Events: {
+            on: (ev, fn) => events.set(ev, fn),
+            onClient: (ev, fn) => clientEvents.set(ev, fn),
+            emit: () => {},
+        },
+    };
+
+    vm.runInNewContext(serverSrc, serverSandbox, { filename: 'viccs-spells/server/main.js' });
+    await new Promise((r) => setTimeout(r, 20));
+
+    // Carrega personagem e simula conjuracao nativa de Lumos
+    await events.get('hmp:character:loaded')?.({ session: { player }, character: { id: 501 } });
+    await new Promise((r) => setTimeout(r, 10));
+
+    events.get('hmp:spells:cast')?.({ player, character: { id: 501 }, spell: 'Lumos' });
+    await new Promise((r) => setTimeout(r, 10));
+
+    assert.ok(manaState < 10, 'conjurar Lumos deve consumir mana inicial');
+    assert.equal(regenPauseCalls.at(-1), true, 'conjurar Lumos deve pausar regeneracao de mana');
+    let latestState = emittedClient.filter((e) => e.ev === 'viccs:spells:state').at(-1)?.payload;
+    const lumosWhileLit = latestState.slots.find((s) => s.spellId === 'Lumos');
+    assert.equal(lumosWhileLit.active, true);
+    assert.equal(lumosWhileLit.draining, true);
+    assert.equal(Number(lumosWhileLit.cooldownRemainingMs || 0), 0, 'enquanto Lumos estiver aceso, cooldown nao comeca');
+
+    // Simula ticks de dreno ate esgotar mana (interval wrapper usa void, entao aguarda microtask/timer)
+    const drainFn = intervals.at(-1)?.fn;
+    assert.equal(typeof drainFn, 'function');
+    for (let i = 0; i < 8 && manaState > 0; i++) {
+        drainFn();
+        await new Promise((r) => setTimeout(r, 15));
+    }
+    assert.equal(manaState, 0, 'mana deve zerar mantendo Lumos aceso');
+    drainFn();
+    await new Promise((r) => setTimeout(r, 15));
+
+    const forceStopEvt = emittedClient.find((e) => e.ev === 'viccs:spells:forceStop');
+    assert.ok(forceStopEvt, 'ao acabar a mana, deve emitir forceStop para apagar Lumos no cliente');
+    assert.equal(forceStopEvt.payload.spellId, 'Lumos');
+    latestState = emittedClient.filter((e) => e.ev === 'viccs:spells:state').at(-1)?.payload;
+    const lumosAfterOut = latestState.slots.find((s) => s.spellId === 'Lumos');
+    assert.equal(lumosAfterOut.active, false);
+    assert.ok(Number(lumosAfterOut.cooldownRemainingMs) > 0, 'ao desativar Lumos, cooldown entra na hora');
+    assert.equal(regenPauseCalls.at(-1), false, 'ao desativar Lumos, regeneracao de mana volta a ficar livre');
+
+    // Verifica tambem client/main.js mapeando slot do diamante via Spells.loadout + Spells.cast(idx)
+    const clientSrc = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+    const cEvents = new Map();
+    const castCalls = [];
+    const clientSandbox = {
+        JSON, Math, Number, String, Boolean, Error, Date, Map, Set, Array, Object,
+        console,
+        setTimeout, clearTimeout, setInterval: () => 1, clearInterval: () => {},
+        Imports: { get: () => ({ logger: { create: () => ({ info: () => {}, warn: () => {} }) } }) },
+        Events: {
+            on: (ev, fn) => cEvents.set(ev, fn),
+            emit: () => {},
+            emitServer: () => {},
+        },
+        Keybind: { register: () => ({}), release: () => {} },
+        Web: { createView: () => 1, on: () => {}, emit: () => {}, show: () => {}, focusView: () => {}, destroyView: () => {} },
+        Spells: {
+            currentLoadout: () => 0,
+            loadout: () => ({ slots: ['Accio', 'Lumos', null, null] }),
+            cast: (idx) => castCalls.push(idx),
+            cooldowns: () => [],
+        },
+    };
+    vm.runInNewContext(clientSrc, clientSandbox, { filename: 'viccs-spells/client/main.js' });
+    cEvents.get('viccs:spells:castApproved')?.(JSON.stringify({ spellId: 'Lumos', slot: 1 }));
+    cEvents.get('localSpellCast')?.('/Game/Gameplay/Phoenix/Spells/Lumos/BP_LumosSpellTool');
+    cEvents.get('viccs:spells:forceStop')?.(JSON.stringify({ spellId: 'Lumos', reason: 'mana_depleted' }));
+    assert.equal(castCalls.filter((x) => x === 1).length, 2, 'client deve encontrar Lumos no indice 1 do loadout tanto em castApproved quanto em forceStop');
+});
+
+test('1.64.1.0.0.6b normalizeSpellId extrai slug de caminhos Unreal e notificacao de cooldown nunca exibe path bruto', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+    const { normalizeSpellId, getSpellMeta } = require('../server/service');
+
+    const defaultCfg = JSON.parse(fs.readFileSync(path.join(__dirname, '../config/default.json'), 'utf8'));
+    const balanceLive = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../data/viccs-spells-balance.json'), 'utf8'));
+
+    assert.equal(normalizeSpellId('/Game/Gameplay/ToolSet/Spells/Lumos/DA_LumosSpellTool', defaultCfg.catalog), 'Lumos');
+    assert.equal(normalizeSpellId('/Game/Gameplay/Phoenix/Spells/Accio/BP_AccioSpellTool', defaultCfg.catalog), 'Accio');
+    assert.equal(normalizeSpellId('Spells:Revelio', defaultCfg.catalog), 'Revelio');
+
+    const lumosMeta = getSpellMeta('/Game/Gameplay/ToolSet/Spells/Lumos/DA_LumosSpellTool', defaultCfg.catalog, balanceLive);
+    assert.equal(lumosMeta.id, 'Lumos');
+    assert.equal(lumosMeta.name, 'Lumos');
+
+    // Testa runtime completo: conjura via path Unreal, apaga, tenta novamente em cooldown -> toast limpo e sem spam
+    const serverSrc = fs.readFileSync(path.join(__dirname, '../server/main.js'), 'utf8');
+    const events = new Map();
+    const notifications = [];
+    const player = { id: 88, connected: true, emit: () => {} };
+
+    const serverSandbox = {
+        module: { exports: {} }, exports: {},
+        require: (id) => {
+            if (id === '../config/default.json') return defaultCfg;
+            if (id === '../config/balance.default.json') return balanceLive;
+            if (id === './service') return require('../server/service');
+            if (id === './database') {
+                return {
+                    createDatabase: () => ({
+                        init: async () => {},
+                        listLearned: async () => [{ spell_id: 'Lumos' }],
+                        getSlots: async () => ({ slot_1: 'Lumos' }),
+                        learnSpell: async () => {},
+                        saveSlots: async () => {},
+                        deleteCharacterSpells: async () => {},
+                    }),
+                };
+            }
+            throw new Error(`Unexpected require: ${id}`);
+        },
+        Buffer, JSON, Promise, Math, Number, String, Boolean, Error, Date, Map, Set, Array, Object,
+        console, setTimeout, clearTimeout, setInterval: () => 1, clearInterval: () => {},
+        PlayerManager: { getById: () => player, getAll: () => [player] },
+        Exports: { register: () => {} },
+        Imports: {
+            get: (name) => {
+                if (name === 'hmp-lib') {
+                    return {
+                        logger: { create: () => ({ info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }) },
+                        rateLimit: { create: () => ({ allow: () => true }) },
+                    };
+                }
+                if (name === 'hmp-mysql') return {};
+                if (name === 'hmp-core') return { characters: { active: () => ({ id: 601, name: 'TesteCooldown' }) } };
+                if (name === 'hmp-spells') return { grant: async () => {}, slots: { load: async () => ['Lumos', null, null, null], set: async () => {} } };
+                if (name === 'viccs-core') {
+                    return {
+                        config: { load: (k, fb) => (k === 'viccs-spells-balance' ? balanceLive : fb) },
+                        registry: { register: () => {} },
+                        ecosystem: { getApi: () => ({ needs: { consumeMana: async () => ({ ok: true, remaining: 80 }), setManaRegenPaused: () => {} } }) },
+                    };
+                }
+                if (name === 'viccs-ui') return { notify: (_p, payload) => notifications.push(payload) };
+                return null;
+            },
+        },
+        Events: { on: (ev, fn) => events.set(ev, fn), onClient: () => {}, emit: () => {} },
+    };
+
+    vm.runInNewContext(serverSrc, serverSandbox, { filename: 'viccs-spells/server/main.js' });
+    await new Promise((r) => setTimeout(r, 15));
+    await events.get('hmp:character:loaded')?.({ session: { player }, character: { id: 601 } });
+    await new Promise((r) => setTimeout(r, 10));
+
+    events.get('hmp:spells:cast')?.({ player, character: { id: 601 }, spell: '/Game/Gameplay/ToolSet/Spells/Lumos/DA_LumosSpellTool' });
+    await new Promise((r) => setTimeout(r, 10));
+    events.get('hmp:spells:stopped')?.({ player, character: { id: 601 }, spell: '/Game/Gameplay/ToolSet/Spells/Lumos/DA_LumosSpellTool' });
+    await new Promise((r) => setTimeout(r, 10));
+
+    // Duas tentativas rapidas durante cooldown -> deve gerar apenas 1 toast limpo com "Lumos"
+    events.get('hmp:spells:cast')?.({ player, character: { id: 601 }, spell: '/Game/Gameplay/ToolSet/Spells/Lumos/DA_LumosSpellTool' });
+    events.get('hmp:spells:cast')?.({ player, character: { id: 601 }, spell: '/Game/Gameplay/ToolSet/Spells/Lumos/DA_LumosSpellTool' });
+    await new Promise((r) => setTimeout(r, 10));
+
+    assert.equal(notifications.length, 1, 'notificacao de cooldown deve deduplicar spam em <1200ms');
+    assert.equal(notifications[0].title, 'Lumos');
+    assert.equal(notifications[0].message.includes('/Game/'), false, 'mensagem de cooldown nunca deve expor caminho Unreal bruto');
+    assert.ok(notifications[0].message.includes('Lumos'));
+});
+
+test('1.64.1.0.0.6c viccs-spells client prunes expired cooldownEndsAt and server emits expiry state refresh', () => {
+    const fs = require('node:fs');
+    const vm = require('node:vm');
+    const path = require('node:path');
+
+    const serverSrc = fs.readFileSync(path.join(__dirname, '../server/main.js'), 'utf8');
+    assert.ok(serverSrc.includes('scheduleCooldownExpirySync'), 'servidor deve agendar refresh ao expirar cooldown');
+
+    const clientSrc = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+    const clientEvents = new Map();
+    const emitted = [];
+    let fakeNow = 200000;
+
+    class FakeDate extends Date {
+        static now() { return fakeNow; }
+    }
+
+    const sandbox = {
+        console,
+        Date: FakeDate,
+        Math,
+        JSON,
+        Number,
+        String,
+        Array,
+        Object,
+        Map,
+        Set,
+        setTimeout: () => 1,
+        clearTimeout: () => {},
+        Imports: {
+            get: () => ({
+                logger: { create: () => ({ info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }) },
+                input: {
+                    shortcuts: { register: () => () => {} },
+                    controls: { held: () => false, acquire: () => ({ release: () => {} }) },
+                },
+            }),
+        },
+        Events: {
+            on: (ev, fn) => clientEvents.set(ev, fn),
+            onServer: (ev, fn) => clientEvents.set(`server:${ev}`, fn),
+            emit: (ev, raw) => emitted.push({ ev, data: typeof raw === 'string' ? JSON.parse(raw) : raw }),
+            emitServer: () => {},
+        },
+        Web: { createView: () => -1, on: () => {}, emit: () => {}, showView: () => {}, hideView: () => {}, focusView: () => {} },
+        Spells: { cooldowns: () => [] },
+    };
+
+    vm.runInNewContext(clientSrc, sandbox, { filename: 'viccs-spells/client/main.js' });
+    clientEvents.get('viccs:spells:state')?.(JSON.stringify({
+        slots: [
+            { slot: 1, spellId: 'Lumos', name: 'Lumos', cooldownRemainingMs: 4000, cooldownTotalMs: 4000, cooldownEndsAt: 204000 },
+        ],
+    }));
+
+    fakeNow = 204500;
+    clientEvents.get('spellCooldownChanged')?.();
+    const lastHudSync = [...emitted].reverse().find((e) => e.ev === 'viccs:spells:hudSync')?.data;
+    assert.ok(lastHudSync);
+    assert.equal(lastHudSync.slots[0].cooldownRemainingMs, 0);
+    assert.equal(lastHudSync.slots[0].cooldownEndsAt, 0);
+});
+
+test('1.64.1.0.0.6f triggers Spells.fizzle VFX/SFX on insufficient mana / cooldown cast failures and supports unlearnSpell', async () => {
+    const fs = require('node:fs');
+    const vm = require('node:vm');
+    const path = require('node:path');
+
+    const serverSrc = fs.readFileSync(path.join(__dirname, '../server/main.js'), 'utf8');
+    const dbSrc = fs.readFileSync(path.join(__dirname, '../server/database.js'), 'utf8');
+    assert.match(dbSrc, /async function unlearnSpell/);
+    assert.match(serverSrc, /unlearnSpellForCharacter/);
+    assert.match(serverSrc, /viccs:spells:castFailed/);
+
+    const clientSrc = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+    const clientEvents = new Map();
+    let fizzleCalls = 0;
+    let fakeNow = 500000;
+    const playedAbilities = [];
+    const playedSounds = [];
+    const spawnedFx = [];
+
+    class FakeDate extends Date {
+        static now() { return fakeNow; }
+    }
+
+    const sandbox = {
+        console,
+        Date: FakeDate,
+        Math,
+        JSON,
+        Number,
+        String,
+        Array,
+        Object,
+        Map,
+        Set,
+        setTimeout: () => 1,
+        clearTimeout: () => {},
+        Imports: {
+            get: (name) => {
+                if (name === 'hmp-audio') {
+                    return { sounds: { play: (cue) => { playedSounds.push(cue); return true; } } };
+                }
+                return {
+                    logger: { create: () => ({ info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }) },
+                    input: {
+                        shortcuts: { register: () => () => {} },
+                        controls: { held: () => false, acquire: () => ({ release: () => {} }) },
+                    },
+                };
+            },
+        },
+        Events: {
+            on: (ev, fn) => clientEvents.set(ev, fn),
+            emit: () => {},
+            emitServer: () => {},
+        },
+        Web: { createView: () => -1, on: () => {}, emit: () => {}, showView: () => {}, hideView: () => {}, focusView: () => {} },
+        Spells: {
+            cooldowns: () => [],
+            fizzle: () => {
+                fizzleCalls++;
+                return true;
+            },
+        },
+        LocalPlayer: {
+            playAbility: (a, ch) => { playedAbilities.push({ a, ch }); return true; },
+            getPosition: () => ({ x: 0, y: 0, z: 100 }),
+        },
+        Fx: { spawn: (a) => { spawnedFx.push(a); return 1; } },
+    };
+
+    vm.runInNewContext(clientSrc, sandbox, { filename: 'viccs-spells/client/main.js' });
+    clientEvents.get('viccs:spells:state')?.(JSON.stringify({
+        slots: [{ slot: 1, spellId: 'Incendio', name: 'Incendio', manaCost: 14, isToggle: false }],
+    }));
+
+    // 1) Mana esgotada + tentativa de conjurar dispara Spells.fizzle()
+    clientEvents.get('viccs:needs:state')?.(JSON.stringify({ manaExact: 0 }));
+    clientEvents.get('localSpellCast')?.('/Game/Gameplay/ToolSet/Spells/Incendio/DA_IncendioSpellTool');
+    assert.equal(fizzleCalls, 1);
+
+    // 2) Servidor emite castFailed (mana insuficiente / cooldown) -> tambem chama Spells.fizzle()
+    fakeNow += 400;
+    clientEvents.get('viccs:spells:castFailed')?.(JSON.stringify({ spellId: 'Incendio', code: 'insufficient_mana' }));
+    assert.equal(fizzleCalls, 2);
+
+    // 3) Fallback (quando Spells.fizzle nao existe) toca ABL_WandCastFail + SFX + VFX
+    fakeNow += 400;
+    sandbox.Spells.fizzle = () => false;
+    clientEvents.get('viccs:spells:castFailed')?.(JSON.stringify({ spellId: 'Incendio', code: 'insufficient_mana' }));
+    assert.ok(playedAbilities.some((x) => x.a.includes('ABL_WandCastFail')));
+    assert.ok(playedSounds.includes('close'));
+    assert.ok(spawnedFx.length >= 1);
+});
+
+test('1.64.1.0.0.6g All 39 spells have valid metadata, FX/SFX, and existing PNG icons on disk', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const defaultCfg = JSON.parse(fs.readFileSync(path.join(__dirname, '../config/default.json'), 'utf8'));
+    const balanceCfg = JSON.parse(fs.readFileSync(path.join(__dirname, '../config/balance.default.json'), 'utf8'));
+    const dataBalance = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../data/viccs-spells-balance.json'), 'utf8'));
+    const hmpSpells = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../data/hmp-spells.json'), 'utf8'));
+    const assetsRoot = path.join(__dirname, '../../');
+
+    assert.equal(defaultCfg.catalog.length, 39);
+    assert.equal(Object.keys(balanceCfg.spells).length, 39);
+    assert.equal(Object.keys(dataBalance.spells).length, 39);
+    assert.equal(defaultCfg.catalog.find((s) => s.id === 'Firestorm')?.icon, 'fw://resources/viccs-ui/ui/assets/hl/spells/firestorm.png');
+    assert.equal(hmpSpells.definitions.find((s) => s.id === 'Firestorm')?.icon, 'viccs-ui/ui/assets/hl/spells/firestorm.png');
+    assert.ok(balanceCfg.spells.Stupefy.cooldownSeconds > 0);
+    assert.equal(dataBalance.spells.Stupefy.cooldownSeconds, 0.2);
+
+    for (const s of defaultCfg.catalog) {
+        assert.ok(s.name && s.name.length >= 3, `missing name for ${s.id}`);
+        assert.ok(s.description && s.description.length >= 12, `missing description for ${s.id}`);
+        assert.ok(s.castSfx, `missing castSfx for ${s.id}`);
+        assert.ok(s.muzzleVfx, `missing muzzleVfx for ${s.id}`);
+        if (s.nativeCastable === false) {
+            assert.ok(s.castAbility, `missing castAbility for custom spell ${s.id}`);
+            if (s.effectType !== 'shield') {
+                assert.ok(s.impactVfx, `missing impactVfx for custom spell ${s.id}`);
+            }
+        }
+        assert.ok(s.icon && s.icon.startsWith('fw://resources/viccs-ui/ui/assets/hl/spells/'), `bad icon path for ${s.id}: ${s.icon}`);
+        const relPath = s.icon.replace(/^fw:\/\/resources\//, '');
+        assert.ok(fs.existsSync(path.join(assetsRoot, relPath)), `icon file missing on disk: ${s.icon}`);
+    }
+});
+
+test('1.64.1.0.0.6g Grimoire (K) equips spells with 1-arg JSON payload, avoids Input API, and casts slot 5/custom spells with FX', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+    const src = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+    assert.equal(/\bInput\./.test(src), false, 'client/main.js must not call non-existent Input.* global');
+
+    const clientEvents = new Map();
+    const uiEvents = new Map();
+    const emittedServer = [];
+    const playedAbilities = [];
+    const spawnedFx = [];
+    const playedSounds = [];
+    const shortcuts = new Map();
+
+    const hmpLib = {
+        logger: { create: () => ({ info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }) },
+        input: {
+            controls: { hold: () => {}, release: () => {}, held: () => false },
+            shortcuts: {
+                register: (def) => {
+                    shortcuts.set(def.id, def);
+                    return () => shortcuts.delete(def.id);
+                },
+            },
+        },
+    };
+    const sandbox = {
+        console,
+        Math,
+        Number,
+        String,
+        Boolean,
+        Array,
+        Object,
+        Set,
+        Map,
+        Date: { now: () => 100000 },
+        JSON,
+        setTimeout,
+        clearTimeout,
+        setInterval,
+        clearInterval,
+        Imports: { get: (name) => (name === 'hmp-lib' ? hmpLib : null), hmpLib },
+        Events: {
+            onServer: (ev, fn) => clientEvents.set(ev, fn),
+            on: (ev, fn) => clientEvents.set(ev, fn),
+            emitServer: (ev, ...args) => emittedServer.push({ ev, args }),
+            emit: () => {},
+        },
+        Web: {
+            createView: () => 77,
+            showView: () => {},
+            hideView: () => {},
+            focusView: () => {},
+            emit: () => {},
+            on: (_viewId, ev, fn) => uiEvents.set(ev, fn),
+            destroyView: () => {},
+        },
+        Game: { isHUDReady: () => true },
+        Key: { isDown: () => false },
+        Camera: {
+            capture: () => ({
+                position: { x: 100, y: 200, z: 160 },
+                rotation: { pitch: 0, yaw: 0, roll: 0 },
+            }),
+        },
+        Hmp: hmpLib,
+        LocalPlayer: {
+            getPosition: () => ({ x: 100, y: 200, z: 50 }),
+            getRotation: () => ({ pitch: 0, yaw: 0, roll: 0 }),
+            playAbility: (a) => { playedAbilities.push(a); return true; },
+        },
+        Fx: { spawn: (vfx, pos) => spawnedFx.push({ vfx, pos }) },
+        World: { lineTrace: () => ({ hit: true, position: { x: 400, y: 200, z: 60 }, distance: 300 }) },
+        Audio: { playSound: (s) => playedSounds.push(s) },
+        UI: { playSound: (s) => playedSounds.push(s) },
+        Spells: {
+            getLearned: () => ['Lumos', 'Episkey'],
+            getLoadout: () => ({ activeSet: 0, slots: [{ spell: 'Lumos' }, { spell: '' }, { spell: '' }, { spell: '' }] }),
+            cast: () => true,
+        },
+    };
+    vm.runInNewContext(src, sandbox, { filename: 'viccs-spells/client/main.js' });
+
+    clientEvents.get('viccs:spells:state')?.(JSON.stringify({
+        shortcutKey: 'k',
+        learned: [
+            { id: 'Lumos', name: 'Lumos', nativeCastable: true },
+            { id: 'Episkey', name: 'Episkey', nativeCastable: false },
+        ],
+        slots: [
+            { slotIndex: 0, spellId: 'Lumos', nativeCastable: true, empty: false },
+            { slotIndex: 1, spellId: null, empty: true },
+            { slotIndex: 2, spellId: null, empty: true },
+            { slotIndex: 3, spellId: null, empty: true },
+            { slotIndex: 4, spellId: 'Episkey', nativeCastable: false, empty: false },
+        ],
+        mana: 100,
+        maxMana: 100,
+    }));
+
+    // Equip click must send exactly ONE JSON payload argument
+    uiEvents.get('viccs:spells:ui:assign')?.(JSON.stringify({ slotIndex: 4, spellId: 'Episkey' }));
+    const assignEmit = emittedServer.find((e) => e.ev === 'viccs:spells:slot:assign');
+    assert.ok(assignEmit);
+    assert.equal(assignEmit.args.length, 1);
+    assert.deepEqual(JSON.parse(assignEmit.args[0]), { slotIndex: 4, spellId: 'Episkey' });
+
+    // Key '5' triggers custom spell cast event with single JSON payload
+    const key5 = shortcuts.get('cast-custom-slot-5');
+    assert.ok(key5 && key5.when() === true);
+    key5.handler();
+    const castEmit = emittedServer.find((e) => e.ev === 'viccs:spells:slot:cast');
+    assert.ok(castEmit);
+    assert.equal(castEmit.args.length, 1);
+    const castPayload = JSON.parse(castEmit.args[0]);
+    assert.equal(castPayload.slotIndex, 4);
+
+    // Approved custom spell triggers wand ability, VFX, and SFX
+    clientEvents.get('viccs:spells:castApproved')?.(JSON.stringify({
+        spellId: 'Episkey',
+        slot: 5,
+        nativeCast: false,
+        castAbility: '/Game/Gameplay/ToolSet/Spells/Protego/ABL_Protego_Cast.ABL_Protego_Cast',
+        muzzleVfx: 'VFX_P_Protego_Cast',
+        impactVfx: 'VFX_P_Healing_Burst',
+        castSfx: 'ui_spell_cast',
+        impactSfx: 'ui_heal_tick',
+    }));
+    assert.ok(playedAbilities.some((a) => a.includes('ABL_Protego_Cast')));
+    assert.ok(spawnedFx.some((f) => f.vfx === 'VFX_P_Protego_Cast'));
+    assert.ok(spawnedFx.some((f) => f.vfx === 'VFX_P_Healing_Burst'));
+    assert.ok(playedSounds.includes('ui_spell_cast'));
+});
+
+
+
+
+

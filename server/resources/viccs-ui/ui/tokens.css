@@ -20,6 +20,7 @@
 }
 
 :root {
+    color-scheme: dark;
     --font-display: "Marcellus", "Cinzel", Georgia, serif;
     --font-sans: "Source Sans 3", "Spectral", system-ui, sans-serif;
     --font-crimson: "Crimson Pro", "Spectral", Georgia, serif;
@@ -247,6 +248,7 @@ body {
     stroke: currentColor;
     stroke-width: 1px;
     display: block;
+    margin: 6px auto;
 }
 
 .btn-primary,
@@ -399,4 +401,178 @@ body {
     border-color: var(--house-border-strong);
     color: var(--house-accent-bright);
     background: #172033;
+}
+
+select {
+    color-scheme: dark;
+    background-color: #0b101b;
+    color: var(--color-ink);
+}
+
+select option,
+select optgroup {
+    background-color: #0b101b;
+    color: var(--color-ink);
+}
+
+select optgroup {
+    color: var(--color-gold);
+    font-weight: 700;
+}
+
+select option:checked,
+select option:hover {
+    background-color: #1a2438;
+    color: var(--color-gold-bright);
+}
+
+/* ─── Custom Arcane Dropdown (impede popup branco nativo em CEF OSR) ─── */
+
+.viccs-native-select {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+    overflow: hidden !important;
+}
+
+.viccs-select {
+    position: relative;
+    display: inline-flex;
+    width: 100%;
+    min-width: 0;
+    flex: 1;
+}
+
+.viccs-select-trigger {
+    width: 100%;
+    min-height: 34px;
+    padding: 6px 10px;
+    border: 1px solid var(--hair);
+    background: #0b101b;
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.2s, background-color 0.2s, box-shadow 0.2s;
+}
+
+.viccs-select-trigger:hover,
+.viccs-select.is-open .viccs-select-trigger {
+    border-color: var(--color-gold-bright);
+    background: #101829;
+}
+
+.viccs-select-trigger:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.viccs-select-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.viccs-select-arrow {
+    color: var(--color-gold);
+    font-size: 11px;
+    line-height: 1;
+    flex-shrink: 0;
+    transition: transform 0.16s ease;
+}
+
+.viccs-select.is-open .viccs-select-arrow {
+    transform: rotate(180deg);
+}
+
+.viccs-select-menu {
+    position: fixed;
+    z-index: 99999;
+    overflow-y: auto;
+    border: 1px solid var(--house-border-strong, rgba(234, 214, 166, 0.55));
+    background: #0b101b;
+    box-shadow: 0 20px 48px rgba(0, 0, 0, 0.88), inset 0 1px 0 rgba(234, 214, 166, 0.08);
+    padding: 4px;
+}
+
+.viccs-select-menu.hidden {
+    display: none !important;
+}
+
+.viccs-select-menu::-webkit-scrollbar {
+    width: 7px;
+}
+
+.viccs-select-menu::-webkit-scrollbar-track {
+    background: #070b14;
+}
+
+.viccs-select-menu::-webkit-scrollbar-thumb {
+    background: rgba(201, 176, 122, 0.4);
+}
+
+.viccs-select-group {
+    padding: 7px 10px 4px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-gold);
+    border-top: 1px solid rgba(201, 176, 122, 0.14);
+    margin-top: 3px;
+}
+
+.viccs-select-group:first-child {
+    border-top: none;
+    margin-top: 0;
+}
+
+.viccs-select-option {
+    display: block;
+    width: 100%;
+    padding: 7px 10px;
+    border: none;
+    background: transparent;
+    color: #ece7da;
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.viccs-select-option:hover,
+.viccs-select-option:focus-visible {
+    background: #1a2438;
+    color: #ead6a6;
+    outline: none;
+}
+
+.viccs-select-option.is-selected {
+    background: rgba(201, 176, 122, 0.18);
+    color: #f4e2b8;
+    font-weight: 600;
+}
+
+.viccs-select-option:disabled,
+.viccs-select-empty {
+    padding: 8px 10px;
+    color: var(--color-subtle);
+    font-size: 12px;
+    cursor: default;
 }

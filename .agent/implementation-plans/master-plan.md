@@ -5,7 +5,7 @@
 ```
 Fase 0 ✅  Biblioteca de Contexto (.agent cortex)
 Fase 1 ✅/⏳ Setup do Servidor e Infraestrutura (Arcane MP local operacional em server/ + MariaDB ✅; hardening de produção ⏳; Supabase ACCIO_Rp ✅)
-Fase 2 ✅  Core Resources & Painel Staff (viccs-core, viccs-ui, viccs-characters, viccs-sorting, viccs-admin + Rework UI/UX 3D + Teleportes F4 + Toggle F10 + Mod #1520949; aguardando validação final na VPS)
+Fase 2 ✅  Core Resources & Painel Staff (viccs-core, viccs-ui, viccs-characters, viccs-sorting, viccs-admin + Rework UI/UX 3D + Teleportes F4 + Toggle F10 exclusivo Staff/F4 + Minimapa Ilustrado HL + Ocultar HUD no Mapa M + Olho Mágico Alt+F Sentar/Deitar Direcional + Mod #1520949; pacote 1.64.1.0.0.6d pronto para VPS — 144/144 testes)
 Fase 3 🔄  Sistemas de Gameplay (viccs-economy, viccs-needs, viccs-quests, viccs-spells entregues; pendentes viccs-inventory, viccs-combat, viccs-classes)
 Fase 4 ⏳  Mundo e Imersão (NPCs, beasts, world)
 Fase 5 ✅/⏳ Administração e Plataforma Web (Website Pré-Registro & Painel Admin Web ✅; Painel in-game viccs-admin ✅; anti-cheat server-side ⏳)
@@ -76,7 +76,7 @@ Fase 6 ⏳  Polish, Testes e Launch
 
 - `viccs-core` exporta API funcional consumida por todos os resources (`ecosystemBridge.js`)
 - `viccs-ui` renderiza componentes com estética Wizarding Elegance alinhada ao `website/`
-- Jogadores vinculam ficha via `ACCIO-*`, passam pelo Chapéu Seletor e acessam Painel Staff (`120/120` testes passando nos `9` resources `viccs-*`)
+- Jogadores vinculam ficha via `ACCIO-*`, passam pelo Chapéu Seletor e acessam Painel Staff (`130/130` testes passando nos `9` resources `viccs-*`)
 
 ---
 

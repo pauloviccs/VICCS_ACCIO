@@ -7,6 +7,10 @@
 
 const defaultConfig = require('../config/default.json');
 const {
+    ROLE_OPTIONS,
+    normalizeRoleKey,
+    evaluateRoleChangePermission,
+    buildAdminSpellCatalog,
     resolveStaffAccess,
     buildCoordinatesPayload,
     buildWallLineTargets,
@@ -126,13 +130,17 @@ function safePosition(player) {
     }
 }
 
-async function getAccess(player) {
+async function getAccess(player, { syncRemote = false } = {}) {
     if (!player || config.featureToggles?.enabled === false) {
-        return { allowed: false, roleLabel: null, capabilities: [] };
+        return { allowed: false, roleKey: 'user', isBootstrapped: false, roleLabel: null, capabilities: [] };
     }
     const session = Core.sessions?.get ? Core.sessions.get(player) : null;
     if (!session) {
-        return { allowed: false, roleLabel: null, capabilities: [] };
+        return { allowed: false, roleKey: 'user', isBootstrapped: false, roleLabel: null, capabilities: [] };
+    }
+
+    if (syncRemote && ViccsCore?.roles?.syncPlayerRole) {
+        await ViccsCore.roles.syncPlayerRole(player, { force: true }).catch(() => null);
     }
 
     let isHmpBootstrapped = false;
@@ -152,13 +160,33 @@ async function getAccess(player) {
         groups = [];
     }
 
-    return resolveStaffAccess({
+    let resolved = resolveStaffAccess({
         groups,
         principal: session.principal || null,
         roleRules: config.access?.roleRules || [],
         requireVerifiedIdentity: config.access?.requireVerifiedIdentity === true,
         isHmpBootstrapped,
     });
+
+    if (!resolved.allowed && !syncRemote && ViccsCore?.roles?.syncPlayerRole) {
+        const syncRes = await ViccsCore.roles.syncPlayerRole(player, { force: false }).catch(() => null);
+        if (syncRes?.changed) {
+            try {
+                groups = Core.groups?.effective ? await Core.groups.effective(player) : [];
+            } catch (_) {
+                groups = [];
+            }
+            resolved = resolveStaffAccess({
+                groups,
+                principal: session.principal || null,
+                roleRules: config.access?.roleRules || [],
+                requireVerifiedIdentity: config.access?.requireVerifiedIdentity === true,
+                isHmpBootstrapped,
+            });
+        }
+    }
+
+    return resolved;
 }
 
 async function hasCapability(player, capability) {
@@ -212,12 +240,23 @@ async function buildPlayersList(actor) {
         const char = Core.characters?.active ? Core.characters.active(p) : null;
         const loc = safeLocation(p);
         const house = char ? await resolveHouseSlug(p) : null;
+        let roleInfo = { roleKey: char ? 'student' : 'user', roleLabel: char ? 'Estudante' : 'Usuário', discordId: null };
+        if (ViccsCore?.roles?.getPlayerRoleInfo) {
+            roleInfo = await ViccsCore.roles.getPlayerRoleInfo(p).catch(() => roleInfo);
+        }
+        if (roleInfo.roleKey === 'user' && char) {
+            roleInfo.roleKey = 'student';
+            roleInfo.roleLabel = 'Estudante';
+        }
 
         return formatAdminPlayerRow({
             playerId: p.id,
             nickname: p.nickname,
             ping: p.ping,
             accountId: session?.account?.id || null,
+            discordId: roleInfo.discordId || null,
+            roleKey: roleInfo.roleKey,
+            roleLabel: roleInfo.roleLabel,
             character: char ? { id: char.id, name: char.name } : null,
             house,
             virtualWorld: p.virtualWorld || 0,
@@ -253,6 +292,7 @@ function emitStaffState(player, access) {
     if (!player || player.connected === false) return;
     player.emit('viccs:admin:permissions', JSON.stringify({
         allowed: Boolean(access?.allowed),
+        roleKey: access?.roleKey || 'user',
         roleLabel: access?.roleLabel || null,
         capabilities: access?.capabilities || [],
         shortcut: {
@@ -1088,6 +1128,206 @@ async function triggerOllivandersWandTest(actor, targetId, { skipMinigame = fals
     };
 }
 
+async function changeTargetPlayerRole(actor, targetId, nextRoleKey) {
+    const perm = await hasCapability(actor, 'admin.roles.manage');
+    if (!perm.ok) {
+        return { ok: false, reason: 'Sem permissão para alterar cargos de jogadores.' };
+    }
+    if (!ViccsCore?.roles?.setPlayerRole) {
+        return { ok: false, reason: 'Serviço viccs-core.roles indisponível no momento.' };
+    }
+
+    const target = resolveOnlinePlayer(targetId);
+    if (!target) {
+        return { ok: false, reason: 'Jogador selecionado não está mais conectado.' };
+    }
+
+    const isSelf = Number(target.id) === Number(actor.id);
+    const currentTargetRole = await ViccsCore.roles.getPlayerRoleInfo(target).catch(() => ({ roleKey: 'user' }));
+    const check = evaluateRoleChangePermission({
+        actorRoleKey: perm.access?.roleKey || 'user',
+        isBootstrapped: Boolean(perm.access?.isBootstrapped),
+        targetRoleKey: currentTargetRole?.roleKey || 'user',
+        nextRoleKey,
+        isSelf,
+    });
+    if (!check.ok) {
+        return check;
+    }
+
+    const actorName = Core.characters?.active?.(actor)?.name || actor.nickname || `Staff #${actor.id}`;
+    const targetName = Core.characters?.active?.(target)?.name || target.nickname || `Jogador #${target.id}`;
+    const res = await ViccsCore.roles.setPlayerRole({
+        targetPlayer: target,
+        targetDisplayName: targetName,
+        roleKey: check.nextRoleKey,
+        assignedBy: actorName,
+    });
+    if (!res?.ok) {
+        return { ok: false, reason: res?.reason || 'Não foi possível atualizar o cargo do jogador.' };
+    }
+
+    const refreshedAccess = await getAccess(target);
+    emitStaffState(target, refreshedAccess);
+    if (!refreshedAccess.allowed && openPanels.has(target.id)) {
+        closePanel(target);
+    }
+
+    await recordAudit(actor, 'admin.role.change', target, `Painel Admin (F4) — Cargo -> ${res.roleLabel}`, {
+        previousRole: currentTargetRole?.roleKey || 'user',
+        nextRole: res.roleKey,
+        discordId: res.discordId || null,
+        supabaseSynced: Boolean(res.supabaseSynced),
+    });
+
+    ViccsUi.notify?.(target, {
+        title: res.isStaff ? 'Nomeação Ministerial' : 'Atualização de Cargo',
+        description: res.isStaff
+            ? `Você recebeu o cargo ${res.roleLabel} em tempo real (${config.shortcut?.key?.toUpperCase() || 'F4'} e F10 liberados).`
+            : `Seu cargo foi alterado para ${res.roleLabel}.`,
+        tone: res.isStaff ? 'success' : 'inform',
+    });
+    ViccsUi.audioCue?.(actor, 'uiConfirm', 1.5);
+
+    const syncNote = res.supabaseSynced
+        ? ' (sincronizado com o site)'
+        : (res.discordId ? ' (aplicado in-game; site offline)' : ' (aplicado in-game; sem Discord vinculado)');
+    return {
+        ok: true,
+        message: `Cargo de ${targetName} alterado para ${res.roleLabel}${syncNote}.`,
+    };
+}
+
+function getAdminSpellsCatalog() {
+    const viccsSpells = getOptApi('viccs-spells');
+    const hmpSpells = getOptApi('hmp-spells');
+    const viccsCatalog = viccsSpells?.spells?.getCatalog ? viccsSpells.spells.getCatalog() : [];
+    const hmpCatalog = hmpSpells?.catalog?.list ? hmpSpells.catalog.list() : [];
+    return buildAdminSpellCatalog({ viccsCatalog, hmpCatalog });
+}
+
+async function getPlayerSpellsStateForAdmin(actor, targetId) {
+    const perm = await hasCapability(actor, 'admin.spells.manage');
+    if (!perm.ok) {
+        return { ok: false, reason: 'Sem permissão para gerenciar feitiços de jogadores.' };
+    }
+    const resolvedId = targetId ? Number(targetId) : Number(actor.id);
+    const target = resolveOnlinePlayer(resolvedId) || actor;
+    if (!target || target.connected === false) {
+        return { ok: false, reason: 'Jogador alvo não encontrado online.' };
+    }
+
+    const char = Core.characters?.active ? Core.characters.active(target) : null;
+    if (!char?.id) {
+        return {
+            ok: false,
+            reason: `${target.nickname || `#${target.id}`} ainda não possui um personagem ativo carregado.`,
+        };
+    }
+
+    const viccsSpells = getOptApi('viccs-spells');
+    const hmpSpells = getOptApi('hmp-spells');
+    let learnedIds = [];
+    let slots = [];
+
+    if (viccsSpells?.spells?.getState) {
+        const state = await viccsSpells.spells.getState(target).catch(() => null);
+        if (state) {
+            learnedIds = (state.learned || []).map((s) => String(s.id || s));
+            slots = (state.slots || []).map((s) => (s?.spellId ? String(s.spellId) : null));
+        }
+    } else if (hmpSpells?.grants?.list) {
+        const res = await hmpSpells.grants.list(target).catch(() => null);
+        learnedIds = Array.isArray(res) ? res : (res?.spells || []);
+    }
+
+    const targetHouse = (await resolveHouseSlug(target)) || 'gryffindor';
+    return {
+        ok: true,
+        playerSpells: {
+            targetPlayerId: target.id,
+            targetName: char.name || target.nickname || `Bruxo #${target.id}`,
+            characterId: char.id,
+            targetHouse,
+            isSelf: Number(target.id) === Number(actor.id),
+            learnedIds,
+            slots,
+            catalog: getAdminSpellsCatalog(),
+        },
+    };
+}
+
+async function managePlayerSpellForAdmin(actor, { targetId, spellId, mode = 'grant' } = {}) {
+    const perm = await hasCapability(actor, 'admin.spells.manage');
+    if (!perm.ok) {
+        return { ok: false, reason: 'Sem permissão para alterar feitiços de jogadores.' };
+    }
+
+    const resolvedId = targetId ? Number(targetId) : Number(actor.id);
+    const target = resolveOnlinePlayer(resolvedId);
+    if (!target || target.connected === false) {
+        return { ok: false, reason: 'Jogador selecionado não está mais conectado.' };
+    }
+
+    const char = Core.characters?.active ? Core.characters.active(target) : null;
+    if (!char?.id) {
+        return { ok: false, reason: 'O jogador alvo não possui um personagem ativo carregado.' };
+    }
+
+    const cleanSpell = String(spellId || '').trim();
+    if (!cleanSpell) {
+        return { ok: false, reason: 'Selecione um feitiço válido.' };
+    }
+
+    const isRevoke = String(mode || 'grant').trim().toLowerCase() === 'revoke';
+    const viccsSpells = getOptApi('viccs-spells');
+    const hmpSpells = getOptApi('hmp-spells');
+    const targetName = char.name || target.nickname || `#${target.id}`;
+
+    let result;
+    if (isRevoke) {
+        if (viccsSpells?.spells?.unlearnSpell) {
+            result = await viccsSpells.spells.unlearnSpell(target, cleanSpell, 'admin-f4');
+        } else if (hmpSpells?.grants?.revoke) {
+            const ok = await hmpSpells.grants.revoke(target, cleanSpell, { resource: RESOURCE_NAME, actor, reason: 'admin-f4' });
+            await hmpSpells.policy?.sync?.(target);
+            result = { ok: Boolean(ok), spellId: cleanSpell };
+        } else {
+            return { ok: false, reason: 'Serviço viccs-spells / hmp-spells indisponível.' };
+        }
+    } else if (viccsSpells?.spells?.learnSpell) {
+        result = await viccsSpells.spells.learnSpell(target, cleanSpell, 'admin-f4');
+    } else if (hmpSpells?.grants?.grant) {
+        const ok = await hmpSpells.grants.grant(target, cleanSpell, { resource: RESOURCE_NAME, actor, reason: 'admin-f4' });
+        await hmpSpells.policy?.sync?.(target);
+        result = { ok: Boolean(ok), spellId: cleanSpell };
+    } else {
+        return { ok: false, reason: 'Serviço viccs-spells / hmp-spells indisponível.' };
+    }
+
+    if (!result?.ok) {
+        return { ok: false, reason: result?.reason || 'Não foi possível atualizar o feitiço do jogador.' };
+    }
+
+    await recordAudit(
+        actor,
+        isRevoke ? 'admin.spell.revoke' : 'admin.spell.grant',
+        target,
+        `Painel Admin (F4) — ${isRevoke ? 'Remover' : 'Ensinar'} ${cleanSpell}`,
+        { targetCharacterId: char.id, spellId: cleanSpell, mode: isRevoke ? 'revoke' : 'grant' },
+    );
+    ViccsUi.audioCue?.(actor, 'uiConfirm', 1.5);
+
+    const refreshed = await getPlayerSpellsStateForAdmin(actor, target.id);
+    return {
+        ok: true,
+        playerSpells: refreshed.ok ? refreshed.playerSpells : null,
+        message: isRevoke
+            ? `Acesso ao feitiço ${cleanSpell} removido de ${targetName}.`
+            : `${targetName} aprendeu ${cleanSpell} com sucesso!`,
+    };
+}
+
 async function buildPanelPayload(player, access, options = {}) {
     const house = (await resolveHouseSlug(player)) || 'gryffindor';
     const players = await buildPlayersList(player);
@@ -1101,7 +1341,10 @@ async function buildPanelPayload(player, access, options = {}) {
 
     return {
         house,
+        roleKey: access.roleKey || 'user',
+        isBootstrapped: Boolean(access.isBootstrapped),
         roleLabel: access.roleLabel || 'Equipe',
+        roleOptions: ROLE_OPTIONS,
         capabilities: access.capabilities || [],
         initialTab: options.initialTab || (inspection ? 'inspect' : 'powers'),
         states: {
@@ -1121,14 +1364,19 @@ async function buildPanelPayload(player, access, options = {}) {
         coords,
         waypoint: getPlayerWaypoint(player),
         teleportCatalog: listTeleportDestinations(config.teleportCatalog || []),
+        spellsCatalog: getAdminSpellsCatalog(),
         inspection,
     };
 }
 
 async function openPanel(player, initialTab = 'powers', options = {}) {
     if (!player || config.featureToggles?.enabled === false) return false;
-    const access = await getAccess(player);
+    let access = await getAccess(player);
     if (!access.allowed || !access.capabilities.includes('admin.panel')) {
+        access = await getAccess(player, { syncRemote: true });
+    }
+    if (!access.allowed || !access.capabilities.includes('admin.panel')) {
+        emitStaffState(player, access);
         ViccsUi.notify?.(player, {
             title: 'Acesso Restrito',
             description: 'Este painel é exclusivo para administradores e moderadores.',
@@ -1136,6 +1384,7 @@ async function openPanel(player, initialTab = 'powers', options = {}) {
         });
         return false;
     }
+    emitStaffState(player, access);
 
     const payload = await buildPanelPayload(player, access, { initialTab, ...options });
     openPanels.set(player.id, { openedAt: Date.now() });
@@ -1369,11 +1618,76 @@ async function handlePanelAction(player, raw) {
         return;
     }
 
+    if (action === 'set-player-role') {
+        const res = await changeTargetPlayerRole(player, Number(payload.targetId), payload.roleKey);
+        const players = await buildPlayersList(player);
+        player.emit('viccs:admin:players', JSON.stringify({ players }));
+        player.emit('viccs:admin:feedback', JSON.stringify({
+            ok: res.ok,
+            message: res.ok ? res.message : res.reason,
+        }));
+        return;
+    }
+
+    if (action === 'get-player-spells') {
+        const res = await getPlayerSpellsStateForAdmin(player, payload.targetId ? Number(payload.targetId) : player.id);
+        if (!res.ok) {
+            player.emit('viccs:admin:feedback', JSON.stringify({ ok: false, message: res.reason }));
+            return;
+        }
+        player.emit('viccs:admin:playerSpells', JSON.stringify({ playerSpells: res.playerSpells }));
+        return;
+    }
+
+    if (action === 'manage-player-spell') {
+        const res = await managePlayerSpellForAdmin(player, {
+            targetId: payload.targetId ? Number(payload.targetId) : player.id,
+            spellId: payload.spellId,
+            mode: payload.mode,
+        });
+        if (res.playerSpells) {
+            player.emit('viccs:admin:playerSpells', JSON.stringify({ playerSpells: res.playerSpells }));
+        }
+        player.emit('viccs:admin:feedback', JSON.stringify({
+            ok: res.ok,
+            message: res.ok ? res.message : res.reason,
+        }));
+        return;
+    }
+
     if (action === 'refresh-coords') {
         player.emit('viccs:admin:coords', JSON.stringify({
             coords: buildCoordsSnapshot(player),
             waypoint: getPlayerWaypoint(player),
         }));
+        return;
+    }
+
+    if (action === 'open-polyzone') {
+        const isSuper = Boolean(access.isBootstrapped || access.roleKey === 'super_admin');
+        if (!isSuper || !access.capabilities.includes('admin.zones.manage')) {
+            player.emit('viccs:admin:feedback', JSON.stringify({
+                ok: false,
+                message: 'Apenas Super Admins podem abrir o PolyZone Studio.',
+            }));
+            return;
+        }
+        const viccsZones = getOptApi('viccs-zones');
+        const openFn = viccsZones?.openDashboard || viccsZones?.zones?.openDashboard;
+        if (typeof openFn !== 'function') {
+            player.emit('viccs:admin:feedback', JSON.stringify({
+                ok: false,
+                message: 'Resource viccs-zones não está ativo no servidor.',
+            }));
+            return;
+        }
+        closePanel(player);
+        await recordAudit(player, 'admin.zones.open', player, 'Painel F4 -> Botão Polyzone');
+        setTimeout(() => {
+            if (player.connected !== false) {
+                void openFn(player);
+            }
+        }, 95);
     }
 }
 
@@ -1402,7 +1716,11 @@ function registerBookIntegration() {
         eyebrow: 'Administração & Moderação',
         order: 85,
         async resolve(player) {
-            const access = await getAccess(player);
+            let access = await getAccess(player);
+            if (!access.allowed) {
+                access = await getAccess(player, { syncRemote: true });
+                if (access.allowed) emitStaffState(player, access);
+            }
             if (!access.allowed) return { available: false };
             return {
                 available: true,
@@ -1643,12 +1961,21 @@ Events.on('playerFastTravelComplete', (player, requestId, st) => {
     }
 });
 
+Events.on('hmp:session:ready', (session) => {
+    const player = session?.player;
+    if (!player) return;
+    void (async () => {
+        const access = await getAccess(player, { syncRemote: true });
+        emitStaffState(player, access);
+    })();
+});
+
 Events.on('hmp:character:loaded', (payload) => {
     const player = payload?.session?.player;
     if (!player) return;
     void (async () => {
         player._viccsHouseCache = await resolveHouseSlug(player);
-        const access = await getAccess(player);
+        const access = await getAccess(player, { syncRemote: true });
         emitStaffState(player, access);
     })();
 });
@@ -1660,6 +1987,10 @@ Events.on('hmp:houses:changed', (payload) => {
 });
 
 Events.on('hmp:groups:changed', () => {
+    void revalidateStaffSessions();
+});
+
+Events.on('viccs:roles:changed', () => {
     void revalidateStaffSessions();
 });
 

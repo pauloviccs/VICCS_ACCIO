@@ -63,8 +63,12 @@
       } else {
         const img = document.createElement('img');
         img.className = 'slot-icon';
-        img.src = slot.icon || '';
+        img.src = slot.icon || 'fw://resources/viccs-ui/ui/assets/hl/icons/ancient-magic.png';
         img.alt = slot.name || slot.spellId;
+        img.onerror = () => {
+          img.onerror = null;
+          img.src = 'fw://resources/viccs-ui/ui/assets/hl/icons/ancient-magic.png';
+        };
         card.appendChild(img);
 
         const nameEl = document.createElement('span');
@@ -93,8 +97,12 @@
       card.className = 'learned-card';
 
       const img = document.createElement('img');
-      img.src = spell.icon || '';
+      img.src = spell.icon || 'fw://resources/viccs-ui/ui/assets/hl/icons/ancient-magic.png';
       img.alt = spell.name || spell.id;
+      img.onerror = () => {
+        img.onerror = null;
+        img.src = 'fw://resources/viccs-ui/ui/assets/hl/icons/ancient-magic.png';
+      };
       card.appendChild(img);
 
       const info = document.createElement('div');
@@ -106,7 +114,14 @@
 
       const meta = document.createElement('p');
       meta.className = 'learned-meta';
-      meta.textContent = `${spell.category || 'Arcana'} • Mana ${spell.manaCost || 0} • Recarga ${spell.cooldownSeconds || 0}s`;
+      const parts = [
+        spell.category || 'Arcana',
+        `Mana ${spell.manaCost || 0}`,
+        ...(Number(spell.manaDrainPerSecond) > 0 ? [`Dreno ${spell.manaDrainPerSecond}/s`] : []),
+        `Recarga ${spell.cooldownSeconds || 0}s`,
+        ...(Number(spell.damage) > 0 ? [`Dano ${spell.damage}`] : []),
+      ];
+      meta.textContent = parts.join(' • ');
       info.appendChild(meta);
 
       const desc = document.createElement('p');

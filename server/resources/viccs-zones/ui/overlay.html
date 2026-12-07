@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR" data-house-theme="gryffindor">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ACCIO — PolyZone Overlay</title>
+    <link rel="stylesheet" href="fw://resources/viccs-ui/ui/tokens.css" />
+    <link rel="stylesheet" href="styles.css" />
+</head>
+<body data-layer="overlay">
+    <!-- Camada Passiva: Canvas 2D de Projeção 3D -->
+    <canvas id="debug-canvas" class="debug-canvas hidden" aria-hidden="true"></canvas>
+
+    <!-- Camada Passiva: Banner Cinematográfico de Entrada -->
+    <div id="banner-overlay" class="banner-overlay hidden" aria-live="polite" aria-hidden="true">
+        <div id="banner-vignette" class="banner-vignette"></div>
+        <section id="banner-card" class="frame banner-card danger-safe">
+            <div class="banner-crest" id="banner-crest" aria-hidden="true">◆</div>
+            <p class="banner-badge" id="banner-badge">Zona Segura</p>
+            <h1 class="banner-title title-glint" id="banner-title"></h1>
+            <div id="banner-divider"></div>
+            <p class="banner-subtitle" id="banner-subtitle"></p>
+        </section>
+    </div>
+
+    <script src="fw://resources/viccs-ui/ui/ornaments.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
+

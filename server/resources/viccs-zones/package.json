@@ -1,0 +1,53 @@
+{
+  "name": "viccs-zones",
+  "version": "1.0.0",
+  "author": "VICCS Team",
+  "description": "Motor procedural de zonas espaciais (PolyZone), banner cinematografico de entrada, spawners de mobs/minerios e dashboard /poly para ArcaneMP.",
+  "license": "MIT",
+  "mafiahub": {
+    "serverScripts": [
+      "server/main.js"
+    ],
+    "clientScripts": [
+      "client/debug-renderer.js",
+      "client/main.js"
+    ],
+    "files": [
+      "client/debug-renderer.js",
+      "client/main.js",
+      "ui/**/*"
+    ],
+    "exports": [
+      "zones",
+      "openDashboard",
+      "createZone",
+      "updateZone",
+      "removeZone",
+      "getZone",
+      "listZones",
+      "isPointInside",
+      "isPlayerInside",
+      "getPlayerZones",
+      "triggerZoneBanner",
+      "status"
+    ],
+    "resourceDependencies": [
+      { "name": "hmp-mysql", "version": "0.12.0" },
+      { "name": "hmp-lib", "version": "0.12.0" },
+      { "name": "hmp-core", "version": "0.12.0" },
+      { "name": "hmp-audio", "version": "0.12.0" },
+      { "name": "hmp-ui", "version": "0.12.0" },
+      { "name": "hmp-interact", "version": "0.12.0" },
+      { "name": "hmp-npcs", "version": "0.12.0" },
+      { "name": "hmp-inventory", "version": "0.12.0" },
+      { "name": "hmp-pvp", "version": "0.12.0" },
+      { "name": "hmp-houses", "version": "0.12.0" },
+      { "name": "hmp-world", "version": "0.12.0" },
+      { "name": "viccs-core", "version": "1.0.0" },
+      { "name": "viccs-ui", "version": "1.0.0" }
+    ],
+    "errorBehavior": "stop",
+    "priority": 30
+  }
+}
+

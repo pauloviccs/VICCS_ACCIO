@@ -46,6 +46,7 @@
         <div class="hud-bottom-left" id="hud-bottom-left" data-hud-widget="vitals" data-widget-label="Minimapa &amp; Vitais">
             <div class="hud-minimap-frame" id="hud-minimap">
                 <img id="hud-minimap-img" class="hud-minimap-img hidden" alt="" />
+                <canvas id="hud-minimap-art" class="hud-minimap-art hidden" width="144" height="144"></canvas>
                 <canvas id="hud-minimap-radar" class="hud-minimap-radar" width="144" height="144"></canvas>
                 <div class="hud-minimap-player" id="hud-minimap-player"></div>
                 <div class="hud-minimap-target hidden" id="hud-minimap-target"></div>
@@ -90,17 +91,36 @@
             <div class="hud-spells-bar" id="hud-spells-bar"></div>
             <div class="hud-corner-card">
                 <div class="hud-corner-row">
+                    <span class="hud-voice-pill tier-1" id="hud-voice-pill" aria-live="polite">
+                        <span class="hud-voice-ring" aria-hidden="true"></span>
+                        <span class="hud-voice-icon-wrap" aria-hidden="true">
+                            <svg class="hud-voice-svg" viewBox="0 0 24 24" fill="none">
+                                <rect x="8.5" y="3.5" width="5.5" height="9.5" rx="2.75" stroke="currentColor" stroke-width="1.5" fill="currentColor" fill-opacity="0.16"/>
+                                <path d="M6 10.2C6 13.2 8.4 15.5 11.25 15.5C14.1 15.5 16.5 13.2 16.5 10.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+                                <path d="M11.25 15.6V19M8.8 19H13.7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+                                <path class="voice-arc arc-1" d="M17.8 8.2C18.8 9.4 18.8 11.6 17.8 12.8" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+                                <path class="voice-arc arc-2" d="M19.8 6.5C21.4 8.5 21.4 12.5 19.8 14.5" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+                                <path class="voice-slash" d="M4.2 19.2L18.8 4.6" stroke="#ff8a8a" stroke-width="1.7" stroke-linecap="round"/>
+                            </svg>
+                        </span>
+                        <span class="hud-voice-eq" aria-hidden="true"><i></i><i></i><i></i></span>
+                        <span class="hud-voice-text" id="hud-voice-text">Normal · 25m</span>
+                    </span>
+                    <span class="hud-dot" id="hud-voice-sep">•</span>
                     <span class="hud-tag" id="hud-wand-state"><img class="hud-inline-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-wand.svg" alt="" /><span id="hud-wand-text">Varinha Guardada</span></span>
                     <span class="hud-dot">•</span>
                     <span class="hud-tag" id="hud-galleons"><img class="hud-inline-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-galleons.svg" alt="" /><span id="hud-galleons-text">0 Galeões</span></span>
+                    <span class="hud-seating-pill hidden" id="hud-seating-pill"></span>
                 </div>
                 <div class="hud-keys-line">
+                    <span class="hud-key-item" id="hud-voice-ptt-hint"><img class="hud-action-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-voice.svg" alt="" /><kbd class="keycap" id="hud-voice-ptt-key">V</kbd> Voz</span>
+                    <span class="hud-key-item" id="hud-voice-tier-hint"><kbd class="keycap" id="hud-voice-tier-key">F3</kbd> Alcance</span>
                     <span class="hud-key-item"><img class="hud-action-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-map.svg" alt="" /><kbd class="keycap">M</kbd> Mapa</span>
                     <span class="hud-key-item"><img class="hud-action-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-spells.svg" alt="" /><kbd class="keycap">K</kbd> Magias</span>
                     <span class="hud-key-item"><img class="hud-action-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-eye.svg" alt="" /><kbd class="keycap">ALT</kbd> Olho</span>
                     <span class="hud-key-item"><img class="hud-action-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-book.svg" alt="" /><kbd class="keycap">ESC</kbd> Livro</span>
                     <span class="hud-key-item" id="hud-inv-hint"><img class="hud-action-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-bag.svg" alt="" /><kbd class="keycap">I</kbd> Baú</span>
-                    <span class="hud-key-item"><img class="hud-action-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-native.svg" alt="" /><kbd class="keycap">F10</kbd> Nativo</span>
+                    <span class="hud-key-item hidden" id="hud-native-hint"><img class="hud-action-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-native.svg" alt="" /><kbd class="keycap">F10</kbd> Nativo</span>
                 </div>
             </div>
         </div>
@@ -123,6 +143,10 @@
                     <span>Nome do Slot</span>
                     <input type="text" id="hud-ed-name" class="hud-ed-input" maxlength="40" placeholder="Ex: Combate, Imersivo..." />
                 </label>
+            </div>
+            <div class="hud-editor-vis-wrap">
+                <span class="hud-editor-vis-label">Elementos Visíveis na HUD</span>
+                <div id="hud-ed-vis-list" class="hud-editor-vis-list"></div>
             </div>
             <div class="hud-editor-actions">
                 <button type="button" id="hud-ed-save" class="btn-primary btn-sm">Salvar &amp; Aplicar</button>

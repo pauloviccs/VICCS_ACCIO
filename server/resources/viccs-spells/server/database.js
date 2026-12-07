@@ -54,6 +54,14 @@ function createDatabase({ mysql, logger }) {
         return true;
     }
 
+    async function unlearnSpell(characterId, spellId) {
+        await mysql.query(
+            'DELETE FROM viccs_character_spells WHERE character_id = ? AND LOWER(spell_id) = LOWER(?)',
+            [Number(characterId), String(spellId || '')],
+        );
+        return true;
+    }
+
     async function getSlots(characterId) {
         return await mysql.single(
             'SELECT * FROM viccs_character_spell_slots WHERE character_id = ?',
@@ -96,6 +104,7 @@ function createDatabase({ mysql, logger }) {
         isReady: () => migrated,
         listLearned,
         learnSpell,
+        unlearnSpell,
         getSlots,
         saveSlots,
         deleteCharacterSpells,

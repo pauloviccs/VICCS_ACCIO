@@ -67,6 +67,9 @@ crafting_log (id, character_id, recipe_id, success, crafted_at)
 -- Habitações
 player_housing (id, character_id, location_id, furniture_data, unlocked_at)
 
+-- Zonas Espaciais & Procedurais (viccs-zones)
+viccs_zones (zone_id PK, label, type, enabled, virtual_world, floor_id, min_z, max_z, definition_json, updated_by, created_at, updated_at)
+
 -- Social
 relationships (id, character_a, character_b, type, level, created_at)
 owl_mail (id, from_character, to_character, subject, body, sent_at, read)

@@ -406,3 +406,114 @@ test('loadCentralLocations reads data/viccs-locations.json overrides over defaul
     fs.rmSync(tempDir, { recursive: true, force: true });
 });
 
+test('roleBridge resolves Discord ID from Steam/profile/identities and syncs Supabase user_roles <-> hmp-core groups', async () => {
+    const {
+        createRoleBridge,
+        resolveEffectiveRoleFromGroups,
+        normalizeRoleKey,
+    } = require('../server/roleBridge');
+
+    assert.equal(normalizeRoleKey('moderator'), 'mod');
+    assert.equal(normalizeRoleKey('SUPER_ADMIN'), 'super_admin');
+    assert.equal(resolveEffectiveRoleFromGroups([{ key: 'super_admin', grade: 1 }]).label, 'Super Admin');
+
+    const accountGroups = new Map([[77, []]]);
+    const linkedIdentities = [];
+    const emittedEvents = [];
+    const supabaseRows = new Map([['293271963693088768', { discord_id: '293271963693088768', discord_username: 'Coelho', role: 'super_admin' }]]);
+
+    const player = { id: 12, nickname: 'Coelho', discordId: '' };
+    const session = {
+        player,
+        account: { id: 77 },
+        principal: { provider: 'client-steam', subject: '76561198000000000', trust: 'asserted' },
+    };
+
+    const roleBridge = createRoleBridge({
+        core: {
+            sessions: { get: (p) => (p === player ? session : null) },
+            characters: { active: () => ({ id: 501, name: 'Coelho Bruxo' }) },
+            accounts: {
+                linkIdentity: async (accId, principal) => {
+                    linkedIdentities.push({ accId, principal });
+                    return true;
+                },
+            },
+            groups: {
+                listAccount: async (accId) => accountGroups.get(accId) || [],
+                listCharacter: async () => [],
+                effective: async () => accountGroups.get(77) || [],
+                setAccount: async (accId, key, grade, metadata) => {
+                    const list = (accountGroups.get(accId) || []).filter((g) => g.key !== key);
+                    const next = { scope: 'account', key, grade, metadata };
+                    list.push(next);
+                    accountGroups.set(accId, list);
+                    return next;
+                },
+                removeAccount: async (accId, key) => {
+                    const prev = accountGroups.get(accId) || [];
+                    const next = prev.filter((g) => g.key !== key);
+                    accountGroups.set(accId, next);
+                    return next.length !== prev.length;
+                },
+            },
+        },
+        mysql: {
+            query: async () => [],
+            single: async () => ({ discord_id: '293271963693088768' }),
+        },
+        config: {
+            identity: {
+                supabaseUrl: 'https://example.supabase.co',
+                supabaseServiceKey: 'service-key',
+            },
+        },
+        events: {
+            emit: async (name, payload) => {
+                emittedEvents.push({ name, payload });
+            },
+        },
+        logger: { info: () => {}, warn: () => {}, debug: () => {} },
+        fetchImpl: async (url, init = {}) => {
+            const method = init.method || 'GET';
+            if (method === 'GET' && url.includes('user_roles?discord_id=eq.293271963693088768')) {
+                const row = supabaseRows.get('293271963693088768');
+                return { ok: true, status: 200, json: async () => (row ? [row] : []) };
+            }
+            if (method === 'PATCH' && url.includes('user_roles?discord_id=eq.293271963693088768')) {
+                const body = JSON.parse(init.body);
+                const existing = supabaseRows.get('293271963693088768');
+                if (!existing) return { ok: true, status: 200, json: async () => [] };
+                const updated = { ...existing, ...body };
+                supabaseRows.set('293271963693088768', updated);
+                return { ok: true, status: 200, json: async () => [updated] };
+            }
+            return { ok: true, status: 200, json: async () => [] };
+        },
+    });
+
+    const synced = await roleBridge.syncPlayerRole(player, { force: true });
+    assert.equal(synced.ok, true);
+    assert.equal(synced.changed, true);
+    assert.equal(synced.discordId, '293271963693088768');
+    assert.equal(synced.roleKey, 'super_admin');
+    assert.equal(accountGroups.get(77).some((g) => g.key === 'super_admin' && g.grade === 1), true);
+    assert.equal(linkedIdentities.some((l) => l.principal.provider === 'client-discord' && l.principal.subject === '293271963693088768'), true);
+    assert.equal(emittedEvents.some((e) => e.name === 'hmp:groups:changed' && e.payload.roleKey === 'super_admin'), true);
+
+    const updated = await roleBridge.setPlayerRole({
+        targetPlayer: player,
+        targetDisplayName: 'Coelho Bruxo',
+        roleKey: 'mod',
+        assignedBy: 'PauloViccs',
+    });
+    assert.equal(updated.ok, true);
+    assert.equal(updated.roleKey, 'mod');
+    assert.equal(updated.supabaseSynced, true);
+    assert.equal(supabaseRows.get('293271963693088768').role, 'mod');
+    assert.equal(accountGroups.get(77).some((g) => g.key === 'mod'), true);
+    assert.equal(accountGroups.get(77).some((g) => g.key === 'super_admin'), false);
+    assert.equal(emittedEvents.some((e) => e.name === 'viccs:roles:changed' && e.payload.roleKey === 'mod'), true);
+});
+
+

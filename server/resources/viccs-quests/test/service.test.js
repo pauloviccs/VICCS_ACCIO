@@ -800,7 +800,7 @@ test('Ollivanders client camera frames chest height (never forehead), avoids wal
             wandAcquireVfx: '/Game/VFX/Particles/Magic/Lumos/VFX_NS_Lumos_LensFlare_Muzzle.VFX_NS_Lumos_LensFlare_Muzzle',
             questCompleteVfx: '/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE',
             wandSparkleVfx: '/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies',
-            questBannerVfx: '/Game/VFX/Niagara/AmbientFX/VFX_NS_DustMotes_Local.VFX_NS_DustMotes_Local',
+            questBannerVfx: '/Game/VFX/Niagara/AmbientFX/Dust/VFX_NS_DustMotes_Local.VFX_NS_DustMotes_Local',
         },
         audio: {
             wandPickup: 'fgb_magic_item_pickup_Play',

@@ -12,6 +12,7 @@ const FADE_URL = 'fw://resources/viccs-ui/ui/fade/index.html';
 const EYE_URL = 'fw://resources/viccs-ui/ui/eye/index.html';
 const BOOK_URL = 'fw://resources/viccs-ui/ui/book/index.html';
 const HUD_URL = 'fw://resources/viccs-ui/ui/hud/index.html';
+const LOGOUT_URL = 'fw://resources/viccs-ui/ui/logout/index.html';
 
 let parchmentView = -1;
 let parchmentReady = false;
@@ -49,6 +50,25 @@ let eyeFSwallowedByUs = false;
 let lastEyeTarget = null;
 let lastEyeSignature = '';
 let lastEyeEmitAt = 0;
+let seatingConfig = {
+    enabled: true,
+    scanRadiusCm: 900,
+    interactRadiusCm: 260,
+    scanLimit: 32,
+    includeProplessSeats: true,
+    allowFallbackMeshScan: true,
+    lockSpellsWhileSeated: true,
+    alignCameraOnSit: false,
+    standKeys: ['space', 'w'],
+    standGraceMs: 850,
+    excludePropTypes: [],
+    models: {},
+    propTypes: {},
+    patterns: [],
+};
+let activeSeatingState = null;
+let nextSeatSessionId = 1;
+let seatingStandKeyWasDown = {};
 let nativeMapRetryTimer = null;
 let nativeMenuWatchTimer = null;
 let nativeMenuPendingUntil = 0;
@@ -66,6 +86,7 @@ let bookConfig = {
     settingsKey: 'f10',
 };
 let nativeSettingsBypass = false;
+let allowNativeMenuToggle = false;
 let lastNativeMenuToggleAt = 0;
 let escapeSwallowedByUs = false;
 let nativeMenuPagesSuppressed = false;
@@ -89,18 +110,72 @@ let hudReady = false;
 let hudVisible = false;
 let hudEditorOpen = false;
 let hudEditorLease = null;
+let logoutView = -1;
+let logoutReady = false;
+let pendingLogoutState = null;
+let logoutRitualActive = false;
+let logoutRitualCompleting = false;
+let logoutWakeInProgress = false;
+let logoutPendingWakeData = null;
+let logoutWakeTimeout = null;
+let logoutWakeTimers = [];
+let logoutControlLease = null;
+let logoutMoveCheckTimer = null;
+let logoutTickTimer = null;
+let logoutPhaseTimer = null;
+let logoutCompleteTimer = null;
+let logoutHideTimer = null;
+let logoutStartPos = null;
+let logoutStartAt = 0;
+let logoutRemainingSeconds = 0;
+let logoutActiveConfig = null;
+let logoutVfxHandles = [];
+let logoutConfig = {
+    enabled: true,
+    countdownSeconds: 10,
+    closeGameOnComplete: true,
+    moveCancelDistanceCm: 35,
+    fadeOutMs: 650,
+    hudFadeInMs: 700,
+    standUpHoldMs: 2200,
+    vfxSpawnAsset: '/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE',
+    vfxAuraAsset: '/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies',
+    vfxFinishAsset: '/Game/VFX/Particles/Magic/Apparition/P_Disapparate.P_Disapparate',
+    sfxStart: 'UI_Menu_Open',
+    sfxTick: 'UI_Menu_Select',
+    sfxCancel: 'UI_Menu_Close',
+    sfxComplete: 'COM_38_Chest_Appearing_Stinger',
+    sfxWake: 'fgb_magic_item_pickup_Play',
+    sitMaleEnterClip: '/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_RelaxOnFloor_Enter_ANM.HUM_STN_SIT_RelaxOnFloor_Enter_ANM',
+    sitMaleLoopClip: '/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_RelaxOnFloor_Loop_ANM.HUM_STN_SIT_RelaxOnFloor_Loop_ANM',
+    sitMaleExitClip: '/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_RelaxOnFloor_Exit_ANM.HUM_STN_SIT_RelaxOnFloor_Exit_ANM',
+    sitFemaleEnterClip: '/Game/Animation/Human/Stations/Sitting/HUF_STN_SIT_RelaxOnFloor_Enter_ANM.HUF_STN_SIT_RelaxOnFloor_Enter_ANM',
+    sitFemaleLoopClip: '/Game/Animation/Human/Stations/Sitting/HUF_STN_SIT_RelaxOnFloor_Loop_ANM.HUF_STN_SIT_RelaxOnFloor_Loop_ANM',
+    sitFemaleExitClip: '/Game/Animation/Human/Stations/Sitting/HUF_STN_SIT_RelaxOnFloor_Exit_ANM.HUF_STN_SIT_RelaxOnFloor_Exit_ANM',
+    sitFallbackClip: '/Game/Animation/Human/Hu_Sit_RelaxOnFloor_ForFloo_anm.Hu_Sit_RelaxOnFloor_ForFloo_anm',
+    standFallbackAbility: '/Game/Pawn/Student/Abilities/Reactions/ABL_Getup.ABL_Getup',
+};
 let hudLayoutState = { maxSlots: 5, activeSlotIndex: 0, activeSlotName: 'Padrão ACCIO', layout: null, slots: [] };
 let hudPollTimer = null;
 let lastMinimapPollAt = 0;
+let suppressMinimapCaptureUntil = 0;
 let mapCaptureInFlight = false;
 let lastCapturedPos = null;
+let spawnTeleportActive = false;
+let spawnTeleportTimer = null;
 let nativeMapOpenGraceUntil = 0;
+let nativeMapSessionActive = false;
+let nativeMapConfirmedOpen = false;
+let hadMinimapBeforeMap = false;
 let hudConfig = {
     enabled: true,
     hideNativeHudGroups: true,
     reduceMotion: false,
     pollIntervalMs: 180,
     minimapPollMs: 1800,
+    minimapSpellSuppressMs: 2800,
+    useNativeMinimap: false,
+    minimapStyle: 'illustrated',
     minimapCaptureSpanCm: 5500,
     minimapCaptureHeightCm: 1600,
     nativeGroupsToHide: ['*'],
@@ -121,6 +196,40 @@ let hudMinimapImage = null;
 const hudPolicyHiddenGroups = new Set();
 let lastHudPolicyEnforceAt = 0;
 const hudPolicyTimers = [];
+
+let voiceConfig = {
+    enabled: true,
+    pushToTalkKey: 'v',
+    cycleTierKey: 'f3',
+    muteToggleKey: 'f8',
+    transmitMode: 'pushToTalk',
+    releaseDelayMs: 180,
+    noiseSuppression: true,
+    defaultVolume: 1,
+    defaultTier: 1,
+    showNametagIndicator: true,
+    tiers: {
+        0: { id: 'whisper', label: 'Sussurro', shortLabel: 'Sussurro', rangeCm: 600, rangeMeters: 6 },
+        1: { id: 'normal', label: 'Voz Normal', shortLabel: 'Normal', rangeCm: 2500, rangeMeters: 25 },
+        2: { id: 'shout', label: 'Gritar', shortLabel: 'Grito', rangeCm: 6000, rangeMeters: 60 },
+    },
+};
+let voiceState = {
+    initialized: false,
+    supported: true,
+    hasMicrophone: true,
+    clientEnabled: true,
+    selfMuted: false,
+    serverMuted: false,
+    serverDeaf: false,
+    tier: 1,
+    talking: false,
+    inputLevel: 0,
+    tierSwitchUntil: 0,
+};
+let voiceLevelPollTimer = null;
+let lastVoiceLevelPushAt = 0;
+const peerVoiceNametags = new Set();
 
 let avatarPreviewId = 0;
 let avatarOwner = null;
@@ -465,6 +574,7 @@ function closeHudEditor() {
 
 function shouldShowHud() {
     if (!hudConfig.enabled || !hudMeta.hasCharacter) return false;
+    if (logoutWakeInProgress) return false;
     if (hudEditorOpen) return true;
     if (bookOpen || parchmentFocused || nativeSettingsBypass || isNativeMapOpen() || Date.now() < nativeMapOpenGraceUntil) {
         return false;
@@ -473,6 +583,395 @@ function shouldShowHud() {
         if (Hmp.input.controls.held()) return false;
     } catch (_) { }
     return true;
+}
+
+// ── Ritual de Saída (Sentar + Timer 10s + VFX/SFX + Despertar) ───
+function resolveSitClipsForGender(cfg, gender) {
+    const isFemale = String(gender || '').toLowerCase() === 'female' || String(gender || '').toLowerCase() === 'witch';
+    return {
+        enter: isFemale ? cfg.sitFemaleEnterClip : cfg.sitMaleEnterClip,
+        loop: isFemale ? cfg.sitFemaleLoopClip : cfg.sitMaleLoopClip,
+        exit: isFemale ? cfg.sitFemaleExitClip : cfg.sitMaleExitClip,
+        fallbackSit: cfg.sitFallbackClip,
+        fallbackStand: cfg.standFallbackAbility,
+    };
+}
+
+function playClientSfx(name) {
+    const clean = String(name || '').trim();
+    if (!clean) return false;
+    try {
+        if (typeof Audio !== 'undefined' && typeof Audio.playSound === 'function') {
+            return Number(Audio.playSound(clean)) > 0;
+        }
+    } catch (_) { }
+    return false;
+}
+
+function spawnLogoutVfx(assetPath, scale = 1, zOffset = -2) {
+    const clean = String(assetPath || '').trim();
+    if (!clean || typeof Fx === 'undefined' || typeof Fx.spawn !== 'function') return 0;
+    const pos = readLocalPlayerPosition();
+    if (!pos) return 0;
+    try {
+        const spawnPos = { x: pos.x, y: pos.y, z: pos.z + zOffset };
+        let h = Number(Fx.spawn(clean, spawnPos, { pitch: 0, yaw: 0, roll: 0, scale })) || 0;
+        if (!h) h = Number(Fx.spawn(clean, spawnPos)) || 0;
+        if (h > 0) logoutVfxHandles.push(h);
+        return h;
+    } catch (_) {
+        return 0;
+    }
+}
+
+function clearLogoutVfx() {
+    while (logoutVfxHandles.length > 0) {
+        const h = logoutVfxHandles.pop();
+        try {
+            if (typeof Fx !== 'undefined' && typeof Fx.destroy === 'function') Fx.destroy(h);
+        } catch (_) { }
+    }
+}
+
+function playSitClipSafe(clipPath, { loop = true, hold = true, fallback = '' } = {}) {
+    if (typeof LocalPlayer === 'undefined' || typeof LocalPlayer.playClip !== 'function') return false;
+    try {
+        if (clipPath && LocalPlayer.playClip(clipPath, { loop, hold })) return true;
+    } catch (_) { }
+    if (fallback) {
+        try {
+            return Boolean(LocalPlayer.playClip(fallback, { loop, hold }));
+        } catch (_) { }
+    }
+    return false;
+}
+
+function clearLogoutTimers() {
+    if (logoutMoveCheckTimer) { clearInterval(logoutMoveCheckTimer); logoutMoveCheckTimer = null; }
+    if (logoutTickTimer) { clearInterval(logoutTickTimer); logoutTickTimer = null; }
+    if (logoutPhaseTimer) { clearTimeout(logoutPhaseTimer); logoutPhaseTimer = null; }
+    if (logoutCompleteTimer) { clearTimeout(logoutCompleteTimer); logoutCompleteTimer = null; }
+    if (logoutHideTimer) { clearTimeout(logoutHideTimer); logoutHideTimer = null; }
+}
+
+function clearWakeTimers() {
+    if (logoutWakeTimeout) { clearTimeout(logoutWakeTimeout); logoutWakeTimeout = null; }
+    while (logoutWakeTimers.length > 0) {
+        const t = logoutWakeTimers.pop();
+        try { clearTimeout(t); } catch (_) { }
+    }
+}
+
+function ensureLogoutView() {
+    if (logoutView >= 0) return true;
+    logoutView = Web.createView(LOGOUT_URL, { visible: false, focus: false, zIndex: 180 });
+    if (logoutView < 0) return false;
+    Web.on(logoutView, 'ready', () => {
+        logoutReady = true;
+        if (pendingLogoutState) {
+            const st = pendingLogoutState;
+            pendingLogoutState = null;
+            emitLogoutUiState(st);
+        } else if (logoutRitualActive && logoutActiveConfig) {
+            emitLogoutUiState({
+                visible: true,
+                status: 'counting',
+                totalSeconds: logoutActiveConfig.countdownSeconds,
+                remainingSeconds: logoutRemainingSeconds,
+                house: logoutActiveConfig.house || currentHouseTheme,
+            });
+        }
+    });
+    return true;
+}
+
+function emitLogoutUiState(state) {
+    if (logoutView < 0 || !logoutReady) {
+        pendingLogoutState = state;
+        return;
+    }
+    pendingLogoutState = null;
+    try {
+        Web.emit(logoutView, 'viccs:ui:logout:state', state);
+    } catch (_) { }
+}
+
+function cancelLogoutRitual(reason = 'Desconexão cancelada porque você se moveu.', { silent = false } = {}) {
+    if (!logoutRitualActive || logoutRitualCompleting) return false;
+    const cfg = logoutActiveConfig || logoutConfig;
+    const gender = cfg?.gender || 'male';
+    const clips = resolveSitClipsForGender(cfg, gender);
+
+    logoutRitualActive = false;
+    clearLogoutTimers();
+    clearLogoutVfx();
+
+    try {
+        if (clips.exit && typeof LocalPlayer?.playClip === 'function') {
+            LocalPlayer.playClip(clips.exit, { loop: false, hold: false });
+        }
+        setTimeout(() => {
+            try { LocalPlayer?.stopEmote?.(); } catch (_) { }
+        }, 700);
+    } catch (_) {
+        try { LocalPlayer?.stopEmote?.(); } catch (_) { }
+    }
+
+    if (logoutView >= 0 && logoutReady) {
+        emitLogoutUiState({
+            visible: true,
+            status: 'cancelling',
+            totalSeconds: cfg?.countdownSeconds || 10,
+            remainingSeconds: logoutRemainingSeconds,
+            title: 'Desconexão Cancelada',
+            subtitle: reason,
+        });
+        logoutHideTimer = setTimeout(() => {
+            if (!logoutRitualActive && logoutView >= 0) {
+                try { Web.hideView(logoutView); } catch (_) { }
+            }
+        }, 380);
+    } else if (logoutView >= 0) {
+        try { Web.hideView(logoutView); } catch (_) { }
+    }
+
+    if (!silent) {
+        playClientSfx(cfg?.sfxCancel || 'UI_Menu_Close');
+        notifyClient(reason, 'warning', 'Saída Cancelada');
+    }
+    return true;
+}
+
+function finishLogoutRitual() {
+    if (!logoutRitualActive || logoutRitualCompleting) return;
+    logoutRitualCompleting = true;
+    const cfg = logoutActiveConfig || logoutConfig;
+    clearLogoutTimers();
+
+    playClientSfx(cfg.sfxComplete);
+    spawnLogoutVfx(cfg.vfxFinishAsset, 1.15, 0);
+    emitLogoutUiState({
+        visible: true,
+        status: 'completing',
+        totalSeconds: cfg.countdownSeconds,
+        remainingSeconds: 0,
+        title: 'Até Breve em Hogwarts',
+        subtitle: 'Salvando personagem e encerrando conexão...',
+        house: cfg.house || currentHouseTheme,
+    });
+
+    try { Events.emitServer('viccs:ui:logout:commit', '{}'); } catch (_) { }
+
+    applyFade({
+        direction: 'in',
+        durationMs: cfg.fadeOutMs,
+        eyebrow: 'Repouso Seguro',
+        caption: 'Guardando sua jornada em Hogwarts...',
+        house: cfg.house || currentHouseTheme,
+    });
+
+    logoutCompleteTimer = setTimeout(() => {
+        clearLogoutVfx();
+        if (logoutView >= 0) {
+            try { Web.hideView(logoutView); } catch (_) { }
+        }
+        if (cfg.closeGameOnComplete !== false) {
+            try {
+                if (typeof Game?._settingsMenuSend === 'function') {
+                    Game._settingsMenuSend('app:quit', null);
+                    return;
+                }
+            } catch (_) { }
+        }
+        try {
+            if (typeof Game?._settingsMenuSend === 'function') {
+                Game._settingsMenuSend('session:disconnect', null);
+            }
+        } catch (_) { }
+    }, Math.max(300, Number(cfg.fadeOutMs) || 650));
+}
+
+function isMoveKeyCurrentlyDown() {
+    try {
+        if (typeof Input === 'undefined' || typeof Input.isKeyDown !== 'function') return false;
+        for (const k of ['w', 'a', 's', 'd', 'space']) {
+            if (Input.isKeyDown(k)) return true;
+        }
+    } catch (_) { }
+    return false;
+}
+
+function startLogoutRitual(payload = {}) {
+    if (logoutWakeInProgress) return false;
+    const cfg = { ...logoutConfig, ...(payload || {}) };
+    if (cfg.enabled === false) return false;
+
+    cancelLogoutRitual('', { silent: true });
+    closeBookOverlay(false);
+    closeEyeOverlay();
+    closeParchment();
+    closeHudEditor();
+
+    const totalSec = Math.max(3, Math.min(60, Math.trunc(Number(cfg.countdownSeconds) || 10)));
+    cfg.countdownSeconds = totalSec;
+    logoutActiveConfig = cfg;
+    logoutRitualActive = true;
+    logoutRitualCompleting = false;
+    logoutRemainingSeconds = totalSec;
+    logoutStartPos = readLocalPlayerPosition();
+    logoutStartAt = Date.now();
+
+    ensureLogoutView();
+    if (logoutView >= 0) {
+        try { Web.showView(logoutView); } catch (_) { }
+    }
+    emitLogoutUiState({
+        visible: true,
+        status: 'counting',
+        totalSeconds: totalSec,
+        remainingSeconds: totalSec,
+        title: 'Desconectando com Segurança',
+        subtitle: 'Seu bruxo repousa em meditação. Mova-se ou pressione ESC para cancelar.',
+        house: cfg.house || currentHouseTheme,
+    });
+
+    const clips = resolveSitClipsForGender(cfg, cfg.gender);
+    if (clips.enter) {
+        playSitClipSafe(clips.enter, { loop: false, hold: false, fallback: clips.fallbackSit });
+        logoutPhaseTimer = setTimeout(() => {
+            if (logoutRitualActive && !logoutRitualCompleting) {
+                playSitClipSafe(clips.loop, { loop: true, hold: true, fallback: clips.fallbackSit });
+            }
+        }, 900);
+    } else {
+        playSitClipSafe(clips.loop, { loop: true, hold: true, fallback: clips.fallbackSit });
+    }
+
+    spawnLogoutVfx(cfg.vfxSpawnAsset, 0.9, -4);
+    spawnLogoutVfx(cfg.vfxAuraAsset, 1.0, 12);
+    playClientSfx(cfg.sfxStart);
+    registerShortcuts();
+
+    const maxMoveDist = Math.max(10, Number(cfg.moveCancelDistanceCm) || 35);
+    logoutMoveCheckTimer = setInterval(() => {
+        if (!logoutRitualActive || logoutRitualCompleting) return;
+        const elapsed = Date.now() - logoutStartAt;
+        if (elapsed >= 300 && isMoveKeyCurrentlyDown()) {
+            cancelLogoutRitual('Desconexão cancelada porque você se moveu.');
+            return;
+        }
+        if (logoutStartPos) {
+            const nowPos = readLocalPlayerPosition();
+            if (nowPos) {
+                const dist = Math.hypot(
+                    nowPos.x - logoutStartPos.x,
+                    nowPos.y - logoutStartPos.y,
+                    nowPos.z - logoutStartPos.z,
+                );
+                if (dist > maxMoveDist) {
+                    cancelLogoutRitual('Desconexão cancelada porque você se deslocou.');
+                }
+            }
+        }
+    }, 65);
+
+    logoutTickTimer = setInterval(() => {
+        if (!logoutRitualActive || logoutRitualCompleting) return;
+        logoutRemainingSeconds = Math.max(0, logoutRemainingSeconds - 1);
+        if (logoutRemainingSeconds > 0) {
+            playClientSfx(cfg.sfxTick);
+            emitLogoutUiState({
+                visible: true,
+                status: 'counting',
+                totalSeconds: totalSec,
+                remainingSeconds: logoutRemainingSeconds,
+                house: cfg.house || currentHouseTheme,
+            });
+            return;
+        }
+        finishLogoutRitual();
+    }, 1000);
+
+    return true;
+}
+
+function executeWakeUpSequence(data = null) {
+    const cfg = { ...logoutConfig, ...(data || logoutPendingWakeData || {}) };
+    logoutPendingWakeData = null;
+    clearWakeTimers();
+
+    const clips = resolveSitClipsForGender(cfg, cfg.gender);
+    if (!logoutControlLease) {
+        try {
+            logoutControlLease = Hmp.input.controls.acquire({ resource: 'viccs-ui', id: 'logout-wake' });
+        } catch (_) { }
+    }
+    syncNativeHudPolicy(true, { force: true });
+    if (hudView >= 0 && hudVisible) {
+        hudVisible = false;
+        try { Web.hideView(hudView); } catch (_) { }
+    }
+
+    playSitClipSafe(clips.loop, { loop: true, hold: true, fallback: clips.fallbackSit });
+    spawnLogoutVfx(cfg.vfxAuraAsset, 0.9, 10);
+
+    applyFade({
+        direction: 'out',
+        durationMs: 650,
+        house: cfg.house || currentHouseTheme,
+    });
+
+    const standTimer = setTimeout(() => {
+        playClientSfx(cfg.sfxWake);
+        const stood = clips.exit
+            ? playSitClipSafe(clips.exit, { loop: false, hold: false })
+            : false;
+        if (!stood && cfg.standFallbackAbility && typeof LocalPlayer?.playAbility === 'function') {
+            try { LocalPlayer.playAbility(cfg.standFallbackAbility, 'FullBody'); } catch (_) { }
+        }
+    }, 700);
+    logoutWakeTimers.push(standTimer);
+
+    const holdMs = Math.max(800, Number(cfg.standUpHoldMs) || 2200);
+    const finishTimer = setTimeout(() => {
+        try { LocalPlayer?.stopEmote?.(); } catch (_) { }
+        clearLogoutVfx();
+        if (logoutControlLease) {
+            try { logoutControlLease.release(); } catch (_) { }
+            logoutControlLease = null;
+        }
+        try {
+            if (!spawnTeleportActive && typeof LocalPlayer?.restorePlayerInput === 'function') LocalPlayer.restorePlayerInput();
+        } catch (_) { }
+        logoutWakeInProgress = false;
+        scheduleNativeHudEnforcement();
+        pushHudUpdate();
+        if (hudView >= 0 && hudReady && hudVisible) {
+            try { Web.emit(hudView, 'viccs:ui:hud:fadeIn', { durationMs: cfg.hudFadeInMs || 700 }); } catch (_) { }
+        }
+    }, 700 + holdMs);
+    logoutWakeTimers.push(finishTimer);
+}
+
+function scheduleWakeUpSequence(data = {}) {
+    clearWakeTimers();
+    logoutWakeInProgress = true;
+    logoutPendingWakeData = { ...logoutConfig, ...(data || {}) };
+    syncNativeHudPolicy(true, { force: true });
+    if (hudView >= 0 && hudVisible) {
+        hudVisible = false;
+        try { Web.hideView(hudView); } catch (_) { }
+    }
+    if (!logoutControlLease) {
+        try {
+            logoutControlLease = Hmp.input.controls.acquire({ resource: 'viccs-ui', id: 'logout-wake' });
+        } catch (_) { }
+    }
+    logoutWakeTimeout = setTimeout(() => {
+        if (logoutPendingWakeData) {
+            executeWakeUpSequence(logoutPendingWakeData);
+        }
+    }, 1500);
 }
 
 function syncNativeHudPolicy(shouldHideNative, options = {}) {
@@ -486,6 +985,13 @@ function syncNativeHudPolicy(shouldHideNative, options = {}) {
                 .map((g) => String(g || '').trim().toLowerCase())
                 .filter(Boolean),
         );
+        if (hudConfig.useNativeMinimap && !logoutWakeInProgress) {
+            keepSet.add('minimap');
+            if (hudPolicyHiddenGroups.has('minimap')) {
+                hudPolicyHiddenGroups.delete('minimap');
+                try { if (typeof Hud.showGroup === 'function') Hud.showGroup('minimap'); } catch (_) { }
+            }
+        }
         let detectedGroups = [];
         try {
             if (typeof Hud.groups === 'function') {
@@ -606,13 +1112,55 @@ function readLatestMapImage() {
     return null;
 }
 
+function sanitizeHudSpells(spells, now = Date.now()) {
+    if (!spells || typeof spells !== 'object') return spells;
+    if (!Array.isArray(spells.slots)) return spells;
+    let changed = false;
+    const nextSlots = spells.slots.map((slot) => {
+        if (!slot || typeof slot !== 'object') return slot;
+        const endsAt = Number(slot.cooldownEndsAt) || 0;
+        if (endsAt > 0 && endsAt <= now) {
+            changed = true;
+            return {
+                ...slot,
+                cooldownEndsAt: 0,
+                cooldownRemainingMs: 0,
+                onCooldown: false,
+            };
+        }
+        return slot;
+    });
+    return changed ? { ...spells, slots: nextSlots } : spells;
+}
+
+function isHudViewCurrentlyVisible() {
+    if (hudVisible) return true;
+    try {
+        if (hudView >= 0 && typeof Web !== 'undefined' && typeof Web.isViewVisible === 'function') {
+            return Boolean(Web.isViewVisible(hudView));
+        }
+    } catch (_) { }
+    return false;
+}
+
+function hideHudViewNow() {
+    if (hudView < 0) return;
+    if (isHudViewCurrentlyVisible()) {
+        hudVisible = false;
+        try { Web.emit(hudView, 'viccs:ui:hud:hide', {}); } catch (_) { }
+        try { Web.hideView(hudView); } catch (_) { }
+    } else {
+        hudVisible = false;
+    }
+}
+
 function pushHudUpdate() {
     syncNativeMenuEscapeGate();
     if (hudView < 0 || !hudReady) return;
     const allow = shouldShowHud();
     if (!allow) {
         if (isNativeMapOpen() && !nativeMenuWatchTimer) {
-            startNativeMenuWatcher(800);
+            startNativeMenuWatcher(1200);
         }
         const keepNativeHidden = Boolean(
             hudConfig.enabled
@@ -620,11 +1168,7 @@ function pushHudUpdate() {
             && !nativeSettingsBypass
         );
         syncNativeHudPolicy(keepNativeHidden);
-        if (hudVisible) {
-            hudVisible = false;
-            Web.emit(hudView, 'viccs:ui:hud:hide', {});
-            Web.hideView(hudView);
-        }
+        hideHudViewNow();
         return;
     }
 
@@ -649,16 +1193,19 @@ function pushHudUpdate() {
             minimapState = Minimap.state();
         }
 
-        const latestImg = readLatestMapImage();
-        if (latestImg) hudMinimapImage = latestImg;
+        const latestImg = !hudConfig.useNativeMinimap ? readLatestMapImage() : null;
+        if (latestImg && Date.now() >= suppressMinimapCaptureUntil) {
+            hudMinimapImage = latestImg;
+        }
 
         const now = Date.now();
         const movedDist = (playerPos && lastCapturedPos)
             ? Math.hypot(playerPos.x - lastCapturedPos.x, playerPos.y - lastCapturedPos.y)
             : Infinity;
         const intervalDue = (now - lastMinimapPollAt) >= (Number(hudConfig.minimapPollMs) || 1800);
+        const spellSuppressed = now < suppressMinimapCaptureUntil;
 
-        if (!mapCaptureInFlight && (intervalDue || movedDist >= 450) && typeof MapCapture?.capture === 'function') {
+        if (!hudConfig.useNativeMinimap && !spellSuppressed && !spawnTeleportActive && !mapCaptureInFlight && (intervalDue || movedDist >= 450) && typeof MapCapture?.capture === 'function') {
             lastMinimapPollAt = now;
             if (playerPos) lastCapturedPos = { ...playerPos };
             const heightOffset = Number(hudConfig.minimapCaptureHeightCm) || 1600;
@@ -702,14 +1249,212 @@ function pushHudUpdate() {
         playerPos,
         cameraYaw,
         minimapImage: hudMinimapImage,
+        useNativeMinimap: Boolean(hudConfig.useNativeMinimap),
+        minimapStyle: String(hudConfig.minimapStyle || 'illustrated').toLowerCase(),
         minimapSpanCm: Number(hudConfig.minimapCaptureSpanCm) || 5500,
         minimapState,
         needs: hudNeeds,
-        spells: hudSpells,
+        spells: sanitizeHudSpells(hudSpells),
         quests: hudQuests,
+        voice: buildHudVoiceSnapshot(),
+        seating: activeSeatingState && !activeSeatingState.exiting
+            ? {
+                active: true,
+                action: activeSeatingState.action,
+                label: activeSeatingState.label,
+            }
+            : null,
         layout: hudLayoutState?.layout || null,
         editorOpen: hudEditorOpen,
+        allowNativeMenuToggle: Boolean(allowNativeMenuToggle),
     });
+}
+
+function getVoiceTierInfo(tier) {
+    const t = Number(tier) === 0 || Number(tier) === 2 ? Number(tier) : 1;
+    const entry = voiceConfig.tiers?.[t] || voiceConfig.tiers?.[1] || {};
+    return {
+        tier: t,
+        id: String(entry.id || (t === 0 ? 'whisper' : (t === 2 ? 'shout' : 'normal'))),
+        label: String(entry.label || (t === 0 ? 'Sussurro' : (t === 2 ? 'Gritar' : 'Voz Normal'))),
+        shortLabel: String(entry.shortLabel || (t === 0 ? 'Sussurro' : (t === 2 ? 'Grito' : 'Normal'))),
+        rangeMeters: Number(entry.rangeMeters) || (t === 0 ? 6 : (t === 2 ? 60 : 25)),
+    };
+}
+
+function playLocalVoiceUiCue() {
+    try {
+        const audio = Imports.get('hmp-audio');
+        if (audio?.sounds?.play) {
+            audio.sounds.play('click', { volume: 0.45 });
+        }
+    } catch (_) { }
+}
+
+function stopVoiceLevelPoll() {
+    if (voiceLevelPollTimer) {
+        clearInterval(voiceLevelPollTimer);
+        voiceLevelPollTimer = null;
+    }
+}
+
+function startVoiceLevelPoll() {
+    if (voiceLevelPollTimer) return;
+    voiceLevelPollTimer = setInterval(() => {
+        if (typeof Voice === 'undefined') {
+            stopVoiceLevelPoll();
+            return;
+        }
+        let talkingNow = false;
+        let lvl = 0;
+        try {
+            talkingNow = typeof Voice.isTalking === 'function' ? Boolean(Voice.isTalking()) : voiceState.talking;
+            if (talkingNow && typeof Voice.getInputLevel === 'function') {
+                lvl = Math.max(0, Math.min(1, Number(Voice.getInputLevel()) || 0));
+            }
+        } catch (_) { }
+
+        voiceState.talking = talkingNow;
+        voiceState.inputLevel = talkingNow ? Math.max(0.18, lvl) : 0;
+        if (Date.now() - lastVoiceLevelPushAt >= 65) {
+            lastVoiceLevelPushAt = Date.now();
+            pushHudUpdate();
+        }
+        if (!talkingNow) {
+            stopVoiceLevelPoll();
+        }
+    }, 70);
+}
+
+function applyLocalVoiceSettings(cfg = voiceConfig) {
+    if (typeof Voice === 'undefined') {
+        voiceState.supported = false;
+        return;
+    }
+    voiceState.supported = true;
+    const enabled = Boolean(cfg.enabled !== false && !voiceState.selfMuted);
+    try {
+        if (typeof Voice.setEnabled === 'function') Voice.setEnabled(enabled);
+        if (typeof Voice.setTransmitMode === 'function') {
+            Voice.setTransmitMode(cfg.transmitMode === 'voiceActivity' ? 'voiceActivity' : 'pushToTalk');
+        }
+        if (typeof Voice.setPushToTalkKey === 'function' && cfg.pushToTalkKey) {
+            Voice.setPushToTalkKey(String(cfg.pushToTalkKey));
+        }
+        if (typeof Voice.setPushToTalkReleaseDelay === 'function') {
+            Voice.setPushToTalkReleaseDelay(Math.max(0, Math.min(2000, Number(cfg.releaseDelayMs ?? 180))));
+        }
+        if (typeof Voice.setNoiseSuppression === 'function') {
+            Voice.setNoiseSuppression(cfg.noiseSuppression !== false);
+        }
+        if (typeof Voice.setVolume === 'function') {
+            Voice.setVolume(Math.max(0, Math.min(4, Number(cfg.defaultVolume ?? 1))));
+        }
+        if (!voiceState.initialized && typeof Voice.setTier === 'function') {
+            const defTier = Number(cfg.defaultTier) === 0 || Number(cfg.defaultTier) === 2 ? Number(cfg.defaultTier) : 1;
+            Voice.setTier(defTier);
+            voiceState.tier = defTier;
+            voiceState.initialized = true;
+        }
+        if (typeof Voice.hasMicrophone === 'function') voiceState.hasMicrophone = Boolean(Voice.hasMicrophone());
+        if (typeof Voice.isEnabled === 'function') voiceState.clientEnabled = Boolean(Voice.isEnabled());
+        if (typeof Voice.getTier === 'function') {
+            const t = Number(Voice.getTier());
+            if (t === 0 || t === 1 || t === 2) voiceState.tier = t;
+        }
+        if (typeof Voice.isTalking === 'function') voiceState.talking = Boolean(Voice.isTalking());
+    } catch (_) { }
+}
+
+function buildHudVoiceSnapshot() {
+    if (voiceConfig.enabled === false) return { enabled: false };
+    if (typeof Voice !== 'undefined') {
+        try {
+            if (typeof Voice.hasMicrophone === 'function') voiceState.hasMicrophone = Boolean(Voice.hasMicrophone());
+            if (typeof Voice.isEnabled === 'function') voiceState.clientEnabled = Boolean(Voice.isEnabled());
+            if (typeof Voice.getTier === 'function') {
+                const liveTier = Number(Voice.getTier());
+                if (liveTier === 0 || liveTier === 1 || liveTier === 2) voiceState.tier = liveTier;
+            }
+            if (typeof Voice.isTalking === 'function') {
+                const liveTalk = Boolean(Voice.isTalking());
+                voiceState.talking = liveTalk;
+                if (liveTalk && typeof Voice.getInputLevel === 'function') {
+                    voiceState.inputLevel = Math.max(0.18, Math.min(1, Number(Voice.getInputLevel()) || 0));
+                } else if (!liveTalk) {
+                    voiceState.inputLevel = 0;
+                }
+            }
+        } catch (_) { }
+    }
+    const meta = getVoiceTierInfo(voiceState.tier);
+    return {
+        enabled: true,
+        supported: voiceState.supported,
+        hasMicrophone: voiceState.hasMicrophone,
+        clientEnabled: voiceState.clientEnabled,
+        selfMuted: voiceState.selfMuted,
+        serverMuted: voiceState.serverMuted,
+        serverDeaf: voiceState.serverDeaf,
+        tier: meta.tier,
+        tierId: meta.id,
+        label: meta.label,
+        shortLabel: meta.shortLabel,
+        rangeMeters: meta.rangeMeters,
+        talking: voiceState.talking,
+        inputLevel: voiceState.talking ? voiceState.inputLevel : 0,
+        switching: Date.now() < voiceState.tierSwitchUntil,
+        pushToTalkKey: String(voiceConfig.pushToTalkKey || 'v').toUpperCase(),
+        cycleTierKey: String(voiceConfig.cycleTierKey || 'f3').toUpperCase(),
+        muteToggleKey: voiceConfig.muteToggleKey ? String(voiceConfig.muteToggleKey).toUpperCase() : '',
+    };
+}
+
+function cycleVoiceProximityTier() {
+    if (!voiceConfig.enabled) return;
+    const current = Number(voiceState.tier) === 0 || Number(voiceState.tier) === 2 ? Number(voiceState.tier) : 1;
+    const nextTier = (current + 1) % 3;
+    voiceState.tier = nextTier;
+    voiceState.tierSwitchUntil = Date.now() + 950;
+    try {
+        if (typeof Voice !== 'undefined' && typeof Voice.setTier === 'function') {
+            Voice.setTier(nextTier);
+        }
+    } catch (_) { }
+    try {
+        Events.emitServer('viccs:ui:voice:tierRequest', JSON.stringify({ tier: nextTier }));
+    } catch (_) { }
+    playLocalVoiceUiCue();
+    pushHudUpdate();
+    const meta = getVoiceTierInfo(nextTier);
+    notifyClient(`Alcance de voz: ${meta.label} (${meta.rangeMeters} m).`, 'inform');
+}
+
+function toggleSelfVoiceMute() {
+    if (!voiceConfig.enabled) return;
+    voiceState.selfMuted = !voiceState.selfMuted;
+    try {
+        if (typeof Voice !== 'undefined' && typeof Voice.setEnabled === 'function') {
+            Voice.setEnabled(!voiceState.selfMuted);
+        }
+    } catch (_) { }
+    if (voiceState.selfMuted) {
+        voiceState.talking = false;
+        voiceState.inputLevel = 0;
+        stopVoiceLevelPoll();
+    }
+    playLocalVoiceUiCue();
+    pushHudUpdate();
+    notifyClient(voiceState.selfMuted ? 'Microfone silenciado.' : 'Microfone reativado.', 'inform');
+}
+
+function clearPeerVoiceNametags() {
+    if (typeof Nametags !== 'undefined' && typeof Nametags.clearLabel === 'function') {
+        for (const pid of peerVoiceNametags) {
+            try { Nametags.clearLabel(pid); } catch (_) { }
+        }
+    }
+    peerVoiceNametags.clear();
 }
 
 function startHudPoll() {
@@ -742,6 +1487,11 @@ function publishLocalTheme(house) {
     if (hudView >= 0 && hudReady) Web.emit(hudView, 'viccs:ui:theme', { house: currentHouseTheme });
 }
 
+function isInactiveMenuName(name) {
+    const clean = String(name || '').trim().toLowerCase();
+    return !clean || clean === 'none' || clean === 'null' || clean === 'undefined' || clean === 'gameplay' || clean === 'hud';
+}
+
 function isNativeMapOpen() {
     try {
         if (typeof Game === 'undefined') return false;
@@ -760,16 +1510,14 @@ function isNativeMapOpen() {
             }
             const possessedCls = String(ms?.possessedClass || '').trim().toLowerCase();
             if (possessedCls.includes('mappawn')) return true;
-            const msMenu = String(ms?.activeMenu || '').trim().toLowerCase();
-            if (msMenu && msMenu !== 'none') return true;
+            if (!isInactiveMenuName(ms?.activeMenu)) return true;
         }
         if (typeof Game._menuPagesState === 'function') {
             const st = Game._menuPagesState();
             if (st && (st.open === true || st.uiShown === true || st.inMenuTransition === true || st.fieldGuideTransition === true || st.pauseLock === true)) {
                 return true;
             }
-            const activeMenu = String(st?.activeMenu || '').trim().toLowerCase();
-            if (activeMenu && activeMenu !== 'none') return true;
+            if (!isInactiveMenuName(st?.activeMenu)) return true;
             if (st?.tabIndex !== null && st?.tabIndex !== undefined && Number.isFinite(Number(st.tabIndex)) && Number(st.tabIndex) >= 0) {
                 return true;
             }
@@ -777,8 +1525,19 @@ function isNativeMapOpen() {
         if (typeof Game.menuPageState === 'function') {
             try {
                 const legacy = Game.menuPageState('map');
-                if (legacy && (legacy.open || legacy.mapActive)) return true;
+                if (legacy && (legacy.open || legacy.mapActive || legacy.uiShown || legacy.active || legacy.visible)) return true;
             } catch (_) { }
+        }
+        if (nativeMapSessionActive && hadMinimapBeforeMap && typeof Minimap?.state === 'function') {
+            const mm = Minimap.state();
+            const mapRegion = String(mm?.map || '').trim().toLowerCase();
+            if (mapRegion === 'none') {
+                return true;
+            }
+            if (mapRegion) {
+                nativeMapSessionActive = false;
+                hadMinimapBeforeMap = false;
+            }
         }
     } catch (_) { }
     return false;
@@ -796,15 +1555,19 @@ function startNativeMenuWatcher(holdMs = 3500) {
     if (nativeMenuWatchTimer) return;
     nativeMenuWatchTimer = setInterval(() => {
         const openNow = isNativeMapOpen();
+        if (openNow && !nativeMapConfirmedOpen) {
+            nativeMapConfirmedOpen = true;
+            nativeMapOpenGraceUntil = 0;
+            nativeMenuPendingUntil = Math.min(nativeMenuPendingUntil, Date.now() + 100);
+        }
         const stillWaiting = Date.now() < nativeMenuPendingUntil || Date.now() < nativeMapOpenGraceUntil;
         syncNativeMenuEscapeGate();
         if (openNow) {
-            if (hudVisible) {
-                hudVisible = false;
-                Web.emit(hudView, 'viccs:ui:hud:hide', {});
-                Web.hideView(hudView);
-            }
+            hideHudViewNow();
         } else if (!stillWaiting) {
+            nativeMapSessionActive = false;
+            nativeMapConfirmedOpen = false;
+            hadMinimapBeforeMap = false;
             stopNativeMenuWatcher();
             pushHudUpdate();
         }
@@ -872,15 +1635,25 @@ function tryOpenNativeWorldMap() {
     ensureNativeMapUnlocked();
     setEscapeSwallowed(false);
     if (!wasOpen) {
-        nativeMapOpenGraceUntil = Date.now() + 700;
+        try {
+            const mm = typeof Minimap?.state === 'function' ? Minimap.state() : null;
+            const mmRegion = String(mm?.map || '').trim().toLowerCase();
+            hadMinimapBeforeMap = Boolean(mmRegion && mmRegion !== 'none');
+        } catch (_) {
+            hadMinimapBeforeMap = false;
+        }
+        nativeMapSessionActive = true;
+        nativeMapConfirmedOpen = false;
+        nativeMapOpenGraceUntil = Date.now() + 2600;
     } else {
+        nativeMapSessionActive = false;
+        nativeMapConfirmedOpen = false;
+        hadMinimapBeforeMap = false;
         nativeMapOpenGraceUntil = 0;
     }
     startNativeMenuWatcher(wasOpen ? 1600 : 3500);
-    if (!wasOpen && hudVisible) {
-        hudVisible = false;
-        Web.emit(hudView, 'viccs:ui:hud:hide', {});
-        Web.hideView(hudView);
+    if (!wasOpen) {
+        hideHudViewNow();
     }
 
     nativeMapRetryTimer = setTimeout(() => {
@@ -902,32 +1675,40 @@ function tryOpenNativeWorldMap() {
             pushHudUpdate();
             return;
         }
+        let openResult = null;
         try {
             if (typeof Game !== 'undefined') {
                 if (typeof Game._menuTabToggle === 'function') {
                     Game._menuTabToggle('map', true);
                 }
                 if (typeof Game._openMap === 'function') {
-                    Game._openMap();
+                    openResult = Game._openMap();
                 } else if (typeof Game._menuPageHotkey === 'function') {
-                    Game._menuPageHotkey('map');
+                    openResult = Game._menuPageHotkey('map');
                 }
             }
         } catch (_) { }
+
+        const refusedHard = openResult
+            && openResult.requested === false
+            && (openResult.reason === 'dungeon' || openResult.reason === 'held' || openResult.reason === 'no-ui-manager');
+        if (refusedHard && !isNativeMapOpen()) {
+            nativeMapSessionActive = false;
+            hadMinimapBeforeMap = false;
+            nativeMapOpenGraceUntil = 0;
+            nativeMenuPendingUntil = 0;
+            stopNativeMenuWatcher();
+            syncNativeMenuEscapeGate();
+            pushHudUpdate();
+            notifyClient('O mapa mundial padrão do jogo não pôde ser aberto nesta área.', 'inform');
+            return;
+        }
 
         nativeMapRetryTimer = setTimeout(() => {
             nativeMapRetryTimer = null;
             syncNativeMenuEscapeGate();
             pushHudUpdate();
-            if (!isNativeMapOpen()) {
-                nativeMapOpenGraceUntil = 0;
-                nativeMenuPendingUntil = 0;
-                stopNativeMenuWatcher();
-                syncNativeMenuEscapeGate();
-                pushHudUpdate();
-                notifyClient('O mapa mundial padrão do jogo não pôde ser aberto nesta área.', 'inform');
-            }
-        }, 160);
+        }, 250);
     }, 140);
 }
 
@@ -994,6 +1775,9 @@ function setNativeMenuMode(enabled, options = {}) {
     lastNativeMenuToggleAt = now;
 
     const next = Boolean(enabled);
+    if (next && !allowNativeMenuToggle) {
+        return false;
+    }
     if (next) {
         closeAllCustomOverlaysForNativeMenu();
         nativeSettingsBypass = true;
@@ -1001,7 +1785,7 @@ function setNativeMenuMode(enabled, options = {}) {
         registerShortcuts();
         pushHudUpdate();
         if (!options.silent) {
-            notifyClient('Modo Menu Nativo ATIVADO: ESC, I, M, G, T e Tab abrem os menus do jogo. Pressione F10 novamente para voltar às UIs do servidor.', 'inform');
+            notifyClient('Modo Menu Nativo ATIVADO (Staff): ESC, I, M, G, T e Tab abrem os menus do jogo. Pressione F10 novamente para voltar às UIs do servidor.', 'inform');
         }
     } else {
         nativeSettingsBypass = false;
@@ -1009,7 +1793,7 @@ function setNativeMenuMode(enabled, options = {}) {
         registerShortcuts();
         pushHudUpdate();
         if (!options.silent) {
-            notifyClient('UIs do servidor reativadas (ESC = Livro do Jogador, F10 = Menu Nativo).', 'inform');
+            notifyClient('UIs do servidor reativadas (ESC = Livro do Jogador).', 'inform');
         }
     }
     return nativeSettingsBypass;
@@ -1119,6 +1903,680 @@ function applyFade(data) {
     }
 }
 
+// ── Sistema de Sentar / Deitar em Móveis (Olho Mágico Alt + F) ────
+function matchesConfiguredSeatingMesh(meshPath) {
+    const clean = String(meshPath || '').trim();
+    if (!clean) return false;
+    const lower = clean.toLowerCase();
+    if (lower.includes('/stations/stand/props/')) return false;
+    const models = seatingConfig.models || {};
+    if (models[clean]) return models[clean].enabled !== false;
+    const shortName = clean.split('.').pop()?.split('/').pop() || '';
+    if (shortName && models[shortName]) return models[shortName].enabled !== false;
+    for (const [k, v] of Object.entries(models)) {
+        if (String(k).toLowerCase() === lower) return v?.enabled !== false;
+    }
+    const patterns = Array.isArray(seatingConfig.patterns) ? seatingConfig.patterns : [];
+    for (const rule of patterns) {
+        const kws = Array.isArray(rule?.match) ? rule.match : [];
+        if (kws.some((kw) => kw && lower.includes(String(kw).toLowerCase()))) return true;
+    }
+    return false;
+}
+
+function readRoomFloorInfo(pos) {
+    if (!pos || !Number.isFinite(Number(pos.x))) return { floorZ: null, verified: false };
+    const px = Number(pos.x);
+    const py = Number(pos.y);
+    const pz = Number(pos.z);
+    if (typeof World !== 'undefined' && typeof World.lineTrace === 'function') {
+        try {
+            const hit = World.lineTrace(
+                { x: px, y: py, z: pz + 25 },
+                { x: px, y: py, z: pz - 220 },
+                { traceComplex: false }
+            );
+            const hz = Number(hit?.position?.z);
+            if (hit?.hit !== false && hit?.position && Number.isFinite(hz) && hz <= pz + 10 && hz >= pz - 200) {
+                return { floorZ: Math.round(hz * 100) / 100, verified: true };
+            }
+        } catch (_) { }
+    }
+    return { floorZ: Math.round((pz - 88) * 100) / 100, verified: false };
+}
+
+function readRoomFloorZ(pos) {
+    return readRoomFloorInfo(pos).floorZ;
+}
+
+function probeFallbackFurnitureOrientation(pos, bounds, playerPos, traceHit = null, isBed = false, roomFloorZ = null) {
+    const out = { surfaceZ: null, mattressZ: null, probeYaw: null };
+    const center = bounds?.origin || bounds?.center || pos;
+    if (!center || !Number.isFinite(Number(center.x))) {
+        return out;
+    }
+    const cx = Number(center.x);
+    const cy = Number(center.y);
+    const cz = Number(center.z);
+    const ez = Number(bounds?.boxExtent?.z);
+    const ex = Math.abs(Number(bounds?.boxExtent?.x) || 40);
+    const ey = Math.abs(Number(bounds?.boxExtent?.y) || 40);
+    const floorRef = Number.isFinite(Number(roomFloorZ))
+        ? Number(roomFloorZ)
+        : (Number.isFinite(ez) && ez > 10 ? (cz - ez) : Number(pos?.z ?? cz));
+
+    if (typeof World === 'undefined' || typeof World.lineTrace !== 'function') {
+        if (isBed) out.mattressZ = Math.round((floorRef + 52) * 100) / 100;
+        return out;
+    }
+
+    try {
+        const topZ = isBed
+            ? (floorRef + 115)
+            : (floorRef + (Number.isFinite(ez) && ez > 10 ? Math.min(165, Math.max(95, ez * 2 + 25)) : 120));
+        const bottomZ = isBed ? (floorRef + 14) : (floorRef - 20);
+        const downHit = World.lineTrace(
+            { x: cx, y: cy, z: topZ },
+            { x: cx, y: cy, z: bottomZ },
+            { traceComplex: false }
+        );
+        const hz = Number(downHit?.position?.z);
+        if (downHit?.hit !== false && downHit?.position && Number.isFinite(hz)) {
+            if (isBed) {
+                if (hz >= floorRef + 26 && hz <= floorRef + 92) {
+                    out.mattressZ = Math.round(hz * 100) / 100;
+                    out.surfaceZ = out.mattressZ;
+                }
+            } else if (hz >= floorRef - 15 && hz <= floorRef + 125) {
+                out.surfaceZ = Math.round(hz * 100) / 100;
+            }
+        }
+    } catch (_) { }
+
+    if (isBed && out.mattressZ === null) {
+        out.mattressZ = Math.round((floorRef + 52) * 100) / 100;
+    }
+
+    try {
+        const probeZ = isBed ? ((out.mattressZ ?? (floorRef + 52)) + 34) : (floorRef + 72);
+        const elongated = Math.max(ex, ey) > Math.min(ex, ey) * 1.25;
+        let candidatePairs = [
+            [0, 180],
+            [180, 0],
+            [90, 270],
+            [270, 90],
+        ];
+        if (isBed && elongated) {
+            candidatePairs = ex >= ey ? [[0, 180], [180, 0]] : [[90, 270], [270, 90]];
+        } else if (!isBed && elongated) {
+            candidatePairs = ex >= ey ? [[90, 270], [270, 90]] : [[0, 180], [180, 0]];
+        }
+
+        const dirVec = {
+            0: { dx: 1, dy: 0 },
+            90: { dx: 0, dy: 1 },
+            180: { dx: -1, dy: 0 },
+            270: { dx: 0, dy: -1 },
+        };
+        const axisExtentFor = (yaw) => (yaw === 0 || yaw === 180 ? ex : ey);
+        const blocked = new Map();
+        for (const [openYaw] of candidatePairs) {
+            const v = dirVec[openYaw];
+            const reach = Math.max(48, Math.min(150, axisExtentFor(openYaw) + 46));
+            const startOffset = Math.max(12, Math.min(30, axisExtentFor(openYaw) * 0.35));
+            const hit = World.lineTrace(
+                { x: cx + v.dx * startOffset, y: cy + v.dy * startOffset, z: probeZ },
+                { x: cx + v.dx * reach, y: cy + v.dy * reach, z: probeZ },
+                { traceComplex: false }
+            );
+            blocked.set(openYaw, Boolean(hit && hit.hit !== false && (hit.blocking !== false || hit.position)));
+        }
+        const openOppPairs = candidatePairs.filter(([openYaw, backYaw]) => !blocked.get(openYaw) && blocked.get(backYaw));
+
+        if (openOppPairs.length === 1) {
+            out.probeYaw = openOppPairs[0][0];
+        } else if (openOppPairs.length > 1 && playerPos && Number.isFinite(Number(playerPos.x))) {
+            let bestYaw = openOppPairs[0][0];
+            let bestDot = -Infinity;
+            const vx = Number(playerPos.x) - cx;
+            const vy = Number(playerPos.y) - cy;
+            for (const [openYaw] of openOppPairs) {
+                const v = dirVec[openYaw];
+                const dot = vx * v.dx + vy * v.dy;
+                if (dot > bestDot) {
+                    bestDot = dot;
+                    bestYaw = openYaw;
+                }
+            }
+            out.probeYaw = bestYaw;
+        } else if (isBed && elongated && candidatePairs.length === 2 && !blocked.get(candidatePairs[0][0]) && !blocked.get(candidatePairs[1][0]) && playerPos) {
+            const vx = Number(playerPos.x) - cx;
+            const vy = Number(playerPos.y) - cy;
+            const d0 = vx * dirVec[candidatePairs[0][0]].dx + vy * dirVec[candidatePairs[0][0]].dy;
+            const d1 = vx * dirVec[candidatePairs[1][0]].dx + vy * dirVec[candidatePairs[1][0]].dy;
+            out.probeYaw = d0 >= d1 ? candidatePairs[0][0] : candidatePairs[1][0];
+        } else if (traceHit?.impactNormal && openOppPairs.length > 0) {
+            out.probeYaw = openOppPairs[0][0];
+        }
+    } catch (_) { }
+
+    return out;
+}
+
+function collectLocalSeatCandidates(playerPos, traceHit = null) {
+    if (seatingConfig.enabled === false) return [];
+    const results = [];
+    const nativeSeatPositions = [];
+    const seenKeys = new Set();
+    const seenObjKeys = new Set();
+    const scanRadius = Math.max(200, Number(seatingConfig.scanRadiusCm) || 900);
+    const scanLimit = Math.max(4, Math.min(64, Number(seatingConfig.scanLimit) || 32));
+    const roomFloorZ = readRoomFloorZ(playerPos);
+
+    let nearObjectsCache = null;
+    const readNearObjects = () => {
+        if (nearObjectsCache !== null) return nearObjectsCache;
+        try {
+            const fallbackRadius = Math.min(550, scanRadius);
+            if (typeof LevelObjects?.near === 'function') {
+                const nearOpts = { radius: fallbackRadius, limit: 32, visible: true };
+                if (playerPos) nearOpts.center = playerPos;
+                nearObjectsCache = LevelObjects.near(nearOpts) || [];
+            } else if (typeof LevelObjects?.objects === 'function') {
+                nearObjectsCache = LevelObjects.objects({
+                    radius: fallbackRadius,
+                    limit: 24,
+                    visible: true,
+                    hidden: false,
+                }) || [];
+            } else {
+                nearObjectsCache = [];
+            }
+        } catch (_) {
+            nearObjectsCache = [];
+        }
+        return Array.isArray(nearObjectsCache) ? nearObjectsCache : [];
+    };
+
+    try {
+        if (typeof LevelObjects !== 'undefined' && typeof LevelObjects.seats === 'function') {
+            const seatOpts = { radius: scanRadius, limit: scanLimit };
+            if (playerPos) seatOpts.center = playerPos;
+            const seats = LevelObjects.seats(seatOpts) || [];
+            for (const s of Array.isArray(seats) ? seats : []) {
+                if (!s || typeof s !== 'object') continue;
+                const pos = s.position || s.pos;
+                if (!pos || !Number.isFinite(Number(pos.x))) continue;
+                const key = String(s.key || s.id || '').trim() || `seat:${Math.round(pos.x)},${Math.round(pos.y)},${Math.round(pos.z)}#${Number(s.index) || 0}`;
+                if (seenKeys.has(key)) continue;
+                seenKeys.add(key);
+                const objKey = String(s.levelObjectKey || (key.includes('#') ? key.split('#')[0] : key)).split('.')[0] || key;
+                seenObjKeys.add(objKey);
+                const rawKind = String(s.kind ?? '').trim().toLowerCase();
+                const rawProp = String(s.prop ?? '').trim();
+                const isBed = Boolean(s.bed === true || s.isBed === true || rawKind === 'bed' || rawKind.includes('bed'));
+                const nx = Number(pos.x);
+                const ny = Number(pos.y);
+                const nz = Number(pos.z);
+                nativeSeatPositions.push({ x: nx, y: ny, z: nz });
+
+                let nativeBounds = null;
+                let nativeProbeYaw = null;
+                let nativeMattressZ = null;
+                if (isBed && typeof LevelObjects !== 'undefined') {
+                    try {
+                        let desc = typeof LevelObjects.describe === 'function' ? LevelObjects.describe(objKey) : null;
+                        if (!desc?.bounds?.boxExtent) {
+                            const nearList = readNearObjects();
+                            let bestBed = null;
+                            let bestDist = 200;
+                            for (const cand of nearList) {
+                                if (!cand?.bounds?.boxExtent || !cand?.position) continue;
+                                const hint = `${cand.mesh || ''} ${cand.staticMesh || ''} ${cand.label || ''} ${cand.category || ''}`.toLowerCase();
+                                if (!/(bed|bunk|cot|mattress|cama|leito)/.test(hint)) continue;
+                                const d = Math.hypot(Number(cand.position.x) - nx, Number(cand.position.y) - ny);
+                                if (d < bestDist) {
+                                    bestDist = d;
+                                    bestBed = cand;
+                                }
+                            }
+                            if (bestBed) desc = bestBed;
+                        }
+                        if (desc?.bounds?.boxExtent) {
+                            nativeBounds = { boxExtent: desc.bounds.boxExtent, origin: desc.bounds.origin || desc.bounds.center || null };
+                            const bedProbe = probeFallbackFurnitureOrientation(desc.position || pos, nativeBounds, playerPos, traceHit, true, roomFloorZ);
+                            nativeProbeYaw = bedProbe.probeYaw;
+                            nativeMattressZ = bedProbe.mattressZ;
+                        }
+                    } catch (_) { }
+                }
+
+                results.push({
+                    key,
+                    levelObjectKey: objKey,
+                    station: s.station || null,
+                    index: Number.isFinite(Number(s.index)) ? Number(s.index) : 0,
+                    position: { x: nx, y: ny, z: nz },
+                    yaw: Number.isFinite(Number(s.yaw)) ? Number(s.yaw) : null,
+                    bed: isBed,
+                    kind: rawKind,
+                    prop: rawProp,
+                    propType: String(s.propType ?? (rawKind || rawProp) ?? s.type ?? '').trim().toLowerCase(),
+                    mesh: String(s.mesh ?? s.staticMesh ?? s.model ?? rawProp ?? '').trim(),
+                    actorName: String(s.actorName || s.actor || '').trim(),
+                    distance: Number.isFinite(Number(s.distance ?? s.dist)) ? Number(s.distance ?? s.dist) : null,
+                    fromObjectFallback: false,
+                    roomFloorZ,
+                    bounds: nativeBounds,
+                    probeYaw: nativeProbeYaw,
+                    mattressZ: nativeMattressZ,
+                });
+            }
+        }
+    } catch (_) { }
+
+    const isNearNativeSeat = (pos) => {
+        if (!pos) return false;
+        const px = Number(pos.x);
+        const py = Number(pos.y);
+        const pz = Number(pos.z);
+        return nativeSeatPositions.some((n) => {
+            const dxy = Math.hypot(px - n.x, py - n.y);
+            const dz = Math.abs(pz - n.z);
+            return dxy <= 85 && dz <= 95;
+        });
+    };
+
+    const appendFallbackObject = (objKey, obj, extraHitNormal = null) => {
+        if (!objKey || !obj || results.length >= scanLimit) return;
+        const rootKey = objKey.split('.')[0];
+        if (seenObjKeys.has(rootKey)) return;
+
+        let desc = null;
+        const readCandidateString = (target) => String(
+            target?.mesh || target?.staticMesh || target?.model || target?.prop || target?.label || target?.actor || target?.name || ''
+        ).trim();
+        let mesh = String(obj?.mesh || obj?.staticMesh || obj?.model || obj?.prop || '').trim();
+        let label = String(obj?.label || obj?.name || obj?.actor || '').trim();
+        if (!mesh && typeof LevelObjects?.describe === 'function') {
+            try {
+                desc = LevelObjects.describe(objKey);
+                mesh = String(desc?.mesh || desc?.staticMesh || desc?.model || desc?.prop || '').trim();
+                if (!label) label = String(desc?.label || desc?.actor || desc?.name || '').trim();
+            } catch (_) { }
+        }
+        const matchSource = mesh || label || readCandidateString(obj);
+        if (!matchesConfiguredSeatingMesh(matchSource) && !(label && matchesConfiguredSeatingMesh(label))) {
+            return;
+        }
+        const bounds = desc?.bounds || obj?.bounds || null;
+        const ext = bounds?.boxExtent;
+        if (ext) {
+            const ax = Math.abs(Number(ext.x) || 0);
+            const ay = Math.abs(Number(ext.y) || 0);
+            const az = Math.abs(Number(ext.z) || 0);
+            if (Math.max(ax, ay) > 220 || az < 12 || az > 260) return;
+        }
+        const pos = bounds?.origin || bounds?.center || desc?.position || obj?.position || traceHit?.position;
+        if (!pos || !Number.isFinite(Number(pos.x)) || isNearNativeSeat(pos)) return;
+
+        const category = String(desc?.category || obj?.category || '').trim().toLowerCase();
+        const combinedHint = `${matchSource} ${label} ${category}`.toLowerCase();
+        if (/\b(wall|ledge|parapet|railing|banister|stair|stairs|staircase|step|steps|floor|rug|carpet)\b/.test(combinedHint)) {
+            return;
+        }
+
+        seenObjKeys.add(rootKey);
+        const isBed = /\b(bed|bunk|cot|mattress|fourposter|infirmarybed)\b/.test(combinedHint);
+        const probed = probeFallbackFurnitureOrientation(pos, bounds, playerPos, traceHit, isBed, roomFloorZ);
+        results.push({
+            key: objKey,
+            levelObjectKey: objKey,
+            position: { x: Number(pos.x), y: Number(pos.y), z: Number(pos.z) },
+            yaw: Number.isFinite(Number(desc?.yaw ?? obj?.yaw)) ? Number(desc?.yaw ?? obj?.yaw) : null,
+            bed: isBed,
+            propType: isBed ? 'bed' : '',
+            mesh: mesh || label,
+            actorName: String(desc?.actor || obj?.actor || label || '').trim(),
+            distance: Number.isFinite(Number(obj?.distance ?? obj?.dist)) ? Number(obj?.distance ?? obj?.dist) : null,
+            fromObjectFallback: true,
+            hitNormal: extraHitNormal || traceHit?.impactNormal || null,
+            bounds: bounds?.boxExtent ? { boxExtent: bounds.boxExtent, origin: bounds.origin || bounds.center || null } : null,
+            probeYaw: probed.probeYaw,
+            surfaceZ: probed.surfaceZ,
+            mattressZ: probed.mattressZ,
+            roomFloorZ,
+        });
+    };
+
+    if (seatingConfig.allowFallbackMeshScan !== false && typeof LevelObjects !== 'undefined') {
+        try {
+            const hitKey = traceHit?.levelObjectKey ? String(traceHit.levelObjectKey) : '';
+            if (hitKey && !seenObjKeys.has(hitKey.split('.')[0]) && typeof LevelObjects.describe === 'function') {
+                const desc = LevelObjects.describe(hitKey);
+                if (desc) appendFallbackObject(hitKey, desc, traceHit?.impactNormal || null);
+            }
+        } catch (_) { }
+
+        try {
+            const objs = readNearObjects();
+            if (results.length < scanLimit) {
+                let describeCount = 0;
+                for (const obj of objs) {
+                    if (!obj || results.length >= scanLimit) break;
+                    const objKey = String(obj.key || '').trim();
+                    if (!objKey || seenObjKeys.has(objKey.split('.')[0])) continue;
+                    const directText = String(obj.mesh || obj.staticMesh || obj.label || obj.name || obj.actor || '').trim();
+                    if (!obj.mesh && !obj.staticMesh && !matchesConfiguredSeatingMesh(directText)) {
+                        const cat = String(obj.category || '').toLowerCase();
+                        if (cat && !['furniture', 'prop', 'station', 'actor', 'interactive', 'unknown'].some((c) => cat.includes(c))) {
+                            continue;
+                        }
+                        if (describeCount >= 16) continue;
+                        describeCount += 1;
+                    }
+                    appendFallbackObject(objKey, obj);
+                }
+            }
+        } catch (_) { }
+    }
+
+    return results.slice(0, scanLimit);
+}
+
+function clearSeatingTimers(state) {
+    if (!state) return;
+    if (state.enterTimer) {
+        clearTimeout(state.enterTimer);
+        state.enterTimer = null;
+    }
+    if (state.exitTimer) {
+        clearTimeout(state.exitTimer);
+        state.exitTimer = null;
+    }
+    if (state.pollTimer) {
+        clearInterval(state.pollTimer);
+        state.pollTimer = null;
+    }
+    if (Array.isArray(state.standKeyBinds)) {
+        for (const entry of state.standKeyBinds) {
+            try {
+                if (typeof entry === 'function') {
+                    entry();
+                } else if (entry && typeof Key !== 'undefined' && typeof Key.unbind === 'function') {
+                    Key.unbind(entry.key, entry.fn);
+                }
+            } catch (_) { }
+        }
+        state.standKeyBinds = [];
+    }
+}
+
+function cleanupSeatingStateClient(reason = 'system', notifyServer = true) {
+    if (!activeSeatingState) return;
+    const prev = activeSeatingState;
+    activeSeatingState = null;
+    seatingStandKeyWasDown = {};
+    clearSeatingTimers(prev);
+    if (notifyServer) {
+        try {
+            Events.emitServer('viccs:ui:seating:ended', JSON.stringify({
+                seatKey: prev.seatKey,
+                reason,
+            }));
+        } catch (_) { }
+    }
+    pushHudUpdate();
+}
+
+function standUpFromSeat(reason = 'manual', { immediate = false } = {}) {
+    const state = activeSeatingState;
+    if (!state) return false;
+    const forceImmediate = Boolean(immediate || reason === 'key:space' || reason === 'key:w' || String(reason).startsWith('key:'));
+    if (state.exiting) {
+        if (forceImmediate && typeof state.finishStand === 'function') {
+            if (state.exitTimer) {
+                clearTimeout(state.exitTimer);
+                state.exitTimer = null;
+            }
+            state.finishStand();
+            return true;
+        }
+        return false;
+    }
+    state.exiting = true;
+    if (state.enterTimer) {
+        clearTimeout(state.enterTimer);
+        state.enterTimer = null;
+    }
+    if (state.pollTimer) {
+        clearInterval(state.pollTimer);
+        state.pollTimer = null;
+    }
+
+    let exitPos = state.exitPosition || state.preSitFloorPos || state.preSitPos || readLocalPlayerPosition();
+    if (state.hasVerifiedFloor && typeof World !== 'undefined' && typeof World.lineTrace === 'function' && state.preSitFloorPos && state.exitPosition) {
+        try {
+            const ex = Number(state.exitPosition.x);
+            const ey = Number(state.exitPosition.y);
+            const ez = Number(state.exitPosition.z);
+            const floorHit = World.lineTrace(
+                { x: ex, y: ey, z: ez + 95 },
+                { x: ex, y: ey, z: ez - 90 },
+                { traceComplex: false }
+            );
+            const wallHit = World.lineTrace(
+                { x: Number(state.position.x), y: Number(state.position.y), z: Math.max(ez, Number(state.position.z)) + 65 },
+                { x: ex, y: ey, z: Math.max(ez, Number(state.position.z)) + 65 },
+                { traceComplex: false }
+            );
+            const hasFloor = Boolean(floorHit && floorHit.hit !== false && floorHit.position && Math.abs(Number(floorHit.position.z) - Number(state.preSitFloorPos.z)) <= 45);
+            const blockedPath = Boolean(wallHit && wallHit.hit !== false && (wallHit.blocking !== false || wallHit.position));
+            if (!hasFloor || blockedPath) {
+                exitPos = state.preSitFloorPos;
+            }
+        } catch (_) { }
+    }
+    const finishStand = () => {
+        if (activeSeatingState !== state) return;
+        try {
+            if (typeof LocalPlayer !== 'undefined' && typeof LocalPlayer.stopEmote === 'function') {
+                LocalPlayer.stopEmote();
+            }
+        } catch (_) { }
+        try {
+            if (typeof LocalPlayer !== 'undefined' && typeof LocalPlayer.releaseAnchor === 'function') {
+                if (exitPos && Number.isFinite(Number(exitPos.x))) {
+                    LocalPlayer.releaseAnchor({
+                        x: Number(exitPos.x),
+                        y: Number(exitPos.y),
+                        z: Number(exitPos.z),
+                    });
+                } else {
+                    LocalPlayer.releaseAnchor();
+                }
+            }
+        } catch (_) { }
+        cleanupSeatingStateClient(reason, true);
+    };
+    state.finishStand = finishStand;
+
+    const hasExitClip = !forceImmediate && state.exitClip && Number(state.exitDurationMs) > 0;
+    let playedExit = false;
+    if (hasExitClip && typeof LocalPlayer !== 'undefined' && typeof LocalPlayer.playClip === 'function') {
+        try {
+            playedExit = Boolean(LocalPlayer.playClip(state.exitClip, { loop: false, hold: false }));
+        } catch (_) { }
+    }
+
+    if (playedExit) {
+        const waitMs = Math.max(250, Math.min(1500, Number(state.exitDurationMs) || 680));
+        state.exitTimer = setTimeout(finishStand, waitMs);
+    } else {
+        finishStand();
+    }
+    return true;
+}
+
+function isSeatingStandBlockedByUi() {
+    if (bookOpen || parchmentFocused || nativeSettingsBypass || hudEditorOpen || logoutRitualActive) return true;
+    if (isNativeMapOpen()) return true;
+    try {
+        if (typeof Chat !== 'undefined' && typeof Chat.isUIVisible === 'function' && Chat.isUIVisible()) return true;
+    } catch (_) { }
+    return false;
+}
+
+function startSeatingSequence(seatPayload) {
+    if (!seatPayload || !seatPayload.position || !seatPayload.loopClip) return false;
+    if (logoutRitualActive) return false;
+
+    if (activeSeatingState) {
+        clearSeatingTimers(activeSeatingState);
+        try {
+            if (typeof LocalPlayer !== 'undefined' && typeof LocalPlayer.stopEmote === 'function') {
+                LocalPlayer.stopEmote();
+            }
+        } catch (_) { }
+        activeSeatingState = null;
+    }
+
+    const pos = seatPayload.position;
+    const yaw = Number(seatPayload.yaw) || 0;
+    const preSitPos = readLocalPlayerPosition();
+    const preSitFloorInfo = preSitPos ? readRoomFloorInfo(preSitPos) : { floorZ: null, verified: false };
+    const preSitFloorPos = preSitPos
+        ? { x: Number(preSitPos.x), y: Number(preSitPos.y), z: Number.isFinite(preSitFloorInfo.floorZ) ? preSitFloorInfo.floorZ : Number(preSitPos.z) }
+        : null;
+
+    let anchoredOk = false;
+    try {
+        if (typeof LocalPlayer !== 'undefined' && typeof LocalPlayer.anchor === 'function') {
+            const anchorResult = LocalPlayer.anchor({
+                x: Number(pos.x),
+                y: Number(pos.y),
+                z: Number(pos.z),
+                yaw,
+                camera: Boolean(seatPayload.alignCamera),
+                seated: seatPayload.lockSpells !== false,
+            });
+            anchoredOk = anchorResult !== false;
+        }
+    } catch (_) { }
+
+    if (!anchoredOk && typeof LocalPlayer !== 'undefined') {
+        try {
+            if (typeof LocalPlayer.setPosition === 'function') {
+                LocalPlayer.setPosition(Number(pos.x), Number(pos.y), Number(pos.z));
+            }
+            if (typeof LocalPlayer.setRotation === 'function') {
+                LocalPlayer.setRotation(yaw, { camera: Boolean(seatPayload.alignCamera) });
+            }
+            anchoredOk = true;
+        } catch (_) { }
+    }
+
+    if (!anchoredOk) {
+        try {
+            Events.emitServer('viccs:ui:seating:ended', JSON.stringify({
+                seatKey: seatPayload.seatKey,
+                reason: 'anchor_refused',
+            }));
+        } catch (_) { }
+        return false;
+    }
+
+    const sessionId = nextSeatSessionId++;
+    const state = {
+        sessionId,
+        seatKey: String(seatPayload.seatKey || ''),
+        action: seatPayload.action === 'lie' ? 'lie' : 'sit',
+        label: String(seatPayload.label || 'Assento'),
+        position: { x: Number(pos.x), y: Number(pos.y), z: Number(pos.z) },
+        exitPosition: seatPayload.exitPosition || (preSitFloorInfo.verified ? preSitFloorPos : preSitPos) || null,
+        preSitPos,
+        preSitFloorPos,
+        hasVerifiedFloor: preSitFloorInfo.verified,
+        yaw,
+        loopClip: String(seatPayload.loopClip),
+        exitClip: seatPayload.exitClip ? String(seatPayload.exitClip) : null,
+        exitDurationMs: Math.max(0, Number(seatPayload.exitDurationMs) || 0),
+        startedAt: Date.now(),
+        exiting: false,
+        enterTimer: null,
+        exitTimer: null,
+        pollTimer: null,
+    };
+    activeSeatingState = state;
+
+    const standKeys = Array.isArray(seatingConfig.standKeys) && seatingConfig.standKeys.length
+        ? seatingConfig.standKeys
+        : ['space', 'w'];
+    seatingStandKeyWasDown = {};
+    for (const k of standKeys) {
+        seatingStandKeyWasDown[k] = isPhysicalKeyDown(k);
+    }
+
+    const startLoopPose = () => {
+        if (activeSeatingState !== state || state.exiting) return;
+        playSitClipSafe(state.loopClip, { loop: true, hold: true });
+    };
+
+    const enterClip = seatPayload.enterClip ? String(seatPayload.enterClip) : '';
+    const enterMs = Math.max(0, Math.min(2500, Number(seatPayload.enterDurationMs) || 0));
+    if (enterClip && enterMs > 0 && playSitClipSafe(enterClip, { loop: false, hold: true })) {
+        state.enterTimer = setTimeout(startLoopPose, enterMs);
+    } else {
+        startLoopPose();
+    }
+
+    const graceMs = Math.max(0, Math.min(400, Number(seatingConfig.standGraceMs ?? 200)));
+    state.standKeyBinds = [];
+    if (typeof Key !== 'undefined' && typeof Key.bind === 'function') {
+        for (const k of standKeys) {
+            const onStandKeyEvent = () => {
+                if (activeSeatingState !== state) return;
+                if ((Date.now() - state.startedAt) < graceMs) return;
+                if (isSeatingStandBlockedByUi()) return;
+                standUpFromSeat(`key:${k}`, { immediate: true });
+            };
+            try {
+                const res = Key.bind(k, 'down', onStandKeyEvent);
+                state.standKeyBinds.push(typeof res === 'function' ? res : { key: k, fn: onStandKeyEvent });
+            } catch (_) {
+                try {
+                    const res = Key.bind(k, onStandKeyEvent);
+                    state.standKeyBinds.push(typeof res === 'function' ? res : { key: k, fn: onStandKeyEvent });
+                } catch (_2) { }
+            }
+        }
+    }
+
+    state.pollTimer = setInterval(() => {
+        if (activeSeatingState !== state || state.exiting) return;
+        if ((Date.now() - state.startedAt) < graceMs) {
+            for (const k of standKeys) seatingStandKeyWasDown[k] = isPhysicalKeyDown(k);
+            return;
+        }
+        if (isSeatingStandBlockedByUi()) {
+            for (const k of standKeys) seatingStandKeyWasDown[k] = isPhysicalKeyDown(k);
+            return;
+        }
+        for (const k of standKeys) {
+            const down = isPhysicalKeyDown(k);
+            const pressedNow = down && !seatingStandKeyWasDown[k];
+            seatingStandKeyWasDown[k] = down;
+            if (pressedNow) {
+                standUpFromSeat(`key:${k}`, { immediate: true });
+                return;
+            }
+        }
+    }, 30);
+
+    pushHudUpdate();
+    return true;
+}
+
 // ── Olho Mágico (Alt — Retícula pura de observação no mundo) ───
 function captureAimSnapshot() {
     let camera = null;
@@ -1157,16 +2615,19 @@ function captureAimSnapshot() {
             };
             const hit = World.lineTrace(start, end, { channel: 'visibility', ignoreLocalPlayer: true });
             if (hit) {
+                const actorName = hit.actor?.name || (typeof hit.actor === 'string' ? hit.actor : null);
                 traceHit = {
-                    position: hit.position || hit.hitPoint || null,
-                    actor: hit.actor?.name ? { name: hit.actor.name } : null,
-                    levelObjectKey: hit.levelObjectKey || null,
+                    position: hit.position || hit.impactPoint || hit.hitPoint || null,
+                    impactNormal: hit.impactNormal || hit.normal || null,
+                    actor: actorName ? { name: actorName } : null,
+                    levelObjectKey: hit.levelObjectKey || hit.key || null,
                 };
             }
         }
     } catch (_) { }
 
-    return { camera, playerPos, traceHit };
+    const localSeats = collectLocalSeatCandidates(playerPos, traceHit);
+    return { camera, playerPos, traceHit, localSeats };
 }
 
 function buildScanSignature(scan) {
@@ -1175,7 +2636,8 @@ function buildScanSignature(scan) {
     const camPitch = scan.camera?.rotation ? Math.round((Number(scan.camera.rotation.pitch) || 0) / 8) : 0;
     const px = scan.playerPos ? Math.round((Number(scan.playerPos.x) || 0) / 80) : 0;
     const py = scan.playerPos ? Math.round((Number(scan.playerPos.y) || 0) / 80) : 0;
-    return `${hitKey}|${camYaw},${camPitch}|${px},${py}`;
+    const seatSig = `${Array.isArray(scan.localSeats) ? scan.localSeats.length : 0}:${activeSeatingState?.seatKey || ''}`;
+    return `${hitKey}|${camYaw},${camPitch}|${px},${py}|${seatSig}`;
 }
 
 function ensureEyeView() {
@@ -1325,6 +2787,7 @@ function closeEyeOverlay(options = {}) {
     lastEyeTarget = null;
     pendingEye = null;
     if (eyeView >= 0) {
+        try { Web.focusView(eyeView, false); } catch (_) { }
         Web.emit(eyeView, 'viccs:ui:eye:close', {});
         Web.hideView(eyeView);
     }
@@ -1381,16 +2844,9 @@ function ensureBookView() {
     });
 
     Web.on(bookView, 'action', (raw) => {
-        const parsed = parseJsonSafe(raw, {});
-        if (parsed?.action === 'open-native-settings') {
-            toggleNativeMenuMode(true);
-            return;
-        }
         const payload = typeof raw === 'string' ? raw : JSON.stringify(raw || {});
         Events.emitServer('viccs:ui:book:action', payload);
     });
-
-    Web.on(bookView, 'nativeSettings', () => toggleNativeMenuMode(true));
 
     bindAvatarViewHandlers(bookView, 'book');
 
@@ -1591,6 +3047,17 @@ function registerShortcuts() {
                 handler: () => closeHudEditor(),
             });
             if (typeof escCloseHudEditorDispose === 'function') shortcutDisposers.push(escCloseHudEditorDispose);
+
+            const escCancelLogoutDispose = Hmp.input.shortcuts.register({
+                resource: 'viccs-ui',
+                id: 'logout-ritual-cancel',
+                key: 'escape',
+                state: 'down',
+                priority: 960,
+                when: () => logoutRitualActive && !logoutRitualCompleting,
+                handler: () => cancelLogoutRitual('Desconexão cancelada pelo jogador (ESC).'),
+            });
+            if (typeof escCancelLogoutDispose === 'function') shortcutDisposers.push(escCancelLogoutDispose);
         }
 
         const settingsDispose = Hmp.input.shortcuts.register({
@@ -1599,10 +3066,60 @@ function registerShortcuts() {
             key: bookConfig.settingsKey || 'f10',
             state: 'down',
             priority: 950,
-            when: () => bookConfig.enabled !== false,
+            when: () => bookConfig.enabled !== false && allowNativeMenuToggle,
             handler: () => toggleNativeMenuMode(),
         });
         if (typeof settingsDispose === 'function') shortcutDisposers.push(settingsDispose);
+    }
+
+    const standKeys = Array.isArray(seatingConfig.standKeys) && seatingConfig.standKeys.length
+        ? seatingConfig.standKeys
+        : ['space', 'w'];
+    for (const rawKey of standKeys) {
+        const standKey = String(rawKey || '').trim().toLowerCase();
+        if (!standKey) continue;
+        const standDispose = Hmp.input.shortcuts.register({
+            resource: 'viccs-ui',
+            id: `seating-stand-${standKey}`,
+            key: standKey,
+            state: 'down',
+            priority: 120,
+            when: () => {
+                if (!activeSeatingState || isSeatingStandBlockedByUi()) return false;
+                const g = Math.max(0, Math.min(400, Number(seatingConfig.standGraceMs ?? 200)));
+                return (Date.now() - activeSeatingState.startedAt) >= g;
+            },
+            handler: () => standUpFromSeat(`key:${standKey}`, { immediate: true }),
+        });
+        if (typeof standDispose === 'function') shortcutDisposers.push(standDispose);
+    }
+
+    if (voiceConfig.enabled !== false && !nativeSettingsBypass) {
+        const cycleKey = String(voiceConfig.cycleTierKey || 'f3').trim().toLowerCase() || 'f3';
+        const cycleVoiceDispose = Hmp.input.shortcuts.register({
+            resource: 'viccs-ui',
+            id: 'voice-tier-cycle',
+            key: cycleKey,
+            state: 'down',
+            priority: 42,
+            when: () => voiceConfig.enabled && !eyeOpen && !bookOpen && !parchmentFocused && !hudEditorOpen && !nativeSettingsBypass && !isNativeMapOpen() && !Hmp.input.controls.held(),
+            handler: () => cycleVoiceProximityTier(),
+        });
+        if (typeof cycleVoiceDispose === 'function') shortcutDisposers.push(cycleVoiceDispose);
+
+        const muteKey = String(voiceConfig.muteToggleKey || '').trim().toLowerCase();
+        if (muteKey) {
+            const muteVoiceDispose = Hmp.input.shortcuts.register({
+                resource: 'viccs-ui',
+                id: 'voice-self-mute',
+                key: muteKey,
+                state: 'down',
+                priority: 41,
+                when: () => voiceConfig.enabled && !eyeOpen && !bookOpen && !parchmentFocused && !hudEditorOpen && !nativeSettingsBypass && !isNativeMapOpen() && !Hmp.input.controls.held(),
+                handler: () => toggleSelfVoiceMute(),
+            });
+            if (typeof muteVoiceDispose === 'function') shortcutDisposers.push(muteVoiceDispose);
+        }
     }
 }
 
@@ -1655,8 +3172,29 @@ Events.on('viccs:ui:book:feedback', (raw) => {
     }
 });
 Events.on('viccs:ui:book:close', () => closeBookOverlay(false));
-Events.on('viccs:ui:book:nativeSettings', () => toggleNativeMenuMode(true));
+Events.on('viccs:ui:nativeMenu:auth', (raw) => {
+    const data = parseJsonSafe(raw, {});
+    allowNativeMenuToggle = Boolean(data?.allowed);
+    if (!allowNativeMenuToggle && nativeSettingsBypass) {
+        setNativeMenuMode(false, { silent: true, force: true });
+    } else {
+        registerShortcuts();
+        pushHudUpdate();
+    }
+});
+Events.on('viccs:admin:permissions', (raw) => {
+    const data = parseJsonSafe(raw, {});
+    if (typeof data?.allowed !== 'boolean') return;
+    allowNativeMenuToggle = data.allowed;
+    if (!allowNativeMenuToggle && nativeSettingsBypass) {
+        setNativeMenuMode(false, { silent: true, force: true });
+    } else {
+        registerShortcuts();
+        pushHudUpdate();
+    }
+});
 Events.on('viccs:ui:nativeMenu:toggle', (raw) => {
+    if (!allowNativeMenuToggle) return;
     const data = parseJsonSafe(raw, null);
     if (typeof data?.enabled === 'boolean') toggleNativeMenuMode(data.enabled);
     else toggleNativeMenuMode();
@@ -1665,6 +3203,12 @@ Events.on('viccs:ui:book:config', (raw) => {
     const cfg = parseJsonSafe(raw, null);
     if (!cfg) return;
     bookConfig = { ...bookConfig, ...cfg };
+    if (typeof cfg.allowNativeMenuToggle === 'boolean') {
+        allowNativeMenuToggle = cfg.allowNativeMenuToggle;
+        if (!allowNativeMenuToggle && nativeSettingsBypass) {
+            setNativeMenuMode(false, { silent: true, force: true });
+        }
+    }
     if (bookConfig.enabled) ensureBookView();
     applyNativePauseRule();
     registerShortcuts();
@@ -1687,8 +3231,23 @@ Events.on('hmp-characters:close', () => {
     scheduleNativeHudEnforcement();
 });
 
+Events.on('localSpellCast', () => {
+    const ms = Math.max(0, Number(hudConfig.minimapSpellSuppressMs) || 2800);
+    if (ms > 0) suppressMinimapCaptureUntil = Date.now() + ms;
+});
+
+Events.on('spellCast', () => {
+    const ms = Math.max(0, Number(hudConfig.minimapSpellSuppressMs) || 2800);
+    if (ms > 0) suppressMinimapCaptureUntil = Math.max(suppressMinimapCaptureUntil, Date.now() + Math.min(ms, 2200));
+});
+
+Events.on('localSpellStopped', () => {
+    suppressMinimapCaptureUntil = Math.max(suppressMinimapCaptureUntil, Date.now() + 900);
+});
+
 Events.on('mapCaptured', (raw) => {
     mapCaptureInFlight = false;
+    if (spawnTeleportActive || hudConfig.useNativeMinimap || Date.now() < suppressMinimapCaptureUntil) return;
     const res = parseJsonSafe(raw, null);
     if (res && res.ok === false) return;
     const uri = readLatestMapImage();
@@ -1696,6 +3255,65 @@ Events.on('mapCaptured', (raw) => {
         hudMinimapImage = uri;
         pushHudUpdate();
     }
+});
+
+Events.on('hmp-spawn:transition', () => {
+    spawnTeleportActive = true;
+    if (spawnTeleportTimer) clearTimeout(spawnTeleportTimer);
+    spawnTeleportTimer = setTimeout(() => {
+        spawnTeleportTimer = null;
+        spawnTeleportActive = false;
+    }, 16000);
+});
+
+Events.on('hmp-spawn:complete', () => {
+    spawnTeleportActive = false;
+    if (spawnTeleportTimer) {
+        clearTimeout(spawnTeleportTimer);
+        spawnTeleportTimer = null;
+    }
+    lastMinimapPollAt = 0;
+    try {
+        if (!logoutControlLease && typeof LocalPlayer?.restorePlayerInput === 'function') {
+            LocalPlayer.restorePlayerInput();
+        }
+    } catch (_) { }
+    pushHudUpdate();
+});
+
+Events.on('hmp-spawn:failed', () => {
+    spawnTeleportActive = false;
+    if (spawnTeleportTimer) {
+        clearTimeout(spawnTeleportTimer);
+        spawnTeleportTimer = null;
+    }
+});
+
+Events.on('viccs:ui:seating:config', (raw) => {
+    const cfg = parseJsonSafe(raw, null);
+    if (cfg && typeof cfg === 'object') {
+        seatingConfig = { ...seatingConfig, ...cfg };
+    }
+});
+
+Events.on('viccs:ui:seating:start', (raw) => {
+    const payload = parseJsonSafe(raw, null);
+    if (payload) startSeatingSequence(payload);
+});
+
+Events.on('viccs:ui:seating:stop', (raw) => {
+    const payload = parseJsonSafe(raw, null);
+    standUpFromSeat(payload?.reason || 'server', { immediate: Boolean(payload?.immediate) });
+});
+
+Events.on('anchorReleased', (reason) => {
+    if (!activeSeatingState || activeSeatingState.exiting) return;
+    try {
+        if (typeof LocalPlayer !== 'undefined' && typeof LocalPlayer.stopEmote === 'function') {
+            LocalPlayer.stopEmote();
+        }
+    } catch (_) { }
+    cleanupSeatingStateClient(`anchor:${String(reason || 'released')}`, true);
 });
 
 Events.on('viccs:ui:hud:config', (raw) => {
@@ -1788,6 +3406,72 @@ Events.on('viccs:ui:hud:editor:open', (raw) => {
     openHudEditor(data);
 });
 
+Events.on('viccs:ui:logout:config', (raw) => {
+    const cfg = parseJsonSafe(raw, null);
+    if (cfg) logoutConfig = { ...logoutConfig, ...cfg };
+});
+Events.on('viccs:ui:logout:start', (raw) => {
+    startLogoutRitual(parseJsonSafe(raw, {}));
+});
+Events.on('viccs:ui:logout:cancel', () => {
+    cancelLogoutRitual('Desconexão cancelada.');
+});
+Events.on('viccs:ui:logout:wake', (raw) => {
+    scheduleWakeUpSequence(parseJsonSafe(raw, {}));
+});
+
+Events.on('viccs:ui:voice:config', (raw) => {
+    const cfg = parseJsonSafe(raw, null);
+    if (!cfg || typeof cfg !== 'object') return;
+    voiceConfig = { ...voiceConfig, ...cfg };
+    applyLocalVoiceSettings(voiceConfig);
+    registerShortcuts();
+    pushHudUpdate();
+});
+
+Events.on('viccs:ui:voice:state', (raw) => {
+    const st = parseJsonSafe(raw, null);
+    if (!st || typeof st !== 'object') return;
+    if (st.tier === 0 || st.tier === 1 || st.tier === 2) {
+        voiceState.tier = st.tier;
+    }
+    if (typeof st.serverMuted === 'boolean') voiceState.serverMuted = st.serverMuted;
+    if (typeof st.serverDeaf === 'boolean') voiceState.serverDeaf = st.serverDeaf;
+    if (typeof st.clientEnabled === 'boolean') voiceState.clientEnabled = st.clientEnabled;
+    pushHudUpdate();
+});
+
+Events.on('viccs:ui:voice:peerTalking', (raw) => {
+    if (!voiceConfig.showNametagIndicator || typeof Nametags === 'undefined') return;
+    const upd = parseJsonSafe(raw, null);
+    const pid = Number(upd?.playerId || 0);
+    if (!pid) return;
+    try {
+        if (upd.talking) {
+            const label = upd.tier === 0 ? '(( sussurrando ))' : (upd.tier === 2 ? '(( gritando ))' : '(( falando ))');
+            Nametags.setLabel?.(pid, label, 0);
+            peerVoiceNametags.add(pid);
+        } else {
+            Nametags.clearLabel?.(pid);
+            peerVoiceNametags.delete(pid);
+        }
+    } catch (_) { }
+});
+
+Events.on('voiceStart', () => {
+    voiceState.talking = true;
+    voiceState.inputLevel = 0.35;
+    startVoiceLevelPoll();
+    pushHudUpdate();
+});
+
+Events.on('voiceStop', () => {
+    voiceState.talking = false;
+    voiceState.inputLevel = 0;
+    stopVoiceLevelPoll();
+    pushHudUpdate();
+});
+
 // Coordenação cross-resource do único AvatarPreview permitido por cliente
 Events.on('viccs:ui:avatar:claim', (raw) => {
     const d = parseJsonSafe(raw, {});
@@ -1825,6 +3509,7 @@ Events.on('worldReady', () => {
         ensureHudView();
         startHudPoll();
     }
+    applyLocalVoiceSettings(voiceConfig);
     applyNativePauseRule();
     syncStandaloneInteractPrompt();
     registerShortcuts();
@@ -1841,6 +3526,20 @@ Events.on('hmp-spawn:complete', () => {
     ensureNativeMapUnlocked();
     syncStandaloneInteractPrompt();
     scheduleNativeHudEnforcement();
+    applyLocalVoiceSettings(voiceConfig);
+    if (logoutPendingWakeData) {
+        setTimeout(() => {
+            if (logoutPendingWakeData) executeWakeUpSequence(logoutPendingWakeData);
+        }, 220);
+    }
+});
+
+Events.on('hmp:spawn:complete', () => {
+    if (logoutPendingWakeData) {
+        setTimeout(() => {
+            if (logoutPendingWakeData) executeWakeUpSequence(logoutPendingWakeData);
+        }, 220);
+    }
 });
 
 Events.on('playerMapTravelComplete', () => {
@@ -1852,6 +3551,7 @@ Events.on('playerMapTravelComplete', () => {
 Events.on('hmp-characters:close', () => {
     ensureNativeMapUnlocked();
     scheduleNativeHudEnforcement();
+    applyLocalVoiceSettings(voiceConfig);
 });
 
 Events.on('resourceStop', (name) => {
@@ -1869,6 +3569,8 @@ Events.on('resourceStop', (name) => {
             clearInterval(hudPollTimer);
             hudPollTimer = null;
         }
+        stopVoiceLevelPoll();
+        clearPeerVoiceNametags();
         while (shortcutDisposers.length > 0) {
             const dispose = shortcutDisposers.pop();
             try {
@@ -1884,6 +3586,16 @@ Events.on('resourceStop', (name) => {
         }
         closeParchment();
         closeHudEditor();
+        cancelLogoutRitual('', { silent: true });
+        standUpFromSeat('resourceStop', { immediate: true });
+        clearWakeTimers();
+        clearLogoutVfx();
+        if (logoutControlLease) {
+            try { logoutControlLease.release(); } catch (_) { }
+            logoutControlLease = null;
+        }
+        logoutWakeInProgress = false;
+        logoutPendingWakeData = null;
         closeEyeOverlay();
         closeBookOverlay(false);
         setBookHudHidden(false);
@@ -1893,17 +3605,20 @@ Events.on('resourceStop', (name) => {
         if (eyeView >= 0) Web.destroyView(eyeView);
         if (bookView >= 0) Web.destroyView(bookView);
         if (hudView >= 0) Web.destroyView(hudView);
+        if (logoutView >= 0) Web.destroyView(logoutView);
         parchmentView = -1;
         fadeView = -1;
         eyeView = -1;
         bookView = -1;
         hudView = -1;
+        logoutView = -1;
         parchmentReady = false;
         fadeReady = false;
         eyeReady = false;
         bookReady = false;
         hudReady = false;
         hudVisible = false;
+        logoutReady = false;
     }
 });
 

@@ -1,5 +1,166 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.26 / Pacotes 1.64.1.0.0.6i → 1.64.1.0.0.6n] — 2026-12-07
+
+### PolyZone Studio (`viccs-zones`), Voo Noclip 3D, Nodes In-Game, Dropdowns Escuros CEF & Aterramento Real
+- **Novo Resource `viccs-zones` (`server/resources/viccs-zones/` + `viccs-zones.json` + tabela `viccs_zones`):**
+  - Motor espacial server-authoritative (`SpatialHashGrid`, `PolyZone` Ray-Casting côncavo, `BoxZone` rotacionada, `SphereZone` 3D/cilindro, `floorId` e `virtualWorld`) + regras de área (`pvpAllowed`, `allowBroomFlight`, `blockedSpellCategories`, `manaRegenMultiplier`, `allowedHouses`) + hibernação procedural por proximidade.
+  - Integração ao chat (`/poly`, `/polynodes`, `/poly nodes`) via `chatCommand` e botão exclusivo **`Polyzone`** para `super_admin` no Painel `F4` (`viccs-admin`).
+- **UI Studio, Dropdowns Customizados & Alinhamento (`viccs-ui` + `viccs-zones` + `viccs-admin`):**
+  - Criado `ViccsOrnaments.enhanceSelects()` em [`ornaments.js`](server/resources/viccs-ui/ui/ornaments.js) + [`tokens.css`](server/resources/viccs-ui/ui/tokens.css) substituindo os popups nativos brancos do CEF OSR por menus flutuantes escuros em todas as interfaces.
+  - Corrigido degradê radial suave sem corte quadrado no ritual de logout ([`ui/logout/styles.css`](server/resources/viccs-ui/ui/logout/styles.css)), centralização ótica de `.banner-title` / `.divider` / `#banner-divider` abaixo da top bar, e `#fly-hud-bar` em linha única sem quebra de texto.
+- **Voo Noclip 3D, Inspetor de Nodes Procedurais & Estabilidade (`logs/24`..`logs/27`):**
+  - Botão **`✈ Voar (Noclip)`** ocultando o painel principal para inspecionar zonas em 3D sem UI atrapalhando, com invulnerabilidade contra quedas (`setInvulnerableToDamage` + `watchFlyLanding`).
+  - Catálogo completo das **39 entidades HL** (`hmp-npcs`) + **15 presets de recursos com Blueprints oficiais** (`BP_Moonstone_*`, `BP_Horklump`, `BP_LacewingFly`, `BP_AshwinderEgg_Nest`, `BP_LeechForagable`, `SM_HW_PC_PotionsIngredient_*`, `BP_Container_HW_Chest_A`) e IDs `hmp-interact` `<= 64` caracteres.
+  - Removidas chamadas nativas `Camera.worldToScreen` do loop contínuo (projeção matemática pura crash-safe via `Camera.capture()` + recorte near-plane) e corrigido `traceGroundZAt` para usar canais válidos do ArcaneMP atravessando copas de árvores (`SM_Tree_*` / `Foliage`) até o terreno real (`tracedZ - 4` cm para recursos, `tracedZ + 2` cm para mobs).
+- **Validação & Pacote:** **`168/168` testes aprovados** (`10` arquivos `viccs-*/test/*.test.js`), pacote cumulativo [`.agent/vps/updates/1.64.1.0.0.6n/server.zip`](.agent/vps/updates/1.64.1.0.0.6n/INSTRUCOES_DEPLOY_VPS_1_64_1_0_0_6n.md) (`561` arquivos, `15.429.878` bytes, SHA-256 `95550802D00C6E53651BAD25BAFD6FDF2424541B1BB6562DD740D137B086E655`, `MISMATCHES=0`, `0` segredos) e sincronia completa de [`PROJECT_STATUS.md`](.agent/overview/PROJECT_STATUS.md), [`README.md`](README.md), [`database_schema.md`](.agent/context/database_schema.md), [`active_task.md`](.agent/memory/active_task.md) e [`todos.md`](.agent/memory/todos.md).
+
+---
+
+## [0.4.25 / Pacote 1.64.1.0.0.6h] — 2026-12-06
+
+### Hotfix `logs/22` — Teleporte/Spawn, Persistência de Vestimentas & Posição/Altura 3D de Sentar/Deitar + Sincronia Completa
+- **Teleporte de Login & Proteção contra `DestinationTeleport status 4` ([`hmp-spawn/dist/server.js`](server/resources/hmp-spawn/dist/server.js) + [`viccs-ui/client/main.js`](server/resources/viccs-ui/client/main.js)):**
+  - Pausada captura do minimapa (`MapCapture.capture`) e `LocalPlayer.restorePlayerInput()` entre `hmp-spawn:transition` e `hmp-spawn:complete`/`hmp-spawn:failed` (com timeout de segurança `16s`) para não competir com streaming do destino; adicionadas até 2 retentativas automáticas em códigos transitórios `2`/`4`/`5` e fallback de spawn quando `"last"` falha.
+- **Persistência Completa de Gear & Eliminação de Coat/Sobretudo Fantasma ([`viccs-characters/server/service.js`](server/resources/viccs-characters/server/service.js) + [`handlers.js`](server/resources/viccs-characters/server/handlers.js)):**
+  - `buildGearSnapshotFromState` e `planGearRestorePatch` agora rastreiam `appearanceOverrides` e `hasExplicitState` com slots desequipados (`null`); `sanitizeLookGearWithSnapshot` e `extractGhostGearSlotsFromLook` filtram também prefixos `Overcoat`/`Coat`/`Cloak`/`Mantle`/`Robe` de `look.gear`.
+  - Adicionados listener debounced (`180ms`) em `playerGearChanged` com `allowAllEmpty: true`, revalidação pós-spawn em ondas (`1200ms`, `3200ms`, `6500ms`) + `hmp-inventory.native.save`, e fallback de recuperação em `hmp:spawn:failed`.
+- **Alturas (`Z`), Direções e Saída Segura ao Sentar / Deitar ([`viccs-ui/server/seating.js`](server/resources/viccs-ui/server/seating.js) + [`client/main.js`](server/resources/viccs-ui/client/main.js) + [`viccs-seating.json`](server/data/viccs-seating.json)):**
+  - Excluídos `wall`, `stairs`, `ground`, malhas arquitetônicas gigantes e presets problemáticos (`SM_HighLedge_2s`, `SM_FreeSitting_4s`); `chair.loop` alterado para clipes puros de estação (`STUM_STN_SIT_ArmChair_Proper_ANM` / `HU_STN_SIT_Bench_Idle_ANM`).
+  - Adicionado rastreamento real do piso (`readRoomFloorInfo` / `roomFloorZ`), altura do colchão protegida contra dossel (`mattressZ` em `probeFallbackFurnitureOrientation`), camas centralizadas no colchão com `Laying`, cadeiras/bancos ancorados no `roomFloorZ` + offset frontal `AnimStart`, e fallback de saída para `preSitFloorPos` eliminando `[Anchor] release: no room at the exit`.
+- **Validação & Pacote:** **`157/157` testes aprovados** (`9` arquivos `viccs-*/test/*.test.js`), **`104/104` JSONs válidos**, pacote cumulativo [`.agent/vps/updates/1.64.1.0.0.6h/server.zip`](.agent/vps/updates/1.64.1.0.0.6h/INSTRUCOES_DEPLOY_VPS_1_64_1_0_0_6h.md) (`379` arquivos, `14.425.086` bytes, SHA-256 `52BCDCD57F5884F47C77FF8F5E67C05638D97161F35313CF9940768F69D5C0E8`, `MISMATCHES=0`, `0` segredos) e sincronia completa de [`PROJECT_STATUS.md`](.agent/overview/PROJECT_STATUS.md), [`README.md`](README.md), [`stack.md`](.agent/context/stack.md), [`active_task.md`](.agent/memory/active_task.md), [`todos.md`](.agent/memory/todos.md) e `changelog.md`.
+
+---
+
+## [0.4.24 / Pacote 1.64.1.0.0.6g] — 2026-12-06
+
+### Expansão Sentar/Deitar + Tecla `Espaço`, Correção Grimório (`K`) & Catálogo Completo dos `39` Feitiços + `41` Ícones
+- **Sentar/Deitar & `Espaço` (`viccs-ui` + `viccs-seating.json`):** Catálogo ampliado (`70+` `propTypes` e `60+` modelos HL), consulta via `LevelObjects.near` + probing de eixo/direção e liberação imediata ao pressionar `Espaço` (`Hmp.input.shortcuts` prioridade `120` + `Key.bind` + polling `30ms`).
+- **Grimório (`K`) & `39` Feitiços (`viccs-spells` + `viccs-admin` + `viccs-ui/ui/assets/hl/spells/`):** Removido `Input.showCursor`, corrigido payload único JSON em `Events.emitServer`, suporte a slots `1..5` (mantendo `Lumos` nativo), download/geração de `41` ícones `.png` em estilo Hogwarts Legacy e configuração completa de `VFX`/`SFX`/dano/cura (`Episkey`)/dissipação (`Finite`) para todos os `39` feitiços em `hmp-spells.json` + `viccs-spells-balance.json`.
+- **Validação & Pacote:** **`155/155` testes aprovados**, pacote cumulativo [`.agent/vps/updates/1.64.1.0.0.6g/server.zip`](.agent/vps/updates/1.64.1.0.0.6g/INSTRUCOES_DEPLOY_VPS_1_64_1_0_0_6g.md) (`388` arquivos, `14.516.208` bytes, SHA-256 `612C481A3A764CDCED8AEB3DC839F7664168A97C02FDC3593E67668B6F76D849`).
+
+---
+
+## [0.4.23 / Pacote 1.64.1.0.0.6f] — 2026-12-06
+
+### Modal `F4` de Gestão de Feitiços, Falha Animada Sem Mana & Contador Mágico no Log-Off
+- **Modal de Feitiços no Painel `F4` (`viccs-admin` + `viccs-spells`):** Interface rápida para a staff selecionar qualquer jogador online (ou o próprio administrador) e ensinar/revogar feitiços em 1 clique com persistência no MariaDB (`viccs_character_spells` sem re-conceder iniciais revogados no relog) e auditoria.
+- **Falha Sem Mana (`viccs-spells`) & Ritual de Log-Off Centralizado (`viccs-ui`):** Acionamento de `Spells.fizzle()` / fallback `ABL_WandCastFail` + `UI_Menu_Close` + `VFX_P_BasicCast_Fizzle` ao conjurar sem mana; overlay `#logout-card` centralizado com astrolábio orbital SVG e `callEvent('ready')`.
+- **Validação & Pacote:** **`151/151` testes aprovados**, pacote cumulativo [`.agent/vps/updates/1.64.1.0.0.6f/server.zip`](.agent/vps/updates/1.64.1.0.0.6f/INSTRUCOES_DEPLOY_VPS_1_64_1_0_0_6f.md) (`362` arquivos, `12.968.542` bytes, SHA-256 `7027F34FCC31327D56A044C512536E0133CEECF3A0061CABA5C12220B1C65677`).
+
+---
+
+## [0.4.22 / Pacote 1.64.1.0.0.6e] — 2026-12-06
+
+### Voice Chat por Proximidade na HUD, Cargos em Tempo Real (`F4`) & Sync Real `user_roles` (`viccs-core`)
+- **Ponte Supabase `user_roles` (`viccs-core/server/roleBridge.js`) & Cargos no `F4` (`viccs-admin`):** Corrigido bug em que contas promovidas no site (`mod`/`admin`/`super_admin`) não recebiam acesso automático a `F4`/`F10` in-game; adicionada troca de cargo ao vivo com hierarquia na aba Jogadores e espelho no Supabase.
+- **Voice Chat por Proximidade (`viccs-ui/server/voice.js` + HUD):** Integração à API `Voice` do ArcaneMP (`Sussurro 6m` / `Normal 25m` / `Grito 60m`), atalho `F3`, `V` push-to-talk, `F8` mute, medalhão animado por `Voice.getInputLevel()`, indicador em `Nametags` e mute automático ao cair.
+- **Validação & Pacote:** **`148/148` testes aprovados**, pacote cumulativo [`.agent/vps/updates/1.64.1.0.0.6e/server.zip`](.agent/vps/updates/1.64.1.0.0.6e/INSTRUCOES_DEPLOY_VPS_1_64_1_0_0_6e.md) (`362` arquivos, `12.958.697` bytes, SHA-256 `3ce7a3f9a3c2d73f12e23d6cda5aec250f5836971a1c679f9ecfa1b7a3458dbc`).
+
+---
+
+## [0.4.21 / Pacote 1.64.1.0.0.6d] — 2026-12-05
+
+### Sistema de Sentar & Deitar via Olho Mágico (`Alt` + `F`) + Sincronia Completa de Visão Geral & Memória
+- **Catálogo Configurável de Móveis, Modelos & Animações (`viccs-seating.json`):**
+  - Criados [`server/data/viccs-seating.json`](server/data/viccs-seating.json), [`server/data/viccs-seating.example.json`](server/data/viccs-seating.example.json) e [`viccs-ui/config/seating.default.json`](server/resources/viccs-ui/config/seating.default.json) com `10` categorias (`bed`, `desk`, `chair`, `armchair`, `bench`, `couch`, `stool`, `stairs`, `wall`, `ground`), todos os `PropTypeIDs` de assentos/camas do Hogwarts Legacy, exclusão de pontos apenas em pé (`stand*`, `vendor`, `patrol`), todas as malhas `SM_*` e animações `enter` / `loop` / `exit` por gênero (`male`/`female`/`neutral`) validadas contra `emote_assets.json`.
+- **Motor Direcional, Detecção `LevelObjects.seats()` & Ocupação (`viccs-ui`):**
+  - Criado [`viccs-ui/server/seating.js`](server/resources/viccs-ui/server/seating.js) (`normalizeYawDeg`, `rotateLocalOffset`, `resolveSeatProfile`, `buildSeatingEyeCandidates`, `SeatingOccupancyTracker`) e integrado em [`viccs-ui/server/main.js`](server/resources/viccs-ui/server/main.js) + [`viccs-ui/server/service.js`](server/resources/viccs-ui/server/service.js).
+  - Atualizado [`viccs-ui/client/main.js`](server/resources/viccs-ui/client/main.js) com `collectLocalSeatCandidates()` (`LevelObjects.seats()` + fallback `World.lineTrace`/`LevelObjects.describe`/`LevelObjects.objects()`), `startSeatingSequence()` (`LocalPlayer.anchor` com `yaw` exato e `seated: true`), `standUpFromSeat()` (`Espaço` / `W` / `Alt`+`F` → `exitClip` → `LocalPlayer.stopEmote()` → `LocalPlayer.releaseAnchor(exitPos)`), limpeza em `anchorReleased` e indicador diegético na HUD ([`ui/hud/`](server/resources/viccs-ui/ui/hud/index.html)).
+  - Validados **`144/144` testes aprovados** em `node --test`, `102/102` JSONs válidos e gerado pacote cumulativo [`.agent/vps/updates/1.64.1.0.0.6d/server.zip`](.agent/vps/updates/1.64.1.0.0.6d/INSTRUCOES_DEPLOY_VPS_1_64_1_0_0_6d.md) (`359` arquivos, `12.938.527` bytes, `0` divergências SHA-256).
+  - Atualizados [`PROJECT_STATUS.md`](.agent/overview/PROJECT_STATUS.md), [`README.md`](README.md), [`server/README.md`](server/README.md), [`stack.md`](.agent/context/stack.md), [`active_task.md`](.agent/memory/active_task.md), [`todos.md`](.agent/memory/todos.md) e [`GUIA_COMPLETO_CONFIGS_E_COMANDOS.md`](.agent/tutorials/GUIA_COMPLETO_CONFIGS_E_COMANDOS.md).
+
+---
+
+## [0.4.20 / Pacote 1.64.1.0.0.6c] — 2026-12-05
+
+### Correções na HUD (`Lumos` sem loop de cooldown, ocultação no Mapa `M` e Minimapa Ilustrado HL)
+- **Fim do Loop Infinito de Cooldown (`viccs-ui` + `viccs-spells`):**
+  - Corrigido fallback em [`viccs-ui/ui/hud/app.js`](server/resources/viccs-ui/ui/hud/app.js) que reiniciava cooldowns encerrados em polls de `180ms` (`slotCompletedCooldownEnds` / `slotCompletedLegacyKey`), adicionado `sanitizeHudSpells()` em [`viccs-ui/client/main.js`](server/resources/viccs-ui/client/main.js), refresh ao expirar (`scheduleCooldownExpirySync`) em [`viccs-spells/server/main.js`](server/resources/viccs-spells/server/main.js) e limpeza em `syncHudWithNativeCooldowns()` ([`viccs-spells/client/main.js`](server/resources/viccs-spells/client/main.js)).
+- **Ocultação Total da HUD no Mapa Nativo (`M`):**
+  - Atualizados `tryOpenNativeWorldMap()`, `startNativeMenuWatcher()`, `isNativeMapOpen()` e `hideHudViewNow()` em [`viccs-ui/client/main.js`](server/resources/viccs-ui/client/main.js) para tolerar transições lentas do *Field Guide* (`2600ms` grace + confirmação `nativeMapConfirmedOpen`), cruzar `Minimap.state()?.map === 'none'` e restaurar a HUD imediatamente ao fechar.
+- **Minimapa Cartográfico Ilustrado Estilo Hogwarts Legacy:**
+  - Substituídos filtros super saturados por renderização cartográfica em `<canvas id="hud-minimap-art">` (`renderIllustratedMinimap()` com paleta pergaminho/ardósia e contornos arquitetônicos Sobel) controlada por `hud.minimapStyle` (`"illustrated"` padrão em `viccs-ui.json`).
+  - Validados **`142/142` testes aprovados** e gerado pacote cumulativo [`.agent/vps/updates/1.64.1.0.0.6c/server.zip`](.agent/vps/updates/1.64.1.0.0.6c/INSTRUCOES_DEPLOY_VPS_1_64_1_0_0_6c.md) (`355` arquivos, `12.917.071` bytes).
+
+---
+
+## [0.4.19] — 2026-12-05
+
+### Sincronização Completa do Projeto (`sync full project overview`)
+- **Alinhamento Final do Cortex `.agent/`:** Atualizados [`.agent/overview/PROJECT_STATUS.md`](.agent/overview/PROJECT_STATUS.md) (`ArcaneMP 1.64.1`, `logs/1..21`) e [`.agent/implementation-plans/master-plan.md`](.agent/implementation-plans/master-plan.md) (`1.64.1.0.0.6b`, `F10` exclusivo Staff/`F4`), mantendo sincronizados `README.md`, `server/README.md`, `stack.md`, `active_task.md`, `todos.md` e os **`138/138` testes aprovados** em `node --test`.
+
+---
+
+## [0.4.18 / Pacote 1.64.1.0.0.6b] — 2026-12-04
+
+### Notificações de Cooldown `Lumos` & Menu Nativo (`F10`) Exclusivo Staff / Painel `F4`
+- **Normalização de Caminhos Unreal & Toasts Limpos (`viccs-spells` + `hmp-ui`):**
+  - Atualizada `normalizeSpellId` (`extractSpellSlug`) em [`viccs-spells/server/service.js`](server/resources/viccs-spells/server/service.js) para extrair nomes limpos de caminhos `/Game/.../Spells/<Nome>/DA_<Nome>SpellTool` (reabilitando o balanceamento de `Lumos` e exibindo títulos/mensagens legíveis), adicionado throttle de `1200ms` por feitiço em [`viccs-spells/server/main.js`](server/resources/viccs-spells/server/main.js) e aplicada quebra `overflow-wrap: anywhere; word-break: break-word` nos toasts de [`hmp-ui/dist/index.html`](server/resources/hmp-ui/dist/index.html).
+- **Menu Nativo (`F10`) Exclusivo Staff & `F4` (`viccs-ui` + `viccs-admin`):**
+  - Removido o acesso e botões de `F10` / Menu Nativo do Livro `[ESC]` ([`viccs-ui/ui/book/index.html`](server/resources/viccs-ui/ui/book/index.html), [`book/app.js`](server/resources/viccs-ui/ui/book/app.js), [`viccs-ui/server/service.js`](server/resources/viccs-ui/server/service.js)) e ocultado `#hud-native-hint` na HUD de jogadores comuns ([`viccs-ui/ui/hud/`](server/resources/viccs-ui/ui/hud/index.html)).
+  - Gate server-side Staff via `viccs-admin.permissions.getAccess` / `hmp:groups:changed` (`viccs:ui:nativeMenu:auth`) em [`viccs-ui/server/main.js`](server/resources/viccs-ui/server/main.js) + [`viccs-ui/client/main.js`](server/resources/viccs-ui/client/main.js), e adicionado botão **Abrir Menu Nativo (`F10`)** na aba Poderes de [`viccs-admin/ui/panel/`](server/resources/viccs-admin/ui/panel/index.html).
+  - Validados **`138/138` testes aprovados** em `node --test`, `99/99` JSONs válidos e gerado pacote cumulativo [`.agent/vps/updates/1.64.1.0.0.6b/server.zip`](.agent/vps/updates/1.64.1.0.0.6b/INSTRUCOES_DEPLOY_VPS_1_64_1_0_0_6b.md) (`355` arquivos, `12.897.555` bytes, `0` divergências SHA-256).
+
+---
+
+## [0.4.17 / Pacote 1.64.1.0.0.6a] — 2026-12-04
+
+### Série ArcaneMP `1.64.1`, Correções `logs/21` & Hot-Fix Definitivo Coat / `"Sobretudo reforçado (Comum)"`
+- **Correção `GEAR_SLOTS is not defined` & Chave Real `"look"` (`viccs-characters` + `hmp-characters`):**
+  - Corrigida importação faltante de `GEAR_SLOTS` e `sanitizeLookGearWithSnapshot` em [`viccs-characters/server/handlers.js`](server/resources/viccs-characters/server/handlers.js), eliminando a exceção `Falha no onboarding pós-spawn #23: GEAR_SLOTS is not defined` registrada nos logs `logs/21`.
+  - Corrigida a chave `HMP_LOOK_KEY` de `'hmp-characters:look'` para **`'look'`** (chave oficial de [`hmp-characters/dist/server.js`](server/resources/hmp-characters/dist/server.js)), passando a sanitizar entradas `GA_Back_*`/`Back_*` e `hoodUp` tanto na criação do personagem (`onAppearanceChanged` + `startingGear.loaded` -> `gear.unequip('Back')`) quanto no spawn/relog (`restoreSavedCharacterGearOnSpawn` + revalidação tardia em `1200ms`) e em `unaffiliatedBackItemId: ""`.
+- **Inicialização Limpa `[hmp-loot]` & Versionamento `1.64.1.*`:**
+  - Removidos os 2 `lootables` de exemplo (`courtyard-chest`, `courtyard-eggs`) de [`server/data/hmp-loot.json`](server/data/hmp-loot.json) (`"lootables": []`) por ausência do builtin `Lootables` no runtime `1.64.1`.
+  - Atualizada a Regra 11 em [`.agent/global-rules/rules.md`](.agent/global-rules/rules.md) para a sequência `1.64.1.0.0.6a`, validados **`135/135` testes aprovados** em `node --test server/resources/viccs-*/test/*.test.js` (`0` falhas, `0` pulados), `99/99` JSONs válidos e gerado pacote cumulativo [`.agent/vps/updates/1.64.1.0.0.6a/server.zip`](.agent/vps/updates/1.64.1.0.0.6a/INSTRUCOES_DEPLOY_VPS_1_64_1_0_0_6a.md) (`355` arquivos, `12.895.382` bytes, `0` divergências SHA-256).
+
+---
+
+## [0.4.16 / Pacote 1.62.1.0.0.5q] — 2026-12-04
+
+### Correções `logs/20`, Hot-Fix Coat/Capa Fantasma, Dreno Contínuo de Mana, Cooldown Toggle, Balanceamento & HUD Mágica
+- **Hot-fix Coat/Capa Fantasma & `GEAR_SLOT_EMPTY` (`viccs-characters` + `hmp-characters` + `hmp-loot`):**
+  - Corrigida leitura de `player.gear.equipped()` como **método** (não objeto plano) em [`viccs-characters/server/handlers.js`](server/resources/viccs-characters/server/handlers.js) (`readPlayerEquippedGear`) e [`hmp-characters/dist/server.js`](server/resources/hmp-characters/dist/server.js).
+  - Implementadas limpeza de slots fantasma em `look.gear` (`extractGhostGearSlotsFromLook`, `buildGearSnapshotFromState`, `planGearRestorePatch`), remoção segura `unequip('Back')` e envio seletivo de `null` apenas para slots realmente ocupados (eliminando `GEAR_SLOT_EMPTY` e o coat marrom padrão em personagens já criados *Sem Casa* como `"Teste E"`).
+  - Atualizado [`server/data/hmp-loot.json`](server/data/hmp-loot.json) (`suppressGameLoot.moonstones/foragables: false`, `gameLoot: "native"`) para compatibilidade com ArcaneMP `1.16.0+` sem erro `World.suppressLoot`.
+- **Dreno Contínuo de Mana, Cooldown ao Desativar & Config de Balanceamento (`viccs-needs` + `viccs-spells`):**
+  - Criado arquivo central do meta [`server/data/viccs-spells-balance.json`](server/data/viccs-spells-balance.json) (com modelo [`viccs-spells-balance.example.json`](server/data/viccs-spells-balance.example.json) e padrão [`balance.default.json`](server/resources/viccs-spells/config/balance.default.json)) controlando `manaCost`, `manaDrainPerSecond`, `cooldownSeconds`, `cooldownOnDeactivate`, `damage`, `objectDamage`, `rangeMeters`, `durationSeconds`, `pvpDamageMultiplier` e multiplicadores globais.
+  - Adicionados `tryDrainMana`, `needsApi.drainMana`, `needsApi.setManaRegenPaused` e `manaExact` em [`viccs-needs`](server/resources/viccs-needs/server/service.js); feitiços sustentados como `Lumos` consomem mana ao ativar, drenam continuamente em ticks de `500ms`, pausam a regeneração passiva enquanto ligados, apagam automaticamente via `viccs:spells:forceStop` quando a mana zera e iniciam cooldown apenas ao desativar.
+  - Integrado [`viccs-spells/client/main.js`](server/resources/viccs-spells/client/main.js) aos eventos nativos `localSpellCast`, `localSpellStopped`, `spellCooldownChanged` e `Spells.loadout()`/`Spells.cast()`/`Spells.cooldowns()`.
+- **HUD Mágica a 60fps & Documentação (`viccs-ui`):**
+  - Atualizados [`viccs-ui/ui/hud/app.js`](server/resources/viccs-ui/ui/hud/app.js) (`setBar` fracionário com `manaExact` + loop `requestAnimationFrame`) e [`viccs-ui/ui/hud/styles.css`](server/resources/viccs-ui/ui/hud/styles.css) com `.hud-stat-row.draining`, `.hud-spell-active-aura`, selo `-X/s`, varredura radial `conic-gradient` (`.hud-spell-cd-sweep`), cronômetro regressivo, `.hud-spell-cd-bar`, `.no-mana` e `.cd-ready-burst`.
+  - Documentado em [`.agent/tutorials/GUIA_COMPLETO_CONFIGS_E_COMANDOS.md`](.agent/tutorials/GUIA_COMPLETO_CONFIGS_E_COMANDOS.md), validados **`134/134` testes aprovados** em `node --test server/resources/viccs-*/test/*.test.js` (`0` falhas, `0` pulados), `99/99` JSONs válidos e gerado pacote cumulativo [`.agent/vps/updates/1.62.1.0.0.5q/server.zip`](.agent/vps/updates/1.62.1.0.0.5q/INSTRUCOES_DEPLOY_VPS_1_62_1_0_0_5q.md) (`355` arquivos, `12.892.752` bytes, `0` divergências SHA-256).
+
+---
+
+## [0.4.15] — 2026-12-04
+
+### Sincronização Completa do Projeto (`sync full project overview`)
+- **Alinhamento do Cortex `.agent/` & `README.md`:**
+  - Atualizados [`.agent/overview/PROJECT_STATUS.md`](.agent/overview/PROJECT_STATUS.md), [`.agent/memory/active_task.md`](.agent/memory/active_task.md), [`.agent/memory/todos.md`](.agent/memory/todos.md), [`.agent/context/stack.md`](.agent/context/stack.md), [`.agent/implementation-plans/master-plan.md`](.agent/implementation-plans/master-plan.md), [`README.md`](README.md) e [`server/README.md`](server/README.md) para refletir o ciclo cumulativo **`1.62.1.0.0.5n` → `1.62.1.0.0.5p`**, os **`130/130` testes aprovados** em `node --test server/resources/viccs-*/test/*.test.js` (`0` falhas, `0` pulados) e o guia [`.agent/tutorials/GUIA_COMPLETO_CONFIGS_E_COMANDOS.md`](.agent/tutorials/GUIA_COMPLETO_CONFIGS_E_COMANDOS.md).
+
+---
+
+## [0.4.14 / Pacotes 1.62.1.0.0.5n → 1.62.1.0.0.5p] — 2026-12-03
+
+### Fine-Tunings Fase 2, Color Wheel `#RRGGBB`, Ritual de Logout, Minimapa, Correções `logs/19` & Retorno Exato no Relog
+- **Persistência Exata de Roupas e Cores Livres (`viccs-characters` + `hmp-characters` + `viccs-ui`):**
+  - Salva e reconcilia os 6 slots equipados (`Outfit`, `Back`, `Head`, `Neck`, `Hand`, `Face`) em relogs/trocas (`GEAR_SLOTS`, `planGearRestorePatch`, limpeza explícita `null`, persistência imediata em `hmp-inventory` e preservação ao pular `applyHouseRobesForPlayer` quando já existe roupa salva).
+  - Substituído `<input type="color">` (em branco no CEF offscreen) por roda de cores HSV customizada em DOM/Canvas (`#hex-wheel-popover`) no Criador (`hmp-characters/dist/creator.html` / `creator.js`), expandida para **Cabelo**, **Olhos**, **Sobrancelhas** e **Barba** (+ botão `"Cabelo"`) com persistência real de `customColors` e `#RRGGBB` em `look`.
+- **Áudio Não-Verbal de Feitiços & Proteção do Minimapa (`viccs-spells` + `hmp-audio` + `viccs-ui`):**
+  - Configurado `dialoguePolicy` (`"player": "nonverbal"`, `"players": "nonverbal"`) em `viccs-spells` e `server/data/hmp-audio.json`, silenciando apenas falas verbais de magias sem afetar grunhidos/esforço ou VFX/SFX.
+  - Adicionados `minimapSpellSuppressMs` (`2800`) e `useNativeMinimap` (`false`) em `viccs-ui`, além de validação em grade `24x24` (`validateAndApplyMinimapImage`) para descartar quadros saturados por clarões de feitiço.
+- **Editor de HUD com Visibilidade por Módulo & Ritual "Sair e Fechar o Jogo" (`viccs-ui/ui/logout/*`):**
+  - `normalizeHudLayout` passou a preservar `hidden: true` em cada módulo (`compass`, `quests`, `vitals`, `spells`) salvo em `viccs_hud_layouts`, com botões de visibilidade no Editor de HUD.
+  - Criada interface diegética `viccs-ui/ui/logout/*` com sigilo giratório de `10s`, cancelamento ao mover/pressionar `WASD`/`Space`/`Esc`, salvamento imediato (`viccs:spawn:savePlayer`) e despertar sentado ao relogar antes de liberar controles e fade-in da HUD.
+- **Correções de `logs/19` & Retorno Garantido ao Ponto Exato de Log-Off (`hmp-spawn` + `viccs-sorting` + `viccs-quests`):**
+  - Corrigidos `ender()` → `render()` em `hmp-inventory/dist/index.html`, caminho Niagara `Dust/VFX_NS_DustMotes_Local`, ícones `UI_T_MiniMap_Waypoint` em `viccs-quests`, manifests `package.json` (`hmp-pvp` em `viccs-admin`, `hmp-interact` em `viccs-ui`, export `locations` em `viccs-core`) e `isFirstArrival` em `viccs-quests/server/main.js`.
+  - Alterado `"autoStartOnOnboarding": false` (estritamente *opt-in*) em `viccs-sorting`, preservado `areaId`/`map` e roteamento cross-map em `hmp-spawn/dist/server.js`, garantindo que jogadores (com ou sem Casa) retornem ao ponto exato de log-off sem teleporte forçado para Hogwarts.
+- **Tutorial & Verificação:**
+  - Criado [`.agent/tutorials/GUIA_COMPLETO_CONFIGS_E_COMANDOS.md`](.agent/tutorials/GUIA_COMPLETO_CONFIGS_E_COMANDOS.md), validados **`130/130` testes aprovados** em `node --test server/resources/viccs-*/test/*.test.js` (`0` falhas, `0` pulados), `95/95` JSONs válidos e gerado pacote cumulativo [`.agent/vps/updates/1.62.1.0.0.5p/server.zip`](.agent/vps/updates/1.62.1.0.0.5p/INSTRUCOES_DEPLOY_VPS_1_62_1_0_0_5p.md) (`352` arquivos, `12.883.073` bytes, `0` divergências SHA-256).
+
+---
+
 ## [0.4.13 / Pacotes 1.62.1.0.0.5l → 1.62.1.0.0.5m] — 2026-12-03
 
 ### Rework Completo do Olivaras (Minigame HL Numerado, Cutscene em 2 Estágios 16:9, Varinha Canônica vs. In-Game & Teste Staff F4)

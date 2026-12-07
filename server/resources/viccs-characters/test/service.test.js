@@ -17,6 +17,9 @@ const {
     planCreatorBackdropMove,
     planHouseRobePatch,
     normalizeIngameWandModel,
+    GEAR_SLOTS,
+    buildGearSnapshotFromState,
+    planGearRestorePatch,
 } = require('../server/service');
 
 test('resolveWandHandle returns exact handle or falls back safely', () => {
@@ -1158,6 +1161,12 @@ test('hmp-characters/dist/creator.js handles Dual-Wing CAS IPC, centered camera 
             face: '',
             hoodUp: false,
         },
+        customColors: {
+            hairColour: '',
+            browColour: '',
+            eyeColour: '',
+            facialHairColor: '',
+        },
     });
 });
 
@@ -2033,5 +2042,881 @@ test('Ollivanders in-game wand model stays separate from canonical wand across m
     assert.ok(sheetHtml.includes('id="wand-ingame-model"'));
     assert.ok(sheetHtml.includes('Madeira (Canônica)'));
 });
+
+test('buildGearSnapshotFromState and planGearRestorePatch preserve exact equipped clothes across relogs', () => {
+    assert.deepEqual(GEAR_SLOTS, ['Outfit', 'Back', 'Head', 'Neck', 'Hand', 'Face']);
+
+    const nativeRows = [
+        { itemId: 'Outfit_003_Basic', gearSlot: 'Outfit', equipped: true, variation: 'VarB' },
+        { itemId: 'Back_002_Common', gearSlot: 'Back', equipped: true, hoodUp: true },
+        { itemId: 'Outfit_001_Common', gearSlot: 'Outfit', equipped: false },
+        { itemId: 'Head_005_Common', gearSlot: 'Head', equipped: false },
+    ];
+
+    const saved = buildGearSnapshotFromState({
+        equipped: {
+            Outfit: { itemId: 'Outfit_003_Basic', variation: 'VarB' },
+            Back: 'Back_002_Common',
+            Head: null,
+            Neck: null,
+            Hand: null,
+            Face: null,
+        },
+        nativeRows,
+    });
+
+    assert.equal(saved.slots.Outfit, 'Outfit_003_Basic');
+    assert.equal(saved.variations.Outfit, 'VarB');
+    assert.equal(saved.slots.Back, 'Back_002_Common');
+    assert.equal(saved.slots.Head, null);
+    assert.equal(saved.hoodUp, true);
+
+    // Simula relog onde ArcaneMP vestiu Outfit_001_Common e um chapéu padrão por cima
+    const restorePlan = planGearRestorePatch({
+        savedSnapshot: saved,
+        currentEquipped: {
+            Outfit: { itemId: 'Outfit_001_Common', variation: 'Default' },
+            Back: null,
+            Head: 'Head_005_Common',
+            Neck: null,
+            Hand: null,
+            Face: null,
+        },
+        nativeRows,
+    });
+
+    assert.equal(restorePlan.hasSavedGear, true);
+    assert.equal(restorePlan.shouldApply, true);
+    assert.equal(restorePlan.hoodUp, true);
+    assert.deepEqual(restorePlan.diff, {
+        Outfit: { itemId: 'Outfit_003_Basic', variation: 'VarB' },
+        Back: 'Back_002_Common',
+        Head: null,
+    });
+
+    // Fallback sem objeto equipped usa apenas rows com equipped === true
+    const fallbackSnap = buildGearSnapshotFromState({ equipped: null, nativeRows });
+    assert.equal(fallbackSnap.slots.Outfit, 'Outfit_003_Basic');
+    assert.equal(fallbackSnap.slots.Head, null);
+});
+
+test('relog gear restore hooks and custom in-DOM HEX color wheel replace broken native input[type=color]', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+
+    const handlersSrc = fs.readFileSync(path.join(__dirname, '../server/handlers.js'), 'utf8');
+    assert.ok(handlersSrc.includes('async function syncPlayerGearAndLookSnapshot'));
+    assert.ok(handlersSrc.includes('async function restoreSavedCharacterGearOnSpawn'));
+    assert.ok(handlersSrc.includes('hmp:character:unloading'));
+    assert.ok(handlersSrc.includes('!gearRestore.hasSavedGear'));
+
+    const uiMainSrc = fs.readFileSync(path.join(__dirname, '../../viccs-ui/server/main.js'), 'utf8');
+    assert.ok(uiMainSrc.includes('native.save') || uiMainSrc.includes("'save'"));
+    assert.ok(uiMainSrc.includes('syncGearSnapshot'));
+
+    const creatorJs = fs.readFileSync(path.join(__dirname, '../../hmp-characters/dist/creator.js'), 'utf8');
+    const creatorHtml = fs.readFileSync(path.join(__dirname, '../../hmp-characters/dist/creator.html'), 'utf8');
+    assert.equal(/type\s*=\s*['"]color['"]/i.test(creatorJs), false, 'nao deve criar input type="color" nativo do SO no CEF');
+    assert.equal(/<input[^>]+type=["']color["']/i.test(creatorHtml), false, 'HTML nao deve conter input type="color"');
+    assert.ok(creatorHtml.includes('id="hex-wheel-popover"'));
+    assert.ok(creatorJs.includes('hex-wheel-popover'));
+});
+
+test('custom free HEX colors persist across hmp-characters confirmation and creator UI exposes eye/hair/brow/beard color wheel', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+
+    const creatorJs = fs.readFileSync(path.join(__dirname, '../../hmp-characters/dist/creator.js'), 'utf8');
+    const creatorHtml = fs.readFileSync(path.join(__dirname, '../../hmp-characters/dist/creator.html'), 'utf8');
+    const clientJs = fs.readFileSync(path.join(__dirname, '../../hmp-characters/dist/client.js'), 'utf8');
+    const serverJs = fs.readFileSync(path.join(__dirname, '../../hmp-characters/dist/server.js'), 'utf8');
+    const handlersSrc = fs.readFileSync(path.join(__dirname, '../server/handlers.js'), 'utf8');
+
+    assert.ok(creatorHtml.includes('.mini-nav-btn.is-active'));
+    assert.ok(creatorJs.includes("hexMode: 'hair'"));
+    assert.ok(creatorJs.includes("hexMode: 'brow', supportsMatchHair: true"));
+    assert.ok(creatorJs.includes("hexMode: 'eye'"));
+    assert.ok(creatorJs.includes("hexMode: 'beard', supportsMatchHair: true"));
+    assert.ok(creatorJs.includes("const customColors = {"));
+
+    assert.ok(clientJs.includes('browColourHex: capabilities?.browColourHex === true'));
+    assert.ok(clientJs.includes('eyeColourHex: capabilities?.eyeColourHex === true'));
+    assert.ok(clientJs.includes('function reapplyActiveCustomColors('));
+
+    assert.ok(handlersSrc.includes('isHexOrHair(prevLook.presets.hairColour'));
+    assert.ok(handlersSrc.includes('isHexOrHair(prevLook.presets.browColour, true)'));
+    assert.ok(handlersSrc.includes('isHexOrHair(prevLook.presets.eyeColour'));
+
+    // Teste VM do servidor hmp-characters garantindo merge de customColors em onAppearanceChanged
+    const serverEvents = new Map();
+    const clientEvents = new Map();
+    const savedMetadata = new Map();
+    const applyLookCalls = [];
+    const savedEvents = [];
+
+    const mockPlayer = {
+        id: 77,
+        name: 'Alvo',
+        connected: true,
+        appearanceRevision: 2,
+        emit: (ev, raw) => savedEvents.push({ ev, payload: typeof raw === 'string' ? JSON.parse(raw) : raw }),
+        setLook(look, done) {
+            applyLookCalls.push(look);
+            if (typeof done === 'function') done(null, look);
+        },
+        getTransmog() {
+            return '';
+        },
+    };
+
+    const createdChars = [];
+    const mockCore = {
+        sessions: { get: () => ({ id: 'sess-77', account: { id: 9001 }, player: mockPlayer }) },
+        characters: {
+            limit: () => 4,
+            list: async () => [...createdChars],
+            active: () => createdChars[0] || null,
+            create: async (_p, { name }) => {
+                const c = { id: 501, slot: 1, name };
+                createdChars.push(c);
+                return c;
+            },
+            select: async (_p, wanted) => createdChars.find((c) => c.id === wanted) || null,
+            remove: async () => true,
+        },
+        metadata: {
+            setAccount: async () => {},
+            setCharacter: async (charId, key, val) => {
+                savedMetadata.set(`${charId}:${key}`, val);
+            },
+            getCharacter: async (charId, key) => savedMetadata.get(`${charId}:${key}`) ?? null,
+        },
+    };
+
+    const hmpLib = {
+        config: {
+            load: () => ({
+                command: null,
+                allowCloseWithActiveCharacter: true,
+                startingGear: [],
+            }),
+        },
+        logger: {
+            create: () => ({
+                info: () => {},
+                warn: (m) => savedEvents.push({ ev: 'warn', payload: m }),
+                error: (m) => savedEvents.push({ ev: 'err', payload: m }),
+                debug: () => {},
+            }),
+        },
+        rateLimit: {
+            create: () => ({ allow: () => true }),
+        },
+        command: {
+            createRouter: () => ({ register: () => {}, handle: () => {} }),
+        },
+    };
+
+    const sandbox = {
+        module: { exports: {} },
+        exports: {},
+        Object,
+        Array,
+        Map,
+        Set,
+        Promise,
+        Math,
+        Number,
+        String,
+        Boolean,
+        Error,
+        Date,
+        process: { env: {}, cwd: () => '', argv: [] },
+        console,
+        setTimeout: () => 1,
+        clearTimeout: () => {},
+        Exports: { register: () => {} },
+        Character: { isAllowed: () => true },
+        Imports: {
+            get: (name) => {
+                if (name === 'hmp-lib') return hmpLib;
+                if (name === 'hmp-core') return mockCore;
+                if (name === 'hmp-inventory') return { native: { list: () => [], grant: () => {}, equip: () => {} } };
+                return null;
+            },
+        },
+        Events: {
+            on: (ev, fn) => serverEvents.set(ev, fn),
+            onClient: (ev, fn) => clientEvents.set(ev, fn),
+            emit: () => {},
+            emitClient: (_p, ev, payload) => savedEvents.push({ ev, payload }),
+        },
+    };
+
+    vm.runInNewContext(serverJs, sandbox, { filename: 'hmp-characters/dist/server.js' });
+
+    return (async () => {
+        clientEvents.get('hmp-characters:create')(mockPlayer, {});
+        await new Promise((r) => setImmediate(r));
+        clientEvents.get('hmp-characters:confirmed')(mockPlayer, {
+            first: 'Alvo',
+            last: 'Snape',
+            pronoun: 'he',
+            customColors: {
+                hairColour: '#E8955C',
+                browColour: 'hair',
+                eyeColour: '#3B82F6',
+                facialHairColor: '#4A3022',
+            },
+        });
+
+        await new Promise((r) => setImmediate(r));
+
+        // Simula o cliente enviando look com presets do jogo após Creator.commit()
+        serverEvents.get('playerAppearanceChanged')(mockPlayer, {
+            format: 'arcanemp-look',
+            version: 1,
+            gender: 'male',
+            voicePitch: 0,
+            skinColor: 1,
+            hairColor: 1,
+            eyeColor: 1,
+            eyebrowColor: 1,
+            facialHairColor: 0,
+            presets: {
+                hairColour: 'HairColorMale021',
+                browColour: 'EyebrowColor01',
+                eyeColour: 'EyeColor05',
+            },
+            gear: [],
+        }, 3);
+        await new Promise((r) => setImmediate(r));
+
+        const storedLook = savedMetadata.get('501:look');
+        assert.ok(storedLook, `look final deve ser salvo em metadata; events=${JSON.stringify(savedEvents)}`);
+        assert.equal(storedLook.presets.hairColour, '#e8955c');
+        assert.equal(storedLook.presets.browColour, 'hair');
+        assert.equal(storedLook.presets.eyeColour, '#3b82f6');
+        assert.equal(storedLook.facialHairColor, '#4a3022');
+        assert.ok(applyLookCalls.length >= 1, 'deve reaplicar finalLook se playerAppearanceChanged sobrescreveu hex');
+        assert.equal(applyLookCalls[applyLookCalls.length - 1].presets.hairColour, '#e8955c');
+        assert.ok(savedEvents.some((e) => e.ev === 'hmp-characters:saved'));
+    })();
+});
+
+test('1.62.1.0.0.5p jogador sem casa sempre retorna ao ponto de logoff sem redirecionamento e hmp-spawn preserva areaId/mapa', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+    const { createHandlers } = require('../server/handlers');
+
+    // 1. Garante que viccs-characters nao sobrescreve retorno de last-location mesmo sem casa e sem concluir quests
+    const eventMap = new Map();
+    const mapTravels = [];
+    const emittedEvents = [];
+
+    const returningPlayer = {
+        id: 105,
+        nickname: 'ViajanteSemCasa',
+        connected: true,
+        location: () => ({ areaId: 'Overland', x: 399893, y: -486100, z: -84959, yaw: -73 }),
+        travelToMap: (map, opts) => mapTravels.push({ map, opts }),
+        emit: () => {},
+    };
+
+    const prevPlayerManager = global.PlayerManager;
+    global.PlayerManager = { getById: () => returningPlayer, getAll: () => [returningPlayer] };
+    try {
+        const handlers = createHandlers({
+            hmp: { rateLimit: { create: () => ({ allow: () => true }) } },
+            core: {
+                sessions: { get: () => ({ player: returningPlayer, playerId: 105 }) },
+                characters: { active: () => ({ id: 777, name: 'Viajante' }) },
+                metadata: { getCharacter: async () => null, setCharacter: async () => {} },
+            },
+            houses: { membership: { get: async () => null } },
+            viccsCore: {
+                auth: { isTicketBridgeConfigured: () => false, getVerifiedSession: () => null },
+                ecosystem: {
+                    getApi: (name) => (name === 'viccs-quests'
+                        ? {
+                            quests: {
+                                shouldDeferSorting: async () => true,
+                                isJourneyCompleted: async () => false,
+                                getLondonSpawn: () => ({
+                                    areaId: 'Sil_LondonDungeon_DungeonMap',
+                                    map: '/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap',
+                                    position: { x: 305.65, y: -1162.27, z: 308.65 },
+                                }),
+                            },
+                        }
+                        : null),
+                },
+                audit: { record: async () => {} },
+                safeImport: () => null,
+            },
+            viccsUi: { notify: () => {} },
+            database: {
+                getProfile: async () => ({
+                    character_id: 777,
+                    house: null,
+                    intro_completed: 0,
+                    robes_applied: 1,
+                    robes_house: 'unaffiliated',
+                }),
+                ensureProfile: async () => ({
+                    character_id: 777,
+                    house: null,
+                    intro_completed: 0,
+                    robes_applied: 1,
+                    robes_house: 'unaffiliated',
+                }),
+                getWand: async () => null,
+                syncApplicationData: async () => {},
+            },
+            supabaseBridge: { isConfigured: () => false },
+            config: defaultConfig,
+            events: {
+                on: (ev, fn) => eventMap.set(ev, fn),
+                onClient: () => {},
+                emit: (ev, payload) => emittedEvents.push({ ev, payload }),
+            },
+            logger: { info: () => {}, warn: () => {}, error: () => {} },
+        });
+
+        handlers.registerEvents();
+        await eventMap.get('hmp:spawn:complete')({
+            session: { player: returningPlayer, playerId: 105 },
+            character: { id: 777, name: 'Viajante' },
+            location: { key: 'last', areaId: 'Overland', x: 399893, y: -486100, z: -84959 },
+        });
+        await new Promise((r) => setTimeout(r, 20));
+
+        assert.equal(mapTravels.length, 0, 'nao deve puxar de volta para Londres quando spawn veio de hmp-spawn:last-location');
+    } finally {
+        global.PlayerManager = prevPlayerManager;
+    }
+
+    // 2. VM test do hmp-spawn garantindo cross-map para coordenada de Londres mesmo sem areaId legado + save via viccs:spawn:savePlayer
+    const spawnServerJs = fs.readFileSync(path.join(__dirname, '../../hmp-spawn/dist/server.js'), 'utf8');
+    const spawnConfig = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../data/hmp-spawn.json'), 'utf8'));
+    const spawnEvents = new Map();
+    const travelCalls = [];
+    const teleportCalls = [];
+    const savedLocs = new Map([
+        ['201:hmp-spawn:last-location', { x: 4607.25, y: 10476.75, z: 156, yaw: 12 }],
+    ]);
+
+    const londonLegacyPlayer = {
+        id: 201,
+        name: 'LegadoLondres',
+        location: () => ({ areaId: 'Overland', regionId: 'Hogwarts', x: 366784, y: -461527, z: -82610 }),
+        travelToMap: (mapPath, opts) => { travelCalls.push({ mapPath, opts }); return 1; },
+        teleport: (x, y, z) => { teleportCalls.push({ x, y, z }); return 1; },
+        emit: () => {},
+    };
+
+    const hmpSpawnSandbox = {
+        module: { exports: {} },
+        exports: {},
+        require: (mod) => (mod === 'fs' ? fs : mod === 'path' ? path : null),
+        Object,
+        Array,
+        Map,
+        Set,
+        WeakSet,
+        Symbol,
+        Promise,
+        Math,
+        Number,
+        String,
+        Boolean,
+        Error,
+        TypeError,
+        Date,
+        process: { env: {}, cwd: () => path.join(__dirname, '../../../'), argv: [] },
+        console,
+        setTimeout: () => 1,
+        clearTimeout: () => {},
+        setInterval: () => 2,
+        clearInterval: () => {},
+        Exports: { register: () => {} },
+        PlayerManager: { getAll: () => [] },
+        World: undefined,
+        Imports: {
+            get: (name) => {
+                if (name === 'hmp-lib') {
+                    return {
+                        config: { load: () => spawnConfig },
+                        logger: { create: () => ({ info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }) },
+                        rateLimit: { create: () => ({ allow: () => true }) },
+                    };
+                }
+                if (name === 'hmp-core') {
+                    return {
+                        sessions: { get: (p) => ({ id: 's-201', player: p }) },
+                        characters: { active: () => ({ id: 201, name: 'LegadoLondres' }) },
+                        metadata: {
+                            getCharacter: async (cid, k) => savedLocs.get(`${cid}:${k}`) ?? null,
+                            setCharacter: async (cid, k, v) => { savedLocs.set(`${cid}:${k}`, v); },
+                        },
+                    };
+                }
+                return null;
+            },
+        },
+        Events: {
+            on: (ev, fn) => spawnEvents.set(ev, fn),
+            onClient: (ev, fn) => spawnEvents.set(`client:${ev}`, fn),
+            emit: async () => {},
+        },
+    };
+
+    vm.runInNewContext(spawnServerJs, hmpSpawnSandbox, { filename: 'hmp-spawn/dist/server.js' });
+
+    await spawnEvents.get('loadingFinished')(londonLegacyPlayer);
+    await spawnEvents.get('hmp:character:selected')({
+        session: { player: londonLegacyPlayer },
+        character: { id: 201, name: 'LegadoLondres' },
+    });
+
+    assert.equal(teleportCalls.length, 0, 'nao deve teleportar coordenada de Londres dentro de Overland');
+    assert.equal(travelCalls.length, 1, 'deve fazer cross-map travel para Sil_LondonDungeon_DungeonMap');
+    assert.equal(travelCalls[0].mapPath, '/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap');
+    assert.deepEqual(JSON.parse(JSON.stringify(travelCalls[0].opts.position)), { x: 4607.25, y: 10476.75, z: 156 });
+
+    // Verifica que viccs:spawn:savePlayer salva exatamente o ponto atual + areaId
+    londonLegacyPlayer.location = () => ({ areaId: 'Sil_LondonDungeon_DungeonMap', regionId: 'Hogwarts', x: 5120, y: 9800, z: 210, yaw: 45 });
+    await spawnEvents.get('viccs:spawn:savePlayer')({ player: londonLegacyPlayer, character: { id: 201, name: 'LegadoLondres' } });
+    const updatedLoc = savedLocs.get('201:hmp-spawn:last-location');
+    assert.equal(updatedLoc.areaId, 'Sil_LondonDungeon_DungeonMap');
+    assert.equal(updatedLoc.x, 5120);
+    assert.equal(updatedLoc.y, 9800);
+});
+
+test('1.62.1.0.0.5q coat hot-fix: buildGearSnapshotFromState e planGearRestorePatch removem Back/Coat fantasma quando player.gear.equipped e metodo e look contem capa default', async () => {
+    const vm = require('node:vm');
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const { buildGearSnapshotFromState, planGearRestorePatch, extractGhostGearSlotsFromLook } = require('../server/service');
+
+    // 1. buildGearSnapshotFromState nao deve persistir Back fantasma nao possuido no inventario
+    const snap = buildGearSnapshotFromState({
+        equipped: {
+            Outfit: { itemId: 'Outfit_028_Common', variation: 'Default' },
+            Back: { itemId: 'Back_001_DefaultCoat' },
+        },
+        nativeRows: [{ itemId: 'Outfit_028_Common', slot: 'Outfit', equipped: true, variation: 'Default' }],
+    });
+    assert.equal(snap.slots.Outfit, 'Outfit_028_Common');
+    assert.equal(snap.slots.Back, null, 'capa padrao nao possuida nao pode contaminar o snapshot salvo');
+
+    // 2. extractGhostGearSlotsFromLook + planGearRestorePatch detectam capa no look e forcam Back: null mesmo sem equipped.Back preenchido
+    const ghostSlots = extractGhostGearSlotsFromLook({ gear: ['GA_Outfit_028_M', 'Back_001_M'] });
+    assert.equal(ghostSlots.has('Back'), true);
+
+    const patch = planGearRestorePatch({
+        savedSnapshot: snap,
+        currentEquipped: { Outfit: 'Outfit_028_Common' },
+        nativeRows: [{ itemId: 'Outfit_028_Common', slot: 'Outfit', equipped: true, variation: 'Default' }],
+        currentLook: { gear: ['GA_Outfit_028_M', 'Back_001_M'] },
+    });
+    assert.equal(patch.shouldApply, true);
+    assert.equal(patch.diff.Back, null, 'deve incluir diff.Back = null para remover o coat fantasma no spawn');
+
+    // 3. Verifica que hmp-characters/dist/server.js trata player.gear.equipped() como funcao e evita GEAR_SLOT_EMPTY
+    const hmpCharJs = fs.readFileSync(path.join(__dirname, '../../hmp-characters/dist/server.js'), 'utf8');
+    const events = new Map();
+    const applyCalls = [];
+    const charSandbox = {
+        module: { exports: {} },
+        exports: {},
+        require: (id) => {
+            if (id === 'node:path') return path;
+            if (id === 'node:fs') return fs;
+            throw new Error(`Unexpected require in hmp-characters test: ${id}`);
+        },
+        Buffer,
+        JSON,
+        Promise,
+        Math,
+        Number,
+        String,
+        Boolean,
+        Error,
+        Date,
+        Map,
+        Set,
+        process: { env: {}, cwd: () => path.resolve(__dirname, '../../../'), argv: [] },
+        console,
+        setTimeout,
+        clearTimeout,
+        Exports: { register: () => {} },
+        Imports: {
+            get: (name) => {
+                if (name === 'hmp-lib') {
+                    return {
+                        config: { load: () => ({ startingGear: { Outfit: 'Outfit_028_Common', Back: null } }) },
+                        logger: { create: () => ({ info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }) },
+                        rateLimit: { create: () => ({ allow: () => true }) },
+                    };
+                }
+                if (name === 'hmp-core') {
+                    return {
+                        sessions: { get: (p) => ({ id: 'sess-23', player: p }) },
+                        characters: { active: () => ({ id: 23, name: 'Teste E' }) },
+                        metadata: {
+                            getCharacter: async (_cid, key) => (key === 'viccs:starterWardrobe' ? { outfit: 'Outfit_028_Common', back: null } : null),
+                            setCharacter: async () => {},
+                        },
+                    };
+                }
+                if (name === 'hmp-inventory') {
+                    return { native: { grant: async () => {}, attach: () => {}, detach: () => {} } };
+                }
+                if (name === 'hmp-mysql') {
+                    return { query: async () => [], execute: async () => ({ affectedRows: 0 }) };
+                }
+                return null;
+            },
+        },
+        Events: {
+            on: (ev, fn) => events.set(ev, fn),
+            onClient: () => {},
+            emit: async () => {},
+        },
+    };
+    vm.runInNewContext(hmpCharJs, charSandbox, { filename: 'hmp-characters/dist/server.js' });
+
+    const playerWithFnEquipped = {
+        id: 23,
+        gear: {
+            equipped: () => ({ Outfit: 'Outfit_028_Common', Back: 'Back_001_DefaultCoat', Head: null, Neck: null, Hand: null, Face: null }),
+            apply: (diff, cb) => {
+                applyCalls.push(diff);
+                cb?.(null);
+            },
+        },
+        inventory: {
+            list: () => [{ itemId: 'Outfit_028_Common', slot: 'Outfit' }],
+            patch: (_ops, _opts, cb) => cb?.(null, { revision: 1 }),
+            waitForRevision: async () => {},
+        },
+        getLook: () => ({}),
+        applyLook: () => {},
+    };
+
+    events.get('hmp:character:created')?.({ character: { id: 23, name: 'Teste E' } });
+    await events.get('hmp:character:loaded')?.({
+        session: { player: playerWithFnEquipped },
+        character: { id: 23, name: 'Teste E' },
+    });
+
+    const hasBackUnequip = applyCalls.some((d) => Object.prototype.hasOwnProperty.call(d, 'Back') && d.Back === null);
+    const hasEmptyHeadNull = applyCalls.some((d) => Object.prototype.hasOwnProperty.call(d, 'Head') && d.Head === null);
+    assert.equal(hasBackUnequip, true, 'hmp-characters deve remover Back equipado como metodo equipped()');
+    assert.equal(hasEmptyHeadNull, false, 'hmp-characters nao deve enviar null para slots ja vazios (evita GEAR_SLOT_EMPTY)');
+});
+
+test('1.64.1.0.0.6a coat hot-fix: handlers.registerEvents remove Sobretudo reequipado no spawn sem GEAR_SLOTS is not defined e limpa look.gear', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+    const { createHandlers } = require('../server/handlers');
+    const { sanitizeLookGearWithSnapshot, planHouseRobePatch } = require('../server/service');
+    const defaultConfig = JSON.parse(fs.readFileSync(path.join(__dirname, '../config/default.json'), 'utf8'));
+
+    // 1. planHouseRobePatch com defaultConfig para unaffiliated (unaffiliatedBackItemId = '') nao equipa Back_001_Basic
+    const unaffiliatedPlan = planHouseRobePatch({
+        nativeRows: [],
+        house: null,
+        allowUnaffiliated: true,
+        outfitItemId: defaultConfig.houseRobes.outfitItemId,
+        unaffiliatedOutfitItemId: defaultConfig.houseRobes.unaffiliatedOutfitItemId,
+        backItemId: defaultConfig.houseRobes.unaffiliatedBackItemId,
+    });
+    assert.deepEqual(unaffiliatedPlan.items, ['Outfit_003_Basic']);
+
+    // 2. sanitizeLookGearWithSnapshot remove entradas fantasmas de Back_* mantendo Outfit
+    const sanitizedLook = sanitizeLookGearWithSnapshot(
+        { gear: ['GA_Outfit_028_M', 'GA_Back_001_M'], hoodUp: true, presets: { hairColour: '#112233' } },
+        { Outfit: 'Outfit_028_Common', Back: null, Head: null, Neck: null, Hand: null, Face: null },
+    );
+    assert.equal(sanitizedLook.changed, true);
+    assert.deepEqual(sanitizedLook.look.gear, ['GA_Outfit_028_M']);
+    assert.equal(sanitizedLook.look.hoodUp, false);
+
+    // 3. Testa o fluxo real de handlers.registerEvents() -> hmp:spawn:complete (como no char #23 dos logs/21)
+    const eventMap = new Map();
+    const unequipCalls = [];
+    const applyCalls = [];
+    const errorLogs = [];
+    const metadataStore = new Map([
+        ['23:viccs:lastEquippedGear', { version: 1, slots: { Outfit: 'Outfit_028_Common', Back: 'Back_001_Common' }, variations: {}, hoodUp: true }],
+        ['23:look', { format: 'arcanemp-look', version: 5, gender: 'male', gear: ['GA_Outfit_028_M', 'GA_Back_001_M'], hoodUp: true, presets: { hairColour: '#112233' } }],
+    ]);
+
+    const player = {
+        id: 5,
+        connected: true,
+        nickname: 'Teste E',
+        gear: {
+            equipped: () => ({ Outfit: 'Outfit_028_Common', Back: 'Back_001_Common' }),
+            apply: (diff, cb) => { applyCalls.push(diff); cb?.(null); },
+            unequip: (slot, cb) => { unequipCalls.push(slot); cb?.(null); },
+        },
+        inventory: {
+            list: () => [{ itemId: 'Outfit_028_Common', holder: 'Outfit', equipped: true, count: 1 }],
+        },
+        getLook: () => ({ version: 5, gear: ['GA_Outfit_028_M'], presets: { hairColour: '#112233' } }),
+    };
+
+    const prevPM = global.PlayerManager;
+    global.PlayerManager = { getById: () => player, getAll: () => [player] };
+    try {
+        const handlers = createHandlers({
+            hmp: { rateLimit: { create: () => ({ allow: () => true }) } },
+            core: {
+                sessions: { get: () => ({ id: 's-23', player }) },
+                characters: { active: () => ({ id: 23, name: 'Teste E' }) },
+                metadata: {
+                    getCharacter: async (cid, k) => metadataStore.get(`${cid}:${k}`) ?? null,
+                    setCharacter: async (cid, k, v) => { metadataStore.set(`${cid}:${k}`, v); },
+                },
+            },
+            houses: { membership: { get: async () => null, sync: async () => true } },
+            viccsCore: {
+                audit: { record: async () => true },
+                auth: { isTicketBridgeConfigured: () => false, getVerifiedSession: () => null },
+                safeImport: () => null,
+            },
+            viccsUi: { fade: async () => true, notify: () => {}, audioCue: () => {} },
+            database: {
+                getProfile: async () => ({ character_id: 23, full_name: 'Teste E', house: null, intro_completed: 1, robes_applied: 1, robes_house: 'unaffiliated' }),
+                getWand: async () => ({ wood: 'Freixo', core: 'Pelo de Unicórnio', length: '11', flexibility: 'Flexível', handle_id: 'imperial-brown-gold' }),
+                upsertProfile: async (_id, data) => data,
+                upsertWand: async (_id, w) => w,
+                updateRobesState: async () => ({}),
+                markIntroCompleted: async () => {},
+            },
+            supabaseBridge: { isConfigured: () => false },
+            config: defaultConfig,
+            events: {
+                on: (ev, fn) => eventMap.set(ev, fn),
+                onClient: () => {},
+                emit: () => {},
+            },
+            logger: {
+                info: () => {},
+                warn: () => {},
+                error: (msg) => errorLogs.push(String(msg)),
+            },
+        });
+
+        handlers.registerEvents();
+        eventMap.get('hmp:spawn:complete')?.({
+            session: { player, playerId: 5 },
+            character: { id: 23, name: 'Teste E' },
+            location: { key: 'last', kind: 'last', areaId: 'Overland', x: 400018, y: -490612, z: -84960 },
+        });
+        await new Promise((r) => setTimeout(r, 30));
+
+        assert.equal(errorLogs.length, 0, `Nao pode ocorrer erro no onboarding pos-spawn: ${errorLogs.join('; ')}`);
+        assert.equal(applyCalls.some((d) => Object.prototype.hasOwnProperty.call(d, 'Back') && d.Back === null), true);
+        assert.equal(unequipCalls.includes('Back'), true, 'deve chamar gear.unequip(Back) como salvaguarda contra o Sobretudo padrao');
+        const cleanedLookDb = metadataStore.get('23:look');
+        assert.deepEqual(cleanedLookDb.gear, ['GA_Outfit_028_M'], 'look.gear persistido deve ficar livre de GA_Back_*');
+        assert.equal(Boolean(cleanedLookDb.hoodUp), false);
+
+        eventMap.get('playerDisconnect')?.(player);
+    } finally {
+        global.PlayerManager = prevPM;
+    }
+
+    // 4. Verifica que criacao de personagem novo (hmp-characters onAppearanceChanged) nunca persiste GA_Back_* quando wardrobe.back esta vazio
+    const hmpCharJs = fs.readFileSync(path.join(__dirname, '../../hmp-characters/dist/server.js'), 'utf8');
+    const cEvents = new Map();
+    const cActions = new Map();
+    const createdMeta = new Map();
+    const newPlayer = {
+        id: 88,
+        appearanceRevision: 1,
+        setLook: (_look, cb) => cb?.(null),
+        setTransmog: () => {},
+        getTransmog: () => '',
+        emit: () => {},
+    };
+    const sandbox = {
+        module: { exports: {} }, exports: {},
+        require: (id) => (id === 'node:path' ? path : id === 'node:fs' ? fs : null),
+        Buffer, JSON, Promise, Math, Number, String, Boolean, Error, Date, Map, Set,
+        process: { env: {}, cwd: () => path.resolve(__dirname, '../../../'), argv: [] },
+        console, setTimeout, clearTimeout,
+        Exports: { register: () => {} },
+        Imports: {
+            get: (name) => {
+                if (name === 'hmp-lib') {
+                    return {
+                        config: { load: () => ({ startingGear: [] }) },
+                        logger: { create: () => ({ info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }) },
+                        rateLimit: { create: () => ({ allow: () => true }) },
+                    };
+                }
+                if (name === 'hmp-core') {
+                    return {
+                        sessions: { get: (p) => ({ id: 's-88', account: { id: 1 }, player: p }) },
+                        characters: {
+                            limit: () => 5,
+                            create: async () => ({ id: 99, slot: 1, name: 'NovoBruxo' }),
+                            select: async () => ({ id: 99, slot: 1, name: 'NovoBruxo' }),
+                            active: () => null,
+                            list: async () => [{ id: 99, slot: 1, name: 'NovoBruxo' }],
+                        },
+                        metadata: {
+                            getAccount: async () => null,
+                            setAccount: async () => {},
+                            getCharacter: async (cid, k) => createdMeta.get(`${cid}:${k}`) ?? null,
+                            setCharacter: async (cid, k, v) => { createdMeta.set(`${cid}:${k}`, v); },
+                        },
+                    };
+                }
+                if (name === 'hmp-inventory') return { native: { grant: async () => {}, save: async () => true } };
+                return null;
+            },
+        },
+        Events: {
+            on: (ev, fn) => cEvents.set(ev, fn),
+            onClient: (ev, fn) => cActions.set(ev, fn),
+            emit: async () => {},
+        },
+    };
+    vm.runInNewContext(hmpCharJs, sandbox, { filename: 'hmp-characters/dist/server.js' });
+    await cEvents.get('hmp:session:ready')?.({ id: 's-88', account: { id: 1 }, player: newPlayer });
+    cActions.get('hmp-characters:create')?.(newPlayer, {});
+    await new Promise((r) => setTimeout(r, 15));
+    cActions.get('hmp-characters:confirmed')?.(newPlayer, {
+        first: 'Novo',
+        last: 'Bruxo',
+        pronoun: 'wizard',
+        wardrobe: { outfit: 'Outfit_003_Basic', back: '', hoodUp: true },
+    });
+    await new Promise((r) => setTimeout(r, 15));
+    cEvents.get('playerAppearanceChanged')?.(newPlayer, {
+        format: 'arcanemp-look',
+        version: 5,
+        gender: 'male',
+        gear: ['GA_Outfit_003_M', 'GA_Back_001_M'],
+        hoodUp: true,
+        presets: { hairColour: '#112233' },
+    }, 2);
+    await new Promise((r) => setTimeout(r, 25));
+    const savedNewLook = createdMeta.get('99:look');
+    assert.deepEqual(savedNewLook.gear, ['GA_Outfit_003_M'], 'criacao de personagem novo nao pode salvar GA_Back_* sem sobretudo selecionado');
+    assert.equal(savedNewLook.hoodUp, false);
+});
+
+test('1.64.1.0.0.6h gear snapshot tracks empty/unequipped slots, appearanceOverrides, playerGearChanged, hmp:spawn:failed restore, and hmp-spawn retry', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const { buildGearSnapshotFromState, sanitizeLookGearWithSnapshot } = require('../server/service');
+    const { createHandlers } = require('../server/handlers');
+
+    const emptySnap = buildGearSnapshotFromState({
+        equipped: { Outfit: { itemId: 'Outfit_028_Common', variation: 'v1' }, Back: null },
+        nativeRows: [{ itemId: 'Outfit_028_Common', holder: 'Outfit', equipped: true, appearanceOverride: 'Outfit_003_Basic' }],
+    });
+    assert.equal(emptySnap.hasExplicitState, true);
+    assert.equal(emptySnap.slots.Back, null);
+    assert.equal(emptySnap.appearanceOverrides.Outfit, 'Outfit_003_Basic');
+
+    const cleanedLook = sanitizeLookGearWithSnapshot({
+        format: 'arcanemp-look',
+        gear: ['GA_Outfit_028_M', 'Overcoat_01_M'],
+        hoodUp: true,
+    }, emptySnap.slots);
+    assert.equal(cleanedLook.changed, true);
+    assert.deepEqual(cleanedLook.look.gear, ['GA_Outfit_028_M']);
+    assert.equal(cleanedLook.look.hoodUp, false);
+
+    // Handlers register playerGearChanged & hmp:spawn:failed recovery, restoring gear even when teleport fails
+    const metaStore = new Map([
+        ['12:viccs:lastEquippedGear', { version: 1, slots: { Outfit: 'Outfit_003_Basic', Back: null }, variations: {}, hoodUp: false, hasExplicitState: true }],
+    ]);
+    const events = new Map();
+    const applyCalls = [];
+    const saveCalls = [];
+    const fakePlayer = {
+        id: 41,
+        connected: true,
+        gear: {
+            equipped: () => ({ Outfit: { itemId: 'Outfit_028_Common' }, Back: { itemId: 'Back_001_Basic' } }),
+            apply: (diff, cb) => { applyCalls.push(diff); cb?.(null, { appliedRevision: 1 }); },
+            unequip: (_slot, cb) => { cb?.(null, { ok: true }); },
+            setHood: () => {},
+        },
+        inventory: {
+            list: () => [{ itemId: 'Outfit_003_Basic', holder: 'Outfit', equipped: false }],
+        },
+        getLook: () => ({ format: 'arcanemp-look', gear: ['GA_Outfit_003_M'], presets: { hairStyle: 'H1' } }),
+    };
+    const prevPM = global.PlayerManager;
+    global.PlayerManager = { getById: (id) => (id === 41 ? fakePlayer : null), getAll: () => [fakePlayer] };
+    try {
+        const handlers = createHandlers({
+            hmp: { rateLimit: { create: () => ({ allow: () => true }) } },
+            core: {
+                sessions: { get: () => ({ id: 's-41', player: fakePlayer }) },
+                characters: { active: () => ({ id: 12, name: 'Teste E' }) },
+                metadata: {
+                    getCharacter: async (cid, k) => metaStore.get(`${cid}:${k}`) ?? null,
+                    setCharacter: async (cid, k, v) => { metaStore.set(`${cid}:${k}`, v); },
+                },
+            },
+            houses: { membership: { get: async () => null } },
+            viccsCore: {
+                auth: { isTicketBridgeConfigured: () => false, getVerifiedSession: () => null },
+                ecosystem: { getApi: (n) => (n === 'hmp-inventory' ? { native: { save: async (p, c) => { saveCalls.push(c.id); return true; } } } : null) },
+                audit: null,
+            },
+            viccsUi: { notify: () => {} },
+            database: {
+                getProfile: async () => ({ character_id: 12, robes_applied: 1, robes_house: 'unaffiliated', intro_completed: 1 }),
+                upsertProfile: async (_id, p) => p,
+                ensureProfile: async () => ({ character_id: 12, robes_applied: 1, robes_house: 'unaffiliated', intro_completed: 1 }),
+                getWand: async () => ({ ingame_style_id: '' }),
+                upsertWand: async (_id, w) => w,
+                updateRobesState: async () => ({}),
+            },
+            supabaseBridge: { isConfigured: () => false },
+            config: { ...defaultConfig, houseRobes: { ...defaultConfig.houseRobes, restoreOnCharacterLoaded: true } },
+            events: {
+                on: (ev, fn) => events.set(ev, fn),
+                onClient: () => {},
+                emit: () => {},
+            },
+            logger: { info: () => {}, warn: () => {}, error: () => {} },
+        });
+        handlers.registerEvents();
+        assert.ok(events.has('playerGearChanged'));
+        assert.ok(events.has('hmp:spawn:failed'));
+
+        await events.get('hmp:spawn:failed')({ session: { player: fakePlayer }, character: { id: 12, name: 'Teste E' }, status: 4 });
+        await new Promise((r) => setTimeout(r, 30));
+        assert.ok(applyCalls.some((d) => d.Outfit === 'Outfit_003_Basic' && d.Back === null));
+        assert.ok(saveCalls.includes(12));
+    } finally {
+        global.PlayerManager = prevPM;
+    }
+
+    // Also verify hmp-spawn contains retry & fallback handling for transient status 4
+    const hmpSpawnSrc = fs.readFileSync(path.join(__dirname, '../../hmp-spawn/dist/server.js'), 'utf8');
+    assert.match(hmpSpawnSrc, /context\.retryCount < 2/);
+    assert.match(hmpSpawnSrc, /numericStatus === 4/);
+});
+
+
+
+
 
 

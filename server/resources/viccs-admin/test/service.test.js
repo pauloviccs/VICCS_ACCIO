@@ -59,7 +59,14 @@ test('resolveStaffAccess grants access to mod, moderator, admin, super_admin and
         roleRules: rules,
     });
     assert.equal(admin.allowed, true);
-    assert.equal(admin.capabilities.length, ALL_CAPABILITIES.length);
+    assert.equal(admin.capabilities.length, ALL_CAPABILITIES.length - 1);
+
+    const superAdmin = resolveStaffAccess({
+        groups: [{ key: 'super_admin', grade: 1 }],
+        roleRules: rules,
+    });
+    assert.equal(superAdmin.allowed, true);
+    assert.equal(superAdmin.capabilities.length, ALL_CAPABILITIES.length);
 
     const boot = resolveStaffAccess({
         groups: [],
@@ -212,20 +219,20 @@ test('viccs-admin panel CEF script initializes cleanly with ornaments.js and emi
     const panelAppCode = fs.readFileSync(path.join(__dirname, '../ui/panel/app.js'), 'utf8');
 
     const makeElement = () => ({
-        classList: { add() {}, remove() {}, toggle() {} },
+        classList: { add() { }, remove() { }, toggle() { } },
         style: {},
         value: '',
         checked: false,
         textContent: '',
         src: '',
         dataset: {},
-        appendChild() {},
-        append() {},
-        prepend() {},
-        replaceWith() {},
+        appendChild() { },
+        append() { },
+        prepend() { },
+        replaceWith() { },
         querySelector() { return null; },
-        addEventListener() {},
-        setAttribute() {},
+        addEventListener() { },
+        setAttribute() { },
     });
 
     const emitted = [];
@@ -242,7 +249,7 @@ test('viccs-admin panel CEF script initializes cleanly with ornaments.js and emi
     const context = {
         window: windowObj,
         document: {
-            documentElement: { setAttribute() {} },
+            documentElement: { setAttribute() { } },
             getElementById: () => makeElement(),
             querySelectorAll: () => [],
             createElement: () => makeElement(),
@@ -487,4 +494,183 @@ test('Admin F4 panel exposes test-ollivanders-wand button and server trigger wit
     assert.ok(serverSrc.includes('triggerTestWandFlow'));
     assert.ok(serverSrc.includes('admin.quests.test_wand'));
 });
+
+test('1.64.1.0.0.6b Painel ADM F4 expoe botao exclusivo Staff para Menu Padrao HL (F10)', () => {
+    const panelHtml = fs.readFileSync(path.join(__dirname, '../ui/panel/index.html'), 'utf8');
+    const panelApp = fs.readFileSync(path.join(__dirname, '../ui/panel/app.js'), 'utf8');
+    const adminClient = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+
+    assert.ok(panelHtml.includes('id="btn-toggle-native-menu"'));
+    assert.ok(panelHtml.includes('Menu Padrão · Hogwarts Legacy'));
+    assert.ok(panelApp.includes("send('nativeSettings')"));
+    assert.ok(adminClient.includes("Web.on(panelView, 'nativeSettings'") && adminClient.includes('viccs:ui:nativeMenu:toggle'));
+});
+
+test('1.64.1.0.0.6e Painel F4 suporta alteracao de cargo em tempo real com hierarquia e re-sync Supabase', () => {
+    const { evaluateRoleChangePermission, ROLE_OPTIONS } = require('../server/service');
+    assert.ok(ALL_CAPABILITIES.includes('admin.roles.manage'));
+    assert.ok(ROLE_OPTIONS.some((r) => r.key === 'super_admin' && r.isStaff === true));
+
+    const adminAccess = resolveStaffAccess({
+        groups: [{ key: 'admin', grade: 1 }],
+        roleRules: defaultConfig.access.roleRules,
+    });
+    const superAccess = resolveStaffAccess({
+        groups: [{ key: 'super_admin', grade: 1 }],
+        roleRules: defaultConfig.access.roleRules,
+    });
+    const modAccess = resolveStaffAccess({
+        groups: [{ key: 'mod', grade: 1 }],
+        roleRules: defaultConfig.access.roleRules,
+    });
+
+    assert.equal(adminAccess.capabilities.includes('admin.roles.manage'), true);
+    assert.equal(superAccess.capabilities.includes('admin.roles.manage'), true);
+    assert.equal(superAccess.roleKey, 'super_admin');
+    assert.equal(modAccess.capabilities.includes('admin.roles.manage'), false);
+
+    assert.equal(evaluateRoleChangePermission({
+        actorRoleKey: 'super_admin',
+        targetRoleKey: 'student',
+        nextRoleKey: 'admin',
+        isSelf: false,
+    }).ok, true);
+
+    assert.equal(evaluateRoleChangePermission({
+        actorRoleKey: 'admin',
+        targetRoleKey: 'student',
+        nextRoleKey: 'super_admin',
+        isSelf: false,
+    }).ok, false);
+
+    assert.equal(evaluateRoleChangePermission({
+        actorRoleKey: 'admin',
+        targetRoleKey: 'student',
+        nextRoleKey: 'mod',
+        isSelf: false,
+    }).ok, true);
+
+    assert.equal(evaluateRoleChangePermission({
+        actorRoleKey: 'super_admin',
+        targetRoleKey: 'super_admin',
+        nextRoleKey: 'user',
+        isSelf: true,
+    }).ok, false);
+
+    const panelApp = fs.readFileSync(path.join(__dirname, '../ui/panel/app.js'), 'utf8');
+    const panelCss = fs.readFileSync(path.join(__dirname, '../ui/panel/styles.css'), 'utf8');
+    const serverSrc = fs.readFileSync(path.join(__dirname, '../server/main.js'), 'utf8');
+
+    assert.match(panelApp, /admin\.roles\.manage/);
+    assert.match(panelApp, /Aplicar Cargo/);
+    assert.match(panelApp, /action:\s*'set-player-role'/);
+    assert.match(panelCss, /\.role-assign-group/);
+    assert.match(serverSrc, /changeTargetPlayerRole/);
+    assert.match(serverSrc, /ViccsCore\?\.roles\?\.syncPlayerRole/);
+    assert.match(serverSrc, /viccs:roles:changed/);
+});
+
+test('1.64.1.0.0.6f Admin F4 exposes spells management modal for teaching and revoking player spells including self', () => {
+    const { buildAdminSpellCatalog } = require('../server/service');
+    assert.ok(ALL_CAPABILITIES.includes('admin.spells.manage'));
+
+    const adminAccess = resolveStaffAccess({
+        groups: [{ key: 'admin', grade: 1 }],
+        roleRules: defaultConfig.access.roleRules,
+    });
+    assert.ok(adminAccess.capabilities.includes('admin.spells.manage'));
+
+    const catalog = buildAdminSpellCatalog({
+        viccsCatalog: [
+            { id: 'Lumos', name: 'Lumos', category: 'Utilitária', manaCost: 3, cooldownSeconds: 4 },
+        ],
+        hmpCatalog: [
+            { name: 'Lumos', lockId: 'Spell_Lumos' },
+            { name: 'AvadaKedavra', lockId: 'Spell_AvadaKedavra' },
+            { name: 'FinisherFireStorm', lockId: 'Spell_FinisherFireStorm' },
+        ],
+    });
+    assert.ok(catalog.some((s) => s.id === 'Lumos' && s.manaCost === 3));
+    assert.ok(catalog.some((s) => s.id === 'AvadaKedavra' && s.category === 'Imperdoáveis'));
+    assert.equal(catalog.some((s) => s.id === 'FinisherFireStorm'), false);
+
+    const panelHtml = fs.readFileSync(path.join(__dirname, '../ui/panel/index.html'), 'utf8');
+    const panelApp = fs.readFileSync(path.join(__dirname, '../ui/panel/app.js'), 'utf8');
+    const panelCss = fs.readFileSync(path.join(__dirname, '../ui/panel/styles.css'), 'utf8');
+    const serverSrc = fs.readFileSync(path.join(__dirname, '../server/main.js'), 'utf8');
+    const clientSrc = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+
+    assert.match(panelHtml, /id="spells-modal-backdrop"/);
+    assert.match(panelHtml, /id="sel-spells-target"/);
+    assert.match(panelHtml, /id="spells-modal-grid"/);
+    assert.match(panelApp, /Ensinar Feitiço/);
+    assert.match(panelApp, /Remover Acesso/);
+    assert.match(panelApp, /action:\s*'manage-player-spell'/);
+    assert.match(panelCss, /\.spells-modal-grid/);
+    assert.match(panelCss, /\.spell-admin-card\.is-learned/);
+    assert.match(serverSrc, /managePlayerSpellForAdmin/);
+    assert.match(clientSrc, /Events\.on\('viccs:admin:playerSpells'/);
+});
+
+test('1.64.1.0.0.6g Admin spell catalog preserves valid PNG icons on disk for all 39 spells', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const { buildAdminSpellCatalog } = require('../server/service');
+    const viccsSpellsCfg = JSON.parse(fs.readFileSync(path.join(__dirname, '../../viccs-spells/config/default.json'), 'utf8'));
+    const hmpSpells = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../data/hmp-spells.json'), 'utf8'));
+    const hmpCatalog = (hmpSpells.customSpells || []).map((s) => ({ name: s.name, lockId: s.lockId }));
+    const catalog = buildAdminSpellCatalog({
+        viccsCatalog: viccsSpellsCfg.catalog,
+        hmpCatalog,
+    });
+    const assetsRoot = path.join(__dirname, '../../');
+
+    assert.ok(catalog.length >= 39);
+    for (const s of viccsSpellsCfg.catalog) {
+        const entry = catalog.find((c) => c.id === s.id);
+        assert.ok(entry, `missing admin entry for ${s.id}`);
+        assert.ok(entry.icon && entry.icon.startsWith('fw://resources/viccs-ui/ui/assets/hl/spells/'), `missing icon in admin catalog for ${s.id}`);
+        const relPath = entry.icon.replace(/^fw:\/\/resources\//, '');
+        assert.ok(fs.existsSync(path.join(assetsRoot, relPath)), `missing icon asset on disk for ${s.id}: ${entry.icon}`);
+    }
+});
+
+test('1.64.1.0.0.6j Polyzone button in F4 is restricted strictly to super_admin and bootstrap', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const { resolveStaffAccess } = require('../server/service');
+    const cfg = require('../config/default.json');
+
+    const adminRes = resolveStaffAccess({
+        groups: [{ key: 'admin', grade: 1 }],
+        roleRules: cfg.access.roleRules,
+    });
+    assert.equal(adminRes.allowed, true);
+    assert.equal(adminRes.roleKey, 'admin');
+    assert.equal(adminRes.capabilities.includes('admin.zones.manage'), false);
+
+    const superRes = resolveStaffAccess({
+        groups: [{ key: 'super_admin', grade: 1 }],
+        roleRules: cfg.access.roleRules,
+    });
+    assert.equal(superRes.allowed, true);
+    assert.equal(superRes.roleKey, 'super_admin');
+    assert.equal(superRes.capabilities.includes('admin.zones.manage'), true);
+
+    const bootRes = resolveStaffAccess({ isHmpBootstrapped: true, roleRules: cfg.access.roleRules });
+    assert.equal(bootRes.capabilities.includes('admin.zones.manage'), true);
+
+    const panelHtml = fs.readFileSync(path.join(__dirname, '../ui/panel/index.html'), 'utf8');
+    const panelApp = fs.readFileSync(path.join(__dirname, '../ui/panel/app.js'), 'utf8');
+    const serverMain = fs.readFileSync(path.join(__dirname, '../server/main.js'), 'utf8');
+
+    assert.match(panelHtml, /id="card-polyzone-super"/);
+    assert.match(panelHtml, /id="btn-open-polyzone"/);
+    assert.match(panelApp, /action:\s*'open-polyzone'/);
+    assert.match(serverMain, /action === 'open-polyzone'/);
+});
+
+
+
+
 

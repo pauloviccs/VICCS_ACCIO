@@ -70,7 +70,7 @@ Remoção de um resource NÃO deve quebrar o servidor — apenas desabilitar a f
 
 ### 11. Empacotamento & Versionamento de Releases para a VPS (`.agent/vps/updates`)
 Sempre que uma nova compilação/entrega de servidor for concluída:
-- Crie a nova pasta cumulativa em `.agent/vps/updates/<versao>` seguindo a sequência alfabética atual (`1.62.1.0.0.5a` → `...` → `1.62.1.0.0.5z`, incrementando o sufixo numérico após `z`, ex.: `1.62.1.0.0.6a`).
+- Crie a nova pasta cumulativa em `.agent/vps/updates/<versao>` seguindo a sequência alfabética atual baseada na versão do ArcaneMP (`1.64.1.0.0.6a` → `1.64.1.0.0.6b` → ..., incrementando o sufixo numérico após `z`).
 - Copie para `.agent/vps/updates/<versao>/server/` os arquivos seguros necessários à VPS (`data/` públicos/`.example.json` + os resources ativos em `resources/`, excluindo `node_modules` e credenciais sensíveis como `hmp-mysql.json`, `hmp-webhooks.json`, `viccs-characters.json`).
 - Gere `server.zip` na pasta da versão (com raiz `server/` e `0` divergências de SHA-256) e o respectivo arquivo `INSTRUCOES_DEPLOY_VPS_<versao>.md` contendo o resumo das mudanças, contagens de verificação e instruções de extração na VPS.
 

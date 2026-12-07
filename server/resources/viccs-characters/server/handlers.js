@@ -11,7 +11,11 @@ const {
     buildCharacterSheetViewModel,
     buildCreatorPrefillFromApplication,
     planCreatorBackdropMove,
+    GEAR_SLOTS,
     planHouseRobePatch,
+    buildGearSnapshotFromState,
+    sanitizeLookGearWithSnapshot,
+    planGearRestorePatch,
 } = require('./service');
 const {
     normalizeApplicationStatus,
@@ -906,13 +910,14 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             }
         }
         const unaffiOutfit = starterWardrobe?.outfit || config.houseRobes?.unaffiliatedOutfitItemId || 'Outfit_003_Basic';
-        const unaffiBack = starterWardrobe ? (starterWardrobe.back || '') : '';
+        const unaffiBack = starterWardrobe ? (starterWardrobe.back || '') : String(config.houseRobes?.unaffiliatedBackItemId ?? '').trim();
         const plan = planHouseRobePatch({
             nativeRows,
             house: targetHouse,
             outfitItemId: isUnaffiliated ? unaffiOutfit : (config.houseRobes?.outfitItemId || 'Outfit_001_Basic'),
             unaffiliatedOutfitItemId: unaffiOutfit,
             backItemId: isUnaffiliated ? unaffiBack : (config.houseRobes?.backItemId || 'Back_001_Basic'),
+            unaffiliatedBackItemId: unaffiBack,
             force: Boolean(options.force),
             allowUnaffiliated: Boolean(options.allowUnaffiliated !== false && isUnaffiliated),
         });
@@ -958,6 +963,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                 robesHouse: plan.house,
                 robesApplied: true,
             });
+            await syncPlayerGearAndLookSnapshot(player, character);
 
             if (viccsCore.audit?.record && (plan.operations.length > 0 || options.force)) {
                 await viccsCore.audit.record({
@@ -973,6 +979,10 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                             : 'Sincronização automática de uniforme escolar'),
                     after: { house: plan.house, operations: plan.operations.length, preservedCustomGear: plan.preservedCustomGear },
                 });
+            }
+
+            if (isUnaffiliated && !unaffiBack && player?.gear?.unequip) {
+                await runGearUnequipSlot(player, 'Back');
             }
 
             events.emit('viccs:characters:robesUpdated', {
@@ -1008,6 +1018,10 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                 } catch (_) {}
             }
 
+            if (isUnaffiliated && !unaffiBack && player?.gear?.unequip) {
+                await runGearUnequipSlot(player, 'Back');
+            }
+
             events.emit('viccs:characters:robesUpdated', {
                 playerId: player.id,
                 characterId: character.id,
@@ -1033,7 +1047,274 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         }
     }
 
-    async function beginOnboardingAfterSpawn(session, character) {
+    const GEAR_SNAPSHOT_KEY = 'viccs:lastEquippedGear';
+    const HMP_LOOK_KEY = 'look';
+    const hydratedPlayers = new Set();
+    const restoringGearPlayers = new Set();
+    const gearSettleTimers = new Map();
+    const gearSaveTimers = new Map();
+
+    function clearGearSettleTimer(playerId) {
+        const timer = gearSettleTimers.get(playerId);
+        if (timer) {
+            if (Array.isArray(timer)) {
+                for (const t of timer) clearTimeout(t);
+            } else {
+                clearTimeout(timer);
+            }
+            gearSettleTimers.delete(playerId);
+        }
+        const saveTimer = gearSaveTimers.get(playerId);
+        if (saveTimer) {
+            clearTimeout(saveTimer);
+            gearSaveTimers.delete(playerId);
+        }
+    }
+
+    function readPlayerEquippedGear(player) {
+        const g = player?.gear;
+        if (!g || !('equipped' in g)) return null;
+        try {
+            const raw = typeof g.equipped === 'function' ? g.equipped() : g.equipped;
+            return raw && typeof raw === 'object' ? raw : null;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function readPlayerLiveLook(player) {
+        if (!player || typeof player.getLook !== 'function') return null;
+        try {
+            const look = player.getLook();
+            return look && typeof look === 'object' ? look : null;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    async function syncPlayerGearAndLookSnapshot(player, explicitCharacter = null, { force = false, allowAllEmpty = false } = {}) {
+        if (!player || creatorBackdropStates.has(player.id) || pendingCreatorClaims.has(player.id)) return false;
+        if (!force && restoringGearPlayers.has(player.id)) return false;
+        const character = explicitCharacter || (core.characters?.active ? core.characters.active(player) : null);
+        const charId = Number(character?.id || 0);
+        if (!charId || !core.metadata?.setCharacter) return false;
+
+        try {
+            const equipped = readPlayerEquippedGear(player);
+            const nativeRows = typeof player.inventory?.list === 'function' ? player.inventory.list() : [];
+            const snapshot = buildGearSnapshotFromState({ equipped, nativeRows });
+            const hasAnySlot = Object.values(snapshot.slots).some(Boolean);
+            if (hasAnySlot || (allowAllEmpty && snapshot.hasExplicitState)) {
+                await core.metadata.setCharacter(charId, GEAR_SNAPSHOT_KEY, snapshot);
+            }
+
+            const liveLook = readPlayerLiveLook(player);
+            if (liveLook && liveLook.presets && Array.isArray(liveLook.gear)) {
+                    const prevLook = core.metadata?.getCharacter ? await core.metadata.getCharacter(charId, HMP_LOOK_KEY) : null;
+                    const mergedPresets = { ...(liveLook.presets || {}) };
+                    const isHexOrHair = (v, allowHair = false) => {
+                        const s = typeof v === 'string' ? v.trim().toLowerCase() : '';
+                        if (allowHair && s === 'hair') return s;
+                        return /^#[0-9a-f]{6}$/.test(s) ? s : '';
+                    };
+                    if (prevLook?.presets && typeof prevLook.presets === 'object') {
+                        const prevHair = isHexOrHair(prevLook.presets.hairColour, false);
+                        const prevBrow = isHexOrHair(prevLook.presets.browColour, true);
+                        const prevEye = isHexOrHair(prevLook.presets.eyeColour, false);
+                        if (prevHair && !isHexOrHair(mergedPresets.hairColour, false)) mergedPresets.hairColour = prevHair;
+                        if (prevBrow && !isHexOrHair(mergedPresets.browColour, true)) mergedPresets.browColour = prevBrow;
+                        if (prevEye && !isHexOrHair(mergedPresets.eyeColour, false)) mergedPresets.eyeColour = prevEye;
+                    }
+                    const prevBeard = isHexOrHair(prevLook?.facialHairColor, true);
+                    const rawMergedLook = {
+                        ...liveLook,
+                        presets: mergedPresets,
+                        ...(prevBeard && !isHexOrHair(liveLook.facialHairColor, true) ? { facialHairColor: prevBeard } : {}),
+                        ...(prevLook?.pronoun ? { pronoun: prevLook.pronoun } : {}),
+                    };
+                    const lookSanitized = snapshot.hasExplicitState
+                        ? sanitizeLookGearWithSnapshot(rawMergedLook, snapshot.slots)
+                        : { look: rawMergedLook };
+                    await core.metadata.setCharacter(charId, HMP_LOOK_KEY, lookSanitized.look);
+            }
+            return true;
+        } catch (err) {
+            logger.warn?.(`Falha ao salvar snapshot de vestimentas (char #${charId}): ${err instanceof Error ? err.message : String(err)}`);
+            return false;
+        }
+    }
+
+    async function applyGearDiffSafely(player, diff) {
+        const entries = Object.entries(diff || {});
+        if (!entries.length || !player?.gear) return false;
+        const okApply = await runGearApplySlots(player, diff);
+        if (okApply) return true;
+        let touched = false;
+        for (const [slotName, target] of entries) {
+            try {
+                if (target) {
+                    const targetId = typeof target === 'string' ? target : target.itemId;
+                    const targetVar = typeof target === 'object' ? (target.variation || null) : null;
+                    await runGearEquip(player, targetId, targetVar);
+                    touched = true;
+                } else {
+                    await runGearUnequipSlot(player, slotName);
+                    touched = true;
+                }
+            } catch (_) {}
+        }
+        return touched;
+    }
+
+    async function restoreSavedCharacterGearOnSpawn(player, character) {
+        const charId = Number(character?.id || 0);
+        if (!player || !charId) return { hasSavedGear: false, restored: false };
+
+        let savedSnapshot = null;
+        try {
+            if (core.metadata?.getCharacter) {
+                const rawSnap = await core.metadata.getCharacter(charId, GEAR_SNAPSHOT_KEY);
+                if (rawSnap && typeof rawSnap === 'object') savedSnapshot = rawSnap;
+            }
+        } catch (_) {
+            savedSnapshot = null;
+        }
+
+        const nativeRows = typeof player.inventory?.list === 'function' ? player.inventory.list() : [];
+        if (!savedSnapshot?.slots) {
+            let starter = null;
+            try {
+                if (core.metadata?.getCharacter) {
+                    const rawStarter = await core.metadata.getCharacter(charId, 'viccs:starterWardrobe');
+                    if (rawStarter && typeof rawStarter === 'object') starter = rawStarter;
+                }
+            } catch (_) {
+                starter = null;
+            }
+            if (starter?.outfit) {
+                savedSnapshot = {
+                    version: 1,
+                    slots: {
+                        Outfit: starter.outfit || null,
+                        Back: starter.back || null,
+                        Head: starter.head || null,
+                        Neck: starter.neck || null,
+                        Hand: starter.hand || null,
+                        Face: starter.face || null,
+                    },
+                    variations: {},
+                    hoodUp: Boolean(starter.back && starter.hoodUp),
+                };
+            } else {
+                const derived = buildGearSnapshotFromState({ equipped: null, nativeRows });
+                if (Object.values(derived.slots).some(Boolean)) {
+                    savedSnapshot = derived;
+                }
+            }
+        }
+
+        const currentEquipped = readPlayerEquippedGear(player);
+        const currentLook = readPlayerLiveLook(player);
+        if (savedSnapshot?.slots && Array.isArray(nativeRows) && nativeRows.length > 0) {
+            const ownedSet = new Set(nativeRows.map((r) => String(r?.itemId || '').trim()).filter(Boolean));
+            const sanitizedSlots = { ...savedSnapshot.slots };
+            let sanitized = false;
+            for (const slotName of GEAR_SLOTS) {
+                const val = sanitizedSlots[slotName] ? String(sanitizedSlots[slotName]).trim() : null;
+                if (val && !ownedSet.has(val)) {
+                    sanitizedSlots[slotName] = null;
+                    sanitized = true;
+                }
+            }
+            if (sanitized) {
+                savedSnapshot = { ...savedSnapshot, slots: sanitizedSlots };
+            }
+        }
+        const plan = planGearRestorePatch({ savedSnapshot, currentEquipped, nativeRows, currentLook });
+        if (!plan.hasSavedGear) return { hasSavedGear: false, restored: false };
+
+        restoringGearPlayers.add(player.id);
+        let appliedNow = false;
+        if (plan.shouldApply && player.gear) {
+            appliedNow = await applyGearDiffSafely(player, plan.diff);
+        }
+
+        if (!savedSnapshot?.slots?.Back && player?.gear?.unequip) {
+            const unequippedBack = await runGearUnequipSlot(player, 'Back');
+            if (unequippedBack) appliedNow = true;
+        }
+
+        // Garante que HMP_LOOK_KEY (hmp-characters:look) nao mantenha entradas fantasma Back_*/Outfit_* em relogs futuros
+        if (core.metadata?.getCharacter && core.metadata?.setCharacter) {
+            try {
+                const storedLook = await core.metadata.getCharacter(charId, HMP_LOOK_KEY);
+                const cleanedStored = sanitizeLookGearWithSnapshot(storedLook, savedSnapshot.slots);
+                if (cleanedStored.changed) {
+                    await core.metadata.setCharacter(charId, HMP_LOOK_KEY, cleanedStored.look);
+                }
+            } catch (_) {}
+        }
+
+        // Revalidacao em ondas apos WorldReady / CcdWire / Inventory revision 3-4 para evitar reequipamento tardio do Sobretudo
+        clearGearSettleTimer(player.id);
+        const timers = [];
+        const checkpoints = [1200, 3200, 6500];
+        checkpoints.forEach((delayMs, idx) => {
+            const t = setTimeout(() => {
+                void (async () => {
+                    try {
+                        if (!isPlayerConnected(player)) return;
+                        const activeNow = core.characters?.active ? core.characters.active(player) : null;
+                        if (Number(activeNow?.id || 0) !== charId) return;
+                        const liveEq = readPlayerEquippedGear(player);
+                        const liveRows = typeof player.inventory?.list === 'function' ? player.inventory.list() : [];
+                        const liveLook = readPlayerLiveLook(player);
+                        const latePlan = planGearRestorePatch({
+                            savedSnapshot,
+                            currentEquipped: liveEq,
+                            nativeRows: liveRows,
+                            currentLook: liveLook,
+                        });
+                        if (latePlan.shouldApply && player.gear) {
+                            await applyGearDiffSafely(player, latePlan.diff);
+                            if (!savedSnapshot?.slots?.Back) {
+                                await runGearUnequipSlot(player, 'Back');
+                            }
+                            if (latePlan.hoodUp && typeof player.gear?.setHood === 'function') {
+                                try { player.gear.setHood(true); } catch (_) {}
+                            }
+                            const invApi = getOptApi('hmp-inventory');
+                            await invApi?.native?.save?.(player, character).catch?.(() => {});
+                        }
+                        if (idx === checkpoints.length - 1) {
+                            restoringGearPlayers.delete(player.id);
+                            await syncPlayerGearAndLookSnapshot(player, character, { force: true });
+                        }
+                    } catch (_) {
+                        if (idx === checkpoints.length - 1) restoringGearPlayers.delete(player.id);
+                    }
+                })();
+            }, delayMs);
+            if (typeof t?.unref === 'function') t.unref();
+            timers.push(t);
+        });
+        gearSettleTimers.set(player.id, timers);
+
+        if (appliedNow || plan.shouldApply) {
+            if (plan.hoodUp && typeof player.gear?.setHood === 'function') {
+                try { player.gear.setHood(true); } catch (_) {}
+            }
+            try {
+                const invApi = getOptApi('hmp-inventory');
+                await invApi?.native?.save?.(player, character);
+            } catch (_) {}
+        }
+
+        void syncPlayerGearAndLookSnapshot(player, character, { force: true });
+        return { hasSavedGear: true, restored: Boolean(appliedNow || plan.shouldApply) };
+    }
+
+    async function beginOnboardingAfterSpawn(session, character, options = {}) {
         if (!session?.player || !character) return;
         const player = session.player;
 
@@ -1051,12 +1332,15 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
 
         const ensured = await ensureCharacterData(session, character);
         if (ensured?.deleted) return;
+        const gearRestore = await restoreSavedCharacterGearOnSpawn(player, character);
+        hydratedPlayers.add(player.id);
         const membership = houses?.membership?.get ? await houses.membership.get(player) : null;
         const activeHouse = membership?.house || ensured?.profile?.house || null;
         const desiredRobesState = activeHouse || (config.houseRobes?.applyUnaffiliatedOnJoin !== false ? 'unaffiliated' : null);
 
         if (
             desiredRobesState
+            && !gearRestore.hasSavedGear
             && config.houseRobes?.restoreOnCharacterLoaded !== false
             && (!ensured?.profile?.robes_applied || ensured?.profile?.robes_house !== desiredRobesState)
         ) {
@@ -1065,6 +1349,8 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                 silent: true,
                 allowUnaffiliated: true,
             });
+        } else if (!gearRestore.hasSavedGear) {
+            void syncPlayerGearAndLookSnapshot(player, character);
         }
 
         const savedIngameStyle = String(ensured?.wand?.ingame_style_id || '').trim();
@@ -1077,12 +1363,14 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
 
         let deferSortingForQuests = false;
         let travellingToLondon = false;
+        const spawnLoc = options?.spawnLocation || null;
+        const isRestoredLastLocation = Boolean(spawnLoc && (spawnLoc.key === 'last' || spawnLoc.kind === 'last'));
         try {
             const questsApi = viccsCore.ecosystem?.getApi ? viccsCore.ecosystem.getApi('viccs-quests') : null;
             if (questsApi?.quests?.shouldDeferSorting) {
                 deferSortingForQuests = await questsApi.quests.shouldDeferSorting(character.id);
             }
-            if (deferSortingForQuests && !activeHouse && !ensured?.profile?.intro_completed) {
+            if (!isRestoredLastLocation && deferSortingForQuests && !activeHouse && !ensured?.profile?.intro_completed) {
                 const journeyCompleted = questsApi?.quests?.isJourneyCompleted
                     ? await questsApi.quests.isJourneyCompleted(character.id)
                     : false;
@@ -1383,7 +1671,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             const finish = (err) => {
                 if (settled) return;
                 settled = true;
-                if (err) {
+                if (err && !/GEAR_SLOT_EMPTY|Nothing is equipped/i.test(String(err?.message || err))) {
                     logger.warn?.(`[viccs-characters] gear.apply falhou para #${player.id}: ${err?.message || err}`);
                 }
                 resolve(!err);
@@ -1395,6 +1683,26 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                 }
             } catch (e) {
                 finish(e || new Error('gear_apply_failed'));
+            }
+        });
+    }
+
+    function runGearUnequipSlot(player, slotName) {
+        if (!player?.gear || typeof player.gear.unequip !== 'function') return Promise.resolve(false);
+        return new Promise((resolve) => {
+            let settled = false;
+            const finish = (err) => {
+                if (settled) return;
+                settled = true;
+                resolve(!err);
+            };
+            try {
+                const ret = player.gear.unequip(slotName, finish);
+                if (ret && typeof ret.then === 'function') {
+                    ret.then(() => finish(null), (e) => finish(e));
+                }
+            } catch (_) {
+                finish(new Error('gear_unequip_failed'));
             }
         });
     }
@@ -1562,26 +1870,11 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         }
 
         const refreshedRows = typeof player.inventory?.list === 'function' ? player.inventory.list() : [];
-        const equippedNow = player.gear && 'equipped' in player.gear && player.gear.equipped && typeof player.gear.equipped === 'object'
-            ? player.gear.equipped
-            : null;
+        const equippedNow = readPlayerEquippedGear(player);
         const applyMap = buildCreatorGearApplyDiff(slotEntries, equippedNow, refreshedRows);
         if (Object.keys(applyMap).length === 0) return;
 
-        const applied = await runGearApplySlots(player, applyMap);
-        if (!applied && player.gear) {
-            for (const [slotName, target] of Object.entries(applyMap)) {
-                try {
-                    if (target && typeof player.gear.equip === 'function') {
-                        const targetId = typeof target === 'string' ? target : target.itemId;
-                        const targetVar = typeof target === 'object' ? (target.variation || null) : null;
-                        await runGearEquip(player, targetId, targetVar);
-                    } else if (!target && typeof player.gear.unequip === 'function') {
-                        player.gear.unequip(slotName);
-                    }
-                } catch (_) {}
-            }
-        }
+        await applyGearDiffSafely(player, applyMap);
     }
 
     function applyCreatorWardrobeCosmetics(player, rawSelection = null) {
@@ -1739,9 +2032,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             } else {
                 void (async () => {
                     await runInventoryReplace(player, []);
-                    const equippedNow = player.gear && 'equipped' in player.gear && player.gear.equipped && typeof player.gear.equipped === 'object'
-                        ? player.gear.equipped
-                        : null;
+                    const equippedNow = readPlayerEquippedGear(player);
                     const clearMap = {};
                     for (const slotName of ['Outfit', 'Back', 'Neck', 'Head', 'Hand', 'Face']) {
                         if (!equippedNow || readEquippedSlotItemId(equippedNow, slotName)) {
@@ -1749,7 +2040,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                         }
                     }
                     if (Object.keys(clearMap).length > 0) {
-                        await runGearApplySlots(player, clearMap);
+                        await applyGearDiffSafely(player, clearMap);
                     }
                 })();
             }
@@ -1926,8 +2217,24 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             const character = payload?.character;
             if (!session?.player || !character) return;
 
-            beginOnboardingAfterSpawn(session, character).catch((error) => {
+            beginOnboardingAfterSpawn(session, character, {
+                spawnLocation: payload?.location || null,
+            }).catch((error) => {
                 logger.error(`Falha no onboarding pós-spawn #${character.id}: ${error instanceof Error ? error.message : String(error)}`);
+            });
+        });
+
+        events.on('hmp:spawn:failed', (payload) => {
+            const session = payload?.session;
+            const character = payload?.character;
+            if (!session?.player || !character || !isPlayerConnected(session.player)) return;
+            if (hydratedPlayers.has(session.player.id)) return;
+
+            beginOnboardingAfterSpawn(session, character, {
+                spawnLocation: payload?.location || null,
+                spawnFailed: true,
+            }).catch((error) => {
+                logger.error(`Falha no onboarding de recuperação #${character.id}: ${error instanceof Error ? error.message : String(error)}`);
             });
         });
 
@@ -2153,8 +2460,65 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             void syncApplicationStatusesAndWebhooks({ source: 'serverTick' });
         });
 
+        events.on('hmp:character:unloading', (payload) => {
+            const p = payload?.session?.player;
+            const ch = payload?.character;
+            if (p) {
+                restoringGearPlayers.delete(p.id);
+                clearGearSettleTimer(p.id);
+            }
+            if (p && ch && hydratedPlayers.has(p.id)) {
+                void syncPlayerGearAndLookSnapshot(p, ch, { force: true });
+            }
+            if (p) hydratedPlayers.delete(p.id);
+        });
+
+        const scheduleLiveGearPersist = (player) => {
+            if (!player || !hydratedPlayers.has(player.id) || restoringGearPlayers.has(player.id)) return;
+            const prev = gearSaveTimers.get(player.id);
+            if (prev) clearTimeout(prev);
+            const timer = setTimeout(() => {
+                gearSaveTimers.delete(player.id);
+                if (!isPlayerConnected(player) || restoringGearPlayers.has(player.id)) return;
+                void (async () => {
+                    await syncPlayerGearAndLookSnapshot(player, null, { allowAllEmpty: true });
+                    const ch = core.characters?.active ? core.characters.active(player) : null;
+                    if (ch) {
+                        const invApi = getOptApi('hmp-inventory');
+                        await invApi?.native?.save?.(player, ch).catch?.(() => {});
+                    }
+                })();
+            }, 180);
+            if (typeof timer?.unref === 'function') timer.unref();
+            gearSaveTimers.set(player.id, timer);
+        };
+
+        events.on('playerGearChanged', (player) => {
+            scheduleLiveGearPersist(player);
+        });
+
+        events.on('playerInventoryUpdated', (player) => {
+            scheduleLiveGearPersist(player);
+        });
+
+        events.on('playerInventoryChanged', (player) => {
+            scheduleLiveGearPersist(player);
+        });
+
+        events.on('playerAppearanceChanged', (player) => {
+            if (player && hydratedPlayers.has(player.id) && !restoringGearPlayers.has(player.id)) {
+                void syncPlayerGearAndLookSnapshot(player);
+            }
+        });
+
         events.on('playerDisconnect', (player) => {
             if (player) {
+                restoringGearPlayers.delete(player.id);
+                clearGearSettleTimer(player.id);
+                if (hydratedPlayers.has(player.id)) {
+                    void syncPlayerGearAndLookSnapshot(player, null, { force: true });
+                }
+                hydratedPlayers.delete(player.id);
                 pendingIntroTriggers.delete(player.id);
                 pendingCreatorClaims.delete(player.id);
                 exitCreatorBackdrop(player, { restorePosition: false });
@@ -2372,6 +2736,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
     return {
         ensureCharacterData,
         applyHouseRobesForPlayer,
+        syncPlayerGearAndLookSnapshot,
         openSheetForPlayer,
         openLinkModal,
         isCreationCodeRequired,

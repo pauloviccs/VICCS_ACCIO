@@ -18,6 +18,9 @@
   "hud": {
     "pollIntervalMs": 180,
     "minimapPollMs": 1800,
+    "minimapSpellSuppressMs": 2800,
+    "useNativeMinimap": false,
+    "minimapStyle": "illustrated",
     "minimapCaptureSpanCm": 5500,
     "minimapCaptureHeightCm": 1600,
     "nativeGroupsToHide": [
@@ -75,5 +78,53 @@
     "bookOpen": "open",
     "bookClose": "close",
     "denied": "close"
+  },
+  "logout": {
+    "enabled": true,
+    "countdownSeconds": 10,
+    "closeGameOnComplete": true,
+    "moveCancelDistanceCm": 35,
+    "fadeOutMs": 650,
+    "hudFadeInMs": 700,
+    "standUpHoldMs": 2200,
+    "vfxSpawnAsset": "/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE",
+    "vfxAuraAsset": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies",
+    "vfxFinishAsset": "/Game/VFX/Particles/Magic/Apparition/P_Disapparate.P_Disapparate",
+    "sfxStart": "UI_Menu_Open",
+    "sfxTick": "UI_Menu_Select",
+    "sfxCancel": "UI_Menu_Close",
+    "sfxComplete": "COM_38_Chest_Appearing_Stinger",
+    "sfxWake": "fgb_magic_item_pickup_Play",
+    "sitMaleEnterClip": "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_RelaxOnFloor_Enter_ANM.HUM_STN_SIT_RelaxOnFloor_Enter_ANM",
+    "sitMaleLoopClip": "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_RelaxOnFloor_Loop_ANM.HUM_STN_SIT_RelaxOnFloor_Loop_ANM",
+    "sitMaleExitClip": "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_RelaxOnFloor_Exit_ANM.HUM_STN_SIT_RelaxOnFloor_Exit_ANM",
+    "sitFemaleEnterClip": "/Game/Animation/Human/Stations/Sitting/HUF_STN_SIT_RelaxOnFloor_Enter_ANM.HUF_STN_SIT_RelaxOnFloor_Enter_ANM",
+    "sitFemaleLoopClip": "/Game/Animation/Human/Stations/Sitting/HUF_STN_SIT_RelaxOnFloor_Loop_ANM.HUF_STN_SIT_RelaxOnFloor_Loop_ANM",
+    "sitFemaleExitClip": "/Game/Animation/Human/Stations/Sitting/HUF_STN_SIT_RelaxOnFloor_Exit_ANM.HUF_STN_SIT_RelaxOnFloor_Exit_ANM",
+    "sitFallbackClip": "/Game/Animation/Human/Hu_Sit_RelaxOnFloor_ForFloo_anm.Hu_Sit_RelaxOnFloor_ForFloo_anm",
+    "standFallbackAbility": "/Game/Pawn/Student/Abilities/Reactions/ABL_Getup.ABL_Getup"
+  },
+  "voice": {
+    "enabled": true,
+    "pushToTalkKey": "v",
+    "cycleTierKey": "f3",
+    "muteToggleKey": "f8",
+    "transmitMode": "pushToTalk",
+    "releaseDelayMs": 180,
+    "noiseSuppression": true,
+    "defaultVolume": 1,
+    "defaultTier": 1,
+    "muteWhileDead": true,
+    "showNametagIndicator": true,
+    "rangesCm": {
+      "whisper": 600,
+      "normal": 2500,
+      "shout": 6000
+    },
+    "tiers": {
+      "0": { "id": "whisper", "label": "Sussurro", "shortLabel": "Sussurro" },
+      "1": { "id": "normal", "label": "Voz Normal", "shortLabel": "Normal" },
+      "2": { "id": "shout", "label": "Gritar", "shortLabel": "Grito" }
+    }
   }
 }

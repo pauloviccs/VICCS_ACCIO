@@ -90,7 +90,7 @@ const DEFAULT_QUEST_MEDIA_CONFIG = Object.freeze({
         wandAcquireVfx: '/Game/VFX/Particles/Magic/Lumos/VFX_NS_Lumos_LensFlare_Muzzle.VFX_NS_Lumos_LensFlare_Muzzle',
         wandSparkleVfx: '/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies',
         questCompleteVfx: '/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE',
-        questBannerVfx: '/Game/VFX/Niagara/AmbientFX/VFX_NS_DustMotes_Local.VFX_NS_DustMotes_Local',
+        questBannerVfx: '/Game/VFX/Niagara/AmbientFX/Dust/VFX_NS_DustMotes_Local.VFX_NS_DustMotes_Local',
     },
 });
 
@@ -514,7 +514,7 @@ async function handlePortkeyUse(player) {
                 tone: 'success',
                 duration: 7500,
             });
-            if (isFirstHogsmeadeArrival) {
+            if (isFirstArrival) {
                 emitQuestAudio(player, 'questCompleted');
                 emitQuestVfx(player, 'questCompleteVfx', 3200);
                 emitQuestVfx(player, 'wandSparkleVfx', 3500);
@@ -644,7 +644,7 @@ function registerDiagonShopsAndMarkers() {
                         areaId: shop.areaId,
                         virtualWorld: 0,
                         label: shop.label,
-                        icon: 'shop',
+                        icon: 'UI_T_MiniMap_Waypoint',
                         showOnHud: true,
                         showDistance: true,
                         ttl: 0,
@@ -721,7 +721,7 @@ function registerDiagonShopsAndMarkers() {
                     areaId: counter.areaId,
                     virtualWorld: Number(counter.virtualWorld ?? 0),
                     label: counter.label || 'Gringotts — Bolsa de Estudante',
-                    icon: 'bank',
+                    icon: 'UI_T_MiniMap_Waypoint',
                     showOnHud: true,
                     showDistance: true,
                     ttl: 0,

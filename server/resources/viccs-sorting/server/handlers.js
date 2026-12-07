@@ -587,7 +587,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, confi
 
         events.on('viccs:characters:onboardingReady', async (payload) => {
             if (
-                config.featureToggles?.autoStartOnOnboarding === false
+                config.featureToggles?.autoStartOnOnboarding !== true
                 || payload?.house
                 || payload?.introCompleted
                 || payload?.deferSortingForQuests

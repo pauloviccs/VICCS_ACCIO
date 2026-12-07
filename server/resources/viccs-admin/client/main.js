@@ -525,6 +525,7 @@ function closePanel(notifyServer = false) {
     stopCoordsLoop();
     pendingPanelData = null;
     if (panelView >= 0) {
+        try { Web.focusView(panelView, false); } catch (_) {}
         if (panelReady) Web.emit(panelView, 'viccs:admin:close', {});
         Web.hideView(panelView);
     }
@@ -615,6 +616,12 @@ Events.on('viccs:admin:waypoint', (raw) => {
 Events.on('viccs:admin:inspect', (raw) => {
     if (panelOpen && panelView >= 0 && panelReady) {
         Web.emit(panelView, 'viccs:admin:inspect', parseJsonSafe(raw, {}));
+    }
+});
+
+Events.on('viccs:admin:playerSpells', (raw) => {
+    if (panelOpen && panelView >= 0 && panelReady) {
+        Web.emit(panelView, 'viccs:admin:playerSpells', parseJsonSafe(raw, {}));
     }
 });
 

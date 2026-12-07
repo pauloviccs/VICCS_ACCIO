@@ -143,10 +143,6 @@ function triggerPageAction(actionItem) {
         renderActivePage();
         return;
     }
-    if (actionItem.action === 'open-native-settings') {
-        send('action', { action: 'open-native-settings' });
-        return;
-    }
     if (actionItem.serviceTarget) {
         send('action', {
             action: 'open-service',
@@ -603,9 +599,6 @@ function closeBook(notifyClient = true) {
 }
 
 document.getElementById('btn-book-close')?.addEventListener('click', () => closeBook(true));
-document.getElementById('btn-native-settings')?.addEventListener('click', () => {
-    send('action', { action: 'open-native-settings' });
-});
 document.getElementById('btn-quick-inventory')?.addEventListener('click', () => {
     triggerPageAction({ serviceTarget: 'inventory' });
 });
@@ -617,11 +610,6 @@ document.getElementById('btn-quick-emotes')?.addEventListener('click', () => {
 });
 
 window.addEventListener('keydown', (event) => {
-    if (event.key === 'F10') {
-        event.preventDefault();
-        send('action', { action: 'open-native-settings' });
-        return;
-    }
     if (!isOpen) return;
     if (event.key === 'Escape') {
         event.preventDefault();

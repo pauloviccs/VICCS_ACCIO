@@ -226,17 +226,13 @@ export async function updateApplicationStatus(
 
 export async function getTotalApplicationsCount(): Promise<number> {
   try {
-    const { count, error } = await supabase
-      .from('character_applications')
-      .select('*', { count: 'exact', head: true })
-      .neq('status', 'deleted')
-      .is('deleted_at', null);
+    const { data, error } = await supabase.rpc('get_total_applications_count');
 
     if (error) {
       console.warn('Falha na consulta de contagem:', error.message);
       return 0;
     }
-    return count ?? 0;
+    return Number(data ?? 0);
   } catch (err) {
     console.error('Falha de rede ao consultar contagem:', err);
     return 0;

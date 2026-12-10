@@ -57,7 +57,10 @@ export const Hero: React.FC<HeroProps> = ({
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReducedMotion) return;
+    const isCoarsePointer =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(pointer: coarse)').matches;
+    if (prefersReducedMotion || isCoarsePointer) return;
 
     let targetX = 0;
     let targetY = 0;
@@ -174,19 +177,19 @@ export const Hero: React.FC<HeroProps> = ({
       <div className="castle-light" aria-hidden="true" />
 
       <div className="relative z-10 flex flex-1 flex-col">
-        <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-6 pt-28 sm:pt-32 pb-10">
+        <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 sm:px-6 pt-[calc(7.5rem+env(safe-area-inset-top,0px))] sm:pt-36 lg:pt-32 pb-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:pb-12">
 
           {/* Bloco Principal Central */}
           <div className="mx-auto max-w-3xl text-center my-auto pb-8">
             <button
               type="button"
               onClick={onOpenLetter}
-              className="inline-flex items-center gap-2 px-4 py-1.5 bg-[#0a0f19]/85 hover:bg-[#0d1422] border border-[var(--house-border)] text-xs text-[#ece7da] mb-5 shadow-lg transition cursor-pointer backdrop-blur-md"
+              className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 max-w-full px-3.5 sm:px-4 py-1.5 bg-[#0a0f19]/85 hover:bg-[#0d1422] border border-[var(--house-border)] text-xs text-[#ece7da] mb-5 shadow-lg transition cursor-pointer backdrop-blur-md"
             >
-              <Sparkles className="w-3.5 h-3.5 text-[var(--house-accent)]" />
-              <span className="eyebrow text-[10px]">Carta Oficial de Convocação</span>
-              <span className="text-[#8b93a1]">·</span>
-              <span className="text-[#b6bbc5]">Abrir Carta</span>
+              <Sparkles className="w-3.5 h-3.5 text-[var(--house-accent)] shrink-0" />
+              <span className="eyebrow text-[9.5px] sm:text-[10px]">Carta Oficial de Convocação</span>
+              <span className="text-[#8b93a1] max-[400px]:hidden" aria-hidden="true">·</span>
+              <span className="text-[#b6bbc5] whitespace-nowrap">Abrir Carta</span>
             </button>
 
             <h1 className="hero-title">

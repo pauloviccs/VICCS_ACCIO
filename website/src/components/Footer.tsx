@@ -65,7 +65,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenLetter, onOpenForm }) => {
 
       {/* Rodapé Editorial de 12 Colunas (ArcaneMP) */}
       <div className="border-t border-[#c9b07a]/15 bg-[#090e17]">
-        <div className="mx-auto max-w-7xl px-6 py-16">
+        <div className="mx-auto max-w-7xl px-5 sm:px-6 pt-14 sm:pt-16 pb-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:pb-16">
           <div className="grid grid-cols-2 gap-x-8 gap-y-12 md:grid-cols-12">
 
             <div className="col-span-2 md:col-span-5">

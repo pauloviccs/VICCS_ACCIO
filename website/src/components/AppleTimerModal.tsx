@@ -51,13 +51,15 @@ const WheelColumn: React.FC<WheelColumnProps> = ({
     }
   };
 
-  const handleMouseDown = (e: React.MouseEvent) => {
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     isDragging.current = true;
     startY.current = e.clientY;
     startVal.current = value;
+    lastSoundVal.current = value;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
   };
 
-  const handleMouseMove = (e: React.MouseEvent) => {
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!isDragging.current) return;
     const deltaY = startY.current - e.clientY;
     const itemsScrolled = Math.round(deltaY / ITEM_HEIGHT);
@@ -73,8 +75,9 @@ const WheelColumn: React.FC<WheelColumnProps> = ({
     }
   };
 
-  const handleMouseUp = () => {
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     isDragging.current = false;
+    e.currentTarget.releasePointerCapture?.(e.pointerId);
   };
 
   const visibleItems = [-2, -1, 0, 1, 2].map((offset) => {
@@ -98,11 +101,11 @@ const WheelColumn: React.FC<WheelColumnProps> = ({
       <div
         ref={containerRef}
         onWheel={handleWheel}
-        onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
-        onMouseLeave={handleMouseUp}
-        className="relative w-full h-[135px] sm:h-[155px] flex items-center justify-center cursor-grab active:cursor-grabbing overflow-hidden rounded-xl sm:rounded-2xl bg-[#0D0202] border border-[#B83A0C]/30 shadow-inner"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        className="relative w-full h-[135px] sm:h-[155px] flex items-center justify-center cursor-grab active:cursor-grabbing overflow-hidden rounded-xl sm:rounded-2xl bg-[#0D0202] border border-[#B83A0C]/30 shadow-inner touch-none"
         style={{ perspective: '500px' }}
       >
         {/* Lente Central Apple com Vidro Fosco */}

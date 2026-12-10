@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { DiscordUser, HouseId } from '../types';
 import {
   LogIn,
@@ -59,6 +59,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [isMuted, setIsMuted] = useState(soundManager.isMuted());
   const [isHouseDropdownOpen, setIsHouseDropdownOpen] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const mobileMenuRef = useRef<HTMLDetailsElement>(null);
+  const houseDropdownRef = useRef<HTMLDivElement>(null);
 
   const userAvatarUrl = user ? resolveDiscordAvatarUrl(user.id, user.avatar) : null;
 
@@ -72,6 +74,32 @@ export const Navbar: React.FC<NavbarProps> = ({
     });
     return unsubscribe;
   }, []);
+
+  useEffect(() => {
+    if (!isHouseDropdownOpen) return;
+    const handleOutsideClick = (event: MouseEvent | TouchEvent) => {
+      if (houseDropdownRef.current && !houseDropdownRef.current.contains(event.target as Node)) {
+        setIsHouseDropdownOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsHouseDropdownOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('touchstart', handleOutsideClick, { passive: true });
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('touchstart', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [isHouseDropdownOpen]);
+
+  const closeMobileMenu = () => {
+    if (mobileMenuRef.current) {
+      mobileMenuRef.current.open = false;
+    }
+  };
 
   const handleToggleSound = () => {
     soundManager.toggleMute();
@@ -88,6 +116,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const currentTheme = HOUSE_THEME_INFO[activeHouseTheme] || HOUSE_THEME_INFO.gryffindor;
 
   const scrollToSection = (id: string) => {
+    closeMobileMenu();
     const el = document.getElementById(id);
     if (el) {
       el.scrollIntoView({ behavior: 'smooth' });
@@ -96,21 +125,22 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <nav aria-label="Navegação principal" className="site-nav">
-      <div className="relative flex h-16 sm:h-18 items-center justify-between gap-1.5 sm:gap-3 px-2.5 sm:px-5 xl:h-20 xl:px-7">
+      <div className="relative flex h-14 sm:h-18 items-center justify-between gap-2 sm:gap-3 px-3 sm:px-5 xl:h-20 xl:px-7">
 
         {/* Brand Tipográfico (Sem Isotipo no Header) */}
         <a
           href="#top"
           onClick={(e) => {
             e.preventDefault();
+            closeMobileMenu();
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
-          className="flex shrink-0 items-center text-white"
+          className="flex min-w-0 shrink items-center text-white"
           aria-label="Início ACCIO Roleplay"
         >
-          <span className="nav-brand-name">
+          <span className="nav-brand-name truncate">
             ACCIO RP
-            <small className="max-xl:hidden">A magia é melhor junta</small>
+            <small className="hidden xl:block">A magia é melhor junta</small>
           </span>
         </a>
 
@@ -166,12 +196,14 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
 
           {/* Seletor de Casa Dinâmico */}
-          <div className="relative">
+          <div className="relative" ref={houseDropdownRef}>
             <button
               type="button"
               onClick={() => setIsHouseDropdownOpen(!isHouseDropdownOpen)}
-              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-[#0d1422] border border-[var(--house-border)] text-xs text-[#ece7da] hover:border-[var(--house-accent)] transition cursor-pointer"
+              className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 bg-[#0d1422] border border-[var(--house-border)] text-xs text-[#ece7da] hover:border-[var(--house-accent)] transition cursor-pointer"
               title="Trocar o tema da Casa de Hogwarts"
+              aria-expanded={isHouseDropdownOpen}
+              aria-label={`Tema atual: ${currentTheme.name}. Trocar casa`}
             >
               <img
                 src={currentTheme.emblemImg}
@@ -222,7 +254,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={handleToggleSound}
-            className={`flex items-center gap-1 px-2.5 py-1.5 border text-xs transition cursor-pointer ${
+            className={`flex items-center gap-1 px-2 sm:px-2.5 py-1.5 border text-xs transition cursor-pointer ${
               isMuted
                 ? 'bg-[#0d1422] border-[#b5675e]/50 text-[#b5675e] hover:bg-[#b5675e]/15'
                 : 'bg-[#0d1422] border-[#6e9e81]/50 text-[#7fd29a] hover:bg-[#6e9e81]/15'
@@ -237,7 +269,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
 
           {user ? (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               {hasApplication ? (
                 <>
                   <button
@@ -324,10 +356,11 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 type="button"
                 onClick={onLogin}
-                className="btn-primary btn-sm shrink-0"
+                className="btn-primary btn-sm shrink-0 max-sm:!px-3.5 max-sm:!min-h-[2.15rem]"
+                aria-label="Entrar com Discord"
               >
-                <LogIn className="w-4 h-4" />
-                <span className="max-sm:hidden">Entrar</span>
+                <LogIn className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <span className="max-[359px]:hidden">Entrar</span>
               </button>
             </div>
           )}
@@ -335,7 +368,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       </div>
 
       {/* Menu Mobile Estilo ArcaneMP */}
-      <details className="mobile-menu relative lg:hidden">
+      <details ref={mobileMenuRef} className="mobile-menu relative lg:hidden">
         <summary>
           <span>Explorar o Portal</span>
           <span className="menu-toggle grid size-6 place-items-center transition-[rotate]">
@@ -351,21 +384,67 @@ export const Navbar: React.FC<NavbarProps> = ({
             <span>Sistemas</span>
             <ArrowUpRight className="w-4 h-4 text-[var(--house-accent)]" />
           </button>
-          <button type="button" onClick={onOpenLetter}>
+          <button
+            type="button"
+            onClick={() => {
+              closeMobileMenu();
+              onOpenLetter();
+            }}
+          >
             <span>Carta de Hogwarts</span>
             <Mail className="w-4 h-4 text-[var(--house-accent)]" />
           </button>
-          <button type="button" onClick={hasApplication ? onOpenValidation : onOpenForm}>
+          <button
+            type="button"
+            onClick={() => {
+              closeMobileMenu();
+              if (hasApplication) {
+                onOpenValidation();
+              } else {
+                onOpenForm();
+              }
+            }}
+          >
             <span>{hasApplication ? 'Minha Validação' : 'Pré-Registro'}</span>
             <ArrowUpRight className="w-4 h-4 text-[var(--house-accent)]" />
           </button>
+          {user && hasApplication && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  closeMobileMenu();
+                  onViewTicket();
+                }}
+              >
+                <span>Meu Bilhete</span>
+                <Sparkles className="w-4 h-4 text-[var(--house-accent)]" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  closeMobileMenu();
+                  onOpenForm();
+                }}
+              >
+                <span>Nova Ficha</span>
+                <Plus className="w-4 h-4 text-[var(--house-accent)]" />
+              </button>
+            </>
+          )}
           {canAccessAdmin && (
-            <button type="button" onClick={onOpenAdmin}>
+            <button
+              type="button"
+              onClick={() => {
+                closeMobileMenu();
+                onOpenAdmin();
+              }}
+            >
               <span>Painel ADM</span>
               <Shield className="w-4 h-4 text-[var(--house-accent)]" />
             </button>
           )}
-          <a href={DISCORD_INVITE_URL} target="_blank" rel="noopener noreferrer">
+          <a href={DISCORD_INVITE_URL} target="_blank" rel="noopener noreferrer" onClick={closeMobileMenu}>
             <span>Discord Oficial</span>
             <ArrowUpRight className="w-4 h-4 text-[var(--house-accent)]" />
           </a>

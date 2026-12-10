@@ -232,8 +232,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center p-2 sm:p-4 bg-[#05080f]/85 backdrop-blur-md overflow-y-auto">
-      <div className="w-full sm:max-w-6xl my-auto max-h-[92dvh] bg-[#0a0f19] border border-[var(--house-border)] shadow-2xl flex flex-col overflow-hidden animate-apple-modal">
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[max(0.5rem,env(safe-area-inset-top,0px))] pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] px-2 sm:p-4 bg-[#05080f]/85 backdrop-blur-md overflow-y-auto custom-scrollbar">
+      <div className="w-full sm:max-w-6xl my-auto max-h-[calc(100dvh-1rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] sm:max-h-[92dvh] bg-[#0a0f19] border border-[var(--house-border)] shadow-2xl flex flex-col overflow-hidden animate-apple-modal">
         
         {/* Topo do Painel */}
         <div className="px-4 sm:px-6 py-4 border-b border-[var(--hair-soft)] flex flex-wrap items-center justify-between gap-3 bg-[#090e17]">

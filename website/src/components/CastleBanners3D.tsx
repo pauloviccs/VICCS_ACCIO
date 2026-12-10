@@ -446,7 +446,7 @@ export const CastleBanners3D: React.FC<CastleBanners3DProps> = ({
     const width = container.clientWidth;
     let isMobile = width < 768;
     const isTablet = width >= 768 && width < 1100;
-    const height = isMobile ? 540 : isTablet ? 620 : 720;
+    const height = container.clientHeight || (isMobile ? 440 : isTablet ? 580 : 700);
 
     // 1. Cenário 3D
     const scene = new THREE.Scene();
@@ -478,6 +478,8 @@ export const CastleBanners3D: React.FC<CastleBanners3DProps> = ({
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.22;
+    renderer.domElement.style.display = 'block';
+    renderer.domElement.style.touchAction = 'pan-y';
     container.appendChild(renderer.domElement);
 
     // 4. Sistema de Iluminação Medieval de Hogwarts
@@ -727,7 +729,7 @@ export const CastleBanners3D: React.FC<CastleBanners3DProps> = ({
       const newIsMobile = newWidth < 768;
       isMobile = newIsMobile;
       const newIsTablet = newWidth >= 768 && newWidth < 1100;
-      const newHeight = newIsMobile ? 540 : newIsTablet ? 620 : 720;
+      const newHeight = container.clientHeight || (newIsMobile ? 440 : newIsTablet ? 580 : 700);
       const newCameraZ = computeOptimalZ(newWidth, newHeight, newIsMobile);
 
       camera.aspect = newWidth / newHeight;
@@ -821,7 +823,7 @@ export const CastleBanners3D: React.FC<CastleBanners3DProps> = ({
       {/* CONTAINER DO WEBGL THREE.JS (Altura Ampla e Confortável) */}
       <div
         ref={mountRef}
-        className="w-full h-[540px] sm:h-[620px] lg:h-[700px] relative flex items-center justify-center cursor-pointer select-none"
+        className="w-full h-[440px] sm:h-[580px] lg:h-[700px] relative flex items-center justify-center cursor-pointer select-none"
       >
         {/* Setas de Navegação Lateral para Mobile / Tablet */}
         <div className="absolute inset-y-0 left-2 flex items-center pointer-events-none md:hidden z-20">
@@ -851,9 +853,9 @@ export const CastleBanners3D: React.FC<CastleBanners3DProps> = ({
         </div>
 
         {/* Dica Flutuante Inferior */}
-        <div className="absolute bottom-4 inset-x-0 flex justify-center pointer-events-none z-10">
-          <span className="text-xs font-semibold text-[var(--house-accent)] bg-[#0a0f19]/90 px-4 py-1.5 border border-[var(--house-border)] backdrop-blur-md shadow-xl flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-[var(--house-accent)] animate-pulse" />
+        <div className="absolute bottom-3 sm:bottom-4 inset-x-0 flex justify-center pointer-events-none z-10 px-3">
+          <span className="text-[11px] sm:text-xs font-semibold text-[var(--house-accent)] bg-[#0a0f19]/90 px-3 sm:px-4 py-1.5 border border-[var(--house-border)] backdrop-blur-md shadow-xl flex items-center gap-1.5 text-center max-w-full">
+            <Sparkles className="w-3.5 h-3.5 text-[var(--house-accent)] animate-pulse shrink-0" />
             <span>Toque nos estandartes tridimensionais para inspecionar</span>
           </span>
         </div>

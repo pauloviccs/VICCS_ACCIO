@@ -24,12 +24,12 @@ export const MusicPlayerWidget: React.FC = () => {
   const { isPlaying, currentTrack, volume, isMuted, shuffle } = playerState;
 
   return (
-    <div className="fixed bottom-3 left-3 sm:bottom-4 sm:left-4 z-40 select-none max-w-[calc(100vw-1.5rem)]">
+    <div className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom,0px))] left-[max(0.75rem,env(safe-area-inset-left,0px))] sm:bottom-5 sm:left-5 z-40 select-none max-w-[calc(100vw-1.5rem-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px))]">
       {/* Widget Expandido com Playlist Completa */}
       {isExpanded ? (
         <ArcaneFrame
           scrollable
-          className="w-[calc(100vw-1.5rem)] max-w-[23rem] sm:w-96 max-h-[80dvh] bg-[#0a0f19]/95 shadow-2xl backdrop-blur-xl animate-apple-modal"
+          className="w-[calc(100vw-1.5rem-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px))] max-w-[23rem] sm:w-96 max-h-[min(80dvh,calc(100dvh-6rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)))] bg-[#0a0f19]/95 shadow-2xl backdrop-blur-xl animate-apple-modal"
           bodyClassName="p-3 sm:p-4"
         >
           

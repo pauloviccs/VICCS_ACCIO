@@ -47,11 +47,11 @@ export const TicketModal: React.FC<TicketModalProps> = ({
   const ticketCode = formatTicketNumber(application);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center p-2.5 sm:p-5 bg-[#05080f]/85 backdrop-blur-md overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[max(0.625rem,env(safe-area-inset-top,0px))] pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] px-2.5 sm:p-5 bg-[#05080f]/85 backdrop-blur-md overflow-y-auto custom-scrollbar">
       
       <ArcaneFrame
         scrollable
-        className="w-full max-w-xl max-h-[92dvh] my-auto bg-[#0a0f19] shadow-2xl animate-apple-modal"
+        className="w-full max-w-xl max-h-[calc(100dvh-1.25rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] sm:max-h-[92dvh] my-auto bg-[#0a0f19] shadow-2xl animate-apple-modal"
         bodyClassName="p-3.5 sm:p-5"
       >
         

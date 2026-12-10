@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" role="img" aria-labelledby="title desc">
+  <title id="title">Emblema ACCIO Roleplay</title>
+  <desc id="desc">Emblema vetorial em quatro cores: monograma A, órbitas, estrela de oito pontas e estrelas laterais.</desc>
+  <rect width="1000" height="1000" fill="#2B080A"/>
+  <g transform="translate(500 500)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Anéis concêntricos -->
+    <circle r="455" stroke="#9E4F1C" stroke-width="16"/>
+    <circle r="440" stroke="#D89B35" stroke-width="5"/>
+    <circle r="423" stroke="#9E4F1C" stroke-width="3"/>
+    <circle r="350" stroke="#D89B35" stroke-width="5"/>
+    <circle r="333" stroke="#9E4F1C" stroke-width="3"/>
+    <!-- Órbita interna interrompida pelo monograma -->
+    <path d="M-295 190 A350 350 0 0 1 295 190" stroke="#F5D276" stroke-width="8"/>
+    <path d="M-295 190 A350 350 0 0 0 295 190" stroke="#9E4F1C" stroke-width="4"/>
+    <!-- Monograma A monumental -->
+    <path d="M-300 335  -68 -145 Q0 -285 68 -145 L300 335 Q318 372 352 384 L222 384 Q196 378 180 343 L15 17 Q0 -11 -15 17 L-180 343 Q-196 378 -222 384 L-352 384 Q-318 372 -300 335Z" fill="#D89B35" stroke="#F5D276" stroke-width="8"/>
+    <path d="M-211 305 -42 -48 Q0 -133 42 -48 L211 305" stroke="#F5D276" stroke-width="8"/>
+    <!-- Barra curva que atravessa o A -->
+    <path d="M-378 266 C-230 294 -115 142 0 151 C138 161 241 296 378 266" stroke="#F5D276" stroke-width="15"/>
+    <path d="M-378 266 C-230 294 -115 142 0 151 C138 161 241 296 378 266" stroke="#9E4F1C" stroke-width="4"/>
+    <!-- Estrela principal de oito pontas -->
+    <path d="M0-408 18-28 143-143 28-18 408 0 28 18 143 143 18 28 0 408-18 28-143 143-28 18-408 0-28-18-143-143-18-28Z" fill="#F5D276" stroke="#D89B35" stroke-width="5"/>
+    <circle r="9" fill="#2B080A" stroke="none"/>
+    <!-- Estrelas laterais -->
+    <path d="M-320-3 Q-313-44-306-3 Q-267 0-306 3 Q-313 44-320 3 Q-359 0-320-3Z" fill="#F5D276" stroke="#D89B35" stroke-width="4"/>
+    <path d="M320-3 Q327-44 334-3 Q373 0 334 3 Q327 44 320 3 Q281 0 320-3Z" fill="#F5D276" stroke="#D89B35" stroke-width="4"/>
+    <!-- Ponta inferior em losango vazado -->
+    <path d="M0 366 Q12 405 27 430 Q12 455 0 480 Q-12 455-27 430 Q-12 405 0 366Z" fill="#D89B35" stroke="#F5D276" stroke-width="6"/>
+    <path d="M0 407 13 430 0 452-13 430Z" fill="#2B080A" stroke="none"/>
+  </g>
+</svg>

@@ -86,7 +86,7 @@ export const EnchantedSubmissionModal: React.FC<EnchantedSubmissionModalProps> =
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center p-2.5 sm:p-5 bg-black/90 backdrop-blur-2xl transition-all duration-500 overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] px-2.5 sm:p-5 bg-black/90 backdrop-blur-2xl transition-all duration-500 overflow-y-auto custom-scrollbar">
       
       {/* Luz ambiente de feitiço */}
       <div 
@@ -95,17 +95,17 @@ export const EnchantedSubmissionModal: React.FC<EnchantedSubmissionModalProps> =
       />
 
       {/* Botão de Fechar / Pular */}
-      <div className="fixed top-4 right-4 sm:top-6 sm:right-6 z-50">
+      <div className="fixed top-[max(0.85rem,env(safe-area-inset-top,0px))] right-[max(0.85rem,env(safe-area-inset-right,0px))] sm:top-6 sm:right-6 z-50">
         <button
           onClick={onClose}
-          className="px-3.5 py-1.5 rounded-full bg-[#210604]/80 hover:bg-[#5B1009] border border-[#B83A0C]/40 text-[#FFF0B2]/70 hover:text-[#FFF0B2] text-xs font-semibold transition flex items-center space-x-1"
+          className="px-3.5 py-1.5 rounded-full bg-[#210604]/85 hover:bg-[#5B1009] border border-[#B83A0C]/40 text-[#FFF0B2]/80 hover:text-[#FFF0B2] text-xs font-semibold transition flex items-center space-x-1 cursor-pointer"
         >
           <span>{stage === 'confirmed' ? 'Fechar' : 'Pular Animação'}</span>
           <X className="w-3.5 h-3.5" />
         </button>
       </div>
 
-      <div className="relative w-full max-w-xl my-auto text-center">
+      <div className="relative w-full max-w-xl my-auto pt-10 sm:pt-0 text-center">
         
         {/* ESTÁGIOS 1 & 2: ANIMAÇÃO DA CARTA SENDO SELADA E ENVIADA */}
         {(stage === 'sealing' || stage === 'flying') && (

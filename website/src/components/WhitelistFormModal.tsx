@@ -284,10 +284,10 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center p-2 sm:p-4 md:p-6 bg-[#05080f]/90 backdrop-blur-xl overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[max(0.5rem,env(safe-area-inset-top,0px))] pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] px-2 sm:p-4 md:p-6 bg-[#05080f]/90 backdrop-blur-xl overflow-y-auto custom-scrollbar">
       
       {/* Container Principal Estilo ArcaneMP + Hogwarts Legacy */}
-      <div className="relative w-full max-w-4xl max-h-[92dvh] bg-[#0a0f19] border border-[var(--house-border-strong)] shadow-[0_0_50px_rgba(0,0,0,0.85)] flex flex-col overflow-hidden animate-apple-modal my-auto">
+      <div className="relative w-full max-w-4xl max-h-[calc(100dvh-1rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] sm:max-h-[92dvh] bg-[#0a0f19] border border-[var(--house-border-strong)] shadow-[0_0_50px_rgba(0,0,0,0.85)] flex flex-col overflow-hidden animate-apple-modal my-auto">
         
         {/* Glow de Ambiente da Casa Selecionada */}
         <div className="absolute top-0 right-1/4 w-96 h-96 bg-[var(--house-glow)] rounded-full blur-[120px] pointer-events-none opacity-35" />
@@ -333,10 +333,10 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
             <div className="absolute top-1/2 left-4 right-4 -translate-y-1/2 h-[1px] bg-gradient-to-r from-[#c9b07a]/20 via-[#c9b07a]/60 to-[#c9b07a]/20 z-0" />
 
             {[
-              { num: 1, label: 'Identidade', icon: User },
-              { num: 2, label: 'Varinha Ollivanders', icon: Wand2 },
-              { num: 3, label: 'Casa & Crônica', icon: Shield },
-              { num: 4, label: 'Matrícula Oficial', icon: Scroll },
+              { num: 1, label: 'Identidade', shortLabel: 'Identidade', icon: User },
+              { num: 2, label: 'Varinha Ollivanders', shortLabel: 'Varinha', icon: Wand2 },
+              { num: 3, label: 'Casa & Crônica', shortLabel: 'Casa & Lore', icon: Shield },
+              { num: 4, label: 'Matrícula Oficial', shortLabel: 'Matrícula', icon: Scroll },
             ].map((item) => {
               const isActive = step === item.num;
               const isDone = step > item.num;
@@ -350,10 +350,10 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
                     soundManager.playClick();
                     setStep(item.num as any);
                   }}
-                  className="relative z-10 flex flex-col items-center group cursor-pointer focus:outline-none"
+                  className="relative z-10 flex-1 min-w-0 px-0.5 flex flex-col items-center group cursor-pointer focus:outline-none"
                 >
                   <div
-                    className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center border transition-all duration-300 relative ${
+                    className={`w-9 h-9 sm:w-11 sm:h-11 rounded-full flex items-center justify-center border transition-all duration-300 relative ${
                       isActive
                         ? 'bg-[#0d1422] border-[var(--house-accent)] ring-4 ring-[var(--house-glow)] scale-110 shadow-lg text-[var(--house-accent)]'
                         : isDone
@@ -369,7 +369,7 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
                     )}
                   </div>
                   <span
-                    className={`text-[9px] sm:text-xs font-display mt-1.5 text-center leading-tight transition ${
+                    className={`text-[9px] sm:text-xs font-display mt-1.5 text-center leading-tight transition truncate max-w-full ${
                       isActive
                         ? 'text-gold-gradient scale-105'
                         : isDone
@@ -377,7 +377,8 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
                         : 'text-[#8b93a1]'
                     }`}
                   >
-                    {item.label}
+                    <span className="sm:hidden">{item.shortLabel}</span>
+                    <span className="hidden sm:inline">{item.label}</span>
                   </span>
                 </button>
               );
@@ -497,7 +498,7 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
                 <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--house-accent)] mb-1.5">
                   Acomodação dos Dormitórios de Hogwarts *
                 </label>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {[
                     { id: 'wizard', label: 'Bruxo (Wizard Dormitory)', desc: 'Ala masculina das torres e masmorras' },
                     { id: 'witch', label: 'Bruxa (Witch Dormitory)', desc: 'Ala feminina com encanto anti-intrusão' },
@@ -614,7 +615,7 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
                   </div>
 
                   {/* Grade de Slots de Equipamentos (Estilo Hogwarts Legacy Gear) */}
-                  <div className="grid grid-cols-4 sm:grid-cols-5 gap-2.5 max-h-60 overflow-y-auto p-2 rounded-2xl bg-[#0B0202] border border-[var(--house-border)] shadow-inner custom-scrollbar">
+                  <div className="grid grid-cols-3 xs:grid-cols-4 sm:grid-cols-5 gap-2 sm:gap-2.5 max-h-60 overflow-y-auto p-2 rounded-2xl bg-[#0B0202] border border-[var(--house-border)] shadow-inner custom-scrollbar">
                     {filteredHandles.map((handle) => {
                       const isSelected = formData.wand_handle === handle.name;
                       return (

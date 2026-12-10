@@ -51,16 +51,16 @@ export const HogwartsLetterModal: React.FC<HogwartsLetterModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center p-2.5 sm:p-5 bg-black/90 backdrop-blur-xl transition-all duration-500 overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] px-3 sm:p-5 bg-black/90 backdrop-blur-xl transition-all duration-500 overflow-y-auto custom-scrollbar">
       
       {/* Luz ambiente de velas e feitiço */}
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[320px] sm:w-[600px] h-[320px] sm:h-[600px] bg-gradient-to-r from-[#B83A0C]/20 via-[#FFC34F]/15 to-[#5B1009]/25 rounded-full blur-[120px] pointer-events-none" />
 
       {/* Botão de Pular / Fechar no topo */}
-      <div className="fixed top-4 right-4 sm:top-6 sm:right-6 z-50 flex items-center space-x-2">
+      <div className="fixed top-[max(0.85rem,env(safe-area-inset-top,0px))] right-[max(0.85rem,env(safe-area-inset-right,0px))] sm:top-6 sm:right-6 z-50 flex items-center space-x-2">
         <button
           onClick={onClose}
-          className="px-3.5 py-1.5 rounded-full bg-[#210604]/80 hover:bg-[#5B1009] border border-[#B83A0C]/40 text-[#FFF0B2]/70 hover:text-[#FFF0B2] text-xs font-semibold transition flex items-center space-x-1"
+          className="px-3.5 py-1.5 rounded-full bg-[#210604]/85 hover:bg-[#5B1009] border border-[#B83A0C]/40 text-[#FFF0B2]/80 hover:text-[#FFF0B2] text-xs font-semibold transition flex items-center space-x-1 cursor-pointer"
         >
           <span>Pular para o Portal</span>
           <X className="w-3.5 h-3.5" />
@@ -68,7 +68,7 @@ export const HogwartsLetterModal: React.FC<HogwartsLetterModalProps> = ({
       </div>
 
       {/* CONTAINER DO ENVELOPE / CARTA 3D */}
-      <div className="relative w-full max-w-lg my-auto py-10 sm:py-12 transition-all duration-700">
+      <div className="relative w-full max-w-lg my-auto pt-12 pb-6 sm:py-12 transition-all duration-700">
         
         {/* ENVELOPE */}
         <div
@@ -145,7 +145,7 @@ export const HogwartsLetterModal: React.FC<HogwartsLetterModalProps> = ({
 
           {/* ESTADO 2: CARTA ABERTA (Deslizada para fora com a convocação oficial) */}
           {isBroken && (
-            <div className="p-4 sm:p-7 space-y-5 animate-apple-modal bg-[#FDF9F3] max-h-[82dvh] overflow-y-auto custom-scrollbar">
+            <div className="p-4 sm:p-7 space-y-5 animate-apple-modal bg-[#FDF9F3] max-h-[calc(84dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] overflow-y-auto custom-scrollbar">
               
               {/* Cabeçalho da Carta */}
               <div className="text-center space-y-1.5 border-b-2 border-[#8C6D58]/30 pb-4">

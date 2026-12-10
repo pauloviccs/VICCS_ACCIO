@@ -237,8 +237,26 @@ export const App: React.FC = () => {
     setIsLetterOpen(false);
   };
 
+  const hasAnyModalOpen =
+    isFormOpen ||
+    isTicketOpen ||
+    isLetterOpen ||
+    isValidationOpen ||
+    isAdminOpen ||
+    isTimerModalOpen ||
+    isSubmissionSuccessOpen;
+
+  useEffect(() => {
+    if (!hasAnyModalOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [hasAnyModalOpen]);
+
   return (
-    <div className="min-h-screen bg-accio-deep relative overflow-hidden flex flex-col justify-between">
+    <div className="min-h-[100dvh] bg-accio-deep relative overflow-x-clip flex flex-col justify-between">
       {/* Efeito de Poeira Mágica Estelar */}
       <ParticleCanvas />
 

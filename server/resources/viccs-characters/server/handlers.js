@@ -14,6 +14,7 @@ const {
     GEAR_SLOTS,
     planHouseRobePatch,
     buildGearSnapshotFromState,
+    extractGhostGearSlotsFromLook,
     sanitizeLookGearWithSnapshot,
     planGearRestorePatch,
 } = require('./service');
@@ -1051,8 +1052,209 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
     const HMP_LOOK_KEY = 'look';
     const hydratedPlayers = new Set();
     const restoringGearPlayers = new Set();
+    const stealthPlayers = new Set();
+    const stealthSnapshots = new Map();
+    const stealthRestoreTimers = new Map();
     const gearSettleTimers = new Map();
     const gearSaveTimers = new Map();
+
+    function clearStealthRestoreTimers(playerId) {
+        const list = stealthRestoreTimers.get(playerId);
+        if (list) {
+            for (const t of list) clearTimeout(t);
+            stealthRestoreTimers.delete(playerId);
+        }
+    }
+
+    function cloneJsonSafe(value) {
+        if (value === null || value === undefined) return value;
+        try {
+            return JSON.parse(JSON.stringify(value));
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function captureStealthAppearance(player, options = {}) {
+        if (!player || !Number.isSafeInteger(Number(player.id))) return null;
+        const pid = Number(player.id);
+        stealthPlayers.add(pid);
+        if (stealthSnapshots.has(pid) && !options.overwrite) {
+            return stealthSnapshots.get(pid);
+        }
+
+        const character = core.characters?.active ? core.characters.active(player) : null;
+        const charId = Number(character?.id || 0) || null;
+        const equipped = readPlayerEquippedGear(player);
+        const nativeRows = typeof player.inventory?.list === 'function' ? player.inventory.list() : [];
+        const snapshot = buildGearSnapshotFromState({ equipped, nativeRows });
+        const liveLook = readPlayerLiveLook(player);
+        if (snapshot?.slots?.Back) {
+            snapshot.hoodUp = Boolean(snapshot.hoodUp || player.gear?.hoodUp || liveLook?.hoodUp);
+        }
+        let wandStyle = null;
+        let wandEquipped = null;
+        try {
+            if (typeof player.wand?.style === 'function') wandStyle = player.wand.style() || null;
+            if (typeof player.wand?.isEquipped === 'function') wandEquipped = Boolean(player.wand.isEquipped());
+        } catch (_) {}
+
+        const entry = {
+            playerId: pid,
+            characterId: charId,
+            snapshot,
+            look: liveLook ? cloneJsonSafe(liveLook) : null,
+            wandStyle: wandStyle ? String(wandStyle).trim() : null,
+            wandEquipped,
+            capturedAt: Date.now(),
+            reason: String(options.reason || 'stealth'),
+        };
+        stealthSnapshots.set(pid, entry);
+        return entry;
+    }
+
+    async function applyCapturedStealthPass(player, entry) {
+        if (!isPlayerConnected(player) || !entry) return false;
+        const activeChar = core.characters?.active ? core.characters.active(player) : null;
+        if (entry.characterId && Number(activeChar?.id || 0) !== Number(entry.characterId)) {
+            return false;
+        }
+
+        const pid = Number(player.id);
+        restoringGearPlayers.add(pid);
+        let applied = false;
+        try {
+            const liveEq = readPlayerEquippedGear(player);
+            const liveRows = typeof player.inventory?.list === 'function' ? player.inventory.list() : [];
+            const liveLook = readPlayerLiveLook(player);
+            const plan = planGearRestorePatch({
+                savedSnapshot: entry.snapshot,
+                currentEquipped: liveEq,
+                nativeRows: liveRows,
+                currentLook: liveLook,
+            });
+
+            if (plan.shouldApply && player.gear) {
+                const ok = await applyGearDiffSafely(player, plan.diff);
+                if (ok) applied = true;
+            }
+            if (!entry.snapshot?.slots?.Back && player?.gear?.unequip) {
+                const hadBack = Boolean(readEquippedSlotItemId(liveEq, 'Back') || extractGhostGearSlotsFromLook(liveLook).has('Back'));
+                if (hadBack) {
+                    const okBack = await runGearUnequipSlot(player, 'Back');
+                    if (okBack) applied = true;
+                }
+            }
+            if (entry.snapshot?.slots?.Back && typeof player.gear?.setHood === 'function') {
+                const targetHood = Boolean(entry.snapshot.hoodUp);
+                const curHood = Boolean(liveLook?.hoodUp !== undefined ? liveLook.hoodUp : player.gear?.hoodUp);
+                if (curHood !== targetHood || plan.diff?.Back) {
+                    try {
+                        player.gear.setHood(targetHood);
+                        applied = true;
+                    } catch (_) {}
+                }
+            }
+            if (entry.look && typeof player.setLook === 'function') {
+                const sanitized = entry.snapshot?.hasExplicitState
+                    ? sanitizeLookGearWithSnapshot(entry.look, entry.snapshot.slots)
+                    : { look: entry.look };
+                const targetLook = sanitized.look || entry.look;
+                let needsLook = !liveLook || JSON.stringify(liveLook.presets || {}) !== JSON.stringify(targetLook.presets || {});
+                if (!needsLook && JSON.stringify(liveLook.gear || []) !== JSON.stringify(targetLook.gear || [])) {
+                    needsLook = true;
+                }
+                if (needsLook) {
+                    await new Promise((resolve) => {
+                        let done = false;
+                        const finish = () => {
+                            if (done) return;
+                            done = true;
+                            resolve();
+                        };
+                        try {
+                            const ret = player.setLook(targetLook, finish);
+                            if (ret && typeof ret.then === 'function') {
+                                ret.then(finish, finish);
+                            } else if (player.setLook.length < 2) {
+                                finish();
+                            }
+                        } catch (_) {
+                            finish();
+                        }
+                        setTimeout(finish, 600);
+                    });
+                    applied = true;
+                }
+            }
+            if (entry.wandStyle && typeof player.wand?.setStyle === 'function') {
+                try {
+                    const curWand = player.wand?.style?.();
+                    if (curWand !== entry.wandStyle) {
+                        const ret = player.wand.setStyle(entry.wandStyle, () => {});
+                        if (ret && typeof ret.then === 'function') await ret.catch(() => {});
+                        applied = true;
+                    }
+                } catch (_) {}
+            }
+            if (entry.wandEquipped === true && typeof player.wand?.equip === 'function' && player.wand?.isEquipped?.() === false) {
+                try { player.wand.equip(); } catch (_) {}
+            } else if (entry.wandEquipped === false && typeof player.wand?.unequip === 'function' && player.wand?.isEquipped?.() === true) {
+                try { player.wand.unequip(); } catch (_) {}
+            }
+            return applied;
+        } finally {
+            restoringGearPlayers.delete(pid);
+        }
+    }
+
+    async function restoreStealthAppearance(player, options = {}) {
+        if (!player || !Number.isSafeInteger(Number(player.id))) return false;
+        const pid = Number(player.id);
+        stealthPlayers.delete(pid);
+        clearStealthRestoreTimers(pid);
+        const entry = stealthSnapshots.get(pid) || null;
+        stealthSnapshots.delete(pid);
+        if (!entry || !isPlayerConnected(player)) return false;
+
+        let touched = await applyCapturedStealthPass(player, entry);
+        if (options.immediate) {
+            if (touched) {
+                const ch = core.characters?.active ? core.characters.active(player) : null;
+                await syncPlayerGearAndLookSnapshot(player, ch, { force: true, allowAllEmpty: true });
+            }
+            return touched;
+        }
+
+        const delays = [250, 900];
+        const timers = [];
+        delays.forEach((ms, idx) => {
+            const t = setTimeout(() => {
+                void (async () => {
+                    try {
+                        if (!isPlayerConnected(player) || stealthPlayers.has(pid)) return;
+                        const changed = await applyCapturedStealthPass(player, entry);
+                        if (changed) touched = true;
+                        if (idx === delays.length - 1) {
+                            stealthRestoreTimers.delete(pid);
+                            const ch = core.characters?.active ? core.characters.active(player) : null;
+                            if (touched && ch) {
+                                const invApi = getOptApi('hmp-inventory');
+                                await invApi?.native?.save?.(player, ch).catch?.(() => {});
+                            }
+                            await syncPlayerGearAndLookSnapshot(player, ch, { force: true, allowAllEmpty: true });
+                        }
+                    } catch (_) {
+                        if (idx === delays.length - 1) stealthRestoreTimers.delete(pid);
+                    }
+                })();
+            }, ms);
+            if (typeof t?.unref === 'function') t.unref();
+            timers.push(t);
+        });
+        stealthRestoreTimers.set(pid, timers);
+        return touched;
+    }
 
     function clearGearSettleTimer(playerId) {
         const timer = gearSettleTimers.get(playerId);
@@ -1094,7 +1296,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
 
     async function syncPlayerGearAndLookSnapshot(player, explicitCharacter = null, { force = false, allowAllEmpty = false } = {}) {
         if (!player || creatorBackdropStates.has(player.id) || pendingCreatorClaims.has(player.id)) return false;
-        if (!force && restoringGearPlayers.has(player.id)) return false;
+        if (!force && (restoringGearPlayers.has(player.id) || stealthPlayers.has(player.id))) return false;
         const character = explicitCharacter || (core.characters?.active ? core.characters.active(player) : null);
         const charId = Number(character?.id || 0);
         if (!charId || !core.metadata?.setCharacter) return false;
@@ -2465,6 +2667,9 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             const ch = payload?.character;
             if (p) {
                 restoringGearPlayers.delete(p.id);
+                stealthPlayers.delete(p.id);
+                stealthSnapshots.delete(p.id);
+                clearStealthRestoreTimers(p.id);
                 clearGearSettleTimer(p.id);
             }
             if (p && ch && hydratedPlayers.has(p.id)) {
@@ -2474,7 +2679,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         });
 
         const scheduleLiveGearPersist = (player) => {
-            if (!player || !hydratedPlayers.has(player.id) || restoringGearPlayers.has(player.id)) return;
+            if (!player || !hydratedPlayers.has(player.id) || restoringGearPlayers.has(player.id) || stealthPlayers.has(player.id)) return;
             const prev = gearSaveTimers.get(player.id);
             if (prev) clearTimeout(prev);
             const timer = setTimeout(() => {
@@ -2506,7 +2711,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         });
 
         events.on('playerAppearanceChanged', (player) => {
-            if (player && hydratedPlayers.has(player.id) && !restoringGearPlayers.has(player.id)) {
+            if (player && hydratedPlayers.has(player.id) && !restoringGearPlayers.has(player.id) && !stealthPlayers.has(player.id)) {
                 void syncPlayerGearAndLookSnapshot(player);
             }
         });
@@ -2514,6 +2719,9 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         events.on('playerDisconnect', (player) => {
             if (player) {
                 restoringGearPlayers.delete(player.id);
+                stealthPlayers.delete(player.id);
+                stealthSnapshots.delete(player.id);
+                clearStealthRestoreTimers(player.id);
                 clearGearSettleTimer(player.id);
                 if (hydratedPlayers.has(player.id)) {
                     void syncPlayerGearAndLookSnapshot(player, null, { force: true });
@@ -2737,6 +2945,8 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         ensureCharacterData,
         applyHouseRobesForPlayer,
         syncPlayerGearAndLookSnapshot,
+        captureStealthAppearance,
+        restoreStealthAppearance,
         openSheetForPlayer,
         openLinkModal,
         isCreationCodeRequired,

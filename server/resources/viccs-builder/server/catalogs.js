@@ -1,0 +1,354 @@
+// ═══════════════════════════════════════════════════════════════
+// VICCS Accio — Builder Server Catalog Aggregator
+// Arquivo: server/catalogs.js
+// Descrição: Agrega catálogos reais do servidor (hmp-inventory,
+//            viccs-spells, hmp-shops, hmp-core, viccs-core,
+//            flags/diálogos, SFX e VFX HL) para listas no Studio.
+// ═══════════════════════════════════════════════════════════════
+
+'use strict';
+
+const {
+    HOUSE_OPTIONS,
+    DEFAULT_GROUP_OPTIONS,
+    DEFAULT_FLAG_PRESETS,
+    CURATED_SFX_CUES,
+    CURATED_VFX_ASSETS,
+    NPC_INTERACTION_MODES,
+    NPC_ROLES,
+    REWARD_TYPES,
+    CONDITION_TYPES,
+} = require('../shared/constants');
+
+const FALLBACK_SPELLS = [
+    { id: 'lumos', name: 'Lumos', category: 'utility' },
+    { id: 'revelio', name: 'Revelio', category: 'utility' },
+    { id: 'accio', name: 'Accio', category: 'force' },
+    { id: 'depulso', name: 'Depulso', category: 'force' },
+    { id: 'levioso', name: 'Levioso', category: 'control' },
+    { id: 'wingardium_leviosa', name: 'Wingardium Leviosa', category: 'utility' },
+    { id: 'reparo', name: 'Reparo', category: 'utility' },
+    { id: 'incendio', name: 'Incendio', category: 'damage' },
+    { id: 'confringo', name: 'Confringo', category: 'damage' },
+    { id: 'expelliarmus', name: 'Expelliarmus', category: 'damage' },
+    { id: 'protego', name: 'Protego', category: 'defense' },
+    { id: 'stupefy', name: 'Estupefaça', category: 'control' },
+    { id: 'alohomora', name: 'Alohomora', category: 'utility' },
+    { id: 'disillusionment', name: 'Desiludir', category: 'utility' },
+    { id: 'expecto_patronum', name: 'Expecto Patronum', category: 'defense' },
+];
+
+const FALLBACK_ITEMS = [
+    { id: 'wiggenweld_potion', label: 'Poção Wiggenweld', category: 'Potions', kind: 'item', icon: 'fw://resources/viccs-ui/ui/assets/hl/items/item-generic.png', referenceValue: 35, maxStack: 25, custom: false },
+    { id: 'sealed_letter', label: 'Carta de Hogwarts Selada', category: 'Quest', kind: 'item', icon: 'fw://resources/viccs-ui/ui/assets/hl/items/sealed-letter.png', referenceValue: 1, maxStack: 1, custom: true },
+    { id: 'pumpkin_juice', label: 'Suco de Abóbora', category: 'Consumables', kind: 'item', icon: 'fw://resources/viccs-ui/ui/assets/hl/items/pumpkin-juice.png', referenceValue: 12, maxStack: 20, custom: true },
+    { id: 'cornish_pasty', label: 'Pastelão da Cornualha', category: 'Consumables', kind: 'item', icon: 'fw://resources/viccs-ui/ui/assets/hl/items/cornish-pasty.png', referenceValue: 15, maxStack: 20, custom: true },
+    { id: 'cauldron_cake', label: 'Bolo de Caldeirão', category: 'Consumables', kind: 'item', icon: 'fw://resources/viccs-ui/ui/assets/hl/items/cauldron-cake.png', referenceValue: 18, maxStack: 20, custom: true },
+    { id: 'spring_water_flask', label: 'Cantil de Água Pura', category: 'Consumables', kind: 'item', icon: 'fw://resources/viccs-ui/ui/assets/hl/items/spring-water-flask.png', referenceValue: 8, maxStack: 10, custom: true },
+    { id: 'diagon_cauldron', label: 'Caldeirão de Estanho (Tam. 2)', category: 'Equipment', kind: 'item', icon: 'fw://resources/viccs-ui/ui/assets/hl/items/pewter-cauldron.png', referenceValue: 45, maxStack: 5, custom: true },
+    { id: 'diagon_spellbook_y1', label: 'Livro Padrão de Feitiços (1º Ano)', category: 'Books', kind: 'item', icon: 'fw://resources/viccs-ui/ui/assets/hl/items/spellbook-y1.png', referenceValue: 25, maxStack: 5, custom: true },
+];
+
+function resolveItemIcon(raw) {
+    const icon = String(raw?.icon || '').trim();
+    if (icon) return icon;
+    const id = String(raw?.name || raw?.id || '').toLowerCase();
+    if (id.includes('galleon')) return 'fw://resources/viccs-ui/ui/assets/hl/items/galleons.png';
+    if (id.includes('letter') || id.includes('carta')) return 'fw://resources/viccs-ui/ui/assets/hl/items/sealed-letter.png';
+    if (id.includes('pumpkin')) return 'fw://resources/viccs-ui/ui/assets/hl/items/pumpkin-juice.png';
+    if (id.includes('cauldron_cake')) return 'fw://resources/viccs-ui/ui/assets/hl/items/cauldron-cake.png';
+    if (id.includes('cauldron')) return 'fw://resources/viccs-ui/ui/assets/hl/items/pewter-cauldron.png';
+    if (id.includes('wand')) return 'fw://resources/viccs-ui/ui/assets/hl/items/apprentice-wand.png';
+    if (id.includes('robe') || id.includes('cloak') || id.includes('outfit')) return 'fw://resources/viccs-ui/ui/assets/hl/items/school-robe.png';
+    if (id.includes('book') || id.includes('tome')) return 'fw://resources/viccs-ui/ui/assets/hl/items/spellbook-y1.png';
+    return 'fw://resources/viccs-ui/ui/assets/hl/items/item-generic.png';
+}
+
+function createCatalogService({
+    getInventoryApi,
+    getSpellsApi,
+    getCoreApi,
+    getViccsCore,
+    getShopsApi,
+}) {
+    function buildAllItems() {
+        const inv = getInventoryApi?.();
+        const rawList = typeof inv?.items?.list === 'function' ? inv.items.list() : [];
+        if (!Array.isArray(rawList) || rawList.length === 0) {
+            return [...FALLBACK_ITEMS];
+        }
+
+        const out = [];
+        const seen = new Set();
+        for (const def of rawList) {
+            if (!def || !def.name) continue;
+            const id = String(def.name).trim();
+            if (!id || seen.has(id.toLowerCase())) continue;
+            seen.add(id.toLowerCase());
+            out.push({
+                id,
+                label: String(def.label || id),
+                description: String(def.description || ''),
+                category: String(def.category || 'Miscellaneous'),
+                kind: String(def.kind || 'item'),
+                icon: resolveItemIcon(def),
+                referenceValue: Number.isFinite(Number(def.referenceValue)) ? Number(def.referenceValue) : null,
+                maxStack: Math.max(1, Number(def.maxStack) || 1),
+                native: Boolean(def.native),
+                custom: !def.native,
+            });
+        }
+
+        out.sort((a, b) => {
+            if (a.custom !== b.custom) return a.custom ? -1 : 1;
+            return String(a.label).localeCompare(String(b.label), 'pt-BR');
+        });
+        return out;
+    }
+
+    function queryItems(opts = {}) {
+        const all = buildAllItems();
+        const q = String(opts.query || opts.search || '').trim().toLowerCase();
+        const cat = String(opts.category || '').trim().toLowerCase();
+        const limit = Math.max(1, Math.min(400, Math.trunc(Number(opts.limit) || 120)));
+        const offset = Math.max(0, Math.trunc(Number(opts.offset) || 0));
+
+        const categoryCounts = new Map();
+        for (const item of all) {
+            const c = String(item.category || 'Miscellaneous');
+            categoryCounts.set(c, (categoryCounts.get(c) || 0) + 1);
+        }
+
+        const filtered = all.filter((item) => {
+            if (cat && cat !== 'all' && String(item.category || '').toLowerCase() !== cat) {
+                return false;
+            }
+            if (!q) return true;
+            return (
+                item.id.toLowerCase().includes(q)
+                || item.label.toLowerCase().includes(q)
+                || item.category.toLowerCase().includes(q)
+            );
+        });
+
+        const categories = [...categoryCounts.entries()]
+            .sort((a, b) => b[1] - a[1])
+            .map(([name, count]) => ({ name, count }));
+
+        return {
+            total: all.length,
+            filtered: filtered.length,
+            offset,
+            limit,
+            categories,
+            items: filtered.slice(offset, offset + limit),
+        };
+    }
+
+    function resolveItemsByIds(ids = []) {
+        const inv = getInventoryApi?.();
+        const list = [];
+        const seen = new Set();
+        for (const rawId of ids) {
+            const id = String(rawId || '').trim();
+            if (!id || seen.has(id.toLowerCase())) continue;
+            seen.add(id.toLowerCase());
+            const def = typeof inv?.items?.get === 'function' ? inv.items.get(id) : null;
+            if (def) {
+                list.push({
+                    id: String(def.name || id),
+                    label: String(def.label || id),
+                    description: String(def.description || ''),
+                    category: String(def.category || 'Miscellaneous'),
+                    kind: String(def.kind || 'item'),
+                    icon: resolveItemIcon(def),
+                    referenceValue: Number.isFinite(Number(def.referenceValue)) ? Number(def.referenceValue) : null,
+                    maxStack: Math.max(1, Number(def.maxStack) || 1),
+                    native: Boolean(def.native),
+                    custom: !def.native,
+                });
+            }
+        }
+        return list;
+    }
+
+    function getSpellsCatalog() {
+        const sp = getSpellsApi?.();
+        const raw = typeof sp?.spells?.getCatalog === 'function'
+            ? sp.spells.getCatalog()
+            : (typeof sp?.getCatalog === 'function' ? sp.getCatalog() : []);
+        const list = Array.isArray(raw) && raw.length > 0 ? raw : FALLBACK_SPELLS;
+        return list.map((s) => ({
+            id: String(s.id || s.name || '').toLowerCase(),
+            label: String(s.name || s.label || s.id || ''),
+            category: String(s.category || 'utility'),
+            description: String(s.description || ''),
+        })).filter((s) => s.id);
+    }
+
+    function getGroupsCatalog() {
+        const byId = new Map(DEFAULT_GROUP_OPTIONS.map((g) => [g.id, { ...g }]));
+        try {
+            const core = getCoreApi?.();
+            const live = typeof core?.groups?.list === 'function' ? core.groups.list() : [];
+            if (Array.isArray(live)) {
+                for (const g of live) {
+                    const id = String(g?.name || g?.id || g || '').trim().toLowerCase();
+                    if (!id) continue;
+                    const existing = byId.get(id);
+                    byId.set(id, {
+                        id,
+                        label: String(g?.label || existing?.label || id),
+                    });
+                }
+            }
+        } catch (_) { }
+        return [...byId.values()];
+    }
+
+    function getErasCatalog() {
+        const out = [
+            { id: '1890', label: '1890 — Ano Letivo Base' },
+            { id: 'hogwarts_1890', label: 'Era 1890 (Hogwarts)' },
+            { id: 'modern', label: 'Era Moderna' },
+        ];
+        const seen = new Set(out.map((e) => e.id));
+        try {
+            const vc = getViccsCore?.();
+            const cur = typeof vc?.era?.getCurrentEra === 'function' ? vc.era.getCurrentEra() : '';
+            if (cur && !seen.has(cur)) {
+                seen.add(cur);
+                out.unshift({ id: cur, label: `${cur} (Era Atual)` });
+            }
+            const eras = typeof vc?.era?.listEras === 'function' ? vc.era.listEras() : [];
+            if (Array.isArray(eras)) {
+                for (const e of eras) {
+                    const id = String(e?.id || e || '').trim();
+                    if (!id || seen.has(id)) continue;
+                    seen.add(id);
+                    out.push({ id, label: String(e?.label || id) });
+                }
+            }
+        } catch (_) { }
+        return out;
+    }
+
+    function getFlagsCatalog(dialogues = []) {
+        const byId = new Map(DEFAULT_FLAG_PRESETS.map((f) => [f.id, { ...f }]));
+        for (const dlg of dialogues) {
+            const nodes = dlg?.nodes && typeof dlg.nodes === 'object' ? Object.values(dlg.nodes) : [];
+            for (const node of nodes) {
+                for (const opt of (Array.isArray(node?.options) ? node.options : [])) {
+                    for (const c of (Array.isArray(opt?.conditions) ? opt.conditions : [])) {
+                        if (c?.type === 'flag' && c.value) {
+                            const id = String(c.value).trim();
+                            if (id && !byId.has(id)) byId.set(id, { id, label: `${id} (em diálogo)` });
+                        }
+                    }
+                    for (const r of (Array.isArray(opt?.rewards) ? opt.rewards : [])) {
+                        if (r?.type === 'flag' && r.flagKey) {
+                            const id = String(r.flagKey).trim();
+                            if (id && !byId.has(id)) byId.set(id, { id, label: `${id} (recompensa)` });
+                        }
+                    }
+                }
+            }
+        }
+        return [...byId.values()];
+    }
+
+    function getExternalShopsCatalog(excludeShopIds = new Set()) {
+        const out = [];
+        try {
+            const shopsApi = getShopsApi?.();
+            const list = typeof shopsApi?.shops?.list === 'function' ? shopsApi.shops.list() : [];
+            if (Array.isArray(list)) {
+                for (const s of list) {
+                    const id = String(s?.id || '').trim();
+                    if (!id || excludeShopIds.has(id)) continue;
+                    out.push({
+                        shopId: id,
+                        label: String(s?.label || id),
+                        description: String(s?.description || ''),
+                        resource: String(s?.resource || 'hmp-shops'),
+                        offerCount: Array.isArray(s?.offers) ? s.offers.length : 0,
+                        external: true,
+                    });
+                }
+            }
+        } catch (_) { }
+        return out;
+    }
+
+    function collectReferencedItemIds(dialogues = [], shops = []) {
+        const ids = [];
+        for (const dlg of dialogues) {
+            const nodes = dlg?.nodes && typeof dlg.nodes === 'object' ? Object.values(dlg.nodes) : [];
+            for (const n of nodes) {
+                for (const opt of (Array.isArray(n?.options) ? n.options : [])) {
+                    for (const c of (Array.isArray(opt?.conditions) ? opt.conditions : [])) {
+                        if (c?.type === 'hasItem' && c.value) ids.push(c.value);
+                    }
+                    for (const r of (Array.isArray(opt?.rewards) ? opt.rewards : [])) {
+                        if (r?.type === 'item' && r.itemId) ids.push(r.itemId);
+                    }
+                }
+            }
+        }
+        for (const s of shops) {
+            for (const offer of (Array.isArray(s?.offers) ? s.offers : [])) {
+                if (offer?.item) ids.push(offer.item);
+            }
+        }
+        return ids;
+    }
+
+    function buildStudioCatalogs({ dialogues = [], shops = [] } = {}) {
+        const initialQuery = queryItems({ limit: 220, offset: 0 });
+        const refIds = collectReferencedItemIds(dialogues, shops);
+        const byId = new Map(initialQuery.items.map((item) => [item.id.toLowerCase(), item]));
+        for (const extra of resolveItemsByIds(refIds)) {
+            if (!byId.has(extra.id.toLowerCase())) {
+                byId.set(extra.id.toLowerCase(), extra);
+            }
+        }
+        const builderIds = new Set(shops.map((s) => String(s.shopId || '')));
+
+        return {
+            items: {
+                total: initialQuery.total,
+                categories: initialQuery.categories,
+                list: [...byId.values()],
+            },
+            spells: getSpellsCatalog(),
+            groups: getGroupsCatalog(),
+            eras: getErasCatalog(),
+            flags: getFlagsCatalog(dialogues),
+            houses: HOUSE_OPTIONS,
+            sfx: CURATED_SFX_CUES,
+            vfx: CURATED_VFX_ASSETS,
+            npcRoles: NPC_ROLES,
+            interactionModes: NPC_INTERACTION_MODES,
+            rewardTypes: REWARD_TYPES,
+            conditionTypes: CONDITION_TYPES,
+            externalShops: getExternalShopsCatalog(builderIds),
+        };
+    }
+
+    return {
+        resolveItemIcon,
+        queryItems,
+        resolveItemsByIds,
+        getSpellsCatalog,
+        getGroupsCatalog,
+        getErasCatalog,
+        getFlagsCatalog,
+        getExternalShopsCatalog,
+        buildStudioCatalogs,
+    };
+}
+
+module.exports = {
+    createCatalogService,
+};
+

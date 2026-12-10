@@ -25,7 +25,11 @@ const {
     describeMapTravelFailure,
     describeFastTravelFailure,
     mergeTeleportPresetsWithLocations,
+    normalizeBuilderPin,
+    verifyBuilderPasscode,
+    buildBuilderAccessRequestRecord,
 } = require('./service');
+const { createBuilderGateStore } = require('./builder-gate');
 const { registerCommands } = require('./commands');
 
 const RESOURCE_NAME = 'viccs-admin';
@@ -58,6 +62,8 @@ try {
 const panelLimiter = Hmp.rateLimit.create({ limit: 12, windowMs: 1000 });
 const actionLimiter = Hmp.rateLimit.create({ limit: 15, windowMs: 1000 });
 const coordsLimiter = Hmp.rateLimit.create({ limit: 10, windowMs: 1000 });
+const builderPinLimiter = Hmp.rateLimit.create({ limit: Number(config.builderAccess?.maxAttemptsPerMinute) || 8, windowMs: 60000 });
+const builderGate = createBuilderGateStore({ mysql: getOptApi('hmp-mysql'), logger });
 
 const activeGod = new Set();
 const activeNoClip = new Set();
@@ -351,15 +357,28 @@ function applyNoClipToPlayer(player, enabled, overrides = {}) {
         : noclipCfg.hideFromPlayers !== false;
     const hideLocal = overrides.hideLocal !== undefined
         ? Boolean(overrides.hideLocal)
-        : noclipCfg.hideLocal === true;
+        : noclipCfg.hideLocal !== false;
 
-    try {
-        if (hideFromPlayers && typeof player.setVisible === 'function') {
-            player.setVisible(!enabled);
-        } else if (!enabled && typeof player.setVisible === 'function') {
-            player.setVisible(true);
-        }
-    } catch (_) {}
+    if (ViccsCore?.noclip?.enter && ViccsCore?.noclip?.exit) {
+        try {
+            if (enabled) {
+                ViccsCore.noclip.enter(player, RESOURCE_NAME, { hideFromPlayers, hideLocal });
+            } else {
+                ViccsCore.noclip.exit(player, RESOURCE_NAME, {
+                    immediate: Boolean(overrides.immediate),
+                    keepInvulnerable: activeGod.has(player.id),
+                });
+            }
+        } catch (_) {}
+    } else {
+        try {
+            if (enabled && hideFromPlayers && typeof player.setVisible === 'function') {
+                player.setVisible(false);
+            } else if (!enabled && typeof player.setVisible === 'function') {
+                try { player.setVisible(null); } catch (_) { player.setVisible(true); }
+            }
+        } catch (_) {}
+    }
 
     player.emit('viccs:admin:noclip', JSON.stringify({
         enabled,
@@ -1328,10 +1347,42 @@ async function managePlayerSpellForAdmin(actor, { targetId, spellId, mode = 'gra
     };
 }
 
+async function getActorGateIdentity(player, access) {
+    const session = Core.sessions?.get ? Core.sessions.get(player) : null;
+    const char = Core.characters?.active ? Core.characters.active(player) : null;
+    const houseSlug = char ? await resolveHouseSlug(player) : null;
+    const houseLabel = houseSlug ? (houseSlug.charAt(0).toUpperCase() + houseSlug.slice(1)) : 'Sem Casa';
+    return {
+        playerId: Number(player.id),
+        accountId: session?.account?.id ? Number(session.account.id) : null,
+        accountName: String(player.nickname || session?.account?.username || `Staff#${player.id}`),
+        characterId: char?.id ? Number(char.id) : null,
+        characterName: char?.name ? String(char.name) : null,
+        houseLabel,
+        roleKey: access?.roleKey || 'mod',
+        roleLabel: access?.roleLabel || 'Equipe',
+    };
+}
+
+async function emitBuilderRequestsToSuperAdmins() {
+    const rows = await builderGate.listRequests();
+    for (const p of listOnlinePlayers()) {
+        if (!openPanels.has(p.id)) continue;
+        const acc = await getAccess(p);
+        if (acc?.allowed && (acc.isBootstrapped || acc.roleKey === 'super_admin')) {
+            p.emit('viccs:admin:builderRequests', JSON.stringify({ requests: rows }));
+        }
+    }
+}
+
 async function buildPanelPayload(player, access, options = {}) {
     const house = (await resolveHouseSlug(player)) || 'gryffindor';
     const players = await buildPlayersList(player);
     const coords = buildCoordsSnapshot(player);
+    const isSuper = Boolean(access.isBootstrapped || access.roleKey === 'super_admin');
+    const identity = await getActorGateIdentity(player, access);
+    const myBuilderRequest = await builderGate.getLatestForActor(identity);
+    const builderRequests = isSuper ? await builderGate.listRequests() : [];
     let inspection = null;
 
     if (options.inspectTargetId) {
@@ -1366,6 +1417,8 @@ async function buildPanelPayload(player, access, options = {}) {
         teleportCatalog: listTeleportDestinations(config.teleportCatalog || []),
         spellsCatalog: getAdminSpellsCatalog(),
         inspection,
+        myBuilderRequest,
+        builderRequests,
     };
 }
 
@@ -1688,6 +1741,145 @@ async function handlePanelAction(player, raw) {
                 void openFn(player);
             }
         }, 95);
+        return;
+    }
+
+    if (action === 'unlock-builder' || action === 'open-builder') {
+        if (!access.allowed || !access.capabilities.includes('admin.panel')) {
+            player.emit('viccs:admin:feedback', JSON.stringify({
+                ok: false,
+                message: 'Acesso negado ao Build Mode.',
+            }));
+            return;
+        }
+        if (!builderPinLimiter.allow(player.id)) {
+            player.emit('viccs:admin:feedback', JSON.stringify({
+                ok: false,
+                message: 'Muitas tentativas de senha. Aguarde 1 minuto.',
+            }));
+            return;
+        }
+        const identity = await getActorGateIdentity(player, access);
+        const personalPins = await builderGate.listApprovedPinsForActor(identity);
+        const pinCheck = verifyBuilderPasscode({
+            pin: payload.pin,
+            configuredPasscodes: config.builderAccess?.passcodes || ['8827', '4913', '7364'],
+            approvedPersonalPins: personalPins,
+            pinLength: Number(config.builderAccess?.pinLength) || 4,
+        });
+        if (!pinCheck.ok) {
+            await recordAudit(player, 'admin.builder.pin_failed', player, pinCheck.reason);
+            player.emit('viccs:admin:feedback', JSON.stringify({
+                ok: false,
+                builderGateError: true,
+                message: pinCheck.reason,
+            }));
+            return;
+        }
+        const viccsBuilder = getOptApi('viccs-builder');
+        const grantFn = viccsBuilder?.grantAuthorizedSession || viccsBuilder?.builder?.grantAuthorizedSession;
+        const openFn = viccsBuilder?.openStudio || viccsBuilder?.builder?.openStudio;
+        if (typeof openFn !== 'function') {
+            player.emit('viccs:admin:feedback', JSON.stringify({
+                ok: false,
+                message: 'Resource viccs-builder não está ativo no servidor.',
+            }));
+            return;
+        }
+        if (typeof grantFn === 'function') {
+            grantFn(player, { grantedBy: pinCheck.source, roleKey: access.roleKey });
+        }
+        closePanel(player);
+        await recordAudit(player, 'admin.builder.unlock', player, `Painel F4 -> Build Mode (${pinCheck.source})`);
+        setTimeout(() => {
+            if (player.connected !== false) {
+                void openFn(player);
+            }
+        }, 95);
+        return;
+    }
+
+    if (action === 'request-builder-access') {
+        if (!access.allowed || !access.capabilities.includes('admin.panel')) return;
+        const identity = await getActorGateIdentity(player, access);
+        const built = buildBuilderAccessRequestRecord({
+            ...identity,
+            requestedPin: payload.requestedPin,
+            reason: payload.reason,
+            pinLength: Number(config.builderAccess?.pinLength) || 4,
+        });
+        if (!built.ok) {
+            player.emit('viccs:admin:feedback', JSON.stringify({
+                ok: false,
+                message: built.reason,
+            }));
+            return;
+        }
+        const created = await builderGate.submitRequest(built.record);
+        await recordAudit(player, 'admin.builder.request_access', player, 'Solicitou acesso ao Build Mode', {
+            requestId: created.id,
+            characterId: created.characterId,
+            characterName: created.characterName,
+        });
+        player.emit('viccs:admin:myBuilderRequest', JSON.stringify({ request: created }));
+        player.emit('viccs:admin:feedback', JSON.stringify({
+            ok: true,
+            message: 'Pedido enviado ao Super Admin! Aguarde a aprovação da sua senha.',
+        }));
+        await emitBuilderRequestsToSuperAdmins();
+        return;
+    }
+
+    if (action === 'review-builder-request') {
+        const isSuper = Boolean(access.isBootstrapped || access.roleKey === 'super_admin');
+        if (!isSuper) {
+            player.emit('viccs:admin:feedback', JSON.stringify({
+                ok: false,
+                message: 'Apenas Super Admins podem aprovar ou recusar senhas do Build Mode.',
+            }));
+            return;
+        }
+        const decision = payload.decision === 'approved' ? 'approved' : 'rejected';
+        const reviewed = await builderGate.reviewRequest(payload.requestId, decision, player.nickname || 'Super Admin');
+        if (!reviewed) {
+            player.emit('viccs:admin:feedback', JSON.stringify({
+                ok: false,
+                message: 'Pedido não encontrado.',
+            }));
+            return;
+        }
+        await recordAudit(
+            player,
+            decision === 'approved' ? 'admin.builder.request_approved' : 'admin.builder.request_rejected',
+            player,
+            `Pedido #${reviewed.id} (${reviewed.accountName})`,
+        );
+        const requester = reviewed.playerId ? resolveOnlinePlayer(reviewed.playerId) : null;
+        if (requester && requester.connected !== false) {
+            requester.emit('viccs:admin:myBuilderRequest', JSON.stringify({ request: reviewed }));
+            ViccsUi.notify?.(requester, {
+                title: 'Build Mode · Acesso',
+                description: decision === 'approved'
+                    ? 'Seu pedido de acesso ao Build Mode foi aprovado! Use sua senha de 4 dígitos no F4.'
+                    : 'Seu pedido de acesso ao Build Mode foi recusado pela Super Admin.',
+                tone: decision === 'approved' ? 'success' : 'warning',
+            });
+        }
+        await emitBuilderRequestsToSuperAdmins();
+        player.emit('viccs:admin:feedback', JSON.stringify({
+            ok: true,
+            message: decision === 'approved'
+                ? `Senha de ${reviewed.accountName} aprovada com sucesso!`
+                : `Pedido de ${reviewed.accountName} recusado.`,
+        }));
+        return;
+    }
+
+    if (action === 'refresh-builder-requests') {
+        const isSuper = Boolean(access.isBootstrapped || access.roleKey === 'super_admin');
+        if (!isSuper) return;
+        const rows = await builderGate.listRequests();
+        player.emit('viccs:admin:builderRequests', JSON.stringify({ requests: rows }));
     }
 }
 
@@ -1780,8 +1972,13 @@ function registerGodPvpProtection() {
 function clearPlayerState(player) {
     if (!player) return;
     const id = player.id;
+    const hadNoClip = activeNoClip.delete(id);
+    if (hadNoClip) {
+        try {
+            ViccsCore?.noclip?.exit?.(player, RESOURCE_NAME, { immediate: true, keepInvulnerable: false });
+        } catch (_) {}
+    }
     activeGod.delete(id);
-    activeNoClip.delete(id);
     activeWallLines.delete(id);
     openPanels.delete(id);
     clientTelemetry.delete(id);
@@ -2004,7 +2201,7 @@ Events.on('resourceStop', (name) => {
     }
     for (const p of listOnlinePlayers()) {
         if (activeGod.has(p.id)) applyGodToPlayer(p, false);
-        if (activeNoClip.has(p.id)) applyNoClipToPlayer(p, false);
+        if (activeNoClip.has(p.id)) applyNoClipToPlayer(p, false, { immediate: true });
         if (activeWallLines.has(p.id)) p.emit('viccs:admin:wall:state', JSON.stringify({ enabled: false }));
         if (openPanels.has(p.id)) closePanel(p);
     }
@@ -2031,6 +2228,7 @@ Events.on('resourceStart', (name) => {
         logger.warn('viccs-admin desabilitado via featureToggles.enabled = false');
         return;
     }
+    void builderGate.init().catch(() => {});
     registerGodPvpProtection();
     registerBookIntegration();
     void revalidateStaffSessions();

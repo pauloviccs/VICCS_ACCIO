@@ -896,35 +896,35 @@ VALUES (
     }
   },
   "clientRuntime": {
-    "arcanempVersion": "1.16.2",
-    "frameworkVersion": "44.2.0",
-    "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.16.2.zip",
-    "archiveSha256": "b006f474a5bd63d332b9df7fdfeac5e377e0689b0c8e676279a0647883bf69b4",
+    "arcanempVersion": "1.17.4",
+    "frameworkVersion": "44.3.0",
+    "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.17.4.zip",
+    "archiveSha256": "f7cc170f477d8db5445bc48878ae0990e607c9f8615e055face3adc69b0dcc1d",
     "requiredFiles": [
       {
         "path": "ArcaneMPLauncher.exe",
-        "sha256": "b97c88044c7181c7b106a154c1d89a3c7809b691b24ed0f5dc8426f7b6e88408",
+        "sha256": "cd71f1b29a6bc24db3ffcde411937e52071e66675f64a3324ae11cb7c802e3ef",
         "size": 6665216
       },
       {
         "path": "ArcaneMPClient.dll",
-        "sha256": "4a5fa356daa2f3dc125f8373c822aa195b150bb4071270af6566e1214b985d03",
-        "size": 45277184
+        "sha256": "e14d7710c4ba134c5b1e073d062f051e3c562c665fd7ff49c52973f0d24ee322",
+        "size": 45476352
       },
       {
         "path": "files/paks/RemoteAvatar_P.pak",
-        "sha256": "75e7144577253917f6da7312ef5e585b12fb728226a22b0938323751a6b555cd",
-        "size": 347
+        "sha256": "8132a6734d29cc77b3c5452c14b47afc064761539aea8da1e1ae40f7163341fe",
+        "size": 339
       },
       {
         "path": "files/paks/RemoteAvatar_P.ucas",
-        "sha256": "99cd8c64b9ede73bd0b578d2442b718ac36e229a02b2274e842d6143e8dee0e1",
-        "size": 59719
+        "sha256": "ff9005cc4446d603b568397c523c7e5f54de4726be48140672fc8eca31fb01c0",
+        "size": 100976
       },
       {
         "path": "files/paks/RemoteAvatar_P.utoc",
-        "sha256": "8ba534f909a4bd7e80ad25b74ce287970c4f7e9f1f27fe2a280451489fa85f89",
-        "size": 773
+        "sha256": "8d64d43a3d10611f1ea9ed0ab1852120bc83082900323a5dc3c013609d5fc4a8",
+        "size": 1467
       }
     ]
   },
@@ -946,7 +946,7 @@ VALUES (
   "customPaks": [],
   "resources": {
     "serverVersion": "0.5.0",
-    "count": 38,
+    "count": 41,
     "items": [
       { "name": "hmp-activities", "version": "0.12.0", "kind": "hmp" },
       { "name": "hmp-admin", "version": "0.12.0", "kind": "hmp" },
@@ -979,13 +979,16 @@ VALUES (
       { "name": "hmp-world", "version": "0.12.0", "kind": "hmp" },
       { "name": "hmp-worldstate", "version": "0.12.0", "kind": "hmp" },
       { "name": "viccs-admin", "version": "1.0.0", "kind": "viccs" },
+      { "name": "viccs-builder", "version": "1.0.0", "kind": "viccs" },
       { "name": "viccs-characters", "version": "1.0.0", "kind": "viccs" },
       { "name": "viccs-core", "version": "1.0.0", "kind": "viccs" },
+      { "name": "viccs-economy", "version": "1.0.0", "kind": "viccs" },
       { "name": "viccs-needs", "version": "1.0.0", "kind": "viccs" },
       { "name": "viccs-quests", "version": "1.0.0", "kind": "viccs" },
       { "name": "viccs-sorting", "version": "1.0.0", "kind": "viccs" },
       { "name": "viccs-spells", "version": "1.0.0", "kind": "viccs" },
-      { "name": "viccs-ui", "version": "1.0.0", "kind": "viccs" }
+      { "name": "viccs-ui", "version": "1.0.0", "kind": "viccs" },
+      { "name": "viccs-zones", "version": "1.0.0", "kind": "viccs" }
     ]
   }
 }$manifest$::jsonb,

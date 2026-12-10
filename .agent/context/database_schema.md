@@ -22,9 +22,9 @@ Gerenciadas por `hmp_schema_migrations` sem importação manual de DDL:
 - **Progressão, Mundo & Emotes (`hmp-progression`, `hmp-loot`, `hmp-worldstate`, `hmp-emotes`):** `hmp_progression_profiles`, `hmp_progression_talents`, `hmp_progression_rewards`, `hmp_progression_floo_flames`, `hmp_progression_field_guides`, `hmp_loot_takes`, `hmp_world_state`, `hmp_emote_aliases`
 - **Administração (`hmp-admin`):** `hmp_admin_warnings`, `hmp_admin_bans`, `hmp_admin_audit`
 
-#### Tabelas VICCS Ativas (11 tabelas via `MySQL.migrate` — total de `48` tabelas e `31` migrations no `hogwartsmp`)
+#### Tabelas VICCS Ativas (18 tabelas via `MySQL.migrate` — total de `55` tabelas e `35` migrations no `hogwartsmp`)
 
-Criadas automaticamente pelos resources autorais no boot do servidor (`14` migrations VICCS + `17` migrations HMP = `31` migrations; base Fase 2 consolidada em [`viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql) + migration incremental [`viccs_accio_hogwartsmp_character_delete_sync_20261201.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_character_delete_sync_20261201.sql)):
+Criadas automaticamente pelos resources autorais no boot do servidor (`18` migrations VICCS + `17` migrations HMP = `35` migrations; base Fase 2 consolidada em [`viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql) + incrementais [`viccs_accio_hogwartsmp_character_delete_sync_20261201.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_character_delete_sync_20261201.sql) e [`viccs_accio_builder_20261207.sql`](server/.agent/banco-de-dados/viccs_accio_builder_20261207.sql)):
 
 - **`viccs-core` (1 migration):**
   - `viccs_audit` (`id`, `resource`, `action`, `actor_character_id`, `actor_name`, `target_character_id`, `reason`, `before_json`, `after_json`, `created_at`)
@@ -44,6 +44,16 @@ Criadas automaticamente pelos resources autorais no boot do servidor (`14` migra
 - **`viccs-spells` (1 migration):**
   - `viccs_character_spells` (`character_id`, `spell_id`, `source`, `learned_at`)
   - `viccs_character_spell_slots` (`character_id` PK, `slot_1`..`slot_5`, `updated_at`)
+- **`viccs-builder` (2 migrations):**
+  - `viccs_world_props` (`prop_id` PK, `catalog_id`, `label`, `model_path`, `pos_x..z`, `rot_pitch/yaw/roll`, `scale_x..z`, `map_id`, `area_id`, `virtual_world`, `cell_x/cell_y`, `collision`, `locked`, `group_id`, `draw_distance`, `source_level_key` [v2], `rev`, `deleted_at`)
+  - `viccs_world_level_overrides` [v2] (`override_key` PK, `action`, `prop_id`, `level_name`, `mesh_path`, `actor_name`, `pos_x..z`, `updated_by`, `deleted_at`, `created_at`, `updated_at`)
+  - `viccs_world_npcs` (`npc_id` PK, `name`, `engine`, `model_id`, `pos_x..z`, `yaw`, `map_id`, `virtual_world`, `cell_x/cell_y`, `enabled`, `definition_json`, `rev`, `deleted_at`)
+  - `viccs_npc_dialogues` (`dialogue_id` PK, `label`, `definition_json`, `rev`, `deleted_at`)
+  - `viccs_dialogue_claims` (`character_id`, `dialogue_id`, `option_id`, `claim_count`, `last_claimed_at` — PK composta)
+- **`viccs-admin` (1 migration):**
+  - `viccs_builder_access_requests` (`id` PK, `account_id`, `player_id`, `account_name`, `character_id`, `character_name`, `house_label`, `role_key`, `role_label`, `requested_pin`, `reason`, `status`, `reviewed_by`, `reviewed_at`, `created_at`)
+- **`viccs-zones` (1 migration):**
+  - `viccs_zones` (`zone_id` PK, `label`, `type`, `enabled`, `virtual_world`, `floor_id`, `min_z`, `max_z`, `definition_json`, `updated_by`, `created_at`, `updated_at`)
 
 #### Tabelas VICCS Custom (Fases 3–4 — A criar)
 
@@ -66,9 +76,6 @@ crafting_log (id, character_id, recipe_id, success, crafted_at)
 
 -- Habitações
 player_housing (id, character_id, location_id, furniture_data, unlocked_at)
-
--- Zonas Espaciais & Procedurais (viccs-zones)
-viccs_zones (zone_id PK, label, type, enabled, virtual_world, floor_id, min_z, max_z, definition_json, updated_by, created_at, updated_at)
 
 -- Social
 relationships (id, character_a, character_b, type, level, created_at)
@@ -151,7 +158,7 @@ CREATE TABLE public.accio_settings (
 );
 -- Chaves padrão:
 -- • 'countdown_timer' (target_date, days, hours, minutes, seconds)
--- • 'launcher_manifest' (schemaVersion, launcher v0.0.4.a, servers, clientRuntime ArcaneMP 1.16.2 / FW 44.2.0, curseforgeMods #1520949, 39 resources em launcher/manifest.json)
+-- • 'launcher_manifest' (schemaVersion, launcher v0.0.4.a, servers, clientRuntime ArcaneMP 1.17.4 / FW 44.3.0, curseforgeMods #1520949, 41 resources em launcher/manifest.json)
 
 -- 3. Controle de Acesso Baseado em Cargos (RBAC)
 CREATE TABLE public.user_roles (

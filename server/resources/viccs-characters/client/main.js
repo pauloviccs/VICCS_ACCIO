@@ -153,6 +153,7 @@ function openSheet(data) {
     }
     if (!focused) {
         lease = Hmp.input.controls.acquire(SHEET_OWNER);
+        try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-characters:sheet', open: true })); } catch (_) {}
         setSheetHudHidden(true);
         Web.showView(view);
         Web.focusView(view);
@@ -187,6 +188,7 @@ function closeSheet() {
         setSheetHudHidden(false);
         lease?.release();
         lease = null;
+        try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-characters:sheet', open: false })); } catch (_) {}
     }
 }
 
@@ -241,6 +243,7 @@ function openLinkModal(data) {
     }
     if (!linkFocused) {
         linkLease = Hmp.input.controls.acquire(LINK_OWNER);
+        try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-characters:link', open: true })); } catch (_) {}
         Web.showView(linkView);
         Web.focusView(linkView);
         linkFocused = true;
@@ -258,6 +261,7 @@ function closeLinkModal() {
         linkFocused = false;
         linkLease?.release();
         linkLease = null;
+        try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-characters:link', open: false })); } catch (_) {}
     }
 }
 

@@ -151,7 +151,13 @@ Este tutorial explica de forma prática **onde fica cada arquivo de configuraç�
   - `featureToggles`: Ativa/desativa painel, God Mode, NoClip, Wall Lines, Coords, Teleportes, Inspeção de Inventário, Reviver, Reset/Teste de Cutscenes e comandos (`enableCommands`).
   - `access.roleRules`: Define capacidades de cada grupo (`mod`, `moderator`, `admin`, `super_admin`). Grupos `admin`/`super_admin` possuem `["*"]`.
   - `shortcut`: `{ "key": "f4", "priority": 45 }`.
+  - `builderAccess`: `{ "passcodes": ["8827", "4913", "7364"], "pinLength": 4, "maxAttemptsPerMinute": 8 }` — senhas de 4 dígitos para liberar o Build Mode pelo `F4`, com fluxo de pedido/aprovação pessoal por Super Admin.
   - `godMode`, `noclip` (`speed: 4500`, `boost: 3`, `slow: 0.25`, `hideFromPlayers: true`, mapeamento `movement`), `wallLines`, `coords`, `teleport`, `teleportCatalog`.
+
+### 2.10 `viccs-builder` — Build Mode 3D, NPCs & Diálogos
+- **Padrão:** `server/resources/viccs-builder/config/default.json`
+- **Overrides e Dados:** `server/data/viccs-builder.json` (`.example.json`) e `server/data/viccs-builder-catalog.json` (412 assets HL verificados).
+- **Principais seções:** `limits` (`maxPropsTotal`, `maxPropsPerCell`, `minScale`/`maxScale`, `maxEditDistanceCm`), `streaming` (`cellSizeCm`, `activateRadiusCm`, `hibernateAfterMs`), `gizmo`, `npc` (`animationTickMs`, `playerAnimActivationRangeCm`), `dialogue`, `rewards` (`maxGalleonsPerOption`, `maxItemsPerOption`, `maxHousePointsPerOption`) e `rateLimits`.
 
 ---
 
@@ -176,6 +182,7 @@ Este tutorial explica de forma prática **onde fica cada arquivo de configuraç�
 | `/ficha` ⚠️ | `/perfil`, `/sheet` | Jogador *(se `viccs-characters.featureToggles.enablePlayerCommands: true`)* | Abre a ficha diegética do personagem (por padrão, acesse pelo Livro com `Esc`). | `viccs-characters` |
 | `/varinha` ⚠️ | `/wand`, `/ollivanders` | Jogador *(se `enablePlayerCommands: true`)* | Abre os detalhes da varinha pessoal (por padrão, acesse pelo Livro com `Esc`). | `viccs-characters` |
 | `/viccsstatus` | `/vstatus` | Admin (`admin`, `super_admin`) | Exibe Era canônica ativa e status de saúde de todos os resources `viccs-*`. | `viccs-core` |
+| `/builder [open\|probe\|export\|status]` | `/build` | Admin (`admin`, `super_admin`) | Abre o Build Mode 3D (também acessível no botão `Build Mode` do `F4`), testa modelos ou exporta backup. | `viccs-builder` |
 | `/viccsaudit [limite] [resource]` | `/vaudit` | Admin (`admin`, `super_admin`) | Mostra os últimos registros da tabela `viccs_audit`. | `viccs-core` |
 | `/resorting [me\|nick\|#id] [motivo]` | — | Admin (`admin`, `super_admin`) | Reseta a Casa de um personagem e reinicia o Chapéu Seletor. | `viccs-sorting` |
 | `/chapeu` ⚠️ | `/sorting`, `/selecao` | Jogador *(desativado por padrão: `enablePlayerCommands: false`)* | Inicia/retoma manualmente a cerimônia do Chapéu Seletor quando habilitado. | `viccs-sorting` |
@@ -199,6 +206,7 @@ Configurados pelos arquivos `server/data/hmp-*.json` (todos habilitados nos conf
 | **`F6`** | Reabre o pergaminho dos **Termos de Uso**. | Útil para reler regras a qualquer momento. | `viccs-quests` (`shortcuts.reopenTermsKey`) |
 | **`F4`** | Abre/fecha o **Painel Administrativo** (incluindo aba de teste da Cutscene do Olivaras para Staff). | Apenas contas autorizadas em `access.roleRules`. | `viccs-admin` (`shortcut.key`) |
 | **NoClip (`W/A/S/D`, `Space`, `Ctrl`, `Shift`, `Alt`)** | Move na horizontal (`WASD`), sobe (`Space`), desce (`Ctrl`), acelera 3x (`Shift`) e desacelera 0.25x (`Alt`). | Enquanto NoClip está ativo (`/nc` ou F4). | `viccs-admin` (`noclip.movement`) |
+| **Build Mode (`TAB`, `1/2/3`, `O`, `G`, `N`, `Enter`, `Delete`)** | Alterna Painel/Mira/Gizmo (`TAB`), muda Mover/Rotacionar/Escalar (`1/2/3`), Mundo/Local (`O`), gruda no chão (`G`), Noclip (`N`), coloca (`Enter`), remove (`Delete`). | Dentro do Studio `/builder`. | `viccs-builder/client/main.js` |
 
 ---
 

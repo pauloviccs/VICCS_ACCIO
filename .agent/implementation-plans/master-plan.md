@@ -5,8 +5,8 @@
 ```
 Fase 0 ✅  Biblioteca de Contexto (.agent cortex)
 Fase 1 ✅/⏳ Setup do Servidor e Infraestrutura (Arcane MP local operacional em server/ + MariaDB ✅; hardening de produção ⏳; Supabase ACCIO_Rp ✅)
-Fase 2 ✅  Core Resources & Painel Staff (viccs-core, viccs-ui, viccs-characters, viccs-sorting, viccs-admin + Rework UI/UX 3D + Teleportes F4 + Toggle F10 exclusivo Staff/F4 + Minimapa Ilustrado HL + Ocultar HUD no Mapa M + Olho Mágico Alt+F Sentar/Deitar Direcional + Mod #1520949; pacote 1.64.1.0.0.6d pronto para VPS — 144/144 testes)
-Fase 3 🔄  Sistemas de Gameplay (viccs-economy, viccs-needs, viccs-quests, viccs-spells entregues; pendentes viccs-inventory, viccs-combat, viccs-classes)
+Fase 2 ✅  Core Resources & Painel Staff (viccs-core, viccs-ui, viccs-characters, viccs-sorting, viccs-admin + Rework UI/UX 3D + Teleportes F4 + Toggle F10 exclusivo Staff/F4 + Minimapa Ilustrado HL + Ocultar HUD no Mapa M + Olho Mágico Alt+F Sentar/Deitar Direcional + Voice Chat F3/V/F8 + Sync user_roles + Mod #1520949)
+Fase 3 🔄  Sistemas de Gameplay & Ferramentas de Mundo (viccs-economy, viccs-needs, viccs-quests, viccs-spells, viccs-zones, viccs-builder entregues; pendentes viccs-inventory, viccs-combat, viccs-classes — pacote 1.64.1.0.0.6q com 179/179 testes aprovados)
 Fase 4 ⏳  Mundo e Imersão (NPCs, beasts, world)
 Fase 5 ✅/⏳ Administração e Plataforma Web (Website Pré-Registro & Painel Admin Web ✅; Painel in-game viccs-admin ✅; anti-cheat server-side ⏳)
 Fase 6 ⏳  Polish, Testes e Launch
@@ -102,13 +102,17 @@ Fase 6 ⏳  Polish, Testes e Launch
 4. **viccs-quests** (`priority: 60` — ✅ Entregue jornada inicial / 🔄 Expansão futura)
    - Termos fullscreen (`viccs_character_terms`), Carta no inventário, jornada inicial Q1→Q3 (Olivaras cutscene fixa, Gringotts, Chave de Portal → Hogsmeade + vassoura *Aparadora da Lua*), banners épicos, recompensa clicável e VFX/SFX
 
-5. **viccs-inventory** (`priority: 44` — ⏳ Pendente expansão além da ponte `hmp-inventory` + `viccs-ui`)
+5. **viccs-zones** (`priority: 30` — ✅ Entregue · PolyZone Studio `/poly`, `/polynodes`, `SpatialHashGrid`, Noclip 3D, Preview 3D near-plane, catálogo 39 entidades HL + Blueprints oficiais e `viccs_zones`)
+
+6. **viccs-builder** (`priority: 45` — ✅ Entregue · Build Mode 3D `/builder` + Gate PIN 4 dígitos no `F4`, 412 props HL + Gizmo 3D, NPC Studio animado e Árvores de Diálogo server-authoritative com streaming espacial em MariaDB)
+
+7. **viccs-inventory** (`priority: 44` — ⏳ Pendente expansão além da ponte `hmp-inventory` + `viccs-ui`)
    - Inventário expandido, slots customizados e transferências atômicas
 
-6. **viccs-combat** (`priority: 48` — ⏳ Pendente)
+8. **viccs-combat** (`priority: 48` — ⏳ Pendente)
    - PvP e PvE expandido, duelos formais e sistema de dano integrado
 
-7. **viccs-classes** (`priority: 50` — ⏳ Pendente)
+9. **viccs-classes** (`priority: 50` — ⏳ Pendente)
    - Matérias, progressão acadêmica, schedule de aulas e XP por matéria
 
 ### Critério de Sucesso

@@ -1,5 +1,128 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.36 / Pacote 1.17.4.0.0.7c] — 2026-12-10
+
+### Masterlist Oficial `1.17.4`, Endurecimento do Portão de Whitelist & RLS Supabase (`server.json` + `viccs-characters` + Supabase)
+- **Publicação na Masterlist ArcaneMP `1.17.4` (`server/server.json`):**
+  - Configurado `"server-token"` oficial (`EYh3M3V2eEwcRMV1oDolCTkUQgaz0zKG`), removida senha fixa (`"password": ""`) e elevado `"maxplayers"` para `128`.
+- **Endurecimento do Portão de Entrada (`viccs-characters` + Supabase `ACCIO_Rp`):**
+  - Atualizado [`server/data/viccs-characters.example.json`](server/data/viccs-characters.example.json) com `"requireWhitelistVerification": true` e `"allowAssertedDiscordInDev": false` para bloquear entrada pela lista pública sem ficha aprovada (`ACCIO-XXXXXXXX`).
+  - Aplicada migration `harden_rls_and_join_ticket_gate` no Supabase fechando escrita pública RLS em `character_applications`, `user_roles` e `accio_settings`, adicionando `get_total_applications_count()` e exigindo ficha `approved` não deletada em `issue_server_join_ticket`.
+- **Pacote & Verificação:** **`190/190` testes aprovados** (`11` arquivos `*.test.js`, `0` falhas, `0` pulados) via `node --test`, e pacote cumulativo [`.agent/vps/updates/1.17.4.0.0.7c/server.zip`](.agent/vps/updates/1.17.4.0.0.7c/INSTRUCOES_DEPLOY_VPS_1_17_4_0_0_7c.md) (`615` entradas, `15.604.957` bytes, SHA-256 `b480be3deda00959c741fe393b83ada404a37df3291b56958eab08835af00036`).
+
+---
+
+## [0.4.35 / Pacote 1.17.4.0.0.7b + Auditoria Logs 0..35] — 2026-12-09
+
+### Colisões Reais, Fim do Overlap de Nametags em HUDs, Câmera `RMB` 3D & Memória de Logs `0..35` (`viccs-builder` + `viccs-ui` + `.agent`)
+- **Colisões Físicas Reais para NPCs & Props (`server/resources/viccs-builder/server/colliders.js`):**
+  - Criado `createColliderSyncManager` via `Collider.create` (`blocks: ['characters', 'spells']`) com cilindros físicos proporcionais para NPCs/Feras (`vb_npc:<npcId>`) e caixas orientadas para props sólidos colocados/modificados (`vb_prop:<propId>`), além de bypass automático (`setCollisionFor(player, false)`) durante Voo Livre (NoClip).
+- **Fim da Sobreposição de Nametags em Qualquer HUD (`viccs-ui`, `viccs-builder`, painéis `viccs-*`):**
+  - Removidos `opts.label`/`opts.name` nativos (`Post::CharacterOverlays`) de `npcs.js`; nametags de NPCs migrados para `#hud-npc-nametags` em [`viccs-ui/ui/hud/`](server/resources/viccs-ui/ui/hud/app.js) sincronizados pelo barramento `viccs:ui:menuState` + `syncMenuNametags` nos resources de interface.
+- **Câmera Livre 360° Segurando `RMB` no Voo Livre/Gizmo (`viccs-builder`):**
+  - Removido cancelamento prematuro de `cameraHold` no `blur` em [`overlay.js`](server/resources/viccs-builder/ui/overlay.js) e adicionada `FreeCam` em [`client/main.js`](server/resources/viccs-builder/client/main.js) com `Camera.activate`, `Camera.getLookInput`, `Camera.setPose` e `Game.setKeySwallowed('mouse2', ...)`.
+- **Auditoria Completa de Logs `0..35` & Sincronização do Projeto:**
+  - Analisados todos os **`36` grupos numerados** de [`server/.agent/logs/`](server/.agent/logs) (`0.log`..`12.log` e pastas `13`..`35`) e criado [`.agent/memory/past_bugs.md`](.agent/memory/past_bugs.md).
+  - Atualizados [`.agent/overview/PROJECT_STATUS.md`](.agent/overview/PROJECT_STATUS.md), [`README.md`](README.md), [`.agent/context/stack.md`](.agent/context/stack.md), [`.agent/context/database_schema.md`](.agent/context/database_schema.md), [`active_task.md`](.agent/memory/active_task.md) e [`todos.md`](.agent/memory/todos.md).
+- **Validação & Pacote:** **`190/190` testes aprovados** (`11` arquivos `*.test.js`, `0` falhas, `0` pulados), `node --check` sem erros e pacote [`.agent/vps/updates/1.17.4.0.0.7b/server.zip`](.agent/vps/updates/1.17.4.0.0.7b/INSTRUCOES_DEPLOY_VPS_1_17_4_0_0_7b.md) (`614` entradas, `15.604.649` bytes).
+
+---
+
+## [0.4.34 / Pacote 1.17.4.0.0.7a] — 2026-12-09
+
+### Upgrade ArcaneMP `1.17.4`, Alinhamento 3D de Gizmo/Bounding Box & Rotação `Quaternion.fromEuler` (`viccs-builder` + `launcher/manifest.json`)
+- **Alinhamento 3D & Raycasting Dual (`shared/gizmo-math.js`, `client/gizmo-renderer.js`):**
+  - Corrigida base ortogonal da câmera (`cross(forward, right)` com `+Z` para cima), adicionado `computeBoxCorners` + `signedAngleScreen2D`, integração com `Camera.worldToScreen` e `Camera.screenToRay` (`ray.dir`), separação de `rootPosition` vs `bounds.center` ao clonar objetos nativos e OBB alinhada tanto para Props quanto NPCs (`logs/34`).
+- **Rotação `Quaternion.fromEuler`, Respawn Sincronizado de NPCs & Ergonomia 3D (`server/props.js`, `server/npcs.js`, `ui/overlay.html`):**
+  - Conversão para `Quaternion.fromEuler(pitchRad, yawRad, rollRad)` compatível com `Entity.rotation` no `1.17.4`, respawn sincronizado de NPCs humanos no `commitNpc`, bloqueio limpo de movimento em `11ms`, scroll para velocidade/Z, snap de superfície (`B`), rotação rápida (`R`) e duplicação (`Ctrl+D`), além de [`.agent/vps/updates/1.17.4.0.0.7a/server.zip`](.agent/vps/updates/1.17.4.0.0.7a/INSTRUCOES_DEPLOY_VPS_1_17_4_0_0_7a.md) (`613` arquivos, `15.596.572` bytes) e [`launcher/manifest.json`](launcher/manifest.json) atualizado para **`1.17.4`** (`FW 44.3.0`, **`41` resources**).
+
+---
+
+## [0.4.33 / Pacotes 1.72.2.0.0.7a → 1.72.2.0.0.7c] — 2026-12-08
+
+### Upgrade `1.72.2`, Destravamento do NoClip no Builder & Mira/Gizmo 3D para NPCs (`logs/31`..`logs/32` + `launcher`)
+- **Launcher Manifest & Erro SHA-256 (`log_068`):** corrigido manifesto desatualizado após atualização para `1.72.2` (evitando divergência SHA-256 `b006f474...` vs `51f4f54b...`).
+- **Destravamento do NoClip (`1.72.2.0.0.7b` — `logs/31`):** substituído `Chat.isUIVisible()` (sempre `true` no `1.17.2+`) por `!isChatTypingActive()`, removido Gizmo residual na Mira, ajustado mapeamento de ícones do catálogo e deduplicado loop de log de exclusões em `viccs-characters` (`15.585.949` bytes em `.agent/vps/updates/1.72.2.0.0.7b/server.zip`).
+- **Seleção & Gizmo 3D em NPCs (`1.72.2.0.0.7c` — `logs/32`):** implementada interseção raio × cápsula 3D (`raySegmentClosestDistance`) + `hit.entity`, `transformNpc`/`commitNpc` em `viccs-builder/server/npcs.js` e seta `FRENTE` de `yaw` no overlay (`15.590.524` bytes em `.agent/vps/updates/1.72.2.0.0.7c/server.zip`).
+
+---
+
+## [0.4.32 / Pacote 1.64.1.0.0.6s] — 2026-12-08
+
+### Correções `logs/30`, Mira Universal de Props do Mundo, Voo/Atalhos no Gizmo & Rework Visual UI (`viccs-characters` + `viccs-builder`)
+- **Correção `logs/30` (`viccs-characters/server/handlers.js`):**
+  - Adicionada importação de `extractGhostGearSlotsFromLook` de `./service` corrigindo `[viccs-core] Falha ao restaurar aparência pós-noclip (#4): extractGhostGearSlotsFromLook is not defined` em personagens com `Back: null`, com teste de regressão em [`service.test.js`](server/resources/viccs-characters/test/service.test.js).
+- **Mira Universal & Sync Otimizado de Qualquer Prop do Mundo (`viccs-builder`):**
+  - [`gizmo-renderer.js`](server/resources/viccs-builder/client/gizmo-renderer.js): raycast detecta tanto props colocados (`entityId` / proximidade) quanto qualquer objeto nativo do mapa (`hit.levelObject` + `LevelObjects.describe` + `bounds`), desenhando caixa 3D real ao redor do alvo.
+  - [`props.js`](server/resources/viccs-builder/server/props.js) + [`database.js`](server/resources/viccs-builder/server/database.js) (Migration v2: `viccs_world_level_overrides` + `viccs_world_props.source_level_key`) + [`events.js`](server/resources/viccs-builder/server/events.js): `claimLevelObject`, `hideLevelObject` (`LevelObjects.hide` + clone `WorldObject`), `restoreLevelObject` (`LevelObjects.show`), suporte em Undo/Redo e sincronização delta em tempo real (`world:syncProp`) entre múltiplos builders.
+- **Voo Livre (NoClip), Câmera Livre & Atalhos da HUD no Modo Gizmo:**
+  - [`overlay.js`](server/resources/viccs-builder/ui/overlay.js) + [`client/main.js`](server/resources/viccs-builder/client/main.js): ponte completa de atalhos DOM (`1`, `2`, `3`, `O`, `G`, `N`, `DEL`, `ENTER`, `TAB`, `ESC`, `Ctrl+Z/Y`) e teclas de voo (`WASD`, `Space`/`E`, `Ctrl`/`Q`, `Shift`) nos modos `aim` e `gizmo`; segurar **Botão Direito (`mouse2`)** no Gizmo libera câmera livre/órbita mantendo o Gizmo visível (com auto-release seguro). Remoção automática de marcadores fora da Mira e saída automática do Gizmo quando nenhum prop está selecionado.
+- **Rework Visual do Catálogo de Assets & Lista Oficial HL de NPCs/Feras:**
+  - Adicionada grade visual em cards com 18 placeholders SVG exclusivos por categoria em [`ui/assets/categories/`](server/resources/viccs-builder/ui/assets/categories/) e mapeamento de texturas originais HL via [`catalog-art.js`](server/resources/viccs-builder/ui/studio/catalog-art.js).
+  - Expandida criação de NPCs com galeria visual oficial HL para os 3 engines (`Character.create` validado por `Character.isAllowed`, todos os **39+ arquétipos** de `hmp-npcs` e **25 espécies de `Beast.create`** com seleção de pelagem/gênero).
+- **Validação & Pacote:** **`186/186` testes aprovados** em `node --test`, `111/111` JS válidos (`JS_ERRORS=0`), `81/81` JSONs válidos, pacote [`.agent/vps/updates/1.64.1.0.0.6s/server.zip`](.agent/vps/updates/1.64.1.0.0.6s/INSTRUCOES_DEPLOY_VPS_1_64_1_0_0_6s.md) (`613` arquivos, `15.585.174` bytes, SHA-256 `1B692E88DA597E91C1A0EF1E3D03BC91433EA656E49ADB53BCC7D21024B24254`, `CRC_BAD=None`, `MISMATCHES=0`, `LEAKED=[]`).
+
+---
+
+## [0.4.31 / Pacote 1.64.1.0.0.6r] — 2026-12-08
+
+### Correções `logs/29`, NoClip Invisível Unificado & Preservação Exata de Roupas/Aparência
+- **Ponte Unificada de NoClip (`viccs-core/server/noclipBridge.js`) & Preservação de Roupas (`viccs-characters`):**
+  - Criado `ViccsCore.noclip` com contagem de fontes ativas (`viccs-admin`, `viccs-zones`, `viccs-builder`), aplicando `player.setVisible(false)` + `player.setInvulnerable(true)` no servidor, `viccs:core:noclipVisibility` + `viccs:core:noclipPeer` no cliente e supressão de `Nametags` de voz em `viccs-ui/client/main.js`.
+  - Implementados `captureStealthAppearance` e `restoreStealthAppearance` em [`viccs-characters/server/handlers.js`](server/resources/viccs-characters/server/handlers.js): congelam a persistência transitória durante a invisibilidade e revalidam em ondas (`0ms`, `250ms`, `900ms`) os **6 slots de roupas** (inclusive `null` vazios e `variation`), **`hoodUp`**, **`look`** e **`wand.style`** ao reaparecer (`player.setVisible(null)` + `LocalPlayer.setVisibility(true)`).
+  - Ativado `hideLocal: true` por padrão em `viccs-admin` e integrado ocultamento local/remoto também em `viccs-zones` (`/poly`) e `viccs-builder` (`/builder`).
+- **Correções `logs/29` (`viccs-builder`, `viccs-zones`, `viccs-ui`):**
+  - Corrigida morte/queda no Voo Noclip do `viccs-builder` (`ArcaneMP.log` `21:28:35` / `hogwarts-mp.log` `16:28:36`): trocar para **Gizmo** (`ENTER`) ou **Painel** (`TAB`) mantém o personagem em hover seguro no ar sem desligar colisão; corrigida chamada inexistente `player.stateInfo` no servidor de `viccs-builder` e `viccs-zones` para `player.setInvulnerable` + `ViccsCore.noclip` e reforçado `LocalPlayer.stateInfo.setGodMode` + `watchFlyLanding` (`12s`) no cliente.
+  - Eliminado duplo spawn de `WorldObject` no `commitProp` em [`viccs-builder/server/props.js`](server/resources/viccs-builder/server/props.js) via assinatura espacial (`handleSignatures`) e atualização in-place; empacotado `{ willReadFrequently: true }` em [`viccs-ui/ui/hud/app.js`](server/resources/viccs-ui/ui/hud/app.js).
+- **Validação & Pacote:** **`184/184` testes aprovados** em `node --test`, `JS_ERRORS=0`, `79/79` JSONs válidos, e pacote cumulativo [`.agent/vps/updates/1.64.1.0.0.6r/server.zip`](.agent/vps/updates/1.64.1.0.0.6r/INSTRUCOES_DEPLOY_VPS_1_64_1_0_0_6r.md) (`594` arquivos, `15.559.877` bytes, SHA-256 `8D85B4A90DDB93F103DBD7C8417CFA60257B86CFB3C078DC7400C0F39FF10220`, `CRC_BAD=None`, `MISMATCHES=0`, `LEAKED=[]`).
+
+---
+
+## [0.4.30] — 2026-12-08
+
+### Sincronização Completa do Projeto (`sync full project overview`)
+- **Alinhamento Completo do Cortex `.agent/` & READMEs:**
+  - Atualizados [`.agent/overview/PROJECT_STATUS.md`](.agent/overview/PROJECT_STATUS.md), [`README.md`](README.md), [`server/README.md`](server/README.md), [`launcher/README.md`](launcher/README.md), [`.agent/context/stack.md`](.agent/context/stack.md), [`.agent/context/database_schema.md`](.agent/context/database_schema.md), [`.agent/context/architecture.md`](.agent/context/architecture.md), [`.agent/implementation-plans/master-plan.md`](.agent/implementation-plans/master-plan.md), [`.agent/memory/active_task.md`](.agent/memory/active_task.md) e [`.agent/memory/todos.md`](.agent/memory/todos.md).
+  - Contagens e estado real consolidados: **`41` resources ativos** (`30` `hmp-*` + `11` `viccs-*`), **`57` arquivos** em `server/data/`, **`54` tabelas em `34` migrations** no `hogwartsmp` (`37` HMP + `17` VICCS), **`179/179` testes aprovados** em `node --test server/resources/viccs-*/test/*.test.js` (`0` falhas, `0` pulados), pacote VPS atual **`1.64.1.0.0.6q`**, ajuste local em `viccs-ui/ui/hud/app.js` (`willReadFrequently: true`) e pendência registrada de regenerar `launcher/manifest.json` (`39` → `41` resources).
+
+---
+
+## [0.4.29 / Pacote 1.64.1.0.0.6q] — 2026-12-07
+
+### Correção Crítica de Login/Boot Client no ArcaneMP (`viccs-builder`)
+- **Desbloqueio do Boot Client (`server/resources/viccs-builder/client/main.js`, `dialogue-view.js`):**
+  - Analisado [`logs/28/ArcaneMP.log`](server/.agent/logs/28/ArcaneMP.log) e corrigido `TypeError: Events.onServer is not a function` no boot do `viccs-builder`, que impedia o cliente de entrar no servidor (`1 of 34 resources failed to start: viccs-builder`).
+  - Substituído `Events.onServer(...)` por `Events.on(...)`, `Input.isKeyDown(...)` por `Key.isDown(...)` e ajustado `Hmp.input.shortcuts.register` (`id`, `state: 'down'`, `handler`).
+  - Corrigidos todos os contratos de WebView CEF no cliente: `Web.createView(url, { visible: false, focus: false, zIndex })`, `Web.on(viewId, ...)` com `viewId` como 1º argumento vinculado após a criação, `Web.showView(id)` / `Web.hideView(id)` / `Web.focusView(id)` e `Web.emit(id, ev, payloadObj)`.
+- **Teste Preventivo & Pacote:** Adicionado teste de contrato client ArcaneMP em [`builder.test.js`](server/resources/viccs-builder/test/builder.test.js) (**`177/177` testes aprovados**) e gerado pacote cumulativo [`.agent/vps/updates/1.64.1.0.0.6q/server.zip`](.agent/vps/updates/1.64.1.0.0.6q/INSTRUCOES_DEPLOY_VPS_1_64_1_0_0_6q.md) (`593` arquivos, `15.551.984` bytes, SHA-256 `B298A7FF860154A4B611C96E9FCD79ABBC5730FC574C4F986D8DE5E71E95CDC2`, `CRC_BAD=None`, `MISMATCHES=0`, `LEAKED=[]`).
+
+---
+
+## [0.4.28 / Pacote 1.64.1.0.0.6p] — 2026-12-07
+
+### Acesso Restrito por Senha de 4 Dígitos & Fluxo de Requerimentos no Painel F4 (`viccs-admin` + `viccs-builder`)
+- **Modal Mágico de Senha & Pedido no `F4` (`viccs-admin`):**
+  - Card **`Build Mode · Mundo, NPCs & Diálogos`** exibido na aba **Poderes** para qualquer cargo da staff (`mod`, `moderator`, `admin`, `super_admin`, bootstrap); ao clicar, abre modal estilizado com animação mágica solicitando senha numérica de **4 dígitos** configurável em `builderAccess.passcodes` (padrão inicial com 3 senhas: `"8827"`, `"4913"`, `"7364"`).
+  - Na mesma tela, o staff sem senha mestra pode preencher uma explicação breve e cadastrar uma senha pessoal de 4 dígitos para solicitar acesso (`viccs_builder_access_requests` em MariaDB + fallback JSON).
+- **Lista de Requerimentos Exclusiva `super_admin` & Sessão Server-Side (`viccs-admin` + `viccs-builder`):**
+  - Card **`Requerimentos de Acesso · Build Mode`** exibido apenas para `super_admin` / bootstrap mostrando Nome, Conta ID, Sessão, Nome/ID do Personagem, Cargo, Casa, motivo e a senha solicitada, com aprovação/recusa imediata em tempo real.
+  - Export `grantAuthorizedSession(player)` adicionado ao `viccs-builder` para autorizar no servidor o staff que desbloqueou o PIN no `F4` com limpeza no fechamento/desconexão.
+- **Validação & Pacote:** **`176/176` testes aprovados**, pacote cumulativo [`.agent/vps/updates/1.64.1.0.0.6p/server.zip`](.agent/vps/updates/1.64.1.0.0.6p/INSTRUCOES_DEPLOY_VPS_1_64_1_0_0_6p.md) (`593` arquivos, `15.551.594` bytes, SHA-256 `A01EFED7E2616139629044083B3CDAD8844ED4E556038A1DB2553B8317B93F70`, `MISMATCHES=0`, `LEAKED=[]`).
+
+---
+
+## [0.4.27 / Pacote 1.64.1.0.0.6o] — 2026-12-07
+
+### Build Mode 3D (`viccs-builder`), NPC Studio com Animações em Loop & Diálogos Server-Authoritative + Botão F4
+- **Novo Resource `viccs-builder` (`server/resources/viccs-builder/` + `viccs-builder.json` + `viccs-builder-catalog.json`):**
+  - **Build Mode & Gizmo 3D (`shared/gizmo-math.js` + `client/gizmo-renderer.js` + `ui/overlay.html`):** Catálogo pesquisável com **412 assets/blueprints verificados** do Hogwarts Legacy, visualização fantasma na mira, Voo Noclip (`N`), arrasto 3D por eixos X/Y/Z, planos XY/XZ/YZ, anéis de rotação e escala, snap (`Ctrl`), aterramento (`G` via `World.lineTrace` anti-folhagem),Undo/Redo por sessão, trava (`locked`) e `/builder probe`.
+  - **NPC Studio & Animações em Loop (`server/npcs.js`):** Criação completa de NPCs interativos (`Character.create` para 60+ humanos HL e `hmp-npcs` para 15+ arquétipos/criaturas), captura de aparência (`Copiar Minha Aparência`), comportamento (`idle`, `wander`, `patrol`), interação via `hmp-interact` (`F` / Olho Mágico `Alt`), e agendador único agrupado (`500 ms`) executando animações em loop/sequência/aleatório (`10.750+` clipes indexados de `hmp-emotes`) apenas perto de jogadores.
+  - **Árvores de Diálogo & Recompensas Atômicas (`server/dialogues.js` + `server/rewards.js` + `ui/dialogue/`):** Sessão server-authoritative com validação de nó atual, placeholders (`{player.name}`, `{player.house}`, `{npc.name}`), condições (`notClaimed`, `house`, `group`, `hasItem`, `hasSpell`, `minGalleons`, `flag`, `era`), recompensas atômicas com rollback (`item`, `galleons`, `spell`, `housePoints`, `flag`, `notify`) e controle `once`/`cooldownMs` em `viccs_dialogue_claims`.
+  - **Persistência Otimizada & Integração `F4` (`server/database.js` + `shared/spatial-index.js` + `server/world-streamer.js` + `viccs-admin`):** 4 novas tabelas MariaDB (`viccs_world_props`, `viccs_world_npcs`, `viccs_npc_dialogues`, `viccs_dialogue_claims`), grade espacial por células + hidratação em lote + hibernação com histerese, backup atômico `/builder export` e card **`Build Mode`** (`admin.builder.manage`) no painel `F4`.
+- **Validação & Pacote:** **`175/175` testes aprovados** (`11` arquivos `viccs-*/test/*.test.js`), `node --check` em todos os `.js`, e pacote cumulativo [`.agent/vps/updates/1.64.1.0.0.6o/server.zip`](.agent/vps/updates/1.64.1.0.0.6o/INSTRUCOES_DEPLOY_VPS_1_64_1_0_0_6o.md) (`592` arquivos, `15.542.854` bytes, SHA-256 `1C0752F88D7799AD6B858DA6FD8F175CD06A792EBEBCB13D17886E27A65E86E9`, `MISMATCHES=0`, `LEAKED=[]`).
+
+---
+
 ## [0.4.26 / Pacotes 1.64.1.0.0.6i → 1.64.1.0.0.6n] — 2026-12-07
 
 ### PolyZone Studio (`viccs-zones`), Voo Noclip 3D, Nodes In-Game, Dropdowns Escuros CEF & Aterramento Real

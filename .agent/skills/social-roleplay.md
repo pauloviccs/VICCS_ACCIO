@@ -1,6 +1,7 @@
 # Skill: Social e Roleplay (Chat, Emotes, Interações)
 
 ## Quando Usar
+
 Ao criar, configurar ou expandir funcionalidades sociais — chat roleplay,
 emotes, interações entre jogadores, correio owl, e sistemas de relacionamento.
 
@@ -118,9 +119,8 @@ Events.on('viccs:social:chatIC', (player, message) => {
 5. **Emotes** respeitam cooldown para prevenir spam de animações
 6. **TODA mensagem** de chat passa pelo server para validação
 
-## Notas do Runtime ArcaneMP (`v1.16.0 – v1.16.2`)
+## Notas do Runtime ArcaneMP (`v1.16.0 – v1.17.2 / FW 44.3.0`)
 
 - **Assentos Nativos (`seats`, `v1.16.0+`):** jogadores podem sentar em cadeiras, bancos, sofás e poltronas do mundo com animações nativas (`F` para levantar; feitiços bloqueados sentado).
 - **Props & Cosméticos:** até **`6` props simultâneos** por jogador (com escala e materiais individuais) e slots cosméticos por cima dos trajes.
-- **Voz, Emotes & Multidões (`v1.16.0 – v1.16.2`):** corrigidos movimento após emotes longos, *push-to-talk* com menu em foco, movimento labial no chat de voz, afundamento (`~60 cm`) em escadas/nado/escalada, escala de vassouras pequenas (ex.: dragão) e ocultação de jogadores recém-carregados até suas roupas aparecerem (com cache de proximidade de `45 s`).
-
+- **Voz, Emotes, Multidões & Stealth Noclip (`v1.16.0 – v1.17.2`):** corrigidos movimento após emotes longos, *push-to-talk* com menu em foco, movimento labial no chat de voz, afundamento (`~60 cm`) em escadas/nado/escalada, escala de vassouras pequenas (ex.: dragão), ocultação de jogadores recém-carregados até suas roupas aparecerem (com cache de proximidade de `45 s`) e `AnimationSharing` (`v1.17.2`, AOBs `UAnimationSharingManager::*` / `USkinnedMeshComponent::SetMasterPoseComponent` / `UpdateLODStatus_Internal`) — ao reexibir um personagem após stealth noclip, restaurar a aparência exata via `Appearance.apply` para re-hidratar o esqueleto/roupas sem peças faltando.

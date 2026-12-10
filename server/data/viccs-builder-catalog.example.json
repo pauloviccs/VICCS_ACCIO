@@ -1,0 +1,6662 @@
+{
+  "": "Catalogo verificado de StaticMeshes e Blueprints do Hogwarts Legacy aceitos por WorldObject.create.",
+  "items": [
+    {
+      "id": "sm_hw_dao_animalhorns_a",
+      "label": "AnimalHorns A",
+      "category": "Artes das Trevas & Curiosidades",
+      "tags": [
+        "artes das trevas & curiosidades",
+        "animalhorns a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_DAO_AnimalHorns_A.SM_HW_DAO_AnimalHorns_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_dao_bat",
+      "label": "Bat",
+      "category": "Artes das Trevas & Curiosidades",
+      "tags": [
+        "artes das trevas & curiosidades",
+        "bat"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_DAO_Bat.SM_HW_DAO_Bat",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_dao_birdstatue_a",
+      "label": "BirdStatue A",
+      "category": "Artes das Trevas & Curiosidades",
+      "tags": [
+        "artes das trevas & curiosidades",
+        "birdstatue a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_DAO_BirdStatue_A.SM_HW_DAO_BirdStatue_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_dao_driedmerman",
+      "label": "DriedMerman",
+      "category": "Artes das Trevas & Curiosidades",
+      "tags": [
+        "artes das trevas & curiosidades",
+        "driedmerman"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_DAO_DriedMerman.SM_HW_DAO_DriedMerman",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_dao_driedpixie_a",
+      "label": "DriedPixie A",
+      "category": "Artes das Trevas & Curiosidades",
+      "tags": [
+        "artes das trevas & curiosidades",
+        "driedpixie a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_DAO_DriedPixie_A.SM_HW_DAO_DriedPixie_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_dao_driedwolfbaby_a",
+      "label": "DriedWolfBaby A",
+      "category": "Artes das Trevas & Curiosidades",
+      "tags": [
+        "artes das trevas & curiosidades",
+        "driedwolfbaby a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_DAO_DriedWolfBaby_A.SM_HW_DAO_DriedWolfBaby_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_dao_handbox_a",
+      "label": "HandBox A",
+      "category": "Artes das Trevas & Curiosidades",
+      "tags": [
+        "artes das trevas & curiosidades",
+        "handbox a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_DAO_HandBox_A.SM_HW_DAO_HandBox_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_dao_horn_a",
+      "label": "Horn A",
+      "category": "Artes das Trevas & Curiosidades",
+      "tags": [
+        "artes das trevas & curiosidades",
+        "horn a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_DAO_Horn_A.SM_HW_DAO_Horn_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_dao_jewelrybox_a",
+      "label": "JewelryBox A",
+      "category": "Artes das Trevas & Curiosidades",
+      "tags": [
+        "artes das trevas & curiosidades",
+        "jewelrybox a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_DAO_JewelryBox_A.SM_HW_DAO_JewelryBox_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_dao_prostheticarm_a",
+      "label": "ProstheticArm A",
+      "category": "Artes das Trevas & Curiosidades",
+      "tags": [
+        "artes das trevas & curiosidades",
+        "prostheticarm a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_DAO_ProstheticArm_A.SM_HW_DAO_ProstheticArm_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_dao_shrunkenheada",
+      "label": "ShrunkenHeadA",
+      "category": "Artes das Trevas & Curiosidades",
+      "tags": [
+        "artes das trevas & curiosidades",
+        "shrunkenheada"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_DAO_ShrunkenHeadA.SM_HW_DAO_ShrunkenHeadA",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_dao_shrunkenheadb",
+      "label": "ShrunkenHeadB",
+      "category": "Artes das Trevas & Curiosidades",
+      "tags": [
+        "artes das trevas & curiosidades",
+        "shrunkenheadb"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_DAO_ShrunkenHeadB.SM_HW_DAO_ShrunkenHeadB",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_dao_shrunkenheadc",
+      "label": "ShrunkenHeadC",
+      "category": "Artes das Trevas & Curiosidades",
+      "tags": [
+        "artes das trevas & curiosidades",
+        "shrunkenheadc"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_DAO_ShrunkenHeadC.SM_HW_DAO_ShrunkenHeadC",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_skeleton_human",
+      "label": "Skeleton Human",
+      "category": "Artes das Trevas & Curiosidades",
+      "tags": [
+        "artes das trevas & curiosidades",
+        "skeleton human"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Skeleton_Human.SM_HW_Skeleton_Human",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_skeleton_ostrich",
+      "label": "Skeleton Ostrich",
+      "category": "Artes das Trevas & Curiosidades",
+      "tags": [
+        "artes das trevas & curiosidades",
+        "skeleton ostrich"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Skeleton_Ostrich.SM_HW_Skeleton_Ostrich",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_skeleton_ostrich_extraheads",
+      "label": "Skeleton Ostrich extraHeads",
+      "category": "Artes das Trevas & Curiosidades",
+      "tags": [
+        "artes das trevas & curiosidades",
+        "skeleton ostrich extraheads"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Skeleton_Ostrich_extraHeads.SM_HW_Skeleton_Ostrich_extraHeads",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_sanc_skull_dwiz_01a",
+      "label": "Skull Dwiz 01A",
+      "category": "Artes das Trevas & Curiosidades",
+      "tags": [
+        "artes das trevas & curiosidades",
+        "skull dwiz 01a"
+      ],
+      "model": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_Skull_Dwiz_01A.SM_Sanc_Skull_Dwiz_01A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_dao_skullhorns05",
+      "label": "SkullHorns05",
+      "category": "Artes das Trevas & Curiosidades",
+      "tags": [
+        "artes das trevas & curiosidades",
+        "skullhorns05"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_DAO_SkullHorns05.SM_HW_DAO_SkullHorns05",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_sanc_skulljar_dwiz_01a",
+      "label": "SkullJar Dwiz 01A",
+      "category": "Artes das Trevas & Curiosidades",
+      "tags": [
+        "artes das trevas & curiosidades",
+        "skulljar dwiz 01a"
+      ],
+      "model": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_SkullJar_Dwiz_01A.SM_Sanc_SkullJar_Dwiz_01A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_dao_tribalmask_c",
+      "label": "TribalMask",
+      "category": "Artes das Trevas & Curiosidades",
+      "tags": [
+        "artes das trevas & curiosidades",
+        "tribalmask"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_DAO_TribalMask_C.SM_HW_DAO_TribalMask_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_dao_tribalmask_a",
+      "label": "TribalMask A",
+      "category": "Artes das Trevas & Curiosidades",
+      "tags": [
+        "artes das trevas & curiosidades",
+        "tribalmask a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_DAO_TribalMask_A.SM_HW_DAO_TribalMask_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_dao_tribalmask_b",
+      "label": "TribalMask B",
+      "category": "Artes das Trevas & Curiosidades",
+      "tags": [
+        "artes das trevas & curiosidades",
+        "tribalmask b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_DAO_TribalMask_B.SM_HW_DAO_TribalMask_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_dao_tribalmask_d",
+      "label": "TribalMask D",
+      "category": "Artes das Trevas & Curiosidades",
+      "tags": [
+        "artes das trevas & curiosidades",
+        "tribalmask d"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_DAO_TribalMask_D.SM_HW_DAO_TribalMask_D",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_dao_tribalmask_e",
+      "label": "TribalMask E",
+      "category": "Artes das Trevas & Curiosidades",
+      "tags": [
+        "artes das trevas & curiosidades",
+        "tribalmask e"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_DAO_TribalMask_E.SM_HW_DAO_TribalMask_E",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_dao_voodoodoll_a",
+      "label": "VoodooDoll A",
+      "category": "Artes das Trevas & Curiosidades",
+      "tags": [
+        "artes das trevas & curiosidades",
+        "voodoodoll a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_DAO_VoodooDoll_A.SM_HW_DAO_VoodooDoll_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_dao_wizardysphere_c",
+      "label": "WizardySphere",
+      "category": "Artes das Trevas & Curiosidades",
+      "tags": [
+        "artes das trevas & curiosidades",
+        "wizardysphere"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_DAO_WizardySphere_C.SM_HW_DAO_WizardySphere_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_dao_wizardysphere_b",
+      "label": "WizardySphere B",
+      "category": "Artes das Trevas & Curiosidades",
+      "tags": [
+        "artes das trevas & curiosidades",
+        "wizardysphere b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_DAO_WizardySphere_B.SM_HW_DAO_WizardySphere_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "bp_container_hw_chest_a_c",
+      "label": "Container HW Chest A",
+      "category": "Baús & Recipientes",
+      "tags": [
+        "baús & recipientes",
+        "container hw chest a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Containers/Hogwarts/BP_Container_HW_Chest_A.BP_Container_HW_Chest_A_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_sanc_glasscontainer_dwiz_01a",
+      "label": "GlassContainer Dwiz 01A",
+      "category": "Baús & Recipientes",
+      "tags": [
+        "baús & recipientes",
+        "glasscontainer dwiz 01a"
+      ],
+      "model": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_GlassContainer_Dwiz_01A.SM_Sanc_GlassContainer_Dwiz_01A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "bp_lootdrop_container_c",
+      "label": "LootDrop Container",
+      "category": "Baús & Recipientes",
+      "tags": [
+        "baús & recipientes",
+        "lootdrop container"
+      ],
+      "model": "/Game/Gameplay/Blueprints/Universal/BP_LootDrop_Container.BP_LootDrop_Container_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_blackboard01",
+      "label": "BlackBoard01",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "blackboard01"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_BlackBoard01.SM_HW_BlackBoard01",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_blackboard01_b",
+      "label": "BlackBoard01 B",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "blackboard01 b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_BlackBoard01_B.SM_HW_BlackBoard01_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_blackboard03",
+      "label": "BlackBoard03",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "blackboard03"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_BlackBoard03.SM_HW_BlackBoard03",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_blackboard04",
+      "label": "BlackBoard04",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "blackboard04"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_BlackBoard04.SM_HW_BlackBoard04",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_blackboard06",
+      "label": "BlackBoard06",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "blackboard06"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_BlackBoard06.SM_HW_BlackBoard06",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_blackboard07",
+      "label": "BlackBoard07",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "blackboard07"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_BlackBoard07.SM_HW_BlackBoard07",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_book",
+      "label": "Book",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "book"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Book.SM_HW_Book",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_book_large_c",
+      "label": "Book Large",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "book large"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_Book_Large_C.SM_HW_L_Book_Large_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_book_large_a",
+      "label": "Book Large A",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "book large a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_Book_Large_A.SM_HW_L_Book_Large_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_book_large_b",
+      "label": "Book Large B",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "book large b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_Book_Large_B.SM_HW_L_Book_Large_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_book_medium_c",
+      "label": "Book Medium",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "book medium"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_Book_Medium_C.SM_HW_L_Book_Medium_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_book_medium_a",
+      "label": "Book Medium A",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "book medium a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_Book_Medium_A.SM_HW_L_Book_Medium_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_book_medium_b",
+      "label": "Book Medium B",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "book medium b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_Book_Medium_B.SM_HW_L_Book_Medium_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_book_small_c",
+      "label": "Book Small",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "book small"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_Book_Small_C.SM_HW_L_Book_Small_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_book_small_a",
+      "label": "Book Small A",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "book small a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_Book_Small_A.SM_HW_L_Book_Small_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_book_small_b",
+      "label": "Book Small B",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "book small b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_Book_Small_B.SM_HW_L_Book_Small_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_book_small_craft",
+      "label": "Book Small Craft",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "book small craft"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_Book_Small_Craft.SM_HW_L_Book_Small_Craft",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_book_small_potion",
+      "label": "Book Small Potion",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "book small potion"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_Book_Small_Potion.SM_HW_L_Book_Small_Potion",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_book_small_redleather",
+      "label": "Book Small RedLeather",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "book small redleather"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_Book_Small_RedLeather.SM_HW_L_Book_Small_RedLeather",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_sanc_bookcase_dwiz",
+      "label": "Bookcase Dwiz",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookcase dwiz"
+      ],
+      "model": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_Bookcase_Dwiz.SM_Sanc_Bookcase_Dwiz",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookrow_half_c",
+      "label": "BookRow Half",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookrow half"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookRow_Half_C.SM_HW_L_BookRow_Half_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookrow_half_a",
+      "label": "BookRow Half A",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookrow half a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookRow_Half_A.SM_HW_L_BookRow_Half_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookrow_half_b",
+      "label": "BookRow Half B",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookrow half b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookRow_Half_B.SM_HW_L_BookRow_Half_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookrow_half_d",
+      "label": "BookRow Half D",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookrow half d"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookRow_Half_D.SM_HW_L_BookRow_Half_D",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookrow_half_low_c",
+      "label": "BookRow Half Low",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookrow half low"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookRow_Half_Low_C.SM_HW_L_BookRow_Half_Low_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookrow_half_low_a",
+      "label": "BookRow Half Low A",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookrow half low a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookRow_Half_Low_A.SM_HW_L_BookRow_Half_Low_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookrow_half_low_b",
+      "label": "BookRow Half Low B",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookrow half low b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookRow_Half_Low_B.SM_HW_L_BookRow_Half_Low_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookrow_half_low_d",
+      "label": "BookRow Half Low D",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookrow half low d"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookRow_Half_Low_D.SM_HW_L_BookRow_Half_Low_D",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookrow_large_c",
+      "label": "BookRow Large",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookrow large"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookRow_Large_C.SM_HW_L_BookRow_Large_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookrow_large_a",
+      "label": "BookRow Large A",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookrow large a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookRow_Large_A.SM_HW_L_BookRow_Large_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookrow_large_b",
+      "label": "BookRow Large B",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookrow large b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookRow_Large_B.SM_HW_L_BookRow_Large_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookrow_low_c",
+      "label": "BookRow Low",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookrow low"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookRow_Low_C.SM_HW_L_BookRow_Low_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookrow_low_a",
+      "label": "BookRow Low A",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookrow low a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookRow_Low_A.SM_HW_L_BookRow_Low_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookrow_low_b",
+      "label": "BookRow Low B",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookrow low b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookRow_Low_B.SM_HW_L_BookRow_Low_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookrow_low_d",
+      "label": "BookRow Low D",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookrow low d"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookRow_Low_D.SM_HW_L_BookRow_Low_D",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookrow_low_e",
+      "label": "BookRow Low E",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookrow low e"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookRow_Low_E.SM_HW_L_BookRow_Low_E",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookrow_low_f",
+      "label": "BookRow Low F",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookrow low f"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookRow_Low_F.SM_HW_L_BookRow_Low_F",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookrow_low_g",
+      "label": "BookRow Low G",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookrow low g"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookRow_Low_G.SM_HW_L_BookRow_Low_G",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookrow_medium_c",
+      "label": "BookRow Medium",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookrow medium"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookRow_Medium_C.SM_HW_L_BookRow_Medium_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookrow_medium_a",
+      "label": "BookRow Medium A",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookrow medium a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookRow_Medium_A.SM_HW_L_BookRow_Medium_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookrow_medium_a_2",
+      "label": "BookRow Medium A 2",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookrow medium a 2"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookRow_Medium_A_2.SM_HW_L_BookRow_Medium_A_2",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookrow_medium_b",
+      "label": "BookRow Medium B",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookrow medium b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookRow_Medium_B.SM_HW_L_BookRow_Medium_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookrow_small_c",
+      "label": "BookRow Small",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookrow small"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookRow_Small_C.SM_HW_L_BookRow_Small_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookrow_small_a",
+      "label": "BookRow Small A",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookrow small a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookRow_Small_A.SM_HW_L_BookRow_Small_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookrow_small_b",
+      "label": "BookRow Small B",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookrow small b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookRow_Small_B.SM_HW_L_BookRow_Small_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookrow_small_c_2",
+      "label": "BookRow Small C 2",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookrow small c 2"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookRow_Small_C_2.SM_HW_L_BookRow_Small_C_2",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookrow_small_d",
+      "label": "BookRow Small D",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookrow small d"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookRow_Small_D.SM_HW_L_BookRow_Small_D",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookrow_small_e",
+      "label": "BookRow Small E",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookrow small e"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookRow_Small_E.SM_HW_L_BookRow_Small_E",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookstack_large_c",
+      "label": "BookStack Large",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookstack large"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookStack_Large_C.SM_HW_L_BookStack_Large_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookstack_large_a",
+      "label": "BookStack Large A",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookstack large a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookStack_Large_A.SM_HW_L_BookStack_Large_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookstack_medium_a",
+      "label": "BookStack Medium A",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookstack medium a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookStack_Medium_A.SM_HW_L_BookStack_Medium_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookstack_small_c",
+      "label": "BookStack Small",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookstack small"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookStack_Small_C.SM_HW_L_BookStack_Small_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookstack_small_a",
+      "label": "BookStack Small A",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookstack small a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookStack_Small_A.SM_HW_L_BookStack_Small_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookstack_small_b",
+      "label": "BookStack Small B",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookstack small b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookStack_Small_B.SM_HW_L_BookStack_Small_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_bookstack_small_d",
+      "label": "BookStack Small D",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bookstack small d"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_BookStack_Small_D.SM_HW_L_BookStack_Small_D",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_bulletina",
+      "label": "BulletinA",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bulletina"
+      ],
+      "model": "/Game/Gameplay/Stations/Interaction/MailInteraction/Props/SM_BulletinA.SM_BulletinA",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_bulletinb",
+      "label": "BulletinB",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bulletinb"
+      ],
+      "model": "/Game/Gameplay/Stations/Interaction/MailInteraction/Props/SM_BulletinB.SM_BulletinB",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_bulletinc",
+      "label": "BulletinC",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bulletinc"
+      ],
+      "model": "/Game/Gameplay/Stations/Interaction/MailInteraction/Props/SM_BulletinC.SM_BulletinC",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_bulletind",
+      "label": "BulletinD",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bulletind"
+      ],
+      "model": "/Game/Gameplay/Stations/Interaction/MailInteraction/Props/SM_BulletinD.SM_BulletinD",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_bulletine",
+      "label": "BulletinE",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "bulletine"
+      ],
+      "model": "/Game/Gameplay/Stations/Interaction/MailInteraction/Props/SM_BulletinE.SM_BulletinE",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_dao_creepyframe_a",
+      "label": "CreepyFrame A",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "creepyframe a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_DAO_CreepyFrame_A.SM_HW_DAO_CreepyFrame_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_featherquill_pot_b",
+      "label": "FeatherQuill pot B",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "featherquill pot b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_FeatherQuill_pot_B.SM_HW_FeatherQuill_pot_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_framearithmancydiagram_a",
+      "label": "FrameArithmancyDiagram A",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "framearithmancydiagram a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_FrameArithmancyDiagram_A.SM_HW_FrameArithmancyDiagram_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_framearithmancydiagram_b",
+      "label": "FrameArithmancyDiagram B",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "framearithmancydiagram b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_FrameArithmancyDiagram_B.SM_HW_FrameArithmancyDiagram_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_framearithmancydiagram_e",
+      "label": "FrameArithmancyDiagram E",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "framearithmancydiagram e"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_FrameArithmancyDiagram_E.SM_HW_FrameArithmancyDiagram_E",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hgw_bulletinbrd",
+      "label": "HGW BulletinBrd",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "hgw bulletinbrd"
+      ],
+      "model": "/Game/Gameplay/Stations/Interaction/MailInteraction/Props/SM_HGW_BulletinBrd.SM_HGW_BulletinBrd",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_letter_bundle_prop",
+      "label": "Letter Bundle Prop",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "letter bundle prop"
+      ],
+      "model": "/Game/Gameplay/Stations/Custom/Props/SM_Letter_Bundle_Prop.SM_Letter_Bundle_Prop",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_letterbundle_a",
+      "label": "LetterBundle A",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "letterbundle a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_LetterBundle_A.SM_HW_LetterBundle_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_lettercluster_c",
+      "label": "LetterCluster",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "lettercluster"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_LetterCluster_C.SM_HW_LetterCluster_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_lettercluster_a",
+      "label": "LetterCluster A",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "lettercluster a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_LetterCluster_A.SM_HW_LetterCluster_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_lettercluster_b",
+      "label": "LetterCluster B",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "lettercluster b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_LetterCluster_B.SM_HW_LetterCluster_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_lettercluster_d",
+      "label": "LetterCluster D",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "lettercluster d"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_LetterCluster_D.SM_HW_LetterCluster_D",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_lettercluster_e",
+      "label": "LetterCluster E",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "lettercluster e"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_LetterCluster_E.SM_HW_LetterCluster_E",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_lettercluster_f",
+      "label": "LetterCluster F",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "lettercluster f"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_LetterCluster_F.SM_HW_LetterCluster_F",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_new_book_c",
+      "label": "New Book",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "new book"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_New_Book_C.SM_HW_L_New_Book_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_new_book_a",
+      "label": "New Book A",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "new book a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_New_Book_A.SM_HW_L_New_Book_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_new_book_b",
+      "label": "New Book B",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "new book b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_New_Book_B.SM_HW_L_New_Book_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_new_book_d",
+      "label": "New Book D",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "new book d"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_New_Book_D.SM_HW_L_New_Book_D",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_new_book_e",
+      "label": "New Book E",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "new book e"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_New_Book_E.SM_HW_L_New_Book_E",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_new_book_f",
+      "label": "New Book F",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "new book f"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_New_Book_F.SM_HW_L_New_Book_F",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_new_book_g",
+      "label": "New Book G",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "new book g"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_New_Book_G.SM_HW_L_New_Book_G",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_new_book_g_2",
+      "label": "New Book G 2",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "new book g 2"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_New_Book_G_2.SM_HW_L_New_Book_G_2",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_new_book_h",
+      "label": "New Book H",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "new book h"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_New_Book_H.SM_HW_L_New_Book_H",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_new_book_large_c",
+      "label": "New Book Large",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "new book large"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_New_Book_Large_C.SM_HW_L_New_Book_Large_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_new_book_large_a",
+      "label": "New Book Large A",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "new book large a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_New_Book_Large_A.SM_HW_L_New_Book_Large_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_new_book_large_b",
+      "label": "New Book Large B",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "new book large b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_New_Book_Large_B.SM_HW_L_New_Book_Large_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_new_book_medium_c",
+      "label": "New Book Medium",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "new book medium"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_New_Book_Medium_C.SM_HW_L_New_Book_Medium_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_new_book_medium_a",
+      "label": "New Book Medium A",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "new book medium a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_New_Book_Medium_A.SM_HW_L_New_Book_Medium_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_new_book_medium_b",
+      "label": "New Book Medium B",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "new book medium b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_New_Book_Medium_B.SM_HW_L_New_Book_Medium_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_new_book_small_c",
+      "label": "New Book Small",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "new book small"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_New_Book_Small_C.SM_HW_L_New_Book_Small_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_new_book_small_a",
+      "label": "New Book Small A",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "new book small a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_New_Book_Small_A.SM_HW_L_New_Book_Small_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_new_book_small_b",
+      "label": "New Book Small B",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "new book small b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_New_Book_Small_B.SM_HW_L_New_Book_Small_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_openbook_a",
+      "label": "OpenBook A",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "openbook a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_OpenBook_A.SM_HW_OpenBook_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_parchmentscroll_b",
+      "label": "ParchmentScroll B",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "parchmentscroll b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_ParchmentScroll_B.SM_HW_ParchmentScroll_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_parchmentscroll_e",
+      "label": "ParchmentScroll E",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "parchmentscroll e"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_ParchmentScroll_E.SM_HW_ParchmentScroll_E",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_sanc_quill_01",
+      "label": "Quill 01",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "quill 01"
+      ],
+      "model": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_Quill_01.SM_Sanc_Quill_01",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_restrictedareabook_c",
+      "label": "RestrictedAreaBook",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "restrictedareabook"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_RestrictedAreaBook_C.SM_HW_L_RestrictedAreaBook_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_restrictedareabook_a",
+      "label": "RestrictedAreaBook A",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "restrictedareabook a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_RestrictedAreaBook_A.SM_HW_L_RestrictedAreaBook_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_restrictedareabook_d",
+      "label": "RestrictedAreaBook D",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "restrictedareabook d"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_RestrictedAreaBook_D.SM_HW_L_RestrictedAreaBook_D",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_restrictedareabook_e",
+      "label": "RestrictedAreaBook E",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "restrictedareabook e"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_RestrictedAreaBook_E.SM_HW_L_RestrictedAreaBook_E",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_scroll",
+      "label": "Scroll",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "scroll"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Scroll.SM_HW_Scroll",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_scrolls_c",
+      "label": "Scrolls",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "scrolls"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Scrolls_C.SM_HW_Scrolls_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_scrolls_a",
+      "label": "Scrolls A",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "scrolls a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Scrolls_A.SM_HW_Scrolls_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_scrolls_a_2",
+      "label": "Scrolls A 2",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "scrolls a 2"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Scrolls_A_2.SM_HW_Scrolls_A_2",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_scrolls_b",
+      "label": "Scrolls B",
+      "category": "Biblioteca & Estudo",
+      "tags": [
+        "biblioteca & estudo",
+        "scrolls b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Scrolls_B.SM_HW_Scrolls_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_sanc_armilarysphere",
+      "label": "ArmilarySphere",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "armilarysphere"
+      ],
+      "model": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_ArmilarySphere.SM_Sanc_ArmilarySphere",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_freesitting_4s",
+      "label": "Assento no Chao",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "ground",
+        "freesitting 4s"
+      ],
+      "model": "/Game/Gameplay/Stations/Ground/Props/SM_FreeSitting_4s.SM_FreeSitting_4s",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_sanc_astroglobe_01c",
+      "label": "AstroGlobe 01C",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "astroglobe 01c"
+      ],
+      "model": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_AstroGlobe_01C.SM_Sanc_AstroGlobe_01C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_balltoss_2s",
+      "label": "BallToss 2s",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "balltoss 2s"
+      ],
+      "model": "/Game/Gameplay/Stations/Stand/Props/SM_BallToss_2s.SM_BallToss_2s",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_sanc_beastbrush_01a",
+      "label": "BeastBrush 01A",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "beastbrush 01a"
+      ],
+      "model": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_BeastBrush_01A.SM_Sanc_BeastBrush_01A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hm_beatersbat_a",
+      "label": "BeatersBat A",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "beatersbat a"
+      ],
+      "model": "/Game/Environment/Hogsmeade/Common/Meshes/MiscProps/SM_HM_BeatersBat_A.SM_HM_BeatersBat_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_carriage_a",
+      "label": "Carriage A",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "carriage a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Carriage_A.SM_HW_Carriage_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_compass_a",
+      "label": "Compass A",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "compass a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Compass_A.SM_HW_Compass_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_corbelsmall",
+      "label": "CorbelSmall",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "corbelsmall"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_CorbelSmall.SM_HW_CorbelSmall",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_crystalball_prof",
+      "label": "CrystalBall Prof",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "crystalball prof"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_CrystalBall_Prof.SM_HW_CrystalBall_Prof",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_crystalball_studenta",
+      "label": "CrystalBall StudentA",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "crystalball studenta"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_CrystalBall_StudentA.SM_HW_CrystalBall_StudentA",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_dirtfill_a",
+      "label": "DirtFill A",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "dirtfill a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_DirtFill_A.SM_HW_DirtFill_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_displaycase_standing_a",
+      "label": "DisplayCase Standing A",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "displaycase standing a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_DisplayCase_Standing_A.SM_HW_DisplayCase_Standing_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_drain_a",
+      "label": "Drain A",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "drain a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Drain_A.SM_HW_Drain_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_drain_b",
+      "label": "Drain B",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "drain b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Drain_B.SM_HW_Drain_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_fasttravelseal",
+      "label": "FastTravelSeal",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "fasttravelseal"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_FastTravelSeal.SM_HW_FastTravelSeal",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_freestanding_1s_2",
+      "label": "FreeStanding 1s",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "freestanding 1s"
+      ],
+      "model": "/Game/Gameplay/Stations/Custom/Props/SM_FreeStanding_1s.SM_FreeStanding_1s",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_freestanding_1s_2_2_2",
+      "label": "FreeStanding 1s",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "freestanding 1s"
+      ],
+      "model": "/Game/Gameplay/Stations/Occupation/Props/SM_FreeStanding_1s.SM_FreeStanding_1s",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_freestanding_1s_2_2_2_2",
+      "label": "FreeStanding 1s",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "freestanding 1s"
+      ],
+      "model": "/Game/Gameplay/Stations/Stand/Props/SM_FreeStanding_1s.SM_FreeStanding_1s",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_freestanding_2s",
+      "label": "FreeStanding 2s",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "freestanding 2s"
+      ],
+      "model": "/Game/Gameplay/Stations/Stand/Props/SM_FreeStanding_2s.SM_FreeStanding_2s",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_freestanding_3s",
+      "label": "FreeStanding 3s",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "freestanding 3s"
+      ],
+      "model": "/Game/Gameplay/Stations/Custom/Props/SM_FreeStanding_3s.SM_FreeStanding_3s",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_freestanding_3s_2",
+      "label": "FreeStanding 3s",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "freestanding 3s"
+      ],
+      "model": "/Game/Gameplay/Stations/Stand/Props/SM_FreeStanding_3s.SM_FreeStanding_3s",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_freestanding_4s",
+      "label": "FreeStanding 4s",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "freestanding 4s"
+      ],
+      "model": "/Game/Gameplay/Stations/Stand/Props/SM_FreeStanding_4s.SM_FreeStanding_4s",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_freestanding_angledin_2s",
+      "label": "FreeStanding AngledIn 2s",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "freestanding angledin 2s"
+      ],
+      "model": "/Game/Gameplay/Stations/Custom/Props/SM_FreeStanding_AngledIn_2s.SM_FreeStanding_AngledIn_2s",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_freestanding_conversation_2s",
+      "label": "FreeStanding Conversation 2s",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "freestanding conversation 2s"
+      ],
+      "model": "/Game/Gameplay/Stations/Custom/Props/SM_FreeStanding_Conversation_2s.SM_FreeStanding_Conversation_2s",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_freestanding_conversation_2s_2",
+      "label": "FreeStanding Conversation 2s",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "freestanding conversation 2s"
+      ],
+      "model": "/Game/Gameplay/Stations/Stand/Props/SM_FreeStanding_Conversation_2s.SM_FreeStanding_Conversation_2s",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_freestanding_shady_2s",
+      "label": "FreeStanding Shady 2s",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "freestanding shady 2s"
+      ],
+      "model": "/Game/Gameplay/Stations/Stand/Props/SM_FreeStanding_Shady_2s.SM_FreeStanding_Shady_2s",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_freestanding_sxs_2s",
+      "label": "FreeStanding SxS 2s",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "freestanding sxs 2s"
+      ],
+      "model": "/Game/Gameplay/Stations/Stand/Props/SM_FreeStanding_SxS_2s.SM_FreeStanding_SxS_2s",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_globe_a",
+      "label": "Globe A",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "globe a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Globe_A.SM_HW_Globe_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_globe_b",
+      "label": "Globe B",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "globe b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Globe_B.SM_HW_Globe_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_globec",
+      "label": "GlobeC",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "globec"
+      ],
+      "model": "/Game/Gameplay/Stations/Stand/Globe/Props/SM_HW_GlobeC.SM_HW_GlobeC",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_gobstones_2s",
+      "label": "GobStones 2s",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "gobstones 2s"
+      ],
+      "model": "/Game/Gameplay/Stations/Stand/Props/SM_GobStones_2s.SM_GobStones_2s",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pc_hangingobjectsa",
+      "label": "HangingObjectsA",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "hangingobjectsa"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PC_HangingObjectsA.SM_HW_PC_HangingObjectsA",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pc_hangingobjectsb",
+      "label": "HangingObjectsB",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "hangingobjectsb"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PC_HangingObjectsB.SM_HW_PC_HangingObjectsB",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pc_hangingobjectsc",
+      "label": "HangingObjectsC",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "hangingobjectsc"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PC_HangingObjectsC.SM_HW_PC_HangingObjectsC",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pc_hangingobjectsd",
+      "label": "HangingObjectsD",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "hangingobjectsd"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PC_HangingObjectsD.SM_HW_PC_HangingObjectsD",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pc_hangingobjectse",
+      "label": "HangingObjectsE",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "hangingobjectse"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PC_HangingObjectsE.SM_HW_PC_HangingObjectsE",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_hourglass_c",
+      "label": "HourGlass",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "hourglass"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_HourGlass_C.SM_HW_HourGlass_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_hourglass_a",
+      "label": "HourGlass A",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "hourglass a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_HourGlass_A.SM_HW_HourGlass_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_hourglass_b",
+      "label": "HourGlass B",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "hourglass b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_HourGlass_B.SM_HW_HourGlass_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_hourglass_d",
+      "label": "HourGlass D",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "hourglass d"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_HourGlass_D.SM_HW_HourGlass_D",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_laundry_coatrack_c",
+      "label": "Laundry Coatrack",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "laundry coatrack"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Laundry_Coatrack_C.SM_HW_Laundry_Coatrack_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_lookingat_4s",
+      "label": "LookingAt 4s",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "lookingat 4s"
+      ],
+      "model": "/Game/Gameplay/Stations/Stand/Props/SM_LookingAt_4s.SM_LookingAt_4s",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_music_harp",
+      "label": "Music Harp",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "music harp"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Music_Harp.SM_HW_Music_Harp",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_sanc_paper_01",
+      "label": "Paper 01",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "paper 01"
+      ],
+      "model": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_Paper_01.SM_Sanc_Paper_01",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_poster_a",
+      "label": "Poster A",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "poster a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Poster_A.SM_HW_Poster_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_poster_b",
+      "label": "Poster B",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "poster b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Poster_B.SM_HW_Poster_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_railing_generic_2s",
+      "label": "Railing Generic 2s",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "railing generic 2s"
+      ],
+      "model": "/Game/Gameplay/Stations/Stand/Props/SM_Railing_Generic_2s.SM_Railing_Generic_2s",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_scale_a",
+      "label": "Scale A",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "scale a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Scale_A.SM_HW_Scale_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_smallclock_a",
+      "label": "SmallClock A",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "smallclock a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_SmallClock_A.SM_HW_SmallClock_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_couch_rav_a",
+      "label": "Sofa da Corvinal",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "couch",
+        "couch rav a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Couch_RAV_A.SM_HW_Couch_RAV_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_couch_grf_a",
+      "label": "Sofa da Grifinoria",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "couch",
+        "couch grf a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Couch_GRF_A.SM_HW_Couch_GRF_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_couch_huf_a",
+      "label": "Sofa da Lufa-Lufa",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "couch",
+        "couch huf a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Couch_HUF_A.SM_HW_Couch_HUF_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_couch_sly_a",
+      "label": "Sofa da Sonserina",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "couch",
+        "couch sly a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Couch_SLY_A.SM_HW_Couch_SLY_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hm_couch_a",
+      "label": "Sofa de Hogsmeade",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "couch",
+        "couch a"
+      ],
+      "model": "/Game/Environment/Hogsmeade/Meshes/Props/SM_HM_Couch_A.SM_HM_Couch_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_spyglass_a",
+      "label": "Spyglass A",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "spyglass a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Spyglass_A.SM_HW_Spyglass_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_storage_draped_crates_a",
+      "label": "Storage Draped Crates A",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "storage draped crates a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Storage_Draped_Crates_A.SM_HW_Storage_Draped_Crates_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_storage_draped_statue_b",
+      "label": "Storage Draped Statue B",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "storage draped statue b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Storage_Draped_Statue_B.SM_HW_Storage_Draped_Statue_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_storage_drapedstack_med",
+      "label": "Storage DrapedStack Med",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "storage drapedstack med"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Storage_DrapedStack_Med.SM_HW_Storage_DrapedStack_Med",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_storage_drapedstack_sm_a",
+      "label": "Storage DrapedStack Sm A",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "storage drapedstack sm a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Storage_DrapedStack_Sm_A.SM_HW_Storage_DrapedStack_Sm_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_storage_drapedstatue_a",
+      "label": "Storage DrapedStatue A",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "storage drapedstatue a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Storage_DrapedStatue_A.SM_HW_Storage_DrapedStatue_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_telescope_c",
+      "label": "Telescope",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "telescope"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Telescope_C.SM_HW_Telescope_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_telescope_a",
+      "label": "Telescope A",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "telescope a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Telescope_A.SM_HW_Telescope_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_telescope_e",
+      "label": "Telescope E",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "telescope e"
+      ],
+      "model": "/Game/Gameplay/Stations/Custom/Props/SM_HW_Telescope_E.SM_HW_Telescope_E",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_telescope_g",
+      "label": "Telescope G",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "telescope g"
+      ],
+      "model": "/Game/Gameplay/Stations/Custom/Props/SM_HW_Telescope_G.SM_HW_Telescope_G",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_sanc_universalbestleftgate_01a",
+      "label": "UniversalBestLEFTGATE 01A",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "universalbestleftgate 01a"
+      ],
+      "model": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_UniversalBestLEFTGATE_01A.SM_Sanc_UniversalBestLEFTGATE_01A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_sanc_universalbestrlghtgate_01a",
+      "label": "UniversalBestRLGHTGATE 01A",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "universalbestrlghtgate 01a"
+      ],
+      "model": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_UniversalBestRLGHTGATE_01A.SM_Sanc_UniversalBestRLGHTGATE_01A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_wall_2s",
+      "label": "Wall 2s",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "wall 2s"
+      ],
+      "model": "/Game/Gameplay/Stations/Stand/Props/SM_Wall_2s.SM_Wall_2s",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_sanc_walldisplayerumpenthorn",
+      "label": "WallDisplayErumpentHorn",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "walldisplayerumpenthorn"
+      ],
+      "model": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_WallDisplayErumpentHorn.SM_Sanc_WallDisplayErumpentHorn",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_sanc_wallpieceshelves_01",
+      "label": "WallPieceShelves 01",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "wallpieceshelves 01"
+      ],
+      "model": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_WallPieceShelves_01.SM_Sanc_WallPieceShelves_01",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_sanc_wateringcan_01a",
+      "label": "WateringCan 01A",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "wateringcan 01a"
+      ],
+      "model": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_WateringCan_01A.SM_Sanc_WateringCan_01A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_we_verbal_warning_crowd",
+      "label": "WE Verbal Warning Crowd",
+      "category": "Decoração Geral",
+      "tags": [
+        "decoração geral",
+        "we verbal warning crowd"
+      ],
+      "model": "/Game/Gameplay/Stations/Custom/Props/SM_WE_Verbal_Warning_Crowd.SM_WE_Verbal_Warning_Crowd",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_brazier_boar",
+      "label": "Brazier Boar",
+      "category": "Iluminação & Braseiros",
+      "tags": [
+        "iluminação & braseiros",
+        "brazier boar"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Brazier_Boar.SM_HW_Brazier_Boar",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_brazier_eaglebronze",
+      "label": "Brazier EagleBronze",
+      "category": "Iluminação & Braseiros",
+      "tags": [
+        "iluminação & braseiros",
+        "brazier eaglebronze"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Brazier_EagleBronze.SM_HW_Brazier_EagleBronze",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_brr_racering_01",
+      "label": "BRR RaceRing 01",
+      "category": "Iluminação & Braseiros",
+      "tags": [
+        "iluminação & braseiros",
+        "brr racering 01"
+      ],
+      "model": "/Game/Environment/BroomFlight/Meshes/SM_BRR_RaceRing_01.SM_BRR_RaceRing_01",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_campa_brazier_a",
+      "label": "CampA Brazier A",
+      "category": "Iluminação & Braseiros",
+      "tags": [
+        "iluminação & braseiros",
+        "campa brazier a"
+      ],
+      "model": "/Game/Environment/BanditCamps/CampA/Meshes/Props/SM_CampA_Brazier_A.SM_CampA_Brazier_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_sanc_candle_dwiz_01a",
+      "label": "Candle Dwiz 01A",
+      "category": "Iluminação & Braseiros",
+      "tags": [
+        "iluminação & braseiros",
+        "candle dwiz 01a"
+      ],
+      "model": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_Candle_Dwiz_01A.SM_Sanc_Candle_Dwiz_01A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_ct_entrance_lamp",
+      "label": "CT Entrance Lamp",
+      "category": "Iluminação & Braseiros",
+      "tags": [
+        "iluminação & braseiros",
+        "ct entrance lamp"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_CT_Entrance_Lamp.SM_HW_CT_Entrance_Lamp",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_lamp_a",
+      "label": "Lamp A",
+      "category": "Iluminação & Braseiros",
+      "tags": [
+        "iluminação & braseiros",
+        "lamp a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_Lamp_A.SM_HW_L_Lamp_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_lamp_floor_c",
+      "label": "Lamp Floor",
+      "category": "Iluminação & Braseiros",
+      "tags": [
+        "iluminação & braseiros",
+        "lamp floor"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Lamp_Floor_C.SM_HW_Lamp_Floor_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_lamp_floor_h",
+      "label": "Lamp Floor H",
+      "category": "Iluminação & Braseiros",
+      "tags": [
+        "iluminação & braseiros",
+        "lamp floor h"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Lamp_Floor_H.SM_HW_Lamp_Floor_H",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_lamp_floor_j",
+      "label": "Lamp Floor J",
+      "category": "Iluminação & Braseiros",
+      "tags": [
+        "iluminação & braseiros",
+        "lamp floor j"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Lamp_Floor_J.SM_HW_Lamp_Floor_J",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_light_lamp_ext_c",
+      "label": "Light Lamp EXT",
+      "category": "Iluminação & Braseiros",
+      "tags": [
+        "iluminação & braseiros",
+        "light lamp ext"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Light_Lamp_EXT_C.SM_HW_Light_Lamp_EXT_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_light_lamp_ext_a",
+      "label": "Light Lamp EXT A",
+      "category": "Iluminação & Braseiros",
+      "tags": [
+        "iluminação & braseiros",
+        "light lamp ext a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Light_Lamp_EXT_A.SM_HW_Light_Lamp_EXT_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_light_lamp_ext_b",
+      "label": "Light Lamp EXT B",
+      "category": "Iluminação & Braseiros",
+      "tags": [
+        "iluminação & braseiros",
+        "light lamp ext b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Light_Lamp_EXT_B.SM_HW_Light_Lamp_EXT_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_lightfixture_ceiling_generic",
+      "label": "LightFixture Ceiling Generic",
+      "category": "Iluminação & Braseiros",
+      "tags": [
+        "iluminação & braseiros",
+        "lightfixture ceiling generic"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_LightFixture_Ceiling_Generic.SM_HW_LightFixture_Ceiling_Generic",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_lightfixture_ceilingc",
+      "label": "LightFixture CeilingC",
+      "category": "Iluminação & Braseiros",
+      "tags": [
+        "iluminação & braseiros",
+        "lightfixture ceilingc"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_LightFixture_CeilingC.SM_HW_LightFixture_CeilingC",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_lightfixture_wall_a",
+      "label": "LightFixture Wall A",
+      "category": "Iluminação & Braseiros",
+      "tags": [
+        "iluminação & braseiros",
+        "lightfixture wall a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_LightFixture_Wall_A.SM_HW_LightFixture_Wall_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_lightfixture_wall_b",
+      "label": "LightFixture Wall B",
+      "category": "Iluminação & Braseiros",
+      "tags": [
+        "iluminação & braseiros",
+        "lightfixture wall b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_LightFixture_Wall_B.SM_HW_LightFixture_Wall_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_lightfixture_wall_generic",
+      "label": "LightFixture Wall Generic",
+      "category": "Iluminação & Braseiros",
+      "tags": [
+        "iluminação & braseiros",
+        "lightfixture wall generic"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_LightFixture_Wall_Generic.SM_HW_LightFixture_Wall_Generic",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_lightfixture_walla",
+      "label": "LightFixture WallA",
+      "category": "Iluminação & Braseiros",
+      "tags": [
+        "iluminação & braseiros",
+        "lightfixture walla"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_LightFixture_WallA.SM_HW_LightFixture_WallA",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_lightfixture_wallc",
+      "label": "LightFixture WallC",
+      "category": "Iluminação & Braseiros",
+      "tags": [
+        "iluminação & braseiros",
+        "lightfixture wallc"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_LightFixture_WallC.SM_HW_LightFixture_WallC",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_lightfixture_wallf",
+      "label": "LightFixture WallF",
+      "category": "Iluminação & Braseiros",
+      "tags": [
+        "iluminação & braseiros",
+        "lightfixture wallf"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_LightFixture_WallF.SM_HW_LightFixture_WallF",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_lightfixture_wallh",
+      "label": "LightFixture WallH",
+      "category": "Iluminação & Braseiros",
+      "tags": [
+        "iluminação & braseiros",
+        "lightfixture wallh"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_LightFixture_WallH.SM_HW_LightFixture_WallH",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_lightfixtures_walle",
+      "label": "LightFixtures WallE",
+      "category": "Iluminação & Braseiros",
+      "tags": [
+        "iluminação & braseiros",
+        "lightfixtures walle"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_LightFixtures_WallE.SM_HW_LightFixtures_WallE",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_sanc_roht_redlantern_01_floating",
+      "label": "RoHT RedLantern 01 Floating",
+      "category": "Iluminação & Braseiros",
+      "tags": [
+        "iluminação & braseiros",
+        "roht redlantern 01 floating"
+      ],
+      "model": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_RoHT_RedLantern_01_Floating.SM_Sanc_RoHT_RedLantern_01_Floating",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_bench_noprop",
+      "label": "Banco",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "bench",
+        "bench noprop"
+      ],
+      "model": "/Game/Gameplay/Stations/Bench/Props/SM_Bench_NoProp.SM_Bench_NoProp",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hm_bench_a",
+      "label": "Banco de Hogsmeade",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "bench",
+        "bench a"
+      ],
+      "model": "/Game/Gameplay/Stations/Bench/Props/SM_HM_Bench_A.SM_HM_Bench_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_bench_a1_2p",
+      "label": "Banco de Hogwarts",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "bench",
+        "bench a1 2p"
+      ],
+      "model": "/Game/Gameplay/Stations/Bench/Props/SM_HW_Bench_A1_2P.SM_HW_Bench_A1_2P",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_woodenbench_ac_2p",
+      "label": "Banco de Madeira",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "bench",
+        "woodenbench ac 2p"
+      ],
+      "model": "/Game/Gameplay/Stations/Bench/Props/SM_HW_WoodenBench_AC_2P.SM_HW_WoodenBench_AC_2P",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_woodenbench_a_2p",
+      "label": "Banco de Madeira",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "bench",
+        "woodenbench a 2p"
+      ],
+      "model": "/Game/Gameplay/Stations/Bench/Props/SM_HW_WoodenBench_A_2P.SM_HW_WoodenBench_A_2P",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_stonebench_a",
+      "label": "Banco de Pedra",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "bench",
+        "stonebench a"
+      ],
+      "model": "/Game/Gameplay/Stations/Bench/Props/SM_HW_StoneBench_A.SM_HW_StoneBench_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_stonebench_b",
+      "label": "Banco de Pedra",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "bench",
+        "stonebench b"
+      ],
+      "model": "/Game/Gameplay/Stations/Bench/Props/SM_HW_StoneBench_B.SM_HW_StoneBench_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_stonebench_a_1p",
+      "label": "Banco de Pedra",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "bench",
+        "stonebench a 1p"
+      ],
+      "model": "/Game/Gameplay/Stations/Chair/Props/SM_HW_StoneBench_A_1P.SM_HW_StoneBench_A_1P",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_courtyard_bench_a",
+      "label": "Banco do Patio",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "bench",
+        "courtyard bench a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Courtyard_Bench_A.SM_HW_Courtyard_Bench_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_greathall_bench_a",
+      "label": "Banco do Salao Principal",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "bench",
+        "greathall bench a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_GreatHall_Bench_A.SM_HW_GreatHall_Bench_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_greathall_bench_b",
+      "label": "Banco do Salao Principal",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "bench",
+        "greathall bench b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_GreatHall_Bench_B.SM_HW_GreatHall_Bench_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_bench_noprop_4p",
+      "label": "Banco Longo",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "bench",
+        "bench noprop 4p"
+      ],
+      "model": "/Game/Gameplay/Stations/Stand/Props/SM_Bench_NoProp_4p.SM_Bench_NoProp_4p",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hm_stool_a",
+      "label": "Banqueta de Madeira",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "stool",
+        "stool a"
+      ],
+      "model": "/Game/Environment/Hogsmeade/Meshes/Props/SM_HM_Stool_A.SM_HM_Stool_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_potion_stool_a",
+      "label": "Banqueta de Pocoes",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "stool",
+        "potion stool a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Potion_Stool_A.SM_HW_Potion_Stool_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hm_3broom_chair_a_2",
+      "label": "Banqueta de Taverna",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "stool",
+        "3broom chair a 2"
+      ],
+      "model": "/Game/Gameplay/Stations/Chair/StoolTall/Props/SM_HM_3Broom_Chair_A_2.SM_HM_3Broom_Chair_A_2",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hm_tavern_stool_a",
+      "label": "Banqueta de Taverna",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "stool",
+        "tavern stool a"
+      ],
+      "model": "/Game/Environment/Hogsmeade/Meshes/Props/SM_HM_Tavern_Stool_A.SM_HM_Tavern_Stool_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_bcprops_stool_001_d_breakable",
+      "label": "Banquinho de Madeira",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "stool",
+        "bcprops stool 001 d breakable"
+      ],
+      "model": "/Game/Gameplay/Stations/Chair/Breakable/Props/SM_BCProps_Stool_001_D_BREAKABLE.SM_BCProps_Stool_001_D_BREAKABLE",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_chair_noprop_1x1p",
+      "label": "Cadeira",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "chair",
+        "chair noprop 1x1p"
+      ],
+      "model": "/Game/Gameplay/Stations/Chair/Chair1x1p/Props/SM_Chair_NoProp_1x1P.SM_Chair_NoProp_1x1P",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_chair_noprop",
+      "label": "Cadeira",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "chair",
+        "chair noprop"
+      ],
+      "model": "/Game/Gameplay/Stations/Chair/Props/SM_Chair_NoProp.SM_Chair_NoProp",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_storage_draped_chair_a",
+      "label": "Cadeira",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "chair",
+        "storage draped chair a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Storage_Draped_Chair_A.SM_HW_Storage_Draped_Chair_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_l_chair_a",
+      "label": "Cadeira da Biblioteca",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "chair",
+        "chair a"
+      ],
+      "model": "/Game/Gameplay/Stations/Chair/Props/SM_HW_L_Chair_A.SM_HW_L_Chair_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_l_chair_b",
+      "label": "Cadeira da Biblioteca",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "chair",
+        "chair b"
+      ],
+      "model": "/Game/Gameplay/Stations/Chair/Props/SM_HW_L_Chair_B.SM_HW_L_Chair_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_l_chair_b_noarms",
+      "label": "Cadeira de Carteira",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "desk",
+        "chair b noarms"
+      ],
+      "model": "/Game/Gameplay/Stations/Desk/StudyDesk/Props/SM_HW_L_Chair_B_NoArms.SM_HW_L_Chair_B_NoArms",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_l_chair_b_noarms_green",
+      "label": "Cadeira de Carteira",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "desk",
+        "chair b noarms green"
+      ],
+      "model": "/Game/Gameplay/Stations/Desk/StudyDesk/Props/SM_HW_L_Chair_B_NoArms_Green.SM_HW_L_Chair_B_NoArms_Green",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_hb_chair_a",
+      "label": "Cadeira de Classe",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "chair",
+        "hb chair a"
+      ],
+      "model": "/Game/Gameplay/Stations/Chair/Props/SM_HW_HB_Chair_A.SM_HW_HB_Chair_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_rt_chaira",
+      "label": "Cadeira de Classe",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "chair",
+        "rt chaira"
+      ],
+      "model": "/Game/Gameplay/Stations/Chair/Props/SM_HW_RT_ChairA.SM_HW_RT_ChairA",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_chair_leather_a_2",
+      "label": "Cadeira de Estudo",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "desk",
+        "chair leather a"
+      ],
+      "model": "/Game/Gameplay/Stations/Desk/StudyDesk/Props/SM_HW_Chair_Leather_A.SM_HW_Chair_Leather_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hm_chair_a",
+      "label": "Cadeira de Hogsmeade",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "chair",
+        "chair a"
+      ],
+      "model": "/Game/Environment/Hogsmeade/Meshes/Props/SM_HM_Chair_A.SM_HM_Chair_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_l_chair_c",
+      "label": "Cadeira de Madeira",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "chair"
+      ],
+      "model": "/Game/Gameplay/Stations/Chair/Props/SM_HW_L_Chair_C.SM_HW_L_Chair_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_l_chair_b_green",
+      "label": "Cadeira Estofada",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "chair",
+        "chair b green"
+      ],
+      "model": "/Game/Gameplay/Stations/Chair/Props/SM_HW_L_Chair_B_Green.SM_HW_L_Chair_B_Green",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_tablechair_c",
+      "label": "Carteira de Aula",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "desk",
+        "tablechair"
+      ],
+      "model": "/Game/Gameplay/Stations/Desk/StudyDesk/Props/SM_HW_TableChair_C.SM_HW_TableChair_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_tablechair_c_convsocket_l",
+      "label": "Carteira de Aula",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "desk",
+        "tablechair c convsocket l"
+      ],
+      "model": "/Game/Gameplay/Stations/Desk/StudyDesk/Props/SM_HW_TableChair_C_ConvSocket_L.SM_HW_TableChair_C_ConvSocket_L",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_deskchair_propless_1s_convsocket_l",
+      "label": "Carteira Escolar",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "desk",
+        "deskchair propless 1s convsocket l"
+      ],
+      "model": "/Game/Gameplay/Stations/Desk/StudyDesk/Props/SM_DeskChair_Propless_1s_ConvSocket_L.SM_DeskChair_Propless_1s_ConvSocket_L",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "bp_leapingtoadstool_c",
+      "label": "LeapingToadstool",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "leapingtoadstool"
+      ],
+      "model": "/Game/Gameplay/InventoryObjects/Foraging/Blueprints/BP_LeapingToadstool.BP_LeapingToadstool_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_highledge_2s",
+      "label": "Peitoril de Pedra",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "wall",
+        "highledge 2s"
+      ],
+      "model": "/Game/Gameplay/Stations/Bench/Props/SM_HighLedge_2s.SM_HighLedge_2s",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_sd_armchair_a",
+      "label": "Poltrona Comunal",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "armchair",
+        "sd armchair a"
+      ],
+      "model": "/Game/Gameplay/Stations/Chair/Props/SM_HW_SD_Armchair_A.SM_HW_SD_Armchair_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_armchair_rav_a",
+      "label": "Poltrona da Corvinal",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "armchair",
+        "armchair rav a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Armchair_RAV_A.SM_HW_Armchair_RAV_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_headmaster_chair_a",
+      "label": "Poltrona da Diretoria",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "armchair",
+        "headmaster chair a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Headmaster_Chair_A.SM_HW_Headmaster_Chair_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_chair_grf_common",
+      "label": "Poltrona da Grifinoria",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "armchair",
+        "chair grf common"
+      ],
+      "model": "/Game/Environment/Hogwarts/SUB_GryffindorTower/Meshes/Props/SM_Chair_GRF_Common.SM_Chair_GRF_Common",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_armchair_huf_a",
+      "label": "Poltrona da Lufa-Lufa",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "armchair",
+        "armchair huf a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Armchair_HUF_A.SM_HW_Armchair_HUF_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_sd_armchair_b_green",
+      "label": "Poltrona da Sonserina",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "armchair",
+        "sd armchair b green"
+      ],
+      "model": "/Game/Gameplay/Stations/Chair/Props/SM_HW_SD_Armchair_B_Green.SM_HW_SD_Armchair_B_Green",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_armchair_leather",
+      "label": "Poltrona de Couro",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "armchair",
+        "armchair leather"
+      ],
+      "model": "/Game/Gameplay/Stations/Chair/Props/SM_ArmChair_Leather.SM_ArmChair_Leather",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_chair_leather_a",
+      "label": "Poltrona de Couro",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "armchair",
+        "chair leather a"
+      ],
+      "model": "/Game/Gameplay/Stations/Chair/Props/SM_HW_Chair_Leather_A.SM_HW_Chair_Leather_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hm_armchair_a",
+      "label": "Poltrona de Hogsmeade",
+      "category": "Mobília · Cadeiras & Bancos",
+      "tags": [
+        "mobília · cadeiras & bancos",
+        "armchair",
+        "armchair a"
+      ],
+      "model": "/Game/Environment/Hogsmeade/Meshes/Props/SM_HM_Armchair_A.SM_HM_Armchair_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_freestanding_1s",
+      "label": "Cama",
+      "category": "Mobília · Camas",
+      "tags": [
+        "mobília · camas",
+        "bed",
+        "freestanding 1s"
+      ],
+      "model": "/Game/Gameplay/Stations/Bed/Props/SM_FreeStanding_1s.SM_FreeStanding_1s",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_bed_rav_a",
+      "label": "Cama da Corvinal",
+      "category": "Mobília · Camas",
+      "tags": [
+        "mobília · camas",
+        "bed",
+        "bed rav a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Bed_RAV_A.SM_HW_Bed_RAV_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_bed_grf_a",
+      "label": "Cama da Grifinoria",
+      "category": "Mobília · Camas",
+      "tags": [
+        "mobília · camas",
+        "bed",
+        "bed grf a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Bed_GRF_A.SM_HW_Bed_GRF_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_bed_huf_a",
+      "label": "Cama da Lufa-Lufa",
+      "category": "Mobília · Camas",
+      "tags": [
+        "mobília · camas",
+        "bed",
+        "bed huf a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Bed_HUF_A.SM_HW_Bed_HUF_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_bed_sly_a",
+      "label": "Cama da Sonserina",
+      "category": "Mobília · Camas",
+      "tags": [
+        "mobília · camas",
+        "bed",
+        "bed sly a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Bed_SLY_A.SM_HW_Bed_SLY_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_ol_bed_cot_a",
+      "label": "Cama de Campanha",
+      "category": "Mobília · Camas",
+      "tags": [
+        "mobília · camas",
+        "bed",
+        "bed cot a"
+      ],
+      "model": "/Game/Environment/Overland_Common/Meshes/Props/SM_OL_Bed_Cot_A.SM_OL_Bed_Cot_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_bed_hm_twin_b",
+      "label": "Cama de Dormitorio",
+      "category": "Mobília · Camas",
+      "tags": [
+        "mobília · camas",
+        "bed",
+        "bed hm twin b"
+      ],
+      "model": "/Game/Gameplay/Stations/Bed/Props/SM_Bed_HM_Twin_B.SM_Bed_HM_Twin_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_dorm_bed_a",
+      "label": "Cama de Dormitorio",
+      "category": "Mobília · Camas",
+      "tags": [
+        "mobília · camas",
+        "bed",
+        "dorm bed a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Dorm_Bed_A.SM_HW_Dorm_Bed_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_dorm_bed_b",
+      "label": "Cama de Dormitorio",
+      "category": "Mobília · Camas",
+      "tags": [
+        "mobília · camas",
+        "bed",
+        "dorm bed b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Dorm_Bed_B.SM_HW_Dorm_Bed_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hm_bed_a",
+      "label": "Cama de Hogsmeade",
+      "category": "Mobília · Camas",
+      "tags": [
+        "mobília · camas",
+        "bed",
+        "bed a"
+      ],
+      "model": "/Game/Environment/Hogsmeade/Meshes/Props/SM_HM_Bed_A.SM_HM_Bed_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hm_bed_b",
+      "label": "Cama de Hogsmeade",
+      "category": "Mobília · Camas",
+      "tags": [
+        "mobília · camas",
+        "bed",
+        "bed b"
+      ],
+      "model": "/Game/Environment/Hogsmeade/Meshes/Props/SM_HM_Bed_B.SM_HM_Bed_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_infirmary_bed_a",
+      "label": "Leito da Enfermaria",
+      "category": "Mobília · Camas",
+      "tags": [
+        "mobília · camas",
+        "bed",
+        "infirmary bed a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Infirmary_Bed_A.SM_HW_Infirmary_Bed_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_hospital_bed_a",
+      "label": "Leito Hospitalar",
+      "category": "Mobília · Camas",
+      "tags": [
+        "mobília · camas",
+        "bed",
+        "hospital bed a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Hospital_Bed_A.SM_HW_Hospital_Bed_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_cabinet",
+      "label": "Cabinet",
+      "category": "Mobília · Mesas & Armários",
+      "tags": [
+        "mobília · mesas & armários",
+        "cabinet"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Cabinet.SM_HW_Cabinet",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_sanc_cabinet_potnr",
+      "label": "Cabinet Potnr",
+      "category": "Mobília · Mesas & Armários",
+      "tags": [
+        "mobília · mesas & armários",
+        "cabinet potnr"
+      ],
+      "model": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_Cabinet_Potnr.SM_Sanc_Cabinet_Potnr",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_desk_transfig_flat_2s",
+      "label": "Carteira de Transfiguracao",
+      "category": "Mobília · Mesas & Armários",
+      "tags": [
+        "mobília · mesas & armários",
+        "desk",
+        "desk transfig flat 2s"
+      ],
+      "model": "/Game/Gameplay/Stations/Desk/Props/SM_Desk_Transfig_Flat_2s.SM_Desk_Transfig_Flat_2s",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_desk_grf",
+      "label": "Escrivaninha Comunal",
+      "category": "Mobília · Mesas & Armários",
+      "tags": [
+        "mobília · mesas & armários",
+        "desk",
+        "desk grf"
+      ],
+      "model": "/Game/Gameplay/Stations/Desk/StudyDesk/Props/SM_Desk_GRF.SM_Desk_GRF",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_freestanding_1s_2_2",
+      "label": "FreeStanding 1s",
+      "category": "Mobília · Mesas & Armários",
+      "tags": [
+        "mobília · mesas & armários",
+        "freestanding 1s"
+      ],
+      "model": "/Game/Gameplay/Stations/Desk/Props/SM_FreeStanding_1s.SM_FreeStanding_1s",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hm_gladrags_wardrobea",
+      "label": "Gladrags WardrobeA",
+      "category": "Mobília · Mesas & Armários",
+      "tags": [
+        "mobília · mesas & armários",
+        "gladrags wardrobea"
+      ],
+      "model": "/Game/Environment/Hogsmeade/Common/Meshes/CabinetsAndDrawers/SM_HM_Gladrags_WardrobeA.SM_HM_Gladrags_WardrobeA",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_librariandesk_sm_hw_l_librariandesk",
+      "label": "Mesa da Biblioteca",
+      "category": "Mobília · Mesas & Armários",
+      "tags": [
+        "mobília · mesas & armários",
+        "desk",
+        "librariandesk sm hw l librariandesk"
+      ],
+      "model": "/Game/Gameplay/Stations/Desk/OfficeDesk/Props/SM_HW_L_LibrarianDesk_SM_HW_L_LibrarianDesk.SM_HW_L_LibrarianDesk_SM_HW_L_LibrarianDesk",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_hw_desk_faculty_c",
+      "label": "Mesa de Professor",
+      "category": "Mobília · Mesas & Armários",
+      "tags": [
+        "mobília · mesas & armários",
+        "desk",
+        "desk faculty"
+      ],
+      "model": "/Game/Gameplay/Stations/Desk/StudyDesk/Props/SM_HW_Desk_Faculty_C.SM_HW_Desk_Faculty_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "seating.default.json"
+    },
+    {
+      "id": "sm_pctable_playersstation",
+      "label": "PCTable PlayersStation",
+      "category": "Mobília · Mesas & Armários",
+      "tags": [
+        "mobília · mesas & armários",
+        "pctable playersstation"
+      ],
+      "model": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_PCTable_PlayersStation.SM_PCTable_PlayersStation",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_potiontablebasic1",
+      "label": "PotionTableBasic1",
+      "category": "Mobília · Mesas & Armários",
+      "tags": [
+        "mobília · mesas & armários",
+        "potiontablebasic1"
+      ],
+      "model": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_HW_PotionTableBasic1.SM_HW_PotionTableBasic1",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_sanc_potiontabledecorativebranch_01",
+      "label": "PotionTableDecorativeBranch 01",
+      "category": "Mobília · Mesas & Armários",
+      "tags": [
+        "mobília · mesas & armários",
+        "potiontabledecorativebranch 01"
+      ],
+      "model": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_PotionTableDecorativeBranch_01.SM_Sanc_PotionTableDecorativeBranch_01",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_shelf_2mwx2mt_b",
+      "label": "Shelf 2mWx2mT B",
+      "category": "Mobília · Mesas & Armários",
+      "tags": [
+        "mobília · mesas & armários",
+        "shelf 2mwx2mt b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Shelf_2mWx2mT_B.SM_HW_Shelf_2mWx2mT_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_sidetable_c",
+      "label": "SideTable",
+      "category": "Mobília · Mesas & Armários",
+      "tags": [
+        "mobília · mesas & armários",
+        "sidetable"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_SideTable_C.SM_HW_SideTable_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_sidetable_a",
+      "label": "SideTable A",
+      "category": "Mobília · Mesas & Armários",
+      "tags": [
+        "mobília · mesas & armários",
+        "sidetable a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_SideTable_A.SM_HW_SideTable_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_sidetable_curved",
+      "label": "SideTable Curved",
+      "category": "Mobília · Mesas & Armários",
+      "tags": [
+        "mobília · mesas & armários",
+        "sidetable curved"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_SideTable_Curved.SM_HW_SideTable_Curved",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_sidetable_d",
+      "label": "SideTable D",
+      "category": "Mobília · Mesas & Armários",
+      "tags": [
+        "mobília · mesas & armários",
+        "sidetable d"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_SideTable_D.SM_HW_SideTable_D",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_sidetable_h",
+      "label": "SideTable H",
+      "category": "Mobília · Mesas & Armários",
+      "tags": [
+        "mobília · mesas & armários",
+        "sidetable h"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_SideTable_H.SM_HW_SideTable_H",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_sidetable_k",
+      "label": "SideTable K",
+      "category": "Mobília · Mesas & Armários",
+      "tags": [
+        "mobília · mesas & armários",
+        "sidetable k"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_SideTable_K.SM_HW_SideTable_K",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_storage_draped_cabinet_a",
+      "label": "Storage Draped Cabinet A",
+      "category": "Mobília · Mesas & Armários",
+      "tags": [
+        "mobília · mesas & armários",
+        "storage draped cabinet a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Storage_Draped_Cabinet_A.SM_HW_Storage_Draped_Cabinet_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_storage_draped_cabinet_b",
+      "label": "Storage Draped Cabinet B",
+      "category": "Mobília · Mesas & Armários",
+      "tags": [
+        "mobília · mesas & armários",
+        "storage draped cabinet b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Storage_Draped_Cabinet_B.SM_HW_Storage_Draped_Cabinet_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_l_table_librarystudy",
+      "label": "Table LibraryStudy",
+      "category": "Mobília · Mesas & Armários",
+      "tags": [
+        "mobília · mesas & armários",
+        "table librarystudy"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_L_Table_LibraryStudy.SM_HW_L_Table_LibraryStudy",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_table_round_a",
+      "label": "Table Round A",
+      "category": "Mobília · Mesas & Armários",
+      "tags": [
+        "mobília · mesas & armários",
+        "table round a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Table_Round_A.SM_HW_Table_Round_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_tablediv",
+      "label": "TableDiv",
+      "category": "Mobília · Mesas & Armários",
+      "tags": [
+        "mobília · mesas & armários",
+        "tablediv"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_TableDiv.SM_HW_TableDiv",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_tablefancy",
+      "label": "TableFancy",
+      "category": "Mobília · Mesas & Armários",
+      "tags": [
+        "mobília · mesas & armários",
+        "tablefancy"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_TableFancy.SM_HW_TableFancy",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_dao_dragonurn",
+      "label": "DragonUrn",
+      "category": "Plantas & Vasos",
+      "tags": [
+        "plantas & vasos",
+        "dragonurn"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_DAO_DragonUrn.SM_HW_DAO_DragonUrn",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_hb_plant_a",
+      "label": "HB Plant A",
+      "category": "Plantas & Vasos",
+      "tags": [
+        "plantas & vasos",
+        "hb plant a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_HB_Plant_A.SM_HW_HB_Plant_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_plant_topiary_a",
+      "label": "Plant Topiary A",
+      "category": "Plantas & Vasos",
+      "tags": [
+        "plantas & vasos",
+        "plant topiary a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_Plant_Topiary_A.SM_Plant_Topiary_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_plant_topiary_b",
+      "label": "Plant Topiary B",
+      "category": "Plantas & Vasos",
+      "tags": [
+        "plantas & vasos",
+        "plant topiary b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_Plant_Topiary_B.SM_Plant_Topiary_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_plant_topiary_cb",
+      "label": "Plant Topiary CB",
+      "category": "Plantas & Vasos",
+      "tags": [
+        "plantas & vasos",
+        "plant topiary cb"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_Plant_Topiary_CB.SM_Plant_Topiary_CB",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_plant_topiary_d",
+      "label": "Plant Topiary D",
+      "category": "Plantas & Vasos",
+      "tags": [
+        "plantas & vasos",
+        "plant topiary d"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_Plant_Topiary_D.SM_Plant_Topiary_D",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_plant_topiary_f",
+      "label": "Plant Topiary F",
+      "category": "Plantas & Vasos",
+      "tags": [
+        "plantas & vasos",
+        "plant topiary f"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_Plant_Topiary_F.SM_Plant_Topiary_F",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pot_c",
+      "label": "Pot",
+      "category": "Plantas & Vasos",
+      "tags": [
+        "plantas & vasos",
+        "pot"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Pot_C.SM_HW_Pot_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pot_a",
+      "label": "Pot A",
+      "category": "Plantas & Vasos",
+      "tags": [
+        "plantas & vasos",
+        "pot a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Pot_A.SM_HW_Pot_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pot_b",
+      "label": "Pot B",
+      "category": "Plantas & Vasos",
+      "tags": [
+        "plantas & vasos",
+        "pot b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Pot_B.SM_HW_Pot_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pot_d",
+      "label": "Pot D",
+      "category": "Plantas & Vasos",
+      "tags": [
+        "plantas & vasos",
+        "pot d"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Pot_D.SM_HW_Pot_D",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pot_e",
+      "label": "Pot E",
+      "category": "Plantas & Vasos",
+      "tags": [
+        "plantas & vasos",
+        "pot e"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Pot_E.SM_HW_Pot_E",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pot_f",
+      "label": "Pot F",
+      "category": "Plantas & Vasos",
+      "tags": [
+        "plantas & vasos",
+        "pot f"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Pot_F.SM_HW_Pot_F",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pottedplant_palm_c",
+      "label": "PottedPlant Palm",
+      "category": "Plantas & Vasos",
+      "tags": [
+        "plantas & vasos",
+        "pottedplant palm"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PottedPlant_Palm_C.SM_HW_PottedPlant_Palm_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pottedplant_palm_a",
+      "label": "PottedPlant Palm A",
+      "category": "Plantas & Vasos",
+      "tags": [
+        "plantas & vasos",
+        "pottedplant palm a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PottedPlant_Palm_A.SM_HW_PottedPlant_Palm_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pottedplant_palm_b",
+      "label": "PottedPlant Palm B",
+      "category": "Plantas & Vasos",
+      "tags": [
+        "plantas & vasos",
+        "pottedplant palm b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PottedPlant_Palm_B.SM_HW_PottedPlant_Palm_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_urn_a",
+      "label": "Urn A",
+      "category": "Plantas & Vasos",
+      "tags": [
+        "plantas & vasos",
+        "urn a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Urn_A.SM_HW_Urn_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_urn_b",
+      "label": "Urn B",
+      "category": "Plantas & Vasos",
+      "tags": [
+        "plantas & vasos",
+        "urn b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Urn_B.SM_HW_Urn_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_urn_d",
+      "label": "Urn D",
+      "category": "Plantas & Vasos",
+      "tags": [
+        "plantas & vasos",
+        "urn d"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Urn_D.SM_HW_Urn_D",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_urn_f",
+      "label": "Urn F",
+      "category": "Plantas & Vasos",
+      "tags": [
+        "plantas & vasos",
+        "urn f"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Urn_F.SM_HW_Urn_F",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_vase_a",
+      "label": "Vase A",
+      "category": "Plantas & Vasos",
+      "tags": [
+        "plantas & vasos",
+        "vase a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Vase_A.SM_HW_Vase_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_vase_e",
+      "label": "Vase E",
+      "category": "Plantas & Vasos",
+      "tags": [
+        "plantas & vasos",
+        "vase e"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Vase_E.SM_HW_Vase_E",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_vase_f",
+      "label": "Vase F",
+      "category": "Plantas & Vasos",
+      "tags": [
+        "plantas & vasos",
+        "vase f"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Vase_F.SM_HW_Vase_F",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_vase_kelpie_c",
+      "label": "Vase Kelpie",
+      "category": "Plantas & Vasos",
+      "tags": [
+        "plantas & vasos",
+        "vase kelpie"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Vase_Kelpie_C.SM_HW_Vase_Kelpie_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_vase_kelpie_a",
+      "label": "Vase Kelpie A",
+      "category": "Plantas & Vasos",
+      "tags": [
+        "plantas & vasos",
+        "vase kelpie a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Vase_Kelpie_A.SM_HW_Vase_Kelpie_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_vase_kelpie_b",
+      "label": "Vase Kelpie B",
+      "category": "Plantas & Vasos",
+      "tags": [
+        "plantas & vasos",
+        "vase kelpie b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Vase_Kelpie_B.SM_HW_Vase_Kelpie_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_vase_kelpie_d",
+      "label": "Vase Kelpie D",
+      "category": "Plantas & Vasos",
+      "tags": [
+        "plantas & vasos",
+        "vase kelpie d"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Vase_Kelpie_D.SM_HW_Vase_Kelpie_D",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_cauldron_a",
+      "label": "Cauldron A",
+      "category": "Poções & Ingredientes",
+      "tags": [
+        "poções & ingredientes",
+        "cauldron a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Cauldron_A.SM_HW_Cauldron_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_sanc_cauldronplatinum_01a",
+      "label": "CauldronPlatinum 01A",
+      "category": "Poções & Ingredientes",
+      "tags": [
+        "poções & ingredientes",
+        "cauldronplatinum 01a"
+      ],
+      "model": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_CauldronPlatinum_01A.SM_Sanc_CauldronPlatinum_01A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_sanc_glassdistilery_01a",
+      "label": "GlassDistilery 01A",
+      "category": "Poções & Ingredientes",
+      "tags": [
+        "poções & ingredientes",
+        "glassdistilery 01a"
+      ],
+      "model": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_GlassDistilery_01A.SM_Sanc_GlassDistilery_01A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_sanc_pestlemortar_01a",
+      "label": "PestleMortar 01A",
+      "category": "Poções & Ingredientes",
+      "tags": [
+        "poções & ingredientes",
+        "pestlemortar 01a"
+      ],
+      "model": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_PestleMortar_01A.SM_Sanc_PestleMortar_01A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pc_pitionsingredient_aa_batwings",
+      "label": "PitionsIngredient AA Batwings",
+      "category": "Poções & Ingredientes",
+      "tags": [
+        "poções & ingredientes",
+        "pitionsingredient aa batwings"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PC_PitionsIngredient_AA_Batwings.SM_HW_PC_PitionsIngredient_AA_Batwings",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pc_pitionsingredient_aa_driedherbs",
+      "label": "PitionsIngredient AA DriedHerbs",
+      "category": "Poções & Ingredientes",
+      "tags": [
+        "poções & ingredientes",
+        "pitionsingredient aa driedherbs"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PC_PitionsIngredient_AA_DriedHerbs.SM_HW_PC_PitionsIngredient_AA_DriedHerbs",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pc_pitionsingredient_aa_plants",
+      "label": "PitionsIngredient AA Plants",
+      "category": "Poções & Ingredientes",
+      "tags": [
+        "poções & ingredientes",
+        "pitionsingredient aa plants"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PC_PitionsIngredient_AA_Plants.SM_HW_PC_PitionsIngredient_AA_Plants",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pc_pitionsingredient_aa_plants3",
+      "label": "PitionsIngredient AA Plants3",
+      "category": "Poções & Ingredientes",
+      "tags": [
+        "poções & ingredientes",
+        "pitionsingredient aa plants3"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PC_PitionsIngredient_AA_Plants3.SM_HW_PC_PitionsIngredient_AA_Plants3",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pc_pitionsingredient_aa_tentacles",
+      "label": "PitionsIngredient AA Tentacles",
+      "category": "Poções & Ingredientes",
+      "tags": [
+        "poções & ingredientes",
+        "pitionsingredient aa tentacles"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PC_PitionsIngredient_AA_Tentacles.SM_HW_PC_PitionsIngredient_AA_Tentacles",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pc_pitionsingredient_ab_bones",
+      "label": "PitionsIngredient AB Bones",
+      "category": "Poções & Ingredientes",
+      "tags": [
+        "poções & ingredientes",
+        "pitionsingredient ab bones"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PC_PitionsIngredient_AB_Bones.SM_HW_PC_PitionsIngredient_AB_Bones",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pc_pitionsingredient_ab_plants1",
+      "label": "PitionsIngredient AB Plants1",
+      "category": "Poções & Ingredientes",
+      "tags": [
+        "poções & ingredientes",
+        "pitionsingredient ab plants1"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PC_PitionsIngredient_AB_Plants1.SM_HW_PC_PitionsIngredient_AB_Plants1",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pc_potionsingredient_aa",
+      "label": "PotionsIngredient AA",
+      "category": "Poções & Ingredientes",
+      "tags": [
+        "poções & ingredientes",
+        "potionsingredient aa"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PC_PotionsIngredient_AA.SM_HW_PC_PotionsIngredient_AA",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pc_potionsingredient_ab",
+      "label": "PotionsIngredient AB",
+      "category": "Poções & Ingredientes",
+      "tags": [
+        "poções & ingredientes",
+        "potionsingredient ab"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PC_PotionsIngredient_AB.SM_HW_PC_PotionsIngredient_AB",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pc_potionsingredient_animalbones",
+      "label": "PotionsIngredient AnimalBones",
+      "category": "Poções & Ingredientes",
+      "tags": [
+        "poções & ingredientes",
+        "potionsingredient animalbones"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PC_PotionsIngredient_AnimalBones.SM_HW_PC_PotionsIngredient_AnimalBones",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pc_potionsingredient_batwings",
+      "label": "PotionsIngredient Batwings",
+      "category": "Poções & Ingredientes",
+      "tags": [
+        "poções & ingredientes",
+        "potionsingredient batwings"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PC_PotionsIngredient_Batwings.SM_HW_PC_PotionsIngredient_Batwings",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pc_potionsingredient_driedherbs1",
+      "label": "PotionsIngredient DriedHerbs1",
+      "category": "Poções & Ingredientes",
+      "tags": [
+        "poções & ingredientes",
+        "potionsingredient driedherbs1"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PC_PotionsIngredient_DriedHerbs1.SM_HW_PC_PotionsIngredient_DriedHerbs1",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pc_potionsingredient_driedherbs2",
+      "label": "PotionsIngredient DriedHerbs2",
+      "category": "Poções & Ingredientes",
+      "tags": [
+        "poções & ingredientes",
+        "potionsingredient driedherbs2"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PC_PotionsIngredient_DriedHerbs2.SM_HW_PC_PotionsIngredient_DriedHerbs2",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pc_potionsingredient_driedherbs3",
+      "label": "PotionsIngredient DriedHerbs3",
+      "category": "Poções & Ingredientes",
+      "tags": [
+        "poções & ingredientes",
+        "potionsingredient driedherbs3"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PC_PotionsIngredient_DriedHerbs3.SM_HW_PC_PotionsIngredient_DriedHerbs3",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pc_potionsingredient_leaves",
+      "label": "PotionsIngredient Leaves",
+      "category": "Poções & Ingredientes",
+      "tags": [
+        "poções & ingredientes",
+        "potionsingredient leaves"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PC_PotionsIngredient_Leaves.SM_HW_PC_PotionsIngredient_Leaves",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pc_potionsingredient_plants1",
+      "label": "PotionsIngredient Plants1",
+      "category": "Poções & Ingredientes",
+      "tags": [
+        "poções & ingredientes",
+        "potionsingredient plants1"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PC_PotionsIngredient_Plants1.SM_HW_PC_PotionsIngredient_Plants1",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pc_potionsingredient_plants2",
+      "label": "PotionsIngredient Plants2",
+      "category": "Poções & Ingredientes",
+      "tags": [
+        "poções & ingredientes",
+        "potionsingredient plants2"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PC_PotionsIngredient_Plants2.SM_HW_PC_PotionsIngredient_Plants2",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pc_potionsingredient_plants3",
+      "label": "PotionsIngredient Plants3",
+      "category": "Poções & Ingredientes",
+      "tags": [
+        "poções & ingredientes",
+        "potionsingredient plants3"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PC_PotionsIngredient_Plants3.SM_HW_PC_PotionsIngredient_Plants3",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pc_potionsingredient_snakeskeletiao",
+      "label": "PotionsIngredient SnakeSkeletiao",
+      "category": "Poções & Ingredientes",
+      "tags": [
+        "poções & ingredientes",
+        "potionsingredient snakeskeletiao"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PC_PotionsIngredient_SnakeSkeletiao.SM_HW_PC_PotionsIngredient_SnakeSkeletiao",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pc_potionsingredient_teeth",
+      "label": "PotionsIngredient Teeth",
+      "category": "Poções & Ingredientes",
+      "tags": [
+        "poções & ingredientes",
+        "potionsingredient teeth"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PC_PotionsIngredient_Teeth.SM_HW_PC_PotionsIngredient_Teeth",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_pc_potionsingredient_tentacles",
+      "label": "PotionsIngredient Tentacles",
+      "category": "Poções & Ingredientes",
+      "tags": [
+        "poções & ingredientes",
+        "potionsingredient tentacles"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_PC_PotionsIngredient_Tentacles.SM_HW_PC_PotionsIngredient_Tentacles",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_sanc_beasttoy_quidditchquaffle",
+      "label": "BeastToy QuidditchQuaffle",
+      "category": "Quadribol & Troféus",
+      "tags": [
+        "quadribol & troféus",
+        "beasttoy quidditchquaffle"
+      ],
+      "model": "/Game/Gameplay/Nurturing/Creatures/Meshes/Toys/SM_Sanc_BeastToy_QuidditchQuaffle.SM_Sanc_BeastToy_QuidditchQuaffle",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_bludgerpractice_2s",
+      "label": "BludgerPractice 2s",
+      "category": "Quadribol & Troféus",
+      "tags": [
+        "quadribol & troféus",
+        "bludgerpractice 2s"
+      ],
+      "model": "/Game/Gameplay/Stations/Stand/Props/SM_BludgerPractice_2s.SM_BludgerPractice_2s",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_cage_snitch",
+      "label": "Cage Snitch",
+      "category": "Quadribol & Troféus",
+      "tags": [
+        "quadribol & troféus",
+        "cage snitch"
+      ],
+      "model": "/Game/Environment/Hogwarts/Blueprints/Meshes/SM_HW_Cage_Snitch.SM_HW_Cage_Snitch",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_cage_snitch_lid",
+      "label": "Cage Snitch Lid",
+      "category": "Quadribol & Troféus",
+      "tags": [
+        "quadribol & troféus",
+        "cage snitch lid"
+      ],
+      "model": "/Game/Environment/Hogwarts/Blueprints/Meshes/SM_HW_Cage_Snitch_Lid.SM_HW_Cage_Snitch_Lid",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_sanc_goldensnitchornament",
+      "label": "GoldenSnitchOrnament",
+      "category": "Quadribol & Troféus",
+      "tags": [
+        "quadribol & troféus",
+        "goldensnitchornament"
+      ],
+      "model": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_GoldenSnitchOrnament.SM_Sanc_GoldenSnitchOrnament",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hm_quid_ballbox_quaffle_a",
+      "label": "Quid BallBox Quaffle A",
+      "category": "Quadribol & Troféus",
+      "tags": [
+        "quadribol & troféus",
+        "quid ballbox quaffle a"
+      ],
+      "model": "/Game/Environment/Hogsmeade/Common/Meshes/Containers/SM_HM_Quid_BallBox_Quaffle_A.SM_HM_Quid_BallBox_Quaffle_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hm_quid_ballbox_quaffle_bludger",
+      "label": "Quid BallBox Quaffle Bludger",
+      "category": "Quadribol & Troféus",
+      "tags": [
+        "quadribol & troféus",
+        "quid ballbox quaffle bludger"
+      ],
+      "model": "/Game/Environment/Hogsmeade/Common/Meshes/Containers/SM_HM_Quid_BallBox_Quaffle_Bludger.SM_HM_Quid_BallBox_Quaffle_Bludger",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hm_quid_heavybat",
+      "label": "Quid HeavyBat",
+      "category": "Quadribol & Troféus",
+      "tags": [
+        "quadribol & troféus",
+        "quid heavybat"
+      ],
+      "model": "/Game/Gameplay/Stations/ChildProps/Hogwarts/Quidditch/SM_HM_Quid_HeavyBat.SM_HM_Quid_HeavyBat",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hm_quid_snitch",
+      "label": "Quid Snitch",
+      "category": "Quadribol & Troféus",
+      "tags": [
+        "quadribol & troféus",
+        "quid snitch"
+      ],
+      "model": "/Game/Environment/Hogsmeade/Common/Meshes/MiscDecorations/SM_HM_Quid_Snitch.SM_HM_Quid_Snitch",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hm_quidditch_trophya",
+      "label": "Quidditch TrophyA",
+      "category": "Quadribol & Troféus",
+      "tags": [
+        "quadribol & troféus",
+        "quidditch trophya"
+      ],
+      "model": "/Game/Environment/Hogsmeade/Common/Meshes/MiscDecorations/SM_HM_Quidditch_TrophyA.SM_HM_Quidditch_TrophyA",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_sanc_quidditchdiagrams",
+      "label": "QuidditchDiagrams",
+      "category": "Quadribol & Troféus",
+      "tags": [
+        "quadribol & troféus",
+        "quidditchdiagrams"
+      ],
+      "model": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_QuidditchDiagrams.SM_Sanc_QuidditchDiagrams",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_quidditchpitch_hoopbaskets_b",
+      "label": "QuidditchPitch HoopBaskets B",
+      "category": "Quadribol & Troféus",
+      "tags": [
+        "quadribol & troféus",
+        "quidditchpitch hoopbaskets b"
+      ],
+      "model": "/Game/Environment/Hogwarts/SUB_QuidditchPitch/Static_Mesh/KIT_Ext/SM_HW_QuidditchPitch_HoopBaskets_B.SM_HW_QuidditchPitch_HoopBaskets_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_trophyplaque_a",
+      "label": "TrophyPlaque A",
+      "category": "Quadribol & Troféus",
+      "tags": [
+        "quadribol & troféus",
+        "trophyplaque a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_TrophyPlaque_A.SM_HW_TrophyPlaque_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_trophyplaque_d",
+      "label": "TrophyPlaque D",
+      "category": "Quadribol & Troféus",
+      "tags": [
+        "quadribol & troféus",
+        "trophyplaque d"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_TrophyPlaque_D.SM_HW_TrophyPlaque_D",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_trophyplaque_e",
+      "label": "TrophyPlaque E",
+      "category": "Quadribol & Troféus",
+      "tags": [
+        "quadribol & troféus",
+        "trophyplaque e"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_TrophyPlaque_E.SM_HW_TrophyPlaque_E",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_trophyplaque_f",
+      "label": "TrophyPlaque F",
+      "category": "Quadribol & Troféus",
+      "tags": [
+        "quadribol & troféus",
+        "trophyplaque f"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_TrophyPlaque_F.SM_HW_TrophyPlaque_F",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "bp_ashwinderegg_nest_c",
+      "label": "AshwinderEgg Nest",
+      "category": "Recursos & Colheita",
+      "tags": [
+        "recursos & colheita",
+        "ashwinderegg nest"
+      ],
+      "model": "/Game/Gameplay/InventoryObjects/Foraging/Blueprints/BP_AshwinderEgg_Nest.BP_AshwinderEgg_Nest_C",
+      "defaults": {
+        "scale": 1,
+        "collision": false
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "bp_horklump_c",
+      "label": "Horklump",
+      "category": "Recursos & Colheita",
+      "tags": [
+        "recursos & colheita",
+        "horklump"
+      ],
+      "model": "/Game/Gameplay/InventoryObjects/Foraging/Blueprints/BP_Horklump.BP_Horklump_C",
+      "defaults": {
+        "scale": 1,
+        "collision": false
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "bp_lacewingfly_c",
+      "label": "LacewingFly",
+      "category": "Recursos & Colheita",
+      "tags": [
+        "recursos & colheita",
+        "lacewingfly"
+      ],
+      "model": "/Game/Gameplay/InventoryObjects/Foraging/Blueprints/BP_LacewingFly.BP_LacewingFly_C",
+      "defaults": {
+        "scale": 1,
+        "collision": false
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "bp_leechforagable_c",
+      "label": "LeechForagable",
+      "category": "Recursos & Colheita",
+      "tags": [
+        "recursos & colheita",
+        "leechforagable"
+      ],
+      "model": "/Game/Gameplay/InventoryObjects/Foraging/Blueprints/BP_LeechForagable.BP_LeechForagable_C",
+      "defaults": {
+        "scale": 1,
+        "collision": false
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "bp_moonstone_l_c",
+      "label": "Moonstone L",
+      "category": "Recursos & Colheita",
+      "tags": [
+        "recursos & colheita",
+        "moonstone l"
+      ],
+      "model": "/Game/Gameplay/Moonstone/Blueprints/BP_Moonstone_L.BP_Moonstone_L_C",
+      "defaults": {
+        "scale": 1,
+        "collision": false
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "bp_moonstone_m_c",
+      "label": "Moonstone M",
+      "category": "Recursos & Colheita",
+      "tags": [
+        "recursos & colheita",
+        "moonstone m"
+      ],
+      "model": "/Game/Gameplay/Moonstone/Blueprints/BP_Moonstone_M.BP_Moonstone_M_C",
+      "defaults": {
+        "scale": 1,
+        "collision": false
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "bp_moonstone_s_c",
+      "label": "Moonstone S",
+      "category": "Recursos & Colheita",
+      "tags": [
+        "recursos & colheita",
+        "moonstone s"
+      ],
+      "model": "/Game/Gameplay/Moonstone/Blueprints/BP_Moonstone_S.BP_Moonstone_S_C",
+      "defaults": {
+        "scale": 1,
+        "collision": false
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_christmas_ornament_a",
+      "label": "Christmas Ornament A",
+      "category": "Tapetes, Tapeçarias & Brasões",
+      "tags": [
+        "tapetes, tapeçarias & brasões",
+        "christmas ornament a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Christmas_Ornament_A.SM_HW_Christmas_Ornament_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_christmas_ornament_f",
+      "label": "Christmas Ornament F",
+      "category": "Tapetes, Tapeçarias & Brasões",
+      "tags": [
+        "tapetes, tapeçarias & brasões",
+        "christmas ornament f"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Christmas_Ornament_F.SM_HW_Christmas_Ornament_F",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_christmas_ornament_g",
+      "label": "Christmas Ornament G",
+      "category": "Tapetes, Tapeçarias & Brasões",
+      "tags": [
+        "tapetes, tapeçarias & brasões",
+        "christmas ornament g"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Christmas_Ornament_G.SM_HW_Christmas_Ornament_G",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_crest",
+      "label": "Crest",
+      "category": "Tapetes, Tapeçarias & Brasões",
+      "tags": [
+        "tapetes, tapeçarias & brasões",
+        "crest"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Crest.SM_HW_Crest",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_crestplaque_b",
+      "label": "CrestPlaque B",
+      "category": "Tapetes, Tapeçarias & Brasões",
+      "tags": [
+        "tapetes, tapeçarias & brasões",
+        "crestplaque b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_CrestPlaque_B.SM_HW_CrestPlaque_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_curtain_sm_b",
+      "label": "Curtain Sm B",
+      "category": "Tapetes, Tapeçarias & Brasões",
+      "tags": [
+        "tapetes, tapeçarias & brasões",
+        "curtain sm b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Curtain_Sm_B.SM_HW_Curtain_Sm_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_plaque_b",
+      "label": "Plaque B",
+      "category": "Tapetes, Tapeçarias & Brasões",
+      "tags": [
+        "tapetes, tapeçarias & brasões",
+        "plaque b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Plaque_B.SM_HW_Plaque_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_sanc_rug_large_mzoo",
+      "label": "Rug Large Mzoo",
+      "category": "Tapetes, Tapeçarias & Brasões",
+      "tags": [
+        "tapetes, tapeçarias & brasões",
+        "rug large mzoo"
+      ],
+      "model": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_Rug_Large_Mzoo.SM_Sanc_Rug_Large_Mzoo",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_sanc_rug_med_dwiz",
+      "label": "Rug Med Dwiz",
+      "category": "Tapetes, Tapeçarias & Brasões",
+      "tags": [
+        "tapetes, tapeçarias & brasões",
+        "rug med dwiz"
+      ],
+      "model": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_Rug_Med_Dwiz.SM_Sanc_Rug_Med_Dwiz",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_rug_u_3w",
+      "label": "Rug U 3W",
+      "category": "Tapetes, Tapeçarias & Brasões",
+      "tags": [
+        "tapetes, tapeçarias & brasões",
+        "rug u 3w"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Rug_U_3W.SM_HW_Rug_U_3W",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_rug_wrinked_a",
+      "label": "Rug Wrinked A",
+      "category": "Tapetes, Tapeçarias & Brasões",
+      "tags": [
+        "tapetes, tapeçarias & brasões",
+        "rug wrinked a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Rug_Wrinked_A.SM_HW_Rug_Wrinked_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_rugbraided_a",
+      "label": "RugBraided A",
+      "category": "Tapetes, Tapeçarias & Brasões",
+      "tags": [
+        "tapetes, tapeçarias & brasões",
+        "rugbraided a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_RugBraided_A.SM_HW_RugBraided_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_rugbraided_b",
+      "label": "RugBraided B",
+      "category": "Tapetes, Tapeçarias & Brasões",
+      "tags": [
+        "tapetes, tapeçarias & brasões",
+        "rugbraided b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_RugBraided_B.SM_HW_RugBraided_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_rugc_end",
+      "label": "RugC End",
+      "category": "Tapetes, Tapeçarias & Brasões",
+      "tags": [
+        "tapetes, tapeçarias & brasões",
+        "rugc end"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_RugC_End.SM_HW_RugC_End",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_rugc_middle",
+      "label": "RugC Middle",
+      "category": "Tapetes, Tapeçarias & Brasões",
+      "tags": [
+        "tapetes, tapeçarias & brasões",
+        "rugc middle"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_RugC_Middle.SM_HW_RugC_Middle",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_rugj_end",
+      "label": "RugJ End",
+      "category": "Tapetes, Tapeçarias & Brasões",
+      "tags": [
+        "tapetes, tapeçarias & brasões",
+        "rugj end"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_RugJ_End.SM_HW_RugJ_End",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_rugj_middle",
+      "label": "RugJ Middle",
+      "category": "Tapetes, Tapeçarias & Brasões",
+      "tags": [
+        "tapetes, tapeçarias & brasões",
+        "rugj middle"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_RugJ_Middle.SM_HW_RugJ_Middle",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_rugq_end",
+      "label": "RugQ End",
+      "category": "Tapetes, Tapeçarias & Brasões",
+      "tags": [
+        "tapetes, tapeçarias & brasões",
+        "rugq end"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_RugQ_End.SM_HW_RugQ_End",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_rugq_middle",
+      "label": "RugQ Middle",
+      "category": "Tapetes, Tapeçarias & Brasões",
+      "tags": [
+        "tapetes, tapeçarias & brasões",
+        "rugq middle"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_RugQ_Middle.SM_HW_RugQ_Middle",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_rugtasslee",
+      "label": "RugTassleE",
+      "category": "Tapetes, Tapeçarias & Brasões",
+      "tags": [
+        "tapetes, tapeçarias & brasões",
+        "rugtasslee"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_RugTassleE.SM_HW_RugTassleE",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_tapestry_3x6_green_b",
+      "label": "Tapestry 3x6 Green B",
+      "category": "Tapetes, Tapeçarias & Brasões",
+      "tags": [
+        "tapetes, tapeçarias & brasões",
+        "tapestry 3x6 green b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Tapestry_3x6_Green_B.SM_HW_Tapestry_3x6_Green_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_tapestry_3x6_red_b",
+      "label": "Tapestry 3x6 Red B",
+      "category": "Tapetes, Tapeçarias & Brasões",
+      "tags": [
+        "tapetes, tapeçarias & brasões",
+        "tapestry 3x6 red b"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Tapestry_3x6_Red_B.SM_HW_Tapestry_3x6_Red_B",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_tapestry_6x6_red_a",
+      "label": "Tapestry 6x6 Red A",
+      "category": "Tapetes, Tapeçarias & Brasões",
+      "tags": [
+        "tapetes, tapeçarias & brasões",
+        "tapestry 6x6 red a"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Tapestry_6x6_Red_A.SM_HW_Tapestry_6x6_Red_A",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_tapestry_6x7_c",
+      "label": "Tapestry 6x7",
+      "category": "Tapetes, Tapeçarias & Brasões",
+      "tags": [
+        "tapetes, tapeçarias & brasões",
+        "tapestry 6x7"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Tapestry_6x7_C.SM_HW_Tapestry_6x7_C",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    },
+    {
+      "id": "sm_hw_tapestry_bracket",
+      "label": "Tapestry Bracket",
+      "category": "Tapetes, Tapeçarias & Brasões",
+      "tags": [
+        "tapetes, tapeçarias & brasões",
+        "tapestry bracket"
+      ],
+      "model": "/Game/Environment/Hogwarts/Meshes/Props/SM_HW_Tapestry_Bracket.SM_HW_Tapestry_Bracket",
+      "defaults": {
+        "scale": 1,
+        "collision": true
+      },
+      "validated": true,
+      "source": "arcanemp-binary"
+    }
+  ]
+}

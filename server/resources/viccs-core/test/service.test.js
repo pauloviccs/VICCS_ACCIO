@@ -517,3 +517,91 @@ test('roleBridge resolves Discord ID from Steam/profile/identities and syncs Sup
 });
 
 
+
+test('1.64.1.0.0.6r createNoclipBridge coordena multiplas fontes, oculta personagem e restaura roupas ao sair', async () => {
+    const { createNoclipBridge } = require('../server/noclipBridge');
+    const eventHandlers = new Map();
+    const clientHandlers = new Map();
+    const emittedServer = [];
+    const emittedAll = [];
+    const playerEmits = [];
+    const visibleCalls = [];
+    const invulnCalls = [];
+    const stealthCalls = [];
+    let godActive = false;
+
+    const fakePlayer = {
+        id: 42,
+        connected: true,
+        emit: (ev, raw) => playerEmits.push({ ev, data: JSON.parse(raw) }),
+        setVisible: (v) => visibleCalls.push(v),
+        setInvulnerable: (v) => invulnCalls.push(v),
+        setHealthRecovery: () => {},
+        gear: { equipped: () => ({ Outfit: 'Outfit_028_Common', Back: null }) },
+        getLook: () => ({ format: 'arcanemp-look', version: 5, gear: ['GA_Outfit_028_M'], presets: { hairColour: '#112233' } }),
+    };
+
+    const bridge = createNoclipBridge({
+        events: {
+            on: (ev, fn) => eventHandlers.set(ev, fn),
+            onClient: (ev, fn) => clientHandlers.set(ev, fn),
+            emit: (ev, payload) => emittedServer.push({ ev, payload }),
+            emitAllClients: (ev, raw) => emittedAll.push({ ev, data: JSON.parse(raw) }),
+        },
+        safeImport: (name) => {
+            if (name === 'viccs-characters') {
+                return {
+                    wardrobe: {
+                        captureStealthAppearance: (p, opts) => stealthCalls.push({ op: 'capture', id: p.id, opts }),
+                        restoreStealthAppearance: async (p, opts) => stealthCalls.push({ op: 'restore', id: p.id, opts }),
+                    },
+                };
+            }
+            if (name === 'viccs-admin') {
+                return { god: { isActive: () => godActive } };
+            }
+            return null;
+        },
+        resolvePlayer: (id) => (Number(id) === 42 ? fakePlayer : null),
+    });
+    bridge.registerListeners();
+
+    const r1 = bridge.enter(fakePlayer, 'viccs-admin', { hideFromPlayers: true, hideLocal: true });
+    assert.equal(r1.ok, true);
+    assert.equal(r1.hidden, true);
+    assert.deepEqual(visibleCalls, [false]);
+    assert.deepEqual(invulnCalls, [true]);
+    assert.equal(stealthCalls.length, 1);
+    assert.equal(stealthCalls[0].op, 'capture');
+    assert.equal(emittedAll.some((e) => e.ev === 'viccs:core:noclipPeer' && e.data.playerId === 42 && e.data.hidden === true), true);
+
+    // Segunda fonte (viccs-builder) nao recaptura nem sobrescreve o snapshot original
+    const r2 = bridge.enter(fakePlayer, 'viccs-builder', { hideFromPlayers: true, hideLocal: true });
+    assert.deepEqual(r2.activeSources.sort(), ['viccs-admin', 'viccs-builder']);
+    assert.equal(stealthCalls.length, 1);
+
+    // Sair apenas do viccs-builder mantem personagem escondido por causa do viccs-admin
+    const x1 = bridge.exit(fakePlayer, 'viccs-builder');
+    assert.equal(x1.hidden, true);
+    assert.deepEqual(visibleCalls, [false]);
+    assert.equal(stealthCalls.length, 1);
+
+    // Sair da ultima fonte restaura setVisible(null), notifica cliente e restaura roupas
+    const x2 = bridge.exit(fakePlayer, 'viccs-admin');
+    assert.equal(x2.hidden, false);
+    assert.deepEqual(visibleCalls, [false, null]);
+    assert.equal(stealthCalls.length, 2);
+    assert.equal(stealthCalls[1].op, 'restore');
+    assert.equal(playerEmits.some((e) => e.ev === 'viccs:core:noclipVisibility' && e.data.hidden === false), true);
+    assert.equal(emittedAll.some((e) => e.ev === 'viccs:core:noclipPeer' && e.data.playerId === 42 && e.data.hidden === false), true);
+
+    // Confirmacao de pouso seguro desativa invulnerabilidade quando God Mode esta desligado
+    clientHandlers.get('viccs:core:noclipLanded')(fakePlayer);
+    assert.deepEqual(invulnCalls, [true, false]);
+
+    // Se God Mode estiver ativo, sair de noclip preserva invulnerabilidade
+    godActive = true;
+    bridge.enter(fakePlayer, 'viccs-zones', { hideFromPlayers: true, hideLocal: true });
+    bridge.exit(fakePlayer, 'viccs-zones', { immediate: true });
+    assert.deepEqual(invulnCalls, [true, false, true]);
+});

@@ -11,8 +11,22 @@
     "key": "f4",
     "priority": 45
   },
+  "builderAccess": {
+    "passcodes": [
+      "8827",
+      "4913",
+      "7364",
+      "0309"
+    ],
+    "pinLength": 4,
+    "maxAttemptsPerMinute": 8
+  },
   "wallLines": {
     "maxRangeCm": 25000,
     "defaultFovDeg": 90
+  },
+  "noclip": {
+    "hideFromPlayers": true,
+    "hideLocal": true
   }
 }

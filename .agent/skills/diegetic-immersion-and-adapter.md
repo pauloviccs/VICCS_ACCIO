@@ -1,6 +1,6 @@
 # Skill: Imersão Diegética, Adapter & Arquitetura Testável
 
-> **Fonte:** `server/.agent/scripting/hogwarts-rp-gdd.md` (§0, §1, §2, §4.3, §5.1, §5.4, §6.1, §10) reconciliado com `server/resources/hmp-*` (`v0.12.0`) e ArcaneMP `1.16.2` (`FW 44.2.0`).
+> **Fonte:** `server/.agent/scripting/hogwarts-rp-gdd.md` (§0, §1, §2, §4.3, §5.1, §5.4, §6.1, §10) reconciliado com `server/resources/hmp-*` (`v0.12.0`) e ArcaneMP `1.17.2` (`FW 44.3.0`).
 
 ---
 

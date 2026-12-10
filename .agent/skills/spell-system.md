@@ -185,10 +185,11 @@ Cada magia é 100% configurável sem alterar código:
 - **Mastery progression** é automática via config de XP
 - **Efeitos de status** (stun, slow, dot) são processados no server tick
 
-## Notas do Runtime ArcaneMP (`v1.16.0 – v1.16.2`)
+## Notas do Runtime ArcaneMP (`v1.16.0 – v1.17.2 / FW 44.3.0`)
 
+- **Definição Customizada (`Spells.define`):** `Spells.define(definition)` aplica a todos os jogadores conectados e futuros; caminhos vanilla `/Game/...` são rejeitados em registros customizados quando não empacotados corretamente. Use `hmp-spells` (`grants`, `loadouts`, `rules`, `lessons`) como camada de permissões.
 - **Alvo da Conjuração (`playerSpellCast`):** `playerSpellCast` já inclui o alvo da conjuração no evento nativo.
 - **Feitiços Bloqueados:** quando um feitiço é bloqueado pelo servidor, o cliente reproduz automaticamente o som e a animação nativos de falha de conjuração.
-- **Encantamentos por Voz & Controles:** scripts de cliente podem detectar nomes de feitiços falados no microfone de chat de voz e bloquear conjuração/mira quando o jogador estiver incapacitado, em cena ou sentado (`seats` não permitem conjuração).
+- **Encantamentos por Voz & Controles (`ProtegoLockGate`):** scripts de cliente podem detectar nomes de feitiços falados no microfone de chat de voz e bloquear conjuração/mira (`Game.setKeySwallowed`) quando o jogador estiver incapacitado, em cena ou sentado (`seats` não permitem conjuração).
 - **Debug Methods (`v1.16.0+`):** métodos exclusivos de depuração em `Spells` passaram a usar prefixo `_`; nunca usá-los em produção.
 

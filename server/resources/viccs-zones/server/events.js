@@ -305,9 +305,24 @@ function registerServerEvents({
                 return;
             }
             const next = payload.enabled === true;
-            if (next) flyingAdmins.add(player.id);
-            else flyingAdmins.delete(player.id);
-            try { player.stateInfo?.setInvulnerableToDamage?.(next); } catch (_) {}
+            const viccsCore = getOptApi?.('viccs-core');
+            if (next) {
+                flyingAdmins.add(player.id);
+                if (viccsCore?.noclip?.enter) {
+                    viccsCore.noclip.enter(player, resourceName, { hideFromPlayers: true, hideLocal: true });
+                } else {
+                    try { player.setInvulnerable?.(true); } catch (_) {}
+                    try { player.setVisible?.(false); } catch (_) {}
+                }
+            } else {
+                flyingAdmins.delete(player.id);
+                if (viccsCore?.noclip?.exit) {
+                    viccsCore.noclip.exit(player, resourceName, { immediate: payload.immediate === true });
+                } else {
+                    try { player.setVisible?.(null); } catch (_) { try { player.setVisible?.(true); } catch (_e) {} }
+                    try { player.setInvulnerable?.(false); } catch (_) {}
+                }
+            }
             try { player.emit('viccs:zones:flyModeAck', JSON.stringify({ allowed: true, enabled: next })); } catch (_) {}
         })();
     });
@@ -469,7 +484,9 @@ function registerServerEvents({
     events.on('playerDisconnect', (player) => {
         if (!player) return;
         nodeWatchers.delete(player.id);
-        flyingAdmins.delete(player.id);
+        if (flyingAdmins.delete(player.id)) {
+            try { getOptApi?.('viccs-core')?.noclip?.exit?.(player, resourceName, { immediate: true }); } catch (_) {}
+        }
         ensureNodesBroadcastTimer();
         zoneManager.clearPlayer(player.id);
     });
@@ -478,6 +495,13 @@ function registerServerEvents({
         if (nodesBroadcastTimer) {
             clearInterval(nodesBroadcastTimer);
             nodesBroadcastTimer = null;
+        }
+        const viccsCore = getOptApi?.('viccs-core');
+        for (const pid of [...flyingAdmins]) {
+            const p = resolveOnlinePlayer?.(pid);
+            if (p) {
+                try { viccsCore?.noclip?.exit?.(p, resourceName, { immediate: true }); } catch (_) {}
+            }
         }
         nodeWatchers.clear();
         flyingAdmins.clear();

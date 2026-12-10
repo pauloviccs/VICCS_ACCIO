@@ -5,8 +5,8 @@
         "requireCreationCode": true,
         "requireApprovedApplication": true,
         "autoApplyHouseFromWhitelist": false,
-        "requireWhitelistVerification": false,
-        "allowAssertedDiscordInDev": true,
+        "requireWhitelistVerification": true,
+        "allowAssertedDiscordInDev": false,
         "autoShowSheetAfterSorting": true,
         "showControlsIntroAfterOnboarding": true,
         "enablePlayerCommands": false

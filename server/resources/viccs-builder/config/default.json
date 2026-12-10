@@ -1,0 +1,130 @@
+{
+  "$schema": "viccs-config",
+  "$resource": "viccs-builder",
+  "$version": "1.0.0",
+  "$description": "Build Mode 3D (props com Gizmo), criacao de NPCs com animacoes em loop e dialogos com recompensas.",
+  "featureToggles": {
+    "enabled": true,
+    "debugMode": false,
+    "enableProps": true,
+    "enableNpcs": true,
+    "enableDialogues": true,
+    "enableCommands": true,
+    "requireValidatedCatalogModel": false,
+    "// requireValidatedCatalogModel": "Quando true, permite apenas modelos presentes com validated=true no catalogo."
+  },
+  "access": {
+    "allowedRoles": [
+      "admin",
+      "super_admin"
+    ],
+    "allowHmpAdminBootstrap": true,
+    "capability": "admin.builder.manage"
+  },
+  "limits": {
+    "maxPropsTotal": 5000,
+    "maxPropsPerCell": 400,
+    "maxNpcsTotal": 200,
+    "maxActiveEntities": 800,
+    "minScale": 0.1,
+    "maxScale": 10.0,
+    "maxEditDistanceCm": 35000,
+    "undoDepth": 50,
+    "catalogQueryLimit": 60,
+    "// maxPropsTotal": "Limite global de props persistidos no banco (1-20000).",
+    "// maxPropsPerCell": "Limite de props na mesma celula espacial para evitar gargalo local.",
+    "// maxEditDistanceCm": "Centimetros; distancia maxima entre o admin e o alvo editado.",
+    "// minScale": "Escala minima permitida (eixos X/Y/Z).",
+    "// maxScale": "Escala maxima permitida (eixos X/Y/Z)."
+  },
+  "streaming": {
+    "cellSizeCm": 10000,
+    "activateRadiusCm": 45000,
+    "hibernateAfterMs": 30000,
+    "hydrateBatchPerTick": 25,
+    "tickMs": 1000,
+    "defaultStreamRangeCm": 45000,
+    "// cellSizeCm": "Tamanho da celula da grade espacial em cm (10000 = 100m).",
+    "// activateRadiusCm": "Raio ao redor de cada jogador para ativar celulas (cm).",
+    "// hibernateAfterMs": "Atraso sem jogadores perto antes de hibernar a celula (ms)."
+  },
+  "gizmo": {
+    "positionSnapCm": [
+      1,
+      5,
+      10,
+      25,
+      50,
+      100
+    ],
+    "angleSnapDeg": [
+      5,
+      15,
+      45,
+      90
+    ],
+    "scaleSnapStep": 0.05,
+    "transformSendHz": 10,
+    "handlePickTolerancePx": 12,
+    "axisLengthPx": 76,
+    "// transformSendHz": "Frequencia maxima de envio durante arrasto do gizmo (Hz)."
+  },
+  "npc": {
+    "defaultInteractRadiusCm": 240,
+    "defaultPromptDistanceCm": 210,
+    "defaultCooldownMs": 600,
+    "animationTickMs": 500,
+    "playerAnimActivationRangeCm": 4500,
+    "hmpNpcsResource": "viccs-builder",
+    "// playerAnimActivationRangeCm": "Animacoes em loop/sequencia so rodam quando ha jogador dentro deste raio (cm)."
+  },
+  "dialogue": {
+    "maxOptionsPerNode": 6,
+    "maxTextLength": 600,
+    "maxNodes": 60,
+    "sessionTimeoutMs": 120000,
+    "maxPlayerDistanceCm": 600,
+    "hideWhenLocked": false,
+    "defaultAudioOnOpen": "UI_Notification_General",
+    "defaultAudioOnReward": "fgb_magic_item_pickup_Play",
+    "// sessionTimeoutMs": "Tempo limite da sessao de dialogo ativa em ms."
+  },
+  "shop": {
+    "maxOffersPerShop": 24,
+    "defaultCurrency": "galleons",
+    "defaultOpenCue": "UI_Menu_Open",
+    "defaultBuyCue": "fgb_magic_item_pickup_Play",
+    "defaultSellCue": "COM_38_Chest_Appearing_Stinger",
+    "defaultErrorCue": "UI_Vendor_Not_Enough_Money",
+    "defaultOpenVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies",
+    "defaultTradeVfx": "/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE",
+    "defaultThanksAnim": "gesture_greet_ronen"
+  },
+  "rewards": {
+    "maxGalleonsPerOption": 50,
+    "maxItemsPerOption": 5,
+    "maxHousePointsPerOption": 10,
+    "allowedItemIds": [],
+    "// allowedItemIds": "Lista vazia permite itens validados no catalogo/economia; defina IDs para restringir."
+  },
+  "rateLimits": {
+    "transformPerSec": 18,
+    "placePerSec": 6,
+    "choosePerSec": 4,
+    "savePerSec": 6,
+    "queryPerSec": 10
+  },
+  "commands": {
+    "primary": "builder",
+    "aliases": [
+      "build"
+    ]
+  },
+  "flyMode": {
+    "speed": 3800,
+    "boost": 3.0,
+    "slow": 0.25,
+    "tickMs": 11
+  }
+}
+

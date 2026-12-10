@@ -84,6 +84,15 @@
     "key": "f4",
     "priority": 45
   },
+  "builderAccess": {
+    "passcodes": [
+      "8827",
+      "4913",
+      "7364"
+    ],
+    "pinLength": 4,
+    "maxAttemptsPerMinute": 8
+  },
   "godMode": {
     "clientMaintainMs": 250,
     "restoreHealthRecovery": true,
@@ -95,7 +104,7 @@
     "slow": 0.25,
     "tickMs": 11,
     "hideFromPlayers": true,
-    "hideLocal": false,
+    "hideLocal": true,
     "movement": {
       "forward": "w",
       "back": "s",

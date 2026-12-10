@@ -68,6 +68,24 @@
     const btnToggleNativeMenu = document.getElementById('btn-toggle-native-menu');
     const cardPolyzoneSuper = document.getElementById('card-polyzone-super');
     const btnOpenPolyzone = document.getElementById('btn-open-polyzone');
+    const cardBuilder = document.getElementById('card-builder');
+    const btnOpenBuilder = document.getElementById('btn-open-builder');
+    const cardBuilderRequestsSuper = document.getElementById('card-builder-requests-super');
+    const badgeBuilderRequestsCount = document.getElementById('badge-builder-requests-count');
+    const btnRefreshBuilderRequests = document.getElementById('btn-refresh-builder-requests');
+    const builderRequestsList = document.getElementById('builder-requests-list');
+    const builderGateBackdrop = document.getElementById('builder-gate-modal-backdrop');
+    const builderGateModalEl = document.getElementById('builder-gate-modal');
+    const builderGateDivider = document.getElementById('builder-gate-divider');
+    const btnCloseBuilderGate = document.getElementById('btn-close-builder-gate');
+    const inpBuilderPin = document.getElementById('inp-builder-pin');
+    const btnBuilderUnlock = document.getElementById('btn-builder-unlock');
+    const inpBuilderReqPin = document.getElementById('inp-builder-req-pin');
+    const inpBuilderReqReason = document.getElementById('inp-builder-req-reason');
+    const btnBuilderRequest = document.getElementById('btn-builder-request');
+    const builderMyReqPill = document.getElementById('builder-my-req-pill');
+    const builderMyReqDetail = document.getElementById('builder-my-req-detail');
+    const builderGateFeedback = document.getElementById('builder-gate-feedback');
     const btnOpenSpellsModal = document.getElementById('btn-open-spells-modal');
     const spellsModalBackdrop = document.getElementById('spells-modal-backdrop');
     const spellsModalEl = document.getElementById('spells-modal');
@@ -114,11 +132,17 @@
     let playerSpellsData = null;
     let activeSpellFilter = 'all';
     let spellsFeedbackTimer = null;
+    let builderGateOpen = false;
+    let builderGateFeedbackTimer = null;
+    let myBuilderRequest = null;
+    let builderRequests = [];
 
     if (window.ViccsOrnaments) {
         window.ViccsOrnaments.injectFrameCorners(panel);
         if (spellsModalEl) window.ViccsOrnaments.injectFrameCorners(spellsModalEl);
+        if (builderGateModalEl) window.ViccsOrnaments.injectFrameCorners(builderGateModalEl);
         if (dividerHost) dividerHost.replaceWith(window.ViccsOrnaments.createDivider());
+        if (builderGateDivider) builderGateDivider.replaceWith(window.ViccsOrnaments.createDivider());
     }
 
     function send(eventName, payload = {}) {
@@ -146,6 +170,16 @@
             spellsModalFeedback.classList.remove('hidden');
             spellsFeedbackTimer = setTimeout(() => {
                 spellsModalFeedback.classList.add('hidden');
+            }, 4500);
+        }
+
+        if (builderGateOpen && builderGateFeedback) {
+            if (builderGateFeedbackTimer) clearTimeout(builderGateFeedbackTimer);
+            builderGateFeedback.textContent = String(message);
+            builderGateFeedback.classList.toggle('error', Boolean(isError));
+            builderGateFeedback.classList.remove('hidden');
+            builderGateFeedbackTimer = setTimeout(() => {
+                builderGateFeedback.classList.add('hidden');
             }, 4500);
         }
     }
@@ -227,6 +261,17 @@
         }
         if (btnOpenPolyzone) {
             btnOpenPolyzone.disabled = !canOpenPolyzone;
+        }
+        const canOpenBuilder = capabilities.has('admin.panel');
+        if (cardBuilder) {
+            cardBuilder.classList.toggle('hidden', !canOpenBuilder);
+        }
+        if (btnOpenBuilder) {
+            btnOpenBuilder.disabled = !canOpenBuilder;
+        }
+        const canReviewBuilder = isBootstrapped || actorRoleKey === 'super_admin';
+        if (cardBuilderRequestsSuper) {
+            cardBuilderRequestsSuper.classList.toggle('hidden', !canReviewBuilder);
         }
 
         quickPills.textContent = '';
@@ -907,6 +952,8 @@
         waypointData = payload.waypoint !== undefined ? payload.waypoint : waypointData;
         if (Array.isArray(payload.teleportCatalog)) teleportCatalog = payload.teleportCatalog;
         if (Array.isArray(payload.spellsCatalog)) spellsCatalogCache = payload.spellsCatalog;
+        myBuilderRequest = payload.myBuilderRequest || null;
+        if (Array.isArray(payload.builderRequests)) builderRequests = payload.builderRequests;
         isTraveling = false;
         if (payload.inspection) inspectionData = payload.inspection;
 
@@ -927,6 +974,8 @@
         }
 
         renderStates();
+        renderBuilderRequests();
+        renderMyBuilderRequest();
         renderPlayers();
         renderTeleports();
         renderCoords();
@@ -955,6 +1004,125 @@
     function closeSpellsModal() {
         spellsModalOpen = false;
         if (spellsModalBackdrop) spellsModalBackdrop.classList.add('hidden');
+    }
+
+    function openBuilderGateModal() {
+        if (!capabilities.has('admin.panel') || !builderGateBackdrop) return;
+        builderGateOpen = true;
+        if (inpBuilderPin) inpBuilderPin.value = '';
+        if (builderGateFeedback) builderGateFeedback.classList.add('hidden');
+        renderMyBuilderRequest();
+        builderGateBackdrop.classList.remove('hidden');
+        setTimeout(() => {
+            try { inpBuilderPin?.focus(); } catch (_) {}
+        }, 40);
+    }
+
+    function closeBuilderGateModal() {
+        builderGateOpen = false;
+        if (builderGateBackdrop) builderGateBackdrop.classList.add('hidden');
+    }
+
+    function renderMyBuilderRequest() {
+        if (!builderMyReqPill || !builderMyReqDetail) return;
+        if (!myBuilderRequest) {
+            builderMyReqPill.classList.add('hidden');
+            builderMyReqDetail.classList.add('hidden');
+            return;
+        }
+        const statusMap = {
+            pending: { label: 'Pedido Pendente', cls: 'state-pill warn' },
+            approved: { label: 'Senha Aprovada!', cls: 'state-pill active' },
+            rejected: { label: 'Pedido Recusado', cls: 'state-pill' },
+        };
+        const st = statusMap[myBuilderRequest.status] || statusMap.pending;
+        builderMyReqPill.className = st.cls;
+        builderMyReqPill.textContent = st.label;
+        builderMyReqPill.classList.remove('hidden');
+
+        builderMyReqDetail.textContent = `Último pedido (#${myBuilderRequest.id}): senha cadastrada **** · ${myBuilderRequest.reason || 'Acesso ao Build Mode'}`;
+        builderMyReqDetail.classList.remove('hidden');
+    }
+
+    function renderBuilderRequests() {
+        if (!builderRequestsList) return;
+        const canReview = isBootstrapped || actorRoleKey === 'super_admin';
+        if (!canReview) return;
+
+        const pendingCount = builderRequests.filter((r) => r.status === 'pending').length;
+        if (badgeBuilderRequestsCount) {
+            badgeBuilderRequestsCount.textContent = `${pendingCount} pendente(s) · ${builderRequests.length} total`;
+            badgeBuilderRequestsCount.classList.toggle('warn', pendingCount > 0);
+        }
+
+        builderRequestsList.textContent = '';
+        if (!builderRequests.length) {
+            const empty = document.createElement('div');
+            empty.className = 'empty-box';
+            empty.textContent = 'Nenhum requerimento de acesso ao Build Mode registrado até o momento.';
+            builderRequestsList.appendChild(empty);
+            return;
+        }
+
+        for (const req of builderRequests) {
+            const row = document.createElement('div');
+            row.className = `builder-req-row ${req.status || 'pending'}`;
+            row.setAttribute('role', 'listitem');
+
+            const info = document.createElement('div');
+            info.className = 'builder-req-info';
+
+            const title = document.createElement('div');
+            title.className = 'builder-req-title';
+            const strongName = document.createElement('strong');
+            strongName.textContent = req.accountName || 'Equipe';
+            const rolePill = document.createElement('span');
+            rolePill.className = 'state-pill';
+            rolePill.textContent = `${req.roleLabel || req.roleKey || 'Staff'}`;
+            const pinBadge = document.createElement('span');
+            pinBadge.className = 'pin-badge';
+            pinBadge.textContent = `Senha: ${req.requestedPin || '----'}`;
+            const statusPill = document.createElement('span');
+            statusPill.className = req.status === 'approved' ? 'state-pill active' : (req.status === 'pending' ? 'state-pill warn' : 'state-pill');
+            statusPill.textContent = req.status === 'approved' ? 'Aprovado' : (req.status === 'rejected' ? 'Recusado' : 'Pendente');
+            title.append(strongName, rolePill, pinBadge, statusPill);
+
+            const meta = document.createElement('div');
+            meta.className = 'builder-req-meta';
+            meta.textContent = `Pedido #${req.id} · Conta ID: ${req.accountId ?? '—'} · Sessão #${req.playerId ?? '—'} · Personagem: ${req.characterName || 'Sem Personagem'} (#${req.characterId ?? '—'}) · Casa: ${req.houseLabel || 'Sem Casa'}`;
+
+            const reason = document.createElement('div');
+            reason.className = 'builder-req-reason';
+            reason.textContent = req.reason || 'Solicitou acesso ao Build Mode pelo Painel F4.';
+
+            info.append(title, meta, reason);
+            row.appendChild(info);
+
+            const actions = document.createElement('div');
+            actions.className = 'builder-req-actions';
+            if (req.status !== 'approved') {
+                const btnApprove = document.createElement('button');
+                btnApprove.type = 'button';
+                btnApprove.className = 'btn-primary btn-compact';
+                btnApprove.textContent = 'Aprovar Senha';
+                btnApprove.addEventListener('click', () => {
+                    send('action', { action: 'review-builder-request', requestId: req.id, decision: 'approved' });
+                });
+                actions.appendChild(btnApprove);
+            }
+            if (req.status !== 'rejected') {
+                const btnReject = document.createElement('button');
+                btnReject.type = 'button';
+                btnReject.className = 'btn-secondary btn-compact';
+                btnReject.textContent = req.status === 'approved' ? 'Revogar' : 'Recusar';
+                btnReject.addEventListener('click', () => {
+                    send('action', { action: 'review-builder-request', requestId: req.id, decision: 'rejected' });
+                });
+                actions.appendChild(btnReject);
+            }
+            row.appendChild(actions);
+            builderRequestsList.appendChild(row);
+        }
     }
 
     function renderSpellsModal() {
@@ -1105,6 +1273,7 @@
 
     function closePanel(notifyClient = true) {
         if (spellsModalOpen) closeSpellsModal();
+        if (builderGateOpen) closeBuilderGateModal();
         if (!isOpen) return;
         isOpen = false;
         overlay.classList.add('hidden');
@@ -1232,6 +1401,46 @@
             send('action', { action: 'open-polyzone' });
         });
     }
+    if (btnOpenBuilder) {
+        btnOpenBuilder.addEventListener('click', () => {
+            openBuilderGateModal();
+        });
+    }
+    if (btnCloseBuilderGate) {
+        btnCloseBuilderGate.addEventListener('click', () => closeBuilderGateModal());
+    }
+    if (builderGateBackdrop) {
+        builderGateBackdrop.addEventListener('click', (e) => {
+            if (e.target === builderGateBackdrop) closeBuilderGateModal();
+        });
+    }
+    if (btnBuilderUnlock) {
+        btnBuilderUnlock.addEventListener('click', () => {
+            send('action', { action: 'unlock-builder', pin: String(inpBuilderPin?.value || '').trim() });
+        });
+    }
+    if (inpBuilderPin) {
+        inpBuilderPin.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                send('action', { action: 'unlock-builder', pin: String(inpBuilderPin.value || '').trim() });
+            }
+        });
+    }
+    if (btnBuilderRequest) {
+        btnBuilderRequest.addEventListener('click', () => {
+            send('action', {
+                action: 'request-builder-access',
+                requestedPin: String(inpBuilderReqPin?.value || '').trim(),
+                reason: String(inpBuilderReqReason?.value || '').trim(),
+            });
+        });
+    }
+    if (btnRefreshBuilderRequests) {
+        btnRefreshBuilderRequests.addEventListener('click', () => {
+            send('action', { action: 'refresh-builder-requests' });
+        });
+    }
     if (btnOpenSpellsModal) {
         btnOpenSpellsModal.addEventListener('click', () => openSpellsModal(null));
     }
@@ -1294,6 +1503,14 @@
             renderInspect();
         }
     });
+    window.addEventListener('viccs:admin:builderRequests', (e) => {
+        builderRequests = Array.isArray(e.detail?.requests) ? e.detail.requests : [];
+        renderBuilderRequests();
+    });
+    window.addEventListener('viccs:admin:myBuilderRequest', (e) => {
+        myBuilderRequest = e.detail?.request || null;
+        renderMyBuilderRequest();
+    });
     window.addEventListener('viccs:admin:playerSpells', (e) => {
         if (e.detail?.playerSpells) {
             playerSpellsData = e.detail.playerSpells;
@@ -1327,7 +1544,9 @@
         }
         if (e.key === 'Escape' && isOpen) {
             e.preventDefault();
-            if (spellsModalOpen) {
+            if (builderGateOpen) {
+                closeBuilderGateModal();
+            } else if (spellsModalOpen) {
                 closeSpellsModal();
             } else {
                 closePanel(true);

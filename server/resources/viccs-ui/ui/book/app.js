@@ -5,6 +5,14 @@ const crestEl = document.getElementById('house-crest');
 const charNameEl = document.getElementById('char-name');
 const charSubEl = document.getElementById('char-subtitle');
 const navEl = document.getElementById('book-nav');
+const menuToggleBtn = document.getElementById('btn-book-menu-toggle');
+const menuPrevBtn = document.getElementById('btn-book-prev');
+const menuNextBtn = document.getElementById('btn-book-next');
+const menuCurrentLabelEl = document.getElementById('book-menu-current-label');
+const menuCurrentBadgeEl = document.getElementById('book-menu-current-badge');
+const menuCountEl = document.getElementById('book-menu-count');
+const menuDrawerEl = document.getElementById('book-menu-drawer');
+const menuBackdropEl = document.getElementById('book-menu-backdrop');
 const eyebrowEl = document.getElementById('page-eyebrow');
 const titleEl = document.getElementById('page-title');
 const badgeEl = document.getElementById('page-badge');
@@ -28,6 +36,7 @@ const avatarHostEl = document.getElementById('book-avatar-host');
 let currentData = null;
 let activePageId = 'hub';
 let isOpen = false;
+let menuDrawerOpen = false;
 let feedbackTimer = null;
 let avatarController = null;
 
@@ -275,27 +284,80 @@ function formatNavTabBadge(tab) {
         .replace(/^nível\s*/i, 'Nv ');
 }
 
-function renderNav() {
-    if (!navEl) return;
+function setBookMenuOpen(nextOpen) {
+    menuDrawerOpen = Boolean(nextOpen);
+    menuDrawerEl?.classList?.toggle?.('hidden', !menuDrawerOpen);
+    menuBackdropEl?.classList?.toggle?.('hidden', !menuDrawerOpen);
+    menuToggleBtn?.setAttribute?.('aria-expanded', menuDrawerOpen ? 'true' : 'false');
+}
+
+function stepActivePage(delta) {
     const tabs = getAllTabs();
+    if (!tabs.length) return;
+    const idx = Math.max(0, tabs.findIndex((p) => p.id === activePageId));
+    activePageId = tabs[(idx + delta + tabs.length) % tabs.length].id;
+    renderNav();
+    renderActivePage();
+}
+
+function renderNav() {
+    const tabs = getAllTabs();
+    const activeTab = tabs.find((p) => p.id === activePageId) || tabs[0] || { id: 'hub', title: 'Índice' };
+    if (menuCurrentLabelEl) {
+        menuCurrentLabelEl.textContent = formatNavTabTitle(activeTab) || 'Índice';
+    }
+    if (menuCurrentBadgeEl) {
+        const activeBadge = formatNavTabBadge(activeTab);
+        if (activeBadge) {
+            menuCurrentBadgeEl.textContent = activeBadge;
+            menuCurrentBadgeEl.classList?.remove?.('hidden');
+        } else {
+            menuCurrentBadgeEl.textContent = '';
+            menuCurrentBadgeEl.classList?.add?.('hidden');
+        }
+    }
+    if (menuCountEl) {
+        menuCountEl.textContent = `${tabs.length} ${tabs.length === 1 ? 'página' : 'páginas'}`;
+    }
+    if (!navEl) return;
+
     const nodes = tabs.map((tab) => {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = `nav-tab ${tab.id === activePageId ? 'is-active' : ''}`.trim();
         btn.setAttribute('data-page-id', tab.id);
         btn.setAttribute('aria-current', tab.id === activePageId ? 'page' : 'false');
-        btn.textContent = formatNavTabTitle(tab);
+
+        const top = document.createElement('span');
+        top.className = 'nav-tab-top';
+
+        const titleSpan = document.createElement('span');
+        titleSpan.className = 'nav-tab-title';
+        titleSpan.textContent = formatNavTabTitle(tab);
+        top.appendChild(titleSpan);
 
         const compactBadge = formatNavTabBadge(tab);
         if (compactBadge) {
             const b = document.createElement('span');
             b.className = 'nav-tab-badge';
             b.textContent = compactBadge;
-            btn.appendChild(b);
+            top.appendChild(b);
+        }
+        btn.appendChild(top);
+
+        const descText = tab.id === 'hub'
+            ? 'Atalhos principais e resumo do bruxo'
+            : String(tab.statusText || tab.eyebrow || '').trim();
+        if (descText) {
+            const desc = document.createElement('span');
+            desc.className = 'nav-tab-desc';
+            desc.textContent = descText;
+            btn.appendChild(desc);
         }
 
         btn.addEventListener('click', () => {
             activePageId = tab.id;
+            setBookMenuOpen(false);
             renderNav();
             renderActivePage();
         });
@@ -579,6 +641,7 @@ function renderBook(data, preservePage = true) {
 
 function openBook(data) {
     isOpen = true;
+    setBookMenuOpen(false);
     setFeedback('');
     renderBook(data, false);
     overlay.classList.remove('hidden');
@@ -593,11 +656,16 @@ function openBook(data) {
 function closeBook(notifyClient = true) {
     if (!isOpen) return;
     isOpen = false;
+    setBookMenuOpen(false);
     avatarController?.hide?.();
     overlay.classList.add('hidden');
     if (notifyClient) send('close');
 }
 
+menuToggleBtn?.addEventListener?.('click', () => setBookMenuOpen(!menuDrawerOpen));
+menuBackdropEl?.addEventListener?.('click', () => setBookMenuOpen(false));
+menuPrevBtn?.addEventListener?.('click', () => stepActivePage(-1));
+menuNextBtn?.addEventListener?.('click', () => stepActivePage(1));
 document.getElementById('btn-book-close')?.addEventListener('click', () => closeBook(true));
 document.getElementById('btn-quick-inventory')?.addEventListener('click', () => {
     triggerPageAction({ serviceTarget: 'inventory' });
@@ -613,6 +681,10 @@ window.addEventListener('keydown', (event) => {
     if (!isOpen) return;
     if (event.key === 'Escape') {
         event.preventDefault();
+        if (menuDrawerOpen) {
+            setBookMenuOpen(false);
+            return;
+        }
         closeBook(true);
         return;
     }
@@ -629,10 +701,7 @@ window.addEventListener('keydown', (event) => {
 
     if (k === 'q' || k === 'e') {
         event.preventDefault();
-        const delta = k === 'e' ? 1 : -1;
-        activePageId = tabs[(idx + delta + tabs.length) % tabs.length].id;
-        renderNav();
-        renderActivePage();
+        stepActivePage(k === 'e' ? 1 : -1);
         return;
     }
 

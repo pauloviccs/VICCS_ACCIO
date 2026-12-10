@@ -24,6 +24,7 @@ const ALL_CAPABILITIES = Object.freeze([
     'admin.roles.manage',
     'admin.spells.manage',
     'admin.zones.manage',
+    'admin.builder.manage',
 ]);
 
 const ROLE_OPTIONS = Object.freeze([
@@ -944,6 +945,82 @@ function buildAdminSpellCatalog({
     return [...byLower.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 }
 
+function normalizeBuilderPin(rawPin, pinLength = 4) {
+    const clean = String(rawPin ?? '').trim();
+    const len = Math.max(4, Math.min(8, Math.trunc(Number(pinLength) || 4)));
+    const re = new RegExp(`^\\d{${len}}$`);
+    if (!re.test(clean)) return '';
+    return clean;
+}
+
+function verifyBuilderPasscode({
+    pin,
+    configuredPasscodes = [],
+    approvedPersonalPins = [],
+    pinLength = 4,
+} = {}) {
+    const normalizedPin = normalizeBuilderPin(pin, pinLength);
+    if (!normalizedPin) {
+        return { ok: false, reason: `A senha deve conter exatamente ${pinLength} dígitos numéricos.` };
+    }
+
+    const globalSet = new Set(
+        (Array.isArray(configuredPasscodes) ? configuredPasscodes : [])
+            .map((c) => normalizeBuilderPin(c, pinLength))
+            .filter(Boolean),
+    );
+    if (globalSet.has(normalizedPin)) {
+        return { ok: true, source: 'config_passcode' };
+    }
+
+    const personalSet = new Set(
+        (Array.isArray(approvedPersonalPins) ? approvedPersonalPins : [])
+            .map((c) => normalizeBuilderPin(c, pinLength))
+            .filter(Boolean),
+    );
+    if (personalSet.has(normalizedPin)) {
+        return { ok: true, source: 'approved_request' };
+    }
+
+    return { ok: false, reason: 'Senha incorreta. Solicite acesso ou peça confirmação ao Super Admin.' };
+}
+
+function buildBuilderAccessRequestRecord({
+    playerId = null,
+    accountId = null,
+    accountName = 'Equipe',
+    characterId = null,
+    characterName = null,
+    houseLabel = 'Sem Casa',
+    roleKey = 'mod',
+    roleLabel = 'Moderador',
+    requestedPin = '',
+    reason = '',
+    pinLength = 4,
+} = {}) {
+    const pin = normalizeBuilderPin(requestedPin, pinLength);
+    if (!pin) {
+        return { ok: false, reason: `Escolha uma senha numérica de ${pinLength} dígitos para cadastrar.` };
+    }
+    const cleanReason = String(reason ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 220);
+    return {
+        ok: true,
+        record: {
+            playerId: Number.isSafeInteger(Number(playerId)) ? Number(playerId) : null,
+            accountId: Number.isSafeInteger(Number(accountId)) ? Number(accountId) : null,
+            accountName: String(accountName || 'Equipe').trim().slice(0, 120) || 'Equipe',
+            characterId: Number.isSafeInteger(Number(characterId)) ? Number(characterId) : null,
+            characterName: characterName ? String(characterName).trim().slice(0, 120) : null,
+            houseLabel: String(houseLabel || 'Sem Casa').trim().slice(0, 64),
+            roleKey: String(roleKey || 'mod').trim().slice(0, 48),
+            roleLabel: String(roleLabel || 'Equipe').trim().slice(0, 64),
+            requestedPin: pin,
+            reason: cleanReason || 'Solicitou acesso ao Build Mode pelo painel F4.',
+            status: 'pending',
+        },
+    };
+}
+
 module.exports = {
     ALL_CAPABILITIES,
     ROLE_OPTIONS,
@@ -967,5 +1044,8 @@ module.exports = {
     describeMapTravelFailure,
     describeFastTravelFailure,
     mergeTeleportPresetsWithLocations,
+    normalizeBuilderPin,
+    verifyBuilderPasscode,
+    buildBuilderAccessRequestRecord,
 };
 

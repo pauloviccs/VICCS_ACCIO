@@ -335,6 +335,7 @@ function openPanel() {
         if (!keyLease && Hmp.input?.controls?.acquire) {
             keyLease = Hmp.input.controls.acquire({ resource: RESOURCE_NAME, id: 'spellbook' });
         }
+        try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-spells:panel', open: true })); } catch (_) {}
         Web.showView(panelView);
         Web.focusView(panelView, true);
     } catch (error) {
@@ -357,6 +358,7 @@ function closePanel() {
         try { keyLease.release(); } catch (_) { }
         keyLease = null;
     }
+    try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-spells:panel', open: false })); } catch (_) {}
     pushPanelState();
 }
 

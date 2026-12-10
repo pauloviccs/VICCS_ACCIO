@@ -4,36 +4,50 @@
 Ao criar, configurar ou expandir NPCs (personagens não-jogáveis) e Beasts
 (criaturas mágicas) no servidor VICCS Accio.
 
-## NPCs no Arcane MP
+## NPCs e Beasts no ArcaneMP (`1.17.2 / FW 44.3.0`)
 
-### Classes Server-Side
+### APIs Reais Server-Side (NUNCA usar `new NPC` ou `stateBag` inexistentes)
 ```
-NPC         → Personagem não-jogável (professores, lojistas, habitantes)
-Beast       → Criatura mágica (hipogrifos, fwoopers, thestrals, etc.)
-Character   → Base compartilhada para entidades com posição/movimento
+Character.create(key, modelId, opts) → Humanos customizáveis (`look`, vestes, varinha, `playClip`, `moveAlong`)
+Beast.create(species, opts)          → Criaturas mágicas (`Hippogriff`, `Thestral`, `pelagem`, `gênero`, `name`)
+hmp-npcs (spawn / movement / catalog)→ Inimigos & arquétipos oficiais (`NPC.create`), patrulha e virtualWorld
+hmp-interact (register)              → Prompts 3D em PT-BR vinculados à posição/entidade com requisitos no server
 ```
 
-### Spawn de NPC
+### Spawn Real com `Character.create` + `hmp-interact` + `hmp-npcs`
 
 ```javascript
 // ═══════════════════════════════════════════════════════════════
-// Spawnar um NPC no mundo
+// Spawnar NPC humano customizado ou arquétipo oficial HL (server)
 // ═══════════════════════════════════════════════════════════════
+const HmpNpcs = Imports.get('hmp-npcs');
+const Interact = Imports.get('hmp-interact');
 
-const npc = new NPC({
-    name: 'Professor Eleazar Fig',
-    model: 'npc_eleazar_fig',
-    position: { x: 1234.5, y: 567.8, z: 90.1 },
-    rotation: 180.0,
-    world: 0,
-    invincible: true,
-    interactable: true,
+// 1) Personagem humano com look JSON, varinha e animação em loop:
+const npcHandle = Character.create('viccs-npc:olivaras', 'NPC_Ollivander', {
+    x: 1234.5,
+    y: 567.8,
+    z: 90.1,
+    yaw: 180.0,
+    scale: 1.0,
+    label: 'Garrick Olivaras',
+    promptHeight: 100,
+    // look: savedLookJson (opcional)
 });
 
-// Configurar comportamento
-npc.stateBag.set('viccs:role', 'professor');
-npc.stateBag.set('viccs:dialogueId', 'fig_greeting');
-npc.stateBag.set('viccs:schedule', 'classroom_schedule_01');
+npcHandle?.playClip?.('/Game/Animation/Human/Stations/...', { loop: true, hold: true });
+
+// 2) Arquétipo/Inimigo oficial via hmp-npcs (validado em hmp-npcs/types.d.ts):
+const snap = HmpNpcs.spawn({
+    resource: 'viccs-npc',
+    enemyId: 'Goblin_Grunt',
+    position: { x: 1400, y: 600, z: 90 },
+    yaw: 90,
+    disposition: 'friendly',
+    maxHealth: 500,
+    scale: 1.0,
+});
+HmpNpcs.movement.along(snap.id, 'viccs-npc', waypoints, { gait: 'walk', loop: 'loop' });
 ```
 
 ### Config de NPCs (config/npcs.json)
@@ -102,29 +116,28 @@ npc.stateBag.set('viccs:schedule', 'classroom_schedule_01');
 
 ## Beasts (Criaturas Mágicas)
 
-### Spawn de Beast
+### Spawn Real com `Beast.create` e `Beast.catalog()`
 
 ```javascript
-const beast = new Beast({
-    species: 'hippogriff',
-    name: 'Buckbeak',
-    position: { x: 2000.0, y: 300.0, z: 10.0 },
-    world: 0,
+// Catálogo nativo verificado em runtime:
+const speciesList = Beast.catalog?.() || [];
+
+const beast = Beast.create('Hippogriff', {
+    x: 2000.0,
+    y: 300.0,
+    z: 10.0,
+    yaw: 90,
+    name: 'Bicuço',
+    gender: 'male',
+    color: 'White',
+    // preferredOwnerId: player.id (opcional para escopo por mundo virtual)
 });
 
-// Opções de movimento
-beast.move({
-    target: { x: 2100.0, y: 300.0, z: 10.0 },
-    speed: 'walk',
-});
-
-// Follow player
-beast.follow({
-    target: player,
-    distance: 5.0,
-    speed: 'walk',
-});
+// Movimento via waypoints quando exposto pelo handle:
+beast?.moveAlong?.(waypoints, { gait: 'walk', loop: 'loop' });
 ```
+
+> Para captura com Nab-Sack e vivários do jogador, consumir `Imports.get('hmp-beasts')` (`bag.give`, `bag.take`, `bag.release`, `bag.rename`, `menu.open` e evento `hmp:beasts:captured`).
 
 ### Config de Beasts (config/beasts.json)
 
@@ -232,11 +245,12 @@ beast.follow({
 3. **Diálogos** suportam variáveis: `{player.name}`, `{player.house}`
 4. **Beasts** respeitam o sistema de zonas do viccs-world
 5. **Captura de beasts** é validada no server (anti-cheat)
-6. **StateBags** controlam estado visual dos NPCs (animação, equipamento)
+6. **Metadados & Diálogos** sempre autoritativos no servidor (`hmp-interact` + `viccs-builder` / serviços em memória + MySQL, nunca *StateBags* client-side inexistentes).
 
-## Notas do Runtime ArcaneMP (`v1.16.0 – v1.16.2`)
+## Notas do Runtime ArcaneMP (`v1.16.0 – v1.17.2 / FW 44.3.0`)
 
-- **Render Distance (`v1.16.0+`):** NPCs e objetos do mundo continuam visíveis em até **`500 m`** (enquanto outros jogadores são renderizados até `200 m`).
-- **Inimigos & Loot Modificados:** `NPC.create` suporta inimigos vindos de mods e *kill loot* aceita itens modificados (*modded*).
-- **Criaturas Montadas & Forma Animal (`v1.16.0 – v1.16.2`):** scripts podem reproduzir ataques nativos de forma animal; corrigidos o crash após morte de criatura montada e a manutenção da colisão ao desmontar/mudar de forma durante saltos, escadas ou nado.
+- **Render Distance & Animation Sharing (`v1.17.2`):** NPCs e objetos do mundo continuam visíveis em até **`500 m`** (jogadores em `200 m`). A `1.17.2` adicionou hooks nativos de `UAnimationSharingManager`, `SetMasterPoseComponent` e `UpdateLODStatus_Internal` — evite destruir/respawnar `Character` continuamente em ferramentas live; mova in-place quando suportado ou confirme apenas no `commit`.
+- **Inimigos & Loot Modificados:** `NPC.create` suporta inimigos vindos de mods (`.pak` / CurseForge) e *kill loot* aceita itens modificados (*modded*).
+- **Seleção em Mira / Gizmo 3D (`viccs-builder`):** `World.lineTrace` atravessa cápsulas de NPCs com frequência; use interseção raio × cápsula (`GizmoMath.raySegmentClosestDistance`) contra `npcs` próximos antes de cair para `levelObject`.
+- **Criaturas Montadas & Forma Animal (`v1.16.0+`):** suporte a ataques nativos de forma animal, correção de colisão ao desmontar/mudar de forma e proteção contra crash após morte montada.
 

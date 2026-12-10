@@ -164,6 +164,7 @@ let lastCapturedPos = null;
 let spawnTeleportActive = false;
 let spawnTeleportTimer = null;
 let nativeMapOpenGraceUntil = 0;
+let nativeMapCloseGraceUntil = 0;
 let nativeMapSessionActive = false;
 let nativeMapConfirmedOpen = false;
 let hadMinimapBeforeMap = false;
@@ -230,6 +231,8 @@ let voiceState = {
 let voiceLevelPollTimer = null;
 let lastVoiceLevelPushAt = 0;
 const peerVoiceNametags = new Set();
+const hiddenNoclipPeers = new Set();
+let localNoclipHidden = false;
 
 let avatarPreviewId = 0;
 let avatarOwner = null;
@@ -239,8 +242,176 @@ let avatarYaw = 14;
 let avatarSurround = '#090e17';
 let avatarPollTimer = null;
 const bookHiddenHudGroups = new Set();
+const menuNametagSuppressors = new Set();
+const NPC_TAG_SMALL_BEASTS = new Set([
+    'niffler', 'niffleroffspring', 'puffskein', 'puffskeinoffspring',
+    'mooncalf', 'mooncalfoffspring', 'kneazle', 'kneazleoffspring',
+    'diricawl', 'diricawloffspring', 'fwooper', 'fwooperoffspring',
+    'jobberknoll', 'jobberknolloffspring', 'giantpurpletoad', 'giantpurpletoadoffspring',
+]);
+const NPC_TAG_LARGE_BEASTS = new Set([
+    'hippogriff', 'thestral', 'unicorn', 'graphorn', 'phoenix', 'dragon_greenwelsh', 'troll_forest',
+]);
+let lastAppliedNametagsVisible = null;
+let publicNpcNametags = [];
+let npcTagPollTimer = null;
+const npcOcclusionCache = new Map(); // npcId -> { occluded, checkedAt }
+
+function isAnyMenuSuppressingNametags() {
+    if (menuNametagSuppressors.size > 0) return true;
+    if (bookOpen || parchmentFocused || hudEditorOpen || logoutRitualActive || nativeSettingsBypass) return true;
+    try {
+        if (isNativeMapOpen() || Date.now() < nativeMapOpenGraceUntil) return true;
+    } catch (_) { }
+    try {
+        if (Hmp?.input?.controls?.held?.()) return true;
+    } catch (_) { }
+    try {
+        if (typeof Game !== 'undefined' && typeof Game.areControlsLocked === 'function' && Game.areControlsLocked()) return true;
+    } catch (_) { }
+    return false;
+}
+
+function syncMenuNametags(force = false) {
+    const shouldHide = isAnyMenuSuppressingNametags();
+    const desiredVisible = !shouldHide;
+    if (!force && lastAppliedNametagsVisible === desiredVisible) return;
+    lastAppliedNametagsVisible = desiredVisible;
+    try {
+        if (typeof Nametags !== 'undefined' && typeof Nametags.setVisible === 'function') {
+            Nametags.setVisible(desiredVisible);
+        }
+    } catch (_) { }
+}
+
+function setMenuNametagSuppressed(source, suppressed) {
+    const key = String(source || 'menu');
+    if (suppressed) menuNametagSuppressors.add(key);
+    else menuNametagSuppressors.delete(key);
+    syncMenuNametags(false);
+}
+
+function getNpcHeadOffsetZ(npc) {
+    const s = Math.max(0.25, Math.min(4, Number(npc?.scale || 1)));
+    if (npc?.engine === 'beast') {
+        const key = String(npc?.modelId || '').toLowerCase();
+        if (NPC_TAG_SMALL_BEASTS.has(key)) return 95 * s;
+        if (NPC_TAG_LARGE_BEASTS.has(key)) return 235 * s;
+        return 155 * s;
+    }
+    return 198 * s;
+}
+
+function isNpcTagOccluded(npcId, camPos, targetPos, distCm) {
+    if (distCm <= 300 || typeof World?.lineTrace !== 'function') return false;
+    const now = Date.now();
+    const cached = npcOcclusionCache.get(npcId);
+    if (cached && (now - cached.checkedAt) < 180) {
+        return cached.occluded;
+    }
+    let occluded = false;
+    try {
+        const hit = World.lineTrace(camPos, targetPos, { traceComplex: false, channel: 'visibility', ignoreLocalPlayer: true });
+        if (hit && hit.hit) {
+            const entType = String(hit?.entity?.type || '').toLowerCase();
+            if (!['character', 'npc', 'beast', 'player'].includes(entType)) {
+                const hp = hit.impactPoint || hit.location || hit.position;
+                if (hp && Number.isFinite(Number(hp.x))) {
+                    const hitDist = Math.hypot(Number(hp.x) - camPos.x, Number(hp.y) - camPos.y, Number(hp.z) - camPos.z);
+                    if (hitDist < distCm - 95) occluded = true;
+                }
+            }
+        }
+    } catch (_) { }
+    npcOcclusionCache.set(npcId, { occluded, checkedAt: now });
+    return occluded;
+}
+
+function collectVisibleNpcNametags() {
+    if (!hudVisible || hudEditorOpen || isAnyMenuSuppressingNametags()) return [];
+    if (!Array.isArray(publicNpcNametags) || publicNpcNametags.length === 0) return [];
+    if (typeof Camera === 'undefined' || typeof Camera.worldToScreen !== 'function') return [];
+
+    let refPos = null;
+    let camPos = null;
+    let camForward = null;
+    try {
+        const cap = Camera.capture?.();
+        if (cap?.position && cap?.rotation) {
+            camPos = cap.position;
+            const pitchRad = Number(cap.rotation.pitch || 0) * Math.PI / 180;
+            const yawRad = Number(cap.rotation.yaw || 0) * Math.PI / 180;
+            const cp = Math.cos(pitchRad);
+            camForward = { x: cp * Math.cos(yawRad), y: cp * Math.sin(yawRad), z: Math.sin(pitchRad) };
+        }
+    } catch (_) { }
+    try { refPos = LocalPlayer?.getPosition?.() || camPos; } catch (_) { refPos = camPos; }
+    if (!refPos || !camPos) return [];
+
+    const maxDistCm = 1800;
+    const out = [];
+    for (const npc of publicNpcNametags) {
+        if (!npc || npc.enabled === false || !npc.name || !npc.position) continue;
+        const headPos = {
+            x: Number(npc.position.x),
+            y: Number(npc.position.y),
+            z: Number(npc.position.z) + getNpcHeadOffsetZ(npc),
+        };
+        const distCm = Math.hypot(headPos.x - refPos.x, headPos.y - refPos.y, Number(npc.position.z) - refPos.z);
+        if (!Number.isFinite(distCm) || distCm > maxDistCm) continue;
+        if (camForward) {
+            const camDist = ((headPos.x - camPos.x) * camForward.x)
+                + ((headPos.y - camPos.y) * camForward.y)
+                + ((headPos.z - camPos.z) * camForward.z);
+            if (camDist <= 20) continue;
+        }
+        const screen = Camera.worldToScreen(headPos);
+        if (!screen || !Number.isFinite(Number(screen.x)) || !Number.isFinite(Number(screen.y))) continue;
+        if (screen.x < 0.02 || screen.x > 0.98 || screen.y < 0.04 || screen.y > 0.94) continue;
+        if (isNpcTagOccluded(npc.npcId, camPos, headPos, Math.hypot(headPos.x - camPos.x, headPos.y - camPos.y, headPos.z - camPos.z))) {
+            continue;
+        }
+        const alpha = distCm <= 1100 ? 0.96 : Math.max(0.28, 1 - ((distCm - 1100) / (maxDistCm - 1100)));
+        out.push({
+            npcId: npc.npcId,
+            name: npc.name,
+            title: npc.title || '',
+            x: Math.round(Number(screen.x) * 10000) / 10000,
+            y: Math.round(Number(screen.y) * 10000) / 10000,
+            alpha: Math.round(alpha * 100) / 100,
+            distCm,
+        });
+    }
+    out.sort((a, b) => a.distCm - b.distCm);
+    return out.slice(0, 14);
+}
+
+function pushNpcNametagsFrame() {
+    if (hudView < 0 || !hudReady) return;
+    syncMenuNametags(false);
+    if (!hudVisible || hudEditorOpen || isAnyMenuSuppressingNametags()) {
+        return;
+    }
+    try {
+        Web.emit(hudView, 'viccs:ui:hud:npcTags', { items: collectVisibleNpcNametags() });
+    } catch (_) { }
+}
+
+function refreshNpcTagRenderLoop() {
+    const needLoop = Boolean(hudConfig.enabled && Array.isArray(publicNpcNametags) && publicNpcNametags.length > 0);
+    if (needLoop && !npcTagPollTimer) {
+        npcTagPollTimer = setInterval(pushNpcNametagsFrame, 33);
+    } else if (!needLoop && npcTagPollTimer) {
+        clearInterval(npcTagPollTimer);
+        npcTagPollTimer = null;
+        if (hudView >= 0 && hudReady) {
+            try { Web.emit(hudView, 'viccs:ui:hud:npcTags', { items: [] }); } catch (_) { }
+        }
+    }
+}
 
 function setBookHudHidden(hidden) {
+    setMenuNametagSuppressed('book', Boolean(hidden));
     if (typeof Hud === 'undefined') return;
     if (hidden) {
         let groups = [];
@@ -1156,6 +1327,7 @@ function hideHudViewNow() {
 
 function pushHudUpdate() {
     syncNativeMenuEscapeGate();
+    syncMenuNametags(false);
     if (hudView < 0 || !hudReady) return;
     const allow = shouldShowHud();
     if (!allow) {
@@ -1267,6 +1439,7 @@ function pushHudUpdate() {
         layout: hudLayoutState?.layout || null,
         editorOpen: hudEditorOpen,
         allowNativeMenuToggle: Boolean(allowNativeMenuToggle),
+        npcTags: collectVisibleNpcNametags(),
     });
 }
 
@@ -1626,12 +1799,62 @@ function ensureNativeMapUnlocked() {
     } catch (_) { }
 }
 
+function isNativeMapOpenOrPending() {
+    return isNativeMapOpen() || nativeMapSessionActive || Date.now() < nativeMapOpenGraceUntil;
+}
+
+function closeNativeWorldMap() {
+    if (nativeMapRetryTimer) {
+        clearTimeout(nativeMapRetryTimer);
+        nativeMapRetryTimer = null;
+    }
+    const now = Date.now();
+    nativeMapSessionActive = false;
+    nativeMapConfirmedOpen = false;
+    hadMinimapBeforeMap = false;
+    nativeMapOpenGraceUntil = 0;
+    nativeMapCloseGraceUntil = now + 900;
+    nativeMenuPendingUntil = Math.max(nativeMenuPendingUntil, now + 260);
+
+    try {
+        if (typeof Game !== 'undefined') {
+            if (typeof Game._closeMap === 'function') {
+                Game._closeMap();
+            } else if (typeof Game._menuTabToggle === 'function') {
+                Game._menuTabToggle('map', false);
+            }
+        }
+    } catch (_) { }
+
+    syncNativeMenuEscapeGate();
+
+    nativeMapRetryTimer = setTimeout(() => {
+        nativeMapRetryTimer = null;
+        if (isNativeMapOpen()) {
+            try {
+                if (typeof Game?._menuTabToggle === 'function') {
+                    Game._menuTabToggle('map', false);
+                }
+                if (typeof Game?._closeMap === 'function') {
+                    Game._closeMap();
+                }
+            } catch (_) { }
+        }
+        if (!isNativeMapOpen()) {
+            nativeMenuPendingUntil = 0;
+            stopNativeMenuWatcher();
+        }
+        syncNativeMenuEscapeGate();
+        pushHudUpdate();
+    }, 160);
+}
+
 function tryOpenNativeWorldMap() {
     if (nativeMapRetryTimer) {
         clearTimeout(nativeMapRetryTimer);
         nativeMapRetryTimer = null;
     }
-    const wasOpen = isNativeMapOpen();
+    const wasOpen = isNativeMapOpenOrPending();
     ensureNativeMapUnlocked();
     setEscapeSwallowed(false);
     if (!wasOpen) {
@@ -1644,12 +1867,11 @@ function tryOpenNativeWorldMap() {
         }
         nativeMapSessionActive = true;
         nativeMapConfirmedOpen = false;
+        nativeMapCloseGraceUntil = 0;
         nativeMapOpenGraceUntil = Date.now() + 2600;
     } else {
-        nativeMapSessionActive = false;
-        nativeMapConfirmedOpen = false;
-        hadMinimapBeforeMap = false;
-        nativeMapOpenGraceUntil = 0;
+        closeNativeWorldMap();
+        return;
     }
     startNativeMenuWatcher(wasOpen ? 1600 : 3500);
     if (!wasOpen) {
@@ -1840,6 +2062,7 @@ function openParchment(data) {
     }
     if (!parchmentFocused) {
         parchmentLease = Hmp.input.controls.acquire({ resource: 'viccs-ui', id: 'parchment' });
+        setMenuNametagSuppressed('parchment', true);
         Web.showView(parchmentView);
         Web.focusView(parchmentView);
         parchmentFocused = true;
@@ -1858,6 +2081,7 @@ function closeParchment() {
         parchmentFocused = false;
         parchmentLease?.release();
         parchmentLease = null;
+        setMenuNametagSuppressed('parchment', false);
         pushHudUpdate();
     }
 }
@@ -3013,13 +3237,24 @@ function registerShortcuts() {
 
     if (bookConfig.enabled) {
         if (!nativeSettingsBypass) {
+            const escCloseMapDispose = Hmp.input.shortcuts.register({
+                resource: 'viccs-ui',
+                id: 'native-world-map-close-esc',
+                key: bookConfig.key || 'escape',
+                state: 'down',
+                priority: 72,
+                when: () => bookConfig.enabled && !eyeOpen && !bookOpen && !parchmentFocused && !hudEditorOpen && !nativeSettingsBypass && isNativeMapOpenOrPending() && !Hmp.input.controls.held(),
+                handler: () => closeNativeWorldMap(),
+            });
+            if (typeof escCloseMapDispose === 'function') shortcutDisposers.push(escCloseMapDispose);
+
             const escOpenBookDispose = Hmp.input.shortcuts.register({
                 resource: 'viccs-ui',
                 id: 'player-book-open',
                 key: bookConfig.key || 'escape',
                 state: 'down',
                 priority: 40,
-                when: () => bookConfig.enabled && !eyeOpen && !parchmentFocused && !nativeSettingsBypass && !isNativeMapOpen() && Date.now() >= nativeMenuPendingUntil && !Hmp.input.controls.held(),
+                when: () => bookConfig.enabled && !eyeOpen && !parchmentFocused && !nativeSettingsBypass && !isNativeMapOpenOrPending() && Date.now() >= nativeMenuPendingUntil && Date.now() >= nativeMapCloseGraceUntil && !Hmp.input.controls.held(),
                 handler: () => {
                     Events.emitServer('viccs:ui:book:toggle', '{}');
                 },
@@ -3441,13 +3676,55 @@ Events.on('viccs:ui:voice:state', (raw) => {
     pushHudUpdate();
 });
 
+Events.on('viccs:core:noclipVisibility', (raw) => {
+    const d = parseJsonSafe(raw, {});
+    localNoclipHidden = Boolean(d?.hidden);
+    try {
+        LocalPlayer?.setVisibility?.(!localNoclipHidden);
+    } catch (_) { }
+});
+
+Events.on('viccs:core:noclipPeer', (raw) => {
+    const d = parseJsonSafe(raw, {});
+    const pid = Number(d?.playerId || 0);
+    if (!pid) return;
+    if (d.hidden) {
+        hiddenNoclipPeers.add(pid);
+        try {
+            if (typeof Nametags !== 'undefined' && typeof Nametags.clearLabel === 'function') {
+                Nametags.clearLabel(pid);
+            }
+        } catch (_) { }
+        peerVoiceNametags.delete(pid);
+    } else {
+        hiddenNoclipPeers.delete(pid);
+    }
+});
+
+Events.on('viccs:core:noclipPeersSync', (raw) => {
+    const d = parseJsonSafe(raw, {});
+    hiddenNoclipPeers.clear();
+    const list = Array.isArray(d?.hiddenPlayerIds) ? d.hiddenPlayerIds : [];
+    for (const rawId of list) {
+        const pid = Number(rawId || 0);
+        if (!pid) continue;
+        hiddenNoclipPeers.add(pid);
+        try {
+            if (typeof Nametags !== 'undefined' && typeof Nametags.clearLabel === 'function') {
+                Nametags.clearLabel(pid);
+            }
+        } catch (_) { }
+        peerVoiceNametags.delete(pid);
+    }
+});
+
 Events.on('viccs:ui:voice:peerTalking', (raw) => {
     if (!voiceConfig.showNametagIndicator || typeof Nametags === 'undefined') return;
     const upd = parseJsonSafe(raw, null);
     const pid = Number(upd?.playerId || 0);
     if (!pid) return;
     try {
-        if (upd.talking) {
+        if (upd.talking && !hiddenNoclipPeers.has(pid)) {
             const label = upd.tier === 0 ? '(( sussurrando ))' : (upd.tier === 2 ? '(( gritando ))' : '(( falando ))');
             Nametags.setLabel?.(pid, label, 0);
             peerVoiceNametags.add(pid);
@@ -3494,7 +3771,28 @@ Events.on('viccs:ui:avatar:release', (raw) => {
     releaseAvatarPreview(d.owner || null);
 });
 
+Events.on('viccs:ui:menuState', (raw) => {
+    const d = parseJsonSafe(raw, {});
+    if (d?.source) {
+        setMenuNametagSuppressed(d.source, Boolean(d.open));
+    } else {
+        syncMenuNametags(false);
+    }
+    if (hudView >= 0 && hudReady) pushHudUpdate();
+});
+
+Events.on('viccs:npcs:nametags:sync', (raw) => {
+    const d = parseJsonSafe(raw, {});
+    if (Array.isArray(d?.npcs)) {
+        publicNpcNametags = d.npcs;
+        npcOcclusionCache.clear();
+        refreshNpcTagRenderLoop();
+        pushNpcNametagsFrame();
+    }
+});
+
 Events.on('worldReady', () => {
+    try { Events.emitServer('viccs:npcs:nametags:request', '{}'); } catch (_) { }
     ensureFadeView();
     if (fadeView >= 0 && !pendingFade) {
         if (fadeFallbackTimer) {
@@ -3569,8 +3867,20 @@ Events.on('resourceStop', (name) => {
             clearInterval(hudPollTimer);
             hudPollTimer = null;
         }
+        if (npcTagPollTimer) {
+            clearInterval(npcTagPollTimer);
+            npcTagPollTimer = null;
+        }
+        publicNpcNametags = [];
+        npcOcclusionCache.clear();
+        lastAppliedNametagsVisible = null;
         stopVoiceLevelPoll();
         clearPeerVoiceNametags();
+        hiddenNoclipPeers.clear();
+        if (localNoclipHidden) {
+            localNoclipHidden = false;
+            try { LocalPlayer?.setVisibility?.(true); } catch (_) { }
+        }
         while (shortcutDisposers.length > 0) {
             const dispose = shortcutDisposers.pop();
             try {
@@ -3599,6 +3909,8 @@ Events.on('resourceStop', (name) => {
         closeEyeOverlay();
         closeBookOverlay(false);
         setBookHudHidden(false);
+        menuNametagSuppressors.clear();
+        try { Nametags?.setVisible?.(true); } catch (_) { }
         syncNativeHudPolicy(false);
         if (parchmentView >= 0) Web.destroyView(parchmentView);
         if (fadeView >= 0) Web.destroyView(fadeView);
@@ -3624,3 +3936,4 @@ Events.on('resourceStop', (name) => {
 
 registerShortcuts();
 applyNativePauseRule();
+try { Events.emitServer('viccs:npcs:nametags:request', '{}'); } catch (_) { }

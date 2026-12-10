@@ -586,3 +586,15 @@ test('DebugRenderer clips near-plane segments at negative HL Overland Z and cons
     assert.equal(debugCtx.module.exports.traceGroundZAt(400000, -490000, -83000, -90000), -84960);
 });
 
+
+test('1.64.1.0.0.6r viccs-zones: Voo Noclip oculta personagem via LocalPlayer.setVisibility e ViccsCore.noclip', () => {
+    const clientMain = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+    const serverEvents = fs.readFileSync(path.join(__dirname, '../server/events.js'), 'utf8');
+    assert.match(clientMain, /setFlyLocallyHidden\(true\)/);
+    assert.match(clientMain, /setFlyLocallyHidden\(false\)/);
+    assert.match(clientMain, /LocalPlayer\??\.setVisibility\?\.\(!hidden\)/);
+    assert.match(clientMain, /viccs:core:noclipLanded/);
+    assert.match(serverEvents, /viccsCore\??\.noclip\??\.enter/);
+    assert.match(serverEvents, /viccsCore\??\.noclip\??\.exit/);
+    assert.equal(/player\.stateInfo\??\.setInvulnerableToDamage/.test(serverEvents), false);
+});

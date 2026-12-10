@@ -1,13 +1,14 @@
-# ArcaneMP 1.16.2 & HMP Foundations v0.12.0 — Mapa de Scripting
+# ArcaneMP 1.17.2 (FW 44.3.0) & HMP Foundations v0.12.0 — Mapa de Scripting
 
-> Referência técnica baseada na documentação oficial do **ArcaneMP** (`https://arcane.mp/scripting`) e na inspeção direta dos 30 resources base instalados em `server/resources/hmp-*` (`v0.12.0`).
+> Referência técnica baseada na documentação oficial do **ArcaneMP** (`https://docs.arcane.mp`), nos 30 resources base instalados em `server/resources/hmp-*` (`v0.12.0`) e nos logs reais de runtime `ArcaneMP 1.17.2 (71f4f8f / FW 44.3.0)`.
 > **Princípio VICCS:** Os scripts base `hmp-*` são o ponto de partida e aprendizado; os resources `viccs-*` devem **consumir, estender e expandir** essas APIs sem duplicar tabelas ou competir com o estado nativo.
 
 ---
 
-## 1. Primitivas Reais do Runtime ArcaneMP (`1.16.2` / Framework `44.2.0`)
+## 1. Primitivas Reais do Runtime ArcaneMP (`1.17.2` / Framework `44.3.0`)
 
 ### Manifesto (`package.json`)
+
 Baseado nos manifests reais em `server/resources/hmp-*/package.json`:
 
 ```json
@@ -104,6 +105,7 @@ Ao criar novos scripts `viccs-*`, conecte-se diretamente aos eventos existentes 
 Referência extraída diretamente de `https://docs.arcane.mp/guides/` e `https://docs.arcane.mp/reference/`:
 
 ### 4.1 `AvatarPreview` (Personagem 3D Vivo dentro de WebView CEF)
+
 * **O que faz:** Renderiza uma cópia viva do próprio personagem (`subject: "self"`) em frente a uma placa *camera-locked* dentro de um retângulo transparente da página CEF.
 * **Métodos:** `AvatarPreview.create(options): number`, `AvatarPreview.update(id, partialOptions): boolean`, `AvatarPreview.play(id, clipPath, loop?): boolean`, `AvatarPreview.state(id): AvatarPreviewState`, `AvatarPreview.destroy(id): boolean`.
 * **Opções principais (`AvatarPreviewOptions`):**
@@ -117,10 +119,12 @@ Referência extraída diretamente de `https://docs.arcane.mp/guides/` e `https:/
   3. **Hardware / WebView sem GPU:** o guia oficial `web-views` alerta que WebViews renderizam **sem GPU** (*"Pages render without the GPU, so leave heavy animation and WebGL out"*). Nunca usar Three.js pesado para itens in-game; usar `AvatarPreview`, `Portrait`, `LocalPlayer.equipProp`/`wand` ou CSS 2.5D com ícones nativos.
 
 ### 4.2 `Creator` & `CreatorPreview` (Criador de Personagem Full-Viewport)
+
 * **`Creator`:** `getCapabilities()`, `begin({ preserveCurrent })`, `getSchema()`, `getState()`, `applyPatch(patch)`, `setVoice({ tone, pitch })`, `previewVoice()`, `setName(first, last)`, `importLook(look)`, `exportLook()`, `commit()`, `cancel()`, `isActive()`.
 * **`CreatorPreview`:** `setCamera({ dist, height, pitch, fov, shift })` (`shift` desloca o avatar lateralmente para abrir espaço a painéis sem cobrir o personagem), `rotate(deltaYaw)`, `freeze(frozen?)`, `playIdle(abilityClassPath, channel?)`, `restoreCamera()`.
 
 ### 4.3 `Portrait`, `LocalPlayer` (Gear, Varinha, Emotes, Props) & `Player` (Server)
+
 * **`Portrait`:** `capture({ subjectId, look, transmog, framing: "face"|"bust"|"waist"|"body", pose, size, matte })`, `busy()`, `result()`, `lastImage(maxBytes?)`, `tune({ fov, rigScale, keyScale, fillScale, rimScale, backdropColor, backdropGradient, isolate, ... })`.
 * **`LocalPlayer` (Client):**
   * `gearSlots()`, `equippedGear()`, `availableGear(slot)`, `gearStats(itemId, variation)`, `gameplayStat(name, field?)`, `identifyGear()`, `unidentifiedGearCount()`.
@@ -130,12 +134,14 @@ Referência extraída diretamente de `https://docs.arcane.mp/guides/` e `https:/
 * **`Player` (Server):** `player.gear` (`slots()`, `equipped()`, `available(slot)`, `equip()`, `unequip()`, `apply(changes, cb)`), `player.wand` (`style()`, `styles()`, `setStyle(style, cb)`, `equip()`, `unequip()`), `player.house`, `player.gender`, `player.setScale()`, `player.equipProp()`.
 
 ### 4.4 `Camera`, `Hud`, `Game`, `Minimap`, `MapCapture`, `MapIcons` & `Spells`
+
 * **`Camera`:** `capture()`, `activate(view, transition?)`, `setPose()`, `animateTo()`, `playPath(keyframes, { loop, pingPong })`, `orbit(target, { radius, height, speed })`, `lookAt(target, track?)`, `clearLookAt()`, `fade({ from, to, duration, hold, color, fadeAudio })`, `stopFade()`, `setLens({ fov, focalLength, aperture })`, `setPostProcess(key, layer)`, `setDistanceScale()`, `setFirstPerson()`, `setFovOffset()`, `getLookInput()`, `worldToScreen()`, `screenToRay()` (`1.16.0+`), `restore(transition?)`. *Sempre restaurar em `resourceStop` quando `Camera.active` pertencer ao resource.*
 * **`Hud` & `Game`:** `Hud.groups()`, `Hud.hideGroup(g)`, `Hud.showGroup(g)` (empilha por dono e restaura ao desconectar; preferível a `Hud.setVisible`), `Hud.showPrompt(key, label, x, y, z)`; `Game.setPauseMenuEnabled(bool)`, `Game.setMenuPageEnabled(page, bool)` (`"inventory"`, `"gear"`, `"talents"`, `"quests"`, `"map"`, `"mail"`, `"collections"`, `"challenges"`, `"settings"`), `Game.setActionScreenEnabled(bool)`, `Game.setToolWheelEnabled(bool)`.
 * **`Spells` (Client):** `Spells.currentLoadout()`, `Spells.loadout(index)` + eventos `spellLoadoutChanged`, `spellCast`, `spellStopped`.
 * **`Minimap`, `MapCapture` & `MapIcons`:** leitura do andar/mapa atual (`Minimap.state()`, `floorAt(z)`), captura ortográfica top-down (`MapCapture.capture()` / `lastImage()`) e ocultação/renomeação de ícones nativos (`MapIcons.setHidden`, `setLabel`).
 
 ### 4.5 Contratos Nativos de Substituição de UI no HMP Foundations
+
 * **`hmp-inventory` (`hmp.inventory.ui/v1`):** substituível sem fork via `server/data/hmp-inventory.json` (`"ui": { "url": "fw://resources/..." }`).
 * **`hmp-emotes` (`hmp.emotes.ui/v1`):** substituível sem fork via `server/data/hmp-emotes.json` (`"ui": { "url": "fw://resources/..." }`).
 * **`hmp-ui`:** `hmp-ui` serializa notificações, alerts, inputs e menus de contexto; `Web.createView` aceita `x`, `y`, `width`, `height`, `zIndex`, `visible`, `focus` e é transparente por padrão.
@@ -147,10 +153,12 @@ Referência extraída diretamente de `https://docs.arcane.mp/guides/` e `https:/
 Baseado nos patch notes oficiais (`v1.16.0` → `v1.16.2`, Framework `44.2.0`) para o patch de dezembro de 2026 de *Hogwarts Legacy* (`1.0.2206568` — Steam & Epic Games Store):
 
 ### 5.1 Breaking Changes (Obrigatório Respeitar)
+
 1. **`World.suppressLoot` e `World.lootSuppressed` removidos (`v1.16.0+`):** usar o evento de cliente **`worldLootRequest`** para recusar saques (baús, bolsas, pilhas de Nuques, pedras da lua). No `hmp-loot`, manter `suppressGameLoot.chests: false` e `suppressGameLoot.pouches: false` em `server/data/hmp-loot.json`.
 2. **Chamadas debug com prefixo `_`:** chamadas exclusivas de depuração em `Blips`, `Races`, `Portrait`, `Spells` e `World` agora começam com underscore (ex.: `Blips._setHud`). Nunca usá-las em scripts de produção.
 
 ### 5.2 Novas APIs e Recursos (`v1.16.0+`)
+
 * **Props & Cosméticos:** até **`6` props simultâneos** por jogador (escala e materiais próprios) + slots cosméticos extras sobre trajes.
 * **Assentos (`seats`) & Salas Comunais:** jogadores sentam nativamente em cadeiras/bancos/sofás/poltronas (`F` para levantar; conjuração bloqueada enquanto sentado); portas comuns e entradas das salas comunais mantêm estado aberto/fechado sincronizado entre jogadores (`v1.16.2` corrigiu a dessincronização de portas).
 * **Magias, Voz & Controle:** `playerSpellCast` expõe o alvo da conjuração; feitiços bloqueados pelo servidor reproduzem som e animação nativos de falha; suporte a encantamentos por voz via microfone no client script; bloqueio de conjuração, mira e teclas nativas; ataques nativos de forma animal.
@@ -158,13 +166,35 @@ Baseado nos patch notes oficiais (`v1.16.0` → `v1.16.2`, Framework `44.2.0`) p
 * **NPCs & Loot:** `NPC.create` aceita inimigos modificados (*modded*) e *kill loot* aceita itens modificados; recurso `roles` com hierarquias/poderes e APIs nativas de moderação.
 
 ### 5.3 Performance, Render & Correções (`v1.16.0 – v1.16.2`)
+
 * **Multidões & Streaming:** Skin Cache padrão de **`1 GB`**, render de outros jogadores a **`200 m`** (NPCs e objetos permanecem a **`500 m`**), cache de proximidade de **`45 s`** e ocultação de jogadores até suas roupas carregarem.
 * **UI / Frame Generation:** chat e menus CEF funcionam com **DLSS/FSR Frame Generation** sem flickering.
 * **Correções `v1.16.2`:** fim do afundamento (`~60 cm`) em saltos, escaladas, escadas e nado; janela de `4 s` para troca de LOD animado em multidões; colisão pós-respawn/forma animal; escala de vassouras pequenas (ex.: dragão); correções de crash na Steam, shaders, desconexão durante startup, troca de mapa e scripts com objetos removidos; GPU/VRAM dump nos crash reports e logs mais enxutos.
 
 ### 5.4 Invariantes Verificados na `ArcaneMPClient.dll` (`1.16.2`)
+
 * **`Web.focusView(viewId, focus?)`:** controla captura de teclado/mouse (`focus` default `true`). Overlays que permanecem visíveis (`viccs-ui` HUD em modo edição) ou cards clicáveis (`viccs-quests` reward) DEVEM chamar `Web.focusView(viewId, true)` ao pedir interação e `Web.focusView(viewId, false)` ao devolver o controle ao jogador.
 * **`Camera.activate` / `Camera.restore` / `Camera.orbit`:** `activate(view, transition)` e `restore(transition)` aceitam objeto `CameraTransition` (`{ duration, curve, exponent, lockOutgoing }`) ou `undefined`; passar número solto (ex.: `0.35` ou `0`) lança `TypeError` silencioso em `try/catch` e trava a câmera mesmo após soltar os controles. `Camera.orbit(target, options)` usa apenas `{ radius, height, speed }` (default `radius: 300`, `speed: 20`).
-* **`World.lineTrace(start, end, options)`:** retorna `null` quando não há colisão e `TraceHit` (`impactPoint`/`location`/`position`/`distance`/`fraction`) no primeiro bloqueio. Usar `{ channel: 'camera', ignoreSelf: true }` para validar cutscenes internas (ex.: Olivaras) contra paredes.
+* **`World.lineTrace(start, end, options)`:** retorna `null` quando não há colisão e `TraceHit` (`impactPoint`/`location`/`position`/`distance`/`fraction`/`levelObject`/`entity`) no primeiro bloqueio. Usar `{ channel: 'camera', ignoreSelf: true }` para validar cutscenes internas contra paredes. **Importante:** traços com `{ traceComplex: false, channel: 'visibility', ignoreLocalPlayer: true }` atravessam cápsulas de personagens/NPCs e acertam o piso atrás deles — sempre combinar com interseção 3D raio × cápsula (`raySegmentClosestDistance`) contra NPCs ativos antes de cair para `levelObject`.
 * **Global `Input` inexistente:** `Input.showCursor` não existe no V8 client sandbox (`ReferenceError: Input is not defined`); sempre proteger com `typeof Input !== 'undefined'` e gerenciar cursor/trava exclusivamente via `Hmp.input.controls` + `Web.focusView`.
 
+---
+
+## 6. Novidades & Invariantes Verificados na `1.17.2` (`71f4f8f / FW 44.3.0`) + Modding HL (`UE 4.27.2`)
+
+Diff direto observado nos logs de runtime (`ArcaneMP 1.16.2` → `1.17.2 / FW 44.3.0`) e sessões de produção:
+
+1. **Novos Módulos e AOB Hooks Nativos (`1.17.2 / FW 44.3.0`):**
+   * **Módulo `Gates` & `MenuGatePages`:** gerenciamento de portais/entradas e veto estrito de páginas do Guia de Campo quando `Game.setPauseMenuEnabled(false)` está ativo (`[MenuGate] ESC refused: PauseMenu=true`).
+   * **Animation Sharing & LOD Esquelético (`Anim/UAnimationSharingManager`, `USkinnedMeshComponent::SetMasterPoseComponent`, `UpdateLODStatus_Internal`):** compartilhamento de animações de multidão e redução de custo de skeletons distantes. Em ferramentas como Gizmo 3D de NPCs, evitar destruir/recriar `Character.create` a cada frame de mouse; tentar mutação in-place e confirmar em `commit` (`mouseup`).
+2. **Armadilhas Críticas de Client V8 / CEF Verificadas:**
+   * **`Chat.isUIVisible()` retorna `true` continuamente** mesmo com a caixa de digitação fechada (`[chat] visible=true` no widget HUD). Nunca usar `Chat.isUIVisible()` para bloquear movimento/Noclip — usar `!Game?.areControlsLocked?.()` ou checar estado de digitação (`isInputActive` / `isTyping` / `isOpen`).
+   * **`Web.showView(id)` antes de `Web.focusView(id, false)`:** sempre alterar visibilidade antes de soltar o foco para não prender mouse/WASD no CEF.
+   * **Noclip Invisível Cross-Resource:** combinar `LocalPlayer.setVisibility(false)` local + `LocalPlayer.setCollision(false)` + ponte server `viccsCore.noclip.enter/exit` (que captura/restaura `player.getLook()`/`gear` ao pousar para preservar exatamente as vestes originais).
+3. **World Objects & Map Editing em Tempo Real (`WorldObject` + `LevelObjects`):**
+   * Props editáveis do jogo usam `LevelObjects.describe(key)` → `LevelObjects.hide(key)` + `WorldObject.create(worldKey, mesh, opts)` (persistidos no MySQL e transmitidos via `worldStreamer` / eventos em tempo real).
+   * Para objetos nativos sem StaticMesh editável, usar `LevelObjects.hide/show` para ocultação/restauração persistente.
+4. **Ponte com Modding Oficial de *Hogwarts Legacy* (`Phoenix` / UE `4.27.2`):**
+   * HL usa **UE 4.27.2 customizada** (nome interno **`Phoenix`**) com **IoStore** (`.pak` + `.utoc` + `.ucas`). Conteúdo customizado empacotado com `Use Pak File`, `Use IO Store`, `Generate Chunks` e `Allow ChunkID Assignments` vai para `Pak` com chunk único (ex.: `pakchunk111`).
+   * No ArcaneMP, publicar mods de mapas/assets customizados via **`server.json` → `mod.curseforge.mods`** (ex.: `1520949` -> `Sil_LondonDungeon`, sincronizado pelo módulo **`ModSync`**) ou em `client/files/paks/` (montado por **`PakMount`**, **sem duplicar** nas pastas `~mods/`/`Saved/Paks/` do jogo para evitar conflitos IoStore).
+   * Caminhos `/Game/.../Asset.Asset` válidos nos `.pak` montados funcionam diretamente em `WorldObject.create`, `Character.equipProp`, `playClip` e inimigos/loot modificados.

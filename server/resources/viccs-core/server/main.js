@@ -20,6 +20,7 @@ const { registerCommands } = require('./commands');
 const { createTicketBridge } = require('./ticketBridge');
 const { createRoleBridge } = require('./roleBridge');
 const { createEcosystemBridge } = require('./ecosystemBridge');
+const { createNoclipBridge } = require('./noclipBridge');
 
 const RESOURCE_NAME = 'viccs-core';
 const RESOURCE_VERSION = '1.0.0';
@@ -79,6 +80,14 @@ const ecosystem = createEcosystemBridge({
     },
     ticketBridge,
     config,
+    logger,
+});
+
+const noclipBridge = createNoclipBridge({
+    events: Events,
+    safeImport,
+    listPlayers: () => (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getAll === 'function' ? PlayerManager.getAll() : []),
+    resolvePlayer: (id) => (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getById === 'function' ? PlayerManager.getById(id) : null),
     logger,
 });
 
@@ -181,6 +190,16 @@ const rolesApi = Object.freeze({
     listRoleOptions: () => roleBridge.listRoleOptions(),
 });
 
+const noclipApi = Object.freeze({
+    enter: (player, source, options) => noclipBridge.enter(player, source, options),
+    exit: (player, source, options) => noclipBridge.exit(player, source, options),
+    confirmLanded: (player) => noclipBridge.confirmLanded(player),
+    clearPlayer: (playerOrId, options) => noclipBridge.clearPlayer(playerOrId, options),
+    isActive: (playerOrId) => noclipBridge.isActive(playerOrId),
+    getSources: (playerOrId) => noclipBridge.getSources(playerOrId),
+    listHiddenPlayerIds: () => noclipBridge.listHiddenPlayerIds(),
+});
+
 Exports.register('status', status);
 Exports.register('registry', registryApi);
 Exports.register('era', eraApi);
@@ -192,9 +211,11 @@ Exports.register('auth', authApi);
 Exports.register('ecosystem', ecosystemApi);
 Exports.register('bridge', ecosystemApi);
 Exports.register('roles', rolesApi);
+Exports.register('noclip', noclipApi);
 
 ticketBridge.registerWithCore();
 ecosystem.registerListeners();
+noclipBridge.registerListeners();
 Events.on('hmp:session:ready', (session) => {
     if (session?.player) void roleBridge.syncPlayerRole(session.player, { force: true });
 });
@@ -229,6 +250,7 @@ registerCommands({
 
 Events.on('resourceStop', (name) => {
     if (!name || name === RESOURCE_NAME) {
+        noclipBridge.cleanupAll();
         eventsBridge.stopTick();
         ready = false;
         registry.setReady(RESOURCE_NAME, false);

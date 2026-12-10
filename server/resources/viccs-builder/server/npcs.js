@@ -1,0 +1,840 @@
+// ═══════════════════════════════════════════════════════════════
+// VICCS Accio — Builder Interactive NPC & Animation Engine
+// Arquivo: server/npcs.js
+// Descrição: Spawn de NPCs humanos (Character.create) e criaturas
+//            (hmp-npcs), agenda única de animações em loop/sequência,
+//            comportamentos de patrulha e vínculo com hmp-interact.
+// ═══════════════════════════════════════════════════════════════
+
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const {
+    HUMAN_CHARACTER_CATALOG,
+    ARCHETYPE_NPC_CATALOG,
+    BEAST_CATALOG,
+    CURATED_NPC_ANIMATIONS,
+} = require('../shared/constants');
+const { normalizeNpcInput, normalizePosition, finiteNumber } = require('../shared/validation');
+
+function createNpcService({
+    config,
+    database,
+    spatialIndex,
+    worldStreamer,
+    characterApi,
+    beastApi,
+    hmpNpcsApi,
+    nativeNpcApi,
+    interactApi,
+    colliderSync = null,
+    onPublicNametagsChanged = null,
+    coreApi,
+    viccsCore,
+    listPlayers,
+    onInteractNpc,
+    logger,
+}) {
+    const npcs = new Map(); // npcId -> normalized definition
+    const runtimeHandles = new Map(); // npcId -> { engine, handle, hmpNpcId, interactId, animIndex, nextAnimAt, appliedYaw, appliedScale }
+    const pendingRespawns = new Map(); // npcId -> timeout
+    let emoteIndex = null;
+    let animTimer = null;
+
+    function loadEmoteIndex() {
+        if (emoteIndex) return emoteIndex;
+        emoteIndex = [...CURATED_NPC_ANIMATIONS];
+        try {
+            const p = path.resolve(process.cwd(), 'resources', 'hmp-emotes', 'dist', 'emote_assets.json');
+            if (fs.existsSync(p)) {
+                const raw = JSON.parse(fs.readFileSync(p, 'utf8'));
+                const seen = new Set(emoteIndex.map((x) => x.clip));
+                for (const [dir, list] of Object.entries(raw?.poses || {})) {
+                    for (const item of (Array.isArray(list) ? list : [])) {
+                        const clipName = String(item).split('|')[0].trim();
+                        if (!clipName) continue;
+                        const clipPath = `/Game/${dir}/${clipName}.${clipName}`;
+                        if (seen.has(clipPath)) continue;
+                        seen.add(clipPath);
+                        emoteIndex.push({
+                            id: clipName.toLowerCase(),
+                            label: clipName.replace(/^Hu_|^HU_|_anm$/g, '').replace(/_/g, ' ').trim(),
+                            category: dir.split('/').slice(-2).join(' / '),
+                            clip: clipPath,
+                            loop: clipName.toLowerCase().includes('idle') || clipName.toLowerCase().includes('loop'),
+                            durationMs: clipName.toLowerCase().includes('idle') || clipName.toLowerCase().includes('loop') ? 0 : 3500,
+                        });
+                    }
+                }
+            }
+        } catch (err) {
+            logger?.warn?.(`[viccs-builder] Não foi possível indexar emote_assets.json: ${err instanceof Error ? err.message : String(err)}`);
+        }
+        return emoteIndex;
+    }
+
+    function queryAnimations({ query = '', category = '', offset = 0, limit = 60 } = {}) {
+        const list = loadEmoteIndex();
+        const q = String(query || '').trim().toLowerCase();
+        const cat = String(category || '').trim();
+        const maxLim = Math.min(80, Math.max(1, Number(limit) || 60));
+        const off = Math.max(0, Math.trunc(Number(offset) || 0));
+
+        const matches = list.filter((entry) => {
+            if (cat && entry.category !== cat) return false;
+            if (!q) return true;
+            return (
+                entry.label.toLowerCase().includes(q) ||
+                entry.id.includes(q) ||
+                entry.category.toLowerCase().includes(q) ||
+                entry.clip.toLowerCase().includes(q)
+            );
+        });
+
+        return {
+            total: matches.length,
+            offset: off,
+            limit: maxLim,
+            items: matches.slice(off, off + maxLim),
+        };
+    }
+
+    function characterKey(npcId) {
+        return `viccs-builder:npc:${npcId}`.slice(0, 64);
+    }
+
+    function interactKey(npcId) {
+        return `b_npc_${npcId}`.slice(0, 64);
+    }
+
+    function destroyRuntimeNpc(npcId) {
+        const timer = pendingRespawns.get(npcId);
+        if (timer) {
+            clearTimeout(timer);
+            pendingRespawns.delete(npcId);
+        }
+        colliderSync?.removeNpc?.(npcId);
+        const rt = runtimeHandles.get(npcId);
+        runtimeHandles.delete(npcId);
+        if (!rt) return;
+
+        if (rt.interactId && interactApi?.unregister) {
+            try {
+                interactApi.unregister(rt.interactId, 'viccs-builder');
+            } catch (_) { }
+        }
+        if (rt.engine === 'human' && characterApi?.destroy) {
+            try {
+                characterApi.destroy(characterKey(npcId));
+            } catch (_) { }
+        }
+        if (rt.hmpNpcId && hmpNpcsApi?.destroy) {
+            try {
+                hmpNpcsApi.destroy(rt.hmpNpcId, 'viccs-builder');
+            } catch (_) { }
+        }
+        if (rt.handle && typeof rt.handle.destroy === 'function') {
+            try {
+                rt.handle.destroy();
+            } catch (_) { }
+        }
+    }
+
+    function applyCharacterClip(handle, clipPath, loop = true) {
+        if (!handle || !clipPath || typeof handle.playClip !== 'function') return false;
+        try {
+            handle.playClip(clipPath, { loop: Boolean(loop), hold: Boolean(loop) });
+            return true;
+        } catch (_) {
+            try {
+                handle.playClip(clipPath);
+                return true;
+            } catch (_2) {
+                return false;
+            }
+        }
+    }
+
+    function registerInteractZone(npc) {
+        if (!interactApi?.register || !npc.enabled) return null;
+        const id = interactKey(npc.npcId);
+        const promptLabel = npc.interaction?.promptLabel || `Falar com ${npc.name}`;
+
+        try {
+            interactApi.register({
+                id,
+                resource: 'viccs-builder',
+                label: promptLabel,
+                description: npc.title || undefined,
+                position: { ...npc.position },
+                radius: Number(npc.interaction?.radius || config?.npc?.defaultInteractRadiusCm || 240),
+                promptDistance: Number(npc.interaction?.promptDistance || config?.npc?.defaultPromptDistanceCm || 210),
+                promptOffsetZ: Number(npc.interaction?.promptOffsetZ ?? 45),
+                virtualWorld: Number(npc.virtualWorld || 0),
+                areaId: npc.areaId || undefined,
+                cooldownMs: Number(npc.interaction?.cooldownMs ?? 600),
+                requirements: {
+                    character: true,
+                    allow: async (ctx) => {
+                        const req = npc.interaction || {};
+                        if (req.requiredHouse) {
+                            const house = String(ctx.player?.house || '').toLowerCase();
+                            if (house !== req.requiredHouse) {
+                                return req.blockedMessage || `Apenas membros de ${req.requiredHouse} podem falar com ${npc.name}.`;
+                            }
+                        }
+                        if (req.requiredGroup && coreApi?.groups?.has) {
+                            const hasGrp = await coreApi.groups.has(ctx.player, req.requiredGroup, 1);
+                            if (!hasGrp) {
+                                return req.blockedMessage || `Requer permissão '${req.requiredGroup}'.`;
+                            }
+                        }
+                        return true;
+                    },
+                },
+                handler: async (ctx) => {
+                    if (typeof onInteractNpc === 'function') {
+                        await onInteractNpc(ctx.player, npc);
+                    }
+                },
+            });
+            return id;
+        } catch (err) {
+            logger?.warn?.(`[viccs-builder] Erro ao registrar interação para NPC '${npc.npcId}': ${err instanceof Error ? err.message : String(err)}`);
+            return null;
+        }
+    }
+
+    function spawnRuntimeNpc(npc) {
+        if (!npc || !npc.enabled) return false;
+        destroyRuntimeNpc(npc.npcId);
+
+        const rt = {
+            engine: npc.engine,
+            handle: null,
+            hmpNpcId: null,
+            interactId: null,
+            animIndex: 0,
+            nextAnimAt: Date.now() + 250,
+            appliedYaw: Number(npc.yaw || 0),
+            appliedScale: Number(npc.scale || 1),
+        };
+
+        if (npc.engine === 'human' && characterApi?.create) {
+            try {
+                if (typeof characterApi.isAllowed === 'function' && !characterApi.isAllowed(npc.modelId)) {
+                    logger?.warn?.(`[viccs-builder] Character ID '${npc.modelId}' não permitido em Character.isAllowed.`);
+                    return false;
+                }
+                const opts = {
+                    x: npc.position.x,
+                    y: npc.position.y,
+                    z: npc.position.z,
+                    yaw: Number(npc.yaw || 0),
+                    scale: Number(npc.scale || 1),
+                };
+                // Nametags de NPCs não são passados para opts.label de Character.create porque
+                // Post::CharacterOverlays desenha por cima das WebViews; viccs-ui exibe via HUD camada baixa.
+                if (npc.look) opts.look = npc.look;
+
+                const handle = characterApi.create(characterKey(npc.npcId), npc.modelId, opts);
+                if (!handle) return false;
+                rt.handle = handle;
+
+                if (npc.wand && typeof handle.setWand === 'function') {
+                    try {
+                        handle.setWand(true, typeof npc.wand === 'string' ? npc.wand : undefined);
+                    } catch (_) { }
+                }
+                if (npc.prop?.path && typeof handle.equipProp === 'function') {
+                    try {
+                        handle.equipProp(npc.prop.path, { socket: npc.prop.socket || 'WandSocket' });
+                    } catch (_) { }
+                }
+                const firstClip = npc.animations?.items?.[0];
+                if (firstClip?.clip) {
+                    applyCharacterClip(handle, firstClip.clip, firstClip.loop !== false);
+                }
+                if (npc.behavior?.type === 'patrol' && npc.behavior.waypoints?.length > 0 && typeof handle.moveAlong === 'function') {
+                    try {
+                        handle.moveAlong(npc.behavior.waypoints, {
+                            gait: npc.behavior.gait || 'walk',
+                            loop: npc.behavior.loop || 'loop',
+                        });
+                    } catch (_) { }
+                }
+            } catch (err) {
+                logger?.warn?.(`[viccs-builder] Falha ao criar Character '${npc.npcId}': ${err instanceof Error ? err.message : String(err)}`);
+                return false;
+            }
+        } else if (npc.engine === 'beast' && beastApi?.create) {
+            try {
+                const opts = {
+                    x: npc.position.x,
+                    y: npc.position.y,
+                    z: npc.position.z,
+                    yaw: Number(npc.yaw || 0),
+                    gender: npc.gender === 'female' ? 'female' : 'male',
+                };
+                if (npc.coatColor && npc.coatColor !== 'Default') {
+                    opts.color = npc.coatColor;
+                }
+                const handle = beastApi.create(npc.modelId, opts);
+                if (!handle) return false;
+                if (Number(npc.scale || 1) !== 1 && typeof handle.setScale === 'function') {
+                    try { handle.setScale(Number(npc.scale || 1)); } catch (_) { }
+                }
+                if (npc.behavior?.type === 'patrol' && npc.behavior.waypoints?.length > 0 && typeof handle.moveAlong === 'function') {
+                    try {
+                        handle.moveAlong(npc.behavior.waypoints, {
+                            gait: npc.behavior.gait || 'walk',
+                            loop: npc.behavior.loop || 'loop',
+                        });
+                    } catch (_) { }
+                }
+                rt.handle = handle;
+            } catch (err) {
+                logger?.warn?.(`[viccs-builder] Falha ao criar Fera '${npc.npcId}' (${npc.modelId}): ${err instanceof Error ? err.message : String(err)}`);
+                return false;
+            }
+        } else if (hmpNpcsApi?.spawn && hmpNpcsApi?.catalog?.has?.(npc.modelId)) {
+            try {
+                const snap = hmpNpcsApi.spawn({
+                    resource: 'viccs-builder',
+                    enemyId: npc.modelId,
+                    position: { ...npc.position },
+                    yaw: Number(npc.yaw || 0),
+                    disposition: npc.disposition || 'friendly',
+                    maxHealth: Number(npc.maxHealth || 500),
+                    scale: Number(npc.scale || 1),
+                });
+                rt.hmpNpcId = snap?.id || null;
+                if (rt.hmpNpcId && npc.virtualWorld > 0 && typeof hmpNpcsApi.setVirtualWorld === 'function') {
+                    hmpNpcsApi.setVirtualWorld(rt.hmpNpcId, 'viccs-builder', npc.virtualWorld, npc.map);
+                }
+                if (rt.hmpNpcId && hmpNpcsApi.movement) {
+                    if (npc.behavior?.type === 'patrol' && npc.behavior.waypoints?.length > 0) {
+                        hmpNpcsApi.movement.along(rt.hmpNpcId, 'viccs-builder', npc.behavior.waypoints, {
+                            gait: npc.behavior.gait || 'walk',
+                            loop: npc.behavior.loop || 'loop',
+                        });
+                    } else if (npc.behavior?.type === 'wander') {
+                        hmpNpcsApi.movement.setIdle(rt.hmpNpcId, 'viccs-builder', 'wander', npc.position);
+                    } else {
+                        hmpNpcsApi.movement.setIdle(rt.hmpNpcId, 'viccs-builder', 'stand', npc.position);
+                    }
+                }
+            } catch (err) {
+                logger?.warn?.(`[viccs-builder] Falha ao spawnar hmp-npc '${npc.npcId}': ${err instanceof Error ? err.message : String(err)}`);
+                return false;
+            }
+        } else if (nativeNpcApi?.create) {
+            try {
+                rt.handle = nativeNpcApi.create(npc.modelId, {
+                    x: npc.position.x,
+                    y: npc.position.y,
+                    z: npc.position.z,
+                    yaw: Number(npc.yaw || 0),
+                    disposition: npc.disposition || 'friendly',
+                });
+            } catch (_) {
+                return false;
+            }
+        } else {
+            return false;
+        }
+
+        rt.interactId = registerInteractZone(npc);
+        runtimeHandles.set(npc.npcId, rt);
+        colliderSync?.syncNpc?.(npc);
+        return true;
+    }
+
+    function hasPlayerNearNpc(npc, rangeCm) {
+        const players = Array.isArray(listPlayers?.()) ? listPlayers() : [];
+        for (const p of players) {
+            if (!p || p.connected === false || !p.position) continue;
+            if (Number(p.virtualWorld || 0) !== Number(npc.virtualWorld || 0)) continue;
+            const d = Math.hypot(
+                Number(p.position.x) - npc.position.x,
+                Number(p.position.y) - npc.position.y,
+                Number(p.position.z) - npc.position.z,
+            );
+            if (d <= rangeCm) return true;
+        }
+        return false;
+    }
+
+    function pickWeightedIndex(items) {
+        const total = items.reduce((acc, item) => acc + Math.max(1, Number(item.weight) || 1), 0);
+        let roll = Math.random() * total;
+        for (let i = 0; i < items.length; i++) {
+            roll -= Math.max(1, Number(items[i].weight) || 1);
+            if (roll <= 0) return i;
+        }
+        return 0;
+    }
+
+    function runAnimationTick() {
+        const now = Date.now();
+        const animRange = Math.max(800, Number(config?.npc?.playerAnimActivationRangeCm) || 4500);
+
+        for (const [npcId, rt] of runtimeHandles.entries()) {
+            const npc = npcs.get(npcId);
+            if (!npc || !npc.enabled || rt.engine !== 'human' || !rt.handle) continue;
+            const animCfg = npc.animations;
+            if (!animCfg || !Array.isArray(animCfg.items) || animCfg.items.length === 0) continue;
+            if (animCfg.mode === 'loop' && animCfg.items.length === 1) continue;
+            if (now < rt.nextAnimAt) continue;
+            if (animCfg.playOnlyWhenPlayersNear && !hasPlayerNearNpc(npc, animRange)) {
+                rt.nextAnimAt = now + 1500;
+                continue;
+            }
+
+            let nextIdx = 0;
+            if (animCfg.mode === 'sequence') {
+                rt.animIndex = (rt.animIndex + 1) % animCfg.items.length;
+                nextIdx = rt.animIndex;
+            } else if (animCfg.mode === 'random') {
+                nextIdx = pickWeightedIndex(animCfg.items);
+            } else if (animCfg.mode === 'idleThenRandom') {
+                if (rt.animIndex === 0 && animCfg.items.length > 1) {
+                    nextIdx = 1 + Math.floor(Math.random() * (animCfg.items.length - 1));
+                } else {
+                    nextIdx = 0;
+                }
+                rt.animIndex = nextIdx;
+            }
+
+            const chosen = animCfg.items[nextIdx];
+            if (chosen?.clip) {
+                applyCharacterClip(rt.handle, chosen.clip, chosen.loop !== false);
+                const dur = Number(chosen.durationMs || 4000);
+                const gap = Number(chosen.gapMs || 0);
+                rt.nextAnimAt = now + Math.max(1500, dur + gap);
+            }
+        }
+    }
+
+    function startAnimationScheduler() {
+        if (animTimer) return;
+        const ms = Math.max(250, Number(config?.npc?.animationTickMs) || 500);
+        animTimer = setInterval(runAnimationTick, ms);
+    }
+
+    function stopAnimationScheduler() {
+        if (animTimer) {
+            clearInterval(animTimer);
+            animTimer = null;
+        }
+    }
+
+    async function hydrateFromDb() {
+        const rows = await database.listNpcs();
+        npcs.clear();
+        for (const row of rows) {
+            npcs.set(row.npcId, row);
+            spatialIndex.upsert(row.npcId, 'npc', row);
+        }
+        return rows.length;
+    }
+
+    async function saveNpc(rawInput, actorName = 'Admin') {
+        if (config?.featureToggles?.enableNpcs === false) {
+            return { ok: false, error: 'Módulo de NPCs desativado.' };
+        }
+        const maxNpcs = Math.max(10, Number(config?.limits?.maxNpcsTotal) || 200);
+        const norm = normalizeNpcInput(rawInput, { config, actorName });
+        if (!norm.ok) return norm;
+        const rec = norm.value;
+
+        if (!npcs.has(rec.npcId) && npcs.size >= maxNpcs) {
+            return { ok: false, error: `Limite de NPCs (${maxNpcs}) atingido.` };
+        }
+
+        const existing = npcs.get(rec.npcId);
+        if (existing) rec.rev = existing.rev + 1;
+
+        npcs.set(rec.npcId, rec);
+        const cellKey = spatialIndex.upsert(rec.npcId, 'npc', rec);
+        if (rec.enabled) {
+            const spawned = spawnRuntimeNpc(rec);
+            worldStreamer.notifyItemUpdated('npc', rec.npcId, cellKey, spawned);
+        } else {
+            destroyRuntimeNpc(rec.npcId);
+        }
+        await database.upsertNpc(rec);
+        try { onPublicNametagsChanged?.(); } catch (_) { }
+
+        try {
+            viccsCore?.audit?.record?.({
+                resource: 'viccs-builder',
+                action: 'npc.save',
+                actorName,
+                reason: rec.npcId,
+                after: { npcId: rec.npcId, name: rec.name, modelId: rec.modelId, dialogueId: rec.links?.dialogueId },
+            });
+        } catch (_) { }
+
+        return { ok: true, npc: serializeNpc(rec) };
+    }
+
+    function getRuntimeEntityId(npcId) {
+        const rt = runtimeHandles.get(npcId);
+        if (!rt) return null;
+        if (rt.hmpNpcId !== null && rt.hmpNpcId !== undefined && Number.isFinite(Number(rt.hmpNpcId))) {
+            return Number(rt.hmpNpcId);
+        }
+        const eid = rt.handle?.id;
+        return eid !== undefined && Number.isFinite(Number(eid)) ? Number(eid) : null;
+    }
+
+    function serializeNpc(npc) {
+        if (!npc) return null;
+        return {
+            ...npc,
+            entityId: getRuntimeEntityId(npc.npcId),
+        };
+    }
+
+    function toEnginePosition(pos) {
+        const x = Number(pos?.x || 0);
+        const y = Number(pos?.y || 0);
+        const z = Number(pos?.z || 0);
+        if (typeof Vector3 === 'function') {
+            try { return new Vector3(x, y, z); } catch (_) { }
+        }
+        return { x, y, z };
+    }
+
+    function toEngineYawRotation(yawDeg) {
+        const yaw = Number(yawDeg || 0);
+        if (typeof Quaternion !== 'undefined' && typeof Quaternion.fromEuler === 'function') {
+            try {
+                return Quaternion.fromEuler(0, yaw * (Math.PI / 180), 0);
+            } catch (_) { }
+        }
+        if (typeof Vector3 === 'function') {
+            try { return new Vector3(0, yaw, 0); } catch (_) { }
+        }
+        return { x: 0, y: yaw, z: 0 };
+    }
+
+    function syncInteractAnchor(rt, npc) {
+        if (!rt || !interactApi?.register || !npc.enabled) return;
+        if (rt.interactId && interactApi?.unregister) {
+            try { interactApi.unregister(rt.interactId, 'viccs-builder'); } catch (_) { }
+        }
+        rt.interactId = registerInteractZone(npc);
+    }
+
+    function tryMoveNpcHandleInPlace(rt, npc) {
+        const h = rt?.handle;
+        if (!h) return false;
+        const targetYaw = Number(npc.yaw || 0);
+        const targetScale = Number(npc.scale || 1);
+        const yawChanged = Math.abs(targetYaw - Number(rt.appliedYaw ?? targetYaw)) > 0.05;
+        const scaleChanged = Math.abs(targetScale - Number(rt.appliedScale ?? targetScale)) > 0.01;
+
+        let posMoved = false;
+        try {
+            if (typeof h.setPosition === 'function') {
+                h.setPosition(npc.position.x, npc.position.y, npc.position.z);
+                posMoved = true;
+            } else if ('position' in h && h.position !== undefined) {
+                h.position = toEnginePosition(npc.position);
+                posMoved = true;
+            }
+        } catch (_) {
+            posMoved = false;
+        }
+        if (!posMoved) return false;
+
+        let rotUpdated = !yawChanged;
+        if (yawChanged) {
+            try {
+                if (typeof h.setRotation === 'function') {
+                    h.setRotation(0, targetYaw, 0);
+                    rotUpdated = true;
+                } else if (typeof h.setYaw === 'function') {
+                    h.setYaw(targetYaw);
+                    rotUpdated = true;
+                } else if ('rotation' in h && h.rotation !== undefined) {
+                    h.rotation = toEngineYawRotation(targetYaw);
+                    rotUpdated = true;
+                } else if ('yaw' in h) {
+                    h.yaw = targetYaw;
+                    rotUpdated = true;
+                }
+            } catch (_) {
+                rotUpdated = false;
+            }
+        }
+
+        let scaleUpdated = !scaleChanged;
+        if (scaleChanged) {
+            try {
+                if (typeof h.setScale === 'function') {
+                    h.setScale(targetScale);
+                    scaleUpdated = true;
+                }
+            } catch (_) {
+                scaleUpdated = false;
+            }
+        }
+
+        // Character.create proxies no cliente nao aplicam setScale nem rotacao/teleporte confiavel via setter
+        if (rt.engine === 'human') {
+            return false;
+        }
+        if (!rotUpdated || !scaleUpdated) {
+            return false;
+        }
+
+        rt.appliedYaw = targetYaw;
+        rt.appliedScale = targetScale;
+        return true;
+    }
+
+    function scheduleNpcRespawnSync(npcId, delayMs = 200) {
+        const existingTimer = pendingRespawns.get(npcId);
+        if (existingTimer) clearTimeout(existingTimer);
+        const timer = setTimeout(() => {
+            pendingRespawns.delete(npcId);
+            const cur = npcs.get(npcId);
+            if (cur && cur.enabled) {
+                spawnRuntimeNpc(cur);
+            }
+        }, Math.max(80, delayMs));
+        pendingRespawns.set(npcId, timer);
+    }
+
+    function applyNpcPoseUpdate(npcId, payload) {
+        const id = String(npcId || '').trim();
+        const existing = npcs.get(id);
+        if (!existing) return { ok: false, error: 'NPC não encontrado.' };
+
+        if (payload?.position) {
+            const nextPos = normalizePosition(payload.position);
+            if (!nextPos) return { ok: false, error: 'Posição inválida para o NPC.' };
+            existing.position = nextPos;
+        }
+        if (payload?.yaw !== undefined) {
+            existing.yaw = finiteNumber(payload.yaw, existing.yaw || 0, -360, 360);
+        }
+        if (payload?.scale !== undefined) {
+            existing.scale = finiteNumber(payload.scale, existing.scale || 1, 0.25, 4);
+        }
+        return { ok: true, npc: existing };
+    }
+
+    function transformNpc(payload, actorName = 'Admin') {
+        const res = applyNpcPoseUpdate(payload?.npcId, payload);
+        if (!res.ok) return res;
+        const npc = res.npc;
+        npc.updatedBy = actorName;
+
+        const cellKey = spatialIndex.upsert(npc.npcId, 'npc', npc);
+        const rt = runtimeHandles.get(npc.npcId);
+        let movedInPlace = false;
+        if (rt) {
+            movedInPlace = tryMoveNpcHandleInPlace(rt, npc);
+            if (!movedInPlace && npc.enabled) {
+                scheduleNpcRespawnSync(npc.npcId, 180);
+            }
+        }
+        worldStreamer.notifyItemUpdated('npc', npc.npcId, cellKey, Boolean(rt));
+        return { ok: true, npc: serializeNpc(npc), movedInPlace };
+    }
+
+    async function commitNpc(payload, actorName = 'Admin') {
+        const res = applyNpcPoseUpdate(payload?.npcId, payload);
+        if (!res.ok) return res;
+        const npc = res.npc;
+        npc.rev = Number(npc.rev || 1) + 1;
+        npc.updatedBy = actorName;
+
+        const pending = pendingRespawns.get(npc.npcId);
+        if (pending) {
+            clearTimeout(pending);
+            pendingRespawns.delete(npc.npcId);
+        }
+
+        const cellKey = spatialIndex.upsert(npc.npcId, 'npc', npc);
+        const rt = runtimeHandles.get(npc.npcId);
+        let movedInPlace = rt ? tryMoveNpcHandleInPlace(rt, npc) : false;
+        let spawned = Boolean(movedInPlace);
+        if (movedInPlace && rt) {
+            syncInteractAnchor(rt, npc);
+            colliderSync?.syncNpc?.(npc);
+        } else if (npc.enabled) {
+            spawned = spawnRuntimeNpc(npc);
+        }
+        worldStreamer.notifyItemUpdated('npc', npc.npcId, cellKey, spawned);
+        await database.upsertNpc(npc);
+        try { onPublicNametagsChanged?.(); } catch (_) { }
+
+        try {
+            viccsCore?.audit?.record?.({
+                resource: 'viccs-builder',
+                action: 'npc.commit',
+                actorName,
+                reason: npc.npcId,
+                after: { rev: npc.rev, position: npc.position, yaw: npc.yaw, scale: npc.scale },
+            });
+        } catch (_) { }
+
+        return { ok: true, npc: serializeNpc(npc), spawned };
+    }
+
+    async function removeNpc(npcId, actorName = 'Admin') {
+        const id = String(npcId || '').trim();
+        if (!npcs.has(id)) return { ok: false, error: 'NPC não encontrado.' };
+        npcs.delete(id);
+        spatialIndex.remove(id, 'npc');
+        worldStreamer.notifyItemRemoved('npc', id);
+        destroyRuntimeNpc(id);
+        await database.softDeleteNpc(id, actorName);
+        try { onPublicNametagsChanged?.(); } catch (_) { }
+
+        try {
+            viccsCore?.audit?.record?.({
+                resource: 'viccs-builder',
+                action: 'npc.remove',
+                actorName,
+                reason: id,
+            });
+        } catch (_) { }
+
+        return { ok: true, npcId: id };
+    }
+
+    function previewAnimation(npcId, clipPath, loop = false) {
+        const rt = runtimeHandles.get(String(npcId || '').trim());
+        if (!rt || !rt.handle) return { ok: false, error: 'NPC não está ativo na cena.' };
+        const ok = applyCharacterClip(rt.handle, clipPath, loop);
+        return ok ? { ok: true } : { ok: false, error: 'Clipe não aceito para este NPC.' };
+    }
+
+    function triggerDialogueNodeAnimation(npcId, animIdOrPath) {
+        if (!animIdOrPath) return false;
+        const npc = npcs.get(String(npcId || ''));
+        const rt = runtimeHandles.get(String(npcId || ''));
+        if (!npc || !rt || !rt.handle) return false;
+
+        const fromNpc = (npc.animations?.items || []).find((a) => a.id === animIdOrPath);
+        const clip = fromNpc ? fromNpc.clip : (String(animIdOrPath).startsWith('/Game/') ? animIdOrPath : null);
+        if (!clip) return false;
+        return applyCharacterClip(rt.handle, clip, false);
+    }
+
+    function destroyAllRuntime() {
+        stopAnimationScheduler();
+        for (const npcId of [...runtimeHandles.keys()]) {
+            destroyRuntimeNpc(npcId);
+        }
+    }
+
+    function buildCharactersPreset() {
+        if (typeof characterApi?.isAllowed !== 'function') {
+            return HUMAN_CHARACTER_CATALOG.map((c) => ({ ...c, supported: true }));
+        }
+        return HUMAN_CHARACTER_CATALOG.map((c) => {
+            let ok = true;
+            try { ok = Boolean(characterApi.isAllowed(c.id)); } catch (_) { ok = true; }
+            return { ...c, supported: ok };
+        }).filter((c) => c.supported);
+    }
+
+    function buildArchetypesPreset() {
+        const baseMap = new Map(ARCHETYPE_NPC_CATALOG.map((e) => [e.id, { ...e }]));
+        try {
+            const live = hmpNpcsApi?.catalog?.list?.();
+            if (Array.isArray(live)) {
+                for (const item of live) {
+                    if (!item?.id) continue;
+                    if (!baseMap.has(item.id)) {
+                        baseMap.set(item.id, {
+                            id: String(item.id),
+                            label: String(item.label || item.id),
+                            group: 'Catálogo Oficial HL',
+                        });
+                    }
+                }
+            }
+        } catch (_) { }
+        return [...baseMap.values()];
+    }
+
+    function buildBeastsPreset() {
+        const colorsById = new Map();
+        try {
+            const live = beastApi?.catalog?.();
+            if (Array.isArray(live)) {
+                for (const sp of live) {
+                    const id = String(sp?.species || sp?.id || '').trim();
+                    if (!id) continue;
+                    const colors = Array.isArray(sp?.colors) ? sp.colors.map((c) => String(c?.name || c?.id || c)).filter(Boolean) : [];
+                    colorsById.set(id, colors);
+                }
+            }
+        } catch (_) { }
+        return BEAST_CATALOG.map((b) => ({
+            ...b,
+            colors: colorsById.get(b.id) || ['Default'],
+        }));
+    }
+
+    return {
+        getPresets: () => ({
+            characters: buildCharactersPreset(),
+            archetypes: buildArchetypesPreset(),
+            beasts: buildBeastsPreset(),
+            curatedAnimations: CURATED_NPC_ANIMATIONS,
+        }),
+        queryAnimations,
+        hydrateFromDb,
+        saveNpc,
+        transformNpc,
+        commitNpc,
+        removeNpc,
+        getNpc: (id) => serializeNpc(npcs.get(String(id || '')) || null),
+        listAllNpcs: () => [...npcs.values()].map(serializeNpc),
+        listPublicNametags: () => [...npcs.values()]
+            .filter((n) => n && n.enabled !== false && n.showNametag !== false && n.name)
+            .map((n) => ({
+                npcId: n.npcId,
+                name: n.name,
+                title: n.title || '',
+                engine: n.engine,
+                modelId: n.modelId,
+                position: { ...n.position },
+                scale: Number(n.scale || 1),
+                virtualWorld: Number(n.virtualWorld || 0),
+                map: n.map || 'Overland',
+            })),
+        activateNpc: (id) => {
+            const npc = npcs.get(id);
+            return npc && npc.enabled ? spawnRuntimeNpc(npc) : false;
+        },
+        hibernateNpc: (id) => {
+            destroyRuntimeNpc(id);
+            return true;
+        },
+        previewAnimation,
+        triggerDialogueNodeAnimation,
+        startAnimationScheduler,
+        stopAnimationScheduler,
+        destroyAllRuntime,
+        stats: () => ({
+            totalNpcs: npcs.size,
+            activeRuntimeNpcs: runtimeHandles.size,
+        }),
+    };
+}
+
+module.exports = {
+    createNpcService,
+};
+

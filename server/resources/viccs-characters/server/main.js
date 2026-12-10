@@ -147,6 +147,8 @@ const wardrobeApi = Object.freeze({
     getInitialStats: () => ({ ...filteredWardrobe.initialStats }),
     sanitizeSelection: (raw) => sanitizeCreatorWardrobeSelection(raw, filteredWardrobe),
     syncGearSnapshot: (player, character = null) => handlers.syncPlayerGearAndLookSnapshot(player, character),
+    captureStealthAppearance: (player, options = {}) => handlers.captureStealthAppearance(player, options),
+    restoreStealthAppearance: (player, options = {}) => handlers.restoreStealthAppearance(player, options),
 });
 
 Exports.register('profiles', profilesApi);

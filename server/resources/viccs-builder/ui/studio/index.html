@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="pt-BR" data-house-theme="gryffindor">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ACCIO — Build Mode, NPCs &amp; Diálogos (/builder)</title>
+    <link rel="stylesheet" href="fw://resources/viccs-ui/ui/tokens.css" />
+    <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+    <main id="studio-overlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="studio-title">
+        <section id="studio-panel" class="frame admin-shell">
+            <header class="admin-header">
+                <div class="admin-identity">
+                    <div class="admin-seal" aria-hidden="true">❖</div>
+                    <div>
+                        <p class="eyebrow">Build Mode · Mundo, NPCs &amp; Diálogos · VICCS Accio</p>
+                        <h1 id="studio-title" class="title admin-title">Arcane Builder Studio <span class="title-cmd">/builder</span></h1>
+                        <p id="studio-subtitle" class="admin-subtitle">Sala Precisa em Mundo Livre · Gizmo 3D, NPCs Animados e Diálogos</p>
+                    </div>
+                </div>
+                <div class="header-actions">
+                    <div id="quick-pills" class="quick-pills"></div>
+                    <button type="button" id="btn-mode-aim" class="btn-secondary btn-compact" title="Ir para o mundo com retículo de mira">Mira no Mundo</button>
+                    <button type="button" id="btn-fly-mode" class="btn-secondary btn-compact" title="Voar em Noclip pelo mapa">✈ Voar (Noclip)</button>
+                    <button type="button" id="btn-mode-gizmo" class="btn-primary btn-compact" title="Manipular prop selecionado com Gizmo 3D">Gizmo 3D</button>
+                    <button type="button" id="btn-close-studio" class="btn-secondary btn-close" aria-label="Fechar">
+                        <span>Fechar</span>
+                        <kbd class="kbd-inline">ESC</kbd>
+                    </button>
+                </div>
+            </header>
+
+            <div id="studio-divider"></div>
+
+            <nav class="admin-tabs" role="tablist" aria-label="Abas do Build Mode">
+                <button type="button" class="tab-btn" role="tab" data-tab="props" aria-selected="true">1. Props &amp; Assets</button>
+                <button type="button" class="tab-btn" role="tab" data-tab="transform" aria-selected="false">2. Transformação (Gizmo)</button>
+                <button type="button" class="tab-btn" role="tab" data-tab="npcs" aria-selected="false">3. NPCs &amp; Funções</button>
+                <button type="button" class="tab-btn" role="tab" data-tab="dialogues" aria-selected="false">4. Diálogos &amp; Recompensas</button>
+                <button type="button" class="tab-btn" role="tab" data-tab="shops" aria-selected="false">5. Criar Lojas (Comércio)</button>
+                <button type="button" class="tab-btn" role="tab" data-tab="world" aria-selected="false">6. Mundo &amp; Backup</button>
+            </nav>
+
+            <main class="admin-body">
+                <!-- ABA 1: PROPS & ASSETS -->
+                <section id="tab-props" class="tab-panel" role="tabpanel">
+                    <div class="catalog-layout">
+                        <article class="power-card">
+                            <div class="card-head">
+                                <div>
+                                    <h2 class="power-title">Catálogo Visual Hogwarts Legacy</h2>
+                                    <p class="section-meta" id="catalog-count">Carregando catálogo...</p>
+                                </div>
+                                <div class="btn-group">
+                                    <span id="armed-asset-pill" class="state-pill">Nenhum selecionado</span>
+                                    <button type="button" id="btn-place-aim" class="btn-primary btn-compact">Colocar na Mira</button>
+                                </div>
+                            </div>
+                            <div class="toolbar">
+                                <input type="search" id="inp-cat-search" class="arcane-input" placeholder="Buscar baú, mesa, cama, livro, tocha, poção..." autocomplete="off" />
+                                <select id="sel-cat-filter" class="arcane-select compact-select" aria-label="Filtrar por categoria"></select>
+                            </div>
+                            <div id="cat-chips-bar" class="chips-strip" role="region" aria-label="Categorias rápidas"></div>
+                            <div id="catalog-list" class="catalog-grid"></div>
+                            <div class="custom-mesh-row">
+                                <input type="text" id="inp-custom-mesh" class="arcane-input mono-input" placeholder="Ou cole /Game/.../SM_Asset.SM_Asset customizado" />
+                                <button type="button" id="btn-probe-mesh" class="btn-secondary btn-compact">Testar</button>
+                                <button type="button" id="btn-place-custom" class="btn-primary btn-compact">Colocar</button>
+                            </div>
+                        </article>
+
+                        <article class="power-card">
+                            <div class="card-head">
+                                <div>
+                                    <h2 class="power-title">Mundo &amp; Props Próximos</h2>
+                                    <p class="section-meta" id="nearby-props-count">0 props próximos</p>
+                                </div>
+                                <button type="button" id="btn-refresh-world" class="btn-secondary btn-compact">Atualizar</button>
+                            </div>
+                            <input type="search" id="inp-nearby-search" class="arcane-input" placeholder="Filtrar props ou objetos ocultos do mapa..." autocomplete="off" />
+                            <div id="nearby-props-list" class="scroll-list"></div>
+                        </article>
+                    </div>
+                </section>
+
+                <!-- ABA 2: TRANSFORMAÇÃO & GIZMO -->
+                <section id="tab-transform" class="tab-panel hidden" role="tabpanel">
+                    <div class="two-col">
+                        <article class="power-card">
+                            <div class="card-head">
+                                <div>
+                                    <h2 class="power-title">Gizmo 3D &amp; Ações</h2>
+                                    <p class="section-meta" id="sel-prop-subtitle">Selecione um prop na aba anterior ou pela mira</p>
+                                </div>
+                                <div class="btn-group">
+                                    <button type="button" id="btn-undo" class="btn-secondary btn-compact">Desfazer</button>
+                                    <button type="button" id="btn-redo" class="btn-secondary btn-compact">Refazer</button>
+                                </div>
+                            </div>
+
+                            <div class="grid-3">
+                                <button type="button" id="btn-gizmo-translate" class="btn-secondary btn-compact">1 · Mover</button>
+                                <button type="button" id="btn-gizmo-rotate" class="btn-secondary btn-compact">2 · Rotacionar</button>
+                                <button type="button" id="btn-gizmo-scale" class="btn-secondary btn-compact">3 · Escalar</button>
+                            </div>
+
+                            <div class="field-row">
+                                <label>Espaço do Gizmo</label>
+                                <select id="sel-gizmo-space" class="arcane-select">
+                                    <option value="world">Mundo (World Axes)</option>
+                                    <option value="local">Local (Rotação do Objeto)</option>
+                                </select>
+                            </div>
+
+                            <div class="grid-3">
+                                <button type="button" id="btn-snap-ground" class="btn-secondary btn-compact">Grudar no Chão (G)</button>
+                                <button type="button" id="btn-duplicate-prop" class="btn-secondary btn-compact">Duplicar Prop</button>
+                                <button type="button" id="btn-open-gizmo-direct" class="btn-primary btn-compact">Manipular no Mundo</button>
+                            </div>
+
+                            <div class="row-checks">
+                                <label class="check-row"><input type="checkbox" id="chk-prop-collision" checked /><span>Colisão Física Ativa</span></label>
+                                <label class="check-row"><input type="checkbox" id="chk-prop-locked" /><span>Travar Prop (Impedir Edição)</span></label>
+                            </div>
+                        </article>
+
+                        <article class="power-card">
+                            <div class="card-head">
+                                <h2 class="power-title">Coordenadas &amp; Escala Numérica</h2>
+                                <div class="btn-group">
+                                    <button type="button" id="btn-save-prop" class="btn-primary btn-compact">Salvar (Commit)</button>
+                                    <button type="button" id="btn-remove-prop" class="btn-secondary btn-compact btn-danger">Remover</button>
+                                </div>
+                            </div>
+
+                            <div class="field-row">
+                                <label>Nome / Grupo</label>
+                                <div class="grid-2">
+                                    <input type="text" id="inp-prop-label" class="arcane-input" placeholder="Rótulo do prop" />
+                                    <input type="text" id="inp-prop-group" class="arcane-input" placeholder="Set / Grupo (opcional)" />
+                                </div>
+                            </div>
+
+                            <div class="field-row">
+                                <label>Posição (X, Y, Z cm)</label>
+                                <div class="grid-3">
+                                    <input type="number" step="1" id="inp-prop-x" class="arcane-input mono-input" />
+                                    <input type="number" step="1" id="inp-prop-y" class="arcane-input mono-input" />
+                                    <input type="number" step="1" id="inp-prop-z" class="arcane-input mono-input" />
+                                </div>
+                            </div>
+
+                            <div class="field-row">
+                                <label>Rotação (Pitch, Yaw, Roll °)</label>
+                                <div class="grid-3">
+                                    <input type="number" step="1" id="inp-prop-pitch" class="arcane-input mono-input" />
+                                    <input type="number" step="1" id="inp-prop-yaw" class="arcane-input mono-input" />
+                                    <input type="number" step="1" id="inp-prop-roll" class="arcane-input mono-input" />
+                                </div>
+                            </div>
+
+                            <div class="field-row">
+                                <label>Escala (X, Y, Z)</label>
+                                <div class="grid-3">
+                                    <input type="number" step="0.05" id="inp-prop-sx" class="arcane-input mono-input" />
+                                    <input type="number" step="0.05" id="inp-prop-sy" class="arcane-input mono-input" />
+                                    <input type="number" step="0.05" id="inp-prop-sz" class="arcane-input mono-input" />
+                                </div>
+                            </div>
+                        </article>
+                    </div>
+                </section>
+
+                <!-- ABA 3: NPCS & ANIMAÇÕES -->
+                <section id="tab-npcs" class="tab-panel hidden" role="tabpanel">
+                    <div class="sidebar-layout">
+                        <aside class="power-card sidebar-col">
+                            <div class="card-head">
+                                <h2 class="power-title">NPCs Salvos</h2>
+                                <button type="button" id="btn-new-npc" class="btn-secondary btn-compact">+ Novo</button>
+                            </div>
+                            <input type="search" id="inp-npc-search" class="arcane-input" placeholder="Buscar NPC..." autocomplete="off" />
+                            <div id="npc-list" class="scroll-list"></div>
+                        </aside>
+
+                        <article class="power-card form-col">
+                            <div class="card-head">
+                                <h2 class="power-title" id="npc-editor-title">Editor Completo de NPC</h2>
+                                <div class="btn-group">
+                                    <button type="button" id="btn-open-npc-gizmo" class="btn-secondary btn-compact" title="Manipular NPC no mundo com Gizmo 3D">Gizmo 3D</button>
+                                    <button type="button" id="btn-save-npc" class="btn-primary btn-compact">Salvar &amp; Spawnar</button>
+                                    <button type="button" id="btn-delete-npc" class="btn-secondary btn-compact btn-danger">Excluir</button>
+                                </div>
+                            </div>
+
+                            <div class="form-scroll">
+                                <div class="grid-3">
+                                    <div class="field-row">
+                                        <label>ID Único (slug)</label>
+                                        <input type="text" id="inp-npc-id" class="arcane-input mono-input" placeholder="prof_recepcao" />
+                                    </div>
+                                    <div class="field-row">
+                                        <label>Nome Exibido</label>
+                                        <input type="text" id="inp-npc-name" class="arcane-input" placeholder="Prof. Eleazar Fig" />
+                                    </div>
+                                    <div class="field-row">
+                                        <label>Título / Subtítulo</label>
+                                        <input type="text" id="inp-npc-title" class="arcane-input" placeholder="Teoria Mágica" />
+                                    </div>
+                                </div>
+
+                                <div class="grid-3">
+                                    <div class="field-row">
+                                        <label>Categoria / Engine HL</label>
+                                        <select id="sel-npc-engine" class="arcane-select">
+                                            <option value="human">Personagem Oficial HL (Character)</option>
+                                            <option value="archetype">Inimigo / Criatura (hmp-npcs)</option>
+                                            <option value="beast">Fera Mágica (Beast)</option>
+                                        </select>
+                                    </div>
+                                    <div class="field-row">
+                                        <label>Modelo Selecionado</label>
+                                        <select id="sel-npc-model" class="arcane-select"></select>
+                                    </div>
+                                    <div class="field-row">
+                                        <label>Papel / Função</label>
+                                        <select id="sel-npc-role" class="arcane-select"></select>
+                                    </div>
+                                </div>
+
+                                <div class="sub-box npc-gallery-box">
+                                    <div class="card-head">
+                                        <h3 class="sub-title">Lista Oficial Hogwarts Legacy</h3>
+                                        <div class="toolbar" style="flex:1; max-width:380px;">
+                                            <input type="search" id="inp-npc-preset-search" class="arcane-input" placeholder="Filtrar personagens, lojistas, feras, goblins..." autocomplete="off" />
+                                            <select id="sel-npc-preset-group" class="arcane-select compact-select" aria-label="Filtrar grupo HL"></select>
+                                        </div>
+                                    </div>
+                                    <div id="npc-preset-gallery" class="npc-preset-grid"></div>
+                                    <div id="npc-beast-opts" class="grid-2 hidden">
+                                        <div class="field-row">
+                                            <label>Pelagem / Variação da Fera</label>
+                                            <select id="sel-npc-coat" class="arcane-select"></select>
+                                        </div>
+                                        <div class="field-row">
+                                            <label>Gênero da Fera</label>
+                                            <select id="sel-npc-gender" class="arcane-select">
+                                                <option value="male">Macho</option>
+                                                <option value="female">Fêmea</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="grid-4">
+                                    <div class="field-row"><label>Posição X</label><input type="number" step="1" id="inp-npc-x" class="arcane-input mono-input" /></div>
+                                    <div class="field-row"><label>Posição Y</label><input type="number" step="1" id="inp-npc-y" class="arcane-input mono-input" /></div>
+                                    <div class="field-row"><label>Posição Z</label><input type="number" step="1" id="inp-npc-z" class="arcane-input mono-input" /></div>
+                                    <div class="field-row"><label>Yaw (°) / Escala</label>
+                                        <div class="grid-2">
+                                            <input type="number" step="1" id="inp-npc-yaw" class="arcane-input mono-input" placeholder="Yaw" />
+                                            <input type="number" step="0.05" id="inp-npc-scale" class="arcane-input mono-input" placeholder="1.0" />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="grid-3">
+                                    <button type="button" id="btn-npc-my-pos" class="btn-secondary btn-compact">Usar Minha Posição + Chão</button>
+                                    <button type="button" id="btn-npc-copy-look" class="btn-secondary btn-compact">Copiar Minha Aparência</button>
+                                    <label class="check-row"><input type="checkbox" id="chk-npc-enabled" checked /><span>NPC Ativo</span></label>
+                                </div>
+
+                                <div class="grid-3">
+                                    <div class="field-row">
+                                        <label>Comportamento</label>
+                                        <select id="sel-npc-behavior" class="arcane-select"></select>
+                                    </div>
+                                    <div class="field-row">
+                                        <label>Índole (Disposition)</label>
+                                        <select id="sel-npc-disposition" class="arcane-select">
+                                            <option value="friendly">Amigável (Friendly)</option>
+                                            <option value="hostile">Hostil (Hostile)</option>
+                                        </select>
+                                    </div>
+                                    <div class="field-row">
+                                        <label>Diálogo Vinculado</label>
+                                        <select id="sel-npc-dialogue" class="arcane-select"></select>
+                                    </div>
+                                </div>
+
+                                <div class="grid-3">
+                                    <div class="field-row">
+                                        <label>Texto do Prompt (F)</label>
+                                        <input type="text" id="inp-npc-prompt" class="arcane-input" placeholder="Falar com {npc}" />
+                                    </div>
+                                    <div class="field-row">
+                                        <label>Raio Interação / Prompt (cm)</label>
+                                        <div class="grid-2">
+                                            <input type="number" id="inp-npc-radius" class="arcane-input mono-input" value="240" />
+                                            <input type="number" id="inp-npc-prompt-dist" class="arcane-input mono-input" value="210" />
+                                        </div>
+                                    </div>
+                                    <div class="field-row">
+                                        <label>Casa Obrigatória</label>
+                                        <select id="sel-npc-house" class="arcane-select">
+                                            <option value="">Qualquer Casa</option>
+                                            <option value="gryffindor">Grifinória</option>
+                                            <option value="slytherin">Sonserina</option>
+                                            <option value="ravenclaw">Corvinal</option>
+                                            <option value="hufflepuff">Lufa-Lufa</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <!-- SUB-SISTEMA DE FUNÇÕES, LOJA & IMERSÃO HL -->
+                                <div class="sub-box">
+                                    <div class="card-head">
+                                        <h3 class="sub-title">Sub-sistema de Funções &amp; Imersão do NPC</h3>
+                                        <button type="button" id="btn-npc-open-shop-editor" class="btn-primary btn-compact">+ Criar / Editar Loja deste NPC</button>
+                                    </div>
+                                    <div class="grid-3">
+                                        <div class="field-row">
+                                            <label>Ação Principal ao Interagir (F)</label>
+                                            <select id="sel-npc-primary-action" class="arcane-select"></select>
+                                        </div>
+                                        <div class="field-row">
+                                            <label>Loja Vinculada (Lista de Lojas)</label>
+                                            <select id="sel-npc-shop" class="arcane-select"></select>
+                                        </div>
+                                        <div class="field-row">
+                                            <label>Grupo / Cargo Mínimo</label>
+                                            <select id="sel-npc-group" class="arcane-select"></select>
+                                        </div>
+                                    </div>
+                                    <div class="grid-4">
+                                        <div class="field-row">
+                                            <label>SFX ao Interagir</label>
+                                            <select id="sel-npc-audio-open" class="arcane-select"></select>
+                                        </div>
+                                        <div class="field-row">
+                                            <label>SFX de Comércio / Troca</label>
+                                            <select id="sel-npc-audio-trade" class="arcane-select"></select>
+                                        </div>
+                                        <div class="field-row">
+                                            <label>VFX ao Abrir</label>
+                                            <select id="sel-npc-vfx-open" class="arcane-select"></select>
+                                        </div>
+                                        <div class="field-row">
+                                            <label>VFX de Compra / Venda</label>
+                                            <select id="sel-npc-vfx-trade" class="arcane-select"></select>
+                                        </div>
+                                    </div>
+                                    <div class="row-checks">
+                                        <button type="button" id="btn-preview-npc-fx" class="btn-secondary btn-compact">✦ Testar SFX + VFX do NPC</button>
+                                        <span class="section-meta" id="npc-function-hint">Dica: Escolha "Comerciante" ou vincule uma loja da lista para ativar compra e venda com Galeões.</span>
+                                    </div>
+                                </div>
+
+                                <div class="row-checks">
+                                    <label class="check-row"><input type="checkbox" id="chk-npc-nametag" checked /><span>Exibir Nametag</span></label>
+                                    <label class="check-row"><input type="checkbox" id="chk-npc-wand" /><span>Segurar Varinha na Mão</span></label>
+                                    <button type="button" id="btn-npc-add-waypoint" class="btn-secondary btn-compact">+ Ponto de Patrulha (<span id="npc-wp-count">0</span>)</button>
+                                    <button type="button" id="btn-npc-clear-waypoints" class="btn-secondary btn-compact">Limpar Rota</button>
+                                </div>
+
+                                <!-- ANIMAÇÕES EM LOOP -->
+                                <div class="sub-box">
+                                    <div class="card-head">
+                                        <h3 class="sub-title">Animações em Loop &amp; Sequência</h3>
+                                        <select id="sel-npc-anim-mode" class="arcane-select compact-select">
+                                            <option value="loop">Loop Contínuo (1º clipe)</option>
+                                            <option value="sequence">Sequência Ordenada</option>
+                                            <option value="random">Aleatória Ponderada</option>
+                                            <option value="idleThenRandom">Idle + Gestos Aleatórios</option>
+                                        </select>
+                                    </div>
+                                    <div class="toolbar">
+                                        <input type="search" id="inp-anim-search" class="arcane-input" placeholder="Buscar animação HL (idle, read, wave, professor, conjure...)" />
+                                        <select id="sel-anim-picker" class="arcane-select"></select>
+                                        <button type="button" id="btn-add-anim" class="btn-secondary btn-compact">+ Adicionar</button>
+                                        <button type="button" id="btn-preview-anim" class="btn-primary btn-compact">Testar no NPC</button>
+                                    </div>
+                                    <div id="npc-anim-items" class="chip-list"></div>
+                                </div>
+                            </div>
+                        </article>
+                    </div>
+                </section>
+
+                <!-- ABA 4: DIÁLOGOS & RECOMPENSAS -->
+                <section id="tab-dialogues" class="tab-panel hidden" role="tabpanel">
+                    <div class="sidebar-layout">
+                        <aside class="power-card sidebar-col">
+                            <div class="card-head">
+                                <h2 class="power-title">Diálogos</h2>
+                                <button type="button" id="btn-new-dialogue" class="btn-secondary btn-compact">+ Novo</button>
+                            </div>
+                            <div id="dialogue-list" class="scroll-list"></div>
+                        </aside>
+
+                        <article class="power-card form-col">
+                            <div class="card-head">
+                                <h2 class="power-title">Editor de Árvore de Diálogo &amp; Recompensas</h2>
+                                <div class="btn-group">
+                                    <button type="button" id="btn-test-dialogue" class="btn-secondary btn-compact">Testar como Jogador</button>
+                                    <button type="button" id="btn-save-dialogue" class="btn-primary btn-compact">Salvar Diálogo</button>
+                                    <button type="button" id="btn-delete-dialogue" class="btn-secondary btn-compact btn-danger">Excluir</button>
+                                </div>
+                            </div>
+
+                            <div class="form-scroll">
+                                <div class="grid-3">
+                                    <div class="field-row"><label>ID do Diálogo</label><input type="text" id="inp-dlg-id" class="arcane-input mono-input" /></div>
+                                    <div class="field-row"><label>Título Interno</label><input type="text" id="inp-dlg-label" class="arcane-input" /></div>
+                                    <div class="field-row"><label>Nó Inicial (Start)</label><select id="sel-dlg-start" class="arcane-select"></select></div>
+                                </div>
+
+                                <div class="sub-box">
+                                    <div class="card-head">
+                                        <div class="btn-group">
+                                            <span class="sub-title">Nó Atual:</span>
+                                            <select id="sel-dlg-node" class="arcane-select compact-select"></select>
+                                            <button type="button" id="btn-add-node" class="btn-secondary btn-compact">+ Novo Nó</button>
+                                            <button type="button" id="btn-del-node" class="btn-secondary btn-compact">Remover Nó</button>
+                                        </div>
+                                        <span class="section-meta">Placeholders: {player.name}, {player.house}, {npc.name}</span>
+                                    </div>
+
+                                    <div class="grid-2">
+                                        <div class="field-row"><label>Orador (Speaker)</label><input type="text" id="inp-node-speaker" class="arcane-input" value="{npc.name}" /></div>
+                                        <div class="field-row"><label>Animação do NPC neste nó (Lista HL)</label><select id="sel-node-anim" class="arcane-select"></select></div>
+                                    </div>
+                                    <div class="grid-3">
+                                        <div class="field-row"><label>Efeito Sonoro do Nó (SFX HL)</label><select id="sel-node-sfx" class="arcane-select"></select></div>
+                                        <div class="field-row"><label>Efeito Visual Mágico (VFX HL)</label><select id="sel-node-vfx" class="arcane-select"></select></div>
+                                        <div class="field-row" style="justify-content:flex-end;">
+                                            <label>Prévia Mágica</label>
+                                            <button type="button" id="btn-preview-node-fx" class="btn-secondary btn-compact">✦ Testar SFX/VFX/Anim</button>
+                                        </div>
+                                    </div>
+                                    <div class="field-row">
+                                        <label>Fala do Personagem</label>
+                                        <textarea id="inp-node-text" class="arcane-input arcane-textarea" rows="3" placeholder="Olá, {player.name}! Da casa {player.house}, certo?"></textarea>
+                                    </div>
+
+                                    <div class="card-head" style="margin-top:10px;">
+                                        <h4 class="sub-title">Opções de Resposta do Jogador (máx. 6)</h4>
+                                        <button type="button" id="btn-add-option" class="btn-secondary btn-compact">+ Adicionar Opção</button>
+                                    </div>
+                                    <div id="dlg-options-editor" class="options-editor-list"></div>
+                                </div>
+                            </div>
+                        </article>
+                    </div>
+                </section>
+
+                <!-- ABA 5: CRIAR LOJAS (CREATE A SHOP) -->
+                <section id="tab-shops" class="tab-panel hidden" role="tabpanel">
+                    <div class="sidebar-layout">
+                        <aside class="power-card sidebar-col">
+                            <div class="card-head">
+                                <h2 class="power-title">Lojas do Servidor</h2>
+                                <button type="button" id="btn-new-shop" class="btn-secondary btn-compact">+ Nova Loja</button>
+                            </div>
+                            <input type="search" id="inp-shop-list-search" class="arcane-input" placeholder="Filtrar lojas..." autocomplete="off" />
+                            <div id="shop-list" class="scroll-list"></div>
+                        </aside>
+
+                        <article class="power-card form-col">
+                            <div class="card-head">
+                                <div>
+                                    <h2 class="power-title">Create a Shop — Construtor Intuitivo de Comércio</h2>
+                                    <p class="section-meta" id="shop-offers-counter">0 / 24 ofertas configuradas (moeda: Galeões)</p>
+                                </div>
+                                <div class="btn-group">
+                                    <button type="button" id="btn-preview-shop-fx" class="btn-secondary btn-compact">✦ Testar Reação HL</button>
+                                    <button type="button" id="btn-test-shop" class="btn-secondary btn-compact">Testar Loja (NUI)</button>
+                                    <button type="button" id="btn-save-shop" class="btn-primary btn-compact">Salvar Loja</button>
+                                    <button type="button" id="btn-delete-shop" class="btn-secondary btn-compact btn-danger">Excluir</button>
+                                </div>
+                            </div>
+
+                            <div class="form-scroll">
+                                <div class="grid-3">
+                                    <div class="field-row"><label>Nome da Loja</label><input type="text" id="inp-shop-label" class="arcane-input" placeholder="Boticário de Hogsmeade" /></div>
+                                    <div class="field-row"><label>ID Interno (gerado automaticamente)</label><input type="text" id="inp-shop-id" class="arcane-input mono-input" placeholder="shop_botica" /></div>
+                                    <div class="field-row"><label>NPC Responsável (Vincular)</label><select id="sel-shop-link-npc" class="arcane-select"></select></div>
+                                </div>
+
+                                <div class="grid-3">
+                                    <div class="field-row"><label>Saudação ao Abrir a Loja</label><input type="text" id="inp-shop-greeting" class="arcane-input" placeholder="Bem-vindo(a)! Veja o que tenho no estoque." /></div>
+                                    <div class="field-row"><label>Agradecimento ao Vender Item</label><input type="text" id="inp-shop-thanks-buy" class="arcane-input" placeholder="Obrigado pela compra! Faça bom uso." /></div>
+                                    <div class="field-row"><label>Agradecimento ao Comprar do Jogador</label><input type="text" id="inp-shop-thanks-sell" class="arcane-input" placeholder="Excelente item! Aqui estão os seus Galeões." /></div>
+                                </div>
+
+                                <div class="grid-4">
+                                    <div class="field-row"><label>SFX Abertura</label><select id="sel-shop-open-cue" class="arcane-select"></select></div>
+                                    <div class="field-row"><label>SFX Compra (Jogador Compra)</label><select id="sel-shop-buy-cue" class="arcane-select"></select></div>
+                                    <div class="field-row"><label>SFX Venda (Jogador Vende)</label><select id="sel-shop-sell-cue" class="arcane-select"></select></div>
+                                    <div class="field-row"><label>VFX Mágico das Trocas</label><select id="sel-shop-trade-vfx" class="arcane-select"></select></div>
+                                </div>
+
+                                <div class="grid-4">
+                                    <div class="field-row"><label>Gesto / Animação de Agradecimento</label><select id="sel-shop-thanks-anim" class="arcane-select"></select></div>
+                                    <div class="field-row"><label>Casa Permitida</label><select id="sel-shop-house" class="arcane-select"></select></div>
+                                    <div class="field-row"><label>Grupo Mínimo</label><select id="sel-shop-group" class="arcane-select"></select></div>
+                                    <div class="field-row" style="justify-content:flex-end;">
+                                        <label>Status</label>
+                                        <label class="check-row"><input type="checkbox" id="chk-shop-enabled" checked /><span>Loja Aberta</span></label>
+                                    </div>
+                                </div>
+
+                                <div class="shop-builder-split">
+                                    <div class="sub-box">
+                                        <div class="card-head">
+                                            <h3 class="sub-title">Catálogo Oficial de Itens (Clique para Adicionar)</h3>
+                                            <span class="section-meta" id="shop-item-cat-count">Carregando...</span>
+                                        </div>
+                                        <div class="toolbar">
+                                            <input type="search" id="inp-shop-cat-search" class="arcane-input" placeholder="Buscar poção, ingrediente, comida, carta, equipamento..." autocomplete="off" />
+                                            <select id="sel-shop-cat-filter" class="arcane-select compact-select"></select>
+                                        </div>
+                                        <div id="shop-item-picker-list" class="shop-item-picker-list"></div>
+                                    </div>
+
+                                    <div class="sub-box">
+                                        <div class="card-head">
+                                            <h3 class="sub-title">Prateleira da Loja (O que Vende &amp; O que Compra)</h3>
+                                            <button type="button" id="btn-clear-shop-offers" class="btn-secondary btn-compact">Limpar Ofertas</button>
+                                        </div>
+                                        <div id="shop-offers-editor" class="shop-offers-editor"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </article>
+                    </div>
+                </section>
+
+                <!-- ABA 6: MUNDO & BACKUP -->
+                <section id="tab-world" class="tab-panel hidden" role="tabpanel">
+                    <div class="two-col">
+                        <article class="power-card">
+                            <div class="card-head">
+                                <h2 class="power-title">Telemetria do Mundo &amp; Streaming</h2>
+                                <div class="btn-group">
+                                    <button type="button" id="btn-export-world" class="btn-primary btn-compact">Exportar Backup JSON</button>
+                                </div>
+                            </div>
+                            <div id="world-stats-grid" class="stats-grid"></div>
+                        </article>
+
+                        <article class="power-card">
+                            <h2 class="power-title">Atalhos &amp; Comandos</h2>
+                            <ul class="help-list">
+                                <li><kbd class="kbd-inline">TAB</kbd> Alterna entre Painel ↔ Mira 3D ↔ Gizmo 3D</li>
+                                <li><kbd class="kbd-inline">N</kbd> Liga/desliga o Voo Noclip livre quando em Mira</li>
+                                <li><kbd class="kbd-inline">1 / 2 / 3</kbd> Muda o Gizmo para Mover / Rotacionar / Escalar</li>
+                                <li><kbd class="kbd-inline">O</kbd> Alterna espaço Mundo vs. Local</li>
+                                <li><kbd class="kbd-inline">G</kbd> Gruda o prop selecionado no terreno real</li>
+                                <li><kbd class="kbd-inline">Ctrl</kbd> durante arrasto aplica snap automático (25 cm / 15°)</li>
+                                <li><kbd class="kbd-inline">Delete</kbd> Remove o prop selecionado (reversível com Desfazer)</li>
+                                <li><code class="coord-inline">/builder probe &lt;id|path&gt;</code> Testa compatibilidade de mesh com o host</li>
+                                <li><code class="coord-inline">/builder export</code> Salva snapshot JSON atômico em <code class="coord-inline">server/data/</code></li>
+                            </ul>
+                        </article>
+                    </div>
+                </section>
+            </main>
+
+            <footer class="admin-footer">
+                <p id="studio-feedback" class="admin-feedback" role="status" aria-live="polite">Pronto. Escolha um asset ou NPC para começar.</p>
+                <span class="section-meta">ESC: Gizmo → Mira → Painel → Fechar</span>
+            </footer>
+        </section>
+    </main>
+
+    <script src="fw://resources/viccs-ui/ui/ornaments.js"></script>
+    <script src="catalog-art.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
+

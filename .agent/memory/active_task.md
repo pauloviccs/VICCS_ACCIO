@@ -1,14 +1,16 @@
-# Active Task — VICCS Accio RP
+# Tarefa Ativa — VICCS Accio HL Server
 
-## Estado Atual
+**Estado:** `CONCLUÍDA` (Pacote VPS `1.17.4.0.0.7c`, endurecimento RLS/whitelist no Supabase e sincronização de overview/memória em **2026-12-10**).
 
-- Nenhuma tarefa de código em aberto (**Ciclo cumulativo `1.64.1.0.0.6i` → `1.64.1.0.0.6n` (`viccs-zones` PolyZone Studio + Noclip 3D + Nodes In-Game + Dropdowns Customizados CEF + Ground Trace Real) concluído, testado e sincronizado**).
-- **Baseline Verificada (`2026-12-07`):**
-  - **Servidor (`node --test`):** **`168/168` testes aprovados** (`0` falhas, `0` cancelados, `0` pulados) cobrindo os **`10` resources `viccs-*`**, **`49` tabelas no MariaDB (`hogwartsmp`)** incluindo `viccs_zones`, e **`53` arquivos de config/dados** em `server/data/`.
-  - **Pacote VPS Mais Recente (`.agent/vps/updates/1.64.1.0.0.6n/`):** `server.zip` local (`561` arquivos, `15.429.878` bytes, POSIX `/`, `CRC_BAD: None`, SHA-256 `95550802D00C6E53651BAD25BAFD6FDF2424541B1BB6562DD740D137B086E655`, `MISMATCHES=0` contra `server/`, `0` segredos vazados) + [`INSTRUCOES_DEPLOY_VPS_1_64_1_0_0_6n.md`](.agent/vps/updates/1.64.1.0.0.6n/INSTRUCOES_DEPLOY_VPS_1_64_1_0_0_6n.md).
-  - **Tutorial & Referência:** [`.agent/tutorials/GUIA_COMPLETO_CONFIGS_E_COMANDOS.md`](.agent/tutorials/GUIA_COMPLETO_CONFIGS_E_COMANDOS.md) + `server/resources/viccs-zones/README.md`.
+## Entregas Recentes Consolidadas
+- **Pacote VPS Mais Recente (`1.17.4.0.0.7c` — pronto para deploy):**
+  - Configurado `"server-token"` oficial da masterlist ArcaneMP `1.17.4` em `server/server.json` (`128` slots, sem senha fixa).
+  - Endurecido portão de entrada em `server/data/viccs-characters.example.json` (`"requireWhitelistVerification": true`, `"allowAssertedDiscordInDev": false`) e no Supabase `ACCIO_Rp` via migration `harden_rls_and_join_ticket_gate` (fechamento de escrita pública RLS em `character_applications`, `user_roles`, `accio_settings`; `get_total_applications_count()`; `issue_server_join_ticket` exigindo ficha `approved` e não deletada).
+  - Inclui todas as entregas da `1.17.4.0.0.7b` (`colliders.js`, `#hud-npc-nametags` + `viccs:ui:menuState`, FreeCam `RMB`, `190/190` testes aprovados; `server.zip` com `615` entradas, `15.604.957` bytes, SHA-256 `b480be3deda00959c741fe393b83ada404a37df3291b56958eab08835af00036`).
+- **Auditoria de Logs (`0..35`) & Memória Histórica:**
+  - Registro definitivo mantido em [`.agent/memory/past_bugs.md`](past_bugs.md) (com `logs/36` validado localmente em `2026-12-10` para `127.0.0.1:27016`).
+- **Sincronização do Cortex & Documentação:**
+  - Atualizados [`.agent/overview/PROJECT_STATUS.md`](../overview/PROJECT_STATUS.md), [`README.md`](../../README.md), [`.agent/memory/active_task.md`](active_task.md), [`.agent/memory/todos.md`](todos.md) e [`.agent/memory/changelog.md`](changelog.md).
 
-## Próxima Ação
-
-1. Extrair `.agent/vps/updates/1.64.1.0.0.6n/server.zip` na VPS (`ArcaneMPServer.exe` `1.64.1` parado, preservando `server.json` e credenciais em `server/data/`) e validar in-game: `/poly`, `F4 → Polyzone`, Voo Noclip 3D, Nodes procedurais ancorados no terreno real, banner centralizado e dropdowns escuros.
-2. Seguir para os próximos módulos de gameplay da Fase 3/4 (`viccs-classes` e `viccs-combat`).
+## Próximo Passo Operacional
+- Extrair `.agent/vps/updates/1.17.4.0.0.7c/server.zip` na VPS, aplicar `"requireWhitelistVerification": true` e `"allowAssertedDiscordInDev": false` no `server/data/viccs-characters.json` da VPS, liberar `27016/UDP` + `27017/TCP` e validar masterlist, gate de whitelist, colisão física NPCs/props, nametags sem overlap e câmera `RMB` no `/builder`, além de sincronizar `accio_settings.launcher_manifest` no Supabase com o `launcher/manifest.json` (`1.17.4`, `41` resources).

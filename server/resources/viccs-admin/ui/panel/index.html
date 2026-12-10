@@ -179,6 +179,40 @@
                             <button type="button" id="btn-open-polyzone" class="btn-primary btn-compact">Polyzone</button>
                         </div>
                     </article>
+
+                    <article class="tp-home-banner power-test-banner hidden" id="card-builder" data-cap="admin.panel">
+                        <div class="tp-home-info">
+                            <div class="tp-home-meta">
+                                <span class="state-pill active">Acesso Restrito · Senha 4 Dígitos</span>
+                            </div>
+                            <h2 class="power-title">Build Mode · Mundo, NPCs &amp; Diálogos</h2>
+                            <p class="power-desc">
+                                Decore o mundo livre estilo Sala Precisa com <code class="coord-inline">Gizmo 3D</code>, crie NPCs interativos com animações em loop e árvores de diálogo. Requer senha de 4 dígitos ou aprovação da Super Admin.
+                            </p>
+                        </div>
+                        <div class="tp-home-actions">
+                            <button type="button" id="btn-open-builder" class="btn-primary btn-compact">Build Mode</button>
+                        </div>
+                    </article>
+
+                    <article class="tp-home-banner power-test-banner builder-requests-card hidden" id="card-builder-requests-super">
+                        <div class="tp-home-info" style="width: 100%;">
+                            <div class="tp-home-meta">
+                                <span class="state-pill active">Exclusivo Super Admin</span>
+                                <span id="badge-builder-requests-count" class="state-pill">0 pendente(s)</span>
+                            </div>
+                            <div class="builder-req-header-row">
+                                <div>
+                                    <h2 class="power-title">Requerimentos de Acesso · Build Mode</h2>
+                                    <p class="power-desc">
+                                        Solicitações da equipe para liberação do Build Mode e cadastro individual de senha de 4 dígitos.
+                                    </p>
+                                </div>
+                                <button type="button" id="btn-refresh-builder-requests" class="btn-secondary btn-compact">Atualizar Lista</button>
+                            </div>
+                            <div id="builder-requests-list" class="builder-requests-list" role="list"></div>
+                        </div>
+                    </article>
                 </section>
 
                 <!-- TAB 2: TELEPORTS DE MAPAS & LOCAIS ISOLADOS -->
@@ -345,6 +379,81 @@
                 <footer class="spells-modal-footer">
                     <span class="section-meta" id="spells-modal-count">0 feitiço(s) exibido(s)</span>
                     <p id="spells-modal-feedback" class="admin-feedback hidden" aria-live="polite"></p>
+                </footer>
+            </section>
+        </div>
+
+        <!-- MODAL: SENHA DE ACESSO & SOLICITAÇÃO AO BUILD MODE -->
+        <div id="builder-gate-modal-backdrop" class="spells-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="builder-gate-title">
+            <section id="builder-gate-modal" class="frame spells-modal builder-gate-modal modal-magic-anim">
+                <header class="spells-modal-head">
+                    <div>
+                        <p class="eyebrow">Selo Ministerial · Build Mode 3D</p>
+                        <h2 id="builder-gate-title" class="title spells-modal-title">Autenticação de Acesso</h2>
+                        <p class="admin-subtitle">Recurso restrito: informe uma senha válida de 4 dígitos para editar mundo, NPCs e diálogos.</p>
+                    </div>
+                    <div class="spells-modal-head-actions">
+                        <button type="button" id="btn-close-builder-gate" class="btn-secondary btn-compact">Fechar</button>
+                    </div>
+                </header>
+
+                <div class="builder-gate-section">
+                    <label class="field-row" for="inp-builder-pin">
+                        <span>Senha de Acesso (4 dígitos numéricos)</span>
+                        <div class="builder-pin-row">
+                            <input
+                                type="password"
+                                inputmode="numeric"
+                                maxlength="4"
+                                id="inp-builder-pin"
+                                class="arcane-input builder-pin-input"
+                                placeholder="••••"
+                                autocomplete="off"
+                            />
+                            <button type="button" id="btn-builder-unlock" class="btn-primary btn-compact">Destrancar Build Mode</button>
+                        </div>
+                    </label>
+                </div>
+
+                <div id="builder-gate-divider"></div>
+
+                <div class="builder-gate-section builder-request-box">
+                    <div class="tp-home-meta">
+                        <span class="state-pill">Sem senha mestra?</span>
+                        <span id="builder-my-req-pill" class="state-pill hidden">Sem pedido</span>
+                    </div>
+                    <h3 class="power-title" style="font-size: 14px;">Solicitar Acesso &amp; Cadastrar Senha Pessoal</h3>
+                    <p class="power-desc">
+                        Se o seu cargo na equipe ainda não possui acesso liberado, explique brevemente o motivo e defina abaixo a <strong>senha de 4 dígitos</strong> que você deseja cadastrar. Seu pedido completo (Nome, ID, Personagem e senha escolhida) será enviado ao Super Admin no Painel F4.
+                    </p>
+                    <div class="builder-request-fields">
+                        <input
+                            type="password"
+                            inputmode="numeric"
+                            maxlength="4"
+                            id="inp-builder-req-pin"
+                            class="arcane-input builder-pin-input"
+                            placeholder="Senha 4 díg."
+                            aria-label="Senha de 4 dígitos desejada"
+                            autocomplete="off"
+                        />
+                        <input
+                            type="text"
+                            maxlength="180"
+                            id="inp-builder-req-reason"
+                            class="arcane-input"
+                            placeholder="Motivo / área que deseja editar (ex: decorar Sala Comunal)..."
+                            aria-label="Motivo do pedido de acesso"
+                            autocomplete="off"
+                        />
+                        <button type="button" id="btn-builder-request" class="btn-secondary btn-compact">Solicitar Acesso</button>
+                    </div>
+                    <p id="builder-my-req-detail" class="section-meta hidden"></p>
+                </div>
+
+                <footer class="spells-modal-footer">
+                    <span class="section-meta">Tentativas e aprovações registradas em auditoria</span>
+                    <p id="builder-gate-feedback" class="admin-feedback hidden" aria-live="polite"></p>
                 </footer>
             </section>
         </div>

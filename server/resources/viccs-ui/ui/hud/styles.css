@@ -16,6 +16,44 @@ body {
     visibility: hidden;
 }
 
+.hud-npc-nametags {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 1;
+}
+
+.hud-root.editor-mode .hud-npc-nametags {
+    display: none !important;
+}
+
+.hud-npc-tag {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform: translate(-50%, -100%);
+    padding: 3px 9px;
+    border-radius: 4px;
+    background: rgba(9, 14, 23, 0.84);
+    border: 1px solid rgba(212, 175, 110, 0.44);
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+    color: #f3ead8;
+    font-family: "Cinzel", "Source Sans 3", sans-serif;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    line-height: 1.25;
+    white-space: nowrap;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+
+.hud-npc-tag-title {
+    color: #d8b572;
+    font-weight: 500;
+    margin-left: 4px;
+}
+
 .hud-root.reduce-motion,
 .hud-root.reduce-motion * {
     transition: none !important;

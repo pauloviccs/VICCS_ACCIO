@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-house-theme="gryffindor">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VICCS Accio — Comércio Arcano</title>
+    <link rel="stylesheet" href="fw://resources/viccs-ui/ui/tokens.css" />
+    <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+    <main class="shop-overlay">
+        <section id="shop-shell" class="shop-shell frame" data-frame role="dialog" aria-modal="true" aria-labelledby="shop-title">
+            <header class="shop-header">
+                <div class="shop-brand">
+                    <img id="shop-crest" class="shop-crest" src="fw://resources/viccs-ui/ui/assets/hl/items/galleons.png" alt="Comércio" />
+                    <div class="shop-brand-meta">
+                        <div class="eyebrow" id="shop-npc-sub">COMERCIANTE</div>
+                        <div class="shop-title-row">
+                            <h1 id="shop-title" class="title shop-title">Loja Arcana</h1>
+                            <span id="shop-test-badge" class="badge-pill hidden">MODO TESTE</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="shop-header-right">
+                    <div id="shop-balance-pill" class="balance-pill" aria-live="polite">
+                        <img src="fw://resources/viccs-ui/ui/assets/hl/items/galleons.png" alt="" />
+                        <span>Galeões</span>
+                        <strong id="shop-balance-val">0</strong>
+                    </div>
+                    <button type="button" id="btn-shop-close" class="btn-secondary btn-close" aria-label="Fechar Loja (ESC)">
+                        Esc • Fechar
+                    </button>
+                </div>
+            </header>
+
+            <div id="shop-divider"></div>
+
+            <div id="shop-speech-bar" class="shop-speech-bar" aria-live="polite">
+                <div class="speech-avatar-glyph" aria-hidden="true">✦</div>
+                <div class="speech-copy">
+                    <strong id="shop-speech-speaker" class="speech-speaker">Comerciante diz:</strong>
+                    <p id="shop-speech-text" class="speech-text">Bem-vindo(a)! Veja o que tenho disponível hoje.</p>
+                </div>
+            </div>
+
+            <div class="shop-toolbar">
+                <div class="shop-mode-tabs" role="tablist" aria-label="Modo de Negociação">
+                    <button type="button" id="tab-buy" class="mode-tab is-active" data-mode="buy">Comprar da Loja</button>
+                    <button type="button" id="tab-sell" class="mode-tab" data-mode="sell">Vender para o NPC</button>
+                    <button type="button" id="tab-all" class="mode-tab" data-mode="all">Todos os Itens</button>
+                </div>
+                <div class="shop-filters">
+                    <input type="text" id="inp-shop-search" class="shop-search" placeholder="Buscar item..." />
+                    <select id="sel-shop-category" class="shop-select" aria-label="Filtrar Categoria">
+                        <option value="all">Todas as categorias</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="shop-workspace">
+                <section id="shop-catalog-list" class="shop-catalog-grid" aria-label="Ofertas disponíveis"></section>
+
+                <aside id="shop-inspector" class="shop-inspector frame" data-frame aria-label="Detalhes da Transação">
+                    <div id="shop-inspector-empty" class="inspector-empty">
+                        <div class="eyebrow">SELECIONE UM ITEM</div>
+                        <p>Escolha qualquer item à esquerda para visualizar preço, estoque, posse na mochila e concluir a troca com Galeões.</p>
+                    </div>
+
+                    <div id="shop-inspector-body" class="inspector-body hidden">
+                        <div class="insp-hero">
+                            <div class="insp-icon-wrap">
+                                <img id="insp-icon" src="fw://resources/viccs-ui/ui/assets/hl/items/item-generic.png" alt="" />
+                            </div>
+                            <div class="insp-hero-text">
+                                <span id="insp-category" class="eyebrow">CATEGORIA</span>
+                                <h2 id="insp-name" class="title insp-name">Item</h2>
+                            </div>
+                        </div>
+
+                        <p id="insp-desc" class="insp-desc"></p>
+
+                        <div class="insp-metrics">
+                            <div class="insp-metric">
+                                <span>Estoque</span>
+                                <strong id="insp-stock">Ilimitado</strong>
+                            </div>
+                            <div class="insp-metric">
+                                <span>Na Mochila</span>
+                                <strong id="insp-owned">0</strong>
+                            </div>
+                            <div class="insp-metric">
+                                <span>Preço Compra</span>
+                                <strong id="insp-buy-price">—</strong>
+                            </div>
+                            <div class="insp-metric">
+                                <span>NPC Paga</span>
+                                <strong id="insp-sell-price">—</strong>
+                            </div>
+                        </div>
+
+                        <div class="qty-box">
+                            <span class="eyebrow">QUANTIDADE</span>
+                            <div class="qty-controls">
+                                <button type="button" id="btn-qty-dec" class="btn-secondary btn-qty">−</button>
+                                <input type="number" id="inp-trade-qty" class="qty-input" min="1" max="999" value="1" />
+                                <button type="button" id="btn-qty-inc" class="btn-secondary btn-qty">+</button>
+                                <button type="button" id="btn-qty-max" class="btn-secondary btn-qty-max">Máx</button>
+                            </div>
+                        </div>
+
+                        <div class="trade-actions">
+                            <button type="button" id="btn-trade-buy" class="btn-primary trade-btn">
+                                Comprar • 0 Galeões
+                            </button>
+                            <button type="button" id="btn-trade-sell" class="btn-secondary trade-btn">
+                                Vender • 0 Galeões
+                            </button>
+                        </div>
+                    </div>
+                </aside>
+            </div>
+        </section>
+    </main>
+
+    <script src="fw://resources/viccs-ui/ui/ornaments.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
+

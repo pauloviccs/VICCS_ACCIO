@@ -108,7 +108,9 @@ function keyDown(key) {
 function applyProtectionState() {
     const protectedNow = Boolean(godActive || noclipActive || landingTimer !== null);
     try {
-        LocalPlayer?.stateInfo?.setInvulnerableToDamage?.(protectedNow);
+        const si = LocalPlayer?.stateInfo;
+        si?.setInvulnerableToDamage?.(protectedNow);
+        si?.setGodMode?.(protectedNow);
     } catch (_) {}
 }
 
@@ -180,11 +182,15 @@ function setLocallyHidden(hidden) {
 }
 
 function stopLandingProtection() {
+    const hadLanding = landingTimer !== null;
     if (landingTimer) {
         clearInterval(landingTimer);
         landingTimer = null;
     }
     applyProtectionState();
+    if (hadLanding && !noclipActive) {
+        try { Events.emitServer('viccs:core:noclipLanded', '{}'); } catch (_) {}
+    }
 }
 
 function watchForLanding() {
@@ -286,6 +292,7 @@ function noclipTick() {
         }
 
         applyProtectionState();
+        LocalPlayer?.resetFall?.();
         LocalPlayer?.clearVelocity?.();
         LocalPlayer?.setPosition?.(noclipPos.x, noclipPos.y, noclipPos.z);
     } catch (error) {
@@ -310,7 +317,7 @@ function enableNoClip(cmd) {
         boost: Math.max(1, Number(cmd.boost) || 3),
         slow: Math.max(0.05, Math.min(1, Number(cmd.slow) || 0.25)),
         tickMs: Math.max(5, Math.trunc(Number(cmd.tickMs) || 11)),
-        hideLocal: cmd.hideLocal === true,
+        hideLocal: cmd.hideLocal !== false,
         movement: { ...DEFAULT_MOVEMENT, ...(cmd.movement || {}) },
     };
     noclipPos = { x: current.x, y: current.y, z: current.z };
@@ -513,6 +520,7 @@ function openPanel(data) {
     }
     if (!panelOpen) {
         panelLease = Hmp.input.controls.acquire(LEASE_OWNER);
+        try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-admin:panel', open: true })); } catch (_) {}
         Web.showView(panelView);
         Web.focusView(panelView);
         panelOpen = true;
@@ -533,6 +541,7 @@ function closePanel(notifyServer = false) {
         panelOpen = false;
         panelLease?.release();
         panelLease = null;
+        try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-admin:panel', open: false })); } catch (_) {}
         if (notifyServer) {
             Events.emitServer('viccs:admin:closed', '{}');
         }
@@ -625,6 +634,18 @@ Events.on('viccs:admin:playerSpells', (raw) => {
     }
 });
 
+Events.on('viccs:admin:builderRequests', (raw) => {
+    if (panelOpen && panelView >= 0 && panelReady) {
+        Web.emit(panelView, 'viccs:admin:builderRequests', parseJsonSafe(raw, {}));
+    }
+});
+
+Events.on('viccs:admin:myBuilderRequest', (raw) => {
+    if (panelOpen && panelView >= 0 && panelReady) {
+        Web.emit(panelView, 'viccs:admin:myBuilderRequest', parseJsonSafe(raw, {}));
+    }
+});
+
 Events.on('viccs:admin:feedback', (raw) => {
     const data = parseJsonSafe(raw, {});
     if (panelOpen && panelView >= 0 && panelReady) {
@@ -673,6 +694,11 @@ Events.on('viccs:theme:changed', (raw) => {
 });
 
 Events.on('worldReady', () => {
+    if (noclipActive) {
+        disableNoClip();
+    } else {
+        setLocallyHidden(false);
+    }
     closePanel(false);
     ensurePanelView();
     ensureWallView();

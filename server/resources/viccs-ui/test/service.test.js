@@ -782,12 +782,16 @@ test('ViccsAvatarHole honors string hold="none" from ArcaneMP AvatarPreviewState
     ctrl.hide();
 });
 
-test('Book header CSS stacks nav cleanly across full width so no tab clips', () => {
+test('Book header CSS uses compact expandable menu trigger & adaptive drawer grid without asymmetric bottom tab rows', () => {
     const fs = require('node:fs');
     const path = require('node:path');
     const css = fs.readFileSync(path.join(__dirname, '../ui/book/styles.css'), 'utf8');
-    assert.match(css, /\.book-header\s*\{[^}]*grid-template-areas:\s*"brand actions"\s*"nav nav"/s);
-    assert.match(css, /\.book-nav\s*\{[^}]*flex-wrap:\s*wrap/s);
+    const html = fs.readFileSync(path.join(__dirname, '../ui/book/index.html'), 'utf8');
+    assert.match(html, /id="btn-book-menu-toggle"/);
+    assert.match(html, /id="book-menu-drawer"/);
+    assert.match(css, /\.book-header\s*\{[^}]*grid-template-areas:\s*"brand menu actions"/s);
+    assert.match(css, /\.book-menu-drawer\s*\{/s);
+    assert.match(css, /\.book-nav\s*\{[^}]*display:\s*grid/s);
     assert.match(css, /\.book-main\s*\{[^}]*overflow:\s*hidden/s);
     assert.match(css, /\.book-main-scroll\s*\{[^}]*overflow-y:\s*auto/s);
 });
@@ -3719,6 +3723,249 @@ test('1.64.1.0.0.6h Seating places beds on top of mattress, fallback chairs at f
     fireServerEv('resourceStop', 'viccs-ui');
     for (const i of activeIntervals) clearInterval(i);
     for (const t of activeTimeouts) clearTimeout(t);
+});
+
+test('1.17.4.0.0.7d Pressing ESC while native World Map (M) is open closes the map without opening Book', () => {
+    const fs = require('node:fs');
+    const vm = require('node:vm');
+    const path = require('node:path');
+
+    const registeredShortcuts = [];
+    const clientEvents = new Map();
+    const emittedServerEvents = [];
+    const openMapCalls = [];
+    const closeMapCalls = [];
+    const intervals = [];
+    let nextTimerId = 1;
+    let fakeNow = 100000;
+    let mapStateObj = { mapActive: false, uiShown: false, inMenuTransition: false, fieldGuideTransition: false, possessedIsMapPawn: false };
+    let pagesStateObj = { open: false, uiShown: false, inMenuTransition: false, fieldGuideTransition: false, activeMenu: '', tabIndex: null, hidden: ['map'] };
+
+    class FakeDate {
+        static now() { return fakeNow; }
+    }
+
+    const sandbox = {
+        console,
+        Date: FakeDate,
+        Math,
+        JSON,
+        setTimeout: (fn) => { fn(); return 1; },
+        clearTimeout: () => {},
+        setInterval: (fn, ms) => {
+            const id = nextTimerId++;
+            intervals.push({ id, fn, ms });
+            return id;
+        },
+        clearInterval: (id) => {
+            const idx = intervals.findIndex((i) => i.id === id);
+            if (idx >= 0) intervals.splice(idx, 1);
+        },
+        Imports: {
+            get: (name) => {
+                if (name === 'hmp-interact') return { setStandalonePrompt: () => {} };
+                return {
+                    input: {
+                        shortcuts: {
+                            register: (spec) => {
+                                registeredShortcuts.push(spec);
+                                return () => {};
+                            },
+                        },
+                        controls: { held: () => false, acquire: () => ({ release: () => {} }) },
+                    },
+                    ui: { notify: () => {} },
+                };
+            },
+        },
+        Events: {
+            on: (ev, fn) => clientEvents.set(ev, fn),
+            emit: () => {},
+            emitServer: (ev, raw) => emittedServerEvents.push({ ev, raw }),
+        },
+        Web: {
+            createView: () => 22,
+            on: (_id, ev, fn) => { if (ev === 'ready') fn(); },
+            emit: () => {},
+            showView: () => {},
+            hideView: () => {},
+            focusView: () => {},
+            destroyView: () => {},
+        },
+        Game: {
+            setPauseMenuEnabled: () => {},
+            setMenuPageEnabled: () => {},
+            setKeySwallowed: () => {},
+            _menuPagesState: () => pagesStateObj,
+            _mapState: () => mapStateObj,
+            _menuTabToggle: () => {},
+            _openMap: () => {
+                openMapCalls.push(true);
+                pagesStateObj = { ...pagesStateObj, open: true, uiShown: true, activeMenu: 'FieldGuide' };
+                mapStateObj = { ...mapStateObj, mapActive: true, possessedIsMapPawn: true };
+            },
+            _closeMap: () => {
+                closeMapCalls.push(true);
+                pagesStateObj = { ...pagesStateObj, open: false, uiShown: false, activeMenu: '' };
+                mapStateObj = { ...mapStateObj, mapActive: false, possessedIsMapPawn: false };
+            },
+            areControlsLocked: () => false,
+        },
+        Hud: { groups: () => ['minimap', 'status'], hideGroup: () => {}, showGroup: () => {} },
+        Camera: { capture: () => ({ position: { x: 0, y: 0, z: 0 }, rotation: { pitch: 0, yaw: 0 } }) },
+        LocalPlayer: { getPosition: () => ({ x: 0, y: 0, z: 0 }) },
+        World: { lineTrace: () => null },
+    };
+
+    const uiCode = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+    vm.runInNewContext(uiCode, sandbox, { filename: 'viccs-ui/client/main.js' });
+    clientEvents.get('worldReady')?.();
+    clientEvents.get('viccs:ui:hud:meta')?.(JSON.stringify({ hasCharacter: true, name: 'Teste', house: 'gryffindor' }));
+
+    const escCloseMap = registeredShortcuts.find((s) => s.id === 'native-world-map-close-esc');
+    const escOpenBook = registeredShortcuts.find((s) => s.id === 'player-book-open');
+    const mapBinding = registeredShortcuts.find((s) => s.id === 'native-world-map-open');
+    assert.ok(escCloseMap, 'native-world-map-close-esc shortcut must be registered');
+    assert.ok(escCloseMap.priority > escOpenBook.priority, 'ESC close map must have higher priority than ESC open book');
+
+    // Open native map with M
+    mapBinding.handler('m', 'down');
+    assert.equal(openMapCalls.length, 1);
+    assert.equal(escCloseMap.when(), true);
+    assert.equal(escOpenBook.when(), false);
+
+    // Press ESC -> closes map instead of toggling Book
+    escCloseMap.handler('escape', 'down');
+    assert.equal(closeMapCalls.length, 1);
+    assert.equal(emittedServerEvents.some((e) => e.ev === 'viccs:ui:book:toggle'), false);
+    assert.equal(escOpenBook.when(), false, 'Book remains blocked during close grace window');
+
+    // After grace window passes, ESC resumes opening the Book
+    fakeNow += 1200;
+    assert.equal(escOpenBook.when(), true);
+    escOpenBook.handler('escape', 'down');
+    assert.equal(emittedServerEvents.some((e) => e.ev === 'viccs:ui:book:toggle'), true);
+});
+
+test('1.17.4.0.0.7d Book expandable menu drawer toggles, switches pages cleanly, and closes on selection or Escape', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+
+    const elements = new Map();
+    const makeClassList = () => {
+        const set = new Set();
+        return {
+            add: (...cls) => cls.forEach((c) => set.add(c)),
+            remove: (...cls) => cls.forEach((c) => set.delete(c)),
+            toggle: (c, force) => {
+                if (force === undefined) {
+                    if (set.has(c)) set.delete(c); else set.add(c);
+                } else if (force) set.add(c); else set.delete(c);
+            },
+            contains: (c) => set.has(c),
+        };
+    };
+    const makeEl = (tag, id = '') => {
+        const el = {
+            id,
+            tagName: tag.toUpperCase(),
+            children: [],
+            listeners: {},
+            attrs: {},
+            style: { setProperty: () => {} },
+            classList: makeClassList(),
+            textContent: '',
+            setAttribute(k, v) { this.attrs[k] = String(v); },
+            getAttribute(k) { return this.attrs[k]; },
+            addEventListener(ev, fn) { this.listeners[ev] = fn; },
+            removeEventListener: () => {},
+            append(...args) { this.children.push(...args); },
+            appendChild(a) { this.children.push(a); },
+            replaceChildren(...args) { this.children = [...args]; },
+            querySelector: () => null,
+            closest: () => null,
+        };
+        if (id) elements.set(id, el);
+        return el;
+    };
+    const bookIds = [
+        'book-overlay', 'house-crest', 'char-name', 'char-subtitle', 'book-nav',
+        'btn-book-menu-toggle', 'btn-book-prev', 'btn-book-next', 'book-menu-current-label',
+        'book-menu-current-badge', 'book-menu-count', 'book-menu-drawer', 'book-menu-backdrop',
+        'page-eyebrow', 'page-title', 'page-badge', 'page-status', 'page-missing',
+        'hub-grid-view', 'diamond-grid', 'detail-page-view', 'page-clauses',
+        'page-stats', 'page-hud-layouts', 'page-standings', 'page-tags',
+        'page-actions', 'book-feedback', 'summary-house-badge', 'summary-status-pill',
+        'summary-kv-grid', 'book-avatar-host', 'btn-book-close', 'btn-quick-inventory',
+        'btn-quick-sheet', 'btn-quick-emotes',
+    ];
+    for (const id of bookIds) makeEl('div', id);
+    elements.get('book-menu-drawer').classList.add('hidden');
+    elements.get('book-menu-backdrop').classList.add('hidden');
+
+    const windowListeners = new Map();
+    const called = [];
+    const sandbox = {
+        console,
+        Math,
+        JSON,
+        setTimeout,
+        clearTimeout,
+        document: {
+            documentElement: makeEl('html'),
+            activeElement: null,
+            getElementById: (id) => elements.get(id) || makeEl('div', id),
+            querySelectorAll: () => [],
+            createElement: (tag) => makeEl(tag),
+            createElementNS: (_ns, tag) => makeEl(tag),
+        },
+        callEvent: (ev, raw) => called.push({ ev, raw }),
+    };
+    sandbox.window = {
+        ...sandbox,
+        addEventListener: (ev, fn) => windowListeners.set(ev, fn),
+    };
+    sandbox.self = sandbox.window;
+
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/ornaments.js'), 'utf8'), sandbox, { filename: 'ornaments.js' });
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/avatar-hole.js'), 'utf8'), sandbox, { filename: 'avatar-hole.js' });
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/book/app.js'), 'utf8'), sandbox, { filename: 'book/app.js' });
+
+    windowListeners.get('viccs:ui:book:open')({
+        detail: {
+            house: 'slytherin',
+            character: { name: 'Teste E', houseLabel: 'Sonserina', academicYearLabel: '1º Ano' },
+            onboarding: { hasCharacter: true, hasCompletedSorting: true },
+            pages: [
+                { id: 'character', title: 'Personagem', statusText: 'Resumo', stats: [] },
+                { id: 'admin', title: 'Painel da Equipe', badge: 'Super Admin', statusText: 'Ferramentas Staff', stats: [] },
+                { id: 'system', title: 'Sistema', statusText: 'Diagnóstico', stats: [] },
+            ],
+        },
+    });
+
+    assert.equal(elements.get('book-menu-count').textContent, '4 páginas');
+    assert.equal(elements.get('book-menu-current-label').textContent, 'Índice');
+    assert.equal(elements.get('book-menu-drawer').classList.contains('hidden'), true);
+
+    // Clicking toggle button expands the drawer
+    elements.get('btn-book-menu-toggle').listeners.click();
+    assert.equal(elements.get('book-menu-drawer').classList.contains('hidden'), false);
+    assert.equal(elements.get('btn-book-menu-toggle').getAttribute('aria-expanded'), 'true');
+
+    // Escape closes the drawer first instead of closing the whole Book
+    windowListeners.get('keydown')({ key: 'Escape', preventDefault: () => {} });
+    assert.equal(elements.get('book-menu-drawer').classList.contains('hidden'), true);
+    assert.equal(elements.get('book-overlay').classList.contains('hidden'), false);
+
+    // Selecting a page inside the drawer updates label and collapses drawer
+    elements.get('btn-book-menu-toggle').listeners.click();
+    const adminBtn = elements.get('book-nav').children.find((b) => b.getAttribute('data-page-id') === 'admin');
+    assert.ok(adminBtn);
+    adminBtn.listeners.click();
+    assert.equal(elements.get('book-menu-drawer').classList.contains('hidden'), true);
+    assert.equal(elements.get('book-menu-current-label').textContent, 'Equipe');
 });
 
 

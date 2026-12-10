@@ -327,7 +327,7 @@ function createDatabase({ mysql, logger }) {
                     c.deleted_at AS hmp_deleted_at,
                     COALESCE(p.deleted_application_id, p.supabase_application_id) AS application_id
              FROM hmp_characters c
-             LEFT JOIN viccs_character_profiles p ON p.character_id = c.id
+             INNER JOIN viccs_character_profiles p ON p.character_id = c.id
              WHERE c.status = 'deleted'
                AND (
                    p.deleted_at IS NULL

@@ -138,6 +138,13 @@ function main() {
     : ['1520949'];
 
   const resources = listResources();
+  const runtimeVersion = String(example?.clientRuntime?.arcanempVersion || '').trim();
+  const runtimeZipName = path.basename(String(example?.clientRuntime?.archiveUrl || `arcanemp-client-${runtimeVersion}.zip`));
+  const localRuntimeZip = path.join(LAUNCHER_DIR, 'dist-assets', 'client', runtimeZipName);
+  const archiveSha256 = fs.existsSync(localRuntimeZip)
+    ? sha256File(localRuntimeZip)
+    : String(example?.clientRuntime?.archiveSha256 || '');
+
   const manifest = {
     ...example,
     generatedAt: new Date().toISOString(),
@@ -148,6 +155,7 @@ function main() {
     },
     clientRuntime: {
       ...example.clientRuntime,
+      archiveSha256,
       requiredFiles: inspectClientFiles(),
     },
     curseforgeMods: inspectCurseforgeMods(modIds),

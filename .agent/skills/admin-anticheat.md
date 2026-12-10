@@ -80,48 +80,30 @@ logging, e proteção anti-cheat do servidor.
 }
 ```
 
-## Comandos Admin
+## Comandos Admin (Padrão `Hmp.command.createRouter`)
 
 ```javascript
-// Registrar comandos de admin com validação de capabilities
+// Registrar comandos usando o roteador real de hmp-lib + auditoria viccs-core
+const Hmp = Imports.get('hmp-lib');
+const ViccsCore = Imports.get('viccs-core');
+
 function registerCommands() {
-    // /kick <player> [reason]
-    registerCommand('kick', 'kick', async (admin, targetName, ...reason) => {
-        const target = findPlayer(targetName);
-        if (!target) return notify(admin, 'error', 'Jogador não encontrado');
-        
-        await kickPlayer(target, reason.join(' ') || 'Sem motivo especificado');
-        auditLog('kick', admin, target, reason.join(' '));
+    const router = Hmp.command.createRouter({
+        prefix: '/',
+        logger,
+        onError: (player, err) => notify(player, 'error', err?.message || 'Erro no comando'),
     });
 
-    // /ban <player> <duration> [reason]
-    registerCommand('ban', 'tempban', async (admin, targetName, duration, ...reason) => {
-        const target = findPlayer(targetName);
-        if (!target) return notify(admin, 'error', 'Jogador não encontrado');
-        
-        await banPlayer(target, parseDuration(duration), reason.join(' '));
-        auditLog('ban', admin, target, `${duration}: ${reason.join(' ')}`);
-    });
-
-    // /tp <player> ou /tp <x> <y> <z>
-    registerCommand('tp', 'teleport', async (admin, ...args) => {
+    router.register('tp', async (admin, ...args) => {
+        if (!hasCapability(admin, 'teleport')) return notify(admin, 'error', 'Sem permissão');
         if (args.length === 1) {
-            const target = findPlayer(args[0]);
-            admin.setPosition(target.position);
+            const target = Hmp.player.find(args[0], PlayerManager.getAll());
+            if (!target?.position) return notify(admin, 'error', 'Jogador não encontrado');
+            admin.setPosition(target.position.x, target.position.y, target.position.z);
         } else if (args.length === 3) {
-            admin.setPosition({ x: +args[0], y: +args[1], z: +args[2] });
+            admin.setPosition(Number(args[0]), Number(args[1]), Number(args[2]));
         }
-        auditLog('teleport', admin, null, args.join(' '));
-    });
-}
-
-function registerCommand(name, capability, handler) {
-    Commands.register(`/${name}`, async (player, ...args) => {
-        if (!hasCapability(player, capability)) {
-            notify(player, 'error', 'Sem permissão');
-            return;
-        }
-        await handler(player, ...args);
+        await ViccsCore?.audit?.record?.({ resource: 'viccs-admin', action: 'tp', actorName: admin.nickname, reason: args.join(' ') });
     });
 }
 ```
@@ -183,8 +165,9 @@ function validateMovement(player, newPosition) {
 5. **Bans persistem** no banco de dados — sobrevivem a restarts
 6. **Staff NUNCA** vê dados sensíveis (IPs, senhas) — apenas IDs de conta
 
-## Notas do Runtime ArcaneMP (`v1.16.0 – v1.16.2`)
+## Notas do Runtime ArcaneMP (`v1.16.0 – v1.17.2 / FW 44.3.0`)
 
-- **Moderação & `roles` Nativos (`v1.16.0+`):** o runtime passou a expor primitivas nativas de moderação (bans, kicks com motivo, freezes, registro de ações da equipe) e `roles` com hierarquias/poderes, além de bloqueio de conjuração, mira e teclas nativas.
-- **Diagnóstico & Logs (`v1.16.2`):** logs de cliente/servidor ficaram mais enxutos (checagens de inventário e alvo de feitiço só logam quando falham) e crash reports passaram a incluir uso de memória e dump de GPU/VRAM. Evitar métodos debug `_*` (`Blips._setHud`, `World._*`, etc.) em produção.
+- **Moderação & `roles` Nativos (`v1.16.0+`):** primitivas nativas de moderação (bans, kicks com motivo, freezes, auditoria) e `roles` hierárquicos, além de bloqueio de conjuração, mira e teclas (`Game.setKeySwallowed`).
+- **Stealth Noclip Seguro (`viccs-core.noclip`):** todo modo Noclip (`viccs-admin`, `viccs-zones`, `viccs-builder`) deve ocultar o avatar localmente (`LocalPlayer.setVisibility(false)` + `setCollision(false)`) e sincronizar no servidor via `viccsCore.noclip.enter/exit`, que captura e restaura aparência/roupas originais pós-voo (`player.getLook()`/`gear`). No cliente, **nunca** bloquear teclas de voo usando `Chat.isUIVisible()` (sempre `true` no HUD).
+- **Diagnóstico & MenuGate (`v1.16.2 – v1.17.2`):** crash reports incluem GPU/VRAM; `MenuGatePages` controla acesso às páginas nativas do Guia de Campo; nunca chamar métodos debug `_*` (`Blips._setHud`, `World._*`) em produção.
 

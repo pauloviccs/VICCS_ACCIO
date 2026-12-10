@@ -1,4 +1,4 @@
-# Skill: Avatar 3D Vivo, Câmera Cinematográfica & Substituição de UIs (ArcaneMP `1.16.2`)
+# Skill: Avatar 3D Vivo, Câmera Cinematográfica & Substituição de UIs (ArcaneMP `1.17.2`)
 
 > **Fontes Oficiais:** `https://docs.arcane.mp/guides/user-interface/avatar-preview/`, `/web-views/`, `/hud-and-nametags/`, `/keys-and-menus/`, `/camera-and-sound/camera/`, `/players/appearance/` e `.agent/context/arcanemp-scripting-foundations.md`.
 
@@ -144,5 +144,5 @@ window.addEventListener('resize', () => reportHole(false));
 2. Nenhum `#hole` do `AvatarPreview` está sendo animado com `transform` enquanto `visible: true`?
 3. Todo recurso vivo (`AvatarPreview`, `CreatorPreview`, `Camera`, `Hud.hideGroup`, `Hmp.input.controls`) é liberado em `close`, `cancel`, `playerDisconnect` e `resourceStop`?
 4. Toda ação de equipar, consumir, mover item, alterar estilo de varinha ou confirmar aparência é validada no servidor (`Server-Authoritative`)?
-5. **Novas primitivas de Câmera & Áudio (`1.16.0+`):** utilizar `Camera.worldToScreen` / `Camera.screenToRay` para projeções/raycasts diegéticos (ex.: Wall Lines / Olho Mágico), `Audio.setMutedEvents` para silenciar sons nativos em cenas imersivas, e nunca invocar métodos de depuração com prefixo `_` (ex.: `Portrait._*`).
+5. **Primitivas de Câmera, Áudio & MenuGate (`1.16.0 – 1.17.2 / FW 44.3.0`):** utilizar `Camera.worldToScreen` / `Camera.screenToRay` para projeções/raycasts diegéticos (sempre combinando `World.lineTrace` com ray-capsule para NPCs), `Web.showView(id)` sempre **antes** de `Web.focusView(id, false)`, `Audio.setMutedEvents` para silenciar sons nativos em cenas imersivas, respeitar `MenuGatePages` em `Game.setPauseMenuEnabled`, e nunca invocar métodos `_*` (`Portrait._*`).
 

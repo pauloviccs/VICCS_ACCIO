@@ -1,0 +1,30 @@
+{
+  "$schema": "viccs-config",
+  "$resource": "viccs-builder",
+  "$version": "1.0.0",
+  "$description": "Override local do viccs-builder (copie para viccs-builder.json).",
+  "featureToggles": {
+    "enabled": true,
+    "debugMode": false,
+    "enableProps": true,
+    "enableNpcs": true,
+    "enableDialogues": true,
+    "enableCommands": true
+  },
+  "limits": {
+    "maxPropsTotal": 5000,
+    "maxPropsPerCell": 400,
+    "maxNpcsTotal": 200,
+    "maxActiveEntities": 800,
+    "minScale": 0.1,
+    "maxScale": 10.0,
+    "maxEditDistanceCm": 35000
+  },
+  "rewards": {
+    "maxGalleonsPerOption": 50,
+    "maxItemsPerOption": 5,
+    "maxHousePointsPerOption": 10,
+    "allowedItemIds": []
+  }
+}
+

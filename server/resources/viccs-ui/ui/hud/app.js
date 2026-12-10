@@ -57,6 +57,7 @@ const questTitleEl = document.getElementById('hud-quest-title');
 const questObjEl = document.getElementById('hud-quest-obj');
 const questStepsEl = document.getElementById('hud-quest-steps');
 const questActionHintEl = document.getElementById('hud-quest-action-hint');
+const npcNametagsEl = document.getElementById('hud-npc-nametags');
 
 const minimapFrameEl = document.getElementById('hud-minimap');
 const minimapImgEl = document.getElementById('hud-minimap-img');
@@ -224,7 +225,7 @@ function clampByte(n) {
 
 function renderIllustratedMinimap(probeImg, canvas) {
     if (!canvas || !probeImg || typeof canvas.getContext !== 'function') return false;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx || typeof ctx.drawImage !== 'function' || typeof ctx.getImageData !== 'function') return false;
     const w = Number(canvas.width) || 144;
     const h = Number(canvas.height) || 144;
@@ -1096,6 +1097,9 @@ function renderHud(data = {}) {
     }
 
     renderVoiceHud(data.voice || null);
+    if (Array.isArray(data.npcTags)) {
+        renderNpcNametags(data.npcTags);
+    }
 
     if (seatingPillEl) {
         if (data.seating?.active) {
@@ -1152,8 +1156,38 @@ function renderVoiceHud(voice) {
     if (voiceTierKeyEl && voice.cycleTierKey) voiceTierKeyEl.textContent = String(voice.cycleTierKey).toUpperCase();
 }
 
+function renderNpcNametags(items) {
+    if (!npcNametagsEl) return;
+    if (editorOpen || !Array.isArray(items) || items.length === 0) {
+        if (npcNametagsEl.childElementCount > 0) npcNametagsEl.innerHTML = '';
+        return;
+    }
+    const frag = document.createDocumentFragment();
+    for (const item of items) {
+        if (!item || !item.name) continue;
+        const el = document.createElement('div');
+        el.className = 'hud-npc-tag';
+        el.style.left = `${(Number(item.x) * 100).toFixed(3)}%`;
+        el.style.top = `${(Number(item.y) * 100).toFixed(3)}%`;
+        el.style.opacity = String(Number.isFinite(Number(item.alpha)) ? Number(item.alpha) : 0.95);
+        const nameSpan = document.createElement('span');
+        nameSpan.textContent = String(item.name);
+        el.appendChild(nameSpan);
+        if (item.title) {
+            const titleSpan = document.createElement('span');
+            titleSpan.className = 'hud-npc-tag-title';
+            titleSpan.textContent = `(${item.title})`;
+            el.appendChild(titleSpan);
+        }
+        frag.appendChild(el);
+    }
+    npcNametagsEl.replaceChildren(frag);
+}
+
 window.addEventListener('viccs:ui:hud:update', (ev) => renderHud(ev.detail || {}));
+window.addEventListener('viccs:ui:hud:npcTags', (ev) => renderNpcNametags(ev.detail?.items || []));
 window.addEventListener('viccs:ui:hud:hide', () => {
+    renderNpcNametags([]);
     if (!editorOpen) rootEl.classList.add('hidden');
 });
 window.addEventListener('viccs:ui:hud:layout', (ev) => {

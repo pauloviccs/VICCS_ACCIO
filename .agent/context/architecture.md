@@ -32,18 +32,21 @@ O VICCS Accio é um servidor de Roleplay MMO-RPG ambientado no universo de Hogwa
 ## Modelo de Execução (Runtime)
 
 ### Server Runtime (Node.js)
+
 - **Autoridade absoluta** sobre o estado do jogo
 - Valida TODAS as ações dos jogadores antes de aplicar
 - Gerencia: Players, NPCs, Beasts, World Objects, Zones, StateBags
 - Acesso a banco de dados, lógica de negócio, anti-cheat
 
 ### Client Runtime (V8 Sandboxed)
+
 - Executa em contexto V8 isolado no cliente
 - Gerencia: Apresentação local, câmera, inputs, HUD, animações locais
 - **NÃO tem acesso** ao banco de dados ou lógica privilegiada
 - Comunica-se com o servidor APENAS via Event Bus
 
 ### CEF UI Panels (Chromium Embedded Framework)
+
 - Interface web renderizada sobre o jogo
 - HTML/CSS/JS padrão para menus, inventários, diálogos, HUD
 - Declarados na seção `files` do `package.json` do resource
@@ -61,6 +64,7 @@ Client (V8)  ◄──Events.emit("actionResult", result)───────�
 ```
 
 ### StateBags (Estado Replicado)
+
 - Key-value stores anexados a entidades (Player, WorldObject, etc.)
 - Sincronizam automaticamente via rede para clientes relevantes
 - **EFÊMEROS** — para estado de sessão (UI toggles, visual states, buffs temporários)
@@ -74,15 +78,17 @@ Cada funcionalidade é um **Resource** independente, dividido em duas camadas co
 server/resources/
 ├── hmp-* (30 módulos)    # HMP Foundations v0.12.0 (base física, inventário, casas, bancos, lojas, feitiços, duelos, etc.)
 │                         # Visual unificado com viccs-ui + localização PT-BR + sync de [data-house-theme]
-├── viccs-core/           # [ATIVO] Identidade, EraGate, auditoria, safeImport, ticketBridge e Ponte Universal HMP <-> VICCS
-├── viccs-ui/             # [ATIVO] Design system CEF, ícones HL, HUD customizável (5 slots DB), Olho Mágico (Alt hold), Livro (Esc), Mapa (M), Inventário 3D e Toggle F10
-├── viccs-characters/     # [ATIVO] Perfis, 11 varinhas, Vestes configuráveis sem presets, ponte Supabase ↔ MariaDB, webhooks, /fichastatus e Ficha 3D
+├── viccs-core/           # [ATIVO] Identidade, EraGate, roleBridge, auditoria, safeImport, ticketBridge e Ponte Universal HMP <-> VICCS
+├── viccs-ui/             # [ATIVO] Design system CEF, ícones HL, HUD 60fps + Voice Chat (F3/V/F8), minimapa ilustrado, Olho Mágico (Alt + Sentar/Deitar), Livro (Esc), Logout, Mapa (M) e F10 Staff
+├── viccs-characters/     # [ATIVO] Perfis (v6), 11 varinhas (v7), Vestes configuráveis sem presets, persistência 6 slots, ponte Supabase ↔ MariaDB, webhooks, /fichastatus e Ficha 3D
 ├── viccs-sorting/        # [ATIVO] Cerimônia do Chapéu Seletor (12 dilemas, Hatstall < 1.6, sessão DB e hmp-houses)
-├── viccs-admin/          # [ATIVO] Painel Admin & Moderação (God Powers, NoClip, Wall Lines, Coords + Copiar Todas, Teleportes 56 locais, Inspec, Revive)
+├── viccs-admin/          # [ATIVO] Painel Admin & Moderação F4 (Cargos, Feitiços, Gate Build Mode, Polyzone, F10, God Powers, NoClip 3D, Wall Lines, Coords, Teleportes 56 locais, Inspec, Revive)
 ├── viccs-economy/        # [ATIVO] Política econômica centralizada (viccs-economy.json) e sincronização Gringotts <-> Lojas
-├── viccs-needs/          # [ATIVO] Fome, sede, energia e bem-estar persistidos (viccs_character_needs)
-├── viccs-quests/         # [ATIVO] Jornada Inicial Beco Diagonal → Olivaras (cutscene fixa) → Gringotts → Hogsmeade + Banner Épico, Recompensas, VFX & SFX
-├── viccs-spells/         # [ATIVO] Magias, barra rápida 5 slots (K) e persistência (viccs_character_spells)
+├── viccs-needs/          # [ATIVO] Fome, sede, mana (tryDrainMana + pausa regen) e decaimento persistidos (viccs_character_needs)
+├── viccs-quests/         # [ATIVO] Jornada Inicial Beco Diagonal → Olivaras (ui/wand + cutscene 2 estágios) → Gringotts → Hogsmeade + Banner Épico, Recompensas, VFX & SFX
+├── viccs-spells/         # [ATIVO] Catálogo 39 feitiços, Grimório + barra 5 slots (K), falha sem mana (fizzle) e persistência (viccs_character_spells)
+├── viccs-zones/          # [ATIVO] PolyZone Studio (/poly, /polynodes), zonas espaciais, Voo Noclip 3D, Nodes procedurais e Banner cinematográfico
+├── viccs-builder/        # [ATIVO] Build Mode 3D (/builder), 412 props HL + Gizmo 3D, NPC Studio animado e Árvores de Diálogo server-authoritative com streaming espacial
 ├── viccs-inventory/      # [FASE 3+] Inventário expandido (base atual em hmp-inventory + bridge viccs-ui)
 ├── viccs-classes/        # [FASE 3+] Aulas e progressão acadêmica
 ├── viccs-combat/         # [FASE 3] PvP e PvE expandido
@@ -103,4 +109,3 @@ server/resources/
 4. **Server-Authoritative**: Servidor SEMPRE valida — cliente NUNCA tem autoridade
 5. **Ecossistema Coeso**: Resources conversam via eventos padronizados e APIs compartilhadas
 6. **Consistência Visual**: Código segue EXATAMENTE o mesmo padrão em todos os arquivos
-

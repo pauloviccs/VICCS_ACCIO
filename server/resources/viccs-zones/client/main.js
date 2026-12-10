@@ -138,17 +138,30 @@ function getCameraAnglesDeg() {
 }
 
 function setFlyProtected(enabled) {
+    const next = Boolean(enabled);
     try {
-        LocalPlayer?.stateInfo?.setInvulnerableToDamage?.(Boolean(enabled));
+        const si = LocalPlayer?.stateInfo;
+        si?.setInvulnerableToDamage?.(next);
+        si?.setGodMode?.(next);
+    } catch (_) {}
+}
+
+function setFlyLocallyHidden(hidden) {
+    try {
+        LocalPlayer?.setVisibility?.(!hidden);
     } catch (_) {}
 }
 
 function stopFlyLandingGuard() {
+    const hadLanding = flyLandingTimer !== null;
     if (flyLandingTimer) {
         clearInterval(flyLandingTimer);
         flyLandingTimer = null;
     }
     setFlyProtected(false);
+    if (hadLanding && !flyModeActive) {
+        try { Events.emitServer('viccs:core:noclipLanded', '{}'); } catch (_) {}
+    }
 }
 
 function watchFlyLanding() {
@@ -211,6 +224,7 @@ function flyTick() {
             flyPos.z += mz * dist;
         }
 
+        LocalPlayer?.resetFall?.();
         LocalPlayer?.clearVelocity?.();
         LocalPlayer?.setPosition?.(flyPos.x, flyPos.y, flyPos.z);
         setFlyProtected(true);
@@ -235,7 +249,12 @@ function setFlyMode(enabled, opts = {}) {
         flyModeActive = true;
         debugPreviewActive = true;
 
-        try { LocalPlayer?.setCollision?.(false); } catch (_) {}
+        try {
+            LocalPlayer?.resetFall?.();
+            LocalPlayer?.clearVelocity?.();
+            LocalPlayer?.setCollision?.(false);
+        } catch (_) {}
+        setFlyLocallyHidden(true);
         setFlyProtected(true);
         Events.emitServer('viccs:zones:flyMode', JSON.stringify({ enabled: true }));
         if (flyTimer) clearInterval(flyTimer);
@@ -259,8 +278,13 @@ function setFlyMode(enabled, opts = {}) {
             try { LocalPlayer?.resetFall?.(); } catch (_) {}
         }
         try { LocalPlayer?.setCollision?.(true); } catch (_) {}
-        if (wasFlying) watchFlyLanding();
-        else setFlyProtected(false);
+        setFlyLocallyHidden(false);
+        if (wasFlying) {
+            watchFlyLanding();
+            Events.emitServer('viccs:zones:flyMode', JSON.stringify({ enabled: false }));
+        } else {
+            setFlyProtected(false);
+        }
 
         if (dashboardView >= 0 && dashboardReady) {
             Web.emit(dashboardView, 'viccs:zones:flyModeChanged', { enabled: false });
@@ -476,9 +500,11 @@ function setDrawMode(enabled) {
             try { Web.focusView(dashboardView, false); } catch (_) {}
             dashboardLease?.release?.();
             dashboardLease = null;
+            try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-zones:dashboard', open: false })); } catch (_) {}
             debugPreviewActive = true;
         } else if (dashboardOpen) {
             if (!dashboardLease) dashboardLease = Hmp.input.controls.acquire(LEASE_OWNER);
+            try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-zones:dashboard', open: true })); } catch (_) {}
             Web.focusView(dashboardView, true);
         }
     }
@@ -496,6 +522,7 @@ function openDashboard(data) {
 
     if (!dashboardOpen) {
         dashboardLease = Hmp.input.controls.acquire(LEASE_OWNER);
+        try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-zones:dashboard', open: true })); } catch (_) {}
         Web.showView(dashboardView);
         Web.focusView(dashboardView, true);
         dashboardOpen = true;
@@ -525,6 +552,7 @@ function closeDashboard(clearPreview = false) {
         dashboardOpen = false;
         dashboardLease?.release?.();
         dashboardLease = null;
+        try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-zones:dashboard', open: false })); } catch (_) {}
     }
     updateDebugRenderLoop();
     refreshOverlayVisibility();
@@ -776,7 +804,11 @@ Events.on('worldReady', () => {
             flyTimer = null;
         }
         try { LocalPlayer?.setCollision?.(true); } catch (_) {}
+        setFlyLocallyHidden(false);
         setFlyProtected(false);
+        try { Events.emitServer('viccs:zones:flyMode', JSON.stringify({ enabled: false, immediate: true })); } catch (_) {}
+    } else {
+        setFlyLocallyHidden(false);
     }
     ensureOverlayView();
     ensureDashboardView();
@@ -818,6 +850,8 @@ Events.on('resourceStop', (name) => {
     stopZoneBannerAudio();
     closeDashboard(true);
     try { LocalPlayer?.setCollision?.(true); } catch (_) {}
+    setFlyLocallyHidden(false);
+    setFlyProtected(false);
     if (overlayView >= 0) Web.destroyView(overlayView);
     if (dashboardView >= 0) Web.destroyView(dashboardView);
     overlayView = -1;

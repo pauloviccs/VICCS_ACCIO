@@ -53,12 +53,14 @@ test('resolveStaffAccess grants access to mod, moderator, admin, super_admin and
     assert.ok(mod.capabilities.includes('admin.inspect.inventory'));
     assert.ok(mod.capabilities.includes('admin.revive'));
     assert.ok(mod.capabilities.includes('admin.revive.all'));
+    assert.equal(mod.capabilities.includes('admin.builder.manage'), false);
 
     const admin = resolveStaffAccess({
         groups: [{ key: 'admin', grade: 1 }],
         roleRules: rules,
     });
     assert.equal(admin.allowed, true);
+    assert.ok(admin.capabilities.includes('admin.builder.manage'));
     assert.equal(admin.capabilities.length, ALL_CAPABILITIES.length - 1);
 
     const superAdmin = resolveStaffAccess({
@@ -670,7 +672,108 @@ test('1.64.1.0.0.6j Polyzone button in F4 is restricted strictly to super_admin 
     assert.match(serverMain, /action === 'open-polyzone'/);
 });
 
+test('1.64.1.0.0.6p Builder F4 PIN gate validates 4-digit configured passcodes (including 8827), personal request approval and Super Admin list', async () => {
+    const os = require('node:os');
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const cfg = require('../config/default.json');
+    const {
+        normalizeBuilderPin,
+        verifyBuilderPasscode,
+        buildBuilderAccessRequestRecord,
+    } = require('../server/service');
+    const { createBuilderGateStore } = require('../server/builder-gate');
+
+    assert.ok(Array.isArray(cfg.builderAccess?.passcodes));
+    assert.equal(cfg.builderAccess.passcodes.length >= 3, true);
+    assert.ok(cfg.builderAccess.passcodes.includes('8827'));
+    for (const code of cfg.builderAccess.passcodes) {
+        assert.match(String(code), /^\d{4}$/);
+    }
+
+    assert.equal(normalizeBuilderPin('8827', 4), '8827');
+    assert.equal(normalizeBuilderPin('12a4', 4), '');
+    assert.equal(normalizeBuilderPin('12345', 4), '');
+
+    const okMaster = verifyBuilderPasscode({
+        pin: '8827',
+        configuredPasscodes: cfg.builderAccess.passcodes,
+        approvedPersonalPins: [],
+    });
+    assert.equal(okMaster.ok, true);
+    assert.equal(okMaster.source, 'config_passcode');
+
+    const denied = verifyBuilderPasscode({
+        pin: '0000',
+        configuredPasscodes: cfg.builderAccess.passcodes,
+        approvedPersonalPins: [],
+    });
+    assert.equal(denied.ok, false);
+
+    const tmpFile = path.join(os.tmpdir(), `viccs-builder-req-${Date.now()}.json`);
+    const store = createBuilderGateStore({ mysql: null, fallbackPath: tmpFile });
+    await store.init();
+
+    const built = buildBuilderAccessRequestRecord({
+        playerId: 7,
+        accountId: 42,
+        accountName: 'ModTeste',
+        characterId: 109,
+        characterName: 'Arthur Pendelton',
+        houseLabel: 'Ravenclaw',
+        roleKey: 'mod',
+        roleLabel: 'Moderador',
+        requestedPin: '3591',
+        reason: 'Decorar a biblioteca',
+    });
+    assert.equal(built.ok, true);
+    const created = await store.submitRequest(built.record);
+    assert.equal(created.status, 'pending');
+    assert.equal(created.requestedPin, '3591');
+    assert.equal(created.characterName, 'Arthur Pendelton');
+    assert.equal(created.accountId, 42);
+
+    let pinsBefore = await store.listApprovedPinsForActor({ characterId: 109, accountId: 42, accountName: 'ModTeste' });
+    assert.deepEqual(pinsBefore, []);
+
+    const reviewed = await store.reviewRequest(created.id, 'approved', 'SuperAdmin');
+    assert.equal(reviewed.status, 'approved');
+
+    const pinsAfter = await store.listApprovedPinsForActor({ characterId: 109, accountId: 42, accountName: 'ModTeste' });
+    assert.deepEqual(pinsAfter, ['3591']);
+
+    const okPersonal = verifyBuilderPasscode({
+        pin: '3591',
+        configuredPasscodes: cfg.builderAccess.passcodes,
+        approvedPersonalPins: pinsAfter,
+    });
+    assert.equal(okPersonal.ok, true);
+    assert.equal(okPersonal.source, 'approved_request');
+
+    const panelHtml = fs.readFileSync(path.join(__dirname, '../ui/panel/index.html'), 'utf8');
+    const panelApp = fs.readFileSync(path.join(__dirname, '../ui/panel/app.js'), 'utf8');
+    assert.match(panelHtml, /id="builder-gate-modal-backdrop"/);
+    assert.match(panelHtml, /id="card-builder-requests-super"/);
+    assert.match(panelHtml, /id="inp-builder-req-pin"/);
+    assert.match(panelApp, /action:\s*'unlock-builder'/);
+    assert.match(panelApp, /action:\s*'request-builder-access'/);
+    assert.match(panelApp, /action:\s*'review-builder-request'/);
+
+    try { fs.unlinkSync(tmpFile); } catch (_) {}
+});
 
 
 
 
+
+
+test('1.64.1.0.0.6r viccs-admin: Noclip oculta localmente por padrao e integra ViccsCore.noclip', () => {
+    const cfg = require('../config/default.json');
+    const serverSrc = fs.readFileSync(path.join(__dirname, '../server/main.js'), 'utf8');
+    const clientSrc = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+    assert.equal(cfg.noclip.hideFromPlayers, true);
+    assert.equal(cfg.noclip.hideLocal, true);
+    assert.match(serverSrc, /ViccsCore\??\.noclip\??\.enter/);
+    assert.match(serverSrc, /ViccsCore\??\.noclip\??\.exit/);
+    assert.match(clientSrc, /viccs:core:noclipLanded/);
+});

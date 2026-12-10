@@ -19,7 +19,40 @@
                     </div>
                 </div>
 
-                <nav id="book-nav" class="book-nav" aria-label="Páginas do Livro"></nav>
+                <div class="book-menu-bar">
+                    <button type="button" id="btn-book-prev" class="btn-secondary btn-nav-step" aria-label="Página Anterior (Q)" title="Página Anterior (Q)">
+                        ‹ Q
+                    </button>
+                    <button
+                        type="button"
+                        id="btn-book-menu-toggle"
+                        class="book-menu-trigger"
+                        aria-haspopup="true"
+                        aria-expanded="false"
+                        aria-controls="book-menu-drawer"
+                    >
+                        <svg class="book-menu-icon" viewBox="0 0 18 18" aria-hidden="true">
+                            <rect x="2" y="2.5" width="5.5" height="5.5" rx="1" />
+                            <rect x="10.5" y="2.5" width="5.5" height="5.5" rx="1" />
+                            <rect x="2" y="10.5" width="5.5" height="5.5" rx="1" />
+                            <rect x="10.5" y="10.5" width="5.5" height="5.5" rx="1" />
+                        </svg>
+                        <span class="book-menu-trigger-copy">
+                            <span class="book-menu-trigger-kicker">Menu do Livro</span>
+                            <span class="book-menu-trigger-current">
+                                <strong id="book-menu-current-label">Índice</strong>
+                                <span id="book-menu-current-badge" class="nav-tab-badge hidden"></span>
+                            </span>
+                        </span>
+                        <span id="book-menu-count" class="book-menu-count">1 pág.</span>
+                        <svg class="book-menu-chevron" viewBox="0 0 16 16" aria-hidden="true">
+                            <path d="M4 6l4 4 4-4" />
+                        </svg>
+                    </button>
+                    <button type="button" id="btn-book-next" class="btn-secondary btn-nav-step" aria-label="Próxima Página (E)" title="Próxima Página (E)">
+                        E ›
+                    </button>
+                </div>
 
                 <div class="header-actions">
                     <button type="button" id="btn-book-close" class="btn-secondary btn-close" aria-label="Fechar Livro do Jogador">
@@ -27,6 +60,18 @@
                     </button>
                 </div>
             </header>
+
+            <div id="book-menu-backdrop" class="book-menu-backdrop hidden" aria-hidden="true"></div>
+            <section id="book-menu-drawer" class="book-menu-drawer frame hidden" data-frame aria-label="Menu de Páginas do Livro">
+                <div class="book-menu-drawer-head">
+                    <div>
+                        <div class="eyebrow">NAVEGAÇÃO DO LIVRO</div>
+                        <h2 class="title book-menu-drawer-title">Seções Disponíveis</h2>
+                    </div>
+                    <span class="book-menu-drawer-hint"><strong>Q / E</strong> alternar • Clique para abrir</span>
+                </div>
+                <nav id="book-nav" class="book-nav" aria-label="Páginas do Livro"></nav>
+            </section>
 
             <div class="book-layout">
                 <aside class="book-avatar-col" aria-label="Modelo e Identidade do Bruxo">

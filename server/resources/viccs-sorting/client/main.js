@@ -117,6 +117,7 @@ function openWithState(data) {
 
     if (!focused) {
         lease = Hmp.input.controls.acquire(OWNER);
+        try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-sorting', open: true })); } catch (_) {}
         setSortingHudHidden(true);
         setSortingCamera(true);
         Web.showView(view);
@@ -131,6 +132,7 @@ function showErrorState(data) {
     if (!ensureView() || !ready) return;
     if (!focused) {
         lease = Hmp.input.controls.acquire(OWNER);
+        try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-sorting', open: true })); } catch (_) {}
         setSortingHudHidden(true);
         Web.showView(view);
         Web.focusView(view);
@@ -151,6 +153,7 @@ function closeModal() {
         focused = false;
         lease?.release();
         lease = null;
+        try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-sorting', open: false })); } catch (_) {}
     }
 }
 

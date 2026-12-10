@@ -2920,3 +2920,183 @@ test('1.64.1.0.0.6h gear snapshot tracks empty/unequipped slots, appearanceOverr
 
 
 
+
+test('1.64.1.0.0.6r captureStealthAppearance + restoreStealthAppearance preservam roupas, slots vazios, capuz e varinha apos noclip', async () => {
+    const { createHandlers } = require('../server/handlers');
+    const applyCalls = [];
+    const setLookCalls = [];
+    const wandCalls = [];
+    const hoodCalls = [];
+    const savedMetadata = new Map();
+
+    let liveEquipped = {
+        Outfit: { itemId: 'Outfit_028_Common', variation: 'var_a' },
+        Back: { itemId: 'Back_012_Basic', variation: 'var_b' },
+        Head: null,
+        Neck: { itemId: 'Neck_014_Basic', variation: null },
+        Hand: null,
+        Face: null,
+    };
+    let liveLook = {
+        format: 'arcanemp-look',
+        version: 5,
+        gender: 'male',
+        gear: ['GA_Outfit_028_M', 'GA_Back_012_M', 'GA_Neck_014_M'],
+        hoodUp: true,
+        presets: { hairColour: '#1a2b3c' },
+    };
+    let liveWandStyle = 'wand_style_07';
+
+    const fakePlayer = {
+        id: 55,
+        connected: true,
+        nickname: 'StaffTeste',
+        emit: () => {},
+        inventory: {
+            list: () => [
+                { itemId: 'Outfit_028_Common', variation: 'var_a', equipped: true },
+                { itemId: 'Back_012_Basic', variation: 'var_b', equipped: true },
+                { itemId: 'Neck_014_Basic', variation: null, equipped: true },
+            ],
+        },
+        gear: {
+            equipped: () => liveEquipped,
+            hoodUp: true,
+            setHood: (v) => {
+                hoodCalls.push(v);
+                liveEquipped = { ...liveEquipped };
+                liveLook = { ...liveLook, hoodUp: Boolean(v) };
+            },
+            apply: (diff, cb) => {
+                applyCalls.push(diff);
+                const next = { ...liveEquipped };
+                for (const [slot, val] of Object.entries(diff)) {
+                    next[slot] = val ? (typeof val === 'string' ? { itemId: val, variation: null } : val) : null;
+                }
+                liveEquipped = next;
+                cb?.(null);
+            },
+            unequip: (slot, cb) => {
+                liveEquipped = { ...liveEquipped, [slot]: null };
+                cb?.(null);
+            },
+        },
+        getLook: () => liveLook,
+        setLook: (lk, cb) => {
+            setLookCalls.push(lk);
+            liveLook = JSON.parse(JSON.stringify(lk));
+            cb?.(null);
+        },
+        wand: {
+            style: () => liveWandStyle,
+            setStyle: (st, cb) => {
+                wandCalls.push(st);
+                liveWandStyle = st;
+                cb?.(null);
+            },
+            isEquipped: () => true,
+            equip: () => {},
+            unequip: () => {},
+        },
+    };
+
+    const handlers = createHandlers({
+        hmp: {
+            command: { createRouter: () => ({ register: () => {}, handle: () => {} }) },
+            rateLimit: { create: () => ({ allow: () => true }) },
+        },
+        core: {
+            sessions: { get: () => ({ player: fakePlayer, account: { id: 5 } }) },
+            characters: { active: () => ({ id: 88, name: 'StaffTeste' }) },
+            metadata: {
+                getCharacter: async (_cid, key) => savedMetadata.get(key) || null,
+                setCharacter: async (_cid, key, val) => savedMetadata.set(key, val),
+            },
+        },
+        houses: { membership: { get: async () => null } },
+        viccsCore: { auth: { getVerifiedSession: () => null }, audit: null },
+        viccsUi: { notify: () => {} },
+        database: {},
+        supabaseBridge: { isConfigured: () => false },
+        config: defaultConfig,
+        events: { on: () => {}, onClient: () => {}, emit: () => {} },
+        logger: { info: () => {}, warn: () => {}, error: () => {} },
+    });
+
+    const snap = handlers.captureStealthAppearance(fakePlayer, { reason: 'noclip:viccs-builder' });
+    assert.equal(snap.snapshot.slots.Outfit, 'Outfit_028_Common');
+    assert.equal(snap.snapshot.slots.Back, 'Back_012_Basic');
+    assert.equal(snap.wandStyle, 'wand_style_07');
+
+    // Simula perda/reset de roupas, capuz e varinha durante invisibilidade/respawn
+    liveEquipped = {
+        Outfit: { itemId: 'Outfit_001_Basic', variation: null },
+        Back: null,
+        Head: { itemId: 'Head_008_Basic', variation: null },
+        Neck: null,
+        Hand: null,
+        Face: null,
+    };
+    liveLook = { format: 'arcanemp-look', version: 5, gear: ['GA_Outfit_001_M'], hoodUp: false, presets: { hairColour: '#000000' } };
+    fakePlayer.gear.hoodUp = false;
+    liveWandStyle = 'wand_default';
+
+    const restored = await handlers.restoreStealthAppearance(fakePlayer, { immediate: true });
+    assert.equal(restored, true);
+    assert.ok(applyCalls.length >= 1);
+    assert.equal(liveEquipped.Outfit.itemId, 'Outfit_028_Common');
+    assert.equal(liveEquipped.Outfit.variation, 'var_a');
+    assert.equal(liveEquipped.Back.itemId, 'Back_012_Basic');
+    assert.equal(liveEquipped.Head, null);
+    assert.equal(liveEquipped.Neck.itemId, 'Neck_014_Basic');
+    assert.equal(liveWandStyle, 'wand_style_07');
+    assert.ok(setLookCalls.length >= 1);
+    assert.equal(liveLook.presets.hairColour, '#1a2b3c');
+    assert.ok(hoodCalls.includes(true));
+
+    // Regressao logs/30: Back null no snapshot aciona extractGhostGearSlotsFromLook sem ReferenceError
+    let nullBackEquipped = {
+        Outfit: { itemId: 'Outfit_028_Common', variation: 'var_a' },
+        Back: null,
+        Head: null,
+        Neck: null,
+        Hand: null,
+        Face: null,
+    };
+    let nullBackLook = {
+        format: 'arcanemp-look',
+        version: 5,
+        gender: 'male',
+        gear: ['GA_Outfit_028_M', 'GA_Back_001_M'],
+        hoodUp: false,
+        presets: {},
+    };
+    const fakeNoBackPlayer = {
+        id: 56,
+        connected: true,
+        nickname: 'StaffSemCapa',
+        emit: () => {},
+        inventory: { list: () => [{ itemId: 'Outfit_028_Common', variation: 'var_a', equipped: true }] },
+        gear: {
+            equipped: () => nullBackEquipped,
+            hoodUp: false,
+            setHood: () => {},
+            apply: (diff, cb) => {
+                for (const [slot, val] of Object.entries(diff)) {
+                    nullBackEquipped[slot] = val ? (typeof val === 'string' ? { itemId: val, variation: null } : val) : null;
+                }
+                cb?.(null);
+            },
+            unequip: (slot, cb) => { nullBackEquipped[slot] = null; cb?.(null); },
+        },
+        getLook: () => nullBackLook,
+        setLook: (lk, cb) => { nullBackLook = JSON.parse(JSON.stringify(lk)); cb?.(null); },
+        wand: { style: () => 'wand_default', setStyle: (_s, cb) => cb?.(null), isEquipped: () => false, equip: () => {}, unequip: () => {} },
+    };
+    const noBackSnap = handlers.captureStealthAppearance(fakeNoBackPlayer, { reason: 'noclip:viccs-builder' });
+    assert.equal(noBackSnap.snapshot.slots.Back, null);
+    nullBackLook = { format: 'arcanemp-look', version: 5, gear: ['GA_Outfit_028_M', 'GA_Back_001_M'], hoodUp: false };
+    const noBackRestored = await handlers.restoreStealthAppearance(fakeNoBackPlayer, { immediate: true });
+    assert.equal(noBackRestored, true);
+    assert.equal(nullBackLook.gear.includes('GA_Back_001_M'), false);
+});

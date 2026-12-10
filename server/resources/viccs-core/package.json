@@ -19,7 +19,8 @@
       "ecosystem",
       "bridge",
       "locations",
-      "roles"
+      "roles",
+      "noclip"
     ],
     "resourceDependencies": [
       {

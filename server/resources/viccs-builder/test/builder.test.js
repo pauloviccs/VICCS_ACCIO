@@ -720,6 +720,136 @@ test('1.72.2.0.0.7c NPCs propagam setVirtualWorld/map em interiores (Gringotts) 
     );
 });
 
+test('1.17.4.0.0.7j Studio app.js inicializa sem ReferenceError/TDZ, recebe snapshot com scope e aciona botoes/abas', () => {
+    const vm = require('node:vm');
+    const studioCode = fs.readFileSync(path.resolve(__dirname, '../ui/studio/app.js'), 'utf8');
+    const elements = new Map();
+    const emittedEvents = [];
+    const windowListeners = new Map();
+
+    const makeEl = (id = '') => {
+        if (id && elements.has(id)) return elements.get(id);
+        const listeners = new Map();
+        const classSet = new Set();
+        const attrs = {};
+        const el = {
+            id,
+            value: '',
+            textContent: '',
+            checked: true,
+            style: {},
+            dataset: {},
+            options: [],
+            selectedOptions: [],
+            children: [],
+            classList: {
+                add: (...c) => c.forEach((x) => classSet.add(x)),
+                remove: (...c) => c.forEach((x) => classSet.delete(x)),
+                toggle: (x, force) => (force === undefined ? (classSet.has(x) ? classSet.delete(x) : classSet.add(x)) : (force ? classSet.add(x) : classSet.delete(x))),
+                contains: (x) => classSet.has(x),
+            },
+            appendChild: (c) => { el.children.push(c); return c; },
+            append: (...nodes) => { el.children.push(...nodes); },
+            prepend: (...nodes) => { el.children.unshift(...nodes); },
+            remove: () => {},
+            addEventListener: (ev, fn) => listeners.set(ev, fn),
+            dispatchClick: () => listeners.get('click')?.({}),
+            dispatchInput: () => listeners.get('input')?.({}),
+            querySelectorAll: () => [],
+            querySelector: () => null,
+            focus: () => {},
+            scrollIntoView: () => {},
+            setAttribute: (k, v) => { attrs[k] = String(v); },
+            getAttribute: (k) => attrs[k] ?? null,
+            getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
+        };
+        if (id) elements.set(id, el);
+        return el;
+    };
+
+    const tabBtns = ['props', 'transform', 'npcs', 'dialogues', 'shops', 'world'].map((tab) => {
+        const b = makeEl(`tab-btn-${tab}`);
+        b.dataset.tab = tab;
+        return b;
+    });
+
+    const sandbox = {
+        console,
+        Math, Number, String, Boolean, Array, Object, Set, Map, JSON, Date, URL,
+        setTimeout, clearTimeout, setInterval, clearInterval,
+        CustomEvent: function (t, init) { this.type = t; this.detail = init?.detail; },
+        window: {
+            addEventListener: (ev, fn) => windowListeners.set(ev, fn),
+            ViccsBuilderCatalogArt: {},
+            ViccsOrnaments: { enhanceSelects: () => {} },
+            callEvent: (ev, raw) => emittedEvents.push({ ev, raw }),
+            innerWidth: 1360,
+            innerHeight: 768,
+        },
+        document: {
+            getElementById: (id) => makeEl(id),
+            querySelectorAll: (sel) => (sel === '.tab-btn' ? tabBtns : []),
+            querySelector: () => makeEl(''),
+            createElement: () => makeEl(''),
+            createTextNode: (t) => ({ nodeValue: t }),
+            addEventListener: () => {},
+            body: makeEl('body'),
+            documentElement: makeEl('html'),
+        },
+        navigator: {},
+        location: {},
+    };
+    sandbox.callEvent = sandbox.window.callEvent;
+
+    // Executa studio/app.js: deve inicializar sem ReferenceError (TDZ de state) e registrar listeners
+    vm.runInNewContext(studioCode, sandbox, { filename: 'viccs-builder/ui/studio/app.js' });
+    assert.ok(emittedEvents.some((e) => e.ev === 'viccs:builder:studio:ready'), 'deve registrar handlers e emitir studio:ready');
+
+    // Clicar nas abas deve alternar estado visual sem falhas
+    tabBtns.find((b) => b.dataset.tab === 'npcs').dispatchClick();
+    assert.equal(tabBtns.find((b) => b.dataset.tab === 'npcs').getAttribute('aria-selected'), 'true');
+    assert.equal(elements.get('tab-npcs').classList.contains('hidden'), false);
+    assert.equal(elements.get('tab-props').classList.contains('hidden'), true);
+
+    // Recebe dados com scope de Gringotts e aciona botões reais do Studio
+    const dataHandler = windowListeners.get('viccs:builder:studio:data');
+    assert.ok(dataHandler, 'deve registrar listener viccs:builder:studio:data');
+    dataHandler({
+        detail: {
+            scope: {
+                position: { x: 7454, y: 12068, z: 60 },
+                map: 'Sil_LondonDungeon_DungeonMap',
+                areaId: 'Sil_LondonDungeon_DungeonMap',
+                virtualWorld: 0,
+            },
+            presets: { characters: [{ id: 'Lodgok', label: 'Lodgok', group: 'Fantasmas & Especiais' }], archetypes: [], beasts: [], curatedAnimations: [] },
+            catalog: { total: 0, categories: [], items: [] },
+            animations: { total: 0, items: [] },
+            props: [],
+            npcs: [],
+            dialogues: [],
+            shops: [],
+        },
+    });
+    assert.equal(elements.get('inp-npc-x')?.value, 7454);
+
+    // Clicar nos botões principais do Studio e busca de NPC deve disparar eventos sem throw
+    elements.get('btn-new-npc').dispatchClick();
+    assert.equal(elements.get('inp-npc-y')?.value, 12068);
+    elements.get('inp-npc-preset-search').value = 'Lodgok';
+    elements.get('inp-npc-preset-search').dispatchInput();
+    elements.get('btn-mode-aim').dispatchClick();
+    elements.get('btn-fly-mode').dispatchClick();
+    elements.get('btn-save-npc').dispatchClick();
+    elements.get('btn-close-studio').dispatchClick();
+    assert.ok(emittedEvents.some((e) => e.ev === 'viccs:builder:ui:setMode'));
+    assert.ok(emittedEvents.some((e) => e.ev === 'viccs:builder:ui:toggleFly'));
+    const saveNpcEvt = emittedEvents.find((e) => e.ev === 'viccs:builder:npc:save');
+    assert.ok(saveNpcEvt);
+    assert.equal(JSON.parse(saveNpcEvt.raw).map, 'Sil_LondonDungeon_DungeonMap');
+    assert.ok(emittedEvents.some((e) => e.ev === 'viccs:builder:ui:close'));
+});
+
 test('1.72.2.0.0.7b Fixes: Noclip livre sem Chat.isUIVisible, Gizmo apenas em modo gizmo, CatalogArt ignora pasta /Hogwarts/, e Vector3 live transform', async () => {
     const clientMain = fs.readFileSync(path.resolve(__dirname, '../client/main.js'), 'utf8');
     const gizmoSrc = fs.readFileSync(path.resolve(__dirname, '../client/gizmo-renderer.js'), 'utf8');

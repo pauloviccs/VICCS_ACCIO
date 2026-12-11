@@ -24,7 +24,7 @@
         levelOverrides: [],
         selectedProp: null,
         npcs: [],
-        npcDraft: createBlankNpc(),
+        npcDraft: createBlankNpc(null),
         dialogues: [],
         dlgDraft: createBlankDialogue(),
         selectedNodeId: 'n1',
@@ -77,8 +77,8 @@
         if (ok === false) el.classList.add('error');
     }
 
-    function createBlankNpc() {
-        const sc = (typeof state !== 'undefined' && state?.scope) ? state.scope : null;
+    function createBlankNpc(scopeOverride = null) {
+        const sc = scopeOverride && typeof scopeOverride === 'object' ? scopeOverride : null;
         return {
             npcId: `npc_${String(Date.now()).slice(-5)}`,
             name: 'Novo Personagem',
@@ -2024,7 +2024,7 @@
     $('inp-npc-preset-search')?.addEventListener('input', renderNpcPresetGallery);
     $('sel-npc-preset-group')?.addEventListener('change', renderNpcPresetGallery);
     $('inp-npc-search').addEventListener('input', renderNpcList);
-    $('btn-new-npc').addEventListener('click', () => loadNpcIntoForm(createBlankNpc()));
+    $('btn-new-npc').addEventListener('click', () => loadNpcIntoForm(createBlankNpc(state.scope)));
     $('btn-npc-my-pos').addEventListener('click', () => emitToClient('viccs:builder:ui:captureMyPose', {}));
     $('btn-npc-copy-look').addEventListener('click', () => emitToClient('viccs:builder:npc:captureLook', {}));
     $('btn-npc-add-waypoint').addEventListener('click', () => emitToClient('viccs:builder:ui:captureMyPose', { forWaypoint: true }));

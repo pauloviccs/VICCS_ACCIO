@@ -127,7 +127,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     <nav aria-label="Navegação principal" className="site-nav">
       <div className="relative flex h-14 sm:h-18 items-center justify-between gap-2 sm:gap-3 px-3 sm:px-5 xl:h-20 xl:px-7">
 
-        {/* Brand Tipográfico (Sem Isotipo no Header) */}
+        {/* Marca Oficial Nova IDV (Horizontal Solid SVG) */}
         <a
           href="#top"
           onClick={(e) => {
@@ -135,12 +135,17 @@ export const Navbar: React.FC<NavbarProps> = ({
             closeMobileMenu();
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
-          className="flex min-w-0 shrink items-center text-white"
+          className="flex min-w-0 shrink items-center gap-2.5 text-white"
           aria-label="Início ACCIO Roleplay"
         >
-          <span className="nav-brand-name truncate">
-            ACCIO RP
-            <small className="hidden xl:block">A magia é melhor junta</small>
+          <img
+            src="/assets/accio-roleplay-horizontal.svg"
+            alt="ACCIO Roleplay"
+            draggable={false}
+            className="h-9 sm:h-10 w-auto object-contain select-none"
+          />
+          <span className="nav-brand-name hidden 2xl:block">
+            <small className="block !mt-0 text-[10px]">Onde cada escolha molda a história!</small>
           </span>
         </a>
 
@@ -200,7 +205,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={() => setIsHouseDropdownOpen(!isHouseDropdownOpen)}
-              className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 bg-[#0d1422] border border-[var(--house-border)] text-xs text-[#ece7da] hover:border-[var(--house-accent)] transition cursor-pointer"
+              className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 bg-[#141010] border border-[var(--house-border)] text-xs text-[#ece7da] hover:border-[var(--house-accent)] transition cursor-pointer"
               title="Trocar o tema da Casa de Hogwarts"
               aria-expanded={isHouseDropdownOpen}
               aria-label={`Tema atual: ${currentTheme.name}. Trocar casa`}
@@ -218,7 +223,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
 
             {isHouseDropdownOpen && (
-              <div className="absolute top-full right-0 mt-2 w-48 bg-[#0a0f19] border border-[var(--house-border)] p-1.5 shadow-2xl z-50 animate-apple-modal">
+              <div className="absolute top-full right-0 mt-2 w-48 bg-[#0A0808] border border-[var(--house-border)] p-1.5 shadow-2xl z-50 animate-apple-modal">
                 <span className="eyebrow text-[9px] px-2.5 py-1 block border-b border-white/10 mb-1">
                   Tema da Casa
                 </span>
@@ -256,8 +261,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             onClick={handleToggleSound}
             className={`flex items-center gap-1 px-2 sm:px-2.5 py-1.5 border text-xs transition cursor-pointer ${
               isMuted
-                ? 'bg-[#0d1422] border-[#b5675e]/50 text-[#b5675e] hover:bg-[#b5675e]/15'
-                : 'bg-[#0d1422] border-[#6e9e81]/50 text-[#7fd29a] hover:bg-[#6e9e81]/15'
+                ? 'bg-[#141010] border-[#b5675e]/50 text-[#b5675e] hover:bg-[#b5675e]/15'
+                : 'bg-[#141010] border-[#6e9e81]/50 text-[#7fd29a] hover:bg-[#6e9e81]/15'
             }`}
             title={isMuted ? 'Sons Mágicos Mutados (Clique para Ativar)' : 'Sons Mágicos Ativados (Clique para Mutar)'}
             aria-label={isMuted ? 'Desmutar áudio' : 'Mutar áudio'}
@@ -275,7 +280,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <button
                     type="button"
                     onClick={onOpenValidation}
-                    className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0d1422] border border-[var(--house-border)] text-[#ece7da] hover:border-[var(--house-accent)] text-xs font-semibold transition cursor-pointer"
+                    className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#141010] border border-[var(--house-border)] text-[#ece7da] hover:border-[var(--house-accent)] text-xs font-semibold transition cursor-pointer"
                   >
                     <ShieldCheck className="w-3.5 h-3.5 text-[var(--house-accent)]" />
                     <span className="hidden md:inline">Validação</span>
@@ -283,7 +288,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <button
                     type="button"
                     onClick={onViewTicket}
-                    className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0d1422] border border-[var(--house-border)] text-[#ece7da] hover:border-[var(--house-accent)] text-xs font-semibold transition cursor-pointer"
+                    className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#141010] border border-[var(--house-border)] text-[#ece7da] hover:border-[var(--house-accent)] text-xs font-semibold transition cursor-pointer"
                   >
                     <Sparkles className="w-3.5 h-3.5 text-[var(--house-accent)]" />
                     <span>Bilhete</span>
@@ -291,7 +296,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <button
                     type="button"
                     onClick={onOpenForm}
-                    className="hidden 2xl:inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0d1422] border border-[var(--house-border)] text-[var(--house-accent)] hover:border-[var(--house-accent)] text-xs font-semibold transition cursor-pointer"
+                    className="hidden 2xl:inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#141010] border border-[var(--house-border)] text-[var(--house-accent)] hover:border-[var(--house-accent)] text-xs font-semibold transition cursor-pointer"
                     title="Criar nova ficha de personagem para sincronizar in-game"
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -309,7 +314,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </button>
               )}
 
-              <div className="flex items-center gap-1.5 sm:gap-2 bg-[#0d1422] border border-[var(--house-border)] px-1.5 sm:px-2 py-1">
+              <div className="flex items-center gap-1.5 sm:gap-2 bg-[#141010] border border-[var(--house-border)] px-1.5 sm:px-2 py-1">
                 {userAvatarUrl && !avatarFailed ? (
                   <img
                     src={userAvatarUrl}
@@ -336,7 +341,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 type="button"
                 onClick={onLogout}
-                className="p-1.5 sm:p-2 bg-[#0d1422] hover:bg-[#172033] text-[#b6bbc5] hover:text-white transition cursor-pointer border border-[var(--house-border)]"
+                className="p-1.5 sm:p-2 bg-[#141010] hover:bg-[#281B1B] text-[#b6bbc5] hover:text-white transition cursor-pointer border border-[var(--house-border)]"
                 title="Desconectar"
               >
                 <LogOut className="w-3.5 h-3.5" />

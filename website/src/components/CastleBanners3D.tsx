@@ -804,8 +804,8 @@ export const CastleBanners3D: React.FC<CastleBanners3DProps> = ({
               onClick={() => selectHouseByIndex(i)}
               className={`px-4 py-2 text-xs font-display uppercase tracking-wider border transition flex items-center gap-2 cursor-pointer ${
                 isSelected
-                  ? 'bg-[#0d1422] text-[var(--house-accent)] border-[var(--house-accent)] shadow-lg'
-                  : 'bg-[#0a0f19]/90 text-[#b6bbc5] border-[var(--house-border)] hover:border-[var(--house-accent)]/70 hover:text-[#ece7da]'
+                  ? 'bg-[#141010] text-[var(--house-accent)] border-[var(--house-accent)] shadow-lg'
+                  : 'bg-[#0D0A0A]/90 text-[#b6bbc5] border-[var(--house-border)] hover:border-[var(--house-accent)]/70 hover:text-[#ece7da]'
               }`}
             >
               <img
@@ -832,7 +832,7 @@ export const CastleBanners3D: React.FC<CastleBanners3DProps> = ({
               e.stopPropagation();
               selectHouseByIndex(activeHouseIndex - 1);
             }}
-            className="p-2.5 bg-[#0a0f19]/90 border border-[var(--house-border)] text-[var(--house-accent)] pointer-events-auto hover:bg-[#0d1422] shadow-xl"
+            className="p-2.5 bg-[#0D0A0A]/90 border border-[var(--house-border)] text-[var(--house-accent)] pointer-events-auto hover:bg-[#141010] shadow-xl"
             title="Casa Anterior"
           >
             <ChevronLeft className="w-5 h-5" />
@@ -845,7 +845,7 @@ export const CastleBanners3D: React.FC<CastleBanners3DProps> = ({
               e.stopPropagation();
               selectHouseByIndex(activeHouseIndex + 1);
             }}
-            className="p-2.5 bg-[#0a0f19]/90 border border-[var(--house-border)] text-[var(--house-accent)] pointer-events-auto hover:bg-[#0d1422] shadow-xl"
+            className="p-2.5 bg-[#0D0A0A]/90 border border-[var(--house-border)] text-[var(--house-accent)] pointer-events-auto hover:bg-[#141010] shadow-xl"
             title="Próxima Casa"
           >
             <ChevronRight className="w-5 h-5" />
@@ -854,7 +854,7 @@ export const CastleBanners3D: React.FC<CastleBanners3DProps> = ({
 
         {/* Dica Flutuante Inferior */}
         <div className="absolute bottom-3 sm:bottom-4 inset-x-0 flex justify-center pointer-events-none z-10 px-3">
-          <span className="text-[11px] sm:text-xs font-semibold text-[var(--house-accent)] bg-[#0a0f19]/90 px-3 sm:px-4 py-1.5 border border-[var(--house-border)] backdrop-blur-md shadow-xl flex items-center gap-1.5 text-center max-w-full">
+          <span className="text-[11px] sm:text-xs font-semibold text-[var(--house-accent)] bg-[#0D0A0A]/90 px-3 sm:px-4 py-1.5 border border-[var(--house-border)] backdrop-blur-md shadow-xl flex items-center gap-1.5 text-center max-w-full">
             <Sparkles className="w-3.5 h-3.5 text-[var(--house-accent)] animate-pulse shrink-0" />
             <span>Toque nos estandartes tridimensionais para inspecionar</span>
           </span>
@@ -896,7 +896,7 @@ export const CastleBanners3D: React.FC<CastleBanners3DProps> = ({
               {selectedHouse.virtues.map((v) => (
                 <span
                   key={v}
-                  className="px-3.5 py-1.5 text-xs font-semibold bg-[#0d1422] border border-[var(--house-border)] text-[#ece7da] inline-flex items-center gap-1.5"
+                  className="px-3.5 py-1.5 text-xs font-semibold bg-[#141010] border border-[var(--house-border)] text-[#ece7da] inline-flex items-center gap-1.5"
                 >
                   <Swords className="w-3.5 h-3.5 text-[var(--house-accent)]" />
                   <span>{v}</span>
@@ -920,7 +920,7 @@ export const CastleBanners3D: React.FC<CastleBanners3DProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-col items-center justify-center p-6 sm:p-7 bg-[#0d1422]/90 border border-[var(--house-border)] text-center space-y-4">
+          <div className="flex flex-col items-center justify-center p-6 sm:p-7 bg-[#141010]/90 border border-[var(--house-border)] text-center space-y-4">
             <div
               className="w-28 h-28 flex items-center justify-center p-2 relative select-none"
             >

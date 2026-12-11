@@ -47,11 +47,11 @@ export const TicketModal: React.FC<TicketModalProps> = ({
   const ticketCode = formatTicketNumber(application);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[max(0.625rem,env(safe-area-inset-top,0px))] pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] px-2.5 sm:p-5 bg-[#05080f]/85 backdrop-blur-md overflow-y-auto custom-scrollbar">
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[max(0.625rem,env(safe-area-inset-top,0px))] pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] px-2.5 sm:p-5 bg-[#070505]/85 backdrop-blur-md overflow-y-auto custom-scrollbar">
       
       <ArcaneFrame
         scrollable
-        className="w-full max-w-xl max-h-[calc(100dvh-1.25rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] sm:max-h-[92dvh] my-auto bg-[#0a0f19] shadow-2xl animate-apple-modal"
+        className="w-full max-w-xl max-h-[calc(100dvh-1.25rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] sm:max-h-[92dvh] my-auto bg-[#0D0A0A] shadow-2xl animate-apple-modal"
         bodyClassName="p-3.5 sm:p-5"
       >
         
@@ -61,7 +61,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({
         {/* Close Button */}
         <button
           onClick={onClose}
-          className="absolute top-3 right-3 sm:top-4 sm:right-4 z-10 w-8 h-8 bg-[#0d1422] border border-[var(--house-border)] hover:border-[var(--house-accent)] text-[#ece7da] flex items-center justify-center transition cursor-pointer"
+          className="absolute top-3 right-3 sm:top-4 sm:right-4 z-10 w-8 h-8 bg-[#141010] border border-[var(--house-border)] hover:border-[var(--house-accent)] text-[#ece7da] flex items-center justify-center transition cursor-pointer"
           aria-label="Fechar bilhete"
         >
           <X className="w-4 h-4" />
@@ -78,21 +78,21 @@ export const TicketModal: React.FC<TicketModalProps> = ({
             <h2 className="font-display text-xl sm:text-3xl text-[#ece7da]">
               Passe de Embarque Oficial
             </h2>
-            <div className="inline-block px-3 py-1 bg-[#0d1422] border border-[var(--house-border)] font-mono text-xs font-bold text-[var(--house-accent)]">
+            <div className="inline-block px-3 py-1 bg-[#141010] border border-[var(--house-border)] font-mono text-xs font-bold text-[var(--house-accent)]">
               Bilhete {ticketCode}
             </div>
           </div>
 
           {/* Dados do Personagem */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-            <div className="bg-[#0d1422] p-3 border border-[var(--hair-soft)]">
+            <div className="bg-[#141010] p-3 border border-[var(--hair-soft)]">
               <span className="text-[10px] text-[#8b93a1] uppercase tracking-wider block">Bruxo(a)</span>
               <span className="font-display text-sm text-[#ece7da] block truncate">
                 {application.first_name} {application.last_name}
               </span>
             </div>
 
-            <div className="bg-[#0d1422] p-3 border border-[var(--hair-soft)]">
+            <div className="bg-[#141010] p-3 border border-[var(--hair-soft)]">
               <span className="text-[10px] text-[#8b93a1] uppercase tracking-wider block">
                 {isSortedOfficial ? 'Casa Oficial' : 'Casa Solicitada'}
               </span>
@@ -112,14 +112,14 @@ export const TicketModal: React.FC<TicketModalProps> = ({
               )}
             </div>
 
-            <div className="bg-[#0d1422] p-3 border border-[var(--hair-soft)]">
+            <div className="bg-[#141010] p-3 border border-[var(--hair-soft)]">
               <span className="text-[10px] text-[#8b93a1] uppercase tracking-wider block">Varinha</span>
               <span className="text-xs font-semibold text-[#ece7da] block truncate">
                 {application.wand_wood} ({application.wand_core})
               </span>
             </div>
 
-            <div className="bg-[#0d1422] p-3 border border-[var(--hair-soft)]">
+            <div className="bg-[#141010] p-3 border border-[var(--hair-soft)]">
               <span className="text-[10px] text-[#8b93a1] uppercase tracking-wider block">Status da Admissão</span>
               <span className="text-xs font-bold text-[#7fd29a] flex items-center space-x-1">
                 <Check className="w-3.5 h-3.5" />
@@ -129,7 +129,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({
           </div>
 
           {/* Código de Barras / Emblema Mágico */}
-          <div className="p-3.5 bg-[#090e17] border border-[var(--house-border)] flex flex-wrap items-center justify-between gap-2">
+          <div className="p-3.5 bg-[#0A0808] border border-[var(--house-border)] flex flex-wrap items-center justify-between gap-2">
             <div>
               <span className="text-[10px] text-[#8b93a1] block">Discord Vinculado</span>
               <span className="text-xs font-mono font-bold text-[var(--house-accent)]">
@@ -179,7 +179,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({
 
             <button
               onClick={onClose}
-              className="w-full py-2.5 bg-[#0d1422] hover:bg-[#172033] text-xs font-semibold text-[#b6bbc5] hover:text-[#ece7da] transition border border-[var(--hair-soft)] cursor-pointer"
+              className="w-full py-2.5 bg-[#141010] hover:bg-[#281B1B] text-xs font-semibold text-[#b6bbc5] hover:text-[#ece7da] transition border border-[var(--hair-soft)] cursor-pointer"
             >
               Concluir
             </button>

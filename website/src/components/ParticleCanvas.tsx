@@ -11,10 +11,10 @@ interface Particle {
 }
 
 const HOUSE_PARTICLE_PALETTES: Record<string, string[]> = {
-  gryffindor: ['#f6ead0', '#ead6a6', '#c9b07a', '#b5675e', '#dcc28d'],
-  slytherin: ['#e6f2ec', '#9fd3b4', '#6e9e81', '#c9b07a', '#7fd29a'],
-  ravenclaw: ['#edf3fc', '#b6cbe8', '#7e98bd', '#c9b07a', '#ead6a6'],
-  hufflepuff: ['#f9efd4', '#ead6a6', '#c7ac63', '#dcc28d', '#b39246'],
+  gryffindor: ['#F5D276', '#D89B35', '#9E4F1C', '#ffe5a3', '#8c282b'],
+  slytherin: ['#e6f2ec', '#9fd3b4', '#6e9e81', '#D89B35', '#7fd29a'],
+  ravenclaw: ['#edf3fc', '#b6cbe8', '#7e98bd', '#D89B35', '#F5D276'],
+  hufflepuff: ['#f9efd4', '#F5D276', '#D89B35', '#dcc28d', '#9E4F1C'],
 };
 
 export const ParticleCanvas: React.FC = () => {

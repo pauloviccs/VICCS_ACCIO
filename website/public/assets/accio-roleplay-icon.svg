@@ -1,0 +1,147 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600" role="img" aria-label="ACCIO Roleplay — Emblema Vetorial">
+
+  <g id="fundo-selo" data-name="Fundo do Selo">
+    <circle cx="300" cy="300" r="274" fill="#2B080A" />
+    <circle cx="300" cy="300" r="246" fill="none" stroke="#9E4F1C" stroke-width="1.2" opacity="0.45" />
+  </g>
+
+  <g id="aneis-externos" data-name="Anéis Externos">
+    <!-- Anel principal externo sólido -->
+    <circle cx="300" cy="300" r="268" fill="none" stroke="#D89B35" stroke-width="6.5" />
+    <!-- Anel fino interno complementar -->
+    <circle cx="300" cy="300" r="257" fill="none" stroke="#9E4F1C" stroke-width="2.4" />
+    <!-- Facetas sólidas de brilho geométrico no aro externo -->
+    <path d="M 68 166 A 268 268 0 0 1 178 60" fill="none" stroke="#F5D276" stroke-width="3.6" stroke-linecap="round" />
+    <path d="M 532 434 A 268 268 0 0 1 422 540" fill="none" stroke="#F5D276" stroke-width="3.6" stroke-linecap="round" />
+    <path d="M 520 144 A 268 268 0 0 1 564 252" fill="none" stroke="#F5D276" stroke-width="2.4" stroke-linecap="round" />
+  </g>
+
+  <g id="aneis-internos" data-name="Anéis Concêntricos Internos">
+    <!-- Anel médio esquerdo interrompido pela estrela superior e pés do A -->
+    <path d="M 270 132 A 168 168 0 0 0 154 382" fill="none" stroke="#D89B35" stroke-width="4.2" stroke-linecap="round" />
+    <!-- Faceta ouro claro superior esquerda do anel interno -->
+    <path d="M 232 145 A 168 168 0 0 0 144 236" fill="none" stroke="#F5D276" stroke-width="2.6" stroke-linecap="round" />
+    <!-- Anel médio direito -->
+    <path d="M 330 132 A 168 168 0 0 1 446 382" fill="none" stroke="#D89B35" stroke-width="4.2" stroke-linecap="round" />
+    <path d="M 358 142 A 168 168 0 0 1 416 178" fill="none" stroke="#F5D276" stroke-width="2.4" stroke-linecap="round" />
+    <!-- Anel fino secundário interno (cobre sólido) -->
+    <path d="M 262 158 A 142 142 0 0 0 164 342" fill="none" stroke="#9E4F1C" stroke-width="2" stroke-linecap="round" />
+    <path d="M 338 158 A 142 142 0 0 1 436 342" fill="none" stroke="#9E4F1C" stroke-width="2" stroke-linecap="round" />
+    <!-- Arco inferior conectando a base interna entre as pernas do A -->
+    <path d="M 208 410 A 142 142 0 0 0 278 440" fill="none" stroke="#9E4F1C" stroke-width="1.9" stroke-linecap="round" />
+    <path d="M 322 440 A 142 142 0 0 0 388 412" fill="none" stroke="#9E4F1C" stroke-width="1.9" stroke-linecap="round" />
+  </g>
+
+  <g id="haste-central" data-name="Haste Vertical &amp; Losango">
+    <!-- Haste vertical superior e média -->
+    <polygon points="300,148 302.6,296 304.2,448 300,456 295.8,448 297.4,296" fill="#D89B35" />
+    <!-- Faceta esquerda iluminada em ouro claro -->
+    <polygon points="300,148 300,456 295.8,448 297.4,296" fill="#F5D276" />
+    <!-- Losango vazado inferior (compound path com regra evenodd para recorte real) -->
+    <path
+      fill-rule="evenodd"
+      d="M 300 444 L 315 478 L 300 534 L 285 478 Z M 300 462 L 306.5 478 L 300 494 L 293.5 478 Z"
+      fill="#D89B35"
+    />
+    <!-- Faceta esquerda sólida do losango -->
+    <path
+      fill-rule="evenodd"
+      d="M 300 444 L 300 462 L 293.5 478 L 300 494 L 300 534 L 285 478 Z"
+      fill="#F5D276"
+    />
+    <!-- Sombra cobre na ponta inferior direita do losango -->
+    <polygon points="300,494 306.5,478 315,478 300,534" fill="#9E4F1C" />
+  </g>
+
+  <g id="monograma-a" data-name="Monograma A Estilizado">
+    <!-- Perna Esquerda principal (delgada e curva caligráfica para fora) -->
+    <path
+      d="M 300 162 L 292 184 L 214 356 C 194 398 164 424 118 436 C 154 422 178 394 196 352 L 284 176 L 300 156 Z"
+      fill="#D89B35"
+    />
+    <!-- Faceta iluminada esquerda do A -->
+    <path
+      d="M 300 156 L 284 176 L 196 352 C 178 394 154 422 118 436 C 148 418 171 388 189 348 L 280 172 Z"
+      fill="#F5D276"
+    />
+    <!-- Esporão interno sutil na curva inferior esquerda -->
+    <path
+      d="M 192 384 C 198 402 214 416 236 426 C 216 412 204 398 200 378 Z"
+      fill="#9E4F1C"
+    />
+
+    <!-- Perna Direita principal (haste estrutural larga com serifa pontiaguda) -->
+    <path
+      d="M 300 156 L 314 178 L 414 378 C 425 398 442 409 468 413 L 368 413 C 386 409 396 398 386 378 L 294 190 Z"
+      fill="#D89B35"
+    />
+    <!-- Faceta de luz Ouro Claro no bisel externo direito e topo da serifa -->
+    <path
+      d="M 300 156 L 314 178 L 414 378 C 425 398 442 409 468 413 L 434 413 C 418 406 406 394 398 376 L 306 184 L 300 172 Z"
+      fill="#F5D276"
+    />
+    <!-- Faceta de sombra Cobre no plano interno da perna direita e base da serifa -->
+    <path
+      d="M 294 190 L 306 184 L 398 376 C 406 394 402 406 382 411 L 368 413 C 386 409 396 398 386 378 Z"
+      fill="#9E4F1C"
+    />
+    <!-- Detalhe angular sólido no encontro da serifa direita -->
+    <polygon points="402,386 434,413 386,413" fill="#9E4F1C" />
+    <polygon points="402,386 468,413 434,413" fill="#D89B35" />
+  </g>
+
+  <g id="barra-curva" data-name="Barra Transversal Curva">
+    <!-- Arco crescente atravessando o monograma A -->
+    <path
+      d="M 184 320 C 234 280 318 278 382 346 L 372 356 C 314 298 238 292 184 320 Z"
+      fill="#D89B35"
+    />
+    <!-- Borda superior em Ouro Claro sólido -->
+    <path
+      d="M 184 320 C 234 280 318 278 382 346 L 378 350 C 316 286 236 286 184 320 Z"
+      fill="#F5D276"
+    />
+    <!-- Sombra inferior em Cobre sólido -->
+    <path
+      d="M 244 294 C 296 294 342 316 372 356 L 366 360 C 338 322 294 300 244 294 Z"
+      fill="#9E4F1C"
+    />
+  </g>
+
+  <g id="estrelas" data-name="Estrela Principal &amp; Laterais">
+    <!-- Estrela de 8 pontas no ápice (300, 108) -->
+    <!-- Raios diagonais secundários -->
+    <polygon points="300,108 324,84 306,108" fill="#9E4F1C" />
+    <polygon points="300,108 324,84 300,102" fill="#D89B35" />
+    <polygon points="300,108 276,84 294,108" fill="#D89B35" />
+    <polygon points="300,108 276,84 300,102" fill="#F5D276" />
+    <polygon points="300,108 324,132 306,108" fill="#9E4F1C" />
+    <polygon points="300,108 324,132 300,114" fill="#D89B35" />
+    <polygon points="300,108 276,132 294,108" fill="#D89B35" />
+    <polygon points="300,108 276,132 300,114" fill="#9E4F1C" />
+
+    <!-- Raios cardeais principais da estrela superior -->
+    <polygon points="300,42 307,101 358,108 307,115 300,168 293,115 242,108 293,101" fill="#D89B35" />
+    <!-- Facetas claras da estrela superior -->
+    <polygon points="300,42 300,108 293,101" fill="#F5D276" />
+    <polygon points="242,108 300,108 293,101" fill="#F5D276" />
+    <polygon points="358,108 300,108 307,101" fill="#F5D276" />
+    <polygon points="300,168 300,108 293,115" fill="#F5D276" />
+    <!-- Faceta de sombra cobre na estrela superior -->
+    <polygon points="300,108 358,108 307,115" fill="#9E4F1C" />
+    <polygon points="300,108 300,168 307,115" fill="#9E4F1C" />
+
+    <!-- Estrela lateral esquerda (104, 298) -->
+    <polygon points="104,272 109,293 128,298 109,303 104,324 99,303 80,298 99,293" fill="#D89B35" />
+    <polygon points="104,272 104,298 99,293" fill="#F5D276" />
+    <polygon points="80,298 104,298 99,293" fill="#F5D276" />
+    <polygon points="104,298 128,298 109,303" fill="#9E4F1C" />
+
+    <!-- Estrela lateral direita (496, 298) -->
+    <polygon points="496,272 501,293 520,298 501,303 496,324 491,303 472,298 491,293" fill="#D89B35" />
+    <polygon points="496,272 496,298 491,293" fill="#F5D276" />
+    <polygon points="472,298 496,298 491,293" fill="#F5D276" />
+    <polygon points="496,298 520,298 501,303" fill="#9E4F1C" />
+  </g>
+
+</svg>

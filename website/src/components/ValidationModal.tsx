@@ -57,7 +57,7 @@ export const ValidationModal: React.FC<ValidationModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[max(0.625rem,env(safe-area-inset-top,0px))] pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] px-2.5 sm:p-5 bg-[#05080f]/85 backdrop-blur-xl transition-all duration-300 overflow-y-auto custom-scrollbar">
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[max(0.625rem,env(safe-area-inset-top,0px))] pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] px-2.5 sm:p-5 bg-[#070505]/85 backdrop-blur-xl transition-all duration-300 overflow-y-auto custom-scrollbar">
 
       {/* Luz ambiente de feitiço */}
       <div
@@ -67,7 +67,7 @@ export const ValidationModal: React.FC<ValidationModalProps> = ({
 
       <ArcaneFrame
         scrollable
-        className="w-full max-w-2xl bg-[#0a0f19]/95 shadow-2xl backdrop-blur-2xl text-left my-auto max-h-[calc(100dvh-1.25rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] sm:max-h-[92dvh]"
+        className="w-full max-w-2xl bg-[#0D0A0A]/95 shadow-2xl backdrop-blur-2xl text-left my-auto max-h-[calc(100dvh-1.25rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] sm:max-h-[92dvh]"
         bodyClassName="p-3.5 sm:p-6"
       >
 
@@ -82,7 +82,7 @@ export const ValidationModal: React.FC<ValidationModalProps> = ({
 
         {/* Cabeçalho de Validação */}
         <div className="flex items-center space-x-3 mb-5 pr-10">
-          <div className="w-12 h-12 bg-[#0d1422] border border-[var(--house-border)] flex items-center justify-center shadow-lg">
+          <div className="w-12 h-12 bg-[#141010] border border-[var(--house-border)] flex items-center justify-center shadow-lg">
             <Shield className="w-6 h-6 text-[var(--house-accent)]" />
           </div>
           <div>
@@ -119,7 +119,7 @@ export const ValidationModal: React.FC<ValidationModalProps> = ({
                           : 'bg-[var(--house-secondary)] border-[var(--house-accent)] text-[#FFF0B2]'
                         : itemDeleted
                           ? 'bg-[#1a0909]/70 border-[#CF4A4A]/30 text-[#CF4A4A]/80 hover:border-[#CF4A4A]'
-                          : 'bg-[#0d1422] border-white/10 text-[#b6bbc5] hover:border-[var(--house-border)] hover:text-white'
+                          : 'bg-[#141010] border-white/10 text-[#b6bbc5] hover:border-[var(--house-border)] hover:text-white'
                     }`}
                   >
                     <span className={itemDeleted ? 'line-through opacity-80' : ''}>
@@ -138,7 +138,7 @@ export const ValidationModal: React.FC<ValidationModalProps> = ({
                   onClose();
                   onCreateNewCharacter();
                 }}
-                className="px-3 py-1.5 text-xs font-semibold bg-[#0d1422] border border-[var(--house-border)] hover:border-[var(--house-accent)] text-[var(--house-accent)] inline-flex items-center gap-1.5 transition cursor-pointer"
+                className="px-3 py-1.5 text-xs font-semibold bg-[#141010] border border-[var(--house-border)] hover:border-[var(--house-accent)] text-[var(--house-accent)] inline-flex items-center gap-1.5 transition cursor-pointer"
               >
                 <PlusCircle className="w-3.5 h-3.5" />
                 <span>Novo Personagem</span>
@@ -213,7 +213,7 @@ export const ValidationModal: React.FC<ValidationModalProps> = ({
         )}
 
         {/* Cartão de Identificação do Bruxo */}
-        <div className="bg-[#0d1422]/90 border border-[var(--house-border)] p-4 sm:p-5 mb-6">
+        <div className="bg-[#141010]/90 border border-[var(--house-border)] p-4 sm:p-5 mb-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-white/10 gap-3">
             <div className="flex items-center space-x-3">
               {application.discord_avatar ? (
@@ -317,7 +317,7 @@ export const ValidationModal: React.FC<ValidationModalProps> = ({
         </div>
 
         {/* Leitor da História de 3.000+ Palavras */}
-        <div className="bg-[#090e17] border border-[var(--house-border)] p-4 sm:p-5 mb-5">
+        <div className="bg-[#0A0808] border border-[var(--house-border)] p-4 sm:p-5 mb-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div className="flex items-center space-x-2">
               <BookOpen className="w-4 h-4 text-[#FFC34F]" />

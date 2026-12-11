@@ -235,8 +235,8 @@ export const AppleTimerModal: React.FC<AppleTimerModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-start justify-center p-2.5 sm:p-4 bg-[#05080f]/90 backdrop-blur-2xl overflow-y-auto">
-      <div className="relative w-full max-w-lg max-h-[92dvh] flex flex-col bg-[#0a0f19] border border-[var(--house-border)] p-4 sm:p-6 shadow-2xl overflow-y-auto custom-scrollbar my-auto animate-apple-modal">
+    <div className="fixed inset-0 z-[70] flex items-start justify-center p-2.5 sm:p-4 bg-[#070505]/90 backdrop-blur-2xl overflow-y-auto">
+      <div className="relative w-full max-w-lg max-h-[92dvh] flex flex-col bg-[#0D0A0A] border border-[var(--house-border)] p-4 sm:p-6 shadow-2xl overflow-y-auto custom-scrollbar my-auto animate-apple-modal">
         
         {/* Glow de fundo */}
         <div className="absolute top-0 right-1/4 w-60 h-60 bg-[var(--house-glow)] rounded-full blur-[80px] pointer-events-none opacity-25" />
@@ -244,7 +244,7 @@ export const AppleTimerModal: React.FC<AppleTimerModalProps> = ({
         {/* Topo do Modal */}
         <div className="flex items-center justify-between pb-3 border-b border-white/10 mb-4">
           <div className="flex items-center space-x-2.5">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 bg-[#0d1422] border border-[var(--house-border)] flex items-center justify-center shadow-md">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 bg-[#141010] border border-[var(--house-border)] flex items-center justify-center shadow-md">
               <Clock className="w-4 h-4 text-[var(--house-accent)] animate-pulse" />
             </div>
             <div>
@@ -299,7 +299,7 @@ export const AppleTimerModal: React.FC<AppleTimerModalProps> = ({
         </div>
 
         {/* ROLETA APPLE DE 4 COLUNAS: DIAS, HORAS, MINUTOS, SEGUNDOS (100% RESPONSIVA) */}
-        <div className="bg-[#090e17] border border-[var(--house-border)] p-2.5 sm:p-4 mb-4 shadow-2xl">
+        <div className="bg-[#0A0808] border border-[var(--house-border)] p-2.5 sm:p-4 mb-4 shadow-2xl">
           <div className="flex items-center justify-center space-x-1 sm:space-x-2 md:space-x-3">
             <WheelColumn
               label="Dias"
@@ -343,7 +343,7 @@ export const AppleTimerModal: React.FC<AppleTimerModalProps> = ({
         </div>
 
         {/* Previsão de Encerramento */}
-        <div className="bg-[#0d1422]/85 border border-[var(--house-border)] p-3 mb-4 text-center text-xs">
+        <div className="bg-[#141010]/85 border border-[var(--house-border)] p-3 mb-4 text-center text-xs">
           <span className="text-[#FFF0B2]/60 block mb-0.5 text-[11px]">
             Data Estimada de Término no Livro da Admissão:
           </span>

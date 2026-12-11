@@ -95,7 +95,7 @@ export const GameSyncCodeCard: React.FC<GameSyncCodeCardProps> = ({
 
   if (application.game_character_id) {
     return (
-      <div className="p-4 bg-[#0d1422] border border-[#4CAF7C]/40 text-left">
+      <div className="p-4 bg-[#141010] border border-[#4CAF7C]/40 text-left">
         <span className="text-[10px] uppercase tracking-[0.18em] text-[#7fd29a] block mb-1">
           Personagem Sincronizado no Servidor
         </span>
@@ -107,7 +107,7 @@ export const GameSyncCodeCard: React.FC<GameSyncCodeCardProps> = ({
   }
 
   return (
-    <div className={`bg-[#0d1422] border border-[var(--house-accent)]/60 text-left space-y-2.5 ${compact ? 'p-3.5' : 'p-4 sm:p-5'}`}>
+    <div className={`bg-[#141010] border border-[var(--house-accent)]/60 text-left space-y-2.5 ${compact ? 'p-3.5' : 'p-4 sm:p-5'}`}>
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <KeyRound className="w-4 h-4 text-[var(--house-accent)] flex-shrink-0" />
@@ -124,7 +124,7 @@ export const GameSyncCodeCard: React.FC<GameSyncCodeCardProps> = ({
               soundManager.playSparkle();
               void fetchCode(true);
             }}
-            className="shrink-0 px-2.5 py-1 bg-[#121c30] hover:bg-[#192640] border border-white/15 text-[11px] text-[#b6bbc5] hover:text-white inline-flex items-center gap-1 transition cursor-pointer disabled:opacity-50"
+            className="shrink-0 px-2.5 py-1 bg-[#1D1515] hover:bg-[#2B080A] border border-white/15 text-[11px] text-[#b6bbc5] hover:text-white inline-flex items-center gap-1 transition cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`w-3 h-3 ${isIssuing ? 'animate-spin' : ''}`} />
             <span>{result ? 'Novo Código' : 'Gerar Código'}</span>
@@ -160,7 +160,7 @@ export const GameSyncCodeCard: React.FC<GameSyncCodeCardProps> = ({
                 soundManager.playSparkle();
                 setTimeout(() => setCopied(false), 2500);
               }}
-              className="shrink-0 w-full sm:w-auto px-3.5 py-2 bg-[#121c30] hover:bg-[#192640] border border-[var(--house-border)] text-xs font-semibold text-[#ece7da] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              className="shrink-0 w-full sm:w-auto px-3.5 py-2 bg-[#1D1515] hover:bg-[#2B080A] border border-[var(--house-border)] text-xs font-semibold text-[#ece7da] inline-flex items-center justify-center gap-1.5 cursor-pointer"
             >
               {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copied ? 'Copiado!' : 'Copiar Código'}</span>
@@ -180,7 +180,7 @@ export const GameSyncCodeCard: React.FC<GameSyncCodeCardProps> = ({
               soundManager.playClick();
               void fetchCode(false);
             }}
-            className="px-3 py-1.5 bg-[#121c30] hover:bg-[#192640] border border-[var(--house-border)] text-xs text-[#ece7da] inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-3 py-1.5 bg-[#1D1515] hover:bg-[#2B080A] border border-[var(--house-border)] text-xs text-[#ece7da] inline-flex items-center gap-1.5 cursor-pointer"
           >
             <KeyRound className="w-3.5 h-3.5" />
             <span>Tentar Emitir Código Agora</span>

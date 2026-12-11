@@ -146,10 +146,10 @@ export const Hero: React.FC<HeroProps> = ({
           style={{ transform: 'perspective(1200px) translate3d(0px, 0px, 0) scale(1.14)' }}
         >
           <img
-            src="/assets/logohigh_4x.jpg"
+            src="/assets/accio-roleplay-banner.png"
             alt=""
             draggable={false}
-            className="w-full h-full object-cover object-center blur-[0.6px]"
+            className="w-full h-full object-cover object-center opacity-85"
           />
         </div>
         <svg
@@ -158,10 +158,10 @@ export const Hero: React.FC<HeroProps> = ({
           preserveAspectRatio="xMidYMax slice"
           className="absolute inset-x-0 bottom-0 w-full h-full opacity-55 will-change-transform"
           style={{ transform: 'translate3d(0px, 0px, 0) scale(1.06)' }}
-          fill="#05080f"
+          fill="#0A0808"
         >
           <path d="M0 720V540l95-35 75 20 85-55 70 18 65-95 16-78 14 78 24 12 18-130 14 130 32-28 22-165 10-48 10 48 22 165 28 24 18-108 14 108 40 16 28-64 26 64 55-22 65 40 95-45 120 35 110-50 130 35 125-42 84 22V720H0z" />
-          <g fill="#ead6a6" opacity="0.45">
+          <g fill="#F5D276" opacity="0.45">
             <rect x="466" y="340" width="4" height="10" rx="2" />
             <rect x="476" y="348" width="4" height="10" rx="2" />
             <rect x="524" y="295" width="4" height="12" rx="2" />
@@ -184,24 +184,33 @@ export const Hero: React.FC<HeroProps> = ({
             <button
               type="button"
               onClick={onOpenLetter}
-              className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 max-w-full px-3.5 sm:px-4 py-1.5 bg-[#0a0f19]/85 hover:bg-[#0d1422] border border-[var(--house-border)] text-xs text-[#ece7da] mb-5 shadow-lg transition cursor-pointer backdrop-blur-md"
+              className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 max-w-full px-3.5 sm:px-4 py-1.5 bg-[#141010]/90 hover:bg-[#1D1515] border border-[var(--house-border)] text-xs text-[#ece7da] mb-5 shadow-lg transition cursor-pointer backdrop-blur-md"
             >
               <Sparkles className="w-3.5 h-3.5 text-[var(--house-accent)] shrink-0" />
               <span className="eyebrow text-[9.5px] sm:text-[10px]">Carta Oficial de Convocação</span>
-              <span className="text-[#8b93a1] max-[400px]:hidden" aria-hidden="true">·</span>
-              <span className="text-[#b6bbc5] whitespace-nowrap">Abrir Carta</span>
+              <span className="text-[#96877a] max-[400px]:hidden" aria-hidden="true">·</span>
+              <span className="text-[#c2b6aa] whitespace-nowrap">Abrir Carta</span>
             </button>
 
-            <h1 className="hero-title">
+            <div className="mx-auto mb-5 flex justify-center">
+              <img
+                src="/assets/accio-roleplay-vertical.svg"
+                alt="ACCIO Roleplay — Onde Cada Escolha Molda a História"
+                draggable={false}
+                className="h-28 sm:h-36 w-auto drop-shadow-[0_12px_28px_rgba(0,0,0,0.75)] select-none"
+              />
+            </div>
+
+            <h1 className="hero-title sr-only">
               ACCIO
               <span className="hero-title-sub">Roleplay</span>
             </h1>
 
-            <p className="font-display mt-7 text-[clamp(1.35rem,2vw,1.7rem)] text-[#f2ebde]">
+            <p className="font-display mt-3 text-[clamp(1.35rem,2vw,1.7rem)] text-[#f3ede2]">
               Sua Carta de Hogwarts Finalmente Chegou.
             </p>
 
-            <p className="mx-auto mt-3 max-w-[54ch] text-pretty text-[#cdd2da]">
+            <p className="mx-auto mt-3 max-w-[54ch] text-pretty text-[#d7cec3]">
               O primeiro servidor de Roleplay sério em Hogwarts Legacy construído com Arcane MP.
               Escreva sua história, garanta seu assento no Expresso e viva o verdadeiro mundo bruxo.
             </p>
@@ -239,7 +248,7 @@ export const Hero: React.FC<HeroProps> = ({
 
             {/* Barra de Progresso Emoldurada do Livro da Admissão */}
             <div className="mt-7 mx-auto max-w-lg text-left">
-              <ArcaneFrame className="px-7 py-6 sm:px-8 sm:py-7 bg-[#0a0f19]/90 backdrop-blur-md">
+              <ArcaneFrame className="px-7 py-6 sm:px-8 sm:py-7 bg-[#141010]/90 backdrop-blur-md">
                 <div className="flex justify-between items-center gap-4 text-xs font-semibold mb-3">
                   <span className="eyebrow text-[10px]">Livro da Admissão · 1º Lote</span>
                   <span className="text-[var(--house-accent)] font-mono text-xs font-bold shrink-0">
@@ -247,7 +256,7 @@ export const Hero: React.FC<HeroProps> = ({
                   </span>
                 </div>
 
-                <div className="w-full h-2.5 bg-[#05080f] overflow-hidden p-0.5 border border-[var(--house-border)]">
+                <div className="w-full h-2.5 bg-[#0A0808] overflow-hidden p-0.5 border border-[var(--house-border)]">
                   <div
                     className="h-full bg-gradient-to-r from-[var(--house-secondary)] via-[var(--house-btn-mid)] to-[var(--house-btn-start)] transition-all duration-1000 relative"
                     style={{ width: `${Math.max(percentage, totalRegistered > 0 ? 5 : 0)}%` }}
@@ -258,7 +267,7 @@ export const Hero: React.FC<HeroProps> = ({
                   </div>
                 </div>
 
-                <p className="text-[11px] text-[#8b93a1] mt-3 flex items-start gap-2 leading-snug">
+                <p className="text-[11px] text-[#96877a] mt-3 flex items-start gap-2 leading-snug">
                   <AlertTriangle className="w-3.5 h-3.5 text-[var(--house-accent)] flex-shrink-0 mt-0.5" />
                   <span>Pré-Registro limitado por prazo estipulado ou até 100 vagas no Livro da Admissão.</span>
                 </p>

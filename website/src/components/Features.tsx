@@ -63,10 +63,10 @@ export const Features: React.FC = () => {
             <li key={idx}>
               <ArcaneFrame className="flex h-full flex-col p-6 sm:p-7 hover:border-[var(--house-accent)]/60 transition-colors">
                 <div className="flex justify-between items-start mb-6">
-                  <div className="w-12 h-12 arch bg-[#0d1422] border border-[var(--house-border)] flex items-center justify-center text-[var(--house-accent)]">
+                  <div className="w-12 h-12 arch bg-[#141010] border border-[var(--house-border)] flex items-center justify-center text-[var(--house-accent)]">
                     <Icon className="w-5 h-5" />
                   </div>
-                  <span className="eyebrow text-[10px] px-2.5 py-1 bg-[#0d1422] border border-[var(--house-border)]">
+                  <span className="eyebrow text-[10px] px-2.5 py-1 bg-[#141010] border border-[var(--house-border)]">
                     {feat.tag}
                   </span>
                 </div>

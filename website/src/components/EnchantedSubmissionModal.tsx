@@ -170,13 +170,13 @@ export const EnchantedSubmissionModal: React.FC<EnchantedSubmissionModalProps> =
         {stage === 'confirmed' && (
           <ArcaneFrame
             scrollable
-            className="bg-[#0a0f19]/95 max-h-[92dvh] shadow-2xl backdrop-blur-2xl text-left animate-apple-modal"
+            className="bg-[#0D0A0A]/95 max-h-[92dvh] shadow-2xl backdrop-blur-2xl text-left animate-apple-modal"
             bodyClassName="p-3.5 sm:p-6"
           >
             
             {/* Ícone de Sucesso Mágico */}
             <div className="text-center pb-5 border-b border-white/10">
-              <div className="w-16 h-16 arch bg-[#0d1422] border border-[var(--house-border)] mx-auto mb-4 flex items-center justify-center shadow-xl">
+              <div className="w-16 h-16 arch bg-[#141010] border border-[var(--house-border)] mx-auto mb-4 flex items-center justify-center shadow-xl">
                 <CheckCircle2 className="w-8 h-8 text-[#7fd29a]" />
               </div>
 
@@ -192,7 +192,7 @@ export const EnchantedSubmissionModal: React.FC<EnchantedSubmissionModalProps> =
             </div>
 
             {/* Comprovante do Aluno / Recibo Oficial do Livro da Admissão */}
-            <div className="my-5 p-4 sm:p-5 bg-[#0d1422]/90 border border-[var(--house-border)] space-y-3.5">
+            <div className="my-5 p-4 sm:p-5 bg-[#141010]/90 border border-[var(--house-border)] space-y-3.5">
               
               <div className="flex items-center justify-between pb-3 border-b border-white/10">
                 <div>

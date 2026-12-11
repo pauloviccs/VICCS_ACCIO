@@ -18,10 +18,10 @@ export const Footer: React.FC<FooterProps> = ({ onOpenLetter, onOpenForm }) => {
     <footer className="relative">
       {/* Seção Pré-Rodapé Estilo ArcaneMP ("Sua Carta Chegou") */}
       <section className="chapter-valley relative isolate overflow-hidden px-6 py-24 sm:py-28">
-        <ArcaneFrame className="z-10 mx-auto max-w-5xl bg-[#090e17]/80 px-6 py-14 sm:py-16 text-center backdrop-blur-sm sm:px-12">
-          <div className="mx-auto w-28 h-28 sm:w-32 sm:h-32 rounded-full overflow-hidden border border-[var(--house-border-strong)] shadow-[0_18px_35px_rgba(0,0,0,0.65)]">
+        <ArcaneFrame className="z-10 mx-auto max-w-5xl bg-[#141010]/85 px-6 py-14 sm:py-16 text-center backdrop-blur-sm sm:px-12">
+          <div className="mx-auto w-28 h-28 sm:w-32 sm:h-32 rounded-full overflow-hidden border border-[var(--house-border-strong)] bg-[#2B080A] shadow-[0_18px_35px_rgba(0,0,0,0.65)]">
             <img
-              src="/assets/logohigh.jpg"
+              src="/assets/accio-roleplay-avatar.png"
               alt="Selo ACCIO Roleplay"
               className="w-full h-full object-cover"
               draggable={false}
@@ -64,7 +64,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenLetter, onOpenForm }) => {
       </section>
 
       {/* Rodapé Editorial de 12 Colunas (ArcaneMP) */}
-      <div className="border-t border-[#c9b07a]/15 bg-[#090e17]">
+      <div className="border-t border-[#D89B35]/20 bg-[#0A0808]">
         <div className="mx-auto max-w-7xl px-5 sm:px-6 pt-14 sm:pt-16 pb-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:pb-16">
           <div className="grid grid-cols-2 gap-x-8 gap-y-12 md:grid-cols-12">
 
@@ -93,7 +93,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenLetter, onOpenForm }) => {
                   rel="noopener noreferrer"
                   aria-label="Discord Oficial"
                   title="Entrar no Discord Oficial"
-                  className="grid size-10 rotate-45 place-items-center border border-[#c9b07a]/35 text-[#c9b07a] transition hover:border-[#c9b07a] hover:bg-[#c9b07a]/10"
+                  className="grid size-10 rotate-45 place-items-center border border-[#D89B35]/40 text-[#F5D276] transition hover:border-[#F5D276] hover:bg-[#D89B35]/15"
                 >
                   <MessagesSquare className="size-[18px] -rotate-45" />
                 </a>
@@ -104,7 +104,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenLetter, onOpenForm }) => {
                   rel="noopener noreferrer"
                   aria-label="Arcane MP Framework"
                   title="Framework Arcane MP"
-                  className="grid size-10 rotate-45 place-items-center border border-[#c9b07a]/35 text-[#c9b07a] transition hover:border-[#c9b07a] hover:bg-[#c9b07a]/10"
+                  className="grid size-10 rotate-45 place-items-center border border-[#D89B35]/40 text-[#F5D276] transition hover:border-[#F5D276] hover:bg-[#D89B35]/15"
                 >
                   <Code2 className="size-[18px] -rotate-45" />
                 </a>
@@ -194,7 +194,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenLetter, onOpenForm }) => {
 
           </div>
 
-          <div className="mt-14 flex flex-col gap-4 border-t border-[#c9b07a]/15 pt-8 text-sm text-[#8b93a1] sm:flex-row sm:justify-between">
+          <div className="mt-14 flex flex-col gap-4 border-t border-[#D89B35]/20 pt-8 text-sm text-[#96877a] sm:flex-row sm:justify-between">
             <p>© 2026 ACCIO Roleplay · Desenvolvido por VICCS Design. Projeto comunitário sem fins lucrativos.</p>
             <p className="max-w-[60ch] text-[13px] sm:text-right">
               Hogwarts Legacy e o Wizarding World são marcas registradas da Warner Bros. Entertainment Inc. Sem afiliação oficial com Warner Bros., Avalanche Software ou Portkey Games.

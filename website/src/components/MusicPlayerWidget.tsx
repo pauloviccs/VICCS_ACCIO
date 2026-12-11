@@ -29,14 +29,14 @@ export const MusicPlayerWidget: React.FC = () => {
       {isExpanded ? (
         <ArcaneFrame
           scrollable
-          className="w-[calc(100vw-1.5rem-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px))] max-w-[23rem] sm:w-96 max-h-[min(80dvh,calc(100dvh-6rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)))] bg-[#0a0f19]/95 shadow-2xl backdrop-blur-xl animate-apple-modal"
+          className="w-[calc(100vw-1.5rem-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px))] max-w-[23rem] sm:w-96 max-h-[min(80dvh,calc(100dvh-6rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)))] bg-[#0D0A0A]/95 shadow-2xl backdrop-blur-xl animate-apple-modal"
           bodyClassName="p-3 sm:p-4"
         >
           
           {/* Topo do Player */}
           <div className="flex items-center justify-between pb-2.5 border-b border-white/10 mb-3">
             <div className="flex items-center space-x-2">
-              <div className="w-7 h-7 bg-[#0d1422] flex items-center justify-center border border-[var(--house-border)]">
+              <div className="w-7 h-7 bg-[#141010] flex items-center justify-center border border-[var(--house-border)]">
                 <Disc3 className={`w-4 h-4 text-[var(--house-accent)] ${isPlaying ? 'animate-spin' : ''}`} style={{ animationDuration: '6s' }} />
               </div>
               <div>
@@ -59,7 +59,7 @@ export const MusicPlayerWidget: React.FC = () => {
           </div>
 
           {/* Faixa Atual */}
-          <div className="bg-[#090e17] border border-[var(--house-border)] p-3 mb-3">
+          <div className="bg-[#0A0808] border border-[var(--house-border)] p-3 mb-3">
             <div className="flex items-start justify-between">
               <div className="flex-1 min-w-0 pr-2">
                 <span className="text-xs sm:text-sm font-display text-gold-gradient block truncate">
@@ -157,7 +157,7 @@ export const MusicPlayerWidget: React.FC = () => {
                 if (isMuted) musicPlayer.setMuted(false);
                 musicPlayer.setVolume(parseFloat(e.target.value));
               }}
-              className="w-full h-1 bg-[#090e17] appearance-none cursor-pointer accent-[#c9b07a]"
+              className="w-full h-1 bg-[#0A0808] appearance-none cursor-pointer accent-[#D89B35]"
             />
             <span className="text-[10px] font-mono text-[#b6bbc5] w-8 text-right">
               {Math.round((isMuted ? 0 : volume) * 100)}%
@@ -178,7 +178,7 @@ export const MusicPlayerWidget: React.FC = () => {
                     onClick={() => musicPlayer.playTrackIndex(idx)}
                     className={`w-full flex items-center justify-between px-2.5 py-1.5 text-left text-xs transition cursor-pointer ${
                       isSelected
-                        ? 'bg-[#0d1422] text-[#ece7da] border border-[var(--house-border)]'
+                        ? 'bg-[#141010] text-[#ece7da] border border-[var(--house-border)]'
                         : 'hover:bg-white/5 text-[#b6bbc5] hover:text-[#ece7da]'
                     }`}
                   >
@@ -198,10 +198,10 @@ export const MusicPlayerWidget: React.FC = () => {
         /* Widget Compacto / Pílula Flutuante */
         <button
           onClick={() => setIsExpanded(true)}
-          className="flex items-center space-x-2.5 px-3 py-2 bg-[#0a0f19]/92 hover:bg-[#0d1422] border border-[var(--house-border)] text-xs text-[#ece7da] shadow-xl backdrop-blur-md transition-all hover:scale-105 cursor-pointer group"
+          className="flex items-center space-x-2.5 px-3 py-2 bg-[#0D0A0A]/92 hover:bg-[#141010] border border-[var(--house-border)] text-xs text-[#ece7da] shadow-xl backdrop-blur-md transition-all hover:scale-105 cursor-pointer group"
           title="Abrir Player de Música de Hogwarts"
         >
-          <div className="w-5 h-5 bg-[#0d1422] flex items-center justify-center border border-[var(--house-border)]">
+          <div className="w-5 h-5 bg-[#141010] flex items-center justify-center border border-[var(--house-border)]">
             <Music className={`w-3 h-3 text-[var(--house-accent)] ${isPlaying ? 'animate-bounce' : ''}`} />
           </div>
 

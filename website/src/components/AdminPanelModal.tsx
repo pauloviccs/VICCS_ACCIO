@@ -232,14 +232,14 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[max(0.5rem,env(safe-area-inset-top,0px))] pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] px-2 sm:p-4 bg-[#05080f]/85 backdrop-blur-md overflow-y-auto custom-scrollbar">
-      <div className="w-full sm:max-w-6xl my-auto max-h-[calc(100dvh-1rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] sm:max-h-[92dvh] bg-[#0a0f19] border border-[var(--house-border)] shadow-2xl flex flex-col overflow-hidden animate-apple-modal">
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[max(0.5rem,env(safe-area-inset-top,0px))] pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] px-2 sm:p-4 bg-[#070505]/85 backdrop-blur-md overflow-y-auto custom-scrollbar">
+      <div className="w-full sm:max-w-6xl my-auto max-h-[calc(100dvh-1rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] sm:max-h-[92dvh] bg-[#0D0A0A] border border-[var(--house-border)] shadow-2xl flex flex-col overflow-hidden animate-apple-modal">
         
         {/* Topo do Painel */}
-        <div className="px-4 sm:px-6 py-4 border-b border-[var(--hair-soft)] flex flex-wrap items-center justify-between gap-3 bg-[#090e17]">
+        <div className="px-4 sm:px-6 py-4 border-b border-[var(--hair-soft)] flex flex-wrap items-center justify-between gap-3 bg-[#0A0808]">
           
           <div className="flex items-center space-x-3">
-            <div className="w-11 h-11 bg-[#0d1422] border border-[var(--house-border)] flex items-center justify-center shadow-lg">
+            <div className="w-11 h-11 bg-[#141010] border border-[var(--house-border)] flex items-center justify-center shadow-lg">
               <Shield className="w-5 h-5 text-[var(--house-accent)]" />
             </div>
             <div>
@@ -259,7 +259,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 soundManager.playClick();
                 onOpenTimerModal();
               }}
-              className="flex items-center space-x-1.5 px-3 py-1.5 bg-[#0d1422] border border-[var(--house-border)] text-xs text-[var(--house-accent)] hover:border-[var(--house-accent)] hover:text-white transition cursor-pointer"
+              className="flex items-center space-x-1.5 px-3 py-1.5 bg-[#141010] border border-[var(--house-border)] text-xs text-[var(--house-accent)] hover:border-[var(--house-accent)] hover:text-white transition cursor-pointer"
               title="Ajustar o cronômetro oficial do pré-registro (Roleta Apple)"
             >
               <Clock className="w-3.5 h-3.5 text-[var(--house-accent)]" />
@@ -273,7 +273,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 loadRoles();
               }}
               disabled={isLoading}
-              className="flex items-center space-x-1.5 px-3 py-1.5 bg-[#0d1422] border border-[var(--house-border)] text-xs text-[#ece7da] hover:bg-[#172033] transition disabled:opacity-50 cursor-pointer"
+              className="flex items-center space-x-1.5 px-3 py-1.5 bg-[#141010] border border-[var(--house-border)] text-xs text-[#ece7da] hover:bg-[#281B1B] transition disabled:opacity-50 cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
               <span className="hidden sm:inline">Sincronizar</span>
@@ -289,7 +289,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
         </div>
 
         {/* NAVEGAÇÃO POR ABAS: INSCRIÇÕES vs CARGOS */}
-        <div className="flex items-center px-3 sm:px-6 pt-3 border-b border-[var(--hair-soft)] bg-[#0a0f19] gap-2 overflow-x-auto whitespace-nowrap">
+        <div className="flex items-center px-3 sm:px-6 pt-3 border-b border-[var(--hair-soft)] bg-[#0D0A0A] gap-2 overflow-x-auto whitespace-nowrap">
           <button
             onClick={() => {
               soundManager.playClick();
@@ -327,26 +327,26 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             
             {/* Barra de Métricas */}
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-              <div className="bg-[#090e17] border border-[var(--hair-soft)] p-3">
+              <div className="bg-[#0A0808] border border-[var(--hair-soft)] p-3">
                 <span className="text-[11px] text-[#8b93a1] block mb-0.5">Total Inscritos</span>
                 <span className="font-mono text-xl font-bold text-[#ece7da]">{totalCount}</span>
               </div>
-              <div className="bg-[#090e17] border border-[#6e9e81]/40 p-3">
+              <div className="bg-[#0A0808] border border-[#6e9e81]/40 p-3">
                 <span className="text-[11px] text-[#7fd29a] block mb-0.5">Aprovados</span>
                 <span className="font-mono text-xl font-bold text-[#7fd29a]">{approvedCount}</span>
               </div>
-              <div className="bg-[#090e17] border border-[var(--house-border)] p-3">
+              <div className="bg-[#0A0808] border border-[var(--house-border)] p-3">
                 <span className="text-[11px] text-[var(--house-accent)] block mb-0.5">Pendentes</span>
                 <span className="font-mono text-xl font-bold text-[var(--house-accent)]">{pendingCount}</span>
               </div>
-              <div className="bg-[#090e17] border border-[#b5675e]/40 p-3">
+              <div className="bg-[#0A0808] border border-[#b5675e]/40 p-3">
                 <span className="text-[11px] text-[#b5675e] block mb-0.5">Rejeitados / Deletados</span>
                 <span className="font-mono text-xl font-bold text-[#b5675e]">
                   {rejectedCount}
                   <span className="text-xs font-normal text-[#8b93a1] ml-1.5">/ {deletedCount} del.</span>
                 </span>
               </div>
-              <div className="bg-[#090e17] border border-[var(--hair-soft)] p-3 col-span-2 sm:col-span-1">
+              <div className="bg-[#0A0808] border border-[var(--hair-soft)] p-3 col-span-2 sm:col-span-1">
                 <span className="text-[11px] text-[#8b93a1] block mb-0.5">Palavras Totais</span>
                 <span className="font-mono text-xl font-bold text-gold-gradient">{totalWords.toLocaleString('pt-BR')}</span>
               </div>
@@ -361,14 +361,14 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   placeholder="Buscar por Personagem, Discord ou Bilhete..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full bg-[#0d1422] border border-[var(--house-border)] pl-9 pr-4 py-2 text-xs text-[#ece7da] placeholder-[#8b93a1] focus:border-[var(--house-accent)] focus:outline-none"
+                  className="w-full bg-[#141010] border border-[var(--house-border)] pl-9 pr-4 py-2 text-xs text-[#ece7da] placeholder-[#8b93a1] focus:border-[var(--house-accent)] focus:outline-none"
                 />
               </div>
 
               <select
                 value={selectedHouse}
                 onChange={(e) => setSelectedHouse(e.target.value)}
-                className="bg-[#0d1422] border border-[var(--house-border)] px-3 py-2 text-xs text-[#ece7da] focus:border-[var(--house-accent)] focus:outline-none"
+                className="bg-[#141010] border border-[var(--house-border)] px-3 py-2 text-xs text-[#ece7da] focus:border-[var(--house-accent)] focus:outline-none"
               >
                 <option value="all">Todas as Casas</option>
                 <option value="gryffindor">Grifinória</option>
@@ -380,7 +380,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               <select
                 value={selectedStatus}
                 onChange={(e) => setSelectedStatus(e.target.value)}
-                className="bg-[#0d1422] border border-[var(--house-border)] px-3 py-2 text-xs text-[#ece7da] focus:border-[var(--house-accent)] focus:outline-none"
+                className="bg-[#141010] border border-[var(--house-border)] px-3 py-2 text-xs text-[#ece7da] focus:border-[var(--house-accent)] focus:outline-none"
               >
                 <option value="all">Todos os Status</option>
                 <option value="pending">Pendente</option>
@@ -391,9 +391,9 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             </div>
 
             {/* Tabela de Inscrições */}
-            <div className="bg-[#090e17] border border-[var(--house-border)] overflow-x-auto flex-1">
+            <div className="bg-[#0A0808] border border-[var(--house-border)] overflow-x-auto flex-1">
               <table className="w-full text-left text-xs">
-                <thead className="bg-[#0d1422] border-b border-[var(--house-border)] text-[var(--house-accent)] font-semibold">
+                <thead className="bg-[#141010] border-b border-[var(--house-border)] text-[var(--house-accent)] font-semibold">
                   <tr>
                     <th className="py-3 px-3">Bilhete</th>
                     <th className="py-3 px-3">Bruxo (Discord)</th>

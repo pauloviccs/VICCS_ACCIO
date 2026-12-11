@@ -5,8 +5,8 @@
   "start_url": "/",
   "scope": "/",
   "lang": "pt-BR",
-  "theme_color": "#090e17",
-  "background_color": "#090e17",
+  "theme_color": "#2B080A",
+  "background_color": "#0A0808",
   "display": "standalone",
   "orientation": "any",
   "icons": [

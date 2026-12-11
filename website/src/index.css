@@ -3,76 +3,76 @@
 @layer base {
   /* ─── Tokens Arquiteturais ArcaneMP + Identidade Visual ACCIO ───────── */
   :root {
-    --font-sans: "Source Sans 3", ui-sans-serif, system-ui, sans-serif;
-    --font-display: "Marcellus", ui-serif, Georgia, serif;
+    --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+    --font-display: "Cinzel", ui-serif, Georgia, serif;
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-    /* Paleta Base ArcaneMP (Sidecar Visual) */
-    --color-base: #090e17;
-    --color-surface: #0a0f19;
-    --color-surface-elevated: #0d1422;
-    --color-ink: #ece7da;
-    --color-muted: #b6bbc5;
-    --color-subtle: #8b93a1;
-    --color-gold: #c9b07a;
-    --color-gold-bright: #ead6a6;
-    --color-gold-deep: #9c7f4a;
+    /* Paleta Oficial Nova IDV ACCIO Roleplay */
+    --color-base: #0A0808;
+    --color-surface: #141010;
+    --color-surface-elevated: #1D1515;
+    --color-ink: #f3ede2;
+    --color-muted: #c2b6aa;
+    --color-subtle: #96877a;
+    --color-gold: #D89B35;
+    --color-gold-bright: #F5D276;
+    --color-gold-deep: #9E4F1C;
 
     /* Ornamentos & Geometria ArcaneMP */
-    --hair: rgba(201, 176, 122, 0.32);
-    --hair-soft: rgba(201, 176, 122, 0.14);
+    --hair: rgba(216, 155, 53, 0.34);
+    --hair-soft: rgba(216, 155, 53, 0.16);
     --bevel: polygon(12px 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0 50%);
     --ease-arcane: cubic-bezier(0.22, 1, 0.36, 1);
 
-    /* Tokens Dinâmicos das Casas (Padrão Grifinória / Ouro ACCIO) */
-    --house-primary: #b5675e;
-    --house-secondary: #5b1009;
-    --house-accent: #ead6a6;
-    --house-accent-secondary: #c9b07a;
-    --house-accent-bright: #ece7da;
-    --house-glow: rgba(201, 176, 122, 0.32);
-    --house-glow-lg: rgba(244, 122, 22, 0.25);
-    --house-bg-deep: #090e17;
-    --house-bg-radial: #161d2e;
-    --house-card-bg: rgba(10, 15, 25, 0.92);
-    --house-modal-bg: rgba(9, 14, 23, 0.96);
-    --house-border: rgba(201, 176, 122, 0.32);
-    --house-border-strong: rgba(234, 214, 166, 0.55);
-    --house-grad-start: #f6ead0;
-    --house-grad-mid: #dcc28d;
-    --house-grad-end: #b39257;
-    --house-btn-start: #efdcab;
-    --house-btn-mid: #cdae6a;
-    --house-btn-end: #a8874c;
-    --house-btn-text: #17130b;
-    --house-pill-bg: #0d1422;
-    --house-pill-border: rgba(201, 176, 122, 0.35);
+    /* Tokens Dinâmicos (Padrão ACCIO Roleplay: Bordô Profundo & Ouro Brilhante) */
+    --house-primary: #9E4F1C;
+    --house-secondary: #2B080A;
+    --house-accent: #F5D276;
+    --house-accent-secondary: #D89B35;
+    --house-accent-bright: #fdf5e4;
+    --house-glow: rgba(216, 155, 53, 0.35);
+    --house-glow-lg: rgba(158, 79, 28, 0.3);
+    --house-bg-deep: #0A0808;
+    --house-bg-radial: #2B080A;
+    --house-card-bg: rgba(20, 16, 16, 0.92);
+    --house-modal-bg: rgba(10, 8, 8, 0.97);
+    --house-border: rgba(216, 155, 53, 0.34);
+    --house-border-strong: rgba(245, 210, 118, 0.6);
+    --house-grad-start: #F5D276;
+    --house-grad-mid: #D89B35;
+    --house-grad-end: #9E4F1C;
+    --house-btn-start: #F5D276;
+    --house-btn-mid: #D89B35;
+    --house-btn-end: #9E4F1C;
+    --house-btn-text: #0A0808;
+    --house-pill-bg: #141010;
+    --house-pill-border: rgba(216, 155, 53, 0.4);
   }
 
-  /* GRIFINORIA: Escarlate Imperial & Champagne Gold */
+  /* GRIFINORIA / PADRÃO ACCIO: Bordô Profundo & Ouro Brilhante */
   [data-house-theme="gryffindor"] {
-    --house-primary: #b5675e;
-    --house-secondary: #5b1009;
-    --house-accent: #ead6a6;
-    --house-accent-secondary: #ffc34f;
-    --house-accent-bright: #ece7da;
-    --house-glow: rgba(201, 176, 122, 0.34);
-    --house-glow-lg: rgba(181, 103, 94, 0.28);
-    --house-bg-deep: #090e17;
-    --house-bg-radial: #1c1318;
-    --house-card-bg: rgba(10, 15, 25, 0.92);
-    --house-modal-bg: rgba(9, 14, 23, 0.97);
-    --house-border: rgba(201, 176, 122, 0.34);
-    --house-border-strong: rgba(234, 214, 166, 0.6);
-    --house-grad-start: #f6ead0;
-    --house-grad-mid: #dcc28d;
-    --house-grad-end: #b39257;
-    --house-btn-start: #efdcab;
-    --house-btn-mid: #cdae6a;
-    --house-btn-end: #a8874c;
-    --house-btn-text: #17130b;
-    --house-pill-bg: #111622;
-    --house-pill-border: rgba(201, 176, 122, 0.38);
+    --house-primary: #9E4F1C;
+    --house-secondary: #2B080A;
+    --house-accent: #F5D276;
+    --house-accent-secondary: #D89B35;
+    --house-accent-bright: #fdf5e4;
+    --house-glow: rgba(216, 155, 53, 0.36);
+    --house-glow-lg: rgba(158, 79, 28, 0.32);
+    --house-bg-deep: #0A0808;
+    --house-bg-radial: #2B080A;
+    --house-card-bg: rgba(20, 16, 16, 0.92);
+    --house-modal-bg: rgba(10, 8, 8, 0.97);
+    --house-border: rgba(216, 155, 53, 0.36);
+    --house-border-strong: rgba(245, 210, 118, 0.62);
+    --house-grad-start: #F5D276;
+    --house-grad-mid: #D89B35;
+    --house-grad-end: #9E4F1C;
+    --house-btn-start: #F5D276;
+    --house-btn-mid: #D89B35;
+    --house-btn-end: #9E4F1C;
+    --house-btn-text: #0A0808;
+    --house-pill-bg: #141010;
+    --house-pill-border: rgba(216, 155, 53, 0.42);
   }
 
   /* SONSERINA: Esmeralda Sombria & Prata Antiga */
@@ -260,7 +260,7 @@
   border: 1px solid var(--house-border);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  background: linear-gradient(rgba(15, 23, 38, 0.94), rgba(10, 16, 27, 0.94));
+  background: linear-gradient(rgba(20, 16, 16, 0.94), rgba(10, 8, 8, 0.95));
   width: auto;
   max-width: 1400px;
   margin-inline: auto;
@@ -269,7 +269,7 @@
   left: max(20px, env(safe-area-inset-left, 0px));
   right: max(20px, env(safe-area-inset-right, 0px));
   bottom: auto;
-  box-shadow: rgba(0, 0, 0, 0.45) 0px 14px 40px;
+  box-shadow: rgba(0, 0, 0, 0.55) 0px 14px 40px;
   transition: border-color 0.6s ease, box-shadow 0.6s ease;
 }
 
@@ -501,21 +501,21 @@
 
 .btn-secondary {
   color: var(--house-accent);
-  background: rgba(201, 176, 122, 0.6);
+  background: rgba(216, 155, 53, 0.58);
 }
 
 .btn-secondary::before {
   content: "";
   z-index: -1;
   clip-path: var(--bevel);
-  background: rgb(11, 17, 28);
+  background: #141010;
   transition: background-color 0.2s;
   position: absolute;
   inset: 1px;
 }
 
 .btn-secondary:hover::before {
-  background: rgb(23, 32, 51);
+  background: #2b1314;
 }
 
 .btn-secondary:disabled,
@@ -600,8 +600,8 @@
 .hero-shade {
   z-index: -1;
   background:
-    linear-gradient(180deg, rgba(9, 14, 23, 0.55), rgba(9, 14, 23, 0.35) 28%, rgba(9, 14, 23, 0.78) 65%, var(--house-bg-deep) 100%),
-    radial-gradient(ellipse at center, rgba(9, 14, 23, 0.45), transparent 75%);
+    linear-gradient(180deg, rgba(10, 8, 8, 0.62), rgba(20, 10, 10, 0.38) 32%, rgba(10, 8, 8, 0.82) 68%, var(--house-bg-deep) 100%),
+    radial-gradient(ellipse at center, rgba(43, 8, 10, 0.38), transparent 75%);
   position: absolute;
   inset: 0px;
 }
@@ -609,21 +609,21 @@
 .castle-mist {
   z-index: 1;
   pointer-events: none;
-  opacity: 0.42;
+  opacity: 0.36;
   filter: blur(22px);
   background:
-    radial-gradient(at 20% 45%, rgba(184, 203, 211, 0.22), rgba(0, 0, 0, 0) 32%),
-    radial-gradient(at 65% 65%, rgba(196, 212, 219, 0.22), rgba(0, 0, 0, 0) 37%);
+    radial-gradient(at 20% 45%, rgba(216, 155, 53, 0.16), rgba(0, 0, 0, 0) 34%),
+    radial-gradient(at 65% 65%, rgba(158, 79, 28, 0.18), rgba(0, 0, 0, 0) 38%);
   animation: castle-mist-drift 28s ease-in-out infinite alternate;
   position: absolute;
   inset: 18% -30% 0px;
 }
 
 .castle-mist-near {
-  opacity: 0.35;
+  opacity: 0.28;
   background:
-    radial-gradient(at 30% 65%, rgba(172, 195, 217, 0.29), rgba(0, 0, 0, 0) 40%),
-    radial-gradient(at 80% 30%, rgba(196, 212, 219, 0.19), rgba(0, 0, 0, 0) 30%);
+    radial-gradient(at 30% 65%, rgba(245, 210, 118, 0.14), rgba(0, 0, 0, 0) 40%),
+    radial-gradient(at 80% 30%, rgba(158, 79, 28, 0.14), rgba(0, 0, 0, 0) 30%);
   animation-duration: 19s;
   animation-direction: alternate-reverse;
   inset: 35% -35% -10%;
@@ -636,9 +636,9 @@
   background: conic-gradient(
     from 150deg at 65% -15%,
     rgba(0, 0, 0, 0) 0deg,
-    rgba(237, 220, 175, 0.085) 12deg,
+    rgba(245, 210, 118, 0.095) 12deg,
     rgba(0, 0, 0, 0) 24deg,
-    rgba(237, 220, 175, 0.04) 38deg,
+    rgba(216, 155, 53, 0.05) 38deg,
     rgba(0, 0, 0, 0) 48deg
   );
   animation: castle-light-breathe 12s ease-in-out infinite alternate;
@@ -713,7 +713,7 @@
 
 /* ─── Superfícies & Modais Harmonizados ───────────────────────── */
 .bg-accio-deep {
-  background: radial-gradient(ellipse at 50% 0%, var(--house-bg-radial) 0%, var(--house-bg-deep) 65%, #05080f 100%);
+  background: radial-gradient(ellipse at 50% 0%, var(--house-bg-radial) 0%, var(--house-bg-deep) 65%, #050404 100%);
   transition: background 0.7s ease;
 }
 
@@ -733,7 +733,7 @@
 
 .chapter-valley {
   background:
-    radial-gradient(ellipse at 50% 45%, var(--house-bg-radial) 0%, rgba(9, 14, 23, 0.92) 60%, var(--house-bg-deep) 100%);
+    radial-gradient(ellipse at 50% 45%, var(--house-bg-radial) 0%, rgba(10, 8, 8, 0.92) 62%, var(--house-bg-deep) 100%);
 }
 
 /* ─── Efeitos 3D para a Carta de Hogwarts ───────────────────── */
@@ -804,13 +804,13 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #172033;
+  background: #282020;
   border-radius: 2px;
   border: 1px solid var(--hair);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #23304d;
+  background: #3d2424;
 }
 
 ::-webkit-scrollbar-corner {

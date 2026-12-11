@@ -284,20 +284,20 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[max(0.5rem,env(safe-area-inset-top,0px))] pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] px-2 sm:p-4 md:p-6 bg-[#05080f]/90 backdrop-blur-xl overflow-y-auto custom-scrollbar">
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[max(0.5rem,env(safe-area-inset-top,0px))] pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] px-2 sm:p-4 md:p-6 bg-[#070505]/90 backdrop-blur-xl overflow-y-auto custom-scrollbar">
       
       {/* Container Principal Estilo ArcaneMP + Hogwarts Legacy */}
-      <div className="relative w-full max-w-4xl max-h-[calc(100dvh-1rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] sm:max-h-[92dvh] bg-[#0a0f19] border border-[var(--house-border-strong)] shadow-[0_0_50px_rgba(0,0,0,0.85)] flex flex-col overflow-hidden animate-apple-modal my-auto">
+      <div className="relative w-full max-w-4xl max-h-[calc(100dvh-1rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] sm:max-h-[92dvh] bg-[#0D0A0A] border border-[var(--house-border-strong)] shadow-[0_0_50px_rgba(0,0,0,0.85)] flex flex-col overflow-hidden animate-apple-modal my-auto">
         
         {/* Glow de Ambiente da Casa Selecionada */}
         <div className="absolute top-0 right-1/4 w-96 h-96 bg-[var(--house-glow)] rounded-full blur-[120px] pointer-events-none opacity-35" />
         <div className="absolute bottom-0 left-1/4 w-96 h-96 bg-[var(--house-primary)] rounded-full blur-[140px] pointer-events-none opacity-15" />
 
         {/* ─── Topo: Stepper com Medalhões Inspirado em Hogwarts Legacy ─── */}
-        <div className="relative z-10 px-4 sm:px-7 pt-4 sm:pt-5 pb-3.5 border-b border-[var(--house-border)] bg-[#090e17]/95 backdrop-blur-md">
+        <div className="relative z-10 px-4 sm:px-7 pt-4 sm:pt-5 pb-3.5 border-b border-[var(--house-border)] bg-[#0A0808]/95 backdrop-blur-md">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center space-x-3">
-              <div className="w-10 h-10 bg-[#0d1422] border border-[var(--house-border)] flex items-center justify-center shadow-lg">
+              <div className="w-10 h-10 bg-[#141010] border border-[var(--house-border)] flex items-center justify-center shadow-lg">
                 <Wand2 className="w-5 h-5 text-[var(--house-accent)]" />
               </div>
               <div>
@@ -319,7 +319,7 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
               )}
               <button
                 onClick={onClose}
-                className="p-2 bg-[#0d1422] hover:bg-[#172033] text-[#b6bbc5] hover:text-white transition cursor-pointer border border-[var(--house-border)]"
+                className="p-2 bg-[#141010] hover:bg-[#281B1B] text-[#b6bbc5] hover:text-white transition cursor-pointer border border-[var(--house-border)]"
                 title="Fechar formulário"
               >
                 <X className="w-4 h-4" />
@@ -330,7 +330,7 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
           {/* Barra de Trilho com Medalhões estilo Hogwarts Legacy */}
           <div className="relative flex items-center justify-between max-w-2xl mx-auto pt-2 pb-1">
             {/* Trilho Ornamental */}
-            <div className="absolute top-1/2 left-4 right-4 -translate-y-1/2 h-[1px] bg-gradient-to-r from-[#c9b07a]/20 via-[#c9b07a]/60 to-[#c9b07a]/20 z-0" />
+            <div className="absolute top-1/2 left-4 right-4 -translate-y-1/2 h-[1px] bg-gradient-to-r from-[#D89B35]/20 via-[#D89B35]/60 to-[#D89B35]/20 z-0" />
 
             {[
               { num: 1, label: 'Identidade', shortLabel: 'Identidade', icon: User },
@@ -355,15 +355,15 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
                   <div
                     className={`w-9 h-9 sm:w-11 sm:h-11 rounded-full flex items-center justify-center border transition-all duration-300 relative ${
                       isActive
-                        ? 'bg-[#0d1422] border-[var(--house-accent)] ring-4 ring-[var(--house-glow)] scale-110 shadow-lg text-[var(--house-accent)]'
+                        ? 'bg-[#141010] border-[var(--house-accent)] ring-4 ring-[var(--house-glow)] scale-110 shadow-lg text-[var(--house-accent)]'
                         : isDone
-                        ? 'bg-[#0d1422] border-[#c9b07a]/70 text-[#ead6a6]'
-                        : 'bg-[#090e17] border-[var(--house-border)] text-[#8b93a1] hover:border-[var(--house-accent)]'
+                        ? 'bg-[#141010] border-[#D89B35]/70 text-[#ead6a6]'
+                        : 'bg-[#0A0808] border-[var(--house-border)] text-[#8b93a1] hover:border-[var(--house-accent)]'
                     }`}
                   >
                     <IconComp className={`w-4 h-4 ${isActive ? 'animate-pulse' : ''}`} />
                     {isDone && (
-                      <div className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#6e9e81] flex items-center justify-center text-[10px] text-[#090e17]">
+                      <div className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#6e9e81] flex items-center justify-center text-[10px] text-[#0A0808]">
                         <Check className="w-2.5 h-2.5 stroke-[3]" />
                       </div>
                     )}
@@ -446,7 +446,7 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
                     placeholder="Ex: Alastair, Lyra, Edward"
                     value={formData.first_name}
                     onChange={(e) => setFormData({ ...formData, first_name: e.target.value })}
-                    className="w-full px-4 py-3 rounded-xl bg-[#0d1422] border border-[var(--house-border)] text-[#FFF0B2] placeholder-[#FFF0B2]/30 focus:border-[var(--house-accent)] focus:outline-none text-sm transition"
+                    className="w-full px-4 py-3 rounded-xl bg-[#141010] border border-[var(--house-border)] text-[#FFF0B2] placeholder-[#FFF0B2]/30 focus:border-[var(--house-accent)] focus:outline-none text-sm transition"
                   />
                 </div>
 
@@ -459,7 +459,7 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
                     placeholder="Ex: Blackwood, Pendelton, Vance"
                     value={formData.last_name}
                     onChange={(e) => setFormData({ ...formData, last_name: e.target.value })}
-                    className="w-full px-4 py-3 rounded-xl bg-[#0d1422] border border-[var(--house-border)] text-[#FFF0B2] placeholder-[#FFF0B2]/30 focus:border-[var(--house-accent)] focus:outline-none text-sm transition"
+                    className="w-full px-4 py-3 rounded-xl bg-[#141010] border border-[var(--house-border)] text-[#FFF0B2] placeholder-[#FFF0B2]/30 focus:border-[var(--house-accent)] focus:outline-none text-sm transition"
                   />
                 </div>
               </div>
@@ -475,7 +475,7 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
                     max="1995-12-31"
                     value={formData.birth_date}
                     onChange={(e) => setFormData({ ...formData, birth_date: e.target.value })}
-                    className="w-full px-4 py-3 rounded-xl bg-[#0d1422] border border-[var(--house-border)] text-[#FFF0B2] focus:border-[var(--house-accent)] focus:outline-none text-sm transition"
+                    className="w-full px-4 py-3 rounded-xl bg-[#141010] border border-[var(--house-border)] text-[#FFF0B2] focus:border-[var(--house-accent)] focus:outline-none text-sm transition"
                   />
                 </div>
 
@@ -488,7 +488,7 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
                     placeholder="Ex: Hogsmeade, Godric's Hollow, Londres Mágica"
                     value={formData.birth_place}
                     onChange={(e) => setFormData({ ...formData, birth_place: e.target.value })}
-                    className="w-full px-4 py-3 rounded-xl bg-[#0d1422] border border-[var(--house-border)] text-[#FFF0B2] placeholder-[#FFF0B2]/30 focus:border-[var(--house-accent)] focus:outline-none text-sm transition"
+                    className="w-full px-4 py-3 rounded-xl bg-[#141010] border border-[var(--house-border)] text-[#FFF0B2] placeholder-[#FFF0B2]/30 focus:border-[var(--house-accent)] focus:outline-none text-sm transition"
                   />
                 </div>
               </div>
@@ -510,7 +510,7 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
                       className={`p-3 rounded-xl border text-left transition cursor-pointer ${
                         formData.dormitory === d.id
                           ? 'bg-[var(--house-primary)] border-[var(--house-accent)] text-[#FFF0B2] shadow-lg'
-                          : 'bg-[#0d1422] border-[var(--house-border)] text-[#FFF0B2]/60 hover:border-[var(--house-accent)]/50'
+                          : 'bg-[#141010] border-[var(--house-border)] text-[#FFF0B2]/60 hover:border-[var(--house-accent)]/50'
                       }`}
                     >
                       <span className="font-cinzel text-xs font-bold block">{d.label}</span>
@@ -540,7 +540,7 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
                       className={`p-3 rounded-xl border text-left transition cursor-pointer ${
                         formData.blood_status === item.id
                           ? 'bg-[var(--house-primary)] border-[var(--house-accent)] text-[#FFF0B2] shadow-lg'
-                          : 'bg-[#0d1422] border-[var(--house-border)] text-[#FFF0B2]/60 hover:border-[var(--house-accent)]/50'
+                          : 'bg-[#141010] border-[var(--house-border)] text-[#FFF0B2]/60 hover:border-[var(--house-accent)]/50'
                       }`}
                     >
                       <span className="text-xs font-bold flex items-center gap-1.5">
@@ -606,7 +606,7 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
                         className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold border transition cursor-pointer ${
                           handleCategory === cat.id
                             ? 'bg-[var(--house-accent)] text-[#160504] border-[var(--house-accent)] font-bold shadow-md'
-                            : 'bg-[#0d1422] text-[#FFF0B2]/60 border-white/10 hover:border-[var(--house-accent)]/40 hover:text-white'
+                            : 'bg-[#141010] text-[#FFF0B2]/60 border-white/10 hover:border-[var(--house-accent)]/40 hover:text-white'
                         }`}
                       >
                         {cat.label}
@@ -629,7 +629,7 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
                           className={`relative aspect-square rounded-xl p-1 border transition-all duration-200 cursor-pointer flex flex-col items-center justify-center group ${
                             isSelected
                               ? 'bg-gradient-to-b from-[var(--house-primary)] to-[#0B0202] border-[var(--house-accent)] ring-2 ring-[var(--house-accent)] shadow-[0_0_16px_var(--house-glow)] scale-105 z-10'
-                              : 'bg-[#090e17] border-white/10 hover:border-[var(--house-accent)]/50 hover:bg-[#200604]'
+                              : 'bg-[#0A0808] border-white/10 hover:border-[var(--house-accent)]/50 hover:bg-[#200604]'
                           }`}
                           title={`${handle.name} — ${handle.colorName}`}
                         >
@@ -653,7 +653,7 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
                 </div>
 
                 {/* COLUNA DIREITA: Pedestal de Inspeção de Relíquia (5 Colunas) */}
-                <div className="lg:col-span-5 rounded-2xl bg-[#090e17] border border-[var(--house-border-strong)] p-4 shadow-2xl space-y-3 relative overflow-hidden">
+                <div className="lg:col-span-5 rounded-2xl bg-[#0A0808] border border-[var(--house-border-strong)] p-4 shadow-2xl space-y-3 relative overflow-hidden">
                   
                   {/* Seletor de Modo de Exibição */}
                   <div className="flex items-center justify-between border-b border-white/10 pb-2">
@@ -690,7 +690,7 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
                   </div>
 
                   {/* O Mostruário Cinematográfico (Sem Imagens Arrastáveis) */}
-                  <div className="h-44 rounded-xl bg-gradient-to-b from-[#090e17] to-[#080202] border border-[var(--house-border)] relative flex items-center justify-center p-3 overflow-hidden shadow-inner select-none">
+                  <div className="h-44 rounded-xl bg-gradient-to-b from-[#0A0808] to-[#080202] border border-[var(--house-border)] relative flex items-center justify-center p-3 overflow-hidden shadow-inner select-none">
                     {/* Brilho radial no centro */}
                     <div className="absolute inset-0 bg-radial from-[var(--house-glow)]/25 via-transparent to-transparent pointer-events-none" />
 
@@ -772,7 +772,7 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
                           className={`p-3 rounded-xl border text-left transition cursor-pointer relative ${
                             isCoreSelected
                               ? 'bg-[var(--house-primary)] border-[var(--house-accent)] text-[#FFF0B2] shadow-lg ring-1 ring-[var(--house-accent)]'
-                              : 'bg-[#0d1422] border-white/10 text-[#FFF0B2]/70 hover:border-[var(--house-accent)]/40'
+                              : 'bg-[#141010] border-white/10 text-[#FFF0B2]/70 hover:border-[var(--house-accent)]/40'
                           }`}
                         >
                           <span className="font-cinzel text-xs font-bold block">{core}</span>
@@ -794,7 +794,7 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
                     <select
                       value={formData.wand_wood}
                       onChange={(e) => setFormData({ ...formData, wand_wood: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl bg-[#0d1422] border border-[var(--house-border)] text-xs text-[#FFF0B2] focus:border-[var(--house-accent)] outline-none"
+                      className="w-full px-3 py-2 rounded-xl bg-[#141010] border border-[var(--house-border)] text-xs text-[#FFF0B2] focus:border-[var(--house-accent)] outline-none"
                     >
                       {WAND_WOODS.map((wood) => (
                         <option key={wood} value={wood}>{wood}</option>
@@ -809,7 +809,7 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
                     <select
                       value={formData.wand_length}
                       onChange={(e) => setFormData({ ...formData, wand_length: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl bg-[#0d1422] border border-[var(--house-border)] text-xs text-[#FFF0B2] focus:border-[var(--house-accent)] outline-none"
+                      className="w-full px-3 py-2 rounded-xl bg-[#141010] border border-[var(--house-border)] text-xs text-[#FFF0B2] focus:border-[var(--house-accent)] outline-none"
                     >
                       {WAND_LENGTHS.map((len) => (
                         <option key={len} value={len}>{len}</option>
@@ -824,7 +824,7 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
                     <select
                       value={formData.wand_flexibility}
                       onChange={(e) => setFormData({ ...formData, wand_flexibility: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl bg-[#0d1422] border border-[var(--house-border)] text-xs text-[#FFF0B2] focus:border-[var(--house-accent)] outline-none"
+                      className="w-full px-3 py-2 rounded-xl bg-[#141010] border border-[var(--house-border)] text-xs text-[#FFF0B2] focus:border-[var(--house-accent)] outline-none"
                     >
                       {WAND_FLEXIBILITIES.map((flex) => (
                         <option key={flex} value={flex}>{flex}</option>
@@ -869,7 +869,7 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
                         className={`p-3.5 rounded-2xl border text-left transition-all duration-500 relative overflow-hidden cursor-pointer group ${
                           isSelected
                             ? 'border-[var(--house-accent)] ring-2 ring-[var(--house-accent)] shadow-xl scale-105'
-                            : 'border-white/10 hover:border-white/30 bg-[#0d1422]'
+                            : 'border-white/10 hover:border-white/30 bg-[#141010]'
                         }`}
                         style={{
                           background: isSelected ? house.bgGradient : undefined,
@@ -906,7 +906,7 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
                   placeholder="Ex: Corça Prateada, Falcão-Peregrino, Lobo Ártico, Doninha"
                   value={formData.patronus}
                   onChange={(e) => setFormData({ ...formData, patronus: e.target.value })}
-                  className="w-full px-4 py-2.5 rounded-xl bg-[#0d1422] border border-[var(--house-border)] text-[#FFF0B2] placeholder-[#FFF0B2]/30 focus:border-[var(--house-accent)] focus:outline-none text-sm transition"
+                  className="w-full px-4 py-2.5 rounded-xl bg-[#141010] border border-[var(--house-border)] text-[#FFF0B2] placeholder-[#FFF0B2]/30 focus:border-[var(--house-accent)] focus:outline-none text-sm transition"
                 />
               </div>
 
@@ -938,7 +938,7 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
                   placeholder="Escreva a biografia detalhada do seu personagem, manifestações mágicas infantis, árvore genealógica, aspirações acadêmicas nos anos 2000 em Hogwarts..."
                   value={formData.character_backstory}
                   onChange={(e) => setFormData({ ...formData, character_backstory: e.target.value })}
-                  className="w-full p-4 rounded-xl bg-[#0d1422] border border-[var(--house-border)] text-[#FFF0B2] placeholder-[#FFF0B2]/30 focus:border-[var(--house-accent)] focus:outline-none text-xs sm:text-sm font-crimson leading-relaxed custom-scrollbar transition"
+                  className="w-full p-4 rounded-xl bg-[#141010] border border-[var(--house-border)] text-[#FFF0B2] placeholder-[#FFF0B2]/30 focus:border-[var(--house-accent)] focus:outline-none text-xs sm:text-sm font-crimson leading-relaxed custom-scrollbar transition"
                 />
 
                 <span className="text-[11px] text-[#FFF0B2]/60 flex items-center gap-1.5 mt-1">
@@ -964,7 +964,7 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
               </div>
 
               {/* Resumo em Estilo Pergaminho */}
-              <div className="p-5 rounded-2xl bg-[#0d1422] border border-[var(--house-border-strong)] space-y-4 shadow-xl">
+              <div className="p-5 rounded-2xl bg-[#141010] border border-[var(--house-border-strong)] space-y-4 shadow-xl">
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                   <div>
                     <span className="text-[var(--house-accent)] block font-semibold">Nome Completo:</span>
@@ -1068,7 +1068,7 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
         </div>
 
         {/* ─── Rodapé de Navegação do Modal (Avançar / Voltar / Submeter) ─── */}
-        <div className="px-4 sm:px-6 py-3 sm:py-4 border-t border-[var(--house-border)] bg-[#090e17]/95 backdrop-blur-md flex items-center justify-between gap-2">
+        <div className="px-4 sm:px-6 py-3 sm:py-4 border-t border-[var(--house-border)] bg-[#0A0808]/95 backdrop-blur-md flex items-center justify-between gap-2">
           <div>
             {step > 1 ? (
               <button

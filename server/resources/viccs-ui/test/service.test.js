@@ -3603,6 +3603,152 @@ test('1.64.1.0.0.6g Seating covers expanded HL furniture catalog, LevelObjects.n
     assert.ok(emittedServer.some((e) => e.ev === 'viccs:ui:seating:ended'));
 });
 
+test('1.64.1.0.0.7b Seating Spacebar stands up even when Chat.isUIVisible() is always true (ArcaneMP FW), and hmp-emotes detaches on Spacebar', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+    const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, '../config/seating.default.json'), 'utf8'));
+    const clientSrc = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+    const emotesSrc = fs.readFileSync(path.resolve(__dirname, '../../hmp-emotes/dist/client.js'), 'utf8');
+
+    const serverEvents = new Map();
+    const emittedServer = [];
+    const emittedLocal = [];
+    const shortcuts = new Map();
+    const activeIntervals = new Set();
+    const activeTimeouts = new Set();
+    let fakeNow = 2000;
+    let stopEmoteCount = 0;
+    let finishActivityCount = 0;
+    const releasedAnchors = [];
+    let chatTyping = false;
+
+    const hmpLib = {
+        input: {
+            controls: { held: () => false, acquire: () => ({ release: () => {} }) },
+            shortcuts: {
+                register: (def) => { shortcuts.set(def.id, def); return () => shortcuts.delete(def.id); },
+                isDown: () => false,
+            },
+        },
+    };
+    const sandbox = {
+        console,
+        Date: { now: () => fakeNow },
+        setTimeout: (fn, ms) => {
+            const id = setTimeout(() => { activeTimeouts.delete(id); fn(); }, ms);
+            activeTimeouts.add(id);
+            return id;
+        },
+        clearTimeout: (id) => { activeTimeouts.delete(id); clearTimeout(id); },
+        setInterval: (fn, ms) => {
+            const id = setInterval(fn, ms);
+            activeIntervals.add(id);
+            return id;
+        },
+        clearInterval: (id) => { activeIntervals.delete(id); clearInterval(id); },
+        Imports: { get: (name) => (name === 'hmp-lib' ? hmpLib : null), hmpLib },
+        Events: {
+            onServer: (ev, fn) => serverEvents.set(ev, fn),
+            on: (ev, fn) => serverEvents.set(ev, fn),
+            emitServer: (ev, raw) => emittedServer.push({ ev, raw }),
+            emit: (ev, raw) => emittedLocal.push({ ev, raw }),
+        },
+        Web: { createView: () => 1, showView: () => {}, hideView: () => {}, focusView: () => {}, emit: () => {} },
+        Game: { isHUDReady: () => true, areControlsLocked: () => true },
+        Chat: {
+            isUIVisible: () => true,
+            isInputActive: () => chatTyping,
+        },
+        Key: { isDown: () => false, bind: () => () => {} },
+        Hmp: hmpLib,
+        LocalPlayer: {
+            getPosition: () => ({ x: 100, y: 200, z: 50 }),
+            anchor: () => true,
+            releaseAnchor: (p) => releasedAnchors.push(p),
+            playClip: () => true,
+            playAbility: () => true,
+            startActivity: () => true,
+            finishActivity: () => { finishActivityCount += 1; },
+            stopEmote: () => { stopEmoteCount += 1; },
+            emotePreview: () => ({ ok: true }),
+            restorePlayerInput: () => {},
+            stopPlayerInput: () => {},
+        },
+        UI: { playSound: () => {} },
+        Voice: { getState: () => ({}), setTier: () => {} },
+        LevelObjects: { near: () => [], seats: () => [] },
+        Exports: { register: () => {} },
+    };
+
+    vm.runInNewContext(clientSrc, sandbox, { filename: 'viccs-ui/client/main.js' });
+    serverEvents.get('viccs:ui:seating:config')?.(JSON.stringify(cfg.settings));
+    serverEvents.get('viccs:ui:seating:start')?.(JSON.stringify({
+        seatKey: 'bed_1',
+        action: 'lie',
+        label: 'Cama',
+        position: { x: 200, y: 200, z: 50 },
+        exitPosition: { x: 170, y: 200, z: 50 },
+        yaw: 0,
+        loopClip: 'BED_LOOP',
+        exitClip: 'BED_EXIT',
+        enterDurationMs: 0,
+        exitDurationMs: 0,
+    }));
+
+    fakeNow += 300;
+    const spaceShortcut = shortcuts.get('seating-stand-space');
+    assert.ok(spaceShortcut, 'atalho seating-stand-space deve estar registrado');
+    assert.equal(spaceShortcut.when(), true, 'Chat.isUIVisible() = true NÃO deve bloquear Espaço');
+
+    chatTyping = true;
+    assert.equal(spaceShortcut.when(), false, 'Chat.isInputActive() = true deve bloquear Espaço');
+    chatTyping = false;
+    assert.equal(spaceShortcut.when(), true);
+
+    spaceShortcut.handler();
+    assert.equal(stopEmoteCount, 1);
+    assert.equal(finishActivityCount, 1);
+    assert.equal(releasedAnchors.length, 1);
+    assert.ok(emittedServer.some((e) => e.ev === 'viccs:ui:seating:ended'));
+    assert.ok(emittedLocal.some((e) => e.ev === 'hmp-emotes:stop'));
+
+    // Também valida o desprendimento de emote ativo no hmp-emotes via Espaço
+    const emoteEvents = new Map();
+    const emoteShortcuts = new Map();
+    const emoteSandbox = {
+        ...sandbox,
+        Events: {
+            onServer: (ev, fn) => emoteEvents.set(ev, fn),
+            on: (ev, fn) => emoteEvents.set(ev, fn),
+            emitServer: (ev, raw) => emittedServer.push({ ev, raw }),
+            emit: (ev, raw) => emittedLocal.push({ ev, raw }),
+        },
+        Imports: {
+            get: () => ({
+                input: {
+                    controls: { held: () => false, acquire: () => ({ release: () => {} }) },
+                    shortcuts: {
+                        register: (def) => { emoteShortcuts.set(def.id, def); return () => emoteShortcuts.delete(def.id); },
+                        isDown: () => false,
+                    },
+                },
+            }),
+        },
+    };
+    vm.runInNewContext(emotesSrc, emoteSandbox, { filename: 'hmp-emotes/dist/client.js' });
+    emoteEvents.get('hmp-emotes:play')?.(JSON.stringify({ path: '/Game/Test/Pose.Pose', kind: 'pose' }));
+    fakeNow += 250;
+    const detachShortcut = emoteShortcuts.get('emote-detach-space');
+    assert.ok(detachShortcut && detachShortcut.when() === true);
+    detachShortcut.handler();
+    assert.equal(stopEmoteCount, 2);
+    assert.equal(finishActivityCount, 2);
+    assert.equal(releasedAnchors.length, 2);
+    for (const id of activeIntervals) clearInterval(id);
+    for (const id of activeTimeouts) clearTimeout(id);
+});
+
 test('1.64.1.0.0.6h Seating places beds on top of mattress, fallback chairs at floor AnimStart, ignores walls/stairs fallback, and pauses MapCapture during teleport', () => {
     const fs = require('node:fs');
     const path = require('node:path');
@@ -4357,4 +4503,62 @@ test('viccs-ui client consumeFx uses parseJsonSafe without ReferenceError and sw
 
     clientEvents.get('resourceStop')('viccs-ui');
     assert.ok(swallowed.some((entry) => entry.k === 'i' && entry.s === false), 'resourceStop deve liberar tecla i');
+});
+
+test('1.17.4.0.0.7g Catalogo completo de coletaveis Hogwarts Legacy registra itens, tamanhos WxH, wildcards nativos e arquivos de icones existentes', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const GridEngine = require('../ui/inventory/grid-engine');
+    const defaultGridCfg = require('../config/inventory-grid.default.json');
+    const { HL_COLLECTIBLES } = require('../server/hl-collectibles');
+    const { createInventoryGridService } = require('../server/inventory-grid-service');
+
+    assert.ok(HL_COLLECTIBLES.length >= 40, 'Deve conter todos os coletaveis principais, ervas, drops e subprodutos');
+    assert.ok(defaultGridCfg.categories.includes('Colecionáveis'), 'Categoria Colecionáveis deve estar no menu');
+
+    const uiRoot = path.resolve(__dirname, '../ui');
+    const registered = new Map();
+    const gridSvc = createInventoryGridService({
+        resourceName: 'viccs-ui',
+        defaultConfig: defaultGridCfg,
+        getDatabase: () => ({}),
+        getInventoryApi: () => ({
+            items: {
+                register: (def) => { registered.set(def.name, def); return def; },
+                get: (name) => registered.get(name) || null,
+            },
+        }),
+    });
+
+    const count = gridSvc.registerCollectibleItems();
+    assert.equal(count, HL_COLLECTIBLES.length);
+
+    const cfg = gridSvc.getConfig();
+    for (const entry of HL_COLLECTIBLES) {
+        assert.ok(registered.has(entry.name), `Coletavel '${entry.name}' deve registrar em hmp-inventory`);
+        const rel = entry.icon.replace('fw://resources/viccs-ui/ui/', '');
+        const diskPath = path.join(uiRoot, rel);
+        assert.equal(fs.existsSync(diskPath), true, `Icone ausente em disco para ${entry.name}: ${diskPath}`);
+
+        const spec = GridEngine.resolveItemSpec({ source: 'custom', name: entry.name, category: entry.category }, cfg);
+        assert.equal(spec.w, entry.w);
+        assert.equal(spec.h, entry.h);
+        assert.equal(spec.category, entry.category);
+    }
+
+    // Valida wildcards para pickups nativos (ex: LeapingToadstool_Byproduct, DemiguiseMoon, UnicornHair)
+    const toadSpec = GridEngine.resolveItemSpec({ source: 'native', name: 'native:leapingtoadstool_byproduct', itemId: 'LeapingToadstool_Byproduct' }, cfg);
+    assert.equal(toadSpec.w, 1);
+    assert.equal(toadSpec.h, 1);
+    assert.equal(toadSpec.label, 'Cogumelo Saltador');
+
+    const unicornSpec = GridEngine.resolveItemSpec({ source: 'native', name: 'native:unicorn_hair', itemId: 'UnicornHair' }, cfg);
+    assert.equal(unicornSpec.w, 2);
+    assert.equal(unicornSpec.h, 1);
+    assert.equal(unicornSpec.rarity, 'arcane');
+
+    const demiguiseSpec = GridEngine.resolveItemSpec({ source: 'native', name: 'native:demiguise_moon', itemId: 'DemiguiseMoon' }, cfg);
+    assert.equal(demiguiseSpec.w, 1);
+    assert.equal(demiguiseSpec.h, 2);
+    assert.equal(demiguiseSpec.category, 'Colecionáveis');
 });

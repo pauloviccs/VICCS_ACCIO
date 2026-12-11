@@ -24,6 +24,7 @@
         'Equipamentos',
         'Feitiços & Livros',
         'Missão & Cartas',
+        'Colecionáveis',
         'Ingredientes & Outros',
     ];
 
@@ -51,8 +52,14 @@
         if (lower.includes('aliment') || lower.includes('bebid') || lower.includes('food') || lower.includes('drink') || lower.includes('consum')) return 'Consumíveis';
         if (lower.includes('gear') || lower.includes('equip') || lower.includes('wand') || lower.includes('varinha') || lower.includes('broom') || lower.includes('veste')) return 'Equipamentos';
         if (lower.includes('book') || lower.includes('livro') || lower.includes('spell') || lower.includes('feiti')) return 'Feitiços & Livros';
+        if (lower.includes('colec') || lower.includes('collect') || lower.includes('rel') || lower.includes('trophy')) return 'Colecionáveis';
         if (lower.includes('quest') || lower.includes('miss') || lower.includes('carta') || lower.includes('letter') || lower.includes('evid')) return 'Missão & Cartas';
         return 'Ingredientes & Outros';
+    }
+
+    function wildcardToRegExp(pattern) {
+        const escaped = String(pattern || '').toLowerCase().replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+        return new RegExp(`^${escaped}$`);
     }
 
     function matchItemRule(keys, rules = {}) {
@@ -63,9 +70,8 @@
         const entries = Object.entries(rules || {});
         for (const [pattern, rule] of entries) {
             if (!pattern.includes('*')) continue;
-            const prefix = pattern.replace(/\*+$/g, '').toLowerCase();
-            if (!prefix) continue;
-            if (keys.some((k) => k && k.startsWith(prefix))) {
+            const rx = wildcardToRegExp(pattern);
+            if (keys.some((k) => k && rx.test(k))) {
                 return rule;
             }
         }

@@ -1481,6 +1481,7 @@ Events.on('resourceStop', (name) => {
 Events.on('resourceStart', (name) => {
     if (name === 'hmp-inventory') {
         inventoryGridService.registerExpanderItem();
+        inventoryGridService.registerCollectibleItems();
         return;
     }
     if (name && name !== RESOURCE_NAME) return;
@@ -1491,6 +1492,7 @@ Events.on('resourceStart', (name) => {
 
     void getHudDatabase().init().then(() => {
         inventoryGridService.registerExpanderItem();
+        inventoryGridService.registerCollectibleItems();
     }).catch((err) => {
         logger.warn(`Inicialização de viccs_hud_layouts/inventory em modo fallback: ${err instanceof Error ? err.message : String(err)}`);
     });

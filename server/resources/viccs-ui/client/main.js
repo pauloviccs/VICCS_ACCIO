@@ -2779,6 +2779,11 @@ function standUpFromSeat(reason = 'manual', { immediate = false } = {}) {
             }
         } catch (_) { }
         try {
+            if (typeof LocalPlayer !== 'undefined' && typeof LocalPlayer.finishActivity === 'function') {
+                LocalPlayer.finishActivity();
+            }
+        } catch (_) { }
+        try {
             if (typeof LocalPlayer !== 'undefined' && typeof LocalPlayer.releaseAnchor === 'function') {
                 if (exitPos && Number.isFinite(Number(exitPos.x))) {
                     LocalPlayer.releaseAnchor({
@@ -2792,6 +2797,7 @@ function standUpFromSeat(reason = 'manual', { immediate = false } = {}) {
             }
         } catch (_) { }
         cleanupSeatingStateClient(reason, true);
+        try { Events.emit('hmp-emotes:stop', '{}'); } catch (_) { }
     };
     state.finishStand = finishStand;
 
@@ -2812,12 +2818,21 @@ function standUpFromSeat(reason = 'manual', { immediate = false } = {}) {
     return true;
 }
 
-function isSeatingStandBlockedByUi() {
-    if (bookOpen || parchmentFocused || nativeSettingsBypass || hudEditorOpen || logoutRitualActive) return true;
-    if (isNativeMapOpen()) return true;
+function isSeatingChatTypingActive() {
     try {
-        if (typeof Chat !== 'undefined' && typeof Chat.isUIVisible === 'function' && Chat.isUIVisible()) return true;
+        if (typeof Chat === 'undefined') return false;
+        if (typeof Chat.isInputActive === 'function') return Boolean(Chat.isInputActive());
+        if (typeof Chat.isTyping === 'function') return Boolean(Chat.isTyping());
+        if (typeof Chat.isOpen === 'function') return Boolean(Chat.isOpen());
     } catch (_) { }
+    return false;
+}
+
+function isSeatingStandBlockedByUi() {
+    if (bookOpen || parchmentFocused || nativeSettingsBypass || hudEditorOpen || logoutRitualActive || localNoclipHidden) return true;
+    if (isNativeMapOpen()) return true;
+    // ArcaneMP mantém Chat.isUIVisible() sempre true; verificar apenas se o input do chat está realmente ativo
+    if (isSeatingChatTypingActive()) return true;
     return false;
 }
 

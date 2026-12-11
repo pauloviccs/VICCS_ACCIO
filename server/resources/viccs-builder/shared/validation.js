@@ -413,8 +413,8 @@ function normalizeNpcInput(raw, opts = {}) {
     }
     const npcCfg = opts.config?.npc || {};
     const engine = NPC_ENGINE_TYPES.includes(raw.engine) ? raw.engine : 'human';
-    const modelId = cleanText(raw.modelId || raw.characterId || raw.archetypeId || 'EleazarFig', 64);
-    if (!modelId || !/^[A-Za-z0-9_]{2,64}$/.test(modelId)) {
+    const modelId = cleanText(raw.modelId || raw.characterId || raw.archetypeId || 'EleazarFig', 96);
+    if (!modelId || !/^[A-Za-z0-9_.-]{2,96}$/.test(modelId)) {
         return { ok: false, error: 'ID do personagem/arquétipo inválido.' };
     }
 

@@ -38,6 +38,7 @@
     "Equipamentos",
     "Feitiços & Livros",
     "Missão & Cartas",
+    "Colecionáveis",
     "Ingredientes & Outros"
   ],
   "categoryAliases": {
@@ -68,6 +69,12 @@
     "correspondencia": "Missão & Cartas",
     "evidências": "Missão & Cartas",
     "evidencias": "Missão & Cartas",
+    "colecionáveis": "Colecionáveis",
+    "colecionaveis": "Colecionáveis",
+    "collectible": "Colecionáveis",
+    "collectibles": "Colecionáveis",
+    "relíquias": "Colecionáveis",
+    "reliquias": "Colecionáveis",
     "resource": "Ingredientes & Outros",
     "resources": "Ingredientes & Outros",
     "ingredient": "Ingredientes & Outros",
@@ -152,22 +159,6 @@
       "rarity": "uncommon",
       "useSfx": "UI_Location_Discover_Safe",
       "useVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies"
-    },
-    "leech_juice": {
-      "w": 1,
-      "h": 2,
-      "weightKg": 0.3,
-      "rotatable": true,
-      "category": "Poções",
-      "rarity": "common"
-    },
-    "horklump_juice": {
-      "w": 1,
-      "h": 2,
-      "weightKg": 0.3,
-      "rotatable": true,
-      "category": "Poções",
-      "rarity": "common"
     },
     "felix_felicis": {
       "w": 1,

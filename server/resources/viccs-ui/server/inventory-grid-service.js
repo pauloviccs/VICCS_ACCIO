@@ -9,9 +9,11 @@
 'use strict';
 
 const GridEngine = require('../ui/inventory/grid-engine');
+const { HL_COLLECTIBLES, buildCollectibleGridRules } = require('./hl-collectibles');
 
 function deepMergeConfig(base, override) {
     if (!override || typeof override !== 'object') return { ...base };
+    const collectibleRules = buildCollectibleGridRules();
     return {
         ...base,
         ...override,
@@ -20,7 +22,7 @@ function deepMergeConfig(base, override) {
         expanderItem: { ...(base.expanderItem || {}), ...(override.expanderItem || {}) },
         consumeDefaults: { ...(base.consumeDefaults || {}), ...(override.consumeDefaults || {}) },
         categoryAliases: { ...(base.categoryAliases || {}), ...(override.categoryAliases || {}) },
-        items: { ...(base.items || {}), ...(override.items || {}) },
+        items: { ...collectibleRules, ...(base.items || {}), ...(override.items || {}) },
         categories: Array.isArray(override.categories) && override.categories.length
             ? [...override.categories]
             : [...(base.categories || GridEngine.DEFAULT_CATEGORIES)],
@@ -358,6 +360,37 @@ function createInventoryGridService({
         }
     }
 
+    function registerCollectibleItems() {
+        const invApi = getInventoryApi?.();
+        if (!invApi?.items?.register) return 0;
+        let registered = 0;
+        for (const entry of HL_COLLECTIBLES) {
+            try {
+                if (typeof invApi.items.get === 'function' && invApi.items.get(entry.name)) {
+                    continue;
+                }
+                invApi.items.register({
+                    name: entry.name,
+                    label: entry.label,
+                    description: entry.description,
+                    icon: entry.icon,
+                    category: entry.category,
+                    kind: 'item',
+                    weight: Number(entry.weightKg) || 0.2,
+                    maxStack: Math.max(1, Math.trunc(Number(entry.maxStack) || 99)),
+                    referenceValue: Math.max(1, Math.trunc(Number(entry.referenceValue) || 25)),
+                    usable: false,
+                    consumable: false,
+                    resource: resourceName,
+                });
+                registered += 1;
+            } catch (error) {
+                logger?.warn?.(`[viccs-ui] Coletável '${entry.name}' ignorado no registro: ${error instanceof Error ? error.message : String(error)}`);
+            }
+        }
+        return registered;
+    }
+
     async function handleItemUsed(context) {
         const player = context?.player;
         if (!player || player.connected === false) return;
@@ -421,6 +454,7 @@ function createInventoryGridService({
         getConfig: () => config,
         getGridBounds,
         registerExpanderItem,
+        registerCollectibleItems,
         buildPlayerGridState,
         emitGridState,
         handleGridAction,

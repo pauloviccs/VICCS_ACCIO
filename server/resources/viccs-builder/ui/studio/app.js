@@ -14,6 +14,7 @@
     const state = {
         activeTab: 'props',
         mode: 'panel',
+        scope: null,
         gizmoMode: 'translate',
         gizmoSpace: 'world',
         flyMode: false,
@@ -77,6 +78,7 @@
     }
 
     function createBlankNpc() {
+        const sc = (typeof state !== 'undefined' && state?.scope) ? state.scope : null;
         return {
             npcId: `npc_${String(Date.now()).slice(-5)}`,
             name: 'Novo Personagem',
@@ -91,7 +93,10 @@
             look: null,
             wand: false,
             prop: null,
-            position: { x: 366784, y: -461527, z: -82610 },
+            position: sc?.position ? { ...sc.position } : { x: 366784, y: -461527, z: -82610 },
+            map: sc?.map || 'Overland',
+            areaId: sc?.areaId ?? null,
+            virtualWorld: Number(sc?.virtualWorld) || 0,
             yaw: 0,
             scale: 1,
             disposition: 'friendly',
@@ -602,14 +607,15 @@
         }
 
         if (!gallery) return;
-        const q = String($('inp-npc-preset-search')?.value || '').trim().toLowerCase();
+        const normalizeSearch = (str) => String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        const q = normalizeSearch($('inp-npc-preset-search')?.value || '').trim();
         const grpFilter = groupSel?.value || '';
         const selectedId = $('sel-npc-model')?.value || state.npcDraft.modelId;
 
         const filtered = list.filter((entry) => {
             if (grpFilter && (entry.group || 'Oficiais HL') !== grpFilter) return false;
             if (!q) return true;
-            return `${entry.id} ${entry.label} ${entry.group || ''}`.toLowerCase().includes(q);
+            return normalizeSearch(`${entry.id} ${entry.label} ${entry.group || ''}`).includes(q);
         });
 
         gallery.textContent = '';
@@ -2048,9 +2054,14 @@
         renderNpcAnimItems();
     });
     $('btn-preview-anim').addEventListener('click', () => {
+        const id = $('inp-npc-id').value.trim();
+        if (!(state.npcs || []).some((n) => n.npcId === id)) {
+            setFeedback(false, 'Salve o NPC antes de testar a animação no mundo.');
+            return;
+        }
         const clip = $('sel-anim-picker')?.value;
         if (!clip) return;
-        emitToClient('viccs:builder:npc:previewAnim', { npcId: $('inp-npc-id').value.trim(), clip, loop: true });
+        emitToClient('viccs:builder:npc:previewAnim', { npcId: id, clip, loop: true });
     });
     $('btn-open-npc-gizmo')?.addEventListener('click', () => {
         const id = $('inp-npc-id').value.trim();
@@ -2283,8 +2294,15 @@
             }
         }
         if (d.stats) state.stats = d.stats;
-        if (d.scope?.position && state.npcDraft.position.x === 366784) {
-            state.npcDraft.position = { ...d.scope.position };
+        if (d.scope) {
+            state.scope = d.scope;
+            const isUnsavedDraft = !(state.npcs || []).some((n) => n.npcId === state.npcDraft.npcId);
+            if (isUnsavedDraft && d.scope.position) {
+                state.npcDraft.position = { ...d.scope.position };
+                state.npcDraft.map = d.scope.map || state.npcDraft.map || 'Overland';
+                state.npcDraft.areaId = d.scope.areaId ?? null;
+                state.npcDraft.virtualWorld = Number(d.scope.virtualWorld) || 0;
+            }
         }
         renderQuickPills();
         renderCatalog();
@@ -2384,6 +2402,11 @@
         $('inp-npc-y').value = d.position.y;
         $('inp-npc-z').value = d.position.z;
         $('inp-npc-yaw').value = d.yaw ?? 0;
+        if (state.scope) {
+            state.npcDraft.map = state.scope.map || state.npcDraft.map || 'Overland';
+            state.npcDraft.areaId = state.scope.areaId ?? state.npcDraft.areaId ?? null;
+            state.npcDraft.virtualWorld = Number(state.scope.virtualWorld) || 0;
+        }
     });
     window.addEventListener('viccs:builder:ui:dialogueSaved', (ev) => {
         if (Array.isArray(ev?.detail?.dialogues)) state.dialogues = ev.detail.dialogues;

@@ -632,6 +632,94 @@ test('1.64.1.0.0.6s Free Flight & HUD Shortcuts in Gizmo Mode + Catalog Art & Of
     assert.ok(saveRes instanceof Promise);
 });
 
+test('1.72.2.0.0.7c NPCs propagam setVirtualWorld/map em interiores (Gringotts) e descobrem catalogo dinamico + figurantes', async () => {
+    const defaultConfig = require('../config/default.json');
+    const constants = require('../shared/constants');
+    const { BuilderSpatialIndex } = require('../shared/spatial-index');
+    const { createNpcService } = require('../server/npcs');
+
+    assert.ok(constants.MAP_OPTIONS.includes('Sil_LondonDungeon_DungeonMap'));
+    assert.ok(constants.HUMAN_CHARACTER_CATALOG.some((c) => c.id === 'Ragnok'));
+    assert.ok(constants.HUMAN_CHARACTER_CATALOG.some((c) => c.id.startsWith('T2StudentMale')));
+
+    const vwCalls = [];
+    const allowedSet = new Set(['Lodgok', 'Scrope', 'Ragnok', 'HostDynamicCrowd_01']);
+    const npcSvc = createNpcService({
+        config: defaultConfig,
+        database: { listNpcs: async () => [], upsertNpc: async () => true, softDeleteNpc: async () => true },
+        spatialIndex: new BuilderSpatialIndex({ cellSizeCm: 10000 }),
+        worldStreamer: { notifyItemUpdated: () => {}, notifyItemRemoved: () => {} },
+        characterApi: {
+            isAllowed: (id) => allowedSet.has(id),
+            catalog: () => ['Lodgok', { id: 'HostDynamicCrowd_01', label: 'Figurante do Servidor' }],
+            create: (key, modelId, opts) => ({
+                id: 500,
+                setVirtualWorld: (vw, map) => vwCalls.push({ kind: 'human', modelId, vw, map, opts }),
+                destroy: () => {},
+            }),
+        },
+        beastApi: {
+            catalog: () => [{ species: 'Niffler', colors: ['Default'] }],
+            create: (modelId, opts) => ({
+                id: 501,
+                setVirtualWorld: (vw, map) => vwCalls.push({ kind: 'beast', modelId, vw, map, opts }),
+                destroy: () => {},
+            }),
+        },
+        hmpNpcsApi: {
+            catalog: { has: () => true, list: () => [{ id: 'Goblin_Grunt', label: 'Goblin' }] },
+            spawn: () => ({ id: 502 }),
+            setVirtualWorld: (id, res, vw, map) => vwCalls.push({ kind: 'archetype', id, res, vw, map }),
+            movement: { setIdle: () => {} },
+        },
+        listPlayers: () => [],
+    });
+
+    const presets = npcSvc.getPresets();
+    assert.ok(presets.characters.some((c) => c.id === 'Lodgok'));
+    assert.ok(presets.characters.some((c) => c.id === 'HostDynamicCrowd_01'));
+
+    await npcSvc.saveNpc({
+        npcId: 'npc_gringotts_lodgok',
+        name: 'Lodgok',
+        engine: 'human',
+        modelId: 'Lodgok',
+        position: { x: 7454, y: 12068, z: 60 },
+        map: 'Sil_LondonDungeon_DungeonMap',
+        virtualWorld: 0,
+    }, 'TesteF');
+
+    await npcSvc.saveNpc({
+        npcId: 'npc_gringotts_niffler',
+        name: 'Pelúcio',
+        engine: 'beast',
+        modelId: 'Niffler',
+        position: { x: 7500, y: 12000, z: 60 },
+        map: 'Sil_LondonDungeon_DungeonMap',
+        virtualWorld: 5,
+    }, 'TesteF');
+
+    await npcSvc.saveNpc({
+        npcId: 'npc_gringotts_guard',
+        name: 'Guarda',
+        engine: 'archetype',
+        modelId: 'Goblin_Grunt',
+        position: { x: 7600, y: 12000, z: 60 },
+        map: 'Sil_LondonDungeon_DungeonMap',
+        virtualWorld: 0,
+    }, 'TesteF');
+
+    assert.equal(vwCalls.length, 3);
+    assert.deepEqual(
+        vwCalls.map((c) => ({ kind: c.kind, vw: c.vw, map: c.map })),
+        [
+            { kind: 'human', vw: 0, map: 'Sil_LondonDungeon_DungeonMap' },
+            { kind: 'beast', vw: 5, map: 'Sil_LondonDungeon_DungeonMap' },
+            { kind: 'archetype', vw: 0, map: 'Sil_LondonDungeon_DungeonMap' },
+        ],
+    );
+});
+
 test('1.72.2.0.0.7b Fixes: Noclip livre sem Chat.isUIVisible, Gizmo apenas em modo gizmo, CatalogArt ignora pasta /Hogwarts/, e Vector3 live transform', async () => {
     const clientMain = fs.readFileSync(path.resolve(__dirname, '../client/main.js'), 'utf8');
     const gizmoSrc = fs.readFileSync(path.resolve(__dirname, '../client/gizmo-renderer.js'), 'utf8');

@@ -257,6 +257,24 @@ function createNpcService({
         }
     }
 
+    function needsVirtualWorldPlacement(npc) {
+        const vw = Math.max(0, Math.trunc(Number(npc?.virtualWorld) || 0));
+        const mapName = String(npc?.map || '').trim();
+        return vw > 0 || Boolean(mapName && mapName.toLowerCase() !== 'overland');
+    }
+
+    function applyHandleVirtualWorld(handle, npc) {
+        if (!handle || typeof handle.setVirtualWorld !== 'function') return;
+        if (!needsVirtualWorldPlacement(npc)) return;
+        const vw = Math.max(0, Math.trunc(Number(npc?.virtualWorld) || 0));
+        const mapName = String(npc?.map || '').trim();
+        const hasCustomMap = Boolean(mapName && mapName.toLowerCase() !== 'overland');
+        try {
+            if (hasCustomMap) handle.setVirtualWorld(vw, mapName);
+            else handle.setVirtualWorld(vw);
+        } catch (_) { }
+    }
+
     function spawnRuntimeNpc(npc) {
         if (!npc || !npc.enabled) return false;
         destroyRuntimeNpc(npc.npcId);
@@ -288,12 +306,17 @@ function createNpcService({
                     yaw: Number(npc.yaw || 0),
                     scale: Number(npc.scale || 1),
                 };
+                if (needsVirtualWorldPlacement(npc)) {
+                    opts.virtualWorld = Math.max(0, Math.trunc(Number(npc.virtualWorld) || 0));
+                    if (npc.map) opts.map = npc.map;
+                }
                 // Nametags de NPCs não são passados para opts.label de Character.create porque
                 // Post::CharacterOverlays desenha por cima das WebViews; viccs-ui exibe via HUD camada baixa.
                 if (npc.look) opts.look = npc.look;
 
                 const handle = characterApi.create(characterKey(npc.npcId), npc.modelId, opts);
                 if (!handle) return false;
+                applyHandleVirtualWorld(handle, npc);
                 rt.handle = handle;
 
                 if (npc.wand && typeof handle.setWand === 'function') {
@@ -349,8 +372,13 @@ function createNpcService({
                 if (npc.coatColor && npc.coatColor !== 'Default') {
                     opts.color = npc.coatColor;
                 }
+                if (needsVirtualWorldPlacement(npc)) {
+                    opts.virtualWorld = Math.max(0, Math.trunc(Number(npc.virtualWorld) || 0));
+                    if (npc.map) opts.map = npc.map;
+                }
                 const handle = beastApi.create(npc.modelId, opts);
                 if (!handle) return false;
+                applyHandleVirtualWorld(handle, npc);
                 if (Number(npc.scale || 1) !== 1 && typeof handle.setScale === 'function') {
                     try { handle.setScale(Number(npc.scale || 1)); } catch (_) { }
                 }
@@ -379,8 +407,13 @@ function createNpcService({
                     scale: Number(npc.scale || 1),
                 });
                 rt.hmpNpcId = snap?.id || null;
-                if (rt.hmpNpcId && npc.virtualWorld > 0 && typeof hmpNpcsApi.setVirtualWorld === 'function') {
-                    hmpNpcsApi.setVirtualWorld(rt.hmpNpcId, 'viccs-builder', npc.virtualWorld, npc.map);
+                if (rt.hmpNpcId && needsVirtualWorldPlacement(npc) && typeof hmpNpcsApi.setVirtualWorld === 'function') {
+                    hmpNpcsApi.setVirtualWorld(
+                        rt.hmpNpcId,
+                        'viccs-builder',
+                        Math.max(0, Math.trunc(Number(npc.virtualWorld) || 0)),
+                        npc.map || undefined,
+                    );
                 }
                 if (rt.hmpNpcId && hmpNpcsApi.movement) {
                     if (npc.behavior?.type === 'patrol' && npc.behavior.waypoints?.length > 0) {
@@ -840,39 +873,97 @@ function createNpcService({
         }
     }
 
-    function buildCharactersPreset() {
-        if (typeof characterApi?.isAllowed !== 'function') {
-            return HUMAN_CHARACTER_CATALOG.map((c) => ({ ...c, supported: true }));
+    function formatPresetLabel(id) {
+        return String(id || '')
+            .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+            .replace(/[_-]+/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+    }
+
+    function inferPresetGroup(id) {
+        const s = String(id || '').toLowerCase();
+        if (/^t[1-4]|^generic|^crowd|student|townsperson|worker|authority|merchant/.test(s)) return 'Multidão HL';
+        if (/prefect|monitor/.test(s)) return 'Monitores';
+        if (/vendor|shop|ollivander|pippin|sirona|weekes|beaumont|babcocke|brown|hill|choudhary|sehmi|ndiaye|teasdale|dunne/.test(s)) return 'Comerciantes';
+        if (/professor|prof|fig|weasley|hecat|sharp|garlick|ronen|onai|shah|binns|kogawa|howin|black|blainey|moon|rackham|bakar/.test(s)) return 'Professores';
+        if (/nick|baron|friar|helena|deek|scrope|sortinghat|howler|lodgok|arn|ragnok|ranrok|garnuff|bragbor|goblin|elf|peeves/.test(s)) return 'Fantasmas & Especiais';
+        if (/singer|fawley|osric|fitzgerald|floo|rookwood|harlow|auror/.test(s)) return 'Autoridades';
+        return 'Catálogo Oficial HL';
+    }
+
+    function readDynamicApiCatalog(apiObj) {
+        if (!apiObj || typeof apiObj !== 'object') return [];
+        const out = [];
+        for (const fn of ['catalog', 'list', 'all', 'getAllowed', 'allowedIds', 'ids']) {
+            if (typeof apiObj[fn] !== 'function') continue;
+            try {
+                const res = apiObj[fn]();
+                if (Array.isArray(res) && res.length) {
+                    out.push(...res);
+                }
+            } catch (_) { }
         }
-        return HUMAN_CHARACTER_CATALOG.map((c) => {
+        for (const prop of ['CATALOG', 'ALLOWED', 'IDS']) {
+            if (Array.isArray(apiObj[prop]) && apiObj[prop].length) {
+                out.push(...apiObj[prop]);
+            }
+        }
+        return out;
+    }
+
+    function buildCharactersPreset() {
+        const merged = new Map();
+        const checkAllowed = typeof characterApi?.isAllowed === 'function';
+        for (const entry of HUMAN_CHARACTER_CATALOG) {
             let ok = true;
-            try { ok = Boolean(characterApi.isAllowed(c.id)); } catch (_) { ok = true; }
-            return { ...c, supported: ok };
-        }).filter((c) => c.supported);
+            if (checkAllowed) {
+                try { ok = Boolean(characterApi.isAllowed(entry.id)); } catch (_) { ok = false; }
+            }
+            if (ok) merged.set(entry.id, { ...entry, supported: true });
+        }
+
+        for (const rawItem of readDynamicApiCatalog(characterApi)) {
+            const id = typeof rawItem === 'string'
+                ? rawItem.trim()
+                : String(rawItem?.id || rawItem?.characterId || rawItem?.name || '').trim();
+            if (!id || merged.has(id)) continue;
+            if (checkAllowed) {
+                try {
+                    if (!characterApi.isAllowed(id)) continue;
+                } catch (_) { }
+            }
+            merged.set(id, {
+                id,
+                label: String(rawItem?.label || formatPresetLabel(id)),
+                group: String(rawItem?.group || inferPresetGroup(id)),
+                supported: true,
+            });
+        }
+        return [...merged.values()];
     }
 
     function buildArchetypesPreset() {
         const baseMap = new Map(ARCHETYPE_NPC_CATALOG.map((e) => [e.id, { ...e }]));
-        try {
-            const live = hmpNpcsApi?.catalog?.list?.();
-            if (Array.isArray(live)) {
-                for (const item of live) {
-                    if (!item?.id) continue;
-                    if (!baseMap.has(item.id)) {
-                        baseMap.set(item.id, {
-                            id: String(item.id),
-                            label: String(item.label || item.id),
-                            group: 'Catálogo Oficial HL',
-                        });
-                    }
-                }
-            }
-        } catch (_) { }
+        const sources = [
+            ...(Array.isArray(hmpNpcsApi?.catalog?.list?.()) ? hmpNpcsApi.catalog.list() : []),
+            ...readDynamicApiCatalog(nativeNpcApi),
+        ];
+        for (const item of sources) {
+            const id = typeof item === 'string' ? item.trim() : String(item?.id || item?.enemyId || '').trim();
+            if (!id || baseMap.has(id)) continue;
+            baseMap.set(id, {
+                id,
+                label: String(item?.label || formatPresetLabel(id)),
+                group: String(item?.group || 'Catálogo Oficial HL'),
+            });
+        }
         return [...baseMap.values()];
     }
 
     function buildBeastsPreset() {
         const colorsById = new Map();
+        const extraSpecies = [];
         try {
             const live = beastApi?.catalog?.();
             if (Array.isArray(live)) {
@@ -881,10 +972,17 @@ function createNpcService({
                     if (!id) continue;
                     const colors = Array.isArray(sp?.colors) ? sp.colors.map((c) => String(c?.name || c?.id || c)).filter(Boolean) : [];
                     colorsById.set(id, colors);
+                    if (!BEAST_CATALOG.some((b) => b.id === id)) {
+                        extraSpecies.push({
+                            id,
+                            label: String(sp?.label || formatPresetLabel(id)),
+                            group: id.toLowerCase().includes('offspring') ? 'Filhotes' : 'Feras Mágicas',
+                        });
+                    }
                 }
             }
         } catch (_) { }
-        return BEAST_CATALOG.map((b) => ({
+        return [...BEAST_CATALOG, ...extraSpecies].map((b) => ({
             ...b,
             colors: colorsById.get(b.id) || ['Default'],
         }));

@@ -90,8 +90,18 @@ let allowNativeMenuToggle = false;
 let lastNativeMenuToggleAt = 0;
 let escapeSwallowedByUs = false;
 let inventoryKeySwallowedByUs = false;
+let spellKeySwallowedByUs = false;
 let nativeMenuPagesSuppressed = false;
 let nativeMapWasOpen = false;
+
+function setSpellScreenKeySwallowed(swallow) {
+    const next = Boolean(swallow);
+    if (next === spellKeySwallowedByUs) return;
+    if (typeof Game !== 'undefined' && typeof Game.setKeySwallowed === 'function') {
+        Game.setKeySwallowed('t', next);
+        spellKeySwallowedByUs = next;
+    }
+}
 const DISABLED_NATIVE_MENU_PAGES = Object.freeze([
     'inventory',
     'gear',
@@ -300,19 +310,29 @@ function setMenuNametagSuppressed(source, suppressed) {
     syncMenuNametags(false);
 }
 
+const NPC_TAG_SHORT_HUMANOIDS = new Set([
+    'ragnok', 'ranrok', 'lodgok', 'garnuff', 'arn', 'bragbor',
+    'deek', 'scrope', 'genericgoblinmale', 'generichouseelf',
+    'goblin_grunt', 'goblin_assassin', 'goblin_sniper', 'goblin_mage', 'goblin_chieftain',
+    'sortinghat', 'howler',
+]);
+
 function getNpcHeadOffsetZ(npc) {
     const s = Math.max(0.25, Math.min(4, Number(npc?.scale || 1)));
+    const key = String(npc?.modelId || '').toLowerCase();
     if (npc?.engine === 'beast') {
-        const key = String(npc?.modelId || '').toLowerCase();
-        if (NPC_TAG_SMALL_BEASTS.has(key)) return 95 * s;
-        if (NPC_TAG_LARGE_BEASTS.has(key)) return 235 * s;
-        return 155 * s;
+        if (NPC_TAG_SMALL_BEASTS.has(key)) return 64 * s;
+        if (NPC_TAG_LARGE_BEASTS.has(key)) return 165 * s;
+        return 108 * s;
     }
-    return 198 * s;
+    if (NPC_TAG_SHORT_HUMANOIDS.has(key) || /goblin|elf/i.test(key)) {
+        return 72 * s;
+    }
+    return 104 * s;
 }
 
 function isNpcTagOccluded(npcId, camPos, targetPos, distCm) {
-    if (distCm <= 300 || typeof World?.lineTrace !== 'function') return false;
+    if (distCm <= 115 || typeof World?.lineTrace !== 'function') return false;
     const now = Date.now();
     const cached = npcOcclusionCache.get(npcId);
     if (cached && (now - cached.checkedAt) < 180) {
@@ -357,7 +377,7 @@ function collectVisibleNpcNametags() {
     try { refPos = LocalPlayer?.getPosition?.() || camPos; } catch (_) { refPos = camPos; }
     if (!refPos || !camPos) return [];
 
-    const maxDistCm = 1800;
+    const maxDistCm = 800;
     const out = [];
     for (const npc of publicNpcNametags) {
         if (!npc || npc.enabled === false || !npc.name || !npc.position) continue;
@@ -380,7 +400,8 @@ function collectVisibleNpcNametags() {
         if (isNpcTagOccluded(npc.npcId, camPos, headPos, Math.hypot(headPos.x - camPos.x, headPos.y - camPos.y, headPos.z - camPos.z))) {
             continue;
         }
-        const alpha = distCm <= 1100 ? 0.96 : Math.max(0.28, 1 - ((distCm - 1100) / (maxDistCm - 1100)));
+        const fadeStart = Math.round(maxDistCm * 0.55);
+        const alpha = distCm <= fadeStart ? 0.96 : Math.max(0.28, 1 - ((distCm - fadeStart) / Math.max(1, maxDistCm - fadeStart)));
         out.push({
             npcId: npc.npcId,
             name: npc.name,
@@ -2117,9 +2138,11 @@ function setNativePauseSuppressed(suppressed) {
                     nativeMenuPagesSuppressed = true;
                     setEscapeSwallowed(!isNativeMapOpen());
                     setInventoryKeySwallowed(true);
+                    setSpellScreenKeySwallowed(true);
                 } else {
                     setEscapeSwallowed(false);
                     setInventoryKeySwallowed(false);
+                    setSpellScreenKeySwallowed(false);
                     if (nativeMenuPagesSuppressed) {
                         Game.setMenuPageEnabled('map', true);
                         for (const page of DISABLED_NATIVE_MENU_PAGES) {
@@ -2131,7 +2154,9 @@ function setNativePauseSuppressed(suppressed) {
             } else if (typeof Game.setPauseMenuEnabled === 'function') {
                 Game.setPauseMenuEnabled(!suppressed);
             }
-            if (!suppressed) {
+            if (suppressed) {
+                if (typeof Game.setActionScreenEnabled === 'function') Game.setActionScreenEnabled(false);
+            } else {
                 if (typeof Game.setActionScreenEnabled === 'function') Game.setActionScreenEnabled(true);
                 if (typeof Game.setToolWheelEnabled === 'function') Game.setToolWheelEnabled(true);
             }

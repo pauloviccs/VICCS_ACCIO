@@ -568,11 +568,90 @@ const CURATED_VFX_ASSETS = Object.freeze([
 ]);
 
 const NPC_INTERACTION_MODES = Object.freeze([
-    { id: 'auto', label: 'Automático (Diálogo > Loja)' },
+    { id: 'auto', label: 'Automático (Experiência > Diálogo > Loja)' },
+    { id: 'location_behavior', label: 'Experiência / Interação HL (viccs-locations)' },
     { id: 'shop', label: 'Abrir Loja Diretamente' },
     { id: 'dialogue', label: 'Somente Diálogo' },
     { id: 'dialogue_then_shop', label: 'Diálogo com Acesso à Loja' },
 ]);
+
+const HL_NEUTRAL_TRANSITION_CLIP = '/Game/Animation/Human/AnimForge/Body/PoseGroups/HndsDown/Idles/HU_CONV_HndsDown_Idle_anm.HU_CONV_HndsDown_Idle_anm';
+
+const HL_POSE_TRANSITIONS = Object.freeze({
+    'hnds_fold->hnds_down': { clip: '/Game/Animation/Human/AnimForge/Body/PoseGroups/HndsFold/Transitions/HU_CONV_STND_HndsFold_2HndsDown_anm.HU_CONV_STND_HndsFold_2HndsDown_anm', durationMs: 850 },
+    'hnds_down->hnds_fold': { clip: '/Game/Animation/Human/AnimForge/Body/PoseGroups/HndsDown/Transitions/HU_CONV_STND_HndsDown_2HndsFold_anm.HU_CONV_STND_HndsDown_2HndsFold_anm', durationMs: 850 },
+    'hnds_fold->hnds_hips': { clip: '/Game/Animation/Human/AnimForge/Body/PoseGroups/HndsFold/Transitions/HU_CONV_STND_HndsFold_2HndsHips_anm.HU_CONV_STND_HndsFold_2HndsHips_anm', durationMs: 850 },
+    'hnds_hips->hnds_fold': { clip: '/Game/Animation/Human/AnimForge/Body/PoseGroups/HndsHips/Transitions/HU_CONV_STND_HndsHips_2HndsFold_anm.HU_CONV_STND_HndsHips_2HndsFold_anm', durationMs: 850 },
+    'hnds_hips->hnds_down': { clip: '/Game/Animation/Human/AnimForge/Body/PoseGroups/HndsHips/Transitions/HU_CONV_STND_HndsHips_2HndsDown_anm.HU_CONV_STND_HndsHips_2HndsDown_anm', durationMs: 850 },
+    'hnds_down->hnds_hips': { clip: '/Game/Animation/Human/AnimForge/Body/PoseGroups/HndsDown/Transitions/HU_CONV_STND_HndsDown_2HndsHips_anm.HU_CONV_STND_HndsDown_2HndsHips_anm', durationMs: 850 },
+    'hnds_clasp->hnds_down': { clip: '/Game/Animation/Human/AnimForge/Body/PoseGroups/HndsClasp/Transitions/HU_YM_CONV_HndsClasp_2HndsDown_anm.HU_YM_CONV_HndsClasp_2HndsDown_anm', durationMs: 850 },
+    'hnds_locked->hnds_down': { clip: '/Game/Animation/Human/AnimForge/Body/PoseGroups/HndsLocked/Transitions/HU_CONV_HndsLocked_2HndsDown_anm.HU_CONV_HndsLocked_2HndsDown_anm', durationMs: 800 },
+    'hnds_down->hnds_locked': { clip: '/Game/Animation/Human/AnimForge/Body/PoseGroups/HndsDown/HU_CONV_HndsDown_2HndsLocked_anm.HU_CONV_HndsDown_2HndsLocked_anm', durationMs: 800 },
+});
+
+function resolvePoseFamily(clipPath) {
+    const p = String(clipPath || '').toLowerCase();
+    if (!p) return 'neutral';
+    if (p.includes('sit_') || p.includes('_sit_') || p.includes('bench')) return 'sit';
+    if (p.includes('hndsback') || p.includes('behindback')) return 'hnds_back';
+    if (p.includes('hndslocked')) return 'hnds_locked';
+    if (p.includes('hndsfold')) return 'hnds_fold';
+    if (p.includes('hndsclasp')) return 'hnds_clasp';
+    if (p.includes('hndships') || p.includes('rhndhip')) return 'hnds_hips';
+    if (p.includes('hndsdown')) return 'hnds_down';
+    if (p.includes('conjure') || p.includes('wand') || p.includes('wave')) return 'gesture';
+    return 'neutral';
+}
+
+function buildSmoothTransitionChain(fromClip, toClip) {
+    const a = String(fromClip || '').trim();
+    const b = String(toClip || '').trim();
+    if (!a || !b || a.toLowerCase() === b.toLowerCase()) return [];
+
+    const fromFam = resolvePoseFamily(a);
+    const toFam = resolvePoseFamily(b);
+    if (fromFam === 'sit' || toFam === 'sit') return [];
+    if (fromFam === toFam && fromFam !== 'gesture') return [];
+
+    const directKey = `${fromFam}->${toFam}`;
+    if (HL_POSE_TRANSITIONS[directKey]) {
+        return [{ ...HL_POSE_TRANSITIONS[directKey], loop: false, hold: false }];
+    }
+
+    const steps = [];
+    const distinctUpperBody = new Set(['hnds_back', 'hnds_locked', 'hnds_fold', 'hnds_clasp', 'hnds_hips']);
+    const needExitBridge = distinctUpperBody.has(fromFam) || fromFam === 'gesture';
+    const needEnterBridge = distinctUpperBody.has(toFam);
+
+    if (needExitBridge && toFam !== 'hnds_down') {
+        const exitKey = `${fromFam}->hnds_down`;
+        if (HL_POSE_TRANSITIONS[exitKey]) {
+            steps.push({ ...HL_POSE_TRANSITIONS[exitKey], loop: false, hold: false });
+        } else if (fromFam === 'hnds_back') {
+            steps.push({ ...HL_POSE_TRANSITIONS['hnds_locked->hnds_down'], loop: false, hold: false });
+        } else {
+            steps.push({ clip: HL_NEUTRAL_TRANSITION_CLIP, durationMs: 700, loop: false, hold: false });
+        }
+    } else if (fromFam === 'hnds_back' && toFam === 'hnds_down') {
+        steps.push({ ...HL_POSE_TRANSITIONS['hnds_locked->hnds_down'], loop: false, hold: false });
+        return steps;
+    }
+
+    if (needEnterBridge) {
+        const enterKey = `hnds_down->${toFam}`;
+        if (HL_POSE_TRANSITIONS[enterKey]) {
+            steps.push({ ...HL_POSE_TRANSITIONS[enterKey], loop: false, hold: false });
+        } else if (toFam === 'hnds_back') {
+            steps.push({ ...HL_POSE_TRANSITIONS['hnds_down->hnds_locked'], loop: false, hold: false });
+        } else if (steps.length === 0) {
+            steps.push({ clip: HL_NEUTRAL_TRANSITION_CLIP, durationMs: 700, loop: false, hold: false });
+        }
+    } else if (!needExitBridge && fromFam !== toFam) {
+        steps.push({ clip: HL_NEUTRAL_TRANSITION_CLIP, durationMs: 650, loop: false, hold: false });
+    }
+
+    return steps;
+}
 
 const HOUSE_OPTIONS = Object.freeze([
     { id: 'gryffindor', label: 'Grifinória' },
@@ -613,6 +692,10 @@ module.exports = {
     NPC_GAITS,
     NPC_DISPOSITIONS,
     ANIM_MODES,
+    HL_NEUTRAL_TRANSITION_CLIP,
+    HL_POSE_TRANSITIONS,
+    resolvePoseFamily,
+    buildSmoothTransitionChain,
     REWARD_TYPES,
     CONDITION_TYPES,
     HOUSES,

@@ -333,6 +333,10 @@
                                             <select id="sel-npc-group" class="arcane-select"></select>
                                         </div>
                                     </div>
+                                    <div class="field-row">
+                                        <label>Experiência / Interação de Localização (viccs-locations.json)</label>
+                                        <select id="sel-npc-location-behavior" class="arcane-select"></select>
+                                    </div>
                                     <div class="grid-4">
                                         <div class="field-row">
                                             <label>SFX ao Interagir</label>
@@ -368,12 +372,15 @@
                                 <div class="sub-box">
                                     <div class="card-head">
                                         <h3 class="sub-title">Animações em Loop &amp; Sequência</h3>
-                                        <select id="sel-npc-anim-mode" class="arcane-select compact-select">
-                                            <option value="loop">Loop Contínuo (1º clipe)</option>
-                                            <option value="sequence">Sequência Ordenada</option>
-                                            <option value="random">Aleatória Ponderada</option>
-                                            <option value="idleThenRandom">Idle + Gestos Aleatórios</option>
-                                        </select>
+                                        <div class="row-checks">
+                                            <label class="check-row"><input type="checkbox" id="chk-npc-anim-smooth" checked /><span>Transição Suave</span></label>
+                                            <select id="sel-npc-anim-mode" class="arcane-select compact-select">
+                                                <option value="loop">Loop Contínuo (1º clipe)</option>
+                                                <option value="sequence">Sequência Ordenada</option>
+                                                <option value="random">Aleatória Ponderada</option>
+                                                <option value="idleThenRandom">Idle + Gestos Aleatórios</option>
+                                            </select>
+                                        </div>
                                     </div>
                                     <div class="toolbar">
                                         <input type="search" id="inp-anim-search" class="arcane-input" placeholder="Buscar animação HL (idle, read, wave, professor, conjure...)" />

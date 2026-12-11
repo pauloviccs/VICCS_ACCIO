@@ -402,6 +402,8 @@ async function openInstructionsLetterForPlayer(player) {
     }
 
     openedLetterChars.add(char.id);
+    try { Inventory?.ui?.close?.(player); } catch (_) {}
+    try { player.emit('hmp-inventory:close', '{}'); } catch (_) {}
     const materials = (config.items?.materials || []).map((m) => ({
         label: m.label,
         buyPrice: m.buyPrice,
@@ -440,6 +442,76 @@ async function emitQuestRewardNotification(player, payload = {}) {
     }
 }
 
+const pendingHogsmeadeArrivalByPlayer = new Map();
+
+function clearPendingHogsmeadeArrival(playerId) {
+    const entry = pendingHogsmeadeArrivalByPlayer.get(playerId);
+    if (entry?.fallbackTimer) clearTimeout(entry.fallbackTimer);
+    pendingHogsmeadeArrivalByPlayer.delete(playerId);
+}
+
+function finalizeHogsmeadeArrival(player) {
+    if (!player || player.connected === false) return false;
+    const entry = pendingHogsmeadeArrivalByPlayer.get(player.id);
+    if (!entry || entry.finalized) return false;
+    entry.finalized = true;
+    clearPendingHogsmeadeArrival(player.id);
+
+    const { isFirstArrival, grantedBroom, starterBroom } = entry;
+    setTimeout(() => {
+        if (!player || player.connected === false) return;
+        try {
+            ViccsUi?.fade?.(player, {
+                direction: 'out',
+                durationMs: 650,
+                eyebrow: 'Estação de Hogsmeade',
+                caption: 'Jornada Inicial Concluída',
+            });
+        } catch (_) {}
+        ViccsUi?.notify?.(player, {
+            title: 'Estação de Hogsmeade',
+            message: grantedBroom
+                ? `Você chegou a Hogsmeade e recebeu sua primeira vassoura (${starterBroom.label})!`
+                : 'Você chegou a Hogsmeade! Quando quiser seguir ao Salão Principal, use o Livro [ESC].',
+            tone: 'success',
+            duration: 7500,
+        });
+        if (isFirstArrival) {
+            emitQuestAudio(player, 'questCompleted');
+            emitQuestVfx(player, 'questCompleteVfx', 3200);
+            emitQuestVfx(player, 'wandSparkleVfx', 3500);
+            void emitQuestBanner(player, {
+                variant: 'complete',
+                eyebrow: 'Parte I · Beco Diagonal → Hogsmeade',
+                title: 'Jornada Inicial Concluída',
+                subtitle: 'Você chegou a Hogsmeade e está pronto para sua vida em Hogwarts!',
+                durationMs: 4400,
+            });
+        }
+        if (grantedBroom) {
+            setTimeout(() => {
+                if (!player || player.connected === false) return;
+                void emitQuestRewardNotification(player, {
+                    eyebrow: 'Recompensa de Jornada',
+                    title: 'Primeira Vassoura Adquirida!',
+                    subtitle: 'Sua vassoura inicial de voo foi adicionada ao inventário.',
+                    rewards: [
+                        {
+                            item: starterBroom.item,
+                            label: starterBroom.label,
+                            subtitle: `Vassoura de Voo · Valor base ${starterBroom.buyPrice} Galeões`,
+                            icon: starterBroom.icon,
+                            qty: 1,
+                            highlight: true,
+                        },
+                    ],
+                });
+            }, 650);
+        }
+    }, 450);
+    return true;
+}
+
 async function handlePortkeyUse(player) {
     if (!player || player.connected === false) return { ok: false, reason: 'Jogador offline.' };
     const char = Core.characters?.active?.(player);
@@ -470,12 +542,14 @@ async function handlePortkeyUse(player) {
     const starterBroom = resolveLowestPricedStarterBroom(config);
 
     portkeyTravelPending.add(char.id);
+    try { Inventory?.ui?.close?.(player); } catch (_) {}
+    try { player.emit('hmp-inventory:close', '{}'); } catch (_) {}
     emitQuestAudio(player, 'portkeyActivated');
     emitQuestVfx(player, 'questCompleteVfx', 2400);
     try {
         ViccsUi?.fade?.(player, {
-            direction: 'out',
-            durationMs: 650,
+            direction: 'in',
+            durationMs: 550,
             eyebrow: 'Chave de Portal Ativada',
             caption: 'Aparatando rumo à Estação de Trem de Hogsmeade...',
         });
@@ -484,7 +558,6 @@ async function handlePortkeyUse(player) {
     setTimeout(() => {
         portkeyTravelPending.delete(char.id);
         if (!player || player.connected === false) return;
-        travelPlayerToConfiguredLocation(player, dest);
 
         void (async () => {
             let grantedBroom = false;
@@ -498,55 +571,33 @@ async function handlePortkeyUse(player) {
             await database.markPortkeyUsed(char.id);
             const refreshed = await buildFullState(player, char.id);
             emitQuestStateToClient(player, refreshed);
-            try {
-                ViccsUi?.fade?.(player, {
-                    direction: 'in',
-                    durationMs: 750,
-                    eyebrow: 'Estação de Hogsmeade',
-                    caption: 'Jornada Inicial Concluída',
-                });
-            } catch (_) {}
-            ViccsUi?.notify?.(player, {
-                title: 'Estação de Hogsmeade',
-                message: grantedBroom
-                    ? `Você chegou a Hogsmeade e recebeu sua primeira vassoura (${starterBroom.label})!`
-                    : 'Você chegou a Hogsmeade! Quando quiser seguir ao Salão Principal, use o Livro [ESC].',
-                tone: 'success',
-                duration: 7500,
-            });
-            if (isFirstArrival) {
-                emitQuestAudio(player, 'questCompleted');
-                emitQuestVfx(player, 'questCompleteVfx', 3200);
-                emitQuestVfx(player, 'wandSparkleVfx', 3500);
-                void emitQuestBanner(player, {
-                    variant: 'complete',
-                    eyebrow: 'Parte I · Beco Diagonal → Hogsmeade',
-                    title: 'Jornada Inicial Concluída',
-                    subtitle: 'Você chegou a Hogsmeade e está pronto para sua vida em Hogwarts!',
-                    durationMs: 4400,
-                });
-            }
-            if (grantedBroom) {
-                setTimeout(() => {
-                    if (player.connected === false) return;
-                    void emitQuestRewardNotification(player, {
-                        eyebrow: 'Recompensa de Jornada',
-                        title: 'Primeira Vassoura Adquirida!',
-                        subtitle: 'Sua vassoura inicial de voo foi adicionada ao inventário.',
-                        rewards: [
-                            {
-                                item: starterBroom.item,
-                                label: starterBroom.label,
-                                subtitle: `Vassoura de Voo · Valor base ${starterBroom.buyPrice} Galeões`,
-                                icon: starterBroom.icon,
-                                qty: 1,
-                                highlight: true,
-                            },
-                        ],
-                    });
-                }, 900);
+
+            clearPendingHogsmeadeArrival(player.id);
+            const arrivalState = {
+                charId: char.id,
+                isFirstArrival,
+                grantedBroom,
+                starterBroom,
+                finalized: false,
+                fallbackTimer: setTimeout(() => {
+                    if (player && player.connected !== false) {
+                        finalizeHogsmeadeArrival(player);
+                    } else {
+                        clearPendingHogsmeadeArrival(player.id);
+                    }
+                }, 14000),
+            };
+            pendingHogsmeadeArrivalByPlayer.set(player.id, arrivalState);
+
+            const currentLoc = typeof player.location === 'function' ? player.location() : null;
+            const alreadyOverland = String(currentLoc?.areaId || '').toLowerCase() === 'overland';
+            travelPlayerToConfiguredLocation(player, dest);
+            if (alreadyOverland) {
+                finalizeHogsmeadeArrival(player);
             }
         })().catch((err) => {
+            clearPendingHogsmeadeArrival(player.id);
+            try { ViccsUi?.fade?.(player, { direction: 'out', durationMs: 350 }); } catch (_) {}
             logger.warn(`Erro na chegada a Hogsmeade (char #${char.id}): ${err instanceof Error ? err.message : String(err)}`);
         });
     }, 600);
@@ -615,6 +666,176 @@ function registerQuestItems() {
     }
 }
 
+const activeGringottsAnchorByPlayer = new Map();
+
+async function openGringottsCounterForPlayer(player, opts = {}) {
+    if (!player || player.connected === false) return { ok: false, reason: 'Jogador offline.' };
+    const char = Core.characters?.active?.(player);
+    if (!char?.id) return { ok: false, reason: 'Personagem ativo não encontrado.' };
+
+    const state = await buildFullState(player, char.id);
+    if (!state?.termsAccepted) {
+        ViccsUi?.notify?.(player, {
+            title: 'Gringotts',
+            message: 'Você precisa aceitar os Termos de Uso primeiro.',
+            tone: 'warning',
+        });
+        return { ok: false, reason: 'Termos de Uso pendentes.' };
+    }
+    if (!state.q1Done) {
+        ViccsUi?.notify?.(player, {
+            title: 'Gringotts',
+            message: 'Leia primeiro a Carta de Instruções no seu inventário.',
+            tone: 'warning',
+        });
+        return { ok: false, reason: 'Leia a Carta de Instruções primeiro.' };
+    }
+    if (!state.q2Done || !state.materialsReady) {
+        ViccsUi?.notify?.(player, {
+            title: 'Gringotts',
+            message: 'Complete a lista de materiais escolares antes de retirar sua Bolsa de Estudante.',
+            tone: 'warning',
+        });
+        return { ok: false, reason: 'Materiais escolares incompletos.' };
+    }
+
+    const fallbackCounter = config.locations?.gringottsCounter;
+    activeGringottsAnchorByPlayer.set(player.id, {
+        position: opts?.position || fallbackCounter?.position || player.position,
+        areaId: opts?.areaId ?? fallbackCounter?.areaId ?? null,
+        maxValidateDistance: Math.max(260, Number(opts?.maxDistance) || Number(fallbackCounter?.maxValidateDistance) || 520),
+    });
+
+    player.emit('viccs:quests:gringotts:open', JSON.stringify({
+        rewardGalleons: Number(config.rewards?.quest3Galleons) || 35,
+        alreadyClaimed: Boolean(state.q3Done),
+        hasPortkey: Boolean(state.hasPortkey),
+        portkeyUsed: Boolean(state.activeQuest?.id === 'journey_complete'),
+    }));
+    return { ok: true };
+}
+
+function listLocationInteractions() {
+    const entries = [];
+    const locs = config.locations || {};
+    if (locs.ollivandersStage) {
+        entries.push({
+            id: 'ollivanders_stage',
+            source: 'viccs-locations.interactions.ollivandersStage',
+            category: 'Experiências do Beco Diagonal',
+            label: `${locs.ollivandersStage.label || 'Palco Olivaras'} · Experiência da Varinha`,
+            description: 'Inicia a cerimônia interativa completa de escolha e consagração da varinha (Ollivanders HL).',
+            areaId: locs.ollivandersStage.areaId || 'Sil_LondonDungeon_DungeonMap',
+            suggestedPrompt: 'Iniciar Experiência da Varinha (Olivaras)',
+        });
+    }
+    if (locs.gringottsCounter) {
+        entries.push({
+            id: 'gringotts_counter',
+            source: 'viccs-locations.interactions.gringottsCounter',
+            category: 'Experiências do Beco Diagonal',
+            label: `${locs.gringottsCounter.label || 'Balcão de Gringotts'} · Bolsa & Chave de Portal`,
+            description: 'Abre o atendimento de Gringotts para retirar Bolsa de Estudante, Galeões e Chave de Portal.',
+            areaId: locs.gringottsCounter.areaId || 'Sil_LondonDungeon_DungeonMap',
+            suggestedPrompt: 'Falar com Atendente de Gringotts',
+        });
+    }
+    for (const shop of config.diagonShops || []) {
+        if (!shop?.id) continue;
+        entries.push({
+            id: `shop:${shop.id}`,
+            shopId: shop.id,
+            source: `viccs-locations.diagonShops.${shop.id}`,
+            category: 'Lojas do Beco Diagonal (viccs-locations)',
+            label: `${shop.label || shop.id} (${shop.id})`,
+            description: shop.description || 'Abre a loja oficial configurada em viccs-locations.json.',
+            areaId: shop.areaId || 'Sil_LondonDungeon_DungeonMap',
+            suggestedPrompt: `Visitar ${shop.label || shop.id}`,
+        });
+    }
+    if (locs.hogsmeadeStation) {
+        entries.push({
+            id: 'portkey_hogsmeade',
+            source: 'viccs-locations.spawns.hogsmeadeStation',
+            category: 'Viagem & Onboarding HL',
+            label: `${locs.hogsmeadeStation.label || 'Hogsmeade'} · Chave de Portal`,
+            description: 'Ativa o teleporte de Chave de Portal para a Estação de Hogsmeade (requer Quest 3).',
+            areaId: locs.hogsmeadeStation.areaId || 'Overland',
+            suggestedPrompt: 'Ativar Chave de Portal para Hogsmeade',
+        });
+    }
+    entries.push({
+        id: 'letter_intro',
+        source: 'viccs-quests.letter',
+        category: 'Viagem & Onboarding HL',
+        label: 'Carta de Instruções · Missão 1',
+        description: 'Abre o pergaminho da Carta de Instruções de Hogwarts.',
+        areaId: locs.londonSpawn?.areaId || 'Sil_LondonDungeon_DungeonMap',
+        suggestedPrompt: 'Ler Carta de Instruções',
+    });
+    entries.push({
+        id: 'terms_modal',
+        source: 'viccs-quests.terms',
+        category: 'Viagem & Onboarding HL',
+        label: 'Pergaminho de Termos & Boas-Vindas',
+        description: 'Abre os Termos de Uso & Conduta do servidor.',
+        areaId: locs.londonSpawn?.areaId || 'Sil_LondonDungeon_DungeonMap',
+        suggestedPrompt: 'Ler Termos e Regras',
+    });
+    return entries;
+}
+
+async function triggerLocationInteraction(player, interactionId, opts = {}) {
+    if (!player || player.connected === false) return { ok: false, reason: 'Jogador offline.' };
+    const cleanId = String(interactionId || '').trim();
+    if (!cleanId) return { ok: false, reason: 'Interação inválida.' };
+
+    if (cleanId === 'ollivanders_stage' || cleanId === 'ollivanders_experience') {
+        const res = await startOllivandersExperience(player, {
+            testMode: Boolean(opts?.testMode),
+            skipMinigame: Boolean(opts?.skipMinigame),
+        });
+        if (!res?.ok && res?.reason) {
+            ViccsUi?.notify?.(player, { title: 'Olivaras', message: res.reason, tone: 'warning' });
+        }
+        return res;
+    }
+    if (cleanId === 'gringotts_counter' || cleanId === 'gringotts') {
+        return openGringottsCounterForPlayer(player, opts);
+    }
+    if (cleanId === 'portkey_hogsmeade') {
+        const res = await handlePortkeyUse(player);
+        if (!res?.ok && res?.reason) {
+            ViccsUi?.notify?.(player, { title: 'Chave de Portal', message: res.reason, tone: 'warning' });
+        }
+        return res;
+    }
+    if (cleanId === 'letter_intro') {
+        const res = await openInstructionsLetterForPlayer(player);
+        if (!res?.ok && res?.reason) {
+            ViccsUi?.notify?.(player, { title: 'Carta de Instruções', message: res.reason, tone: 'warning' });
+        }
+        return res;
+    }
+    if (cleanId === 'terms_modal') {
+        await openTermsModalForPlayer(player);
+        return { ok: true };
+    }
+    if (cleanId.startsWith('shop:')) {
+        const shopId = cleanId.slice(5).trim();
+        const shop = (config.diagonShops || []).find((s) => s.id === shopId);
+        if (!shop) {
+            return { ok: false, reason: `Loja '${shopId}' não está ativa em viccs-locations.json.` };
+        }
+        if (typeof Shops?.shops?.open === 'function') {
+            await Shops.shops.open(player, shopId);
+            return { ok: true, shopId };
+        }
+        return { ok: false, reason: 'hmp-shops indisponível para abrir loja.' };
+    }
+    return { ok: false, reason: `Comportamento '${cleanId}' não encontrado em viccs-locations.` };
+}
+
 function registerDiagonShopsAndMarkers() {
     if (config.featureToggles?.registerDiagonShops !== false && Shops?.shops?.register) {
         for (const shop of config.diagonShops || []) {
@@ -674,40 +895,7 @@ function registerDiagonShopsAndMarkers() {
                 priority: 80,
                 requirements: { character: true },
                 handler: async (ctx) => {
-                    const player = ctx.player;
-                    const char = ctx.character;
-                    if (!player || !char?.id) return;
-                    const state = await buildFullState(player, char.id);
-                    if (!state?.termsAccepted) {
-                        ViccsUi?.notify?.(player, {
-                            title: 'Gringotts',
-                            message: 'Você precisa aceitar os Termos de Uso primeiro.',
-                            tone: 'warning',
-                        });
-                        return;
-                    }
-                    if (!state.q1Done) {
-                        ViccsUi?.notify?.(player, {
-                            title: 'Gringotts',
-                            message: 'Leia primeiro a Carta de Instruções no seu inventário.',
-                            tone: 'warning',
-                        });
-                        return;
-                    }
-                    if (!state.q2Done || !state.materialsReady) {
-                        ViccsUi?.notify?.(player, {
-                            title: 'Gringotts',
-                            message: 'Complete a lista de materiais escolares antes de retirar sua Bolsa de Estudante.',
-                            tone: 'warning',
-                        });
-                        return;
-                    }
-                    player.emit('viccs:quests:gringotts:open', JSON.stringify({
-                        rewardGalleons: Number(config.rewards?.quest3Galleons) || 35,
-                        alreadyClaimed: Boolean(state.q3Done),
-                        hasPortkey: Boolean(state.hasPortkey),
-                        portkeyUsed: Boolean(state.activeQuest?.id === 'journey_complete'),
-                    }));
+                    await openGringottsCounterForPlayer(ctx.player);
                 },
             });
             if (typeof disposeInteract === 'function') disposers.push(disposeInteract);
@@ -979,13 +1167,13 @@ Events.onClient('viccs:quests:gringotts:claim', (player) => {
             return;
         }
 
-        const counter = config.locations?.gringottsCounter;
+        const counterAnchor = activeGringottsAnchorByPlayer.get(player.id) || config.locations?.gringottsCounter;
         const prox = validateProximity({
             playerPos: player.position,
-            targetPos: counter?.position,
-            maxDistance: Number(counter?.maxValidateDistance) || 450,
+            targetPos: counterAnchor?.position,
+            maxDistance: Number(counterAnchor?.maxValidateDistance) || 520,
             playerAreaId: getPlayerAreaId(player),
-            targetAreaId: counter?.areaId,
+            targetAreaId: counterAnchor?.areaId,
         });
         if (!prox.ok) {
             ViccsUi?.notify?.(player, {
@@ -1577,6 +1765,12 @@ function scheduleAutoTermsIfNeeded(player, characterId, delayMs = 650) {
 
 Events.on('playerMapTravelComplete', (player) => {
     if (!player || player.connected === false) return;
+    if (pendingHogsmeadeArrivalByPlayer.has(player.id)) {
+        const destArea = config.locations?.hogsmeadeStation?.areaId || 'Overland';
+        if (isPlayerInArea(player, destArea)) {
+            finalizeHogsmeadeArrival(player);
+        }
+    }
     const stageSession = activeOllivandersSessions.get(player.id);
     if (stageSession && !stageSession.stageOpened && isPlayerInArea(player, stageSession.movePlan?.destination?.areaId)) {
         setTimeout(() => {
@@ -1623,6 +1817,8 @@ Events.on('playerDisconnect', (player) => {
     if (activeOllivandersSessions.has(player.id)) {
         void restoreOllivandersSession(player, { cancelled: true, immediate: true });
     }
+    clearPendingHogsmeadeArrival(player.id);
+    activeGringottsAnchorByPlayer.delete(player.id);
     pendingLondonTermsPlayers.delete(player.id);
 });
 
@@ -1649,7 +1845,11 @@ Events.on('hmp:character:unloading', (payload) => {
         clearTimeout(pendingAutoTermsTimers.get(pid));
         pendingAutoTermsTimers.delete(pid);
     }
-    if (pid) pendingLondonTermsPlayers.delete(pid);
+    if (pid) {
+        pendingLondonTermsPlayers.delete(pid);
+        clearPendingHogsmeadeArrival(pid);
+        activeGringottsAnchorByPlayer.delete(pid);
+    }
     const cid = Number(payload?.character?.id || 0);
     if (!cid) return;
     stateCacheByChar.delete(cid);
@@ -1789,6 +1989,9 @@ const questsApi = Object.freeze({
     },
     openTerms: openTermsModalForPlayer,
     openLetter: openInstructionsLetterForPlayer,
+    openGringotts: openGringottsCounterForPlayer,
+    listLocationInteractions,
+    triggerLocationInteraction,
     triggerTestWandFlow: (player, opts = {}) => startOllivandersExperience(player, {
         testMode: true,
         skipMinigame: Boolean(opts?.skipMinigame),
@@ -1815,10 +2018,16 @@ function status() {
 }
 
 Exports.register('quests', questsApi);
+Exports.register('listLocationInteractions', listLocationInteractions);
+Exports.register('triggerLocationInteraction', triggerLocationInteraction);
 Exports.register('status', status);
 
 Events.on('resourceStop', (name) => {
     if (name && name !== RESOURCE_NAME) return;
+    for (const pid of Array.from(pendingHogsmeadeArrivalByPlayer.keys())) {
+        clearPendingHogsmeadeArrival(pid);
+    }
+    activeGringottsAnchorByPlayer.clear();
     for (const [pid, state] of Array.from(activeOllivandersSessions.entries())) {
         clearOllivandersTimers(state);
         if (state?.player) {

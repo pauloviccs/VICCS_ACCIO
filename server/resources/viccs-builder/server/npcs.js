@@ -15,6 +15,7 @@ const {
     ARCHETYPE_NPC_CATALOG,
     BEAST_CATALOG,
     CURATED_NPC_ANIMATIONS,
+    buildSmoothTransitionChain,
 } = require('../shared/constants');
 const { normalizeNpcInput, normalizePosition, finiteNumber, sanitizeAnimPath } = require('../shared/validation');
 
@@ -188,10 +189,10 @@ function createNpcService({
         return fromIdx?.clip ? (BROKEN_CLIP_REMAP.get(String(fromIdx.clip).toLowerCase()) || String(fromIdx.clip)) : null;
     }
 
-    function applyCharacterClip(handle, clipPath, loop = true) {
+    function applyCharacterClip(handle, clipPath, loop = true, hold = loop) {
         if (!handle || !clipPath || typeof handle.playClip !== 'function') return false;
         try {
-            const optsRes = handle.playClip(clipPath, { loop: Boolean(loop), hold: Boolean(loop) });
+            const optsRes = handle.playClip(clipPath, { loop: Boolean(loop), hold: Boolean(hold) });
             if (optsRes === false) {
                 const singleRes = handle.playClip(clipPath);
                 return singleRes !== false;
@@ -286,7 +287,10 @@ function createNpcService({
             hmpNpcId: null,
             interactId: null,
             animIndex: 0,
-            nextAnimAt: Date.now() + 250,
+            activeClip: null,
+            transitionQueue: [],
+            pendingTarget: null,
+            nextAnimAt: Date.now() + 4000,
             holdAnimUntil: 0,
             spawnAnimTimers: [],
             appliedYaw: Number(npc.yaw || 0),
@@ -335,14 +339,22 @@ function createNpcService({
                     const canPlay = typeof characterApi?.canPlayClip === 'function' ? characterApi.canPlayClip(npc.modelId) !== false : true;
                     if (canPlay) {
                         const isLoop = firstClip.loop !== false;
-                        applyCharacterClip(handle, resolvedFirstClip, isLoop);
+                        const firstDur = firstClip.loop === false
+                            ? Math.max(1800, Number(firstClip.durationMs || 3500))
+                            : Math.max(2500, Number(firstClip.durationMs || 4000));
+                        const firstGap = Math.max(0, Number(firstClip.gapMs || 0));
+                        rt.activeClip = resolvedFirstClip;
+                        rt.nextAnimAt = Date.now() + firstDur + firstGap;
+                        applyCharacterClip(handle, resolvedFirstClip, isLoop, isLoop);
                         // CcdWire monta a malha esquelética do personagem ~2-3 ticks após Character.create
                         for (const delayMs of [350, 950]) {
                             const retryTimer = setTimeout(() => {
                                 const currentRt = runtimeHandles.get(npc.npcId);
                                 if (!currentRt || currentRt.handle !== handle) return;
+                                if (currentRt.animIndex !== 0 || currentRt.activeClip !== resolvedFirstClip) return;
+                                if (currentRt.transitionQueue?.length > 0 || currentRt.pendingTarget) return;
                                 if (Date.now() < Number(currentRt.holdAnimUntil || 0)) return;
-                                applyCharacterClip(handle, resolvedFirstClip, isLoop);
+                                applyCharacterClip(handle, resolvedFirstClip, isLoop, isLoop);
                             }, delayMs);
                             rt.spawnAnimTimers.push(retryTimer);
                         }
@@ -478,6 +490,32 @@ function createNpcService({
         return 0;
     }
 
+    function enqueueClipWithTransition(rt, npc, targetClip, opts = {}) {
+        const useSmooth = opts.smoothTransitions !== false && npc?.animations?.smoothTransitions !== false;
+        const durationMs = Math.max(1500, Number(opts.durationMs || 4000));
+        const gapMs = Math.max(0, Number(opts.gapMs || 0));
+        const loop = Boolean(opts.loop);
+        const now = Date.now();
+
+        if (useSmooth && rt.activeClip && rt.activeClip.toLowerCase() !== String(targetClip).toLowerCase()) {
+            const chain = buildSmoothTransitionChain(rt.activeClip, targetClip);
+            if (chain.length > 0) {
+                const firstStep = chain[0];
+                rt.transitionQueue = chain.slice(1);
+                rt.pendingTarget = { clip: targetClip, loop, durationMs, gapMs };
+                rt.activeClip = firstStep.clip;
+                rt.nextAnimAt = now + Math.max(450, Number(firstStep.durationMs || 750));
+                return applyCharacterClip(rt.handle, firstStep.clip, false, false);
+            }
+        }
+
+        rt.transitionQueue = [];
+        rt.pendingTarget = null;
+        rt.activeClip = targetClip;
+        rt.nextAnimAt = now + durationMs + gapMs;
+        return applyCharacterClip(rt.handle, targetClip, loop, loop);
+    }
+
     function runAnimationTick() {
         const now = Date.now();
         const animRange = Math.max(800, Number(config?.npc?.playerAnimActivationRangeCm) || 4500);
@@ -485,10 +523,33 @@ function createNpcService({
         for (const [npcId, rt] of runtimeHandles.entries()) {
             const npc = npcs.get(npcId);
             if (!npc || !npc.enabled || rt.engine !== 'human' || !rt.handle) continue;
+
+            if (now < rt.nextAnimAt) continue;
+
+            if (rt.transitionQueue && rt.transitionQueue.length > 0) {
+                const step = rt.transitionQueue.shift();
+                if (step?.clip) {
+                    applyCharacterClip(rt.handle, step.clip, false, false);
+                    rt.activeClip = step.clip;
+                    rt.nextAnimAt = now + Math.max(450, Number(step.durationMs || 750));
+                    continue;
+                }
+            }
+
+            if (rt.pendingTarget?.clip) {
+                const target = rt.pendingTarget;
+                rt.pendingTarget = null;
+                applyCharacterClip(rt.handle, target.clip, target.loop, target.loop);
+                rt.activeClip = target.clip;
+                rt.nextAnimAt = now + Math.max(1500, Number(target.durationMs || 4000) + Number(target.gapMs || 0));
+                continue;
+            }
+
+            if (now < Number(rt.holdAnimUntil || 0)) continue;
+
             const animCfg = npc.animations;
             if (!animCfg || !Array.isArray(animCfg.items) || animCfg.items.length === 0) continue;
             if (animCfg.mode === 'loop' && animCfg.items.length === 1) continue;
-            if (now < rt.nextAnimAt || now < Number(rt.holdAnimUntil || 0)) continue;
             if (animCfg.playOnlyWhenPlayersNear && !hasPlayerNearNpc(npc, animRange)) {
                 rt.nextAnimAt = now + 1500;
                 continue;
@@ -500,6 +561,7 @@ function createNpcService({
                 nextIdx = rt.animIndex;
             } else if (animCfg.mode === 'random') {
                 nextIdx = pickWeightedIndex(animCfg.items);
+                rt.animIndex = nextIdx;
             } else if (animCfg.mode === 'idleThenRandom') {
                 if (rt.animIndex === 0 && animCfg.items.length > 1) {
                     nextIdx = 1 + Math.floor(Math.random() * (animCfg.items.length - 1));
@@ -512,17 +574,21 @@ function createNpcService({
             const chosen = animCfg.items[nextIdx];
             const chosenClip = chosen ? resolveClipPath(chosen.clip || chosen.id, npc) : null;
             if (chosenClip) {
-                applyCharacterClip(rt.handle, chosenClip, chosen.loop !== false);
                 const dur = Number(chosen.durationMs || 4000);
                 const gap = Number(chosen.gapMs || 0);
-                rt.nextAnimAt = now + Math.max(1500, dur + gap);
+                enqueueClipWithTransition(rt, npc, chosenClip, {
+                    loop: chosen.loop !== false,
+                    durationMs: dur,
+                    gapMs: gap,
+                    smoothTransitions: animCfg.smoothTransitions !== false,
+                });
             }
         }
     }
 
     function startAnimationScheduler() {
         if (animTimer) return;
-        const ms = Math.max(250, Number(config?.npc?.animationTickMs) || 500);
+        const ms = Math.min(250, Math.max(150, Number(config?.npc?.animationTickMs) || 500));
         animTimer = setInterval(runAnimationTick, ms);
     }
 
@@ -830,8 +896,12 @@ function createNpcService({
         if (!clipPath) return { ok: false, error: 'Clipe de animação não encontrado no catálogo.' };
         const now = Date.now();
         rt.holdAnimUntil = now + (loop ? 12000 : 4500);
-        rt.nextAnimAt = rt.holdAnimUntil;
-        const ok = applyCharacterClip(rt.handle, clipPath, loop);
+        const ok = enqueueClipWithTransition(rt, npc, clipPath, {
+            loop: Boolean(loop),
+            durationMs: loop ? 12000 : 4500,
+            gapMs: 0,
+            smoothTransitions: npc?.animations?.smoothTransitions !== false,
+        });
         return ok ? { ok: true, clip: clipPath } : { ok: false, error: 'Clipe não aceito pelo personagem no momento.' };
     }
 
@@ -848,8 +918,12 @@ function createNpcService({
         if (!clip) return false;
         const now = Date.now();
         rt.holdAnimUntil = now + 4200;
-        rt.nextAnimAt = rt.holdAnimUntil;
-        const ok = applyCharacterClip(rt.handle, clip, false);
+        const ok = enqueueClipWithTransition(rt, npc, clip, {
+            loop: false,
+            durationMs: 4200,
+            gapMs: 0,
+            smoothTransitions: false,
+        });
         if (!ok) return false;
 
         const firstIdle = npc.animations?.items?.[0];
@@ -859,7 +933,12 @@ function createNpcService({
                 const currentRt = runtimeHandles.get(cleanId);
                 if (!currentRt || currentRt.handle !== rt.handle) return;
                 if (Date.now() < Number(currentRt.holdAnimUntil || 0) - 200) return;
-                applyCharacterClip(currentRt.handle, idleClip, true);
+                enqueueClipWithTransition(currentRt, npc, idleClip, {
+                    loop: true,
+                    durationMs: Number(firstIdle.durationMs || 4000),
+                    gapMs: Number(firstIdle.gapMs || 0),
+                    smoothTransitions: npc?.animations?.smoothTransitions !== false,
+                });
             }, 4300);
             rt.spawnAnimTimers.push(restoreTimer);
         }

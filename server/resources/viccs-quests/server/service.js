@@ -293,24 +293,27 @@ function applyCentralLocationsToQuestConfig(questConfig, centralLocations) {
     }
     cfg.locations = locs;
 
-    if (central.diagonShops && typeof central.diagonShops === 'object' && Array.isArray(cfg.diagonShops)) {
-        const seenIds = new Set();
-        cfg.diagonShops = cfg.diagonShops.map((shop) => {
-            const shopId = shop?.id ? String(shop.id) : '';
-            if (shopId) seenIds.add(shopId);
-            const override = shopId ? central.diagonShops[shopId] : null;
-            return override && typeof override === 'object' ? { ...shop, ...override } : shop;
-        });
+    if (central.diagonShops && typeof central.diagonShops === 'object') {
+        const baseById = new Map(
+            (Array.isArray(cfg.diagonShops) ? cfg.diagonShops : [])
+                .filter((s) => s?.id)
+                .map((s) => [String(s.id), s]),
+        );
+        const mergedShops = [];
         for (const [shopId, extra] of Object.entries(central.diagonShops)) {
-            if (!shopId || seenIds.has(shopId) || !extra || typeof extra !== 'object' || !extra.position) continue;
-            cfg.diagonShops.push({
-                id: shopId,
+            if (!shopId || !extra || typeof extra !== 'object' || !extra.position) continue;
+            if (extra.enabled === false) continue;
+            const base = baseById.get(String(shopId)) || {};
+            mergedShops.push({
                 offers: [],
                 radius: 240,
                 areaId: 'Sil_LondonDungeon_DungeonMap',
+                ...base,
                 ...extra,
+                id: String(shopId),
             });
         }
+        cfg.diagonShops = mergedShops;
     }
     return cfg;
 }

@@ -396,6 +396,7 @@ function normalizeNpcAnimations(raw = {}) {
     return {
         mode,
         items,
+        smoothTransitions: raw.smoothTransitions !== false,
         playOnlyWhenPlayersNear: raw.playOnlyWhenPlayersNear !== false,
     };
 }
@@ -511,6 +512,7 @@ function normalizeNpcInput(raw, opts = {}) {
             links: {
                 dialogueId: raw.links?.dialogueId ? normalizeSlug(raw.links.dialogueId, 'dlg') : null,
                 shopId: cleanText(raw.links?.shopId || '', 64) || null,
+                locationBehaviorId: cleanText(raw.links?.locationBehaviorId || '', 64) || null,
                 questId: cleanText(raw.links?.questId || '', 64) || null,
             },
             audio: {

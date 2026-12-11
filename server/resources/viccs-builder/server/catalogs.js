@@ -8,6 +8,9 @@
 
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
+
 const {
     HOUSE_OPTIONS,
     DEFAULT_GROUP_OPTIONS,
@@ -73,6 +76,8 @@ function createCatalogService({
     getViccsCore,
     getShopsApi,
     getAudioApi = null,
+    getQuestsApi = null,
+    locationsFilePath = null,
 }) {
     function buildAllItems() {
         const inv = getInventoryApi?.();
@@ -332,7 +337,87 @@ function createCatalogService({
         return out;
     }
 
-    function buildStudioCatalogs({ dialogues = [], shops = [] } = {}) {
+    function readLocationInteractionsFallback() {
+        const candidates = [
+            locationsFilePath,
+            path.resolve(__dirname, '../../../data/viccs-locations.json'),
+        ].filter(Boolean);
+        for (const filePath of candidates) {
+            try {
+                if (!fs.existsSync(filePath)) continue;
+                const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+                const entries = [];
+                const interactions = raw?.interactions && typeof raw.interactions === 'object' ? raw.interactions : {};
+                if (interactions.ollivandersStage) {
+                    entries.push({
+                        id: 'ollivanders_stage',
+                        source: 'viccs-locations.interactions.ollivandersStage',
+                        category: 'Experiências do Beco Diagonal',
+                        label: `${interactions.ollivandersStage.label || 'Palco Olivaras'} · Experiência da Varinha`,
+                        description: 'Inicia a cerimônia interativa completa de escolha e consagração da varinha (Ollivanders HL).',
+                        areaId: interactions.ollivandersStage.areaId || 'Sil_LondonDungeon_DungeonMap',
+                        suggestedPrompt: 'Iniciar Experiência da Varinha (Olivaras)',
+                    });
+                }
+                if (interactions.gringottsCounter) {
+                    entries.push({
+                        id: 'gringotts_counter',
+                        source: 'viccs-locations.interactions.gringottsCounter',
+                        category: 'Experiências do Beco Diagonal',
+                        label: `${interactions.gringottsCounter.label || 'Balcão de Gringotts'} · Bolsa & Chave de Portal`,
+                        description: 'Abre o atendimento de Gringotts para retirar Bolsa de Estudante, Galeões e Chave de Portal.',
+                        areaId: interactions.gringottsCounter.areaId || 'Sil_LondonDungeon_DungeonMap',
+                        suggestedPrompt: 'Falar com Atendente de Gringotts',
+                    });
+                }
+                const shops = raw?.diagonShops && typeof raw.diagonShops === 'object' ? raw.diagonShops : {};
+                for (const [shopKey, def] of Object.entries(shops)) {
+                    if (!def || def.enabled === false) continue;
+                    const id = String(def.id || shopKey).trim();
+                    if (!id) continue;
+                    entries.push({
+                        id: `shop:${id}`,
+                        shopId: id,
+                        source: `viccs-locations.diagonShops.${id}`,
+                        category: 'Lojas do Beco Diagonal (viccs-locations)',
+                        label: `${def.label || id} (${id})`,
+                        description: def.description || 'Abre a loja oficial configurada em viccs-locations.json.',
+                        areaId: def.areaId || 'Sil_LondonDungeon_DungeonMap',
+                        suggestedPrompt: `Visitar ${def.label || id}`,
+                    });
+                }
+                if (raw?.spawns?.hogsmeadeStation) {
+                    entries.push({
+                        id: 'portkey_hogsmeade',
+                        source: 'viccs-locations.spawns.hogsmeadeStation',
+                        category: 'Viagem & Onboarding HL',
+                        label: `${raw.spawns.hogsmeadeStation.label || 'Hogsmeade'} · Chave de Portal`,
+                        description: 'Ativa o teleporte de Chave de Portal para a Estação de Hogsmeade (requer Quest 3).',
+                        areaId: raw.spawns.hogsmeadeStation.areaId || 'Overland',
+                        suggestedPrompt: 'Ativar Chave de Portal para Hogsmeade',
+                    });
+                }
+                return entries;
+            } catch (_) { }
+        }
+        return [];
+    }
+
+    function getLocationInteractionsCatalog() {
+        try {
+            const questsApi = getQuestsApi?.();
+            const fn = typeof questsApi?.listLocationInteractions === 'function'
+                ? questsApi.listLocationInteractions
+                : questsApi?.quests?.listLocationInteractions;
+            if (typeof fn === 'function') {
+                const live = fn();
+                if (Array.isArray(live) && live.length > 0) return live;
+            }
+        } catch (_) { }
+        return readLocationInteractionsFallback();
+    }
+
+    function buildStudioCatalogs({ dialogues = [], shops = [], locationInteractions = null } = {}) {
         const initialQuery = queryItems({ limit: 220, offset: 0 });
         const refIds = collectReferencedItemIds(dialogues, shops);
         const byId = new Map(initialQuery.items.map((item) => [item.id.toLowerCase(), item]));
@@ -361,6 +446,7 @@ function createCatalogService({
             rewardTypes: REWARD_TYPES,
             conditionTypes: CONDITION_TYPES,
             externalShops: getExternalShopsCatalog(builderIds),
+            locationInteractions: Array.isArray(locationInteractions) ? locationInteractions : getLocationInteractionsCatalog(),
         };
     }
 
@@ -373,6 +459,7 @@ function createCatalogService({
         getErasCatalog,
         getFlagsCatalog,
         getExternalShopsCatalog,
+        getLocationInteractionsCatalog,
         buildStudioCatalogs,
     };
 }

@@ -4562,3 +4562,123 @@ test('1.17.4.0.0.7g Catalogo completo de coletaveis Hogwarts Legacy registra ite
     assert.equal(demiguiseSpec.h, 2);
     assert.equal(demiguiseSpec.category, 'Colecionáveis');
 });
+
+test('1.17.4.0.0.7k viccs-ui bloqueia tecla T de magias nativas e ajusta altura/alcance das nametags de NPCs', () => {
+    const fs = require('node:fs');
+    const vm = require('node:vm');
+    const path = require('node:path');
+
+    const swallowed = [];
+    const actionScreens = [];
+    const clientEvents = new Map();
+    const webListeners = [];
+    const webEmits = [];
+    const intervals = [];
+
+    const uiSandbox = {
+        console,
+        Date,
+        Math,
+        JSON,
+        Set,
+        Map,
+        Number,
+        String,
+        Boolean,
+        Array,
+        Object,
+        setTimeout,
+        clearTimeout,
+        setInterval: (fn, ms) => { intervals.push({ fn, ms }); return intervals.length; },
+        clearInterval: () => {},
+        Imports: {
+            get: (name) => {
+                if (name === 'hmp-lib') {
+                    return {
+                        input: {
+                            controls: { acquire: () => ({ release: () => {} }), held: () => false },
+                            shortcuts: { register: () => () => {} },
+                        },
+                    };
+                }
+                if (name === 'hmp-interact') return { register: () => () => {} };
+                return null;
+            },
+        },
+        Events: {
+            on: (ev, fn) => clientEvents.set(ev, fn),
+            emit: () => {},
+            emitServer: () => {},
+        },
+        Web: {
+            createView: () => 101,
+            on: (viewId, ev, fn) => webListeners.push({ viewId, ev, fn }),
+            emit: (viewId, ev, data) => webEmits.push({ viewId, ev, data: typeof data === 'string' ? JSON.parse(data) : data }),
+            showView: () => {},
+            hideView: () => {},
+            focusView: () => {},
+            destroyView: () => {},
+        },
+        Key: { isDown: () => false },
+        Audio: { playSound: () => 1, stopSound: () => {} },
+        Game: {
+            setPauseMenuEnabled: () => {},
+            setMenuPageEnabled: () => {},
+            setActionScreenEnabled: (v) => actionScreens.push(v),
+            setKeySwallowed: (k, s) => swallowed.push({ k, s }),
+            menuPageState: () => ({ open: false, hidden: ['map'] }),
+            areControlsLocked: () => false,
+        },
+        Hud: { groups: () => ['minimap', 'status'], hideGroup: () => {}, showGroup: () => {} },
+        Camera: {
+            capture: () => ({ position: { x: 0, y: 0, z: 90 }, rotation: { pitch: 0, yaw: 0 } }),
+            worldToScreen: (pt) => ({ x: 0.5, y: 0.6 - Number(pt.z || 0) / 1000 }),
+        },
+        LocalPlayer: { getPosition: () => ({ x: 0, y: 0, z: 90 }) },
+        World: { lineTrace: () => ({ hit: false }) },
+    };
+
+    const uiCode = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+    vm.runInNewContext(uiCode, uiSandbox, { filename: 'viccs-ui/client/main.js' });
+
+    // Habilita HUD via viccs:ui:hud:config -> garante hudView e hudVisible=true
+    clientEvents.get('viccs:ui:hud:config')(JSON.stringify({ enabled: true }));
+    for (const l of webListeners) {
+        if (l.ev === 'ready') l.fn();
+    }
+    clientEvents.get('viccs:ui:hud:meta')(JSON.stringify({ hasCharacter: true, house: 'gryffindor', name: 'Teste F' }));
+
+    // Tecla 't' (painel de feitiços nativo HL) deve ser engolida e ActionScreen desativada enquanto modo nativo F10 estiver suprimido
+    assert.ok(swallowed.some((entry) => entry.k === 't' && entry.s === true), 'deve engolir tecla t contra painel nativo de magias');
+    assert.ok(actionScreens.includes(false), 'deve desativar ActionScreen nativa quando pausa nativa estiver suprimida');
+
+    // Simula tags de NPC humano, Goblin/Elfo e NPC além do alcance (800cm)
+    const tagsCb = clientEvents.get('viccs:npcs:nametags:sync');
+    assert.equal(typeof tagsCb, 'function');
+    tagsCb(JSON.stringify({
+        npcs: [
+            { npcId: 'n_human', name: 'Prof. Fig', engine: 'human', modelId: 'EleazarFig', enabled: true, scale: 1, position: { x: 350, y: 0, z: 90 } },
+            { npcId: 'n_goblin', name: 'Ragnok', engine: 'human', modelId: 'Lodgok', enabled: true, scale: 1, position: { x: 650, y: 0, z: 90 } },
+            { npcId: 'n_far', name: 'Longe', engine: 'human', modelId: 'EleazarFig', enabled: true, scale: 1, position: { x: 1100, y: 0, z: 90 } },
+        ],
+    }));
+
+    const npcTagEmit = [...webEmits].reverse().find((e) => e.ev === 'viccs:ui:hud:npcTags');
+    assert.ok(npcTagEmit, 'deve emitir viccs:ui:hud:npcTags');
+    const items = npcTagEmit.data.items || [];
+    assert.equal(items.length, 2, 'NPC a 1100cm deve ser ocultado pelo novo alcance maximo de 800cm');
+    const humanTag = items.find((t) => t.npcId === 'n_human');
+    const goblinTag = items.find((t) => t.npcId === 'n_goblin');
+    assert.ok(humanTag && goblinTag);
+    // Centro z=90 -> humano (+104 = 194 -> y = 0.6 - 0.194 = 0.406), goblin (+72 = 162 -> y = 0.6 - 0.162 = 0.438)
+    assert.equal(Math.round((0.6 - humanTag.y) * 1000), 194);
+    assert.equal(Math.round((0.6 - goblinTag.y) * 1000), 162);
+    assert.ok(goblinTag.alpha < humanTag.alpha, 'NPC mais distante perto de 800cm deve atenuar opacidade suavemente');
+
+    const hudCss = fs.readFileSync(path.join(__dirname, '../ui/hud/styles.css'), 'utf8');
+    assert.match(hudCss, /\.hud-npc-tag[\s\S]*?transition:\s*opacity/);
+
+    clientEvents.get('resourceStop')('viccs-ui');
+    assert.ok(swallowed.some((entry) => entry.k === 't' && entry.s === false), 'resourceStop deve liberar tecla t');
+});
+

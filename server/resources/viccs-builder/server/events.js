@@ -491,7 +491,14 @@ function createEventHandlers({
         events.onClient('viccs:builder:prop:probe', (player, raw) => guarded(player, limitSave, async () => {
             const p = safeParse(raw);
             const res = propService.probeModel(p.target, player.position);
-            sendFeedback(player, res.ok, res.ok ? `Modelo validado: ${res.model}` : `Rejeitado: ${res.reason || res.model}`);
+            if (!res.ok) {
+                sendFeedback(player, false, `Rejeitado: ${res.reason || res.model}`);
+                return;
+            }
+            const msg = res.warning
+                ? `Modelo validado (${res.model}) — aviso: ${res.warning}`
+                : `Modelo validado: ${res.model}`;
+            sendFeedback(player, true, msg);
         }));
 
         events.onClient('viccs:builder:npc:save', (player, raw) => guarded(player, limitSave, async (actorName) => {

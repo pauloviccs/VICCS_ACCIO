@@ -2220,3 +2220,162 @@ test('1.17.4.0.0.7e viccs-builder: SFX nativos categorizados, animacoes por ID c
     const builderPkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../package.json'), 'utf8'));
     assert.ok(builderPkg.mafiahub.resourceDependencies.some((d) => d.name === 'hmp-audio'));
 });
+
+test('1.17.4.0.0.7k viccs-builder: catalogo sem sockets vazios, comportamento de viccs-locations no NPC Creator, transicao suave HL e visibilidade de props', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const propCatalog = require('../../../data/viccs-builder-catalog.json');
+    const { NPC_INTERACTION_MODES, buildSmoothTransitionChain } = require('../shared/constants');
+    const { BuilderSpatialIndex } = require('../shared/spatial-index');
+    const { normalizeNpcInput } = require('../shared/validation');
+    const { createCatalogService } = require('../server/catalogs');
+    const { createPropService } = require('../server/props');
+    const { createNpcService } = require('../server/npcs');
+
+    // 1. Limpeza do catalogo de props (sem _ConvSocket_L, RaceRing fora de Iluminacao, renderRisk marcado)
+    assert.equal(
+        propCatalog.items.some((i) => String(i.model || '').includes('_ConvSocket')),
+        false,
+        'Sockets de camera sem geometria (_ConvSocket) nao devem permanecer no catalogo',
+    );
+    const raceRing = propCatalog.items.find((i) => String(i.model || '').includes('RaceRing'));
+    assert.ok(raceRing && raceRing.category !== 'Iluminação & Braseiros');
+    const sublevelLight = propCatalog.items.find((i) => i.category === 'Iluminação & Braseiros' && i.renderRisk === 'sublevel');
+    assert.ok(sublevelLight, 'Luzes de subníveis de Hogwarts devem carregar renderRisk=sublevel');
+
+    const worldCreateCalls = [];
+    let handleVirtualWorld = null;
+    const propSvc = createPropService({
+        config: defaultConfig,
+        database: {
+            listProps: async () => [],
+            insertProp: async () => true,
+            updatePropWithRev: async (_p, rev) => ({ ok: true, rev: rev + 1 }),
+            softDeleteProp: async () => true,
+            restoreProp: async () => true,
+            upsertProp: async () => true,
+            listLevelOverrides: async () => [],
+        },
+        spatialIndex: new BuilderSpatialIndex(),
+        worldStreamer: { notifyItemUpdated: () => {}, notifyItemRemoved: () => {} },
+        worldObjectApi: {
+            isAllowed: () => true,
+            create: (model, pos, opts) => {
+                worldCreateCalls.push({ model, pos, opts });
+                return {
+                    id: 'wo_test_1',
+                    setVirtualWorld: (vw, map) => { handleVirtualWorld = { vw, map }; },
+                    destroy: () => {},
+                };
+            },
+            destroy: () => {},
+        },
+        logger: { info: () => {}, warn: () => {}, error: () => {} },
+    });
+
+    const probeSocket = propSvc.probeModel('/Game/RiggedObjects/Props/Conversation/SM_ConvSocket_L/SM_ConvSocket_L');
+    assert.equal(probeSocket.ok, false);
+    const probeSub = propSvc.probeModel('/Game/Levels/Overland/HOG/HOG_DADA/HOG_DADA_SUB_Lighting_ART.BP_WallSconce_01');
+    assert.equal(probeSub.ok, true);
+    assert.ok(probeSub.warning);
+
+    worldCreateCalls.length = 0;
+    const placeRes = await propSvc.placeProp({
+        id: 1,
+        position: { x: 100, y: 200, z: 300 },
+    }, {
+        model: '/Game/Environment/Camp/SM_CampA_Brazier_A.SM_CampA_Brazier_A',
+        label: 'Braseiro',
+        position: { x: 100, y: 200, z: 300 },
+        map: 'Sil_LondonDungeon_DungeonMap',
+        areaId: 'Sil_LondonDungeon_DungeonMap',
+        virtualWorld: 2,
+    }, 'Tester');
+    assert.equal(placeRes.ok, true);
+    assert.equal(worldCreateCalls.length, 1);
+    assert.equal('areaId' in worldCreateCalls[0].opts, false, 'WorldObject.create nao deve receber chave nao suportada areaId');
+    assert.equal(worldCreateCalls[0].opts.virtualWorld, 2);
+    assert.equal(worldCreateCalls[0].opts.map, 'Sil_LondonDungeon_DungeonMap');
+    assert.deepEqual(handleVirtualWorld, { vw: 2, map: 'Sil_LondonDungeon_DungeonMap' });
+
+    // 2. Comportamentos de viccs-locations integrados ao NPC Creator e sem lojas removidas
+    const catalogSvc = createCatalogService({});
+    const studioCats = catalogSvc.buildStudioCatalogs();
+    const locIds = (studioCats.locationInteractions || []).map((i) => i.id);
+    assert.ok(locIds.includes('ollivanders_stage'));
+    assert.ok(locIds.includes('gringotts_counter'));
+    assert.ok(locIds.includes('shop:ollivanders_diagon'));
+    assert.equal(locIds.includes('shop:potages_diagon'), false, 'Lojas removidas de viccs-locations.json nao devem aparecer');
+    assert.ok(NPC_INTERACTION_MODES.some((m) => m.id === 'location_behavior'));
+
+    const npcNorm = normalizeNpcInput({
+        npcId: 'npc_olivaras_builder',
+        name: 'Olivaras Builder',
+        modelId: 'GerboldOllivander',
+        position: { x: 10, y: 20, z: 30 },
+        interaction: { primaryAction: 'location_behavior' },
+        links: { locationBehaviorId: 'ollivanders_stage' },
+        animations: {
+            mode: 'sequence',
+            smoothTransitions: true,
+            items: [
+                { id: 'idle_hands_back', loop: false, durationMs: 1800 },
+                { id: 'idle_hands_fold', loop: false, durationMs: 1800 },
+                { id: 'idle_hands_clasp', loop: false, durationMs: 1800 },
+            ],
+        },
+    }, { config: defaultConfig });
+    assert.equal(npcNorm.ok, true);
+    assert.equal(npcNorm.value.interaction.primaryAction, 'location_behavior');
+    assert.equal(npcNorm.value.links.locationBehaviorId, 'ollivanders_stage');
+    assert.equal(npcNorm.value.animations.smoothTransitions, true);
+
+    // 3. Cadeia de transicao suave entre PoseGroups opostos e nao-skip do clipe #2 pelo retry 950ms
+    const chain = buildSmoothTransitionChain(
+        '/Game/Animation/Human/AnimForge/Body/PoseGroups/CONV_HndsBack/Idle/HU_CONV_HndsBack_Idle_anm.HU_CONV_HndsBack_Idle_anm',
+        '/Game/Animation/Human/AnimForge/Body/PoseGroups/CONV_HndsFold/Idle/HU_CONV_HndsFold_Idle_anm.HU_CONV_HndsFold_Idle_anm',
+    );
+    assert.ok(chain.length >= 2, 'Transicao entre HndsBack e HndsFold deve passar por HndsDown + HndsDown_2HndsFold');
+    assert.ok(chain.some((s) => s.clip.includes('HndsDown')));
+
+    const played = [];
+    const fastNpcSvc = createNpcService({
+        config: { ...defaultConfig, npc: { ...defaultConfig.npc, animationTickMs: 120 } },
+        database: { listNpcs: async () => [], upsertNpc: async () => {} },
+        spatialIndex: { upsert: () => '0:0', remove: () => {} },
+        worldStreamer: { notifyItemUpdated: () => {}, notifyItemRemoved: () => {} },
+        characterApi: {
+            isAllowed: () => true,
+            canPlayClip: () => true,
+            create: () => ({ playClip: (clip, opts) => { played.push({ clip, opts }); return true; }, destroy: () => {} }),
+            destroy: () => {},
+        },
+        interactApi: { register: () => 'int_seq', unregister: () => {} },
+        listPlayers: () => [{ id: 1, connected: true, position: { x: 10, y: 20, z: 30 } }],
+    });
+
+    fastNpcSvc.startAnimationScheduler();
+    await fastNpcSvc.saveNpc(npcNorm.value, 'Tester');
+    await new Promise((r) => setTimeout(r, 3900));
+    fastNpcSvc.destroyAllRuntime();
+
+    const idxBack = played.findIndex((c) => c.clip.includes('HndsBack_Idle'));
+    const idxFold = played.findIndex((c) => c.clip.includes('HndsFold_Idle'));
+    assert.ok(idxBack >= 0, 'Clipe #1 (HndsBack) deve tocar primeiro');
+    assert.ok(idxFold > idxBack, 'Clipe #2 (HndsFold) deve tocar em sequencia sem ser sobrescrito pelo retry pos-spawn');
+    assert.ok(
+        played.slice(idxBack + 1, idxFold).some((c) => c.clip.includes('HndsDown')),
+        'Deve executar ponte/transicao HndsDown entre Clipe #1 e Clipe #2 quando smoothTransitions=true',
+    );
+
+    const studioHtml = fs.readFileSync(path.resolve(__dirname, '../ui/studio/index.html'), 'utf8');
+    const studioApp = fs.readFileSync(path.resolve(__dirname, '../ui/studio/app.js'), 'utf8');
+    const clientMain = fs.readFileSync(path.resolve(__dirname, '../client/main.js'), 'utf8');
+    const builderServerMain = fs.readFileSync(path.resolve(__dirname, '../server/main.js'), 'utf8');
+    assert.match(studioHtml, /id="sel-npc-location-behavior"/);
+    assert.match(studioHtml, /id="chk-npc-anim-smooth"/);
+    assert.match(studioApp, /locationInteractions/);
+    assert.match(studioApp, /Subnível HL/);
+    assert.match(clientMain, /schedulePropVisibilityCheck/);
+    assert.match(builderServerMain, /triggerNpcLocationBehavior/);
+});

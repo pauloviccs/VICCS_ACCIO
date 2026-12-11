@@ -179,24 +179,26 @@ test('1.62.1.0.0.5b legal clauses, Terms JSON parsing, London pre-terms spawn, B
     assert.match(questsClient, /fw:\/\/resources\/viccs-quests\/ui\/gringotts\/index\.html/);
 });
 
-test('1.62.1.0.0.5f Diagon Alley shop and Gringotts coordinates match beco_diagonal config files', () => {
+test('1.62.1.0.0.5f Diagon Alley shop and Gringotts coordinates sync dynamically from central viccs-locations.json', () => {
     const centralLocs = require('../../../data/viccs-locations.json');
-    const centralExample = require('../../../data/viccs-locations.example.json');
     assert.deepEqual(centralLocs.interactions.gringottsCounter.position, { x: 7465.54, y: 11738.5, z: 186.48 });
     assert.equal(centralLocs.interactions.gringottsCounter.yaw, 78.33);
-    assert.deepEqual(centralLocs.diagonShops.potages_diagon.position, { x: 4181.95, y: 3876.6, z: 217.51 });
-    assert.deepEqual(centralLocs.diagonShops.flourish_blotts_diagon.position, { x: 3787.28, y: 10629.5, z: 168.51 });
-    assert.deepEqual(centralLocs.diagonShops.malkin_diagon.position, { x: 4687.3, y: 4671.28, z: 210.15 });
+    assert.ok(centralLocs.diagonShops.ollivanders_diagon, 'Ollivanders deve estar ativo em viccs-locations.json');
     assert.deepEqual(centralLocs.diagonShops.ollivanders_diagon.position, { x: 4171.29, y: 7013.47, z: 189.12 });
-    assert.deepEqual(centralLocs.diagonShops.quality_quidditch_diagon.position, { x: 3116.23, y: 5941.55, z: 209.01 });
-    assert.deepEqual(centralLocs.diagonShops, centralExample.diagonShops);
 
+    const activeIds = Object.entries(centralLocs.diagonShops || {})
+        .filter(([, entry]) => entry && entry.enabled !== false)
+        .map(([id]) => id);
     const merged = applyCentralLocationsToQuestConfig(defaultConfig, centralLocs);
-    assert.equal(merged.diagonShops.length, 5);
+    assert.deepEqual(
+        merged.diagonShops.map((s) => s.id),
+        activeIds,
+        'applyCentralLocationsToQuestConfig deve tratar central.diagonShops como autoritativo e omitir lojas removidas',
+    );
     assert.deepEqual(merged.locations.gringottsCounter.position, { x: 7465.54, y: 11738.5, z: 186.48 });
-    const broomShop = merged.diagonShops.find((s) => s.id === 'quality_quidditch_diagon');
-    assert.ok(broomShop);
-    assert.deepEqual(broomShop.position, { x: 3116.23, y: 5941.55, z: 209.01 });
+    const ollivanders = merged.diagonShops.find((s) => s.id === 'ollivanders_diagon');
+    assert.ok(ollivanders);
+    assert.deepEqual(ollivanders.position, centralLocs.diagonShops.ollivanders_diagon.position);
 });
 
 test('1.62.1.0.0.5h Ollivanders first wand purchase triggers fade + native wand acquisition/flourish cutscene and restores player controls', () => {
@@ -1034,6 +1036,42 @@ test('Ollivanders server integration handles Virtual World isolation, hide/show 
     assert.ok(serverSrc.includes('setVisibleFor'));
     assert.ok(serverSrc.includes('saveIngameModel'));
     assert.ok(serverSrc.includes('viccs:quests:wandCutscene:finished'));
+});
+
+test('1.17.4.0.0.7k Hogsmeade Portkey travel fixes control lock, fade polarity, banner gradient, and exports location interactions', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+
+    const questsServer = fs.readFileSync(path.join(__dirname, '../server/main.js'), 'utf8');
+    const questsClient = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+    const bannerCss = fs.readFileSync(path.join(__dirname, '../ui/banner/styles.css'), 'utf8');
+    const invClient = fs.readFileSync(path.join(__dirname, '../../hmp-inventory/dist/client.js'), 'utf8');
+
+    // Polaridade correta de ViccsUi.fade ('in' cobre a tela antes do LoadMap, 'out' descobre apos playerMapTravelComplete)
+    assert.match(questsServer, /ViccsUi\?\.fade\?\.\(player,\s*\{\s*direction:\s*'in'/);
+    assert.match(questsServer, /pendingHogsmeadeArrivalByPlayer/);
+    assert.match(questsServer, /finalizeHogsmeadeArrival/);
+    assert.match(questsServer, /ViccsUi\?\.fade\?\.\(player,\s*\{\s*direction:\s*'out'/);
+    assert.match(questsServer, /hmp-inventory:close/);
+
+    // Client cleanup ao concluir LoadMap (worldReady + playerMapTravelComplete)
+    assert.match(questsClient, /Events\.on\('worldReady'/);
+    assert.match(questsClient, /Events\.on\('playerMapTravelComplete'/);
+    assert.match(questsClient, /closeRewardOverlay/);
+
+    // hmp-inventory deve soltar foco CEF em hide() e limpar em worldReady/loadingFinished/playerMapTravelComplete
+    assert.match(invClient, /Web\.focusView\(view,\s*false\)/);
+    assert.match(invClient, /Events\.on\("worldReady"/);
+    assert.match(invClient, /Events\.on\("playerMapTravelComplete"/);
+
+    // Banner de missao concluida deve desvanecer suavemente em radial-gradient + mask-image antes das bordas
+    assert.match(bannerCss, /radial-gradient\(closest-side/);
+    assert.match(bannerCss, /mask-image:\s*radial-gradient\(closest-side/);
+
+    // Exportacoes de comportamentos dinamicos de viccs-locations para NPC Creator
+    assert.match(questsServer, /Exports\.register\('listLocationInteractions',\s*listLocationInteractions\)/);
+    assert.match(questsServer, /Exports\.register\('triggerLocationInteraction',\s*triggerLocationInteraction\)/);
+    assert.match(questsServer, /activeGringottsAnchorByPlayer/);
 });
 
 

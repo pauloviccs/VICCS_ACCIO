@@ -1106,6 +1106,25 @@ Events.on('viccs:quests:vfx', (rawJson) => {
     spawnTimedVfx(payload?.assetPath || DEFAULT_VFX_COMPLETE, payload?.durationMs || 2600, 55, 1.0);
 });
 
+Events.on('worldReady', () => {
+    closeAllModals();
+    cleanupWandCutscene();
+    if (bannerView >= 0) {
+        try { Web.emit(bannerView, 'viccs:quests:banner:clear', {}); } catch (_) { }
+    }
+    disposeTermsShortcut();
+    registerTermsShortcut('f6');
+});
+
+Events.on('playerMapTravelComplete', () => {
+    if (rewardVisible) {
+        closeRewardOverlay(true);
+    }
+    if (!activeView && !wandCutsceneActive && keyLease) {
+        setControlsLocked(false, 'map-travel-cleanup');
+    }
+});
+
 Events.on('viccs:ui:nativeMenu:closeCustom', () => {
     const hadActiveSession = Boolean(wandCutsceneActive || wandCutscenePlaying || wandMinigameOpen);
     closeAllModals();

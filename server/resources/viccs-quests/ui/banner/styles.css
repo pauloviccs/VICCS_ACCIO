@@ -57,9 +57,11 @@ body {
 .banner-box {
     position: relative;
     width: min(680px, 88vw);
-    padding: 18px 34px 20px;
+    padding: 34px 56px 36px;
     text-align: center;
-    background: radial-gradient(ellipse at center, rgba(10, 15, 25, 0.84) 0%, rgba(10, 15, 25, 0.45) 62%, transparent 100%);
+    background: radial-gradient(closest-side at 50% 50%, rgba(10, 15, 25, 0.84) 0%, rgba(10, 15, 25, 0.54) 50%, rgba(10, 15, 25, 0.16) 78%, rgba(10, 15, 25, 0) 100%);
+    -webkit-mask-image: radial-gradient(closest-side at 50% 50%, #000 58%, rgba(0, 0, 0, 0.65) 82%, transparent 100%);
+    mask-image: radial-gradient(closest-side at 50% 50%, #000 58%, rgba(0, 0, 0, 0.65) 82%, transparent 100%);
     animation: bannerIn 0.65s var(--ease-arcane) forwards;
 }
 

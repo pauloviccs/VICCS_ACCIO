@@ -1393,6 +1393,42 @@ Events.on('viccs:builder:catalog:result', (raw) => {
     emitView(studioView, 'viccs:builder:ui:catalogResult', safeParse(raw));
 });
 
+function schedulePropVisibilityCheck(prop) {
+    if (!prop?.propId || !prop?.position || !prop?.model) return;
+    const modelStr = String(prop.model || '');
+    const isRiskyAsset = /\/Levels\/|SUB_|_C$/i.test(modelStr)
+        || Boolean((currentSnapshot?.catalog?.list || []).find((c) => c.model === modelStr && c.renderRisk));
+    if (!isRiskyAsset || prop.collision === false) return;
+    setTimeout(() => {
+        try {
+            if (!selectedProp || selectedProp.propId !== prop.propId) return;
+            if (typeof World === 'undefined' || typeof World.lineTrace !== 'function') return;
+            const p = prop.position;
+            const rays = [
+                [{ x: p.x - 45, y: p.y - 45, z: p.z + 65 }, { x: p.x + 45, y: p.y + 45, z: p.z + 20 }],
+                [{ x: p.x + 45, y: p.y - 45, z: p.z + 65 }, { x: p.x - 45, y: p.y + 45, z: p.z + 20 }],
+            ];
+            let hasMeshHit = false;
+            for (const [start, end] of rays) {
+                const hit = World.lineTrace(start, end);
+                const loc = hit?.location || hit?.impactPoint || hit?.point;
+                if (hit?.hit && loc) {
+                    const dz = Math.abs(Number(loc.z) - Number(p.z));
+                    if (dz <= 220) {
+                        hasMeshHit = true;
+                        break;
+                    }
+                }
+            }
+            if (!hasMeshHit) {
+                const msg = `Aviso: '${prop.label || prop.catalogId || modelStr}' pertence a um subnível/Blueprint específico do jogo e pode estar invisível neste mapa. Prefira itens marcados como "Pronto".`;
+                emitView(studioView, 'viccs:builder:ui:feedback', { ok: false, warning: true, message: msg });
+                try { Hmp?.ui?.notify?.({ title: 'Build Mode', message: msg, tone: 'warning' }); } catch (_) { }
+            }
+        } catch (_) { }
+    }, 550);
+}
+
 Events.on('viccs:builder:anim:result', (raw) => {
     emitView(studioView, 'viccs:builder:ui:animResult', safeParse(raw));
 });
@@ -1414,6 +1450,7 @@ Events.on('viccs:builder:prop:placed', (raw) => {
             ];
         }
         emitView(studioView, 'viccs:builder:ui:propPlaced', data);
+        schedulePropVisibilityCheck(data.prop);
         if (interactionMode === 'aim' || data.autoGizmo) {
             applyMode('gizmo');
         } else {

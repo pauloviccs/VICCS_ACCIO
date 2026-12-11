@@ -299,6 +299,10 @@ function createPropService({
 
         destroyRuntimeProp(prop.propId);
         const streamRange = Math.min(45000, Math.max(1000, Number(config?.streaming?.defaultStreamRangeCm) || 45000));
+        const vw = Math.max(0, Math.trunc(Number(prop.virtualWorld) || 0));
+        const mapName = String(prop.map || '').trim();
+        const needsCustomScope = vw > 0 || Boolean(mapName && mapName.toLowerCase() !== 'overland');
+        const safeScale = Math.max(0.1, Number(prop.scale?.x || 1));
         const opts = {
             x: prop.position.x,
             y: prop.position.y,
@@ -306,21 +310,29 @@ function createPropService({
             pitch: prop.rotation.pitch,
             yaw: prop.rotation.yaw,
             roll: prop.rotation.roll,
-            scale: prop.scale.x,
+            scale: safeScale,
             collision: prop.collision !== false,
             streamRange,
-            virtualWorld: Number(prop.virtualWorld || 0),
         };
-        if (prop.areaId) opts.areaId = prop.areaId;
+        if (needsCustomScope) {
+            opts.virtualWorld = vw;
+            if (mapName) opts.map = mapName;
+        }
         if (prop.drawDistance > 0) opts.drawDistance = prop.drawDistance;
         if (prop.material) opts.material = prop.material;
 
         try {
             const handle = worldObjectApi.create(worldKey(prop.propId), prop.model, opts);
             if (!handle) return false;
-            if (typeof handle.setScale === 'function' && (prop.scale.x !== prop.scale.y || prop.scale.x !== prop.scale.z)) {
+            if (needsCustomScope && typeof handle.setVirtualWorld === 'function') {
                 try {
-                    handle.setScale(prop.scale.x, prop.scale.y, prop.scale.z);
+                    if (mapName && mapName.toLowerCase() !== 'overland') handle.setVirtualWorld(vw, mapName);
+                    else handle.setVirtualWorld(vw);
+                } catch (_) { }
+            }
+            if (typeof handle.setScale === 'function' && (safeScale !== prop.scale.y || safeScale !== prop.scale.z)) {
+                try {
+                    handle.setScale(safeScale, Math.max(0.1, Number(prop.scale.y || safeScale)), Math.max(0.1, Number(prop.scale.z || safeScale)));
                 } catch (_) { }
             }
             liveHandles.set(prop.propId, handle);
@@ -789,6 +801,13 @@ function createPropService({
     function probeModel(target, origin = { x: 0, y: 0, z: -9000 }) {
         const entry = catalogMap.get(target) || catalog.find((c) => c.model === target);
         const model = entry ? entry.model : String(target || '').trim();
+        if (/_ConvSocket|_COL\b/i.test(model)) {
+            return {
+                ok: false,
+                model,
+                reason: 'Asset é apenas helper de colisão/socket (_COL/_ConvSocket) e não possui malha visível.',
+            };
+        }
         if (!model || !worldObjectApi?.create) {
             return { ok: false, model, reason: 'WorldObject API indisponível.' };
         }
@@ -806,7 +825,12 @@ function createPropService({
                 entry.validated = ok;
                 saveCatalog();
             }
-            return { ok, model };
+            const inferredRisk = entry?.renderRisk
+                || (/_C$/i.test(model) ? 'blueprint' : (/\/Levels\/|SUB_/i.test(model) ? 'sublevel' : null));
+            const warning = inferredRisk === 'sublevel'
+                ? 'Aceito pelo servidor, mas luminárias/assets de Hogwarts podem parecer invisíveis fora de subníveis do Castelo.'
+                : (inferredRisk === 'blueprint' ? 'Blueprint pode depender de ator/subnível específico do mapa.' : null);
+            return { ok, model, warning };
         } catch (err) {
             if (entry) {
                 entry.validated = false;

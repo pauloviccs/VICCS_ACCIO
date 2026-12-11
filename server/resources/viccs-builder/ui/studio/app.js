@@ -273,7 +273,8 @@
         }
         renderCategoryChips();
 
-        const items = state.catalog.items || [];
+        const riskRank = (item) => (item?.renderRisk === 'blueprint' ? 2 : (item?.renderRisk ? 1 : 0));
+        const items = [...(state.catalog.items || [])].sort((a, b) => riskRank(a) - riskRank(b));
         countEl.textContent = `${items.length} exibido(s) de ${state.catalog.total || items.length} assets HL verificados`;
         listEl.textContent = '';
 
@@ -297,7 +298,17 @@
 
             const badge = document.createElement('span');
             badge.className = 'asset-badge';
-            badge.textContent = art.isNativeIcon ? 'HL Asset' : (item.validated === false ? 'Testar' : 'Categoria');
+            if (item.renderRisk === 'sublevel') {
+                badge.textContent = 'Subnível HL';
+                badge.style.borderColor = 'rgba(240, 178, 72, 0.7)';
+                badge.style.color = '#f5cb75';
+            } else if (item.renderRisk === 'blueprint') {
+                badge.textContent = 'Blueprint';
+                badge.style.borderColor = 'rgba(240, 178, 72, 0.7)';
+                badge.style.color = '#f5cb75';
+            } else {
+                badge.textContent = art.isNativeIcon ? 'HL Asset' : (item.validated === false ? 'Testar' : 'Categoria');
+            }
             thumbWrap.appendChild(badge);
             card.appendChild(thumbWrap);
 
@@ -318,7 +329,9 @@
             actions.className = 'asset-actions';
             const status = document.createElement('span');
             status.className = 'section-meta';
-            status.textContent = item.validated === false ? 'Não testado' : 'Pronto';
+            status.textContent = item.renderRisk === 'sublevel'
+                ? 'Subnível HL'
+                : (item.renderRisk === 'blueprint' ? 'Blueprint' : (item.validated === false ? 'Não testado' : 'Pronto'));
             const quickPlace = document.createElement('button');
             quickPlace.type = 'button';
             quickPlace.className = 'btn-secondary btn-compact';
@@ -338,7 +351,13 @@
                 state.selectedCatalog = item;
                 emitToClient('viccs:builder:ui:selectCatalog', item);
                 renderCatalog();
-                setFeedback(true, `Asset '${item.label}' armado! Clique em "Mira no Mundo" e aponte, ou clique "Colocar".`);
+                if (item.renderRisk === 'sublevel') {
+                    setFeedback(true, `Asset '${item.label}' armado! Atenção: asset de subnível de Hogwarts — pode ficar invisível fora da sala original.`);
+                } else if (item.renderRisk === 'blueprint') {
+                    setFeedback(true, `Asset '${item.label}' armado! Atenção: Blueprint UE pode não renderizar em todos os mapas.`);
+                } else {
+                    setFeedback(true, `Asset '${item.label}' armado! Clique em "Mira no Mundo" e aponte, ou clique "Colocar".`);
+                }
             };
             card.addEventListener('click', selectCard);
             card.addEventListener('keydown', (ev) => {
@@ -709,8 +728,29 @@
         items.forEach((a, idx) => {
             const row = document.createElement('div');
             row.className = 'chip-row';
+            const durMs = Math.max(1200, Number(a.durationMs) || 4500);
             const txt = document.createElement('span');
-            txt.textContent = `${idx + 1}. ${a.label || a.id} · ${a.loop ? 'Loop' : `${a.durationMs || 3500}ms`}`;
+            txt.textContent = `${idx + 1}. ${a.label || a.id} · ${(durMs / 1000).toFixed(1)}s`;
+            const ctrls = document.createElement('span');
+            ctrls.className = 'row-checks';
+            const dec = document.createElement('button');
+            dec.type = 'button';
+            dec.className = 'btn-secondary btn-compact';
+            dec.title = 'Diminuir duração (-1s)';
+            dec.textContent = '-1s';
+            dec.addEventListener('click', () => {
+                a.durationMs = Math.max(1200, durMs - 1000);
+                renderNpcAnimItems();
+            });
+            const inc = document.createElement('button');
+            inc.type = 'button';
+            inc.className = 'btn-secondary btn-compact';
+            inc.title = 'Aumentar duração (+1s)';
+            inc.textContent = '+1s';
+            inc.addEventListener('click', () => {
+                a.durationMs = Math.min(30000, durMs + 1000);
+                renderNpcAnimItems();
+            });
             const del = document.createElement('button');
             del.type = 'button';
             del.className = 'btn-secondary btn-compact';
@@ -719,8 +759,11 @@
                 state.npcDraft.animations.items.splice(idx, 1);
                 renderNpcAnimItems();
             });
+            ctrls.appendChild(dec);
+            ctrls.appendChild(inc);
+            ctrls.appendChild(del);
             row.appendChild(txt);
-            row.appendChild(del);
+            row.appendChild(ctrls);
             host.appendChild(row);
         });
     }
@@ -932,15 +975,26 @@
         const modes = Array.isArray(state.catalogs?.interactionModes) && state.catalogs.interactionModes.length
             ? state.catalogs.interactionModes
             : [
-                { id: 'auto', label: 'Automático (Diálogo > Loja)' },
+                { id: 'auto', label: 'Automático (Diálogo > Localização > Loja)' },
                 { id: 'shop', label: 'Abrir Loja Diretamente' },
                 { id: 'dialogue', label: 'Somente Diálogo' },
                 { id: 'dialogue_then_shop', label: 'Diálogo com Acesso à Loja' },
+                { id: 'location_behavior', label: 'Experiência / Comportamento (viccs-locations)' },
             ];
         populateSimpleSelect(
             $('sel-npc-primary-action'),
             modes.map((m) => ({ value: m.id, label: m.label })),
             { currentValue: state.npcDraft.interaction?.primaryAction || 'auto' },
+        );
+        const locChoices = (Array.isArray(state.catalogs?.locationInteractions) ? state.catalogs.locationInteractions : []).map((loc) => ({
+            value: loc.id,
+            label: loc.label || loc.id,
+            category: loc.category || 'Experiências (viccs-locations)',
+        }));
+        populateSimpleSelect(
+            $('sel-npc-location-behavior'),
+            locChoices,
+            { emptyLabel: '(Nenhum comportamento vinculado)', currentValue: state.npcDraft.links?.locationBehaviorId || '', groupByCategory: true },
         );
         populateSimpleSelect(
             $('sel-npc-group'),
@@ -1011,6 +1065,9 @@
         $('chk-npc-nametag').checked = state.npcDraft.showNametag !== false;
         $('chk-npc-wand').checked = Boolean(state.npcDraft.wand);
         $('sel-npc-anim-mode').value = state.npcDraft.animations?.mode || 'loop';
+        if ($('chk-npc-anim-smooth')) {
+            $('chk-npc-anim-smooth').checked = state.npcDraft.animations?.smoothTransitions !== false;
+        }
         $('npc-wp-count').textContent = String(state.npcDraft.behavior?.waypoints?.length || 0);
         renderNpcAnimItems();
         renderNpcList();
@@ -1046,6 +1103,7 @@
             animations: {
                 ...state.npcDraft.animations,
                 mode: $('sel-npc-anim-mode').value,
+                smoothTransitions: $('chk-npc-anim-smooth') ? $('chk-npc-anim-smooth').checked : true,
             },
             interaction: {
                 ...state.npcDraft.interaction,
@@ -1059,6 +1117,7 @@
             links: {
                 dialogueId: $('sel-npc-dialogue').value || null,
                 shopId: $('sel-npc-shop')?.value || null,
+                locationBehaviorId: $('sel-npc-location-behavior')?.value || null,
             },
             audio: {
                 onOpenCue: $('sel-npc-audio-open')?.value || null,
@@ -2079,10 +2138,34 @@
     });
 
     $('sel-npc-role')?.addEventListener('change', () => {
-        if ($('sel-npc-role').value === 'shopkeeper' && !$('sel-npc-dialogue')?.value) {
+        if ($('sel-npc-role').value === 'shopkeeper' && !$('sel-npc-dialogue')?.value && !$('sel-npc-location-behavior')?.value) {
             if ($('sel-npc-primary-action')) $('sel-npc-primary-action').value = 'shop';
             enhanceSelectsSafe();
         }
+    });
+    $('sel-npc-location-behavior')?.addEventListener('change', () => {
+        const chosenId = $('sel-npc-location-behavior')?.value || '';
+        const list = Array.isArray(state.catalogs?.locationInteractions) ? state.catalogs.locationInteractions : [];
+        const entry = list.find((item) => item.id === chosenId) || null;
+        if (chosenId) {
+            if ($('sel-npc-primary-action')) $('sel-npc-primary-action').value = 'location_behavior';
+            const promptEl = $('inp-npc-prompt');
+            const curPrompt = String(promptEl?.value || '').trim();
+            const isAutoPrompt = !curPrompt || curPrompt === 'Conversar' || list.some((item) => item.suggestedPrompt === curPrompt);
+            if (promptEl && entry?.suggestedPrompt && isAutoPrompt) {
+                promptEl.value = entry.suggestedPrompt;
+            }
+            if (entry?.description) {
+                setFeedback(true, `${entry.label}: ${entry.description}`);
+            }
+        } else if ($('sel-npc-primary-action')?.value === 'location_behavior') {
+            $('sel-npc-primary-action').value = 'auto';
+        }
+        enhanceSelectsSafe();
+    });
+    $('chk-npc-anim-smooth')?.addEventListener('change', () => {
+        if (!state.npcDraft.animations) state.npcDraft.animations = { mode: 'loop', items: [] };
+        state.npcDraft.animations.smoothTransitions = $('chk-npc-anim-smooth').checked;
     });
     $('btn-npc-open-shop-editor')?.addEventListener('click', () => {
         const curShopId = $('sel-npc-shop')?.value || '';

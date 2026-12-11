@@ -132,7 +132,49 @@ const catalogService = createCatalogService({
     getViccsCore: () => ViccsCore,
     getShopsApi: () => safeImport('hmp-shops'),
     getAudioApi: () => safeImport('hmp-audio'),
+    getQuestsApi: () => safeImport('viccs-quests'),
 });
+
+async function triggerNpcLocationBehavior(player, npc, behaviorId) {
+    const cleanBehavior = String(behaviorId || '').trim();
+    if (!cleanBehavior) return false;
+    const questsApi = safeImport('viccs-quests');
+    const triggerFn = typeof questsApi?.triggerLocationInteraction === 'function'
+        ? questsApi.triggerLocationInteraction
+        : questsApi?.quests?.triggerLocationInteraction;
+    if (typeof triggerFn === 'function') {
+        const res = await triggerFn(player, cleanBehavior, {
+            anchor: npc.position,
+            npcId: npc.npcId,
+        });
+        if (!res?.ok && ViccsUi?.notify) {
+            ViccsUi.notify(player, {
+                title: npc.name || 'Interação',
+                message: res?.reason || res?.error || 'Comportamento indisponível no momento.',
+                tone: 'warning',
+            });
+        }
+        return true;
+    }
+    if (cleanBehavior.startsWith('shop:')) {
+        const fallbackShopId = cleanBehavior.slice(5).trim();
+        if (fallbackShopId) {
+            const res = await shopService.openShopForPlayer(player, fallbackShopId, npc);
+            if (!res.ok && ViccsUi?.notify) {
+                ViccsUi.notify(player, { title: npc.name, message: res.error || 'Loja indisponível.', tone: 'warning' });
+            }
+            return true;
+        }
+    }
+    if (ViccsUi?.notify) {
+        ViccsUi.notify(player, {
+            title: npc.name || 'Interação',
+            message: 'Serviço de experiências (viccs-quests) indisponível no momento.',
+            tone: 'warning',
+        });
+    }
+    return true;
+}
 
 const rewardService = createRewardService({
     config,
@@ -237,6 +279,21 @@ npcService = createNpcService({
     listPlayers: listOnlinePlayers,
     onInteractNpc: async (player, npc) => {
         const mode = String(npc?.interaction?.primaryAction || 'auto');
+        const behaviorId = String(npc?.links?.locationBehaviorId || '').trim();
+        if (mode === 'location_behavior') {
+            if (behaviorId) {
+                await triggerNpcLocationBehavior(player, npc, behaviorId);
+                return;
+            }
+            if (ViccsUi?.notify) {
+                ViccsUi.notify(player, {
+                    title: npc.name || 'NPC',
+                    message: 'Nenhum comportamento de viccs-locations está vinculado a este NPC.',
+                    tone: 'warning',
+                });
+            }
+            return;
+        }
         if (mode === 'shop' && npc.links?.shopId) {
             const res = await shopService.openShopForPlayer(player, npc.links.shopId, npc);
             if (!res.ok && ViccsUi?.notify) {
@@ -258,11 +315,19 @@ npcService = createNpcService({
             }
             return;
         }
+        if (mode === 'auto' && behaviorId) {
+            await triggerNpcLocationBehavior(player, npc, behaviorId);
+            return;
+        }
         if (npc.links?.shopId) {
             const res = await shopService.openShopForPlayer(player, npc.links.shopId, npc);
             if (!res.ok && ViccsUi?.notify) {
                 ViccsUi.notify(player, { title: npc.name, message: res.error || 'Loja indisponível.', tone: 'warning' });
             }
+            return;
+        }
+        if (behaviorId) {
+            await triggerNpcLocationBehavior(player, npc, behaviorId);
             return;
         }
         const greetCue = npc?.audio?.onOpenCue || config?.dialogue?.defaultAudioOnOpen || 'UI_Notification_General';

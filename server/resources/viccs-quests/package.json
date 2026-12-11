@@ -17,6 +17,8 @@
     ],
     "exports": [
       "quests",
+      "listLocationInteractions",
+      "triggerLocationInteraction",
       "status"
     ],
     "resourceDependencies": [

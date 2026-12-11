@@ -1266,6 +1266,20 @@
         if (LAYER === 'dashboard') {
             global.ViccsOrnaments?.enhanceSelects?.(document);
             bindDashboardControls();
+            window.addEventListener('keydown', (ev) => {
+                if (ev.key === 'Escape') {
+                    ev.preventDefault();
+                    if (state.flyMode) {
+                        state.flyMode = false;
+                        emitToClient('viccs:zones:flyMode', { enabled: false });
+                    } else if (state.drawMode) {
+                        state.drawMode = false;
+                        emitToClient('viccs:zones:drawMode', { enabled: false });
+                    } else {
+                        emitToClient('viccs:zones:close', {});
+                    }
+                }
+            });
         }
         emitToClient('ready', { layer: LAYER });
     }

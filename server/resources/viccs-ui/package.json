@@ -23,6 +23,7 @@
       "audioCue",
       "eye",
       "book",
+      "inventoryGrid",
       "status"
     ],
     "resourceDependencies": [

@@ -1194,3 +1194,119 @@ html, body {
     gap: 8px;
 }
 
+.gringotts-grid {
+    display: grid;
+    grid-template-columns: minmax(320px, 1.05fr) minmax(320px, 1fr);
+    gap: 14px;
+    align-items: start;
+}
+
+.gringotts-balance-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    background: linear-gradient(135deg, rgba(201, 176, 122, 0.14), rgba(14, 21, 34, 0.92));
+    border: 1px solid var(--house-border-strong);
+    margin: 10px 0;
+}
+
+.gringotts-balance-value {
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--color-gold-bright);
+    letter-spacing: 0.03em;
+}
+
+.gringotts-account-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+}
+
+.gringotts-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.gringotts-quick-amounts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.gringotts-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.gringotts-characters-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 360px;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+.gringotts-char-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    text-align: left;
+    padding: 9px 12px;
+    background: rgba(11, 17, 29, 0.9);
+    border: 1px solid var(--hair);
+    color: var(--color-ink);
+    cursor: pointer;
+    transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.gringotts-char-row:hover {
+    border-color: var(--house-border);
+    background: rgba(20, 30, 48, 0.94);
+}
+
+.gringotts-char-row.is-selected {
+    border-color: var(--house-accent-bright);
+    background: rgba(201, 176, 122, 0.14);
+}
+
+.gringotts-char-row-main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.gringotts-char-row-name {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--color-ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.gringotts-char-row-sub {
+    font-size: 11.5px;
+    color: var(--color-muted);
+    font-family: var(--font-mono);
+}
+
+.gringotts-char-row-bal {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--color-gold-bright);
+    white-space: nowrap;
+}
+

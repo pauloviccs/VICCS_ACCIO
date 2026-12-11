@@ -676,13 +676,33 @@ async function applyCustomSpellWorldEffects(caster, meta, castContext = {}) {
     }
 
     if (aimed?.player) {
-        const dmg = Math.round((Number(meta?.damage) || 0) * (meta?.pvpDamageMultiplier !== undefined ? Number(meta.pvpDamageMultiplier) : 1));
-        if (dmg > 0) {
+        const rawDmg = Math.round((Number(meta?.damage) || 0) * (meta?.pvpDamageMultiplier !== undefined ? Number(meta.pvpDamageMultiplier) : 1));
+        let dmg = rawDmg;
+        let shieldAbsorbed = 0;
+        if (rawDmg > 0) {
             try {
-                const curHp = Number(aimed.player.health ?? aimed.player.getHealth?.());
-                if (Number.isFinite(curHp) && typeof aimed.player.setHealth === 'function') {
-                    const floorHp = meta.id === 'AvadaKedavra' ? 0 : 5;
-                    aimed.player.setHealth(Math.max(floorHp, curHp - dmg));
+                const needsApi = getNeedsApi();
+                if (typeof needsApi?.absorbDamage === 'function') {
+                    const absorbRes = needsApi.absorbDamage(aimed.player, rawDmg);
+                    if (absorbRes && Number.isFinite(Number(absorbRes.remaining))) {
+                        dmg = Math.max(0, Math.round(Number(absorbRes.remaining)));
+                        shieldAbsorbed = Math.max(0, Math.round(Number(absorbRes.absorbed) || 0));
+                    }
+                }
+                if (dmg > 0) {
+                    const curHp = Number(aimed.player.health ?? aimed.player.getHealth?.());
+                    if (Number.isFinite(curHp) && typeof aimed.player.setHealth === 'function') {
+                        const floorHp = meta.id === 'AvadaKedavra' ? 0 : 5;
+                        aimed.player.setHealth(Math.max(floorHp, curHp - dmg));
+                    }
+                }
+                if (shieldAbsorbed > 0) {
+                    ViccsUi?.notify?.(aimed.player, {
+                        title: 'Escudo Mágico',
+                        description: `Seu escudo absorveu ${shieldAbsorbed} de dano (${meta.name}).`,
+                        tone: 'inform',
+                        duration: 2400,
+                    });
                 }
             } catch (_) { }
         }

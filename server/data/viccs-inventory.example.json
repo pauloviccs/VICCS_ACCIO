@@ -1,0 +1,21 @@
+{
+  "$schema": "viccs-config",
+  "$resource": "viccs-inventory",
+  "$version": "1.0.0",
+  "$description": "Modelo de override de balanceamento do inventário espacial Tarkov/DayZ (copie para server/data/viccs-inventory.json).",
+  "grid": {
+    "cols": 10,
+    "baseRows": 5,
+    "maxRows": 10,
+    "expanderRowStep": 1,
+    "safeCols": 4,
+    "safeRows": 1
+  },
+  "weight": {
+    "baseMaxKg": 35.0,
+    "expanderBonusKg": 10.0,
+    "maxCapKg": 85.0,
+    "nativeDefaultWeightKg": 0.4
+  }
+}
+

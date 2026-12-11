@@ -598,3 +598,11 @@ test('1.64.1.0.0.6r viccs-zones: Voo Noclip oculta personagem via LocalPlayer.se
     assert.match(serverEvents, /viccsCore\??\.noclip\??\.exit/);
     assert.equal(/player\.stateInfo\??\.setInvulnerableToDamage/.test(serverEvents), false);
 });
+
+test('1.17.4.0.0.7e viccs-zones: ESC no PolyZone Studio fecha painel CEF e notifica viccs:ui:overlayClosed', () => {
+    const zonesUiApp = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
+    const zonesClient = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+    assert.match(zonesUiApp, /if \(ev\.key === 'Escape'\)/);
+    assert.match(zonesUiApp, /emitToClient\('viccs:zones:close', \{\}\)/);
+    assert.match(zonesClient, /Events\.emit\('viccs:ui:overlayClosed'/);
+});

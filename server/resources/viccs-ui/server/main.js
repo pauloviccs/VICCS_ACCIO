@@ -7,6 +7,10 @@
 
 const defaultConfig = require('../config/default.json');
 const defaultSeatingConfig = require('../config/seating.default.json');
+const defaultInventoryGridConfig = require('../config/inventory-grid.default.json');
+const {
+    createInventoryGridService,
+} = require('./inventory-grid-service');
 const {
     buildSeatingEyeCandidates,
     SeatingOccupancyTracker,
@@ -74,6 +78,18 @@ const voiceController = createVoiceController({
     config,
     events: Events,
     playerManager: typeof PlayerManager !== 'undefined' ? PlayerManager : null,
+    logger,
+});
+const inventoryRateLimiter = Hmp.rateLimit.create({ limit: 18, windowMs: 1000 });
+const inventoryGridService = createInventoryGridService({
+    resourceName: RESOURCE_NAME,
+    defaultConfig: defaultInventoryGridConfig,
+    loadConfigOverride: () => ViccsCore.config.load('viccs-inventory', defaultInventoryGridConfig),
+    getDatabase: () => getHudDatabase(),
+    getInventoryApi: () => getOptApi('hmp-inventory'),
+    getCoreApi: () => getOptApi('hmp-core'),
+    notify,
+    audioCue,
     logger,
 });
 
@@ -998,6 +1014,7 @@ Exports.register('houseTheme', houseTheme);
 Exports.register('audioCue', audioCue);
 Exports.register('eye', eyeApi);
 Exports.register('book', bookApi);
+Exports.register('inventoryGrid', inventoryGridService);
 Exports.register('status', status);
 
 ViccsCore.registry.register(RESOURCE_NAME, {
@@ -1365,7 +1382,21 @@ Events.on('hmp:progression:changed', (payload) => refreshBookForPlayerOrId(paylo
 Events.on('hmp:spells:granted', (payload) => refreshBookForPlayerOrId(payload?.player));
 Events.on('hmp:spells:revoked', (payload) => refreshBookForPlayerOrId(payload?.player));
 Events.on('hmp:spells:assignments', (payload) => refreshBookForPlayerOrId(payload?.player));
-Events.on('hmp:inventory:changed', (payload) => refreshBookForPlayerOrId(payload?.player));
+Events.on('hmp:inventory:changed', (payload) => {
+    refreshBookForPlayerOrId(payload?.player);
+    if (payload?.player && payload?.action !== 'use') {
+        void inventoryGridService.emitGridState(payload.player).catch(() => {});
+    }
+});
+Events.on('hmp:inventory:used', (context) => {
+    void inventoryGridService.handleItemUsed(context).catch(() => {});
+});
+Events.onClient('viccs:inventory:grid:action', (player, raw) => {
+    if (!player || player.connected === false || !inventoryRateLimiter.allow(player.id)) return;
+    void inventoryGridService.handleGridAction(player, raw).catch((err) => {
+        logger.debug(`Grid action ignorada: ${err instanceof Error ? err.message : String(err)}`);
+    });
+});
 Events.on('hmp:duels:invited', (payload) => refreshBookForPlayerOrId(payload?.target || payload?.player));
 
 Events.on('viccs:sorting:completed', (payload) => {
@@ -1448,14 +1479,20 @@ Events.on('resourceStop', (name) => {
 });
 
 Events.on('resourceStart', (name) => {
+    if (name === 'hmp-inventory') {
+        inventoryGridService.registerExpanderItem();
+        return;
+    }
     if (name && name !== RESOURCE_NAME) return;
     if (config.featureToggles?.enabled === false) {
         logger.warn('viccs-ui desabilitado via featureToggles.enabled = false');
         return;
     }
 
-    void getHudDatabase().init().catch((err) => {
-        logger.warn(`Inicialização de viccs_hud_layouts em modo fallback: ${err instanceof Error ? err.message : String(err)}`);
+    void getHudDatabase().init().then(() => {
+        inventoryGridService.registerExpanderItem();
+    }).catch((err) => {
+        logger.warn(`Inicialização de viccs_hud_layouts/inventory em modo fallback: ${err instanceof Error ? err.message : String(err)}`);
     });
     voiceController.start();
     ready = true;

@@ -20,8 +20,16 @@
     "slotCount": 5
   },
   "starter": {
-    "initialSpells": ["Lumos"],
-    "initialSlots": ["Lumos", null, null, null, null]
+    "initialSpells": [
+      "Lumos"
+    ],
+    "initialSlots": [
+      "Lumos",
+      null,
+      null,
+      null,
+      null
+    ]
   },
   "catalog": [
     {
@@ -673,7 +681,7 @@
       "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast_Episky.ABL_WandCast_Episky",
       "muzzleVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies",
       "impactVfx": "/Game/VFX/Particles/Magic/Lumos/VFX_NS_Lumos_LensFlare_Muzzle.VFX_NS_Lumos_LensFlare_Muzzle",
-      "castSfx": "Nurturing_Brewing_CompleteBrewing_Play"
+      "castSfx": "fgb_magic_item_pickup_Play"
     },
     {
       "id": "ExpectoPatronum",

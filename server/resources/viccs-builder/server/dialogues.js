@@ -8,7 +8,7 @@
 
 'use strict';
 
-const { normalizeDialogueInput, resolveTemplateText, validateDialogueGraph } = require('../shared/validation');
+const { normalizeDialogueInput, resolveTemplateText, validateDialogueGraph, sanitizeAudioCue, sanitizeVfxPath, sanitizeAnimPath } = require('../shared/validation');
 
 function createDialogueService({
     config,
@@ -23,6 +23,7 @@ function createDialogueService({
     viccsCore,
     onNodeAnimation,
     onNodeVfx = null,
+    onNodeFx = null,
     onOpenShop = null,
     logger,
 }) {
@@ -35,7 +36,9 @@ function createDialogueService({
         const rows = await database.listDialogues();
         dialogues.clear();
         for (const row of rows) {
-            dialogues.set(row.dialogueId, row);
+            const norm = normalizeDialogueInput(row, { config });
+            const cleanDlg = norm.ok ? { ...row, ...norm.value, dialogueId: row.dialogueId } : row;
+            dialogues.set(cleanDlg.dialogueId, cleanDlg);
         }
         return rows.length;
     }
@@ -194,13 +197,24 @@ function createDialogueService({
         }
 
         if (node.anim && typeof onNodeAnimation === 'function') {
-            onNodeAnimation(session.npcId, node.anim);
+            onNodeAnimation(session.npcId, sanitizeAnimPath(node.anim, 160) || node.anim);
+        } else if (session.isOpening && session.npcId && typeof onNodeAnimation === 'function') {
+            onNodeAnimation(session.npcId, 'gesture_speak_casual');
         }
-        if (node.audioCue && viccsUiApi?.audioCue) {
-            viccsUiApi.audioCue(session.player, String(node.audioCue));
-        }
-        if (node.vfx && typeof onNodeVfx === 'function') {
-            onNodeVfx(session.player, session.npcId, node.vfx, session.npcPosition);
+        const fxSender = typeof onNodeFx === 'function' ? onNodeFx : onNodeVfx;
+        const effectiveCue = sanitizeAudioCue(node.audioCue || (session.isOpening ? session.openCue : null) || null);
+        const effectiveVfx = node.vfx
+            ? sanitizeVfxPath(node.vfx)
+            : (session.isOpening && session.openVfx ? sanitizeVfxPath(session.openVfx) : null);
+        if ((effectiveCue || effectiveVfx) && typeof fxSender === 'function') {
+            fxSender(session.player, session.npcId, {
+                cue: effectiveCue ? String(effectiveCue) : null,
+                vfx: effectiveVfx ? String(effectiveVfx) : null,
+                position: session.npcPosition || session.player?.position || null,
+                positional: Boolean(session.npcPosition),
+            });
+        } else if (effectiveCue && viccsUiApi?.audioCue) {
+            viccsUiApi.audioCue(session.player, String(effectiveCue));
         }
 
         return {
@@ -244,6 +258,10 @@ function createDialogueService({
             npcName: npc?.name || dlg.label,
             npcTitle: npc?.title || '',
             npcPosition: npc?.position || null,
+            openCue: sanitizeAudioCue(npc?.audio?.onOpenCue || config?.dialogue?.defaultAudioOnOpen || null),
+            closeCue: sanitizeAudioCue(npc?.audio?.onCloseCue || null),
+            openVfx: npc?.vfx?.onOpenVfx ? sanitizeVfxPath(npc.vfx.onOpenVfx) : null,
+            isOpening: true,
             dialogueId: dlg.dialogueId,
             nodeId: dlg.start,
             testMode: Boolean(options.testMode),
@@ -253,18 +271,27 @@ function createDialogueService({
 
         sessions.set(player.id, session);
         const payload = await buildClientNodePayload(session);
+        session.isOpening = false;
         if (!payload) {
             sessions.delete(player.id);
             return { ok: false, error: 'Nó inicial do diálogo inválido.' };
         }
 
-        if (npc?.audio?.onOpenCue && viccsUiApi?.audioCue) {
-            viccsUiApi.audioCue(player, String(npc.audio.onOpenCue));
-        } else if (config?.dialogue?.defaultAudioOnOpen && viccsUiApi?.audioCue) {
-            viccsUiApi.audioCue(player, String(config.dialogue.defaultAudioOnOpen));
-        }
-        if (npc?.vfx?.onOpenVfx && typeof onNodeVfx === 'function') {
-            onNodeVfx(player, npc?.npcId, npc.vfx.onOpenVfx, npc?.position || player.position);
+        // If node already carried both SFX & VFX cleanly via buildClientNodePayload, play npc openCue slightly staggered only if distinct
+        const openingNodeCue = dlg.nodes?.[dlg.start]?.audioCue;
+        if (openingNodeCue && npc?.audio?.onOpenCue && String(openingNodeCue) !== String(npc.audio.onOpenCue)) {
+            const fxSender = typeof onNodeFx === 'function' ? onNodeFx : onNodeVfx;
+            if (typeof fxSender === 'function') {
+                setTimeout(() => {
+                    if (player.connected !== false && sessions.has(player.id)) {
+                        fxSender(player, session.npcId, {
+                            cue: String(npc.audio.onOpenCue),
+                            position: session.npcPosition || player.position || null,
+                            positional: Boolean(session.npcPosition),
+                        });
+                    }
+                }, 260);
+            }
         }
 
         player.emit('viccs:builder:dialogue:node', JSON.stringify(payload));
@@ -358,9 +385,22 @@ function createDialogueService({
 
     function closeSession(player, reason = 'closed') {
         if (!player) return false;
+        const sess = sessions.get(player.id);
         const had = sessions.delete(player.id);
         if (had && player.connected !== false) {
             player.emit('viccs:builder:dialogue:close', JSON.stringify({ reason }));
+            if (sess?.closeCue && (reason === 'completed' || reason === 'player_closed' || reason === 'closed')) {
+                const fxSender = typeof onNodeFx === 'function' ? onNodeFx : onNodeVfx;
+                if (typeof fxSender === 'function') {
+                    try {
+                        fxSender(player, sess.npcId, {
+                            cue: sess.closeCue,
+                            position: sess.npcPosition || player.position || null,
+                            positional: Boolean(sess.npcPosition),
+                        });
+                    } catch (_) { }
+                }
+            }
         }
         return had;
     }

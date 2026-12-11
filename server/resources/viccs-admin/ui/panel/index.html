@@ -36,6 +36,7 @@
                 <button type="button" class="tab-btn" role="tab" data-tab="players" aria-selected="false">Jogadores</button>
                 <button type="button" class="tab-btn" role="tab" data-tab="coords" aria-selected="false">Coordenadas</button>
                 <button type="button" class="tab-btn" role="tab" data-tab="inspect" aria-selected="false">Inspecionar Inventário</button>
+                <button type="button" class="tab-btn" role="tab" data-tab="gringotts" aria-selected="false">Gringottes</button>
             </nav>
 
             <main class="admin-body">
@@ -332,6 +333,82 @@
                     </div>
                     <div id="inspect-content" class="inspect-content">
                         <div class="empty-box">Selecione um jogador na lista acima ou clique em <strong>Inspecionar</strong> na aba Jogadores.</div>
+                    </div>
+                </section>
+
+                <!-- TAB 5: GRINGOTTES (BANCÁRIO / PERSONAGENS ATIVOS) -->
+                <section id="tab-gringotts" class="tab-panel hidden" role="tabpanel">
+                    <div class="toolbar">
+                        <input
+                            type="search"
+                            id="inp-gringotts-search"
+                            class="arcane-input"
+                            placeholder="Filtrar personagem criado (nome, casa ou ID)..."
+                            autocomplete="off"
+                        />
+                        <select id="sel-gringotts-character" class="arcane-select" aria-label="Selecionar personagem para consultar cofre"></select>
+                        <button type="button" id="btn-gringotts-consult" class="btn-primary">Consultar Cofre</button>
+                        <button type="button" id="btn-gringotts-refresh" class="btn-secondary">Atualizar Lista</button>
+                        <span class="section-meta" id="gringotts-count">0 personagem(ns) ativos</span>
+                    </div>
+
+                    <div class="gringotts-grid">
+                        <article class="power-card gringotts-vault-card">
+                            <div class="power-head">
+                                <div>
+                                    <p class="eyebrow">Banco Bruxo de Gringottes</p>
+                                    <h2 class="power-title" id="gringotts-char-name">Selecione um Personagem</h2>
+                                    <p class="admin-subtitle" id="gringotts-char-meta">Consulte saldo, dê ou retire Galeões de qualquer personagem ativo (excluindo deletados).</p>
+                                </div>
+                                <span id="gringotts-online-pill" class="state-pill">Offline</span>
+                            </div>
+
+                            <div class="gringotts-balance-box">
+                                <div>
+                                    <span class="section-meta">Saldo Atual no Cofre</span>
+                                    <div class="gringotts-balance-value" id="gringotts-balance">— Galeões</div>
+                                </div>
+                                <div class="gringotts-account-meta">
+                                    <span class="section-meta" id="gringotts-account-number">Cofre: —</span>
+                                    <span class="section-meta" id="gringotts-house-label">Casa: —</span>
+                                </div>
+                            </div>
+
+                            <div class="gringotts-controls">
+                                <label class="field-row">
+                                    <span>Quantidade de Galeões</span>
+                                    <input type="number" id="inp-gringotts-amount" class="arcane-input" min="1" max="1000000" step="1" value="50" />
+                                </label>
+                                <div class="gringotts-quick-amounts" role="group" aria-label="Atalhos de valor">
+                                    <button type="button" class="btn-secondary btn-compact gringotts-chip" data-grg-amt="10">10 G</button>
+                                    <button type="button" class="btn-secondary btn-compact gringotts-chip" data-grg-amt="50">50 G</button>
+                                    <button type="button" class="btn-secondary btn-compact gringotts-chip" data-grg-amt="100">100 G</button>
+                                    <button type="button" class="btn-secondary btn-compact gringotts-chip" data-grg-amt="500">500 G</button>
+                                    <button type="button" class="btn-secondary btn-compact gringotts-chip" data-grg-amt="1000">1000 G</button>
+                                </div>
+                                <label class="field-row">
+                                    <span>Motivo / Observação (Auditoria)</span>
+                                    <input type="text" id="inp-gringotts-reason" class="arcane-input" maxlength="140" placeholder="Ex: Recompensa de evento, correção econômica..." autocomplete="off" />
+                                </label>
+                            </div>
+
+                            <div class="gringotts-actions">
+                                <button type="button" id="btn-gringotts-give" class="btn-primary">Dar Galeões</button>
+                                <button type="button" id="btn-gringotts-take" class="btn-warning">Retirar Galeões</button>
+                            </div>
+                        </article>
+
+                        <article class="power-card gringotts-list-card">
+                            <div class="power-head">
+                                <div>
+                                    <p class="eyebrow">Personagens Ativos Registrados</p>
+                                    <h2 class="power-title">Lista de Cofres</h2>
+                                </div>
+                            </div>
+                            <div id="gringotts-characters-list" class="gringotts-characters-list" role="list">
+                                <div class="empty-box">Carregando personagens criados...</div>
+                            </div>
+                        </article>
                     </div>
                 </section>
             </main>

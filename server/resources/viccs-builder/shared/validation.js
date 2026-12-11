@@ -14,6 +14,7 @@ const {
     NPC_GAITS,
     NPC_DISPOSITIONS,
     ANIM_MODES,
+    CURATED_NPC_ANIMATIONS,
     REWARD_TYPES,
     CONDITION_TYPES,
     HOUSES,
@@ -45,6 +46,153 @@ function isFiniteVector3(v) {
         Number.isFinite(Number(v.y)) &&
         Number.isFinite(Number(v.z)),
     );
+}
+
+const LOOP_RISK_AUDIO_CUES = new Set([
+    'nurturing_brewing_completebrewing_play',
+    'nurturing_brewing_cauldronspawn_play',
+    'brewdone',
+    'cauldron',
+    'accio',
+    'accio_cast',
+]);
+
+const LEGACY_ANIM_REMAP = new Map([
+    [
+        '/game/animation/human/animforge/body/posegroups/_professors/abraham_ronen/hndsbent/layered_animation/greet/hu_am_conv_ronen_greet_v01_anm.hu_am_conv_ronen_greet_v01_anm',
+        '/Game/Animation/Human/Hu_BM_AncMag_Wave_anm.Hu_BM_AncMag_Wave_anm',
+    ],
+    [
+        '/game/animation/human/animforge/body/posegroups/sit/hndslap/hu_ym_conv_sit_hndslap_idle_anm.hu_ym_conv_sit_hndslap_idle_anm',
+        '/Game/Animation/Human/Hu_Cart_Bench_Idle_Cntr_anm.Hu_Cart_Bench_Idle_Cntr_anm',
+    ],
+]);
+
+const LEGACY_VFX_REMAP = new Map([
+    [
+        '/game/vfx/niagara/ambientfx/vfx_ns_dustmotes_local.vfx_ns_dustmotes_local',
+        '/Game/VFX/Niagara/AmbientFX/Dust/VFX_NS_DustMotes_Local.VFX_NS_DustMotes_Local',
+    ],
+]);
+
+/**
+ * Sanitiza eventos sonoros evitando cues Wwise contínuos sem terminador em UI/NPCs.
+ */
+function sanitizeAudioCue(rawCue, maxLen = 96) {
+    const rawTrimmed = String(rawCue ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').trim();
+    if (!rawTrimmed) return null;
+    const mapped = LEGACY_VFX_REMAP.get(rawTrimmed.toLowerCase()) || rawTrimmed;
+    const clean = cleanText(mapped, maxLen);
+    if (!clean) return null;
+    const lower = clean.toLowerCase();
+    if (LOOP_RISK_AUDIO_CUES.has(lower)) {
+        return lower === 'cauldron' ? 'COM_38_Chest_Appearing_Stinger' : 'fgb_magic_item_pickup_Play';
+    }
+    return clean;
+}
+
+/**
+ * Remapeia clipes de animação legados inválidos para equivalentes verificados no HL.
+ */
+function sanitizeAnimPath(rawAnim, maxLen = 240) {
+    const rawTrimmed = String(rawAnim ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').trim();
+    if (!rawTrimmed) return null;
+    const remapped = LEGACY_ANIM_REMAP.get(rawTrimmed.toLowerCase()) || rawTrimmed;
+    return cleanText(remapped, Math.max(160, maxLen)) || null;
+}
+
+/**
+ * Remapeia caminhos de VFX legados inválidos para variantes funcionais no UE4/HL.
+ */
+function sanitizeVfxPath(rawVfx) {
+    const rawTrimmed = String(rawVfx ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').trim();
+    if (!rawTrimmed) return null;
+    const remapped = LEGACY_VFX_REMAP.get(rawTrimmed.toLowerCase()) || rawTrimmed;
+    return normalizeModelPath(remapped) || null;
+}
+
+/**
+ * Resolve cue/alias/soundbank Wwise com proteção anti-loop e toca via hmp-audio (ou fallback para cliente).
+ */
+function dispatchWorldAudioFx({
+    player,
+    cue = null,
+    vfx = null,
+    position = null,
+    positional = false,
+    preferServerAudio = false,
+    audioApi = null,
+    viccsUiApi = null,
+    resourceName = 'viccs-builder',
+    ownerId = 'fx',
+} = {}) {
+    if (!player || player.connected === false) return { emitted: false, audioPlayedByServer: false };
+
+    const safeCue = sanitizeAudioCue(cue);
+    let resolvedCue = safeCue;
+    let bank = null;
+    if (resolvedCue && typeof audioApi?.catalog?.resolve === 'function') {
+        try {
+            resolvedCue = sanitizeAudioCue(audioApi.catalog.resolve(resolvedCue)) || resolvedCue;
+        } catch (_) { }
+    }
+    if (resolvedCue && typeof audioApi?.catalog?.bankFor === 'function') {
+        try {
+            bank = String(audioApi.catalog.bankFor(resolvedCue) || '').trim() || null;
+        } catch (_) { bank = null; }
+    }
+    if (!bank && resolvedCue && typeof Audio !== 'undefined' && typeof Audio.bankFor === 'function') {
+        try {
+            bank = String(Audio.bankFor(resolvedCue) || '').trim() || null;
+        } catch (_) { bank = null; }
+    }
+
+    const safeVfx = vfx ? sanitizeVfxPath(vfx) : null;
+    if (!resolvedCue && !safeVfx) return { emitted: false, audioPlayedByServer: false };
+
+    let audioPlayedByServer = false;
+    const is2dUiCue = Boolean(resolvedCue && /^(?:ui_|fgb_|dueling_|com_)/i.test(resolvedCue));
+    if (preferServerAudio && resolvedCue && audioApi?.sounds) {
+        try {
+            const owner = { resource: resourceName, id: `${ownerId}-${player.id}` };
+            const opts = { duration: 3.5 };
+            let handle = null;
+            if (!is2dUiCue && positional && position && Number.isFinite(Number(position.x)) && typeof audioApi.sounds.playAt === 'function') {
+                handle = audioApi.sounds.playAt(owner, resolvedCue, position, { ...opts, range: 2800 });
+            } else if (typeof audioApi.sounds.playForPlayer === 'function') {
+                handle = audioApi.sounds.playForPlayer(owner, player, resolvedCue, opts);
+            }
+            audioPlayedByServer = Boolean(handle);
+        } catch (_) {
+            audioPlayedByServer = false;
+        }
+    }
+
+    if (preferServerAudio && resolvedCue && !audioPlayedByServer && typeof viccsUiApi?.audioCue === 'function') {
+        try {
+            audioPlayedByServer = Boolean(viccsUiApi.audioCue(player, String(resolvedCue), 3.5));
+        } catch (_) {
+            audioPlayedByServer = false;
+        }
+    }
+
+    let emitted = false;
+    try {
+        player.emit('viccs:builder:shop:fx', JSON.stringify({
+            cue: resolvedCue || null,
+            bank,
+            vfx: safeVfx || null,
+            position: position || null,
+            positional: Boolean(positional && position),
+            audioPlayedByServer,
+        }));
+        emitted = true;
+    } catch (_) { }
+
+    if (resolvedCue && !audioPlayedByServer && !emitted && typeof viccsUiApi?.audioCue === 'function') {
+        try { viccsUiApi.audioCue(player, String(resolvedCue)); } catch (_) { }
+    }
+    return { emitted, audioPlayedByServer, cue: resolvedCue, bank, vfx: safeVfx };
 }
 
 function normalizeModelPath(rawModel) {
@@ -222,11 +370,22 @@ function normalizeNpcAnimations(raw = {}) {
     const items = [];
     for (const entry of rawItems.slice(0, 20)) {
         if (!entry || typeof entry !== 'object') continue;
-        const clip = normalizeModelPath(entry.clip);
+        let clip = normalizeModelPath(sanitizeAnimPath(entry.clip, 240));
+        let resolvedLabel = entry.label;
+        const cleanAnimId = sanitizeAnimPath(entry.id || '', 96) || entry.id;
+        if (!clip && cleanAnimId) {
+            const curated = CURATED_NPC_ANIMATIONS.find(
+                (c) => String(c.id).toLowerCase() === String(cleanAnimId).trim().toLowerCase(),
+            );
+            if (curated) {
+                clip = normalizeModelPath(curated.clip);
+                if (!resolvedLabel) resolvedLabel = curated.label;
+            }
+        }
         if (!clip) continue;
         items.push({
-            id: normalizeSlug(entry.id || entry.label || `anim_${items.length + 1}`, 'anim'),
-            label: cleanText(entry.label || clip.split('.').pop(), 80),
+            id: normalizeSlug(entry.id || resolvedLabel || `anim_${items.length + 1}`, 'anim'),
+            label: cleanText(resolvedLabel || clip.split('.').pop(), 80),
             clip,
             loop: entry.loop !== false,
             durationMs: Math.max(0, Math.min(600000, Math.trunc(Number(entry.durationMs) || 0))),
@@ -355,13 +514,13 @@ function normalizeNpcInput(raw, opts = {}) {
                 questId: cleanText(raw.links?.questId || '', 64) || null,
             },
             audio: {
-                onOpenCue: cleanText(raw.audio?.onOpenCue || '', 96) || null,
-                onCloseCue: cleanText(raw.audio?.onCloseCue || '', 96) || null,
-                onTradeCue: cleanText(raw.audio?.onTradeCue || '', 96) || null,
+                onOpenCue: sanitizeAudioCue(raw.audio?.onOpenCue),
+                onCloseCue: sanitizeAudioCue(raw.audio?.onCloseCue),
+                onTradeCue: sanitizeAudioCue(raw.audio?.onTradeCue),
             },
             vfx: {
-                onOpenVfx: raw.vfx?.onOpenVfx ? (normalizeModelPath(raw.vfx.onOpenVfx) || null) : null,
-                onTradeVfx: raw.vfx?.onTradeVfx ? (normalizeModelPath(raw.vfx.onTradeVfx) || null) : null,
+                onOpenVfx: raw.vfx?.onOpenVfx ? sanitizeVfxPath(raw.vfx.onOpenVfx) : null,
+                onTradeVfx: raw.vfx?.onTradeVfx ? sanitizeVfxPath(raw.vfx.onTradeVfx) : null,
             },
             notes: cleanText(raw.notes || '', 300),
             rev: Math.max(1, Math.trunc(Number(raw.rev) || 1)),
@@ -499,9 +658,9 @@ function normalizeDialogueInput(raw, opts = {}) {
         nodes[nodeId] = {
             speaker: cleanText(rawNode.speaker || '{npc.name}', 80) || '{npc.name}',
             text: cleanText(rawNode.text || '', maxTextLen),
-            anim: cleanText(rawNode.anim || '', 160) || null,
-            audioCue: cleanText(rawNode.audioCue || '', 96) || null,
-            vfx: rawNode.vfx ? (normalizeModelPath(rawNode.vfx) || null) : null,
+            anim: sanitizeAnimPath(rawNode.anim || '', 160),
+            audioCue: sanitizeAudioCue(rawNode.audioCue || '', 96),
+            vfx: rawNode.vfx ? sanitizeVfxPath(rawNode.vfx) : null,
             options,
         };
     }
@@ -668,17 +827,17 @@ function normalizeShopInput(raw, opts = {}) {
             greeting: cleanText(raw.greeting || 'Bem-vindo(a)! Veja o que tenho no estoque hoje.', 240),
             thanksBuyMsg: cleanText(raw.thanksBuyMsg || 'Obrigado pela compra! Faça bom uso.', 180),
             thanksSellMsg: cleanText(raw.thanksSellMsg || 'Negócio fechado! Aqui estão os seus Galeões.', 180),
-            openCue: cleanText(raw.openCue || 'UI_Menu_Open', 96) || 'UI_Menu_Open',
-            buyCue: cleanText(raw.buyCue || 'fgb_magic_item_pickup_Play', 96) || 'fgb_magic_item_pickup_Play',
-            sellCue: cleanText(raw.sellCue || 'COM_38_Chest_Appearing_Stinger', 96) || 'COM_38_Chest_Appearing_Stinger',
-            errorCue: cleanText(raw.errorCue || 'UI_Vendor_Not_Enough_Money', 96) || 'UI_Vendor_Not_Enough_Money',
+            openCue: sanitizeAudioCue(raw.openCue || 'UI_Menu_Open') || 'UI_Menu_Open',
+            buyCue: sanitizeAudioCue(raw.buyCue || 'fgb_magic_item_pickup_Play') || 'fgb_magic_item_pickup_Play',
+            sellCue: sanitizeAudioCue(raw.sellCue || 'COM_38_Chest_Appearing_Stinger') || 'COM_38_Chest_Appearing_Stinger',
+            errorCue: sanitizeAudioCue(raw.errorCue || 'UI_Vendor_Not_Enough_Money') || 'UI_Vendor_Not_Enough_Money',
             openVfx: raw.openVfx === undefined
                 ? (opts.config?.shop?.defaultOpenVfx || '/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies')
-                : (raw.openVfx ? (normalizeModelPath(raw.openVfx) || null) : null),
+                : (raw.openVfx ? sanitizeVfxPath(raw.openVfx) : null),
             tradeVfx: raw.tradeVfx === undefined
                 ? (opts.config?.shop?.defaultTradeVfx || '/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE')
-                : (raw.tradeVfx ? (normalizeModelPath(raw.tradeVfx) || null) : null),
-            thanksAnim: cleanText(raw.thanksAnim || 'gesture_greet_ronen', 160) || 'gesture_greet_ronen',
+                : (raw.tradeVfx ? sanitizeVfxPath(raw.tradeVfx) : null),
+            thanksAnim: sanitizeAnimPath(raw.thanksAnim || 'gesture_greet_wave', 160) || 'gesture_greet_wave',
             requiredHouse: HOUSES.includes(houseRaw) ? houseRaw : null,
             requiredGroup: cleanText(raw.requiredGroup || '', 48) || null,
             offers,
@@ -694,6 +853,10 @@ module.exports = {
     cleanText,
     finiteNumber,
     isFiniteVector3,
+    sanitizeAudioCue,
+    sanitizeAnimPath,
+    sanitizeVfxPath,
+    dispatchWorldAudioFx,
     normalizeModelPath,
     normalizePosition,
     normalizeRotation,

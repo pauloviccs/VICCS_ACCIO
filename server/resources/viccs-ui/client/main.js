@@ -89,6 +89,7 @@ let nativeSettingsBypass = false;
 let allowNativeMenuToggle = false;
 let lastNativeMenuToggleAt = 0;
 let escapeSwallowedByUs = false;
+let inventoryKeySwallowedByUs = false;
 let nativeMenuPagesSuppressed = false;
 let nativeMapWasOpen = false;
 const DISABLED_NATIVE_MENU_PAGES = Object.freeze([
@@ -168,6 +169,14 @@ let nativeMapCloseGraceUntil = 0;
 let nativeMapSessionActive = false;
 let nativeMapConfirmedOpen = false;
 let hadMinimapBeforeMap = false;
+let mapSessionOpenedAt = 0;
+let mapSessionOriginPos = null;
+let mapOpeningTransitionSeen = false;
+let mapOpeningTransitionCleared = false;
+let mapClosingTransitionSeen = false;
+let hudHideFadeTimer = null;
+const activeExternalOverlays = new Set();
+let externalOverlayGraceUntil = 0;
 let hudConfig = {
     enabled: true,
     hideNativeHudGroups: true,
@@ -768,12 +777,42 @@ function resolveSitClipsForGender(cfg, gender) {
     };
 }
 
-function playClientSfx(name) {
-    const clean = String(name || '').trim();
-    if (!clean) return false;
+const CLIENT_LOOP_BLACKLIST = new Set([
+    'nurturing_brewing_completebrewing_play',
+    'nurturing_brewing_cauldronspawn_play',
+    'brewdone',
+    'cauldron',
+    'accio',
+    'accio_cast',
+]);
+
+function playClientSfx(name, maxDurationMs = 2800) {
+    const raw = String(name || '').trim();
+    if (!raw) return false;
+    const clean = CLIENT_LOOP_BLACKLIST.has(raw.toLowerCase()) ? 'fgb_magic_item_pickup_Play' : raw;
     try {
         if (typeof Audio !== 'undefined' && typeof Audio.playSound === 'function') {
-            return Number(Audio.playSound(clean)) > 0;
+            try {
+                const bank = typeof Audio.bankFor === 'function' ? String(Audio.bankFor(clean) || '').trim() : '';
+                if (bank && typeof Audio.isBankLoaded === 'function' && !Audio.isBankLoaded(bank) && typeof Audio.loadBank === 'function') {
+                    Audio.loadBank(bank);
+                }
+            } catch (_) { }
+            const playOnce = () => {
+                const handle = Number(Audio.playSound(clean)) || 0;
+                if (handle > 0 && typeof Audio.stopSound === 'function' && maxDurationMs > 0) {
+                    setTimeout(() => {
+                        try { Audio.stopSound(handle); } catch (_) { }
+                    }, maxDurationMs);
+                }
+                return handle;
+            };
+            const firstHandle = playOnce();
+            if (firstHandle > 0) return true;
+            setTimeout(() => {
+                try { playOnce(); } catch (_) { }
+            }, 420);
+            return false;
         }
     } catch (_) { }
     return false;
@@ -1314,12 +1353,31 @@ function isHudViewCurrentlyVisible() {
     return false;
 }
 
-function hideHudViewNow() {
+function hideHudViewNow(immediate = false) {
     if (hudView < 0) return;
-    if (isHudViewCurrentlyVisible()) {
+    if (immediate) {
+        if (hudHideFadeTimer) {
+            clearTimeout(hudHideFadeTimer);
+            hudHideFadeTimer = null;
+        }
         hudVisible = false;
         try { Web.emit(hudView, 'viccs:ui:hud:hide', {}); } catch (_) { }
         try { Web.hideView(hudView); } catch (_) { }
+        return;
+    }
+    // Se já existe um fade-out em andamento para ocultar a view, não reinicie o timer a cada poll de 180ms
+    if (!hudVisible && hudHideFadeTimer) {
+        return;
+    }
+    if (isHudViewCurrentlyVisible()) {
+        hudVisible = false;
+        try { Web.emit(hudView, 'viccs:ui:hud:hide', {}); } catch (_) { }
+        hudHideFadeTimer = setTimeout(() => {
+            hudHideFadeTimer = null;
+            if (!hudVisible && hudView >= 0) {
+                try { Web.hideView(hudView); } catch (_) { }
+            }
+        }, 290);
     } else {
         hudVisible = false;
     }
@@ -1340,7 +1398,7 @@ function pushHudUpdate() {
             && !nativeSettingsBypass
         );
         syncNativeHudPolicy(keepNativeHidden);
-        hideHudViewNow();
+        hideHudViewNow(false);
         return;
     }
 
@@ -1403,9 +1461,14 @@ function pushHudUpdate() {
         }
     } catch (_) { }
 
+    if (hudHideFadeTimer) {
+        clearTimeout(hudHideFadeTimer);
+        hudHideFadeTimer = null;
+    }
     if (!hudVisible) {
         hudVisible = true;
         Web.showView(hudView);
+        try { Web.emit(hudView, 'viccs:ui:hud:fadeIn', { durationMs: 320 }); } catch (_) { }
     }
     Web.emit(hudView, 'viccs:ui:hud:update', {
         visible: true,
@@ -1459,9 +1522,11 @@ function playLocalVoiceUiCue() {
     try {
         const audio = Imports.get('hmp-audio');
         if (audio?.sounds?.play) {
-            audio.sounds.play('click', { volume: 0.45 });
+            audio.sounds.play({ resource: RESOURCE_NAME, id: 'voice-ui' }, 'click', { duration: 1.2 });
+            return;
         }
     } catch (_) { }
+    playClientSfx('UI_Menu_Select', 1200);
 }
 
 function stopVoiceLevelPoll() {
@@ -1665,54 +1730,142 @@ function isInactiveMenuName(name) {
     return !clean || clean === 'none' || clean === 'null' || clean === 'undefined' || clean === 'gameplay' || clean === 'hud';
 }
 
-function isNativeMapOpen() {
+function resetNativeMapSessionState() {
+    nativeMapSessionActive = false;
+    nativeMapConfirmedOpen = false;
+    hadMinimapBeforeMap = false;
+    mapSessionOpenedAt = 0;
+    mapSessionOriginPos = null;
+    mapOpeningTransitionSeen = false;
+    mapOpeningTransitionCleared = false;
+    mapClosingTransitionSeen = false;
+}
+
+function readNativeMapProbe() {
+    const out = {
+        directOpen: false,
+        inTransition: false,
+        explicitBodyRestored: false,
+    };
     try {
-        if (typeof Game === 'undefined') return false;
+        if (typeof Game === 'undefined') return out;
         if (typeof Game._mapState === 'function') {
             const ms = Game._mapState();
-            if (ms && (
-                ms.mapActive === true
-                || ms.uiShown === true
-                || ms.inMenuTransition === true
-                || ms.fieldGuideTransition === true
-                || ms.possessedIsMapPawn === true
-                || ms.standInHeld === true
-                || (ms.uiManager === true && ms.possessedIsBody === false)
-            )) {
-                return true;
+            if (ms && typeof ms === 'object') {
+                const possessedCls = String(ms.possessedClass || ms.pawnClass || '').trim().toLowerCase();
+                const trans = Boolean(ms.inMenuTransition === true || ms.fieldGuideTransition === true || ms.inTransition === true);
+                const mapUi = Boolean(
+                    ms.mapActive === true
+                    || ms.uiShown === true
+                    || ms.active === true
+                    || ms.open === true
+                    || ms.visible === true
+                    || ms.isMapOpen === true
+                    || ms.inMap === true
+                    || ms.inFieldGuide === true
+                    || ms.possessedIsMapPawn === true
+                    || ms.standInHeld === true
+                    || (ms.uiManager === true && ms.possessedIsBody === false)
+                    || possessedCls.includes('mappawn')
+                    || !isInactiveMenuName(ms.activeMenu || ms.menu || ms.screen)
+                );
+                if (trans) out.inTransition = true;
+                if (mapUi || trans) out.directOpen = true;
+                if (
+                    ms.possessedIsBody === true
+                    && !mapUi
+                    && !trans
+                ) {
+                    out.explicitBodyRestored = true;
+                }
             }
-            const possessedCls = String(ms?.possessedClass || '').trim().toLowerCase();
-            if (possessedCls.includes('mappawn')) return true;
-            if (!isInactiveMenuName(ms?.activeMenu)) return true;
         }
         if (typeof Game._menuPagesState === 'function') {
             const st = Game._menuPagesState();
-            if (st && (st.open === true || st.uiShown === true || st.inMenuTransition === true || st.fieldGuideTransition === true || st.pauseLock === true)) {
-                return true;
-            }
-            if (!isInactiveMenuName(st?.activeMenu)) return true;
-            if (st?.tabIndex !== null && st?.tabIndex !== undefined && Number.isFinite(Number(st.tabIndex)) && Number(st.tabIndex) >= 0) {
-                return true;
+            if (st && typeof st === 'object') {
+                const trans = Boolean(st.inMenuTransition === true || st.fieldGuideTransition === true);
+                if (trans) out.inTransition = true;
+                const pageOpen = Boolean(
+                    st.open === true
+                    || st.uiShown === true
+                    || st.active === true
+                    || st.visible === true
+                    || st.pauseLock === true
+                    || trans
+                    || !isInactiveMenuName(st.activeMenu || st.activePage)
+                    || (st.tabIndex !== null && st.tabIndex !== undefined && Number.isFinite(Number(st.tabIndex)) && Number(st.tabIndex) >= 0)
+                    || (Array.isArray(st.visible) && st.visible.length > 0)
+                );
+                if (pageOpen) out.directOpen = true;
             }
         }
         if (typeof Game.menuPageState === 'function') {
-            try {
-                const legacy = Game.menuPageState('map');
-                if (legacy && (legacy.open || legacy.mapActive || legacy.uiShown || legacy.active || legacy.visible)) return true;
-            } catch (_) { }
+            for (const key of ['map', 'fieldguide']) {
+                try {
+                    const legacy = Game.menuPageState(key);
+                    if (legacy && (legacy.open || legacy.mapActive || legacy.uiShown || legacy.active || legacy.visible)) {
+                        out.directOpen = true;
+                        break;
+                    }
+                } catch (_) { }
+            }
         }
-        if (nativeMapSessionActive && hadMinimapBeforeMap && typeof Minimap?.state === 'function') {
+        if (typeof Minimap?.state === 'function') {
             const mm = Minimap.state();
             const mapRegion = String(mm?.map || '').trim().toLowerCase();
-            if (mapRegion === 'none') {
-                return true;
-            }
-            if (mapRegion) {
-                nativeMapSessionActive = false;
-                hadMinimapBeforeMap = false;
+            if ((nativeMapSessionActive && mapRegion === 'none') || mm?.visible === false || mm?.hidden === true) {
+                out.directOpen = true;
             }
         }
     } catch (_) { }
+    return out;
+}
+
+function isNativeMapOpen() {
+    const probe = readNativeMapProbe();
+    if (probe.directOpen) {
+        if (!nativeMapSessionActive) {
+            nativeMapSessionActive = true;
+            nativeMapConfirmedOpen = true;
+            mapSessionOpenedAt = Date.now();
+            mapSessionOriginPos = readLocalPlayerPosition();
+        }
+        if (probe.inTransition) {
+            if (!mapOpeningTransitionCleared) {
+                mapOpeningTransitionSeen = true;
+            } else {
+                mapClosingTransitionSeen = true;
+            }
+        } else if (mapOpeningTransitionSeen && !mapOpeningTransitionCleared) {
+            mapOpeningTransitionCleared = true;
+        }
+        return true;
+    }
+
+    if (nativeMapSessionActive) {
+        const now = Date.now();
+        const elapsed = mapSessionOpenedAt > 0 ? (now - mapSessionOpenedAt) : 0;
+        if (mapClosingTransitionSeen && !probe.inTransition) {
+            resetNativeMapSessionState();
+            return false;
+        }
+        if (probe.explicitBodyRestored && now >= nativeMapOpenGraceUntil && (!mapOpeningTransitionSeen || mapOpeningTransitionCleared || elapsed > 1200)) {
+            resetNativeMapSessionState();
+            return false;
+        }
+        if (elapsed > 2600 && mapSessionOriginPos) {
+            const curPos = readLocalPlayerPosition();
+            if (curPos) {
+                const moved = Math.hypot(curPos.x - mapSessionOriginPos.x, curPos.y - mapSessionOriginPos.y);
+                if (moved > 45) {
+                    resetNativeMapSessionState();
+                    return false;
+                }
+            }
+        }
+        // Enquanto o mapa nativo (MapPawn) estiver segurando o corpo sem retomar movimento, mantenha a sessão viva
+        return true;
+    }
     return false;
 }
 
@@ -1727,8 +1880,9 @@ function startNativeMenuWatcher(holdMs = 3500) {
     nativeMenuPendingUntil = Math.max(nativeMenuPendingUntil, Date.now() + Math.max(250, Number(holdMs) || 3500));
     if (nativeMenuWatchTimer) return;
     nativeMenuWatchTimer = setInterval(() => {
+        const probeOpen = readNativeMapProbe().directOpen;
         const openNow = isNativeMapOpen();
-        if (openNow && !nativeMapConfirmedOpen) {
+        if (probeOpen && !nativeMapConfirmedOpen) {
             nativeMapConfirmedOpen = true;
             nativeMapOpenGraceUntil = 0;
             nativeMenuPendingUntil = Math.min(nativeMenuPendingUntil, Date.now() + 100);
@@ -1736,11 +1890,9 @@ function startNativeMenuWatcher(holdMs = 3500) {
         const stillWaiting = Date.now() < nativeMenuPendingUntil || Date.now() < nativeMapOpenGraceUntil;
         syncNativeMenuEscapeGate();
         if (openNow) {
-            hideHudViewNow();
+            hideHudViewNow(false);
         } else if (!stillWaiting) {
-            nativeMapSessionActive = false;
-            nativeMapConfirmedOpen = false;
-            hadMinimapBeforeMap = false;
+            resetNativeMapSessionState();
             stopNativeMenuWatcher();
             pushHudUpdate();
         }
@@ -1754,6 +1906,17 @@ function setEscapeSwallowed(swallow) {
         if (typeof Game !== 'undefined' && typeof Game.setKeySwallowed === 'function') {
             Game.setKeySwallowed('escape', next);
             escapeSwallowedByUs = next;
+        }
+    } catch (_) { }
+}
+
+function setInventoryKeySwallowed(swallow) {
+    const next = Boolean(swallow);
+    if (next === inventoryKeySwallowedByUs) return;
+    try {
+        if (typeof Game !== 'undefined' && typeof Game.setKeySwallowed === 'function') {
+            Game.setKeySwallowed('i', next);
+            inventoryKeySwallowedByUs = next;
         }
     } catch (_) { }
 }
@@ -1809,12 +1972,11 @@ function closeNativeWorldMap() {
         nativeMapRetryTimer = null;
     }
     const now = Date.now();
-    nativeMapSessionActive = false;
-    nativeMapConfirmedOpen = false;
-    hadMinimapBeforeMap = false;
+    resetNativeMapSessionState();
     nativeMapOpenGraceUntil = 0;
-    nativeMapCloseGraceUntil = now + 900;
-    nativeMenuPendingUntil = Math.max(nativeMenuPendingUntil, now + 260);
+    nativeMapCloseGraceUntil = now + 1100;
+    nativeMenuPendingUntil = Math.max(nativeMenuPendingUntil, now + 350);
+    setEscapeSwallowed(false);
 
     try {
         if (typeof Game !== 'undefined') {
@@ -1822,6 +1984,8 @@ function closeNativeWorldMap() {
                 Game._closeMap();
             } else if (typeof Game._menuTabToggle === 'function') {
                 Game._menuTabToggle('map', false);
+            } else if (typeof Game._menuPageHotkey === 'function') {
+                Game._menuPageHotkey('map');
             }
         }
     } catch (_) { }
@@ -1830,7 +1994,7 @@ function closeNativeWorldMap() {
 
     nativeMapRetryTimer = setTimeout(() => {
         nativeMapRetryTimer = null;
-        if (isNativeMapOpen()) {
+        if (readNativeMapProbe().directOpen) {
             try {
                 if (typeof Game?._menuTabToggle === 'function') {
                     Game._menuTabToggle('map', false);
@@ -1846,7 +2010,7 @@ function closeNativeWorldMap() {
         }
         syncNativeMenuEscapeGate();
         pushHudUpdate();
-    }, 160);
+    }, 240);
 }
 
 function tryOpenNativeWorldMap() {
@@ -1867,15 +2031,20 @@ function tryOpenNativeWorldMap() {
         }
         nativeMapSessionActive = true;
         nativeMapConfirmedOpen = false;
+        mapSessionOpenedAt = Date.now();
+        mapSessionOriginPos = readLocalPlayerPosition();
+        mapOpeningTransitionSeen = false;
+        mapOpeningTransitionCleared = false;
+        mapClosingTransitionSeen = false;
         nativeMapCloseGraceUntil = 0;
-        nativeMapOpenGraceUntil = Date.now() + 2600;
+        nativeMapOpenGraceUntil = Date.now() + 2800;
     } else {
         closeNativeWorldMap();
         return;
     }
     startNativeMenuWatcher(wasOpen ? 1600 : 3500);
     if (!wasOpen) {
-        hideHudViewNow();
+        hideHudViewNow(false);
     }
 
     nativeMapRetryTimer = setTimeout(() => {
@@ -1892,7 +2061,7 @@ function tryOpenNativeWorldMap() {
             pushHudUpdate();
             return;
         }
-        if (isNativeMapOpen()) {
+        if (readNativeMapProbe().directOpen) {
             syncNativeMenuEscapeGate();
             pushHudUpdate();
             return;
@@ -1914,9 +2083,8 @@ function tryOpenNativeWorldMap() {
         const refusedHard = openResult
             && openResult.requested === false
             && (openResult.reason === 'dungeon' || openResult.reason === 'held' || openResult.reason === 'no-ui-manager');
-        if (refusedHard && !isNativeMapOpen()) {
-            nativeMapSessionActive = false;
-            hadMinimapBeforeMap = false;
+        if (refusedHard && !readNativeMapProbe().directOpen) {
+            resetNativeMapSessionState();
             nativeMapOpenGraceUntil = 0;
             nativeMenuPendingUntil = 0;
             stopNativeMenuWatcher();
@@ -1948,8 +2116,10 @@ function setNativePauseSuppressed(suppressed) {
                     }
                     nativeMenuPagesSuppressed = true;
                     setEscapeSwallowed(!isNativeMapOpen());
+                    setInventoryKeySwallowed(true);
                 } else {
                     setEscapeSwallowed(false);
+                    setInventoryKeySwallowed(false);
                     if (nativeMenuPagesSuppressed) {
                         Game.setMenuPageEnabled('map', true);
                         for (const page of DISABLED_NATIVE_MENU_PAGES) {
@@ -3254,7 +3424,18 @@ function registerShortcuts() {
                 key: bookConfig.key || 'escape',
                 state: 'down',
                 priority: 40,
-                when: () => bookConfig.enabled && !eyeOpen && !parchmentFocused && !nativeSettingsBypass && !isNativeMapOpenOrPending() && Date.now() >= nativeMenuPendingUntil && Date.now() >= nativeMapCloseGraceUntil && !Hmp.input.controls.held(),
+                when: () => (
+                    bookConfig.enabled
+                    && !eyeOpen
+                    && !parchmentFocused
+                    && !nativeSettingsBypass
+                    && !isNativeMapOpenOrPending()
+                    && activeExternalOverlays.size === 0
+                    && Date.now() >= externalOverlayGraceUntil
+                    && Date.now() >= nativeMenuPendingUntil
+                    && Date.now() >= nativeMapCloseGraceUntil
+                    && !Hmp.input.controls.held()
+                ),
                 handler: () => {
                     Events.emitServer('viccs:ui:book:toggle', '{}');
                 },
@@ -3774,10 +3955,31 @@ Events.on('viccs:ui:avatar:release', (raw) => {
 Events.on('viccs:ui:menuState', (raw) => {
     const d = parseJsonSafe(raw, {});
     if (d?.source) {
-        setMenuNametagSuppressed(d.source, Boolean(d.open));
+        const src = String(d.source);
+        const isOpen = Boolean(d.open);
+        if (isOpen) {
+            activeExternalOverlays.add(src);
+        } else {
+            if (activeExternalOverlays.delete(src)) {
+                externalOverlayGraceUntil = Math.max(externalOverlayGraceUntil, Date.now() + 450);
+            }
+        }
+        setMenuNametagSuppressed(src, isOpen);
     } else {
+        activeExternalOverlays.clear();
         syncMenuNametags(false);
     }
+    if (hudView >= 0 && hudReady) pushHudUpdate();
+});
+
+Events.on('viccs:ui:overlayClosed', (raw) => {
+    const d = parseJsonSafe(raw, {});
+    if (d?.source) {
+        const src = String(d.source);
+        activeExternalOverlays.delete(src);
+        setMenuNametagSuppressed(src, false);
+    }
+    externalOverlayGraceUntil = Math.max(externalOverlayGraceUntil, Date.now() + 450);
     if (hudView >= 0 && hudReady) pushHudUpdate();
 });
 
@@ -3788,6 +3990,33 @@ Events.on('viccs:npcs:nametags:sync', (raw) => {
         npcOcclusionCache.clear();
         refreshNpcTagRenderLoop();
         pushNpcNametagsFrame();
+    }
+});
+
+Events.on('viccs:inventory:consumeFx', (raw) => {
+    const data = parseJsonSafe(raw, {});
+    const sfx = String(data?.sfx || '').trim();
+    const vfx = String(data?.vfx || '').trim();
+    if (sfx) {
+        playClientSfx(sfx, 2600);
+    }
+    if (vfx && typeof Fx !== 'undefined' && typeof Fx.spawn === 'function') {
+        const pos = readLocalPlayerPosition();
+        if (pos) {
+            try {
+                const h = Number(Fx.spawn(vfx, { x: pos.x, y: pos.y, z: pos.z + 85 }, {
+                    pitch: 0,
+                    yaw: 0,
+                    roll: 0,
+                    scale: data?.isExpander ? 0.92 : 0.68,
+                })) || 0;
+                if (h > 0 && typeof Fx.destroy === 'function') {
+                    setTimeout(() => {
+                        try { Fx.destroy(h); } catch (_) { }
+                    }, data?.isExpander ? 2400 : 1500);
+                }
+            } catch (_) { }
+        }
     }
 });
 

@@ -10,6 +10,7 @@ const { HUD_LAYOUT_MAX_SLOTS, normalizeHudLayout, normalizeHudSlotName } = requi
 function createDatabase({ mysql, logger } = {}) {
     let migrated = false;
     const memoryLayouts = new Map();
+    const memoryInventoryLayouts = new Map();
 
     function getMemorySlots(characterId) {
         const cid = Number(characterId);
@@ -59,9 +60,23 @@ function createDatabase({ mysql, logger } = {}) {
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
                 ],
             },
+            {
+                version: 2,
+                name: 'create viccs_inventory_layouts',
+                statements: [
+                    `CREATE TABLE IF NOT EXISTS viccs_inventory_layouts (
+                        character_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+                        bonus_rows INT UNSIGNED NOT NULL DEFAULT 0,
+                        bonus_weight_kg DOUBLE NOT NULL DEFAULT 0,
+                        placements_json LONGTEXT NOT NULL,
+                        safe_pins_json TEXT NULL,
+                        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+                ],
+            },
         ]);
         migrated = true;
-        logger?.info?.('Tabela viccs_hud_layouts verificada');
+        logger?.info?.('Tabelas viccs_hud_layouts e viccs_inventory_layouts verificadas');
         return true;
     }
 
@@ -191,6 +206,85 @@ function createDatabase({ mysql, logger } = {}) {
         return slots.find((s) => s.slotIndex === idx) || null;
     }
 
+    async function getInventoryLayout(characterId) {
+        const cid = Number(characterId);
+        if (!Number.isSafeInteger(cid) || cid <= 0) return null;
+        await ensureReady();
+        if (!mysql || typeof mysql.query !== 'function') {
+            const mem = memoryInventoryLayouts.get(cid);
+            return mem ? { ...mem, placements: { ...mem.placements }, safePins: [...mem.safePins] } : {
+                characterId: cid,
+                bonusRows: 0,
+                bonusWeightKg: 0,
+                placements: {},
+                safePins: [],
+            };
+        }
+        const rows = await mysql.query(
+            'SELECT character_id, bonus_rows, bonus_weight_kg, placements_json, safe_pins_json FROM viccs_inventory_layouts WHERE character_id = ? LIMIT 1',
+            [cid],
+        );
+        const row = Array.isArray(rows) && rows.length ? rows[0] : null;
+        if (!row) {
+            return {
+                characterId: cid,
+                bonusRows: 0,
+                bonusWeightKg: 0,
+                placements: {},
+                safePins: [],
+            };
+        }
+        let placements = {};
+        let safePins = [];
+        try { placements = JSON.parse(String(row.placements_json || '{}')) || {}; } catch (_) { placements = {}; }
+        try { safePins = JSON.parse(String(row.safe_pins_json || '[]')) || []; } catch (_) { safePins = []; }
+        return {
+            characterId: cid,
+            bonusRows: Math.max(0, Math.trunc(Number(row.bonus_rows) || 0)),
+            bonusWeightKg: Math.max(0, Number(row.bonus_weight_kg) || 0),
+            placements: typeof placements === 'object' && placements ? placements : {},
+            safePins: Array.isArray(safePins) ? safePins.slice(0, 4) : [],
+        };
+    }
+
+    async function saveInventoryLayout(characterId, patch = {}) {
+        const cid = Number(characterId);
+        if (!Number.isSafeInteger(cid) || cid <= 0) return null;
+        await ensureReady();
+        const existing = await getInventoryLayout(cid);
+        const next = {
+            characterId: cid,
+            bonusRows: patch.bonusRows !== undefined ? Math.max(0, Math.trunc(Number(patch.bonusRows) || 0)) : existing.bonusRows,
+            bonusWeightKg: patch.bonusWeightKg !== undefined ? Math.max(0, Number(patch.bonusWeightKg) || 0) : existing.bonusWeightKg,
+            placements: patch.placements !== undefined && patch.placements && typeof patch.placements === 'object'
+                ? patch.placements
+                : existing.placements,
+            safePins: Array.isArray(patch.safePins) ? patch.safePins.slice(0, 4) : existing.safePins,
+        };
+        if (!mysql || typeof mysql.query !== 'function') {
+            memoryInventoryLayouts.set(cid, next);
+            return { ...next, placements: { ...next.placements }, safePins: [...next.safePins] };
+        }
+        await mysql.query(
+            `INSERT INTO viccs_inventory_layouts (character_id, bonus_rows, bonus_weight_kg, placements_json, safe_pins_json)
+             VALUES (?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+                bonus_rows = VALUES(bonus_rows),
+                bonus_weight_kg = VALUES(bonus_weight_kg),
+                placements_json = VALUES(placements_json),
+                safe_pins_json = VALUES(safe_pins_json),
+                updated_at = CURRENT_TIMESTAMP`,
+            [
+                cid,
+                next.bonusRows,
+                next.bonusWeightKg,
+                JSON.stringify(next.placements || {}),
+                JSON.stringify(next.safePins || []),
+            ],
+        );
+        return next;
+    }
+
     return Object.freeze({
         init,
         listLayouts,
@@ -198,6 +292,8 @@ function createDatabase({ mysql, logger } = {}) {
         saveLayoutSlot,
         activateLayoutSlot,
         renameLayoutSlot,
+        getInventoryLayout,
+        saveInventoryLayout,
     });
 }
 

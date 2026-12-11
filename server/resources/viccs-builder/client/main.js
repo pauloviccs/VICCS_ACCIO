@@ -1082,6 +1082,7 @@ function closeStudio(opts = {}) {
     try { Web.hideView?.(studioView); } catch (_) { }
     try { Web.hideView?.(overlayView); } catch (_) { }
     releaseControls();
+    try { Events.emit('viccs:ui:overlayClosed', JSON.stringify({ source: 'viccs-builder:panel' })); } catch (_) { }
     try { Events.emitServer('viccs:builder:studio:close', '{}'); } catch (_) { }
 }
 
@@ -1326,6 +1327,31 @@ function handleOverlayDragEnd() {
     }
 }
 
+function collectSnapshotAudioCues(snapshot) {
+    const cues = [];
+    if (!snapshot || typeof snapshot !== 'object') return cues;
+    for (const s of (snapshot.catalogs?.sfx || [])) {
+        if (s?.id) cues.push(s.id);
+    }
+    for (const n of (snapshot.npcs || [])) {
+        if (n?.audio?.onOpenCue) cues.push(n.audio.onOpenCue);
+        if (n?.audio?.onCloseCue) cues.push(n.audio.onCloseCue);
+        if (n?.audio?.onTradeCue) cues.push(n.audio.onTradeCue);
+    }
+    for (const s of (snapshot.shops || [])) {
+        if (s?.openCue) cues.push(s.openCue);
+        if (s?.buyCue) cues.push(s.buyCue);
+        if (s?.sellCue) cues.push(s.sellCue);
+        if (s?.errorCue) cues.push(s.errorCue);
+    }
+    for (const d of (snapshot.dialogues || [])) {
+        for (const node of Object.values(d?.nodes || {})) {
+            if (node?.audioCue) cues.push(node.audioCue);
+        }
+    }
+    return cues;
+}
+
 // Eventos vindos do Servidor
 Events.on('viccs:builder:studio:open', (raw) => {
     ensureViews();
@@ -1333,6 +1359,7 @@ Events.on('viccs:builder:studio:open', (raw) => {
     flySpeed = Number(currentSnapshot?.config?.flyMode?.speed) || 3800;
     studioOpen = true;
     startRenderLoop();
+    shopCtrl?.preloadSfxBanks?.(collectSnapshotAudioCues(currentSnapshot));
     emitView(studioView, 'viccs:builder:studio:data', currentSnapshot);
     emitView(studioView, 'viccs:builder:theme', { theme: pendingTheme });
     emitView(overlayView, 'viccs:builder:theme', { theme: pendingTheme });
@@ -1341,6 +1368,7 @@ Events.on('viccs:builder:studio:open', (raw) => {
 
 Events.on('viccs:builder:studio:snapshot', (raw) => {
     currentSnapshot = safeParse(raw);
+    shopCtrl?.preloadSfxBanks?.(collectSnapshotAudioCues(currentSnapshot));
     if (!dragSession) {
         if (selectedProp && Array.isArray(currentSnapshot.props)) {
             const refreshed = currentSnapshot.props.find((p) => p.propId === selectedProp.propId);
@@ -1692,6 +1720,24 @@ function registerShortcuts() {
 
 registerShortcuts();
 
+const CURATED_DEFAULT_CUES = [
+    'UI_Notification_General',
+    'UI_Menu_Open',
+    'UI_Menu_Select',
+    'UI_Menu_Close',
+    'UI_OwlMail_Envelope_Open',
+    'UI_Location_Discover_Safe',
+    'UI_Location_Discover_Danger',
+    'UI_Region_Discover_Dark',
+    'UI_Vendor_Not_Enough_Money',
+    'fgb_magic_item_pickup_Play',
+    'COM_38_Chest_Appearing_Stinger',
+];
+
+setTimeout(() => {
+    shopCtrl?.preloadSfxBanks?.(CURATED_DEFAULT_CUES);
+}, 1400);
+
 Events.on('worldReady', () => {
     closeStudio({ immediate: true });
     setFlyLocallyHidden(false);
@@ -1699,6 +1745,7 @@ Events.on('worldReady', () => {
     try { LocalPlayer?.setCollision?.(true); } catch (_) { }
     dialogueCtrl?.close?.(false);
     shopCtrl?.close?.(false);
+    shopCtrl?.preloadSfxBanks?.(CURATED_DEFAULT_CUES);
     registerShortcuts();
 });
 

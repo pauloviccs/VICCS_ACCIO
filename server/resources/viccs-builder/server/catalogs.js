@@ -47,6 +47,7 @@ const FALLBACK_ITEMS = [
     { id: 'spring_water_flask', label: 'Cantil de Água Pura', category: 'Consumables', kind: 'item', icon: 'fw://resources/viccs-ui/ui/assets/hl/items/spring-water-flask.png', referenceValue: 8, maxStack: 10, custom: true },
     { id: 'diagon_cauldron', label: 'Caldeirão de Estanho (Tam. 2)', category: 'Equipment', kind: 'item', icon: 'fw://resources/viccs-ui/ui/assets/hl/items/pewter-cauldron.png', referenceValue: 45, maxStack: 5, custom: true },
     { id: 'diagon_spellbook_y1', label: 'Livro Padrão de Feitiços (1º Ano)', category: 'Books', kind: 'item', icon: 'fw://resources/viccs-ui/ui/assets/hl/items/spellbook-y1.png', referenceValue: 25, maxStack: 5, custom: true },
+    { id: 'magic_bag_expander', label: 'Expansor de Mochila Mágica', category: 'Equipment', kind: 'item', icon: 'fw://resources/viccs-ui/ui/assets/hl/items/magic-bag-expander.png', referenceValue: 180, maxStack: 5, custom: true },
 ];
 
 function resolveItemIcon(raw) {
@@ -60,6 +61,7 @@ function resolveItemIcon(raw) {
     if (id.includes('cauldron')) return 'fw://resources/viccs-ui/ui/assets/hl/items/pewter-cauldron.png';
     if (id.includes('wand')) return 'fw://resources/viccs-ui/ui/assets/hl/items/apprentice-wand.png';
     if (id.includes('robe') || id.includes('cloak') || id.includes('outfit')) return 'fw://resources/viccs-ui/ui/assets/hl/items/school-robe.png';
+    if (id.includes('expander') || id.includes('mochila') || id.includes('bag')) return 'fw://resources/viccs-ui/ui/assets/hl/items/magic-bag-expander.png';
     if (id.includes('book') || id.includes('tome')) return 'fw://resources/viccs-ui/ui/assets/hl/items/spellbook-y1.png';
     return 'fw://resources/viccs-ui/ui/assets/hl/items/item-generic.png';
 }
@@ -70,6 +72,7 @@ function createCatalogService({
     getCoreApi,
     getViccsCore,
     getShopsApi,
+    getAudioApi = null,
 }) {
     function buildAllItems() {
         const inv = getInventoryApi?.();
@@ -303,6 +306,32 @@ function createCatalogService({
         return ids;
     }
 
+    function getSfxCatalog() {
+        const out = CURATED_SFX_CUES.map((c) => ({ ...c }));
+        const seen = new Set(out.map((c) => String(c.id).toLowerCase()));
+        try {
+            const audioApi = getAudioApi?.();
+            const entries = typeof audioApi?.catalog?.list === 'function' ? audioApi.catalog.list() : [];
+            if (Array.isArray(entries)) {
+                for (const entry of entries) {
+                    const rawEvent = typeof entry === 'string'
+                        ? entry
+                        : String(entry?.event || entry?.name || entry?.alias || '').trim();
+                    const alias = typeof entry === 'object' ? String(entry?.alias || entry?.key || '').trim() : '';
+                    const id = rawEvent || alias;
+                    if (!id || seen.has(id.toLowerCase())) continue;
+                    seen.add(id.toLowerCase());
+                    out.push({
+                        id,
+                        label: alias && rawEvent && alias !== rawEvent ? `${alias} → ${rawEvent}` : id,
+                        category: 'Atalhos do Servidor (hmp-audio)',
+                    });
+                }
+            }
+        } catch (_) { }
+        return out;
+    }
+
     function buildStudioCatalogs({ dialogues = [], shops = [] } = {}) {
         const initialQuery = queryItems({ limit: 220, offset: 0 });
         const refIds = collectReferencedItemIds(dialogues, shops);
@@ -325,7 +354,7 @@ function createCatalogService({
             eras: getErasCatalog(),
             flags: getFlagsCatalog(dialogues),
             houses: HOUSE_OPTIONS,
-            sfx: CURATED_SFX_CUES,
+            sfx: getSfxCatalog(),
             vfx: CURATED_VFX_ASSETS,
             npcRoles: NPC_ROLES,
             interactionModes: NPC_INTERACTION_MODES,

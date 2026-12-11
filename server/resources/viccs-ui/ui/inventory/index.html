@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>VICCS Accio — Inventário &amp; Equipamento</title>
+    <title>VICCS Accio — Mochila Espacial &amp; Equipamento</title>
     <link rel="stylesheet" href="../tokens.css" />
     <link rel="stylesheet" href="./styles.css" />
 </head>
@@ -13,15 +13,15 @@
             <header class="inv-header frame" data-frame>
                 <div class="inv-brand">
                     <img id="inv-crest" class="inv-crest" src="fw://resources/viccs-ui/ui/assets/emblemas/gryffindor.png" alt="Brasão" />
-                    <div>
-                        <div class="eyebrow">BAÚ ARCANO • HMP.INVENTORY.UI/V1</div>
-                        <h1 class="title inv-title" id="inv-title">Inventário</h1>
+                    <div class="inv-char-meta">
+                        <div class="eyebrow">MOCHILA ARCANUM • <span id="inv-house-label">HOGWARTS</span></div>
+                        <h1 class="title inv-title" id="inv-title">Bruxo(a)</h1>
                     </div>
                 </div>
 
                 <div class="mode-tabs" role="tablist" aria-label="Modos de Visualização">
                     <button type="button" id="mode-inventory" class="mode-tab is-active" role="tab" aria-selected="true">
-                        I • Mochila &amp; Seguro
+                        I • Mochila Tática
                     </button>
                     <button type="button" id="mode-equipment" class="mode-tab" role="tab" aria-selected="false">
                         II • Equipamento 3D
@@ -29,21 +29,32 @@
                 </div>
 
                 <div class="header-metrics">
-                    <span class="viccs-badge" id="inv-slots-badge">0 / 0 espaços</span>
-                    <span class="viccs-badge" id="inv-weight-badge">0.0 kg</span>
-                    <button type="button" id="inv-refresh" class="viccs-icon-btn" title="Atualizar (↻)" aria-label="Atualizar">↻</button>
+                    <span class="viccs-badge" id="inv-slots-badge" title="Células ocupadas na grade">0 / 50 cél.</span>
+                    <span class="viccs-badge" id="inv-weight-badge" title="Peso usado / limite da mochila">0.0 / 35.0 kg</span>
+                    <button type="button" id="inv-organize" class="btn-secondary btn-close-sm" title="Organizar automaticamente (Auto-Pack)">✦ Organizar</button>
+                    <button type="button" id="inv-refresh" class="viccs-icon-btn" title="Sincronizar Inventário" aria-label="Atualizar">↻</button>
                     <button type="button" id="inv-close" class="btn-secondary btn-close-sm">Esc</button>
                 </div>
             </header>
 
-            <!-- MODO I: TARKOV GRID + SEGURO + INSPEÇÃO 2.5D -->
+            <!-- MODO I: TARKOV / DAYZ SPATIAL GRID + PESO + SEGURO + INSPEÇÃO 2.5D -->
             <section id="view-inventory" class="inv-workspace">
                 <aside class="inv-filters frame" data-frame>
-                    <div class="panel-label">FILTRO &amp; BUSCA</div>
-                    <input id="inv-search" class="viccs-field" type="search" placeholder="Buscar item..." aria-label="Buscar item" />
+                    <div class="panel-label">CATEGORIAS &amp; CARGA</div>
+                    <input id="inv-search" class="viccs-field" type="search" placeholder="Filtrar item na grade..." aria-label="Buscar item" />
                     <div id="inv-cat-list" class="cat-list"></div>
+
                     <div class="cap-box">
-                        <div class="cap-row"><span>Capacidade</span><strong id="inv-cap-text">0/0</strong></div>
+                        <div class="cap-row"><span>Peso Usado / Livre</span><strong id="inv-weight-detail">0.0 / 35.0 kg</strong></div>
+                        <div class="cap-track"><div id="inv-weight-bar" class="cap-fill"></div></div>
+                        <div class="cap-sub-row">
+                            <span id="inv-weight-free">35.0 kg livres</span>
+                            <span id="inv-expansion-tag">Mochila Base</span>
+                        </div>
+                    </div>
+
+                    <div class="cap-box">
+                        <div class="cap-row"><span>Grade Espacial</span><strong id="inv-cap-text">0/50</strong></div>
                         <div class="cap-track"><div id="inv-cap-bar" class="cap-fill"></div></div>
                     </div>
                 </aside>
@@ -53,17 +64,21 @@
                         <div class="safe-section">
                             <div class="zone-header">
                                 <span class="panel-label">COMPARTIMENTO SEGURO (ACESSO RÁPIDO)</span>
-                                <span class="zone-hint">Fixe até 4 itens prioritários</span>
+                                <span class="zone-hint">Fixe até 4 itens essenciais • Duplo clique para usar</span>
                             </div>
                             <div id="inv-safe-grid" class="safe-grid"></div>
                         </div>
 
                         <div class="bag-section">
                             <div class="zone-header">
-                                <span class="panel-label">MOCHILA EM GRADE TÁTICA</span>
-                                <span id="inv-count-label" class="zone-hint">0 itens exibidos</span>
+                                <span class="panel-label">MOCHILA EM GRADE ESPACIAL (<span id="inv-grid-dims">10×5</span>)</span>
+                                <span id="inv-count-label" class="zone-hint">Arraste para mover • R para rotacionar</span>
                             </div>
-                            <div id="inv-tarkov-grid" class="tarkov-grid"></div>
+                            <div id="inv-grid-stage" class="tarkov-stage">
+                                <div id="inv-tarkov-cells" class="tarkov-bg-cells"></div>
+                                <div id="inv-ghost-box" class="tarkov-ghost hidden"></div>
+                                <div id="inv-tarkov-items" class="tarkov-items-layer"></div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -71,10 +86,18 @@
                 <aside class="inv-inspect frame" data-frame id="inv-inspect-pane">
                     <div id="inv-inspect-empty" class="inspect-empty">
                         <div class="panel-label">INSPEÇÃO DE ITEM</div>
-                        <p>Selecione qualquer espaço ocupado na grade ou no compartimento Seguro para examinar propriedades e usar.</p>
+                        <p>Clique ou arraste qualquer item na grade tática para ver peso, dimensões, categoria e ações rápidas.</p>
+                        <div class="inspect-tips">
+                            <span>• Arraste para reposicionar</span>
+                            <span>• Pressione <strong>R</strong> para rotacionar (ex: Vassouras / Varinhas / Vestes)</span>
+                            <span>• Use <strong>Expansor de Mochila Mágica</strong> para liberar +10 células</span>
+                        </div>
                     </div>
                     <div id="inv-inspect-card" class="inspect-card hidden">
-                        <div class="panel-label" id="ins-source">ITEM</div>
+                        <div class="ins-top-badges">
+                            <span class="panel-label" id="ins-source">ITEM</span>
+                            <span class="viccs-badge" id="ins-size-badge">1×1</span>
+                        </div>
                         <div id="ins-stage-25d" class="stage-25d">
                             <img id="ins-hero-img" class="hero-img" src="fw://resources/viccs-ui/ui/assets/hl/items/item-generic.png" alt="" />
                             <div class="stage-25d-sheen"></div>
@@ -83,14 +106,17 @@
                         <p id="ins-desc" class="ins-desc"></p>
                         <div id="ins-meta-grid" class="ins-meta-grid"></div>
                         <div class="ins-actions">
-                            <button type="button" id="ins-btn-safe" class="btn-secondary btn-full">Fixar no Seguro</button>
-                            <button type="button" id="ins-btn-use" class="btn-primary btn-full hidden">Usar / Equipar</button>
+                            <div class="ins-actions-row">
+                                <button type="button" id="ins-btn-rotate" class="btn-secondary">↻ Girar (R)</button>
+                                <button type="button" id="ins-btn-safe" class="btn-secondary">Seguro</button>
+                            </div>
+                            <button type="button" id="ins-btn-use" class="btn-primary btn-full hidden">Usar / Consumir</button>
                         </div>
                     </div>
                 </aside>
             </section>
 
-            <!-- MODO II: EQUIPAMENTO 3D AO VIVO + 8 SLOTS + ESTILOS DE VARINHA -->
+            <!-- MODO II: EQUIPAMENTO 3D AO VIVO + SLOTS + ESTILOS DE VARINHA -->
             <section id="view-equipment" class="eq-workspace hidden">
                 <aside class="eq-wardrobe frame" data-frame>
                     <div class="panel-label">ARMÁRIO &amp; VARINHAS</div>
@@ -111,9 +137,10 @@
 
             <footer class="inv-footer frame">
                 <div class="controls-legend">
+                    <span><strong>Arrastar</strong> mover na grade</span>
+                    <span><strong>R</strong> girar item</span>
                     <span><strong>Q / E</strong> alternar aba</span>
-                    <span><strong>A / D</strong> girar bruxo (Equipamento)</span>
-                    <span><strong>Esc</strong> voltar ao mundo</span>
+                    <span><strong>I / Esc</strong> voltar ao mundo</span>
                 </div>
                 <div id="inv-status-msg" class="inv-status-msg hidden"></div>
             </footer>
@@ -122,7 +149,7 @@
 
     <script src="../ornaments.js"></script>
     <script src="../avatar-hole.js"></script>
+    <script src="./grid-engine.js"></script>
     <script src="./app.js"></script>
 </body>
 </html>
-

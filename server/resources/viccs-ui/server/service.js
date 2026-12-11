@@ -6,7 +6,14 @@
 'use strict';
 
 const VALID_HOUSES = new Set(['gryffindor', 'slytherin', 'ravenclaw', 'hufflepuff']);
-const SUSTAIN_LOOP_BLACKLIST = new Set(['accio', 'accio_cast']);
+const SUSTAIN_LOOP_BLACKLIST = new Set([
+    'accio',
+    'accio_cast',
+    'cauldron',
+    'brewdone',
+    'nurturing_brewing_cauldronspawn_play',
+    'nurturing_brewing_completebrewing_play',
+]);
 
 function resolveHouseTheme(house, fallback = 'gryffindor') {
     const normalized = String(house || '').trim().toLowerCase();

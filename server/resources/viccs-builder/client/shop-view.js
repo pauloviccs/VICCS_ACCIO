@@ -135,16 +135,187 @@
             activeFxHandles.clear();
         }
 
+        const LOOP_RISK_CUES = new Set([
+            'nurturing_brewing_completebrewing_play',
+            'nurturing_brewing_cauldronspawn_play',
+            'brewdone',
+            'cauldron',
+        ]);
+        const preloadedBanks = new Set();
+        let activeSoundHandle = 0;
+        let cachedAudioApi;
+
+        function getAudioApi() {
+            if (cachedAudioApi !== undefined) return cachedAudioApi;
+            try {
+                cachedAudioApi = (typeof Imports !== 'undefined' && typeof Imports.get === 'function') ? (Imports.get('hmp-audio') || null) : null;
+            } catch (_) {
+                cachedAudioApi = null;
+            }
+            return cachedAudioApi;
+        }
+
+        function resolveClientAudioCue(rawCue) {
+            const trimmed = String(rawCue || '').trim();
+            if (!trimmed) return '';
+            const lower = trimmed.toLowerCase();
+            if (LOOP_RISK_CUES.has(lower)) {
+                return lower === 'cauldron' ? 'COM_38_Chest_Appearing_Stinger' : 'fgb_magic_item_pickup_Play';
+            }
+            let resolved = trimmed;
+            try {
+                const audioApi = getAudioApi();
+                if (typeof audioApi?.catalog?.resolve === 'function') {
+                    resolved = String(audioApi.catalog.resolve(trimmed) || trimmed).trim();
+                }
+            } catch (_) { }
+            if (LOOP_RISK_CUES.has(resolved.toLowerCase())) {
+                return 'fgb_magic_item_pickup_Play';
+            }
+            return resolved;
+        }
+
+        function ensureCueBankLoaded(cue, explicitBank = null) {
+            if (typeof Audio === 'undefined') return null;
+            let bank = explicitBank ? String(explicitBank).trim() : '';
+            if (!bank) {
+                try {
+                    const audioApi = getAudioApi();
+                    if (typeof audioApi?.catalog?.bankFor === 'function') {
+                        bank = String(audioApi.catalog.bankFor(cue) || '').trim();
+                    }
+                } catch (_) { bank = ''; }
+            }
+            if (!bank && typeof Audio.bankFor === 'function') {
+                try { bank = String(Audio.bankFor(cue) || '').trim(); } catch (_) { bank = ''; }
+            }
+            if (!bank) return null;
+            try {
+                const loaded = typeof Audio.isBankLoaded === 'function' ? Boolean(Audio.isBankLoaded(bank)) : false;
+                if (!loaded && typeof Audio.loadBank === 'function') {
+                    preloadedBanks.add(bank);
+                    Audio.loadBank(bank);
+                }
+            } catch (_) { }
+            return bank;
+        }
+
+        function preloadSfxBanks(cues = []) {
+            if (typeof Audio === 'undefined' || !Array.isArray(cues)) return 0;
+            let count = 0;
+            for (const rawCue of cues) {
+                const resolved = resolveClientAudioCue(rawCue);
+                if (!resolved) continue;
+                if (ensureCueBankLoaded(resolved)) count++;
+            }
+            return count;
+        }
+
+        function stopActiveSound() {
+            if (!activeSoundHandle) return;
+            const prev = activeSoundHandle;
+            activeSoundHandle = 0;
+            try {
+                if (typeof Audio !== 'undefined' && typeof Audio.stopSound === 'function') {
+                    Audio.stopSound(prev);
+                }
+            } catch (_) { }
+        }
+
+        function stopSoundAfterDelay(soundHandle, lowerCue, delayMs = 3500) {
+            if (!soundHandle && lowerCue !== 'accio_cast') return;
+            const stopTimer = setTimeout(() => {
+                activeFxTimers.delete(stopTimer);
+                try {
+                    if (soundHandle && typeof Audio !== 'undefined' && typeof Audio.stopSound === 'function') {
+                        Audio.stopSound(soundHandle);
+                    }
+                    if (activeSoundHandle === soundHandle) activeSoundHandle = 0;
+                    if (lowerCue === 'accio_cast' && typeof Audio !== 'undefined' && typeof Audio.playSound === 'function') {
+                        Audio.playSound('accio_release');
+                    }
+                } catch (_) { }
+            }, delayMs);
+            activeFxTimers.add(stopTimer);
+        }
+
+        function attemptNativeAudioPlay(cleanCue, pos, positional, usePositional) {
+            if (usePositional && positional && pos && Number.isFinite(Number(pos.x)) && typeof Audio.playSoundAt === 'function') {
+                try {
+                    const h = Number(Audio.playSoundAt(cleanCue, Number(pos.x), Number(pos.y), Number(pos.z) + 120)) || 0;
+                    if (h > 0) return h;
+                } catch (_) { }
+            }
+            if (typeof Audio.playSound === 'function') {
+                try {
+                    return Number(Audio.playSound(cleanCue)) || 0;
+                } catch (_) {
+                    return 0;
+                }
+            }
+            return 0;
+        }
+
+        function triggerNativeAudioCue(cue, pos, positional, explicitBank = null) {
+            if (!cue) return;
+            const cleanCue = resolveClientAudioCue(cue);
+            if (!cleanCue) return;
+            const lowerCue = cleanCue.toLowerCase();
+            const is2dUiCue = /^(?:ui_|fgb_|dueling_|com_)/i.test(cleanCue);
+
+            if (is2dUiCue || !positional) {
+                try {
+                    const audioApi = getAudioApi();
+                    if (typeof audioApi?.sounds?.play === 'function') {
+                        const hmpHandle = audioApi.sounds.play({ resource: RESOURCE_NAME, id: 'shop-fx' }, cleanCue, { duration: 3.2 });
+                        if (hmpHandle) return;
+                    }
+                } catch (_) { }
+            }
+
+            if (typeof Audio === 'undefined') return;
+            ensureCueBankLoaded(cleanCue, explicitBank);
+            if (!is2dUiCue) {
+                stopActiveSound();
+            }
+
+            let soundHandle = attemptNativeAudioPlay(cleanCue, pos, positional, !is2dUiCue);
+            if (!soundHandle && !is2dUiCue && positional) {
+                soundHandle = attemptNativeAudioPlay(cleanCue, pos, false, false);
+            }
+            if (soundHandle > 0) {
+                if (!is2dUiCue) activeSoundHandle = soundHandle;
+                stopSoundAfterDelay(soundHandle, lowerCue, 3500);
+                return;
+            }
+
+            // Se o soundbank ainda estiver carregando em disco/RAM após a primeira chamada, agenda retentativas em 420ms e 950ms
+            [420, 950].forEach((delayMs, idx) => {
+                const retryTimer = setTimeout(() => {
+                    activeFxTimers.delete(retryTimer);
+                    let retryHandle = attemptNativeAudioPlay(cleanCue, pos, positional, !is2dUiCue && idx === 0);
+                    if (!retryHandle && !is2dUiCue) {
+                        retryHandle = attemptNativeAudioPlay(cleanCue, pos, false, false);
+                    }
+                    if (retryHandle > 0) {
+                        if (!is2dUiCue) activeSoundHandle = retryHandle;
+                        stopSoundAfterDelay(retryHandle, lowerCue, 3500);
+                    }
+                }, delayMs);
+                activeFxTimers.add(retryTimer);
+            });
+        }
+
         function playWorldEffects(fxPayload = {}) {
             if (!fxPayload || typeof fxPayload !== 'object') return;
             const cue = String(fxPayload.cue || '').trim();
-            if (cue && typeof Audio !== 'undefined' && typeof Audio.playSound === 'function') {
-                try { Audio.playSound(cue); } catch (_) { }
+            const pos = fxPayload.position || (typeof LocalPlayer?.getPosition === 'function' ? LocalPlayer.getPosition() : null);
+            if (cue && fxPayload.audioPlayedByServer !== true) {
+                triggerNativeAudioCue(cue, pos, Boolean(fxPayload.positional), fxPayload.bank || null);
             }
 
             const vfxPath = String(fxPayload.vfx || '').trim();
             if (vfxPath && typeof Fx !== 'undefined' && typeof Fx.spawn === 'function') {
-                const pos = fxPayload.position || (typeof LocalPlayer?.getPosition === 'function' ? LocalPlayer.getPosition() : null);
                 if (pos && Number.isFinite(Number(pos.x))) {
                     try {
                         const spawnPos = {
@@ -209,6 +380,7 @@
                 try { Web.hideView?.(viewId); } catch (_) { }
             }
             releaseControls();
+            try { Events.emit?.('viccs:ui:overlayClosed', JSON.stringify({ source: 'viccs-builder:shop' })); } catch (_) { }
             if (wasOpen && notifyServer && events?.emitServer) {
                 try { events.emitServer('viccs:builder:shop:close', '{}'); } catch (_) { }
             }
@@ -216,6 +388,7 @@
 
         function destroy() {
             close(false);
+            stopActiveSound();
             cleanupAllFx();
             if (viewId >= 0 && typeof Web?.destroyView === 'function') {
                 try { Web.destroyView(viewId); } catch (_) { }
@@ -225,11 +398,30 @@
             viewReady = false;
         }
 
+        try {
+            setTimeout(() => {
+                preloadSfxBanks([
+                    'UI_Notification_General',
+                    'UI_Menu_Open',
+                    'UI_Menu_Select',
+                    'UI_Menu_Close',
+                    'UI_OwlMail_Envelope_Open',
+                    'fgb_magic_item_pickup_Play',
+                    'COM_38_Chest_Appearing_Stinger',
+                    'UI_Location_Discover_Safe',
+                    'UI_Location_Discover_Danger',
+                    'UI_Vendor_Not_Enough_Money',
+                    'Dueling_Round_Start_Play',
+                ]);
+            }, 1500);
+        } catch (_) { }
+
         return {
             showShop,
             updateShop,
             showError,
             playWorldEffects,
+            preloadSfxBanks,
             close,
             destroy,
             isOpen: () => isOpen,

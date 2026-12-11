@@ -128,6 +128,7 @@
                 try { Web.hideView?.(viewId); } catch (_) { }
             }
             releaseControls();
+            try { Events.emit?.('viccs:ui:overlayClosed', JSON.stringify({ source: 'viccs-builder:dialogue' })); } catch (_) { }
             if (wasOpen && notifyServer && events?.emitServer) {
                 try { events.emitServer('viccs:builder:dialogue:close', '{}'); } catch (_) { }
             }

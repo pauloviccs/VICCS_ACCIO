@@ -21,7 +21,7 @@
         "fallbackFreqHz": 587.33
       },
       "success": {
-        "wwise": "Nurturing_Brewing_CompleteBrewing_Play",
+        "wwise": "fgb_magic_item_pickup_Play",
         "cooldownMs": 350,
         "fallbackFreqHz": 783.99
       },

@@ -1,0 +1,328 @@
+{
+  "$schema": "viccs-config",
+  "$resource": "viccs-inventory",
+  "$version": "1.0.0",
+  "$description": "Configuração balanceável do inventário espacial Tarkov/DayZ: dimensões WxH, pesos em kg, categorias, animações VFX/SFX de consumo e Expansor de Mochila Mágica.",
+  "grid": {
+    "cols": 10,
+    "baseRows": 5,
+    "maxRows": 10,
+    "expanderRowStep": 1,
+    "safeCols": 4,
+    "safeRows": 1
+  },
+  "weight": {
+    "baseMaxKg": 35.0,
+    "expanderBonusKg": 10.0,
+    "maxCapKg": 85.0,
+    "nativeDefaultWeightKg": 0.4
+  },
+  "expanderItem": {
+    "name": "magic_bag_expander",
+    "label": "Expansor de Mochila Mágica",
+    "description": "Bolsa encantada com o Feitiço de Extensão Indetectável. Ao usar no inventário, expande permanentemente +1 linha (10 espaços) e +10 kg na capacidade da mochila.",
+    "icon": "fw://resources/viccs-ui/ui/assets/hl/items/magic-bag-expander.png",
+    "category": "Equipamentos",
+    "weightKg": 0.45,
+    "maxStack": 5,
+    "referenceValue": 180,
+    "rowBonus": 1,
+    "weightBonusKg": 10.0,
+    "useVfx": "/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE",
+    "useSfx": "COM_38_Chest_Appearing_Stinger"
+  },
+  "categories": [
+    "Todos",
+    "Consumíveis",
+    "Poções",
+    "Equipamentos",
+    "Feitiços & Livros",
+    "Missão & Cartas",
+    "Ingredientes & Outros"
+  ],
+  "categoryAliases": {
+    "alimentos": "Consumíveis",
+    "bebidas": "Consumíveis",
+    "comida": "Consumíveis",
+    "consumables": "Consumíveis",
+    "consumiveis": "Consumíveis",
+    "consumível": "Consumíveis",
+    "food": "Consumíveis",
+    "drink": "Consumíveis",
+    "potions": "Poções",
+    "pocoes": "Poções",
+    "poção": "Poções",
+    "gear": "Equipamentos",
+    "equipment": "Equipamentos",
+    "equipamento": "Equipamentos",
+    "equipamentos": "Equipamentos",
+    "wand": "Equipamentos",
+    "tool": "Equipamentos",
+    "mount": "Equipamentos",
+    "books": "Feitiços & Livros",
+    "livros": "Feitiços & Livros",
+    "spells": "Feitiços & Livros",
+    "feitiços": "Feitiços & Livros",
+    "quest": "Missão & Cartas",
+    "correspondência": "Missão & Cartas",
+    "correspondencia": "Missão & Cartas",
+    "evidências": "Missão & Cartas",
+    "evidencias": "Missão & Cartas",
+    "resource": "Ingredientes & Outros",
+    "resources": "Ingredientes & Outros",
+    "ingredient": "Ingredientes & Outros",
+    "ingredients": "Ingredientes & Outros",
+    "miscellaneous": "Ingredientes & Outros",
+    "diversos": "Ingredientes & Outros"
+  },
+  "consumeDefaults": {
+    "consumableSfx": "fgb_magic_item_pickup_Play",
+    "potionSfx": "UI_Location_Discover_Safe",
+    "expanderSfx": "COM_38_Chest_Appearing_Stinger",
+    "consumableVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies",
+    "expanderVfx": "/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE"
+  },
+  "items": {
+    "cauldron_cake": {
+      "w": 1,
+      "h": 1,
+      "weightKg": 0.25,
+      "rotatable": false,
+      "category": "Consumíveis",
+      "rarity": "common",
+      "useSfx": "fgb_magic_item_pickup_Play",
+      "useVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies"
+    },
+    "chocolate_frog": {
+      "w": 1,
+      "h": 1,
+      "weightKg": 0.15,
+      "rotatable": false,
+      "category": "Consumíveis",
+      "rarity": "uncommon",
+      "useSfx": "fgb_magic_item_pickup_Play",
+      "useVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies"
+    },
+    "cornish_pasty": {
+      "w": 2,
+      "h": 1,
+      "weightKg": 0.35,
+      "rotatable": true,
+      "category": "Consumíveis",
+      "rarity": "common",
+      "useSfx": "fgb_magic_item_pickup_Play",
+      "useVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies"
+    },
+    "pumpkin_juice": {
+      "w": 1,
+      "h": 1,
+      "weightKg": 0.3,
+      "rotatable": false,
+      "category": "Consumíveis",
+      "rarity": "common",
+      "useSfx": "UI_Location_Discover_Safe",
+      "useVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies"
+    },
+    "butterbeer": {
+      "w": 1,
+      "h": 2,
+      "weightKg": 0.4,
+      "rotatable": true,
+      "category": "Consumíveis",
+      "rarity": "uncommon",
+      "useSfx": "UI_Location_Discover_Safe",
+      "useVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies"
+    },
+    "spring_water_flask": {
+      "w": 1,
+      "h": 1,
+      "weightKg": 0.3,
+      "rotatable": false,
+      "category": "Consumíveis",
+      "rarity": "common",
+      "useSfx": "UI_Location_Discover_Safe",
+      "useVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies"
+    },
+    "wiggenweld_potion": {
+      "w": 1,
+      "h": 1,
+      "weightKg": 0.25,
+      "rotatable": false,
+      "category": "Poções",
+      "rarity": "uncommon",
+      "useSfx": "UI_Location_Discover_Safe",
+      "useVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies"
+    },
+    "leech_juice": {
+      "w": 1,
+      "h": 2,
+      "weightKg": 0.3,
+      "rotatable": true,
+      "category": "Poções",
+      "rarity": "common"
+    },
+    "horklump_juice": {
+      "w": 1,
+      "h": 2,
+      "weightKg": 0.3,
+      "rotatable": true,
+      "category": "Poções",
+      "rarity": "common"
+    },
+    "felix_felicis": {
+      "w": 1,
+      "h": 1,
+      "weightKg": 0.2,
+      "rotatable": false,
+      "category": "Poções",
+      "rarity": "arcane"
+    },
+    "sealed_letter": {
+      "w": 2,
+      "h": 1,
+      "weightKg": 0.05,
+      "rotatable": true,
+      "category": "Missão & Cartas",
+      "rarity": "rare"
+    },
+    "instructions_letter": {
+      "w": 2,
+      "h": 1,
+      "weightKg": 0.05,
+      "rotatable": true,
+      "category": "Missão & Cartas",
+      "rarity": "rare"
+    },
+    "evidence_bag": {
+      "w": 2,
+      "h": 2,
+      "weightKg": 0.35,
+      "rotatable": false,
+      "category": "Missão & Cartas",
+      "rarity": "rare"
+    },
+    "portkey_hogsmeade": {
+      "w": 2,
+      "h": 1,
+      "weightKg": 0.5,
+      "rotatable": true,
+      "category": "Missão & Cartas",
+      "rarity": "arcane"
+    },
+    "diagon_pewter_cauldron": {
+      "w": 2,
+      "h": 2,
+      "weightKg": 2.4,
+      "rotatable": false,
+      "category": "Equipamentos",
+      "rarity": "uncommon"
+    },
+    "diagon_cauldron": {
+      "w": 2,
+      "h": 2,
+      "weightKg": 2.4,
+      "rotatable": false,
+      "category": "Equipamentos",
+      "rarity": "uncommon"
+    },
+    "diagon_spellbook_y1": {
+      "w": 2,
+      "h": 2,
+      "weightKg": 1.1,
+      "rotatable": true,
+      "category": "Feitiços & Livros",
+      "rarity": "uncommon"
+    },
+    "diagon_apprentice_wand": {
+      "w": 3,
+      "h": 1,
+      "weightKg": 0.35,
+      "rotatable": true,
+      "category": "Equipamentos",
+      "rarity": "rare"
+    },
+    "diagon_school_robes": {
+      "w": 2,
+      "h": 3,
+      "weightKg": 1.8,
+      "rotatable": true,
+      "category": "Equipamentos",
+      "rarity": "uncommon"
+    },
+    "magic_bag_expander": {
+      "w": 2,
+      "h": 2,
+      "weightKg": 0.45,
+      "rotatable": false,
+      "category": "Equipamentos",
+      "rarity": "arcane",
+      "useSfx": "COM_38_Chest_Appearing_Stinger",
+      "useVfx": "/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE"
+    },
+    "moontrimmer": {
+      "w": 4,
+      "h": 1,
+      "weightKg": 3.1,
+      "rotatable": true,
+      "category": "Equipamentos",
+      "rarity": "rare"
+    },
+    "broom_*": {
+      "w": 4,
+      "h": 1,
+      "weightKg": 3.2,
+      "rotatable": true,
+      "category": "Equipamentos",
+      "rarity": "rare"
+    },
+    "mount_broom*": {
+      "w": 4,
+      "h": 1,
+      "weightKg": 3.2,
+      "rotatable": true,
+      "category": "Equipamentos",
+      "rarity": "rare"
+    },
+    "gear_outfit*": {
+      "w": 2,
+      "h": 3,
+      "weightKg": 1.6,
+      "rotatable": true,
+      "category": "Equipamentos",
+      "rarity": "uncommon"
+    },
+    "gear_back*": {
+      "w": 2,
+      "h": 2,
+      "weightKg": 0.9,
+      "rotatable": false,
+      "category": "Equipamentos",
+      "rarity": "uncommon"
+    },
+    "gear_head*": {
+      "w": 2,
+      "h": 2,
+      "weightKg": 0.6,
+      "rotatable": false,
+      "category": "Equipamentos",
+      "rarity": "common"
+    },
+    "gear_hand*": {
+      "w": 1,
+      "h": 2,
+      "weightKg": 0.35,
+      "rotatable": true,
+      "category": "Equipamentos",
+      "rarity": "common"
+    },
+    "potion_*": {
+      "w": 1,
+      "h": 1,
+      "weightKg": 0.25,
+      "rotatable": false,
+      "category": "Poções",
+      "rarity": "uncommon"
+    }
+  }
+}
+

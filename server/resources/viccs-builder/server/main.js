@@ -62,6 +62,13 @@ const spatialIndex = new BuilderSpatialIndex({
 });
 
 const database = createDatabase({ mysql: MySQL, logger, spatialIndex });
+try {
+    const hmpAudio = safeImport('hmp-audio');
+    if (hmpAudio?.dialogue?.set) {
+        hmpAudio.dialogue.set({ resource: RESOURCE_NAME }, { characters: true, npcs: true });
+    }
+} catch (_) { }
+
 const listOnlinePlayers = () => (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getAll === 'function' ? PlayerManager.getAll() : []);
 
 const worldObjectApi = typeof WorldObject !== 'undefined' ? WorldObject : null;
@@ -124,6 +131,7 @@ const catalogService = createCatalogService({
     getCoreApi: () => Core,
     getViccsCore: () => ViccsCore,
     getShopsApi: () => safeImport('hmp-shops'),
+    getAudioApi: () => safeImport('hmp-audio'),
 });
 
 const rewardService = createRewardService({
@@ -139,16 +147,35 @@ const rewardService = createRewardService({
     logger,
 });
 
-function emitWorldVfxForPlayer(player, npcId, vfxPath, position = null) {
-    if (!player || player.connected === false || !vfxPath) return;
+const { sanitizeAudioCue, sanitizeVfxPath, dispatchWorldAudioFx } = require('../shared/validation');
+
+function emitWorldFxForPlayer(player, npcId, vfxOrFx = null, explicitPos = null) {
+    if (!player || player.connected === false || !vfxOrFx) return;
+    const isObj = typeof vfxOrFx === 'object' && vfxOrFx !== null;
+    const rawCue = isObj ? (vfxOrFx.cue ? String(vfxOrFx.cue) : null) : null;
+    const vfx = isObj
+        ? (vfxOrFx.vfx ? String(vfxOrFx.vfx) : null)
+        : String(vfxOrFx);
+    if (!rawCue && !vfx) return;
+
     const npc = npcId ? npcService?.getNpc?.(npcId) : null;
-    try {
-        player.emit('viccs:builder:shop:fx', JSON.stringify({
-            cue: null,
-            vfx: String(vfxPath),
-            position: position || npc?.position || player.position || null,
-        }));
-    } catch (_) { }
+    const targetPos = (isObj ? vfxOrFx.position : null) || explicitPos || npc?.position || player.position || null;
+    const positional = isObj && vfxOrFx.positional !== undefined
+        ? Boolean(vfxOrFx.positional)
+        : Boolean(npc?.position || explicitPos);
+
+    dispatchWorldAudioFx({
+        player,
+        cue: sanitizeAudioCue(rawCue),
+        vfx: vfx ? sanitizeVfxPath(vfx) : null,
+        position: targetPos,
+        positional,
+        preferServerAudio: true,
+        audioApi: safeImport('hmp-audio'),
+        viccsUiApi: ViccsUi,
+        resourceName: RESOURCE_NAME,
+        ownerId: 'fx',
+    });
 }
 
 shopService = createShopService({
@@ -175,7 +202,8 @@ dialogueService = createDialogueService({
     viccsUiApi: ViccsUi,
     viccsCore: ViccsCore,
     onNodeAnimation: (npcId, animIdOrPath) => npcService?.triggerDialogueNodeAnimation(npcId, animIdOrPath),
-    onNodeVfx: emitWorldVfxForPlayer,
+    onNodeVfx: emitWorldFxForPlayer,
+    onNodeFx: emitWorldFxForPlayer,
     onOpenShop: async (player, npcId, explicitShopId = null, opts = {}) => {
         const npc = npcId ? npcService?.getNpc?.(npcId) : null;
         const targetShopId = explicitShopId || npc?.links?.shopId || null;
@@ -237,12 +265,14 @@ npcService = createNpcService({
             }
             return;
         }
-        if (npc?.audio?.onOpenCue && ViccsUi?.audioCue) {
-            try { ViccsUi.audioCue(player, String(npc.audio.onOpenCue)); } catch (_) { }
-        }
-        if (npc?.vfx?.onOpenVfx) {
-            emitWorldVfxForPlayer(player, npc.npcId, npc.vfx.onOpenVfx, npc.position);
-        }
+        const greetCue = npc?.audio?.onOpenCue || config?.dialogue?.defaultAudioOnOpen || 'UI_Notification_General';
+        npcService?.triggerDialogueNodeAnimation?.(npc.npcId, npc.animations?.items?.[0]?.id || 'gesture_greet_wave');
+        emitWorldFxForPlayer(player, npc.npcId, {
+            cue: greetCue,
+            vfx: npc?.vfx?.onOpenVfx || null,
+            position: npc.position,
+            positional: true,
+        });
         if (ViccsUi?.notify) {
             ViccsUi.notify(player, { title: npc.name, message: npc.title || 'Saudações!', tone: 'info' });
         }
@@ -274,6 +304,7 @@ eventHandlers = createEventHandlers({
     listPlayers: listOnlinePlayers,
     viccsCore: ViccsCore,
     viccsUiApi: ViccsUi,
+    emitWorldFx: emitWorldFxForPlayer,
     logger,
 });
 

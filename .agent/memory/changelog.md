@@ -1,5 +1,24 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.37 / Pacotes 1.17.4.0.0.7e → 1.17.4.0.0.7h] — 2026-12-10
+
+### Inventário Grid Tarkov/DayZ, Gringotes F4, Escudo Mágico, Bloqueio de `I` Nativo & Correções `logs/37`..`logs/41`
+- **Pacote `1.17.4.0.0.7h` (Correções `logs/41` — consumíveis, tecla `I` nativa & SFX de lojas):**
+  - **Consumo e `consumeFx` (`viccs-ui` + `viccs-needs`):** Corrigido `ReferenceError: safeParse is not defined` em [`viccs-ui/client/main.js`](server/resources/viccs-ui/client/main.js) (`parseJsonSafe(raw, {})` + pré-load/retry em `playClientSfx`); adicionado re-registro de consumíveis no `resourceStart` de `'hmp-inventory'` em [`viccs-needs/server/main.js`](server/resources/viccs-needs/server/main.js); adicionado `clearPendingConsumeState()` em `actionError` de [`viccs-ui/ui/inventory/app.js`](server/resources/viccs-ui/ui/inventory/app.js) evitando slot fantasma.
+  - **Bloqueio de Menu Nativo em `I` (`viccs-ui/client/main.js`):** Adicionado `setInventoryKeySwallowed(swallow)` (`Game.setKeySwallowed('i', next)`) em `setNativePauseSuppressed`, impedindo que abrir a `Mochila Arcanum` abra também o Field Guide nativo `Equipamento`.
+  - **SFX de Comércio e Diálogos (`viccs-builder`):** Declarada dependência `hmp-audio` (`0.12.0`) em [`viccs-builder/package.json`](server/resources/viccs-builder/package.json); ativado `preferServerAudio: true` em [`shops.js`](server/resources/viccs-builder/server/shops.js) e [`viccs-builder/server/main.js`](server/resources/viccs-builder/server/main.js), removido `opts.bank` redundante + adicionado fallback `ViccsUi.audioCue` em [`validation.js`](server/resources/viccs-builder/shared/validation.js) e reforçado fallback cliente em [`shop-view.js`](server/resources/viccs-builder/client/shop-view.js).
+- **Pacote `1.17.4.0.0.7g` (`logs/40` — Grid UI ativo no `I`, Orador em Lista & Preload SFX):**
+  - Atualizado `hmp-inventory` (`DEFAULT_VIEW_URL` e `defaults.ui.url`) para abrir diretamente `fw://resources/viccs-ui/ui/inventory/index.html`, adicionado seletor `<select id="inp-node-speaker">` em `viccs-builder/ui/studio/` e pré-carregamento de soundbanks curados.
+- **Pacote `1.17.4.0.0.7f` (`logs/38` + vídeo `L8Ur9ZyXQNw` — Inventário Tarkov/DayZ & Fim do Loop de Borbulhar):**
+  - Criados skill/contexto `.agent/skills/tarkov-dayz-grid-inventory.md` e `.agent/context/inventory-grid-system.md`, motor UMD [`grid-engine.js`](server/resources/viccs-ui/ui/inventory/grid-engine.js), serviço autoritativo [`inventory-grid-service.js`](server/resources/viccs-ui/server/inventory-grid-service.js) (migration `v2` `viccs_inventory_layouts`), config [`viccs-inventory.example.json`](server/data/viccs-inventory.example.json), **Expansor de Mochila Mágica** (`magic_bag_expander` com ícone PNG oficial [`magic-bag-expander.png`](server/resources/viccs-ui/ui/assets/hl/items/magic-bag-expander.png)) e animação real-time de consumo.
+  - Eliminado loop eterno de `Nurturing_Brewing_CompleteBrewing_Play` e corrigidos clipes inválidos em NPCs/VFX (`Hu_AM_CONV_Ronen_Greet_v01_anm`, `Sit_HndsLap`, `VFX_NS_DustMotes_Local`).
+- **Pacote `1.17.4.0.0.7e` (`logs/37` — Gringotes F4, Escudo Mágico, Dano Letal & Mapa `M`/`ESC`):**
+  - Adicionada aba **Gringotes** no F4 (`viccs-admin`: saldo `hmp-banking` + dar/retirar Galeões em personagens ativos), **debuff de regeneração de mana**, **Escudo Mágico** por saciedade plena (migration `v2` `viccs_character_needs.shield`, integrado a `viccs-spells` e `hmp-pvp`) e dano letal em fome/sede zeradas (`viccs-needs`).
+  - Fade suave de HUD no Mapa `M`, resolução de `ESC` no Studio/PolyZone via `viccs:ui:overlayClosed` e seleção categorizada de SFX/vozes HL em NPCs.
+- **Verificação & Pacote Atual:** **`200/200` testes aprovados** (`11` arquivos `*.test.js`, `0` falhas, `0` ignorados) via `node --test`, `node --check` `ALL_SYNTAX_OK`, e pacote cumulativo [`.agent/vps/updates/1.17.4.0.0.7h/server.zip`](.agent/vps/updates/1.17.4.0.0.7h/INSTRUCOES_DEPLOY_VPS_1_17_4_0_0_7h.md) (`627` arquivos, `15.781.900` bytes, SHA-256 `a37a5385e2c473c26ddc54488af688aacfa6b96f6c956f8164fa8c863c9aaf42`).
+
+---
+
 ## [0.4.36 / Pacote 1.17.4.0.0.7c] — 2026-12-10
 
 ### Masterlist Oficial `1.17.4`, Endurecimento do Portão de Whitelist & RLS Supabase (`server.json` + `viccs-characters` + Supabase)

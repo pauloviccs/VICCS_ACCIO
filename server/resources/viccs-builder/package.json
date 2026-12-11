@@ -37,6 +37,7 @@
       { "name": "hmp-lib", "version": "0.12.0" },
       { "name": "hmp-core", "version": "0.12.0" },
       { "name": "hmp-mysql", "version": "0.12.0" },
+      { "name": "hmp-audio", "version": "0.12.0" },
       { "name": "hmp-inventory", "version": "0.12.0" },
       { "name": "hmp-shops", "version": "0.12.0" },
       { "name": "hmp-interact", "version": "0.12.0" },

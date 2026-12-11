@@ -123,7 +123,7 @@
             errorCue: 'UI_Vendor_Not_Enough_Money',
             openVfx: '/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies',
             tradeVfx: '/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE',
-            thanksAnim: 'gesture_greet_ronen',
+            thanksAnim: 'gesture_greet_wave',
             requiredHouse: '',
             requiredGroup: '',
             offers: [],
@@ -671,15 +671,26 @@
         if (!sel) return;
         const items = state.animations.items || [];
         sel.textContent = '';
+        const groups = new Map();
         for (const a of items) {
-            const o = document.createElement('option');
-            o.value = a.clip;
-            o.textContent = `${a.label} (${a.category})`;
-            o.dataset.animId = a.id;
-            o.dataset.animLabel = a.label;
-            o.dataset.loop = String(a.loop !== false);
-            o.dataset.dur = String(a.durationMs || 0);
-            sel.appendChild(o);
+            const cat = String(a.category || 'Animações HL');
+            if (!groups.has(cat)) groups.set(cat, []);
+            groups.get(cat).push(a);
+        }
+        for (const [cat, list] of groups.entries()) {
+            const optGroup = document.createElement('optgroup');
+            optGroup.label = cat;
+            for (const a of list) {
+                const o = document.createElement('option');
+                o.value = a.clip;
+                o.textContent = a.label || a.id;
+                o.dataset.animId = a.id;
+                o.dataset.animLabel = a.label;
+                o.dataset.loop = String(a.loop !== false);
+                o.dataset.dur = String(a.durationMs || 0);
+                optGroup.appendChild(o);
+            }
+            sel.appendChild(optGroup);
         }
         enhanceSelectsSafe();
     }
@@ -842,7 +853,7 @@
         return list;
     }
 
-    function populateSimpleSelect(sel, entries, { emptyLabel = null, currentValue = '', preserveMissing = true } = {}) {
+    function populateSimpleSelect(sel, entries, { emptyLabel = null, currentValue = '', preserveMissing = true, groupByCategory = false } = {}) {
         if (!sel) return;
         const target = String(currentValue ?? '');
         sel.textContent = '';
@@ -853,14 +864,32 @@
             sel.appendChild(none);
         }
         const values = new Set(['']);
-        for (const entry of entries) {
+        const appendEntry = (container, entry) => {
             const v = String(entry.value ?? entry.id ?? '');
             values.add(v);
             const o = document.createElement('option');
             o.value = v;
             o.textContent = String(entry.label || v);
-            sel.appendChild(o);
+            container.appendChild(o);
+        };
+
+        if (groupByCategory && entries.some((e) => e && e.category)) {
+            const byGroup = new Map();
+            for (const entry of entries) {
+                const grpName = String(entry.category || 'Outros').trim() || 'Outros';
+                if (!byGroup.has(grpName)) byGroup.set(grpName, []);
+                byGroup.get(grpName).push(entry);
+            }
+            for (const [grpName, groupEntries] of byGroup.entries()) {
+                const og = document.createElement('optgroup');
+                og.label = grpName;
+                for (const entry of groupEntries) appendEntry(og, entry);
+                sel.appendChild(og);
+            }
+        } else {
+            for (const entry of entries) appendEntry(sel, entry);
         }
+
         if (preserveMissing && target && !values.has(target)) {
             const extra = document.createElement('option');
             extra.value = target;
@@ -912,27 +941,35 @@
             getKnownGroups().map((g) => ({ value: g.id, label: g.label })),
             { emptyLabel: 'Qualquer Jogador', currentValue: state.npcDraft.interaction?.requiredGroup || '' },
         );
-        const sfxChoices = getKnownSfx().map((s) => ({ value: s.id, label: `${s.label} (${s.id})` }));
+        const sfxChoices = getKnownSfx().map((s) => ({
+            value: s.id,
+            label: `${s.label} (${s.id})`,
+            category: s.category || 'Efeitos Sonoros HL',
+        }));
         populateSimpleSelect(
             $('sel-npc-audio-open'),
             sfxChoices,
-            { emptyLabel: '(Padrão automático)', currentValue: state.npcDraft.audio?.onOpenCue || '' },
+            { emptyLabel: '(Padrão automático)', currentValue: state.npcDraft.audio?.onOpenCue || '', groupByCategory: true },
         );
         populateSimpleSelect(
             $('sel-npc-audio-trade'),
             sfxChoices,
-            { emptyLabel: '(Usar som da loja)', currentValue: state.npcDraft.audio?.onTradeCue || '' },
+            { emptyLabel: '(Usar som da loja)', currentValue: state.npcDraft.audio?.onTradeCue || '', groupByCategory: true },
         );
-        const vfxChoices = getKnownVfx().filter((v) => v.assetPath).map((v) => ({ value: v.assetPath, label: v.label }));
+        const vfxChoices = getKnownVfx().filter((v) => v.assetPath).map((v) => ({
+            value: v.assetPath,
+            label: v.label,
+            category: v.category || 'VFX Mágicos HL',
+        }));
         populateSimpleSelect(
             $('sel-npc-vfx-open'),
             vfxChoices,
-            { emptyLabel: '(Nenhum VFX ao abrir)', currentValue: state.npcDraft.vfx?.onOpenVfx || '' },
+            { emptyLabel: '(Nenhum VFX ao abrir)', currentValue: state.npcDraft.vfx?.onOpenVfx || '', groupByCategory: true },
         );
         populateSimpleSelect(
             $('sel-npc-vfx-trade'),
             vfxChoices,
-            { emptyLabel: '(Usar VFX da loja)', currentValue: state.npcDraft.vfx?.onTradeVfx || '' },
+            { emptyLabel: '(Usar VFX da loja)', currentValue: state.npcDraft.vfx?.onTradeVfx || '', groupByCategory: true },
         );
         fillNpcShopSelect();
     }
@@ -1111,6 +1148,27 @@
     }
 
     function populateDialogueNodeSelectors(node) {
+        const speakerEntries = [
+            { value: '{npc.name}', label: 'Automático — Nome do NPC ({npc.name})', category: 'Padrões' },
+            { value: '{player.name}', label: 'Jogador Atual ({player.name})', category: 'Padrões' },
+        ];
+        const seenSpeakers = new Set(['{npc.name}', '{player.name}']);
+        for (const n of state.npcs || []) {
+            const speakerName = String(n?.name || '').trim();
+            if (!speakerName || seenSpeakers.has(speakerName)) continue;
+            seenSpeakers.add(speakerName);
+            speakerEntries.push({
+                value: speakerName,
+                label: `${speakerName} (${n.npcId})`,
+                category: 'NPCs Criados',
+            });
+        }
+        populateSimpleSelect($('inp-node-speaker'), speakerEntries, {
+            currentValue: node?.speaker || '{npc.name}',
+            preserveMissing: true,
+            groupByCategory: true,
+        });
+
         const curated = Array.isArray(state.presets?.curatedAnimations) ? state.presets.curatedAnimations : [];
         const animRows = Array.isArray(state.animations?.items) ? state.animations.items : [];
         const animEntries = [];
@@ -1119,21 +1177,26 @@
             const val = a.id || a.clip;
             if (!val || seenAnims.has(val)) continue;
             seenAnims.add(val);
-            animEntries.push({ value: val, label: `${a.label || val} (${a.category || 'Animação HL'})` });
+            animEntries.push({
+                value: val,
+                label: a.label || val,
+                category: a.category || 'Animações HL',
+            });
         }
         populateSimpleSelect($('sel-node-anim'), animEntries, {
             emptyLabel: '(Sem animação específica)',
             currentValue: node?.anim || '',
+            groupByCategory: true,
         });
         populateSimpleSelect(
             $('sel-node-sfx'),
-            getKnownSfx().map((s) => ({ value: s.id, label: `${s.label} (${s.id})` })),
-            { emptyLabel: '(Sem som especial neste nó)', currentValue: node?.audioCue || '' },
+            getKnownSfx().map((s) => ({ value: s.id, label: `${s.label} (${s.id})`, category: s.category || 'Efeitos Sonoros HL' })),
+            { emptyLabel: '(Sem som especial neste nó)', currentValue: node?.audioCue || '', groupByCategory: true },
         );
         populateSimpleSelect(
             $('sel-node-vfx'),
-            getKnownVfx().filter((v) => v.assetPath).map((v) => ({ value: v.assetPath, label: v.label })),
-            { emptyLabel: '(Nenhum VFX neste nó)', currentValue: node?.vfx || '' },
+            getKnownVfx().filter((v) => v.assetPath).map((v) => ({ value: v.assetPath, label: v.label, category: v.category || 'VFX HL' })),
+            { emptyLabel: '(Nenhum VFX neste nó)', currentValue: node?.vfx || '', groupByCategory: true },
         );
     }
 
@@ -1188,15 +1251,14 @@
         $('sel-dlg-start').value = state.dlgDraft.start || nodeKeys[0] || 'n1';
         $('sel-dlg-node').value = state.selectedNodeId;
         renderSelectedNode();
-        enhanceSelectsSafe();
     }
 
     function renderSelectedNode() {
         const node = state.dlgDraft.nodes?.[state.selectedNodeId];
         if (!node) return;
-        $('inp-node-speaker').value = node.speaker || '{npc.name}';
         $('inp-node-text').value = node.text || '';
         populateDialogueNodeSelectors(node);
+        $('inp-node-speaker').value = node.speaker || '{npc.name}';
 
         const optHost = $('dlg-options-editor');
         optHost.textContent = '';
@@ -1578,19 +1640,24 @@
             (state.npcs || []).map((n) => ({ value: n.npcId, label: `${n.name} (${n.npcId})` })),
             { emptyLabel: '(Não vincular a um NPC agora)', currentValue: s.linkNpcId || s.npcId || '' },
         );
-        const sfxChoices = getKnownSfx().map((c) => ({ value: c.id, label: `${c.label} (${c.id})` }));
-        populateSimpleSelect($('sel-shop-open-cue'), sfxChoices, { currentValue: s.openCue || 'UI_Menu_Open' });
-        populateSimpleSelect($('sel-shop-buy-cue'), sfxChoices, { currentValue: s.buyCue || 'fgb_magic_item_pickup_Play' });
-        populateSimpleSelect($('sel-shop-sell-cue'), sfxChoices, { currentValue: s.sellCue || 'COM_38_Chest_Appearing_Stinger' });
-        const vfxChoices = getKnownVfx().map((v) => ({ value: v.assetPath || '', label: v.label }));
+        const sfxChoices = getKnownSfx().map((c) => ({
+            value: c.id,
+            label: `${c.label} (${c.id})`,
+            category: c.category || 'Efeitos Sonoros HL',
+        }));
+        populateSimpleSelect($('sel-shop-open-cue'), sfxChoices, { currentValue: s.openCue || 'UI_Menu_Open', groupByCategory: true });
+        populateSimpleSelect($('sel-shop-buy-cue'), sfxChoices, { currentValue: s.buyCue || 'fgb_magic_item_pickup_Play', groupByCategory: true });
+        populateSimpleSelect($('sel-shop-sell-cue'), sfxChoices, { currentValue: s.sellCue || 'COM_38_Chest_Appearing_Stinger', groupByCategory: true });
+        const vfxChoices = getKnownVfx().map((v) => ({ value: v.assetPath || '', label: v.label, category: v.category || 'VFX HL' }));
         populateSimpleSelect($('sel-shop-trade-vfx'), vfxChoices, {
             currentValue: s.tradeVfx || '/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE',
+            groupByCategory: true,
         });
         const curated = Array.isArray(state.presets?.curatedAnimations) ? state.presets.curatedAnimations : [];
         populateSimpleSelect(
             $('sel-shop-thanks-anim'),
-            curated.map((a) => ({ value: a.id, label: a.label })),
-            { emptyLabel: '(Sem gesto especial)', currentValue: s.thanksAnim || 'gesture_greet_ronen' },
+            curated.map((a) => ({ value: a.id, label: a.label, category: a.category || 'Gestos HL' })),
+            { emptyLabel: '(Sem gesto especial)', currentValue: s.thanksAnim || 'gesture_greet_wave', groupByCategory: true },
         );
         populateSimpleSelect(
             $('sel-shop-house'),
@@ -1841,7 +1908,7 @@
             buyCue: $('sel-shop-buy-cue')?.value || 'fgb_magic_item_pickup_Play',
             sellCue: $('sel-shop-sell-cue')?.value || 'COM_38_Chest_Appearing_Stinger',
             tradeVfx: $('sel-shop-trade-vfx')?.value ?? '',
-            thanksAnim: $('sel-shop-thanks-anim')?.value || 'gesture_greet_ronen',
+            thanksAnim: $('sel-shop-thanks-anim')?.value || 'gesture_greet_wave',
             requiredHouse: $('sel-shop-house')?.value || null,
             requiredGroup: $('sel-shop-group')?.value || null,
             enabled: $('chk-shop-enabled').checked,
@@ -2020,6 +2087,7 @@
     $('btn-preview-npc-fx')?.addEventListener('click', () => {
         emitToClient('viccs:builder:fx:preview', {
             npcId: $('inp-npc-id').value.trim(),
+            anim: state.npcDraft?.animations?.items?.[0]?.clip || state.npcDraft?.animations?.items?.[0]?.id || 'gesture_greet_wave',
             cue: $('sel-npc-audio-open')?.value || 'UI_Notification_General',
             vfx: $('sel-npc-vfx-open')?.value || '/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies',
         });
@@ -2032,7 +2100,7 @@
         renderSelectedNode();
     });
     $('sel-dlg-start').addEventListener('change', () => { state.dlgDraft.start = $('sel-dlg-start').value; });
-    $('inp-node-speaker').addEventListener('input', () => {
+    $('inp-node-speaker').addEventListener('change', () => {
         if (state.dlgDraft.nodes[state.selectedNodeId]) state.dlgDraft.nodes[state.selectedNodeId].speaker = $('inp-node-speaker').value;
     });
     $('sel-node-anim')?.addEventListener('change', () => {
@@ -2156,7 +2224,7 @@
     $('btn-preview-shop-fx')?.addEventListener('click', () => {
         emitToClient('viccs:builder:fx:preview', {
             npcId: $('sel-shop-link-npc')?.value || null,
-            anim: $('sel-shop-thanks-anim')?.value || 'gesture_greet_ronen',
+            anim: $('sel-shop-thanks-anim')?.value || 'gesture_greet_wave',
             cue: $('sel-shop-buy-cue')?.value || 'fgb_magic_item_pickup_Play',
             vfx: $('sel-shop-trade-vfx')?.value || '/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE',
         });
@@ -2286,13 +2354,17 @@
     window.addEventListener('viccs:builder:ui:npcSaved', (ev) => {
         if (Array.isArray(ev?.detail?.npcs)) state.npcs = ev.detail.npcs;
         if (ev?.detail?.npc) loadNpcIntoForm(ev.detail.npc);
+        populateDialogueNodeSelectors(state.dlgDraft.nodes?.[state.selectedNodeId]);
         renderQuickPills();
         renderWorldStats();
+        enhanceSelectsSafe();
     });
     window.addEventListener('viccs:builder:ui:npcRemoved', (ev) => {
         if (Array.isArray(ev?.detail?.npcs)) state.npcs = ev.detail.npcs;
         renderNpcList();
+        populateDialogueNodeSelectors(state.dlgDraft.nodes?.[state.selectedNodeId]);
         renderQuickPills();
+        enhanceSelectsSafe();
     });
     window.addEventListener('viccs:builder:ui:lookCaptured', (ev) => {
         if (ev?.detail?.look) {
@@ -2365,6 +2437,13 @@
     });
     window.addEventListener('viccs:builder:theme', (ev) => {
         if (ev?.detail?.theme) document.documentElement.setAttribute('data-house-theme', ev.detail.theme);
+    });
+
+    window.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape') {
+            ev.preventDefault();
+            emitToClient('viccs:builder:ui:close', {});
+        }
     });
 
     enhanceSelectsSafe();

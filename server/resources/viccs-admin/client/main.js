@@ -542,6 +542,7 @@ function closePanel(notifyServer = false) {
         panelLease?.release();
         panelLease = null;
         try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-admin:panel', open: false })); } catch (_) {}
+        try { Events.emit('viccs:ui:overlayClosed', JSON.stringify({ source: 'viccs-admin:panel' })); } catch (_) {}
         if (notifyServer) {
             Events.emitServer('viccs:admin:closed', '{}');
         }
@@ -625,6 +626,18 @@ Events.on('viccs:admin:waypoint', (raw) => {
 Events.on('viccs:admin:inspect', (raw) => {
     if (panelOpen && panelView >= 0 && panelReady) {
         Web.emit(panelView, 'viccs:admin:inspect', parseJsonSafe(raw, {}));
+    }
+});
+
+Events.on('viccs:admin:gringottsList', (raw) => {
+    if (panelOpen && panelView >= 0 && panelReady) {
+        Web.emit(panelView, 'viccs:admin:gringottsList', parseJsonSafe(raw, {}));
+    }
+});
+
+Events.on('viccs:admin:gringottsDetail', (raw) => {
+    if (panelOpen && panelView >= 0 && panelReady) {
+        Web.emit(panelView, 'viccs:admin:gringottsDetail', parseJsonSafe(raw, {}));
     }
 });
 

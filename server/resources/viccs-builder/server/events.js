@@ -34,6 +34,7 @@ function createEventHandlers({
     listPlayers = null,
     viccsCore,
     viccsUiApi = null,
+    emitWorldFx = null,
     logger,
 }) {
     const rl = config?.rateLimits || {};
@@ -307,20 +308,31 @@ function createEventHandlers({
         events.onClient('viccs:builder:fx:preview', (player, raw) => guarded(player, limitSave, async () => {
             const p = safeParse(raw);
             const npc = p.npcId ? npcService.getNpc(p.npcId) : null;
+            let animApplied = false;
             if (p.anim && p.npcId) {
-                npcService.triggerDialogueNodeAnimation(p.npcId, p.anim);
-            }
-            if (p.cue && viccsUiApi?.audioCue) {
-                try { viccsUiApi.audioCue(player, String(p.cue)); } catch (_) { }
+                animApplied = Boolean(npcService.triggerDialogueNodeAnimation(p.npcId, p.anim));
             }
             if (p.vfx || p.cue) {
-                player.emit('viccs:builder:shop:fx', JSON.stringify({
-                    cue: p.cue || null,
-                    vfx: p.vfx || null,
-                    position: npc?.position || player.position || null,
-                }));
+                if (typeof emitWorldFx === 'function') {
+                    emitWorldFx(player, p.npcId || null, {
+                        cue: p.cue || null,
+                        vfx: p.vfx || null,
+                        position: npc?.position || player.position || null,
+                        positional: Boolean(npc?.position),
+                    });
+                } else {
+                    player.emit('viccs:builder:shop:fx', JSON.stringify({
+                        cue: p.cue || null,
+                        vfx: p.vfx || null,
+                        position: npc?.position || player.position || null,
+                        positional: Boolean(npc?.position),
+                    }));
+                }
             }
-            sendFeedback(player, true, 'Prévia de áudio/VFX/animação executada!');
+            const msg = p.anim && !animApplied && p.npcId
+                ? 'SFX/VFX reproduzidos! (NPC precisa estar ativo e humano para animação).'
+                : 'Prévia de áudio/VFX/animação executada!';
+            sendFeedback(player, true, msg);
         }));
 
         events.onClient('viccs:builder:prop:place', (player, raw) => guarded(player, limitPlace, async (actorName) => {

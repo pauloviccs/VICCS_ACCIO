@@ -22,6 +22,7 @@
         players: document.getElementById('tab-players'),
         coords: document.getElementById('tab-coords'),
         inspect: document.getElementById('tab-inspect'),
+        gringotts: document.getElementById('tab-gringotts'),
     };
 
     const badgeGod = document.getElementById('badge-god');
@@ -59,6 +60,23 @@
     const selInspectPlayer = document.getElementById('sel-inspect-player');
     const inpInspectFilter = document.getElementById('inp-inspect-filter');
     const inspectContent = document.getElementById('inspect-content');
+
+    const inpGringottsSearch = document.getElementById('inp-gringotts-search');
+    const selGringottsCharacter = document.getElementById('sel-gringotts-character');
+    const btnGringottsConsult = document.getElementById('btn-gringotts-consult');
+    const btnGringottsRefresh = document.getElementById('btn-gringotts-refresh');
+    const gringottsCount = document.getElementById('gringotts-count');
+    const gringottsCharName = document.getElementById('gringotts-char-name');
+    const gringottsCharMeta = document.getElementById('gringotts-char-meta');
+    const gringottsOnlinePill = document.getElementById('gringotts-online-pill');
+    const gringottsBalance = document.getElementById('gringotts-balance');
+    const gringottsAccountNumber = document.getElementById('gringotts-account-number');
+    const gringottsHouseLabel = document.getElementById('gringotts-house-label');
+    const inpGringottsAmount = document.getElementById('inp-gringotts-amount');
+    const inpGringottsReason = document.getElementById('inp-gringotts-reason');
+    const btnGringottsGive = document.getElementById('btn-gringotts-give');
+    const btnGringottsTake = document.getElementById('btn-gringotts-take');
+    const gringottsCharactersList = document.getElementById('gringotts-characters-list');
 
     const badgeCurrentArea = document.getElementById('badge-current-area');
     const selTpPresetTarget = document.getElementById('sel-tp-preset-target');
@@ -136,6 +154,9 @@
     let builderGateFeedbackTimer = null;
     let myBuilderRequest = null;
     let builderRequests = [];
+    let gringottsCharacters = [];
+    let selectedGringottsCharId = null;
+    let gringottsDetail = null;
 
     if (window.ViccsOrnaments) {
         window.ViccsOrnaments.injectFrameCorners(panel);
@@ -231,6 +252,10 @@
             renderTeleports();
         }
         if (activeTab === 'coords') send('action', { action: 'refresh-coords' });
+        if (activeTab === 'gringotts') {
+            renderGringotts();
+            send('action', { action: 'gringotts-list' });
+        }
     }
 
     function renderStates() {
@@ -273,6 +298,12 @@
         if (cardBuilderRequestsSuper) {
             cardBuilderRequestsSuper.classList.toggle('hidden', !canReviewBuilder);
         }
+        const canGringotts = capabilities.has('admin.gringotts.manage');
+        const grgTabBtn = tabButtons.find((b) => b?.dataset?.tab === 'gringotts');
+        if (grgTabBtn) grgTabBtn.classList.toggle('hidden', !canGringotts);
+        if (btnGringottsGive) btnGringottsGive.disabled = !canGringotts;
+        if (btnGringottsTake) btnGringottsTake.disabled = !canGringotts;
+        if (btnGringottsConsult) btnGringottsConsult.disabled = !canGringotts;
 
         quickPills.textContent = '';
         const items = [
@@ -937,6 +968,115 @@
         }
     }
 
+    function renderGringottsDetail() {
+        const canGrg = capabilities.has('admin.gringotts.manage');
+        const d = gringottsDetail || gringottsCharacters.find((c) => Number(c.characterId) === Number(selectedGringottsCharId)) || null;
+        if (!d) {
+            if (gringottsCharName) gringottsCharName.textContent = 'Selecione um Personagem';
+            if (gringottsCharMeta) gringottsCharMeta.textContent = 'Escolha um personagem criado na lista (somente personagens ativos).';
+            if (gringottsOnlinePill) {
+                gringottsOnlinePill.textContent = 'Offline';
+                gringottsOnlinePill.classList.remove('active');
+            }
+            if (gringottsBalance) gringottsBalance.textContent = '— Galeões';
+            if (gringottsAccountNumber) gringottsAccountNumber.textContent = 'Cofre: —';
+            if (gringottsHouseLabel) gringottsHouseLabel.textContent = 'Casa: —';
+            if (btnGringottsGive) btnGringottsGive.disabled = true;
+            if (btnGringottsTake) btnGringottsTake.disabled = true;
+            return;
+        }
+        if (gringottsCharName) gringottsCharName.textContent = `${d.name} (Char #${d.characterId})`;
+        if (gringottsCharMeta) {
+            const metaParts = [
+                d.accountId ? `Conta #${d.accountId}` : null,
+                d.slot ? `Slot ${d.slot}` : null,
+                d.online && d.playerId ? `Online (#${d.playerId})` : 'Offline (banco atualizado diretamente)',
+            ].filter(Boolean);
+            gringottsCharMeta.textContent = metaParts.join(' · ');
+        }
+        if (gringottsOnlinePill) {
+            gringottsOnlinePill.textContent = d.online ? 'Online' : 'Offline';
+            gringottsOnlinePill.classList.toggle('active', Boolean(d.online));
+        }
+        if (gringottsBalance) gringottsBalance.textContent = `${Number(d.balance || 0)} Galeões`;
+        if (gringottsAccountNumber) gringottsAccountNumber.textContent = `Cofre: ${d.bankAccountNumber || (d.bankAccountId ? `GRG-${String(d.bankAccountId).padStart(6, '0')}` : 'Ativo')}`;
+        if (gringottsHouseLabel) gringottsHouseLabel.textContent = `Casa: ${d.houseLabel || 'Sem Casa'}`;
+        if (btnGringottsGive) btnGringottsGive.disabled = !canGrg;
+        if (btnGringottsTake) btnGringottsTake.disabled = !canGrg || Number(d.balance || 0) <= 0;
+    }
+
+    function renderGringotts() {
+        if (!selGringottsCharacter || !gringottsCharactersList) return;
+        const q = String(inpGringottsSearch?.value || '').trim().toLowerCase();
+        const filtered = gringottsCharacters.filter((c) => {
+            if (!q) return true;
+            return `${c.characterId} ${c.name} ${c.houseLabel} ${c.bankAccountNumber || ''}`.toLowerCase().includes(q);
+        });
+        if (gringottsCount) {
+            gringottsCount.textContent = `${filtered.length} de ${gringottsCharacters.length} personagem(ns) ativos`;
+        }
+
+        const prevId = selectedGringottsCharId ? String(selectedGringottsCharId) : String(selGringottsCharacter.value || '');
+        selGringottsCharacter.textContent = '';
+        for (const c of filtered) {
+            const opt = document.createElement('option');
+            opt.value = String(c.characterId);
+            opt.textContent = `${c.online ? '● ' : ''}${c.name} (#${c.characterId}) · ${c.houseLabel} · ${c.balance} G`;
+            selGringottsCharacter.appendChild(opt);
+        }
+        if (filtered.length > 0) {
+            const keep = filtered.some((c) => String(c.characterId) === prevId);
+            const nextId = keep ? Number(prevId) : Number(filtered[0].characterId);
+            selectedGringottsCharId = nextId;
+            selGringottsCharacter.value = String(nextId);
+        } else {
+            selectedGringottsCharId = null;
+        }
+        try { window.ViccsOrnaments?.enhanceSelects?.(document); } catch (_) { }
+
+        gringottsCharactersList.textContent = '';
+        if (!filtered.length) {
+            const empty = document.createElement('div');
+            empty.className = 'empty-box';
+            empty.textContent = gringottsCharacters.length
+                ? 'Nenhum personagem ativo corresponde à busca.'
+                : 'Nenhum personagem criado ativo encontrado.';
+            gringottsCharactersList.appendChild(empty);
+            renderGringottsDetail();
+            return;
+        }
+
+        for (const c of filtered) {
+            const row = document.createElement('button');
+            row.type = 'button';
+            row.className = `gringotts-char-row${Number(selectedGringottsCharId) === Number(c.characterId) ? ' is-selected' : ''}`;
+            const main = document.createElement('div');
+            main.className = 'gringotts-char-row-main';
+            const nameEl = document.createElement('span');
+            nameEl.className = 'gringotts-char-row-name';
+            nameEl.textContent = `${c.online ? '● ' : ''}${c.name}`;
+            const subEl = document.createElement('span');
+            subEl.className = 'gringotts-char-row-sub';
+            subEl.textContent = `Char #${c.characterId} · ${c.houseLabel}${c.online ? ' · Online' : ' · Offline'}`;
+            main.append(nameEl, subEl);
+            const balEl = document.createElement('span');
+            balEl.className = 'gringotts-char-row-bal';
+            balEl.textContent = `${Number(c.balance || 0)} G`;
+            row.append(main, balEl);
+            row.addEventListener('click', () => {
+                selectedGringottsCharId = Number(c.characterId);
+                if (selGringottsCharacter) selGringottsCharacter.value = String(c.characterId);
+                try { window.ViccsOrnaments?.enhanceSelects?.(document); } catch (_) { }
+                gringottsDetail = c;
+                renderGringottsDetail();
+                renderGringotts();
+                send('action', { action: 'gringotts-inspect', characterId: c.characterId });
+            });
+            gringottsCharactersList.appendChild(row);
+        }
+        renderGringottsDetail();
+    }
+
     function openPanel(data) {
         const payload = data || {};
         applyHouse(payload.house);
@@ -952,6 +1092,10 @@
         waypointData = payload.waypoint !== undefined ? payload.waypoint : waypointData;
         if (Array.isArray(payload.teleportCatalog)) teleportCatalog = payload.teleportCatalog;
         if (Array.isArray(payload.spellsCatalog)) spellsCatalogCache = payload.spellsCatalog;
+        if (Array.isArray(payload.gringottsCharacters)) {
+            gringottsCharacters = payload.gringottsCharacters;
+            gringottsDetail = gringottsCharacters.find((c) => Number(c.characterId) === Number(selectedGringottsCharId)) || gringottsCharacters[0] || null;
+        }
         myBuilderRequest = payload.myBuilderRequest || null;
         if (Array.isArray(payload.builderRequests)) builderRequests = payload.builderRequests;
         isTraveling = false;
@@ -980,6 +1124,7 @@
         renderTeleports();
         renderCoords();
         renderInspect();
+        renderGringotts();
         switchTab(payload.initialTab || activeTab);
 
         isOpen = true;
@@ -1478,6 +1623,85 @@
         if (id > 0) send('action', { action: 'inspect-inventory', targetId: id });
     });
     inpInspectFilter.addEventListener('input', renderInspect);
+
+    if (inpGringottsSearch) {
+        inpGringottsSearch.addEventListener('input', renderGringotts);
+    }
+    if (selGringottsCharacter) {
+        selGringottsCharacter.addEventListener('change', () => {
+            const cid = Number(selGringottsCharacter.value);
+            if (!cid) return;
+            selectedGringottsCharId = cid;
+            gringottsDetail = gringottsCharacters.find((c) => Number(c.characterId) === cid) || null;
+            renderGringottsDetail();
+            renderGringotts();
+            send('action', { action: 'gringotts-inspect', characterId: cid });
+        });
+    }
+    if (btnGringottsConsult) {
+        btnGringottsConsult.addEventListener('click', () => {
+            const cid = Number(selGringottsCharacter?.value || selectedGringottsCharId);
+            if (!cid) {
+                showFeedback('Selecione um personagem criado primeiro.', true);
+                return;
+            }
+            send('action', { action: 'gringotts-inspect', characterId: cid });
+        });
+    }
+    if (btnGringottsRefresh) {
+        btnGringottsRefresh.addEventListener('click', () => {
+            send('action', { action: 'gringotts-list' });
+        });
+    }
+    for (const chip of document.querySelectorAll('.gringotts-chip')) {
+        chip.addEventListener('click', () => {
+            if (inpGringottsAmount) inpGringottsAmount.value = String(chip.dataset.grgAmt || '50');
+        });
+    }
+    if (btnGringottsGive) {
+        btnGringottsGive.addEventListener('click', () => {
+            const cid = Number(selGringottsCharacter?.value || selectedGringottsCharId);
+            const amount = Math.trunc(Number(inpGringottsAmount?.value || 0));
+            if (!cid) return showFeedback('Selecione um personagem na lista.', true);
+            if (!Number.isFinite(amount) || amount <= 0) return showFeedback('Informe uma quantidade positiva de Galeões.', true);
+            send('action', {
+                action: 'gringotts-give',
+                characterId: cid,
+                amount,
+                reason: String(inpGringottsReason?.value || '').trim(),
+            });
+        });
+    }
+    if (btnGringottsTake) {
+        btnGringottsTake.addEventListener('click', () => {
+            const cid = Number(selGringottsCharacter?.value || selectedGringottsCharId);
+            const amount = Math.trunc(Number(inpGringottsAmount?.value || 0));
+            if (!cid) return showFeedback('Selecione um personagem na lista.', true);
+            if (!Number.isFinite(amount) || amount <= 0) return showFeedback('Informe uma quantidade positiva de Galeões.', true);
+            send('action', {
+                action: 'gringotts-take',
+                characterId: cid,
+                amount,
+                reason: String(inpGringottsReason?.value || '').trim(),
+            });
+        });
+    }
+
+    window.addEventListener('viccs:admin:gringottsList', (e) => {
+        if (Array.isArray(e.detail?.characters)) {
+            gringottsCharacters = e.detail.characters;
+            renderGringotts();
+        }
+    });
+    window.addEventListener('viccs:admin:gringottsDetail', (e) => {
+        if (e.detail?.detail) {
+            gringottsDetail = e.detail.detail;
+            selectedGringottsCharId = Number(gringottsDetail.characterId);
+            const idx = gringottsCharacters.findIndex((c) => Number(c.characterId) === selectedGringottsCharId);
+            if (idx >= 0) gringottsCharacters[idx] = { ...gringottsCharacters[idx], ...gringottsDetail };
+            renderGringotts();
+        }
+    });
 
     window.addEventListener('viccs:admin:open', (e) => openPanel(e.detail));
     window.addEventListener('viccs:admin:close', () => closePanel(false));

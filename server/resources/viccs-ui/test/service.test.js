@@ -439,24 +439,26 @@ test('viccs-ui/ui/inventory/app.js renders Tarkov grid, Safe pocket, 2.5D inspec
 
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/ornaments.js'), 'utf8'), sandbox, { filename: 'ornaments.js' });
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/avatar-hole.js'), 'utf8'), sandbox, { filename: 'avatar-hole.js' });
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/inventory/grid-engine.js'), 'utf8'), sandbox, { filename: 'inventory/grid-engine.js' });
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/inventory/app.js'), 'utf8'), sandbox, { filename: 'inventory/app.js' });
 
     assert.equal(sentEvents.some((e) => e.ev === 'ready'), true);
 
     windowListeners.get('model')?.({
         detail: {
-            title: 'Mochila Escolar',
+            title: 'Hermione Teste',
             usedSlots: 2,
             weight: 1.5,
-            container: { slots: 12, maxWeight: 30 },
+            container: { slots: 50, maxWeight: 35 },
             items: [
                 { source: 'custom', slot: 1, name: 'wiggenweld', label: 'Poção Wiggenweld', category: 'Poções', amount: 2, usable: true },
                 { source: 'native', itemId: 'Outfit_001', variation: 'Ravenclaw', label: 'Vestes Corvinal', category: 'Vestes', amount: 1, usable: false },
             ],
         },
     });
-    assert.equal(elements.get('inv-slots-badge').textContent, '2 / 12 espaços');
-    assert.equal(elements.get('inv-tarkov-grid').children.length, 12);
+    assert.match(elements.get('inv-slots-badge').textContent, /\d+ \/ 50 cél\./);
+    assert.equal(elements.get('inv-tarkov-cells').children.length, 50);
+    assert.equal(elements.get('inv-tarkov-items').children.length, 2);
 
     // Alterna para Equipamento 3D -> deve emitir equipment:query e avatar:claim
     elements.get('mode-equipment').click();
@@ -691,6 +693,7 @@ test('viccs-ui inventory maps _Basic native gear items and sealed_letter to loca
     };
 
     const code = fs.readFileSync(path.join(__dirname, '../ui/inventory/app.js'), 'utf8');
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/inventory/grid-engine.js'), 'utf8'), sandbox, { filename: 'viccs-ui/ui/inventory/grid-engine.js' });
     vm.runInNewContext(code, sandbox, { filename: 'viccs-ui/ui/inventory/app.js' });
 
     windowListeners.get('model')?.({
@@ -698,7 +701,7 @@ test('viccs-ui inventory maps _Basic native gear items and sealed_letter to loca
             title: 'Teste',
             usedSlots: 2,
             weight: 0.1,
-            container: { slots: 36, maxWeight: 60 },
+            container: { slots: 50, maxWeight: 35 },
             items: [
                 { source: 'custom', name: 'sealed_letter', label: 'Carta Selada', icon: 'fw://resources/hmp-inventory/icons/item.svg', amount: 1 },
                 { source: 'native', itemId: 'Head_034_Basic', label: 'Head 034 Basic', icon: 'fw://resources/hmp-inventory/dist/icons/gear.svg', amount: 1 },
@@ -706,9 +709,9 @@ test('viccs-ui inventory maps _Basic native gear items and sealed_letter to loca
         },
     });
 
-    const bagChildren = elements.get('inv-tarkov-grid').children;
-    const letterImg = bagChildren[0].children.find((c) => c.className === 'cell-icon');
-    const hatImg = bagChildren[1].children.find((c) => c.className === 'cell-icon');
+    const bagChildren = elements.get('inv-tarkov-items').children;
+    const letterImg = bagChildren[0].children.find((c) => c.className === 'tile-icon');
+    const hatImg = bagChildren[1].children.find((c) => c.className === 'tile-icon');
 
     assert.ok(letterImg.src.endsWith('/items/carta-selada.png'));
     assert.ok(hatImg.src.endsWith('/items/gear-head.png'));
@@ -1683,7 +1686,7 @@ test('1.62.1.0.0.5j notificacoes sutis fora da HUD, SFX por tipo e config centra
     assert.equal(cfg.notifications.position, 'top-left');
     assert.equal(cfg.notifications.compact, true);
     assert.equal(cfg.notifications.sounds.enabled, true);
-    assert.equal(cfg.notifications.sounds.success.wwise, 'Nurturing_Brewing_CompleteBrewing_Play');
+    assert.equal(cfg.notifications.sounds.success.wwise, 'fgb_magic_item_pickup_Play');
     assert.equal(cfg.notifications.sounds.warning.wwise, 'UI_Vendor_Not_Enough_Money');
 
     // Servidor envia viccs-notifications.json ao conectar/carregar personagem
@@ -1780,7 +1783,7 @@ test('1.62.1.0.0.5j notificacoes sutis fora da HUD, SFX por tipo e config centra
     const notifyEmits = webEmits.filter((e) => e.ev === 'notify');
     assert.equal(notifyEmits.length, 1);
     assert.equal(notifyEmits[0].data.playWebFallback, false);
-    assert.ok(sfxPlayed.includes('Nurturing_Brewing_CompleteBrewing_Play'));
+    assert.ok(sfxPlayed.includes('fgb_magic_item_pickup_Play'));
 
     nowMs += 3000;
     cliEvents.get('hmp-ui:notify')?.(JSON.stringify({ title: 'Saldo insuficiente', description: 'Você precisa de mais Galeões.', tone: 'warning' }));
@@ -2727,15 +2730,15 @@ test('1.64.1.0.0.6c hides entire server HUD on M map key across slow Field Guide
     }));
     assert.equal(hudShown, true, 'HUD deve iniciar visivel apos personagem entrar no mundo');
 
-    // Pressiona M para abrir mapa
+    // Pressiona M para abrir mapa: inicia fade-out imediatamente e oculta a view apos ~290ms
     const mapBinding = shortcuts.find((s) => s.id === 'native-world-map' || s.key === 'm');
     assert.ok(mapBinding);
     mapBinding.handler('m', 'down');
-    assert.equal(hudShown, false, 'HUD deve ocultar imediatamente ao apertar M');
+    assert.ok(emittedWeb.some((e) => e.ev === 'viccs:ui:hud:hide'), 'HUD deve iniciar fade-out imediatamente ao apertar M');
 
-    // Avanca 400ms (passava dos antigos 300ms onde a HUD voltava antes do mapa terminar de abrir)
+    // Avanca 400ms (apos o fade de 290ms, View ja oculta completamente mesmo antes de mapActive terminar)
     advanceClock(400);
-    assert.equal(hudShown, false, 'HUD deve continuar totalmente oculta enquanto Field Guide/Mapa carrega (400ms)');
+    assert.equal(hudShown, false, 'HUD deve estar totalmente oculta apos concluir o fade enquanto Field Guide/Mapa carrega (400ms)');
 
     // Avanca para mapa aberto (1600ms) e garante que nenhum poll reexibe a HUD
     advanceClock(1200);
@@ -3979,3 +3982,379 @@ test('1.17.4.0.0.7d Book expandable menu drawer toggles, switches pages cleanly,
 
 
 
+
+test('1.17.4.0.0.7e viccs-ui: Mapa M esconde HUD com fade suave, mantem sessao durante MapPawn e fecha com ESC sem abrir o Livro', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+
+    const hudHtml = fs.readFileSync(path.resolve(__dirname, '../ui/hud/index.html'), 'utf8');
+    const hudCss = fs.readFileSync(path.resolve(__dirname, '../ui/hud/styles.css'), 'utf8');
+    const hudApp = fs.readFileSync(path.resolve(__dirname, '../ui/hud/app.js'), 'utf8');
+    const clientMain = fs.readFileSync(path.resolve(__dirname, '../client/main.js'), 'utf8');
+
+    // HUD Escudo Mágico (sobrevida azulada) & Mana lenta presentes na NUI
+    assert.match(hudHtml, /id="hud-shield-fill"/);
+    assert.match(hudHtml, /id="hud-shield-pill"/);
+    assert.match(hudCss, /shieldArcaneFlow/);
+    assert.match(hudCss, /\.hud-stat-row\.shield-active/);
+    assert.match(hudCss, /\.hud-root[\s\S]*transition:\s*opacity 0\.28s/);
+
+    // Client mantem MapPawn enquanto ativo e espera fade antes de hideView
+    assert.match(clientMain, /activeExternalOverlays/);
+    assert.match(clientMain, /viccs:ui:overlayClosed/);
+    assert.match(clientMain, /hudHideFadeTimer/);
+    assert.match(clientMain, /mapOpeningTransitionCleared/);
+
+    // Testa renderHud ativando escudo magico azulado e mana lenta
+    const mkHudEl = (id = '') => {
+        const cls = new Set();
+        const el = {
+            id,
+            dataset: {},
+            style: {},
+            textContent: '',
+            children: [],
+            listeners: {},
+            classList: {
+                add: (...xs) => xs.forEach((x) => cls.add(x)),
+                remove: (...xs) => xs.forEach((x) => cls.delete(x)),
+                toggle: (x, force) => (force === undefined ? (cls.has(x) ? cls.delete(x) : cls.add(x)) : (force ? cls.add(x) : cls.delete(x))),
+                contains: (x) => cls.has(x),
+            },
+            setAttribute: () => {},
+            getAttribute: () => null,
+            addEventListener: (ev, fn) => { el.listeners[ev] = fn; },
+            appendChild: (c) => { el.children.push(c); return c; },
+            append: (...cs) => { cs.forEach((c) => el.children.push(c)); },
+            replaceChildren: (...cs) => { el.children = cs; },
+            querySelector: () => null,
+            querySelectorAll: () => [],
+            getContext: () => ({
+                clearRect: () => {}, beginPath: () => {}, arc: () => {}, stroke: () => {}, fill: () => {},
+                moveTo: () => {}, lineTo: () => {}, fillRect: () => {}, save: () => {}, restore: () => {},
+                translate: () => {}, rotate: () => {}, closePath: () => {},
+            }),
+            getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
+        };
+        return el;
+    };
+    const hudEls = new Map();
+    for (const id of [
+        'hud-root', 'hud-crest', 'hud-name', 'hud-house-year', 'hud-health-row', 'hud-health-fill',
+        'hud-shield-fill', 'hud-shield-pill', 'hud-shield-val', 'hud-mana-row', 'hud-mana-fill',
+        'hud-mana-debuff-pill', 'hud-hunger-fill', 'hud-thirst-fill', 'hud-hunger-row', 'hud-thirst-row',
+        'hud-galleons', 'hud-spells-bar', 'hud-quest-card', 'hud-minimap', 'hud-minimap-player', 'hud-voice-pill',
+    ]) hudEls.set(id, mkHudEl(id));
+
+    const winListeners = new Map();
+    const hudScope = {
+        console, Math, Number, String, Boolean, Array, JSON, Set, Map, Date,
+        document: {
+            documentElement: mkHudEl('html'),
+            getElementById: (id) => hudEls.get(id) || mkHudEl(id),
+            querySelectorAll: () => [],
+            createElement: () => mkHudEl(),
+            createDocumentFragment: () => ({ children: [], appendChild(c) { this.children.push(c); } }),
+        },
+        callEvent: () => {},
+    };
+    hudScope.window = { ...hudScope, innerWidth: 1920, innerHeight: 1080, addEventListener: (ev, fn) => winListeners.set(ev, fn) };
+    hudScope.self = hudScope.window;
+    vm.runInNewContext(hudApp, hudScope);
+
+    winListeners.get('viccs:ui:hud:update')({
+        detail: {
+            visible: true,
+            name: 'Teste',
+            health: 180,
+            maxHealth: 200,
+            needs: {
+                hunger: 100,
+                thirst: 100,
+                manaExact: 80,
+                manaMax: 100,
+                manaRegenMultiplier: 0.45,
+                shield: 36,
+                shieldMax: 40,
+                shieldActive: true,
+                warnings: { manaRegenDebuff: true, starving: false },
+            },
+        },
+    });
+    assert.equal(hudEls.get('hud-health-row').classList.contains('shield-active'), true);
+    assert.equal(hudEls.get('hud-shield-pill').classList.contains('hidden'), false);
+    assert.equal(hudEls.get('hud-shield-val').textContent, '+36');
+    assert.equal(hudEls.get('hud-mana-row').classList.contains('debuffed'), true);
+    assert.equal(hudEls.get('hud-mana-debuff-pill').textContent, 'Regen 45%');
+});
+
+test('1.17.4.0.0.7f Inventario Grid Tarkov/DayZ: dimensoes, rotacao, colisao, auto-pack, peso, consumo em tempo real e Expansor de Mochila Magica', async () => {
+    const fs = require('fs');
+    const path = require('path');
+    const rootDir = path.resolve(__dirname, '../../../');
+    const GridEngine = require('../ui/inventory/grid-engine');
+    const defaultGridCfg = require('../config/inventory-grid.default.json');
+    const { createInventoryGridService } = require('../server/inventory-grid-service');
+    const { createDatabase } = require('../server/database');
+
+    // 1. Motor espacial 2D: dimensoes por item, colisao AABB, rotacao 90° e auto-pack largest-first
+    const items = [
+        { source: 'custom', slot: 1, name: 'moontrimmer', label: 'Moontrimmer', category: 'Equipamentos', amount: 1 },
+        { source: 'custom', slot: 2, name: 'diagon_school_robes', label: 'Vestes Escolares', category: 'Equipamentos', amount: 1 },
+        { source: 'custom', slot: 3, name: 'diagon_pewter_cauldron', label: 'Caldeirao', category: 'Equipamentos', amount: 1 },
+        { source: 'custom', slot: 4, name: 'pumpkin_juice', label: 'Suco de Abobora', category: 'Bebidas', amount: 3 },
+        { source: 'custom', slot: 5, name: 'magic_bag_expander', label: 'Expansor de Mochila Magica', category: 'Equipamentos', amount: 1 },
+    ];
+
+    const broomSpec = GridEngine.resolveItemSpec(items[0], defaultGridCfg);
+    const potionSpec = GridEngine.resolveItemSpec(items[3], defaultGridCfg);
+    assert.equal(broomSpec.w, 4);
+    assert.equal(broomSpec.h, 1);
+    assert.equal(broomSpec.rotatable, true);
+    assert.equal(potionSpec.w, 1);
+    assert.equal(potionSpec.h, 1);
+    assert.equal(potionSpec.category, 'Consumíveis');
+
+    const packed = GridEngine.autoPackItems(items, 10, 5, defaultGridCfg);
+    const packedEntries = Object.values(packed.placements);
+    assert.equal(packedEntries.length, 5);
+    // Verifica zero sobreposicao AABB entre todos os itens empacotados
+    for (let i = 0; i < packedEntries.length; i++) {
+        for (let j = i + 1; j < packedEntries.length; j++) {
+            const a = packedEntries[i];
+            const b = packedEntries[j];
+            const ad = GridEngine.getEffectiveDimensions(a, a.rotated);
+            const bd = GridEngine.getEffectiveDimensions(b, b.rotated);
+            assert.equal(
+                GridEngine.rectsOverlap(
+                    { x: a.x, y: a.y, width: ad.width, height: ad.height },
+                    { x: b.x, y: b.y, width: bd.width, height: bd.height },
+                ),
+                false,
+            );
+        }
+    }
+
+    // Rotacao 4x1 -> 1x4
+    const broomKey = GridEngine.itemInstanceKey(items[0]);
+    const rotated = GridEngine.rotatePlacement(packed.placements, broomKey, 10, 5, broomSpec);
+    assert.equal(rotated.ok, true);
+    assert.equal(rotated.placement.rotated, true);
+
+    // Peso usado e livre
+    const weightSummary = GridEngine.computeWeightSummary(items, defaultGridCfg, 0);
+    assert.ok(weightSummary.usedKg > 6);
+    assert.equal(weightSummary.maxKg, 35);
+    assert.ok(weightSummary.freeKg < 35);
+
+    // 2. Servico autoritativo, registro de magic_bag_expander, consumo real-time e expansao SQL/Memoria
+    const registeredItems = new Map();
+    let activeItems = [...items];
+    const emitted = [];
+    const notices = [];
+    const audioCues = [];
+
+    const mockPlayer = {
+        id: 77,
+        connected: true,
+        nickname: 'AlvoTeste',
+        house: 'ravenclaw',
+        emit: (ev, raw) => emitted.push({ ev, data: JSON.parse(raw) }),
+    };
+
+    const db = createDatabase({ mysql: null, logger: null });
+    await db.init();
+
+    const mockInvApi = {
+        items: {
+            register: (def) => {
+                registeredItems.set(def.name, def);
+                return def;
+            },
+            get: (name) => registeredItems.get(name) || null,
+        },
+        inventory: {
+            get: async () => ({
+                characterId: 501,
+                items: activeItems.map((it) => ({ ...it })),
+            }),
+        },
+    };
+
+    const gridSvc = createInventoryGridService({
+        resourceName: 'viccs-ui',
+        defaultConfig: defaultGridCfg,
+        getDatabase: () => db,
+        getInventoryApi: () => mockInvApi,
+        getCoreApi: () => ({ characters: { active: () => ({ id: 501, name: 'Hermione Teste' }) } }),
+        notify: (_p, payload) => notices.push(payload),
+        audioCue: (_p, cue) => audioCues.push(cue),
+    });
+
+    assert.equal(gridSvc.registerExpanderItem(), true);
+    const expanderDef = registeredItems.get('magic_bag_expander');
+    assert.ok(expanderDef);
+    assert.equal(expanderDef.usable, true);
+    assert.equal(expanderDef.consumable, true);
+    assert.match(expanderDef.icon, /magic-bag-expander\.png$/);
+
+    // Estado inicial retorna nome do personagem, peso usado/livre e 50 celulas (10x5)
+    const initState = await gridSvc.buildPlayerGridState(mockPlayer);
+    assert.equal(initState.characterName, 'Hermione Teste');
+    assert.equal(initState.grid.rows, 5);
+    assert.equal(initState.grid.totalCells, 50);
+
+    // Colisao invalida rejeitada pelo backend ao tentar colocar encima de outro item
+    await gridSvc.handleGridAction(mockPlayer, { action: 'organize' });
+    const juiceKey = GridEngine.itemInstanceKey(activeItems[3]);
+    const organizedState = await gridSvc.buildPlayerGridState(mockPlayer);
+    const broomPos = organizedState.placements[broomKey];
+    const invalidPlace = await gridSvc.handleGridAction(mockPlayer, {
+        action: 'place',
+        key: juiceKey,
+        x: broomPos.x,
+        y: broomPos.y,
+        rotated: false,
+    });
+    assert.equal(invalidPlace.ok, false);
+
+    // Usar Expansor de Mochila Magica aumenta 10x5 -> 10x6 (60 celulas) e +10 kg (45 kg)
+    const expCtx = {
+        player: mockPlayer,
+        character: { id: 501, name: 'Hermione Teste' },
+        item: expanderDef,
+        slot: 5,
+        consume: true,
+        cancelled: false,
+    };
+    await expanderDef.use(expCtx);
+    assert.equal(expCtx.consume, true);
+    assert.equal(expCtx.cancelled, false);
+    activeItems = activeItems.filter((it) => it.name !== 'magic_bag_expander');
+    await gridSvc.handleItemUsed({ ...expCtx, source: 'custom' });
+
+    const afterExpand = await gridSvc.buildPlayerGridState(mockPlayer);
+    assert.equal(afterExpand.grid.rows, 6);
+    assert.equal(afterExpand.grid.totalCells, 60);
+    assert.equal(afterExpand.weight.maxKg, 45);
+    assert.ok(emitted.some((e) => e.ev === 'viccs:inventory:expanded'));
+    assert.ok(emitted.some((e) => e.ev === 'viccs:inventory:consumed' && e.data.consumed === true));
+    assert.ok(emitted.some((e) => e.ev === 'viccs:inventory:consumeFx' && e.data.sfx === 'COM_38_Chest_Appearing_Stinger'));
+    assert.ok(notices.some((n) => /Mochila Expandida/i.test(n.title)));
+
+    // Consome suco de abobora em tempo real: decrementa e emite eventos de animacao + SFX/VFX seguro
+    activeItems[3].amount = 2;
+    await gridSvc.handleItemUsed({
+        player: mockPlayer,
+        character: { id: 501, name: 'Hermione Teste' },
+        item: { name: 'pumpkin_juice', label: 'Suco de Abobora', category: 'Bebidas' },
+        slot: 4,
+        source: 'custom',
+        consume: true,
+    });
+    const juiceConsumed = emitted.filter((e) => e.ev === 'viccs:inventory:consumed' && e.data.itemName === 'pumpkin_juice').pop();
+    assert.ok(juiceConsumed);
+    assert.equal(juiceConsumed.data.remainingAmount, 2);
+
+    // 3. Regressao anti-borbulhar em loop e existencia do PNG gerado
+    assert.equal(fs.existsSync(path.join(rootDir, 'resources/viccs-ui/ui/assets/hl/items/magic-bag-expander.png')), true);
+    const notifJson = JSON.parse(fs.readFileSync(path.join(rootDir, 'data/viccs-notifications.json'), 'utf8'));
+    const audioJson = JSON.parse(fs.readFileSync(path.join(rootDir, 'data/hmp-audio.json'), 'utf8'));
+    const hmpUiClient = fs.readFileSync(path.join(rootDir, 'resources/hmp-ui/dist/client.js'), 'utf8');
+    const hmpUiServer = fs.readFileSync(path.join(rootDir, 'resources/hmp-ui/dist/server.js'), 'utf8');
+    assert.notEqual(notifJson.notifications.sounds.success.wwise, 'Nurturing_Brewing_CompleteBrewing_Play');
+    assert.notEqual(audioJson.aliases.brewdone, 'Nurturing_Brewing_CompleteBrewing_Play');
+    assert.ok(!/Nurturing_Brewing_CompleteBrewing_Play/.test(hmpUiClient));
+    assert.ok(!/Nurturing_Brewing_CompleteBrewing_Play/.test(hmpUiServer));
+    assert.equal(resolveAudioCue('Nurturing_Brewing_CompleteBrewing_Play', {}), 'stinger');
+    assert.equal(resolveAudioCue('Nurturing_Brewing_CauldronSpawn_Play', {}), 'stinger');
+});
+
+test('viccs-ui client consumeFx uses parseJsonSafe without ReferenceError and swallows key i outside staff mode', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+    const invAppSrc = fs.readFileSync(path.join(__dirname, '../ui/inventory/app.js'), 'utf8');
+    assert.match(invAppSrc, /clearPendingConsumeState/);
+
+    const clientEvents = new Map();
+    const playedSounds = [];
+    const swallowed = [];
+    const registeredShortcuts = [];
+
+    const uiSandbox = {
+        console,
+        Date,
+        Math,
+        JSON,
+        Set,
+        Map,
+        Number,
+        String,
+        Boolean,
+        Array,
+        Object,
+        setTimeout,
+        clearTimeout,
+        setInterval: () => 1,
+        clearInterval: () => {},
+        Imports: {
+            get: (name) => {
+                if (name === 'hmp-lib') {
+                    return {
+                        input: {
+                            controls: { acquire: () => ({ release: () => {} }), held: () => false },
+                            shortcuts: { register: (entry) => { registeredShortcuts.push(entry); return () => {}; } },
+                        },
+                    };
+                }
+                if (name === 'hmp-interact') return { register: () => () => {} };
+                return null;
+            },
+        },
+        Events: {
+            on: (ev, fn) => clientEvents.set(ev, fn),
+            emit: () => {},
+            emitServer: () => {},
+        },
+        Web: {
+            createView: () => 99,
+            on: () => {},
+            emit: () => {},
+            showView: () => {},
+            hideView: () => {},
+            focusView: () => {},
+            destroyView: () => {},
+        },
+        Key: { isDown: () => false },
+        Audio: {
+            playSound: (name) => { playedSounds.push(name); return playedSounds.length; },
+            stopSound: () => {},
+        },
+        Game: {
+            setPauseMenuEnabled: () => {},
+            setMenuPageEnabled: () => {},
+            setKeySwallowed: (k, s) => swallowed.push({ k, s }),
+            menuPageState: () => ({ open: false, hidden: ['map'] }),
+            areControlsLocked: () => false,
+        },
+        Hud: { groups: () => ['minimap', 'status'], hideGroup: () => {}, showGroup: () => {} },
+        Camera: { capture: () => ({ position: { x: 0, y: 0, z: 0 }, rotation: { pitch: 0, yaw: 0 } }) },
+        LocalPlayer: { getPosition: () => ({ x: 0, y: 0, z: 0 }) },
+        World: { lineTrace: () => null },
+    };
+
+    const uiCode = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+    vm.runInNewContext(uiCode, uiSandbox, { filename: 'viccs-ui/client/main.js' });
+
+    // Tecla 'i' deve ser bloqueada contra menu nativo ao iniciar e liberada no resourceStop
+    assert.ok(swallowed.some((entry) => entry.k === 'i' && entry.s === true), 'deve engolir tecla i para impedir Gear nativo');
+
+    // consumeFx nao pode lançar safeParse is not defined e deve tocar SFX
+    clientEvents.get('viccs:inventory:consumeFx')(JSON.stringify({ sfx: 'fgb_magic_item_pickup_Play' }));
+    assert.ok(playedSounds.includes('fgb_magic_item_pickup_Play'));
+
+    clientEvents.get('resourceStop')('viccs-ui');
+    assert.ok(swallowed.some((entry) => entry.k === 'i' && entry.s === false), 'resourceStop deve liberar tecla i');
+});

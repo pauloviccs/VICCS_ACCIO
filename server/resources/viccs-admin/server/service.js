@@ -17,6 +17,7 @@ const ALL_CAPABILITIES = Object.freeze([
     'admin.teleport.waypoint',
     'admin.teleport.maps',
     'admin.inspect.inventory',
+    'admin.gringotts.manage',
     'admin.revive',
     'admin.revive.all',
     'admin.characters.resetCreation',
@@ -1021,6 +1022,63 @@ function buildBuilderAccessRequestRecord({
     };
 }
 
+function normalizeGringottsAmount(rawAmount) {
+    const num = Math.trunc(Number(rawAmount));
+    if (!Number.isFinite(num) || num <= 0) {
+        return { ok: false, reason: 'Informe uma quantidade inteira positiva de Galeões.' };
+    }
+    if (num > 1000000) {
+        return { ok: false, reason: 'O limite por operação de Gringotts é de 1.000.000 Galeões.' };
+    }
+    return { ok: true, amount: num };
+}
+
+function validateGringottsOperation({ operation, amount, currentBalance = 0 } = {}) {
+    const op = String(operation || '').trim().toLowerCase();
+    if (op !== 'credit' && op !== 'debit' && op !== 'give' && op !== 'take') {
+        return { ok: false, reason: 'Operação bancária inválida.' };
+    }
+    const amtRes = normalizeGringottsAmount(amount);
+    if (!amtRes.ok) return amtRes;
+    const isDebit = op === 'debit' || op === 'take';
+    const bal = Math.max(0, Math.floor(Number(currentBalance) || 0));
+    if (isDebit && bal < amtRes.amount) {
+        return { ok: false, reason: `Saldo insuficiente no cofre (${bal} Galeões disponíveis).` };
+    }
+    return { ok: true, operation: isDebit ? 'debit' : 'credit', amount: amtRes.amount };
+}
+
+function formatGringottsCharacterRow({
+    characterId,
+    accountId = null,
+    slot = null,
+    name = '',
+    house = null,
+    balance = 0,
+    bankAccountId = null,
+    bankAccountNumber = null,
+    bankStatus = 'active',
+    online = false,
+    playerId = null,
+} = {}) {
+    const rawSlug = String(house || '').trim().toLowerCase();
+    const slug = Object.prototype.hasOwnProperty.call(HOUSE_LABELS_PT, rawSlug) ? rawSlug : null;
+    return {
+        characterId: Number(characterId),
+        accountId: accountId !== null && accountId !== undefined ? Number(accountId) : null,
+        slot: slot !== null && slot !== undefined ? Number(slot) : null,
+        name: String(name || `Personagem #${characterId}`),
+        house: slug,
+        houseLabel: HOUSE_LABELS_PT[slug] || 'Sem Casa',
+        balance: Math.max(0, Math.floor(Number(balance) || 0)),
+        bankAccountId: bankAccountId !== null && bankAccountId !== undefined ? Number(bankAccountId) : null,
+        bankAccountNumber: bankAccountNumber || (bankAccountId ? `GRG-${String(bankAccountId).padStart(6, '0')}` : null),
+        bankStatus: String(bankStatus || 'active'),
+        online: Boolean(online),
+        playerId: playerId !== null && playerId !== undefined ? Number(playerId) : null,
+    };
+}
+
 module.exports = {
     ALL_CAPABILITIES,
     ROLE_OPTIONS,
@@ -1047,5 +1105,8 @@ module.exports = {
     normalizeBuilderPin,
     verifyBuilderPasscode,
     buildBuilderAccessRequestRecord,
+    normalizeGringottsAmount,
+    validateGringottsOperation,
+    formatGringottsCharacterRow,
 };
 

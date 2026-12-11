@@ -28,6 +28,8 @@ const {
     normalizeBuilderPin,
     verifyBuilderPasscode,
     buildBuilderAccessRequestRecord,
+    validateGringottsOperation,
+    formatGringottsCharacterRow,
 } = require('./service');
 const { createBuilderGateStore } = require('./builder-gate');
 const { registerCommands } = require('./commands');
@@ -949,6 +951,274 @@ async function inspectPlayerInventory(actor, targetId) {
     };
 }
 
+async function listGringottsCharacters(actor) {
+    const perm = await hasCapability(actor, 'admin.gringotts.manage');
+    if (!perm.ok) {
+        return { ok: false, reason: 'Sem permissão para gerenciar cofres de Gringottes.' };
+    }
+
+    const byCharId = new Map();
+    const onlineByCharId = new Map();
+    for (const p of listOnlinePlayers()) {
+        const ch = Core.characters?.active ? Core.characters.active(p) : null;
+        if (!ch?.id) continue;
+        const house = await resolveHouseSlug(p).catch(() => null);
+        onlineByCharId.set(Number(ch.id), { player: p, house, char: ch });
+    }
+
+    const mysql = getOptApi('hmp-mysql');
+    const bankingApi = getOptApi('hmp-banking');
+
+    if (mysql && typeof mysql.query === 'function') {
+        try {
+            const rows = await mysql.query(
+                `SELECT
+                    c.id AS character_id,
+                    c.account_id AS account_id,
+                    c.slot AS slot,
+                    c.name AS character_name,
+                    hm.house_id AS house_id,
+                    ba.id AS bank_account_id,
+                    ba.balance AS bank_balance,
+                    ba.status AS bank_status
+                 FROM hmp_characters c
+                 LEFT JOIN hmp_house_memberships hm ON hm.character_id = c.id
+                 LEFT JOIN hmp_bank_accounts ba
+                    ON ba.character_id = c.id
+                   AND ba.account_type = 'personal'
+                   AND ba.currency_id = 'galleons'
+                 WHERE c.deleted_at IS NULL
+                   AND c.status = 'active'
+                 ORDER BY c.name ASC, c.id ASC
+                 LIMIT 300`,
+                [],
+            );
+            for (const row of Array.isArray(rows) ? rows : []) {
+                const cid = Number(row.character_id);
+                if (!Number.isSafeInteger(cid) || cid <= 0) continue;
+                const onlineInfo = onlineByCharId.get(cid);
+                let liveBalance = row.bank_balance !== null && row.bank_balance !== undefined ? Number(row.bank_balance) : 0;
+                let bankAccountId = row.bank_account_id !== null && row.bank_account_id !== undefined ? Number(row.bank_account_id) : null;
+                let bankAccountNumber = null;
+                let bankStatus = row.bank_status || 'active';
+
+                if (onlineInfo && bankingApi?.accounts?.personal) {
+                    try {
+                        const acc = await bankingApi.accounts.personal(cid, 'galleons');
+                        if (acc) {
+                            liveBalance = Number(acc.balance ?? liveBalance);
+                            bankAccountId = Number(acc.id ?? bankAccountId) || bankAccountId;
+                            bankAccountNumber = acc.number || null;
+                            bankStatus = acc.status || bankStatus;
+                        }
+                    } catch (_) { }
+                }
+
+                byCharId.set(cid, formatGringottsCharacterRow({
+                    characterId: cid,
+                    accountId: row.account_id,
+                    slot: row.slot,
+                    name: row.character_name,
+                    house: onlineInfo?.house || row.house_id,
+                    balance: liveBalance,
+                    bankAccountId,
+                    bankAccountNumber,
+                    bankStatus,
+                    online: Boolean(onlineInfo),
+                    playerId: onlineInfo?.player?.id ?? null,
+                }));
+            }
+        } catch (err) {
+            logger?.warn?.(`[viccs-admin] Erro ao listar personagens de Gringottes no MySQL: ${err instanceof Error ? err.message : String(err)}`);
+        }
+    }
+
+    for (const [cid, info] of onlineByCharId.entries()) {
+        if (byCharId.has(cid)) continue;
+        let bal = 0;
+        let bankId = null;
+        let bankNum = null;
+        let bankStatus = 'active';
+        if (bankingApi?.accounts?.personal) {
+            try {
+                const acc = await bankingApi.accounts.personal(cid, 'galleons');
+                if (acc) {
+                    bal = Number(acc.balance ?? 0);
+                    bankId = Number(acc.id ?? 0) || null;
+                    bankNum = acc.number || null;
+                    bankStatus = acc.status || 'active';
+                }
+            } catch (_) { }
+        }
+        byCharId.set(cid, formatGringottsCharacterRow({
+            characterId: cid,
+            accountId: Core.sessions?.get?.(info.player)?.account?.id ?? null,
+            slot: info.char?.slot ?? null,
+            name: info.char?.name || info.player.nickname,
+            house: info.house,
+            balance: bal,
+            bankAccountId: bankId,
+            bankAccountNumber: bankNum,
+            bankStatus,
+            online: true,
+            playerId: info.player.id,
+        }));
+    }
+
+    const characters = [...byCharId.values()].sort((a, b) => {
+        if (a.online !== b.online) return a.online ? -1 : 1;
+        return a.name.localeCompare(b.name, 'pt-BR');
+    });
+
+    return { ok: true, characters };
+}
+
+async function resolveActiveGringottsTarget(characterId, actor = null) {
+    const cid = Math.trunc(Number(characterId));
+    if (!Number.isSafeInteger(cid) || cid <= 0) {
+        return { ok: false, reason: 'Personagem inválido selecionado.' };
+    }
+    const mysql = getOptApi('hmp-mysql');
+    const onlineMatch = listOnlinePlayers().find((p) => Number(Core.characters?.active?.(p)?.id) === cid) || null;
+    let charName = onlineMatch ? (Core.characters?.active?.(onlineMatch)?.name || onlineMatch.nickname) : null;
+    let house = onlineMatch ? await resolveHouseSlug(onlineMatch).catch(() => null) : null;
+    let accountId = null;
+    let slot = null;
+
+    if (mysql && typeof mysql.query === 'function') {
+        const rows = await mysql.query(
+            `SELECT c.id, c.account_id, c.slot, c.name, c.status, c.deleted_at, hm.house_id
+             FROM hmp_characters c
+             LEFT JOIN hmp_house_memberships hm ON hm.character_id = c.id
+             WHERE c.id = ?
+             LIMIT 1`,
+            [cid],
+        );
+        const row = Array.isArray(rows) ? rows[0] : null;
+        if (!row) {
+            return { ok: false, reason: 'Personagem não encontrado na base de dados.' };
+        }
+        if (row.deleted_at !== null || String(row.status || '').toLowerCase() !== 'active') {
+            return { ok: false, reason: 'Este personagem foi deletado e não pode ter o cofre alterado.' };
+        }
+        charName = String(row.name || charName || `#${cid}`);
+        accountId = row.account_id ?? null;
+        slot = row.slot ?? null;
+        house = house || row.house_id || null;
+    } else if (!onlineMatch) {
+        return { ok: false, reason: 'Banco de dados indisponível e personagem offline.' };
+    }
+
+    const bankingApi = getOptApi('hmp-banking');
+    if (!bankingApi?.accounts?.personal) {
+        return { ok: false, reason: 'Módulo hmp-banking indisponível no servidor.' };
+    }
+    const account = await bankingApi.accounts.personal(cid, 'galleons');
+    if (!account) {
+        return { ok: false, reason: 'Não foi possível localizar ou criar o cofre pessoal em Gringottes.' };
+    }
+
+    return {
+        ok: true,
+        bankingApi,
+        account,
+        onlinePlayer: onlineMatch,
+        detail: formatGringottsCharacterRow({
+            characterId: cid,
+            accountId,
+            slot,
+            name: charName,
+            house,
+            balance: account.balance,
+            bankAccountId: account.id,
+            bankAccountNumber: account.number,
+            bankStatus: account.status,
+            online: Boolean(onlineMatch),
+            playerId: onlineMatch?.id ?? null,
+        }),
+    };
+}
+
+async function performGringottsMutation(actor, { characterId, operation, amount, reason = '' } = {}) {
+    if (config.featureToggles?.allowGringotts === false) {
+        return { ok: false, reason: 'Gerenciamento de Gringottes desabilitado.' };
+    }
+    const perm = await hasCapability(actor, 'admin.gringotts.manage');
+    if (!perm.ok) {
+        return { ok: false, reason: 'Sem permissão para movimentar cofres em Gringottes.' };
+    }
+
+    const targetRes = await resolveActiveGringottsTarget(characterId, actor);
+    if (!targetRes.ok) return targetRes;
+
+    const { bankingApi, account, onlinePlayer, detail } = targetRes;
+    const check = validateGringottsOperation({
+        operation,
+        amount,
+        currentBalance: account.balance,
+    });
+    if (!check.ok) return check;
+
+    const txFn = check.operation === 'debit' ? bankingApi.transactions?.debit : bankingApi.transactions?.credit;
+    if (typeof txFn !== 'function') {
+        return { ok: false, reason: 'API de transações de hmp-banking indisponível.' };
+    }
+
+    const memo = String(reason || '').replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 140)
+        || (check.operation === 'debit' ? 'Ajuste administrativo (retirada)' : 'Ajuste administrativo (depósito)');
+    const reference = `viccs-admin:gringotts:${check.operation}:${detail.characterId}:${Date.now()}:${Math.floor(Math.random() * 1000)}`;
+
+    await txFn(account, check.amount, {
+        resource: RESOURCE_NAME,
+        actor,
+        reference,
+        memo,
+    });
+
+    const refreshedAccount = await bankingApi.accounts.personal(detail.characterId, 'galleons');
+    const updatedDetail = {
+        ...detail,
+        balance: Math.max(0, Math.floor(Number(refreshedAccount?.balance ?? (check.operation === 'debit' ? detail.balance - check.amount : detail.balance + check.amount)))),
+        bankAccountId: Number(refreshedAccount?.id ?? detail.bankAccountId) || detail.bankAccountId,
+        bankAccountNumber: refreshedAccount?.number || detail.bankAccountNumber,
+    };
+
+    await recordAudit(
+        actor,
+        check.operation === 'debit' ? 'admin.gringotts.debit' : 'admin.gringotts.credit',
+        onlinePlayer || actor,
+        `${memo} (${updatedDetail.name} #${updatedDetail.characterId})`,
+        {
+            characterId: updatedDetail.characterId,
+            characterName: updatedDetail.name,
+            amount: check.amount,
+            beforeBalance: detail.balance,
+            afterBalance: updatedDetail.balance,
+        },
+    );
+
+    if (onlinePlayer && onlinePlayer.connected !== false) {
+        ViccsUi.notify?.(onlinePlayer, {
+            title: 'Gringottes · Ministério da Magia',
+            description: check.operation === 'debit'
+                ? `${check.amount} Galeões foram retirados do seu cofre (${memo}). Saldo atual: ${updatedDetail.balance} G.`
+                : `Você recebeu ${check.amount} Galeões no seu cofre (${memo}). Saldo atual: ${updatedDetail.balance} G.`,
+            tone: check.operation === 'debit' ? 'warning' : 'success',
+        });
+    }
+    ViccsUi.audioCue?.(actor, check.operation === 'debit' ? 'uiClick' : 'uiConfirm', 1.5);
+
+    const listRes = await listGringottsCharacters(actor);
+    return {
+        ok: true,
+        detail: updatedDetail,
+        characters: listRes.ok ? listRes.characters : [],
+        message: check.operation === 'debit'
+            ? `Retirados ${check.amount} Galeões do cofre de ${updatedDetail.name}. Saldo: ${updatedDetail.balance} G.`
+            : `Creditados ${check.amount} Galeões para ${updatedDetail.name}. Saldo: ${updatedDetail.balance} G.`,
+    };
+}
+
 function applyReviveAndNeeds(targetPlayer, actorPlayer = null) {
     if (!targetPlayer) return { revived: false, restored: false };
     let revived = false;
@@ -1416,6 +1686,9 @@ async function buildPanelPayload(player, access, options = {}) {
         waypoint: getPlayerWaypoint(player),
         teleportCatalog: listTeleportDestinations(config.teleportCatalog || []),
         spellsCatalog: getAdminSpellsCatalog(),
+        gringottsCharacters: access.capabilities.includes('admin.gringotts.manage')
+            ? ((await listGringottsCharacters(player)).characters || [])
+            : [],
         inspection,
         myBuilderRequest,
         builderRequests,
@@ -1880,6 +2153,52 @@ async function handlePanelAction(player, raw) {
         if (!isSuper) return;
         const rows = await builderGate.listRequests();
         player.emit('viccs:admin:builderRequests', JSON.stringify({ requests: rows }));
+        return;
+    }
+
+    if (action === 'gringotts-list') {
+        const res = await listGringottsCharacters(player);
+        if (!res.ok) {
+            player.emit('viccs:admin:feedback', JSON.stringify({ ok: false, message: res.reason }));
+            return;
+        }
+        player.emit('viccs:admin:gringottsList', JSON.stringify({ characters: res.characters }));
+        return;
+    }
+
+    if (action === 'gringotts-inspect') {
+        const perm = await hasCapability(player, 'admin.gringotts.manage');
+        if (!perm.ok) {
+            player.emit('viccs:admin:feedback', JSON.stringify({ ok: false, message: 'Sem permissão para consultar Gringottes.' }));
+            return;
+        }
+        const res = await resolveActiveGringottsTarget(payload.characterId, player);
+        if (!res.ok) {
+            player.emit('viccs:admin:feedback', JSON.stringify({ ok: false, message: res.reason }));
+            return;
+        }
+        await recordAudit(player, 'admin.gringotts.inspect', res.onlinePlayer || player, `Consulta cofre ${res.detail.name} (#${res.detail.characterId})`);
+        player.emit('viccs:admin:gringottsDetail', JSON.stringify({ detail: res.detail }));
+        return;
+    }
+
+    if (action === 'gringotts-give' || action === 'gringotts-take') {
+        const res = await performGringottsMutation(player, {
+            characterId: payload.characterId,
+            operation: action === 'gringotts-take' ? 'debit' : 'credit',
+            amount: payload.amount,
+            reason: payload.reason,
+        });
+        if (!res.ok) {
+            player.emit('viccs:admin:feedback', JSON.stringify({ ok: false, message: res.reason }));
+            return;
+        }
+        player.emit('viccs:admin:gringottsDetail', JSON.stringify({ detail: res.detail }));
+        if (Array.isArray(res.characters) && res.characters.length > 0) {
+            player.emit('viccs:admin:gringottsList', JSON.stringify({ characters: res.characters }));
+        }
+        player.emit('viccs:admin:feedback', JSON.stringify({ ok: true, message: res.message }));
+        return;
     }
 }
 

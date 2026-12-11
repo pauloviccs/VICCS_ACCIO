@@ -10,6 +10,9 @@ const {
     clampStat,
     createDefaultNeedsState,
     normalizeNeedsRow,
+    computeManaRegenMultiplier,
+    computeStarvationHealthDelta,
+    absorbDamageWithShield,
     applyNeedsTick,
     applyConsumableEffects,
     evaluateNeedsWarnings,
@@ -53,12 +56,47 @@ const playerByCharacter = new Map();
 const lastCriticalAlertAt = new Map();
 const manaRegenPausedChars = new Set();
 const lastDrainSaveAt = new Map();
+const lastStarvationAlertAt = new Map();
+const lastShieldNotifyAt = new Map();
+const lastObservedHpByChar = new Map();
 let ready = false;
 let decayTimer = null;
 let manaTimer = null;
+let starvationTimer = null;
+let hpMonitorTimer = null;
+let pvpShieldUnregister = null;
 
 function getPvpApi() {
     return ViccsCore.ecosystem?.getApi ? ViccsCore.ecosystem.getApi('hmp-pvp') : ViccsCore.safeImport('hmp-pvp');
+}
+
+function getZonesApi() {
+    return ViccsCore.ecosystem?.getApi ? ViccsCore.ecosystem.getApi('viccs-zones') : ViccsCore.safeImport('viccs-zones');
+}
+
+function getAdminApi() {
+    return ViccsCore.ecosystem?.getApi ? ViccsCore.ecosystem.getApi('viccs-admin') : ViccsCore.safeImport('viccs-admin');
+}
+
+function isPlayerGodProtected(player) {
+    if (!player) return false;
+    try {
+        if (player.invulnerable === true) return true;
+        const admin = getAdminApi();
+        if (admin?.god?.isActive?.(player)) return true;
+    } catch (_) { }
+    return false;
+}
+
+function readPlayerHealthSnapshot(player) {
+    try {
+        const hp = Number(player?.health ?? player?.getHealth?.());
+        const maxHp = Math.max(100, Number(player?.maxHealth ?? 200));
+        if (!Number.isFinite(hp)) return null;
+        return { hp, max: maxHp };
+    } catch (_) {
+        return null;
+    }
 }
 
 function resolveOnlinePlayer(playerOrId) {
@@ -81,13 +119,13 @@ function resolveOnlinePlayer(playerOrId) {
 function syncNeedsToPlayer(player, state) {
     if (!player || player.connected === false || !state) return;
     const pvp = getPvpApi();
-    const vitals = pvp?.vitals ? pvp.vitals(player.id) : null;
+    const vitals = readPlayerHealthSnapshot(player) || (pvp?.vitals ? pvp.vitals(player.id) : null);
     const payload = buildNeedsHudPayload(state, vitals, config.vitals || {});
     if (!payload) return;
 
     try {
         player.emit('viccs:needs:state', JSON.stringify(payload));
-    } catch (_) {}
+    } catch (_) { }
 
     try {
         Events.emit('viccs:needs:updated', {
@@ -95,7 +133,7 @@ function syncNeedsToPlayer(player, state) {
             characterId: state.characterId,
             needs: payload,
         });
-    } catch (_) {}
+    } catch (_) { }
 
     if (config.featureToggles?.notifyCritical !== false) {
         const warn = evaluateNeedsWarnings(state, config.vitals || {});
@@ -140,9 +178,12 @@ function registerConsumableItems() {
     const list = Array.isArray(config.consumables) ? config.consumables : [];
     for (const def of list) {
         if (!def?.name) continue;
+        const itemName = String(def.name);
         try {
+            const existing = typeof Inventory.items.get === 'function' ? Inventory.items.get(itemName) : null;
+            if (existing && existing.resource === RESOURCE_NAME) continue;
             Inventory.items.register({
-                name: String(def.name),
+                name: itemName,
                 label: String(def.label || def.name),
                 description: String(def.description || ''),
                 icon: String(def.icon || ''),
@@ -201,16 +242,168 @@ async function runDecayTick({ decayNeeds = true, regenMana = false } = {}) {
         if (!player || player.connected === false) continue;
 
         const pauseMana = regenMana && manaRegenPausedChars.has(charId);
+        let zoneManaMultiplier = 1;
+        if (regenMana && !pauseMana) {
+            try {
+                const zonesApi = getZonesApi();
+                const mods = zonesApi?.modifiers?.getPlayerModifiers?.(player.id);
+                if (mods && Number.isFinite(Number(mods.manaRegenMultiplier))) {
+                    zoneManaMultiplier = Number(mods.manaRegenMultiplier);
+                }
+            } catch (_) { }
+        }
+        const prevShield = Number(current.shield || 0);
         const next = applyNeedsTick(current, config.vitals || {}, {
             decayNeeds: decayNeeds && config.featureToggles?.decayEnabled !== false,
             regenMana: regenMana && !pauseMana && config.featureToggles?.manaEnabled !== false,
+            zoneManaMultiplier,
         });
         if (!next) continue;
         activeByCharacter.set(charId, next);
+        if (prevShield <= 0 && next.shield > 0) {
+            const now = Date.now();
+            if ((now - (lastShieldNotifyAt.get(charId) || 0)) >= 30000) {
+                lastShieldNotifyAt.set(charId, now);
+                ViccsUi?.notify?.(player, {
+                    title: 'Escudo Mágico Ativado',
+                    description: `Sua saciedade plena concedeu uma sobrevida arcana (+${Math.round(next.shieldMax || 40)} Escudo).`,
+                    tone: 'inform',
+                    duration: 4200,
+                });
+            }
+        }
         if (decayNeeds) {
-            void database.saveNeeds(next).catch(() => {});
+            void database.saveNeeds(next).catch(() => { });
         }
         syncNeedsToPlayer(player, next);
+    }
+}
+
+function runStarvationTick() {
+    if (!ready || config.featureToggles?.enabled === false) return;
+    if (config.featureToggles?.starvationEnabled === false || config.vitals?.starvationEnabled === false) return;
+
+    const now = Date.now();
+    for (const [charId, current] of activeByCharacter.entries()) {
+        const playerId = playerByCharacter.get(charId);
+        const player = playerId ? resolveOnlinePlayer(playerId) : null;
+        if (!player || player.connected === false) continue;
+        if (typeof player.isDead === 'function' && player.isDead()) continue;
+        if (isPlayerGodProtected(player)) continue;
+
+        const { damage, starving, dehydrated } = computeStarvationHealthDelta(current, config.vitals || {});
+        if (damage <= 0) continue;
+
+        const hpSnap = readPlayerHealthSnapshot(player);
+        if (!hpSnap || hpSnap.hp <= 0) continue;
+        if (typeof player.setHealth === 'function') {
+            const nextHp = Math.max(0, Math.round((hpSnap.hp - damage) * 100) / 100);
+            lastObservedHpByChar.set(charId, nextHp);
+            try {
+                player.setHealth(nextHp);
+            } catch (_) { }
+            if (nextHp <= 0 && current.shield > 0) {
+                const deadState = { ...current, shield: 0, updatedAt: now };
+                activeByCharacter.set(charId, deadState);
+                void database.saveNeeds(deadState).catch(() => { });
+            }
+            syncNeedsToPlayer(player, activeByCharacter.get(charId) || current);
+        }
+
+        const prevAlert = lastStarvationAlertAt.get(charId) || 0;
+        if ((now - prevAlert) >= 24000) {
+            lastStarvationAlertAt.set(charId, now);
+            const causes = [];
+            if (starving) causes.push('fome zerada');
+            if (dehydrated) causes.push('sede zerada');
+            ViccsUi?.notify?.(player, {
+                title: 'Risco Mortal',
+                description: `Você está sofrendo dano por ${causes.join(' e ')}! Alimente-se ou hidrate-se imediatamente.`,
+                tone: 'error',
+                duration: 5000,
+            });
+        }
+    }
+}
+
+function runHpShieldMonitorTick() {
+    if (!ready || config.featureToggles?.enabled === false) return;
+    if (config.featureToggles?.shieldEnabled === false || config.vitals?.shieldEnabled === false) return;
+
+    for (const [charId, current] of activeByCharacter.entries()) {
+        const playerId = playerByCharacter.get(charId);
+        const player = playerId ? resolveOnlinePlayer(playerId) : null;
+        if (!player || player.connected === false) continue;
+
+        const snap = readPlayerHealthSnapshot(player);
+        if (!snap) continue;
+
+        if ((typeof player.isDead === 'function' && player.isDead()) || snap.hp <= 0) {
+            lastObservedHpByChar.set(charId, 0);
+            if (current.shield > 0) {
+                const cleared = { ...current, shield: 0, updatedAt: Date.now() };
+                activeByCharacter.set(charId, cleared);
+                syncNeedsToPlayer(player, cleared);
+            }
+            continue;
+        }
+
+        const prevHp = lastObservedHpByChar.get(charId);
+        if (prevHp === undefined) {
+            lastObservedHpByChar.set(charId, snap.hp);
+            continue;
+        }
+
+        if (snap.hp < prevHp && current.shield > 0 && !isPlayerGodProtected(player)) {
+            const { damage: starvingDmg } = computeStarvationHealthDelta(current, config.vitals || {});
+            // Se não está em inanição direta, o Escudo Mágico absorve danos recebidos antes da vida real
+            if (starvingDmg <= 0) {
+                const lostHp = Math.round((prevHp - snap.hp) * 100) / 100;
+                const absorbedRes = absorbDamageWithShield(current, lostHp);
+                if (absorbedRes.absorbed > 0 && typeof player.setHealth === 'function') {
+                    activeByCharacter.set(charId, absorbedRes.state);
+                    const restoredHp = Math.min(snap.max, Math.round((snap.hp + absorbedRes.absorbed) * 100) / 100);
+                    lastObservedHpByChar.set(charId, restoredHp);
+                    try {
+                        player.setHealth(restoredHp);
+                    } catch (_) { }
+                    void database.saveNeeds(absorbedRes.state).catch(() => { });
+                    syncNeedsToPlayer(player, absorbedRes.state);
+                    continue;
+                }
+            }
+        }
+        lastObservedHpByChar.set(charId, snap.hp);
+    }
+}
+
+function registerPvpShieldPolicy() {
+    const pvp = getPvpApi();
+    if (!pvp?.policy?.register) return;
+    try {
+        pvpShieldUnregister = pvp.policy.register({
+            id: 'viccs-needs-shield-absorb',
+            resource: RESOURCE_NAME,
+            priority: 10,
+            decide(hit) {
+                if (!hit?.victimId || !(Number(hit.damage) > 0)) return undefined;
+                if (config.featureToggles?.shieldEnabled === false || config.vitals?.shieldEnabled === false) return undefined;
+                const victim = resolveOnlinePlayer(hit.victimId);
+                if (!victim || isPlayerGodProtected(victim)) return undefined;
+                const char = Core.characters?.active?.(victim);
+                const state = char?.id ? activeByCharacter.get(Number(char.id)) : null;
+                if (!state || Number(state.shield || 0) <= 0) return undefined;
+
+                const res = absorbDamageWithShield(state, Number(hit.damage));
+                if (res.absorbed <= 0) return undefined;
+                activeByCharacter.set(Number(char.id), res.state);
+                void database.saveNeeds(res.state).catch(() => { });
+                syncNeedsToPlayer(victim, res.state);
+                return { allow: true, damage: res.remaining };
+            },
+        });
+    } catch (err) {
+        logger.warn(`Nao foi possivel registrar escudo PvP em hmp-pvp: ${err instanceof Error ? err.message : String(err)}`);
     }
 }
 
@@ -233,7 +426,7 @@ const needsApi = Object.freeze({
         const res = tryConsumeMana(state, amount);
         if (!res.ok) return res;
         activeByCharacter.set(char.id, res.state);
-        void database.saveNeeds(res.state).catch(() => {});
+        void database.saveNeeds(res.state).catch(() => { });
         syncNeedsToPlayer(player, res.state);
         return res;
     },
@@ -249,7 +442,7 @@ const needsApi = Object.freeze({
             const lastSave = lastDrainSaveAt.get(char.id) || 0;
             if (res.depleted || (now - lastSave) >= 4000) {
                 lastDrainSaveAt.set(char.id, now);
-                void database.saveNeeds(res.state).catch(() => {});
+                void database.saveNeeds(res.state).catch(() => { });
             }
             syncNeedsToPlayer(player, res.state);
         }
@@ -284,6 +477,33 @@ const needsApi = Object.freeze({
     listConsumables() {
         return Array.isArray(config.consumables) ? config.consumables.map((c) => ({ ...c })) : [];
     },
+    absorbDamage(player, damageAmount) {
+        const incoming = Math.max(0, Number(damageAmount) || 0);
+        if (!player || incoming <= 0) return { ok: true, absorbed: 0, remaining: incoming, shieldRemaining: 0 };
+        if (config.featureToggles?.shieldEnabled === false || config.vitals?.shieldEnabled === false) {
+            return { ok: true, absorbed: 0, remaining: incoming, shieldRemaining: 0 };
+        }
+        const char = Core.characters?.active?.(player);
+        const charId = Number(char?.id || 0);
+        const current = charId ? activeByCharacter.get(charId) : null;
+        if (!current || Number(current.shield || 0) <= 0) {
+            return { ok: true, absorbed: 0, remaining: incoming, shieldRemaining: 0 };
+        }
+        const res = absorbDamageWithShield(current, incoming);
+        if (res.absorbed > 0) {
+            activeByCharacter.set(charId, res.state);
+            void database.saveNeeds(res.state).catch(() => { });
+            syncNeedsToPlayer(player, res.state);
+        }
+        return res;
+    },
+    getShieldState(player) {
+        const char = player ? Core.characters?.active?.(player) : null;
+        const current = char?.id ? activeByCharacter.get(Number(char.id)) : null;
+        return current
+            ? { shield: Number(current.shield || 0), shieldMax: Number(current.shieldMax || 40) }
+            : { shield: 0, shieldMax: Math.max(0, Number(config.vitals?.shieldMax ?? 40)) };
+    },
 });
 
 function status() {
@@ -317,12 +537,15 @@ Events.on('hmp:character:unloading', (payload) => {
     if (!charId) return;
     const state = activeByCharacter.get(charId);
     if (state) {
-        void database.saveNeeds(state).catch(() => {});
+        void database.saveNeeds(state).catch(() => { });
     }
     activeByCharacter.delete(charId);
     playerByCharacter.delete(charId);
     manaRegenPausedChars.delete(charId);
     lastDrainSaveAt.delete(charId);
+    lastObservedHpByChar.delete(charId);
+    lastStarvationAlertAt.delete(charId);
+    lastShieldNotifyAt.delete(charId);
 });
 
 Events.on('playerDisconnect', (player) => {
@@ -330,11 +553,14 @@ Events.on('playerDisconnect', (player) => {
     for (const [charId, pid] of playerByCharacter.entries()) {
         if (pid === player.id) {
             const state = activeByCharacter.get(charId);
-            if (state) void database.saveNeeds(state).catch(() => {});
+            if (state) void database.saveNeeds(state).catch(() => { });
             activeByCharacter.delete(charId);
             playerByCharacter.delete(charId);
             manaRegenPausedChars.delete(charId);
             lastDrainSaveAt.delete(charId);
+            lastObservedHpByChar.delete(charId);
+            lastStarvationAlertAt.delete(charId);
+            lastShieldNotifyAt.delete(charId);
         }
     }
 });
@@ -349,7 +575,13 @@ Events.on('viccs:needs:restoreAll', (payload) => {
 Events.on('viccs:characters:resetCreationCleanup', (payload) => {
     const charId = Number(payload?.characterId || 0);
     if (charId > 0) {
-        void needsApi.resetCharacterProgress(charId).catch(() => {});
+        void needsApi.resetCharacterProgress(charId).catch(() => { });
+    }
+});
+
+Events.on('resourceStart', (name) => {
+    if (name === 'hmp-inventory') {
+        registerConsumableItems();
     }
 });
 
@@ -357,10 +589,18 @@ Events.on('resourceStop', (name) => {
     if (name && name !== RESOURCE_NAME) return;
     if (decayTimer) clearInterval(decayTimer);
     if (manaTimer) clearInterval(manaTimer);
+    if (starvationTimer) clearInterval(starvationTimer);
+    if (hpMonitorTimer) clearInterval(hpMonitorTimer);
+    if (typeof pvpShieldUnregister === 'function') {
+        try { pvpShieldUnregister(); } catch (_) { }
+        pvpShieldUnregister = null;
+    }
     decayTimer = null;
     manaTimer = null;
+    starvationTimer = null;
+    hpMonitorTimer = null;
     for (const state of activeByCharacter.values()) {
-        void database.saveNeeds(state).catch(() => {});
+        void database.saveNeeds(state).catch(() => { });
     }
 });
 
@@ -368,10 +608,14 @@ Events.on('resourceStop', (name) => {
     try {
         registerConsumableItems();
         await database.init();
+        registerPvpShieldPolicy();
         const decayMs = Math.max(10000, Number(config.vitals?.decayIntervalMs) || 60000);
         const manaMs = Math.max(1500, Number(config.vitals?.manaRegenIntervalMs) || 5000);
+        const starvationMs = Math.max(3000, Number(config.vitals?.starvationIntervalMs) || 8000);
         decayTimer = setInterval(() => void runDecayTick({ decayNeeds: true, regenMana: false }), decayMs);
         manaTimer = setInterval(() => void runDecayTick({ decayNeeds: false, regenMana: true }), manaMs);
+        starvationTimer = setInterval(() => runStarvationTick(), starvationMs);
+        hpMonitorTimer = setInterval(() => runHpShieldMonitorTick(), 1500);
 
         ready = true;
         ViccsCore.registry?.register?.(RESOURCE_NAME, { version: RESOURCE_VERSION, priority: 42, status });

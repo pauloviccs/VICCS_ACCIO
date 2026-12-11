@@ -777,3 +777,50 @@ test('1.64.1.0.0.6r viccs-admin: Noclip oculta localmente por padrao e integra V
     assert.match(serverSrc, /ViccsCore\??\.noclip\??\.exit/);
     assert.match(clientSrc, /viccs:core:noclipLanded/);
 });
+
+test('1.17.4.0.0.7e viccs-admin: painel Gringottes lista personagens ativos (nao deletados) e valida creditos/debitos', () => {
+    const cfg = require('../config/default.json');
+    const {
+        ALL_CAPABILITIES,
+        validateGringottsOperation,
+        formatGringottsCharacterRow,
+    } = require('../server/service');
+
+    assert.ok(ALL_CAPABILITIES.includes('admin.gringotts.manage'));
+    const modRule = cfg.access.roleRules.find((r) => r.group === 'mod');
+    assert.ok(modRule.capabilities.includes('admin.gringotts.manage'));
+
+    const creditOk = validateGringottsOperation({ operation: 'credit', amount: 250, currentBalance: 10 });
+    assert.equal(creditOk.ok, true);
+    assert.equal(creditOk.operation, 'credit');
+    assert.equal(creditOk.amount, 250);
+
+    const debitInsufficient = validateGringottsOperation({ operation: 'debit', amount: 50, currentBalance: 20 });
+    assert.equal(debitInsufficient.ok, false);
+    assert.match(debitInsufficient.reason, /Saldo insuficiente/);
+
+    const row = formatGringottsCharacterRow({
+        characterId: 77,
+        accountId: 12,
+        slot: 1,
+        name: 'Cedrico Test',
+        house: 'hufflepuff',
+        balance: 340,
+        bankAccountId: 5,
+        online: true,
+        playerId: 3,
+    });
+    assert.equal(row.houseLabel, 'Lufa-Lufa');
+    assert.equal(row.bankAccountNumber, 'GRG-000005');
+    assert.equal(row.online, true);
+
+    const mainSrc = fs.readFileSync(path.join(__dirname, '../server/main.js'), 'utf8');
+    const panelHtml = fs.readFileSync(path.join(__dirname, '../ui/panel/index.html'), 'utf8');
+    const panelApp = fs.readFileSync(path.join(__dirname, '../ui/panel/app.js'), 'utf8');
+    assert.match(mainSrc, /deleted_at IS NULL[\s\S]*status = 'active'/);
+    assert.match(mainSrc, /action === 'gringotts-give'/);
+    assert.match(panelHtml, /data-tab="gringotts"/);
+    assert.match(panelHtml, /id="sel-gringotts-character"/);
+    assert.match(panelApp, /ViccsOrnaments\??\.enhanceSelects\?\.\(document\)/);
+    assert.match(panelApp, /action:\s*'gringotts-take'/);
+});

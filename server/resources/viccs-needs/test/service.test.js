@@ -116,3 +116,77 @@ test('1.62.1.0.0.5q tryDrainMana drena mana continuamente ate esgotar e buildNee
 });
 
 
+
+test('1.17.4.0.0.7e viccs-needs: fome e sede aplicam debuff na regeneracao de mana, escudo arcano e dano ate morte', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const cfg = require('../config/default.json');
+    const {
+        createDefaultNeedsState,
+        computeManaRegenMultiplier,
+        computeStarvationHealthDelta,
+        absorbDamageWithShield,
+        applyNeedsTick,
+        buildNeedsHudPayload,
+    } = require('../server/service');
+
+    assert.equal(cfg.featureToggles.starvationEnabled, true);
+    assert.equal(cfg.featureToggles.shieldEnabled, true);
+    assert.ok(cfg.vitals.manaRegenMinMultiplier > 0 && cfg.vitals.manaRegenMinMultiplier < 1);
+    assert.ok(cfg.vitals.shieldMax > 0);
+    assert.ok(cfg.vitals.starvationDamagePerTick > 0);
+    assert.ok(cfg.vitals.dehydrationDamagePerTick > 0);
+
+    // 5a. Debuff progressivo na regeneracao de mana
+    const fullState = createDefaultNeedsState(10, cfg.vitals);
+    assert.equal(computeManaRegenMultiplier(fullState, cfg.vitals), 1);
+
+    const hungryState = { ...fullState, hunger: 30, thirst: 40 };
+    const multMedium = computeManaRegenMultiplier(hungryState, cfg.vitals);
+    assert.ok(multMedium > cfg.vitals.manaRegenMinMultiplier && multMedium < 1);
+
+    const zeroState = { ...fullState, hunger: 0, thirst: 0 };
+    assert.equal(computeManaRegenMultiplier(zeroState, cfg.vitals), cfg.vitals.manaRegenMinMultiplier);
+
+    const regenZero = applyNeedsTick({ ...zeroState, mana: 10 }, cfg.vitals, { decayNeeds: false, regenMana: true });
+    assert.ok(regenZero.mana < 10 + cfg.vitals.manaRegenPerTick);
+
+    // 5b. Saciedade plena carrega escudo e absorve dano antes da vida real
+    const almostShield = { ...fullState, shield: 32 };
+    const recharged = applyNeedsTick(almostShield, cfg.vitals, { decayNeeds: false, regenMana: true });
+    assert.equal(recharged.shield, 36);
+
+    const hitRes = absorbDamageWithShield(recharged, 25);
+    assert.equal(hitRes.absorbed, 25);
+    assert.equal(hitRes.remaining, 0);
+    assert.equal(hitRes.shieldRemaining, 11);
+
+    const heavyHit = absorbDamageWithShield(hitRes.state, 20);
+    assert.equal(heavyHit.absorbed, 11);
+    assert.equal(heavyHit.remaining, 9);
+    assert.equal(heavyHit.shieldRemaining, 0);
+
+    // 6. Fome ou sede zeradas drenam HP ate a morte e sinalizam HUD
+    const starvingDelta = computeStarvationHealthDelta({ hunger: 0, thirst: 50 }, cfg.vitals);
+    assert.equal(starvingDelta.starving, true);
+    assert.equal(starvingDelta.dehydrated, false);
+    assert.equal(starvingDelta.damage, cfg.vitals.starvationDamagePerTick);
+
+    const bothZeroDelta = computeStarvationHealthDelta({ hunger: 0, thirst: 0 }, cfg.vitals);
+    assert.equal(bothZeroDelta.starving, true);
+    assert.equal(bothZeroDelta.dehydrated, true);
+    assert.equal(bothZeroDelta.damage, cfg.vitals.starvationDamagePerTick + cfg.vitals.dehydrationDamagePerTick);
+
+    const hudPayload = buildNeedsHudPayload(recharged, { hp: 200, max: 200 }, cfg.vitals);
+    assert.equal(hudPayload.shieldActive, true);
+    assert.equal(hudPayload.shield, 36);
+    assert.equal(hudPayload.shieldMax, cfg.vitals.shieldMax);
+
+    // Verifica integracao de dano de feiticos com escudo no viccs-spells
+    const spellsMain = fs.readFileSync(path.resolve(__dirname, '../../viccs-spells/server/main.js'), 'utf8');
+    assert.match(spellsMain, /absorbDamage/);
+
+    // Verifica re-registro resiliente de consumiveis ao reiniciar hmp-inventory
+    const needsMain = fs.readFileSync(path.resolve(__dirname, '../server/main.js'), 'utf8');
+    assert.match(needsMain, /if\s*\(name\s*===\s*'hmp-inventory'\)\s*\{\s*registerConsumableItems\(\)/);
+});

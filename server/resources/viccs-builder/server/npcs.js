@@ -16,7 +16,7 @@ const {
     BEAST_CATALOG,
     CURATED_NPC_ANIMATIONS,
 } = require('../shared/constants');
-const { normalizeNpcInput, normalizePosition, finiteNumber } = require('../shared/validation');
+const { normalizeNpcInput, normalizePosition, finiteNumber, sanitizeAnimPath } = require('../shared/validation');
 
 function createNpcService({
     config,
@@ -108,6 +108,14 @@ function createNpcService({
         return `b_npc_${npcId}`.slice(0, 64);
     }
 
+    function clearSpawnAnimTimers(rt) {
+        if (!rt || !Array.isArray(rt.spawnAnimTimers)) return;
+        for (const t of rt.spawnAnimTimers) {
+            clearTimeout(t);
+        }
+        rt.spawnAnimTimers.length = 0;
+    }
+
     function destroyRuntimeNpc(npcId) {
         const timer = pendingRespawns.get(npcId);
         if (timer) {
@@ -118,6 +126,7 @@ function createNpcService({
         const rt = runtimeHandles.get(npcId);
         runtimeHandles.delete(npcId);
         if (!rt) return;
+        clearSpawnAnimTimers(rt);
 
         if (rt.interactId && interactApi?.unregister) {
             try {
@@ -141,15 +150,57 @@ function createNpcService({
         }
     }
 
+    const BROKEN_CLIP_REMAP = new Map([
+        [
+            '/game/animation/human/animforge/body/posegroups/_professors/abraham_ronen/hndsbent/layered_animation/greet/hu_am_conv_ronen_greet_v01_anm.hu_am_conv_ronen_greet_v01_anm',
+            '/Game/Animation/Human/Hu_BM_AncMag_Wave_anm.Hu_BM_AncMag_Wave_anm',
+        ],
+        [
+            '/game/animation/human/animforge/body/posegroups/sit/hndslap/hu_ym_conv_sit_hndslap_idle_anm.hu_ym_conv_sit_hndslap_idle_anm',
+            '/Game/Animation/Human/Hu_Cart_Bench_Idle_Cntr_anm.Hu_Cart_Bench_Idle_Cntr_anm',
+        ],
+    ]);
+
+    function resolveClipPath(clipOrId, npc = null) {
+        const raw = sanitizeAnimPath(clipOrId, 240) || String(clipOrId || '').trim();
+        if (!raw) return null;
+        const lower = raw.toLowerCase();
+        if (BROKEN_CLIP_REMAP.has(lower)) return BROKEN_CLIP_REMAP.get(lower);
+        if (raw.startsWith('/Game/')) return raw;
+
+        const fromNpc = (npc?.animations?.items || []).find(
+            (a) => String(a?.id || '').trim().toLowerCase() === lower || String(a?.clip || '').trim().toLowerCase() === lower,
+        );
+        if (fromNpc?.clip && String(fromNpc.clip).startsWith('/Game/')) {
+            const cleanedNpcClip = sanitizeAnimPath(fromNpc.clip, 240) || String(fromNpc.clip);
+            return BROKEN_CLIP_REMAP.get(cleanedNpcClip.toLowerCase()) || cleanedNpcClip;
+        }
+
+        const fromCurated = CURATED_NPC_ANIMATIONS.find(
+            (a) => String(a.id).toLowerCase() === lower || String(a.clip).toLowerCase() === lower,
+        );
+        if (fromCurated?.clip) return String(fromCurated.clip);
+
+        const idx = loadEmoteIndex();
+        const fromIdx = idx.find(
+            (a) => String(a.id).toLowerCase() === lower || String(a.clip).toLowerCase() === lower,
+        );
+        return fromIdx?.clip ? (BROKEN_CLIP_REMAP.get(String(fromIdx.clip).toLowerCase()) || String(fromIdx.clip)) : null;
+    }
+
     function applyCharacterClip(handle, clipPath, loop = true) {
         if (!handle || !clipPath || typeof handle.playClip !== 'function') return false;
         try {
-            handle.playClip(clipPath, { loop: Boolean(loop), hold: Boolean(loop) });
+            const optsRes = handle.playClip(clipPath, { loop: Boolean(loop), hold: Boolean(loop) });
+            if (optsRes === false) {
+                const singleRes = handle.playClip(clipPath);
+                return singleRes !== false;
+            }
             return true;
         } catch (_) {
             try {
-                handle.playClip(clipPath);
-                return true;
+                const singleRes = handle.playClip(clipPath);
+                return singleRes !== false;
             } catch (_2) {
                 return false;
             }
@@ -212,11 +263,14 @@ function createNpcService({
 
         const rt = {
             engine: npc.engine,
+            modelId: npc.modelId,
             handle: null,
             hmpNpcId: null,
             interactId: null,
             animIndex: 0,
             nextAnimAt: Date.now() + 250,
+            holdAnimUntil: 0,
+            spawnAnimTimers: [],
             appliedYaw: Number(npc.yaw || 0),
             appliedScale: Number(npc.scale || 1),
         };
@@ -253,8 +307,23 @@ function createNpcService({
                     } catch (_) { }
                 }
                 const firstClip = npc.animations?.items?.[0];
-                if (firstClip?.clip) {
-                    applyCharacterClip(handle, firstClip.clip, firstClip.loop !== false);
+                const resolvedFirstClip = firstClip ? (resolveClipPath(firstClip.clip || firstClip.id, npc)) : null;
+                if (resolvedFirstClip) {
+                    const canPlay = typeof characterApi?.canPlayClip === 'function' ? characterApi.canPlayClip(npc.modelId) !== false : true;
+                    if (canPlay) {
+                        const isLoop = firstClip.loop !== false;
+                        applyCharacterClip(handle, resolvedFirstClip, isLoop);
+                        // CcdWire monta a malha esquelética do personagem ~2-3 ticks após Character.create
+                        for (const delayMs of [350, 950]) {
+                            const retryTimer = setTimeout(() => {
+                                const currentRt = runtimeHandles.get(npc.npcId);
+                                if (!currentRt || currentRt.handle !== handle) return;
+                                if (Date.now() < Number(currentRt.holdAnimUntil || 0)) return;
+                                applyCharacterClip(handle, resolvedFirstClip, isLoop);
+                            }, delayMs);
+                            rt.spawnAnimTimers.push(retryTimer);
+                        }
+                    }
                 }
                 if (npc.behavior?.type === 'patrol' && npc.behavior.waypoints?.length > 0 && typeof handle.moveAlong === 'function') {
                     try {
@@ -386,7 +455,7 @@ function createNpcService({
             const animCfg = npc.animations;
             if (!animCfg || !Array.isArray(animCfg.items) || animCfg.items.length === 0) continue;
             if (animCfg.mode === 'loop' && animCfg.items.length === 1) continue;
-            if (now < rt.nextAnimAt) continue;
+            if (now < rt.nextAnimAt || now < Number(rt.holdAnimUntil || 0)) continue;
             if (animCfg.playOnlyWhenPlayersNear && !hasPlayerNearNpc(npc, animRange)) {
                 rt.nextAnimAt = now + 1500;
                 continue;
@@ -408,8 +477,9 @@ function createNpcService({
             }
 
             const chosen = animCfg.items[nextIdx];
-            if (chosen?.clip) {
-                applyCharacterClip(rt.handle, chosen.clip, chosen.loop !== false);
+            const chosenClip = chosen ? resolveClipPath(chosen.clip || chosen.id, npc) : null;
+            if (chosenClip) {
+                applyCharacterClip(rt.handle, chosenClip, chosen.loop !== false);
                 const dur = Number(chosen.durationMs || 4000);
                 const gap = Number(chosen.gapMs || 0);
                 rt.nextAnimAt = now + Math.max(1500, dur + gap);
@@ -434,8 +504,10 @@ function createNpcService({
         const rows = await database.listNpcs();
         npcs.clear();
         for (const row of rows) {
-            npcs.set(row.npcId, row);
-            spatialIndex.upsert(row.npcId, 'npc', row);
+            const norm = normalizeNpcInput(row, { config });
+            const cleanNpc = norm.ok ? { ...row, ...norm.value, npcId: row.npcId } : row;
+            npcs.set(cleanNpc.npcId, cleanNpc);
+            spatialIndex.upsert(cleanNpc.npcId, 'npc', cleanNpc);
         }
         return rows.length;
     }
@@ -710,23 +782,55 @@ function createNpcService({
         return { ok: true, npcId: id };
     }
 
-    function previewAnimation(npcId, clipPath, loop = false) {
-        const rt = runtimeHandles.get(String(npcId || '').trim());
+    function previewAnimation(npcId, clipOrId, loop = false) {
+        const cleanId = String(npcId || '').trim();
+        const npc = npcs.get(cleanId);
+        const rt = runtimeHandles.get(cleanId);
         if (!rt || !rt.handle) return { ok: false, error: 'NPC não está ativo na cena.' };
+        if (rt.engine !== 'human') {
+            return { ok: false, error: 'Apenas NPCs humanos (Character) aceitam animações de clipe.' };
+        }
+        if (typeof characterApi?.canPlayClip === 'function' && npc?.modelId && characterApi.canPlayClip(npc.modelId) === false) {
+            return { ok: false, error: `O modelo '${npc.modelId}' não suporta clipes neste servidor.` };
+        }
+        const clipPath = resolveClipPath(clipOrId, npc);
+        if (!clipPath) return { ok: false, error: 'Clipe de animação não encontrado no catálogo.' };
+        const now = Date.now();
+        rt.holdAnimUntil = now + (loop ? 12000 : 4500);
+        rt.nextAnimAt = rt.holdAnimUntil;
         const ok = applyCharacterClip(rt.handle, clipPath, loop);
-        return ok ? { ok: true } : { ok: false, error: 'Clipe não aceito para este NPC.' };
+        return ok ? { ok: true, clip: clipPath } : { ok: false, error: 'Clipe não aceito pelo personagem no momento.' };
     }
 
     function triggerDialogueNodeAnimation(npcId, animIdOrPath) {
         if (!animIdOrPath) return false;
-        const npc = npcs.get(String(npcId || ''));
-        const rt = runtimeHandles.get(String(npcId || ''));
-        if (!npc || !rt || !rt.handle) return false;
-
-        const fromNpc = (npc.animations?.items || []).find((a) => a.id === animIdOrPath);
-        const clip = fromNpc ? fromNpc.clip : (String(animIdOrPath).startsWith('/Game/') ? animIdOrPath : null);
+        const cleanId = String(npcId || '').trim();
+        const npc = npcs.get(cleanId);
+        const rt = runtimeHandles.get(cleanId);
+        if (!npc || !rt || !rt.handle || rt.engine !== 'human') return false;
+        if (typeof characterApi?.canPlayClip === 'function' && npc.modelId && characterApi.canPlayClip(npc.modelId) === false) {
+            return false;
+        }
+        const clip = resolveClipPath(animIdOrPath, npc);
         if (!clip) return false;
-        return applyCharacterClip(rt.handle, clip, false);
+        const now = Date.now();
+        rt.holdAnimUntil = now + 4200;
+        rt.nextAnimAt = rt.holdAnimUntil;
+        const ok = applyCharacterClip(rt.handle, clip, false);
+        if (!ok) return false;
+
+        const firstIdle = npc.animations?.items?.[0];
+        const idleClip = firstIdle ? resolveClipPath(firstIdle.clip || firstIdle.id, npc) : null;
+        if (idleClip && idleClip !== clip && firstIdle.loop !== false) {
+            const restoreTimer = setTimeout(() => {
+                const currentRt = runtimeHandles.get(cleanId);
+                if (!currentRt || currentRt.handle !== rt.handle) return;
+                if (Date.now() < Number(currentRt.holdAnimUntil || 0) - 200) return;
+                applyCharacterClip(currentRt.handle, idleClip, true);
+            }, 4300);
+            rt.spawnAnimTimers.push(restoreTimer);
+        }
+        return true;
     }
 
     function destroyAllRuntime() {
@@ -818,6 +922,7 @@ function createNpcService({
             const npc = npcs.get(id);
             return npc && npc.enabled ? spawnRuntimeNpc(npc) : false;
         },
+        spawnRuntimeNpc,
         hibernateNpc: (id) => {
             destroyRuntimeNpc(id);
             return true;

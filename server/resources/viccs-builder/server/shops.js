@@ -7,7 +7,7 @@
 
 'use strict';
 
-const { normalizeShopInput, cleanText } = require('../shared/validation');
+const { normalizeShopInput, cleanText, sanitizeAudioCue, sanitizeVfxPath, sanitizeAnimPath, dispatchWorldAudioFx } = require('../shared/validation');
 
 function createShopService({
     config,
@@ -166,7 +166,7 @@ function createShopService({
             errorCue: config?.shop?.defaultErrorCue || 'UI_Vendor_Not_Enough_Money',
             openVfx: config?.shop?.defaultOpenVfx || '/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies',
             tradeVfx: config?.shop?.defaultTradeVfx || '/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE',
-            thanksAnim: config?.shop?.defaultThanksAnim || 'gesture_greet_ronen',
+            thanksAnim: config?.shop?.defaultThanksAnim || 'gesture_greet_wave',
             requiredHouse: ext.requirements?.house || null,
             requiredGroup: ext.requirements?.group || null,
             offers: Array.isArray(ext.offers) ? ext.offers.map((o) => ({
@@ -277,30 +277,21 @@ function createShopService({
         const targetPos = npc?.position || player?.position || null;
 
         if (anim && npc?.npcId && typeof onNpcReaction === 'function') {
-            try { onNpcReaction(npc.npcId, anim); } catch (_) { }
+            try { onNpcReaction(npc.npcId, sanitizeAnimPath(anim, 160) || anim); } catch (_) { }
         }
 
-        if (cue) {
-            const uiApi = getViccsUiApi?.();
-            if (typeof uiApi?.audioCue === 'function') {
-                try { uiApi.audioCue(player, String(cue)); } catch (_) { }
-            } else {
-                const audioApi = getAudioApi?.();
-                if (targetPos && typeof audioApi?.sounds?.playAt === 'function') {
-                    try { audioApi.sounds.playAt('viccs-builder', String(cue), targetPos, { range: 2200, duration: 3 }); } catch (_) { }
-                }
-            }
-        }
-
-        if (cue || vfx) {
-            try {
-                player.emit('viccs:builder:shop:fx', JSON.stringify({
-                    cue: cue || null,
-                    vfx: vfx || null,
-                    position: targetPos,
-                }));
-            } catch (_) { }
-        }
+        dispatchWorldAudioFx({
+            player,
+            cue,
+            vfx,
+            position: targetPos,
+            positional: Boolean(npc?.position),
+            preferServerAudio: true,
+            audioApi: getAudioApi?.(),
+            viccsUiApi: getViccsUiApi?.(),
+            resourceName: 'viccs-builder',
+            ownerId: 'shop',
+        });
     }
 
     async function checkShopAccess(player, shop) {
@@ -367,8 +358,9 @@ function createShopService({
         });
 
         await triggerEffects(player, npc, {
-            cue: npc?.audio?.onOpenCue || shop.openCue,
+            cue: sanitizeAudioCue(npc?.audio?.onOpenCue || shop.openCue),
             vfx: npc?.vfx?.onOpenVfx || shop.openVfx,
+            anim: 'gesture_greet_wave',
         });
 
         player.emit('viccs:builder:shop:open', JSON.stringify(payload));
@@ -420,9 +412,9 @@ function createShopService({
             const vfx = npc?.vfx?.onTradeVfx || shop.tradeVfx;
 
             await triggerEffects(player, npc, {
-                cue,
+                cue: sanitizeAudioCue(cue),
                 vfx,
-                anim: shop.thanksAnim || 'gesture_greet_ronen',
+                anim: sanitizeAnimPath(shop.thanksAnim || 'gesture_greet_wave', 160) || 'gesture_greet_wave',
             });
 
             const payload = await buildShopClientPayload(player, shop, npc, {
@@ -452,11 +444,16 @@ function createShopService({
 
     function closeSession(player, reason = 'closed') {
         if (!player) return false;
+        const session = sessions.get(player.id);
         const had = sessions.delete(player.id);
         if (had && player.connected !== false) {
             try {
                 player.emit('viccs:builder:shop:close', JSON.stringify({ reason }));
             } catch (_) { }
+            const closeCue = sanitizeAudioCue(session?.npc?.audio?.onCloseCue);
+            if (closeCue && (reason === 'closed' || reason === 'player_closed')) {
+                void triggerEffects(player, session.npc, { cue: closeCue }).catch(() => { });
+            }
         }
         return had;
     }

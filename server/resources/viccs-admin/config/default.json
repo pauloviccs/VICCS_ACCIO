@@ -12,6 +12,7 @@
     "allowTeleport": true,
     "allowWorldTeleports": true,
     "allowInventoryInspect": true,
+    "allowGringotts": true,
     "allowRevive": true,
     "allowCharacterReset": true,
     "registerBookPage": true,
@@ -38,6 +39,7 @@
           "admin.teleport.waypoint",
           "admin.teleport.maps",
           "admin.inspect.inventory",
+          "admin.gringotts.manage",
           "admin.revive",
           "admin.revive.all"
         ]
@@ -58,6 +60,7 @@
           "admin.teleport.waypoint",
           "admin.teleport.maps",
           "admin.inspect.inventory",
+          "admin.gringotts.manage",
           "admin.revive",
           "admin.revive.all"
         ]

@@ -64,16 +64,21 @@
                 <div class="hud-bars">
                     <div class="hud-name-line">
                         <span id="hud-name" class="hud-name">Bruxo</span>
+                        <span id="hud-shield-pill" class="hud-shield-pill hidden" aria-live="polite">✦ Escudo Mágico <strong id="hud-shield-val">+0</strong></span>
                         <span id="hud-house-year" class="hud-sub">Hogwarts • 1º Ano</span>
                     </div>
 
                     <div class="hud-stat-row" id="hud-health-row" title="Vitalidade">
                         <span class="hud-stat-label" aria-label="Vitalidade"><img class="hud-stat-icon" src="fw://resources/viccs-ui/ui/assets/hud/vital-health.svg" alt="Vitalidade" /></span>
-                        <div class="hud-bar-track"><div id="hud-health-fill" class="hud-bar-fill health"></div></div>
+                        <div class="hud-bar-track health-track">
+                            <div id="hud-health-fill" class="hud-bar-fill health"></div>
+                            <div id="hud-shield-fill" class="hud-bar-fill shield hidden"></div>
+                        </div>
                     </div>
                     <div class="hud-stat-row" id="hud-mana-row" title="Mana Arcana">
                         <span class="hud-stat-label" aria-label="Mana"><img class="hud-stat-icon" src="fw://resources/viccs-ui/ui/assets/hud/vital-mana.svg" alt="Mana" /></span>
                         <div class="hud-bar-track"><div id="hud-mana-fill" class="hud-bar-fill mana"></div></div>
+                        <span id="hud-mana-debuff-pill" class="hud-mana-debuff-pill hidden" title="Regeneração de Mana reduzida pela fome ou sede">Mana lenta</span>
                     </div>
                     <div class="hud-needs-pair">
                         <div class="hud-stat-row compact" id="hud-hunger-row" title="Saciedade">

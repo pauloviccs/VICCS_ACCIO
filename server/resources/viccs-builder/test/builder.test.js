@@ -1835,3 +1835,170 @@ test('1.17.4.0.0.7d ShopService, CatalogService, Reward/Dialogue string audioCue
     shopUiElements.get('btn-trade-buy').listeners.click();
     assert.ok(shopUiSent.some((e) => e.ev === 'viccs:builder:shop:buy' && e.data.shopId === 'shop_pippin'));
 });
+
+test('1.17.4.0.0.7e viccs-builder: SFX nativos categorizados, animacoes por ID curado, CcdWire retry e ESC no Studio', async () => {
+    const { CURATED_SFX_CUES, CURATED_NPC_ANIMATIONS } = require('../shared/constants');
+    const { createNpcService } = require('../server/npcs');
+    const { createDialogueService } = require('../server/dialogues');
+
+    const categories = new Set(CURATED_SFX_CUES.map((c) => c.category));
+    assert.ok(categories.has('Saudações & Diálogo HL'));
+    assert.ok(categories.has('Comércio & Gringotts HL'));
+    assert.ok(CURATED_NPC_ANIMATIONS.some((a) => a.id === 'gesture_greet_ronen'));
+
+    // Verifica que animacao por ID curado funciona e retry pos-spawn de Character.create executa
+    const playedClips = [];
+    const npcHandle = {
+        playClip: (clip, opts) => {
+            playedClips.push({ clip, opts });
+            return true;
+        },
+        destroy: () => {},
+    };
+    const svc = createNpcService({
+        config: defaultConfig,
+        database: { listNpcs: async () => [], upsertNpc: async () => {} },
+        spatialIndex: { upsert: () => '0:0', remove: () => {} },
+        worldStreamer: { notifyItemUpdated: () => {}, notifyItemRemoved: () => {} },
+        characterApi: {
+            isAllowed: () => true,
+            canPlayClip: () => true,
+            create: () => npcHandle,
+            destroy: () => {},
+        },
+        interactApi: { register: () => 'int_1', unregister: () => {} },
+        listPlayers: () => [],
+    });
+
+    const npcRes = await svc.saveNpc({
+        npcId: 'npc_voice_test',
+        name: 'Prof. Ronen',
+        modelId: 'AbrahamRonen',
+        position: { x: 100, y: 200, z: 300 },
+        animations: { mode: 'loop', items: [{ id: 'gesture_greet_ronen', loop: false }] },
+    }, 'Tester');
+    assert.equal(npcRes.ok, true);
+    assert.match(npcRes.npc.animations.items[0].clip, /HandWave_LftHnd|AncMag_Wave/);
+
+    const animTriggerOk = svc.triggerDialogueNodeAnimation('npc_voice_test', 'gesture_think');
+    assert.equal(animTriggerOk, true);
+    assert.ok(playedClips.some((c) => c.clip.includes('Think_HighInt')));
+
+    // 1.17.4.0.0.7f: Remapeia clipe quebrado do Ronen para animacao generica valida no NPC ativo
+    const resolvedLegacyBroken = svc.triggerDialogueNodeAnimation('npc_voice_test', '/Game/Animation/Human/AnimForge/Body/PoseGroups/_Professors/Abraham_Ronen/HndsBent/Layered_Animation/Greet/Hu_AM_CONV_Ronen_Greet_v01_anm.Hu_AM_CONV_Ronen_Greet_v01_anm');
+    assert.equal(resolvedLegacyBroken, true);
+    assert.ok(playedClips.some((c) => c.clip.includes('Hu_BM_AncMag_Wave_anm')));
+
+    // Emite viccs:builder:shop:fx ao abrir dialogo (nao depende apenas de ViccsUi.audioCue)
+    const fxEmits = [];
+    const dlgPlayer = {
+        id: 55,
+        connected: true,
+        nickname: 'Luna',
+        position: { x: 100, y: 200, z: 300 },
+        emit: (ev, raw) => fxEmits.push({ ev, data: JSON.parse(raw) }),
+    };
+    const dlg = createDialogueService({
+        config: defaultConfig,
+        database: { listDialogues: async () => [], upsertDialogue: async () => {} },
+        rewardService: { validateAgainstLimits: () => ({ ok: true }) },
+        coreApi: { characters: { active: () => ({ id: 9, name: 'Luna Lovegood' }) } },
+        onNodeFx: (p, npcId, fx) => p.emit('viccs:builder:shop:fx', JSON.stringify(fx)),
+        viccsUiApi: { audioCue: () => true },
+    });
+    svc.destroyAllRuntime();
+
+    const saved = normalizeDialogueInput({
+        dialogueId: 'dlg_test_sfx',
+        label: 'Teste Voz',
+        start: 'n1',
+        nodes: {
+            n1: {
+                speaker: '{npc.name}',
+                text: 'Bem-vindo!',
+                audioCue: 'UI_Notification_General',
+                options: [{ id: 'o1', label: 'Tchau', end: true }],
+            },
+        },
+    });
+    assert.equal(saved.ok, true);
+    await dlg.saveDialogue(saved.value, 'Tester');
+    await dlg.openDialogue(dlgPlayer, npcRes.npc, { dialogueId: 'dlg_test_sfx' });
+    assert.ok(fxEmits.some((e) => e.ev === 'viccs:builder:shop:fx' && e.data.cue === 'UI_Notification_General'));
+
+    const shopViewSrc = fs.readFileSync(path.resolve(__dirname, '../client/shop-view.js'), 'utf8');
+    const studioAppSrc = fs.readFileSync(path.resolve(__dirname, '../ui/studio/app.js'), 'utf8');
+    const builderClientSrc = fs.readFileSync(path.resolve(__dirname, '../client/main.js'), 'utf8');
+    assert.match(shopViewSrc, /Audio\.playSoundAt/);
+    assert.match(studioAppSrc, /groupByCategory/);
+    assert.match(studioAppSrc, /ev\.key === 'Escape'/);
+    assert.match(builderClientSrc, /viccs:ui:overlayClosed/);
+
+    assert.ok(!CURATED_NPC_ANIMATIONS.some((a) => String(a.clip).includes('Ronen_Greet')));
+    assert.ok(!CURATED_NPC_ANIMATIONS.some((a) => String(a.clip).includes('Sit_HndsLap')));
+    assert.ok(!CURATED_SFX_CUES.some((s) => s.id === 'Nurturing_Brewing_CompleteBrewing_Play'));
+    assert.ok(!/Audio\.playSoundAt\([^\n]*\{[^\n]*range/.test(shopViewSrc), 'shop-view nao deve passar { range } invalido ao Audio.playSoundAt do cliente');
+    assert.match(shopViewSrc, /is2dUiCue/);
+    assert.match(shopViewSrc, /loadBank/);
+    const { sanitizeAudioCue, sanitizeAnimPath, sanitizeVfxPath, dispatchWorldAudioFx } = require('../shared/validation');
+    assert.equal(sanitizeAudioCue('Nurturing_Brewing_CompleteBrewing_Play'), 'fgb_magic_item_pickup_Play');
+    assert.equal(sanitizeAudioCue('Nurturing_Brewing_CauldronSpawn_Play'), 'fgb_magic_item_pickup_Play');
+    assert.equal(
+        sanitizeAnimPath('/Game/Animation/Human/AnimForge/Body/PoseGroups/_Professors/Abraham_Ronen/HndsBent/Layered_Animation/Greet/Hu_AM_CONV_Ronen_Greet_v01_anm.Hu_AM_CONV_Ronen_Greet_v01_anm'),
+        '/Game/Animation/Human/Hu_BM_AncMag_Wave_anm.Hu_BM_AncMag_Wave_anm',
+    );
+    assert.equal(
+        sanitizeVfxPath('/Game/VFX/Niagara/AmbientFX/VFX_NS_DustMotes_Local.VFX_NS_DustMotes_Local'),
+        '/Game/VFX/Niagara/AmbientFX/Dust/VFX_NS_DustMotes_Local.VFX_NS_DustMotes_Local',
+    );
+    const fxSent = [];
+    const defaultFxRes = dispatchWorldAudioFx({
+        player: { id: 88, connected: true, emit: (ev, raw) => fxSent.push({ ev, data: JSON.parse(raw) }) },
+        cue: 'open',
+        position: { x: 10, y: 20, z: 30 },
+        positional: true,
+        audioApi: {
+            catalog: { resolve: (c) => (c === 'open' ? 'UI_Menu_Open' : c), bankFor: () => 'UI_AKB' },
+            sounds: { playForPlayer: () => 'hmpaud:test1' },
+        },
+    });
+    assert.equal(defaultFxRes.audioPlayedByServer, false, 'por padrao delega execucao/retry de Audio.playSound ao client sem bloqueio');
+    assert.equal(defaultFxRes.cue, 'UI_Menu_Open');
+    assert.equal(fxSent[0].data.bank, 'UI_AKB');
+    const serverFxRes = dispatchWorldAudioFx({
+        player: { id: 89, connected: true, emit: () => {} },
+        cue: 'open',
+        preferServerAudio: true,
+        audioApi: {
+            catalog: { resolve: (c) => (c === 'open' ? 'UI_Menu_Open' : c), bankFor: () => 'UI_AKB' },
+            sounds: { playForPlayer: () => 'hmpaud:test2' },
+        },
+    });
+    assert.equal(serverFxRes.audioPlayedByServer, true);
+    const studioHtml = fs.readFileSync(path.resolve(__dirname, '../ui/studio/index.html'), 'utf8');
+    assert.match(studioHtml, /<select id="inp-node-speaker"/);
+    const hmpInvClient = fs.readFileSync(path.resolve(__dirname, '../../hmp-inventory/dist/client.js'), 'utf8');
+    const hmpInvServer = fs.readFileSync(path.resolve(__dirname, '../../hmp-inventory/dist/server.js'), 'utf8');
+    assert.match(hmpInvClient, /DEFAULT_VIEW_URL = "fw:\/\/resources\/viccs-ui\/ui\/inventory\/index\.html"/);
+    assert.match(hmpInvServer, /url: "fw:\/\/resources\/viccs-ui\/ui\/inventory\/index\.html"/);
+    const { createCatalogService } = require('../server/catalogs');
+    const catalog = createCatalogService({});
+    assert.ok(catalog.queryItems({ query: 'magic_bag_expander' }).items.some((i) => i.id === 'magic_bag_expander'));
+
+    // Fallback ViccsUi.audioCue quando preferServerAudio=true e hmp-audio nao toca no servidor
+    const viccsCueCalls = [];
+    const fallbackFxRes = dispatchWorldAudioFx({
+        player: { id: 90, connected: true, emit: () => {} },
+        cue: 'fgb_magic_item_pickup_Play',
+        preferServerAudio: true,
+        audioApi: null,
+        viccsUiApi: { audioCue: (p, c) => { viccsCueCalls.push({ id: p.id, c }); return true; } },
+    });
+    assert.equal(fallbackFxRes.audioPlayedByServer, true);
+    assert.deepEqual(viccsCueCalls, [{ id: 90, c: 'fgb_magic_item_pickup_Play' }]);
+
+    const shopsSrc = fs.readFileSync(path.resolve(__dirname, '../server/shops.js'), 'utf8');
+    assert.match(shopsSrc, /preferServerAudio:\s*true/);
+    const builderPkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../package.json'), 'utf8'));
+    assert.ok(builderPkg.mafiahub.resourceDependencies.some((d) => d.name === 'hmp-audio'));
+});

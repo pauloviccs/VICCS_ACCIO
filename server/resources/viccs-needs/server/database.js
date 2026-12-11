@@ -24,6 +24,13 @@ function createDatabase({ mysql, logger }) {
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
                 ],
             },
+            {
+                version: 2,
+                name: 'add arcane shield column to viccs_character_needs',
+                statements: [
+                    'ALTER TABLE viccs_character_needs ADD COLUMN IF NOT EXISTS shield DECIMAL(6,2) NOT NULL DEFAULT 0.00',
+                ],
+            },
         ]);
         migrated = true;
         logger.info('Tabela viccs_character_needs verificada');
@@ -39,19 +46,21 @@ function createDatabase({ mysql, logger }) {
     async function saveNeeds(state) {
         if (!state || !Number.isSafeInteger(Number(state.characterId))) return false;
         await mysql.query(
-            `INSERT INTO viccs_character_needs (character_id, hunger, thirst, mana, max_mana)
-             VALUES (?, ?, ?, ?, ?)
+            `INSERT INTO viccs_character_needs (character_id, hunger, thirst, mana, max_mana, shield)
+             VALUES (?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE
                 hunger = VALUES(hunger),
                 thirst = VALUES(thirst),
                 mana = VALUES(mana),
-                max_mana = VALUES(max_mana)`,
+                max_mana = VALUES(max_mana),
+                shield = VALUES(shield)`,
             [
                 Number(state.characterId),
                 Number(state.hunger),
                 Number(state.thirst),
                 Number(state.mana),
                 Number(state.manaMax),
+                Number(state.shield || 0),
             ],
         );
         return true;

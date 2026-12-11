@@ -553,6 +553,7 @@ function closeDashboard(clearPreview = false) {
         dashboardLease?.release?.();
         dashboardLease = null;
         try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-zones:dashboard', open: false })); } catch (_) {}
+        try { Events.emit('viccs:ui:overlayClosed', JSON.stringify({ source: 'viccs-zones:dashboard' })); } catch (_) {}
     }
     updateDebugRenderLoop();
     refreshOverlayVisibility();

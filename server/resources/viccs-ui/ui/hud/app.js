@@ -4,9 +4,14 @@ const rootEl = document.getElementById('hud-root');
 const crestEl = document.getElementById('hud-crest');
 const nameEl = document.getElementById('hud-name');
 const houseYearEl = document.getElementById('hud-house-year');
+const healthRowEl = document.getElementById('hud-health-row');
 const healthFillEl = document.getElementById('hud-health-fill');
+const shieldFillEl = document.getElementById('hud-shield-fill');
+const shieldPillEl = document.getElementById('hud-shield-pill');
+const shieldValEl = document.getElementById('hud-shield-val');
 const manaRowEl = document.getElementById('hud-mana-row');
 const manaFillEl = document.getElementById('hud-mana-fill');
+const manaDebuffPillEl = document.getElementById('hud-mana-debuff-pill');
 const hungerFillEl = document.getElementById('hud-hunger-fill');
 const thirstFillEl = document.getElementById('hud-thirst-fill');
 const hungerRowEl = document.getElementById('hud-hunger-row');
@@ -1038,14 +1043,39 @@ function renderHud(data = {}) {
     setBar(healthFillEl, Number.isFinite(hp) ? hp : 100, Number.isFinite(maxHp) ? maxHp : 100);
 
     const needs = data.needs || {};
+    const shieldVal = Math.max(0, Number(needs.shieldExact ?? needs.shield ?? 0));
+    const shieldMax = Math.max(1, Number(needs.shieldMax ?? 40));
+    const hasShield = shieldVal > 0.05;
+    if (shieldFillEl) {
+        shieldFillEl.classList.toggle('hidden', !hasShield);
+        setBar(shieldFillEl, hasShield ? shieldVal : 0, shieldMax);
+    }
+    if (shieldPillEl && shieldValEl) {
+        shieldPillEl.classList.toggle('hidden', !hasShield);
+        shieldValEl.textContent = `+${Math.round(shieldVal)}`;
+    }
+    if (healthRowEl) {
+        healthRowEl.classList.toggle('shield-active', hasShield);
+        healthRowEl.classList.toggle('starving', Boolean(needs.warnings?.starving || needs.warnings?.dehydrated));
+    }
+
     const manaVal = Number(needs.manaExact ?? needs.mana ?? 100);
     const manaMax = Number(needs.manaMax ?? 100);
     lastKnownMana = Number.isFinite(manaVal) ? manaVal : 100;
     setBar(manaFillEl, lastKnownMana, manaMax);
     const isDrainingMana = Boolean(data.spells?.draining || data.spells?.activeSpell);
+    const manaMult = Number(needs.manaRegenMultiplier ?? 1);
+    const manaDebuffed = Boolean(needs.warnings?.manaRegenDebuff || manaMult < 0.99);
     if (manaRowEl) {
         manaRowEl.classList.toggle('draining', isDrainingMana);
         manaRowEl.classList.toggle('critical', Boolean(needs.warnings?.manaLow));
+        manaRowEl.classList.toggle('debuffed', manaDebuffed);
+    }
+    if (manaDebuffPillEl) {
+        manaDebuffPillEl.classList.toggle('hidden', !manaDebuffed);
+        if (manaDebuffed) {
+            manaDebuffPillEl.textContent = `Regen ${Math.round(manaMult * 100)}%`;
+        }
     }
     setBar(hungerFillEl, needs.hunger ?? 100, 100);
     setBar(thirstFillEl, needs.thirst ?? 100, 100);
@@ -1188,7 +1218,10 @@ window.addEventListener('viccs:ui:hud:update', (ev) => renderHud(ev.detail || {}
 window.addEventListener('viccs:ui:hud:npcTags', (ev) => renderNpcNametags(ev.detail?.items || []));
 window.addEventListener('viccs:ui:hud:hide', () => {
     renderNpcNametags([]);
-    if (!editorOpen) rootEl.classList.add('hidden');
+    if (!editorOpen) {
+        rootEl.classList.remove('hud-fade-reveal');
+        rootEl.classList.add('hidden');
+    }
 });
 window.addEventListener('viccs:ui:hud:layout', (ev) => {
     const d = ev.detail || {};

@@ -135,7 +135,7 @@ const catalogService = createCatalogService({
     getQuestsApi: () => safeImport('viccs-quests'),
 });
 
-async function triggerNpcLocationBehavior(player, npc, behaviorId) {
+async function triggerNpcLocationBehavior(player, npc, behaviorId, extraOpts = {}) {
     const cleanBehavior = String(behaviorId || '').trim();
     if (!cleanBehavior) return false;
     const questsApi = safeImport('viccs-quests');
@@ -144,12 +144,13 @@ async function triggerNpcLocationBehavior(player, npc, behaviorId) {
         : questsApi?.quests?.triggerLocationInteraction;
     if (typeof triggerFn === 'function') {
         const res = await triggerFn(player, cleanBehavior, {
-            anchor: npc.position,
-            npcId: npc.npcId,
+            anchor: npc?.position || extraOpts?.npcPosition || null,
+            npcId: npc?.npcId || null,
+            testMode: Boolean(extraOpts?.testMode),
         });
         if (!res?.ok && ViccsUi?.notify) {
             ViccsUi.notify(player, {
-                title: npc.name || 'Interação',
+                title: npc?.name || 'Interação',
                 message: res?.reason || res?.error || 'Comportamento indisponível no momento.',
                 tone: 'warning',
             });
@@ -259,6 +260,15 @@ dialogueService = createDialogueService({
         }
         return res;
     },
+    onTriggerLocationBehavior: async (player, npcId, behaviorId, opts = {}) => {
+        const npc = npcId ? npcService?.getNpc?.(npcId) : null;
+        return triggerNpcLocationBehavior(
+            player,
+            npc || { npcId, name: 'Interação', position: opts?.npcPosition || null },
+            behaviorId,
+            opts,
+        );
+    },
     logger,
 });
 
@@ -282,6 +292,10 @@ npcService = createNpcService({
         const behaviorId = String(npc?.links?.locationBehaviorId || '').trim();
         if (mode === 'location_behavior') {
             if (behaviorId) {
+                const locInteractAnim = String(npc?.interaction?.interactAnim || 'gesture_greet_ronen').trim();
+                if (locInteractAnim && locInteractAnim.toLowerCase() !== 'none') {
+                    npcService?.triggerDialogueNodeAnimation?.(npc.npcId, locInteractAnim);
+                }
                 await triggerNpcLocationBehavior(player, npc, behaviorId);
                 return;
             }
@@ -316,6 +330,10 @@ npcService = createNpcService({
             return;
         }
         if (mode === 'auto' && behaviorId) {
+            const autoLocAnim = String(npc?.interaction?.interactAnim || 'gesture_greet_ronen').trim();
+            if (autoLocAnim && autoLocAnim.toLowerCase() !== 'none') {
+                npcService?.triggerDialogueNodeAnimation?.(npc.npcId, autoLocAnim);
+            }
             await triggerNpcLocationBehavior(player, npc, behaviorId);
             return;
         }
@@ -327,11 +345,18 @@ npcService = createNpcService({
             return;
         }
         if (behaviorId) {
+            const fallbackLocAnim = String(npc?.interaction?.interactAnim || 'gesture_greet_ronen').trim();
+            if (fallbackLocAnim && fallbackLocAnim.toLowerCase() !== 'none') {
+                npcService?.triggerDialogueNodeAnimation?.(npc.npcId, fallbackLocAnim);
+            }
             await triggerNpcLocationBehavior(player, npc, behaviorId);
             return;
         }
         const greetCue = npc?.audio?.onOpenCue || config?.dialogue?.defaultAudioOnOpen || 'UI_Notification_General';
-        npcService?.triggerDialogueNodeAnimation?.(npc.npcId, npc.animations?.items?.[0]?.id || 'gesture_greet_wave');
+        const configuredAnim = String(npc?.interaction?.interactAnim || 'gesture_greet_ronen').trim();
+        if (configuredAnim && configuredAnim.toLowerCase() !== 'none') {
+            npcService?.triggerDialogueNodeAnimation?.(npc.npcId, configuredAnim);
+        }
         emitWorldFxForPlayer(player, npc.npcId, {
             cue: greetCue,
             vfx: npc?.vfx?.onOpenVfx || null,

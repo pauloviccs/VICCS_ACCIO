@@ -102,7 +102,7 @@
             disposition: 'friendly',
             behavior: { type: 'idle', waypoints: [] },
             animations: { mode: 'loop', items: [], playOnlyWhenPlayersNear: true },
-            interaction: { primaryAction: 'auto', promptLabel: 'Falar com Novo Personagem', radius: 240, promptDistance: 210, requiredHouse: '', requiredGroup: '' },
+            interaction: { primaryAction: 'auto', interactAnim: 'gesture_greet_ronen', promptLabel: 'Falar com Novo Personagem', radius: 240, promptDistance: 210, requiredHouse: '', requiredGroup: '' },
             links: { dialogueId: '', shopId: '' },
             audio: { onOpenCue: '', onCloseCue: '', onTradeCue: '' },
             vfx: { onOpenVfx: '', onTradeVfx: '' },
@@ -902,6 +902,19 @@
         return list;
     }
 
+    function getAllLocationBehaviorChoices() {
+        const raw = Array.isArray(state.catalogs?.locationInteractions)
+            ? state.catalogs.locationInteractions
+            : [];
+        return raw.map((loc) => ({
+            value: String(loc.id || ''),
+            label: String(loc.label || loc.id || ''),
+            category: String(loc.category || 'Experiências (viccs-locations)'),
+            description: String(loc.description || ''),
+            suggestedPrompt: String(loc.suggestedPrompt || ''),
+        })).filter((entry) => entry.value);
+    }
+
     function populateSimpleSelect(sel, entries, { emptyLabel = null, currentValue = '', preserveMissing = true, groupByCategory = false } = {}) {
         if (!sel) return;
         const target = String(currentValue ?? '');
@@ -986,15 +999,23 @@
             modes.map((m) => ({ value: m.id, label: m.label })),
             { currentValue: state.npcDraft.interaction?.primaryAction || 'auto' },
         );
-        const locChoices = (Array.isArray(state.catalogs?.locationInteractions) ? state.catalogs.locationInteractions : []).map((loc) => ({
-            value: loc.id,
-            label: loc.label || loc.id,
-            category: loc.category || 'Experiências (viccs-locations)',
-        }));
+        const locChoices = getAllLocationBehaviorChoices();
         populateSimpleSelect(
             $('sel-npc-location-behavior'),
             locChoices,
             { emptyLabel: '(Nenhum comportamento vinculado)', currentValue: state.npcDraft.links?.locationBehaviorId || '', groupByCategory: true },
+        );
+        const interactAnimList = Array.isArray(state.catalogs?.interactAnimations) && state.catalogs.interactAnimations.length
+            ? state.catalogs.interactAnimations
+            : [
+                { id: 'none', label: 'Nenhuma (manter postura atual)', category: 'Sem Animação' },
+                { id: 'gesture_greet_ronen', label: 'Saudação · Aceno Cortês (Padrão)', category: 'Gestos & Diálogo' },
+                ...(Array.isArray(state.presets?.curatedAnimations) ? state.presets.curatedAnimations : []),
+            ];
+        populateSimpleSelect(
+            $('sel-npc-interact-anim'),
+            interactAnimList.map((a) => ({ value: a.id, label: a.label, category: a.category || 'Gestos & Diálogo' })),
+            { currentValue: state.npcDraft.interaction?.interactAnim || 'gesture_greet_ronen', groupByCategory: true },
         );
         populateSimpleSelect(
             $('sel-npc-group'),
@@ -1108,6 +1129,7 @@
             interaction: {
                 ...state.npcDraft.interaction,
                 primaryAction: $('sel-npc-primary-action')?.value || 'auto',
+                interactAnim: $('sel-npc-interact-anim')?.value || 'gesture_greet_ronen',
                 promptLabel: $('inp-npc-prompt').value.trim(),
                 radius: Number($('inp-npc-radius').value) || 240,
                 promptDistance: Number($('inp-npc-prompt-dist').value) || 210,
@@ -1401,12 +1423,53 @@
             );
             chkOpenShop.addEventListener('change', () => {
                 opt.openShop = chkOpenShop.checked;
-                selOptShop.classList.toggle('hidden', !chkOpenShop.checked);
+                if (chkOpenShop.checked) {
+                    opt.locationBehaviorId = null;
+                }
+                renderSelectedNode();
             });
             selOptShop.addEventListener('change', () => { opt.shopId = selOptShop.value || null; });
             const spOpenShop = document.createElement('span');
             spOpenShop.textContent = 'Abrir Loja';
             lblOpenShop.append(chkOpenShop, spOpenShop);
+
+            const hasLocBehavior = Boolean(opt.locationBehaviorId);
+            const lblOptLoc = document.createElement('label');
+            lblOptLoc.className = 'check-row';
+            const chkOptLoc = document.createElement('input');
+            chkOptLoc.type = 'checkbox';
+            chkOptLoc.checked = hasLocBehavior;
+            const locChoices = getAllLocationBehaviorChoices();
+            const selOptLoc = document.createElement('select');
+            selOptLoc.className = `arcane-select compact-select${hasLocBehavior ? '' : ' hidden'}`;
+            populateSimpleSelect(
+                selOptLoc,
+                locChoices,
+                {
+                    emptyLabel: '(Selecionar interação de viccs-locations)',
+                    currentValue: opt.locationBehaviorId || '',
+                    groupByCategory: true,
+                },
+            );
+            chkOptLoc.addEventListener('change', () => {
+                if (chkOptLoc.checked) {
+                    opt.openShop = false;
+                    opt.locationBehaviorId = opt.locationBehaviorId || locChoices[0]?.value || null;
+                    if (opt.locationBehaviorId && (!opt.label || opt.label === 'Continuar')) {
+                        const matched = locChoices.find((entry) => entry.value === opt.locationBehaviorId);
+                        if (matched?.suggestedPrompt) opt.label = matched.suggestedPrompt;
+                    }
+                } else {
+                    opt.locationBehaviorId = null;
+                }
+                renderSelectedNode();
+            });
+            selOptLoc.addEventListener('change', () => {
+                opt.locationBehaviorId = selOptLoc.value || null;
+            });
+            const spOptLoc = document.createElement('span');
+            spOptLoc.textContent = 'Interação (viccs-locations)';
+            lblOptLoc.append(chkOptLoc, spOptLoc);
 
             const btnAddCond = document.createElement('button');
             btnAddCond.type = 'button';
@@ -1428,7 +1491,7 @@
                 renderSelectedNode();
             });
 
-            flagsRow.append(lblOnce, lblOpenShop, selOptShop, btnAddCond, btnAddReward);
+            flagsRow.append(lblOnce, lblOpenShop, selOptShop, lblOptLoc, selOptLoc, btnAddCond, btnAddReward);
             card.appendChild(flagsRow);
 
             // Lista estruturada de Condições (sem memorizar IDs)
@@ -2178,10 +2241,26 @@
         }
         switchTab('shops');
     });
+    $('btn-preview-interact-anim')?.addEventListener('click', () => {
+        const id = $('inp-npc-id').value.trim();
+        if (!(state.npcs || []).some((n) => n.npcId === id)) {
+            setFeedback(false, 'Salve o NPC antes de testar a animação de interação no mundo.');
+            return;
+        }
+        const chosen = $('sel-npc-interact-anim')?.value || 'gesture_greet_ronen';
+        if (chosen === 'none') {
+            setFeedback(true, 'Animação de interação definida como Nenhuma.');
+            return;
+        }
+        emitToClient('viccs:builder:npc:previewAnim', { npcId: id, clip: chosen, loop: false });
+    });
     $('btn-preview-npc-fx')?.addEventListener('click', () => {
+        const interactAnim = $('sel-npc-interact-anim')?.value;
         emitToClient('viccs:builder:fx:preview', {
             npcId: $('inp-npc-id').value.trim(),
-            anim: state.npcDraft?.animations?.items?.[0]?.clip || state.npcDraft?.animations?.items?.[0]?.id || 'gesture_greet_wave',
+            anim: interactAnim && interactAnim !== 'none'
+                ? interactAnim
+                : (state.npcDraft?.animations?.items?.[0]?.clip || state.npcDraft?.animations?.items?.[0]?.id || null),
             cue: $('sel-npc-audio-open')?.value || 'UI_Notification_General',
             vfx: $('sel-npc-vfx-open')?.value || '/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies',
         });

@@ -37,6 +37,7 @@
                 <button type="button" class="tab-btn" role="tab" data-tab="coords" aria-selected="false">Coordenadas</button>
                 <button type="button" class="tab-btn" role="tab" data-tab="inspect" aria-selected="false">Inspecionar Inventário</button>
                 <button type="button" class="tab-btn" role="tab" data-tab="gringotts" aria-selected="false">Gringottes</button>
+                <button type="button" class="tab-btn" role="tab" data-tab="blips" aria-selected="false">Blips do Mapa</button>
             </nav>
 
             <main class="admin-body">
@@ -407,6 +408,128 @@
                             </div>
                             <div id="gringotts-characters-list" class="gringotts-characters-list" role="list">
                                 <div class="empty-box">Carregando personagens criados...</div>
+                            </div>
+                        </article>
+                    </div>
+                </section>
+
+                <!-- TAB 7: BLIPS DO MAPA 2D -->
+                <section id="tab-blips" class="tab-panel hidden" role="tabpanel">
+                    <div class="section-head">
+                        <div>
+                            <h2 class="section-title">Blips do Mapa Mundial &amp; Radar</h2>
+                            <p class="section-meta">Crie, edite e gerencie marcadores oficiais e círculos de área no Mapa Cartográfico [M]</p>
+                        </div>
+                        <button type="button" id="btn-blips-refresh" class="btn-secondary btn-compact">Atualizar Lista</button>
+                    </div>
+
+                    <div class="gringotts-grid blips-grid">
+                        <article class="power-card">
+                            <div class="power-head">
+                                <div>
+                                    <p class="eyebrow" id="blips-form-mode">Novo Marcador</p>
+                                    <h2 class="power-title">Editor de Blip</h2>
+                                </div>
+                                <button type="button" id="btn-blip-new" class="btn-secondary btn-compact">Limpar / Novo</button>
+                            </div>
+
+                            <div class="blips-quick-fill">
+                                <button type="button" id="btn-blip-use-pos" class="btn-secondary btn-compact">Usar Minha Posição Atual</button>
+                                <button type="button" id="btn-blip-use-aim" class="btn-secondary btn-compact">Usar Ponto da Mira</button>
+                            </div>
+
+                            <input type="hidden" id="inp-blip-id" value="" />
+
+                            <div class="blips-form-fields">
+                                <label class="tp-field">
+                                    <span>Título do Blip</span>
+                                    <input type="text" id="inp-blip-label" class="arcane-input" maxlength="64" placeholder="Ex: Acampamento de Trasgos, Evento do Torneio..." autocomplete="off" />
+                                </label>
+
+                                <label class="tp-field">
+                                    <span>Descrição (exibida ao clicar no Mapa [M])</span>
+                                    <input type="text" id="inp-blip-desc" class="arcane-input" maxlength="220" placeholder="Opcional · detalhes para o roleplay..." autocomplete="off" />
+                                </label>
+
+                                <div class="blips-row-2">
+                                    <label class="tp-field">
+                                        <span>Mapa / Área</span>
+                                        <select id="sel-blip-area" class="arcane-select">
+                                            <option value="Overland">Terras Altas &amp; Hogwarts (Overland)</option>
+                                            <option value="Sil_LondonDungeon_DungeonMap">Beco Diagonal (Londres)</option>
+                                        </select>
+                                    </label>
+                                    <label class="tp-field">
+                                        <span>Visibilidade</span>
+                                        <select id="sel-blip-audience" class="arcane-select">
+                                            <option value="all">Todos os Jogadores</option>
+                                            <option value="staff">Somente Staff</option>
+                                            <option value="house:gryffindor">Somente Grifinória</option>
+                                            <option value="house:slytherin">Somente Sonserina</option>
+                                            <option value="house:ravenclaw">Somente Corvinal</option>
+                                            <option value="house:hufflepuff">Somente Lufa-Lufa</option>
+                                        </select>
+                                    </label>
+                                </div>
+
+                                <div class="blips-row-3">
+                                    <label class="tp-field">
+                                        <span>X</span>
+                                        <input type="number" step="0.01" id="inp-blip-x" class="arcane-input" placeholder="0" />
+                                    </label>
+                                    <label class="tp-field">
+                                        <span>Y</span>
+                                        <input type="number" step="0.01" id="inp-blip-y" class="arcane-input" placeholder="0" />
+                                    </label>
+                                    <label class="tp-field">
+                                        <span>Z</span>
+                                        <input type="number" step="0.01" id="inp-blip-z" class="arcane-input" placeholder="0" />
+                                    </label>
+                                </div>
+
+                                <div class="blips-row-3">
+                                    <label class="tp-field">
+                                        <span>Categoria &amp; Ícone HL</span>
+                                        <select id="sel-blip-icon" class="arcane-select"></select>
+                                    </label>
+                                    <label class="tp-field">
+                                        <span>Cor do Marcador</span>
+                                        <div class="blips-color-wrap">
+                                            <input type="color" id="inp-blip-color" value="#f5c451" class="blips-color-picker" />
+                                            <button type="button" class="blips-swatch" data-color="#f5c451" style="background:#f5c451" title="Ouro"></button>
+                                            <button type="button" class="blips-swatch" data-color="#e879f9" style="background:#e879f9" title="Violeta"></button>
+                                            <button type="button" class="blips-swatch" data-color="#ef4444" style="background:#ef4444" title="Vermelho"></button>
+                                            <button type="button" class="blips-swatch" data-color="#38bdf8" style="background:#38bdf8" title="Azul"></button>
+                                            <button type="button" class="blips-swatch" data-color="#34d399" style="background:#34d399" title="Verde"></button>
+                                        </div>
+                                    </label>
+                                    <label class="tp-field">
+                                        <span>Círculo (metros)</span>
+                                        <input type="number" min="0" max="500" step="1" id="inp-blip-radius" class="arcane-input" value="0" />
+                                    </label>
+                                </div>
+
+                                <label class="check-row">
+                                    <input type="checkbox" id="chk-blip-enabled" checked />
+                                    <span>Blip ativo e visível no Mapa 2D e Radar</span>
+                                </label>
+                            </div>
+
+                            <div class="gringotts-actions">
+                                <button type="button" id="btn-blip-save" class="btn-primary">Salvar Blip no Mapa</button>
+                            </div>
+                        </article>
+
+                        <article class="power-card gringotts-list-card">
+                            <div class="power-head">
+                                <div>
+                                    <p class="eyebrow">Persistido em Banco &amp; JSON</p>
+                                    <h2 class="power-title">Blips Ativos (<span id="blips-count">0</span>)</h2>
+                                </div>
+                            </div>
+                            <input type="search" id="inp-blips-search" class="arcane-input" placeholder="Buscar blip por título ou área..." autocomplete="off" />
+                            <div id="blips-list" class="gringotts-characters-list blips-list" role="list">
+                                <div class="empty-box">Nenhum blip personalizado cadastrado.</div>
                             </div>
                         </article>
                     </div>

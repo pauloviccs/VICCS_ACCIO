@@ -16,10 +16,12 @@
     "fadeEnabled": true
   },
   "hud": {
-    "pollIntervalMs": 180,
+    "pollIntervalMs": 220,
     "minimapPollMs": 1800,
     "minimapSpellSuppressMs": 2800,
     "useNativeMinimap": false,
+    "useMapCapture": false,
+    "radarSpanCm": 9500,
     "minimapStyle": "illustrated",
     "minimapCaptureSpanCm": 5500,
     "minimapCaptureHeightCm": 1600,
@@ -122,9 +124,32 @@
       "shout": 6000
     },
     "tiers": {
-      "0": { "id": "whisper", "label": "Sussurro", "shortLabel": "Sussurro" },
-      "1": { "id": "normal", "label": "Voz Normal", "shortLabel": "Normal" },
-      "2": { "id": "shout", "label": "Gritar", "shortLabel": "Grito" }
+      "0": {
+        "id": "whisper",
+        "label": "Sussurro",
+        "shortLabel": "Sussurro"
+      },
+      "1": {
+        "id": "normal",
+        "label": "Voz Normal",
+        "shortLabel": "Normal"
+      },
+      "2": {
+        "id": "shout",
+        "label": "Gritar",
+        "shortLabel": "Grito"
+      }
     }
+  },
+  "worldMap": {
+    "enabled": true,
+    "key": "m",
+    "showNativeMapIcons": false,
+    "showLocations": true,
+    "showQuests": true,
+    "showCustomBlips": true,
+    "showPlayers": "nearby",
+    "nearbyPlayersRadiusCm": 9000,
+    "showAllPlayersToStaff": true
   }
 }

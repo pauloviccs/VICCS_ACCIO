@@ -1,10 +1,43 @@
-# ═════════════════════════════════════════════════════════════════════════════
-# VICCS Accio RP — Launcher Local do Servidor ArcaneMP
-# Executa pre-flight checks no diretorio de trabalho (server/) e inicia o runtime
-# ═════════════════════════════════════════════════════════════════════════════
+# =============================================================================
+# VICCS Accio RP — Launcher Otimizado do Servidor ArcaneMP (Local & VPS)
+# Auto-calibra V8 Heap (NODE_OPTIONS), UV_THREADPOOL_SIZE, rotacao de log,
+# prioridade High e reinicio automatico opcional para maxima estabilidade.
+# =============================================================================
+
+param(
+    [switch]$CheckOnly,
+    [switch]$AutoRestart,
+    [switch]$NoHighPriority,
+    [switch]$AutoTuneMysql,
+    [int]$RestartDelaySeconds = 4
+)
 
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
+
+$tuningScript = Join-Path $PSScriptRoot 'runtime-tuning.ps1'
+if (-not (Test-Path $tuningScript)) {
+    throw "Modulo runtime-tuning.ps1 nao encontrado em $PSScriptRoot"
+}
+. $tuningScript
+
+$hwSpecs = Get-VpsHardwareSpecs
+$runtimeProfile = Get-RecommendedRuntimeProfile -HardwareSpecs $hwSpecs
+Apply-VpsEnvironmentTuning -Profile $runtimeProfile
+
+if ($AutoTuneMysql) {
+    $myIni = 'C:\xampp\mysql\bin\my.ini'
+    if (Test-Path $myIni) {
+        $tuneRes = Optimize-XamppMyIni -MyIniPath $myIni -Profile $runtimeProfile
+        Write-Host "[TUNING] $($tuneRes.Message)" -ForegroundColor DarkCyan
+    }
+}
+
+if ($CheckOnly) {
+    $exeExists = (Test-Path (Join-Path $PSScriptRoot 'ArcaneMPServer.exe')) -or (Test-Path (Join-Path $PSScriptRoot 'HogwartsMPServer.exe'))
+    Write-Output "START_SERVER_OK exe=$exeExists ram_mb=$($hwSpecs.TotalRamMb) cpus=$($hwSpecs.LogicalCpus) v8_old_mb=$($runtimeProfile.MaxOldSpaceMb) uv_pool=$($runtimeProfile.UvThreadpoolSize)"
+    exit 0
+}
 
 $serverExe = $null
 foreach ($candidate in @('ArcaneMPServer.exe', 'HogwartsMPServer.exe')) {
@@ -30,6 +63,11 @@ if (-not $serverExe) {
 New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot 'logs') | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot 'resources') | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot 'data') | Out-Null
+
+$logFile = Join-Path $PSScriptRoot 'logs\hogwarts-mp.log'
+if (Invoke-LogRotationIfLarge -LogPath $logFile -MaxSizeMb 25) {
+    Write-Host '[TUNING] Log anterior acima de 25MB movido para logs\hogwarts-mp.prev.log' -ForegroundColor DarkGray
+}
 
 $serverJsonPath = Join-Path $PSScriptRoot 'server.json'
 if (Test-Path $serverJsonPath) {
@@ -77,6 +115,28 @@ if ($hasFoundations) {
     }
 }
 
-Write-Host "[VICCS Accio] Iniciando $(Split-Path $serverExe -Leaf) a partir de $PSScriptRoot ..." -ForegroundColor Cyan
-& $serverExe
+$priorityLabel = if ($NoHighPriority) { 'Normal' } else { $runtimeProfile.ProcessPriority }
+Write-Host "[VICCS Accio] Hardware VPS: $($hwSpecs.LogicalCpus) vCPU(s) | RAM Total: $($hwSpecs.TotalRamMb) MB ($($hwSpecs.FreeRamMb) MB livres)" -ForegroundColor DarkCyan
+Write-Host "[VICCS Accio] Tuning Ativo: NODE_OPTIONS='$($env:NODE_OPTIONS)' | UV_THREADPOOL_SIZE=$($env:UV_THREADPOOL_SIZE) | Prioridade=$priorityLabel" -ForegroundColor Green
 
+$lastExitCode = 0
+do {
+    Invoke-LogRotationIfLarge -LogPath $logFile -MaxSizeMb 25 | Out-Null
+    Write-Host "[VICCS Accio] Iniciando $(Split-Path $serverExe -Leaf) a partir de $PSScriptRoot ..." -ForegroundColor Cyan
+
+    $proc = Start-Process -FilePath $serverExe -WorkingDirectory $PSScriptRoot -NoNewWindow -PassThru
+    $null = $proc.Handle # Garante leitura valida de ExitCode no PowerShell 5.1 apos WaitForExit
+    if (-not $NoHighPriority) {
+        Set-RunningProcessPriority -ServerProcess $proc -ServerPriority $runtimeProfile.ProcessPriority -MysqlPriority $runtimeProfile.MysqlPriority
+    }
+    $proc.WaitForExit()
+    $proc.Refresh()
+    $lastExitCode = if ($null -ne $proc.ExitCode) { [int]$proc.ExitCode } else { 0 }
+
+    Write-Host "[VICCS Accio] Servidor encerrado (codigo: $lastExitCode)." -ForegroundColor Yellow
+    if (-not $AutoRestart) { break }
+    Write-Host "[AUTO-RESTART] Reiniciando em $RestartDelaySeconds segundos (Ctrl+C para encerrar)..." -ForegroundColor Magenta
+    Start-Sleep -Seconds ([Math]::Max(1, $RestartDelaySeconds))
+} while ($AutoRestart)
+
+exit $lastExitCode

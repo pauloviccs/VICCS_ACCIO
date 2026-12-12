@@ -1074,4 +1074,92 @@ test('1.17.4.0.0.7k Hogsmeade Portkey travel fixes control lock, fade polarity, 
     assert.match(questsServer, /activeGringottsAnchorByPlayer/);
 });
 
+test('1.17.4.0.0.7l Hogsmeade journey removes broom reward, generates automatic quest blips and catalogs custom viccs-locations interactions', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const {
+        QUEST_IDS,
+        applyCentralLocationsToQuestConfig,
+        buildQuestMapData,
+        buildLocationInteractionsCatalog,
+        resolveQuestView,
+        createDefaultQuestRow,
+    } = require('../server/service');
+    const defaultCfg = require('../config/default.json');
+
+    const questsServer = fs.readFileSync(path.join(__dirname, '../server/main.js'), 'utf8');
+    assert.equal(questsServer.includes('grantedBroom'), false, 'Reward inicial de vassoura deve ter sido removido de Hogsmeade');
+    assert.equal(questsServer.includes('Primeira Vassoura Adquirida!'), false);
+    assert.match(questsServer, /syncPlayerQuestBlip/);
+    assert.match(questsServer, /UI_T_MiniMap_Waypoint/);
+
+    const merged = applyCentralLocationsToQuestConfig(defaultCfg, {
+        interactions: {
+            ollivandersStage: { label: 'Olivaras', areaId: 'Sil_LondonDungeon_DungeonMap', position: { x: 4196, y: 6993, z: 189 } },
+            gringottsCounter: { label: 'Gringotts', areaId: 'Sil_LondonDungeon_DungeonMap', position: { x: 7465, y: 11738, z: 186 } },
+            secretLibrary: { label: 'Biblioteca Restrita', description: 'Acesso especial', areaId: 'Overland', position: { x: 368500, y: -451000, z: 100 } },
+        },
+        diagonShops: {
+            ollivanders_diagon: { id: 'ollivanders_diagon', label: 'Olivaras', position: { x: 4171, y: 7013, z: 188 } },
+        },
+        spawns: {
+            londonDiagonAlley: { label: 'Beco', areaId: 'Sil_LondonDungeon_DungeonMap', position: { x: 305, y: -1162, z: 308 } },
+            hogsmeadeStation: { label: 'Estacao de Hogsmeade', areaId: 'Overland', position: { x: 399893, y: -486100, z: -84959 } },
+        },
+    });
+
+    const catalog = buildLocationInteractionsCatalog(merged);
+    assert.ok(catalog.some((e) => e.id === 'ollivanders_stage'));
+    assert.ok(catalog.some((e) => e.id === 'gringotts_counter'));
+    assert.ok(catalog.some((e) => e.id === 'interaction:secretLibrary' && e.label.includes('Biblioteca Restrita')));
+
+    const materialsCfg = [{ item: 'school_wand', label: 'Varinha', shopId: 'ollivanders_diagon', requiredQty: 1 }];
+    const invFull = { items: [{ name: 'school_wand', quantity: 1 }] };
+
+    const row = createDefaultQuestRow(99);
+    const vQ1 = resolveQuestView({ questRow: row, termsAccepted: true, materialsConfig: materialsCfg });
+    const mQ1 = buildQuestMapData(vQ1, merged);
+    assert.equal(mQ1.activeTarget?.id, QUEST_IDS.Q1);
+    assert.equal(mQ1.questMarkers.length, 1);
+
+    const vQ2 = resolveQuestView({
+        questRow: { ...row, q1_completed_at: '2026-12-01' },
+        termsAccepted: true,
+        materialsConfig: materialsCfg,
+        inventoryPayload: { items: [] },
+    });
+    const mQ2 = buildQuestMapData(vQ2, merged);
+    assert.equal(mQ2.activeTarget?.id, 'ollivanders_diagon');
+    assert.equal(mQ2.questMarkers[0]?.primary, true);
+
+    const vQ3 = resolveQuestView({
+        questRow: { ...row, q1_completed_at: '2026-12-01', q2_completed_at: '2026-12-01' },
+        termsAccepted: true,
+        materialsConfig: materialsCfg,
+        inventoryPayload: invFull,
+    });
+    const mQ3 = buildQuestMapData(vQ3, merged);
+    assert.equal(mQ3.activeTarget?.id, 'gringotts');
+
+    const vPortkey = resolveQuestView({
+        questRow: { ...row, q1_completed_at: '2026-12-01', q2_completed_at: '2026-12-01', q3_completed_at: '2026-12-01' },
+        termsAccepted: true,
+        materialsConfig: materialsCfg,
+        inventoryPayload: invFull,
+    });
+    const mPortkey = buildQuestMapData(vPortkey, merged);
+    assert.equal(mPortkey.activeTarget?.id, 'hogsmeade_station');
+    assert.equal(mPortkey.activeTarget?.areaId, 'Overland');
+
+    const vDone = resolveQuestView({
+        questRow: { ...row, q1_completed_at: '2026-12-01', q2_completed_at: '2026-12-01', q3_completed_at: '2026-12-01', portkey_used_at: '2026-12-01' },
+        termsAccepted: true,
+        materialsConfig: materialsCfg,
+        inventoryPayload: invFull,
+    });
+    const mDone = buildQuestMapData(vDone, merged);
+    assert.equal(mDone.activeTarget, null);
+    assert.equal(mDone.questMarkers.length, 0);
+});
+
 

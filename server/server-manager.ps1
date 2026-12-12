@@ -20,6 +20,14 @@ $SecretFilePath = Join-Path $ServerRoot '.admin-secret.local'
 $BackupsDir = Join-Path $ServerRoot 'backups'
 $LogsPath = Join-Path $ServerRoot 'logs\hogwarts-mp.log'
 $XamppMysqlBin = 'C:\xampp\mysql\bin'
+$TuningScriptPath = Join-Path $ServerRoot 'runtime-tuning.ps1'
+if (-not (Test-Path $TuningScriptPath)) {
+    throw "Modulo runtime-tuning.ps1 nao encontrado em $ServerRoot"
+}
+. $TuningScriptPath
+
+$HwSpecs = Get-VpsHardwareSpecs
+$RuntimeProfile = Get-RecommendedRuntimeProfile -HardwareSpecs $HwSpecs
 
 function Get-ServerExe {
     foreach ($candidate in @('ArcaneMPServer.exe', 'HogwartsMPServer.exe')) {
@@ -126,7 +134,8 @@ function Start-XamppMysqlIfNeeded {
     for ($i = 0; $i -lt 15; $i++) {
         Start-Sleep -Milliseconds 600
         if (Test-TcpOpen $dbHost $dbPort 500) {
-            Write-Host '[OK] MySQL/MariaDB iniciado na porta 3306!' -ForegroundColor Green
+            Set-RunningProcessPriority -MysqlPriority $RuntimeProfile.MysqlPriority
+            Write-Host '[OK] MySQL/MariaDB iniciado na porta 3306 (prioridade AboveNormal)!' -ForegroundColor Green
             return $true
         }
     }
@@ -188,6 +197,11 @@ function Invoke-LaunchServer([bool]$WithSuperAdmin, [bool]$AutoRestart) {
 
     New-Item -ItemType Directory -Force -Path (Join-Path $ServerRoot 'logs') | Out-Null
 
+    Apply-VpsEnvironmentTuning -Profile $RuntimeProfile
+    if (Invoke-LogRotationIfLarge -LogPath $LogsPath -MaxSizeMb 25) {
+        Write-Host '[TUNING] Log anterior acima de 25MB movido para logs\hogwarts-mp.prev.log' -ForegroundColor DarkGray
+    }
+
     $prevSecret = $env:HMP_ADMIN_BOOTSTRAP_SECRET
     if ($WithSuperAdmin) {
         $secret = Get-OrCreateAdminSecret
@@ -208,12 +222,19 @@ function Invoke-LaunchServer([bool]$WithSuperAdmin, [bool]$AutoRestart) {
 
     try {
         do {
-            Write-Host "[VICCS Accio] Iniciando $(Split-Path $exe -Leaf) em $ServerRoot ..." -ForegroundColor Cyan
+            Apply-VpsEnvironmentTuning -Profile $RuntimeProfile
+            Invoke-LogRotationIfLarge -LogPath $LogsPath -MaxSizeMb 25 | Out-Null
+            Write-Host "[VICCS Accio] Hardware VPS: $($HwSpecs.LogicalCpus) vCPU(s) | RAM: $($HwSpecs.TotalRamMb) MB | NODE_OPTIONS='$($env:NODE_OPTIONS)' | UV_POOL=$($env:UV_THREADPOOL_SIZE)" -ForegroundColor DarkCyan
+            Write-Host "[VICCS Accio] Iniciando $(Split-Path $exe -Leaf) em prioridade $($RuntimeProfile.ProcessPriority) ..." -ForegroundColor Cyan
             Write-Host '[DICA] Use "status", "help" ou "stop" no console do servidor.' -ForegroundColor DarkGray
             Write-Host ''
 
-            $proc = Start-Process -FilePath $exe -WorkingDirectory $ServerRoot -NoNewWindow -PassThru -Wait
-            $code = $proc.ExitCode
+            $proc = Start-Process -FilePath $exe -WorkingDirectory $ServerRoot -NoNewWindow -PassThru
+            $null = $proc.Handle # Garante ExitCode valido no PowerShell 5.1 apos WaitForExit
+            Set-RunningProcessPriority -ServerProcess $proc -ServerPriority $RuntimeProfile.ProcessPriority -MysqlPriority $RuntimeProfile.MysqlPriority
+            $proc.WaitForExit()
+            $proc.Refresh()
+            $code = if ($null -ne $proc.ExitCode) { [int]$proc.ExitCode } else { 0 }
             Write-Host ''
             Write-Host "[INFO] Servidor encerrado (codigo: $code)." -ForegroundColor Yellow
 
@@ -551,7 +572,7 @@ if ($CheckOnly) {
     $exeOk = [bool](Get-ServerExe)
     $sOk = [bool](Get-ServerConfig)
     $mOk = [bool](Get-MysqlConfig)
-    Write-Output "MANAGER_SYNTAX_OK exe=$exeOk server_json=$sOk mysql_json=$mOk"
+    Write-Output "MANAGER_SYNTAX_OK exe=$exeOk server_json=$sOk mysql_json=$mOk ram_mb=$($HwSpecs.TotalRamMb) cpus=$($HwSpecs.LogicalCpus) v8_old_mb=$($RuntimeProfile.MaxOldSpaceMb) uv_pool=$($RuntimeProfile.UvThreadpoolSize)"
     exit 0
 }
 
@@ -597,12 +618,13 @@ while ($true) {
         $modeLabel = if ($srvCfg.'server-token') { 'Publico (Masterlist)' } else { "Local / Direct Connect (127.0.0.1:$($srvCfg.port))" }
         Write-Host "  Rede      : Porta $($srvCfg.port) | Max $($srvCfg.maxplayers) | $modeLabel" -ForegroundColor Cyan
     }
+    Write-Host "  VPS Tuning: $($HwSpecs.LogicalCpus) vCPUs | RAM $($HwSpecs.TotalRamMb) MB | V8 Heap $($RuntimeProfile.MaxOldSpaceMb) MB | UV Pool $($RuntimeProfile.UvThreadpoolSize) | MySQL Pool $($RuntimeProfile.MysqlBufferPoolMb) MB" -ForegroundColor DarkCyan
     Write-Host "  /admin Key: $(if ($hasAdminSecret) { 'Pronta (.admin-secret.local)' } else { 'Sera gerada automaticamente na opcao [2]' })" -ForegroundColor DarkGray
     Write-Host '---------------------------------------------------------------------' -ForegroundColor DarkYellow
     Write-Host '  INICIALIZACAO & JOGO' -ForegroundColor White
     Write-Host '    [1] Iniciar Servidor (Modo Padrao)'
     Write-Host '    [2] Iniciar Servidor com SUPER ADMIN (/admin Bootstrap Secret)' -ForegroundColor Yellow
-    Write-Host '    [3] Iniciar com Auto-Restart (Modo Vigia)'
+    Write-Host '    [3] Iniciar com Auto-Restart (Modo Vigia VPS)'
     Write-Host '    [4] Abrir Client Launcher (ArcaneMPLauncher.exe)'
     Write-Host ''
     Write-Host '  SUPER ADMIN & BANCO DE DADOS' -ForegroundColor White
@@ -610,12 +632,13 @@ while ($true) {
     Write-Host '    [6] Super Admins & Contas (Promover, Chave /admin, Politica)'
     Write-Host '    [7] Fazer Backup Completo do Banco (mysqldump)'
     Write-Host ''
-    Write-Host '  CONFIGURACAO & DIAGNOSTICO' -ForegroundColor White
+    Write-Host '  CONFIGURACAO, VPS & DIAGNOSTICO' -ForegroundColor White
     Write-Host '    [8] Configurar server.json (Porta, MaxPlayers, Senha, Token)'
     Write-Host '    [9] Ver Logs / Filtrar Erros (logs/hogwarts-mp.log)'
+    Write-Host "    [T] Otimizar MariaDB (my.ini -> $($RuntimeProfile.MysqlBufferPoolMb)MB) & Energia VPS" -ForegroundColor Cyan
     Write-Host '    [0] Sair'
     Write-Host '=====================================================================' -ForegroundColor DarkYellow
-    $choice = Read-Host 'Digite a sua escolha'
+    $choice = (Read-Host 'Digite a sua escolha').Trim().ToUpperInvariant()
 
     switch ($choice) {
         '1' { Invoke-LaunchServer -WithSuperAdmin:$false -AutoRestart:$false }
@@ -635,6 +658,18 @@ while ($true) {
         '7' { Invoke-BackupDatabase }
         '8' { Show-ConfigSubmenu }
         '9' { Show-LogsMenu }
+        'T' {
+            $myIni = Join-Path $XamppMysqlBin 'my.ini'
+            $res = Optimize-XamppMyIni -MyIniPath $myIni -Profile $RuntimeProfile
+            Apply-VpsEnvironmentTuning -Profile $RuntimeProfile
+            if ($res.Ok) {
+                Write-Host "[OK] $($res.Message)" -ForegroundColor Green
+                Write-Host '[DICA] Reinicie o MariaDB (opcao [5]) se o my.ini foi alterado.' -ForegroundColor Yellow
+            } else {
+                Write-Host "[AVISO] $($res.Message)" -ForegroundColor Yellow
+            }
+            Pause-Menu
+        }
         '0' { exit 0 }
     }
 }

@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-house-theme="gryffindor">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VICCS Accio · Atlas Cartográfico 2D</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="wm-hidden">
+    <div id="wm-backdrop" class="wm-backdrop">
+        <div class="wm-shell" id="wm-shell" data-frame="panel">
+            <!-- Barra Superior Arcana -->
+            <header class="wm-topbar">
+                <div class="wm-brand">
+                    <div class="wm-crest-badge" aria-hidden="true">
+                        <img id="wm-house-emblem" src="fw://resources/viccs-ui/ui/assets/houses/gryffindor.png" alt="" />
+                    </div>
+                    <div class="wm-title-stack">
+                        <div class="eyebrow">Atlas Cartográfico · Mundo Bruxo</div>
+                        <h1 class="title wm-title" id="wm-map-title">Terras Altas Escocesas &amp; Hogwarts</h1>
+                    </div>
+                </div>
+
+                <nav class="wm-region-tabs" id="wm-region-tabs" aria-label="Regiões do Mapa">
+                    <button type="button" class="wm-region-btn active" data-map-id="overland">Terras Altas (1:1)</button>
+                    <button type="button" class="wm-region-btn" data-map-id="hogwarts">Castelo de Hogwarts</button>
+                    <button type="button" class="wm-region-btn" data-map-id="hogsmeade">Hogsmeade &amp; Estação</button>
+                    <button type="button" class="wm-region-btn" data-map-id="diagon_alley">Beco Diagonal</button>
+                    <button type="button" class="wm-region-btn hidden" id="wm-tactical-btn" data-map-id="tactical_grid">Mapa Local</button>
+                </nav>
+
+                <div class="wm-topbar-right">
+                    <div class="wm-waypoint-pill hidden" id="wm-waypoint-pill">
+                        <span class="wm-wp-dot"></span>
+                        <span id="wm-waypoint-text">Rota marcada</span>
+                        <button type="button" class="wm-mini-btn" id="wm-clear-wp-btn" title="Remover Waypoint">×</button>
+                    </div>
+                    <button type="button" class="wm-close-btn" id="wm-close-btn">
+                        <kbd class="keycap">M</kbd> / <kbd class="keycap">ESC</kbd> Fechar
+                    </button>
+                </div>
+            </header>
+
+            <div class="wm-divider-strip" id="wm-divider-host"></div>
+
+            <!-- Corpo Principal: Guia & Filtros Semânticos à Esquerda + Cartografia 4K à Direita -->
+            <div class="wm-body">
+                <aside class="wm-sidebar" id="wm-sidebar">
+                    <div class="wm-sidebar-head">
+                        <div class="wm-search-wrap">
+                            <input type="search" id="wm-search" class="arcane-input wm-search" placeholder="Filtrar local, missão, loja, Chama de Flu..." autocomplete="off" />
+                        </div>
+                        <div class="wm-filters" id="wm-filters">
+                            <button type="button" class="wm-filter-btn active" data-cat="all">Todos <span id="wm-cnt-all">0</span></button>
+                            <button type="button" class="wm-filter-btn" data-cat="quest">Missões <span id="wm-cnt-quest">0</span></button>
+                            <button type="button" class="wm-filter-btn" data-cat="shop">Lojas <span id="wm-cnt-shop">0</span></button>
+                            <button type="button" class="wm-filter-btn" data-cat="travel">Chama de Flu <span id="wm-cnt-travel">0</span></button>
+                            <button type="button" class="wm-filter-btn" data-cat="landmark">Locais &amp; Marcos <span id="wm-cnt-landmark">0</span></button>
+                            <button type="button" class="wm-filter-btn" data-cat="danger">Perigos <span id="wm-cnt-danger">0</span></button>
+                            <button type="button" class="wm-filter-btn" data-cat="house">Casas <span id="wm-cnt-house">0</span></button>
+                            <button type="button" class="wm-filter-btn" data-cat="magic">Magia <span id="wm-cnt-magic">0</span></button>
+                            <button type="button" class="wm-filter-btn" data-cat="potion">Poções <span id="wm-cnt-potion">0</span></button>
+                            <button type="button" class="wm-filter-btn" data-cat="player">Jogadores <span id="wm-cnt-player">0</span></button>
+                        </div>
+                    </div>
+
+                    <div class="wm-legend-list" id="wm-legend-list"></div>
+                </aside>
+
+                <button type="button" class="wm-sidebar-toggle" id="wm-sidebar-toggle" title="Recolher/Expandir Legenda">‹</button>
+
+                <main class="wm-viewport" id="wm-viewport">
+                    <canvas id="wm-canvas" class="wm-canvas"></canvas>
+
+                    <!-- Seletor de Andares do Castelo de Hogwarts -->
+                    <div class="wm-floor-bar hidden" id="wm-floor-bar" aria-label="Andares do Castelo">
+                        <button type="button" class="wm-floor-btn active" data-floor="all">Castelo Completo</button>
+                        <button type="button" class="wm-floor-btn" data-floor="subsolo">Subsolo &amp; Masmorras</button>
+                        <button type="button" class="wm-floor-btn" data-floor="terreo">Térreo &amp; Pátios</button>
+                        <button type="button" class="wm-floor-btn" data-floor="salas">Biblioteca &amp; Salas</button>
+                        <button type="button" class="wm-floor-btn" data-floor="torres">Torres &amp; Astronomia</button>
+                    </div>
+
+                    <!-- Rosa dos Ventos Canto Superior Direito -->
+                    <div class="wm-rose-overlay" aria-hidden="true">
+                        <span class="wm-rose-n">N</span>
+                        <div class="wm-rose-ring">
+                            <div class="wm-rose-arrow"></div>
+                        </div>
+                    </div>
+
+                    <!-- Controles de Zoom & Escala Cartográfica -->
+                    <div class="wm-controls-bar">
+                        <div class="wm-zoom-group">
+                            <button type="button" class="wm-tool-btn" id="wm-zoom-in" title="Aproximar">+</button>
+                            <button type="button" class="wm-tool-btn" id="wm-zoom-out" title="Afastar">−</button>
+                            <button type="button" class="wm-tool-btn wm-tool-wide" id="wm-center-me" title="Centralizar no Jogador">Minha Posição</button>
+                            <button type="button" class="wm-tool-btn wm-tool-wide" id="wm-reset-view" title="Ver Mapa Completo">Enquadrar</button>
+                        </div>
+                        <div class="wm-scale-readout">
+                            <div class="wm-scale-bar"><span id="wm-scale-line"></span><em id="wm-scale-label">250 m</em></div>
+                            <span class="wm-coords-label" id="wm-coords-label">X: 0 · Y: 0</span>
+                        </div>
+                    </div>
+
+                    <!-- Card de Inspeção do Blip Selecionado -->
+                    <div class="wm-inspector hidden" id="wm-inspector" data-frame="card">
+                        <div class="wm-inspector-head">
+                            <div class="wm-inspector-badge-wrap">
+                                <img id="wm-insp-icon" class="wm-insp-icon hidden" src="" alt="" />
+                                <span class="wm-inspector-badge" id="wm-insp-cat">Local</span>
+                            </div>
+                            <button type="button" class="wm-mini-btn" id="wm-insp-close" title="Fechar Detalhes">×</button>
+                        </div>
+                        <h3 class="wm-inspector-title" id="wm-insp-title">—</h3>
+                        <p class="wm-inspector-desc" id="wm-insp-desc">—</p>
+                        <div class="wm-inspector-meta" id="wm-insp-meta">—</div>
+                        <div class="wm-inspector-actions">
+                            <button type="button" class="wm-act-btn primary" id="wm-insp-route">Marcar Rota (Waypoint)</button>
+                            <button type="button" class="wm-act-btn staff hidden" id="wm-insp-teleport">Staff: Teleportar</button>
+                        </div>
+                    </div>
+
+                    <!-- Barra de Dicas Rodapé -->
+                    <div class="wm-footer-hints">
+                        <span><strong>Arrastar</strong> mover mapa</span>
+                        <span><strong>Scroll</strong> aproximar em 4K</span>
+                        <span><strong>Clique Esquerdo</strong> inspecionar marco</span>
+                        <span><strong>Clique Direito</strong> marcar / remover rota</span>
+                    </div>
+                </main>
+            </div>
+        </div>
+    </div>
+
+    <script src="../ornaments.js"></script>
+    <script src="./projection.js"></script>
+    <script src="./app.js"></script>
+</body>
+</html>

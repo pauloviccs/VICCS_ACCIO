@@ -412,19 +412,19 @@ const CURATED_NPC_ANIMATIONS = Object.freeze([
     },
     {
         id: 'gesture_greet_wave',
-        label: 'Saudação · Acenar Boas-Vindas',
-        category: 'Gestos & Diálogo',
+        label: 'Magia · Aceno Ancestral (Arcano)',
+        category: 'Magia & Varinha',
         clip: '/Game/Animation/Human/Hu_BM_AncMag_Wave_anm.Hu_BM_AncMag_Wave_anm',
         loop: false,
         durationMs: 2800,
     },
     {
         id: 'gesture_greet_ronen',
-        label: 'Saudação · Aceno Cortês',
+        label: 'Saudação · Aceno Cortês (Padrão)',
         category: 'Gestos & Diálogo',
         clip: '/Game/Animation/Human/Hu_Gesture_Walk_HandWave_LftHnd_anm.Hu_Gesture_Walk_HandWave_LftHnd_anm',
         loop: false,
-        durationMs: 2800,
+        durationMs: 2600,
     },
     {
         id: 'gesture_speak_casual',
@@ -575,6 +575,23 @@ const NPC_INTERACTION_MODES = Object.freeze([
     { id: 'dialogue_then_shop', label: 'Diálogo com Acesso à Loja' },
 ]);
 
+const CURATED_NPC_INTERACT_ANIMATIONS = Object.freeze([
+    {
+        id: 'none',
+        label: 'Nenhuma (manter postura atual)',
+        category: 'Sem Animação',
+        clip: '',
+        durationMs: 0,
+    },
+    ...CURATED_NPC_ANIMATIONS.map((a) => ({
+        id: a.id,
+        label: a.label,
+        category: a.category || 'Gestos & Diálogo',
+        clip: a.clip,
+        durationMs: Number(a.durationMs) || 2600,
+    })),
+]);
+
 const HL_NEUTRAL_TRANSITION_CLIP = '/Game/Animation/Human/AnimForge/Body/PoseGroups/HndsDown/Idles/HU_CONV_HndsDown_Idle_anm.HU_CONV_HndsDown_Idle_anm';
 
 const HL_POSE_TRANSITIONS = Object.freeze({
@@ -707,6 +724,7 @@ module.exports = {
     ARCHETYPE_NPC_CATALOG,
     BEAST_CATALOG,
     CURATED_NPC_ANIMATIONS,
+    CURATED_NPC_INTERACT_ANIMATIONS,
     DEFAULT_AUDIO_CUES,
     CURATED_SFX_CUES,
     CURATED_VFX_ASSETS,

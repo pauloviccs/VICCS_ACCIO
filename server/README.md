@@ -1,37 +1,39 @@
 # VICCS Accio RP — Servidor Base ArcaneMP (`server/`)
 
-Estrutura base preparada de acordo com a documentação oficial do **ArcaneMP** (`https://arcane.mp/hosting` e `https://docs.arcane.mp/guides/hosting-a-server/run-a-server/`).
+Estrutura base preparada para **ArcaneMP `1.17.4` (`Framework 44.3.0`)** + **HMP Foundations `v0.12.0`** (`https://arcane.mp/hosting` e `https://docs.arcane.mp/`).
 
-## O que já está instalado e testado aqui
+## O que está configurado neste servidor
 
-- **Runtime Windows do ArcaneMP `1.64.1` (`FW 44.2.0`)** (`ArcaneMPServer.exe`, `crashpad_handler.exe`, `libnode.dll`) instalado em `server/`, e launcher base do jogador em `../client/ArcaneMPLauncher.exe` (além do **Accio RP Launcher `v0.0.4.a`** em `../launcher/`).
-- `server.json` (e modelo `server.example.json`) configurado na porta `27016` (UDP + TCP — evitando conflito local com o `AppleMobileDeviceProcess` que ocupa `127.0.0.1:27015` no Windows), `maxplayers: 32`, `server-token: ""` (não listado na masterlist pública, acessível via Direct Connect em `127.0.0.1:27016`), `"mods": ["1520949"]` (**Diagon Alley London & Knockturn Alley**) e `mod.autoRespawn: true`.
-- **HMP Foundations v0.12.0 + Resources Autorais VICCS** instalados em `resources/` (`41` resources JS: `30` módulos oficiais `hmp-*` localizados em PT-BR com rework visual CEF + toasts `overflow-wrap`, retorno exato à última posição em `hmp-spawn`, método `equipped()` + limpeza `"look"` / `unequip('Back')` + roda HSV `#RRGGBB` em `hmp-characters` e `data/hmp-loot.json` compatível com `1.64.1` + `11` módulos `viccs-core`, `viccs-ui`, `viccs-economy`, `viccs-needs`, `viccs-spells`, `viccs-characters`, `viccs-sorting`, `viccs-quests`, `viccs-admin`, `viccs-zones` e `viccs-builder`, incluindo jornada inicial em Londres/Beco Diagonal até Hogsmeade, necessidade/mana com dreno contínuo + pausa de regen, política econômica, grimório de 5 slots com config dinâmica `data/viccs-spells-balance.json` + normalização de paths Unreal + cooldown em toggles + falas `nonverbal`, HUD diegético com animações arcanas 60fps sem loop de cooldown + **minimapa ilustrado estilo Hogwarts Legacy (`minimapStyle: "illustrated"`)** + ocultamento total no Mapa (`M`) + Editor Visual + **Voice Chat por proximidade (`F3`/`V`/`F8`)** + **sistema de Sentar/Deitar direcional em móveis default HL via Olho Mágico (`Alt` + `F`, `data/viccs-seating.json`)**, ritual **"Sair e Fechar o Jogo"**, aba de **56 teleportes especiais** + cargos/feitiços em `F4`, **PolyZone Studio (`/poly`)**, **Build Mode 3D (`/builder` + PIN no `F4`)**, sincronização bidirecional de exclusão de personagens e toggle `F10` de Menu Nativo restrito à Staff/`F4`). Veja a referência completa em [../.agent/tutorials/GUIA_COMPLETO_CONFIGS_E_COMANDOS.md](../.agent/tutorials/GUIA_COMPLETO_CONFIGS_E_COMANDOS.md).
-- Configurações em `data/hmp-*.json` + `data/viccs-*.json` (`57` arquivos) e credenciais gravadas em `data/hmp-mysql.json` apontando para o banco `hogwartsmp` no MySQL/MariaDB do XAMPP (`127.0.0.1:3306`, usuário dedicado `hogwartsmp`, validado com `54` tabelas e `34` migrations em runtime: `17` HMP Foundations + `17` VICCS).
-- Dump SQL completo da Fase 2 em `.agent/banco-de-dados/viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql` e incrementais em `.agent/banco-de-dados/viccs_accio_hogwartsmp_character_delete_sync_20261201.sql` e `.agent/banco-de-dados/viccs_accio_builder_20261207.sql`.
-- Pastas `logs/` e `start-server.ps1` com checagem automática de executável e banco antes de iniciar.
-
----
-
-## Como iniciar, logar e jogar localmente
-
-1. Certifique-se de que o **MySQL** no **XAMPP Control Panel** está rodando (`Running` na porta `3306`) — ou deixe o próprio painel iniciar para você.
-2. Dê um duplo clique em **`Accio_Server_Manager.bat`** na pasta `server\` (não execute como Administrador):
-   - Use **`[1]` Iniciar Servidor (Modo Padrão)** para boot normal, ou
-   - Use **`[2]` Iniciar Servidor com SUPER ADMIN** para gerar/ativar a chave do comando `/admin` e gerenciar contas, backups e `server.json` pelo painel.
-3. Aguarde aparecer `HogwartsMP Server successfully started` no terminal.
-4. Execute `c:\Games\VICCS_Accio_HL_Server\client\ArcaneMPLauncher.exe` (ou escolha a opção **`[4]`** no painel), abra **Play → Direct Connect** e conecte em **`127.0.0.1:27016`**.
+- **Runtime Windows ArcaneMP `1.17.4` (`FW 44.3.0`):** (`ArcaneMPServer.exe`, `crashpad_handler.exe`, `libnode.dll`) instalado em `server/`, e launcher base do jogador em `../client/ArcaneMPLauncher.exe` (além do **Accio RP Launcher `v0.0.4.a`** em `../launcher/`).
+- **`server.json` (e `server.example.json`):** Porta `27016` (UDP + TCP), `maxplayers: 128`, masterlist token configurado, `"mods": ["1520949"]` (**Diagon Alley London & Knockturn Alley**) e `mod.autoRespawn: true`.
+- **HMP Foundations `v0.12.0` + `11` Resources Autorais VICCS:** `41` resources ativos (`30` `hmp-*` + `11` módulos `viccs-core`, `viccs-ui`, `viccs-economy`, `viccs-needs`, `viccs-spells`, `viccs-characters`, `viccs-sorting`, `viccs-quests`, `viccs-admin`, `viccs-zones` e `viccs-builder`), com **`59` arquivos JSON** em `server/data/`, Atlas Cartográfico 2D 4K + Radar em tempo real, Inventário Grid Tarkov/DayZ, Build Mode 3D, NPC Studio, PolyZone Studio e painel `F4`.
+- **Iniciadores Otimizados para VPS & Memória (`runtime-tuning.ps1`):**
+  - Detectam CPU e RAM físicas automaticamente (`Get-VpsHardwareSpecs` / `Get-RecommendedRuntimeProfile` em [`runtime-tuning.ps1`](runtime-tuning.ps1)).
+  - Para VPS de **`4.424 MB` RAM / `3 vCPUs`** (Ryzen 9 7900X): configura `NODE_OPTIONS=--max-old-space-size=2524 --max-semi-space-size=16`, `UV_THREADPOOL_SIZE=6`, prioridade **`High`** em `ArcaneMPServer.exe`, **`AboveNormal`** em `mysqld.exe`, plano de energia **Alto Desempenho**, rotação de log acima de `25 MB` e ajuste **`[T]`** de `my.ini` no MariaDB (`innodb_buffer_pool_size = 384M`, `skip-name-resolve = 1`).
+- **Banco de Dados (`hogwartsmp`):** Credenciais em `data/hmp-mysql.json` (`127.0.0.1:3306`) + referência `connectionLimit: 12` em `data/hmp-mysql.example.json`. Dumps SQL disponíveis em `server/.agent/banco-de-dados/`.
 
 ---
 
-## Observação sobre o banco para produção
+## Como iniciar no dia a dia e na VPS
 
-O XAMPP local roda **MariaDB 10.4.32**. No teste inicial local, todas as 17 migrations e os 30 resources do **HMP Foundations v0.12.0** subiram sem erros; porém, antes de abrir o servidor publicamente para outros jogadores em produção, a matriz oficial de compatibilidade do Foundations recomenda **MySQL 8.x** ou **MariaDB 10.6+**.
+### Modo Produção / VPS Turbo (recomendado)
+1. Garanta que o **MariaDB/MySQL** está ativo (porta `3306`).
+2. Na primeira vez na VPS, abra **`Accio_Server_Manager.bat`** e pressione **`[T]`** para calibrar o `C:\xampp\mysql\bin\my.ini` (com backup automático `.viccs.bak`) e depois reinicie o MySQL pela opção **`[5]`**.
+3. Dê duplo clique em **`Start_Server_VPS_Turbo.bat`** (ou execute `powershell -File start-server.ps1 -AutoRestart`), que aplica o tuning de memória, threadpool, prioridade `High` e reinício automático em produção.
+
+### Modo Gerenciador Interativo (Local / Staff)
+1. Execute **`Accio_Server_Manager.bat`**:
+   - **`[1]` Iniciar Servidor (Modo Padrão)**
+   - **`[2]` Iniciar Servidor com SUPER ADMIN** (`/admin Bootstrap Secret`)
+   - **`[3]` Iniciar com Auto-Restart (Modo Vigia VPS)**
+   - **`[T]` Otimizar MariaDB & Energia VPS**
+2. Aguarde `HogwartsMP Server successfully started` no terminal e conecte via `client/ArcaneMPLauncher.exe` ou Direct Connect.
 
 ---
 
-## Quando for abrir para outros jogadores
+## Testes Automatizados
 
-1. Libere a porta **`27015` UDP e TCP** no Firewall do Windows e no Port Forwarding do roteador (UDP para tráfego de jogo e TCP para download de resources/API HTTP). Nunca exponha a porta `3306` do banco.
-2. Cadastre o servidor no painel da MafiaHub (<https://mafiahub.dev/dashboard/servers>) e preencha `"server-token"` no `server.json` (arquivo ignorado no `.gitignore`).
-3. Opcionalmente preencha `"package-secret"` no `server.json` para proteger a chave dos pacotes de assets enviados aos clientes.
+```powershell
+Get-ChildItem -Path "resources" -Recurse -Filter "*.test.js" | ForEach-Object { node --test $_.FullName }
+```
+*(Última validação: **`214/214` testes aprovados** em `11` suítes, `0` falhas.)*

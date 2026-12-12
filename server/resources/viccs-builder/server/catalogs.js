@@ -17,6 +17,7 @@ const {
     DEFAULT_FLAG_PRESETS,
     CURATED_SFX_CUES,
     CURATED_VFX_ASSETS,
+    CURATED_NPC_INTERACT_ANIMATIONS,
     NPC_INTERACTION_MODES,
     NPC_ROLES,
     REWARD_TYPES,
@@ -348,8 +349,14 @@ function createCatalogService({
                 const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
                 const entries = [];
                 const interactions = raw?.interactions && typeof raw.interactions === 'object' ? raw.interactions : {};
+                const seen = new Set();
+                const pushEntry = (entry) => {
+                    if (!entry?.id || seen.has(entry.id)) return;
+                    seen.add(entry.id);
+                    entries.push(entry);
+                };
                 if (interactions.ollivandersStage) {
-                    entries.push({
+                    pushEntry({
                         id: 'ollivanders_stage',
                         source: 'viccs-locations.interactions.ollivandersStage',
                         category: 'Experiências do Beco Diagonal',
@@ -360,7 +367,7 @@ function createCatalogService({
                     });
                 }
                 if (interactions.gringottsCounter) {
-                    entries.push({
+                    pushEntry({
                         id: 'gringotts_counter',
                         source: 'viccs-locations.interactions.gringottsCounter',
                         category: 'Experiências do Beco Diagonal',
@@ -370,12 +377,26 @@ function createCatalogService({
                         suggestedPrompt: 'Falar com Atendente de Gringotts',
                     });
                 }
+                for (const [key, def] of Object.entries(interactions)) {
+                    if (!key || key === 'ollivandersStage' || key === 'gringottsCounter') continue;
+                    if (!def || typeof def !== 'object' || def.enabled === false) continue;
+                    pushEntry({
+                        id: String(def.behaviorId || `interaction:${key}`),
+                        interactionKey: key,
+                        source: `viccs-locations.interactions.${key}`,
+                        category: 'Experiências & Interações (viccs-locations)',
+                        label: `${def.label || key} (${key})`,
+                        description: def.description || 'Interação configurada em viccs-locations.json (interactions).',
+                        areaId: def.areaId || 'Sil_LondonDungeon_DungeonMap',
+                        suggestedPrompt: def.suggestedPrompt || `Interagir: ${def.label || key}`,
+                    });
+                }
                 const shops = raw?.diagonShops && typeof raw.diagonShops === 'object' ? raw.diagonShops : {};
                 for (const [shopKey, def] of Object.entries(shops)) {
                     if (!def || def.enabled === false) continue;
                     const id = String(def.id || shopKey).trim();
                     if (!id) continue;
-                    entries.push({
+                    pushEntry({
                         id: `shop:${id}`,
                         shopId: id,
                         source: `viccs-locations.diagonShops.${id}`,
@@ -387,7 +408,7 @@ function createCatalogService({
                     });
                 }
                 if (raw?.spawns?.hogsmeadeStation) {
-                    entries.push({
+                    pushEntry({
                         id: 'portkey_hogsmeade',
                         source: 'viccs-locations.spawns.hogsmeadeStation',
                         category: 'Viagem & Onboarding HL',
@@ -397,6 +418,39 @@ function createCatalogService({
                         suggestedPrompt: 'Ativar Chave de Portal para Hogsmeade',
                     });
                 }
+                const spawns = raw?.spawns && typeof raw.spawns === 'object' ? raw.spawns : {};
+                for (const [spawnKey, def] of Object.entries(spawns)) {
+                    if (!spawnKey || spawnKey === 'londonDiagonAlley' || spawnKey === 'hogsmeadeStation') continue;
+                    if (!def || typeof def !== 'object' || def.enabled === false || !def.position) continue;
+                    pushEntry({
+                        id: String(def.behaviorId || `spawn:${spawnKey}`),
+                        spawnKey,
+                        source: `viccs-locations.spawns.${spawnKey}`,
+                        category: 'Pontos de Viagem (viccs-locations)',
+                        label: `${def.label || spawnKey} (${spawnKey})`,
+                        description: def.description || 'Viaja para ponto configurado em viccs-locations.json.',
+                        areaId: def.areaId || 'Overland',
+                        suggestedPrompt: def.suggestedPrompt || `Ir para ${def.label || spawnKey}`,
+                    });
+                }
+                pushEntry({
+                    id: 'letter_intro',
+                    source: 'viccs-quests.letter',
+                    category: 'Viagem & Onboarding HL',
+                    label: 'Carta de Instruções · Missão 1',
+                    description: 'Abre o pergaminho da Carta de Instruções de Hogwarts.',
+                    areaId: spawns.londonDiagonAlley?.areaId || 'Sil_LondonDungeon_DungeonMap',
+                    suggestedPrompt: 'Ler Carta de Instruções',
+                });
+                pushEntry({
+                    id: 'terms_modal',
+                    source: 'viccs-quests.terms',
+                    category: 'Viagem & Onboarding HL',
+                    label: 'Pergaminho de Termos & Boas-Vindas',
+                    description: 'Abre os Termos de Uso & Conduta do servidor.',
+                    areaId: spawns.londonDiagonAlley?.areaId || 'Sil_LondonDungeon_DungeonMap',
+                    suggestedPrompt: 'Ler Termos e Regras',
+                });
                 return entries;
             } catch (_) { }
         }
@@ -443,6 +497,7 @@ function createCatalogService({
             vfx: CURATED_VFX_ASSETS,
             npcRoles: NPC_ROLES,
             interactionModes: NPC_INTERACTION_MODES,
+            interactAnimations: CURATED_NPC_INTERACT_ANIMATIONS,
             rewardTypes: REWARD_TYPES,
             conditionTypes: CONDITION_TYPES,
             externalShops: getExternalShopsCatalog(builderIds),

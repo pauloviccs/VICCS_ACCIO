@@ -942,7 +942,7 @@ test('Book Index layout dedicates full-height avatar column and keeps AvatarPrev
     assert.match(html, /class="book-right-col"/);
     assert.match(css, /\.book-avatar-col\s*\{[^}]*height:\s*100%/s);
     assert.match(css, /\.identity-summary\s*\{[^}]*display:\s*flex/s);
-    assert.match(clientJs, /world:\s*\{\s*scale:\s*0\.22/);
+    assert.match(clientJs, /world:\s*\{\s*scale:\s*1\.0,\s*depth:\s*120/);
     assert.doesNotMatch(clientJs, /gradient:\s*safeAvatarHexColor/);
 });
 
@@ -1291,8 +1291,9 @@ test('1.62.1.0.0.5g HUD uses SVG icons (no VID/MAN/FOM/SED text), HL assets, acc
     vm.runInNewContext(uiCode, uiSandbox, { filename: 'viccs-ui/client/main.js' });
     clientEvents.get('worldReady')?.();
 
-    // Testar M -> desbloqueia hidden 'map' e dispara hotkey nativo
-    const mapBinding = registeredShortcuts.find((s) => s.id === 'native-world-map-open');
+    // Testar modo fallback nativo quando worldMap 2D esta explicitamente desativado
+    clientEvents.get('viccs:ui:worldmap:data')?.(JSON.stringify({ config: { enabled: false } }));
+    const mapBinding = [...registeredShortcuts].reverse().find((s) => s.id === 'native-world-map-open');
     assert.ok(mapBinding);
     mapBinding.handler('m', 'down');
     assert.ok(tabToggles.some((t) => t.page === 'map' && t.show === true));
@@ -1427,9 +1428,10 @@ test('1.62.1.0.0.5h Native Map (M) checks _menuPagesState/_mapState, frees ESC, 
     vm.runInNewContext(uiCode, sandbox, { filename: 'viccs-ui/client/main.js' });
     clientEvents.get('worldReady')?.();
     clientEvents.get('viccs:ui:hud:meta')?.(JSON.stringify({ hasCharacter: true, name: 'Teste', house: 'gryffindor' }));
+    clientEvents.get('viccs:ui:worldmap:data')?.(JSON.stringify({ config: { enabled: false } }));
 
-    const escBookBinding = registeredShortcuts.find((s) => s.id === 'player-book-open');
-    const mapBinding = registeredShortcuts.find((s) => s.id === 'native-world-map-open');
+    const escBookBinding = [...registeredShortcuts].reverse().find((s) => s.id === 'player-book-open');
+    const mapBinding = [...registeredShortcuts].reverse().find((s) => s.id === 'native-world-map-open');
     assert.ok(escBookBinding);
     assert.ok(mapBinding);
 
@@ -2730,8 +2732,9 @@ test('1.64.1.0.0.6c hides entire server HUD on M map key across slow Field Guide
     }));
     assert.equal(hudShown, true, 'HUD deve iniciar visivel apos personagem entrar no mundo');
 
-    // Pressiona M para abrir mapa: inicia fade-out imediatamente e oculta a view apos ~290ms
-    const mapBinding = shortcuts.find((s) => s.id === 'native-world-map' || s.key === 'm');
+    // Pressiona M no modo fallback nativo (worldMap 2D desativado): inicia fade-out imediatamente e oculta a view apos ~290ms
+    clientEvents.get('viccs:ui:worldmap:data')?.(JSON.stringify({ config: { enabled: false } }));
+    const mapBinding = [...shortcuts].reverse().find((s) => s.id === 'native-world-map-open' || s.id === 'native-world-map');
     assert.ok(mapBinding);
     mapBinding.handler('m', 'down');
     assert.ok(emittedWeb.some((e) => e.ev === 'viccs:ui:hud:hide'), 'HUD deve iniciar fade-out imediatamente ao apertar M');
@@ -3863,12 +3866,13 @@ test('1.64.1.0.0.6h Seating places beds on top of mattress, fallback chairs at f
     };
     vm.runInNewContext(clientSrc, sandbox, { filename: 'viccs-ui/client/main.js' });
     fireServerEv('hmp-spawn:transition', '{}');
+    fireServerEv('viccs:ui:hud:config', JSON.stringify({ enabled: true, useMapCapture: true }));
     fireServerEv('viccs:ui:hud:meta', JSON.stringify({ hasCharacter: true, name: 'Teste E', house: 'gryffindor' }));
     uiCallbacks.get('ready')?.('{}');
     assert.equal(captureCount, 0, 'MapCapture must stay paused while DestinationTeleport is active');
 
     fireServerEv('hmp-spawn:complete', '{}');
-    assert.equal(captureCount, 1, 'MapCapture resumes once hmp-spawn:complete arrives');
+    assert.equal(captureCount, 1, 'MapCapture resumes once hmp-spawn:complete arrives (when useMapCapture opted in)');
     fireServerEv('resourceStop', 'viccs-ui');
     for (const i of activeIntervals) clearInterval(i);
     for (const t of activeTimeouts) clearTimeout(t);
@@ -3970,10 +3974,11 @@ test('1.17.4.0.0.7d Pressing ESC while native World Map (M) is open closes the m
     vm.runInNewContext(uiCode, sandbox, { filename: 'viccs-ui/client/main.js' });
     clientEvents.get('worldReady')?.();
     clientEvents.get('viccs:ui:hud:meta')?.(JSON.stringify({ hasCharacter: true, name: 'Teste', house: 'gryffindor' }));
+    clientEvents.get('viccs:ui:worldmap:data')?.(JSON.stringify({ config: { enabled: false } }));
 
-    const escCloseMap = registeredShortcuts.find((s) => s.id === 'native-world-map-close-esc');
-    const escOpenBook = registeredShortcuts.find((s) => s.id === 'player-book-open');
-    const mapBinding = registeredShortcuts.find((s) => s.id === 'native-world-map-open');
+    const escCloseMap = [...registeredShortcuts].reverse().find((s) => s.id === 'native-world-map-close-esc');
+    const escOpenBook = [...registeredShortcuts].reverse().find((s) => s.id === 'player-book-open');
+    const mapBinding = [...registeredShortcuts].reverse().find((s) => s.id === 'native-world-map-open');
     assert.ok(escCloseMap, 'native-world-map-close-esc shortcut must be registered');
     assert.ok(escCloseMap.priority > escOpenBook.priority, 'ESC close map must have higher priority than ESC open book');
 
@@ -4680,5 +4685,478 @@ test('1.17.4.0.0.7k viccs-ui bloqueia tecla T de magias nativas e ajusta altura/
 
     clientEvents.get('resourceStop')('viccs-ui');
     assert.ok(swallowed.some((entry) => entry.k === 't' && entry.s === false), 'resourceStop deve liberar tecla t');
+});
+
+test('1.17.4.0.0.7l Mapa 2D Medieval (M), Radar GTA V, WorldMap Bridge e remocao de MapCapture/backdrop-filter funcionam em conjunto', async () => {
+    const fs = require('node:fs');
+    const vm = require('node:vm');
+    const path = require('node:path');
+    const proj = require('../ui/worldmap/projection');
+    const { createWorldMapBridge } = require('../server/worldmap-bridge');
+
+    // 1) Verifica topografia real nos mapas gerados + projeção matemática Overland e Diagon Alley
+    assert.ok(fs.existsSync(path.join(__dirname, '../ui/assets/maps/highlands-medieval.jpg')));
+    assert.ok(fs.existsSync(path.join(__dirname, '../ui/assets/maps/hogsmeade-medieval.jpg')));
+    assert.ok(fs.existsSync(path.join(__dirname, '../ui/assets/maps/hogwarts-castle-medieval.jpg')));
+    assert.ok(fs.existsSync(path.join(__dirname, '../ui/assets/maps/diagon-medieval.jpg')));
+
+    const hogwartsUv = proj.projectWorldToUV(367955, -452212, 'Overland');
+    assert.equal(hogwartsUv.inBounds, true);
+    assert.ok(hogwartsUv.u > 0.30 && hogwartsUv.u < 0.45);
+    assert.ok(hogwartsUv.v > 0.22 && hogwartsUv.v < 0.36);
+    const roundTrip = proj.unprojectUVToWorld(hogwartsUv.u, hogwartsUv.v, 'Overland');
+    assert.ok(Math.abs(roundTrip.x - 367955) < 5);
+    assert.ok(Math.abs(roundTrip.y - (-452212)) < 5);
+
+    const gringottsUv = proj.projectWorldToUV(7465.54, 11738.5, 'Sil_LondonDungeon_DungeonMap');
+    assert.equal(gringottsUv.inBounds, true);
+    assert.ok(Math.abs(gringottsUv.u - 0.732) < 0.01);
+    assert.ok(Math.abs(gringottsUv.v - 0.276) < 0.01);
+    assert.equal(proj.yawToScreenDeg(-90, 'overland'), 0);
+    assert.equal(proj.yawToScreenDeg(90, 'diagon_alley'), 0);
+
+    // 2) Verifica nenhum CSS de overlay usa backdrop-filter (causador de glitch CEF OSR)
+    for (const cssRel of ['../ui/tokens.css', '../ui/eye/styles.css', '../ui/hud/styles.css', '../ui/worldmap/styles.css']) {
+        const cssText = fs.readFileSync(path.join(__dirname, cssRel), 'utf8');
+        const activePropLines = cssText.split(/\r?\n/).filter((line) => /^\s*(?:-webkit-)?backdrop-filter\s*:/i.test(line));
+        assert.equal(activePropLines.length, 0, `${cssRel} nao deve possuir propriedade CSS backdrop-filter ativa`);
+    }
+
+    // 3) Verifica bridge server-side de blips, filtro por audiência, waypoint e bloqueio staffTeleport para não-staff
+    const emittedClient = [];
+    const serverEv = new Map();
+    const clientEv = new Map();
+    const blipsUpserted = [];
+    const blipsRemoved = [];
+    const teleportCalls = [];
+
+    const bridge = createWorldMapBridge({
+        config: { featureToggles: { enabled: true }, worldMap: { enabled: true, showPlayers: 'nearby' } },
+        getOptApi: (name) => (name === 'hmp-blips' ? {
+            markers: {
+                upsert: async (m) => blipsUpserted.push(m),
+                remove: async (id) => blipsRemoved.push(id),
+            },
+        } : (name === 'hmp-houses' ? { members: { get: async () => ({ house: 'gryffindor' }) } } : null)),
+        isPlayerStaff: async (p) => Number(p.id) === 1,
+        logger: { warn: () => {} },
+        EventsRef: {
+            on: (n, fn) => serverEv.set(n, fn),
+            onClient: (n, fn) => clientEv.set(n, fn),
+        },
+        PlayerManagerRef: { getAll: () => [studentPlayer, staffPlayer] },
+    });
+    bridge.bindEvents();
+
+    const studentPlayer = {
+        id: 2,
+        nickname: 'Aluno',
+        connected: true,
+        position: { x: 368000, y: -452000, z: -84000 },
+        location: () => ({ areaId: 'Overland', position: { x: 368000, y: -452000, z: -84000 } }),
+        emit: (ev, raw) => emittedClient.push({ id: 2, ev, raw: JSON.parse(raw) }),
+        teleport: (...args) => teleportCalls.push(args),
+    };
+    const staffPlayer = {
+        id: 1,
+        nickname: 'Admin',
+        connected: true,
+        position: { x: 368100, y: -452100, z: -84000 },
+        location: () => ({ areaId: 'Overland', position: { x: 368100, y: -452100, z: -84000 } }),
+        emit: (ev, raw) => emittedClient.push({ id: 1, ev, raw: JSON.parse(raw) }),
+        teleport: (...args) => teleportCalls.push(args),
+    };
+
+    await serverEv.get('viccs:map:customBlipsUpdated')({
+        blips: [
+            { id: 'all_spot', label: 'Pátio', areaId: 'Overland', position: { x: 368000, y: -452000, z: 0 }, audience: 'all' },
+            { id: 'staff_only', label: 'Segredo Staff', areaId: 'Overland', position: { x: 369000, y: -453000, z: 0 }, audience: 'staff' },
+            { id: 'sly_only', label: 'Comunal Sonserina', areaId: 'Overland', position: { x: 370000, y: -454000, z: 0 }, audience: 'house:slytherin' },
+        ],
+    });
+    await new Promise((r) => setTimeout(r, 25));
+
+    const stuData = emittedClient.find((e) => e.id === 2 && e.ev === 'viccs:ui:worldmap:data')?.raw;
+    const stfData = emittedClient.find((e) => e.id === 1 && e.ev === 'viccs:ui:worldmap:data')?.raw;
+    assert.ok(stuData && stfData);
+    assert.equal(stuData.custom.length, 1);
+    assert.equal(stuData.custom[0].id, 'all_spot');
+    assert.equal(stfData.custom.length, 3);
+
+    clientEv.get('viccs:ui:worldmap:waypoint:set')(studentPlayer, JSON.stringify({ mapId: 'overland', areaId: 'Overland', label: 'Ponte', position: { x: 367000, y: -451000, z: 0 } }));
+    assert.ok(blipsUpserted.some((b) => b.id === 'player_waypoint_2' && b.icon === 'UI_T_MiniMap_Waypoint'));
+    clientEv.get('viccs:ui:worldmap:waypoint:clear')(studentPlayer);
+    assert.ok(blipsRemoved.includes('player_waypoint_2'));
+
+    clientEv.get('viccs:ui:worldmap:staffTeleport')(studentPlayer, JSON.stringify({ areaId: 'Overland', position: { x: 370000, y: -450000, z: 100 } }));
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(teleportCalls.length, 0, 'Nao-staff nao pode teleportar pelo mapa');
+
+    // 4) Client VM: MapCapture desligado por padrão (zero chamadas mesmo com Lumos) + M abre mapa 2D custom e bloqueia mapa nativo
+    const clientSrc = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+    const cEvents = new Map();
+    const shortcuts = [];
+    const swallowedKeys = [];
+    const disabledPages = [];
+    const shownViews = [];
+    const webEmits = [];
+    const webCbsByView = new Map();
+    let viewSeq = 0;
+    let captureCount = 0;
+    const intervals = new Set();
+    const timeouts = new Set();
+    const hmp = {
+        logger: { create: () => ({ info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }) },
+        input: {
+            controls: { acquire: () => ({ release: () => {} }), held: () => false },
+            shortcuts: { register: (def) => { shortcuts.push(def); return () => {}; } },
+        },
+    };
+    vm.runInNewContext(clientSrc, {
+        console, Math, Number, String, Boolean, Array, Object, Set, Map, JSON, Date,
+        setTimeout: (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); timeouts.add(t); return t; },
+        clearTimeout: (t) => { timeouts.delete(t); clearTimeout(t); },
+        setInterval: (fn, ms) => { const i = setInterval(fn, ms); i.unref?.(); intervals.add(i); return i; },
+        clearInterval: (i) => { intervals.delete(i); clearInterval(i); },
+        Imports: { get: (n) => (n === 'hmp-lib' ? hmp : null), hmpLib: hmp },
+        Events: { on: (n, fn) => cEvents.set(n, fn), onServer: (n, fn) => cEvents.set(n, fn), emit: () => {}, emitServer: () => {} },
+        Web: {
+            createView: (url) => { const id = ++viewSeq; webCbsByView.set(id, { url, handlers: new Map() }); return id; },
+            destroyView: () => {},
+            showView: (id) => shownViews.push(webCbsByView.get(id)?.url),
+            hideView: () => {},
+            focusView: () => {},
+            emit: (id, ev, data) => webEmits.push({ url: webCbsByView.get(id)?.url, ev, data }),
+            on: (id, ev, fn) => webCbsByView.get(id)?.handlers.set(ev, fn),
+        },
+        Game: {
+            isHUDReady: () => true,
+            setKeySwallowed: (k, s) => swallowedKeys.push({ k, s }),
+            setMenuPageEnabled: (p, e) => disabledPages.push({ p, e }),
+        },
+        Hmp: hmp,
+        LocalPlayer: { getPosition: () => ({ x: 367955, y: -452212, z: -84000 }), gameplayStat: () => 100, wand: { isEquipped: () => true }, restorePlayerInput: () => {} },
+        MapCapture: { capture: () => { captureCount++; return true; }, lastImage: () => null },
+        Minimap: { state: () => ({ visible: true, areaId: 'Overland' }) },
+        MapIcons: { list: () => [{ id: 'floo_1', category: 'FlooFlame', label: 'Chama de Flu · Pátio', position: { x: 368100, y: -452300, z: -84000 }, hidden: false }] },
+    }, { filename: 'viccs-ui/client/main.js' });
+
+    cEvents.get('viccs:ui:hud:meta')(JSON.stringify({ hasCharacter: true, name: 'Teste Map', house: 'ravenclaw' }));
+    cEvents.get('localSpellCast')(JSON.stringify({ spell: 'lumos', toggle: true }));
+    cEvents.get('viccs:spells:hudSync')(JSON.stringify({ activeSpell: 'lumos', slots: [] }));
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(captureCount, 0, 'MapCapture deve ficar desligado por padrao e nao causar glitch visual em Lumos');
+
+    assert.ok(disabledPages.some((d) => d.p === 'map' && d.e === false), 'Pagina map nativa deve ser desabilitada');
+    assert.ok(swallowedKeys.some((s) => s.k === 'm' && s.s === true), 'Tecla M nativa deve ser interceptada');
+
+    const mShortcut = [...shortcuts].reverse().find((s) => s.id === 'worldmap-toggle');
+    assert.ok(mShortcut && mShortcut.when());
+    mShortcut.handler();
+    const wmEntry = [...webCbsByView.values()].find((v) => v.url.includes('/worldmap/'));
+    assert.ok(wmEntry);
+    wmEntry.handlers.get('viccs:ui:worldmap:ready')('{}');
+
+    assert.ok(shownViews.some((u) => u && u.includes('/worldmap/')));
+    const wmOpen = [...webEmits].reverse().find((e) => e.ev === 'viccs:ui:worldmap:open');
+    assert.ok(wmOpen);
+    assert.equal(wmOpen.data.config.showNativeMapIcons, false);
+    assert.equal(wmOpen.data.native.length, 0);
+
+    const wmEsc = [...shortcuts].reverse().find((s) => s.id === 'worldmap-close-esc');
+    assert.ok(wmEsc && wmEsc.when());
+    wmEsc.handler();
+
+    cEvents.get('resourceStop')('viccs-ui');
+    for (const i of intervals) clearInterval(i);
+    for (const t of timeouts) clearTimeout(t);
+});
+
+test('1.17.4.0.0.7m Atlas 1:1 completo (Highlands, Hogwarts Salas/Andares, Hogsmeade+Estacao), tokens.css e handshake CEF real (callEvent/CustomEvent) do botao M', async () => {
+    const fs = require('node:fs');
+    const vm = require('node:vm');
+    const path = require('node:path');
+    const proj = require('../ui/worldmap/projection');
+    const { createWorldMapBridge } = require('../server/worldmap-bridge');
+
+    // 1) Verifica todos os 9 mapas medievais e folhas de andares de Hogwarts
+    const mapFiles = [
+        'highlands-medieval.jpg',
+        'hogsmeade-medieval.jpg',
+        'hogwarts-castle-medieval.jpg',
+        'hogwarts-floor-subsolo.jpg',
+        'hogwarts-floor-terreo.jpg',
+        'hogwarts-floor-salas.jpg',
+        'hogwarts-floor-torres.jpg',
+        'diagon-medieval.jpg',
+        'dungeon-parchment.jpg',
+    ];
+    for (const f of mapFiles) {
+        const p = path.join(__dirname, '../ui/assets/maps', f);
+        assert.ok(fs.existsSync(p) && fs.statSync(p).size > 20000, `Mapa 1:1 ausente ou vazio: ${f}`);
+    }
+
+    // 2) Verifica index.html aponta para ../tokens.css (nunca theme.css ausente)
+    const wmHtml = fs.readFileSync(path.join(__dirname, '../ui/worldmap/index.html'), 'utf8');
+    assert.ok(wmHtml.includes('href="../tokens.css"'), 'worldmap/index.html deve importar ../tokens.css');
+    assert.equal(wmHtml.includes('theme.css'), false, 'worldmap/index.html nao deve referenciar theme.css inexistente');
+
+    // 3) Verifica resolução de geofence 1:1 (Hogwarts, Hogsmeade + Estação, Overland North-South, Diagon)
+    const greatHallPos = { x: 367954.81, y: -452212.03, z: -81992 };
+    assert.equal(proj.resolveMapId('Overland', greatHallPos), 'hogwarts');
+    assert.equal(proj.resolveMapId('Overland', greatHallPos, { detail: false }), 'overland');
+    assert.equal(proj.resolveHogwartsFloor(-88652), 'subsolo');
+    assert.equal(proj.resolveHogwartsFloor(-81992), 'terreo');
+    assert.equal(proj.resolveHogwartsFloor(-78100), 'salas');
+    assert.equal(proj.resolveHogwartsFloor(-72097), 'torres');
+    assert.equal(proj.resolveRegionLabel('Overland', greatHallPos, null), 'Hogwarts · Térreo & Pátios');
+
+    const hwRoundTrip = proj.unprojectUVToWorld(
+        proj.projectWorldToUV(355039.03, -451244.44, 'hogwarts').u,
+        proj.projectWorldToUV(355039.03, -451244.44, 'hogwarts').v,
+        'hogwarts',
+    );
+    assert.ok(Math.abs(hwRoundTrip.x - 355039.03) < 5);
+    assert.ok(Math.abs(hwRoundTrip.y - (-451244.44)) < 5);
+
+    const stationPos = { x: 399893.84, y: -486100.69, z: -84959.85 };
+    assert.equal(proj.resolveMapId('Overland', stationPos), 'hogsmeade');
+    assert.equal(proj.resolveRegionLabel('Overland', stationPos, null), 'Estação de Hogsmeade');
+    assert.notEqual(proj.resolveRegionLabel('Overland', { x: 526939, y: -49994, z: -82000 }, {}), 'Mundo Bruxo');
+    assert.equal(proj.isSameWorldSpace('hogwarts', 'overland'), true);
+    assert.equal(proj.isSameWorldSpace('hogsmeade', 'diagon_alley'), false);
+
+    // 4) Bridge server não carrega mais hl-world-atlas da internet (apenas locais/lojas ativos do servidor)
+    const bridge = createWorldMapBridge({
+        config: { featureToggles: { enabled: true }, worldMap: { enabled: true } },
+        logger: { warn: () => {} },
+    });
+    const catalog = bridge.loadStaticLocations();
+    assert.ok(Array.isArray(catalog));
+    assert.equal(catalog.some((c) => String(c.id || '').includes('hl_atlas')), false, 'Marcos da internet (hl-world-atlas) devem ser removidos');
+    const diags = catalog.filter((c) => c.mapId === 'diagon_alley');
+    assert.ok(diags.length >= 1, 'Olivaras e experiências do servidor devem permanecer no mapa');
+
+    // 5) Handshake CEF REAL (sem window.hmp!): callEvent + window.addEventListener integrados ao client/main.js
+    const projSrc = fs.readFileSync(path.join(__dirname, '../ui/worldmap/projection.js'), 'utf8');
+    const wmAppSrc = fs.readFileSync(path.join(__dirname, '../ui/worldmap/app.js'), 'utf8');
+    const clientSrc = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+
+    const shortcuts = [];
+    const intervals = new Set();
+    const timeouts = new Set();
+    const webViews = new Map();
+    const shownViews = [];
+    const cEvents = new Map();
+    let viewIdSeq = 0;
+
+    const hmp = {
+        logger: { create: () => ({ info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }) },
+        input: {
+            controls: { acquire: () => ({ release: () => {} }), held: () => false },
+            shortcuts: { register: (def) => { shortcuts.push(def); return () => {}; } },
+        },
+    };
+    const bodyClasses = new Set(['wm-hidden']);
+    const fakeBody = {
+        classList: {
+            add: (c) => bodyClasses.add(c),
+            remove: (c) => bodyClasses.delete(c),
+            contains: (c) => bodyClasses.has(c),
+        },
+    };
+    const fakeListeners = new Map();
+    const makeEl = (id) => {
+        const cls = new Set();
+        return {
+            id,
+            classList: {
+                add: (c) => cls.add(c),
+                remove: (c) => cls.delete(c),
+                toggle: (c, f) => (f ? cls.add(c) : cls.delete(c)),
+                contains: (c) => cls.has(c),
+            },
+            dataset: {},
+            textContent: '',
+            value: '',
+            style: {},
+            children: [],
+            childElementCount: 0,
+            innerHTML: '',
+            width: 800,
+            height: 600,
+            clientWidth: 800,
+            clientHeight: 600,
+            addEventListener: () => {},
+            appendChild: () => {},
+            append: () => {},
+            querySelectorAll: () => [],
+            getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+            getContext: () => ({
+                setTransform: () => {},
+                fillRect: () => {},
+                strokeRect: () => {},
+                rect: () => {},
+                clip: () => {},
+                clearRect: () => {},
+                beginPath: () => {},
+                moveTo: () => {},
+                lineTo: () => {},
+                arc: () => {},
+                stroke: () => {},
+                fill: () => {},
+                closePath: () => {},
+                save: () => {},
+                restore: () => {},
+                translate: () => {},
+                rotate: () => {},
+                drawImage: () => {},
+                setLineDash: () => {},
+                measureText: () => ({ width: 50 }),
+                strokeText: () => {},
+                fillText: () => {},
+            }),
+        };
+    };
+    const elCache = new Map();
+    const fakeDocument = {
+        body: fakeBody,
+        activeElement: fakeBody,
+        getElementById: (id) => {
+            if (!elCache.has(id)) elCache.set(id, makeEl(id));
+            return elCache.get(id);
+        },
+        querySelectorAll: () => [],
+        createElement: (tag) => makeEl(tag),
+        createDocumentFragment: () => ({ appendChild: () => {} }),
+    };
+
+    const webEmitToVm = (id, evName, data) => {
+        const v = webViews.get(id);
+        if (!v || !v.isWorldMap) return;
+        for (const fn of (fakeListeners.get(evName) || [])) {
+            fn({ detail: data });
+        }
+    };
+
+    vm.runInNewContext(clientSrc, {
+        console, Math, Number, String, Boolean, Array, Object, Set, Map, JSON, Date,
+        setTimeout: (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); timeouts.add(t); return t; },
+        clearTimeout: (t) => { timeouts.delete(t); clearTimeout(t); },
+        setInterval: (fn, ms) => { const i = setInterval(fn, ms); i.unref?.(); intervals.add(i); return i; },
+        clearInterval: (i) => { intervals.delete(i); clearInterval(i); },
+        Imports: { get: (n) => (n === 'hmp-lib' ? hmp : null), hmpLib: hmp },
+        Events: { on: (n, fn) => cEvents.set(n, fn), onServer: (n, fn) => cEvents.set(n, fn), emit: () => {}, emitServer: () => {} },
+        Web: {
+            createView: (url) => {
+                const id = ++viewIdSeq;
+                webViews.set(id, { id, url, isWorldMap: url.includes('/worldmap/'), handlers: new Map() });
+                return id;
+            },
+            destroyView: () => {},
+            showView: (id) => shownViews.push(webViews.get(id)?.url),
+            hideView: () => {},
+            focusView: () => {},
+            emit: (id, ev, data) => webEmitToVm(id, ev, data),
+            on: (id, ev, fn) => webViews.get(id)?.handlers.set(ev, fn),
+        },
+        Game: { isHUDReady: () => true, setKeySwallowed: () => {}, setMenuPageEnabled: () => {} },
+        Hmp: hmp,
+        LocalPlayer: { getPosition: () => greatHallPos, gameplayStat: () => 100, wand: { isEquipped: () => true }, restorePlayerInput: () => {} },
+        Minimap: { state: () => ({ visible: true, map: 'Overland', region: 'Hogwarts', floor: 1 }) },
+        MapIcons: { list: () => [] },
+    }, { filename: 'viccs-ui/client/main.js' });
+
+    const mShortcut = [...shortcuts].reverse().find((s) => s.id === 'worldmap-toggle');
+    assert.ok(mShortcut && mShortcut.when());
+    mShortcut.handler();
+
+    const wmView = [...webViews.values()].find((v) => v.isWorldMap);
+    assert.ok(wmView, 'Pressionar M deve criar WebView do worldmap');
+
+    // Executa projection.js e app.js num contexto CEF real SEM window.hmp!
+    const cefSandbox = {
+        console, Math, Number, String, Boolean, Array, Object, Set, Map, JSON, Date,
+        setTimeout: (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; },
+        document: fakeDocument,
+        devicePixelRatio: 1,
+        Image: function FakeImage() { this.complete = true; this.naturalWidth = 1024; this.naturalHeight = 1024; },
+        addEventListener: (ev, fn) => {
+            if (!fakeListeners.has(ev)) fakeListeners.set(ev, []);
+            fakeListeners.get(ev).push(fn);
+        },
+        callEvent: (ev, raw) => {
+            const h = wmView.handlers.get(ev);
+            if (h) h(raw);
+        },
+    };
+    cefSandbox.window = cefSandbox;
+    cefSandbox.globalThis = cefSandbox;
+
+    vm.runInNewContext(projSrc, cefSandbox, { filename: 'ui/worldmap/projection.js' });
+    vm.runInNewContext(wmAppSrc, cefSandbox, { filename: 'ui/worldmap/app.js' });
+
+    assert.ok(shownViews.some((u) => u && u.includes('/worldmap/')), 'callEvent(viccs:ui:worldmap:ready) deve abrir automaticamente o mapa pendente!');
+    assert.equal(bodyClasses.has('wm-hidden'), false, 'worldmap/app.js deve receber CustomEvent viccs:ui:worldmap:open e exibir o mapa!');
+
+    cEvents.get('resourceStop')('viccs-ui');
+    for (const i of intervals) clearInterval(i);
+    for (const t of timeouts) clearTimeout(t);
+});
+
+test('1.17.4.0.0.7n Atlas 4K, tiles Radar, ícones Nano Banana HL, bloqueio MapPawn nativo, Beco Diagonal sem dungeon, e AvatarPreview 1:1', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const proj = require('../ui/worldmap/projection');
+    const { createWorldMapBridge } = require('../server/worldmap-bridge');
+    const defaultCfg = require('../config/default.json');
+
+    // 1) Blips da internet removidos + native MapIcons desligado por padrão
+    assert.equal(defaultCfg.worldMap?.showNativeMapIcons, false);
+    assert.equal(fs.existsSync(path.join(__dirname, '../server/hl-world-atlas.json')), true); // caso arquivo exista em disco, bridge não deve incluí-lo
+
+    // 2) Todos os 9 tiles de radar otimizados e 8 medalhões Nano Banana HL existem e possuem tamanho real
+    const radarFiles = [
+        'highlands-medieval.jpg',
+        'hogsmeade-medieval.jpg',
+        'hogwarts-castle-medieval.jpg',
+        'hogwarts-floor-subsolo.jpg',
+        'hogwarts-floor-terreo.jpg',
+        'hogwarts-floor-salas.jpg',
+        'hogwarts-floor-torres.jpg',
+        'diagon-medieval.jpg',
+        'dungeon-parchment.jpg',
+    ];
+    for (const f of radarFiles) {
+        const p4k = path.join(__dirname, '../ui/assets/maps', f);
+        const pRadar = path.join(__dirname, '../ui/assets/maps/radar', f);
+        assert.ok(fs.existsSync(p4k) && fs.statSync(p4k).size > 500000, `Mapa 4K deve ser >= 500 KB: ${f}`);
+        assert.ok(fs.existsSync(pRadar) && fs.statSync(pRadar).size > 150000, `Tile radar otimizado deve existir: ${f}`);
+    }
+    for (const cat of ['quest', 'shop', 'travel', 'danger', 'landmark', 'house', 'magic', 'potion']) {
+        const bp = path.join(__dirname, '../ui/assets/maps/blips', `blip_${cat}.png`);
+        assert.ok(fs.existsSync(bp) && fs.statSync(bp).size > 5000, `Ícone HL faltando: blip_${cat}.png`);
+    }
+
+    // 3) Bug Beco Diagonal ('dungeon' minimapState no Overland/Sil_LondonDungeon_DungeonMap) e Estação de Hogsmeade -> Hogsmeade (não Hogwarts)
+    const stationPos = { x: 399893.84, y: -486100.69, z: -84959.85 };
+    assert.equal(proj.resolveMapId('Hogwarts', stationPos, { detail: true }), 'hogsmeade');
+    assert.equal(proj.resolveMapId('Sil_LondonDungeon_DungeonMap', { x: 7465, y: 11738, z: 200 }, { detail: true }), 'diagon_alley');
+    assert.equal(proj.resolveRegionLabel('dungeon', null, { map: 'dungeon', region: 'dungeon' }), 'Londres · Beco Diagonal');
+
+    // 4) Blips customizados admin usam categoria semântica (nunca 'custom'), sem filtro 'Blips Admin' na NUI
+    const wmHtml = fs.readFileSync(path.join(__dirname, '../ui/worldmap/index.html'), 'utf8');
+    const wmCss = fs.readFileSync(path.join(__dirname, '../ui/worldmap/styles.css'), 'utf8');
+    assert.equal(wmHtml.includes('data-cat="custom"'), false);
+    assert.equal(wmHtml.includes('data-cat="native"'), false);
+    assert.match(wmHtml, /\.\.\/ornaments\.js/);
+    assert.equal(wmCss.includes('backdrop-filter'), false);
+
+    // 5) AvatarPreview usa escala esquelética 1:1 (anti-explosão de capa/cabelo) e MapPawn fica trancado quando mapa customizado está ativo
+    const clientSrc = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+    assert.match(clientSrc, /world:\s*\{\s*scale:\s*1\.0,\s*depth:\s*120,\s*margin:\s*16,\s*isolate:\s*true,?\s*\}/);
+    assert.match(clientSrc, /function isCustomWorldMapActive\(\)/);
+    assert.match(clientSrc, /function resolveEffectiveAreaId\(/);
+    assert.match(clientSrc, /worldMapCloseGraceUntil/);
 });
 

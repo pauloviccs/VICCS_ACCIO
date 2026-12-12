@@ -26,6 +26,8 @@
     "minimapCaptureSpanCm": 5500,
     "minimapCaptureHeightCm": 1600,
     "useNativeMinimap": false,
+    "useMapCapture": false,
+    "radarSpanCm": 9500,
     "nativeGroupsToHide": ["*"],
     "nativeGroupsKeepVisible": []
   },
@@ -71,5 +73,16 @@
       "normal": 2500,
       "shout": 6000
     }
+  },
+  "worldMap": {
+    "enabled": true,
+    "key": "m",
+    "showNativeMapIcons": false,
+    "showLocations": true,
+    "showQuests": true,
+    "showCustomBlips": true,
+    "showPlayers": "nearby",
+    "nearbyPlayersRadiusCm": 9000,
+    "showAllPlayersToStaff": true
   }
 }

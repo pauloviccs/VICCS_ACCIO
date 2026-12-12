@@ -22,7 +22,8 @@
       "wallLines",
       "panel",
       "revive",
-      "status"
+      "status",
+      "blips"
     ],
     "resourceDependencies": [
       {

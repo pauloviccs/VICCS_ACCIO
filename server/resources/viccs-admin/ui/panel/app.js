@@ -23,6 +23,7 @@
         coords: document.getElementById('tab-coords'),
         inspect: document.getElementById('tab-inspect'),
         gringotts: document.getElementById('tab-gringotts'),
+        blips: document.getElementById('tab-blips'),
     };
 
     const badgeGod = document.getElementById('badge-god');
@@ -157,6 +158,25 @@
     let gringottsCharacters = [];
     let selectedGringottsCharId = null;
     let gringottsDetail = null;
+    let mapBlips = [];
+    let mapBlipIcons = [];
+
+    const inpBlipId = document.getElementById('inp-blip-id');
+    const blipsFormMode = document.getElementById('blips-form-mode');
+    const inpBlipLabel = document.getElementById('inp-blip-label');
+    const inpBlipDesc = document.getElementById('inp-blip-desc');
+    const selBlipArea = document.getElementById('sel-blip-area');
+    const selBlipAudience = document.getElementById('sel-blip-audience');
+    const inpBlipX = document.getElementById('inp-blip-x');
+    const inpBlipY = document.getElementById('inp-blip-y');
+    const inpBlipZ = document.getElementById('inp-blip-z');
+    const selBlipIcon = document.getElementById('sel-blip-icon');
+    const inpBlipColor = document.getElementById('inp-blip-color');
+    const inpBlipRadius = document.getElementById('inp-blip-radius');
+    const chkBlipEnabled = document.getElementById('chk-blip-enabled');
+    const inpBlipsSearch = document.getElementById('inp-blips-search');
+    const blipsListEl = document.getElementById('blips-list');
+    const blipsCountEl = document.getElementById('blips-count');
 
     if (window.ViccsOrnaments) {
         window.ViccsOrnaments.injectFrameCorners(panel);
@@ -255,6 +275,228 @@
         if (activeTab === 'gringotts') {
             renderGringotts();
             send('action', { action: 'gringotts-list' });
+        }
+        if (activeTab === 'blips') {
+            populateBlipIconSelect();
+            renderBlips();
+            send('action', { action: 'blips-list' });
+            send('action', { action: 'refresh-coords' });
+        }
+    }
+
+    const BLIP_GLYPHS = {
+        star: '★', quest: '!', shop: '$', wand: '✦', bank: '⛁', house: '⌂',
+        danger: '☠', flag: '⚑', scroll: '📜', potion: '⚗', broom: '↣', travel: '✧', landmark: '◆', magic: '✦',
+    };
+
+    const BLIP_ICON_FILES = {
+        quest: 'blip_quest.png',
+        star: 'blip_quest.png',
+        shop: 'blip_shop.png',
+        bank: 'blip_shop.png',
+        travel: 'blip_travel.png',
+        broom: 'blip_travel.png',
+        danger: 'blip_danger.png',
+        landmark: 'blip_landmark.png',
+        flag: 'blip_landmark.png',
+        house: 'blip_house.png',
+        wand: 'blip_magic.png',
+        scroll: 'blip_magic.png',
+        magic: 'blip_magic.png',
+        potion: 'blip_potion.png',
+    };
+
+    const BLIP_CATEGORY_LABELS = {
+        quest: 'Missão / Evento',
+        shop: 'Loja / Comércio',
+        travel: 'Chama de Flu / Viagem',
+        danger: 'Masmorra / Perigo',
+        landmark: 'Ponto de Interesse',
+        house: 'Casa / Salão Comunal',
+        magic: 'Magia / Segredo',
+        potion: 'Poção / Herbologia',
+    };
+
+    function resolveBlipIconImageUrl(iconId, category) {
+        const key = String(iconId || category || 'landmark').trim().toLowerCase();
+        const file = BLIP_ICON_FILES[key] || BLIP_ICON_FILES[String(category || '').trim().toLowerCase()] || 'blip_landmark.png';
+        return `fw://resources/viccs-ui/ui/assets/maps/blips/${file}`;
+    }
+
+    function getBlipIconMeta(iconId) {
+        const list = mapBlipIcons.length > 0 ? mapBlipIcons : [
+            { id: 'quest', category: 'quest', label: 'Missão / Evento', color: '#f5c451' },
+            { id: 'shop', category: 'shop', label: 'Loja / Comércio', color: '#5eead4' },
+            { id: 'travel', category: 'travel', label: 'Chama de Flu / Viagem', color: '#34d399' },
+            { id: 'danger', category: 'danger', label: 'Masmorra / Perigo', color: '#f87171' },
+            { id: 'landmark', category: 'landmark', label: 'Ponto de Interesse / Marco', color: '#d4af37' },
+            { id: 'house', category: 'house', label: 'Casa / Salão Comunal', color: '#60a5fa' },
+            { id: 'wand', category: 'magic', label: 'Magia / Segredo Arcano', color: '#c084fc' },
+            { id: 'potion', category: 'potion', label: 'Poção / Herbologia', color: '#a3e635' },
+            { id: 'bank', category: 'shop', label: 'Banco / Gringotts', color: '#facc15' },
+            { id: 'star', category: 'quest', label: 'Destaque / Evento Especial', color: '#f5c451' },
+            { id: 'flag', category: 'landmark', label: 'Bandeira / Território', color: '#e6c675' },
+            { id: 'scroll', category: 'magic', label: 'Pergaminho / Relíquia', color: '#c084fc' },
+            { id: 'broom', category: 'travel', label: 'Voo / Quadribol', color: '#38bdf8' },
+        ];
+        return list.find((item) => item.id === iconId) || null;
+    }
+
+    function populateBlipIconSelect() {
+        if (!selBlipIcon) return;
+        const existingOpts = selBlipIcon.options;
+        if (!existingOpts || existingOpts.length > 0) return;
+        const list = mapBlipIcons.length > 0 ? mapBlipIcons : [
+            { id: 'quest', category: 'quest', label: 'Missão / Evento' },
+            { id: 'shop', category: 'shop', label: 'Loja / Comércio' },
+            { id: 'travel', category: 'travel', label: 'Chama de Flu / Viagem' },
+            { id: 'danger', category: 'danger', label: 'Masmorra / Perigo' },
+            { id: 'landmark', category: 'landmark', label: 'Ponto de Interesse / Marco' },
+            { id: 'house', category: 'house', label: 'Casa / Salão Comunal' },
+            { id: 'wand', category: 'magic', label: 'Magia / Segredo Arcano' },
+            { id: 'potion', category: 'potion', label: 'Poção / Herbologia' },
+            { id: 'bank', category: 'shop', label: 'Banco / Gringotts' },
+            { id: 'star', category: 'quest', label: 'Destaque / Evento Especial' },
+            { id: 'flag', category: 'landmark', label: 'Bandeira / Território' },
+            { id: 'scroll', category: 'magic', label: 'Pergaminho / Relíquia' },
+            { id: 'broom', category: 'travel', label: 'Voo / Quadribol' },
+        ];
+        for (const ic of list) {
+            const opt = document.createElement('option');
+            opt.value = ic.id;
+            opt.textContent = ic.label;
+            selBlipIcon.appendChild(opt);
+        }
+    }
+
+    function resetBlipForm() {
+        if (inpBlipId) inpBlipId.value = '';
+        if (blipsFormMode) blipsFormMode.textContent = 'Novo Marcador';
+        if (inpBlipLabel) inpBlipLabel.value = '';
+        if (inpBlipDesc) inpBlipDesc.value = '';
+        if (selBlipArea) selBlipArea.value = 'Overland';
+        if (selBlipAudience) selBlipAudience.value = 'all';
+        if (inpBlipX) inpBlipX.value = '';
+        if (inpBlipY) inpBlipY.value = '';
+        if (inpBlipZ) inpBlipZ.value = '0';
+        if (selBlipIcon) selBlipIcon.value = 'quest';
+        if (inpBlipColor) inpBlipColor.value = '#f5c451';
+        if (inpBlipRadius) inpBlipRadius.value = '0';
+        if (chkBlipEnabled) chkBlipEnabled.checked = true;
+    }
+
+    function loadBlipIntoForm(b) {
+        if (!b) return;
+        populateBlipIconSelect();
+        if (inpBlipId) inpBlipId.value = b.id || '';
+        if (blipsFormMode) blipsFormMode.textContent = `Editando · ${b.id}`;
+        if (inpBlipLabel) inpBlipLabel.value = b.label || '';
+        if (inpBlipDesc) inpBlipDesc.value = b.description || '';
+        if (selBlipArea) {
+            const area = String(b.areaId || 'Overland');
+            if (selBlipArea.options && ![...selBlipArea.options].some((o) => o.value === area)) {
+                const extra = document.createElement('option');
+                extra.value = area;
+                extra.textContent = area;
+                selBlipArea.appendChild(extra);
+            }
+            selBlipArea.value = area;
+        }
+        if (selBlipAudience) selBlipAudience.value = b.audience || 'all';
+        if (inpBlipX) inpBlipX.value = String(b.position?.x ?? 0);
+        if (inpBlipY) inpBlipY.value = String(b.position?.y ?? 0);
+        if (inpBlipZ) inpBlipZ.value = String(b.position?.z ?? 0);
+        if (selBlipIcon) selBlipIcon.value = b.icon || 'star';
+        if (inpBlipColor) inpBlipColor.value = b.color || '#f5c451';
+        if (inpBlipRadius) inpBlipRadius.value = String(Math.round((Number(b.radiusCm) || 0) / 100));
+        if (chkBlipEnabled) chkBlipEnabled.checked = b.enabled !== false;
+    }
+
+    function renderBlips() {
+        if (!blipsListEl) return;
+        const query = String(inpBlipsSearch?.value || '').trim().toLowerCase();
+        const filtered = (mapBlips || []).filter((b) => {
+            if (!query) return true;
+            return `${b.label || ''} ${b.description || ''} ${b.areaId || ''} ${b.icon || ''}`.toLowerCase().includes(query);
+        });
+        if (blipsCountEl) blipsCountEl.textContent = String(filtered.length);
+        blipsListEl.textContent = '';
+
+        if (!filtered.length) {
+            const empty = document.createElement('div');
+            empty.className = 'empty-box';
+            empty.textContent = 'Nenhum blip personalizado encontrado.';
+            blipsListEl.appendChild(empty);
+            return;
+        }
+
+        for (const b of filtered) {
+            const row = document.createElement('div');
+            row.className = `blip-row${b.enabled === false ? ' disabled' : ''}`;
+
+            const left = document.createElement('div');
+            left.className = 'blip-row-left';
+
+            const dot = document.createElement('span');
+            dot.className = 'blip-dot';
+            dot.style.background = `radial-gradient(circle, rgba(18, 22, 34, 0.92), ${b.color || '#d4af37'}55)`;
+            const img = document.createElement('img');
+            img.src = resolveBlipIconImageUrl(b.icon, b.category);
+            img.alt = '';
+            img.onerror = () => {
+                img.remove();
+                dot.style.background = b.color || '#f5c451';
+                dot.textContent = BLIP_GLYPHS[b.icon] || '★';
+            };
+            dot.appendChild(img);
+
+            const info = document.createElement('div');
+            info.className = 'gringotts-char-row-main';
+            const title = document.createElement('span');
+            title.className = 'gringotts-char-row-name';
+            title.textContent = `${b.label}${b.enabled === false ? ' (Desativado)' : ''}`;
+            const meta = document.createElement('span');
+            meta.className = 'gringotts-char-row-sub';
+            const radM = Math.round((Number(b.radiusCm) || 0) / 100);
+            const catLbl = BLIP_CATEGORY_LABELS[b.category] || 'Ponto de Interesse';
+            meta.textContent = `${catLbl} · ${b.areaId} · X:${Math.round(b.position?.x || 0)} Y:${Math.round(b.position?.y || 0)}${radM > 0 ? ` · Raio ${radM}m` : ''} · ${b.audience || 'all'}`;
+            info.append(title, meta);
+            left.append(dot, info);
+
+            const actions = document.createElement('div');
+            actions.className = 'blip-row-actions';
+
+            const btnEdit = document.createElement('button');
+            btnEdit.type = 'button';
+            btnEdit.className = 'btn-secondary btn-compact';
+            btnEdit.textContent = 'Editar';
+            btnEdit.addEventListener('click', () => loadBlipIntoForm(b));
+
+            const btnTp = document.createElement('button');
+            btnTp.type = 'button';
+            btnTp.className = 'btn-secondary btn-compact';
+            btnTp.textContent = 'Ir';
+            btnTp.addEventListener('click', () => {
+                send('action', {
+                    action: 'blips-teleport',
+                    x: b.position?.x,
+                    y: b.position?.y,
+                    z: b.position?.z || 300,
+                    areaId: b.areaId,
+                });
+            });
+
+            const btnDel = document.createElement('button');
+            btnDel.type = 'button';
+            btnDel.className = 'btn-warning btn-compact';
+            btnDel.textContent = 'Excluir';
+            btnDel.addEventListener('click', () => {
+                send('action', { action: 'blips-delete', id: b.id });
+            });
+
+            actions.append(btnEdit, btnTp, btnDel);
+            row.append(left, actions);
+            blipsListEl.appendChild(row);
         }
     }
 
@@ -1096,6 +1338,8 @@
             gringottsCharacters = payload.gringottsCharacters;
             gringottsDetail = gringottsCharacters.find((c) => Number(c.characterId) === Number(selectedGringottsCharId)) || gringottsCharacters[0] || null;
         }
+        if (Array.isArray(payload.mapBlipIcons)) mapBlipIcons = payload.mapBlipIcons;
+        if (Array.isArray(payload.mapBlips)) mapBlips = payload.mapBlips;
         myBuilderRequest = payload.myBuilderRequest || null;
         if (Array.isArray(payload.builderRequests)) builderRequests = payload.builderRequests;
         isTraveling = false;
@@ -1125,6 +1369,8 @@
         renderCoords();
         renderInspect();
         renderGringotts();
+        populateBlipIconSelect();
+        renderBlips();
         switchTab(payload.initialTab || activeTab);
 
         isOpen = true;
@@ -1701,6 +1947,82 @@
             if (idx >= 0) gringottsCharacters[idx] = { ...gringottsCharacters[idx], ...gringottsDetail };
             renderGringotts();
         }
+    });
+
+    document.getElementById('btn-blips-refresh')?.addEventListener('click', () => {
+        send('action', { action: 'blips-list' });
+    });
+    document.getElementById('btn-blip-new')?.addEventListener('click', () => {
+        resetBlipForm();
+    });
+    document.getElementById('btn-blip-use-pos')?.addEventListener('click', () => {
+        const pos = coordsData?.position;
+        if (!pos) return showFeedback('Posição atual indisponível no momento.', true);
+        if (inpBlipX) inpBlipX.value = String(Math.round(Number(pos.x) * 100) / 100);
+        if (inpBlipY) inpBlipY.value = String(Math.round(Number(pos.y) * 100) / 100);
+        if (inpBlipZ) inpBlipZ.value = String(Math.round(Number(pos.z) * 100) / 100);
+        if (selBlipArea && coordsData?.areaId) {
+            const area = String(coordsData.areaId);
+            if (selBlipArea.options && ![...selBlipArea.options].some((o) => o.value === area)) {
+                const extra = document.createElement('option');
+                extra.value = area;
+                extra.textContent = area;
+                selBlipArea.appendChild(extra);
+            }
+            selBlipArea.value = area;
+        }
+        showFeedback('Coordenadas da sua posição atual preenchidas no editor.');
+    });
+    document.getElementById('btn-blip-use-aim')?.addEventListener('click', () => {
+        const aim = coordsData?.raycast?.hit ? coordsData.raycast : coordsData?.raycast?.position;
+        const pos = aim?.position || aim;
+        if (!pos || !Number.isFinite(Number(pos.x))) {
+            return showFeedback('Mire em alguma superfície dentro de 150m e tente novamente.', true);
+        }
+        if (inpBlipX) inpBlipX.value = String(Math.round(Number(pos.x) * 100) / 100);
+        if (inpBlipY) inpBlipY.value = String(Math.round(Number(pos.y) * 100) / 100);
+        if (inpBlipZ) inpBlipZ.value = String(Math.round(Number(pos.z) * 100) / 100);
+        if (selBlipArea && coordsData?.areaId) selBlipArea.value = String(coordsData.areaId);
+        showFeedback('Coordenadas do ponto da mira preenchidas no editor.');
+    });
+    document.querySelectorAll('.blips-swatch').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            if (inpBlipColor && btn.dataset.color) inpBlipColor.value = btn.dataset.color;
+        });
+    });
+    inpBlipsSearch?.addEventListener('input', () => renderBlips());
+    selBlipIcon?.addEventListener('change', () => {
+        const meta = getBlipIconMeta(selBlipIcon.value);
+        if (meta?.color && inpBlipColor && !String(inpBlipId?.value || '').trim()) {
+            inpBlipColor.value = meta.color;
+        }
+    });
+    document.getElementById('btn-blip-save')?.addEventListener('click', () => {
+        const chosenIcon = String(selBlipIcon?.value || 'quest').trim();
+        const meta = getBlipIconMeta(chosenIcon);
+        const blip = {
+            id: String(inpBlipId?.value || '').trim() || undefined,
+            label: String(inpBlipLabel?.value || '').trim(),
+            description: String(inpBlipDesc?.value || '').trim(),
+            areaId: String(selBlipArea?.value || 'Overland').trim(),
+            audience: String(selBlipAudience?.value || 'all').trim(),
+            x: Number(inpBlipX?.value),
+            y: Number(inpBlipY?.value),
+            z: Number(inpBlipZ?.value) || 0,
+            icon: chosenIcon,
+            category: meta?.category || undefined,
+            color: String(inpBlipColor?.value || meta?.color || '#f5c451').trim(),
+            radiusCm: Math.max(0, Math.round((Number(inpBlipRadius?.value) || 0) * 100)),
+            enabled: Boolean(chkBlipEnabled?.checked),
+        };
+        send('action', { action: 'blips-save', blip });
+    });
+
+    window.addEventListener('viccs:admin:blips', (e) => {
+        if (Array.isArray(e.detail?.icons)) mapBlipIcons = e.detail.icons;
+        if (Array.isArray(e.detail?.blips)) mapBlips = e.detail.blips;
+        populateBlipIconSelect();
+        renderBlips();
     });
 
     window.addEventListener('viccs:admin:open', (e) => openPanel(e.detail));

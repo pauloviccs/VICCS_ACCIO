@@ -1,0 +1,374 @@
+// ═══════════════════════════════════════════════════════════════
+// VICCS Accio — Server Bridge do Mapa Cartográfico 2D & Blips
+// Arquivo: server/worldmap-bridge.js
+// ═══════════════════════════════════════════════════════════════
+
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const {
+    buildWorldMapConfigPayload,
+    buildWorldMapStaticCatalog,
+} = require('./service');
+
+function createWorldMapBridge({
+    config,
+    getOptApi,
+    isPlayerStaff,
+    logger,
+    EventsRef,
+    PlayerManagerRef,
+} = {}) {
+    const playerWaypoints = new Map();
+    let cachedCustomBlips = null;
+    let cachedStaticLocations = null;
+
+    function resolveDataFile(fileName) {
+        return path.resolve(__dirname, '../../../data', fileName);
+    }
+
+    function readJsonSafe(filePath, fallback = {}) {
+        try {
+            if (!fs.existsSync(filePath)) return fallback;
+            return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+        } catch (_) {
+            return fallback;
+        }
+    }
+
+    function loadStaticLocations() {
+        if (cachedStaticLocations) return cachedStaticLocations;
+        const locationsRaw = readJsonSafe(resolveDataFile('viccs-locations.json'), {});
+        const zonesRaw = readJsonSafe(resolveDataFile('viccs-zones.json'), {});
+        cachedStaticLocations = buildWorldMapStaticCatalog(locationsRaw, zonesRaw, {});
+        return cachedStaticLocations;
+    }
+
+    const ICON_CATEGORY_FALLBACK = {
+        quest: 'quest',
+        star: 'quest',
+        shop: 'shop',
+        bank: 'shop',
+        travel: 'travel',
+        broom: 'travel',
+        danger: 'danger',
+        skull: 'danger',
+        house: 'house',
+        wand: 'magic',
+        scroll: 'magic',
+        potion: 'potion',
+        landmark: 'landmark',
+        flag: 'landmark',
+    };
+
+    function normalizeBlipRecord(entry) {
+        if (!entry || typeof entry !== 'object') return null;
+        const px = Number(entry.position?.x ?? entry.x);
+        const py = Number(entry.position?.y ?? entry.y);
+        if (!Number.isFinite(px) || !Number.isFinite(py)) return null;
+        const pz = Number(entry.position?.z ?? entry.z);
+        const areaId = String(entry.areaId || 'Overland').trim() || 'Overland';
+        const lowArea = areaId.toLowerCase();
+        const mapId = lowArea.includes('londondungeon') || lowArea.includes('diagon') || lowArea === 'diagon_alley'
+            ? 'diagon_alley'
+            : ((lowArea.includes('overland') || lowArea.includes('hogwarts') || lowArea.includes('hogsmeade')) ? 'overland' : 'tactical_grid');
+        const icon = String(entry.icon || 'landmark').trim().toLowerCase() || 'landmark';
+        const rawCat = String(entry.category || '').trim().toLowerCase();
+        const category = (rawCat && rawCat !== 'custom') ? rawCat : (ICON_CATEGORY_FALLBACK[icon] || 'landmark');
+        return {
+            id: String(entry.id || ''),
+            category,
+            icon,
+            color: String(entry.color || '#f5c451'),
+            label: String(entry.label || entry.id || 'Marcador'),
+            description: String(entry.description || ''),
+            areaId,
+            mapId,
+            position: {
+                x: Math.round(px * 100) / 100,
+                y: Math.round(py * 100) / 100,
+                z: Number.isFinite(pz) ? Math.round(pz * 100) / 100 : 0,
+            },
+            radiusCm: Math.max(0, Number(entry.radiusCm) || 0),
+            audience: String(entry.audience || 'all').trim().toLowerCase() || 'all',
+            enabled: entry.enabled !== false,
+            priority: 65,
+        };
+    }
+
+    function getAllCustomBlips() {
+        if (Array.isArray(cachedCustomBlips)) return cachedCustomBlips;
+        try {
+            const adminApi = getOptApi?.('viccs-admin');
+            if (typeof adminApi?.blips?.list === 'function') {
+                const fromAdmin = adminApi.blips.list();
+                if (Array.isArray(fromAdmin)) {
+                    cachedCustomBlips = fromAdmin.map(normalizeBlipRecord).filter(Boolean);
+                    return cachedCustomBlips;
+                }
+            }
+        } catch (_) { }
+        const fileRows = readJsonSafe(resolveDataFile('viccs-admin-blips.json'), []);
+        const list = Array.isArray(fileRows?.blips) ? fileRows.blips : (Array.isArray(fileRows) ? fileRows : []);
+        cachedCustomBlips = list.map(normalizeBlipRecord).filter(Boolean);
+        return cachedCustomBlips;
+    }
+
+    async function getPlayerVisibilityContext(player) {
+        const staff = isPlayerStaff ? Boolean(await isPlayerStaff(player).catch(() => false)) : false;
+        let house = '';
+        const groups = new Set();
+        try {
+            const housesApi = getOptApi?.('hmp-houses');
+            const mem = housesApi?.members?.get ? await housesApi.members.get(player) : null;
+            if (mem?.house) house = String(mem.house).trim().toLowerCase();
+        } catch (_) { }
+        try {
+            const coreApi = getOptApi?.('hmp-core');
+            if (!house) {
+                const activeChar = coreApi?.characters?.active?.(player);
+                if (activeChar?.house) house = String(activeChar.house).trim().toLowerCase();
+            }
+            const eff = coreApi?.groups?.effective ? await coreApi.groups.effective(player) : [];
+            if (Array.isArray(eff)) {
+                for (const g of eff) {
+                    const key = String(typeof g === 'string' ? g : (g?.key || g?.name || g?.id || '')).trim().toLowerCase();
+                    if (key) groups.add(key);
+                }
+            }
+        } catch (_) { }
+        return { staff, house, groups };
+    }
+
+    function filterCustomBlipsForContext(blips, ctx) {
+        const out = [];
+        for (const b of blips || []) {
+            if (!b || b.enabled === false) continue;
+            const aud = String(b.audience || 'all').toLowerCase();
+            if (ctx.staff || aud === 'all' || !aud) {
+                out.push(b);
+                continue;
+            }
+            if (aud === 'staff') continue;
+            if (aud.startsWith('house:') && ctx.house && aud.slice(6) === ctx.house) {
+                out.push(b);
+                continue;
+            }
+            if (aud.startsWith('group:') && ctx.groups.has(aud.slice(6))) {
+                out.push(b);
+            }
+        }
+        return out;
+    }
+
+    function collectVisiblePlayersFor(viewer, wmConfig, isStaff) {
+        const mode = wmConfig.showPlayers;
+        if (mode === 'none') return [];
+        if (mode === 'staff' && !isStaff) return [];
+        if (!PlayerManagerRef || typeof PlayerManagerRef.getAll !== 'function') return [];
+
+        const coreApi = getOptApi?.('hmp-core');
+        const vLoc = typeof viewer.location === 'function' ? viewer.location() : null;
+        const vPos = viewer.position || vLoc?.position || null;
+        const vArea = String(vLoc?.areaId || '').trim().toLowerCase();
+        const maxDistSq = Math.pow(wmConfig.nearbyPlayersRadiusCm || 9000, 2);
+        const out = [];
+
+        for (const peer of PlayerManagerRef.getAll() || []) {
+            if (!peer || peer.connected === false || Number(peer.id) === Number(viewer.id)) continue;
+            const pLoc = typeof peer.location === 'function' ? peer.location() : null;
+            const pPos = peer.position || pLoc?.position || null;
+            if (!pPos || !Number.isFinite(Number(pPos.x)) || !Number.isFinite(Number(pPos.y))) continue;
+            const pArea = String(pLoc?.areaId || 'Overland').trim();
+
+            if (!(isStaff && wmConfig.showAllPlayersToStaff)) {
+                if (vArea && pArea.toLowerCase() !== vArea) continue;
+                if (mode === 'nearby' && vPos) {
+                    const dx = Number(pPos.x) - Number(vPos.x);
+                    const dy = Number(pPos.y) - Number(vPos.y);
+                    if ((dx * dx + dy * dy) > maxDistSq) continue;
+                }
+            }
+
+            const char = coreApi?.characters?.active?.(peer);
+            out.push({
+                id: `player:${peer.id}`,
+                category: 'player',
+                icon: 'player',
+                color: '#38bdf8',
+                label: char?.name || peer.nickname || `Bruxo #${peer.id}`,
+                description: char?.house ? `Casa: ${char.house}` : 'Jogador conectado',
+                areaId: pArea || 'Overland',
+                position: {
+                    x: Math.round(Number(pPos.x) * 100) / 100,
+                    y: Math.round(Number(pPos.y) * 100) / 100,
+                    z: Math.round((Number(pPos.z) || 0) * 100) / 100,
+                },
+                priority: 25,
+            });
+        }
+        return out;
+    }
+
+    async function syncPlayer(player) {
+        if (!player || player.connected === false || typeof player.emit !== 'function') return;
+        const wmCfg = buildWorldMapConfigPayload(config);
+        const ctx = await getPlayerVisibilityContext(player);
+        const customBlips = filterCustomBlipsForContext(getAllCustomBlips(), ctx);
+        const staticLocations = wmCfg.showLocations ? loadStaticLocations() : [];
+        const waypoint = playerWaypoints.get(player.id) || null;
+        const players = collectVisiblePlayersFor(player, wmCfg, ctx.staff);
+
+        player.emit('viccs:ui:worldmap:data', JSON.stringify({
+            config: wmCfg,
+            isStaff: ctx.staff,
+            locations: staticLocations,
+            custom: customBlips,
+            players,
+            waypoint,
+        }));
+    }
+
+    async function broadcastCustomBlipsUpdate(nextBlips = null) {
+        if (Array.isArray(nextBlips)) {
+            cachedCustomBlips = nextBlips.map(normalizeBlipRecord).filter(Boolean);
+        } else {
+            cachedCustomBlips = null;
+        }
+        if (!PlayerManagerRef || typeof PlayerManagerRef.getAll !== 'function') return;
+        for (const p of PlayerManagerRef.getAll() || []) {
+            if (!p || p.connected === false) continue;
+            void syncPlayer(p).catch(() => {});
+        }
+    }
+
+    function syncWaypointBlipMarker(player, waypoint) {
+        const blipsApi = getOptApi?.('hmp-blips');
+        if (!blipsApi?.markers) return;
+        const markerId = `player_waypoint_${player.id}`;
+        if (!waypoint?.position) {
+            try { void blipsApi.markers.remove?.(markerId)?.catch?.(() => {}); } catch (_) {}
+            return;
+        }
+        try {
+            void blipsApi.markers.upsert?.({
+                resource: 'viccs-ui',
+                id: markerId,
+                kind: 'marker',
+                position: waypoint.position,
+                areaId: waypoint.areaId || 'Overland',
+                virtualWorld: 0,
+                label: waypoint.label || 'Marcador Pessoal',
+                icon: 'UI_T_MiniMap_Waypoint',
+                showOnHud: true,
+                showDistance: true,
+                ttl: 0,
+                audience: [player],
+            })?.catch?.(() => {});
+        } catch (_) {}
+    }
+
+    function bindEvents() {
+        if (!EventsRef) return;
+        EventsRef.onClient('viccs:ui:worldmap:request', (player) => {
+            if (!player || player.connected === false) return;
+            void syncPlayer(player).catch((err) => {
+                logger?.warn?.(`Erro ao sincronizar mapa 2D: ${err instanceof Error ? err.message : String(err)}`);
+            });
+        });
+
+        EventsRef.onClient('viccs:ui:worldmap:players:request', (player) => {
+            if (!player || player.connected === false) return;
+            void getPlayerVisibilityContext(player).then((ctx) => {
+                const wmCfg = buildWorldMapConfigPayload(config);
+                const players = collectVisiblePlayersFor(player, wmCfg, ctx.staff);
+                player.emit('viccs:ui:worldmap:players', JSON.stringify({ players, isStaff: ctx.staff }));
+            }).catch(() => {});
+        });
+
+        EventsRef.onClient('viccs:ui:worldmap:waypoint:set', (player, raw) => {
+            if (!player || player.connected === false) return;
+            let body = {};
+            try { body = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {}); } catch (_) { return; }
+            const px = Number(body.position?.x ?? body.x);
+            const py = Number(body.position?.y ?? body.y);
+            if (!Number.isFinite(px) || !Number.isFinite(py)) return;
+            const wp = {
+                mapId: String(body.mapId || 'overland'),
+                areaId: String(body.areaId || 'Overland'),
+                label: String(body.label || 'Marcador Pessoal').slice(0, 64),
+                position: {
+                    x: Math.round(px * 100) / 100,
+                    y: Math.round(py * 100) / 100,
+                    z: Number.isFinite(Number(body.position?.z)) ? Math.round(Number(body.position.z) * 100) / 100 : 0,
+                },
+            };
+            playerWaypoints.set(player.id, wp);
+            syncWaypointBlipMarker(player, wp);
+            player.emit('viccs:ui:worldmap:waypoint', JSON.stringify(wp));
+        });
+
+        EventsRef.onClient('viccs:ui:worldmap:waypoint:clear', (player) => {
+            if (!player || player.connected === false) return;
+            playerWaypoints.delete(player.id);
+            syncWaypointBlipMarker(player, null);
+            player.emit('viccs:ui:worldmap:waypoint', 'null');
+        });
+
+        EventsRef.onClient('viccs:ui:worldmap:staffTeleport', (player, raw) => {
+            if (!player || player.connected === false) return;
+            let body = {};
+            try { body = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {}); } catch (_) { return; }
+            void (async () => {
+                const staff = isPlayerStaff ? await isPlayerStaff(player) : false;
+                if (!staff) return;
+                const pos = body.position;
+                if (!pos || !Number.isFinite(Number(pos.x)) || !Number.isFinite(Number(pos.y))) return;
+                const targetArea = String(body.areaId || '').trim();
+                const curLoc = typeof player.location === 'function' ? player.location() : null;
+                const curArea = String(curLoc?.areaId || '').trim();
+                const targetZ = Number.isFinite(Number(pos.z)) && Number(pos.z) !== 0
+                    ? Number(pos.z)
+                    : (curArea.toLowerCase() === 'overland' && Number(curLoc?.position?.z) ? Number(curLoc.position.z) : 500);
+
+                if (targetArea && curArea && targetArea.toLowerCase() !== curArea.toLowerCase() && typeof player.travelToMap === 'function') {
+                    const mapPath = targetArea.toLowerCase().includes('londondungeon')
+                        ? '/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap'
+                        : '/Game/Levels/Overland/Overland';
+                    player.travelToMap(mapPath, { position: { x: Number(pos.x), y: Number(pos.y), z: targetZ } });
+                    return;
+                }
+                if (typeof player.teleport === 'function') {
+                    player.teleport(Number(pos.x), Number(pos.y), targetZ, {
+                        snapToGround: true,
+                        groundSnapDistance: 25000,
+                    });
+                }
+            })().catch(() => {});
+        });
+
+        EventsRef.on('viccs:map:customBlipsUpdated', (payload) => {
+            const blips = Array.isArray(payload?.blips) ? payload.blips : (Array.isArray(payload) ? payload : null);
+            void broadcastCustomBlipsUpdate(blips);
+        });
+
+        EventsRef.on('playerDisconnect', (player) => {
+            if (!player) return;
+            playerWaypoints.delete(player.id);
+            syncWaypointBlipMarker(player, null);
+        });
+    }
+
+    return {
+        bindEvents,
+        syncPlayer,
+        broadcastCustomBlipsUpdate,
+        loadStaticLocations,
+    };
+}
+
+module.exports = {
+    createWorldMapBridge,
+};
+

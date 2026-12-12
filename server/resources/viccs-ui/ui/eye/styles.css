@@ -155,10 +155,9 @@ body {
     max-width: min(300px, 76vw);
     padding: 5px 12px;
     border-radius: 999px;
-    background: rgba(9, 14, 23, 0.48);
+    background: rgba(9, 14, 23, 0.86);
     border: 1px solid rgba(234, 214, 166, 0.24);
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.36);
-    backdrop-filter: blur(6px);
     pointer-events: none;
     transition: opacity 0.14s ease, border-color 0.16s ease;
 }

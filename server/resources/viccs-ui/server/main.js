@@ -37,6 +37,7 @@ const {
     normalizeEquipmentRequest,
 } = require('./service');
 const { createDatabase } = require('./database');
+const { createWorldMapBridge } = require('./worldmap-bridge');
 
 const RESOURCE_NAME = 'viccs-ui';
 const RESOURCE_VERSION = '1.0.0';
@@ -196,6 +197,16 @@ function getHudDatabase() {
     }
     return hudDatabase;
 }
+
+const worldMapBridge = createWorldMapBridge({
+    config,
+    getOptApi,
+    isPlayerStaff: isPlayerStaffForNativeMenu,
+    logger,
+    EventsRef: Events,
+    PlayerManagerRef: typeof PlayerManager !== 'undefined' ? PlayerManager : null,
+});
+worldMapBridge.bindEvents();
 
 function getActiveCharacterId(player) {
     try {
@@ -1270,6 +1281,7 @@ Events.on('hmp:character:loaded', (payload) => {
         allowNativeMenuToggle: false,
     }));
     void syncNativeMenuAuthForPlayer(player);
+    void worldMapBridge.syncPlayer(player).catch(() => {});
     player.emit('viccs:ui:seating:config', JSON.stringify(buildClientSeatingConfig(seatingConfig)));
     player.emit('viccs:ui:logout:config', JSON.stringify(buildLogoutConfigPayload(config)));
     voiceController.syncPlayerConfig(player, { resetDefaultTier: false });

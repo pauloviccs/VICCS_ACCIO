@@ -166,7 +166,7 @@ function createShopService({
             errorCue: config?.shop?.defaultErrorCue || 'UI_Vendor_Not_Enough_Money',
             openVfx: config?.shop?.defaultOpenVfx || '/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies',
             tradeVfx: config?.shop?.defaultTradeVfx || '/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE',
-            thanksAnim: config?.shop?.defaultThanksAnim || 'gesture_greet_wave',
+            thanksAnim: config?.shop?.defaultThanksAnim || 'gesture_cheer',
             requiredHouse: ext.requirements?.house || null,
             requiredGroup: ext.requirements?.group || null,
             offers: Array.isArray(ext.offers) ? ext.offers.map((o) => ({
@@ -357,10 +357,11 @@ function createShopService({
             testMode: options.testMode,
         });
 
+        const shopOpenAnim = String(npc?.interaction?.interactAnim || 'gesture_greet_ronen').trim();
         await triggerEffects(player, npc, {
             cue: sanitizeAudioCue(npc?.audio?.onOpenCue || shop.openCue),
             vfx: npc?.vfx?.onOpenVfx || shop.openVfx,
-            anim: 'gesture_greet_wave',
+            anim: shopOpenAnim && shopOpenAnim.toLowerCase() !== 'none' ? shopOpenAnim : null,
         });
 
         player.emit('viccs:builder:shop:open', JSON.stringify(payload));
@@ -414,7 +415,7 @@ function createShopService({
             await triggerEffects(player, npc, {
                 cue: sanitizeAudioCue(cue),
                 vfx,
-                anim: sanitizeAnimPath(shop.thanksAnim || 'gesture_greet_wave', 160) || 'gesture_greet_wave',
+                anim: sanitizeAnimPath(shop.thanksAnim || 'gesture_cheer', 160) || 'gesture_cheer',
             });
 
             const payload = await buildShopClientPayload(player, shop, npc, {

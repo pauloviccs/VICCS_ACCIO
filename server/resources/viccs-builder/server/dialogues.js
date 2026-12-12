@@ -25,6 +25,7 @@ function createDialogueService({
     onNodeVfx = null,
     onNodeFx = null,
     onOpenShop = null,
+    onTriggerLocationBehavior = null,
     logger,
 }) {
     const resolveInv = () => (typeof getInventoryApi === 'function' ? getInventoryApi() : inventoryApi);
@@ -192,14 +193,18 @@ function createDialogueService({
                 lockReason: verdict.lockReason,
                 hasRewards: Array.isArray(opt.rewards) && opt.rewards.length > 0,
                 openShop: Boolean(opt.openShop),
+                locationBehaviorId: opt.locationBehaviorId ? String(opt.locationBehaviorId) : null,
                 end: Boolean(opt.end),
             });
         }
 
-        if (node.anim && typeof onNodeAnimation === 'function') {
+        if (node.anim && String(node.anim).trim().toLowerCase() !== 'none' && typeof onNodeAnimation === 'function') {
             onNodeAnimation(session.npcId, sanitizeAnimPath(node.anim, 160) || node.anim);
         } else if (session.isOpening && session.npcId && typeof onNodeAnimation === 'function') {
-            onNodeAnimation(session.npcId, 'gesture_speak_casual');
+            const openAnim = String(session.interactAnim || 'gesture_speak_casual').trim();
+            if (openAnim && openAnim.toLowerCase() !== 'none') {
+                onNodeAnimation(session.npcId, openAnim);
+            }
         }
         const fxSender = typeof onNodeFx === 'function' ? onNodeFx : onNodeVfx;
         const effectiveCue = sanitizeAudioCue(node.audioCue || (session.isOpening ? session.openCue : null) || null);
@@ -261,6 +266,7 @@ function createDialogueService({
             openCue: sanitizeAudioCue(npc?.audio?.onOpenCue || config?.dialogue?.defaultAudioOnOpen || null),
             closeCue: sanitizeAudioCue(npc?.audio?.onCloseCue || null),
             openVfx: npc?.vfx?.onOpenVfx ? sanitizeVfxPath(npc.vfx.onOpenVfx) : null,
+            interactAnim: String(npc?.interaction?.interactAnim || '').trim() || null,
             isOpening: true,
             dialogueId: dlg.dialogueId,
             nodeId: dlg.start,
@@ -369,6 +375,15 @@ function createDialogueService({
             closeSession(player, 'open_shop');
             await onOpenShop(player, session.npcId, opt.shopId || null, { testMode: session.testMode });
             return { ok: true, ended: true, openedShop: true };
+        }
+
+        if (opt.locationBehaviorId && typeof onTriggerLocationBehavior === 'function') {
+            closeSession(player, 'location_interaction');
+            await onTriggerLocationBehavior(player, session.npcId, opt.locationBehaviorId, {
+                testMode: session.testMode,
+                npcPosition: session.npcPosition || null,
+            });
+            return { ok: true, ended: true, triggeredLocationBehavior: opt.locationBehaviorId };
         }
 
         if (opt.end || !opt.next || !dlg.nodes[opt.next]) {

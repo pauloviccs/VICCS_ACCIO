@@ -1,0 +1,2412 @@
+{
+  "version": "1.17.4.0.0.7m",
+  "regions": [
+    {
+      "id": "reg_1565",
+      "titleEn": "Clagmar Coast",
+      "label": "Costa de Clagmar",
+      "mapId": "overland",
+      "areaId": "Overland",
+      "position": {
+        "x": 530528.15,
+        "y": -57928.93,
+        "z": -82000
+      }
+    },
+    {
+      "id": "reg_1560",
+      "titleEn": "Coastal Cavern",
+      "label": "Caverna Costeira",
+      "mapId": "overland",
+      "areaId": "Overland",
+      "position": {
+        "x": 396543.93,
+        "y": -256059.25,
+        "z": -82000
+      }
+    },
+    {
+      "id": "reg_1564",
+      "titleEn": "Cragcroftshire",
+      "label": "Condado de Cragcroft",
+      "mapId": "overland",
+      "areaId": "Overland",
+      "position": {
+        "x": 530017.35,
+        "y": -109461.07,
+        "z": -82000
+      }
+    },
+    {
+      "id": "reg_1558",
+      "titleEn": "Feldcroft Region",
+      "label": "Região de Feldcroft",
+      "mapId": "overland",
+      "areaId": "Overland",
+      "position": {
+        "x": 258999.09,
+        "y": -280825.06,
+        "z": -82000
+      }
+    },
+    {
+      "id": "reg_1553",
+      "titleEn": "Forbidden Forest",
+      "label": "Floresta Proibida",
+      "mapId": "overland",
+      "areaId": "Overland",
+      "position": {
+        "x": 352697.64,
+        "y": -561138.16,
+        "z": -82000
+      }
+    },
+    {
+      "id": "reg_1554",
+      "titleEn": "Hogsmeade Valley",
+      "label": "Vale de Hogsmeade",
+      "mapId": "overland",
+      "areaId": "Overland",
+      "position": {
+        "x": 393278.48,
+        "y": -551246.72,
+        "z": -82000
+      }
+    },
+    {
+      "id": "reg_1557",
+      "titleEn": "Hogwarts Valley",
+      "label": "Vale de Hogwarts",
+      "mapId": "overland",
+      "areaId": "Overland",
+      "position": {
+        "x": 367376.07,
+        "y": -325910.05,
+        "z": -82000
+      }
+    },
+    {
+      "id": "reg_1563",
+      "titleEn": "Manor Cape",
+      "label": "Cabo da Mansão",
+      "mapId": "overland",
+      "areaId": "Overland",
+      "position": {
+        "x": 462334.62,
+        "y": -85053.91,
+        "z": -82000
+      }
+    },
+    {
+      "id": "reg_1562",
+      "titleEn": "Marunweem Lake",
+      "label": "Lago Marunweem",
+      "mapId": "overland",
+      "areaId": "Overland",
+      "position": {
+        "x": 478482.77,
+        "y": -183592.67,
+        "z": -82000
+      }
+    },
+    {
+      "id": "reg_1552",
+      "titleEn": "North Ford Bog",
+      "label": "Pântano do Vau do Norte",
+      "mapId": "overland",
+      "areaId": "Overland",
+      "position": {
+        "x": 360140.79,
+        "y": -599132.18,
+        "z": -82000
+      }
+    },
+    {
+      "id": "reg_1555",
+      "titleEn": "North Hogwarts Region",
+      "label": "Região Norte de Hogwarts",
+      "mapId": "overland",
+      "areaId": "Overland",
+      "position": {
+        "x": 321145.15,
+        "y": -517755.58,
+        "z": -82000
+      }
+    },
+    {
+      "id": "reg_1561",
+      "titleEn": "Poidsear Coast",
+      "label": "Costa de Poidsear",
+      "mapId": "overland",
+      "areaId": "Overland",
+      "position": {
+        "x": 432054.31,
+        "y": -207397.86,
+        "z": -82000
+      }
+    },
+    {
+      "id": "reg_1556",
+      "titleEn": "South Hogwarts Region",
+      "label": "Região Sul de Hogwarts",
+      "mapId": "overland",
+      "areaId": "Overland",
+      "position": {
+        "x": 358938.02,
+        "y": -451023.25,
+        "z": -82000
+      }
+    },
+    {
+      "id": "reg_1559",
+      "titleEn": "South Sea Bog",
+      "label": "Pântano do Mar do Sul",
+      "mapId": "overland",
+      "areaId": "Overland",
+      "position": {
+        "x": 377484.97,
+        "y": -269123.53,
+        "z": -82000
+      }
+    }
+  ],
+  "hogwartsRooms": [
+    {
+      "id": "hw_map_chamber",
+      "category": "location",
+      "icon": "wand",
+      "color": "#a855f7",
+      "label": "Câmara do Mapa",
+      "description": "Ala de Astronomia · Salão secreto antigo sob o Castelo de Hogwarts.",
+      "wing": "Ala de Astronomia",
+      "floor": "subsolo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 346177.23,
+        "y": -452932.42,
+        "z": -89500
+      }
+    },
+    {
+      "id": "hw_undercroft",
+      "category": "location",
+      "icon": "wand",
+      "color": "#a855f7",
+      "label": "Cripta Secreta (Undercroft)",
+      "description": "Ala de Astronomia · Passagem secreta oculta abaixo da Torre de DADA.",
+      "wing": "Ala de Astronomia",
+      "floor": "subsolo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 352043,
+        "y": -458242,
+        "z": -88652.6
+      }
+    },
+    {
+      "id": "hw_slytherin_cr",
+      "category": "location",
+      "icon": "house",
+      "color": "#10b981",
+      "label": "Sala Comunal da Sonserina",
+      "description": "Escadaria Principal · Masmorras subaquáticas sob o Grande Lago.",
+      "wing": "Escadaria Principal",
+      "floor": "subsolo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 360317.53,
+        "y": -456897.38,
+        "z": -84688.85
+      }
+    },
+    {
+      "id": "hw_slytherin_dungeons",
+      "category": "location",
+      "icon": "landmark",
+      "color": "#34d399",
+      "label": "Masmorras da Sonserina",
+      "description": "Escadaria Principal · Corredores de pedra abaixo da Escadaria Principal.",
+      "wing": "Escadaria Principal",
+      "floor": "subsolo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 361070.15,
+        "y": -459342.24,
+        "z": -85200
+      }
+    },
+    {
+      "id": "hw_hufflepuff_cr",
+      "category": "location",
+      "icon": "house",
+      "color": "#f59e0b",
+      "label": "Sala Comunal da Lufa-Lufa",
+      "description": "Grande Salão · Aposentos próximos às Cozinhas de Hogwarts.",
+      "wing": "Grande Salão",
+      "floor": "subsolo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 363762,
+        "y": -448168.78,
+        "z": -83749
+      }
+    },
+    {
+      "id": "hw_kitchens",
+      "category": "location",
+      "icon": "house",
+      "color": "#fbbf24",
+      "label": "Cozinhas de Hogwarts",
+      "description": "Grande Salão · Abaixo do Grande Salão, acesso pelo retrato da fruteira.",
+      "wing": "Grande Salão",
+      "floor": "subsolo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 366081.32,
+        "y": -451461.32,
+        "z": -83900
+      }
+    },
+    {
+      "id": "hw_underground_harbour",
+      "category": "location",
+      "icon": "travel",
+      "color": "#38bdf8",
+      "label": "Porto Subterrâneo",
+      "description": "Grande Salão · Doca secreta esculpida sob o Pátio do Viaduto.",
+      "wing": "Grande Salão",
+      "floor": "subsolo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 365722.16,
+        "y": -467141.02,
+        "z": -86200
+      }
+    },
+    {
+      "id": "hw_athenaeum",
+      "category": "location",
+      "icon": "scroll",
+      "color": "#c084fc",
+      "label": "Atenéu & Criptas da Biblioteca",
+      "description": "Anexo da Biblioteca · Masmorras arcanas sob o Anexo da Biblioteca.",
+      "wing": "Anexo da Biblioteca",
+      "floor": "subsolo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 354415.16,
+        "y": -472893.66,
+        "z": -86500
+      }
+    },
+    {
+      "id": "hw_deathday",
+      "category": "location",
+      "icon": "danger",
+      "color": "#a78bfa",
+      "label": "Salão do Dia da Morte & Detenção",
+      "description": "Escadaria Principal · Salão subterrâneo de banquetes fantasmagóricos.",
+      "wing": "Escadaria Principal",
+      "floor": "subsolo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 363909.36,
+        "y": -449315.94,
+        "z": -86000
+      }
+    },
+    {
+      "id": "hw_lower_grand_stair",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Escadaria Principal Inferior",
+      "description": "Escadaria Principal · Base da Escadaria Principal e acesso às masmorras.",
+      "wing": "Escadaria Principal",
+      "floor": "subsolo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 362529.66,
+        "y": -452586.9,
+        "z": -83800
+      }
+    },
+    {
+      "id": "hw_great_hall",
+      "category": "location",
+      "icon": "star",
+      "color": "#f5c451",
+      "label": "Grande Salão",
+      "description": "Grande Salão · Salão principal de banquetes e cerimônias de Hogwarts.",
+      "wing": "Grande Salão",
+      "floor": "terreo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 367954.81,
+        "y": -452212.03,
+        "z": -81992
+      }
+    },
+    {
+      "id": "hw_reception_hall",
+      "category": "location",
+      "icon": "landmark",
+      "color": "#e6c675",
+      "label": "Salão de Recepção",
+      "description": "Grande Salão · Antesala solene antes do Grande Salão.",
+      "wing": "Grande Salão",
+      "floor": "terreo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 368744.33,
+        "y": -455649.65,
+        "z": -81900
+      }
+    },
+    {
+      "id": "hw_entrance_hall",
+      "category": "location",
+      "icon": "landmark",
+      "color": "#e6c675",
+      "label": "Saguão de Entrada",
+      "description": "Grande Salão · Portão principal ligado ao Pátio do Viaduto.",
+      "wing": "Grande Salão",
+      "floor": "terreo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 369500.86,
+        "y": -457842.97,
+        "z": -81850
+      }
+    },
+    {
+      "id": "hw_viaduct_courtyard",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Pátio do Viaduto",
+      "description": "Grande Salão · Grande pátio central do Viaduto.",
+      "wing": "Grande Salão",
+      "floor": "terreo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 366784,
+        "y": -461527,
+        "z": -82610
+      }
+    },
+    {
+      "id": "hw_boathouse",
+      "category": "location",
+      "icon": "travel",
+      "color": "#38bdf8",
+      "label": "Casa dos Barcos",
+      "description": "Grande Salão · Cais de chegada dos calouros nas margens do Lago Negro.",
+      "wing": "Grande Salão",
+      "floor": "terreo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 378185.87,
+        "y": -473939.61,
+        "z": -84800
+      }
+    },
+    {
+      "id": "hw_viaduct_bridge",
+      "category": "location",
+      "icon": "landmark",
+      "color": "#d4af37",
+      "label": "Ponte do Viaduto",
+      "description": "Grande Salão · Arcos monumentais ligando o Pátio ao Anexo da Biblioteca.",
+      "wing": "Grande Salão",
+      "floor": "terreo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 362392.02,
+        "y": -462509.43,
+        "z": -81700
+      }
+    },
+    {
+      "id": "hw_clock_courtyard",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Pátio da Torre do Relógio",
+      "description": "Ala Sul · Claustro e acesso à saída sul do castelo.",
+      "wing": "Ala Sul",
+      "floor": "terreo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 353138.96,
+        "y": -440339.11,
+        "z": -82600
+      }
+    },
+    {
+      "id": "hw_clock_tower",
+      "category": "location",
+      "icon": "landmark",
+      "color": "#e6c675",
+      "label": "Torre do Relógio (Base)",
+      "description": "Ala Sul · Mecanismo de pêndulo e passagem para a Ala Sul.",
+      "wing": "Ala Sul",
+      "floor": "terreo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 354393.41,
+        "y": -444710.0,
+        "z": -82200
+      }
+    },
+    {
+      "id": "hw_south_exit",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Saída Sul de Hogwarts",
+      "description": "Ala Sul · Ponte de acesso sul em direção a Hogsfield Inferior.",
+      "wing": "Ala Sul",
+      "floor": "terreo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 349209.1,
+        "y": -434060.55,
+        "z": -82800
+      }
+    },
+    {
+      "id": "hw_quad_courtyard",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Pátio do Quadrilátero",
+      "description": "Escadaria Principal · Jardim murado com arcos góticos no centro do castelo.",
+      "wing": "Escadaria Principal",
+      "floor": "terreo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 358760.66,
+        "y": -454504.45,
+        "z": -81500
+      }
+    },
+    {
+      "id": "hw_stone_bridge",
+      "category": "location",
+      "icon": "landmark",
+      "color": "#d4af37",
+      "label": "Ponte de Pedra",
+      "description": "Anexo da Biblioteca · Ponte de pedra conectando a Ala Central à Escadaria.",
+      "wing": "Anexo da Biblioteca",
+      "floor": "terreo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 355858.22,
+        "y": -460769.25,
+        "z": -81500
+      }
+    },
+    {
+      "id": "hw_suspension_bridge",
+      "category": "location",
+      "icon": "landmark",
+      "color": "#d4af37",
+      "label": "Ponte Pênsil",
+      "description": "Ala Sul · Ponte sobre o desfiladeiro ligando Astronomia e Ala Sul.",
+      "wing": "Ala Sul",
+      "floor": "terreo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 352881.59,
+        "y": -455488.2,
+        "z": -81600
+      }
+    },
+    {
+      "id": "hw_central_hall",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Saguão Central (Térreo)",
+      "description": "Anexo da Biblioteca · Fonte e grande salão de ligação entre alas.",
+      "wing": "Anexo da Biblioteca",
+      "floor": "terreo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 354826.51,
+        "y": -465806.04,
+        "z": -81400
+      }
+    },
+    {
+      "id": "hw_transfig_courtyard",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Pátio da Transfiguração",
+      "description": "Ala de Astronomia · Pátio gramado rodeado por corredores acadêmicos.",
+      "wing": "Ala de Astronomia",
+      "floor": "terreo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 349625.63,
+        "y": -462402.47,
+        "z": -82000
+      }
+    },
+    {
+      "id": "hw_greenhouses",
+      "category": "location",
+      "icon": "potion",
+      "color": "#4ade80",
+      "label": "Estufas de Herbologia",
+      "description": "Anexo da Biblioteca · Pavilhão de vidro com plantas mágicas.",
+      "wing": "Anexo da Biblioteca",
+      "floor": "terreo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 358614.68,
+        "y": -474357.39,
+        "z": -81400
+      }
+    },
+    {
+      "id": "hw_bell_courtyard",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Pátio da Torre do Sino",
+      "description": "Ala da Torre do Sino · Entrada dos terrenos norte e gramado de voo.",
+      "wing": "Ala da Torre do Sino",
+      "floor": "terreo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 347731.43,
+        "y": -470741.74,
+        "z": -82000
+      }
+    },
+    {
+      "id": "hw_flying_lawn",
+      "category": "location",
+      "icon": "broom",
+      "color": "#38bdf8",
+      "label": "Gramado da Aula de Voo",
+      "description": "Ala da Torre do Sino · Campo de treino de vassouras.",
+      "wing": "Ala da Torre do Sino",
+      "floor": "terreo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 341774.01,
+        "y": -465144.84,
+        "z": -82400
+      }
+    },
+    {
+      "id": "hw_grounds",
+      "category": "location",
+      "icon": "landmark",
+      "color": "#e6c675",
+      "label": "Terrenos do Castelo",
+      "description": "Ala da Torre do Sino · Muralhas norte e pátios externos.",
+      "wing": "Ala da Torre do Sino",
+      "floor": "terreo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 342819.35,
+        "y": -472992.24,
+        "z": -82500
+      }
+    },
+    {
+      "id": "hw_north_exit",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Saída Norte de Hogwarts",
+      "description": "Ala da Torre do Sino · Portão norte rumo a Hogsmeade e Floresta Proibida.",
+      "wing": "Ala da Torre do Sino",
+      "floor": "terreo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 336145.2,
+        "y": -476074.77,
+        "z": -82400
+      }
+    },
+    {
+      "id": "hw_beasts_class",
+      "category": "location",
+      "icon": "landmark",
+      "color": "#4ade80",
+      "label": "Sala de Criaturas Mágicas",
+      "description": "Ala da Torre do Sino · Recinto de estudo de criaturas nos jardins oeste.",
+      "wing": "Ala da Torre do Sino",
+      "floor": "terreo",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 337727.25,
+        "y": -456577.74,
+        "z": -82600
+      }
+    },
+    {
+      "id": "hw_library",
+      "category": "location",
+      "icon": "scroll",
+      "color": "#60a5fa",
+      "label": "Biblioteca de Hogwarts",
+      "description": "Anexo da Biblioteca · Acervo mágico central e mesas de estudo.",
+      "wing": "Anexo da Biblioteca",
+      "floor": "salas",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 350364.23,
+        "y": -469291.76,
+        "z": -79600
+      }
+    },
+    {
+      "id": "hw_restricted_sec",
+      "category": "location",
+      "icon": "scroll",
+      "color": "#a855f7",
+      "label": "Seção Reservada",
+      "description": "Anexo da Biblioteca · Ala trancada com tomos proibidos.",
+      "wing": "Anexo da Biblioteca",
+      "floor": "salas",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 351998.36,
+        "y": -471001.76,
+        "z": -80500
+      }
+    },
+    {
+      "id": "hw_arithmancy",
+      "category": "location",
+      "icon": "scroll",
+      "color": "#93c5fd",
+      "label": "Sala de Aritmancia",
+      "description": "Anexo da Biblioteca · Anexo de estudos numéricos rúnicos.",
+      "wing": "Anexo da Biblioteca",
+      "floor": "salas",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 354174.49,
+        "y": -468181.94,
+        "z": -78800
+      }
+    },
+    {
+      "id": "hw_potions",
+      "category": "location",
+      "icon": "potion",
+      "color": "#5eead4",
+      "label": "Sala de Poções",
+      "description": "Anexo da Biblioteca · Laboratório do Prof. Sharp próximo ao Saguão Central.",
+      "wing": "Anexo da Biblioteca",
+      "floor": "salas",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 358568.01,
+        "y": -463350.01,
+        "z": -80100
+      }
+    },
+    {
+      "id": "hw_viaduct_entrance",
+      "category": "location",
+      "icon": "landmark",
+      "color": "#e6c675",
+      "label": "Entrada do Viaduto",
+      "description": "Anexo da Biblioteca · Galeria superior acima da Ponte do Viaduto.",
+      "wing": "Anexo da Biblioteca",
+      "floor": "salas",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 359250.25,
+        "y": -466612.43,
+        "z": -79400
+      }
+    },
+    {
+      "id": "hw_north_hall",
+      "category": "location",
+      "icon": "landmark",
+      "color": "#e6c675",
+      "label": "Saguão Norte",
+      "description": "Ala da Torre do Sino · Galeria entre a Torre do Sino e a Biblioteca.",
+      "wing": "Ala da Torre do Sino",
+      "floor": "salas",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 346769.96,
+        "y": -467059.71,
+        "z": -79900
+      }
+    },
+    {
+      "id": "hw_history_magic",
+      "category": "location",
+      "icon": "scroll",
+      "color": "#fbbf24",
+      "label": "Sala de História da Magia",
+      "description": "Ala da Torre do Sino · Anfiteatro do Professor Binns.",
+      "wing": "Ala da Torre do Sino",
+      "floor": "salas",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 344965.27,
+        "y": -464534.11,
+        "z": -80200
+      }
+    },
+    {
+      "id": "hw_transfig_class",
+      "category": "location",
+      "icon": "wand",
+      "color": "#f5c451",
+      "label": "Sala de Transfiguração",
+      "description": "Ala de Astronomia · Anfiteatro de aulas da Prof. Weasley.",
+      "wing": "Ala de Astronomia",
+      "floor": "salas",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 345929.56,
+        "y": -460701.02,
+        "z": -80200
+      }
+    },
+    {
+      "id": "hw_ronen_office",
+      "category": "location",
+      "icon": "landmark",
+      "color": "#e6c675",
+      "label": "Gabinete do Prof. Ronen",
+      "description": "Ala de Astronomia · Sala de estudos próxima ao Pátio da Transfiguração.",
+      "wing": "Ala de Astronomia",
+      "floor": "salas",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 348801.69,
+        "y": -461412.85,
+        "z": -79800
+      }
+    },
+    {
+      "id": "hw_dada_class",
+      "category": "location",
+      "icon": "wand",
+      "color": "#f87171",
+      "label": "Defesa Contra as Artes das Trevas",
+      "description": "Ala de Astronomia · Sala da Prof. Hecat com esqueleto de dragão.",
+      "wing": "Ala de Astronomia",
+      "floor": "salas",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 350003.95,
+        "y": -457191.67,
+        "z": -79500
+      }
+    },
+    {
+      "id": "hw_fig_class",
+      "category": "location",
+      "icon": "wand",
+      "color": "#f5c451",
+      "label": "Sala do Prof. Fig",
+      "description": "Ala de Astronomia · Sala de Teoria Mágica e escritório de pesquisas.",
+      "wing": "Ala de Astronomia",
+      "floor": "salas",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 348466.09,
+        "y": -457366.35,
+        "z": -79200
+      }
+    },
+    {
+      "id": "hw_charms_class",
+      "category": "location",
+      "icon": "wand",
+      "color": "#38bdf8",
+      "label": "Sala de Feitiços",
+      "description": "Ala de Astronomia · Anfiteatro de Encantamentos do Prof. Ronen.",
+      "wing": "Ala de Astronomia",
+      "floor": "salas",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 347902.11,
+        "y": -458942.4,
+        "z": -78400
+      }
+    },
+    {
+      "id": "hw_hospital",
+      "category": "location",
+      "icon": "potion",
+      "color": "#fda4af",
+      "label": "Ala Hospitalar",
+      "description": "Ala Sul · Enfermaria de Hogwarts na Ala Sul.",
+      "wing": "Ala Sul",
+      "floor": "salas",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 357217.12,
+        "y": -449001.59,
+        "z": -77697
+      }
+    },
+    {
+      "id": "hw_gryffindor_cr",
+      "category": "location",
+      "icon": "house",
+      "color": "#ef4444",
+      "label": "Sala Comunal da Grifinória",
+      "description": "Ala Sul · Acesso pela Dama Gorda na Torre da Grifinória.",
+      "wing": "Ala Sul",
+      "floor": "salas",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 355039.03,
+        "y": -451244.44,
+        "z": -80699
+      }
+    },
+    {
+      "id": "hw_ravenclaw_cr",
+      "category": "location",
+      "icon": "house",
+      "color": "#3b82f6",
+      "label": "Sala Comunal da Corvinal",
+      "description": "Escadaria Principal · Aldrava de águia no alto da Torre da Corvinal.",
+      "wing": "Escadaria Principal",
+      "floor": "salas",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 357246.38,
+        "y": -456780.91,
+        "z": -78100
+      }
+    },
+    {
+      "id": "hw_astronomy_tower",
+      "category": "location",
+      "icon": "star",
+      "color": "#a5b4fc",
+      "label": "Torre de Astronomia",
+      "description": "Ala de Astronomia · Observatório estelar no ponto mais alto a oeste.",
+      "wing": "Ala de Astronomia",
+      "floor": "torres",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 346779.66,
+        "y": -459679.21,
+        "z": -74500
+      }
+    },
+    {
+      "id": "hw_ror",
+      "category": "location",
+      "icon": "wand",
+      "color": "#e879f9",
+      "label": "Sala Precisa",
+      "description": "Ala de Astronomia · Portal oculto na tapeçaria das alturas do castelo.",
+      "wing": "Ala de Astronomia",
+      "floor": "torres",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 347086.39,
+        "y": -460637.32,
+        "z": -75200
+      }
+    },
+    {
+      "id": "hw_divination",
+      "category": "location",
+      "icon": "star",
+      "color": "#c084fc",
+      "label": "Sala de Adivinhação",
+      "description": "Anexo da Biblioteca · Torre circular de xícaras de chá da Prof. Onai.",
+      "wing": "Anexo da Biblioteca",
+      "floor": "torres",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 360122.32,
+        "y": -468544.39,
+        "z": -75400
+      }
+    },
+    {
+      "id": "hw_headmaster",
+      "category": "location",
+      "icon": "star",
+      "color": "#f5c451",
+      "label": "Gabinete do Diretor",
+      "description": "Escadaria Principal · Pináculo mais alto acima da Torre dos Troféus.",
+      "wing": "Escadaria Principal",
+      "floor": "torres",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 365288.5,
+        "y": -452390.41,
+        "z": -72097.51
+      }
+    },
+    {
+      "id": "hw_trophy_room",
+      "category": "location",
+      "icon": "star",
+      "color": "#facc15",
+      "label": "Sala dos Troféus",
+      "description": "Escadaria Principal · Salão superior antes da gárgula do Diretor.",
+      "wing": "Escadaria Principal",
+      "floor": "torres",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 363334.33,
+        "y": -455722.57,
+        "z": -73500
+      }
+    },
+    {
+      "id": "hw_grand_stair_tower",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Torre da Escadaria Principal",
+      "description": "Escadaria Principal · Andares superiores da torre rotativa.",
+      "wing": "Escadaria Principal",
+      "floor": "torres",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 363885.91,
+        "y": -456427.19,
+        "z": -75000
+      }
+    },
+    {
+      "id": "hw_faculty_tower",
+      "category": "location",
+      "icon": "landmark",
+      "color": "#e6c675",
+      "label": "Torre dos Professores",
+      "description": "Ala Sul · Aposentos docentes e escadaria sul.",
+      "wing": "Ala Sul",
+      "floor": "torres",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 359873.53,
+        "y": -448533.2,
+        "z": -76200
+      }
+    },
+    {
+      "id": "hw_ravenclaw_tower",
+      "category": "location",
+      "icon": "travel",
+      "color": "#3b82f6",
+      "label": "Torre da Corvinal",
+      "description": "Escadaria Principal · Torre circular azul voltada ao oeste.",
+      "wing": "Escadaria Principal",
+      "floor": "torres",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 357755.12,
+        "y": -457529.81,
+        "z": -75800
+      }
+    },
+    {
+      "id": "hw_gryffindor_tower",
+      "category": "location",
+      "icon": "house",
+      "color": "#ef4444",
+      "label": "Torre da Grifinória",
+      "description": "Ala Sul · Torre rubra acima da Ala Hospitalar.",
+      "wing": "Ala Sul",
+      "floor": "torres",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 352837.63,
+        "y": -449580.65,
+        "z": -76000
+      }
+    },
+    {
+      "id": "hw_dada_tower",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Torre de Defesa Contra Artes das Trevas",
+      "description": "Ala de Astronomia · Corredor superior e pináculo oeste.",
+      "wing": "Ala de Astronomia",
+      "floor": "torres",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 351720.59,
+        "y": -460517.11,
+        "z": -76400
+      }
+    },
+    {
+      "id": "hw_west_tower",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Torre Oeste",
+      "description": "Ala da Torre do Sino · Torre panorâmica ligada ao Saguão Norte.",
+      "wing": "Ala da Torre do Sino",
+      "floor": "torres",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 342214.22,
+        "y": -461145.62,
+        "z": -76200
+      }
+    },
+    {
+      "id": "hw_bell_tower",
+      "category": "location",
+      "icon": "landmark",
+      "color": "#e6c675",
+      "label": "Torre do Sino",
+      "description": "Ala da Torre do Sino · Campanário acima da Biblioteca e Ala Norte.",
+      "wing": "Ala da Torre do Sino",
+      "floor": "torres",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 347745.18,
+        "y": -471010.98,
+        "z": -75500
+      }
+    },
+    {
+      "id": "hw_owlery",
+      "category": "location",
+      "icon": "landmark",
+      "color": "#e6c675",
+      "label": "O Corujal",
+      "description": "Ala de Astronomia · Torre isolada nas colinas sudoeste do castelo.",
+      "wing": "Ala de Astronomia",
+      "floor": "torres",
+      "areaId": "Overland",
+      "mapId": "hogwarts",
+      "position": {
+        "x": 333709.46,
+        "y": -438484.09,
+        "z": -74800
+      }
+    }
+  ],
+  "hogsmeadeLocations": [
+    {
+      "id": "hm_central_plaza",
+      "category": "location",
+      "icon": "landmark",
+      "color": "#e6c675",
+      "label": "Vale Norte / Ponte de Hogsmeade",
+      "description": "Entrada norte do vale e acesso às pontes da vila.",
+      "areaId": "Overland",
+      "mapId": "hogsmeade",
+      "position": {
+        "x": 385297,
+        "y": -521734,
+        "z": -81896.8
+      }
+    },
+    {
+      "id": "hm_train_station",
+      "category": "location",
+      "icon": "travel",
+      "color": "#93c5fd",
+      "label": "Estação de Hogsmeade",
+      "description": "Plataforma ferroviária do Expresso ao sudeste de Hogsmeade.",
+      "areaId": "Overland",
+      "mapId": "hogsmeade",
+      "position": {
+        "x": 399893.84,
+        "y": -486100.69,
+        "z": -84959.85
+      }
+    },
+    {
+      "id": "hm_251546",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · Hogsmeade Oeste",
+      "description": "Via de viagem rápida no setor oeste.",
+      "areaId": "Overland",
+      "mapId": "hogsmeade",
+      "position": {
+        "x": 383790.71,
+        "y": -511019.94,
+        "z": -82800
+      }
+    },
+    {
+      "id": "hm_251576",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · Hogsmeade Norte",
+      "description": "Via de viagem rápida na praça norte.",
+      "areaId": "Overland",
+      "mapId": "hogsmeade",
+      "position": {
+        "x": 395974.26,
+        "y": -514396.43,
+        "z": -82800
+      }
+    },
+    {
+      "id": "hm_251606",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · Hogsmeade Sul",
+      "description": "Via de viagem rápida na saída sul.",
+      "areaId": "Overland",
+      "mapId": "hogsmeade",
+      "position": {
+        "x": 390913.29,
+        "y": -506420.65,
+        "z": -82800
+      }
+    },
+    {
+      "id": "hm_251533",
+      "category": "shop",
+      "icon": "shop",
+      "color": "#5eead4",
+      "label": "Cabeça de Javali",
+      "description": "Taverna discreta na travessa oeste de Hogsmeade.",
+      "areaId": "Overland",
+      "mapId": "hogsmeade",
+      "position": {
+        "x": 381596.54,
+        "y": -509124.29,
+        "z": -82800
+      }
+    },
+    {
+      "id": "hm_251542",
+      "category": "shop",
+      "icon": "wand",
+      "color": "#5eead4",
+      "label": "Olivaras (Hogsmeade)",
+      "description": "Filial de varinhas em Hogsmeade.",
+      "areaId": "Overland",
+      "mapId": "hogsmeade",
+      "position": {
+        "x": 387201.17,
+        "y": -508984.67,
+        "z": -82800
+      }
+    },
+    {
+      "id": "hm_251554",
+      "category": "shop",
+      "icon": "shop",
+      "color": "#5eead4",
+      "label": "Zonko's Logros e Brincadeiras",
+      "description": "Artigos de travessuras e logros bruxos.",
+      "areaId": "Overland",
+      "mapId": "hogsmeade",
+      "position": {
+        "x": 388713.12,
+        "y": -512535.84,
+        "z": -82800
+      }
+    },
+    {
+      "id": "hm_251577",
+      "category": "shop",
+      "icon": "shop",
+      "color": "#5eead4",
+      "label": "Steepley & Filhos",
+      "description": "Estabelecimento tradicional da Praça Norte.",
+      "areaId": "Overland",
+      "mapId": "hogsmeade",
+      "position": {
+        "x": 396966.43,
+        "y": -511805.14,
+        "z": -82800
+      }
+    },
+    {
+      "id": "hm_251586",
+      "category": "shop",
+      "icon": "shop",
+      "color": "#5eead4",
+      "label": "Dedosdemel",
+      "description": "Doceria mágica mais famosa de Hogsmeade.",
+      "areaId": "Overland",
+      "mapId": "hogsmeade",
+      "position": {
+        "x": 399320.37,
+        "y": -514063.08,
+        "z": -82800
+      }
+    },
+    {
+      "id": "hm_251613",
+      "category": "location",
+      "icon": "landmark",
+      "color": "#60a5fa",
+      "label": "Praça de Hogsmeade",
+      "description": "Praça norte de encontro da vila.",
+      "areaId": "Overland",
+      "mapId": "hogsmeade",
+      "position": {
+        "x": 395024.26,
+        "y": -513798.6,
+        "z": -82800
+      }
+    },
+    {
+      "id": "hm_251648",
+      "category": "shop",
+      "icon": "shop",
+      "color": "#5eead4",
+      "label": "Três Vassouras",
+      "description": "Estalagem principal e cerveja amanteigada.",
+      "areaId": "Overland",
+      "mapId": "hogsmeade",
+      "position": {
+        "x": 388944.63,
+        "y": -514514.63,
+        "z": -83260.55
+      }
+    },
+    {
+      "id": "hm_252744",
+      "category": "shop",
+      "icon": "shop",
+      "color": "#5eead4",
+      "label": "Bingle & Blatch",
+      "description": "Estabelecimento comercial da via principal.",
+      "areaId": "Overland",
+      "mapId": "hogsmeade",
+      "position": {
+        "x": 391158.93,
+        "y": -508288.45,
+        "z": -82800
+      }
+    },
+    {
+      "id": "hm_252747",
+      "category": "shop",
+      "icon": "shop",
+      "color": "#5eead4",
+      "label": "Flautas & Alaúdes",
+      "description": "Loja de instrumentos musicais mágicos.",
+      "areaId": "Overland",
+      "mapId": "hogsmeade",
+      "position": {
+        "x": 394900.66,
+        "y": -508491.34,
+        "z": -82800
+      }
+    },
+    {
+      "id": "hm_252759",
+      "category": "location",
+      "icon": "landmark",
+      "color": "#60a5fa",
+      "label": "O Velho Tolo",
+      "description": "Cabana em ruínas ao norte da vila.",
+      "areaId": "Overland",
+      "mapId": "hogsmeade",
+      "position": {
+        "x": 385828.98,
+        "y": -524246.13,
+        "z": -82800
+      }
+    },
+    {
+      "id": "hm_251517",
+      "category": "shop",
+      "icon": "scroll",
+      "color": "#5eead4",
+      "label": "Tomos e Pergaminhos",
+      "description": "Conjurações e pergaminhos com Thomas Brown.",
+      "areaId": "Overland",
+      "mapId": "hogsmeade",
+      "position": {
+        "x": 385729.19,
+        "y": -504326.44,
+        "z": -82800
+      }
+    },
+    {
+      "id": "hm_251548",
+      "category": "shop",
+      "icon": "potion",
+      "color": "#5eead4",
+      "label": "Poções J. Pippin",
+      "description": "Ingredientes e receitas de poções com Parry Pippin.",
+      "areaId": "Overland",
+      "mapId": "hogsmeade",
+      "position": {
+        "x": 387146.8,
+        "y": -513882.3,
+        "z": -83219.8
+      }
+    },
+    {
+      "id": "hm_251556",
+      "category": "shop",
+      "icon": "shop",
+      "color": "#5eead4",
+      "label": "Trapos de Finas Vestes",
+      "description": "Indumentária e vestes bruxas com Augustus Hill.",
+      "areaId": "Overland",
+      "mapId": "hogsmeade",
+      "position": {
+        "x": 392365.0,
+        "y": -514647.98,
+        "z": -82800
+      }
+    },
+    {
+      "id": "hm_251566",
+      "category": "shop",
+      "icon": "shop",
+      "color": "#5eead4",
+      "label": "Empório da Sra. Snelling",
+      "description": "Cuidados estéticos e aparência mágica.",
+      "areaId": "Overland",
+      "mapId": "hogsmeade",
+      "position": {
+        "x": 389337.04,
+        "y": -515120.31,
+        "z": -82800
+      }
+    },
+    {
+      "id": "hm_251604",
+      "category": "shop",
+      "icon": "broom",
+      "color": "#5eead4",
+      "label": "Artigos Esportivos Spintwitches",
+      "description": "Vassouras e equipamentos de voo com Albie Weekes.",
+      "areaId": "Overland",
+      "mapId": "hogsmeade",
+      "position": {
+        "x": 389423.3,
+        "y": -512671.8,
+        "z": -83231.8
+      }
+    },
+    {
+      "id": "hm_251633",
+      "category": "shop",
+      "icon": "potion",
+      "color": "#5eead4",
+      "label": "Erva-Doce e Chapéu-da-Morte",
+      "description": "Plantas raras e sementes de combate ao norte.",
+      "areaId": "Overland",
+      "mapId": "hogsmeade",
+      "position": {
+        "x": 392454.0,
+        "y": -525938.41,
+        "z": -82800
+      }
+    },
+    {
+      "id": "hm_251643",
+      "category": "shop",
+      "icon": "potion",
+      "color": "#5eead4",
+      "label": "O Nabo Mágico",
+      "description": "Sementes botânicas e ervas frescas a oeste.",
+      "areaId": "Overland",
+      "mapId": "hogsmeade",
+      "position": {
+        "x": 380985.75,
+        "y": -515656.74,
+        "z": -82800
+      }
+    },
+    {
+      "id": "hm_252008",
+      "category": "shop",
+      "icon": "star",
+      "color": "#5eead4",
+      "label": "Ninho & Bico",
+      "description": "Materiais de criaturas mágicas com Ellie Peck.",
+      "areaId": "Overland",
+      "mapId": "hogsmeade",
+      "position": {
+        "x": 392915.81,
+        "y": -517956.21,
+        "z": -82800
+      }
+    }
+  ],
+  "overlandLocations": [
+    {
+      "id": "ov_hogwarts_castle",
+      "category": "location",
+      "icon": "house",
+      "color": "#f5c451",
+      "label": "Castelo de Hogwarts",
+      "description": "Escola de Magia e Bruxaria de Hogwarts (6 Alas · 58 aposentos na aba Castelo).",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "priority": 55,
+      "position": {
+        "x": 366784.0,
+        "y": -455000.0,
+        "z": -82000.0
+      }
+    },
+    {
+      "id": "ov_hogsmeade_village",
+      "category": "location",
+      "icon": "house",
+      "color": "#5eead4",
+      "label": "Vila de Hogsmeade",
+      "description": "Único povoado inteiramente bruxo da Grã-Bretanha (lojas & estação na aba Hogsmeade).",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "priority": 54,
+      "position": {
+        "x": 388944.63,
+        "y": -514514.63,
+        "z": -83260.0
+      }
+    },
+    {
+      "id": "ov_arena_252005",
+      "category": "location",
+      "icon": "danger",
+      "color": "#f87171",
+      "label": "Arena de Batalha · Costa Norte",
+      "description": "Arena de duelo e combate mágico nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 409523.84,
+        "y": -610198.0,
+        "z": -87486.33
+      }
+    },
+    {
+      "id": "ov_arena_252090",
+      "category": "location",
+      "icon": "danger",
+      "color": "#f87171",
+      "label": "Arena de Batalha · Feldcroft",
+      "description": "Arena de duelo e combate mágico nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 309425.78,
+        "y": -231473.28,
+        "z": -94531.02
+      }
+    },
+    {
+      "id": "ov_arena_252291",
+      "category": "location",
+      "icon": "danger",
+      "color": "#f87171",
+      "label": "Arena de Batalha · Artes das Trevas",
+      "description": "Arena de duelo e combate mágico nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 349038.44,
+        "y": -530556.94,
+        "z": -86816.54
+      }
+    },
+    {
+      "id": "ov_dungeon_252148",
+      "category": "location",
+      "icon": "skull",
+      "color": "#c084fc",
+      "label": "Masmorra · Tomb of Treachery",
+      "description": "Caverna, tumba ou ruína explorável nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 402611.22,
+        "y": -252153.34,
+        "z": -84000
+      }
+    },
+    {
+      "id": "ov_dungeon_252252",
+      "category": "location",
+      "icon": "skull",
+      "color": "#c084fc",
+      "label": "Masmorra · Dale Family Tomb",
+      "description": "Caverna, tumba ou ruína explorável nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 448929.78,
+        "y": -384352.25,
+        "z": -84000
+      }
+    },
+    {
+      "id": "ov_dungeon_252282",
+      "category": "location",
+      "icon": "skull",
+      "color": "#c084fc",
+      "label": "Masmorra · Korrow Ruins",
+      "description": "Caverna, tumba ou ruína explorável nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 278262.46,
+        "y": -509336.0,
+        "z": -84000
+      }
+    },
+    {
+      "id": "ov_dungeon_252312",
+      "category": "location",
+      "icon": "skull",
+      "color": "#c084fc",
+      "label": "Masmorra · Horklump Hollow",
+      "description": "Caverna, tumba ou ruína explorável nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 386660.07,
+        "y": -551287.47,
+        "z": -84000
+      }
+    },
+    {
+      "id": "ov_dungeon_252332",
+      "category": "location",
+      "icon": "skull",
+      "color": "#c084fc",
+      "label": "Masmorra · Henrietta's Hideaway",
+      "description": "Caverna, tumba ou ruína explorável nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 489792.86,
+        "y": -43105.4,
+        "z": -84000
+      }
+    },
+    {
+      "id": "ov_dungeon_252968",
+      "category": "location",
+      "icon": "skull",
+      "color": "#c084fc",
+      "label": "Masmorra · The Collector's Cave",
+      "description": "Caverna, tumba ou ruína explorável nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 354356.5,
+        "y": -520051.1,
+        "z": -84000
+      }
+    },
+    {
+      "id": "ov_dungeon_253020",
+      "category": "location",
+      "icon": "skull",
+      "color": "#c084fc",
+      "label": "Masmorra · Jackdaw's Tomb",
+      "description": "Caverna, tumba ou ruína explorável nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 341162.04,
+        "y": -546862.78,
+        "z": -84000
+      }
+    },
+    {
+      "id": "ov_dungeon_266434",
+      "category": "location",
+      "icon": "skull",
+      "color": "#c084fc",
+      "label": "Masmorra · Overlook Mine",
+      "description": "Caverna, tumba ou ruína explorável nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 420205.95,
+        "y": -595467.91,
+        "z": -84000
+      }
+    },
+    {
+      "id": "ov_dungeon_267533",
+      "category": "location",
+      "icon": "skull",
+      "color": "#c084fc",
+      "label": "Masmorra · Spinners Cavern",
+      "description": "Caverna, tumba ou ruína explorável nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 380646.18,
+        "y": -556894.05,
+        "z": -84000
+      }
+    },
+    {
+      "id": "ov_dungeon_268427",
+      "category": "location",
+      "icon": "skull",
+      "color": "#c084fc",
+      "label": "Masmorra · The Coastal Mine",
+      "description": "Caverna, tumba ou ruína explorável nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 522963.9,
+        "y": -222926.84,
+        "z": -84000
+      }
+    },
+    {
+      "id": "ov_dungeon_268444",
+      "category": "location",
+      "icon": "skull",
+      "color": "#c084fc",
+      "label": "Masmorra · Tower Tunnel",
+      "description": "Caverna, tumba ou ruína explorável nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 530259.23,
+        "y": -174443.47,
+        "z": -84000
+      }
+    },
+    {
+      "id": "ov_dungeon_271534",
+      "category": "location",
+      "icon": "skull",
+      "color": "#c084fc",
+      "label": "Masmorra · Phoenix Mountain Cave",
+      "description": "Caverna, tumba ou ruína explorável nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 452143.41,
+        "y": -246385.79,
+        "z": -84000
+      }
+    },
+    {
+      "id": "ov_dungeon_271536",
+      "category": "location",
+      "icon": "skull",
+      "color": "#c084fc",
+      "label": "Masmorra · Feldcroft Catacomb",
+      "description": "Caverna, tumba ou ruína explorável nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 281260.64,
+        "y": -246476.51,
+        "z": -84000
+      }
+    },
+    {
+      "id": "ov_dungeon_278043",
+      "category": "location",
+      "icon": "skull",
+      "color": "#c084fc",
+      "label": "Masmorra · Moonstone Garden",
+      "description": "Caverna, tumba ou ruína explorável nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 323529.89,
+        "y": -244843.47,
+        "z": -84000
+      }
+    },
+    {
+      "id": "ov_dungeon_396373",
+      "category": "location",
+      "icon": "skull",
+      "color": "#c084fc",
+      "label": "Masmorra · The Gilded Perch",
+      "description": "Caverna, tumba ou ruína explorável nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 430449.76,
+        "y": -355888.81,
+        "z": -84000
+      }
+    },
+    {
+      "id": "ov_dungeon_558562",
+      "category": "location",
+      "icon": "skull",
+      "color": "#c084fc",
+      "label": "Masmorra · The Mine's Eye",
+      "description": "Caverna, tumba ou ruína explorável nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 401251.27,
+        "y": -284155.41,
+        "z": -84000
+      }
+    },
+    {
+      "id": "ov_floo_251654",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · Central Hogwarts Valley",
+      "description": "Ponto oficial da Rede de Flu nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 380499.67,
+        "y": -385624.09,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_floo_251993",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · North Ford Bog",
+      "description": "Ponto oficial da Rede de Flu nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 373649.21,
+        "y": -628848.44,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_floo_252007",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · East North Ford Bog",
+      "description": "Ponto oficial da Rede de Flu nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 399862.87,
+        "y": -592003.1,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_floo_252018",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · San Bakar's Tower",
+      "description": "Ponto oficial da Rede de Flu nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 374540.09,
+        "y": -607646.08,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_floo_252053",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · South Feldcroft",
+      "description": "Ponto oficial da Rede de Flu nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 245669.02,
+        "y": -259560.46,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_floo_252066",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · Rookwood Castle",
+      "description": "Ponto oficial da Rede de Flu nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 251627.07,
+        "y": -277603.16,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_floo_252076",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · North Feldcroft",
+      "description": "Ponto oficial da Rede de Flu nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 297605.54,
+        "y": -334025.13,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_floo_252104",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · Northern South Sea Bog",
+      "description": "Ponto oficial da Rede de Flu nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 369677.75,
+        "y": -283558.53,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_floo_252143",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · East South Sea Bog",
+      "description": "Ponto oficial da Rede de Flu nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 390994.8,
+        "y": -260292.69,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_floo_252146",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · North Poidsear Coast",
+      "description": "Ponto oficial da Rede de Flu nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 398901.14,
+        "y": -252713.23,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_floo_252154",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · Poidsear Castle",
+      "description": "Ponto oficial da Rede de Flu nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 418916.75,
+        "y": -228296.85,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_floo_252171",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · South Poidsear Coast",
+      "description": "Ponto oficial da Rede de Flu nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 433664.83,
+        "y": -179006.35,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_floo_252175",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · Marunweem Ruins",
+      "description": "Ponto oficial da Rede de Flu nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 445094.94,
+        "y": -159474.61,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_floo_252199",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · Marunweem Bridge",
+      "description": "Ponto oficial da Rede de Flu nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 459790.14,
+        "y": -193111.97,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_floo_252203",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · Coastal Mine",
+      "description": "Ponto oficial da Rede de Flu nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 517193.21,
+        "y": -223348.37,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_floo_252209",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · Marunweem Lake",
+      "description": "Ponto oficial da Rede de Flu nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 478455.74,
+        "y": -180490.56,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_floo_252233",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · Cragcroft Shore",
+      "description": "Ponto oficial da Rede de Flu nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 501220.69,
+        "y": -138241.61,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_floo_252272",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · Forbidden Forest",
+      "description": "Ponto oficial da Rede de Flu nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 350619.36,
+        "y": -496021.14,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_floo_252279",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · Mooncalf Den",
+      "description": "Ponto oficial da Rede de Flu nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 312426.54,
+        "y": -477948.14,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_floo_252288",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · East North Hogwarts Region",
+      "description": "Ponto oficial da Rede de Flu nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 346754.71,
+        "y": -525786.4,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_floo_252292",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · West Hogwarts Valley",
+      "description": "Ponto oficial da Rede de Flu nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 328203.62,
+        "y": -360762.0,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_floo_252296",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · East Hogsmeade Valley",
+      "description": "Ponto oficial da Rede de Flu nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 419362.58,
+        "y": -545379.63,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_floo_252301",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · Falbarton Castle",
+      "description": "Ponto oficial da Rede de Flu nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 442150.51,
+        "y": -543262.78,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_floo_252316",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · West Manor Cape",
+      "description": "Ponto oficial da Rede de Flu nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 452814.58,
+        "y": -102750.84,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_floo_252338",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · South Clagmar Coast",
+      "description": "Ponto oficial da Rede de Flu nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 530265.23,
+        "y": -25246.31,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_floo_252347",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · Clagmar Castle",
+      "description": "Ponto oficial da Rede de Flu nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 542027.04,
+        "y": -50345.98,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_floo_252952",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · North Ford Bog Entrance",
+      "description": "Ponto oficial da Rede de Flu nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 381234.01,
+        "y": -588914.71,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_floo_253023",
+      "category": "location",
+      "icon": "travel",
+      "color": "#60a5fa",
+      "label": "Chama de Flu · West Forbidden Forest",
+      "description": "Ponto oficial da Rede de Flu nas Terras Altas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 336835.21,
+        "y": -570766.98,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_hamlet_251656",
+      "category": "location",
+      "icon": "house",
+      "color": "#f5c451",
+      "label": "Vilarejo · Brocburrow",
+      "description": "Povoado bruxo oficial das Terras Altas Escocesas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 424794.13,
+        "y": -381548.93,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_hamlet_251657",
+      "category": "location",
+      "icon": "house",
+      "color": "#f5c451",
+      "label": "Vilarejo · Hogsfield Inferior",
+      "description": "Povoado bruxo oficial das Terras Altas Escocesas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 359983.83,
+        "y": -409999.03,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_hamlet_251658",
+      "category": "location",
+      "icon": "house",
+      "color": "#f5c451",
+      "label": "Vilarejo · Aranshire",
+      "description": "Povoado bruxo oficial das Terras Altas Escocesas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 405126.82,
+        "y": -451718.53,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_hamlet_251758",
+      "category": "location",
+      "icon": "house",
+      "color": "#f5c451",
+      "label": "Vilarejo · Pitt-Upon-Ford",
+      "description": "Povoado bruxo oficial das Terras Altas Escocesas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 354847.57,
+        "y": -608772.51,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_hamlet_252060",
+      "category": "location",
+      "icon": "house",
+      "color": "#f5c451",
+      "label": "Vilarejo · Feldcroft",
+      "description": "Povoado bruxo oficial das Terras Altas Escocesas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 263471.4,
+        "y": -273067.49,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_hamlet_252097",
+      "category": "location",
+      "icon": "house",
+      "color": "#f5c451",
+      "label": "Vilarejo · Irondale",
+      "description": "Povoado bruxo oficial das Terras Altas Escocesas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 333224.45,
+        "y": -251215.28,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_hamlet_252115",
+      "category": "location",
+      "icon": "house",
+      "color": "#f5c451",
+      "label": "Vilarejo · Keenbridge",
+      "description": "Povoado bruxo oficial das Terras Altas Escocesas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 372056.57,
+        "y": -321675.47,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_hamlet_252211",
+      "category": "location",
+      "icon": "house",
+      "color": "#f5c451",
+      "label": "Vilarejo · Marunweem",
+      "description": "Povoado bruxo oficial das Terras Altas Escocesas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 472682.01,
+        "y": -168557.51,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_hamlet_252230",
+      "category": "location",
+      "icon": "house",
+      "color": "#f5c451",
+      "label": "Vilarejo · Bainburgh",
+      "description": "Povoado bruxo oficial das Terras Altas Escocesas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 482722.34,
+        "y": -139344.04,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_hamlet_252304",
+      "category": "location",
+      "icon": "house",
+      "color": "#f5c451",
+      "label": "Vilarejo · Hogsfield Superior",
+      "description": "Povoado bruxo oficial das Terras Altas Escocesas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 398671.8,
+        "y": -562962.31,
+        "z": -82500
+      }
+    },
+    {
+      "id": "ov_hamlet_252377",
+      "category": "location",
+      "icon": "house",
+      "color": "#f5c451",
+      "label": "Vilarejo · Cragcroft",
+      "description": "Povoado bruxo oficial das Terras Altas Escocesas.",
+      "areaId": "Overland",
+      "mapId": "overland",
+      "position": {
+        "x": 567449.98,
+        "y": -114008.81,
+        "z": -82500
+      }
+    }
+  ]
+}

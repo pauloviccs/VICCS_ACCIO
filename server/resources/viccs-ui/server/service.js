@@ -815,6 +815,8 @@ function buildHudConfigPayload(cfg = {}) {
         minimapPollMs: Math.max(800, Math.min(10000, Number(hud.minimapPollMs) || 1800)),
         minimapSpellSuppressMs: Math.max(0, Math.min(8000, Number(hud.minimapSpellSuppressMs) || 2800)),
         useNativeMinimap: Boolean(hud.useNativeMinimap),
+        useMapCapture: Boolean(hud.useMapCapture),
+        radarSpanCm: Math.max(2500, Math.min(30000, Number(hud.radarSpanCm) || 9500)),
         minimapStyle: ['illustrated', 'raw'].includes(String(hud.minimapStyle || '').toLowerCase())
             ? String(hud.minimapStyle).toLowerCase()
             : 'illustrated',
@@ -918,6 +920,151 @@ function computeCompassBearingDeg(fromPos, toPos) {
     return Math.round(deg);
 }
 
+function buildWorldMapConfigPayload(cfg = {}) {
+    const toggles = cfg?.featureToggles || {};
+    const wm = cfg?.worldMap || {};
+    const showPlayers = ['none', 'nearby', 'staff', 'all'].includes(String(wm.showPlayers || '').toLowerCase())
+        ? String(wm.showPlayers).toLowerCase()
+        : 'nearby';
+    return {
+        enabled: toggles.enabled !== false && wm.enabled !== false,
+        key: String(wm.key || 'm').trim().toLowerCase() || 'm',
+        showNativeMapIcons: wm.showNativeMapIcons === true,
+        showLocations: wm.showLocations !== false,
+        showQuests: wm.showQuests !== false,
+        showCustomBlips: wm.showCustomBlips !== false,
+        showPlayers,
+        nearbyPlayersRadiusCm: Math.max(1500, Math.min(50000, Number(wm.nearbyPlayersRadiusCm) || 9000)),
+        showAllPlayersToStaff: wm.showAllPlayersToStaff !== false,
+    };
+}
+
+function resolveCatalogMapId(areaId, pos = null) {
+    try {
+        const Proj = require('../ui/worldmap/projection');
+        if (Proj?.resolveMapId) {
+            return Proj.resolveMapId(areaId, pos);
+        }
+    } catch (_) { }
+    const low = String(areaId || '').trim().toLowerCase();
+    if (!low || low === 'overland' || low.includes('overland') || low.includes('hogwarts') || low.includes('hogsmeade') || low.includes('highlands')) {
+        return 'overland';
+    }
+    if (low === 'diagon_alley' || low.includes('londondungeon') || low.includes('diagon') || low.includes('london')) {
+        return 'diagon_alley';
+    }
+    return 'tactical_grid';
+}
+
+function buildWorldMapStaticCatalog(locationsRaw = {}, zonesRaw = {}, atlasRaw = {}) {
+    const out = [];
+    const seen = new Set();
+    const push = (entry) => {
+        if (!entry?.id || seen.has(entry.id)) return;
+        const px = Number(entry?.position?.x);
+        const py = Number(entry?.position?.y);
+        if (!Number.isFinite(px) || !Number.isFinite(py)) return;
+        seen.add(entry.id);
+        const item = {
+            id: String(entry.id),
+            category: String(entry.category || 'location'),
+            icon: String(entry.icon || 'landmark'),
+            color: String(entry.color || '#d4af37'),
+            label: String(entry.label || entry.id),
+            description: String(entry.description || ''),
+            areaId: String(entry.areaId || 'Overland'),
+            mapId: entry.mapId || resolveCatalogMapId(entry.areaId || 'Overland', entry.position),
+            position: {
+                x: Math.round(px * 100) / 100,
+                y: Math.round(py * 100) / 100,
+                z: Number.isFinite(Number(entry.position.z)) ? Math.round(Number(entry.position.z) * 100) / 100 : 0,
+            },
+            radiusCm: Math.max(0, Number(entry.radiusCm) || 0),
+        };
+        if (entry.floor) item.floor = String(entry.floor);
+        if (entry.wing) item.wing = String(entry.wing);
+        if (Number.isFinite(Number(entry.priority))) item.priority = Number(entry.priority);
+        out.push(item);
+    };
+
+    const locs = locationsRaw && typeof locationsRaw === 'object' ? locationsRaw : {};
+    for (const [k, def] of Object.entries(locs.spawns || {})) {
+        if (!def || def.enabled === false || !def.position) continue;
+        push({
+            id: `loc:spawn:${k}`,
+            category: k === 'hogsmeadeStation' ? 'travel' : 'landmark',
+            icon: k === 'hogsmeadeStation' ? 'travel' : 'landmark',
+            color: '#93c5fd',
+            label: def.label || k,
+            description: def.description || 'Ponto de referência oficial.',
+            areaId: def.areaId || 'Overland',
+            position: def.position,
+        });
+    }
+    for (const [k, def] of Object.entries(locs.interactions || {})) {
+        if (!def || def.enabled === false || !def.position) continue;
+        const isWand = k.toLowerCase().includes('ollivander');
+        const isBank = k.toLowerCase().includes('gringotts');
+        push({
+            id: `loc:interact:${k}`,
+            category: isBank ? 'shop' : (isWand ? 'magic' : 'quest'),
+            icon: isWand ? 'wand' : (isBank ? 'bank' : 'star'),
+            color: '#f5c451',
+            label: def.label || k,
+            description: def.description || 'Ponto interativo oficial.',
+            areaId: def.areaId || 'Sil_LondonDungeon_DungeonMap',
+            position: def.position,
+        });
+    }
+    for (const [k, def] of Object.entries(locs.diagonShops || {})) {
+        if (!def || def.enabled === false || !def.position) continue;
+        push({
+            id: `loc:shop:${def.id || k}`,
+            category: 'shop',
+            icon: 'shop',
+            color: '#5eead4',
+            label: def.label || k,
+            description: def.description || 'Estabelecimento comercial oficial.',
+            areaId: def.areaId || 'Sil_LondonDungeon_DungeonMap',
+            position: def.position,
+        });
+    }
+
+    const rawZones = zonesRaw?.zones !== undefined ? zonesRaw.zones : zonesRaw;
+    const zones = Array.isArray(rawZones) ? rawZones : (rawZones && typeof rawZones === 'object' ? Object.values(rawZones) : []);
+    for (const z of zones) {
+        if (!z || z.enabled === false) continue;
+        let pos = z.center || z.position || null;
+        if (!pos && z.bounds && typeof z.bounds === 'object') {
+            const minX = Number(z.bounds.minX);
+            const maxX = Number(z.bounds.maxX);
+            const minY = Number(z.bounds.minY);
+            const maxY = Number(z.bounds.maxY);
+            if (Number.isFinite(minX) && Number.isFinite(maxX) && Number.isFinite(minY) && Number.isFinite(maxY)) {
+                pos = {
+                    x: (minX + maxX) / 2,
+                    y: (minY + maxY) / 2,
+                    z: Number(z.bounds.minZ) || 0,
+                };
+            }
+        }
+        if (!pos) continue;
+        const isDanger = String(z.banner?.dangerLevel || '').toLowerCase().includes('danger') || String(z.id || '').toLowerCase().includes('spider');
+        push({
+            id: `loc:zone:${z.id || z.label || out.length}`,
+            category: isDanger ? 'danger' : 'landmark',
+            icon: isDanger ? 'danger' : 'house',
+            color: isDanger ? '#f87171' : '#e6c675',
+            label: z.label || z.name || z.id,
+            description: z.description || 'Zona oficial do servidor VICCS Accio.',
+            areaId: z.areaId || 'Overland',
+            position: pos,
+        });
+    }
+
+    return out;
+}
+
 module.exports = {
     VALID_HOUSES,
     GEAR_SLOT_SET,
@@ -937,6 +1084,8 @@ module.exports = {
     buildHudPayload,
     buildHudConfigPayload,
     buildLogoutConfigPayload,
+    buildWorldMapConfigPayload,
+    buildWorldMapStaticCatalog,
     HUD_LAYOUT_MAX_SLOTS,
     HUD_LAYOUT_WIDGETS,
     normalizeHudSlotName,

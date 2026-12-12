@@ -5,7 +5,7 @@
   "user": "hogwartsmp",
   "password": "CHANGE_ME",
   "database": "hogwartsmp",
-  "connectionLimit": 10,
+  "connectionLimit": 12,
   "queueLimit": 0,
   "connectTimeout": 10000,
   "ssl": false,

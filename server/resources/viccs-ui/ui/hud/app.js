@@ -81,6 +81,75 @@ const RIBBON_CYCLE_PX = 360 * PX_PER_DEG;
 let lastValidatedUri = null;
 let lastCleanMinimapUri = null;
 let lastUriWasBrightBlank = false;
+const radarMapImages = {};
+const radarBlipIcons = {};
+let lastHudData = null;
+const BLIP_ICON_CATEGORIES = ['quest', 'shop', 'travel', 'danger', 'landmark', 'house', 'magic', 'potion'];
+const BLIP_ICON_BY_KEY = {
+    quest: 'quest',
+    star: 'quest',
+    shop: 'shop',
+    bank: 'shop',
+    travel: 'travel',
+    broom: 'travel',
+    danger: 'danger',
+    skull: 'danger',
+    landmark: 'landmark',
+    flag: 'landmark',
+    location: 'landmark',
+    house: 'house',
+    magic: 'magic',
+    wand: 'magic',
+    scroll: 'magic',
+    potion: 'potion',
+};
+
+function requestRadarRedraw() {
+    if (lastHudData && typeof drawArcaneRadar === 'function') {
+        drawArcaneRadar(lastHudData.cameraYaw || 0, lastHudData.quests?.activeTarget || null, lastHudData);
+    }
+}
+
+(function preloadRadarMaps() {
+    if (typeof Image !== 'function') return;
+    const Proj = window.ViccsWorldMapProjection;
+    if (Proj?.WORLD_MAPS) {
+        for (const key of ['overland', 'hogwarts', 'hogsmeade', 'diagon_alley', 'tactical_grid']) {
+            const spec = Proj.WORLD_MAPS[key];
+            const baseSrc = spec?.radarImage || spec?.image;
+            if (baseSrc) {
+                const img = new Image();
+                img.onload = requestRadarRedraw;
+                img.src = baseSrc;
+                radarMapImages[key] = img;
+            }
+            const floorSrcMap = spec?.radarFloorImages || spec?.floorImages;
+            if (floorSrcMap) {
+                for (const [fk, fSrc] of Object.entries(floorSrcMap)) {
+                    if (!fSrc || fk === 'all') continue;
+                    const fImg = new Image();
+                    fImg.onload = requestRadarRedraw;
+                    fImg.src = fSrc;
+                    radarMapImages[`${key}:${fk}`] = fImg;
+                }
+            }
+        }
+    }
+    for (const cat of BLIP_ICON_CATEGORIES) {
+        const bImg = new Image();
+        bImg.onload = requestRadarRedraw;
+        bImg.src = `fw://resources/viccs-ui/ui/assets/maps/blips/blip_${cat}.png`;
+        radarBlipIcons[cat] = bImg;
+    }
+})();
+if (minimapFrameEl) {
+    minimapFrameEl.style.cursor = 'pointer';
+    minimapFrameEl.addEventListener('click', () => {
+        if (!editorOpen) {
+            send('worldmap:toggle', {});
+        }
+    });
+}
 let currentLayout = null;
 let editorOpen = false;
 let editorDraftLayout = {};
@@ -147,20 +216,24 @@ function cardinalFromYaw(yawDeg) {
     return `${dirs[idx]} ${Math.round(normalized)}°`;
 }
 
-function formatRegionLabel(minimapState, targetAreaId) {
+function formatRegionLabel(minimapState, targetAreaId, playerPos = null) {
+    const Proj = window.ViccsWorldMapProjection;
+    if (Proj?.resolveRegionLabel) {
+        return Proj.resolveRegionLabel(targetAreaId, playerPos, minimapState);
+    }
     const region = String(minimapState?.region || '').toLowerCase();
     const area = String(targetAreaId || '').toLowerCase();
     if (area.includes('london') || region === 'dungeon') return 'Londres · Beco Diagonal';
-    if (region === 'hogsmeade') return 'Hogsmeade';
+    if (region === 'hogsmeade') return 'Vila de Hogsmeade';
     if (region === 'hogwarts') {
         const floor = Number(minimapState?.floor);
         return Number.isFinite(floor) ? `Hogwarts · Andar ${floor + 1}` : 'Castelo de Hogwarts';
     }
     if (region === 'overland') return 'Terras Altas Escocesas';
-    return 'Mundo Bruxo';
+    return 'Terras Altas Escocesas';
 }
 
-function drawArcaneRadar(playerYaw, activeTarget) {
+function drawArcaneRadar(playerYaw, activeTarget, hudData = null) {
     if (!minimapRadarCanvas) return;
     const ctx = minimapRadarCanvas.getContext('2d');
     if (!ctx) return;
@@ -171,57 +244,204 @@ function drawArcaneRadar(playerYaw, activeTarget) {
 
     ctx.clearRect(0, 0, w, h);
 
-    if (!lastUriWasBrightBlank && lastValidatedUri) {
-        // Quando temos mapa ilustrado/captura nítida por baixo, desenha moldura cartográfica discreta
+    if (hudData?.minimapImage && !lastUriWasBrightBlank && lastValidatedUri) {
         ctx.strokeStyle = 'rgba(212, 175, 55, 0.24)';
         ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.arc(cx, cy, 48, 0, Math.PI * 2);
+        ctx.arc(cx, cy, Math.round(w * 0.33), 0, Math.PI * 2);
         ctx.stroke();
         ctx.strokeStyle = 'rgba(212, 175, 55, 0.14)';
         ctx.beginPath();
-        ctx.arc(cx, cy, 26, 0, Math.PI * 2);
+        ctx.arc(cx, cy, Math.round(w * 0.18), 0, Math.PI * 2);
         ctx.stroke();
-        for (const angle of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) {
-            ctx.beginPath();
-            ctx.moveTo(cx + Math.cos(angle) * 54, cy + Math.sin(angle) * 54);
-            ctx.lineTo(cx + Math.cos(angle) * 62, cy + Math.sin(angle) * 62);
-            ctx.stroke();
-        }
         return;
     }
 
-    // Radar arcano completo (usado em interiores/pátios cobertos ou sem textura válida)
-    ctx.strokeStyle = 'rgba(225, 194, 118, 0.22)';
+    const Proj = window.ViccsWorldMapProjection;
+    const rawPlayerArea = hudData?.playerAreaId ? String(hudData.playerAreaId) : '';
+    const areaId = (rawPlayerArea && rawPlayerArea.toLowerCase() !== 'overland' && rawPlayerArea.toLowerCase() !== 'default')
+        ? rawPlayerArea
+        : (hudData?.minimapState?.areaId || rawPlayerArea || hudData?.minimapState?.map || activeTarget?.areaId || 'Overland');
+    const playerPos = hudData?.playerPos || null;
+    const spec = Proj ? Proj.getMapSpec(areaId, playerPos, { detail: true }) : null;
+    const customSpan = Number(hudData?.radarSpanCm);
+    const spanCm = Math.max(2500, spec?.defaultSpanCm || customSpan || 10500);
+    const floorKey = spec?.id === 'hogwarts' && playerPos && Proj?.resolveHogwartsFloor
+        ? Proj.resolveHogwartsFloor(playerPos.z)
+        : null;
+    const img = spec
+        ? ((floorKey && radarMapImages[`${spec.id}:${floorKey}`]) || radarMapImages[spec.id] || null)
+        : null;
+
+    if (Proj && spec && !spec.isTacticalGrid && img && img.complete && img.naturalWidth > 0 && playerPos && typeof ctx.drawImage === 'function') {
+        const uv = Proj.projectWorldToUV(playerPos.x, playerPos.y, spec);
+        const duHalf = (spanCm / 2) / (spec.worldWidthCm || 10000);
+        const dvHalf = (spanCm / 2) / (spec.worldHeightCm || 10000);
+
+        if (typeof ctx.fillRect === 'function') {
+            ctx.fillStyle = '#18130b';
+            ctx.fillRect(0, 0, w, h);
+        }
+
+        // Recorte ortogonal do mapa medieval 2D centrado no jogador
+        const u0 = uv.u - duHalf;
+        const v0 = uv.v - dvHalf;
+        const uSpan = duHalf * 2;
+        const vSpan = dvHalf * 2;
+        const dx = (-u0 / uSpan) * w;
+        const dy = (-v0 / vSpan) * h;
+        const dw = (1 / uSpan) * w;
+        const dh = (1 / vSpan) * h;
+        if (typeof ctx.save === 'function') ctx.save();
+        ctx.drawImage(img, dx, dy, dw, dh);
+        if (typeof ctx.restore === 'function') ctx.restore();
+
+        // Grade cartográfica e vinheta discreta nas bordas
+        if (typeof ctx.createRadialGradient === 'function' && typeof ctx.fillRect === 'function') {
+            const grad = ctx.createRadialGradient(cx, cy, w * 0.25, cx, cy, w * 0.72);
+            grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+            grad.addColorStop(1, 'rgba(10, 8, 5, 0.56)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, w, h);
+        }
+    } else {
+        // Radar tático medieval para interiores/masmorras (pergaminho + grade)
+        if (typeof ctx.fillRect === 'function') {
+            ctx.fillStyle = '#1a150d';
+            ctx.fillRect(0, 0, w, h);
+        }
+        if (img && img.complete && img.naturalWidth > 0 && typeof ctx.drawImage === 'function') {
+            ctx.save();
+            ctx.globalAlpha = 0.28;
+            ctx.drawImage(img, 0, 0, w, h);
+            ctx.restore();
+        }
+        const step = Math.round(w / 6);
+        const offsetX = playerPos ? (((Number(playerPos.x) || 0) % 1200) / 1200) * step : 0;
+        const offsetY = playerPos ? (((Number(playerPos.y) || 0) % 1200) / 1200) * step : 0;
+        ctx.strokeStyle = 'rgba(225, 194, 118, 0.16)';
+        ctx.lineWidth = 1;
+        for (let x = -offsetX; x < w; x += step) {
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, h);
+            ctx.stroke();
+        }
+        for (let y = -offsetY; y < h; y += step) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(w, y);
+            ctx.stroke();
+        }
+    }
+
+    // Anel sutil + Arco de visão frontal alinhado à projeção atual
+    ctx.strokeStyle = 'rgba(225, 194, 118, 0.26)';
     ctx.lineWidth = 1;
-    for (let x = 18; x < w; x += 24) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, h);
-        ctx.stroke();
-    }
-    for (let y = 18; y < h; y += 24) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(w, y);
-        ctx.stroke();
-    }
+    ctx.beginPath();
+    ctx.arc(cx, cy, Math.round(w * 0.34), 0, Math.PI * 2);
+    ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(225, 194, 118, 0.38)';
-    for (const r of [24, 48]) {
-        ctx.beginPath();
-        ctx.arc(cx, cy, r, 0, Math.PI * 2);
-        ctx.stroke();
-    }
-
-    // Arco de visão frontal
-    const rad = ((Number(playerYaw) || 0) - 90) * (Math.PI / 180);
-    ctx.fillStyle = 'rgba(230, 198, 117, 0.14)';
+    const screenYawDeg = Proj && spec ? Proj.yawToScreenDeg(playerYaw, spec) : ((Number(playerYaw) || 0) + 90);
+    const screenRad = ((screenYawDeg - 90) * Math.PI) / 180;
+    ctx.fillStyle = 'rgba(230, 198, 117, 0.16)';
     ctx.beginPath();
     ctx.moveTo(cx, cy);
-    ctx.arc(cx, cy, 52, rad - 0.38, rad + 0.38);
+    ctx.arc(cx, cy, Math.round(w * 0.36), screenRad - 0.36, screenRad + 0.36);
     ctx.closePath();
     ctx.fill();
+
+    // Renderizar Blips no Radar (Quests + Waypoint + Admin Custom Blips + Locais)
+    if (Proj && spec && playerPos) {
+        const blips = [];
+        const seen = new Set();
+        const pushBlip = (b, clampEdge = false) => {
+            if (!b?.position) return;
+            const bMap = b.mapId || Proj.resolveMapId(b.areaId || areaId, b.position, { detail: true });
+            const sameSpace = Proj.isSameWorldSpace ? Proj.isSameWorldSpace(bMap, spec.id) : (bMap === spec.id);
+            if (!sameSpace) return;
+            const id = String(b.id || `${b.label}_${b.position.x}`);
+            if (seen.has(id)) return;
+            seen.add(id);
+            blips.push({ ...b, clampEdge });
+        };
+        for (const q of (hudData?.quests?.questMarkers || [])) pushBlip({ ...q, category: 'quest', color: '#f5c451' }, true);
+        if (activeTarget?.position) pushBlip({ id: 'active_quest', ...activeTarget, category: 'quest', color: '#f5c451' }, true);
+        if (hudData?.waypoint?.position) pushBlip({ id: '__waypoint__', ...hudData.waypoint, category: 'waypoint', color: '#e879f9' }, true);
+        for (const rb of (hudData?.radarBlips || [])) pushBlip(rb, rb.category === 'custom');
+
+        const pUv = Proj.projectWorldToUV(playerPos.x, playerPos.y, spec, playerPos, spanCm);
+        const duHalf = (spanCm / 2) / (spec.worldWidthCm || 10000);
+        const dvHalf = (spanCm / 2) / (spec.worldHeightCm || 10000);
+
+        for (const blip of blips) {
+            const bUv = Proj.projectWorldToUV(blip.position.x, blip.position.y, spec, playerPos, spanCm);
+            const relX = ((bUv.u - pUv.u) / (spec.bounds ? duHalf : 0.5)) * (w / 2);
+            const relY = ((bUv.v - pUv.v) / (spec.bounds ? dvHalf : 0.5)) * (h / 2);
+            let px = cx + relX;
+            let py = cy + relY;
+            const pad = 10;
+            const outOfBox = px < pad || px > w - pad || py < pad || py > h - pad;
+            if (outOfBox && !blip.clampEdge) continue;
+
+            if (Number(blip.radiusCm) > 0 && !outOfBox) {
+                const radPx = (Number(blip.radiusCm) / spanCm) * w;
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(px, py, Math.max(6, radPx), 0, Math.PI * 2);
+                ctx.fillStyle = blip.color || '#f5c451';
+                ctx.globalAlpha = 0.2;
+                ctx.fill();
+                ctx.globalAlpha = 0.7;
+                ctx.lineWidth = 1.2;
+                ctx.strokeStyle = blip.color || '#f5c451';
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            if (outOfBox) {
+                const ang = Math.atan2(relY, relX);
+                const maxR = (w / 2) - pad;
+                const scale = Math.min(Math.abs(maxR / (Math.cos(ang) || 1e-6)), Math.abs(maxR / (Math.sin(ang) || 1e-6)));
+                px = cx + Math.cos(ang) * scale;
+                py = cy + Math.sin(ang) * scale;
+            }
+
+            const iconCat = BLIP_ICON_BY_KEY[String(blip.icon || blip.category || '').toLowerCase()] || 'landmark';
+            const blipImg = radarBlipIcons[iconCat];
+            if (blipImg && blipImg.complete && blipImg.naturalWidth > 0 && typeof ctx.drawImage === 'function') {
+                const iconSz = outOfBox ? 16 : 18;
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(px, py, iconSz * 0.52, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(10, 14, 24, 0.78)';
+                ctx.fill();
+                ctx.lineWidth = 1.4;
+                ctx.strokeStyle = blip.color || '#ead6a6';
+                ctx.stroke();
+                ctx.drawImage(blipImg, px - iconSz / 2, py - iconSz / 2, iconSz, iconSz);
+                ctx.restore();
+            } else {
+                ctx.save();
+                ctx.beginPath();
+                if (blip.category === 'quest') {
+                    ctx.moveTo(px, py - 5.5);
+                    ctx.lineTo(px + 5.5, py);
+                    ctx.lineTo(px, py + 5.5);
+                    ctx.lineTo(px - 5.5, py);
+                    ctx.closePath();
+                } else {
+                    ctx.arc(px, py, outOfBox ? 4.2 : 4.8, 0, Math.PI * 2);
+                }
+                ctx.fillStyle = blip.color || '#f5c451';
+                ctx.fill();
+                ctx.lineWidth = 1.6;
+                ctx.strokeStyle = '#141008';
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+    }
 }
 
 function clampByte(n) {
@@ -1087,19 +1307,31 @@ function renderHud(data = {}) {
         return;
     }
 
+    lastHudData = data;
     const yaw = Number(data.cameraYaw) || 0;
-    minimapPlayerEl.style.transform = `rotate(${Math.round(yaw)}deg)`;
+    const Proj = window.ViccsWorldMapProjection;
+    const rawRadarPlayerArea = data.playerAreaId ? String(data.playerAreaId) : '';
+    const radarArea = (rawRadarPlayerArea && rawRadarPlayerArea.toLowerCase() !== 'overland' && rawRadarPlayerArea.toLowerCase() !== 'default')
+        ? rawRadarPlayerArea
+        : (data.minimapState?.areaId || rawRadarPlayerArea || data.quests?.activeTarget?.areaId || 'Overland');
+    const playerArrowDeg = Proj ? Proj.yawToScreenDeg(yaw, Proj.getMapSpec(radarArea)) : ((yaw + 90) % 360);
+    minimapPlayerEl.style.transform = `rotate(${Math.round(playerArrowDeg)}deg)`;
     if (minimapFrameEl) {
         minimapFrameEl.classList.toggle('hidden', Boolean(data.useNativeMinimap));
     }
     if (!data.useNativeMinimap) {
-        validateAndApplyMinimapImage(data.minimapImage || null, data.minimapStyle || 'illustrated');
-        drawArcaneRadar(yaw, data.quests?.activeTarget || null);
+        if (data.minimapImage) {
+            validateAndApplyMinimapImage(data.minimapImage, data.minimapStyle || 'illustrated');
+        } else {
+            hideMinimapVisuals();
+        }
+        drawArcaneRadar(yaw, data.quests?.activeTarget || null, data);
     }
     if (minimapRegionEl) {
         minimapRegionEl.textContent = formatRegionLabel(
             data.minimapState || null,
-            data.quests?.activeTarget?.areaId || null,
+            data.playerAreaId || data.quests?.activeTarget?.areaId || null,
+            data.playerPos || null,
         );
     }
 
@@ -1120,7 +1352,8 @@ function renderHud(data = {}) {
     }
 
     renderSpells(data.spells || null, lastKnownMana);
-    renderQuestTracker(data.quests || null, data.playerPos || null, yaw, data.minimapSpanCm);
+    const compassTargetData = data.quests || (data.waypoint?.position ? { activeTarget: data.waypoint } : null);
+    renderQuestTracker(compassTargetData, data.playerPos || null, yaw, data.radarSpanCm || data.minimapSpanCm);
 
     if (nativeHintEl) {
         nativeHintEl.classList.toggle('hidden', !Boolean(data.allowNativeMenuToggle));

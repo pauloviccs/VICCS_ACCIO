@@ -2,7 +2,7 @@
 
 Ecossistema completo de Roleplay MMO-RPG para **Hogwarts Legacy**, construído sobre **Arcane MP (`1.17.4` · Framework `44.3.0`)** + **HMP Foundations (`v0.12.0`)**, com servidor autoritativo em Node.js, painéis diegéticos em CEF, desktop launcher Tauri v2 (`v0.0.4.a`) e plataforma web em React 19 + Three.js + Supabase.
 
-> **Estado Atual:** Runtime atualizado para **ArcaneMP `1.17.4` (`FW 44.3.0`)**, **`41` resources** ativos (`30` `hmp-*` + `11` `viccs-*`), **`57` tabelas / `38` migrations** no MariaDB (`hogwartsmp`), pacote cumulativo mais recente [`.agent/vps/updates/1.17.4.0.0.7h/server.zip`](.agent/vps/updates/1.17.4.0.0.7h/INSTRUCOES_DEPLOY_VPS_1_17_4_0_0_7h.md) (`200/200` testes aprovados) e auditoria completa dos logs `0..35` em [`.agent/memory/past_bugs.md`](.agent/memory/past_bugs.md) (+ análises até `logs/41`).
+> **Estado Atual:** Runtime atualizado para **ArcaneMP `1.17.4` (`FW 44.3.0`)**, **`41` resources** ativos (`30` `hmp-*` + `11` `viccs-*`), pacote cumulativo mais recente [`.agent/vps/updates/1.17.4.0.0.7o_specs_update/server.zip`](.agent/vps/updates/1.17.4.0.0.7o_specs_update/INSTRUCOES_DEPLOY_VPS_1_17_4_0_0_7o_SPECS_UPDATE.md) (**`214/214` testes aprovados**, Atlas 4K, tuning de memória/CPU para VPS e novos iniciadores), além de auditoria de logs em [`.agent/memory/past_bugs.md`](.agent/memory/past_bugs.md).
 
 ---
 
@@ -10,37 +10,38 @@ Ecossistema completo de Roleplay MMO-RPG para **Hogwarts Legacy**, construído s
 
 | Diretório | Função | Destaques |
 | --- | --- | --- |
-| [`server/`](server/) | Servidor Arcane MP + HMP Foundations | `41` resources (`30` `hmp-*` + `11` autorais `viccs-*`), `59` JSONs em `server/data/`, `Accio_Server_Manager.bat` / `start-server.ps1` |
+| [`server/`](server/) | Servidor Arcane MP + HMP Foundations | `41` resources (`30` `hmp-*` + `11` autorais `viccs-*`), `59` JSONs em `server/data/`, tuning VPS ([`runtime-tuning.ps1`](server/runtime-tuning.ps1), `Start_Server_VPS_Turbo.bat`, `Accio_Server_Manager.bat`) |
 | [`client/`](client/) | Runtime do Cliente Arcane MP (`1.17.4`) | `ArcaneMPLauncher.exe`, `ArcaneMPClient.dll` e `files/paks/` |
 | [`launcher/`](launcher/) | **Accio RP Launcher (`v0.0.4.a`)** | Tauri v2 + Rust + React 19, mod-sync (`#1520949`), Discord OAuth2 loopback e [`launcher/manifest.json`](launcher/manifest.json) (`1.17.4`, `41` resources) |
-| [`website/`](website/) | Plataforma Web **ACCIO RP** | Whitelist com pré-cadastro, responsividade iOS/Android + favicons multi-dispositivo, Estandartes 3D (Three.js), PDF oficial e Staff RBAC |
+| [`website/`](website/) | Plataforma Web **ACCIO RP** | Nova Identidade Visual oficial, whitelist com pré-cadastro, responsividade iOS/Android, Estandartes 3D (Three.js), PDF oficial e Staff RBAC |
 | [`scripts/`](scripts/) | Utilitários VPS & SQL | [`manifest-server.mjs`](scripts/manifest-server.mjs), [`ManifestTray.ps1`](scripts/ManifestTray.ps1) e [`migration_accio_rp.sql`](scripts/migration_accio_rp.sql) |
-| [`.agent/`](.agent/) | Cortex de Contexto & Deploys | Visão geral, arquitetura, schema SQL, memória (`changelog.md`, `todos.md`, `past_bugs.md`), skills e builds VPS até `1.17.4.0.0.7h` |
+| [`.agent/`](.agent/) | Cortex de Contexto & Deploys | Visão geral, arquitetura, schema SQL, memória (`changelog.md`, `todos.md`, `past_bugs.md`), skills e builds VPS até `1.17.4.0.0.7o_specs_update` |
 
 ---
 
 ## Ecossistema VICCS (`server/resources/viccs-*`)
 
 - **`viccs-core`:** Fundação autoritativa, `EraGate`, `roleBridge` (`public.user_roles` ↔ `hmp-core`), `noclipBridge` (`ViccsCore.noclip`), `ticketBridge`, `ecosystemBridge.js` e `viccs_audit`.
-- **`viccs-ui`:** Design System CEF (`tokens.css` + dropdowns escuros `ornaments.js`), **Inventário Grid Tarkov/DayZ** (`grid-engine.js`, `inventory-grid-service.js`, `magic_bag_expander`, consumo real + rollback de erro), HUD 60fps com **Escudo Mágico** e fade suave no Mapa `M`, **Livro `Esc`** com menu expansível simétrico e fechamento do Mapa via `ESC`, bloqueio da tecla `I` contra menu nativo (`Equipamento`), Voice Chat (`F3`/`V`/`F8` + `Nametags`), camada `#hud-npc-nametags` sem overlap (`viccs:ui:menuState`), minimapa ilustrado, Olho Mágico `Alt` + Sentar/Deitar 3D e Menu Nativo Staff `F10`.
-- **`viccs-characters`:** Perfis RP (`v6`), 11 famílias de varinhas (`v7`), criador de Vestes configurável + roda HSV `#RRGGBB`, persistência explícita dos 6 slots, captura/restauração de roupas pós-noclip e sync Supabase ↔ MariaDB.
+- **`viccs-ui`:** Design System CEF (`tokens.css` + `ornaments.js`), **Atlas Cartográfico 2D Medieval 4K (`M`) & Radar em tempo real** (`ui/assets/maps/` 4K + `radar/` + 8 medalhões Nano Banana HL, Terras Altas 1:1, Castelo por 4 andares, Hogsmeade + Estação e Beco Diagonal com prioridade de `LocalPlayer.location().areaId`, sem blips externos da internet e bloqueando retorno ao `MapPawn` 3D ao fechar), **Inventário Grid Tarkov/DayZ** (todos os coletáveis HL + `magic_bag_expander`), HUD 60fps com Escudo Mágico, **`AvatarPreview` em escala esquelética `1:1`** no Livro `ESC`, desprendimento universal por `Espaço`, bloqueio das teclas `I` e `T` nativas, nametags ajustadas, Voice Chat (`F3`/`V`/`F8`), Olho Mágico `Alt` e `useMapCapture: false`.
+- **`viccs-characters`:** Perfis RP (`v6`), 11 famílias de varinhas (`v7`), criador de Vestes sem presets + roda HSV `#RRGGBB`, persistência explícita dos 6 slots, captura/restauração de roupas pós-noclip e sync Supabase ↔ MariaDB.
 - **`viccs-sorting`:** Cerimônia do Chapéu Seletor (`FT_HW_GreatHall`, 12 dilemas, regra Hatstall, opt-in pós-spawn e `hmp-houses`).
-- **`viccs-admin`:** Painel `F4` / `/painel` com **aba Gringotes** (`admin.gringotts.manage` — saldo/dar/retirar Galeões em personagens ativos), cargos em tempo real + re-sync Supabase, modal de feitiços, gate PIN 4 dígitos + requerimentos Super Admin do Build Mode, botão `Polyzone` (`super_admin`), `F10` Staff, NoClip 3D, Wall Lines, Coords (`56` teleportes + Beco Diagonal) e Testar Varinha.
-- **`viccs-economy`, `viccs-needs`, `viccs-quests`, `viccs-spells`:** Economia centralizada, necessidades com **debuff de regeneração de mana**, **Escudo Mágico** por saciedade plena (`v2`), **dano letal por fome/sede zeradas**, re-registro resiliente de consumíveis com `hmp-inventory`, Jornada Inicial Q1→Q3 (Olivaras + cutscene 2 estágios, Gringotts, Hogsmeade, Vassoura) e catálogo completo de 39 feitiços (`41` ícones PNG, Grimório `K`, slots `1..5`, absorção de escudo e fizzle VFX/SFX).
-- **`viccs-zones`:** PolyZone Studio (`/poly`, `/polynodes`), zonas côncavas/box/sphere em `SpatialHashGrid`, fechamento via `ESC` com `viccs:ui:overlayClosed`, Voo Noclip 3D, 39 entidades HL + 15 presets de recursos e Banner cinematográfico.
-- **`viccs-builder`:** Build Mode 3D (`/builder`) com modais orientados por listas, catálogo visual de 412 props HL + 18 SVGs, Gizmo 3D (`Quaternion.fromEuler`) em props colocados/nativos (`viccs_world_level_overrides`) e NPCs/Feras, FreeCam `RMB` 360°, colisores físicos `Collider.create` (`colliders.js`), NPC Studio com 10.750+ clipes + seletor de orador, sub-sistema **Create a Shop** (`viccs_npc_shops` v3 + `ui/shop/` + `hmp-shops`) com SFX/VFX/animações server-authoritative (`preferServerAudio: true`) e árvores de diálogo com recompensas atômicas.
+- **`viccs-admin`:** Painel `F4` / `/painel` com **aba Blips do Mapa** (`viccs_map_blips` via `hmp-mysql` `statements[]`, categorias semânticas e ícones HL), **aba Gringotes**, cargos + re-sync Supabase, modal de feitiços, gate PIN + requerimentos Super Admin do Build Mode, botão `Polyzone` (`super_admin`), `F10` Staff, NoClip 3D, Wall Lines, Coords e Testar Varinha.
+- **`viccs-economy`, `viccs-needs`, `viccs-quests`, `viccs-spells`:** Economia centralizada, necessidades com debuff de mana + Escudo Mágico + dano letal em fome/sede zeradas, Jornada Inicial (Beco Diagonal → Gringotts → Hogsmeade sem entrega automática de vassoura, controle preservado após teleporte e degradê suave de missão concluída) e catálogo de 39 feitiços (`41` ícones PNG, Grimório `K`, slots `1..5`, fizzle VFX/SFX).
+- **`viccs-zones`:** PolyZone Studio (`/poly`, `/polynodes`), zonas côncavas/box/sphere em `SpatialHashGrid`, fechamento via `ESC`, Voo Noclip 3D, 39 entidades HL e Banner cinematográfico.
+- **`viccs-builder`:** Build Mode 3D (`/builder`) sem bloqueio de UI, props visíveis (412 props + 18 SVGs), Gizmo 3D (`Quaternion.fromEuler`), FreeCam `RMB`, colisores físicos (`colliders.js`), catálogo completo de NPCs HL em interiores/exteriores, **`interaction.interactAnim` configurável** em lista + retorno limpo ao idle sem loop infinito no `F`/`ALT`, transições suaves entre animações, integração das experiências de `viccs-locations.json` no NPC Creator e nas **opções de diálogo**, e sub-sistema **Create a Shop** (`viccs_npc_shops` v3 + `ui/shop/`).
 
 ---
 
-## Verificação e Operação Local
+## Verificação e Operação Local / VPS
 
 - **Testes automatizados (`server`):**
 
   ```powershell
-  $tests = Get-ChildItem -Path "server/resources" -Recurse -Filter "*.test.js" | Select-Object -ExpandProperty FullName
-  node --test $tests
+  Get-ChildItem -Path "server/resources" -Recurse -Filter "*.test.js" | ForEach-Object { node --test $_.FullName }
   ```
 
-  *(Última execução validada: **`200/200` testes aprovados** em `11` suítes `*.test.js`, `0` falhas, `0` pulados.)*
-- **Servidor local:** Executar `server/Accio_Server_Manager.bat` (garantindo MariaDB ativo para `hogwartsmp`) ou `server/start-server.ps1`.
+  *(Última execução validada: **`214/214` testes aprovados** em `11` suítes `*.test.js`, `0` falhas, `0` pulados.)*
+- **Iniciador & Otimização VPS (`WIN-TVJFV24LUKT` / `4424 MB` RAM / `3 vCPUs`):**
+  - Para abrir o painel completo (MariaDB, backups, Super Admin e opção **`[T]` Otimizar MariaDB/VPS**): execute `server/Accio_Server_Manager.bat`.
+  - Para rodar em produção contínua na VPS (com tuning automático de V8 Heap `NODE_OPTIONS`, `UV_THREADPOOL_SIZE=6`, prioridade `High`, rotação de log e auto-restart): execute `server/Start_Server_VPS_Turbo.bat` (ou `server/start-server.ps1 -AutoRestart`).
 - **Documentação interna:** Consulte [`.agent/overview/PROJECT_STATUS.md`](.agent/overview/PROJECT_STATUS.md), [`.agent/context/stack.md`](.agent/context/stack.md), [`.agent/context/database_schema.md`](.agent/context/database_schema.md), [`.agent/memory/changelog.md`](.agent/memory/changelog.md) e [`.agent/memory/past_bugs.md`](.agent/memory/past_bugs.md).

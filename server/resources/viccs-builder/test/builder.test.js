@@ -2379,3 +2379,152 @@ test('1.17.4.0.0.7k viccs-builder: catalogo sem sockets vazios, comportamento de
     assert.match(clientMain, /schedulePropVisibilityCheck/);
     assert.match(builderServerMain, /triggerNpcLocationBehavior/);
 });
+
+test('1.17.4.0.0.7l Dialogue options support triggering viccs-locations interactions and Studio UI exposes selector', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const os = require('node:os');
+    const { normalizeDialogueInput } = require('../shared/validation');
+    const { createDialogueService } = require('../server/dialogues');
+    const { createCatalogService } = require('../server/catalogs');
+    const defaultCfg = require('../config/default.json');
+
+    const norm = normalizeDialogueInput({
+        dialogueId: 'dlg_ollivanders_test',
+        title: 'Olivaras Atendente',
+        startNode: 'root',
+        nodes: {
+            root: {
+                speaker: 'Olivaras',
+                text: 'Pronto para sua varinha?',
+                options: [
+                    {
+                        id: 'opt_wand',
+                        label: 'Iniciar Cerimonia',
+                        locationBehaviorId: 'ollivanders_stage',
+                        end: true,
+                    },
+                ],
+            },
+        },
+    }, { config: defaultCfg });
+    assert.equal(norm.ok, true);
+    assert.equal(norm.value.nodes.root.options[0].locationBehaviorId, 'ollivanders_stage');
+
+    const tmpLoc = path.join(os.tmpdir(), `viccs-loc-fallback-${Date.now()}.json`);
+    fs.writeFileSync(tmpLoc, JSON.stringify({
+        interactions: {
+            ollivandersStage: { label: 'Olivaras', areaId: 'Sil_LondonDungeon_DungeonMap' },
+            torreAstronomia: { label: 'Telescopio da Torre', description: 'Observar estrelas', areaId: 'Overland' },
+        },
+        diagonShops: {},
+        spawns: {},
+    }), 'utf8');
+    const catSvc = createCatalogService({ locationsFilePath: tmpLoc });
+    const builtCats = catSvc.buildStudioCatalogs();
+    fs.unlinkSync(tmpLoc);
+    assert.ok(builtCats.locationInteractions.some((i) => i.id === 'interaction:torreAstronomia'));
+
+    const triggered = [];
+    const emitted = [];
+    const dlgStore = new Map([[norm.value.dialogueId, norm.value]]);
+    const dlgSvc = createDialogueService({
+        config: defaultCfg,
+        database: {
+            listDialogues: async () => [...dlgStore.values()],
+            saveDialogue: async (d) => dlgStore.set(d.dialogueId, d),
+            recordClaim: async () => {},
+        },
+        rewardService: { grantRewards: async () => ({ granted: [], errors: [] }) },
+        coreApi: { characters: { active: () => ({ id: 77, name: 'Teste', house: 'gryffindor' }) } },
+        onTriggerLocationBehavior: async (player, npcId, behaviorId, opts) => {
+            triggered.push({ playerId: player.id, npcId, behaviorId, opts });
+        },
+        logger: { info: () => {}, warn: () => {}, debug: () => {} },
+    });
+    await dlgSvc.hydrateFromDb();
+
+    const player = {
+        id: 5,
+        connected: true,
+        emit: (ev, raw) => emitted.push({ ev, raw }),
+    };
+    await dlgSvc.openDialogue(player, { npcId: 'npc_oli', name: 'Olivaras', links: { dialogueId: 'dlg_ollivanders_test' } });
+    const res = await dlgSvc.chooseOption(player, 'opt_wand');
+    assert.equal(res.ok, true);
+    assert.equal(res.triggeredLocationBehavior, 'ollivanders_stage');
+    assert.equal(triggered.length, 1);
+    assert.equal(triggered[0].behaviorId, 'ollivanders_stage');
+    assert.ok(emitted.some((e) => e.ev === 'viccs:builder:dialogue:close'));
+
+    const studioApp = fs.readFileSync(path.resolve(__dirname, '../ui/studio/app.js'), 'utf8');
+    const dialogueApp = fs.readFileSync(path.resolve(__dirname, '../ui/dialogue/app.js'), 'utf8');
+    assert.match(studioApp, /getAllLocationBehaviorChoices/);
+    assert.match(studioApp, /Interação \(viccs-locations\)/);
+    assert.match(dialogueApp, /opt\.locationBehaviorId/);
+});
+
+test('1.17.4.0.0.7n viccs-builder: interação NPC configurável sem loop infinito (none, gesture_greet_ronen, retorno ao idle)', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const { CURATED_NPC_INTERACT_ANIMATIONS, HL_NEUTRAL_TRANSITION_CLIP } = require('../shared/constants');
+    const { normalizeNpcInput } = require('../shared/validation');
+    const { createNpcService } = require('../server/npcs');
+    const defaultCfg = require('../config/default.json');
+
+    assert.ok(CURATED_NPC_INTERACT_ANIMATIONS.some((a) => a.id === 'none'));
+    assert.ok(CURATED_NPC_INTERACT_ANIMATIONS.some((a) => a.id === 'gesture_greet_ronen'));
+
+    const normDefault = normalizeNpcInput({
+        npcId: 'npc_interact_def',
+        name: 'Olivaras',
+        modelId: 'GerboldOllivander',
+        position: { x: 100, y: 200, z: 300 },
+    });
+    assert.equal(normDefault.ok, true);
+    assert.equal(normDefault.value.interaction.interactAnim, 'gesture_greet_ronen');
+
+    const normNone = normalizeNpcInput({
+        npcId: 'npc_interact_none',
+        name: 'Ragnok',
+        modelId: 'Ragnok',
+        position: { x: 100, y: 200, z: 300 },
+        interaction: { interactAnim: 'none' },
+    });
+    assert.equal(normNone.ok, true);
+    assert.equal(normNone.value.interaction.interactAnim, 'none');
+
+    const clipsPlayed = [];
+    const stoppedCalls = [];
+    const svc = createNpcService({
+        config: defaultCfg,
+        database: { listNpcs: async () => [], upsertNpc: async () => {} },
+        spatialIndex: { upsert: () => '0:0', remove: () => {} },
+        worldStreamer: { notifyItemUpdated: () => {}, notifyItemRemoved: () => {} },
+        characterApi: {
+            isAllowed: () => true,
+            canPlayClip: () => true,
+            create: () => ({
+                playClip: (clip, opts) => { clipsPlayed.push({ clip, opts }); return true; },
+                stopClip: () => { stoppedCalls.push(true); return true; },
+                destroy: () => {},
+            }),
+            destroy: () => {},
+        },
+        interactApi: { register: () => 'int_i', unregister: () => {} },
+        listPlayers: () => [],
+    });
+
+    await svc.saveNpc(normDefault.value, 'Tester');
+    assert.equal(svc.triggerDialogueNodeAnimation('npc_interact_def', 'none'), false);
+    assert.equal(svc.triggerDialogueNodeAnimation('npc_interact_def', 'gesture_greet_ronen', { durationMs: 1500, bypassDebounce: true }), true);
+    assert.ok(clipsPlayed.some((c) => c.clip.includes('HandWave_LftHnd') && c.opts?.loop === false));
+    assert.equal(svc.triggerDialogueNodeAnimation('npc_interact_def', 'gesture_greet_ronen'), false, 'Debounce deve impedir spam repetitivo da animação em <900ms');
+
+    svc.destroyAllRuntime();
+    assert.ok(HL_NEUTRAL_TRANSITION_CLIP.includes('HU_CONV_HndsDown_Idle_anm'));
+
+    const studioHtml = fs.readFileSync(path.join(__dirname, '../ui/studio/index.html'), 'utf8');
+    assert.match(studioHtml, /id="sel-npc-interact-anim"/);
+    assert.match(studioHtml, /id="btn-preview-interact-anim"/);
+});

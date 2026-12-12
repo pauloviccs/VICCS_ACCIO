@@ -32,6 +32,7 @@ const {
     formatGringottsCharacterRow,
 } = require('./service');
 const { createBuilderGateStore } = require('./builder-gate');
+const { createBlipsStore, BLIP_ICONS } = require('./blips-store');
 const { registerCommands } = require('./commands');
 
 const RESOURCE_NAME = 'viccs-admin';
@@ -84,6 +85,15 @@ let bookUnregister = null;
 function getOptApi(name) {
     return ViccsCore.ecosystem?.getApi ? ViccsCore.ecosystem.getApi(name) : ViccsCore.safeImport(name);
 }
+
+const blipsStore = createBlipsStore({
+    getMysql: () => getOptApi('hmp-mysql'),
+    getBlipsApi: () => getOptApi('hmp-blips'),
+    eventsRef: Events,
+    listOnlinePlayers,
+    isStaffPlayer: async (player) => Boolean((await getAccess(player))?.allowed),
+    logger,
+});
 
 function parseJsonSafe(raw, fallback = {}) {
     if (raw && typeof raw === 'object') return raw;
@@ -1689,6 +1699,8 @@ async function buildPanelPayload(player, access, options = {}) {
         gringottsCharacters: access.capabilities.includes('admin.gringotts.manage')
             ? ((await listGringottsCharacters(player)).characters || [])
             : [],
+        mapBlips: blipsStore.list(),
+        mapBlipIcons: BLIP_ICONS,
         inspection,
         myBuilderRequest,
         builderRequests,
@@ -2200,6 +2212,52 @@ async function handlePanelAction(player, raw) {
         player.emit('viccs:admin:feedback', JSON.stringify({ ok: true, message: res.message }));
         return;
     }
+
+    if (action === 'blips-list') {
+        player.emit('viccs:admin:blips', JSON.stringify({
+            blips: blipsStore.list(),
+            icons: BLIP_ICONS,
+        }));
+        return;
+    }
+
+    if (action === 'blips-save') {
+        const actorName = player.nickname || Core?.characters?.active?.(player)?.name || `Staff #${player.id}`;
+        const res = await blipsStore.upsert(payload.blip || payload, actorName);
+        if (!res.ok) {
+            player.emit('viccs:admin:feedback', JSON.stringify({ ok: false, message: res.reason }));
+            return;
+        }
+        await recordAudit(player, 'admin.blip.save', player, `Blip '${res.blip.label}' (${res.blip.id}) salvo no mapa ${res.blip.areaId}`);
+        player.emit('viccs:admin:blips', JSON.stringify({ blips: res.blips, icons: BLIP_ICONS }));
+        player.emit('viccs:admin:feedback', JSON.stringify({
+            ok: true,
+            message: `Blip '${res.blip.label}' salvo e sincronizado no Mapa 2D e Radar.`,
+        }));
+        return;
+    }
+
+    if (action === 'blips-delete') {
+        const targetId = String(payload.id || '').trim();
+        const res = await blipsStore.remove(targetId);
+        if (!res.ok) {
+            player.emit('viccs:admin:feedback', JSON.stringify({ ok: false, message: res.reason }));
+            return;
+        }
+        await recordAudit(player, 'admin.blip.delete', player, `Blip '${targetId}' removido do mapa`);
+        player.emit('viccs:admin:blips', JSON.stringify({ blips: res.blips, icons: BLIP_ICONS }));
+        player.emit('viccs:admin:feedback', JSON.stringify({ ok: true, message: 'Blip removido do mapa.' }));
+        return;
+    }
+
+    if (action === 'blips-teleport') {
+        const res = await teleportToCoords(player, player.id, payload);
+        player.emit('viccs:admin:feedback', JSON.stringify({
+            ok: Boolean(res?.ok),
+            message: res?.ok ? 'Teleportado para o blip selecionado.' : (res?.reason || 'Falha ao teleportar.'),
+        }));
+        return;
+    }
 }
 
 async function revalidateStaffSessions() {
@@ -2383,6 +2441,11 @@ Exports.register('revive', {
     player: revivePlayer,
     all: reviveAllPlayers,
 });
+Exports.register('blips', {
+    list: () => blipsStore.list(),
+    upsert: (raw, actor) => blipsStore.upsert(raw, actor),
+    remove: (id) => blipsStore.remove(id),
+});
 Exports.register('status', status);
 
 ViccsCore.registry.register(RESOURCE_NAME, {
@@ -2542,12 +2605,19 @@ Events.on('resourceStop', (name) => {
 });
 
 Events.on('resourceStart', (name) => {
+    if (name === 'hmp-blips') {
+        void blipsStore.syncNativeMarkers();
+        return;
+    }
     if (name && name !== RESOURCE_NAME) return;
     if (config.featureToggles?.enabled === false) {
         logger.warn('viccs-admin desabilitado via featureToggles.enabled = false');
         return;
     }
     void builderGate.init().catch(() => {});
+    void blipsStore.init().catch((err) => {
+        logger.warn(`Erro ao inicializar blipsStore: ${err instanceof Error ? err.message : String(err)}`);
+    });
     registerGodPvpProtection();
     registerBookIntegration();
     void revalidateStaffSessions();

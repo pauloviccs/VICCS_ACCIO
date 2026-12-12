@@ -824,3 +824,92 @@ test('1.17.4.0.0.7e viccs-admin: painel Gringottes lista personagens ativos (nao
     assert.match(panelApp, /ViccsOrnaments\??\.enhanceSelects\?\.\(document\)/);
     assert.match(panelApp, /action:\s*'gringotts-take'/);
 });
+
+test('1.17.4.0.0.7l Admin F4 Blips store validates, persists in DB+JSON, syncs safe hmp-blips icons, and broadcasts updates', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const os = require('node:os');
+    const { createBlipsStore, normalizeMapBlipInput } = require('../server/blips-store');
+
+    const bad = normalizeMapBlipInput({ label: 'A', x: 'abc', y: 0 });
+    assert.equal(bad.ok, false);
+
+    const tmpFile = path.join(os.tmpdir(), `viccs-admin-blips-test-${Date.now()}.json`);
+    const queries = [];
+    const fakeDbRows = [];
+    const fakeMysql = {
+        migrate: async (_ns, migrations) => {
+            for (const m of migrations) {
+                assert.ok(typeof m.name === 'string' && m.name.trim().length > 0 && m.name.length <= 128, 'Migration precisa de name valido <= 128 chars para hmp-mysql');
+                assert.ok(Array.isArray(m.statements) && m.statements.length > 0, 'Migration precisa de statements[] para hmp-mysql (nao up())');
+                for (const sql of m.statements) {
+                    assert.equal(typeof sql, 'string');
+                    queries.push(sql);
+                }
+            }
+        },
+        query: async (sql, params = []) => {
+            queries.push(sql);
+            if (sql.startsWith('SELECT * FROM viccs_map_blips')) return fakeDbRows;
+            return [];
+        },
+    };
+    const upsertedMarkers = [];
+    const removedMarkers = [];
+    const broadcastPayloads = [];
+
+    const store = createBlipsStore({
+        getMysql: () => fakeMysql,
+        getBlipsApi: () => ({
+            markers: {
+                upsert: async (m) => { upsertedMarkers.push(m); },
+                remove: async (id) => { removedMarkers.push(id); },
+            },
+        }),
+        eventsRef: { emit: (ev, payload) => { if (ev === 'viccs:map:customBlipsUpdated') broadcastPayloads.push(payload); } },
+        listOnlinePlayers: () => [],
+        isStaffPlayer: async () => true,
+        dataFilePath: tmpFile,
+        logger: { warn: () => {} },
+    });
+
+    await store.init();
+    assert.ok(queries.some((q) => q.includes('CREATE TABLE IF NOT EXISTS viccs_map_blips')));
+
+    const saved = await store.upsert({
+        id: 'duel_arena',
+        label: 'Arena de Duelos',
+        description: 'Torneio aberto',
+        icon: 'danger',
+        color: '#ef4444',
+        areaId: 'Overland',
+        x: 371000,
+        y: -454000,
+        z: -84000,
+        radiusCm: 3500,
+        audience: 'house:slytherin',
+    }, 'AdminTeste');
+
+    assert.equal(saved.ok, true);
+    assert.equal(store.list().length, 1);
+    assert.ok(fs.existsSync(tmpFile));
+    assert.ok(upsertedMarkers.length >= 1);
+    assert.equal(upsertedMarkers[upsertedMarkers.length - 1].icon, 'UI_T_MiniMap_Waypoint', 'Native hmp-blips icon must always be safe');
+    assert.ok(broadcastPayloads.some((p) => Array.isArray(p?.blips) && p.blips.some((b) => b.id === 'duel_arena' && b.radiusCm === 3500)));
+
+    const del = await store.remove('duel_arena');
+    assert.equal(del.ok, true);
+    assert.equal(store.list().length, 0);
+    assert.ok(removedMarkers.includes('admin_blip_duel_arena'));
+    if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+
+    const panelHtml = fs.readFileSync(path.join(__dirname, '../ui/panel/index.html'), 'utf8');
+    const panelCss = fs.readFileSync(path.join(__dirname, '../ui/panel/styles.css'), 'utf8');
+    const panelApp = fs.readFileSync(path.join(__dirname, '../ui/panel/app.js'), 'utf8');
+    assert.match(panelHtml, /data-tab="blips"/);
+    assert.match(panelHtml, /id="tab-blips"/);
+    assert.equal(panelCss.includes('backdrop-filter'), false);
+    assert.match(panelApp, /action:\s*'blips-save'/);
+    assert.equal(saved.blip.category, 'danger');
+    assert.ok(panelApp.includes('resolveBlipIconImageUrl'));
+});

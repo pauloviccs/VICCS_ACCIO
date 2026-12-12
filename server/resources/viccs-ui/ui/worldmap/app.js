@@ -1,0 +1,1208 @@
+// ═══════════════════════════════════════════════════════════════
+// VICCS Accio — Atlas Cartográfico 2D Medieval (HL Identity)
+// Canvas 2D renderer 4K + medalhões Nano Banana + zoom/pan/rotas
+// Arquivo: ui/worldmap/app.js
+// ═══════════════════════════════════════════════════════════════
+
+(function (global) {
+    'use strict';
+
+    const Proj = global.ViccsWorldMapProjection;
+
+    const $ = (id) => document.getElementById(id);
+    const canvas = $('wm-canvas');
+    const ctx = canvas ? canvas.getContext('2d') : null;
+
+    const VALID_CATEGORIES = new Set([
+        'quest',
+        'shop',
+        'travel',
+        'landmark',
+        'danger',
+        'house',
+        'magic',
+        'potion',
+        'player',
+        'waypoint',
+    ]);
+
+    const ICON_CATEGORY_MAP = {
+        quest: 'quest',
+        star: 'quest',
+        shop: 'shop',
+        bank: 'shop',
+        travel: 'travel',
+        broom: 'travel',
+        danger: 'danger',
+        skull: 'danger',
+        landmark: 'landmark',
+        flag: 'landmark',
+        location: 'landmark',
+        house: 'house',
+        wand: 'magic',
+        scroll: 'magic',
+        magic: 'magic',
+        potion: 'potion',
+    };
+
+    const CATEGORY_LABELS = {
+        quest: 'Missão Ativa',
+        shop: 'Loja Oficial',
+        travel: 'Chama de Flu',
+        landmark: 'Local Oficial',
+        danger: 'Perigo & Masmorra',
+        house: 'Casa & Salão',
+        magic: 'Magia & Segredo',
+        potion: 'Poções & Botânica',
+        player: 'Jogador',
+        waypoint: 'Seu Waypoint',
+    };
+
+    const GLYPH_MAP = {
+        quest: '!',
+        star: '★',
+        shop: '$',
+        wand: '✦',
+        magic: '✦',
+        bank: '⛁',
+        house: '⌂',
+        danger: '☠',
+        skull: '☠',
+        flag: '⚑',
+        scroll: '📜',
+        potion: '⚗',
+        broom: '↣',
+        travel: '✧',
+        landmark: '◆',
+        waypoint: '◎',
+        player: '▲',
+    };
+
+    const BLIP_ICON_FILES = {
+        quest: 'blip_quest.png',
+        shop: 'blip_shop.png',
+        travel: 'blip_travel.png',
+        danger: 'blip_danger.png',
+        landmark: 'blip_landmark.png',
+        house: 'blip_house.png',
+        magic: 'blip_magic.png',
+        potion: 'blip_potion.png',
+    };
+
+    const state = {
+        open: false,
+        mapId: 'overland',
+        floor: 'all',
+        playerAreaId: 'Overland',
+        playerPos: null,
+        playerYaw: 0,
+        playerHouse: 'gryffindor',
+        isStaff: false,
+        search: '',
+        category: 'all',
+        selectedId: null,
+        hoveredId: null,
+        waypoint: null,
+        config: {
+            showNativeMapIcons: false,
+            showLocations: true,
+            showQuests: true,
+            showCustomBlips: true,
+        },
+        sources: {
+            quests: [],
+            custom: [],
+            locations: [],
+            native: [],
+            players: [],
+        },
+        camera: {
+            centerU: 0.5,
+            centerV: 0.5,
+            zoom: 1,
+        },
+        drag: null,
+        renderedPins: [],
+        images: {},
+        blipImages: {},
+        cursorWorld: null,
+    };
+
+    function resolveBlipCategory(entry) {
+        const rawCat = String(entry?.category || '').trim().toLowerCase();
+        if (VALID_CATEGORIES.has(rawCat)) return rawCat;
+        if (rawCat === 'location') return 'landmark';
+        const iconKey = String(entry?.icon || '').trim().toLowerCase();
+        return ICON_CATEGORY_MAP[iconKey] || 'landmark';
+    }
+
+    function resolveBlipIconKey(entry) {
+        const cat = resolveBlipCategory(entry);
+        if (BLIP_ICON_FILES[cat]) return cat;
+        const iconKey = String(entry?.icon || '').trim().toLowerCase();
+        return ICON_CATEGORY_MAP[iconKey] || 'landmark';
+    }
+
+    function resolveBlipImageSrc(entry) {
+        const key = resolveBlipIconKey(entry);
+        const file = BLIP_ICON_FILES[key] || 'blip_landmark.png';
+        return `fw://resources/viccs-ui/ui/assets/maps/blips/${file}`;
+    }
+
+    function applyHouseTheme(house) {
+        const clean = String(house || '').trim().toLowerCase();
+        const valid = ['gryffindor', 'slytherin', 'ravenclaw', 'hufflepuff'].includes(clean)
+            ? clean
+            : 'gryffindor';
+        state.playerHouse = valid;
+        try {
+            if (typeof document?.documentElement?.setAttribute === 'function') {
+                document.documentElement.setAttribute('data-house-theme', valid);
+            }
+            const emblem = $('wm-house-emblem');
+            if (emblem) {
+                emblem.src = global.ViccsOrnaments?.houseEmblemUrl
+                    ? global.ViccsOrnaments.houseEmblemUrl(valid)
+                    : `fw://resources/viccs-ui/ui/assets/houses/${valid}.png`;
+            }
+        } catch (_) { }
+    }
+
+    function initOrnaments() {
+        try {
+            if (!global.ViccsOrnaments) return;
+            global.ViccsOrnaments.injectFrameCorners?.($('wm-shell'));
+            global.ViccsOrnaments.injectFrameCorners?.($('wm-inspector'));
+            const divHost = $('wm-divider-host');
+            if (divHost && typeof divHost.appendChild === 'function' && global.ViccsOrnaments.createDivider) {
+                divHost.innerHTML = '';
+                divHost.appendChild(global.ViccsOrnaments.createDivider());
+            }
+        } catch (_) { }
+    }
+
+    function emitGame(eventName, payload = {}) {
+        const serialized = typeof payload === 'string' ? payload : JSON.stringify(payload);
+        try {
+            if (typeof global.callEvent === 'function') {
+                global.callEvent(eventName, serialized);
+                return;
+            }
+            if (global.hmp && typeof global.hmp.emit === 'function') {
+                global.hmp.emit(eventName, serialized);
+            }
+        } catch (_) { }
+    }
+
+    function onGame(eventName, fn) {
+        try {
+            if (typeof global.addEventListener === 'function') {
+                global.addEventListener(eventName, (ev) => {
+                    const detail = ev && 'detail' in ev ? ev.detail : ev;
+                    fn(detail);
+                });
+            }
+            if (global.hmp && typeof global.hmp.on === 'function') {
+                global.hmp.on(eventName, fn);
+            }
+        } catch (_) { }
+    }
+
+    function parseJson(raw, fallback = null) {
+        if (raw && typeof raw === 'object') return raw;
+        if (typeof raw !== 'string') return fallback;
+        try {
+            return JSON.parse(raw);
+        } catch (_) {
+            return fallback;
+        }
+    }
+
+    function preloadMapImages() {
+        if (typeof Image !== 'function') return;
+        for (const key of ['overland', 'hogwarts', 'hogsmeade', 'diagon_alley', 'tactical_grid']) {
+            const spec = Proj.WORLD_MAPS[key];
+            if (!spec) continue;
+            if (spec.image) {
+                const img = new Image();
+                img.onload = () => { if (state.open) draw(); };
+                img.src = spec.image;
+                state.images[key] = img;
+            }
+            if (spec.floorImages) {
+                for (const [fk, fSrc] of Object.entries(spec.floorImages)) {
+                    if (!fSrc || fk === 'all') continue;
+                    const fImg = new Image();
+                    fImg.onload = () => { if (state.open) draw(); };
+                    fImg.src = fSrc;
+                    state.images[`${key}:${fk}`] = fImg;
+                }
+            }
+        }
+        for (const [cat, file] of Object.entries(BLIP_ICON_FILES)) {
+            const bImg = new Image();
+            bImg.onload = () => { if (state.open) draw(); };
+            bImg.src = `fw://resources/viccs-ui/ui/assets/maps/blips/${file}`;
+            state.blipImages[cat] = bImg;
+        }
+    }
+
+    function getCurrentMapSpec() {
+        return Proj.getMapSpec(state.mapId);
+    }
+
+    function getAnchorForCurrentMap() {
+        if (state.mapId !== 'tactical_grid') return null;
+        if (state.playerPos && Proj.resolveMapId(state.playerAreaId, state.playerPos, { detail: true }) === 'tactical_grid') {
+            return state.playerPos;
+        }
+        return state.sources.locations[0]?.position || { x: 0, y: 0 };
+    }
+
+    function isWithinCurrentMapBounds(pos) {
+        const spec = getCurrentMapSpec();
+        if (!spec || spec.isTacticalGrid || !pos) return true;
+        const uv = Proj.projectWorldToUV(pos.x, pos.y, spec);
+        return uv.u >= -0.02 && uv.u <= 1.02 && uv.v >= -0.02 && uv.v <= 1.02;
+    }
+
+    function matchesCurrentMapView(entry) {
+        if (!entry?.position) return false;
+        const entryMapId = entry.mapId || Proj.resolveMapId(entry.areaId || state.playerAreaId, entry.position, { detail: true });
+        if (state.mapId === 'tactical_grid') {
+            return entryMapId === 'tactical_grid' || (entry.areaId && entry.areaId === state.playerAreaId);
+        }
+        if (state.mapId === 'hogwarts') {
+            const inCastle = entryMapId === 'hogwarts' || Proj.inMapGeofence(entry.position, 'hogwarts');
+            if (!inCastle || !isWithinCurrentMapBounds(entry.position)) return false;
+            if (state.floor && state.floor !== 'all' && entry.floor && entry.sourceType !== 'quest' && entry.category !== 'quest') {
+                return entry.floor === state.floor;
+            }
+            return true;
+        }
+        if (state.mapId === 'hogsmeade') {
+            return (entryMapId === 'hogsmeade' || (Proj.isOverlandFamily(entryMapId) && Proj.inMapGeofence(entry.position, 'hogsmeade')))
+                && isWithinCurrentMapBounds(entry.position);
+        }
+        if (state.mapId === 'overland') {
+            return Proj.isOverlandFamily(entryMapId) && isWithinCurrentMapBounds(entry.position);
+        }
+        return entryMapId === state.mapId && isWithinCurrentMapBounds(entry.position);
+    }
+
+    function collectBlipsForCurrentMap() {
+        const list = [];
+        const cfg = state.config || {};
+        const addItem = (entry, sourceType) => {
+            if (!matchesCurrentMapView(entry)) return;
+            const semanticCat = resolveBlipCategory(entry);
+            list.push({
+                ...entry,
+                sourceType,
+                category: semanticCat,
+                mapId: state.mapId,
+            });
+        };
+
+        if (cfg.showQuests !== false) {
+            for (const q of state.sources.quests) addItem(q, 'quest');
+        }
+        if (state.waypoint) {
+            addItem({
+                id: '__waypoint__',
+                category: 'waypoint',
+                icon: 'waypoint',
+                color: '#d946ef',
+                label: state.waypoint.label || 'Marcador Pessoal',
+                description: 'Rota definida manualmente no mapa.',
+                mapId: state.waypoint.mapId,
+                areaId: state.waypoint.areaId,
+                position: state.waypoint.position,
+                priority: 100,
+            }, 'waypoint');
+        }
+        if (cfg.showCustomBlips !== false) {
+            for (const c of state.sources.custom) addItem(c, 'admin');
+        }
+        if (cfg.showLocations !== false) {
+            for (const l of state.sources.locations) addItem(l, 'location');
+        }
+        if (cfg.showNativeMapIcons === true) {
+            for (const n of state.sources.native) addItem(n, 'native');
+        }
+        for (const p of state.sources.players) addItem(p, 'player');
+
+        list.sort((a, b) => (b.priority || 0) - (a.priority || 0));
+        return list;
+    }
+
+    function matchesFilter(blip, catFilter, searchStr) {
+        if (catFilter && catFilter !== 'all') {
+            if (blip.category !== catFilter) return false;
+        }
+        if (searchStr) {
+            const hay = `${blip.label || ''} ${blip.description || ''} ${blip.areaId || ''} ${CATEGORY_LABELS[blip.category] || ''}`.toLowerCase();
+            if (!hay.includes(searchStr)) return false;
+        }
+        return true;
+    }
+
+    function updateFilterCounts(allForMap) {
+        const counts = {
+            all: allForMap.length,
+            quest: 0,
+            shop: 0,
+            travel: 0,
+            landmark: 0,
+            danger: 0,
+            house: 0,
+            magic: 0,
+            potion: 0,
+            player: 0,
+        };
+        for (const b of allForMap) {
+            if (counts[b.category] !== undefined) counts[b.category]++;
+        }
+        for (const [k, v] of Object.entries(counts)) {
+            const el = $(`wm-cnt-${k}`);
+            if (el) el.textContent = String(v);
+        }
+    }
+
+    function formatDist(pos) {
+        if (!state.playerPos || !pos) return '';
+        const sameSpace = Proj.isSameWorldSpace
+            ? Proj.isSameWorldSpace(state.playerAreaId, state.mapId)
+            : (Proj.resolveMapId(state.playerAreaId) === state.mapId);
+        if (!sameSpace) return '';
+        const info = Proj.computeBearingInfo(state.playerPos, pos, getCurrentMapSpec());
+        if (!info || info.meters === null) return '';
+        return `${info.meters} m · ${info.cardinal}`;
+    }
+
+    function renderLegendAndInspector() {
+        const allForMap = collectBlipsForCurrentMap();
+        updateFilterCounts(allForMap);
+
+        const searchStr = String(state.search || '').trim().toLowerCase();
+        const filtered = allForMap.filter((b) => matchesFilter(b, state.category, searchStr));
+
+        const listEl = $('wm-legend-list');
+        if (listEl) {
+            listEl.innerHTML = '';
+            if (filtered.length === 0) {
+                const empty = document.createElement('div');
+                empty.className = 'wm-legend-empty';
+                empty.textContent = 'Nenhum marcador encontrado nesta região ou filtro.';
+                listEl.appendChild(empty);
+            } else {
+                const frag = document.createDocumentFragment();
+                for (const blip of filtered) {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = `wm-legend-item${state.selectedId === blip.id ? ' selected' : ''}`;
+
+                    const dot = document.createElement('span');
+                    dot.className = 'wm-legend-dot';
+                    if (blip.id === '__waypoint__' || blip.category === 'player') {
+                        dot.style.background = blip.color || '#d946ef';
+                        dot.textContent = GLYPH_MAP[blip.icon] || GLYPH_MAP[blip.category] || '◆';
+                    } else if (typeof document.createElement === 'function') {
+                        const img = document.createElement('img');
+                        img.src = resolveBlipImageSrc(blip);
+                        img.alt = '';
+                        img.onerror = () => {
+                            img.remove();
+                            dot.style.background = blip.color || '#d4af37';
+                            dot.textContent = GLYPH_MAP[blip.icon] || GLYPH_MAP[blip.category] || '◆';
+                        };
+                        dot.appendChild(img);
+                    } else {
+                        dot.style.background = blip.color || '#d4af37';
+                        dot.textContent = GLYPH_MAP[blip.icon] || GLYPH_MAP[blip.category] || '◆';
+                    }
+
+                    const info = document.createElement('div');
+                    info.className = 'wm-legend-info';
+                    const nm = document.createElement('div');
+                    nm.className = 'wm-legend-name';
+                    nm.textContent = blip.label || blip.id;
+                    const sub = document.createElement('div');
+                    sub.className = 'wm-legend-sub';
+                    sub.textContent = CATEGORY_LABELS[blip.category] || 'Marco';
+                    info.append(nm, sub);
+
+                    const dist = document.createElement('span');
+                    dist.className = 'wm-legend-dist';
+                    dist.textContent = formatDist(blip.position);
+
+                    btn.append(dot, info, dist);
+                    btn.addEventListener('click', () => {
+                        state.selectedId = blip.id;
+                        focusOnPosition(blip.position, Math.max(state.camera.zoom, 2.0));
+                        renderLegendAndInspector();
+                        draw();
+                    });
+                    frag.appendChild(btn);
+                }
+                listEl.appendChild(frag);
+            }
+        }
+
+        const wpPill = $('wm-waypoint-pill');
+        const wpText = $('wm-waypoint-text');
+        if (wpPill && wpText) {
+            if (state.waypoint) {
+                const d = formatDist(state.waypoint.position);
+                wpText.textContent = d ? `Rota · ${d}` : (state.waypoint.label || 'Rota ativa');
+                wpPill.classList.remove('hidden');
+            } else {
+                wpPill.classList.add('hidden');
+            }
+        }
+
+        const insp = $('wm-inspector');
+        const selected = allForMap.find((b) => b.id === state.selectedId) || null;
+        if (insp) {
+            if (!selected) {
+                insp.classList.add('hidden');
+            } else {
+                insp.classList.remove('hidden');
+                const inspIcon = $('wm-insp-icon');
+                if (inspIcon) {
+                    if (selected.id === '__waypoint__' || selected.category === 'player') {
+                        inspIcon.classList.add('hidden');
+                    } else {
+                        inspIcon.src = resolveBlipImageSrc(selected);
+                        inspIcon.classList.remove('hidden');
+                    }
+                }
+                if ($('wm-insp-cat')) $('wm-insp-cat').textContent = CATEGORY_LABELS[selected.category] || 'Marco';
+                if ($('wm-insp-title')) $('wm-insp-title').textContent = selected.label || selected.id;
+                if ($('wm-insp-desc')) $('wm-insp-desc').textContent = selected.description || 'Localização oficial no mundo bruxo.';
+                const dist = formatDist(selected.position);
+                const coords = `X: ${Math.round(selected.position.x)} · Y: ${Math.round(selected.position.y)}`;
+                if ($('wm-insp-meta')) $('wm-insp-meta').textContent = dist ? `${dist} · ${coords}` : coords;
+
+                const routeBtn = $('wm-insp-route');
+                if (routeBtn) {
+                    const isSameWp = selected.id === '__waypoint__';
+                    routeBtn.textContent = isSameWp ? 'Remover Rota (Waypoint)' : 'Marcar Rota até Aqui';
+                }
+                const tpBtn = $('wm-insp-teleport');
+                if (tpBtn) {
+                    tpBtn.classList.toggle('hidden', !state.isStaff);
+                }
+            }
+        }
+    }
+
+    function getMapDrawBox() {
+        const spec = getCurrentMapSpec();
+        const aspect = Number(spec?.aspect) || 1;
+        if (!canvas) {
+            return { drawW: 600 * aspect, drawH: 600, size: 600 * aspect, ox: 0, oy: 0, width: 600, height: 600 };
+        }
+        const w = canvas.clientWidth || canvas.width || 800;
+        const h = canvas.clientHeight || canvas.height || 600;
+        const fitH = Math.min((w * 0.94) / aspect, h * 0.94);
+        const drawH = fitH * state.camera.zoom;
+        const drawW = drawH * aspect;
+        const ox = (w / 2) - state.camera.centerU * drawW;
+        const oy = (h / 2) - state.camera.centerV * drawH;
+        return { drawW, drawH, size: drawW, ox, oy, width: w, height: h };
+    }
+
+    function focusOnPosition(pos, nextZoom = null) {
+        if (!pos) return;
+        const uv = Proj.projectWorldToUV(pos.x, pos.y, getCurrentMapSpec(), getAnchorForCurrentMap());
+        state.camera.centerU = uv.clampedU;
+        state.camera.centerV = uv.clampedV;
+        if (Number.isFinite(Number(nextZoom))) {
+            state.camera.zoom = Math.max(0.6, Math.min(6.5, Number(nextZoom)));
+        }
+    }
+
+    function resetCameraView(centerOnPlayer = false) {
+        const sameSpace = state.playerPos && (Proj.isSameWorldSpace
+            ? Proj.isSameWorldSpace(state.playerAreaId, state.mapId)
+            : (Proj.resolveMapId(state.playerAreaId, state.playerPos) === state.mapId));
+        if (centerOnPlayer && sameSpace) {
+            const defZoom = state.mapId === 'overland' ? 1.55 : (state.mapId === 'diagon_alley' ? 1.35 : 1.75);
+            focusOnPosition(state.playerPos, defZoom);
+            return;
+        }
+        state.camera.centerU = 0.5;
+        state.camera.centerV = 0.5;
+        state.camera.zoom = 1.0;
+    }
+
+    function drawMarkerShape(x, y, blip, isSelected, isHovered) {
+        const iconKey = resolveBlipIconKey(blip);
+        const sprite = (blip.id !== '__waypoint__' && blip.category !== 'player') ? state.blipImages[iconKey] : null;
+        const baseRadius = isSelected ? 15 : (isHovered ? 13.5 : (blip.category === 'quest' ? 13 : 11.5));
+        const fill = blip.color || '#d4af37';
+
+        ctx.save();
+        ctx.translate(x, y);
+
+        if (blip.category === 'quest' || blip.id === '__waypoint__') {
+            ctx.beginPath();
+            ctx.arc(0, 0, baseRadius + 5, 0, Math.PI * 2);
+            ctx.strokeStyle = fill;
+            ctx.globalAlpha = 0.4;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+        }
+
+        if (isSelected || isHovered) {
+            ctx.beginPath();
+            ctx.arc(0, 0, baseRadius + 3.5, 0, Math.PI * 2);
+            ctx.strokeStyle = '#fff5d6';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+
+        if (sprite && sprite.complete && sprite.naturalWidth > 0 && typeof ctx.drawImage === 'function') {
+            const drawSz = baseRadius * 2.15;
+            ctx.beginPath();
+            ctx.arc(0, 0, baseRadius * 0.92, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(8, 12, 20, 0.72)';
+            ctx.fill();
+            ctx.drawImage(sprite, -drawSz / 2, -drawSz / 2, drawSz, drawSz);
+            ctx.restore();
+            return baseRadius;
+        }
+
+        const radius = isSelected ? 12 : (isHovered ? 11 : 9.5);
+        if (blip.category === 'quest') {
+            ctx.beginPath();
+            ctx.moveTo(0, -radius - 1);
+            ctx.lineTo(radius + 1, 0);
+            ctx.lineTo(0, radius + 1);
+            ctx.lineTo(-radius - 1, 0);
+            ctx.closePath();
+            ctx.fillStyle = fill;
+            ctx.fill();
+            ctx.lineWidth = 1.8;
+            ctx.strokeStyle = '#090e17';
+            ctx.stroke();
+        } else {
+            ctx.beginPath();
+            ctx.arc(0, 0, radius, 0, Math.PI * 2);
+            ctx.fillStyle = fill;
+            ctx.fill();
+            ctx.lineWidth = 1.8;
+            ctx.strokeStyle = '#090e17';
+            ctx.stroke();
+        }
+
+        const glyph = GLYPH_MAP[blip.icon] || GLYPH_MAP[blip.category] || '◆';
+        ctx.fillStyle = '#090e17';
+        ctx.font = `700 ${Math.round(radius * 1.1)}px Segoe UI, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(glyph, 0, 0.5);
+
+        ctx.restore();
+        return radius;
+    }
+
+    function updateScaleBar(box) {
+        const spec = getCurrentMapSpec();
+        const cmPerPx = (spec.worldWidthCm || 18000) / Math.max(1, box.size);
+        const metersFor80Px = (80 * cmPerPx) / 100;
+        const niceSteps = [10, 25, 50, 100, 200, 350, 500, 1000];
+        let chosen = niceSteps[niceSteps.length - 1];
+        for (const s of niceSteps) {
+            if (s >= metersFor80Px * 0.7) {
+                chosen = s;
+                break;
+            }
+        }
+        const barPx = Math.max(28, Math.min(130, Math.round((chosen * 100) / cmPerPx)));
+        const lineEl = $('wm-scale-line');
+        const lblEl = $('wm-scale-label');
+        if (lineEl) lineEl.style.width = `${barPx}px`;
+        if (lblEl) lblEl.textContent = `${chosen} m`;
+    }
+
+    function draw() {
+        if (!canvas || !ctx || !state.open) return;
+        const dpr = Math.max(1, Math.min(2, global.devicePixelRatio || 1));
+        const cssW = canvas.clientWidth || 800;
+        const cssH = canvas.clientHeight || 600;
+        if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+            canvas.width = Math.round(cssW * dpr);
+            canvas.height = Math.round(cssH * dpr);
+        }
+
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.fillStyle = '#080c15';
+        ctx.fillRect(0, 0, cssW, cssH);
+
+        const box = getMapDrawBox();
+        const spec = getCurrentMapSpec();
+        const anchor = getAnchorForCurrentMap();
+        const imgKey = spec.id === 'hogwarts' && state.floor && state.floor !== 'all'
+            ? `hogwarts:${state.floor}`
+            : spec.id;
+        const img = state.images[imgKey] || state.images[spec.id] || null;
+
+        // Papel cartográfico dentro da moldura dourada do sistema VICCS
+        ctx.save();
+        if (typeof ctx.rect === 'function' && typeof ctx.clip === 'function') {
+            ctx.beginPath();
+            ctx.rect(box.ox, box.oy, box.drawW, box.drawH);
+            ctx.clip();
+        }
+
+        if (img && img.complete && img.naturalWidth > 0) {
+            ctx.drawImage(img, box.ox, box.oy, box.drawW, box.drawH);
+        } else {
+            ctx.fillStyle = '#18140d';
+            ctx.fillRect(box.ox, box.oy, box.drawW, box.drawH);
+        }
+
+        if (spec.isTacticalGrid || !img || !img.complete || img.naturalWidth === 0) {
+            ctx.strokeStyle = 'rgba(201, 176, 122, 0.16)';
+            ctx.lineWidth = 1;
+            const cells = 12;
+            for (let i = 0; i <= cells; i++) {
+                const gx = box.ox + (box.drawW * i) / cells;
+                const gy = box.oy + (box.drawH * i) / cells;
+                ctx.beginPath();
+                ctx.moveTo(gx, box.oy);
+                ctx.lineTo(gx, box.oy + box.drawH);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(box.ox, gy);
+                ctx.lineTo(box.ox + box.drawW, gy);
+                ctx.stroke();
+            }
+        }
+
+        // Grade cartográfica sutil
+        ctx.strokeStyle = 'rgba(34, 24, 12, 0.12)';
+        ctx.lineWidth = 1;
+        for (let i = 1; i < 6; i++) {
+            const gx = box.ox + (box.drawW * i) / 6;
+            const gy = box.oy + (box.drawH * i) / 6;
+            ctx.beginPath();
+            ctx.moveTo(gx, box.oy);
+            ctx.lineTo(gx, box.oy + box.drawH);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(box.ox, gy);
+            ctx.lineTo(box.ox + box.drawW, gy);
+            ctx.stroke();
+        }
+        ctx.restore();
+
+        // Moldura dupla arcana em volta da folha de mapa
+        ctx.strokeStyle = 'rgba(201, 176, 122, 0.56)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(box.ox, box.oy, box.drawW, box.drawH);
+        ctx.strokeStyle = 'rgba(201, 176, 122, 0.18)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(box.ox - 5, box.oy - 5, box.drawW + 10, box.drawH + 10);
+
+        // Nomes caligráficos sutis das regiões de Hogwarts Legacy em Terras Altas (1:1)
+        if (spec.id === 'overland' && Array.isArray(Proj.HIGHLAND_REGION_CENTERS)) {
+            ctx.save();
+            ctx.font = 'italic 600 11.5px Georgia, serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            for (const reg of Proj.HIGHLAND_REGION_CENTERS) {
+                const rUv = Proj.projectWorldToUV(reg.x, reg.y, spec);
+                const rx = box.ox + rUv.u * box.drawW;
+                const ry = box.oy + rUv.v * box.drawH;
+                if (rx < -80 || ry < -20 || rx > cssW + 80 || ry > cssH + 20) continue;
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = 'rgba(225, 206, 166, 0.72)';
+                ctx.strokeText(reg.label.toUpperCase(), rx, ry);
+                ctx.fillStyle = 'rgba(42, 27, 14, 0.88)';
+                ctx.fillText(reg.label.toUpperCase(), rx, ry);
+            }
+            ctx.restore();
+        }
+
+        const searchStr = String(state.search || '').trim().toLowerCase();
+        const visibleBlips = collectBlipsForCurrentMap().filter((b) => matchesFilter(b, state.category, searchStr));
+
+        // 1. Círculos de Raio (Área de Exploração / Evento)
+        for (const blip of visibleBlips) {
+            const radCm = Number(blip.radiusCm) || 0;
+            if (radCm <= 0) continue;
+            const uv = Proj.projectWorldToUV(blip.position.x, blip.position.y, spec, anchor);
+            const sx = box.ox + uv.u * box.drawW;
+            const sy = box.oy + uv.v * box.drawH;
+            const radPx = (radCm / (spec.worldWidthCm || 18000)) * box.drawW;
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(sx, sy, Math.max(8, radPx), 0, Math.PI * 2);
+            ctx.fillStyle = blip.color || '#f5c451';
+            ctx.globalAlpha = 0.16;
+            ctx.fill();
+            ctx.globalAlpha = 0.76;
+            ctx.lineWidth = 1.6;
+            ctx.setLineDash([5, 4]);
+            ctx.strokeStyle = blip.color || '#f5c451';
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        // 2. Linha de Rota para Missão / Waypoint se jogador estiver no mesmo espaço mundial
+        const sameMapPlayer = state.playerPos && (Proj.isSameWorldSpace
+            ? Proj.isSameWorldSpace(state.playerAreaId, state.mapId)
+            : (Proj.resolveMapId(state.playerAreaId, state.playerPos) === state.mapId));
+        if (sameMapPlayer) {
+            const pUv = Proj.projectWorldToUV(state.playerPos.x, state.playerPos.y, spec, anchor);
+            const px = box.ox + pUv.u * box.drawW;
+            const py = box.oy + pUv.v * box.drawH;
+
+            const routeTarget = state.waypoint?.position
+                ? { pos: state.waypoint.position, color: '#e879f9' }
+                : (state.sources.quests[0]?.position ? { pos: state.sources.quests[0].position, color: '#f5c451' } : null);
+
+            if (routeTarget) {
+                const tUv = Proj.projectWorldToUV(routeTarget.pos.x, routeTarget.pos.y, spec, anchor);
+                const tx = box.ox + tUv.u * box.drawW;
+                const ty = box.oy + tUv.v * box.drawH;
+                ctx.save();
+                ctx.setLineDash([7, 5]);
+                ctx.lineWidth = 2.4;
+                ctx.strokeStyle = routeTarget.color;
+                ctx.beginPath();
+                ctx.moveTo(px, py);
+                ctx.lineTo(tx, ty);
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+
+        // 3. Marcadores / Blips HL
+        state.renderedPins = [];
+        for (const blip of visibleBlips) {
+            const uv = Proj.projectWorldToUV(blip.position.x, blip.position.y, spec, anchor);
+            const sx = box.ox + uv.u * box.drawW;
+            const sy = box.oy + uv.v * box.drawH;
+            if (sx < -40 || sy < -40 || sx > cssW + 40 || sy > cssH + 40) continue;
+
+            const isSel = state.selectedId === blip.id;
+            const isHov = state.hoveredId === blip.id;
+            const rad = drawMarkerShape(sx, sy, blip, isSel, isHov);
+            state.renderedPins.push({ blip, x: sx, y: sy, r: rad + 6 });
+
+            if (isSel || isHov || blip.category === 'quest' || blip.sourceType === 'admin' || blip.id === '__waypoint__' || state.camera.zoom >= 1.65) {
+                const txt = String(blip.label || '');
+                if (txt) {
+                    ctx.save();
+                    ctx.font = '600 11px "Cinzel", Georgia, serif';
+                    const tw = Math.min(210, ctx.measureText(txt).width + 14);
+                    const lx = sx - tw / 2;
+                    const ly = sy - rad - 24;
+                    ctx.fillStyle = 'rgba(9, 14, 23, 0.94)';
+                    ctx.strokeStyle = isSel ? '#ead6a6' : 'rgba(201, 176, 122, 0.45)';
+                    ctx.lineWidth = 1;
+                    ctx.fillRect(lx, ly, tw, 18);
+                    ctx.strokeRect(lx, ly, tw, 18);
+                    ctx.fillStyle = '#ece7da';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(txt, sx, ly + 9, 200);
+                    ctx.restore();
+                }
+            }
+        }
+
+        // 4. Jogador Local (Seta Dourada)
+        if (sameMapPlayer) {
+            const pUv = Proj.projectWorldToUV(state.playerPos.x, state.playerPos.y, spec, anchor);
+            const px = box.ox + pUv.u * box.drawW;
+            const py = box.oy + pUv.v * box.drawH;
+            const angDeg = Proj.yawToScreenDeg(state.playerYaw, spec);
+            ctx.save();
+            ctx.translate(px, py);
+            ctx.rotate((angDeg * Math.PI) / 180);
+
+            ctx.beginPath();
+            ctx.arc(0, 0, 15, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(234, 214, 166, 0.25)';
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.moveTo(0, -10);
+            ctx.lineTo(7, 8);
+            ctx.lineTo(0, 4);
+            ctx.lineTo(-7, 8);
+            ctx.closePath();
+            ctx.fillStyle = '#fff5cf';
+            ctx.fill();
+            ctx.lineWidth = 1.8;
+            ctx.strokeStyle = '#090e17';
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        updateScaleBar(box);
+    }
+
+    function syncFloorBar() {
+        const floorBar = $('wm-floor-bar');
+        if (!floorBar) return;
+        const isCastle = state.mapId === 'hogwarts';
+        floorBar.classList.toggle('hidden', !isCastle);
+        if (!isCastle) return;
+        const playerFloor = (state.playerPos && Proj.inMapGeofence(state.playerPos, 'hogwarts') && Proj.resolveHogwartsFloor)
+            ? Proj.resolveHogwartsFloor(state.playerPos.z)
+            : null;
+        floorBar.querySelectorAll('.wm-floor-btn').forEach((btn) => {
+            const f = btn.dataset.floor || 'all';
+            btn.classList.toggle('active', f === state.floor);
+            btn.classList.toggle('is-here', Boolean(playerFloor && f === playerFloor));
+        });
+    }
+
+    function setMapRegion(mapId, centerOnPlayer = false, floorOverride = null) {
+        state.mapId = mapId;
+        if (floorOverride) {
+            state.floor = floorOverride;
+        } else if (mapId === 'hogwarts' && centerOnPlayer && state.playerPos && Proj.inMapGeofence(state.playerPos, 'hogwarts') && Proj.resolveHogwartsFloor) {
+            state.floor = Proj.resolveHogwartsFloor(state.playerPos.z);
+        } else if (mapId !== 'hogwarts') {
+            state.floor = 'all';
+        }
+        const spec = getCurrentMapSpec();
+        if ($('wm-map-title')) $('wm-map-title').textContent = spec.label;
+
+        const buttons = document.querySelectorAll('.wm-region-btn');
+        const currentHere = Proj.resolveMapId(state.playerAreaId, state.playerPos, { detail: true });
+        for (const btn of buttons) {
+            const id = btn.dataset.mapId;
+            btn.classList.toggle('active', id === state.mapId);
+            btn.classList.toggle('is-here', id === currentHere);
+        }
+        const tacBtn = $('wm-tactical-btn');
+        if (tacBtn) tacBtn.classList.toggle('hidden', currentHere !== 'tactical_grid');
+
+        syncFloorBar();
+        state.selectedId = null;
+        resetCameraView(centerOnPlayer);
+        renderLegendAndInspector();
+        draw();
+    }
+
+    function screenToWorld(clientX, clientY) {
+        if (!canvas) return null;
+        const rect = canvas.getBoundingClientRect();
+        const sx = clientX - rect.left;
+        const sy = clientY - rect.top;
+        const box = getMapDrawBox();
+        const u = (sx - box.ox) / Math.max(1, box.drawW);
+        const v = (sy - box.oy) / Math.max(1, box.drawH);
+        return {
+            sx,
+            sy,
+            u,
+            v,
+            world: Proj.unprojectUVToWorld(u, v, getCurrentMapSpec(), getAnchorForCurrentMap()),
+        };
+    }
+
+    function findPinAt(sx, sy) {
+        for (let i = state.renderedPins.length - 1; i >= 0; i--) {
+            const p = state.renderedPins[i];
+            if (Math.hypot(sx - p.x, sy - p.y) <= p.r) {
+                return p.blip;
+            }
+        }
+        return null;
+    }
+
+    function setWaypoint(pos, label = 'Marcador Pessoal') {
+        if (!pos) {
+            state.waypoint = null;
+            emitGame('viccs:ui:worldmap:waypoint:clear', {});
+        } else {
+            const areaId = state.mapId === 'diagon_alley'
+                ? 'Sil_LondonDungeon_DungeonMap'
+                : (Proj.isOverlandFamily(state.mapId) ? 'Overland' : state.playerAreaId);
+            const wp = {
+                mapId: state.mapId,
+                areaId,
+                label,
+                position: { x: Number(pos.x), y: Number(pos.y), z: Number(pos.z) || 0 },
+            };
+            state.waypoint = wp;
+            emitGame('viccs:ui:worldmap:waypoint:set', wp);
+        }
+        renderLegendAndInspector();
+        draw();
+    }
+
+    function bindUiEvents() {
+        $('wm-close-btn')?.addEventListener('click', () => emitGame('viccs:ui:worldmap:close', {}));
+        $('wm-clear-wp-btn')?.addEventListener('click', () => setWaypoint(null));
+        $('wm-insp-close')?.addEventListener('click', () => {
+            state.selectedId = null;
+            renderLegendAndInspector();
+            draw();
+        });
+        $('wm-insp-route')?.addEventListener('click', () => {
+            const all = collectBlipsForCurrentMap();
+            const sel = all.find((b) => b.id === state.selectedId);
+            if (!sel) return;
+            if (sel.id === '__waypoint__') {
+                setWaypoint(null);
+            } else {
+                setWaypoint(sel.position, sel.label || 'Destino');
+            }
+        });
+        $('wm-insp-teleport')?.addEventListener('click', () => {
+            if (!state.isStaff) return;
+            const all = collectBlipsForCurrentMap();
+            const sel = all.find((b) => b.id === state.selectedId);
+            if (!sel?.position) return;
+            emitGame('viccs:ui:worldmap:staffTeleport', {
+                label: sel.label,
+                areaId: sel.areaId,
+                mapId: sel.mapId,
+                position: sel.position,
+            });
+        });
+
+        $('wm-sidebar-toggle')?.addEventListener('click', () => {
+            const sb = $('wm-sidebar');
+            const btn = $('wm-sidebar-toggle');
+            if (!sb) return;
+            const next = !sb.classList.contains('collapsed');
+            sb.classList.toggle('collapsed', next);
+            if (btn) btn.textContent = next ? '›' : '‹';
+            setTimeout(() => draw(), 210);
+        });
+
+        $('wm-search')?.addEventListener('input', (e) => {
+            state.search = String(e.target.value || '');
+            renderLegendAndInspector();
+            draw();
+        });
+
+        document.querySelectorAll('.wm-filter-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                state.category = btn.dataset.cat || 'all';
+                document.querySelectorAll('.wm-filter-btn').forEach((b) => b.classList.toggle('active', b === btn));
+                renderLegendAndInspector();
+                draw();
+            });
+        });
+
+        document.querySelectorAll('.wm-region-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                setMapRegion(btn.dataset.mapId || 'overland', false);
+            });
+        });
+
+        document.querySelectorAll('.wm-floor-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                state.floor = btn.dataset.floor || 'all';
+                syncFloorBar();
+                renderLegendAndInspector();
+                draw();
+            });
+        });
+
+        $('wm-zoom-in')?.addEventListener('click', () => {
+            state.camera.zoom = Math.min(6.5, state.camera.zoom * 1.28);
+            draw();
+        });
+        $('wm-zoom-out')?.addEventListener('click', () => {
+            state.camera.zoom = Math.max(0.6, state.camera.zoom / 1.28);
+            draw();
+        });
+        $('wm-center-me')?.addEventListener('click', () => {
+            const here = Proj.resolveMapId(state.playerAreaId, state.playerPos, { detail: true });
+            if (here !== state.mapId) setMapRegion(here, true);
+            else {
+                resetCameraView(true);
+                draw();
+            }
+        });
+        $('wm-reset-view')?.addEventListener('click', () => {
+            resetCameraView(false);
+            draw();
+        });
+
+        if (canvas) {
+            canvas.addEventListener('mousedown', (e) => {
+                if (e.button === 0) {
+                    state.drag = {
+                        startX: e.clientX,
+                        startY: e.clientY,
+                        startCenterU: state.camera.centerU,
+                        startCenterV: state.camera.centerV,
+                        moved: false,
+                    };
+                    canvas.classList.add('dragging');
+                }
+            });
+
+            global.addEventListener('mousemove', (e) => {
+                if (!state.open) return;
+                if (state.drag) {
+                    const dx = e.clientX - state.drag.startX;
+                    const dy = e.clientY - state.drag.startY;
+                    if (Math.hypot(dx, dy) > 4) state.drag.moved = true;
+                    const box = getMapDrawBox();
+                    state.camera.centerU = Math.max(-0.2, Math.min(1.2, state.drag.startCenterU - dx / Math.max(1, box.drawW)));
+                    state.camera.centerV = Math.max(-0.2, Math.min(1.2, state.drag.startCenterV - dy / Math.max(1, box.drawH)));
+                    draw();
+                    return;
+                }
+                const pt = screenToWorld(e.clientX, e.clientY);
+                if (pt) {
+                    state.cursorWorld = pt.world;
+                    if ($('wm-coords-label')) {
+                        $('wm-coords-label').textContent = `X: ${Math.round(pt.world.x)} · Y: ${Math.round(pt.world.y)}`;
+                    }
+                    const hit = findPinAt(pt.sx, pt.sy);
+                    const nextHover = hit ? hit.id : null;
+                    if (nextHover !== state.hoveredId) {
+                        state.hoveredId = nextHover;
+                        canvas.style.cursor = hit ? 'pointer' : 'grab';
+                        draw();
+                    }
+                }
+            });
+
+            global.addEventListener('mouseup', (e) => {
+                if (e.button === 0 && state.drag) {
+                    const wasMoved = state.drag.moved;
+                    state.drag = null;
+                    canvas.classList.remove('dragging');
+                    if (!wasMoved) {
+                        const pt = screenToWorld(e.clientX, e.clientY);
+                        if (pt) {
+                            const hit = findPinAt(pt.sx, pt.sy);
+                            state.selectedId = hit ? hit.id : null;
+                            renderLegendAndInspector();
+                            draw();
+                        }
+                    }
+                }
+            });
+
+            canvas.addEventListener('contextmenu', (e) => {
+                e.preventDefault();
+                const pt = screenToWorld(e.clientX, e.clientY);
+                if (!pt) return;
+                const hit = findPinAt(pt.sx, pt.sy);
+                if (hit?.id === '__waypoint__') {
+                    setWaypoint(null);
+                } else if (hit?.position) {
+                    state.selectedId = hit.id;
+                    setWaypoint(hit.position, hit.label || 'Destino');
+                } else {
+                    setWaypoint(pt.world, 'Marcador Pessoal');
+                }
+            });
+
+            canvas.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                const factor = e.deltaY < 0 ? 1.16 : (1 / 1.16);
+                const prevZoom = state.camera.zoom;
+                const nextZoom = Math.max(0.6, Math.min(6.5, prevZoom * factor));
+                if (nextZoom === prevZoom) return;
+
+                const ptBefore = screenToWorld(e.clientX, e.clientY);
+                state.camera.zoom = nextZoom;
+                if (ptBefore) {
+                    const rect = canvas.getBoundingClientRect();
+                    const sx = e.clientX - rect.left;
+                    const sy = e.clientY - rect.top;
+                    const boxAfter = getMapDrawBox();
+                    state.camera.centerU = ptBefore.u - (sx - boxAfter.width / 2) / Math.max(1, boxAfter.drawW);
+                    state.camera.centerV = ptBefore.v - (sy - boxAfter.height / 2) / Math.max(1, boxAfter.drawH);
+                }
+                draw();
+            }, { passive: false });
+        }
+
+        global.addEventListener('keydown', (e) => {
+            if (!state.open) return;
+            const activeTag = document.activeElement?.tagName?.toLowerCase();
+            if (e.key === 'Escape') {
+                if (activeTag === 'input') {
+                    document.activeElement.blur();
+                } else {
+                    emitGame('viccs:ui:worldmap:close', {});
+                }
+                return;
+            }
+            if ((e.key === 'm' || e.key === 'M') && activeTag !== 'input') {
+                emitGame('viccs:ui:worldmap:close', {});
+            }
+        });
+
+        global.addEventListener('resize', () => {
+            if (state.open) draw();
+        });
+    }
+
+    onGame('viccs:ui:theme', (raw) => {
+        const d = parseJson(raw, {});
+        if (d.house) applyHouseTheme(d.house);
+    });
+
+    onGame('viccs:ui:worldmap:open', (raw) => {
+        const d = parseJson(raw, {});
+        state.open = true;
+        document.body.classList.remove('wm-hidden');
+
+        if (d.playerHouse) applyHouseTheme(d.playerHouse);
+        if (d.config) state.config = { ...state.config, ...d.config };
+        if (typeof d.isStaff === 'boolean') state.isStaff = d.isStaff;
+        if (d.playerAreaId) state.playerAreaId = String(d.playerAreaId);
+        if (d.playerPos) state.playerPos = d.playerPos;
+        if (Number.isFinite(Number(d.playerYaw))) state.playerYaw = Number(d.playerYaw);
+        if ('waypoint' in d) state.waypoint = d.waypoint || null;
+        if (Array.isArray(d.quests)) state.sources.quests = d.quests;
+        if (Array.isArray(d.custom)) state.sources.custom = d.custom;
+        if (Array.isArray(d.locations)) state.sources.locations = d.locations;
+        if (Array.isArray(d.native)) state.sources.native = d.native;
+        if (Array.isArray(d.players)) state.sources.players = d.players;
+
+        const targetMap = d.mapId || Proj.resolveMapId(state.playerAreaId, state.playerPos, { detail: true });
+        setMapRegion(targetMap, true);
+    });
+
+    onGame('viccs:ui:worldmap:update', (raw) => {
+        const d = parseJson(raw, {});
+        if (d.playerHouse && d.playerHouse !== state.playerHouse) applyHouseTheme(d.playerHouse);
+        if (d.playerAreaId) state.playerAreaId = String(d.playerAreaId);
+        if (d.playerPos) state.playerPos = d.playerPos;
+        if (Number.isFinite(Number(d.playerYaw))) state.playerYaw = Number(d.playerYaw);
+        if ('waypoint' in d) state.waypoint = d.waypoint || null;
+        if (Array.isArray(d.quests)) state.sources.quests = d.quests;
+        if (Array.isArray(d.custom)) state.sources.custom = d.custom;
+        if (Array.isArray(d.locations)) state.sources.locations = d.locations;
+        if (Array.isArray(d.native)) state.sources.native = d.native;
+        if (Array.isArray(d.players)) state.sources.players = d.players;
+        if (state.open) {
+            renderLegendAndInspector();
+            draw();
+        }
+    });
+
+    onGame('viccs:ui:worldmap:close', () => {
+        state.open = false;
+        state.drag = null;
+        document.body.classList.add('wm-hidden');
+    });
+
+    initOrnaments();
+    preloadMapImages();
+    bindUiEvents();
+    emitGame('viccs:ui:worldmap:ready', {});
+}(window));

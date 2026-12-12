@@ -15,7 +15,8 @@ const {
     resolveQuestView,
     parseTermsDecisionPayload,
     applyCentralLocationsToQuestConfig,
-    resolveLowestPricedStarterBroom,
+    buildQuestMapData,
+    buildLocationInteractionsCatalog,
     buildQuestRewardPayload,
     planOllivandersStageMove,
     sanitizeWandSelectionPayload,
@@ -322,40 +323,56 @@ async function buildFullState(player, characterId, options = {}) {
         inventoryPayload: invPayload,
     });
 
-    let activeTarget = null;
-    if (resolved.activeQuest?.id === QUEST_IDS.Q3) {
-        activeTarget = {
-            id: 'gringotts',
-            label: config.locations?.gringottsCounter?.label || 'Gringotts',
-            position: config.locations?.gringottsCounter?.position || null,
-            areaId: config.locations?.gringottsCounter?.areaId || null,
-        };
-    } else if (resolved.activeQuest?.id === QUEST_IDS.Q2) {
-        const missing = (resolved.materialsEvaluation?.steps || []).find((s) => !s.completed);
-        const shop = missing ? (config.diagonShops || []).find((s) => s.id === missing.shopId) : null;
-        if (shop) {
-            activeTarget = {
-                id: shop.id,
-                label: shop.label,
-                position: shop.position,
-                areaId: shop.areaId,
-            };
-        }
-    }
+    const { activeTarget, questMarkers } = buildQuestMapData(resolved, config);
 
     const full = {
         characterId: cid,
         termsVersion: termsRequiredVersion,
         termsAcceptedAt: termsRow?.accepted_at || null,
         activeTarget,
+        questMarkers,
         ...resolved,
     };
     stateCacheByChar.set(cid, full);
     return full;
 }
 
+function syncPlayerQuestBlip(player, fullState) {
+    if (!player || player.connected === false) return;
+    if (config.featureToggles?.registerWorldMarkers === false || !Blips?.markers?.upsert) return;
+    const blipId = `active_quest_player_${player.id}`;
+    const target = fullState?.activeTarget;
+    if (!target?.position || !Number.isFinite(Number(target.position.x)) || !Number.isFinite(Number(target.position.y))) {
+        try { void Blips.markers.remove?.(blipId)?.catch?.(() => {}); } catch (_) {}
+        return;
+    }
+    try {
+        void Blips.markers.upsert({
+            resource: RESOURCE_NAME,
+            id: blipId,
+            kind: 'marker',
+            position: target.position,
+            areaId: target.areaId || 'Sil_LondonDungeon_DungeonMap',
+            virtualWorld: 0,
+            label: `[Missão] ${target.label || fullState?.activeQuest?.title || 'Objetivo'}`,
+            icon: 'UI_T_MiniMap_Waypoint',
+            showOnHud: true,
+            showDistance: true,
+            ttl: 0,
+            audience: [player],
+        }).catch(() => {});
+    } catch (_) {}
+}
+
+function clearPlayerQuestBlip(playerId) {
+    const pid = Number(playerId);
+    if (!pid || !Blips?.markers?.remove) return;
+    try { void Blips.markers.remove(`active_quest_player_${pid}`)?.catch?.(() => {}); } catch (_) {}
+}
+
 function emitQuestStateToClient(player, fullState) {
     if (!player || player.connected === false || !fullState) return;
+    syncPlayerQuestBlip(player, fullState);
     try {
         player.emit('viccs:quests:state', JSON.stringify(fullState));
     } catch (_) {}
@@ -457,7 +474,7 @@ function finalizeHogsmeadeArrival(player) {
     entry.finalized = true;
     clearPendingHogsmeadeArrival(player.id);
 
-    const { isFirstArrival, grantedBroom, starterBroom } = entry;
+    const { isFirstArrival } = entry;
     setTimeout(() => {
         if (!player || player.connected === false) return;
         try {
@@ -470,9 +487,7 @@ function finalizeHogsmeadeArrival(player) {
         } catch (_) {}
         ViccsUi?.notify?.(player, {
             title: 'Estação de Hogsmeade',
-            message: grantedBroom
-                ? `Você chegou a Hogsmeade e recebeu sua primeira vassoura (${starterBroom.label})!`
-                : 'Você chegou a Hogsmeade! Quando quiser seguir ao Salão Principal, use o Livro [ESC].',
+            message: 'Você chegou a Hogsmeade! Quando quiser seguir ao Salão Principal, use o Livro [ESC].',
             tone: 'success',
             duration: 7500,
         });
@@ -487,26 +502,6 @@ function finalizeHogsmeadeArrival(player) {
                 subtitle: 'Você chegou a Hogsmeade e está pronto para sua vida em Hogwarts!',
                 durationMs: 4400,
             });
-        }
-        if (grantedBroom) {
-            setTimeout(() => {
-                if (!player || player.connected === false) return;
-                void emitQuestRewardNotification(player, {
-                    eyebrow: 'Recompensa de Jornada',
-                    title: 'Primeira Vassoura Adquirida!',
-                    subtitle: 'Sua vassoura inicial de voo foi adicionada ao inventário.',
-                    rewards: [
-                        {
-                            item: starterBroom.item,
-                            label: starterBroom.label,
-                            subtitle: `Vassoura de Voo · Valor base ${starterBroom.buyPrice} Galeões`,
-                            icon: starterBroom.icon,
-                            qty: 1,
-                            highlight: true,
-                        },
-                    ],
-                });
-            }, 650);
         }
     }, 450);
     return true;
@@ -539,7 +534,6 @@ async function handlePortkeyUse(player) {
     }
 
     const isFirstArrival = !state.portkeyUsed;
-    const starterBroom = resolveLowestPricedStarterBroom(config);
 
     portkeyTravelPending.add(char.id);
     try { Inventory?.ui?.close?.(player); } catch (_) {}
@@ -560,14 +554,6 @@ async function handlePortkeyUse(player) {
         if (!player || player.connected === false) return;
 
         void (async () => {
-            let grantedBroom = false;
-            if (isFirstArrival && starterBroom?.item && Inventory?.inventory?.add) {
-                const alreadyHasBroom = await Inventory.inventory.has(player, starterBroom.item, 1).catch(() => false);
-                if (!alreadyHasBroom) {
-                    await Inventory.inventory.add(player, starterBroom.item, 1, { identified: true });
-                    grantedBroom = true;
-                }
-            }
             await database.markPortkeyUsed(char.id);
             const refreshed = await buildFullState(player, char.id);
             emitQuestStateToClient(player, refreshed);
@@ -576,8 +562,6 @@ async function handlePortkeyUse(player) {
             const arrivalState = {
                 charId: char.id,
                 isFirstArrival,
-                grantedBroom,
-                starterBroom,
                 finalized: false,
                 fallbackTimer: setTimeout(() => {
                     if (player && player.connected !== false) {
@@ -716,73 +700,7 @@ async function openGringottsCounterForPlayer(player, opts = {}) {
 }
 
 function listLocationInteractions() {
-    const entries = [];
-    const locs = config.locations || {};
-    if (locs.ollivandersStage) {
-        entries.push({
-            id: 'ollivanders_stage',
-            source: 'viccs-locations.interactions.ollivandersStage',
-            category: 'Experiências do Beco Diagonal',
-            label: `${locs.ollivandersStage.label || 'Palco Olivaras'} · Experiência da Varinha`,
-            description: 'Inicia a cerimônia interativa completa de escolha e consagração da varinha (Ollivanders HL).',
-            areaId: locs.ollivandersStage.areaId || 'Sil_LondonDungeon_DungeonMap',
-            suggestedPrompt: 'Iniciar Experiência da Varinha (Olivaras)',
-        });
-    }
-    if (locs.gringottsCounter) {
-        entries.push({
-            id: 'gringotts_counter',
-            source: 'viccs-locations.interactions.gringottsCounter',
-            category: 'Experiências do Beco Diagonal',
-            label: `${locs.gringottsCounter.label || 'Balcão de Gringotts'} · Bolsa & Chave de Portal`,
-            description: 'Abre o atendimento de Gringotts para retirar Bolsa de Estudante, Galeões e Chave de Portal.',
-            areaId: locs.gringottsCounter.areaId || 'Sil_LondonDungeon_DungeonMap',
-            suggestedPrompt: 'Falar com Atendente de Gringotts',
-        });
-    }
-    for (const shop of config.diagonShops || []) {
-        if (!shop?.id) continue;
-        entries.push({
-            id: `shop:${shop.id}`,
-            shopId: shop.id,
-            source: `viccs-locations.diagonShops.${shop.id}`,
-            category: 'Lojas do Beco Diagonal (viccs-locations)',
-            label: `${shop.label || shop.id} (${shop.id})`,
-            description: shop.description || 'Abre a loja oficial configurada em viccs-locations.json.',
-            areaId: shop.areaId || 'Sil_LondonDungeon_DungeonMap',
-            suggestedPrompt: `Visitar ${shop.label || shop.id}`,
-        });
-    }
-    if (locs.hogsmeadeStation) {
-        entries.push({
-            id: 'portkey_hogsmeade',
-            source: 'viccs-locations.spawns.hogsmeadeStation',
-            category: 'Viagem & Onboarding HL',
-            label: `${locs.hogsmeadeStation.label || 'Hogsmeade'} · Chave de Portal`,
-            description: 'Ativa o teleporte de Chave de Portal para a Estação de Hogsmeade (requer Quest 3).',
-            areaId: locs.hogsmeadeStation.areaId || 'Overland',
-            suggestedPrompt: 'Ativar Chave de Portal para Hogsmeade',
-        });
-    }
-    entries.push({
-        id: 'letter_intro',
-        source: 'viccs-quests.letter',
-        category: 'Viagem & Onboarding HL',
-        label: 'Carta de Instruções · Missão 1',
-        description: 'Abre o pergaminho da Carta de Instruções de Hogwarts.',
-        areaId: locs.londonSpawn?.areaId || 'Sil_LondonDungeon_DungeonMap',
-        suggestedPrompt: 'Ler Carta de Instruções',
-    });
-    entries.push({
-        id: 'terms_modal',
-        source: 'viccs-quests.terms',
-        category: 'Viagem & Onboarding HL',
-        label: 'Pergaminho de Termos & Boas-Vindas',
-        description: 'Abre os Termos de Uso & Conduta do servidor.',
-        areaId: locs.londonSpawn?.areaId || 'Sil_LondonDungeon_DungeonMap',
-        suggestedPrompt: 'Ler Termos e Regras',
-    });
-    return entries;
+    return buildLocationInteractionsCatalog(config);
 }
 
 async function triggerLocationInteraction(player, interactionId, opts = {}) {
@@ -832,6 +750,43 @@ async function triggerLocationInteraction(player, interactionId, opts = {}) {
             return { ok: true, shopId };
         }
         return { ok: false, reason: 'hmp-shops indisponível para abrir loja.' };
+    }
+    if (cleanId.startsWith('interaction:')) {
+        const key = cleanId.slice(12).trim();
+        const def = config.centralInteractions?.[key];
+        if (!def) {
+            return { ok: false, reason: `Interação '${key}' não encontrada em viccs-locations.json.` };
+        }
+        if (def.behaviorId && def.behaviorId !== cleanId) {
+            return triggerLocationInteraction(player, def.behaviorId, opts);
+        }
+        if (def.shopId && typeof Shops?.shops?.open === 'function') {
+            await Shops.shops.open(player, String(def.shopId));
+            return { ok: true, interactionKey: key, shopId: String(def.shopId) };
+        }
+        if (def.teleportOnInteract === true && def.position) {
+            travelPlayerToConfiguredLocation(player, def);
+        }
+        ViccsUi?.notify?.(player, {
+            title: def.label || key,
+            message: def.description || `Interação '${def.label || key}' executada.`,
+            tone: 'info',
+        });
+        return { ok: true, interactionKey: key };
+    }
+    if (cleanId.startsWith('spawn:')) {
+        const key = cleanId.slice(6).trim();
+        const def = config.centralSpawns?.[key];
+        if (!def || !def.position) {
+            return { ok: false, reason: `Spawn '${key}' não encontrado em viccs-locations.json.` };
+        }
+        travelPlayerToConfiguredLocation(player, def);
+        ViccsUi?.notify?.(player, {
+            title: def.label || key,
+            message: `Viajando para ${def.label || key}.`,
+            tone: 'info',
+        });
+        return { ok: true, spawnKey: key };
     }
     return { ok: false, reason: `Comportamento '${cleanId}' não encontrado em viccs-locations.` };
 }
@@ -1817,6 +1772,7 @@ Events.on('playerDisconnect', (player) => {
     if (activeOllivandersSessions.has(player.id)) {
         void restoreOllivandersSession(player, { cancelled: true, immediate: true });
     }
+    clearPlayerQuestBlip(player.id);
     clearPendingHogsmeadeArrival(player.id);
     activeGringottsAnchorByPlayer.delete(player.id);
     pendingLondonTermsPlayers.delete(player.id);
@@ -1846,6 +1802,7 @@ Events.on('hmp:character:unloading', (payload) => {
         pendingAutoTermsTimers.delete(pid);
     }
     if (pid) {
+        clearPlayerQuestBlip(pid);
         pendingLondonTermsPlayers.delete(pid);
         clearPendingHogsmeadeArrival(pid);
         activeGringottsAnchorByPlayer.delete(pid);

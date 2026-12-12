@@ -91,10 +91,9 @@ body {
     position: relative;
     width: 100%;
     height: 36px;
-    background: linear-gradient(90deg, rgba(9, 14, 23, 0.15) 0%, rgba(9, 14, 23, 0.88) 18%, rgba(9, 14, 23, 0.88) 82%, rgba(9, 14, 23, 0.15) 100%);
+    background: linear-gradient(90deg, rgba(9, 14, 23, 0.15) 0%, rgba(9, 14, 23, 0.92) 18%, rgba(9, 14, 23, 0.92) 82%, rgba(9, 14, 23, 0.15) 100%);
     border-top: 1px solid var(--house-border);
     border-bottom: 1px solid var(--house-border);
-    backdrop-filter: blur(8px);
     overflow: hidden;
     -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 14%, #000 86%, transparent 100%);
     mask-image: linear-gradient(90deg, transparent 0%, #000 14%, #000 86%, transparent 100%);
@@ -207,10 +206,9 @@ body {
     right: 24px;
     width: 312px;
     padding: 12px 15px;
-    background: linear-gradient(155deg, rgba(12, 17, 28, 0.88) 0%, rgba(19, 16, 28, 0.84) 100%);
+    background: linear-gradient(155deg, rgba(12, 17, 28, 0.94) 0%, rgba(19, 16, 28, 0.92) 100%);
     border: 1px solid var(--house-border);
     border-left: 3px solid var(--house-accent-bright);
-    backdrop-filter: blur(12px);
     animation: questPulseGlow 5s ease-in-out infinite;
 }
 
@@ -411,7 +409,6 @@ body {
     background: rgba(9, 14, 23, 0.86);
     border: 1px solid var(--house-border);
     box-shadow: 0 12px 28px rgba(0, 0, 0, 0.56);
-    backdrop-filter: blur(12px);
 }
 
 .hud-crest-wrap {
@@ -826,9 +823,8 @@ body {
     display: grid;
     gap: 5px;
     padding: 8px 14px;
-    background: rgba(9, 14, 23, 0.84);
+    background: rgba(9, 14, 23, 0.92);
     border: 1px solid var(--hair);
-    backdrop-filter: blur(12px);
     text-align: right;
 }
 

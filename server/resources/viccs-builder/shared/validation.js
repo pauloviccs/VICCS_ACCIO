@@ -498,6 +498,11 @@ function normalizeNpcInput(raw, opts = {}) {
                 primaryAction: NPC_INTERACTION_MODES.some((m) => m.id === raw.interaction?.primaryAction)
                     ? String(raw.interaction.primaryAction)
                     : 'auto',
+                interactAnim: (() => {
+                    const rawAnim = String(raw.interaction?.interactAnim ?? '').trim();
+                    if (rawAnim.toLowerCase() === 'none') return 'none';
+                    return sanitizeAnimPath(rawAnim, 160) || rawAnim || 'gesture_greet_ronen';
+                })(),
                 promptLabel: cleanText(raw.interaction?.promptLabel || `Falar com ${cleanText(raw.name || modelId, 60)}`, 80),
                 radius,
                 promptDistance,
@@ -640,6 +645,7 @@ function normalizeDialogueInput(raw, opts = {}) {
                 end: Boolean(rawOpt.end || !nextNode),
                 openShop: Boolean(rawOpt.openShop),
                 shopId: rawOpt.shopId ? cleanText(rawOpt.shopId, 64) : null,
+                locationBehaviorId: rawOpt.locationBehaviorId ? cleanText(rawOpt.locationBehaviorId, 80) : null,
             });
         }
         if (options.length === 0) {
@@ -654,6 +660,7 @@ function normalizeDialogueInput(raw, opts = {}) {
                 end: true,
                 openShop: false,
                 shopId: null,
+                locationBehaviorId: null,
             });
         }
 
@@ -839,7 +846,7 @@ function normalizeShopInput(raw, opts = {}) {
             tradeVfx: raw.tradeVfx === undefined
                 ? (opts.config?.shop?.defaultTradeVfx || '/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE')
                 : (raw.tradeVfx ? sanitizeVfxPath(raw.tradeVfx) : null),
-            thanksAnim: sanitizeAnimPath(raw.thanksAnim || 'gesture_greet_wave', 160) || 'gesture_greet_wave',
+            thanksAnim: sanitizeAnimPath(raw.thanksAnim || 'gesture_cheer', 160) || 'gesture_cheer',
             requiredHouse: HOUSES.includes(houseRaw) ? houseRaw : null,
             requiredGroup: cleanText(raw.requiredGroup || '', 48) || null,
             offers,

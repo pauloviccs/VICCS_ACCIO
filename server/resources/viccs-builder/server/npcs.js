@@ -15,6 +15,7 @@ const {
     ARCHETYPE_NPC_CATALOG,
     BEAST_CATALOG,
     CURATED_NPC_ANIMATIONS,
+    HL_NEUTRAL_TRANSITION_CLIP,
     buildSmoothTransitionChain,
 } = require('../shared/constants');
 const { normalizeNpcInput, normalizePosition, finiteNumber, sanitizeAnimPath } = require('../shared/validation');
@@ -110,11 +111,17 @@ function createNpcService({
     }
 
     function clearSpawnAnimTimers(rt) {
-        if (!rt || !Array.isArray(rt.spawnAnimTimers)) return;
-        for (const t of rt.spawnAnimTimers) {
-            clearTimeout(t);
+        if (!rt) return;
+        if (rt.interactRestoreTimer) {
+            clearTimeout(rt.interactRestoreTimer);
+            rt.interactRestoreTimer = null;
         }
-        rt.spawnAnimTimers.length = 0;
+        if (Array.isArray(rt.spawnAnimTimers)) {
+            for (const t of rt.spawnAnimTimers) {
+                clearTimeout(t);
+            }
+            rt.spawnAnimTimers.length = 0;
+        }
     }
 
     function destroyRuntimeNpc(npcId) {
@@ -292,6 +299,9 @@ function createNpcService({
             pendingTarget: null,
             nextAnimAt: Date.now() + 4000,
             holdAnimUntil: 0,
+            lastInteractAnimAt: 0,
+            lastInteractClip: null,
+            interactRestoreTimer: null,
             spawnAnimTimers: [],
             appliedYaw: Number(npc.yaw || 0),
             appliedScale: Number(npc.scale || 1),
@@ -894,19 +904,28 @@ function createNpcService({
         }
         const clipPath = resolveClipPath(clipOrId, npc);
         if (!clipPath) return { ok: false, error: 'Clipe de animação não encontrado no catálogo.' };
+        if (!loop) {
+            const okOnce = triggerDialogueNodeAnimation(cleanId, clipPath, {
+                bypassDebounce: true,
+                durationMs: 3000,
+                smoothTransitions: true,
+            });
+            return okOnce ? { ok: true, clip: clipPath } : { ok: false, error: 'Clipe não aceito pelo personagem no momento.' };
+        }
         const now = Date.now();
-        rt.holdAnimUntil = now + (loop ? 12000 : 4500);
+        rt.holdAnimUntil = now + 12000;
         const ok = enqueueClipWithTransition(rt, npc, clipPath, {
-            loop: Boolean(loop),
-            durationMs: loop ? 12000 : 4500,
+            loop: true,
+            durationMs: 12000,
             gapMs: 0,
             smoothTransitions: npc?.animations?.smoothTransitions !== false,
         });
         return ok ? { ok: true, clip: clipPath } : { ok: false, error: 'Clipe não aceito pelo personagem no momento.' };
     }
 
-    function triggerDialogueNodeAnimation(npcId, animIdOrPath) {
-        if (!animIdOrPath) return false;
+    function triggerDialogueNodeAnimation(npcId, animIdOrPath, opts = {}) {
+        const rawAnim = String(animIdOrPath || '').trim();
+        if (!rawAnim || rawAnim.toLowerCase() === 'none') return false;
         const cleanId = String(npcId || '').trim();
         const npc = npcs.get(cleanId);
         const rt = runtimeHandles.get(cleanId);
@@ -914,32 +933,58 @@ function createNpcService({
         if (typeof characterApi?.canPlayClip === 'function' && npc.modelId && characterApi.canPlayClip(npc.modelId) === false) {
             return false;
         }
-        const clip = resolveClipPath(animIdOrPath, npc);
+        const clip = resolveClipPath(rawAnim, npc);
         if (!clip) return false;
         const now = Date.now();
-        rt.holdAnimUntil = now + 4200;
+        if (!opts.bypassDebounce && rt.lastInteractClip === clip && (now - Number(rt.lastInteractAnimAt || 0)) < 900) {
+            return false;
+        }
+        rt.lastInteractAnimAt = now;
+        rt.lastInteractClip = clip;
+        if (rt.interactRestoreTimer) {
+            clearTimeout(rt.interactRestoreTimer);
+            rt.interactRestoreTimer = null;
+        }
+
+        const durationMs = Math.max(1500, Math.min(4200, Number(opts.durationMs) || 2600));
+        rt.holdAnimUntil = now + durationMs;
         const ok = enqueueClipWithTransition(rt, npc, clip, {
             loop: false,
-            durationMs: 4200,
+            durationMs,
             gapMs: 0,
-            smoothTransitions: false,
+            smoothTransitions: opts.smoothTransitions === true && npc?.animations?.smoothTransitions !== false,
         });
         if (!ok) return false;
 
         const firstIdle = npc.animations?.items?.[0];
-        const idleClip = firstIdle ? resolveClipPath(firstIdle.clip || firstIdle.id, npc) : null;
-        if (idleClip && idleClip !== clip && firstIdle.loop !== false) {
+        const firstIdleClip = firstIdle ? resolveClipPath(firstIdle.clip || firstIdle.id, npc) : null;
+        const restoreAsLoopIdle = Boolean(firstIdleClip && firstIdle?.loop !== false);
+        const restoreClip = restoreAsLoopIdle ? firstIdleClip : HL_NEUTRAL_TRANSITION_CLIP;
+
+        if (!restoreAsLoopIdle || restoreClip.toLowerCase() !== clip.toLowerCase()) {
             const restoreTimer = setTimeout(() => {
                 const currentRt = runtimeHandles.get(cleanId);
                 if (!currentRt || currentRt.handle !== rt.handle) return;
+                if (currentRt.interactRestoreTimer === restoreTimer) {
+                    currentRt.interactRestoreTimer = null;
+                }
                 if (Date.now() < Number(currentRt.holdAnimUntil || 0) - 200) return;
-                enqueueClipWithTransition(currentRt, npc, idleClip, {
+                if (!restoreAsLoopIdle && typeof currentRt.handle?.stopClip === 'function') {
+                    try {
+                        currentRt.handle.stopClip();
+                        currentRt.activeClip = null;
+                        currentRt.holdAnimUntil = 0;
+                        return;
+                    } catch (_) { }
+                }
+                enqueueClipWithTransition(currentRt, npc, restoreClip, {
                     loop: true,
-                    durationMs: Number(firstIdle.durationMs || 4000),
-                    gapMs: Number(firstIdle.gapMs || 0),
+                    durationMs: Number(firstIdle?.durationMs || 4000),
+                    gapMs: Number(firstIdle?.gapMs || 0),
                     smoothTransitions: npc?.animations?.smoothTransitions !== false,
                 });
-            }, 4300);
+            }, durationMs + 120);
+            rt.interactRestoreTimer = restoreTimer;
             rt.spawnAnimTimers.push(restoreTimer);
         }
         return true;

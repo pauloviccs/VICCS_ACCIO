@@ -641,6 +641,12 @@ Events.on('viccs:admin:gringottsDetail', (raw) => {
     }
 });
 
+Events.on('viccs:admin:blips', (raw) => {
+    if (panelOpen && panelView >= 0 && panelReady) {
+        Web.emit(panelView, 'viccs:admin:blips', parseJsonSafe(raw, {}));
+    }
+});
+
 Events.on('viccs:admin:playerSpells', (raw) => {
     if (panelOpen && panelView >= 0 && panelReady) {
         Web.emit(panelView, 'viccs:admin:playerSpells', parseJsonSafe(raw, {}));

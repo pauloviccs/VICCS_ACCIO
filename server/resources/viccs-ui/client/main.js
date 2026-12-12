@@ -13,6 +13,7 @@ const EYE_URL = 'fw://resources/viccs-ui/ui/eye/index.html';
 const BOOK_URL = 'fw://resources/viccs-ui/ui/book/index.html';
 const HUD_URL = 'fw://resources/viccs-ui/ui/hud/index.html';
 const LOGOUT_URL = 'fw://resources/viccs-ui/ui/logout/index.html';
+const WORLDMAP_URL = 'fw://resources/viccs-ui/ui/worldmap/index.html';
 
 let parchmentView = -1;
 let parchmentReady = false;
@@ -91,6 +92,7 @@ let lastNativeMenuToggleAt = 0;
 let escapeSwallowedByUs = false;
 let inventoryKeySwallowedByUs = false;
 let spellKeySwallowedByUs = false;
+let mapKeySwallowedByUs = false;
 let nativeMenuPagesSuppressed = false;
 let nativeMapWasOpen = false;
 
@@ -102,7 +104,18 @@ function setSpellScreenKeySwallowed(swallow) {
         spellKeySwallowedByUs = next;
     }
 }
+
+function setMapScreenKeySwallowed(swallow) {
+    const next = Boolean(swallow);
+    if (next === mapKeySwallowedByUs) return;
+    if (typeof Game !== 'undefined' && typeof Game.setKeySwallowed === 'function') {
+        Game.setKeySwallowed('m', next);
+        mapKeySwallowedByUs = next;
+    }
+}
+
 const DISABLED_NATIVE_MENU_PAGES = Object.freeze([
+    'map',
     'inventory',
     'gear',
     'talents',
@@ -187,6 +200,44 @@ let mapClosingTransitionSeen = false;
 let hudHideFadeTimer = null;
 const activeExternalOverlays = new Set();
 let externalOverlayGraceUntil = 0;
+let worldMapView = -1;
+let worldMapReady = false;
+let worldMapOpen = false;
+let worldMapLease = null;
+let pendingWorldMapOpen = false;
+let worldMapPollTimer = null;
+let worldMapCloseGraceUntil = 0;
+let worldMapConfig = {
+    enabled: true,
+    key: 'm',
+    showNativeMapIcons: false,
+    showLocations: true,
+    showQuests: true,
+    showCustomBlips: true,
+};
+
+function isCustomWorldMapActive() {
+    return worldMapConfig.enabled !== false && !nativeSettingsBypass;
+}
+
+function resolveEffectiveAreaId(minimapState = null, location = null) {
+    const locArea = String(location?.areaId || '').trim();
+    if (locArea) return locArea;
+    const mmArea = String(minimapState?.areaId || '').trim();
+    if (mmArea) return mmArea;
+    const mmMap = String(minimapState?.map || '').trim();
+    if (mmMap) return mmMap;
+    return 'Overland';
+}
+let worldMapState = {
+    isStaff: false,
+    locations: [],
+    custom: [],
+    players: [],
+    waypoint: null,
+};
+const activeToggleSpells = new Set();
+
 let hudConfig = {
     enabled: true,
     hideNativeHudGroups: true,
@@ -195,6 +246,8 @@ let hudConfig = {
     minimapPollMs: 1800,
     minimapSpellSuppressMs: 2800,
     useNativeMinimap: false,
+    useMapCapture: false,
+    radarSpanCm: 9500,
     minimapStyle: 'illustrated',
     minimapCaptureSpanCm: 5500,
     minimapCaptureHeightCm: 1600,
@@ -599,12 +652,13 @@ function claimAvatarPreview(owner, viewId, opts = {}) {
             },
             light: {
                 rig: 'studio',
-                scale: 0.9,
+                scale: 0.95,
             },
             world: {
-                scale: 0.22,
-                depth: 20,
-                margin: 10,
+                scale: 1.0,
+                depth: 120,
+                margin: 16,
+                isolate: true,
             },
         }) || 0;
         if (avatarPreviewId > 0) {
@@ -716,6 +770,9 @@ function ensureHudView() {
     });
     Web.on(hudView, 'hud:editor:close', () => {
         closeHudEditor();
+    });
+    Web.on(hudView, 'worldmap:toggle', () => {
+        toggleWorldMapOverlay();
     });
     return true;
 }
@@ -1331,6 +1388,9 @@ function readLocalCameraYaw() {
 }
 
 function readLatestMapImage() {
+    if (hudConfig.useMapCapture !== true || activeToggleSpells.size > 0 || hudSpells?.activeSpell) {
+        return null;
+    }
     if (typeof MapCapture?.lastImage !== 'function') return null;
     try {
         const uri = MapCapture.lastImage({ maxBytes: 2097152 });
@@ -1440,6 +1500,7 @@ function pushHudUpdate() {
         if (typeof LocalPlayer?.wand?.isEquipped === 'function') {
             wandEquipped = Boolean(LocalPlayer.wand.isEquipped());
         }
+        const location = typeof LocalPlayer?.location === 'function' ? LocalPlayer.location() : null;
         if (typeof Minimap?.state === 'function') {
             minimapState = Minimap.state();
         }
@@ -1454,9 +1515,10 @@ function pushHudUpdate() {
             ? Math.hypot(playerPos.x - lastCapturedPos.x, playerPos.y - lastCapturedPos.y)
             : Infinity;
         const intervalDue = (now - lastMinimapPollAt) >= (Number(hudConfig.minimapPollMs) || 1800);
-        const spellSuppressed = now < suppressMinimapCaptureUntil;
+        const spellSuppressed = now < suppressMinimapCaptureUntil || activeToggleSpells.size > 0 || Boolean(hudSpells?.activeSpell);
 
-        if (!hudConfig.useNativeMinimap && !spellSuppressed && !spawnTeleportActive && !mapCaptureInFlight && (intervalDue || movedDist >= 450) && typeof MapCapture?.capture === 'function') {
+        // Padrão 2D Medieval Radar não dispara MapCapture contínuo (evita flashes/stutter em Lumos e parado)
+        if (hudConfig.useMapCapture === true && !hudConfig.useNativeMinimap && !spellSuppressed && !spawnTeleportActive && !mapCaptureInFlight && movedDist >= 450 && typeof MapCapture?.capture === 'function') {
             lastMinimapPollAt = now;
             if (playerPos) lastCapturedPos = { ...playerPos };
             const heightOffset = Number(hudConfig.minimapCaptureHeightCm) || 1600;
@@ -1503,12 +1565,16 @@ function pushHudUpdate() {
         maxHealth,
         wandEquipped,
         playerPos,
+        playerAreaId: resolveEffectiveAreaId(minimapState, typeof LocalPlayer?.location === 'function' ? LocalPlayer.location() : null),
         cameraYaw,
-        minimapImage: hudMinimapImage,
+        minimapImage: hudConfig.useMapCapture === true ? hudMinimapImage : null,
         useNativeMinimap: Boolean(hudConfig.useNativeMinimap),
         minimapStyle: String(hudConfig.minimapStyle || 'illustrated').toLowerCase(),
         minimapSpanCm: Number(hudConfig.minimapCaptureSpanCm) || 5500,
+        radarSpanCm: Number(hudConfig.radarSpanCm) || 9500,
         minimapState,
+        radarBlips: collectRadarBlips(),
+        waypoint: worldMapState.waypoint,
         needs: hudNeeds,
         spells: sanitizeHudSpells(hudSpells),
         quests: hudQuests,
@@ -1744,6 +1810,7 @@ function publishLocalTheme(house) {
     if (eyeView >= 0 && eyeReady) Web.emit(eyeView, 'viccs:ui:theme', { house: currentHouseTheme });
     if (bookView >= 0 && bookReady) Web.emit(bookView, 'viccs:ui:theme', { house: currentHouseTheme });
     if (hudView >= 0 && hudReady) Web.emit(hudView, 'viccs:ui:theme', { house: currentHouseTheme });
+    if (worldMapView >= 0 && worldMapReady) Web.emit(worldMapView, 'viccs:ui:theme', { house: currentHouseTheme });
 }
 
 function isInactiveMenuName(name) {
@@ -2035,6 +2102,9 @@ function closeNativeWorldMap() {
 }
 
 function tryOpenNativeWorldMap() {
+    if (isCustomWorldMapActive()) {
+        return;
+    }
     if (nativeMapRetryTimer) {
         clearTimeout(nativeMapRetryTimer);
         nativeMapRetryTimer = null;
@@ -2131,20 +2201,27 @@ function setNativePauseSuppressed(suppressed) {
                 // Mantém o Field Guide acessível para que a tecla M abra o mapa nativo,
                 // mas desabilita as páginas substituídas pelo servidor e intercepta ESC fora do mapa.
                 if (suppressed) {
-                    ensureNativeMapUnlocked();
+                    const customMapActive = isCustomWorldMapActive();
+                    if (!customMapActive) {
+                        ensureNativeMapUnlocked();
+                    }
                     for (const page of DISABLED_NATIVE_MENU_PAGES) {
                         Game.setMenuPageEnabled(page, false);
                     }
+                    if (customMapActive && typeof Game._menuTabToggle === 'function') {
+                        try { Game._menuTabToggle('map', false); } catch (_) { }
+                    }
                     nativeMenuPagesSuppressed = true;
-                    setEscapeSwallowed(!isNativeMapOpen());
+                    setEscapeSwallowed(customMapActive ? true : !isNativeMapOpen());
                     setInventoryKeySwallowed(true);
                     setSpellScreenKeySwallowed(true);
+                    setMapScreenKeySwallowed(true);
                 } else {
                     setEscapeSwallowed(false);
                     setInventoryKeySwallowed(false);
                     setSpellScreenKeySwallowed(false);
+                    setMapScreenKeySwallowed(false);
                     if (nativeMenuPagesSuppressed) {
-                        Game.setMenuPageEnabled('map', true);
                         for (const page of DISABLED_NATIVE_MENU_PAGES) {
                             Game.setMenuPageEnabled(page, true);
                         }
@@ -2179,6 +2256,7 @@ function closeAllCustomOverlaysForNativeMenu() {
     closeEyeOverlay();
     closeParchment();
     closeBookOverlay(true);
+    closeWorldMapOverlay();
     try {
         Events.emit('viccs:ui:nativeMenu:closeCustom', JSON.stringify({ reason: 'f10', active: true }));
     } catch (_) { }
@@ -2250,6 +2328,7 @@ function ensureParchmentView() {
 
 function openParchment(data) {
     closeEyeOverlay();
+    closeWorldMapOverlay();
     closeBookOverlay(true);
     if (!ensureParchmentView() || !parchmentReady) {
         pendingParchment = data;
@@ -3253,6 +3332,264 @@ function confirmCurrentEyeTarget() {
     }
 }
 
+// ── Mapa Cartográfico 2D Medieval (M) ──────────────────────────
+function mapNativeIconStyle(category) {
+    const low = String(category || '').toLowerCase();
+    if (low.includes('floo') || low.includes('travel') || low.includes('fast')) {
+        return { icon: 'travel', color: '#60a5fa' };
+    }
+    if (low.includes('shop') || low.includes('vendor') || low.includes('merch')) {
+        return { icon: 'shop', color: '#5eead4' };
+    }
+    if (low.includes('quest') || low.includes('side')) {
+        return { icon: 'star', color: '#facc15' };
+    }
+    if (low.includes('enemy') || low.includes('camp') || low.includes('bandit') || low.includes('danger')) {
+        return { icon: 'danger', color: '#f87171' };
+    }
+    if (low.includes('trial') || low.includes('merlin') || low.includes('vault') || low.includes('ancient')) {
+        return { icon: 'wand', color: '#c084fc' };
+    }
+    return { icon: 'landmark', color: '#d4af37' };
+}
+
+function collectNativeMapIcons(areaId = 'Overland') {
+    if (worldMapConfig.showNativeMapIcons !== true) return [];
+    if (typeof MapIcons === 'undefined' || typeof MapIcons.list !== 'function') return [];
+    let rawList = [];
+    try {
+        rawList = MapIcons.list();
+    } catch (_) {
+        return [];
+    }
+    if (!Array.isArray(rawList)) return [];
+
+    const out = [];
+    const seen = new Set();
+    for (let i = 0; i < rawList.length; i++) {
+        const entry = rawList[i];
+        if (!entry || entry.hidden === true) continue;
+        const pos = entry.position;
+        if (!pos) continue;
+        const px = Number(pos.x);
+        const py = Number(pos.y);
+        if (!Number.isFinite(px) || !Number.isFinite(py)) continue;
+        if (Math.abs(px) < 1 && Math.abs(py) < 1) continue;
+        const title = String(entry.label || entry.title || entry.category || '').trim();
+        if (!title) continue;
+        const dedupeKey = `${Math.round(px / 180)}_${Math.round(py / 180)}_${title.toLowerCase()}`;
+        if (seen.has(dedupeKey)) continue;
+        seen.add(dedupeKey);
+
+        const style = mapNativeIconStyle(entry.category);
+        out.push({
+            id: `native:${String(entry.id || i)}`,
+            category: 'native',
+            icon: style.icon,
+            color: style.color,
+            label: title,
+            description: String(entry.category || 'Localização oficial de Hogwarts Legacy'),
+            areaId: String(entry.areaId || areaId || 'Overland'),
+            position: {
+                x: Math.round(px * 100) / 100,
+                y: Math.round(py * 100) / 100,
+                z: Number.isFinite(Number(pos.z)) ? Math.round(Number(pos.z) * 100) / 100 : 0,
+            },
+            priority: 15,
+        });
+    }
+    return out;
+}
+
+function collectRadarBlips() {
+    const list = [];
+    for (const c of worldMapState.custom || []) {
+        if (c?.position) list.push(c);
+    }
+    for (const l of worldMapState.locations || []) {
+        if (l?.position && l.category !== 'location') list.push(l);
+        else if (l?.position && String(l.id || '').startsWith('loc:interact:')) list.push(l);
+    }
+    return list;
+}
+
+function buildWorldMapQuestBlips() {
+    if (worldMapConfig.showQuests === false || !hudQuests) return [];
+    const list = [];
+    const markers = Array.isArray(hudQuests.questMarkers) ? hudQuests.questMarkers : [];
+    for (const m of markers) {
+        if (!m?.position) continue;
+        list.push({
+            id: `quest:${String(m.id || list.length)}`,
+            category: 'quest',
+            icon: 'quest',
+            color: m.primary ? '#f5c451' : '#eab308',
+            label: String(m.label || hudQuests.activeQuest?.title || 'Missão Ativa'),
+            description: String(m.subtitle || hudQuests.activeQuest?.objective || ''),
+            areaId: String(m.areaId || 'Overland'),
+            position: m.position,
+            priority: m.primary ? 95 : 80,
+        });
+    }
+    if (list.length === 0 && hudQuests.activeTarget?.position) {
+        list.push({
+            id: `quest:${String(hudQuests.activeTarget.id || 'active')}`,
+            category: 'quest',
+            icon: 'quest',
+            color: '#f5c451',
+            label: String(hudQuests.activeTarget.label || hudQuests.activeQuest?.title || 'Missão Ativa'),
+            description: String(hudQuests.activeQuest?.objective || ''),
+            areaId: String(hudQuests.activeTarget.areaId || 'Overland'),
+            position: hudQuests.activeTarget.position,
+            priority: 95,
+        });
+    }
+    return list;
+}
+
+function buildWorldMapSnapshot() {
+    let playerPos = null;
+    try {
+        playerPos = typeof LocalPlayer?.getPosition === 'function' ? LocalPlayer.getPosition() : null;
+    } catch (_) { }
+    let playerAreaId = 'Overland';
+    let minimapState = null;
+    try {
+        const ms = typeof Minimap?.state === 'function' ? Minimap.state() : null;
+        minimapState = ms || null;
+        const loc = typeof LocalPlayer?.location === 'function' ? LocalPlayer.location() : null;
+        playerAreaId = resolveEffectiveAreaId(minimapState, loc);
+    } catch (_) { }
+    const playerYaw = readLocalCameraYaw();
+    return {
+        config: worldMapConfig,
+        isStaff: Boolean(worldMapState.isStaff),
+        playerHouse: currentHouseTheme || 'gryffindor',
+        playerAreaId,
+        playerPos,
+        playerYaw,
+        minimapState,
+        quests: buildWorldMapQuestBlips(),
+        custom: worldMapState.custom || [],
+        locations: worldMapState.locations || [],
+        native: collectNativeMapIcons(playerAreaId),
+        players: worldMapState.players || [],
+        waypoint: worldMapState.waypoint || null,
+    };
+}
+
+function stopWorldMapPoll() {
+    if (worldMapPollTimer) {
+        clearInterval(worldMapPollTimer);
+        worldMapPollTimer = null;
+    }
+}
+
+function ensureWorldMapView() {
+    if (worldMapView >= 0) return true;
+    worldMapView = Web.createView(WORLDMAP_URL, { visible: false, focus: false, zIndex: 218 });
+    if (worldMapView < 0) return false;
+
+    Web.on(worldMapView, 'viccs:ui:worldmap:ready', () => {
+        worldMapReady = true;
+        if (pendingWorldMapOpen) {
+            pendingWorldMapOpen = false;
+            openWorldMapOverlay();
+        }
+    });
+    Web.on(worldMapView, 'viccs:ui:worldmap:close', () => {
+        closeWorldMapOverlay();
+    });
+    Web.on(worldMapView, 'viccs:ui:worldmap:waypoint:set', (raw) => {
+        const payload = typeof raw === 'string' ? raw : JSON.stringify(raw || {});
+        const parsed = parseJsonSafe(payload, null);
+        if (parsed?.position) {
+            worldMapState.waypoint = parsed;
+            pushHudUpdate();
+        }
+        Events.emitServer('viccs:ui:worldmap:waypoint:set', payload);
+    });
+    Web.on(worldMapView, 'viccs:ui:worldmap:waypoint:clear', () => {
+        worldMapState.waypoint = null;
+        pushHudUpdate();
+        Events.emitServer('viccs:ui:worldmap:waypoint:clear', '{}');
+    });
+    Web.on(worldMapView, 'viccs:ui:worldmap:staffTeleport', (raw) => {
+        const payload = typeof raw === 'string' ? raw : JSON.stringify(raw || {});
+        closeWorldMapOverlay();
+        Events.emitServer('viccs:ui:worldmap:staffTeleport', payload);
+    });
+
+    return true;
+}
+
+function openWorldMapOverlay() {
+    if (worldMapConfig.enabled === false || nativeSettingsBypass) return;
+    if (readNativeMapProbe().directOpen || nativeMapSessionActive) {
+        closeNativeWorldMap();
+    }
+    setNativePauseSuppressed(true);
+    setMapScreenKeySwallowed(true);
+    setEscapeSwallowed(true);
+    closeEyeOverlay();
+    closeBookOverlay(true);
+    closeParchment();
+    if (!ensureWorldMapView() || !worldMapReady) {
+        pendingWorldMapOpen = true;
+        return;
+    }
+    pendingWorldMapOpen = false;
+    if (!worldMapOpen) {
+        worldMapLease = Hmp.input.controls.acquire({ resource: 'viccs-ui', id: 'worldmap' });
+        setMenuNametagSuppressed('worldmap', true);
+        setBookHudHidden(true);
+        Web.showView(worldMapView);
+        Web.focusView(worldMapView);
+        worldMapOpen = true;
+    }
+    Web.emit(worldMapView, 'viccs:ui:worldmap:open', buildWorldMapSnapshot());
+    Events.emitServer('viccs:ui:worldmap:request', '{}');
+
+    stopWorldMapPoll();
+    worldMapPollTimer = setInterval(() => {
+        if (!worldMapOpen || worldMapView < 0) return stopWorldMapPoll();
+        Events.emitServer('viccs:ui:worldmap:players:request', '{}');
+        Web.emit(worldMapView, 'viccs:ui:worldmap:update', buildWorldMapSnapshot());
+    }, 1200);
+}
+
+function closeWorldMapOverlay() {
+    pendingWorldMapOpen = false;
+    stopWorldMapPoll();
+    worldMapCloseGraceUntil = Date.now() + 450;
+    if (worldMapView >= 0) {
+        try { Web.focusView(worldMapView, false); } catch (_) { }
+        try { Web.emit(worldMapView, 'viccs:ui:worldmap:close', {}); } catch (_) { }
+        try { Web.hideView(worldMapView); } catch (_) { }
+    }
+    if (worldMapOpen) {
+        worldMapOpen = false;
+        try { worldMapLease?.release?.(); } catch (_) { }
+        worldMapLease = null;
+        setMenuNametagSuppressed('worldmap', false);
+        setBookHudHidden(false);
+        setNativePauseSuppressed(true);
+        if (readNativeMapProbe().directOpen) {
+            closeNativeWorldMap();
+        }
+        pushHudUpdate();
+    }
+}
+
+function toggleWorldMapOverlay() {
+    if (Date.now() < worldMapCloseGraceUntil && !worldMapOpen) return;
+    if (worldMapOpen) {
+        closeWorldMapOverlay();
+    } else {
+        openWorldMapOverlay();
+    }
+}
+
 // ── Livro do Jogador (Esc — Hub Pessoal Único) ──────────────────
 function ensureBookView() {
     if (bookView >= 0) return true;
@@ -3296,6 +3633,7 @@ function clearBookPendingTimer() {
 
 function openBookOverlay(data) {
     closeEyeOverlay();
+    closeWorldMapOverlay();
     if (!ensureBookView() || !bookReady) {
         pendingBook = data;
         clearBookPendingTimer();
@@ -3438,8 +3776,11 @@ function registerShortcuts() {
         key: 'm',
         state: 'down',
         priority: 35,
-        when: () => bookConfig.enabled && !eyeOpen && !bookOpen && !parchmentFocused && !nativeSettingsBypass && !Hmp.input.controls.held(),
-        handler: () => tryOpenNativeWorldMap(),
+        when: () => bookConfig.enabled && !isCustomWorldMapActive() && !eyeOpen && !bookOpen && !parchmentFocused && !nativeSettingsBypass && !Hmp.input.controls.held(),
+        handler: () => {
+            if (isCustomWorldMapActive()) return;
+            tryOpenNativeWorldMap();
+        },
     });
     if (typeof mapOpenDispose === 'function') shortcutDisposers.push(mapOpenDispose);
 
@@ -3453,7 +3794,7 @@ function registerShortcuts() {
                 key: bookConfig.key || 'escape',
                 state: 'down',
                 priority: 72,
-                when: () => bookConfig.enabled && !eyeOpen && !bookOpen && !parchmentFocused && !hudEditorOpen && !nativeSettingsBypass && isNativeMapOpenOrPending() && !Hmp.input.controls.held(),
+                when: () => bookConfig.enabled && !isCustomWorldMapActive() && !eyeOpen && !bookOpen && !parchmentFocused && !hudEditorOpen && !nativeSettingsBypass && isNativeMapOpenOrPending() && !Hmp.input.controls.held(),
                 handler: () => closeNativeWorldMap(),
             });
             if (typeof escCloseMapDispose === 'function') shortcutDisposers.push(escCloseMapDispose);
@@ -3467,6 +3808,7 @@ function registerShortcuts() {
                 when: () => (
                     bookConfig.enabled
                     && !eyeOpen
+                    && !worldMapOpen
                     && !parchmentFocused
                     && !nativeSettingsBypass
                     && !isNativeMapOpenOrPending()
@@ -3474,6 +3816,7 @@ function registerShortcuts() {
                     && Date.now() >= externalOverlayGraceUntil
                     && Date.now() >= nativeMenuPendingUntil
                     && Date.now() >= nativeMapCloseGraceUntil
+                    && Date.now() >= worldMapCloseGraceUntil
                     && !Hmp.input.controls.held()
                 ),
                 handler: () => {
@@ -3503,6 +3846,44 @@ function registerShortcuts() {
                 handler: () => closeHudEditor(),
             });
             if (typeof escCloseHudEditorDispose === 'function') shortcutDisposers.push(escCloseHudEditorDispose);
+
+            const escCloseWorldMapDispose = Hmp.input.shortcuts.register({
+                resource: 'viccs-ui',
+                id: 'worldmap-close-esc',
+                key: bookConfig.key || 'escape',
+                state: 'down',
+                priority: 72,
+                when: () => worldMapOpen,
+                handler: () => closeWorldMapOverlay(),
+            });
+            if (typeof escCloseWorldMapDispose === 'function') shortcutDisposers.push(escCloseWorldMapDispose);
+
+            if (worldMapConfig.enabled !== false && !nativeSettingsBypass) {
+                setMapScreenKeySwallowed(true);
+                const mapKey = String(worldMapConfig.key || 'm').trim().toLowerCase() || 'm';
+                const worldMapToggleDispose = Hmp.input.shortcuts.register({
+                    resource: 'viccs-ui',
+                    id: 'worldmap-toggle',
+                    key: mapKey,
+                    state: 'down',
+                    priority: 80,
+                    when: () => {
+                        if (worldMapOpen) return true;
+                        if (Date.now() < worldMapCloseGraceUntil) return false;
+                        return worldMapConfig.enabled !== false
+                            && !nativeSettingsBypass
+                            && !eyeOpen
+                            && !bookOpen
+                            && !parchmentFocused
+                            && !hudEditorOpen
+                            && !Hmp.input.controls.held();
+                    },
+                    handler: () => toggleWorldMapOverlay(),
+                });
+                if (typeof worldMapToggleDispose === 'function') shortcutDisposers.push(worldMapToggleDispose);
+            } else {
+                setMapScreenKeySwallowed(false);
+            }
 
             const escCancelLogoutDispose = Hmp.input.shortcuts.register({
                 resource: 'viccs-ui',
@@ -3687,9 +4068,15 @@ Events.on('hmp-characters:close', () => {
     scheduleNativeHudEnforcement();
 });
 
-Events.on('localSpellCast', () => {
+Events.on('localSpellCast', (raw) => {
+    const d = parseJsonSafe(raw, {});
+    const spellKey = String(d?.spell || d?.id || '').trim().toLowerCase();
+    if (d?.toggle === true || spellKey.includes('lumos') || spellKey.includes('disillusion')) {
+        activeToggleSpells.add(spellKey || 'toggle');
+    }
     const ms = Math.max(0, Number(hudConfig.minimapSpellSuppressMs) || 2800);
     if (ms > 0) suppressMinimapCaptureUntil = Date.now() + ms;
+    hudMinimapImage = null;
 });
 
 Events.on('spellCast', () => {
@@ -3697,13 +4084,17 @@ Events.on('spellCast', () => {
     if (ms > 0) suppressMinimapCaptureUntil = Math.max(suppressMinimapCaptureUntil, Date.now() + Math.min(ms, 2200));
 });
 
-Events.on('localSpellStopped', () => {
+Events.on('localSpellStopped', (raw) => {
+    const d = parseJsonSafe(raw, {});
+    const spellKey = String(d?.spell || d?.id || '').trim().toLowerCase();
+    if (spellKey) activeToggleSpells.delete(spellKey);
+    else activeToggleSpells.clear();
     suppressMinimapCaptureUntil = Math.max(suppressMinimapCaptureUntil, Date.now() + 900);
 });
 
 Events.on('mapCaptured', (raw) => {
     mapCaptureInFlight = false;
-    if (spawnTeleportActive || hudConfig.useNativeMinimap || Date.now() < suppressMinimapCaptureUntil) return;
+    if (hudConfig.useMapCapture !== true || spawnTeleportActive || hudConfig.useNativeMinimap || activeToggleSpells.size > 0 || hudSpells?.activeSpell || Date.now() < suppressMinimapCaptureUntil) return;
     const res = parseJsonSafe(raw, null);
     if (res && res.ok === false) return;
     const uri = readLatestMapImage();
@@ -3845,6 +4236,47 @@ Events.on('viccs:quests:hudSync', (raw) => {
 });
 Events.on('viccs:quests:hudSync:refresh', () => {
     pushHudUpdate();
+});
+
+Events.on('viccs:ui:worldmap:toggle', () => {
+    toggleWorldMapOverlay();
+});
+
+Events.on('viccs:ui:worldmap:data', (raw) => {
+    const d = parseJsonSafe(raw, null);
+    if (!d) return;
+    if (d.config) {
+        worldMapConfig = { ...worldMapConfig, ...d.config };
+        registerShortcuts();
+    }
+    if (typeof d.isStaff === 'boolean') worldMapState.isStaff = d.isStaff;
+    if (Array.isArray(d.locations)) worldMapState.locations = d.locations;
+    if (Array.isArray(d.custom)) worldMapState.custom = d.custom;
+    if (Array.isArray(d.players)) worldMapState.players = d.players;
+    if ('waypoint' in d) worldMapState.waypoint = d.waypoint || null;
+    pushHudUpdate();
+    if (worldMapOpen && worldMapView >= 0) {
+        Web.emit(worldMapView, 'viccs:ui:worldmap:update', buildWorldMapSnapshot());
+    }
+});
+
+Events.on('viccs:ui:worldmap:players', (raw) => {
+    const d = parseJsonSafe(raw, null);
+    if (!d) return;
+    if (typeof d.isStaff === 'boolean') worldMapState.isStaff = d.isStaff;
+    if (Array.isArray(d.players)) worldMapState.players = d.players;
+    if (worldMapOpen && worldMapView >= 0) {
+        Web.emit(worldMapView, 'viccs:ui:worldmap:update', buildWorldMapSnapshot());
+    }
+});
+
+Events.on('viccs:ui:worldmap:waypoint', (raw) => {
+    const wp = parseJsonSafe(raw, null);
+    worldMapState.waypoint = wp?.position ? wp : null;
+    pushHudUpdate();
+    if (worldMapOpen && worldMapView >= 0) {
+        Web.emit(worldMapView, 'viccs:ui:worldmap:update', buildWorldMapSnapshot());
+    }
 });
 
 Events.on('viccs:ui:hud:layout', (raw) => {
@@ -4062,6 +4494,7 @@ Events.on('viccs:inventory:consumeFx', (raw) => {
 
 Events.on('worldReady', () => {
     try { Events.emitServer('viccs:npcs:nametags:request', '{}'); } catch (_) { }
+try { Events.emitServer('viccs:ui:worldmap:request', '{}'); } catch (_) { }
     ensureFadeView();
     if (fadeView >= 0 && !pendingFade) {
         if (fadeFallbackTimer) {
@@ -4175,7 +4608,9 @@ Events.on('resourceStop', (name) => {
         }
         logoutWakeInProgress = false;
         logoutPendingWakeData = null;
+        setMapScreenKeySwallowed(false);
         closeEyeOverlay();
+        closeWorldMapOverlay();
         closeBookOverlay(false);
         setBookHudHidden(false);
         menuNametagSuppressors.clear();
@@ -4185,18 +4620,21 @@ Events.on('resourceStop', (name) => {
         if (fadeView >= 0) Web.destroyView(fadeView);
         if (eyeView >= 0) Web.destroyView(eyeView);
         if (bookView >= 0) Web.destroyView(bookView);
+        if (worldMapView >= 0) Web.destroyView(worldMapView);
         if (hudView >= 0) Web.destroyView(hudView);
         if (logoutView >= 0) Web.destroyView(logoutView);
         parchmentView = -1;
         fadeView = -1;
         eyeView = -1;
         bookView = -1;
+        worldMapView = -1;
         hudView = -1;
         logoutView = -1;
         parchmentReady = false;
         fadeReady = false;
         eyeReady = false;
         bookReady = false;
+        worldMapReady = false;
         hudReady = false;
         hudVisible = false;
         logoutReady = false;
@@ -4206,3 +4644,4 @@ Events.on('resourceStop', (name) => {
 registerShortcuts();
 applyNativePauseRule();
 try { Events.emitServer('viccs:npcs:nametags:request', '{}'); } catch (_) { }
+try { Events.emitServer('viccs:ui:worldmap:request', '{}'); } catch (_) { }

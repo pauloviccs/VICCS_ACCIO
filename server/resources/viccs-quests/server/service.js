@@ -285,11 +285,17 @@ function applyCentralLocationsToQuestConfig(questConfig, centralLocations) {
     if (central.spawns?.hogsmeadeStation) {
         locs.hogsmeadeStation = { ...(locs.hogsmeadeStation || {}), ...central.spawns.hogsmeadeStation };
     }
+    if (central.spawns && typeof central.spawns === 'object') {
+        cfg.centralSpawns = { ...(cfg.centralSpawns || {}), ...central.spawns };
+    }
     if (central.interactions?.gringottsCounter) {
         locs.gringottsCounter = { ...(locs.gringottsCounter || {}), ...central.interactions.gringottsCounter };
     }
     if (central.interactions?.ollivandersStage) {
         locs.ollivandersStage = { ...(locs.ollivandersStage || {}), ...central.interactions.ollivandersStage };
+    }
+    if (central.interactions && typeof central.interactions === 'object') {
+        cfg.centralInteractions = { ...(cfg.centralInteractions || {}), ...central.interactions };
     }
     cfg.locations = locs;
 
@@ -511,6 +517,222 @@ function buildOllivandersMinigamePayload({
     };
 }
 
+function buildQuestMapData(resolved = {}, questConfig = {}) {
+    const locs = questConfig?.locations || {};
+    const shops = Array.isArray(questConfig?.diagonShops) ? questConfig.diagonShops : [];
+    const questId = String(resolved?.activeQuest?.id || '').trim();
+    const objective = String(resolved?.activeQuest?.objective || '').trim();
+    const questTitle = String(resolved?.activeQuest?.title || '').trim();
+
+    let activeTarget = null;
+    const questMarkers = [];
+    const seenIds = new Set();
+
+    const pushMarker = (entry, primary = false) => {
+        if (!entry?.position) return;
+        const pos = {
+            x: Number(entry.position.x),
+            y: Number(entry.position.y),
+            z: Number(entry.position.z),
+        };
+        if (!Number.isFinite(pos.x) || !Number.isFinite(pos.y)) return;
+        const id = String(entry.id || `quest_${questId || 'target'}`);
+        if (seenIds.has(id)) return;
+        seenIds.add(id);
+        const marker = {
+            id,
+            kind: 'quest',
+            questId,
+            label: String(entry.label || questTitle || 'Missão Ativa'),
+            subtitle: objective,
+            position: pos,
+            areaId: String(entry.areaId || ''),
+            primary: Boolean(primary),
+            color: '#f5c451',
+        };
+        questMarkers.push(marker);
+        if (primary && !activeTarget) {
+            activeTarget = {
+                id,
+                questId,
+                label: marker.label,
+                position: pos,
+                areaId: marker.areaId || null,
+            };
+        }
+    };
+
+    if (questId === 'terms_pending' || questId === QUEST_IDS.Q1) {
+        if (locs.londonSpawn?.position) {
+            pushMarker({
+                id: questId,
+                label: questTitle || 'A Carta de Instruções',
+                position: locs.londonSpawn.position,
+                areaId: locs.londonSpawn.areaId || 'Sil_LondonDungeon_DungeonMap',
+            }, true);
+        }
+    } else if (questId === QUEST_IDS.Q2) {
+        const incomplete = (resolved?.materialsEvaluation?.steps || []).filter((s) => !s.completed);
+        let firstPrimaryAssigned = false;
+        for (const step of incomplete) {
+            const shop = shops.find((s) => s?.id === step.shopId);
+            if (!shop?.position) continue;
+            pushMarker({
+                id: shop.id,
+                label: shop.label || step.label,
+                position: shop.position,
+                areaId: shop.areaId || 'Sil_LondonDungeon_DungeonMap',
+            }, !firstPrimaryAssigned);
+            firstPrimaryAssigned = true;
+        }
+        if (!activeTarget && locs.londonSpawn?.position) {
+            pushMarker({
+                id: 'q2_diagon_fallback',
+                label: questTitle || 'Reunir os Materiais',
+                position: locs.londonSpawn.position,
+                areaId: locs.londonSpawn.areaId || 'Sil_LondonDungeon_DungeonMap',
+            }, true);
+        }
+    } else if (questId === QUEST_IDS.Q3) {
+        if (locs.gringottsCounter?.position) {
+            pushMarker({
+                id: 'gringotts',
+                label: locs.gringottsCounter.label || 'Gringotts',
+                position: locs.gringottsCounter.position,
+                areaId: locs.gringottsCounter.areaId || 'Sil_LondonDungeon_DungeonMap',
+            }, true);
+        }
+    } else if (questId === 'portkey_travel') {
+        if (locs.hogsmeadeStation?.position) {
+            pushMarker({
+                id: 'hogsmeade_station',
+                label: locs.hogsmeadeStation.label || 'Estação de Trem de Hogsmeade',
+                position: locs.hogsmeadeStation.position,
+                areaId: locs.hogsmeadeStation.areaId || 'Overland',
+            }, true);
+        }
+    }
+
+    return { activeTarget, questMarkers };
+}
+
+function buildLocationInteractionsCatalog(questConfig = {}) {
+    const entries = [];
+    const seen = new Set();
+    const locs = questConfig?.locations || {};
+    const addEntry = (entry) => {
+        if (!entry?.id || seen.has(entry.id)) return;
+        seen.add(entry.id);
+        entries.push(entry);
+    };
+
+    if (locs.ollivandersStage) {
+        addEntry({
+            id: 'ollivanders_stage',
+            source: 'viccs-locations.interactions.ollivandersStage',
+            category: 'Experiências do Beco Diagonal',
+            label: `${locs.ollivandersStage.label || 'Palco Olivaras'} · Experiência da Varinha`,
+            description: 'Inicia a cerimônia interativa completa de escolha e consagração da varinha (Ollivanders HL).',
+            areaId: locs.ollivandersStage.areaId || 'Sil_LondonDungeon_DungeonMap',
+            suggestedPrompt: 'Iniciar Experiência da Varinha (Olivaras)',
+        });
+    }
+    if (locs.gringottsCounter) {
+        addEntry({
+            id: 'gringotts_counter',
+            source: 'viccs-locations.interactions.gringottsCounter',
+            category: 'Experiências do Beco Diagonal',
+            label: `${locs.gringottsCounter.label || 'Balcão de Gringotts'} · Bolsa & Chave de Portal`,
+            description: 'Abre o atendimento de Gringotts para retirar Bolsa de Estudante, Galeões e Chave de Portal.',
+            areaId: locs.gringottsCounter.areaId || 'Sil_LondonDungeon_DungeonMap',
+            suggestedPrompt: 'Falar com Atendente de Gringotts',
+        });
+    }
+
+    const extraInteractions = questConfig?.centralInteractions && typeof questConfig.centralInteractions === 'object'
+        ? questConfig.centralInteractions
+        : {};
+    for (const [key, def] of Object.entries(extraInteractions)) {
+        if (!key || key === 'ollivandersStage' || key === 'gringottsCounter') continue;
+        if (!def || typeof def !== 'object' || def.enabled === false) continue;
+        addEntry({
+            id: String(def.behaviorId || `interaction:${key}`),
+            interactionKey: key,
+            source: `viccs-locations.interactions.${key}`,
+            category: 'Experiências & Interações (viccs-locations)',
+            label: `${def.label || key} (${key})`,
+            description: def.description || 'Interação configurada em viccs-locations.json (interactions).',
+            areaId: def.areaId || 'Sil_LondonDungeon_DungeonMap',
+            suggestedPrompt: def.suggestedPrompt || `Interagir: ${def.label || key}`,
+        });
+    }
+
+    for (const shop of questConfig?.diagonShops || []) {
+        if (!shop?.id) continue;
+        addEntry({
+            id: `shop:${shop.id}`,
+            shopId: shop.id,
+            source: `viccs-locations.diagonShops.${shop.id}`,
+            category: 'Lojas do Beco Diagonal (viccs-locations)',
+            label: `${shop.label || shop.id} (${shop.id})`,
+            description: shop.description || 'Abre a loja oficial configurada em viccs-locations.json.',
+            areaId: shop.areaId || 'Sil_LondonDungeon_DungeonMap',
+            suggestedPrompt: `Visitar ${shop.label || shop.id}`,
+        });
+    }
+
+    if (locs.hogsmeadeStation) {
+        addEntry({
+            id: 'portkey_hogsmeade',
+            source: 'viccs-locations.spawns.hogsmeadeStation',
+            category: 'Viagem & Onboarding HL',
+            label: `${locs.hogsmeadeStation.label || 'Hogsmeade'} · Chave de Portal`,
+            description: 'Ativa o teleporte de Chave de Portal para a Estação de Hogsmeade (requer Quest 3).',
+            areaId: locs.hogsmeadeStation.areaId || 'Overland',
+            suggestedPrompt: 'Ativar Chave de Portal para Hogsmeade',
+        });
+    }
+
+    const centralSpawns = questConfig?.centralSpawns && typeof questConfig.centralSpawns === 'object'
+        ? questConfig.centralSpawns
+        : {};
+    for (const [key, def] of Object.entries(centralSpawns)) {
+        if (!key || key === 'londonDiagonAlley' || key === 'hogsmeadeStation') continue;
+        if (!def || typeof def !== 'object' || def.enabled === false || !def.position) continue;
+        addEntry({
+            id: String(def.behaviorId || `spawn:${key}`),
+            spawnKey: key,
+            source: `viccs-locations.spawns.${key}`,
+            category: 'Pontos de Viagem (viccs-locations)',
+            label: `${def.label || key} (${key})`,
+            description: def.description || 'Viaja para ponto configurado em viccs-locations.json.',
+            areaId: def.areaId || 'Overland',
+            suggestedPrompt: def.suggestedPrompt || `Ir para ${def.label || key}`,
+        });
+    }
+
+    addEntry({
+        id: 'letter_intro',
+        source: 'viccs-quests.letter',
+        category: 'Viagem & Onboarding HL',
+        label: 'Carta de Instruções · Missão 1',
+        description: 'Abre o pergaminho da Carta de Instruções de Hogwarts.',
+        areaId: locs.londonSpawn?.areaId || 'Sil_LondonDungeon_DungeonMap',
+        suggestedPrompt: 'Ler Carta de Instruções',
+    });
+    addEntry({
+        id: 'terms_modal',
+        source: 'viccs-quests.terms',
+        category: 'Viagem & Onboarding HL',
+        label: 'Pergaminho de Termos & Boas-Vindas',
+        description: 'Abre os Termos de Uso & Conduta do servidor.',
+        areaId: locs.londonSpawn?.areaId || 'Sil_LondonDungeon_DungeonMap',
+        suggestedPrompt: 'Ler Termos e Regras',
+    });
+
+    return entries;
+}
+
 module.exports = {
     QUEST_IDS,
     WAND_WOODS_CATALOG,
@@ -527,6 +749,8 @@ module.exports = {
     parseTermsDecisionPayload,
     applyCentralLocationsToQuestConfig,
     resolveLowestPricedStarterBroom,
+    buildQuestMapData,
+    buildLocationInteractionsCatalog,
     buildQuestRewardPayload,
     planOllivandersStageMove,
     sanitizeWandSelectionPayload,

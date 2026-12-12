@@ -34,3 +34,4 @@ Atualização cumulativa para servidor **ArcaneMP `1.17.4` (FW `44.3.0`)**, empa
 4. Validação no jogo após reiniciar:
    - Abra o Painel F4 -> **Build Mode** (ou `/builder`) e confirme que o catálogo carrega normalmente, todas as abas (`1. PROPS & ASSETS`, `2. TRANSFORMAÇÃO`, `3. NPCS & FUNÇÕES`, `4. DIÁLOGOS & RECOMPENSAS`, `5. CRIAR LOJAS`, `6. MUNDO & BACKUP`) e botões (`MIRA NO MUNDO`, `VOAR (NOCLIP)`, `GIZMO 3D`, `FECHAR ESC`) respondem ao clique.
    - **Observação sobre o NPC `Lodgok` já salvo em Gringotts (`npc_99711` em `z: 96`):** nos logs `43` (`hogwarts-mp.log`) e no vídeo (`0:39`), esse NPC existente estava salvo com coordenada vertical `z: 96` (aproximadamente no nível do piso, enquanto o jogador de pé fica em `z: 185.5`), fazendo apenas o topo da cabeça aparecer no chão; já com o Studio funcionando na `1.17.4.0.0.7j`, basta selecioná-lo ou usar "Capturar minha posição" / Gizmo 3D para ajustar seu `Z` e salvar.
+

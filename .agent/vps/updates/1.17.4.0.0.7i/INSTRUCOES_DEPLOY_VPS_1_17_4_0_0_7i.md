@@ -37,3 +37,4 @@ Atualização cumulativa para servidor **ArcaneMP `1.17.4` (FW `44.3.0`)**, empa
    - Sente em um banco ou deite em uma cama via Olho Mágico (`Alt + F`) e pressione `Espaço` para confirmar o levantamento imediato; teste também um emote de `/e` e saia com `Espaço`.
    - Abra o inventário (`I`), confirme a aba **Colecionáveis** e seus tamanhos/ícones na grid.
    - Entre em Gringotts (`Sil_LondonDungeon_DungeonMap`), crie/salve um NPC (ex.: `Lodgok` ou `Scrope`) e confirme o modelo 3D visível no local e a lista expandida no Studio.
+

@@ -50,3 +50,4 @@ Atualização cumulativa para servidor **ArcaneMP `1.17.4` (FW `44.3.0`)**, empa
 2. Envie `server.zip` (`25.283.910` bytes, SHA-256 `9e36860a8e896a4b457476dadf73eed4e5337581b76ba1c896e547819135a842`) para a pasta pai de `server/` na VPS e extraia sobrescrevendo (`unzip -o server.zip`, preservando os 4 arquivos secretos em `server/data/`).
 3. Apague `server/.packages/` antes de iniciar o servidor para forçar a regeneração do `.fwpak` dos resources atualizados (`viccs-ui`, `viccs-quests`, `viccs-builder`, `hmp-inventory`).
 4. Inicie o servidor e valide em jogo: tecla `T` bloqueada, comportamentos de `viccs-locations.json` no Studio -> NPCs, props em Build Mode com selo `Pronto`, nametags ajustadas, transições suaves de NPCs, teleporte para Hogsmeade mantendo controle total e banner de conclusão sem corte seco.
+

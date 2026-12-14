@@ -28,19 +28,27 @@ export async function signOut() {
   if (error) throw error;
 }
 
+export function isApplicationActive(
+  app?: Pick<CharacterApplication, 'status' | 'deleted_at'> | null
+): boolean {
+  return Boolean(app && app.status !== 'deleted' && !app.deleted_at);
+}
+
 export async function getUserApplications(discordId: string): Promise<CharacterApplication[]> {
   try {
     const { data, error } = await supabase
       .from('character_applications')
       .select('*')
       .eq('discord_id', discordId)
+      .neq('status', 'deleted')
+      .is('deleted_at', null)
       .order('created_at', { ascending: false });
 
     if (error) {
       console.warn('Erro ao consultar candidaturas do usuário:', error.message);
       return [];
     }
-    return (data || []) as CharacterApplication[];
+    return ((data || []) as CharacterApplication[]).filter(isApplicationActive);
   } catch (err) {
     console.error('Falha ao buscar candidaturas no Supabase:', err);
     return [];
@@ -121,13 +129,15 @@ export async function getAllApplications(): Promise<CharacterApplication[]> {
     const { data, error } = await supabase
       .from('character_applications')
       .select('*')
+      .neq('status', 'deleted')
+      .is('deleted_at', null)
       .order('created_at', { ascending: false });
 
     if (error) {
       console.warn('Erro ao listar todas as candidaturas:', error.message);
       return [];
     }
-    return (data || []) as CharacterApplication[];
+    return ((data || []) as CharacterApplication[]).filter(isApplicationActive);
   } catch (err) {
     console.error('Falha ao buscar todas as candidaturas no Supabase:', err);
     return [];
@@ -135,7 +145,7 @@ export async function getAllApplications(): Promise<CharacterApplication[]> {
 }
 
 export function subscribeToUserApplications(discordId: string, onChange: () => void): () => void {
-  if (!discordId) return () => {};
+  if (!discordId) return () => { };
   const channel = supabase
     .channel(`user_apps_${discordId}`)
     .on(

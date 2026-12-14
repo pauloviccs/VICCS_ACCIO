@@ -5,7 +5,7 @@ import { DISCORD_INVITE_URL } from '../lib/constants';
 import { resolveEffectiveHouse } from '../lib/houseResolution';
 import { formatTicketNumber } from '../lib/ticketFormat';
 import { generateAndDownloadCharacterPdf } from '../lib/pdfGenerator';
-import { deleteCharacterApplication } from '../lib/supabase';
+import { deleteCharacterApplication, isApplicationActive } from '../lib/supabase';
 import { soundManager } from '../lib/audio';
 import { ArcaneFrame } from './ArcaneOrnaments';
 import { GameSyncCodeCard } from './GameSyncCodeCard';
@@ -38,7 +38,9 @@ export const ValidationModal: React.FC<ValidationModalProps> = ({
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  if (!isOpen || !application) return null;
+  const visibleApplications = applications.filter(isApplicationActive);
+
+  if (!isOpen || !application || !isApplicationActive(application)) return null;
 
   const {
     houseInfo: house,
@@ -47,8 +49,8 @@ export const ValidationModal: React.FC<ValidationModalProps> = ({
     differsFromPreferred,
   } = resolveEffectiveHouse(application);
   const registrationCode = formatTicketNumber(application);
-  const isDeleted = application.status === 'deleted' || Boolean(application.deleted_at);
-  const status = isDeleted ? 'deleted' : (application.status || 'pending');
+  const isDeleted = false;
+  const status = application.status || 'pending';
 
   const bloodStatusMap: Record<string, string> = {
     'pure-blood': 'Sangue Puro',
@@ -96,12 +98,11 @@ export const ValidationModal: React.FC<ValidationModalProps> = ({
         </div>
 
         {/* Seletor de Personagens do Jogador + Botão Novo Personagem */}
-        {(applications.length > 0 || onCreateNewCharacter) && (
+        {(visibleApplications.length > 0 || onCreateNewCharacter) && (
           <div className="mb-5 flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-white/10">
             <div className="flex flex-wrap items-center gap-1.5">
-              {applications.map((item) => {
+              {visibleApplications.map((item) => {
                 const isSelected = item.id === application.id;
-                const itemDeleted = item.status === 'deleted' || Boolean(item.deleted_at);
                 return (
                   <button
                     key={item.id || `${item.first_name}-${item.last_name}`}
@@ -114,18 +115,14 @@ export const ValidationModal: React.FC<ValidationModalProps> = ({
                     }}
                     className={`px-3 py-1.5 text-xs font-semibold border transition cursor-pointer ${
                       isSelected
-                        ? itemDeleted
-                          ? 'bg-[#5B1009]/70 border-[#CF4A4A] text-[#FFD0CB]'
-                          : 'bg-[var(--house-secondary)] border-[var(--house-accent)] text-[#FFF0B2]'
-                        : itemDeleted
-                          ? 'bg-[#1a0909]/70 border-[#CF4A4A]/30 text-[#CF4A4A]/80 hover:border-[#CF4A4A]'
-                          : 'bg-[#141010] border-white/10 text-[#b6bbc5] hover:border-[var(--house-border)] hover:text-white'
+                        ? 'bg-[var(--house-secondary)] border-[var(--house-accent)] text-[#FFF0B2]'
+                        : 'bg-[#141010] border-white/10 text-[#b6bbc5] hover:border-[var(--house-border)] hover:text-white'
                     }`}
                   >
-                    <span className={itemDeleted ? 'line-through opacity-80' : ''}>
+                    <span>
                       {item.first_name} {item.last_name}
                     </span>
-                    {itemDeleted ? ' (Deletado)' : item.game_character_id ? ' ✓' : ''}
+                    {item.game_character_id ? ' ✓' : ''}
                   </button>
                 );
               })}

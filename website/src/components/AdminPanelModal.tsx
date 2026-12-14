@@ -7,6 +7,7 @@ import {
 import { CharacterApplication, UserRole, UserRoleRecord } from '../types';
 import { 
   getAllApplications, 
+  isApplicationActive,
   updateApplicationStatus, 
   deleteCharacterApplication,
   getAllUserRoles, 
@@ -112,26 +113,12 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     setDeleteErrorAdmin(null);
     try {
       soundManager.playClick();
-      const result = await deleteCharacterApplication(
+      await deleteCharacterApplication(
         selectedApp.id,
         reviewerNotes?.trim() || 'Deletado pela equipe ministerial'
       );
       soundManager.playSparkle();
-      setApplications((prev) =>
-        prev.map((app) =>
-          app.id === selectedApp.id
-            ? {
-                ...app,
-                status: 'deleted',
-                deleted_at: result.deleted_at || new Date().toISOString(),
-                deleted_by: result.deleted_by || 'Gabinete Ministerial',
-                deleted_reason: reviewerNotes?.trim() || 'Deletado pela equipe ministerial',
-                last_game_character_id: result.last_game_character_id ?? app.game_character_id ?? app.last_game_character_id ?? null,
-                game_character_id: null,
-              }
-            : app
-        )
-      );
+      setApplications((prev) => prev.filter((app) => app.id !== selectedApp.id));
       setConfirmDeleteAdmin(false);
       setSelectedApp(null);
       setReviewerNotes('');
@@ -187,11 +174,11 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     );
   }
 
-  // Filtros de Inscrições
-  const filteredApps = applications.filter((app) => {
+  // Filtros de Inscrições (apenas personagens ativos)
+  const activeApps = applications.filter(isApplicationActive);
+  const filteredApps = activeApps.filter((app) => {
     const ticketLabel = formatTicketNumber(app);
-    const isDeleted = app.status === 'deleted' || Boolean(app.deleted_at);
-    const effectiveStatus = isDeleted ? 'deleted' : (app.status || 'pending');
+    const effectiveStatus = app.status || 'pending';
     const matchesSearch =
       `${app.first_name} ${app.last_name} ${app.discord_username} ${ticketLabel}`
         .toLowerCase()
@@ -201,12 +188,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     return matchesSearch && matchesHouse && matchesStatus;
   });
 
-  const activeApps = applications.filter((a) => a.status !== 'deleted' && !a.deleted_at);
   const totalCount = activeApps.length;
   const approvedCount = activeApps.filter((a) => a.status === 'approved').length;
   const pendingCount = activeApps.filter((a) => a.status === 'pending' || !a.status).length;
   const rejectedCount = activeApps.filter((a) => a.status === 'rejected').length;
-  const deletedCount = applications.length - activeApps.length;
   const totalWords = activeApps.reduce((acc, a) => acc + (a.word_count || 0), 0);
 
   // Filtro de Cargos
@@ -340,11 +325,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 <span className="font-mono text-xl font-bold text-[var(--house-accent)]">{pendingCount}</span>
               </div>
               <div className="bg-[#0A0808] border border-[#b5675e]/40 p-3">
-                <span className="text-[11px] text-[#b5675e] block mb-0.5">Rejeitados / Deletados</span>
-                <span className="font-mono text-xl font-bold text-[#b5675e]">
-                  {rejectedCount}
-                  <span className="text-xs font-normal text-[#8b93a1] ml-1.5">/ {deletedCount} del.</span>
-                </span>
+                <span className="text-[11px] text-[#b5675e] block mb-0.5">Rejeitados</span>
+                <span className="font-mono text-xl font-bold text-[#b5675e]">{rejectedCount}</span>
               </div>
               <div className="bg-[#0A0808] border border-[var(--hair-soft)] p-3 col-span-2 sm:col-span-1">
                 <span className="text-[11px] text-[#8b93a1] block mb-0.5">Palavras Totais</span>
@@ -386,7 +368,6 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 <option value="pending">Pendente</option>
                 <option value="approved">Aprovado</option>
                 <option value="rejected">Rejeitado</option>
-                <option value="deleted">Deletado</option>
               </select>
             </div>
 

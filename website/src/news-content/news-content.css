@@ -1,0 +1,399 @@
+/* ============================================================================
+   ACCIO RP — News Content Stylesheet (Fonte única Website ⇄ Launcher)
+   Regras:
+   - Escopado exclusivamente em .accio-news-content
+   - Zero cores hardcoded: utiliza apenas tokens --color-*, --hair*, --house-*
+   - Zero backdrop-filter (compatível com CEF/WebView/Tauri)
+   - Contenção estrita e container query para colapso seguro de floats
+   ============================================================================ */
+
+.accio-news-content {
+  container-type: inline-size;
+  container-name: accio-news-body;
+  color: var(--color-ink);
+  font-family: var(--font-serif, "EB Garamond", Georgia, serif);
+  font-size: 1.0625rem;
+  line-height: 1.72;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.accio-news-content::after,
+.accio-nc-clear {
+  content: "";
+  display: block;
+  clear: both;
+}
+
+/* ── Parágrafos & Alinhamento ────────────────────────────────────────────── */
+.accio-news-content .accio-nc-p,
+.accio-news-content p {
+  margin: 0 0 0.95rem;
+  color: var(--color-ink);
+  text-align: left;
+}
+
+.accio-news-content .accio-nc-p:last-child,
+.accio-news-content p:last-child {
+  margin-bottom: 0;
+}
+
+.accio-news-content [data-align="center"],
+.accio-news-content p[style*="text-align: center"] {
+  text-align: center;
+}
+
+.accio-news-content [data-align="right"],
+.accio-news-content p[style*="text-align: right"] {
+  text-align: right;
+}
+
+.accio-news-content [data-align="justify"],
+.accio-news-content p[style*="text-align: justify"] {
+  text-align: justify;
+  hyphens: auto;
+}
+
+.accio-news-content .accio-nc-empty {
+  color: var(--color-muted);
+  font-style: italic;
+}
+
+/* ── Títulos Editoriais (Cinzel + Filete Dourado) ────────────────────────── */
+.accio-news-content .accio-nc-h2,
+.accio-news-content h2 {
+  clear: both;
+  margin: 1.55rem 0 0.75rem;
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid var(--hair);
+  font-family: var(--font-display);
+  font-size: 1.22rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1.32;
+  color: var(--house-accent);
+}
+
+.accio-news-content .accio-nc-h2:first-child,
+.accio-news-content h2:first-child {
+  margin-top: 0.2rem;
+}
+
+.accio-news-content .accio-nc-h3,
+.accio-news-content h3 {
+  clear: both;
+  margin: 1.25rem 0 0.55rem;
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1.35;
+  color: var(--color-ink);
+}
+
+/* ── Marcas Inline ───────────────────────────────────────────────────────── */
+.accio-news-content strong {
+  font-weight: 700;
+  color: var(--house-accent-bright);
+}
+
+.accio-news-content em {
+  font-style: italic;
+}
+
+.accio-news-content u {
+  text-decoration: underline;
+  text-decoration-color: var(--hair);
+  text-underline-offset: 0.2em;
+}
+
+.accio-news-content s {
+  color: var(--color-subtle);
+  text-decoration: line-through;
+}
+
+.accio-news-content .accio-nc-code,
+.accio-news-content code {
+  font-family: var(--font-mono);
+  font-size: 0.84em;
+  padding: 0.12em 0.38em;
+  border: 1px solid var(--hair-soft);
+  background: var(--color-surface-elevated);
+  color: var(--house-accent);
+}
+
+.accio-news-content .accio-nc-mark,
+.accio-news-content mark {
+  padding: 0.04em 0.3em;
+  background: var(--hair-soft);
+  border-bottom: 1px solid var(--hair);
+  color: var(--house-accent-bright);
+}
+
+.accio-news-content .accio-nc-link,
+.accio-news-content a {
+  color: var(--house-accent);
+  text-decoration: underline;
+  text-decoration-color: var(--hair);
+  text-underline-offset: 0.2em;
+  transition: color 0.18s ease, text-decoration-color 0.18s ease;
+}
+
+.accio-news-content .accio-nc-link:hover,
+.accio-news-content a:hover {
+  color: var(--house-accent-bright);
+  text-decoration-color: var(--house-border-strong);
+}
+
+/* ── Listas ──────────────────────────────────────────────────────────────── */
+.accio-news-content .accio-nc-ul,
+.accio-news-content .accio-nc-ol,
+.accio-news-content ul,
+.accio-news-content ol {
+  margin: 0.4rem 0 1rem;
+  padding-left: 1.45rem;
+}
+
+.accio-news-content .accio-nc-ul,
+.accio-news-content ul {
+  list-style-type: disc;
+}
+
+.accio-news-content .accio-nc-ol,
+.accio-news-content ol {
+  list-style-type: decimal;
+}
+
+.accio-news-content .accio-nc-li,
+.accio-news-content li {
+  margin-bottom: 0.35rem;
+  padding-left: 0.2rem;
+}
+
+.accio-news-content .accio-nc-li::marker,
+.accio-news-content li::marker {
+  color: var(--house-accent-secondary);
+}
+
+.accio-news-content .accio-nc-li > p,
+.accio-news-content li > p {
+  margin-bottom: 0.3rem;
+}
+
+.accio-news-content .accio-nc-li > ul,
+.accio-news-content .accio-nc-li > ol,
+.accio-news-content li > ul,
+.accio-news-content li > ol {
+  margin: 0.3rem 0 0.4rem;
+}
+
+/* ── Citação Editorial ───────────────────────────────────────────────────── */
+.accio-news-content .accio-nc-quote,
+.accio-news-content blockquote {
+  margin: 1rem 0 1.15rem;
+  padding: 0.65rem 1rem;
+  border-left: 2px solid var(--house-accent-secondary);
+  background: var(--color-surface-elevated);
+  color: var(--color-muted);
+  font-style: italic;
+}
+
+.accio-news-content .accio-nc-quote p:last-child,
+.accio-news-content blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+/* ── Divisor Ornamental Dourado (CSS puro, sem SVG) ──────────────────────── */
+.accio-news-content .accio-nc-hr,
+.accio-news-content hr {
+  clear: both;
+  position: relative;
+  border: 0;
+  height: 1px;
+  margin: 1.5rem 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--hair) 25%,
+    var(--house-border-strong) 50%,
+    var(--hair) 75%,
+    transparent
+  );
+  overflow: visible;
+}
+
+.accio-news-content .accio-nc-hr::after,
+.accio-news-content hr::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  transform: translate(-50%, -50%) rotate(45deg);
+  border: 1px solid var(--house-border-strong);
+  background: var(--color-surface);
+}
+
+/* ── Bloco de Código (Patch Notes Técnicas) ──────────────────────────────── */
+.accio-news-content .accio-nc-pre,
+.accio-news-content pre {
+  clear: both;
+  margin: 1rem 0 1.15rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--hair);
+  background: var(--color-base);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  line-height: 1.55;
+  color: var(--color-ink);
+  overflow-x: auto;
+  max-width: 100%;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.accio-news-content .accio-nc-pre code,
+.accio-news-content pre code {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+}
+
+/* ── Callouts Editoriais (info | aviso | loja) ───────────────────────────── */
+.accio-news-content .accio-nc-callout {
+  clear: both;
+  margin: 1.1rem 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--hair);
+  border-left-width: 3px;
+  background: var(--color-surface-elevated);
+}
+
+.accio-news-content .accio-nc-callout[data-tone="info"] {
+  border-left-color: var(--house-accent-secondary);
+}
+
+.accio-news-content .accio-nc-callout[data-tone="aviso"] {
+  border-left-color: var(--color-gold-deep);
+  background: var(--house-secondary);
+}
+
+.accio-news-content .accio-nc-callout[data-tone="loja"] {
+  border-left-color: var(--house-accent);
+  border-color: var(--house-border-strong);
+  background: var(--house-pill-bg);
+}
+
+.accio-news-content .accio-nc-callout-label {
+  margin-bottom: 0.4rem;
+  font-family: var(--font-display);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--house-accent);
+}
+
+.accio-news-content .accio-nc-callout-body > p:last-child {
+  margin-bottom: 0;
+}
+
+/* ── Figuras & Diagramação de Imagens ────────────────────────────────────── */
+.accio-news-content .accio-nc-figure {
+  margin: 1.15rem 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.accio-news-content .accio-nc-figure-frame {
+  border: 1px solid var(--hair);
+  background: var(--color-base);
+  padding: 0.25rem;
+  overflow: hidden;
+}
+
+.accio-news-content .accio-nc-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 460px;
+  object-fit: cover;
+}
+
+.accio-news-content .accio-nc-caption {
+  margin-top: 0.45rem;
+  font-family: var(--font-serif, "EB Garamond", Georgia, serif);
+  font-size: 0.875rem;
+  font-style: italic;
+  line-height: 1.4;
+  color: var(--color-muted);
+  text-align: center;
+}
+
+/* Layouts de largura */
+.accio-news-content .accio-nc-figure[data-layout="full"] {
+  clear: both;
+  width: 100%;
+}
+
+.accio-news-content .accio-nc-figure[data-layout="wide"] {
+  clear: both;
+  width: calc(100% + 1.5rem);
+  max-width: calc(100% + 1.5rem);
+  margin-left: -0.75rem;
+  margin-right: -0.75rem;
+}
+
+.accio-news-content .accio-nc-figure[data-layout="center"] {
+  clear: both;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.accio-news-content .accio-nc-figure[data-layout="left"] {
+  float: left;
+  margin: 0.25rem 1.25rem 0.9rem 0;
+}
+
+.accio-news-content .accio-nc-figure[data-layout="right"] {
+  float: right;
+  margin: 0.25rem 0 0.9rem 1.25rem;
+}
+
+.accio-news-content .accio-nc-figure[data-width="40"] {
+  width: 40%;
+}
+
+.accio-news-content .accio-nc-figure[data-width="50"] {
+  width: 50%;
+}
+
+.accio-news-content .accio-nc-figure[data-width="60"] {
+  width: 60%;
+}
+
+/* Colapso responsivo em colunas estreitas (launcher compacto / mobile) */
+@container accio-news-body (max-width: 520px) {
+  .accio-news-content .accio-nc-figure[data-layout="wide"] {
+    width: 100%;
+    max-width: 100%;
+    margin-left: 0;
+    margin-right: 0;
+  }
+
+  .accio-news-content .accio-nc-figure[data-layout="left"],
+  .accio-news-content .accio-nc-figure[data-layout="right"],
+  .accio-news-content .accio-nc-figure[data-layout="center"] {
+    float: none;
+    width: 100%;
+    margin: 1rem 0;
+  }
+}
+

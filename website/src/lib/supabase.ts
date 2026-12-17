@@ -542,7 +542,9 @@ export async function getPublishedNews(limit = 18, includeDrafts = false): Promi
   try {
     let query = supabase
       .from('accio_news')
-      .select('*')
+      .select(
+        'id,created_at,updated_at,published_at,slug,title,category,summary,body,body_doc,body_version,image_url,cover_alt,cta_label,cta_url,is_pinned,is_published,author_discord_id,author_name'
+      )
       .order('is_pinned', { ascending: false })
       .order('published_at', { ascending: false })
       .limit(Math.max(1, Math.min(50, limit)));
@@ -565,11 +567,15 @@ export async function getPublishedNews(limit = 18, includeDrafts = false): Promi
 
 export async function upsertAccioNews(payload: {
   id?: string | null;
+  slug?: string | null;
   title: string;
   category: NewsCategory;
   summary: string;
   body: string;
+  body_doc?: AccioNewsPost['body_doc'];
+  body_version?: number;
   image_url?: string | null;
+  cover_alt?: string | null;
   cta_label?: string | null;
   cta_url?: string | null;
   is_pinned?: boolean;
@@ -586,7 +592,10 @@ export async function upsertAccioNews(payload: {
     p_cta_url: payload.cta_url || null,
     p_is_pinned: Boolean(payload.is_pinned),
     p_is_published: payload.is_published !== false,
-    p_slug: null,
+    p_slug: payload.slug || null,
+    p_body_doc: payload.body_doc ?? null,
+    p_body_version: payload.body_version ?? (payload.body_doc ? 2 : 1),
+    p_cover_alt: payload.cover_alt || null,
   });
 
   if (error || !data) {

@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Download,
   ExternalLink,
+  Gem,
   LogIn,
   LogOut,
   Play,
@@ -30,7 +31,7 @@ import {
   isStaffRole,
   resolveApplicationHouse,
 } from '../lib/theme';
-import { PORTAL_URL } from '../lib/supabase';
+import { formatCrystalBalance, PORTAL_URL } from '../lib/supabase';
 import { soundFx } from '../lib/sound';
 import { ArcaneFrame } from './ArcaneOrnaments';
 
@@ -61,6 +62,8 @@ interface SidebarAuthPanelProps {
   onToggleSound: () => void;
   onSyncNow: () => void;
   onPlayNow: () => void;
+  crystalBalance?: number | null;
+  onOpenCrystals?: () => void;
 }
 
 export const SidebarAuthPanel: React.FC<SidebarAuthPanelProps> = ({
@@ -90,6 +93,8 @@ export const SidebarAuthPanel: React.FC<SidebarAuthPanelProps> = ({
   onToggleSound,
   onSyncNow,
   onPlayNow,
+  crystalBalance = null,
+  onOpenCrystals,
 }) => {
   const activeApp = applications.find((a) => a.id === selectedApplicationId) || applications[0] || null;
   const { meta: houseMeta, isSorted } = resolveApplicationHouse(activeApp);
@@ -188,7 +193,7 @@ export const SidebarAuthPanel: React.FC<SidebarAuthPanelProps> = ({
                     <p className="truncate text-sm font-semibold text-[#F3EDE2]">
                       {user.global_name || user.username}
                     </p>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--house-accent)]">
                         {userRole || 'user'}
                       </span>
@@ -196,6 +201,21 @@ export const SidebarAuthPanel: React.FC<SidebarAuthPanelProps> = ({
                         <span className="border border-[var(--house-border)] bg-[#1D1515] px-1.5 py-0.2 text-[9px] uppercase tracking-widest text-[#F5D276]">
                           Staff
                         </span>
+                      )}
+                      {onOpenCrystals && (
+                        <button
+                          type="button"
+                          onMouseEnter={() => soundFx.playHover()}
+                          onClick={() => {
+                            soundFx.playClick();
+                            onOpenCrystals();
+                          }}
+                          title="Abrir Cofre de Cristais da Conta"
+                          className="inline-flex items-center gap-1 border border-[#D89B35]/45 bg-[#2B080A]/60 px-1.5 py-0.2 font-mono text-[10px] text-[#F5D276] hover:border-[#F5D276] cursor-pointer"
+                        >
+                          <Gem className="h-2.5 w-2.5 text-[#D89B35]" />
+                          <span>{formatCrystalBalance(crystalBalance)}</span>
+                        </button>
                       )}
                     </div>
                   </div>

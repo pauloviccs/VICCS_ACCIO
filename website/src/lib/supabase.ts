@@ -1,5 +1,13 @@
 import { createClient } from '@supabase/supabase-js';
-import { CharacterApplication, DiscordUser, UserRole, UserRoleRecord } from '../types';
+import {
+  AccioNewsPost,
+  CharacterApplication,
+  CrystalWalletSummary,
+  DiscordUser,
+  NewsCategory,
+  UserRole,
+  UserRoleRecord,
+} from '../types';
 import {
   normalizeWebhookStatus,
   sendApplicationStatusToDiscord,
@@ -524,4 +532,151 @@ export async function issueServerLinkCode(
     throw new Error('Resposta inválida do servidor ao emitir código de vínculo.');
   }
   return data as ServerLinkCodeResult;
+}
+
+// ============================================================================
+// NOTÍCIAS OFICIAIS & CARTEIRA GLOBAL DE CRISTAIS
+// ============================================================================
+
+export async function getPublishedNews(limit = 18, includeDrafts = false): Promise<AccioNewsPost[]> {
+  try {
+    let query = supabase
+      .from('accio_news')
+      .select('*')
+      .order('is_pinned', { ascending: false })
+      .order('published_at', { ascending: false })
+      .limit(Math.max(1, Math.min(50, limit)));
+
+    if (!includeDrafts) {
+      query = query.eq('is_published', true);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      console.warn('Erro ao buscar notícias:', error.message);
+      return [];
+    }
+    return (data || []) as AccioNewsPost[];
+  } catch (err) {
+    console.warn('Falha ao consultar notícias no Supabase:', err);
+    return [];
+  }
+}
+
+export async function upsertAccioNews(payload: {
+  id?: string | null;
+  title: string;
+  category: NewsCategory;
+  summary: string;
+  body: string;
+  image_url?: string | null;
+  cta_label?: string | null;
+  cta_url?: string | null;
+  is_pinned?: boolean;
+  is_published?: boolean;
+}): Promise<AccioNewsPost> {
+  const { data, error } = await supabase.rpc('upsert_accio_news', {
+    p_id: payload.id || null,
+    p_title: payload.title,
+    p_category: payload.category,
+    p_summary: payload.summary,
+    p_body: payload.body,
+    p_image_url: payload.image_url || null,
+    p_cta_label: payload.cta_label || null,
+    p_cta_url: payload.cta_url || null,
+    p_is_pinned: Boolean(payload.is_pinned),
+    p_is_published: payload.is_published !== false,
+    p_slug: null,
+  });
+
+  if (error || !data) {
+    throw new Error(error?.message || 'Não foi possível salvar a notícia.');
+  }
+  return data as AccioNewsPost;
+}
+
+export async function deleteAccioNews(newsId: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc('delete_accio_news', { p_id: newsId });
+  if (error) {
+    throw new Error(error.message || 'Falha ao remover notícia.');
+  }
+  return Boolean(data);
+}
+
+export function subscribeToNews(onChange: () => void): () => void {
+  const channel = supabase
+    .channel('accio_news_realtime')
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'accio_news' },
+      () => {
+        onChange();
+      }
+    )
+    .subscribe();
+
+  return () => {
+    supabase.removeChannel(channel);
+  };
+}
+
+export async function getMyCrystalWallet(discordId?: string | null): Promise<CrystalWalletSummary> {
+  const empty: CrystalWalletSummary = {
+    discord_id: discordId || '',
+    balance: 0,
+    lifetime_purchased: 0,
+    lifetime_bonus: 0,
+    lifetime_spent: 0,
+    recent_ledger: [],
+    schemaReady: false,
+  };
+
+  if (!discordId) return empty;
+
+  try {
+    const { data, error } = await supabase.rpc('get_crystal_wallet_summary', {
+      p_discord_id: null,
+      p_ledger_limit: 15,
+    });
+
+    if (error || !data) {
+      return empty;
+    }
+
+    const parsed = data as Partial<CrystalWalletSummary>;
+    return {
+      discord_id: parsed.discord_id || discordId,
+      balance: Number(parsed.balance || 0),
+      lifetime_purchased: Number(parsed.lifetime_purchased || 0),
+      lifetime_bonus: Number(parsed.lifetime_bonus || 0),
+      lifetime_spent: Number(parsed.lifetime_spent || 0),
+      updated_at: parsed.updated_at || null,
+      recent_ledger: Array.isArray(parsed.recent_ledger) ? parsed.recent_ledger : [],
+      schemaReady: true,
+    };
+  } catch {
+    return empty;
+  }
+}
+
+export function subscribeToCrystalWallet(discordId: string, onChange: () => void): () => void {
+  const channel = supabase
+    .channel(`crystal_wallet_${discordId}`)
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'crystal_wallets',
+        filter: `discord_id=eq.${discordId}`,
+      },
+      () => {
+        onChange();
+      }
+    )
+    .subscribe();
+
+  return () => {
+    supabase.removeChannel(channel);
+  };
 }

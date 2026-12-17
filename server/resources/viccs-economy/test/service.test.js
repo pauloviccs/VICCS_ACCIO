@@ -14,6 +14,11 @@ const {
     compactShopBankReference,
     createSyncedShopCurrencyProvider,
 } = require('../server/service');
+const {
+    assertNoGalleonConversion,
+    resolveServerDiscordId,
+    createCrystalsService,
+} = require('../server/crystals');
 
 test('default economy avoids inflated 500/1000 quest rewards and balances starter budget', () => {
     const summary = buildEconomySummary(defaultConfig, 75);
@@ -154,6 +159,115 @@ test('createSyncedShopCurrencyProvider syncs shop balance, debits Gringotts firs
     assert.equal(await provider.balance(player), 15);
     assert.ok(emittedEvents.some((e) => e.ev === 'hmp:banking:changed'));
     assert.ok(compactShopBankReference('shopd', 'shop:1:very_long_shop_reference_exceeding_64_characters_total_length_12345').length <= 64);
+});
+
+test('crystals service enforces account-wide identity, blocks galleon conversion, and handles idempotent credit & authoritative spend', async () => {
+    assert.throws(
+        () => assertNoGalleonConversion('pack_galleons_100', 'Trocar cristais por galeoes'),
+        /não podem ser convertidos em Galeões/i
+    );
+
+    const calls = [];
+    let balance = 0;
+    const seenKeys = new Map();
+
+    const crystals = createCrystalsService({
+        supabaseUrl: 'https://example.supabase.co',
+        serviceKey: 'srv-test-key',
+        fetchImpl: async (url, init) => {
+            const rpc = url.split('/').pop();
+            const body = JSON.parse(init.body);
+            calls.push({ rpc, body });
+
+            if (rpc === 'credit_crystals_idempotent') {
+                if (seenKeys.has(body.p_idempotency_key)) {
+                    return {
+                        ok: true,
+                        json: async () => ({
+                            ok: true,
+                            idempotent: true,
+                            balance,
+                            amount: seenKeys.get(body.p_idempotency_key),
+                        }),
+                    };
+                }
+                seenKeys.set(body.p_idempotency_key, body.p_amount);
+                balance += body.p_amount;
+                return {
+                    ok: true,
+                    json: async () => ({ ok: true, idempotent: false, balance, amount: body.p_amount }),
+                };
+            }
+
+            if (rpc === 'spend_crystals_authoritative') {
+                if (balance < body.p_amount) {
+                    return {
+                        ok: true,
+                        json: async () => ({ ok: false, code: 'insufficient_crystals', balance, required: body.p_amount }),
+                    };
+                }
+                balance -= body.p_amount;
+                return {
+                    ok: true,
+                    json: async () => ({ ok: true, idempotent: false, spent: body.p_amount, balance }),
+                };
+            }
+
+            return {
+                ok: true,
+                json: async () => ({ discord_id: body.p_discord_id, balance, recent_ledger: [] }),
+            };
+        },
+    });
+
+    const firstCredit = await crystals.creditIdempotent({
+        discordId: '1466833236213891085',
+        amount: 500,
+        idempotencyKey: 'wh_evt_123456',
+        paymentProvider: 'pending',
+    });
+    assert.equal(firstCredit.ok, true);
+    assert.equal(firstCredit.idempotent, false);
+    assert.equal(firstCredit.balance, 500);
+
+    const dupCredit = await crystals.creditIdempotent({
+        discordId: '1466833236213891085',
+        amount: 500,
+        idempotencyKey: 'wh_evt_123456',
+    });
+    assert.equal(dupCredit.idempotent, true);
+    assert.equal(dupCredit.balance, 500);
+
+    const blockedGalleon = await crystals.spendAuthoritative({
+        discordId: '1466833236213891085',
+        amount: 100,
+        itemSku: 'galeoes_1000',
+        reason: 'Converter cristais em galleons',
+    });
+    assert.equal(blockedGalleon.ok, false);
+    assert.equal(blockedGalleon.code, 'ERR_CRISTAL_NO_GALLEON_CONVERSION');
+
+    const spendOk = await crystals.spendAuthoritative({
+        discordId: '1466833236213891085',
+        amount: 200,
+        characterId: 42,
+        itemSku: 'cosmetic_owl_ember',
+        reason: 'Desbloqueio cosmético de conta',
+    });
+    assert.equal(spendOk.ok, true);
+    assert.equal(spendOk.balance, 300);
+
+    const tooMuch = await crystals.spendAuthoritative({
+        discordId: '1466833236213891085',
+        amount: 999,
+        itemSku: 'cosmetic_broom_skin',
+    });
+    assert.equal(tooMuch.ok, false);
+    assert.equal(tooMuch.code, 'insufficient_crystals');
+    assert.equal(
+        resolveServerDiscordId({ id: 1 }, { tickets: { getVerifiedIdentity: () => ({ discordId: '999' }) } }),
+        '999'
+    );
 });
 
 

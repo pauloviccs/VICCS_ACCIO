@@ -1,6 +1,11 @@
 import React, { useState } from 'react';
-import { ExternalLink, ScrollText, ShieldCheck, Sparkles, Wand2 } from 'lucide-react';
-import { CharacterApplication, LauncherManifest, SyncInspectionReport } from '../types/launcher';
+import { ExternalLink, Newspaper, ScrollText, ShieldCheck, Sparkles, Wand2 } from 'lucide-react';
+import {
+  AccioNewsPost,
+  CharacterApplication,
+  LauncherManifest,
+  SyncInspectionReport,
+} from '../types/launcher';
 import { PORTAL_URL, DISCORD_INVITE_URL } from '../lib/supabase';
 import { resolveApplicationHouse } from '../lib/theme';
 import { soundFx } from '../lib/sound';
@@ -13,6 +18,8 @@ interface HomeStageProps {
   syncReport: SyncInspectionReport | null;
   onOpenPortal: (url: string) => void;
   onOpenModsTab: () => void;
+  latestNews?: AccioNewsPost | null;
+  onOpenNews?: () => void;
 }
 
 export const HomeStage: React.FC<HomeStageProps> = ({
@@ -22,6 +29,8 @@ export const HomeStage: React.FC<HomeStageProps> = ({
   syncReport,
   onOpenPortal,
   onOpenModsTab,
+  latestNews = null,
+  onOpenNews,
 }) => {
   const [parallax, setParallax] = useState({ x: 0, y: 0 });
   const { meta: houseMeta } = resolveApplicationHouse(activeApp);
@@ -184,27 +193,59 @@ export const HomeStage: React.FC<HomeStageProps> = ({
           </button>
         </ArcaneFrame>
 
-        {/* Card 3: Notas da Versao */}
+        {/* Card 3: Última Notícia ou Notas da Versao */}
         <ArcaneFrame
           interactive
           className="p-5 space-y-3 animate-stagger-in"
           style={{ animationDelay: '180ms' }}
         >
           <div className="flex items-center justify-between">
-            <span className="eyebrow text-[10px]">Notas da Versão</span>
-            <ScrollText className="h-4 w-4 text-[var(--house-accent)]" />
+            <span className="eyebrow text-[10px]">
+              {latestNews ? 'O Profeta Diário' : 'Notas da Versão'}
+            </span>
+            {latestNews ? (
+              <Newspaper className="h-4 w-4 text-[var(--house-accent)]" />
+            ) : (
+              <ScrollText className="h-4 w-4 text-[var(--house-accent)]" />
+            )}
           </div>
-          <p className="font-mono text-xs text-[var(--house-accent)]">
-            Launcher v{manifest?.launcher.displayVersion || '0.0.1.a'} · Server v{manifest?.resources.serverVersion || '0.4.5'}
-          </p>
-          <ul className="space-y-1.5 text-xs text-[#C2B6AA]">
-            {(manifest?.launcher.releaseNotes || []).slice(0, 3).map((note, idx) => (
-              <li key={idx} className="flex items-start gap-2">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rotate-45 bg-[var(--house-accent)]" />
-                <span>{note}</span>
-              </li>
-            ))}
-          </ul>
+          {latestNews ? (
+            <>
+              <p className="font-display text-sm text-[#F3EDE2] line-clamp-2 leading-snug">
+                {latestNews.title}
+              </p>
+              <p className="text-xs text-[#C2B6AA] line-clamp-3 leading-relaxed">
+                {latestNews.summary}
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="font-mono text-xs text-[var(--house-accent)]">
+                Launcher v{manifest?.launcher.displayVersion || '0.0.4.a'} · Server v{manifest?.resources.serverVersion || '0.5.0'}
+              </p>
+              <ul className="space-y-1.5 text-xs text-[#C2B6AA]">
+                {(manifest?.launcher.releaseNotes || []).slice(0, 3).map((note, idx) => (
+                  <li key={idx} className="flex items-start gap-2">
+                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rotate-45 bg-[var(--house-accent)]" />
+                    <span>{note}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {onOpenNews && (
+            <button
+              type="button"
+              onMouseEnter={() => soundFx.playHover()}
+              onClick={() => {
+                soundFx.playClick();
+                onOpenNews();
+              }}
+              className="text-xs font-semibold text-[var(--house-accent)] transition hover:underline cursor-pointer"
+            >
+              Abrir Notícias & Cristais →
+            </button>
+          )}
         </ArcaneFrame>
       </div>
 

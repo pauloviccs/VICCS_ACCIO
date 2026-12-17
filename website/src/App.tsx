@@ -14,7 +14,16 @@ import { EnchantedSubmissionModal } from './components/EnchantedSubmissionModal'
 import { CastleBanners3D } from './components/CastleBanners3D';
 import { AppleTimerModal } from './components/AppleTimerModal';
 import { MusicPlayerWidget } from './components/MusicPlayerWidget';
-import { CharacterApplication, DiscordUser, UserRole, HouseId } from './types';
+import { NewsSection } from './components/NewsSection';
+import { CrystalsModal } from './components/CrystalsModal';
+import {
+  AccioNewsPost,
+  CharacterApplication,
+  CrystalWalletSummary,
+  DiscordUser,
+  UserRole,
+  HouseId,
+} from './types';
 import { LOCAL_STORAGE_LETTER_KEY } from './lib/constants';
 import { resolveEffectiveHouse } from './lib/houseResolution';
 import {
@@ -29,6 +38,10 @@ import {
   subscribeToCountdownTimer,
   subscribeToUserApplications,
   syncUserRole,
+  getPublishedNews,
+  subscribeToNews,
+  getMyCrystalWallet,
+  subscribeToCrystalWallet,
 } from './lib/supabase';
 
 export const App: React.FC = () => {
@@ -51,6 +64,11 @@ export const App: React.FC = () => {
   const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [isTimerModalOpen, setIsTimerModalOpen] = useState(false);
   const [isSubmissionSuccessOpen, setIsSubmissionSuccessOpen] = useState(false);
+  const [isCrystalsOpen, setIsCrystalsOpen] = useState(false);
+  const [newsPosts, setNewsPosts] = useState<AccioNewsPost[]>([]);
+  const [newsLoading, setNewsLoading] = useState(true);
+  const [crystalWallet, setCrystalWallet] = useState<CrystalWalletSummary | null>(null);
+  const [crystalsLoading, setCrystalsLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
   // Motor de Tema Dinâmico das Quatro Casas de Hogwarts
@@ -114,6 +132,21 @@ export const App: React.FC = () => {
       }
     });
 
+    // 2.3 Carregar Notícias & assinar atualizações em tempo real
+    const refreshNews = async () => {
+      setNewsLoading(true);
+      try {
+        const items = await getPublishedNews(18, false);
+        setNewsPosts(items);
+      } finally {
+        setNewsLoading(false);
+      }
+    };
+    void refreshNews();
+    const unsubNews = subscribeToNews(() => {
+      void refreshNews();
+    });
+
     // 3. Monitorar sessão real do Discord via Supabase Auth
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session?.user) {
@@ -167,6 +200,7 @@ export const App: React.FC = () => {
       delete (window as any).__openAdminModal;
       subscription.unsubscribe();
       unsubTimer();
+      unsubNews();
     };
   }, []);
 
@@ -190,14 +224,32 @@ export const App: React.FC = () => {
     }
   };
 
+  const refreshCrystalWallet = async (discordId: string) => {
+    setCrystalsLoading(true);
+    try {
+      const summary = await getMyCrystalWallet(discordId);
+      setCrystalWallet(summary);
+    } finally {
+      setCrystalsLoading(false);
+    }
+  };
+
   useEffect(() => {
-    if (!user?.id) return;
-    const unsubscribe = subscribeToUserApplications(user.id, () => {
+    if (!user?.id) {
+      setCrystalWallet(null);
+      return;
+    }
+    void refreshCrystalWallet(user.id);
+    const unsubscribeApps = subscribeToUserApplications(user.id, () => {
       void loadUserApplication(user.id, false);
       void getTotalApplicationsCount().then((count) => setTotalRegistered(count));
     });
+    const unsubscribeWallet = subscribeToCrystalWallet(user.id, () => {
+      void refreshCrystalWallet(user.id);
+    });
     return () => {
-      unsubscribe();
+      unsubscribeApps();
+      unsubscribeWallet();
     };
   }, [user?.id]);
 
@@ -241,7 +293,8 @@ export const App: React.FC = () => {
     isValidationOpen ||
     isAdminOpen ||
     isTimerModalOpen ||
-    isSubmissionSuccessOpen;
+    isSubmissionSuccessOpen ||
+    isCrystalsOpen;
 
   useEffect(() => {
     if (!hasAnyModalOpen) return;
@@ -292,6 +345,8 @@ export const App: React.FC = () => {
         onOpenLetter={() => setIsLetterOpen(true)}
         onOpenValidation={() => setIsValidationOpen(true)}
         onOpenAdmin={() => setIsAdminOpen(true)}
+        onOpenCrystals={() => setIsCrystalsOpen(true)}
+        crystalBalance={crystalWallet?.balance ?? null}
       />
 
       {/* Conteúdo Principal */}
@@ -320,6 +375,13 @@ export const App: React.FC = () => {
             }}
           />
         </div>
+
+        {/* Notícias & Crônicas do Profeta (sincronizado com Launcher) */}
+        <NewsSection
+          posts={newsPosts}
+          isLoading={newsLoading}
+          onOpenCrystals={() => setIsCrystalsOpen(true)}
+        />
 
         <Features />
       </main>
@@ -423,6 +485,21 @@ export const App: React.FC = () => {
             setTargetEndDate(newTimer.target_date);
           }
         }}
+      />
+
+      {/* Cofre de Cristais da Conta (Global via Discord ID) */}
+      <CrystalsModal
+        isOpen={isCrystalsOpen}
+        onClose={() => setIsCrystalsOpen(false)}
+        user={user}
+        wallet={crystalWallet}
+        isLoading={crystalsLoading}
+        onRefresh={() => {
+          if (user?.id) {
+            void refreshCrystalWallet(user.id);
+          }
+        }}
+        onLogin={handleLogin}
       />
 
       {/* Reprodutor de Trilha Sonora Orquestral de Hogwarts (Contínua & Shuffle) */}

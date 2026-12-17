@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Home, Layers, Settings } from 'lucide-react';
+import { Gem, Home, Layers, Newspaper, Settings } from 'lucide-react';
 import {
+  AccioNewsPost,
   CharacterApplication,
+  CrystalWalletSummary,
   DiscordUser,
   EnvironmentDiagnostics,
   LauncherManifest,
@@ -21,8 +23,13 @@ import {
   completeOAuthCallback,
   extractDiscordUser,
   fetchUserRole,
+  formatCrystalBalance,
+  getMyCrystalWallet,
+  getPublishedNews,
   getUserApplications,
   issueServerJoinTicket,
+  subscribeToCrystalWallet,
+  subscribeToNews,
   subscribeToUserApplications,
   supabase,
 } from './lib/supabase';
@@ -35,6 +42,7 @@ import { SidebarAuthPanel } from './components/SidebarAuthPanel';
 import { HomeStage } from './components/HomeStage';
 import { ModsSyncStage } from './components/ModsSyncStage';
 import { SettingsStage } from './components/SettingsStage';
+import { NewsCrystalsModal, NewsCrystalsModalTab } from './components/NewsCrystalsModal';
 
 type ActiveTab = 'home' | 'mods' | 'settings';
 
@@ -78,6 +86,12 @@ export const App: React.FC = () => {
   const [isLaunching, setIsLaunching] = useState(false);
   const [updatingApp, setUpdatingApp] = useState(false);
   const [bannerNotice, setBannerNotice] = useState<{ tone: 'error' | 'info' | 'success'; text: string } | null>(null);
+  const [newsPosts, setNewsPosts] = useState<AccioNewsPost[]>([]);
+  const [newsLoading, setNewsLoading] = useState(false);
+  const [crystalWallet, setCrystalWallet] = useState<CrystalWalletSummary | null>(null);
+  const [crystalsLoading, setCrystalsLoading] = useState(false);
+  const [newsCrystalsOpen, setNewsCrystalsOpen] = useState(false);
+  const [newsCrystalsTab, setNewsCrystalsTab] = useState<NewsCrystalsModalTab>('news');
 
   const approvedApplications = useMemo(
     () => applications.filter((a) => a.status === 'approved' && !a.deleted_at),
@@ -172,14 +186,57 @@ export const App: React.FC = () => {
     prevGameRunningRef.current = running;
   }, [diagnostics?.gameRunning, refreshUserApplications, user?.id]);
 
+  // Sincronização de Notícias oficiais + Cofre Global de Cristais
+  const refreshNewsFeed = useCallback(async () => {
+    setNewsLoading(true);
+    try {
+      const posts = await getPublishedNews(15);
+      setNewsPosts(posts);
+    } finally {
+      setNewsLoading(false);
+    }
+  }, []);
+
+  const refreshCrystals = useCallback(async (discordId?: string | null) => {
+    if (!discordId) {
+      setCrystalWallet(null);
+      return;
+    }
+    setCrystalsLoading(true);
+    try {
+      const wallet = await getMyCrystalWallet(discordId);
+      setCrystalWallet(wallet);
+    } finally {
+      setCrystalsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshNewsFeed();
+    const unsubNews = subscribeToNews(() => {
+      void refreshNewsFeed();
+    });
+    return () => {
+      unsubNews();
+    };
+  }, [refreshNewsFeed]);
+
   // Sincronizacao Realtime + polling de seguranca + foco da janela
   useEffect(() => {
-    if (!user?.id) return;
+    if (!user?.id) {
+      setCrystalWallet(null);
+      return;
+    }
+    void refreshCrystals(user.id);
     const unsub = subscribeToUserApplications(user.id, () => {
       void refreshUserApplications(user.id);
     });
+    const unsubWallet = subscribeToCrystalWallet(user.id, () => {
+      void refreshCrystals(user.id);
+    });
     const handleFocusRefresh = () => {
       void refreshUserApplications(user.id);
+      void refreshCrystals(user.id);
     };
     const pollTimer = window.setInterval(() => {
       void refreshUserApplications(user.id);
@@ -187,10 +244,11 @@ export const App: React.FC = () => {
     window.addEventListener('focus', handleFocusRefresh);
     return () => {
       unsub();
+      unsubWallet();
       window.clearInterval(pollTimer);
       window.removeEventListener('focus', handleFocusRefresh);
     };
-  }, [refreshUserApplications, user?.id]);
+  }, [refreshCrystals, refreshUserApplications, user?.id]);
 
   const refreshLauncherEnvironment = useCallback(async (manifestUrlOverride?: string) => {
     setIsRefreshingEnv(true);
@@ -641,12 +699,17 @@ export const App: React.FC = () => {
           }}
           onSyncNow={() => void handleSyncNow()}
           onPlayNow={() => void handlePlayNow()}
+          crystalBalance={crystalWallet?.balance ?? null}
+          onOpenCrystals={() => {
+            setNewsCrystalsTab('crystals');
+            setNewsCrystalsOpen(true);
+          }}
         />
 
         {/* Palco Direito: Navegacao Superior + Conteudo */}
         <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
-          <nav className="flex shrink-0 items-center justify-between border-b border-[var(--hair-soft)] bg-[#141010]/85 px-6 py-3">
-            <div className="flex items-center gap-2">
+          <nav className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--hair-soft)] bg-[#141010]/85 px-5 py-2.5">
+            <div className="flex items-center gap-1.5 min-w-0">
               {[
                 { id: 'home' as const, label: 'Início', icon: Home },
                 { id: 'mods' as const, label: 'Mods & Resources', icon: Layers },
@@ -663,20 +726,56 @@ export const App: React.FC = () => {
                       soundFx.playClick();
                       setActiveTab(tab.id);
                     }}
-                    className={`relative flex items-center gap-2 border px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] transition-all duration-250 cursor-pointer ${
+                    className={`relative flex items-center gap-1.5 border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] whitespace-nowrap transition-all duration-250 cursor-pointer ${
                       active
                         ? 'border-[var(--house-border-strong)] bg-[#1D1515] text-[var(--house-accent)] shadow-[0_0_16px_var(--house-glow)]'
                         : 'border-transparent text-[#C2B6AA] hover:border-[var(--hair-soft)] hover:bg-[#1D1515]/60 hover:text-[#F3EDE2]'
                     }`}
                   >
-                    <Icon className="h-3.5 w-3.5" />
+                    <Icon className="h-3.5 w-3.5 shrink-0" />
                     <span>{tab.label}</span>
                   </button>
                 );
               })}
             </div>
 
-            {bannerNotice && (
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onMouseEnter={() => soundFx.playHover()}
+                onClick={() => {
+                  soundFx.playClick();
+                  setNewsCrystalsTab('news');
+                  setNewsCrystalsOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 border border-[var(--hair)] bg-[#1D1515] px-2.5 py-1.5 text-[11px] font-semibold text-[#F3EDE2] hover:border-[var(--house-border-strong)] hover:text-[var(--house-accent)] transition cursor-pointer whitespace-nowrap"
+              >
+                <Newspaper className="h-3.5 w-3.5 text-[var(--house-accent)]" />
+                <span>Notícias</span>
+                {newsPosts.length > 0 && (
+                  <span className="font-mono text-[10px] text-[#D89B35]">({newsPosts.length})</span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onMouseEnter={() => soundFx.playHover()}
+                onClick={() => {
+                  soundFx.playClick();
+                  setNewsCrystalsTab('crystals');
+                  setNewsCrystalsOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 border border-[#D89B35]/50 bg-[#2B080A]/65 px-2.5 py-1.5 text-[11px] font-semibold text-[#F5D276] hover:border-[#F5D276] transition cursor-pointer whitespace-nowrap"
+                title="Abrir Cofre de Cristais da Conta"
+              >
+                <Gem className="h-3.5 w-3.5 text-[#D89B35]" />
+                <span>{user ? formatCrystalBalance(crystalWallet?.balance) : 'Cristais'}</span>
+              </button>
+            </div>
+          </nav>
+
+          {bannerNotice && (
+            <div className="shrink-0 px-6 pt-3">
               <div
                 className={`border px-3 py-1.5 text-xs animate-stagger-in ${
                   bannerNotice.tone === 'error'
@@ -688,8 +787,8 @@ export const App: React.FC = () => {
               >
                 {bannerNotice.text}
               </div>
-            )}
-          </nav>
+            </div>
+          )}
 
           <div className="flex-1 overflow-y-auto px-6 pt-5">
             {activeTab === 'home' && (
@@ -700,6 +799,11 @@ export const App: React.FC = () => {
                 syncReport={syncReport}
                 onOpenPortal={(url) => void tauriBridge.openExternalUrl(url)}
                 onOpenModsTab={() => setActiveTab('mods')}
+                latestNews={newsPosts[0] || null}
+                onOpenNews={() => {
+                  setNewsCrystalsTab('news');
+                  setNewsCrystalsOpen(true);
+                }}
               />
             )}
 
@@ -737,6 +841,26 @@ export const App: React.FC = () => {
           </div>
         </main>
       </div>
+
+      <NewsCrystalsModal
+        isOpen={newsCrystalsOpen}
+        initialTab={newsCrystalsTab}
+        onClose={() => setNewsCrystalsOpen(false)}
+        user={user}
+        newsPosts={newsPosts}
+        newsLoading={newsLoading}
+        crystalWallet={crystalWallet}
+        crystalsLoading={crystalsLoading}
+        onRefresh={() => {
+          void refreshNewsFeed();
+          if (user?.id) void refreshCrystals(user.id);
+        }}
+        onOpenPortal={(url) => void tauriBridge.openExternalUrl(url)}
+        onLoginDiscord={() => {
+          setNewsCrystalsOpen(false);
+          void handleLoginDiscord();
+        }}
+      />
     </div>
   );
 };

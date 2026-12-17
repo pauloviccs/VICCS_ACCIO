@@ -13,10 +13,12 @@ import {
   Plus,
   ArrowUpRight,
   MessagesSquare,
+  Gem,
 } from 'lucide-react';
 import { soundManager } from '../lib/audio';
 import { DISCORD_INVITE_URL, HOUSES } from '../lib/constants';
 import { resolveDiscordAvatarUrl } from '../lib/supabase';
+import { formatCrystalBalance } from '../lib/crystalsCatalog';
 
 interface NavbarProps {
   user: DiscordUser | null;
@@ -32,6 +34,8 @@ interface NavbarProps {
   onOpenLetter: () => void;
   onOpenValidation: () => void;
   onOpenAdmin: () => void;
+  onOpenCrystals?: () => void;
+  crystalBalance?: number | null;
 }
 
 const HOUSE_THEME_INFO: Record<HouseId, { name: string; emblemImg: string; color: string }> = {
@@ -55,6 +59,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenLetter,
   onOpenValidation,
   onOpenAdmin,
+  onOpenCrystals,
+  crystalBalance = null,
 }) => {
   const [isMuted, setIsMuted] = useState(soundManager.isMuted());
   const [isHouseDropdownOpen, setIsHouseDropdownOpen] = useState(false);
@@ -167,6 +173,13 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
           <button
             type="button"
+            onClick={() => scrollToSection('news-section')}
+            className="nav-chapter"
+          >
+            Notícias
+          </button>
+          <button
+            type="button"
             onClick={() => scrollToSection('features')}
             className="nav-chapter"
           >
@@ -272,6 +285,21 @@ export const Navbar: React.FC<NavbarProps> = ({
               {isMuted ? 'Mudo' : 'Som'}
             </span>
           </button>
+
+          {user && onOpenCrystals && (
+            <button
+              type="button"
+              onClick={() => {
+                soundManager.playClick();
+                onOpenCrystals();
+              }}
+              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-[#141010] border border-[#D89B35]/45 text-xs font-mono font-semibold text-[#F5D276] hover:border-[#F5D276] hover:bg-[#2B080A]/60 transition cursor-pointer"
+              title="Abrir Cofre de Cristais da Conta"
+            >
+              <Gem className="w-3.5 h-3.5 text-[#D89B35]" />
+              <span>{formatCrystalBalance(crystalBalance)}</span>
+            </button>
+          )}
 
           {user ? (
             <div className="flex items-center gap-1.5 sm:gap-2">
@@ -385,10 +413,28 @@ export const Navbar: React.FC<NavbarProps> = ({
             <span>Estandartes 3D</span>
             <ArrowUpRight className="w-4 h-4 text-[var(--house-accent)]" />
           </button>
+          <button type="button" onClick={() => scrollToSection('news-section')}>
+            <span>Notícias</span>
+            <ArrowUpRight className="w-4 h-4 text-[var(--house-accent)]" />
+          </button>
           <button type="button" onClick={() => scrollToSection('features')}>
             <span>Sistemas</span>
             <ArrowUpRight className="w-4 h-4 text-[var(--house-accent)]" />
           </button>
+          {onOpenCrystals && (
+            <button
+              type="button"
+              onClick={() => {
+                closeMobileMenu();
+                onOpenCrystals();
+              }}
+            >
+              <span>
+                Cofre de Cristais{user ? ` (${formatCrystalBalance(crystalBalance)})` : ''}
+              </span>
+              <Gem className="w-4 h-4 text-[#D89B35]" />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {

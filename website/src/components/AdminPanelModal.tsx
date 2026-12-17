@@ -2,9 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { 
   X, Shield, Clock, 
   Search, RefreshCw, BookOpen, Check, Ban, UserCheck, Lock, FileDown,
-  Crown, Scale, Wand2, User, Trash2
+  Crown, Scale, Wand2, User, Trash2, Newspaper, Pin
 } from 'lucide-react';
-import { CharacterApplication, UserRole, UserRoleRecord } from '../types';
+import { AccioNewsPost, CharacterApplication, NewsCategory, UserRole, UserRoleRecord } from '../types';
 import { 
   getAllApplications, 
   isApplicationActive,
@@ -12,7 +12,10 @@ import {
   deleteCharacterApplication,
   getAllUserRoles, 
   updateUserRole,
-  subscribeToAllApplications
+  subscribeToAllApplications,
+  getPublishedNews,
+  upsertAccioNews,
+  deleteAccioNews,
 } from '../lib/supabase';
 import { resolveEffectiveHouse } from '../lib/houseResolution';
 import { formatTicketNumber } from '../lib/ticketFormat';
@@ -32,7 +35,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   currentUserRole = 'super_admin',
   onOpenTimerModal,
 }) => {
-  const [activeTab, setActiveTab] = useState<'applications' | 'roles'>('applications');
+  const [activeTab, setActiveTab] = useState<'applications' | 'roles' | 'news'>('applications');
   
   // Estado de Inscrições
   const [applications, setApplications] = useState<CharacterApplication[]>([]);
@@ -51,11 +54,24 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [roleSearchTerm, setRoleSearchTerm] = useState('');
   const [roleUpdatingId, setRoleUpdatingId] = useState<string | null>(null);
 
+  // Estado de Notícias
+  const [newsPosts, setNewsPosts] = useState<AccioNewsPost[]>([]);
+  const [editingNewsId, setEditingNewsId] = useState<string | null>(null);
+  const [newsTitle, setNewsTitle] = useState('');
+  const [newsCategory, setNewsCategory] = useState<NewsCategory>('comunicado');
+  const [newsSummary, setNewsSummary] = useState('');
+  const [newsBody, setNewsBody] = useState('');
+  const [newsPinned, setNewsPinned] = useState(false);
+  const [newsPublished, setNewsPublished] = useState(true);
+  const [newsSaving, setNewsSaving] = useState(false);
+  const [newsFeedback, setNewsFeedback] = useState<string | null>(null);
+
   useEffect(() => {
     if (!isOpen) return;
     musicPlayer.setContextTheme('dungeon');
     loadApplications();
     loadRoles();
+    void loadNews();
     const unsub = subscribeToAllApplications(() => {
       void loadApplications();
     });
@@ -63,6 +79,63 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       unsub();
     };
   }, [isOpen]);
+
+  const loadNews = async () => {
+    try {
+      const items = await getPublishedNews(30, true);
+      setNewsPosts(items);
+    } catch (err) {
+      console.warn('Erro ao listar notícias no Admin:', err);
+    }
+  };
+
+  const resetNewsEditor = () => {
+    setEditingNewsId(null);
+    setNewsTitle('');
+    setNewsCategory('comunicado');
+    setNewsSummary('');
+    setNewsBody('');
+    setNewsPinned(false);
+    setNewsPublished(true);
+  };
+
+  const handleSaveNews = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNewsSaving(true);
+    setNewsFeedback(null);
+    try {
+      await upsertAccioNews({
+        id: editingNewsId,
+        title: newsTitle,
+        category: newsCategory,
+        summary: newsSummary,
+        body: newsBody,
+        is_pinned: newsPinned,
+        is_published: newsPublished,
+      });
+      await loadNews();
+      resetNewsEditor();
+      setNewsFeedback('Publicação sincronizada no site e no launcher.');
+    } catch (err: any) {
+      setNewsFeedback(err?.message || 'Erro ao publicar notícia.');
+    } finally {
+      setNewsSaving(false);
+    }
+  };
+
+  const handleDeleteNewsPost = async (id: string) => {
+    setNewsSaving(true);
+    setNewsFeedback(null);
+    try {
+      await deleteAccioNews(id);
+      if (editingNewsId === id) resetNewsEditor();
+      await loadNews();
+    } catch (err: any) {
+      setNewsFeedback(err?.message || 'Erro ao remover notícia.');
+    } finally {
+      setNewsSaving(false);
+    }
+  };
 
   const loadApplications = async () => {
     setIsLoading(true);
@@ -304,7 +377,185 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             <UserCheck className="w-3.5 h-3.5" />
             <span>Cargos & Permissões ({rolesList.length})</span>
           </button>
+
+          <button
+            onClick={() => {
+              soundManager.playClick();
+              setActiveTab('news');
+            }}
+            className={`px-4 py-2 text-xs font-bold border-b-2 transition flex items-center space-x-1.5 cursor-pointer ${
+              activeTab === 'news'
+                ? 'border-[#FFC34F] text-[#FFC34F]'
+                : 'border-transparent text-[#FFF0B2]/60 hover:text-[#FFF0B2]'
+            }`}
+          >
+            <Newspaper className="w-3.5 h-3.5" />
+            <span>Notícias ({newsPosts.length})</span>
+          </button>
         </div>
+
+        {/* CONTEÚDO DA ABA NOTÍCIAS */}
+        {activeTab === 'news' && (
+          <div className="p-4 sm:p-6 overflow-y-auto flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <form onSubmit={handleSaveNews} className="lg:col-span-6 space-y-3 bg-[#0A0808] border border-[var(--hair-soft)] p-4">
+              <div className="flex items-center justify-between">
+                <h3 className="font-display text-base text-[#F3EDE2]">
+                  {editingNewsId ? 'Editar Publicação' : 'Nova Publicação no Profeta'}
+                </h3>
+                {editingNewsId && (
+                  <button
+                    type="button"
+                    onClick={resetNewsEditor}
+                    className="text-[11px] text-[#D89B35] hover:underline cursor-pointer"
+                  >
+                    Cancelar edição
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] text-[#C2B6AA] mb-1">Título</label>
+                  <input
+                    required
+                    minLength={3}
+                    value={newsTitle}
+                    onChange={(e) => setNewsTitle(e.target.value)}
+                    placeholder="Ex.: Atualização 1.82 — Novo Sistema..."
+                    className="w-full px-3 py-2 bg-[#141010] border border-[var(--hair)] text-xs text-[#F3EDE2] outline-none focus:border-[#D89B35]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-[#C2B6AA] mb-1">Categoria</label>
+                  <select
+                    value={newsCategory}
+                    onChange={(e) => setNewsCategory(e.target.value as NewsCategory)}
+                    className="w-full px-2.5 py-2 bg-[#141010] border border-[var(--hair)] text-xs text-[#F3EDE2] outline-none focus:border-[#D89B35]"
+                  >
+                    <option value="atualizacao">Atualização</option>
+                    <option value="evento">Evento</option>
+                    <option value="loja">Loja & Cristais</option>
+                    <option value="comunicado">Comunicado</option>
+                    <option value="manutencao">Manutenção</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] text-[#C2B6AA] mb-1">Resumo Curto</label>
+                <input
+                  required
+                  minLength={5}
+                  value={newsSummary}
+                  onChange={(e) => setNewsSummary(e.target.value)}
+                  placeholder="Chamada exibida nos cards do Site e Launcher..."
+                  className="w-full px-3 py-2 bg-[#141010] border border-[var(--hair)] text-xs text-[#F3EDE2] outline-none focus:border-[#D89B35]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] text-[#C2B6AA] mb-1">Conteúdo Completo</label>
+                <textarea
+                  required
+                  minLength={5}
+                  rows={6}
+                  value={newsBody}
+                  onChange={(e) => setNewsBody(e.target.value)}
+                  placeholder="Texto completo da nota ou patch notes..."
+                  className="w-full px-3 py-2 bg-[#141010] border border-[var(--hair)] text-xs text-[#F3EDE2] outline-none focus:border-[#D89B35]"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div className="flex items-center gap-4 text-xs text-[#C2B6AA]">
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newsPinned}
+                      onChange={(e) => setNewsPinned(e.target.checked)}
+                    />
+                    <span>Fixar no topo</span>
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newsPublished}
+                      onChange={(e) => setNewsPublished(e.target.checked)}
+                    />
+                    <span>Publicado</span>
+                  </label>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={newsSaving}
+                  className="btn-primary btn-sm cursor-pointer disabled:opacity-50"
+                >
+                  {newsSaving ? 'Salvando...' : editingNewsId ? 'Atualizar Notícia' : 'Publicar Agora'}
+                </button>
+              </div>
+
+              {newsFeedback && (
+                <p className="text-xs text-[#F5D276] pt-1">{newsFeedback}</p>
+              )}
+            </form>
+
+            <div className="lg:col-span-6 space-y-2.5">
+              <h3 className="font-display text-base text-[#F3EDE2]">Publicações Recentes</h3>
+              <div className="space-y-2 max-h-[55dvh] overflow-y-auto custom-scrollbar pr-1">
+                {newsPosts.map((post) => (
+                  <div
+                    key={post.id}
+                    className="bg-[#0A0808] border border-[var(--hair-soft)] p-3.5 flex items-start justify-between gap-3"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-2">
+                        {post.is_pinned && <Pin className="w-3 h-3 text-[#F5D276] shrink-0" />}
+                        <span className="text-[10px] font-mono uppercase text-[#D89B35]">{post.category}</span>
+                        {!post.is_published && (
+                          <span className="text-[10px] text-[#f08f86]">[Rascunho]</span>
+                        )}
+                      </div>
+                      <p className="font-display text-sm text-[#F3EDE2] truncate">{post.title}</p>
+                      <p className="text-[11px] text-[#96877A] line-clamp-2">{post.summary}</p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingNewsId(post.id);
+                          setNewsTitle(post.title);
+                          setNewsCategory(post.category);
+                          setNewsSummary(post.summary);
+                          setNewsBody(post.body);
+                          setNewsPinned(post.is_pinned);
+                          setNewsPublished(post.is_published);
+                        }}
+                        className="px-2 py-1 border border-[var(--hair)] bg-[#141010] text-[10px] text-[#F3EDE2] hover:border-[#D89B35] cursor-pointer"
+                      >
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={newsSaving}
+                        onClick={() => void handleDeleteNewsPost(post.id)}
+                        className="p-1.5 border border-[#b5675e]/40 bg-[#2B080A]/40 text-[#f08f86] hover:bg-[#5b1009] cursor-pointer"
+                        title="Excluir notícia"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                {newsPosts.length === 0 && (
+                  <div className="border border-[var(--hair-soft)] bg-[#0A0808] p-4 text-xs text-[#96877A]">
+                    Nenhuma notícia encontrada ainda no banco.
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* CONTEÚDO DA ABA 1: INSCRIÇÕES NO LIVRO */}
         {activeTab === 'applications' && (

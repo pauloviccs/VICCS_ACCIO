@@ -79,3 +79,47 @@ export interface WandHandleOption {
   description: string;
 }
 
+export type NewsCategory = 'atualizacao' | 'evento' | 'loja' | 'comunicado' | 'manutencao';
+
+export interface AccioNewsPost {
+  id: string;
+  created_at?: string;
+  updated_at?: string;
+  published_at: string;
+  slug?: string | null;
+  title: string;
+  category: NewsCategory;
+  summary: string;
+  body: string;
+  image_url?: string | null;
+  cta_label?: string | null;
+  cta_url?: string | null;
+  is_pinned: boolean;
+  is_published: boolean;
+  author_discord_id?: string | null;
+  author_name: string;
+}
+
+export interface CrystalLedgerEntry {
+  id: string;
+  created_at: string;
+  entry_type: 'purchase' | 'bonus' | 'spend' | 'refund' | 'admin_adjustment';
+  amount: number;
+  balance_after: number;
+  package_id?: string | null;
+  character_id?: number | null;
+  item_sku?: string | null;
+  reason: string;
+}
+
+export interface CrystalWalletSummary {
+  discord_id: string;
+  balance: number;
+  lifetime_purchased: number;
+  lifetime_bonus: number;
+  lifetime_spent: number;
+  updated_at?: string | null;
+  recent_ledger: CrystalLedgerEntry[];
+  schemaReady?: boolean;
+}
+

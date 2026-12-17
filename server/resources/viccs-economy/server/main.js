@@ -17,6 +17,10 @@ const {
     buildEconomySummary,
     createSyncedShopCurrencyProvider,
 } = require('./service');
+const {
+    resolveServerDiscordId,
+    createCrystalsService,
+} = require('./crystals');
 
 const RESOURCE_NAME = 'viccs-economy';
 const RESOURCE_VERSION = '1.0.0';
@@ -288,8 +292,52 @@ function status() {
     };
 }
 
+const coreIdentityCfg = (() => {
+    try {
+        return ViccsCore?.config?.load?.('viccs-core', {})?.identity || {};
+    } catch (_) {
+        return {};
+    }
+})();
+
+const crystalsService = createCrystalsService({
+    supabaseUrl: process.env.VICCS_SUPABASE_URL || coreIdentityCfg.supabaseUrl || '',
+    serviceKey: process.env.VICCS_SUPABASE_SERVICE_KEY || coreIdentityCfg.supabaseServiceKey || '',
+    timeoutMs: coreIdentityCfg.timeoutMs || 6000,
+    logger,
+    audit: ViccsCore?.audit,
+});
+
+const crystalsApi = Object.freeze({
+    isConfigured: () => crystalsService.isConfigured(),
+    resolvePlayerDiscordId: (player) => resolveServerDiscordId(player, ViccsCore),
+    async getPlayerWallet(player, opts = {}) {
+        const discordId = resolveServerDiscordId(player, ViccsCore);
+        if (!discordId) {
+            return { ok: false, code: 'discord_unlinked', reason: 'Jogador sem identidade Discord vinculada na sessão.' };
+        }
+        return crystalsService.getWalletSummary(discordId, opts);
+    },
+    async spendForPlayer(player, params = {}) {
+        const discordId = resolveServerDiscordId(player, ViccsCore);
+        if (!discordId) {
+            return { ok: false, code: 'discord_unlinked', reason: 'Jogador sem identidade Discord vinculada na sessão.' };
+        }
+        const char = Core.characters?.active?.(player);
+        return crystalsService.spendAuthoritative({
+            ...params,
+            discordId,
+            characterId: params.characterId || char?.id || null,
+        });
+    },
+    async creditIdempotent(params = {}) {
+        return crystalsService.creditIdempotent(params);
+    },
+});
+
 Exports.register('catalog', catalogApi);
 Exports.register('policy', policyApi);
+Exports.register('crystals', crystalsApi);
 Exports.register('status', status);
 
 Events.on('resourceStop', (name) => {

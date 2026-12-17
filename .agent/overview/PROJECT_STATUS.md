@@ -19,7 +19,7 @@ Ecossistema completo de Roleplay MMO-RPG ambientado no universo de Hogwarts Lega
 
 ```text
 c:/Games/VICCS_Accio_HL_Server
-├── .agent/                      # Cortex: context, overview, memory (past_bugs.md 0..52), plans, 27 skills, vps/updates/ (58 pacotes até 1.82.2.0.0.8d)
+├── .agent/                      # Cortex: context, overview, memory (past_bugs.md 0..52), plans (17 specs Phase 5), 27 skills, keys/ (gitignored), vps/updates/ (59 pacotes até 1.82.2.0.0.8d)
 ├── client/                      # Binários ArcaneMP Client + files/paks (1.18.2 / FW 44.4.0)
 ├── launcher/                    # Accio RP Launcher v0.0.5.a (Tauri v2 + updater assinado + React 19) e manifest.json (1.18.2, 41 resources)
 ├── scripts/                     # manifest-server.mjs, ManifestTray.ps1, migration_accio_rp.sql

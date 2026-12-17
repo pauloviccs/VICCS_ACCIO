@@ -15,6 +15,7 @@
   - Criado o bucket público `launcher-updates` e publicados os 3 artefatos da `0.0.5.a` validados via HTTPS HTTP 200.
 - **Qualidade & Empacotamento Cumulativo [`1.82.2.0.0.8d`](.agent/vps/updates/1.82.2.0.0.8d/INSTRUCOES_DEPLOY_VPS_1_82_2_0_0_8d.md):**
   - Suíte Node `218/218` + Cargo `10/10` + builds `website` e `launcher` aprovados; `server.zip` (`705` arquivos, `61.140.451` bytes, SHA-256 `a8d82a170909ce22e5936a95ec0e2f1f01f82cf228e200174ebb74bfa293a4b3`, `BAD_SLASH=0`, `LEAKED=0`, `MISMATCH=0`).
+  - **Segurança & Consolidação (`224b6dc` → `e05608b`):** `.agent/keys/` integralmente bloqueado no `.gitignore` global do projeto e consolidados descritor público `launcher/latest.json`, planos da entrega e `17` specs de referência futura em `.agent/implementation-plans/sistemas-futuros/`.
   - **Pendências operacionais restantes (Paulo):** definição comercial de pacotes/gateway de Cristais, extração do `server.zip` na VPS (`server/.packages/` removido) + CDN `:27080`, e backup offline de `%USERPROFILE%\.tauri\accio-rp-launcher.key`.
 
 ---

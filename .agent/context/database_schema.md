@@ -161,7 +161,7 @@ CREATE TABLE public.accio_settings (
 );
 -- Chaves padrão:
 -- • 'countdown_timer' (target_date, days, hours, minutes, seconds)
--- • 'launcher_manifest' (schemaVersion, launcher v0.0.4.a, servers, clientRuntime ArcaneMP 1.17.4 / FW 44.3.0, curseforgeMods #1520949, 41 resources em launcher/manifest.json)
+-- • 'launcher_manifest' (schemaVersion, launcher v0.0.5.a, servers, clientRuntime ArcaneMP 1.18.2 / FW 44.4.0, curseforgeMods #1520949, 41 resources em launcher/manifest.json)
 
 -- 3. Controle de Acesso Baseado em Cargos (RBAC)
 CREATE TABLE public.user_roles (
@@ -200,16 +200,69 @@ CREATE TABLE public.server_link_codes (
 -- RPCs autenticadas (SECURITY DEFINER):
 -- • public.issue_server_link_code(p_application_id UUID DEFAULT NULL, p_force_new BOOLEAN DEFAULT false) (30 min de validade)
 -- • public.issue_server_join_ticket(p_application_id UUID DEFAULT NULL) (5 min de validade, emite ticket único SHA-256 para o Accio RP Launcher Click-n-Play)
+
+-- 5. Notícias Oficiais & Carteira Global de Cristais (migrations 20261217063910 & 20261217064010)
+CREATE TABLE public.accio_news (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
+    published_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
+    slug TEXT UNIQUE,
+    title TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'comunicado', -- 'atualizacao', 'evento', 'loja', 'comunicado', 'manutencao'
+    summary TEXT NOT NULL,
+    body TEXT NOT NULL,
+    image_url TEXT,
+    cta_label TEXT,
+    cta_url TEXT,
+    is_pinned BOOLEAN NOT NULL DEFAULT false,
+    is_published BOOLEAN NOT NULL DEFAULT true,
+    author_discord_id TEXT,
+    author_name TEXT NOT NULL DEFAULT 'Direção ACCIO RP'
+);
+
+CREATE TABLE public.crystal_wallets (
+    discord_id TEXT PRIMARY KEY,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
+    balance BIGINT NOT NULL DEFAULT 0 CHECK (balance >= 0),
+    lifetime_purchased BIGINT NOT NULL DEFAULT 0 CHECK (lifetime_purchased >= 0),
+    lifetime_bonus BIGINT NOT NULL DEFAULT 0 CHECK (lifetime_bonus >= 0),
+    lifetime_spent BIGINT NOT NULL DEFAULT 0 CHECK (lifetime_spent >= 0)
+);
+
+CREATE TABLE public.crystal_ledger (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
+    discord_id TEXT NOT NULL REFERENCES public.crystal_wallets(discord_id) ON DELETE RESTRICT,
+    entry_type TEXT NOT NULL CHECK (entry_type IN ('purchase', 'bonus', 'spend', 'refund', 'admin_adjustment')),
+    amount BIGINT NOT NULL CHECK (amount <> 0),
+    balance_after BIGINT NOT NULL CHECK (balance_after >= 0),
+    idempotency_key TEXT NOT NULL UNIQUE,
+    reference_id TEXT,
+    payment_provider TEXT,
+    package_id TEXT,
+    character_id BIGINT,
+    item_sku TEXT,
+    reason TEXT NOT NULL DEFAULT '',
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb
+);
+-- RLS: leitura restrita ao dono (crystal_wallets/crystal_ledger) e public/staff (accio_news); zero mutação direta pelo cliente.
+-- RPCs SECURITY DEFINER:
+-- • public.upsert_accio_news(...) / public.delete_accio_news(UUID) -> authenticated (Staff via is_auth_accio_staff()) + service_role
+-- • public.get_crystal_wallet_summary(TEXT, INTEGER) -> authenticated (titular) + service_role
+-- • public.credit_crystals_idempotent(...) / public.spend_crystals_authoritative(...) -> exclusivo service_role (bloqueia conversão para Galeões)
 ```
 
 #### Storage Buckets (Supabase Storage)
 
-- **`character_sheets`** (Público, limite de 10 MB, tipos permitidos: `application/pdf`): Armazena as fichas de matrícula geradas em PDF estilo pergaminho envelhecido, permitindo download tanto pelos alunos quanto pela moderação.
+- **`character_sheets`** (Público, limite de 10 MB, `application/pdf`): Fichas de matrícula em PDF.
+- **`launcher-updates`** (Público, leitura `Public read launcher_updates`): Artefatos assinados do Tauri 2 Updater (`latest.json`, `Accio_RP_Launcher_0.0.5_x64-setup.exe`, `.sig`).
 
 #### Segurança (RLS) & Publicações Realtime
 
-- **RLS Ativo:** Políticas configuradas para leitura pública de contadores e submissão segura de candidaturas.
-- **Publicação `supabase_realtime`:** Ativa para `accio_settings`, `user_roles` e `character_applications`, garantindo atualização instantânea via WebSockets para todos os clientes conectados quando um admin ajusta o cronômetro ou altera um status.
+- **RLS Ativo:** Mutações diretas em `crystal_wallets`, `crystal_ledger` e `accio_news` bloqueadas para `anon`/`authenticated`; leituras protegidas por política.
+- **Publicação `supabase_realtime`:** Ativa para `accio_settings`, `user_roles`, `character_applications`, `accio_news` e `crystal_wallets`.
 
 ## Convenções
 

@@ -6,7 +6,7 @@
 Fase 0 ✅  Biblioteca de Contexto (.agent cortex)
 Fase 1 ✅/⏳ Setup do Servidor e Infraestrutura (Arcane MP local operacional em server/ + MariaDB ✅; hardening de produção ⏳; Supabase ACCIO_Rp ✅)
 Fase 2 ✅  Core Resources & Painel Staff (viccs-core, viccs-ui, viccs-characters, viccs-sorting, viccs-admin + Rework UI/UX 3D + Teleportes F4 + Toggle F10 exclusivo Staff/F4 + Minimapa Ilustrado HL + Ocultar HUD no Mapa M + Olho Mágico Alt+F Sentar/Deitar Direcional + Voice Chat F3/V/F8 + Sync user_roles + Mod #1520949)
-Fase 3 🔄  Sistemas de Gameplay & Ferramentas de Mundo (viccs-economy, viccs-needs, viccs-quests, viccs-spells, viccs-zones, viccs-builder + Inventário Grid Tarkov/DayZ + Atlas 4K/Radar/viccs-worldmaps.json + atalho F5 entregues; pendentes viccs-combat, viccs-classes — pacote 1.82.2.0.0.8c / ArcaneMP 1.18.2 com 217/217 testes aprovados)
+Fase 3 🔄  Sistemas de Gameplay & Ferramentas de Mundo (viccs-economy + bridge Cristais, viccs-needs, viccs-quests, viccs-spells, viccs-zones, viccs-builder + Inventário Grid Tarkov/DayZ + Atlas 4K/Radar/viccs-worldmaps.json + atalho F5 + Nova IDV ACCIO em viccs-ui entregues; pendentes viccs-combat, viccs-classes — pacote 1.82.2.0.0.8d / ArcaneMP 1.18.2 com 218/218 testes aprovados)
 Fase 4 ⏳  Mundo e Imersão (NPCs, beasts, world)
 Fase 5 ✅/⏳ Administração e Plataforma Web (Website Pré-Registro & Painel Admin Web ✅; Painel in-game viccs-admin ✅; anti-cheat server-side ⏳)
 Fase 6 ⏳  Polish, Testes e Launch
@@ -143,7 +143,7 @@ Fase 6 ⏳  Polish, Testes e Launch
 1. **viccs-admin** — Painel in-game entregue antecipadamente na Fase 2; expansão pendente para heurísticas anti-cheat server-side e auditoria econômica
 2. **Website** — Site público (informações, regras, aplicações, exclusão sincronizada) — ✅ Entregue
 3. **Painel Admin Web** — Gestão remota via Supabase — ✅ Entregue
-4. **Accio RP Launcher (`v0.0.4.a`)** — Cliente desktop Tauri v2 + Rust + React 19 (OAuth2, 1-clique `arcanemp://`, Sync CurseForge `#1520949`, ArcaneMP `1.18.2` / `FW 44.4.0`, logs diagnósticos e filtro estrito de fichas aprovadas ativas) — ✅ Entregue
+4. **Accio RP Launcher (`v0.0.5.a` / `0.0.5`)** — Cliente desktop Tauri v2 + Rust + React 19 (Nova IDV ACCIO, OAuth2, 1-clique `arcanemp://`, Mural de Notícias `accio_news`, Carteira de Cristais, Auto-Update nativo `tauri-plugin-updater` assinado via Minisign no bucket `launcher-updates`, Sync CurseForge `#1520949`, ArcaneMP `1.18.2` / `FW 44.4.0`, logs diagnósticos e filtro estrito de fichas aprovadas ativas) — ✅ Entregue (`10/10` testes Cargo)
 
 ---
 

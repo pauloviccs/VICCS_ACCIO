@@ -7,6 +7,7 @@
 - **Migrations aplicadas:** `20261217063910_accio_news_crystals_and_launcher_updates` e `20261217064010_harden_crystals_rpc_privileges` (espelhadas em `scripts/migration_accio_rp.sql`, sem apagar dados existentes).
 - **Schema & Segurança:** `public.accio_news` (`1` registro inicial), `public.crystal_wallets` (`0` registros), `public.crystal_ledger` (`0` registros) com RLS habilitada (`Owner read` / `Public read published news`, zero escrita direta do cliente), Realtime ativo (`accio_news`, `crystal_wallets`) e privilégios restringidos (`credit_crystals_idempotent` e `spend_crystals_authoritative` exclusivos para `service_role`).
 - **Storage Público (`launcher-updates`):** bucket público criado e artefatos da `0.0.5.a` publicados (`Accio_RP_Launcher_0.0.5_x64-setup.exe`, `.sig` e `latest.json`), validados via HTTPS HTTP 200.
+- **Segurança Git (`.gitignore`):** `.agent/keys/` integralmente ignorado (`224b6dc`) e planos/specs futuros (`17` arquivos em `sistemas-futuros/` + `latest.json`) consolidados em `e05608b`.
 
 ## Pendências Operacionais Restantes (Paulo)
 

@@ -1,7 +1,7 @@
 import React from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Minus, Square, X, Sparkles, RefreshCw } from 'lucide-react';
-import { LauncherUpdateCheck, ServerProbeResult } from '../types/launcher';
+import { LauncherUpdateCheck, LauncherUpdateProgress, ServerProbeResult } from '../types/launcher';
 import { soundFx } from '../lib/sound';
 
 interface TitleBarProps {
@@ -11,6 +11,7 @@ interface TitleBarProps {
   updateInfo: LauncherUpdateCheck | null;
   onApplyUpdate: () => void;
   updatingApp: boolean;
+  updateProgress?: LauncherUpdateProgress | null;
   allSystemsOnline: boolean;
 }
 
@@ -21,6 +22,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   updateInfo,
   onApplyUpdate,
   updatingApp,
+  updateProgress = null,
   allSystemsOnline,
 }) => {
   const appWindow = getCurrentWindow();
@@ -48,11 +50,11 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         {updateInfo?.updateAvailable && (
           <button
             type="button"
-            disabled={updatingApp || !allSystemsOnline}
+            disabled={updatingApp || (!updateInfo.officialUpdate && !allSystemsOnline)}
             title={
-              !allSystemsOnline
+              !updateInfo.officialUpdate && !allSystemsOnline
                 ? 'Aguardando todos os sistemas ficarem online para atualizar.'
-                : undefined
+                : 'Baixar e instalar atualização assinada do Launcher'
             }
             onMouseEnter={() => soundFx.playHover()}
             onClick={() => {
@@ -66,7 +68,17 @@ export const TitleBar: React.FC<TitleBarProps> = ({
             ) : (
               <Sparkles className="h-3.5 w-3.5" />
             )}
-            <span>Atualizar p/ v{updateInfo.latestVersion}</span>
+            <span>
+              {updatingApp
+                ? updateProgress?.phase === 'installing'
+                  ? 'Instalando...'
+                  : updateProgress?.phase === 'restarting'
+                    ? 'Reiniciando...'
+                    : updateProgress?.percent !== null && updateProgress?.percent !== undefined
+                      ? `Baixando ${updateProgress.percent}%`
+                      : 'Baixando...'
+                : `Atualizar p/ v${updateInfo.latestVersion}`}
+            </span>
           </button>
         )}
 

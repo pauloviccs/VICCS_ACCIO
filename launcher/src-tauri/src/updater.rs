@@ -153,17 +153,22 @@ pub async fn download_and_run_installer(download_url: &str, expected_sha256: &st
     out.flush().map_err(|e| format!("Erro ao finalizar instalador: {e}"))?;
 
     if !expected_sha256.trim().is_empty() {
-        let actual = sha256_file_hex(&installer_path)?;
-        if !actual.eq_ignore_ascii_case(expected_sha256.trim()) {
-            let _ = fs::remove_file(&installer_path);
-            return Err("Assinatura SHA-256 do instalador nao confere.".to_string());
-        }
+        verify_file_sha256(&installer_path, expected_sha256)?;
     }
 
     Command::new(&installer_path)
         .spawn()
         .map_err(|e| format!("Nao foi possivel abrir o instalador de atualizacao: {e}"))?;
 
+    Ok(())
+}
+
+pub fn verify_file_sha256(path: &std::path::Path, expected_sha256: &str) -> Result<(), String> {
+    let actual = sha256_file_hex(path)?;
+    if !actual.eq_ignore_ascii_case(expected_sha256.trim()) {
+        let _ = fs::remove_file(path);
+        return Err("Assinatura SHA-256 do instalador nao confere.".to_string());
+    }
     Ok(())
 }
 
@@ -178,5 +183,16 @@ mod tests {
         assert!(is_newer_version("0.0.1.a", "0.0.1.b"));
         assert!(is_newer_version("0.0.1.a", "0.1.0"));
         assert!(!is_newer_version("0.1.0", "0.0.9.a"));
+    }
+
+    #[test]
+    fn rejects_tampered_installer_hash_and_cleans_file() {
+        let mut path = std::env::temp_dir();
+        path.push("accio-updater-tamper-test.bin");
+        fs::write(&path, b"payload-original").expect("write temp test file");
+        let wrong_hash = "0000000000000000000000000000000000000000000000000000000000000000";
+        let err = verify_file_sha256(&path, wrong_hash).unwrap_err();
+        assert!(err.contains("nao confere"));
+        assert!(!path.exists(), "tampered file must be deleted on mismatch");
     }
 }

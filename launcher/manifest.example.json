@@ -2,17 +2,17 @@
   "schemaVersion": 1,
   "generatedAt": "2026-12-01T21:58:00.000Z",
   "launcher": {
-    "displayVersion": "0.0.4.a",
-    "semver": "0.0.4",
+    "displayVersion": "0.0.5.a",
+    "semver": "0.0.5",
     "channel": "alpha",
     "githubRepo": "",
-    "releaseTag": "launcher-v0.0.4.a",
-    "installerUrl": "http://45.146.81.41:27080/launcher/Accio.RP.Launcher_0.0.4_x64-setup.exe",
-    "installerSha256": "0fb709e96b421595669e431ab520abd6bfd689369a0e5dae081c56598557da1d",
+    "releaseTag": "launcher-v0.0.5.a",
+    "installerUrl": "http://45.146.81.41:27080/launcher/Accio_RP_Launcher_0.0.5_x64-setup.exe",
+    "installerSha256": "ee34f6b2dc7a9b3a32a09c5dddd441210c03bb41ccce1bf6aae21eb8cb5c7815",
     "releaseNotes": [
-      "Versao 0.0.4.a: apenas personagens aprovados e ativos aparecem para selecao e Play.",
-      "Sincronia em tempo real + foco/pos-jogo para remover personagens deletados da lista.",
-      "Splash screen inicial e identificadores atualizados para a versao 0.0.4.a."
+      "Versao 0.0.5.a: Auto-Update nativo Tauri 2 assinado com progresso e instalacao passive.",
+      "Central sincronizada de Noticias e Cofre de Cristais global vinculados ao Supabase.",
+      "Nova Identidade Visual unificada ACCIO (Obsidian, Carmesim & Ouro Real)."
     ]
   },
   "servers": {

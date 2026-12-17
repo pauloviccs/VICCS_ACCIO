@@ -4,6 +4,7 @@ import {
   EnvironmentDiagnostics,
   LauncherSettings,
   LauncherUpdateCheck,
+  LauncherUpdateProgress,
   LogExportResult,
   LogOverview,
 } from '../types/launcher';
@@ -19,6 +20,7 @@ interface SettingsStageProps {
   allSystemsOnline: boolean;
   isRefreshing: boolean;
   updatingApp: boolean;
+  updateProgress?: LauncherUpdateProgress | null;
   onSaveSettings: (next: LauncherSettings) => Promise<void>;
   onCheckUpdate: () => void;
   onInstallUpdate: () => void;
@@ -34,6 +36,7 @@ export const SettingsStage: React.FC<SettingsStageProps> = ({
   allSystemsOnline,
   isRefreshing,
   updatingApp,
+  updateProgress = null,
   onSaveSettings,
   onCheckUpdate,
   onInstallUpdate,
@@ -192,51 +195,86 @@ export const SettingsStage: React.FC<SettingsStageProps> = ({
       </ArcaneFrame>
 
       {/* Atualizacao do Proprio Launcher */}
-      <ArcaneFrame className="p-5 flex flex-wrap items-center justify-between gap-4 animate-stagger-in" style={{ animationDelay: '90ms' }}>
-        <div className="space-y-1">
-          <span className="eyebrow text-[10px]">Atualizações (Canal {draft.updateChannel})</span>
-          <p className="font-mono text-xs text-[#F3EDE2]">
-            Versão instalada: <strong>v{updateInfo?.currentVersion || '0.0.4.a'}</strong> · Última conhecida:{' '}
-            <strong>v{updateInfo?.latestVersion || '0.0.4.a'}</strong>
-          </p>
-        </div>
+      <ArcaneFrame className="p-5 space-y-3 animate-stagger-in" style={{ animationDelay: '90ms' }}>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <span className="eyebrow text-[10px]">
+              Atualizações (Canal {draft.updateChannel} · {updateInfo?.source === 'tauri-updater' ? 'Tauri 2 Assinado' : 'Manifesto'})
+            </span>
+            <p className="font-mono text-xs text-[#F3EDE2]">
+              Versão instalada: <strong>v{updateInfo?.currentVersion || '0.0.5.a'}</strong> · Última conhecida:{' '}
+              <strong>v{updateInfo?.latestVersion || '0.0.5.a'}</strong>
+            </p>
+          </div>
 
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            disabled={isRefreshing}
-            onMouseEnter={() => soundFx.playHover()}
-            onClick={() => {
-              soundFx.playClick();
-              onCheckUpdate();
-            }}
-            className="btn-bevel-secondary inline-flex items-center gap-2 px-3.5 py-2 text-xs cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-            <span>{isRefreshing ? 'Verificando...' : 'Verificar Atualização'}</span>
-          </button>
-
-          {updateInfo?.updateAvailable && (
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
-              disabled={!allSystemsOnline || updatingApp}
-              title={
-                !allSystemsOnline
-                  ? 'Aguardando todos os sistemas ficarem online para atualizar.'
-                  : undefined
-              }
+              disabled={isRefreshing || updatingApp}
               onMouseEnter={() => soundFx.playHover()}
               onClick={() => {
-                soundFx.playSparkle();
-                onInstallUpdate();
+                soundFx.playClick();
+                onCheckUpdate();
               }}
-              className="btn-bevel-primary inline-flex items-center gap-2 px-4 py-2 text-xs font-bold cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+              className="btn-bevel-secondary inline-flex items-center gap-2 px-3.5 py-2 text-xs cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>{updatingApp ? 'Baixando...' : `Instalar v${updateInfo.latestVersion}`}</span>
+              <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+              <span>{isRefreshing ? 'Verificando...' : 'Verificar Atualização'}</span>
             </button>
-          )}
+
+            {updateInfo?.updateAvailable && (
+              <button
+                type="button"
+                disabled={updatingApp || (!updateInfo.officialUpdate && !allSystemsOnline)}
+                title={
+                  !updateInfo.officialUpdate && !allSystemsOnline
+                    ? 'Aguardando todos os sistemas ficarem online para atualizar.'
+                    : undefined
+                }
+                onMouseEnter={() => soundFx.playHover()}
+                onClick={() => {
+                  soundFx.playSparkle();
+                  onInstallUpdate();
+                }}
+                className="btn-bevel-primary inline-flex items-center gap-2 px-4 py-2 text-xs font-bold cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>
+                  {updatingApp
+                    ? updateProgress?.phase === 'installing'
+                      ? 'Instalando...'
+                      : updateProgress?.phase === 'restarting'
+                        ? 'Reiniciando...'
+                        : updateProgress?.percent !== null && updateProgress?.percent !== undefined
+                          ? `Baixando ${updateProgress.percent}%`
+                          : 'Baixando...'
+                    : `Instalar v${updateInfo.latestVersion}`}
+                </span>
+              </button>
+            )}
+          </div>
         </div>
+
+        {updatingApp && updateProgress && (
+          <div className="space-y-1.5 border-t border-[var(--hair-soft)] pt-2.5">
+            <div className="flex items-center justify-between font-mono text-[11px] text-[#C2B6AA]">
+              <span>
+                {updateProgress.phase === 'downloading'
+                  ? 'Baixando pacote assinado...'
+                  : updateProgress.phase === 'installing'
+                    ? 'Verificando assinatura e instalando em modo passivo...'
+                    : 'Reiniciando Launcher...'}
+              </span>
+              {updateProgress.percent !== null && <span>{updateProgress.percent}%</span>}
+            </div>
+            <div className="h-1.5 w-full overflow-hidden bg-[#0A0808] border border-[var(--hair-soft)]">
+              <div
+                className="h-full bg-[var(--house-accent)] transition-all duration-200"
+                style={{ width: `${updateProgress.percent ?? 35}%` }}
+              />
+            </div>
+          </div>
+        )}
       </ArcaneFrame>
 
       {/* Logs & Diagnostico Simples */}

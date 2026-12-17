@@ -129,10 +129,37 @@ function inspectCurseforgeMods(modIds) {
   });
 }
 
+function inspectBuiltUpdaterArtifacts(pkg, example) {
+  const semver = pkg.version || example?.launcher?.semver || '0.0.5';
+  const nsisDir = path.join(LAUNCHER_DIR, 'src-tauri', 'target', 'release', 'bundle', 'nsis');
+  const expectedExeName = `Accio RP Launcher_${semver}_x64-setup.exe`;
+  const exePath = path.join(nsisDir, expectedExeName);
+  const sigPath = `${exePath}.sig`;
+  const uploadExeName = `Accio_RP_Launcher_${semver}_x64-setup.exe`;
+
+  const installerSha256 = fs.existsSync(exePath)
+    ? sha256File(exePath)
+    : String(example?.launcher?.installerSha256 || '');
+
+  const signature = fs.existsSync(sigPath)
+    ? fs.readFileSync(sigPath, 'utf8').trim()
+    : '';
+
+  return {
+    semver,
+    exePath: fs.existsSync(exePath) ? exePath : null,
+    sigPath: fs.existsSync(sigPath) ? sigPath : null,
+    uploadExeName,
+    installerSha256,
+    signature,
+  };
+}
+
 function main() {
   const pkg = readJsonSafe(path.join(LAUNCHER_DIR, 'package.json'), {});
   const serverCfg = readJsonSafe(path.join(ROOT, 'server', 'server.json'), {});
   const example = readJsonSafe(path.join(LAUNCHER_DIR, 'manifest.example.json'), {});
+  const updaterInfo = inspectBuiltUpdaterArtifacts(pkg, example);
   const modIds = Array.isArray(serverCfg?.mod?.curseforge?.mods)
     ? serverCfg.mod.curseforge.mods.map(String)
     : ['1520949'];
@@ -150,8 +177,9 @@ function main() {
     generatedAt: new Date().toISOString(),
     launcher: {
       ...example.launcher,
-      displayVersion: pkg.displayVersion || '0.0.1.a',
-      semver: pkg.version || '0.0.1',
+      displayVersion: pkg.displayVersion || '0.0.5.a',
+      semver: updaterInfo.semver,
+      installerSha256: updaterInfo.installerSha256,
     },
     clientRuntime: {
       ...example.clientRuntime,
@@ -160,7 +188,7 @@ function main() {
     },
     curseforgeMods: inspectCurseforgeMods(modIds),
     resources: {
-      serverVersion: example?.resources?.serverVersion || '0.4.5',
+      serverVersion: example?.resources?.serverVersion || '0.5.0',
       count: resources.length,
       items: resources,
     },
@@ -169,6 +197,26 @@ function main() {
   const outPath = path.join(LAUNCHER_DIR, 'manifest.json');
   fs.writeFileSync(outPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
   console.log(`Manifesto gerado em ${outPath} (${resources.length} resources, ${manifest.curseforgeMods.length} mod(s)).`);
+
+  if (updaterInfo.signature) {
+    const supabaseUpdatesBase =
+      process.env.ACCIO_UPDATER_BASE_URL ||
+      'https://siwjyavftankitbdagzo.supabase.co/storage/v1/object/public/launcher-updates';
+    const latestJson = {
+      version: updaterInfo.semver,
+      notes: (manifest.launcher.releaseNotes || []).join('\n'),
+      pub_date: new Date().toISOString(),
+      platforms: {
+        'windows-x86_64': {
+          signature: updaterInfo.signature,
+          url: `${supabaseUpdatesBase.replace(/\/+$/, '')}/${updaterInfo.uploadExeName}`,
+        },
+      },
+    };
+    const latestPath = path.join(LAUNCHER_DIR, 'latest.json');
+    fs.writeFileSync(latestPath, `${JSON.stringify(latestJson, null, 2)}\n`, 'utf8');
+    console.log(`Updater latest.json gerado em ${latestPath} (v${updaterInfo.semver}, assinatura carregada).`);
+  }
 }
 
 main();

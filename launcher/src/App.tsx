@@ -9,6 +9,7 @@ import {
   LauncherManifest,
   LauncherSettings,
   LauncherUpdateCheck,
+  LauncherUpdateProgress,
   LogExportResult,
   LogOverview,
   ServerEndpointSpec,
@@ -34,6 +35,7 @@ import {
   supabase,
 } from './lib/supabase';
 import { tauriBridge } from './lib/tauriBridge';
+import { checkUnifiedLauncherUpdate, installUnifiedLauncherUpdate } from './lib/updaterClient';
 import { resolveApplicationHouse } from './lib/theme';
 import { soundFx } from './lib/sound';
 import { OpeningSplash } from './components/OpeningSplash';
@@ -85,6 +87,7 @@ export const App: React.FC = () => {
   const [isSyncing, setIsSyncing] = useState(false);
   const [isLaunching, setIsLaunching] = useState(false);
   const [updatingApp, setUpdatingApp] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState<LauncherUpdateProgress | null>(null);
   const [bannerNotice, setBannerNotice] = useState<{ tone: 'error' | 'info' | 'success'; text: string } | null>(null);
   const [newsPosts, setNewsPosts] = useState<AccioNewsPost[]>([]);
   const [newsLoading, setNewsLoading] = useState(false);
@@ -275,7 +278,7 @@ export const App: React.FC = () => {
       const targetManifestUrl = manifestUrlOverride ?? loadedSettings.manifestUrl;
       const [report, upd, probe, logsInfo] = await Promise.all([
         tauriBridge.inspectModsAndRuntime(targetManifestUrl),
-        tauriBridge.checkLauncherUpdate(targetManifestUrl),
+        checkUnifiedLauncherUpdate(targetManifestUrl),
         targetServer ? tauriBridge.checkServerStatus(targetServer) : Promise.resolve(null),
         tauriBridge.getLogsOverview().catch(() => null),
       ]);
@@ -590,18 +593,23 @@ export const App: React.FC = () => {
   };
 
   const handleApplyUpdate = async () => {
-    if (!updateInfo?.downloadUrl || !systemReadiness.allSystemsOnline) return;
+    if (!updateInfo) return;
+    if (!updateInfo.officialUpdate && (!updateInfo.downloadUrl || !systemReadiness.allSystemsOnline)) return;
     setUpdatingApp(true);
+    setUpdateProgress({ phase: 'downloading', downloadedBytes: 0, totalBytes: null, percent: 0 });
     try {
-      await tauriBridge.installLauncherUpdate(updateInfo.downloadUrl, updateInfo.sha256);
+      await installUnifiedLauncherUpdate(updateInfo, (p) => {
+        setUpdateProgress(p);
+      });
     } catch (err) {
-      const msg = formatAppError(err, 'Nao foi possivel baixar a atualizacao.');
+      const msg = formatAppError(err, 'Nao foi possivel baixar ou verificar a atualizacao.');
       void tauriBridge.logFrontendEvent('ERROR', 'UPDATE', msg);
       setBannerNotice({
         tone: 'error',
         text: msg,
       });
       setUpdatingApp(false);
+      setUpdateProgress(null);
     }
   };
 
@@ -651,19 +659,20 @@ export const App: React.FC = () => {
     <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[#0A0808] text-[#F3EDE2]">
       {showSplash && (
         <OpeningSplash
-          displayVersion={updateInfo?.currentVersion || '0.0.4.a'}
+          displayVersion={updateInfo?.currentVersion || '0.0.5.a'}
           reducedMotion={Boolean(settings?.reducedMotion)}
           onComplete={() => setShowSplash(false)}
         />
       )}
 
       <TitleBar
-        displayVersion={updateInfo?.currentVersion || '0.0.4.a'}
+        displayVersion={updateInfo?.currentVersion || '0.0.5.a'}
         serverProbe={serverProbe}
         serverLabel={activeServer?.label || 'Accio RP'}
         updateInfo={updateInfo}
         onApplyUpdate={handleApplyUpdate}
         updatingApp={updatingApp}
+        updateProgress={updateProgress}
         allSystemsOnline={systemReadiness.allSystemsOnline}
       />
 
@@ -831,6 +840,7 @@ export const App: React.FC = () => {
                 allSystemsOnline={systemReadiness.allSystemsOnline}
                 isRefreshing={isRefreshingEnv}
                 updatingApp={updatingApp}
+                updateProgress={updateProgress}
                 onSaveSettings={handleSaveSettings}
                 onCheckUpdate={() => void refreshLauncherEnvironment(settings?.manifestUrl)}
                 onInstallUpdate={() => void handleApplyUpdate()}

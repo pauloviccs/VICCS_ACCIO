@@ -1605,3 +1605,14 @@ VALUES (
     'Direção ACCIO RP'
 )
 ON CONFLICT (slug) DO NOTHING;
+
+-- Bucket público para artefatos assinados do Auto-Update Tauri 2 (latest.json, .exe e .sig)
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('launcher-updates', 'launcher-updates', true)
+ON CONFLICT (id) DO UPDATE SET public = true;
+
+DROP POLICY IF EXISTS "Public read launcher_updates" ON storage.objects;
+CREATE POLICY "Public read launcher_updates"
+    ON storage.objects
+    FOR SELECT
+    USING (bucket_id = 'launcher-updates');

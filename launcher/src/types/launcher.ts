@@ -194,6 +194,15 @@ export interface LauncherUpdateCheck {
   sha256: string;
   releaseNotes: string[];
   source: string;
+  officialUpdate?: boolean;
+  releaseDate?: string | null;
+}
+
+export interface LauncherUpdateProgress {
+  phase: 'downloading' | 'installing' | 'restarting';
+  downloadedBytes: number;
+  totalBytes: number | null;
+  percent: number | null;
 }
 
 export interface JoinTicketResult {

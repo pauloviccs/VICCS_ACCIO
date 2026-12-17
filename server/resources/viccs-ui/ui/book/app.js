@@ -63,7 +63,7 @@ function getAvatarController() {
             allowStageOverflow: true,
             holeInset: { top: 34, right: 16, bottom: 44, left: 16 },
             yaw: -14,
-            surround: '#090e17',
+            surround: '#0A0808',
             settleMs: 120,
             hintText: 'Arraste ou A / D para girar',
         });

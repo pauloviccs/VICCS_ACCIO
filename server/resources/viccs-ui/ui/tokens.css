@@ -1,6 +1,8 @@
 /* ═══════════════════════════════════════════════════════════════
    VICCS Accio — Design System Shared Tokens (CEF)
-   Espelho fiel de website/src/index.css + fontes locais offline-safe
+   Fonte de verdade da Nova IDV ACCIO: website/src/index.css.
+   Este arquivo é a propagação para o CEF (mantida em sincronia manual)
+   + fontes locais offline-safe em ui/fonts/.
    ═══════════════════════════════════════════════════════════════ */
 
 @font-face {
@@ -21,68 +23,71 @@
 
 :root {
     color-scheme: dark;
-    --font-display: "Marcellus", "Cinzel", Georgia, serif;
-    --font-sans: "Source Sans 3", "Spectral", system-ui, sans-serif;
-    --font-crimson: "Crimson Pro", "Spectral", Georgia, serif;
-    --font-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+    --font-display: "Cinzel", Georgia, serif;
+    --font-sans: "Plus Jakarta Sans", "Spectral", system-ui, sans-serif;
+    --font-serif: "EB Garamond", "Spectral", Georgia, serif;
+    --font-crimson: var(--font-serif);
+    --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
 
-    --color-base: #090e17;
-    --color-surface: #0a0f19;
-    --color-surface-elevated: #0d1422;
-    --color-ink: #ece7da;
-    --color-muted: #b6bbc5;
-    --color-subtle: #8b93a1;
-    --color-gold: #c9b07a;
-    --color-gold-bright: #ead6a6;
-    --color-gold-deep: #9c7f4a;
+    /* Paleta Oficial Nova IDV ACCIO Roleplay */
+    --color-base: #0A0808;
+    --color-surface: #141010;
+    --color-surface-elevated: #1D1515;
+    --color-ink: #f3ede2;
+    --color-muted: #c2b6aa;
+    --color-subtle: #96877a;
+    --color-gold: #D89B35;
+    --color-gold-bright: #F5D276;
+    --color-gold-deep: #9E4F1C;
 
-    --hair: rgba(201, 176, 122, 0.32);
-    --hair-soft: rgba(201, 176, 122, 0.14);
+    --hair: rgba(216, 155, 53, 0.34);
+    --hair-soft: rgba(216, 155, 53, 0.16);
     --bevel: polygon(12px 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0 50%);
     --ease-arcane: cubic-bezier(0.22, 1, 0.36, 1);
     --ease-sheet: cubic-bezier(0.16, 1, 0.3, 1);
 
-    --house-primary: #b5675e;
-    --house-secondary: #5b1009;
-    --house-accent: #ead6a6;
-    --house-accent-secondary: #ffc34f;
-    --house-accent-bright: #ece7da;
-    --house-glow: rgba(201, 176, 122, 0.34);
-    --house-bg-deep: #090e17;
-    --house-bg-radial: #1c1318;
-    --house-card-bg: rgba(10, 15, 25, 0.94);
-    --house-modal-bg: rgba(9, 14, 23, 0.97);
-    --house-border: rgba(201, 176, 122, 0.34);
-    --house-border-strong: rgba(234, 214, 166, 0.6);
-    --house-grad-start: #f6ead0;
-    --house-grad-mid: #dcc28d;
-    --house-grad-end: #b39257;
-    --house-btn-start: #efdcab;
-    --house-btn-mid: #cdae6a;
-    --house-btn-end: #a8874c;
-    --house-btn-text: #17130b;
+    /* Tema Padrão / Grifinória: Bordô Profundo (#2B080A) & Ouro Brilhante */
+    --house-primary: #9E4F1C;
+    --house-secondary: #2B080A;
+    --house-accent: #F5D276;
+    --house-accent-secondary: #D89B35;
+    --house-accent-bright: #fdf5e4;
+    --house-glow: rgba(216, 155, 53, 0.35);
+    --house-bg-deep: #0A0808;
+    --house-bg-radial: #2B080A;
+    --house-card-bg: rgba(20, 16, 16, 0.92);
+    --house-modal-bg: rgba(10, 8, 8, 0.97);
+    --house-border: rgba(216, 155, 53, 0.34);
+    --house-border-strong: rgba(245, 210, 118, 0.6);
+    --house-grad-start: #F5D276;
+    --house-grad-mid: #D89B35;
+    --house-grad-end: #9E4F1C;
+    --house-btn-start: #F5D276;
+    --house-btn-mid: #D89B35;
+    --house-btn-end: #9E4F1C;
+    --house-btn-text: #0A0808;
 }
 
 [data-house-theme="gryffindor"] {
-    --house-primary: #b5675e;
-    --house-secondary: #5b1009;
-    --house-accent: #ead6a6;
-    --house-accent-secondary: #ffc34f;
-    --house-accent-bright: #ece7da;
-    --house-glow: rgba(201, 176, 122, 0.34);
-    --house-bg-deep: #090e17;
-    --house-bg-radial: #1c1318;
-    --house-card-bg: rgba(10, 15, 25, 0.94);
-    --house-modal-bg: rgba(9, 14, 23, 0.97);
-    --house-border: rgba(201, 176, 122, 0.34);
-    --house-border-strong: rgba(234, 214, 166, 0.6);
-    --house-grad-start: #f6ead0;
-    --house-grad-mid: #dcc28d;
-    --house-grad-end: #b39257;
-    --house-btn-start: #efdcab;
-    --house-btn-mid: #cdae6a;
-    --house-btn-end: #a8874c;
-    --house-btn-text: #17130b;
+    --house-primary: #9E4F1C;
+    --house-secondary: #2B080A;
+    --house-accent: #F5D276;
+    --house-accent-secondary: #D89B35;
+    --house-accent-bright: #fdf5e4;
+    --house-glow: rgba(216, 155, 53, 0.36);
+    --house-bg-deep: #0A0808;
+    --house-bg-radial: #2B080A;
+    --house-card-bg: rgba(20, 16, 16, 0.92);
+    --house-modal-bg: rgba(10, 8, 8, 0.97);
+    --house-border: rgba(216, 155, 53, 0.36);
+    --house-border-strong: rgba(245, 210, 118, 0.62);
+    --house-grad-start: #F5D276;
+    --house-grad-mid: #D89B35;
+    --house-grad-end: #9E4F1C;
+    --house-btn-start: #F5D276;
+    --house-btn-mid: #D89B35;
+    --house-btn-end: #9E4F1C;
+    --house-btn-text: #0A0808;
 }
 
 [data-house-theme="slytherin"] {
@@ -287,7 +292,7 @@ body {
 
 .btn-secondary {
     color: var(--house-accent);
-    background: rgba(201, 176, 122, 0.6);
+    background: rgba(216, 155, 53, 0.58);
 }
 
 .btn-secondary::before {
@@ -296,12 +301,12 @@ body {
     inset: 1px;
     z-index: -1;
     clip-path: var(--bevel);
-    background: #0b111c;
+    background: #141010;
     transition: background-color 0.2s;
 }
 
 .btn-secondary:hover::before {
-    background: #172033;
+    background: #2b1314;
 }
 
 .live-dot {
@@ -316,8 +321,8 @@ body {
 
 ::-webkit-scrollbar { width: 7px; height: 7px; }
 ::-webkit-scrollbar-track { background: var(--color-base); }
-::-webkit-scrollbar-thumb { background: #172033; border: 1px solid var(--hair); border-radius: 2px; }
-::-webkit-scrollbar-thumb:hover { background: #23304d; }
+::-webkit-scrollbar-thumb { background: var(--color-surface-elevated); border: 1px solid var(--hair); border-radius: 2px; }
+::-webkit-scrollbar-thumb:hover { background: #2b1314; }
 ::-webkit-scrollbar-corner { background: transparent; }
 
 @keyframes titleGlint {
@@ -355,7 +360,7 @@ body {
     width: 100%;
     padding: 10px 12px;
     color: var(--color-ink);
-    background: rgba(9, 14, 23, 0.92);
+    background: rgba(10, 8, 8, 0.92);
     border: 1px solid var(--hair);
     font-family: var(--font-sans);
     font-size: 13px;
@@ -398,18 +403,18 @@ body {
 .viccs-icon-btn:focus-visible {
     border-color: var(--house-border-strong);
     color: var(--house-accent-bright);
-    background: #172033;
+    background: #2b1314;
 }
 
 select {
     color-scheme: dark;
-    background-color: #0b101b;
+    background-color: var(--color-surface);
     color: var(--color-ink);
 }
 
 select option,
 select optgroup {
-    background-color: #0b101b;
+    background-color: var(--color-surface);
     color: var(--color-ink);
 }
 
@@ -420,7 +425,7 @@ select optgroup {
 
 select option:checked,
 select option:hover {
-    background-color: #1a2438;
+    background-color: var(--color-surface-elevated);
     color: var(--color-gold-bright);
 }
 
@@ -452,7 +457,7 @@ select option:hover {
     min-height: 34px;
     padding: 6px 10px;
     border: 1px solid var(--hair);
-    background: #0b101b;
+    background: var(--color-surface);
     color: var(--color-ink);
     font-family: var(--font-sans);
     font-size: 13px;
@@ -468,7 +473,7 @@ select option:hover {
 .viccs-select-trigger:hover,
 .viccs-select.is-open .viccs-select-trigger {
     border-color: var(--color-gold-bright);
-    background: #101829;
+    background: var(--color-surface-elevated);
 }
 
 .viccs-select-trigger:disabled {
@@ -500,9 +505,9 @@ select option:hover {
     position: fixed;
     z-index: 99999;
     overflow-y: auto;
-    border: 1px solid var(--house-border-strong, rgba(234, 214, 166, 0.55));
-    background: #0b101b;
-    box-shadow: 0 20px 48px rgba(0, 0, 0, 0.88), inset 0 1px 0 rgba(234, 214, 166, 0.08);
+    border: 1px solid var(--house-border-strong, rgba(245, 210, 118, 0.55));
+    background: var(--color-surface);
+    box-shadow: 0 20px 48px rgba(0, 0, 0, 0.88), inset 0 1px 0 rgba(245, 210, 118, 0.08);
     padding: 4px;
 }
 
@@ -515,11 +520,11 @@ select option:hover {
 }
 
 .viccs-select-menu::-webkit-scrollbar-track {
-    background: #070b14;
+    background: var(--color-base);
 }
 
 .viccs-select-menu::-webkit-scrollbar-thumb {
-    background: rgba(201, 176, 122, 0.4);
+    background: rgba(216, 155, 53, 0.4);
 }
 
 .viccs-select-group {
@@ -529,7 +534,7 @@ select option:hover {
     letter-spacing: 0.14em;
     text-transform: uppercase;
     color: var(--color-gold);
-    border-top: 1px solid rgba(201, 176, 122, 0.14);
+    border-top: 1px solid var(--hair-soft);
     margin-top: 3px;
 }
 
@@ -544,7 +549,7 @@ select option:hover {
     padding: 7px 10px;
     border: none;
     background: transparent;
-    color: #ece7da;
+    color: var(--color-ink);
     font-family: var(--font-sans);
     font-size: 12.5px;
     text-align: left;
@@ -556,14 +561,14 @@ select option:hover {
 
 .viccs-select-option:hover,
 .viccs-select-option:focus-visible {
-    background: #1a2438;
-    color: #ead6a6;
+    background: var(--color-surface-elevated);
+    color: var(--color-gold-bright);
     outline: none;
 }
 
 .viccs-select-option.is-selected {
-    background: rgba(201, 176, 122, 0.18);
-    color: #f4e2b8;
+    background: rgba(216, 155, 53, 0.18);
+    color: var(--color-gold-bright);
     font-weight: 600;
 }
 

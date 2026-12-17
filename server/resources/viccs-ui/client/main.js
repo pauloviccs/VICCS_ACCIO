@@ -463,7 +463,7 @@ let avatarOwner = null;
 let avatarViewId = -1;
 let avatarFraming = 'body';
 let avatarYaw = 14;
-let avatarSurround = '#090e17';
+let avatarSurround = '#0A0808';
 let avatarPollTimer = null;
 const bookHiddenHudGroups = new Set();
 const menuNametagSuppressors = new Set();
@@ -759,7 +759,7 @@ function startAvatarPoll() {
     }, 140);
 }
 
-function safeAvatarHexColor(input, fallback = '#090e17') {
+function safeAvatarHexColor(input, fallback = '#0A0808') {
     const raw = String(input || '').trim();
     return /^#[0-9a-f]{6}$/i.test(raw) ? raw : fallback;
 }
@@ -770,7 +770,7 @@ function claimAvatarPreview(owner, viewId, opts = {}) {
     avatarViewId = Number.isInteger(viewId) && viewId >= 0 ? viewId : -1;
     avatarFraming = String(opts.framing || 'body');
     avatarYaw = Number.isFinite(Number(opts.yaw)) ? Number(opts.yaw) : -15;
-    avatarSurround = safeAvatarHexColor(opts.surround, '#090e17');
+    avatarSurround = safeAvatarHexColor(opts.surround, '#0A0808');
 
     try {
         if (typeof LocalPlayer !== 'undefined' && typeof LocalPlayer.emotePreview === 'function') {
@@ -787,7 +787,7 @@ function claimAvatarPreview(owner, viewId, opts = {}) {
         ? 'none'
         : {
             match: opts.backdrop?.match !== false,
-            color: safeAvatarHexColor(opts.backdrop?.color || avatarSurround, '#090e17'),
+            color: safeAvatarHexColor(opts.backdrop?.color || avatarSurround, '#0A0808'),
         };
 
     try {

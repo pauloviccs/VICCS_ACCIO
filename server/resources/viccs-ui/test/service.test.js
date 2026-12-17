@@ -774,7 +774,7 @@ test('ViccsAvatarHole honors string hold="none" from ArcaneMP AvatarPreviewState
 
     const claim = sent.find((item) => item.ev === 'avatar:claim');
     assert.ok(claim);
-    assert.equal(claim.payload.surround, '#090e17');
+    assert.equal(claim.payload.surround, '#0A0808');
 
     // Estado oficial ArcaneMP retorna hold: "none" quando pronto (nao isolado)
     ctrl.applyState({ ok: true, ready: true, visible: true, hold: 'none', match: { status: 'converged' } });

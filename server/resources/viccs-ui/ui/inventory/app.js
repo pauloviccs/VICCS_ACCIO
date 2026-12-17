@@ -268,7 +268,7 @@
                 owner: 'inventory',
                 framing: 'full',
                 yaw: -15,
-                surround: '#090e17',
+                surround: '#0A0808',
                 allowStageOverflow: true,
                 holeInset: { top: 34, right: 14, bottom: 44, left: 14 },
                 settleMs: 110,

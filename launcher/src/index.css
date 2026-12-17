@@ -2,66 +2,68 @@
 
 @layer base {
   :root {
-    --font-sans: "Source Sans 3", ui-sans-serif, system-ui, sans-serif;
-    --font-display: "Marcellus", Georgia, serif;
-    --font-crimson: "Crimson Pro", Georgia, serif;
+    --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+    --font-display: "Cinzel", ui-serif, Georgia, serif;
+    --font-serif: "EB Garamond", Georgia, serif;
+    --font-crimson: var(--font-serif);
     --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
 
-    --color-base: #090e17;
-    --color-surface: #0a0f19;
-    --color-surface-elevated: #0d1422;
-    --color-ink: #ece7da;
-    --color-muted: #b6bbc5;
-    --color-subtle: #8b93a1;
-    --color-gold: #c9b07a;
-    --color-gold-bright: #ead6a6;
-    --color-gold-deep: #9c7f4a;
+    /* Paleta Oficial Nova IDV ACCIO Roleplay (fonte: website/src/index.css) */
+    --color-base: #0A0808;
+    --color-surface: #141010;
+    --color-surface-elevated: #1D1515;
+    --color-ink: #f3ede2;
+    --color-muted: #c2b6aa;
+    --color-subtle: #96877a;
+    --color-gold: #D89B35;
+    --color-gold-bright: #F5D276;
+    --color-gold-deep: #9E4F1C;
 
-    --hair: rgba(201, 176, 122, 0.32);
-    --hair-soft: rgba(201, 176, 122, 0.14);
+    --hair: rgba(216, 155, 53, 0.34);
+    --hair-soft: rgba(216, 155, 53, 0.16);
     --bevel: polygon(12px 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0 50%);
     --ease-arcane: cubic-bezier(0.22, 1, 0.36, 1);
     --ease-sheet: cubic-bezier(0.16, 1, 0.3, 1);
 
-    --house-primary: #b5675e;
-    --house-secondary: #5b1009;
-    --house-accent: #ead6a6;
-    --house-accent-secondary: #ffc34f;
-    --house-accent-bright: #ece7da;
-    --house-glow: rgba(201, 176, 122, 0.34);
-    --house-bg-deep: #090e17;
-    --house-bg-radial: #1c1318;
-    --house-card-bg: rgba(10, 15, 25, 0.92);
-    --house-border: rgba(201, 176, 122, 0.34);
-    --house-border-strong: rgba(234, 214, 166, 0.6);
-    --house-grad-start: #f6ead0;
-    --house-grad-mid: #dcc28d;
-    --house-grad-end: #b39257;
-    --house-btn-start: #efdcab;
-    --house-btn-mid: #cdae6a;
-    --house-btn-end: #a8874c;
-    --house-btn-text: #17130b;
+    --house-primary: #9E4F1C;
+    --house-secondary: #2B080A;
+    --house-accent: #F5D276;
+    --house-accent-secondary: #D89B35;
+    --house-accent-bright: #fdf5e4;
+    --house-glow: rgba(216, 155, 53, 0.35);
+    --house-bg-deep: #0A0808;
+    --house-bg-radial: #2B080A;
+    --house-card-bg: rgba(20, 16, 16, 0.92);
+    --house-border: rgba(216, 155, 53, 0.34);
+    --house-border-strong: rgba(245, 210, 118, 0.6);
+    --house-grad-start: #F5D276;
+    --house-grad-mid: #D89B35;
+    --house-grad-end: #9E4F1C;
+    --house-btn-start: #F5D276;
+    --house-btn-mid: #D89B35;
+    --house-btn-end: #9E4F1C;
+    --house-btn-text: #0A0808;
   }
 
   [data-house-theme="gryffindor"] {
-    --house-primary: #b5675e;
-    --house-secondary: #5b1009;
-    --house-accent: #ead6a6;
-    --house-accent-secondary: #ffc34f;
-    --house-accent-bright: #ece7da;
-    --house-glow: rgba(201, 176, 122, 0.34);
-    --house-bg-deep: #090e17;
-    --house-bg-radial: #1c1318;
-    --house-card-bg: rgba(10, 15, 25, 0.92);
-    --house-border: rgba(201, 176, 122, 0.34);
-    --house-border-strong: rgba(234, 214, 166, 0.6);
-    --house-grad-start: #f6ead0;
-    --house-grad-mid: #dcc28d;
-    --house-grad-end: #b39257;
-    --house-btn-start: #efdcab;
-    --house-btn-mid: #cdae6a;
-    --house-btn-end: #a8874c;
-    --house-btn-text: #17130b;
+    --house-primary: #9E4F1C;
+    --house-secondary: #2B080A;
+    --house-accent: #F5D276;
+    --house-accent-secondary: #D89B35;
+    --house-accent-bright: #fdf5e4;
+    --house-glow: rgba(216, 155, 53, 0.36);
+    --house-bg-deep: #0A0808;
+    --house-bg-radial: #2B080A;
+    --house-card-bg: rgba(20, 16, 16, 0.92);
+    --house-border: rgba(216, 155, 53, 0.36);
+    --house-border-strong: rgba(245, 210, 118, 0.62);
+    --house-grad-start: #F5D276;
+    --house-grad-mid: #D89B35;
+    --house-grad-end: #9E4F1C;
+    --house-btn-start: #F5D276;
+    --house-btn-mid: #D89B35;
+    --house-btn-end: #9E4F1C;
+    --house-btn-text: #0A0808;
   }
 
   [data-house-theme="slytherin"] {
@@ -106,25 +108,26 @@
     --house-btn-text: #081222;
   }
 
+  /* LUFA-LUFA: Âmbar Solar & Ônix */
   [data-house-theme="hufflepuff"] {
     --house-primary: #c7ac63;
     --house-secondary: #2e2410;
     --house-accent: #ead6a6;
-    --house-accent-secondary: #ffc34f;
-    --house-accent-bright: #f7f1de;
-    --house-glow: rgba(199, 172, 99, 0.35);
+    --house-accent-secondary: #c7ac63;
+    --house-accent-bright: #f7eed6;
+    --house-glow: rgba(199, 172, 99, 0.36);
     --house-bg-deep: #0c0d12;
     --house-bg-radial: #1f1b12;
-    --house-card-bg: rgba(15, 16, 22, 0.92);
+    --house-card-bg: rgba(16, 16, 20, 0.92);
     --house-border: rgba(199, 172, 99, 0.36);
     --house-border-strong: rgba(234, 214, 166, 0.62);
-    --house-grad-start: #f9efd2;
-    --house-grad-mid: #e0c378;
-    --house-grad-end: #b79647;
-    --house-btn-start: #f2dfb0;
-    --house-btn-mid: #d7b665;
-    --house-btn-end: #aa893f;
-    --house-btn-text: #171308;
+    --house-grad-start: #f9efd4;
+    --house-grad-mid: #e2c57e;
+    --house-grad-end: #b29246;
+    --house-btn-start: #f4e4b8;
+    --house-btn-mid: #d6b86f;
+    --house-btn-end: #a88a42;
+    --house-btn-text: #171206;
   }
 
   body {
@@ -242,7 +245,7 @@
   position: relative;
   overflow: hidden;
   clip-path: var(--bevel);
-  background: rgba(13, 20, 34, 0.9);
+  background: rgba(20, 16, 16, 0.92);
   border: 1px solid var(--house-border);
   color: var(--color-ink);
   letter-spacing: 0.14em;
@@ -251,7 +254,7 @@
 }
 
 .btn-bevel-secondary:hover:not(:disabled) {
-  background: rgba(22, 33, 54, 0.96);
+  background: rgba(43, 19, 20, 0.96);
   border-color: var(--house-border-strong);
   transform: translateY(-1.5px);
 }
@@ -364,16 +367,16 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: rgba(9, 14, 23, 0.8);
+  background: rgba(10, 8, 8, 0.85);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(201, 176, 122, 0.35);
+  background: rgba(216, 155, 53, 0.35);
   border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(234, 214, 166, 0.6);
+  background: rgba(245, 210, 118, 0.6);
 }
 
 @media (prefers-reduced-motion: reduce) {

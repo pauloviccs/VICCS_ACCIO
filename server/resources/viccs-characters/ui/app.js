@@ -37,7 +37,7 @@ function getAvatar() {
             owner: 'characters-sheet',
             framing: 'body',
             yaw: -14,
-            surround: '#090e17',
+            surround: '#0A0808',
             allowStageOverflow: true,
             holeInset: { top: 36, right: 18, bottom: 46, left: 18 },
             settleMs: 120,

@@ -7,7 +7,7 @@
     'use strict';
 
     const STYLE_ID = 'viccs-avatar-hole-styles';
-    const DEFAULT_SURROUND = '#090e17';
+    const DEFAULT_SURROUND = '#0A0808';
 
     function safeHexColor(value, fallback = DEFAULT_SURROUND) {
         const raw = String(value || '').trim();
@@ -26,7 +26,7 @@
                 min-height: 160px;
                 overflow: hidden;
                 background: transparent;
-                border: 1px solid var(--house-border, rgba(201, 176, 122, 0.35));
+                border: 1px solid var(--house-border, rgba(216, 155, 53, 0.34));
                 cursor: grab;
                 touch-action: none;
             }
@@ -45,8 +45,8 @@
                 z-index: 1;
                 background: transparent;
                 box-shadow:
-                    inset 0 0 0 2px rgba(201, 176, 122, 0.34),
-                    0 0 0 100vmax var(--hole-surround, #090e17);
+                    inset 0 0 0 2px rgba(216, 155, 53, 0.34),
+                    0 0 0 100vmax var(--hole-surround, #0A0808);
                 transition: opacity 0.18s ease;
             }
             .viccs-avatar-scrim {
@@ -58,7 +58,7 @@
                 z-index: 2;
                 pointer-events: none;
                 background:
-                    linear-gradient(180deg, rgba(9, 14, 23, 0.16) 0%, transparent 14%, transparent 86%, rgba(9, 14, 23, 0.28) 100%);
+                    linear-gradient(180deg, rgba(10, 8, 8, 0.16) 0%, transparent 14%, transparent 86%, rgba(10, 8, 8, 0.28) 100%);
             }
             .viccs-avatar-fallback {
                 position: absolute;
@@ -72,8 +72,8 @@
                 padding: 18px;
                 text-align: center;
                 background:
-                    radial-gradient(circle at 50% 35%, rgba(201, 176, 122, 0.11), transparent 62%),
-                    rgba(9, 14, 23, 0.88);
+                    radial-gradient(circle at 50% 35%, rgba(216, 155, 53, 0.11), transparent 62%),
+                    rgba(10, 8, 8, 0.88);
                 pointer-events: none;
                 transition: opacity 0.22s ease;
             }
@@ -118,9 +118,8 @@
                 display: inline-flex;
                 gap: 4px;
                 padding: 3px;
-                background: rgba(9, 14, 23, 0.84);
-                border: 1px solid var(--hair, rgba(255, 255, 255, 0.14));
-                backdrop-filter: blur(10px);
+                background: rgba(10, 8, 8, 0.84);
+                border: 1px solid var(--hair, rgba(216, 155, 53, 0.34));
             }
             .viccs-avatar-chip {
                 min-height: 30px;
@@ -138,9 +137,9 @@
             }
             .viccs-avatar-chip:hover,
             .viccs-avatar-chip[aria-pressed="true"] {
-                border-color: var(--house-border-strong, rgba(235, 212, 162, 0.55));
-                background: rgba(201, 176, 122, 0.14);
-                color: var(--house-accent-bright, #faf0d4);
+                border-color: var(--house-border-strong, rgba(245, 210, 118, 0.6));
+                background: rgba(216, 155, 53, 0.14);
+                color: var(--house-accent-bright, #fdf5e4);
             }
             .viccs-avatar-hint {
                 position: absolute;
@@ -149,8 +148,8 @@
                 transform: translateX(-50%);
                 z-index: 4;
                 padding: 3px 10px;
-                background: rgba(9, 14, 23, 0.92);
-                border: 1px solid var(--hair, rgba(255, 255, 255, 0.12));
+                background: rgba(10, 8, 8, 0.92);
+                border: 1px solid var(--hair, rgba(216, 155, 53, 0.24));
                 font-size: 10.5px;
                 white-space: nowrap;
                 color: var(--color-muted, #bcc7dc);

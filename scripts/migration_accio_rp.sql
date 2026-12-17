@@ -1222,10 +1222,10 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.upsert_accio_news(UUID, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, BOOLEAN, BOOLEAN, TEXT) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.upsert_accio_news(UUID, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, BOOLEAN, BOOLEAN, TEXT) TO authenticated;
-REVOKE ALL ON FUNCTION public.delete_accio_news(UUID) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.delete_accio_news(UUID) TO authenticated;
+REVOKE ALL ON FUNCTION public.upsert_accio_news(UUID, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, BOOLEAN, BOOLEAN, TEXT) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.upsert_accio_news(UUID, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, BOOLEAN, BOOLEAN, TEXT) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION public.delete_accio_news(UUID) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.delete_accio_news(UUID) TO authenticated, service_role;
 
 -- 10. CARTEIRA & LEDGER DE CRISTAIS (Moeda Premium Account-Wide; NUNCA converte em Galeões)
 CREATE TABLE IF NOT EXISTS public.crystal_wallets (
@@ -1568,11 +1568,11 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.get_crystal_wallet_summary(TEXT, INTEGER) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.get_crystal_wallet_summary(TEXT, INTEGER) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.get_crystal_wallet_summary(TEXT, INTEGER) TO authenticated, service_role;
-REVOKE ALL ON FUNCTION public.credit_crystals_idempotent(TEXT, BIGINT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, JSONB) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.credit_crystals_idempotent(TEXT, BIGINT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, JSONB) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.credit_crystals_idempotent(TEXT, BIGINT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, JSONB) TO service_role;
-REVOKE ALL ON FUNCTION public.spend_crystals_authoritative(TEXT, BIGINT, TEXT, BIGINT, TEXT, TEXT, JSONB) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.spend_crystals_authoritative(TEXT, BIGINT, TEXT, BIGINT, TEXT, TEXT, JSONB) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.spend_crystals_authoritative(TEXT, BIGINT, TEXT, BIGINT, TEXT, TEXT, JSONB) TO service_role;
 
 -- Publicação Realtime para Notícias e Carteira de Cristais

@@ -1,5 +1,24 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.42 / Pacote 1.82.2.0.0.8d · Launcher 0.0.5.a] — 2026-12-17
+
+### Nova IDV ACCIO Unificada, Central de Notícias & Cristais, Auto-Update Tauri 2 Assinado & Sync Supabase
+- **Identidade Visual Unificada (`Obsidian #0A0808`, `Carmesim #2B080A`, `Ouro Real #D89B35`/`#F5D276`, `Cinzel` + `Plus Jakarta Sans` + `EB Garamond`):**
+  - Sincronizados [`tokens.css`](server/resources/viccs-ui/ui/tokens.css) e [`launcher/src/index.css`](launcher/src/index.css) (Fases 1–5 IDV: remoção de `backdrop-filter` / transparência limpa no `AvatarPreview`, empacotamento local das 10 fontes `.ttf`, substituição integral da paleta Midnight Blue nas telas CEF e no Launcher, conexão de `viccs-admin/ui/wall/index.html` ao `tokens.css` e escala `--space-1..--space-8` / `--hit-target-*` / `--radius-*`).
+- **Central de Notícias (`accio_news`) & Moeda Global Cristais (`crystal_wallets` / `crystal_ledger`):**
+  - Implementadas seções/modais sincronizados em tempo real no Website (`NewsSection`, `CrystalsModal`, aba Notícias no `AdminPanelModal`, catálogo isolado `website/src/lib/crystalsCatalog.ts`), Launcher (`NewsCrystalsModal` com `[data-house-theme]` e contenção em `1060x660`) e servidor [`viccs-economy/server/crystals.js`](server/resources/viccs-economy/server/crystals.js) (`Exports['viccs-economy'].crystals`, bloqueando explicitamente qualquer conversão para Galeões).
+- **Auto-Update Nativo Tauri 2 (`0.0.4.a` → `0.0.5.a` / `0.0.5`):**
+  - Integrados `tauri-plugin-updater` + `tauri-plugin-process` (`relaunch`), `createUpdaterArtifacts: true`, `installMode: "passive"`, chave pública Minisign em `tauri.conf.json`, progresso em [`updaterClient.ts`](launcher/src/lib/updaterClient.ts) + `TitleBar`/`SettingsStage` e compatibilidade ponte em `manifest.json` para clientes `0.0.4.a`.
+  - Compilado `Accio_RP_Launcher_0.0.5_x64-setup.exe` (`8.674.337` bytes, SHA-256 `ee34f6b2dc7a9b3a32a09c5dddd441210c03bb41ccce1bf6aae21eb8cb5c7815`), `.sig` (`448` bytes) e `latest.json` (`987` bytes).
+- **Supabase Ao Vivo (`ACCIO_Rp` · `siwjyavftankitbdagzo`):**
+  - Aplicadas de forma idempotente as migrations `20261217063910_accio_news_crystals_and_launcher_updates` e `20261217064010_harden_crystals_rpc_privileges` (tabelas `accio_news`, `crystal_wallets`, `crystal_ledger` com RLS, Realtime, RPCs e revogação de `EXECUTE` de `anon`/`authenticated` nas RPCs de crédito e gasto autoritativo).
+  - Criado o bucket público `launcher-updates` e publicados os 3 artefatos da `0.0.5.a` validados via HTTPS HTTP 200.
+- **Qualidade & Empacotamento Cumulativo [`1.82.2.0.0.8d`](.agent/vps/updates/1.82.2.0.0.8d/INSTRUCOES_DEPLOY_VPS_1_82_2_0_0_8d.md):**
+  - Suíte Node `218/218` + Cargo `10/10` + builds `website` e `launcher` aprovados; `server.zip` (`705` arquivos, `61.140.451` bytes, SHA-256 `a8d82a170909ce22e5936a95ec0e2f1f01f82cf228e200174ebb74bfa293a4b3`, `BAD_SLASH=0`, `LEAKED=0`, `MISMATCH=0`).
+  - **Pendências operacionais restantes (Paulo):** definição comercial de pacotes/gateway de Cristais, extração do `server.zip` na VPS (`server/.packages/` removido) + CDN `:27080`, e backup offline de `%USERPROFILE%\.tauri\accio-rp-launcher.key`.
+
+---
+
 ## [0.4.41 / Pacotes 1.82.2.0.0.8b → 1.82.2.0.0.8c] — 2026-12-16
 
 ### Atlas/Projeção 1:1, Blips de NPCs, Bússola & Tecla `F5` da Varinha (pacotes cumulativos sobre a `8a`)

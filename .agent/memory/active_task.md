@@ -1,8 +1,16 @@
 # Tarefa Ativa — VICCS Accio HL Server
 
-**Estado:** `IDLE / PRONTO PARA DEPLOY NA VPS` — Runtime atualizado localmente para **ArcaneMP `1.18.2` (`FW 44.4.0`)**, **`217/217` testes aprovados**, Cortex/Skills (`26` skills, skill global `arcanemp-hogwarts-modding` + `Billboards`/`Shapes`/`AvatarPreview`) sincronizados e pacote cumulativo mais recente **`1.82.2.0.0.8c`** compilado em **2026-12-16** (sobre `1.82.2.0.0.8a`/`1.82.2.0.0.8b`). Deploy da `8c` na VPS: **a confirmar pelo Paulo** — sem evidência no repo de que já foi aplicado.
+**Estado:** `IDLE / ENTREGA 1.82.2.0.0.8d CONCLUÍDA & SUPABASE APLICADO` — Base **ArcaneMP `1.18.2` (`FW 44.4.0`)**, Launcher **`0.0.5.a`** (`0.0.5`) com Auto-Update nativo Tauri 2 assinado, Nova IDV ACCIO (`Obsidian #0A0808`, `Carmesim #2B080A`, `Ouro Real #D89B35`), central de Notícias + Cristais (`218/218` testes Node + `10/10` testes Rust) e migrations/bucket aplicados ao vivo no projeto Supabase `ACCIO_Rp` (`siwjyavftankitbdagzo`).
 
-## Nenhuma tarefa aberta bloqueando execução local
+## Aplicado no Supabase (`ACCIO_Rp` — `siwjyavftankitbdagzo`)
 
-- **Pacote mais recente pronto em:** [`.agent/vps/updates/1.82.2.0.0.8c/`](../vps/updates/1.82.2.0.0.8c/INSTRUCOES_DEPLOY_VPS_1_82_2_0_0_8c.md) (`server.zip`: `696` arquivos de `server/data/`, `server/resources/` e `server/server.json`, `60.895.987` bytes, SHA-256 `496d2c9b9942bc8c195ce890b4cc6d31aea39aa4b96ae51dd4a6f1a3f9fd93ff`, `badSlash=0`, `leaked=0`; suíte `217/217` em `11` arquivos `.test.js`). O pacote completo `1.82.2.0.0.8a` (binários `1.18.2`, `launcher/manifest.json` + `arcanemp-client-1.18.2.zip`) continua sendo a base de instalação nova.
-- **Ação operacional na VPS:** Extrair o `server.zip` da `1.82.2.0.0.8c` na pasta pai de `server/` (preservando os JSONs privados de `server/data/`), apagar `server/.packages/` antes de ligar, pressionar `[T]` no `Accio_Server_Manager.bat` se ainda não aplicado (reiniciando o MariaDB via `[5]`), garantir `launcher/manifest.json` + `arcanemp-client-1.18.2.zip` (pacote `8a`) na CDN `:27080` + Supabase, e subir o servidor com `Start_Server_VPS_Turbo.bat`. Validar em jogo: projeção/bússola de Hogsmeade e Beco Diagonal, Mapa Mundial `M` sem quebras em `1360x768` e tecla `F5` da varinha.
+- **Migrations aplicadas:** `20261217063910_accio_news_crystals_and_launcher_updates` e `20261217064010_harden_crystals_rpc_privileges` (espelhadas em `scripts/migration_accio_rp.sql`, sem apagar dados existentes).
+- **Schema & Segurança:** `public.accio_news` (`1` registro inicial), `public.crystal_wallets` (`0` registros), `public.crystal_ledger` (`0` registros) com RLS habilitada (`Owner read` / `Public read published news`, zero escrita direta do cliente), Realtime ativo (`accio_news`, `crystal_wallets`) e privilégios restringidos (`credit_crystals_idempotent` e `spend_crystals_authoritative` exclusivos para `service_role`).
+- **Storage Público (`launcher-updates`):** bucket público criado e artefatos da `0.0.5.a` publicados (`Accio_RP_Launcher_0.0.5_x64-setup.exe`, `.sig` e `latest.json`), validados via HTTPS HTTP 200.
+
+## Pendências Operacionais Restantes (Paulo)
+
+1. **Cristais (Comercial):** definir pacotes, preços em BRL e provedor de pagamento (ponto isolado em [`website/src/lib/crystalsCatalog.ts`](../../website/src/lib/crystalsCatalog.ts)).
+2. **Deploy na VPS (`45.146.81.41`):** extrair [`.agent/vps/updates/1.82.2.0.0.8d/server.zip`](../vps/updates/1.82.2.0.0.8d/INSTRUCOES_DEPLOY_VPS_1_82_2_0_0_8d.md) na pasta pai de `server/` (preservando JSONs privados), apagar `server/.packages/`, garantir `VICCS_SUPABASE_URL` / `VICCS_SUPABASE_SERVICE_KEY` (ou `viccs-core.json`) e atualizar `manifest.json` + `Accio_RP_Launcher_0.0.5_x64-setup.exe` na CDN `:27080` para transição dos clientes `0.0.4.a`.
+3. **Backup da Chave Privada Tauri:** realizar backup offline seguro de `%USERPROFILE%\.tauri\accio-rp-launcher.key` (fora do Git).
+4. **Próxima Fase (Phase 5 — não iniciada):** sistemas futuros de referência em `.agent/implementation-plans/sistemas-futuros/` ficam exclusivamente para a próxima etapa após validação desta entrega.

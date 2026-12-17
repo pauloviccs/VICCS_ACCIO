@@ -12,21 +12,21 @@ Ecossistema completo de Roleplay MMO-RPG ambientado no universo de Hogwarts Lega
 
 - **Languages:** JavaScript (ES2022+ em Node.js / V8 Client Sandbox), TypeScript, React 19, HTML5/CSS3, Rust (Tauri v2), SQL, PowerShell 5.1 / Batch, Python (`OpenCV` / `Pillow` / `NumPy`).
 - **Frameworks & Libs:** Arcane MP (`1.18.2`, FW `44.4.0`), HMP Foundations (`v0.12.0`), Chromium Embedded Framework (`CEF` OSR), Vite 6, Tailwind CSS v4, Three.js, jsPDF, html2canvas, `@supabase/supabase-js`, `node:test`.
-- **Tools & Packaging:** `Accio_Server_Manager.bat` / `Start_Server_VPS_Turbo.bat` + [`server/runtime-tuning.ps1`](../../server/runtime-tuning.ps1) (`server-manager.ps1` / `start-server.ps1`), `scripts/manifest-server.mjs` + `scripts/ManifestTray.ps1` (VPS `45.146.81.41:27080`), `node --check`, `node --test`, `cargo test` / `tauri build`, pacotes cumulativos em `.agent/vps/updates/` (atual: `1.82.2.0.0.8c`).
-- **Services & Databases:** MariaDB / MySQL (`hogwartsmp`, **`58` tabelas / `40` migrations** via `hmp-mysql` incluindo `viccs_map_blips`, `viccs_inventory_layouts` e `viccs_npc_shops`), Supabase (`ACCIO_Rp` — PostgreSQL 17.12, Auth, Storage `character_sheets`, Realtime), Discord OAuth2 + Webhooks, CurseForge ModSync (`#1520949` Diagon Alley London & Knockturn Alley).
+- **Tools & Packaging:** `Accio_Server_Manager.bat` / `Start_Server_VPS_Turbo.bat` + [`server/runtime-tuning.ps1`](../../server/runtime-tuning.ps1) (`server-manager.ps1` / `start-server.ps1`), `scripts/manifest-server.mjs` + `scripts/ManifestTray.ps1` (VPS `45.146.81.41:27080`), `node --check`, `node --test`, `cargo test` / `tauri build`, `tauri-plugin-updater` assinado, pacotes cumulativos em `.agent/vps/updates/` (atual: `1.82.2.0.0.8d`).
+- **Services & Databases:** MariaDB / MySQL (`hogwartsmp`, **`58` tabelas / `40` migrations** via `hmp-mysql` incluindo `viccs_map_blips`, `viccs_inventory_layouts` e `viccs_npc_shops`), Supabase (`ACCIO_Rp` — PostgreSQL 17.12, Auth, Storage `character_sheets` + `launcher-updates`, Realtime, `accio_news`, `crystal_wallets`, `crystal_ledger`), Discord OAuth2 + Webhooks, CurseForge ModSync (`#1520949` Diagon Alley London & Knockturn Alley).
 
 ## Folder Structure
 
 ```text
 c:/Games/VICCS_Accio_HL_Server
-├── .agent/                      # Cortex: context, overview, memory (past_bugs.md 0..49), plans, 26 skills, vps/updates/ (57 pacotes até 1.82.2.0.0.8c)
+├── .agent/                      # Cortex: context, overview, memory (past_bugs.md 0..52), plans, 27 skills, vps/updates/ (58 pacotes até 1.82.2.0.0.8d)
 ├── client/                      # Binários ArcaneMP Client + files/paks (1.18.2 / FW 44.4.0)
-├── launcher/                    # Accio RP Launcher v0.0.4.a (Tauri v2 + Rust + React 19) e manifest.json (1.18.2, 41 resources)
+├── launcher/                    # Accio RP Launcher v0.0.5.a (Tauri v2 + updater assinado + React 19) e manifest.json (1.18.2, 41 resources)
 ├── scripts/                     # manifest-server.mjs, ManifestTray.ps1, migration_accio_rp.sql
 ├── server/
-│   ├── .agent/                  # Logs 0..49 (incl. WIN-TVJFV24LUKT.txt), scripting GDD/coordenadas, SQLs consolidados e referências visuais
-│   ├── data/                    # 59 arquivos JSON de configuração (hmp-* e viccs-*, incluindo viccs-inventory e viccs-ui)
-│   ├── resources/               # 41 resources ativos (30 hmp-* + 11 viccs-*) e 11 suítes *.test.js (217/217 testes)
+│   ├── .agent/                  # Logs 0..52 (incl. WIN-TVJFV24LUKT.txt), scripting GDD/coordenadas, SQLs consolidados e referências visuais
+│   ├── data/                    # 61 arquivos JSON de configuração (hmp-* e viccs-*, incluindo viccs-worldmaps, viccs-inventory e viccs-ui)
+│   ├── resources/               # 41 resources ativos (30 hmp-* + 11 viccs-*) e 11 suítes *.test.js (218/218 testes)
 │   ├── ArcaneMPServer.exe       # Executável do servidor ArcaneMP (vinculado a libnode.dll)
 │   ├── runtime-tuning.ps1       # Auto-tuning de V8 Heap (NODE_OPTIONS), UV_THREADPOOL_SIZE, prioridade High, log rotation e MariaDB my.ini
 │   ├── start-server.ps1         # Launcher headless/VPS com suporte a -AutoRestart e -AutoTuneMysql
@@ -52,17 +52,17 @@ c:/Games/VICCS_Accio_HL_Server
 - **PolyZone Studio (`viccs-zones`):** Zonas com `SpatialHashGrid`, Voo Noclip 3D, Preview 3D near-plane, fechamento via `ESC`, 39 entidades HL + Blueprints e Banner cinematográfico.
 - **Build Mode 3D, NPC Studio, Diálogos & Lojas (`viccs-builder`):** 412 props HL corrigidos para visibilidade, catálogo completo de NPCs HL em interiores/exteriores, **`interaction.interactAnim`** configurável em lista no Studio + retorno obrigatório ao idle/neutral (`HL_NEUTRAL_TRANSITION_CLIP`, fim do loop infinito no `F`/`ALT`), transições suaves entre animações (`buildSmoothTransitionChain`), integração de todas as experiências de `viccs-locations.json` no NPC Creator e nas **opções de diálogo** (`locationBehaviorId`), e sistema **Create a Shop** (`viccs_npc_shops` v3).
 - **Iniciadores & Otimização VPS (`server/*.ps1` / `*.bat`):** Auto-tuning baseado nas especificações reais da VPS (`4424 MB` RAM, `3 vCPUs AMD Ryzen 9 7900X @ 4.69 GHz`) com teto V8 (`--max-old-space-size=2524 --max-semi-space-size=16`), `UV_THREADPOOL_SIZE=6`, prioridade `High` (`ArcaneMPServer.exe`) / `AboveNormal` (`mysqld.exe`), plano Alto Desempenho Windows, rotação de logs `25 MB` e calibrador `[T]` de `my.ini` (`innodb_buffer_pool_size = 384M`, `skip-name-resolve`).
-- **Launcher Desktop & Website (`launcher/` + `website/`):** Launcher Tauri v2 (`0.0.4.a`, manifest `1.18.2` + `arcanemp-client-1.18.2.zip`); Website React 19 + Three.js atualizado com a nova Identidade Visual oficial.
+- **Launcher Desktop & Website (`launcher/` + `website/`):** Launcher Tauri v2 (`0.0.5.a` / `0.0.5` com Auto-Update assinado em `launcher-updates`, manifest `1.18.2` + `arcanemp-client-1.18.2.zip`); Website React 19 + Three.js e Launcher unificados com Nova IDV ACCIO (`Obsidian #0A0808`, `Carmesim #2B080A`, `Ouro Real #D89B35`), Central de Notícias (`accio_news`) e Carteira Global de Cristais (`crystal_wallets`/`crystal_ledger` + `viccs-economy/server/crystals.js`).
 
 ## Work in Progress / Known Gaps
 
-- **Validação In-Game da Release `1.82.2.0.0.8c` (`ArcaneMP 1.18.2 / FW 44.4.0`) na VPS:** Pacote cumulativo mais recente compilado e verificado ([`.agent/vps/updates/1.82.2.0.0.8c/`](../vps/updates/1.82.2.0.0.8c/INSTRUCOES_DEPLOY_VPS_1_82_2_0_0_8c.md), sobre `8a`/`8b`): `server.zip` (`696` arquivos, `60.895.987` bytes, SHA-256 `496d2c9b9942bc8c195ce890b4cc6d31aea39aa4b96ae51dd4a6f1a3f9fd93ff`, `badSlash=0`, `leaked=0`), suíte `217/217`. Entregas `8b`/`8c`: config central `viccs-worldmaps.json`, tiles de radar e blips de NPCs no mapa/bússola/minimapa, projeção 1:1 de Hogsmeade e Beco Diagonal, bússola corrigida, Mapa Mundial `M` sem quebras em `1360x768` e tecla `F5` para empunhar/guardar a varinha. **Deploy na VPS a confirmar pelo Paulo** (sem evidência no repo de que `8b`/`8c` já foram aplicados); o pacote completo `8a` segue como base de instalação nova (`launcher/manifest.json` + `arcanemp-client-1.18.2.zip`).
-- **Deploy Automático & Segurança Website:** Webhook URL em `website/src/config/webhooks.json` / `constants.ts` planejado para migração para Supabase Edge Function.
-- **Sistemas de Gameplay Fases 3–6 Pendentes:** `viccs-combat`, `viccs-classes`, `viccs-houses`, `viccs-world`, `viccs-npc` (rotinas/IA além do studio), `viccs-beasts`, `viccs-housing`, `viccs-crafting`, `viccs-social` e anti-cheat heurístico avançado.
-- **Testes Automatizados Locais Validados:** `11` suítes `*.test.js` em `server/resources/viccs-*` com **`217/217` testes passando** (`0` falhas, `0` pulados) + validação PowerShell (`-CheckOnly`) + `ALL_JSON_VALID_OK`.
+- **Deploy na VPS & Validação da Entrega `1.82.2.0.0.8d` (`ArcaneMP 1.18.2 / FW 44.4.0`):** Pacote cumulativo compilado e verificado ([`.agent/vps/updates/1.82.2.0.0.8d/`](../vps/updates/1.82.2.0.0.8d/INSTRUCOES_DEPLOY_VPS_1_82_2_0_0_8d.md)): `server.zip` (`705` arquivos, `61.140.451` bytes, SHA-256 `a8d82a170909ce22e5936a95ec0e2f1f01f82cf228e200174ebb74bfa293a4b3`, `BAD_SLASH=0`, `LEAKED=0`, `MISMATCH=0`), suíte Node `218/218` + Rust `10/10`. Migrations (`20261217063910` + `20261217064010`) e artefatos `0.0.5.a` no bucket público `launcher-updates` já aplicados e validados no Supabase. Falta extrair `server.zip` na VPS (e espelhar `manifest.json` + `.exe` ponte na CDN `:27080`).
+- **Pacotes/Gateway de Cristais & Segurança Website:** Pacotes, preços BRL e provedor de pagamento permanecem isolados como pendentes em `website/src/lib/crystalsCatalog.ts`; webhook Discord em `constants.ts` planejado para Edge Function.
+- **Sistemas de Gameplay Fases 4–6 / Phase 5 Pendentes:** referências futuras em `.agent/implementation-plans/sistemas-futuros/` (não iniciados) + `viccs-combat`, `viccs-classes`, `viccs-houses`, `viccs-world`, `viccs-npc`, `viccs-beasts`, `viccs-housing`, `viccs-crafting`, `viccs-social`.
+- **Testes Automatizados Locais Validados:** `11` suítes `*.test.js` em `server/resources/viccs-*` com **`218/218` testes passando** (`0` falhas, `0` pulados) + **`10/10` testes Rust** (`cargo test`) + builds `website` e `launcher` verdes.
 
 ## Next Steps
 
-1. Extrair `.agent/vps/updates/1.82.2.0.0.8c/server.zip` na VPS (apagando `server/.packages/` e preservando os JSONs secretos em `server/data/`), executar a opção `[T]` no `Accio_Server_Manager.bat` caso ainda não executado (reiniciando o MariaDB pela opção `[5]`) e subir o servidor com `Start_Server_VPS_Turbo.bat`.
-2. Garantir `.agent/vps/updates/1.82.2.0.0.8a/launcher/manifest.json` e `arcanemp-client-1.18.2.zip` na CDN HTTP `:27080` (`scripts/manifest-server.mjs`) e `accio_settings.launcher_manifest` atualizado no Supabase (se ainda não feito no deploy da `8a`).
-3. Validar em jogo na VPS (`1.18.2`): projeção/bússola de Hogsmeade e Beco Diagonal, blips de NPCs no mapa/minimapa, Mapa Mundial `M` sem quebras em `1360x768`, tecla `F5` da varinha, expressões faciais locais, `AvatarPreview` sem vazamento de luz/neblina/drift de câmera e avançar para `viccs-houses` / `viccs-classes` / `viccs-combat`.
+1. Extrair `.agent/vps/updates/1.82.2.0.0.8d/server.zip` na VPS (apagando `server/.packages/` e preservando os JSONs secretos em `server/data/`), atualizar `manifest.json` + `Accio_RP_Launcher_0.0.5_x64-setup.exe` na CDN HTTP `:27080` (`scripts/manifest-server.mjs`) e subir com `Start_Server_VPS_Turbo.bat`.
+2. Fazer backup offline seguro de `%USERPROFILE%\.tauri\accio-rp-launcher.key` (fora do repositório).
+3. Definir pacotes, valores e provedor de pagamento de Cristais (`website/src/lib/crystalsCatalog.ts` + webhook idempotente) e avançar na Phase 5 somente após validação da entrega atual.

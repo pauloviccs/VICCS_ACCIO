@@ -10,6 +10,8 @@ pnpm-lock.yaml
 !.env.example
 *.pem
 *.key
+.agent/keys/
+.agent/keys/**
 
 # Builds, Compilação e Binários
 dist/

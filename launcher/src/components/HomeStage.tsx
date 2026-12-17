@@ -71,7 +71,7 @@ export const HomeStage: React.FC<HomeStageProps> = ({
             <div className="animate-title-glint pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-[#fff4d4]/45 to-transparent" />
           </div>
 
-          <p className="font-crimson text-base leading-relaxed text-[#ece7da]/90">
+          <p className="font-serif text-base leading-relaxed text-[#ece7da]/90">
             {activeApp
               ? `Sua jornada em ${houseMeta.name} está pronta. Mods, pacotes e autenticação ministerial são sincronizados automaticamente antes de cada embarque.`
               : 'Conecte sua conta Discord do portal ACCIO RP para sincronizar sua matrícula, baixar automaticamente o Beco Diagonal (#1520949) e entrar com 1 clique.'}

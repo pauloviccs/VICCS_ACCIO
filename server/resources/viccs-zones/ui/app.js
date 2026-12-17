@@ -271,7 +271,7 @@
 
         ctx.setLineDash([]);
         ctx.globalAlpha = 1;
-        ctx.font = '700 12px "Source Sans 3", sans-serif';
+        ctx.font = '700 12px "Plus Jakarta Sans", sans-serif';
         for (const v of (frame.vertices || [])) {
             const p = toPx(v);
             if (!p) continue;
@@ -333,9 +333,9 @@
 
                 const titleTxt = `${isMob ? '[MOB]' : '[REC]'} ${node.label || node.id}`;
                 const subTxt = node.sublabel || `${node.distanceMeters ?? 0}m`;
-                ctx.font = '700 11.5px "Source Sans 3", sans-serif';
+                ctx.font = '700 11.5px "Plus Jakarta Sans", sans-serif';
                 const w1 = ctx.measureText(titleTxt)?.width || 90;
-                ctx.font = '600 10.5px "Source Sans 3", sans-serif';
+                ctx.font = '600 10.5px "Plus Jakarta Sans", sans-serif';
                 const w2 = ctx.measureText(subTxt)?.width || 70;
                 const boxW = Math.min(260, Math.max(w1, w2) + 14);
                 const boxH = 32;
@@ -350,10 +350,10 @@
 
                 ctx.textAlign = 'left';
                 ctx.textBaseline = 'top';
-                ctx.font = '700 11px "Source Sans 3", sans-serif';
+                ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
                 ctx.fillStyle = '#f3ebd8';
                 ctx.fillText(titleTxt, lx + 7, ly + 4);
-                ctx.font = '600 10px "Source Sans 3", sans-serif';
+                ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
                 ctx.fillStyle = nodeColor;
                 ctx.fillText(subTxt, lx + 7, ly + 17);
             } else {
@@ -373,7 +373,7 @@
             : 'INSPETOR DE NODES PROCEDURAIS';
         const nodesPart = nodesTotal > 0 ? ` • ${nodesTotal} node(s) ativo(s)` : (frame.hasZone === false ? ' • Nenhum node vivo perto' : '');
         const badgeLabel = `${zonePart}${nodesPart}`;
-        ctx.font = '600 12px "Source Sans 3", sans-serif';
+        ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
         const metrics = ctx.measureText(badgeLabel);
         const bw = Math.min(w - 32, (metrics?.width || 180) + 22);
         const bx = 18;

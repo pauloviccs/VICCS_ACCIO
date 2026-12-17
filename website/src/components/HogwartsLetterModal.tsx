@@ -102,7 +102,7 @@ export const HogwartsLetterModal: React.FC<HogwartsLetterModalProps> = ({
               </div>
 
               {/* Endereço em Caligrafia de Tinta */}
-              <div className="py-4 space-y-1.5 font-crimson text-[#2E1A11] text-base sm:text-lg italic leading-snug">
+              <div className="py-4 space-y-1.5 font-serif text-[#2E1A11] text-base sm:text-lg italic leading-snug">
                 <p className="font-bold text-lg sm:text-xl not-italic font-cinzel text-[#160504]">
                   {user ? `Ao(À) Sr(a). ${user.global_name || user.username}` : 'Ao(À) Destinatário(a) Convocado(a)'}
                 </p>
@@ -158,13 +158,13 @@ export const HogwartsLetterModal: React.FC<HogwartsLetterModalProps> = ({
                 <p className="text-[10px] text-[#6B4E3D] font-mono tracking-widest uppercase">
                   Gabinete da Diretoria · Ano Letivo 2000-2001
                 </p>
-                <p className="text-[9px] text-[#8C2E16] italic font-crimson">
+                <p className="text-[9px] text-[#8C2E16] italic font-serif">
                   Diretor: Aurelian Vale Diggory · Ordem de Merlim, Primeira Classe
                 </p>
               </div>
 
               {/* Corpo da Carta */}
-              <div className="font-crimson text-sm sm:text-base text-[#2E1A11] space-y-3 leading-relaxed text-left">
+              <div className="font-serif text-sm sm:text-base text-[#2E1A11] space-y-3 leading-relaxed text-left">
                 <p className="font-bold text-[#160504]">
                   Prezado(a) Bruxo(a),
                 </p>

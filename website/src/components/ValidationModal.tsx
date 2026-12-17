@@ -328,7 +328,7 @@ export const ValidationModal: React.FC<ValidationModalProps> = ({
             </span>
           </div>
 
-          <p className="text-xs text-[#FFF0B2]/70 leading-relaxed font-crimson line-clamp-3">
+          <p className="text-xs text-[#FFF0B2]/70 leading-relaxed font-serif line-clamp-3">
             {application.character_backstory.slice(0, 240)}...
           </p>
 
@@ -340,7 +340,7 @@ export const ValidationModal: React.FC<ValidationModalProps> = ({
           </button>
 
           {isReadingStory && (
-            <div className="mt-4 p-4 rounded-xl bg-[#210604] border border-[#B83A0C]/20 max-h-64 overflow-y-auto text-xs text-[#FFF0B2]/85 font-crimson leading-relaxed whitespace-pre-line">
+            <div className="mt-4 p-4 rounded-xl bg-[#210604] border border-[#B83A0C]/20 max-h-64 overflow-y-auto text-xs text-[#FFF0B2]/85 font-serif leading-relaxed whitespace-pre-line">
               {application.character_backstory}
             </div>
           )}

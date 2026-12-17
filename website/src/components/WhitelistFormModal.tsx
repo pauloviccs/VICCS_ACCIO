@@ -570,7 +570,7 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
                     Oficina de Varinhas Ollivanders · Beco Diagonal
                   </h3>
                 </div>
-                <span className="text-xs font-crimson italic text-[var(--house-accent)] hidden sm:block">
+                <span className="text-xs font-serif italic text-[var(--house-accent)] hidden sm:block">
                   "A varinha escolhe o bruxo, Sr. {formData.last_name || 'Bruxo'}..."
                 </span>
               </div>
@@ -739,7 +739,7 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
                     <span className="text-[10px] text-[var(--house-accent)] font-semibold block uppercase tracking-wider">
                       {currentWandHandle.family} · {currentWandHandle.colorName}
                     </span>
-                    <p className="font-crimson italic text-xs text-[#FFF0B2]/80 mt-1 leading-relaxed">
+                    <p className="font-serif italic text-xs text-[#FFF0B2]/80 mt-1 leading-relaxed">
                       "{currentWandHandle.description}"
                     </p>
                   </div>
@@ -938,7 +938,7 @@ export const WhitelistFormModal: React.FC<WhitelistFormModalProps> = ({
                   placeholder="Escreva a biografia detalhada do seu personagem, manifestações mágicas infantis, árvore genealógica, aspirações acadêmicas nos anos 2000 em Hogwarts..."
                   value={formData.character_backstory}
                   onChange={(e) => setFormData({ ...formData, character_backstory: e.target.value })}
-                  className="w-full p-4 rounded-xl bg-[#141010] border border-[var(--house-border)] text-[#FFF0B2] placeholder-[#FFF0B2]/30 focus:border-[var(--house-accent)] focus:outline-none text-xs sm:text-sm font-crimson leading-relaxed custom-scrollbar transition"
+                  className="w-full p-4 rounded-xl bg-[#141010] border border-[var(--house-border)] text-[#FFF0B2] placeholder-[#FFF0B2]/30 focus:border-[var(--house-accent)] focus:outline-none text-xs sm:text-sm font-serif leading-relaxed custom-scrollbar transition"
                 />
 
                 <span className="text-[11px] text-[#FFF0B2]/60 flex items-center gap-1.5 mt-1">

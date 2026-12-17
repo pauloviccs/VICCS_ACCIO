@@ -358,7 +358,7 @@ function paintBannerCanvas(
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = 'italic 600 34px "Crimson Text", Georgia, serif';
+  ctx.font = 'italic 600 34px "EB Garamond", Georgia, serif';
   ctx.fillStyle = palette.text;
   ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
   ctx.shadowBlur = 10;
@@ -888,7 +888,7 @@ export const CastleBanners3D: React.FC<CastleBanners3DProps> = ({
               Casa {selectedHouse.name}
             </h3>
 
-            <p className="font-crimson italic text-lg text-[#ece7da]/90">
+            <p className="font-serif italic text-lg text-[#ece7da]/90">
               "{selectedHouse.motto}"
             </p>
 

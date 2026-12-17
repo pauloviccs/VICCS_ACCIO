@@ -54,7 +54,7 @@ html, body {
 
 .dlg-body {
     margin: 14px 0 18px;
-    font-family: var(--font-crimson);
+    font-family: var(--font-serif);
     font-size: 18px;
     line-height: 1.56;
     color: #f3eee2;

@@ -14,19 +14,74 @@
 }
 
 @font-face {
-    font-family: "Spectral";
-    src: url("fw://resources/viccs-ui/ui/fonts/Spectral-Regular.ttf") format("truetype");
+    font-family: "Plus Jakarta Sans";
+    src: url("fw://resources/viccs-ui/ui/fonts/PlusJakartaSans-400-normal.ttf") format("truetype");
     font-style: normal;
-    font-weight: 400 700;
+    font-weight: 400;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Plus Jakarta Sans";
+    src: url("fw://resources/viccs-ui/ui/fonts/PlusJakartaSans-600-normal.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 600;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Plus Jakarta Sans";
+    src: url("fw://resources/viccs-ui/ui/fonts/PlusJakartaSans-700-normal.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "EB Garamond";
+    src: url("fw://resources/viccs-ui/ui/fonts/EBGaramond-400-normal.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "EB Garamond";
+    src: url("fw://resources/viccs-ui/ui/fonts/EBGaramond-400-italic.ttf") format("truetype");
+    font-style: italic;
+    font-weight: 400;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "EB Garamond";
+    src: url("fw://resources/viccs-ui/ui/fonts/EBGaramond-700-normal.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "JetBrains Mono";
+    src: url("fw://resources/viccs-ui/ui/fonts/JetBrainsMono-400-normal.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "JetBrains Mono";
+    src: url("fw://resources/viccs-ui/ui/fonts/JetBrainsMono-700-normal.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 700;
     font-display: swap;
 }
 
 :root {
     color-scheme: dark;
     --font-display: "Cinzel", Georgia, serif;
-    --font-sans: "Plus Jakarta Sans", "Spectral", system-ui, sans-serif;
-    --font-serif: "EB Garamond", "Spectral", Georgia, serif;
-    --font-crimson: var(--font-serif);
+    --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+    --font-serif: "EB Garamond", Georgia, serif;
     --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
 
     /* Paleta Oficial Nova IDV ACCIO Roleplay */

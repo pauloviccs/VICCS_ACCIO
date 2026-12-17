@@ -197,7 +197,7 @@ body {
 .logout-subtitle {
     margin: 0;
     max-width: 440px;
-    font-family: var(--font-sans, "Spectral", Georgia, serif);
+    font-family: var(--font-sans, "Plus Jakarta Sans", system-ui, sans-serif);
     font-size: 13.5px;
     line-height: 1.4;
     color: #e4ded0;

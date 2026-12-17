@@ -43,7 +43,7 @@ export const MusicPlayerWidget: React.FC = () => {
                 <span className="eyebrow text-[10px] block leading-none">
                   Trilha Sonora de Hogwarts
                 </span>
-                <span className="text-xs text-[#b6bbc5] font-crimson">
+                <span className="text-xs text-[#b6bbc5] font-serif">
                   Composta por Jeremy Soule
                 </span>
               </div>
@@ -65,7 +65,7 @@ export const MusicPlayerWidget: React.FC = () => {
                 <span className="text-xs sm:text-sm font-display text-gold-gradient block truncate">
                   {currentTrack.title}
                 </span>
-                <span className="text-[11px] text-[#b6bbc5] font-crimson italic block truncate">
+                <span className="text-[11px] text-[#b6bbc5] font-serif italic block truncate">
                   {currentTrack.subtitle}
                 </span>
               </div>

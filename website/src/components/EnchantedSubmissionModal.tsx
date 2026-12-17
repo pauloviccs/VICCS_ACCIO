@@ -157,7 +157,7 @@ export const EnchantedSubmissionModal: React.FC<EnchantedSubmissionModalProps> =
               <h3 className="font-cinzel text-xl sm:text-2xl font-bold text-[#FFF0B2]">
                 {stage === 'sealing' ? 'Selando Carta de Candidatura...' : 'Despachando Coruja para Hogwarts...'}
               </h3>
-              <p className="text-xs sm:text-sm text-[#FFF0B2]/70 font-crimson italic">
+              <p className="text-xs sm:text-sm text-[#FFF0B2]/70 font-serif italic">
                 {stage === 'sealing' 
                   ? 'Consignando o selo ministerial em cera carmesim e encantando o pergaminho.' 
                   : 'A coruja alça voo sob o céu estrelado em direção ao Castelo.'}
@@ -186,7 +186,7 @@ export const EnchantedSubmissionModal: React.FC<EnchantedSubmissionModalProps> =
               <h2 className="font-display text-2xl sm:text-3xl text-[#ece7da] leading-tight mb-2">
                 Submissão enviada à Escola, aguarde retorno.
               </h2>
-              <p className="font-crimson text-sm sm:text-base text-[#b6bbc5] max-w-md mx-auto leading-relaxed">
+              <p className="font-serif text-sm sm:text-base text-[#b6bbc5] max-w-md mx-auto leading-relaxed">
                 Sua crônica e antecedentes foram lavrados no Livro da Admissão pela lendária Pena da Aceitação. Após a aprovação ministerial, gere seu <strong className="text-[#ece7da]">Código do Personagem</strong> no Bilhete para sincronizar tudo dentro do jogo.
               </p>
             </div>

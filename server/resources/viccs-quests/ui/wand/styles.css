@@ -517,7 +517,7 @@ body {
     padding: 12px 14px;
     border: 1px solid var(--hair-soft);
     background: rgba(13, 20, 34, 0.82);
-    font-family: var(--font-crimson);
+    font-family: var(--font-serif);
     font-size: 14px;
     line-height: 1.5;
     color: var(--color-muted);
@@ -622,7 +622,7 @@ body {
 .cutscene-subtitle {
     max-width: min(760px, 88vw);
     text-align: center;
-    font-family: var(--font-crimson);
+    font-family: var(--font-serif);
     font-size: clamp(18px, 2vw, 22px);
     line-height: 1.4;
     color: #f4efe3;

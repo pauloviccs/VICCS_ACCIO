@@ -92,7 +92,7 @@
         ctx.fill();
         ctx.restore();
 
-        ctx.font = '700 12px "Source Sans 3", sans-serif';
+        ctx.font = '700 12px "Plus Jakarta Sans", sans-serif';
         ctx.fillStyle = color;
         ctx.fillText(label, x + 10, y - 6);
     }

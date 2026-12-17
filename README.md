@@ -1,8 +1,8 @@
 # VICCS Accio HL Server
 
-Ecossistema completo de Roleplay MMO-RPG para **Hogwarts Legacy**, construído sobre **Arcane MP (`1.18.2` · Framework `44.4.0`)** + **HMP Foundations (`v0.12.0`)**, com servidor autoritativo em Node.js, painéis diegéticos em CEF, desktop launcher Tauri v2 (`v0.0.6.a`) e plataforma web em React 19 + Three.js + Supabase.
+Ecossistema completo de Roleplay MMO-RPG para **Hogwarts Legacy**, construído sobre **Arcane MP (`1.18.2` · Framework `44.4.0`)** + **HMP Foundations (`v0.12.0`)**, com servidor autoritativo em Node.js, painéis diegéticos em CEF, desktop launcher Tauri v2 (`v0.0.7.a`) e plataforma web em React 19 + Three.js + Supabase.
 
-> **Estado Atual:** Runtime atualizado para **ArcaneMP `1.18.2` (`FW 44.4.0`)**, **`41` resources** ativos (`30` `hmp-*` + `11` `viccs-*`), base binária/client em [`.agent/vps/updates/1.82.2.0.0.8a/`](.agent/vps/updates/1.82.2.0.0.8a/INSTRUCOES_DEPLOY_VPS_1_82_2_0_0_8a.md) e pacote cumulativo mais recente [`.agent/vps/updates/1.82.2.0.0.8e/`](.agent/vps/updates/1.82.2.0.0.8e/INSTRUCOES_DEPLOY_VPS_1_82_2_0_0_8e.md) (**Notícias ACCIO com Editor Rico Tiptap lazy no Website + renderização espelhada `<NewsContent>` em `shared/news-content/` ⇄ Launcher `v0.0.6.a` assinado**, bucket `accio-news-media` e RPC v2 validada por allowlist aplicados ao vivo no Supabase), além de auditoria de logs (`0..52`) em [`.agent/memory/past_bugs.md`](.agent/memory/past_bugs.md).
+> **Estado Atual:** Runtime atualizado para **ArcaneMP `1.18.2` (`FW 44.4.0`)**, **`41` resources** ativos (`30` `hmp-*` + `11` `viccs-*`), base binária/client em [`.agent/vps/updates/1.82.2.0.0.8a/`](.agent/vps/updates/1.82.2.0.0.8a/INSTRUCOES_DEPLOY_VPS_1_82_2_0_0_8a.md) e pacote cumulativo mais recente [`.agent/vps/updates/1.82.2.0.0.8f/`](.agent/vps/updates/1.82.2.0.0.8f/INSTRUCOES_DEPLOY_VPS_1_82_2_0_0_8f.md) (**Notícias ACCIO com Editor Rico Tiptap lazy no Website + renderização espelhada `<NewsContent>` em `shared/news-content/` ⇄ Launcher `v0.0.7.a` assinado apontando para `https://acciorp.vercel.app`**, bucket `accio-news-media` e RPC v2 validada por allowlist aplicados ao vivo no Supabase), além de auditoria de logs (`0..52`) em [`.agent/memory/past_bugs.md`](.agent/memory/past_bugs.md).
 
 ---
 
@@ -12,12 +12,12 @@ Ecossistema completo de Roleplay MMO-RPG para **Hogwarts Legacy**, construído s
 | --- | --- | --- |
 | [`server/`](server/) | Servidor Arcane MP + HMP Foundations | `41` resources (`30` `hmp-*` + `11` autorais `viccs-*`), `61` JSONs em `server/data/` (incl. `viccs-worldmaps.json`), tuning VPS ([`runtime-tuning.ps1`](server/runtime-tuning.ps1), `Start_Server_VPS_Turbo.bat`, `Accio_Server_Manager.bat`) |
 | [`client/`](client/) | Runtime do Cliente Arcane MP (`1.18.2`) | `ArcaneMPLauncher.exe`, `ArcaneMPClient.dll` (`FW 44.4.0`) e `files/paks/` |
-| [`launcher/`](launcher/) | **Accio RP Launcher (`v0.0.6.a`)** | Tauri v2 + `tauri-plugin-updater` assinado (`latest.json`), Nova IDV ACCIO, Central de Notícias espelhada (`<NewsContent>` puro) + Cristais, mod-sync (`#1520949`), Discord OAuth2 e [`launcher/manifest.json`](launcher/manifest.json) (`1.18.2`, `41` resources) |
+| [`launcher/`](launcher/) | **Accio RP Launcher (`v0.0.7.a`)** | Tauri v2 + `tauri-plugin-updater` assinado (`latest.json`), Nova IDV ACCIO, Central de Notícias espelhada (`<NewsContent>` puro, portal `https://acciorp.vercel.app`) + Cristais, mod-sync (`#1520949`), Discord OAuth2 e [`launcher/manifest.json`](launcher/manifest.json) (`1.18.2`, `41` resources) |
 | [`shared/news-content/`](shared/news-content/) | Fonte Única Notícias (`v2`) | Allowlist fechada, validador TS, conversor legado `v1 → v2`, renderer puro `<NewsContent>` e CSS espelhado via [`scripts/sync-news-content.mjs`](scripts/sync-news-content.mjs) (`--check`) |
 | [`supabase/`](supabase/) | Migrations & Testes SQL | Baseline [`0000_baseline.sql`](supabase/migrations/0000_baseline.sql), migration [`20261217103000_accio_news_rich_body.sql`](supabase/migrations/20261217103000_accio_news_rich_body.sql) (RPC v2 + `accio-news-media` aplicadas) e suíte transacional [`accio_news_rich_body.test.sql`](supabase/tests/accio_news_rich_body.test.sql) |
 | [`website/`](website/) | Plataforma Web **ACCIO RP** | Nova Identidade Visual ACCIO, seção `O Profeta Diário` (`<NewsContent>` em portal), Editor Rico Tiptap lazy (`admin`/`super_admin`), Cofre de Cristais global, whitelist com pré-cadastro, Estandartes 3D (Three.js), PDF oficial e Staff RBAC |
 | [`scripts/`](scripts/) | Utilitários VPS, Sync & SQL | [`sync-news-content.mjs`](scripts/sync-news-content.mjs), [`manifest-server.mjs`](scripts/manifest-server.mjs), [`ManifestTray.ps1`](scripts/ManifestTray.ps1) e [`migration_accio_rp.sql`](scripts/migration_accio_rp.sql) |
-| [`.agent/`](.agent/) | Cortex de Contexto & Deploys | Visão geral, arquitetura, guias de assets HL ([`assets-hl/`](.agent/implementation-plans/assets-hl/)), `17` specs futuras (`sistemas-futuros/`), schema SQL, memória (`changelog.md`, `todos.md`, `past_bugs.md` `0..52`), **`27` skills**, **`60` builds VPS** até `1.82.2.0.0.8e` e `.agent/keys/` protegido no `.gitignore` |
+| [`.agent/`](.agent/) | Cortex de Contexto & Deploys | Visão geral, arquitetura, guias de assets HL ([`assets-hl/`](.agent/implementation-plans/assets-hl/)), `17` specs futuras (`sistemas-futuros/`), schema SQL, memória (`changelog.md`, `todos.md`, `past_bugs.md` `0..52`), **`27` skills**, **`61` builds VPS** até `1.82.2.0.0.8f` e `.agent/keys/` protegido no `.gitignore` |
 
 ---
 
@@ -44,7 +44,7 @@ Ecossistema completo de Roleplay MMO-RPG para **Hogwarts Legacy**, construído s
   node scripts/sync-news-content.mjs --check
   ```
 
-  *(Última execução validada: **`10/10` testes Notícias/Editor** (`node --test`), **`sync --check` OK**, **`10/10` testes Rust** (`cargo test`), builds `website` (`tsc -b` + `vite build`, zero Tiptap no chunk inicial) e `launcher` `v0.0.6.a` assinado verdes, além de `218/218` testes do servidor de jogo.)*
+  *(Última execução validada: **`10/10` testes Notícias/Editor** (`node --test`), **`sync --check` OK**, **`10/10` testes Rust** (`cargo test`), builds `website` (`tsc -b` + `vite build`, zero Tiptap no chunk inicial) e `launcher` `v0.0.7.a` assinado verdes, além de `218/218` testes do servidor de jogo.)*
 - **Iniciador & Otimização VPS (`WIN-TVJFV24LUKT` / `4424 MB` RAM / `3 vCPUs`):**
   - Para abrir o painel completo (MariaDB, backups, Super Admin e opção **`[T]` Otimizar MariaDB/VPS**): execute `server/Accio_Server_Manager.bat`.
   - Para rodar em produção contínua na VPS (com tuning automático de V8 Heap `NODE_OPTIONS`, `UV_THREADPOOL_SIZE=6`, prioridade `High`, rotação de log e auto-restart): execute `server/Start_Server_VPS_Turbo.bat` (ou `server/start-server.ps1 -AutoRestart`).

@@ -1,5 +1,17 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.45 / Pacote 1.82.2.0.0.8f · Launcher 0.0.7.a] — 2026-12-17
+
+### Correção da URL Oficial do Portal (`https://acciorp.vercel.app`) & Launcher `0.0.7.a`
+- **Launcher (`launcher/`):**
+  - Corrigido fallback de `PORTAL_URL` em [`launcher/src/lib/supabase.ts`](../../launcher/src/lib/supabase.ts) e `VITE_PORTAL_URL` em [`launcher/.env.example`](../../launcher/.env.example) de `https://acciorp.com.br` para `https://acciorp.vercel.app` (sem barra final).
+  - Ajustado botão `"Ver no Portal"` em [`launcher/src/components/NewsCrystalsModal.tsx`](../../launcher/src/components/NewsCrystalsModal.tsx) para abrir `${PORTAL_URL}/#news-section` (`https://acciorp.vercel.app/#news-section`), garantindo redirecionamento externo correto no Portal, `#news-section` e CTAs HTTPS válidos.
+  - Compilado e assinado **`Accio_RP_Launcher_0.0.7_x64-setup.exe`** (`8.688.943` bytes · SHA-256 `d2dc4803ced9cec18eaafa3568074db44e39563fb7a9f074a04cf43e3b3d94ae`), `.sig` (`448` bytes), `latest.json` (`1.039` bytes) e `manifest.json` com `10/10` testes Rust (`cargo test`), `tsc -b` e `vite build` aprovados (`0.0.7.a` empacotada em [`.agent/vps/updates/1.82.2.0.0.8f/`](../vps/updates/1.82.2.0.0.8f/INSTRUCOES_DEPLOY_VPS_1_82_2_0_0_8f.md)).
+- **Website (`website/`):**
+  - Atualizado `<meta property="og:url">` em [`website/index.html`](../../website/index.html) (`https://acciorp.vercel.app/`) e placeholder da URL CTA em [`website/src/components/NewsAdminPanel.tsx`](../../website/src/components/NewsAdminPanel.tsx) (`https://acciorp.vercel.app/...`).
+
+---
+
 ## [0.4.44 / Pacote 1.82.2.0.0.8e · Launcher 0.0.6.a] — 2026-12-17
 
 ### Notícias ACCIO: Editor Rico Tiptap + Espelhamento Website ⇄ Launcher (`v2`)

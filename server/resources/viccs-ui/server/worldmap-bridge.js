@@ -7,6 +7,8 @@
 
 const fs = require('fs');
 const path = require('path');
+const Proj = require('../ui/worldmap/projection');
+const defaultWorldMapsConfig = require('../config/worldmaps.default.json');
 const {
     buildWorldMapConfigPayload,
     buildWorldMapStaticCatalog,
@@ -14,6 +16,7 @@ const {
 
 function createWorldMapBridge({
     config,
+    worldMapsConfig = null,
     getOptApi,
     isPlayerStaff,
     logger,
@@ -37,11 +40,16 @@ function createWorldMapBridge({
         }
     }
 
+    const activeWorldMaps = (worldMapsConfig && typeof worldMapsConfig === 'object')
+        ? worldMapsConfig
+        : readJsonSafe(resolveDataFile('viccs-worldmaps.json'), defaultWorldMapsConfig);
+    Proj.configure(activeWorldMaps);
+
     function loadStaticLocations() {
         if (cachedStaticLocations) return cachedStaticLocations;
         const locationsRaw = readJsonSafe(resolveDataFile('viccs-locations.json'), {});
         const zonesRaw = readJsonSafe(resolveDataFile('viccs-zones.json'), {});
-        cachedStaticLocations = buildWorldMapStaticCatalog(locationsRaw, zonesRaw, {});
+        cachedStaticLocations = buildWorldMapStaticCatalog(locationsRaw, zonesRaw, {}, activeWorldMaps);
         return cachedStaticLocations;
     }
 
@@ -69,10 +77,11 @@ function createWorldMapBridge({
         if (!Number.isFinite(px) || !Number.isFinite(py)) return null;
         const pz = Number(entry.position?.z ?? entry.z);
         const areaId = String(entry.areaId || 'Overland').trim() || 'Overland';
-        const lowArea = areaId.toLowerCase();
-        const mapId = lowArea.includes('londondungeon') || lowArea.includes('diagon') || lowArea === 'diagon_alley'
-            ? 'diagon_alley'
-            : ((lowArea.includes('overland') || lowArea.includes('hogwarts') || lowArea.includes('hogsmeade')) ? 'overland' : 'tactical_grid');
+        const mapId = Proj.resolveMapId(areaId, {
+            x: px,
+            y: py,
+            z: Number.isFinite(pz) ? pz : 0,
+        }, { detail: true });
         const icon = String(entry.icon || 'landmark').trim().toLowerCase() || 'landmark';
         const rawCat = String(entry.category || '').trim().toLowerCase();
         const category = (rawCat && rawCat !== 'custom') ? rawCat : (ICON_CATEGORY_FALLBACK[icon] || 'landmark');
@@ -211,23 +220,98 @@ function createWorldMapBridge({
         return out;
     }
 
+    function collectVisibleNpcsFor(viewer, wmConfig) {
+        if (wmConfig?.showNpcs === false) return [];
+        const builderApi = getOptApi?.('viccs-builder');
+        if (typeof builderApi?.listNpcs !== 'function') return [];
+        let rows = [];
+        try {
+            rows = builderApi.listNpcs() || [];
+        } catch (_) {
+            rows = [];
+        }
+        if (!Array.isArray(rows) || rows.length === 0) return [];
+
+        const vLoc = typeof viewer?.location === 'function' ? viewer.location() : null;
+        const viewerVW = Number(viewer?.virtualWorld ?? vLoc?.virtualWorld ?? 0) || 0;
+        const out = [];
+
+        for (const npc of rows) {
+            if (!npc || npc.enabled === false || !npc.name || !npc.position) continue;
+            const px = Number(npc.position.x);
+            const py = Number(npc.position.y);
+            if (!Number.isFinite(px) || !Number.isFinite(py)) continue;
+            const pz = Number(npc.position.z);
+            const npcVW = Number(npc.virtualWorld || 0) || 0;
+            if (npcVW !== viewerVW) continue;
+
+            const areaId = String(npc.areaId || npc.map || 'Overland').trim() || 'Overland';
+            const pos = {
+                x: Math.round(px * 100) / 100,
+                y: Math.round(py * 100) / 100,
+                z: Number.isFinite(pz) ? Math.round(pz * 100) / 100 : 0,
+            };
+            const mapId = Proj.resolveMapId(areaId, pos, { detail: true });
+            const hasShop = Boolean(npc.links?.shopId);
+            const hasDialogue = Boolean(npc.links?.dialogueId);
+            const isBeast = npc.engine === 'beast';
+            const roleLabel = hasShop
+                ? 'Comerciante'
+                : (hasDialogue ? 'Diálogo & Missão' : (isBeast ? 'Criatura' : 'Personagem'));
+            const icon = hasShop ? 'shop' : (hasDialogue ? 'quest' : 'npc');
+            const color = hasShop ? '#5eead4' : (hasDialogue ? '#fbbf24' : (isBeast ? '#a3e635' : '#7dd3fc'));
+
+            out.push({
+                id: `npc:${npc.npcId}`,
+                npcId: String(npc.npcId),
+                category: 'npc',
+                icon,
+                npcRole: roleLabel,
+                shopId: npc.links?.shopId || null,
+                dialogueId: npc.links?.dialogueId || null,
+                color,
+                label: String(npc.name),
+                description: npc.title ? `${npc.title} · ${roleLabel}` : roleLabel,
+                areaId,
+                mapId,
+                virtualWorld: npcVW,
+                position: pos,
+                priority: hasDialogue ? 58 : (hasShop ? 54 : 46),
+            });
+        }
+        return out;
+    }
+
     async function syncPlayer(player) {
         if (!player || player.connected === false || typeof player.emit !== 'function') return;
-        const wmCfg = buildWorldMapConfigPayload(config);
+        const wmCfg = buildWorldMapConfigPayload(config, activeWorldMaps);
         const ctx = await getPlayerVisibilityContext(player);
         const customBlips = filterCustomBlipsForContext(getAllCustomBlips(), ctx);
         const staticLocations = wmCfg.showLocations ? loadStaticLocations() : [];
         const waypoint = playerWaypoints.get(player.id) || null;
         const players = collectVisiblePlayersFor(player, wmCfg, ctx.staff);
+        const npcs = collectVisibleNpcsFor(player, wmCfg);
 
         player.emit('viccs:ui:worldmap:data', JSON.stringify({
             config: wmCfg,
+            worldMaps: Proj.getConfigSnapshot(),
             isStaff: ctx.staff,
             locations: staticLocations,
             custom: customBlips,
+            npcs,
             players,
             waypoint,
         }));
+    }
+
+    async function broadcastNpcsUpdate() {
+        if (!PlayerManagerRef || typeof PlayerManagerRef.getAll !== 'function') return;
+        const wmCfg = buildWorldMapConfigPayload(config, activeWorldMaps);
+        for (const p of PlayerManagerRef.getAll() || []) {
+            if (!p || p.connected === false || typeof p.emit !== 'function') continue;
+            const npcs = collectVisibleNpcsFor(p, wmCfg);
+            try { p.emit('viccs:ui:worldmap:npcs', JSON.stringify({ npcs })); } catch (_) { }
+        }
     }
 
     async function broadcastCustomBlipsUpdate(nextBlips = null) {
@@ -281,10 +365,17 @@ function createWorldMapBridge({
         EventsRef.onClient('viccs:ui:worldmap:players:request', (player) => {
             if (!player || player.connected === false) return;
             void getPlayerVisibilityContext(player).then((ctx) => {
-                const wmCfg = buildWorldMapConfigPayload(config);
+                const wmCfg = buildWorldMapConfigPayload(config, activeWorldMaps);
                 const players = collectVisiblePlayersFor(player, wmCfg, ctx.staff);
                 player.emit('viccs:ui:worldmap:players', JSON.stringify({ players, isStaff: ctx.staff }));
             }).catch(() => {});
+        });
+
+        EventsRef.onClient('viccs:ui:worldmap:npcs:request', (player) => {
+            if (!player || player.connected === false) return;
+            const wmCfg = buildWorldMapConfigPayload(config, activeWorldMaps);
+            const npcs = collectVisibleNpcsFor(player, wmCfg);
+            try { player.emit('viccs:ui:worldmap:npcs', JSON.stringify({ npcs })); } catch (_) { }
         });
 
         EventsRef.onClient('viccs:ui:worldmap:waypoint:set', (player, raw) => {
@@ -333,9 +424,7 @@ function createWorldMapBridge({
                     : (curArea.toLowerCase() === 'overland' && Number(curLoc?.position?.z) ? Number(curLoc.position.z) : 500);
 
                 if (targetArea && curArea && targetArea.toLowerCase() !== curArea.toLowerCase() && typeof player.travelToMap === 'function') {
-                    const mapPath = targetArea.toLowerCase().includes('londondungeon')
-                        ? '/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap'
-                        : '/Game/Levels/Overland/Overland';
+                    const mapPath = Proj.resolveMapPathForArea(targetArea, pos);
                     player.travelToMap(mapPath, { position: { x: Number(pos.x), y: Number(pos.y), z: targetZ } });
                     return;
                 }
@@ -353,6 +442,10 @@ function createWorldMapBridge({
             void broadcastCustomBlipsUpdate(blips);
         });
 
+        EventsRef.on('viccs:map:npcsUpdated', () => {
+            void broadcastNpcsUpdate();
+        });
+
         EventsRef.on('playerDisconnect', (player) => {
             if (!player) return;
             playerWaypoints.delete(player.id);
@@ -364,6 +457,8 @@ function createWorldMapBridge({
         bindEvents,
         syncPlayer,
         broadcastCustomBlipsUpdate,
+        broadcastNpcsUpdate,
+        collectVisibleNpcsFor,
         loadStaticLocations,
     };
 }

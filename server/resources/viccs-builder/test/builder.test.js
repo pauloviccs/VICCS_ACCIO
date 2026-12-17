@@ -2528,3 +2528,52 @@ test('1.17.4.0.0.7n viccs-builder: interação NPC configurável sem loop infini
     assert.match(studioHtml, /id="sel-npc-interact-anim"/);
     assert.match(studioHtml, /id="btn-preview-interact-anim"/);
 });
+
+test('1.82.2.0.0.8b listPublicNametags expoe areaId/shopId/dialogueId e broadcastPublicNpcNametags notifica viccs:map:npcsUpdated', async () => {
+    const { createNpcService } = require('../server/npcs');
+    const { createEventHandlers } = require('../server/events');
+    const defaultCfg = require('../config/default.json');
+
+    const npcSvc = createNpcService({
+        config: defaultCfg,
+        database: { listNpcs: async () => [], upsertNpc: async () => {}, softDeleteNpc: async () => {} },
+        spatialIndex: { upsert: () => '0:0', remove: () => {} },
+        worldStreamer: { notifyItemUpdated: () => {}, notifyItemRemoved: () => {} },
+        listPlayers: () => [],
+    });
+
+    await npcSvc.saveNpc({
+        npcId: 'npc_bussola_1',
+        name: 'Garnuff',
+        title: 'Gringotts',
+        engine: 'human',
+        modelId: 'SK_Goblin',
+        map: 'Sil_LondonDungeon_DungeonMap',
+        areaId: 'Sil_LondonDungeon_DungeonMap',
+        virtualWorld: 0,
+        position: { x: 7578, y: 11985, z: 291 },
+        links: { shopId: 'shop_gringotts', dialogueId: 'dlg_gringotts' },
+        enabled: true,
+    }, 'Tester');
+
+    const nametags = npcSvc.listPublicNametags();
+    assert.equal(nametags.length, 1);
+    assert.equal(nametags[0].areaId, 'Sil_LondonDungeon_DungeonMap');
+    assert.equal(nametags[0].shopId, 'shop_gringotts');
+    assert.equal(nametags[0].dialogueId, 'dlg_gringotts');
+
+    const serverEmits = [];
+    const clientSyncs = [];
+    const handlers = createEventHandlers({
+        events: { emit: (ev, data) => serverEmits.push({ ev, data }) },
+        hmp: { rateLimit: { create: () => ({ allow: () => true }) } },
+        config: defaultCfg,
+        npcService: npcSvc,
+        listPlayers: () => [{ connected: true, emit: (ev, raw) => clientSyncs.push({ ev, raw }) }],
+    });
+
+    handlers.broadcastPublicNpcNametags();
+    assert.equal(clientSyncs.length, 1);
+    assert.equal(clientSyncs[0].ev, 'viccs:npcs:nametags:sync');
+    assert.ok(serverEmits.some((e) => e.ev === 'viccs:map:npcsUpdated' && e.data?.total === 1));
+});

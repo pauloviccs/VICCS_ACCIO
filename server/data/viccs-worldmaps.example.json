@@ -1,0 +1,247 @@
+{
+  "$schema": "viccs-config",
+  "$resource": "viccs-worldmaps",
+  "$version": "1.0.0",
+  "$description": "Exemplo de configuração do Atlas de Mapas (viccs-worldmaps.json). Adicione aqui novos mods/mapas UE4 vinculando mapPaths, areaIds, matchBounds e imagens 2D.",
+  "defaultMapId": "overland",
+  "dungeonFallbackMapId": "diagon_alley",
+  "hideTacticalGrid": true,
+  "hiddenMapIds": [
+    "tactical_grid",
+    "dungeon"
+  ],
+  "genericDungeonAliases": [
+    "dungeon",
+    "dungeonmap",
+    "interior",
+    "san_dungeon",
+    "none",
+    "unknown"
+  ],
+  "compassNpcRangeCm": 30000,
+  "compassMaxMarkers": 12,
+  "maps": {
+    "overland": {
+      "id": "overland",
+      "label": "Terras Altas Escocesas & Hogwarts",
+      "subtitle": "Overland 1:1 · Atlas Cartográfico 2D Medieval",
+      "navLabel": "Terras Altas (1:1)",
+      "visibleInTabs": true,
+      "sortOrder": 10,
+      "worldFamily": "overland",
+      "image": "fw://resources/viccs-ui/ui/assets/maps/highlands-medieval.jpg",
+      "radarImage": "fw://resources/viccs-ui/ui/assets/maps/radar/highlands-medieval.jpg",
+      "aspect": 0.6666666667,
+      "mapPaths": [
+        "/Game/Levels/Overland/Overland",
+        "/Game/Levels/Overland"
+      ],
+      "areaIds": [
+        "Overland",
+        "Highlands",
+        "WorldMap"
+      ],
+      "aliases": [
+        "overland",
+        "highlands",
+        "default"
+      ],
+      "regionLabel": "Terras Altas Escocesas",
+      "affine": {
+        "a": 2.25517408e-6,
+        "b": 2.80715060e-8,
+        "tx": -0.427755600,
+        "c": 9.81989292e-8,
+        "d": 1.48702673e-6,
+        "ty": 0.930534691
+      },
+      "bounds": {
+        "minX": 197629,
+        "maxX": 633041,
+        "minY": -638819,
+        "maxY": 4910,
+        "invertY": false
+      },
+      "matchBounds": {
+        "minX": 150000,
+        "maxX": 680000,
+        "minY": -680000,
+        "maxY": 40000
+      },
+      "defaultSpanCm": 28000,
+      "worldWidthCm": 443424,
+      "worldHeightCm": 672483
+    },
+    "hogwarts": {
+      "id": "hogwarts",
+      "label": "Castelo de Hogwarts (1:1)",
+      "subtitle": "Todas as 6 Alas, Pátios, Salas, Torres & Masmorras",
+      "navLabel": "Castelo de Hogwarts",
+      "visibleInTabs": true,
+      "sortOrder": 20,
+      "parentMapId": "overland",
+      "worldFamily": "overland",
+      "image": "fw://resources/viccs-ui/ui/assets/maps/hogwarts-castle-medieval.jpg",
+      "radarImage": "fw://resources/viccs-ui/ui/assets/maps/radar/hogwarts-castle-medieval.jpg",
+      "floorImages": {
+        "all": "fw://resources/viccs-ui/ui/assets/maps/hogwarts-castle-medieval.jpg",
+        "subsolo": "fw://resources/viccs-ui/ui/assets/maps/hogwarts-floor-subsolo.jpg",
+        "terreo": "fw://resources/viccs-ui/ui/assets/maps/hogwarts-floor-terreo.jpg",
+        "salas": "fw://resources/viccs-ui/ui/assets/maps/hogwarts-floor-salas.jpg",
+        "torres": "fw://resources/viccs-ui/ui/assets/maps/hogwarts-floor-torres.jpg"
+      },
+      "radarFloorImages": {
+        "all": "fw://resources/viccs-ui/ui/assets/maps/radar/hogwarts-castle-medieval.jpg",
+        "subsolo": "fw://resources/viccs-ui/ui/assets/maps/radar/hogwarts-floor-subsolo.jpg",
+        "terreo": "fw://resources/viccs-ui/ui/assets/maps/radar/hogwarts-floor-terreo.jpg",
+        "salas": "fw://resources/viccs-ui/ui/assets/maps/radar/hogwarts-floor-salas.jpg",
+        "torres": "fw://resources/viccs-ui/ui/assets/maps/radar/hogwarts-floor-torres.jpg"
+      },
+      "aspect": 1,
+      "mapPaths": [],
+      "areaIds": [
+        "Hogwarts",
+        "SAN_Hogwarts"
+      ],
+      "aliases": [
+        "hogwarts",
+        "hogwartscastle"
+      ],
+      "regionLabel": "Castelo de Hogwarts",
+      "affine": {
+        "a": 2.04698039e-5,
+        "b": 1.04560509e-6,
+        "tx": -6.30916153,
+        "c": 1.19810847e-6,
+        "d": 1.96608878e-5,
+        "ty": 9.07393683
+      },
+      "bounds": {
+        "minX": 332800,
+        "maxX": 381650,
+        "minY": -482350,
+        "maxY": -431550,
+        "invertY": false
+      },
+      "geofence": {
+        "minX": 332000,
+        "maxX": 380500,
+        "minY": -482500,
+        "maxY": -433000
+      },
+      "defaultSpanCm": 11000,
+      "worldWidthCm": 48850,
+      "worldHeightCm": 50800
+    },
+    "hogsmeade": {
+      "id": "hogsmeade",
+      "label": "Vila & Estação de Hogsmeade (1:1)",
+      "subtitle": "Ruas, Lojas, Pontes, Vale & Ferrovia do Expresso",
+      "navLabel": "Hogsmeade & Estação",
+      "visibleInTabs": true,
+      "sortOrder": 30,
+      "parentMapId": "overland",
+      "worldFamily": "overland",
+      "image": "fw://resources/viccs-ui/ui/assets/maps/hogsmeade-medieval.jpg",
+      "radarImage": "fw://resources/viccs-ui/ui/assets/maps/radar/hogsmeade-medieval.jpg",
+      "aspect": 0.6666666667,
+      "mapPaths": [],
+      "areaIds": [
+        "Hogsmeade",
+        "SAN_Hogsmeade"
+      ],
+      "aliases": [
+        "hogsmeade"
+      ],
+      "regionLabel": "Vila de Hogsmeade",
+      "affine": {
+        "a": 2.15940600e-5,
+        "b": 2.97264878e-6,
+        "tx": -6.39437896,
+        "c": -4.61422930e-7,
+        "d": 1.68744369e-5,
+        "ty": 9.16104216
+      },
+      "bounds": {
+        "minX": 373500,
+        "maxX": 405700,
+        "minY": -536500,
+        "maxY": -471500,
+        "invertY": false
+      },
+      "geofence": [
+        {
+          "minX": 373500,
+          "maxX": 405700,
+          "minY": -536500,
+          "maxY": -498500
+        },
+        {
+          "minX": 384000,
+          "maxX": 405700,
+          "minY": -498500,
+          "maxY": -475000
+        }
+      ],
+      "defaultSpanCm": 9000,
+      "worldWidthCm": 46309,
+      "worldHeightCm": 59261
+    },
+    "diagon_alley": {
+      "id": "diagon_alley",
+      "label": "Beco Diagonal (Londres)",
+      "subtitle": "Sil_LondonDungeon · Mapa Cartográfico 2D",
+      "navLabel": "Beco Diagonal",
+      "visibleInTabs": true,
+      "sortOrder": 40,
+      "worldFamily": "diagon_alley",
+      "image": "fw://resources/viccs-ui/ui/assets/maps/diagon-medieval.jpg",
+      "radarImage": "fw://resources/viccs-ui/ui/assets/maps/radar/diagon-medieval.jpg",
+      "aspect": 1,
+      "mapPaths": [
+        "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
+        "/Sil_LondonDungeon/Maps/Sil_LondonDungeon"
+      ],
+      "areaIds": [
+        "Sil_LondonDungeon_DungeonMap",
+        "Sil_LondonDungeon",
+        "Diagon_Alley",
+        "diagon_alley"
+      ],
+      "aliases": [
+        "sil_londondungeon",
+        "diagon",
+        "london",
+        "beco_diagonal"
+      ],
+      "regionLabel": "Londres · Beco Diagonal",
+      "affine": {
+        "a": -1.86470497e-5,
+        "b": 5.21066778e-5,
+        "tx": 0.25338373,
+        "c": -5.21066778e-5,
+        "d": -1.86470497e-5,
+        "ty": 0.88042632
+      },
+      "bounds": {
+        "minX": -2200,
+        "maxX": 11000,
+        "minY": -3600,
+        "maxY": 17600,
+        "invertY": false
+      },
+      "matchBounds": {
+        "minX": -15000,
+        "maxX": 30000,
+        "minY": -15000,
+        "maxY": 35000,
+        "minZ": -8000,
+        "maxZ": 8000
+      },
+      "defaultSpanCm": 5200,
+      "worldWidthCm": 18069,
+      "worldHeightCm": 18069
+    }
+  }
+}
+

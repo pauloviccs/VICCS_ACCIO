@@ -34,9 +34,9 @@
     }
   },
   "clientRuntime": {
-    "arcanempVersion": "1.17.4",
-    "frameworkVersion": "44.3.0",
-    "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.17.4.zip",
+    "arcanempVersion": "1.18.2",
+    "frameworkVersion": "44.4.0",
+    "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.18.2.zip",
     "archiveSha256": "f7cc170f477d8db5445bc48878ae0990e607c9f8615e055face3adc69b0dcc1d",
     "requiredFiles": [
       {

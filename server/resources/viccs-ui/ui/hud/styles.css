@@ -155,11 +155,65 @@ body {
     pointer-events: none;
 }
 
+.hud-compass-markers {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 2;
+}
+
+.hud-compass-marker {
+    position: absolute;
+    top: 52%;
+    transform: translate(-50%, -50%);
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    pointer-events: none;
+}
+
+.hud-compass-marker-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    border: 1.4px solid #090e17;
+    background: #7dd3fc;
+    box-shadow: 0 0 6px rgba(125, 211, 252, 0.85);
+}
+
+.hud-compass-marker.is-shop .hud-compass-marker-dot {
+    background: #5eead4;
+    box-shadow: 0 0 7px rgba(94, 234, 212, 0.9);
+}
+
+.hud-compass-marker.is-dialogue .hud-compass-marker-dot,
+.hud-compass-marker.is-quest .hud-compass-marker-dot {
+    background: #fbbf24;
+    border-radius: 1px;
+    transform: rotate(45deg);
+    box-shadow: 0 0 7px rgba(251, 191, 36, 0.9);
+}
+
+.hud-compass-marker-label {
+    font-family: var(--font-display);
+    font-size: 8px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: #f3ead3;
+    text-shadow: 0 1px 3px #000, 0 0 5px #000;
+    white-space: nowrap;
+    max-width: 92px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .hud-compass-target-pin {
     position: absolute;
     top: 3px;
     transform: translateX(-50%);
     transition: left 0.16s linear;
+    z-index: 3;
 }
 
 .hud-compass-target-pin.hidden {
@@ -341,6 +395,8 @@ body {
     inset: 0;
     width: 100%;
     height: 100%;
+    z-index: 2;
+    pointer-events: none;
 }
 
 .hud-minimap-player {
@@ -355,6 +411,7 @@ body {
     box-shadow: 0 0 8px rgba(255, 224, 130, 0.8);
     clip-path: polygon(50% 0%, 100% 100%, 50% 74%, 0% 100%);
     transition: transform 0.14s linear;
+    z-index: 4;
 }
 
 .hud-minimap-target {
@@ -367,6 +424,7 @@ body {
     transform: rotate(45deg);
     box-shadow: 0 0 8px rgba(255, 207, 92, 0.9);
     pointer-events: none;
+    z-index: 3;
 }
 
 .hud-minimap-target.hidden {
@@ -383,6 +441,8 @@ body {
     font-weight: 700;
     color: var(--house-accent-bright);
     text-shadow: 0 1px 4px #000;
+    z-index: 5;
+    pointer-events: none;
 }
 
 .hud-minimap-region {
@@ -393,6 +453,8 @@ body {
     padding: 2px 6px;
     background: rgba(7, 11, 18, 0.84);
     border-top: 1px solid rgba(212, 175, 55, 0.25);
+    z-index: 5;
+    pointer-events: none;
     font-size: 9.5px;
     text-align: center;
     color: var(--house-accent);
@@ -858,9 +920,10 @@ body {
 
 .hud-keys-line {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
-    gap: 10px;
+    gap: 5px 10px;
     font-size: 11px;
     color: var(--color-muted);
 }
@@ -869,6 +932,17 @@ body {
     display: inline-flex;
     align-items: center;
     gap: 4px;
+    white-space: nowrap;
+}
+
+.hud-key-item.is-active {
+    color: var(--house-accent-bright);
+}
+
+.hud-key-item.is-active .keycap {
+    border-color: var(--house-border-strong);
+    background: rgba(201, 176, 122, 0.24);
+    color: var(--house-accent-bright);
 }
 
 /* ── Editor Visual da HUD Personalizada ────────────────────────── */

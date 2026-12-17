@@ -19,6 +19,8 @@ const thirstRowEl = document.getElementById('hud-thirst-row');
 
 const wandStateEl = document.getElementById('hud-wand-state');
 const wandTextEl = document.getElementById('hud-wand-text');
+const wandKeyHintEl = document.getElementById('hud-wand-key-hint');
+const wandToggleKeyEl = document.getElementById('hud-wand-toggle-key');
 const galleonsEl = document.getElementById('hud-galleons');
 const galleonsTextEl = document.getElementById('hud-galleons-text');
 const seatingPillEl = document.getElementById('hud-seating-pill');
@@ -52,6 +54,7 @@ const WIDGET_LABELS = {
 };
 
 const compassRibbonEl = document.getElementById('hud-compass-ribbon');
+const compassMarkersEl = document.getElementById('hud-compass-markers');
 const compassPinEl = document.getElementById('hud-compass-pin');
 const compassHeadingEl = document.getElementById('compass-heading-text');
 const compassTargetEl = document.getElementById('hud-compass-target');
@@ -82,8 +85,10 @@ let lastValidatedUri = null;
 let lastCleanMinimapUri = null;
 let lastUriWasBrightBlank = false;
 const radarMapImages = {};
+const radarFallbackImages = {};
 const radarBlipIcons = {};
 let lastHudData = null;
+let lastWorldMapsSig = '';
 const BLIP_ICON_CATEGORIES = ['quest', 'shop', 'travel', 'danger', 'landmark', 'house', 'magic', 'potion'];
 const BLIP_ICON_BY_KEY = {
     quest: 'quest',
@@ -110,38 +115,53 @@ function requestRadarRedraw() {
     }
 }
 
-(function preloadRadarMaps() {
+function preloadRadarMaps() {
     if (typeof Image !== 'function') return;
     const Proj = window.ViccsWorldMapProjection;
     if (Proj?.WORLD_MAPS) {
-        for (const key of ['overland', 'hogwarts', 'hogsmeade', 'diagon_alley', 'tactical_grid']) {
-            const spec = Proj.WORLD_MAPS[key];
-            const baseSrc = spec?.radarImage || spec?.image;
-            if (baseSrc) {
+        const specs = typeof Proj.getVisibleMaps === 'function'
+            ? Proj.getVisibleMaps()
+            : Object.values(Proj.WORLD_MAPS).filter((s) => s && !s.isTacticalGrid && !s.hidden);
+        for (const spec of specs) {
+            if (!spec || !spec.id) continue;
+            const key = spec.id;
+            const baseSrc = spec.radarImage || spec.image;
+            if (baseSrc && (!radarMapImages[key] || radarMapImages[key].src !== baseSrc)) {
                 const img = new Image();
                 img.onload = requestRadarRedraw;
                 img.src = baseSrc;
                 radarMapImages[key] = img;
             }
-            const floorSrcMap = spec?.radarFloorImages || spec?.floorImages;
+            if (spec.image && (!radarFallbackImages[key] || radarFallbackImages[key].src !== spec.image)) {
+                const fbImg = new Image();
+                fbImg.onload = requestRadarRedraw;
+                fbImg.src = spec.image;
+                radarFallbackImages[key] = fbImg;
+            }
+            const floorSrcMap = spec.radarFloorImages || spec.floorImages;
             if (floorSrcMap) {
                 for (const [fk, fSrc] of Object.entries(floorSrcMap)) {
                     if (!fSrc || fk === 'all') continue;
-                    const fImg = new Image();
-                    fImg.onload = requestRadarRedraw;
-                    fImg.src = fSrc;
-                    radarMapImages[`${key}:${fk}`] = fImg;
+                    const fKey = `${key}:${fk}`;
+                    if (!radarMapImages[fKey] || radarMapImages[fKey].src !== fSrc) {
+                        const fImg = new Image();
+                        fImg.onload = requestRadarRedraw;
+                        fImg.src = fSrc;
+                        radarMapImages[fKey] = fImg;
+                    }
                 }
             }
         }
     }
     for (const cat of BLIP_ICON_CATEGORIES) {
+        if (radarBlipIcons[cat]) continue;
         const bImg = new Image();
         bImg.onload = requestRadarRedraw;
         bImg.src = `fw://resources/viccs-ui/ui/assets/maps/blips/blip_${cat}.png`;
         radarBlipIcons[cat] = bImg;
     }
-})();
+}
+preloadRadarMaps();
 if (minimapFrameEl) {
     minimapFrameEl.style.cursor = 'pointer';
     minimapFrameEl.addEventListener('click', () => {
@@ -216,10 +236,10 @@ function cardinalFromYaw(yawDeg) {
     return `${dirs[idx]} ${Math.round(normalized)}°`;
 }
 
-function formatRegionLabel(minimapState, targetAreaId, playerPos = null) {
+function formatRegionLabel(minimapState, targetAreaId, playerPos = null, mapPath = '') {
     const Proj = window.ViccsWorldMapProjection;
     if (Proj?.resolveRegionLabel) {
-        return Proj.resolveRegionLabel(targetAreaId, playerPos, minimapState);
+        return Proj.resolveRegionLabel(targetAreaId, playerPos, minimapState, { mapPath });
     }
     const region = String(minimapState?.region || '').toLowerCase();
     const area = String(targetAreaId || '').toLowerCase();
@@ -231,6 +251,35 @@ function formatRegionLabel(minimapState, targetAreaId, playerPos = null) {
     }
     if (region === 'overland') return 'Terras Altas Escocesas';
     return 'Terras Altas Escocesas';
+}
+
+function resolveRadarMapSpec(hudData, Proj, activeTarget = null) {
+    if (!Proj) return { areaId: 'Overland', spec: null };
+    const rawPlayerArea = hudData?.playerAreaId ? String(hudData.playerAreaId) : '';
+    const isGeneric = (v) => (typeof Proj.isGenericDungeonTag === 'function' ? Proj.isGenericDungeonTag(v) : (!v || v.toLowerCase() === 'overland' || v.toLowerCase() === 'default'));
+    const areaId = (rawPlayerArea && !isGeneric(rawPlayerArea))
+        ? rawPlayerArea
+        : (hudData?.playerMapPath || hudData?.minimapState?.areaId || rawPlayerArea || hudData?.minimapState?.map || activeTarget?.areaId || 'Overland');
+    const playerPos = hudData?.playerPos || null;
+    const spec = Proj.getMapSpec(areaId, playerPos, {
+        detail: true,
+        minimapState: hudData?.minimapState || null,
+        mapPath: hudData?.playerMapPath || '',
+    });
+    return { areaId, spec };
+}
+
+function pickReadyRadarImage(spec, floorKey) {
+    if (!spec) return null;
+    const candidates = [
+        floorKey ? radarMapImages[`${spec.id}:${floorKey}`] : null,
+        radarMapImages[spec.id],
+        radarFallbackImages[spec.id],
+    ].filter(Boolean);
+    for (const c of candidates) {
+        if (c && c.complete && c.naturalWidth > 0) return c;
+    }
+    return candidates[0] || null;
 }
 
 function drawArcaneRadar(playerYaw, activeTarget, hudData = null) {
@@ -258,20 +307,14 @@ function drawArcaneRadar(playerYaw, activeTarget, hudData = null) {
     }
 
     const Proj = window.ViccsWorldMapProjection;
-    const rawPlayerArea = hudData?.playerAreaId ? String(hudData.playerAreaId) : '';
-    const areaId = (rawPlayerArea && rawPlayerArea.toLowerCase() !== 'overland' && rawPlayerArea.toLowerCase() !== 'default')
-        ? rawPlayerArea
-        : (hudData?.minimapState?.areaId || rawPlayerArea || hudData?.minimapState?.map || activeTarget?.areaId || 'Overland');
+    const { areaId, spec } = resolveRadarMapSpec(hudData, Proj, activeTarget);
     const playerPos = hudData?.playerPos || null;
-    const spec = Proj ? Proj.getMapSpec(areaId, playerPos, { detail: true }) : null;
     const customSpan = Number(hudData?.radarSpanCm);
     const spanCm = Math.max(2500, spec?.defaultSpanCm || customSpan || 10500);
     const floorKey = spec?.id === 'hogwarts' && playerPos && Proj?.resolveHogwartsFloor
         ? Proj.resolveHogwartsFloor(playerPos.z)
         : null;
-    const img = spec
-        ? ((floorKey && radarMapImages[`${spec.id}:${floorKey}`]) || radarMapImages[spec.id] || null)
-        : null;
+    const img = pickReadyRadarImage(spec, floorKey);
 
     if (Proj && spec && !spec.isTacticalGrid && img && img.complete && img.naturalWidth > 0 && playerPos && typeof ctx.drawImage === 'function') {
         const uv = Proj.projectWorldToUV(playerPos.x, playerPos.y, spec);
@@ -293,28 +336,22 @@ function drawArcaneRadar(playerYaw, activeTarget, hudData = null) {
         const dw = (1 / uSpan) * w;
         const dh = (1 / vSpan) * h;
         if (typeof ctx.save === 'function') ctx.save();
+        if ('imageSmoothingEnabled' in ctx) ctx.imageSmoothingEnabled = true;
         ctx.drawImage(img, dx, dy, dw, dh);
         if (typeof ctx.restore === 'function') ctx.restore();
 
-        // Grade cartográfica e vinheta discreta nas bordas
+        // Vinheta cartográfica discreta nas bordas do minimapa
         if (typeof ctx.createRadialGradient === 'function' && typeof ctx.fillRect === 'function') {
             const grad = ctx.createRadialGradient(cx, cy, w * 0.25, cx, cy, w * 0.72);
             grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-            grad.addColorStop(1, 'rgba(10, 8, 5, 0.56)');
+            grad.addColorStop(1, 'rgba(10, 8, 5, 0.52)');
             ctx.fillStyle = grad;
             ctx.fillRect(0, 0, w, h);
         }
     } else {
-        // Radar tático medieval para interiores/masmorras (pergaminho + grade)
         if (typeof ctx.fillRect === 'function') {
             ctx.fillStyle = '#1a150d';
             ctx.fillRect(0, 0, w, h);
-        }
-        if (img && img.complete && img.naturalWidth > 0 && typeof ctx.drawImage === 'function') {
-            ctx.save();
-            ctx.globalAlpha = 0.28;
-            ctx.drawImage(img, 0, 0, w, h);
-            ctx.restore();
         }
         const step = Math.round(w / 6);
         const offsetX = playerPos ? (((Number(playerPos.x) || 0) % 1200) / 1200) * step : 0;
@@ -351,7 +388,7 @@ function drawArcaneRadar(playerYaw, activeTarget, hudData = null) {
     ctx.closePath();
     ctx.fill();
 
-    // Renderizar Blips no Radar (Quests + Waypoint + Admin Custom Blips + Locais)
+    // Renderizar Blips no Radar (Quests + Waypoint + NPCs + Admin Custom Blips + Locais)
     if (Proj && spec && playerPos) {
         const blips = [];
         const seen = new Set();
@@ -407,14 +444,16 @@ function drawArcaneRadar(playerYaw, activeTarget, hudData = null) {
                 py = cy + Math.sin(ang) * scale;
             }
 
-            const iconCat = BLIP_ICON_BY_KEY[String(blip.icon || blip.category || '').toLowerCase()] || 'landmark';
-            const blipImg = radarBlipIcons[iconCat];
+            const isNpc = blip.category === 'npc';
+            const iconKey = String(blip.icon || blip.category || '').toLowerCase();
+            const iconCat = BLIP_ICON_BY_KEY[iconKey] || (isNpc ? null : 'landmark');
+            const blipImg = iconCat ? radarBlipIcons[iconCat] : null;
             if (blipImg && blipImg.complete && blipImg.naturalWidth > 0 && typeof ctx.drawImage === 'function') {
-                const iconSz = outOfBox ? 16 : 18;
+                const iconSz = isNpc ? 14 : (outOfBox ? 16 : 18);
                 ctx.save();
                 ctx.beginPath();
                 ctx.arc(px, py, iconSz * 0.52, 0, Math.PI * 2);
-                ctx.fillStyle = 'rgba(10, 14, 24, 0.78)';
+                ctx.fillStyle = 'rgba(10, 14, 24, 0.82)';
                 ctx.fill();
                 ctx.lineWidth = 1.4;
                 ctx.strokeStyle = blip.color || '#ead6a6';
@@ -431,12 +470,12 @@ function drawArcaneRadar(playerYaw, activeTarget, hudData = null) {
                     ctx.lineTo(px - 5.5, py);
                     ctx.closePath();
                 } else {
-                    ctx.arc(px, py, outOfBox ? 4.2 : 4.8, 0, Math.PI * 2);
+                    ctx.arc(px, py, isNpc ? 4.4 : (outOfBox ? 4.2 : 4.8), 0, Math.PI * 2);
                 }
-                ctx.fillStyle = blip.color || '#f5c451';
+                ctx.fillStyle = blip.color || (isNpc ? '#7dd3fc' : '#f5c451');
                 ctx.fill();
                 ctx.lineWidth = 1.6;
-                ctx.strokeStyle = '#141008';
+                ctx.strokeStyle = '#090e17';
                 ctx.stroke();
                 ctx.restore();
             }
@@ -924,21 +963,129 @@ function renderSpells(spellsData, currentMana = lastKnownMana) {
     }
 }
 
-function updateCompass(cameraYaw, playerPos, target) {
-    const yaw = ((Number(cameraYaw) || 0) % 360 + 360) % 360;
+function renderCompassSecondaryMarkers(yaw, playerPos, target, context = {}) {
+    if (!compassMarkersEl) return;
+    const markers = Array.isArray(context.markers) ? context.markers : [];
+    if (!playerPos || markers.length === 0) {
+        if (compassMarkersEl.childElementCount > 0) compassMarkersEl.innerHTML = '';
+        return;
+    }
+
+    const Proj = window.ViccsWorldMapProjection;
+    const playerAreaId = context.playerAreaId || 'Overland';
+    const currentSpace = Proj
+        ? Proj.resolveMapId(playerAreaId, playerPos, {
+            detail: false,
+            minimapState: context.minimapState || null,
+            mapPath: context.playerMapPath || '',
+        })
+        : 'overland';
+    const rangeCm = Math.max(2000, Number(context.npcRangeCm) || 30000);
+    const maxMarkers = Math.max(1, Math.min(24, Number(context.maxMarkers) || 12));
+
+    const candidates = [];
+    for (const m of markers) {
+        if (!m?.position) continue;
+        const isNpc = m.category === 'npc';
+        if (!isNpc && m.category !== 'quest' && m.category !== 'custom') continue;
+        const mx = Number(m.position.x);
+        const my = Number(m.position.y);
+        if (!Number.isFinite(mx) || !Number.isFinite(my)) continue;
+
+        const mMap = m.mapId || (Proj ? Proj.resolveMapId(m.areaId || playerAreaId, m.position, { detail: false }) : currentSpace);
+        const sameSpace = Proj?.isSameWorldSpace ? Proj.isSameWorldSpace(mMap, currentSpace) : (mMap === currentSpace);
+        if (!sameSpace) continue;
+
+        const dx = mx - Number(playerPos.x || 0);
+        const dy = my - Number(playerPos.y || 0);
+        const distCm = Math.hypot(dx, dy);
+        if (!Number.isFinite(distCm) || (isNpc && distCm > rangeCm)) continue;
+
+        if (target?.position) {
+            const tx = Number(target.position.x || 0);
+            const ty = Number(target.position.y || 0);
+            if (Math.hypot(mx - tx, my - ty) <= 120) continue;
+        }
+
+        const bearing = distCm >= 40 ? (((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360) : yaw;
+        const rel = ((bearing - yaw + 540) % 360) - 180;
+        if (Math.abs(rel) > 68) continue;
+
+        candidates.push({
+            m,
+            isNpc,
+            distCm,
+            meters: Math.max(1, Math.round(distCm / 100)),
+            rel,
+        });
+    }
+
+    candidates.sort((a, b) => a.distCm - b.distCm);
+    const picked = candidates.slice(0, maxMarkers);
+    if (picked.length === 0) {
+        if (compassMarkersEl.childElementCount > 0) compassMarkersEl.innerHTML = '';
+        return;
+    }
+
+    const frag = typeof document?.createDocumentFragment === 'function' ? document.createDocumentFragment() : null;
+    if (!frag) return;
+    let closestAlignedIdx = -1;
+    let bestAbsRel = 999;
+    picked.forEach((c, idx) => {
+        const aRel = Math.abs(c.rel);
+        if (aRel <= 14 && aRel < bestAbsRel) {
+            bestAbsRel = aRel;
+            closestAlignedIdx = idx;
+        }
+    });
+
+    picked.forEach((item, idx) => {
+        const el = document.createElement('div');
+        const m = item.m;
+        const roleClass = m.shopId || m.icon === 'shop'
+            ? 'is-shop'
+            : (m.dialogueId || m.icon === 'quest' || m.category === 'quest' ? 'is-dialogue' : 'is-npc');
+        el.className = `hud-compass-marker ${roleClass}`;
+        const pxOffset = (item.rel * PX_PER_DEG).toFixed(1);
+        el.style.left = `calc(50% + ${pxOffset}px)`;
+        const alpha = Math.max(0.42, Math.min(0.98, 1 - (Math.abs(item.rel) / 85) * 0.45));
+        el.style.opacity = String(alpha.toFixed(2));
+
+        const dot = document.createElement('span');
+        dot.className = 'hud-compass-marker-dot';
+        el.appendChild(dot);
+
+        if (idx === closestAlignedIdx && m.label) {
+            const lbl = document.createElement('span');
+            lbl.className = 'hud-compass-marker-label';
+            lbl.textContent = `${m.label} ${item.meters}m`;
+            el.appendChild(lbl);
+        }
+        frag.appendChild(el);
+    });
+    compassMarkersEl.replaceChildren(frag);
+}
+
+function updateCompass(cameraYaw, playerPos, target, context = {}) {
+    const Proj = window.ViccsWorldMapProjection;
+    const rawYaw = ((Number(cameraYaw) || 0) % 360 + 360) % 360;
+    const compassYaw = Proj?.yawToCompassDeg
+        ? Proj.yawToCompassDeg(cameraYaw, context.mapSpec || context.playerAreaId || null)
+        : ((rawYaw + 90) % 360 + 360) % 360;
     // Ciclo central começa em 360° => offset base -(RIBBON_CYCLE_PX + 30px de meia célula)
-    const offsetPx = -(RIBBON_CYCLE_PX + (yaw * PX_PER_DEG) + (PX_PER_15_DEG / 2));
+    const offsetPx = -(RIBBON_CYCLE_PX + (compassYaw * PX_PER_DEG) + (PX_PER_15_DEG / 2));
     if (compassRibbonEl) {
         compassRibbonEl.style.transform = `translateX(${Math.round(offsetPx)}px)`;
     }
-    compassHeadingEl.textContent = cardinalFromYaw(yaw);
+    compassHeadingEl.textContent = cardinalFromYaw(compassYaw);
+    renderCompassSecondaryMarkers(rawYaw, playerPos, target, context);
 
     if (target?.position && playerPos) {
         const dx = Number(target.position.x || 0) - Number(playerPos.x || 0);
         const dy = Number(target.position.y || 0) - Number(playerPos.y || 0);
         const meters = Math.max(1, Math.round(Math.hypot(dx, dy) / 100));
         const bearing = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
-        const rel = ((bearing - yaw + 540) % 360) - 180;
+        const rel = ((bearing - rawYaw + 540) % 360) - 180;
         const arrow = Math.abs(rel) <= 18 ? '▲' : (rel > 0 ? '▶' : '◀');
 
         compassTargetEl.textContent = `${arrow} ${target.label || 'Objetivo'} · ${meters}m`;
@@ -956,7 +1103,7 @@ function updateCompass(cameraYaw, playerPos, target) {
     }
 }
 
-function renderQuestTracker(questsData, playerPos, cameraYaw, minimapSpanCm = 5500) {
+function renderQuestTracker(questsData, playerPos, cameraYaw, minimapSpanCm = 5500, compassContext = {}) {
     const active = questsData?.activeQuest;
     if (!active || !active.title) {
         if (!editorOpen) {
@@ -967,8 +1114,9 @@ function renderQuestTracker(questsData, playerPos, cameraYaw, minimapSpanCm = 55
             questStepsEl.innerHTML = '';
             questCardEl.classList.remove('hidden');
         }
-        updateCompass(cameraYaw, playerPos, null);
-        minimapTargetEl.classList.add('hidden');
+        const fallbackTarget = questsData?.activeTarget || null;
+        updateCompass(cameraYaw, playerPos, fallbackTarget, compassContext);
+        if (minimapTargetEl) minimapTargetEl.classList.add('hidden');
         return;
     }
 
@@ -990,10 +1138,9 @@ function renderQuestTracker(questsData, playerPos, cameraYaw, minimapSpanCm = 55
     questCardEl.classList.remove('hidden');
 
     const target = questsData?.activeTarget || null;
-    updateCompass(cameraYaw, playerPos, target);
+    updateCompass(cameraYaw, playerPos, target, compassContext);
 
-    if (target?.position && playerPos) {
-        // MapCapture (yaw: 0) orienta +X para cima (Norte) e +Y para a direita (Leste)
+    if (minimapTargetEl && lastHudData?.minimapImage && target?.position && playerPos) {
         const dx = Number(target.position.x || 0) - Number(playerPos.x || 0);
         const dy = Number(target.position.y || 0) - Number(playerPos.y || 0);
         const halfSpan = Math.max(500, (Number(minimapSpanCm) || 5500) / 2);
@@ -1002,7 +1149,7 @@ function renderQuestTracker(questsData, playerPos, cameraYaw, minimapSpanCm = 55
         minimapTargetEl.style.left = `${50 + nx * 46}%`;
         minimapTargetEl.style.top = `${50 + ny * 46}%`;
         minimapTargetEl.classList.remove('hidden');
-    } else {
+    } else if (minimapTargetEl) {
         minimapTargetEl.classList.add('hidden');
     }
 }
@@ -1308,13 +1455,18 @@ function renderHud(data = {}) {
     }
 
     lastHudData = data;
-    const yaw = Number(data.cameraYaw) || 0;
     const Proj = window.ViccsWorldMapProjection;
-    const rawRadarPlayerArea = data.playerAreaId ? String(data.playerAreaId) : '';
-    const radarArea = (rawRadarPlayerArea && rawRadarPlayerArea.toLowerCase() !== 'overland' && rawRadarPlayerArea.toLowerCase() !== 'default')
-        ? rawRadarPlayerArea
-        : (data.minimapState?.areaId || rawRadarPlayerArea || data.quests?.activeTarget?.areaId || 'Overland');
-    const playerArrowDeg = Proj ? Proj.yawToScreenDeg(yaw, Proj.getMapSpec(radarArea)) : ((yaw + 90) % 360);
+    if (data.worldMaps && typeof data.worldMaps === 'object' && typeof Proj?.configure === 'function') {
+        const sig = JSON.stringify(Object.keys(data.worldMaps.maps || {})) + String(data.worldMaps.defaultMapId || '') + String(data.worldMaps.dungeonFallbackMapId || '');
+        if (sig !== lastWorldMapsSig) {
+            lastWorldMapsSig = sig;
+            Proj.configure(data.worldMaps);
+            preloadRadarMaps();
+        }
+    }
+    const yaw = Number(data.cameraYaw) || 0;
+    const { areaId: radarArea, spec: radarSpec } = resolveRadarMapSpec(data, Proj, data.quests?.activeTarget || null);
+    const playerArrowDeg = Proj ? Proj.yawToScreenDeg(yaw, radarSpec || radarArea) : ((yaw + 90) % 360);
     minimapPlayerEl.style.transform = `rotate(${Math.round(playerArrowDeg)}deg)`;
     if (minimapFrameEl) {
         minimapFrameEl.classList.toggle('hidden', Boolean(data.useNativeMinimap));
@@ -1332,6 +1484,7 @@ function renderHud(data = {}) {
             data.minimapState || null,
             data.playerAreaId || data.quests?.activeTarget?.areaId || null,
             data.playerPos || null,
+            data.playerMapPath || '',
         );
     }
 
@@ -1339,6 +1492,16 @@ function renderHud(data = {}) {
         wandTextEl.textContent = data.wandEquipped ? 'Varinha em Mãos' : 'Varinha Guardada';
     } else if (wandStateEl) {
         wandStateEl.textContent = data.wandEquipped ? 'Varinha em Mãos' : 'Varinha Guardada';
+    }
+    if (wandKeyHintEl) {
+        const keyRaw = String(data.wandToggleKey || 'F5').trim();
+        const keyLower = keyRaw.toLowerCase();
+        const hideHint = !keyLower || keyLower === 'none' || keyLower === 'off';
+        wandKeyHintEl.classList.toggle('hidden', hideHint);
+        wandKeyHintEl.classList.toggle('is-active', Boolean(data.wandEquipped));
+        if (wandToggleKeyEl && !hideHint) {
+            wandToggleKeyEl.textContent = keyRaw.toUpperCase();
+        }
     }
     if (data.galleons !== null && data.galleons !== undefined && data.galleons !== '') {
         if (galleonsTextEl) {
@@ -1353,7 +1516,15 @@ function renderHud(data = {}) {
 
     renderSpells(data.spells || null, lastKnownMana);
     const compassTargetData = data.quests || (data.waypoint?.position ? { activeTarget: data.waypoint } : null);
-    renderQuestTracker(compassTargetData, data.playerPos || null, yaw, data.radarSpanCm || data.minimapSpanCm);
+    renderQuestTracker(compassTargetData, data.playerPos || null, yaw, data.radarSpanCm || data.minimapSpanCm, {
+        markers: data.radarBlips || [],
+        playerAreaId: radarArea,
+        playerMapPath: data.playerMapPath || '',
+        minimapState: data.minimapState || null,
+        mapSpec: radarSpec,
+        npcRangeCm: data.compassNpcRangeCm,
+        maxMarkers: data.compassMaxMarkers,
+    });
 
     if (nativeHintEl) {
         nativeHintEl.classList.toggle('hidden', !Boolean(data.allowNativeMenuToggle));

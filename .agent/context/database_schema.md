@@ -22,9 +22,9 @@ Gerenciadas por `hmp_schema_migrations` sem importação manual de DDL:
 - **Progressão, Mundo & Emotes (`hmp-progression`, `hmp-loot`, `hmp-worldstate`, `hmp-emotes`):** `hmp_progression_profiles`, `hmp_progression_talents`, `hmp_progression_rewards`, `hmp_progression_floo_flames`, `hmp_progression_field_guides`, `hmp_loot_takes`, `hmp_world_state`, `hmp_emote_aliases`
 - **Administração (`hmp-admin`):** `hmp_admin_warnings`, `hmp_admin_bans`, `hmp_admin_audit`
 
-#### Tabelas VICCS Ativas (18 tabelas via `MySQL.migrate` — total de `55` tabelas e `35` migrations no `hogwartsmp`)
+#### Tabelas VICCS Ativas (21 tabelas via `MySQL.migrate` — total de `58` tabelas e `40` migrations no `hogwartsmp`)
 
-Criadas automaticamente pelos resources autorais no boot do servidor (`18` migrations VICCS + `17` migrations HMP = `35` migrations; base Fase 2 consolidada em [`viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql) + incrementais [`viccs_accio_hogwartsmp_character_delete_sync_20261201.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_character_delete_sync_20261201.sql) e [`viccs_accio_builder_20261207.sql`](server/.agent/banco-de-dados/viccs_accio_builder_20261207.sql)):
+Criadas automaticamente pelos resources autorais no boot do servidor (`23` versões de migrations VICCS em `11` streams + `17` migrations HMP = `40` migrations; base Fase 2 consolidada em [`viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql) + incrementais [`viccs_accio_hogwartsmp_character_delete_sync_20261201.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_character_delete_sync_20261201.sql) e [`viccs_accio_builder_20261207.sql`](server/.agent/banco-de-dados/viccs_accio_builder_20261207.sql)):
 
 - **`viccs-core` (1 migration):**
   - `viccs_audit` (`id`, `resource`, `action`, `actor_character_id`, `actor_name`, `target_character_id`, `reason`, `before_json`, `after_json`, `created_at`)
@@ -34,24 +34,27 @@ Criadas automaticamente pelos resources autorais no boot do servidor (`18` migra
   - `viccs_character_wands` (`character_id` PK, `wood`, `core`, `length`, `flexibility`, `handle_id`, `ingame_style_id` [v7], `ingame_wood` [v7], `ingame_core` [v7], `ingame_length` [v7], `ingame_flexibility` [v7], `ollivanders_completed_at` [v7], `chosen_at`, `updated_at`)
 - **`viccs-sorting` (2 migrations):**
   - `viccs_sorting_sessions` (`character_id` PK, `status`, `question_ids_json`, `option_tokens_json`, `current_index`, `scores_json`, `is_hatstall`, `primary_house`, `secondary_house`, `score_diff`, `preferred_house` [v2], `suggested_house` [v2], `player_choice` [v2], `started_at`, `completed_at`, `updated_at`)
-- **`viccs-ui` (1 migration):**
+- **`viccs-ui` (2 migrations):**
   - `viccs_hud_layouts` (`id`, `character_id`, `slot_index`, `slot_name`, `is_active`, `layout_json`, `updated_at` — até 5 slots nomeados por personagem)
-- **`viccs-needs` (1 migration):**
-  - `viccs_character_needs` (`character_id` PK, `hunger`, `thirst`, `mana`, `max_mana`, `updated_at`)
+  - `viccs_inventory_layouts` [v2] (`character_id` PK, `bonus_rows`, `bonus_weight_kg`, `placements_json`, `safe_pins_json`, `updated_at`)
+- **`viccs-needs` (2 migrations):**
+  - `viccs_character_needs` (`character_id` PK, `hunger`, `thirst`, `mana`, `max_mana`, `shield` [v2], `updated_at`)
 - **`viccs-quests` (1 migration):**
   - `viccs_character_terms` (`character_id` PK, `account_id`, `terms_version`, `accepted_at`)
   - `viccs_character_quests` (`character_id` PK, `stage`, `q1_completed_at`, `q2_completed_at`, `q3_completed_at`, `portkey_used_at`, `updated_at`)
 - **`viccs-spells` (1 migration):**
   - `viccs_character_spells` (`character_id`, `spell_id`, `source`, `learned_at`)
   - `viccs_character_spell_slots` (`character_id` PK, `slot_1`..`slot_5`, `updated_at`)
-- **`viccs-builder` (2 migrations):**
+- **`viccs-builder` (3 migrations):**
   - `viccs_world_props` (`prop_id` PK, `catalog_id`, `label`, `model_path`, `pos_x..z`, `rot_pitch/yaw/roll`, `scale_x..z`, `map_id`, `area_id`, `virtual_world`, `cell_x/cell_y`, `collision`, `locked`, `group_id`, `draw_distance`, `source_level_key` [v2], `rev`, `deleted_at`)
   - `viccs_world_level_overrides` [v2] (`override_key` PK, `action`, `prop_id`, `level_name`, `mesh_path`, `actor_name`, `pos_x..z`, `updated_by`, `deleted_at`, `created_at`, `updated_at`)
   - `viccs_world_npcs` (`npc_id` PK, `name`, `engine`, `model_id`, `pos_x..z`, `yaw`, `map_id`, `virtual_world`, `cell_x/cell_y`, `enabled`, `definition_json`, `rev`, `deleted_at`)
   - `viccs_npc_dialogues` (`dialogue_id` PK, `label`, `definition_json`, `rev`, `deleted_at`)
   - `viccs_dialogue_claims` (`character_id`, `dialogue_id`, `option_id`, `claim_count`, `last_claimed_at` — PK composta)
-- **`viccs-admin` (1 migration):**
+  - `viccs_npc_shops` [v3] (`shop_id` PK, `label`, `description`, `currency`, `npc_id`, `enabled`, `definition_json`, `rev`, `created_by`, `updated_by`, `deleted_at`, `created_at`, `updated_at`)
+- **`viccs-admin` (3 migrations: `viccs-admin-builder-gate` v1 + `viccs-admin-blips` v1..v2):**
   - `viccs_builder_access_requests` (`id` PK, `account_id`, `player_id`, `account_name`, `character_id`, `character_name`, `house_label`, `role_key`, `role_label`, `requested_pin`, `reason`, `status`, `reviewed_by`, `reviewed_at`, `created_at`)
+  - `viccs_map_blips` (`id` PK, `label`, `description`, `category` [v2], `icon`, `color`, `area_id`, `x`, `y`, `z`, `radius_cm`, `audience`, `enabled`, `created_by`, `updated_at`)
 - **`viccs-zones` (1 migration):**
   - `viccs_zones` (`zone_id` PK, `label`, `type`, `enabled`, `virtual_world`, `floor_id`, `min_z`, `max_z`, `definition_json`, `updated_by`, `created_at`, `updated_at`)
 

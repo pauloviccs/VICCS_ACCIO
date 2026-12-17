@@ -214,25 +214,135 @@ let worldMapConfig = {
     showLocations: true,
     showQuests: true,
     showCustomBlips: true,
+    showNpcs: true,
+    hideTacticalGrid: true,
+    defaultMapId: 'overland',
 };
+let worldMapsConfig = null;
 
 function isCustomWorldMapActive() {
     return worldMapConfig.enabled !== false && !nativeSettingsBypass;
 }
 
-function resolveEffectiveAreaId(minimapState = null, location = null) {
+function isGenericDungeonTagClient(val) {
+    const low = String(val || '').trim().toLowerCase();
+    if (!low) return false;
+    const aliases = Array.isArray(worldMapsConfig?.genericDungeonAliases)
+        ? worldMapsConfig.genericDungeonAliases
+        : ['dungeon', 'dungeonmap', 'interior', 'san_dungeon', 'none', 'unknown', 'tactical_grid'];
+    return aliases.includes(low) || low === 'tactical_grid';
+}
+
+function matchBoxClient(pos, box) {
+    if (!pos || !box) return false;
+    const x = Number(pos.x);
+    const y = Number(pos.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+    if (x < box.minX || x > box.maxX || y < box.minY || y > box.maxY) return false;
+    const z = Number(pos.z);
+    if (Number.isFinite(z)) {
+        if (Number.isFinite(box.minZ) && z < box.minZ) return false;
+        if (Number.isFinite(box.maxZ) && z > box.maxZ) return false;
+    }
+    return true;
+}
+
+function resolveAreaFromConfigMaps(descriptor, pos = null) {
+    const low = String(descriptor || '').trim().toLowerCase();
+    const mapsObj = worldMapsConfig?.maps && typeof worldMapsConfig.maps === 'object' ? worldMapsConfig.maps : null;
+    if (mapsObj && low && !isGenericDungeonTagClient(low)) {
+        for (const spec of Object.values(mapsObj)) {
+            if (!spec || spec.hidden) continue;
+            if (low === String(spec.id || '').toLowerCase()) return spec;
+            for (const p of (spec.mapPaths || [])) {
+                const lp = String(p || '').toLowerCase();
+                const seg = lp.split('/').pop() || lp;
+                if (low === lp || low === seg || (lp && (low.includes(lp) || lp.includes(low)))) return spec;
+            }
+            for (const a of (spec.areaIds || [])) {
+                const la = String(a || '').toLowerCase();
+                if (low === la || (la && low.includes(la))) return spec;
+            }
+            for (const al of (spec.aliases || [])) {
+                const lal = String(al || '').toLowerCase();
+                if (low === lal || (lal && low.includes(lal))) return spec;
+            }
+        }
+    }
+    if (!mapsObj && low && !isGenericDungeonTagClient(low)) {
+        if (low.includes('londondungeon') || low.includes('diagon') || low.includes('london')) {
+            return { id: 'diagon_alley', areaIds: ['Sil_LondonDungeon_DungeonMap'] };
+        }
+        if (low.includes('overland') || low.includes('highlands') || low === 'hogwarts' || low === 'hogsmeade') {
+            return { id: 'overland', areaIds: ['Overland'] };
+        }
+    }
+    if (pos && Number.isFinite(Number(pos.x)) && Number.isFinite(Number(pos.y))) {
+        if (mapsObj) {
+            const list = Object.values(mapsObj).filter((s) => s && !s.hidden);
+            const ordered = [
+                ...list.filter((m) => m.id !== 'overland' && m.parentMapId === 'overland'),
+                ...list.filter((m) => m.id !== 'overland' && m.parentMapId !== 'overland'),
+                ...list.filter((m) => m.id === 'overland'),
+            ];
+            for (const spec of ordered) {
+                const zone = spec.geofence || spec.matchBounds || spec.bounds;
+                const matched = Array.isArray(zone)
+                    ? zone.some((b) => matchBoxClient(pos, b))
+                    : matchBoxClient(pos, zone);
+                if (matched) return spec;
+            }
+        } else {
+            if (matchBoxClient(pos, { minX: -15000, maxX: 30000, minY: -15000, maxY: 35000, minZ: -8000, maxZ: 8000 })) {
+                return { id: 'diagon_alley', areaIds: ['Sil_LondonDungeon_DungeonMap'] };
+            }
+            if (matchBoxClient(pos, { minX: 150000, maxX: 680000, minY: -680000, maxY: 40000 })) {
+                return { id: 'overland', areaIds: ['Overland'] };
+            }
+        }
+    }
+    return null;
+}
+
+function resolveEffectiveAreaId(minimapState = null, location = null, pos = null) {
+    const locMap = String(location?.map || location?.level || location?.world || '').trim();
+    if (locMap) {
+        const matched = resolveAreaFromConfigMaps(locMap, pos);
+        if (matched) return matched.areaIds?.[0] || (matched.id === 'diagon_alley' ? 'Sil_LondonDungeon_DungeonMap' : matched.id);
+    }
+
     const locArea = String(location?.areaId || '').trim();
-    if (locArea) return locArea;
+    if (locArea && !isGenericDungeonTagClient(locArea)) return locArea;
+
     const mmArea = String(minimapState?.areaId || '').trim();
-    if (mmArea) return mmArea;
+    if (mmArea && !isGenericDungeonTagClient(mmArea)) return mmArea;
+
     const mmMap = String(minimapState?.map || '').trim();
-    if (mmMap) return mmMap;
+    if (mmMap && !isGenericDungeonTagClient(mmMap)) return mmMap;
+
+    const mmRegion = String(minimapState?.region || '').trim();
+    if (mmRegion && !isGenericDungeonTagClient(mmRegion)) return mmRegion;
+
+    const byPos = resolveAreaFromConfigMaps('', pos);
+    if (byPos) {
+        return byPos.areaIds?.[0] || (byPos.id === 'diagon_alley' ? 'Sil_LondonDungeon_DungeonMap' : byPos.id);
+    }
+
+    if (isGenericDungeonTagClient(locArea) || isGenericDungeonTagClient(mmArea) || isGenericDungeonTagClient(mmMap) || isGenericDungeonTagClient(mmRegion)) {
+        const fbId = String(worldMapsConfig?.dungeonFallbackMapId || 'diagon_alley').toLowerCase();
+        const fbSpec = worldMapsConfig?.maps?.[fbId];
+        if (fbSpec?.areaIds?.[0]) return fbSpec.areaIds[0];
+        return fbId === 'diagon_alley' ? 'Sil_LondonDungeon_DungeonMap' : 'Overland';
+    }
+
     return 'Overland';
 }
+
 let worldMapState = {
     isStaff: false,
     locations: [],
     custom: [],
+    npcs: [],
     players: [],
     waypoint: null,
 };
@@ -248,6 +358,9 @@ let hudConfig = {
     useNativeMinimap: false,
     useMapCapture: false,
     radarSpanCm: 9500,
+    compassNpcRangeCm: 30000,
+    compassMaxMarkers: 12,
+    wandToggleKey: 'f5',
     minimapStyle: 'illustrated',
     minimapCaptureSpanCm: 5500,
     minimapCaptureHeightCm: 1600,
@@ -266,7 +379,46 @@ let hudNeeds = null;
 let hudSpells = null;
 let hudQuests = null;
 let hudMinimapImage = null;
+let lastWandToggleAt = 0;
+let lastKnownWandEquipped = false;
+let wandSyncTimers = [];
 const hudPolicyHiddenGroups = new Set();
+
+function toggleLocalWandEquipped() {
+    if (!hudConfig.enabled || !hudMeta.hasCharacter) return;
+    const now = Date.now();
+    if (now - lastWandToggleAt < 280) return;
+    lastWandToggleAt = now;
+
+    let currentlyEquipped = lastKnownWandEquipped;
+    try {
+        if (typeof LocalPlayer?.wand?.isEquipped === 'function') {
+            currentlyEquipped = Boolean(LocalPlayer.wand.isEquipped());
+        }
+    } catch (_) { }
+
+    const nextEquipped = !currentlyEquipped;
+    lastKnownWandEquipped = nextEquipped;
+
+    try {
+        if (nextEquipped && typeof LocalPlayer?.wand?.equip === 'function') {
+            LocalPlayer.wand.equip();
+        } else if (!nextEquipped && typeof LocalPlayer?.wand?.unequip === 'function') {
+            LocalPlayer.wand.unequip();
+        }
+    } catch (_) { }
+
+    try {
+        Events.emitServer('viccs:ui:wand:toggle', JSON.stringify({ equipped: nextEquipped }));
+    } catch (_) { }
+
+    while (wandSyncTimers.length > 0) {
+        clearTimeout(wandSyncTimers.pop());
+    }
+    pushHudUpdate();
+    wandSyncTimers.push(setTimeout(() => pushHudUpdate(), 140));
+    wandSyncTimers.push(setTimeout(() => pushHudUpdate(), 360));
+}
 let lastHudPolicyEnforceAt = 0;
 const hudPolicyTimers = [];
 
@@ -1492,6 +1644,7 @@ function pushHudUpdate() {
     const cameraYaw = readLocalCameraYaw();
     let minimapState = null;
 
+    let location = null;
     try {
         if (typeof LocalPlayer?.gameplayStat === 'function') {
             health = LocalPlayer.gameplayStat('Health');
@@ -1499,8 +1652,11 @@ function pushHudUpdate() {
         }
         if (typeof LocalPlayer?.wand?.isEquipped === 'function') {
             wandEquipped = Boolean(LocalPlayer.wand.isEquipped());
+            lastKnownWandEquipped = wandEquipped;
+        } else {
+            wandEquipped = Boolean(lastKnownWandEquipped);
         }
-        const location = typeof LocalPlayer?.location === 'function' ? LocalPlayer.location() : null;
+        location = typeof LocalPlayer?.location === 'function' ? LocalPlayer.location() : null;
         if (typeof Minimap?.state === 'function') {
             minimapState = Minimap.state();
         }
@@ -1564,14 +1720,19 @@ function pushHudUpdate() {
         health,
         maxHealth,
         wandEquipped,
+        wandToggleKey: String(hudConfig.wandToggleKey || 'f5').toUpperCase(),
         playerPos,
-        playerAreaId: resolveEffectiveAreaId(minimapState, typeof LocalPlayer?.location === 'function' ? LocalPlayer.location() : null),
+        playerAreaId: resolveEffectiveAreaId(minimapState, location, playerPos),
+        playerMapPath: String(location?.map || location?.level || ''),
         cameraYaw,
         minimapImage: hudConfig.useMapCapture === true ? hudMinimapImage : null,
         useNativeMinimap: Boolean(hudConfig.useNativeMinimap),
         minimapStyle: String(hudConfig.minimapStyle || 'illustrated').toLowerCase(),
         minimapSpanCm: Number(hudConfig.minimapCaptureSpanCm) || 5500,
         radarSpanCm: Number(hudConfig.radarSpanCm) || 9500,
+        compassNpcRangeCm: Number(hudConfig.compassNpcRangeCm) || 30000,
+        compassMaxMarkers: Number(hudConfig.compassMaxMarkers) || 12,
+        worldMaps: worldMapsConfig,
         minimapState,
         radarBlips: collectRadarBlips(),
         waypoint: worldMapState.waypoint,
@@ -3401,6 +3562,54 @@ function collectNativeMapIcons(areaId = 'Overland') {
     return out;
 }
 
+function collectNpcMapBlips() {
+    if (worldMapConfig.showNpcs === false) return [];
+    const byId = new Map();
+    const pushNpc = (raw) => {
+        if (!raw || raw.enabled === false || !raw.position) return;
+        const px = Number(raw.position.x);
+        const py = Number(raw.position.y);
+        if (!Number.isFinite(px) || !Number.isFinite(py)) return;
+        const pz = Number(raw.position.z);
+        const npcId = String(raw.npcId || raw.id || '').replace(/^npc:/, '');
+        if (!npcId) return;
+        const areaId = String(raw.areaId || raw.map || 'Overland').trim() || 'Overland';
+        const hasShop = Boolean(raw.shopId || raw.links?.shopId);
+        const hasDialogue = Boolean(raw.dialogueId || raw.links?.dialogueId);
+        const isBeast = raw.engine === 'beast';
+        const roleLabel = raw.npcRole || (hasShop ? 'Comerciante' : (hasDialogue ? 'Diálogo & Missão' : (isBeast ? 'Criatura' : 'Personagem')));
+        const matchedSpec = resolveAreaFromConfigMaps(areaId, { x: px, y: py, z: Number.isFinite(pz) ? pz : 0 });
+        byId.set(npcId, {
+            id: `npc:${npcId}`,
+            npcId,
+            category: 'npc',
+            icon: raw.icon || (hasShop ? 'shop' : (hasDialogue ? 'quest' : 'npc')),
+            npcRole: roleLabel,
+            shopId: raw.shopId || raw.links?.shopId || null,
+            dialogueId: raw.dialogueId || raw.links?.dialogueId || null,
+            color: raw.color || (hasShop ? '#5eead4' : (hasDialogue ? '#fbbf24' : (isBeast ? '#a3e635' : '#7dd3fc'))),
+            label: String(raw.label || raw.name || npcId),
+            description: String(raw.description || (raw.title ? `${raw.title} · ${roleLabel}` : roleLabel)),
+            areaId,
+            mapId: raw.mapId || matchedSpec?.id || 'overland',
+            position: {
+                x: Math.round(px * 100) / 100,
+                y: Math.round(py * 100) / 100,
+                z: Number.isFinite(pz) ? Math.round(pz * 100) / 100 : 0,
+            },
+            priority: Number(raw.priority) || (hasDialogue ? 58 : (hasShop ? 54 : 46)),
+        });
+    };
+
+    for (const sNpc of (worldMapState.npcs || [])) pushNpc(sNpc);
+    for (const nNpc of (publicNpcNametags || [])) {
+        const cleanId = String(nNpc?.npcId || '');
+        if (!cleanId || byId.has(cleanId)) continue;
+        pushNpc(nNpc);
+    }
+    return [...byId.values()];
+}
+
 function collectRadarBlips() {
     const list = [];
     for (const c of worldMapState.custom || []) {
@@ -3409,6 +3618,9 @@ function collectRadarBlips() {
     for (const l of worldMapState.locations || []) {
         if (l?.position && l.category !== 'location') list.push(l);
         else if (l?.position && String(l.id || '').startsWith('loc:interact:')) list.push(l);
+    }
+    for (const n of collectNpcMapBlips()) {
+        list.push(n);
     }
     return list;
 }
@@ -3453,25 +3665,30 @@ function buildWorldMapSnapshot() {
         playerPos = typeof LocalPlayer?.getPosition === 'function' ? LocalPlayer.getPosition() : null;
     } catch (_) { }
     let playerAreaId = 'Overland';
+    let playerMapPath = '';
     let minimapState = null;
     try {
         const ms = typeof Minimap?.state === 'function' ? Minimap.state() : null;
         minimapState = ms || null;
         const loc = typeof LocalPlayer?.location === 'function' ? LocalPlayer.location() : null;
-        playerAreaId = resolveEffectiveAreaId(minimapState, loc);
+        playerMapPath = String(loc?.map || loc?.level || '');
+        playerAreaId = resolveEffectiveAreaId(minimapState, loc, playerPos);
     } catch (_) { }
     const playerYaw = readLocalCameraYaw();
     return {
         config: worldMapConfig,
+        worldMaps: worldMapsConfig,
         isStaff: Boolean(worldMapState.isStaff),
         playerHouse: currentHouseTheme || 'gryffindor',
         playerAreaId,
+        playerMapPath,
         playerPos,
         playerYaw,
         minimapState,
         quests: buildWorldMapQuestBlips(),
         custom: worldMapState.custom || [],
         locations: worldMapState.locations || [],
+        npcs: collectNpcMapBlips(),
         native: collectNativeMapIcons(playerAreaId),
         players: worldMapState.players || [],
         waypoint: worldMapState.waypoint || null,
@@ -3958,6 +4175,30 @@ function registerShortcuts() {
             if (typeof muteVoiceDispose === 'function') shortcutDisposers.push(muteVoiceDispose);
         }
     }
+
+    const wandKey = String(hudConfig.wandToggleKey || 'f5').trim().toLowerCase() || 'f5';
+    if (hudConfig.enabled && !nativeSettingsBypass && wandKey !== 'none' && wandKey !== 'off') {
+        const wandToggleDispose = Hmp.input.shortcuts.register({
+            resource: 'viccs-ui',
+            id: 'wand-equip-toggle',
+            key: wandKey,
+            state: 'down',
+            priority: 44,
+            when: () => hudConfig.enabled
+                && hudMeta.hasCharacter
+                && !eyeOpen
+                && !bookOpen
+                && !parchmentFocused
+                && !worldMapOpen
+                && !hudEditorOpen
+                && !nativeSettingsBypass
+                && !logoutRitualActive
+                && !isNativeMapOpen()
+                && !Hmp.input.controls.held(),
+            handler: () => toggleLocalWandEquipped(),
+        });
+        if (typeof wandToggleDispose === 'function') shortcutDisposers.push(wandToggleDispose);
+    }
 }
 
 // ── Server Event Bindings ───────────────────────────────────────
@@ -4166,7 +4407,12 @@ Events.on('anchorReleased', (reason) => {
 Events.on('viccs:ui:hud:config', (raw) => {
     const cfg = parseJsonSafe(raw, null);
     if (!cfg) return;
-    hudConfig = { ...hudConfig, ...cfg };
+    const { worldMaps, ...rest } = cfg;
+    if (worldMaps && typeof worldMaps === 'object') {
+        worldMapsConfig = worldMaps;
+    }
+    hudConfig = { ...hudConfig, ...rest };
+    registerShortcuts();
     if (hudConfig.enabled) {
         ensureHudView();
         startHudPoll();
@@ -4249,11 +4495,25 @@ Events.on('viccs:ui:worldmap:data', (raw) => {
         worldMapConfig = { ...worldMapConfig, ...d.config };
         registerShortcuts();
     }
+    if (d.worldMaps && typeof d.worldMaps === 'object') {
+        worldMapsConfig = d.worldMaps;
+    }
     if (typeof d.isStaff === 'boolean') worldMapState.isStaff = d.isStaff;
     if (Array.isArray(d.locations)) worldMapState.locations = d.locations;
     if (Array.isArray(d.custom)) worldMapState.custom = d.custom;
+    if (Array.isArray(d.npcs)) worldMapState.npcs = d.npcs;
     if (Array.isArray(d.players)) worldMapState.players = d.players;
     if ('waypoint' in d) worldMapState.waypoint = d.waypoint || null;
+    pushHudUpdate();
+    if (worldMapOpen && worldMapView >= 0) {
+        Web.emit(worldMapView, 'viccs:ui:worldmap:update', buildWorldMapSnapshot());
+    }
+});
+
+Events.on('viccs:ui:worldmap:npcs', (raw) => {
+    const d = parseJsonSafe(raw, null);
+    if (!d) return;
+    if (Array.isArray(d.npcs)) worldMapState.npcs = d.npcs;
     pushHudUpdate();
     if (worldMapOpen && worldMapView >= 0) {
         Web.emit(worldMapView, 'viccs:ui:worldmap:update', buildWorldMapSnapshot());
@@ -4462,6 +4722,10 @@ Events.on('viccs:npcs:nametags:sync', (raw) => {
         npcOcclusionCache.clear();
         refreshNpcTagRenderLoop();
         pushNpcNametagsFrame();
+        pushHudUpdate();
+        if (worldMapOpen && worldMapView >= 0) {
+            Web.emit(worldMapView, 'viccs:ui:worldmap:update', buildWorldMapSnapshot());
+        }
     }
 });
 
@@ -4495,6 +4759,7 @@ Events.on('viccs:inventory:consumeFx', (raw) => {
 Events.on('worldReady', () => {
     try { Events.emitServer('viccs:npcs:nametags:request', '{}'); } catch (_) { }
 try { Events.emitServer('viccs:ui:worldmap:request', '{}'); } catch (_) { }
+try { Events.emitServer('viccs:ui:worldmap:npcs:request', '{}'); } catch (_) { }
     ensureFadeView();
     if (fadeView >= 0 && !pendingFade) {
         if (fadeFallbackTimer) {
@@ -4645,3 +4910,4 @@ registerShortcuts();
 applyNativePauseRule();
 try { Events.emitServer('viccs:npcs:nametags:request', '{}'); } catch (_) { }
 try { Events.emitServer('viccs:ui:worldmap:request', '{}'); } catch (_) { }
+try { Events.emitServer('viccs:ui:worldmap:npcs:request', '{}'); } catch (_) { }

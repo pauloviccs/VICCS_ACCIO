@@ -1,5 +1,29 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.40 / Pacote 1.82.2.0.0.8a] — 2026-12-14
+
+### Upgrade ArcaneMP `1.18.2` (`FW 44.4.0`), Atualização de Skills & Pacote Completo VPS `1.82.2.0.0.8a`
+- **Skills & Contexto `ArcaneMP 1.18.2`:** Atualizadas a skill global `arcanemp-hogwarts-modding` (`SKILL.md` + `arcanemp-api-and-changelog.md`) e as skills/contextos do projeto (`arcanemp-hogwarts-modding.md`, `live-avatar-and-camera-ui.md`, `create-ui-panel.md`, `social-roleplay.md`, `world-management.md`, `npc-beast-system.md`, `admin-anticheat.md`, `arcanemp-scripting-foundations.md`, `stack.md`, `rules.md`, `master-plan.md`, `server/README.md`, `launcher/README.md`) com as mudanças `1.18.1` → `1.18.2`:
+  - Expressões faciais aplicadas pelo servidor (`/face`) exibidas também no rosto do próprio jogador local;
+  - `AvatarPreview` sem vazamento de luz para personagem/NPCs/neblina, sem drift de 1 frame ao mover a câmera e sem reconstrução de roupas a cada `500 ms` em escala `1.0`;
+  - Correção do carregamento de `.pak` enviados pelo servidor;
+  - Nova API client **`Billboards`** (`create`/`update`/`get`/`destroy`/`destroyAll`/`keys`) e API client **`Shapes`** (`ring`/`sphere`/`box`/`cylinder`/`polygon`/`line`).
+- **Pacote VPS & CDN Launcher (`1.82.2.0.0.8a`):**
+  - Empacotado [`arcanemp-client-1.18.2.zip`](launcher/dist-assets/client/arcanemp-client-1.18.2.zip) (`257` arquivos, `320.249.990` bytes, SHA-256 `f3ec7fee8e80c0b8a1b32d5394f50b7880d623bfa30017afc5894492fbbf4352`) e regenerado [`launcher/manifest.json`](launcher/manifest.json) (`41` resources, `1.18.2` / `FW 44.4.0`).
+  - Gerado pacote completo [`.agent/vps/updates/1.82.2.0.0.8a/`](.agent/vps/updates/1.82.2.0.0.8a/INSTRUCOES_DEPLOY_VPS_1_82_2_0_0_8a.md) com `server.zip` (`703` arquivos incluindo binários `1.18.2` e scripts de tuning, `113.334.728` bytes, SHA-256 `766879372ae02ad9fe70bee49cd450db6fd9b438c283d9e8f3bc0906c5ae09b6`, `badSlash=0`, `leaked=0`), `launcher/manifest.json` e `arcanemp-client-1.18.2.zip`.
+
+---
+
+## [0.4.39] — 2026-12-14
+
+### Sincronização Completa de Overview, Memória (`logs/36..49`), Schema & Skills (`.agent/` + READMEs)
+- **Contexto & Governança:** Atualizados [`.agent/context/stack.md`](.agent/context/stack.md) (`214/214` testes + features `1.17.4.0.0.7o_specs_update`), [`.agent/context/architecture.md`](.agent/context/architecture.md), [`.agent/context/database_schema.md`](.agent/context/database_schema.md) (corrigido inventário real para **`21` tabelas VICCS / `58` tabelas totais / `40` migrations** incluindo `viccs_inventory_layouts`, `viccs_map_blips`, `viccs_npc_shops` e `viccs_character_needs.shield`), [`.agent/context/arcanemp-scripting-foundations.md`](.agent/context/arcanemp-scripting-foundations.md) (`1.17.4`), [`.agent/global-rules/rules.md`](.agent/global-rules/rules.md) e [`.agent/implementation-plans/master-plan.md`](.agent/implementation-plans/master-plan.md).
+- **Memória & Histórico de Bugs:** Expandido [`.agent/memory/past_bugs.md`](.agent/memory/past_bugs.md) de `0..35` para **`0..49`** cobrindo todos os `50` grupos em `server/.agent/logs/`, além de sincronizados [`active_task.md`](.agent/memory/active_task.md) e [`todos.md`](.agent/memory/todos.md).
+- **Skills (`.agent/skills/` → `26` skills):** Atualizadas `7` skills principais para os contratos `ArcaneMP 1.17.4` (`arcanemp-hogwarts-modding.md`, `create-ui-panel.md`, `live-avatar-and-camera-ui.md`, `database-persistence.md`, `npc-beast-system.md`, `world-management.md`, `admin-anticheat.md`) e criadas `3` novas skills cobrindo os sistemas entregues: [`worldmap-and-radar-2d.md`](.agent/skills/worldmap-and-radar-2d.md), [`builder-studio-and-shops.md`](.agent/skills/builder-studio-and-shops.md) e [`vps-deploy-and-tuning.md`](.agent/skills/vps-deploy-and-tuning.md).
+- **Overview & READMEs:** Atualizados [`.agent/overview/PROJECT_STATUS.md`](.agent/overview/PROJECT_STATUS.md), [`README.md`](README.md) e [`launcher/README.md`](launcher/README.md) (alinhado para `ArcaneMP 1.17.4 / FW 44.3.0` e manifesto já regenerado com `41` resources).
+
+---
+
 ## [0.4.38 / Pacotes 1.17.4.0.0.7i → 1.17.4.0.0.7o_specs_update] — 2026-12-12
 
 ### Atlas Cartográfico 4K & Radar 1:1, Ícones Nano Banana HL, `AvatarPreview` 1:1, Interação NPC Configurável & Tuning VPS (`logs/42..48`)

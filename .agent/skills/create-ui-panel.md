@@ -12,7 +12,7 @@ menus, inventários, grimórios, Chapéu Seletor, cartas, HUDs, formulários, Mo
 3. O resource deve declarar `"files": ["client/main.js", "ui/**/*"]` no `package.json`
 4. O resource deve depender de `hmp-lib` (para `input.controls` e foco seguro) e `viccs-ui` (tokens/fontes/ornamentos compartilhados)
 
-## Arquitetura UI Real no ArcaneMP (`1.17.2` / `FW 44.3.0`)
+## Arquitetura UI Real no ArcaneMP (`1.18.2` / `FW 44.4.0`)
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
@@ -250,7 +250,7 @@ html, body { width: 100%; height: 100%; background: transparent; color: var(--co
 .overlay { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; background: radial-gradient(ellipse at 50% 25%, rgba(201, 176, 122, 0.08), transparent 60%), rgba(5, 8, 15, 0.72); }
 .overlay.hidden { display: none; }
 
-.frame { isolation: isolate; position: relative; border: 1px solid var(--house-border); background: rgba(10, 15, 25, 0.94); backdrop-filter: blur(22px); padding: 28px 32px; width: min(560px, 92vw); max-height: 78vh; display: flex; flex-direction: column; box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65); animation: magicPanelIn 0.32s var(--ease-sheet) forwards; }
+.frame { isolation: isolate; position: relative; border: 1px solid var(--house-border); background: rgba(10, 15, 25, 0.96); padding: 28px 32px; width: min(560px, 92vw); max-height: 78vh; display: flex; flex-direction: column; box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65); animation: magicPanelIn 0.32s var(--ease-sheet) forwards; }
 .frame::before { content: ""; position: absolute; inset: 5px; border: 1px solid var(--hair-soft); pointer-events: none; z-index: 1; }
 .frame-corner { position: absolute; z-index: 2; width: 34px; height: 34px; color: var(--house-accent-secondary); fill: none; stroke: currentColor; stroke-width: 1.25px; pointer-events: none; }
 .frame-corner-tl { top: -1px; left: -1px; }
@@ -350,8 +350,8 @@ send('ready');
 2. **SEMPRE** use o protocolo real do ArcaneMP (`Web.createView`, `Web.emit`, `Web.on`, `callEvent`, `window.addEventListener`), nunca APIs de outros mods (`mp.trigger`).
 3. **SEMPRE** adquira e libere `Hmp.input.controls` com owner único (`{ resource, id }`), inclusive em `resourceStop` e em rotas de erro (`try/finally`). Ao devolver controle sem ocultar um overlay (`aim` / HUD), chame `Web.showView(id)` **antes** de `Web.focusView(id, false)`.
 4. **SEMPRE** mantenha os tokens, `[data-house-theme]`, moldura `.frame`, `--bevel` e animações mágicas suaves idênticas ao `website/`.
-5. **NUNCA** use frameworks pesados (React/Vue) nem WebGL/Three.js pesado dentro de WebViews CEF in-game — o CEF do ArcaneMP renderiza sem aceleração de GPU (`docs.arcane.mp/guides/user-interface/web-views/`). Para 3D ao vivo, usar `AvatarPreview`, `CreatorPreview`, `Portrait` ou `Camera` (ou Canvas 2D leve). Nunca usar `Chat.isUIVisible()` como trava de movimento (o widget mantém `visible=true` no HUD em `1.17.2`) nem chamadas debug `_*` (`Portrait._*`, `Blips._setHud`).
-6. **SEMPRE** aproveite assets reais do HL/ArcaneMP (`hmp-inventory` icons, `AvatarPreview` / `CreatorPreview` / `Portrait`, `LocalPlayer.wand` / `equippedGear`, `hmp-audio` Wwise) e `website/public/` (emblemas, varinhas). Quando usar `AvatarPreview`, nunca animar a posição/escala do `#hole` enquanto `visible: true` (ver `live-avatar-and-camera-ui.md`).
+5. **NUNCA** use frameworks pesados (React/Vue), WebGL/Three.js pesado nem `backdrop-filter` dentro de WebViews CEF in-game — o CEF do ArcaneMP renderiza sem aceleração de GPU (`docs.arcane.mp/guides/user-interface/web-views/`), e `backdrop-filter` causa glitches visuais sob efeitos como `Lumos`. Para `<select>` escuros, aplique `ViccsOrnaments.enhanceSelects()` (`tokens.css` + `ornaments.js`). Nunca usar `Chat.isUIVisible()` como trava de movimento nem chamadas debug `_*`.
+6. **SEMPRE** sincronize abertura/fechamento de painéis com `viccs:ui:menuState` (suprimindo `#hud-npc-nametags` durante modais) e emita `viccs:ui:overlayClosed` ao fechar por `ESC` para evitar reabertura imediata do Livro `ESC` por outros resources (`viccs-builder`, `viccs-zones`, `worldmap`). Aproveite assets reais (`hmp-inventory`, `AvatarPreview` em escala `1:1`, `Billboards` para telas/placas diegéticas sem input no mundo 3D, `CreatorPreview`, `Portrait`, `hmp-audio`) e nunca anime `#hole` enquanto `visible: true`.
 7. **SEMPRE** respeite a separação rígida de controles:
    - `Alt` = **Olho Mágico** (apenas retícula central no mundo em modo de observação, **sem** travar controles/câmera e **sem** abrir menu geral de sistemas).
    - `Esc` = **Livro do Jogador** via `viccs-ui` (`book.registerPageProvider`), mantendo `Game.setPauseMenuEnabled(false)` em gameplay livre e protegendo modais abertos de sobreposição.

@@ -4,7 +4,7 @@
 Ao criar, configurar ou expandir NPCs (personagens não-jogáveis) e Beasts
 (criaturas mágicas) no servidor VICCS Accio.
 
-## NPCs e Beasts no ArcaneMP (`1.17.2 / FW 44.3.0`)
+## NPCs e Beasts no ArcaneMP (`1.18.2 / FW 44.4.0`)
 
 ### APIs Reais Server-Side (NUNCA usar `new NPC` ou `stateBag` inexistentes)
 ```
@@ -30,8 +30,8 @@ const npcHandle = Character.create('viccs-npc:olivaras', 'NPC_Ollivander', {
     z: 90.1,
     yaw: 180.0,
     scale: 1.0,
-    label: 'Garrick Olivaras',
-    promptHeight: 100,
+    // NÃO passar opts.label/opts.name: Post::CharacterOverlays sobrepõe WebViews CEF!
+    // Nametags são renderizadas via #hud-npc-nametags (viccs-ui) + viccs:ui:menuState.
     // look: savedLookJson (opcional)
 });
 
@@ -247,10 +247,13 @@ beast?.moveAlong?.(waypoints, { gait: 'walk', loop: 'loop' });
 5. **Captura de beasts** é validada no server (anti-cheat)
 6. **Metadados & Diálogos** sempre autoritativos no servidor (`hmp-interact` + `viccs-builder` / serviços em memória + MySQL, nunca *StateBags* client-side inexistentes).
 
-## Notas do Runtime ArcaneMP (`v1.16.0 – v1.17.2 / FW 44.3.0`)
+## Notas do Runtime ArcaneMP (`v1.16.0 – v1.18.2 / FW 44.4.0`) & Studio (`viccs-builder`)
 
-- **Render Distance & Animation Sharing (`v1.17.2`):** NPCs e objetos do mundo continuam visíveis em até **`500 m`** (jogadores em `200 m`). A `1.17.2` adicionou hooks nativos de `UAnimationSharingManager`, `SetMasterPoseComponent` e `UpdateLODStatus_Internal` — evite destruir/respawnar `Character` continuamente em ferramentas live; mova in-place quando suportado ou confirme apenas no `commit`.
+- **Render Distance & Animation Sharing (`v1.17.2+`):** NPCs e objetos do mundo continuam visíveis em até **`500 m`** (jogadores em `200 m`). Evite destruir/respawnar `Character` a cada pixel do Gizmo; mova in-place quando suportado ou confirme no `commitNpc` (usando `Quaternion.fromEuler`).
+- **Nametags Sem Sobreposição de HUD:** **nunca** definir `opts.label`/`opts.name` nativo no `Character.create` (desenha acima de qualquer WebView CEF). Usar `#hud-npc-nametags` do `viccs-ui` acoplado ao barramento `viccs:ui:menuState`.
+- **Colisões Físicas Reais:** gerenciar cilindro físico via `Collider.create` (`viccs-builder/server/colliders.js`) com bypass automático para staff em NoClip (`setCollisionFor(player, false)`).
+- **Animação de Interação (`interaction.interactAnim`) & Transições Suaves:** no `viccs-builder`, usar `buildSmoothTransitionChain` e `HL_NEUTRAL_TRANSITION_CLIP` para encerrar a animação de interação (`F`/`ALT`) retornando sempre ao idle/neutral sem loop infinito, além de suportar comportamentos/experiências de `viccs-locations.json` (`locationBehaviorId`) e lojas vinculadas (`viccs_npc_shops` v3).
 - **Inimigos & Loot Modificados:** `NPC.create` suporta inimigos vindos de mods (`.pak` / CurseForge) e *kill loot* aceita itens modificados (*modded*).
 - **Seleção em Mira / Gizmo 3D (`viccs-builder`):** `World.lineTrace` atravessa cápsulas de NPCs com frequência; use interseção raio × cápsula (`GizmoMath.raySegmentClosestDistance`) contra `npcs` próximos antes de cair para `levelObject`.
-- **Criaturas Montadas & Forma Animal (`v1.16.0+`):** suporte a ataques nativos de forma animal, correção de colisão ao desmontar/mudar de forma e proteção contra crash após morte montada.
+- **Criaturas Montadas & Forma Animal (`v1.16.0+`):** suporte a ataques nativos de forma animal, correção de colisão ao desmontar/mudar de forma e proteção contra crash após morte montada. Ver também `.agent/skills/builder-studio-and-shops.md`.
 

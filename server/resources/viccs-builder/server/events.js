@@ -76,6 +76,7 @@ function createEventHandlers({
             if (!p || p.connected === false) continue;
             try { p.emit('viccs:npcs:nametags:sync', payload); } catch (_) { }
         }
+        try { events?.emit?.('viccs:map:npcsUpdated', { total: list.length }); } catch (_) { }
     }
 
     function setServerFlyProtection(player, enabled, options = {}) {

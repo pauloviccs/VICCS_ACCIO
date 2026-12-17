@@ -1,11 +1,11 @@
-# ArcaneMP 1.17.2 (FW 44.3.0) & HMP Foundations v0.12.0 — Mapa de Scripting
+# ArcaneMP 1.17.4 (FW 44.3.0) & HMP Foundations v0.12.0 — Mapa de Scripting
 
-> Referência técnica baseada na documentação oficial do **ArcaneMP** (`https://docs.arcane.mp`), nos 30 resources base instalados em `server/resources/hmp-*` (`v0.12.0`) e nos logs reais de runtime `ArcaneMP 1.17.2 (71f4f8f / FW 44.3.0)`.
+> Referência técnica baseada na documentação oficial do **ArcaneMP** (`https://docs.arcane.mp`), nos 30 resources base instalados em `server/resources/hmp-*` (`v0.12.0`) e nos logs reais de runtime `ArcaneMP 1.17.4 (FW 44.3.0)`.
 > **Princípio VICCS:** Os scripts base `hmp-*` são o ponto de partida e aprendizado; os resources `viccs-*` devem **consumir, estender e expandir** essas APIs sem duplicar tabelas ou competir com o estado nativo.
 
 ---
 
-## 1. Primitivas Reais do Runtime ArcaneMP (`1.17.2` / Framework `44.3.0`)
+## 1. Primitivas Reais do Runtime ArcaneMP (`1.17.4` / Framework `44.3.0`)
 
 ### Manifesto (`package.json`)
 
@@ -138,7 +138,7 @@ Referência extraída diretamente de `https://docs.arcane.mp/guides/` e `https:/
 * **`Camera`:** `capture()`, `activate(view, transition?)`, `setPose()`, `animateTo()`, `playPath(keyframes, { loop, pingPong })`, `orbit(target, { radius, height, speed })`, `lookAt(target, track?)`, `clearLookAt()`, `fade({ from, to, duration, hold, color, fadeAudio })`, `stopFade()`, `setLens({ fov, focalLength, aperture })`, `setPostProcess(key, layer)`, `setDistanceScale()`, `setFirstPerson()`, `setFovOffset()`, `getLookInput()`, `worldToScreen()`, `screenToRay()` (`1.16.0+`), `restore(transition?)`. *Sempre restaurar em `resourceStop` quando `Camera.active` pertencer ao resource.*
 * **`Hud` & `Game`:** `Hud.groups()`, `Hud.hideGroup(g)`, `Hud.showGroup(g)` (empilha por dono e restaura ao desconectar; preferível a `Hud.setVisible`), `Hud.showPrompt(key, label, x, y, z)`; `Game.setPauseMenuEnabled(bool)`, `Game.setMenuPageEnabled(page, bool)` (`"inventory"`, `"gear"`, `"talents"`, `"quests"`, `"map"`, `"mail"`, `"collections"`, `"challenges"`, `"settings"`), `Game.setActionScreenEnabled(bool)`, `Game.setToolWheelEnabled(bool)`.
 * **`Spells` (Client):** `Spells.currentLoadout()`, `Spells.loadout(index)` + eventos `spellLoadoutChanged`, `spellCast`, `spellStopped`.
-* **`Minimap`, `MapCapture` & `MapIcons`:** leitura do andar/mapa atual (`Minimap.state()`, `floorAt(z)`), captura ortográfica top-down (`MapCapture.capture()` / `lastImage()`) e ocultação/renomeação de ícones nativos (`MapIcons.setHidden`, `setLabel`).
+* **Minimap, MapCapture, MapIcons, Billboards & Shapes:** leitura do andar/mapa atual (`Minimap.state()`, `floorAt(z)`), captura ortográfica top-down (`MapCapture.capture()` / `lastImage()`), ocultação/renomeação de ícones nativos (`MapIcons.setHidden`, `setLabel`), **`Billboards`** (`create`/`update`/`get`/`destroy`/`destroyAll`/`keys`) para texturas de imagem/CEF em materiais de entidades e **`Shapes`** (`ring`/`sphere`/`box`/`cylinder`/`polygon`/`line`) no espaço 3D.
 
 ### 4.5 Contratos Nativos de Substituição de UI no HMP Foundations
 
@@ -198,3 +198,17 @@ Diff direto observado nos logs de runtime (`ArcaneMP 1.16.2` → `1.17.2 / FW 44
    * HL usa **UE 4.27.2 customizada** (nome interno **`Phoenix`**) com **IoStore** (`.pak` + `.utoc` + `.ucas`). Conteúdo customizado empacotado com `Use Pak File`, `Use IO Store`, `Generate Chunks` e `Allow ChunkID Assignments` vai para `Pak` com chunk único (ex.: `pakchunk111`).
    * No ArcaneMP, publicar mods de mapas/assets customizados via **`server.json` → `mod.curseforge.mods`** (ex.: `1520949` -> `Sil_LondonDungeon`, sincronizado pelo módulo **`ModSync`**) ou em `client/files/paks/` (montado por **`PakMount`**, **sem duplicar** nas pastas `~mods/`/`Saved/Paks/` do jogo para evitar conflitos IoStore).
    * Caminhos `/Game/.../Asset.Asset` válidos nos `.pak` montados funcionam diretamente em `WorldObject.create`, `Character.equipProp`, `playClip` e inimigos/loot modificados.
+
+---
+
+## 7. Novidades & Correções Verificadas na `1.18.2` (`FW 44.4.0`)
+
+1. **Nova API Client `Billboards` (`create`, `update`, `get`, `destroy`, `destroyAll`, `keys`, `_probe`):**
+   * Substitui uma textura de material (`slot` `0..255`, padrão `0`; `parameter` ex.: `"Diffuse Map"`, `"Diffuse"`) em qualquer entidade (`entity` network id: player, NPC, beast, world object ou character) por uma imagem do resource (`image`: `PNG`, `JPEG` ou `BMP` declarada em `files`, até `512` chars) ou por uma página web offscreen (`web: { url, width?, height? }`, `16..4096`, padrão `1024×512`, **sem input**).
+   * Escopo exclusivamente client-local; limite de **`256` billboards** por cliente; `key <= 128` chars; mantém a iluminação original do material; destruir (ou parar o resource) restaura o material original.
+2. **Nova API Client `Shapes` (`create`, `update`, `setVisible`, `get`, `destroy`, `destroyAll`, `keys`):**
+   * Desenha geometria real no mundo (`ring | sphere | box | cylinder | polygon | line`, até `1024` formas por cliente, suportando `attachTo`, `ground`, `outline`, `fill`).
+3. **Correções Críticas em `AvatarPreview`, Expressões Faciais & `.pak` do Servidor:**
+   * **Expressões Faciais Locais:** expressões enviadas pelo servidor (ex.: `/face` do `hmp-emotes`) agora também aparecem no rosto do próprio jogador local (antes apenas outros jogadores viam).
+   * **`AvatarPreview` Estabilizado:** luz de estúdio não vaza mais para o personagem no mundo, outros jogadores, NPCs ou feixes na neblina; preview acompanha a câmera sem atraso/desvio de 1 frame; personagens em escala padrão (`1.0`) não sofrem reaplicação de escala e reconstrução de roupas a cada `500 ms`.
+   * **Server `.pak` Loading:** pacotes `.pak` enviados pelo servidor voltaram a ser aceitos e carregados pelos clientes.

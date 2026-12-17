@@ -817,6 +817,9 @@ function buildHudConfigPayload(cfg = {}) {
         useNativeMinimap: Boolean(hud.useNativeMinimap),
         useMapCapture: Boolean(hud.useMapCapture),
         radarSpanCm: Math.max(2500, Math.min(30000, Number(hud.radarSpanCm) || 9500)),
+        compassNpcRangeCm: Math.max(1500, Math.min(100000, Number(hud.compassNpcRangeCm) || 30000)),
+        compassMaxMarkers: Math.max(1, Math.min(32, Math.trunc(Number(hud.compassMaxMarkers) || 12))),
+        wandToggleKey: String(hud.wandToggleKey || 'f5').trim().toLowerCase().slice(0, 16) || 'f5',
         minimapStyle: ['illustrated', 'raw'].includes(String(hud.minimapStyle || '').toLowerCase())
             ? String(hud.minimapStyle).toLowerCase()
             : 'illustrated',
@@ -920,7 +923,7 @@ function computeCompassBearingDeg(fromPos, toPos) {
     return Math.round(deg);
 }
 
-function buildWorldMapConfigPayload(cfg = {}) {
+function buildWorldMapConfigPayload(cfg = {}, worldMapsCfg = null) {
     const toggles = cfg?.featureToggles || {};
     const wm = cfg?.worldMap || {};
     const showPlayers = ['none', 'nearby', 'staff', 'all'].includes(String(wm.showPlayers || '').toLowerCase())
@@ -933,30 +936,36 @@ function buildWorldMapConfigPayload(cfg = {}) {
         showLocations: wm.showLocations !== false,
         showQuests: wm.showQuests !== false,
         showCustomBlips: wm.showCustomBlips !== false,
+        showNpcs: wm.showNpcs !== false,
         showPlayers,
         nearbyPlayersRadiusCm: Math.max(1500, Math.min(50000, Number(wm.nearbyPlayersRadiusCm) || 9000)),
         showAllPlayersToStaff: wm.showAllPlayersToStaff !== false,
+        hideTacticalGrid: worldMapsCfg?.hideTacticalGrid !== false,
+        defaultMapId: String(worldMapsCfg?.defaultMapId || 'overland'),
     };
 }
 
-function resolveCatalogMapId(areaId, pos = null) {
+function resolveCatalogMapId(areaId, pos = null, worldMapsCfg = null) {
     try {
         const Proj = require('../ui/worldmap/projection');
+        if (worldMapsCfg && Proj?.configure) {
+            Proj.configure(worldMapsCfg);
+        }
         if (Proj?.resolveMapId) {
-            return Proj.resolveMapId(areaId, pos);
+            return Proj.resolveMapId(areaId, pos, { allowTactical: false });
         }
     } catch (_) { }
     const low = String(areaId || '').trim().toLowerCase();
     if (!low || low === 'overland' || low.includes('overland') || low.includes('hogwarts') || low.includes('hogsmeade') || low.includes('highlands')) {
         return 'overland';
     }
-    if (low === 'diagon_alley' || low.includes('londondungeon') || low.includes('diagon') || low.includes('london')) {
+    if (low === 'diagon_alley' || low.includes('londondungeon') || low.includes('diagon') || low.includes('london') || low === 'dungeon') {
         return 'diagon_alley';
     }
-    return 'tactical_grid';
+    return String(worldMapsCfg?.defaultMapId || 'overland');
 }
 
-function buildWorldMapStaticCatalog(locationsRaw = {}, zonesRaw = {}, atlasRaw = {}) {
+function buildWorldMapStaticCatalog(locationsRaw = {}, zonesRaw = {}, atlasRaw = {}, worldMapsCfg = null) {
     const out = [];
     const seen = new Set();
     const push = (entry) => {
@@ -973,7 +982,7 @@ function buildWorldMapStaticCatalog(locationsRaw = {}, zonesRaw = {}, atlasRaw =
             label: String(entry.label || entry.id),
             description: String(entry.description || ''),
             areaId: String(entry.areaId || 'Overland'),
-            mapId: entry.mapId || resolveCatalogMapId(entry.areaId || 'Overland', entry.position),
+            mapId: entry.mapId || resolveCatalogMapId(entry.areaId || 'Overland', entry.position, worldMapsCfg),
             position: {
                 x: Math.round(px * 100) / 100,
                 y: Math.round(py * 100) / 100,

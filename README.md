@@ -1,8 +1,8 @@
 # VICCS Accio HL Server
 
-Ecossistema completo de Roleplay MMO-RPG para **Hogwarts Legacy**, construído sobre **Arcane MP (`1.17.4` · Framework `44.3.0`)** + **HMP Foundations (`v0.12.0`)**, com servidor autoritativo em Node.js, painéis diegéticos em CEF, desktop launcher Tauri v2 (`v0.0.4.a`) e plataforma web em React 19 + Three.js + Supabase.
+Ecossistema completo de Roleplay MMO-RPG para **Hogwarts Legacy**, construído sobre **Arcane MP (`1.18.2` · Framework `44.4.0`)** + **HMP Foundations (`v0.12.0`)**, com servidor autoritativo em Node.js, painéis diegéticos em CEF, desktop launcher Tauri v2 (`v0.0.4.a`) e plataforma web em React 19 + Three.js + Supabase.
 
-> **Estado Atual:** Runtime atualizado para **ArcaneMP `1.17.4` (`FW 44.3.0`)**, **`41` resources** ativos (`30` `hmp-*` + `11` `viccs-*`), pacote cumulativo mais recente [`.agent/vps/updates/1.17.4.0.0.7o_specs_update/server.zip`](.agent/vps/updates/1.17.4.0.0.7o_specs_update/INSTRUCOES_DEPLOY_VPS_1_17_4_0_0_7o_SPECS_UPDATE.md) (**`214/214` testes aprovados**, Atlas 4K, tuning de memória/CPU para VPS e novos iniciadores), além de auditoria de logs em [`.agent/memory/past_bugs.md`](.agent/memory/past_bugs.md).
+> **Estado Atual:** Runtime atualizado para **ArcaneMP `1.18.2` (`FW 44.4.0`)**, **`41` resources** ativos (`30` `hmp-*` + `11` `viccs-*`), pacote cumulativo mais recente [`.agent/vps/updates/1.82.2.0.0.8a/server.zip`](.agent/vps/updates/1.82.2.0.0.8a/INSTRUCOES_DEPLOY_VPS_1_82_2_0_0_8a.md) (**`214/214` testes aprovados**, binários `1.18.2`, `arcanemp-client-1.18.2.zip`, Atlas 4K e tuning VPS), além de auditoria completa de logs em [`.agent/memory/past_bugs.md`](.agent/memory/past_bugs.md).
 
 ---
 
@@ -11,11 +11,11 @@ Ecossistema completo de Roleplay MMO-RPG para **Hogwarts Legacy**, construído s
 | Diretório | Função | Destaques |
 | --- | --- | --- |
 | [`server/`](server/) | Servidor Arcane MP + HMP Foundations | `41` resources (`30` `hmp-*` + `11` autorais `viccs-*`), `59` JSONs em `server/data/`, tuning VPS ([`runtime-tuning.ps1`](server/runtime-tuning.ps1), `Start_Server_VPS_Turbo.bat`, `Accio_Server_Manager.bat`) |
-| [`client/`](client/) | Runtime do Cliente Arcane MP (`1.17.4`) | `ArcaneMPLauncher.exe`, `ArcaneMPClient.dll` e `files/paks/` |
-| [`launcher/`](launcher/) | **Accio RP Launcher (`v0.0.4.a`)** | Tauri v2 + Rust + React 19, mod-sync (`#1520949`), Discord OAuth2 loopback e [`launcher/manifest.json`](launcher/manifest.json) (`1.17.4`, `41` resources) |
+| [`client/`](client/) | Runtime do Cliente Arcane MP (`1.18.2`) | `ArcaneMPLauncher.exe`, `ArcaneMPClient.dll` (`FW 44.4.0`) e `files/paks/` |
+| [`launcher/`](launcher/) | **Accio RP Launcher (`v0.0.4.a`)** | Tauri v2 + Rust + React 19, mod-sync (`#1520949`), Discord OAuth2 loopback e [`launcher/manifest.json`](launcher/manifest.json) (`1.18.2`, `41` resources) |
 | [`website/`](website/) | Plataforma Web **ACCIO RP** | Nova Identidade Visual oficial, whitelist com pré-cadastro, responsividade iOS/Android, Estandartes 3D (Three.js), PDF oficial e Staff RBAC |
 | [`scripts/`](scripts/) | Utilitários VPS & SQL | [`manifest-server.mjs`](scripts/manifest-server.mjs), [`ManifestTray.ps1`](scripts/ManifestTray.ps1) e [`migration_accio_rp.sql`](scripts/migration_accio_rp.sql) |
-| [`.agent/`](.agent/) | Cortex de Contexto & Deploys | Visão geral, arquitetura, schema SQL, memória (`changelog.md`, `todos.md`, `past_bugs.md`), skills e builds VPS até `1.17.4.0.0.7o_specs_update` |
+| [`.agent/`](.agent/) | Cortex de Contexto & Deploys | Visão geral, arquitetura, schema SQL (`58` tabelas / `40` migrations), memória (`changelog.md`, `todos.md`, `past_bugs.md` `0..49`), **`26` skills** e `56` builds VPS até `1.82.2.0.0.8a` |
 
 ---
 

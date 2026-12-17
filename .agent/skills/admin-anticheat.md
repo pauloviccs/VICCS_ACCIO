@@ -165,9 +165,15 @@ function validateMovement(player, newPosition) {
 5. **Bans persistem** no banco de dados — sobrevivem a restarts
 6. **Staff NUNCA** vê dados sensíveis (IPs, senhas) — apenas IDs de conta
 
-## Notas do Runtime ArcaneMP (`v1.16.0 – v1.17.2 / FW 44.3.0`)
+## Notas do Runtime ArcaneMP (`v1.16.0 – v1.18.2 / FW 44.4.0`) & Painel F4 Atual (`viccs-admin`)
 
-- **Moderação & `roles` Nativos (`v1.16.0+`):** primitivas nativas de moderação (bans, kicks com motivo, freezes, auditoria) e `roles` hierárquicos, além de bloqueio de conjuração, mira e teclas (`Game.setKeySwallowed`).
-- **Stealth Noclip Seguro (`viccs-core.noclip`):** todo modo Noclip (`viccs-admin`, `viccs-zones`, `viccs-builder`) deve ocultar o avatar localmente (`LocalPlayer.setVisibility(false)` + `setCollision(false)`) e sincronizar no servidor via `viccsCore.noclip.enter/exit`, que captura e restaura aparência/roupas originais pós-voo (`player.getLook()`/`gear`). No cliente, **nunca** bloquear teclas de voo usando `Chat.isUIVisible()` (sempre `true` no HUD).
-- **Diagnóstico & MenuGate (`v1.16.2 – v1.17.2`):** crash reports incluem GPU/VRAM; `MenuGatePages` controla acesso às páginas nativas do Guia de Campo; nunca chamar métodos debug `_*` (`Blips._setHud`, `World._*`) em produção.
+- **Moderação & `roleBridge` (`viccs-core` + `viccs-admin`):** cargos `user`, `student`, `mod`, `admin`, `super_admin` sincronizados em tempo real entre `public.user_roles` (Supabase) e `hmp-core`, com troca ao vivo no `F4` e bloqueio de teclas (`Game.setKeySwallowed('i'/'t', ...)`).
+- **Módulos Ativos no Painel `F4` / `/painel`:**
+  - **Blips do Mapa (`viccs_map_blips`):** criação/edição/remoção de marcadores semânticos com medalhões HL (`quest`, `shop`, `travel`, `danger`, `landmark`, `house`, `magic`, `potion`).
+  - **Gringotes:** consulta e ajuste auditado de Galeões (`hmp-banking`) em personagens ativos.
+  - **Feitiços & Varinha:** ensinar/revogar feitiços em qualquer jogador (incluindo self) e botão de teste da cena de Olivaras.
+  - **Gate PIN Build Mode (`viccs_builder_access_requests`) & Polyzone (`super_admin`):** liberação por PIN de 4 dígitos, aprovação de pedidos pessoais e atalho para `/poly` + `F10` Menu Nativo HL.
+  - **Ferramentas 3D:** God Mode, NoClip 3D invisível, Wall Lines, Coords (`Copiar Todas` + 9 formatos), `56` Teleportes, Inspecionar Inventário e Reviver.
+- **Stealth Noclip Seguro (`ViccsCore.noclip`):** todo modo Noclip (`viccs-admin`, `viccs-zones`, `viccs-builder`) deve ocultar o avatar localmente (`LocalPlayer.setVisibility(false)` + `setCollision(false)`) e sincronizar no servidor via `ViccsCore.noclip`, que captura e restaura aparência/roupas originais pós-voo (`captureStealthAppearance` / `restoreStealthAppearance`). No cliente, **nunca** bloquear teclas de voo usando `Chat.isUIVisible()` (sempre `true` no `1.17.2+`).
+- **Diagnóstico & MenuGate:** nunca chamar métodos debug `_*` (`Blips._setHud`, `World._*`) em produção.
 

@@ -1,6 +1,7 @@
 # Skill: World Management (Clima, Tempo, Zonas, Eventos)
 
 ## Quando Usar
+
 Ao criar, configurar ou expandir o sistema de gestão do mundo — incluindo
 ciclo dia/noite, clima, zonas, eventos mundiais, e instâncias.
 
@@ -145,9 +146,10 @@ players.forEach((p) => {
 4. **Virtual Worlds** isolam completamente — sem interferência entre instâncias
 5. **Server tick** é o heartbeat — 1 segundo, gerencia tudo que é temporal
 
-## Notas do Runtime ArcaneMP (`v1.16.0 – v1.17.2 / FW 44.3.0`)
+## Notas do Runtime ArcaneMP (`v1.16.0 – v1.18.2 / FW 44.4.0`) & Implementação Atual
 
+- **PolyZone Studio (`viccs-zones`):** já implementado com `SpatialHashGrid`, `PolyZone` Ray-Casting côncavo, `BoxZone`, `SphereZone`, `floorId`, `virtualWorld`, modificadores (`pvpAllowed`, `allowBroomFlight`, `blockedSpellCategories`, `manaRegenMultiplier`, `allowedHouses`), `/poly` + `/polynodes` e aterramento real no terreno (`traceGroundZAt`). No `1.18.2`, o cliente também dispõe da API nativa `Shapes` (`ring | sphere | box | cylinder | polygon | line`, até `1024` formas).
+- **Atlas Cartográfico 2D 4K & Radar (`viccs-ui` + `viccs_map_blips`):** mapa global `M` e radar da HUD renderizam mapas topográficos medievais 4K + tiles de radar usando `LocalPlayer.location().areaId` (`resolveEffectiveAreaId`) e blips dinâmicos do MariaDB (ver `.agent/skills/worldmap-and-radar-2d.md`).
 - **Breaking Change — Loot (`v1.16.0+`):** `World.suppressLoot` e `World.lootSuppressed` **foram removidos**. Para bloquear baús, bolsas, pilhas de Nuques ou pedras da lua do jogo base, intercepte pelo evento de cliente **`worldLootRequest`** (em `hmp-loot`, manter `suppressGameLoot.chests` e `suppressGameLoot.pouches` como `false` em `server/data/hmp-loot.json`).
-- **Edição Persistente de Props & LevelObjects (`WorldObject` + `LevelObjects`):** para alterar ou remover objetos nativos do mapa (`HW_*`, bancos, postes, arquitetura) em tempo real para todos os clientes, consultar `LevelObjects.describe(key)` + `LevelObjects.hide/show` combinados com clones `WorldObject.create` e streaming espacial.
-- **Gates, Paks & CurseForge (`v1.17.2 / FW 44.3.0`):** o runtime `1.17.2` adicionou o módulo `Gates` (portais/transições) e sincroniza mods UE 4.27.2 (`Phoenix`) via `server.json` (`mod.curseforge.mods`) e `PakMount` (`client/files/paks/`). Marcadores do servidor exibem rótulos em *Overland*, Castelo e Hogsmeade; salas comunais e portas sincronizam estado aberto/fechado; ignore chamadas debug `World._*` / `Blips._*`.
-
+- **Edição Persistente de Props, LevelObjects & Billboards (`viccs-builder` + `viccs_world_level_overrides`):** para alterar ou remover objetos nativos do mapa em tempo real para todos os clientes, consultar `LevelObjects.describe(key)` + `LevelObjects.hide/show` combinados com clones `WorldObject.create` (`Quaternion.fromEuler`), `Collider.create` e streaming espacial (ver `.agent/skills/builder-studio-and-shops.md`). No `1.18.2`, a API cliente `Billboards` permite aplicar texturas de imagem (`PNG`/`JPEG`/`BMP`) ou páginas web offscreen não interativas sobre materiais de placas, quadros e entidades mantendo a iluminação original.
+- **Gates, Server Paks & CurseForge (`v1.18.2 / FW 44.4.0`):** módulo `Gates` (portais/transições), sincronia de mods UE 4.27.2 (`Phoenix`) via `server.json` (`mod.curseforge.mods`), `PakMount` (`client/files/paks/`), e correção na `1.18.2` garantindo que arquivos `.pak` enviados pelo servidor voltem a montar e carregar nos clientes. Ignorar chamadas debug `World._*` / `Blips._*`.

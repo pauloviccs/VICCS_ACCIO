@@ -8,6 +8,8 @@
 const defaultConfig = require('../config/default.json');
 const defaultSeatingConfig = require('../config/seating.default.json');
 const defaultInventoryGridConfig = require('../config/inventory-grid.default.json');
+const defaultWorldMapsConfig = require('../config/worldmaps.default.json');
+const WorldMapProjection = require('../ui/worldmap/projection');
 const {
     createInventoryGridService,
 } = require('./inventory-grid-service');
@@ -64,6 +66,15 @@ try {
     seatingConfig = defaultSeatingConfig;
 }
 
+let worldMapsConfig;
+try {
+    worldMapsConfig = ViccsCore.config.load('viccs-worldmaps', defaultWorldMapsConfig);
+} catch (error) {
+    logger.warn(`Fallback de config em viccs-worldmaps: ${error instanceof Error ? error.message : String(error)}`);
+    worldMapsConfig = defaultWorldMapsConfig;
+}
+WorldMapProjection.configure(worldMapsConfig);
+
 const eyeRateLimiter = Hmp.rateLimit.create({ limit: 8, windowMs: 1000 });
 const eyeScanLimiter = Hmp.rateLimit.create({ limit: 12, windowMs: 1000 });
 const bookRateLimiter = Hmp.rateLimit.create({ limit: 6, windowMs: 1000 });
@@ -82,6 +93,7 @@ const voiceController = createVoiceController({
     logger,
 });
 const inventoryRateLimiter = Hmp.rateLimit.create({ limit: 18, windowMs: 1000 });
+const wandToggleLimiter = Hmp.rateLimit.create({ limit: 6, windowMs: 1000 });
 const inventoryGridService = createInventoryGridService({
     resourceName: RESOURCE_NAME,
     defaultConfig: defaultInventoryGridConfig,
@@ -200,6 +212,7 @@ function getHudDatabase() {
 
 const worldMapBridge = createWorldMapBridge({
     config,
+    worldMapsConfig,
     getOptApi,
     isPlayerStaff: isPlayerStaffForNativeMenu,
     logger,
@@ -1278,6 +1291,7 @@ Events.on('hmp:character:loaded', (payload) => {
     }));
     player.emit('viccs:ui:hud:config', JSON.stringify({
         ...buildHudConfigPayload(config),
+        worldMaps: WorldMapProjection.getConfigSnapshot(),
         allowNativeMenuToggle: false,
     }));
     void syncNativeMenuAuthForPlayer(player);
@@ -1439,6 +1453,28 @@ Events.on('viccs:spells:updated', (payload) => {
         player.emit('viccs:ui:hud:spells', JSON.stringify(payload.spells));
     }
     refreshBookForPlayerOrId(player || payload?.playerId);
+});
+
+Events.onClient('viccs:ui:wand:toggle', (player, raw) => {
+    if (!player || player.connected === false || !wandToggleLimiter.allow(player.id)) return;
+    if (!player.wand) return;
+    let payload = null;
+    try {
+        payload = raw ? JSON.parse(String(raw)) : null;
+    } catch (_) {
+        payload = null;
+    }
+    try {
+        const current = typeof player.wand.isEquipped === 'function' ? Boolean(player.wand.isEquipped()) : false;
+        const desired = typeof payload?.equipped === 'boolean' ? payload.equipped : !current;
+        if (desired && !current && typeof player.wand.equip === 'function') {
+            player.wand.equip();
+        } else if (!desired && current && typeof player.wand.unequip === 'function') {
+            player.wand.unequip();
+        }
+    } catch (err) {
+        logger.debug(`Falha ao alternar varinha do player #${player.id}: ${err instanceof Error ? err.message : String(err)}`);
+    }
 });
 Events.on('viccs:quests:updated', (payload) => {
     const player = resolveOnlinePlayer(payload?.playerId);

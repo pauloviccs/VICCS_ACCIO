@@ -1139,6 +1139,9 @@ function createNpcService({
                 scale: Number(n.scale || 1),
                 virtualWorld: Number(n.virtualWorld || 0),
                 map: n.map || 'Overland',
+                areaId: n.areaId || n.map || 'Overland',
+                shopId: n.links?.shopId || null,
+                dialogueId: n.links?.dialogueId || null,
             })),
         activateNpc: (id) => {
             const npc = npcs.get(id);

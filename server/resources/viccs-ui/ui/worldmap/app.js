@@ -15,6 +15,7 @@
 
     const VALID_CATEGORIES = new Set([
         'quest',
+        'npc',
         'shop',
         'travel',
         'landmark',
@@ -29,6 +30,7 @@
     const ICON_CATEGORY_MAP = {
         quest: 'quest',
         star: 'quest',
+        npc: 'npc',
         shop: 'shop',
         bank: 'shop',
         travel: 'travel',
@@ -47,6 +49,7 @@
 
     const CATEGORY_LABELS = {
         quest: 'Missão Ativa',
+        npc: 'NPC do Mundo',
         shop: 'Loja Oficial',
         travel: 'Chama de Flu',
         landmark: 'Local Oficial',
@@ -61,6 +64,7 @@
     const GLYPH_MAP = {
         quest: '!',
         star: '★',
+        npc: '●',
         shop: '$',
         wand: '✦',
         magic: '✦',
@@ -94,6 +98,8 @@
         mapId: 'overland',
         floor: 'all',
         playerAreaId: 'Overland',
+        playerMapPath: '',
+        minimapState: null,
         playerPos: null,
         playerYaw: 0,
         playerHouse: 'gryffindor',
@@ -108,11 +114,13 @@
             showLocations: true,
             showQuests: true,
             showCustomBlips: true,
+            showNpcs: true,
         },
         sources: {
             quests: [],
             custom: [],
             locations: [],
+            npcs: [],
             native: [],
             players: [],
         },
@@ -137,10 +145,11 @@
     }
 
     function resolveBlipIconKey(entry) {
+        const iconKey = String(entry?.icon || '').trim().toLowerCase();
+        if (BLIP_ICON_FILES[iconKey]) return iconKey;
         const cat = resolveBlipCategory(entry);
         if (BLIP_ICON_FILES[cat]) return cat;
-        const iconKey = String(entry?.icon || '').trim().toLowerCase();
-        return ICON_CATEGORY_MAP[iconKey] || 'landmark';
+        return ICON_CATEGORY_MAP[iconKey] || (cat === 'npc' ? 'npc' : 'landmark');
     }
 
     function resolveBlipImageSrc(entry) {
@@ -163,7 +172,7 @@
             if (emblem) {
                 emblem.src = global.ViccsOrnaments?.houseEmblemUrl
                     ? global.ViccsOrnaments.houseEmblemUrl(valid)
-                    : `fw://resources/viccs-ui/ui/assets/houses/${valid}.png`;
+                    : `fw://resources/viccs-ui/ui/assets/emblemas/${valid}.png`;
             }
         } catch (_) { }
     }
@@ -220,10 +229,13 @@
 
     function preloadMapImages() {
         if (typeof Image !== 'function') return;
-        for (const key of ['overland', 'hogwarts', 'hogsmeade', 'diagon_alley', 'tactical_grid']) {
-            const spec = Proj.WORLD_MAPS[key];
-            if (!spec) continue;
-            if (spec.image) {
+        const specs = typeof Proj.getVisibleMaps === 'function'
+            ? Proj.getVisibleMaps()
+            : Object.values(Proj.WORLD_MAPS || {}).filter((s) => s && !s.isTacticalGrid && !s.hidden);
+        for (const spec of specs) {
+            if (!spec || !spec.id) continue;
+            const key = spec.id;
+            if (spec.image && (!state.images[key] || state.images[key].src !== spec.image)) {
                 const img = new Image();
                 img.onload = () => { if (state.open) draw(); };
                 img.src = spec.image;
@@ -232,18 +244,46 @@
             if (spec.floorImages) {
                 for (const [fk, fSrc] of Object.entries(spec.floorImages)) {
                     if (!fSrc || fk === 'all') continue;
+                    const fKey = `${key}:${fk}`;
+                    if (state.images[fKey] && state.images[fKey].src === fSrc) continue;
                     const fImg = new Image();
                     fImg.onload = () => { if (state.open) draw(); };
                     fImg.src = fSrc;
-                    state.images[`${key}:${fk}`] = fImg;
+                    state.images[fKey] = fImg;
                 }
             }
         }
         for (const [cat, file] of Object.entries(BLIP_ICON_FILES)) {
+            if (state.blipImages[cat]) continue;
             const bImg = new Image();
             bImg.onload = () => { if (state.open) draw(); };
             bImg.src = `fw://resources/viccs-ui/ui/assets/maps/blips/${file}`;
             state.blipImages[cat] = bImg;
+        }
+    }
+
+    function syncRegionTabsFromConfig() {
+        const tabsEl = $('wm-region-tabs');
+        if (!tabsEl || typeof Proj.getVisibleMaps !== 'function') return;
+        const visibleSpecs = Proj.getVisibleMaps();
+        const existingBtns = typeof tabsEl.querySelectorAll === 'function'
+            ? [...tabsEl.querySelectorAll('.wm-region-btn')]
+            : [];
+        const existingById = new Map(existingBtns.map((b) => [b.dataset?.mapId, b]));
+        for (const spec of visibleSpecs) {
+            if (!spec || !spec.id) continue;
+            let btn = existingById.get(spec.id);
+            if (!btn && typeof document?.createElement === 'function' && typeof tabsEl.appendChild === 'function') {
+                btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'wm-region-btn';
+                btn.dataset.mapId = spec.id;
+                btn.textContent = spec.navLabel || spec.label || spec.id;
+                btn.addEventListener('click', () => setMapRegion(spec.id, false));
+                tabsEl.appendChild(btn);
+            } else if (btn && spec.navLabel) {
+                btn.textContent = spec.navLabel;
+            }
         }
     }
 
@@ -252,11 +292,7 @@
     }
 
     function getAnchorForCurrentMap() {
-        if (state.mapId !== 'tactical_grid') return null;
-        if (state.playerPos && Proj.resolveMapId(state.playerAreaId, state.playerPos, { detail: true }) === 'tactical_grid') {
-            return state.playerPos;
-        }
-        return state.sources.locations[0]?.position || { x: 0, y: 0 };
+        return null;
     }
 
     function isWithinCurrentMapBounds(pos) {
@@ -307,6 +343,9 @@
         if (cfg.showQuests !== false) {
             for (const q of state.sources.quests) addItem(q, 'quest');
         }
+        if (cfg.showNpcs !== false) {
+            for (const n of state.sources.npcs) addItem(n, 'npc');
+        }
         if (state.waypoint) {
             addItem({
                 id: '__waypoint__',
@@ -351,6 +390,7 @@
         const counts = {
             all: allForMap.length,
             quest: 0,
+            npc: 0,
             shop: 0,
             travel: 0,
             landmark: 0,
@@ -404,9 +444,9 @@
 
                     const dot = document.createElement('span');
                     dot.className = 'wm-legend-dot';
-                    if (blip.id === '__waypoint__' || blip.category === 'player') {
-                        dot.style.background = blip.color || '#d946ef';
-                        dot.textContent = GLYPH_MAP[blip.icon] || GLYPH_MAP[blip.category] || '◆';
+                    if (blip.id === '__waypoint__' || blip.category === 'player' || (blip.category === 'npc' && !BLIP_ICON_FILES[resolveBlipIconKey(blip)])) {
+                        dot.style.background = blip.color || '#7dd3fc';
+                        dot.textContent = GLYPH_MAP[blip.icon] || GLYPH_MAP[blip.category] || '●';
                     } else if (typeof document.createElement === 'function') {
                         const img = document.createElement('img');
                         img.src = resolveBlipImageSrc(blip);
@@ -429,7 +469,9 @@
                     nm.textContent = blip.label || blip.id;
                     const sub = document.createElement('div');
                     sub.className = 'wm-legend-sub';
-                    sub.textContent = CATEGORY_LABELS[blip.category] || 'Marco';
+                    sub.textContent = blip.category === 'npc'
+                        ? (blip.npcRole || 'NPC do Mundo')
+                        : (CATEGORY_LABELS[blip.category] || 'Marco');
                     info.append(nm, sub);
 
                     const dist = document.createElement('span');
@@ -454,7 +496,10 @@
         if (wpPill && wpText) {
             if (state.waypoint) {
                 const d = formatDist(state.waypoint.position);
-                wpText.textContent = d ? `Rota · ${d}` : (state.waypoint.label || 'Rota ativa');
+                const lbl = String(state.waypoint.label || '').trim();
+                wpText.textContent = d
+                    ? (lbl ? `Rota · ${lbl} · ${d}` : `Rota · ${d}`)
+                    : (lbl || 'Rota ativa');
                 wpPill.classList.remove('hidden');
             } else {
                 wpPill.classList.add('hidden');
@@ -470,14 +515,19 @@
                 insp.classList.remove('hidden');
                 const inspIcon = $('wm-insp-icon');
                 if (inspIcon) {
-                    if (selected.id === '__waypoint__' || selected.category === 'player') {
+                    const inspKey = resolveBlipIconKey(selected);
+                    if (selected.id === '__waypoint__' || selected.category === 'player' || !BLIP_ICON_FILES[inspKey]) {
                         inspIcon.classList.add('hidden');
                     } else {
                         inspIcon.src = resolveBlipImageSrc(selected);
                         inspIcon.classList.remove('hidden');
                     }
                 }
-                if ($('wm-insp-cat')) $('wm-insp-cat').textContent = CATEGORY_LABELS[selected.category] || 'Marco';
+                if ($('wm-insp-cat')) {
+                    $('wm-insp-cat').textContent = selected.category === 'npc'
+                        ? `NPC · ${selected.npcRole || 'Personagem'}`
+                        : (CATEGORY_LABELS[selected.category] || 'Marco');
+                }
                 if ($('wm-insp-title')) $('wm-insp-title').textContent = selected.label || selected.id;
                 if ($('wm-insp-desc')) $('wm-insp-desc').textContent = selected.description || 'Localização oficial no mundo bruxo.';
                 const dist = formatDist(selected.position);
@@ -487,7 +537,7 @@
                 const routeBtn = $('wm-insp-route');
                 if (routeBtn) {
                     const isSameWp = selected.id === '__waypoint__';
-                    routeBtn.textContent = isSameWp ? 'Remover Rota (Waypoint)' : 'Marcar Rota até Aqui';
+                    routeBtn.textContent = isSameWp ? 'Remover Rota' : 'Marcar Rota';
                 }
                 const tpBtn = $('wm-insp-teleport');
                 if (tpBtn) {
@@ -795,7 +845,7 @@
             const rad = drawMarkerShape(sx, sy, blip, isSel, isHov);
             state.renderedPins.push({ blip, x: sx, y: sy, r: rad + 6 });
 
-            if (isSel || isHov || blip.category === 'quest' || blip.sourceType === 'admin' || blip.id === '__waypoint__' || state.camera.zoom >= 1.65) {
+            if (isSel || isHov || blip.category === 'quest' || blip.category === 'npc' && state.camera.zoom >= 1.2 || blip.sourceType === 'admin' || blip.id === '__waypoint__' || state.camera.zoom >= 1.65) {
                 const txt = String(blip.label || '');
                 if (txt) {
                     ctx.save();
@@ -878,14 +928,16 @@
         if ($('wm-map-title')) $('wm-map-title').textContent = spec.label;
 
         const buttons = document.querySelectorAll('.wm-region-btn');
-        const currentHere = Proj.resolveMapId(state.playerAreaId, state.playerPos, { detail: true });
+        const currentHere = Proj.resolveMapId(state.playerAreaId, state.playerPos, {
+            detail: true,
+            minimapState: state.minimapState,
+            mapPath: state.playerMapPath,
+        });
         for (const btn of buttons) {
             const id = btn.dataset.mapId;
             btn.classList.toggle('active', id === state.mapId);
             btn.classList.toggle('is-here', id === currentHere);
         }
-        const tacBtn = $('wm-tactical-btn');
-        if (tacBtn) tacBtn.classList.toggle('hidden', currentHere !== 'tactical_grid');
 
         syncFloorBar();
         state.selectedId = null;
@@ -1160,33 +1212,53 @@
         state.open = true;
         document.body.classList.remove('wm-hidden');
 
+        if (d.worldMaps && typeof d.worldMaps === 'object' && typeof Proj.configure === 'function') {
+            Proj.configure(d.worldMaps);
+            preloadMapImages();
+            syncRegionTabsFromConfig();
+        }
         if (d.playerHouse) applyHouseTheme(d.playerHouse);
         if (d.config) state.config = { ...state.config, ...d.config };
         if (typeof d.isStaff === 'boolean') state.isStaff = d.isStaff;
         if (d.playerAreaId) state.playerAreaId = String(d.playerAreaId);
+        if ('playerMapPath' in d) state.playerMapPath = String(d.playerMapPath || '');
+        if ('minimapState' in d) state.minimapState = d.minimapState || null;
         if (d.playerPos) state.playerPos = d.playerPos;
         if (Number.isFinite(Number(d.playerYaw))) state.playerYaw = Number(d.playerYaw);
         if ('waypoint' in d) state.waypoint = d.waypoint || null;
         if (Array.isArray(d.quests)) state.sources.quests = d.quests;
         if (Array.isArray(d.custom)) state.sources.custom = d.custom;
         if (Array.isArray(d.locations)) state.sources.locations = d.locations;
+        if (Array.isArray(d.npcs)) state.sources.npcs = d.npcs;
         if (Array.isArray(d.native)) state.sources.native = d.native;
         if (Array.isArray(d.players)) state.sources.players = d.players;
 
-        const targetMap = d.mapId || Proj.resolveMapId(state.playerAreaId, state.playerPos, { detail: true });
+        const targetMap = d.mapId || Proj.resolveMapId(state.playerAreaId, state.playerPos, {
+            detail: true,
+            minimapState: state.minimapState,
+            mapPath: state.playerMapPath,
+        });
         setMapRegion(targetMap, true);
     });
 
     onGame('viccs:ui:worldmap:update', (raw) => {
         const d = parseJson(raw, {});
+        if (d.worldMaps && typeof d.worldMaps === 'object' && typeof Proj.configure === 'function') {
+            Proj.configure(d.worldMaps);
+            preloadMapImages();
+            syncRegionTabsFromConfig();
+        }
         if (d.playerHouse && d.playerHouse !== state.playerHouse) applyHouseTheme(d.playerHouse);
         if (d.playerAreaId) state.playerAreaId = String(d.playerAreaId);
+        if ('playerMapPath' in d) state.playerMapPath = String(d.playerMapPath || '');
+        if ('minimapState' in d) state.minimapState = d.minimapState || null;
         if (d.playerPos) state.playerPos = d.playerPos;
         if (Number.isFinite(Number(d.playerYaw))) state.playerYaw = Number(d.playerYaw);
         if ('waypoint' in d) state.waypoint = d.waypoint || null;
         if (Array.isArray(d.quests)) state.sources.quests = d.quests;
         if (Array.isArray(d.custom)) state.sources.custom = d.custom;
         if (Array.isArray(d.locations)) state.sources.locations = d.locations;
+        if (Array.isArray(d.npcs)) state.sources.npcs = d.npcs;
         if (Array.isArray(d.native)) state.sources.native = d.native;
         if (Array.isArray(d.players)) state.sources.players = d.players;
         if (state.open) {

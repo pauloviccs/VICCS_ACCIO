@@ -4713,7 +4713,10 @@ test('1.17.4.0.0.7l Mapa 2D Medieval (M), Radar GTA V, WorldMap Bridge e remocao
     assert.ok(Math.abs(gringottsUv.u - 0.732) < 0.01);
     assert.ok(Math.abs(gringottsUv.v - 0.276) < 0.01);
     assert.equal(proj.yawToScreenDeg(-90, 'overland'), 0);
-    assert.equal(proj.yawToScreenDeg(90, 'diagon_alley'), 0);
+    // Beco Diagonal nao-espelhado (det > 0): girar +90° a direita no jogo gira +90° sentido horario no mapa
+    const diagYaw0 = proj.yawToScreenDeg(0, 'diagon_alley');
+    const diagYaw90 = proj.yawToScreenDeg(90, 'diagon_alley');
+    assert.equal(Math.round(((diagYaw90 - diagYaw0 + 360) % 360)), 90);
 
     // 2) Verifica nenhum CSS de overlay usa backdrop-filter (causador de glitch CEF OSR)
     for (const cssRel of ['../ui/tokens.css', '../ui/eye/styles.css', '../ui/hud/styles.css', '../ui/worldmap/styles.css']) {
@@ -5159,4 +5162,570 @@ test('1.17.4.0.0.7n Atlas 4K, tiles Radar, ícones Nano Banana HL, bloqueio MapP
     assert.match(clientSrc, /function resolveEffectiveAreaId\(/);
     assert.match(clientSrc, /worldMapCloseGraceUntil/);
 });
+
+test('1.82.2.0.0.8b Beco Diagonal sem Dungeon/tactical_grid, config viccs-worldmaps.json, projecao real do Radar HUD e blips de NPCs no Mapa/Bussola/Minimapa', async () => {
+    const fs = require('node:fs');
+    const vm = require('node:vm');
+    const path = require('node:path');
+    const proj = require('../ui/worldmap/projection');
+    const { createWorldMapBridge } = require('../server/worldmap-bridge');
+    const worldMapsData = require('../../../data/viccs-worldmaps.json');
+    const worldMapsExample = require('../../../data/viccs-worldmaps.example.json');
+    const worldMapsDefault = require('../config/worldmaps.default.json');
+
+    // 1) Arquivos de configuracao viccs-worldmaps validos e sem tactical_grid visivel
+    assert.equal(worldMapsData.hideTacticalGrid, true);
+    assert.equal(worldMapsExample.hideTacticalGrid, true);
+    assert.equal(worldMapsDefault.hideTacticalGrid, true);
+    assert.ok(worldMapsData.maps.diagon_alley.mapPaths.includes('/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap'));
+
+    // Reset com copia limpa apos configuracao para checar todos os assets referenciados
+    proj.configure(worldMapsData);
+    const uiBaseDir = path.join(__dirname, '../ui');
+    const checkAssetUrl = (url, label) => {
+        if (!url) return;
+        const rel = String(url).replace(/^fw:\/\/resources\/viccs-ui\/ui\//i, '');
+        const full = path.join(uiBaseDir, rel);
+        assert.ok(fs.existsSync(full) && fs.statSync(full).size > 5000, `Asset ausente ou corrompido (${label}): ${url}`);
+    };
+    for (const [id, spec] of Object.entries(proj.WORLD_MAPS)) {
+        checkAssetUrl(spec.image, `${id}.image`);
+        checkAssetUrl(spec.radarImage, `${id}.radarImage`);
+        if (spec.floorImages) {
+            for (const [fk, fUrl] of Object.entries(spec.floorImages)) checkAssetUrl(fUrl, `${id}.floorImages.${fk}`);
+        }
+        if (spec.radarFloorImages) {
+            for (const [fk, fUrl] of Object.entries(spec.radarFloorImages)) checkAssetUrl(fUrl, `${id}.radarFloorImages.${fk}`);
+        }
+    }
+
+    // 2) Diagon Alley First Spawn nunca cai em Dungeon/tactical_grid (via mapPath, areaId ou matchBounds)
+    const diagonSpawn = { x: 305.65, y: -1162.27, z: 308.65 };
+    assert.equal(proj.resolveMapId('Dungeon', diagonSpawn, { mapPath: '/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap' }), 'diagon_alley');
+    assert.equal(proj.resolveMapId('Dungeon', diagonSpawn), 'diagon_alley');
+    assert.equal(proj.resolveMapId('dungeon', null, { minimapState: { map: 'dungeon', region: 'dungeon' } }), 'diagon_alley');
+    assert.equal(proj.resolveRegionLabel('Dungeon', diagonSpawn, { map: 'dungeon', region: 'dungeon' }), 'Londres · Beco Diagonal');
+    assert.equal(proj.resolveMapId('Dungeon', { x: 367954.81, y: -452212.03, z: -85200 }), 'hogwarts');
+    assert.equal(proj.getVisibleMaps().some((m) => m.id === 'tactical_grid'), false);
+
+    // Suporte dinamico a novo mapa customizado configurado em viccs-worldmaps
+    proj.configure({
+        ...worldMapsData,
+        maps: {
+            ...worldMapsData.maps,
+            hogsmeade_test_mod: {
+                id: 'hogsmeade_test_mod',
+                label: 'Mod Arena Bruxa',
+                navLabel: 'Arena Mod',
+                mapPaths: ['/CustomMod/Maps/ArenaMod_DungeonMap'],
+                areaIds: ['ArenaMod_DungeonMap'],
+                image: 'fw://resources/viccs-ui/ui/assets/maps/hogsmeade-medieval.jpg',
+                radarImage: 'fw://resources/viccs-ui/ui/assets/maps/radar/hogsmeade-medieval.jpg',
+                bounds: { minX: -5000, maxX: 5000, minY: -5000, maxY: 5000, invertY: false },
+            },
+        },
+    });
+    assert.equal(proj.resolveMapId('Dungeon', null, { mapPath: '/CustomMod/Maps/ArenaMod_DungeonMap' }), 'hogsmeade_test_mod');
+    assert.equal(proj.resolveMapPathForArea('hogsmeade_test_mod'), '/CustomMod/Maps/ArenaMod_DungeonMap');
+    proj.configure(worldMapsData);
+
+    // 3) worldmap/index.html sem #wm-tactical-btn, sem assets/houses e com filtro NPCs
+    const wmHtml = fs.readFileSync(path.join(__dirname, '../ui/worldmap/index.html'), 'utf8');
+    const hudHtml = fs.readFileSync(path.join(__dirname, '../ui/hud/index.html'), 'utf8');
+    const wmAppSrc = fs.readFileSync(path.join(__dirname, '../ui/worldmap/app.js'), 'utf8');
+    assert.equal(wmHtml.includes('tactical_grid'), false);
+    assert.equal(wmHtml.includes('assets/houses/'), false);
+    assert.equal(wmAppSrc.includes('assets/houses/'), false);
+    assert.match(wmHtml, /data-cat="npc"/);
+    assert.match(hudHtml, /id="hud-compass-markers"/);
+
+    // 4) WorldMap Bridge agrega NPCs do viccs-builder e responde a viccs:map:npcsUpdated
+    const builderNpcs = [
+        {
+            npcId: 'npc_99711',
+            name: 'Garnuff',
+            title: 'Gringotts',
+            engine: 'human',
+            modelId: 'SK_Goblin',
+            map: 'Sil_LondonDungeon_DungeonMap',
+            virtualWorld: 0,
+            enabled: true,
+            position: { x: 7578, y: 11985, z: 291 },
+            links: { dialogueId: 'dlg_gringotts' },
+        },
+        {
+            npcId: 'npc_18249',
+            name: 'ClaireBeaumont',
+            title: 'Comerciante',
+            engine: 'human',
+            modelId: 'SK_Human',
+            map: 'Sil_LondonDungeon_DungeonMap',
+            virtualWorld: 0,
+            enabled: true,
+            position: { x: 4811, y: 4529, z: 212 },
+            links: { shopId: 'shop_diagon_1' },
+        },
+        {
+            npcId: 'npc_49559',
+            name: 'TimothyTeasdale',
+            title: 'Guia da Estação',
+            engine: 'human',
+            modelId: 'SK_Human',
+            map: 'Overland',
+            virtualWorld: 0,
+            enabled: true,
+            position: { x: 399367, y: -486963, z: -84962 },
+            links: { dialogueId: 'dlg_timothy' },
+        },
+    ];
+    const emittedServerEvents = [];
+    const serverHooks = new Map();
+    const clientHooks = new Map();
+    const viewerPlayer = {
+        id: 7,
+        nickname: 'BruxoTeste',
+        connected: true,
+        virtualWorld: 0,
+        position: diagonSpawn,
+        location: () => ({ areaId: 'Dungeon', map: '/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap', position: diagonSpawn }),
+        emit: (ev, raw) => emittedServerEvents.push({ id: 7, ev, data: JSON.parse(raw) }),
+    };
+    const bridge = createWorldMapBridge({
+        config: { featureToggles: { enabled: true }, worldMap: { enabled: true, showNpcs: true } },
+        worldMapsConfig: worldMapsData,
+        getOptApi: (name) => (name === 'viccs-builder' ? { listNpcs: () => builderNpcs } : null),
+        isPlayerStaff: async () => false,
+        logger: { warn: () => {} },
+        EventsRef: { on: (n, fn) => serverHooks.set(n, fn), onClient: (n, fn) => clientHooks.set(n, fn) },
+        PlayerManagerRef: { getAll: () => [viewerPlayer] },
+    });
+    bridge.bindEvents();
+    await bridge.syncPlayer(viewerPlayer);
+    const wmSync = emittedServerEvents.find((e) => e.ev === 'viccs:ui:worldmap:data')?.data;
+    assert.ok(wmSync && Array.isArray(wmSync.npcs) && wmSync.npcs.length === 3);
+    assert.equal(wmSync.npcs.find((n) => n.npcId === 'npc_99711')?.mapId, 'diagon_alley');
+    assert.equal(wmSync.npcs.find((n) => n.npcId === 'npc_49559')?.mapId, 'hogsmeade');
+
+    await serverHooks.get('viccs:map:npcsUpdated')();
+    assert.ok(emittedServerEvents.some((e) => e.ev === 'viccs:ui:worldmap:npcs'));
+
+    // 5) HUD UI (app.js): Radar desenha diagon-medieval.jpg e Bussola exibe NPCs de Diagon Alley filtrando Hogsmeade
+    const projSrc = fs.readFileSync(path.join(__dirname, '../ui/worldmap/projection.js'), 'utf8');
+    const hudAppSrc = fs.readFileSync(path.join(__dirname, '../ui/hud/app.js'), 'utf8');
+    const radarDrawCalls = [];
+    const makeDomNode = (id = '') => {
+        const cls = new Set();
+        const children = [];
+        return {
+            id,
+            children,
+            get childElementCount() { return children.length; },
+            className: '',
+            textContent: '',
+            innerHTML: '',
+            dataset: {},
+            style: {},
+            width: 216,
+            height: 216,
+            classList: {
+                add: (c) => cls.add(c),
+                remove: (c) => cls.delete(c),
+                toggle: (c, f) => (f ? cls.add(c) : cls.delete(c)),
+                contains: (c) => cls.has(c),
+            },
+            append: (...nodes) => children.push(...nodes),
+            appendChild: (n) => { children.push(n); return n; },
+            replaceChildren: (...nodes) => { children.length = 0; children.push(...nodes); },
+            addEventListener: () => {},
+            querySelectorAll: () => [],
+            querySelector: () => null,
+            getBoundingClientRect: () => ({ left: 0, top: 0, width: 200, height: 100 }),
+            getContext: () => ({
+                setTransform: () => {},
+                clearRect: () => {},
+                fillRect: () => {},
+                strokeRect: () => {},
+                rect: () => {},
+                clip: () => {},
+                setLineDash: () => {},
+                beginPath: () => {},
+                moveTo: () => {},
+                lineTo: () => {},
+                arc: () => {},
+                closePath: () => {},
+                stroke: () => {},
+                fill: () => {},
+                save: () => {},
+                restore: () => {},
+                translate: () => {},
+                rotate: () => {},
+                measureText: () => ({ width: 50 }),
+                strokeText: () => {},
+                fillText: () => {},
+                createRadialGradient: () => ({ addColorStop: () => {} }),
+                drawImage: (img, dx, dy, dw, dh) => radarDrawCalls.push({ src: img?.src, dx, dy, dw, dh }),
+            }),
+        };
+    };
+    const hudDom = new Map();
+    const hudListeners = new Map();
+    const createdImages = [];
+    class FakeImage {
+        constructor() { this.complete = false; this.naturalWidth = 0; this._src = ''; createdImages.push(this); }
+        set src(v) {
+            this._src = String(v);
+            this.complete = true;
+            this.naturalWidth = 1536;
+            if (typeof this.onload === 'function') this.onload();
+        }
+        get src() { return this._src; }
+    }
+    const hudSandbox = {
+        console, Math, Number, String, Boolean, Array, Object, Set, Map, JSON, Date,
+        Float32Array,
+        Image: FakeImage,
+        callEvent: () => {},
+        document: {
+            documentElement: { setAttribute: () => {} },
+            body: makeDomNode('body'),
+            getElementById: (id) => {
+                if (!hudDom.has(id)) hudDom.set(id, makeDomNode(id));
+                return hudDom.get(id);
+            },
+            createElement: (tag) => makeDomNode(tag),
+            createDocumentFragment: () => {
+                const kids = [];
+                return { children: kids, appendChild: (n) => { kids.push(n); return n; } };
+            },
+        },
+        window: null,
+        addEventListener: (ev, fn) => {
+            if (!hudListeners.has(ev)) hudListeners.set(ev, []);
+            hudListeners.get(ev).push(fn);
+        },
+        requestAnimationFrame: () => 0,
+        cancelAnimationFrame: () => {},
+    };
+    hudSandbox.window = hudSandbox;
+    vm.runInNewContext(projSrc, hudSandbox, { filename: 'ui/worldmap/projection.js' });
+    vm.runInNewContext(hudAppSrc, hudSandbox, { filename: 'ui/hud/app.js' });
+
+    const renderListeners = hudListeners.get('viccs:ui:hud:update') || [];
+    assert.ok(renderListeners.length === 1);
+    renderListeners[0]({
+        detail: {
+            visible: true,
+            worldMaps: worldMapsData,
+            playerPos: { x: 4500, y: 2000, z: 210 },
+            playerAreaId: 'Dungeon',
+            playerMapPath: '/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap',
+            cameraYaw: 90,
+            minimapImage: null,
+            useNativeMinimap: false,
+            radarSpanCm: 9500,
+            compassNpcRangeCm: 30000,
+            compassMaxMarkers: 12,
+            radarBlips: wmSync.npcs,
+            quests: null,
+        },
+    });
+
+    assert.ok(
+        radarDrawCalls.some((c) => c.src === 'fw://resources/viccs-ui/ui/assets/maps/radar/diagon-medieval.jpg' && c.dw > 200 && c.dh > 200),
+        'Radar da HUD deve projetar a imagem real do Beco Diagonal (diagon-medieval.jpg)',
+    );
+    assert.equal(hudDom.get('hud-minimap-region').textContent, 'Londres · Beco Diagonal');
+
+    // Camera em yaw 90 (+Y): de (4500, 2000), Garnuff (7578, 11985) e ClaireBeaumont (4811, 4529) entram na bussola; TimothyTeasdale (Hogsmeade) NAO entra!
+    const markersContainer = hudDom.get('hud-compass-markers');
+    const renderedMarkers = markersContainer.children?.[0]?.children || [];
+    assert.equal(renderedMarkers.length, 2, 'Bussola deve renderizar os 2 NPCs no campo de visao do Beco Diagonal sem misturar NPCs de Hogsmeade');
+    assert.ok(renderedMarkers.some((el) => el.className.includes('is-shop')));
+    assert.ok(renderedMarkers.some((el) => el.className.includes('is-dialogue')));
+
+    // 6) WorldMap UI (worldmap/app.js): abrindo em Diagon Alley ('Dungeon' + mapPath) abre Beco Diagonal com contagem NPCs = 2
+    const wmDom = new Map();
+    const wmListeners = new Map();
+    const wmBodyClasses = new Set(['wm-hidden']);
+    const wmSandbox = {
+        console, Math, Number, String, Boolean, Array, Object, Set, Map, JSON, Date,
+        Image: FakeImage,
+        callEvent: () => {},
+        document: {
+            documentElement: { setAttribute: () => {} },
+            body: { classList: { add: (c) => wmBodyClasses.add(c), remove: (c) => wmBodyClasses.delete(c), contains: (c) => wmBodyClasses.has(c) } },
+            getElementById: (id) => {
+                if (!wmDom.has(id)) wmDom.set(id, makeDomNode(id));
+                return wmDom.get(id);
+            },
+            querySelectorAll: () => [],
+            createElement: (tag) => makeDomNode(tag),
+            createDocumentFragment: () => {
+                const kids = [];
+                return { children: kids, appendChild: (n) => { kids.push(n); return n; } };
+            },
+        },
+        window: null,
+        addEventListener: (ev, fn) => {
+            if (!wmListeners.has(ev)) wmListeners.set(ev, []);
+            wmListeners.get(ev).push(fn);
+        },
+    };
+    wmSandbox.window = wmSandbox;
+    vm.runInNewContext(projSrc, wmSandbox, { filename: 'ui/worldmap/projection.js' });
+    vm.runInNewContext(wmAppSrc, wmSandbox, { filename: 'ui/worldmap/app.js' });
+    const wmOpenListeners = wmListeners.get('viccs:ui:worldmap:open') || [];
+    assert.equal(wmOpenListeners.length, 1);
+    wmOpenListeners[0]({
+        detail: {
+            worldMaps: worldMapsData,
+            config: wmSync.config,
+            playerAreaId: 'Dungeon',
+            playerMapPath: '/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap',
+            playerPos: diagonSpawn,
+            playerYaw: 90,
+            npcs: wmSync.npcs,
+            locations: wmSync.locations,
+            custom: [],
+            quests: [],
+            players: [],
+            native: [],
+        },
+    });
+    assert.equal(wmBodyClasses.has('wm-hidden'), false);
+    assert.equal(wmDom.get('wm-map-title').textContent, 'Beco Diagonal (Londres)', 'WorldMap deve abrir no Beco Diagonal mesmo se HL reportar Dungeon');
+    assert.equal(wmDom.get('wm-cnt-npc').textContent, '2', 'Filtro NPCs do WorldMap deve contabilizar os 2 NPCs do Beco Diagonal');
+});
+
+test('1.82.2.0.0.8c Hogsmeade afinidade 1:1, Beco Diagonal sem espelhamento (det>0), bussola real, modal coeso do WorldMap e atalho F5 de varinha', () => {
+    const vm = require('vm');
+    const fs = require('fs');
+    const path = require('path');
+
+    const rootDir = path.resolve(__dirname, '../../..');
+    const proj = require('../ui/worldmap/projection');
+    const worldMapsData = JSON.parse(fs.readFileSync(path.join(rootDir, 'data/viccs-worldmaps.json'), 'utf8'));
+    const uiCfg = JSON.parse(fs.readFileSync(path.join(rootDir, 'data/viccs-ui.json'), 'utf8'));
+    const uiDefaultCfg = JSON.parse(fs.readFileSync(path.join(__dirname, '../config/default.json'), 'utf8'));
+    const uiExampleCfg = JSON.parse(fs.readFileSync(path.join(rootDir, 'data/viccs-ui.example.json'), 'utf8'));
+    const { buildHudConfigPayload } = require('../server/service');
+
+    proj.configure(worldMapsData);
+
+    // 1) Hogsmeade affine det > 0 e projecao correta da Estacao & Timothy na borda oeste da plataforma (sem empurrar para o lado leste do edificio)
+    const hmSpec = proj.getMapSpec('hogsmeade');
+    assert.ok(hmSpec?.affine, 'Hogsmeade deve possuir matriz afim calibrada 1:1');
+    assert.ok((hmSpec.affine.a * hmSpec.affine.d - hmSpec.affine.b * hmSpec.affine.c) > 0, 'Hogsmeade affine det > 0 (nao espelhado)');
+    const timUv = proj.projectWorldToUV(399366.84, -486963.25, 'hogsmeade');
+    const staUv = proj.projectWorldToUV(399893.84, -486100.69, 'hogsmeade');
+    assert.ok(timUv.u >= 0.77 && timUv.u <= 0.79, `Timothy na plataforma/trilhos (u=${timUv.u})`);
+    assert.ok(staUv.u >= 0.785 && staUv.u <= 0.805, `StationSpawn na plataforma da estacao (u=${staUv.u})`);
+    assert.ok(timUv.u < staUv.u, 'Timothy fica a Oeste de StationSpawn');
+
+    // 2) Beco Diagonal com similaridade rigida det > 0 (nao espelhado)
+    const dgSpec = proj.getMapSpec('diagon_alley');
+    assert.ok(dgSpec?.affine, 'Diagon Alley deve usar similaridade calibrada');
+    assert.ok((dgSpec.affine.a * dgSpec.affine.d - dgSpec.affine.b * dgSpec.affine.c) > 0, 'Diagon Alley affine det > 0 (nao espelhado)');
+    const vassUv = proj.projectWorldToUV(3116.23, 5941.55, 'diagon_alley');
+    const malkUv = proj.projectWorldToUV(4687.3, 4671.28, 'diagon_alley');
+    assert.ok(vassUv.inBounds && malkUv.inBounds);
+    assert.ok(vassUv.v > malkUv.v, 'Em Beco Diagonal nao-espelhado, Vassouras (direita) fica abaixo-direita de Malkin (esquerda) na avenida');
+    assert.equal(proj.yawToCompassDeg(27, 'hogsmeade'), 117, 'Camera yaw +27 UE4 em Hogsmeade corresponde a SE 117° na bussola');
+    assert.equal(proj.yawToCompassDeg(-90, 'overland'), 0, 'Camera yaw -90 UE4 em Overland corresponde a N 0° na bussola');
+
+    // 3) HUD App: bussola mostra SE 117° (cameraYaw=27) e atualiza atalho F5 de varinha
+    const hudDom = new Map();
+    const hudListeners = new Map();
+    const makeNode = (id) => {
+        const classes = new Set();
+        const node = {
+            id,
+            textContent: '',
+            value: '',
+            src: '',
+            dataset: {},
+            children: [],
+            style: { setProperty: () => {} },
+            classList: {
+                add: (...c) => c.forEach((x) => classes.add(x)),
+                remove: (...c) => c.forEach((x) => classes.delete(x)),
+                toggle: (x, f) => { if (f === undefined ? !classes.has(x) : Boolean(f)) classes.add(x); else classes.delete(x); },
+                contains: (x) => classes.has(x),
+            },
+            setAttribute: () => {},
+            addEventListener: () => {},
+            append: (...n) => node.children.push(...n),
+            appendChild: (n) => { node.children.push(n); return n; },
+            replaceChildren: (...n) => { node.children = [...n]; },
+            get childElementCount() { return node.children.length; },
+            querySelectorAll: () => [],
+            querySelector: () => null,
+            getBoundingClientRect: () => ({ left: 0, top: 0, width: 200, height: 100 }),
+            getContext: () => ({
+                setTransform: () => {}, clearRect: () => {}, fillRect: () => {}, strokeRect: () => {},
+                beginPath: () => {}, moveTo: () => {}, lineTo: () => {}, arc: () => {}, closePath: () => {},
+                stroke: () => {}, fill: () => {}, save: () => {}, restore: () => {}, drawImage: () => {},
+                createRadialGradient: () => ({ addColorStop: () => {} }),
+            }),
+        };
+        return node;
+    };
+    class FakeImage {
+        set src(v) { this._src = v; this.complete = true; this.naturalWidth = 1024; }
+        get src() { return this._src || ''; }
+    }
+    const hudSandbox = {
+        console, Math, Number, String, Boolean, Array, Object, Set, Map, JSON, Date, Float32Array,
+        Image: FakeImage,
+        callEvent: () => {},
+        document: {
+            documentElement: { setAttribute: () => {} },
+            body: makeNode('body'),
+            getElementById: (id) => {
+                if (!hudDom.has(id)) hudDom.set(id, makeNode(id));
+                return hudDom.get(id);
+            },
+            createElement: (tag) => makeNode(tag),
+            createDocumentFragment: () => ({ children: [], appendChild(n) { this.children.push(n); return n; } }),
+        },
+        window: null,
+        addEventListener: (ev, fn) => {
+            if (!hudListeners.has(ev)) hudListeners.set(ev, []);
+            hudListeners.get(ev).push(fn);
+        },
+        requestAnimationFrame: () => 0,
+        cancelAnimationFrame: () => {},
+    };
+    hudSandbox.window = hudSandbox;
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/worldmap/projection.js'), 'utf8'), hudSandbox, { filename: 'projection.js' });
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/hud/app.js'), 'utf8'), hudSandbox, { filename: 'hud/app.js' });
+
+    const onHudUpdate = hudListeners.get('viccs:ui:hud:update')[0];
+    onHudUpdate({
+        detail: {
+            visible: true,
+            worldMaps: worldMapsData,
+            playerPos: { x: 399366.84, y: -486963.25, z: -84962.36 },
+            playerAreaId: 'Overland',
+            cameraYaw: 27,
+            wandEquipped: true,
+            wandToggleKey: 'F5',
+            quests: null,
+        },
+    });
+    assert.equal(hudDom.get('compass-heading-text').textContent, 'SE 117°');
+    assert.equal(hudDom.get('hud-wand-text').textContent, 'Varinha em Mãos');
+    assert.equal(hudDom.get('hud-wand-toggle-key').textContent, 'F5');
+    assert.equal(hudDom.get('hud-wand-key-hint').classList.contains('is-active'), true);
+
+    // 4) Layout do WorldMap: pilula de waypoint movida para viewport (nao quebra topbar) e footer fora do viewport
+    const wmHtml = fs.readFileSync(path.join(__dirname, '../ui/worldmap/index.html'), 'utf8');
+    const wmCss = fs.readFileSync(path.join(__dirname, '../ui/worldmap/styles.css'), 'utf8');
+    const hudHtml = fs.readFileSync(path.join(__dirname, '../ui/hud/index.html'), 'utf8');
+    const topbarBlock = wmHtml.slice(wmHtml.indexOf('<header'), wmHtml.indexOf('</header>'));
+    assert.equal(topbarBlock.includes('wm-waypoint-pill'), false, 'Pill de waypoint nao deve residir dentro da topbar');
+    assert.ok(wmHtml.includes('id="wm-waypoint-pill"'));
+    assert.ok(wmHtml.indexOf('class="wm-footer-hints"') > wmHtml.indexOf('</main>'), 'Footer hints deve ficar fora de .wm-viewport');
+    assert.match(wmCss, /\.wm-waypoint-pill\s*\{[\s\S]*white-space:\s*nowrap/);
+    assert.ok(hudHtml.includes('id="hud-wand-key-hint"') && hudHtml.includes('action-wand.svg') && hudHtml.includes('id="hud-wand-toggle-key"'));
+
+    // 5) Atalho F5 de varinha: configs, server handler e client shortcut + toggle (sem engolir teclas HL)
+    assert.equal(uiCfg.hud.wandToggleKey, 'f5');
+    assert.equal(uiDefaultCfg.hud.wandToggleKey, 'f5');
+    assert.equal(uiExampleCfg.hud.wandToggleKey, 'f5');
+    assert.equal(buildHudConfigPayload(uiCfg).wandToggleKey, 'f5');
+
+    const srvEvents = new Map();
+    const cliHandlers = new Map();
+    const srvSandbox = {
+        console, Math, Number, String, Boolean, Array, Object, Set, Map, JSON, Date,
+        setTimeout: () => 1, clearTimeout: () => {}, setInterval: () => 1, clearInterval: () => {},
+        require: (id) => require(id.startsWith('.') ? path.resolve(__dirname, '../server', id) : id),
+        Imports: {
+            get: (name) => name === 'hmp-lib'
+                ? { logger: { create: () => ({ info: () => {}, warn: () => {}, debug: () => {} }) }, rateLimit: { create: () => ({ allow: () => true }) } }
+                : (name === 'hmp-ui' ? {} : { config: { load: () => uiCfg }, registry: { register: () => {}, setReady: () => {} }, ecosystem: { getApi: () => null }, safeImport: () => null }),
+        },
+        Exports: { register: () => {} },
+        Events: { on: (e, fn) => srvEvents.set(e, fn), onClient: (e, fn) => cliHandlers.set(e, fn), emit: () => {} },
+    };
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../server/main.js'), 'utf8'), srvSandbox, { filename: 'viccs-ui/server/main.js' });
+
+    let srvEquipped = false;
+    const mockSrvPlayer = {
+        id: 42,
+        connected: true,
+        wand: {
+            isEquipped: () => srvEquipped,
+            equip: () => { srvEquipped = true; },
+            unequip: () => { srvEquipped = false; },
+        },
+    };
+    cliHandlers.get('viccs:ui:wand:toggle')?.(mockSrvPlayer, JSON.stringify({ equipped: true }));
+    assert.equal(srvEquipped, true, 'Servidor deve empunhar a varinha do jogador');
+    cliHandlers.get('viccs:ui:wand:toggle')?.(mockSrvPlayer, JSON.stringify({ equipped: false }));
+    assert.equal(srvEquipped, false, 'Servidor deve guardar a varinha ao alternar');
+
+    const shortcuts = new Map();
+    const swallowed = [];
+    const cliEvents = new Map();
+    const serverEmits = [];
+    let localEquipped = false;
+    let fakeNowMs = 50000;
+    class FakeDate extends Date { static now() { return fakeNowMs; } }
+    const cliSandbox = {
+        console, Math, Number, String, Boolean, Array, Object, Set, Map, JSON, Date: FakeDate,
+        setTimeout: () => 1, clearTimeout: () => {}, setInterval: () => 1, clearInterval: () => {},
+        Imports: {
+            get: () => ({
+                logger: { create: () => ({ info: () => {}, warn: () => {}, debug: () => {} }) },
+                input: {
+                    shortcuts: { register: (def) => { shortcuts.set(def.id, def); return () => {}; } },
+                    controls: { held: () => false, acquire: () => ({ release: () => {} }) },
+                },
+            }),
+        },
+        Events: {
+            on: (ev, fn) => cliEvents.set(ev, fn),
+            emit: () => {},
+            emitServer: (ev, raw) => serverEmits.push({ ev, raw }),
+        },
+        Web: { createView: () => 9, on: () => {}, emit: () => {}, showView: () => {}, hideView: () => {}, focusView: () => {}, isViewVisible: () => true },
+        Game: { setKeySwallowed: (k, v) => swallowed.push({ k, v }), isMenuOpen: () => false, areControlsLocked: () => false, notify: () => {} },
+        Hud: { hideGroup: () => {}, showGroup: () => {} },
+        Minimap: { state: () => ({ areaId: 'Overland', region: 'hogsmeade' }) },
+        LocalPlayer: {
+            position: { x: 399366.84, y: -486963.25, z: -84962.36 },
+            location: () => ({ areaId: 'Overland', map: '/Game/Levels/Overland/Overland' }),
+            gameplayStat: () => 100,
+            wand: {
+                isEquipped: () => localEquipped,
+                equip: () => { localEquipped = true; },
+                unequip: () => { localEquipped = false; },
+            },
+        },
+        Camera: { capture: () => ({ rotation: { yaw: 27 } }) },
+    };
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8'), cliSandbox, { filename: 'viccs-ui/client/main.js' });
+    cliEvents.get('viccs:ui:hud:meta')?.(JSON.stringify({ hasCharacter: true, house: 'gryffindor', name: 'TESTE F' }));
+    cliEvents.get('viccs:ui:hud:config')?.(JSON.stringify(buildHudConfigPayload(uiCfg)));
+
+    const wandDef = shortcuts.get('wand-equip-toggle');
+    assert.ok(wandDef, 'Client deve registrar atalho wand-equip-toggle');
+    assert.equal(wandDef.key, 'f5');
+    assert.equal(wandDef.when(), true);
+    assert.equal(swallowed.some((s) => s.k === 'f5'), false, 'Tecla F5 nao deve engolir teclas nativas');
+
+    wandDef.handler();
+    assert.equal(localEquipped, true);
+    assert.equal(JSON.parse(serverEmits.at(-1).raw).equipped, true);
+    // Segundo toque imediato (< 280ms) respeita anti-bounce; apos 320ms guarda a varinha
+    wandDef.handler();
+    assert.equal(localEquipped, true);
+    fakeNowMs += 320;
+    wandDef.handler();
+    assert.equal(localEquipped, false);
+    assert.equal(JSON.parse(serverEmits.at(-1).raw).equipped, false);
+});
+
 

@@ -1,10 +1,10 @@
 # VICCS Accio RP — Servidor Base ArcaneMP (`server/`)
 
-Estrutura base preparada para **ArcaneMP `1.17.4` (`Framework 44.3.0`)** + **HMP Foundations `v0.12.0`** (`https://arcane.mp/hosting` e `https://docs.arcane.mp/`).
+Estrutura base preparada para **ArcaneMP `1.18.2` (`Framework 44.4.0`)** + **HMP Foundations `v0.12.0`** (`https://arcane.mp/hosting` e `https://docs.arcane.mp/`).
 
 ## O que está configurado neste servidor
 
-- **Runtime Windows ArcaneMP `1.17.4` (`FW 44.3.0`):** (`ArcaneMPServer.exe`, `crashpad_handler.exe`, `libnode.dll`) instalado em `server/`, e launcher base do jogador em `../client/ArcaneMPLauncher.exe` (além do **Accio RP Launcher `v0.0.4.a`** em `../launcher/`).
+- **Runtime Windows ArcaneMP `1.18.2` (`FW 44.4.0`):** (`ArcaneMPServer.exe`, `crashpad_handler.exe`, `libnode.dll`) instalado em `server/`, e launcher base do jogador em `../client/ArcaneMPLauncher.exe` (além do **Accio RP Launcher `v0.0.4.a`** em `../launcher/`).
 - **`server.json` (e `server.example.json`):** Porta `27016` (UDP + TCP), `maxplayers: 128`, masterlist token configurado, `"mods": ["1520949"]` (**Diagon Alley London & Knockturn Alley**) e `mod.autoRespawn: true`.
 - **HMP Foundations `v0.12.0` + `11` Resources Autorais VICCS:** `41` resources ativos (`30` `hmp-*` + `11` módulos `viccs-core`, `viccs-ui`, `viccs-economy`, `viccs-needs`, `viccs-spells`, `viccs-characters`, `viccs-sorting`, `viccs-quests`, `viccs-admin`, `viccs-zones` e `viccs-builder`), com **`59` arquivos JSON** em `server/data/`, Atlas Cartográfico 2D 4K + Radar em tempo real, Inventário Grid Tarkov/DayZ, Build Mode 3D, NPC Studio, PolyZone Studio e painel `F4`.
 - **Iniciadores Otimizados para VPS & Memória (`runtime-tuning.ps1`):**

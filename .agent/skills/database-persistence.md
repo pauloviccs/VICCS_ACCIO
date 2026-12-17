@@ -37,26 +37,40 @@ Todo resource com persistência DEVE ter um `server/database.js`:
 
 'use strict';
 
-const mysql = exports['hmp-mysql'];
+const mysql = Imports.get('hmp-mysql');
 
-// ─── Inicialização ───────────────────────────────────────────
+// ─── Inicialização com Migrations Versionadas ────────────────
 
-async function initDatabase() {
-    await mysql.query(`
-        CREATE TABLE IF NOT EXISTS viccs_{tabela} (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            character_id INT NOT NULL,
-            data_field VARCHAR(255) NOT NULL,
-            quantity INT DEFAULT 0,
-            metadata TEXT DEFAULT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            INDEX idx_character (character_id),
-            INDEX idx_data (data_field)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    `);
+async function initDatabase(logger) {
+    if (!mysql?.migrate) {
+        logger?.warn?.('[viccs-{nome}] hmp-mysql indisponível.');
+        return false;
+    }
 
-    console.log('[viccs-{nome}] ✓ Database tables verificadas');
+    // NUNCA editar uma migration já aplicada (hmp-mysql valida checksum!)
+    // Sempre adicionar nova versão (version: 2, 3...) e manter name <= 128 chars.
+    await mysql.migrate('viccs-{nome}', [
+        {
+            version: 1,
+            name: 'create_viccs_{tabela}',
+            statements: [
+                `CREATE TABLE IF NOT EXISTS viccs_{tabela} (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    character_id INT NOT NULL,
+                    data_field VARCHAR(255) NOT NULL,
+                    quantity INT DEFAULT 0,
+                    metadata TEXT DEFAULT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    INDEX idx_character (character_id),
+                    INDEX idx_data (data_field)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+            ],
+        },
+    ]);
+
+    logger?.info?.('[viccs-{nome}] Tabelas verificadas via MySQL.migrate');
+    return true;
 }
 ```
 
@@ -212,14 +226,14 @@ Booleans:           TINYINT(1)                → is_active, is_completed
 
 ## Regras Inegociáveis
 
-1. **SEMPRE** use prepared statements (?) — NUNCA concatene strings SQL
-2. **SEMPRE** use `CREATE TABLE IF NOT EXISTS` na inicialização
-3. **SEMPRE** trate erros de query com try/catch
-4. **SEMPRE** log erros com contexto suficiente para debug
-5. **NUNCA** exponha erros de SQL ao client
-6. **SEMPRE** use transações para operações multi-tabela
-7. **SEMPRE** use soft delete quando possível
-8. **SEMPRE** use utf8mb4 para suportar caracteres especiais
-9. **SEMPRE** indexe foreign keys
-10. **NUNCA** faça SELECT * em produção — liste colunas explicitamente
+1. **SEMPRE** use `Imports.get('hmp-mysql')` e `mysql.migrate('viccs-...', [{ version, name, statements: [...] }])` (com `name <= 128` chars) — **NUNCA** altere uma migration já aplicada (crie sempre `version: 2`, `3`...)
+2. **SEMPRE** use prepared statements (`?`) — NUNCA concatene strings SQL
+3. **SEMPRE** use `CREATE TABLE IF NOT EXISTS` na inicialização
+4. **SEMPRE** trate erros de query com try/catch e fallback gracioso sem crashar o boot
+5. **SEMPRE** log erros com prefixo `[viccs-{nome}]` e contexto suficiente para debug
+6. **NUNCA** exponha erros de SQL ao client
+7. **SEMPRE** use transações (`mysql.transaction`) para operações multi-tabela
+8. **SEMPRE** use soft delete (`deleted_at`) quando aplicável
+9. **SEMPRE** use `utf8mb4` para suportar caracteres especiais
+10. **SEMPRE** indexe foreign keys e evite `SELECT *` desnecessário em queries quentes de produção
 

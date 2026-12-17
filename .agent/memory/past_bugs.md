@@ -1,6 +1,6 @@
-# Histórico Completo de Bugs & Análise de Logs (`server/.agent/logs/0..35`)
+# Histórico Completo de Bugs & Análise de Logs (`server/.agent/logs/0..49`)
 
-> Registro consolidado em `2026-12-09` a partir da análise delta de **todos os 36 grupos de logs** em [`server/.agent/logs/`](../../server/.agent/logs) (`0.log`..`12.log` e pastas `13`..`35 - Builder, Gizmo, Npcs, Assets, Props`), cruzado com [`launcher/.agent/logs/user-logs/2026-12-08_13-55-19_log_068.log`](../../launcher/.agent/logs/user-logs/2026-12-08_13-55-19_log_068.log) e pacotes de deploy em [`.agent/vps/updates/`](../vps/updates).
+> Registro consolidado em `2026-12-14` a partir da análise delta de **todos os 50 grupos de logs** em [`server/.agent/logs/`](../../server/.agent/logs) (`0.log`..`12.log` e pastas `13`..`49 - Pré Otimização`), cruzado com [`launcher/.agent/logs/user-logs/2026-12-08_13-55-19_log_068.log`](../../launcher/.agent/logs/user-logs/2026-12-08_13-55-19_log_068.log) e pacotes de deploy em [`.agent/vps/updates/`](../vps/updates).
 
 ---
 
@@ -12,7 +12,8 @@
 | `2026-12-02` a `2026-12-04` | `14`..`21` | `1.16.2` (`c0ac650`) | `FW 44.2.0` | Jornada Inicial (`viccs-quests`), Grimório (`viccs-spells`), Vestes `viccs-characters`, Olho Mágico / Sentar 3D |
 | `2026-12-04` a `2026-12-07` | `22`..`29` | `1.16.2` → `1.16.4` (`5eaede7`) | `FW 44.2.0` → `44.3.0` | `viccs-zones` (`1.64.1.0.0.6i..6n`), `viccs-builder` (`1.64.1.0.0.6o..6r`) e NoClip invisível |
 | `2026-12-08` | `30`..`32` + `log_068` | `1.16.2` → `1.17.2` (`71f4f8f`) | `FW 44.3.0` | Pacotes `1.64.1.0.0.6s`, `1.72.2.0.0.7a..7c` (Mira Universal, Voo Livre no Builder, NPCs no Gizmo) + atualização de manifesto do Launcher |
-| `2026-12-09` | `33`..`35` + estado atual | `1.17.2` → `1.17.4` (`58b7f79`) | `FW 44.3.0` | Pacote `1.17.4.0.0.7a` (alinhamento OBB/Gizmo, `Quaternion.fromEuler`) e `1.17.4.0.0.7b` (nametags sem overlap, `Collider.create` em NPCs/props, `RMB` FreeCam 3D) |
+| `2026-12-09` | `33`..`35` | `1.17.2` → `1.17.4` (`58b7f79`) | `FW 44.3.0` | Pacote `1.17.4.0.0.7a` (alinhamento OBB/Gizmo, `Quaternion.fromEuler`) e `1.17.4.0.0.7b` (nametags sem overlap, `Collider.create` em NPCs/props, `RMB` FreeCam 3D) |
+| `2026-12-10` a `2026-12-12` | `36`..`49` | `1.17.4` (`58b7f79`) | `FW 44.3.0` | Pacotes `1.17.4.0.0.7c..7o_specs_update` (RLS/Masterlist, Create a Shop, Gringotes, Escudo Mágico, Inventário Grid Tarkov/DayZ, Atlas 4K/Radar, `AvatarPreview` 1:1, `interactAnim` e Tuning VPS) |
 
 > [!NOTE]
 > Os arquivos `ArcaneMP.log` e `hogwarts-mp.log` nas pastas `13`..`35` são **cumulativos** (append entre sessões). Por isso, a auditoria abaixo isola os **deltas novos de cada pasta** separando avisos constantes do host/HMP dos bugs reais de cada sessão.
@@ -126,23 +127,47 @@
 
 ---
 
+### Fase Lojas, Grid Inventory, Atlas 4K, `AvatarPreview` 1:1 & VPS Tuning — `36` a `49` (`2026-12-10` → `2026-12-12`, `1.17.4` / `FW 44.3.0`)
+- **`36`..`41` (`1.17.4.0.0.7c` → `1.17.4.0.0.7h` — Shops, Grid Inventory, Needs, Tecla `I` & `consumeFx`):**
+  - **`41` (`viccs-ui` / `viccs-needs` / `viccs-builder`):**
+    - `ReferenceError: safeParse is not defined` em `viccs-ui/client/main.js` ao processar `consumeFx` (corrigido com `parseJsonSafe(raw, {})` + pré-load/retry em `playClientSfx`); `actionError` deixava slot fantasma em consumo pendente (`clearPendingConsumeState()`).
+    - Pressionar **`I`** abria a `Mochila Arcanum` e simultaneamente o Field Guide nativo `Equipamento` (corrigido via `setInventoryKeySwallowed` / `Game.setKeySwallowed('i', next)`).
+    - `viccs-builder` sem dependência explícita de `hmp-audio` perdia SFX nas lojas e diálogos (corrigido com `preferServerAudio: true` e fallback `ViccsUi.audioCue`).
+  - **`38`..`40`:** loop contínuo de áudio `Nurturing_Brewing_CompleteBrewing_Play` e clipes inválidos em NPCs; ajuste de `hmp-inventory` (`DEFAULT_VIEW_URL`) para abrir diretamente a Grid UI Tarkov/DayZ (`viccs_inventory_layouts` v2).
+- **`42`..`47` (`1.17.4.0.0.7i` → `1.17.4.0.0.7n` — Tecla `T`, TDZ Studio, `Lumos`, Beco Diagonal, `MapPawn`, Blips & `AvatarPreview`):**
+  - **TDZ no Studio Builder (`logs/43` / `7j`):** leitura de `state` antes da declaração travava botões e abas do Studio; corrigido ordenando declarações no topo de `ui/studio/app.js`.
+  - **Tecla `T` nativa & Interação NPC (`logs/44` / `7k`):** `T` abria o menu nativo de magias por cima das UIs (bloqueado); `interaction.interactAnim` e retorno limpo via `HL_NEUTRAL_TRANSITION_CLIP` eliminaram loop infinito pós-interação `F`/`ALT`.
+  - **Glitches de `Lumos` & CEF (`logs/45` / `7l`):** `useMapCapture: true` e `backdrop-filter` causavam artefatos visuais durante `Lumos`; desativado `useMapCapture: false` e removido `backdrop-filter` em todas as UIs.
+  - **Atlas 2D (`M`), `theme.css` MIME, Beco Diagonal, `MapPawn` & `viccs-admin-blips` (`logs/47` + `logs/49` / `7n`):**
+    - `[Web/JS] ... Refused to apply style from 'fw://resources/viccs-ui/ui/theme.css' because its MIME type ('text/plain')...` → `worldmap` alinhado a `tokens.css` + `ornaments.js`.
+    - Beco Diagonal (`Sil_LondonDungeon_DungeonMap`) abria `dungeon-parchment.jpg` e Estação de Hogsmeade caía em Hogwarts → corrigido priorizando `LocalPlayer.location().areaId` (`resolveEffectiveAreaId`) + geofence calibrado.
+    - `[Human] local transform HELD, stand-in possessed ('MapPawn')` ao fechar o mapa → bloqueado retorno ao `MapPawn` nativo via `isCustomWorldMapActive` / `worldMapCloseGraceUntil`.
+    - `[viccs-admin] Fallback JSON ativo para blips do mapa (migration 1 needs a name of at most 128 characters / contains an invalid statement)` → `blips-store.js` corrigido para `statements: [...]` com `name <= 128` chars.
+    - **`AvatarPreview` Chaos Cloth:** `world.scale: 0.6` explodia vestes/cabelos no `ESC`; corrigido com `world: { scale: 1.0, depth: 120, margin: 16, isolate: true }`.
+- **`48 - VPS SPECS` & `49 - Pré Otimização` (`1.17.4.0.0.7o_specs_update`):**
+  - Inventário físico da VPS (`WIN-TVJFV24LUKT`: `3 vCPUs AMD Ryzen 9 7900X @ 4.69 GHz`, `4.424 MB` RAM, disco `VirtIO SCSI`) + diagnóstico de `hogwarts-mp.log` (`ReferenceError: Core is not defined` anterior já resolvido, aviso constante inofensivo `[hmp-loot] This server build has no Lootables builtin`, e `viccs-ui.json` com `showNativeMapIcons: true` ativo na VPS).
+  - Resolvido via `runtime-tuning.ps1`, `Start_Server_VPS_Turbo.bat`, `[T]` MariaDB `my.ini` (`384M` InnoDB) e correção `showNativeMapIcons: false` em `server/data/viccs-ui.json`.
+
+---
+
 ## 3. Antipadrões Recorrentes (Checklist Anti-Regressão)
 
-1. **Migrations Imutáveis (`hmp-mysql`):** Nunca editar migrations já aplicadas (`logs/8`); toda alteração de coluna/tabela exige incremento de versão (`v2`, `v3`...).
+1. **Migrations Imutáveis & Formato `hmp-mysql`:** Nunca editar migrations já aplicadas (`logs/8`); usar sempre `statements: [...]` e `name <= 128` chars (`logs/47`/`49`), criando versões incrementais (`v2`, `v3`...).
 2. **APIs do Sandbox ArcaneMP (`Client` V8):**
    - Teclado é `Key` (`Key.isDown`, `Key.on`), **não** `Input` (`logs/14`, `logs/16`, `logs/17`, `logs/28`).
    - Eventos de rede usam `Events.on(...)` (`Events.onServer` não existe — `logs/28`).
-   - CEF WebViews exigem URL completa `fw://resources/<resource>/...` (`logs/13`, `logs/29`) e `e.preventDefault()` no `contextmenu` (`logs/19/cef.log`).
+   - CEF WebViews exigem URL completa `fw://resources/<resource>/...` (`logs/13`, `logs/29`), `tokens.css` + `ornaments.js` (nunca `backdrop-filter` — `logs/45`), `ViccsOrnaments.enhanceSelects()` em `<select>`, e `e.preventDefault()` no `contextmenu` (`logs/19/cef.log`).
    - Na `1.17.2+`, `Chat.isUIVisible()` permanece `true` com chat fechado (`logs/31`); verificar apenas estado real de digitação.
-   - Na `1.17.4`, `Entity.rotation` requer `Quaternion.fromEuler(...)` (`logs/34`).
-3. **Nomes, IDs e Paths do HL:**
+   - Na `1.17.4`, `Entity.rotation` requer `Quaternion.fromEuler(...)` (`logs/34`), `AvatarPreview` requer `world.scale: 1.0` (`logs/47`/`7n`), e teclas nativas conflitantes (`I`, `T`) devem ser bloqueadas com `Game.setKeySwallowed(...)`.
+3. **Nomes, IDs, Áreas e Paths do HL:**
    - `hmp-interact` exige IDs `<= 64` caracteres (`logs/24`).
    - `WorldObject.create` exige `/Root/Dir/Asset.Asset` válido (`logs/25`).
-   - Blips exigem nomes da tabela nativa do HL (`shop`/`bank` não existem — `logs/16`, `logs/17`, `logs/19`).
+   - Blips exigem nomes da tabela nativa do HL (`shop`/`bank` não existem — `logs/16`, `logs/17`, `logs/19`) ou medalhões próprios em `viccs-ui/ui/assets/maps/blips/`.
+   - Sempre priorizar `LocalPlayer.location().areaId` antes da geofence em mapas customizados como Beco Diagonal (`logs/47`).
 4. **Concorrência de Render & HUD:**
-   - Pausar `MapCapture.capture` durante teleporte/spawn (`logs/18`, `logs/20`, `logs/22`, `logs/27`).
+   - Manter `useMapCapture: false` quando usando Atlas 2D (`logs/45`) ou pausar `MapCapture.capture` durante teleporte/spawn (`logs/18`, `logs/20`, `logs/22`, `logs/27`), e bloquear retorno ao `MapPawn` 3D ao fechar o mapa `M` (`logs/47`).
    - Usar `willReadFrequently: true` em canvases com `getImageData` frequente (`logs/22`..`logs/29`).
    - Nunca passar `opts.label`/`opts.name` em NPCs se o projeto usa modais CEF em tela cheia — `Post::CharacterOverlays` desenha acima do CEF (`logs/35`).
-5. **Deploy & Manifesto:**
-   - Atualizar sempre `launcher/manifest.json` após trocar `.zip` de cliente na VPS (`log_068`) e empacotar builds mantendo configs locais fora do `server.zip`.
+5. **Deploy, Hardware VPS & Manifesto:**
+   - Atualizar sempre `launcher/manifest.json` após trocar `.zip` de cliente na VPS (`log_068`), excluir `server/.packages/` após extrair `server.zip`, e rodar `Start_Server_VPS_Turbo.bat` / `[T]` (`runtime-tuning.ps1`) para respeitar o teto de RAM/vCPUs da VPS (`logs/48`).
 

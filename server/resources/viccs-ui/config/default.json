@@ -22,6 +22,9 @@
     "useNativeMinimap": false,
     "useMapCapture": false,
     "radarSpanCm": 9500,
+    "compassNpcRangeCm": 30000,
+    "compassMaxMarkers": 12,
+    "wandToggleKey": "f5",
     "minimapStyle": "illustrated",
     "minimapCaptureSpanCm": 5500,
     "minimapCaptureHeightCm": 1600,
@@ -148,6 +151,7 @@
     "showLocations": true,
     "showQuests": true,
     "showCustomBlips": true,
+    "showNpcs": true,
     "showPlayers": "nearby",
     "nearbyPlayersRadiusCm": 9000,
     "showAllPlayersToStaff": true

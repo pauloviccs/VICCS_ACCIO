@@ -248,7 +248,7 @@
             dangerous: '#e06a61',
             lethal: '#c792f5',
         };
-        const color = strokeMap[danger] || '#c9b07a';
+        const color = strokeMap[danger] || '#D89B35';
 
         ctx.save();
         ctx.strokeStyle = color;
@@ -259,7 +259,7 @@
             const b = toPx(edge.b);
             if (!a || !b) continue;
             ctx.beginPath();
-            ctx.strokeStyle = edge.kind === 'guide' ? '#ead6a6' : color;
+            ctx.strokeStyle = edge.kind === 'guide' ? '#F5D276' : color;
             ctx.lineWidth = edge.kind === 'bottom' || edge.kind === 'guide' ? 2.4 : 1.4;
             ctx.globalAlpha = edge.kind === 'bottom' ? 0.94 : (edge.kind === 'guide' ? 0.78 : 0.48);
             if (edge.kind === 'vertical' || edge.kind === 'guide') ctx.setLineDash([6, 5]);
@@ -275,14 +275,14 @@
         for (const v of (frame.vertices || [])) {
             const p = toPx(v);
             if (!p) continue;
-            ctx.fillStyle = '#090e17';
+            ctx.fillStyle = '#0A0808';
             ctx.beginPath();
             ctx.arc(p.x, p.y, 9, 0, Math.PI * 2);
             ctx.fill();
-            ctx.strokeStyle = '#ead6a6';
+            ctx.strokeStyle = '#F5D276';
             ctx.lineWidth = 1.5;
             ctx.stroke();
-            ctx.fillStyle = '#ead6a6';
+            ctx.fillStyle = '#F5D276';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(String(v.index), p.x, p.y);
@@ -291,7 +291,7 @@
         if (frame.aim) {
             const ap = toPx(frame.aim);
             if (ap) {
-                ctx.strokeStyle = '#ead6a6';
+                ctx.strokeStyle = '#F5D276';
                 ctx.lineWidth = 1.8;
                 ctx.beginPath();
                 ctx.arc(ap.x, ap.y, 7, 0, Math.PI * 2);
@@ -326,7 +326,7 @@
                 ctx.rotate(Math.PI / 4);
                 ctx.fillStyle = nodeColor;
                 ctx.fillRect(-5, -5, 10, 10);
-                ctx.strokeStyle = '#090e17';
+                ctx.strokeStyle = '#0A0808';
                 ctx.lineWidth = 1.5;
                 ctx.strokeRect(-5, -5, 10, 10);
                 ctx.restore();
@@ -342,7 +342,7 @@
                 const lx = Math.max(8, Math.min(w - boxW - 8, tp.x - (boxW * 0.5)));
                 const ly = Math.max(8, Math.min(h - boxH - 8, tp.y - boxH - 6));
 
-                ctx.fillStyle = 'rgba(9, 14, 23, 0.88)';
+                ctx.fillStyle = 'rgba(10, 8, 8, 0.88)';
                 ctx.fillRect(lx, ly, boxW, boxH);
                 ctx.strokeStyle = nodeColor;
                 ctx.lineWidth = 1;
@@ -351,7 +351,7 @@
                 ctx.textAlign = 'left';
                 ctx.textBaseline = 'top';
                 ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
-                ctx.fillStyle = '#f3ebd8';
+                ctx.fillStyle = '#F3EDE2';
                 ctx.fillText(titleTxt, lx + 7, ly + 4);
                 ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
                 ctx.fillStyle = nodeColor;
@@ -378,12 +378,12 @@
         const bw = Math.min(w - 32, (metrics?.width || 180) + 22);
         const bx = 18;
         const by = h - 42;
-        ctx.fillStyle = 'rgba(9, 14, 23, 0.88)';
+        ctx.fillStyle = 'rgba(10, 8, 8, 0.88)';
         ctx.fillRect(bx, by, bw, 26);
         ctx.strokeStyle = color;
         ctx.lineWidth = 1.2;
         ctx.strokeRect(bx, by, bw, 26);
-        ctx.fillStyle = '#ead6a6';
+        ctx.fillStyle = '#F5D276';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         ctx.fillText(badgeLabel, bx + 11, by + 13);

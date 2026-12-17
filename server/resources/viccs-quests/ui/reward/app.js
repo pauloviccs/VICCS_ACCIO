@@ -97,7 +97,7 @@
                 s.y += s.vy;
                 s.vy += 0.03;
                 s.life -= s.decay;
-                ctx.fillStyle = `rgba(234, 214, 166, ${Math.max(0, s.life * 0.85)})`;
+                ctx.fillStyle = `rgba(245, 210, 118, ${Math.max(0, s.life * 0.85)})`;
                 ctx.beginPath();
                 ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
                 ctx.fill();

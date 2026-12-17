@@ -5,7 +5,7 @@
     align-items: center;
     justify-content: flex-end;
     padding: 26px 40px;
-    background: linear-gradient(90deg, rgba(5, 8, 15, 0.12) 0%, rgba(5, 8, 15, 0.42) 44%, rgba(5, 8, 15, 0.84) 100%);
+    background: linear-gradient(90deg, rgba(10, 8, 8, 0.14) 0%, rgba(10, 8, 8, 0.44) 44%, var(--surface-backdrop) 100%);
 }
 
 .overlay.hidden { display: none; }
@@ -17,7 +17,7 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background: rgba(9, 14, 23, 0.88);
+    background: var(--surface-panel-alpha);
     animation: magicPanelIn 0.36s var(--ease-sheet) forwards;
 }
 
@@ -76,7 +76,7 @@
     text-align: left;
     padding: 13px 16px;
     min-height: 48px;
-    background: rgba(13, 20, 34, 0.85);
+    background: var(--surface-elevated-alpha);
     border: 1px solid var(--hair);
     color: var(--color-ink);
     font-family: var(--font-sans);
@@ -93,7 +93,7 @@
 .option-btn:focus-visible {
     transform: translateY(-2px);
     border-color: var(--house-border-strong);
-    background: rgba(23, 32, 51, 0.92);
+    background: var(--color-surface-elevated);
     box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45), 0 0 14px var(--house-glow);
 }
 
@@ -115,7 +115,7 @@
     gap: 8px;
     padding: 5px 11px;
     margin-bottom: 12px;
-    background: rgba(13, 20, 34, 0.85);
+    background: var(--surface-elevated-alpha);
     border: 1px solid var(--house-border);
     color: var(--house-accent);
     font-size: 12px;
@@ -151,7 +151,7 @@
     width: 100%;
     text-align: left;
     padding: 16px;
-    background: rgba(13, 20, 34, 0.9);
+    background: var(--surface-elevated-alpha);
     border: 1px solid var(--hair);
     color: var(--color-ink);
     cursor: pointer;
@@ -165,7 +165,7 @@
 .choice-card:focus-visible {
     transform: translateY(-2px);
     border-color: var(--house-border-strong);
-    background: rgba(23, 32, 51, 0.95);
+    background: var(--color-surface-elevated);
     box-shadow: 0 12px 26px rgba(0, 0, 0, 0.48), 0 0 18px var(--house-glow);
 }
 
@@ -184,7 +184,7 @@
     padding: 3px 8px;
     border: 1px solid var(--house-border);
     color: var(--house-accent);
-    background: rgba(201, 176, 122, 0.08);
+    background: var(--gold-alpha-subtle);
 }
 
 .choice-card-body {
@@ -261,9 +261,10 @@
 
 .parchment-result {
     padding: 24px 28px;
-    background: linear-gradient(165deg, #f6eedc 0%, #efe1c4 52%, #eadbc0 100%);
-    color: #23190e;
-    border: 1px solid #b89858;
+    /* Pergaminho diegético do Chapéu Seletor */
+    background: linear-gradient(165deg, var(--color-parchment-bg-start) 0%, var(--color-parchment-bg-mid) 52%, var(--color-parchment-bg-end) 100%);
+    color: var(--color-parchment-ink);
+    border: 1px solid var(--color-parchment-border);
     box-shadow: inset 0 0 0 5px rgba(156, 127, 74, 0.16), 0 20px 50px rgba(0, 0, 0, 0.55);
     text-align: center;
     display: flex;
@@ -298,7 +299,7 @@
 .error-text {
     font-size: 15px;
     line-height: 1.5;
-    color: #f4b6ac;
+    color: var(--color-danger);
     max-width: 460px;
 }
 

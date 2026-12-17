@@ -28,8 +28,8 @@ body {
     gap: 14px;
     background: transparent;
     box-shadow:
-        0 0 0 54px #060a12,
-        0 0 0 100vmax rgba(5, 8, 15, 0.86);
+        0 0 0 54px var(--color-base),
+        0 0 0 100vmax var(--surface-backdrop);
     overflow: hidden;
 }
 
@@ -55,7 +55,7 @@ body {
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background: #0a0f19;
+    background: var(--color-base);
     animation: magicPanelIn 0.32s var(--ease-sheet) forwards;
 }
 
@@ -96,7 +96,7 @@ body {
 .tab-btn {
     min-height: 44px;
     padding: 9px 18px;
-    background: rgba(13, 20, 34, 0.72);
+    background: var(--surface-elevated-alpha);
     border: 1px solid var(--hair-soft);
     color: var(--color-muted);
     font-family: var(--font-display);
@@ -111,13 +111,13 @@ body {
 .tab-btn:hover {
     color: var(--house-accent);
     border-color: var(--house-border-strong);
-    background: rgba(201, 176, 122, 0.12);
+    background: var(--gold-alpha-subtle);
 }
 
 .tab-btn:focus-visible {
     color: var(--house-accent);
     border-color: var(--house-border-strong);
-    background: rgba(201, 176, 122, 0.16);
+    background: var(--gold-alpha-subtle);
     outline: 2px solid var(--house-accent-secondary);
     outline-offset: -2px;
 }
@@ -143,7 +143,7 @@ body {
 .stat-box,
 .spec-row {
     padding: 13px 16px;
-    background: rgba(13, 20, 34, 0.78);
+    background: var(--surface-elevated-alpha);
     border: 1px solid var(--hair-soft);
     display: flex;
     flex-direction: column;
@@ -170,7 +170,7 @@ body {
 .backstory-box {
     margin-top: 12px;
     padding: 14px 16px;
-    background: rgba(13, 20, 34, 0.78);
+    background: var(--surface-elevated-alpha);
     border: 1px solid var(--hair-soft);
     display: flex;
     flex-direction: column;
@@ -210,7 +210,7 @@ body {
 
 .wand-stage {
     padding: 16px;
-    background: radial-gradient(circle at 50% 45%, rgba(201, 176, 122, 0.14), rgba(9, 14, 23, 0.9) 70%);
+    background: radial-gradient(circle at 50% 45%, var(--gold-alpha-subtle), var(--surface-panel-alpha) 70%);
     border: 1px solid var(--hair-soft);
     display: flex;
     flex-direction: column;
@@ -226,7 +226,7 @@ body {
     font-size: 11px;
     letter-spacing: 0.12em;
     text-transform: uppercase;
-    background: rgba(9, 14, 23, 0.8);
+    background: var(--surface-panel-alpha);
     border: 1px solid var(--hair-soft);
     color: var(--color-muted);
     cursor: pointer;
@@ -254,7 +254,7 @@ body {
 .wand-styles-box {
     margin-top: 2px;
     padding: 11px 14px;
-    background: rgba(13, 20, 34, 0.86);
+    background: var(--surface-elevated-alpha);
     border: 1px solid var(--hair-soft);
     display: grid;
     gap: 8px;
@@ -273,7 +273,7 @@ body {
     min-height: 34px;
     padding: 4px 10px;
     border: 1px solid var(--hair);
-    background: rgba(9, 14, 23, 0.85);
+    background: var(--surface-panel-alpha);
     color: var(--color-muted);
     font-size: 11px;
     text-align: left;
@@ -286,7 +286,7 @@ body {
 .wand-style-btn.is-active,
 .wand-style-btn:hover {
     border-color: var(--house-accent-secondary);
-    background: rgba(201, 176, 122, 0.16);
+    background: var(--gold-alpha-subtle);
     color: var(--house-accent-bright);
 }
 

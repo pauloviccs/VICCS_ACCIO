@@ -27,7 +27,7 @@ function renderStatusBadge(status: string) {
   }
   if (status === 'needs_register') {
     return (
-      <span className="inline-flex items-center gap-1 border border-[#c9b07a]/60 bg-[#2e2410]/45 px-2 py-0.5 font-mono text-[10px] text-[#ead6a6]">
+      <span className="inline-flex items-center gap-1 border border-[#D89B35]/60 bg-[#2B080A]/45 px-2 py-0.5 font-mono text-[10px] text-[#F5D276]">
         <ShieldAlert className="h-3 w-3" /> Registrar
       </span>
     );
@@ -57,8 +57,8 @@ export const ModsSyncStage: React.FC<ModsSyncStageProps> = ({
       <ArcaneFrame className="p-5 flex flex-wrap items-center justify-between gap-4 animate-stagger-in">
         <div className="space-y-1">
           <span className="eyebrow text-[10px]">Verificação de Integridade</span>
-          <h2 className="font-display text-2xl text-[#ece7da]">Mods, Runtime & Resources</h2>
-          <p className="text-xs text-[#b6bbc5]">
+          <h2 className="font-display text-2xl text-[#F3EDE2]">Mods, Runtime & Resources</h2>
+          <p className="text-xs text-[#C2B6AA]">
             Mantém os mods CurseForge (<span className="font-mono">Documents\Hogwarts Legacy\Mods\87986</span> +{' '}
             <span className="font-mono">library.json</span>) e pacotes do ArcaneMP 100% alinhados com o servidor.
           </p>
@@ -132,14 +132,14 @@ export const ModsSyncStage: React.FC<ModsSyncStageProps> = ({
           {(syncReport?.mods || []).map((mod) => (
             <div
               key={mod.id}
-              className="flex flex-wrap items-center justify-between gap-3 border border-[var(--hair-soft)] bg-[#0d1422]/80 px-4 py-3 transition-all duration-200 hover:border-[var(--house-border)]"
+              className="flex flex-wrap items-center justify-between gap-3 border border-[var(--hair-soft)] bg-[#1D1515]/80 px-4 py-3 transition-all duration-200 hover:border-[var(--house-border)]"
             >
               <div className="space-y-0.5 min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="font-display text-sm text-[#ece7da]">{mod.name}</span>
-                  <span className="font-mono text-[10px] text-[#8b93a1]">{mod.versionLabel}</span>
+                  <span className="font-display text-sm text-[#F3EDE2]">{mod.name}</span>
+                  <span className="font-mono text-[10px] text-[#96877A]">{mod.versionLabel}</span>
                 </div>
-                <p className="text-xs text-[#b6bbc5]">{mod.detail}</p>
+                <p className="text-xs text-[#C2B6AA]">{mod.detail}</p>
               </div>
               {renderStatusBadge(mod.status)}
             </div>
@@ -171,9 +171,9 @@ export const ModsSyncStage: React.FC<ModsSyncStageProps> = ({
             {(syncReport?.runtimeFiles || []).map((rf) => (
               <div
                 key={rf.id}
-                className="flex items-center justify-between gap-2 border border-[var(--hair-soft)] bg-[#0d1422]/65 px-3 py-2 text-xs"
+                className="flex items-center justify-between gap-2 border border-[var(--hair-soft)] bg-[#1D1515]/65 px-3 py-2 text-xs"
               >
-                <span className="truncate font-mono text-[11px] text-[#ece7da]">{rf.name}</span>
+                <span className="truncate font-mono text-[11px] text-[#F3EDE2]">{rf.name}</span>
                 {renderStatusBadge(rf.status)}
               </div>
             ))}
@@ -200,13 +200,13 @@ export const ModsSyncStage: React.FC<ModsSyncStageProps> = ({
                 soundFx.playClick();
                 onClearCache();
               }}
-              className="inline-flex items-center gap-1 border border-[var(--hair)] bg-[#0d1422] px-2.5 py-1 text-[11px] text-[#b6bbc5] transition hover:border-[#b5675e]/60 hover:text-[#f2b8b1] cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
+              className="inline-flex items-center gap-1 border border-[var(--hair)] bg-[#1D1515] px-2.5 py-1 text-[11px] text-[#C2B6AA] transition hover:border-[#b5675e]/60 hover:text-[#f2b8b1] cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
             >
               <Trash2 className="h-3 w-3" />
               <span>Limpar Cache .fwpak</span>
             </button>
           </div>
-          <p className="text-xs leading-relaxed text-[#b6bbc5]">
+          <p className="text-xs leading-relaxed text-[#C2B6AA]">
             Os scripts e WebViews CEF (<span className="font-mono">30 hmp-*</span> +{' '}
             <span className="font-mono">5 viccs-*</span>) são verificados por hash SHA-256 na conexão com o servidor.
           </p>
@@ -216,8 +216,8 @@ export const ModsSyncStage: React.FC<ModsSyncStageProps> = ({
                 key={res.name}
                 className={`border px-2 py-0.5 font-mono text-[10px] ${
                   res.kind === 'viccs'
-                    ? 'border-[var(--house-border-strong)] bg-[#0d1422] text-[var(--house-accent)]'
-                    : 'border-[var(--hair-soft)] bg-[#090e17] text-[#8b93a1]'
+                    ? 'border-[var(--house-border-strong)] bg-[#1D1515] text-[var(--house-accent)]'
+                    : 'border-[var(--hair-soft)] bg-[#0A0808] text-[#96877A]'
                 }`}
               >
                 {res.name}

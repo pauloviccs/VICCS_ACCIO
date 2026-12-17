@@ -39,14 +39,14 @@ body {
     width: 6px;
     height: 6px;
     transform: rotate(45deg);
-    border: 1px solid rgba(234, 214, 166, 0.85);
-    background: rgba(234, 214, 166, 0.28);
-    box-shadow: 0 0 8px rgba(234, 214, 166, 0.35);
+    border: 1px solid var(--color-gold-bright);
+    background: var(--gold-alpha-soft);
+    box-shadow: 0 0 8px var(--gold-alpha-glow);
 }
 
 .nearby-glint.is-available .nearby-glint-dot {
-    border-color: var(--house-accent-secondary, #e8cc84);
-    background: rgba(232, 204, 132, 0.36);
+    border-color: var(--house-accent-secondary, #D89B35);
+    background: var(--gold-alpha-glow);
 }
 
 .nearby-glint.is-unavailable .nearby-glint-dot {
@@ -87,18 +87,18 @@ body {
 }
 
 .eye-lid {
-    stroke: rgba(234, 214, 166, 0.74);
+    stroke: var(--gold-alpha-glow);
     transition: stroke 0.16s ease;
 }
 
 .eye-iris {
-    stroke: rgba(234, 214, 166, 0.68);
+    stroke: var(--hair);
     transition: stroke 0.16s ease, transform 0.16s ease;
     transform-origin: center;
 }
 
 .eye-pupil {
-    fill: rgba(244, 229, 192, 0.9);
+    fill: var(--color-gold-bright);
     transition: fill 0.16s ease;
 }
 
@@ -109,15 +109,15 @@ body {
 
 .reticle.is-available .eye-lid,
 .reticle.is-available .eye-iris {
-    stroke: var(--house-accent-secondary, #e8cc84);
+    stroke: var(--house-accent-secondary, #D89B35);
 }
 
 .reticle.is-available .eye-pupil {
-    fill: var(--house-accent-secondary, #e8cc84);
+    fill: var(--house-accent-secondary, #D89B35);
 }
 
 .reticle.is-available .eye-focal-glyph {
-    filter: drop-shadow(0 0 8px var(--house-glow, rgba(232, 204, 132, 0.45)));
+    filter: drop-shadow(0 0 8px var(--house-glow, var(--gold-alpha-glow)));
 }
 
 .reticle.is-unavailable {
@@ -155,8 +155,8 @@ body {
     max-width: min(300px, 76vw);
     padding: 5px 12px;
     border-radius: 999px;
-    background: rgba(9, 14, 23, 0.86);
-    border: 1px solid rgba(234, 214, 166, 0.24);
+    background: var(--surface-panel-alpha);
+    border: 1px solid var(--hair-soft);
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.36);
     pointer-events: none;
     transition: opacity 0.14s ease, border-color 0.16s ease;
@@ -170,7 +170,7 @@ body {
 }
 
 .callout.is-available {
-    border-color: rgba(232, 204, 132, 0.42);
+    border-color: var(--gold-alpha-glow);
 }
 
 .callout.is-unavailable {
@@ -205,9 +205,9 @@ body {
     font-family: var(--font-mono);
     font-size: 10px;
     font-weight: 700;
-    border: 1px solid rgba(232, 204, 132, 0.48);
-    color: var(--house-accent-secondary, #e8cc84);
-    background: rgba(201, 176, 122, 0.14);
+    border: 1px solid var(--hair);
+    color: var(--house-accent-secondary, #D89B35);
+    background: var(--gold-alpha-subtle);
 }
 
 .keycap.is-disabled {
@@ -230,7 +230,7 @@ body {
 .target-distance {
     font-family: var(--font-mono);
     font-size: 10px;
-    color: rgba(234, 214, 166, 0.72);
+    color: var(--color-gold);
 }
 
 .target-reason {

@@ -13,7 +13,7 @@ export const HOUSE_META: Record<
     name: 'Grifinória',
     emblem: '/assets/emblemas/gryffindor.png',
     motto: 'Onde habitam os corações indômitos',
-    accent: '#ead6a6',
+    accent: '#F5D276',
   },
   slytherin: {
     name: 'Sonserina',
@@ -83,7 +83,7 @@ export function formatStatusBadge(status?: string): { label: string; toneClass: 
     case 'revision_requested':
       return {
         label: 'Revisão Solicitada',
-        toneClass: 'border-[#c9b07a]/60 bg-[#2e2410]/45 text-[#ead6a6]',
+        toneClass: 'border-[#D89B35]/60 bg-[#2B080A]/45 text-[#F5D276]',
       };
     case 'deleted':
       return {
@@ -93,7 +93,7 @@ export function formatStatusBadge(status?: string): { label: string; toneClass: 
     default:
       return {
         label: 'Em Análise',
-        toneClass: 'border-[#c9b07a]/40 bg-[#0d1422]/80 text-[#c9b07a]',
+        toneClass: 'border-[#D89B35]/40 bg-[#1D1515]/80 text-[#D89B35]',
       };
   }
 }

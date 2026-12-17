@@ -35,7 +35,7 @@ export const OpeningSplash: React.FC<OpeningSplashProps> = ({
   return (
     <div
       onClick={handleSkip}
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-[#090e17] transition-all duration-500 ease-[var(--ease-sheet)] ${
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-[#0A0808] transition-all duration-500 ease-[var(--ease-sheet)] ${
         exiting ? 'opacity-0 scale-[1.03] pointer-events-none' : 'opacity-100 scale-100'
       }`}
     >
@@ -64,7 +64,7 @@ export const OpeningSplash: React.FC<OpeningSplashProps> = ({
 
         <ArcaneDivider className="my-4" />
 
-        <p className="font-mono text-xs tracking-[0.2em] text-[#b6bbc5]">
+        <p className="font-mono text-xs tracking-[0.2em] text-[#C2B6AA]">
           VERSÃO {displayVersion.toUpperCase()} · PREPARANDO O EXPRESSO DE HOGWARTS
         </p>
 
@@ -74,7 +74,7 @@ export const OpeningSplash: React.FC<OpeningSplashProps> = ({
             e.stopPropagation();
             handleSkip();
           }}
-          className="mt-5 text-[11px] uppercase tracking-[0.2em] text-[#8b93a1] transition hover:text-[#ead6a6] cursor-pointer"
+          className="mt-5 text-[11px] uppercase tracking-[0.2em] text-[#96877A] transition hover:text-[#F5D276] cursor-pointer"
         >
           Clique para pular
         </button>

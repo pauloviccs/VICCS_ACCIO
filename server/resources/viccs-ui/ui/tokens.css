@@ -101,6 +101,26 @@
     --ease-arcane: cubic-bezier(0.22, 1, 0.36, 1);
     --ease-sheet: cubic-bezier(0.16, 1, 0.3, 1);
 
+    /* Superfícies translúcidas, realces e tokens semânticos da Nova IDV ACCIO */
+    --surface-backdrop: rgba(10, 8, 8, 0.86);
+    --surface-panel-alpha: rgba(20, 16, 16, 0.88);
+    --surface-elevated-alpha: rgba(29, 21, 21, 0.86);
+    --gold-alpha-subtle: rgba(216, 155, 53, 0.14);
+    --gold-alpha-soft: rgba(216, 155, 53, 0.24);
+    --gold-alpha-glow: rgba(245, 210, 118, 0.36);
+
+    --color-success: #7fd29a;
+    --color-danger: #f08f86;
+    --color-warning: #f3c46b;
+    --color-info: #7cc4ff;
+    --color-mana: #5ab5ff;
+    --color-shield: #9be7ff;
+    --color-parchment-bg-start: #f6eedc;
+    --color-parchment-bg-mid: #efe1c4;
+    --color-parchment-bg-end: #eadbc0;
+    --color-parchment-ink: #2b1f13;
+    --color-parchment-border: #b89858;
+
     /* Tema Padrão / Grifinória: Bordô Profundo (#2B080A) & Ouro Brilhante */
     --house-primary: #9E4F1C;
     --house-secondary: #2B080A;

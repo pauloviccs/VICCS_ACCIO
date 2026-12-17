@@ -50,7 +50,7 @@ body.wm-hidden {
 .wm-backdrop {
     position: fixed;
     inset: 0;
-    background: radial-gradient(circle at 50% 44%, rgba(16, 22, 36, 0.94) 0%, rgba(5, 8, 14, 0.98) 100%);
+    background: radial-gradient(circle at 50% 44%, var(--color-surface) 0%, var(--color-base) 100%);
     padding: 16px;
     display: flex;
     align-items: stretch;
@@ -63,10 +63,10 @@ body.wm-hidden {
     height: 100%;
     display: flex;
     flex-direction: column;
-    background: linear-gradient(180deg, rgba(11, 16, 28, 0.99), rgba(7, 11, 19, 0.99));
+    background: linear-gradient(180deg, var(--color-surface), var(--color-base));
     border: 1px solid var(--house-border);
     border-radius: 6px;
-    box-shadow: 0 28px 80px rgba(0, 0, 0, 0.88), inset 0 0 0 1px rgba(234, 214, 166, 0.08);
+    box-shadow: 0 28px 80px rgba(0, 0, 0, 0.88), inset 0 0 0 1px var(--hair-soft);
     overflow: hidden;
     animation: wmShellReveal 260ms var(--ease-arcane) both;
 }
@@ -79,7 +79,7 @@ body.wm-hidden {
     justify-content: space-between;
     gap: 12px;
     padding: 10px 16px;
-    background: linear-gradient(180deg, rgba(16, 23, 39, 0.98), rgba(10, 15, 25, 0.98));
+    background: linear-gradient(180deg, var(--color-surface-elevated), var(--color-surface));
     border-bottom: 1px solid var(--hair);
 }
 
@@ -94,7 +94,7 @@ body.wm-hidden {
     width: 40px;
     height: 40px;
     border-radius: 6px;
-    background: radial-gradient(circle at 50% 35%, rgba(201, 176, 122, 0.16), rgba(9, 14, 23, 0.96));
+    background: radial-gradient(circle at 50% 35%, var(--gold-alpha-subtle), var(--color-surface));
     border: 1px solid var(--house-border-strong);
     display: flex;
     align-items: center;
@@ -143,7 +143,7 @@ body.wm-hidden {
     align-items: center;
     gap: 4px;
     padding: 3px;
-    background: rgba(6, 10, 17, 0.92);
+    background: var(--surface-panel-alpha);
     border: 1px solid var(--hair);
     border-radius: 5px;
 }
@@ -167,14 +167,14 @@ body.wm-hidden {
 
 .wm-region-btn:hover {
     color: var(--house-accent-bright);
-    background: rgba(201, 176, 122, 0.1);
+    background: var(--gold-alpha-subtle);
 }
 
 .wm-region-btn.active {
-    background: linear-gradient(180deg, rgba(201, 176, 122, 0.24), rgba(156, 127, 74, 0.14));
+    background: linear-gradient(180deg, var(--gold-alpha-soft), var(--gold-alpha-subtle));
     border-color: var(--house-border-strong);
     color: var(--house-accent);
-    box-shadow: inset 0 1px 0 rgba(255, 244, 214, 0.14);
+    box-shadow: inset 0 1px 0 var(--gold-alpha-subtle);
 }
 
 .wm-region-btn.is-here::after {
@@ -201,10 +201,10 @@ body.wm-hidden {
     max-width: min(340px, 38vw);
     padding: 5px 8px 5px 11px;
     border-radius: 999px;
-    background: rgba(11, 15, 26, 0.92);
-    border: 1px solid rgba(201, 176, 122, 0.42);
-    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 245, 214, 0.08);
-    color: #ece7da;
+    background: var(--surface-panel-alpha);
+    border: 1px solid var(--hair);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.68), inset 0 1px 0 var(--hair-soft);
+    color: var(--color-ink);
     font-size: 11px;
     font-weight: 600;
     white-space: nowrap;
@@ -229,7 +229,7 @@ body.wm-hidden {
 .wm-close-btn {
     appearance: none;
     border: 1px solid var(--house-border);
-    background: rgba(13, 20, 34, 0.96);
+    background: var(--surface-elevated-alpha);
     color: var(--color-ink);
     padding: 6px 12px;
     border-radius: 4px;
@@ -248,7 +248,7 @@ body.wm-hidden {
 
 .wm-close-btn:hover {
     border-color: var(--house-border-strong);
-    background: rgba(201, 176, 122, 0.16);
+    background: var(--gold-alpha-subtle);
 }
 
 .keycap {
@@ -258,7 +258,7 @@ body.wm-hidden {
     font-size: 10px;
     font-weight: 700;
     border-radius: 3px;
-    background: #080c14;
+    background: var(--color-base);
     border: 1px solid var(--hair);
     color: var(--house-accent);
 }
@@ -293,7 +293,7 @@ body.wm-hidden {
 .wm-sidebar {
     width: 332px;
     flex: 0 0 332px;
-    background: linear-gradient(180deg, rgba(10, 15, 25, 0.99), rgba(8, 12, 21, 0.99));
+    background: linear-gradient(180deg, var(--color-surface), var(--color-base));
     border-right: 1px solid var(--hair);
     display: flex;
     flex-direction: column;
@@ -314,7 +314,7 @@ body.wm-hidden {
     z-index: 6;
     width: 20px;
     flex: 0 0 20px;
-    background: #0c121f;
+    background: var(--color-surface);
     border: none;
     border-right: 1px solid var(--hair);
     color: var(--house-accent);
@@ -326,7 +326,7 @@ body.wm-hidden {
 }
 
 .wm-sidebar-toggle:hover {
-    background: rgba(201, 176, 122, 0.16);
+    background: var(--gold-alpha-subtle);
 }
 
 .wm-sidebar-head {
@@ -340,7 +340,7 @@ body.wm-hidden {
 .wm-search {
     width: 100%;
     padding: 8px 11px;
-    background: #070b13;
+    background: var(--color-base);
     border: 1px solid var(--hair);
     border-radius: 4px;
     color: var(--color-ink);
@@ -362,8 +362,8 @@ body.wm-hidden {
 
 .wm-filter-btn {
     appearance: none;
-    border: 1px solid rgba(201, 176, 122, 0.22);
-    background: rgba(14, 21, 36, 0.72);
+    border: 1px solid var(--hair-soft);
+    background: var(--surface-elevated-alpha);
     color: var(--color-muted);
     padding: 4px 8px;
     border-radius: 3px;
@@ -386,12 +386,12 @@ body.wm-hidden {
     opacity: 0.9;
     padding: 0 5px;
     border-radius: 2px;
-    background: rgba(5, 8, 15, 0.75);
+    background: var(--surface-backdrop);
     color: var(--house-accent);
 }
 
 .wm-filter-btn.active {
-    background: linear-gradient(180deg, rgba(201, 176, 122, 0.24), rgba(156, 127, 74, 0.14));
+    background: linear-gradient(180deg, var(--gold-alpha-soft), var(--gold-alpha-subtle));
     border-color: var(--house-border-strong);
     color: var(--house-accent);
 }
@@ -411,7 +411,7 @@ body.wm-hidden {
 }
 
 .wm-legend-list::-webkit-scrollbar-thumb {
-    background: rgba(201, 176, 122, 0.26);
+    background: var(--gold-alpha-soft);
     border-radius: 3px;
 }
 
@@ -421,7 +421,7 @@ body.wm-hidden {
     gap: 10px;
     padding: 8px 10px;
     border-radius: 4px;
-    background: rgba(13, 20, 34, 0.75);
+    background: var(--surface-elevated-alpha);
     border: 1px solid var(--hair-soft);
     cursor: pointer;
     text-align: left;
@@ -430,13 +430,13 @@ body.wm-hidden {
 }
 
 .wm-legend-item:hover {
-    background: rgba(201, 176, 122, 0.12);
+    background: var(--gold-alpha-subtle);
     border-color: var(--hair);
     transform: translateX(2px);
 }
 
 .wm-legend-item.selected {
-    background: linear-gradient(90deg, rgba(201, 176, 122, 0.2), rgba(13, 20, 34, 0.9));
+    background: linear-gradient(90deg, var(--gold-alpha-soft), var(--surface-elevated-alpha));
     border-color: var(--house-border-strong);
 }
 
@@ -444,14 +444,14 @@ body.wm-hidden {
     width: 28px;
     height: 28px;
     border-radius: 50%;
-    border: 1px solid rgba(201, 176, 122, 0.55);
-    background: radial-gradient(circle, rgba(16, 22, 36, 0.96), rgba(9, 13, 22, 0.96));
+    border: 1px solid var(--hair);
+    background: radial-gradient(circle, var(--color-surface-elevated), var(--color-surface));
     display: flex;
     align-items: center;
     justify-content: center;
     font-size: 12px;
     font-weight: 800;
-    color: #0b0f17;
+    color: var(--color-base);
     flex: 0 0 auto;
     overflow: hidden;
     padding: 2px;
@@ -508,7 +508,7 @@ body.wm-hidden {
     min-width: 0;
     min-height: 0;
     position: relative;
-    background: radial-gradient(circle at 50% 50%, #0d1422 0%, #070b12 100%);
+    background: radial-gradient(circle at 50% 50%, var(--color-surface) 0%, var(--color-base) 100%);
     overflow: hidden;
 }
 
@@ -546,7 +546,7 @@ body.wm-hidden {
     width: 36px;
     height: 36px;
     border-radius: 50%;
-    background: rgba(9, 14, 23, 0.92);
+    background: var(--surface-panel-alpha);
     border: 1px solid var(--house-border-strong);
     display: flex;
     align-items: center;
@@ -587,7 +587,7 @@ body.wm-hidden {
     padding: 0 9px;
     border-radius: 4px;
     border: 1px solid var(--house-border);
-    background: rgba(9, 14, 23, 0.94);
+    background: var(--surface-panel-alpha);
     color: var(--color-ink);
     font-family: var(--font-display);
     font-size: 13px;
@@ -604,7 +604,7 @@ body.wm-hidden {
 
 .wm-tool-btn:hover {
     border-color: var(--house-border-strong);
-    background: rgba(201, 176, 122, 0.16);
+    background: var(--gold-alpha-subtle);
 }
 
 .wm-scale-readout {
@@ -613,7 +613,7 @@ body.wm-hidden {
     gap: 10px;
     padding: 6px 10px;
     border-radius: 4px;
-    background: rgba(9, 14, 23, 0.94);
+    background: var(--surface-panel-alpha);
     border: 1px solid var(--hair);
     font-size: 11px;
     color: var(--color-muted);
@@ -653,9 +653,9 @@ body.wm-hidden {
     width: 286px;
     padding: 11px 13px;
     border-radius: 5px;
-    background: rgba(8, 13, 22, 0.94);
+    background: var(--surface-panel-alpha);
     border: 1px solid var(--house-border);
-    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.76), inset 0 1px 0 rgba(234, 214, 166, 0.08);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.76), inset 0 1px 0 var(--hair-soft);
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -734,19 +734,19 @@ body.wm-hidden {
     white-space: nowrap;
     cursor: pointer;
     border: 1px solid var(--house-border);
-    background: rgba(13, 20, 34, 0.92);
+    background: var(--surface-elevated-alpha);
     color: var(--color-ink);
     transition: border-color 150ms var(--ease-arcane), background 150ms var(--ease-arcane), color 150ms var(--ease-arcane);
 }
 
 .wm-act-btn.primary {
-    background: linear-gradient(180deg, rgba(201, 176, 122, 0.24), rgba(130, 102, 54, 0.14));
+    background: linear-gradient(180deg, var(--gold-alpha-soft), var(--gold-alpha-subtle));
     border-color: var(--house-border-strong);
     color: var(--house-accent-bright);
 }
 
 .wm-act-btn.primary:hover {
-    background: linear-gradient(180deg, rgba(212, 186, 126, 0.34), rgba(156, 127, 74, 0.22));
+    background: linear-gradient(180deg, var(--gold-alpha-glow), var(--gold-alpha-soft));
 }
 
 .wm-act-btn.staff {
@@ -768,7 +768,7 @@ body.wm-hidden {
     justify-content: center;
     gap: 22px;
     padding: 6px 16px;
-    background: rgba(6, 10, 17, 0.96);
+    background: var(--color-base);
     border-top: 1px solid var(--hair);
     font-size: 11px;
     color: var(--color-subtle);
@@ -792,7 +792,7 @@ body.wm-hidden {
     flex-wrap: wrap;
     gap: 5px;
     padding: 4px 7px;
-    background: rgba(9, 14, 23, 0.95);
+    background: var(--surface-panel-alpha);
     border: 1px solid var(--house-border);
     border-radius: 5px;
     box-shadow: 0 10px 26px rgba(0, 0, 0, 0.72);
@@ -817,11 +817,11 @@ body.wm-hidden {
 
 .wm-floor-btn:hover {
     color: var(--house-accent-bright);
-    background: rgba(201, 176, 122, 0.14);
+    background: var(--gold-alpha-subtle);
 }
 
 .wm-floor-btn.active {
-    background: linear-gradient(180deg, rgba(201, 176, 122, 0.24), rgba(156, 127, 74, 0.14));
+    background: linear-gradient(180deg, var(--gold-alpha-soft), var(--gold-alpha-subtle));
     border-color: var(--house-border-strong);
     color: var(--house-accent);
 }

@@ -28,17 +28,17 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   return (
     <header
       data-tauri-drag-region
-      className="relative z-30 flex h-12 shrink-0 items-center justify-between border-b border-[var(--hair)] bg-[#080c14]/95 px-4 backdrop-blur-md"
+      className="relative z-30 flex h-12 shrink-0 items-center justify-between border-b border-[var(--hair)] bg-[#0A0808]/95 px-4 backdrop-blur-md"
     >
       <div data-tauri-drag-region className="flex items-center gap-3">
         <div className="relative h-7 w-7 overflow-hidden rounded-md border border-[var(--house-border-strong)] shadow-[0_0_14px_var(--house-glow)] transition-transform duration-300 hover:scale-105">
           <img src="/favicon.png" alt="Accio RP" className="h-full w-full object-cover" draggable={false} />
         </div>
         <div data-tauri-drag-region className="flex items-center gap-2.5">
-          <span className="font-display text-sm tracking-[0.14em] text-[#ece7da]">
+          <span className="font-display text-sm tracking-[0.14em] text-[#F3EDE2]">
             ACCIO RP LAUNCHER
           </span>
-          <span className="border border-[var(--hair)] bg-[#0d1422] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--house-accent)]">
+          <span className="border border-[var(--hair)] bg-[#1D1515] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--house-accent)]">
             v{displayVersion}
           </span>
         </div>
@@ -70,7 +70,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           </button>
         )}
 
-        <div className="flex items-center gap-2 border border-[var(--hair-soft)] bg-[#0d1422]/90 px-3 py-1 text-xs">
+        <div className="flex items-center gap-2 border border-[var(--hair-soft)] bg-[#1D1515]/90 px-3 py-1 text-xs">
           <span
             className={`h-2 w-2 rounded-full ${
               serverProbe?.online
@@ -78,9 +78,9 @@ export const TitleBar: React.FC<TitleBarProps> = ({
                 : 'bg-[#b5675e]'
             }`}
           />
-          <span className="text-[#ece7da] font-medium">{serverLabel}</span>
+          <span className="text-[#F3EDE2] font-medium">{serverLabel}</span>
           {serverProbe?.online && serverProbe.latencyMs !== null && (
-            <span className="font-mono text-[10px] text-[#8b93a1]">{serverProbe.latencyMs}ms</span>
+            <span className="font-mono text-[10px] text-[#96877A]">{serverProbe.latencyMs}ms</span>
           )}
           {serverProbe && !serverProbe.online && (
             <span className="font-mono text-[10px] text-[#f2b8b1]">Offline</span>
@@ -96,7 +96,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
               soundFx.playClick();
               void appWindow.minimize();
             }}
-            className="flex h-8 w-8 items-center justify-center border border-transparent text-[#b6bbc5] transition-all duration-200 hover:border-[var(--hair)] hover:bg-[#0d1422] hover:text-[#ead6a6] active:scale-90 cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center border border-transparent text-[#C2B6AA] transition-all duration-200 hover:border-[var(--hair)] hover:bg-[#1D1515] hover:text-[#F5D276] active:scale-90 cursor-pointer"
           >
             <Minus className="h-3.5 w-3.5" />
           </button>
@@ -108,7 +108,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
               soundFx.playClick();
               void appWindow.toggleMaximize();
             }}
-            className="flex h-8 w-8 items-center justify-center border border-transparent text-[#b6bbc5] transition-all duration-200 hover:border-[var(--hair)] hover:bg-[#0d1422] hover:text-[#ead6a6] active:scale-90 cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center border border-transparent text-[#C2B6AA] transition-all duration-200 hover:border-[var(--hair)] hover:bg-[#1D1515] hover:text-[#F5D276] active:scale-90 cursor-pointer"
           >
             <Square className="h-3 w-3" />
           </button>
@@ -120,7 +120,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
               soundFx.playClick();
               void appWindow.close();
             }}
-            className="flex h-8 w-8 items-center justify-center border border-transparent text-[#b6bbc5] transition-all duration-200 hover:border-[#b5675e]/60 hover:bg-[#5b1009]/60 hover:text-[#ece7da] active:scale-90 cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center border border-transparent text-[#C2B6AA] transition-all duration-200 hover:border-[#b5675e]/60 hover:bg-[#5b1009]/60 hover:text-[#F3EDE2] active:scale-90 cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>

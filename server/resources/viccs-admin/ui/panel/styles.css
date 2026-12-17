@@ -27,7 +27,7 @@ html, body {
     padding: 20px;
     background:
         radial-gradient(ellipse at 50% 18%, var(--house-glow), transparent 62%),
-        rgba(4, 7, 14, 0.78);
+        var(--surface-backdrop);
 }
 
 .overlay.hidden,
@@ -42,7 +42,7 @@ html, body {
     flex-direction: column;
     padding: 24px 28px 20px;
     background:
-        radial-gradient(circle at 86% 10%, rgba(201, 176, 122, 0.08), transparent 46%),
+        radial-gradient(circle at 86% 10%, var(--gold-alpha-subtle), transparent 46%),
         var(--house-modal-bg);
     box-shadow: 0 32px 90px rgba(0, 0, 0, 0.78);
 }
@@ -96,7 +96,7 @@ html, body {
     min-height: 28px;
     padding: 0 11px;
     border: 1px solid var(--hair);
-    background: rgba(13, 20, 34, 0.88);
+    background: var(--surface-panel-alpha);
     color: var(--color-muted);
     font-size: 11px;
     font-weight: 600;
@@ -107,7 +107,7 @@ html, body {
 .state-pill.active {
     border-color: var(--house-accent-secondary);
     color: var(--house-accent);
-    background: rgba(201, 176, 122, 0.16);
+    background: var(--gold-alpha-subtle);
     box-shadow: 0 0 14px var(--house-glow);
 }
 
@@ -127,7 +127,7 @@ html, body {
     height: 22px;
     padding: 0 6px;
     border: 1px solid var(--hair);
-    background: rgba(9, 14, 23, 0.9);
+    background: var(--surface-backdrop);
     color: var(--house-accent);
     font-family: var(--font-mono);
     font-size: 11px;
@@ -144,7 +144,7 @@ html, body {
     min-height: 44px;
     padding: 0 18px;
     border: 1px solid var(--hair-soft);
-    background: rgba(13, 20, 34, 0.78);
+    background: var(--surface-elevated-alpha);
     color: var(--color-muted);
     font-family: var(--font-display);
     font-size: 12px;
@@ -197,7 +197,7 @@ html, body {
     gap: 12px;
     padding: 18px;
     border: 1px solid var(--hair);
-    background: rgba(13, 20, 34, 0.72);
+    background: var(--surface-panel-alpha);
 }
 
 .power-head {
@@ -227,7 +227,7 @@ html, body {
     gap: 10px;
     padding: 10px 12px;
     border: 1px solid var(--hair-soft);
-    background: rgba(9, 14, 23, 0.65);
+    background: var(--surface-backdrop);
 }
 
 .field-row {
@@ -287,7 +287,7 @@ html, body {
     min-height: 44px;
     padding: 0 14px;
     border: 1px solid var(--hair);
-    background-color: #0b101b;
+    background-color: var(--color-surface);
     color: var(--color-ink);
     color-scheme: dark;
     font-family: var(--font-sans);
@@ -297,19 +297,19 @@ html, body {
 
 .arcane-select option,
 .arcane-select optgroup {
-    background-color: #0b101b;
-    color: #ece7da;
+    background-color: var(--color-surface);
+    color: var(--color-ink);
 }
 
 .arcane-select optgroup {
-    color: #c9b07a;
+    color: var(--color-gold);
     font-weight: 700;
 }
 
 .arcane-select option:checked,
 .arcane-select option:hover {
-    background-color: #1a2438;
-    color: #ead6a6;
+    background-color: var(--color-surface-elevated);
+    color: var(--color-gold-bright);
 }
 
 .admin-shell .viccs-select-trigger {
@@ -343,7 +343,7 @@ html, body {
     flex-wrap: wrap;
     padding: 14px 16px;
     border: 1px solid var(--hair);
-    background: rgba(13, 20, 34, 0.72);
+    background: var(--surface-panel-alpha);
 }
 
 .player-main {
@@ -376,19 +376,19 @@ html, body {
 .role-pill.role-super_admin {
     background: rgba(139, 92, 246, 0.2);
     border-color: rgba(167, 139, 250, 0.55);
-    color: #e9d5ff;
+    color: #e9d5ff; /* Exceção semântica cargo super_admin */
 }
 
 .role-pill.role-admin {
-    background: rgba(212, 175, 55, 0.2);
-    border-color: rgba(235, 204, 128, 0.6);
-    color: #ffe8ad;
+    background: var(--gold-alpha-soft);
+    border-color: var(--house-border-strong);
+    color: var(--color-gold-bright);
 }
 
 .role-pill.role-mod {
     background: rgba(59, 130, 246, 0.18);
     border-color: rgba(96, 165, 250, 0.52);
-    color: #bfdbfe;
+    color: var(--color-info);
 }
 
 .role-assign-group {
@@ -431,9 +431,9 @@ html, body {
 }
 
 .btn-warning {
-    background: rgba(181, 103, 94, 0.16);
+    background: rgba(158, 79, 28, 0.18);
     border: 1px solid rgba(217, 134, 123, 0.48);
-    color: #f6cdc6;
+    color: var(--color-danger);
     font-family: var(--font-display);
     text-transform: uppercase;
     letter-spacing: 0.08em;
@@ -442,15 +442,15 @@ html, body {
 }
 
 .btn-warning:hover:not(:disabled) {
-    background: rgba(181, 103, 94, 0.3);
-    border-color: rgba(244, 169, 158, 0.78);
+    background: rgba(158, 79, 28, 0.34);
+    border-color: var(--color-danger);
 }
 
 .btn-warning.confirming {
-    background: #8c261d;
-    border-color: #f6d3a0;
-    color: #fff3df;
-    box-shadow: 0 0 14px rgba(181, 103, 94, 0.55);
+    background: var(--house-secondary);
+    border-color: var(--color-gold-bright);
+    color: var(--color-ink);
+    box-shadow: 0 0 14px rgba(158, 79, 28, 0.55);
 }
 
 .coords-grid {
@@ -496,7 +496,7 @@ html, body {
     gap: 8px;
     padding: 14px 16px;
     border: 1px solid var(--hair);
-    background: rgba(13, 20, 34, 0.72);
+    background: var(--surface-panel-alpha);
 }
 
 .coord-head {
@@ -518,7 +518,7 @@ html, body {
     font-family: var(--font-mono);
     font-size: 12.5px;
     color: var(--color-ink);
-    background: rgba(9, 14, 23, 0.85);
+    background: var(--surface-backdrop);
     border: 1px solid var(--hair-soft);
     padding: 9px 10px;
     user-select: text;
@@ -547,7 +547,7 @@ html, body {
 .stat-box {
     padding: 10px 12px;
     border: 1px solid var(--hair-soft);
-    background: rgba(13, 20, 34, 0.72);
+    background: var(--surface-panel-alpha);
 }
 
 .stat-box span {
@@ -579,7 +579,7 @@ html, body {
 
 .inspect-section {
     border: 1px solid var(--hair);
-    background: rgba(13, 20, 34, 0.72);
+    background: var(--surface-panel-alpha);
     padding: 14px;
 }
 
@@ -603,7 +603,7 @@ html, body {
     gap: 10px;
     padding: 9px 11px;
     border: 1px solid var(--hair-soft);
-    background: rgba(9, 14, 23, 0.78);
+    background: var(--surface-backdrop);
 }
 
 .item-title {
@@ -657,7 +657,7 @@ html, body {
 }
 
 .admin-feedback.error {
-    color: #f38c84;
+    color: var(--color-danger);
 }
 
 .coord-inline {
@@ -676,8 +676,8 @@ html, body {
     padding: 16px 18px;
     border: 1px solid var(--house-border-strong);
     background:
-        radial-gradient(circle at 92% 20%, rgba(201, 176, 122, 0.14), transparent 55%),
-        rgba(13, 20, 34, 0.86);
+        radial-gradient(circle at 92% 20%, var(--gold-alpha-subtle), transparent 55%),
+        var(--surface-elevated-alpha);
 }
 
 .tp-home-info {
@@ -713,7 +713,7 @@ html, body {
     min-height: 44px;
     padding: 0 14px;
     border: 1px solid var(--hair-soft);
-    background: rgba(13, 20, 34, 0.72);
+    background: var(--surface-panel-alpha);
     color: var(--color-muted);
     font-family: var(--font-sans);
     font-size: 12.5px;
@@ -751,7 +751,7 @@ html, body {
     gap: 10px;
     padding: 15px 16px;
     border: 1px solid var(--hair);
-    background: rgba(13, 20, 34, 0.74);
+    background: var(--surface-panel-alpha);
 }
 
 .tp-dest-card.is-home {
@@ -789,7 +789,7 @@ html, body {
     align-items: center;
     justify-content: center;
     padding: 22px;
-    background: rgba(5, 8, 15, 0.9);
+    background: var(--surface-backdrop);
 }
 
 .spells-modal-backdrop.hidden {
@@ -804,9 +804,9 @@ html, body {
     flex-direction: column;
     gap: 12px;
     padding: 18px 20px;
-    background: linear-gradient(160deg, rgba(10, 15, 25, 0.98) 0%, rgba(15, 22, 37, 0.96) 100%);
+    background: linear-gradient(160deg, var(--house-modal-bg) 0%, var(--color-surface-elevated) 100%);
     border: 1px solid var(--house-border-strong);
-    box-shadow: 0 24px 68px rgba(0, 0, 0, 0.88), 0 0 36px rgba(201, 176, 122, 0.16);
+    box-shadow: 0 24px 68px rgba(0, 0, 0, 0.88), 0 0 36px var(--gold-alpha-subtle);
 }
 
 .spells-modal-head {
@@ -871,12 +871,12 @@ html, body {
 }
 
 .spells-modal-grid::-webkit-scrollbar-track {
-    background: rgba(9, 14, 23, 0.72);
+    background: var(--surface-backdrop);
     border: 1px solid var(--hair-soft);
 }
 
 .spells-modal-grid::-webkit-scrollbar-thumb {
-    background: rgba(201, 176, 122, 0.42);
+    background: var(--hair);
     border-radius: 2px;
 }
 
@@ -885,7 +885,7 @@ html, body {
     flex-direction: column;
     gap: 10px;
     padding: 13px 14px;
-    background: rgba(13, 21, 36, 0.94);
+    background: var(--surface-panel-alpha);
     border: 1px solid var(--hair);
     transition: border-color 0.2s var(--ease-arcane), box-shadow 0.2s var(--ease-arcane), transform 0.15s ease;
 }
@@ -896,8 +896,8 @@ html, body {
 }
 
 .spell-admin-card.is-learned {
-    border-color: rgba(132, 230, 154, 0.46);
-    background: linear-gradient(155deg, rgba(16, 32, 34, 0.95) 0%, rgba(12, 20, 34, 0.94) 100%);
+    border-color: rgba(127, 210, 154, 0.46);
+    background: linear-gradient(155deg, rgba(18, 53, 36, 0.52) 0%, var(--surface-panel-alpha) 100%);
 }
 
 .spell-admin-head {
@@ -912,7 +912,7 @@ html, body {
     flex: none;
     display: grid;
     place-items: center;
-    background: radial-gradient(circle at 50% 35%, rgba(28, 39, 61, 0.95), rgba(8, 12, 21, 0.96));
+    background: radial-gradient(circle at 50% 35%, var(--color-surface-elevated), var(--color-base));
     border: 1px solid var(--house-border);
     overflow: hidden;
 }
@@ -968,7 +968,7 @@ html, body {
     margin: 0;
     font-size: 12.5px;
     line-height: 1.42;
-    color: #c8d0df;
+    color: var(--color-muted);
     flex: 1;
 }
 
@@ -1008,7 +1008,7 @@ html, body {
 
 .state-pill.warn {
     border-color: rgba(240, 179, 86, 0.55);
-    color: #f3c46b;
+    color: var(--color-warning);
     background: rgba(240, 179, 86, 0.12);
 }
 
@@ -1024,7 +1024,7 @@ html, body {
     font-size: 11.5px;
     line-height: 1.45;
     color: var(--color-ink);
-    background: rgba(9, 14, 23, 0.85);
+    background: var(--surface-backdrop);
     border: 1px solid var(--hair-soft);
     padding: 8px 10px;
     user-select: text;
@@ -1094,7 +1094,7 @@ html, body {
 
 .builder-request-box {
     padding: 12px 14px;
-    background: rgba(13, 21, 36, 0.72);
+    background: var(--surface-elevated-alpha);
     border: 1px solid var(--hair-soft);
 }
 
@@ -1134,7 +1134,7 @@ html, body {
     gap: 12px;
     flex-wrap: wrap;
     padding: 11px 13px;
-    background: rgba(11, 17, 29, 0.92);
+    background: var(--surface-panel-alpha);
     border: 1px solid var(--hair);
 }
 
@@ -1172,14 +1172,14 @@ html, body {
 
 .builder-req-reason {
     font-size: 12.5px;
-    color: #d6deed;
+    color: var(--color-muted);
 }
 
 .pin-badge {
     display: inline-block;
     padding: 2px 8px;
     border: 1px solid var(--house-border-strong);
-    background: rgba(201, 176, 122, 0.14);
+    background: var(--gold-alpha-subtle);
     color: var(--color-gold-bright);
     font-family: var(--font-mono);
     font-size: 12.5px;
@@ -1206,7 +1206,7 @@ html, body {
     justify-content: space-between;
     gap: 12px;
     padding: 12px 14px;
-    background: linear-gradient(135deg, rgba(201, 176, 122, 0.14), rgba(14, 21, 34, 0.92));
+    background: linear-gradient(135deg, var(--gold-alpha-subtle), var(--surface-panel-alpha));
     border: 1px solid var(--house-border-strong);
     margin: 10px 0;
 }
@@ -1262,7 +1262,7 @@ html, body {
     width: 100%;
     text-align: left;
     padding: 9px 12px;
-    background: rgba(11, 17, 29, 0.9);
+    background: var(--surface-panel-alpha);
     border: 1px solid var(--hair);
     color: var(--color-ink);
     cursor: pointer;
@@ -1271,12 +1271,12 @@ html, body {
 
 .gringotts-char-row:hover {
     border-color: var(--house-border);
-    background: rgba(20, 30, 48, 0.94);
+    background: var(--surface-elevated-alpha);
 }
 
 .gringotts-char-row.is-selected {
     border-color: var(--house-accent-bright);
-    background: rgba(201, 176, 122, 0.14);
+    background: var(--gold-alpha-subtle);
 }
 
 .gringotts-char-row-main {
@@ -1346,7 +1346,7 @@ html, body {
     height: 30px;
     padding: 2px;
     border: 1px solid var(--hair-soft);
-    background: #0c121e;
+    background: var(--color-surface);
     border-radius: 4px;
     cursor: pointer;
 }
@@ -1372,7 +1372,7 @@ html, body {
     justify-content: space-between;
     gap: 10px;
     padding: 9px 11px;
-    background: rgba(11, 17, 29, 0.92);
+    background: var(--surface-panel-alpha);
     border: 1px solid var(--hair-soft);
     border-radius: 4px;
 }
@@ -1393,12 +1393,12 @@ html, body {
     width: 30px;
     height: 30px;
     border-radius: 50%;
-    border: 1px solid rgba(201, 176, 122, 0.55);
+    border: 1px solid var(--house-border-strong);
     display: flex;
     align-items: center;
     justify-content: center;
     font-size: 12px;
-    color: #0e1116;
+    color: var(--color-base);
     font-weight: 800;
     flex: 0 0 auto;
     overflow: hidden;

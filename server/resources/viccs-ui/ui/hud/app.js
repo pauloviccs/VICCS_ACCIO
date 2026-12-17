@@ -453,10 +453,10 @@ function drawArcaneRadar(playerYaw, activeTarget, hudData = null) {
                 ctx.save();
                 ctx.beginPath();
                 ctx.arc(px, py, iconSz * 0.52, 0, Math.PI * 2);
-                ctx.fillStyle = 'rgba(10, 14, 24, 0.82)';
+                ctx.fillStyle = 'rgba(10, 8, 8, 0.84)';
                 ctx.fill();
                 ctx.lineWidth = 1.4;
-                ctx.strokeStyle = blip.color || '#ead6a6';
+                ctx.strokeStyle = blip.color || '#F5D276';
                 ctx.stroke();
                 ctx.drawImage(blipImg, px - iconSz / 2, py - iconSz / 2, iconSz, iconSz);
                 ctx.restore();
@@ -472,10 +472,10 @@ function drawArcaneRadar(playerYaw, activeTarget, hudData = null) {
                 } else {
                     ctx.arc(px, py, isNpc ? 4.4 : (outOfBox ? 4.2 : 4.8), 0, Math.PI * 2);
                 }
-                ctx.fillStyle = blip.color || (isNpc ? '#7dd3fc' : '#f5c451');
+                ctx.fillStyle = blip.color || (isNpc ? '#7dd3fc' : '#D89B35');
                 ctx.fill();
                 ctx.lineWidth = 1.6;
-                ctx.strokeStyle = '#090e17';
+                ctx.strokeStyle = '#0A0808';
                 ctx.stroke();
                 ctx.restore();
             }

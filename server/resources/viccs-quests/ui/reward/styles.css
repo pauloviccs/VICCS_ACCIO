@@ -69,12 +69,12 @@ body {
     position: relative;
     width: min(560px, 92vw);
     padding: 18px 22px 16px;
-    background: linear-gradient(160deg, rgba(11, 16, 28, 0.96) 0%, rgba(18, 15, 28, 0.94) 100%);
+    background: linear-gradient(160deg, var(--color-surface-elevated) 0%, var(--color-surface) 100%);
     border: 1px solid var(--house-border-strong);
     box-shadow:
         0 24px 60px rgba(0, 0, 0, 0.78),
-        0 0 38px rgba(201, 176, 122, 0.22),
-        inset 0 0 28px rgba(201, 176, 122, 0.08);
+        0 0 38px var(--gold-alpha-soft),
+        inset 0 0 28px var(--gold-alpha-subtle);
     overflow: hidden;
     pointer-events: auto;
     animation: rewardEnter 0.55s var(--ease-arcane) forwards;
@@ -87,7 +87,7 @@ body {
 .reward-aurora {
     position: absolute;
     inset: -30%;
-    background: radial-gradient(circle at 50% 0%, rgba(234, 214, 166, 0.16), transparent 62%);
+    background: radial-gradient(circle at 50% 0%, var(--gold-alpha-subtle), transparent 62%);
     pointer-events: none;
 }
 
@@ -103,7 +103,7 @@ body {
     height: 48px;
     flex: none;
     object-fit: contain;
-    filter: drop-shadow(0 0 14px rgba(234, 214, 166, 0.65));
+    filter: drop-shadow(0 0 14px var(--gold-alpha-glow));
 }
 
 .reward-titles {
@@ -113,7 +113,7 @@ body {
 .reward-title {
     font-size: clamp(18px, 2vw, 22px);
     color: var(--house-accent-bright);
-    text-shadow: 0 2px 12px rgba(234, 214, 166, 0.28);
+    text-shadow: 0 2px 12px var(--gold-alpha-glow);
 }
 
 .reward-subtitle {
@@ -140,7 +140,7 @@ body {
     gap: 12px;
     padding: 10px 12px;
     border: 1px solid var(--house-border);
-    background: rgba(15, 23, 38, 0.88);
+    background: var(--surface-elevated-alpha);
     overflow: hidden;
     opacity: 0;
     animation: slotReveal 0.45s var(--ease-arcane) forwards;
@@ -148,7 +148,7 @@ body {
 
 .reward-item.is-highlight {
     border-color: var(--house-accent-bright);
-    background: linear-gradient(135deg, rgba(201, 176, 122, 0.14), rgba(15, 23, 38, 0.92));
+    background: linear-gradient(135deg, var(--gold-alpha-subtle), var(--color-surface-elevated));
 }
 
 .reward-item::after {
@@ -156,7 +156,7 @@ body {
     position: absolute;
     inset: 0;
     width: 45%;
-    background: linear-gradient(90deg, transparent, rgba(255, 235, 176, 0.25), transparent);
+    background: linear-gradient(90deg, transparent, var(--gold-alpha-soft), transparent);
     animation: cardShimmer 1.3s var(--ease-arcane) 0.25s 1;
     pointer-events: none;
 }
@@ -166,7 +166,7 @@ body {
     height: 52px;
     flex: none;
     border: 1px solid var(--hair);
-    background: #0a0f19;
+    background: var(--color-base);
     display: grid;
     place-items: center;
     padding: 4px;
@@ -200,7 +200,7 @@ body {
     margin-left: auto;
     padding: 2px 8px;
     border: 1px solid var(--house-border);
-    background: rgba(9, 14, 23, 0.85);
+    background: var(--surface-panel-alpha);
     font-family: var(--font-mono);
     font-size: 11px;
     color: var(--house-accent-bright);

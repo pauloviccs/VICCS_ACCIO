@@ -8,7 +8,7 @@ body {
   position: fixed;
   inset: 0;
   background:
-    radial-gradient(circle at 50% 42%, rgba(201, 176, 122, 0.14) 0%, rgba(8, 11, 18, 0.85) 62%, rgba(5, 8, 13, 0.94) 100%);
+    radial-gradient(circle at 50% 42%, var(--gold-alpha-subtle) 0%, var(--surface-panel-alpha) 62%, var(--surface-backdrop) 100%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -28,8 +28,8 @@ body {
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: radial-gradient(circle, #fff8dc 0%, #ead6a6 50%, transparent 100%);
-  box-shadow: 0 0 10px rgba(234, 214, 166, 0.8);
+  background: radial-gradient(circle, #fff8dc 0%, var(--color-gold-bright) 50%, transparent 100%);
+  box-shadow: 0 0 10px var(--gold-alpha-glow);
   opacity: 0;
   animation: sparkFloat 6s ease-in-out infinite;
 }
@@ -46,12 +46,12 @@ body {
   max-height: 90vh;
   overflow-y: auto;
   background:
-    radial-gradient(ellipse at top left, rgba(201, 176, 122, 0.14), transparent 55%),
-    linear-gradient(165deg, rgba(16, 21, 33, 0.97) 0%, rgba(10, 14, 24, 0.98) 100%);
+    radial-gradient(ellipse at top left, var(--gold-alpha-subtle), transparent 55%),
+    linear-gradient(165deg, var(--color-surface-elevated) 0%, var(--color-surface) 100%);
   padding: 28px 32px 24px;
   box-shadow:
     0 30px 76px rgba(0, 0, 0, 0.78),
-    inset 0 0 36px rgba(201, 176, 122, 0.08);
+    inset 0 0 36px var(--gold-alpha-subtle);
   animation: magicPanelIn 0.42s var(--ease-sheet) both;
 }
 
@@ -66,7 +66,7 @@ body {
   height: 60px;
   object-fit: contain;
   flex-shrink: 0;
-  filter: drop-shadow(0 4px 12px rgba(201, 176, 122, 0.34));
+  filter: drop-shadow(0 4px 12px var(--gold-alpha-glow));
 }
 
 .letter-heading {
@@ -82,13 +82,13 @@ body {
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #a12f25 0%, #5e140e 75%);
-  border: 2px solid rgba(234, 214, 166, 0.55);
+  background: radial-gradient(circle at 35% 35%, #a12f25 0%, var(--color-bg-deep, #2B080A) 75%);
+  border: 2px solid var(--gold-alpha-glow);
   display: grid;
   place-items: center;
   font-family: var(--font-display);
   font-size: 18px;
-  color: #f4dfab;
+  color: var(--color-gold-bright);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
   flex-shrink: 0;
 }
@@ -111,7 +111,7 @@ body {
 }
 
 .list-box {
-  background: rgba(9, 13, 21, 0.72);
+  background: var(--surface-panel-alpha);
   border: 1px solid var(--hair);
   padding: 15px 18px;
   margin-bottom: 16px;
@@ -139,7 +139,7 @@ body {
   justify-content: space-between;
   color: var(--color-ink);
   padding-bottom: 6px;
-  border-bottom: 1px solid rgba(201, 176, 122, 0.12);
+  border-bottom: 1px solid var(--hair-soft);
 }
 
 .list-box li:last-child {

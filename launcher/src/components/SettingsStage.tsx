@@ -94,7 +94,7 @@ export const SettingsStage: React.FC<SettingsStageProps> = ({
         <div className="flex items-center justify-between">
           <div>
             <span className="eyebrow text-[10px]">Diretórios & Rede</span>
-            <h2 className="font-display text-2xl text-[#ece7da]">Configurações do Launcher</h2>
+            <h2 className="font-display text-2xl text-[#F3EDE2]">Configurações do Launcher</h2>
           </div>
           <button
             type="submit"
@@ -109,7 +109,7 @@ export const SettingsStage: React.FC<SettingsStageProps> = ({
 
         <div className="space-y-3">
           <div>
-            <label className="mb-1 block text-xs font-semibold text-[#ece7da]">
+            <label className="mb-1 block text-xs font-semibold text-[#F3EDE2]">
               Pasta do Hogwarts Legacy (Steam / Epic)
             </label>
             <div className="flex gap-2">
@@ -118,7 +118,7 @@ export const SettingsStage: React.FC<SettingsStageProps> = ({
                 value={draft.hogwartsLegacyDir || diagnostics?.hogwartsLegacyDir || ''}
                 onChange={(e) => setDraft({ ...draft, hogwartsLegacyDir: e.target.value || null })}
                 placeholder="Ex: C:\Program Files (x86)\Steam\steamapps\common\Hogwarts Legacy"
-                className="flex-1 border border-[var(--hair)] bg-[#090e17] px-3 py-2 font-mono text-xs text-[#ece7da] outline-none transition focus:border-[var(--house-border-strong)]"
+                className="flex-1 border border-[var(--hair)] bg-[#0A0808] px-3 py-2 font-mono text-xs text-[#F3EDE2] outline-none transition focus:border-[var(--house-border-strong)]"
               />
               <button
                 type="button"
@@ -133,7 +133,7 @@ export const SettingsStage: React.FC<SettingsStageProps> = ({
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-[#ece7da]">
+            <label className="mb-1 block text-xs font-semibold text-[#F3EDE2]">
               Pasta do Runtime ArcaneMP Client
             </label>
             <div className="flex gap-2">
@@ -141,7 +141,7 @@ export const SettingsStage: React.FC<SettingsStageProps> = ({
                 type="text"
                 value={draft.arcanempClientDir}
                 onChange={(e) => setDraft({ ...draft, arcanempClientDir: e.target.value })}
-                className="flex-1 border border-[var(--hair)] bg-[#090e17] px-3 py-2 font-mono text-xs text-[#ece7da] outline-none transition focus:border-[var(--house-border-strong)]"
+                className="flex-1 border border-[var(--hair)] bg-[#0A0808] px-3 py-2 font-mono text-xs text-[#F3EDE2] outline-none transition focus:border-[var(--house-border-strong)]"
               />
               <button
                 type="button"
@@ -156,21 +156,21 @@ export const SettingsStage: React.FC<SettingsStageProps> = ({
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-[#ece7da]">
+            <label className="mb-1 block text-xs font-semibold text-[#F3EDE2]">
               URL do Manifesto Oficial (Mods, Versão & Server)
             </label>
             <input
               type="text"
               value={draft.manifestUrl}
               onChange={(e) => setDraft({ ...draft, manifestUrl: e.target.value })}
-              className="w-full border border-[var(--hair)] bg-[#090e17] px-3 py-2 font-mono text-xs text-[#ece7da] outline-none transition focus:border-[var(--house-border-strong)]"
+              className="w-full border border-[var(--hair)] bg-[#0A0808] px-3 py-2 font-mono text-xs text-[#F3EDE2] outline-none transition focus:border-[var(--house-border-strong)]"
             />
           </div>
         </div>
 
         <div className="grid grid-cols-1 gap-3 border-t border-[var(--hair-soft)] pt-3 sm:grid-cols-2">
-          <label className="flex items-center justify-between border border-[var(--hair-soft)] bg-[#0d1422]/75 px-3.5 py-2.5 text-xs cursor-pointer transition hover:border-[var(--house-border)]">
-            <span className="text-[#ece7da]">Efeitos Sonoros Mágicos (UI)</span>
+          <label className="flex items-center justify-between border border-[var(--hair-soft)] bg-[#1D1515]/75 px-3.5 py-2.5 text-xs cursor-pointer transition hover:border-[var(--house-border)]">
+            <span className="text-[#F3EDE2]">Efeitos Sonoros Mágicos (UI)</span>
             <input
               type="checkbox"
               checked={draft.soundEnabled}
@@ -179,8 +179,8 @@ export const SettingsStage: React.FC<SettingsStageProps> = ({
             />
           </label>
 
-          <label className="flex items-center justify-between border border-[var(--hair-soft)] bg-[#0d1422]/75 px-3.5 py-2.5 text-xs cursor-pointer transition hover:border-[var(--house-border)]">
-            <span className="text-[#ece7da]">Reduzir Animações (Acessibilidade)</span>
+          <label className="flex items-center justify-between border border-[var(--hair-soft)] bg-[#1D1515]/75 px-3.5 py-2.5 text-xs cursor-pointer transition hover:border-[var(--house-border)]">
+            <span className="text-[#F3EDE2]">Reduzir Animações (Acessibilidade)</span>
             <input
               type="checkbox"
               checked={draft.reducedMotion}
@@ -195,7 +195,7 @@ export const SettingsStage: React.FC<SettingsStageProps> = ({
       <ArcaneFrame className="p-5 flex flex-wrap items-center justify-between gap-4 animate-stagger-in" style={{ animationDelay: '90ms' }}>
         <div className="space-y-1">
           <span className="eyebrow text-[10px]">Atualizações (Canal {draft.updateChannel})</span>
-          <p className="font-mono text-xs text-[#ece7da]">
+          <p className="font-mono text-xs text-[#F3EDE2]">
             Versão instalada: <strong>v{updateInfo?.currentVersion || '0.0.4.a'}</strong> · Última conhecida:{' '}
             <strong>v{updateInfo?.latestVersion || '0.0.4.a'}</strong>
           </p>
@@ -244,8 +244,8 @@ export const SettingsStage: React.FC<SettingsStageProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
             <span className="eyebrow text-[10px]">Diagnóstico & Suporte</span>
-            <h3 className="font-display text-lg text-[#ece7da]">Logs do Launcher (.log)</h3>
-            <p className="text-xs text-[#b6bbc5]">
+            <h3 className="font-display text-lg text-[#F3EDE2]">Logs do Launcher (.log)</h3>
+            <p className="text-xs text-[#C2B6AA]">
               Gere um arquivo datado e numerado (<span className="font-mono">data_hora_log_NNN.log</span>) ou abra a pasta de logs para enviar ao suporte.
             </p>
           </div>
@@ -314,13 +314,13 @@ export const SettingsStage: React.FC<SettingsStageProps> = ({
           </div>
         </div>
 
-        <div className="border border-[var(--hair-soft)] bg-[#090e17]/90 px-3.5 py-2.5 font-mono text-[11px] text-[#b6bbc5] space-y-1">
+        <div className="border border-[var(--hair-soft)] bg-[#0A0808]/90 px-3.5 py-2.5 font-mono text-[11px] text-[#C2B6AA] space-y-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="truncate">
-              <span className="text-[#8b93a1]">Pasta:</span> {latestLog?.logsDir || logsOverview?.logsDir || '...'}
+              <span className="text-[#96877A]">Pasta:</span> {latestLog?.logsDir || logsOverview?.logsDir || '...'}
             </span>
             {logsOverview && (
-              <span className="text-[#8b93a1]">
+              <span className="text-[#96877A]">
                 {logsOverview.fileCount} arquivo(s) · {logsOverview.entryCount} evento(s) nesta sessão
               </span>
             )}
@@ -331,7 +331,7 @@ export const SettingsStage: React.FC<SettingsStageProps> = ({
             </p>
           ) : (
             logsOverview?.sessionLogName && (
-              <p className="text-[#ead6a6] truncate">
+              <p className="text-[#F5D276] truncate">
                 Sessão ativa: <strong>{logsOverview.sessionLogName}</strong>
               </p>
             )

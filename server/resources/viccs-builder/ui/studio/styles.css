@@ -26,8 +26,8 @@ html, body {
     place-items: center;
     padding: 20px;
     background:
-        radial-gradient(circle at 50% 20%, rgba(201, 176, 122, 0.1), transparent 64%),
-        rgba(4, 7, 13, 0.68);
+        radial-gradient(circle at 50% 20%, var(--gold-alpha-subtle), transparent 64%),
+        var(--surface-backdrop);
 }
 
 .admin-shell {
@@ -38,7 +38,7 @@ html, body {
     padding: 16px 22px 14px;
     overflow: hidden;
     background:
-        radial-gradient(ellipse at top right, rgba(201, 176, 122, 0.12), transparent 55%),
+        radial-gradient(ellipse at top right, var(--gold-alpha-subtle), transparent 55%),
         var(--house-modal-bg);
     box-shadow: 0 28px 80px rgba(0, 0, 0, 0.78);
     animation: studioArrive 0.28s var(--ease-sheet) forwards;
@@ -71,7 +71,7 @@ html, body {
     border: 1px solid var(--house-border-strong);
     color: var(--color-gold-bright);
     font-size: 20px;
-    background: rgba(201, 176, 122, 0.08);
+    background: var(--gold-alpha-subtle);
 }
 
 .admin-title {
@@ -121,7 +121,7 @@ html, body {
 .state-pill.active {
     border-color: var(--color-gold-bright);
     color: var(--color-gold-bright);
-    background: rgba(201, 176, 122, 0.14);
+    background: var(--gold-alpha-subtle);
 }
 
 .admin-tabs {
@@ -152,7 +152,7 @@ html, body {
 .tab-btn[aria-selected="true"] {
     color: var(--color-gold-bright);
     border-color: var(--house-border);
-    background: rgba(201, 176, 122, 0.1);
+    background: var(--gold-alpha-subtle);
 }
 
 .admin-body {
@@ -202,7 +202,7 @@ html, body {
     gap: 6px;
     padding: 5px 10px;
     border: 1px solid var(--hair-soft);
-    background: rgba(11, 17, 29, 0.9);
+    background: var(--surface-elevated-alpha);
     color: var(--color-muted);
     font-size: 11px;
     white-space: nowrap;
@@ -221,7 +221,7 @@ html, body {
 .cat-chip.active {
     border-color: var(--color-gold-bright);
     color: var(--color-gold-bright);
-    background: rgba(201, 176, 122, 0.14);
+    background: var(--gold-alpha-subtle);
 }
 
 .catalog-grid {
@@ -241,7 +241,7 @@ html, body {
     gap: 8px;
     padding: 8px;
     border: 1px solid var(--hair-soft);
-    background: rgba(13, 20, 34, 0.85);
+    background: var(--surface-elevated-alpha);
     color: var(--color-ink);
     cursor: pointer;
     text-align: left;
@@ -250,22 +250,22 @@ html, body {
 
 .asset-card:hover {
     border-color: var(--color-gold);
-    background: rgba(24, 34, 54, 0.92);
+    background: var(--color-surface-elevated);
     transform: translateY(-1px);
 }
 
 .asset-card.selected {
     border-color: var(--color-gold-bright);
-    background: rgba(201, 176, 122, 0.16);
-    box-shadow: inset 0 0 0 1px rgba(234, 214, 166, 0.25);
+    background: var(--gold-alpha-subtle);
+    box-shadow: inset 0 0 0 1px var(--hair-soft);
 }
 
 .asset-thumb-wrap {
     position: relative;
     width: 100%;
     height: 68px;
-    border: 1px solid rgba(201, 176, 122, 0.22);
-    background: radial-gradient(circle at 50% 40%, rgba(28, 38, 60, 0.8), #070b13);
+    border: 1px solid var(--hair-soft);
+    background: radial-gradient(circle at 50% 40%, var(--color-surface-elevated), var(--color-base));
     display: flex;
     align-items: center;
     justify-content: center;
@@ -286,8 +286,8 @@ html, body {
     font-size: 9px;
     padding: 2px 5px;
     border-radius: 3px;
-    background: rgba(6, 10, 18, 0.82);
-    border: 1px solid rgba(201, 176, 122, 0.35);
+    background: var(--surface-panel-alpha);
+    border: 1px solid var(--hair);
     color: var(--color-gold-bright);
     letter-spacing: 0.05em;
     text-transform: uppercase;
@@ -329,8 +329,8 @@ html, body {
     width: 34px;
     height: 34px;
     border-radius: 4px;
-    border: 1px solid rgba(201, 176, 122, 0.28);
-    background: #080c15;
+    border: 1px solid var(--hair);
+    background: var(--color-base);
     object-fit: contain;
     flex-shrink: 0;
 }
@@ -363,7 +363,7 @@ html, body {
     gap: 8px;
     padding: 6px 8px;
     border: 1px solid var(--hair-soft);
-    background: rgba(12, 18, 31, 0.85);
+    background: var(--surface-elevated-alpha);
     color: var(--color-ink);
     text-align: left;
     cursor: pointer;
@@ -373,7 +373,7 @@ html, body {
 .npc-preset-card:hover,
 .npc-preset-card.selected {
     border-color: var(--color-gold-bright);
-    background: rgba(201, 176, 122, 0.16);
+    background: var(--gold-alpha-subtle);
 }
 
 .npc-preset-thumb {
@@ -381,7 +381,7 @@ html, body {
     height: 32px;
     border-radius: 4px;
     object-fit: cover;
-    border: 1px solid rgba(201, 176, 122, 0.3);
+    border: 1px solid var(--hair);
     flex-shrink: 0;
 }
 
@@ -419,7 +419,7 @@ html, body {
     gap: 8px;
     padding: 12px 14px;
     border: 1px solid var(--hair);
-    background: rgba(10, 15, 25, 0.88);
+    background: var(--surface-panel-alpha);
     min-height: 0;
     min-width: 0;
     overflow: hidden;
@@ -475,7 +475,7 @@ html, body {
     width: 100%;
     min-height: 38px;
     padding: 7px 11px;
-    background: #0b111c;
+    background: var(--color-surface);
     border: 1px solid var(--hair);
     color: var(--color-ink);
     font-family: var(--font-sans);
@@ -499,7 +499,7 @@ html, body {
 
 .admin-shell .viccs-select-trigger {
     min-height: 38px;
-    background: #0b111c;
+    background: var(--color-surface);
     color: var(--color-ink);
     border: 1px solid var(--hair);
 }
@@ -528,7 +528,7 @@ html, body {
     gap: 10px;
     padding: 9px 12px;
     border: 1px solid var(--hair-soft);
-    background: rgba(14, 21, 35, 0.72);
+    background: var(--surface-elevated-alpha);
     cursor: pointer;
     text-align: left;
     color: var(--color-ink);
@@ -538,7 +538,7 @@ html, body {
 .list-item:hover,
 .list-item.selected {
     border-color: var(--color-gold-bright);
-    background: rgba(201, 176, 122, 0.13);
+    background: var(--gold-alpha-subtle);
 }
 
 .list-item-main {
@@ -609,7 +609,7 @@ html, body {
     gap: 8px;
     padding: 10px 12px;
     border: 1px solid var(--hair-soft);
-    background: rgba(7, 11, 19, 0.72);
+    background: var(--surface-panel-alpha);
 }
 
 .chip-list {
@@ -625,7 +625,7 @@ html, body {
     gap: 8px;
     padding: 6px 10px;
     border: 1px solid var(--hair-soft);
-    background: rgba(13, 20, 34, 0.85);
+    background: var(--surface-elevated-alpha);
     font-size: 12px;
 }
 
@@ -638,7 +638,7 @@ html, body {
 .option-card {
     padding: 10px 12px;
     border: 1px solid var(--hair);
-    background: rgba(12, 18, 30, 0.82);
+    background: var(--surface-elevated-alpha);
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -679,7 +679,7 @@ html, body {
     gap: 8px;
     padding: 6px 8px;
     border: 1px solid var(--hair-soft);
-    background: rgba(12, 18, 31, 0.88);
+    background: var(--surface-elevated-alpha);
 }
 
 .shop-pick-meta {
@@ -694,8 +694,8 @@ html, body {
     height: 30px;
     object-fit: contain;
     flex: none;
-    border: 1px solid rgba(201, 176, 122, 0.25);
-    background: #080c15;
+    border: 1px solid var(--hair-soft);
+    background: var(--color-base);
 }
 
 .shop-pick-text {
@@ -728,7 +728,7 @@ html, body {
 .shop-offer-card {
     padding: 9px 10px;
     border: 1px solid var(--hair);
-    background: rgba(12, 18, 30, 0.88);
+    background: var(--surface-elevated-alpha);
     display: grid;
     gap: 8px;
 }
@@ -762,7 +762,7 @@ html, body {
 .stat-tile {
     padding: 12px;
     border: 1px solid var(--hair-soft);
-    background: rgba(13, 20, 34, 0.78);
+    background: var(--surface-elevated-alpha);
 }
 
 .stat-val {
@@ -809,8 +809,8 @@ html, body {
     color: var(--color-gold-bright);
 }
 
-.admin-feedback.error { color: #f08f86; }
-.admin-feedback.ok { color: #8fd48b; }
+.admin-feedback.error { color: var(--color-danger); }
+.admin-feedback.ok { color: var(--color-success); }
 
 .kbd-inline {
     padding: 1px 6px;

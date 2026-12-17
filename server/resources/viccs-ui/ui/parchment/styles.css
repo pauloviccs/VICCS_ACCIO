@@ -5,8 +5,8 @@
     place-items: center;
     padding: 24px;
     background:
-        radial-gradient(ellipse at 50% 25%, rgba(201, 176, 122, 0.1), transparent 62%),
-        rgba(5, 8, 15, 0.76);
+        radial-gradient(ellipse at 50% 25%, var(--gold-alpha-subtle), transparent 62%),
+        var(--surface-backdrop);
 }
 
 .overlay.hidden {
@@ -18,11 +18,12 @@
     width: min(620px, 92vw);
     max-height: 82vh;
     padding: 42px 44px 32px;
+    /* Pergaminho diegético de carta */
     background:
         radial-gradient(circle at 18% 12%, rgba(255, 255, 255, 0.35), transparent 45%),
-        linear-gradient(165deg, #f6eedc 0%, #efe1c4 52%, #eadbc0 100%);
-    color: #23190e;
-    border: 1px solid #b89858;
+        linear-gradient(165deg, var(--color-parchment-bg-start) 0%, var(--color-parchment-bg-mid) 52%, var(--color-parchment-bg-end) 100%);
+    color: var(--color-parchment-ink);
+    border: 1px solid var(--color-parchment-border);
     box-shadow:
         0 32px 80px rgba(0, 0, 0, 0.72),
         inset 0 0 0 6px rgba(156, 127, 74, 0.16),
@@ -42,13 +43,13 @@
     border-radius: 50%;
     display: grid;
     place-items: center;
-    background: radial-gradient(circle at 35% 30%, #9b2226 0%, #631114 75%, #410a0c 100%);
-    color: #f4d898;
+    background: radial-gradient(circle at 35% 30%, #9b2226 0%, #631114 75%, var(--color-bg-deep, #2B080A) 100%);
+    color: var(--color-gold-bright);
     font-family: var(--font-display);
     font-size: 10px;
     font-weight: 700;
     letter-spacing: 0.12em;
-    border: 2px solid rgba(234, 214, 166, 0.35);
+    border: 2px solid var(--gold-alpha-glow);
     box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35);
     transform: rotate(-8deg);
 }

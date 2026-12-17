@@ -590,7 +590,7 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[#090e17] text-[#ece7da]">
+    <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[#0A0808] text-[#F3EDE2]">
       {showSplash && (
         <OpeningSplash
           displayVersion={updateInfo?.currentVersion || '0.0.4.a'}
@@ -645,7 +645,7 @@ export const App: React.FC = () => {
 
         {/* Palco Direito: Navegacao Superior + Conteudo */}
         <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
-          <nav className="flex shrink-0 items-center justify-between border-b border-[var(--hair-soft)] bg-[#0a0f19]/80 px-6 py-3">
+          <nav className="flex shrink-0 items-center justify-between border-b border-[var(--hair-soft)] bg-[#141010]/85 px-6 py-3">
             <div className="flex items-center gap-2">
               {[
                 { id: 'home' as const, label: 'Início', icon: Home },
@@ -665,8 +665,8 @@ export const App: React.FC = () => {
                     }}
                     className={`relative flex items-center gap-2 border px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] transition-all duration-250 cursor-pointer ${
                       active
-                        ? 'border-[var(--house-border-strong)] bg-[#0d1422] text-[var(--house-accent)] shadow-[0_0_16px_var(--house-glow)]'
-                        : 'border-transparent text-[#b6bbc5] hover:border-[var(--hair-soft)] hover:bg-[#0d1422]/60 hover:text-[#ece7da]'
+                        ? 'border-[var(--house-border-strong)] bg-[#1D1515] text-[var(--house-accent)] shadow-[0_0_16px_var(--house-glow)]'
+                        : 'border-transparent text-[#C2B6AA] hover:border-[var(--hair-soft)] hover:bg-[#1D1515]/60 hover:text-[#F3EDE2]'
                     }`}
                   >
                     <Icon className="h-3.5 w-3.5" />
@@ -683,7 +683,7 @@ export const App: React.FC = () => {
                     ? 'border-[#b5675e]/70 bg-[#5b1009]/50 text-[#f2b8b1]'
                     : bannerNotice.tone === 'success'
                       ? 'border-[#6e9e81]/70 bg-[#123524]/50 text-[#d7efe0]'
-                      : 'border-[var(--hair)] bg-[#0d1422] text-[#ead6a6]'
+                      : 'border-[var(--hair)] bg-[#1D1515] text-[#F5D276]'
                 }`}
               >
                 {bannerNotice.text}

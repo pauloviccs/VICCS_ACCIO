@@ -23,15 +23,15 @@ html, body {
     align-items: flex-end;
     justify-content: center;
     padding: 0 28px 34px;
-    background: linear-gradient(to top, rgba(5, 8, 15, 0.72) 0%, rgba(5, 8, 15, 0.18) 38%, transparent 70%);
+    background: linear-gradient(to top, var(--surface-backdrop) 0%, rgba(10, 8, 8, 0.22) 38%, transparent 70%);
 }
 
 .dialogue-card {
     width: min(760px, 94vw);
     padding: 24px 28px 22px;
     background:
-        radial-gradient(circle at 20% 0%, rgba(201, 176, 122, 0.14), transparent 55%),
-        rgba(9, 14, 23, 0.96);
+        radial-gradient(circle at 20% 0%, var(--gold-alpha-subtle), transparent 55%),
+        var(--color-surface);
     animation: dlgEnter 0.28s var(--ease-sheet) forwards;
 }
 
@@ -57,7 +57,7 @@ html, body {
     font-family: var(--font-serif);
     font-size: 18px;
     line-height: 1.56;
-    color: #f3eee2;
+    color: var(--color-ink);
 }
 
 .dlg-options {
@@ -74,7 +74,7 @@ html, body {
     justify-content: space-between;
     gap: 12px;
     padding: 10px 18px;
-    background: rgba(15, 22, 36, 0.9);
+    background: var(--surface-elevated-alpha);
     border: 1px solid var(--house-border);
     color: var(--color-ink);
     font-family: var(--font-sans);
@@ -88,7 +88,7 @@ html, body {
 .dlg-opt-btn:focus-visible:not(:disabled) {
     outline: none;
     border-color: var(--color-gold-bright);
-    background: rgba(201, 176, 122, 0.18);
+    background: var(--gold-alpha-soft);
     transform: translateX(4px);
 }
 

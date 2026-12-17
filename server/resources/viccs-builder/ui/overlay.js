@@ -21,8 +21,8 @@
         x: '#e85d54',
         y: '#65c96e',
         z: '#5ca9e6',
-        hover: '#ead6a6',
-        ghost: '#ead6a6',
+        hover: '#F5D276',
+        ghost: '#F5D276',
         nativeTarget: '#5ce1e6',
         builderTarget: '#8fd48b',
         npcTarget: '#e5b85c',
@@ -155,7 +155,7 @@
                 const mp = toPx(m);
                 ctx.beginPath();
                 ctx.arc(mp.x, mp.y, m.kind === 'npc' ? 4.5 : 4, 0, Math.PI * 2);
-                ctx.fillStyle = m.kind === 'npc' ? 'rgba(229, 184, 92, 0.86)' : 'rgba(201, 176, 122, 0.72)';
+                ctx.fillStyle = m.kind === 'npc' ? 'rgba(229, 184, 92, 0.86)' : 'rgba(216, 155, 53, 0.72)';
                 ctx.fill();
             }
         }
@@ -175,7 +175,7 @@
                     ? COLORS.npcTarget
                     : kind === 'worldEntity'
                         ? COLORS.entityTarget
-                        : (kind === 'levelObject' ? COLORS.nativeTarget : 'rgba(234, 214, 166, 0.85)');
+                        : (kind === 'levelObject' ? COLORS.nativeTarget : 'rgba(245, 210, 118, 0.85)');
             ctx.save();
             if (kind === 'place' || kind === 'empty') ctx.setLineDash([5, 5]);
             for (const [i, j] of edges) {
@@ -215,8 +215,8 @@
         }
         if (gz.facingEnd?.visible) {
             const fp = toPx(gz.facingEnd);
-            drawSegment(o.x, o.y, fp.x, fp.y, '#ead6a6', 2);
-            drawArrowTip(fp.x, fp.y, fp.x - o.x, fp.y - o.y, '#ead6a6', 'FRENTE', true);
+            drawSegment(o.x, o.y, fp.x, fp.y, '#F5D276', 2);
+            drawArrowTip(fp.x, fp.y, fp.x - o.x, fp.y - o.y, '#F5D276', 'FRENTE', true);
         }
 
         // Anéis de rotação
@@ -250,8 +250,8 @@
                 const sp = toPx(pt);
                 const handleId = `plane_${pKey}`;
                 const active = hoveredHandle === handleId || draggingHandle === handleId;
-                ctx.fillStyle = active ? 'rgba(234, 214, 166, 0.75)' : 'rgba(201, 176, 122, 0.28)';
-                ctx.strokeStyle = active ? COLORS.hover : 'rgba(234, 214, 166, 0.85)';
+                ctx.fillStyle = active ? 'rgba(245, 210, 118, 0.75)' : 'rgba(216, 155, 53, 0.28)';
+                ctx.strokeStyle = active ? COLORS.hover : 'rgba(245, 210, 118, 0.85)';
                 ctx.lineWidth = 1.5;
                 ctx.fillRect(sp.x - 8, sp.y - 8, 16, 16);
                 ctx.strokeRect(sp.x - 8, sp.y - 8, 16, 16);
@@ -290,7 +290,7 @@
         ctx.arc(o.x, o.y, centerActive ? 9 : 7, 0, Math.PI * 2);
         ctx.fillStyle = centerActive ? COLORS.hover : '#ffffff';
         ctx.fill();
-        ctx.strokeStyle = '#090e17';
+        ctx.strokeStyle = '#0A0808';
         ctx.lineWidth = 2;
         ctx.stroke();
         cachedHandles.push({ id: 'center', kind: 'center', points: [{ x: o.x, y: o.y }] });

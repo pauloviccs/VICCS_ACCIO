@@ -53,8 +53,8 @@ export const HomeStage: React.FC<HomeStageProps> = ({
             className="h-full w-full object-cover opacity-35 transition-transform duration-500 ease-[var(--ease-arcane)]"
             draggable={false}
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#090e17] via-[#090e17]/80 to-transparent" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#090e17] via-transparent to-[#090e17]/40" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#0A0808] via-[#0A0808]/80 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0A0808] via-transparent to-[#0A0808]/40" />
         </div>
 
         <div className="relative z-10 max-w-2xl space-y-3">
@@ -71,7 +71,7 @@ export const HomeStage: React.FC<HomeStageProps> = ({
             <div className="animate-title-glint pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-[#fff4d4]/45 to-transparent" />
           </div>
 
-          <p className="font-serif text-base leading-relaxed text-[#ece7da]/90">
+          <p className="font-serif text-base leading-relaxed text-[#F3EDE2]/90">
             {activeApp
               ? `Sua jornada em ${houseMeta.name} está pronta. Mods, pacotes e autenticação ministerial são sincronizados automaticamente antes de cada embarque.`
               : 'Conecte sua conta Discord do portal ACCIO RP para sincronizar sua matrícula, baixar automaticamente o Beco Diagonal (#1520949) e entrar com 1 clique.'}
@@ -107,7 +107,7 @@ export const HomeStage: React.FC<HomeStageProps> = ({
       </ArcaneFrame>
 
       {manifestWarning && (
-        <div className="border border-[#c9b07a]/45 bg-[#2e2410]/35 px-4 py-2.5 text-xs text-[#ead6a6] animate-stagger-in">
+        <div className="border border-[#D89B35]/45 bg-[#2B080A]/35 px-4 py-2.5 text-xs text-[#F5D276] animate-stagger-in">
           {manifestWarning}
         </div>
       )}
@@ -129,23 +129,23 @@ export const HomeStage: React.FC<HomeStageProps> = ({
               <div className="flex items-center gap-3">
                 <img src={houseMeta.emblem} alt={houseMeta.name} className="h-11 w-11 object-contain" />
                 <div>
-                  <p className="font-display text-base text-[#ece7da]">{houseMeta.name}</p>
-                  <p className="text-xs italic text-[#b6bbc5]">{houseMeta.motto}</p>
+                  <p className="font-display text-base text-[#F3EDE2]">{houseMeta.name}</p>
+                  <p className="text-xs italic text-[#C2B6AA]">{houseMeta.motto}</p>
                 </div>
               </div>
-              <div className="border-t border-[var(--hair-soft)] pt-2.5 text-xs text-[#b6bbc5] space-y-1">
+              <div className="border-t border-[var(--hair-soft)] pt-2.5 text-xs text-[#C2B6AA] space-y-1">
                 <p>
-                  <span className="text-[#8b93a1]">Varinha:</span>{' '}
-                  <span className="text-[#ece7da]">{activeApp.wand_wood}</span> · {activeApp.wand_core}
+                  <span className="text-[#96877A]">Varinha:</span>{' '}
+                  <span className="text-[#F3EDE2]">{activeApp.wand_wood}</span> · {activeApp.wand_core}
                 </p>
                 <p>
-                  <span className="text-[#8b93a1]">Medidas:</span> {activeApp.wand_length} ·{' '}
+                  <span className="text-[#96877A]">Medidas:</span> {activeApp.wand_length} ·{' '}
                   {activeApp.wand_flexibility}
                 </p>
               </div>
             </div>
           ) : (
-            <p className="text-xs leading-relaxed text-[#b6bbc5]">
+            <p className="text-xs leading-relaxed text-[#C2B6AA]">
               Faça login com sua conta Discord na coluna esquerda para exibir sua Casa, varinha de Ollivanders e bilhete do Expresso.
             </p>
           )}
@@ -162,10 +162,10 @@ export const HomeStage: React.FC<HomeStageProps> = ({
             <ShieldCheck className="h-4 w-4 text-[var(--house-accent)]" />
           </div>
           <div className="space-y-1.5">
-            <p className="font-display text-lg text-[#ece7da]">
+            <p className="font-display text-lg text-[#F3EDE2]">
               {syncReport?.readyToPlay ? '100% Sincronizado' : 'Atualização Pendente'}
             </p>
-            <p className="text-xs text-[#b6bbc5]">
+            <p className="text-xs text-[#C2B6AA]">
               Inclui Beco Diagonal & Travessa do Tranco (<span className="font-mono">#1520949</span>), runtime ArcaneMP{' '}
               <span className="font-mono">{manifest?.clientRuntime.arcanempVersion || '1.16.1'}</span> e{' '}
               <span className="font-mono">{syncReport?.resourceCount || 35}</span> resources ativos.
@@ -197,7 +197,7 @@ export const HomeStage: React.FC<HomeStageProps> = ({
           <p className="font-mono text-xs text-[var(--house-accent)]">
             Launcher v{manifest?.launcher.displayVersion || '0.0.1.a'} · Server v{manifest?.resources.serverVersion || '0.4.5'}
           </p>
-          <ul className="space-y-1.5 text-xs text-[#b6bbc5]">
+          <ul className="space-y-1.5 text-xs text-[#C2B6AA]">
             {(manifest?.launcher.releaseNotes || []).slice(0, 3).map((note, idx) => (
               <li key={idx} className="flex items-start gap-2">
                 <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rotate-45 bg-[var(--house-accent)]" />

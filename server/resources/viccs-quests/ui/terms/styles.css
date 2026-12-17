@@ -8,7 +8,7 @@ body {
   position: fixed;
   inset: 0;
   background:
-    radial-gradient(circle at 50% 42%, rgba(201, 176, 122, 0.14) 0%, rgba(9, 14, 23, 0.86) 62%, rgba(5, 8, 14, 0.94) 100%);
+    radial-gradient(circle at 50% 42%, var(--gold-alpha-subtle) 0%, var(--surface-panel-alpha) 62%, var(--surface-backdrop) 100%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -29,8 +29,8 @@ body {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: radial-gradient(circle, #fff8dc 0%, #ead6a6 45%, transparent 100%);
-  box-shadow: 0 0 12px rgba(234, 214, 166, 0.85);
+  background: radial-gradient(circle, #fff8dc 0%, var(--color-gold-bright) 45%, transparent 100%);
+  box-shadow: 0 0 12px var(--gold-alpha-glow);
   opacity: 0;
   animation: sparkFloat 6.5s ease-in-out infinite;
 }
@@ -49,13 +49,13 @@ body {
   max-height: 90vh;
   overflow-y: auto;
   background:
-    radial-gradient(ellipse at top right, rgba(201, 176, 122, 0.14), transparent 58%),
-    radial-gradient(ellipse at bottom left, rgba(133, 42, 34, 0.14), transparent 62%),
-    linear-gradient(165deg, rgba(16, 21, 33, 0.97) 0%, rgba(10, 14, 24, 0.98) 100%);
+    radial-gradient(ellipse at top right, var(--gold-alpha-subtle), transparent 58%),
+    radial-gradient(ellipse at bottom left, rgba(43, 8, 10, 0.38), transparent 62%),
+    linear-gradient(165deg, var(--color-surface-elevated) 0%, var(--color-surface) 100%);
   padding: 28px 32px 24px;
   box-shadow:
     0 30px 80px rgba(0, 0, 0, 0.78),
-    inset 0 0 38px rgba(201, 176, 122, 0.08);
+    inset 0 0 38px var(--gold-alpha-subtle);
   animation: magicPanelIn 0.42s var(--ease-sheet) both;
 }
 
@@ -70,7 +70,7 @@ body {
   height: 60px;
   object-fit: contain;
   flex-shrink: 0;
-  filter: drop-shadow(0 4px 12px rgba(201, 176, 122, 0.32));
+  filter: drop-shadow(0 4px 12px var(--gold-alpha-glow));
   animation: sealPulse 4.2s ease-in-out infinite;
 }
 
@@ -128,8 +128,8 @@ body {
   max-height: 44vh;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: rgba(201, 176, 122, 0.45) rgba(9, 13, 21, 0.35);
-  background: rgba(9, 13, 21, 0.72);
+  scrollbar-color: var(--hair) var(--surface-panel-alpha);
+  background: var(--surface-panel-alpha);
   border: 1px solid var(--hair);
   padding: 16px 18px;
   margin-bottom: 20px;
@@ -190,8 +190,8 @@ body {
 }
 
 @keyframes sealPulse {
-  0%, 100% { filter: drop-shadow(0 4px 12px rgba(201, 176, 122, 0.28)); }
-  50% { filter: drop-shadow(0 4px 20px rgba(234, 214, 166, 0.52)); }
+  0%, 100% { filter: drop-shadow(0 4px 12px var(--gold-alpha-soft)); }
+  50% { filter: drop-shadow(0 4px 20px var(--gold-alpha-glow)); }
 }
 
 @keyframes sparkFloat {

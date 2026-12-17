@@ -6,12 +6,12 @@
     <title>ACCIO — Bilhete de Embarque</title>
     <link rel="stylesheet" href="fw://resources/viccs-ui/ui/tokens.css" />
     <style>
-        .overlay { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; background: rgba(5, 8, 15, 0.82); }
+        .overlay { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; background: var(--surface-backdrop); }
         .overlay.hidden { display: none; }
         .link-shell { width: min(520px, 92vw); padding: 30px 34px; display: flex; flex-direction: column; gap: 14px; animation: magicPanelIn 0.34s var(--ease-sheet) forwards; }
         .link-title { font-size: 24px; }
         .link-desc { font-family: var(--font-serif); font-size: 17px; line-height: 1.55; color: var(--color-muted); }
-        .link-input { width: 100%; min-height: 44px; padding: 12px 14px; background: #070b13; border: 1px solid var(--hair); color: var(--color-ink); font-family: var(--font-mono); font-size: 16px; letter-spacing: 0.14em; text-transform: uppercase; text-align: center; }
+        .link-input { width: 100%; min-height: 44px; padding: 12px 14px; background: var(--color-base); border: 1px solid var(--hair); color: var(--color-ink); font-family: var(--font-mono); font-size: 16px; letter-spacing: 0.14em; text-transform: uppercase; text-align: center; }
         .link-input:focus-visible { border-color: var(--house-border-strong); outline: 2px solid var(--house-accent-secondary); outline-offset: 2px; }
         .link-error { font-size: 13px; color: #f08e84; min-height: 18px; }
         .link-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }

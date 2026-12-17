@@ -618,7 +618,7 @@
             const drawSz = baseRadius * 2.15;
             ctx.beginPath();
             ctx.arc(0, 0, baseRadius * 0.92, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(8, 12, 20, 0.72)';
+            ctx.fillStyle = 'rgba(10, 8, 8, 0.78)';
             ctx.fill();
             ctx.drawImage(sprite, -drawSz / 2, -drawSz / 2, drawSz, drawSz);
             ctx.restore();
@@ -636,7 +636,7 @@
             ctx.fillStyle = fill;
             ctx.fill();
             ctx.lineWidth = 1.8;
-            ctx.strokeStyle = '#090e17';
+            ctx.strokeStyle = '#0A0808';
             ctx.stroke();
         } else {
             ctx.beginPath();
@@ -644,12 +644,12 @@
             ctx.fillStyle = fill;
             ctx.fill();
             ctx.lineWidth = 1.8;
-            ctx.strokeStyle = '#090e17';
+            ctx.strokeStyle = '#0A0808';
             ctx.stroke();
         }
 
         const glyph = GLYPH_MAP[blip.icon] || GLYPH_MAP[blip.category] || '◆';
-        ctx.fillStyle = '#090e17';
+        ctx.fillStyle = '#0A0808';
         ctx.font = `700 ${Math.round(radius * 1.1)}px Segoe UI, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -689,7 +689,7 @@
         }
 
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.fillStyle = '#080c15';
+        ctx.fillStyle = '#0A0808';
         ctx.fillRect(0, 0, cssW, cssH);
 
         const box = getMapDrawBox();
@@ -716,7 +716,7 @@
         }
 
         if (spec.isTacticalGrid || !img || !img.complete || img.naturalWidth === 0) {
-            ctx.strokeStyle = 'rgba(201, 176, 122, 0.16)';
+            ctx.strokeStyle = 'rgba(216, 155, 53, 0.16)';
             ctx.lineWidth = 1;
             const cells = 12;
             for (let i = 0; i <= cells; i++) {
@@ -751,10 +751,10 @@
         ctx.restore();
 
         // Moldura dupla arcana em volta da folha de mapa
-        ctx.strokeStyle = 'rgba(201, 176, 122, 0.56)';
+        ctx.strokeStyle = 'rgba(216, 155, 53, 0.56)';
         ctx.lineWidth = 2;
         ctx.strokeRect(box.ox, box.oy, box.drawW, box.drawH);
-        ctx.strokeStyle = 'rgba(201, 176, 122, 0.18)';
+        ctx.strokeStyle = 'rgba(216, 155, 53, 0.18)';
         ctx.lineWidth = 1;
         ctx.strokeRect(box.ox - 5, box.oy - 5, box.drawW + 10, box.drawH + 10);
 
@@ -770,9 +770,9 @@
                 const ry = box.oy + rUv.v * box.drawH;
                 if (rx < -80 || ry < -20 || rx > cssW + 80 || ry > cssH + 20) continue;
                 ctx.lineWidth = 3;
-                ctx.strokeStyle = 'rgba(225, 206, 166, 0.72)';
+                ctx.strokeStyle = 'rgba(245, 210, 118, 0.72)';
                 ctx.strokeText(reg.label.toUpperCase(), rx, ry);
-                ctx.fillStyle = 'rgba(42, 27, 14, 0.88)';
+                ctx.fillStyle = 'rgba(43, 8, 10, 0.88)';
                 ctx.fillText(reg.label.toUpperCase(), rx, ry);
             }
             ctx.restore();
@@ -853,12 +853,12 @@
                     const tw = Math.min(210, ctx.measureText(txt).width + 14);
                     const lx = sx - tw / 2;
                     const ly = sy - rad - 24;
-                    ctx.fillStyle = 'rgba(9, 14, 23, 0.94)';
-                    ctx.strokeStyle = isSel ? '#ead6a6' : 'rgba(201, 176, 122, 0.45)';
+                    ctx.fillStyle = 'rgba(10, 8, 8, 0.94)';
+                    ctx.strokeStyle = isSel ? '#F5D276' : 'rgba(216, 155, 53, 0.45)';
                     ctx.lineWidth = 1;
                     ctx.fillRect(lx, ly, tw, 18);
                     ctx.strokeRect(lx, ly, tw, 18);
-                    ctx.fillStyle = '#ece7da';
+                    ctx.fillStyle = '#f3ede2';
                     ctx.textAlign = 'center';
                     ctx.textBaseline = 'middle';
                     ctx.fillText(txt, sx, ly + 9, 200);
@@ -879,7 +879,7 @@
 
             ctx.beginPath();
             ctx.arc(0, 0, 15, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(234, 214, 166, 0.25)';
+            ctx.fillStyle = 'rgba(245, 210, 118, 0.25)';
             ctx.fill();
 
             ctx.beginPath();
@@ -891,7 +891,7 @@
             ctx.fillStyle = '#fff5cf';
             ctx.fill();
             ctx.lineWidth = 1.8;
-            ctx.strokeStyle = '#090e17';
+            ctx.strokeStyle = '#0A0808';
             ctx.stroke();
             ctx.restore();
         }

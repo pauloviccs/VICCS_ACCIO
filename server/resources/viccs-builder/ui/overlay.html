@@ -34,7 +34,7 @@
             gap: 7px;
             padding: 5px 10px;
             font-size: 11px;
-            background: rgba(9, 14, 23, 0.92);
+            background: var(--surface-panel-alpha);
             border: 1px solid var(--house-border-strong);
             box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
             z-index: 20;
@@ -48,7 +48,7 @@
             text-transform: uppercase;
             padding: 3px 8px;
             border: 1px solid var(--house-border);
-            background: rgba(201, 176, 122, 0.14);
+            background: var(--gold-alpha-subtle);
             color: var(--color-gold-bright);
             white-space: nowrap;
             flex-shrink: 0;
@@ -103,7 +103,7 @@
         .reticle::before, .reticle::after {
             content: "";
             position: absolute;
-            background: #ead6a6;
+            background: var(--color-gold-bright);
             box-shadow: 0 0 6px rgba(0, 0, 0, 0.85);
         }
         .reticle::before { left: 8px; top: 0; width: 2px; height: 18px; }
@@ -116,10 +116,10 @@
             letter-spacing: 0.1em;
             text-transform: uppercase;
             border: 1px solid var(--house-border);
-            background: rgba(201, 176, 122, 0.18);
+            background: var(--gold-alpha-soft);
             color: var(--color-gold-bright);
         }
-        .hud-btn:hover { background: rgba(201, 176, 122, 0.32); }
+        .hud-btn:hover { background: var(--gold-alpha-glow); }
     </style>
 </head>
 <body>

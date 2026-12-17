@@ -25,7 +25,7 @@ html, body {
     align-items: center;
     justify-content: center;
     padding: clamp(14px, 2.5vh, 28px);
-    background: radial-gradient(circle at 50% 45%, rgba(9, 14, 24, 0.45), rgba(4, 7, 13, 0.82));
+    background: radial-gradient(circle at 50% 45%, rgba(20, 16, 16, 0.45), var(--surface-backdrop));
 }
 
 .shop-shell {
@@ -37,9 +37,9 @@ html, body {
     gap: 12px;
     padding: 18px 22px;
     background:
-        radial-gradient(circle at 18% 0%, rgba(201, 176, 122, 0.14), transparent 52%),
-        radial-gradient(circle at 88% 100%, rgba(201, 176, 122, 0.08), transparent 45%),
-        rgba(8, 13, 22, 0.96);
+        radial-gradient(circle at 18% 0%, var(--gold-alpha-subtle), transparent 52%),
+        radial-gradient(circle at 88% 100%, var(--gold-alpha-subtle), transparent 45%),
+        var(--color-surface);
     animation: shopEnter 220ms var(--ease-sheet, ease-out) both;
 }
 
@@ -90,7 +90,7 @@ html, body {
 .badge-pill {
     padding: 2px 8px;
     border: 1px solid var(--house-border-strong);
-    background: rgba(201, 176, 122, 0.14);
+    background: var(--gold-alpha-subtle);
     color: var(--house-accent-bright);
     font-family: var(--font-display);
     font-size: 9px;
@@ -110,14 +110,14 @@ html, body {
     min-height: 40px;
     padding: 0 14px;
     border: 1px solid var(--house-border-strong);
-    background: linear-gradient(180deg, rgba(22, 31, 50, 0.95), rgba(10, 15, 25, 0.98));
+    background: linear-gradient(180deg, var(--color-surface-elevated), var(--color-surface));
     transition: transform 0.25s var(--ease-arcane, ease), border-color 0.25s;
 }
 
 .balance-pill.is-pulse {
     transform: scale(1.06);
-    border-color: var(--color-gold-bright, #edd8a7);
-    box-shadow: 0 0 18px rgba(201, 176, 122, 0.35);
+    border-color: var(--color-gold-bright, #F5D276);
+    box-shadow: 0 0 18px var(--gold-alpha-glow);
 }
 
 .balance-pill img {
@@ -151,13 +151,13 @@ html, body {
     gap: 12px;
     padding: 10px 14px;
     border: 1px solid var(--hair);
-    background: rgba(13, 20, 34, 0.92);
+    background: var(--surface-elevated-alpha);
     transition: border-color 0.25s ease, background-color 0.25s ease;
 }
 
 .shop-speech-bar.tone-thanks {
     border-color: var(--house-accent-secondary);
-    background: linear-gradient(90deg, rgba(201, 176, 122, 0.16), rgba(13, 20, 34, 0.94));
+    background: linear-gradient(90deg, var(--gold-alpha-subtle), var(--surface-elevated-alpha));
     animation: speechGlow 420ms var(--ease-arcane, ease-out);
 }
 
@@ -167,9 +167,9 @@ html, body {
 }
 
 @keyframes speechGlow {
-    0% { box-shadow: 0 0 0 rgba(201, 176, 122, 0); }
-    45% { box-shadow: 0 0 22px rgba(201, 176, 122, 0.36); }
-    100% { box-shadow: 0 0 0 rgba(201, 176, 122, 0); }
+    0% { box-shadow: 0 0 0 rgba(216, 155, 53, 0); }
+    45% { box-shadow: 0 0 22px var(--gold-alpha-glow); }
+    100% { box-shadow: 0 0 0 rgba(216, 155, 53, 0); }
 }
 
 .speech-avatar-glyph {
@@ -180,7 +180,7 @@ html, body {
     place-items: center;
     border: 1px solid var(--house-border);
     color: var(--house-accent-bright);
-    background: rgba(8, 12, 20, 0.9);
+    background: var(--surface-panel-alpha);
 }
 
 .speech-copy {
@@ -201,7 +201,7 @@ html, body {
     margin: 0;
     font-family: var(--font-serif);
     font-size: 15.5px;
-    color: #f3eee2;
+    color: var(--color-ink);
 }
 
 .shop-toolbar {
@@ -221,7 +221,7 @@ html, body {
     min-height: 34px;
     padding: 0 13px;
     border: 1px solid var(--hair);
-    background: rgba(14, 21, 35, 0.85);
+    background: var(--surface-elevated-alpha);
     color: var(--color-muted);
     font-family: var(--font-display);
     font-size: 10px;
@@ -235,7 +235,7 @@ html, body {
 .mode-tab:hover {
     border-color: var(--house-accent-secondary);
     color: var(--house-accent-bright);
-    background: rgba(201, 176, 122, 0.16);
+    background: var(--gold-alpha-subtle);
 }
 
 .shop-filters {
@@ -249,7 +249,7 @@ html, body {
     min-height: 34px;
     padding: 0 10px;
     border: 1px solid var(--hair);
-    background: rgba(9, 14, 24, 0.94);
+    background: var(--surface-panel-alpha);
     color: var(--color-ink);
     font-family: var(--font-sans);
     font-size: 12.5px;
@@ -281,7 +281,7 @@ html, body {
     gap: 8px;
     padding: 10px 12px;
     border: 1px solid var(--hair);
-    background: rgba(13, 20, 34, 0.86);
+    background: var(--surface-elevated-alpha);
     text-align: left;
     color: var(--color-ink);
     cursor: pointer;
@@ -291,12 +291,12 @@ html, body {
 .offer-card:hover {
     transform: translateY(-2px);
     border-color: var(--house-border-strong);
-    background: rgba(20, 29, 48, 0.95);
+    background: var(--color-surface-elevated);
 }
 
 .offer-card.is-selected {
     border-color: var(--house-accent-secondary);
-    background: linear-gradient(180deg, rgba(201, 176, 122, 0.18), rgba(13, 20, 34, 0.96));
+    background: linear-gradient(180deg, var(--gold-alpha-soft), var(--color-surface-elevated));
     box-shadow: inset 3px 0 0 var(--house-accent-secondary);
 }
 
@@ -313,7 +313,7 @@ html, body {
     object-fit: contain;
     padding: 4px;
     border: 1px solid var(--hair-soft);
-    background: rgba(8, 12, 20, 0.85);
+    background: var(--surface-panel-alpha);
 }
 
 .offer-meta {
@@ -346,19 +346,19 @@ html, body {
 .price-tag {
     padding: 2px 7px;
     border: 1px solid var(--hair);
-    background: rgba(8, 12, 20, 0.9);
+    background: var(--surface-panel-alpha);
     color: var(--color-muted);
 }
 
 .price-tag.buy strong { color: var(--house-accent-bright); }
-.price-tag.sell strong { color: #7ed79f; }
+.price-tag.sell strong { color: var(--color-success); }
 
 .shop-inspector {
     min-height: 0;
     display: flex;
     flex-direction: column;
     padding: 16px;
-    background: rgba(11, 17, 29, 0.94);
+    background: var(--surface-elevated-alpha);
     overflow-y: auto;
 }
 
@@ -390,7 +390,7 @@ html, body {
     display: grid;
     place-items: center;
     border: 1px solid var(--house-border-strong);
-    background: rgba(8, 12, 20, 0.95);
+    background: var(--surface-panel-alpha);
 }
 
 .insp-icon-wrap img {
@@ -420,7 +420,7 @@ html, body {
 .insp-metric {
     padding: 7px 10px;
     border: 1px solid var(--hair-soft);
-    background: rgba(8, 12, 20, 0.85);
+    background: var(--surface-panel-alpha);
     display: grid;
     gap: 2px;
 }
@@ -459,7 +459,7 @@ html, body {
     min-height: 36px;
     text-align: center;
     border: 1px solid var(--hair);
-    background: rgba(8, 12, 20, 0.95);
+    background: var(--surface-panel-alpha);
     color: var(--color-ink);
     font-family: var(--font-display);
     font-size: 14px;

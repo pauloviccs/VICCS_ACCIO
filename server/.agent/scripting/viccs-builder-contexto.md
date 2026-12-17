@@ -132,7 +132,7 @@ Fonte: `.agent/guidelines/ui_ux.md`, `.agent/skills/{create-ui-panel,visual-cons
 - Importar `fw://resources/viccs-ui/ui/tokens.css` e `fw://resources/viccs-ui/ui/ornaments.js`; chamar `ViccsOrnaments.enhanceSelects()` (o `<select>` branco nativo do CEF é proibido).
 - Casca idêntica ao F4: `#studio-overlay.overlay` > `section.frame.admin-shell` > `header.admin-header` (`.eyebrow`, `h1.title`, `.admin-subtitle`, `.quick-pills`, botão `Fechar` com `<kbd class="kbd-inline">ESC</kbd>`) > `#admin-divider` > `nav.admin-tabs` (`.tab-btn[role=tab]`) > `main.admin-body` (`.tab-panel`) > `footer.admin-footer` (legenda de atalhos + `.admin-feedback` com `aria-live`).
 - Componentes: `.frame` + cantoneiras, `.btn-primary` / `.btn-secondary` chanfrados (`--bevel`), `.arcane-input`, `.arcane-select`, `.state-pill`, `.power-card`, `.check-row`, `.field-row`, `.kbd-inline`, `.section-meta`, `.empty-box`. Reutilizar as classes do `viccs-admin/ui/panel/styles.css` (copiar para `ui/studio/styles.css`; não inventar CSS genérico).
-- Tipografia: `Marcellus`/`Cinzel` (títulos), `Source Sans 3` (corpo), `JetBrains Mono` (IDs/coordenadas). Fontes **empacotadas localmente**.
+- Tipografia (Nova IDV ACCIO): `Cinzel` (títulos), `Plus Jakarta Sans` (corpo), `EB Garamond` (cartas/pergaminho), `JetBrains Mono` (IDs/coordenadas). Base `#0A0808`, ouro `#D89B35`/`#F5D276`. Fontes **empacotadas localmente**.
 - Animação: só `transform`/`opacity`/`filter`, `--ease-arcane`; respeitar `prefers-reduced-motion`; hit targets ≥ 44 px; `:focus-visible` em tudo.
 - **Sem 3D dentro do CEF.** Miniaturas 3D de assets não existem; a lista é texto + categoria + busca, e a **pré-visualização é um "fantasma" no mundo** (seção 7.3). Para NPC humano usar `AvatarPreview` somente se necessário e seguindo as restrições da doc (1 figura por client, sem animar o `#hole`).
 
@@ -370,7 +370,7 @@ Cancelamento/recuperação: `Esc` fecha o diálogo sem aplicar nada pendente; de
 
 ### 9.5 UI do jogador
 
-Caixa de diálogo diegética no estilo **Pergaminho** (`viccs-ui`), com moldura `.frame`, nome do NPC (`.eyebrow`), texto (`Crimson Pro`), opções como botões chanfrados, teclas `1..6`/mouse/`Enter`, efeito de digitação curto (opcional, respeitar `prefers-reduced-motion`), `Esc` fecha. Recompensa recebida: usar o padrão do card de recompensa (`viccs-quests/ui/reward`) via API do `viccs-ui`, sem importar código do `viccs-quests`.
+Caixa de diálogo diegética no estilo **Pergaminho** (`viccs-ui`), com moldura `.frame`, nome do NPC (`.eyebrow`), texto (`EB Garamond`), opções como botões chanfrados, teclas `1..6`/mouse/`Enter`, efeito de digitação curto (opcional, respeitar `prefers-reduced-motion`), `Esc` fecha. Recompensa recebida: usar o padrão do card de recompensa (`viccs-quests/ui/reward`) via API do `viccs-ui`, sem importar código do `viccs-quests`.
 
 ### 9.6 Editor (aba Diálogos)
 

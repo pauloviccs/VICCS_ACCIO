@@ -1,4 +1,4 @@
-# Skill: Criar UI Panel (CEF — ArcaneMP + Visual ACCIO)
+# Skill: Criar UI Panel (CEF — ArcaneMP + Nova IDV ACCIO)
 
 ## Quando Usar
 
@@ -44,8 +44,8 @@ viccs-{nome}/
 ├── client/
 │   └── main.js             # Gerencia Web.createView, Hmp.input.controls e ponte com server
 └── ui/
-    ├── index.html          # Estrutura HTML (tokens ArcaneMP + ACCIO + SVG corners)
-    ├── styles.css          # Estilos (paleta #090e17, [data-house-theme], --bevel, animações)
+    ├── index.html          # Estrutura HTML (tokens Nova IDV ACCIO + SVG corners)
+    ├── styles.css          # Estilos (paleta #0A0808, [data-house-theme], --bevel, animações)
     ├── app.js              # Lógica CEF (window.addEventListener + callEvent)
     └── assets/             # Fontes locais (ou via fw://resources/viccs-ui/ui/fonts/) e ícones
 ```
@@ -217,40 +217,46 @@ Events.on('resourceStop', (name) => {
 }
 
 :root {
-    --font-display: "Marcellus", "Cinzel", Georgia, serif;
-    --font-sans: "Source Sans 3", system-ui, sans-serif;
+    --font-display: "Cinzel", Georgia, serif;
+    --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+    --font-serif: "EB Garamond", Georgia, serif; /* cartas/pergaminho */
     --font-mono: "JetBrains Mono", monospace;
-    --color-base: #090e17;
-    --color-surface: #0a0f19;
-    --color-ink: #ece7da;
-    --color-muted: #b6bbc5;
-    --hair: rgba(201, 176, 122, 0.32);
-    --hair-soft: rgba(201, 176, 122, 0.14);
+    --color-base: #0A0808;
+    --color-surface: #141010;
+    --color-surface-elevated: #1D1515;
+    --color-ink: #f3ede2;
+    --color-muted: #c2b6aa;
+    --color-subtle: #96877a;
+    --color-gold: #D89B35;
+    --color-gold-bright: #F5D276;
+    --color-gold-deep: #9E4F1C;
+    --hair: rgba(216, 155, 53, 0.34);
+    --hair-soft: rgba(216, 155, 53, 0.16);
     --bevel: polygon(12px 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0 50%);
     --ease-arcane: cubic-bezier(0.22, 1, 0.36, 1);
     --ease-sheet: cubic-bezier(0.16, 1, 0.3, 1);
-    --house-accent: #ead6a6;
-    --house-accent-secondary: #ffc34f;
-    --house-border: rgba(201, 176, 122, 0.34);
-    --house-glow: rgba(201, 176, 122, 0.34);
-    --house-grad-start: #f6ead0;
-    --house-grad-mid: #dcc28d;
-    --house-grad-end: #b39257;
-    --house-btn-start: #efdcab;
-    --house-btn-mid: #cdae6a;
-    --house-btn-end: #a8874c;
-    --house-btn-text: #17130b;
+    --house-accent: #F5D276;
+    --house-accent-secondary: #D89B35;
+    --house-border: rgba(216, 155, 53, 0.36);
+    --house-glow: rgba(216, 155, 53, 0.36);
+    --house-grad-start: #F5D276;
+    --house-grad-mid: #D89B35;
+    --house-grad-end: #9E4F1C;
+    --house-btn-start: #F5D276;
+    --house-btn-mid: #D89B35;
+    --house-btn-end: #9E4F1C;
+    --house-btn-text: #0A0808;
 }
 
-/* Copiar blocos [data-house-theme="gryffindor|slytherin|ravenclaw|hufflepuff"] de website/src/index.css */
+/* Tema padrão acima = Grifinória ACCIO. Copiar os blocos [data-house-theme="slytherin|ravenclaw|hufflepuff"] de website/src/index.css (fonte de verdade) sem alterar valores. Fontes Plus Jakarta Sans / EB Garamond / JetBrains Mono: empacotar localmente em viccs-ui/ui/fonts/ e declarar @font-face como a Cinzel acima. */
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { width: 100%; height: 100%; background: transparent; color: var(--color-ink); font-family: var(--font-sans); overflow: hidden; user-select: none; }
 
-.overlay { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; background: radial-gradient(ellipse at 50% 25%, rgba(201, 176, 122, 0.08), transparent 60%), rgba(5, 8, 15, 0.72); }
+.overlay { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; background: radial-gradient(ellipse at 50% 25%, rgba(216, 155, 53, 0.08), transparent 60%), rgba(10, 8, 8, 0.72); }
 .overlay.hidden { display: none; }
 
-.frame { isolation: isolate; position: relative; border: 1px solid var(--house-border); background: rgba(10, 15, 25, 0.96); padding: 28px 32px; width: min(560px, 92vw); max-height: 78vh; display: flex; flex-direction: column; box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65); animation: magicPanelIn 0.32s var(--ease-sheet) forwards; }
+.frame { isolation: isolate; position: relative; border: 1px solid var(--house-border); background: rgba(20, 16, 16, 0.96); padding: 28px 32px; width: min(560px, 92vw); max-height: 78vh; display: flex; flex-direction: column; box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65); animation: magicPanelIn 0.32s var(--ease-sheet) forwards; }
 .frame::before { content: ""; position: absolute; inset: 5px; border: 1px solid var(--hair-soft); pointer-events: none; z-index: 1; }
 .frame-corner { position: absolute; z-index: 2; width: 34px; height: 34px; color: var(--house-accent-secondary); fill: none; stroke: currentColor; stroke-width: 1.25px; pointer-events: none; }
 .frame-corner-tl { top: -1px; left: -1px; }
@@ -262,15 +268,15 @@ html, body { width: 100%; height: 100%; background: transparent; color: var(--co
 .title { font-family: var(--font-display); text-transform: uppercase; letter-spacing: 0.045em; font-weight: 400; font-size: 24px; line-height: 1.15; -webkit-text-fill-color: transparent; background-image: linear-gradient(105deg, transparent 44%, rgba(255, 250, 236, 0.95) 50%, transparent 56%), linear-gradient(var(--house-grad-start) 10%, var(--house-grad-mid) 55%, var(--house-grad-end) 95%); background-size: 300% 100%, 100% 100%; background-repeat: no-repeat; -webkit-background-clip: text; background-clip: text; animation: titleGlint 2.4s var(--ease-arcane) 0.2s 1 both; }
 .divider { width: 220px; height: 14px; margin: 14px auto; color: var(--house-accent-secondary); fill: none; stroke: currentColor; stroke-width: 1px; display: block; }
 .panel-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
-.panel-content { overflow-y: auto; flex: 1; color: var(--color-muted); line-height: 1.6; }
+.panel-content { overflow-y: auto; overflow-x: hidden; flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--color-muted); line-height: 1.6; }
 .panel-footer { display: flex; justify-content: flex-end; gap: 12px; margin-top: 20px; }
 
 .btn-primary, .btn-secondary { min-height: 44px; padding: 0 22px; border: none; clip-path: var(--bevel); letter-spacing: 0.14em; text-transform: uppercase; font-size: 12px; font-weight: 600; cursor: pointer; transition: filter 0.2s, transform 0.2s, background-color 0.2s; }
 .btn-primary { color: var(--house-btn-text); background: linear-gradient(var(--house-btn-start), var(--house-btn-mid) 55%, var(--house-btn-end)); }
 .btn-primary:hover { filter: brightness(1.1); box-shadow: 0 0 18px var(--house-glow); }
-.btn-secondary { position: relative; isolation: isolate; color: var(--house-accent); background: rgba(201, 176, 122, 0.6); }
-.btn-secondary::before { content: ""; position: absolute; inset: 1px; z-index: -1; clip-path: var(--bevel); background: #0b111c; transition: background-color 0.2s; }
-.btn-secondary:hover::before { background: #172033; }
+.btn-secondary { position: relative; isolation: isolate; color: var(--house-accent); background: rgba(216, 155, 53, 0.6); }
+.btn-secondary::before { content: ""; position: absolute; inset: 1px; z-index: -1; clip-path: var(--bevel); background: #141010; transition: background-color 0.2s; }
+.btn-secondary:hover::before { background: #1D1515; }
 .btn-close { min-width: 44px; min-height: 44px; background: transparent; border: 1px solid var(--hair-soft); color: var(--color-muted); cursor: pointer; transition: color 0.2s, border-color 0.2s; }
 .btn-close:hover { color: var(--house-accent); border-color: var(--house-border); }
 
@@ -356,7 +362,8 @@ send('ready');
    - `Alt` = **Olho Mágico** (apenas retícula central no mundo em modo de observação, **sem** travar controles/câmera e **sem** abrir menu geral de sistemas).
    - `Esc` = **Livro do Jogador** via `viccs-ui` (`book.registerPageProvider`), mantendo `Game.setPauseMenuEnabled(false)` em gameplay livre e protegendo modais abertos de sobreposição.
 8. **SEMPRE** garanta acessibilidade básica: alvos mínimos de `44x44px`, navegação por teclado (`Tab`, `Enter`, `Escape`), contraste legível e suporte a `@media (prefers-reduced-motion: reduce)`.
-9. **SEMPRE** responda às **6 Perguntas Obrigatórias de Imersão & UX** antes de criar ou expandir qualquer interface (ver `server/.agent/scripting/regras-de-implementacao-experiencia-imersiva-accio.md`):
+9. **SEMPRE** garanta contenção: o painel não pode quebrar, dar overlap nem vazar texto para fora dos seus elementos — `max-width`/`max-height` com scroll interno, `min-width: 0` em filhos flex/grid, quebra de palavras longas e teste em `1360x768`.
+10. **SEMPRE** responda às **6 Perguntas Obrigatórias de Imersão & UX** antes de criar ou expandir qualquer interface (ver `server/.agent/scripting/regras-de-implementacao-experiencia-imersiva-accio.md`):
    1. Qual é o único objetivo claro deste recurso/tela?
    2. Que informação precisa estar visível em até 3 segundos?
    3. Qual é a ação principal e por qual controle ela acontece?

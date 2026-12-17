@@ -79,7 +79,7 @@ server/resources/
 ├── hmp-* (30 módulos)    # HMP Foundations v0.12.0 (base física, inventário, casas, bancos, lojas, feitiços, duelos, etc.)
 │                         # Visual unificado com viccs-ui + localização PT-BR + sync de [data-house-theme]
 ├── viccs-core/           # [ATIVO] Identidade, EraGate, roleBridge, noclipBridge, auditoria, safeImport, ticketBridge e Ponte Universal HMP <-> VICCS
-├── viccs-ui/             # [ATIVO] Design system CEF, Atlas 2D 4K (M) + Radar + medalhões HL, Inventário Grid Tarkov/DayZ (hmp-inventory), HUD 60fps + Escudo + Voice (F3/V/F8), AvatarPreview 1:1, Olho Mágico (Alt + Sentar/Deitar + Espaço), Livro (Esc), bloqueio I/T, Logout e F10 Staff
+├── viccs-ui/             # [ATIVO] Design system CEF, Atlas 2D 4K (M) + Radar (viccs-worldmaps.json, det > 0, bússola real, blips de NPCs, sem "Dungeon"), Inventário Grid Tarkov/DayZ (hmp-inventory), HUD 60fps + Escudo + atalho F5 varinha + Voice (F3/V/F8), AvatarPreview 1:1, Olho Mágico (Alt + Sentar/Deitar + Espaço), Livro (Esc), bloqueio I/T, Logout e F10 Staff
 ├── viccs-characters/     # [ATIVO] Perfis (v6), 11 varinhas (v7), Vestes configuráveis sem presets, persistência 6 slots, stealth noclip restore, portão whitelist estrito, ponte Supabase ↔ MariaDB e Ficha 3D
 ├── viccs-sorting/        # [ATIVO] Cerimônia do Chapéu Seletor (12 dilemas, Hatstall < 1.6, sessão DB e hmp-houses)
 ├── viccs-admin/          # [ATIVO] Painel Admin & Moderação F4 (Blips do Mapa, Gringotes, Cargos, Feitiços, Gate Build Mode, Polyzone, F10, God Powers, NoClip 3D, Wall Lines, Coords, Teleportes 56 locais, Inspec, Revive)
@@ -88,7 +88,7 @@ server/resources/
 ├── viccs-quests/         # [ATIVO] Jornada Inicial Beco Diagonal → Olivaras → Gringotts → Hogsmeade (sem vassoura automática, degradê suave, VFX & SFX)
 ├── viccs-spells/         # [ATIVO] Catálogo 39 feitiços, Grimório + barra 5 slots (K), falha sem mana (fizzle) e persistência (viccs_character_spells)
 ├── viccs-zones/          # [ATIVO] PolyZone Studio (/poly, /polynodes), zonas espaciais, Voo Noclip 3D, Nodes procedurais e Banner cinematográfico
-├── viccs-builder/        # [ATIVO] Build Mode 3D (/builder), 412 props HL + Mira Universal, Gizmo 3D (Quaternion.fromEuler + FreeCam RMB + Collider.create), NPC Studio (interactAnim + transições + locationBehaviorId), Diálogos e Create a Shop (viccs_npc_shops v3)
+├── viccs-builder/        # [ATIVO] Build Mode 3D (/builder), 412 props HL + Mira Universal, Gizmo 3D (Quaternion.fromEuler + FreeCam RMB + Collider.create), NPC Studio (interactAnim + transições + locationBehaviorId + sync de blips viccs:map:npcsUpdated), Diálogos e Create a Shop (viccs_npc_shops v3)
 ├── viccs-inventory/      # [FASE 3+] Inventário expandido (base atual em hmp-inventory + bridge viccs-ui)
 ├── viccs-classes/        # [FASE 3+] Aulas e progressão acadêmica
 ├── viccs-combat/         # [FASE 3] PvP e PvE expandido

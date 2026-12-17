@@ -42,6 +42,7 @@ Esta aplicação web em **React 19 + Vite 6 + TypeScript** gerencia o pré-cadas
 
 - 🛡️ **Painel Ministerial, Realtime & Webhooks Temáticos (`AdminPanelModal.tsx`, `AppleTimerModal.tsx`, `src/config/webhooks.json`):**
   - Revisão de candidaturas em tempo real (`supabase_realtime`) com filtros por Casa/status, notas do revisor, download de PDF e gestão de cargos RBAC.
+  - Ocultação automática de personagens deletados (`deleted_at`) no front-end e modais (`App.tsx`, `ValidationModal.tsx`, `AdminPanelModal.tsx`, `supabase.ts`), além da nova Identidade Visual ACCIO Roleplay (IDV) com responsividade completa iOS/Android e favicons multi-dispositivo.
   - Modal de cronômetro estilo iOS sincronizado via `supabase_realtime` com a chave `countdown_timer` em `accio_settings` (prazo padrão de 61 dias / `2027-01-21T23:59:59.000Z`).
   - Webhooks automáticos no Discord via `discordWebhook.ts` e configuração centralizada em [`src/config/webhooks.json`](src/config/webhooks.json) (Pendente / Reprovado -> Ministério da Magia; Aprovado -> Expresso de Hogwarts) com deduplicação atômica no Supabase (`claim_application_webhook_dispatch`).
 

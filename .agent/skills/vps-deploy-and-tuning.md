@@ -8,10 +8,11 @@ Sempre que preparar um pacote cumulativo em `.agent/vps/updates/`, calibrar mem�
 
 ## 1. Empacotamento Cumulativo (`.agent/vps/updates/<versao>/`)
 
-1. **Nomenclatura:** seguir a versão atual do ArcaneMP + sufixo incremental (ex.: `1.17.4.0.0.7n`, `1.17.4.0.0.7o_specs_update`).
+1. **Nomenclatura:** seguir a versão atual do ArcaneMP + sufixo incremental (ex.: `1.82.2.0.0.8a`, `1.82.2.0.0.8b`, `1.82.2.0.0.8c`).
 2. **Conteúdo Seguro do `server.zip` (raiz `server/`):**
-   - Incluir: scripts de inicialização (`runtime-tuning.ps1`, `start-server.ps1`, `server-manager.ps1`, `Accio_Server_Manager.bat`, `Start_Server_VPS_Turbo.bat`), `server.json` (se aplicável ao release), `data/*.example.json` + configs públicos não-secretos (`viccs-ui.json`, `viccs-locations.json`, etc.) e todos os resources ativos em `resources/`.
-   - **NUNCA incluir:** credenciais/segredos locais da VPS (`server/data/hmp-mysql.json`, `hmp-webhooks.json`, `viccs-characters.json`, `viccs-core.json`, `viccs-admin-blips.json`), `node_modules/`, `test/`, `*.test.js`, `.agent/`, `.packages/`, `hl-world-atlas.json`, logs ou binários (`ArcaneMPServer.exe`, `libnode.dll`).
+   - **Pacote base com upgrade de engine (ex.: `1.82.2.0.0.8a`):** inclui binários (`ArcaneMPServer.exe`, `crashpad_handler.exe`, `libnode.dll`) + `launcher/manifest.json` + `arcanemp-client-<versao>.zip`, além de scripts e resources.
+   - **Pacote cumulativo de scripts/configs (ex.: `1.82.2.0.0.8b`, `1.82.2.0.0.8c`):** inclui scripts de inicialização (`runtime-tuning.ps1`, `start-server.ps1`, `server-manager.ps1`, `Accio_Server_Manager.bat`, `Start_Server_VPS_Turbo.bat`), `server.json`, `data/*.example.json` + configs públicos não-secretos (`viccs-ui.json`, `viccs-worldmaps.json`, `viccs-locations.json`, `viccs-inventory.json`, etc.) e todos os resources ativos em `resources/`.
+   - **NUNCA incluir:** credenciais/segredos locais da VPS (`server/data/hmp-mysql.json`, `hmp-webhooks.json`, `viccs-characters.json`, `viccs-core.json`, `viccs-admin-blips.json`), `node_modules/`, `test/`, `*.test.js`, `.agent/`, `.packages/`, `hl-world-atlas.json`, logs ou binários desnecessários em patches cumulativos sem troca de versão do ArcaneMP.
 3. **Verificação Obrigatória Antes de Entregar:**
    - Executar todos os `*.test.js` (`node --test`), `node --check`, validação JSON de `server/data/*.json`, verificação PowerShell (`-CheckOnly`), checagem SHA-256 e 0 caminhos com `\` no `server.zip`.
    - Gerar `INSTRUCOES_DEPLOY_VPS_<versao>.md` com tamanho, SHA-256, mudanças e passo a passo.

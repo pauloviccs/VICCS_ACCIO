@@ -15,14 +15,14 @@ Sempre que criar, manter ou estender o `/builder`, manipulação de props/level 
 | Cliente & FreeCam | `client/main.js` | Voo Noclip (`!isChatTypingActive()`), `FreeCam` 360° segurando `RMB` (`Camera.activate`/`getLookInput`/`setPose`), bloqueio seguro e integração `ViccsCore.noclip`. |
 | Props & Overrides | `server/props.js` + `server/world-streamer.js` | `412` props HL, `WorldObject.create` (`Quaternion.fromEuler`), streaming por células (`shared/spatial-index.js`) e `viccs_world_level_overrides` (hide/clone/restore). |
 | Colisores Físicos | `server/colliders.js` | `createColliderSyncManager` via `Collider.create` (`blocks: ['characters', 'spells']`) com bypass automático para staff em NoClip. |
-| NPCs & Animações | `server/npcs.js` | `Character.create` / `hmp-npcs` / `Beast.create`, agendador agrupado `500 ms` (`10.750+` clipes), `buildSmoothTransitionChain`, `interaction.interactAnim` + retorno limpo via `HL_NEUTRAL_TRANSITION_CLIP`. |
+| NPCs & Animações | `server/npcs.js` + `server/events.js` | `Character.create` / `hmp-npcs` / `Beast.create`, agendador agrupado `500 ms` (`10.750+` clipes), `buildSmoothTransitionChain`, `interaction.interactAnim` + retorno limpo via `HL_NEUTRAL_TRANSITION_CLIP`, e export `listNpcs()` + evento `viccs:map:npcsUpdated` para o Atlas/Radar/Bússola. |
 | Diálogos & Recompensas | `server/dialogues.js` + `server/rewards.js` | Árvores server-authoritative (`viccs_npc_dialogues` + `viccs_dialogue_claims`), opções vinculadas a `viccs-locations.json` (`locationBehaviorId`) e rollback atômico. |
 | Lojas (`Create a Shop`) | `server/shops.js` + `client/shop-view.js` + `ui/shop/` | Lojas configuráveis (`viccs_npc_shops` v3), compra/venda autoritativa via `hmp-banking` + `hmp-inventory` e SFX server-authoritative (`hmp-audio` + fallback `ViccsUi.audioCue`). |
 | Gate de Acesso (`F4`) | `server/access.js` + `viccs-admin/server/builder-gate.js` | PIN 4 dígitos (`builderAccess.passcodes`) + `viccs_builder_access_requests` aprovado por `super_admin`. |
 
 ---
 
-## 2. Regras Críticas do Runtime (`ArcaneMP 1.17.4`)
+## 2. Regras Críticas do Runtime (`ArcaneMP 1.18.2 / FW 44.4.0`)
 
 1. **Rotações e Câmera:**
    - Converter sempre `[pitch, yaw, roll]` para `Quaternion.fromEuler(pitchRad, yawRad, rollRad)` antes de aplicar em `Entity.rotation`.

@@ -113,7 +113,7 @@ window.addEventListener('resize', () => reportHole(false));
 
 ## 3. Criador & Seletor Cinematográfico (`CreatorPreview` + `Camera`)
 
-1. **Enquadramento Lateral (estilo The Sims 4 / BG3):** usar `CreatorPreview.setCamera({ dist, height, pitch, fov, shift })` ajustando `shift` (ex.: `shift: -28` a `-42` dependendo do preset `full`/`face`/`bust`) para posicionar o personagem livre à esquerda/centro enquanto o painel minimalista flutua à direita em `#0a0f19` translúcido.
+1. **Enquadramento Lateral (estilo The Sims 4 / BG3):** usar `CreatorPreview.setCamera({ dist, height, pitch, fov, shift })` ajustando `shift` (ex.: `shift: -28` a `-42` dependendo do preset `full`/`face`/`bust`) para posicionar o personagem livre à esquerda/centro enquanto o painel minimalista flutua à direita em `#141010` translúcido (superfície da Nova IDV ACCIO).
 2. **Rotação Fluida & Zoom:** suportar arraste horizontal no canvas vazio do CEF (`pointermove` -> `callEvent('creator:rotate', { yaw })`), botões de zoom (`dist`/`height` para Rosto / Busto / Corpo Inteiro) e `CreatorPreview.freeze()` ou `CreatorPreview.playIdle()` durante edição de cabelo/maquiagem.
 3. **Limpeza Garantida:** sempre chamar `CreatorPreview.restoreCamera()` e `CreatorPreview.freeze(false)` no cancelamento, confirmação e `resourceStop`.
 
@@ -140,7 +140,7 @@ window.addEventListener('resize', () => reportHole(false));
 
 ## 6. Checklist Antes de Codar
 
-1. A UI mantém `#090e17`, `#0a0f19`, `[data-house-theme]`, `.frame` + `.frame-corner` e `--bevel` de `viccs-ui/ui/tokens.css`?
+1. A UI mantém a Nova IDV ACCIO (`#0A0808`, `#141010`, ouro `#D89B35`/`#F5D276`, `Cinzel` + `Plus Jakarta Sans`), `[data-house-theme]`, `.frame` + `.frame-corner` e `--bevel` de `viccs-ui/ui/tokens.css`? As cores de `backdrop` do `AvatarPreview`/`CreatorPreview` estão nos tons escuros quentes novos (`#141010`/`#0A0808`) com `backdrop.match: true`, conforme a doc oficial?
 2. Nenhum `#hole` do `AvatarPreview` está sendo animado com `transform` enquanto `visible: true`?
 3. Todo recurso vivo (`AvatarPreview`, `CreatorPreview`, `Camera`, `Hud.hideGroup`, `Hmp.input.controls`) é liberado em `close`, `cancel`, `playerDisconnect` e `resourceStop`?
 4. Toda ação de equipar, consumir, mover item, alterar estilo de varinha ou confirmar aparência é validada no servidor (`Server-Authoritative`)?

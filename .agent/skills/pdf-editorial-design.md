@@ -11,8 +11,8 @@
    - Em geração web → PDF, `html2canvas` frequentemente desloca textos verticais dentro de containers `flex`/`inline-flex` (especialmente ao lado de SVGs ou quando combinado com Tailwind Preflight).
    - **Padrão preferencial para documentos oficiais multi-página:** usar **motor vetorial `jsPDF`** com fontes `.ttf` embarcadas via `addFileToVFS`/`addFont` e imagens pré-decodificadas via `<canvas>`, mantendo texto selecionável, nítido em qualquer zoom e arquivo leve (abaixo de `2 MB`, respeitando limites de storage como `10 MB` no Supabase).
 3. **Hierarquia Tipográfica & Medida de Leitura:**
-   - **Títulos / Display:** `Cinzel` (ou `Marcellus`), espaçamento controlado e alinhamento pelo eixo geométrico exato (`align: 'center'` no centro do bloco).
-   - **Corpo / Crônica:** `Crimson Pro` / `Spectral` com tamanho entre `10 pt` e `11.5 pt`, entrelinha `1.45`–`1.55`, medida confortável (`55` a `75` caracteres por linha, via margens A4 entre `16 mm` e `22 mm`).
+   - **Títulos / Display:** `Cinzel` (display oficial da Nova IDV ACCIO), espaçamento controlado e alinhamento pelo eixo geométrico exato (`align: 'center'` no centro do bloco).
+   - **Corpo / Crônica:** `EB Garamond` (serifada oficial de cartas/pergaminho da Nova IDV ACCIO; `Spectral` só se for decisão editorial registrada) com tamanho entre `10 pt` e `11.5 pt`, entrelinha `1.45`–`1.55`, medida confortável (`55` a `75` caracteres por linha, via margens A4 entre `16 mm` e `22 mm`).
    - **Metadados & Códigos:** Monoespaçado ou `tabular` alinhado à grade.
 4. **Paginação Inteligente (Zero Órfãs/Viúvas):**
    - Toda nova seção ou parágrafo passa por `ensureSpace(neededHeightMm)`.

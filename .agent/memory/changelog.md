@@ -1,5 +1,14 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.41 / Pacotes 1.82.2.0.0.8b → 1.82.2.0.0.8c] — 2026-12-16
+
+### Atlas/Projeção 1:1, Blips de NPCs, Bússola & Tecla `F5` da Varinha (pacotes cumulativos sobre a `8a`)
+- **Pacote `1.82.2.0.0.8b`:** criada a configuração central `server/data/viccs-worldmaps.json` (+ `.example.json` e `viccs-ui/config/worldmaps.default.json`) vinculando `mapPaths`, `areaIds`, `matchBounds` e tiles 4K/radar do Atlas (`M`), Radar e Bússola; removida a aba vazia `Mapa Local`/`tactical_grid` (`hideTacticalGrid: true`); resolução do Beco Diagonal por `mapPath`/`matchBounds` quando o jogo reporta categoria genérica `"Dungeon"`; corrigidos os `9` caminhos de tiles leves de radar da HUD e sincronizados os blips de NPCs ativos no Mapa Mundial `M` (aba `NPCs`), minimapa/radar e bússola (`compassNpcRangeCm: 30000`). Suíte `216/216`; `server.zip` com `696` arquivos (`60.894.040` bytes, SHA-256 `2f7fc98b9dd653e0b8d9b976a45e95dc3efc4e1d8351531e8254f1d8c893b3e5`).
+- **Pacote `1.82.2.0.0.8c`:** projeção afim calibrada 1:1 de Hogsmeade e similaridade rígida conformal do Beco Diagonal (`det > 0`, sem inversão esquerda/direita); offset da bússola da HUD corrigido (`N = -Y (0°)`, `L = +X (90°)`, `S = +Y (180°)`, `O = -X (270°)`); Mapa Mundial `M` coeso ao selecionar pontos/marcar rotas (pílula de waypoint compacta, rodapé de dicas próprio, inspetor `286px`, sem quebras em `1360x768`); tecla `F5` configurável (`hud.wandToggleKey`) para empunhar/guardar a varinha com badge na HUD. Suíte `217/217`; `server.zip` com `696` arquivos (`60.895.987` bytes, SHA-256 `496d2c9b9942bc8c195ce890b4cc6d31aea39aa4b96ae51dd4a6f1a3f9fd93ff`).
+- **Deploy:** pacotes compilados e verificados localmente; aplicação na VPS **a confirmar pelo Paulo** (extrair `server.zip`, apagar `server/.packages/`, subir via `Start_Server_VPS_Turbo.bat`).
+
+---
+
 ## [0.4.40 / Pacote 1.82.2.0.0.8a] — 2026-12-14
 
 ### Upgrade ArcaneMP `1.18.2` (`FW 44.4.0`), Atualização de Skills & Pacote Completo VPS `1.82.2.0.0.8a`
@@ -66,7 +75,7 @@
 
 ### Masterlist Oficial `1.17.4`, Endurecimento do Portão de Whitelist & RLS Supabase (`server.json` + `viccs-characters` + Supabase)
 - **Publicação na Masterlist ArcaneMP `1.17.4` (`server/server.json`):**
-  - Configurado `"server-token"` oficial (`EYh3M3V2eEwcRMV1oDolCTkUQgaz0zKG`), removida senha fixa (`"password": ""`) e elevado `"maxplayers"` para `128`.
+  - Configurado `"server-token"` oficial (`••••••`), removida senha fixa (`"password": ""`) e elevado `"maxplayers"` para `128`.
 - **Endurecimento do Portão de Entrada (`viccs-characters` + Supabase `ACCIO_Rp`):**
   - Atualizado [`server/data/viccs-characters.example.json`](server/data/viccs-characters.example.json) com `"requireWhitelistVerification": true` e `"allowAssertedDiscordInDev": false` para bloquear entrada pela lista pública sem ficha aprovada (`ACCIO-XXXXXXXX`).
   - Aplicada migration `harden_rls_and_join_ticket_gate` no Supabase fechando escrita pública RLS em `character_applications`, `user_roles` e `accio_settings`, adicionando `get_total_applications_count()` e exigindo ficha `approved` não deletada em `issue_server_join_ticket`.
@@ -164,7 +173,7 @@
 
 ### Acesso Restrito por Senha de 4 Dígitos & Fluxo de Requerimentos no Painel F4 (`viccs-admin` + `viccs-builder`)
 - **Modal Mágico de Senha & Pedido no `F4` (`viccs-admin`):**
-  - Card **`Build Mode · Mundo, NPCs & Diálogos`** exibido na aba **Poderes** para qualquer cargo da staff (`mod`, `moderator`, `admin`, `super_admin`, bootstrap); ao clicar, abre modal estilizado com animação mágica solicitando senha numérica de **4 dígitos** configurável em `builderAccess.passcodes` (padrão inicial com 3 senhas: `"8827"`, `"4913"`, `"7364"`).
+  - Card **`Build Mode · Mundo, NPCs & Diálogos`** exibido na aba **Poderes** para qualquer cargo da staff (`mod`, `moderator`, `admin`, `super_admin`, bootstrap); ao clicar, abre modal estilizado com animação mágica solicitando senha numérica de **4 dígitos** configurável em `builderAccess.passcodes` (padrão inicial com 3 senhas: `"••••••"`, `"••••••"`, `"••••••"`).
   - Na mesma tela, o staff sem senha mestra pode preencher uma explicação breve e cadastrar uma senha pessoal de 4 dígitos para solicitar acesso (`viccs_builder_access_requests` em MariaDB + fallback JSON).
 - **Lista de Requerimentos Exclusiva `super_admin` & Sessão Server-Side (`viccs-admin` + `viccs-builder`):**
   - Card **`Requerimentos de Acesso · Build Mode`** exibido apenas para `super_admin` / bootstrap mostrando Nome, Conta ID, Sessão, Nome/ID do Personagem, Cargo, Casa, motivo e a senha solicitada, com aprovação/recusa imediata em tempo real.

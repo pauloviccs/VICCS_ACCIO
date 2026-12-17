@@ -1,7 +1,7 @@
-# Skill: Consistência Visual ArcaneMP + ACCIO & Animações Mágicas
+# Skill: Consistência Visual Nova IDV ACCIO & Animações Mágicas
 
 > **Fontes Reais do Projeto:** `website/src/index.css`, `website/src/components/ArcaneOrnaments.tsx`, `website/index.html`, `website/public/` e `server/resources/hmp-ui|hmp-characters|hmp-inventory|hmp-audio|hmp-spells/`.  
-> **Mandato:** Todo script novo (`viccs-*`) que possua interface CEF, HUD, tela de seleção, carta, grimório, loja, inventário ou interação visual **DEVE** seguir esta skill para manter continuidade visual absoluta entre o **Website (`website/`)**, o **Portal ArcaneMP (`https://arcane.mp/`)** e os **Assets Nativos de Hogwarts Legacy**.
+> **Mandato:** Todo script novo (`viccs-*`) que possua interface CEF, HUD, tela de seleção, carta, grimório, loja, inventário ou interação visual **DEVE** seguir esta skill para manter continuidade visual absoluta com a **Nova IDV ACCIO** do **Website (`website/`, fonte de verdade)** e os **Assets Nativos de Hogwarts Legacy**. O ArcaneMP é o framework (doc oficial `https://docs.arcane.mp`), não a referência visual.
 
 ---
 
@@ -10,25 +10,25 @@
 
 ---
 
-## 1. DNA Visual Único (`website/` = ArcaneMP = In-Game CEF)
+## 1. DNA Visual Único (Nova IDV ACCIO: `website/` = In-Game CEF = Launcher)
 
-### 1.1 Tokens de Cor Base (Sidecar Visual ArcaneMP + ACCIO)
+### 1.1 Tokens de Cor Base (Nova IDV ACCIO)
 Manter exatamente os mesmos CSS Custom Properties do `website/src/index.css`:
 
 ```css
 :root {
-    --color-base: #090e17;
-    --color-surface: #0a0f19;
-    --color-surface-elevated: #0d1422;
-    --color-ink: #ece7da;
-    --color-muted: #b6bbc5;
-    --color-subtle: #8b93a1;
-    --color-gold: #c9b07a;
-    --color-gold-bright: #ead6a6;
-    --color-gold-deep: #9c7f4a;
+    --color-base: #0A0808;
+    --color-surface: #141010;
+    --color-surface-elevated: #1D1515;
+    --color-ink: #f3ede2;
+    --color-muted: #c2b6aa;
+    --color-subtle: #96877a;
+    --color-gold: #D89B35;
+    --color-gold-bright: #F5D276;
+    --color-gold-deep: #9E4F1C;
 
-    --hair: rgba(201, 176, 122, 0.32);
-    --hair-soft: rgba(201, 176, 122, 0.14);
+    --hair: rgba(216, 155, 53, 0.34);
+    --hair-soft: rgba(216, 155, 53, 0.16);
     --bevel: polygon(12px 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0 50%);
     --ease-arcane: cubic-bezier(0.22, 1, 0.36, 1);
     --ease-sheet: cubic-bezier(0.16, 1, 0.3, 1);
@@ -37,20 +37,20 @@ Manter exatamente os mesmos CSS Custom Properties do `website/src/index.css`:
 
 ### 1.2 Motor Reativo das 4 Casas (`[data-house-theme]`)
 Sempre aplicar `document.documentElement.setAttribute('data-house-theme', houseSlug)` (`gryffindor`, `slytherin`, `ravenclaw`, `hufflepuff`) no root da UI CEF com transição suave (`0.5s–0.7s`), usando os mesmos tokens do `website/src/index.css`:
-* **Grifinória (`gryffindor`):** `--house-primary: #b5675e`, `--house-secondary: #5b1009`, `--house-accent: #ead6a6`, `--house-accent-secondary: #ffc34f`, `--house-bg-radial: #1c1318`.
+* **Grifinória (`gryffindor`, tema padrão ACCIO):** `--house-primary: #9E4F1C`, `--house-secondary: #2B080A`, `--house-accent: #F5D276`, `--house-accent-secondary: #D89B35`, `--house-bg-deep: #0A0808`, `--house-bg-radial: #2B080A`.
 * **Sonserina (`slytherin`):** `--house-primary: #6e9e81`, `--house-secondary: #123524`, `--house-accent: #9fd3b4`, `--house-bg-deep: #080f14`, `--house-bg-radial: #0e1e1c`.
 * **Corvinal (`ravenclaw`):** `--house-primary: #7e98bd`, `--house-secondary: #112442`, `--house-accent: #b6cbe8`, `--house-bg-deep: #070d18`, `--house-bg-radial: #101c33`.
 * **Lufa-Lufa (`hufflepuff`):** `--house-primary: #c7ac63`, `--house-secondary: #2e2410`, `--house-accent: #ead6a6`, `--house-bg-deep: #0c0d12`, `--house-bg-radial: #1f1b12`.
-* **Cartas / Pergaminhos Diegéticos** (ex.: Carta de Hogwarts, veredito do Chapéu, Jornal/Profeta): papel clássico `#f6eedc` → `#eadbc0` com tinta escura e tipografia `Crimson Pro` + `Cinzel`.
+* **Cartas / Pergaminhos Diegéticos** (ex.: Carta de Hogwarts, veredito do Chapéu, Jornal/Profeta): papel clássico `#f6eedc` → `#eadbc0` com tinta escura e tipografia `EB Garamond` + `Cinzel`.
 
 ### 1.3 Tipografia & Offline-Safety no CEF
-* **Display / Títulos:** `'Marcellus', 'Cinzel', Georgia, serif` (`text-transform: uppercase`, `letter-spacing: 0.045em`, gradiente metálico + `title-glint`).
-* **Corpo / Interface:** `'Source Sans 3', system-ui, sans-serif` (ou `'Spectral'` em textos literários/HMP).
-* **Narrativa / Pergaminhos:** `'Crimson Pro', Georgia, serif`.
+* **Display / Títulos:** `'Cinzel', Georgia, serif` (`text-transform: uppercase`, `letter-spacing: 0.045em`, gradiente metálico + `title-glint`).
+* **Corpo / Interface:** `'Plus Jakarta Sans', system-ui, sans-serif`.
+* **Narrativa / Pergaminhos:** `'EB Garamond', Georgia, serif`.
 * **Dados / Contadores / Códigos:** `'JetBrains Mono', monospace` com `font-variant-numeric: tabular-nums`.
 * **Regra Obrigatória de CEF:** empacotar fontes locais em `viccs-ui/ui/fonts/` (ou referenciar fontes locais do resource via `files` / `fw://resources/viccs-ui/ui/fonts/...`), pois jogadores podem estar sem acesso a CDN externa dentro do CEF.
 
-### 1.4 Geometria Assinatura ArcaneMP (`ArcaneOrnaments`)
+### 1.4 Geometria Assinatura ACCIO (`ArcaneOrnaments`)
 Todo container, modal e CTA principal de scripts `viccs-*` deve reutilizar a gramática geométrica do `website/`:
 1. **Moldura Dupla (`.frame` + `.frame-corner`):** borda externa `1px solid var(--house-border)`, borda interna `inset: 5px` com `var(--hair-soft)` e **4 cantoneiras SVG `CornerBracket`** nos vértices com losango `45°` no canto (`frame-corner-tl/tr/bl/br`).
 2. **Divisor Ornamental (`.divider` / `ArcaneDivider`):** traço fino `240×14` com losangos laterais e diamante vazado central.

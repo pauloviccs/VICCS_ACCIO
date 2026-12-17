@@ -1,6 +1,6 @@
-# Histórico Completo de Bugs & Análise de Logs (`server/.agent/logs/0..49`)
+# Histórico Completo de Bugs & Análise de Logs (`server/.agent/logs/0..52`)
 
-> Registro consolidado em `2026-12-14` a partir da análise delta de **todos os 50 grupos de logs** em [`server/.agent/logs/`](../../server/.agent/logs) (`0.log`..`12.log` e pastas `13`..`49 - Pré Otimização`), cruzado com [`launcher/.agent/logs/user-logs/2026-12-08_13-55-19_log_068.log`](../../launcher/.agent/logs/user-logs/2026-12-08_13-55-19_log_068.log) e pacotes de deploy em [`.agent/vps/updates/`](../vps/updates).
+> Registro consolidado em `2026-12-17` a partir da análise delta de **todos os 53 grupos de logs** em [`server/.agent/logs/`](../../server/.agent/logs) (`0.log`..`12.log` e pastas `13`..`52`), cruzado com [`launcher/.agent/logs/user-logs/2026-12-08_13-55-19_log_068.log`](../../launcher/.agent/logs/user-logs/2026-12-08_13-55-19_log_068.log) e pacotes de deploy em [`.agent/vps/updates/`](../vps/updates).
 
 ---
 
@@ -14,6 +14,7 @@
 | `2026-12-08` | `30`..`32` + `log_068` | `1.16.2` → `1.17.2` (`71f4f8f`) | `FW 44.3.0` | Pacotes `1.64.1.0.0.6s`, `1.72.2.0.0.7a..7c` (Mira Universal, Voo Livre no Builder, NPCs no Gizmo) + atualização de manifesto do Launcher |
 | `2026-12-09` | `33`..`35` | `1.17.2` → `1.17.4` (`58b7f79`) | `FW 44.3.0` | Pacote `1.17.4.0.0.7a` (alinhamento OBB/Gizmo, `Quaternion.fromEuler`) e `1.17.4.0.0.7b` (nametags sem overlap, `Collider.create` em NPCs/props, `RMB` FreeCam 3D) |
 | `2026-12-10` a `2026-12-12` | `36`..`49` | `1.17.4` (`58b7f79`) | `FW 44.3.0` | Pacotes `1.17.4.0.0.7c..7o_specs_update` (RLS/Masterlist, Create a Shop, Gringotes, Escudo Mágico, Inventário Grid Tarkov/DayZ, Atlas 4K/Radar, `AvatarPreview` 1:1, `interactAnim` e Tuning VPS) |
+| `2026-12-14` a `2026-12-16` | `50`..`52` | `1.18.2` | `FW 44.4.0` | Pacotes `1.82.2.0.0.8a..8c` (`viccs-worldmaps.json`, fix radar 404/emblemas, NPCs no mapa/bússola, desespelhamento `det > 0`, bússola real e atalho `F5`) |
 
 > [!NOTE]
 > Os arquivos `ArcaneMP.log` e `hogwarts-mp.log` nas pastas `13`..`35` são **cumulativos** (append entre sessões). Por isso, a auditoria abaixo isola os **deltas novos de cada pasta** separando avisos constantes do host/HMP dos bugs reais de cada sessão.
@@ -150,6 +151,20 @@
 
 ---
 
+### Fase `ArcaneMP 1.18.2` (`FW 44.4.0`) — Atlas 1:1, Desespelhamento, Bússola & Varinha `F5` — `50` a `52` (`2026-12-14` → `2026-12-16`)
+- **`50 - Mapa, Minimap, Radar, Bussola` (corrigido em `1.82.2.0.0.8b`):**
+  - `[Web] Resource fw://resources/viccs-ui/ui/assets/maps/radar/*-radar.jpg is missing`: sufixo `-radar.jpg` inexistente em `projection.js` gerava 404 no minimapa/radar; corrigido apontando para os nomes reais em `ui/assets/maps/radar/*.jpg` + fallback 4K automático.
+  - `[Web] Resource fw://resources/viccs-ui/ui/assets/houses/gryffindor.png is missing`: caminho corrigido para `ui/assets/emblemas/*.png`.
+  - First Spawn no Beco Diagonal (`/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap`) ainda caía na categoria genérica `"Dungeon"`/`tactical_grid`; resolvido com `server/data/viccs-worldmaps.json`, `hideTacticalGrid: true` e desambiguação por `mapPath` → `matchBounds` → `dungeonFallbackMapId` (`diagon_alley`).
+- **`51, HUD, Mapa espelhado` (corrigido em `1.82.2.0.0.8c`):**
+  - Beco Diagonal usando `invertY: true` (`det < 0`) espelhava esquerda/direita das lojas e invertia o giro da seta; Hogsmeade sofria deslocamento na Estação; bússola exibia offset de `-90°` porque `yaw = 0°` da UE4 aponta para `+X` (Leste); e `#wm-waypoint-pill`/`.wm-footer-hints` quebravam a topbar em `1360x768`.
+  - Resolvido com matriz afim 1:1 em Hogsmeade (`det > 0`, `worldWidthCm: 46309`, `worldHeightCm: 59261`), similaridade conformal no Beco Diagonal (`det > 0`, `worldWidthCm: 18069`), `yawToCompassDeg` (`N = -Y (0°)`, `L = +X (90°)`, `S = +Y (180°)`, `O = -X (270°)`), layout compacto do WorldMap e atalho configurável `F5` (`hud.wandToggleKey`) para empunhar/guardar a varinha.
+- **`52` (Sessão live `1.18.2` pós-deploy):**
+  - Confirmado boot estável de `viccs-builder` (`410 props no catálogo, 7 NPCs, 2 diálogos, 6 lojas persistidas`) com spawn no Beco Diagonal (`Sil_LondonDungeon_DungeonMap`) e Hogsmeade (`TimothyTeasdale`), e carregamentos limpos em `ui/logout/`.
+  - Avisos menores observados (não-bloqueantes, monitorar em próximas iterações): `[Wand] Wand request for player 6 failed: WAND_REVERTED`, `[hmp-lib] [viccs-ui] Falha em notify: a connected player is required` em desconexão/transição, `[Inventory] Wolf_Byproduct@ResourceInventory` re-adicionado pelo jogo e `[Blips] tint: no icon render widget — falling back to the game's own icons`.
+
+---
+
 ## 3. Antipadrões Recorrentes (Checklist Anti-Regressão)
 
 1. **Migrations Imutáveis & Formato `hmp-mysql`:** Nunca editar migrations já aplicadas (`logs/8`); usar sempre `statements: [...]` e `name <= 128` chars (`logs/47`/`49`), criando versões incrementais (`v2`, `v3`...).
@@ -163,7 +178,9 @@
    - `hmp-interact` exige IDs `<= 64` caracteres (`logs/24`).
    - `WorldObject.create` exige `/Root/Dir/Asset.Asset` válido (`logs/25`).
    - Blips exigem nomes da tabela nativa do HL (`shop`/`bank` não existem — `logs/16`, `logs/17`, `logs/19`) ou medalhões próprios em `viccs-ui/ui/assets/maps/blips/`.
-   - Sempre priorizar `LocalPlayer.location().areaId` antes da geofence em mapas customizados como Beco Diagonal (`logs/47`).
+   - Sempre priorizar `LocalPlayer.location().areaId` antes da geofence em mapas customizados como Beco Diagonal (`logs/47`, `logs/50`) e manter `hideTacticalGrid: true` via `viccs-worldmaps.json`.
+   - Projeções 2D (`projection.js`) DEVEM manter determinante positivo (`det > 0`) — nunca usar `invertY: true` que espelha ruas e inverte giro da seta; na bússola (`yawToCompassDeg`), respeitar `yaw = 0° = +X (Leste)` e `N = -Y (0°)` (`logs/51`).
+   - Tiles de radar usam `ui/assets/maps/radar/<nome>.jpg` (sem sufixo `-radar`) e emblemas de casas usam `ui/assets/emblemas/*.png` (nunca `ui/assets/houses/`) (`logs/50`).
 4. **Concorrência de Render & HUD:**
    - Manter `useMapCapture: false` quando usando Atlas 2D (`logs/45`) ou pausar `MapCapture.capture` durante teleporte/spawn (`logs/18`, `logs/20`, `logs/22`, `logs/27`), e bloquear retorno ao `MapPawn` 3D ao fechar o mapa `M` (`logs/47`).
    - Usar `willReadFrequently: true` em canvases com `getImageData` frequente (`logs/22`..`logs/29`).

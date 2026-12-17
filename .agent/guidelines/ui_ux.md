@@ -4,28 +4,30 @@
 
 ## Filosofia de Design
 
-> Toda interface in-game (CEF) e web do VICCS Accio compartilha **exatamente a mesma identidade visual** do portal (`website/`) e do **ArcaneMP** (`https://arcane.mp/`), unindo elegância arcana sombria (*Wizarding Elegance*), elementos diegéticos de pergaminho e assets nativos de *Hogwarts Legacy*.
+> Toda interface in-game (CEF), web e do launcher do VICCS Accio compartilha **exatamente a mesma identidade visual**: a **Nova IDV ACCIO** (bordô/obsidiana + ouro saturado), cuja fonte de verdade é o portal (`website/src/index.css`). O **ArcaneMP** é o **framework** (documentação oficial: `https://docs.arcane.mp`) — não a referência visual. A identidade une elegância arcana sombria (*Wizarding Elegance*), elementos diegéticos de pergaminho e assets nativos de *Hogwarts Legacy*.
 
-## Identidade Visual Oficial (ArcaneMP + ACCIO)
+## Identidade Visual Oficial (Nova IDV ACCIO)
 
 ### Paleta Base & Motor Dinâmico de Casas (`[data-house-theme]`)
 
 ```css
-/* Base Universal ArcaneMP + ACCIO (website/src/index.css) */
---color-base: #090e17;             /* Fundo abissal noturno */
---color-surface: #0a0f19;          /* Superfície padrão de molduras (.frame) */
---color-surface-elevated: #0d1422; /* Pills, wells e cabeçalhos elevados */
---color-ink: #ece7da;              /* Texto principal (marfim quente) */
---color-muted: #b6bbc5;            /* Texto secundário */
---color-subtle: #8b93a1;           /* Metadados e rodapés */
---color-gold: #c9b07a;             /* Ouro ArcaneMP */
---color-gold-bright: #ead6a6;      /* Ouro brilhante / foco */
---color-gold-deep: #9c7f4a;        /* Ouro envelhecido */
---hair: rgba(201, 176, 122, 0.32); /* Borda hairline padrão */
---hair-soft: rgba(201, 176, 122, 0.14); /* Borda interna (.frame::before) */
+/* Nova IDV ACCIO — fonte de verdade: website/src/index.css.
+   Propagações que devem acompanhar: server/resources/viccs-ui/ui/tokens.css (CEF) e launcher/src/index.css. */
+--color-base: #0A0808;             /* Obsidiana neutra */
+--color-surface: #141010;          /* Superfície padrão de molduras (.frame) */
+--color-surface-elevated: #1D1515; /* Pills, wells e cabeçalhos elevados */
+--color-ink: #f3ede2;              /* Texto principal */
+--color-muted: #c2b6aa;            /* Texto secundário */
+--color-subtle: #96877a;           /* Metadados e rodapés */
+--color-gold: #D89B35;             /* Dourado (paleta da marca) */
+--color-gold-bright: #F5D276;      /* Ouro Claro / foco */
+--color-gold-deep: #9E4F1C;        /* Cobre (paleta da marca) */
+--hair: rgba(216, 155, 53, 0.34);  /* Borda hairline padrão */
+--hair-soft: rgba(216, 155, 53, 0.16); /* Borda interna (.frame::before) */
+/* Bordô Profundo da marca: #2B080A (fundos radiais / secundário do tema padrão) */
 
 /* Temas Reativos das 4 Casas via [data-house-theme] */
-/* gryffindor: #b5675e / #5b1009 / #ead6a6 / #ffc34f */
+/* gryffindor (padrão ACCIO): #9E4F1C / #2B080A / #F5D276 / #D89B35 — bordô profundo & ouro brilhante */
 /* slytherin:  #6e9e81 / #123524 / #9fd3b4 */
 /* ravenclaw:  #7e98bd / #112442 / #b6cbe8 */
 /* hufflepuff: #c7ac63 / #2e2410 / #ead6a6 */
@@ -37,17 +39,17 @@
 ### Tipografia
 
 ```css
---font-display: 'Marcellus', 'Cinzel', Georgia, serif;   /* Títulos uppercase + title-glint */
---font-sans: 'Source Sans 3', system-ui, sans-serif;     /* Interface e corpo */
---font-crimson: 'Crimson Pro', Georgia, serif;           /* Cartas, crônicas e pergaminhos */
---font-mono: 'JetBrains Mono', monospace;                /* Números tabulares, IDs, Galeões */
+--font-display: 'Cinzel', Georgia, serif;                /* Títulos uppercase + title-glint */
+--font-sans: 'Plus Jakarta Sans', system-ui, sans-serif; /* Interface e corpo */
+--font-serif: 'EB Garamond', Georgia, serif;             /* Cartas, crônicas e pergaminhos */
+--font-mono: 'JetBrains Mono', monospace;                /* Números tabulares, IDs, Galeões e Cristais */
 ```
 *(No CEF in-game, empacotar arquivos `.ttf`/`.woff2` locais em `ui/fonts/` via `files` no `package.json` para não depender de internet.)*
 
 ### Geometria, Ornamentos & Efeitos Visuais
 
 ```css
-/* Moldura Dupla ArcaneMP (.frame + 4x SVG CornerBracket) */
+/* Moldura Dupla ACCIO (.frame + 4x SVG CornerBracket) */
 .frame {
     isolation: isolate;
     position: relative;
@@ -112,10 +114,11 @@
 
 ## Regras Inegociáveis
 
-1. **NUNCA** use HTML/CSS genérico fora dos tokens do `website/` e ArcaneMP.
+1. **NUNCA** use HTML/CSS genérico fora dos tokens da Nova IDV ACCIO (`website/src/index.css`). A identidade antiga azul-noite/ouro pálido está aposentada — não reintroduzir.
 2. **SEMPRE** anime entrada, transição e saída de elementos de UI com suavidade (`--ease-arcane`).
 3. **NUNCA** bloqueie a visão do jogo mais que o necessário em HUDs passivos (manter transparência/glassmorphism e `pointer-events: none` no overlay quando ocioso).
 4. **SEMPRE** permita fechar painéis interativos com `ESC` liberando `Hmp.input.controls`.
 5. **SEMPRE** reaja ao `[data-house-theme]` da casa do personagem (`hmp-houses`).
 6. **SEMPRE** use fontes empacotadas localmente no CEF (`ui/fonts/`) e teste contra cenários claros e escuros do jogo.
+7. **SEMPRE** garanta contenção de UI: modais não podem quebrar, dar overlap nem vazar texto para fora dos seus elementos — overflow controlado com scroll interno, quebra de palavras longas, tamanhos máximos e teste em larguras estreitas (ex.: `1360x768`).
 

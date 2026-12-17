@@ -8,6 +8,7 @@ Sempre que criar, depurar ou expandir scripts `viccs-*`, WebViews CEF, **Billboa
 ## 1. Referência Canônica (Fonte Única)
 - **Skill Global Antigravity:** `~/.gemini/config/skills/arcanemp-hogwarts-modding/SKILL.md` (contém contratos de `1.16.0` → `1.18.2 / FW 44.4.0`, HMP Foundations `v0.12.0` e pipeline UE `4.27.2`).
 - **Mapa Técnico do Projeto:** `.agent/context/arcanemp-scripting-foundations.md`.
+- **Extração & Uso de Assets Nativos HL:** `.agent/skills/hl-native-assets-extraction.md`, `.agent/context/guia_completo_de_extra_o_e_uso_de_assets_nativos_no_arcanemp.md` e `.agent/context/contexto_de_arquitetura_e_assets_arcanemp_chronix.md`.
 - **Contratos Tipados Locais:** sempre consultar `server/resources/hmp-<nome>/types.d.ts` antes de chamar exports do HMP Foundations.
 
 ---
@@ -31,8 +32,8 @@ Sempre que criar, depurar ou expandir scripts `viccs-*`, WebViews CEF, **Billboa
    - **API `Billboards` (Client-side):** substitui uma textura de material (`slot` `0..255`, `parameter` ex. `"Diffuse Map"` / `"Diffuse"`) em qualquer entidade (`entity` network id) por imagem (`PNG`/`JPEG`/`BMP` declarada em `files`) ou página web offscreen (`web: { url, width, height }`, `16..4096`, padrão `1024×512`, sem input). Limite `256` por cliente, `key <= 128` chars, preserva iluminação original e restaura o material no `destroy`/`resourceStop`.
    - **API `Shapes` (Client-side):** formas geométricas 3D no mundo (`ring | sphere | box | cylinder | polygon | line`, até `1024` por cliente, com `attachTo` e `ground`).
    - **Correções `AvatarPreview`:** luz de estúdio isolada (não vaza mais para o personagem/mundo nem gera feixes na neblina), sem atraso/desvio de 1 frame ao girar a câmera, e sem reconstrução de roupas a cada 500ms em escala `1.0`.
-   - **Expressões Faciais & `.pak` do Servidor:** `/face` e expressões faciais agora aparecem também no rosto do próprio jogador local; arquivos `.pak` enviados pelo servidor voltaram a montar e carregar corretamente no cliente.
-3. **Mira Universal, Raycast e Seleção de NPCs/Props:**
+   - **Expressões Faciais, Varinha `F5` & `.pak` do Servidor:** `/face` e expressões faciais agora aparecem também no rosto do próprio jogador local; alternância rápida da varinha via `F5` usa `LocalPlayer.wand.equip()/unequip()` + `player.wand.equip()/unequip()` autoritativo (`viccs:ui:wand:toggle`); arquivos `.pak` enviados pelo servidor voltaram a montar e carregar corretamente no cliente.
+4. **Mira Universal, Raycast e Seleção de NPCs/Props:**
    - `World.lineTrace({ traceComplex: false, channel: 'visibility', ignoreLocalPlayer: true })` frequentemente atravessa cápsulas de NPCs/Pawns e acerta o chão atrás.
    - Sempre calcular interseção 3D raio × cápsula (`GizmoMath.raySegmentClosestDistance`) contra NPCs/entidades dentro de `hitDistCm` antes de retornar `levelObject`.
    - Props nativos do mapa usam `LevelObjects.describe(key)` + `hide/show` combinados com `WorldObject.create`.

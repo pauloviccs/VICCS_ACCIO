@@ -14,10 +14,15 @@ import {
   AccioNewsPost,
   CrystalWalletSummary,
   DiscordUser,
-  NewsCategory,
 } from '../types/launcher';
 import { formatCrystalBalance, PORTAL_URL } from '../lib/supabase';
 import { soundFx } from '../lib/sound';
+import {
+  NewsContent,
+  NEWS_CATEGORY_LABELS,
+  isValidAccioHttpsUrl,
+  isValidAccioNewsMediaUrl,
+} from '../news-content';
 
 export type NewsCrystalsModalTab = 'news' | 'crystals';
 
@@ -34,14 +39,6 @@ interface NewsCrystalsModalProps {
   onOpenPortal: (url: string) => void;
   onLoginDiscord: () => void;
 }
-
-const CATEGORY_LABELS: Record<NewsCategory, string> = {
-  atualizacao: 'Atualização',
-  evento: 'Evento',
-  loja: 'Loja',
-  comunicado: 'Comunicado',
-  manutencao: 'Manutenção',
-};
 
 const ENTRY_TYPE_LABELS: Record<string, string> = {
   purchase: 'Recarga',
@@ -180,9 +177,9 @@ export const NewsCrystalsModal: React.FC<NewsCrystalsModalProps> = ({
 
         {/* Conteúdo com contenção rigorosa */}
         {tab === 'news' ? (
-          <div className="min-h-0 flex-1 grid grid-cols-[290px_1fr] overflow-hidden">
+          <div className="min-h-0 flex-1 grid grid-cols-1 md:grid-cols-[290px_1fr] overflow-hidden">
             {/* Lista esquerda */}
-            <aside className="min-h-0 overflow-y-auto border-r border-[var(--hair-soft)] bg-[#0A0808]/80 p-3 space-y-2">
+            <aside className="min-h-0 overflow-y-auto border-b md:border-b-0 md:border-r border-[var(--hair-soft)] bg-[#0A0808]/80 p-3 space-y-2 max-h-44 md:max-h-none">
               {newsLoading && newsPosts.length === 0 ? (
                 <p className="p-3 text-xs text-[#96877A]">Carregando crônicas...</p>
               ) : newsPosts.length === 0 ? (
@@ -208,8 +205,8 @@ export const NewsCrystalsModal: React.FC<NewsCrystalsModalProps> = ({
                     >
                       <div className="flex items-center justify-between gap-2 mb-1">
                         <span className="inline-flex items-center gap-1 text-[9px] font-mono uppercase tracking-wider text-[var(--house-accent)]">
-                          {post.is_pinned && <Pin className="h-2.5 w-2.5 text-[#F5D276]" />}
-                          {CATEGORY_LABELS[post.category] || 'Comunicado'}
+                          {post.is_pinned && <Pin className="h-2.5 w-2.5 text-[var(--house-accent)]" />}
+                          {NEWS_CATEGORY_LABELS[post.category] || NEWS_CATEGORY_LABELS.comunicado}
                         </span>
                         <span className="font-mono text-[10px] text-[#96877A]">
                           {formatDate(post.published_at)}
@@ -225,13 +222,13 @@ export const NewsCrystalsModal: React.FC<NewsCrystalsModalProps> = ({
             </aside>
 
             {/* Leitor direito */}
-            <div className="min-h-0 overflow-y-auto p-5 space-y-4">
+            <div className="min-h-0 min-w-0 overflow-y-auto p-5 space-y-4">
               {selectedPost ? (
                 <>
                   <div className="space-y-2 border-b border-[var(--hair-soft)] pb-3">
-                    <div className="flex items-center gap-2 text-[10px] font-mono text-[#96877A]">
+                    <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono text-[#96877A]">
                       <span className="px-2 py-0.5 border border-[var(--hair)] bg-[#1D1515] text-[var(--house-accent)] uppercase">
-                        {CATEGORY_LABELS[selectedPost.category] || 'Comunicado'}
+                        {NEWS_CATEGORY_LABELS[selectedPost.category] || NEWS_CATEGORY_LABELS.comunicado}
                       </span>
                       <span>{formatDate(selectedPost.published_at)}</span>
                       <span>·</span>
@@ -242,24 +239,28 @@ export const NewsCrystalsModal: React.FC<NewsCrystalsModalProps> = ({
                     </h3>
                   </div>
 
-                  {selectedPost.image_url && (
+                  {isValidAccioNewsMediaUrl(selectedPost.image_url) && (
                     <img
                       src={selectedPost.image_url}
-                      alt={selectedPost.title}
+                      alt={selectedPost.cover_alt || selectedPost.title}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full max-h-44 object-cover border border-[var(--hair-soft)]"
                     />
                   )}
 
-                  <p className="font-serif text-sm text-[#F5D276] border-l-2 border-[#D89B35] pl-3 leading-relaxed">
+                  <p className="font-serif text-sm text-[var(--house-accent)] border-l-2 border-[var(--house-accent-secondary)] pl-3 leading-relaxed">
                     {selectedPost.summary}
                   </p>
 
-                  <div className="text-xs text-[#F3EDE2]/90 leading-relaxed whitespace-pre-line">
-                    {selectedPost.body}
-                  </div>
+                  <NewsContent
+                    doc={selectedPost.body_doc ?? null}
+                    legacyBody={selectedPost.body}
+                    onOpenLink={(url) => onOpenPortal(url)}
+                  />
 
-                  <div className="pt-2 flex items-center justify-end gap-2">
-                    {selectedPost.cta_url && (
+                  <div className="pt-2 flex flex-wrap items-center justify-end gap-2">
+                    {isValidAccioHttpsUrl(selectedPost.cta_url) && (
                       <button
                         type="button"
                         onClick={() => onOpenPortal(selectedPost.cta_url!)}

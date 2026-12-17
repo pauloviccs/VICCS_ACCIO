@@ -254,6 +254,12 @@ export const App: React.FC = () => {
   }, [refreshCrystals, refreshUserApplications, user?.id]);
 
   const refreshLauncherEnvironment = useCallback(async (manifestUrlOverride?: string) => {
+    const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+    if (!isTauri) {
+      setIsRefreshingEnv(false);
+      setIsBooting(false);
+      return;
+    }
     setIsRefreshingEnv(true);
     try {
       const [loadedSettings, diag, manifestOutcome] = await Promise.all([
@@ -326,28 +332,31 @@ export const App: React.FC = () => {
 
     let unlistenSync: (() => void) | undefined;
     let unlistenOAuth: (() => void) | undefined;
+    const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
-    tauriBridge.onSyncProgress((ev) => {
-      setSyncProgress(ev);
-    }).then((fn) => {
-      unlistenSync = fn;
-    });
+    if (isTauri) {
+      tauriBridge.onSyncProgress((ev) => {
+        setSyncProgress(ev);
+      }).then((fn) => {
+        unlistenSync = fn;
+      });
 
-    tauriBridge.onOAuthCallback(async (payload) => {
-      try {
-        await completeOAuthCallback(payload);
-        setAuthError(null);
-        soundFx.playSparkle();
-      } catch (err) {
-        const msg = formatAppError(err, 'Falha na autenticacao Discord.');
-        void tauriBridge.logFrontendEvent('ERROR', 'AUTH', msg);
-        setAuthError(msg);
-      } finally {
-        setAuthLoading(false);
-      }
-    }).then((fn) => {
-      unlistenOAuth = fn;
-    });
+      tauriBridge.onOAuthCallback(async (payload) => {
+        try {
+          await completeOAuthCallback(payload);
+          setAuthError(null);
+          soundFx.playSparkle();
+        } catch (err) {
+          const msg = formatAppError(err, 'Falha na autenticacao Discord.');
+          void tauriBridge.logFrontendEvent('ERROR', 'AUTH', msg);
+          setAuthError(msg);
+        } finally {
+          setAuthLoading(false);
+        }
+      }).then((fn) => {
+        unlistenOAuth = fn;
+      });
+    }
 
     return () => {
       subscription.unsubscribe();
@@ -659,14 +668,14 @@ export const App: React.FC = () => {
     <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[#0A0808] text-[#F3EDE2]">
       {showSplash && (
         <OpeningSplash
-          displayVersion={updateInfo?.currentVersion || '0.0.5.a'}
+          displayVersion={updateInfo?.currentVersion || '0.0.6.a'}
           reducedMotion={Boolean(settings?.reducedMotion)}
           onComplete={() => setShowSplash(false)}
         />
       )}
 
       <TitleBar
-        displayVersion={updateInfo?.currentVersion || '0.0.5.a'}
+        displayVersion={updateInfo?.currentVersion || '0.0.6.a'}
         serverProbe={serverProbe}
         serverLabel={activeServer?.label || 'Accio RP'}
         updateInfo={updateInfo}

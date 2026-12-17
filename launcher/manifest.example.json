@@ -2,17 +2,17 @@
   "schemaVersion": 1,
   "generatedAt": "2026-12-01T21:58:00.000Z",
   "launcher": {
-    "displayVersion": "0.0.5.a",
-    "semver": "0.0.5",
+    "displayVersion": "0.0.6.a",
+    "semver": "0.0.6",
     "channel": "alpha",
     "githubRepo": "",
-    "releaseTag": "launcher-v0.0.5.a",
-    "installerUrl": "http://45.146.81.41:27080/launcher/Accio_RP_Launcher_0.0.5_x64-setup.exe",
-    "installerSha256": "ee34f6b2dc7a9b3a32a09c5dddd441210c03bb41ccce1bf6aae21eb8cb5c7815",
+    "releaseTag": "launcher-v0.0.6.a",
+    "installerUrl": "http://45.146.81.41:27080/launcher/Accio_RP_Launcher_0.0.6_x64-setup.exe",
+    "installerSha256": "b29833dec6a542ea3a8704d867f1eb2acd9774b81233405291eb88f75c4d70fa",
     "releaseNotes": [
-      "Versao 0.0.5.a: Auto-Update nativo Tauri 2 assinado com progresso e instalacao passive.",
-      "Central sincronizada de Noticias e Cofre de Cristais global vinculados ao Supabase.",
-      "Nova Identidade Visual unificada ACCIO (Obsidian, Carmesim & Ouro Real)."
+      "Versao 0.0.6.a: Central de Noticias com renderizacao rica espelhada (Tiptap/ProseMirror JSON validado por allowlist).",
+      "Suporte a imagens diagramadas (layouts full/wide/center/left/right), callouts tematicos, links externos e tingimento por casa.",
+      "Guarda segura de ambiente Web/Tauri na TitleBar e App para preview consistente fora do runtime desktop."
     ]
   },
   "servers": {

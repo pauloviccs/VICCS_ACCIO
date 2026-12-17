@@ -1,11 +1,11 @@
 {
-  "version": "0.0.5",
-  "notes": "Versao 0.0.5.a: Auto-Update nativo Tauri 2 assinado com progresso e instalacao passive.\nCentral sincronizada de Noticias e Cofre de Cristais global vinculados ao Supabase.\nNova Identidade Visual unificada ACCIO (Obsidian, Carmesim & Ouro Real).",
-  "pub_date": "2026-12-17T06:19:52.193Z",
+  "version": "0.0.6",
+  "notes": "Versao 0.0.6.a: Central de Noticias com renderizacao rica espelhada (Tiptap/ProseMirror JSON validado por allowlist).\nSuporte a imagens diagramadas (layouts full/wide/center/left/right), callouts tematicos, links externos e tingimento por casa.\nGuarda segura de ambiente Web/Tauri na TitleBar e App para preview consistente fora do runtime desktop.",
+  "pub_date": "2026-12-17T14:27:35.064Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUZTFwY2pVZG1kRmREa2dBUlMwRm1nVS9nZW9mYWtLSkRRM3RTRUxDYkh2YVJMSGQreWlkRUp6OXZjNmlYQlFjTFA0SkZvYXFmd2FneGYySnZrOFVEdFdSTzBWMm1lY2dZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NDg4MzYwCWZpbGU6QWNjaW8gUlAgTGF1bmNoZXJfMC4wLjVfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMC41CjdEWW84b2drQXVHNXNoMWU0ZFRDc2s2UDAvelppSkVuZlFVVVNycStrVEs1ZGwyd3pFTDdoVWs4c1k4VkcrMHVMTGxNR3MzQnJrY091MzRwNXFDUEJ3PT0K",
-      "url": "https://siwjyavftankitbdagzo.supabase.co/storage/v1/object/public/launcher-updates/Accio_RP_Launcher_0.0.5_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUZTFwY2pVZG1kRlczZ2FHSmhwODU0dHZjTmJiNkxpc0l0OEtsUVlBSWNLeFIvaFNQWFFjVmhqOVJTeGhmYXU1RGFiNDNBajM4TG0zNnAvZUFxbmFsd21SMzFsdzloaFFJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTE3NjU0CWZpbGU6QWNjaW8gUlAgTGF1bmNoZXJfMC4wLjZfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMC42CmlRdGpsR0picGhvTm9uMnV1MXFlQUY5ZVExbG4rbjRwTGhibnNaSnZqb0o1S3J6ZldxRWQvUnB2Vmxqc3NuaHJkWUFBUDBnSTJ1c1pEMEYxMW1FcENnPT0K",
+      "url": "https://siwjyavftankitbdagzo.supabase.co/storage/v1/object/public/launcher-updates/Accio_RP_Launcher_0.0.6_x64-setup.exe"
     }
   }
 }

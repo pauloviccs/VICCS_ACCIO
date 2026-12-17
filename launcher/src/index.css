@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./news-content/news-content.css";
 
 @font-face {
   font-family: "Cinzel";
@@ -138,6 +139,7 @@
     --house-btn-mid: #D89B35;
     --house-btn-end: #9E4F1C;
     --house-btn-text: #0A0808;
+    --house-pill-bg: #141010;
   }
 
   [data-house-theme="gryffindor"] {
@@ -159,6 +161,7 @@
     --house-btn-mid: #D89B35;
     --house-btn-end: #9E4F1C;
     --house-btn-text: #0A0808;
+    --house-pill-bg: #141010;
   }
 
   [data-house-theme="slytherin"] {
@@ -180,6 +183,7 @@
     --house-btn-mid: #8ec1a2;
     --house-btn-end: #5d8d70;
     --house-btn-text: #091510;
+    --house-pill-bg: #0c191a;
   }
 
   [data-house-theme="ravenclaw"] {
@@ -201,6 +205,7 @@
     --house-btn-mid: #9cb4d6;
     --house-btn-end: #6d86aa;
     --house-btn-text: #081222;
+    --house-pill-bg: #0c1629;
   }
 
   /* LUFA-LUFA: Âmbar Solar & Ônix */
@@ -223,6 +228,7 @@
     --house-btn-mid: #d6b86f;
     --house-btn-end: #a88a42;
     --house-btn-text: #171206;
+    --house-pill-bg: #171612;
   }
 
   body {

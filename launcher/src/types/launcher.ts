@@ -230,23 +230,11 @@ export interface LogExportResult {
   content: string;
 }
 
-export type NewsCategory = 'atualizacao' | 'evento' | 'loja' | 'comunicado' | 'manutencao';
-
-export interface AccioNewsPost {
-  id: string;
-  published_at: string;
-  slug?: string | null;
-  title: string;
-  category: NewsCategory;
-  summary: string;
-  body: string;
-  image_url?: string | null;
-  cta_label?: string | null;
-  cta_url?: string | null;
-  is_pinned: boolean;
-  is_published: boolean;
-  author_name: string;
-}
+export type {
+  NewsCategory,
+  AccioNewsDoc,
+  AccioNewsPost,
+} from '../news-content/types';
 
 export interface CrystalLedgerEntry {
   id: string;

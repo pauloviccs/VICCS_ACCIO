@@ -173,7 +173,7 @@ export async function getPublishedNews(limit = 15): Promise<AccioNewsPost[]> {
   try {
     const { data, error } = await supabase
       .from('accio_news')
-      .select('id,published_at,slug,title,category,summary,body,image_url,cta_label,cta_url,is_pinned,is_published,author_name')
+      .select('id,published_at,slug,title,category,summary,body,body_doc,body_version,image_url,cover_alt,cta_label,cta_url,is_pinned,is_published,author_name')
       .eq('is_published', true)
       .order('is_pinned', { ascending: false })
       .order('published_at', { ascending: false })

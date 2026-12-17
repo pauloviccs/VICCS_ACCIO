@@ -25,7 +25,8 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   updateProgress = null,
   allSystemsOnline,
 }) => {
-  const appWindow = getCurrentWindow();
+  const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+  const appWindow = isTauri ? getCurrentWindow() : null;
 
   return (
     <header
@@ -106,7 +107,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
             onMouseEnter={() => soundFx.playHover()}
             onClick={() => {
               soundFx.playClick();
-              void appWindow.minimize();
+              void appWindow?.minimize();
             }}
             className="flex h-8 w-8 items-center justify-center border border-transparent text-[#C2B6AA] transition-all duration-200 hover:border-[var(--hair)] hover:bg-[#1D1515] hover:text-[#F5D276] active:scale-90 cursor-pointer"
           >
@@ -118,7 +119,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
             onMouseEnter={() => soundFx.playHover()}
             onClick={() => {
               soundFx.playClick();
-              void appWindow.toggleMaximize();
+              void appWindow?.toggleMaximize();
             }}
             className="flex h-8 w-8 items-center justify-center border border-transparent text-[#C2B6AA] transition-all duration-200 hover:border-[var(--hair)] hover:bg-[#1D1515] hover:text-[#F5D276] active:scale-90 cursor-pointer"
           >
@@ -130,7 +131,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
             onMouseEnter={() => soundFx.playHover()}
             onClick={() => {
               soundFx.playClick();
-              void appWindow.close();
+              void appWindow?.close();
             }}
             className="flex h-8 w-8 items-center justify-center border border-transparent text-[#C2B6AA] transition-all duration-200 hover:border-[#b5675e]/60 hover:bg-[#5b1009]/60 hover:text-[#F3EDE2] active:scale-90 cursor-pointer"
           >

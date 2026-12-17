@@ -668,14 +668,14 @@ export const App: React.FC = () => {
     <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[#0A0808] text-[#F3EDE2]">
       {showSplash && (
         <OpeningSplash
-          displayVersion={updateInfo?.currentVersion || '0.0.6.a'}
+          displayVersion={updateInfo?.currentVersion || '0.0.7.a'}
           reducedMotion={Boolean(settings?.reducedMotion)}
           onComplete={() => setShowSplash(false)}
         />
       )}
 
       <TitleBar
-        displayVersion={updateInfo?.currentVersion || '0.0.6.a'}
+        displayVersion={updateInfo?.currentVersion || '0.0.7.a'}
         serverProbe={serverProbe}
         serverLabel={activeServer?.label || 'Accio RP'}
         updateInfo={updateInfo}

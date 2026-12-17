@@ -272,7 +272,7 @@ export const NewsCrystalsModal: React.FC<NewsCrystalsModalProps> = ({
                     )}
                     <button
                       type="button"
-                      onClick={() => onOpenPortal(`${PORTAL_URL}#news-section`)}
+                      onClick={() => onOpenPortal(`${PORTAL_URL}/#news-section`)}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[var(--hair-soft)] bg-[#0A0808] text-[11px] text-[#C2B6AA] hover:text-[#F3EDE2] cursor-pointer"
                     >
                       <span>Ver no Portal</span>

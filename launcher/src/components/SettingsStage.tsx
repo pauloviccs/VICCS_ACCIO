@@ -202,8 +202,8 @@ export const SettingsStage: React.FC<SettingsStageProps> = ({
               Atualizações (Canal {draft.updateChannel} · {updateInfo?.source === 'tauri-updater' ? 'Tauri 2 Assinado' : 'Manifesto'})
             </span>
             <p className="font-mono text-xs text-[#F3EDE2]">
-              Versão instalada: <strong>v{updateInfo?.currentVersion || '0.0.6.a'}</strong> · Última conhecida:{' '}
-              <strong>v{updateInfo?.latestVersion || '0.0.6.a'}</strong>
+              Versão instalada: <strong>v{updateInfo?.currentVersion || '0.0.7.a'}</strong> · Última conhecida:{' '}
+              <strong>v{updateInfo?.latestVersion || '0.0.7.a'}</strong>
             </p>
           </div>
 

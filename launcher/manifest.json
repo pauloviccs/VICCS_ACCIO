@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-17T14:27:34.966Z",
+  "generatedAt": "2026-12-17T15:40:55.673Z",
   "launcher": {
-    "displayVersion": "0.0.6.a",
-    "semver": "0.0.6",
+    "displayVersion": "0.0.7.a",
+    "semver": "0.0.7",
     "channel": "alpha",
     "githubRepo": "",
-    "releaseTag": "launcher-v0.0.6.a",
-    "installerUrl": "http://45.146.81.41:27080/launcher/Accio_RP_Launcher_0.0.6_x64-setup.exe",
-    "installerSha256": "f5eb16bab4ccb94c9c1204b9aa9e859fd9ef6a540653548c52de6e72289b7506",
+    "releaseTag": "launcher-v0.0.7.a",
+    "installerUrl": "http://45.146.81.41:27080/launcher/Accio_RP_Launcher_0.0.7_x64-setup.exe",
+    "installerSha256": "d2dc4803ced9cec18eaafa3568074db44e39563fb7a9f074a04cf43e3b3d94ae",
     "releaseNotes": [
-      "Versao 0.0.6.a: Central de Noticias com renderizacao rica espelhada (Tiptap/ProseMirror JSON validado por allowlist).",
-      "Suporte a imagens diagramadas (layouts full/wide/center/left/right), callouts tematicos, links externos e tingimento por casa.",
-      "Guarda segura de ambiente Web/Tauri na TitleBar e App para preview consistente fora do runtime desktop."
+      "Versao 0.0.7.a: Corrige URL oficial do portal Web para https://acciorp.vercel.app em toda a integracao externa.",
+      "Central de Noticias com renderizacao rica espelhada (Tiptap/ProseMirror JSON validado por allowlist) e layouts de imagem/callout.",
+      "Guarda segura de ambiente Web/Tauri na TitleBar e App."
     ]
   },
   "servers": {

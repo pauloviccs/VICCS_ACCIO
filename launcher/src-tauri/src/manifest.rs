@@ -5,9 +5,9 @@ use std::time::{Duration, Instant};
 use tokio::net::TcpStream;
 
 pub const EMBEDDED_DEFAULT_MANIFEST: &str = include_str!("../../manifest.example.json");
-pub const LAUNCHER_DISPLAY_VERSION: &str = "0.0.6.a";
+pub const LAUNCHER_DISPLAY_VERSION: &str = "0.0.7.a";
 #[allow(dead_code)]
-pub const LAUNCHER_SEMVER: &str = "0.0.6";
+pub const LAUNCHER_SEMVER: &str = "0.0.7";
 
 fn log_manifest_once(level: &str, msg: &str) {
     static LAST_MSG: OnceLock<Mutex<Option<String>>> = OnceLock::new();

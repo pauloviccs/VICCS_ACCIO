@@ -345,7 +345,7 @@ body {
     bottom: 20px;
     display: flex;
     align-items: flex-end;
-    gap: 12px;
+    gap: var(--space-3);
 }
 
 .hud-minimap-frame {
@@ -466,7 +466,7 @@ body {
 .hud-vitals {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-3);
     padding: 10px 14px;
     background: var(--surface-backdrop);
     border: 1px solid var(--house-border);
@@ -498,7 +498,7 @@ body {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 12px;
+    gap: var(--space-3);
 }
 
 .hud-name {
@@ -523,7 +523,7 @@ body {
 .hud-needs-pair {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 8px;
+    gap: var(--space-2);
 }
 
 .hud-stat-label {
@@ -673,7 +673,7 @@ body {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: 8px;
+    gap: var(--space-2);
 }
 
 .hud-spells-bar {
@@ -894,7 +894,7 @@ body {
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 8px;
+    gap: var(--space-2);
     font-size: 11.5px;
     color: var(--house-accent);
 }
@@ -1112,7 +1112,7 @@ body.hud-editor-active {
     border: 1px solid var(--house-border-strong);
     box-shadow: 0 20px 55px rgba(0, 0, 0, 0.8);
     display: grid;
-    gap: 12px;
+    gap: var(--space-3);
     pointer-events: auto;
 }
 
@@ -1124,7 +1124,7 @@ body.hud-editor-active {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: var(--space-3);
 }
 
 .hud-editor-title {
@@ -1171,7 +1171,7 @@ body.hud-editor-active {
 .hud-editor-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--space-2);
     justify-content: flex-end;
 }
 

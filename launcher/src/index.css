@@ -104,6 +104,22 @@
     --ease-arcane: cubic-bezier(0.22, 1, 0.36, 1);
     --ease-sheet: cubic-bezier(0.16, 1, 0.3, 1);
 
+    /* Escala de espaçamento, alvos táteis mínimos e raios canônicos (Fase 5 IDV) */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 24px;
+    --space-6: 32px;
+    --space-7: 48px;
+    --space-8: 64px;
+    --hit-target-min: 44px;
+    --hit-target-compact: 32px;
+    --radius-none: 0px;
+    --radius-sm: 4px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+
     --house-primary: #9E4F1C;
     --house-secondary: #2B080A;
     --house-accent: #F5D276;

@@ -665,7 +665,7 @@ export const NewsAdminPanel: React.FC<NewsAdminPanelProps> = ({
                 type="url"
                 value={ctaUrl}
                 onChange={(e) => setCtaUrl(e.target.value)}
-                placeholder="https://acciorp.com/..."
+                placeholder="https://acciorp.vercel.app/..."
                 className="w-full px-2.5 py-1.5 bg-[var(--color-base)] border border-[var(--hair)] text-xs text-[var(--color-ink)] outline-none focus:border-[var(--house-accent)]"
               />
             </div>

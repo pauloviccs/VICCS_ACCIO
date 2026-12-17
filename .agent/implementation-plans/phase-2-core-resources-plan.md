@@ -18,7 +18,7 @@
 3. **Separação Testável (`service.js` puro):**
    - Regras de negócio puras isoladas em `server/service.js` e validadas com o runner nativo `node --test` antes mesmo de subir o `ArcaneMPServer.exe`.
 4. **Identidade Visual Única (`visual-consistency-and-magic-motion.md`):**
-   - Tokens CSS idênticos ao `website/src/index.css` (`#090e17`, `#0a0f19`, `#c9b07a`, `[data-house-theme]`), cantoneiras SVG `.frame-corner`, `ArcaneDivider`, botões chanfrados `--bevel`, fontes locais empacotadas em `viccs-ui/ui/fonts/`, assets de `website/public/` (emblemas/varinhas) e sons Wwise via `hmp-audio`.
+   - Tokens CSS alinhados ao `website/src/index.css` (Nova IDV Obsidian `#0A0808`, `#141010`, Ouro `#D89B35`, `[data-house-theme]`), cantoneiras SVG `.frame-corner`, `ArcaneDivider`, botões chanfrados `--bevel`, fontes locais empacotadas em `viccs-ui/ui/fonts/`, assets de `website/public/` (emblemas/varinhas) e sons Wwise via `hmp-audio`.
 
 ---
 
@@ -57,7 +57,7 @@
 - `server/resources/viccs-ui/ui/fonts/` (cópia local de `Cinzel-Variable.ttf`, `Spectral-Regular.ttf` e licenças OFL de `hmp-ui/dist/fonts/`)
 - `server/resources/viccs-ui/ui/assets/emblemas/` (4 PNGs de `website/public/assets/emblemas/`)
 - `server/resources/viccs-ui/ui/assets/wands/` (11 PNGs transparentes de `website/public/wands/cutouts/` + sketches principais)
-- `server/resources/viccs-ui/ui/tokens.css` (CSS compartilhado via `fw://resources/viccs-ui/ui/tokens.css`: paleta `#090e17`, `[data-house-theme]`, `.frame`, `.frame-corner`, `.divider`, `--bevel`, `--ease-arcane`, `titleGlint`)
+- `server/resources/viccs-ui/ui/tokens.css` (CSS compartilhado via `fw://resources/viccs-ui/ui/tokens.css`: paleta Obsidian `#0A0808`, `[data-house-theme]`, `.frame`, `.frame-corner`, `.divider`, `--bevel`, `--ease-arcane`, `titleGlint`)
 - `server/resources/viccs-ui/ui/ornaments.js` (helpers reutilizáveis para montar cantoneiras SVG, divisor, `AccioEmblem` e pergaminho seguro sem XSS)
 - `server/resources/viccs-ui/ui/parchment/index.html`, `styles.css`, `app.js` (modal diegético de Carta de Hogwarts / Avisos em pergaminho `#f6eedc -> #eadbc0` com animação suave)
 - `server/resources/viccs-ui/server/service.js`, `server/main.js`, `client/main.js`

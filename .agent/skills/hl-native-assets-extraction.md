@@ -40,7 +40,7 @@ O cliente já possui `Hogwarts Legacy\Phoenix\Content\Paks\`. Configure o **FMod
 ## 3. Regras Inegociáveis do Projeto (Config-Driven & CEF OSR)
 
 1. **Catálogo Centralizado:** Nunca espalhe `/Game/...` hardcoded na lógica de gameplay; centralize em `server/data/*.json` + `config/*.default.json` (com validação `normalizeModelPath` / `SAFE_MODEL_RE` no servidor).
-2. **Proibição de `backdrop-filter` no CEF OSR:** Embora referências externas (ex.: Chronix) mencionem `backdrop-filter: blur()`, no CEF sem GPU do ArcaneMP `backdrop-filter` é **terminantemente proibido** porque causa glitches visuais graves sob `Lumos` (`logs/45`). Use fundos sólidos/translúcidos de `tokens.css` (`#090e17` / `#0a0f19`) + `ornaments.js`.
+2. **Proibição de `backdrop-filter` no CEF OSR:** Embora referências externas (ex.: Chronix) mencionem `backdrop-filter: blur()`, no CEF sem GPU do ArcaneMP `backdrop-filter` é **terminantemente proibido** porque causa glitches visuais graves sob `Lumos` (`logs/45`). Use fundos sólidos/translúcidos de `tokens.css` (`#0A0808` / `#141010` / `--surface-panel-alpha`) + `ornaments.js`.
 3. **Nomes Oficiais de Paths:**
    - Emblemas de casas ficam em `ui/assets/emblemas/*.png` (nunca `ui/assets/houses/*.png`).
    - Tiles de radar ficam em `ui/assets/maps/radar/` mantendo os mesmos nomes dos mapas (sem sufixo `-radar.jpg`).

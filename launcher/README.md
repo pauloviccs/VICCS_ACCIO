@@ -1,11 +1,11 @@
-# Accio RP Launcher (`v0.0.5.a` / `0.0.5`)
+# Accio RP Launcher (`v0.0.6.a` / `0.0.6`)
 
 Launcher desktop instalável para Windows (Tauri v2 + React 19 + TypeScript + Tailwind CSS v4) do servidor **VICCS Accio — Hogwarts Legacy Roleplay (ArcaneMP)**.
 
 ## Funcionalidades
 
-1. **Nova Identidade Visual ACCIO Roleplay:** abertura animada, barra customizada frameless, paleta oficial (`#0b0d14`, `#d4af37`, `#f4efe6`), tema dinâmico das 4 Casas (`[data-house-theme]`), ícones Lucide React (zero emoji), micro-interações e marca derivada de [logohigh_4x.jpg](../.agent/assets/IDV_Logo/logohigh_4x.jpg).
-2. **Login Unificado, Mural de Notícias & Carteira de Cristais:** autenticação Discord OAuth2 via Supabase (`ACCIO_Rp` PKCE loopback), carregando cargo RBAC, Casa, varinha, **apenas personagens aprovados e ativos** (`status === 'approved' && !deleted_at` via Realtime + foco + pós-jogo + polling `20s`), **Mural de Notícias** (`accio_news`) com atualização em tempo real e leitor integrado, e **Carteira de Cristais** (`crystal_wallets`, `crystal_ledger` via Realtime; loja em preparação).
+1. **Nova Identidade Visual ACCIO Roleplay:** abertura animada, barra customizada frameless, paleta oficial (`#0A0808` Obsidian, `#141010` Superfície, `#2B080A` Carmesim, `#D89B35` / `#F5D276` Ouro Real, `#F3EDE2` Pergaminho Claro, tipografia `Cinzel` + `Plus Jakarta Sans` + `EB Garamond` + `JetBrains Mono`), tema dinâmico das 4 Casas (`[data-house-theme]`), ícones Lucide React (zero emoji), micro-interações e marca derivada de [logohigh_4x.jpg](../.agent/assets/IDV_Logo/logohigh_4x.jpg).
+2. **Login Unificado, Mural de Notícias Rico & Carteira de Cristais:** autenticação Discord OAuth2 via Supabase (`ACCIO_Rp` PKCE loopback), carregando cargo RBAC, Casa, varinha, **apenas personagens aprovados e ativos** (`status === 'approved' && !deleted_at` via Realtime + foco + pós-jogo + polling `20s`), **Mural de Notícias** (`accio_news`) sincronizado via `<NewsContent>` (espelho puro de `shared/news-content/` consumindo `body_doc` v2 validado por allowlist com fallback legado `v1`, imagens com lazy loading/caption/layout responsivo, callouts, links externos seguros via `onOpenPortal`, sem Tiptap no Launcher e guarda de `window.__TAURI_INTERNALS__` em `TitleBar.tsx`/`App.tsx`), e **Carteira de Cristais** (`crystal_wallets`, `crystal_ledger` via Realtime; loja em preparação).
 3. **Click-n-Play (`arcanemp://`):** emite ticket único via RPC `public.issue_server_join_ticket` e abre `ArcaneMPLauncher.exe` conectado diretamente ao servidor sem digitar IP.
 4. **Sincronia Total de Mods, Runtime & Resources (`ArcaneMP 1.18.2` / `FW 44.4.0`):**
    - Valida e baixa mods CurseForge (`#1520949` Beco Diagonal & Travessa do Tranco), extrai para `Documents\Hogwarts Legacy\Mods\87986\<modId>_<fileId>` e registra/ativa automaticamente em `%LOCALAPPDATA%\Hogwarts Legacy\Mods\UserData\87986\library.json`.
@@ -39,4 +39,3 @@ npm run tauri:build
 ## Hospedagem de Manifesto & Mods na VPS
 
 Use [scripts/manifest-server.mjs](../scripts/manifest-server.mjs) na VPS (`45.146.81.41:27080`) — opcionalmente via bandeja do Windows com [scripts/ManifestTray.ps1](../scripts/ManifestTray.ps1) / [scripts/IniciarTray.vbs](../scripts/IniciarTray.vbs) — ou Nginx/Caddy apontando para `launcher/manifest.json` e os pacotes `.zip` em `launcher/dist-assets/mods/`.
-

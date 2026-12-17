@@ -40,11 +40,16 @@ Esta aplicação web em **React 19 + Vite 6 + TypeScript** gerencia o pré-cadas
   - Bilhete sequencial único (`#ACCIO-0001`, `#ACCIO-0002`, ...) formatado por `ticketFormat.ts` e exibição fiel da Casa resolvida após o Chapéu Seletor (`houseResolution.ts` + Realtime).
   - Emissão autenticada de código único temporário de 8 caracteres (`ACCIO-XXXXXXXX`, validade de 30 min via RPC `issue_server_link_code`) para vincular e pré-preencher o personagem no servidor **Arcane MP**.
 
-- 🛡️ **Painel Ministerial, Realtime & Webhooks Temáticos (`AdminPanelModal.tsx`, `AppleTimerModal.tsx`, `src/config/webhooks.json`):**
-  - Revisão de candidaturas em tempo real (`supabase_realtime`) com filtros por Casa/status, notas do revisor, download de PDF e gestão de cargos RBAC.
-  - Ocultação automática de personagens deletados (`deleted_at`) no front-end e modais (`App.tsx`, `ValidationModal.tsx`, `AdminPanelModal.tsx`, `supabase.ts`), além da nova Identidade Visual ACCIO Roleplay (IDV) com responsividade completa iOS/Android e favicons multi-dispositivo.
+- 🛡️ **Painel Ministerial, Realtime & Webhooks Temáticos (`AdminPanelModal.tsx`, `NewsAdminPanel.tsx`, `AppleTimerModal.tsx`, `src/config/webhooks.json`):**
+  - Revisão de candidaturas em tempo real (`supabase_realtime`) com filtros por Casa/status, notas do revisor, download de PDF, gestão de cargos RBAC e aba **Notícias** restrita a `admin`/`super_admin` (`mod` não acessa).
+  - Editor rico Tiptap lazy-loaded (`React.lazy(() => import('./NewsAdminPanel'))` + `NewsRichEditor.tsx` + `newsEditorSchema.ts`) isolado do bundle público inicial, produzindo documento JSON (`body_doc`, `body_version = 2`) espelhado por allowlist fechada (sem HTML cru), upload comprimido para `accio-news-media` (`newsMediaUpload.ts`), capa + `cover_alt`, CTA HTTPS, preview alternável Website/Launcher nos 4 temas de casa, rascunho local automático e banner de conversão para notícias legadas (`v1 → v2`).
+  - Ocultação automática de personagens deletados (`deleted_at`) no front-end e modais (`App.tsx`, `ValidationModal.tsx`, `AdminPanelModal.tsx`, `supabase.ts`), além da Nova Identidade Visual ACCIO (`#0A0808` Obsidian, `#141010`, `#2B080A` Carmesim, `#D89B35` / `#F5D276` Ouro Real, fontes `Cinzel`, `Plus Jakarta Sans`, `EB Garamond` e `JetBrains Mono`) com responsividade completa iOS/Android e favicons multi-dispositivo.
   - Modal de cronômetro estilo iOS sincronizado via `supabase_realtime` com a chave `countdown_timer` em `accio_settings` (prazo padrão de 61 dias / `2027-01-21T23:59:59.000Z`).
   - Webhooks automáticos no Discord via `discordWebhook.ts` e configuração centralizada em [`src/config/webhooks.json`](src/config/webhooks.json) (Pendente / Reprovado -> Ministério da Magia; Aprovado -> Expresso de Hogwarts) com deduplicação atômica no Supabase (`claim_application_webhook_dispatch`).
+
+- 📰 **O Profeta Diário & Carteira Global de Cristais (`NewsSection.tsx`, `CrystalsModal.tsx`, `src/lib/crystalsCatalog.ts`):**
+  - Central de Notícias sincronizada em tempo real com `public.accio_news` (categorias unificadas, destaque fixado, leitor modal em `createPortal` com `<NewsContent>` sincronizado de `shared/news-content/`, suporte a `body_doc` v2 + fallback legado `v1` e gestão exclusiva de `admin`/`super_admin`).
+  - Cofre de Cristais vinculado globalmente à conta Discord (`crystal_wallets` + `crystal_ledger`), com bloqueio explícito de conversão para Galeões; pacotes comerciais, preços em BRL e gateway de pagamento isolados em `crystalsCatalog.ts` (aguardando definição).
 
 - 🎵 **Trilha Sonora & Efeitos Sonoros (`audio.ts`, `MusicPlayerWidget.tsx`):**
   - Efeitos sonoros procedurais gerados via **Web Audio API** (`soundManager`).
@@ -54,7 +59,7 @@ Esta aplicação web em **React 19 + Vite 6 + TypeScript** gerencia o pré-cadas
 
 ## 🛠️ Stack Tecnológica
 
-- **Frontend:** [React 19](https://react.dev/) + [TypeScript](https://www.typescriptlang.org/) (~5.7.2)
+- **Frontend:** [React 19](https://react.dev/) + [TypeScript](https://www.typescriptlang.org/) (~5.7.2) + [Tiptap v3](https://tiptap.dev/) (lazy-loaded apenas no `NewsAdminPanel`)
 - **Build Tool:** [Vite 6](https://vite.dev/)
 - **Estilização:** [Tailwind CSS v4](https://tailwindcss.com/) (`@tailwindcss/vite`, `clsx`, `tailwind-merge`)
 - **3D & Gráficos:** [Three.js](https://threejs.org/), Canvas 2D, [canvas-confetti](https://www.npmjs.com/package/canvas-confetti)
@@ -101,10 +106,12 @@ npm run build
 
 O schema oficial está documentado em [`../scripts/migration_accio_rp.sql`](../scripts/migration_accio_rp.sql) e [`../.agent/context/database_schema.md`](../.agent/context/database_schema.md):
 
-- **`character_applications`**: Armazena as fichas de personagens, dados da varinha, crônica (>= 3.000 palavras), status (`pending`, `approved`, `rejected`), notas de revisão e `pdf_url`.
-- **`accio_settings`**: Configurações globais sincronizadas em Realtime (ex.: `countdown_timer`).
+- **`character_applications`**: Armazena as fichas de personagens, dados da varinha, crônica (>= 3.000 palavras), status (`pending`, `approved`, `rejected`, `revision_requested`, `deleted`), notas de revisão, exclusão sincronizada e `pdf_url`.
+- **`accio_settings`**: Configurações globais sincronizadas em Realtime (`countdown_timer` e `launcher_manifest`).
 - **`user_roles`**: Controle de permissões RBAC por `discord_id` (`user`, `student`, `mod`, `admin`, `super_admin`).
-- **Storage Bucket `character_sheets`**: Armazenamento público dos PDFs de matrícula (limite de 10 MB).
+- **`accio_news`, `crystal_wallets` & `crystal_ledger`**: Publicações oficiais da Central de Notícias, saldo global de Cristais por conta Discord e livro-razão idempotente (com RLS e RPCs dedicadas).
+- **`server_join_tickets` & `server_link_codes`**: Ponte anti-spoofing Site/Launcher ↔ ArcaneMP (`ACCIO-XXXXXXXX` e tickets Click-n-Play).
+- **Storage Buckets `character_sheets`, `launcher-updates` & `accio-news-media`:** Armazenamento público dos PDFs de matrícula (limite de 10 MB), artefatos assinados do auto-update do Launcher (`latest.json`, `.exe`, `.sig`) e mídia das notícias (`image/webp`, `image/png`, `image/jpeg`, limite de 5 MB, upload restrito a `admin`/`super_admin`).
 
 ---
 

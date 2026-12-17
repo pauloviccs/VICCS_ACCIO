@@ -8,6 +8,7 @@ O VICCS Accio é um servidor de Roleplay MMO-RPG ambientado no universo de Hogwa
 ┌─────────────────────────────────────────────────────────────────┐
 │                     CAMADA DE APRESENTAÇÃO                       │
 │  Website (React/Three) │ Accio RP Launcher (Tauri/Rust) │ CEF UI│
+│  Fonte Única Notícias: shared/news-content/ -> sync-news-content │
 └─────────────────────┬───────────────────────┬───────────────────┘
                       │                       │
 ┌─────────────────────▼───────────────────────▼───────────────────┐

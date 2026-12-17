@@ -19,8 +19,9 @@
 | UI Panels | HTML5 + CSS3 + JavaScript | Web standards |
 | Shared Scripts | JavaScript (ES2022+) | Lógica compartilhada client/server |
 | Config Files | JSON | Configurações parametrizadas |
-| Website | TypeScript + React 19 + Vite 6 | Tailwind CSS v4, Three.js, jsPDF, html2canvas |
-| Desktop Launcher (`launcher/`) | Tauri v2 (`~2.12.0`) + Rust + React 19 + TypeScript (`v0.0.5.a`) | Vite 6, Tailwind CSS v4, `tauri-plugin-updater`, `tauri-plugin-process`, `reqwest`, `tokio`, `sha2`, `zip`, NSIS x64 assinado (`latest.json`) |
+| Website | TypeScript + React 19 + Vite 6 | Tailwind CSS v4, Three.js, Tiptap v3 (lazy-loaded só em `NewsAdminPanel`), jsPDF, html2canvas |
+| Desktop Launcher (`launcher/`) | Tauri v2 (`~2.12.0`) + Rust + React 19 + TypeScript (`v0.0.6.a`) | Vite 6, Tailwind CSS v4, `<NewsContent>` puro (sem Tiptap), `tauri-plugin-updater`, `tauri-plugin-process`, `reqwest`, `tokio`, `sha2`, `zip`, NSIS x64 assinado (`latest.json`) |
+| Fonte Compartilhada (`shared/news-content/`) | TypeScript + CSS + Node ESM | Allowlist fechada, validador, extração/fallback legado, `<NewsContent>` e `scripts/sync-news-content.mjs` (`--check`) espelhados em `website/` e `launcher/` |
 | Edge Functions | TypeScript | Supabase Edge Functions (Deno — planejado) |
 
 ## Banco de Dados & Backend
@@ -75,7 +76,7 @@ Resources padrão do Arcane MP que utilizamos como fundação:
 | ----------- | ----- |
 | Git | Versionamento (monorepo `VICCS_ACCIO.git` + subtree `accio_rp_website.git`) |
 | `node --test` / `node --check` | Suíte unitária/DOM/VM (**`218/218` testes aprovados** nos `11` `*.test.js` de `viccs-*`) e validação sintática JS |
-| `cargo test` / `tauri build` | Testes unitários Rust (`10` testes) e empacotamento NSIS assinado (`Accio_RP_Launcher_0.0.5_x64-setup.exe`, `.sig` e `latest.json` no bucket `launcher-updates`) |
+| `cargo test` / `tauri build` | Testes unitários Rust (`10` testes) e empacotamento NSIS assinado (`Accio_RP_Launcher_0.0.6_x64-setup.exe`, `.sig` e `latest.json` no bucket `launcher-updates`) |
 | `Accio_Server_Manager.bat` / `Start_Server_VPS_Turbo.bat` | Painel Windows + iniciador VPS com [`server/runtime-tuning.ps1`](../../server/runtime-tuning.ps1) (`NODE_OPTIONS` V8 heap, `UV_THREADPOOL_SIZE`, prioridade `High`/`AboveNormal`, `[T]` MariaDB `my.ini`) |
 | `scripts/manifest-server.mjs` | Servidor HTTP leve na VPS (`45.146.81.41:27080`) para `/manifest.json`, `/launcher/*.exe`, `/mods/*.zip` e `/client/*.zip` (com bandeja Windows em `scripts/ManifestTray.ps1` + `scripts/IniciarTray.vbs`) |
 | Vite 6 + TypeScript | Build, `tsc --noEmit` e bundling de `website/` e `launcher/` |

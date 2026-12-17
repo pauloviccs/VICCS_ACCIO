@@ -1,5 +1,39 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.44 / Pacote 1.82.2.0.0.8e · Launcher 0.0.6.a] — 2026-12-17
+
+### Notícias ACCIO: Editor Rico Tiptap + Espelhamento Website ⇄ Launcher (`v2`)
+- **Supabase (`ACCIO_Rp` — aplicado ao vivo, sem quebrar legados):**
+  - Baseline somente leitura gravado em [`supabase/migrations/0000_baseline.sql`](../../supabase/migrations/0000_baseline.sql) + migration aditiva [`20261217103000_accio_news_rich_body.sql`](../../supabase/migrations/20261217103000_accio_news_rich_body.sql) + suíte transacional [`supabase/tests/accio_news_rich_body.test.sql`](../../supabase/tests/accio_news_rich_body.test.sql).
+  - Adicionadas `body_doc` (`jsonb`, `<= 262.144` bytes), `body_version` (`1` ou `2`) e `cover_alt` em `public.accio_news`, preservando `body` textual derivado no servidor para launchers antigos, fallback e busca.
+  - Validador recursivo server-side `validate_accio_news_doc` com allowlist fechada (recusa HTML cru, `iframe`, `script`, URL `javascript:`/`http:`, atributos extras, excesso de nós/profundidade/imagens/texto e URLs fora do bucket `accio-news-media`).
+  - Restrição estrita via `public.is_accio_admin()`: `upsert_accio_news` (`14` params) e `delete_accio_news` passam a exigir `admin`/`super_admin`; `mod` mantém leitura de rascunhos via `is_auth_accio_staff()` apenas no `SELECT`; bucket `accio-news-media` criado (`public: true`, `5 MB`, `image/webp`/`image/png`/`image/jpeg`) com escrita somente via `is_accio_admin()`.
+- **Fonte Única Compartilhada (`shared/news-content/` + `scripts/sync-news-content.mjs`):**
+  - Criados [`types.ts`](../../shared/news-content/types.ts), [`allowlist.ts`](../../shared/news-content/allowlist.ts), [`validator.ts`](../../shared/news-content/validator.ts), [`legacy.ts`](../../shared/news-content/legacy.ts), [`NewsContent.tsx`](../../shared/news-content/NewsContent.tsx), [`news-content.css`](../../shared/news-content/news-content.css) e [`news-content.test.ts`](../../shared/news-content/news-content.test.ts).
+  - [`scripts/sync-news-content.mjs`](../../scripts/sync-news-content.mjs) espelha os `7` arquivos em `website/src/news-content/` e `launcher/src/news-content/` e valida SHA-256 com `--check`.
+- **Leitura Espelhada Website & Launcher:**
+  - [`website/src/components/NewsSection.tsx`](../../website/src/components/NewsSection.tsx) e [`launcher/src/components/NewsCrystalsModal.tsx`](../../launcher/src/components/NewsCrystalsModal.tsx) passaram a consultar `body_doc`, `body_version` e `cover_alt`, renderizar com `<NewsContent>` (com fallback automático para legado `v1` ou texto puro em erro), unificar rótulos (`NEWS_CATEGORY_LABELS`/`NEWS_CATEGORY_FILTER_LABELS`) e abrir links externos com segurança.
+  - No `NewsSection.tsx`, modal movido para `createPortal(..., document.body)` (`z-[80]` + `Escape`) eliminando sobreposição pela Navbar fixa. No Launcher, adicionada guarda `window.__TAURI_INTERNALS__` em `TitleBar.tsx` e `App.tsx` e corrigidos assertions de versão em `launcher/src-tauri/src/manifest.rs` (`0.0.6.a`).
+- **Editor Rico Tiptap Lazy (`website/` exclusivo para `admin`/`super_admin`):**
+  - Criados [`NewsAdminPanel.tsx`](../../website/src/components/NewsAdminPanel.tsx), [`NewsRichEditor.tsx`](../../website/src/components/NewsRichEditor.tsx), [`newsEditorSchema.ts`](../../website/src/components/newsEditorSchema.ts), [`newsMediaUpload.ts`](../../website/src/lib/newsMediaUpload.ts) e [`newsEditorSchema.test.ts`](../../website/tests/newsEditorSchema.test.ts), carregados sob demanda por `React.lazy` em [`AdminPanelModal.tsx`](../../website/src/components/AdminPanelModal.tsx) (`mod` não visualiza a aba Notícias; zero Tiptap no chunk inicial público ou no Launcher).
+  - Suporta blocos da allowlist (`paragraph`, `heading` 2/3, listas, `blockquote`, `horizontalRule`, `codeBlock`, `callout` em 3 tons e `imageFigure` com layouts `full`/`wide`/`center`/`left`/`right` e `widthPct` `40`/`50`/`60`), compressão/upload client-side (`1600px` WebP/PNG), rascunho automático em `localStorage` (`Restaurar`/`Descartar`), banner `v1 → v2` e preview Website (`672px`) / Launcher (`590px`) nos 4 temas de casa.
+- **Validação & Pacote Cumulativo [`1.82.2.0.0.8e`](../vps/updates/1.82.2.0.0.8e/INSTRUCOES_DEPLOY_VPS_1_82_2_0_0_8e.md):**
+  - Validação ao vivo em sessão real admin aprovada (criação de rascunho, recuperação local sem sobrescrever salvo, preview nos 4 temas, publicação espelhada Website/Launcher, banner `v1 → v2` sem alterar notícia legada e limpeza do post de teste).
+  - Compilado e assinado **`Accio_RP_Launcher_0.0.6_x64-setup.exe`** (`8.678.918` bytes · SHA-256 `f5eb16bab4ccb94c9c1204b9aa9e859fd9ef6a540653548c52de6e72289b7506`, `.sig` `448` bytes, `manifest.json`, `latest.json`) e empacotado `server.zip` (`711` arquivos, `61.163.556` bytes, SHA-256 `919066a734b47834cf2cb08f8e09cb71588a3271d094483d532a9fe2d1c63616`, `BAD_SLASH=0`, `LEAKED=0`, `MISMATCH=0`).
+
+---
+
+## [0.4.43] — 2026-12-17
+
+### Sync Completo de Overview, Memória, READMEs & Guias `assets-hl/`
+- **Documentação & READMEs Sincronizados:**
+  - Corrigida paleta legada em [`launcher/README.md`](launcher/README.md) para a Nova IDV ACCIO (`#0A0808` Obsidian, `#141010`, `#2B080A` Carmesim, `#D89B35`/`#F5D276` Ouro Real, `#F3EDE2` e tipografia local).
+  - Atualizado [`website/README.md`](website/README.md) com `NewsSection.tsx` (`O Profeta Diário` / `accio_news`), `CrystalsModal.tsx` + `crystalsCatalog.ts` (`crystal_wallets` / `crystal_ledger`), aba Notícias no `AdminPanelModal.tsx`, `server_join_tickets` / `server_link_codes` e bucket `launcher-updates`.
+  - Registrados os `5` guias operacionais de extração e integração de assets nativos do Hogwarts Legacy via FModel em [`.agent/implementation-plans/assets-hl/`](.agent/implementation-plans/assets-hl/) (`checklist-assets.md`, `contexto-assets-hl.md`, `estrutura-pastas.md`, `prompt-antigravity-assets.md`, `tutorial.md`) em [`README.md`](README.md), [`.agent/overview/PROJECT_STATUS.md`](.agent/overview/PROJECT_STATUS.md), [`active_task.md`](.agent/memory/active_task.md) e [`todos.md`](.agent/memory/todos.md).
+- **Verificação Local:** Re-executada a suíte completa do servidor (**`218/218` testes aprovados** em `11` arquivos `*.test.js`, `0` falhas) e do Launcher Rust (**`10/10` testes aprovados** via `cargo test`).
+
+---
+
 ## [0.4.42 / Pacote 1.82.2.0.0.8d · Launcher 0.0.5.a] — 2026-12-17
 
 ### Nova IDV ACCIO Unificada, Central de Notícias & Cristais, Auto-Update Tauri 2 Assinado & Sync Supabase

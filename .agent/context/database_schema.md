@@ -201,7 +201,7 @@ CREATE TABLE public.server_link_codes (
 -- • public.issue_server_link_code(p_application_id UUID DEFAULT NULL, p_force_new BOOLEAN DEFAULT false) (30 min de validade)
 -- • public.issue_server_join_ticket(p_application_id UUID DEFAULT NULL) (5 min de validade, emite ticket único SHA-256 para o Accio RP Launcher Click-n-Play)
 
--- 5. Notícias Oficiais & Carteira Global de Cristais (migrations 20261217063910 & 20261217064010)
+-- 5. Notícias Oficiais & Carteira Global de Cristais (migrations 20261217063910, 20261217064010 & 20261217103000)
 CREATE TABLE public.accio_news (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
@@ -211,8 +211,11 @@ CREATE TABLE public.accio_news (
     title TEXT NOT NULL,
     category TEXT NOT NULL DEFAULT 'comunicado', -- 'atualizacao', 'evento', 'loja', 'comunicado', 'manutencao'
     summary TEXT NOT NULL,
-    body TEXT NOT NULL,
+    body TEXT NOT NULL,                          -- Derivado server-side de body_doc (ou legado v1)
+    body_doc JSONB,                              -- Documento Tiptap/ProseMirror JSON validado por allowlist (<= 262.144 bytes)
+    body_version INTEGER NOT NULL DEFAULT 1 CHECK (body_version IN (1, 2)),
     image_url TEXT,
+    cover_alt TEXT,
     cta_label TEXT,
     cta_url TEXT,
     is_pinned BOOLEAN NOT NULL DEFAULT false,
@@ -247,9 +250,10 @@ CREATE TABLE public.crystal_ledger (
     reason TEXT NOT NULL DEFAULT '',
     metadata JSONB NOT NULL DEFAULT '{}'::jsonb
 );
--- RLS: leitura restrita ao dono (crystal_wallets/crystal_ledger) e public/staff (accio_news); zero mutação direta pelo cliente.
+-- RLS: leitura restrita ao dono (crystal_wallets/crystal_ledger) e public/staff via is_auth_accio_staff() (accio_news); zero mutação direta pelo cliente.
+-- Migrations versionadas em supabase/migrations/: 0000_baseline.sql e 20261217103000_accio_news_rich_body.sql (+ testes em supabase/tests/accio_news_rich_body.test.sql).
 -- RPCs SECURITY DEFINER:
--- • public.upsert_accio_news(...) / public.delete_accio_news(UUID) -> authenticated (Staff via is_auth_accio_staff()) + service_role
+-- • public.upsert_accio_news(...) [14 params incl. p_body_doc/p_body_version/p_cover_alt] / public.delete_accio_news(UUID) -> authenticated (somente admin/super_admin via public.is_accio_admin()) + service_role; validador allowlist recursivo (validate_accio_news_doc) + derivação de body no servidor
 -- • public.get_crystal_wallet_summary(TEXT, INTEGER) -> authenticated (titular) + service_role
 -- • public.credit_crystals_idempotent(...) / public.spend_crystals_authoritative(...) -> exclusivo service_role (bloqueia conversão para Galeões)
 ```
@@ -257,7 +261,8 @@ CREATE TABLE public.crystal_ledger (
 #### Storage Buckets (Supabase Storage)
 
 - **`character_sheets`** (Público, limite de 10 MB, `application/pdf`): Fichas de matrícula em PDF.
-- **`launcher-updates`** (Público, leitura `Public read launcher_updates`): Artefatos assinados do Tauri 2 Updater (`latest.json`, `Accio_RP_Launcher_0.0.5_x64-setup.exe`, `.sig`).
+- **`launcher-updates`** (Público, leitura `Public read launcher_updates`): Artefatos assinados do Tauri 2 Updater (`latest.json`, `Accio_RP_Launcher_0.0.6_x64-setup.exe`, `.sig`).
+- **`accio-news-media`** (Público para leitura, limite de 5 MB, `image/webp`, `image/png`, `image/jpeg`): Mídia das notícias diagramadas; upload/update/delete restritos a `admin`/`super_admin` via `public.is_accio_admin()`.
 
 #### Segurança (RLS) & Publicações Realtime
 

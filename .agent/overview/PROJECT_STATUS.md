@@ -6,23 +6,23 @@ VICCS Accio HL Server
 
 ## Description
 
-Ecossistema completo de Roleplay MMO-RPG ambientado no universo de Hogwarts Legacy, construído em arquitetura modular server-authoritative sobre o **Arcane MP (`1.18.2` · Framework `44.4.0`)** + **HMP Foundations (`v0.12.0`)**, integrado a website de admissão (React/Three.js com nova Identidade Visual), Supabase PostgreSQL e desktop launcher Windows em Tauri v2 + Rust.
+Ecossistema completo de Roleplay MMO-RPG ambientado no universo de Hogwarts Legacy, construído sobre **Arcane MP (`1.18.2` · Framework `44.4.0`)** + **HMP Foundations (`v0.12.0`)**, integrado a website de admissão (React/Three.js + editor Tiptap lazy), Supabase PostgreSQL (`accio_news` v2 + `accio-news-media`) e desktop launcher Windows em Tauri v2 + Rust (`v0.0.6.a`).
 
 ## Tech Stack
 
 - **Languages:** JavaScript (ES2022+ em Node.js / V8 Client Sandbox), TypeScript, React 19, HTML5/CSS3, Rust (Tauri v2), SQL, PowerShell 5.1 / Batch, Python (`OpenCV` / `Pillow` / `NumPy`).
-- **Frameworks & Libs:** Arcane MP (`1.18.2`, FW `44.4.0`), HMP Foundations (`v0.12.0`), Chromium Embedded Framework (`CEF` OSR), Vite 6, Tailwind CSS v4, Three.js, jsPDF, html2canvas, `@supabase/supabase-js`, `node:test`.
-- **Tools & Packaging:** `Accio_Server_Manager.bat` / `Start_Server_VPS_Turbo.bat` + [`server/runtime-tuning.ps1`](../../server/runtime-tuning.ps1) (`server-manager.ps1` / `start-server.ps1`), `scripts/manifest-server.mjs` + `scripts/ManifestTray.ps1` (VPS `45.146.81.41:27080`), `node --check`, `node --test`, `cargo test` / `tauri build`, `tauri-plugin-updater` assinado, pacotes cumulativos em `.agent/vps/updates/` (atual: `1.82.2.0.0.8d`).
-- **Services & Databases:** MariaDB / MySQL (`hogwartsmp`, **`58` tabelas / `40` migrations** via `hmp-mysql` incluindo `viccs_map_blips`, `viccs_inventory_layouts` e `viccs_npc_shops`), Supabase (`ACCIO_Rp` — PostgreSQL 17.12, Auth, Storage `character_sheets` + `launcher-updates`, Realtime, `accio_news`, `crystal_wallets`, `crystal_ledger`), Discord OAuth2 + Webhooks, CurseForge ModSync (`#1520949` Diagon Alley London & Knockturn Alley).
+- **Frameworks & Libs:** Arcane MP (`1.18.2`, FW `44.4.0`), HMP Foundations (`v0.12.0`), Chromium Embedded Framework (`CEF` OSR), Vite 6, Tailwind CSS v4, Three.js, Tiptap v3 (isolado em lazy chunk do admin web), jsPDF, html2canvas, `@supabase/supabase-js`, `node:test`.
+- **Tools & Packaging:** `Accio_Server_Manager.bat` / `Start_Server_VPS_Turbo.bat` + [`server/runtime-tuning.ps1`](../../server/runtime-tuning.ps1) (`server-manager.ps1` / `start-server.ps1`), `scripts/sync-news-content.mjs --check`, `scripts/manifest-server.mjs` + `scripts/ManifestTray.ps1` (VPS `45.146.81.41:27080`), `node --check`, `node --test`, `cargo test` / `tauri build`, `tauri-plugin-updater` assinado (`0.0.6.a`), pacotes cumulativos em `.agent/vps/updates/` (atual: `1.82.2.0.0.8e`).
+- **Services & Databases:** MariaDB / MySQL (`hogwartsmp`, **`58` tabelas / `40` migrations** via `hmp-mysql` incluindo `viccs_map_blips`, `viccs_inventory_layouts` e `viccs_npc_shops`), Supabase (`ACCIO_Rp` — PostgreSQL 17.12, Auth, Storage `character_sheets` + `launcher-updates` + `accio-news-media`, Realtime, `accio_news` v2 com `body_doc`/`body_version`/`cover_alt`, `crystal_wallets`, `crystal_ledger`), Discord OAuth2 + Webhooks, CurseForge ModSync (`#1520949` Diagon Alley London & Knockturn Alley).
 
 ## Folder Structure
 
 ```text
 c:/Games/VICCS_Accio_HL_Server
-├── .agent/                      # Cortex: context, overview, memory (past_bugs.md 0..52), plans (17 specs Phase 5), 27 skills, keys/ (gitignored), vps/updates/ (59 pacotes até 1.82.2.0.0.8d)
+├── .agent/                      # Cortex: context, overview, memory (past_bugs.md 0..52), plans (17 specs sistemas-futuros/, 5 guias assets-hl/, noticias-editor-website.md), 27 skills, keys/ (gitignored), vps/updates/ (60 pacotes até 1.82.2.0.0.8e)
 ├── client/                      # Binários ArcaneMP Client + files/paks (1.18.2 / FW 44.4.0)
-├── launcher/                    # Accio RP Launcher v0.0.5.a (Tauri v2 + updater assinado + React 19) e manifest.json (1.18.2, 41 resources)
-├── scripts/                     # manifest-server.mjs, ManifestTray.ps1, migration_accio_rp.sql
+├── launcher/                    # Accio RP Launcher v0.0.6.a (Tauri v2 + updater assinado + React 19 + <NewsContent> puro sincronizado) e manifest.json (1.18.2, 41 resources)
+├── scripts/                     # sync-news-content.mjs, manifest-server.mjs, ManifestTray.ps1, migration_accio_rp.sql
 ├── server/
 │   ├── .agent/                  # Logs 0..52 (incl. WIN-TVJFV24LUKT.txt), scripting GDD/coordenadas, SQLs consolidados e referências visuais
 │   ├── data/                    # 61 arquivos JSON de configuração (hmp-* e viccs-*, incluindo viccs-worldmaps, viccs-inventory e viccs-ui)
@@ -34,8 +34,12 @@ c:/Games/VICCS_Accio_HL_Server
 │   ├── Accio_Server_Manager.bat # Atalho Windows do painel gerenciador
 │   ├── Start_Server_VPS_Turbo.bat # Atalho direto Modo Performance VPS (-AutoRestart)
 │   └── server.json              # Configuração local do servidor (porta 27016, masterlist 128 slots)
-├── supabase/                    # Estrutura reservada Supabase CLI
-└── website/                     # Plataforma Web ACCIO RP (React 19, Three.js, jsPDF, Supabase, nova IDV)
+├── shared/
+│   └── news-content/            # Fonte única espelhada Website ⇄ Launcher: types, allowlist fechada, validator, legacy v1→v2, <NewsContent> e news-content.css
+├── supabase/
+│   ├── migrations/              # 0000_baseline.sql + 20261217103000_accio_news_rich_body.sql (aplicada ao vivo em ACCIO_Rp)
+│   └── tests/                   # accio_news_rich_body.test.sql (testes transacionais RLS/allowlist/bucket)
+└── website/                     # Plataforma Web ACCIO RP (React 19, Three.js, jsPDF, Supabase, Nova IDV, NewsSection portal, NewsAdminPanel Tiptap v3 lazy p/ admin/super_admin, CrystalsModal)
 ```
 
 ## Current Features Implemented
@@ -50,19 +54,20 @@ c:/Games/VICCS_Accio_HL_Server
 - **Moderação, Gringotes & Blips do Mapa (`viccs-admin`):** Painel `F4` / `/painel` com **aba Blips do Mapa** (`viccs_map_blips` em `hmp-mysql` `statements[]`, categorias semânticas e medalhões HL), **aba Gringotes**, cargos + re-sync Supabase, modal de feitiços, PIN do Build Mode + requerimentos Super Admin, `Polyzone`, `F10` Staff, NoClip 3D, Wall Lines, Coords e Testar Varinha.
 - **Jornada Inicial, Economia, Necessidades & Magias (`viccs-economy`, `viccs-needs`, `viccs-quests`, `viccs-spells`):** Sem recompensa automática de vassoura na chegada em Hogsmeade, controle preservado após teleporte para Hogsmeade, degradê suave no banner de missão concluída, debuff de regeneração de mana, Escudo Mágico (`viccs_character_needs.shield`), dano progressivo letal em fome/sede zeradas e catálogo de 39 feitiços (`41` ícones PNG).
 - **PolyZone Studio (`viccs-zones`):** Zonas com `SpatialHashGrid`, Voo Noclip 3D, Preview 3D near-plane, fechamento via `ESC`, 39 entidades HL + Blueprints e Banner cinematográfico.
-- **Build Mode 3D, NPC Studio, Diálogos & Lojas (`viccs-builder`):** 412 props HL corrigidos para visibilidade, catálogo completo de NPCs HL em interiores/exteriores, **`interaction.interactAnim`** configurável em lista no Studio + retorno obrigatório ao idle/neutral (`HL_NEUTRAL_TRANSITION_CLIP`, fim do loop infinito no `F`/`ALT`), transições suaves entre animações (`buildSmoothTransitionChain`), integração de todas as experiências de `viccs-locations.json` no NPC Creator e nas **opções de diálogo** (`locationBehaviorId`), e sistema **Create a Shop** (`viccs_npc_shops` v3).
+- **Build Mode 3D, NPC Studio, Diálogos & Lojas (`viccs-builder`):** 412 props HL corrigidos para visibilidade, catálogo completo de NPCs HL em interiores/exteriores, **`interaction.interactAnim`** configurável em lista + retorno obrigatório ao idle/neutral (`HL_NEUTRAL_TRANSITION_CLIP`, fim do loop infinito no `F`/`ALT`), transições suaves entre animações (`buildSmoothTransitionChain`), integração de todas as experiências de `viccs-locations.json` no NPC Creator e nas **opções de diálogo** (`locationBehaviorId`), e sistema **Create a Shop** (`viccs_npc_shops` v3).
 - **Iniciadores & Otimização VPS (`server/*.ps1` / `*.bat`):** Auto-tuning baseado nas especificações reais da VPS (`4424 MB` RAM, `3 vCPUs AMD Ryzen 9 7900X @ 4.69 GHz`) com teto V8 (`--max-old-space-size=2524 --max-semi-space-size=16`), `UV_THREADPOOL_SIZE=6`, prioridade `High` (`ArcaneMPServer.exe`) / `AboveNormal` (`mysqld.exe`), plano Alto Desempenho Windows, rotação de logs `25 MB` e calibrador `[T]` de `my.ini` (`innodb_buffer_pool_size = 384M`, `skip-name-resolve`).
-- **Launcher Desktop & Website (`launcher/` + `website/`):** Launcher Tauri v2 (`0.0.5.a` / `0.0.5` com Auto-Update assinado em `launcher-updates`, manifest `1.18.2` + `arcanemp-client-1.18.2.zip`); Website React 19 + Three.js e Launcher unificados com Nova IDV ACCIO (`Obsidian #0A0808`, `Carmesim #2B080A`, `Ouro Real #D89B35`), Central de Notícias (`accio_news`) e Carteira Global de Cristais (`crystal_wallets`/`crystal_ledger` + `viccs-economy/server/crystals.js`).
+- **Launcher Desktop & Website (`launcher/` + `website/` + `shared/news-content/`):** Launcher Tauri v2 (`0.0.6.a` / `0.0.6` assinado em `launcher-updates`, manifest `1.18.2` + guard de navegador Web em `TitleBar.tsx`/`App.tsx`), Website React 19 + Three.js e Launcher unificados com Nova IDV ACCIO, Carteira Global de Cristais e **Notícias ACCIO com Editor Rico Tiptap lazy (somente `admin`/`super_admin`) e renderização espelhada (`shared/news-content/` → `<NewsContent>` + `NEWS_CATEGORY_LABELS`, documento Tiptap/ProseMirror JSON em `body_doc` v2 + fallback legado `v1`, bucket `accio-news-media` e RPC `upsert_accio_news` v2 autorizada via `public.is_accio_admin()`)**.
 
 ## Work in Progress / Known Gaps
 
-- **Deploy na VPS & Validação da Entrega `1.82.2.0.0.8d` (`ArcaneMP 1.18.2 / FW 44.4.0`):** Pacote cumulativo compilado e verificado ([`.agent/vps/updates/1.82.2.0.0.8d/`](../vps/updates/1.82.2.0.0.8d/INSTRUCOES_DEPLOY_VPS_1_82_2_0_0_8d.md)): `server.zip` (`705` arquivos, `61.140.451` bytes, SHA-256 `a8d82a170909ce22e5936a95ec0e2f1f01f82cf228e200174ebb74bfa293a4b3`, `BAD_SLASH=0`, `LEAKED=0`, `MISMATCH=0`), suíte Node `218/218` + Rust `10/10`. Migrations (`20261217063910` + `20261217064010`) e artefatos `0.0.5.a` no bucket público `launcher-updates` já aplicados e validados no Supabase. Falta extrair `server.zip` na VPS (e espelhar `manifest.json` + `.exe` ponte na CDN `:27080`).
+- **Deploy & Publicação da Entrega `1.82.2.0.0.8e` / `Launcher 0.0.6.a`:** Pacote cumulativo compilado e validado ([`.agent/vps/updates/1.82.2.0.0.8e/`](../vps/updates/1.82.2.0.0.8e/INSTRUCOES_DEPLOY_VPS_1_82_2_0_0_8e.md)): `server.zip` (`711` arquivos, `61.163.556` bytes, SHA-256 `919066a734b47834cf2cb08f8e09cb71588a3271d094483d532a9fe2d1c63616`, `BAD_SLASH=0`, `LEAKED=0`, `MISMATCH=0`) e instalador assinado `Accio_RP_Launcher_0.0.6_x64-setup.exe` (`8.678.918` bytes, `.sig` `448` bytes). Migration Supabase `20261217103000_accio_news_rich_body` e bucket `accio-news-media` já aplicados ao vivo. Falta publicar os artefatos `0.0.6.a` no bucket `launcher-updates` / CDN `:27080` e extrair `server.zip` na VPS caso ela não esteja na base `1.82.2.0.0.8d`.
 - **Pacotes/Gateway de Cristais & Segurança Website:** Pacotes, preços BRL e provedor de pagamento permanecem isolados como pendentes em `website/src/lib/crystalsCatalog.ts`; webhook Discord em `constants.ts` planejado para Edge Function.
 - **Sistemas de Gameplay Fases 4–6 / Phase 5 Pendentes:** referências futuras em `.agent/implementation-plans/sistemas-futuros/` (não iniciados) + `viccs-combat`, `viccs-classes`, `viccs-houses`, `viccs-world`, `viccs-npc`, `viccs-beasts`, `viccs-housing`, `viccs-crafting`, `viccs-social`.
-- **Testes Automatizados Locais Validados:** `11` suítes `*.test.js` em `server/resources/viccs-*` com **`218/218` testes passando** (`0` falhas, `0` pulados) + **`10/10` testes Rust** (`cargo test`) + builds `website` e `launcher` verdes.
+- **Pipeline de Assets HL (`assets-hl/` + `viccs-ui`):** `225` arquivos de UI em `server/resources/viccs-ui/ui/assets/` (`129` em `hl/`) documentados junto aos `5` guias/checklists operacionais de extração via FModel em `.agent/implementation-plans/assets-hl/` (prontos para uso nas próximas fases).
+- **Testes Automatizados Locais Validados (`2026-12-17`):** **`10/10` testes Notícias/Editor** (`news-content.test.ts` + `newsEditorSchema.test.ts`), **`sync-news-content.mjs --check` OK**, **`10/10` testes Rust** (`cargo test`), builds `website` (`tsc -b` + `vite build`, zero Tiptap no chunk inicial) e `launcher` `v0.0.6.a` verdes (`218/218` testes Node de `server/resources/viccs-*` re-validados).
 
 ## Next Steps
 
-1. Extrair `.agent/vps/updates/1.82.2.0.0.8d/server.zip` na VPS (apagando `server/.packages/` e preservando os JSONs secretos em `server/data/`), atualizar `manifest.json` + `Accio_RP_Launcher_0.0.5_x64-setup.exe` na CDN HTTP `:27080` (`scripts/manifest-server.mjs`) e subir com `Start_Server_VPS_Turbo.bat`.
-2. Fazer backup offline seguro de `%USERPROFILE%\.tauri\accio-rp-launcher.key` (fora do repositório).
-3. Definir pacotes, valores e provedor de pagamento de Cristais (`website/src/lib/crystalsCatalog.ts` + webhook idempotente) e avançar na Phase 5 somente após validação da entrega atual.
+1. Publicar `Accio_RP_Launcher_0.0.6_x64-setup.exe`, `.sig` e `latest.json` no bucket `launcher-updates` do Supabase Storage e espelhar na CDN HTTP `:27080` (`launcher/dist-assets/launcher/` + `manifest.json`).
+2. Fazer/conferir deploy de produção do portal `website/` (subtree em `accio_rp_website.git`) e extrair `server.zip` da `1.82.2.0.0.8e` na VPS caso ela ainda esteja na `8c` ou anterior.
+3. Confirmar backup offline seguro de `%USERPROFILE%\.tauri\accio-rp-launcher.key` (fora do repositório), definir pacotes/gateway de Cristais (`website/src/lib/crystalsCatalog.ts`) e avançar na Phase 5 somente após validação do usuário.

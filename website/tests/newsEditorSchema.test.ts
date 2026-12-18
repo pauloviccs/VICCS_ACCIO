@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { NEWS_MEDIA_URL_PREFIX } from '../../shared/news-content/allowlist.ts';
-import { legacyBodyToNewsDoc } from '../../shared/news-content/legacy.ts';
-import { validateAccioNewsDoc } from '../../shared/news-content/validator.ts';
+import { NEWS_MEDIA_URL_PREFIX } from '../src/news-content/allowlist.ts';
+import { legacyBodyToNewsDoc } from '../src/news-content/legacy.ts';
+import { validateAccioNewsDoc } from '../src/news-content/validator.ts';
 import {
   deserializeAccioDocToTiptap,
   serializeTiptapToAccioDoc,

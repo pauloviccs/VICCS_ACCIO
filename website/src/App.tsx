@@ -204,7 +204,7 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  const loadUserApplication = async (discordId: string, autoOpen = true) => {
+  const loadUserApplication = async (discordId: string) => {
     const list = await getUserApplications(discordId);
     const activeList = list.filter(isApplicationActive);
     setApplications(activeList);
@@ -215,9 +215,6 @@ export const App: React.FC = () => {
       setSelectedApplicationId((prev) =>
         prev && activeList.some((a) => a.id === prev) ? prev : preferred.id || null
       );
-      if (autoOpen) {
-        setIsValidationOpen(true);
-      }
     } else {
       setSelectedApplicationId(null);
       setIsValidationOpen(false);
@@ -241,7 +238,7 @@ export const App: React.FC = () => {
     }
     void refreshCrystalWallet(user.id);
     const unsubscribeApps = subscribeToUserApplications(user.id, () => {
-      void loadUserApplication(user.id, false);
+      void loadUserApplication(user.id);
       void getTotalApplicationsCount().then((count) => setTotalRegistered(count));
     });
     const unsubscribeWallet = subscribeToCrystalWallet(user.id, () => {

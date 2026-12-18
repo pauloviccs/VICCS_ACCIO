@@ -1,6 +1,6 @@
 # Tarefa Ativa — VICCS Accio HL Server
 
-**Estado:** `IDLE / ENTREGA 1.82.2.0.0.8f CONCLUÍDA (LAUNCHER 0.0.7.a ASSINADO · URL PORTAL CORRIGIDA)` — Base **ArcaneMP `1.18.2` (`FW 44.4.0`)**, Launcher **`0.0.7.a`** (`0.0.7`) assinado apontando integralmente para `https://acciorp.vercel.app`, Editor Rico Tiptap lazy no Website + renderização espelhada `<NewsContent>` Website ⇄ Launcher (`shared/news-content/`) e migration `20261217103000_accio_news_rich_body` ativa no Supabase `ACCIO_Rp` (`siwjyavftankitbdagzo`).
+**Estado:** `IDLE / ENTREGA 1.82.2.0.0.8f EM PRODUÇÃO (WEBSITE V2 LIVE · LAUNCHER 0.0.7.a · SUPABASE SINCRONIZADO)` — Base **ArcaneMP `1.18.2` (`FW 44.4.0`)**, Portal Web [`https://acciorp.vercel.app/`](https://acciorp.vercel.app/) live na Vercel com Notícias Ricas v2 + editor Tiptap lazy + abertura sob demanda de `Validação`, Launcher **`0.0.7.a`** (`0.0.7`) assinado publicado no bucket `launcher-updates` e `accio_settings` sincronizado no Supabase `ACCIO_Rp` (`siwjyavftankitbdagzo`).
 
 ## Aplicado no Supabase (`ACCIO_Rp` — `siwjyavftankitbdagzo`)
 
@@ -10,11 +10,11 @@
 - **Storage (`accio-news-media`):** bucket público para leitura (`5 MB`, `image/webp`, `image/png`, `image/jpeg`, sem SVG/GIF); upload/update/delete restritos a `admin`/`super_admin` via `public.is_accio_admin()`.
 - **Fonte Compartilhada & Editor:** [`shared/news-content/`](../../shared/news-content/) espelhado via [`scripts/sync-news-content.mjs`](../../scripts/sync-news-content.mjs) (`--check`) para `website/src/news-content/` e `launcher/src/news-content/`; editor Tiptap v3 (`NewsAdminPanel.tsx` / `NewsRichEditor.tsx`) isolado em chunk `React.lazy` dentro de `website/` (zero Tiptap no bundle público inicial e no Launcher).
 - **Storage (`launcher-updates` & `accio_settings`):** artefatos da **`0.0.7.a`** (`Accio_RP_Launcher_0.0.7_x64-setup.exe`, `.sig` e `latest.json` de `.agent/vps/updates/1.82.2.0.0.8f/launcher/`) publicados ao vivo via HTTPS HTTP 200 (`0.0.5` e `0.0.6` preservados) e `public.accio_settings.launcher_manifest` sincronizado via Supabase MCP para `0.0.7.a` (`ArcaneMP 1.18.2`, `41` resources, URL HTTPS direta).
-- **Portal Web (`https://acciorp.vercel.app/`) & GitHub:** corrigida URL `PORTAL_URL` no Launcher, `VITE_PORTAL_URL` em `launcher/.env.example`, `${PORTAL_URL}/#news-section` em `NewsCrystalsModal.tsx`, `og:url` em `website/index.html` e placeholder em `NewsAdminPanel.tsx`; subtree `website/` (`pauloviccs/accio_rp_website` `main` em `1d0be69`) e monorepo (`origin/main`) atualizados via fast-forward sem `--force`.
-- **Validação Local & Ao Vivo (`2026-12-17`):** **`10/10` testes Notícias/Editor** (`node --test`), **`sync --check` OK**, **`10/10` testes Rust** (`cargo test`), builds `website` e `launcher` `v0.0.7.a` verdes e URLs públicas do bucket `launcher-updates` confirmadas com HTTP 200.
+- **Portal Web (`https://acciorp.vercel.app/`) & GitHub:** deploy live na Vercel confirmado (`HTTP 200`, `2026-12-18 10:44:51 GMT`) com Notícias v2, `NewsAdminPanel` lazy, `newsEditorSchema.test.ts` compatível com build isolado (`7d68cb6`) e abertura do modal de Validação apenas sob interação do usuário (`422d9f2`); subtree `website/main` (`422d9f2`) e monorepo `origin/main` (`0f9789a`) sincronizados via fast-forward sem `--force`.
+- **Validação Local & Ao Vivo (`2026-12-17` → `2026-12-18`):** **`10/10` testes Notícias/Editor** (`node --test`), **`sync --check` OK**, **`10/10` testes Rust** (`cargo test`), builds isolado + monorepo de `website` (`481.64 kB` lazy) e `launcher` `v0.0.7.a` verdes, e QA ao vivo no navegador confirmando zero pop-up automático de Validação em `/` e `/#news-section`.
 
 ## Pendências Operacionais Restantes (Paulo)
 
-1. **Deploy do Website na Vercel (`https://acciorp.vercel.app/`):** abrir `vercel.com` → **Deployments** e confirmar/acionar o deploy da branch `main` (`pauloviccs/accio_rp_website` em `1d0be69`).
-2. **VPS & CDN `:27080`:** espelhar `.exe` + `manifest.json` em `launcher/dist-assets/launcher/` (se usada) e extrair `server.zip` apenas se a VPS ainda estiver anterior à `1.82.2.0.0.8d` (`server/` inalterado).
-3. **Cristais (Comercial) & Backup Chave Tauri:** definir pacotes/preços BRL e gateway em `website/src/lib/crystalsCatalog.ts`; manter backup offline seguro de `%USERPROFILE%\.tauri\accio-rp-launcher.key`.
+1. **VPS & CDN `:27080`:** espelhar `.exe` + `manifest.json` da `0.0.7.a` em `launcher/dist-assets/launcher/` (se usada a CDN HTTP `:27080`) e confirmar extração do pacote `server.zip` apenas se a VPS ainda estiver anterior à `1.82.2.0.0.8d` (`server/` inalterado).
+2. **Cristais (Comercial) & Backup Chave Tauri:** definir pacotes/preços BRL e gateway em `website/src/lib/crystalsCatalog.ts`; manter backup offline seguro de `%USERPROFILE%\.tauri\accio-rp-launcher.key`.
+3. **Próxima Fase (Phase 5 — não iniciada):** sistemas futuros em `.agent/implementation-plans/sistemas-futuros/` somente após validação desta entrega.

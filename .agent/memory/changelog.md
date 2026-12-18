@@ -1,5 +1,19 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.46] — 2026-12-18
+
+### Build Standalone na Vercel (`7d68cb6`), Remoção do Pop-Up Automático de Validação (`422d9f2`) & Portal Live
+- **Build Standalone Vercel (`e8ec4c5` / subtree `7d68cb6`):**
+  - Reproduzida a falha `exit code 2` da Vercel (`TS2307` em `../../shared/news-content/*.ts` por ausência da pasta `shared/` fora do root `website/`).
+  - Atualizados os `3` imports de [`website/tests/newsEditorSchema.test.ts`](../../website/tests/newsEditorSchema.test.ts#L4-L6) para a cópia sincronizada interna (`../src/news-content/{allowlist,legacy,validator}.ts`), mantendo `npm run build` isolado e monorepo verdes (`tsc -b`, `vite build`, `10/10` testes unitários e `sync --check`).
+- **Correção UX no Carregamento do Portal (`0f9789a` / subtree `422d9f2`):**
+  - Removido o parâmetro `autoOpen = true` e a chamada automática `setIsValidationOpen(true)` dentro de `loadUserApplication` em [`website/src/App.tsx`](../../website/src/App.tsx#L207-L221) durante `getSession()` e `onAuthStateChange()`.
+  - O modal **Validação de Pré-Registro** agora abre apenas por interação explícita (botões **Validação** na Navbar, **Minhas Fichas & Código** na Hero ou **Dossiê** pós-envio), validado ao vivo em `http://localhost:3000/` (`/` e `/#news-section`) com sessão Discord logada.
+- **Produção Ao Vivo (`https://acciorp.vercel.app/`):**
+  - Confirmado deploy automático ativo na Vercel (`HTTP/1.1 200 OK`, `Last-Modified: 2026-12-18 10:44:51 GMT`) servindo `assets/index-B1gsTPse.js` (`1.677.116` bytes) e `assets/index-4Qe5wm_g.css` (`107.982` bytes) com `.accio-news-content`, `body_doc` e chunk lazy `NewsAdminPanel`.
+
+---
+
 ## [0.4.45 / Pacote 1.82.2.0.0.8f · Launcher 0.0.7.a] — 2026-12-17
 
 ### Correção da URL Oficial do Portal (`https://acciorp.vercel.app`) & Launcher `0.0.7.a`

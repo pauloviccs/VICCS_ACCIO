@@ -25,7 +25,7 @@ c:/Games/VICCS_Accio_HL_Server
 ├── scripts/                     # sync-news-content.mjs, manifest-server.mjs, ManifestTray.ps1, migration_accio_rp.sql
 ├── server/
 │   ├── .agent/                  # Logs 0..52 (incl. WIN-TVJFV24LUKT.txt), scripting GDD/coordenadas, SQLs consolidados e referências visuais
-│   ├── data/                    # 61 arquivos JSON de configuração (hmp-* e viccs-*, incluindo viccs-worldmaps, viccs-inventory e viccs-ui)
+│   ├── data/                    # 61 arquivos JSON de configuração (33 viccs-* + 28 hmp-*, incluindo viccs-worldmaps, viccs-inventory e viccs-ui)
 │   ├── resources/               # 41 resources ativos (30 hmp-* + 11 viccs-*) e 11 suítes *.test.js (218/218 testes)
 │   ├── ArcaneMPServer.exe       # Executável do servidor ArcaneMP (vinculado a libnode.dll)
 │   ├── runtime-tuning.ps1       # Auto-tuning de V8 Heap (NODE_OPTIONS), UV_THREADPOOL_SIZE, prioridade High, log rotation e MariaDB my.ini
@@ -35,7 +35,7 @@ c:/Games/VICCS_Accio_HL_Server
 │   ├── Start_Server_VPS_Turbo.bat # Atalho direto Modo Performance VPS (-AutoRestart)
 │   └── server.json              # Configuração local do servidor (porta 27016, masterlist 128 slots)
 ├── shared/
-│   └── news-content/            # Fonte única espelhada Website ⇄ Launcher: types, allowlist fechada, validator, legacy v1→v2, <NewsContent> e news-content.css
+│   └── news-content/            # Fonte única (8 arquivos; 7 espelhados Website ⇄ Launcher, exceto news-content.test.ts): types, allowlist fechada, validator, legacy v1→v2, <NewsContent> e news-content.css
 ├── supabase/
 │   ├── migrations/              # 0000_baseline.sql + 20261217103000_accio_news_rich_body.sql (aplicada ao vivo em ACCIO_Rp)
 │   └── tests/                   # accio_news_rich_body.test.sql (testes transacionais RLS/allowlist/bucket)
@@ -60,11 +60,11 @@ c:/Games/VICCS_Accio_HL_Server
 
 ## Work in Progress / Known Gaps
 
-- **Deploy & Publicação da Entrega `1.82.2.0.0.8f` / `Launcher 0.0.7.a` / Website Live (`2026-12-18`):** Pacote cumulativo compilado e validado ([`.agent/vps/updates/1.82.2.0.0.8f/`](../vps/updates/1.82.2.0.0.8f/INSTRUCOES_DEPLOY_VPS_1_82_2_0_0_8f.md)): `server.zip` (`711` arquivos, `61.163.556` bytes, SHA-256 `919066a734b47834cf2cb08f8e09cb71588a3271d094483d532a9fe2d1c63616`, `BAD_SLASH=0`, `LEAKED=0`, `MISMATCH=0`) e instalador assinado `Accio_RP_Launcher_0.0.7_x64-setup.exe` (`8.688.943` bytes, `.sig` `448` bytes, `latest.json` `1.039` bytes). Migration Supabase `20261217103000_accio_news_rich_body`, bucket `accio-news-media`, artefatos **`0.0.7.a`** no bucket `launcher-updates` (`HTTP 200`, `0.0.5`/`0.0.6` preservados), `public.accio_settings.launcher_manifest` (`0.0.7.a` / `1.18.2` / `41` resources) e portal Web [`https://acciorp.vercel.app/`](https://acciorp.vercel.app/) (`HTTP 200`, `Last-Modified: 2026-12-18 10:44:51 GMT`, subtree `422d9f2` sem abertura automática do modal de Validação e com Notícias v2 + `NewsAdminPanel` lazy) ativos e validados ao vivo. Pendente apenas espelhar `.exe` + `manifest.json` na CDN `:27080` (se usada) e extrair `server.zip` na VPS caso ainda anterior à `1.82.2.0.0.8d`.
+- **Deploy & Publicação da Entrega `1.82.2.0.0.8f` / `Launcher 0.0.7.a` / Website Live (`2026-12-19`):** Pacote cumulativo compilado e validado ([`.agent/vps/updates/1.82.2.0.0.8f/`](../vps/updates/1.82.2.0.0.8f/INSTRUCOES_DEPLOY_VPS_1_82_2_0_0_8f.md)): `server.zip` (`711` arquivos, `61.163.556` bytes, SHA-256 `919066a734b47834cf2cb08f8e09cb71588a3271d094483d532a9fe2d1c63616`, `BAD_SLASH=0`, `LEAKED=0`, `MISMATCH=0`) e instalador assinado `Accio_RP_Launcher_0.0.7_x64-setup.exe` (`8.688.943` bytes, `.sig` `448` bytes, `latest.json` `1.039` bytes). Migration Supabase `20261217103000_accio_news_rich_body`, bucket `accio-news-media`, artefatos **`0.0.7.a`** no bucket `launcher-updates` (`HTTP 200`, `0.0.5`/`0.0.6` preservados), `public.accio_settings.launcher_manifest` (`0.0.7.a` / `1.18.2` / `41` resources) e portal Web [`https://acciorp.vercel.app/`](https://acciorp.vercel.app/) (Notícias v2 + `NewsAdminPanel` lazy + abertura sob demanda de `Validação` + `AccioIcon` 18 variantes + `Navbar` reorganizada + `MusicPlayerWidget` `360px`). Pendente apenas espelhar `.exe` + `manifest.json` na CDN `:27080` (se usada) e extrair `server.zip` na VPS caso ainda anterior à `1.82.2.0.0.8d`.
 - **Pacotes/Gateway de Cristais & Segurança Website:** Pacotes, preços BRL e provedor de pagamento permanecem isolados como pendentes em `website/src/lib/crystalsCatalog.ts`; webhook Discord em `constants.ts` planejado para Edge Function.
 - **Sistemas de Gameplay Fases 4–6 / Phase 5 Pendentes:** referências futuras em `.agent/implementation-plans/sistemas-futuros/` (não iniciados) + `viccs-combat`, `viccs-classes`, `viccs-houses`, `viccs-world`, `viccs-npc`, `viccs-beasts`, `viccs-housing`, `viccs-crafting`, `viccs-social`.
 - **Pipeline de Assets HL (`assets-hl/` + `viccs-ui`):** `225` arquivos de UI em `server/resources/viccs-ui/ui/assets/` (`129` em `hl/`) documentados junto aos `5` guias/checklists operacionais de extração via FModel em `.agent/implementation-plans/assets-hl/` (prontos para uso nas próximas fases).
-- **Testes Automatizados Locais Validados (`2026-12-17` → `2026-12-18`):** **`10/10` testes Notícias/Editor** (`website/tests/newsEditorSchema.test.ts` + `shared/news-content/news-content.test.ts`), **`sync-news-content.mjs --check` OK**, **`10/10` testes Rust** (`cargo test`), builds isolado + monorepo `website` (`tsc -b --force` + `vite build`, `NewsAdminPanel` lazy `481.64 kB`, zero Tiptap no chunk inicial) e `launcher` `v0.0.7.a` verdes, além de QA ao vivo em `localhost:3000` (`0f9789a`) e **`11/11` suítes `*.test.js` do servidor**.
+- **Testes Automatizados Locais Validados (`2026-12-19`):** re-executados ao vivo **`218/218` testes do servidor** (`11/11` suítes `*.test.js`, `0` falhas), **`10/10` testes Notícias/Editor** (`website/tests/newsEditorSchema.test.ts` + `shared/news-content/news-content.test.ts`) e **`sync-news-content.mjs --check` OK** (`7` arquivos espelhados); mantidos da última build registrada (`2026-12-17`) os **`10/10` testes Rust** (`cargo test`), builds isolado + monorepo `website` (`tsc -b --force` + `vite build`, `NewsAdminPanel` lazy `481.64 kB`, zero Tiptap no chunk inicial), `launcher` `v0.0.7.a` e QA ao vivo em `localhost:3000` (`0f9789a`).
 
 ## Next Steps
 

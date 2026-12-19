@@ -10,10 +10,10 @@ Ecossistema completo de Roleplay MMO-RPG para **Hogwarts Legacy**, construído s
 
 | Diretório | Função | Destaques |
 | --- | --- | --- |
-| [`server/`](server/) | Servidor Arcane MP + HMP Foundations | `41` resources (`30` `hmp-*` + `11` autorais `viccs-*`), `61` JSONs em `server/data/` (incl. `viccs-worldmaps.json`), tuning VPS ([`runtime-tuning.ps1`](server/runtime-tuning.ps1), `Start_Server_VPS_Turbo.bat`, `Accio_Server_Manager.bat`) |
+| [`server/`](server/) | Servidor Arcane MP + HMP Foundations | `41` resources (`30` `hmp-*` + `11` autorais `viccs-*`), `61` JSONs em `server/data/` (`33` `viccs-*` + `28` `hmp-*`, incl. `viccs-worldmaps.json`), tuning VPS ([`runtime-tuning.ps1`](server/runtime-tuning.ps1), `Start_Server_VPS_Turbo.bat`, `Accio_Server_Manager.bat`) |
 | [`client/`](client/) | Runtime do Cliente Arcane MP (`1.18.2`) | `ArcaneMPLauncher.exe`, `ArcaneMPClient.dll` (`FW 44.4.0`) e `files/paks/` |
 | [`launcher/`](launcher/) | **Accio RP Launcher (`v0.0.7.a`)** | Tauri v2 + `tauri-plugin-updater` assinado (`latest.json`), Nova IDV ACCIO, Central de Notícias espelhada (`<NewsContent>` puro, portal `https://acciorp.vercel.app`) + Cristais, mod-sync (`#1520949`), Discord OAuth2 e [`launcher/manifest.json`](launcher/manifest.json) (`1.18.2`, `41` resources) |
-| [`shared/news-content/`](shared/news-content/) | Fonte Única Notícias (`v2`) | Allowlist fechada, validador TS, conversor legado `v1 → v2`, renderer puro `<NewsContent>` e CSS espelhado via [`scripts/sync-news-content.mjs`](scripts/sync-news-content.mjs) (`--check`) |
+| [`shared/news-content/`](shared/news-content/) | Fonte Única Notícias (`v2`) | `8` arquivos (`7` espelhados via [`scripts/sync-news-content.mjs`](scripts/sync-news-content.mjs) `--check`, exceto `news-content.test.ts`): allowlist fechada, validador TS, conversor legado `v1 → v2`, renderer puro `<NewsContent>` e CSS |
 | [`supabase/`](supabase/) | Migrations & Testes SQL | Baseline [`0000_baseline.sql`](supabase/migrations/0000_baseline.sql), migration [`20261217103000_accio_news_rich_body.sql`](supabase/migrations/20261217103000_accio_news_rich_body.sql) (RPC v2 + `accio-news-media` aplicadas) e suíte transacional [`accio_news_rich_body.test.sql`](supabase/tests/accio_news_rich_body.test.sql) |
 | [`website/`](website/) | Plataforma Web **ACCIO RP** | Nova Identidade Visual ACCIO, seção `O Profeta Diário` (`<NewsContent>` em portal), Editor Rico Tiptap lazy (`admin`/`super_admin`), Cofre de Cristais global, whitelist com pré-cadastro, Estandartes 3D (Three.js), PDF oficial e Staff RBAC |
 | [`scripts/`](scripts/) | Utilitários VPS, Sync & SQL | [`sync-news-content.mjs`](scripts/sync-news-content.mjs), [`manifest-server.mjs`](scripts/manifest-server.mjs), [`ManifestTray.ps1`](scripts/ManifestTray.ps1) e [`migration_accio_rp.sql`](scripts/migration_accio_rp.sql) |
@@ -44,7 +44,7 @@ Ecossistema completo de Roleplay MMO-RPG para **Hogwarts Legacy**, construído s
   node scripts/sync-news-content.mjs --check
   ```
 
-  *(Última execução validada: **`10/10` testes Notícias/Editor** (`node --test`), **`sync --check` OK**, **`10/10` testes Rust** (`cargo test`), builds `website` (`tsc -b` + `vite build`, zero Tiptap no chunk inicial) e `launcher` `v0.0.7.a` assinado verdes, além de `218/218` testes do servidor de jogo.)*
+  *(Re-validado em `2026-12-19`: **`218/218` testes do servidor** em `11` suítes `*.test.js`, **`10/10` testes Notícias/Editor** via `node --test` e **`sync --check` OK** com `7` arquivos espelhados; mantidos da entrega `2026-12-17`/`2026-12-18` os **`10/10` testes Rust** em `cargo test` e os builds `website` + `launcher` `v0.0.7.a` assinado.)*
 - **Iniciador & Otimização VPS (`WIN-TVJFV24LUKT` / `4424 MB` RAM / `3 vCPUs`):**
   - Para abrir o painel completo (MariaDB, backups, Super Admin e opção **`[T]` Otimizar MariaDB/VPS**): execute `server/Accio_Server_Manager.bat`.
   - Para rodar em produção contínua na VPS (com tuning automático de V8 Heap `NODE_OPTIONS`, `UV_THREADPOOL_SIZE=6`, prioridade `High`, rotação de log e auto-restart): execute `server/Start_Server_VPS_Turbo.bat` (ou `server/start-server.ps1 -AutoRestart`).

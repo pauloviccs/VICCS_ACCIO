@@ -161,7 +161,7 @@ CREATE TABLE public.accio_settings (
 );
 -- Chaves padrão:
 -- • 'countdown_timer' (target_date, days, hours, minutes, seconds)
--- • 'launcher_manifest' (schemaVersion, launcher v0.0.5.a, servers, clientRuntime ArcaneMP 1.18.2 / FW 44.4.0, curseforgeMods #1520949, 41 resources em launcher/manifest.json)
+-- • 'launcher_manifest' (schemaVersion, launcher v0.0.7.a, servers, clientRuntime ArcaneMP 1.18.2 / FW 44.4.0, curseforgeMods #1520949, 41 resources em launcher/manifest.json)
 
 -- 3. Controle de Acesso Baseado em Cargos (RBAC)
 CREATE TABLE public.user_roles (
@@ -261,7 +261,7 @@ CREATE TABLE public.crystal_ledger (
 #### Storage Buckets (Supabase Storage)
 
 - **`character_sheets`** (Público, limite de 10 MB, `application/pdf`): Fichas de matrícula em PDF.
-- **`launcher-updates`** (Público, leitura `Public read launcher_updates`): Artefatos assinados do Tauri 2 Updater (`latest.json`, `Accio_RP_Launcher_0.0.6_x64-setup.exe`, `.sig`).
+- **`launcher-updates`** (Público, leitura `Public read launcher_updates`): Artefatos assinados do Tauri 2 Updater (`latest.json`, `Accio_RP_Launcher_0.0.7_x64-setup.exe`, `.sig`; versões `0.0.5` e `0.0.6` preservadas).
 - **`accio-news-media`** (Público para leitura, limite de 5 MB, `image/webp`, `image/png`, `image/jpeg`): Mídia das notícias diagramadas; upload/update/delete restritos a `admin`/`super_admin` via `public.is_accio_admin()`.
 
 #### Segurança (RLS) & Publicações Realtime

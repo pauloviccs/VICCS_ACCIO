@@ -87,12 +87,12 @@
 - [x] Substituir popups `<select>` brancos do CEF OSR pelo componente escuro `ViccsOrnaments.enhanceSelects()` em todas as interfaces (`viccs-ui`, `viccs-zones`, `viccs-admin`)
 - [x] Implementar **Voo Noclip 3D** no `/poly`, **Preview 3D** crash-safe com near-plane clipping e **Visualizador In-Game de Nodes Procedurais**
 - [x] Corrigir Blueprints oficiais de recursos (`BP_Moonstone_*`, `BP_Horklump`, etc.), IDs `<= 64` chars, aterramento real no terreno com filtro anti-copa e centralização do banner + barra de voo
-- [ ] Extrair `.agent/vps/updates/1.64.1.0.0.6n/server.zip` na VPS e validar em jogo (`/poly`, Noclip, Nodes no terreno, banner e dropdowns)
+- [x] *(Superseded por `1.82.2.0.0.8f`)* Extrair `.agent/vps/updates/1.64.1.0.0.6n/server.zip` na VPS e validar em jogo (`/poly`, Noclip, Nodes no terreno, banner e dropdowns)
 - [x] Atualizar manifestos, seed SQL, pacote `arcanemp-client-1.16.2.zip`, `hmp-loot.json` e montar pacote de deploy VPS em `.agent/vps/updates/1.62.1/` para o ArcaneMP `1.16.2` (`FW 44.2.0`)
 - [x] Criar scripts auxiliares de bandeja Windows para o servidor de manifesto (`scripts/ManifestTray.ps1` + `scripts/IniciarTray.vbs`) e sincronizar documentação/memória completa do projeto
-- [ ] Subir na VPS os binários/manifesto de `.agent/vps/updates/1.62.1/` (`launcher/` + `ArcaneMP 1.16.2`), `Accio.RP.Launcher_0.0.4_x64-setup.exe`, atualizar `accio_settings.launcher_manifest` no Supabase (com `39` resources) e rodar `viccs_accio_hogwartsmp_character_delete_sync_20261201.sql` se o banco da VPS vier do dump `0.4.0`
+- [x] *(Superseded por `1.82.2.0.0.8f` / `0.0.7.a` e `launcher-updates`)* Subir na VPS os binários/manifesto de `.agent/vps/updates/1.62.1/` (`launcher/` + `ArcaneMP 1.16.2`), `Accio.RP.Launcher_0.0.4_x64-setup.exe`, atualizar `accio_settings.launcher_manifest` no Supabase (com `39` resources) e rodar `viccs_accio_hogwartsmp_character_delete_sync_20261201.sql` se o banco da VPS vier do dump `0.4.0`
 - [x] **Corrigir avisos de dependências/manifestos (`hmp-pvp` em `viccs-admin/package.json`, `hmp-interact` em `viccs-ui/package.json`, `locations` em `viccs-core/package.json`) e ajustar `hmp-loot.json`** (`5o`); pendente apenas conferência de `package-secret` em `server.json` e job `pippins` se necessário na VPS
-- [ ] Subir alterações locais (`1.62.1.0.0.5n` → `1.64.1.0.0.6h`, `.agent/tutorials/` e documentação sincronizada) com commit + push da branch `main` para `origin` (`VICCS_ACCIO.git`)
+- [x] *(Concluído — `origin/main` sincronizado até `22ab45d`)* Subir alterações locais (`1.62.1.0.0.5n` → `1.64.1.0.0.6h`, `.agent/tutorials/` e documentação sincronizada) com commit + push da branch `main` para `origin` (`VICCS_ACCIO.git`)
 
 ## Fase 3 — Sistemas Iniciais de Gameplay (Entregues `viccs-economy`, `viccs-needs`, `viccs-quests`, `viccs-spells`) 🔄
 

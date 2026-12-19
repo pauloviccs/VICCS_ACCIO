@@ -1,11 +1,11 @@
-# ArcaneMP 1.17.4 (FW 44.3.0) & HMP Foundations v0.12.0 — Mapa de Scripting
+# ArcaneMP 1.18.2 (FW 44.4.0) & HMP Foundations v0.12.0 — Mapa de Scripting
 
-> Referência técnica baseada na documentação oficial do **ArcaneMP** (`https://docs.arcane.mp`), nos 30 resources base instalados em `server/resources/hmp-*` (`v0.12.0`) e nos logs reais de runtime `ArcaneMP 1.17.4 (FW 44.3.0)`.
+> Referência técnica baseada na documentação oficial do **ArcaneMP** (`https://docs.arcane.mp`), nos 30 resources base instalados em `server/resources/hmp-*` (`v0.12.0`) e nos logs reais de runtime `ArcaneMP 1.18.2 (FW 44.4.0)`.
 > **Princípio VICCS:** Os scripts base `hmp-*` são o ponto de partida e aprendizado; os resources `viccs-*` devem **consumir, estender e expandir** essas APIs sem duplicar tabelas ou competir com o estado nativo.
 
 ---
 
-## 1. Primitivas Reais do Runtime ArcaneMP (`1.17.4` / Framework `44.3.0`)
+## 1. Primitivas Reais do Runtime ArcaneMP (`1.18.2` / Framework `44.4.0`)
 
 ### Manifesto (`package.json`)
 

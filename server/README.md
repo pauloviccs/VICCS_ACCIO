@@ -4,7 +4,7 @@ Estrutura base preparada para **ArcaneMP `1.18.2` (`Framework 44.4.0`)** + **HMP
 
 ## O que está configurado neste servidor
 
-- **Runtime Windows ArcaneMP `1.18.2` (`FW 44.4.0`):** (`ArcaneMPServer.exe`, `crashpad_handler.exe`, `libnode.dll`) instalado em `server/`, e launcher base do jogador em `../client/ArcaneMPLauncher.exe` (além do **Accio RP Launcher `v0.0.5.a`** em `../launcher/`).
+- **Runtime Windows ArcaneMP `1.18.2` (`FW 44.4.0`):** (`ArcaneMPServer.exe`, `crashpad_handler.exe`, `libnode.dll`) instalado em `server/`, e launcher base do jogador em `../client/ArcaneMPLauncher.exe` (além do **Accio RP Launcher `v0.0.7.a`** em `../launcher/`).
 - **`server.json` (e `server.example.json`):** Porta `27016` (UDP + TCP), `maxplayers: 128`, masterlist token configurado, `"mods": ["1520949"]` (**Diagon Alley London & Knockturn Alley**) e `mod.autoRespawn: true`.
 - **HMP Foundations `v0.12.0` + `11` Resources Autorais VICCS:** `41` resources ativos (`30` `hmp-*` + `11` módulos `viccs-core`, `viccs-ui` com Nova IDV ACCIO e token `--space-*`, `viccs-economy` com bridge server-authoritative `crystals.js`, `viccs-needs`, `viccs-spells`, `viccs-characters`, `viccs-sorting`, `viccs-quests`, `viccs-admin`, `viccs-zones` e `viccs-builder`), com **`61` arquivos JSON** em `server/data/` (incluindo `viccs-worldmaps.json`), Atlas Cartográfico 2D 4K + Radar/Bússola calibrados 1:1 (`det > 0`) com blips de NPCs, atalho `F5` de varinha, Inventário Grid Tarkov/DayZ, Build Mode 3D, NPC Studio, PolyZone Studio e painel `F4`.
 - **Iniciadores Otimizados para VPS & Memória (`runtime-tuning.ps1`):**

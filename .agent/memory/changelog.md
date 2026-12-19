@@ -1,5 +1,32 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.48] — 2026-12-19
+
+### Sistema `AccioIcon` (18 Variantes SVG Animadas), Navbar Reorganizada & Ajuste `MusicPlayerWidget` em `360px`
+- **Sistema `AccioIcon` ([`AccioIcon.tsx`](../../website/src/components/AccioIcon.tsx) + [`AccioIcon.README.md`](../../website/src/components/AccioIcon.README.md)):**
+  - `18` variantes inline (`24×24`, `stroke 1.5`, `currentColor`, `aria-hidden="true"`): `inicio`, `estandartes`, `noticias`, `sistemas`, `carta`, `validacao`, `painel-adm`, `bilhete`, `cristais`, `casa`, `perfil`, `discord`, `entrar`, `sair`, `som`, `mudo`, `menu`, `ficha`.
+  - Microanimações temáticas próprias em CSS (`180–320ms`, `--ease-arcane`, somente `transform`/`opacity`/`stroke-dashoffset`, sem loop em repouso) com suporte completo a `@media (prefers-reduced-motion: reduce)`.
+- **Navbar Reorganizada & Consistência Visual ([`Navbar.tsx`](../../website/src/components/Navbar.tsx), [`index.css`](../../website/src/index.css), [`Hero.tsx`](../../website/src/components/Hero.tsx), [`Features.tsx`](../../website/src/components/Features.tsx), [`Footer.tsx`](../../website/src/components/Footer.tsx)):**
+  - Logo horizontal com `shrink-0` (e `AccioEmblem` circular `< 420px` evitando overflow em `360px`), remoção da duplicação de `Validação`, `Painel ADM` sem quebra de linha (`ADM` em `xl`, `Painel ADM` em `2xl`), separador vertical entre navegação e ações da conta, estado ativo dinâmico por scroll (`IntersectionObserver` + `aria-current="page"` + `.nav-chapter::after` centralizado via `left/right: 16%`), modo só-ícone com tooltips obsidian/ouro em `lg` (`1024px`) e menu hambúrguer animado (`menu` → `X`) em `< lg`.
+- **Correção Mobile `MusicPlayerWidget` ([`MusicPlayerWidget.tsx`](../../website/src/components/MusicPlayerWidget.tsx) + [`Hero.tsx`](../../website/src/components/Hero.tsx)):**
+  - Botão direto de **Play/Pause** em `< sm` (`min-h: 2.25rem`, safe-area preservada) e ajuste `mt-24 sm:mt-7` no card `Livro da Admissão · 1º Lote` para eliminar sobreposição no topo de `360x740`.
+- **Validação (`2026-12-19`):** `tsc -b && vite build` verde, **`10/10` testes Notícias/Editor**, **`sync-news-content.mjs --check` OK** e QA visual ao vivo aprovado em `360x740` (topo + scroll), `768x1024`, `1024x768` e `1360x768`.
+
+---
+
+## [0.4.47] — 2026-12-19
+
+### Auditoria Completa Cortex (`.agent/`), Correção de Versões Defasadas & Re-Validação de Testes
+- **Alinhamento de Versões e Fatos em Documentação:**
+  - Atualizados [`.agent/context/database_schema.md`](../context/database_schema.md) (`launcher_manifest` e bucket `launcher-updates` de `0.0.5.a`/`0.0.6` para **`0.0.7.a`**, preservando `0.0.5`/`0.0.6`), [`.agent/context/arcanemp-scripting-foundations.md`](../context/arcanemp-scripting-foundations.md) (cabeçalho e seção 1 de `1.17.4 / FW 44.3.0` para **`1.18.2 / FW 44.4.0`**), [`server/README.md`](../../server/README.md) (`Launcher v0.0.7.a`), [`website/README.md`](../../website/README.md) (URL Vercel live, sem pop-up automático de `Validação`, testes standalone em `src/news-content/*.ts`) e [`todos.md`](todos.md) (itens legados de `1.62.1`/`1.64.1.0.0.6n`/push marcados como superseded).
+  - Detalhadas contagens reais verificadas no filesystem: `41` resources (`30` `hmp-*` + `11` `viccs-*`), `61` arquivos JSON em `server/data/` (`33` `viccs-*` + `28` `hmp-*`), `27` skills, `61` pacotes em `.agent/vps/updates/` (último: `1.82.2.0.0.8f`), `53` grupos de logs (`0..52`), `17` specs em `sistemas-futuros/`, `5` guias em `assets-hl/`, `2` migrations em `supabase/migrations/`, `8` arquivos em `shared/news-content/` (`7` espelhados via `sync-news-content.mjs`) e `225` assets em `viccs-ui/ui/assets/` (`129` em `hl/`).
+- **Verificação Automatizada Re-executada (`2026-12-19`):**
+  - `node --test` nas `11` suítes `server/resources/**/*.test.js`: **`218/218` aprovados** (`0` falhas).
+  - `node --experimental-strip-types --test shared/news-content/news-content.test.ts website/tests/newsEditorSchema.test.ts`: **`10/10` aprovados** (`0` falhas).
+  - `node scripts/sync-news-content.mjs --check`: **OK** (`7` arquivos espelhados).
+
+---
+
 ## [0.4.46] — 2026-12-18
 
 ### Build Standalone na Vercel (`7d68cb6`), Remoção do Pop-Up Automático de Validação (`422d9f2`) & Portal Live

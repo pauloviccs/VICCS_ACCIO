@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Sparkles, ArrowRight, ShieldCheck, Ticket, AlertTriangle, Compass } from 'lucide-react';
+import { ArrowRight, AlertTriangle } from 'lucide-react';
 import { TOTAL_PIONEER_SLOTS, TARGET_PHASE_END_DATE } from '../lib/constants';
 import { ArcaneFrame } from './ArcaneOrnaments';
+import { AccioIcon } from './AccioIcon';
 
 interface HeroProps {
   onOpenForm: () => void;
@@ -184,9 +185,9 @@ export const Hero: React.FC<HeroProps> = ({
             <button
               type="button"
               onClick={onOpenLetter}
-              className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 max-w-full px-3.5 sm:px-4 py-1.5 bg-[#141010]/90 hover:bg-[#1D1515] border border-[var(--house-border)] text-xs text-[#ece7da] mb-5 shadow-lg transition cursor-pointer backdrop-blur-md"
+              className="accio-icon-trigger inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 max-w-full px-3.5 sm:px-4 py-1.5 bg-[#141010]/90 hover:bg-[#1D1515] border border-[var(--house-border)] text-xs text-[#ece7da] mb-5 shadow-lg transition cursor-pointer backdrop-blur-md"
             >
-              <Sparkles className="w-3.5 h-3.5 text-[var(--house-accent)] shrink-0" />
+              <AccioIcon name="carta" size={15} className="text-[var(--house-accent)] shrink-0" />
               <span className="eyebrow text-[9.5px] sm:text-[10px]">Carta Oficial de Convocação</span>
               <span className="text-[#96877a] max-[400px]:hidden" aria-hidden="true">·</span>
               <span className="text-[#c2b6aa] whitespace-nowrap">Abrir Carta</span>
@@ -219,27 +220,27 @@ export const Hero: React.FC<HeroProps> = ({
             <div className="mt-8 flex flex-wrap justify-center gap-3 max-sm:flex-col">
               {hasApplication ? (
                 <>
-                  <button type="button" onClick={onOpenValidation} className="btn-primary">
-                    <ShieldCheck />
+                  <button type="button" onClick={onOpenValidation} className="btn-primary accio-icon-trigger">
+                    <AccioIcon name="validacao" size={18} />
                     <span>Minhas Fichas &amp; Código</span>
                   </button>
-                  <button type="button" onClick={onViewTicket} className="btn-secondary">
-                    <Ticket />
+                  <button type="button" onClick={onViewTicket} className="btn-secondary accio-icon-trigger">
+                    <AccioIcon name="bilhete" size={18} />
                     <span>Bilhete &amp; Código</span>
                   </button>
-                  <button type="button" onClick={onOpenForm} className="btn-secondary">
-                    <Sparkles />
+                  <button type="button" onClick={onOpenForm} className="btn-secondary accio-icon-trigger">
+                    <AccioIcon name="ficha" size={18} />
                     <span>Novo Personagem</span>
                   </button>
                 </>
               ) : (
                 <>
-                  <button type="button" onClick={onOpenForm} className="btn-primary">
-                    <Sparkles />
+                  <button type="button" onClick={onOpenForm} className="btn-primary accio-icon-trigger">
+                    <AccioIcon name="ficha" size={18} />
                     <span>Garantir Vaga de Pioneiro</span>
                   </button>
-                  <button type="button" onClick={scrollToBanners} className="btn-secondary">
-                    <Compass />
+                  <button type="button" onClick={scrollToBanners} className="btn-secondary accio-icon-trigger">
+                    <AccioIcon name="casa" size={18} />
                     <span>Explorar as Casas</span>
                   </button>
                 </>
@@ -247,7 +248,7 @@ export const Hero: React.FC<HeroProps> = ({
             </div>
 
             {/* Barra de Progresso Emoldurada do Livro da Admissão */}
-            <div className="mt-7 mx-auto max-w-lg text-left">
+            <div className="mt-24 sm:mt-7 mx-auto max-w-lg text-left">
               <ArcaneFrame className="px-7 py-6 sm:px-8 sm:py-7 bg-[#141010]/90 backdrop-blur-md">
                 <div className="flex justify-between items-center gap-4 text-xs font-semibold mb-3">
                   <span className="eyebrow text-[10px]">Livro da Admissão · 1º Lote</span>

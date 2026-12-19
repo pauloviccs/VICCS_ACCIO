@@ -2,7 +2,8 @@
 
 ![ACCIO Roleplay Banner](public/assets/logohigh_4x.jpg)
 
-> **Portal oficial de convocação, criação de personagem e admissão ministerial do servidor ACCIO Roleplay (Hogwarts Legacy / [Arcane MP](https://arcane.mp/)).**
+> **Portal oficial de convocação, criação de personagem e admissão ministerial do servidor ACCIO Roleplay (Hogwarts Legacy / [Arcane MP](https://arcane.mp/)).**  
+> **Produção (Vercel):** [`https://acciorp.vercel.app/`](https://acciorp.vercel.app/) — modal **Validação** abre apenas por ação explícita do usuário (sem pop-up automático ao carregar) e testes de editor (`tests/newsEditorSchema.test.ts`) consomem a cópia local `src/news-content/*.ts` para build standalone.
 
 ---
 
@@ -46,6 +47,8 @@ Esta aplicação web em **React 19 + Vite 6 + TypeScript** gerencia o pré-cadas
   - Ocultação automática de personagens deletados (`deleted_at`) no front-end e modais (`App.tsx`, `ValidationModal.tsx`, `AdminPanelModal.tsx`, `supabase.ts`), além da Nova Identidade Visual ACCIO (`#0A0808` Obsidian, `#141010`, `#2B080A` Carmesim, `#D89B35` / `#F5D276` Ouro Real, fontes `Cinzel`, `Plus Jakarta Sans`, `EB Garamond` e `JetBrains Mono`) com responsividade completa iOS/Android e favicons multi-dispositivo.
   - Modal de cronômetro estilo iOS sincronizado via `supabase_realtime` com a chave `countdown_timer` em `accio_settings` (prazo padrão de 61 dias / `2027-01-21T23:59:59.000Z`).
   - Webhooks automáticos no Discord via `discordWebhook.ts` e configuração centralizada em [`src/config/webhooks.json`](src/config/webhooks.json) (Pendente / Reprovado -> Ministério da Magia; Aprovado -> Expresso de Hogwarts) com deduplicação atômica no Supabase (`claim_application_webhook_dispatch`).
+
+- ✨ **Sistema `AccioIcon` & Navbar Reorganizada (`AccioIcon.tsx`, `AccioIcon.README.md`, `Navbar.tsx`):** `18` ícones SVG animados inline (`24×24`, `stroke 1.5`, `currentColor`, `prefers-reduced-motion`), navegação sem duplicação de `Validação`, `Painel ADM` em linha única, estado ativo dinâmico por scroll, tooltips obsidian/ouro em `1024px`, menu hambúrguer animado em mobile e `MusicPlayerWidget` contido em `360px` com play/pause direto.
 
 - 📰 **O Profeta Diário & Carteira Global de Cristais (`NewsSection.tsx`, `CrystalsModal.tsx`, `src/lib/crystalsCatalog.ts`):**
   - Central de Notícias sincronizada em tempo real com `public.accio_news` (categorias unificadas, destaque fixado, leitor modal em `createPortal` com `<NewsContent>` sincronizado de `shared/news-content/`, suporte a `body_doc` v2 + fallback legado `v1` e gestão exclusiva de `admin`/`super_admin`).

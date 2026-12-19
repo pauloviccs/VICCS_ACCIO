@@ -1,7 +1,7 @@
 import React from 'react';
-import { MessagesSquare, Code2, ScrollText } from 'lucide-react';
 import { DISCORD_INVITE_URL } from '../lib/constants';
 import { ArcaneFrame, ArcaneDivider, AccioEmblem } from './ArcaneOrnaments';
+import { AccioIcon } from './AccioIcon';
 
 interface FooterProps {
   onOpenLetter?: () => void;
@@ -43,9 +43,9 @@ export const Footer: React.FC<FooterProps> = ({ onOpenLetter, onOpenForm }) => {
               href={DISCORD_INVITE_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="btn-primary"
+              className="btn-primary accio-icon-trigger"
             >
-              <MessagesSquare />
+              <AccioIcon name="discord" size={18} />
               <span>Entrar no Discord Oficial</span>
             </a>
 
@@ -53,9 +53,9 @@ export const Footer: React.FC<FooterProps> = ({ onOpenLetter, onOpenForm }) => {
               <button
                 type="button"
                 onClick={onOpenLetter}
-                className="btn-secondary"
+                className="btn-secondary accio-icon-trigger"
               >
-                <ScrollText />
+                <AccioIcon name="carta" size={18} />
                 <span>Abrir Carta de Hogwarts</span>
               </button>
             )}
@@ -93,9 +93,9 @@ export const Footer: React.FC<FooterProps> = ({ onOpenLetter, onOpenForm }) => {
                   rel="noopener noreferrer"
                   aria-label="Discord Oficial"
                   title="Entrar no Discord Oficial"
-                  className="grid size-10 rotate-45 place-items-center border border-[#D89B35]/40 text-[#F5D276] transition hover:border-[#F5D276] hover:bg-[#D89B35]/15"
+                  className="accio-icon-trigger grid size-10 rotate-45 place-items-center border border-[#D89B35]/40 text-[#F5D276] transition hover:border-[#F5D276] hover:bg-[#D89B35]/15"
                 >
-                  <MessagesSquare className="size-[18px] -rotate-45" />
+                  <AccioIcon name="discord" size={18} className="-rotate-45" />
                 </a>
 
                 <a
@@ -104,9 +104,9 @@ export const Footer: React.FC<FooterProps> = ({ onOpenLetter, onOpenForm }) => {
                   rel="noopener noreferrer"
                   aria-label="Arcane MP Framework"
                   title="Framework Arcane MP"
-                  className="grid size-10 rotate-45 place-items-center border border-[#D89B35]/40 text-[#F5D276] transition hover:border-[#F5D276] hover:bg-[#D89B35]/15"
+                  className="accio-icon-trigger grid size-10 rotate-45 place-items-center border border-[#D89B35]/40 text-[#F5D276] transition hover:border-[#F5D276] hover:bg-[#D89B35]/15"
                 >
-                  <Code2 className="size-[18px] -rotate-45" />
+                  <AccioIcon name="sistemas" size={18} className="-rotate-45" />
                 </a>
               </div>
             </div>

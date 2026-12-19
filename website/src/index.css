@@ -309,88 +309,535 @@
 }
 
 .nav-chapter {
-  color: #c9ced7;
-  padding: 0.65rem 0.85rem;
-  font-size: 0.875rem;
-  transition: color 0.2s;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.42rem;
+  color: rgba(243, 237, 226, 0.8);
+  padding: 0.5rem 0.68rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  background: transparent;
+  transition: color 0.22s var(--ease-arcane), background-color 0.22s var(--ease-arcane), border-color 0.22s var(--ease-arcane);
   position: relative;
   cursor: pointer;
 }
 
 .nav-chapter::after {
   content: "";
-  background: var(--house-accent-secondary);
+  background: var(--house-accent);
   opacity: 0;
-  width: 5px;
-  height: 5px;
-  transition: opacity 0.2s;
+  height: 1.5px;
+  left: 16%;
+  right: 16%;
+  bottom: 1px;
+  transform: scaleX(0.35);
+  transform-origin: center;
+  transition: opacity 0.22s var(--ease-arcane), transform 0.26s var(--ease-arcane);
   position: absolute;
-  bottom: 2px;
-  left: 50%;
-  translate: -50%;
-  rotate: 45deg;
+  pointer-events: none;
 }
 
 .nav-chapter:hover,
+.nav-chapter:focus-visible {
+  color: var(--house-accent);
+  background: rgba(216, 155, 53, 0.08);
+  border-color: var(--hair-soft);
+}
+
 .nav-chapter.is-active {
   color: var(--house-accent);
+  background: rgba(216, 155, 53, 0.11);
+  border-color: rgba(216, 155, 53, 0.24);
 }
 
 .nav-chapter.is-active::after,
-.nav-chapter:hover::after {
+.nav-chapter:hover::after,
+.nav-chapter:focus-visible::after {
   opacity: 1;
+  transform: scaleX(1);
 }
 
-.mobile-menu summary {
-  border-top: 1px solid var(--hair-soft);
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--color-gold);
-  cursor: pointer;
-  justify-content: space-between;
+/* Utilitário de botão quadrado só-ícone no header */
+.nav-icon-btn {
+  display: inline-flex;
   align-items: center;
-  padding: 0.58rem 1rem;
+  justify-content: center;
+  gap: 0.4rem;
+  min-width: 2.125rem;
+  min-height: 2.125rem;
+  padding: 0 0.45rem;
+  background: #141010;
+  border: 1px solid var(--house-border);
+  color: var(--color-ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.22s var(--ease-arcane), border-color 0.22s var(--ease-arcane), background-color 0.22s var(--ease-arcane);
+}
+
+@media (min-width: 640px) {
+  .nav-icon-btn {
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+    padding: 0 0.52rem;
+  }
+}
+
+.nav-icon-btn:hover,
+.nav-icon-btn:focus-visible {
+  color: var(--house-accent);
+  border-color: var(--house-accent);
+  background: rgba(29, 21, 21, 0.96);
+}
+
+/* Tooltip obsidian/ouro flutuante (estilo Muse) */
+.accio-tooltip-host {
+  position: relative;
+}
+
+.accio-tooltip-host::before {
+  content: attr(data-tooltip);
+  position: absolute;
+  top: calc(100% + 9px);
+  left: 50%;
+  transform: translate(-50%, -4px);
+  padding: 0.34rem 0.6rem;
+  background: #0a0808;
+  border: 1px solid var(--house-border-strong);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
   font-size: 0.6875rem;
   font-weight: 600;
-  display: flex;
-  list-style: none;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+  white-space: nowrap;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: 60;
+  transition: opacity 0.18s var(--ease-arcane), transform 0.2s var(--ease-arcane), visibility 0.18s;
 }
 
-.mobile-menu summary::-webkit-details-marker {
-  display: none;
+.accio-tooltip-host:hover::before,
+.accio-tooltip-host:focus-visible::before {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
 }
 
-.mobile-menu[open] .menu-toggle {
-  rotate: 45deg;
+/* Em desktop largo, oculta tooltip quando o rótulo já está visível */
+@media (min-width: 1280px) {
+  .accio-tooltip-lg-only::before {
+    display: none;
+  }
 }
 
-.mobile-links {
-  grid-template-columns: 1fr 1fr;
-  gap: 0px 1.25rem;
-  padding: 0.25rem 1rem 0.9rem;
-  max-height: min(60dvh, 420px);
+@media (min-width: 1536px) {
+  .accio-tooltip-xl-only::before {
+    display: none;
+  }
+}
+
+/* Gaveta Mobile controlada por React state */
+.mobile-drawer {
+  border-top: 1px solid var(--hair-soft);
+  background: rgba(10, 8, 8, 0.98);
+  padding: 0.6rem 0.9rem 1rem;
+  max-height: min(68dvh, 480px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  display: grid;
+  animation: appleScaleIn 0.22s var(--ease-arcane) both;
 }
 
-@media (max-width: 379px) {
-  .mobile-links {
+.mobile-drawer-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem 0.85rem;
+}
+
+@media (max-width: 399px) {
+  .mobile-drawer-grid {
     grid-template-columns: 1fr;
   }
 }
 
-.mobile-links button,
-.mobile-links a {
-  border-bottom: 1px solid var(--hair-soft);
-  justify-content: space-between;
-  align-items: center;
-  padding: 0.72rem 0px;
-  font-size: 0.875rem;
+.mobile-drawer-item {
   display: flex;
-  text-align: left;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid var(--hair-soft);
   color: var(--color-ink);
+  font-size: 0.85rem;
+  font-weight: 500;
+  text-align: left;
   cursor: pointer;
+  transition: color 0.2s var(--ease-arcane), background-color 0.2s var(--ease-arcane), border-color 0.2s var(--ease-arcane);
+}
+
+.mobile-drawer-item:hover,
+.mobile-drawer-item:focus-visible,
+.mobile-drawer-item.is-active {
+  color: var(--house-accent);
+  background: rgba(216, 155, 53, 0.08);
+  border-bottom-color: rgba(216, 155, 53, 0.45);
+}
+
+/* ─── AccioIcon — Microanimações SVG (24x24, 180–320ms, sem loop) ─── */
+.accio-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  overflow: visible;
+  transition: color 0.2s var(--ease-arcane), transform 0.24s var(--ease-arcane);
+}
+
+.accio-icon path,
+.accio-icon circle,
+.accio-icon rect,
+.accio-icon g {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* Início: porta entreabre e janela acende */
+.accio-icon--inicio .accio-part-door {
+  transform-origin: left center;
+  transition: transform 0.26s var(--ease-arcane);
+}
+.accio-icon--inicio .accio-part-glow {
+  opacity: 0.35;
+  transition: opacity 0.24s var(--ease-arcane), transform 0.24s var(--ease-arcane);
+}
+.accio-icon-trigger:hover .accio-icon--inicio .accio-part-door,
+.accio-icon-trigger:focus-visible .accio-icon--inicio .accio-part-door,
+.accio-icon--inicio.is-active .accio-part-door {
+  transform: scaleX(0.72);
+}
+.accio-icon-trigger:hover .accio-icon--inicio .accio-part-glow,
+.accio-icon-trigger:focus-visible .accio-icon--inicio .accio-part-glow,
+.accio-icon--inicio.is-active .accio-part-glow {
+  opacity: 1;
+  transform: scale(1.22);
+}
+
+/* Estandartes: tecido ondula */
+.accio-icon--estandartes .accio-part-banner {
+  transform-origin: left center;
+  transition: transform 0.28s var(--ease-arcane);
+}
+.accio-icon-trigger:hover .accio-icon--estandartes .accio-part-banner,
+.accio-icon-trigger:focus-visible .accio-icon--estandartes .accio-part-banner,
+.accio-icon--estandartes.is-active .accio-part-banner {
+  transform: skewX(-10deg) translateY(-0.5px);
+}
+
+/* Notícias: pergaminho desliza e linhas surgem */
+.accio-icon--noticias .accio-part-scroll-top {
+  transition: transform 0.24s var(--ease-arcane);
+}
+.accio-icon--noticias .accio-part-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.26s var(--ease-arcane), opacity 0.2s var(--ease-arcane);
+}
+.accio-icon-trigger:hover .accio-icon--noticias .accio-part-scroll-top,
+.accio-icon-trigger:focus-visible .accio-icon--noticias .accio-part-scroll-top,
+.accio-icon--noticias.is-active .accio-part-scroll-top {
+  transform: translateY(-0.9px);
+}
+.accio-icon-trigger:hover .accio-icon--noticias .accio-line-1,
+.accio-icon-trigger:focus-visible .accio-icon--noticias .accio-line-1 {
+  stroke-dashoffset: 0;
+  opacity: 1;
+}
+.accio-icon-trigger:hover .accio-icon--noticias .accio-line-2,
+.accio-icon-trigger:focus-visible .accio-icon--noticias .accio-line-2 {
+  animation: accio-stroke-draw 0.28s var(--ease-arcane) both;
+}
+.accio-icon-trigger:hover .accio-icon--noticias .accio-line-3,
+.accio-icon-trigger:focus-visible .accio-icon--noticias .accio-line-3 {
+  animation: accio-stroke-draw 0.3s var(--ease-arcane) 0.05s both;
+}
+
+/* Sistemas: astrolábio gira com precisão */
+.accio-icon--sistemas .accio-part-orbit {
+  transition: transform 0.32s var(--ease-arcane);
+}
+.accio-icon--sistemas .accio-part-star {
+  transition: transform 0.28s var(--ease-arcane), opacity 0.22s var(--ease-arcane);
+}
+.accio-icon-trigger:hover .accio-icon--sistemas .accio-part-orbit,
+.accio-icon-trigger:focus-visible .accio-icon--sistemas .accio-part-orbit,
+.accio-icon--sistemas.is-active .accio-part-orbit {
+  transform: rotate(42deg);
+}
+.accio-icon-trigger:hover .accio-icon--sistemas .accio-part-star,
+.accio-icon-trigger:focus-visible .accio-icon--sistemas .accio-part-star,
+.accio-icon--sistemas.is-active .accio-part-star {
+  transform: scale(1.12) rotate(-18deg);
+}
+
+/* Carta: aba abre e selo pulsa uma vez */
+.accio-icon--carta .accio-part-flap {
+  transform-origin: center top;
+  transition: transform 0.26s var(--ease-arcane);
+}
+.accio-icon--carta .accio-part-seal {
+  transition: transform 0.26s var(--ease-arcane), opacity 0.22s var(--ease-arcane);
+}
+.accio-icon-trigger:hover .accio-icon--carta .accio-part-flap,
+.accio-icon-trigger:focus-visible .accio-icon--carta .accio-part-flap,
+.accio-icon--carta.is-active .accio-part-flap {
+  transform: translateY(-2.2px) scaleY(0.76);
+}
+.accio-icon-trigger:hover .accio-icon--carta .accio-part-seal,
+.accio-icon-trigger:focus-visible .accio-icon--carta .accio-part-seal,
+.accio-icon--carta.is-active .accio-part-seal {
+  transform: scale(1.28) translateY(-1px);
+  opacity: 0.95;
+}
+
+/* Validação: check se desenha */
+.accio-icon--validacao .accio-part-check {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+.accio-icon-trigger:hover .accio-icon--validacao .accio-part-check,
+.accio-icon-trigger:focus-visible .accio-icon--validacao .accio-part-check,
+.accio-icon--validacao.is-active .accio-part-check {
+  animation: accio-stroke-draw 0.3s var(--ease-arcane) both;
+}
+
+/* Painel ADM: varinha gira e centelhas acendem */
+.accio-icon--painel-adm .accio-part-wand {
+  transform-origin: 25% 75%;
+  transition: transform 0.24s var(--ease-arcane);
+}
+.accio-icon--painel-adm .accio-part-spark {
+  opacity: 0.45;
+  transition: opacity 0.22s var(--ease-arcane), transform 0.26s var(--ease-arcane);
+}
+.accio-icon-trigger:hover .accio-icon--painel-adm .accio-part-wand,
+.accio-icon-trigger:focus-visible .accio-icon--painel-adm .accio-part-wand,
+.accio-icon--painel-adm.is-active .accio-part-wand {
+  transform: rotate(-14deg);
+}
+.accio-icon-trigger:hover .accio-icon--painel-adm .accio-part-spark,
+.accio-icon-trigger:focus-visible .accio-icon--painel-adm .accio-part-spark,
+.accio-icon--painel-adm.is-active .accio-part-spark {
+  opacity: 1;
+  transform: scale(1.18) rotate(16deg);
+}
+
+/* Bilhete: leve inclinação e perfuração desliza */
+.accio-icon--bilhete .accio-part-ticket {
+  transition: transform 0.24s var(--ease-arcane);
+}
+.accio-icon--bilhete .accio-part-perf {
+  transition: stroke-dashoffset 0.26s var(--ease-arcane);
+}
+.accio-icon-trigger:hover .accio-icon--bilhete .accio-part-ticket,
+.accio-icon-trigger:focus-visible .accio-icon--bilhete .accio-part-ticket,
+.accio-icon--bilhete.is-active .accio-part-ticket {
+  transform: rotate(-7deg);
+}
+.accio-icon-trigger:hover .accio-icon--bilhete .accio-part-perf,
+.accio-icon-trigger:focus-visible .accio-icon--bilhete .accio-part-perf {
+  stroke-dashoffset: -3.2;
+}
+
+/* Cristais: facetas acendem em sequência */
+.accio-icon--cristais .accio-part-crystal {
+  transition: transform 0.24s var(--ease-arcane);
+}
+.accio-icon--cristais .accio-part-crystal-fill {
+  opacity: 0;
+  transition: opacity 0.24s var(--ease-arcane);
+}
+.accio-icon--cristais .accio-part-facet {
+  opacity: 0.7;
+  transition: opacity 0.2s var(--ease-arcane);
+}
+.accio-icon-trigger:hover .accio-icon--cristais .accio-part-crystal,
+.accio-icon-trigger:focus-visible .accio-icon--cristais .accio-part-crystal,
+.accio-icon--cristais.is-active .accio-part-crystal {
+  transform: translateY(-1px) scale(1.04);
+}
+.accio-icon-trigger:hover .accio-icon--cristais .accio-part-crystal-fill,
+.accio-icon-trigger:focus-visible .accio-icon--cristais .accio-part-crystal-fill,
+.accio-icon--cristais.is-active .accio-part-crystal-fill {
+  opacity: 0.34;
+}
+.accio-icon-trigger:hover .accio-icon--cristais .accio-facet-2,
+.accio-icon-trigger:focus-visible .accio-icon--cristais .accio-facet-2 {
+  opacity: 1;
+}
+
+/* Casa: contorno se desenha e preenchimento da casa surge */
+.accio-icon--casa .accio-part-house-fill {
+  opacity: 0;
+  transition: opacity 0.26s var(--ease-arcane);
+}
+.accio-icon--casa .accio-part-house-outline {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+.accio-icon-trigger:hover .accio-icon--casa .accio-part-house-fill,
+.accio-icon-trigger:focus-visible .accio-icon--casa .accio-part-house-fill,
+.accio-icon--casa.is-active .accio-part-house-fill {
+  opacity: 0.36;
+}
+.accio-icon-trigger:hover .accio-icon--casa .accio-part-house-outline,
+.accio-icon-trigger:focus-visible .accio-icon--casa .accio-part-house-outline {
+  animation: accio-stroke-draw 0.32s var(--ease-arcane) both;
+}
+
+/* Perfil: anel externo se completa */
+.accio-icon--perfil .accio-part-ring {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+.accio-icon-trigger:hover .accio-icon--perfil .accio-part-ring,
+.accio-icon-trigger:focus-visible .accio-icon--perfil .accio-part-ring {
+  animation: accio-stroke-draw 0.32s var(--ease-arcane) both;
+}
+
+/* Discord: balão levita e pontos acendem */
+.accio-icon--discord .accio-part-chat {
+  transition: transform 0.22s var(--ease-arcane);
+}
+.accio-icon-trigger:hover .accio-icon--discord .accio-part-chat,
+.accio-icon-trigger:focus-visible .accio-icon--discord .accio-part-chat {
+  transform: translateY(-1.2px);
+}
+.accio-icon-trigger:hover .accio-icon--discord .accio-part-dot,
+.accio-icon-trigger:focus-visible .accio-icon--discord .accio-part-dot {
+  animation: accio-dot-blink 0.28s var(--ease-arcane) both;
+}
+.accio-icon-trigger:hover .accio-icon--discord .accio-dot-2,
+.accio-icon-trigger:focus-visible .accio-icon--discord .accio-dot-2 {
+  animation-delay: 0.06s;
+}
+
+/* Entrar / Sair: seta desliza no portal */
+.accio-icon--entrar .accio-part-arrow-in,
+.accio-icon--sair .accio-part-arrow-out {
+  transition: transform 0.22s var(--ease-arcane);
+}
+.accio-icon-trigger:hover .accio-icon--entrar .accio-part-arrow-in,
+.accio-icon-trigger:focus-visible .accio-icon--entrar .accio-part-arrow-in {
+  transform: translateX(2.2px);
+}
+.accio-icon-trigger:hover .accio-icon--sair .accio-part-arrow-out,
+.accio-icon-trigger:focus-visible .accio-icon--sair .accio-part-arrow-out {
+  transform: translateX(2.2px);
+}
+
+/* Som / Mudo: ondas ou corte */
+.accio-icon--som .accio-part-wave,
+.accio-icon--mudo .accio-part-slash {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+.accio-icon-trigger:hover .accio-icon--som .accio-wave-1,
+.accio-icon-trigger:focus-visible .accio-icon--som .accio-wave-1 {
+  animation: accio-stroke-draw 0.24s var(--ease-arcane) both;
+}
+.accio-icon-trigger:hover .accio-icon--som .accio-wave-2,
+.accio-icon-trigger:focus-visible .accio-icon--som .accio-wave-2 {
+  animation: accio-stroke-draw 0.3s var(--ease-arcane) 0.06s both;
+}
+.accio-icon-trigger:hover .accio-icon--mudo .accio-part-slash,
+.accio-icon-trigger:focus-visible .accio-icon--mudo .accio-part-slash {
+  animation: accio-stroke-draw 0.24s var(--ease-arcane) both;
+}
+
+/* Menu: hambúrguer <-> X */
+.accio-icon--menu .accio-menu-top,
+.accio-icon--menu .accio-menu-mid,
+.accio-icon--menu .accio-menu-bot {
+  transition: transform 0.24s var(--ease-arcane), opacity 0.18s var(--ease-arcane);
+}
+.accio-icon-trigger:hover .accio-icon--menu:not(.is-active) .accio-menu-mid,
+.accio-icon-trigger:focus-visible .accio-icon--menu:not(.is-active) .accio-menu-mid {
+  transform: scaleX(0.72);
+}
+.accio-icon--menu.is-active .accio-menu-top {
+  transform: translateY(5px) rotate(45deg);
+}
+.accio-icon--menu.is-active .accio-menu-mid {
+  opacity: 0;
+  transform: scaleX(0.2);
+}
+.accio-icon--menu.is-active .accio-menu-bot {
+  transform: translateY(-5px) rotate(-45deg);
+}
+
+/* Ficha: pena inclina e traço se desenha */
+.accio-icon--ficha .accio-part-quill {
+  transform-origin: bottom left;
+  transition: transform 0.24s var(--ease-arcane);
+}
+.accio-icon--ficha .accio-part-ink {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+.accio-icon-trigger:hover .accio-icon--ficha .accio-part-quill,
+.accio-icon-trigger:focus-visible .accio-icon--ficha .accio-part-quill {
+  transform: rotate(-8deg) translateY(-1px);
+}
+.accio-icon-trigger:hover .accio-icon--ficha .accio-part-ink,
+.accio-icon-trigger:focus-visible .accio-icon--ficha .accio-part-ink {
+  animation: accio-stroke-draw 0.3s var(--ease-arcane) both;
+}
+
+@keyframes accio-stroke-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes accio-dot-blink {
+  0% { opacity: 0.25; transform: scale(0.75); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .accio-icon,
+  .accio-icon path,
+  .accio-icon circle,
+  .accio-icon rect,
+  .accio-icon g,
+  .nav-chapter,
+  .nav-chapter::after,
+  .nav-icon-btn,
+  .accio-tooltip-host::before,
+  .mobile-drawer {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+  .accio-icon-trigger:hover .accio-icon path,
+  .accio-icon-trigger:hover .accio-icon circle,
+  .accio-icon-trigger:hover .accio-icon g,
+  .accio-icon-trigger:focus-visible .accio-icon path,
+  .accio-icon-trigger:focus-visible .accio-icon circle,
+  .accio-icon-trigger:focus-visible .accio-icon g {
+    animation: none !important;
+    transform: none !important;
+  }
+  .accio-icon--menu.is-active .accio-menu-top {
+    transform: translateY(5px) rotate(45deg) !important;
+  }
+  .accio-icon--menu.is-active .accio-menu-bot {
+    transform: translateY(-5px) rotate(-45deg) !important;
+  }
 }
 
 /* ─── Moldura Ornamental ArcaneMP (.frame + .frame-corner) ────── */

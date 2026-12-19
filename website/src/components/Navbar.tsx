@@ -1,24 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { DiscordUser, HouseId } from '../types';
-import {
-  LogIn,
-  LogOut,
-  Sparkles,
-  Mail,
-  ShieldCheck,
-  Shield,
-  Volume2,
-  VolumeX,
-  ChevronDown,
-  Plus,
-  ArrowUpRight,
-  MessagesSquare,
-  Gem,
-} from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { soundManager } from '../lib/audio';
 import { DISCORD_INVITE_URL, HOUSES } from '../lib/constants';
 import { resolveDiscordAvatarUrl } from '../lib/supabase';
 import { formatCrystalBalance } from '../lib/crystalsCatalog';
+import { AccioIcon, AccioIconName } from './AccioIcon';
+import { AccioEmblem } from './ArcaneOrnaments';
 
 interface NavbarProps {
   user: DiscordUser | null;
@@ -38,12 +26,32 @@ interface NavbarProps {
   crystalBalance?: number | null;
 }
 
+type ActiveSectionId = 'top' | 'castle-exploration' | 'news-section' | 'features';
+
 const HOUSE_THEME_INFO: Record<HouseId, { name: string; emblemImg: string; color: string }> = {
   gryffindor: { name: 'Grifinória', emblemImg: HOUSES.gryffindor.emblemImg, color: '#b5675e' },
   slytherin: { name: 'Sonserina', emblemImg: HOUSES.slytherin.emblemImg, color: '#6e9e81' },
   ravenclaw: { name: 'Corvinal', emblemImg: HOUSES.ravenclaw.emblemImg, color: '#7e98bd' },
   hufflepuff: { name: 'Lufa-Lufa', emblemImg: HOUSES.hufflepuff.emblemImg, color: '#c7ac63' },
 };
+
+const OBSERVED_SECTIONS: ActiveSectionId[] = [
+  'top',
+  'castle-exploration',
+  'news-section',
+  'features',
+];
+
+interface NavItemConfig {
+  id: string;
+  label: string;
+  shortLabel?: string;
+  icon: AccioIconName;
+  onClick: () => void;
+  isActive?: boolean;
+  isAccent?: boolean;
+  ariaLabel?: string;
+}
 
 export const Navbar: React.FC<NavbarProps> = ({
   user,
@@ -64,8 +72,11 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const [isMuted, setIsMuted] = useState(soundManager.isMuted());
   const [isHouseDropdownOpen, setIsHouseDropdownOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
-  const mobileMenuRef = useRef<HTMLDetailsElement>(null);
+  const [activeSection, setActiveSection] = useState<ActiveSectionId>('top');
+
+  const navRef = useRef<HTMLElement>(null);
   const houseDropdownRef = useRef<HTMLDivElement>(null);
 
   const userAvatarUrl = user ? resolveDiscordAvatarUrl(user.id, user.avatar) : null;
@@ -75,12 +86,57 @@ export const Navbar: React.FC<NavbarProps> = ({
   }, [user?.id, user?.avatar]);
 
   useEffect(() => {
-    const unsubscribe = soundManager.subscribe((muted) => {
-      setIsMuted(muted);
-    });
-    return unsubscribe;
+    return soundManager.subscribe((muted) => setIsMuted(muted));
   }, []);
 
+  // Detecta seção ativa durante o scroll para destacar o item atual no menu
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof IntersectionObserver === 'undefined') return;
+
+    const handleScrollTop = () => {
+      if (window.scrollY < 140) setActiveSection('top');
+    };
+
+    const ratios = new Map<ActiveSectionId, number>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          ratios.set(entry.target.id as ActiveSectionId, entry.isIntersecting ? entry.intersectionRatio : 0);
+        }
+        if (window.scrollY < 140) {
+          setActiveSection('top');
+          return;
+        }
+        let bestId: ActiveSectionId | null = null;
+        let bestRatio = 0;
+        for (const id of OBSERVED_SECTIONS) {
+          const r = ratios.get(id) ?? 0;
+          if (r > bestRatio) {
+            bestRatio = r;
+            bestId = id;
+          }
+        }
+        if (bestId) setActiveSection(bestId);
+      },
+      {
+        rootMargin: '-22% 0px -55% 0px',
+        threshold: [0, 0.15, 0.35, 0.6],
+      },
+    );
+
+    for (const id of OBSERVED_SECTIONS) {
+      const el = document.getElementById(id);
+      if (el) observer.observe(el);
+    }
+
+    window.addEventListener('scroll', handleScrollTop, { passive: true });
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('scroll', handleScrollTop);
+    };
+  }, []);
+
+  // Fecha dropdown de casa ao clicar fora ou pressionar Escape
   useEffect(() => {
     if (!isHouseDropdownOpen) return;
     const handleOutsideClick = (event: MouseEvent | TouchEvent) => {
@@ -101,144 +157,223 @@ export const Navbar: React.FC<NavbarProps> = ({
     };
   }, [isHouseDropdownOpen]);
 
-  const closeMobileMenu = () => {
-    if (mobileMenuRef.current) {
-      mobileMenuRef.current.open = false;
-    }
-  };
+  // Fecha menu mobile ao clicar fora, pressionar Escape ou voltar para desktop
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    const handleOutsideClick = (event: MouseEvent | TouchEvent) => {
+      if (navRef.current && !navRef.current.contains(event.target as Node)) {
+        setIsMobileMenuOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsMobileMenuOpen(false);
+    };
+    const handleResize = () => {
+      if (window.innerWidth >= 1024) setIsMobileMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('touchstart', handleOutsideClick, { passive: true });
+    document.addEventListener('keydown', handleEscape);
+    window.addEventListener('resize', handleResize);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('touchstart', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+      window.removeEventListener('resize', handleResize);
+    };
+  }, [isMobileMenuOpen]);
 
-  const handleToggleSound = () => {
-    soundManager.toggleMute();
-  };
+  const closeMobileMenu = () => setIsMobileMenuOpen(false);
+
+  const handleToggleSound = () => soundManager.toggleMute();
 
   const handleHouseChange = (hId: HouseId) => {
     soundManager.playSparkle();
-    if (onSelectHouseTheme) {
-      onSelectHouseTheme(hId);
-    }
+    onSelectHouseTheme?.(hId);
     setIsHouseDropdownOpen(false);
   };
 
   const currentTheme = HOUSE_THEME_INFO[activeHouseTheme] || HOUSE_THEME_INFO.gryffindor;
 
-  const scrollToSection = (id: string) => {
+  const scrollToTop = () => {
     closeMobileMenu();
+    setActiveSection('top');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const scrollToSection = (id: ActiveSectionId) => {
+    closeMobileMenu();
+    setActiveSection(id);
     const el = document.getElementById(id);
     if (el) {
       el.scrollIntoView({ behavior: 'smooth' });
     }
   };
 
-  return (
-    <nav aria-label="Navegação principal" className="site-nav">
-      <div className="relative flex h-14 sm:h-18 items-center justify-between gap-2 sm:gap-3 px-3 sm:px-5 xl:h-20 xl:px-7">
+  // Navegação principal sem duplicação (Validação aparece apenas aqui quando há ficha)
+  const navItems: NavItemConfig[] = [
+    {
+      id: 'inicio',
+      label: 'Início',
+      icon: 'inicio',
+      onClick: scrollToTop,
+      isActive: activeSection === 'top',
+    },
+    {
+      id: 'estandartes',
+      label: 'Estandartes',
+      icon: 'estandartes',
+      onClick: () => scrollToSection('castle-exploration'),
+      isActive: activeSection === 'castle-exploration',
+    },
+    {
+      id: 'noticias',
+      label: 'Notícias',
+      icon: 'noticias',
+      onClick: () => scrollToSection('news-section'),
+      isActive: activeSection === 'news-section',
+    },
+    {
+      id: 'sistemas',
+      label: 'Sistemas',
+      icon: 'sistemas',
+      onClick: () => scrollToSection('features'),
+      isActive: activeSection === 'features',
+    },
+    {
+      id: 'carta',
+      label: 'Carta',
+      icon: 'carta',
+      onClick: () => {
+        closeMobileMenu();
+        onOpenLetter();
+      },
+      ariaLabel: 'Abrir Carta de Hogwarts',
+    },
+    {
+      id: 'validacao',
+      label: hasApplication ? 'Validação' : 'Pré-Registro',
+      shortLabel: hasApplication ? 'Validação' : 'Registro',
+      icon: hasApplication ? 'validacao' : 'ficha',
+      onClick: () => {
+        closeMobileMenu();
+        if (hasApplication) onOpenValidation();
+        else onOpenForm();
+      },
+      ariaLabel: hasApplication ? 'Abrir Validação de Pré-Registro' : 'Abrir Ficha de Pré-Registro',
+    },
+  ];
 
-        {/* Marca Oficial Nova IDV (Horizontal Solid SVG) */}
+  if (canAccessAdmin) {
+    navItems.push({
+      id: 'painel-adm',
+      label: 'Painel ADM',
+      shortLabel: 'ADM',
+      icon: 'painel-adm',
+      onClick: () => {
+        closeMobileMenu();
+        onOpenAdmin();
+      },
+      isAccent: true,
+      ariaLabel: 'Abrir Painel Administrativo',
+    });
+  }
+
+  return (
+    <nav ref={navRef} aria-label="Navegação principal" className="site-nav">
+      <div className="relative flex h-14 sm:h-16 items-center justify-between gap-1.5 sm:gap-3 px-2.5 sm:px-4 xl:h-[70px] xl:px-5">
+        {/* Marca Oficial (emblema compacto <420px, logo horizontal >=420px, sempre shrink-0) */}
         <a
           href="#top"
           onClick={(e) => {
             e.preventDefault();
-            closeMobileMenu();
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            scrollToTop();
           }}
-          className="flex min-w-0 shrink items-center gap-2.5 text-white"
+          className="accio-icon-trigger flex shrink-0 items-center gap-2 text-white focus-visible:outline-2"
           aria-label="Início ACCIO Roleplay"
         >
+          <AccioEmblem className="size-8 shrink-0 min-[420px]:hidden" />
           <img
             src="/assets/accio-roleplay-horizontal.svg"
             alt="ACCIO Roleplay"
             draggable={false}
-            className="h-9 sm:h-10 w-auto object-contain select-none"
+            className="hidden min-[420px]:block h-8 sm:h-9 w-auto shrink-0 object-contain select-none"
           />
-          <span className="nav-brand-name hidden 2xl:block">
-            <small className="block !mt-0 text-[10px]">Onde cada escolha molda a história!</small>
-          </span>
         </a>
 
-        {/* Links Centrais Estilo Capítulo ArcaneMP */}
-        <div className="hidden lg:flex items-center">
-          <button
-            type="button"
-            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            className="nav-chapter is-active"
-          >
-            Início
-          </button>
-          <button
-            type="button"
-            onClick={() => scrollToSection('castle-exploration')}
-            className="nav-chapter"
-          >
-            Estandartes
-          </button>
-          <button
-            type="button"
-            onClick={() => scrollToSection('news-section')}
-            className="nav-chapter"
-          >
-            Notícias
-          </button>
-          <button
-            type="button"
-            onClick={() => scrollToSection('features')}
-            className="nav-chapter"
-          >
-            Sistemas
-          </button>
-          <button
-            type="button"
-            onClick={onOpenLetter}
-            className="nav-chapter"
-          >
-            Carta
-          </button>
-          <button
-            type="button"
-            onClick={hasApplication ? onOpenValidation : onOpenForm}
-            className="nav-chapter"
-          >
-            {hasApplication ? 'Validação' : 'Pré-Registro'}
-          </button>
-          {canAccessAdmin && (
+        {/* Navegação Principal (Desktop) */}
+        <div
+          className="hidden lg:flex items-center gap-0.5 xl:gap-1 min-w-0 shrink-0"
+          aria-label="Seções do portal"
+        >
+          {navItems.map((item) => (
             <button
+              key={item.id}
               type="button"
-              onClick={onOpenAdmin}
-              className="nav-chapter text-[var(--house-accent)]"
+              onClick={item.onClick}
+              aria-current={item.isActive ? 'page' : undefined}
+              aria-label={item.ariaLabel || item.label}
+              data-tooltip={item.label}
+              className={`nav-chapter accio-icon-trigger accio-tooltip-host accio-tooltip-lg-only shrink-0${
+                item.isActive ? ' is-active' : ''
+              }${item.isAccent ? ' !text-[var(--house-accent)] hover:!border-[var(--house-border-strong)]' : ''}`}
             >
-              Painel ADM
+              <AccioIcon name={item.icon} size={16} active={item.isActive} />
+              <span className="hidden xl:inline whitespace-nowrap">
+                {item.shortLabel ? (
+                  <>
+                    <span className="2xl:hidden">{item.shortLabel}</span>
+                    <span className="hidden 2xl:inline">{item.label}</span>
+                  </>
+                ) : (
+                  item.label
+                )}
+              </span>
             </button>
-          )}
+          ))}
         </div>
 
-        {/* Ações à Direita */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        {/* Separador Hairline entre Navegação e Ações da Conta */}
+        <span className="hidden lg:block h-6 w-px bg-[var(--hair)] shrink-0" aria-hidden="true" />
 
+        {/* Ações da Conta & Utilitários (Direita) */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {/* Seletor de Casa Dinâmico */}
           <div className="relative" ref={houseDropdownRef}>
             <button
               type="button"
-              onClick={() => setIsHouseDropdownOpen(!isHouseDropdownOpen)}
-              className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 bg-[#141010] border border-[var(--house-border)] text-xs text-[#ece7da] hover:border-[var(--house-accent)] transition cursor-pointer"
-              title="Trocar o tema da Casa de Hogwarts"
+              onClick={() => setIsHouseDropdownOpen((prev) => !prev)}
+              data-tooltip={`Casa: ${currentTheme.name}`}
+              className="accio-icon-trigger accio-tooltip-host accio-tooltip-xl-only flex items-center gap-1.5 min-h-[2.25rem] px-2 sm:px-2.5 bg-[#141010] border border-[var(--house-border)] text-xs text-[#ece7da] hover:border-[var(--house-accent)] transition cursor-pointer"
               aria-expanded={isHouseDropdownOpen}
+              aria-haspopup="menu"
               aria-label={`Tema atual: ${currentTheme.name}. Trocar casa`}
             >
               <img
                 src={currentTheme.emblemImg}
                 alt={currentTheme.name}
                 draggable={false}
-                className="w-4 h-4 object-contain select-none pointer-events-none"
+                className="w-4 h-4 object-contain shrink-0 select-none pointer-events-none"
               />
-              <span className="font-display text-[11px] uppercase tracking-wider hidden xl:inline text-[var(--house-accent)]">
+              <span className="font-display text-[10.5px] uppercase tracking-wider hidden 2xl:inline text-[var(--house-accent)] whitespace-nowrap">
                 {currentTheme.name}
               </span>
-              <ChevronDown className="w-3 h-3 text-[var(--house-accent)] opacity-75" />
+              <ChevronDown
+                className={`w-3 h-3 text-[var(--house-accent)] opacity-75 shrink-0 transition-transform duration-200 ${
+                  isHouseDropdownOpen ? 'rotate-180' : ''
+                }`}
+              />
             </button>
 
             {isHouseDropdownOpen && (
-              <div className="absolute top-full right-0 mt-2 w-48 bg-[#0A0808] border border-[var(--house-border)] p-1.5 shadow-2xl z-50 animate-apple-modal">
-                <span className="eyebrow text-[9px] px-2.5 py-1 block border-b border-white/10 mb-1">
-                  Tema da Casa
+              <div
+                role="menu"
+                aria-label="Selecionar tema da Casa"
+                className="absolute top-full right-0 mt-2 w-48 bg-[#0A0808] border border-[var(--house-border)] p-1.5 shadow-2xl z-50 animate-apple-modal"
+              >
+                <span className="eyebrow text-[9px] px-2.5 py-1 flex items-center gap-1.5 border-b border-white/10 mb-1">
+                  <AccioIcon name="casa" size={13} active />
+                  <span>Tema da Casa</span>
                 </span>
                 {(Object.keys(HOUSE_THEME_INFO) as HouseId[]).map((hId) => {
                   const h = HOUSE_THEME_INFO[hId];
@@ -247,11 +382,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <button
                       key={hId}
                       type="button"
+                      role="menuitem"
                       onClick={() => handleHouseChange(hId)}
-                      className={`w-full text-left px-2.5 py-1.5 text-xs font-display tracking-wide flex items-center gap-2 transition cursor-pointer ${
+                      className={`w-full text-left px-2.5 py-2 text-xs font-display tracking-wide flex items-center gap-2 transition cursor-pointer ${
                         isCur
                           ? 'bg-[var(--house-secondary)] text-[var(--house-accent)] border border-[var(--house-border)]'
-                          : 'text-[#b6bbc5] hover:bg-white/5 hover:text-[#ece7da]'
+                          : 'text-[#c2b6aa] hover:bg-white/5 hover:text-[#f3ede2]'
                       }`}
                     >
                       <img
@@ -268,24 +404,23 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </div>
 
-          {/* Controle Global de Áudio */}
+          {/* Controle Global de Áudio (só-ícone com tooltip) */}
           <button
             type="button"
             onClick={handleToggleSound}
-            className={`flex items-center gap-1 px-2 sm:px-2.5 py-1.5 border text-xs transition cursor-pointer ${
+            data-tooltip={isMuted ? 'Ativar áudio' : 'Silenciar áudio'}
+            className={`accio-icon-trigger accio-tooltip-host nav-icon-btn ${
               isMuted
-                ? 'bg-[#141010] border-[#b5675e]/50 text-[#b5675e] hover:bg-[#b5675e]/15'
-                : 'bg-[#141010] border-[#6e9e81]/50 text-[#7fd29a] hover:bg-[#6e9e81]/15'
+                ? '!border-[#b5675e]/50 !text-[#e0938a] hover:!bg-[#b5675e]/15'
+                : '!border-[#6e9e81]/45 !text-[#7fd29a] hover:!bg-[#6e9e81]/15'
             }`}
-            title={isMuted ? 'Sons Mágicos Mutados (Clique para Ativar)' : 'Sons Mágicos Ativados (Clique para Mutar)'}
-            aria-label={isMuted ? 'Desmutar áudio' : 'Mutar áudio'}
+            aria-label={isMuted ? 'Ativar sons mágicos' : 'Silenciar sons mágicos'}
+            aria-pressed={isMuted}
           >
-            {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-            <span className="text-[10px] font-semibold uppercase tracking-wider hidden 2xl:inline">
-              {isMuted ? 'Mudo' : 'Som'}
-            </span>
+            <AccioIcon name={isMuted ? 'mudo' : 'som'} size={16} />
           </button>
 
+          {/* Saldo de Cristais (somente logado) */}
           {user && onOpenCrystals && (
             <button
               type="button"
@@ -293,75 +428,75 @@ export const Navbar: React.FC<NavbarProps> = ({
                 soundManager.playClick();
                 onOpenCrystals();
               }}
-              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-[#141010] border border-[#D89B35]/45 text-xs font-mono font-semibold text-[#F5D276] hover:border-[#F5D276] hover:bg-[#2B080A]/60 transition cursor-pointer"
-              title="Abrir Cofre de Cristais da Conta"
+              data-tooltip="Cofre de Cristais"
+              className="accio-icon-trigger accio-tooltip-host hidden sm:inline-flex items-center gap-1.5 min-h-[2.25rem] px-2.5 bg-[#141010] border border-[#D89B35]/45 text-xs font-mono font-semibold text-[#F5D276] hover:border-[#F5D276] hover:bg-[#2B080A]/60 transition cursor-pointer whitespace-nowrap"
+              aria-label={`Cofre de Cristais: ${formatCrystalBalance(crystalBalance)}`}
             >
-              <Gem className="w-3.5 h-3.5 text-[#D89B35]" />
-              <span>{formatCrystalBalance(crystalBalance)}</span>
+              <AccioIcon name="cristais" size={15} className="text-[#D89B35]" />
+              <span className="tabular-nums">{formatCrystalBalance(crystalBalance)}</span>
             </button>
           )}
 
           {user ? (
-            <div className="flex items-center gap-1.5 sm:gap-2">
+            <div className="flex items-center gap-1.5 shrink-0">
               {hasApplication ? (
                 <>
                   <button
                     type="button"
-                    onClick={onOpenValidation}
-                    className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#141010] border border-[var(--house-border)] text-[#ece7da] hover:border-[var(--house-accent)] text-xs font-semibold transition cursor-pointer"
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5 text-[var(--house-accent)]" />
-                    <span className="hidden md:inline">Validação</span>
-                  </button>
-                  <button
-                    type="button"
                     onClick={onViewTicket}
-                    className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#141010] border border-[var(--house-border)] text-[#ece7da] hover:border-[var(--house-accent)] text-xs font-semibold transition cursor-pointer"
+                    data-tooltip="Meu Bilhete"
+                    className="accio-icon-trigger accio-tooltip-host accio-tooltip-xl-only hidden lg:inline-flex nav-icon-btn"
+                    aria-label="Abrir Meu Bilhete"
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-[var(--house-accent)]" />
-                    <span>Bilhete</span>
+                    <AccioIcon name="bilhete" size={16} className="text-[var(--house-accent)]" />
+                    <span className="hidden 2xl:inline">Bilhete</span>
                   </button>
                   <button
                     type="button"
                     onClick={onOpenForm}
-                    className="hidden 2xl:inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#141010] border border-[var(--house-border)] text-[var(--house-accent)] hover:border-[var(--house-accent)] text-xs font-semibold transition cursor-pointer"
-                    title="Criar nova ficha de personagem para sincronizar in-game"
+                    data-tooltip="Nova Ficha"
+                    className="accio-icon-trigger accio-tooltip-host accio-tooltip-xl-only hidden lg:inline-flex nav-icon-btn !text-[var(--house-accent)]"
+                    aria-label="Criar nova ficha de personagem"
                   >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Nova Ficha</span>
+                    <AccioIcon name="ficha" size={16} />
+                    <span className="hidden 2xl:inline">Nova Ficha</span>
                   </button>
                 </>
               ) : (
                 <button
                   type="button"
                   onClick={onOpenForm}
-                  className="hidden sm:inline-flex btn-primary btn-sm"
+                  className="accio-icon-trigger hidden sm:inline-flex btn-primary btn-sm shrink-0"
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
+                  <AccioIcon name="ficha" size={15} />
                   <span>Ficha</span>
                 </button>
               )}
 
-              <div className="flex items-center gap-1.5 sm:gap-2 bg-[#141010] border border-[var(--house-border)] px-1.5 sm:px-2 py-1">
+              {/* Bloco de Perfil */}
+              <div
+                className="flex items-center gap-2 bg-[#141010] border border-[var(--house-border)] min-h-[2.25rem] px-1.5 sm:px-2"
+                title={`${user.global_name || user.username} (${userRole ? userRole.toUpperCase() : 'BRUXO'})`}
+              >
                 {userAvatarUrl && !avatarFailed ? (
                   <img
                     src={userAvatarUrl}
                     alt={user.username}
                     onError={() => setAvatarFailed(true)}
-                    className="w-6 h-6 rounded-full border border-[var(--house-accent)] object-cover select-none pointer-events-none"
+                    className="w-6 h-6 rounded-full border border-[var(--house-accent)] object-cover shrink-0 select-none pointer-events-none"
                     draggable={false}
                   />
                 ) : (
-                  <div className="w-6 h-6 rounded-full bg-[var(--house-secondary)] flex items-center justify-center text-[11px] font-bold text-[#ece7da]">
-                    {user.username.charAt(0).toUpperCase()}
-                  </div>
+                  <span className="w-6 h-6 rounded-full bg-[var(--house-secondary)] flex items-center justify-center text-[var(--house-accent)] shrink-0">
+                    <AccioIcon name="perfil" size={14} />
+                  </span>
                 )}
-                <div className="hidden md:block text-left">
-                  <span className="text-[11px] font-semibold text-[#ece7da] block leading-tight truncate max-w-[95px]">
+                <div className="hidden md:block text-left leading-none">
+                  <span className="text-[11px] font-semibold text-[#f3ede2] block leading-tight truncate max-w-[88px]">
                     {user.global_name || user.username}
                   </span>
-                  <span className="text-[9px] text-[var(--house-accent)] font-mono block leading-none">
-                    {userRole ? userRole.toUpperCase() : 'BRUXO'}
+                  <span className="text-[9px] text-[var(--house-accent)] font-mono block leading-none mt-0.5 uppercase">
+                    {userRole || 'bruxo'}
                   </span>
                 </div>
               </div>
@@ -369,138 +504,153 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 type="button"
                 onClick={onLogout}
-                className="p-1.5 sm:p-2 bg-[#141010] hover:bg-[#281B1B] text-[#b6bbc5] hover:text-white transition cursor-pointer border border-[var(--house-border)]"
-                title="Desconectar"
+                data-tooltip="Sair"
+                className="accio-icon-trigger accio-tooltip-host hidden lg:inline-flex nav-icon-btn !text-[#c2b6aa] hover:!text-[#f3ede2] hover:!bg-[#281B1B]"
+                aria-label="Desconectar da conta"
               >
-                <LogOut className="w-3.5 h-3.5" />
+                <AccioIcon name="sair" size={16} />
               </button>
             </div>
           ) : (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <a
                 href={DISCORD_INVITE_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hidden sm:inline-flex btn-secondary btn-sm shrink-0"
+                data-tooltip="Discord Oficial"
+                aria-label="Entrar no Discord Oficial"
+                className="accio-icon-trigger accio-tooltip-host accio-tooltip-xl-only hidden sm:inline-flex nav-icon-btn 2xl:!px-3.5"
               >
-                <MessagesSquare className="w-4 h-4" />
-                <span className="max-md:hidden">Discord</span>
+                <AccioIcon name="discord" size={16} className="text-[var(--house-accent)]" />
+                <span className="hidden 2xl:inline text-[#f3ede2]">Discord</span>
               </a>
               <button
                 type="button"
                 onClick={onLogin}
-                className="btn-primary btn-sm shrink-0 max-sm:!px-3.5 max-sm:!min-h-[2.15rem]"
+                className="accio-icon-trigger btn-primary btn-sm shrink-0 max-sm:!px-2.5 max-sm:!min-h-[2.125rem] max-sm:!gap-1.5"
                 aria-label="Entrar com Discord"
               >
-                <LogIn className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                <span className="max-[359px]:hidden">Entrar</span>
+                <AccioIcon name="entrar" size={15} />
+                <span className="max-[339px]:hidden">Entrar</span>
               </button>
             </div>
           )}
+
+          {/* Botão Hambúrguer Animado (Mobile / Tablet) */}
+          <button
+            type="button"
+            onClick={() => setIsMobileMenuOpen((prev) => !prev)}
+            className="accio-icon-trigger lg:hidden nav-icon-btn"
+            aria-expanded={isMobileMenuOpen}
+            aria-controls="accio-mobile-drawer"
+            aria-label={isMobileMenuOpen ? 'Fechar menu' : 'Abrir menu de navegação'}
+          >
+            <AccioIcon name="menu" size={18} active={isMobileMenuOpen} className="text-[var(--house-accent)]" />
+          </button>
         </div>
       </div>
 
-      {/* Menu Mobile Estilo ArcaneMP */}
-      <details ref={mobileMenuRef} className="mobile-menu relative lg:hidden">
-        <summary>
-          <span>Explorar o Portal</span>
-          <span className="menu-toggle grid size-6 place-items-center transition-[rotate]">
-            <Plus className="w-4 h-4" />
-          </span>
-        </summary>
-        <div className="mobile-links">
-          <button type="button" onClick={() => scrollToSection('castle-exploration')}>
-            <span>Estandartes 3D</span>
-            <ArrowUpRight className="w-4 h-4 text-[var(--house-accent)]" />
-          </button>
-          <button type="button" onClick={() => scrollToSection('news-section')}>
-            <span>Notícias</span>
-            <ArrowUpRight className="w-4 h-4 text-[var(--house-accent)]" />
-          </button>
-          <button type="button" onClick={() => scrollToSection('features')}>
-            <span>Sistemas</span>
-            <ArrowUpRight className="w-4 h-4 text-[var(--house-accent)]" />
-          </button>
-          {onOpenCrystals && (
-            <button
-              type="button"
-              onClick={() => {
-                closeMobileMenu();
-                onOpenCrystals();
-              }}
+      {/* Menu Mobile Colapsável */}
+      {isMobileMenuOpen && (
+        <div id="accio-mobile-drawer" className="mobile-drawer lg:hidden" role="region" aria-label="Menu do portal">
+          <div className="mobile-drawer-grid">
+            {navItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={item.onClick}
+                aria-current={item.isActive ? 'page' : undefined}
+                className={`mobile-drawer-item accio-icon-trigger${item.isActive ? ' is-active' : ''}${
+                  item.isAccent ? ' !text-[var(--house-accent)]' : ''
+                }`}
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <AccioIcon name={item.icon} size={17} active={item.isActive} className="text-[var(--house-accent)]" />
+                  <span className="truncate">{item.label}</span>
+                </span>
+              </button>
+            ))}
+
+            {onOpenCrystals && (
+              <button
+                type="button"
+                onClick={() => {
+                  closeMobileMenu();
+                  onOpenCrystals();
+                }}
+                className="mobile-drawer-item accio-icon-trigger"
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <AccioIcon name="cristais" size={17} className="text-[#D89B35]" />
+                  <span className="truncate">
+                    Cristais{user ? ` (${formatCrystalBalance(crystalBalance)})` : ''}
+                  </span>
+                </span>
+              </button>
+            )}
+
+            {user && hasApplication && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeMobileMenu();
+                    onViewTicket();
+                  }}
+                  className="mobile-drawer-item accio-icon-trigger"
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <AccioIcon name="bilhete" size={17} className="text-[var(--house-accent)]" />
+                    <span className="truncate">Meu Bilhete</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeMobileMenu();
+                    onOpenForm();
+                  }}
+                  className="mobile-drawer-item accio-icon-trigger"
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <AccioIcon name="ficha" size={17} className="text-[var(--house-accent)]" />
+                    <span className="truncate">Nova Ficha</span>
+                  </span>
+                </button>
+              </>
+            )}
+
+            <a
+              href={DISCORD_INVITE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={closeMobileMenu}
+              className="mobile-drawer-item accio-icon-trigger"
             >
-              <span>
-                Cofre de Cristais{user ? ` (${formatCrystalBalance(crystalBalance)})` : ''}
+              <span className="flex items-center gap-2.5 min-w-0">
+                <AccioIcon name="discord" size={17} className="text-[var(--house-accent)]" />
+                <span className="truncate">Discord Oficial</span>
               </span>
-              <Gem className="w-4 h-4 text-[#D89B35]" />
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              closeMobileMenu();
-              onOpenLetter();
-            }}
-          >
-            <span>Carta de Hogwarts</span>
-            <Mail className="w-4 h-4 text-[var(--house-accent)]" />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              closeMobileMenu();
-              if (hasApplication) {
-                onOpenValidation();
-              } else {
-                onOpenForm();
-              }
-            }}
-          >
-            <span>{hasApplication ? 'Minha Validação' : 'Pré-Registro'}</span>
-            <ArrowUpRight className="w-4 h-4 text-[var(--house-accent)]" />
-          </button>
-          {user && hasApplication && (
-            <>
+            </a>
+
+            {user && (
               <button
                 type="button"
                 onClick={() => {
                   closeMobileMenu();
-                  onViewTicket();
+                  onLogout();
                 }}
+                className="mobile-drawer-item accio-icon-trigger !text-[#e0938a]"
               >
-                <span>Meu Bilhete</span>
-                <Sparkles className="w-4 h-4 text-[var(--house-accent)]" />
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <AccioIcon name="sair" size={17} />
+                  <span className="truncate">Sair da Conta</span>
+                </span>
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  closeMobileMenu();
-                  onOpenForm();
-                }}
-              >
-                <span>Nova Ficha</span>
-                <Plus className="w-4 h-4 text-[var(--house-accent)]" />
-              </button>
-            </>
-          )}
-          {canAccessAdmin && (
-            <button
-              type="button"
-              onClick={() => {
-                closeMobileMenu();
-                onOpenAdmin();
-              }}
-            >
-              <span>Painel ADM</span>
-              <Shield className="w-4 h-4 text-[var(--house-accent)]" />
-            </button>
-          )}
-          <a href={DISCORD_INVITE_URL} target="_blank" rel="noopener noreferrer" onClick={closeMobileMenu}>
-            <span>Discord Oficial</span>
-            <ArrowUpRight className="w-4 h-4 text-[var(--house-accent)]" />
-          </a>
+            )}
+          </div>
         </div>
-      </details>
+      )}
     </nav>
   );
 };

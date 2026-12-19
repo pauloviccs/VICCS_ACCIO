@@ -196,37 +196,51 @@ export const MusicPlayerWidget: React.FC = () => {
         </ArcaneFrame>
       ) : (
         /* Widget Compacto / Pílula Flutuante */
-        <button
-          onClick={() => setIsExpanded(true)}
-          className="flex items-center space-x-2.5 px-3 py-2 bg-[#0D0A0A]/92 hover:bg-[#141010] border border-[var(--house-border)] text-xs text-[#ece7da] shadow-xl backdrop-blur-md transition-all hover:scale-105 cursor-pointer group"
-          title="Abrir Player de Música de Hogwarts"
-        >
-          <div className="w-5 h-5 bg-[#141010] flex items-center justify-center border border-[var(--house-border)]">
-            <Music className={`w-3 h-3 text-[var(--house-accent)] ${isPlaying ? 'animate-bounce' : ''}`} />
-          </div>
+        <div className="flex items-center bg-[#0D0A0A]/95 border border-[var(--house-border)] text-xs text-[#ece7da] shadow-xl backdrop-blur-md">
+          <button
+            type="button"
+            onClick={() => musicPlayer.togglePlay()}
+            className="flex sm:hidden items-center justify-center min-w-[2.25rem] min-h-[2.25rem] border-r border-[var(--house-border)] text-[var(--house-accent)] hover:bg-[#141010] transition cursor-pointer"
+            aria-label={isPlaying ? 'Pausar trilha sonora' : 'Reproduzir trilha sonora'}
+            title={isPlaying ? 'Pausar trilha' : 'Reproduzir trilha'}
+          >
+            {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
+          </button>
 
-          {/* Barrinhas animadas */}
-          <div className="flex items-center gap-0.5 h-3">
-            {[4, 8, 12, 6, 10].map((h, i) => (
-              <div
-                key={i}
-                className={`w-0.5 bg-[var(--house-accent)] transition-all duration-200 ${
-                  isPlaying ? 'animate-pulse' : 'opacity-40'
-                }`}
-                style={{
-                  height: isPlaying ? `${h}px` : '3px',
-                  animationDelay: `${i * 0.1}s`,
-                }}
-              />
-            ))}
-          </div>
+          <button
+            type="button"
+            onClick={() => setIsExpanded(true)}
+            className="flex items-center gap-2 sm:gap-2.5 px-2.5 sm:px-3 min-h-[2.25rem] sm:py-2 hover:bg-[#141010] transition-colors cursor-pointer group"
+            aria-label="Abrir player de música de Hogwarts"
+            title="Abrir Player de Música de Hogwarts"
+          >
+            <div className="hidden sm:flex w-5 h-5 bg-[#141010] items-center justify-center border border-[var(--house-border)]">
+              <Music className={`w-3 h-3 text-[var(--house-accent)] ${isPlaying ? 'animate-bounce' : ''}`} />
+            </div>
 
-          <span className="font-display text-[11px] text-gold-gradient max-w-[120px] truncate hidden sm:inline">
-            {currentTrack.title}
-          </span>
+            {/* Barrinhas animadas */}
+            <div className="flex items-center gap-0.5 h-3" aria-hidden="true">
+              {[4, 8, 12, 6, 10].map((h, i) => (
+                <div
+                  key={i}
+                  className={`w-0.5 bg-[var(--house-accent)] transition-all duration-200 ${
+                    isPlaying ? 'animate-pulse' : 'opacity-40'
+                  }`}
+                  style={{
+                    height: isPlaying ? `${h}px` : '3px',
+                    animationDelay: `${i * 0.1}s`,
+                  }}
+                />
+              ))}
+            </div>
 
-          <ChevronUp className="w-3.5 h-3.5 text-[var(--house-accent)] opacity-75 group-hover:opacity-100 transition" />
-        </button>
+            <span className="font-display text-[11px] text-gold-gradient max-w-[120px] truncate hidden sm:inline">
+              {currentTrack.title}
+            </span>
+
+            <ChevronUp className="w-3.5 h-3.5 text-[var(--house-accent)] opacity-75 group-hover:opacity-100 transition" />
+          </button>
+        </div>
       )}
     </div>
   );

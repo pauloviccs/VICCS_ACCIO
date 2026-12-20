@@ -95,6 +95,7 @@ export const App: React.FC = () => {
   const [crystalsLoading, setCrystalsLoading] = useState(false);
   const [newsCrystalsOpen, setNewsCrystalsOpen] = useState(false);
   const [newsCrystalsTab, setNewsCrystalsTab] = useState<NewsCrystalsModalTab>('news');
+  const [selectedNewsPostId, setSelectedNewsPostId] = useState<string | null>(null);
 
   const approvedApplications = useMemo(
     () => applications.filter((a) => a.status === 'approved' && !a.deleted_at),
@@ -817,8 +818,12 @@ export const App: React.FC = () => {
                 syncReport={syncReport}
                 onOpenPortal={(url) => void tauriBridge.openExternalUrl(url)}
                 onOpenModsTab={() => setActiveTab('mods')}
-                latestNews={newsPosts[0] || null}
-                onOpenNews={() => {
+                newsPosts={newsPosts}
+                newsLoading={newsLoading}
+                reducedMotion={Boolean(settings?.reducedMotion)}
+                newsModalOpen={newsCrystalsOpen}
+                onOpenNews={(postId) => {
+                  setSelectedNewsPostId(postId ?? null);
                   setNewsCrystalsTab('news');
                   setNewsCrystalsOpen(true);
                 }}
@@ -864,6 +869,7 @@ export const App: React.FC = () => {
       <NewsCrystalsModal
         isOpen={newsCrystalsOpen}
         initialTab={newsCrystalsTab}
+        initialPostId={selectedNewsPostId}
         onClose={() => setNewsCrystalsOpen(false)}
         user={user}
         newsPosts={newsPosts}

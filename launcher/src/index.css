@@ -437,6 +437,30 @@
   }
 }
 
+@keyframes heroFadeIn {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes heroSlideProgress {
+  0% {
+    width: 0%;
+  }
+  100% {
+    width: 100%;
+  }
+}
+
+.animate-hero-fade {
+  animation: heroFadeIn 0.42s var(--ease-arcane) both;
+}
+
 .animate-splash-emblem {
   animation: splashEmblemReveal 0.9s var(--ease-sheet) both;
 }

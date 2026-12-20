@@ -29,6 +29,7 @@ export type NewsCrystalsModalTab = 'news' | 'crystals';
 interface NewsCrystalsModalProps {
   isOpen: boolean;
   initialTab: NewsCrystalsModalTab;
+  initialPostId?: string | null;
   onClose: () => void;
   user: DiscordUser | null;
   newsPosts: AccioNewsPost[];
@@ -63,6 +64,7 @@ function formatDate(iso: string): string {
 export const NewsCrystalsModal: React.FC<NewsCrystalsModalProps> = ({
   isOpen,
   initialTab,
+  initialPostId = null,
   onClose,
   user,
   newsPosts,
@@ -74,13 +76,16 @@ export const NewsCrystalsModal: React.FC<NewsCrystalsModalProps> = ({
   onLoginDiscord,
 }) => {
   const [tab, setTab] = useState<NewsCrystalsModalTab>(initialTab);
-  const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
+  const [selectedPostId, setSelectedPostId] = useState<string | null>(initialPostId);
 
   useEffect(() => {
     if (isOpen) {
       setTab(initialTab);
+      if (initialPostId) {
+        setSelectedPostId(initialPostId);
+      }
     }
-  }, [isOpen, initialTab]);
+  }, [isOpen, initialTab, initialPostId]);
 
   useEffect(() => {
     if (!isOpen) return;

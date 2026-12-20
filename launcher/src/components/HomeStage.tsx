@@ -1,15 +1,15 @@
-import React, { useState } from 'react';
-import { ExternalLink, Newspaper, ScrollText, ShieldCheck, Sparkles, Wand2 } from 'lucide-react';
+import React from 'react';
+import { Newspaper, ScrollText, ShieldCheck, Wand2 } from 'lucide-react';
 import {
   AccioNewsPost,
   CharacterApplication,
   LauncherManifest,
   SyncInspectionReport,
 } from '../types/launcher';
-import { PORTAL_URL, DISCORD_INVITE_URL } from '../lib/supabase';
 import { resolveApplicationHouse } from '../lib/theme';
 import { soundFx } from '../lib/sound';
 import { ArcaneDivider, ArcaneFrame } from './ArcaneOrnaments';
+import { NewsHeroCarousel } from './NewsHeroCarousel';
 
 interface HomeStageProps {
   manifest: LauncherManifest | null;
@@ -18,8 +18,11 @@ interface HomeStageProps {
   syncReport: SyncInspectionReport | null;
   onOpenPortal: (url: string) => void;
   onOpenModsTab: () => void;
-  latestNews?: AccioNewsPost | null;
-  onOpenNews?: () => void;
+  newsPosts: AccioNewsPost[];
+  newsLoading: boolean;
+  reducedMotion: boolean;
+  newsModalOpen: boolean;
+  onOpenNews?: (postId?: string) => void;
 }
 
 export const HomeStage: React.FC<HomeStageProps> = ({
@@ -29,91 +32,27 @@ export const HomeStage: React.FC<HomeStageProps> = ({
   syncReport,
   onOpenPortal,
   onOpenModsTab,
-  latestNews = null,
+  newsPosts,
+  newsLoading,
+  reducedMotion,
+  newsModalOpen,
   onOpenNews,
 }) => {
-  const [parallax, setParallax] = useState({ x: 0, y: 0 });
   const { meta: houseMeta } = resolveApplicationHouse(activeApp);
-
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const nx = (e.clientX - rect.left) / rect.width - 0.5;
-    const ny = (e.clientY - rect.top) / rect.height - 0.5;
-    setParallax({ x: nx * -14, y: ny * -10 });
-  };
+  const latestNews = newsPosts[0] || null;
 
   return (
     <div className="space-y-5 pb-6">
-      {/* Banner Hero estilo Riot Client com Profundidade Sutil */}
-      <ArcaneFrame
-        className="relative overflow-hidden p-7 min-h-[270px] flex flex-col justify-end animate-stagger-in"
-      >
-        <div
-          onMouseMove={handleMouseMove}
-          onMouseLeave={() => setParallax({ x: 0, y: 0 })}
-          className="absolute inset-0 overflow-hidden"
-        >
-          <img
-            src="/assets/logohigh_4x.jpg"
-            alt="Castelo de Hogwarts — ACCIO RP"
-            style={{
-              transform: `scale(1.08) translate3d(${parallax.x}px, ${parallax.y}px, 0)`,
-            }}
-            className="h-full w-full object-cover opacity-35 transition-transform duration-500 ease-[var(--ease-arcane)]"
-            draggable={false}
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#0A0808] via-[#0A0808]/80 to-transparent" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0A0808] via-transparent to-[#0A0808]/40" />
-        </div>
-
-        <div className="relative z-10 max-w-2xl space-y-3">
-          <div className="flex items-center gap-3">
-            <span className="eyebrow">Anos 2000 · Diretor Aurelian Vale Diggory</span>
-          </div>
-
-          <div className="relative inline-block overflow-hidden">
-            <h2 className="font-display title-metallic text-3xl sm:text-4xl tracking-[0.06em]">
-              {activeApp
-                ? `BEM-VINDO, ${activeApp.first_name.toUpperCase()}`
-                : 'O EXPRESSO AGUARDA NA PLATAFORMA 9¾'}
-            </h2>
-            <div className="animate-title-glint pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-[#fff4d4]/45 to-transparent" />
-          </div>
-
-          <p className="font-serif text-base leading-relaxed text-[#F3EDE2]/90">
-            {activeApp
-              ? `Sua jornada em ${houseMeta.name} está pronta. Mods, pacotes e autenticação ministerial são sincronizados automaticamente antes de cada embarque.`
-              : 'Conecte sua conta Discord do portal ACCIO RP para sincronizar sua matrícula, baixar automaticamente o Beco Diagonal (#1520949) e entrar com 1 clique.'}
-          </p>
-
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <button
-              type="button"
-              onMouseEnter={() => soundFx.playHover()}
-              onClick={() => {
-                soundFx.playClick();
-                onOpenPortal(PORTAL_URL);
-              }}
-              className="btn-bevel-secondary inline-flex items-center gap-2 px-4 py-2 text-[11px] font-semibold cursor-pointer"
-            >
-              <ExternalLink className="h-3.5 w-3.5 text-[var(--house-accent)]" />
-              <span>Abrir Portal Oficial</span>
-            </button>
-            <button
-              type="button"
-              onMouseEnter={() => soundFx.playHover()}
-              onClick={() => {
-                soundFx.playClick();
-                onOpenPortal(DISCORD_INVITE_URL);
-              }}
-              className="btn-bevel-secondary inline-flex items-center gap-2 px-4 py-2 text-[11px] font-semibold cursor-pointer"
-            >
-              <Sparkles className="h-3.5 w-3.5 text-[var(--house-accent)]" />
-              <span>Discord da Comunidade</span>
-            </button>
-          </div>
-        </div>
-      </ArcaneFrame>
+      {/* Hero Section de Notícias em Slide (Inspiração Riot Client) */}
+      <NewsHeroCarousel
+        posts={newsPosts}
+        loading={newsLoading}
+        activeApp={activeApp}
+        reducedMotion={reducedMotion}
+        modalOpen={newsModalOpen}
+        onOpenPost={(postId) => onOpenNews?.(postId)}
+        onOpenPortal={onOpenPortal}
+      />
 
       {manifestWarning && (
         <div className="border border-[#D89B35]/45 bg-[#2B080A]/35 px-4 py-2.5 text-xs text-[#F5D276] animate-stagger-in">

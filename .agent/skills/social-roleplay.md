@@ -119,9 +119,9 @@ Events.on('viccs:social:chatIC', (player, message) => {
 5. **Emotes** respeitam cooldown para prevenir spam de animações
 6. **TODA mensagem** de chat passa pelo server para validação
 
-## Notas do Runtime ArcaneMP (`v1.16.0 – v1.18.2 / FW 44.4.0`)
+## Notas do Runtime ArcaneMP (`v1.16.0 – v1.19.3 / FW 45.2.0`)
 
 - **Assentos Nativos (`seats`, `v1.16.0+`):** jogadores podem sentar em cadeiras, bancos, sofás e poltronas do mundo com animações nativas (`F` para levantar; feitiços bloqueados sentado).
 - **Props & Cosméticos:** até **`6` props simultâneos** por jogador (com escala e materiais individuais) e slots cosméticos por cima dos trajes.
 - **Expressões Faciais Locais (`v1.18.2`):** expressões faciais enviadas pelo servidor (ex.: `/face` no `hmp-emotes`) passam a aparecer também no rosto do próprio jogador local, além dos jogadores remotos.
-- **Voz, Emotes, Multidões & Stealth Noclip (`v1.16.0 – v1.18.2`):** corrigidos movimento após emotes longos, *push-to-talk* com menu em foco, movimento labial no chat de voz, afundamento (`~60 cm`) em escadas/nado/escalada, escala de vassouras pequenas (ex.: dragão), ocultação de jogadores recém-carregados até suas roupas aparecerem (com cache de proximidade de `45 s`), fim da reconstrução de roupas a cada `500 ms` em escala padrão (`1.0`), e `AnimationSharing` (`v1.17.2+`) — ao reexibir um personagem após stealth noclip, restaurar a aparência exata via `Appearance.apply` (`captureStealthAppearance`/`restoreStealthAppearance`).
+- **Voz, Emotes, Multidões & Stealth Noclip (`v1.16.0 – v1.19.3`):** alcances padrão do Voice Chat atualizados em `2026-12-20` para **`3 m` (sussurro) / `7 m` (fala normal) / `15 m` (grito)** (`name tags` permanecem em `25 m`), priorização dos mais próximos em multidão (`v1.19.2`) e jitter buffer sem limite de falantes simultâneos (`v1.19.3`). Caminhada respeita gênero/disfarce e pernas se movem ao andar mirando (`v1.19.3`). Mantidos fixes anteriores de movimento após emotes longos, *push-to-talk* com menu em foco, movimento labial, afundamento (`~60 cm`), escala de vassouras pequenas, cache de proximidade de `45 s`, fim do rebuild de roupas a cada `500 ms` em escala `1.0` e `captureStealthAppearance`/`restoreStealthAppearance`.

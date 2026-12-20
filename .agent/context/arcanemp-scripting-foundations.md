@@ -1,11 +1,11 @@
-# ArcaneMP 1.18.2 (FW 44.4.0) & HMP Foundations v0.12.0 — Mapa de Scripting
+# ArcaneMP 1.19.3 (FW 45.2.0) & HMP Foundations v0.12.0 — Mapa de Scripting
 
-> Referência técnica baseada na documentação oficial do **ArcaneMP** (`https://docs.arcane.mp`), nos 30 resources base instalados em `server/resources/hmp-*` (`v0.12.0`) e nos logs reais de runtime `ArcaneMP 1.18.2 (FW 44.4.0)`.
+> Referência técnica baseada na documentação oficial do **ArcaneMP** (`https://docs.arcane.mp`), nos 30 resources base instalados em `server/resources/hmp-*` (`v0.12.0`) e nos changelogs/binários locais `ArcaneMP 1.19.3 (FW 45.2.0)` (adotados em `2026-12-20`).
 > **Princípio VICCS:** Os scripts base `hmp-*` são o ponto de partida e aprendizado; os resources `viccs-*` devem **consumir, estender e expandir** essas APIs sem duplicar tabelas ou competir com o estado nativo.
 
 ---
 
-## 1. Primitivas Reais do Runtime ArcaneMP (`1.18.2` / Framework `44.4.0`)
+## 1. Primitivas Reais do Runtime ArcaneMP (`1.19.3` / Framework `45.2.0`)
 
 ### Manifesto (`package.json`)
 
@@ -212,3 +212,22 @@ Diff direto observado nos logs de runtime (`ArcaneMP 1.16.2` → `1.17.2 / FW 44
    * **Expressões Faciais Locais:** expressões enviadas pelo servidor (ex.: `/face` do `hmp-emotes`) agora também aparecem no rosto do próprio jogador local (antes apenas outros jogadores viam).
    * **`AvatarPreview` Estabilizado:** luz de estúdio não vaza mais para o personagem no mundo, outros jogadores, NPCs ou feixes na neblina; preview acompanha a câmera sem atraso/desvio de 1 frame; personagens em escala padrão (`1.0`) não sofrem reaplicação de escala e reconstrução de roupas a cada `500 ms`.
    * **Server `.pak` Loading:** pacotes `.pak` enviados pelo servidor voltaram a ser aceitos e carregados pelos clientes.
+
+---
+
+## 8. Novidades & Correções Verificadas na `1.19.2` + `1.19.3` (`FW 45.2.0` · Adotado em `2026-12-20`)
+
+1. **Compatibilidade Obrigatória (`1.19.2+`):**
+   * Clientes e servidores anteriores à `1.19.0` **não conectam** na `1.19.2`/`1.19.3`. Exige alinhamento de `launcher/manifest.json`, `arcanemp-client-1.19.3.zip` e pacote VPS.
+2. **Voice Chat & Multidões:**
+   * Novos alcances padrão adotados em `viccs-ui`: **`3 m` (sussurro) / `7 m` (fala normal) / `15 m` (grito)** (`300 / 700 / 1500 cm`); name tags permanecem em `25 m`.
+   * Jitter buffer por falante **sem limite** de falantes simultâneos (`1.19.3`) e priorização dos mais próximos em multidão (`1.19.2`).
+3. **Combate Aéreo, Animações & Mundo Sincronizado:**
+   * **Feitiços em Vassoura (`1.19.3`):** feitiços agora acertam pilotos em voo e a altura replicada do piloto foi corrigida (antes `+83 cm`). Revisar regras RP aéreas antes de assumir imunidade em voo.
+   * **Animações:** caminhada respeita o gênero do personagem (inclusive disfarces) e pernas se movem ao andar mirando.
+   * **Vida Selvagem & Mods:** animais de fazenda e 9 tipos de vida selvagem sincronizados; checagem de espaço em disco antes de copiar mods e recuperação de mod parcial (evita crash em loop no boot).
+4. **Novas APIs & Runtime (`Framework 45.2.0`):**
+   * `Game.setCursorPosition(x, y)`: posiciona o cursor **somente** com cursor visível (control lock ou web view focada); caso contrário, não faz nada e retorna `false` (sempre checar retorno).
+   * `Herbology.place`: nova opção `hideReadyIcon` para ocultar ícone de planta madura com rendimento nativo quando o servidor usar yield customizado.
+   * Charmed Compass em rotas de blip, desligar execução automática por NPC, rotas aéreas para personagens, objetos com passageiros, push/velocidade de vassoura e rotação/escala de `LevelObjects`.
+   * Save não bloqueante nos resources oficiais `roles`, `housing`, `npcs` e `rp-inventory` (no VICCS, os equivalentes `hmp-core`, `hmp-houses`, `hmp-inventory` e `hmp-npcs` já usam `stop()` assíncrono em `resourceStop` com `.catch(...)` e nenhum script `viccs-*` assume save síncrono).

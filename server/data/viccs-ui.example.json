@@ -72,9 +72,9 @@
     "muteWhileDead": true,
     "showNametagIndicator": true,
     "rangesCm": {
-      "whisper": 600,
-      "normal": 2500,
-      "shout": 6000
+      "whisper": 300,
+      "normal": 700,
+      "shout": 1500
     }
   },
   "worldMap": {

@@ -3174,13 +3174,13 @@ test('1.64.1.0.0.6e Proximity Voice controller enforces server ranges, dead mute
             enabled: true,
             pushToTalkKey: 'v',
             cycleTierKey: 'f3',
-            rangesCm: { whisper: 600, normal: 2500, shout: 6000 },
+            rangesCm: { whisper: 300, normal: 700, shout: 1500 },
         },
     });
     assert.equal(cfg.pushToTalkKey, 'v');
     assert.equal(cfg.cycleTierKey, 'f3');
-    assert.equal(getVoiceTierMeta(0, cfg).rangeMeters, 6);
-    assert.equal(getVoiceTierMeta(2, cfg).rangeMeters, 60);
+    assert.equal(getVoiceTierMeta(0, cfg).rangeMeters, 3);
+    assert.equal(getVoiceTierMeta(2, cfg).rangeMeters, 15);
     assert.equal(buildVoiceConfigPayload(cfg).tiers[2].label, 'Gritar');
 
     const serverCalls = [];
@@ -3223,16 +3223,16 @@ test('1.64.1.0.0.6e Proximity Voice controller enforces server ranges, dead mute
 
     controller.start();
     assert.deepEqual(serverCalls.slice(0, 4), [
-        ['setRange', 2500],
-        ['setTierRange', 0, 600],
+        ['setRange', 700],
+        ['setTierRange', 0, 300],
         ['setTierRange', 1, 0],
-        ['setTierRange', 2, 6000],
+        ['setTierRange', 2, 1500],
     ]);
 
     eventHandlers.get('playerVoiceTierChange')(player, 2);
     assert.equal(emittedPlayer.at(-1).ev, 'viccs:ui:voice:state');
     assert.equal(emittedPlayer.at(-1).data.tier, 2);
-    assert.equal(emittedPlayer.at(-1).data.rangeMeters, 60);
+    assert.equal(emittedPlayer.at(-1).data.rangeMeters, 15);
 
     eventHandlers.get('playerVoiceStart')(player);
     assert.equal(emittedAll.at(-1).ev, 'viccs:ui:voice:peerTalking');
@@ -3346,9 +3346,9 @@ test('1.64.1.0.0.6e client Voice shortcut cycles proximity, syncs HUD pill anima
         defaultTier: 1,
         showNametagIndicator: true,
         tiers: {
-            0: { id: 'whisper', label: 'Sussurro', shortLabel: 'Sussurro', rangeCm: 600, rangeMeters: 6 },
-            1: { id: 'normal', label: 'Voz Normal', shortLabel: 'Normal', rangeCm: 2500, rangeMeters: 25 },
-            2: { id: 'shout', label: 'Gritar', shortLabel: 'Grito', rangeCm: 6000, rangeMeters: 60 },
+            0: { id: 'whisper', label: 'Sussurro', shortLabel: 'Sussurro', rangeCm: 300, rangeMeters: 3 },
+            1: { id: 'normal', label: 'Voz Normal', shortLabel: 'Normal', rangeCm: 700, rangeMeters: 7 },
+            2: { id: 'shout', label: 'Gritar', shortLabel: 'Grito', rangeCm: 1500, rangeMeters: 15 },
         },
     }));
 
@@ -3364,7 +3364,7 @@ test('1.64.1.0.0.6e client Voice shortcut cycles proximity, syncs HUD pill anima
     assert.ok(lastHud?.data?.voice);
     assert.equal(lastHud.data.voice.tier, 2);
     assert.equal(lastHud.data.voice.talking, true);
-    assert.equal(lastHud.data.voice.rangeMeters, 60);
+    assert.equal(lastHud.data.voice.rangeMeters, 15);
     assert.equal(lastHud.data.voice.switching, true);
     assert.ok(lastHud.data.voice.inputLevel >= 0.7);
 

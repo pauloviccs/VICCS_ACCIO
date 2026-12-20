@@ -434,9 +434,9 @@ let voiceConfig = {
     defaultTier: 1,
     showNametagIndicator: true,
     tiers: {
-        0: { id: 'whisper', label: 'Sussurro', shortLabel: 'Sussurro', rangeCm: 600, rangeMeters: 6 },
-        1: { id: 'normal', label: 'Voz Normal', shortLabel: 'Normal', rangeCm: 2500, rangeMeters: 25 },
-        2: { id: 'shout', label: 'Gritar', shortLabel: 'Grito', rangeCm: 6000, rangeMeters: 60 },
+        0: { id: 'whisper', label: 'Sussurro', shortLabel: 'Sussurro', rangeCm: 300, rangeMeters: 3 },
+        1: { id: 'normal', label: 'Voz Normal', shortLabel: 'Normal', rangeCm: 700, rangeMeters: 7 },
+        2: { id: 'shout', label: 'Gritar', shortLabel: 'Grito', rangeCm: 1500, rangeMeters: 15 },
     },
 };
 let voiceState = {

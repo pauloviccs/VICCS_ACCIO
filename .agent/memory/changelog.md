@@ -1,5 +1,31 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.50] — 2026-12-20
+
+### Etapa 1 — Adoção do `ArcaneMP 1.19.3` (`FW 45.2.0`, inclui `1.19.2`) & Voice Chat `3/7/15 m`
+- **Voice Chat (`viccs-ui`):** atualizados alcances padrão de `600 / 2500 / 6000 cm` (`6 / 25 / 60 m`) para **`300 / 700 / 1500 cm` (`3 / 7 / 15 m`)** em `server/voice.js`, `client/main.js`, `config/default.json`, `server/data/viccs-ui.json`, `server/data/viccs-ui.example.json` e `test/service.test.js`.
+- **Manifesto do Launcher (`launcher/manifest.example.json` → `launcher/manifest.json`):** atualizado `clientRuntime` para `arcanempVersion: "1.19.3"`, `frameworkVersion: "45.2.0"`, `archiveUrl` `arcanemp-client-1.19.3.zip` (`archiveSha256: ""` até a Etapa 4) e regenerado `manifest.json` com hashes/tamanhos reais dos binários `1.19.3` locais (`41` resources).
+- **Compatibilidade `Framework 45.2.0` verificada:** nenhum script `viccs-*` assume save síncrono em `resourceStop`; `hmp-core`, `hmp-houses`, `hmp-inventory` e `hmp-npcs` executam `stop()` assíncrono com `.catch(...)` (o repo não possui `hmp-roles`, `hmp-housing` nem `rp-inventory`). Nenhuma chamada pré-existente a `Game.setCursorPosition` ou `Herbology.place`.
+- **Contexto, Regras & Skills Atualizados:** `arcanemp-scripting-foundations.md` (seção 8), `rules.md`, `arcanemp-hogwarts-modding.md`, `social-roleplay.md` e `stack.md` documentando obrigatoriedade `1.19.2+` (pré-`1.19.0` não conecta), feitiços acertando pilotos de vassoura (`-83 cm`), animações por gênero/disfarce, jitter buffer de voz e novas APIs (`Game.setCursorPosition`, `Herbology.place` `hideReadyIcon`).
+
+---
+
+## [0.4.49] — 2026-12-20
+
+### Sync Completo de Overview & Memória + Detecção de Binários Locais `ArcaneMP 1.19.3` (`FW 45.2.0`)
+- **Auditoria do Filesystem & Contagens Reais (`2026-12-20`):**
+  - Confirmados `41` resources (`30` `hmp-*` + `11` `viccs-*`), `61` JSONs em `server/data/` (`33` `viccs-*` + `28` `hmp-*`), `27` skills, `61` pacotes em `.agent/vps/updates/` (último: `1.82.2.0.0.8f`), `53` grupos de logs (`0..52`), `17` specs em `sistemas-futuros/`, `5` guias em `assets-hl/`, `2` docs em `arcanemp-updates/`, `2` migrations em `supabase/migrations/`, `8` arquivos em `shared/news-content/` (`7` espelhados), `225` assets em `viccs-ui/ui/assets/` (`129` em `hl/`) e `.agent/keys/` ignorado em `.gitignore:13`.
+  - Registrados arquivos untracked no working tree: `.agent/artifacts/navbar_accio_icon_qa.md`, `.agent/assets/mp4/0.mp4`, `.agent/assets/pottermore-assets/assets-images/`, `.agent/implementation-plans/arcanemp-updates/` (`v1.19.2`, `v1.19.3`), `icones-animados-menu-website.md` e `icones-etapa-final-commit-deploy.md`.
+- **Drift Detectado (`ArcaneMP 1.19.3` / `FW 45.2.0` vs. Manifesto/Pacote `1.18.2`):**
+  - Binários locais atualizados em `2026-12-20 15:48`: `client/ArcaneMPClient.dll` (`1.19.3`, `49.045.872` bytes), `client/ArcaneMPLauncher.exe` (`1.19.3`, `6.678.384` bytes, canal `stable`) e `server/ArcaneMPServer.exe` / `libnode.dll` / `crashpad_handler.exe`.
+  - `launcher/manifest.json` e o pacote VPS `1.82.2.0.0.8f` permanecem em `1.18.2` (`FW 44.4.0`), e `server/resources/viccs-ui/server/voice.js` ainda define alcances `6m / 25m / 60m` (vs. novo padrão `3m / 7m / 15m` da `1.19.2`).
+- **Verificação Automatizada Re-executada (`2026-12-20`):**
+  - `node --test` nas `11` suítes `server/resources/**/*.test.js`: **`218/218` aprovados** (`0` falhas, `0` skipped).
+  - `node --experimental-strip-types --test shared/news-content/news-content.test.ts website/tests/newsEditorSchema.test.ts`: **`10/10` aprovados** (`0` falhas).
+  - `node scripts/sync-news-content.mjs --check`: **OK** (`7` arquivos espelhados).
+
+---
+
 ## [0.4.48] — 2026-12-19
 
 ### Sistema `AccioIcon` (18 Variantes SVG Animadas), Navbar Reorganizada & Ajuste `MusicPlayerWidget` em `360px`

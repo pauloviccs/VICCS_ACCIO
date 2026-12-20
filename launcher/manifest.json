@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-17T15:40:55.673Z",
+  "generatedAt": "2026-12-20T23:00:26.814Z",
   "launcher": {
     "displayVersion": "0.0.7.a",
     "semver": "0.0.7",
@@ -34,20 +34,20 @@
     }
   },
   "clientRuntime": {
-    "arcanempVersion": "1.18.2",
-    "frameworkVersion": "44.4.0",
-    "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.18.2.zip",
-    "archiveSha256": "f3ec7fee8e80c0b8a1b32d5394f50b7880d623bfa30017afc5894492fbbf4352",
+    "arcanempVersion": "1.19.3",
+    "frameworkVersion": "45.2.0",
+    "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.19.3.zip",
+    "archiveSha256": "",
     "requiredFiles": [
       {
         "path": "ArcaneMPLauncher.exe",
-        "sha256": "1bd6a5df7f00d99b48bcc52c876db9385b26c28a8b00d3e4ab93c91d5d97a1c7",
-        "size": 6665216
+        "sha256": "c7f3924be8f6b635149e34128a03b44c6fcdb0cea01f6c3ab30f96d9cd1e49dd",
+        "size": 6678384
       },
       {
         "path": "ArcaneMPClient.dll",
-        "sha256": "49ff1c9f0e6ab18ed56db4550108e738329ef1f79c9697ce1f64cf1538f14c48",
-        "size": 45900800
+        "sha256": "65ccba537710dcb8f0dba5cf29cdc9ae343671aa934ebbc553bdce29f44fad1b",
+        "size": 49045872
       },
       {
         "path": "files/paks/RemoteAvatar_P.pak",

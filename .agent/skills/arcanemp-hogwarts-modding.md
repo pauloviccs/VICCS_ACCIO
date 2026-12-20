@@ -1,4 +1,4 @@
-# Skill: ArcaneMP (`1.18.2`) + Hogwarts Legacy (`UE 4.27.2`) Modding
+# Skill: ArcaneMP (`1.19.3`) + Hogwarts Legacy (`UE 4.27.2`) Modding
 
 ## Quando Usar
 Sempre que criar, depurar ou expandir scripts `viccs-*`, WebViews CEF, **Billboards** 3D, NPCs, props 3D, magias ou integrar assets/blueprints customizados (`.pak`/`.utoc`/`.ucas`/CurseForge) no servidor VICCS Accio.
@@ -6,14 +6,14 @@ Sempre que criar, depurar ou expandir scripts `viccs-*`, WebViews CEF, **Billboa
 ---
 
 ## 1. Referência Canônica (Fonte Única)
-- **Skill Global Antigravity:** `~/.gemini/config/skills/arcanemp-hogwarts-modding/SKILL.md` (contém contratos de `1.16.0` → `1.18.2 / FW 44.4.0`, HMP Foundations `v0.12.0` e pipeline UE `4.27.2`).
+- **Skill Global Antigravity:** `~/.gemini/config/skills/arcanemp-hogwarts-modding/SKILL.md` (contém contratos de `1.16.0` → `1.19.3 / FW 45.2.0`, HMP Foundations `v0.12.0` e pipeline UE `4.27.2`).
 - **Mapa Técnico do Projeto:** `.agent/context/arcanemp-scripting-foundations.md`.
 - **Extração & Uso de Assets Nativos HL:** `.agent/skills/hl-native-assets-extraction.md`, `.agent/context/guia_completo_de_extra_o_e_uso_de_assets_nativos_no_arcanemp.md` e `.agent/context/contexto_de_arquitetura_e_assets_arcanemp_chronix.md`.
 - **Contratos Tipados Locais:** sempre consultar `server/resources/hmp-<nome>/types.d.ts` antes de chamar exports do HMP Foundations.
 
 ---
 
-## 2. Regras Obrigatórias da Engine Atual (`ArcaneMP 1.18.2 / FW 44.4.0`)
+## 2. Regras Obrigatórias da Engine Atual (`ArcaneMP 1.19.3 / FW 45.2.0`)
 
 1. **Client (`V8` + `CEF sem GPU`) vs Server (`Node.js Autoritativo`):**
    - Nunca usar React/Vue/Three.js/WebGL nem `backdrop-filter` dentro de WebViews (evita glitches de renderização em `Lumos` e queda de FPS em OSR). Usar HTML/CSS leve (`tokens.css` + `ornaments.js`) + `AvatarPreview` / `CreatorPreview` / `Portrait` / `Canvas 2D` (`{ willReadFrequently: true }`) + ícones locais `fw://resources/...`.
@@ -33,7 +33,12 @@ Sempre que criar, depurar ou expandir scripts `viccs-*`, WebViews CEF, **Billboa
    - **API `Shapes` (Client-side):** formas geométricas 3D no mundo (`ring | sphere | box | cylinder | polygon | line`, até `1024` por cliente, com `attachTo` e `ground`).
    - **Correções `AvatarPreview`:** luz de estúdio isolada (não vaza mais para o personagem/mundo nem gera feixes na neblina), sem atraso/desvio de 1 frame ao girar a câmera, e sem reconstrução de roupas a cada 500ms em escala `1.0`.
    - **Expressões Faciais, Varinha `F5` & `.pak` do Servidor:** `/face` e expressões faciais agora aparecem também no rosto do próprio jogador local; alternância rápida da varinha via `F5` usa `LocalPlayer.wand.equip()/unequip()` + `player.wand.equip()/unequip()` autoritativo (`viccs:ui:wand:toggle`); arquivos `.pak` enviados pelo servidor voltaram a montar e carregar corretamente no cliente.
-4. **Mira Universal, Raycast e Seleção de NPCs/Props:**
+4. **Novidades & Correções `1.19.2` + `1.19.3` (`FW 45.2.0`):**
+   - **Compatibilidade:** clientes/servidores pré-`1.19.0` não conectam.
+   - **Voice Chat:** padrão `3 m` (sussurro) / `7 m` (normal) / `15 m` (grito), name tags `25 m`, jitter buffer sem cap de falantes simultâneos.
+   - **Combate & Animações:** feitiços agora acertam pilotos de vassoura e altura do piloto corrigida (`-83 cm`); caminhada respeita gênero/disfarce e pernas se movem ao andar mirando.
+   - **APIs Novas:** `Game.setCursorPosition(x, y)` (retorna `false` sem cursor visível), `Herbology.place` opção `hideReadyIcon`, Charmed Compass em rotas de blip, rotação/escala em `LevelObjects`, rotas aéreas/passageiros e controle de vassoura por script.
+5. **Mira Universal, Raycast e Seleção de NPCs/Props:**
    - `World.lineTrace({ traceComplex: false, channel: 'visibility', ignoreLocalPlayer: true })` frequentemente atravessa cápsulas de NPCs/Pawns e acerta o chão atrás.
    - Sempre calcular interseção 3D raio × cápsula (`GizmoMath.raySegmentClosestDistance`) contra NPCs/entidades dentro de `hitDistCm` antes de retornar `levelObject`.
    - Props nativos do mapa usam `LevelObjects.describe(key)` + `hide/show` combinados com `WorldObject.create`.

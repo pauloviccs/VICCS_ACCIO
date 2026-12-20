@@ -18,9 +18,9 @@ const DEFAULT_VOICE_CONFIG = Object.freeze({
     muteWhileDead: true,
     showNametagIndicator: true,
     rangesCm: {
-        whisper: 600,
-        normal: 2500,
-        shout: 6000,
+        whisper: 300,
+        normal: 700,
+        shout: 1500,
     },
     tiers: {
         0: { id: 'whisper', label: 'Sussurro', shortLabel: 'Sussurro' },

@@ -4,7 +4,7 @@
 
 | Camada | Tecnologia | Versão | Notas |
 | -------- | ----------- | -------- | ------- |
-| Framework Core | Arcane MP (MafiaHub) | 1.18.2 (FW 44.4.0) | Framework C++ com hooks no Hogwarts Legacy |
+| Framework Core | Arcane MP (MafiaHub) | `1.19.3` (FW `45.2.0`) | Adotado em `2026-12-20` (inclui `1.19.2`); binários locais + `launcher/manifest.json` alinhados; `arcanemp-client-1.19.3.zip` e pacote VPS ficam na Etapa 4 |
 | HMP Foundations | Base Resources (`hmp-*`) | v0.12.0 | 30 resources em `server/resources/` |
 | Server Runtime | Node.js | 18+ LTS | Runtime dos serverScripts |
 | Client Runtime | V8 (Sandboxed) | Embarcado | Execução isolada no cliente |

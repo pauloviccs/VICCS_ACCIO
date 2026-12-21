@@ -9,7 +9,7 @@ const vm = require('node:vm');
 const UI_ROOT = path.resolve(__dirname, '..');
 const RESOURCES_ROOT = path.resolve(UI_ROOT, '..');
 
-function loadUiClientSandbox({ hasSetMutedEvents = true, mutedThrows = false, withNametags = true } = {}) {
+function loadUiClientSandbox({ withNametags = true, hmpAudioApi = null } = {}) {
     const clientEvents = new Map();
     const emittedLocal = [];
     const emittedServer = [];
@@ -17,9 +17,9 @@ function loadUiClientSandbox({ hasSetMutedEvents = true, mutedThrows = false, wi
     const webListeners = [];
     const nametagVisibleCalls = [];
     const nametagLabelCalls = [];
-    const mutedEventCalls = [];
     const playedSounds = [];
     const stoppedSounds = [];
+    const shortcuts = new Map();
     const timers = [];
     let nextTimerId = 1;
     let nextSoundHandle = 1;
@@ -56,11 +56,17 @@ function loadUiClientSandbox({ hasSetMutedEvents = true, mutedThrows = false, wi
                     return {
                         input: {
                             controls: { acquire: () => ({ release: () => {} }), held: () => false },
-                            shortcuts: { register: () => () => {} },
+                            shortcuts: {
+                                register: (def) => {
+                                    if (def?.id) shortcuts.set(def.id, def);
+                                    return () => { if (def?.id) shortcuts.delete(def.id); };
+                                },
+                            },
                         },
                     };
                 }
                 if (name === 'hmp-interact') return { register: () => () => {} };
+                if (name === 'hmp-audio') return hmpAudioApi;
                 return null;
             },
         },
@@ -99,12 +105,6 @@ function loadUiClientSandbox({ hasSetMutedEvents = true, mutedThrows = false, wi
             stopSound: (handle) => {
                 stoppedSounds.push(handle);
             },
-            ...(hasSetMutedEvents ? {
-                setMutedEvents: (list) => {
-                    if (mutedThrows) throw new Error('host muted events failure');
-                    mutedEventCalls.push([...list]);
-                },
-            } : {}),
         },
         Game: {
             setPauseMenuEnabled: () => {},
@@ -153,15 +153,15 @@ function loadUiClientSandbox({ hasSetMutedEvents = true, mutedThrows = false, wi
         emittedServer,
         nametagVisibleCalls,
         nametagLabelCalls,
-        mutedEventCalls,
         playedSounds,
         stoppedSounds,
+        shortcuts,
         timers,
         setFailPlayCount: (n) => { failPlayCount = n; },
     };
 }
 
-function loadUiServerSandbox({ coreApi, invApi, charsApi } = {}) {
+function loadUiServerSandbox({ coreApi, invApi, charsApi, audioGlobal, configOverride } = {}) {
     const file = path.join(UI_ROOT, 'server/main.js');
     const code = fs.readFileSync(file, 'utf8');
     const serverEvents = new Map();
@@ -192,6 +192,7 @@ function loadUiServerSandbox({ coreApi, invApi, charsApi } = {}) {
             if (id.startsWith('.')) return require(path.resolve(path.dirname(file), id));
             return require(id);
         },
+        ...(audioGlobal !== undefined ? { Audio: audioGlobal } : {}),
         Imports: {
             get: (name) => {
                 if (name === 'hmp-lib') {
@@ -210,7 +211,9 @@ function loadUiServerSandbox({ coreApi, invApi, charsApi } = {}) {
                 if (name === 'hmp-ui') return { notify: () => true };
                 if (name === 'viccs-core') {
                     return {
-                        config: { load: (_n, def) => def },
+                        config: {
+                            load: (n, def) => (n === 'viccs-ui' && configOverride ? configOverride(def) : def),
+                        },
                         registry: { register: () => {}, setReady: () => {} },
                         ecosystem: {
                             getApi: (n) => {
@@ -292,34 +295,79 @@ test('Item 1: RP nametags invariant — viccs-ui é dono único e nunca exibe na
     assert.equal(envOptIn.nametagVisibleCalls.at(-1), true, 'só reexibe quando todos os supressores fecharem');
 });
 
-test('Item 2: áudio de caldeirão — setMutedEvents com guarda typeof, filtro de variantes e cleanup em stop/zona', () => {
-    const env = loadUiClientSandbox({ hasSetMutedEvents: true });
-    assert.ok(env.mutedEventCalls.length >= 1, 'deve aplicar Audio.setMutedEvents no boot quando suportado');
-    assert.ok(env.mutedEventCalls[0].includes('Nurturing_Brewing_CompleteBrewing_Play'));
-    assert.ok(env.mutedEventCalls[0].includes('Nurturing_Brewing_CauldronSpawn_Play'));
+test('Item 2: áudio de caldeirão — Audio.setMutedEvents no servidor (1.19.3 server-only), filtro de variantes e cleanup no client', () => {
+    // Client 1.19.3 NAO tem Audio.setMutedEvents: garante que o client nao finge chamar essa API
+    const clientSrc = fs.readFileSync(path.join(UI_ROOT, 'client/main.js'), 'utf8');
+    const clientCodeOnly = clientSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    assert.doesNotMatch(clientCodeOnly, /Audio\.setMutedEvents\s*\(/, 'viccs-ui/client/main.js nao deve chamar API server-only Audio.setMutedEvents');
 
-    // Config do servidor mescla eventos adicionais sem perder os padrões
-    env.fire('viccs:ui:audio:config', JSON.stringify({
-        mutedNativeEvents: ['Nurturing_Brewing_Cauldron_Bubble_Loop'],
-    }));
-    const lastMuted = env.mutedEventCalls.at(-1);
-    assert.ok(lastMuted.includes('Nurturing_Brewing_CompleteBrewing_Play'));
-    assert.ok(lastMuted.includes('Nurturing_Brewing_Cauldron_Bubble_Loop'));
-
-    // Sem Audio.setMutedEvents no host antigo: não pode lançar erro
+    const env = loadUiClientSandbox();
+    // Config do servidor nao quebra o client mesmo sem Audio.setMutedEvents
     assert.doesNotThrow(() => {
-        const legacyEnv = loadUiClientSandbox({ hasSetMutedEvents: false });
-        legacyEnv.fire('worldReady');
-        legacyEnv.fire('viccs:ui:audio:config', JSON.stringify({ mutedNativeEvents: ['X_Brew_Loop'] }));
+        env.fire('worldReady');
+        env.fire('viccs:ui:audio:config', JSON.stringify({
+            mutedNativeEvents: ['Nurturing_Brewing_Cauldron_Bubble_Loop'],
+        }));
     });
 
-    // Erro interno de Audio.setMutedEvents: não pode quebrar client
+    // Servidor aplica Audio.setMutedEvents com dedupe lowercase, filtro de vazios e cap 64
+    const serverMutedCalls = [];
+    const manyEvents = Array.from({ length: 80 }, (_, idx) => `Event_${idx}`);
+    const srvEnv = loadUiServerSandbox({
+        configOverride: (def) => ({
+            ...def,
+            audio: {
+                ...(def.audio || {}),
+                mutedNativeEvents: [
+                    '',
+                    '   ',
+                    'nurturing_brewing_completebrewing_play', // duplicata case-insensitive do default
+                    'Nurturing_Brewing_Cauldron_Bubble_Loop',
+                    ...manyEvents,
+                ],
+            },
+        }),
+        audioGlobal: {
+            setMutedEvents: (list) => {
+                serverMutedCalls.push([...list]);
+                return [...list];
+            },
+        },
+    });
+    for (const fn of srvEnv.serverEvents.get('resourceStart') || []) fn('viccs-ui');
+    assert.equal(serverMutedCalls.length, 1, 'deve aplicar Audio.setMutedEvents no resourceStart do servidor');
+    const applied = serverMutedCalls[0];
+    assert.ok(applied.includes('nurturing_brewing_completebrewing_play'));
+    assert.ok(applied.includes('nurturing_brewing_cauldronspawn_play'));
+    assert.ok(applied.includes('nurturing_brewing_cauldron_bubble_loop'));
+    assert.equal(applied.length, 64, 'Audio.setMutedEvents deve respeitar limite maximo de 64 eventos distintos');
+    assert.equal(new Set(applied).size, applied.length, 'Audio.setMutedEvents deve deduplicar case-insensitive');
+    assert.ok(applied.every((e) => typeof e === 'string' && e.length > 0 && e === e.toLowerCase()));
+
+    // resourceStop limpa Audio.setMutedEvents([])
+    for (const fn of srvEnv.serverEvents.get('resourceStop') || []) fn('viccs-ui');
+    assert.deepEqual(serverMutedCalls.at(-1), [], 'resourceStop deve limpar Audio.setMutedEvents com []');
+
+    // Sem Audio.setMutedEvents no host antigo: nao pode lancar erro
     assert.doesNotThrow(() => {
-        const throwingEnv = loadUiClientSandbox({ hasSetMutedEvents: true, mutedThrows: true });
-        throwingEnv.fire('worldReady');
+        const legacySrv = loadUiServerSandbox({ audioGlobal: {} });
+        for (const fn of legacySrv.serverEvents.get('resourceStart') || []) fn('viccs-ui');
+        for (const fn of legacySrv.serverEvents.get('resourceStop') || []) fn('viccs-ui');
     });
 
-    // Variantes de brewing/caldeirão fora da blacklist exata são remapeadas para one-shot seguro
+    // Erro interno de Audio.setMutedEvents: nao pode quebrar server e deve logar warning
+    const throwingSrv = loadUiServerSandbox({
+        audioGlobal: {
+            setMutedEvents: () => { throw new Error('host muted events failure'); },
+        },
+    });
+    assert.doesNotThrow(() => {
+        for (const fn of throwingSrv.serverEvents.get('resourceStart') || []) fn('viccs-ui');
+        for (const fn of throwingSrv.serverEvents.get('resourceStop') || []) fn('viccs-ui');
+    });
+    assert.ok(throwingSrv.warnings.some((w) => /host muted events failure/.test(w)));
+
+    // Variantes de brewing/caldeirão fora da blacklist exata são remapeadas para one-shot seguro no client
     const riskyCues = [
         'Nurturing_Brewing_CompleteBrewing_Play',
         'Nurturing_Brewing_CauldronSpawn_Play',
@@ -405,18 +453,95 @@ test('Item 3: persistAppliedGear não lança ReferenceError: Core is not defined
     assert.doesNotThrow(() => brokenCb(null), 'erro interno em persistAppliedGear não pode vazar como uncaughtException');
     assert.ok(brokenEnv.warnings.some((w) => /core boom/.test(w)), 'erro deve ser logado como warning');
 
-    // Emissão de política RP de nametags e eventos silenciados em hmp:character:loaded
+    // Emissão de política RP de nametags (incluindo server-side Player.setNametagVisible/HealthVisible) e eventos silenciados em hmp:character:loaded
     const charLoadedEmits = [];
+    const serverNametagCalls = [];
     const loadedPlayer = {
         id: 9,
         connected: true,
+        setNametagVisible: (v) => serverNametagCalls.push(['visible', v]),
+        setNametagHealthVisible: (v) => serverNametagCalls.push(['health', v]),
         emit: (ev, data) => charLoadedEmits.push({ ev, data: typeof data === 'string' ? JSON.parse(data) : data }),
     };
     for (const fn of env.serverEvents.get('hmp:character:loaded') || []) {
         fn({ session: { player: loadedPlayer }, character: { id: 99 } });
     }
+    assert.deepEqual(serverNametagCalls, [['visible', false], ['health', false]], 'servidor deve ocultar nametag e barra de vida em modo RP');
     const policy = charLoadedEmits.find((e) => e.ev === 'viccs:ui:nametags:policy');
     assert.equal(policy?.data?.showPlayerNametags, false);
     const audioCfg = charLoadedEmits.find((e) => e.ev === 'viccs:ui:audio:config');
-    assert.ok(audioCfg?.data?.mutedNativeEvents?.includes('Nurturing_Brewing_CompleteBrewing_Play'));
+    assert.ok(audioCfg?.data?.mutedNativeEvents?.includes('nurturing_brewing_completebrewing_play'));
+});
+
+test('frente-k: regressoes ReferenceError — RESOURCE_NAME em viccs-ui/client e activeView/setControlsLocked em viccs-quests/client', () => {
+    const uiClientSrc = fs.readFileSync(path.join(UI_ROOT, 'client/main.js'), 'utf8');
+    assert.doesNotMatch(uiClientSrc, /\bRESOURCE_NAME\b/, 'viccs-ui/client/main.js nao deve usar RESOURCE_NAME indefinido');
+    const voiceCueCalls = [];
+    const uiEnv = loadUiClientSandbox({
+        hmpAudioApi: {
+            sounds: {
+                play: (owner, cue, opts) => { voiceCueCalls.push({ owner, cue, opts }); },
+            },
+        },
+    });
+    assert.doesNotThrow(() => uiEnv.fire('viccs:ui:voice:config', JSON.stringify({ enabled: true, tier: 1 })));
+    const voiceCycleShortcut = uiEnv.shortcuts.get('voice-tier-cycle');
+    assert.ok(voiceCycleShortcut, 'shortcut voice-tier-cycle deve estar registrado');
+    assert.doesNotThrow(() => voiceCycleShortcut.handler());
+    assert.equal(voiceCueCalls.some((c) => c.owner?.resource === 'viccs-ui' && c.cue === 'click'), true, 'playLocalVoiceUiCue deve chamar hmp-audio com resource viccs-ui');
+
+    const questsClientPath = path.join(RESOURCES_ROOT, 'viccs-quests/client/main.js');
+    const questsClientSrc = fs.readFileSync(questsClientPath, 'utf8');
+    assert.doesNotMatch(questsClientSrc, /\bactiveView\b/, 'viccs-quests/client/main.js nao deve referenciar activeView inexistente');
+    assert.doesNotMatch(questsClientSrc, /\bsetControlsLocked\b/, 'viccs-quests/client/main.js nao deve referenciar setControlsLocked inexistente');
+
+    const qEvents = new Map();
+    const webViews = new Map();
+    let leaseReleased = 0;
+    let leaseAcquired = 0;
+    const qSandbox = {
+        console, Date, Math, JSON, Set, Map, Number, String, Boolean, Array, Object, Error,
+        setTimeout: () => 1,
+        clearTimeout: () => {},
+        setInterval: () => 1,
+        clearInterval: () => {},
+        Imports: {
+            get: () => ({
+                logger: { create: () => ({ info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }) },
+                input: {
+                    controls: {
+                        acquire: () => { leaseAcquired++; return { release: () => { leaseReleased++; } }; },
+                        held: () => false,
+                    },
+                    shortcuts: { register: () => () => {} },
+                },
+            }),
+        },
+        Events: {
+            on: (ev, fn) => qEvents.set(ev, fn),
+            emit: () => {},
+            emitServer: () => {},
+        },
+        Web: {
+            createView: (url) => { const id = webViews.size + 1; webViews.set(id, { url, handlers: new Map() }); return id; },
+            on: (id, ev, fn) => { webViews.get(id)?.handlers.set(ev, fn); },
+            emit: () => {},
+            showView: () => {},
+            hideView: () => {},
+            focusView: () => {},
+            destroyView: () => {},
+        },
+        Input: { showCursor: () => {} },
+    };
+    vm.runInNewContext(questsClientSrc, qSandbox, { filename: 'viccs-quests/client/main.js' });
+    // Abre modal terms e dispara playerMapTravelComplete: NAO pode soltar keyLease enquanto modal estiver aberto
+    qEvents.get('viccs:quests:terms:open')?.('{}');
+    const termsViewEntry = [...webViews.values()].find((v) => v.url.includes('/terms/'));
+    termsViewEntry?.handlers.get('ready')?.();
+    assert.equal(leaseAcquired, 1);
+    assert.doesNotThrow(() => qEvents.get('playerMapTravelComplete')?.());
+    assert.equal(leaseReleased, 0, 'nao deve liberar keyLease enquanto modal terms estiver aberto');
+    // Fecha modal e verifica que keyLease e liberado normalmente
+    termsViewEntry?.handlers.get('viccs:quests:terms:close')?.();
+    assert.equal(leaseReleased, 1);
 });

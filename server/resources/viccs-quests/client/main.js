@@ -18,6 +18,7 @@ let wandView = -1;
 const readyMap = { terms: false, letter: false, gringotts: false, reward: false, banner: false, wand: false };
 const pendingMap = { terms: null, letter: null, gringotts: null, reward: null, banner: [], wand: null };
 let keyLease = null;
+let activeModalKind = null;
 let rewardLease = null;
 let rewardEscDisposer = null;
 let rewardVisible = false;
@@ -133,6 +134,7 @@ function closeRewardOverlay(hideView = true) {
 }
 
 function closeAllModals() {
+    activeModalKind = null;
     for (const view of [termsView, letterView, gringottsView]) {
         if (view >= 0) {
             try { Web.focusView(view, false); } catch (_) { }
@@ -436,11 +438,13 @@ function openModal(kind, viewId, eventName, payload) {
     }
     closeAllModals();
     try {
+        activeModalKind = kind;
         Web.showView(resolvedView);
         Web.focusView(resolvedView);
         Web.emit(resolvedView, eventName, payload);
         acquireModalControls(kind);
     } catch (err) {
+        activeModalKind = null;
         logger.warn(`Erro ao abrir modal ${kind}: ${err instanceof Error ? err.message : String(err)}`);
     }
 }
@@ -1120,8 +1124,8 @@ Events.on('playerMapTravelComplete', () => {
     if (rewardVisible) {
         closeRewardOverlay(true);
     }
-    if (!activeView && !wandCutsceneActive && keyLease) {
-        setControlsLocked(false, 'map-travel-cleanup');
+    if (!activeModalKind && !wandCutsceneActive && !rewardVisible && keyLease) {
+        releaseModalControls();
     }
 });
 

@@ -86,6 +86,75 @@ const openBookPlayers = new Map();
 const pendingLogoutKicks = new Map();
 const seatingTracker = new SeatingOccupancyTracker();
 const RESTED_LOGOUT_META_KEY = 'viccs:restedLogoutState';
+const MAX_MUTED_NATIVE_AUDIO_EVENTS = 64;
+const DEFAULT_MUTED_NATIVE_AUDIO_EVENTS = Object.freeze([
+    'Nurturing_Brewing_CompleteBrewing_Play',
+    'Nurturing_Brewing_CauldronSpawn_Play',
+]);
+let lastAppliedMutedNativeEvents = [];
+
+function buildMutedNativeAudioEventsList(cfg = config) {
+    const out = [];
+    const seen = new Set();
+    const sources = [
+        ...DEFAULT_MUTED_NATIVE_AUDIO_EVENTS,
+        ...(Array.isArray(cfg?.audio?.mutedNativeEvents) ? cfg.audio.mutedNativeEvents : []),
+    ];
+    for (const raw of sources) {
+        const clean = String(raw ?? '').trim();
+        if (!clean) continue;
+        const lower = clean.toLowerCase();
+        if (seen.has(lower)) continue;
+        seen.add(lower);
+        out.push(lower);
+        if (out.length >= MAX_MUTED_NATIVE_AUDIO_EVENTS) break;
+    }
+    return out;
+}
+
+function applyServerMutedNativeEvents() {
+    if (typeof Audio === 'undefined' || typeof Audio.setMutedEvents !== 'function') return false;
+    const list = buildMutedNativeAudioEventsList(config);
+    try {
+        const applied = Audio.setMutedEvents(list);
+        lastAppliedMutedNativeEvents = Array.isArray(applied) ? [...applied] : [...list];
+        return true;
+    } catch (err) {
+        logger.warn(`Falha ao aplicar Audio.setMutedEvents no servidor: ${err instanceof Error ? err.message : String(err)}`);
+        return false;
+    }
+}
+
+function clearServerMutedNativeEvents() {
+    if (typeof Audio === 'undefined' || typeof Audio.setMutedEvents !== 'function') return false;
+    try {
+        Audio.setMutedEvents([]);
+        lastAppliedMutedNativeEvents = [];
+        return true;
+    } catch (err) {
+        logger.warn(`Falha ao limpar Audio.setMutedEvents no servidor: ${err instanceof Error ? err.message : String(err)}`);
+        return false;
+    }
+}
+
+function applyServerPlayerNametagPolicy(player) {
+    if (!player || player.connected === false) return;
+    if (config.nametags?.showPlayerNametags === true) return;
+    try {
+        if (typeof player.setNametagVisible === 'function') {
+            player.setNametagVisible(false);
+        }
+    } catch (err) {
+        logger.warn(`Falha ao aplicar setNametagVisible(false) para player #${player.id}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    try {
+        if (typeof player.setNametagHealthVisible === 'function') {
+            player.setNametagHealthVisible(false);
+        }
+    } catch (err) {
+        logger.warn(`Falha ao aplicar setNametagHealthVisible(false) para player #${player.id}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+}
 const voiceController = createVoiceController({
     config,
     events: Events,
@@ -1310,11 +1379,12 @@ Events.on('hmp:character:loaded', (payload) => {
         worldMaps: WorldMapProjection.getConfigSnapshot(),
         allowNativeMenuToggle: false,
     }));
+    applyServerPlayerNametagPolicy(player);
     player.emit('viccs:ui:nametags:policy', JSON.stringify({
         showPlayerNametags: config.nametags?.showPlayerNametags === true,
     }));
     player.emit('viccs:ui:audio:config', JSON.stringify({
-        mutedNativeEvents: Array.isArray(config.audio?.mutedNativeEvents) ? config.audio.mutedNativeEvents : [],
+        mutedNativeEvents: buildMutedNativeAudioEventsList(config),
     }));
     void syncNativeMenuAuthForPlayer(player);
     void worldMapBridge.syncPlayer(player).catch(() => {});
@@ -1536,6 +1606,7 @@ Events.on('resourceStop', (name) => {
         for (const playerId of activeAudioHandles.keys()) stopPlayerAudio(playerId);
         for (const t of pendingLogoutKicks.values()) clearTimeout(t);
         pendingLogoutKicks.clear();
+        clearServerMutedNativeEvents();
         voiceController.stop();
         seatingTracker.clear();
         openBookPlayers.clear();
@@ -1566,6 +1637,7 @@ Events.on('resourceStart', (name) => {
     }).catch((err) => {
         logger.warn(`Inicialização de viccs_hud_layouts/inventory em modo fallback: ${err instanceof Error ? err.message : String(err)}`);
     });
+    applyServerMutedNativeEvents();
     voiceController.start();
     ready = true;
     ViccsCore.registry.setReady(RESOURCE_NAME, true);

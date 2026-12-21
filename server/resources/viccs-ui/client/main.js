@@ -1084,13 +1084,11 @@ function setMutedNativeAudioEvents(eventsList) {
 }
 
 function applyMutedNativeAudioEvents() {
-    if (typeof Audio === 'undefined' || typeof Audio.setMutedEvents !== 'function') return false;
-    try {
-        Audio.setMutedEvents([...mutedNativeAudioEvents]);
-        return true;
-    } catch (_) {
-        return false;
-    }
+    // ArcaneMP 1.19.3: Audio.setMutedEvents(events: string[]): string[] e server-only
+    // (presente em ArcaneMPServer.exe e ausente em ArcaneMPClient.dll). O servidor replica
+    // a lista para todos os clientes; aqui no client mantemos o saneamento LOOP_RISK_BREW_PATTERNS
+    // e o cleanup em stopAllClientSfx().
+    return false;
 }
 
 function stopTrackedClientSfx(handle) {
@@ -1877,7 +1875,7 @@ function playLocalVoiceUiCue() {
     try {
         const audio = Imports.get('hmp-audio');
         if (audio?.sounds?.play) {
-            audio.sounds.play({ resource: RESOURCE_NAME, id: 'voice-ui' }, 'click', { duration: 1.2 });
+            audio.sounds.play({ resource: 'viccs-ui', id: 'voice-ui' }, 'click', { duration: 1.2 });
             return;
         }
     } catch (_) { }

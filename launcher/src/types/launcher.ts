@@ -186,6 +186,15 @@ export interface SyncProgressEvent {
   message: string;
 }
 
+export type UpdateToastPhase =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'downloading'
+  | 'installing'
+  | 'restarting'
+  | 'error';
+
 export interface LauncherUpdateCheck {
   currentVersion: string;
   latestVersion: string;
@@ -196,6 +205,9 @@ export interface LauncherUpdateCheck {
   source: string;
   officialUpdate?: boolean;
   releaseDate?: string | null;
+  mandatory?: boolean;
+  mandatoryReason?: string | null;
+  checkError?: string | null;
 }
 
 export interface LauncherUpdateProgress {

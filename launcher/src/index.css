@@ -457,8 +457,36 @@
   }
 }
 
+@keyframes toastSlideIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(18px, 12px, 0) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes toastProgressIndeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
 .animate-hero-fade {
   animation: heroFadeIn 0.42s var(--ease-arcane) both;
+}
+
+.animate-toast-in {
+  animation: toastSlideIn 0.36s var(--ease-sheet) both;
+}
+
+.animate-toast-progress {
+  animation: toastProgressIndeterminate 1.4s ease-in-out infinite;
 }
 
 .animate-splash-emblem {

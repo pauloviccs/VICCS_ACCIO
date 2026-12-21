@@ -17,6 +17,7 @@ import {
   SyncInspectionReport,
   SyncProgressEvent,
   SystemReadiness,
+  UpdateToastPhase,
   UserRole,
 } from './types/launcher';
 import {
@@ -45,6 +46,7 @@ import { HomeStage } from './components/HomeStage';
 import { ModsSyncStage } from './components/ModsSyncStage';
 import { SettingsStage } from './components/SettingsStage';
 import { NewsCrystalsModal, NewsCrystalsModalTab } from './components/NewsCrystalsModal';
+import { FloatingUpdateToast } from './components/FloatingUpdateToast';
 
 type ActiveTab = 'home' | 'mods' | 'settings';
 
@@ -88,6 +90,9 @@ export const App: React.FC = () => {
   const [isLaunching, setIsLaunching] = useState(false);
   const [updatingApp, setUpdatingApp] = useState(false);
   const [updateProgress, setUpdateProgress] = useState<LauncherUpdateProgress | null>(null);
+  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
+  const [updateError, setUpdateError] = useState<{ context: 'check' | 'install'; message: string } | null>(null);
+  const [dismissedUpdateKeys, setDismissedUpdateKeys] = useState<Record<string, boolean>>({});
   const [bannerNotice, setBannerNotice] = useState<{ tone: 'error' | 'info' | 'success'; text: string } | null>(null);
   const [newsPosts, setNewsPosts] = useState<AccioNewsPost[]>([]);
   const [newsLoading, setNewsLoading] = useState(false);
@@ -254,14 +259,19 @@ export const App: React.FC = () => {
     };
   }, [refreshCrystals, refreshUserApplications, user?.id]);
 
-  const refreshLauncherEnvironment = useCallback(async (manifestUrlOverride?: string) => {
+  const refreshLauncherEnvironment = useCallback(async (manifestUrlOverride?: string, manualCheck = false) => {
     const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
     if (!isTauri) {
       setIsRefreshingEnv(false);
       setIsBooting(false);
       return;
     }
+    if (manualCheck) {
+      setDismissedUpdateKeys({});
+      setUpdateError(null);
+    }
     setIsRefreshingEnv(true);
+    setIsCheckingUpdate(true);
     try {
       const [loadedSettings, diag, manifestOutcome] = await Promise.all([
         tauriBridge.getSettings(),
@@ -283,14 +293,31 @@ export const App: React.FC = () => {
         null;
 
       const targetManifestUrl = manifestUrlOverride ?? loadedSettings.manifestUrl;
+      const updatePromise = checkUnifiedLauncherUpdate(targetManifestUrl)
+        .then((res) => {
+          if (res.checkError && !res.updateAvailable) {
+            setUpdateError({ context: 'check', message: res.checkError });
+          } else {
+            setUpdateError(null);
+          }
+          return res;
+        })
+        .catch((err) => {
+          const msg = formatAppError(err, 'Não foi possível verificar atualizações.');
+          setUpdateError({ context: 'check', message: msg });
+          return null;
+        });
+
       const [report, upd, probe, logsInfo] = await Promise.all([
         tauriBridge.inspectModsAndRuntime(targetManifestUrl),
-        checkUnifiedLauncherUpdate(targetManifestUrl),
+        updatePromise,
         targetServer ? tauriBridge.checkServerStatus(targetServer) : Promise.resolve(null),
         tauriBridge.getLogsOverview().catch(() => null),
       ]);
       setSyncReport(report);
-      setUpdateInfo(upd);
+      if (upd) {
+        setUpdateInfo(upd);
+      }
       if (probe) {
         setServerProbe(probe);
       }
@@ -298,8 +325,73 @@ export const App: React.FC = () => {
         setLogsOverview(logsInfo);
       }
     } finally {
+      setIsCheckingUpdate(false);
       setIsRefreshingEnv(false);
       setIsBooting(false);
+    }
+  }, []);
+
+  // Apenas em desenvolvimento (`import.meta.env.DEV`, removido no build de produção):
+  // permite simular estados do aviso flutuante via `?accio_sim_update=available|mandatory|downloading|installing|checking|error|check-error`
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const sim = new URLSearchParams(window.location.search).get('accio_sim_update');
+    if (!sim) return;
+    setShowSplash(false);
+    if (sim === 'checking') {
+      setIsCheckingUpdate(true);
+      setUpdateError(null);
+      return;
+    }
+    if (sim === 'check-error') {
+      setIsCheckingUpdate(false);
+      setUpdateError({
+        context: 'check',
+        message: 'Falha simulada ao consultar latest.json. Você ainda pode abrir o jogo.',
+      });
+      return;
+    }
+    const baseSim: LauncherUpdateCheck = {
+      currentVersion: '0.0.7.a',
+      latestVersion: '0.0.8.a',
+      updateAvailable: true,
+      downloadUrl: 'tauri-updater://signed',
+      sha256: '',
+      releaseNotes: [
+        sim === 'mandatory'
+          ? '[OBRIGATÓRIA] Compatibilidade exigida com ArcaneMP 1.19.3 (clientes pré-1.19.0 não conectam).'
+          : 'Nova versão com Hero de Notícias em slide e suporte ao ArcaneMP 1.19.3.',
+      ],
+      source: 'tauri-updater',
+      officialUpdate: true,
+      mandatory: sim === 'mandatory',
+      mandatoryReason:
+        sim === 'mandatory'
+          ? 'Compatibilidade exigida com ArcaneMP 1.19.3 (clientes pré-1.19.0 não conectam).'
+          : null,
+    };
+    setUpdateInfo(baseSim);
+    if (sim === 'error') {
+      setUpdateError({
+        context: 'install',
+        message: 'Falha simulada no download do pacote assinado. Tente novamente ou use o botão superior.',
+      });
+    } else if (sim === 'downloading') {
+      setUpdatingApp(true);
+      setUpdateProgress({
+        phase: 'downloading',
+        downloadedBytes: 4_800_000,
+        totalBytes: 8_900_000,
+        percent: 54,
+      });
+    } else if (sim === 'installing') {
+      setUpdatingApp(true);
+      setUpdateProgress({
+        phase: 'installing',
+        downloadedBytes: 8_900_000,
+        totalBytes: 8_900_000,
+        percent: 100,
+      });
     }
   }, []);
 
@@ -605,6 +697,7 @@ export const App: React.FC = () => {
   const handleApplyUpdate = async () => {
     if (!updateInfo) return;
     if (!updateInfo.officialUpdate && (!updateInfo.downloadUrl || !systemReadiness.allSystemsOnline)) return;
+    setUpdateError(null);
     setUpdatingApp(true);
     setUpdateProgress({ phase: 'downloading', downloadedBytes: 0, totalBytes: null, percent: 0 });
     try {
@@ -614,6 +707,7 @@ export const App: React.FC = () => {
     } catch (err) {
       const msg = formatAppError(err, 'Nao foi possivel baixar ou verificar a atualizacao.');
       void tauriBridge.logFrontendEvent('ERROR', 'UPDATE', msg);
+      setUpdateError({ context: 'install', message: msg });
       setBannerNotice({
         tone: 'error',
         text: msg,
@@ -622,6 +716,41 @@ export const App: React.FC = () => {
       setUpdateProgress(null);
     }
   };
+
+  const updateToastPhase = useMemo<UpdateToastPhase>(() => {
+    if (updatingApp) {
+      if (updateProgress?.phase === 'restarting') return 'restarting';
+      if (updateProgress?.phase === 'installing') return 'installing';
+      return 'downloading';
+    }
+    if (updateError) return 'error';
+    if (updateInfo?.updateAvailable) return 'available';
+    if (isCheckingUpdate) return 'checking';
+    return 'idle';
+  }, [isCheckingUpdate, updateError, updateInfo?.updateAvailable, updateProgress?.phase, updatingApp]);
+
+  const updateToastKey = useMemo(() => {
+    if (updateToastPhase === 'error') {
+      return `error:${updateError?.context || 'unknown'}:${updateInfo?.latestVersion || 'none'}`;
+    }
+    if (updateToastPhase === 'available') {
+      return `available:${updateInfo?.latestVersion || 'unknown'}`;
+    }
+    if (updateToastPhase === 'checking') {
+      return 'checking';
+    }
+    return '';
+  }, [updateError?.context, updateInfo?.latestVersion, updateToastPhase]);
+
+  const updateToastVisible =
+    !showSplash &&
+    updateToastPhase !== 'idle' &&
+    !(updateToastKey && dismissedUpdateKeys[updateToastKey]);
+
+  const handleDismissUpdateToast = useCallback(() => {
+    if (!updateToastKey) return;
+    setDismissedUpdateKeys((prev) => ({ ...prev, [updateToastKey]: true }));
+  }, [updateToastKey]);
 
   const handleClearCache = async () => {
     if (!systemReadiness.allSystemsOnline || diagnostics?.gameRunning || isSyncing) return;
@@ -856,7 +985,7 @@ export const App: React.FC = () => {
                 updatingApp={updatingApp}
                 updateProgress={updateProgress}
                 onSaveSettings={handleSaveSettings}
-                onCheckUpdate={() => void refreshLauncherEnvironment(settings?.manifestUrl)}
+                onCheckUpdate={() => void refreshLauncherEnvironment(settings?.manifestUrl, true)}
                 onInstallUpdate={() => void handleApplyUpdate()}
                 onExportLog={handleExportLog}
                 onOpenFolder={(p) => void tauriBridge.openFolder(p)}
@@ -885,6 +1014,22 @@ export const App: React.FC = () => {
           setNewsCrystalsOpen(false);
           void handleLoginDiscord();
         }}
+      />
+
+      {/* Aviso flutuante de atualização (z-40: abaixo do modal z-50, fora da sidebar Jogar) */}
+      <FloatingUpdateToast
+        visible={updateToastVisible}
+        phase={updateToastPhase}
+        updateInfo={updateInfo}
+        progress={updateProgress}
+        errorMessage={updateError?.message ?? null}
+        errorContext={updateError?.context ?? null}
+        canInstall={Boolean(updateInfo?.officialUpdate || systemReadiness.allSystemsOnline)}
+        reducedMotion={Boolean(settings?.reducedMotion)}
+        modalOpen={newsCrystalsOpen}
+        onInstall={() => void handleApplyUpdate()}
+        onRetryCheck={() => void refreshLauncherEnvironment(settings?.manifestUrl, true)}
+        onDismiss={handleDismissUpdateToast}
       />
     </div>
   );

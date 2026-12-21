@@ -14,21 +14,38 @@ function parseNotes(body?: string | null): string[] {
     .slice(0, 6);
 }
 
+const MANDATORY_PATTERN =
+  /(\[obrigatori[ao]\]|\[mandatory\]|atualiza[cç][aã]o obrigat[oó]ria|obrigat[oó]ri[ao] para jogar|pr[eé]-1\.19\.0|n[aã]o conectam?)/i;
+
+function detectMandatoryUpdate(notes: string[]): { mandatory: boolean; reason: string | null } {
+  const matched = notes.find((line) => MANDATORY_PATTERN.test(line));
+  if (!matched) {
+    return { mandatory: false, reason: null };
+  }
+  return {
+    mandatory: true,
+    reason: matched.replace(/^\[(obrigatori[ao]|mandatory)\]\s*/i, '').trim()
+      || 'Atualização obrigatória por compatibilidade para conectar ao servidor.',
+  };
+}
+
 /**
  * Consulta primeiro o plugin oficial Tauri 2 (`@tauri-apps/plugin-updater`).
  * Em caso de endpoint indisponível ou sem novidade, cai graciosamente no manifesto legado
  * sem nunca travar o boot ou o botão Jogar.
  */
 export async function checkUnifiedLauncherUpdate(manifestUrl?: string): Promise<LauncherUpdateCheck> {
+  let primaryError: string | null = null;
   try {
     const update = await check({ timeout: 8000 });
     if (update) {
       pendingTauriUpdate = update;
       const notes = parseNotes(update.body);
+      const { mandatory, reason } = detectMandatoryUpdate(notes);
       void tauriBridge.logFrontendEvent(
         'INFO',
         'UPDATER',
-        `Atualização oficial Tauri disponível: v${update.currentVersion} -> v${update.version}`
+        `Atualização oficial Tauri disponível: v${update.currentVersion} -> v${update.version}${mandatory ? ' [OBRIGATÓRIA]' : ''}`
       );
       return {
         currentVersion: update.currentVersion,
@@ -40,25 +57,37 @@ export async function checkUnifiedLauncherUpdate(manifestUrl?: string): Promise<
         source: 'tauri-updater',
         officialUpdate: true,
         releaseDate: update.date ?? null,
+        mandatory,
+        mandatoryReason: reason,
+        checkError: null,
       };
     }
     pendingTauriUpdate = null;
   } catch (err) {
     pendingTauriUpdate = null;
-    const reason = err instanceof Error ? err.message : String(err);
+    primaryError = err instanceof Error ? err.message : String(err);
     void tauriBridge.logFrontendEvent(
       'WARN',
       'UPDATER',
-      `Checagem oficial Tauri Updater indisponível (fallback não-bloqueante): ${reason}`
+      `Checagem oficial Tauri Updater indisponível (fallback não-bloqueante): ${primaryError}`
     );
   }
 
-  const legacy = await tauriBridge.checkLauncherUpdate(manifestUrl);
-  return {
-    ...legacy,
-    officialUpdate: false,
-    releaseDate: null,
-  };
+  try {
+    const legacy = await tauriBridge.checkLauncherUpdate(manifestUrl);
+    const { mandatory, reason } = detectMandatoryUpdate(legacy.releaseNotes || []);
+    return {
+      ...legacy,
+      officialUpdate: false,
+      releaseDate: null,
+      mandatory,
+      mandatoryReason: reason,
+      checkError: !legacy.updateAvailable && primaryError ? primaryError : null,
+    };
+  } catch (fallbackErr) {
+    const fallbackMsg = fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr);
+    throw new Error(primaryError || fallbackMsg || 'Não foi possível verificar atualizações.');
+  }
 }
 
 /**

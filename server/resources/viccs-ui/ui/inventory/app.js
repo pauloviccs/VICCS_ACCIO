@@ -3,11 +3,25 @@
 (() => {
     const SAFE_PIN_KEY = 'viccs_accio_safe_pins_v1';
     const HL_ICON_BASE = 'fw://resources/viccs-ui/ui/assets/hl/items';
+    const BROOM_ICON_BASE = 'fw://resources/viccs-ui/ui/assets/hl/brooms';
     const DEFAULT_ICON = `${HL_ICON_BASE}/item-generic.png`;
     const ITEM_ICON_BASE = 'fw://resources/viccs-ui/ui/assets/items';
     const GridEngine = window.ViccsInventoryGrid || (typeof ViccsInventoryGrid !== 'undefined' ? ViccsInventoryGrid : null);
-    const CELL_PX = 50;
-    const GAP_PX = 4;
+    let cellPx = 50;
+    let gapPx = 4;
+    const BROOM_ID_PATTERN = /^(?:native:)?(?:mount_)?broom[a-z0-9_]*$/i;
+    const BROOM_ICONS = Object.freeze({
+        broommoontrimmer: `${BROOM_ICON_BASE}/moontrimmer.jpg`,
+        moontrimmer: `${BROOM_ICON_BASE}/moontrimmer.jpg`,
+        broomyewweaver: `${BROOM_ICON_BASE}/yewweaver.jpg`,
+        broomwindwisp: `${BROOM_ICON_BASE}/windwisp.jpg`,
+        broomemberdash: `${BROOM_ICON_BASE}/emberdash.jpg`,
+        broomlicketyswift: `${BROOM_ICON_BASE}/licketyswift.jpg`,
+        broombrightspark: `${BROOM_ICON_BASE}/brightspark.jpg`,
+        broomnightdancer: `${BROOM_ICON_BASE}/nightdancer.jpg`,
+        broomwildfire: `${BROOM_ICON_BASE}/wildfire.jpg`,
+        broomsilverarrow: `${BROOM_ICON_BASE}/silverarrow.jpg`,
+    });
 
     const HOUSE_PT = Object.freeze({
         gryffindor: 'GRIFINÓRIA',
@@ -98,6 +112,7 @@
         { id: 'Outfit', label: 'Roupa', col: 'right' },
         { id: 'Back', label: 'Capa / Túnica', col: 'right' },
         { id: 'Wand', label: 'Estilo da Varinha', col: 'right', isWand: true },
+        { id: 'Broom', label: 'Vassoura', col: 'right', isBroom: true },
     ];
 
     const headerTitleEl = document.getElementById('inv-title');
@@ -122,10 +137,15 @@
     const safeGridEl = document.getElementById('inv-safe-grid');
     const gridDimsEl = document.getElementById('inv-grid-dims');
     const gridStageEl = document.getElementById('inv-grid-stage');
+    const gridScrollEl = document.querySelector?.('.inv-grid-scroll') || gridStageEl?.parentElement?.parentElement || null;
     const gridBgCellsEl = document.getElementById('inv-tarkov-cells');
     const ghostBoxEl = document.getElementById('inv-ghost-box');
     const tarkovItemsEl = document.getElementById('inv-tarkov-items');
     const invCountLabelEl = document.getElementById('inv-count-label');
+    const filtersPaneEl = document.getElementById('inv-filters-pane');
+    const inspectPaneEl = document.getElementById('inv-inspect-pane');
+    const toggleFiltersBtn = document.getElementById('inv-toggle-filters');
+    const toggleInspectBtn = document.getElementById('inv-toggle-inspect');
 
     const inspectEmptyEl = document.getElementById('inv-inspect-empty');
     const inspectCardEl = document.getElementById('inv-inspect-card');
@@ -179,13 +199,128 @@
         );
     }
 
+    function readCssPx(varName, fallback) {
+        try {
+            if (typeof window.getComputedStyle !== 'function' || !document?.documentElement) return fallback;
+            const raw = window.getComputedStyle(document.documentElement).getPropertyValue(varName);
+            const val = parseFloat(raw);
+            return Number.isFinite(val) && val > 0 ? val : fallback;
+        } catch (_) {
+            return fallback;
+        }
+    }
+
+    function applyResponsiveGridMetrics(cols = 10) {
+        const safeCols = Math.max(4, Number(cols) || 10);
+        const vpW = Number(window?.innerWidth) || 0;
+        const baseGap = vpW > 0 && vpW <= 1180 ? 3 : 4;
+        let nextCell = vpW > 0
+            ? (vpW <= 900 ? 38 : (vpW <= 1180 ? 40 : (vpW <= 1400 ? 46 : 52)))
+            : readCssPx('--inv-cell', 50);
+
+        const scrollWidth = Number(gridScrollEl?.clientWidth) || 0;
+        if (scrollWidth > 0) {
+            const padAndFrame = vpW > 0 && vpW <= 1180 ? 36 : 48;
+            const availW = Math.max(220, scrollWidth - padAndFrame);
+            const fitCell = Math.floor((availW - (safeCols - 1) * baseGap) / safeCols);
+            nextCell = Math.max(28, Math.min(54, fitCell));
+        } else {
+            nextCell = Math.max(28, Math.min(54, nextCell));
+        }
+
+        cellPx = nextCell;
+        gapPx = baseGap;
+        document?.documentElement?.style?.setProperty?.('--inv-cell', `${cellPx}px`);
+        document?.documentElement?.style?.setProperty?.('--inv-gap', `${gapPx}px`);
+        return { cellPx, gapPx };
+    }
+
+    function isCompactViewport() {
+        const vpW = Number(window?.innerWidth) || 0;
+        return vpW > 0 && vpW <= 900;
+    }
+
+    function setMobilePaneOpen(pane, open) {
+        if (pane === 'filters') {
+            filtersPaneEl?.classList?.toggle?.('is-mobile-open', Boolean(open));
+            toggleFiltersBtn?.setAttribute?.('aria-expanded', open ? 'true' : 'false');
+        } else if (pane === 'inspect') {
+            inspectPaneEl?.classList?.toggle?.('is-mobile-open', Boolean(open));
+            toggleInspectBtn?.setAttribute?.('aria-expanded', open ? 'true' : 'false');
+        }
+    }
+
+    function isBroomItemClient(item) {
+        if (!item || typeof item !== 'object') return false;
+        const kind = String(item.kind || '').trim().toLowerCase();
+        if (kind === 'mount') return true;
+        const holder = String(item.holder || '').trim().toLowerCase();
+        if (holder === 'broomstorage') return true;
+        const itemId = String(item.itemId || '').trim().toLowerCase();
+        const name = String(item.name || '').trim().toLowerCase();
+        return BROOM_ID_PATTERN.test(itemId) || BROOM_ID_PATTERN.test(name) || name === 'moontrimmer';
+    }
+
+    function resolveBroomSummary() {
+        if (state.gridState?.brooms && Array.isArray(state.gridState.brooms.owned)) {
+            return state.gridState.brooms;
+        }
+        const ownedMap = new Map();
+        const equippedKeys = [];
+        const duplicateKeys = [];
+        for (const item of Array.isArray(state.data.items) ? state.data.items : []) {
+            if (!isBroomItemClient(item)) continue;
+            const k = itemKey(item);
+            if (ownedMap.has(k)) {
+                if (!duplicateKeys.includes(k)) duplicateKeys.push(k);
+                continue;
+            }
+            const entry = {
+                key: k,
+                source: item.source === 'native' ? 'native' : 'custom',
+                itemId: item.itemId || null,
+                name: item.name || item.itemId || 'broom',
+                label: item.label || item.itemId || item.name || 'Vassoura',
+                holder: item.holder || null,
+                variation: item.variation || null,
+                amount: Math.max(1, Number(item.amount || 1)),
+                icon: item.icon || '',
+                equipped: item.equipped === true,
+            };
+            ownedMap.set(k, entry);
+            if (entry.equipped) equippedKeys.push(k);
+        }
+        const owned = [...ownedMap.values()];
+        const equippedKey = equippedKeys[0] || null;
+        return {
+            owned,
+            count: owned.length,
+            equippedKey,
+            equippedItem: equippedKey ? ownedMap.get(equippedKey) : null,
+            hasConflict: equippedKeys.length > 1,
+            duplicateKeys,
+            capability: {
+                canEquipServerSide: false,
+                knownStorageHolder: 'BroomStorage',
+                unknownEquippedHolder: true,
+                missingContract: 'hmp-inventory.native.move(player, itemId, { fromHolder, toHolder }) + equipped mount holder name + adoptNative for BroomStorage',
+                reason: 'A troca de vassoura ativa depende do menu nativo do jogo até o host/hmp-inventory expor o contrato de holder equipado e adoção de BroomStorage.',
+            },
+        };
+    }
+
     function safeIcon(url, item = null) {
         if (item && typeof item === 'object') {
             const customName = String(item.name || '').trim().toLowerCase();
             if (CUSTOM_ITEM_ICONS[customName]) return CUSTOM_ITEM_ICONS[customName];
+            if (BROOM_ICONS[customName]) return BROOM_ICONS[customName];
+            if (customName.startsWith('native:') && BROOM_ICONS[customName.slice(7)]) return BROOM_ICONS[customName.slice(7)];
             if (customName.includes('expander') || customName.includes('mochila')) return `${HL_ICON_BASE}/magic-bag-expander.png`;
 
             const itemId = String(item.itemId || '').trim();
+            const itemIdLower = itemId.toLowerCase();
+            if (BROOM_ICONS[itemIdLower]) return BROOM_ICONS[itemIdLower];
+            if (isBroomItemClient(item)) return `${BROOM_ICON_BASE}/moontrimmer.jpg`;
             const prefix = itemId.split('_')[0].toLowerCase();
             if (NATIVE_SLOT_ICONS[prefix]) return NATIVE_SLOT_ICONS[prefix];
 
@@ -471,7 +606,7 @@
         const d = state.drag;
         if (!d || !gridStageEl || !ghostBoxEl) return;
         const rect = gridStageEl.getBoundingClientRect();
-        const step = CELL_PX + GAP_PX;
+        const step = cellPx + gapPx;
         const g = state.gridState.grid || { cols: 10, rows: 5, renderRows: 5 };
         const cols = Number(g.cols) || 10;
         const rows = Math.max(Number(g.rows) || 5, Number(g.renderRows) || 5);
@@ -492,8 +627,8 @@
         d.targetY = cellY;
         d.valid = valid;
 
-        const wPx = dim.width * CELL_PX + (dim.width - 1) * GAP_PX;
-        const hPx = dim.height * CELL_PX + (dim.height - 1) * GAP_PX;
+        const wPx = dim.width * cellPx + (dim.width - 1) * gapPx;
+        const hPx = dim.height * cellPx + (dim.height - 1) * gapPx;
 
         ghostBoxEl.style.left = `${8 + cellX * step}px`;
         ghostBoxEl.style.top = `${8 + cellY * step}px`;
@@ -517,8 +652,8 @@
         const dim = GridEngine
             ? GridEngine.getEffectiveDimensions(spec, Boolean(placement.rotated))
             : { width: spec.w, height: spec.h };
-        const wPx = dim.width * CELL_PX + (dim.width - 1) * GAP_PX;
-        const hPx = dim.height * CELL_PX + (dim.height - 1) * GAP_PX;
+        const wPx = dim.width * cellPx + (dim.width - 1) * gapPx;
+        const hPx = dim.height * cellPx + (dim.height - 1) * gapPx;
 
         const proxy = document.createElement('div');
         proxy.className = `tarkov-drag-proxy ${placement.rotated ? 'is-rotated' : ''}`.trim();
@@ -676,6 +811,7 @@
         // Background matrix slots
         document?.documentElement?.style?.setProperty?.('--inv-cols', String(cols));
         document?.documentElement?.style?.setProperty?.('--inv-rows', String(totalRows));
+        applyResponsiveGridMetrics(cols);
         if (gridBgCellsEl) {
             const bgNodes = [];
             const totalSlots = cols * totalRows;
@@ -689,7 +825,7 @@
         }
 
         // Multi-cell Tarkov Tiles
-        const step = CELL_PX + GAP_PX;
+        const step = cellPx + gapPx;
         const tileNodes = [];
         let matchingCount = 0;
 
@@ -717,8 +853,8 @@
 
             tile.style.left = `${Number(p.x || 0) * step}px`;
             tile.style.top = `${Number(p.y || 0) * step}px`;
-            tile.style.width = `${dim.width * CELL_PX + (dim.width - 1) * GAP_PX}px`;
-            tile.style.height = `${dim.height * CELL_PX + (dim.height - 1) * GAP_PX}px`;
+            tile.style.width = `${dim.width * cellPx + (dim.width - 1) * gapPx}px`;
+            tile.style.height = `${dim.height * cellPx + (dim.height - 1) * gapPx}px`;
             tile.title = `${spec.label} (${dim.width}×${dim.height} • ${(spec.weightKg * Math.max(1, Number(item.amount || 1))).toFixed(2)} kg)`;
 
             const dimSpan = document.createElement('span');
@@ -754,6 +890,7 @@
             });
             tile.addEventListener('click', () => {
                 state.selectedKey = k;
+                if (isCompactViewport()) setMobilePaneOpen('inspect', true);
                 renderInventoryView();
             });
             tile.addEventListener('dblclick', () => {
@@ -864,9 +1001,55 @@
         });
         eqSlotTabsEl?.replaceChildren(...tabNodes);
 
-        // Catalog list for active slot (Gear or Wand styles)
+        // Catalog list for active slot (Gear, Wand styles, or read-only Broom slot)
+        const broomSummary = resolveBroomSummary();
         let rows = [];
-        if (state.eqFilter === 'Wand') {
+        let broomBanner = null;
+        if (state.eqFilter === 'Broom') {
+            eqLoadMoreBtn?.classList.add('hidden');
+            const cap = broomSummary.capability || {};
+            const note = document.createElement('div');
+            note.className = 'eq-broom-note';
+            const headline = document.createElement('strong');
+            headline.textContent = 'Troca de vassoura via menu do jogo';
+            const body = document.createElement('span');
+            body.textContent = cap.reason || 'A troca de vassoura ativa requer o menu nativo de equipamentos/montaria do jogo.';
+            note.append(headline, body);
+            if (broomSummary.hasConflict) {
+                const warn = document.createElement('span');
+                warn.textContent = 'Aviso: mais de uma vassoura reportada como equipada pelo host.';
+                note.appendChild(warn);
+            }
+            if (broomSummary.duplicateKeys?.length) {
+                const dup = document.createElement('span');
+                dup.textContent = `Diagnóstico: ${broomSummary.duplicateKeys.length} chave(s) duplicada(s) detectada(s) (nenhum item removido).`;
+                note.appendChild(dup);
+            }
+            const tech = document.createElement('details');
+            const sum = document.createElement('summary');
+            sum.textContent = 'Contrato técnico pendente';
+            const code = document.createElement('code');
+            code.textContent = cap.missingContract || 'hmp-inventory.native.move(player, itemId, { fromHolder, toHolder })';
+            tech.append(sum, code);
+            note.appendChild(tech);
+            broomBanner = note;
+
+            const filteredBrooms = state.eqSearch
+                ? broomSummary.owned.filter((b) => `${b.label || ''} ${b.itemId || ''} ${b.name || ''}`.toLowerCase().includes(state.eqSearch))
+                : broomSummary.owned;
+
+            rows = filteredBrooms.map((b) => ({
+                title: b.label || b.itemId || b.name,
+                sub: `${b.holder || 'BroomStorage'} • ${b.itemId || b.name}`,
+                icon: safeIcon(b.icon, b),
+                badgeText: b.equipped ? 'Em Uso' : 'Guardada',
+                isEquipped: Boolean(b.equipped),
+                isReadOnly: true,
+                onClick: () => {
+                    showStatus('Troca de vassoura indisponível via API do servidor: use o menu nativo do jogo.');
+                },
+            }));
+        } else if (state.eqFilter === 'Wand') {
             const allStyles = Array.isArray(eq.wandStyles) ? eq.wandStyles : [];
             const filtered = state.eqSearch
                 ? allStyles.filter((s) => String(s).toLowerCase().includes(state.eqSearch))
@@ -923,18 +1106,30 @@
                 const btn = document.createElement('button');
                 btn.type = 'button';
                 btn.className = `eq-item-row ${row.isEquipped ? 'is-equipped' : ''}`.trim();
+                if (row.isReadOnly) btn.setAttribute?.('aria-description', 'Somente leitura — troque pelo menu nativo do jogo');
                 const meta = document.createElement('div');
                 meta.className = 'eq-item-meta';
+                if (row.icon) {
+                    const icon = document.createElement('img');
+                    icon.className = 'eq-row-icon';
+                    icon.src = row.icon;
+                    icon.alt = '';
+                    icon.onerror = () => { if (icon.src !== DEFAULT_ICON) icon.src = DEFAULT_ICON; };
+                    meta.appendChild(icon);
+                }
+                const textWrap = document.createElement('div');
+                textWrap.className = 'eq-item-text';
                 const t = document.createElement('span');
                 t.className = 'eq-item-title';
                 t.textContent = row.title;
                 const s = document.createElement('span');
                 s.className = 'eq-item-sub';
                 s.textContent = row.sub;
-                meta.append(t, s);
+                textWrap.append(t, s);
+                meta.appendChild(textWrap);
                 const tag = document.createElement('span');
                 tag.className = 'viccs-badge';
-                tag.textContent = row.isEquipped ? 'Em Uso' : 'Equipar';
+                tag.textContent = row.badgeText || (row.isEquipped ? 'Em Uso' : 'Equipar');
                 btn.append(meta, tag);
                 btn.addEventListener('click', row.onClick);
                 return btn;
@@ -942,26 +1137,34 @@
             : [(() => {
                 const empty = document.createElement('div');
                 empty.className = 'zone-hint';
-                empty.textContent = 'Nenhum item encontrado para este espaço.';
+                empty.textContent = state.eqFilter === 'Broom'
+                    ? 'Nenhuma vassoura detectada em BroomStorage.'
+                    : 'Nenhum item encontrado para este espaço.';
                 return empty;
             })()];
 
-        eqCatalogListEl?.replaceChildren(...catNodes);
+        eqCatalogListEl?.replaceChildren(...(broomBanner ? [broomBanner, ...catNodes] : catNodes));
 
         // Surrounding Slots around Live 3D Avatar
         const leftNodes = [];
         const rightNodes = [];
         for (const def of SLOT_DEFS) {
             const box = document.createElement('div');
-            box.className = `eq-slot-box ${state.eqFilter === def.id ? 'is-active' : ''}`.trim();
+            box.className = [
+                'eq-slot-box',
+                state.eqFilter === def.id ? 'is-active' : '',
+                def.isBroom ? 'is-readonly' : '',
+            ].filter(Boolean).join(' ');
 
             const kicker = document.createElement('span');
             kicker.className = 'eq-slot-kicker';
             kicker.textContent = def.label;
 
-            const current = def.isWand
-                ? (eq.wandStyle || 'Padrão de Hogwarts')
-                : (eq.equipped?.[def.id]?.variation || eq.equipped?.[def.id]?.itemId || 'Vazio');
+            const current = def.isBroom
+                ? (broomSummary.equippedItem?.label || (broomSummary.count > 0 ? `${broomSummary.count} vassoura(s) guardada(s)` : 'Nenhuma vassoura'))
+                : (def.isWand
+                    ? (eq.wandStyle || 'Padrão de Hogwarts')
+                    : (eq.equipped?.[def.id]?.variation || eq.equipped?.[def.id]?.itemId || 'Vazio'));
 
             const val = document.createElement('strong');
             val.className = 'eq-slot-val';
@@ -969,7 +1172,16 @@
 
             box.append(kicker, val);
 
-            if (!def.isWand && eq.equipped?.[def.id]) {
+            if (def.isBroom) {
+                const sub = document.createElement('span');
+                sub.className = 'eq-slot-sub';
+                sub.textContent = broomSummary.equippedItem
+                    ? `Menu do jogo • ${broomSummary.count} poss.`
+                    : 'Somente leitura • Menu do jogo';
+                box.appendChild(sub);
+            }
+
+            if (!def.isWand && !def.isBroom && eq.equipped?.[def.id]) {
                 const clr = document.createElement('button');
                 clr.type = 'button';
                 clr.className = 'eq-unequip-btn';
@@ -1040,6 +1252,32 @@
 
     modeInvBtn?.addEventListener('click', () => setMode('inventory'));
     modeEqBtn?.addEventListener('click', () => setMode('equipment'));
+    toggleFiltersBtn?.addEventListener('click', () => {
+        const nextOpen = !filtersPaneEl?.classList?.contains?.('is-mobile-open');
+        setMobilePaneOpen('filters', nextOpen);
+    });
+    toggleInspectBtn?.addEventListener('click', () => {
+        const nextOpen = !inspectPaneEl?.classList?.contains?.('is-mobile-open');
+        setMobilePaneOpen('inspect', nextOpen);
+    });
+
+    let resizeRaf = null;
+    window.addEventListener('resize', () => {
+        const sync = () => {
+            resizeRaf = null;
+            if (state.mode === 'inventory') {
+                renderInventoryView();
+            } else {
+                state.avatarCtrl?.syncBounds?.();
+            }
+        };
+        if (typeof window.requestAnimationFrame === 'function') {
+            if (resizeRaf) return;
+            resizeRaf = window.requestAnimationFrame(sync);
+        } else {
+            sync();
+        }
+    });
     organizeBtn?.addEventListener('click', () => {
         cancelActiveDrag();
         send('invgrid:action', { action: 'organize' });

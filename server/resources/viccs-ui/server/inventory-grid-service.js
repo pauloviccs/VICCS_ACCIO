@@ -11,6 +11,82 @@
 const GridEngine = require('../ui/inventory/grid-engine');
 const { HL_COLLECTIBLES, buildCollectibleGridRules } = require('./hl-collectibles');
 
+const BROOM_ID_PATTERN = /^(?:native:)?(?:mount_)?broom[a-z0-9_]*$/i;
+
+function isBroomItem(item) {
+    if (!item || typeof item !== 'object') return false;
+    const kind = String(item.kind || '').trim().toLowerCase();
+    if (kind === 'mount') return true;
+    const holder = String(item.holder || '').trim().toLowerCase();
+    if (holder === 'broomstorage') return true;
+    const itemId = String(item.itemId || '').trim().toLowerCase();
+    const name = String(item.name || '').trim().toLowerCase();
+    return BROOM_ID_PATTERN.test(itemId) || BROOM_ID_PATTERN.test(name) || name === 'moontrimmer';
+}
+
+function buildBroomSummary(items = []) {
+    const ownedMap = new Map();
+    const duplicateKeys = [];
+    const equippedKeys = [];
+
+    for (const item of Array.isArray(items) ? items : []) {
+        if (!isBroomItem(item)) continue;
+        const itemId = String(item.itemId || '').trim();
+        const name = String(item.name || '').trim();
+        const variation = String(item.variation || '').trim();
+        const holder = String(item.holder || '').trim();
+        const key = item.source === 'native'
+            ? `n:${(itemId || name).toLowerCase()}:${variation.toLowerCase()}`
+            : `c:${name.toLowerCase()}:${item.slot ?? ''}`;
+
+        if (ownedMap.has(key)) {
+            if (!duplicateKeys.includes(key)) duplicateKeys.push(key);
+            const prev = ownedMap.get(key);
+            if (item.equipped === true && !prev.equipped) {
+                prev.equipped = true;
+                if (!equippedKeys.includes(key)) equippedKeys.push(key);
+            }
+            continue;
+        }
+
+        const entry = {
+            key,
+            source: item.source === 'native' ? 'native' : 'custom',
+            itemId: itemId || null,
+            name: name || itemId || 'broom',
+            label: String(item.label || itemId || name || 'Vassoura'),
+            holder: holder || null,
+            variation: variation || null,
+            amount: Math.max(1, Number(item.amount ?? item.count ?? 1) || 1),
+            icon: String(item.icon || ''),
+            equipped: item.equipped === true,
+        };
+        ownedMap.set(key, entry);
+        if (entry.equipped) equippedKeys.push(key);
+    }
+
+    const owned = [...ownedMap.values()];
+    const hasConflict = equippedKeys.length > 1;
+    const equippedKey = equippedKeys.length ? equippedKeys[0] : null;
+    const equippedItem = equippedKey ? ownedMap.get(equippedKey) : null;
+
+    return {
+        owned,
+        count: owned.length,
+        equippedKey,
+        equippedItem,
+        hasConflict,
+        duplicateKeys,
+        capability: {
+            canEquipServerSide: false,
+            knownStorageHolder: 'BroomStorage',
+            unknownEquippedHolder: true,
+            missingContract: 'hmp-inventory.native.move(player, itemId, { fromHolder, toHolder }) + equipped mount holder name + adoptNative for BroomStorage',
+            reason: 'A troca de vassoura ativa depende do menu nativo do jogo até o host/hmp-inventory expor o contrato de holder equipado e adoção de BroomStorage.',
+        },
+    };
+}
+
 function deepMergeConfig(base, override) {
     if (!override || typeof override !== 'object') return { ...base };
     const collectibleRules = buildCollectibleGridRules();
@@ -116,6 +192,7 @@ function createInventoryGridService({
 
         const weight = GridEngine.computeWeightSummary(items, config, stored?.bonusWeightKg || 0);
         const itemSpecs = buildItemSpecsMap(items);
+        const brooms = buildBroomSummary(items);
         const totalCells = bounds.cols * bounds.rows;
         let occupiedCells = 0;
         for (const p of Object.values(reconciled.placements)) {
@@ -137,6 +214,7 @@ function createInventoryGridService({
             categories: [...(config.categories || GridEngine.DEFAULT_CATEGORIES)],
             placements: reconciled.placements,
             itemSpecs,
+            brooms,
             safePins: Array.isArray(stored?.safePins) ? stored.safePins : [],
             items,
             expanderConfig: {
@@ -465,5 +543,7 @@ function createInventoryGridService({
 module.exports = {
     createInventoryGridService,
     deepMergeConfig,
+    isBroomItem,
+    buildBroomSummary,
 };
 

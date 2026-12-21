@@ -39,7 +39,16 @@
 
             <!-- MODO I: TARKOV / DAYZ SPATIAL GRID + PESO + SEGURO + INSPEÇÃO 2.5D -->
             <section id="view-inventory" class="inv-workspace">
-                <aside class="inv-filters frame" data-frame>
+                <div id="inv-mobile-bar" class="inv-mobile-bar" aria-label="Atalhos de painel">
+                    <button type="button" id="inv-toggle-filters" class="inv-mobile-chip" aria-expanded="false" aria-controls="inv-filters-pane">
+                        Categorias &amp; Carga
+                    </button>
+                    <button type="button" id="inv-toggle-inspect" class="inv-mobile-chip" aria-expanded="false" aria-controls="inv-inspect-pane">
+                        Inspeção
+                    </button>
+                </div>
+
+                <aside id="inv-filters-pane" class="inv-filters frame" data-frame>
                     <div class="panel-label">CATEGORIAS &amp; CARGA</div>
                     <input id="inv-search" class="viccs-field" type="search" placeholder="Filtrar item na grade..." aria-label="Buscar item" />
                     <div id="inv-cat-list" class="cat-list"></div>
@@ -87,11 +96,14 @@
                     <div id="inv-inspect-empty" class="inspect-empty">
                         <div class="panel-label">INSPEÇÃO DE ITEM</div>
                         <p>Clique ou arraste qualquer item na grade tática para ver peso, dimensões, categoria e ações rápidas.</p>
-                        <div class="inspect-tips">
-                            <span>• Arraste para reposicionar</span>
-                            <span>• Pressione <strong>R</strong> para rotacionar (ex: Vassouras / Varinhas / Vestes)</span>
-                            <span>• Use <strong>Expansor de Mochila Mágica</strong> para liberar +10 células</span>
-                        </div>
+                        <details class="inspect-tips-disclosure" open>
+                            <summary class="inspect-tips-summary">Atalhos &amp; Dicas</summary>
+                            <div class="inspect-tips">
+                                <span>• Arraste para reposicionar</span>
+                                <span>• Pressione <strong>R</strong> para rotacionar (ex: Vassouras / Varinhas / Vestes)</span>
+                                <span>• Use <strong>Expansor de Mochila Mágica</strong> para liberar +10 células</span>
+                            </div>
+                        </details>
                     </div>
                     <div id="inv-inspect-card" class="inspect-card hidden">
                         <div class="ins-top-badges">

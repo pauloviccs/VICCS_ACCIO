@@ -19,7 +19,7 @@ Ecossistema completo de Roleplay MMO-RPG ambientado no universo de Hogwarts Lega
 
 ```text
 c:/Games/VICCS_Accio_HL_Server
-├── .agent/                      # Cortex: context, overview, memory (past_bugs.md 0..53), artifacts/ (navbar_accio_icon_qa.md), plans (17 specs sistemas-futuros/, 5 guias assets-hl/, 2 docs arcanemp-updates/ v1.19.2–v1.19.3, noticias-editor-website.md, icones-*.md), 27 skills, keys/ (gitignored), vps/updates/ (62 pacotes até 1.19.3.0.0.9a)
+├── .agent/                      # Cortex: context, overview, memory (past_bugs.md 0..54), artifacts/ (navbar_accio_icon_qa.md), plans (17 specs sistemas-futuros/, 5 guias assets-hl/, 2 docs arcanemp-updates/ v1.19.2–v1.19.3, noticias-editor-website.md, icones-*.md), 27 skills, keys/ (gitignored), vps/updates/ (64 pacotes até 1.19.3.0.0.9c)
 ├── client/                      # Binários ArcaneMP Client + files/paks (1.19.3 / FW 45.2.0, canal stable)
 ├── launcher/                    # Accio RP Launcher v0.0.8.a (Tauri v2 + updater assinado + Hero de notícias em slide + FloatingUpdateToast + <NewsContent> puro + portal https://acciorp.vercel.app) e manifest.json (1.19.3, 41 resources)
 ├── scripts/                     # sync-news-content.mjs, manifest-server.mjs, ManifestTray.ps1, migration_accio_rp.sql
@@ -75,10 +75,15 @@ c:/Games/VICCS_Accio_HL_Server
 - **Pacotes/Gateway de Cristais & Segurança Website:** Pacotes, preços BRL e provedor de pagamento permanecem isolados como pendentes em `website/src/lib/crystalsCatalog.ts`; webhook Discord em `constants.ts` planejado para Edge Function.
 - **Sistemas de Gameplay Fases 4–6 / Phase 5 Pendentes:** referências futuras em `.agent/implementation-plans/sistemas-futuros/` (não iniciados) + `viccs-combat`, `viccs-classes`, `viccs-houses`, `viccs-world`, `viccs-npc`, `viccs-beasts`, `viccs-housing`, `viccs-crafting`, `viccs-social`.
 - **Pipeline de Assets HL (`assets-hl/` + `viccs-ui`):** `225` arquivos de UI em `server/resources/viccs-ui/ui/assets/` (`129` em `hl/`) documentados junto aos `5` guias/checklists operacionais de extração via FModel em `.agent/implementation-plans/assets-hl/`.
-- **Testes Automatizados Locais Validados (`2026-12-21`):** **`280/280` testes do servidor** (`21/21` suítes `*.test.js`, `0` falhas), **`10/10` testes Notícias/Editor** (`node --experimental-strip-types --test`), **`sync-news-content.mjs --check` OK** (`7` arquivos espelhados) e **`10/10` testes Rust** (`cargo test`).
+- **Leva 4/5 (`logs/54`, Frentes `L–Q` + `ActiveBroom` + trava varinha pós-Olivaras, `2026-12-21`):**
+  - `449f97c` (L: venda NPC `entry.amount`/`tx.totalPrice`, atomicidade + PT-BR), `efff554` (M: skin varinha travada `WAND_APPEARANCE_LOCKED`, `Accio` → `ABL_WandCast`, single-flight/backoff `F5`), `249c7f4` (N: swap real `ActiveBroom`/`BroomStorage` via `player.inventory.move()` + aba `Wand` somente leitura), `23661c6` (O/P: `setVisible(true)` no `creator exit` + log por etapa + etapa pós-criação `ui/height/*`), `8d60d45` (Q: `AvatarPreview` `resetYaw(-14)`/`slab`/reuso + `ESC` `MenuGate` + `F5` `clientApplied: true`).
+  - Ajustes finais: `70b8196` (`BroomDarkWizard1@ActiveBroom` na allowlist de `nativeAdoptionBridge`, `uniqueOnly: true`) e `4205852` (seletor de modelo de varinha oculto e bloqueado em `viccs-characters` após concluir Olivaras).
+  - **Confirmado ao vivo em `logs/54`:** `hmp-loot v0.13.0` sem `"no Lootables builtin"`, `nativeAdoptionBridge` adotando `BroomDarkWizard1@BroomStorage` e `Moonstone@ResourceInventory`.
+  - **Pacote VPS Cumulativo:** `.agent/vps/updates/1.19.3.0.0.9c/server.zip` (`723` arq. / `114.909.413` B, SHA-256 `36d31eb714412692b36d76619e5e798c2d4aeeea6bcc81f900a48a278c5be3b5`, `0` segredos, `BAD_SLASH=0`, `BAD_CRC=None`).
+  - **Testes Automatizados Locais Validados (`2026-12-21`):** **`312/312` testes do servidor** (`25/25` suítes `*.test.js`, `0` falhas), **`10/10` testes Notícias/Editor** (`node --experimental-strip-types --test`), **`sync-news-content.mjs --check` OK** (`7` arquivos espelhados) e **`10/10` testes Rust** (`cargo test`).
 
 ## Next Steps
 
-1. Extrair `.agent/vps/updates/1.19.3.0.0.9b/server.zip` na VPS (backup `server_backup_1.19.3.0.0.9a/` primeiro, limpar `server/.packages/`, subir com `Start_Server_VPS_Turbo.bat`).
-2. Executar reteste em equipe (ver checklist em `.agent/vps/updates/1.19.3.0.0.9b/README-DEPLOY.md`: `hmp-loot` sem aviso, `Expulso`/slot 5, Londres `0x8020cbbd`, `nativeAdoption`, `acromantula_venom`, no-fly, NPCs `'none'`, inventário `1360x768`, nameplates/caldeirão/`Core`).
+1. Extrair `.agent/vps/updates/1.19.3.0.0.9c/server.zip` na VPS (backup `server_backup_1.19.3.0.0.9b/` primeiro, limpar `server/.packages/`, subir com `Start_Server_VPS_Turbo.bat`).
+2. Executar reteste in-game (`README-DEPLOY.md` de `9c`: venda NPC + relog, `F5`/`Accio`, trocar 2ª vassoura + `ActiveBroom`, `creator exit errors=0`, altura `Aluno/Adulto` verificando `Player.setScale` em runtime, preview + `ESC`).
 3. Confirmar acessibilidade externa TCP `27080`, backup offline de `%USERPROFILE%\.tauri\accio-rp-launcher.key`, e decidir pacotes/gateway de Cristais (`website/src/lib/crystalsCatalog.ts`).

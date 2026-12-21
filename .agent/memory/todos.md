@@ -172,7 +172,12 @@
   - Leva 3: `96d61bb` (I: `acromantula_venom` + `presets.items`), `87cfa56` (J: `nativeAdoptionBridge` via `playerInventoryNativeDelta`), `5e74dbd` (K: `Audio.setMutedEvents`/nametags no servidor + fixes `RESOURCE_NAME` e `activeView`/`setControlsLocked`).
   - Upstream `hmp-loot v0.13.0` isolado (`1bdb15e`, deps fixadas em `0.12.0`, outros 29 `hmp-*` mantidos em `0.12.0`) + pacote `.agent/vps/updates/1.19.3.0.0.9b/server.zip` (`720` arq. / `114.889.834` B / `0` segredos).
   - Bateria completa verde: `280/280` servidor (`21` suítes), `10/10` Notícias/Editor, `sync-news-content --check` OK e `10/10` Rust.
-- [ ] Extrair `.agent/vps/updates/1.19.3.0.0.9b/server.zip` na VPS e executar reteste em equipe (checklist em `README-DEPLOY.md`)
+- [x] **Bug Hunting Swarm Leva 4/5 (`L–Q`, `logs/54`), `ActiveBroom`, Trava Varinha Pós-Olivaras & Pacote VPS `1.19.3.0.0.9c` (`2026-12-21`):**
+  - `449f97c` (L: venda NPC `amount`/`totalPrice` + atomicidade), `efff554` (M: skin varinha travada, `Accio` → `ABL_WandCast`, single-flight/backoff `F5`), `249c7f4` (N: swap real `ActiveBroom`/`BroomStorage` via `player.inventory.move()` + aba `Wand` somente leitura), `23661c6` (O/P: `setVisible(true)` no `creator exit` + picker `ui/height/*`), `8d60d45` (Q: `AvatarPreview` `resetYaw(-14)`/`slab`/reuso + `ESC` `MenuGate` + `F5` `clientApplied: true`), `70b8196` (`ActiveBroom` em `nativeAdoptionBridge`), `4205852` (seletor varinha oculto no estúdio pós-Olivaras).
+  - Confirmado em `logs/54`: `hmp-loot v0.13.0` sem `"no Lootables builtin"` e `nativeAdoptionBridge` adotando `BroomDarkWizard1@BroomStorage` + `Moonstone@ResourceInventory`.
+  - Pacote `.agent/vps/updates/1.19.3.0.0.9c/server.zip` (`723` arq. / `114.909.413` B / `0` segredos, SHA-256 `36d31eb714412692b36d76619e5e798c2d4aeeea6bcc81f900a48a278c5be3b5`).
+  - Bateria completa verde: `312/312` servidor (`25` suítes), `10/10` Notícias/Editor, `sync-news-content --check` OK e `10/10` Rust.
+- [ ] Extrair `.agent/vps/updates/1.19.3.0.0.9c/server.zip` na VPS e executar reteste in-game (checklist em `README-DEPLOY.md`)
 - [ ] Avaliar atualização seletiva dos outros `29` `hmp-*` de `0.12.0` para `0.13.0` (somente com aprovação por recurso)
 - [ ] Copiar `arcanemp-client-1.19.3.zip` para `C:\launcher\dist-assets\client\` na VPS e confirmar `manifest-server.mjs` + firewall TCP `27080`
 - [ ] Testar em jogo com `ArcaneMP 1.19.3` (`FW 45.2.0`): atualização `0.0.7.a → 0.0.8.a`, feitiços acertando pilotos de vassoura, altura real, animações por gênero/disfarce e mod `#1520949` *(voz `300/700/1500 cm` já confirmada em `logs/53`)*

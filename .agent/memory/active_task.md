@@ -1,6 +1,6 @@
 # Tarefa Ativa — VICCS Accio HL Server
 
-**Estado:** `IDLE / 3 LEVAS SWARM (A–K) + hmp-loot 0.13.0 + PACOTE 1.19.3.0.0.9b PRONTOS & PUBLICADOS (2026-12-21)` — `12` commits locais enviados ao `origin/main`, **`280/280` testes servidor (`21` suítes)**, **`10/10` Rust**, **`10/10` Notícias/Editor**, **`sync --check` OK**, **`hmp-loot 0.13.0`** atualizado isoladamente (deps fixadas em `0.12.0`, outros 29 `hmp-*` mantidos em `0.12.0`) e pacote VPS cumulativo `.agent/vps/updates/1.19.3.0.0.9b/server.zip` (`720` arq. / `114.889.834` B / `0` segredos).
+**Estado:** `IDLE / LEVA 4/5 SWARM (L–Q) + ActiveBroom + TRAVA VARINHA + PACOTE 1.19.3.0.0.9c PUBLICADOS (2026-12-21)` — `7` commits enviados ao `origin/main` (`449f97c..4205852` + docs), **`312/312` testes servidor (`25` suítes)**, **`10/10` Rust**, **`10/10` Notícias/Editor**, **`sync --check` OK**, e pacote VPS cumulativo `.agent/vps/updates/1.19.3.0.0.9c/server.zip` (`723` arq. / `114.909.413` B / `0` segredos).
 
 ## Aplicado no Supabase (`ACCIO_Rp` — `siwjyavftankitbdagzo`)
 
@@ -18,7 +18,7 @@
 
 ## Pendências Operacionais Restantes (Paulo)
 
-1. **Deploy VPS `1.19.3.0.0.9b`:** fazer backup `server_backup_1.19.3.0.0.9a/`, extrair `server.zip` (`SHA-256: f3e75e34af5b54b6d187c56581d59673825c6769b56de260084486ab2abccd8b`), limpar `server/.packages/` e subir com `Start_Server_VPS_Turbo.bat`.
-2. **Reteste em equipe:** seguir checklist completo em `.agent/vps/updates/1.19.3.0.0.9b/README-DEPLOY.md` (`hmp-loot` sem `"no Lootables builtin"`, `Expulso`/slot 5, Londres `0x8020cbbd`, `nativeAdoption`, `acromantula_venom`, no-fly, NPCs `'none'`, inventário `1360x768`, nameplates/caldeirão/`Core`).
+1. **Deploy VPS `1.19.3.0.0.9c` (manual pelo Paulo):** fazer backup `server_backup_1.19.3.0.0.9b/`, extrair `server.zip` (`SHA-256: 36d31eb714412692b36d76619e5e798c2d4aeeea6bcc81f900a48a278c5be3b5`), limpar `server/.packages/` e subir com `Start_Server_VPS_Turbo.bat`.
+2. **Reteste in-game:** seguir checklist em `.agent/vps/updates/1.19.3.0.0.9c/README-DEPLOY.md` (venda NPC + relog, `F5`/`Accio` sem `WAND_REVERTED`, 2ª vassoura + `ActiveBroom`, `creator exit errors=0`, altura `Aluno/Adulto` + `Player.setScale`, preview + `ESC`).
 3. **Limitações upstream (`ArcaneMP 1.19.3` / `foundations 0.13.0`):** `player.setScale` (só `Npc.setScale`), troca autoritativa de vassoura, oclusão/ducking acústicos Wwise, `Spells.cast(4)` no slot 5 e atualização futura dos outros 29 `hmp-*` para `0.13.0` (mediante autorização por recurso).
 4. **CDN `:27080` / Cristais / Chave Tauri:** confirmar firewall TCP `27080`, definir pacotes/gateway em `website/src/lib/crystalsCatalog.ts` e manter backup offline seguro de `%USERPROFILE%\.tauri\accio-rp-launcher.key`.

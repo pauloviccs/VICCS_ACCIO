@@ -1,6 +1,6 @@
-# Histórico Completo de Bugs & Análise de Logs (`server/.agent/logs/0..53`)
+# Histórico Completo de Bugs & Análise de Logs (`server/.agent/logs/0..54`)
 
-> Registro consolidado em `2026-12-21` a partir da análise delta de **todos os 54 grupos de logs** em [`server/.agent/logs/`](../../server/.agent/logs) (`0.log`..`12.log` e pastas `13`..`53`), cruzado com [`launcher/.agent/logs/user-logs/2026-12-08_13-55-19_log_068.log`](../../launcher/.agent/logs/user-logs/2026-12-08_13-55-19_log_068.log) e pacotes de deploy em [`.agent/vps/updates/`](../vps/updates).
+> Registro consolidado em `2026-12-21` a partir da análise delta de **todos os 55 grupos de logs** em [`server/.agent/logs/`](../../server/.agent/logs) (`0.log`..`12.log` e pastas `13`..`54`), cruzado com [`launcher/.agent/logs/user-logs/2026-12-08_13-55-19_log_068.log`](../../launcher/.agent/logs/user-logs/2026-12-08_13-55-19_log_068.log) e pacotes de deploy em [`.agent/vps/updates/`](../vps/updates).
 
 ---
 
@@ -15,7 +15,8 @@
 | `2026-12-09` | `33`..`35` | `1.17.2` → `1.17.4` (`58b7f79`) | `FW 44.3.0` | Pacote `1.17.4.0.0.7a` (alinhamento OBB/Gizmo, `Quaternion.fromEuler`) e `1.17.4.0.0.7b` (nametags sem overlap, `Collider.create` em NPCs/props, `RMB` FreeCam 3D) |
 | `2026-12-10` a `2026-12-12` | `36`..`49` | `1.17.4` (`58b7f79`) | `FW 44.3.0` | Pacotes `1.17.4.0.0.7c..7o_specs_update` (RLS/Masterlist, Create a Shop, Gringotes, Escudo Mágico, Inventário Grid Tarkov/DayZ, Atlas 4K/Radar, `AvatarPreview` 1:1, `interactAnim` e Tuning VPS) |
 | `2026-12-14` a `2026-12-16` | `50`..`52` | `1.18.2` | `FW 44.4.0` | Pacotes `1.82.2.0.0.8a..8c` (`viccs-worldmaps.json`, fix radar 404/emblemas, NPCs no mapa/bússola, desespelhamento `det > 0`, bússola real e atalho `F5`) |
-| `2026-12-20` | `53` | `1.19.3` (`db56011`) | `FW 45.2.0` | Pacote `1.19.3.0.0.9a` / Launcher `0.0.8.a` (voice chat `300/700/1500 cm` confirmado ao vivo; **crash crítico aberto em `viccs-ui/server/main.js:1168`**) |
+| `2026-12-20` | `53` | `1.19.3` (`db56011`) | `FW 45.2.0` | Pacote `1.19.3.0.0.9a` / Launcher `0.0.8.a` (voice chat `300/700/1500 cm` confirmado ao vivo; **crash crítico em `viccs-ui/server/main.js:1168`** corrigido em `c959534`) |
+| `2026-12-21` | `54` | `1.19.3` (`db56011`) | `FW 45.2.0` | Reteste solo (`14:04–14:29` Bahia / `09:03–09:29` VPS): `hmp-loot v0.13.0` e `nativeAdoption` confirmados; gerou Leva 4/5 (`L–Q`, `1.19.3.0.0.9c`) |
 
 > [!NOTE]
 > Os arquivos `ArcaneMP.log` e `hogwarts-mp.log` nas pastas `13`..`35` são **cumulativos** (append entre sessões). Por isso, a auditoria abaixo isola os **deltas novos de cada pasta** separando avisos constantes do host/HMP dos bugs reais de cada sessão.
@@ -174,6 +175,14 @@
     - **Causa confirmada no código:** `persistAppliedGear` em `server/resources/viccs-ui/server/main.js:1168` referencia `Core?.characters?.active?.(player)` sem `Core` definido/importado no escopo, disparando `errorBehavior: "stop"` e derrubando `viccs-ui` **e mais 9 resources dependentes** (`viccs-admin`, `viccs-builder`, `viccs-sorting`, `viccs-characters`, `viccs-quests`, `viccs-spells`, `viccs-needs`, `viccs-economy`, `viccs-zones`).
     - **Status:** resolvido em `c959534` (Leva 2, Frente H — `getOptApi('hmp-core')?.characters?.active?.(player)` + callbacks protegidos) e validado em `nameplate-audio-core.test.js` (`280/280` testes verdes).
   - **Avisos não-bloqueantes observados:** `Asset load failed` em cliente (`ABL_WandCastFail`, `VFX_P_BasicCast_Fizzle`, `ABL_WandCast_HeavyCombo1`, `ABL_WandFlourish_Expelliarmus`, `ABL_WandCast_Stealth`) e drops nativos (`BroomDarkWizard1@BroomStorage`, `Wolf_Byproduct@ResourceInventory`, `Moonstone@ResourceInventory`).
+- **`54` (Reteste solo `2026-12-21`, cliente `14:04–14:29` Bahia / servidor `09:03–09:29` VPS):**
+  - **Confirmado ao vivo:** `hmp-loot v0.13.0` subiu limpo (`Loot ready: 0 lootable(s)...`, zero `"no Lootables builtin"`); `nativeAdoptionBridge` adotou `BroomDarkWizard1@BroomStorage` (`10210`) e `Moonstone@ResourceInventory` (`10256`, `10259`) sem `Dropping unadopted native addition(s)`.
+  - **Bugs identificados e corrigidos na Leva 4/5 (`449f97c..4205852`, pacote `1.19.3.0.0.9c`):**
+    1. `creator exit ... errors=1` (`10201`): `player.setVisible(null)` → `player.setVisible(true)` com log por etapa (`23661c6`).
+    2. `ABL_WandCast_Casual_AccioPage` (`ArcaneMP.log:47498`): trocado para `ABL_WandCast` (`efff554`).
+    3. `wand unequip was undone by the game within 60 ticks` (`ArcaneMP.log:47499-47503, 48631-48638`) + `WAND_REVERTED` (`10229-10230`): duplo `unequip()` eliminado com `clientApplied: true`, single-flight/buffer/backoff `1800ms` (`efff554`, `8d60d45`).
+    4. `ESC refused: PauseMenu=true` (7x: `47497, 47714, 47720, 48546, 48585, 48593, 48642`): `Game.setPauseMenuEnabled(false)` com Mapa 2D ativo + guarda em `ensureNativeMapUnlocked()` (`8d60d45`).
+    5. Venda NPC (`shops.js` `entry.amount`/`tx.totalPrice`, `449f97c`), swap `ActiveBroom`/`BroomStorage` (`249c7f4`), `ActiveBroom` adoption (`70b8196`), trava seletor varinha pós-Olivaras (`4205852`), `AvatarPreview` (`8d60d45`) e picker `ui/height/*` (`23661c6`).
 
 ---
 

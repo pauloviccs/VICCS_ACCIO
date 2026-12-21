@@ -1,5 +1,23 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.54] — 2026-12-21
+
+### Leva 4/5 Swarm (`L–Q`, `logs/54`), `ActiveBroom` Adoption, Trava Varinha Pós-Olivaras & Pacote VPS `1.19.3.0.0.9c`
+- **Confirmado ao vivo em `server/.agent/logs/54`:** `hmp-loot v0.13.0` iniciou limpo sem `"no Lootables builtin"`, e `nativeAdoptionBridge` adotou `BroomDarkWizard1@BroomStorage` e `Moonstone@ResourceInventory` sem `Dropping unadopted native addition(s)`.
+- **Leva 4 (`L–Q`, QA `APROVADO`):**
+  - `449f97c` (L — `viccs-builder` venda NPC): corrigidos `entry.count` → `entry.amount` e `tx.total` → `tx.totalPrice`, atomicidade (`tradeInFlight` + `inFlightTrades`), estoque ao vivo e erros PT-BR (incl. rate-limit).
+  - `efff554` (M — `viccs-spells` + `viccs-ui/server`): aparência da varinha travada pós-Olivaras (`WAND_APPEARANCE_LOCKED`, zero `player.wand.setStyle` em `viccs-ui/server/main.js`), `Accio.castAbility` → `ABL_WandCast.ABL_WandCast` (sem `ABL_WandCast_Casual_AccioPage`) e single-flight/buffer/backoff `1800ms` no `F5`.
+  - `249c7f4` (N — `viccs-ui/ui/inventory` + `inventory-grid-service.js`): swap real e autoritativo `BroomStorage ↔ ActiveBroom` via `player.inventory.move()` no inventário (`EM USO`, duplo clique, `Equipar`/`Guardar Vassoura`) + aba `Wand` somente leitura.
+  - `23661c6` (O/P — `viccs-characters`): `exitCreatorBackdrop` corrigido de `player.setVisible(null)` → `player.setVisible(true)` com log por etapa (`step` + `message`); etapa pós-criação de altura (`ui/height/*`, `Aluno 0.85x` / `Adulto 1.00x`, adiamento em viagem para Londres, DB `v8` + guarda `player.setScale`, achado `Player.setScale(scale, mode?)` em `ArcaneMPServer.exe @0xc94020`).
+  - `8d60d45` (Q — `viccs-ui`): `AvatarPreview` (`resetYaw(-14)`, `Rosto` frente, sem duplo `update()`, reuso no mesmo `(owner, viewId)`, fallback opaco com `slab === false`), `Game.setPauseMenuEnabled(false)` com Mapa 2D customizado ativo + guarda em `ensureNativeMapUnlocked()` (elimina `ESC refused: PauseMenu=true`) e `F5` `clientApplied: true` + backoff.
+- **Ajustes finais autorizados (`70b8196`, `4205852`):**
+  - `70b8196` (`viccs-core`): `BroomDarkWizard1@ActiveBroom` incluído na allowlist do `nativeAdoptionBridge` (`uniqueOnly: true`, sem duplicar com `BroomStorage`).
+  - `4205852` (`viccs-characters`): seletor de modelo de varinha ocultado na UI (`#wand-styles-box` + nota `#wand-styles-locked-note`) e bloqueado em `client/main.js` (`sheetWandLocked`) após concluir o Olivaras.
+- **Pacote VPS Cumulativo `1.19.3.0.0.9c`:** `server.zip` (`723` arquivos, `114.909.413` bytes, SHA-256 `36d31eb714412692b36d76619e5e798c2d4aeeea6bcc81f900a48a278c5be3b5`, `BAD_SLASH=0`, `BAD_CRC=None`, `0` segredos).
+- **Bateria Completa (`2026-12-21`):** **`312/312` testes servidor (`25` suítes)**, **`10/10` Notícias/Editor**, **`sync-news-content.mjs --check` OK** e **`10/10` Rust (`cargo test`)**.
+
+---
+
 ## [0.4.53] — 2026-12-21
 
 ### Bug Hunting Swarm (Levas 1–3, Frentes A–K), Upstream `hmp-loot v0.13.0` & Pacote VPS `1.19.3.0.0.9b`

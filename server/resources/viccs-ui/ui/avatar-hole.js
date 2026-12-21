@@ -8,9 +8,33 @@
 
     const STYLE_ID = 'viccs-avatar-hole-styles';
     const DEFAULT_SURROUND = '#0A0808';
+    const DEFAULT_READY_TIMEOUT_MS = 5000;
+    const DEFAULT_BOUNDS_RETRY_MS = 450;
+    const DEFAULT_STATE_LOG_THROTTLE_MS = 1500;
     const ALLOWED_FRAMINGS = Object.freeze(['full', 'body', 'head']);
     const DEFAULT_YAW = -15;
     const FRONT_YAW_THRESHOLD = 75;
+
+    function resolveBackdropOption(rawBackdrop, surround) {
+        if (rawBackdrop === 'none') return 'none';
+        if (rawBackdrop && typeof rawBackdrop === 'object') {
+            return {
+                ...rawBackdrop,
+                match: rawBackdrop.match === true,
+                color: safeHexColor(rawBackdrop.color, surround),
+            };
+        }
+        return {
+            match: false,
+            color: safeHexColor(rawBackdrop, surround),
+        };
+    }
+
+    function isSlabReportedDown(state) {
+        // ArcaneMP 1.19.3 expõe `state.backdrop` (boolean) no AvatarPreviewState;
+        // mantemos `state.slab === false` como compatibilidade com mocks/versões antigas.
+        return state?.backdrop === false || state?.slab === false;
+    }
 
     function safeHexColor(value, fallback = DEFAULT_SURROUND) {
         const raw = String(value || '').trim();
@@ -88,6 +112,10 @@
             }
             .viccs-avatar-stage[data-avatar-ready="true"] .viccs-avatar-fallback {
                 opacity: 0;
+                pointer-events: none;
+            }
+            .viccs-avatar-stage[data-avatar-timeout="true"] .viccs-avatar-fallback {
+                pointer-events: auto;
             }
             .viccs-avatar-fallback-crest {
                 width: 82px;
@@ -107,6 +135,27 @@
                 font-size: 12px;
                 color: var(--color-muted, #bcc7dc);
                 max-width: 24ch;
+            }
+            .viccs-avatar-retry {
+                margin-top: 4px;
+                min-height: 32px;
+                padding: 0 14px;
+                border: 1px solid var(--house-border-strong, rgba(245, 210, 118, 0.6));
+                background: rgba(216, 155, 53, 0.16);
+                color: var(--house-accent-bright, #fdf5e4);
+                font-family: var(--font-display, 'Cinzel', serif);
+                font-size: 10.5px;
+                letter-spacing: 0.12em;
+                text-transform: uppercase;
+                cursor: pointer;
+                pointer-events: auto;
+                transition: background-color 0.18s ease, border-color 0.18s ease;
+            }
+            .viccs-avatar-retry:hover {
+                background: rgba(216, 155, 53, 0.28);
+            }
+            .viccs-avatar-retry.hidden {
+                display: none;
             }
             .viccs-avatar-toolbar {
                 position: absolute;
@@ -197,12 +246,23 @@
         const owner = String(options.owner || 'default');
         const surround = safeHexColor(options.surround, DEFAULT_SURROUND);
         const defaultYaw = normalizeYaw(options.yaw ?? DEFAULT_YAW);
+        const readyTimeoutMs = Math.max(100, Number(options.readyTimeoutMs ?? DEFAULT_READY_TIMEOUT_MS) || DEFAULT_READY_TIMEOUT_MS);
+        const boundsRetryMs = Math.max(80, Number(options.boundsRetryMs ?? DEFAULT_BOUNDS_RETRY_MS) || DEFAULT_BOUNDS_RETRY_MS);
+        const stateLogThrottleMs = Math.max(250, Number(options.stateLogThrottleMs ?? DEFAULT_STATE_LOG_THROTTLE_MS) || DEFAULT_STATE_LOG_THROTTLE_MS);
+        const defaultBackdrop = resolveBackdropOption(options.backdrop, surround);
+        let currentBackdrop = defaultBackdrop;
+        let currentHouse = options.house || 'gryffindor';
+        let currentPortrait = options.portrait || null;
+        let currentSubText = options.fallbackSub || 'Sincronizando modelo do bruxo...';
         let currentFraming = normalizeFraming(options.framing, 'body');
         let currentYaw = defaultYaw;
         let active = false;
         let ready = false;
+        let timedOut = false;
         let claimSeq = 0;
         let settleTimer = null;
+        let timeoutTimer = null;
+        let boundsRetryTimer = null;
         let boundsRaf = null;
         let resizeObserver = null;
         let dragging = false;
@@ -210,10 +270,17 @@
         let lastRotateSentAt = 0;
         let lastBoundsSig = '';
         let lastAppliedState = null;
+        let stateRxCount = 0;
+        let lastStateAt = 0;
+        let lastLogAt = 0;
+        let lastLogSig = '';
+        let boundsRetryCount = 0;
+        let retryCount = 0;
 
         const stage = document.createElement('div');
         stage.className = options.allowStageOverflow ? 'viccs-avatar-stage is-pane-masked' : 'viccs-avatar-stage';
         stage.setAttribute('data-avatar-ready', 'false');
+        stage.setAttribute('data-avatar-timeout', 'false');
         if (typeof stage.style?.setProperty === 'function') {
             stage.style.setProperty('--hole-surround', surround);
             const hi = options.holeInset || {};
@@ -237,8 +304,8 @@
         crest.className = 'viccs-avatar-fallback-crest';
         crest.alt = 'Brasão da Casa';
         crest.src = global.ViccsOrnaments?.getHouseEmblemUrl
-            ? global.ViccsOrnaments.getHouseEmblemUrl(options.house || 'gryffindor')
-            : `fw://resources/viccs-ui/ui/assets/emblemas/${String(options.house || 'gryffindor').toLowerCase()}.png`;
+            ? global.ViccsOrnaments.getHouseEmblemUrl(currentHouse)
+            : `fw://resources/viccs-ui/ui/assets/emblemas/${String(currentHouse).toLowerCase()}.png`;
 
         const fallbackTitle = document.createElement('div');
         fallbackTitle.className = 'viccs-avatar-fallback-label';
@@ -246,9 +313,20 @@
 
         const fallbackSub = document.createElement('div');
         fallbackSub.className = 'viccs-avatar-fallback-sub';
-        fallbackSub.textContent = options.fallbackSub || 'Sincronizando modelo do bruxo...';
+        fallbackSub.textContent = currentSubText;
 
-        fallback.append(crest, fallbackTitle, fallbackSub);
+        const retryBtn = document.createElement('button');
+        retryBtn.type = 'button';
+        retryBtn.className = 'viccs-avatar-retry hidden';
+        retryBtn.textContent = 'Tentar novamente';
+        retryBtn.setAttribute('data-avatar-retry', 'true');
+        retryBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+        retryBtn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            retry();
+        });
+
+        fallback.append(crest, fallbackTitle, fallbackSub, retryBtn);
 
         const hintEl = document.createElement('div');
         hintEl.className = 'viccs-avatar-hint';
@@ -382,7 +460,70 @@
             return computeAnchorRect({ x, y, w, h });
         }
 
-        function emitBounds(visible) {
+        function clearTimers() {
+            if (settleTimer) {
+                clearTimeout(settleTimer);
+                settleTimer = null;
+            }
+            if (timeoutTimer) {
+                clearTimeout(timeoutTimer);
+                timeoutTimer = null;
+            }
+            if (boundsRetryTimer) {
+                clearTimeout(boundsRetryTimer);
+                boundsRetryTimer = null;
+            }
+            if (boundsRaf && typeof global.cancelAnimationFrame === 'function') {
+                global.cancelAnimationFrame(boundsRaf);
+                boundsRaf = null;
+            }
+        }
+
+        function setRetryVisible(show) {
+            if (show) {
+                retryBtn?.classList?.remove?.('hidden');
+                retryBtn?.removeAttribute?.('hidden');
+            } else {
+                retryBtn?.classList?.add?.('hidden');
+                retryBtn?.setAttribute?.('hidden', 'hidden');
+            }
+        }
+
+        function logStateDiagnostic(reason, state, force = false) {
+            const now = Date.now();
+            const slabDown = isSlabReportedDown(state);
+            const matchStatus = String(state?.match?.status || 'off');
+            const matchErr = state?.match?.error ?? null;
+            const statusText = String(state?.status || '');
+            const sig = `${reason}:${Boolean(state?.ok)}:${Boolean(state?.ready)}:${Boolean(state?.visible)}:${slabDown}:${matchStatus}:${matchErr}:${statusText}:${timedOut}`;
+            if (!force && sig === lastLogSig && (now - lastLogAt) < stateLogThrottleMs) return;
+            if (!force && (now - lastLogAt) < stateLogThrottleMs && sig.startsWith('state:')) return;
+            lastLogSig = sig;
+            lastLogAt = now;
+            try {
+                if (typeof global.console?.info === 'function') {
+                    global.console.info(`[viccs-avatar-hole][${owner}] ${reason} ${JSON.stringify({
+                        rx: stateRxCount,
+                        ok: state?.ok ?? null,
+                        ready: Boolean(state?.ready),
+                        visible: Boolean(state?.visible),
+                        backdrop: state?.backdrop ?? null,
+                        slab: state?.slab ?? null,
+                        slabDown,
+                        hold: state?.hold ?? null,
+                        match: matchStatus,
+                        matchErr,
+                        dbgSlab: state?.debug ? Boolean(state.debug.slab) : null,
+                        boundsRetries: boundsRetryCount,
+                        retries: retryCount,
+                        timedOut,
+                        status: statusText || undefined,
+                    })}`);
+                }
+            } catch (_) {}
+        }
+
+        function emitBounds(visible, force = false) {
             if (!visible) {
                 lastBoundsSig = `${owner}:0`;
                 safeCallEvent('avatar:bounds', {
@@ -403,7 +544,7 @@
             const rect = measureRect();
             if (!rect) return false;
             const sig = `${owner}:1:${rect.x}:${rect.y}:${rect.w}:${rect.h}:${currentFraming}:${currentYaw}`;
-            if (sig === lastBoundsSig) return true;
+            if (!force && sig === lastBoundsSig) return true;
             lastBoundsSig = sig;
             safeCallEvent('avatar:bounds', {
                 owner,
@@ -414,6 +555,48 @@
                 surround,
             });
             return true;
+        }
+
+        function scheduleBoundsRetry(mySeq) {
+            if (boundsRetryTimer) {
+                clearTimeout(boundsRetryTimer);
+                boundsRetryTimer = null;
+            }
+            if (!active || ready || timedOut || claimSeq !== mySeq) return;
+            boundsRetryTimer = setTimeout(() => {
+                boundsRetryTimer = null;
+                if (!active || ready || timedOut || claimSeq !== mySeq) return;
+                boundsRetryCount += 1;
+                emitBounds(true, true);
+                scheduleBoundsRetry(mySeq);
+            }, boundsRetryMs);
+        }
+
+        function handleReadyTimeout(mySeq) {
+            if (!active || ready || claimSeq !== mySeq) return;
+            timedOut = true;
+            if (boundsRetryTimer) {
+                clearTimeout(boundsRetryTimer);
+                boundsRetryTimer = null;
+            }
+            stage.setAttribute('data-avatar-ready', 'false');
+            stage.setAttribute('data-avatar-timeout', 'true');
+            const st = lastAppliedState;
+            if (!st || stateRxCount === 0) {
+                fallbackSub.textContent = 'Sem resposta da prévia 3D — exibindo brasão.';
+            } else if (isSlabReportedDown(st)) {
+                fallbackSub.textContent = st?.status && st.status !== 'off'
+                    ? String(st.status)
+                    : 'Fundo de estúdio indisponível — exibindo brasão.';
+            } else if (String(st?.match?.status || '') === 'waiting' || String(st?.match?.status || '') === 'converging') {
+                fallbackSub.textContent = 'Exposição não convergiu a tempo — exibindo brasão.';
+            } else if (st?.status && st.status !== 'off') {
+                fallbackSub.textContent = String(st.status);
+            } else {
+                fallbackSub.textContent = 'Prévia 3D indisponível no momento — exibindo brasão.';
+            }
+            setRetryVisible(true);
+            logStateDiagnostic('timeout', st || {}, true);
         }
 
         function scheduleSync() {
@@ -430,12 +613,23 @@
         }
 
         function open(openOpts = {}) {
+            clearTimers();
             active = true;
+            ready = false;
+            timedOut = false;
+            boundsRetryCount = 0;
+            stateRxCount = 0;
+            lastAppliedState = null;
             claimSeq += 1;
             const mySeq = claimSeq;
             lastBoundsSig = '';
+            stage.setAttribute('data-avatar-ready', 'false');
+            stage.setAttribute('data-avatar-timeout', 'false');
+            setRetryVisible(false);
             if (openOpts.house || openOpts.portrait) {
-                updateFallbackHouse(openOpts.house || 'gryffindor', openOpts.portrait || null);
+                currentHouse = openOpts.house || currentHouse;
+                currentPortrait = openOpts.portrait || null;
+                updateFallbackHouse(currentHouse, currentPortrait);
             }
             if (openOpts.framing) {
                 setFraming(openOpts.framing, false);
@@ -443,14 +637,13 @@
             if (openOpts.yaw !== undefined) {
                 currentYaw = normalizeYaw(openOpts.yaw);
             }
+            if (openOpts.backdrop !== undefined) {
+                currentBackdrop = resolveBackdropOption(openOpts.backdrop, surround);
+            }
             if (openOpts.subText) {
-                fallbackSub.textContent = String(openOpts.subText);
+                currentSubText = String(openOpts.subText);
             }
-
-            if (settleTimer) {
-                clearTimeout(settleTimer);
-                settleTimer = null;
-            }
+            fallbackSub.textContent = currentSubText;
 
             const settleDelay = prefersReducedMotion()
                 ? 24
@@ -462,32 +655,49 @@
                 framing: currentFraming,
                 yaw: currentYaw,
                 surround,
-                backdrop: options.backdrop || null,
+                backdrop: currentBackdrop,
             });
 
             settleTimer = setTimeout(() => {
                 settleTimer = null;
-                if (active && claimSeq === mySeq) emitBounds(true);
+                if (!active || claimSeq !== mySeq) return;
+                emitBounds(true, true);
+                scheduleBoundsRetry(mySeq);
             }, settleDelay);
+
+            timeoutTimer = setTimeout(() => {
+                timeoutTimer = null;
+                handleReadyTimeout(mySeq);
+            }, readyTimeoutMs);
+        }
+
+        function retry() {
+            retryCount += 1;
+            logStateDiagnostic('retry', lastAppliedState || {}, true);
+            open({
+                house: currentHouse,
+                portrait: currentPortrait,
+                framing: currentFraming,
+                yaw: currentYaw,
+                backdrop: currentBackdrop,
+                subText: 'Reconectando projeção arcana...',
+                settleMs: 90,
+            });
         }
 
         function hide() {
             const wasActive = active;
             active = false;
             ready = false;
+            timedOut = false;
             claimSeq += 1;
             lastAppliedState = null;
             lastBoundsSig = '';
             stage.setAttribute('data-avatar-ready', 'false');
+            stage.setAttribute('data-avatar-timeout', 'false');
+            setRetryVisible(false);
             hole.style.background = '';
-            if (settleTimer) {
-                clearTimeout(settleTimer);
-                settleTimer = null;
-            }
-            if (boundsRaf && typeof global.cancelAnimationFrame === 'function') {
-                global.cancelAnimationFrame(boundsRaf);
-                boundsRaf = null;
-            }
+            clearTimers();
             if (wasActive) {
                 emitBounds(false);
                 safeCallEvent('avatar:release', { owner });
@@ -530,15 +740,19 @@
         }
 
         function applyState(state = {}) {
+            stateRxCount += 1;
+            lastStateAt = Date.now();
             lastAppliedState = state;
             // ArcaneMP AvatarPreviewState.hold e string ("none" | "isolate"), nunca boolean.
-            // Tambem mantem o fallback opaco se o slab de fundo nao estiver ativo ou se match ainda nao convergiu,
+            // Checa tanto `backdrop === false` (campo real no ArcaneMP 1.19.3) quanto `slab === false`
+            // (compatibilidade), e mantem o fallback opaco se match ainda nao convergiu,
             // evitando vazar o cenario 3D inteiro atraves do #hole transparente.
             const isolatedHold = state?.hold === 'isolate';
-            const slabDown = state?.slab === false;
+            const slabDown = isSlabReportedDown(state);
             const matchStatus = String(state?.match?.status || '');
             const matchPending = matchStatus === 'waiting' || matchStatus === 'converging';
             const matchUnsupported = matchStatus === 'unsupported';
+            const wasReady = ready;
             ready = Boolean(
                 state?.ok !== false
                 && state?.ready === true
@@ -548,18 +762,36 @@
                 && !matchPending
             );
             stage.setAttribute('data-avatar-ready', ready ? 'true' : 'false');
-            if (!ready && active) {
-                if (slabDown) {
-                    fallbackSub.textContent = state?.status && state.status !== 'off'
-                        ? String(state.status)
-                        : 'Fundo de estúdio indisponível — exibindo brasão.';
-                } else if (matchPending) {
-                    fallbackSub.textContent = 'Ajustando exposição arcana...';
-                } else if (state?.status && state.status !== 'off') {
-                    fallbackSub.textContent = String(state.status);
-                } else if (matchUnsupported) {
-                    fallbackSub.textContent = 'Exposição adaptativa indisponível neste monitor.';
+            if (ready) {
+                timedOut = false;
+                stage.setAttribute('data-avatar-timeout', 'false');
+                setRetryVisible(false);
+                if (timeoutTimer) {
+                    clearTimeout(timeoutTimer);
+                    timeoutTimer = null;
                 }
+                if (boundsRetryTimer) {
+                    clearTimeout(boundsRetryTimer);
+                    boundsRetryTimer = null;
+                }
+                if (!wasReady) {
+                    logStateDiagnostic('ready', state, true);
+                }
+            } else {
+                if (active) {
+                    if (slabDown) {
+                        fallbackSub.textContent = state?.status && state.status !== 'off'
+                            ? String(state.status)
+                            : 'Fundo de estúdio indisponível — exibindo brasão.';
+                    } else if (matchPending) {
+                        fallbackSub.textContent = 'Ajustando exposição arcana...';
+                    } else if (state?.status && state.status !== 'off') {
+                        fallbackSub.textContent = String(state.status);
+                    } else if (matchUnsupported) {
+                        fallbackSub.textContent = 'Exposição adaptativa indisponível neste monitor.';
+                    }
+                }
+                logStateDiagnostic(slabDown ? 'slab_down' : 'state', state, false);
             }
         }
 
@@ -638,7 +870,9 @@
         return {
             stage,
             hole,
+            retryBtn,
             open,
+            retry,
             hide,
             setFraming,
             setYaw,
@@ -650,9 +884,15 @@
                 owner,
                 active,
                 ready,
+                timedOut,
                 framing: currentFraming,
                 yaw: currentYaw,
                 defaultYaw,
+                backdrop: currentBackdrop,
+                stateRxCount,
+                lastStateAt,
+                boundsRetryCount,
+                retryCount,
                 lastAppliedState,
             }),
             syncBounds: () => emitBounds(true),
@@ -664,6 +904,8 @@
         attach,
         normalizeYaw,
         normalizeFraming,
+        resolveBackdropOption,
+        isSlabReportedDown,
         ALLOWED_FRAMINGS,
     });
 })(typeof window !== 'undefined' ? window : globalThis);

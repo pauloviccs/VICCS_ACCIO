@@ -64,6 +64,10 @@ function getAvatarController() {
             holeInset: { top: 34, right: 16, bottom: 44, left: 16 },
             yaw: -14,
             surround: '#0A0808',
+            backdrop: { match: false, color: '#0A0808' },
+            readyTimeoutMs: 5000,
+            boundsRetryMs: 450,
+            stateLogThrottleMs: 1500,
             settleMs: 120,
             hintText: 'Arraste ou A / D para girar',
         });

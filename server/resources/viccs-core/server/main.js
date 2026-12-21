@@ -21,6 +21,7 @@ const { createTicketBridge } = require('./ticketBridge');
 const { createRoleBridge } = require('./roleBridge');
 const { createEcosystemBridge } = require('./ecosystemBridge');
 const { createNoclipBridge } = require('./noclipBridge');
+const { createNativeAdoptionBridge } = require('./nativeAdoptionBridge');
 
 const RESOURCE_NAME = 'viccs-core';
 const RESOURCE_VERSION = '1.0.0';
@@ -91,6 +92,13 @@ const noclipBridge = createNoclipBridge({
     logger,
 });
 
+const nativeAdoptionBridge = createNativeAdoptionBridge({
+    events: Events,
+    config: config.nativeAdoption,
+    enabled: config.featureToggles?.enabled !== false && config.featureToggles?.nativeAdoptionEnabled !== false,
+    logger,
+});
+
 function status() {
     return {
         resource: RESOURCE_NAME,
@@ -103,6 +111,7 @@ function status() {
         registeredResources: registry.count(),
         ticketBridgeConfigured: ticketBridge.isConfigured(),
         ecosystem: ecosystem.summary(),
+        nativeAdoption: nativeAdoptionBridge.getStats(),
         uptimeMs: Date.now() - startedAt,
     };
 }
@@ -216,6 +225,7 @@ Exports.register('noclip', noclipApi);
 ticketBridge.registerWithCore();
 ecosystem.registerListeners();
 noclipBridge.registerListeners();
+nativeAdoptionBridge.registerListeners();
 Events.on('hmp:session:ready', (session) => {
     if (session?.player) void roleBridge.syncPlayerRole(session.player, { force: true });
 });
@@ -226,6 +236,7 @@ Events.on('hmp:character:loaded', (payload) => {
 Events.on('playerDisconnect', (player) => {
     ticketBridge.clearPlayer(player);
     roleBridge.clearPlayer(player);
+    nativeAdoptionBridge.clearPlayer(player);
 });
 
 registry.register(RESOURCE_NAME, {
@@ -251,6 +262,7 @@ registerCommands({
 Events.on('resourceStop', (name) => {
     if (!name || name === RESOURCE_NAME) {
         noclipBridge.cleanupAll();
+        nativeAdoptionBridge.cleanupAll();
         eventsBridge.stopTick();
         ready = false;
         registry.setReady(RESOURCE_NAME, false);

@@ -38,6 +38,24 @@ let flyTimer = null;
 let flyLastTick = 0;
 let flyLandingTimer = null;
 let flySpeed = 3600;
+let flyProtected = false;
+
+const NO_FLY_GROUND_THRESHOLD_CM = 250;
+const NO_FLY_LAND_OFFSET_CM = 95;
+const NO_FLY_TICK_MS = 100;
+const NO_FLY_DESCENT_CM_PER_SEC = 1200;
+const NO_FLY_MAX_LANDING_MS = 10000;
+const NO_FLY_POST_LAND_GRACE_MS = 500;
+const NO_FLY_RETRY_INTERVAL_MS = 2000;
+const NO_FLY_MAX_RETRIES = 3;
+const NO_FLY_CLIENT_NOTIFY_COOLDOWN_MS = 4000;
+
+let noFlyZoneActive = null;
+let noFlyLandingTimer = null;
+let noFlyRetryTimer = null;
+let noFlyRetryCount = 0;
+let noFlyProtected = false;
+let noFlyLastNotifyAt = 0;
 
 let bannerActive = false;
 let bannerHideTimer = null;
@@ -137,13 +155,319 @@ function getCameraAnglesDeg() {
     return { yaw: 0, pitch: 0 };
 }
 
-function setFlyProtected(enabled) {
+function applyDamageProtection(enabled) {
     const next = Boolean(enabled);
     try {
         const si = LocalPlayer?.stateInfo;
         si?.setInvulnerableToDamage?.(next);
         si?.setGodMode?.(next);
     } catch (_) {}
+}
+
+function setFlyProtected(enabled) {
+    flyProtected = Boolean(enabled);
+    applyDamageProtection(flyProtected || noFlyProtected);
+}
+
+function setNoFlyProtected(enabled) {
+    noFlyProtected = Boolean(enabled);
+    applyDamageProtection(flyProtected || noFlyProtected);
+}
+
+function canProtectFromFallDamage() {
+    try {
+        const si = typeof LocalPlayer !== 'undefined' ? LocalPlayer?.stateInfo : null;
+        return Boolean(
+            si && (typeof si.setInvulnerableToDamage === 'function' || typeof si.setGodMode === 'function'),
+        );
+    } catch (_) {
+        return false;
+    }
+}
+
+function notifyNoFly(message, force = false) {
+    const now = Date.now();
+    if (!force && (now - noFlyLastNotifyAt) < NO_FLY_CLIENT_NOTIFY_COOLDOWN_MS) return;
+    noFlyLastNotifyAt = now;
+    try {
+        if (typeof Game !== 'undefined' && typeof Game.notify === 'function') {
+            Game.notify(message);
+        }
+    } catch (_) {}
+}
+
+function reportNoFly(payload) {
+    try {
+        if (typeof Events !== 'undefined' && typeof Events.emitServer === 'function') {
+            Events.emitServer('viccs:zones:noFlyReport', JSON.stringify(payload || {}));
+        }
+    } catch (_) {}
+}
+
+function sampleGroundHeight(pos) {
+    if (!pos || !Number.isFinite(Number(pos.x)) || !Number.isFinite(Number(pos.y))) return null;
+    if (typeof Debug.traceGroundZAt !== 'function') return null;
+    try {
+        const gz = Debug.traceGroundZAt(pos.x, pos.y, Number(pos.z) + 150, Number(pos.z) - 30000);
+        return gz !== null && Number.isFinite(Number(gz)) ? Number(gz) : null;
+    } catch (_) {
+        return null;
+    }
+}
+
+function trySafeDismount() {
+    try {
+        if (typeof LocalPlayer !== 'undefined' && typeof LocalPlayer.dismount === 'function') {
+            LocalPlayer.dismount();
+            return true;
+        }
+    } catch (_) {}
+    return false;
+}
+
+function stopNoFlyRetry() {
+    if (noFlyRetryTimer) {
+        clearInterval(noFlyRetryTimer);
+        noFlyRetryTimer = null;
+    }
+    noFlyRetryCount = 0;
+}
+
+function stopNoFlyLanding(releaseProtection = true) {
+    if (noFlyLandingTimer) {
+        clearInterval(noFlyLandingTimer);
+        noFlyLandingTimer = null;
+    }
+    if (releaseProtection) {
+        setNoFlyProtected(false);
+    }
+}
+
+function finishNoFlyLanding(zone, { timedOut = false, reason = 'landed' } = {}) {
+    stopNoFlyLanding(false);
+    try { LocalPlayer?.resetFall?.(); } catch (_) {}
+    try { LocalPlayer?.clearVelocity?.(); } catch (_) {}
+    setNoFlyProtected(false);
+    reportNoFly({
+        action: 'safe_landing_completed',
+        zoneId: zone?.zoneId || '',
+        label: zone?.label || '',
+        timedOut: Boolean(timedOut),
+        reason,
+    });
+    if (timedOut) {
+        notifyNoFly(`[Zona] Pouso de emergência concluído em ${zone?.label || 'zona restrita'} (tempo limite).`, true);
+    }
+}
+
+function startNoFlySafeLanding(zone, startPos, groundZ) {
+    stopNoFlyRetry();
+    if (noFlyLandingTimer !== null) return;
+
+    const landOffsetCm = Number.isFinite(Number(zone.landOffsetCm)) ? Number(zone.landOffsetCm) : NO_FLY_LAND_OFFSET_CM;
+    const descentCmPerSec = Math.max(200, Number(zone.descentCmPerSec) || NO_FLY_DESCENT_CM_PER_SEC);
+    const maxLandingMs = Math.max(1500, Math.min(20000, Number(zone.maxLandingMs) || NO_FLY_MAX_LANDING_MS));
+    const targetZ = groundZ + landOffsetCm;
+    const aglCm = Math.round((startPos.z - groundZ) * 100) / 100;
+
+    const heightToDescend = Math.max(0, startPos.z - targetZ);
+    const descentBudgetTicks = Math.max(10, Math.floor((maxLandingMs - NO_FLY_POST_LAND_GRACE_MS - 1000) / NO_FLY_TICK_MS));
+    const baseStepCm = Math.max(40, Math.round((descentCmPerSec * NO_FLY_TICK_MS) / 1000));
+    const stepCm = Math.max(baseStepCm, Math.ceil(heightToDescend / descentBudgetTicks));
+
+    // Ativa proteção e zera queda ANTES do dismount para nunca aplicar dano no frame do desmonte.
+    setNoFlyProtected(true);
+    try {
+        LocalPlayer?.resetFall?.();
+        LocalPlayer?.clearVelocity?.();
+    } catch (_) {}
+
+    notifyNoFly(`[Zona] Voo proibido em ${zone.label}. Pousando com segurança...`, true);
+    reportNoFly({
+        action: 'safe_landing_started',
+        zoneId: zone.zoneId,
+        label: zone.label,
+        aglCm,
+    });
+    trySafeDismount();
+
+    let elapsed = 0;
+    let lastZ = startPos.z;
+    let stableTicks = 0;
+    let groundedMs = 0;
+
+    noFlyLandingTimer = setInterval(() => {
+        elapsed += NO_FLY_TICK_MS;
+        const cur = getLocalPlayerPoint();
+        setNoFlyProtected(true);
+        try { LocalPlayer?.resetFall?.(); } catch (_) {}
+
+        if (cur) {
+            let descended = false;
+            if (cur.z > targetZ && typeof LocalPlayer?.setPosition === 'function') {
+                const nextZ = Math.max(targetZ, cur.z - stepCm);
+                try {
+                    LocalPlayer.clearVelocity?.();
+                    LocalPlayer.setPosition(cur.x, cur.y, nextZ);
+                    descended = true;
+                    lastZ = nextZ;
+                    stableTicks = 0;
+                    if (nextZ <= targetZ + 5) {
+                        groundedMs += NO_FLY_TICK_MS;
+                    }
+                } catch (_) {
+                    descended = false;
+                }
+            }
+
+            if (!descended) {
+                if (cur.z <= targetZ + 5) {
+                    groundedMs += NO_FLY_TICK_MS;
+                }
+                stableTicks = lastZ !== null && Math.abs(cur.z - lastZ) < 2 ? stableTicks + 1 : 0;
+                lastZ = cur.z;
+            }
+        }
+
+        if (groundedMs >= NO_FLY_POST_LAND_GRACE_MS) {
+            finishNoFlyLanding(zone, { timedOut: false, reason: 'grounded' });
+        } else if (stableTicks >= 5) {
+            finishNoFlyLanding(zone, { timedOut: false, reason: 'stabilized' });
+        } else if (elapsed >= maxLandingMs) {
+            finishNoFlyLanding(zone, { timedOut: true, reason: 'timeout' });
+        }
+    }, NO_FLY_TICK_MS);
+}
+
+function normalizeNoFlyPayload(raw) {
+    const data = parseJsonSafe(raw, {});
+    const zoneId = String(data.zoneId || '').trim();
+    return {
+        zoneId,
+        label: String(data.label || zoneId || 'zona restrita').trim(),
+        groundThresholdCm: Math.max(120, Number(data.groundThresholdCm) || NO_FLY_GROUND_THRESHOLD_CM),
+        landOffsetCm: Math.max(0, Number(data.landOffsetCm) || NO_FLY_LAND_OFFSET_CM),
+        descentCmPerSec: Math.max(200, Number(data.descentCmPerSec) || NO_FLY_DESCENT_CM_PER_SEC),
+        maxLandingMs: Math.max(1500, Math.min(20000, Number(data.maxLandingMs) || NO_FLY_MAX_LANDING_MS)),
+        retryIntervalMs: Math.max(500, Math.min(5000, Number(data.retryIntervalMs) || NO_FLY_RETRY_INTERVAL_MS)),
+        maxRetries: Math.max(1, Math.min(5, Math.trunc(Number(data.maxRetries) || NO_FLY_MAX_RETRIES))),
+    };
+}
+
+function scheduleNoFlyDeferredRetry(zone) {
+    if (noFlyRetryTimer !== null) return;
+    noFlyRetryCount = 0;
+    noFlyRetryTimer = setInterval(() => {
+        if (!noFlyZoneActive || flyModeActive || noFlyLandingTimer !== null) {
+            stopNoFlyRetry();
+            return;
+        }
+        noFlyRetryCount += 1;
+        const resolved = evaluateNoFlyZone(noFlyZoneActive, { isRetry: true });
+        if (resolved) {
+            stopNoFlyRetry();
+        } else if (noFlyRetryCount >= zone.maxRetries) {
+            stopNoFlyRetry();
+            reportNoFly({
+                action: 'degraded_no_ground',
+                zoneId: noFlyZoneActive.zoneId,
+                label: noFlyZoneActive.label,
+            });
+            notifyNoFly(`[Zona] Não foi possível validar o solo em ${noFlyZoneActive.label}. Pouse manualmente em segurança.`, true);
+        }
+    }, zone.retryIntervalMs);
+}
+
+function evaluateNoFlyZone(zone, { isRetry = false } = {}) {
+    if (flyModeActive) return true;
+    if (noFlyLandingTimer !== null) return true;
+
+    const pos = getLocalPlayerPoint();
+    if (!pos) {
+        if (!isRetry) {
+            notifyNoFly(`[Zona] Voo proibido em ${zone.label}. Pouse manualmente em local seguro.`);
+            reportNoFly({
+                action: 'deferred_no_ground',
+                zoneId: zone.zoneId,
+                label: zone.label,
+                reason: 'no_position',
+            });
+            scheduleNoFlyDeferredRetry(zone);
+        }
+        return false;
+    }
+
+    const groundZ = sampleGroundHeight(pos);
+    if (groundZ === null) {
+        if (!isRetry) {
+            notifyNoFly(`[Zona] Voo proibido em ${zone.label}. Pouse manualmente em local seguro.`);
+            reportNoFly({
+                action: 'deferred_no_ground',
+                zoneId: zone.zoneId,
+                label: zone.label,
+                reason: 'no_ground_trace',
+            });
+            scheduleNoFlyDeferredRetry(zone);
+        }
+        return false;
+    }
+
+    const aglCm = pos.z - groundZ;
+    if (aglCm <= zone.groundThresholdCm) {
+        stopNoFlyRetry();
+        trySafeDismount();
+        notifyNoFly(`[Zona] Voo de vassoura desativado em ${zone.label}.`);
+        reportNoFly({
+            action: 'ground_entry',
+            zoneId: zone.zoneId,
+            label: zone.label,
+            aglCm: Math.round(aglCm * 100) / 100,
+        });
+        return true;
+    }
+
+    if (!canProtectFromFallDamage()) {
+        stopNoFlyRetry();
+        notifyNoFly(`[Zona] Voo proibido em ${zone.label}. Pouse manualmente em segurança.`, true);
+        reportNoFly({
+            action: 'warn_only_no_protection',
+            zoneId: zone.zoneId,
+            label: zone.label,
+            aglCm: Math.round(aglCm * 100) / 100,
+        });
+        return true;
+    }
+
+    startNoFlySafeLanding(zone, pos, groundZ);
+    return true;
+}
+
+function handleNoFlyEnforce(raw) {
+    if (flyModeActive) return;
+    const zone = normalizeNoFlyPayload(raw);
+    noFlyZoneActive = zone;
+    if (noFlyLandingTimer !== null) return;
+    evaluateNoFlyZone(zone, { isRetry: false });
+}
+
+function handleNoFlyRelease() {
+    const prev = noFlyZoneActive;
+    noFlyZoneActive = null;
+    stopNoFlyRetry();
+    // Se já estiver descendo em queda após dismount, mantém proteção até pouso seguro ou timeout.
+    if (noFlyLandingTimer !== null && prev) {
+        const pos = getLocalPlayerPoint();
+        const groundZ = pos ? sampleGroundHeight(pos) : null;
+        if (pos && groundZ !== null && (pos.z - groundZ) <= prev.groundThresholdCm) {
+            finishNoFlyLanding(prev, { timedOut: false, reason: 'exited_grounded' });
+        }
+    }
+}
+
+function resetNoFlyState() {
+    noFlyZoneActive = null;
+    stopNoFlyRetry();
+    stopNoFlyLanding(true);
 }
 
 function setFlyLocallyHidden(hidden) {
@@ -761,12 +1085,12 @@ Events.on('viccs:zones:groundTraceRequest', (raw) => {
     }));
 });
 
-Events.on('viccs:zones:enforceNoFly', () => {
-    try {
-        if (typeof LocalPlayer !== 'undefined' && typeof LocalPlayer.dismount === 'function') {
-            LocalPlayer.dismount();
-        }
-    } catch (_) {}
+Events.on('viccs:zones:enforceNoFly', (raw) => {
+    handleNoFlyEnforce(raw);
+});
+
+Events.on('viccs:zones:releaseNoFly', () => {
+    handleNoFlyRelease();
 });
 
 Events.on('viccs:zones:nodesSnapshot', (raw) => {
@@ -797,6 +1121,7 @@ Events.on('viccs:zones:nodesInspectorState', (raw) => {
 });
 
 Events.on('worldReady', () => {
+    resetNoFlyState();
     if (flyModeActive) {
         flyModeActive = false;
         flyPos = null;
@@ -844,6 +1169,7 @@ Events.on('resourceStop', (name) => {
     if (floorPollTimer) clearInterval(floorPollTimer);
     if (flyTimer) clearInterval(flyTimer);
     stopFlyLandingGuard();
+    resetNoFlyState();
     bannerHideTimer = null;
     debugRenderTimer = null;
     floorPollTimer = null;

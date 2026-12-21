@@ -1,11 +1,11 @@
 {
-  "version": "0.0.7",
-  "notes": "Versao 0.0.7.a: Corrige URL oficial do portal Web para https://acciorp.vercel.app em toda a integracao externa.\nCentral de Noticias com renderizacao rica espelhada (Tiptap/ProseMirror JSON validado por allowlist) e layouts de imagem/callout.\nGuarda segura de ambiente Web/Tauri na TitleBar e App.",
-  "pub_date": "2026-12-17T15:40:55.777Z",
+  "version": "0.0.8",
+  "notes": "[OBRIGATÓRIA] Atualização exigida para compatibilidade com ArcaneMP 1.19.3 (Framework 45.2.0). Clientes pré-1.19.0 não conectam ao servidor.\nHero section de notícias em slide inspirado no Riot Client consumindo publicações reais do Supabase.\nAviso flutuante de atualização disponível com estados completos, progresso e dispensa por sessão.\nVoice chat atualizado para os novos alcances ArcaneMP 1.19.2+ (3 m sussurro / 7 m fala / 15 m grito).",
+  "pub_date": "2026-12-21T00:14:50.683Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUZTFwY2pVZG1kRlRtbFNzV1JlVzAzUVNyQ0QrMGoyZmhMbGZWM1VmeVc1NkVnYmh6TU9WbmdheW8reGRGaEhkZnlhZVBFOWpzVEJsUnZ4bXRrc2NRZE5TUzY0Z2dMTUFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTIyMDU0CWZpbGU6QWNjaW8gUlAgTGF1bmNoZXJfMC4wLjdfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMC43CkUwK1huQ2VHQUlNQnpOUjB0NzdTWTBINzZVNEd0T2ZVbG9LcnYyQWhOVCsxL2VpMGIyanA5dzYzT20rVHBuNit1dnFUOEREV3IzRThRY2dYSEtlZER3PT0K",
-      "url": "https://siwjyavftankitbdagzo.supabase.co/storage/v1/object/public/launcher-updates/Accio_RP_Launcher_0.0.7_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUZTFwY2pVZG1kRmVqTE5iZTR4cWdwKy9sTG92MXlnRHNZZ1l0alpabUU4K25ZMDhhLzYvS29VNlh6L1plM3c0akJwL3JiQnJmeHJXdkZnZ1NkRVJOZ2o0ekxrMWI1ZHdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3ODExOTI4CWZpbGU6QWNjaW8gUlAgTGF1bmNoZXJfMC4wLjhfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMC44CjVqamlCSk5xOVJZcnNjWkFMOTAycjhGbG02MDdBQXFMbE41enBvWFNyZ0VGZGltaFNiNzZwcThxMnkvUkZpbWtRcDUvOS8wdE5sS1hlRWY4cVpsUUF3PT0K",
+      "url": "https://siwjyavftankitbdagzo.supabase.co/storage/v1/object/public/launcher-updates/Accio_RP_Launcher_0.0.8_x64-setup.exe"
     }
   }
 }

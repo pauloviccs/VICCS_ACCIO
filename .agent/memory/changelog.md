@@ -1,5 +1,17 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.51] — 2026-12-20
+
+### Etapa 4 — `Launcher v0.0.8.a` Assinado, `arcanemp-client-1.19.3.zip` & Pacote VPS `1.19.3.0.0.9a`
+- **Versão do Launcher (`0.0.7.a` → `0.0.8.a` / `0.0.8`):** atualizados `launcher/package.json`, `launcher/src-tauri/tauri.conf.json`, `launcher/src-tauri/Cargo.toml`, `launcher/src-tauri/src/manifest.rs`, `launcher/manifest.example.json` (`[OBRIGATÓRIA]` nas `releaseNotes`), `launcher/src/App.tsx`, `launcher/src/components/SettingsStage.tsx`, `launcher/README.md` e `server/README.md`.
+- **Artefatos Gerados Localmente (sem upload/deploy):**
+  - Instalador assinado: `Accio_RP_Launcher_0.0.8_x64-setup.exe` (`8.683.470` bytes, SHA-256 `2bd963a3ce103e9e65e1e781e8766418b2dc57779fb4ef19244fe07445644a35`) + `.sig` (`448` bytes).
+  - Cliente limpo: `launcher/dist-assets/client/arcanemp-client-1.19.3.zip` (`257` arquivos, `321.673.208` bytes, SHA-256 `d7b3dbae977d0e8643b5f8bdc6685861da11e91893695ba813987c4a4b22ffe3`, `bad_crc=None`).
+  - Manifesto & updater: `launcher/manifest.json` (`1.19.3` / `45.2.0` / `0.0.8.a` / `41` resources) e `launcher/latest.json` (`v0.0.8`, UTF-8 `[OBRIGATÓRIA]`).
+  - Pacote VPS: `.agent/vps/updates/1.19.3.0.0.9a/` (`server.zip` com `715` arquivos, `114.836.407` bytes, SHA-256 `8c50525771356539a1699c84227f21e0c392cf230567462231f2e98a8da4341f`, `bad_slash=0`, `bad_crc=None`, **`0` segredos na varredura**, `server.json` substituído por `server.json.template` com placeholders) + `README-DEPLOY.md`.
+
+---
+
 ## [0.4.50] — 2026-12-20
 
 ### Etapa 1 — Adoção do `ArcaneMP 1.19.3` (`FW 45.2.0`, inclui `1.19.2`) & Voice Chat `3/7/15 m`

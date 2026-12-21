@@ -1,18 +1,19 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-20T23:00:26.814Z",
+  "generatedAt": "2026-12-21T00:14:50.476Z",
   "launcher": {
-    "displayVersion": "0.0.7.a",
-    "semver": "0.0.7",
+    "displayVersion": "0.0.8.a",
+    "semver": "0.0.8",
     "channel": "alpha",
     "githubRepo": "",
-    "releaseTag": "launcher-v0.0.7.a",
-    "installerUrl": "http://45.146.81.41:27080/launcher/Accio_RP_Launcher_0.0.7_x64-setup.exe",
-    "installerSha256": "d2dc4803ced9cec18eaafa3568074db44e39563fb7a9f074a04cf43e3b3d94ae",
+    "releaseTag": "launcher-v0.0.8.a",
+    "installerUrl": "http://45.146.81.41:27080/launcher/Accio_RP_Launcher_0.0.8_x64-setup.exe",
+    "installerSha256": "2bd963a3ce103e9e65e1e781e8766418b2dc57779fb4ef19244fe07445644a35",
     "releaseNotes": [
-      "Versao 0.0.7.a: Corrige URL oficial do portal Web para https://acciorp.vercel.app em toda a integracao externa.",
-      "Central de Noticias com renderizacao rica espelhada (Tiptap/ProseMirror JSON validado por allowlist) e layouts de imagem/callout.",
-      "Guarda segura de ambiente Web/Tauri na TitleBar e App."
+      "[OBRIGATÓRIA] Atualização exigida para compatibilidade com ArcaneMP 1.19.3 (Framework 45.2.0). Clientes pré-1.19.0 não conectam ao servidor.",
+      "Hero section de notícias em slide inspirado no Riot Client consumindo publicações reais do Supabase.",
+      "Aviso flutuante de atualização disponível com estados completos, progresso e dispensa por sessão.",
+      "Voice chat atualizado para os novos alcances ArcaneMP 1.19.2+ (3 m sussurro / 7 m fala / 15 m grito)."
     ]
   },
   "servers": {
@@ -37,7 +38,7 @@
     "arcanempVersion": "1.19.3",
     "frameworkVersion": "45.2.0",
     "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.19.3.zip",
-    "archiveSha256": "",
+    "archiveSha256": "d7b3dbae977d0e8643b5f8bdc6685861da11e91893695ba813987c4a4b22ffe3",
     "requiredFiles": [
       {
         "path": "ArcaneMPLauncher.exe",

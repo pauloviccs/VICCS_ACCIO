@@ -2,17 +2,18 @@
   "schemaVersion": 1,
   "generatedAt": "2026-12-01T21:58:00.000Z",
   "launcher": {
-    "displayVersion": "0.0.7.a",
-    "semver": "0.0.7",
+    "displayVersion": "0.0.8.a",
+    "semver": "0.0.8",
     "channel": "alpha",
     "githubRepo": "",
-    "releaseTag": "launcher-v0.0.7.a",
-    "installerUrl": "http://45.146.81.41:27080/launcher/Accio_RP_Launcher_0.0.7_x64-setup.exe",
+    "releaseTag": "launcher-v0.0.8.a",
+    "installerUrl": "http://45.146.81.41:27080/launcher/Accio_RP_Launcher_0.0.8_x64-setup.exe",
     "installerSha256": "",
     "releaseNotes": [
-      "Versao 0.0.7.a: Corrige URL oficial do portal Web para https://acciorp.vercel.app em toda a integracao externa.",
-      "Central de Noticias com renderizacao rica espelhada (Tiptap/ProseMirror JSON validado por allowlist) e layouts de imagem/callout.",
-      "Guarda segura de ambiente Web/Tauri na TitleBar e App."
+      "[OBRIGATÓRIA] Atualização exigida para compatibilidade com ArcaneMP 1.19.3 (Framework 45.2.0). Clientes pré-1.19.0 não conectam ao servidor.",
+      "Hero section de notícias em slide inspirado no Riot Client consumindo publicações reais do Supabase.",
+      "Aviso flutuante de atualização disponível com estados completos, progresso e dispensa por sessão.",
+      "Voice chat atualizado para os novos alcances ArcaneMP 1.19.2+ (3 m sussurro / 7 m fala / 15 m grito)."
     ]
   },
   "servers": {

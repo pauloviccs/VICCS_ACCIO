@@ -1,4 +1,4 @@
-# Accio RP Launcher (`v0.0.7.a` / `0.0.7`)
+# Accio RP Launcher (`v0.0.8.a` / `0.0.8`)
 
 Launcher desktop instalável para Windows (Tauri v2 + React 19 + TypeScript + Tailwind CSS v4) do servidor **VICCS Accio — Hogwarts Legacy Roleplay (ArcaneMP)**.
 

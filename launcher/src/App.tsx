@@ -352,8 +352,8 @@ export const App: React.FC = () => {
       return;
     }
     const baseSim: LauncherUpdateCheck = {
-      currentVersion: '0.0.7.a',
-      latestVersion: '0.0.8.a',
+      currentVersion: '0.0.8.a',
+      latestVersion: '0.0.9.a',
       updateAvailable: true,
       downloadUrl: 'tauri-updater://signed',
       sha256: '',
@@ -798,14 +798,14 @@ export const App: React.FC = () => {
     <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[#0A0808] text-[#F3EDE2]">
       {showSplash && (
         <OpeningSplash
-          displayVersion={updateInfo?.currentVersion || '0.0.7.a'}
+          displayVersion={updateInfo?.currentVersion || '0.0.8.a'}
           reducedMotion={Boolean(settings?.reducedMotion)}
           onComplete={() => setShowSplash(false)}
         />
       )}
 
       <TitleBar
-        displayVersion={updateInfo?.currentVersion || '0.0.7.a'}
+        displayVersion={updateInfo?.currentVersion || '0.0.8.a'}
         serverProbe={serverProbe}
         serverLabel={activeServer?.label || 'Accio RP'}
         updateInfo={updateInfo}

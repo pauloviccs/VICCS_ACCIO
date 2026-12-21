@@ -1,6 +1,6 @@
-# Histórico Completo de Bugs & Análise de Logs (`server/.agent/logs/0..52`)
+# Histórico Completo de Bugs & Análise de Logs (`server/.agent/logs/0..53`)
 
-> Registro consolidado em `2026-12-17` a partir da análise delta de **todos os 53 grupos de logs** em [`server/.agent/logs/`](../../server/.agent/logs) (`0.log`..`12.log` e pastas `13`..`52`), cruzado com [`launcher/.agent/logs/user-logs/2026-12-08_13-55-19_log_068.log`](../../launcher/.agent/logs/user-logs/2026-12-08_13-55-19_log_068.log) e pacotes de deploy em [`.agent/vps/updates/`](../vps/updates).
+> Registro consolidado em `2026-12-21` a partir da análise delta de **todos os 54 grupos de logs** em [`server/.agent/logs/`](../../server/.agent/logs) (`0.log`..`12.log` e pastas `13`..`53`), cruzado com [`launcher/.agent/logs/user-logs/2026-12-08_13-55-19_log_068.log`](../../launcher/.agent/logs/user-logs/2026-12-08_13-55-19_log_068.log) e pacotes de deploy em [`.agent/vps/updates/`](../vps/updates).
 
 ---
 
@@ -15,6 +15,7 @@
 | `2026-12-09` | `33`..`35` | `1.17.2` → `1.17.4` (`58b7f79`) | `FW 44.3.0` | Pacote `1.17.4.0.0.7a` (alinhamento OBB/Gizmo, `Quaternion.fromEuler`) e `1.17.4.0.0.7b` (nametags sem overlap, `Collider.create` em NPCs/props, `RMB` FreeCam 3D) |
 | `2026-12-10` a `2026-12-12` | `36`..`49` | `1.17.4` (`58b7f79`) | `FW 44.3.0` | Pacotes `1.17.4.0.0.7c..7o_specs_update` (RLS/Masterlist, Create a Shop, Gringotes, Escudo Mágico, Inventário Grid Tarkov/DayZ, Atlas 4K/Radar, `AvatarPreview` 1:1, `interactAnim` e Tuning VPS) |
 | `2026-12-14` a `2026-12-16` | `50`..`52` | `1.18.2` | `FW 44.4.0` | Pacotes `1.82.2.0.0.8a..8c` (`viccs-worldmaps.json`, fix radar 404/emblemas, NPCs no mapa/bússola, desespelhamento `det > 0`, bússola real e atalho `F5`) |
+| `2026-12-20` | `53` | `1.19.3` (`db56011`) | `FW 45.2.0` | Pacote `1.19.3.0.0.9a` / Launcher `0.0.8.a` (voice chat `300/700/1500 cm` confirmado ao vivo; **crash crítico aberto em `viccs-ui/server/main.js:1168`**) |
 
 > [!NOTE]
 > Os arquivos `ArcaneMP.log` e `hogwarts-mp.log` nas pastas `13`..`35` são **cumulativos** (append entre sessões). Por isso, a auditoria abaixo isola os **deltas novos de cada pasta** separando avisos constantes do host/HMP dos bugs reais de cada sessão.
@@ -162,6 +163,17 @@
 - **`52` (Sessão live `1.18.2` pós-deploy):**
   - Confirmado boot estável de `viccs-builder` (`410 props no catálogo, 7 NPCs, 2 diálogos, 6 lojas persistidas`) com spawn no Beco Diagonal (`Sil_LondonDungeon_DungeonMap`) e Hogsmeade (`TimothyTeasdale`), e carregamentos limpos em `ui/logout/`.
   - Avisos menores observados (não-bloqueantes, monitorar em próximas iterações): `[Wand] Wand request for player 6 failed: WAND_REVERTED`, `[hmp-lib] [viccs-ui] Falha em notify: a connected player is required` em desconexão/transição, `[Inventory] Wolf_Byproduct@ResourceInventory` re-adicionado pelo jogo e `[Blips] tint: no icon render widget — falling back to the game's own icons`.
+
+---
+
+### Fase `ArcaneMP 1.19.3` (`FW 45.2.0`) — `53` (`2026-12-20`)
+- **`53` (Sessão live VPS `45.146.81.41:27016` em `1.19.3 db56011 fw 45.2.0`):**
+  - **Validado ao vivo:** boot de todos os resources (`HogwartsMP Server successfully started`), voice chat nos novos alcances (**`Sussurro 300cm, Normal 700cm, Grito 1500cm`**) e conexão `[client 1.19.3 db56011 fw 45.2.0, server 1.19.3 db56011 fw 45.2.0]`.
+  - **BUG CRÍTICO ABERTO (`2026-12-20 17:53:30`):**
+    - `[viccs-ui] Runtime error: [uncaughtException] ReferenceError: Core is not defined at persistAppliedGear (C:\server\resources\viccs-ui\server\main.js:1168:26)`.
+    - **Causa confirmada no código:** `persistAppliedGear` em `server/resources/viccs-ui/server/main.js:1168` referencia `Core?.characters?.active?.(player)` sem `Core` definido/importado no escopo, disparando `errorBehavior: "stop"` e derrubando `viccs-ui` **e mais 9 resources dependentes** (`viccs-admin`, `viccs-builder`, `viccs-sorting`, `viccs-characters`, `viccs-quests`, `viccs-spells`, `viccs-needs`, `viccs-economy`, `viccs-zones`).
+    - **Status:** resolvido em `c959534` (Leva 2, Frente H — `getOptApi('hmp-core')?.characters?.active?.(player)` + callbacks protegidos) e validado em `nameplate-audio-core.test.js` (`280/280` testes verdes).
+  - **Avisos não-bloqueantes observados:** `Asset load failed` em cliente (`ABL_WandCastFail`, `VFX_P_BasicCast_Fizzle`, `ABL_WandCast_HeavyCombo1`, `ABL_WandFlourish_Expelliarmus`, `ABL_WandCast_Stealth`) e drops nativos (`BroomDarkWizard1@BroomStorage`, `Wolf_Byproduct@ResourceInventory`, `Moonstone@ResourceInventory`).
 
 ---
 

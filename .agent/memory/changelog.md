@@ -1,5 +1,49 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.53] — 2026-12-21
+
+### Bug Hunting Swarm (Levas 1–3, Frentes A–K), Upstream `hmp-loot v0.13.0` & Pacote VPS `1.19.3.0.0.9b`
+- **Leva 1 (A–E, QA `APROVADO`):**
+  - `5fb394a` (A — `viccs-spells`): alias `Bombarda -> Expulso`, fim de `policy.sync` duplicado, Opção B no slot 5 + recusa de toggles nativos (`native_slot_required`), `input buffering` e badges `information scent`.
+  - `20b0075` (B — `viccs-zones/ui`): editores visuais de loot/variantes (`item-catalog.js`, `loot-editor.js`, `progressive disclosure`, preservação de `weight > 200`).
+  - `5918c75` (C — `viccs-zones` no-fly): pouso suave protegido sem dano de queda + allowlist/throttle em `onNoFlyReport`.
+  - `fcee90c` (D — `viccs-zones` drops): `itemId` correto, callback real, fallback `hmp-inventory`, falha alta em `unknown_item` e proteção contra dupe em timeout.
+  - `bfcc2f4` (E — `viccs-builder`): `interactAnim`/`thanksAnim` padrão `'none'`, migração automática de legado `'gesture_greet_ronen'` sem `interactAnimOptIn: true` e remoção do fallback `'gesture_greet_wave'`.
+- **Leva 2 (F–H, QA `APROVADO`):**
+  - `9a9245e` (F — `viccs-characters`): convergência Londres (`0x8020cbbd`) / `creatorBackdrop` (`10000..19999 -> 0`), fix `playerMapTravelComplete`, epoch async, migration `v8` de presets de altura (`aluno 0.85` / `adulto 1.0`, guarda `player.setScale`) e `parseOptionalFiniteScale`.
+  - `06992c0` (G — `viccs-ui/ui/inventory`): layout responsivo validado em Edge headless (`1920x1080`, `1360x768`, `1024x768`, `800x600`, `9` PNGs) + slot de Vassoura somente leitura honesto.
+  - `c959534` (H — `viccs-ui` + cirúrgico `viccs-builder`): dono único de `Nametags.setVisible` (`viccs-ui`), política RP desligando nome/barra/voz OOC sobre a cabeça (`#hud-npc-nametags` mantido), blacklist/cleanup de brewing e fix do crash `ReferenceError: Core is not defined` (`viccs-ui/server/main.js`).
+- **Leva 3 (I–K, QA `APROVADO`):**
+  - `96d61bb` (I): `acromantula_venom` registrado em `hl-collectibles.js` + `item-catalog.js`, varredura de `19` `itemId`s e `presets.items` sem `require` cross-resource.
+  - `87cfa56` (J): `viccs-core/server/nativeAdoptionBridge.js` escutando `playerInventoryNativeDelta` (encontrado no `ArcaneMPServer.exe` `1.19.3`) com allowlist (`BroomDarkWizard1`, `Wolf_Byproduct`, `Moonstone`), `delta.change` (`int32`) e rate-limit/cota.
+  - `5e74dbd` (K): `closure-expulso.test.js` (chars 20/24/28), `Audio.setMutedEvents` e `player.setNametagVisible`/`setNametagHealthVisible` movidos para o **servidor** (`1.19.3`), fixes `RESOURCE_NAME` (`viccs-ui/client/main.js:1878`) e `activeView`/`setControlsLocked` (`viccs-quests/client/main.js:1127-1129`).
+- **Upstream `arcane-mp/foundations` (`0.12.0` → `0.13.0`) & `hmp-loot` (`1bdb15e`, QA `APROVADO`):**
+  - Confirmado que `v0.13.0` já corrigiu `hmp-loot` para `ArcaneMP 1.16+`/`1.19.3` (sem exigir `World.suppressLoot`, com `World.setLootPolicy` + `dist/client.js` `worldLootRequest`).
+  - Atualizado **apenas** `server/resources/hmp-loot/` (os outros 29 `hmp-*` seguem em `0.12.0`, com `resourceDependencies` fixadas em `0.12.0` e `server/data/hmp-loot.json` intacto) + teste permanente `viccs-zones/test/hmp-loot-compat.test.js`.
+- **Pacote VPS Cumulativo `1.19.3.0.0.9b`:** `server.zip` (`720` arquivos, `114.889.834` bytes, SHA-256 `f3e75e34af5b54b6d187c56581d59673825c6769b56de260084486ab2abccd8b`, `BAD_SLASH=0`, `BAD_CRC=None`, `0` segredos).
+- **Bateria Completa (`2026-12-21`):** **`280/280` testes servidor (`21` suítes)**, **`10/10` Notícias/Editor**, **`sync-news-content.mjs --check` OK** e **`10/10` Rust (`cargo test`)**.
+
+---
+
+## [0.4.52] — 2026-12-21
+
+### Sync Completo Overview/Memória, Consolidação Release `0.0.8.a` & Achado Crítico em `logs/53`
+- **Publicação `Launcher v0.0.8.a` & Etapas 2–3 registradas no changelog:**
+  - `eb3d6f0` (Etapa 2): `NewsHeroCarousel.tsx` (Hero de notícias em slide inspirado no Riot Client consumindo `public.accio_news` real, `initialPostId` no `NewsCrystalsModal`).
+  - `8d74fe3` (Etapa 3): `FloatingUpdateToast.tsx` (reaproveita `handleApplyUpdate` / `plugin-updater`, estados completos incl. `[OBRIGATÓRIA]`, dispensa por sessão e `z-index` abaixo do modal de notícias).
+  - `fc61cbf` (Publicação Supabase): `Accio_RP_Launcher_0.0.8_x64-setup.exe` (`8.683.470` B), `.sig` (`448` B) e `latest.json` (`1.197` B, `[OBRIGATÓRIA]`) publicados no bucket `launcher-updates` (preservando `0.0.5`–`0.0.7` para rollback) e `public.accio_settings.launcher_manifest` sincronizado (`0.0.8.a` / `1.19.3` / `FW 45.2.0` / `41` resources).
+- **Auditoria `server/.agent/logs/53` (`54` grupos `0..53`):**
+  - Confirmado ao vivo `45.146.81.41:27016` rodando **`ArcaneMP 1.19.3` (`db56011`, `FW 45.2.0`)** com voice chat **`Sussurro 300cm, Normal 700cm, Grito 1500cm`**.
+  - **BUG CRÍTICO ABERTO registrado:** `ReferenceError: Core is not defined` em `persistAppliedGear` (`server/resources/viccs-ui/server/main.js:1168:26`) derruba `viccs-ui` e `9` resources dependentes ao aplicar vestimenta (`2026-12-20 17:53:30`). Hotfix pendente (não alterado nesta rodada de sync).
+- **Alinhamento de Documentação Defasada:**
+  - Atualizados [`stack.md`](../context/stack.md) (`v0.0.8.a`, `1.19.3` live, `supabase/migrations/` & `tests/`, `AccioIcon`, `NewsHeroCarousel`, `FloatingUpdateToast`), [`database_schema.md`](../context/database_schema.md) (`launcher_manifest` e `launcher-updates` em `0.0.8.a` / `1.19.3` / `FW 45.2.0`), [`launcher/README.md`](../../launcher/README.md) (`ArcaneMP 1.19.3` / `FW 45.2.0` + Hero/Toast), [`README.md`](../../README.md), [`PROJECT_STATUS.md`](../overview/PROJECT_STATUS.md), [`past_bugs.md`](past_bugs.md) (`0..53`), [`active_task.md`](active_task.md) e [`todos.md`](todos.md).
+- **Verificação Re-executada (`2026-12-21`):**
+  - `node --test` (`11` suítes `server/resources/**/*.test.js`): **`218/218` aprovados** (`0` falhas).
+  - `node --experimental-strip-types --test shared/news-content/news-content.test.ts website/tests/newsEditorSchema.test.ts`: **`10/10` aprovados** (`0` falhas).
+  - `node scripts/sync-news-content.mjs --check`: **OK** (`7` arquivos espelhados).
+
+---
+
 ## [0.4.51] — 2026-12-20
 
 ### Etapa 4 — `Launcher v0.0.8.a` Assinado, `arcanemp-client-1.19.3.zip` & Pacote VPS `1.19.3.0.0.9a`

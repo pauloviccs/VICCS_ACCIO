@@ -19,12 +19,12 @@ Ecossistema completo de Roleplay MMO-RPG ambientado no universo de Hogwarts Lega
 
 ```text
 c:/Games/VICCS_Accio_HL_Server
-├── .agent/                      # Cortex: context, overview, memory (past_bugs.md 0..52), artifacts/ (navbar_accio_icon_qa.md), plans (17 specs sistemas-futuros/, 5 guias assets-hl/, 2 docs arcanemp-updates/ v1.19.2–v1.19.3, noticias-editor-website.md), 27 skills, keys/ (gitignored), vps/updates/ (62 pacotes até 1.19.3.0.0.9a)
+├── .agent/                      # Cortex: context, overview, memory (past_bugs.md 0..53), artifacts/ (navbar_accio_icon_qa.md), plans (17 specs sistemas-futuros/, 5 guias assets-hl/, 2 docs arcanemp-updates/ v1.19.2–v1.19.3, noticias-editor-website.md, icones-*.md), 27 skills, keys/ (gitignored), vps/updates/ (62 pacotes até 1.19.3.0.0.9a)
 ├── client/                      # Binários ArcaneMP Client + files/paks (1.19.3 / FW 45.2.0, canal stable)
 ├── launcher/                    # Accio RP Launcher v0.0.8.a (Tauri v2 + updater assinado + Hero de notícias em slide + FloatingUpdateToast + <NewsContent> puro + portal https://acciorp.vercel.app) e manifest.json (1.19.3, 41 resources)
 ├── scripts/                     # sync-news-content.mjs, manifest-server.mjs, ManifestTray.ps1, migration_accio_rp.sql
 ├── server/
-│   ├── .agent/                  # Logs 0..52 (incl. WIN-TVJFV24LUKT.txt), scripting GDD/coordenadas, SQLs consolidados e referências visuais
+│   ├── .agent/                  # Logs 0..53 (incl. WIN-TVJFV24LUKT.txt e sessão 1.19.3), scripting GDD/coordenadas, SQLs consolidados e referências visuais
 │   ├── data/                    # 61 arquivos JSON de configuração (33 viccs-* + 28 hmp-*, incl. voice chat 3/7/15m em viccs-ui.json)
 │   ├── resources/               # 41 resources ativos (30 hmp-* + 11 viccs-*) e 11 suítes *.test.js (218/218 testes)
 │   ├── ArcaneMPServer.exe       # Executável do servidor ArcaneMP (1.19.3 / FW 45.2.0, junto a libnode.dll e crashpad_handler.exe)
@@ -60,18 +60,25 @@ c:/Games/VICCS_Accio_HL_Server
 
 ## Work in Progress / Known Gaps
 
-- **Entrega `1.19.3.0.0.9a` / `Launcher 0.0.8.a` Publicada (`2026-12-20`):**
-  - Commits locais: `7de4324` (Etapa 1 — `1.19.3` / `FW 45.2.0` + voz `3/7/15 m`), `eb3d6f0` (Etapa 2 — `NewsHeroCarousel`), `8d74fe3` (Etapa 3 — `FloatingUpdateToast`), `dffe193` (Etapa 4 — `0.0.8.a` + `manifest.json` + `latest.json`).
+- **Bug Crítico (`server/.agent/logs/53`) Resolvido em `c959534`:** `ReferenceError: Core is not defined` em `viccs-ui/server/main.js` corrigido com `getOptApi('hmp-core')?.characters?.active?.(player)` + callbacks protegidos (`280/280` testes verdes).
+- **3 Levas do Pipeline Swarm (`A–K`) + `hmp-loot v0.13.0` Publicadas (`2026-12-21`):**
+  - **Leva 1:** `5fb394a` (A: `Bombarda -> Expulso`, slot 5 Opção B, `input buffering`), `20b0075` (B: editor visual loot Polyzone), `5918c75` (C: pouso seguro no-fly + throttle), `fcee90c` (D: drops `itemId` + fallback real + falha alta), `bfcc2f4` (E: `interactAnim`/`thanksAnim` padrão `'none'` + migração legado).
+  - **Leva 2:** `9a9245e` (F: Londres `PlayerWorld` + `playerMapTravelComplete` + altura `v8` `aluno 0.85`/`adulto 1.0`), `06992c0` (G: inventário responsivo + slot Vassoura somente leitura), `c959534` (H: dono único `Nametags`, mute caldeirão, fix `Core`).
+  - **Leva 3 + Upstream:** `96d61bb` (I: `acromantula_venom` + `presets.items` sem `require` cruzado), `87cfa56` (J: `viccs-core/server/nativeAdoptionBridge.js` via `playerInventoryNativeDelta` + `delta.change` `int32`), `5e74dbd` (K: `Audio.setMutedEvents`/nametags no servidor + fixes `RESOURCE_NAME` e `activeView`/`setControlsLocked`), `1bdb15e` (`hmp-loot-compat.test.js` validando **`hmp-loot 0.13.0` oficial** com deps fixadas em `0.12.0`).
+  - **Pacote VPS Cumulativo:** `.agent/vps/updates/1.19.3.0.0.9b/server.zip` (`720` arq. / `114.889.834` B, SHA-256 `f3e75e34af5b54b6d187c56581d59673825c6769b56de260084486ab2abccd8b`, `0` segredos, `BAD_SLASH=0`, `BAD_CRC=None`, rollback `1.19.3.0.0.9a` preservado).
+  - **Limitações de API do Host (`1.19.3` / `foundations 0.13.0`):** `player.setScale` (só `HogwartsMpNpc.setScale`), troca autoritativa de vassoura (`hmp-inventory`), oclusão/ducking acústicos Wwise, `Spells.cast(4)` no slot 5 (Opção B definitiva), vazamento SFX/VFX entre `virtualWorld`s e 3 `Asset load failed` colaterais (`ABL_WandCastFail`, `VFX_P_BasicCast_Fizzle`, `ABL_WandCast_Revelio`).
+  - Commits locais: `7de4324` (Etapa 1 — `1.19.3` / `FW 45.2.0` + voz `3/7/15 m`), `eb3d6f0` (Etapa 2 — `NewsHeroCarousel`), `8d74fe3` (Etapa 3 — `FloatingUpdateToast`), `dffe193` (Etapa 4 — `0.0.8.a` + `manifest.json` + `latest.json`), `fc61cbf` (docs cortex).
   - Supabase ao vivo: `launcher-updates` com `0.0.8` `.exe` (`8.683.470` B) / `.sig` (`448` B) / `latest.json` (`1.197` B, `[OBRIGATÓRIA]`), mantendo `0.0.5`–`0.0.7` intactos para rollback; `public.accio_settings.launcher_manifest` atualizado (`0.0.8.a` / `1.19.3` / `45.2.0` / `41` resources).
   - Pacote VPS: `.agent/vps/updates/1.19.3.0.0.9a/` (`server.zip` `715` arq. / `114.836.407` B, `1.19.3.0.0.9a.zip` `123.535.743` B, `client/arcanemp-client-1.19.3.zip` `257` arq. / `321.673.208` B, `0` segredos, `README-DEPLOY.md`).
+  - Arquivos untracked no working tree: `.agent/artifacts/navbar_accio_icon_qa.md`, `.agent/assets/mp4/`, `.agent/assets/pottermore-assets/assets-images/`, `.agent/implementation-plans/icones-animados-menu-website.md`, `.agent/implementation-plans/icones-etapa-final-commit-deploy.md`.
   - Conferir acessibilidade externa da porta TCP `27080` (deu timeout a partir do ambiente local na checagem de `2026-12-20`).
 - **Pacotes/Gateway de Cristais & Segurança Website:** Pacotes, preços BRL e provedor de pagamento permanecem isolados como pendentes em `website/src/lib/crystalsCatalog.ts`; webhook Discord em `constants.ts` planejado para Edge Function.
 - **Sistemas de Gameplay Fases 4–6 / Phase 5 Pendentes:** referências futuras em `.agent/implementation-plans/sistemas-futuros/` (não iniciados) + `viccs-combat`, `viccs-classes`, `viccs-houses`, `viccs-world`, `viccs-npc`, `viccs-beasts`, `viccs-housing`, `viccs-crafting`, `viccs-social`.
 - **Pipeline de Assets HL (`assets-hl/` + `viccs-ui`):** `225` arquivos de UI em `server/resources/viccs-ui/ui/assets/` (`129` em `hl/`) documentados junto aos `5` guias/checklists operacionais de extração via FModel em `.agent/implementation-plans/assets-hl/`.
-- **Testes Automatizados Locais Validados (`2026-12-20`):** **`218/218` testes do servidor** (`11/11` suítes `*.test.js`, `0` falhas), **`10/10` testes Rust** (`cargo test` na `0.0.8`), **`10/10` testes Notícias/Editor** (`node --experimental-strip-types --test`), **`sync-news-content.mjs --check` OK** (`7` arquivos espelhados) e build Tauri assinado `0.0.8.a` verde.
+- **Testes Automatizados Locais Validados (`2026-12-21`):** **`280/280` testes do servidor** (`21/21` suítes `*.test.js`, `0` falhas), **`10/10` testes Notícias/Editor** (`node --experimental-strip-types --test`), **`sync-news-content.mjs --check` OK** (`7` arquivos espelhados) e **`10/10` testes Rust** (`cargo test`).
 
 ## Next Steps
 
-1. Copiar `arcanemp-client-1.19.3.zip` para `C:\launcher\dist-assets\client\` na VPS e confirmar `manifest-server.mjs` + firewall TCP `27080`.
-2. Validar em jogo `ArcaneMP 1.19.3` (feitiços acertando pilotos de vassoura, altura real, animações por gênero/disfarce, voz `3/7/15 m` e mod `#1520949`).
-3. Confirmar backup offline seguro de `%USERPROFILE%\.tauri\accio-rp-launcher.key`, definir pacotes/gateway de Cristais (`website/src/lib/crystalsCatalog.ts`) e avançar na Phase 5 somente após validação do usuário.
+1. Extrair `.agent/vps/updates/1.19.3.0.0.9b/server.zip` na VPS (backup `server_backup_1.19.3.0.0.9a/` primeiro, limpar `server/.packages/`, subir com `Start_Server_VPS_Turbo.bat`).
+2. Executar reteste em equipe (ver checklist em `.agent/vps/updates/1.19.3.0.0.9b/README-DEPLOY.md`: `hmp-loot` sem aviso, `Expulso`/slot 5, Londres `0x8020cbbd`, `nativeAdoption`, `acromantula_venom`, no-fly, NPCs `'none'`, inventário `1360x768`, nameplates/caldeirão/`Core`).
+3. Confirmar acessibilidade externa TCP `27080`, backup offline de `%USERPROFILE%\.tauri\accio-rp-launcher.key`, e decidir pacotes/gateway de Cristais (`website/src/lib/crystalsCatalog.ts`).

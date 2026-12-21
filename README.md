@@ -2,7 +2,7 @@
 
 Ecossistema completo de Roleplay MMO-RPG para **Hogwarts Legacy**, construído sobre **Arcane MP `1.19.3` · FW `45.2.0`** (inclui `1.19.2`) + **HMP Foundations (`v0.12.0`)**, com servidor autoritativo em Node.js, painéis diegéticos em CEF, desktop launcher Tauri v2 (**`v0.0.8.a`**) e plataforma web em React 19 + Three.js + Supabase.
 
-> **Estado Atual (`2026-12-20`):** **`41` resources** ativos (`30` `hmp-*` + `11` `viccs-*`), pacote VPS **`1.19.3.0.0.9a`** (`server.zip` + `client/arcanemp-client-1.19.3.zip`, `0` segredos), **Launcher `v0.0.8.a` assinado** publicado em `launcher-updates` (Hero de notícias em slide + aviso flutuante `FloatingUpdateToast` + `[OBRIGATÓRIA]`), `public.accio_settings.launcher_manifest` sincronizado (`0.0.8.a` / `1.19.3` / `45.2.0`), e **Website [`https://acciorp.vercel.app/`](https://acciorp.vercel.app/) live na Vercel** (Notícias ACCIO v2 + editor Tiptap lazy + `AccioIcon` `18` variantes + `Navbar` reorganizada + `MusicPlayerWidget` `360px` + abertura sob demanda de `Validação`).
+> **Estado Atual (`2026-12-21`):** **`41` resources** ativos (`29` `hmp-*` `0.12.0` + **`hmp-loot` `0.13.0`** com deps fixadas em `0.12.0` + `11` `viccs-*`), **`ArcaneMP 1.19.3` (`db56011`, `FW 45.2.0`)**, voz `300/700/1500 cm`, **3 levas do pipeline swarm (frentes A–K + `hmp-loot 0.13.0`) todas `APROVADO` pelo QA**, **`280/280` testes do servidor (`21` suítes)**, pacote VPS cumulativo **`1.19.3.0.0.9b`** (`server.zip` `720` arq. / `114.889.834` B, `0` segredos), **Launcher `v0.0.8.a` assinado** publicado em `launcher-updates`, e **Website [`https://acciorp.vercel.app/`](https://acciorp.vercel.app/) live na Vercel**.
 
 ---
 
@@ -17,7 +17,7 @@ Ecossistema completo de Roleplay MMO-RPG para **Hogwarts Legacy**, construído s
 | [`supabase/`](supabase/) | Migrations & Testes SQL | Baseline [`0000_baseline.sql`](supabase/migrations/0000_baseline.sql), migration [`20261217103000_accio_news_rich_body.sql`](supabase/migrations/20261217103000_accio_news_rich_body.sql) (RPC v2 + `accio-news-media` aplicadas) e suíte transacional [`accio_news_rich_body.test.sql`](supabase/tests/accio_news_rich_body.test.sql) |
 | [`website/`](website/) | Plataforma Web **ACCIO RP** | Nova Identidade Visual ACCIO, `AccioIcon` (18 variantes SVG animadas) + `Navbar` reorganizada + `MusicPlayerWidget` `360px`, seção `O Profeta Diário` (`<NewsContent>` em portal), Editor Rico Tiptap lazy (`admin`/`super_admin`), Cofre de Cristais global, whitelist com pré-cadastro, Estandartes 3D (Three.js), PDF oficial e Staff RBAC |
 | [`scripts/`](scripts/) | Utilitários VPS, Sync & SQL | [`sync-news-content.mjs`](scripts/sync-news-content.mjs), [`manifest-server.mjs`](scripts/manifest-server.mjs), [`ManifestTray.ps1`](scripts/ManifestTray.ps1) e [`migration_accio_rp.sql`](scripts/migration_accio_rp.sql) |
-| [`.agent/`](.agent/) | Cortex de Contexto & Deploys | Visão geral, arquitetura, guias de assets HL ([`assets-hl/`](.agent/implementation-plans/assets-hl/)), notas ArcaneMP (`arcanemp-updates/` `v1.19.2`–`v1.19.3`), `17` specs futuras (`sistemas-futuros/`), schema SQL, memória (`changelog.md`, `todos.md`, `past_bugs.md` `0..52`), **`27` skills**, **`62` builds VPS** até `1.19.3.0.0.9a` e `.agent/keys/` protegido no `.gitignore` |
+| [`.agent/`](.agent/) | Cortex de Contexto & Deploys | Visão geral, arquitetura, guias de assets HL ([`assets-hl/`](.agent/implementation-plans/assets-hl/)), notas ArcaneMP (`arcanemp-updates/` `v1.19.2`–`v1.19.3`), `17` specs futuras (`sistemas-futuros/`), schema SQL, memória (`changelog.md`, `todos.md`, `past_bugs.md` `0..53`), **`27` skills**, **`63` builds VPS** até `1.19.3.0.0.9b` e `.agent/keys/` protegido no `.gitignore` |
 
 ---
 
@@ -44,7 +44,7 @@ Ecossistema completo de Roleplay MMO-RPG para **Hogwarts Legacy**, construído s
   node scripts/sync-news-content.mjs --check
   ```
 
-  *(Re-validado em `2026-12-20`: **`218/218` testes do servidor** em `11` suítes `*.test.js`, **`10/10` testes Rust** (`cargo test` na `0.0.8`), **`10/10` testes Notícias/Editor** via `node --test`, **`sync --check` OK** com `7` arquivos espelhados e build Tauri assinado **`v0.0.8.a`** verde.)*
+  *(Validado em `2026-12-21`: **`280/280` testes do servidor** em `21` suítes `*.test.js`, **`10/10` testes Notícias/Editor** via `node --test`, **`sync --check` OK** com `7` arquivos espelhados e **`10/10` testes Rust** (`cargo test`).)*
 - **Iniciador & Otimização VPS (`WIN-TVJFV24LUKT` / `4424 MB` RAM / `3 vCPUs`):**
   - Para abrir o painel completo (MariaDB, backups, Super Admin e opção **`[T]` Otimizar MariaDB/VPS**): execute `server/Accio_Server_Manager.bat`.
   - Para rodar em produção contínua na VPS (com tuning automático de V8 Heap `NODE_OPTIONS`, `UV_THREADPOOL_SIZE=6`, prioridade `High`, rotação de log e auto-restart): execute `server/Start_Server_VPS_Turbo.bat` (ou `server/start-server.ps1 -AutoRestart`).

@@ -165,8 +165,17 @@
 - [x] **Etapa 3 (`8d74fe3`):** Aviso flutuante de atualização (`FloatingUpdateToast.tsx`) reutilizando `handleApplyUpdate`, estados completos incluindo obrigatória, dispensa por sessão e QA nos 3 tamanhos
 - [x] **Etapa 4 (`dffe193`):** Build Tauri assinado `0.0.8.a`, `arcanemp-client-1.19.3.zip` (`257` arq., `321.673.208` B), `manifest.json`, `latest.json` (`[OBRIGATÓRIA]`), pacote VPS `.agent/vps/updates/1.19.3.0.0.9a/` (`0` segredos, cópia do cliente em `client/arcanemp-client-1.19.3.zip`)
 - [x] **Publicação Supabase (`2026-12-20`):** `0.0.8` `.exe`/`.sig` e `latest.json` no bucket `launcher-updates` (`0.0.5`–`0.0.7` preservados) e `public.accio_settings.launcher_manifest` atualizado (`0.0.8.a` / `1.19.3` / `45.2.0` / `41` resources)
+- [x] **Sync Completo Overview/Memória & Auditoria `logs/53` (`2026-12-21`):** alinhados `stack.md`, `database_schema.md`, `launcher/README.md`, `README.md`, `PROJECT_STATUS.md`, `changelog.md` (`[0.4.52]`), `past_bugs.md` (`0..53`) e `active_task.md`; confirmado boot live `1.19.3 db56011 fw 45.2.0` + voz `300/700/1500 cm` e registrado crash crítico aberto em `viccs-ui/server/main.js:1168` (`218/218` servidor, `10/10` Notícias/Editor, `sync --check` OK)
+- [x] **Bug Hunting Swarm Levas 1–3 (`A–K`), Upstream `hmp-loot 0.13.0` & Pacote VPS `1.19.3.0.0.9b` (`2026-12-21`):**
+  - Leva 1: `5fb394a` (A: `Bombarda -> Expulso`, slot 5 Opção B, `input buffering`), `20b0075` (B: editor visual loot Polyzone), `5918c75` (C: pouso seguro no-fly + throttle), `fcee90c` (D: drops `itemId` + fallback + falha alta), `bfcc2f4` (E: `interactAnim`/`thanksAnim` padrão `'none'` + migração legado).
+  - Leva 2: `9a9245e` (F: Londres `PlayerWorld` + `playerMapTravelComplete` + altura `v8`), `06992c0` (G: inventário responsivo + slot Vassoura somente leitura), `c959534` (H: dono único `Nametags`, mute caldeirão, fix `Core is not defined`).
+  - Leva 3: `96d61bb` (I: `acromantula_venom` + `presets.items`), `87cfa56` (J: `nativeAdoptionBridge` via `playerInventoryNativeDelta`), `5e74dbd` (K: `Audio.setMutedEvents`/nametags no servidor + fixes `RESOURCE_NAME` e `activeView`/`setControlsLocked`).
+  - Upstream `hmp-loot v0.13.0` isolado (`1bdb15e`, deps fixadas em `0.12.0`, outros 29 `hmp-*` mantidos em `0.12.0`) + pacote `.agent/vps/updates/1.19.3.0.0.9b/server.zip` (`720` arq. / `114.889.834` B / `0` segredos).
+  - Bateria completa verde: `280/280` servidor (`21` suítes), `10/10` Notícias/Editor, `sync-news-content --check` OK e `10/10` Rust.
+- [ ] Extrair `.agent/vps/updates/1.19.3.0.0.9b/server.zip` na VPS e executar reteste em equipe (checklist em `README-DEPLOY.md`)
+- [ ] Avaliar atualização seletiva dos outros `29` `hmp-*` de `0.12.0` para `0.13.0` (somente com aprovação por recurso)
 - [ ] Copiar `arcanemp-client-1.19.3.zip` para `C:\launcher\dist-assets\client\` na VPS e confirmar `manifest-server.mjs` + firewall TCP `27080`
-- [ ] Testar em jogo com `ArcaneMP 1.19.3` (`FW 45.2.0`): atualização `0.0.7.a → 0.0.8.a`, feitiços acertando pilotos de vassoura, altura real, animações por gênero/disfarce, voz `3/7/15 m` e mod `#1520949`
+- [ ] Testar em jogo com `ArcaneMP 1.19.3` (`FW 45.2.0`): atualização `0.0.7.a → 0.0.8.a`, feitiços acertando pilotos de vassoura, altura real, animações por gênero/disfarce e mod `#1520949` *(voz `300/700/1500 cm` já confirmada em `logs/53`)*
 
 ## Fase 4 — Mundo e Imersão ⏳
 

@@ -1,5 +1,23 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.56] — 2026-12-21
+
+### Leva 7 Swarm (`V–AA`, `logs/56`), `Pvp.getVitals` (`spells`), `isDead` recovery, Patch Local `hmp-inventory` & Pacote VPS `1.19.3.0.0.9e`
+- **Leva 7 (`V–AA`, QA `APROVADA`):**
+  - `a483071` (V + AA + bridge Z — `viccs-ui/client/main.js`, `avatar-hole.js`): roteamento separado por posse de view (`localAvatarViews`/`resolveAvatarStateRoute`) devolvendo `viccs:ui:avatar:state:inventory` ao `hmp-inventory`, logs de transição em `avatar-hole.js`, 15 pontos `[viccs-ui][wand-fsm]` com dedupe sem spam e bridge `voice:*` da aba Voz.
+  - `29e419f` (W — `viccs-core`): `findOwnedHolders()`, logs `already_owned` em `info`, guarda `loading -> loaded -> unloading` e isolamento por `epochByPlayer`.
+  - `df3a114` (X — `viccs-needs`): leitura real `1.19.3` via `Pvp.getVitals`/`hmp-pvp.vitals` + `isInvulnerable()`, aviso diegético PT-BR com graça `16s`, pausa `setHealthRecovery(false)` e dreno `-5`/`-6`/`-11`.
+  - `1208286` (Y — `viccs-ui` inventário): Poção Wiggenweld (`WoundCleaning`) via `potion:use` autoritativo (`Pvp.getVitals` + `isDead()` função, vida cheia sem consumo, remove 1 + `waitForRevision` estrito, rollback `give`, `native.save()`, PT-BR sem `-1` otimista).
+  - `c2a5bb5` (Z — `viccs-voice` + `viccs-ui/ui/book`): removido `window.mafiahub` (causa raiz do travamento `/voice`), `createVoicePanelController` seguro e nova aba **Voz** (bordô/ouro, zero emojis, microfone + nível honesto, 4 slots com calibração 3x binária, privacidade local + proximity, `cast: false`).
+- **Ajustes finais pré-`9e`:**
+  - `558b86e` (`viccs-spells`): 3 leituras fantasma `player.health`/`getHealth` (`heal`, dano e `patronus_ward`) trocadas por `readServerHealthSnapshot` (`Pvp.getVitals`/`hmp-pvp.vitals`) + teste estrito `1.19.3`.
+  - `59e9fc9` (`viccs-needs`): `isDead()` agora chama `restoreStarvationStateForChar(charId, player)` para restaurar `setHealthRecovery(true)` no respawn.
+  - **Patch local `hmp-inventory/dist/server.js` (gitignored; documentado em `.agent/context/hmp-inventory-local-patch.md`):** upstream `foundations` (`887da8f`, `v0.13.0`) não corrige convergência pós-`NATIVE_APPLY_FAILED` e sobrescreveria PT-BR/ícones HL/`ui.url`. Aplicado patch mínimo (retorno explícito da Promise em `hmp:character:loading` + convergência estrita em `rev + 1` p/ `ROW_MISMATCH`/`UNEXPECTED_ROW` de itens já esperados) + teste permanente `inventory-load-convergence.test.js`.
+- **Pacote VPS Cumulativo `1.19.3.0.0.9e`:** `server_1.19.3.0.0.9e.zip` (`733` arquivos, `114.969.370` bytes, SHA-256 `b9b5e1418cd8e1059d26e8827768c7cf1d494cc0eb39c773184ee36a4b5791f0`, `BAD_SLASH=0`, `BAD_CRC=None`, `0` segredos).
+- **Bateria Completa (`2026-12-21`):** **`365/365` testes servidor (`32` suítes)**, **`10/10` Notícias/Editor**, **`sync-news-content.mjs --check` OK** e **`10/10` Rust (`cargo test`)**.
+
+---
+
 ## [0.4.55] — 2026-12-21
 
 ### Leva 6 Swarm (`R–U`), `player.wand.equipped()`, `viccs-needs.refundMana` & Pacote VPS `1.19.3.0.0.9d`

@@ -1,6 +1,6 @@
 # Tarefa Ativa — VICCS Accio HL Server
 
-**Estado:** `IDLE / LEVA 6 SWARM (R–U) + equipped() + refundMana + PACOTE 1.19.3.0.0.9d PUBLICADOS (2026-12-21)` — `6` commits enviados ao `origin/main` (`80b8d86..1f54a06` + docs), **`332/332` testes servidor (`28` suítes)**, **`10/10` Rust**, **`10/10` Notícias/Editor**, **`sync --check` OK**, e pacote VPS cumulativo `.agent/vps/updates/1.19.3.0.0.9d/server_1.19.3.0.0.9d.zip` (`731` arq. / `114.944.369` B / `0` segredos).
+**Estado:** `IDLE / LEVA 7 SWARM (V–AA) + Pvp.getVitals (spells) + isDead recovery + PATCH hmp-inventory + PACOTE 1.19.3.0.0.9e PUBLICADOS (2026-12-21)` — `8` commits enviados ao `origin/main` (`a483071..` + docs), **`365/365` testes servidor (`32` suítes)**, **`10/10` Rust**, **`10/10` Notícias/Editor**, **`sync --check` OK**, e pacote VPS cumulativo `.agent/vps/updates/1.19.3.0.0.9e/server_1.19.3.0.0.9e.zip` (`733` arq. / `114.969.370` B / `0` segredos).
 
 ## Aplicado no Supabase (`ACCIO_Rp` — `siwjyavftankitbdagzo`)
 
@@ -18,7 +18,7 @@
 
 ## Pendências Operacionais Restantes (Paulo)
 
-1. **Deploy VPS `1.19.3.0.0.9d` (manual pelo Paulo):** rodar primeiro a query somente leitura de `slot_5` no banco da VPS, fazer backup `server_backup_1.19.3.0.0.9c/`, extrair `server_1.19.3.0.0.9d.zip` (`SHA-256: 62215618235f260b436fcf3900e33318b533dfe436579e117df98e0207d28159`), limpar `server/.packages/` e subir com `Start_Server_VPS_Turbo.bat`.
-2. **Reteste in-game:** seguir checklist em `.agent/vps/updates/1.19.3.0.0.9d/README-DEPLOY.md` (HUD/Grimório 4 slots + migração `slot_5`, clique esquerdo equipando antes de conjurar, mana zerada guardando a varinha, preview com logs de estado e sem loading eterno, PoC `viccs-voice` em modo sombra p/ matriz pt-BR com a equipe).
+1. **Deploy VPS `1.19.3.0.0.9e` (manual pelo Paulo):** fazer backup `server_backup_1.19.3.0.0.9d/`, extrair `server_1.19.3.0.0.9e.zip` (`SHA-256: b9b5e1418cd8e1059d26e8827768c7cf1d494cc0eb39c773184ee36a4b5791f0`), limpar `server/.packages/` e subir com `Start_Server_VPS_Turbo.bat`. *(Nota: `hmp-inventory/dist/server.js` patchado já está incluído no zip; ver `.agent/context/hmp-inventory-local-patch.md`.)*
+2. **Reteste in-game:** seguir checklist em `.agent/vps/updates/1.19.3.0.0.9e/README-DEPLOY.md` (`/voice` sem travar, aba `Voz` calibrando, preview do inventário `ready`, relog sem descarte de vassoura, fome/sede drenando vida, Wiggenweld curando/recusando cheia, logs `[viccs-ui][wand-fsm]`).
 3. **Limitações upstream (`ArcaneMP 1.19.3` / `foundations 0.13.0`):** `player.setScale` (só `Npc.setScale`), troca autoritativa de vassoura, oclusão/ducking acústicos Wwise, `Spells.cast(4)` no slot 5 e atualização futura dos outros 29 `hmp-*` para `0.13.0` (mediante autorização por recurso).
 4. **CDN `:27080` / Cristais / Chave Tauri:** confirmar firewall TCP `27080`, definir pacotes/gateway em `website/src/lib/crystalsCatalog.ts` e manter backup offline seguro de `%USERPROFILE%\.tauri\accio-rp-launcher.key`.

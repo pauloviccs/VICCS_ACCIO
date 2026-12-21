@@ -225,3 +225,14 @@
 - [x] Ajustes finais: `8943db1` (`viccs-characters/server/handlers.js` `equipped()` nas 3 ocorrências) e `1f54a06` (`viccs-needs.refundMana` nativo ligado ao `viccs-voice` com ledger apenas fallback)
 - [x] Pacote VPS cumulativo `.agent/vps/updates/1.19.3.0.0.9d/server_1.19.3.0.0.9d.zip` (`731` arq., `114.944.369` B, `0` segredos) + `README-DEPLOY.md` com query `slot_5`
 - [ ] Rodar query somente leitura de `slot_5` na VPS, fazer deploy manual de `1.19.3.0.0.9d` e executar reteste (incluindo matriz pt-BR da PoC `viccs-voice`)
+
+## Leva 7 Swarm (`V–AA`), Patch Local `hmp-inventory` & Pacote VPS `1.19.3.0.0.9e` (Concluído em 2026-12-21) ✅
+
+- [x] Frentes V + AA (`a483071`): roteamento cross-resource do `AvatarPreview` (`inventory`), logs de transição e 15 logs `[viccs-ui][wand-fsm]`
+- [x] Frente W (`29e419f`): `findOwnedHolders()`, `already_owned` em `info`, guarda `loading -> loaded` e `epochByPlayer` em `viccs-core`
+- [x] Frente X (`df3a114`): `Pvp.getVitals`/`hmp-pvp.vitals` + `isInvulnerable()` + aviso/graça `16s` + dreno `-5`/`-6`/`-11` em `viccs-needs`
+- [x] Frente Y (`1208286`): `Wiggenweld` (`WoundCleaning`) autoritativa via `potion:use` (`Pvp.getVitals`, rollback `give`, `native.save()`, PT-BR)
+- [x] Frente Z (`c2a5bb5` + bridge `a483071`): removido `window.mafiahub` de `viccs-voice`, `createVoicePanelController` seguro e aba `Voz` em Configurações (`cast: false`)
+- [x] Ajustes pré-`9e`: `558b86e` (`viccs-spells` `Pvp.getVitals`), `59e9fc9` (`viccs-needs` `isDead` `setHealthRecovery(true)`) e patch local `hmp-inventory/dist/server.js` (documentado em `.agent/context/hmp-inventory-local-patch.md` + `inventory-load-convergence.test.js`)
+- [x] Pacote VPS cumulativo `.agent/vps/updates/1.19.3.0.0.9e/server_1.19.3.0.0.9e.zip` (`733` arq., `114.969.370` B, `0` segredos)
+- [ ] Deploy manual de `1.19.3.0.0.9e` na VPS e reteste in-game (checklist em `1.19.3.0.0.9e/README-DEPLOY.md`)

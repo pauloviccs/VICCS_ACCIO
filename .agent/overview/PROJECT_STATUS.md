@@ -19,7 +19,7 @@ Ecossistema completo de Roleplay MMO-RPG ambientado no universo de Hogwarts Lega
 
 ```text
 c:/Games/VICCS_Accio_HL_Server
-├── .agent/                      # Cortex: context, overview, memory (past_bugs.md 0..54), artifacts/ (navbar_accio_icon_qa.md), plans (17 specs sistemas-futuros/, 5 guias assets-hl/, 2 docs arcanemp-updates/ v1.19.2–v1.19.3, noticias-editor-website.md, icones-*.md), 27 skills, keys/ (gitignored), vps/updates/ (65 pacotes até 1.19.3.0.0.9d)
+├── .agent/                      # Cortex: context, overview, memory (past_bugs.md 0..56), artifacts/ (navbar_accio_icon_qa.md), plans (17 specs sistemas-futuros/, 5 guias assets-hl/, 2 docs arcanemp-updates/ v1.19.2–v1.19.3, noticias-editor-website.md, icones-*.md), 27 skills, keys/ (gitignored), vps/updates/ (66 pacotes até 1.19.3.0.0.9e)
 ├── client/                      # Binários ArcaneMP Client + files/paks (1.19.3 / FW 45.2.0, canal stable)
 ├── launcher/                    # Accio RP Launcher v0.0.8.a (Tauri v2 + updater assinado + Hero de notícias em slide + FloatingUpdateToast + <NewsContent> puro + portal https://acciorp.vercel.app) e manifest.json (1.19.3, 41 resources)
 ├── scripts/                     # sync-news-content.mjs, manifest-server.mjs, ManifestTray.ps1, migration_accio_rp.sql
@@ -81,6 +81,9 @@ c:/Games/VICCS_Accio_HL_Server
 - **Leva 6 (`R–U` + `equipped()` + `refundMana`, `2026-12-21`):**
   - `80b8d86` (R: slot 5 removido, teto rígido 4 slots + migração preguiçosa idempotente com `slot_5` dormente), `e0074c6` (T: `AvatarPreview` instrumentado + `state.backdrop` + fallback honesto `5s`), `3acbeb9` (S: FSM varinha/mana/ataque básico + `mouse1` bufferizado + backoff BT + patch `AvatarPreview`), `c4121ac` (U: PoC `viccs-voice` nativa `Speech` com `cast: false`), `8943db1` (`viccs-characters/server/handlers.js` `equipped()` nas 3 ocorrências) e `1f54a06` (`viccs-needs.refundMana` nativo ligado ao `viccs-voice` com ledger apenas como fallback).
   - Pacote VPS cumulativo `1.19.3.0.0.9d`: `server_1.19.3.0.0.9d.zip` (`731` arq., `114.944.369` B, SHA-256 `62215618235f260b436fcf3900e33318b533dfe436579e117df98e0207d28159`, `0` segredos) + `README-DEPLOY.md` com query `slot_5`. Bateria: **`332/332` servidor (`28` suítes)**, `10/10` Rust, `10/10` Notícias/Editor, `sync --check` OK.
+- **Leva 7 (`V–AA` + 3 ajustes + patch local `hmp-inventory`, `2026-12-21`):**
+  - `a483071` (V+AA+bridge Z), `29e419f` (W), `df3a114` (X), `1208286` (Y), `c2a5bb5` (Z), `558b86e` (`viccs-spells` `Pvp.getVitals`), `59e9fc9` (`viccs-needs` `isDead` `setHealthRecovery(true)`) e patch local `hmp-inventory/dist/server.js` (`.agent/context/hmp-inventory-local-patch.md` + `inventory-load-convergence.test.js`).
+  - Pacote VPS cumulativo `1.19.3.0.0.9e`: `server_1.19.3.0.0.9e.zip` (`733` arq., `114.969.370` B, SHA-256 `b9b5e1418cd8e1059d26e8827768c7cf1d494cc0eb39c773184ee36a4b5791f0`, `0` segredos). Bateria: **`365/365` servidor (`32` suítes)**, `10/10` Rust, `10/10` Notícias/Editor, `sync --check` OK.
   - **Confirmado ao vivo em `logs/54`:** `hmp-loot v0.13.0` sem `"no Lootables builtin"`, `nativeAdoptionBridge` adotando `BroomDarkWizard1@BroomStorage` e `Moonstone@ResourceInventory`.
   - **Pacote VPS Cumulativo:** `.agent/vps/updates/1.19.3.0.0.9c/server.zip` (`723` arq. / `114.909.413` B, SHA-256 `36d31eb714412692b36d76619e5e798c2d4aeeea6bcc81f900a48a278c5be3b5`, `0` segredos, `BAD_SLASH=0`, `BAD_CRC=None`).
   - **Testes Automatizados Locais Validados (`2026-12-21`):** **`312/312` testes do servidor** (`25/25` suítes `*.test.js`, `0` falhas), **`10/10` testes Notícias/Editor** (`node --experimental-strip-types --test`), **`sync-news-content.mjs --check` OK** (`7` arquivos espelhados) e **`10/10` testes Rust** (`cargo test`).

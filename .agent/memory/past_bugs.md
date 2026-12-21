@@ -16,7 +16,7 @@
 | `2026-12-10` a `2026-12-12` | `36`..`49` | `1.17.4` (`58b7f79`) | `FW 44.3.0` | Pacotes `1.17.4.0.0.7c..7o_specs_update` (RLS/Masterlist, Create a Shop, Gringotes, Escudo Mágico, Inventário Grid Tarkov/DayZ, Atlas 4K/Radar, `AvatarPreview` 1:1, `interactAnim` e Tuning VPS) |
 | `2026-12-14` a `2026-12-16` | `50`..`52` | `1.18.2` | `FW 44.4.0` | Pacotes `1.82.2.0.0.8a..8c` (`viccs-worldmaps.json`, fix radar 404/emblemas, NPCs no mapa/bússola, desespelhamento `det > 0`, bússola real e atalho `F5`) |
 | `2026-12-20` | `53` | `1.19.3` (`db56011`) | `FW 45.2.0` | Pacote `1.19.3.0.0.9a` / Launcher `0.0.8.a` (voice chat `300/700/1500 cm` confirmado ao vivo; **crash crítico em `viccs-ui/server/main.js:1168`** corrigido em `c959534`) |
-| `2026-12-21` | `54` | `1.19.3` (`db56011`) | `FW 45.2.0` | Reteste solo (`14:04–14:29` Bahia / `09:03–09:29` VPS): `hmp-loot v0.13.0` e `nativeAdoption` confirmados; gerou Leva 4/5 (`L–Q`, `1.19.3.0.0.9c`) e Leva 6 (`R–U` + `equipped()` + `refundMana`, `1.19.3.0.0.9d`) |
+| `2026-12-21` | `54`–`56` | `1.19.3` (`db56011`) | `FW 45.2.0` | `54`: `hmp-loot v0.13.0` + `nativeAdoption` confirmados (`9c`, `9d`). `56`: `/voice` (`window.mafiahub`), `avatar:diag` cross-resource, `Pvp.getVitals` em `needs`/`ui`/`spells`, `Wiggenweld` e patch local `hmp-inventory` (`9e`) |
 
 > [!NOTE]
 > Os arquivos `ArcaneMP.log` e `hogwarts-mp.log` nas pastas `13`..`35` são **cumulativos** (append entre sessões). Por isso, a auditoria abaixo isola os **deltas novos de cada pasta** separando avisos constantes do host/HMP dos bugs reais de cada sessão.

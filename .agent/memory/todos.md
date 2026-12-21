@@ -215,3 +215,13 @@
 - [x] Validação automatizada completa pós-edição (`31/31` testes `node --test`, `node --check` em todos os `.js` e JSONs válidos)
 - [x] Teste funcional in-game ao vivo no ArcaneMP local (`127.0.0.1:27016`) — validado em `server/.agent/logs/9.log`
 - [ ] Fase 3 (`viccs-houses` — Sala Comunal, Quadro de Pontos e Eventos de Casa integrados ao `book.registerPageProvider` e `eye.registerTargetProvider`)
+
+## Leva 6 Swarm (`R–U`) & Pacote VPS `1.19.3.0.0.9d` (Concluído em 2026-12-21) ✅
+
+- [x] Frente R (`80b8d86`): slot 5 removido, teto rígido 4 slots nativos + migração preguiçosa idempotente (`slot_5` dormente)
+- [x] Frente T (`e0074c6`): `AvatarPreview` instrumentado, checagem `state.backdrop` e fallback honesto `5s` (brasão + `"Tentar novamente"`)
+- [x] Frente S (`3acbeb9`): FSM varinha/mana/ataque básico (`mouse1` bufferizado, backoff BT, histerese `>= 10%`, `player.wand.equipped()`) + patch `AvatarPreview`
+- [x] Frente U (`c4121ac`): PoC descartável `viccs-voice` nativa `Speech` com `cast: false` e painel `F8` (`/voice`)
+- [x] Ajustes finais: `8943db1` (`viccs-characters/server/handlers.js` `equipped()` nas 3 ocorrências) e `1f54a06` (`viccs-needs.refundMana` nativo ligado ao `viccs-voice` com ledger apenas fallback)
+- [x] Pacote VPS cumulativo `.agent/vps/updates/1.19.3.0.0.9d/server_1.19.3.0.0.9d.zip` (`731` arq., `114.944.369` B, `0` segredos) + `README-DEPLOY.md` com query `slot_5`
+- [ ] Rodar query somente leitura de `slot_5` na VPS, fazer deploy manual de `1.19.3.0.0.9d` e executar reteste (incluindo matriz pt-BR da PoC `viccs-voice`)

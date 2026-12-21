@@ -1,5 +1,21 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.55] — 2026-12-21
+
+### Leva 6 Swarm (`R–U`), `player.wand.equipped()`, `viccs-needs.refundMana` & Pacote VPS `1.19.3.0.0.9d`
+- **Leva 6 (`R–U`, QA `APROVADA`):**
+  - `80b8d86` (R — `viccs-spells` + `viccs-ui/ui/hud`): slot 5 removido com teto rígido `MAX_SPELL_SLOTS = 4` (ignora `panel.slotCount: 5`), migração preguiçosa idempotente antes de cache/sync (`slot_5` dormente como `NULL`), Grimório/HUD em 4 colunas e custom preservado em `1–4` (`HUD_LAYOUT_MAX_SLOTS = 5` e `editorMaxSlots = 5` intocados).
+  - `e0074c6` (T — `viccs-ui/ui`): `AvatarPreview` instrumentado (`avatar-hole.js`, `book/app.js`, `inventory/app.js`), checagem real de `state.backdrop` (booleano no `1.19.3`), re-emissão `avatar:bounds` (`450ms`), log throttled (`1500ms`), `setRetryVisible` defensivo e fallback honesto de `5000ms` (brasão + `"Tentar novamente"`, `#hole` opaco).
+  - `3acbeb9` (S — `viccs-ui` + `viccs-needs` + `viccs-quests`): FSM varinha/mana/ataque básico (`GUARDADA`, `SACANDO`, `NA_MAO`, `GUARDANDO`, `BLOQUEADA_MANA` + `btCombatOwned`), `readServerWandEquipped` priorizando `player.wand.equipped()`, `mouse1` bufferizado (`Spells._castBasic()` 1x), mana zerada com auto-guarda + backoff BT + histerese `>= 10%`, equip do Olivaras absorvido sem alterar skin e patch `AvatarPreview` integrado (`backdrop.match: false`, `world.depth: 120`, cooldown `280ms`, sem dupla emissão).
+  - `c4121ac` (U — `viccs-voice`): PoC descartável usando **apenas** `Speech` nativo local (`sherpa-onnx`, zero CEF Web Speech, zero áudio na rede), default `speechCastEnabled: false` / `cast: false`, `21/21` incantations cruzadas com Accio (`Bombarda → Expulso`), listen restrito aos 4 slots aprendidos, PTT + varinha sacada, GCD e painel `F8` (`/voice`) com prática binária.
+- **Ajustes finais autorizados (`8943db1`, `1f54a06`):**
+  - `8943db1` (`viccs-characters`): 3 ocorrências de `player.wand?.isEquipped()` em `server/handlers.js` (`1116`, `1217`, `1219`) trocadas para `player.wand?.equipped()`, com teste estrito em `creator-exit-height.test.js`.
+  - `1f54a06` (`viccs-needs` + `viccs-voice`): `refundMana` nativo adicionado em `viccs-needs` (`tryRefundMana` + `needsApi.refundMana` + sync/histerese) e ligado ao `viccs-voice` (com unwrap de `viccsNeeds.needs`); `voice_credit_ledger_fallback` aposentado apenas como fallback se `viccs-needs` falhar/estiver offline.
+- **Pacote VPS Cumulativo `1.19.3.0.0.9d`:** `server_1.19.3.0.0.9d.zip` (`731` arquivos, `114.944.369` bytes, SHA-256 `62215618235f260b436fcf3900e33318b533dfe436579e117df98e0207d28159`, `BAD_SLASH=0`, `BAD_CRC=None`, `0` segredos) + `README-DEPLOY.md` com query somente leitura de `slot_5`.
+- **Bateria Completa (`2026-12-21`):** **`332/332` testes servidor (`28` suítes)**, **`10/10` Notícias/Editor**, **`sync-news-content.mjs --check` OK** e **`10/10` Rust (`cargo test`)**.
+
+---
+
 ## [0.4.54] — 2026-12-21
 
 ### Leva 4/5 Swarm (`L–Q`, `logs/54`), `ActiveBroom` Adoption, Trava Varinha Pós-Olivaras & Pacote VPS `1.19.3.0.0.9c`

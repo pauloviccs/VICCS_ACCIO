@@ -21,6 +21,7 @@
         presets: {
             archetypes: [],
             resourceProps: [],
+            items: null,
             soundEvents: [],
             dangerLevels: DANGER_FALLBACK,
             spellCategories: ['control', 'force', 'damage', 'utility', 'unforgivable', 'transfiguration'],
@@ -619,6 +620,27 @@
         }
     }
 
+    function getActiveItemCatalog() {
+        if (global.ViccsItemCatalog?.getCatalog) {
+            return global.ViccsItemCatalog.getCatalog(state.presets.items);
+        }
+        return Array.isArray(state.presets.items) ? state.presets.items : [];
+    }
+
+    function normalizeMobLootSafe(list) {
+        if (global.ViccsItemCatalog?.normalizeLootTable) {
+            return global.ViccsItemCatalog.normalizeLootTable(list);
+        }
+        return Array.isArray(list) ? list : [];
+    }
+
+    function normalizeResVariantsSafe(list) {
+        if (global.ViccsItemCatalog?.normalizeResourceVariants) {
+            return global.ViccsItemCatalog.normalizeResourceVariants(list);
+        }
+        return Array.isArray(list) ? list : [];
+    }
+
     function renderMobsTab() {
         const quickSel = $('sel-mob-quick');
         if (quickSel) {
@@ -668,9 +690,18 @@
         $('inp-mob-patrol').value = m.patrolRadius ?? 800;
         $('inp-mob-aggro').value = m.aggroRadius ?? 1500;
         $('inp-mob-time').value = m.activeTime || 'any';
-        $('inp-mob-loot').value = (m.lootTable || [])
-            .map((l) => `${l.itemId}:${l.chance}:${l.min}:${l.max}`)
-            .join('\n');
+        m.lootTable = normalizeMobLootSafe(m.lootTable);
+        const mobLootHost = $('mob-loot-editor');
+        if (mobLootHost && global.ViccsLootEditor?.renderMobLootEditor) {
+            global.ViccsLootEditor.renderMobLootEditor({
+                container: mobLootHost,
+                entries: m.lootTable,
+                catalog: getActiveItemCatalog(),
+                onChange: (nextLoot) => {
+                    m.lootTable = normalizeMobLootSafe(nextLoot);
+                },
+            });
+        }
     }
 
     function renderResourcesTab() {
@@ -714,9 +745,19 @@
         $('inp-res-hits').value = r.hitsRequired || 1;
         $('inp-res-method').value = r.harvestMethod || 'spell_or_interact';
         $('inp-res-spells').value = (r.requiredSpells || []).join(', ');
-        $('inp-res-variants').value = (r.variants || [])
-            .map((v) => `${v.weight} | ${v.propAsset} | ${v.itemId} | ${v.minYield} | ${v.maxYield}`)
-            .join('\n');
+        r.variants = normalizeResVariantsSafe(r.variants);
+        const resVariantsHost = $('res-variants-editor');
+        if (resVariantsHost && global.ViccsLootEditor?.renderResourceVariantsEditor) {
+            global.ViccsLootEditor.renderResourceVariantsEditor({
+                container: resVariantsHost,
+                variants: r.variants,
+                resourcePresets: state.presets.resourceProps || [],
+                catalog: getActiveItemCatalog(),
+                onChange: (nextVariants) => {
+                    r.variants = normalizeResVariantsSafe(nextVariants);
+                },
+            });
+        }
     }
 
     function renderZonesListTab() {
@@ -876,15 +917,7 @@
                 moveSpeedMultiplier: Number($('inp-mob-spd').value) || 1.0,
                 scale: Number($('inp-mob-scale').value) || 1.0,
             };
-            m.lootTable = $('inp-mob-loot').value
-                .split('\n')
-                .map((line) => line.trim())
-                .filter(Boolean)
-                .map((line) => {
-                    const [itemId, chance, min, max] = line.split(':').map((s) => s.trim());
-                    return itemId ? { itemId, chance: Number(chance) || 1, min: Number(min) || 1, max: Number(max) || 1 } : null;
-                })
-                .filter(Boolean);
+            m.lootTable = normalizeMobLootSafe(m.lootTable);
         }
 
         if (state.selectedResIdx >= 0 && d.proceduralResources[state.selectedResIdx]) {
@@ -897,17 +930,7 @@
             r.hitsRequired = Number($('inp-res-hits').value) || 1;
             r.harvestMethod = $('inp-res-method').value || 'spell_or_interact';
             r.requiredSpells = $('inp-res-spells').value.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
-            r.variants = $('inp-res-variants').value
-                .split('\n')
-                .map((line) => line.trim())
-                .filter(Boolean)
-                .map((line) => {
-                    const [weight, propAsset, itemId, minYield, maxYield] = line.split('|').map((s) => s.trim());
-                    return propAsset && itemId
-                        ? { weight: Number(weight) || 10, propAsset, itemId, minYield: Number(minYield) || 1, maxYield: Number(maxYield) || 1 }
-                        : null;
-                })
-                .filter(Boolean);
+            r.variants = normalizeResVariantsSafe(r.variants);
         }
     }
 
@@ -1112,12 +1135,24 @@
         });
 
         $('btn-add-res-variant')?.addEventListener('click', () => {
+            const r = state.selectedResIdx >= 0 ? state.draft.proceduralResources[state.selectedResIdx] : null;
+            if (!r) return;
             const presetId = $('sel-res-preset')?.value;
             const p = (state.presets.resourceProps || []).find((item) => item.id === presetId);
             if (!p) return;
-            const line = `50 | ${p.propAsset} | ${p.itemId} | ${p.minYield || 1} | ${p.maxYield || 3}`;
-            const cur = $('inp-res-variants').value.trim();
-            $('inp-res-variants').value = cur ? `${cur}\n${line}` : line;
+            syncDraftFromInputs();
+            const nextVariants = normalizeResVariantsSafe([
+                ...(Array.isArray(r.variants) ? r.variants : []),
+                {
+                    weight: 50,
+                    propAsset: p.propAsset,
+                    itemId: p.itemId,
+                    minYield: Number(p.minYield) || 1,
+                    maxYield: Number(p.maxYield) || 3,
+                },
+            ]);
+            r.variants = nextVariants;
+            renderResourcesTab();
         });
 
         $('inp-zones-search')?.addEventListener('input', renderZonesListTab);
@@ -1126,6 +1161,11 @@
 
         global.addEventListener('keydown', (e) => {
             if (e.key === 'Escape' && !$('poly-overlay')?.classList.contains('hidden')) {
+                if (global.ViccsLootEditor?.isItemPickerOpen?.()) {
+                    e.preventDefault();
+                    global.ViccsLootEditor.closeItemPicker();
+                    return;
+                }
                 e.preventDefault();
                 emitToClient('close', {});
             }
@@ -1269,7 +1309,9 @@
             window.addEventListener('keydown', (ev) => {
                 if (ev.key === 'Escape') {
                     ev.preventDefault();
-                    if (state.flyMode) {
+                    if (global.ViccsLootEditor?.isItemPickerOpen?.()) {
+                        global.ViccsLootEditor.closeItemPicker();
+                    } else if (state.flyMode) {
                         state.flyMode = false;
                         emitToClient('viccs:zones:flyMode', { enabled: false });
                     } else if (state.drawMode) {

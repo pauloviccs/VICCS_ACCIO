@@ -345,10 +345,7 @@
                                         </select>
                                     </label>
                                 </div>
-                                <label class="field-col" style="margin-top:8px;">
-                                    <span>Loot Table (formato: itemId:chance:min:max por linha)</span>
-                                    <textarea id="inp-mob-loot" rows="3" placeholder="spider_fang:0.75:1:2"></textarea>
-                                </label>
+                                <div id="mob-loot-editor" class="loot-editor-host" style="margin-top:10px;"></div>
                             </div>
                         </div>
                     </div>
@@ -400,10 +397,7 @@
                                     <button type="button" id="btn-apply-res-preset" class="btn-secondary btn-mini">Aplicar Preset</button>
                                     <button type="button" id="btn-add-res-variant" class="btn-secondary btn-mini">+ Variante</button>
                                 </div>
-                                <label class="field-col" style="margin-top:8px;">
-                                    <span>Variantes Ponderadas (peso | propAsset | itemId | min | max)</span>
-                                    <textarea id="inp-res-variants" rows="4" placeholder="70 | /Game/Environment/Props/Moonstone_Cluster_Small | moonstone | 2 | 4"></textarea>
-                                </label>
+                                <div id="res-variants-editor" class="loot-editor-host" style="margin-top:10px;"></div>
                             </div>
                         </div>
                     </div>
@@ -429,6 +423,8 @@
     </div>
 
     <script src="fw://resources/viccs-ui/ui/ornaments.js"></script>
+    <script src="item-catalog.js"></script>
+    <script src="loot-editor.js"></script>
     <script src="app.js"></script>
 </body>
 </html>

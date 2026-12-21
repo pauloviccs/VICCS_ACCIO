@@ -681,3 +681,446 @@ textarea:focus,
     font-size: 13px;
 }
 
+/* ─── Editores Visuais de Loot & Variantes (Progressive Disclosure) ─── */
+
+.loot-editor-host {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    border: 1px solid var(--hair-soft);
+    background: rgba(10, 8, 8, 0.42);
+}
+
+.loot-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.loot-section-summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.loot-section-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-gold);
+}
+
+.loot-count-badge,
+.loot-warn-badge,
+.rarity-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border: 1px solid var(--hair-soft);
+    background: var(--surface-elevated-alpha);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.loot-count-badge {
+    color: var(--color-muted);
+}
+
+.loot-count-badge.is-empty {
+    color: var(--color-subtle);
+}
+
+.loot-count-badge.is-error,
+.loot-inline-msg.is-error {
+    border-color: rgba(240, 143, 134, 0.65);
+    color: var(--color-danger);
+}
+
+.loot-warn-badge {
+    border-color: rgba(243, 196, 107, 0.65);
+    background: rgba(243, 196, 107, 0.12);
+    color: var(--color-warning);
+}
+
+.rarity-pill.rarity-common { border-color: rgba(194, 182, 170, 0.35); color: #c2b6aa; }
+.rarity-pill.rarity-uncommon { border-color: rgba(126, 184, 122, 0.45); color: #7eb87a; }
+.rarity-pill.rarity-rare { border-color: rgba(107, 168, 229, 0.5); color: #7cc4ff; }
+.rarity-pill.rarity-arcane { border-color: rgba(199, 146, 245, 0.55); color: #c792f5; }
+.rarity-pill.rarity-unknown { border-color: rgba(243, 196, 107, 0.6); color: var(--color-warning); }
+
+.loot-rows-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.loot-row,
+.variant-card-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(130px, 0.95fr) auto auto;
+    gap: 10px;
+    align-items: center;
+}
+
+.loot-row {
+    padding: 8px 10px;
+    border: 1px solid var(--hair-soft);
+    background: var(--surface-elevated-alpha);
+}
+
+.loot-row.is-unknown,
+.variant-card.is-unknown {
+    border-color: rgba(243, 196, 107, 0.55);
+}
+
+.variant-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 10px;
+    border: 1px solid var(--hair-soft);
+    background: var(--surface-elevated-alpha);
+}
+
+.variant-card-top {
+    grid-template-columns: 10px minmax(0, 1.45fr) minmax(130px, 0.95fr) auto auto;
+}
+
+.variant-color-dot {
+    width: 10px;
+    height: 28px;
+    border-radius: 2px;
+    flex-shrink: 0;
+}
+
+.variant-dist-wrap {
+    margin: 2px 0;
+}
+
+.variant-dist-bar {
+    display: flex;
+    width: 100%;
+    height: 8px;
+    overflow: hidden;
+    border: 1px solid var(--hair-soft);
+    background: var(--color-surface);
+}
+
+.variant-dist-seg {
+    height: 100%;
+    transition: width 0.15s ease;
+}
+
+.loot-item-trigger {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    min-width: 0;
+    padding: 5px 8px;
+    border: 1px solid var(--hair-soft);
+    background: var(--color-surface);
+    color: var(--color-ink);
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.15s, background-color 0.15s;
+}
+
+.loot-item-trigger:hover,
+.loot-item-trigger:focus {
+    border-color: var(--color-gold);
+    background: var(--gold-alpha-subtle);
+    outline: none;
+}
+
+.loot-item-icon,
+.loot-picker-icon {
+    width: 34px;
+    height: 34px;
+    object-fit: cover;
+    border: 1px solid var(--hair-soft);
+    background: var(--color-base);
+    flex-shrink: 0;
+}
+
+.loot-item-meta,
+.loot-picker-item-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+}
+
+.loot-item-title-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex-wrap: wrap;
+}
+
+.loot-item-label,
+.loot-picker-item-label {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--color-ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.loot-item-id,
+.loot-picker-item-id {
+    font-size: 10.5px;
+    color: var(--color-subtle);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.loot-chance-control {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.loot-control-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--color-muted);
+}
+
+.loot-chance-value,
+.variant-pct-value {
+    color: var(--color-gold-bright);
+    font-size: 11px;
+}
+
+.loot-chance-slider {
+    width: 100%;
+    accent-color: var(--color-gold);
+    cursor: pointer;
+}
+
+.loot-qty-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.loot-mini-field {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 10px;
+    color: var(--color-muted);
+}
+
+.loot-num-input {
+    width: 58px !important;
+    padding: 4px 6px !important;
+    font-size: 12px !important;
+    text-align: center;
+}
+
+.loot-row-del {
+    padding: 0 9px !important;
+    min-height: 30px;
+}
+
+.loot-row-del:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+.loot-empty-state {
+    padding: 14px;
+    border: 1px dashed var(--hair-soft);
+    text-align: center;
+    font-size: 12px;
+    color: var(--color-muted);
+}
+
+.loot-inline-msg {
+    padding: 6px 10px;
+    border: 1px solid var(--hair-soft);
+    background: rgba(240, 143, 134, 0.08);
+    font-size: 11.5px;
+    color: var(--color-ink);
+}
+
+/* Progressive disclosure: asset path & modo avançado JSON */
+.variant-asset-details,
+.loot-advanced {
+    border-top: 1px solid var(--hair-soft);
+    padding-top: 6px;
+}
+
+.variant-asset-summary,
+.loot-advanced-summary {
+    font-size: 11px;
+    color: var(--color-subtle);
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+}
+
+.variant-asset-summary:hover,
+.loot-advanced-summary:hover {
+    color: var(--color-gold-bright);
+}
+
+.variant-asset-body,
+.loot-advanced-body {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.variant-asset-input {
+    font-size: 11px !important;
+    padding: 5px 8px !important;
+}
+
+.loot-advanced-hint {
+    font-size: 11px;
+    color: var(--color-muted);
+}
+
+.loot-json-preview {
+    max-height: 110px;
+    overflow: auto;
+    padding: 7px 9px;
+    border: 1px solid var(--hair-soft);
+    background: var(--color-base);
+    color: var(--color-muted);
+    font-size: 10.5px;
+    user-select: text;
+}
+
+.loot-raw-textarea {
+    font-size: 11px !important;
+    resize: vertical;
+}
+
+.loot-advanced-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+/* Popover Seletor Visual de Itens */
+.loot-picker-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 99990;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background: rgba(10, 8, 8, 0.72);
+}
+
+.loot-picker-popover {
+    width: min(720px, 94vw);
+    max-height: min(560px, 86vh);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px;
+    border: 1px solid var(--color-gold);
+    background: var(--color-surface);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.85);
+}
+
+.loot-picker-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.loot-picker-title {
+    font-family: var(--font-display);
+    font-size: 14px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-gold-bright);
+}
+
+.loot-picker-cats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.loot-cat-chip {
+    padding: 4px 10px;
+    border: 1px solid var(--hair-soft);
+    background: var(--surface-elevated-alpha);
+    color: var(--color-muted);
+    font-size: 11px;
+    cursor: pointer;
+}
+
+.loot-cat-chip.is-active,
+.loot-cat-chip:hover {
+    border-color: var(--color-gold);
+    background: var(--gold-alpha-subtle);
+    color: var(--color-gold-bright);
+}
+
+.loot-picker-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    overflow-y: auto;
+    padding-right: 4px;
+    max-height: 360px;
+}
+
+.loot-picker-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 9px;
+    border: 1px solid var(--hair-soft);
+    background: var(--surface-elevated-alpha);
+    color: var(--color-ink);
+    text-align: left;
+    cursor: pointer;
+}
+
+.loot-picker-item:hover,
+.loot-picker-item.is-selected {
+    border-color: var(--color-gold);
+    background: var(--gold-alpha-subtle);
+}
+
+.loot-picker-item-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+}
+
+.loot-picker-empty {
+    grid-column: 1 / -1;
+    padding: 20px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--color-muted);
+}
+

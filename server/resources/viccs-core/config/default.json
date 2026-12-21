@@ -52,6 +52,8 @@
         "dedupeTtlMs": 120000,
         "maxSeenIds": 500,
         "rejectLogCooldownMs": 10000,
+        "loadGuardMs": 5000,
+        "postLoadedGuardMs": 1500,
         "entries": [
             {
                 "itemId": "BroomDarkWizard1",

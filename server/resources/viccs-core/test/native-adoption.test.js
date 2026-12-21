@@ -39,8 +39,10 @@ function createMockEvents() {
 function createMockPlayer(id, options = {}) {
     const calls = [];
     const items = Array.isArray(options.items) ? options.items.map((r) => ({ ...r })) : [];
+    const state = { revision: Number.isSafeInteger(options.revision) ? options.revision : 0 };
     const adoptImpl = options.adoptImpl || ((adoptionId, opts, cb) => {
-        cb(null, { revision: 10 + calls.length, rows: items.length + 1 });
+        state.revision += 1;
+        cb(null, { revision: state.revision, rows: items.length + 1 });
     });
     const player = {
         id,
@@ -48,6 +50,12 @@ function createMockPlayer(id, options = {}) {
         inventory: options.noInventory
             ? null
             : {
+                get revision() {
+                    return state.revision;
+                },
+                set revision(v) {
+                    state.revision = v;
+                },
                 list: () => items.map((r) => ({ ...r })),
                 has: (itemId, amount = 1) => {
                     const sum = items
@@ -65,7 +73,7 @@ function createMockPlayer(id, options = {}) {
                     }),
             },
     };
-    return { player, calls, items };
+    return { player, calls, items, state };
 }
 
 test('adota BroomDarkWizard1@BroomStorage com additionsOnly=true e bloqueia duplicata (uniqueOnly)', () => {
@@ -423,4 +431,252 @@ test('degradação limpa quando host não expõe adoptNative e suporte a callbac
     assert.equal(resErr.accepted, false);
     assert.equal(resErr.reason, 'sync_error');
     assert.equal(bridge.getStats().activeInFlight, 0);
+});
+
+test('relog repetido com vassoura já persistida em BroomStorage ou ActiveBroom nunca adota duplicata e loga em INFO', () => {
+    let clock = 100000;
+    const logger = createMockLogger();
+    const events = createMockEvents();
+    const bridge = createNativeAdoptionBridge({
+        events,
+        config: defaultConfig.nativeAdoption,
+        logger,
+        now: () => clock,
+    });
+    bridge.registerListeners();
+
+    // Relog 1: vassoura persistida em BroomStorage (cenário S11055/S11056)
+    const pStorage = createMockPlayer(4, {
+        revision: 6,
+        items: [
+            { itemId: 'BroomDarkWizard1', holder: 'BroomStorage', count: 1, kind: 'mount' },
+            { itemId: 'Moonstone', holder: 'ResourceInventory', count: 2 },
+        ],
+    });
+    const res1 = bridge.handleDelta(pStorage.player, {
+        adoptionId: 'relog-storage-1',
+        sequence: 4,
+        change: 1,
+        item: { itemId: 'BroomDarkWizard1', holder: 'BroomStorage', count: 2, kind: 'mount' },
+    });
+    assert.equal(res1.accepted, false);
+    assert.equal(res1.reason, 'already_owned');
+    assert.deepEqual(res1.existingHolders, ['BroomStorage']);
+    assert.equal(res1.crossHolder, false);
+    assert.equal(res1.existingCount, 1);
+    assert.equal(pStorage.calls.length, 0);
+    assert.equal(pStorage.items.length, 2);
+    assert.ok(logger.logs.info.some((l) => l.includes('existing=[BroomStorage]') && l.includes('crossHolder=false')));
+
+    // Relog 2: ROW_MISMATCH com count já divergente (2) em BroomStorage -> também não adota
+    clock += 15000;
+    pStorage.items[0].count = 2;
+    const resMismatch = bridge.handleDelta(pStorage.player, {
+        adoptionId: 'relog-storage-mismatch',
+        sequence: 5,
+        change: 1,
+        item: { itemId: 'BroomDarkWizard1', holder: 'BroomStorage', count: 2, kind: 'mount' },
+    });
+    assert.equal(resMismatch.accepted, false);
+    assert.equal(resMismatch.reason, 'already_owned');
+    assert.equal(resMismatch.existingCount, 2);
+    assert.equal(pStorage.calls.length, 0);
+
+    // Relog 3: vassoura persistida em ActiveBroom, delta chega em BroomStorage (cenário S11826/S11837 cross-holder)
+    const pActive = createMockPlayer(5, {
+        revision: 3,
+        items: [{ itemId: 'BroomDarkWizard1', holder: 'ActiveBroom', count: 1, kind: 'mount' }],
+    });
+    const resCross = bridge.handleDelta(pActive.player, {
+        adoptionId: 'relog-active-cross',
+        sequence: 3,
+        change: 1,
+        item: { itemId: 'BroomDarkWizard1', holder: 'BroomStorage', count: 1, kind: 'mount' },
+    });
+    assert.equal(resCross.accepted, false);
+    assert.equal(resCross.reason, 'already_owned');
+    assert.deepEqual(resCross.existingHolders, ['ActiveBroom']);
+    assert.equal(resCross.crossHolder, true);
+    assert.equal(pActive.calls.length, 0);
+    assert.equal(bridge.getStats().alreadyOwnedCrossHolder, 1);
+    assert.ok(logger.logs.info.some((l) => l.includes('existing=[ActiveBroom]') && l.includes('crossHolder=true')));
+
+    // Relog após disconnect + novo personagem sem vassoura: deve voltar a adotar normalmente
+    bridge.clearPlayer(pStorage.player);
+    const pFresh = createMockPlayer(4, {
+        revision: 6,
+        items: [],
+        adoptImpl: (_id, _opts, cb) => {
+            pFresh.items.push({ itemId: 'BroomDarkWizard1', holder: 'BroomStorage', count: 1, kind: 'mount' });
+            pFresh.state.revision = 7;
+            cb(null, { revision: 7, rows: 1 });
+        },
+    });
+    const resFresh = bridge.handleDelta(pFresh.player, {
+        adoptionId: 'fresh-login-broom',
+        sequence: 4,
+        change: 1,
+        item: { itemId: 'BroomDarkWizard1', holder: 'BroomStorage', count: 1, kind: 'mount' },
+    });
+    assert.equal(resFresh.accepted, true);
+    assert.equal(pFresh.calls.length, 1);
+    assert.equal(pFresh.items.length, 1);
+});
+
+test('evento fora de ordem durante load do personagem não adota antes do replace() nem queima cota', () => {
+    let clock = 200000;
+    const logger = createMockLogger();
+    const events = createMockEvents();
+    const bridge = createNativeAdoptionBridge({
+        events,
+        config: defaultConfig.nativeAdoption,
+        logger,
+        now: () => clock,
+    });
+    bridge.registerListeners();
+
+    const { player, calls, items, state } = createMockPlayer(4, { revision: 2, items: [] });
+
+    // 1) hmp:character:loading dispara antes de hmp-inventory aplicar replace()
+    events.emit('hmp:character:loading', { session: { player }, character: { id: 26 } });
+
+    // Delta chega fora de ordem enquanto revision ainda é 2 (inventário persistido não carregou!)
+    const resEarly = bridge.handleDelta(player, {
+        adoptionId: 'early-during-load',
+        sequence: 3,
+        change: 1,
+        item: { itemId: 'BroomDarkWizard1', holder: 'BroomStorage', count: 1, kind: 'mount' },
+    });
+    assert.equal(resEarly.accepted, false);
+    assert.equal(resEarly.reason, 'character_loading');
+    assert.equal(calls.length, 0);
+    assert.equal(bridge.getStats().deferredDuringLoad, 1);
+    assert.ok(logger.logs.info.some((l) => l.includes('character_loading')));
+
+    // 2) hmp:character:loaded chega (simulando hmp-inventory:1435 fire-and-forget ainda em voo)
+    clock += 50;
+    events.emit('hmp:character:loaded', { session: { player }, character: { id: 26 } });
+    const resPostLoaded = bridge.handleDelta(player, {
+        adoptionId: 'post-loaded-before-replace',
+        sequence: 3,
+        change: 1,
+        item: { itemId: 'BroomDarkWizard1', holder: 'BroomStorage', count: 1, kind: 'mount' },
+    });
+    assert.equal(resPostLoaded.accepted, false);
+    assert.equal(resPostLoaded.reason, 'character_loading');
+    assert.equal(calls.length, 0);
+
+    // 3) hmp-inventory conclui replace(): revision sobe para 3 com a vassoura persistida
+    items.push({ itemId: 'BroomDarkWizard1', holder: 'BroomStorage', count: 1, kind: 'mount' });
+    state.revision = 3;
+    const resAfterPersist = bridge.handleDelta(player, {
+        adoptionId: 'after-replace-already-owned',
+        sequence: 4,
+        change: 1,
+        item: { itemId: 'BroomDarkWizard1', holder: 'BroomStorage', count: 1, kind: 'mount' },
+    });
+    assert.equal(resAfterPersist.accepted, false);
+    assert.equal(resAfterPersist.reason, 'already_owned');
+    assert.equal(calls.length, 0);
+
+    // 4) Em personagem NOVO (sem vassoura no DB), após replace() avançar revision, mesmo adoptionId bloqueado antes agora é adotado!
+    const pNew = createMockPlayer(8, { revision: 2, items: [] });
+    events.emit('hmp:character:loading', { session: { player: pNew.player }, character: { id: 99 } });
+    assert.equal(bridge.handleDelta(pNew.player, {
+        adoptionId: 'new-char-broom',
+        sequence: 3,
+        change: 1,
+        item: { itemId: 'BroomDarkWizard1', holder: 'BroomStorage', count: 1, kind: 'mount' },
+    }).reason, 'character_loading');
+    // replace() conclui com 5 rows (sem vassoura) -> revision sobe para 6
+    pNew.state.revision = 6;
+    const resNewAfter = bridge.handleDelta(pNew.player, {
+        adoptionId: 'new-char-broom',
+        sequence: 4,
+        change: 1,
+        item: { itemId: 'BroomDarkWizard1', holder: 'BroomStorage', count: 1, kind: 'mount' },
+    });
+    assert.equal(resNewAfter.accepted, true);
+    assert.equal(pNew.calls.length, 1);
+
+    // 5) Fallback de expiração: se hmp-inventory não mudar revision, postLoadedGuardMs libera automaticamente
+    const pNoRev = createMockPlayer(12, { revision: 1, items: [] });
+    events.emit('hmp:character:loading', { session: { player: pNoRev.player }, character: { id: 120 } });
+    events.emit('hmp:character:loaded', { session: { player: pNoRev.player }, character: { id: 120 } });
+    assert.equal(bridge.handleDelta(pNoRev.player, {
+        adoptionId: 'no-rev-early',
+        change: 1,
+        item: { itemId: 'Moonstone', holder: 'ResourceInventory', count: 1 },
+    }).reason, 'character_loading');
+    clock += defaultConfig.nativeAdoption.postLoadedGuardMs + 1;
+    assert.equal(bridge.handleDelta(pNoRev.player, {
+        adoptionId: 'no-rev-after-timeout',
+        change: 1,
+        item: { itemId: 'Moonstone', holder: 'ResourceInventory', count: 1 },
+    }).accepted, true);
+});
+
+test('troca de personagem sem disconnect limpa cota e isola callbacks atrasados', () => {
+    let clock = 300000;
+    const logger = createMockLogger();
+    const events = createMockEvents();
+    const bridge = createNativeAdoptionBridge({
+        events,
+        config: defaultConfig.nativeAdoption,
+        logger,
+        now: () => clock,
+    });
+    bridge.registerListeners();
+
+    let staleCb = null;
+    const { player, calls, items, state } = createMockPlayer(4, {
+        revision: 6,
+        items: [],
+        adoptImpl: (adoptionId, _opts, cb) => {
+            if (adoptionId === 'char-a-broom') {
+                staleCb = cb;
+                return;
+            }
+            items.push({ itemId: 'BroomDarkWizard1', holder: 'BroomStorage', count: 1 });
+            cb(null, { revision: state.revision + 1, rows: items.length });
+        },
+    });
+
+    // Personagem A inicia adoção da vassoura (callback ainda pendente)
+    assert.equal(bridge.handleDelta(player, {
+        adoptionId: 'char-a-broom',
+        sequence: 4,
+        change: 1,
+        item: { itemId: 'BroomDarkWizard1', holder: 'BroomStorage', count: 1 },
+    }).accepted, true);
+    assert.equal(bridge.getStats().activeInFlight, 1);
+
+    // Troca para personagem B sem disconnect
+    events.emit('hmp:character:unloading', { session: { player }, character: { id: 26 } });
+    events.emit('hmp:character:loading', { session: { player }, character: { id: 27 } });
+    state.revision = 7;
+
+    // Personagem B consegue adotar sua própria vassoura (não é bloqueado pela cota de 5min do A)
+    assert.equal(bridge.handleDelta(player, {
+        adoptionId: 'char-b-broom',
+        sequence: 5,
+        change: 1,
+        item: { itemId: 'BroomDarkWizard1', holder: 'BroomStorage', count: 1 },
+    }).accepted, true);
+    assert.equal(calls.length, 2);
+
+    // Callback atrasado do personagem A com STALE_NATIVE_DELTA não corrompe estado do B
+    staleCb({ code: 'STALE_NATIVE_DELTA', message: 'late' }, null);
+    assert.equal(bridge.getStats().activeInFlight, 0);
+
+    // cleanupAll remove todos os 4 listeners registrados
+    assert.equal(events.listeners.get('playerInventoryNativeDelta').size, 1);
+    assert.equal(events.listeners.get('hmp:character:loading').size, 1);
+    assert.equal(events.listeners.get('hmp:character:loaded').size, 1);
+    assert.equal(events.listeners.get('hmp:character:unloading').size, 1);
+    bridge.cleanupAll();
+    assert.equal(events.listeners.get('playerInventoryNativeDelta').size, 0);
+    assert.equal(events.listeners.get('hmp:character:loading').size, 0);
+    assert.equal(events.listeners.get('hmp:character:loaded').size, 0);
+    assert.equal(events.listeners.get('hmp:character:unloading').size, 0);
 });

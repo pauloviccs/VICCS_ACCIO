@@ -13,6 +13,8 @@ const DEFAULT_DEDUPE_TTL_MS = 120000;
 const DEFAULT_MAX_SEEN_IDS = 500;
 const DEFAULT_WINDOW_MS = 60000;
 const DEFAULT_REJECT_LOG_COOLDOWN_MS = 10000;
+const DEFAULT_LOAD_GUARD_MS = 5000;
+const DEFAULT_POST_LOADED_GUARD_MS = 1500;
 const MAX_ADOPTION_ID_LEN = 128;
 
 const DEFAULT_ENTRIES = Object.freeze([
@@ -122,9 +124,18 @@ function errorMessageOf(error) {
     return String(error);
 }
 
-function playerOwnsItem(inventory, itemId) {
+function readInventoryRevision(inventory) {
+    const rev = Number(inventory?.revision);
+    return Number.isSafeInteger(rev) && rev >= 0 ? rev : null;
+}
+
+function findOwnedHolders(inventory, itemId) {
     const targetLower = String(itemId || '').toLowerCase();
-    if (!inventory || !targetLower) return false;
+    const holders = new Set();
+    let totalCount = 0;
+    if (!inventory || !targetLower) {
+        return { owned: false, holders: [], totalCount: 0 };
+    }
     try {
         if (typeof inventory.list === 'function') {
             const rows = inventory.list();
@@ -133,21 +144,48 @@ function playerOwnsItem(inventory, itemId) {
                     if (
                         row &&
                         typeof row === 'object' &&
-                        String(row.itemId || '').toLowerCase() === targetLower &&
-                        Number(row.count) > 0
+                        String(row.itemId || '').toLowerCase() === targetLower
                     ) {
-                        return true;
+                        const c = Number(row.count);
+                        if (Number.isFinite(c) && c > 0) {
+                            totalCount += c;
+                            holders.add(String(row.holder || 'unknown').trim() || 'unknown');
+                        }
                     }
                 }
             }
         }
     } catch (_) {}
+    if (totalCount > 0) {
+        return {
+            owned: true,
+            holders: Array.from(holders),
+            totalCount,
+        };
+    }
     try {
-        if (typeof inventory.has === 'function') {
-            return Boolean(inventory.has(itemId, 1));
+        if (typeof inventory.has === 'function' && inventory.has(itemId, 1)) {
+            return { owned: true, holders: [], totalCount: 1 };
         }
     } catch (_) {}
-    return false;
+    return { owned: false, holders: [], totalCount: 0 };
+}
+
+function extractPlayerFromPayload(payload) {
+    if (!payload || typeof payload !== 'object') return null;
+    if (payload.session && typeof payload.session === 'object' && payload.session.player) {
+        return payload.session.player;
+    }
+    if (payload.player && typeof payload.player === 'object') {
+        return payload.player;
+    }
+    return null;
+}
+
+function extractCharacterIdFromPayload(payload) {
+    const raw = payload?.character?.id ?? payload?.session?.character?.id;
+    const id = Number(raw);
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
 function createNativeAdoptionBridge({
@@ -166,14 +204,23 @@ function createNativeAdoptionBridge({
         DEFAULT_REJECT_LOG_COOLDOWN_MS,
         10 * 60 * 1000,
     );
+    const loadGuardMs = cfg.loadGuardMs === 0
+        ? 0
+        : normalizePositiveInt(cfg.loadGuardMs, DEFAULT_LOAD_GUARD_MS, 60000);
+    const postLoadedGuardMs = cfg.postLoadedGuardMs === 0
+        ? 0
+        : normalizePositiveInt(cfg.postLoadedGuardMs, DEFAULT_POST_LOADED_GUARD_MS, 30000);
 
     const allowlist = buildAllowlist(cfg.entries);
     const seenByPlayer = new Map(); // playerId -> Map<adoptionId, expiresAt>
     const windowByPlayer = new Map(); // playerId -> Map<entryKey, Array<{ ts, count }>>
     const inFlightByPlayer = new Map(); // playerId -> Set<adoptionId>
     const rejectLogAt = new Map(); // `${playerId}:${key}:${reason}` -> lastLogTs
+    const loadingByPlayer = new Map(); // playerId -> { startedAt, loadedAt, startRevision, characterId, loadedEventSeen }
+    const activeCharacterByPlayer = new Map(); // playerId -> characterId
+    const epochByPlayer = new Map(); // playerId -> number
 
-    let listenerDisposer = null;
+    let listenerDisposers = [];
     let listenerRegistered = false;
     let warnedMissingApi = false;
 
@@ -181,10 +228,22 @@ function createNativeAdoptionBridge({
         adopted: 0,
         rejected: 0,
         errors: 0,
+        deferredDuringLoad: 0,
+        alreadyOwnedCrossHolder: 0,
         rejectedByReason: Object.create(null),
     };
 
-    function bumpReject(reason, playerId, entryKey, detail) {
+    function getEpoch(playerId) {
+        return epochByPlayer.get(playerId) || 0;
+    }
+
+    function bumpEpoch(playerId) {
+        const next = getEpoch(playerId) + 1;
+        epochByPlayer.set(playerId, next);
+        return next;
+    }
+
+    function bumpReject(reason, playerId, entryKey, detail, level = null) {
         stats.rejected += 1;
         stats.rejectedByReason[reason] = (stats.rejectedByReason[reason] || 0) + 1;
 
@@ -194,12 +253,100 @@ function createNativeAdoptionBridge({
         if (ts - lastTs >= rejectLogCooldownMs) {
             rejectLogAt.set(logKey, ts);
             const msg = `[native-adoption] recusado player=#${playerId} item=${entryKey || 'n/a'} reason=${reason}${detail ? ` (${detail})` : ''}`;
-            if (reason === 'already_owned' || reason === 'duplicate_adoption_id' || reason === 'in_flight') {
+            const resolvedLevel = level || (
+                reason === 'duplicate_adoption_id' || reason === 'in_flight'
+                    ? 'debug'
+                    : (reason === 'already_owned' || reason === 'character_loading' ? 'info' : 'warn')
+            );
+            if (resolvedLevel === 'debug') {
                 logger?.debug?.(msg);
+            } else if (resolvedLevel === 'info') {
+                logger?.info?.(msg);
             } else {
                 logger?.warn?.(msg);
             }
         }
+    }
+
+    function checkLoadingGuard(playerId, inventory, ts) {
+        const state = loadingByPlayer.get(playerId);
+        if (!state) return false;
+        const currentRev = readInventoryRevision(inventory);
+        // Assim que hmp-inventory aplica replace() e a revisão avança, a guarda libera na hora.
+        if (state.startRevision !== null && currentRev !== null && currentRev > state.startRevision) {
+            loadingByPlayer.delete(playerId);
+            return false;
+        }
+        if (state.loadedEventSeen) {
+            if (postLoadedGuardMs <= 0 || ts - state.loadedAt >= postLoadedGuardMs) {
+                loadingByPlayer.delete(playerId);
+                return false;
+            }
+            return true;
+        }
+        if (loadGuardMs <= 0 || ts - state.startedAt >= loadGuardMs) {
+            loadingByPlayer.delete(playerId);
+            return false;
+        }
+        return true;
+    }
+
+    function onCharacterLoading(payload) {
+        const player = extractPlayerFromPayload(payload);
+        if (!player || player.id === undefined || player.id === null) return;
+        const playerId = player.id;
+        const nextCharacterId = extractCharacterIdFromPayload(payload);
+        const prevCharacterId = activeCharacterByPlayer.get(playerId) ?? null;
+        if (nextCharacterId !== null && prevCharacterId !== null && nextCharacterId !== prevCharacterId) {
+            clearPlayer(playerId);
+        } else {
+            // Invalida callbacks atrasados de um carregamento anterior sem perder janela anti-faucet do mesmo personagem.
+            bumpEpoch(playerId);
+            inFlightByPlayer.delete(playerId);
+        }
+        if (nextCharacterId !== null) {
+            activeCharacterByPlayer.set(playerId, nextCharacterId);
+        }
+        if (loadGuardMs > 0 || postLoadedGuardMs > 0) {
+            loadingByPlayer.set(playerId, {
+                startedAt: now(),
+                loadedAt: 0,
+                startRevision: readInventoryRevision(player.inventory),
+                characterId: nextCharacterId,
+                loadedEventSeen: false,
+            });
+        }
+    }
+
+    function onCharacterLoaded(payload) {
+        const player = extractPlayerFromPayload(payload);
+        if (!player || player.id === undefined || player.id === null) return;
+        const playerId = player.id;
+        const nextCharacterId = extractCharacterIdFromPayload(payload);
+        if (nextCharacterId !== null) {
+            activeCharacterByPlayer.set(playerId, nextCharacterId);
+        }
+        const state = loadingByPlayer.get(playerId);
+        if (!state) return;
+        const currentRev = readInventoryRevision(player.inventory);
+        if (state.startRevision !== null && currentRev !== null && currentRev > state.startRevision) {
+            loadingByPlayer.delete(playerId);
+            return;
+        }
+        if (postLoadedGuardMs <= 0) {
+            loadingByPlayer.delete(playerId);
+            return;
+        }
+        // hmp-inventory:1435 dispara onCharacterLoading sem retornar a Promise para hmp-core:542,
+        // então hmp:character:loaded pode chegar antes do replace() concluir.
+        state.loadedEventSeen = true;
+        state.loadedAt = now();
+    }
+
+    function onCharacterUnloading(payload) {
+        const player = extractPlayerFromPayload(payload);
+        if (!player || player.id === undefined || player.id === null) return;
+        clearPlayer(player.id);
     }
 
     function pruneSeen(map, ts) {
@@ -362,6 +509,20 @@ function createNativeAdoptionBridge({
         }
 
         const ts = now();
+        if (checkLoadingGuard(playerId, inventory, ts)) {
+            stats.deferredDuringLoad += 1;
+            const loadState = loadingByPlayer.get(playerId);
+            const revLabel = readInventoryRevision(inventory);
+            bumpReject(
+                'character_loading',
+                playerId,
+                rule.key,
+                `evento durante carregamento do personagem seq=${delta.sequence ?? '?'} rev=${revLabel ?? '?'} startRev=${loadState?.startRevision ?? '?'} postLoaded=${Boolean(loadState?.loadedEventSeen)}`,
+                'info',
+            );
+            return { accepted: false, reason: 'character_loading' };
+        }
+
         const existingSeen = seenByPlayer.get(playerId);
         if (existingSeen) {
             pruneSeen(existingSeen, ts);
@@ -381,9 +542,30 @@ function createNativeAdoptionBridge({
                 bumpReject('max_count_exceeded', playerId, rule.key, `uniqueOnly count=${count}`);
                 return { accepted: false, reason: 'max_count_exceeded' };
             }
-            if (playerOwnsItem(inventory, rule.itemId)) {
-                bumpReject('already_owned', playerId, rule.key, 'item único já possuído');
-                return { accepted: false, reason: 'already_owned' };
+            const ownership = findOwnedHolders(inventory, rule.itemId);
+            if (ownership.owned) {
+                const rawHolderLower = rawHolder.toLowerCase();
+                const crossHolder = ownership.holders.length > 0
+                    && !ownership.holders.some((h) => h.toLowerCase() === rawHolderLower);
+                if (crossHolder) {
+                    stats.alreadyOwnedCrossHolder += 1;
+                }
+                const existingLabel = ownership.holders.length > 0 ? ownership.holders.join(',') : 'unknown';
+                const revLabel = readInventoryRevision(inventory);
+                bumpReject(
+                    'already_owned',
+                    playerId,
+                    rule.key,
+                    `item unico persistido preservado; adicao duplicada ignorada existing=[${existingLabel}] existingCount=${ownership.totalCount} deltaCount=${count} seq=${delta.sequence ?? '?'} rev=${revLabel ?? '?'} crossHolder=${crossHolder}`,
+                    'info',
+                );
+                return {
+                    accepted: false,
+                    reason: 'already_owned',
+                    existingHolders: ownership.holders,
+                    existingCount: ownership.totalCount,
+                    crossHolder,
+                };
             }
         } else if (count > rule.maxCount) {
             bumpReject('max_count_exceeded', playerId, rule.key, `count=${count} > max=${rule.maxCount}`);
@@ -401,6 +583,7 @@ function createNativeAdoptionBridge({
             return { accepted: false, reason: 'rate_limited' };
         }
 
+        const callEpoch = getEpoch(playerId);
         markSeen(playerId, adoptionId, ts);
         addInFlight(playerId, adoptionId);
 
@@ -408,7 +591,9 @@ function createNativeAdoptionBridge({
         const finish = (err, result) => {
             if (settled) return;
             settled = true;
-            removeInFlight(playerId, adoptionId);
+            if (getEpoch(playerId) === callEpoch) {
+                removeInFlight(playerId, adoptionId);
+            }
 
             if (err) {
                 const code = errorCodeOf(err);
@@ -416,7 +601,7 @@ function createNativeAdoptionBridge({
                 stats.errors += 1;
                 // Apenas STALE_NATIVE_DELTA libera a cota da janela (item não foi adicionado).
                 // Outros erros mantêm reserva contra spam em loop; NUNCA há retry automático.
-                if (code === 'STALE_NATIVE_DELTA') {
+                if (code === 'STALE_NATIVE_DELTA' && getEpoch(playerId) === callEpoch) {
                     releaseWindowReservation(playerId, rule.key, quota.token);
                 }
                 if (NON_RETRYABLE_CODES.has(code)) {
@@ -473,6 +658,11 @@ function createNativeAdoptionBridge({
         return { accepted: true, itemId: rawItemId, holder: rawHolder, count, adoptionId };
     }
 
+    function bindEvent(eventName, fn) {
+        const ret = events.on(eventName, fn);
+        if (typeof ret === 'function') listenerDisposers.push(ret);
+    }
+
     function registerListeners() {
         if (listenerRegistered || !events || typeof events.on !== 'function') return false;
         listenerRegistered = true;
@@ -485,17 +675,40 @@ function createNativeAdoptionBridge({
                 );
             }
         };
-        const ret = events.on('playerInventoryNativeDelta', handler);
-        if (typeof ret === 'function') listenerDisposer = ret;
+        bindEvent('playerInventoryNativeDelta', handler);
+        bindEvent('hmp:character:loading', (payload) => {
+            try {
+                onCharacterLoading(payload);
+            } catch (error) {
+                logger?.error?.(`[native-adoption] falha em hmp:character:loading: ${errorMessageOf(error)}`);
+            }
+        });
+        bindEvent('hmp:character:loaded', (payload) => {
+            try {
+                onCharacterLoaded(payload);
+            } catch (error) {
+                logger?.error?.(`[native-adoption] falha em hmp:character:loaded: ${errorMessageOf(error)}`);
+            }
+        });
+        bindEvent('hmp:character:unloading', (payload) => {
+            try {
+                onCharacterUnloading(payload);
+            } catch (error) {
+                logger?.error?.(`[native-adoption] falha em hmp:character:unloading: ${errorMessageOf(error)}`);
+            }
+        });
         return true;
     }
 
     function clearPlayer(playerOrId) {
         const playerId = typeof playerOrId === 'object' && playerOrId !== null ? playerOrId.id : playerOrId;
         if (playerId === undefined || playerId === null) return;
+        bumpEpoch(playerId);
         seenByPlayer.delete(playerId);
         windowByPlayer.delete(playerId);
         inFlightByPlayer.delete(playerId);
+        loadingByPlayer.delete(playerId);
+        activeCharacterByPlayer.delete(playerId);
         const prefix = `${playerId}:`;
         for (const key of Array.from(rejectLogAt.keys())) {
             if (key.startsWith(prefix)) rejectLogAt.delete(key);
@@ -503,14 +716,17 @@ function createNativeAdoptionBridge({
     }
 
     function cleanupAll() {
-        if (typeof listenerDisposer === 'function') {
-            try { listenerDisposer(); } catch (_) {}
+        for (const dispose of listenerDisposers) {
+            try { dispose(); } catch (_) {}
         }
-        listenerDisposer = null;
+        listenerDisposers = [];
         listenerRegistered = false;
         seenByPlayer.clear();
         windowByPlayer.clear();
         inFlightByPlayer.clear();
+        loadingByPlayer.clear();
+        activeCharacterByPlayer.clear();
+        epochByPlayer.clear();
         rejectLogAt.clear();
     }
 
@@ -524,11 +740,14 @@ function createNativeAdoptionBridge({
             adopted: stats.adopted,
             rejected: stats.rejected,
             errors: stats.errors,
+            deferredDuringLoad: stats.deferredDuringLoad,
+            alreadyOwnedCrossHolder: stats.alreadyOwnedCrossHolder,
             activeInFlight,
             trackedPlayers: new Set([
                 ...seenByPlayer.keys(),
                 ...windowByPlayer.keys(),
                 ...inFlightByPlayer.keys(),
+                ...loadingByPlayer.keys(),
             ]).size,
             rejectedByReason: { ...stats.rejectedByReason },
         };

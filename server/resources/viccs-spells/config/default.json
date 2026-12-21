@@ -96,7 +96,7 @@
       "durationSeconds": 2,
       "pvpDamageMultiplier": 0.5,
       "effectType": "pull_force",
-      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast_Casual_AccioPage.ABL_WandCast_Casual_AccioPage",
+      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast.ABL_WandCast",
       "muzzleVfx": "/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE",
       "castSfx": "accio_cast"
     },

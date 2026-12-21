@@ -163,6 +163,188 @@ const voiceController = createVoiceController({
 });
 const inventoryRateLimiter = Hmp.rateLimit.create({ limit: 18, windowMs: 1000 });
 const wandToggleLimiter = Hmp.rateLimit.create({ limit: 6, windowMs: 1000 });
+const WAND_INFLIGHT_TIMEOUT_MS = 3500;
+const WAND_BUFFER_TTL_MS = 1200;
+const WAND_REVERTED_BACKOFF_MS = 1800;
+const WAND_NON_RETRYABLE_CODES = new Set(['WAND_REVERTED', 'WAND_NONE', 'WAND_UNAVAILABLE', 'WAND_TIMEOUT', 'WAND_FAILED']);
+const wandToggleStates = new Map();
+
+function getOrCreateWandToggleState(playerId) {
+    const id = Number(playerId);
+    let st = wandToggleStates.get(id);
+    if (!st) {
+        st = {
+            inFlight: false,
+            timer: null,
+            pendingDesired: null,
+            pendingExpiresAt: 0,
+            blockedUntil: 0,
+            lastOutcomeCode: null,
+        };
+        wandToggleStates.set(id, st);
+    }
+    return st;
+}
+
+function clearWandToggleState(playerId) {
+    const id = Number(playerId);
+    const st = wandToggleStates.get(id);
+    if (!st) return;
+    if (st.timer) {
+        clearTimeout(st.timer);
+        st.timer = null;
+    }
+    wandToggleStates.delete(id);
+}
+
+function clearAllWandToggleStates() {
+    for (const st of wandToggleStates.values()) {
+        if (st.timer) {
+            clearTimeout(st.timer);
+            st.timer = null;
+        }
+    }
+    wandToggleStates.clear();
+}
+
+function readServerWandEquipped(player) {
+    try {
+        if (player?.wand && typeof player.wand.isEquipped === 'function') {
+            return Boolean(player.wand.isEquipped());
+        }
+    } catch (_) { }
+    return false;
+}
+
+function parseWandErrorCode(err) {
+    if (!err) return 'OK';
+    const raw = String(err?.code || err?.message || err).trim();
+    const match = /\b(WAND_[A-Z_]+)\b/.exec(raw.toUpperCase());
+    if (match && match[1]) return match[1];
+    return 'WAND_FAILED';
+}
+
+function emitWandToggleResult(player, payload) {
+    if (!player || player.connected === false || typeof player.emit !== 'function') return;
+    try {
+        player.emit('viccs:ui:wand:toggle:result', JSON.stringify(payload));
+    } catch (_) { }
+}
+
+function dispatchServerWandToggle(player, desired) {
+    if (!player || player.connected === false || !player.wand) return false;
+    const st = getOrCreateWandToggleState(player.id);
+    const now = Date.now();
+
+    if (st.blockedUntil > now) {
+        const retryAfterMs = Math.max(0, st.blockedUntil - now);
+        emitWandToggleResult(player, {
+            ok: false,
+            code: st.lastOutcomeCode || 'WAND_REVERTED',
+            equipped: readServerWandEquipped(player),
+            desired,
+            retryAfterMs,
+        });
+        return false;
+    }
+
+    if (st.inFlight) {
+        st.pendingDesired = desired;
+        st.pendingExpiresAt = now + WAND_BUFFER_TTL_MS;
+        return true;
+    }
+
+    const beforeEquipped = readServerWandEquipped(player);
+    if (desired === beforeEquipped) {
+        emitWandToggleResult(player, {
+            ok: true,
+            code: 'OK',
+            equipped: beforeEquipped,
+            desired,
+        });
+        return true;
+    }
+
+    const actionFn = desired ? player.wand.equip : player.wand.unequip;
+    if (typeof actionFn !== 'function') {
+        emitWandToggleResult(player, {
+            ok: false,
+            code: 'WAND_UNAVAILABLE',
+            equipped: beforeEquipped,
+            desired,
+        });
+        return false;
+    }
+
+    st.inFlight = true;
+    let settled = false;
+
+    const settle = (err) => {
+        if (settled) return;
+        settled = true;
+        if (st.timer) {
+            clearTimeout(st.timer);
+            st.timer = null;
+        }
+        st.inFlight = false;
+
+        const code = err ? parseWandErrorCode(err) : 'OK';
+        st.lastOutcomeCode = code;
+        const actualEquipped = readServerWandEquipped(player);
+        const ok = !err && code === 'OK';
+
+        if (!ok && WAND_NON_RETRYABLE_CODES.has(code)) {
+            // Sem retry loop contra a Behaviour Tree do jogo (em combate ou falha de host):
+            // limpa o buffer pendente e aplica backoff curto para sincronizar o estado real na HUD.
+            st.pendingDesired = null;
+            st.pendingExpiresAt = 0;
+            if (code === 'WAND_REVERTED') {
+                st.blockedUntil = Date.now() + WAND_REVERTED_BACKOFF_MS;
+            }
+            logger.debug(`Alternância de varinha recusada pelo jogo para player #${player.id}: ${code}`);
+            emitWandToggleResult(player, {
+                ok: false,
+                code,
+                equipped: actualEquipped,
+                desired,
+                retryAfterMs: code === 'WAND_REVERTED' ? WAND_REVERTED_BACKOFF_MS : 0,
+            });
+            return;
+        }
+
+        emitWandToggleResult(player, {
+            ok,
+            code,
+            equipped: actualEquipped,
+            desired,
+        });
+
+        const nextDesired = st.pendingDesired;
+        const nextExpiresAt = st.pendingExpiresAt;
+        st.pendingDesired = null;
+        st.pendingExpiresAt = 0;
+        if (typeof nextDesired === 'boolean' && nextExpiresAt >= Date.now() && nextDesired !== actualEquipped && player.connected !== false) {
+            dispatchServerWandToggle(player, nextDesired);
+        }
+    };
+
+    st.timer = setTimeout(() => settle({ code: 'WAND_TIMEOUT' }), WAND_INFLIGHT_TIMEOUT_MS);
+
+    try {
+        const ret = actionFn.call(player.wand, (err) => settle(err));
+        if (ret && typeof ret.then === 'function') {
+            ret.then(() => settle(null), (err) => settle(err));
+        } else if (!settled) {
+            const afterEquipped = readServerWandEquipped(player);
+            if (afterEquipped !== beforeEquipped && afterEquipped === desired) {
+                settle(null);
+            }
+        }
+    } catch (err) {
+        settle(err);
+    }
+    return true;
+}
 const inventoryGridService = createInventoryGridService({
     resourceName: RESOURCE_NAME,
     defaultConfig: defaultInventoryGridConfig,
@@ -1202,30 +1384,14 @@ async function handleEquipmentApply(player, rawPayload) {
 
     try {
         if (req.kind === 'wand') {
-            if (!player.wand || typeof player.wand.setStyle !== 'function') {
-                return done(false, { reason: 'API de varinha indisponível.' });
-            }
-            const ret = player.wand.setStyle(req.style, (err) => {
-                try {
-                    done(!err, err ? { reason: String(err?.message || err) } : {});
-                } catch (cbErr) {
-                    logger.warn(`Erro no callback wand.setStyle para player #${player?.id}: ${cbErr instanceof Error ? cbErr.message : String(cbErr)}`);
-                }
+            // Regra de design fechada: a aparência da varinha é escolhida no Olivaras e permanece fixa.
+            // Nenhuma rota pós-Olivaras pode reaplicar ou persistir skin/estilo de varinha.
+            logger.info(`Troca de aparência de varinha bloqueada (pós-Olivaras) para player #${player.id}`);
+            return done(false, {
+                blocked: true,
+                code: 'WAND_APPEARANCE_LOCKED',
+                reason: 'A aparência da varinha é escolhida no Olivaras e não pode ser alterada depois.',
             });
-            if (ret && typeof ret.then === 'function') {
-                await ret;
-                done(true);
-            }
-            const charId = getActiveCharacterId(player);
-            if (charId > 0) {
-                try {
-                    const charsApi = getOptApi('viccs-characters');
-                    if (charsApi?.wands?.saveIngameModel) {
-                        void Promise.resolve(charsApi.wands.saveIngameModel(charId, { styleId: req.style })).catch(() => {});
-                    }
-                } catch (_) {}
-            }
-            return;
         }
 
         if (!player.gear || typeof player.gear.apply !== 'function') {
@@ -1557,13 +1723,29 @@ Events.onClient('viccs:ui:wand:toggle', (player, raw) => {
         payload = null;
     }
     try {
-        const current = typeof player.wand.isEquipped === 'function' ? Boolean(player.wand.isEquipped()) : false;
-        const desired = typeof payload?.equipped === 'boolean' ? payload.equipped : !current;
-        if (desired && !current && typeof player.wand.equip === 'function') {
-            player.wand.equip();
-        } else if (!desired && current && typeof player.wand.unequip === 'function') {
-            player.wand.unequip();
+        // Autoridade única: se o client já executou LocalPlayer.wand.equip/unequip localmente,
+        // evita disparar um segundo round-trip redundante no servidor (causa de WAND_REVERTED em combate).
+        if (payload?.clientApplied === true) {
+            const actual = readServerWandEquipped(player);
+            if (payload?.reverted === true) {
+                const st = getOrCreateWandToggleState(player.id);
+                st.lastOutcomeCode = 'WAND_REVERTED';
+                st.blockedUntil = Date.now() + WAND_REVERTED_BACKOFF_MS;
+                st.pendingDesired = null;
+                st.pendingExpiresAt = 0;
+            }
+            emitWandToggleResult(player, {
+                ok: payload?.reverted !== true,
+                code: payload?.reverted === true ? 'WAND_REVERTED' : 'OK',
+                equipped: actual,
+                desired: typeof payload?.equipped === 'boolean' ? payload.equipped : actual,
+                retryAfterMs: payload?.reverted === true ? WAND_REVERTED_BACKOFF_MS : 0,
+            });
+            return;
         }
+        const current = readServerWandEquipped(player);
+        const desired = typeof payload?.equipped === 'boolean' ? payload.equipped : !current;
+        dispatchServerWandToggle(player, desired);
     } catch (err) {
         logger.debug(`Falha ao alternar varinha do player #${player.id}: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -1590,13 +1772,17 @@ Events.on('viccs:roles:changed', syncAllNativeMenuAuth);
 
 Events.on('hmp:character:unloading', (payload) => {
     const pid = payload?.session?.player?.id ?? payload?.player?.id;
-    if (pid) seatingTracker.releasePlayer(pid);
+    if (pid) {
+        seatingTracker.releasePlayer(pid);
+        clearWandToggleState(pid);
+    }
 });
 
 Events.on('playerDisconnect', (player) => {
     if (!player) return;
     stopPlayerAudio(player.id);
     clearPendingLogoutKick(player.id);
+    clearWandToggleState(player.id);
     seatingTracker.releasePlayer(player.id);
     openBookPlayers.delete(player.id);
 });
@@ -1606,6 +1792,7 @@ Events.on('resourceStop', (name) => {
         for (const playerId of activeAudioHandles.keys()) stopPlayerAudio(playerId);
         for (const t of pendingLogoutKicks.values()) clearTimeout(t);
         pendingLogoutKicks.clear();
+        clearAllWandToggleStates();
         clearServerMutedNativeEvents();
         voiceController.stop();
         seatingTracker.clear();

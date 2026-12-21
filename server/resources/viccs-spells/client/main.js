@@ -346,11 +346,16 @@ function resolveCatalogVfxFallback(effectType) {
     return fallbackByType[String(effectType || '')] || '/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE';
 }
 
+const DEFAULT_CAST_ABILITY = '/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast.ABL_WandCast';
+
 function playCustomSpellCastVisualsAndAudio(data) {
-    const ability = data?.castAbility || '/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast.ABL_WandCast';
+    const ability = data?.castAbility || DEFAULT_CAST_ABILITY;
     try {
         if (typeof LocalPlayer !== 'undefined' && typeof LocalPlayer.playAbility === 'function') {
-            LocalPlayer.playAbility(ability, 'PartialBody');
+            const played = LocalPlayer.playAbility(ability, 'PartialBody');
+            if (played === false && ability !== DEFAULT_CAST_ABILITY) {
+                LocalPlayer.playAbility(DEFAULT_CAST_ABILITY, 'PartialBody');
+            }
         }
     } catch (_) { }
 

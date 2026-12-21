@@ -412,6 +412,35 @@ let wandBufferedBasicCast = null;
 let wandCastingHeldByFsm = false;
 let wandLastFizzleAt = 0;
 let wandLastToggleDenyAt = 0;
+const WAND_FSM_LOG_DEDUPE_MS = 1200;
+const WAND_FSM_LOG_REPEAT_THROTTLE_MS = 450;
+const wandFsmLastLogByKey = new Map();
+
+function logWandFsm(fromState, toState, cause, extra = '') {
+    if (typeof console === 'undefined' || typeof console.info !== 'function') return;
+    const now = Date.now();
+    const from = String(fromState || wandFsmState);
+    const to = String(toState || wandFsmState);
+    const why = String(cause || 'unknown');
+    const suffix = extra ? ` ${String(extra).trim()}` : '';
+    const windowMs = from !== to ? WAND_FSM_LOG_REPEAT_THROTTLE_MS : WAND_FSM_LOG_DEDUPE_MS;
+    const key = `${from}|${to}|${why}|${wandManaLocked ? 1 : 0}|${wandBtCombatOwned ? 1 : 0}`;
+    const lastAt = wandFsmLastLogByKey.get(key) || 0;
+    if (lastAt > 0 && (now - lastAt) < windowMs) return;
+    wandFsmLastLogByKey.set(key, now);
+    if (wandFsmLastLogByKey.size > 64) {
+        for (const [k, ts] of wandFsmLastLogByKey) {
+            if ((now - ts) > WAND_FSM_LOG_DEDUPE_MS * 4) wandFsmLastLogByKey.delete(k);
+        }
+    }
+    try {
+        const canCast = wandFsmState === WAND_STATES.NA_MAO && !wandManaLocked;
+        const hasBuf = Boolean(wandBufferedBasicCast && now <= wandBufferedBasicCast.expiresAt);
+        console.info(
+            `[viccs-ui][wand-fsm] ${from} -> ${to} cause=${why} manaLocked=${Boolean(wandManaLocked)} bt=${Boolean(wandBtCombatOwned)} cast=${canCast} eq=${Boolean(lastKnownWandEquipped)} buf=${hasBuf}${suffix}`,
+        );
+    } catch (_) { }
+}
 const hudPolicyHiddenGroups = new Set();
 
 function getWandManaUnlockPct() {
@@ -457,10 +486,16 @@ function clearWandToggleState({ releaseCastingLock = false } = {}) {
     wandPendingStowVerifyUntil = 0;
     wandStowConfirmedFalse = false;
     wandBufferedBasicCast = null;
+    const prevResetState = wandFsmState;
+    const hadResetFlags = prevResetState !== WAND_STATES.GUARDADA || wandManaLocked || wandBtCombatOwned;
     wandBtRetryAttempt = 0;
     wandBtCombatOwned = false;
     wandManaLocked = false;
     wandFsmState = WAND_STATES.GUARDADA;
+    wandFsmLastLogByKey.clear();
+    if (hadResetFlags) {
+        logWandFsm(prevResetState, WAND_STATES.GUARDADA, 'resource_stop_reset');
+    }
     if (releaseCastingLock && wandCastingHeldByFsm) {
         wandCastingHeldByFsm = false;
         try {
@@ -508,13 +543,14 @@ function emitWandFsmState(prevState, reason = '') {
     } catch (_) { }
 }
 
-function setWandFsmState(nextState, reason = '') {
+function setWandFsmState(nextState, reason = '', detail = '') {
     const prevState = wandFsmState;
     wandFsmState = nextState;
     if (nextState !== WAND_STATES.SACANDO && nextState !== WAND_STATES.GUARDANDO) {
         clearWandTransitionTimer();
     }
     syncWandCastingLock();
+    logWandFsm(prevState, nextState, reason, detail);
     if (prevState !== nextState || reason === 'bt_revert' || reason === 'mana_blocked') {
         emitWandFsmState(prevState, reason);
     }
@@ -524,6 +560,7 @@ function triggerWandFizzle(reason = 'mana_depleted', message = '') {
     const now = Date.now();
     if ((now - wandLastFizzleAt) < WAND_FIZZLE_THROTTLE_MS) return;
     wandLastFizzleAt = now;
+    logWandFsm(wandFsmState, wandFsmState, `fizzle:${reason}`);
     try {
         if (typeof Audio !== 'undefined' && typeof Audio.playSound === 'function') {
             Audio.playSound('UI_Menu_Close');
@@ -572,17 +609,24 @@ function flushBufferedBasicCast() {
     if (!wandBufferedBasicCast) return false;
     const now = Date.now();
     if (now > wandBufferedBasicCast.expiresAt || wandManaLocked || wandFsmState !== WAND_STATES.NA_MAO) {
-        if (now > wandBufferedBasicCast.expiresAt || wandManaLocked) {
+        const waitedMs = Math.max(0, now - wandBufferedBasicCast.requestedAt);
+        if (now > wandBufferedBasicCast.expiresAt) {
             wandBufferedBasicCast = null;
+            logWandFsm(wandFsmState, wandFsmState, 'mouse1_buffer_expired', `waitedMs=${waitedMs}`);
+        } else if (wandManaLocked) {
+            wandBufferedBasicCast = null;
+            logWandFsm(wandFsmState, wandFsmState, 'mouse1_buffer_dropped_mana', `waitedMs=${waitedMs}`);
         }
         return false;
     }
     const buffered = wandBufferedBasicCast;
     wandBufferedBasicCast = null;
+    const waitedMs = Math.max(0, now - buffered.requestedAt);
+    logWandFsm(wandFsmState, wandFsmState, 'mouse1_refired', `src=${buffered.source || 'mouse1'} waitedMs=${waitedMs}`);
     try {
         Events.emit('viccs:ui:wand:bufferedCast', JSON.stringify({
             source: buffered.source || 'mouse1',
-            waitedMs: Math.max(0, now - buffered.requestedAt),
+            waitedMs,
         }));
     } catch (_) { }
     try {
@@ -625,8 +669,12 @@ function scheduleWandTransitionTimeout(expectedState) {
                 setWandFsmState(WAND_STATES.NA_MAO, 'draw_confirmed_timeout');
                 flushBufferedBasicCast();
             } else {
+                const hadBuf = Boolean(wandBufferedBasicCast);
                 wandBufferedBasicCast = null;
                 setWandFsmState(WAND_STATES.GUARDADA, 'draw_timeout');
+                if (hadBuf) {
+                    logWandFsm(WAND_STATES.GUARDADA, WAND_STATES.GUARDADA, 'mouse1_buffer_dropped_timeout');
+                }
             }
         } else if (expectedState === WAND_STATES.GUARDANDO) {
             if (!lastKnownWandEquipped) {
@@ -648,6 +696,7 @@ function scheduleWandBtStowRetry(reason = 'bt_revert') {
     const delayMs = Math.min(maxMs, baseMs * (2 ** exponent));
     wandBtRetryAttempt += 1;
     wandRevertBlockedUntil = Date.now() + delayMs;
+    logWandFsm(wandFsmState, wandFsmState, `bt_backoff:${reason}`, `delayMs=${delayMs} attempt=${wandBtRetryAttempt}`);
     wandBtRetryTimer = setTimeout(() => {
         wandBtRetryTimer = null;
         if (!wandManaLocked) return;
@@ -656,6 +705,7 @@ function scheduleWandBtStowRetry(reason = 'bt_revert') {
             lastKnownWandEquipped = false;
             wandBtCombatOwned = false;
             wandBtRetryAttempt = 0;
+            logWandFsm(wandFsmState, wandFsmState, 'bt_retry_cleared_stowed');
             pushHudUpdate();
             return;
         }
@@ -675,12 +725,13 @@ function handleWandBtRevert(source = 'bt_revert', explicitBackoffMs = 0) {
     wandPendingStowVerifyUntil = 0;
     wandStowConfirmedFalse = false;
     lastKnownWandEquipped = true;
+    const btDetail = `src=${source} backoffMs=${backoffMs} attempt=${wandBtRetryAttempt}`;
     if (wandManaLocked) {
         wandBufferedBasicCast = null;
-        setWandFsmState(WAND_STATES.BLOQUEADA_MANA, 'bt_revert');
+        setWandFsmState(WAND_STATES.BLOQUEADA_MANA, 'bt_revert', btDetail);
         scheduleWandBtStowRetry(source);
     } else {
-        setWandFsmState(WAND_STATES.NA_MAO, 'bt_revert');
+        setWandFsmState(WAND_STATES.NA_MAO, 'bt_revert', btDetail);
     }
 }
 
@@ -725,6 +776,7 @@ function requestWandStow({ emitServer = true, source = 'f5', bypassBackoff = fal
     const now = Date.now();
     if (!bypassBackoff && now < wandRevertBlockedUntil) {
         // Respeita backoff após WAND_REVERTED para não disparar unequip() em loop em combate.
+        logWandFsm(wandFsmState, wandFsmState, `stow_skipped_backoff:${source}`, `remainingMs=${Math.max(0, wandRevertBlockedUntil - now)}`);
         pushHudUpdate();
         return false;
     }
@@ -786,6 +838,7 @@ function toggleLocalWandEquipped() {
     if (wandManaLocked || wandFsmState === WAND_STATES.BLOQUEADA_MANA) {
         if (nextEquipped) {
             wandBufferedBasicCast = null;
+            logWandFsm(wandFsmState, wandFsmState, 'f5_mana_blocked');
             triggerWandFizzle('mana_depleted', 'Sem mana para sacar ou conjurar com a varinha.');
             pushHudUpdate();
             return;
@@ -813,6 +866,7 @@ function handleBasicAttackMouseClick() {
 
     if (wandManaLocked || wandFsmState === WAND_STATES.BLOQUEADA_MANA) {
         wandBufferedBasicCast = null;
+        logWandFsm(wandFsmState, wandFsmState, 'mouse1_mana_blocked');
         triggerWandFizzle('mana_depleted');
         return;
     }
@@ -821,6 +875,7 @@ function handleBasicAttackMouseClick() {
         if (live === false) {
             // Host desincronizado (guardada externamente): protege invariante, saca e buffera.
             wandBufferedBasicCast = { requestedAt: now, expiresAt: now + WAND_BUFFER_TTL_MS, source: 'mouse1' };
+            logWandFsm(wandFsmState, wandFsmState, 'mouse1_buffered_sync_draw');
             requestWandDraw({ emitServer: true, source: 'mouse1_sync_draw' });
         }
         return;
@@ -828,6 +883,7 @@ function handleBasicAttackMouseClick() {
 
     if (wandFsmState === WAND_STATES.GUARDADA || wandFsmState === WAND_STATES.GUARDANDO) {
         wandBufferedBasicCast = { requestedAt: now, expiresAt: now + WAND_BUFFER_TTL_MS, source: 'mouse1' };
+        logWandFsm(wandFsmState, wandFsmState, 'mouse1_buffered');
         if (wandFsmState === WAND_STATES.GUARDADA) {
             requestWandDraw({ emitServer: true, source: 'mouse1_buffer' });
         }
@@ -836,6 +892,7 @@ function handleBasicAttackMouseClick() {
 
     if (wandFsmState === WAND_STATES.SACANDO) {
         wandBufferedBasicCast = { requestedAt: now, expiresAt: now + WAND_BUFFER_TTL_MS, source: 'mouse1' };
+        logWandFsm(wandFsmState, wandFsmState, 'mouse1_buffered_while_drawing');
     }
 }
 
@@ -867,12 +924,13 @@ function absorbExternalWandEquip(source = 'ollivanders') {
     pushHudUpdate();
 }
 
-function enterWandManaLock(reason = 'mana_depleted') {
+function enterWandManaLock(reason = 'mana_depleted', detail = '') {
     const wasLocked = wandManaLocked;
     wandManaLocked = true;
     wandBufferedBasicCast = null;
     stopActiveTogglesForManaDepleted();
-    setWandFsmState(WAND_STATES.BLOQUEADA_MANA, 'mana_blocked');
+    const lockDetail = `src=${reason} wasLocked=${wasLocked}${detail ? ` ${detail}` : ''}`;
+    setWandFsmState(WAND_STATES.BLOQUEADA_MANA, 'mana_blocked', lockDetail);
     if (!wasLocked) {
         triggerWandFizzle(reason, 'Mana esgotada! Feitiços encerrados e varinha guardada.');
     }
@@ -888,7 +946,7 @@ function enterWandManaLock(reason = 'mana_depleted') {
     }
 }
 
-function exitWandManaLock(reason = 'mana_recovered') {
+function exitWandManaLock(reason = 'mana_recovered', detail = '') {
     if (!wandManaLocked) return;
     wandManaLocked = false;
     clearWandBtRetryTimer();
@@ -899,7 +957,7 @@ function exitWandManaLock(reason = 'mana_recovered') {
     lastKnownWandEquipped = isOut;
     // Ao recuperar acima da histerese, nunca re-saca sozinha:
     // vai para GUARDADA (ou NA_MAO se a BT já estiver segurando ela sacada).
-    setWandFsmState(isOut ? WAND_STATES.NA_MAO : WAND_STATES.GUARDADA, reason);
+    setWandFsmState(isOut ? WAND_STATES.NA_MAO : WAND_STATES.GUARDADA, reason, detail);
 }
 
 function evaluateWandManaState(needsData) {
@@ -910,17 +968,20 @@ function evaluateWandManaState(needsData) {
     const manaPct = (Math.max(0, manaRaw) / manaMax) * 100;
     const unlockPct = getWandManaUnlockPct();
 
+    const manaDetail = `mana=${manaRaw.toFixed(2)}/${manaMax} pct=${manaPct.toFixed(1)} unlockPct=${unlockPct}`;
     if (!wandManaLocked && manaRaw <= 0.01) {
-        enterWandManaLock('mana_depleted');
+        enterWandManaLock('mana_depleted', manaDetail);
     } else if (wandManaLocked && manaPct >= unlockPct) {
-        exitWandManaLock('mana_recovered');
+        exitWandManaLock('mana_recovered', manaDetail);
     }
 }
 
 function pollWandFsmLiveState() {
     const now = Date.now();
     if (wandBufferedBasicCast && now > wandBufferedBasicCast.expiresAt) {
+        const waitedMs = Math.max(0, now - wandBufferedBasicCast.requestedAt);
         wandBufferedBasicCast = null;
+        logWandFsm(wandFsmState, wandFsmState, 'mouse1_buffer_expired', `waitedMs=${waitedMs}`);
     }
 
     const live = readLocalWandEquippedSafe();
@@ -1006,6 +1067,7 @@ let localNoclipHidden = false;
 let avatarPreviewId = 0;
 let avatarOwner = null;
 let avatarViewId = -1;
+let avatarCrossResource = false;
 let avatarFraming = 'body';
 let avatarYaw = -15;
 let avatarSurround = '#0A0808';
@@ -1015,7 +1077,9 @@ let avatarLastSlabWarnKey = '';
 let avatarLastDestroyAt = 0;
 let avatarLastDiagLogAt = 0;
 let avatarLastDiagSig = '';
+let avatarLastTransitionSig = '';
 let avatarPendingClaimTimer = null;
+const localAvatarViews = new Set();
 const AVATAR_DESTROY_COOLDOWN_MS = 280;
 const AVATAR_DIAG_THROTTLE_MS = 1500;
 const AVATAR_DEFAULT_BACKDROP_MATCH = false; // variável única testável (mantém world.depth: 120)
@@ -1338,8 +1402,42 @@ function normalizeAvatarBackdrop(rawBackdrop, surroundColor) {
     return normalized;
 }
 
-function emitAvatarStatePayload(targetOwner, targetViewId, payload) {
-    if (targetViewId >= 0) {
+function isLocalAvatarView(targetOwner, targetViewId) {
+    if (!Number.isInteger(targetViewId) || targetViewId < 0) return false;
+    if (localAvatarViews.has(targetViewId)) return true;
+    // Compatibilidade estrita p/ testes standalone que disparam claim de 'book' sem ensureBookView().
+    return targetOwner === 'book' && bookView < 0;
+}
+
+function resolveAvatarStateRoute(targetOwner, targetViewId, forceCrossResource) {
+    if (targetViewId < 0) return 'events';
+    if (typeof forceCrossResource === 'boolean') return forceCrossResource ? 'events' : 'web';
+    if (avatarCrossResource && targetOwner === avatarOwner && targetViewId === avatarViewId) return 'events';
+    return isLocalAvatarView(targetOwner, targetViewId) ? 'web' : 'events';
+}
+
+function logAvatarTransition(reason, owner, viewId, route, extra = {}) {
+    const safeOwner = String(owner || 'unknown');
+    const safeRoute = route || resolveAvatarStateRoute(safeOwner, viewId);
+    const sig = `${reason}|${safeOwner}|${viewId}|${safeRoute}|${extra.framing || ''}|${extra.waitMs ?? ''}|${extra.status || ''}`;
+    if (reason !== 'claim' && reason !== 'release' && reason !== 'ready' && reason !== 'dead' && sig === avatarLastTransitionSig) {
+        return;
+    }
+    avatarLastTransitionSig = sig;
+    try {
+        console.info(`[viccs-ui] avatar:tx ${reason} (${safeOwner}) ${JSON.stringify({
+            viewId: Number.isInteger(viewId) ? viewId : -1,
+            route: safeRoute,
+            ...extra,
+        })}`);
+    } catch (_) { }
+}
+
+function emitAvatarStatePayload(targetOwner, targetViewId, payload, forceCrossResource) {
+    const route = resolveAvatarStateRoute(targetOwner, targetViewId, forceCrossResource);
+    // ArcaneMP 1.19.3: Web.emit() pertence apenas ao resource dono da view.
+    // Views cross-resource (ex.: hmp-inventory / viccs-characters) recebem via Events.emit().
+    if (route === 'web' && targetViewId >= 0) {
         try { Web.emit(targetViewId, 'viccs:avatar:state', payload); } catch (_) { }
         return;
     }
@@ -1348,17 +1446,19 @@ function emitAvatarStatePayload(targetOwner, targetViewId, payload) {
     }
 }
 
-function logAvatarDiagThrottled(owner, st, force = false) {
+function logAvatarDiagThrottled(owner, st, force = false, forceCrossResource) {
     if (!st || typeof st !== 'object') return;
     const now = Date.now();
     const matchStatus = String(st.match?.status || 'off');
-    const sig = `${owner}|${st.ok}|${st.ready}|${st.visible}|${st.backdrop}|${st.slab}|${matchStatus}|${st.debug ? Boolean(st.debug.slab) : 'n'}`;
+    const route = resolveAvatarStateRoute(owner, avatarViewId, forceCrossResource);
+    const sig = `${owner}|${route}|${st.ok}|${st.ready}|${st.visible}|${st.backdrop}|${st.slab}|${matchStatus}|${st.debug ? Boolean(st.debug.slab) : 'n'}`;
     if (!force && sig === avatarLastDiagSig && (now - avatarLastDiagLogAt) < AVATAR_DIAG_THROTTLE_MS) return;
     if (!force && (now - avatarLastDiagLogAt) < AVATAR_DIAG_THROTTLE_MS) return;
     avatarLastDiagSig = sig;
     avatarLastDiagLogAt = now;
     try {
         console.info(`[viccs-ui] avatar:diag (${owner}) ${JSON.stringify({
+            route,
             ok: st.ok,
             ready: st.ready,
             visible: st.visible,
@@ -1394,10 +1494,12 @@ function releaseAvatarPreview(ownerFilter = null) {
     avatarLastDiagSig = '';
     const prevOwner = avatarOwner;
     const prevView = avatarViewId;
+    const prevCross = avatarCrossResource;
     const prevId = avatarPreviewId;
     avatarPreviewId = 0;
     avatarOwner = null;
     avatarViewId = -1;
+    avatarCrossResource = false;
     if (prevId > 0) {
         avatarLastDestroyAt = Date.now();
         try {
@@ -1407,7 +1509,9 @@ function releaseAvatarPreview(ownerFilter = null) {
         } catch (_) { }
     }
     if (prevOwner || prevView >= 0) {
-        emitAvatarStatePayload(prevOwner, prevView, { owner: prevOwner, ok: false, ready: false, visible: false });
+        const prevRoute = prevCross ? 'events' : 'web';
+        logAvatarTransition('release', prevOwner, prevView, prevRoute, { hadPreview: prevId > 0 });
+        emitAvatarStatePayload(prevOwner, prevView, { owner: prevOwner, ok: false, ready: false, visible: false }, prevCross);
     }
 }
 
@@ -1427,19 +1531,22 @@ function startAvatarPoll() {
             if (st.ok === false) {
                 const deadOwner = avatarOwner;
                 const deadView = avatarViewId;
+                const deadCross = avatarCrossResource;
                 const deadStatus = String(st.status || 'AvatarPreview encerrado pelo host');
                 stopAvatarPoll();
                 avatarPreviewId = 0;
                 avatarOwner = null;
                 avatarViewId = -1;
+                avatarCrossResource = false;
                 avatarLastSlabWarnKey = '';
                 avatarLastDiagSig = '';
-                emitAvatarStatePayload(deadOwner, deadView, { owner: deadOwner, ...st, ok: false, ready: false, visible: false, status: deadStatus });
+                logAvatarTransition('dead', deadOwner, deadView, deadCross ? 'events' : 'web', { status: deadStatus });
+                emitAvatarStatePayload(deadOwner, deadView, { owner: deadOwner, ...st, ok: false, ready: false, visible: false, status: deadStatus }, deadCross);
                 return;
             }
-            logAvatarDiagThrottled(avatarOwner, st);
+            logAvatarDiagThrottled(avatarOwner, st, false, avatarCrossResource);
             warnAvatarSlabIssue(avatarOwner, st);
-            emitAvatarStatePayload(avatarOwner, avatarViewId, { owner: avatarOwner, ...st });
+            emitAvatarStatePayload(avatarOwner, avatarViewId, { owner: avatarOwner, ...st }, avatarCrossResource);
         } catch (_) { }
     }, 140);
 }
@@ -1452,19 +1559,25 @@ function safeAvatarHexColor(input, fallback = '#0A0808') {
 function claimAvatarPreview(owner, viewId, opts = {}) {
     const nextOwner = String(owner || 'default');
     const nextViewId = Number.isInteger(viewId) && viewId >= 0 ? viewId : -1;
+    const nextCrossResource = typeof opts.__crossResource === 'boolean'
+        ? opts.__crossResource
+        : !isLocalAvatarView(nextOwner, nextViewId);
+    const nextRoute = nextCrossResource ? 'events' : 'web';
     const nextFraming = normalizeAvatarFraming(opts.framing, 'body');
     const nextYaw = normalizeAvatarYaw(opts.yaw, -15);
     const nextSurround = safeAvatarHexColor(opts.surround, '#0A0808');
 
     // Graceful degradation: não destrua uma preview ativa saudável por causa de um claim inválido.
     if (nextViewId < 0) {
-        Events.emit(`viccs:ui:avatar:state:${nextOwner}`, { owner: nextOwner, ok: false, ready: false, visible: false, status: 'View inválida para AvatarPreview' });
+        logAvatarTransition('invalid_view', nextOwner, nextViewId, 'events', { status: 'View inválida para AvatarPreview' });
+        emitAvatarStatePayload(nextOwner, nextViewId, { owner: nextOwner, ok: false, ready: false, visible: false, status: 'View inválida para AvatarPreview' }, true);
         return 0;
     }
 
     // Perceived latency + anti-duplicação: se o mesmo dono/view reclamar enquanto ativo,
     // reutiliza o ator vivo via update() em vez de destruir e recriar na mesma tick.
     if (avatarPreviewId > 0 && avatarOwner === nextOwner && avatarViewId === nextViewId && typeof AvatarPreview !== 'undefined' && typeof AvatarPreview.update === 'function') {
+        avatarCrossResource = nextCrossResource;
         avatarFraming = nextFraming;
         avatarYaw = nextYaw;
         avatarSurround = nextSurround;
@@ -1481,12 +1594,14 @@ function claimAvatarPreview(owner, viewId, opts = {}) {
             if (typeof AvatarPreview.state === 'function') {
                 const st = AvatarPreview.state(avatarPreviewId) || {};
                 if (st.ok !== false && updated !== false) {
-                    logAvatarDiagThrottled(avatarOwner, st);
+                    logAvatarTransition('reuse', avatarOwner, avatarViewId, nextRoute, { framing: avatarFraming });
+                    logAvatarDiagThrottled(avatarOwner, st, false, avatarCrossResource);
                     warnAvatarSlabIssue(avatarOwner, st);
-                    emitAvatarStatePayload(avatarOwner, avatarViewId, { owner: avatarOwner, ...st });
+                    emitAvatarStatePayload(avatarOwner, avatarViewId, { owner: avatarOwner, ...st }, avatarCrossResource);
                     return avatarPreviewId;
                 }
             } else if (updated !== false) {
+                logAvatarTransition('reuse', avatarOwner, avatarViewId, nextRoute, { framing: avatarFraming });
                 return avatarPreviewId;
             }
         } catch (_) { }
@@ -1496,6 +1611,7 @@ function claimAvatarPreview(owner, viewId, opts = {}) {
     releaseAvatarPreview();
     avatarOwner = nextOwner;
     avatarViewId = nextViewId;
+    avatarCrossResource = nextCrossResource;
     avatarFraming = nextFraming;
     avatarYaw = nextYaw;
     avatarSurround = nextSurround;
@@ -1506,13 +1622,16 @@ function claimAvatarPreview(owner, viewId, opts = {}) {
     if ((hadLivePreview || elapsedSinceDestroy < AVATAR_DESTROY_COOLDOWN_MS) && !opts.__afterCooldown) {
         const waitMs = Math.max(16, AVATAR_DESTROY_COOLDOWN_MS - Math.max(0, elapsedSinceDestroy));
         const scheduledSeq = avatarSessionSeq;
+        logAvatarTransition('cooldown', nextOwner, nextViewId, nextRoute, { waitMs });
         avatarPendingClaimTimer = setTimeout(() => {
             avatarPendingClaimTimer = null;
             if (scheduledSeq !== avatarSessionSeq) return;
-            claimAvatarPreview(nextOwner, nextViewId, { ...opts, __afterCooldown: true });
+            claimAvatarPreview(nextOwner, nextViewId, { ...opts, __crossResource: nextCrossResource, __afterCooldown: true });
         }, waitMs);
         return 0;
     }
+
+    logAvatarTransition('claim', avatarOwner, avatarViewId, nextRoute, { framing: avatarFraming });
 
     try {
         if (typeof LocalPlayer !== 'undefined' && typeof LocalPlayer.emotePreview === 'function') {
@@ -1521,7 +1640,8 @@ function claimAvatarPreview(owner, viewId, opts = {}) {
     } catch (_) { }
 
     if (typeof AvatarPreview === 'undefined' || typeof AvatarPreview.create !== 'function') {
-        emitAvatarStatePayload(avatarOwner, avatarViewId, { owner: avatarOwner, ok: false, ready: false, visible: false, status: 'Indisponível neste cliente' });
+        logAvatarTransition('unavailable', avatarOwner, avatarViewId, nextRoute, { status: 'Indisponível neste cliente' });
+        emitAvatarStatePayload(avatarOwner, avatarViewId, { owner: avatarOwner, ok: false, ready: false, visible: false, status: 'Indisponível neste cliente' }, avatarCrossResource);
         return 0;
     }
 
@@ -1557,25 +1677,28 @@ function claimAvatarPreview(owner, viewId, opts = {}) {
                     const failStatus = String(st.status || 'AvatarPreview recusado após create');
                     console.warn(`[viccs-ui] AvatarPreview.create retornou handle morto (${avatarOwner}): ${failStatus}`);
                     releaseAvatarPreview(avatarOwner);
-                    emitAvatarStatePayload(nextOwner, nextViewId, { owner: nextOwner, ...st, ok: false, ready: false, visible: false, status: failStatus });
+                    logAvatarTransition('dead', nextOwner, nextViewId, nextRoute, { status: failStatus });
+                    emitAvatarStatePayload(nextOwner, nextViewId, { owner: nextOwner, ...st, ok: false, ready: false, visible: false, status: failStatus }, nextCrossResource);
                     return 0;
                 }
                 warnAvatarSlabIssue(avatarOwner, st);
-                logAvatarDiagThrottled(avatarOwner, st, true);
-                emitAvatarStatePayload(avatarOwner, avatarViewId, { owner: avatarOwner, ...st });
+                logAvatarDiagThrottled(avatarOwner, st, true, avatarCrossResource);
+                emitAvatarStatePayload(avatarOwner, avatarViewId, { owner: avatarOwner, ...st }, avatarCrossResource);
             }
             startAvatarPoll();
         } else if (typeof AvatarPreview.state === 'function') {
             const failState = AvatarPreview.state(0) || {};
             const failStatus = String(failState.status || 'AvatarPreview.create recusado');
             console.warn(`[viccs-ui] AvatarPreview.create retornou 0 para '${avatarOwner}': ${failStatus}`);
-            emitAvatarStatePayload(avatarOwner, avatarViewId, { owner: avatarOwner, ok: false, ready: false, visible: false, status: failStatus });
+            logAvatarTransition('dead', avatarOwner, avatarViewId, nextRoute, { status: failStatus });
+            emitAvatarStatePayload(avatarOwner, avatarViewId, { owner: avatarOwner, ok: false, ready: false, visible: false, status: failStatus }, avatarCrossResource);
         }
     } catch (err) {
         avatarPreviewId = 0;
         const errMsg = err instanceof Error ? err.message : String(err || 'erro desconhecido');
         console.warn(`[viccs-ui] Erro em AvatarPreview.create (${avatarOwner}): ${errMsg}`);
-        emitAvatarStatePayload(avatarOwner, avatarViewId, { owner: avatarOwner, ok: false, ready: false, visible: false, status: errMsg });
+        logAvatarTransition('error', avatarOwner, avatarViewId, nextRoute, { status: errMsg });
+        emitAvatarStatePayload(avatarOwner, avatarViewId, { owner: avatarOwner, ok: false, ready: false, visible: false, status: errMsg }, avatarCrossResource);
     }
     return avatarPreviewId;
 }
@@ -1613,21 +1736,24 @@ function updateAvatarPreview(owner, patch = {}) {
             if (st.ok === false) {
                 const deadOwner = avatarOwner;
                 const deadView = avatarViewId;
+                const deadCross = avatarCrossResource;
                 releaseAvatarPreview(deadOwner);
-                emitAvatarStatePayload(deadOwner, deadView, { owner: deadOwner, ...st, ok: false, ready: false, visible: false });
+                logAvatarTransition('dead', deadOwner, deadView, deadCross ? 'events' : 'web', { status: String(st.status || '') });
+                emitAvatarStatePayload(deadOwner, deadView, { owner: deadOwner, ...st, ok: false, ready: false, visible: false }, deadCross);
                 return;
             }
             warnAvatarSlabIssue(avatarOwner, st);
-            emitAvatarStatePayload(avatarOwner, avatarViewId, { owner: avatarOwner, ...st });
+            emitAvatarStatePayload(avatarOwner, avatarViewId, { owner: avatarOwner, ...st }, avatarCrossResource);
         }
     } catch (_) { }
 }
 
 function bindAvatarViewHandlers(viewId, defaultOwner) {
     if (viewId < 0) return;
+    localAvatarViews.add(viewId);
     Web.on(viewId, 'avatar:claim', (raw) => {
         const d = parseJsonSafe(raw, {});
-        claimAvatarPreview(d.owner || defaultOwner, viewId, d);
+        claimAvatarPreview(d.owner || defaultOwner, viewId, { ...d, __crossResource: false });
     });
     Web.on(viewId, 'avatar:bounds', (raw) => {
         const d = parseJsonSafe(raw, {});
@@ -4684,6 +4810,26 @@ function ensureBookView() {
         Events.emitServer('viccs:ui:book:action', payload);
     });
 
+    Web.on(bookView, 'voice:state:request', () => { Events.emit('viccs:voice:tab:request', '{}'); });
+    Web.on(bookView, 'voice:mic:select', (raw) => {
+        Events.emit('viccs:voice:tab:setDevice', typeof raw === 'string' ? raw : JSON.stringify(raw || {}));
+    });
+    Web.on(bookView, 'voice:mic:test', (raw) => {
+        Events.emit('viccs:voice:tab:micTest', typeof raw === 'string' ? raw : JSON.stringify(raw || {}));
+    });
+    Web.on(bookView, 'voice:calibrate:start', (raw) => {
+        Events.emit('viccs:voice:tab:calibrateStart', typeof raw === 'string' ? raw : JSON.stringify(raw || {}));
+    });
+    Web.on(bookView, 'voice:calibrate:stop', (raw) => {
+        Events.emit('viccs:voice:tab:calibrateStop', typeof raw === 'string' ? raw : JSON.stringify(raw || {}));
+    });
+    Web.on(bookView, 'voice:calibrate:reset', (raw) => {
+        Events.emit('viccs:voice:tab:calibrateReset', typeof raw === 'string' ? raw : JSON.stringify(raw || {}));
+    });
+    Web.on(bookView, 'voice:tab:visibility', (raw) => {
+        Events.emit('viccs:voice:tab:visibility', typeof raw === 'string' ? raw : JSON.stringify(raw || {}));
+    });
+
     bindAvatarViewHandlers(bookView, 'book');
 
     return true;
@@ -4726,6 +4872,7 @@ function openBookOverlay(data) {
 function closeBookOverlay(notifyServer = false) {
     clearBookPendingTimer();
     pendingBook = null;
+    try { Events.emit('viccs:voice:tab:visibility', JSON.stringify({ open: false })); } catch (_) { }
     releaseAvatarPreview('book');
     if (bookView >= 0) {
         try { Web.focusView(bookView, false); } catch (_) { }
@@ -5118,6 +5265,11 @@ Events.on('viccs:ui:book:update', (raw) => {
 Events.on('viccs:ui:book:feedback', (raw) => {
     if (bookOpen && bookView >= 0 && bookReady) {
         Web.emit(bookView, 'viccs:ui:book:feedback', parseJsonSafe(raw, {}));
+    }
+});
+Events.on('viccs:ui:book:voice:state', (raw) => {
+    if (bookView >= 0 && bookReady) {
+        Web.emit(bookView, 'viccs:ui:book:voice:state', parseJsonSafe(raw, {}));
     }
 });
 Events.on('viccs:ui:book:close', () => closeBookOverlay(false));
@@ -5627,7 +5779,12 @@ Events.on('voiceStop', () => {
 // Coordenação cross-resource do único AvatarPreview permitido por cliente
 Events.on('viccs:ui:avatar:claim', (raw) => {
     const d = parseJsonSafe(raw, {});
-    claimAvatarPreview(d.owner || 'external', d.viewId, d);
+    const nextOwner = d.owner || 'external';
+    const nextViewId = Number.isInteger(d.viewId) ? d.viewId : -1;
+    claimAvatarPreview(nextOwner, nextViewId, {
+        ...d,
+        __crossResource: !isLocalAvatarView(nextOwner, nextViewId),
+    });
 });
 Events.on('viccs:ui:avatar:bounds', (raw) => {
     const d = parseJsonSafe(raw, {});
@@ -5899,6 +6056,7 @@ Events.on('resourceStop', (name) => {
         if (worldMapView >= 0) Web.destroyView(worldMapView);
         if (hudView >= 0) Web.destroyView(hudView);
         if (logoutView >= 0) Web.destroyView(logoutView);
+        localAvatarViews.clear();
         parchmentView = -1;
         fadeView = -1;
         eyeView = -1;

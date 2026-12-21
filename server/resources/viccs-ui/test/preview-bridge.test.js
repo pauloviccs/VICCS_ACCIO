@@ -386,3 +386,275 @@ test('contratos em disco: book/app.js, inventory/app.js, hmp-inventory e world.d
     }
     assert.ok(hmpInvClient.includes('Events.on("viccs:ui:avatar:state:inventory"'));
 });
+
+function loadClientMainForCrossResourceTest(opts = {}) {
+    const clock = createFakeClock();
+    const eventsListeners = new Map();
+    const webListeners = new Map();
+    const localEventsEmitted = [];
+    const webEmits = [];
+    const infoLogs = [];
+    const warnings = [];
+    const intervals = [];
+    let nextViewId = opts.firstViewId || 14;
+    let nextPreviewId = 1;
+    let currentState = opts.initialState || {
+        ok: true,
+        ready: true,
+        visible: true,
+        backdrop: true,
+        match: { status: 'off' },
+        rect: { x: 511, y: 117, w: 646, h: 548 },
+        debug: { slab: true },
+    };
+
+    class FakeDate {
+        static now() { return clock.now(); }
+    }
+
+    const addListener = (map, key, fn) => {
+        if (!map.has(key)) map.set(key, []);
+        map.get(key).push(fn);
+    };
+
+    const Events = {
+        on: (ev, fn) => addListener(eventsListeners, ev, fn),
+        off: () => {},
+        emit: (ev, payload) => {
+            localEventsEmitted.push({ ev, payload });
+            for (const fn of (eventsListeners.get(ev) || [])) fn(payload);
+        },
+        emitServer: () => {},
+    };
+
+    const Web = {
+        createView: () => nextViewId++,
+        destroyView: () => {},
+        showView: () => {},
+        hideView: () => {},
+        focusView: () => {},
+        isViewVisible: () => true,
+        on: (viewId, ev, fn) => addListener(webListeners, `${viewId}:${ev}`, fn),
+        emit: (viewId, ev, payload) => {
+            webEmits.push({ viewId, ev, payload });
+            if (typeof opts.onWebEmit === 'function') opts.onWebEmit(viewId, ev, payload);
+        },
+    };
+
+    const AvatarPreview = {
+        create: () => nextPreviewId++,
+        update: () => true,
+        destroy: () => true,
+        state: () => ({ ...currentState }),
+    };
+
+    const sandbox = {
+        console: {
+            info: (...args) => infoLogs.push(args.join(' ')),
+            warn: (...args) => warnings.push(args.join(' ')),
+            error: () => {},
+            debug: () => {},
+        },
+        Math, Number, String, Boolean, Array, Object, Set, Map, JSON, Promise, Error, RegExp, Date: FakeDate,
+        setTimeout: clock.setTimeout,
+        clearTimeout: clock.clearTimeout,
+        setInterval: (fn) => {
+            const entry = { fn, cleared: false };
+            intervals.push(entry);
+            return entry;
+        },
+        clearInterval: (entry) => { if (entry) entry.cleared = true; },
+        Events,
+        Web,
+        AvatarPreview,
+        Imports: {
+            get: (name) => {
+                if (name === 'hmp-lib') {
+                    return {
+                        input: {
+                            shortcuts: { register: () => ({ dispose: () => {} }) },
+                            controls: { acquire: () => ({ release: () => {} }), held: () => false },
+                        },
+                    };
+                }
+                return null;
+            },
+        },
+        Game: { setPauseMenuEnabled: () => {}, notify: () => {} },
+        Hud: { groups: () => [], hideGroup: () => {}, showGroup: () => {} },
+        Input: { isKeyDown: () => false },
+        Key: { bind: () => ({ dispose: () => {} }) },
+        LocalPlayer: { emotePreview: () => {}, wand: { isEquipped: () => false } },
+        Nametags: { setVisible: () => {} },
+        Camera: {},
+    };
+
+    const src = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+    vm.runInNewContext(src, sandbox, { filename: 'viccs-ui/client/main.js' });
+
+    return {
+        clock,
+        localEventsEmitted,
+        webEmits,
+        infoLogs,
+        warnings,
+        eventsListeners,
+        webListeners,
+        setState: (st) => { currentState = { ...st }; },
+        fireEvent: (ev, payload) => {
+            for (const fn of (eventsListeners.get(ev) || [])) fn(payload);
+        },
+        fireWeb: (viewId, ev, payload) => {
+            for (const fn of (webListeners.get(`${viewId}:${ev}`) || [])) fn(payload);
+        },
+        tickIntervals: () => {
+            for (const entry of intervals.filter((i) => !i.cleared)) entry.fn();
+        },
+    };
+}
+
+test('cross-resource inventory (hmp-inventory) recebe estado via Events sem Web.emit estrangeiro e atinge ready sem timeout', () => {
+    const holeEnv = loadAvatarHoleWithClock();
+    const holeCtrl = holeEnv.ViccsAvatarHole.attach(holeEnv.makeEl('div'), {
+        owner: 'inventory',
+        framing: 'full',
+        yaw: -15,
+        readyTimeoutMs: 5000,
+        boundsRetryMs: 450,
+    });
+
+    const clientEnv = loadClientMainForCrossResourceTest({
+        firstViewId: 14,
+        initialState: {
+            ok: true,
+            ready: false,
+            visible: false,
+            backdrop: false,
+            match: { status: 'off' },
+            rect: null,
+            debug: { slab: false },
+        },
+    });
+
+    // Simula exatamente o bridge de hmp-inventory/dist/client.js:211-212 (viewId=19 pertence a hmp-inventory)
+    const forwardedToInventoryHole = [];
+    clientEnv.eventsListeners.set('viccs:ui:avatar:state:inventory', [
+        (payload) => {
+            forwardedToInventoryHole.push(payload);
+            holeEnv.emitWindowEvent('viccs:avatar:state', payload);
+        },
+    ]);
+
+    holeCtrl.open({ settleMs: 110 });
+    clientEnv.fireEvent('viccs:ui:avatar:claim', JSON.stringify({
+        owner: 'inventory',
+        viewId: 19,
+        framing: 'full',
+        yaw: -15,
+    }));
+
+    // Estado inicial deve chegar via Events.emit('viccs:ui:avatar:state:inventory'), NUNCA Web.emit(19, ...)
+    assert.equal(clientEnv.webEmits.filter((e) => e.viewId === 19).length, 0, 'viccs-ui não deve chamar Web.emit em view estrangeira do hmp-inventory');
+    assert.ok(forwardedToInventoryHole.length >= 1, 'hmp-inventory deve receber estado inicial via Events');
+    assert.equal(holeCtrl.getState().ready, false);
+    assert.equal(holeCtrl.getState().stateRxCount, 1);
+
+    // Quando AvatarPreview estabiliza (ready=true, backdrop=true), o poll entrega via Events -> hmp-inventory -> #hole
+    clientEnv.setState({
+        ok: true,
+        ready: true,
+        visible: true,
+        backdrop: true,
+        match: { status: 'off' },
+        rect: { x: 511, y: 117, w: 646, h: 548 },
+        debug: { slab: true },
+    });
+    holeEnv.clock.advance(250);
+    clientEnv.tickIntervals();
+
+    assert.equal(clientEnv.webEmits.filter((e) => e.viewId === 19).length, 0, 'poll não deve chamar Web.emit em view estrangeira');
+    assert.equal(holeCtrl.getState().ready, true);
+    assert.ok(holeCtrl.getState().stateRxCount >= 2, 'rx do inventário deve ser > 0');
+    assert.equal(holeCtrl.stage.getAttribute('data-avatar-ready'), 'true');
+    assert.equal(holeCtrl.stage.getAttribute('data-avatar-timeout'), 'false');
+
+    // Avançar além de 5s NÃO dispara timeout porque já está ready
+    holeEnv.clock.advance(5500);
+    assert.equal(holeCtrl.getState().timedOut, false);
+    assert.equal(holeEnv.clock.activeCount(), 0);
+
+    // Transições nomeadas presentes nos logs (claim/route=events no client + open/slab_down/ready no hole)
+    assert.ok(clientEnv.infoLogs.some((l) => l.includes('avatar:tx claim (inventory)') && l.includes('"route":"events"')));
+    assert.ok(clientEnv.infoLogs.some((l) => l.includes('avatar:diag (inventory)') && l.includes('"route":"events"')));
+    assert.ok(holeEnv.logs.some((l) => l.msg.includes('[viccs-avatar-hole][inventory] open')));
+    assert.ok(holeEnv.logs.some((l) => l.msg.includes('[viccs-avatar-hole][inventory] ready')));
+
+    // Fechar também emite release pela rota cross-resource correta
+    clientEnv.fireEvent('viccs:ui:avatar:release', JSON.stringify({ owner: 'inventory' }));
+    assert.ok(clientEnv.infoLogs.some((l) => l.includes('avatar:tx release (inventory)') && l.includes('"route":"events"')));
+    assert.equal(clientEnv.webEmits.filter((e) => e.viewId === 19).length, 0);
+    assert.equal(forwardedToInventoryHole.at(-1).ok, false);
+});
+
+test('cross-resource characters-sheet usa Events sem Web.emit estrangeiro e livro (local) não duplica em Events', () => {
+    const clientEnv = loadClientMainForCrossResourceTest({ firstViewId: 14 });
+
+    // 1) Cria view local do Livro (bookView = 14) via boot normal viccs:ui:book:open
+    clientEnv.fireEvent('viccs:ui:book:open', JSON.stringify({ pages: [] }));
+    const bookViewId = 14;
+    clientEnv.fireWeb(bookViewId, 'avatar:claim', JSON.stringify({ owner: 'book', framing: 'full', yaw: -14 }));
+
+    const bookWebEmits = clientEnv.webEmits.filter((e) => e.viewId === bookViewId && e.ev === 'viccs:avatar:state');
+    const bookBusEmits = clientEnv.localEventsEmitted.filter((e) => e.ev === 'viccs:ui:avatar:state:book');
+    assert.ok(bookWebEmits.length >= 1, 'book local deve receber via Web.emit');
+    assert.equal(bookBusEmits.length, 0, 'book local NÃO deve duplicar via Events.emit');
+    assert.ok(clientEnv.infoLogs.some((l) => l.includes('avatar:tx claim (book)') && l.includes('"route":"web"')));
+
+    // 2) Mesmo que alguém envie claim cross-resource falsificando owner='book' com viewId estrangeiro 99,
+    // enquanto bookView (14) existir, deve rotear por Events e nunca tocar Web.emit(99).
+    clientEnv.clock.advance(400);
+    clientEnv.fireEvent('viccs:ui:avatar:claim', JSON.stringify({ owner: 'book', viewId: 99, framing: 'body' }));
+    clientEnv.clock.advance(300);
+    assert.equal(clientEnv.webEmits.filter((e) => e.viewId === 99).length, 0);
+    assert.ok(clientEnv.localEventsEmitted.some((e) => e.ev === 'viccs:ui:avatar:state:book'));
+
+    // 3) characters-sheet (viccs-characters) também é cross-resource -> só Events.emit
+    clientEnv.clock.advance(400);
+    clientEnv.fireEvent('viccs:ui:avatar:claim', JSON.stringify({ owner: 'characters-sheet', viewId: 25, framing: 'body' }));
+    clientEnv.clock.advance(300);
+    assert.equal(clientEnv.webEmits.filter((e) => e.viewId === 25).length, 0);
+    assert.ok(clientEnv.localEventsEmitted.some((e) => e.ev === 'viccs:ui:avatar:state:characters-sheet'));
+});
+
+test('avatar-hole loga transições open, ready, not_ready e hide sem quebrar throttle de state', () => {
+    const env = loadAvatarHoleWithClock();
+    const ctrl = env.ViccsAvatarHole.attach(env.makeEl('div'), {
+        owner: 'inventory',
+        readyTimeoutMs: 5000,
+        stateLogThrottleMs: 1500,
+    });
+
+    ctrl.open({ settleMs: 100 });
+    env.emitWindowEvent('viccs:avatar:state', {
+        owner: 'inventory',
+        ok: true,
+        ready: true,
+        visible: true,
+        backdrop: true,
+        match: { status: 'off' },
+    });
+    env.emitWindowEvent('viccs:avatar:state', {
+        owner: 'inventory',
+        ok: true,
+        ready: false,
+        visible: true,
+        backdrop: true,
+        match: { status: 'off' },
+    });
+    ctrl.hide();
+
+    assert.ok(env.logs.some((l) => l.msg.includes('[viccs-avatar-hole][inventory] open')));
+    assert.ok(env.logs.some((l) => l.msg.includes('[viccs-avatar-hole][inventory] ready')));
+    assert.ok(env.logs.some((l) => l.msg.includes('[viccs-avatar-hole][inventory] not_ready')));
+    assert.ok(env.logs.some((l) => l.msg.includes('[viccs-avatar-hole][inventory] hide')));
+});

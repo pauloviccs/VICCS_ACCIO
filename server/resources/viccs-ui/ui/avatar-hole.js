@@ -496,10 +496,13 @@
             const matchErr = state?.match?.error ?? null;
             const statusText = String(state?.status || '');
             const sig = `${reason}:${Boolean(state?.ok)}:${Boolean(state?.ready)}:${Boolean(state?.visible)}:${slabDown}:${matchStatus}:${matchErr}:${statusText}:${timedOut}`;
+            const isThrottledState = reason === 'state';
             if (!force && sig === lastLogSig && (now - lastLogAt) < stateLogThrottleMs) return;
-            if (!force && (now - lastLogAt) < stateLogThrottleMs && sig.startsWith('state:')) return;
+            if (!force && (now - lastLogAt) < stateLogThrottleMs && isThrottledState) return;
             lastLogSig = sig;
-            lastLogAt = now;
+            if (isThrottledState) {
+                lastLogAt = now;
+            }
             try {
                 if (typeof global.console?.info === 'function') {
                     global.console.info(`[viccs-avatar-hole][${owner}] ${reason} ${JSON.stringify({
@@ -649,6 +652,8 @@
                 ? 24
                 : Math.max(40, Number(openOpts.settleMs ?? options.settleMs ?? 240));
 
+            logStateDiagnostic('open', {}, true);
+
             // Regra CEF AvatarPreview: nunca mostrar o recorte enquanto o container anima escala/translate.
             safeCallEvent('avatar:claim', {
                 owner,
@@ -699,6 +704,7 @@
             hole.style.background = '';
             clearTimers();
             if (wasActive) {
+                logStateDiagnostic('hide', lastAppliedState || {}, true);
                 emitBounds(false);
                 safeCallEvent('avatar:release', { owner });
             }
@@ -791,7 +797,15 @@
                         fallbackSub.textContent = 'Exposição adaptativa indisponível neste monitor.';
                     }
                 }
-                logStateDiagnostic(slabDown ? 'slab_down' : 'state', state, false);
+                const transitionReason = state?.ok === false
+                    ? 'dead'
+                    : (slabDown
+                        ? 'slab_down'
+                        : (matchPending
+                            ? 'match_pending'
+                            : (wasReady ? 'not_ready' : 'state')));
+                const forceLog = state?.ok === false || wasReady;
+                logStateDiagnostic(transitionReason, state, forceLog);
             }
         }
 

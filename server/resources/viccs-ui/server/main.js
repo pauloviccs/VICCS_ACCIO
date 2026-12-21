@@ -166,8 +166,57 @@ const wandToggleLimiter = Hmp.rateLimit.create({ limit: 6, windowMs: 1000 });
 const WAND_INFLIGHT_TIMEOUT_MS = 3500;
 const WAND_BUFFER_TTL_MS = 1200;
 const WAND_REVERTED_BACKOFF_MS = 1800;
-const WAND_NON_RETRYABLE_CODES = new Set(['WAND_REVERTED', 'WAND_NONE', 'WAND_UNAVAILABLE', 'WAND_TIMEOUT', 'WAND_FAILED']);
+const WAND_MANA_UNLOCK_PERCENT = 10;
+const WAND_NON_RETRYABLE_CODES = new Set(['WAND_REVERTED', 'WAND_NONE', 'WAND_UNAVAILABLE', 'WAND_TIMEOUT', 'WAND_FAILED', 'WAND_MANA_LOCKED']);
 const wandToggleStates = new Map();
+const serverManaLockedPlayers = new Map();
+
+function getManaUnlockThreshold(manaMax) {
+    const max = Math.max(1, Number(manaMax) || 100);
+    const pct = Math.max(1, Math.min(100, Number(config?.hud?.wandManaUnlockPct ?? WAND_MANA_UNLOCK_PERCENT)));
+    return { pct, threshold: Math.round(((max * pct) / 100) * 100) / 100 };
+}
+
+function isServerManaLocked(playerId) {
+    return serverManaLockedPlayers.get(Number(playerId))?.locked === true;
+}
+
+function emitManaStateToPlayer(player, state) {
+    if (!player || player.connected === false || typeof player.emit !== 'function') return;
+    try {
+        player.emit('viccs:ui:wand:manaState', JSON.stringify(state));
+    } catch (_) { }
+}
+
+function setServerManaLock(playerOrId, locked, details = {}) {
+    const player = resolveOnlinePlayer(playerOrId);
+    const pid = Number(player?.id ?? playerOrId);
+    if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+    const prev = serverManaLockedPlayers.get(pid);
+    const manaMax = Math.max(1, Number(details.manaMax ?? prev?.manaMax) || 100);
+    const { pct: unlockPercent, threshold: unlockThreshold } = getManaUnlockThreshold(manaMax);
+    const nextLocked = Boolean(locked);
+    const mana = Math.max(0, Number(details.mana ?? (nextLocked ? 0 : unlockThreshold)) || 0);
+    const nextState = {
+        locked: nextLocked,
+        mana,
+        manaMax,
+        unlockPercent,
+        unlockThreshold: Number.isFinite(Number(details.unlockThreshold)) ? Number(details.unlockThreshold) : unlockThreshold,
+        reason: String(details.reason || (nextLocked ? 'mana_depleted' : 'mana_recovered')),
+    };
+    const changed = Boolean(prev?.locked) !== nextLocked;
+    serverManaLockedPlayers.set(pid, nextState);
+    if (changed && player) {
+        emitManaStateToPlayer(player, nextState);
+        if (nextLocked) {
+            try {
+                Events.emit('viccs:ui:wand:stopToggles', { playerId: pid, player, reason: 'mana_depleted' });
+            } catch (_) { }
+        }
+    }
+    return changed;
+}
 
 function getOrCreateWandToggleState(playerId) {
     const id = Number(playerId);
@@ -189,12 +238,14 @@ function getOrCreateWandToggleState(playerId) {
 function clearWandToggleState(playerId) {
     const id = Number(playerId);
     const st = wandToggleStates.get(id);
-    if (!st) return;
-    if (st.timer) {
-        clearTimeout(st.timer);
-        st.timer = null;
+    if (st) {
+        if (st.timer) {
+            clearTimeout(st.timer);
+            st.timer = null;
+        }
+        wandToggleStates.delete(id);
     }
-    wandToggleStates.delete(id);
+    serverManaLockedPlayers.delete(id);
 }
 
 function clearAllWandToggleStates() {
@@ -205,12 +256,25 @@ function clearAllWandToggleStates() {
         }
     }
     wandToggleStates.clear();
+    serverManaLockedPlayers.clear();
 }
 
+// Prova binária em server/ArcaneMPServer.exe (1.19.3):
+// PlayerWand (@ 0x3a87bd, docstring @ 0xca7f90) expõe equipped/style/styles/equip/unequip/setStyle
+// (isEquipped não existe no binário do servidor — 0 ocorrências).
+// Fallback para isEquipped() mantido apenas para compatibilidade com mocks/testes antigos.
 function readServerWandEquipped(player) {
     try {
-        if (player?.wand && typeof player.wand.isEquipped === 'function') {
-            return Boolean(player.wand.isEquipped());
+        const wand = player?.wand;
+        if (!wand) return false;
+        if (typeof wand.equipped === 'function') {
+            return Boolean(wand.equipped());
+        }
+        if (typeof wand.equipped === 'boolean') {
+            return wand.equipped;
+        }
+        if (typeof wand.isEquipped === 'function') {
+            return Boolean(wand.isEquipped());
         }
     } catch (_) { }
     return false;
@@ -235,6 +299,17 @@ function dispatchServerWandToggle(player, desired) {
     if (!player || player.connected === false || !player.wand) return false;
     const st = getOrCreateWandToggleState(player.id);
     const now = Date.now();
+
+    if (desired === true && isServerManaLocked(player.id)) {
+        emitWandToggleResult(player, {
+            ok: false,
+            code: 'WAND_MANA_LOCKED',
+            equipped: readServerWandEquipped(player),
+            desired: true,
+            retryAfterMs: 0,
+        });
+        return false;
+    }
 
     if (st.blockedUntil > now) {
         const retryAfterMs = Math.max(0, st.blockedUntil - now);
@@ -1282,6 +1357,23 @@ const bookApi = Object.freeze({
     unregisterPageProvider: (id, resource = 'custom') => bookPageProviders.delete(`${resource}:${id}`),
 });
 
+const wandApi = Object.freeze({
+    isEquipped: (player) => readServerWandEquipped(player),
+    isManaLocked: (playerOrId) => isServerManaLocked(typeof playerOrId === 'object' ? playerOrId?.id : playerOrId),
+    canCast: (player) => {
+        if (!player || player.connected === false) return { ok: false, code: 'PLAYER_UNAVAILABLE' };
+        if (isServerManaLocked(player.id)) return { ok: false, code: 'WAND_MANA_LOCKED' };
+        if (!readServerWandEquipped(player)) return { ok: false, code: 'WAND_STOWED' };
+        return { ok: true, code: 'OK' };
+    },
+    canToggle: (player) => {
+        if (!player || player.connected === false) return { ok: false, code: 'PLAYER_UNAVAILABLE' };
+        if (isServerManaLocked(player.id)) return { ok: false, code: 'WAND_MANA_LOCKED' };
+        if (!readServerWandEquipped(player)) return { ok: false, code: 'WAND_STOWED' };
+        return { ok: true, code: 'OK' };
+    },
+});
+
 Exports.register('notify', notify);
 Exports.register('parchment', parchment);
 Exports.register('fade', fade);
@@ -1289,6 +1381,7 @@ Exports.register('houseTheme', houseTheme);
 Exports.register('audioCue', audioCue);
 Exports.register('eye', eyeApi);
 Exports.register('book', bookApi);
+Exports.register('wand', wandApi);
 Exports.register('inventoryGrid', inventoryGridService);
 Exports.register('status', status);
 
@@ -1699,11 +1792,60 @@ Events.on('viccs:characters:profileUpdated', (payload) => {
 });
 Events.on('viccs:characters:robesUpdated', (payload) => refreshBookForPlayerOrId(payload?.playerId));
 Events.on('viccs:auth:linked', (payload) => refreshBookForPlayerOrId(payload?.playerId));
+Events.on('viccs:needs:manaDepleted', (payload) => {
+    setServerManaLock(payload?.player || payload?.playerId, true, {
+        mana: 0,
+        manaMax: payload?.manaMax,
+        unlockThreshold: payload?.unlockThreshold,
+        reason: payload?.reason || 'mana_depleted',
+    });
+});
+Events.on('viccs:needs:manaRecovered', (payload) => {
+    setServerManaLock(payload?.player || payload?.playerId, false, {
+        mana: payload?.mana,
+        manaMax: payload?.manaMax,
+        unlockThreshold: payload?.unlockThreshold,
+        reason: payload?.reason || 'mana_recovered',
+    });
+});
 Events.on('viccs:needs:updated', (payload) => {
     const player = resolveOnlinePlayer(payload?.playerId);
     if (player && payload?.needs) {
         player.emit('viccs:ui:hud:needs', JSON.stringify(payload.needs));
+        const manaVal = Number(payload.needs.manaExact ?? payload.needs.mana);
+        const manaMax = Math.max(1, Number(payload.needs.manaMax) || 100);
+        if (Number.isFinite(manaVal)) {
+            const { threshold } = getManaUnlockThreshold(manaMax);
+            const currentlyLocked = isServerManaLocked(player.id);
+            if (!currentlyLocked && manaVal <= 0.01) {
+                setServerManaLock(player, true, { mana: 0, manaMax, unlockThreshold: threshold, reason: 'mana_depleted' });
+            } else if (currentlyLocked && manaVal >= threshold) {
+                setServerManaLock(player, false, { mana: manaVal, manaMax, unlockThreshold: threshold, reason: 'mana_recovered' });
+            }
+        }
     }
+});
+Events.on('viccs:quests:wandEquipped', (payload) => {
+    const player = resolveOnlinePlayer(payload?.player || payload?.playerId);
+    if (!player || player.connected === false || typeof player.emit !== 'function') return;
+    try {
+        player.emit('viccs:ui:wand:externalEquip', JSON.stringify({
+            source: String(payload?.source || 'ollivanders'),
+            equipped: readServerWandEquipped(player),
+        }));
+    } catch (_) { }
+});
+Events.onClient('viccs:ui:wand:stopToggles', (player, raw) => {
+    if (!player || player.connected === false) return;
+    let payload = {};
+    try { payload = raw ? JSON.parse(String(raw)) : {}; } catch (_) { }
+    try {
+        Events.emit('viccs:ui:wand:stopToggles', {
+            playerId: player.id,
+            player,
+            reason: String(payload?.reason || 'mana_depleted'),
+        });
+    } catch (_) { }
 });
 Events.on('viccs:spells:updated', (payload) => {
     const player = resolveOnlinePlayer(payload?.playerId);
@@ -1727,6 +1869,17 @@ Events.onClient('viccs:ui:wand:toggle', (player, raw) => {
         // evita disparar um segundo round-trip redundante no servidor (causa de WAND_REVERTED em combate).
         if (payload?.clientApplied === true) {
             const actual = readServerWandEquipped(player);
+            const desired = typeof payload?.equipped === 'boolean' ? payload.equipped : actual;
+            if (desired === true && isServerManaLocked(player.id)) {
+                emitWandToggleResult(player, {
+                    ok: false,
+                    code: 'WAND_MANA_LOCKED',
+                    equipped: actual,
+                    desired: true,
+                    retryAfterMs: 0,
+                });
+                return;
+            }
             if (payload?.reverted === true) {
                 const st = getOrCreateWandToggleState(player.id);
                 st.lastOutcomeCode = 'WAND_REVERTED';
@@ -1738,7 +1891,7 @@ Events.onClient('viccs:ui:wand:toggle', (player, raw) => {
                 ok: payload?.reverted !== true,
                 code: payload?.reverted === true ? 'WAND_REVERTED' : 'OK',
                 equipped: actual,
-                desired: typeof payload?.equipped === 'boolean' ? payload.equipped : actual,
+                desired,
                 retryAfterMs: payload?.reverted === true ? WAND_REVERTED_BACKOFF_MS : 0,
             });
             return;

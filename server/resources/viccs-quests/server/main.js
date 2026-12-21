@@ -1413,6 +1413,14 @@ function proceedToOllivandersStageUi(player, state) {
             }
             if (typeof player.wand?.equip === 'function') {
                 player.wand.equip();
+                try {
+                    Events.emit('viccs:quests:wandEquipped', {
+                        playerId: player.id,
+                        player,
+                        characterId: state.characterId,
+                        source: 'ollivanders_skip',
+                    });
+                } catch (_) { }
             }
         } catch (_) { }
         try {
@@ -1561,6 +1569,14 @@ Events.onClient('viccs:quests:wandMinigame:previewStyle', (player, raw) => {
         }
         if (typeof player.wand?.equip === 'function') {
             player.wand.equip();
+            try {
+                Events.emit('viccs:quests:wandEquipped', {
+                    playerId: player.id,
+                    player,
+                    characterId: activeOllivandersSessions.get(player.id)?.characterId ?? null,
+                    source: 'ollivanders_preview',
+                });
+            } catch (_) { }
         }
     } catch (_) { }
 });
@@ -1595,6 +1611,14 @@ Events.onClient('viccs:quests:wandMinigame:confirm', (player, raw) => {
             }
             if (typeof player.wand?.equip === 'function') {
                 player.wand.equip();
+                try {
+                    Events.emit('viccs:quests:wandEquipped', {
+                        playerId: player.id,
+                        player,
+                        characterId: state.characterId,
+                        source: 'ollivanders_confirm',
+                    });
+                } catch (_) { }
             }
         } catch (_) { }
 

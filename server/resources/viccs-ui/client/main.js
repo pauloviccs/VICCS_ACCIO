@@ -384,14 +384,388 @@ let lastWandToggleAt = 0;
 let lastKnownWandEquipped = false;
 let wandRevertBlockedUntil = 0;
 let wandSyncTimers = [];
+const WAND_STATES = Object.freeze({
+    GUARDADA: 'GUARDADA',
+    SACANDO: 'SACANDO',
+    NA_MAO: 'NA_MAO',
+    GUARDANDO: 'GUARDANDO',
+    BLOQUEADA_MANA: 'BLOQUEADA_MANA',
+});
+const WAND_TRANSITION_TIMEOUT_MS = 1600;
+const WAND_BUFFER_TTL_MS = 1800;
+const WAND_BT_REVERT_WINDOW_MS = 1200; // ~60 ticks em 50Hz
+const WAND_BT_BACKOFF_BASE_MS = 1800;
+const WAND_BT_MAX_BACKOFF_MS = 12000;
+const WAND_FIZZLE_THROTTLE_MS = 900;
+const WAND_FIZZLE_VFX = '/Game/VFX/Particles/Magic/BasicCast/VFX_P_BasicCast_Fizzle.VFX_P_BasicCast_Fizzle';
+
+let wandFsmState = WAND_STATES.GUARDADA;
+let wandBtCombatOwned = false;
+let wandManaLocked = false;
+let wandBtRetryAttempt = 0;
+let wandBtRetryTimer = null;
+let wandTransitionTimer = null;
+let wandTransitionStartedAt = 0;
+let wandPendingStowVerifyUntil = 0;
+let wandStowConfirmedFalse = false;
+let wandBufferedBasicCast = null;
+let wandCastingHeldByFsm = false;
+let wandLastFizzleAt = 0;
+let wandLastToggleDenyAt = 0;
 const hudPolicyHiddenGroups = new Set();
 
-function clearWandToggleState() {
+function getWandManaUnlockPct() {
+    const raw = Number(hudConfig?.wandManaUnlockPct ?? 10);
+    return Number.isFinite(raw) ? Math.max(1, Math.min(100, raw)) : 10;
+}
+
+function readLocalWandEquippedSafe() {
+    try {
+        if (typeof LocalPlayer?.wand?.isEquipped === 'function') {
+            const val = LocalPlayer.wand.isEquipped();
+            if (typeof val === 'boolean') return val;
+            if (val === null || val === undefined) return null;
+            return Boolean(val);
+        }
+    } catch (_) { }
+    return null;
+}
+
+function clearWandTransitionTimer() {
+    if (wandTransitionTimer) {
+        try { clearTimeout(wandTransitionTimer); } catch (_) { }
+        wandTransitionTimer = null;
+    }
+    wandTransitionStartedAt = 0;
+}
+
+function clearWandBtRetryTimer() {
+    if (wandBtRetryTimer) {
+        try { clearTimeout(wandBtRetryTimer); } catch (_) { }
+        wandBtRetryTimer = null;
+    }
+}
+
+function clearWandToggleState({ releaseCastingLock = false } = {}) {
     while (wandSyncTimers.length > 0) {
         try { clearTimeout(wandSyncTimers.pop()); } catch (_) { }
     }
+    clearWandTransitionTimer();
+    clearWandBtRetryTimer();
     lastWandToggleAt = 0;
     wandRevertBlockedUntil = 0;
+    wandPendingStowVerifyUntil = 0;
+    wandStowConfirmedFalse = false;
+    wandBufferedBasicCast = null;
+    wandBtRetryAttempt = 0;
+    wandBtCombatOwned = false;
+    wandManaLocked = false;
+    wandFsmState = WAND_STATES.GUARDADA;
+    if (releaseCastingLock && wandCastingHeldByFsm) {
+        wandCastingHeldByFsm = false;
+        try {
+            if (typeof LocalPlayer?.setCastingEnabled === 'function') {
+                LocalPlayer.setCastingEnabled(true);
+            }
+        } catch (_) { }
+    }
+}
+
+function syncWandCastingLock() {
+    const allowCast = wandFsmState === WAND_STATES.NA_MAO && !wandManaLocked;
+    const shouldHold = !allowCast;
+    if (shouldHold === wandCastingHeldByFsm) return;
+    if (typeof LocalPlayer?.setCastingEnabled === 'function') {
+        try {
+            LocalPlayer.setCastingEnabled(allowCast);
+            wandCastingHeldByFsm = shouldHold;
+        } catch (_) { }
+    } else {
+        wandCastingHeldByFsm = shouldHold;
+    }
+}
+
+function getWandFsmSnapshot(reason = '') {
+    const canCast = wandFsmState === WAND_STATES.NA_MAO && !wandManaLocked;
+    return {
+        state: wandFsmState,
+        equipped: Boolean(lastKnownWandEquipped),
+        manaLocked: Boolean(wandManaLocked),
+        btCombatOwned: Boolean(wandBtCombatOwned),
+        canCast,
+        canToggle: canCast,
+        hasBufferedCast: Boolean(wandBufferedBasicCast && Date.now() <= wandBufferedBasicCast.expiresAt),
+        reason: String(reason || ''),
+    };
+}
+
+function emitWandFsmState(prevState, reason = '') {
+    try {
+        Events.emit('viccs:ui:wand:fsmState', JSON.stringify({
+            ...getWandFsmSnapshot(reason),
+            prevState,
+        }));
+    } catch (_) { }
+}
+
+function setWandFsmState(nextState, reason = '') {
+    const prevState = wandFsmState;
+    wandFsmState = nextState;
+    if (nextState !== WAND_STATES.SACANDO && nextState !== WAND_STATES.GUARDANDO) {
+        clearWandTransitionTimer();
+    }
+    syncWandCastingLock();
+    if (prevState !== nextState || reason === 'bt_revert' || reason === 'mana_blocked') {
+        emitWandFsmState(prevState, reason);
+    }
+}
+
+function triggerWandFizzle(reason = 'mana_depleted', message = '') {
+    const now = Date.now();
+    if ((now - wandLastFizzleAt) < WAND_FIZZLE_THROTTLE_MS) return;
+    wandLastFizzleAt = now;
+    try {
+        if (typeof Audio !== 'undefined' && typeof Audio.playSound === 'function') {
+            Audio.playSound('UI_Menu_Close');
+        }
+    } catch (_) { }
+    try {
+        const pos = typeof LocalPlayer?.getPosition === 'function' ? LocalPlayer.getPosition() : null;
+        if (pos && typeof Fx !== 'undefined' && typeof Fx.spawn === 'function') {
+            Fx.spawn(WAND_FIZZLE_VFX, {
+                x: Number(pos.x) || 0,
+                y: Number(pos.y) || 0,
+                z: (Number(pos.z) || 0) + 55,
+            });
+        }
+    } catch (_) { }
+    try {
+        Events.emit('viccs:ui:wand:fizzle', JSON.stringify({ reason, state: wandFsmState }));
+    } catch (_) { }
+    if (message) {
+        notifyClient(message, 'warning', 'Varinha');
+    }
+}
+
+function stopActiveTogglesForManaDepleted() {
+    activeToggleSpells.clear();
+    try {
+        Events.emit('viccs:ui:wand:stopToggles', JSON.stringify({ reason: 'mana_depleted' }));
+    } catch (_) { }
+    try {
+        Events.emitServer('viccs:ui:wand:stopToggles', JSON.stringify({ reason: 'mana_depleted' }));
+    } catch (_) { }
+}
+
+function isToggleAllowedByWandFsm() {
+    pollWandFsmLiveState();
+    if (wandManaLocked || wandFsmState === WAND_STATES.BLOQUEADA_MANA) {
+        return { ok: false, code: 'WAND_MANA_LOCKED', reason: 'Sem mana para manter este feitiço contínuo.' };
+    }
+    if (wandFsmState !== WAND_STATES.NA_MAO) {
+        return { ok: false, code: 'WAND_NOT_DRAWN', reason: 'Saque a varinha (F5) antes de usar feitiços contínuos.' };
+    }
+    return { ok: true, code: 'OK', reason: '' };
+}
+
+function flushBufferedBasicCast() {
+    if (!wandBufferedBasicCast) return false;
+    const now = Date.now();
+    if (now > wandBufferedBasicCast.expiresAt || wandManaLocked || wandFsmState !== WAND_STATES.NA_MAO) {
+        if (now > wandBufferedBasicCast.expiresAt || wandManaLocked) {
+            wandBufferedBasicCast = null;
+        }
+        return false;
+    }
+    const buffered = wandBufferedBasicCast;
+    wandBufferedBasicCast = null;
+    try {
+        Events.emit('viccs:ui:wand:bufferedCast', JSON.stringify({
+            source: buffered.source || 'mouse1',
+            waitedMs: Math.max(0, now - buffered.requestedAt),
+        }));
+    } catch (_) { }
+    try {
+        if (typeof Spells !== 'undefined' && typeof Spells._castBasic === 'function') {
+            Spells._castBasic();
+        }
+    } catch (_) { }
+    return true;
+}
+
+function scheduleWandSyncPushes() {
+    while (wandSyncTimers.length > 0) {
+        try { clearTimeout(wandSyncTimers.pop()); } catch (_) { }
+    }
+    pushHudUpdate();
+    wandSyncTimers.push(setTimeout(() => pushHudUpdate(), 140));
+    wandSyncTimers.push(setTimeout(() => pushHudUpdate(), 360));
+}
+
+function scheduleWandTransitionTimeout(expectedState) {
+    clearWandTransitionTimer();
+    wandTransitionStartedAt = Date.now();
+    wandTransitionTimer = setTimeout(() => {
+        wandTransitionTimer = null;
+        if (wandFsmState !== expectedState) return;
+        const live = readLocalWandEquippedSafe();
+        if (typeof live === 'boolean') {
+            lastKnownWandEquipped = live;
+        }
+        if (wandManaLocked) {
+            setWandFsmState(WAND_STATES.BLOQUEADA_MANA, 'transition_timeout_mana');
+            if (lastKnownWandEquipped) {
+                scheduleWandBtStowRetry('timeout_still_drawn');
+            }
+            pushHudUpdate();
+            return;
+        }
+        if (expectedState === WAND_STATES.SACANDO) {
+            if (lastKnownWandEquipped) {
+                setWandFsmState(WAND_STATES.NA_MAO, 'draw_confirmed_timeout');
+                flushBufferedBasicCast();
+            } else {
+                wandBufferedBasicCast = null;
+                setWandFsmState(WAND_STATES.GUARDADA, 'draw_timeout');
+            }
+        } else if (expectedState === WAND_STATES.GUARDANDO) {
+            if (!lastKnownWandEquipped) {
+                setWandFsmState(WAND_STATES.GUARDADA, 'stow_confirmed_timeout');
+            } else {
+                handleWandBtRevert('stow_timeout_still_drawn');
+            }
+        }
+        pushHudUpdate();
+    }, WAND_TRANSITION_TIMEOUT_MS);
+}
+
+function scheduleWandBtStowRetry(reason = 'bt_revert') {
+    if (!wandManaLocked) return;
+    clearWandBtRetryTimer();
+    const baseMs = Math.max(400, Number(hudConfig?.wandBtBackoffBaseMs) || WAND_BT_BACKOFF_BASE_MS);
+    const maxMs = Math.max(baseMs, Number(hudConfig?.wandBtMaxBackoffMs) || WAND_BT_MAX_BACKOFF_MS);
+    const exponent = Math.min(wandBtRetryAttempt, 4);
+    const delayMs = Math.min(maxMs, baseMs * (2 ** exponent));
+    wandBtRetryAttempt += 1;
+    wandRevertBlockedUntil = Date.now() + delayMs;
+    wandBtRetryTimer = setTimeout(() => {
+        wandBtRetryTimer = null;
+        if (!wandManaLocked) return;
+        const live = readLocalWandEquippedSafe();
+        if (live === false) {
+            lastKnownWandEquipped = false;
+            wandBtCombatOwned = false;
+            wandBtRetryAttempt = 0;
+            pushHudUpdate();
+            return;
+        }
+        requestWandStow({ emitServer: true, source: `mana_retry:${reason}`, bypassBackoff: true });
+    }, delayMs);
+}
+
+function handleWandBtRevert(source = 'bt_revert', explicitBackoffMs = 0) {
+    wandBtCombatOwned = true;
+    const now = Date.now();
+    const baseMs = Math.max(400, Number(hudConfig?.wandBtBackoffBaseMs) || WAND_BT_BACKOFF_BASE_MS);
+    const backoffMs = explicitBackoffMs > 0 ? explicitBackoffMs : Math.min(
+        Math.max(baseMs, Number(hudConfig?.wandBtMaxBackoffMs) || WAND_BT_MAX_BACKOFF_MS),
+        baseMs * (2 ** Math.min(wandBtRetryAttempt, 4)),
+    );
+    wandRevertBlockedUntil = Math.max(wandRevertBlockedUntil, now + backoffMs);
+    wandPendingStowVerifyUntil = 0;
+    wandStowConfirmedFalse = false;
+    lastKnownWandEquipped = true;
+    if (wandManaLocked) {
+        wandBufferedBasicCast = null;
+        setWandFsmState(WAND_STATES.BLOQUEADA_MANA, 'bt_revert');
+        scheduleWandBtStowRetry(source);
+    } else {
+        setWandFsmState(WAND_STATES.NA_MAO, 'bt_revert');
+    }
+}
+
+function requestWandDraw({ emitServer = true, source = 'f5' } = {}) {
+    if (wandManaLocked || wandFsmState === WAND_STATES.BLOQUEADA_MANA) {
+        wandBufferedBasicCast = null;
+        setWandFsmState(WAND_STATES.BLOQUEADA_MANA, 'mana_blocked');
+        triggerWandFizzle('mana_depleted', 'Sem mana para sacar ou conjurar com a varinha.');
+        pushHudUpdate();
+        return false;
+    }
+
+    lastWandToggleAt = Date.now();
+    setWandFsmState(WAND_STATES.SACANDO, source);
+    try {
+        if (typeof LocalPlayer?.wand?.equip === 'function') {
+            LocalPlayer.wand.equip();
+        }
+    } catch (_) { }
+
+    const liveAfter = readLocalWandEquippedSafe();
+    if (liveAfter === true) {
+        lastKnownWandEquipped = true;
+        wandPendingStowVerifyUntil = 0;
+        setWandFsmState(WAND_STATES.NA_MAO, `${source}_confirmed`);
+        flushBufferedBasicCast();
+    } else {
+        lastKnownWandEquipped = false;
+        scheduleWandTransitionTimeout(WAND_STATES.SACANDO);
+    }
+
+    if (emitServer) {
+        try {
+            Events.emitServer('viccs:ui:wand:toggle', JSON.stringify({ equipped: true, clientApplied: true }));
+        } catch (_) { }
+    }
+    scheduleWandSyncPushes();
+    return true;
+}
+
+function requestWandStow({ emitServer = true, source = 'f5', bypassBackoff = false } = {}) {
+    const now = Date.now();
+    if (!bypassBackoff && now < wandRevertBlockedUntil) {
+        // Respeita backoff após WAND_REVERTED para não disparar unequip() em loop em combate.
+        pushHudUpdate();
+        return false;
+    }
+
+    lastWandToggleAt = now;
+    wandPendingStowVerifyUntil = now + WAND_BT_REVERT_WINDOW_MS;
+    wandStowConfirmedFalse = false;
+    if (!wandManaLocked) {
+        setWandFsmState(WAND_STATES.GUARDANDO, source);
+    } else {
+        syncWandCastingLock();
+    }
+
+    try {
+        if (typeof LocalPlayer?.wand?.unequip === 'function') {
+            LocalPlayer.wand.unequip();
+        }
+    } catch (_) { }
+
+    const liveAfter = readLocalWandEquippedSafe();
+    if (liveAfter === false) {
+        lastKnownWandEquipped = false;
+        wandStowConfirmedFalse = true;
+        wandBtCombatOwned = false;
+        wandBtRetryAttempt = 0;
+        clearWandBtRetryTimer();
+        setWandFsmState(wandManaLocked ? WAND_STATES.BLOQUEADA_MANA : WAND_STATES.GUARDADA, `${source}_confirmed`);
+    } else {
+        lastKnownWandEquipped = true;
+        if (!wandManaLocked) {
+            scheduleWandTransitionTimeout(WAND_STATES.GUARDANDO);
+        }
+    }
+
+    if (emitServer) {
+        try {
+            Events.emitServer('viccs:ui:wand:toggle', JSON.stringify({ equipped: false, clientApplied: true }));
+        } catch (_) { }
+    }
+    scheduleWandSyncPushes();
+    return true;
 }
 
 function toggleLocalWandEquipped() {
@@ -399,41 +773,196 @@ function toggleLocalWandEquipped() {
     const now = Date.now();
     if (now - lastWandToggleAt < 280) return;
 
-    let currentlyEquipped = lastKnownWandEquipped;
-    try {
-        if (typeof LocalPlayer?.wand?.isEquipped === 'function') {
-            currentlyEquipped = Boolean(LocalPlayer.wand.isEquipped());
-            lastKnownWandEquipped = currentlyEquipped;
-        }
-    } catch (_) { }
+    const live = readLocalWandEquippedSafe();
+    if (typeof live === 'boolean') {
+        lastKnownWandEquipped = live;
+    }
 
+    const currentlyEquipped = wandFsmState === WAND_STATES.SACANDO
+        ? true
+        : (wandFsmState === WAND_STATES.GUARDANDO ? false : Boolean(lastKnownWandEquipped));
     const nextEquipped = !currentlyEquipped;
-    if (!nextEquipped && now < wandRevertBlockedUntil) {
-        // Respeita backoff após WAND_REVERTED para não disparar unequip() em loop em combate.
+
+    if (wandManaLocked || wandFsmState === WAND_STATES.BLOQUEADA_MANA) {
+        if (nextEquipped) {
+            wandBufferedBasicCast = null;
+            triggerWandFizzle('mana_depleted', 'Sem mana para sacar ou conjurar com a varinha.');
+            pushHudUpdate();
+            return;
+        }
+        requestWandStow({ emitServer: true, source: 'f5_mana_stow' });
+        return;
+    }
+
+    if (nextEquipped) {
+        requestWandDraw({ emitServer: true, source: 'f5' });
+    } else {
+        wandBufferedBasicCast = null;
+        requestWandStow({ emitServer: true, source: 'f5' });
+    }
+}
+
+function handleBasicAttackMouseClick() {
+    if (!hudConfig.enabled || !hudMeta.hasCharacter) return;
+    const now = Date.now();
+
+    const live = readLocalWandEquippedSafe();
+    if (typeof live === 'boolean') {
+        lastKnownWandEquipped = live;
+    }
+
+    if (wandManaLocked || wandFsmState === WAND_STATES.BLOQUEADA_MANA) {
+        wandBufferedBasicCast = null;
+        triggerWandFizzle('mana_depleted');
+        return;
+    }
+
+    if (wandFsmState === WAND_STATES.NA_MAO) {
+        if (live === false) {
+            // Host desincronizado (guardada externamente): protege invariante, saca e buffera.
+            wandBufferedBasicCast = { requestedAt: now, expiresAt: now + WAND_BUFFER_TTL_MS, source: 'mouse1' };
+            requestWandDraw({ emitServer: true, source: 'mouse1_sync_draw' });
+        }
+        return;
+    }
+
+    if (wandFsmState === WAND_STATES.GUARDADA || wandFsmState === WAND_STATES.GUARDANDO) {
+        wandBufferedBasicCast = { requestedAt: now, expiresAt: now + WAND_BUFFER_TTL_MS, source: 'mouse1' };
+        if (wandFsmState === WAND_STATES.GUARDADA) {
+            requestWandDraw({ emitServer: true, source: 'mouse1_buffer' });
+        }
+        return;
+    }
+
+    if (wandFsmState === WAND_STATES.SACANDO) {
+        wandBufferedBasicCast = { requestedAt: now, expiresAt: now + WAND_BUFFER_TTL_MS, source: 'mouse1' };
+    }
+}
+
+function absorbExternalWandEquip(source = 'ollivanders') {
+    const live = readLocalWandEquippedSafe();
+    if (typeof live === 'boolean') {
+        lastKnownWandEquipped = live;
+    } else {
+        lastKnownWandEquipped = true;
+    }
+    if (wandManaLocked || wandFsmState === WAND_STATES.BLOQUEADA_MANA) {
+        wandBufferedBasicCast = null;
+        wandBtCombatOwned = false;
+        setWandFsmState(WAND_STATES.BLOQUEADA_MANA, `external_equip_blocked:${source}`);
+        if (lastKnownWandEquipped) {
+            requestWandStow({ emitServer: false, source: `mana_stow:${source}`, bypassBackoff: true });
+        }
         pushHudUpdate();
         return;
     }
-    lastWandToggleAt = now;
-    lastKnownWandEquipped = nextEquipped;
-
-    try {
-        if (nextEquipped && typeof LocalPlayer?.wand?.equip === 'function') {
-            LocalPlayer.wand.equip();
-        } else if (!nextEquipped && typeof LocalPlayer?.wand?.unequip === 'function') {
-            LocalPlayer.wand.unequip();
-        }
-    } catch (_) { }
-
-    try {
-        Events.emitServer('viccs:ui:wand:toggle', JSON.stringify({ equipped: nextEquipped, clientApplied: true }));
-    } catch (_) { }
-
-    while (wandSyncTimers.length > 0) {
-        clearTimeout(wandSyncTimers.pop());
+    wandPendingStowVerifyUntil = 0;
+    if (live === false) {
+        setWandFsmState(WAND_STATES.SACANDO, `external_equip:${source}`);
+        scheduleWandTransitionTimeout(WAND_STATES.SACANDO);
+    } else {
+        setWandFsmState(WAND_STATES.NA_MAO, `external_equip:${source}`);
+        flushBufferedBasicCast();
     }
     pushHudUpdate();
-    wandSyncTimers.push(setTimeout(() => pushHudUpdate(), 140));
-    wandSyncTimers.push(setTimeout(() => pushHudUpdate(), 360));
+}
+
+function enterWandManaLock(reason = 'mana_depleted') {
+    const wasLocked = wandManaLocked;
+    wandManaLocked = true;
+    wandBufferedBasicCast = null;
+    stopActiveTogglesForManaDepleted();
+    setWandFsmState(WAND_STATES.BLOQUEADA_MANA, 'mana_blocked');
+    if (!wasLocked) {
+        triggerWandFizzle(reason, 'Mana esgotada! Feitiços encerrados e varinha guardada.');
+    }
+    const live = readLocalWandEquippedSafe();
+    const isOut = live !== null ? live : Boolean(lastKnownWandEquipped);
+    lastKnownWandEquipped = isOut;
+    if (isOut) {
+        requestWandStow({ emitServer: true, source: 'mana_depleted_auto_stow' });
+    } else {
+        clearWandBtRetryTimer();
+        wandBtCombatOwned = false;
+        wandBtRetryAttempt = 0;
+    }
+}
+
+function exitWandManaLock(reason = 'mana_recovered') {
+    if (!wandManaLocked) return;
+    wandManaLocked = false;
+    clearWandBtRetryTimer();
+    wandBtRetryAttempt = 0;
+    wandRevertBlockedUntil = 0;
+    const live = readLocalWandEquippedSafe();
+    const isOut = live !== null ? live : Boolean(lastKnownWandEquipped);
+    lastKnownWandEquipped = isOut;
+    // Ao recuperar acima da histerese, nunca re-saca sozinha:
+    // vai para GUARDADA (ou NA_MAO se a BT já estiver segurando ela sacada).
+    setWandFsmState(isOut ? WAND_STATES.NA_MAO : WAND_STATES.GUARDADA, reason);
+}
+
+function evaluateWandManaState(needsData) {
+    if (!needsData || typeof needsData !== 'object') return;
+    const manaMax = Math.max(1, Number(needsData.manaMax) || 100);
+    const manaRaw = needsData.manaExact !== undefined ? Number(needsData.manaExact) : Number(needsData.mana);
+    if (!Number.isFinite(manaRaw)) return;
+    const manaPct = (Math.max(0, manaRaw) / manaMax) * 100;
+    const unlockPct = getWandManaUnlockPct();
+
+    if (!wandManaLocked && manaRaw <= 0.01) {
+        enterWandManaLock('mana_depleted');
+    } else if (wandManaLocked && manaPct >= unlockPct) {
+        exitWandManaLock('mana_recovered');
+    }
+}
+
+function pollWandFsmLiveState() {
+    const now = Date.now();
+    if (wandBufferedBasicCast && now > wandBufferedBasicCast.expiresAt) {
+        wandBufferedBasicCast = null;
+    }
+
+    const live = readLocalWandEquippedSafe();
+    if (typeof live === 'boolean') {
+        if (live === false && wandPendingStowVerifyUntil > now) {
+            wandStowConfirmedFalse = true;
+        }
+        // Detecta re-saque da Behaviour Tree logo após um unequip confirmado (janela ~60 ticks)
+        if (wandStowConfirmedFalse && wandPendingStowVerifyUntil > now && live === true && (wandFsmState === WAND_STATES.GUARDADA || wandFsmState === WAND_STATES.BLOQUEADA_MANA)) {
+            handleWandBtRevert('bt_window_redraw');
+            return true;
+        }
+        if (wandPendingStowVerifyUntil > 0 && now >= wandPendingStowVerifyUntil) {
+            wandPendingStowVerifyUntil = 0;
+            wandStowConfirmedFalse = false;
+        }
+        lastKnownWandEquipped = live;
+    }
+
+    if (wandFsmState === WAND_STATES.SACANDO && live === true) {
+        setWandFsmState(WAND_STATES.NA_MAO, 'draw_settled');
+        flushBufferedBasicCast();
+    } else if (wandFsmState === WAND_STATES.GUARDANDO && live === false) {
+        wandBtCombatOwned = false;
+        wandBtRetryAttempt = 0;
+        clearWandBtRetryTimer();
+        setWandFsmState(WAND_STATES.GUARDADA, 'stow_settled');
+        if (wandBufferedBasicCast && now <= wandBufferedBasicCast.expiresAt && !wandManaLocked) {
+            requestWandDraw({ emitServer: true, source: 'mouse1_after_stow' });
+        }
+    } else if (wandFsmState === WAND_STATES.BLOQUEADA_MANA && live === false) {
+        wandBtCombatOwned = false;
+        wandBtRetryAttempt = 0;
+        clearWandBtRetryTimer();
+    } else if (wandFsmState === WAND_STATES.GUARDADA && live === true) {
+        setWandFsmState(WAND_STATES.NA_MAO, 'external_draw');
+    } else if (wandFsmState === WAND_STATES.NA_MAO && live === false) {
+        setWandFsmState(WAND_STATES.GUARDADA, 'external_stow');
+    }
+
+    syncWandCastingLock();
+    return Boolean(lastKnownWandEquipped);
 }
 let lastHudPolicyEnforceAt = 0;
 const hudPolicyTimers = [];
@@ -483,6 +1012,13 @@ let avatarSurround = '#0A0808';
 let avatarPollTimer = null;
 let avatarSessionSeq = 0;
 let avatarLastSlabWarnKey = '';
+let avatarLastDestroyAt = 0;
+let avatarLastDiagLogAt = 0;
+let avatarLastDiagSig = '';
+let avatarPendingClaimTimer = null;
+const AVATAR_DESTROY_COOLDOWN_MS = 280;
+const AVATAR_DIAG_THROTTLE_MS = 1500;
+const AVATAR_DEFAULT_BACKDROP_MATCH = false; // variável única testável (mantém world.depth: 120)
 const ALLOWED_AVATAR_FRAMINGS = Object.freeze(['full', 'body', 'head']);
 const bookHiddenHudGroups = new Set();
 const menuNametagSuppressors = new Set();
@@ -787,13 +1323,13 @@ function normalizeAvatarBackdrop(rawBackdrop, surroundColor) {
     if (rawBackdrop === 'none') return 'none';
     if (typeof rawBackdrop === 'string') {
         return {
-            match: true,
+            match: AVATAR_DEFAULT_BACKDROP_MATCH,
             color: safeAvatarHexColor(rawBackdrop, surroundColor),
         };
     }
     const obj = rawBackdrop && typeof rawBackdrop === 'object' ? rawBackdrop : {};
     const normalized = {
-        match: obj.match !== false,
+        match: typeof obj.match === 'boolean' ? obj.match : AVATAR_DEFAULT_BACKDROP_MATCH,
         color: safeAvatarHexColor(obj.color || surroundColor, '#0A0808'),
     };
     if (obj.gradient !== undefined && obj.gradient !== null) {
@@ -805,27 +1341,57 @@ function normalizeAvatarBackdrop(rawBackdrop, surroundColor) {
 function emitAvatarStatePayload(targetOwner, targetViewId, payload) {
     if (targetViewId >= 0) {
         try { Web.emit(targetViewId, 'viccs:avatar:state', payload); } catch (_) { }
+        return;
     }
     if (targetOwner) {
         try { Events.emit(`viccs:ui:avatar:state:${targetOwner}`, payload); } catch (_) { }
     }
 }
 
+function logAvatarDiagThrottled(owner, st, force = false) {
+    if (!st || typeof st !== 'object') return;
+    const now = Date.now();
+    const matchStatus = String(st.match?.status || 'off');
+    const sig = `${owner}|${st.ok}|${st.ready}|${st.visible}|${st.backdrop}|${st.slab}|${matchStatus}|${st.debug ? Boolean(st.debug.slab) : 'n'}`;
+    if (!force && sig === avatarLastDiagSig && (now - avatarLastDiagLogAt) < AVATAR_DIAG_THROTTLE_MS) return;
+    if (!force && (now - avatarLastDiagLogAt) < AVATAR_DIAG_THROTTLE_MS) return;
+    avatarLastDiagSig = sig;
+    avatarLastDiagLogAt = now;
+    try {
+        console.info(`[viccs-ui] avatar:diag (${owner}) ${JSON.stringify({
+            ok: st.ok,
+            ready: st.ready,
+            visible: st.visible,
+            backdrop: st.backdrop ?? null,
+            slab: st.slab ?? null,
+            match: matchStatus,
+            matchErr: st.match?.error ?? null,
+            rect: st.rect ?? null,
+            dbgSlab: st.debug ? Boolean(st.debug.slab) : null,
+        })}`);
+    } catch (_) { }
+}
+
 function warnAvatarSlabIssue(owner, st) {
-    if (!st || st.slab !== false) return;
+    if (!st || (st.backdrop !== false && st.slab !== false)) return;
     const matchStatus = String(st.match?.status || 'off');
     const note = String(st.status || '');
     const key = `${owner}:${matchStatus}:${note}`;
     if (key === avatarLastSlabWarnKey) return;
     avatarLastSlabWarnKey = key;
-    console.warn(`[viccs-ui] AvatarPreview slab inativo (${owner}): match=${matchStatus} status=${note || 'aguardando fundo'}`);
+    console.warn(`[viccs-ui] AvatarPreview slab inativo (${owner}): backdrop=${st.backdrop} slab=${st.slab} match=${matchStatus} status=${note || 'aguardando fundo'}`);
 }
 
 function releaseAvatarPreview(ownerFilter = null) {
     if (ownerFilter && avatarOwner && avatarOwner !== ownerFilter) return;
+    if (avatarPendingClaimTimer) {
+        try { clearTimeout(avatarPendingClaimTimer); } catch (_) { }
+        avatarPendingClaimTimer = null;
+    }
     stopAvatarPoll();
     avatarSessionSeq += 1;
     avatarLastSlabWarnKey = '';
+    avatarLastDiagSig = '';
     const prevOwner = avatarOwner;
     const prevView = avatarViewId;
     const prevId = avatarPreviewId;
@@ -833,6 +1399,7 @@ function releaseAvatarPreview(ownerFilter = null) {
     avatarOwner = null;
     avatarViewId = -1;
     if (prevId > 0) {
+        avatarLastDestroyAt = Date.now();
         try {
             if (typeof AvatarPreview !== 'undefined' && typeof AvatarPreview.destroy === 'function') {
                 AvatarPreview.destroy(prevId);
@@ -866,9 +1433,11 @@ function startAvatarPoll() {
                 avatarOwner = null;
                 avatarViewId = -1;
                 avatarLastSlabWarnKey = '';
+                avatarLastDiagSig = '';
                 emitAvatarStatePayload(deadOwner, deadView, { owner: deadOwner, ...st, ok: false, ready: false, visible: false, status: deadStatus });
                 return;
             }
+            logAvatarDiagThrottled(avatarOwner, st);
             warnAvatarSlabIssue(avatarOwner, st);
             emitAvatarStatePayload(avatarOwner, avatarViewId, { owner: avatarOwner, ...st });
         } catch (_) { }
@@ -900,6 +1469,11 @@ function claimAvatarPreview(owner, viewId, opts = {}) {
         avatarYaw = nextYaw;
         avatarSurround = nextSurround;
         try {
+            if (typeof LocalPlayer !== 'undefined' && typeof LocalPlayer.emotePreview === 'function') {
+                LocalPlayer.emotePreview({ show: false });
+            }
+        } catch (_) { }
+        try {
             const updated = AvatarPreview.update(avatarPreviewId, {
                 camera: { framing: avatarFraming, yaw: avatarYaw },
                 backdrop: normalizeAvatarBackdrop(opts.backdrop, avatarSurround),
@@ -907,6 +1481,7 @@ function claimAvatarPreview(owner, viewId, opts = {}) {
             if (typeof AvatarPreview.state === 'function') {
                 const st = AvatarPreview.state(avatarPreviewId) || {};
                 if (st.ok !== false && updated !== false) {
+                    logAvatarDiagThrottled(avatarOwner, st);
                     warnAvatarSlabIssue(avatarOwner, st);
                     emitAvatarStatePayload(avatarOwner, avatarViewId, { owner: avatarOwner, ...st });
                     return avatarPreviewId;
@@ -917,6 +1492,7 @@ function claimAvatarPreview(owner, viewId, opts = {}) {
         } catch (_) { }
     }
 
+    const hadLivePreview = avatarPreviewId > 0;
     releaseAvatarPreview();
     avatarOwner = nextOwner;
     avatarViewId = nextViewId;
@@ -924,6 +1500,19 @@ function claimAvatarPreview(owner, viewId, opts = {}) {
     avatarYaw = nextYaw;
     avatarSurround = nextSurround;
     avatarLastSlabWarnKey = '';
+    avatarLastDiagSig = '';
+
+    const elapsedSinceDestroy = avatarLastDestroyAt > 0 ? (Date.now() - avatarLastDestroyAt) : Infinity;
+    if ((hadLivePreview || elapsedSinceDestroy < AVATAR_DESTROY_COOLDOWN_MS) && !opts.__afterCooldown) {
+        const waitMs = Math.max(16, AVATAR_DESTROY_COOLDOWN_MS - Math.max(0, elapsedSinceDestroy));
+        const scheduledSeq = avatarSessionSeq;
+        avatarPendingClaimTimer = setTimeout(() => {
+            avatarPendingClaimTimer = null;
+            if (scheduledSeq !== avatarSessionSeq) return;
+            claimAvatarPreview(nextOwner, nextViewId, { ...opts, __afterCooldown: true });
+        }, waitMs);
+        return 0;
+    }
 
     try {
         if (typeof LocalPlayer !== 'undefined' && typeof LocalPlayer.emotePreview === 'function') {
@@ -972,6 +1561,7 @@ function claimAvatarPreview(owner, viewId, opts = {}) {
                     return 0;
                 }
                 warnAvatarSlabIssue(avatarOwner, st);
+                logAvatarDiagThrottled(avatarOwner, st, true);
                 emitAvatarStatePayload(avatarOwner, avatarViewId, { owner: avatarOwner, ...st });
             }
             startAvatarPoll();
@@ -1853,6 +2443,9 @@ function hideHudViewNow(immediate = false) {
 function pushHudUpdate() {
     syncNativeMenuEscapeGate();
     syncMenuNametags(false);
+    if (hudConfig.enabled && hudMeta.hasCharacter) {
+        pollWandFsmLiveState();
+    }
     if (hudView < 0 || !hudReady) return;
     const allow = shouldShowHud();
     if (!allow) {
@@ -1884,12 +2477,7 @@ function pushHudUpdate() {
             health = LocalPlayer.gameplayStat('Health');
             maxHealth = LocalPlayer.gameplayStat('Health', 'max');
         }
-        if (typeof LocalPlayer?.wand?.isEquipped === 'function') {
-            wandEquipped = Boolean(LocalPlayer.wand.isEquipped());
-            lastKnownWandEquipped = wandEquipped;
-        } else {
-            wandEquipped = Boolean(lastKnownWandEquipped);
-        }
+        wandEquipped = pollWandFsmLiveState();
         location = typeof LocalPlayer?.location === 'function' ? LocalPlayer.location() : null;
         if (typeof Minimap?.state === 'function') {
             minimapState = Minimap.state();
@@ -1954,6 +2542,10 @@ function pushHudUpdate() {
         health,
         maxHealth,
         wandEquipped,
+        wandState: wandFsmState,
+        wandManaLocked,
+        wandBtCombatOwned,
+        wandCanCast: wandFsmState === WAND_STATES.NA_MAO && !wandManaLocked,
         wandToggleKey: String(hudConfig.wandToggleKey || 'f5').toUpperCase(),
         playerPos,
         playerAreaId: resolveEffectiveAreaId(minimapState, location, playerPos),
@@ -2181,7 +2773,11 @@ function startHudPoll() {
     if (hudPollTimer) clearInterval(hudPollTimer);
     const interval = Math.max(120, Number(hudConfig.pollIntervalMs) || 180);
     hudPollTimer = setInterval(() => {
-        if (hudView >= 0 && hudReady) pushHudUpdate();
+        if (hudView >= 0 && hudReady) {
+            pushHudUpdate();
+        } else if (hudConfig.enabled && hudMeta.hasCharacter) {
+            pollWandFsmLiveState();
+        }
     }, interval);
 }
 
@@ -4451,6 +5047,29 @@ function registerShortcuts() {
         });
         if (typeof wandToggleDispose === 'function') shortcutDisposers.push(wandToggleDispose);
     }
+
+    if (hudConfig.enabled && !nativeSettingsBypass) {
+        const basicAttackBufferDispose = Hmp.input.shortcuts.register({
+            resource: 'viccs-ui',
+            id: 'wand-basic-attack-buffer',
+            key: 'mouse1',
+            state: 'down',
+            priority: 43,
+            when: () => hudConfig.enabled
+                && hudMeta.hasCharacter
+                && !eyeOpen
+                && !bookOpen
+                && !parchmentFocused
+                && !worldMapOpen
+                && !hudEditorOpen
+                && !nativeSettingsBypass
+                && !logoutRitualActive
+                && !isNativeMapOpen()
+                && !Hmp.input.controls.held(),
+            handler: () => handleBasicAttackMouseClick(),
+        });
+        if (typeof basicAttackBufferDispose === 'function') shortcutDisposers.push(basicAttackBufferDispose);
+    }
 }
 
 // ── Server Event Bindings ───────────────────────────────────────
@@ -4565,7 +5184,19 @@ Events.on('localSpellCast', (raw) => {
     const d = parseJsonSafe(raw, {});
     const spellKey = String(d?.spell || d?.id || '').trim().toLowerCase();
     if (d?.toggle === true || spellKey.includes('lumos') || spellKey.includes('disillusion')) {
-        activeToggleSpells.add(spellKey || 'toggle');
+        const check = isToggleAllowedByWandFsm();
+        if (!check.ok) {
+            const now = Date.now();
+            if ((now - wandLastToggleDenyAt) >= WAND_FIZZLE_THROTTLE_MS) {
+                wandLastToggleDenyAt = now;
+                triggerWandFizzle(check.code, check.reason);
+            }
+            try {
+                Events.emit('viccs:ui:wand:toggleDenied', JSON.stringify({ spell: spellKey, ...check }));
+            } catch (_) { }
+        } else {
+            activeToggleSpells.add(spellKey || 'toggle');
+        }
     }
     const ms = Math.max(0, Number(hudConfig.minimapSpellSuppressMs) || 2800);
     if (ms > 0) suppressMinimapCaptureUntil = Date.now() + ms;
@@ -4684,12 +5315,64 @@ Events.on('viccs:ui:hud:config', (raw) => {
 Events.on('viccs:ui:wand:toggle:result', (raw) => {
     const data = parseJsonSafe(raw, null);
     if (!data || typeof data !== 'object') return;
+    const retryMs = Number(data.retryAfterMs) || 0;
+    if (data.code === 'WAND_REVERTED') {
+        handleWandBtRevert('server_result', retryMs);
+        pushHudUpdate();
+        return;
+    }
+    if (data.code === 'WAND_MANA_LOCKED') {
+        enterWandManaLock('server_mana_locked');
+        pushHudUpdate();
+        return;
+    }
     if (typeof data.equipped === 'boolean') {
         lastKnownWandEquipped = data.equipped;
+        if (data.equipped && !wandManaLocked) {
+            wandPendingStowVerifyUntil = 0;
+            setWandFsmState(WAND_STATES.NA_MAO, 'server_result_equipped');
+            flushBufferedBasicCast();
+        } else if (!data.equipped) {
+            wandBtCombatOwned = false;
+            wandBtRetryAttempt = 0;
+            clearWandBtRetryTimer();
+            setWandFsmState(wandManaLocked ? WAND_STATES.BLOQUEADA_MANA : WAND_STATES.GUARDADA, 'server_result_stowed');
+        }
     }
-    const retryMs = Number(data.retryAfterMs) || 0;
     wandRevertBlockedUntil = retryMs > 0 ? (Date.now() + retryMs) : 0;
     pushHudUpdate();
+});
+
+Events.on('viccs:ui:wand:manaState', (raw) => {
+    const data = parseJsonSafe(raw, null);
+    if (!data || typeof data !== 'object') return;
+    if (data.locked === true) {
+        enterWandManaLock(data.reason || 'server_mana_depleted');
+    } else if (data.locked === false) {
+        exitWandManaLock(data.reason || 'server_mana_recovered');
+    }
+    pushHudUpdate();
+});
+
+Events.on('viccs:needs:manaState', (raw) => {
+    const data = parseJsonSafe(raw, null);
+    if (!data || typeof data !== 'object') return;
+    if (data.locked === true) {
+        enterWandManaLock(data.reason || 'needs_mana_depleted');
+    } else if (data.locked === false) {
+        exitWandManaLock(data.reason || 'needs_mana_recovered');
+    }
+    pushHudUpdate();
+});
+
+Events.on('viccs:ui:wand:externalEquip', (raw) => {
+    const data = parseJsonSafe(raw, null);
+    absorbExternalWandEquip(data?.source || 'server_external');
+});
+
+Events.on('viccs:quests:wandEquipped', (raw) => {
+    const data = parseJsonSafe(raw, null);
+    absorbExternalWandEquip(data?.source || 'ollivanders');
 });
 
 Events.on('viccs:ui:hud:meta', (raw) => {
@@ -4709,6 +5392,7 @@ Events.on('viccs:ui:hud:needs', (raw) => {
     const data = parseJsonSafe(raw, null);
     if (data) {
         hudNeeds = data;
+        evaluateWandManaState(data);
         pushHudUpdate();
     }
 });
@@ -4716,6 +5400,7 @@ Events.on('viccs:needs:state', (raw) => {
     const data = parseJsonSafe(raw, null);
     if (data) {
         hudNeeds = data;
+        evaluateWandManaState(data);
         pushHudUpdate();
     }
 });
@@ -5141,6 +5826,10 @@ Events.on('hmp-characters:close', () => {
 Events.on('resourceStop', (name) => {
     if (!name || name === 'viccs-ui') {
         clearBookPendingTimer();
+        if (avatarPendingClaimTimer) {
+            try { clearTimeout(avatarPendingClaimTimer); } catch (_) { }
+            avatarPendingClaimTimer = null;
+        }
         stopAvatarPoll();
         releaseAvatarPreview();
         stopNativeMenuWatcher();
@@ -5175,7 +5864,7 @@ Events.on('resourceStop', (name) => {
         }
         clearNativeSettingsWatcher();
         clearHudPolicyTimers();
-        clearWandToggleState();
+        clearWandToggleState({ releaseCastingLock: true });
         setNativePauseSuppressed(false);
         if (fadeFallbackTimer) {
             clearTimeout(fadeFallbackTimer);

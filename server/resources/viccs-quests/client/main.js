@@ -272,6 +272,7 @@ function ensureWebViews() {
                     }
                     if (typeof LocalPlayer?.wand?.equip === 'function') {
                         LocalPlayer.wand.equip();
+                        try { Events.emit('viccs:quests:wandEquipped', JSON.stringify({ source: 'ollivanders_preview' })); } catch (_) { }
                     }
                 } catch (_) { }
                 Events.emitServer('viccs:quests:wandMinigame:previewStyle', JSON.stringify({ styleId }));
@@ -785,6 +786,7 @@ function drawPlayerWandForCutscene() {
     try {
         if (typeof LocalPlayer?.wand?.equip === 'function') {
             LocalPlayer.wand.equip();
+            try { Events.emit('viccs:quests:wandEquipped', JSON.stringify({ source: 'ollivanders_cutscene' })); } catch (_) { }
         }
     } catch (_) { }
     try {

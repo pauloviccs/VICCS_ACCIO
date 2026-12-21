@@ -142,6 +142,8 @@ function loadClientMainSandbox({
     const pageCalls = [];
     const shortcuts = [];
     const intervals = [];
+    const timeouts = [];
+    let nextTimeoutId = 1;
     const createCalls = [];
     const updateCalls = [];
     const destroyCalls = [];
@@ -183,8 +185,15 @@ function loadClientMainSandbox({
         Boolean,
         Array,
         Object,
-        setTimeout: (fn) => { return 1; },
-        clearTimeout: () => {},
+        setTimeout: (fn, ms = 0) => {
+            const id = nextTimeoutId++;
+            timeouts.push({ id, fn, runAt: fakeNow + Math.max(0, Number(ms) || 0), cleared: false });
+            return id;
+        },
+        clearTimeout: (id) => {
+            const entry = timeouts.find((t) => t.id === id);
+            if (entry) entry.cleared = true;
+        },
         setInterval: (fn, ms) => {
             const id = nextIntervalId++;
             intervals.push({ id, fn, ms, cleared: false });
@@ -281,7 +290,18 @@ function loadClientMainSandbox({
         createCalls,
         updateCalls,
         destroyCalls,
-        advanceTime: (ms) => { fakeNow += ms; },
+        advanceTime: (ms) => {
+            const target = fakeNow + ms;
+            while (true) {
+                const pending = timeouts.filter((t) => !t.cleared && t.runAt <= target).sort((a, b) => a.runAt - b.runAt);
+                if (!pending.length) break;
+                const next = pending[0];
+                next.cleared = true;
+                fakeNow = next.runAt;
+                next.fn();
+            }
+            fakeNow = target;
+        },
         tickIntervals: () => {
             for (const entry of intervals.filter((i) => !i.cleared)) entry.fn();
         },
@@ -445,10 +465,12 @@ test('client/main.js evita duplicação ao reclamar mesmo dono/view e protege pr
     env.fireEvent('viccs:ui:avatar:claim', JSON.stringify({ owner: 'external', viewId: -1 }));
     assert.equal(env.destroyCalls.length, 0, 'claim inválido não pode derrubar preview ativa');
 
-    // 4) Troca legítima de dono (book -> inventory) destrói exatamente 1x antes de criar 1 novo
+    // 4) Troca legítima de dono (book -> inventory) destrói exatamente 1x e respeita cooldown destroy->create (280ms) antes de criar o novo
     env.fireEvent('viccs:ui:avatar:claim', JSON.stringify({ owner: 'inventory', viewId: 12, framing: 'full', yaw: -15 }));
     assert.deepEqual(env.destroyCalls, [1]);
-    assert.equal(env.createCalls.length, 2);
+    assert.equal(env.createCalls.length, 1, 'não deve chamar AvatarPreview.create no mesmo tick após destroy');
+    env.advanceTime(300);
+    assert.equal(env.createCalls.length, 2, 'deve criar novo AvatarPreview após cooldown destroy->create');
 
     // 5) Bounds atrasado de book é ignorado depois que inventory assumiu
     const updatesBefore = env.updateCalls.length;

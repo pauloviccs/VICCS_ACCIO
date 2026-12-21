@@ -59,6 +59,7 @@ const lastDrainSaveAt = new Map();
 const lastStarvationAlertAt = new Map();
 const lastShieldNotifyAt = new Map();
 const lastObservedHpByChar = new Map();
+const manaLockByChar = new Set();
 let ready = false;
 let decayTimer = null;
 let manaTimer = null;
@@ -116,8 +117,103 @@ function resolveOnlinePlayer(playerOrId) {
     return null;
 }
 
+function resolveManaUnlockThreshold(manaMax) {
+    const max = Math.max(1, Number(manaMax) || 100);
+    const pct = Math.max(1, Math.min(100, Number(config.vitals?.manaUnlockPercent ?? 10)));
+    return { pct, threshold: Math.round(((max * pct) / 100) * 100) / 100 };
+}
+
+function evaluateManaLockTransition(player, state) {
+    if (!state || !state.characterId) return;
+    const charId = Number(state.characterId);
+    const manaMax = Math.max(1, Number(state.manaMax) || 100);
+    const manaExact = Math.max(0, Number(state.mana) || 0);
+    const { pct: unlockPercent, threshold: unlockThreshold } = resolveManaUnlockThreshold(manaMax);
+    const wasLocked = manaLockByChar.has(charId);
+
+    if (config.featureToggles?.manaEnabled === false) {
+        if (wasLocked) {
+            manaLockByChar.delete(charId);
+            try {
+                Events.emit('viccs:needs:manaRecovered', {
+                    playerId: player?.id ?? null,
+                    characterId: charId,
+                    mana: manaExact,
+                    manaMax,
+                    unlockPercent,
+                    unlockThreshold,
+                    reason: 'mana_disabled',
+                });
+            } catch (_) { }
+            try {
+                player?.emit?.('viccs:needs:manaState', JSON.stringify({
+                    locked: false,
+                    mana: manaExact,
+                    manaMax,
+                    unlockPercent,
+                    unlockThreshold,
+                    reason: 'mana_disabled',
+                }));
+            } catch (_) { }
+        }
+        return;
+    }
+
+    if (!wasLocked && manaExact <= 0.01) {
+        manaLockByChar.add(charId);
+        try {
+            Events.emit('viccs:needs:manaDepleted', {
+                playerId: player?.id ?? null,
+                characterId: charId,
+                mana: 0,
+                manaMax,
+                unlockPercent,
+                unlockThreshold,
+                reason: 'mana_depleted',
+            });
+        } catch (_) { }
+        try {
+            player?.emit?.('viccs:needs:manaState', JSON.stringify({
+                locked: true,
+                mana: 0,
+                manaMax,
+                unlockPercent,
+                unlockThreshold,
+                reason: 'mana_depleted',
+            }));
+        } catch (_) { }
+        return;
+    }
+
+    if (wasLocked && manaExact >= unlockThreshold) {
+        manaLockByChar.delete(charId);
+        try {
+            Events.emit('viccs:needs:manaRecovered', {
+                playerId: player?.id ?? null,
+                characterId: charId,
+                mana: manaExact,
+                manaMax,
+                unlockPercent,
+                unlockThreshold,
+                reason: 'mana_recovered',
+            });
+        } catch (_) { }
+        try {
+            player?.emit?.('viccs:needs:manaState', JSON.stringify({
+                locked: false,
+                mana: manaExact,
+                manaMax,
+                unlockPercent,
+                unlockThreshold,
+                reason: 'mana_recovered',
+            }));
+        } catch (_) { }
+    }
+}
+
 function syncNeedsToPlayer(player, state) {
     if (!player || player.connected === false || !state) return;
+    evaluateManaLockTransition(player, state);
     const pvp = getPvpApi();
     const vitals = readPlayerHealthSnapshot(player) || (pvp?.vitals ? pvp.vitals(player.id) : null);
     const payload = buildNeedsHudPayload(state, vitals, config.vitals || {});
@@ -471,6 +567,7 @@ const needsApi = Object.freeze({
         if (!Number.isSafeInteger(numericId) || numericId <= 0) return false;
         activeByCharacter.delete(numericId);
         playerByCharacter.delete(numericId);
+        manaLockByChar.delete(numericId);
         await database.deleteNeeds(numericId);
         return true;
     },
@@ -542,6 +639,7 @@ Events.on('hmp:character:unloading', (payload) => {
     activeByCharacter.delete(charId);
     playerByCharacter.delete(charId);
     manaRegenPausedChars.delete(charId);
+    manaLockByChar.delete(charId);
     lastDrainSaveAt.delete(charId);
     lastObservedHpByChar.delete(charId);
     lastStarvationAlertAt.delete(charId);
@@ -557,6 +655,7 @@ Events.on('playerDisconnect', (player) => {
             activeByCharacter.delete(charId);
             playerByCharacter.delete(charId);
             manaRegenPausedChars.delete(charId);
+            manaLockByChar.delete(charId);
             lastDrainSaveAt.delete(charId);
             lastObservedHpByChar.delete(charId);
             lastStarvationAlertAt.delete(charId);
@@ -599,6 +698,7 @@ Events.on('resourceStop', (name) => {
     manaTimer = null;
     starvationTimer = null;
     hpMonitorTimer = null;
+    manaLockByChar.clear();
     for (const state of activeByCharacter.values()) {
         void database.saveNeeds(state).catch(() => { });
     }

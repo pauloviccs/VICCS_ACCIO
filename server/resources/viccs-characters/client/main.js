@@ -9,8 +9,10 @@ const Hmp = Imports.get('hmp-lib');
 
 const VIEW_URL = 'fw://resources/viccs-characters/ui/index.html';
 const LINK_URL = 'fw://resources/viccs-characters/ui/link/index.html';
+const HEIGHT_URL = 'fw://resources/viccs-characters/ui/height/index.html';
 const SHEET_OWNER = { resource: 'viccs-characters', id: 'sheet' };
 const LINK_OWNER = { resource: 'viccs-characters', id: 'link' };
+const HEIGHT_OWNER = { resource: 'viccs-characters', id: 'height' };
 
 let view = -1;
 let ready = false;
@@ -24,6 +26,13 @@ let linkReady = false;
 let linkFocused = false;
 let linkLease = null;
 let pendingLink = null;
+
+let heightView = -1;
+let heightReady = false;
+let heightFocused = false;
+let heightLease = null;
+let pendingHeight = null;
+let heightPendingTimer = null;
 const sheetHiddenHudGroups = new Set();
 
 function setSheetHudHidden(hidden) {
@@ -218,7 +227,97 @@ Events.on('viccs:characters:height:result', (raw) => {
     if (view >= 0 && ready && focused) {
         Web.emit(view, 'viccs:characters:heightResult', res);
     }
+    if (heightView >= 0 && heightReady && heightFocused) {
+        Web.emit(heightView, 'viccs:characters:heightResult', res);
+    }
 });
+
+function clearHeightPendingTimer() {
+    if (heightPendingTimer) {
+        clearTimeout(heightPendingTimer);
+        heightPendingTimer = null;
+    }
+}
+
+function ensureHeightView() {
+    if (heightView >= 0) return true;
+    heightView = Web.createView(HEIGHT_URL, { visible: false, focus: false, zIndex: 228 });
+    if (heightView < 0) return false;
+
+    Web.on(heightView, 'ready', () => {
+        heightReady = true;
+        clearHeightPendingTimer();
+        if (pendingHeight) {
+            const payload = pendingHeight;
+            pendingHeight = null;
+            openHeightPicker(payload);
+        }
+    });
+
+    Web.on(heightView, 'height:set', (raw) => {
+        const d = parseJsonSafe(raw, {});
+        if (!d.preset && d.scale === undefined) return;
+        Events.emitServer('viccs:characters:height:set', JSON.stringify({
+            preset: d.preset ? String(d.preset) : undefined,
+            scale: d.scale !== undefined ? Number(d.scale) : undefined,
+        }));
+    });
+
+    Web.on(heightView, 'close', (raw) => {
+        closeHeightPicker();
+        const payload = typeof raw === 'string' ? raw : JSON.stringify(raw || {});
+        Events.emitServer('viccs:characters:height:closed', payload);
+    });
+
+    Web.on(heightView, 'nativeSettings', () => {
+        closeHeightPicker();
+        Events.emitServer('viccs:characters:height:closed', JSON.stringify({ reason: 'nativeSettings' }));
+        try { Events.emit('viccs:ui:nativeMenu:toggle', '{}'); } catch (_) {}
+    });
+
+    return true;
+}
+
+function openHeightPicker(data) {
+    if (!ensureHeightView()) return;
+    if (!heightFocused) {
+        heightLease = Hmp.input.controls.acquire(HEIGHT_OWNER);
+        try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-characters:height', open: true })); } catch (_) {}
+        Web.showView(heightView);
+        Web.focusView(heightView);
+        heightFocused = true;
+    }
+    if (!heightReady) {
+        pendingHeight = data || {};
+        clearHeightPendingTimer();
+        heightPendingTimer = setTimeout(() => {
+            heightPendingTimer = null;
+            if (!heightReady && pendingHeight) {
+                console.warn('[viccs-characters] height view ready timeout; liberando controles');
+                closeHeightPicker();
+                Events.emitServer('viccs:characters:height:closed', JSON.stringify({ reason: 'ready_timeout' }));
+            }
+        }, 3500);
+        return;
+    }
+    clearHeightPendingTimer();
+    Web.emit(heightView, 'viccs:characters:height:open', data || {});
+}
+
+function closeHeightPicker() {
+    clearHeightPendingTimer();
+    pendingHeight = null;
+    if (heightView >= 0) {
+        Web.emit(heightView, 'viccs:characters:height:close', {});
+        Web.hideView(heightView);
+    }
+    if (heightFocused) {
+        heightFocused = false;
+        heightLease?.release();
+        heightLease = null;
+        try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-characters:height', open: false })); } catch (_) {}
+    }
+}
 
 function ensureLinkView() {
     if (linkView >= 0) return true;
@@ -282,6 +381,8 @@ function closeLinkModal() {
 
 Events.on('viccs:characters:sheet:open', (raw) => openSheet(parseJsonSafe(raw, {})));
 Events.on('viccs:characters:sheet:close', () => closeSheet());
+Events.on('viccs:characters:height:open', (raw) => openHeightPicker(parseJsonSafe(raw, {})));
+Events.on('viccs:characters:height:close', () => closeHeightPicker());
 Events.on('viccs:ui:nativeMenu:closeCustom', () => {
     if (focused) {
         closeSheet();
@@ -290,6 +391,10 @@ Events.on('viccs:ui:nativeMenu:closeCustom', () => {
     if (linkFocused) {
         closeLinkModal();
         Events.emitServer('viccs:characters:link:dismissed', '{}');
+    }
+    if (heightFocused) {
+        closeHeightPicker();
+        Events.emitServer('viccs:characters:height:closed', JSON.stringify({ reason: 'nativeMenuClose' }));
     }
 });
 
@@ -331,11 +436,15 @@ Events.on('resourceStop', (name) => {
     if (!name || name === 'viccs-characters') {
         closeSheet();
         closeLinkModal();
+        closeHeightPicker();
         if (view >= 0) Web.destroyView(view);
         if (linkView >= 0) Web.destroyView(linkView);
+        if (heightView >= 0) Web.destroyView(heightView);
         view = -1;
         linkView = -1;
+        heightView = -1;
         ready = false;
         linkReady = false;
+        heightReady = false;
     }
 });

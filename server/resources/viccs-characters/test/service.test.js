@@ -1420,7 +1420,7 @@ test('creator:opened travels to London, hides other players, swaps native gear w
         eventMap.get('client:hmp-characters:cancelled')(player);
         await new Promise((r) => setTimeout(r, 25));
         assert.equal(vwChanges[1], 0);
-        assert.equal(visibilitySelf[1], null);
+        assert.equal(visibilitySelf[1], true);
         assert.deepEqual(visibilityFor[1], { viewerId: 14, vis: null });
         assert.equal(travels.length, 2);
         assert.equal(travels[1].opts.position.x, 355000);
@@ -3271,7 +3271,7 @@ test('frente-f Parte 1: exitCreatorBackdrop e playerMapTravelComplete garantem l
         // Excecoes em setCosmetic/bystander.setVisibleFor nao podem travar restauracao de visibilidade nem vw=0
         eventMap.get('client:hmp-characters:cancelled')(aysha);
         assert.equal(aysha.virtualWorld, 0, 'Aysha deve convergir para vw=0 mesmo com previousVirtualWorld contaminado e excecoes parciais');
-        assert.equal(aysha.visibilitySelfCalls.at(-1), null);
+        assert.equal(aysha.visibilitySelfCalls.at(-1), true);
         assert.equal(jubu.visibilityForCalls.some((c) => c.viewerId === aysha.id && c.val === null), true);
 
         // Jubu sofre falha de vw na entrada (vwChanged=false), mas acaba em vw=10021 em Londres

@@ -252,6 +252,8 @@ window.addEventListener('viccs:characters:heightResult', (event) => {
             heightStatusNote.textContent = `Porte atualizado para ${res.label} (${Number(res.scale).toFixed(2)}x).`;
         } else if (res.applyReason === 'native_setScale_unavailable') {
             heightStatusNote.textContent = 'Salvo no perfil. Aplicação visual aguarda player.setScale nativo no host.';
+        } else if (res.applyReason === 'setScale_error') {
+            heightStatusNote.textContent = 'Salvo no perfil, mas o host falhou ao aplicar player.setScale agora.';
         } else {
             heightStatusNote.textContent = 'Porte salvo no perfil.';
         }

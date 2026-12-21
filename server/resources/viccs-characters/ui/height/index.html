@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR" data-house-theme="gryffindor">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ACCIO — Porte do Personagem</title>
+    <link rel="stylesheet" href="fw://resources/viccs-ui/ui/tokens.css" />
+    <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+    <div id="overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="height-title">
+        <section id="height-panel" class="frame height-shell">
+            <header class="height-header">
+                <div>
+                    <p class="eyebrow"><span class="live-dot"></span> Etapa Final da Criação</p>
+                    <h1 id="height-title" class="title height-title">Escolha o Porte do Personagem</h1>
+                    <p id="height-subtitle" class="height-subtitle">Compare a silhueta em escala real relativa antes de seguir para o mundo.</p>
+                </div>
+                <button type="button" id="btn-close" class="btn-secondary btn-close" aria-label="Manter padrão e fechar">Esc</button>
+            </header>
+
+            <div id="divider-slot"></div>
+
+            <div id="preset-grid" class="preset-grid" role="radiogroup" aria-label="Presets de altura"></div>
+
+            <div id="host-warning" class="host-notice host-notice-warn hidden" role="status" aria-live="polite">
+                <strong>Aviso do servidor:</strong> a escolha fica salva no seu perfil (DB v8), mas a aplicação visual depende do host expor <code>player.setScale</code>.
+            </div>
+
+            <p id="result-note" class="result-note hidden" role="status" aria-live="polite"></p>
+
+            <details id="tech-details" class="tech-details">
+                <summary>Detalhes técnicos e escala</summary>
+                <div class="tech-details-body">
+                    <div class="detail-row"><span>Preset selecionado</span><strong id="detail-preset">Adulto</strong></div>
+                    <div class="detail-row"><span>Multiplicador salvo</span><strong id="detail-scale" class="mono">1.00x</strong></div>
+                    <div class="detail-row"><span>Faixa permitida</span><strong id="detail-range" class="mono">0.70x – 1.25x</strong></div>
+                    <div class="detail-row"><span>Suporte nativo (host)</span><strong id="detail-host">Verificando...</strong></div>
+                    <p class="detail-copy">
+                        O valor escolhido é persistido na ficha do personagem e reaplicado automaticamente no spawn dentro do suporte exposto pelo host.
+                        Você também pode ajustar depois na Ficha &amp; Varinha (<code>/ficha</code>).
+                    </p>
+                </div>
+            </details>
+
+            <footer class="height-actions">
+                <button type="button" id="btn-skip" class="btn-secondary">Manter Padrão</button>
+                <button type="button" id="btn-confirm" class="btn-primary">Confirmar Porte &amp; Continuar</button>
+            </footer>
+        </section>
+    </div>
+
+    <script src="fw://resources/viccs-ui/ui/ornaments.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>

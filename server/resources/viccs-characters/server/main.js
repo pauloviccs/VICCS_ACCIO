@@ -157,6 +157,7 @@ const heightsApi = Object.freeze({
     getPreset: (characterId) => handlers.readCharacterHeightPreset(characterId),
     setPreset: (player, presetOrScale) => handlers.setCharacterHeightPreset(player, presetOrScale),
     applyToPlayer: (player, presetOrScale) => handlers.applyHeightScaleToPlayer(player, presetOrScale),
+    openPicker: (player, options = {}) => handlers.openHeightPickerForPlayer(player, options),
 });
 
 Exports.register('profiles', profilesApi);

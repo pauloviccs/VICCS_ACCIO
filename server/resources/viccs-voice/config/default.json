@@ -1,0 +1,61 @@
+{
+  "$schema": "viccs-config",
+  "$resource": "viccs-voice",
+  "$version": "0.1.0",
+  "$description": "PoC descartável de conjuração por voz (Speech nativo local ArcaneMP 1.19.3). Modo sombra (log apenas) por padrão.",
+  "speechCastEnabled": false,
+  "cast": false,
+  "pttKey": "v",
+  "diagnosticShortcutKey": "f8",
+  "globalCooldownMs": 1200,
+  "clientDebounceMs": 650,
+  "castAckTimeoutMs": 2500,
+  "maxSlots": 4,
+  "requirePtt": true,
+  "requireWandEquipped": true,
+  "diagnosticPollMs": 120,
+  "minConfidence": null,
+  "// minConfidence": "ArcaneMP 1.19.3 Speech emite apenas { id: string } — sem áudio, texto nem score/confiança.",
+  "practice": {
+    "enabled": true,
+    "allowWithoutWand": true,
+    "timeoutMs": 6000
+  },
+  "filters": {
+    "allowDuplicateWindowMs": 450,
+    "maxEventsPerWindow": 4,
+    "windowMs": 3000,
+    "requireExactSupportedId": true
+  },
+  "spellIdToSpeechId": {
+    "Bombarda": "Expulso"
+  },
+  "speechIdToAccioPreferences": {
+    "Expulso": ["Bombarda", "Expulso"],
+    "Imperius": ["Imperius"],
+    "Wingardium": ["Wingardium"]
+  },
+  "spokenPhrases": {
+    "Accio": ["accio"],
+    "ArrestoMomentum": ["arresto momentum"],
+    "AvadaKedavra": ["avada kedavra"],
+    "Confringo": ["confringo"],
+    "Crucio": ["crucio"],
+    "Depulso": ["depulso"],
+    "Descendo": ["descendo"],
+    "Diffindo": ["diffindo"],
+    "Expelliarmus": ["expelliarmus"],
+    "Expulso": ["bombarda", "expulso"],
+    "Flipendo": ["flipendo"],
+    "Glacius": ["glacius"],
+    "Imperius": ["imperio", "imperius"],
+    "Incendio": ["incendio"],
+    "Levioso": ["levioso"],
+    "Lumos": ["lumos"],
+    "Oppugno": ["oppugno"],
+    "Protego": ["protego"],
+    "Reparo": ["reparo"],
+    "Revelio": ["revelio"],
+    "Wingardium": ["wingardium leviosa"]
+  }
+}

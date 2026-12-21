@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-house-theme="gryffindor">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sintonia de Voz (PoC) — VICCS Accio</title>
+  <link rel="stylesheet" href="fw://resources/viccs-ui/ui/tokens.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="voiceOverlay" class="voice-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="voiceTitle">
+    <section class="voice-panel" aria-live="polite">
+      <header class="voice-header">
+        <div>
+          <p class="eyebrow">PoC Descartável · Speech Nativo Local (1.19.3)</p>
+          <h1 id="voiceTitle">Sintonia Vocal da Varinha</h1>
+        </div>
+        <div class="header-actions">
+          <span id="modeBadge" class="badge badge-shadow">Modo Sombra · Só Log</span>
+          <button id="refreshBtn" class="btn-ghost" type="button" title="Atualizar slots e telemetria">Atualizar</button>
+          <button id="closeBtn" class="btn-ghost" type="button" aria-label="Fechar painel">Fechar (F8)</button>
+        </div>
+      </header>
+
+      <div class="rune-rule" aria-hidden="true"></div>
+
+      <!-- Status de liveness: Speech, PTT, Varinha, Microfone -->
+      <div class="status-grid">
+        <article class="status-card">
+          <span class="card-label">Speech.isAvailable()</span>
+          <div class="card-value-row">
+            <span id="speechDot" class="dot dot-off"></span>
+            <strong id="speechStatus">Indisponível</strong>
+          </div>
+          <p id="speechHint" class="card-hint">Aguardando sessão do ArcaneMP.</p>
+        </article>
+
+        <article class="status-card">
+          <span class="card-label">Escuta Ativa (PTT + Varinha)</span>
+          <div class="gate-row">
+            <span id="pttPill" class="gate-pill">PTT: Solto</span>
+            <span id="wandPill" class="gate-pill">Varinha: Guardada</span>
+            <span id="listenPill" class="gate-pill">Escuta: Off</span>
+          </div>
+          <p id="gateHint" class="card-hint">Segure PTT (V) com a varinha sacada.</p>
+        </article>
+
+        <article class="status-card status-card-wide">
+          <div class="mic-head">
+            <span class="card-label">Microfone</span>
+            <span id="micMode" class="mono-meta">—</span>
+          </div>
+          <strong id="micDevice" class="mic-name">Padrão do sistema</strong>
+          <div class="level-track" role="progressbar" aria-label="Nível do microfone" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div id="levelBar" class="level-fill" style="width: 0%;"></div>
+          </div>
+          <div class="mic-foot">
+            <span id="levelText" class="mono-meta">Nível: 0%</span>
+            <span class="card-hint">O ArcaneMP só expõe nível durante transmissão ativa.</span>
+          </div>
+        </article>
+      </div>
+
+      <!-- Information scent: 4 slots nativos ouvidos -->
+      <section class="slots-block">
+        <div class="block-head">
+          <h2>4 Espaços Ouvidos (Diamante Nativo 1–4)</h2>
+          <span id="slotSourceBadge" class="mono-meta">fonte: —</span>
+        </div>
+        <div id="slotsGrid" class="slots-grid"></div>
+      </section>
+
+      <!-- Último encantamento ouvido + latência -->
+      <section class="heard-block">
+        <div class="heard-left">
+          <span class="card-label">Último Encantamento Ouvido</span>
+          <div id="heardValue" class="heard-value">Aguardando voz…</div>
+          <p id="heardMeta" class="card-hint">API nativa não expõe áudio, transcrição livre nem score/confiança.</p>
+        </div>
+        <div class="heard-metrics">
+          <div class="metric-box">
+            <span class="metric-label">Captura → Evento</span>
+            <strong id="clientLatency" class="metric-value">— ms</strong>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">RTT Servidor</span>
+            <strong id="serverLatency" class="metric-value">— ms</strong>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Crédito Reembolso</span>
+            <strong id="creditBalance" class="metric-value">0 mana</strong>
+          </div>
+        </div>
+      </section>
+
+      <!-- Modo prática: feedback estritamente binário, sem prometer treino -->
+      <section class="practice-block">
+        <div class="practice-info">
+          <h2>Modo Prática de Encantamento</h2>
+          <p class="card-hint">
+            Testa apenas se o reconhecedor fixo do cliente ouviu a palavra.
+            Resultado binário — este modo não treina nem adapta o modelo de voz.
+          </p>
+        </div>
+        <div class="practice-controls">
+          <select id="practiceSelect" class="practice-select" aria-label="Selecionar encantamento para prática">
+            <option value="">Qualquer um dos 21 suportados</option>
+          </select>
+          <button id="practiceBtn" class="btn-gold" type="button">Iniciar Prática</button>
+          <span id="practiceVerdict" class="verdict verdict-idle">—</span>
+        </div>
+      </section>
+    </section>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

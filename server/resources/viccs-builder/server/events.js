@@ -705,22 +705,30 @@ function createEventHandlers({
         events.onClient('viccs:builder:shop:buy', async (player, raw) => {
             try {
                 if (!player || player.connected === false || !shopService) return;
-                if (!limitChoose.allow(player.id)) return;
+                if (!limitChoose.allow(player.id)) {
+                    player.emit('viccs:builder:shop:error', JSON.stringify({ message: 'Aguarde um instante antes de negociar novamente.', code: 'RATE_LIMIT' }));
+                    return;
+                }
                 const p = safeParse(raw);
                 await shopService.executeBuy(player, p.shopId, p.offerId, p.quantity);
             } catch (err) {
                 logger?.error?.(`[viccs-builder] Erro em shop:buy: ${err instanceof Error ? err.message : String(err)}`);
+                try { player.emit('viccs:builder:shop:error', JSON.stringify({ message: 'Erro interno ao processar a compra.' })); } catch (_) { }
             }
         });
 
         events.onClient('viccs:builder:shop:sell', async (player, raw) => {
             try {
                 if (!player || player.connected === false || !shopService) return;
-                if (!limitChoose.allow(player.id)) return;
+                if (!limitChoose.allow(player.id)) {
+                    player.emit('viccs:builder:shop:error', JSON.stringify({ message: 'Aguarde um instante antes de negociar novamente.', code: 'RATE_LIMIT' }));
+                    return;
+                }
                 const p = safeParse(raw);
                 await shopService.executeSell(player, p.shopId, p.offerId, p.quantity);
             } catch (err) {
                 logger?.error?.(`[viccs-builder] Erro em shop:sell: ${err instanceof Error ? err.message : String(err)}`);
+                try { player.emit('viccs:builder:shop:error', JSON.stringify({ message: 'Erro interno ao processar a venda.' })); } catch (_) { }
             }
         });
 

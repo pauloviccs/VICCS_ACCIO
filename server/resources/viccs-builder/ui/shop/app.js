@@ -38,6 +38,26 @@
     let activeMode = 'buy'; // 'buy' | 'sell' | 'all'
     let selectedOfferId = null;
     let tradeQty = 1;
+    let tradeInFlight = false;
+    let tradeInFlightKind = null;
+    let tradeUnlockTimer = null;
+
+    function setTradeInFlight(active, kind = null) {
+        tradeInFlight = Boolean(active);
+        tradeInFlightKind = tradeInFlight ? kind : null;
+        if (tradeUnlockTimer) {
+            clearTimeout(tradeUnlockTimer);
+            tradeUnlockTimer = null;
+        }
+        if (tradeInFlight) {
+            tradeUnlockTimer = setTimeout(() => {
+                tradeInFlight = false;
+                tradeInFlightKind = null;
+                tradeUnlockTimer = null;
+                renderInspector();
+            }, 10000);
+        }
+    }
 
     function emitToClient(eventName, payload) {
         try {
@@ -146,21 +166,47 @@
         }
 
         const balance = Number(shopData?.balance || 0);
-        const canBuy = offer.buyPrice !== null && offer.buyPrice !== undefined
-            && (offer.stock === null || offer.stock === undefined || Number(offer.stock) >= tradeQty)
-            && balance >= Number(offer.buyPrice) * tradeQty;
-        const canSell = offer.sellPrice !== null && offer.sellPrice !== undefined
-            && Number(offer.ownedCount || 0) >= tradeQty;
+        const ownedCount = Math.max(0, Number(offer.ownedCount || 0));
+        const hasBuyPrice = offer.buyPrice !== null && offer.buyPrice !== undefined;
+        const hasSellPrice = offer.sellPrice !== null && offer.sellPrice !== undefined;
+        const hasStock = offer.stock === null || offer.stock === undefined || Number(offer.stock) >= tradeQty;
+        const hasFunds = balance >= Number(offer.buyPrice || 0) * tradeQty;
+        const canBuy = hasBuyPrice && hasStock && hasFunds && !tradeInFlight;
+        const canSell = hasSellPrice && ownedCount >= tradeQty && !tradeInFlight;
 
         if (btnBuyEl) {
-            btnBuyEl.classList.toggle('hidden', offer.buyPrice === null || offer.buyPrice === undefined);
+            btnBuyEl.classList.toggle('hidden', !hasBuyPrice);
             btnBuyEl.disabled = !canBuy;
-            btnBuyEl.textContent = `Comprar ${tradeQty}x • ${Number(offer.buyPrice || 0) * tradeQty} Galeões`;
+            if (tradeInFlight && tradeInFlightKind === 'buy') {
+                btnBuyEl.textContent = 'Processando compra...';
+                btnBuyEl.title = 'Aguardando confirmação do servidor';
+            } else if (!hasStock) {
+                btnBuyEl.textContent = 'Estoque insuficiente';
+                btnBuyEl.title = `Disponível: ${Number(offer.stock || 0)}x`;
+            } else if (!hasFunds) {
+                btnBuyEl.textContent = `Galeões insuficientes • ${Number(offer.buyPrice || 0) * tradeQty} G`;
+                btnBuyEl.title = `Saldo atual: ${balance} G`;
+            } else {
+                btnBuyEl.textContent = `Comprar ${tradeQty}x • ${Number(offer.buyPrice || 0) * tradeQty} Galeões`;
+                btnBuyEl.title = '';
+            }
         }
         if (btnSellEl) {
-            btnSellEl.classList.toggle('hidden', offer.sellPrice === null || offer.sellPrice === undefined);
+            btnSellEl.classList.toggle('hidden', !hasSellPrice);
             btnSellEl.disabled = !canSell;
-            btnSellEl.textContent = `Vender ${tradeQty}x • +${Number(offer.sellPrice || 0) * tradeQty} Galeões`;
+            if (tradeInFlight && tradeInFlightKind === 'sell') {
+                btnSellEl.textContent = 'Processando venda...';
+                btnSellEl.title = 'Aguardando confirmação do servidor';
+            } else if (ownedCount <= 0) {
+                btnSellEl.textContent = 'Sem este item na mochila (0x)';
+                btnSellEl.title = 'Você não possui este item na mochila para vender.';
+            } else if (ownedCount < tradeQty) {
+                btnSellEl.textContent = `Quantidade insuficiente (tem ${ownedCount}x)`;
+                btnSellEl.title = `Você tem ${ownedCount}x, mas selecionou ${tradeQty}x.`;
+            } else {
+                btnSellEl.textContent = `Vender ${tradeQty}x • +${Number(offer.sellPrice || 0) * tradeQty} Galeões`;
+                btnSellEl.title = '';
+            }
         }
     }
 
@@ -237,6 +283,7 @@
     }
 
     function applyShopState(data) {
+        setTradeInFlight(false);
         const prevBalance = shopData?.balance;
         shopData = data || {};
         if (shopData.house) {
@@ -249,7 +296,12 @@
         if (prevBalance !== undefined && prevBalance !== shopData.balance) {
             pulseBalance();
         }
-        setSpeech(shopData.speech || shopData.greeting || 'Bem-vindo(a)!', shopData.speechTone || 'neutral');
+        let speechText = shopData.speech || shopData.greeting || 'Bem-vindo(a)!';
+        const last = shopData.lastTrade;
+        if (last && last.kind === 'sell' && Number(last.total) > 0) {
+            speechText = `${speechText} (+${Number(last.total)} G)`;
+        }
+        setSpeech(speechText, shopData.speechTone || 'neutral');
         populateCategoryFilter();
         renderCatalog();
     }
@@ -290,7 +342,7 @@
             const stockCap = offer.stock === null || offer.stock === undefined ? maxLimit : Math.max(1, Number(offer.stock));
             tradeQty = Math.max(1, Math.min(maxLimit, afford, stockCap));
         } else {
-            tradeQty = Math.max(1, Number(offer.ownedCount) || 1);
+            tradeQty = Math.max(1, Math.min(maxLimit, Number(offer.ownedCount) || 1));
         }
         if (qtyInputEl) qtyInputEl.value = String(tradeQty);
         renderInspector();
@@ -298,7 +350,9 @@
     qtyInputEl?.addEventListener('input', () => renderInspector());
 
     btnBuyEl?.addEventListener('click', () => {
-        if (!selectedOfferId || !shopData?.shopId) return;
+        if (!selectedOfferId || !shopData?.shopId || tradeInFlight) return;
+        setTradeInFlight(true, 'buy');
+        renderInspector();
         emitToClient('viccs:builder:shop:buy', {
             shopId: shopData.shopId,
             offerId: selectedOfferId,
@@ -307,7 +361,18 @@
     });
 
     btnSellEl?.addEventListener('click', () => {
-        if (!selectedOfferId || !shopData?.shopId) return;
+        if (!selectedOfferId || !shopData?.shopId || tradeInFlight) return;
+        const offer = (shopData?.offers || []).find((o) => o.id === selectedOfferId);
+        if (!offer || offer.sellPrice === null || offer.sellPrice === undefined) {
+            setSpeech('Este comerciante não compra este item.', 'error');
+            return;
+        }
+        if (Number(offer.ownedCount || 0) < tradeQty) {
+            setSpeech(`Você tem ${Number(offer.ownedCount || 0)}x na mochila, mas selecionou ${tradeQty}x.`, 'error');
+            return;
+        }
+        setTradeInFlight(true, 'sell');
+        renderInspector();
         emitToClient('viccs:builder:shop:sell', {
             shopId: shopData.shopId,
             offerId: selectedOfferId,
@@ -325,7 +390,11 @@
     });
 
     window.addEventListener('viccs:builder:shop:state', (ev) => applyShopState(ev?.detail || {}));
-    window.addEventListener('viccs:builder:shop:error', (ev) => setSpeech(ev?.detail?.message || 'Não foi possível concluir a troca.', 'error'));
+    window.addEventListener('viccs:builder:shop:error', (ev) => {
+        setTradeInFlight(false);
+        renderInspector();
+        setSpeech(ev?.detail?.message || 'Não foi possível concluir a troca.', 'error');
+    });
     window.addEventListener('viccs:builder:theme', (ev) => {
         if (ev?.detail?.theme) document.documentElement.setAttribute('data-house-theme', ev.detail.theme);
     });

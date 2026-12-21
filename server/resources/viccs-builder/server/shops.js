@@ -24,6 +24,60 @@ function createShopService({
     const shops = new Map();
     const hmpDisposers = new Map();
     const sessions = new Map();
+    const inFlightTrades = new Set();
+
+    function emitShopError(player, message, code = null) {
+        if (!player || player.connected === false) return;
+        try {
+            const payload = code ? { message, code } : { message };
+            player.emit('viccs:builder:shop:error', JSON.stringify(payload));
+        } catch (_) { }
+    }
+
+    function localizeTradeError(err, kind) {
+        const code = String(err?.code || '').trim();
+        const rawMsg = cleanText(err instanceof Error ? err.message : String(err), 180);
+        const lower = rawMsg.toLowerCase();
+        if (code === 'HMP_SHOP_ITEMS' || lower.includes('do not have enough of that item')) {
+            return 'Você não possui itens suficientes na mochila para concluir esta venda.';
+        }
+        if (code === 'HMP_SHOP_FUNDS' || lower.includes('do not have enough')) {
+            return 'Você não possui Galeões suficientes para concluir esta compra.';
+        }
+        if (code === 'HMP_SHOP_DIRECTION' || lower.includes('cannot be sold') || lower.includes('cannot be bought')) {
+            return kind === 'sell'
+                ? 'Este comerciante não compra este item.'
+                : 'Este item não está disponível para compra.';
+        }
+        if (code === 'HMP_SHOP_BUSY' || lower.includes('already in progress')) {
+            return 'Uma transação já está em andamento. Aguarde um instante.';
+        }
+        if (code === 'HMP_SHOP_OUT_OF_STOCK' || lower.includes('out of stock')) {
+            return 'Este item está esgotado no estoque da loja.';
+        }
+        if (code === 'HMP_SHOP_QUANTITY' || lower.includes('quantity is invalid')) {
+            return 'Quantidade solicitada inválida para esta oferta.';
+        }
+        if (code === 'HMP_SHOP_CHARACTER' || lower.includes('select a character')) {
+            return 'Selecione um personagem antes de negociar.';
+        }
+        if (code === 'HMP_SHOP_NOT_FOUND' || (lower.includes('does not exist') && lower.includes('shop'))) {
+            return 'Loja indisponível no serviço de comércio no momento.';
+        }
+        if (code === 'HMP_SHOP_OFFER') {
+            return 'Esta oferta não está mais disponível nesta loja.';
+        }
+        if (code === 'HMP_SHOP_CURRENCY' || lower.includes('currency provider')) {
+            return 'Não foi possível processar o pagamento em Galeões agora. Nada foi alterado.';
+        }
+        if (lower.includes('removed only part of the sale')) {
+            return 'Não foi possível remover os itens da mochila. Nada foi alterado.';
+        }
+        if (lower.includes('accepted only part of the purchase')) {
+            return 'Não foi possível entregar os itens na mochila. Nada foi cobrado.';
+        }
+        return rawMsg || 'Operação não concluída.';
+    }
 
     function unregisterFromHmp(shopId) {
         const disp = hmpDisposers.get(shopId);
@@ -204,25 +258,70 @@ function createShopService({
             if (typeof invApi?.inventory?.get === 'function') {
                 const state = await invApi.inventory.get(player);
                 for (const entry of (Array.isArray(state?.items) ? state.items : [])) {
+                    const qty = Math.max(0, Math.trunc(Number(entry?.amount ?? entry?.count) || 0));
+                    if (qty <= 0) continue;
                     const name = String(entry?.name || '').toLowerCase();
-                    if (!name) continue;
-                    counts.set(name, (counts.get(name) || 0) + Math.max(0, Number(entry.count) || 0));
+                    if (name) {
+                        counts.set(name, (counts.get(name) || 0) + qty);
+                    }
+                    const itemId = String(entry?.itemId || '').toLowerCase();
+                    if (itemId && itemId !== name) {
+                        counts.set(itemId, (counts.get(itemId) || 0) + qty);
+                    }
                 }
             }
-        } catch (_) { }
+        } catch (err) {
+            logger?.warn?.(`[viccs-builder] Falha ao ler inventário do jogador #${player?.id}: ${err instanceof Error ? err.message : String(err)}`);
+        }
         return counts;
     }
 
-    function enrichOffer(offer, invCounts, liveShop) {
+    async function readLiveStocks(shop, liveShop) {
+        const stockMap = new Map();
+        const hmpShops = getShopsApi?.();
+        if (typeof hmpShops?.stock?.get !== 'function') return stockMap;
+        const finiteOffers = (shop.offers || []).filter((o) => {
+            const liveOffer = Array.isArray(liveShop?.offers)
+                ? liveShop.offers.find((lo) => String(lo.id) === String(o.id))
+                : null;
+            const initial = liveOffer && liveOffer.stock !== undefined ? liveOffer.stock : o.stock;
+            return initial !== null && initial !== undefined;
+        });
+        await Promise.all(finiteOffers.map(async (offer) => {
+            try {
+                const live = await hmpShops.stock.get(shop.shopId, offer.id);
+                if (live !== null && live !== undefined && Number.isFinite(Number(live))) {
+                    stockMap.set(String(offer.id), Math.max(0, Math.trunc(Number(live))));
+                }
+            } catch (_) { }
+        }));
+        return stockMap;
+    }
+
+    function resolveOwnedCount(offer, def, invCounts) {
+        const candidates = [def?.name, offer?.item, def?.nativeId];
+        for (const raw of candidates) {
+            const key = String(raw || '').toLowerCase();
+            if (key && invCounts.has(key)) {
+                return invCounts.get(key);
+            }
+        }
+        return 0;
+    }
+
+    function enrichOffer(offer, invCounts, liveShop, liveStockMap = null) {
         const invApi = getInventoryApi?.();
         const def = typeof invApi?.items?.get === 'function' ? invApi.items.get(offer.item) : null;
         const canonicalName = String(def?.name || offer.item || '').toLowerCase();
-        const ownedCount = invCounts.get(canonicalName) || invCounts.get(String(offer.item || '').toLowerCase()) || 0;
+        const ownedCount = resolveOwnedCount(offer, def, invCounts);
 
         const liveOffer = Array.isArray(liveShop?.offers)
             ? liveShop.offers.find((o) => String(o.id) === String(offer.id))
             : null;
-        const currentStock = liveOffer && liveOffer.stock !== undefined ? liveOffer.stock : offer.stock;
+        const stockFromMap = liveStockMap?.has(String(offer.id)) ? liveStockMap.get(String(offer.id)) : undefined;
+        const currentStock = stockFromMap !== undefined
+            ? stockFromMap
+            : (liveOffer && liveOffer.stock !== undefined ? liveOffer.stock : offer.stock);
 
         const icon = offer.icon
             || def?.icon
@@ -246,12 +345,13 @@ function createShopService({
     }
 
     async function buildShopClientPayload(player, shop, npc = null, extra = {}) {
-        const [balance, invCounts] = await Promise.all([
-            readPlayerBalance(player),
-            readPlayerInventoryCounts(player),
-        ]);
         const hmpShops = getShopsApi?.();
         const liveShop = typeof hmpShops?.shops?.get === 'function' ? hmpShops.shops.get(shop.shopId) : null;
+        const [balance, invCounts, liveStockMap] = await Promise.all([
+            readPlayerBalance(player),
+            readPlayerInventoryCounts(player),
+            readLiveStocks(shop, liveShop),
+        ]);
 
         return {
             shopId: shop.shopId,
@@ -265,7 +365,7 @@ function createShopService({
             npcPosition: npc?.position || player?.position || null,
             greeting: shop.greeting || 'Bem-vindo(a)!',
             balance,
-            offers: (shop.offers || []).map((o) => enrichOffer(o, invCounts, liveShop)),
+            offers: (shop.offers || []).map((o) => enrichOffer(o, invCounts, liveShop, liveStockMap)),
             speech: extra.speech || null,
             speechTone: extra.speechTone || 'neutral',
             testMode: Boolean(extra.testMode),
@@ -370,81 +470,157 @@ function createShopService({
 
     async function handleTrade(player, kind, shopId, offerId, rawQty) {
         if (!player || player.connected === false) return { ok: false, error: 'Jogador desconectado.' };
-        const session = sessions.get(player.id);
-        const resolvedShopId = String(shopId || session?.shopId || '').trim();
-        const shop = resolveShopDefinition(resolvedShopId);
-        if (!shop) {
-            return { ok: false, error: 'Loja não encontrada.' };
+        if (inFlightTrades.has(player.id)) {
+            const msg = 'Uma transação já está em andamento. Aguarde um instante.';
+            emitShopError(player, msg, 'HMP_SHOP_BUSY');
+            return { ok: false, error: msg, code: 'HMP_SHOP_BUSY' };
         }
-
-        if (session?.npcPosition && player.position && !session.testMode) {
-            const dist = Math.hypot(
-                Number(player.position.x) - Number(session.npcPosition.x),
-                Number(player.position.y) - Number(session.npcPosition.y),
-                Number(player.position.z) - Number(session.npcPosition.z),
-            );
-            if (dist > 650) {
-                closeSession(player, 'too_far');
-                return { ok: false, error: 'Você se afastou demais do comerciante.' };
-            }
-        }
-
-        const quantity = Math.max(1, Math.min(999, Math.trunc(Number(rawQty) || 1)));
-        const hmpShops = getShopsApi?.();
-        const txFn = kind === 'sell' ? hmpShops?.transactions?.sell : hmpShops?.transactions?.buy;
-        if (typeof txFn !== 'function') {
-            return { ok: false, error: 'Serviço de comércio (hmp-shops) indisponível.' };
-        }
-
-        const npc = session?.npc || (shop.npcId ? { npcId: shop.npcId, position: session?.npcPosition || player.position } : null);
+        inFlightTrades.add(player.id);
 
         try {
-            const tx = await txFn(player, shop.shopId, String(offerId || ''), quantity, {
-                source: 'viccs-builder',
-                reason: `${kind}:${shop.shopId}:${offerId}`,
-            });
+            const session = sessions.get(player.id);
+            const requestedShopId = String(shopId || '').trim();
+            if (session?.shopId && requestedShopId && requestedShopId !== session.shopId) {
+                const msg = 'Esta oferta não pertence à loja aberta.';
+                emitShopError(player, msg, 'HMP_SHOP_OFFER');
+                return { ok: false, error: msg };
+            }
 
-            const speech = kind === 'sell'
-                ? (shop.thanksSellMsg || 'Negócio fechado! Aqui estão os seus Galeões.')
-                : (shop.thanksBuyMsg || 'Obrigado pela compra! Faça bom uso.');
-            const cue = kind === 'sell'
-                ? (npc?.audio?.onTradeCue || shop.sellCue)
-                : (npc?.audio?.onTradeCue || shop.buyCue);
-            const vfx = npc?.vfx?.onTradeVfx || shop.tradeVfx;
+            const resolvedShopId = requestedShopId || session?.shopId || '';
+            const shop = resolveShopDefinition(resolvedShopId);
+            if (!shop) {
+                const msg = 'Loja não encontrada.';
+                emitShopError(player, msg, 'HMP_SHOP_NOT_FOUND');
+                return { ok: false, error: msg };
+            }
+            if (!shop.enabled && !session?.testMode) {
+                const msg = 'Esta loja está temporariamente fechada.';
+                emitShopError(player, msg, 'HMP_SHOP_CLOSED');
+                return { ok: false, error: msg };
+            }
+            if (!session?.testMode) {
+                const access = await checkShopAccess(player, shop);
+                if (!access.ok) {
+                    emitShopError(player, access.reason, 'HMP_SHOP_ACCESS');
+                    return { ok: false, error: access.reason };
+                }
+            }
 
-            const rawThanksAnim = String(shop.thanksAnim || 'none').trim();
-            const thanksAnim = rawThanksAnim && rawThanksAnim.toLowerCase() !== 'none'
-                ? (sanitizeAnimPath(rawThanksAnim, 160) || rawThanksAnim)
-                : null;
+            if (session?.npcPosition && player.position && !session.testMode) {
+                const dist = Math.hypot(
+                    Number(player.position.x) - Number(session.npcPosition.x),
+                    Number(player.position.y) - Number(session.npcPosition.y),
+                    Number(player.position.z) - Number(session.npcPosition.z),
+                );
+                if (dist > 650) {
+                    const msg = 'Você se afastou demais do comerciante.';
+                    emitShopError(player, msg, 'HMP_SHOP_TOO_FAR');
+                    closeSession(player, 'too_far');
+                    return { ok: false, error: msg };
+                }
+            }
 
-            await triggerEffects(player, npc, {
-                cue: sanitizeAudioCue(cue),
-                vfx,
-                anim: thanksAnim,
-            });
+            const cleanOfferId = String(offerId || '').trim();
+            const offer = (shop.offers || []).find((o) => String(o.id) === cleanOfferId) || null;
+            if (!offer) {
+                const msg = 'Esta oferta não está mais disponível nesta loja.';
+                emitShopError(player, msg, 'HMP_SHOP_OFFER');
+                return { ok: false, error: msg };
+            }
 
-            const payload = await buildShopClientPayload(player, shop, npc, {
-                speech,
-                speechTone: 'thanks',
-                testMode: session?.testMode,
-            });
-            payload.lastTrade = {
-                kind,
-                item: tx?.item || offerId,
-                quantity: Number(tx?.quantity || quantity),
-                total: Number(tx?.total || 0),
-                message: speech,
-            };
+            const unitPrice = kind === 'sell' ? offer.sellPrice : offer.buyPrice;
+            if (unitPrice === null || unitPrice === undefined || !Number.isFinite(Number(unitPrice)) || Number(unitPrice) < 0) {
+                const msg = kind === 'sell'
+                    ? 'Este comerciante não compra este item.'
+                    : 'Este item não está disponível para compra.';
+                emitShopError(player, msg, 'HMP_SHOP_DIRECTION');
+                return { ok: false, error: msg };
+            }
 
-            player.emit('viccs:builder:shop:update', JSON.stringify(payload));
-            return { ok: true, tx, payload };
-        } catch (err) {
-            const msg = cleanText(err instanceof Error ? err.message : String(err), 180) || 'Operação não concluída.';
-            await triggerEffects(player, npc, {
-                cue: shop.errorCue || 'UI_Vendor_Not_Enough_Money',
-            });
-            player.emit('viccs:builder:shop:error', JSON.stringify({ message: msg }));
-            return { ok: false, error: msg };
+            const parsedQty = rawQty === undefined || rawQty === null ? 1 : Number(rawQty);
+            if (!Number.isSafeInteger(parsedQty) || parsedQty < 1 || parsedQty > 999) {
+                const msg = 'Quantidade inválida. Informe um número inteiro positivo.';
+                emitShopError(player, msg, 'HMP_SHOP_QUANTITY');
+                return { ok: false, error: msg };
+            }
+            const maxQty = Math.max(1, Number(offer.maxQuantity) || 20);
+            if (parsedQty > maxQty) {
+                const msg = `Quantidade máxima por troca para este item é ${maxQty}.`;
+                emitShopError(player, msg, 'HMP_SHOP_QUANTITY');
+                return { ok: false, error: msg };
+            }
+            const quantity = parsedQty;
+
+            const hmpShops = getShopsApi?.();
+            const txFn = kind === 'sell' ? hmpShops?.transactions?.sell : hmpShops?.transactions?.buy;
+            if (typeof txFn !== 'function') {
+                const msg = 'Serviço de comércio (hmp-shops) indisponível.';
+                emitShopError(player, msg, 'HMP_SHOP_UNAVAILABLE');
+                return { ok: false, error: msg };
+            }
+
+            if (!shop.external && typeof hmpShops?.shops?.get === 'function' && !hmpShops.shops.get(shop.shopId)) {
+                const synced = syncOneToHmpShops(shop);
+                if (!synced || !hmpShops.shops.get(shop.shopId)) {
+                    const msg = 'Esta loja não pôde ser sincronizada com o serviço de comércio.';
+                    emitShopError(player, msg, 'HMP_SHOP_NOT_FOUND');
+                    return { ok: false, error: msg };
+                }
+            }
+
+            const npc = session?.npc || (shop.npcId ? { npcId: shop.npcId, position: session?.npcPosition || player.position } : null);
+
+            try {
+                const tx = await txFn(player, shop.shopId, cleanOfferId, quantity, {
+                    source: 'viccs-builder',
+                    reason: `${kind}:${shop.shopId}:${cleanOfferId}`,
+                });
+
+                const speech = kind === 'sell'
+                    ? (shop.thanksSellMsg || 'Negócio fechado! Aqui estão os seus Galeões.')
+                    : (shop.thanksBuyMsg || 'Obrigado pela compra! Faça bom uso.');
+                const cue = kind === 'sell'
+                    ? (npc?.audio?.onTradeCue || shop.sellCue)
+                    : (npc?.audio?.onTradeCue || shop.buyCue);
+                const vfx = npc?.vfx?.onTradeVfx || shop.tradeVfx;
+
+                const rawThanksAnim = String(shop.thanksAnim || 'none').trim();
+                const thanksAnim = rawThanksAnim && rawThanksAnim.toLowerCase() !== 'none'
+                    ? (sanitizeAnimPath(rawThanksAnim, 160) || rawThanksAnim)
+                    : null;
+
+                await triggerEffects(player, npc, {
+                    cue: sanitizeAudioCue(cue),
+                    vfx,
+                    anim: thanksAnim,
+                });
+
+                const payload = await buildShopClientPayload(player, shop, npc, {
+                    speech,
+                    speechTone: 'thanks',
+                    testMode: session?.testMode,
+                });
+                const totalPrice = Number(tx?.totalPrice ?? tx?.total ?? 0);
+                payload.lastTrade = {
+                    kind,
+                    item: tx?.item || cleanOfferId,
+                    quantity: Number(tx?.quantity || quantity),
+                    total: Number.isFinite(totalPrice) ? totalPrice : 0,
+                    message: speech,
+                };
+
+                player.emit('viccs:builder:shop:update', JSON.stringify(payload));
+                return { ok: true, tx, payload };
+            } catch (err) {
+                const msg = localizeTradeError(err, kind);
+                await triggerEffects(player, npc, {
+                    cue: shop.errorCue || 'UI_Vendor_Not_Enough_Money',
+                });
+                emitShopError(player, msg, err?.code || null);
+                return { ok: false, error: msg };
+            }
+        } finally {
+            inFlightTrades.delete(player.id);
         }
     }
 

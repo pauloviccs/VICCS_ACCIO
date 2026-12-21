@@ -42,8 +42,10 @@
                     events.emitServer('viccs:builder:shop:buy', JSON.stringify({
                         shopId: parsed.shopId,
                         offerId: parsed.offerId,
-                        quantity: parsed.quantity || 1,
+                        quantity: parsed.quantity !== undefined ? parsed.quantity : 1,
                     }));
+                } else {
+                    emitToView('viccs:builder:shop:error', { message: 'Item inválido para compra.' });
                 }
             });
             Web.on(targetViewId, 'viccs:builder:shop:sell', (raw) => {
@@ -54,8 +56,10 @@
                     events.emitServer('viccs:builder:shop:sell', JSON.stringify({
                         shopId: parsed.shopId,
                         offerId: parsed.offerId,
-                        quantity: parsed.quantity || 1,
+                        quantity: parsed.quantity !== undefined ? parsed.quantity : 1,
                     }));
+                } else {
+                    emitToView('viccs:builder:shop:error', { message: 'Item inválido para venda.' });
                 }
             });
             Web.on(targetViewId, 'viccs:builder:shop:cancel', () => {

@@ -696,5 +696,14 @@ test('server/main.js 1.19.3: usa hmp-pvp.vitals quando disponível e dispara avi
     assert.equal(p._setHealthCalls.length, 1);
     assert.equal(p._setHealthCalls[0].amount, 115);
 
+    // Se o jogador morrer durante a pausa de fome/sede, próximo tick deve chamar setHealthRecovery(true)
+    p._setHpDirect(0);
+    p.isDead = () => true;
+    const prevRecoveryCalls = p._recoveryCalls.length;
+    h.advance(8000);
+    h.tickStarvation();
+    assert.equal(p._recoveryCalls.length, prevRecoveryCalls + 1, 'isDead deve restaurar setHealthRecovery(true)');
+    assert.equal(p._recoveryCalls.at(-1).on, true, 'isDead deve religar regeneração natural no respawn');
+
     h.stop();
 });

@@ -425,7 +425,7 @@ async function runDecayTick({ decayNeeds = true, regenMana = false } = {}) {
 function processStarvationForChar(charId, player, current, now = Date.now(), { warnOnly = false } = {}) {
     if (!player || player.connected === false || !current) return;
     if (typeof player.isDead === 'function' && player.isDead()) {
-        restoreStarvationStateForChar(charId, null);
+        restoreStarvationStateForChar(charId, player);
         return;
     }
     if (isPlayerGodProtected(player)) {

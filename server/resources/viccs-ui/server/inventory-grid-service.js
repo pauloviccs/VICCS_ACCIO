@@ -12,19 +12,36 @@ const GridEngine = require('../ui/inventory/grid-engine');
 const { HL_COLLECTIBLES, buildCollectibleGridRules } = require('./hl-collectibles');
 
 const BROOM_ID_PATTERN = /^(?:native:)?(?:mount_)?broom[a-z0-9_]*$/i;
+const BROOM_STORAGE_HOLDER = 'BroomStorage';
+const BROOM_ACTIVE_HOLDER = 'ActiveBroom';
+const BROOM_MOVE_TIMEOUT_MS = 8000;
+const BROOM_REVISION_TIMEOUT_MS = 5000;
+
+function isActiveBroomHolder(holder) {
+    return String(holder || '').trim().toLowerCase() === 'activebroom';
+}
+
+function isStorageBroomHolder(holder) {
+    return String(holder || '').trim().toLowerCase() === 'broomstorage';
+}
 
 function isBroomItem(item) {
     if (!item || typeof item !== 'object') return false;
     const kind = String(item.kind || '').trim().toLowerCase();
     if (kind === 'mount') return true;
     const holder = String(item.holder || '').trim().toLowerCase();
-    if (holder === 'broomstorage') return true;
+    if (holder === 'broomstorage' || holder === 'activebroom') return true;
     const itemId = String(item.itemId || '').trim().toLowerCase();
     const name = String(item.name || '').trim().toLowerCase();
     return BROOM_ID_PATTERN.test(itemId) || BROOM_ID_PATTERN.test(name) || name === 'moontrimmer';
 }
 
-function buildBroomSummary(items = []) {
+function isBroomRowEquipped(item) {
+    return isActiveBroomHolder(item?.holder) || item?.equipped === true;
+}
+
+function buildBroomSummary(items = [], options = {}) {
+    const canEquipServerSide = options?.canEquipServerSide === true;
     const ownedMap = new Map();
     const duplicateKeys = [];
     const equippedKeys = [];
@@ -35,34 +52,50 @@ function buildBroomSummary(items = []) {
         const name = String(item.name || '').trim();
         const variation = String(item.variation || '').trim();
         const holder = String(item.holder || '').trim();
-        const key = item.source === 'native'
+        const activeHolder = isActiveBroomHolder(holder);
+        const storedHolder = isStorageBroomHolder(holder);
+        const rowEquipped = isBroomRowEquipped(item);
+        const key = item.source === 'native' || (!item.source && itemId)
             ? `n:${(itemId || name).toLowerCase()}:${variation.toLowerCase()}`
             : `c:${name.toLowerCase()}:${item.slot ?? ''}`;
 
         if (ownedMap.has(key)) {
             if (!duplicateKeys.includes(key)) duplicateKeys.push(key);
             const prev = ownedMap.get(key);
-            if (item.equipped === true && !prev.equipped) {
+            if (activeHolder && !prev.isActiveHolder) {
+                prev.holder = holder;
+                prev.isActiveHolder = true;
+                prev.isStoredHolder = false;
+                prev.equipped = true;
+                if (!equippedKeys.includes(key)) equippedKeys.unshift(key);
+            } else if (rowEquipped && !prev.equipped) {
                 prev.equipped = true;
                 if (!equippedKeys.includes(key)) equippedKeys.push(key);
             }
+            if (item.unique === true) prev.unique = true;
             continue;
         }
 
         const entry = {
             key,
-            source: item.source === 'native' ? 'native' : 'custom',
+            source: item.source === 'native' || (!item.source && itemId) ? 'native' : 'custom',
             itemId: itemId || null,
             name: name || itemId || 'broom',
             label: String(item.label || itemId || name || 'Vassoura'),
             holder: holder || null,
+            isActiveHolder: activeHolder,
+            isStoredHolder: storedHolder,
             variation: variation || null,
+            unique: item.unique === true,
             amount: Math.max(1, Number(item.amount ?? item.count ?? 1) || 1),
             icon: String(item.icon || ''),
-            equipped: item.equipped === true,
+            equipped: rowEquipped,
         };
         ownedMap.set(key, entry);
-        if (entry.equipped) equippedKeys.push(key);
+        if (entry.equipped) {
+            if (activeHolder) equippedKeys.unshift(key);
+            else equippedKeys.push(key);
+        }
     }
 
     const owned = [...ownedMap.values()];
@@ -78,13 +111,107 @@ function buildBroomSummary(items = []) {
         hasConflict,
         duplicateKeys,
         capability: {
-            canEquipServerSide: false,
-            knownStorageHolder: 'BroomStorage',
-            unknownEquippedHolder: true,
-            missingContract: 'hmp-inventory.native.move(player, itemId, { fromHolder, toHolder }) + equipped mount holder name + adoptNative for BroomStorage',
-            reason: 'A troca de vassoura ativa depende do menu nativo do jogo até o host/hmp-inventory expor o contrato de holder equipado e adoção de BroomStorage.',
+            canEquipServerSide,
+            knownStorageHolder: BROOM_STORAGE_HOLDER,
+            knownEquippedHolder: BROOM_ACTIVE_HOLDER,
+            unknownEquippedHolder: false,
+            missingContract: canEquipServerSide
+                ? null
+                : 'player.inventory.move(itemId, { fromHolder: "BroomStorage", toHolder: "ActiveBroom", count: 1 }, callback)',
+            reason: canEquipServerSide
+                ? 'Troca autoritativa pelo servidor entre BroomStorage e ActiveBroom via player.inventory.move(). Se estiver montado, desmonte antes de trocar.'
+                : 'Este host não expõe player.inventory.move(); a troca de vassoura ativa depende do menu nativo do jogo.',
         },
     };
+}
+
+function parseBroomKeyParts(rawKey) {
+    const k = String(rawKey || '').trim();
+    if (!k.toLowerCase().startsWith('n:')) return { itemId: '', variation: '' };
+    const rest = k.slice(2);
+    const sep = rest.indexOf(':');
+    if (sep < 0) return { itemId: rest.trim(), variation: '' };
+    return {
+        itemId: rest.slice(0, sep).trim(),
+        variation: rest.slice(sep + 1).trim(),
+    };
+}
+
+function mapBroomMoveError(err) {
+    const code = err && typeof err === 'object' && typeof err.code === 'string' && err.code.trim()
+        ? err.code.trim()
+        : 'BROOM_MOVE_FAILED';
+    const rawMsg = err instanceof Error ? err.message : String(err?.message || err || '');
+    const map = {
+        INVALID_HOLDER: 'O host recusou a movimentação entre BroomStorage e ActiveBroom.',
+        AMBIGUOUS_ITEM: 'Mais de uma vassoura idêntica encontrada; especifique a variação.',
+        PLAYER_DISCONNECTED: 'Jogador desconectado durante a troca de vassoura.',
+        NATIVE_APPLY_FAILED: 'O jogo recusou a troca de vassoura (desmonte antes de trocar).',
+        NATIVE_APPLY_TIMEOUT: 'Tempo esgotado aguardando confirmação do jogo.',
+        STALE_REVISION: 'O inventário mudou durante a troca; tente novamente.',
+        REVISION_MISMATCH: 'O inventário mudou durante a troca; tente novamente.',
+        BROOM_MOVE_TIMEOUT: 'Tempo esgotado aguardando o servidor confirmar a vassoura.',
+    };
+    return {
+        code,
+        message: map[code] || (rawMsg ? `Falha ao trocar vassoura: ${rawMsg}` : 'Não foi possível trocar a vassoura agora.'),
+    };
+}
+
+function invokePlayerInventoryMove(player, itemId, moveOptions, timeoutMs = BROOM_MOVE_TIMEOUT_MS) {
+    return new Promise((resolve, reject) => {
+        if (!player?.inventory || typeof player.inventory.move !== 'function') {
+            const err = new Error('player.inventory.move indisponível.');
+            err.code = 'BROOM_MOVE_UNAVAILABLE';
+            reject(err);
+            return;
+        }
+        let settled = false;
+        const timer = setTimeout(() => {
+            if (settled) return;
+            settled = true;
+            const err = new Error('Timeout em player.inventory.move.');
+            err.code = 'BROOM_MOVE_TIMEOUT';
+            reject(err);
+        }, timeoutMs);
+
+        const done = (error, result) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            if (error) reject(error);
+            else resolve(result || {});
+        };
+
+        try {
+            const ret = player.inventory.move(itemId, moveOptions, (error, result) => done(error, result));
+            if (ret && typeof ret === 'object' && typeof ret.then === 'function') {
+                Promise.resolve(ret).then(
+                    (res) => done(null, res),
+                    (err) => done(err, null),
+                );
+            }
+        } catch (syncErr) {
+            done(syncErr, null);
+        }
+    });
+}
+
+async function waitForInventoryRevisionSafe(player, revision, timeoutMs = BROOM_REVISION_TIMEOUT_MS) {
+    const rev = Number(revision);
+    if (!Number.isSafeInteger(rev) || rev <= 0) return null;
+    if (typeof player?.inventory?.waitForRevision !== 'function') return null;
+    let timer = null;
+    try {
+        return await Promise.race([
+            Promise.resolve(player.inventory.waitForRevision(rev)),
+            new Promise((resolve) => {
+                timer = setTimeout(() => resolve(null), timeoutMs);
+            }),
+        ]);
+    } finally {
+        if (timer) clearTimeout(timer);
+    }
 }
 
 function deepMergeConfig(base, override) {
@@ -117,6 +244,214 @@ function createInventoryGridService({
     logger,
 } = {}) {
     let config = deepMergeConfig({}, defaultConfig);
+    const broomMoveInFlight = new Set();
+    let broomActionSeq = 0;
+
+    function nextBroomActionResult(payload) {
+        broomActionSeq += 1;
+        return {
+            seq: broomActionSeq,
+            timestamp: Date.now(),
+            ...payload,
+        };
+    }
+
+    function canMoveBrooms(player) {
+        return Boolean(player?.inventory && typeof player.inventory.move === 'function');
+    }
+
+    function readAuthoritativeBroomRows(player, fallbackItems = []) {
+        if (typeof player?.inventory?.list === 'function') {
+            try {
+                const raw = player.inventory.list();
+                if (Array.isArray(raw)) {
+                    return raw.filter((row) => row && typeof row === 'object' && isBroomItem(row));
+                }
+            } catch (_) { }
+        }
+        return (Array.isArray(fallbackItems) ? fallbackItems : [])
+            .filter((row) => row && typeof row === 'object' && row.source === 'native' && isBroomItem(row));
+    }
+
+    function findMatchingBroomRows(rows, { itemId, variation, key }, holderFilterFn) {
+        const keyParts = parseBroomKeyParts(key);
+        const wantedId = String(itemId || keyParts.itemId || '').trim().toLowerCase();
+        const wantedVar = String(variation ?? keyParts.variation ?? '').trim().toLowerCase();
+        if (!wantedId) return [];
+        return rows.filter((row) => {
+            if (!holderFilterFn(row.holder)) return false;
+            const rowId = String(row.itemId || '').trim().toLowerCase();
+            if (rowId !== wantedId) return false;
+            if (wantedVar) {
+                return String(row.variation || '').trim().toLowerCase() === wantedVar;
+            }
+            return true;
+        });
+    }
+
+    async function handleBroomHolderAction(player, payload, currentState, { activeChar, action }) {
+        const isEquip = action === 'broom:equip';
+        const key = String(payload?.key || '').trim();
+        const rawItemId = String(payload?.itemId || '').trim();
+        const rawVariation = payload?.variation !== undefined && payload?.variation !== null
+            ? String(payload.variation).trim()
+            : '';
+
+        if (!canMoveBrooms(player)) {
+            const lastAction = nextBroomActionResult({
+                ok: false,
+                action,
+                key,
+                itemId: rawItemId || parseBroomKeyParts(key).itemId || null,
+                code: 'BROOM_MOVE_UNAVAILABLE',
+                message: 'Este host não expõe player.inventory.move(); troque a vassoura pelo menu nativo do jogo.',
+            });
+            const nextState = await emitGridState(player, { lastAction });
+            return { ok: false, code: lastAction.code, error: lastAction.message, state: nextState };
+        }
+
+        const pid = player.id;
+        if (broomMoveInFlight.has(pid)) {
+            const lastAction = nextBroomActionResult({
+                ok: false,
+                action,
+                key,
+                itemId: rawItemId || parseBroomKeyParts(key).itemId || null,
+                code: 'BROOM_MOVE_IN_FLIGHT',
+                message: 'Já existe uma troca de vassoura em andamento. Aguarde a confirmação.',
+            });
+            return { ok: false, code: lastAction.code, error: lastAction.message, state: currentState };
+        }
+
+        const rows = readAuthoritativeBroomRows(player, currentState.items);
+        const query = { itemId: rawItemId, variation: rawVariation, key };
+
+        if (isEquip) {
+            const alreadyActive = findMatchingBroomRows(rows, query, isActiveBroomHolder);
+            if (alreadyActive.length > 0) {
+                const chosen = alreadyActive[0];
+                const lastAction = nextBroomActionResult({
+                    ok: true,
+                    action,
+                    key,
+                    itemId: String(chosen.itemId || rawItemId),
+                    code: 'ALREADY_EQUIPPED',
+                    alreadyEquipped: true,
+                    message: 'Esta vassoura já está equipada em ActiveBroom.',
+                });
+                const nextState = await emitGridState(player, { lastAction });
+                return { ok: true, alreadyEquipped: true, state: nextState };
+            }
+        } else {
+            const activeMatches = findMatchingBroomRows(rows, query, isActiveBroomHolder);
+            if (activeMatches.length === 0) {
+                const storedMatches = findMatchingBroomRows(rows, query, isStorageBroomHolder);
+                if (storedMatches.length > 0) {
+                    const lastAction = nextBroomActionResult({
+                        ok: true,
+                        action,
+                        key,
+                        itemId: String(storedMatches[0].itemId || rawItemId),
+                        code: 'ALREADY_STORED',
+                        alreadyStored: true,
+                        message: 'Esta vassoura já está guardada em BroomStorage.',
+                    });
+                    const nextState = await emitGridState(player, { lastAction });
+                    return { ok: true, alreadyStored: true, state: nextState };
+                }
+            }
+        }
+
+        const sourceMatches = findMatchingBroomRows(
+            rows,
+            query,
+            isEquip ? isStorageBroomHolder : isActiveBroomHolder,
+        );
+
+        if (sourceMatches.length === 0) {
+            const lastAction = nextBroomActionResult({
+                ok: false,
+                action,
+                key,
+                itemId: rawItemId || parseBroomKeyParts(key).itemId || null,
+                code: isEquip ? 'BROOM_NOT_STORED' : 'BROOM_NOT_EQUIPPED',
+                message: isEquip
+                    ? 'Vassoura não encontrada em BroomStorage.'
+                    : 'Vassoura não está equipada em ActiveBroom.',
+            });
+            const nextState = await emitGridState(player, { lastAction });
+            return { ok: false, code: lastAction.code, error: lastAction.message, state: nextState };
+        }
+
+        if (sourceMatches.length > 1) {
+            const lastAction = nextBroomActionResult({
+                ok: false,
+                action,
+                key,
+                itemId: String(sourceMatches[0].itemId || rawItemId),
+                code: 'AMBIGUOUS_ITEM',
+                message: 'Mais de uma vassoura correspondente encontrada; especifique variação.',
+            });
+            const nextState = await emitGridState(player, { lastAction });
+            return { ok: false, code: lastAction.code, error: lastAction.message, state: nextState };
+        }
+
+        const targetRow = sourceMatches[0];
+        const canonicalItemId = String(targetRow.itemId || '').trim();
+        const moveOptions = {
+            fromHolder: isEquip ? BROOM_STORAGE_HOLDER : BROOM_ACTIVE_HOLDER,
+            toHolder: isEquip ? BROOM_ACTIVE_HOLDER : BROOM_STORAGE_HOLDER,
+            count: 1,
+        };
+        if (targetRow.variation) {
+            moveOptions.variation = String(targetRow.variation).trim();
+        }
+        if (targetRow.unique === true) {
+            moveOptions.unique = true;
+        }
+
+        broomMoveInFlight.add(pid);
+        try {
+            const result = await invokePlayerInventoryMove(player, canonicalItemId, moveOptions);
+            await waitForInventoryRevisionSafe(player, result?.revision);
+            const invApi = getInventoryApi?.();
+            if (invApi?.native?.save && activeChar?.id) {
+                await Promise.resolve(invApi.native.save(player, activeChar)).catch(() => { });
+            }
+            audioCue?.(player, 'uiConfirm', 1.1);
+            const lastAction = nextBroomActionResult({
+                ok: true,
+                action,
+                key,
+                itemId: canonicalItemId,
+                fromHolder: moveOptions.fromHolder,
+                toHolder: moveOptions.toHolder,
+                revision: result?.revision ?? null,
+                code: isEquip ? 'BROOM_EQUIPPED' : 'BROOM_STORED',
+                message: isEquip
+                    ? 'Vassoura equipada em ActiveBroom!'
+                    : 'Vassoura guardada em BroomStorage.',
+            });
+            const nextState = await emitGridState(player, { lastAction });
+            return { ok: true, state: nextState, result };
+        } catch (err) {
+            const mapped = mapBroomMoveError(err);
+            logger?.warn?.(`[viccs-ui] broom move recusado player=#${pid} item=${canonicalItemId} ${moveOptions.fromHolder}->${moveOptions.toHolder} (${mapped.code}: ${mapped.message})`);
+            audioCue?.(player, 'denied', 1.1);
+            const lastAction = nextBroomActionResult({
+                ok: false,
+                action,
+                key,
+                itemId: canonicalItemId,
+                code: mapped.code,
+                message: mapped.message,
+            });
+            const nextState = await emitGridState(player, { lastAction });
+            return { ok: false, code: mapped.code, error: mapped.message, state: nextState };
+        } finally {
+            broomMoveInFlight.delete(pid);
+        }
+    }
     try {
         if (typeof loadConfigOverride === 'function') {
             const custom = loadConfigOverride();
@@ -192,7 +527,7 @@ function createInventoryGridService({
 
         const weight = GridEngine.computeWeightSummary(items, config, stored?.bonusWeightKg || 0);
         const itemSpecs = buildItemSpecsMap(items);
-        const brooms = buildBroomSummary(items);
+        const brooms = buildBroomSummary(items, { canEquipServerSide: canMoveBrooms(player) });
         const totalCells = bounds.cols * bounds.rows;
         let occupiedCells = 0;
         for (const p of Object.values(reconciled.placements)) {
@@ -217,6 +552,7 @@ function createInventoryGridService({
             brooms,
             safePins: Array.isArray(stored?.safePins) ? stored.safePins : [],
             items,
+            lastAction: options.lastAction || null,
             expanderConfig: {
                 name: String(config.expanderItem?.name || 'magic_bag_expander'),
                 label: String(config.expanderItem?.label || 'Expansor de Mochila Mágica'),
@@ -349,6 +685,10 @@ function createInventoryGridService({
             audioCue?.(player, 'uiClick', 1.0);
             const nextState = await emitGridState(player);
             return { ok: true, state: nextState };
+        }
+
+        if (action === 'broom:equip' || action === 'broom:unequip') {
+            return handleBroomHolderAction(player, payload, currentState, { activeChar, action });
         }
 
         return { ok: false, error: 'Ação de inventário desconhecida.' };
@@ -544,6 +884,11 @@ module.exports = {
     createInventoryGridService,
     deepMergeConfig,
     isBroomItem,
+    isActiveBroomHolder,
+    isStorageBroomHolder,
+    isBroomRowEquipped,
     buildBroomSummary,
+    BROOM_STORAGE_HOLDER,
+    BROOM_ACTIVE_HOLDER,
 };
 

@@ -9,7 +9,10 @@ const vm = require('node:vm');
 const {
     createInventoryGridService,
     isBroomItem,
+    isActiveBroomHolder,
     buildBroomSummary,
+    BROOM_STORAGE_HOLDER,
+    BROOM_ACTIVE_HOLDER,
 } = require('../server/inventory-grid-service');
 
 const UI_DIR = path.join(__dirname, '../ui/inventory');
@@ -62,7 +65,10 @@ function makeMockEl(id = '') {
         },
         removeEventListener: () => {},
         click: () => {
-            for (const fn of listeners.get('click') || []) fn({ stopPropagation: () => {}, preventDefault: () => {} });
+            if (el.disabled) return;
+            const ev = { stopPropagation: () => {}, preventDefault: () => {} };
+            if (typeof el.onclick === 'function') el.onclick(ev);
+            for (const fn of listeners.get('click') || []) fn(ev);
         },
         querySelector: () => null,
         querySelectorAll: () => [],
@@ -203,44 +209,285 @@ test('app.js sincroniza --inv-cell dinamicamente em 1920x1080, 1360x768, 1024x76
     }
 });
 
-test('buildBroomSummary detecta vassouras únicas, preserva diagnóstico de duplicatas/conflito e documenta fronteira nativa', async () => {
+test('buildBroomSummary reconhece ActiveBroom + BroomStorage, preserva diagnóstico de duplicatas/conflito e reflete canEquipServerSide', async () => {
     assert.equal(isBroomItem({ itemId: 'BroomMoonTrimmer', holder: 'BroomStorage', kind: 'mount' }), true);
-    assert.equal(isBroomItem({ itemId: 'BroomSilverArrow', holder: 'BroomStorage', kind: 'item' }), true);
+    assert.equal(isBroomItem({ itemId: 'BroomSilverArrow', holder: 'ActiveBroom', kind: 'item' }), true);
+    assert.equal(isActiveBroomHolder('ActiveBroom'), true);
+    assert.equal(isActiveBroomHolder('BroomStorage'), false);
     assert.equal(isBroomItem({ itemId: 'Outfit_001', holder: 'Gear', kind: 'gear' }), false);
     assert.equal(isBroomItem({ name: 'sm_hm_3broom_chair', category: 'Diversos' }), false);
 
     const items = [
-        { source: 'native', itemId: 'BroomMoonTrimmer', label: 'Aparadora da Lua', holder: 'BroomStorage', kind: 'mount', amount: 1, equipped: true },
-        { source: 'native', itemId: 'BroomSilverArrow', label: 'Flecha de Prata', holder: 'BroomStorage', kind: 'mount', amount: 1, equipped: false },
+        { source: 'native', itemId: 'BroomMoonTrimmer', label: 'Aparadora da Lua', holder: 'BroomStorage', kind: 'mount', amount: 1, equipped: false },
+        { source: 'native', itemId: 'BroomSilverArrow', label: 'Flecha de Prata', holder: 'ActiveBroom', kind: 'mount', amount: 1, equipped: false },
         { source: 'native', itemId: 'BroomSilverArrow', label: 'Flecha de Prata', holder: 'BroomStorage', kind: 'mount', amount: 1, equipped: true },
         { source: 'native', itemId: 'Outfit_001', label: 'Vestes', holder: 'Gear', kind: 'gear', amount: 1, equipped: true },
     ];
 
-    const summary = buildBroomSummary(items);
-    assert.equal(summary.count, 2);
-    assert.equal(summary.equippedItem.itemId, 'BroomMoonTrimmer');
-    assert.equal(summary.hasConflict, true);
-    assert.deepEqual(summary.duplicateKeys, ['n:broomsilverarrow:']);
-    assert.equal(summary.capability.canEquipServerSide, false);
-    assert.match(summary.capability.missingContract, /hmp-inventory\.native\.move/);
-    assert.equal(summary.capability.knownStorageHolder, 'BroomStorage');
-    assert.equal(summary.capability.unknownEquippedHolder, true);
+    const summaryNoMove = buildBroomSummary(items);
+    assert.equal(summaryNoMove.count, 2);
+    assert.equal(summaryNoMove.equippedItem.itemId, 'BroomSilverArrow');
+    assert.equal(summaryNoMove.equippedItem.isActiveHolder, true);
+    assert.equal(summaryNoMove.hasConflict, false);
+    assert.deepEqual(summaryNoMove.duplicateKeys, ['n:broomsilverarrow:']);
+    assert.equal(summaryNoMove.capability.canEquipServerSide, false);
+    assert.equal(summaryNoMove.capability.knownStorageHolder, BROOM_STORAGE_HOLDER);
+    assert.equal(summaryNoMove.capability.knownEquippedHolder, BROOM_ACTIVE_HOLDER);
+    assert.equal(summaryNoMove.capability.unknownEquippedHolder, false);
+    assert.match(summaryNoMove.capability.missingContract, /player\.inventory\.move/);
 
-    const gridSvc = createInventoryGridService({
+    const gridSvcNoMove = createInventoryGridService({
         defaultConfig: require('../config/inventory-grid.default.json'),
         getDatabase: () => null,
         getInventoryApi: () => ({ inventory: { get: async () => ({ items }) } }),
         getCoreApi: () => ({ characters: { active: () => ({ id: 42, name: 'Bruxo' }) } }),
     });
-    const state = await gridSvc.buildPlayerGridState({ id: 1, nickname: 'Bruxo', house: 'gryffindor' });
-    assert.equal(state.brooms.count, 2);
-    assert.equal(state.brooms.capability.canEquipServerSide, false);
+    const stateNoMove = await gridSvcNoMove.buildPlayerGridState({ id: 1, nickname: 'Bruxo', house: 'gryffindor' });
+    assert.equal(stateNoMove.brooms.count, 2);
+    assert.equal(stateNoMove.brooms.capability.canEquipServerSide, false);
+
+    const gridSvcWithMove = createInventoryGridService({
+        defaultConfig: require('../config/inventory-grid.default.json'),
+        getDatabase: () => null,
+        getInventoryApi: () => ({ inventory: { get: async () => ({ items }) } }),
+        getCoreApi: () => ({ characters: { active: () => ({ id: 42, name: 'Bruxo' }) } }),
+    });
+    const stateWithMove = await gridSvcWithMove.buildPlayerGridState({
+        id: 1,
+        nickname: 'Bruxo',
+        house: 'gryffindor',
+        inventory: { move: () => {} },
+    });
+    assert.equal(stateWithMove.brooms.capability.canEquipServerSide, true);
+    assert.equal(stateWithMove.brooms.capability.missingContract, null);
 });
 
-test('aba Vassoura em Equipamento 3D lista duas vassouras com ícones reais, modo somente leitura e nunca envia equipment:apply falso', () => {
+test('handleGridAction broom:equip/unequip usa player.inventory.move() autoritativo com swap atômico e sem give/remove falso', async () => {
+    let rows = [
+        { itemId: 'BroomMoonTrimmer', holder: 'ActiveBroom', count: 1, kind: 'mount', unique: true },
+        { itemId: 'BroomSilverArrow', holder: 'BroomStorage', count: 1, kind: 'mount', unique: true },
+    ];
+    let revision = 10;
+    const moveCalls = [];
+    const waitedRevs = [];
+    let saveCalls = 0;
+    const emitted = [];
+    let giveCalled = false;
+    let removeCalled = false;
+
+    const player = {
+        id: 7,
+        nickname: 'Bruxo',
+        house: 'ravenclaw',
+        connected: true,
+        emit: (ev, raw) => emitted.push({ ev, data: JSON.parse(raw) }),
+        inventory: {
+            list: () => rows.map((r) => ({ ...r })),
+            give: () => { giveCalled = true; },
+            remove: () => { removeCalled = true; },
+            move: (itemId, opts, cb) => {
+                moveCalls.push({ itemId, opts });
+                const src = rows.find((r) => r.itemId === itemId && r.holder === opts.fromHolder);
+                if (!src) return cb({ code: 'INVALID_HOLDER', message: 'no source row' }, null);
+                if (opts.toHolder === 'ActiveBroom') {
+                    const prev = rows.find((r) => r.holder === 'ActiveBroom');
+                    if (prev) prev.holder = 'BroomStorage';
+                }
+                src.holder = opts.toHolder;
+                revision += 1;
+                cb(null, { revision, rows: rows.length, item: { ...src } });
+            },
+            waitForRevision: async (rev) => {
+                waitedRevs.push(rev);
+                return { appliedRevision: rev, items: rows.map((r) => ({ ...r })), applyErrors: [] };
+            },
+        },
+    };
+
+    const gridSvc = createInventoryGridService({
+        defaultConfig: require('../config/inventory-grid.default.json'),
+        getDatabase: () => null,
+        getCoreApi: () => ({ characters: { active: () => ({ id: 42, name: 'Bruxo' }) } }),
+        getInventoryApi: () => ({
+            inventory: {
+                get: async () => ({
+                    items: rows.map((r) => ({
+                        source: 'native',
+                        itemId: r.itemId,
+                        name: `native:${r.itemId.toLowerCase()}`,
+                        label: r.itemId,
+                        holder: r.holder,
+                        kind: r.kind,
+                        amount: r.count,
+                        unique: r.unique,
+                        equipped: r.holder === 'ActiveBroom',
+                    })),
+                }),
+            },
+            native: {
+                save: async () => { saveCalls += 1; return true; },
+            },
+        }),
+    });
+
+    // Equipar Flecha de Prata -> deve mover BroomStorage -> ActiveBroom e o host troca MoonTrimmer para BroomStorage
+    const resEquip = await gridSvc.handleGridAction(player, {
+        action: 'broom:equip',
+        key: 'n:broomsilverarrow:',
+        itemId: 'BroomSilverArrow',
+    });
+    assert.equal(resEquip.ok, true);
+    assert.equal(giveCalled, false);
+    assert.equal(removeCalled, false);
+    assert.equal(moveCalls.length, 1);
+    assert.deepEqual(moveCalls[0], {
+        itemId: 'BroomSilverArrow',
+        opts: { fromHolder: 'BroomStorage', toHolder: 'ActiveBroom', count: 1, unique: true },
+    });
+    assert.deepEqual(waitedRevs, [11]);
+    assert.equal(saveCalls, 1);
+    assert.equal(resEquip.state.brooms.equippedItem.itemId, 'BroomSilverArrow');
+    assert.equal(resEquip.state.lastAction.ok, true);
+    assert.equal(resEquip.state.lastAction.code, 'BROOM_EQUIPPED');
+
+    // Idempotência: equipar a mesma vassoura já em ActiveBroom não chama move()
+    const resAgain = await gridSvc.handleGridAction(player, {
+        action: 'broom:equip',
+        key: 'n:broomsilverarrow:',
+        itemId: 'BroomSilverArrow',
+    });
+    assert.equal(resAgain.ok, true);
+    assert.equal(resAgain.alreadyEquipped, true);
+    assert.equal(moveCalls.length, 1);
+
+    // Guardar vassoura equipada -> ActiveBroom -> BroomStorage
+    const resUnequip = await gridSvc.handleGridAction(player, {
+        action: 'broom:unequip',
+        key: 'n:broomsilverarrow:',
+        itemId: 'BroomSilverArrow',
+    });
+    assert.equal(resUnequip.ok, true);
+    assert.equal(moveCalls.length, 2);
+    assert.deepEqual(moveCalls[1], {
+        itemId: 'BroomSilverArrow',
+        opts: { fromHolder: 'ActiveBroom', toHolder: 'BroomStorage', count: 1, unique: true },
+    });
+    assert.equal(resUnequip.state.brooms.equippedItem, null);
+    assert.equal(resUnequip.state.lastAction.code, 'BROOM_STORED');
+
+    // Erro do host deve retornar honestamente sem fingir sucesso
+    player.inventory.move = (_id, _opts, cb) => cb({ code: 'NATIVE_APPLY_FAILED', message: 'mounted' }, null);
+    const resFail = await gridSvc.handleGridAction(player, {
+        action: 'broom:equip',
+        key: 'n:broommoontrimmer:',
+        itemId: 'BroomMoonTrimmer',
+    });
+    assert.equal(resFail.ok, false);
+    assert.equal(resFail.code, 'NATIVE_APPLY_FAILED');
+    assert.match(resFail.error, /desmonte/i);
+    assert.equal(resFail.state.brooms.equippedItem, null);
+    assert.equal(resFail.state.lastAction.ok, false);
+
+    // Host sem player.inventory.move -> BROOM_MOVE_UNAVAILABLE
+    delete player.inventory.move;
+    const resMissing = await gridSvc.handleGridAction(player, {
+        action: 'broom:equip',
+        key: 'n:broommoontrimmer:',
+        itemId: 'BroomMoonTrimmer',
+    });
+    assert.equal(resMissing.ok, false);
+    assert.equal(resMissing.code, 'BROOM_MOVE_UNAVAILABLE');
+    assert.ok(emitted.length >= 4);
+});
+
+test('tile e inspeção na grade do inventário expõem Equipar/Guardar Vassoura quando suportado e aviso honesto quando indisponível', () => {
     const ui = loadInventoryUi({ innerWidth: 1360, gridScrollWidth: 740 });
     const items = [
-        { source: 'native', itemId: 'BroomMoonTrimmer', name: 'native:broommoontrimmer', label: 'Aparadora da Lua', holder: 'BroomStorage', kind: 'mount', amount: 1, equipped: true },
+        { source: 'native', itemId: 'BroomMoonTrimmer', name: 'native:broommoontrimmer', label: 'Aparadora da Lua', holder: 'ActiveBroom', kind: 'mount', amount: 1, equipped: true },
+        { source: 'native', itemId: 'BroomSilverArrow', name: 'native:broomsilverarrow', label: 'Flecha de Prata', holder: 'BroomStorage', kind: 'mount', amount: 1, equipped: false },
+        { source: 'custom', slot: 1, name: 'butterbeer', label: 'Cerveja Amanteigada', category: 'Consumíveis', amount: 1, usable: true },
+    ];
+
+    // Caso 1: servidor suporta player.inventory.move
+    ui.emitWindow('viccs:inventory:grid:state', {
+        characterName: 'Teste',
+        grid: { cols: 10, baseRows: 5, rows: 5, renderRows: 5, totalCells: 50, occupiedCells: 10 },
+        items,
+        brooms: buildBroomSummary(items, { canEquipServerSide: true }),
+    });
+
+    const tiles = ui.getEl('inv-tarkov-items').children;
+    const activeTile = tiles.find((t) => t.dataset.itemKey === 'n:BroomMoonTrimmer:');
+    const storedTile = tiles.find((t) => t.dataset.itemKey === 'n:BroomSilverArrow:');
+    const beerTile = tiles.find((t) => t.dataset.itemKey === 'c:butterbeer:1');
+    assert.ok(activeTile.className.includes('is-equipped-broom'), 'vassoura ativa deve destacar na grade');
+    assert.ok(activeTile.children.some((c) => c.className === 'tile-equipped-badge' && c.textContent === 'EM USO'));
+    assert.equal(storedTile.className.includes('is-equipped-broom'), false);
+
+    // Seleciona vassoura guardada -> botão Equipar Vassoura envia invgrid:action broom:equip
+    storedTile.click();
+    assert.equal(ui.getEl('ins-btn-use').classList.contains('hidden'), false);
+    assert.equal(ui.getEl('ins-btn-use').textContent, 'Equipar Vassoura');
+    assert.equal(ui.getEl('ins-broom-note').classList.contains('hidden'), true);
+    ui.getEl('ins-btn-use').click();
+    const equipEvt = ui.sentEvents.find((e) => e.ev === 'invgrid:action' && e.payload.action === 'broom:equip');
+    assert.ok(equipEvt, 'deve enviar invgrid:action broom:equip');
+    assert.equal(equipEvt.payload.itemId, 'BroomSilverArrow');
+    assert.equal(ui.sentEvents.filter((e) => e.ev === 'equipment:apply').length, 0);
+
+    // Resposta do servidor limpa pendingBroomKey e troca seleção para modo Guardar Vassoura
+    const swappedItems = [
+        { source: 'native', itemId: 'BroomMoonTrimmer', name: 'native:broommoontrimmer', label: 'Aparadora da Lua', holder: 'BroomStorage', kind: 'mount', amount: 1, equipped: false },
+        { source: 'native', itemId: 'BroomSilverArrow', name: 'native:broomsilverarrow', label: 'Flecha de Prata', holder: 'ActiveBroom', kind: 'mount', amount: 1, equipped: true },
+        { source: 'custom', slot: 1, name: 'butterbeer', label: 'Cerveja Amanteigada', category: 'Consumíveis', amount: 1, usable: true },
+    ];
+    ui.emitWindow('viccs:inventory:grid:state', {
+        characterName: 'Teste',
+        grid: { cols: 10, baseRows: 5, rows: 5, renderRows: 5, totalCells: 50, occupiedCells: 10 },
+        items: swappedItems,
+        brooms: buildBroomSummary(swappedItems, { canEquipServerSide: true }),
+        lastAction: { seq: 1, ok: true, action: 'broom:equip', message: 'Vassoura equipada em ActiveBroom!' },
+    });
+    assert.equal(ui.getEl('ins-btn-use').disabled, false);
+    assert.equal(ui.getEl('ins-btn-use').textContent, 'Guardar Vassoura');
+
+    // Trocar seleção para item comum reseta label do botão
+    beerTile.click();
+    assert.equal(ui.getEl('ins-btn-use').textContent, 'Usar / Consumir');
+    assert.equal(ui.getEl('ins-broom-note').classList.contains('hidden'), true);
+
+    // Caso 2: aba Vassoura em Equipamento 3D com suporte ativo remove is-readonly e envia broom:unequip/equip
+    ui.getEl('mode-equipment').click();
+    const broomTab = ui.getEl('eq-slot-tabs').children.find((t) => /Vassoura/i.test(t.textContent));
+    broomTab.click();
+    const rightBroomBox = ui.getEl('eq-slots-right').children.find((el) => /Vassoura/i.test(el.children[0]?.textContent || ''));
+    assert.equal(/is-readonly/.test(rightBroomBox.className), false);
+    const catalogRows = ui.getEl('eq-catalog-list').children.slice(1);
+    assert.deepEqual(catalogRows.map((btn) => btn.children[1].textContent), ['Equipar', 'Em Uso']);
+    catalogRows[0].click();
+    const equipFromEqTab = ui.sentEvents.filter((e) => e.ev === 'invgrid:action' && e.payload.action === 'broom:equip').pop();
+    assert.equal(equipFromEqTab.payload.itemId, 'BroomMoonTrimmer');
+    assert.equal(ui.sentEvents.filter((e) => e.ev === 'equipment:apply').length, 0);
+
+    // Caso 3: host sem suporte -> inspeção esconde botão e mostra aviso honesto
+    const uiNoMove = loadInventoryUi({ innerWidth: 1360, gridScrollWidth: 740 });
+    uiNoMove.emitWindow('viccs:inventory:grid:state', {
+        characterName: 'SemMove',
+        grid: { cols: 10, baseRows: 5, rows: 5, renderRows: 5, totalCells: 50, occupiedCells: 8 },
+        items,
+        brooms: buildBroomSummary(items, { canEquipServerSide: false }),
+    });
+    const storedNoMove = uiNoMove.getEl('inv-tarkov-items').children.find((t) => t.dataset.itemKey === 'n:BroomSilverArrow:');
+    storedNoMove.click();
+    assert.equal(uiNoMove.getEl('ins-btn-use').classList.contains('hidden'), true);
+    assert.equal(uiNoMove.getEl('ins-broom-note').classList.contains('hidden'), false);
+    assert.match(uiNoMove.getEl('ins-broom-note').textContent, /player\.inventory\.move/);
+});
+
+test('aba Vassoura em Equipamento 3D mantém modo somente leitura honesto quando host não expõe player.inventory.move', () => {
+    const ui = loadInventoryUi({ innerWidth: 1360, gridScrollWidth: 740 });
+    const items = [
+        { source: 'native', itemId: 'BroomMoonTrimmer', name: 'native:broommoontrimmer', label: 'Aparadora da Lua', holder: 'ActiveBroom', kind: 'mount', amount: 1, equipped: true },
         { source: 'native', itemId: 'BroomSilverArrow', name: 'native:broomsilverarrow', label: 'Flecha de Prata', holder: 'BroomStorage', kind: 'mount', amount: 1, equipped: false },
     ];
 
@@ -248,7 +495,7 @@ test('aba Vassoura em Equipamento 3D lista duas vassouras com ícones reais, mod
         characterName: 'Teste',
         grid: { cols: 10, baseRows: 5, rows: 5, renderRows: 5, totalCells: 50, occupiedCells: 8 },
         items,
-        brooms: buildBroomSummary(items),
+        brooms: buildBroomSummary(items, { canEquipServerSide: false }),
     });
 
     ui.getEl('mode-equipment').click();
@@ -276,9 +523,46 @@ test('aba Vassoura em Equipamento 3D lista duas vassouras com ícones reais, mod
     assert.match(ui.getEl('inv-status-msg').textContent, /indisponível/i);
 
     const rightSlots = ui.getEl('eq-slots-right').children;
-    const broomBox = rightSlots.find((el) => /is-readonly/.test(el.className));
+    const broomBox = rightSlots.find((el) => /Vassoura/i.test(el.children[0]?.textContent || '') && /is-readonly/.test(el.className));
     assert.ok(broomBox, 'slot de vassoura à direita deve marcar somente leitura');
     assert.equal(broomBox.children[1].textContent, 'Aparadora da Lua');
+});
+
+test('aba Varinha em Equipamento 3D é somente leitura (Olivaras) e nunca envia equipment:apply { kind: wand }', () => {
+    const ui = loadInventoryUi({ innerWidth: 1360, gridScrollWidth: 740 });
+    ui.emitWindow('viccs:equipment:snapshot', {
+        equipped: {},
+        availableBySlot: {},
+        wandStyle: 'WandStyle_Elder',
+        wandStyles: ['WandStyle_Elder', 'WandStyle_Holly', 'WandStyle_Oak'],
+        wandEquipped: true,
+    });
+
+    ui.getEl('mode-equipment').click();
+    const wandTab = ui.getEl('eq-slot-tabs').children.find((t) => /Estilo|Varinha/i.test(t.textContent));
+    assert.ok(wandTab, 'aba de varinha deve existir em Equipamento 3D');
+    wandTab.click();
+
+    const catalogChildren = ui.getEl('eq-catalog-list').children;
+    assert.equal(catalogChildren[0].className, 'eq-broom-note');
+    assert.match(catalogChildren[0].children[1].textContent, /Olivaras/i);
+
+    // Exibe apenas a varinha atual (não lista catálogo de troca)
+    const rowButtons = catalogChildren.slice(1);
+    assert.equal(rowButtons.length, 1);
+    assert.equal(rowButtons[0].children[1].textContent, 'Definida');
+
+    rowButtons[0].click();
+    assert.equal(
+        ui.sentEvents.filter((e) => e.ev === 'equipment:apply' && e.payload.kind === 'wand').length,
+        0,
+        'não deve enviar equipment:apply para trocar skin de varinha',
+    );
+    assert.match(ui.getEl('inv-status-msg').textContent, /Olivaras/i);
+
+    const rightSlots = ui.getEl('eq-slots-right').children;
+    const wandBox = rightSlots.find((el) => /Varinha/i.test(el.children[0]?.textContent || ''));
+    assert.ok(/is-readonly/.test(wandBox.className), 'slot de varinha deve ser somente leitura');
 });
 
 test('progressive disclosure em tela estreita (<=900px) abre inspeção automaticamente ao selecionar item', () => {

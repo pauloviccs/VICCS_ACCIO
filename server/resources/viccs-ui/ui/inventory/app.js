@@ -159,6 +159,7 @@
     const insBtnRotate = document.getElementById('ins-btn-rotate');
     const insBtnSafe = document.getElementById('ins-btn-safe');
     const insBtnUse = document.getElementById('ins-btn-use');
+    const insBroomNoteEl = document.getElementById('ins-broom-note');
 
     const eqSlotTabsEl = document.getElementById('eq-slot-tabs');
     const eqSearchEl = document.getElementById('eq-search');
@@ -255,10 +256,16 @@
         const kind = String(item.kind || '').trim().toLowerCase();
         if (kind === 'mount') return true;
         const holder = String(item.holder || '').trim().toLowerCase();
-        if (holder === 'broomstorage') return true;
+        if (holder === 'broomstorage' || holder === 'activebroom') return true;
         const itemId = String(item.itemId || '').trim().toLowerCase();
         const name = String(item.name || '').trim().toLowerCase();
         return BROOM_ID_PATTERN.test(itemId) || BROOM_ID_PATTERN.test(name) || name === 'moontrimmer';
+    }
+
+    function isBroomEquippedClient(item) {
+        if (!item || typeof item !== 'object') return false;
+        const holder = String(item.holder || '').trim().toLowerCase();
+        return holder === 'activebroom' || item.equipped === true;
     }
 
     function resolveBroomSummary() {
@@ -271,8 +278,16 @@
         for (const item of Array.isArray(state.data.items) ? state.data.items : []) {
             if (!isBroomItemClient(item)) continue;
             const k = itemKey(item);
+            const activeHolder = String(item.holder || '').trim().toLowerCase() === 'activebroom';
+            const equipped = isBroomEquippedClient(item);
             if (ownedMap.has(k)) {
                 if (!duplicateKeys.includes(k)) duplicateKeys.push(k);
+                const prev = ownedMap.get(k);
+                if (activeHolder && !prev.equipped) {
+                    prev.holder = item.holder;
+                    prev.equipped = true;
+                    if (!equippedKeys.includes(k)) equippedKeys.unshift(k);
+                }
                 continue;
             }
             const entry = {
@@ -285,10 +300,13 @@
                 variation: item.variation || null,
                 amount: Math.max(1, Number(item.amount || 1)),
                 icon: item.icon || '',
-                equipped: item.equipped === true,
+                equipped,
             };
             ownedMap.set(k, entry);
-            if (entry.equipped) equippedKeys.push(k);
+            if (entry.equipped) {
+                if (activeHolder) equippedKeys.unshift(k);
+                else equippedKeys.push(k);
+            }
         }
         const owned = [...ownedMap.values()];
         const equippedKey = equippedKeys[0] || null;
@@ -302,9 +320,10 @@
             capability: {
                 canEquipServerSide: false,
                 knownStorageHolder: 'BroomStorage',
-                unknownEquippedHolder: true,
-                missingContract: 'hmp-inventory.native.move(player, itemId, { fromHolder, toHolder }) + equipped mount holder name + adoptNative for BroomStorage',
-                reason: 'A troca de vassoura ativa depende do menu nativo do jogo até o host/hmp-inventory expor o contrato de holder equipado e adoção de BroomStorage.',
+                knownEquippedHolder: 'ActiveBroom',
+                unknownEquippedHolder: false,
+                missingContract: 'player.inventory.move(itemId, { fromHolder: "BroomStorage", toHolder: "ActiveBroom", count: 1 }, callback)',
+                reason: 'Aguardando confirmação da capacidade de troca do servidor; até lá, troque a vassoura pelo menu nativo do jogo.',
             },
         };
     }
@@ -381,6 +400,9 @@
         consumingKeys: new Set(),
         pendingUseKey: '',
         pendingUseTimer: null,
+        pendingBroomKey: '',
+        pendingBroomTimer: null,
+        lastActionSeq: 0,
         drag: null,
         equipment: {
             slots: ['Head', 'Face', 'Neck', 'Hand', 'Back', 'Outfit'],
@@ -592,6 +614,46 @@
             ? { source: 'native', itemId: item.itemId, variation: item.variation || '' }
             : { source: 'custom', slot: item.slot, name: item.name });
         showStatus(`Usando ${spec.label}...`);
+    }
+
+    function clearPendingBroomState() {
+        if (state.pendingBroomTimer) {
+            clearTimeout(state.pendingBroomTimer);
+            state.pendingBroomTimer = null;
+        }
+        state.pendingBroomKey = '';
+    }
+
+    function triggerBroomAction(item, wantEquip = true) {
+        if (!item) return;
+        const broomSummary = resolveBroomSummary();
+        if (!broomSummary.capability?.canEquipServerSide) {
+            showStatus(broomSummary.capability?.reason || 'Troca de vassoura indisponível neste servidor: use o menu nativo do jogo.');
+            return;
+        }
+        const k = itemKey(item);
+        if (state.pendingBroomKey) {
+            showStatus('Aguarde a confirmação da troca de vassoura anterior...');
+            return;
+        }
+        state.pendingBroomKey = k;
+        state.pendingBroomTimer = setTimeout(() => {
+            clearPendingBroomState();
+            showStatus('Sem resposta do servidor ao trocar vassoura. Tente novamente.');
+            if (state.mode === 'inventory') renderInspectPane();
+            else renderEquipmentView();
+        }, 8500);
+
+        send('invgrid:action', {
+            action: wantEquip ? 'broom:equip' : 'broom:unequip',
+            key: k,
+            itemId: item.itemId || '',
+            variation: item.variation || '',
+        });
+        const label = item.label || item.itemId || item.name || 'vassoura';
+        showStatus(wantEquip ? `Equipando ${label}...` : `Guardando ${label}...`);
+        if (state.mode === 'inventory') renderInspectPane();
+        else renderEquipmentView();
     }
 
     function cancelActiveDrag() {
@@ -840,12 +902,15 @@
                 ? GridEngine.getEffectiveDimensions(spec, Boolean(p.rotated))
                 : { width: p.rotated ? spec.h : spec.w, height: p.rotated ? spec.w : spec.h };
 
+            const isBroom = isBroomItemClient(item);
+            const broomEquipped = isBroom && isBroomEquippedClient(item);
             const tile = document.createElement('div');
             if (tile.dataset) tile.dataset.itemKey = k;
             tile.className = [
                 'tarkov-item',
                 `rarity-${spec.rarity || 'common'}`,
                 k === state.selectedKey ? 'is-selected' : '',
+                broomEquipped ? 'is-equipped-broom' : '',
                 p.rotated ? 'is-rotated' : '',
                 !matched ? 'is-dimmed' : '',
                 state.consumingKeys.has(k) ? 'is-consuming' : '',
@@ -855,7 +920,7 @@
             tile.style.top = `${Number(p.y || 0) * step}px`;
             tile.style.width = `${dim.width * cellPx + (dim.width - 1) * gapPx}px`;
             tile.style.height = `${dim.height * cellPx + (dim.height - 1) * gapPx}px`;
-            tile.title = `${spec.label} (${dim.width}×${dim.height} • ${(spec.weightKg * Math.max(1, Number(item.amount || 1))).toFixed(2)} kg)`;
+            tile.title = `${spec.label} (${dim.width}×${dim.height} • ${(spec.weightKg * Math.max(1, Number(item.amount || 1))).toFixed(2)} kg${broomEquipped ? ' • Em Uso' : ''})`;
 
             const dimSpan = document.createElement('span');
             dimSpan.className = 'tile-dim';
@@ -876,6 +941,12 @@
             qtySpan.textContent = `×${Number(item.amount || 1)}`;
 
             tile.append(dimSpan, img, wtSpan, qtySpan);
+            if (broomEquipped) {
+                const eqSpan = document.createElement('span');
+                eqSpan.className = 'tile-equipped-badge';
+                eqSpan.textContent = 'EM USO';
+                tile.appendChild(eqSpan);
+            }
             if (p.rotated) {
                 const rotSpan = document.createElement('span');
                 rotSpan.className = 'tile-rot-badge';
@@ -894,7 +965,11 @@
                 renderInventoryView();
             });
             tile.addEventListener('dblclick', () => {
-                if (item.usable) triggerUseItem(item);
+                if (isBroom) {
+                    triggerBroomAction(item, !broomEquipped);
+                } else if (item.usable) {
+                    triggerUseItem(item);
+                }
             });
             tileNodes.push(tile);
         }
@@ -936,12 +1011,20 @@
         if (insNameEl) insNameEl.textContent = spec.label || selected.label || selected.name || 'Item';
         if (insDescEl) insDescEl.textContent = selected.description || 'Objeto catalogado na mochila do bruxo.';
 
+        const isBroom = isBroomItemClient(selected);
+        const broomEquipped = isBroom && isBroomEquippedClient(selected);
         const stats = [
             { label: 'Quantidade', value: `×${qty}` },
             { label: 'Peso Unit. / Total', value: `${spec.weightKg.toFixed(2)} / ${(spec.weightKg * qty).toFixed(2)} kg` },
             { label: 'Dimensão', value: `${dim.width}×${dim.height} células` },
             { label: 'Rotação', value: spec.rotatable ? 'Livre (Tecla R)' : 'Fixa' },
         ];
+        if (isBroom) {
+            stats.push(
+                { label: 'Estado', value: broomEquipped ? 'Equipada (Em Uso)' : 'Guardada' },
+                { label: 'Compartimento', value: selected.holder || (broomEquipped ? 'ActiveBroom' : 'BroomStorage') },
+            );
+        }
         const statNodes = stats.map((st) => {
             const box = document.createElement('div');
             box.className = 'ins-stat';
@@ -976,9 +1059,41 @@
             };
         }
 
+        if (insBroomNoteEl) {
+            insBroomNoteEl.classList.add('hidden');
+            insBroomNoteEl.textContent = '';
+        }
+
         if (insBtnUse) {
-            insBtnUse.classList.toggle('hidden', !selected.usable);
-            insBtnUse.onclick = () => triggerUseItem(selected);
+            insBtnUse.disabled = false;
+            if (isBroom) {
+                const broomSummary = resolveBroomSummary();
+                const cap = broomSummary.capability || {};
+                if (cap.canEquipServerSide) {
+                    const isBusy = Boolean(state.pendingBroomKey);
+                    insBtnUse.classList.remove('hidden');
+                    insBtnUse.disabled = isBusy;
+                    insBtnUse.textContent = isBusy
+                        ? 'Aguardando servidor...'
+                        : (broomEquipped ? 'Guardar Vassoura' : 'Equipar Vassoura');
+                    insBtnUse.onclick = () => triggerBroomAction(selected, !broomEquipped);
+                    if (insBroomNoteEl && broomSummary.hasConflict) {
+                        insBroomNoteEl.textContent = 'Aviso: mais de uma vassoura reportada como equipada pelo host.';
+                        insBroomNoteEl.classList.remove('hidden');
+                    }
+                } else {
+                    insBtnUse.classList.add('hidden');
+                    insBtnUse.onclick = null;
+                    if (insBroomNoteEl) {
+                        insBroomNoteEl.textContent = cap.reason || 'Troque a vassoura pelo menu nativo do jogo até o host expor player.inventory.move().';
+                        insBroomNoteEl.classList.remove('hidden');
+                    }
+                }
+            } else {
+                insBtnUse.textContent = 'Usar / Consumir';
+                insBtnUse.classList.toggle('hidden', !selected.usable);
+                insBtnUse.onclick = () => triggerUseItem(selected);
+            }
         }
     }
 
@@ -1008,10 +1123,13 @@
         if (state.eqFilter === 'Broom') {
             eqLoadMoreBtn?.classList.add('hidden');
             const cap = broomSummary.capability || {};
+            const canEquip = cap.canEquipServerSide === true;
             const note = document.createElement('div');
             note.className = 'eq-broom-note';
             const headline = document.createElement('strong');
-            headline.textContent = 'Troca de vassoura via menu do jogo';
+            headline.textContent = canEquip
+                ? 'Troca direta de vassoura (ActiveBroom ↔ BroomStorage)'
+                : 'Troca de vassoura via menu do jogo';
             const body = document.createElement('span');
             body.textContent = cap.reason || 'A troca de vassoura ativa requer o menu nativo de equipamentos/montaria do jogo.';
             note.append(headline, body);
@@ -1025,55 +1143,65 @@
                 dup.textContent = `Diagnóstico: ${broomSummary.duplicateKeys.length} chave(s) duplicada(s) detectada(s) (nenhum item removido).`;
                 note.appendChild(dup);
             }
-            const tech = document.createElement('details');
-            const sum = document.createElement('summary');
-            sum.textContent = 'Contrato técnico pendente';
-            const code = document.createElement('code');
-            code.textContent = cap.missingContract || 'hmp-inventory.native.move(player, itemId, { fromHolder, toHolder })';
-            tech.append(sum, code);
-            note.appendChild(tech);
+            if (!canEquip) {
+                const tech = document.createElement('details');
+                const sum = document.createElement('summary');
+                sum.textContent = 'Contrato técnico pendente';
+                const code = document.createElement('code');
+                code.textContent = cap.missingContract || 'player.inventory.move(itemId, { fromHolder: "BroomStorage", toHolder: "ActiveBroom", count: 1 }, callback)';
+                tech.append(sum, code);
+                note.appendChild(tech);
+            }
             broomBanner = note;
 
             const filteredBrooms = state.eqSearch
                 ? broomSummary.owned.filter((b) => `${b.label || ''} ${b.itemId || ''} ${b.name || ''}`.toLowerCase().includes(state.eqSearch))
                 : broomSummary.owned;
 
-            rows = filteredBrooms.map((b) => ({
-                title: b.label || b.itemId || b.name,
-                sub: `${b.holder || 'BroomStorage'} • ${b.itemId || b.name}`,
-                icon: safeIcon(b.icon, b),
-                badgeText: b.equipped ? 'Em Uso' : 'Guardada',
-                isEquipped: Boolean(b.equipped),
-                isReadOnly: true,
-                onClick: () => {
-                    showStatus('Troca de vassoura indisponível via API do servidor: use o menu nativo do jogo.');
-                },
-            }));
-        } else if (state.eqFilter === 'Wand') {
-            const allStyles = Array.isArray(eq.wandStyles) ? eq.wandStyles : [];
-            const filtered = state.eqSearch
-                ? allStyles.filter((s) => String(s).toLowerCase().includes(state.eqSearch))
-                : allStyles;
-            const sliced = filtered.slice(0, state.eqLimit);
-            rows = sliced.map((styleId) => {
-                const isEquipped = styleId === eq.wandStyle;
+            rows = filteredBrooms.map((b) => {
+                const isEq = Boolean(b.equipped);
+                const isBusy = Boolean(state.pendingBroomKey);
                 return {
-                    title: styleId,
-                    sub: 'Estilo de Varinha Nativo',
-                    isEquipped,
+                    title: b.label || b.itemId || b.name,
+                    sub: `${b.holder || (isEq ? 'ActiveBroom' : 'BroomStorage')} • ${b.itemId || b.name}`,
+                    icon: safeIcon(b.icon, b),
+                    badgeText: isEq ? 'Em Uso' : (canEquip ? 'Equipar' : 'Guardada'),
+                    isEquipped: isEq,
+                    isReadOnly: !canEquip,
+                    disabled: canEquip && isBusy,
                     onClick: () => {
-                        showStatus(`Aplicando estilo de varinha: ${styleId}...`);
-                        send('equipment:apply', { kind: 'wand', style: styleId });
+                        if (!canEquip) {
+                            showStatus('Troca de vassoura indisponível via API do servidor: use o menu nativo do jogo.');
+                            return;
+                        }
+                        triggerBroomAction(b, !isEq);
                     },
                 };
             });
-            eqLoadMoreBtn?.classList.toggle('hidden', filtered.length <= state.eqLimit);
-            if (eqLoadMoreBtn) {
-                eqLoadMoreBtn.onclick = () => {
-                    state.eqLimit += 80;
-                    renderEquipmentView();
-                };
-            }
+        } else if (state.eqFilter === 'Wand') {
+            eqLoadMoreBtn?.classList.add('hidden');
+            const note = document.createElement('div');
+            note.className = 'eq-broom-note';
+            const headline = document.createElement('strong');
+            headline.textContent = 'Aparência definida no Olivaras';
+            const body = document.createElement('span');
+            body.textContent = 'A aparência da varinha é escolhida no Olivaras e não pode ser alterada depois.';
+            note.append(headline, body);
+            broomBanner = note;
+
+            rows = eq.wandStyle
+                ? [{
+                    title: eq.wandStyle,
+                    sub: 'Estilo atual da varinha (somente leitura)',
+                    badgeText: 'Definida',
+                    isEquipped: true,
+                    isReadOnly: true,
+                    readOnlyDescription: 'Somente leitura — definida no Olivaras',
+                    onClick: () => {
+                        showStatus('A aparência da varinha é escolhida no Olivaras e não pode ser alterada depois.');
+                    },
+                }]
+                : [];
         } else {
             eqLoadMoreBtn?.classList.add('hidden');
             const gearList = Array.isArray(eq.availableBySlot?.[state.eqFilter]) ? eq.availableBySlot[state.eqFilter] : [];
@@ -1106,7 +1234,10 @@
                 const btn = document.createElement('button');
                 btn.type = 'button';
                 btn.className = `eq-item-row ${row.isEquipped ? 'is-equipped' : ''}`.trim();
-                if (row.isReadOnly) btn.setAttribute?.('aria-description', 'Somente leitura — troque pelo menu nativo do jogo');
+                if (row.disabled) btn.disabled = true;
+                if (row.isReadOnly) {
+                    btn.setAttribute?.('aria-description', row.readOnlyDescription || 'Somente leitura — troque pelo menu nativo do jogo');
+                }
                 const meta = document.createElement('div');
                 meta.className = 'eq-item-meta';
                 if (row.icon) {
@@ -1139,7 +1270,9 @@
                 empty.className = 'zone-hint';
                 empty.textContent = state.eqFilter === 'Broom'
                     ? 'Nenhuma vassoura detectada em BroomStorage.'
-                    : 'Nenhum item encontrado para este espaço.';
+                    : (state.eqFilter === 'Wand'
+                        ? 'A aparência da varinha será definida ao escolher sua varinha no Olivaras.'
+                        : 'Nenhum item encontrado para este espaço.');
                 return empty;
             })()];
 
@@ -1148,12 +1281,13 @@
         // Surrounding Slots around Live 3D Avatar
         const leftNodes = [];
         const rightNodes = [];
+        const broomCanEquip = broomSummary.capability?.canEquipServerSide === true;
         for (const def of SLOT_DEFS) {
             const box = document.createElement('div');
             box.className = [
                 'eq-slot-box',
                 state.eqFilter === def.id ? 'is-active' : '',
-                def.isBroom ? 'is-readonly' : '',
+                (def.isWand || (def.isBroom && !broomCanEquip)) ? 'is-readonly' : '',
             ].filter(Boolean).join(' ');
 
             const kicker = document.createElement('span');
@@ -1172,12 +1306,21 @@
 
             box.append(kicker, val);
 
-            if (def.isBroom) {
+            if (def.isWand) {
                 const sub = document.createElement('span');
                 sub.className = 'eq-slot-sub';
-                sub.textContent = broomSummary.equippedItem
-                    ? `Menu do jogo • ${broomSummary.count} poss.`
-                    : 'Somente leitura • Menu do jogo';
+                sub.textContent = 'Somente leitura • Olivaras';
+                box.appendChild(sub);
+            } else if (def.isBroom) {
+                const sub = document.createElement('span');
+                sub.className = 'eq-slot-sub';
+                sub.textContent = broomCanEquip
+                    ? (broomSummary.equippedItem
+                        ? `ActiveBroom • ${broomSummary.count} poss.`
+                        : `BroomStorage • ${broomSummary.count} poss.`)
+                    : (broomSummary.equippedItem
+                        ? `Menu do jogo • ${broomSummary.count} poss.`
+                        : 'Somente leitura • Menu do jogo');
                 box.appendChild(sub);
             }
 
@@ -1373,10 +1516,22 @@
             };
         }
         if (next.house) applyTheme(next.house);
+        if (next.lastAction && typeof next.lastAction === 'object') {
+            const seq = Number(next.lastAction.seq) || 0;
+            if (seq > state.lastActionSeq) {
+                state.lastActionSeq = seq;
+                clearPendingBroomState();
+                if (next.lastAction.message) showStatus(next.lastAction.message);
+                if (next.lastAction.ok && (next.lastAction.action === 'broom:equip' || next.lastAction.action === 'broom:unequip')) {
+                    playUiMicroChime(true);
+                }
+            }
+        }
         if (state.selectedKey && !(next.items || state.data.items || []).some((it) => itemKey(it) === state.selectedKey)) {
             state.selectedKey = '';
         }
         if (state.mode === 'inventory') renderInventoryView();
+        else renderEquipmentView();
     });
 
     window.addEventListener('viccs:inventory:consumed', (ev) => {

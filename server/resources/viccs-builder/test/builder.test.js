@@ -2464,7 +2464,7 @@ test('1.17.4.0.0.7l Dialogue options support triggering viccs-locations interact
     assert.match(dialogueApp, /opt\.locationBehaviorId/);
 });
 
-test('1.17.4.0.0.7n viccs-builder: interação NPC configurável sem loop infinito (none, gesture_greet_ronen, retorno ao idle)', async () => {
+test('1.17.4.0.0.7n viccs-builder: interação NPC configurável sem loop infinito (padrão none, opt-in gesture_greet_ronen, retorno ao idle)', async () => {
     const fs = require('node:fs');
     const path = require('node:path');
     const { CURATED_NPC_INTERACT_ANIMATIONS, HL_NEUTRAL_TRANSITION_CLIP } = require('../shared/constants');
@@ -2482,7 +2482,30 @@ test('1.17.4.0.0.7n viccs-builder: interação NPC configurável sem loop infini
         position: { x: 100, y: 200, z: 300 },
     });
     assert.equal(normDefault.ok, true);
-    assert.equal(normDefault.value.interaction.interactAnim, 'gesture_greet_ronen');
+    assert.equal(normDefault.value.interaction.interactAnim, 'none');
+    assert.equal(normDefault.value.interaction.interactAnimOptIn, false);
+
+    const normLegacy = normalizeNpcInput({
+        npcId: 'npc_interact_legacy',
+        name: 'Legado',
+        modelId: 'GerboldOllivander',
+        position: { x: 100, y: 200, z: 300 },
+        interaction: { interactAnim: 'gesture_greet_ronen' },
+    });
+    assert.equal(normLegacy.ok, true);
+    assert.equal(normLegacy.value.interaction.interactAnim, 'none');
+    assert.equal(normLegacy.value.interaction.interactAnimOptIn, false);
+
+    const normOptIn = normalizeNpcInput({
+        npcId: 'npc_interact_optin',
+        name: 'OptIn',
+        modelId: 'GerboldOllivander',
+        position: { x: 100, y: 200, z: 300 },
+        interaction: { interactAnim: 'gesture_greet_ronen', interactAnimOptIn: true },
+    });
+    assert.equal(normOptIn.ok, true);
+    assert.equal(normOptIn.value.interaction.interactAnim, 'gesture_greet_ronen');
+    assert.equal(normOptIn.value.interaction.interactAnimOptIn, true);
 
     const normNone = normalizeNpcInput({
         npcId: 'npc_interact_none',

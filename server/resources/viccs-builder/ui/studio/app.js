@@ -102,7 +102,7 @@
             disposition: 'friendly',
             behavior: { type: 'idle', waypoints: [] },
             animations: { mode: 'loop', items: [], playOnlyWhenPlayersNear: true },
-            interaction: { primaryAction: 'auto', interactAnim: 'gesture_greet_ronen', promptLabel: 'Falar com Novo Personagem', radius: 240, promptDistance: 210, requiredHouse: '', requiredGroup: '' },
+            interaction: { primaryAction: 'auto', interactAnim: 'none', interactAnimOptIn: false, promptLabel: 'Falar com Novo Personagem', radius: 240, promptDistance: 210, requiredHouse: '', requiredGroup: '' },
             links: { dialogueId: '', shopId: '' },
             audio: { onOpenCue: '', onCloseCue: '', onTradeCue: '' },
             vfx: { onOpenVfx: '', onTradeVfx: '' },
@@ -128,7 +128,7 @@
             errorCue: 'UI_Vendor_Not_Enough_Money',
             openVfx: '/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies',
             tradeVfx: '/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE',
-            thanksAnim: 'gesture_greet_wave',
+            thanksAnim: 'none',
             requiredHouse: '',
             requiredGroup: '',
             offers: [],
@@ -1008,14 +1008,14 @@
         const interactAnimList = Array.isArray(state.catalogs?.interactAnimations) && state.catalogs.interactAnimations.length
             ? state.catalogs.interactAnimations
             : [
-                { id: 'none', label: 'Nenhuma (manter postura atual)', category: 'Sem Animação' },
-                { id: 'gesture_greet_ronen', label: 'Saudação · Aceno Cortês (Padrão)', category: 'Gestos & Diálogo' },
+                { id: 'none', label: 'Nenhuma · Manter postura atual (Padrão seguro)', category: 'Sem Animação' },
+                { id: 'gesture_greet_ronen', label: 'Saudação · Aceno em Caminhada (Corpo Inteiro · Opcional)', category: 'Gestos & Diálogo' },
                 ...(Array.isArray(state.presets?.curatedAnimations) ? state.presets.curatedAnimations : []),
             ];
         populateSimpleSelect(
             $('sel-npc-interact-anim'),
             interactAnimList.map((a) => ({ value: a.id, label: a.label, category: a.category || 'Gestos & Diálogo' })),
-            { currentValue: state.npcDraft.interaction?.interactAnim || 'gesture_greet_ronen', groupByCategory: true },
+            { currentValue: state.npcDraft.interaction?.interactAnim || 'none', groupByCategory: true },
         );
         populateSimpleSelect(
             $('sel-npc-group'),
@@ -1129,7 +1129,8 @@
             interaction: {
                 ...state.npcDraft.interaction,
                 primaryAction: $('sel-npc-primary-action')?.value || 'auto',
-                interactAnim: $('sel-npc-interact-anim')?.value || 'gesture_greet_ronen',
+                interactAnim: $('sel-npc-interact-anim')?.value || 'none',
+                interactAnimOptIn: ($('sel-npc-interact-anim')?.value || 'none') !== 'none',
                 promptLabel: $('inp-npc-prompt').value.trim(),
                 radius: Number($('inp-npc-radius').value) || 240,
                 promptDistance: Number($('inp-npc-prompt-dist').value) || 210,
@@ -1785,7 +1786,7 @@
         populateSimpleSelect(
             $('sel-shop-thanks-anim'),
             curated.map((a) => ({ value: a.id, label: a.label, category: a.category || 'Gestos HL' })),
-            { emptyLabel: '(Sem gesto especial)', currentValue: s.thanksAnim || 'gesture_greet_wave', groupByCategory: true },
+            { emptyLabel: '(Nenhuma · Manter postura)', currentValue: s.thanksAnim && s.thanksAnim !== 'none' ? s.thanksAnim : '', groupByCategory: true },
         );
         populateSimpleSelect(
             $('sel-shop-house'),
@@ -2036,7 +2037,7 @@
             buyCue: $('sel-shop-buy-cue')?.value || 'fgb_magic_item_pickup_Play',
             sellCue: $('sel-shop-sell-cue')?.value || 'COM_38_Chest_Appearing_Stinger',
             tradeVfx: $('sel-shop-trade-vfx')?.value ?? '',
-            thanksAnim: $('sel-shop-thanks-anim')?.value || 'gesture_greet_wave',
+            thanksAnim: $('sel-shop-thanks-anim')?.value || 'none',
             requiredHouse: $('sel-shop-house')?.value || null,
             requiredGroup: $('sel-shop-group')?.value || null,
             enabled: $('chk-shop-enabled').checked,
@@ -2247,7 +2248,7 @@
             setFeedback(false, 'Salve o NPC antes de testar a animação de interação no mundo.');
             return;
         }
-        const chosen = $('sel-npc-interact-anim')?.value || 'gesture_greet_ronen';
+        const chosen = $('sel-npc-interact-anim')?.value || 'none';
         if (chosen === 'none') {
             setFeedback(true, 'Animação de interação definida como Nenhuma.');
             return;
@@ -2258,9 +2259,7 @@
         const interactAnim = $('sel-npc-interact-anim')?.value;
         emitToClient('viccs:builder:fx:preview', {
             npcId: $('inp-npc-id').value.trim(),
-            anim: interactAnim && interactAnim !== 'none'
-                ? interactAnim
-                : (state.npcDraft?.animations?.items?.[0]?.clip || state.npcDraft?.animations?.items?.[0]?.id || null),
+            anim: interactAnim && interactAnim !== 'none' ? interactAnim : null,
             cue: $('sel-npc-audio-open')?.value || 'UI_Notification_General',
             vfx: $('sel-npc-vfx-open')?.value || '/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies',
         });
@@ -2395,9 +2394,10 @@
         emitToClient('viccs:builder:shop:test', { shopId: id, npcId, speakerName: $('inp-shop-label').value.trim() });
     });
     $('btn-preview-shop-fx')?.addEventListener('click', () => {
+        const thanksAnim = $('sel-shop-thanks-anim')?.value;
         emitToClient('viccs:builder:fx:preview', {
             npcId: $('sel-shop-link-npc')?.value || null,
-            anim: $('sel-shop-thanks-anim')?.value || 'gesture_greet_wave',
+            anim: thanksAnim && thanksAnim !== 'none' ? thanksAnim : null,
             cue: $('sel-shop-buy-cue')?.value || 'fgb_magic_item_pickup_Play',
             vfx: $('sel-shop-trade-vfx')?.value || '/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE',
         });

@@ -420,7 +420,7 @@ const CURATED_NPC_ANIMATIONS = Object.freeze([
     },
     {
         id: 'gesture_greet_ronen',
-        label: 'Saudação · Aceno Cortês (Padrão)',
+        label: 'Saudação · Aceno em Caminhada (Corpo Inteiro · Opcional)',
         category: 'Gestos & Diálogo',
         clip: '/Game/Animation/Human/Hu_Gesture_Walk_HandWave_LftHnd_anm.Hu_Gesture_Walk_HandWave_LftHnd_anm',
         loop: false,
@@ -578,7 +578,7 @@ const NPC_INTERACTION_MODES = Object.freeze([
 const CURATED_NPC_INTERACT_ANIMATIONS = Object.freeze([
     {
         id: 'none',
-        label: 'Nenhuma (manter postura atual)',
+        label: 'Nenhuma · Manter postura atual (Padrão seguro)',
         category: 'Sem Animação',
         clip: '',
         durationMs: 0,

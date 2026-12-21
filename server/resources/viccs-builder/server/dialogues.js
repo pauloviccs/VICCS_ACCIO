@@ -201,7 +201,7 @@ function createDialogueService({
         if (node.anim && String(node.anim).trim().toLowerCase() !== 'none' && typeof onNodeAnimation === 'function') {
             onNodeAnimation(session.npcId, sanitizeAnimPath(node.anim, 160) || node.anim);
         } else if (session.isOpening && session.npcId && typeof onNodeAnimation === 'function') {
-            const openAnim = String(session.interactAnim || 'gesture_speak_casual').trim();
+            const openAnim = String(session.interactAnim || 'none').trim();
             if (openAnim && openAnim.toLowerCase() !== 'none') {
                 onNodeAnimation(session.npcId, openAnim);
             }
@@ -266,7 +266,7 @@ function createDialogueService({
             openCue: sanitizeAudioCue(npc?.audio?.onOpenCue || config?.dialogue?.defaultAudioOnOpen || null),
             closeCue: sanitizeAudioCue(npc?.audio?.onCloseCue || null),
             openVfx: npc?.vfx?.onOpenVfx ? sanitizeVfxPath(npc.vfx.onOpenVfx) : null,
-            interactAnim: String(npc?.interaction?.interactAnim || '').trim() || null,
+            interactAnim: String(npc?.interaction?.interactAnim || 'none').trim() || 'none',
             isOpening: true,
             dialogueId: dlg.dialogueId,
             nodeId: dlg.start,

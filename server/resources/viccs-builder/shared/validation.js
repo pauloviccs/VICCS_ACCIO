@@ -500,8 +500,17 @@ function normalizeNpcInput(raw, opts = {}) {
                     : 'auto',
                 interactAnim: (() => {
                     const rawAnim = String(raw.interaction?.interactAnim ?? '').trim();
-                    if (rawAnim.toLowerCase() === 'none') return 'none';
-                    return sanitizeAnimPath(rawAnim, 160) || rawAnim || 'gesture_greet_ronen';
+                    const lower = rawAnim.toLowerCase();
+                    if (!rawAnim || lower === 'none') return 'none';
+                    if (lower === 'gesture_greet_ronen' && raw.interaction?.interactAnimOptIn !== true) return 'none';
+                    return sanitizeAnimPath(rawAnim, 160) || rawAnim || 'none';
+                })(),
+                interactAnimOptIn: (() => {
+                    const rawAnim = String(raw.interaction?.interactAnim ?? '').trim();
+                    const lower = rawAnim.toLowerCase();
+                    if (!rawAnim || lower === 'none') return false;
+                    if (lower === 'gesture_greet_ronen') return raw.interaction?.interactAnimOptIn === true;
+                    return true;
                 })(),
                 promptLabel: cleanText(raw.interaction?.promptLabel || `Falar com ${cleanText(raw.name || modelId, 60)}`, 80),
                 radius,
@@ -846,7 +855,11 @@ function normalizeShopInput(raw, opts = {}) {
             tradeVfx: raw.tradeVfx === undefined
                 ? (opts.config?.shop?.defaultTradeVfx || '/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE')
                 : (raw.tradeVfx ? sanitizeVfxPath(raw.tradeVfx) : null),
-            thanksAnim: sanitizeAnimPath(raw.thanksAnim || 'gesture_cheer', 160) || 'gesture_cheer',
+            thanksAnim: (() => {
+                const rawAnim = String(raw.thanksAnim ?? '').trim();
+                if (!rawAnim || rawAnim.toLowerCase() === 'none') return 'none';
+                return sanitizeAnimPath(rawAnim, 160) || rawAnim || 'none';
+            })(),
             requiredHouse: HOUSES.includes(houseRaw) ? houseRaw : null,
             requiredGroup: cleanText(raw.requiredGroup || '', 48) || null,
             offers,

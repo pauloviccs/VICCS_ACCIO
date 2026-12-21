@@ -612,11 +612,24 @@ function createNpcService({
     async function hydrateFromDb() {
         const rows = await database.listNpcs();
         npcs.clear();
+        let migratedInteractAnim = 0;
         for (const row of rows) {
+            const rawInteractAnim = String(row?.interaction?.interactAnim ?? '').trim();
             const norm = normalizeNpcInput(row, { config });
             const cleanNpc = norm.ok ? { ...row, ...norm.value, npcId: row.npcId } : row;
+            if (
+                norm.ok &&
+                rawInteractAnim.toLowerCase() === 'gesture_greet_ronen' &&
+                row?.interaction?.interactAnimOptIn !== true &&
+                cleanNpc.interaction?.interactAnim === 'none'
+            ) {
+                migratedInteractAnim += 1;
+            }
             npcs.set(cleanNpc.npcId, cleanNpc);
             spatialIndex.upsert(cleanNpc.npcId, 'npc', cleanNpc);
+        }
+        if (migratedInteractAnim > 0) {
+            logger?.info?.(`[viccs-builder] Migrados ${migratedInteractAnim} NPC(s) legado(s) de interactAnim='gesture_greet_ronen' para 'none' (opt-in explícito).`);
         }
         return rows.length;
     }

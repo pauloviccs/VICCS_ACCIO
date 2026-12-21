@@ -288,14 +288,17 @@ npcService = createNpcService({
     viccsCore: ViccsCore,
     listPlayers: listOnlinePlayers,
     onInteractNpc: async (player, npc) => {
+        const triggerOptInInteractAnim = () => {
+            const anim = String(npc?.interaction?.interactAnim || 'none').trim();
+            if (anim && anim.toLowerCase() !== 'none') {
+                npcService?.triggerDialogueNodeAnimation?.(npc.npcId, anim);
+            }
+        };
         const mode = String(npc?.interaction?.primaryAction || 'auto');
         const behaviorId = String(npc?.links?.locationBehaviorId || '').trim();
         if (mode === 'location_behavior') {
             if (behaviorId) {
-                const locInteractAnim = String(npc?.interaction?.interactAnim || 'gesture_greet_ronen').trim();
-                if (locInteractAnim && locInteractAnim.toLowerCase() !== 'none') {
-                    npcService?.triggerDialogueNodeAnimation?.(npc.npcId, locInteractAnim);
-                }
+                triggerOptInInteractAnim();
                 await triggerNpcLocationBehavior(player, npc, behaviorId);
                 return;
             }
@@ -330,10 +333,7 @@ npcService = createNpcService({
             return;
         }
         if (mode === 'auto' && behaviorId) {
-            const autoLocAnim = String(npc?.interaction?.interactAnim || 'gesture_greet_ronen').trim();
-            if (autoLocAnim && autoLocAnim.toLowerCase() !== 'none') {
-                npcService?.triggerDialogueNodeAnimation?.(npc.npcId, autoLocAnim);
-            }
+            triggerOptInInteractAnim();
             await triggerNpcLocationBehavior(player, npc, behaviorId);
             return;
         }
@@ -345,18 +345,12 @@ npcService = createNpcService({
             return;
         }
         if (behaviorId) {
-            const fallbackLocAnim = String(npc?.interaction?.interactAnim || 'gesture_greet_ronen').trim();
-            if (fallbackLocAnim && fallbackLocAnim.toLowerCase() !== 'none') {
-                npcService?.triggerDialogueNodeAnimation?.(npc.npcId, fallbackLocAnim);
-            }
+            triggerOptInInteractAnim();
             await triggerNpcLocationBehavior(player, npc, behaviorId);
             return;
         }
         const greetCue = npc?.audio?.onOpenCue || config?.dialogue?.defaultAudioOnOpen || 'UI_Notification_General';
-        const configuredAnim = String(npc?.interaction?.interactAnim || 'gesture_greet_ronen').trim();
-        if (configuredAnim && configuredAnim.toLowerCase() !== 'none') {
-            npcService?.triggerDialogueNodeAnimation?.(npc.npcId, configuredAnim);
-        }
+        triggerOptInInteractAnim();
         emitWorldFxForPlayer(player, npc.npcId, {
             cue: greetCue,
             vfx: npc?.vfx?.onOpenVfx || null,

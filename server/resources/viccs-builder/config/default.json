@@ -98,7 +98,7 @@
     "defaultErrorCue": "UI_Vendor_Not_Enough_Money",
     "defaultOpenVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies",
     "defaultTradeVfx": "/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE",
-    "defaultThanksAnim": "gesture_greet_ronen"
+    "defaultThanksAnim": "none"
   },
   "rewards": {
     "maxGalleonsPerOption": 50,

@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════════════════════
 // VICCS Accio — PolyZone Studio Item Catalog & Loot Validation
 // Arquivo: ui/item-catalog.js
-// Descrição: Catálogo estático fiel a HL_COLLECTIBLES (45 itens)
+// Descrição: Catálogo estático fiel a HL_COLLECTIBLES (46 itens)
 //            + itens curados de hmp-inventory (9 itens), merge
 //            opcional com presets.items do servidor e helpers de
 //            normalização idênticos a shared/geometry.js.
@@ -52,6 +52,7 @@
         { id: 'mandrake', label: 'Mandrágora', category: 'Ingredientes & Outros', rarity: 'rare', maxStack: 12, icon: 'fw://resources/viccs-ui/ui/assets/hl/items/mandrake.jpg', source: 'hl-collectibles' },
         { id: 'venomous_tentacula', label: 'Tentácula Venenosa', category: 'Ingredientes & Outros', rarity: 'rare', maxStack: 12, icon: 'fw://resources/viccs-ui/ui/assets/hl/items/venomous-tentacula.jpg', source: 'hl-collectibles' },
         { id: 'spider_fang', label: 'Presa de Aranha', category: 'Ingredientes & Outros', rarity: 'uncommon', maxStack: 999, icon: 'fw://resources/viccs-ui/ui/assets/hl/collectibles/spider-fang.png', source: 'hl-collectibles' },
+        { id: 'acromantula_venom', label: 'Veneno de Acromântula', category: 'Ingredientes & Outros', rarity: 'arcane', maxStack: 999, icon: 'fw://resources/viccs-ui/ui/assets/hl/collectibles/troll-bogeys.png', source: 'hl-collectibles' },
         { id: 'troll_bogeys', label: 'Meleca de Trasgo', category: 'Ingredientes & Outros', rarity: 'rare', maxStack: 999, icon: 'fw://resources/viccs-ui/ui/assets/hl/collectibles/troll-bogeys.png', source: 'hl-collectibles' },
         { id: 'dugbog_tongue', label: 'Língua de Dugbog', category: 'Ingredientes & Outros', rarity: 'uncommon', maxStack: 999, icon: 'fw://resources/viccs-ui/ui/assets/hl/collectibles/dugbog-tongue.jpg', source: 'hl-collectibles' },
         { id: 'mongrel_fur', label: 'Pelo de Cão-Lobo (Mongrel)', category: 'Ingredientes & Outros', rarity: 'common', maxStack: 999, icon: 'fw://resources/viccs-ui/ui/assets/hl/collectibles/mongrel-fur.jpg', source: 'hl-collectibles' },

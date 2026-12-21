@@ -27,6 +27,26 @@ function parsePayload(raw) {
     }
 }
 
+const HMP_CURATED_ITEM_IDS = Object.freeze(new Set([
+    'focus_potion',
+    'thunderbrew',
+    'edurus_potion',
+    'felix_felicis',
+    'invisibility_potion',
+    'maxima_potion',
+    'wiggenweld_potion',
+    'chomping_cabbage',
+    'mandrake',
+    'venomous_tentacula',
+    'ashwinder_eggs',
+    'horklump_juice',
+    'lacewing_flies',
+    'leech_juice',
+    'moonstone',
+    'fertiliser',
+    'galleons',
+]));
+
 function registerServerEvents({
     resourceName,
     events,
@@ -37,6 +57,7 @@ function registerServerEvents({
     resolveOnlinePlayer,
     getOptApi,
     logger,
+    loadHlCollectibles = null,
 }) {
     const dashboardLimiter = hmp.rateLimit.create({ limit: 20, windowMs: 1000 });
     const traceLimiter = hmp.rateLimit.create({ limit: 30, windowMs: 1000 });
@@ -141,6 +162,80 @@ function registerServerEvents({
         return merged;
     }
 
+    function resolveItemCatalog() {
+        const byId = new Map();
+        let collectibles = [];
+        try {
+            if (typeof loadHlCollectibles === 'function') {
+                const loaded = loadHlCollectibles();
+                collectibles = Array.isArray(loaded) ? loaded : [];
+            } else {
+                const uiCollectibles = getOptApi?.('viccs-ui')?.collectibles;
+                if (typeof uiCollectibles === 'function') {
+                    const loaded = uiCollectibles();
+                    collectibles = Array.isArray(loaded) ? loaded : [];
+                } else if (Array.isArray(uiCollectibles)) {
+                    collectibles = uiCollectibles;
+                }
+            }
+        } catch (_) {
+            collectibles = [];
+        }
+
+        for (const entry of collectibles) {
+            const id = String(entry?.name || '').trim();
+            if (!id) continue;
+            byId.set(id, {
+                id,
+                label: String(entry.label || id).trim(),
+                category: String(entry.category || 'Ingredientes & Outros').trim(),
+                rarity: String(entry.rarity || 'common').trim().toLowerCase(),
+                maxStack: Math.max(1, Math.trunc(Number(entry.maxStack) || 999)),
+                icon: String(entry.icon || '').trim(),
+                source: 'hl-collectibles',
+            });
+        }
+
+        try {
+            const hmpInv = getOptApi?.('hmp-inventory');
+            const liveList = typeof hmpInv?.items?.list === 'function' ? hmpInv.items.list() : [];
+            for (const entry of (Array.isArray(liveList) ? liveList : [])) {
+                const rawName = String(entry?.name || '').trim();
+                if (!rawName) continue;
+                const isNative = entry?.native === true || Boolean(entry?.nativeId) || rawName.toLowerCase().startsWith('native:');
+                const id = rawName.replace(/^native:/i, '').trim();
+                if (!id) continue;
+                const lowerId = id.toLowerCase();
+                const owner = String(entry?.resource || '').trim();
+
+                if (isNative && !byId.has(id) && !HMP_CURATED_ITEM_IDS.has(lowerId) && (!owner || owner === 'hmp-inventory')) {
+                    continue;
+                }
+
+                const existing = byId.get(id);
+                if (existing) {
+                    if (!existing.icon && entry?.icon) existing.icon = String(entry.icon).trim();
+                    if (!(existing.maxStack > 0) && Number(entry?.maxStack) > 0) {
+                        existing.maxStack = Math.max(1, Math.trunc(Number(entry.maxStack)));
+                    }
+                    continue;
+                }
+
+                byId.set(id, {
+                    id,
+                    ...(entry?.label ? { label: String(entry.label).trim() } : {}),
+                    ...(entry?.category ? { category: String(entry.category).trim() } : {}),
+                    ...(entry?.rarity ? { rarity: String(entry.rarity).trim().toLowerCase() } : {}),
+                    ...(Number(entry?.maxStack) > 0 ? { maxStack: Math.max(1, Math.trunc(Number(entry.maxStack))) } : {}),
+                    ...(entry?.icon ? { icon: String(entry.icon).trim() } : {}),
+                    source: !owner || owner === 'hmp-inventory' ? 'hmp-inventory' : owner,
+                });
+            }
+        } catch (_) {}
+
+        return Array.from(byId.values());
+    }
+
     function buildDashboardSnapshot() {
         const zonesList = zoneManager.listZones().map((zone) => {
             const stats = proceduralEngine.getZoneRuntimeStats(zone.zoneId);
@@ -162,6 +257,7 @@ function registerServerEvents({
                 dangerLevels: DANGER_PRESETS,
                 spellCategories: SPELL_CATEGORIES,
                 houses: HOUSE_SLUGS,
+                items: resolveItemCatalog(),
             },
         };
     }

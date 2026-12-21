@@ -300,6 +300,16 @@ const HL_COLLECTIBLES = Object.freeze([
         nativePatterns: ['native:*spiderfang*', '*spider_fang*'],
     },
     {
+        name: 'acromantula_venom',
+        label: 'Veneno de Acromântula',
+        description: 'Peçonha rara e altamente valiosa extraída de Acromântulas da Floresta Proibida.',
+        icon: `${HL_COLLECTIBLES_ASSETS}/troll-bogeys.png`,
+        category: 'Ingredientes & Outros',
+        w: 1, h: 2, weightKg: 0.25, rotatable: true, rarity: 'arcane',
+        maxStack: 999, referenceValue: 180,
+        nativePatterns: ['native:*acromantula*venom*', '*acromantula_venom*'],
+    },
+    {
         name: 'troll_bogeys',
         label: 'Meleca de Trasgo',
         description: 'Secreção alquímica potente obtida após enfrentar trasgos.',

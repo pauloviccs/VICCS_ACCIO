@@ -327,7 +327,10 @@ test('Editor de loot de mob preserva item fora do catálogo, aplica progressive 
     doc.body.appendChild(container);
 
     const spiderZone = defaultConfig.zones.forbidden_forest_spider_hollow;
-    let currentLoot = JSON.parse(JSON.stringify(spiderZone.proceduralMobs[0].lootTable));
+    let currentLoot = [
+        ...JSON.parse(JSON.stringify(spiderZone.proceduralMobs[0].lootTable)),
+        { itemId: 'legacy_unregistered_item', chance: 0.1, min: 1, max: 1 },
+    ];
 
     LootEditor.renderMobLootEditor({
         container,
@@ -341,25 +344,28 @@ test('Editor de loot de mob preserva item fora do catálogo, aplica progressive 
     assert.ok(advDetails);
     assert.equal(advDetails.open, false);
 
-    // Information scent: alerta para acromantula_venom fora do catálogo + ícone real para spider_fang
+    // Information scent: spider_fang e acromantula_venom conhecidos com ícones reais; alerta âmbar para item sintético fora do catálogo
     const warnBadge = container.querySelector('.loot-warn-badge');
     assert.ok(warnBadge);
     assert.match(warnBadge.textContent, /1 fora do catálogo/);
 
     const rows = container.querySelectorAll('.loot-row');
-    assert.equal(rows.length, 2);
+    assert.equal(rows.length, 3);
     assert.equal(rows[0].classList.contains('is-unknown'), false);
-    assert.equal(rows[1].classList.contains('is-unknown'), true);
+    assert.equal(rows[1].classList.contains('is-unknown'), false);
+    assert.equal(rows[2].classList.contains('is-unknown'), true);
     assert.ok(rows[0].querySelector('.loot-item-icon').src.includes('spider-fang.png'));
+    assert.ok(rows[1].querySelector('.loot-item-icon').src.includes('troll-bogeys.png'));
+    assert.notEqual(rows[0].querySelector('.loot-item-icon').src, rows[1].querySelector('.loot-item-icon').src);
     assert.equal(rows[0].querySelector('.loot-chance-value').textContent, '75%');
 
     // Adicionar item via botão visual + escolher Wiggenweld via popover pesquisável
     const addBtn = container.querySelector('.loot-btn-add');
     addBtn.click();
-    assert.equal(currentLoot.length, 3);
+    assert.equal(currentLoot.length, 4);
 
     const triggers = container.querySelectorAll('.loot-item-trigger');
-    triggers[2].click();
+    triggers[3].click();
     assert.equal(LootEditor.isItemPickerOpen(), true);
 
     const search = doc.body.querySelector('.loot-picker-search');
@@ -370,20 +376,20 @@ test('Editor de loot de mob preserva item fora do catálogo, aplica progressive 
     assert.equal(opts[0].dataset.itemId, 'wiggenweld_potion');
     opts[0].click();
     assert.equal(LootEditor.isItemPickerOpen(), false);
-    assert.equal(currentLoot[2].itemId, 'wiggenweld_potion');
+    assert.equal(currentLoot[3].itemId, 'wiggenweld_potion');
 
     // Ajustar slider para 80% e min=3 / max=1 (deve auto-corrigir max para 3)
     const sliders = container.querySelectorAll('.loot-chance-slider');
-    sliders[2].value = '80';
-    sliders[2].dispatchEvent({ type: 'input', target: sliders[2] });
+    sliders[3].value = '80';
+    sliders[3].dispatchEvent({ type: 'input', target: sliders[3] });
     const mins = container.querySelectorAll('.loot-min-input');
     const maxs = container.querySelectorAll('.loot-max-input');
-    mins[2].value = '3';
-    maxs[2].value = '1';
-    mins[2].dispatchEvent({ type: 'change', target: mins[2] });
-    assert.equal(currentLoot[2].chance, 0.8);
-    assert.equal(currentLoot[2].min, 3);
-    assert.equal(currentLoot[2].max, 3);
+    mins[3].value = '3';
+    maxs[3].value = '1';
+    mins[3].dispatchEvent({ type: 'change', target: mins[3] });
+    assert.equal(currentLoot[3].chance, 0.8);
+    assert.equal(currentLoot[3].min, 3);
+    assert.equal(currentLoot[3].max, 3);
 
     // Round-trip: salvar no validador do servidor e reabrir
     const updatedZone = JSON.parse(JSON.stringify(spiderZone));
@@ -394,6 +400,7 @@ test('Editor de loot de mob preserva item fora do catálogo, aplica progressive 
     assert.deepEqual(reopenedLoot, [
         { itemId: 'spider_fang', chance: 0.75, min: 1, max: 2 },
         { itemId: 'acromantula_venom', chance: 0.2, min: 1, max: 1 },
+        { itemId: 'legacy_unregistered_item', chance: 0.1, min: 1, max: 1 },
         { itemId: 'wiggenweld_potion', chance: 0.8, min: 3, max: 3 },
     ]);
 
@@ -405,7 +412,7 @@ test('Editor de loot de mob preserva item fora do catálogo, aplica progressive 
     const errMsg = container.querySelector('.loot-inline-msg');
     assert.equal(errMsg.classList.contains('is-error'), true);
     assert.match(errMsg.textContent, /chance/i);
-    assert.equal(currentLoot.length, 3, 'Texto inválido não deve sobrescrever o estado');
+    assert.equal(currentLoot.length, 4, 'Texto inválido não deve sobrescrever o estado');
 });
 
 test('Editor de variantes de recurso calcula %, oculta propAsset em progressive disclosure e protege última variante', () => {

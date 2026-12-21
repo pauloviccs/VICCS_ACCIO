@@ -105,10 +105,156 @@ function normalizeIngameWandModel(raw = {}, canonicalWand = {}) {
     };
 }
 
+const DEFAULT_SHARED_VIRTUAL_WORLD = 0;
+const DEFAULT_CREATOR_VW_BASE = 10000;
+const DEFAULT_EPHEMERAL_VW_MAX = 20000;
+
+const DEFAULT_HEIGHT_PRESETS_CONFIG = Object.freeze({
+    enabled: true,
+    defaultPreset: 'adulto',
+    minScale: 0.7,
+    maxScale: 1.25,
+    presets: Object.freeze({
+        aluno: Object.freeze({ label: 'Aluno', scale: 0.85 }),
+        adulto: Object.freeze({ label: 'Adulto', scale: 1.0 }),
+    }),
+});
+
+/**
+ * Normaliza e resolve o preset de altura/porte (aluno/adulto) a partir de config.
+ */
+function resolveHeightPreset(rawInput, heightConfig = {}) {
+    const cfg = heightConfig && typeof heightConfig === 'object' ? heightConfig : {};
+    const minScale = Number.isFinite(Number(cfg.minScale)) ? Math.max(0.4, Number(cfg.minScale)) : DEFAULT_HEIGHT_PRESETS_CONFIG.minScale;
+    const maxScale = Number.isFinite(Number(cfg.maxScale)) ? Math.min(2.0, Math.max(minScale, Number(cfg.maxScale))) : DEFAULT_HEIGHT_PRESETS_CONFIG.maxScale;
+    const clampScale = (value) => Math.round(Math.min(maxScale, Math.max(minScale, Number(value))) * 100) / 100;
+
+    const rawPresets = cfg.presets && typeof cfg.presets === 'object' ? cfg.presets : DEFAULT_HEIGHT_PRESETS_CONFIG.presets;
+    const entries = {};
+    for (const [key, def] of Object.entries(rawPresets)) {
+        const cleanKey = String(key || '').trim().toLowerCase();
+        if (!cleanKey) continue;
+        const scaleVal = Number(def?.scale);
+        if (!Number.isFinite(scaleVal)) continue;
+        entries[cleanKey] = {
+            id: cleanKey,
+            label: String(def?.label || cleanKey).trim().slice(0, 32) || cleanKey,
+            scale: clampScale(scaleVal),
+        };
+    }
+    if (!Object.keys(entries).length) {
+        entries.aluno = { id: 'aluno', label: 'Aluno', scale: clampScale(0.85) };
+        entries.adulto = { id: 'adulto', label: 'Adulto', scale: clampScale(1.0) };
+    }
+
+    const defaultKey = String(cfg.defaultPreset || DEFAULT_HEIGHT_PRESETS_CONFIG.defaultPreset).trim().toLowerCase();
+    const fallback = entries[defaultKey] || entries.adulto || Object.values(entries)[0];
+
+    if (typeof rawInput === 'number' && Number.isFinite(rawInput)) {
+        const clamped = clampScale(rawInput);
+        const match = Object.values(entries).find((p) => Math.abs(p.scale - clamped) < 0.01);
+        return match || { id: fallback.id, label: fallback.label, scale: clamped };
+    }
+
+    const cleanRaw = String(rawInput?.preset || rawInput?.id || rawInput || '').trim().toLowerCase();
+    const aliasMap = {
+        student: 'aluno',
+        estudante: 'aluno',
+        jovem: 'aluno',
+        child: 'aluno',
+        adult: 'adulto',
+        professor: 'adulto',
+        default: defaultKey,
+    };
+    const resolvedKey = entries[cleanRaw] ? cleanRaw : (aliasMap[cleanRaw] && entries[aliasMap[cleanRaw]] ? aliasMap[cleanRaw] : '');
+    if (resolvedKey && entries[resolvedKey]) {
+        return { ...entries[resolvedKey] };
+    }
+    if (rawInput && typeof rawInput === 'object' && Number.isFinite(Number(rawInput.scale))) {
+        const clamped = clampScale(rawInput.scale);
+        const match = Object.values(entries).find((p) => Math.abs(p.scale - clamped) < 0.01);
+        return match || { id: fallback.id, label: fallback.label, scale: clamped };
+    }
+    return { ...fallback };
+}
+
+/**
+ * Retorna a lista pública de presets de altura configurados.
+ */
+function listHeightPresets(heightConfig = {}) {
+    const cfg = heightConfig && typeof heightConfig === 'object' ? heightConfig : {};
+    const rawPresets = cfg.presets && typeof cfg.presets === 'object' ? cfg.presets : DEFAULT_HEIGHT_PRESETS_CONFIG.presets;
+    const keys = Object.keys(rawPresets);
+    if (!keys.length) {
+        return [
+            resolveHeightPreset('aluno', cfg),
+            resolveHeightPreset('adulto', cfg),
+        ];
+    }
+    return keys.map((key) => resolveHeightPreset(key, cfg));
+}
+
+/**
+ * Indica se um virtualWorld pertence à faixa efêmera isolada do creatorBackdrop (padrão 10000..19999).
+ */
+function isEphemeralCreatorWorld(virtualWorld, backdropConfig = {}) {
+    const vw = Number(virtualWorld);
+    if (!Number.isSafeInteger(vw) || vw <= 0) return false;
+    const vwBase = Math.max(1000, Math.trunc(Number(backdropConfig?.virtualWorldBase) || DEFAULT_CREATOR_VW_BASE));
+    const vwMax = Math.max(vwBase + 1000, Math.trunc(Number(backdropConfig?.ephemeralWorldMax) || DEFAULT_EPHEMERAL_VW_MAX));
+    return vw >= vwBase && vw < vwMax;
+}
+
+/**
+ * Resolve o virtualWorld seguro de retorno ao sair do creatorBackdrop,
+ * impedindo herdar mundos isolados efêmeros (>= virtualWorldBase).
+ */
+function resolveRestoreVirtualWorld(rawVirtualWorld, backdropConfig = {}) {
+    const sharedWorld = Number.isSafeInteger(Number(backdropConfig?.sharedVirtualWorld))
+        ? Math.max(0, Math.trunc(Number(backdropConfig.sharedVirtualWorld)))
+        : DEFAULT_SHARED_VIRTUAL_WORLD;
+    const vwBase = Math.max(1000, Math.trunc(Number(backdropConfig?.virtualWorldBase) || DEFAULT_CREATOR_VW_BASE));
+    const parsed = Number(rawVirtualWorld);
+    if (!Number.isSafeInteger(parsed) || parsed < 0 || parsed >= vwBase) {
+        return sharedWorld;
+    }
+    return parsed;
+}
+
+/**
+ * Decide se um jogador em Londres deve convergir imediatamente para o mundo compartilhado.
+ * Nunca interfere em estágios privados explícitos (creator ativo ou faixa >= ephemeralWorldMax, ex.: Olivaras 20000+).
+ */
+function shouldConvergeToSharedLondonWorld({
+    areaId = '',
+    currentVirtualWorld = 0,
+    inCreator = false,
+    inPrivateStage = false,
+    backdropConfig = {},
+} = {}) {
+    const sharedWorld = Number.isSafeInteger(Number(backdropConfig?.sharedVirtualWorld))
+        ? Math.max(0, Math.trunc(Number(backdropConfig.sharedVirtualWorld)))
+        : DEFAULT_SHARED_VIRTUAL_WORLD;
+    if (inCreator || inPrivateStage) {
+        return { shouldConverge: false, targetVirtualWorld: sharedWorld, reason: 'isolated_stage_active' };
+    }
+    const cleanArea = String(areaId || '').trim();
+    const expectedArea = String(backdropConfig?.areaId || 'Sil_LondonDungeon_DungeonMap').trim();
+    const isLondon = /sil_londondungeon/i.test(cleanArea) || (expectedArea && cleanArea.toLowerCase() === expectedArea.toLowerCase());
+    if (!isLondon) {
+        return { shouldConverge: false, targetVirtualWorld: sharedWorld, reason: 'not_london' };
+    }
+    const currentVw = Number.isSafeInteger(Number(currentVirtualWorld)) ? Number(currentVirtualWorld) : 0;
+    if (isEphemeralCreatorWorld(currentVw, backdropConfig)) {
+        return { shouldConverge: true, targetVirtualWorld: sharedWorld, reason: 'stale_creator_virtual_world' };
+    }
+    return { shouldConverge: false, targetVirtualWorld: sharedWorld, reason: 'already_converged_or_external_stage' };
+}
+
 /**
  * Monta view-model seguro para o painel CEF `/ficha` e `/varinha`.
  */
-function buildCharacterSheetViewModel({ character, profile, wand, house, handles = [], initialTab = 'sheet' }) {
+function buildCharacterSheetViewModel({ character, profile, wand, house, handles = [], initialTab = 'sheet', heightConfig = {} }) {
     const activeHouse = HOUSE_LABELS[house] ? house : (profile?.house || null);
     const handle = resolveWandHandle(wand?.handleId || wand?.handle_id, handles);
     const rawStory = String(profile?.characterBackstory || profile?.character_backstory || '').trim();
@@ -116,6 +262,10 @@ function buildCharacterSheetViewModel({ character, profile, wand, house, handles
         ? (rawStory.length > 650 ? `${rawStory.slice(0, 650).trim()}...` : rawStory)
         : 'Crônica registrada aguardando sincronização ministerial.';
     const dormitory = profile?.dormitory === 'witch' ? 'witch' : 'wizard';
+    const resolvedHeight = resolveHeightPreset(
+        profile?.height_preset || profile?.heightPreset || (profile?.height_scale ?? profile?.heightScale),
+        heightConfig,
+    );
 
     return {
         initialTab: initialTab === 'wand' ? 'wand' : 'sheet',
@@ -128,6 +278,10 @@ function buildCharacterSheetViewModel({ character, profile, wand, house, handles
         bloodStatusLabel: BLOOD_LABELS[profile?.bloodStatus || profile?.blood_status] || 'Mestiço',
         dormitory,
         dormitoryLabel: DORMITORY_LABELS[dormitory] || 'Bruxo (Ala Masculina)',
+        heightPreset: resolvedHeight.id,
+        heightLabel: resolvedHeight.label,
+        heightScale: resolvedHeight.scale,
+        heightPresets: listHeightPresets(heightConfig),
         birthDate: profile?.birthDate || profile?.birth_date || 'Não informado',
         birthPlace: profile?.birthPlace || profile?.birth_place || 'Grã-Bretanha',
         patronus: profile?.patronus || 'Não manifestado',
@@ -234,6 +388,7 @@ function planCreatorBackdropMove({ currentPosition = null, currentLocation = nul
         ? expectedArea.toLowerCase() === 'overland'
         : areaId.toLowerCase() === expectedArea.toLowerCase();
 
+    const safeRestoreWorld = resolveRestoreVirtualWorld(currentVirtualWorld, backdropConfig);
     const saved = currentPosition && Number.isFinite(Number(currentPosition.x))
         ? {
             x: Number(currentPosition.x),
@@ -241,7 +396,7 @@ function planCreatorBackdropMove({ currentPosition = null, currentLocation = nul
             z: Number(currentPosition.z),
             yaw: Number.isFinite(Number(currentLocation?.yaw)) ? Number(currentLocation.yaw) : undefined,
             areaId: areaId || 'Overland',
-            virtualWorld: Number.isSafeInteger(Number(currentVirtualWorld)) ? Number(currentVirtualWorld) : 0,
+            virtualWorld: safeRestoreWorld,
         }
         : null;
 
@@ -589,9 +744,16 @@ module.exports = {
     HOUSE_LABELS,
     DORMITORY_LABELS,
     GEAR_SLOTS,
+    DEFAULT_SHARED_VIRTUAL_WORLD,
+    DEFAULT_HEIGHT_PRESETS_CONFIG,
     resolveWandHandle,
     normalizeIngameWandModel,
     normalizeApplicationToProfile,
+    resolveHeightPreset,
+    listHeightPresets,
+    isEphemeralCreatorWorld,
+    resolveRestoreVirtualWorld,
+    shouldConvergeToSharedLondonWorld,
     buildCharacterSheetViewModel,
     buildCreatorPrefillFromApplication,
     planCreatorBackdropMove,

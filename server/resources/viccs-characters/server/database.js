@@ -5,6 +5,14 @@
 
 'use strict';
 
+function parseOptionalFiniteScale(value) {
+    if (value === null || value === undefined || typeof value === 'boolean') return null;
+    if (typeof value === 'string' && value.trim() === '') return null;
+    const num = Number(value);
+    if (!Number.isFinite(num) || num <= 0) return null;
+    return Math.round(num * 100) / 100;
+}
+
 function createDatabase({ mysql, logger }) {
     let migrated = false;
 
@@ -114,6 +122,15 @@ function createDatabase({ mysql, logger }) {
                         ADD COLUMN IF NOT EXISTS ollivanders_completed_at TIMESTAMP NULL AFTER ingame_flexibility`,
                 ],
             },
+            {
+                version: 8,
+                name: 'add height preset and scale columns for student/adult stature persistence',
+                statements: [
+                    `ALTER TABLE viccs_character_profiles
+                        ADD COLUMN IF NOT EXISTS height_preset VARCHAR(24) NOT NULL DEFAULT 'adulto' AFTER dormitory,
+                        ADD COLUMN IF NOT EXISTS height_scale DECIMAL(4,2) NOT NULL DEFAULT 1.00 AFTER height_preset`,
+                ],
+            },
         ]);
 
         migrated = true;
@@ -144,10 +161,14 @@ function createDatabase({ mysql, logger }) {
     }
 
     async function upsertProfile(characterId, data) {
+        const cleanHeightPreset = typeof data.heightPreset === 'string' && data.heightPreset.trim()
+            ? data.heightPreset.trim().toLowerCase().slice(0, 24)
+            : null;
+        const cleanHeightScale = parseOptionalFiniteScale(data.heightScale);
         await mysql.query(
             `INSERT INTO viccs_character_profiles
-                (character_id, supabase_application_id, discord_id, full_name, birth_date, birth_place, blood_status, dormitory, academic_year, patronus, preferred_house, character_backstory, word_count, house, secondary_house, hatstall, sorted_at, intro_completed)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (character_id, supabase_application_id, discord_id, full_name, birth_date, birth_place, blood_status, dormitory, height_preset, height_scale, academic_year, patronus, preferred_house, character_backstory, word_count, house, secondary_house, hatstall, sorted_at, intro_completed)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, 'adulto'), COALESCE(?, 1.00), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE
                 supabase_application_id = COALESCE(VALUES(supabase_application_id), supabase_application_id),
                 discord_id = COALESCE(VALUES(discord_id), discord_id),
@@ -156,6 +177,8 @@ function createDatabase({ mysql, logger }) {
                 birth_place = VALUES(birth_place),
                 blood_status = VALUES(blood_status),
                 dormitory = VALUES(dormitory),
+                height_preset = COALESCE(?, height_preset),
+                height_scale = COALESCE(?, height_scale),
                 academic_year = VALUES(academic_year),
                 patronus = VALUES(patronus),
                 preferred_house = COALESCE(VALUES(preferred_house), preferred_house),
@@ -175,6 +198,8 @@ function createDatabase({ mysql, logger }) {
                 data.birthPlace || 'Grã-Bretanha',
                 data.bloodStatus || 'half-blood',
                 data.dormitory === 'witch' ? 'witch' : 'wizard',
+                cleanHeightPreset,
+                cleanHeightScale,
                 Number(data.academicYear) || 1,
                 data.patronus || '',
                 data.preferredHouse || null,
@@ -185,10 +210,32 @@ function createDatabase({ mysql, logger }) {
                 data.hatstall ? 1 : 0,
                 data.sortedAt || null,
                 data.introCompleted ? 1 : 0,
+                cleanHeightPreset,
+                cleanHeightScale,
             ],
         );
 
         return await getProfile(characterId);
+    }
+
+    async function updateHeightPreset(characterId, { heightPreset = null, heightScale = null } = {}) {
+        const cid = Number(characterId);
+        if (!Number.isSafeInteger(cid) || cid <= 0) return null;
+        const cleanPreset = typeof heightPreset === 'string' && heightPreset.trim()
+            ? heightPreset.trim().toLowerCase().slice(0, 24)
+            : null;
+        const cleanScale = parseOptionalFiniteScale(heightScale);
+        if (!cleanPreset && cleanScale === null) {
+            return await getProfile(cid);
+        }
+        await mysql.update(
+            `UPDATE viccs_character_profiles
+             SET height_preset = COALESCE(?, height_preset),
+                 height_scale = COALESCE(?, height_scale)
+             WHERE character_id = ?`,
+            [cleanPreset, cleanScale, cid],
+        );
+        return await getProfile(cid);
     }
 
     async function upsertWand(characterId, wand) {
@@ -431,6 +478,7 @@ function createDatabase({ mysql, logger }) {
         updateSortingResult,
         markIntroCompleted,
         updateRobesState,
+        updateHeightPreset,
         updateApplicationStatus,
         markProfileDeleted,
         markHmpCharacterDeleted,

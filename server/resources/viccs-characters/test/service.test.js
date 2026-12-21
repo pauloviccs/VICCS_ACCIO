@@ -12,6 +12,11 @@ const defaultConfig = require('../config/default.json');
 const {
     resolveWandHandle,
     normalizeApplicationToProfile,
+    resolveHeightPreset,
+    listHeightPresets,
+    isEphemeralCreatorWorld,
+    resolveRestoreVirtualWorld,
+    shouldConvergeToSharedLondonWorld,
     buildCharacterSheetViewModel,
     buildCreatorPrefillFromApplication,
     planCreatorBackdropMove,
@@ -3099,4 +3104,371 @@ test('1.64.1.0.0.6r captureStealthAppearance + restoreStealthAppearance preserva
     const noBackRestored = await handlers.restoreStealthAppearance(fakeNoBackPlayer, { immediate: true });
     assert.equal(noBackRestored, true);
     assert.equal(nullBackLook.gear.includes('GA_Back_001_M'), false);
+});
+
+test('frente-f Parte 1: resolveRestoreVirtualWorld, isEphemeralCreatorWorld e shouldConvergeToSharedLondonWorld garantem convergencia em Londres', () => {
+    const backdropCfg = defaultConfig.creatorBackdrop;
+
+    // Nunca herda mundo isolado efemero (>= 10000) como destino de retorno
+    assert.equal(resolveRestoreVirtualWorld(0, backdropCfg), 0);
+    assert.equal(resolveRestoreVirtualWorld(10007, backdropCfg), 0);
+    assert.equal(resolveRestoreVirtualWorld(10021, backdropCfg), 0);
+    assert.equal(resolveRestoreVirtualWorld(20007, backdropCfg), 0);
+    assert.equal(resolveRestoreVirtualWorld(-5, backdropCfg), 0);
+    assert.equal(resolveRestoreVirtualWorld(Number.NaN, backdropCfg), 0);
+
+    // Faixa efemera do creatorBackdrop = 10000..19999
+    assert.equal(isEphemeralCreatorWorld(0, backdropCfg), false);
+    assert.equal(isEphemeralCreatorWorld(9999, backdropCfg), false);
+    assert.equal(isEphemeralCreatorWorld(10007, backdropCfg), true);
+    assert.equal(isEphemeralCreatorWorld(10021, backdropCfg), true);
+    assert.equal(isEphemeralCreatorWorld(19999, backdropCfg), true);
+    assert.equal(isEphemeralCreatorWorld(20007, backdropCfg), false);
+
+    // planCreatorBackdropMove sanitiza previousVirtualWorld contaminado
+    const contaminatedPlan = planCreatorBackdropMove({
+        currentPosition: { x: 305.65, y: -1162.27, z: 308.65 },
+        currentLocation: { areaId: 'Sil_LondonDungeon_DungeonMap', yaw: 110 },
+        currentVirtualWorld: 10007,
+        playerId: 7,
+        backdropConfig: backdropCfg,
+    });
+    assert.equal(contaminatedPlan.saved.virtualWorld, 0);
+    assert.equal(contaminatedPlan.creatorVirtualWorld, 10007);
+
+    // Convergencia em Londres quando fora do creator
+    assert.deepEqual(
+        shouldConvergeToSharedLondonWorld({
+            areaId: 'Sil_LondonDungeon_DungeonMap',
+            currentVirtualWorld: 10021,
+            inCreator: false,
+            inPrivateStage: false,
+            backdropConfig: backdropCfg,
+        }),
+        { shouldConverge: true, targetVirtualWorld: 0, reason: 'stale_creator_virtual_world' },
+    );
+
+    // Nao interfere durante creator ativo
+    assert.equal(
+        shouldConvergeToSharedLondonWorld({
+            areaId: 'Sil_LondonDungeon_DungeonMap',
+            currentVirtualWorld: 10021,
+            inCreator: true,
+            backdropConfig: backdropCfg,
+        }).shouldConverge,
+        false,
+    );
+
+    // Nao interfere no palco privado de Olivaras (20000+, propriedade de viccs-quests)
+    assert.equal(
+        shouldConvergeToSharedLondonWorld({
+            areaId: 'Sil_LondonDungeon_DungeonMap',
+            currentVirtualWorld: 20007,
+            inCreator: false,
+            backdropConfig: backdropCfg,
+        }).shouldConverge,
+        false,
+    );
+
+    // Nao interfere em Overland
+    assert.equal(
+        shouldConvergeToSharedLondonWorld({
+            areaId: 'Overland',
+            currentVirtualWorld: 10007,
+            inCreator: false,
+            backdropConfig: backdropCfg,
+        }).shouldConverge,
+        false,
+    );
+});
+
+test('frente-f Parte 1: exitCreatorBackdrop e playerMapTravelComplete garantem liveness e convergem Aysha e Jubu para PlayerWorld compartilhado (0)', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const handlersSrc = fs.readFileSync(path.join(__dirname, '..', 'server', 'handlers.js'), 'utf8');
+    assert.equal(handlersSrc.includes("events.on('playerMapTravelCompleted'"), false, 'nao deve usar evento com typo playerMapTravelCompleted');
+    assert.equal(handlersSrc.includes("events.on('playerMapTravelComplete'"), true, 'deve escutar playerMapTravelComplete');
+
+    const { createHandlers } = require('../server/handlers');
+    const eventMap = new Map();
+    const logs = [];
+
+    const makePlayer = (id, nickname, initialVw = 0, options = {}) => {
+        const p = {
+            id,
+            nickname,
+            connected: true,
+            virtualWorld: initialVw,
+            position: { x: 305.65, y: -1162.27, z: 308.65 },
+            visibilitySelfCalls: [],
+            visibilityForCalls: [],
+            location: () => ({ areaId: 'Sil_LondonDungeon_DungeonMap', yaw: 109.96 }),
+            travelToMap: () => 1,
+            teleport: () => 1,
+            setVirtualWorld: (vw) => {
+                if (options.throwOnVwEnter && vw >= 10000) {
+                    throw new Error('vw_enter_failed');
+                }
+                p.virtualWorld = vw;
+            },
+            setCosmetic: () => {
+                if (options.throwOnCosmetic) throw new Error('cosmetic_error');
+            },
+            setGearStatMultiplier: () => {
+                if (options.throwOnCosmetic) throw new Error('mult_error');
+            },
+            setVisible: (val) => { p.visibilitySelfCalls.push(val); },
+            setVisibleFor: (viewer, val) => {
+                p.visibilityForCalls.push({ viewerId: viewer?.id, val });
+                if (options.throwOnRestoreVisibleFor && val === null) {
+                    throw new Error('visible_for_error');
+                }
+            },
+            inventory: { list: () => [], patch: (_ops, _opts, cb) => cb?.(null, { revision: 1 }), waitForRevision: async () => true },
+            emit: () => {},
+        };
+        return p;
+    };
+
+    const aysha = makePlayer(7, 'Aysha', 10007, { throwOnCosmetic: true });
+    const jubu = makePlayer(21, 'Jubu', 0, { throwOnVwEnter: true });
+    const bystander = makePlayer(33, 'Bystander', 0, { throwOnRestoreVisibleFor: true });
+    const prevPM = global.PlayerManager;
+    global.PlayerManager = { getAll: () => [aysha, jubu, bystander] };
+
+    try {
+        const handlers = createHandlers({
+            hmp: { rateLimit: { create: () => ({ allow: () => true }) } },
+            core: {
+                sessions: { get: (p) => ({ player: p, playerId: p.id }) },
+                characters: { active: () => null },
+                metadata: {},
+            },
+            houses: null,
+            viccsCore: { audit: null, auth: { isTicketBridgeConfigured: () => false }, safeImport: () => null },
+            viccsUi: { fade: async () => true, notify: () => {}, audioCue: () => {} },
+            database: { getProfile: async () => null, getWand: async () => null },
+            supabaseBridge: { isConfigured: () => false },
+            config: defaultConfig,
+            events: {
+                on: (ev, fn) => eventMap.set(ev, fn),
+                onClient: (ev, fn) => eventMap.set(`client:${ev}`, fn),
+                emit: () => {},
+            },
+            logger: {
+                info: (m) => logs.push(m),
+                warn: (m) => logs.push(m),
+                error: (m) => logs.push(m),
+            },
+        });
+
+        handlers.registerEvents();
+
+        // Aysha entra no creator mesmo vindo com vw contaminado (10007)
+        eventMap.get('client:viccs:characters:creator:opened')(aysha);
+        assert.equal(aysha.virtualWorld, 10007);
+
+        // Excecoes em setCosmetic/bystander.setVisibleFor nao podem travar restauracao de visibilidade nem vw=0
+        eventMap.get('client:hmp-characters:cancelled')(aysha);
+        assert.equal(aysha.virtualWorld, 0, 'Aysha deve convergir para vw=0 mesmo com previousVirtualWorld contaminado e excecoes parciais');
+        assert.equal(aysha.visibilitySelfCalls.at(-1), null);
+        assert.equal(jubu.visibilityForCalls.some((c) => c.viewerId === aysha.id && c.val === null), true);
+
+        // Jubu sofre falha de vw na entrada (vwChanged=false), mas acaba em vw=10021 em Londres
+        eventMap.get('client:viccs:characters:creator:opened')(jubu);
+        jubu.virtualWorld = 10021;
+        // hmp:character:loading deve limpar creatorBackdrop e convergir para 0
+        eventMap.get('hmp:character:loading')({ session: { player: jubu } });
+        assert.equal(jubu.virtualWorld, 0);
+
+        // Mesmo sem estado de creator, playerMapTravelComplete para Londres deve convergir vw=10021 -> 0
+        jubu.virtualWorld = 10021;
+        eventMap.get('playerMapTravelComplete')(jubu, 253, 0, { areaId: 'Sil_LondonDungeon_DungeonMap' });
+        assert.equal(jubu.virtualWorld, 0);
+
+        // resourceStop limpa todos os criadores ativos
+        eventMap.get('client:viccs:characters:creator:opened')(aysha);
+        assert.equal(aysha.virtualWorld, 10007);
+        const cleaned = handlers.cleanupAllCreatorBackdrops('resourceStop');
+        assert.equal(cleaned, 1);
+        assert.equal(aysha.virtualWorld, 0);
+
+        // Desconexao tambem limpa estado e restaura setVisibleFor dos demais conectados
+        eventMap.get('client:viccs:characters:creator:opened')(aysha);
+        aysha.connected = false;
+        eventMap.get('playerDisconnect')(aysha);
+        assert.equal(jubu.visibilityForCalls.filter((c) => c.viewerId === aysha.id && c.val === null).length >= 2, true);
+        assert.equal(aysha.virtualWorld, 0);
+        assert.equal(logs.some((m) => /\[PlayerWorld\]/.test(m)), true);
+    } finally {
+        global.PlayerManager = prevPM;
+    }
+});
+
+test('frente-f Parte 2: presets de altura (aluno/adulto), migration v8 incremental, persistencia e guarda de player.setScale', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const dbSrc = fs.readFileSync(path.join(__dirname, '..', 'server', 'database.js'), 'utf8');
+    assert.ok(dbSrc.includes('version: 7'), 'migration v7 deve permanecer intacta');
+    assert.ok(dbSrc.includes('version: 8'), 'migration v8 deve existir para altura');
+    assert.ok(dbSrc.includes('height_preset'));
+    assert.ok(dbSrc.includes('height_scale'));
+
+    const presets = listHeightPresets(defaultConfig.heightPresets);
+    assert.equal(presets.some((p) => p.id === 'aluno' && p.scale === 0.85), true);
+    assert.equal(presets.some((p) => p.id === 'adulto' && p.scale === 1.0), true);
+    assert.deepEqual(resolveHeightPreset('student', defaultConfig.heightPresets), { id: 'aluno', label: 'Aluno', scale: 0.85 });
+    assert.deepEqual(resolveHeightPreset('adulto', defaultConfig.heightPresets), { id: 'adulto', label: 'Adulto', scale: 1.0 });
+    assert.equal(resolveHeightPreset(0.2, defaultConfig.heightPresets).scale, 0.7);
+    assert.equal(resolveHeightPreset(2.5, defaultConfig.heightPresets).scale, 1.25);
+
+    const vm = buildCharacterSheetViewModel({
+        character: { id: 42, name: 'Lucas' },
+        profile: { full_name: 'Lucas Silva', height_preset: 'aluno', height_scale: 0.85 },
+        wand: { wood: 'Sabugueiro', core: 'Pena', length: '11', flexibility: 'Firme', handle_id: 'imperial-brown-gold' },
+        house: 'gryffindor',
+        handles: defaultConfig.wandHandles,
+        heightConfig: defaultConfig.heightPresets,
+    });
+    assert.equal(vm.heightPreset, 'aluno');
+    assert.equal(vm.heightScale, 0.85);
+    assert.equal(vm.heightLabel, 'Aluno');
+
+    const { createHandlers } = require('../server/handlers');
+    const eventMap = new Map();
+    const emitted = [];
+    const metadataStore = new Map();
+    let storedProfile = { character_id: 42, full_name: 'Lucas', height_preset: 'adulto', height_scale: 1.0 };
+    const scaleCalls = [];
+
+    const playerWithScale = {
+        id: 42,
+        connected: true,
+        virtualWorld: 0,
+        position: { x: 305.65, y: -1162.27, z: 308.65 },
+        location: () => ({ areaId: 'Sil_LondonDungeon_DungeonMap', yaw: 0 }),
+        setScale: (s) => scaleCalls.push(s),
+        setVirtualWorld: (vw) => { playerWithScale.virtualWorld = vw; },
+        emit: (ev, payload) => emitted.push({ ev, payload: JSON.parse(payload || '{}') }),
+        inventory: { list: () => [] },
+    };
+
+    const playerWithoutScale = {
+        id: 43,
+        connected: true,
+        virtualWorld: 0,
+        location: () => ({ areaId: 'Sil_LondonDungeon_DungeonMap', yaw: 0 }),
+        emit: (ev, payload) => emitted.push({ ev, payload: JSON.parse(payload || '{}') }),
+        inventory: { list: () => [] },
+    };
+
+    const prevPM = global.PlayerManager;
+    global.PlayerManager = { getAll: () => [playerWithScale, playerWithoutScale] };
+
+    try {
+        const handlers = createHandlers({
+            hmp: { rateLimit: { create: () => ({ allow: () => true }) } },
+            core: {
+                sessions: { get: (p) => ({ player: p, playerId: p.id }) },
+                characters: { active: (p) => ({ id: p.id, name: `Char${p.id}` }) },
+                metadata: {
+                    getCharacter: async (cid, k) => metadataStore.get(`${cid}:${k}`) || null,
+                    setCharacter: async (cid, k, v) => { metadataStore.set(`${cid}:${k}`, v); },
+                },
+            },
+            houses: null,
+            viccsCore: { audit: null, auth: { isTicketBridgeConfigured: () => false, getVerifiedSession: () => null }, safeImport: () => null },
+            viccsUi: { fade: async () => true, notify: () => {}, audioCue: () => {} },
+            database: {
+                getProfile: async () => storedProfile,
+                getWand: async () => null,
+                upsertProfile: async (_id, data) => { storedProfile = { ...storedProfile, ...data }; return storedProfile; },
+                upsertWand: async (_id, data) => data,
+                updateHeightPreset: async (_cid, { heightPreset, heightScale }) => {
+                    storedProfile = { ...storedProfile, height_preset: heightPreset, height_scale: heightScale };
+                    return storedProfile;
+                },
+            },
+            supabaseBridge: { isConfigured: () => false },
+            config: defaultConfig,
+            events: {
+                on: (ev, fn) => eventMap.set(ev, fn),
+                onClient: (ev, fn) => eventMap.set(`client:${ev}`, fn),
+                emit: () => {},
+            },
+            logger: { info: () => {}, warn: () => {}, error: () => {} },
+        });
+
+        handlers.registerEvents();
+
+        // creator:opened envia heightConfig
+        eventMap.get('client:viccs:characters:creator:opened')(playerWithScale);
+        assert.equal(scaleCalls.at(-1), 1.0, 'creator backdrop deve manter escala 1.0');
+        assert.equal(emitted.some((e) => e.ev === 'viccs:characters:creator:heightConfig' && e.payload.defaultPreset === 'adulto'), true);
+        eventMap.get('client:hmp-characters:cancelled')(playerWithScale);
+
+        // Alterar para aluno com host que suporta setScale
+        await eventMap.get('client:viccs:characters:height:set')(playerWithScale, JSON.stringify({ preset: 'aluno' }));
+        assert.equal(storedProfile.height_preset, 'aluno');
+        assert.equal(storedProfile.height_scale, 0.85);
+        assert.equal(scaleCalls.at(-1), 0.85);
+        assert.equal(emitted.some((e) => e.ev === 'viccs:characters:height:result' && e.payload.applied === true && e.payload.scale === 0.85), true);
+
+        // Reaplicacao automatica no spawn/character:loaded
+        scaleCalls.length = 0;
+        await eventMap.get('hmp:character:loaded')({ session: { player: playerWithScale, playerId: 42 }, character: { id: 42, name: 'Lucas' } });
+        assert.equal(scaleCalls.includes(0.85), true, 'deve reaplicar altura salva no character:loaded');
+
+        // Sem player.setScale nativo -> persiste sem crash e informa native_setScale_unavailable
+        const noScaleRes = await handlers.setCharacterHeightPreset(playerWithoutScale, 'aluno');
+        assert.equal(noScaleRes.ok, true);
+        assert.equal(noScaleRes.applied, false);
+        assert.equal(noScaleRes.applyReason, 'native_setScale_unavailable');
+        assert.equal(metadataStore.get('43:viccs:heightPreset').scale, 0.85);
+
+        // Regressao QA #35: null / '' / false NAO podem virar 0 ou 0.7 sobrescrevendo aluno (0.85)
+        for (const badOverride of [
+            { height_scale: null },
+            { height_scale: '' },
+            { height_scale: '   ' },
+            { height_scale: false },
+            { height_preset: '', height_scale: '' },
+            { height_preset: null, height_scale: null },
+        ]) {
+            const kept = await handlers.readCharacterHeightPreset(42, badOverride);
+            assert.deepEqual(kept, { id: 'aluno', label: 'Aluno', scale: 0.85 });
+        }
+
+        // Database upsertProfile e updateHeightPreset tambem tratam null/''/false como ausentes (COALESCE preserva 0.85)
+        const { createDatabase } = require('../server/database');
+        const dbCalls = [];
+        const db = createDatabase({
+            mysql: {
+                query: async (sql, params) => { dbCalls.push({ op: 'query', sql, params }); return []; },
+                update: async (sql, params) => { dbCalls.push({ op: 'update', sql, params }); return 1; },
+                single: async () => ({ character_id: 42, height_preset: 'aluno', height_scale: 0.85 }),
+                migrate: async () => {},
+            },
+            logger: { info: () => {}, warn: () => {}, error: () => {} },
+        });
+        for (const badScale of [null, '', '   ', false, undefined, 0, -1]) {
+            dbCalls.length = 0;
+            await db.upsertProfile(42, { heightPreset: '', heightScale: badScale });
+            const q = dbCalls.find((c) => c.op === 'query');
+            // Insert params indices 8,9 e ON DUPLICATE params indices 20,21
+            assert.equal(q.params[8], null, `insert heightPreset deve ser null para ${String(badScale)}`);
+            assert.equal(q.params[9], null, `insert heightScale deve ser null para ${String(badScale)}`);
+            assert.equal(q.params[20], null, `update heightPreset deve ser null para ${String(badScale)}`);
+            assert.equal(q.params[21], null, `update heightScale deve ser null para ${String(badScale)}`);
+        }
+        dbCalls.length = 0;
+        await db.updateHeightPreset(42, { heightPreset: '', heightScale: null });
+        assert.equal(dbCalls.filter((c) => c.op === 'update').length, 0, 'updateHeightPreset com preset/scale vazios nao deve sobrescrever');
+        await db.updateHeightPreset(42, { heightPreset: 'aluno', heightScale: '' });
+        const upd = dbCalls.find((c) => c.op === 'update');
+        assert.equal(upd.params[0], 'aluno');
+        assert.equal(upd.params[1], null);
+    } finally {
+        global.PlayerManager = prevPM;
+    }
 });

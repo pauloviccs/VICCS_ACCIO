@@ -6,7 +6,7 @@
 'use strict';
 
 const defaultConfig = require('../config/default.json');
-const { resolveWandHandle, normalizeIngameWandModel } = require('./service');
+const { resolveWandHandle, normalizeIngameWandModel, resolveHeightPreset } = require('./service');
 const {
     loadWardrobeConfig,
     filterWardrobeCatalog,
@@ -151,10 +151,19 @@ const wardrobeApi = Object.freeze({
     restoreStealthAppearance: (player, options = {}) => handlers.restoreStealthAppearance(player, options),
 });
 
+const heightsApi = Object.freeze({
+    getConfig: () => handlers.getHeightConfig(),
+    resolve: (rawPresetOrScale) => resolveHeightPreset(rawPresetOrScale, config.heightPresets),
+    getPreset: (characterId) => handlers.readCharacterHeightPreset(characterId),
+    setPreset: (player, presetOrScale) => handlers.setCharacterHeightPreset(player, presetOrScale),
+    applyToPlayer: (player, presetOrScale) => handlers.applyHeightScaleToPlayer(player, presetOrScale),
+});
+
 Exports.register('profiles', profilesApi);
 Exports.register('wands', wandsApi);
 Exports.register('sync', syncApi);
 Exports.register('wardrobe', wardrobeApi);
+Exports.register('heights', heightsApi);
 Exports.register('status', status);
 
 ViccsCore.registry.register(RESOURCE_NAME, {
@@ -178,6 +187,11 @@ registerCommands({
 
 Events.on('resourceStop', (name) => {
     if (!name || name === RESOURCE_NAME) {
+        try {
+            handlers.cleanupAllCreatorBackdrops('resourceStop');
+        } catch (err) {
+            logger.warn(`Erro ao restaurar creatorBackdrops no resourceStop: ${err instanceof Error ? err.message : String(err)}`);
+        }
         ready = false;
         ViccsCore.registry.setReady(RESOURCE_NAME, false);
     }

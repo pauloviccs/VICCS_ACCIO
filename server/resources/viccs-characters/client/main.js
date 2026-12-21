@@ -125,6 +125,14 @@ function ensureSheetView() {
         if (!d.style) return;
         Events.emitServer('viccs:ui:equipment:apply', JSON.stringify({ kind: 'wand', style: String(d.style) }));
     });
+    Web.on(view, 'height:set', (raw) => {
+        const d = parseJsonSafe(raw, {});
+        if (!d.preset && d.scale === undefined) return;
+        Events.emitServer('viccs:characters:height:set', JSON.stringify({
+            preset: d.preset ? String(d.preset) : undefined,
+            scale: d.scale !== undefined ? Number(d.scale) : undefined,
+        }));
+    });
 
     Web.on(view, 'close', () => {
         closeSheet();
@@ -202,6 +210,13 @@ Events.on('viccs:ui:equipment:result', (raw) => {
     const res = parseJsonSafe(raw, {});
     if (view >= 0 && ready && focused) {
         Web.emit(view, 'viccs:characters:wandApplied', res);
+    }
+});
+
+Events.on('viccs:characters:height:result', (raw) => {
+    const res = parseJsonSafe(raw, {});
+    if (view >= 0 && ready && focused) {
+        Web.emit(view, 'viccs:characters:heightResult', res);
     }
 });
 
@@ -302,6 +317,10 @@ Events.on('viccs:characters:creator:codeResult', (raw) => {
 
 Events.on('viccs:characters:creator:wardrobeConfig', (raw) => {
     Events.emit('viccs:creator:wardrobeConfig', parseJsonSafe(raw, {}));
+});
+
+Events.on('viccs:characters:creator:heightConfig', (raw) => {
+    Events.emit('viccs:creator:heightConfig', parseJsonSafe(raw, {}));
 });
 
 Events.on('worldReady', () => {

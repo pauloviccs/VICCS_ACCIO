@@ -165,6 +165,37 @@ body {
     font-weight: 600;
 }
 
+.stat-box-wide {
+    grid-column: 1 / -1;
+}
+
+.height-selector-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.height-preset-buttons {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.height-pill {
+    min-height: 36px;
+    padding: 6px 12px;
+}
+
+.height-status-note {
+    font-size: 11px;
+    color: var(--color-muted);
+    margin-top: 2px;
+}
+
+.height-status-note.hidden { display: none; }
+
 .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 
 .backstory-box {

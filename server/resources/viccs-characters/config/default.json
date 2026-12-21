@@ -28,7 +28,26 @@
         "yaw": 109.96,
         "snapToGround": true,
         "groundSnapDistance": 2500,
-        "virtualWorldBase": 10000
+        "sharedVirtualWorld": 0,
+        "virtualWorldBase": 10000,
+        "ephemeralWorldMax": 20000
+    },
+
+    "heightPresets": {
+        "enabled": true,
+        "defaultPreset": "adulto",
+        "minScale": 0.7,
+        "maxScale": 1.25,
+        "presets": {
+            "aluno": {
+                "label": "Aluno",
+                "scale": 0.85
+            },
+            "adulto": {
+                "label": "Adulto",
+                "scale": 1.0
+            }
+        }
     },
 
     "houseRobes": {

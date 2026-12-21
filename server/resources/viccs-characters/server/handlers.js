@@ -7,7 +7,13 @@
 
 const {
     resolveWandHandle,
+    normalizeIngameWandModel,
     normalizeApplicationToProfile,
+    resolveHeightPreset,
+    listHeightPresets,
+    isEphemeralCreatorWorld,
+    resolveRestoreVirtualWorld,
+    shouldConvergeToSharedLondonWorld,
     buildCharacterSheetViewModel,
     buildCreatorPrefillFromApplication,
     planCreatorBackdropMove,
@@ -46,6 +52,8 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
     const pendingIntroTriggers = new Set();
     const pendingCreatorClaims = new Map();
     const creatorBackdropStates = new Map();
+    let creatorEpochSeq = 0;
+    const HEIGHT_METADATA_KEY = 'viccs:heightPreset';
     const lastSyncedHouseByChar = new Map();
     const houseSyncTimers = new Map();
     const remoteDeletionInProgress = new Set();
@@ -789,13 +797,19 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             } catch (houseErr) {
                 logger.warn(`Falha ao consultar casa em openSheetForPlayer(#${character.id}): ${houseErr instanceof Error ? houseErr.message : String(houseErr)}`);
             }
+            const resolvedHeight = await readCharacterHeightPreset(character.id, ensured?.profile);
             const vm = buildCharacterSheetViewModel({
                 character,
-                profile: ensured?.profile,
+                profile: {
+                    ...(ensured?.profile || {}),
+                    height_preset: resolvedHeight.id,
+                    height_scale: resolvedHeight.scale,
+                },
                 wand: ensured?.wand,
                 house: membership?.house || ensured?.profile?.house,
                 handles: config.wandHandles,
                 initialTab,
+                heightConfig: config.heightPresets,
             });
 
             if (isIntroOnboarding) {
@@ -1592,8 +1606,14 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                     && londonSpawn?.position
                     && String(currentArea).toLowerCase() !== String(londonSpawn.areaId || '').toLowerCase()
                 ) {
-                    if (typeof londonSpawn.virtualWorld === 'number' && typeof player.setVirtualWorld === 'function') {
-                        player.setVirtualWorld(londonSpawn.virtualWorld);
+                    const targetLondonVw = Number.isSafeInteger(Number(londonSpawn.virtualWorld))
+                        ? Math.max(0, Math.trunc(Number(londonSpawn.virtualWorld)))
+                        : 0;
+                    const currentVw = readPlayerVirtualWorld(player);
+                    if (currentVw !== targetLondonVw && typeof player.setVirtualWorld === 'function') {
+                        try {
+                            player.setVirtualWorld(targetLondonVw);
+                        } catch (_) {}
                     }
                     const mapTarget = String(londonSpawn.map || londonSpawn.areaId || '').trim();
                     if (mapTarget && typeof player.travelToMap === 'function') {
@@ -1608,6 +1628,15 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         } catch (err) {
             logger.warn?.(`Falha no encaminhamento pós-spawn para Londres: ${err instanceof Error ? err.message : String(err)}`);
         }
+
+        if (!travellingToLondon) {
+            ensureSharedLondonWorld(player, { reason: 'spawnOnboarding' });
+        }
+
+        try {
+            const savedHeight = await readCharacterHeightPreset(character.id, ensured?.profile);
+            applyHeightScaleToPlayer(player, savedHeight);
+        } catch (_) {}
 
         events.emit('viccs:characters:onboardingReady', {
             playerId: player.id,
@@ -2086,6 +2115,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         if (state) {
             state.lastWardrobe = clean;
         }
+        const expectedEpoch = state?.epoch ?? null;
         let queueState = wardrobePreviewState.get(player.id);
         if (!queueState) {
             queueState = { inFlight: false, next: null };
@@ -2096,7 +2126,11 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             queueState.inFlight = true;
             void (async () => {
                 try {
-                    while (queueState.next && creatorBackdropStates.has(player.id) && player.connected !== false) {
+                    while (queueState.next && player.connected !== false) {
+                        const liveState = creatorBackdropStates.get(player.id);
+                        if (!liveState || (expectedEpoch !== null && liveState.epoch !== expectedEpoch)) {
+                            break;
+                        }
                         const target = queueState.next;
                         queueState.next = null;
                         await applyCreatorWardrobeNativePreview(player, target);
@@ -2109,6 +2143,186 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             })();
         }
         return clean;
+    }
+
+    function readPlayerVirtualWorld(player) {
+        if (!player) return 0;
+        try {
+            const raw = Number(player.virtualWorld ?? 0);
+            return Number.isSafeInteger(raw) ? raw : 0;
+        } catch (_) {
+            return 0;
+        }
+    }
+
+    function readPlayerAreaId(player, explicitAreaId = '') {
+        if (explicitAreaId && String(explicitAreaId).trim()) {
+            return String(explicitAreaId).trim();
+        }
+        try {
+            const loc = typeof player?.location === 'function' ? player.location() : player?.location;
+            const fromLoc = String(loc?.areaId || loc?.area || '').trim();
+            if (fromLoc) return fromLoc;
+        } catch (_) {}
+        try {
+            return String(player?.areaId || '').trim();
+        } catch (_) {
+            return '';
+        }
+    }
+
+    function ensureSharedLondonWorld(player, { reason = 'check', areaId = '', inPrivateStage = false } = {}) {
+        if (!player || player.connected === false) return { converged: false, reason: 'offline' };
+        const resolvedArea = readPlayerAreaId(player, areaId);
+        const currentVw = readPlayerVirtualWorld(player);
+        const decision = shouldConvergeToSharedLondonWorld({
+            areaId: resolvedArea,
+            currentVirtualWorld: currentVw,
+            inCreator: creatorBackdropStates.has(player.id),
+            inPrivateStage,
+            backdropConfig: config.creatorBackdrop || {},
+        });
+        if (!decision.shouldConverge) {
+            return { converged: false, fromVirtualWorld: currentVw, targetVirtualWorld: decision.targetVirtualWorld, reason: decision.reason };
+        }
+        if (typeof player.setVirtualWorld !== 'function') {
+            return { converged: false, fromVirtualWorld: currentVw, targetVirtualWorld: decision.targetVirtualWorld, reason: 'setVirtualWorld_unavailable' };
+        }
+        try {
+            player.setVirtualWorld(decision.targetVirtualWorld);
+            logger.info?.(`[PlayerWorld] Convergência Londres (${reason}): player=${player.id} area='${resolvedArea}' vw ${currentVw} -> ${decision.targetVirtualWorld}`);
+            return { converged: true, fromVirtualWorld: currentVw, targetVirtualWorld: decision.targetVirtualWorld, reason: decision.reason };
+        } catch (err) {
+            logger.warn?.(`[PlayerWorld] Falha ao convergir Londres (${reason}) player=${player.id}: ${err instanceof Error ? err.message : String(err)}`);
+            return { converged: false, fromVirtualWorld: currentVw, targetVirtualWorld: decision.targetVirtualWorld, reason: 'setVirtualWorld_error' };
+        }
+    }
+
+    function getHeightConfig() {
+        const cfg = config.heightPresets && typeof config.heightPresets === 'object' ? config.heightPresets : {};
+        return {
+            enabled: cfg.enabled !== false,
+            defaultPreset: resolveHeightPreset(cfg.defaultPreset, cfg).id,
+            minScale: Number.isFinite(Number(cfg.minScale)) ? Number(cfg.minScale) : 0.7,
+            maxScale: Number.isFinite(Number(cfg.maxScale)) ? Number(cfg.maxScale) : 1.25,
+            presets: listHeightPresets(cfg),
+        };
+    }
+
+    function applyHeightScaleToPlayer(player, rawPresetOrScale) {
+        const preset = resolveHeightPreset(rawPresetOrScale, config.heightPresets);
+        if (!player || player.connected === false) {
+            return { applied: false, reason: 'offline', preset };
+        }
+        if (config.heightPresets?.enabled === false) {
+            return { applied: false, reason: 'disabled', preset };
+        }
+        if (typeof player.setScale !== 'function') {
+            return { applied: false, reason: 'native_setScale_unavailable', preset };
+        }
+        try {
+            player.setScale(preset.scale);
+            return { applied: true, reason: 'ok', preset };
+        } catch (err) {
+            logger.warn?.(`[height] Falha ao aplicar setScale(${preset.scale}) para player=${player.id}: ${err instanceof Error ? err.message : String(err)}`);
+            return { applied: false, reason: 'setScale_error', preset };
+        }
+    }
+
+    function parseOptionalPositiveScale(value) {
+        if (value === null || value === undefined || typeof value === 'boolean') return null;
+        if (typeof value === 'string' && value.trim() === '') return null;
+        const num = Number(value);
+        if (!Number.isFinite(num) || num <= 0) return null;
+        return num;
+    }
+
+    function extractHeightInputFromRecord(record) {
+        if (!record || typeof record !== 'object') return null;
+        const rawPreset = record.height_preset ?? record.heightPreset ?? record.preset;
+        const cleanPreset = typeof rawPreset === 'string' && rawPreset.trim() ? rawPreset.trim() : null;
+        if (cleanPreset) return cleanPreset;
+        const cleanScale = parseOptionalPositiveScale(record.height_scale ?? record.heightScale ?? record.scale);
+        if (cleanScale !== null) return cleanScale;
+        return null;
+    }
+
+    async function readCharacterHeightPreset(characterId, profileOverride = null) {
+        const cid = Number(characterId || 0);
+        const fromOverride = extractHeightInputFromRecord(profileOverride);
+        if (fromOverride !== null) {
+            return resolveHeightPreset(fromOverride, config.heightPresets);
+        }
+        if (cid > 0 && typeof database.getProfile === 'function') {
+            try {
+                const dbProfile = await database.getProfile(cid);
+                const fromDb = extractHeightInputFromRecord(dbProfile);
+                if (fromDb !== null) {
+                    return resolveHeightPreset(fromDb, config.heightPresets);
+                }
+            } catch (_) {}
+        }
+        if (cid > 0 && core.metadata?.getCharacter) {
+            try {
+                const meta = await core.metadata.getCharacter(cid, HEIGHT_METADATA_KEY);
+                const fromMeta = extractHeightInputFromRecord(meta);
+                if (fromMeta !== null) {
+                    return resolveHeightPreset(fromMeta, config.heightPresets);
+                }
+            } catch (_) {}
+        }
+        return resolveHeightPreset(null, config.heightPresets);
+    }
+
+    async function setCharacterHeightPreset(player, rawPresetOrScale) {
+        const character = core.characters?.active ? core.characters.active(player) : null;
+        if (!player || !character?.id) {
+            return { ok: false, reason: 'character_missing', message: 'Selecione um personagem antes de ajustar a altura.' };
+        }
+        const preset = resolveHeightPreset(rawPresetOrScale, config.heightPresets);
+        let persistedDb = false;
+        if (typeof database.updateHeightPreset === 'function') {
+            try {
+                await database.updateHeightPreset(character.id, {
+                    heightPreset: preset.id,
+                    heightScale: preset.scale,
+                });
+                persistedDb = true;
+            } catch (err) {
+                logger.warn?.(`[height] Falha ao persistir height_preset em DB (char #${character.id}): ${err instanceof Error ? err.message : String(err)}`);
+            }
+        }
+        if (core.metadata?.setCharacter) {
+            try {
+                await core.metadata.setCharacter(character.id, HEIGHT_METADATA_KEY, {
+                    preset: preset.id,
+                    label: preset.label,
+                    scale: preset.scale,
+                    updatedAt: Date.now(),
+                });
+            } catch (_) {}
+        }
+        const applyRes = creatorBackdropStates.has(player.id)
+            ? { applied: false, reason: 'in_creator_deferred', preset }
+            : applyHeightScaleToPlayer(player, preset);
+
+        const result = {
+            ok: true,
+            characterId: character.id,
+            preset: preset.id,
+            label: preset.label,
+            scale: preset.scale,
+            persistedDb,
+            applied: applyRes.applied,
+            applyReason: applyRes.reason,
+        };
+        try {
+            events.emit('viccs:characters:heightUpdated', { playerId: player.id, ...result });
+        } catch (_) {}
+        try {
+            player.emit?.('viccs:characters:height:result', JSON.stringify(result));
+        } catch (_) {}
+        return result;
     }
 
     function hideOtherPlayersForCreator(creatorPlayer, state) {
@@ -2149,9 +2363,8 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         if (backdropConfig.enabled === false) return;
 
         let loc = null;
-        let vw = 0;
+        const vw = readPlayerVirtualWorld(player);
         try { loc = typeof player.location === 'function' ? player.location() : null; } catch (_) {}
-        try { vw = Number(player.virtualWorld ?? 0) || 0; } catch (_) {}
 
         const plan = planCreatorBackdropMove({
             currentPosition: player.position || loc || null,
@@ -2162,6 +2375,11 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         });
         if (!plan) return;
 
+        const safePreviousVw = resolveRestoreVirtualWorld(
+            plan.saved ? plan.saved.virtualWorld : vw,
+            backdropConfig,
+        );
+
         let teleported = false;
         let traveledMap = false;
         let vwChanged = false;
@@ -2169,7 +2387,9 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             try {
                 player.setVirtualWorld(plan.creatorVirtualWorld);
                 vwChanged = true;
-            } catch (_) {}
+            } catch (err) {
+                logger.warn?.(`[PlayerWorld] Falha ao isolar creatorBackdrop player=${player.id}: ${err instanceof Error ? err.message : String(err)}`);
+            }
         }
         if (plan.shouldTravelToMap && plan.destination.map && typeof player.travelToMap === 'function') {
             try {
@@ -2193,6 +2413,12 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             } catch (_) {}
         }
 
+        if (typeof player.setScale === 'function') {
+            try {
+                player.setScale(1.0);
+            } catch (_) {}
+        }
+
         let savedInventoryRows = null;
         if (core.characters?.active && core.characters.active(player) && typeof player.inventory?.list === 'function') {
             try {
@@ -2202,11 +2428,13 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             }
         }
 
+        const epoch = ++creatorEpochSeq;
         const state = {
+            epoch,
             player,
             saved: plan.saved,
             savedInventoryRows,
-            previousVirtualWorld: vw,
+            previousVirtualWorld: safePreviousVw,
             vwChanged,
             teleported,
             traveledMap,
@@ -2214,37 +2442,53 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             hiddenOthers: new Set(),
             lastWardrobe: resolvedWardrobe.defaults,
         };
-        hideOtherPlayersForCreator(player, state);
         creatorBackdropStates.set(player.id, state);
+        hideOtherPlayersForCreator(player, state);
+        logger.info?.(`[PlayerWorld] creator enter player=${player.id} epoch=${epoch} vw ${vw} -> ${plan.creatorVirtualWorld} restoreVw=${safePreviousVw}`);
         applyCreatorWardrobeCosmetics(player, resolvedWardrobe.defaults);
     }
 
-    function exitCreatorBackdrop(player, { restorePosition = false } = {}) {
-        if (!player) return;
+    function exitCreatorBackdrop(player, { restorePosition = false, reason = 'exit' } = {}) {
+        if (!player) return false;
+        const backdropConfig = config.creatorBackdrop || {};
         const state = creatorBackdropStates.get(player.id);
-        if (!state) return;
+        if (!state) {
+            if (reason !== 'disconnect') {
+                ensureSharedLondonWorld(player, { reason: `exit_no_state:${reason}` });
+            }
+            return false;
+        }
         creatorBackdropStates.delete(player.id);
         wardrobePreviewState.delete(player.id);
 
-        clearCreatorWardrobeCosmetics(player, { resetMultiplier: true });
+        let errorsCount = 0;
+        try {
+            clearCreatorWardrobeCosmetics(player, { resetMultiplier: true });
+        } catch (_) {
+            errorsCount += 1;
+        }
 
-        if (restorePosition) {
-            if (Array.isArray(state.savedInventoryRows)) {
-                void runInventoryReplace(player, state.savedInventoryRows);
-            } else {
-                void (async () => {
-                    await runInventoryReplace(player, []);
-                    const equippedNow = readPlayerEquippedGear(player);
-                    const clearMap = {};
-                    for (const slotName of ['Outfit', 'Back', 'Neck', 'Head', 'Hand', 'Face']) {
-                        if (!equippedNow || readEquippedSlotItemId(equippedNow, slotName)) {
-                            clearMap[slotName] = null;
+        if (restorePosition && player.connected !== false) {
+            try {
+                if (Array.isArray(state.savedInventoryRows)) {
+                    void runInventoryReplace(player, state.savedInventoryRows);
+                } else {
+                    void (async () => {
+                        await runInventoryReplace(player, []);
+                        const equippedNow = readPlayerEquippedGear(player);
+                        const clearMap = {};
+                        for (const slotName of ['Outfit', 'Back', 'Neck', 'Head', 'Hand', 'Face']) {
+                            if (!equippedNow || readEquippedSlotItemId(equippedNow, slotName)) {
+                                clearMap[slotName] = null;
+                            }
                         }
-                    }
-                    if (Object.keys(clearMap).length > 0) {
-                        await applyGearDiffSafely(player, clearMap);
-                    }
-                })();
+                        if (Object.keys(clearMap).length > 0) {
+                            await applyGearDiffSafely(player, clearMap);
+                        }
+                    })();
+                }
+            } catch (_) {
+                errorsCount += 1;
             }
         }
 
@@ -2253,7 +2497,9 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             if (typeof other.setVisibleFor === 'function') {
                 try {
                     other.setVisibleFor(player, null);
-                } catch (_) {}
+                } catch (_) {
+                    errorsCount += 1;
+                }
             }
         }
         state.hiddenOthers.clear();
@@ -2261,15 +2507,23 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         if (state.hidSelf && typeof player.setVisible === 'function') {
             try {
                 player.setVisible(null);
-            } catch (_) {}
+            } catch (_) {
+                errorsCount += 1;
+            }
         }
 
-        if (state.vwChanged && typeof player.setVirtualWorld === 'function') {
+        const currentVw = readPlayerVirtualWorld(player);
+        const restoreVw = resolveRestoreVirtualWorld(state.previousVirtualWorld, backdropConfig);
+        const shouldRestoreVw = state.vwChanged || isEphemeralCreatorWorld(currentVw, backdropConfig);
+        if (shouldRestoreVw && typeof player.setVirtualWorld === 'function') {
             try {
-                player.setVirtualWorld(Number.isSafeInteger(state.previousVirtualWorld) ? state.previousVirtualWorld : 0);
-            } catch (_) {}
+                player.setVirtualWorld(restoreVw);
+            } catch (_) {
+                errorsCount += 1;
+            }
         }
-        if (restorePosition && state.saved) {
+
+        if (restorePosition && state.saved && player.connected !== false) {
             if (state.traveledMap && typeof player.travelToMap === 'function') {
                 const targetMap = state.saved.areaId === 'Sil_LondonDungeon_DungeonMap'
                     ? '/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap'
@@ -2279,7 +2533,9 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                         position: { x: state.saved.x, y: state.saved.y, z: state.saved.z },
                         ...(state.saved.yaw !== undefined ? { yaw: state.saved.yaw } : {}),
                     });
-                } catch (_) {}
+                } catch (_) {
+                    errorsCount += 1;
+                }
             } else if (state.teleported && typeof player.teleport === 'function') {
                 try {
                     player.teleport(state.saved.x, state.saved.y, state.saved.z, {
@@ -2287,9 +2543,25 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                         snapToGround: true,
                         groundSnapDistance: 2000,
                     });
-                } catch (_) {}
+                } catch (_) {
+                    errorsCount += 1;
+                }
             }
         }
+
+        logger.info?.(`[PlayerWorld] creator exit player=${player.id} epoch=${state.epoch} reason=${reason} vw ${currentVw} -> ${shouldRestoreVw ? restoreVw : currentVw} errors=${errorsCount}`);
+        return true;
+    }
+
+    function cleanupAllCreatorBackdrops(reason = 'resourceStop') {
+        const snapshot = Array.from(creatorBackdropStates.values());
+        let cleaned = 0;
+        for (const state of snapshot) {
+            if (state?.player && exitCreatorBackdrop(state.player, { restorePosition: false, reason })) {
+                cleaned += 1;
+            }
+        }
+        return cleaned;
     }
 
     function openLinkModal(player) {
@@ -2342,10 +2614,25 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                     categories: resolvedWardrobe.categories,
                 }));
             } catch (_) {}
+            try {
+                player.emit('viccs:characters:creator:heightConfig', JSON.stringify(getHeightConfig()));
+            } catch (_) {}
             const activeClaim = pendingCreatorClaims.get(player.id);
             if (activeClaim?.prefill) {
                 player.emit('viccs:characters:creatorPrefill', JSON.stringify(activeClaim.prefill));
             }
+        });
+
+        events.onClient('viccs:characters:height:set', async (player, raw) => {
+            if (!player || !linkRateLimiter.allow(player.id)) return;
+            let payload = {};
+            try {
+                payload = typeof raw === 'string' ? JSON.parse(raw) : (raw || {});
+            } catch (_) {
+                return;
+            }
+            const rawPreset = payload?.preset ?? payload?.heightPreset ?? payload?.scale;
+            await setCharacterHeightPreset(player, rawPreset);
         });
 
         events.onClient('viccs:characters:creator:previewWardrobe', (player, raw) => {
@@ -2360,12 +2647,23 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             applyCreatorWardrobeCosmetics(player, selection);
         });
 
-        events.on('playerMapTravelCompleted', (player, areaId) => {
-            const state = player ? creatorBackdropStates.get(player.id) : null;
-            if (!state) return;
-            const resolvedArea = String(areaId || player?.location?.areaId || '');
+        // Evento nativo real do ArcaneMP/HMP é 'playerMapTravelComplete' (sem 'd')
+        // Assinatura real: (player, requestId, status, completion)
+        events.on('playerMapTravelComplete', (player, _requestId, _status, completion) => {
+            if (!player || player.connected === false) return;
+            const completionArea = typeof completion === 'object' && completion
+                ? (completion.areaId || completion.area || '')
+                : (typeof _requestId === 'string' ? _requestId : '');
+            const resolvedArea = readPlayerAreaId(player, completionArea);
+            const state = creatorBackdropStates.get(player.id);
+            if (state) {
+                if (/Sil_LondonDungeon/i.test(resolvedArea)) {
+                    applyCreatorWardrobeCosmetics(player, state.lastWardrobe || resolvedWardrobe.defaults);
+                }
+                return;
+            }
             if (/Sil_LondonDungeon/i.test(resolvedArea)) {
-                applyCreatorWardrobeCosmetics(player, state.lastWardrobe || resolvedWardrobe.defaults);
+                ensureSharedLondonWorld(player, { reason: 'mapTravelComplete', areaId: resolvedArea });
             }
         });
 
@@ -2390,18 +2688,31 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             if (!player) return;
             pendingCreatorClaims.delete(player.id);
             const hasActiveChar = Boolean(core.characters?.active && core.characters.active(player));
-            exitCreatorBackdrop(player, { restorePosition: hasActiveChar });
+            exitCreatorBackdrop(player, { restorePosition: hasActiveChar, reason: 'cancelled' });
+            if (hasActiveChar) {
+                void readCharacterHeightPreset(core.characters.active(player).id)
+                    .then((preset) => applyHeightScaleToPlayer(player, preset))
+                    .catch(() => {});
+            }
             sendCreatorPolicy(player);
+        });
+
+        events.on('hmp:character:loading', (payload) => {
+            const p = payload?.session?.player;
+            if (!p) return;
+            exitCreatorBackdrop(p, { restorePosition: false, reason: 'characterLoading' });
         });
 
         events.on('hmp:character:loaded', async (payload) => {
             const session = payload?.session;
             const character = payload?.character;
             if (!session?.player || !character) return;
-            exitCreatorBackdrop(session.player, { restorePosition: false });
+            exitCreatorBackdrop(session.player, { restorePosition: false, reason: 'characterLoaded' });
+            ensureSharedLondonWorld(session.player, { reason: 'characterLoaded' });
 
+            let ensured = null;
             try {
-                const ensured = await ensureCharacterData(session, character);
+                ensured = await ensureCharacterData(session, character);
                 events.emit('viccs:characters:profileLoaded', {
                     playerId: session.playerId,
                     characterId: character.id,
@@ -2412,12 +2723,22 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             } catch (error) {
                 logger.error(`Erro ao hidratar personagem #${character.id}: ${error instanceof Error ? error.message : String(error)}`);
             }
+
+            try {
+                const savedHeight = await readCharacterHeightPreset(character.id, ensured?.profile);
+                applyHeightScaleToPlayer(session.player, savedHeight);
+            } catch (_) {}
         });
 
         events.on('hmp:spawn:complete', (payload) => {
             const session = payload?.session;
             const character = payload?.character;
             if (!session?.player || !character) return;
+            exitCreatorBackdrop(session.player, { restorePosition: false, reason: 'spawnComplete' });
+            ensureSharedLondonWorld(session.player, {
+                reason: 'spawnComplete',
+                areaId: payload?.location?.areaId || '',
+            });
 
             beginOnboardingAfterSpawn(session, character, {
                 spawnLocation: payload?.location || null,
@@ -2430,6 +2751,11 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             const session = payload?.session;
             const character = payload?.character;
             if (!session?.player || !character || !isPlayerConnected(session.player)) return;
+            exitCreatorBackdrop(session.player, { restorePosition: false, reason: 'spawnFailed' });
+            ensureSharedLondonWorld(session.player, {
+                reason: 'spawnFailed',
+                areaId: payload?.location?.areaId || '',
+            });
             if (hydratedPlayers.has(session.player.id)) return;
 
             beginOnboardingAfterSpawn(session, character, {
@@ -2729,7 +3055,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                 hydratedPlayers.delete(player.id);
                 pendingIntroTriggers.delete(player.id);
                 pendingCreatorClaims.delete(player.id);
-                exitCreatorBackdrop(player, { restorePosition: false });
+                exitCreatorBackdrop(player, { restorePosition: false, reason: 'disconnect' });
             }
         });
     }
@@ -2958,6 +3284,12 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         syncApplicationStatusesAndWebhooks,
         setApplicationStatusByAdmin,
         resetCreationForPlayer,
+        ensureSharedLondonWorld,
+        cleanupAllCreatorBackdrops,
+        getHeightConfig,
+        readCharacterHeightPreset,
+        setCharacterHeightPreset,
+        applyHeightScaleToPlayer,
         registerEvents,
     };
 }

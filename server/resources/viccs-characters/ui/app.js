@@ -13,6 +13,8 @@ const wandStylesBox = document.getElementById('wand-styles-box');
 const wandStyleSearch = document.getElementById('wand-style-search');
 const wandStyleList = document.getElementById('wand-style-list');
 const wandStyleActive = document.getElementById('wand-style-active');
+const heightPresetButtons = document.getElementById('height-preset-buttons');
+const heightStatusNote = document.getElementById('height-status-note');
 
 let isOpen = false;
 let currentVm = null;
@@ -86,6 +88,33 @@ function renderWandStyles() {
     wandStyleList.replaceChildren(...nodes);
 }
 
+function renderHeightControls(vm) {
+    const valEl = document.getElementById('val-height');
+    const activePreset = String(vm?.heightPreset || 'adulto').toLowerCase();
+    const activeScale = Number.isFinite(Number(vm?.heightScale)) ? Number(vm.heightScale) : 1.0;
+    const activeLabel = vm?.heightLabel || (activePreset === 'aluno' ? 'Aluno' : 'Adulto');
+    if (valEl) valEl.textContent = `${activeLabel} (${activeScale.toFixed(2)}x)`;
+    if (!heightPresetButtons) return;
+    const presets = Array.isArray(vm?.heightPresets) && vm.heightPresets.length
+        ? vm.heightPresets
+        : [
+            { id: 'aluno', label: 'Aluno', scale: 0.85 },
+            { id: 'adulto', label: 'Adulto', scale: 1.0 },
+        ];
+    const buttons = presets.map((p) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `mode-pill height-pill ${p.id === activePreset ? 'active' : ''}`.trim();
+        btn.dataset.preset = p.id;
+        btn.textContent = `${p.label} (${Number(p.scale || 1).toFixed(2)}x)`;
+        btn.addEventListener('click', () => {
+            send('height:set', { preset: p.id });
+        });
+        return btn;
+    });
+    heightPresetButtons.replaceChildren(...buttons);
+}
+
 function renderSheet(vm) {
     currentVm = vm || {};
     if (vm.house) {
@@ -111,6 +140,9 @@ function renderSheet(vm) {
     document.getElementById('val-patronus').textContent = vm.patronus || 'Não manifestado';
     document.getElementById('val-id').textContent = `#${String(vm.characterId || 0).padStart(4, '0')}`;
     document.getElementById('val-backstory').textContent = vm.fullBackstory || vm.backstoryExcerpt || '-';
+    heightStatusNote?.classList?.add('hidden');
+    if (heightStatusNote) heightStatusNote.textContent = '';
+    renderHeightControls(vm);
 
     const wand = vm.wand || {};
     const ingame = vm.ingameWand || {};
@@ -203,6 +235,26 @@ window.addEventListener('viccs:characters:wandApplied', (event) => {
             ingameEl.textContent = `${res.style} (${attrPart})`;
         }
         renderWandStyles();
+    }
+});
+window.addEventListener('viccs:characters:heightResult', (event) => {
+    const res = event.detail || {};
+    if (!res.ok) return;
+    if (currentVm) {
+        currentVm.heightPreset = res.preset;
+        currentVm.heightLabel = res.label;
+        currentVm.heightScale = res.scale;
+    }
+    renderHeightControls(currentVm || { heightPreset: res.preset, heightLabel: res.label, heightScale: res.scale });
+    if (heightStatusNote) {
+        heightStatusNote.classList.remove('hidden');
+        if (res.applied) {
+            heightStatusNote.textContent = `Porte atualizado para ${res.label} (${Number(res.scale).toFixed(2)}x).`;
+        } else if (res.applyReason === 'native_setScale_unavailable') {
+            heightStatusNote.textContent = 'Salvo no perfil. Aplicação visual aguarda player.setScale nativo no host.';
+        } else {
+            heightStatusNote.textContent = 'Porte salvo no perfil.';
+        }
     }
 });
 window.addEventListener('keydown', (event) => {

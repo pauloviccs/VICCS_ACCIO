@@ -311,6 +311,38 @@ function tryDrainMana(state, amount = 0) {
     };
 }
 
+/**
+ * Reembolsa mana no servidor (ex.: fizzle ou falha de conjuração) sem ultrapassar manaMax.
+ */
+function tryRefundMana(state, amount = 0) {
+    if (!state) return { ok: false, reason: 'Estado mágico indisponível.', refunded: 0, remaining: 0 };
+    const cleanAmount = Math.max(0, Number(amount) || 0);
+    const manaMax = Math.max(10, Number(state.manaMax) || 100);
+    const prevMana = clampStat(state.mana ?? 0, 0, manaMax);
+    if (cleanAmount <= 0) {
+        return {
+            ok: true,
+            state,
+            refunded: 0,
+            previous: prevMana,
+            remaining: prevMana,
+        };
+    }
+    const nextMana = clampStat(prevMana + cleanAmount, 0, manaMax);
+    const refunded = Math.round((nextMana - prevMana) * 100) / 100;
+    return {
+        ok: true,
+        refunded,
+        previous: prevMana,
+        remaining: nextMana,
+        state: {
+            ...state,
+            mana: nextMana,
+            updatedAt: Date.now(),
+        },
+    };
+}
+
 function buildNeedsHudPayload(state, vitalsSnapshot = null, vitalsConfig = {}) {
     if (!state) return null;
     const warnings = evaluateNeedsWarnings(state, vitalsConfig);
@@ -348,6 +380,7 @@ module.exports = {
     evaluateNeedsWarnings,
     tryConsumeMana,
     tryDrainMana,
+    tryRefundMana,
     buildNeedsHudPayload,
 };
 

@@ -224,16 +224,18 @@ test('PTT + varinha sacada: só ativa Speech.listen e só encaminha incantation 
     assert.ok(stopCalls >= 1);
 });
 
-test('débito e reembolso de mana em falha + fizzle (caminho nativo refundMana E fallback ledger)', async () => {
-    // 1) Com refundMana nativo disponível
+test('débito e reembolso de mana em falha + fizzle (viccs-needs.refundMana nativo + voice_credit_ledger só como fallback)', async () => {
+    // 1) Com export real embrulhado ({ needs: { consumeMana, refundMana } }) -> refund nativo, ledger zerado
     let mana = 100;
     const playerA = makePlayer(1);
     const serverNative = createVoiceServer({
         config: { ...voiceConfig, speechCastEnabled: true, globalCooldownMs: 800 },
         viccsSpells: makeViccsSpellsMock({ learned: ['Bombarda'], slots: ['Bombarda', null, null, null, null] }),
         needs: {
-            async consumeMana(_p, amt) { mana -= amt; return { ok: true, remaining: mana }; },
-            async refundMana(_p, amt) { mana += amt; return { ok: true, remaining: mana }; },
+            needs: {
+                async consumeMana(_p, amt) { mana -= amt; return { ok: true, remaining: mana }; },
+                async refundMana(_p, amt) { mana += amt; return { ok: true, refunded: amt, remaining: mana }; },
+            },
         },
         castDispatcher: async ({ speechId, slotIndex }) => {
             assert.equal(speechId, 'Expulso');
@@ -249,11 +251,13 @@ test('débito e reembolso de mana em falha + fizzle (caminho nativo refundMana E
     });
     assert.equal(failNative.ok, false);
     assert.equal(failNative.fizzled, true);
-    assert.equal(mana, 100, 'Mana deve ser totalmente reembolsada após fizzle');
+    assert.equal(mana, 100, 'Mana deve ser totalmente reembolsada via viccs-needs.refundMana nativo');
     assert.equal(failNative.refund.method, 'viccs-needs:refundMana');
+    assert.equal(failNative.refund.needsNativeRefundApi, true);
+    assert.equal(serverNative.getRefundCredit(playerA), 0, 'Ledger não deve acumular quando refundMana nativo funciona');
     assert.ok(playerA.emitted.some((e) => e.event === 'viccs:voice:fizzle'));
 
-    // 2) Sem refundMana nativo (estado atual de viccs-needs) -> usa ledger de crédito sem perder mana
+    // 2) Fallback apenas se viccs-needs.refundMana estiver indisponível ou lançar erro
     let manaB = 100;
     let clockB = 5000;
     let shouldFail = true;
@@ -264,17 +268,19 @@ test('débito e reembolso de mana em falha + fizzle (caminho nativo refundMana E
         viccsSpells: makeViccsSpellsMock({ learned: ['Accio'], slots: ['Accio', null, null, null, null] }),
         needs: {
             async consumeMana(_p, amt) { manaB -= amt; return { ok: true, remaining: manaB }; },
+            async refundMana() { throw new Error('refund_offline'); },
         },
         castDispatcher: async () => (shouldFail ? { ok: false, reason: 'wand_stowed_before_cast' } : { ok: true }),
     });
 
     const r1 = await serverLedger.handleIncantation(playerB, { id: 'Accio', pttHeld: true, wandEquipped: true });
     assert.equal(r1.fizzled, true);
-    assert.equal(r1.refund.method, 'voice_credit_ledger');
+    assert.equal(r1.refund.method, 'voice_credit_ledger_fallback');
+    assert.equal(r1.refund.needsNativeRefundApi, false);
     assert.equal(serverLedger.getRefundCredit(playerB), 10);
     assert.equal(manaB, 90);
 
-    // Próximo cast bem-sucedido consome o crédito de 10 mana sem cobrar de novo
+    // Próximo cast bem-sucedido consome o crédito de fallback de 10 mana sem cobrar de novo
     shouldFail = false;
     clockB += 1000;
     const r2 = await serverLedger.handleIncantation(playerB, { id: 'Accio', pttHeld: true, wandEquipped: true });

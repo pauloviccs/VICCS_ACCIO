@@ -18,6 +18,7 @@ const {
     evaluateNeedsWarnings,
     tryConsumeMana,
     tryDrainMana,
+    tryRefundMana,
     buildNeedsHudPayload,
 } = require('./service');
 const { createDatabase } = require('./database');
@@ -543,6 +544,22 @@ const needsApi = Object.freeze({
             syncNeedsToPlayer(player, res.state);
         }
         return res;
+    },
+    async refundMana(player, amount, reason = 'refund') {
+        if (!player || config.featureToggles?.manaEnabled === false) {
+            return { ok: true, refunded: 0, remaining: 100, reason: String(reason || 'mana_disabled') };
+        }
+        const char = Core.characters?.active?.(player);
+        if (!char?.id) return { ok: false, reason: 'Nenhum personagem ativo.', refunded: 0, remaining: 0 };
+        const state = await ensurePlayerNeeds(player, char.id);
+        const res = tryRefundMana(state, amount);
+        if (!res.ok) return res;
+        if (res.refunded > 0 && res.state) {
+            activeByCharacter.set(char.id, res.state);
+            void database.saveNeeds(res.state).catch(() => { });
+            syncNeedsToPlayer(player, res.state);
+        }
+        return { ...res, reason: String(reason || 'refund') };
     },
     setManaRegenPaused(playerOrCharId, paused) {
         const isObj = playerOrCharId && typeof playerOrCharId === 'object';

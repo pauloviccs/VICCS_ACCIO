@@ -337,8 +337,9 @@ function createVoiceServer(deps = {}) {
     }
 
     function getNeedsApi() {
-        if (deps.needs !== undefined) return deps.needs;
-        return null;
+        const raw = deps.needs;
+        if (!raw || typeof raw !== 'object') return null;
+        return raw.needs && typeof raw.needs === 'object' ? raw.needs : raw;
     }
 
     function getSpellsDeps() {
@@ -433,8 +434,8 @@ function createVoiceServer(deps = {}) {
             }
         }
 
-        // Fallback seguro quando viccs-needs ainda não expõe refundMana:
-        // guarda crédito no ledger de voz para abater do próximo débito sem perder mana.
+        // Fallback SOMENTE se viccs-needs estiver indisponível ou refundMana nativo falhar:
+        // guarda crédito local para abater do próximo débito sem perder mana do jogador.
         const pid = playerKey(player);
         const current = round2(refundCreditLedger.get(pid) || 0);
         const nextCredit = round2(current + refundAmt);
@@ -442,7 +443,7 @@ function createVoiceServer(deps = {}) {
         return {
             refunded: refundAmt,
             creditBalance: nextCredit,
-            method: 'voice_credit_ledger',
+            method: 'voice_credit_ledger_fallback',
             needsNativeRefundApi: false,
         };
     }

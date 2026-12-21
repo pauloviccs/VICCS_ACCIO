@@ -37,7 +37,7 @@ Prova de conceito descartável de conjuração por voz usando **apenas** a API n
 
 1. **Matriz de acerto pt-BR pendente**: o diretório `client/speech/` embarca `whisper/tiny.en` + modelo `zipformer2` com fonemas ARPABET (inglês). Falta teste real em campo com sotaques pt-BR da equipe.
 2. **Sem score/confidence**: a API `Speech` não expõe confiança numérica nem transcrição livre; portanto não é possível filtrar por `minConfidence` sem modificar o host.
-3. **Sem `refundMana` nativo em `viccs-needs`**: o `viccs-voice` usa `viccs-needs.refundMana` se existir; caso contrário (estado atual do repo), faz fallback seguro para um ledger local de crédito de voz abatido no próximo débito.
+3. **Reembolso de mana (`viccs-needs.refundMana`)**: o `viccs-voice` agora usa `viccs-needs.refundMana` nativo (incluindo unwrap de `viccsNeeds.needs`); o ledger local (`voice_credit_ledger_fallback`) fica aposentado apenas como fallback de segurança se `viccs-needs` estiver indisponível ou lançar erro.
 4. **Modo prática**: fornece apenas feedback binário (`Reconhecido` / `Não reconhecido`). Não promete nem realiza treino/adaptação do modelo.
 
 ## Testes

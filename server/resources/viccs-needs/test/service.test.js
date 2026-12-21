@@ -10,6 +10,7 @@ const {
     applyConsumableEffects,
     evaluateNeedsWarnings,
     tryConsumeMana,
+    tryRefundMana,
     buildNeedsHudPayload,
 } = require('../server/service');
 
@@ -189,4 +190,37 @@ test('1.17.4.0.0.7e viccs-needs: fome e sede aplicam debuff na regeneracao de ma
     // Verifica re-registro resiliente de consumiveis ao reiniciar hmp-inventory
     const needsMain = fs.readFileSync(path.resolve(__dirname, '../server/main.js'), 'utf8');
     assert.match(needsMain, /if\s*\(name\s*===\s*'hmp-inventory'\)\s*\{\s*registerConsumableItems\(\)/);
+});
+
+test('tryRefundMana restaura mana respeitando manaMax e needsApi expoe refundMana nativo', () => {
+    const base = { characterId: 12, hunger: 100, hungerMax: 100, thirst: 100, thirstMax: 100, mana: 82, manaMax: 100 };
+
+    const normal = tryRefundMana(base, 10);
+    assert.equal(normal.ok, true);
+    assert.equal(normal.refunded, 10);
+    assert.equal(normal.previous, 82);
+    assert.equal(normal.remaining, 92);
+    assert.equal(normal.state.mana, 92);
+
+    const clamped = tryRefundMana(normal.state, 25);
+    assert.equal(clamped.ok, true);
+    assert.equal(clamped.refunded, 8);
+    assert.equal(clamped.remaining, 100);
+    assert.equal(clamped.state.mana, 100);
+
+    const zero = tryRefundMana(base, 0);
+    assert.equal(zero.ok, true);
+    assert.equal(zero.refunded, 0);
+    assert.equal(zero.remaining, 82);
+
+    const missing = tryRefundMana(null, 10);
+    assert.equal(missing.ok, false);
+    assert.equal(missing.refunded, 0);
+
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const needsMain = fs.readFileSync(path.resolve(__dirname, '../server/main.js'), 'utf8');
+    assert.match(needsMain, /async refundMana\(player,\s*amount/);
+    assert.match(needsMain, /tryRefundMana\(state,\s*amount\)/);
+    assert.match(needsMain, /syncNeedsToPlayer\(player,\s*res\.state\)/);
 });

@@ -713,7 +713,11 @@ window.addEventListener('keydown', (event) => {
 
     if (k === 'r') {
         event.preventDefault();
-        avatarController?.setYaw?.(14);
+        if (typeof avatarController?.resetYaw === 'function') {
+            avatarController.resetYaw();
+        } else {
+            avatarController?.setYaw?.(-14);
+        }
         return;
     }
 

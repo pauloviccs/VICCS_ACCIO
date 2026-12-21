@@ -90,6 +90,7 @@ let nativeSettingsBypass = false;
 let allowNativeMenuToggle = false;
 let lastNativeMenuToggleAt = 0;
 let escapeSwallowedByUs = false;
+let pauseMenuDisabledByUs = false;
 let inventoryKeySwallowedByUs = false;
 let spellKeySwallowedByUs = false;
 let mapKeySwallowedByUs = false;
@@ -381,23 +382,38 @@ let hudQuests = null;
 let hudMinimapImage = null;
 let lastWandToggleAt = 0;
 let lastKnownWandEquipped = false;
+let wandRevertBlockedUntil = 0;
 let wandSyncTimers = [];
 const hudPolicyHiddenGroups = new Set();
+
+function clearWandToggleState() {
+    while (wandSyncTimers.length > 0) {
+        try { clearTimeout(wandSyncTimers.pop()); } catch (_) { }
+    }
+    lastWandToggleAt = 0;
+    wandRevertBlockedUntil = 0;
+}
 
 function toggleLocalWandEquipped() {
     if (!hudConfig.enabled || !hudMeta.hasCharacter) return;
     const now = Date.now();
     if (now - lastWandToggleAt < 280) return;
-    lastWandToggleAt = now;
 
     let currentlyEquipped = lastKnownWandEquipped;
     try {
         if (typeof LocalPlayer?.wand?.isEquipped === 'function') {
             currentlyEquipped = Boolean(LocalPlayer.wand.isEquipped());
+            lastKnownWandEquipped = currentlyEquipped;
         }
     } catch (_) { }
 
     const nextEquipped = !currentlyEquipped;
+    if (!nextEquipped && now < wandRevertBlockedUntil) {
+        // Respeita backoff após WAND_REVERTED para não disparar unequip() em loop em combate.
+        pushHudUpdate();
+        return;
+    }
+    lastWandToggleAt = now;
     lastKnownWandEquipped = nextEquipped;
 
     try {
@@ -409,7 +425,7 @@ function toggleLocalWandEquipped() {
     } catch (_) { }
 
     try {
-        Events.emitServer('viccs:ui:wand:toggle', JSON.stringify({ equipped: nextEquipped }));
+        Events.emitServer('viccs:ui:wand:toggle', JSON.stringify({ equipped: nextEquipped, clientApplied: true }));
     } catch (_) { }
 
     while (wandSyncTimers.length > 0) {
@@ -462,9 +478,12 @@ let avatarPreviewId = 0;
 let avatarOwner = null;
 let avatarViewId = -1;
 let avatarFraming = 'body';
-let avatarYaw = 14;
+let avatarYaw = -15;
 let avatarSurround = '#0A0808';
 let avatarPollTimer = null;
+let avatarSessionSeq = 0;
+let avatarLastSlabWarnKey = '';
+const ALLOWED_AVATAR_FRAMINGS = Object.freeze(['full', 'body', 'head']);
 const bookHiddenHudGroups = new Set();
 const menuNametagSuppressors = new Set();
 const nametagsConfig = {
@@ -749,44 +768,109 @@ function stopAvatarPoll() {
     }
 }
 
+function normalizeAvatarFraming(input, fallback = 'body') {
+    const raw = String(input || '').trim().toLowerCase();
+    if (ALLOWED_AVATAR_FRAMINGS.includes(raw)) return raw;
+    return ALLOWED_AVATAR_FRAMINGS.includes(fallback) ? fallback : 'body';
+}
+
+function normalizeAvatarYaw(input, fallback = -15) {
+    const raw = Number(input);
+    if (!Number.isFinite(raw)) return fallback;
+    let next = raw;
+    while (next > 180) next -= 360;
+    while (next < -180) next += 360;
+    return Math.round(next * 10) / 10;
+}
+
+function normalizeAvatarBackdrop(rawBackdrop, surroundColor) {
+    if (rawBackdrop === 'none') return 'none';
+    if (typeof rawBackdrop === 'string') {
+        return {
+            match: true,
+            color: safeAvatarHexColor(rawBackdrop, surroundColor),
+        };
+    }
+    const obj = rawBackdrop && typeof rawBackdrop === 'object' ? rawBackdrop : {};
+    const normalized = {
+        match: obj.match !== false,
+        color: safeAvatarHexColor(obj.color || surroundColor, '#0A0808'),
+    };
+    if (obj.gradient !== undefined && obj.gradient !== null) {
+        normalized.gradient = safeAvatarHexColor(obj.gradient, normalized.color);
+    }
+    return normalized;
+}
+
+function emitAvatarStatePayload(targetOwner, targetViewId, payload) {
+    if (targetViewId >= 0) {
+        try { Web.emit(targetViewId, 'viccs:avatar:state', payload); } catch (_) { }
+    }
+    if (targetOwner) {
+        try { Events.emit(`viccs:ui:avatar:state:${targetOwner}`, payload); } catch (_) { }
+    }
+}
+
+function warnAvatarSlabIssue(owner, st) {
+    if (!st || st.slab !== false) return;
+    const matchStatus = String(st.match?.status || 'off');
+    const note = String(st.status || '');
+    const key = `${owner}:${matchStatus}:${note}`;
+    if (key === avatarLastSlabWarnKey) return;
+    avatarLastSlabWarnKey = key;
+    console.warn(`[viccs-ui] AvatarPreview slab inativo (${owner}): match=${matchStatus} status=${note || 'aguardando fundo'}`);
+}
+
 function releaseAvatarPreview(ownerFilter = null) {
     if (ownerFilter && avatarOwner && avatarOwner !== ownerFilter) return;
     stopAvatarPoll();
+    avatarSessionSeq += 1;
+    avatarLastSlabWarnKey = '';
     const prevOwner = avatarOwner;
     const prevView = avatarViewId;
-    if (avatarPreviewId > 0) {
-        try {
-            if (typeof AvatarPreview !== 'undefined' && typeof AvatarPreview.destroy === 'function') {
-                AvatarPreview.destroy(avatarPreviewId);
-            }
-        } catch (_) { }
-    }
+    const prevId = avatarPreviewId;
     avatarPreviewId = 0;
     avatarOwner = null;
     avatarViewId = -1;
-    if (prevView >= 0) {
+    if (prevId > 0) {
         try {
-            Web.emit(prevView, 'viccs:avatar:state', { owner: prevOwner, ok: false, ready: false, visible: false });
+            if (typeof AvatarPreview !== 'undefined' && typeof AvatarPreview.destroy === 'function') {
+                AvatarPreview.destroy(prevId);
+            }
         } catch (_) { }
     }
-    if (prevOwner) {
-        try {
-            Events.emit(`viccs:ui:avatar:state:${prevOwner}`, { owner: prevOwner, ok: false, ready: false, visible: false });
-        } catch (_) { }
+    if (prevOwner || prevView >= 0) {
+        emitAvatarStatePayload(prevOwner, prevView, { owner: prevOwner, ok: false, ready: false, visible: false });
     }
 }
 
 function startAvatarPoll() {
     stopAvatarPoll();
+    const mySeq = avatarSessionSeq;
     avatarPollTimer = setInterval(() => {
-        if (!avatarPreviewId || typeof AvatarPreview === 'undefined' || typeof AvatarPreview.state !== 'function') {
+        if (mySeq !== avatarSessionSeq || !avatarPreviewId) {
+            stopAvatarPoll();
+            return;
+        }
+        if (typeof AvatarPreview === 'undefined' || typeof AvatarPreview.state !== 'function') {
             return;
         }
         try {
             const st = AvatarPreview.state(avatarPreviewId) || {};
-            const payload = { owner: avatarOwner, ...st };
-            if (avatarViewId >= 0) Web.emit(avatarViewId, 'viccs:avatar:state', payload);
-            if (avatarOwner) Events.emit(`viccs:ui:avatar:state:${avatarOwner}`, payload);
+            if (st.ok === false) {
+                const deadOwner = avatarOwner;
+                const deadView = avatarViewId;
+                const deadStatus = String(st.status || 'AvatarPreview encerrado pelo host');
+                stopAvatarPoll();
+                avatarPreviewId = 0;
+                avatarOwner = null;
+                avatarViewId = -1;
+                avatarLastSlabWarnKey = '';
+                emitAvatarStatePayload(deadOwner, deadView, { owner: deadOwner, ...st, ok: false, ready: false, visible: false, status: deadStatus });
+                return;
+            }
+            warnAvatarSlabIssue(avatarOwner, st);
+            emitAvatarStatePayload(avatarOwner, avatarViewId, { owner: avatarOwner, ...st });
         } catch (_) { }
     }, 140);
 }
@@ -797,12 +881,49 @@ function safeAvatarHexColor(input, fallback = '#0A0808') {
 }
 
 function claimAvatarPreview(owner, viewId, opts = {}) {
+    const nextOwner = String(owner || 'default');
+    const nextViewId = Number.isInteger(viewId) && viewId >= 0 ? viewId : -1;
+    const nextFraming = normalizeAvatarFraming(opts.framing, 'body');
+    const nextYaw = normalizeAvatarYaw(opts.yaw, -15);
+    const nextSurround = safeAvatarHexColor(opts.surround, '#0A0808');
+
+    // Graceful degradation: não destrua uma preview ativa saudável por causa de um claim inválido.
+    if (nextViewId < 0) {
+        Events.emit(`viccs:ui:avatar:state:${nextOwner}`, { owner: nextOwner, ok: false, ready: false, visible: false, status: 'View inválida para AvatarPreview' });
+        return 0;
+    }
+
+    // Perceived latency + anti-duplicação: se o mesmo dono/view reclamar enquanto ativo,
+    // reutiliza o ator vivo via update() em vez de destruir e recriar na mesma tick.
+    if (avatarPreviewId > 0 && avatarOwner === nextOwner && avatarViewId === nextViewId && typeof AvatarPreview !== 'undefined' && typeof AvatarPreview.update === 'function') {
+        avatarFraming = nextFraming;
+        avatarYaw = nextYaw;
+        avatarSurround = nextSurround;
+        try {
+            const updated = AvatarPreview.update(avatarPreviewId, {
+                camera: { framing: avatarFraming, yaw: avatarYaw },
+                backdrop: normalizeAvatarBackdrop(opts.backdrop, avatarSurround),
+            });
+            if (typeof AvatarPreview.state === 'function') {
+                const st = AvatarPreview.state(avatarPreviewId) || {};
+                if (st.ok !== false && updated !== false) {
+                    warnAvatarSlabIssue(avatarOwner, st);
+                    emitAvatarStatePayload(avatarOwner, avatarViewId, { owner: avatarOwner, ...st });
+                    return avatarPreviewId;
+                }
+            } else if (updated !== false) {
+                return avatarPreviewId;
+            }
+        } catch (_) { }
+    }
+
     releaseAvatarPreview();
-    avatarOwner = String(owner || 'default');
-    avatarViewId = Number.isInteger(viewId) && viewId >= 0 ? viewId : -1;
-    avatarFraming = String(opts.framing || 'body');
-    avatarYaw = Number.isFinite(Number(opts.yaw)) ? Number(opts.yaw) : -15;
-    avatarSurround = safeAvatarHexColor(opts.surround, '#0A0808');
+    avatarOwner = nextOwner;
+    avatarViewId = nextViewId;
+    avatarFraming = nextFraming;
+    avatarYaw = nextYaw;
+    avatarSurround = nextSurround;
+    avatarLastSlabWarnKey = '';
 
     try {
         if (typeof LocalPlayer !== 'undefined' && typeof LocalPlayer.emotePreview === 'function') {
@@ -810,17 +931,12 @@ function claimAvatarPreview(owner, viewId, opts = {}) {
         }
     } catch (_) { }
 
-    if (avatarViewId < 0 || typeof AvatarPreview === 'undefined' || typeof AvatarPreview.create !== 'function') {
-        Events.emit(`viccs:ui:avatar:state:${avatarOwner}`, { owner: avatarOwner, ok: false, ready: false, visible: false, status: 'Indisponível neste cliente' });
+    if (typeof AvatarPreview === 'undefined' || typeof AvatarPreview.create !== 'function') {
+        emitAvatarStatePayload(avatarOwner, avatarViewId, { owner: avatarOwner, ok: false, ready: false, visible: false, status: 'Indisponível neste cliente' });
         return 0;
     }
 
-    const backdropOption = opts.backdrop === 'none'
-        ? 'none'
-        : {
-            match: opts.backdrop?.match !== false,
-            color: safeAvatarHexColor(opts.backdrop?.color || avatarSurround, '#0A0808'),
-        };
+    const backdropOption = normalizeAvatarBackdrop(opts.backdrop, avatarSurround);
 
     try {
         avatarPreviewId = AvatarPreview.create({
@@ -848,23 +964,28 @@ function claimAvatarPreview(owner, viewId, opts = {}) {
         if (avatarPreviewId > 0) {
             if (typeof AvatarPreview.state === 'function') {
                 const st = AvatarPreview.state(avatarPreviewId) || {};
-                const payload = { owner: avatarOwner, ...st };
-                Web.emit(avatarViewId, 'viccs:avatar:state', payload);
-                Events.emit(`viccs:ui:avatar:state:${avatarOwner}`, payload);
+                if (st.ok === false) {
+                    const failStatus = String(st.status || 'AvatarPreview recusado após create');
+                    console.warn(`[viccs-ui] AvatarPreview.create retornou handle morto (${avatarOwner}): ${failStatus}`);
+                    releaseAvatarPreview(avatarOwner);
+                    emitAvatarStatePayload(nextOwner, nextViewId, { owner: nextOwner, ...st, ok: false, ready: false, visible: false, status: failStatus });
+                    return 0;
+                }
+                warnAvatarSlabIssue(avatarOwner, st);
+                emitAvatarStatePayload(avatarOwner, avatarViewId, { owner: avatarOwner, ...st });
             }
             startAvatarPoll();
         } else if (typeof AvatarPreview.state === 'function') {
             const failState = AvatarPreview.state(0) || {};
             const failStatus = String(failState.status || 'AvatarPreview.create recusado');
             console.warn(`[viccs-ui] AvatarPreview.create retornou 0 para '${avatarOwner}': ${failStatus}`);
-            const failPayload = { owner: avatarOwner, ok: false, ready: false, visible: false, status: failStatus };
-            if (avatarViewId >= 0) Web.emit(avatarViewId, 'viccs:avatar:state', failPayload);
-            Events.emit(`viccs:ui:avatar:state:${avatarOwner}`, failPayload);
+            emitAvatarStatePayload(avatarOwner, avatarViewId, { owner: avatarOwner, ok: false, ready: false, visible: false, status: failStatus });
         }
     } catch (err) {
         avatarPreviewId = 0;
         const errMsg = err instanceof Error ? err.message : String(err || 'erro desconhecido');
         console.warn(`[viccs-ui] Erro em AvatarPreview.create (${avatarOwner}): ${errMsg}`);
+        emitAvatarStatePayload(avatarOwner, avatarViewId, { owner: avatarOwner, ok: false, ready: false, visible: false, status: errMsg });
     }
     return avatarPreviewId;
 }
@@ -873,8 +994,8 @@ function updateAvatarPreview(owner, patch = {}) {
     if (!avatarPreviewId || (owner && avatarOwner && avatarOwner !== owner)) return;
     if (typeof AvatarPreview === 'undefined' || typeof AvatarPreview.update !== 'function') return;
 
-    if (patch.framing) avatarFraming = String(patch.framing);
-    if (Number.isFinite(Number(patch.yaw))) avatarYaw = Number(patch.yaw);
+    if (patch.framing !== undefined) avatarFraming = normalizeAvatarFraming(patch.framing, avatarFraming);
+    if (patch.yaw !== undefined && Number.isFinite(Number(patch.yaw))) avatarYaw = normalizeAvatarYaw(patch.yaw, avatarYaw);
 
     const payload = {
         camera: { framing: avatarFraming, yaw: avatarYaw },
@@ -899,9 +1020,15 @@ function updateAvatarPreview(owner, patch = {}) {
             if (updated === false && st.status) {
                 console.warn(`[viccs-ui] AvatarPreview.update recusado (${avatarOwner}): ${st.status}`);
             }
-            const statePayload = { owner: avatarOwner, ...st };
-            if (avatarViewId >= 0) Web.emit(avatarViewId, 'viccs:avatar:state', statePayload);
-            if (avatarOwner) Events.emit(`viccs:ui:avatar:state:${avatarOwner}`, statePayload);
+            if (st.ok === false) {
+                const deadOwner = avatarOwner;
+                const deadView = avatarViewId;
+                releaseAvatarPreview(deadOwner);
+                emitAvatarStatePayload(deadOwner, deadView, { owner: deadOwner, ...st, ok: false, ready: false, visible: false });
+                return;
+            }
+            warnAvatarSlabIssue(avatarOwner, st);
+            emitAvatarStatePayload(avatarOwner, avatarViewId, { owner: avatarOwner, ...st });
         }
     } catch (_) { }
 }
@@ -922,7 +1049,9 @@ function bindAvatarViewHandlers(viewId, defaultOwner) {
     });
     Web.on(viewId, 'avatar:framing', (raw) => {
         const d = parseJsonSafe(raw, {});
-        updateAvatarPreview(d.owner || defaultOwner, { framing: d.framing });
+        const patch = { framing: d.framing };
+        if (d.yaw !== undefined) patch.yaw = d.yaw;
+        updateAvatarPreview(d.owner || defaultOwner, patch);
     });
     Web.on(viewId, 'avatar:release', (raw) => {
         const d = parseJsonSafe(raw, {});
@@ -2253,6 +2382,17 @@ function startNativeMenuWatcher(holdMs = 3500) {
     }, 50);
 }
 
+function setPauseMenuSuppressedFlag(suppress) {
+    const next = Boolean(suppress);
+    if (next === pauseMenuDisabledByUs) return;
+    try {
+        if (typeof Game !== 'undefined' && typeof Game.setPauseMenuEnabled === 'function') {
+            Game.setPauseMenuEnabled(!next);
+            pauseMenuDisabledByUs = next;
+        }
+    } catch (_) { }
+}
+
 function setEscapeSwallowed(swallow) {
     const next = Boolean(swallow);
     if (next === escapeSwallowedByUs) return;
@@ -2277,15 +2417,20 @@ function setInventoryKeySwallowed(swallow) {
 
 function syncNativeMenuEscapeGate() {
     const shouldSuppress = Boolean(bookConfig.enabled && bookConfig.disableNativePauseMenu && !nativeSettingsBypass);
+    const customMapActive = isCustomWorldMapActive();
     const mapNow = isNativeMapOpen();
     if (!shouldSuppress) {
         nativeMapWasOpen = false;
+        setPauseMenuSuppressedFlag(false);
         setEscapeSwallowed(false);
         return;
     }
     if (typeof Game !== 'undefined' && typeof Game.setMenuPageEnabled === 'function' && typeof Game.setKeySwallowed === 'function') {
         const holdWindow = Date.now() < nativeMenuPendingUntil;
-        setEscapeSwallowed(!mapNow && !holdWindow);
+        // Quando o Mapa 2D customizado está ativo, não precisamos do Field Guide nativo aberto:
+        // segurar PauseMenu=false evita os avisos repetidos [MenuGate] ESC refused: PauseMenu=true.
+        setPauseMenuSuppressedFlag(customMapActive);
+        setEscapeSwallowed(customMapActive ? true : (!mapNow && !holdWindow));
     }
     if (mapNow !== nativeMapWasOpen) {
         nativeMapWasOpen = mapNow;
@@ -2298,11 +2443,10 @@ function syncNativeMenuEscapeGate() {
 }
 
 function ensureNativeMapUnlocked() {
+    if (isCustomWorldMapActive() && !nativeSettingsBypass) return;
     try {
         if (typeof Game === 'undefined') return;
-        if (typeof Game.setPauseMenuEnabled === 'function') {
-            Game.setPauseMenuEnabled(true);
-        }
+        setPauseMenuSuppressedFlag(false);
         if (typeof Game.setMenuPageEnabled === 'function') {
             Game.setMenuPageEnabled('map', true);
         }
@@ -2470,6 +2614,8 @@ function setNativePauseSuppressed(suppressed) {
                     const customMapActive = isCustomWorldMapActive();
                     if (!customMapActive) {
                         ensureNativeMapUnlocked();
+                    } else {
+                        setPauseMenuSuppressedFlag(true);
                     }
                     for (const page of DISABLED_NATIVE_MENU_PAGES) {
                         Game.setMenuPageEnabled(page, false);
@@ -2483,6 +2629,7 @@ function setNativePauseSuppressed(suppressed) {
                     setSpellScreenKeySwallowed(true);
                     setMapScreenKeySwallowed(true);
                 } else {
+                    setPauseMenuSuppressedFlag(false);
                     setEscapeSwallowed(false);
                     setInventoryKeySwallowed(false);
                     setSpellScreenKeySwallowed(false);
@@ -2495,7 +2642,7 @@ function setNativePauseSuppressed(suppressed) {
                     }
                 }
             } else if (typeof Game.setPauseMenuEnabled === 'function') {
-                Game.setPauseMenuEnabled(!suppressed);
+                setPauseMenuSuppressedFlag(suppressed);
             }
             if (suppressed) {
                 if (typeof Game.setActionScreenEnabled === 'function') Game.setActionScreenEnabled(false);
@@ -4534,6 +4681,17 @@ Events.on('viccs:ui:hud:config', (raw) => {
     pushHudUpdate();
 });
 
+Events.on('viccs:ui:wand:toggle:result', (raw) => {
+    const data = parseJsonSafe(raw, null);
+    if (!data || typeof data !== 'object') return;
+    if (typeof data.equipped === 'boolean') {
+        lastKnownWandEquipped = data.equipped;
+    }
+    const retryMs = Number(data.retryAfterMs) || 0;
+    wandRevertBlockedUntil = retryMs > 0 ? (Date.now() + retryMs) : 0;
+    pushHudUpdate();
+});
+
 Events.on('viccs:ui:hud:meta', (raw) => {
     const meta = parseJsonSafe(raw, null);
     if (!meta) return;
@@ -4604,6 +4762,7 @@ Events.on('viccs:ui:worldmap:data', (raw) => {
     if (!d) return;
     if (d.config) {
         worldMapConfig = { ...worldMapConfig, ...d.config };
+        applyNativePauseRule();
         registerShortcuts();
     }
     if (d.worldMaps && typeof d.worldMaps === 'object') {
@@ -4795,7 +4954,9 @@ Events.on('viccs:ui:avatar:rotate', (raw) => {
 });
 Events.on('viccs:ui:avatar:framing', (raw) => {
     const d = parseJsonSafe(raw, {});
-    updateAvatarPreview(d.owner || 'external', { framing: d.framing });
+    const patch = { framing: d.framing };
+    if (d.yaw !== undefined) patch.yaw = d.yaw;
+    updateAvatarPreview(d.owner || 'external', patch);
 });
 Events.on('viccs:ui:avatar:release', (raw) => {
     const d = parseJsonSafe(raw, {});
@@ -4929,7 +5090,8 @@ try { Events.emitServer('viccs:ui:worldmap:npcs:request', '{}'); } catch (_) { }
 });
 
 Events.on('loadingFinished', () => {
-    ensureNativeMapUnlocked();
+    if (!isCustomWorldMapActive()) ensureNativeMapUnlocked();
+    else applyNativePauseRule();
     applyMutedNativeAudioEvents();
     syncMenuNametags(true);
     syncStandaloneInteractPrompt();
@@ -4937,7 +5099,8 @@ Events.on('loadingFinished', () => {
 });
 
 Events.on('hmp-spawn:complete', () => {
-    ensureNativeMapUnlocked();
+    if (!isCustomWorldMapActive()) ensureNativeMapUnlocked();
+    else applyNativePauseRule();
     applyMutedNativeAudioEvents();
     syncMenuNametags(true);
     syncStandaloneInteractPrompt();
@@ -4959,7 +5122,8 @@ Events.on('hmp:spawn:complete', () => {
 });
 
 Events.on('playerMapTravelComplete', () => {
-    ensureNativeMapUnlocked();
+    if (!isCustomWorldMapActive()) ensureNativeMapUnlocked();
+    else applyNativePauseRule();
     applyMutedNativeAudioEvents();
     syncMenuNametags(true);
     syncStandaloneInteractPrompt();
@@ -4967,7 +5131,8 @@ Events.on('playerMapTravelComplete', () => {
 });
 
 Events.on('hmp-characters:close', () => {
-    ensureNativeMapUnlocked();
+    if (!isCustomWorldMapActive()) ensureNativeMapUnlocked();
+    else applyNativePauseRule();
     syncMenuNametags(true);
     scheduleNativeHudEnforcement();
     applyLocalVoiceSettings(voiceConfig);
@@ -5010,6 +5175,7 @@ Events.on('resourceStop', (name) => {
         }
         clearNativeSettingsWatcher();
         clearHudPolicyTimers();
+        clearWandToggleState();
         setNativePauseSuppressed(false);
         if (fadeFallbackTimer) {
             clearTimeout(fadeFallbackTimer);

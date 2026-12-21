@@ -8,10 +8,19 @@
 
     const STYLE_ID = 'viccs-avatar-hole-styles';
     const DEFAULT_SURROUND = '#0A0808';
+    const ALLOWED_FRAMINGS = Object.freeze(['full', 'body', 'head']);
+    const DEFAULT_YAW = -15;
+    const FRONT_YAW_THRESHOLD = 75;
 
     function safeHexColor(value, fallback = DEFAULT_SURROUND) {
         const raw = String(value || '').trim();
         return /^#[0-9a-f]{6}$/i.test(raw) ? raw : fallback;
+    }
+
+    function normalizeFraming(value, fallback = 'body') {
+        const raw = String(value || '').trim().toLowerCase();
+        if (ALLOWED_FRAMINGS.includes(raw)) return raw;
+        return ALLOWED_FRAMINGS.includes(fallback) ? fallback : 'body';
     }
 
     function ensureStyles() {
@@ -187,10 +196,12 @@
 
         const owner = String(options.owner || 'default');
         const surround = safeHexColor(options.surround, DEFAULT_SURROUND);
-        let currentFraming = options.framing || 'body';
-        let currentYaw = normalizeYaw(options.yaw ?? -15);
+        const defaultYaw = normalizeYaw(options.yaw ?? DEFAULT_YAW);
+        let currentFraming = normalizeFraming(options.framing, 'body');
+        let currentYaw = defaultYaw;
         let active = false;
         let ready = false;
+        let claimSeq = 0;
         let settleTimer = null;
         let boundsRaf = null;
         let resizeObserver = null;
@@ -198,6 +209,7 @@
         let dragLastX = 0;
         let lastRotateSentAt = 0;
         let lastBoundsSig = '';
+        let lastAppliedState = null;
 
         const stage = document.createElement('div');
         stage.className = options.allowStageOverflow ? 'viccs-avatar-stage is-pane-masked' : 'viccs-avatar-stage';
@@ -249,24 +261,29 @@
         framingGroup.className = 'viccs-avatar-chip-group';
         const framingButtons = new Map();
         const showFramingToggle = options.allowFramingToggle !== false;
-        const framingDefs = options.framings || [
-            { id: 'full', label: 'Corpo' },
-            { id: 'body', label: 'Busto' },
-            { id: 'head', label: 'Rosto' },
+        const framingDefs = (Array.isArray(options.framings) && options.framings.length
+            ? options.framings.filter((f) => f && ALLOWED_FRAMINGS.includes(String(f.id || '').toLowerCase()))
+            : null) || [
+            { id: 'full', label: 'Corpo', title: 'Enquadrar corpo inteiro' },
+            { id: 'body', label: 'Busto', title: 'Enquadrar busto e vestes' },
+            { id: 'head', label: 'Rosto', title: 'Enquadrar rosto de frente' },
         ];
         if (showFramingToggle) {
             for (const f of framingDefs) {
+                const fid = normalizeFraming(f.id, 'body');
                 const btn = document.createElement('button');
                 btn.type = 'button';
                 btn.className = 'viccs-avatar-chip';
                 btn.textContent = f.label;
-                btn.setAttribute('aria-pressed', f.id === currentFraming ? 'true' : 'false');
+                if (f.title) btn.title = f.title;
+                btn.setAttribute('data-framing', fid);
+                btn.setAttribute('aria-pressed', fid === currentFraming ? 'true' : 'false');
                 btn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
                 btn.addEventListener('click', (ev) => {
                     ev.stopPropagation();
-                    setFraming(f.id);
+                    setFraming(fid);
                 });
-                framingButtons.set(f.id, btn);
+                framingButtons.set(fid, btn);
                 framingGroup.appendChild(btn);
             }
         } else {
@@ -290,12 +307,12 @@
         const btnReset = document.createElement('button');
         btnReset.type = 'button';
         btnReset.className = 'viccs-avatar-chip';
-        btnReset.title = 'Centralizar postura (R)';
+        btnReset.title = 'Centralizar postura de frente (R)';
         btnReset.textContent = '•';
         btnReset.addEventListener('pointerdown', (ev) => ev.stopPropagation());
         btnReset.addEventListener('click', (ev) => {
             ev.stopPropagation();
-            setYaw(options.yaw ?? -15);
+            resetYaw();
         });
 
         const btnRight = document.createElement('button');
@@ -379,14 +396,14 @@
                     yaw: currentYaw,
                     surround,
                 });
-                return;
+                return true;
             }
 
-            if (!active) return;
+            if (!active) return false;
             const rect = measureRect();
-            if (!rect) return;
-            const sig = `${owner}:1:${rect.x}:${rect.y}:${rect.w}:${rect.h}:${currentFraming}`;
-            if (sig === lastBoundsSig) return;
+            if (!rect) return false;
+            const sig = `${owner}:1:${rect.x}:${rect.y}:${rect.w}:${rect.h}:${currentFraming}:${currentYaw}`;
+            if (sig === lastBoundsSig) return true;
             lastBoundsSig = sig;
             safeCallEvent('avatar:bounds', {
                 owner,
@@ -396,6 +413,7 @@
                 yaw: currentYaw,
                 surround,
             });
+            return true;
         }
 
         function scheduleSync() {
@@ -413,6 +431,8 @@
 
         function open(openOpts = {}) {
             active = true;
+            claimSeq += 1;
+            const mySeq = claimSeq;
             lastBoundsSig = '';
             if (openOpts.house || openOpts.portrait) {
                 updateFallbackHouse(openOpts.house || 'gryffindor', openOpts.portrait || null);
@@ -447,13 +467,17 @@
 
             settleTimer = setTimeout(() => {
                 settleTimer = null;
-                if (active) emitBounds(true);
+                if (active && claimSeq === mySeq) emitBounds(true);
             }, settleDelay);
         }
 
         function hide() {
+            const wasActive = active;
             active = false;
             ready = false;
+            claimSeq += 1;
+            lastAppliedState = null;
+            lastBoundsSig = '';
             stage.setAttribute('data-avatar-ready', 'false');
             hole.style.background = '';
             if (settleTimer) {
@@ -464,19 +488,29 @@
                 global.cancelAnimationFrame(boundsRaf);
                 boundsRaf = null;
             }
-            emitBounds(false);
-            safeCallEvent('avatar:release', { owner });
+            if (wasActive) {
+                emitBounds(false);
+                safeCallEvent('avatar:release', { owner });
+            }
         }
 
         function setFraming(framing, notify = true) {
-            currentFraming = String(framing || 'body');
+            const nextFraming = normalizeFraming(framing, currentFraming);
+            currentFraming = nextFraming;
+            // Ao focar em "Rosto", garante frente voltada para a câmera se o avatar estava de costas.
+            if (notify && nextFraming === 'head' && Math.abs(normalizeYaw(currentYaw - defaultYaw)) > FRONT_YAW_THRESHOLD) {
+                currentYaw = defaultYaw;
+            }
             for (const [id, btn] of framingButtons.entries()) {
                 btn.setAttribute('aria-pressed', id === currentFraming ? 'true' : 'false');
             }
             lastBoundsSig = '';
             if (notify && active) {
-                safeCallEvent('avatar:framing', { owner, framing: currentFraming });
-                emitBounds(true);
+                // Evita duplo AvatarPreview.update(): envia bounds completo quando mensurável; fallback para avatar:framing.
+                const sentBounds = emitBounds(true);
+                if (!sentBounds) {
+                    safeCallEvent('avatar:framing', { owner, framing: currentFraming, yaw: currentYaw });
+                }
             }
         }
 
@@ -487,20 +521,44 @@
             }
         }
 
+        function resetYaw() {
+            setYaw(defaultYaw);
+        }
+
         function rotateBy(delta) {
             setYaw(currentYaw + (Number(delta) || 0));
         }
 
         function applyState(state = {}) {
-            // ArcaneMP AvatarPreviewState.hold e string ("none" | "isolate"), nunca boolean
+            lastAppliedState = state;
+            // ArcaneMP AvatarPreviewState.hold e string ("none" | "isolate"), nunca boolean.
+            // Tambem mantem o fallback opaco se o slab de fundo nao estiver ativo ou se match ainda nao convergiu,
+            // evitando vazar o cenario 3D inteiro atraves do #hole transparente.
             const isolatedHold = state?.hold === 'isolate';
-            ready = Boolean(state?.ok !== false && state?.ready === true && state?.visible === true && !isolatedHold);
+            const slabDown = state?.slab === false;
+            const matchStatus = String(state?.match?.status || '');
+            const matchPending = matchStatus === 'waiting' || matchStatus === 'converging';
+            const matchUnsupported = matchStatus === 'unsupported';
+            ready = Boolean(
+                state?.ok !== false
+                && state?.ready === true
+                && state?.visible === true
+                && !isolatedHold
+                && !slabDown
+                && !matchPending
+            );
             stage.setAttribute('data-avatar-ready', ready ? 'true' : 'false');
             if (!ready && active) {
-                if (state?.status && state.status !== 'off') {
-                    fallbackSub.textContent = String(state.status);
-                } else if (state?.match?.status === 'waiting' || state?.match?.status === 'converging') {
+                if (slabDown) {
+                    fallbackSub.textContent = state?.status && state.status !== 'off'
+                        ? String(state.status)
+                        : 'Fundo de estúdio indisponível — exibindo brasão.';
+                } else if (matchPending) {
                     fallbackSub.textContent = 'Ajustando exposição arcana...';
+                } else if (state?.status && state.status !== 'off') {
+                    fallbackSub.textContent = String(state.status);
+                } else if (matchUnsupported) {
+                    fallbackSub.textContent = 'Exposição adaptativa indisponível neste monitor.';
                 }
             }
         }
@@ -584,9 +642,19 @@
             hide,
             setFraming,
             setYaw,
+            resetYaw,
             rotateBy,
             applyState,
             updateFallbackHouse,
+            getState: () => ({
+                owner,
+                active,
+                ready,
+                framing: currentFraming,
+                yaw: currentYaw,
+                defaultYaw,
+                lastAppliedState,
+            }),
             syncBounds: () => emitBounds(true),
             destroy,
         };
@@ -595,5 +663,7 @@
     global.ViccsAvatarHole = Object.freeze({
         attach,
         normalizeYaw,
+        normalizeFraming,
+        ALLOWED_FRAMINGS,
     });
 })(typeof window !== 'undefined' ? window : globalThis);

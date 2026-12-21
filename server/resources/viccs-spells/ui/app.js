@@ -42,8 +42,12 @@
     slotsRowEl.innerHTML = '';
     const slots = Array.isArray(state.slots) ? state.slots : [];
     slots.forEach((slot, idx) => {
+      const isExtraSlot = idx === 4;
+      const isNativeSpell = !slot.empty && slot.spellId && slot.nativeCastable !== false;
+      const requiresDiamondToggle = Boolean(isExtraSlot && isNativeSpell && (slot.nativeDiamondOnly || slot.isToggle));
+      const isScriptedFallback = Boolean(isExtraSlot && isNativeSpell && !requiresDiamondToggle);
       const card = document.createElement('div');
-      card.className = `slot-card${idx === selectedSlotIndex ? ' selected' : ''}`;
+      card.className = `slot-card${idx === selectedSlotIndex ? ' selected' : ''}${isExtraSlot ? ' is-extra-slot' : ''}${requiresDiamondToggle || isScriptedFallback ? ' has-warning' : ''}`;
       card.tabIndex = 0;
       card.addEventListener('click', () => {
         selectedSlotIndex = idx;
@@ -52,7 +56,7 @@
 
       const num = document.createElement('span');
       num.className = 'slot-num';
-      num.textContent = `Espaço ${slot.slot || idx + 1}`;
+      num.textContent = isExtraSlot ? `Espaço ${slot.slot || idx + 1} · Extra` : `Espaço ${slot.slot || idx + 1}`;
       card.appendChild(num);
 
       if (slot.empty || !slot.spellId) {
@@ -60,6 +64,13 @@
         emptyLabel.className = 'slot-name';
         emptyLabel.textContent = 'Vazio';
         card.appendChild(emptyLabel);
+        if (isExtraSlot) {
+          const hintBadge = document.createElement('span');
+          hintBadge.className = 'slot-mode-badge';
+          hintBadge.textContent = 'Efeito rápido / Custom';
+          hintBadge.title = 'O espaço 5 não integra o diamante nativo (1–4). Feitiços customizados funcionam normalmente.';
+          card.appendChild(hintBadge);
+        }
       } else {
         const img = document.createElement('img');
         img.className = 'slot-icon';
@@ -75,6 +86,26 @@
         nameEl.className = 'slot-name';
         nameEl.textContent = slot.name || slot.spellId;
         card.appendChild(nameEl);
+
+        const modeBadge = document.createElement('span');
+        if (requiresDiamondToggle) {
+          modeBadge.className = 'slot-mode-badge mode-blocked';
+          modeBadge.textContent = 'Requer espaços 1–4';
+          modeBadge.title = 'Luz/camuflagem nativa exige o diamante (espaços 1–4). Conjurar no 5 será recusado sem gastar mana.';
+        } else if (isScriptedFallback) {
+          modeBadge.className = 'slot-mode-badge mode-fallback';
+          modeBadge.textContent = 'Slot 5: efeito rápido / sem mecânica nativa';
+          modeBadge.title = 'Executa VFX/SFX/dano scriptado no espaço 5, sem física ou projétil nativo do diamante 1–4.';
+        } else if (!isNativeSpell) {
+          modeBadge.className = 'slot-mode-badge mode-custom';
+          modeBadge.textContent = 'Custom';
+          modeBadge.title = 'Feitiço customizado executado pelo servidor com VFX/SFX próprios.';
+        } else {
+          modeBadge.className = 'slot-mode-badge mode-native';
+          modeBadge.textContent = 'Nativo';
+          modeBadge.title = 'Sincronizado com o diamante nativo do Hogwarts Legacy (espaços 1–4).';
+        }
+        card.appendChild(modeBadge);
 
         const clearBtn = document.createElement('button');
         clearBtn.className = 'slot-clear';
@@ -110,6 +141,11 @@
 
       const title = document.createElement('h3');
       title.textContent = spell.name || spell.id;
+      const originBadge = document.createElement('span');
+      const isNativeSpell = spell.nativeCastable !== false;
+      originBadge.className = `learned-mode-badge ${isNativeSpell ? 'mode-native' : 'mode-custom'}`;
+      originBadge.textContent = isNativeSpell ? 'Nativo' : 'Custom';
+      title.appendChild(originBadge);
       info.appendChild(title);
 
       const meta = document.createElement('p');
@@ -130,9 +166,19 @@
       info.appendChild(desc);
 
       const btn = document.createElement('button');
-      btn.className = 'equip-btn';
+      const slot5Blocked = selectedSlotIndex === 4 && isNativeSpell && Boolean(spell.isToggle);
+      const slot5Fallback = selectedSlotIndex === 4 && isNativeSpell && !spell.isToggle;
+      btn.className = `equip-btn${slot5Blocked ? ' btn-blocked' : (slot5Fallback ? ' btn-warn' : '')}`;
       btn.type = 'button';
-      btn.textContent = `Equipar no Espaço ${selectedSlotIndex + 1}`;
+      if (slot5Blocked) {
+        btn.textContent = 'Use espaços 1–4 (requer nativo)';
+        btn.title = 'Toggles nativos (luz/camuflagem) não ativam no espaço 5.';
+      } else if (slot5Fallback) {
+        btn.textContent = 'Equipar no 5 (efeito rápido)';
+        btn.title = 'Executa VFX/SFX/dano scriptado sem mecânica nativa do diamante 1–4.';
+      } else {
+        btn.textContent = `Equipar no Espaço ${selectedSlotIndex + 1}`;
+      }
       btn.addEventListener('click', () => {
         emitToClient('viccs:spells:ui:assign', { slotIndex: selectedSlotIndex, spellId: spell.id });
       });

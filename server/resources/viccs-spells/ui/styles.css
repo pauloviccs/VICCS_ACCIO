@@ -154,6 +154,52 @@ h2 {
   box-shadow: 0 0 0 1px var(--house-accent-secondary), 0 0 20px var(--house-glow);
 }
 
+.slot-card.is-extra-slot {
+  border-style: dashed;
+}
+
+.slot-card.has-warning {
+  border-color: rgba(245, 184, 65, 0.65);
+}
+
+.slot-mode-badge,
+.learned-mode-badge {
+  display: inline-block;
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 3px;
+  border: 1px solid var(--hair);
+  color: var(--color-muted);
+  background: rgba(255, 255, 255, 0.04);
+  line-height: 1.2;
+}
+
+.mode-native {
+  color: #b7e4c7;
+  border-color: rgba(116, 198, 157, 0.45);
+  background: rgba(116, 198, 157, 0.12);
+}
+
+.mode-custom {
+  color: #a9d6e5;
+  border-color: rgba(137, 194, 217, 0.45);
+  background: rgba(137, 194, 217, 0.12);
+}
+
+.mode-fallback {
+  color: #f9dc5c;
+  border-color: rgba(249, 220, 92, 0.45);
+  background: rgba(249, 220, 92, 0.12);
+}
+
+.mode-blocked {
+  color: #f49b9b;
+  border-color: rgba(244, 155, 155, 0.5);
+  background: rgba(244, 155, 155, 0.14);
+}
+
 .slot-num {
   font-family: var(--font-display);
   font-size: 10.5px;
@@ -242,6 +288,21 @@ h2 {
   font-size: 14px;
   color: var(--color-ink);
   margin-bottom: 3px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.equip-btn.btn-warn {
+  border-color: rgba(249, 220, 92, 0.45);
+  color: #f9dc5c;
+}
+
+.equip-btn.btn-blocked {
+  border-color: rgba(244, 155, 155, 0.45);
+  color: #f49b9b;
+  background: rgba(244, 155, 155, 0.08);
 }
 
 .learned-meta {

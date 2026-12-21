@@ -745,6 +745,372 @@ test('1.64.1.0.0.6g Grimoire (K) equips spells with 1-arg JSON payload, avoids I
     assert.ok(playedSounds.includes('ui_spell_cast'));
 });
 
+test('frente-a: Bombarda->Expulso alias, sem policy.sync duplicado, e metadados dos 5 slots', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+    const {
+        resolveNativeLoadoutSpellName,
+        requiresNativeDiamondMechanic,
+        buildSpellsPayload,
+    } = require('../server/service');
+
+    assert.equal(resolveNativeLoadoutSpellName('Bombarda'), 'Expulso');
+    assert.equal(resolveNativeLoadoutSpellName('bombarda'), 'Expulso');
+    assert.equal(resolveNativeLoadoutSpellName('Accio'), 'Accio');
+    assert.equal(requiresNativeDiamondMechanic({ nativeCastable: true, isToggle: true }), true);
+    assert.equal(requiresNativeDiamondMechanic({ nativeCastable: true, isToggle: false, effectType: 'pull_force' }), true);
+    assert.equal(requiresNativeDiamondMechanic({ nativeCastable: false, isToggle: true }), false);
+
+    const payload = buildSpellsPayload({
+        learned: ['Accio', 'Bombarda', 'Episkey', 'Lumos', 'Confringo'],
+        slots: ['Accio', 'Bombarda', 'Episkey', 'Confringo', 'Lumos'],
+        catalog: defaultConfig.catalog,
+    });
+    assert.equal(payload.slots.length, 5);
+    assert.equal(payload.slots[0].slotExecutionMode, 'native');
+    assert.equal(payload.slots[1].slotExecutionMode, 'native');
+    assert.equal(payload.slots[2].slotExecutionMode, 'custom');
+    assert.equal(payload.slots[3].slotExecutionMode, 'native');
+    assert.equal(payload.slots[4].slotExecutionMode, 'scripted_fallback');
+    assert.equal(payload.slots[4].nativeDiamondOnly, true);
+    assert.equal(payload.slots[4].nativeMechanicMissingInSlot5, true);
+
+    const defaultCfg = JSON.parse(fs.readFileSync(path.join(__dirname, '../config/default.json'), 'utf8'));
+    const balanceLive = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../data/viccs-spells-balance.json'), 'utf8'));
+    const serverSrc = fs.readFileSync(path.join(__dirname, '../server/main.js'), 'utf8');
+    const events = new Map();
+    const setAssignmentsCalls = [];
+    const grantedSpells = new Set();
+    let policySyncCalls = 0;
+    let grantCalls = 0;
+    let assignmentsReturnValue = true;
+    const notifications = [];
+    const fxCreated = [];
+    const soundsPlayed = [];
+    const emittedClient = [];
+    let manaState = 100;
+
+    const player = {
+        id: 202,
+        connected: true,
+        position: { x: 0, y: 0, z: 100 },
+        rotation: { yaw: 0 },
+        virtualWorld: 0,
+        emit: (ev, raw) => emittedClient.push({ ev, payload: JSON.parse(raw) }),
+    };
+
+    const serverSandbox = {
+        module: { exports: {} }, exports: {},
+        require: (id) => {
+            if (id === '../config/default.json') return defaultCfg;
+            if (id === '../config/balance.default.json') return balanceLive;
+            if (id === './service') return require('../server/service');
+            if (id === './database') {
+                return {
+                    createDatabase: () => ({
+                        init: async () => {},
+                        listLearned: async () => [
+                            { spell_id: 'Bombarda' },
+                            { spell_id: 'Accio' },
+                            { spell_id: 'Episkey' },
+                            { spell_id: 'Lumos' },
+                        ],
+                        getSlots: async () => ({
+                            slot_1: 'Bombarda',
+                            slot_2: 'Accio',
+                            slot_3: 'Episkey',
+                            slot_4: null,
+                            slot_5: 'Lumos',
+                        }),
+                        learnSpell: async () => {},
+                        unlearnSpell: async () => {},
+                        saveSlots: async () => {},
+                        deleteCharacterSpells: async () => {},
+                    }),
+                };
+            }
+            throw new Error(`Unexpected require: ${id}`);
+        },
+        Buffer, JSON, Promise, Math, Number, String, Boolean, Error, Date, Map, Set, Array, Object,
+        console, setTimeout, clearTimeout, setInterval: () => 1, clearInterval: () => {},
+        PlayerManager: { getById: () => player, getAll: () => [player] },
+        Exports: { register: () => {} },
+        Fx: { create: (id, pathAsset) => { fxCreated.push({ id, pathAsset }); return { setVirtualWorld: () => {} }; } },
+        Audio: { playSoundAt: (s) => soundsPlayed.push(s) },
+        Imports: {
+            get: (name) => {
+                if (name === 'hmp-lib') {
+                    return {
+                        logger: { create: () => ({ info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }) },
+                        rateLimit: { create: () => ({ allow: () => true }) },
+                    };
+                }
+                if (name === 'hmp-mysql') return {};
+                if (name === 'hmp-core') return { characters: { active: () => ({ id: 20, name: 'Noxiel' }) } };
+                if (name === 'hmp-spells') {
+                    return {
+                        catalog: {
+                            resolve: (sp) => (String(sp).toLowerCase() === 'bombarda' ? 'Spell_Expulso' : `Spell_${sp}`),
+                        },
+                        grants: {
+                            list: async () => [...grantedSpells],
+                            grant: async (_p, sp) => { grantedSpells.add(String(sp)); grantCalls++; return true; },
+                            revoke: async (_p, sp) => grantedSpells.delete(String(sp)),
+                        },
+                        loadouts: {
+                            setAssignments: async (_p, matrix) => {
+                                setAssignmentsCalls.push(matrix);
+                                return assignmentsReturnValue;
+                            },
+                        },
+                        policy: {
+                            sync: async () => { policySyncCalls++; return {}; },
+                        },
+                    };
+                }
+                if (name === 'viccs-core') {
+                    return {
+                        config: { load: (k, fb) => (k === 'viccs-spells-balance' ? balanceLive : fb) },
+                        registry: { register: () => {} },
+                        ecosystem: {
+                            getApi: (mod) => {
+                                if (mod === 'viccs-needs') {
+                                    return {
+                                        needs: {
+                                            consumeMana: async (_p, cost) => {
+                                                manaState -= cost;
+                                                return { ok: true, spent: cost, remaining: manaState };
+                                            },
+                                            setManaRegenPaused: () => {},
+                                        },
+                                    };
+                                }
+                                return null;
+                            },
+                        },
+                    };
+                }
+                if (name === 'viccs-ui') return { notify: (_p, note) => notifications.push(note) };
+                return null;
+            },
+        },
+        Events: {
+            on: (ev, fn) => events.set(ev, fn),
+            onClient: (ev, fn) => events.set(`client:${ev}`, fn),
+            emit: () => {},
+        },
+    };
+
+    vm.runInNewContext(serverSrc, serverSandbox, { filename: 'viccs-spells/server/main.js' });
+    await new Promise((r) => setTimeout(r, 20));
+    await events.get('hmp:character:loaded')?.({ session: { player }, character: { id: 20 } });
+    await new Promise((r) => setTimeout(r, 20));
+
+    // Bombarda no slot 1 deve ser enviada como 'Expulso' ao hmp-spells; Episkey (custom) como null; slot 5 (Lumos) nunca entra
+    assert.equal(setAssignmentsCalls.length, 1);
+    assert.deepEqual([...setAssignmentsCalls[0][0]], ['Expulso', 'Accio', null, null]);
+    assert.deepEqual([...setAssignmentsCalls[0][1]], [null, null, null, null]);
+    assert.ok(grantCalls > 0);
+    assert.equal(policySyncCalls, 0, 'nao deve duplicar policy.sync quando grants/setAssignments ja sincronizaram');
+
+    // Toggle nativo (Lumos) no slot 5 e recusado sem drenar mana
+    manaState = 100;
+    events.get('client:viccs:spells:slot:cast')?.(player, JSON.stringify({ slotIndex: 4 }));
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(manaState, 100, 'Lumos no slot 5 nao deve consumir mana');
+    const refused = emittedClient.find((e) => e.ev === 'viccs:spells:castFailed' && e.payload.code === 'native_slot_required');
+    assert.ok(refused, 'Lumos no slot 5 deve emitir castFailed native_slot_required');
+    assert.ok(notifications.some((n) => String(n.message || '').includes('1–4')));
+
+    // Equipa Bombarda (native non-toggle) no slot 5 -> recebe aviso informativo e conjura com fallback FX+SFX (inclusive impactVfx)
+    // Tambem valida que quando nenhuma mutacao sincroniza (assignmentsReturnValue=false), policy.sync dispara exatamente 1x
+    notifications.length = 0;
+    fxCreated.length = 0;
+    soundsPlayed.length = 0;
+    emittedClient.length = 0;
+    policySyncCalls = 0;
+    assignmentsReturnValue = false;
+    events.get('client:viccs:spells:slot:assign')?.(player, JSON.stringify({ slotIndex: 0, spellId: null }));
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(policySyncCalls, 1, 'deve chamar policy.sync exatamente 1x quando grants e setAssignments nao mutaram');
+
+    assignmentsReturnValue = true;
+    events.get('client:viccs:spells:slot:assign')?.(player, JSON.stringify({ slotIndex: 4, spellId: 'Bombarda' }));
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(policySyncCalls, 1, 'nao deve chamar policy.sync extra quando setAssignments retornou true');
+    assert.ok(notifications.some((n) => String(n.title || '').includes('Espaço 5')));
+
+    events.get('client:viccs:spells:slot:cast')?.(player, JSON.stringify({ slotIndex: 4 }));
+    await new Promise((r) => setTimeout(r, 20));
+    const bombardaApproved = emittedClient.find((e) => e.ev === 'viccs:spells:castApproved' && e.payload.spellId === 'Bombarda');
+    assert.ok(bombardaApproved);
+    assert.equal(bombardaApproved.payload.nativeCast, false);
+    assert.ok(bombardaApproved.payload.impactVfx, 'nativeCastable no slot 5 deve ter fallback impactVfx');
+    assert.ok(fxCreated.length >= 2, 'slot 5 deve spawnar muzzle e impact VFX no servidor');
+    assert.ok(soundsPlayed.length >= 1, 'slot 5 deve tocar SFX no servidor');
+
+    // Equipa Episkey (custom) no slot 5 -> conjura com effectType heal + VFX + SFX
+    fxCreated.length = 0;
+    soundsPlayed.length = 0;
+    emittedClient.length = 0;
+    events.get('client:viccs:spells:slot:assign')?.(player, JSON.stringify({ slotIndex: 2, spellId: null }));
+    await new Promise((r) => setTimeout(r, 15));
+    events.get('client:viccs:spells:slot:assign')?.(player, JSON.stringify({ slotIndex: 4, spellId: 'Episkey' }));
+    await new Promise((r) => setTimeout(r, 15));
+    events.get('client:viccs:spells:slot:cast')?.(player, JSON.stringify({ slotIndex: 4 }));
+    await new Promise((r) => setTimeout(r, 20));
+    const episkeyApproved = emittedClient.find((e) => e.ev === 'viccs:spells:castApproved' && e.payload.spellId === 'Episkey');
+    assert.ok(episkeyApproved);
+    assert.equal(episkeyApproved.payload.nativeCast, false);
+    assert.ok(fxCreated.length >= 2);
+    assert.ok(soundsPlayed.length >= 1);
+});
+
+test('frente-a: client findDiamondSlotForSpell alias Bombarda->Expulso, ignora VFX em active=false, input buffering e information scent', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+
+    const src = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+    const uiApp = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
+    const uiHtml = fs.readFileSync(path.join(__dirname, '../ui/index.html'), 'utf8');
+
+    assert.ok(uiApp.includes('Slot 5: efeito rápido / sem mecânica nativa'));
+    assert.ok(uiApp.includes('Requer espaços 1–4'));
+    assert.ok(uiHtml.includes('1–4 sincronizam com o diamante nativo'));
+
+    const clientEvents = new Map();
+    const emittedServer = [];
+    const castCalls = [];
+    const playedAbilities = [];
+    const spawnedFx = [];
+    const playedSounds = [];
+    const shortcuts = new Map();
+    const timers = [];
+    let fakeNow = 100000;
+
+    class FakeDate extends Date {
+        static now() { return fakeNow; }
+    }
+
+    const hmpLib = {
+        logger: { create: () => ({ info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }) },
+        input: {
+            controls: { hold: () => {}, release: () => {}, held: () => false },
+            shortcuts: {
+                register: (def) => {
+                    shortcuts.set(def.id, def);
+                    return () => shortcuts.delete(def.id);
+                },
+            },
+        },
+    };
+
+    const sandbox = {
+        console, Math, Number, String, Boolean, Array, Object, Set, Map, JSON,
+        Date: FakeDate,
+        setTimeout: (fn, ms) => {
+            const entry = { fn, ms, cleared: false };
+            timers.push(entry);
+            return entry;
+        },
+        clearTimeout: (entry) => { if (entry) entry.cleared = true; },
+        setInterval: () => 1,
+        clearInterval: () => {},
+        Imports: { get: (name) => (name === 'hmp-lib' ? hmpLib : null) },
+        Events: {
+            on: (ev, fn) => clientEvents.set(ev, fn),
+            emitServer: (ev, ...args) => emittedServer.push({ ev, args }),
+            emit: () => {},
+        },
+        Web: { createView: () => -1, on: () => {}, emit: () => {}, showView: () => {}, hideView: () => {}, focusView: () => {} },
+        LocalPlayer: {
+            getPosition: () => ({ x: 0, y: 0, z: 100 }),
+            getRotation: () => ({ pitch: 0, yaw: 0, roll: 0 }),
+            playAbility: (a) => { playedAbilities.push(a); return true; },
+        },
+        Fx: { spawn: (vfx) => spawnedFx.push(vfx) },
+        Audio: { playSound: (s) => { playedSounds.push(s); return true; } },
+        Spells: {
+            currentLoadout: () => 0,
+            loadout: () => ({ slots: ['Accio', 'Expulso', null, null] }),
+            cast: (idx) => castCalls.push(idx),
+            cooldowns: () => [],
+        },
+    };
+
+    vm.runInNewContext(src, sandbox, { filename: 'viccs-spells/client/main.js' });
+
+    // Alias Bombarda -> Expulso encontra indice 1 no diamante nativo
+    clientEvents.get('viccs:spells:castApproved')?.(JSON.stringify({ spellId: 'Bombarda', slot: 1, nativeCast: true, active: true }));
+    assert.deepEqual(castCalls, [1]);
+
+    // active: false em fallback custom/slot 5 NAO re-toca ability/VFX/SFX
+    clientEvents.get('viccs:spells:castApproved')?.(JSON.stringify({
+        spellId: 'Lumos',
+        slot: 5,
+        nativeCast: false,
+        active: false,
+        castAbility: 'ABL_Test',
+        muzzleVfx: 'VFX_Test',
+        castSfx: 'sfx_test',
+    }));
+    assert.equal(playedAbilities.length, 0);
+    assert.equal(spawnedFx.length, 0);
+    assert.equal(playedSounds.length, 0);
+
+    // Input buffering: tecla 5 com 100ms restantes de cooldown bufferiza sem emitir imediatamente
+    clientEvents.get('viccs:spells:state')?.(JSON.stringify({
+        shortcutKey: 'k',
+        slots: [
+            { slot: 1, spellId: null, empty: true },
+            { slot: 2, spellId: null, empty: true },
+            { slot: 3, spellId: null, empty: true },
+            { slot: 4, spellId: null, empty: true },
+            { slot: 5, spellId: 'Episkey', nativeCastable: false, empty: false, cooldownEndsAt: fakeNow + 100 },
+        ],
+    }));
+    const key5 = shortcuts.get('cast-custom-slot-5');
+    key5.handler();
+    key5.handler(); // segundo toque substitui buffer sem spammar
+    assert.equal(emittedServer.filter((e) => e.ev === 'viccs:spells:slot:cast').length, 0);
+    const activeTimers = timers.filter((t) => !t.cleared);
+    assert.equal(activeTimers.length, 1);
+
+    // Quando o timer do buffer dispara, emite exatamente 1 conjuracao para o slot 5
+    fakeNow += 120;
+    activeTimers[0].fn();
+    const bufferedEmits = emittedServer.filter((e) => e.ev === 'viccs:spells:slot:cast');
+    assert.equal(bufferedEmits.length, 1);
+    assert.equal(JSON.parse(bufferedEmits[0].args[0]).slotIndex, 4);
+
+    // Se o slot 5 for limpo enquanto bufferizado, cancela o cast pendente
+    clientEvents.get('viccs:spells:state')?.(JSON.stringify({
+        shortcutKey: 'k',
+        slots: [
+            { slot: 1, spellId: null, empty: true },
+            { slot: 2, spellId: null, empty: true },
+            { slot: 3, spellId: null, empty: true },
+            { slot: 4, spellId: null, empty: true },
+            { slot: 5, spellId: 'Episkey', nativeCastable: false, empty: false, cooldownEndsAt: fakeNow + 80 },
+        ],
+    }));
+    key5.handler();
+    const cancelTarget = timers.at(-1);
+    clientEvents.get('viccs:spells:state')?.(JSON.stringify({
+        shortcutKey: 'k',
+        slots: [
+            { slot: 1, spellId: null, empty: true },
+            { slot: 2, spellId: null, empty: true },
+            { slot: 3, spellId: null, empty: true },
+            { slot: 4, spellId: null, empty: true },
+            { slot: 5, spellId: null, empty: true },
+        ],
+    }));
+    assert.equal(cancelTarget.cleared, true);
+});
+
 
 
 

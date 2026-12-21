@@ -11,6 +11,8 @@ const {
     round2,
     mergeSpellBalanceConfig,
     normalizeSpellId,
+    resolveNativeLoadoutSpellName,
+    requiresNativeDiamondMechanic,
     getSpellMeta,
     normalizeLearnedList,
     normalizeSlotsRow,
@@ -103,6 +105,7 @@ function isNativeDiamondBarSpell(spellId, catalog = []) {
 async function syncHmpSpellsState(player, entry) {
     if (!player || player.connected === false || !entry || !HmpSpells) return;
     try {
+        let syncedByMutation = false;
         if (HmpSpells.grants?.list && HmpSpells.grants?.grant) {
             const currentGrants = await HmpSpells.grants.list(player);
             const rawGranted = Array.isArray(currentGrants) ? currentGrants : (currentGrants?.spells || []);
@@ -115,10 +118,11 @@ async function syncHmpSpellsState(player, entry) {
                 if (!finalId) continue;
                 learnedResolvedSet.add(finalId.toLowerCase());
                 if (!grantedSet.has(finalId.toLowerCase())) {
-                    await HmpSpells.grants.grant(player, finalId, {
+                    const granted = await HmpSpells.grants.grant(player, finalId, {
                         resource: RESOURCE_NAME,
                         reason: 'sync-learned-spells',
                     });
+                    if (granted !== false) syncedByMutation = true;
                 }
             }
 
@@ -126,21 +130,27 @@ async function syncHmpSpellsState(player, entry) {
                 for (const granted of rawGranted) {
                     const cleanGranted = String(granted || '').trim();
                     if (!cleanGranted || learnedResolvedSet.has(cleanGranted.toLowerCase())) continue;
-                    await HmpSpells.grants.revoke(player, cleanGranted, {
+                    const revoked = await HmpSpells.grants.revoke(player, cleanGranted, {
                         resource: RESOURCE_NAME,
                         reason: 'sync-revoked-spells',
                     });
+                    if (revoked !== false) syncedByMutation = true;
                 }
             }
         }
         if (config.featureToggles?.syncNativeLoadout !== false && HmpSpells.loadouts?.setAssignments) {
+            const toNativeSlot = (slotSpellId) => (
+                isNativeDiamondBarSpell(slotSpellId, config.catalog)
+                    ? resolveNativeLoadoutSpellName(slotSpellId)
+                    : null
+            );
             const loadout0 = [
-                isNativeDiamondBarSpell(entry.slots[0], config.catalog) ? entry.slots[0] : null,
-                isNativeDiamondBarSpell(entry.slots[1], config.catalog) ? entry.slots[1] : null,
-                isNativeDiamondBarSpell(entry.slots[2], config.catalog) ? entry.slots[2] : null,
-                isNativeDiamondBarSpell(entry.slots[3], config.catalog) ? entry.slots[3] : null,
+                toNativeSlot(entry.slots[0]),
+                toNativeSlot(entry.slots[1]),
+                toNativeSlot(entry.slots[2]),
+                toNativeSlot(entry.slots[3]),
             ];
-            await HmpSpells.loadouts.setAssignments(
+            const assignmentsChanged = await HmpSpells.loadouts.setAssignments(
                 player,
                 [
                     loadout0,
@@ -150,8 +160,9 @@ async function syncHmpSpellsState(player, entry) {
                 ],
                 { resource: RESOURCE_NAME, reason: 'sync-slots' },
             );
+            if (assignmentsChanged !== false) syncedByMutation = true;
         }
-        if (HmpSpells.policy?.sync) {
+        if (!syncedByMutation && HmpSpells.policy?.sync) {
             await HmpSpells.policy.sync(player);
         }
     } catch (error) {
@@ -285,6 +296,22 @@ async function assignSlotForPlayer(player, slotIndex, rawSpellId) {
     await database.saveSlots(char.id, entry.slots);
     await syncHmpSpellsState(player, entry);
     emitSpellsState(player, entry);
+
+    if (result.slotIndex === 4 && result.assigned) {
+        const assignedMeta = getSpellMeta(result.assigned, config.catalog || [], balanceConfig);
+        if (assignedMeta?.nativeCastable !== false) {
+            const warnMsg = assignedMeta?.isToggle
+                ? `${assignedMeta.name} precisa dos espaços 1–4 para ativar a mecânica nativa. No espaço 5 a conjuração será recusada.`
+                : requiresNativeDiamondMechanic(assignedMeta)
+                    ? `${assignedMeta.name} foi equipado no espaço 5 (efeito rápido scriptado, sem física/mecânica nativa do diamante 1–4).`
+                    : `${assignedMeta.name} foi equipado no espaço 5 (efeito rápido com VFX/SFX, sem projétil nativo do diamante 1–4).`;
+            ViccsUi?.notify?.(player, {
+                title: 'Espaço 5 · Efeito Rápido',
+                message: warnMsg,
+                tone: 'inform',
+            });
+        }
+    }
 
     Events.emit('viccs:spells:slotChanged', {
         playerId: player.id,
@@ -668,8 +695,9 @@ async function applyCustomSpellWorldEffects(caster, meta, castContext = {}) {
     }
 
     const impactPoint = aimed?.pos ? { ...aimed.pos, z: aimed.pos.z + 105 } : hitPos;
-    if (impactPoint && meta?.impactVfx) {
-        spawnServerSpellFx(meta.impactVfx, impactPoint, cInfo, 2.5, 1.0);
+    const impactVfxPath = meta?.impactVfx || meta?.muzzleVfx || null;
+    if (impactPoint && impactVfxPath) {
+        spawnServerSpellFx(impactVfxPath, impactPoint, cInfo, 2.5, 1.0);
     }
     if (impactPoint && meta?.impactSfx) {
         playServerSpellSound(caster, impactPoint, meta.impactSfx);
@@ -748,6 +776,29 @@ async function castFromSlotForPlayer(player, slotIndex, castContext = {}) {
     }
 
     const meta = getSpellMeta(spellId, config.catalog || [], balanceConfig);
+    const nativeCast = idx < 4 && isNativeDiamondBarSpell(meta.id, config.catalog);
+
+    // Invariante do slot 5: toggles nativos (ex.: Lumos / Desilusão) dependem do diamante 0..3
+    // para ligar luz/camuflagem reais — recusar evita drenar mana silenciosamente sem efeito.
+    if (idx === 4 && meta.nativeCastable !== false && meta.isToggle) {
+        const reasonText = `${meta.name} precisa dos espaços 1–4 para ativar a mecânica nativa. Mova-o para um dos espaços 1–4.`;
+        ViccsUi?.notify?.(player, {
+            title: meta.name,
+            message: reasonText,
+            tone: 'warning',
+        });
+        try {
+            player.emit('viccs:spells:castFailed', JSON.stringify({
+                slot: idx + 1,
+                spellId: meta.id,
+                spellName: meta.name,
+                code: 'native_slot_required',
+                reason: reasonText,
+            }));
+        } catch (_) { }
+        return { ok: false, code: 'native_slot_required', reason: reasonText };
+    }
+
     const key = spellId.toLowerCase();
     entry.recentServerCasts.set(key, Date.now());
     if (meta.isToggle && entry.activeSpells.has(key)) {
@@ -757,7 +808,6 @@ async function castFromSlotForPlayer(player, slotIndex, castContext = {}) {
     const outcome = await executeSpellActivation(player, entry, meta, { source: 'slot', slotIndex: idx });
     if (!outcome.ok) return outcome;
 
-    const nativeCast = idx < 4 && isNativeDiamondBarSpell(meta.id, config.catalog);
     let targetPoint = null;
     if (!nativeCast && outcome.active !== false) {
         const fxOutcome = await applyCustomSpellWorldEffects(player, meta, castContext);
@@ -773,7 +823,7 @@ async function castFromSlotForPlayer(player, slotIndex, castContext = {}) {
         nativeCast,
         castAbility: meta.castAbility || null,
         muzzleVfx: meta.muzzleVfx || null,
-        impactVfx: meta.impactVfx || null,
+        impactVfx: meta.impactVfx || meta.muzzleVfx || null,
         castSfx: meta.castSfx || null,
         impactSfx: meta.impactSfx || null,
         effectType: meta.effectType || null,

@@ -30,6 +30,28 @@ let lastFizzleAt = 0;
 let targetEffectTimer = null;
 let targetEffectLease = false;
 
+const INPUT_BUFFER_WINDOW_MS = 160;
+const MIN_SLOT_CAST_GAP_MS = 120;
+const NATIVE_SPELL_SLOT_ALIASES = Object.freeze({
+    bombarda: 'expulso',
+});
+let bufferedSlotCast = null;
+let bufferedSlotCastTimer = null;
+const lastSlotCastEmitAt = new Map();
+
+function clearBufferedSlotCast() {
+    if (bufferedSlotCastTimer) {
+        clearTimeout(bufferedSlotCastTimer);
+        bufferedSlotCastTimer = null;
+    }
+    bufferedSlotCast = null;
+}
+
+function resolveNativeAliasLower(spellId) {
+    const clean = String(spellId || '').trim().toLowerCase();
+    return NATIVE_SPELL_SLOT_ALIASES[clean] || clean;
+}
+
 function readNumericMana(needsPayload) {
     if (!needsPayload || typeof needsPayload !== 'object') return null;
     const raw = needsPayload.manaExact ?? needsPayload.mana ?? needsPayload.needs?.manaExact ?? needsPayload.needs?.mana;
@@ -101,6 +123,7 @@ function extractSpellNameFromNative(raw) {
 
 function findDiamondSlotForSpell(spellId) {
     const clean = String(spellId || '').trim().toLowerCase();
+    const alias = resolveNativeAliasLower(clean);
     if (!clean || typeof Spells === 'undefined' || typeof Spells.loadout !== 'function') return -1;
     try {
         const curIdx = typeof Spells.currentLoadout === 'function' ? Number(Spells.currentLoadout()) : 0;
@@ -108,7 +131,7 @@ function findDiamondSlotForSpell(spellId) {
         const slots = Array.isArray(loadoutState?.slots) ? loadoutState.slots : [];
         for (let i = 0; i < slots.length; i++) {
             const name = extractSpellNameFromNative(slots[i]).toLowerCase();
-            if (name && name === clean) return i;
+            if (name && (name === clean || name === alias)) return i;
         }
     } catch (_) {}
     return -1;
@@ -213,7 +236,7 @@ function ensureWebView() {
         const payload = parseJsonSafe(raw, {});
         const idx = Number(payload?.slotIndex);
         if (Number.isInteger(idx)) {
-            emitSlotCastToServer(idx);
+            requestSlotCast(idx);
         }
     });
     return true;
@@ -256,11 +279,59 @@ function readClientAimSnapshot() {
 function emitSlotCastToServer(slotIndex) {
     const idx = Number(slotIndex);
     if (!Number.isInteger(idx) || idx < 0 || idx > 4) return;
+    lastSlotCastEmitAt.set(idx, Date.now());
     const snap = readClientAimSnapshot();
     Events.emitServer('viccs:spells:slot:cast', JSON.stringify({
         slotIndex: idx,
         ...snap,
     }));
+}
+
+function scheduleBufferedSlotCast(slotIndex, delayMs, expectedSpellId) {
+    clearBufferedSlotCast();
+    const waitMs = Math.max(10, Math.min(INPUT_BUFFER_WINDOW_MS + 30, Math.round(delayMs)));
+    bufferedSlotCast = {
+        slotIndex,
+        spellId: expectedSpellId || null,
+        expiresAt: Date.now() + waitMs,
+    };
+    bufferedSlotCastTimer = setTimeout(() => {
+        const pending = bufferedSlotCast;
+        bufferedSlotCastTimer = null;
+        bufferedSlotCast = null;
+        if (!pending || panelOpen || Hmp.input?.controls?.held?.()) return;
+        const slot = Array.isArray(currentState?.slots) ? currentState.slots[pending.slotIndex] : null;
+        if (!slot || slot.empty || !slot.spellId) return;
+        if (pending.spellId && String(slot.spellId).toLowerCase() !== String(pending.spellId).toLowerCase()) return;
+        emitSlotCastToServer(pending.slotIndex);
+    }, waitMs);
+}
+
+function requestSlotCast(slotIndex) {
+    const idx = Number(slotIndex);
+    if (!Number.isInteger(idx) || idx < 0 || idx > 4) return;
+    const now = Date.now();
+    const slot = Array.isArray(currentState?.slots) ? currentState.slots[idx] : null;
+    const spellId = slot && !slot.empty ? slot.spellId : null;
+
+    if (slot && !slot.empty && spellId) {
+        const endsAt = Number(slot.cooldownEndsAt) || 0;
+        const remMs = endsAt > now ? (endsAt - now) : 0;
+        if (remMs > 0 && remMs <= INPUT_BUFFER_WINDOW_MS) {
+            scheduleBufferedSlotCast(idx, remMs + 10, spellId);
+            return;
+        }
+    }
+
+    const lastEmit = Number(lastSlotCastEmitAt.get(idx) || 0);
+    const elapsedSinceEmit = now - lastEmit;
+    if (lastEmit > 0 && elapsedSinceEmit < MIN_SLOT_CAST_GAP_MS) {
+        scheduleBufferedSlotCast(idx, MIN_SLOT_CAST_GAP_MS - elapsedSinceEmit, spellId);
+        return;
+    }
+
+    clearBufferedSlotCast();
+    emitSlotCastToServer(idx);
 }
 
 function resolveCatalogVfxFallback(effectType) {
@@ -419,7 +490,7 @@ function registerSlotHotkeys() {
                 priority: 36,
                 when: () => !panelOpen && !Hmp.input.controls.held() && isSlotHandledByCustomCast(i),
                 handler: () => {
-                    emitSlotCastToServer(i);
+                    requestSlotCast(i);
                 },
             });
             if (typeof dispose === 'function') slotShortcutDisposers.push(dispose);
@@ -432,6 +503,12 @@ Events.on('viccs:spells:state', (rawJson) => {
     if (parsed && typeof parsed === 'object') {
         const prevKey = currentState.shortcutKey;
         currentState = parsed;
+        if (bufferedSlotCast) {
+            const nextSlot = Array.isArray(parsed.slots) ? parsed.slots[bufferedSlotCast.slotIndex] : null;
+            if (!nextSlot || nextSlot.empty || (bufferedSlotCast.spellId && String(nextSlot.spellId || '').toLowerCase() !== String(bufferedSlotCast.spellId).toLowerCase())) {
+                clearBufferedSlotCast();
+            }
+        }
         if (parsed.shortcutKey && parsed.shortcutKey !== prevKey) {
             registerShortcut(parsed.shortcutKey);
         }
@@ -460,6 +537,7 @@ Events.on('viccs:spells:castApproved', (rawJson) => {
             }
         } catch (_) { }
     }
+    if (data.active === false) return;
     playCustomSpellCastVisualsAndAudio(data);
 });
 
@@ -535,6 +613,11 @@ Events.on('viccs:spells:forceStop', (rawJson) => {
 
 Events.on('viccs:spells:castFailed', (rawJson) => {
     const data = parseJsonSafe(rawJson, {});
+    if (data?.code === 'native_slot_required') {
+        clearBufferedSlotCast();
+        playSpellFailAnimationVfxSfx();
+        return;
+    }
     if (data?.code === 'insufficient_mana' || data?.code === 'cooldown') {
         playSpellFailAnimationVfxSfx();
     }
@@ -584,7 +667,7 @@ Events.on('viccs:spells:castSlotRequest', (raw) => {
     const data = parseJsonSafe(raw, raw);
     const slotIndex = typeof data === 'object' ? Number(data?.slotIndex) : Number(data);
     if (Number.isInteger(slotIndex)) {
-        emitSlotCastToServer(slotIndex);
+        requestSlotCast(slotIndex);
     }
 });
 
@@ -598,6 +681,7 @@ Events.on('viccs:ui:nativeMenu:closeCustom', () => {
 
 Events.on('resourceStop', (name) => {
     if (name && name !== RESOURCE_NAME) return;
+    clearBufferedSlotCast();
     closePanel();
     if (targetEffectTimer) {
         clearTimeout(targetEffectTimer);

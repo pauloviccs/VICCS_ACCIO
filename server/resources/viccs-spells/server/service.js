@@ -7,6 +7,37 @@
 
 const DEFAULT_SLOT_COUNT = 5;
 
+const NATIVE_SPELL_SLOT_ALIASES = Object.freeze({
+    bombarda: 'Expulso',
+});
+
+const NATIVE_WORLD_MECHANIC_EFFECT_TYPES = new Set([
+    'light_toggle',
+    'stealth_toggle',
+    'pull_force',
+    'levitate',
+    'levitate_carry',
+    'push_force',
+    'slam_force',
+    'flip_knock',
+    'repair',
+    'transform',
+]);
+
+function resolveNativeLoadoutSpellName(spellId) {
+    const clean = String(spellId || '').trim();
+    if (!clean) return null;
+    const alias = NATIVE_SPELL_SLOT_ALIASES[clean.toLowerCase()];
+    return alias || clean;
+}
+
+function requiresNativeDiamondMechanic(meta) {
+    if (!meta || meta.nativeCastable === false) return false;
+    if (meta.isToggle) return true;
+    const effectType = String(meta.effectType || '').trim().toLowerCase();
+    return NATIVE_WORLD_MECHANIC_EFFECT_TYPES.has(effectType);
+}
+
 function extractSpellSlug(rawId) {
     const raw = String(rawId || '').trim();
     if (!raw) return '';
@@ -235,6 +266,11 @@ function buildSpellsPayload({
         const meta = getSpellMeta(id, catalog, balanceConfig);
         const isActive = activeSet.has(meta.id.toLowerCase());
         const drainRate = Number(meta.manaDrainPerSecond) || 0;
+        const isNative = meta.nativeCastable !== false;
+        const isExtraSlot = idx >= 4;
+        const nativeDiamondOnly = Boolean(isNative && meta.isToggle);
+        const nativeMechanicMissingInSlot5 = Boolean(isExtraSlot && requiresNativeDiamondMechanic(meta));
+        const slotExecutionMode = !isNative ? 'custom' : (isExtraSlot ? 'scripted_fallback' : 'native');
         return {
             slot: idx + 1,
             spellId: meta.id,
@@ -248,7 +284,10 @@ function buildSpellsPayload({
             cooldownOnDeactivate: Boolean(meta.cooldownOnDeactivate),
             damage: Number(meta.damage) || 0,
             healAmount: Number(meta.healAmount) || 0,
-            nativeCastable: meta.nativeCastable !== false,
+            nativeCastable: isNative,
+            slotExecutionMode,
+            nativeDiamondOnly,
+            nativeMechanicMissingInSlot5,
             effectType: meta.effectType || null,
             icon: meta.icon,
             isToggle: Boolean(meta.isToggle),
@@ -280,9 +319,12 @@ function buildSpellsPayload({
 
 module.exports = {
     DEFAULT_SLOT_COUNT,
+    NATIVE_SPELL_SLOT_ALIASES,
     round2,
     mergeSpellBalanceConfig,
     normalizeSpellId,
+    resolveNativeLoadoutSpellName,
+    requiresNativeDiamondMechanic,
     getSpellMeta,
     createInitialSlots,
     normalizeLearnedList,

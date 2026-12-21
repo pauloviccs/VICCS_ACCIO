@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════
-// VICCS Accio — Spells & 5-Slot Equipping Server Entry Point
+// VICCS Accio — Spells & 4-Slot Equipping Server Entry Point
 // Arquivo: server/main.js
 // ═══════════════════════════════════════════════════════════════
 
@@ -8,14 +8,14 @@
 const defaultConfig = require('../config/default.json');
 const balanceDefaultConfig = require('../config/balance.default.json');
 const {
+    MAX_SPELL_SLOTS,
     round2,
     mergeSpellBalanceConfig,
     normalizeSpellId,
     resolveNativeLoadoutSpellName,
-    requiresNativeDiamondMechanic,
     getSpellMeta,
     normalizeLearnedList,
-    normalizeSlotsRow,
+    migrateLegacySlot5,
     assignSpellSlot,
     buildSpellsPayload,
 } = require('./service');
@@ -71,7 +71,11 @@ function getNeedsApi() {
 }
 
 function getSlotCount() {
-    return Math.max(1, Math.min(5, Number(config.panel?.slotCount) || 5));
+    return MAX_SPELL_SLOTS;
+}
+
+if (Number(config.panel?.slotCount) > MAX_SPELL_SLOTS) {
+    logger.warn(`Config panel.slotCount=${config.panel.slotCount} ignorado; teto rígido MAX_SPELL_SLOTS=${MAX_SPELL_SLOTS}.`);
 }
 
 function resolveOnlinePlayer(playerOrId) {
@@ -243,9 +247,19 @@ async function ensureCharacterSpells(player, characterId) {
         }
     }
 
-    const slots = normalizeSlotsRow(slotRow, learned, config.starter || {}, getSlotCount(), config.catalog || []);
+    const migration = migrateLegacySlot5(slotRow, learned, config.starter || {}, config.catalog || []);
+    const slots = migration.slots;
+    let migrationPersisted = false;
     if (!slotRow) {
         await database.saveSlots(cid, slots);
+    } else if (migration.migrated) {
+        try {
+            await database.saveSlots(cid, slots);
+            migrationPersisted = true;
+            logger.info(`[migracao-slot5] char #${cid}: ${migration.logMessage}`);
+        } catch (err) {
+            logger.warn(`[migracao-slot5] Falha ao persistir migracao de char #${cid}: ${err instanceof Error ? err.message : String(err)}. Mantendo teto de ${MAX_SPELL_SLOTS} slots em memoria.`);
+        }
     }
 
     entry = {
@@ -264,6 +278,15 @@ async function ensureCharacterSpells(player, characterId) {
 
     if (player) {
         await syncHmpSpellsState(player, entry);
+        if (migration.shouldNotify && migrationPersisted) {
+            const movedMeta = getSpellMeta(migration.spellId, config.catalog || [], balanceConfig);
+            const spellLabel = movedMeta?.name || migration.spellId;
+            ViccsUi?.notify?.(player, {
+                title: 'Grimório de Magias',
+                message: `O espaço 5 foi removido. ${spellLabel} foi guardado no seu Grimório porque os espaços 1–4 estavam cheios.`,
+                tone: 'inform',
+            });
+        }
     }
     return entry;
 }
@@ -296,22 +319,6 @@ async function assignSlotForPlayer(player, slotIndex, rawSpellId) {
     await database.saveSlots(char.id, entry.slots);
     await syncHmpSpellsState(player, entry);
     emitSpellsState(player, entry);
-
-    if (result.slotIndex === 4 && result.assigned) {
-        const assignedMeta = getSpellMeta(result.assigned, config.catalog || [], balanceConfig);
-        if (assignedMeta?.nativeCastable !== false) {
-            const warnMsg = assignedMeta?.isToggle
-                ? `${assignedMeta.name} precisa dos espaços 1–4 para ativar a mecânica nativa. No espaço 5 a conjuração será recusada.`
-                : requiresNativeDiamondMechanic(assignedMeta)
-                    ? `${assignedMeta.name} foi equipado no espaço 5 (efeito rápido scriptado, sem física/mecânica nativa do diamante 1–4).`
-                    : `${assignedMeta.name} foi equipado no espaço 5 (efeito rápido com VFX/SFX, sem projétil nativo do diamante 1–4).`;
-            ViccsUi?.notify?.(player, {
-                title: 'Espaço 5 · Efeito Rápido',
-                message: warnMsg,
-                tone: 'inform',
-            });
-        }
-    }
 
     Events.emit('viccs:spells:slotChanged', {
         playerId: player.id,
@@ -767,7 +774,7 @@ async function castFromSlotForPlayer(player, slotIndex, castContext = {}) {
     if (!entry) return { ok: false, reason: 'Estado de magias indisponível.' };
 
     const idx = Number(slotIndex);
-    if (!Number.isInteger(idx) || idx < 0 || idx >= entry.slots.length) {
+    if (!Number.isInteger(idx) || idx < 0 || idx >= MAX_SPELL_SLOTS || idx >= entry.slots.length) {
         return { ok: false, reason: 'Espaço de magia inválido.' };
     }
     const spellId = entry.slots[idx];
@@ -776,28 +783,7 @@ async function castFromSlotForPlayer(player, slotIndex, castContext = {}) {
     }
 
     const meta = getSpellMeta(spellId, config.catalog || [], balanceConfig);
-    const nativeCast = idx < 4 && isNativeDiamondBarSpell(meta.id, config.catalog);
-
-    // Invariante do slot 5: toggles nativos (ex.: Lumos / Desilusão) dependem do diamante 0..3
-    // para ligar luz/camuflagem reais — recusar evita drenar mana silenciosamente sem efeito.
-    if (idx === 4 && meta.nativeCastable !== false && meta.isToggle) {
-        const reasonText = `${meta.name} precisa dos espaços 1–4 para ativar a mecânica nativa. Mova-o para um dos espaços 1–4.`;
-        ViccsUi?.notify?.(player, {
-            title: meta.name,
-            message: reasonText,
-            tone: 'warning',
-        });
-        try {
-            player.emit('viccs:spells:castFailed', JSON.stringify({
-                slot: idx + 1,
-                spellId: meta.id,
-                spellName: meta.name,
-                code: 'native_slot_required',
-                reason: reasonText,
-            }));
-        } catch (_) { }
-        return { ok: false, code: 'native_slot_required', reason: reasonText };
-    }
+    const nativeCast = isNativeDiamondBarSpell(meta.id, config.catalog);
 
     const key = spellId.toLowerCase();
     entry.recentServerCasts.set(key, Date.now());
@@ -1061,8 +1047,8 @@ function registerBookProvider() {
             const payload = buildClientPayload(entry);
             return {
                 title: 'Grimório de Feitiços',
-                eyebrow: `Atalho ${String(config.panel?.shortcutKey || 'K').toUpperCase()} • 5 Espaços`,
-                body: `Você conhece ${payload.learnedCount} feitiço(s). Equipe magias aprendidas nos 5 espaços ativos da sua barra ou abra o Grimório dedicado.`,
+                eyebrow: `Atalho ${String(config.panel?.shortcutKey || 'K').toUpperCase()} • ${MAX_SPELL_SLOTS} Espaços`,
+                body: `Você conhece ${payload.learnedCount} feitiço(s). Equipe magias aprendidas nos ${MAX_SPELL_SLOTS} espaços ativos da sua barra ou abra o Grimório dedicado.`,
                 highlights: [
                     ...payload.slots.map((s) => ({
                         label: `Espaço ${s.slot}`,

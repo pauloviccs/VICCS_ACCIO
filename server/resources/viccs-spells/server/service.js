@@ -1,11 +1,16 @@
 // ═══════════════════════════════════════════════════════════════
-// VICCS Accio — Spells & 5-Slot Equipping Pure Logic
+// VICCS Accio — Spells & 4-Slot Equipping Pure Logic
 // Arquivo: server/service.js
 // ═══════════════════════════════════════════════════════════════
 
 'use strict';
 
-const DEFAULT_SLOT_COUNT = 5;
+const MAX_SPELL_SLOTS = 4;
+const DEFAULT_SLOT_COUNT = MAX_SPELL_SLOTS;
+
+function clampSlotCount(slotCount = DEFAULT_SLOT_COUNT) {
+    return Math.max(1, Math.min(MAX_SPELL_SLOTS, Number(slotCount) || MAX_SPELL_SLOTS));
+}
 
 const NATIVE_SPELL_SLOT_ALIASES = Object.freeze({
     bombarda: 'Expulso',
@@ -155,7 +160,7 @@ function getSpellMeta(spellId, catalog = [], balanceConfig = null) {
 }
 
 function createInitialSlots(starterConfig = {}, slotCount = DEFAULT_SLOT_COUNT, catalog = []) {
-    const count = Math.max(1, Math.min(5, Number(slotCount) || DEFAULT_SLOT_COUNT));
+    const count = clampSlotCount(slotCount);
     const configured = Array.isArray(starterConfig?.initialSlots) ? starterConfig.initialSlots : ['Lumos'];
     const slots = [];
     for (let i = 0; i < count; i++) {
@@ -179,7 +184,7 @@ function normalizeLearnedList(rows = [], starterConfig = {}, catalog = []) {
 
 function normalizeSlotsRow(row = null, learnedList = [], starterConfig = {}, slotCount = DEFAULT_SLOT_COUNT, catalog = []) {
     const learnedSet = new Set(learnedList.map((s) => s.toLowerCase()));
-    const count = Math.max(1, Math.min(5, Number(slotCount) || DEFAULT_SLOT_COUNT));
+    const count = clampSlotCount(slotCount);
     if (!row || typeof row !== 'object') {
         const init = createInitialSlots(starterConfig, count, catalog);
         return init.map((id) => (id && learnedSet.has(id.toLowerCase()) ? id : null));
@@ -195,7 +200,97 @@ function normalizeSlotsRow(row = null, learnedList = [], starterConfig = {}, slo
 }
 
 /**
- * Valida e aplica alteração de um slot (0..4) no servidor.
+ * Migração preguiçosa e idempotente do legado slot_5 para o teto rígido de 4 slots (1..4).
+ * Nunca modifica a lista de feitiços aprendidos.
+ */
+function migrateLegacySlot5(slotRow = null, learnedList = [], starterConfig = {}, catalog = []) {
+    const baseSlots = normalizeSlotsRow(slotRow, learnedList, starterConfig, MAX_SPELL_SLOTS, catalog);
+    if (!slotRow || typeof slotRow !== 'object') {
+        return {
+            slots: baseSlots,
+            migrated: false,
+            action: 'none',
+            spellId: null,
+            targetSlot: null,
+            reason: null,
+            shouldNotify: false,
+            logMessage: null,
+        };
+    }
+
+    const rawSlot5 = slotRow.slot_5 ?? (Array.isArray(slotRow.slots) ? slotRow.slots[4] : null);
+    if (rawSlot5 === null || rawSlot5 === undefined || String(rawSlot5).trim() === '') {
+        return {
+            slots: baseSlots,
+            migrated: false,
+            action: 'none',
+            spellId: null,
+            targetSlot: null,
+            reason: null,
+            shouldNotify: false,
+            logMessage: null,
+        };
+    }
+
+    const spell5 = normalizeSpellId(rawSlot5, catalog);
+    const learnedSet = new Set((Array.isArray(learnedList) ? learnedList : []).map((s) => String(s || '').toLowerCase()));
+    if (!spell5 || !learnedSet.has(spell5.toLowerCase())) {
+        return {
+            slots: baseSlots,
+            migrated: true,
+            action: 'dropped_unlearned',
+            spellId: spell5 || String(rawSlot5).trim(),
+            targetSlot: null,
+            reason: 'unlearned',
+            shouldNotify: false,
+            logMessage: `slot_5 '${spell5 || String(rawSlot5).trim()}' não aprendido; limpo (slot_5 = NULL).`,
+        };
+    }
+
+    const alreadyEquippedIdx = baseSlots.findIndex((s) => s && s.toLowerCase() === spell5.toLowerCase());
+    if (alreadyEquippedIdx !== -1) {
+        return {
+            slots: baseSlots,
+            migrated: true,
+            action: 'dropped_duplicate',
+            spellId: spell5,
+            targetSlot: null,
+            reason: 'duplicate',
+            shouldNotify: false,
+            logMessage: `slot_5 '${spell5}' duplicado (já em slot_${alreadyEquippedIdx + 1}); limpo (slot_5 = NULL).`,
+        };
+    }
+
+    const freeIdx = baseSlots.findIndex((s) => !s);
+    if (freeIdx !== -1) {
+        const nextSlots = [...baseSlots];
+        nextSlots[freeIdx] = spell5;
+        return {
+            slots: nextSlots,
+            migrated: true,
+            action: 'moved',
+            spellId: spell5,
+            targetSlot: freeIdx + 1,
+            reason: 'moved_to_free_slot',
+            shouldNotify: false,
+            logMessage: `slot_5 '${spell5}' movido para slot_${freeIdx + 1} e slot_5 limpo (NULL).`,
+        };
+    }
+
+    return {
+        slots: baseSlots,
+        migrated: true,
+        action: 'unequipped_to_grimoire',
+        spellId: spell5,
+        targetSlot: null,
+        reason: 'slots_full',
+        shouldNotify: true,
+        logMessage: `slot_5 '${spell5}' desequipado para o Grimório (slots 1–4 cheios) e slot_5 limpo (NULL).`,
+    };
+}
+
+/**
+ * Valida e aplica alteração de um slot (0..3) no servidor.
  */
 function assignSpellSlot({
     slots = [],
@@ -206,7 +301,7 @@ function assignSpellSlot({
     catalog = [],
     slotCount = DEFAULT_SLOT_COUNT,
 } = {}) {
-    const count = Math.max(1, Math.min(5, Number(slotCount) || DEFAULT_SLOT_COUNT));
+    const count = clampSlotCount(slotCount);
     const idx = Number(slotIndex);
     if (!Number.isInteger(idx) || idx < 0 || idx >= count) {
         return { ok: false, reason: `Espaço de magia inválido (use 1 a ${count}).` };
@@ -259,7 +354,8 @@ function buildSpellsPayload({
         for (const k of activeSpells) activeSet.add(String(k).toLowerCase());
     }
 
-    const detailedSlots = slots.map((id, idx) => {
+    const cappedSlots = Array.from({ length: MAX_SPELL_SLOTS }, (_, idx) => (Array.isArray(slots) ? slots[idx] : null) || null);
+    const detailedSlots = cappedSlots.map((id, idx) => {
         if (!id) {
             return { slot: idx + 1, spellId: null, empty: true };
         }
@@ -267,10 +363,7 @@ function buildSpellsPayload({
         const isActive = activeSet.has(meta.id.toLowerCase());
         const drainRate = Number(meta.manaDrainPerSecond) || 0;
         const isNative = meta.nativeCastable !== false;
-        const isExtraSlot = idx >= 4;
-        const nativeDiamondOnly = Boolean(isNative && meta.isToggle);
-        const nativeMechanicMissingInSlot5 = Boolean(isExtraSlot && requiresNativeDiamondMechanic(meta));
-        const slotExecutionMode = !isNative ? 'custom' : (isExtraSlot ? 'scripted_fallback' : 'native');
+        const slotExecutionMode = isNative ? 'native' : 'custom';
         return {
             slot: idx + 1,
             spellId: meta.id,
@@ -286,8 +379,6 @@ function buildSpellsPayload({
             healAmount: Number(meta.healAmount) || 0,
             nativeCastable: isNative,
             slotExecutionMode,
-            nativeDiamondOnly,
-            nativeMechanicMissingInSlot5,
             effectType: meta.effectType || null,
             icon: meta.icon,
             isToggle: Boolean(meta.isToggle),
@@ -318,7 +409,9 @@ function buildSpellsPayload({
 }
 
 module.exports = {
+    MAX_SPELL_SLOTS,
     DEFAULT_SLOT_COUNT,
+    clampSlotCount,
     NATIVE_SPELL_SLOT_ALIASES,
     round2,
     mergeSpellBalanceConfig,
@@ -329,6 +422,7 @@ module.exports = {
     createInitialSlots,
     normalizeLearnedList,
     normalizeSlotsRow,
+    migrateLegacySlot5,
     assignSpellSlot,
     buildSpellsPayload,
 };

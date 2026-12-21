@@ -30,6 +30,7 @@ let lastFizzleAt = 0;
 let targetEffectTimer = null;
 let targetEffectLease = false;
 
+const MAX_SPELL_SLOTS = 4;
 const INPUT_BUFFER_WINDOW_MS = 160;
 const MIN_SLOT_CAST_GAP_MS = 120;
 const NATIVE_SPELL_SLOT_ALIASES = Object.freeze({
@@ -278,7 +279,7 @@ function readClientAimSnapshot() {
 
 function emitSlotCastToServer(slotIndex) {
     const idx = Number(slotIndex);
-    if (!Number.isInteger(idx) || idx < 0 || idx > 4) return;
+    if (!Number.isInteger(idx) || idx < 0 || idx >= MAX_SPELL_SLOTS) return;
     lastSlotCastEmitAt.set(idx, Date.now());
     const snap = readClientAimSnapshot();
     Events.emitServer('viccs:spells:slot:cast', JSON.stringify({
@@ -309,7 +310,7 @@ function scheduleBufferedSlotCast(slotIndex, delayMs, expectedSpellId) {
 
 function requestSlotCast(slotIndex) {
     const idx = Number(slotIndex);
-    if (!Number.isInteger(idx) || idx < 0 || idx > 4) return;
+    if (!Number.isInteger(idx) || idx < 0 || idx >= MAX_SPELL_SLOTS) return;
     const now = Date.now();
     const slot = Array.isArray(currentState?.slots) ? currentState.slots[idx] : null;
     const spellId = slot && !slot.empty ? slot.spellId : null;
@@ -472,9 +473,9 @@ function registerShortcut(shortcutKey) {
 }
 
 function isSlotHandledByCustomCast(slotIndex) {
+    if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= MAX_SPELL_SLOTS) return false;
     const slot = Array.isArray(currentState?.slots) ? currentState.slots[slotIndex] : null;
     if (!slot || slot.empty || !slot.spellId) return false;
-    if (slotIndex === 4) return true;
     return slot.nativeCastable === false;
 }
 
@@ -484,7 +485,7 @@ function registerSlotHotkeys() {
         try { if (typeof dispose === 'function') dispose(); } catch (_) { }
     }
     if (!Hmp.input?.shortcuts?.register) return;
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < MAX_SPELL_SLOTS; i++) {
         const keyName = String(i + 1);
         try {
             const dispose = Hmp.input.shortcuts.register({
@@ -507,7 +508,8 @@ Events.on('viccs:spells:state', (rawJson) => {
     const parsed = parseJsonSafe(rawJson, null);
     if (parsed && typeof parsed === 'object') {
         const prevKey = currentState.shortcutKey;
-        currentState = parsed;
+        const cappedSlots = Array.isArray(parsed.slots) ? parsed.slots.slice(0, MAX_SPELL_SLOTS) : [];
+        currentState = { ...parsed, slots: cappedSlots };
         if (bufferedSlotCast) {
             const nextSlot = Array.isArray(parsed.slots) ? parsed.slots[bufferedSlotCast.slotIndex] : null;
             if (!nextSlot || nextSlot.empty || (bufferedSlotCast.spellId && String(nextSlot.spellId || '').toLowerCase() !== String(bufferedSlotCast.spellId).toLowerCase())) {
@@ -618,11 +620,6 @@ Events.on('viccs:spells:forceStop', (rawJson) => {
 
 Events.on('viccs:spells:castFailed', (rawJson) => {
     const data = parseJsonSafe(rawJson, {});
-    if (data?.code === 'native_slot_required') {
-        clearBufferedSlotCast();
-        playSpellFailAnimationVfxSfx();
-        return;
-    }
     if (data?.code === 'insufficient_mana' || data?.code === 'cooldown') {
         playSpellFailAnimationVfxSfx();
     }

@@ -2,7 +2,7 @@
   "$schema": "viccs-config",
   "$resource": "viccs-spells",
   "$version": "1.1.0",
-  "$description": "Catalogo completo de feiticos, icones oficiais/artesanais HL, efeitos, SFX/VFX, custos de mana e 5 espacos equipaveis.",
+  "$description": "Catalogo completo de feiticos, icones oficiais/artesanais HL, efeitos, SFX/VFX, custos de mana e 4 espacos equipaveis.",
   "featureToggles": {
     "enabled": true,
     "debugMode": false,
@@ -17,7 +17,7 @@
   },
   "panel": {
     "shortcutKey": "k",
-    "slotCount": 5
+    "slotCount": 4
   },
   "starter": {
     "initialSpells": [
@@ -25,7 +25,6 @@
     ],
     "initialSlots": [
       "Lumos",
-      null,
       null,
       null,
       null

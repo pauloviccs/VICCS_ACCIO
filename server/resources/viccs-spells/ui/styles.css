@@ -124,7 +124,7 @@ h2 {
 
 .slots-row {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -154,14 +154,6 @@ h2 {
   box-shadow: 0 0 0 1px var(--house-accent-secondary), 0 0 20px var(--house-glow);
 }
 
-.slot-card.is-extra-slot {
-  border-style: dashed;
-}
-
-.slot-card.has-warning {
-  border-color: rgba(245, 184, 65, 0.65);
-}
-
 .slot-mode-badge,
 .learned-mode-badge {
   display: inline-block;
@@ -186,18 +178,6 @@ h2 {
   color: #a9d6e5;
   border-color: rgba(137, 194, 217, 0.45);
   background: rgba(137, 194, 217, 0.12);
-}
-
-.mode-fallback {
-  color: #f9dc5c;
-  border-color: rgba(249, 220, 92, 0.45);
-  background: rgba(249, 220, 92, 0.12);
-}
-
-.mode-blocked {
-  color: #f49b9b;
-  border-color: rgba(244, 155, 155, 0.5);
-  background: rgba(244, 155, 155, 0.14);
 }
 
 .slot-num {
@@ -292,17 +272,6 @@ h2 {
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-}
-
-.equip-btn.btn-warn {
-  border-color: rgba(249, 220, 92, 0.45);
-  color: #f9dc5c;
-}
-
-.equip-btn.btn-blocked {
-  border-color: rgba(244, 155, 155, 0.45);
-  color: #f49b9b;
-  background: rgba(244, 155, 155, 0.08);
 }
 
 .learned-meta {

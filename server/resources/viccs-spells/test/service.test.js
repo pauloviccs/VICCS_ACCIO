@@ -4,26 +4,34 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const defaultConfig = require('../config/default.json');
 const {
+    MAX_SPELL_SLOTS,
+    clampSlotCount,
     normalizeSpellId,
     createInitialSlots,
     normalizeLearnedList,
     normalizeSlotsRow,
+    migrateLegacySlot5,
     assignSpellSlot,
     buildSpellsPayload,
 } = require('../server/service');
 
-test('Starter configuration grants ONLY Lumos and puts Lumos in slot 1 with slots 2-5 empty', () => {
+test('Starter configuration grants ONLY Lumos and puts Lumos in slot 1 with slots 2-4 empty (MAX_SPELL_SLOTS = 4)', () => {
+    assert.equal(MAX_SPELL_SLOTS, 4);
+    assert.equal(defaultConfig.panel.slotCount, 4);
     assert.deepEqual(defaultConfig.starter.initialSpells, ['Lumos']);
+    assert.deepEqual(defaultConfig.starter.initialSlots, ['Lumos', null, null, null]);
     const learned = normalizeLearnedList([], defaultConfig.starter, defaultConfig.catalog);
     assert.deepEqual(learned, ['Lumos']);
 
     const slots = createInitialSlots(defaultConfig.starter, 5, defaultConfig.catalog);
-    assert.deepEqual(slots, ['Lumos', null, null, null, null]);
+    assert.deepEqual(slots, ['Lumos', null, null, null]);
+    assert.equal(clampSlotCount(5), 4);
+    assert.equal(clampSlotCount(99), 4);
 });
 
 test('assignSpellSlot rejects unlearned spells and duplicate slots when allowDuplicateSlots is false', () => {
     const learned = ['Lumos', 'Revelio'];
-    const currentSlots = ['Lumos', null, null, null, null];
+    const currentSlots = ['Lumos', null, null, null];
 
     const unlearnedRes = assignSpellSlot({
         slots: currentSlots,
@@ -54,21 +62,31 @@ test('assignSpellSlot rejects unlearned spells and duplicate slots when allowDup
         catalog: defaultConfig.catalog,
     });
     assert.equal(validRes.ok, true);
-    assert.deepEqual(validRes.slots, ['Lumos', 'Revelio', null, null, null]);
+    assert.deepEqual(validRes.slots, ['Lumos', 'Revelio', null, null]);
 });
 
-test('assignSpellSlot rejects invalid slot indices and supports clearing slots', () => {
-    const invalid = assignSpellSlot({
-        slots: ['Lumos', null, null, null, null],
+test('assignSpellSlot rejects invalid slot indices (including legacy slot 5 / index 4) and supports clearing slots', () => {
+    const invalid4 = assignSpellSlot({
+        slots: ['Lumos', null, null, null],
+        learned: ['Lumos'],
+        slotIndex: 4,
+        spellId: 'Lumos',
+        slotCount: 5,
+        catalog: defaultConfig.catalog,
+    });
+    assert.equal(invalid4.ok, false);
+
+    const invalid5 = assignSpellSlot({
+        slots: ['Lumos', null, null, null],
         learned: ['Lumos'],
         slotIndex: 5,
         spellId: 'Lumos',
         catalog: defaultConfig.catalog,
     });
-    assert.equal(invalid.ok, false);
+    assert.equal(invalid5.ok, false);
 
     const cleared = assignSpellSlot({
-        slots: ['Lumos', null, null, null, null],
+        slots: ['Lumos', null, null, null],
         learned: ['Lumos'],
         slotIndex: 0,
         spellId: null,
@@ -78,23 +96,23 @@ test('assignSpellSlot rejects invalid slot indices and supports clearing slots',
     assert.equal(cleared.slots[0], null);
 });
 
-test('normalizeSlotsRow strips unlearned spells and buildSpellsPayload builds 5 HUD slots', () => {
+test('normalizeSlotsRow strips unlearned spells and buildSpellsPayload caps strictly at 4 HUD slots', () => {
     const learned = ['Lumos'];
-    const row = { slot_1: 'Lumos', slot_2: 'Incendio', slot_3: null, slot_4: null, slot_5: null };
+    const row = { slot_1: 'Lumos', slot_2: 'Incendio', slot_3: null, slot_4: null, slot_5: 'Accio' };
     const sanitized = normalizeSlotsRow(row, learned, defaultConfig.starter, 5, defaultConfig.catalog);
-    assert.deepEqual(sanitized, ['Lumos', null, null, null, null]);
+    assert.deepEqual(sanitized, ['Lumos', null, null, null]);
 
     assert.equal(normalizeSpellId('lumos', defaultConfig.catalog), 'Lumos');
     const payload = buildSpellsPayload({
         learned,
-        slots: sanitized,
+        slots: ['Lumos', null, null, null, 'Bombarda'],
         activeSpell: 'Lumos',
         catalog: defaultConfig.catalog,
     });
     assert.equal(payload.learnedCount, 1);
-    assert.equal(payload.slots.length, 5);
+    assert.equal(payload.slots.length, 4);
     assert.equal(payload.slots[0].active, true);
-    assert.equal(payload.slots[4].empty, true);
+    assert.equal(payload.slots[3].empty, true);
 });
 
 test('Grimoire shortcut (K) uses object registration compatible with hmp-lib', () => {
@@ -609,7 +627,7 @@ test('1.64.1.0.0.6g All 39 spells have valid metadata, FX/SFX, and existing PNG 
     }
 });
 
-test('1.64.1.0.0.6g Grimoire (K) equips spells with 1-arg JSON payload, avoids Input API, and casts slot 5/custom spells with FX', () => {
+test('1.64.1.0.0.6g Grimoire (K) equips spells with 1-arg JSON payload, avoids Input API, and casts custom spells in slots 1-4 with FX', () => {
     const fs = require('node:fs');
     const path = require('node:path');
     const vm = require('node:vm');
@@ -703,35 +721,36 @@ test('1.64.1.0.0.6g Grimoire (K) equips spells with 1-arg JSON payload, avoids I
         slots: [
             { slotIndex: 0, spellId: 'Lumos', nativeCastable: true, empty: false },
             { slotIndex: 1, spellId: null, empty: true },
-            { slotIndex: 2, spellId: null, empty: true },
+            { slotIndex: 2, spellId: 'Episkey', nativeCastable: false, empty: false },
             { slotIndex: 3, spellId: null, empty: true },
-            { slotIndex: 4, spellId: 'Episkey', nativeCastable: false, empty: false },
+            { slotIndex: 4, spellId: 'Bombarda', nativeCastable: true, empty: false },
         ],
         mana: 100,
         maxMana: 100,
     }));
 
     // Equip click must send exactly ONE JSON payload argument
-    uiEvents.get('viccs:spells:ui:assign')?.(JSON.stringify({ slotIndex: 4, spellId: 'Episkey' }));
+    uiEvents.get('viccs:spells:ui:assign')?.(JSON.stringify({ slotIndex: 2, spellId: 'Episkey' }));
     const assignEmit = emittedServer.find((e) => e.ev === 'viccs:spells:slot:assign');
     assert.ok(assignEmit);
     assert.equal(assignEmit.args.length, 1);
-    assert.deepEqual(JSON.parse(assignEmit.args[0]), { slotIndex: 4, spellId: 'Episkey' });
+    assert.deepEqual(JSON.parse(assignEmit.args[0]), { slotIndex: 2, spellId: 'Episkey' });
 
-    // Key '5' triggers custom spell cast event with single JSON payload
-    const key5 = shortcuts.get('cast-custom-slot-5');
-    assert.ok(key5 && key5.when() === true);
-    key5.handler();
+    // Key '5' shortcut must NOT exist; key '3' triggers custom spell cast event with single JSON payload
+    assert.equal(shortcuts.get('cast-custom-slot-5'), undefined);
+    const key3 = shortcuts.get('cast-custom-slot-3');
+    assert.ok(key3 && key3.when() === true);
+    key3.handler();
     const castEmit = emittedServer.find((e) => e.ev === 'viccs:spells:slot:cast');
     assert.ok(castEmit);
     assert.equal(castEmit.args.length, 1);
     const castPayload = JSON.parse(castEmit.args[0]);
-    assert.equal(castPayload.slotIndex, 4);
+    assert.equal(castPayload.slotIndex, 2);
 
     // Approved custom spell triggers wand ability, VFX, and SFX
     clientEvents.get('viccs:spells:castApproved')?.(JSON.stringify({
         spellId: 'Episkey',
-        slot: 5,
+        slot: 3,
         nativeCast: false,
         castAbility: '/Game/Gameplay/ToolSet/Spells/Protego/ABL_Protego_Cast.ABL_Protego_Cast',
         muzzleVfx: 'VFX_P_Protego_Cast',
@@ -745,7 +764,7 @@ test('1.64.1.0.0.6g Grimoire (K) equips spells with 1-arg JSON payload, avoids I
     assert.ok(playedSounds.includes('ui_spell_cast'));
 });
 
-test('frente-a: Bombarda->Expulso alias, sem policy.sync duplicado, e metadados dos 5 slots', async () => {
+test('frente-a: Bombarda->Expulso alias, sem policy.sync duplicado, e metadados dos 4 slots', async () => {
     const fs = require('node:fs');
     const path = require('node:path');
     const vm = require('node:vm');
@@ -767,14 +786,11 @@ test('frente-a: Bombarda->Expulso alias, sem policy.sync duplicado, e metadados 
         slots: ['Accio', 'Bombarda', 'Episkey', 'Confringo', 'Lumos'],
         catalog: defaultConfig.catalog,
     });
-    assert.equal(payload.slots.length, 5);
+    assert.equal(payload.slots.length, 4);
     assert.equal(payload.slots[0].slotExecutionMode, 'native');
     assert.equal(payload.slots[1].slotExecutionMode, 'native');
     assert.equal(payload.slots[2].slotExecutionMode, 'custom');
     assert.equal(payload.slots[3].slotExecutionMode, 'native');
-    assert.equal(payload.slots[4].slotExecutionMode, 'scripted_fallback');
-    assert.equal(payload.slots[4].nativeDiamondOnly, true);
-    assert.equal(payload.slots[4].nativeMechanicMissingInSlot5, true);
 
     const defaultCfg = JSON.parse(fs.readFileSync(path.join(__dirname, '../config/default.json'), 'utf8'));
     const balanceLive = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../data/viccs-spells-balance.json'), 'utf8'));
@@ -800,10 +816,11 @@ test('frente-a: Bombarda->Expulso alias, sem policy.sync duplicado, e metadados 
         emit: (ev, raw) => emittedClient.push({ ev, payload: JSON.parse(raw) }),
     };
 
+    const saveSlotsCalls = [];
     const serverSandbox = {
         module: { exports: {} }, exports: {},
         require: (id) => {
-            if (id === '../config/default.json') return defaultCfg;
+            if (id === '../config/default.json') return { ...defaultCfg, panel: { ...defaultCfg.panel, slotCount: 5 } };
             if (id === '../config/balance.default.json') return balanceLive;
             if (id === './service') return require('../server/service');
             if (id === './database') {
@@ -825,7 +842,7 @@ test('frente-a: Bombarda->Expulso alias, sem policy.sync duplicado, e metadados 
                         }),
                         learnSpell: async () => {},
                         unlearnSpell: async () => {},
-                        saveSlots: async () => {},
+                        saveSlots: async (cid, nextSlots) => { saveSlotsCalls.push({ cid, slots: [...nextSlots] }); },
                         deleteCharacterSpells: async () => {},
                     }),
                 };
@@ -907,23 +924,23 @@ test('frente-a: Bombarda->Expulso alias, sem policy.sync duplicado, e metadados 
     await events.get('hmp:character:loaded')?.({ session: { player }, character: { id: 20 } });
     await new Promise((r) => setTimeout(r, 20));
 
-    // Bombarda no slot 1 deve ser enviada como 'Expulso' ao hmp-spells; Episkey (custom) como null; slot 5 (Lumos) nunca entra
+    // Bombarda no slot 1 deve ser enviada como 'Expulso' ao hmp-spells; Episkey (custom) como null;
+    // slot_5 ('Lumos') e migrado automaticamente para o slot_4 (primeiro livre), mesmo com config.panel.slotCount=5!
+    assert.equal(saveSlotsCalls.length, 1, 'migracao preguiçosa deve persistir 1 unica vez');
+    assert.deepEqual(saveSlotsCalls[0].slots, ['Bombarda', 'Accio', 'Episkey', 'Lumos']);
     assert.equal(setAssignmentsCalls.length, 1);
-    assert.deepEqual([...setAssignmentsCalls[0][0]], ['Expulso', 'Accio', null, null]);
+    assert.deepEqual([...setAssignmentsCalls[0][0]], ['Expulso', 'Accio', null, 'Lumos']);
     assert.deepEqual([...setAssignmentsCalls[0][1]], [null, null, null, null]);
     assert.ok(grantCalls > 0);
     assert.equal(policySyncCalls, 0, 'nao deve duplicar policy.sync quando grants/setAssignments ja sincronizaram');
 
-    // Toggle nativo (Lumos) no slot 5 e recusado sem drenar mana
+    // Conjurar slotIndex 4 (antigo slot 5) e recusado sem drenar mana
     manaState = 100;
     events.get('client:viccs:spells:slot:cast')?.(player, JSON.stringify({ slotIndex: 4 }));
     await new Promise((r) => setTimeout(r, 20));
-    assert.equal(manaState, 100, 'Lumos no slot 5 nao deve consumir mana');
-    const refused = emittedClient.find((e) => e.ev === 'viccs:spells:castFailed' && e.payload.code === 'native_slot_required');
-    assert.ok(refused, 'Lumos no slot 5 deve emitir castFailed native_slot_required');
-    assert.ok(notifications.some((n) => String(n.message || '').includes('1–4')));
+    assert.equal(manaState, 100, 'slotIndex 4 nao deve consumir mana');
+    assert.equal(emittedClient.some((e) => e.ev === 'viccs:spells:castApproved'), false);
 
-    // Equipa Bombarda (native non-toggle) no slot 5 -> recebe aviso informativo e conjura com fallback FX+SFX (inclusive impactVfx)
     // Tambem valida que quando nenhuma mutacao sincroniza (assignmentsReturnValue=false), policy.sync dispara exatamente 1x
     notifications.length = 0;
     fxCreated.length = 0;
@@ -935,39 +952,27 @@ test('frente-a: Bombarda->Expulso alias, sem policy.sync duplicado, e metadados 
     await new Promise((r) => setTimeout(r, 15));
     assert.equal(policySyncCalls, 1, 'deve chamar policy.sync exatamente 1x quando grants e setAssignments nao mutaram');
 
+    // Equipar no slot 4 (antigo 5) e rejeitado
     assignmentsReturnValue = true;
     events.get('client:viccs:spells:slot:assign')?.(player, JSON.stringify({ slotIndex: 4, spellId: 'Bombarda' }));
     await new Promise((r) => setTimeout(r, 15));
-    assert.equal(policySyncCalls, 1, 'nao deve chamar policy.sync extra quando setAssignments retornou true');
-    assert.ok(notifications.some((n) => String(n.title || '').includes('Espaço 5')));
+    assert.equal(policySyncCalls, 1, 'nao deve chamar policy.sync extra quando slot 4 (5) e rejeitado');
 
-    events.get('client:viccs:spells:slot:cast')?.(player, JSON.stringify({ slotIndex: 4 }));
-    await new Promise((r) => setTimeout(r, 20));
-    const bombardaApproved = emittedClient.find((e) => e.ev === 'viccs:spells:castApproved' && e.payload.spellId === 'Bombarda');
-    assert.ok(bombardaApproved);
-    assert.equal(bombardaApproved.payload.nativeCast, false);
-    assert.ok(bombardaApproved.payload.impactVfx, 'nativeCastable no slot 5 deve ter fallback impactVfx');
-    assert.ok(fxCreated.length >= 2, 'slot 5 deve spawnar muzzle e impact VFX no servidor');
-    assert.ok(soundsPlayed.length >= 1, 'slot 5 deve tocar SFX no servidor');
-
-    // Equipa Episkey (custom) no slot 5 -> conjura com effectType heal + VFX + SFX
+    // Episkey (custom) continua conjurando normalmente no slot 3 (indice 2) com effectType heal + VFX + SFX
     fxCreated.length = 0;
     soundsPlayed.length = 0;
     emittedClient.length = 0;
-    events.get('client:viccs:spells:slot:assign')?.(player, JSON.stringify({ slotIndex: 2, spellId: null }));
-    await new Promise((r) => setTimeout(r, 15));
-    events.get('client:viccs:spells:slot:assign')?.(player, JSON.stringify({ slotIndex: 4, spellId: 'Episkey' }));
-    await new Promise((r) => setTimeout(r, 15));
-    events.get('client:viccs:spells:slot:cast')?.(player, JSON.stringify({ slotIndex: 4 }));
+    events.get('client:viccs:spells:slot:cast')?.(player, JSON.stringify({ slotIndex: 2 }));
     await new Promise((r) => setTimeout(r, 20));
     const episkeyApproved = emittedClient.find((e) => e.ev === 'viccs:spells:castApproved' && e.payload.spellId === 'Episkey');
     assert.ok(episkeyApproved);
+    assert.equal(episkeyApproved.payload.slot, 3);
     assert.equal(episkeyApproved.payload.nativeCast, false);
     assert.ok(fxCreated.length >= 2);
     assert.ok(soundsPlayed.length >= 1);
 });
 
-test('frente-a: client findDiamondSlotForSpell alias Bombarda->Expulso, ignora VFX em active=false, input buffering e information scent', () => {
+test('frente-a: client findDiamondSlotForSpell alias Bombarda->Expulso, ignora VFX em active=false, input buffering em slots 1-4 e UI 4 colunas', () => {
     const fs = require('node:fs');
     const path = require('node:path');
     const vm = require('node:vm');
@@ -975,10 +980,13 @@ test('frente-a: client findDiamondSlotForSpell alias Bombarda->Expulso, ignora V
     const src = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
     const uiApp = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
     const uiHtml = fs.readFileSync(path.join(__dirname, '../ui/index.html'), 'utf8');
+    const uiCss = fs.readFileSync(path.join(__dirname, '../ui/styles.css'), 'utf8');
 
-    assert.ok(uiApp.includes('Slot 5: efeito rápido / sem mecânica nativa'));
-    assert.ok(uiApp.includes('Requer espaços 1–4'));
+    assert.equal(uiApp.includes('Slot 5: efeito rápido / sem mecânica nativa'), false);
+    assert.equal(uiApp.includes('Requer espaços 1–4'), false);
+    assert.ok(uiHtml.includes('4 Espaços Ativos da Barra (Teclas 1–4)'));
     assert.ok(uiHtml.includes('1–4 sincronizam com o diamante nativo'));
+    assert.match(uiCss, /\.slots-row\s*\{[^}]*repeat\(4,\s*minmax\(0,\s*1fr\)\)/s);
 
     const clientEvents = new Map();
     const emittedServer = [];
@@ -1046,10 +1054,10 @@ test('frente-a: client findDiamondSlotForSpell alias Bombarda->Expulso, ignora V
     clientEvents.get('viccs:spells:castApproved')?.(JSON.stringify({ spellId: 'Bombarda', slot: 1, nativeCast: true, active: true }));
     assert.deepEqual(castCalls, [1]);
 
-    // active: false em fallback custom/slot 5 NAO re-toca ability/VFX/SFX
+    // active: false em custom slot 3 NAO re-toca ability/VFX/SFX
     clientEvents.get('viccs:spells:castApproved')?.(JSON.stringify({
         spellId: 'Lumos',
-        slot: 5,
+        slot: 3,
         nativeCast: false,
         active: false,
         castAbility: 'ABL_Test',
@@ -1060,43 +1068,42 @@ test('frente-a: client findDiamondSlotForSpell alias Bombarda->Expulso, ignora V
     assert.equal(spawnedFx.length, 0);
     assert.equal(playedSounds.length, 0);
 
-    // Input buffering: tecla 5 com 100ms restantes de cooldown bufferiza sem emitir imediatamente
+    // Input buffering: tecla 3 (custom) com 100ms restantes de cooldown bufferiza sem emitir imediatamente
     clientEvents.get('viccs:spells:state')?.(JSON.stringify({
         shortcutKey: 'k',
         slots: [
             { slot: 1, spellId: null, empty: true },
             { slot: 2, spellId: null, empty: true },
-            { slot: 3, spellId: null, empty: true },
+            { slot: 3, spellId: 'Episkey', nativeCastable: false, empty: false, cooldownEndsAt: fakeNow + 100 },
             { slot: 4, spellId: null, empty: true },
-            { slot: 5, spellId: 'Episkey', nativeCastable: false, empty: false, cooldownEndsAt: fakeNow + 100 },
         ],
     }));
-    const key5 = shortcuts.get('cast-custom-slot-5');
-    key5.handler();
-    key5.handler(); // segundo toque substitui buffer sem spammar
+    assert.equal(shortcuts.get('cast-custom-slot-5'), undefined);
+    const key3 = shortcuts.get('cast-custom-slot-3');
+    key3.handler();
+    key3.handler(); // segundo toque substitui buffer sem spammar
     assert.equal(emittedServer.filter((e) => e.ev === 'viccs:spells:slot:cast').length, 0);
     const activeTimers = timers.filter((t) => !t.cleared);
     assert.equal(activeTimers.length, 1);
 
-    // Quando o timer do buffer dispara, emite exatamente 1 conjuracao para o slot 5
+    // Quando o timer do buffer dispara, emite exatamente 1 conjuracao para o slot 3
     fakeNow += 120;
     activeTimers[0].fn();
     const bufferedEmits = emittedServer.filter((e) => e.ev === 'viccs:spells:slot:cast');
     assert.equal(bufferedEmits.length, 1);
-    assert.equal(JSON.parse(bufferedEmits[0].args[0]).slotIndex, 4);
+    assert.equal(JSON.parse(bufferedEmits[0].args[0]).slotIndex, 2);
 
-    // Se o slot 5 for limpo enquanto bufferizado, cancela o cast pendente
+    // Se o slot 3 for limpo enquanto bufferizado, cancela o cast pendente
     clientEvents.get('viccs:spells:state')?.(JSON.stringify({
         shortcutKey: 'k',
         slots: [
             { slot: 1, spellId: null, empty: true },
             { slot: 2, spellId: null, empty: true },
-            { slot: 3, spellId: null, empty: true },
+            { slot: 3, spellId: 'Episkey', nativeCastable: false, empty: false, cooldownEndsAt: fakeNow + 80 },
             { slot: 4, spellId: null, empty: true },
-            { slot: 5, spellId: 'Episkey', nativeCastable: false, empty: false, cooldownEndsAt: fakeNow + 80 },
         ],
     }));
-    key5.handler();
+    key3.handler();
     const cancelTarget = timers.at(-1);
     clientEvents.get('viccs:spells:state')?.(JSON.stringify({
         shortcutKey: 'k',
@@ -1105,10 +1112,218 @@ test('frente-a: client findDiamondSlotForSpell alias Bombarda->Expulso, ignora V
             { slot: 2, spellId: null, empty: true },
             { slot: 3, spellId: null, empty: true },
             { slot: 4, spellId: null, empty: true },
-            { slot: 5, spellId: null, empty: true },
         ],
     }));
     assert.equal(cancelTarget.cleared, true);
+});
+
+test('frente-r: migracao preguiçosa do slot_5 cobre os 4 casos, mantem aprendidos e respeita graceful degradation', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+
+    // Caso 1: slot_5 vazio/null/whitespace -> nada a migrar
+    const c1 = migrateLegacySlot5(
+        { slot_1: 'Lumos', slot_2: null, slot_3: null, slot_4: null, slot_5: '   ' },
+        ['Lumos', 'Episkey'],
+        defaultConfig.starter,
+        defaultConfig.catalog,
+    );
+    assert.equal(c1.migrated, false);
+    assert.equal(c1.action, 'none');
+    assert.equal(c1.shouldNotify, false);
+    assert.deepEqual(c1.slots, ['Lumos', null, null, null]);
+
+    // Caso 2a: slot_5 nao aprendido -> limpa slot_5 = NULL e loga motivo
+    const c2a = migrateLegacySlot5(
+        { slot_1: 'Lumos', slot_2: null, slot_3: null, slot_4: null, slot_5: 'AvadaKedavra' },
+        ['Lumos'],
+        defaultConfig.starter,
+        defaultConfig.catalog,
+    );
+    assert.equal(c2a.migrated, true);
+    assert.equal(c2a.action, 'dropped_unlearned');
+    assert.equal(c2a.reason, 'unlearned');
+    assert.equal(c2a.shouldNotify, false);
+    assert.deepEqual(c2a.slots, ['Lumos', null, null, null]);
+    assert.ok(c2a.logMessage.includes('não aprendido'));
+
+    // Caso 2b: slot_5 duplicata (case-insensitive) de slot_1..slot_4 -> limpa slot_5 = NULL e loga motivo
+    const c2b = migrateLegacySlot5(
+        { slot_1: 'Lumos', slot_2: 'Bombarda', slot_3: null, slot_4: null, slot_5: 'bombarda' },
+        ['Lumos', 'Bombarda'],
+        defaultConfig.starter,
+        defaultConfig.catalog,
+    );
+    assert.equal(c2b.migrated, true);
+    assert.equal(c2b.action, 'dropped_duplicate');
+    assert.equal(c2b.reason, 'duplicate');
+    assert.equal(c2b.shouldNotify, false);
+    assert.deepEqual(c2b.slots, ['Lumos', 'Bombarda', null, null]);
+    assert.ok(c2b.logMessage.includes('duplicado'));
+
+    // Caso 3: slot_5 aprendido e unico com espaco livre -> move para o primeiro espaco livre (1..4)
+    const c3 = migrateLegacySlot5(
+        { slot_1: 'Lumos', slot_2: 'Accio', slot_3: null, slot_4: 'Incendio', slot_5: 'Episkey' },
+        ['Lumos', 'Accio', 'Incendio', 'Episkey'],
+        defaultConfig.starter,
+        defaultConfig.catalog,
+    );
+    assert.equal(c3.migrated, true);
+    assert.equal(c3.action, 'moved');
+    assert.equal(c3.targetSlot, 3);
+    assert.equal(c3.shouldNotify, false);
+    assert.deepEqual(c3.slots, ['Lumos', 'Accio', 'Episkey', 'Incendio']);
+
+    // Caso 4: slot_5 aprendido e unico com 1..4 cheios -> desequipa para Grimorio + notifica 1x
+    const c4 = migrateLegacySlot5(
+        { slot_1: 'Lumos', slot_2: 'Accio', slot_3: 'Incendio', slot_4: 'Diffindo', slot_5: 'Episkey' },
+        ['Lumos', 'Accio', 'Incendio', 'Diffindo', 'Episkey'],
+        defaultConfig.starter,
+        defaultConfig.catalog,
+    );
+    assert.equal(c4.migrated, true);
+    assert.equal(c4.action, 'unequipped_to_grimoire');
+    assert.equal(c4.spellId, 'Episkey');
+    assert.equal(c4.shouldNotify, true);
+    assert.deepEqual(c4.slots, ['Lumos', 'Accio', 'Incendio', 'Diffindo']);
+
+    // Verifica database.js: migration v1 mantem coluna slot_5 dormente e saveSlots sempre grava NULL em slot_5
+    const dbSrc = fs.readFileSync(path.join(__dirname, '../server/database.js'), 'utf8');
+    assert.match(dbSrc, /slot_5 VARCHAR\(64\) NULL/);
+    assert.doesNotMatch(dbSrc, /DROP\s+COLUMN\s+slot_5/i);
+    assert.match(dbSrc, /VALUES \(\?, \?, \?, \?, \?, NULL\)/);
+    assert.match(dbSrc, /slot_5 = NULL/);
+
+    // Verifica graceful degradation quando saveSlots falha + idempotencia no 2o load + slotCount:5 ignorado
+    const balanceLive = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../data/viccs-spells-balance.json'), 'utf8'));
+    const serverSrc = fs.readFileSync(path.join(__dirname, '../server/main.js'), 'utf8');
+
+    async function runLoadScenario({ dbSlots, failSaveOnce = false }) {
+        const events = new Map();
+        const logs = [];
+        const notes = [];
+        const writes = [];
+        let shouldFail = failSaveOnce;
+        let currentRow = { ...dbSlots };
+        const player = { id: 901, connected: true, emit: () => {} };
+
+        const sb = {
+            module: { exports: {} }, exports: {},
+            require: (id) => {
+                if (id === '../config/default.json') return defaultConfig;
+                if (id === '../config/balance.default.json') return balanceLive;
+                if (id === './service') return require('../server/service');
+                if (id === './database') {
+                    return {
+                        createDatabase: () => ({
+                            init: async () => {},
+                            listLearned: async () => [
+                                { spell_id: 'Lumos' },
+                                { spell_id: 'Accio' },
+                                { spell_id: 'Incendio' },
+                                { spell_id: 'Diffindo' },
+                                { spell_id: 'Episkey' },
+                            ],
+                            getSlots: async () => ({ ...currentRow }),
+                            learnSpell: async () => {},
+                            unlearnSpell: async () => {},
+                            saveSlots: async (_cid, nextSlots) => {
+                                if (shouldFail) {
+                                    shouldFail = false;
+                                    throw new Error('DB temporary error');
+                                }
+                                writes.push([...nextSlots]);
+                                currentRow = {
+                                    slot_1: nextSlots[0] || null,
+                                    slot_2: nextSlots[1] || null,
+                                    slot_3: nextSlots[2] || null,
+                                    slot_4: nextSlots[3] || null,
+                                    slot_5: null,
+                                };
+                            },
+                            deleteCharacterSpells: async () => {},
+                        }),
+                    };
+                }
+                throw new Error(`Unexpected require: ${id}`);
+            },
+            Buffer, JSON, Promise, Math, Number, String, Boolean, Error, Date, Map, Set, Array, Object,
+            console, setTimeout, clearTimeout, setInterval: () => 1, clearInterval: () => {},
+            PlayerManager: { getById: () => player, getAll: () => [player] },
+            Exports: { register: () => {} },
+            Imports: {
+                get: (name) => {
+                    if (name === 'hmp-lib') {
+                        return {
+                            logger: {
+                                create: () => ({
+                                    info: (m) => logs.push(`INFO:${m}`),
+                                    warn: (m) => logs.push(`WARN:${m}`),
+                                    error: (m) => logs.push(`ERROR:${m}`),
+                                    debug: () => {},
+                                }),
+                            },
+                            rateLimit: { create: () => ({ allow: () => true }) },
+                        };
+                    }
+                    if (name === 'hmp-mysql') return {};
+                    if (name === 'hmp-core') return { characters: { active: () => ({ id: 777, name: 'MigTest' }) } };
+                    if (name === 'hmp-spells') {
+                        return {
+                            grants: { list: async () => [], grant: async () => true, revoke: async () => false },
+                            loadouts: { setAssignments: async () => true },
+                            policy: { sync: async () => ({}) },
+                        };
+                    }
+                    if (name === 'viccs-core') {
+                        return {
+                            // Simula override legado com slotCount: 5 em server/data/viccs-spells.json
+                            config: {
+                                load: (k, fb) => (k === 'viccs-spells-balance'
+                                    ? balanceLive
+                                    : { ...fb, panel: { ...(fb.panel || {}), slotCount: 5 } }),
+                            },
+                            registry: { register: () => {} },
+                            ecosystem: { getApi: () => null },
+                        };
+                    }
+                    if (name === 'viccs-ui') return { notify: (_p, n) => notes.push(n) };
+                    return null;
+                },
+            },
+            Events: { on: (ev, fn) => events.set(ev, fn), onClient: () => {}, emit: () => {} },
+        };
+
+        vm.runInNewContext(serverSrc, sb, { filename: 'viccs-spells/server/main.js' });
+        await new Promise((r) => setTimeout(r, 15));
+        await events.get('hmp:character:loaded')?.({ session: { player }, character: { id: 777 } });
+        await new Promise((r) => setTimeout(r, 15));
+        return { logs, notes, writes, getRow: () => ({ ...currentRow }), events, player };
+    }
+
+    // 1) Falha no saveSlots -> graceful degradation (nao crasha, avisa no log, nao notifica falso)
+    const degraded = await runLoadScenario({
+        dbSlots: { slot_1: 'Lumos', slot_2: 'Accio', slot_3: 'Incendio', slot_4: 'Diffindo', slot_5: 'Episkey' },
+        failSaveOnce: true,
+    });
+    assert.ok(degraded.logs.some((l) => l.includes('slotCount=5 ignorado')), 'deve logar warning ignorando slotCount: 5');
+    assert.ok(degraded.logs.some((l) => l.includes('Falha ao persistir migracao')), 'deve logar falha de persistencia');
+    assert.equal(degraded.notes.length, 0, 'nao deve notificar perda definitiva se saveSlots falhou');
+
+    // 2) Sucesso no 1o load -> escreve 1x e notifica 1x; 2o load (apos unload) com slot_5=NULL -> 0 writes e 0 novas notificacoes
+    const first = await runLoadScenario({
+        dbSlots: { slot_1: 'Lumos', slot_2: 'Accio', slot_3: 'Incendio', slot_4: 'Diffindo', slot_5: 'Episkey' },
+    });
+    assert.equal(first.writes.length, 1);
+    assert.equal(first.getRow().slot_5, null);
+    assert.equal(first.notes.length, 1);
+    assert.ok(first.notes[0].message.includes('Episkey'));
+    assert.ok(first.notes[0].message.includes('Grimório'));
+
+    const second = await runLoadScenario({ dbSlots: first.getRow() });
+    assert.equal(second.writes.length, 0, 'recarregar apos migracao deve ser no-op idempotente');
+    assert.equal(second.notes.length, 0, 'nao deve repetir notificacao no 2o load');
 });
 
 

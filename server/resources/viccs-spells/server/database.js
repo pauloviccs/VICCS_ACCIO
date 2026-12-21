@@ -72,20 +72,19 @@ function createDatabase({ mysql, logger }) {
     async function saveSlots(characterId, slots = []) {
         await mysql.query(
             `INSERT INTO viccs_character_spell_slots (character_id, slot_1, slot_2, slot_3, slot_4, slot_5)
-             VALUES (?, ?, ?, ?, ?, ?)
+             VALUES (?, ?, ?, ?, ?, NULL)
              ON DUPLICATE KEY UPDATE
                 slot_1 = VALUES(slot_1),
                 slot_2 = VALUES(slot_2),
                 slot_3 = VALUES(slot_3),
                 slot_4 = VALUES(slot_4),
-                slot_5 = VALUES(slot_5)`,
+                slot_5 = NULL`,
             [
                 Number(characterId),
                 slots[0] || null,
                 slots[1] || null,
                 slots[2] || null,
                 slots[3] || null,
-                slots[4] || null,
             ],
         );
         return true;

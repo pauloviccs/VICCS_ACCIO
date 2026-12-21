@@ -136,6 +136,8 @@ function bootServerHarness({ characterId, characterName, learned, dbSlots }) {
         emit: (ev, raw) => emittedClient.push({ ev, payload: JSON.parse(raw) }),
     };
 
+    const dbCalls = [];
+    let currentDbSlots = { ...dbSlots };
     const sandbox = {
         module: { exports: {} },
         exports: {},
@@ -148,10 +150,19 @@ function bootServerHarness({ characterId, characterName, learned, dbSlots }) {
                     createDatabase: () => ({
                         init: async () => {},
                         listLearned: async () => learned.map((spell_id) => ({ spell_id })),
-                        getSlots: async () => ({ ...dbSlots }),
+                        getSlots: async () => ({ ...currentDbSlots }),
                         learnSpell: async () => {},
                         unlearnSpell: async () => {},
-                        saveSlots: async () => {},
+                        saveSlots: async (cid, nextSlots) => {
+                            dbCalls.push({ cid, slots: [...nextSlots] });
+                            currentDbSlots = {
+                                slot_1: nextSlots[0] || null,
+                                slot_2: nextSlots[1] || null,
+                                slot_3: nextSlots[2] || null,
+                                slot_4: nextSlots[3] || null,
+                                slot_5: null,
+                            };
+                        },
                         deleteCharacterSpells: async () => {},
                     }),
                 };
@@ -245,6 +256,8 @@ function bootServerHarness({ characterId, characterName, learned, dbSlots }) {
         fxCreated,
         soundsPlayed,
         warnings,
+        dbCalls,
+        getDbSlots: () => ({ ...currentDbSlots }),
         getMana: () => manaState,
         setMana: (v) => { manaState = v; },
     };
@@ -320,7 +333,7 @@ test('closure-expulso: chars 20, 24 e 28 de logs/53 restauram loadout0 com Expul
     }
 });
 
-test('closure-expulso: Opcao B — Bombarda no slot 5 conjura via fallback scriptado com VFX+SFX sem setLoadoutSlot(4)', async () => {
+test('closure-expulso: slot 5 legado com 1..4 cheios migra para Grimorio (slot_5 = NULL) e recusa slotIndex 4', async () => {
     const env = bootServerHarness({
         characterId: 20,
         characterName: 'Char20Slot5',
@@ -334,11 +347,17 @@ test('closure-expulso: Opcao B — Bombarda no slot 5 conjura via fallback scrip
     });
     await flush();
 
-    // Bombarda no slot 5 NAO pode vazar para o diamante 0..3 nem gerar erro no mock estrito
+    // Migracao preguiçosa: 1 escrita no DB limpando slot_5, sem vazar para o diamante 0..3
+    assert.equal(env.dbCalls.length, 1, 'deve persistir migracao exatamente 1 vez');
+    assert.equal(env.getDbSlots().slot_5, null, 'slot_5 deve ficar NULL no DB');
+    assert.equal(env.notifications.length, 1, 'deve notificar jogador uma unica vez');
+    assert.ok(String(env.notifications[0].message || '').includes('Bombarda'));
+    assert.ok(String(env.notifications[0].message || '').includes('Grimório'));
     assert.equal(env.strict.restoreErrors.length, 0);
     assert.deepEqual(env.strict.setAssignmentsCalls[0][0], ['Accio', 'Crucio', 'Firestorm', 'Diffindo']);
     assert.equal(env.strict.setLoadoutSlotCalls.length, 0);
 
+    // Tentativa direta de conjurar slotIndex 4 (antigo slot 5) e recusada pelo teto rigido 4
     env.clientEvents.get('viccs:spells:slot:cast')?.(env.player, JSON.stringify({
         slotIndex: 4,
         origin: { x: 100, y: 200, z: 300 },
@@ -346,16 +365,10 @@ test('closure-expulso: Opcao B — Bombarda no slot 5 conjura via fallback scrip
     }));
     await flush();
 
-    const approved = env.emittedClient.find((e) => e.ev === 'viccs:spells:castApproved' && e.payload.spellId === 'Bombarda');
-    assert.ok(approved, 'Bombarda no slot 5 deve aprovar conjuracao scriptada');
-    assert.equal(approved.payload.slot, 5);
-    assert.equal(approved.payload.nativeCast, false, 'slot 5 deve usar fallback scriptado (nativeCast=false)');
-    assert.ok(approved.payload.muzzleVfx, 'deve incluir muzzleVfx');
-    assert.ok(approved.payload.impactVfx, 'deve incluir impactVfx');
-    assert.ok(approved.payload.castSfx, 'deve incluir castSfx');
-    assert.ok(env.fxCreated.length >= 2, 'deve spawnar VFX muzzle + impact no servidor');
-    assert.ok(env.soundsPlayed.length >= 1, 'deve tocar SFX no servidor');
-    assert.ok(env.getMana() < 100, 'conjuracao valida no slot 5 deve consumir mana');
+    assert.equal(env.emittedClient.some((e) => e.ev === 'viccs:spells:castApproved'), false);
+    assert.equal(env.fxCreated.length, 0);
+    assert.equal(env.soundsPlayed.length, 0);
+    assert.equal(env.getMana(), 100);
     assert.equal(
         env.strict.setLoadoutSlotCalls.some((c) => c.slotIdx === 4),
         false,
@@ -363,7 +376,7 @@ test('closure-expulso: Opcao B — Bombarda no slot 5 conjura via fallback scrip
     );
 });
 
-test('closure-expulso: toggles nativos (Lumos e Disillusionment) no slot 5 sao recusados com native_slot_required', async () => {
+test('closure-expulso: toggles nativos (Lumos e Disillusionment) em slot_5 legado migram para slot livre em 1..4', async () => {
     for (const toggleSpell of ['Lumos', 'Disillusionment']) {
         const env = bootServerHarness({
             characterId: 24,
@@ -378,27 +391,25 @@ test('closure-expulso: toggles nativos (Lumos e Disillusionment) no slot 5 sao r
         });
         await flush();
 
-        env.setMana(100);
-        env.clientEvents.get('viccs:spells:slot:cast')?.(env.player, JSON.stringify({ slotIndex: 4 }));
-        await flush();
-
-        const failed = env.emittedClient.find(
-            (e) => e.ev === 'viccs:spells:castFailed' && e.payload.spellId === toggleSpell,
+        assert.equal(env.dbCalls.length, 1, `${toggleSpell}: migracao deve escrever 1x`);
+        assert.deepEqual(env.getDbSlots(), {
+            slot_1: 'Accio',
+            slot_2: toggleSpell,
+            slot_3: null,
+            slot_4: null,
+            slot_5: null,
+        });
+        assert.deepEqual(
+            env.strict.setAssignmentsCalls[0][0],
+            ['Accio', toggleSpell, null, null],
+            `${toggleSpell}: syncHmpSpellsState deve receber estado ja migrado para slot_2`,
         );
-        assert.ok(failed, `${toggleSpell} no slot 5 deve emitir castFailed`);
-        assert.equal(failed.payload.code, 'native_slot_required');
-        assert.equal(env.getMana(), 100, `${toggleSpell} recusado no slot 5 nao deve consumir mana`);
-        assert.equal(env.fxCreated.length, 0, `${toggleSpell} recusado nao deve spawnar VFX`);
-        assert.equal(env.soundsPlayed.length, 0, `${toggleSpell} recusado nao deve tocar SFX`);
+        assert.equal(env.notifications.length, 0, `${toggleSpell}: mover para vaga livre nao exige aviso de perda`);
+        assert.equal(env.strict.restoreErrors.length, 0);
         assert.equal(
             env.strict.setLoadoutSlotCalls.some((c) => c.slotIdx === 4),
             false,
-            `${toggleSpell} no slot 5 nunca deve tentar setLoadoutSlot(4, ...)`,
-        );
-        assert.equal(
-            env.emittedClient.some((e) => e.ev === 'viccs:spells:castApproved'),
-            false,
-            `${toggleSpell} recusado no slot 5 nunca deve emitir castApproved`,
+            `${toggleSpell}: nunca deve tentar setLoadoutSlot(4, ...)`,
         );
     }
 });

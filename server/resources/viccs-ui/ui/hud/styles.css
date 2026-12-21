@@ -665,7 +665,7 @@ body {
     color: var(--color-danger);
 }
 
-/* ── Magias (5 Espaços) + Atalhos ──────────────────────────────── */
+/* ── Magias (4 Espaços) + Atalhos ──────────────────────────────── */
 .hud-bottom-right {
     position: fixed;
     right: 24px;

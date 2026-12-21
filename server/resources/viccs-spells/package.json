@@ -2,7 +2,7 @@
   "name": "viccs-spells",
   "version": "1.0.0",
   "author": "VICCS Team",
-  "description": "Gestão autoritativa de magias aprendidas (Lumos inicial), até 5 espaços equipáveis e painel CEF de equipagem.",
+  "description": "Gestão autoritativa de magias aprendidas (Lumos inicial), 4 espaços equipáveis nativos e painel CEF de equipagem.",
   "license": "MIT",
   "mafiahub": {
     "serverScripts": [

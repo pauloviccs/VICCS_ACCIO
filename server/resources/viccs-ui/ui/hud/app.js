@@ -795,15 +795,16 @@ function scheduleCooldownLoop() {
     spellCooldownRaf = requestAnimationFrame(updateSpellCooldownFrames);
 }
 
+const MAX_SPELL_SLOTS = 4;
+
 function renderSpells(spellsData, currentMana = lastKnownMana) {
     const slots = Array.isArray(spellsData?.slots)
-        ? spellsData.slots
+        ? spellsData.slots.slice(0, MAX_SPELL_SLOTS)
         : [
             { slot: 1, spellId: 'Lumos', name: 'Lumos', manaCost: 3, manaDrainPerSecond: 2.5, isToggle: true, icon: 'fw://resources/viccs-ui/ui/assets/hl/spells/lumos.png', empty: false },
             { slot: 2, empty: true },
             { slot: 3, empty: true },
             { slot: 4, empty: true },
-            { slot: 5, empty: true },
         ];
 
     const now = Date.now();

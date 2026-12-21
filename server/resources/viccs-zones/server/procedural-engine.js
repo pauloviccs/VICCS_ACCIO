@@ -197,36 +197,173 @@ function createProceduralEngine({
         return { x: sampled.x, y: sampled.y, z: Math.round(finalZ * 100) / 100 };
     }
 
-    function giveInventoryItems(player, itemId, amount, label = '') {
-        if (!player || player.connected === false || !itemId || amount <= 0) return false;
-        const cleanItem = String(itemId).trim();
-        const count = Math.max(1, Math.trunc(Number(amount) || 1));
+    function patchNativeInventoryGive(player, nativeItemId, count) {
+        const timeoutMs = Math.max(250, Math.min(15000, Number(config?.engine?.inventoryPatchTimeoutMs) || 4000));
+        return new Promise((resolve) => {
+            let settled = false;
+            let timer = null;
 
-        try {
-            if (typeof player.inventory?.patch === 'function') {
-                player.inventory.patch([{ op: 'give', name: cleanItem, count }], {}, (err) => {
+            const finish = (outcome) => {
+                if (settled) return;
+                settled = true;
+                if (timer) clearTimeout(timer);
+                resolve(outcome);
+            };
+
+            timer = setTimeout(() => {
+                finish({
+                    ok: false,
+                    timedOut: true,
+                    error: `timeout após ${timeoutMs}ms aguardando callback de player.inventory.patch`,
+                });
+            }, timeoutMs);
+
+            try {
+                const ret = player.inventory.patch([{ op: 'give', itemId: nativeItemId, count }], {}, (err, result) => {
                     if (err) {
-                        logger?.debug?.(`Item '${cleanItem}' não aplicado no inventário nativo: ${err?.message || err}`);
+                        finish({
+                            ok: false,
+                            timedOut: false,
+                            error: err?.message || String(err),
+                        });
+                    } else {
+                        finish({ ok: true, timedOut: false, result });
                     }
                 });
-                return true;
+                if (ret && typeof ret === 'object' && typeof ret.then === 'function') {
+                    ret.then(
+                        (result) => finish({ ok: true, timedOut: false, result }),
+                        (err) => finish({ ok: false, timedOut: false, error: err?.message || String(err) }),
+                    );
+                }
+            } catch (error) {
+                finish({
+                    ok: false,
+                    timedOut: false,
+                    error: error instanceof Error ? error.message : String(error),
+                });
             }
-        } catch (error) {
-            logger?.debug?.(`Falha em player.inventory.patch (${cleanItem}): ${error instanceof Error ? error.message : String(error)}`);
-        }
+        });
+    }
 
+    function resolveInventoryItem(cleanItem) {
+        const inv = getOptApi?.('hmp-inventory') || null;
+        if (!inv) {
+            return { inv: null, hasRegistry: false, definition: null, isNative: false, nativeItemId: cleanItem, registryName: cleanItem };
+        }
+        if (typeof inv.items?.get !== 'function') {
+            return { inv, hasRegistry: false, definition: null, isNative: false, nativeItemId: cleanItem, registryName: cleanItem };
+        }
+        const lower = cleanItem.toLowerCase();
+        let definition = null;
         try {
-            const inv = getOptApi?.('hmp-inventory');
-            if (inv?.inventory?.give) {
-                void inv.inventory.give(player, cleanItem, count).catch(() => {});
-                return true;
-            }
-        } catch (_) {}
-
-        if (label) {
-            logger?.debug?.(`[procedural] Drop simbólico (${cleanItem} x${count}) para #${player.id}`);
+            definition = inv.items.get(cleanItem)
+                || (!lower.startsWith('native:') ? inv.items.get(`native:${lower}`) : null)
+                || null;
+        } catch (error) {
+            logger?.warn?.(`[procedural] Erro ao consultar hmp-inventory.items.get('${cleanItem}'): ${error instanceof Error ? error.message : String(error)}`);
+            return { inv, hasRegistry: false, definition: null, isNative: false, nativeItemId: cleanItem, registryName: cleanItem };
         }
-        return false;
+        if (!definition) {
+            return { inv, hasRegistry: true, definition: null, isNative: false, nativeItemId: null, registryName: null };
+        }
+        const isNative = definition.native === true || Boolean(definition.nativeId);
+        return {
+            inv,
+            hasRegistry: true,
+            definition,
+            isNative,
+            nativeItemId: definition.nativeId || null,
+            registryName: definition.name || cleanItem,
+        };
+    }
+
+    async function grantViaHmpInventoryFallback(inv, player, resolved, count) {
+        if (!inv) return { ok: false, reason: 'hmp_inventory_unavailable', error: 'API hmp-inventory indisponível.' };
+        const targetName = resolved.registryName;
+        if (typeof inv.inventory?.add === 'function') {
+            try {
+                const added = await inv.inventory.add(player, targetName, count);
+                if (typeof added === 'number' ? added > 0 : Boolean(added && added.ok !== false)) {
+                    return { ok: true, via: 'hmp-inventory:add', itemId: targetName, count };
+                }
+                return { ok: false, reason: 'fallback_returned_zero', error: `hmp-inventory.inventory.add retornou ${JSON.stringify(added)}` };
+            } catch (error) {
+                return { ok: false, reason: 'fallback_add_failed', error: error instanceof Error ? error.message : String(error) };
+            }
+        }
+        if (resolved.isNative && typeof inv.native?.give === 'function') {
+            try {
+                const given = await inv.native.give(player, targetName, count);
+                if (typeof given === 'number' ? given > 0 : Boolean(given && given.ok !== false)) {
+                    return { ok: true, via: 'hmp-inventory:native.give', itemId: targetName, count };
+                }
+                return { ok: false, reason: 'fallback_native_zero', error: `hmp-inventory.native.give retornou ${JSON.stringify(given)}` };
+            } catch (error) {
+                return { ok: false, reason: 'fallback_native_failed', error: error instanceof Error ? error.message : String(error) };
+            }
+        }
+        return { ok: false, reason: 'fallback_method_unavailable', error: 'hmp-inventory não expõe inventory.add nem native.give compatível.' };
+    }
+
+    async function grantInventoryItems(player, itemId, amount, label = '') {
+        if (!player || player.connected === false) {
+            return { ok: false, via: null, reason: 'player_offline', itemId: String(itemId || ''), count: 0 };
+        }
+        const cleanItem = String(itemId || '').trim();
+        const count = Math.trunc(Number(amount));
+        if (!cleanItem || !Number.isSafeInteger(count) || count <= 0) {
+            logger?.warn?.(`[procedural] Drop inválido ignorado (${cleanItem || '<vazio>'} x${amount}) para #${player.id}${label ? ` [${label}]` : ''}`);
+            return { ok: false, via: null, reason: 'invalid_drop', itemId: cleanItem, count: 0 };
+        }
+
+        const resolved = resolveInventoryItem(cleanItem);
+        // Falha alto para itemId desconhecido quando o catálogo hmp-inventory está disponível
+        if (resolved.hasRegistry && !resolved.definition) {
+            const msg = `itemId desconhecido/não registrado em hmp-inventory: '${cleanItem}' (x${count})`;
+            logger?.error?.(`[procedural] ${msg} — drop recusado para #${player.id}${label ? ` [${label}]` : ''}`);
+            return { ok: false, via: null, reason: 'unknown_item', itemId: cleanItem, count, error: msg };
+        }
+
+        // Itens customizados pertencem ao container MySQL (hmp-inventory), nunca ao inventário nativo HL
+        if (resolved.definition && !resolved.isNative) {
+            const fb = await grantViaHmpInventoryFallback(resolved.inv, player, resolved, count);
+            if (!fb.ok) {
+                logger?.error?.(`[procedural] Falha ao entregar item custom '${resolved.registryName}' x${count} para #${player.id}: ${fb.error}`);
+                return { ok: false, via: null, reason: fb.reason, itemId: resolved.registryName, count, error: fb.error };
+            }
+            return { ok: true, via: fb.via, reason: null, itemId: resolved.registryName, count };
+        }
+
+        const nativeItemId = resolved.nativeItemId || cleanItem;
+        let patchErr = null;
+        if (typeof player.inventory?.patch === 'function') {
+            const patchRes = await patchNativeInventoryGive(player, nativeItemId, count);
+            if (patchRes.ok) {
+                return { ok: true, via: 'native:patch', reason: null, itemId: nativeItemId, count };
+            }
+            patchErr = patchRes.error;
+            if (patchRes.timedOut) {
+                // Não cai para fallback em timeout para evitar duplicação (faucet sem confirmação)
+                logger?.error?.(`[procedural] Timeout em player.inventory.patch ('${nativeItemId}' x${count}) para #${player.id}: ${patchErr}`);
+                return { ok: false, via: null, reason: 'patch_timeout', itemId: nativeItemId, count, error: patchErr };
+            }
+            logger?.warn?.(`[procedural] Callback de player.inventory.patch retornou erro para '${nativeItemId}' x${count} (#${player.id}): ${patchErr}. Tentando fallback em hmp-inventory.`);
+        }
+
+        const fb = await grantViaHmpInventoryFallback(resolved.inv, player, resolved, count);
+        if (fb.ok) {
+            return { ok: true, via: fb.via, reason: null, itemId: fb.itemId, count };
+        }
+
+        const finalError = fb.error || patchErr || 'Nenhum método de entrega disponível.';
+        logger?.error?.(`[procedural] Falha definitiva ao entregar '${cleanItem}' x${count} para #${player.id}${label ? ` [${label}]` : ''}: ${finalError}`);
+        return { ok: false, via: null, reason: fb.reason || 'delivery_failed', itemId: cleanItem, count, error: finalError };
+    }
+
+    async function giveInventoryItems(player, itemId, amount, label = '') {
+        const res = await grantInventoryItems(player, itemId, amount, label);
+        return res.ok;
     }
 
     function spawnProceduralMob(zone, spawner, pos, nearPlayer) {
@@ -385,58 +522,105 @@ function createProceduralEngine({
         if (killer) {
             const drops = rollLootTable(entry.lootTable, rng);
             const viccsUi = getOptApi?.('viccs-ui');
-            for (const drop of drops) {
-                giveInventoryItems(killer, drop.itemId, drop.amount, entry.displayName);
-            }
-            if (drops.length > 0) {
-                const summary = drops.map((d) => `${d.amount}x ${d.itemId}`).join(', ');
-                viccsUi?.notify?.(killer, {
-                    title: entry.displayName || 'Criatura Derrotada',
-                    description: `Espólios obtidos: ${summary}`,
-                    tone: 'success',
-                    duration: 3200,
+            void (async () => {
+                const grantedDrops = [];
+                const failedDrops = [];
+                for (const drop of drops) {
+                    const res = await grantInventoryItems(killer, drop.itemId, drop.amount, entry.displayName);
+                    if (res.ok) {
+                        grantedDrops.push({ itemId: res.itemId || drop.itemId, amount: drop.amount, via: res.via });
+                    } else {
+                        failedDrops.push({ itemId: drop.itemId, amount: drop.amount, reason: res.reason, error: res.error });
+                    }
+                }
+                if (grantedDrops.length > 0) {
+                    const summary = grantedDrops.map((d) => `${d.amount}x ${d.itemId}`).join(', ');
+                    viccsUi?.notify?.(killer, {
+                        title: entry.displayName || 'Criatura Derrotada',
+                        description: `Espólios obtidos: ${summary}`,
+                        tone: 'success',
+                        duration: 3200,
+                    });
+                }
+                if (failedDrops.length > 0) {
+                    const failSummary = failedDrops.map((d) => `${d.amount}x ${d.itemId}`).join(', ');
+                    viccsUi?.notify?.(killer, {
+                        title: entry.displayName || 'Falha nos Espólios',
+                        description: `Não foi possível entregar: ${failSummary}. Contate a equipe.`,
+                        tone: 'error',
+                        duration: 4200,
+                    });
+                }
+                events?.emit?.('viccs:zones:proceduralMobKilled', {
+                    playerId: killer.id,
+                    zoneId: entry.zoneId,
+                    spawnerId: entry.spawnerId,
+                    archetypeId: entry.archetypeId,
+                    level: entry.level,
+                    drops: grantedDrops,
+                    ...(failedDrops.length > 0 ? { failedDrops } : {}),
                 });
-            }
-            events?.emit?.('viccs:zones:proceduralMobKilled', {
-                playerId: killer.id,
-                zoneId: entry.zoneId,
-                spawnerId: entry.spawnerId,
-                archetypeId: entry.archetypeId,
-                level: entry.level,
-                drops,
-            });
+            })();
         }
 
         return true;
     }
 
-    function completeNodeHarvest(node, player) {
+    async function completeNodeHarvest(node, player) {
         if (!node || !player || player.connected === false) return false;
+        if (node.harvestInFlight || !nodeRegistry.has(node.nodeId)) return false;
+
+        node.harvestInFlight = true;
         const variant = node.variant;
         const minY = Math.max(1, Math.trunc(Number(variant.minYield) || 1));
         const maxY = Math.max(minY, Math.trunc(Number(variant.maxYield) || minY));
         const amount = minY === maxY ? minY : minY + Math.floor(rng() * ((maxY - minY) + 1));
 
-        giveInventoryItems(player, variant.itemId, amount, node.label);
-
+        const res = await grantInventoryItems(player, variant.itemId, amount, node.label);
         const viccsUi = getOptApi?.('viccs-ui');
-        viccsUi?.audioCue?.(player, 'uiConfirm', 1.2);
-        viccsUi?.notify?.(player, {
-            title: node.label || 'Recurso Extraído',
-            description: `Você coletou ${amount}x ${variant.itemId}.`,
-            tone: 'success',
-            duration: 3200,
-        });
+
+        if (!res.ok) {
+            // Invariante: se não pagou, o recurso permanece intacto no mundo (sem perda silenciosa)
+            if (nodeRegistry.has(node.nodeId)) {
+                node.harvestInFlight = false;
+                node.hitsRemaining = 1;
+            }
+            if (player.connected !== false) {
+                const detail = res.reason === 'unknown_item'
+                    ? `Item '${variant.itemId}' não está registrado no inventário.`
+                    : `Falha ao entregar ${amount}x ${variant.itemId}.`;
+                viccsUi?.notify?.(player, {
+                    title: node.label || 'Falha na Coleta',
+                    description: `${detail} O recurso permaneceu no mundo.`,
+                    tone: 'error',
+                    duration: 3800,
+                });
+            }
+            return false;
+        }
+
+        if (player.connected !== false) {
+            viccsUi?.audioCue?.(player, 'uiConfirm', 1.2);
+            viccsUi?.notify?.(player, {
+                title: node.label || 'Recurso Extraído',
+                description: `Você coletou ${amount}x ${res.itemId || variant.itemId}.`,
+                tone: 'success',
+                duration: 3200,
+            });
+        }
 
         events?.emit?.('viccs:zones:resourceHarvested', {
             playerId: player.id,
             zoneId: node.zoneId,
             nodePoolId: node.nodePoolId,
-            itemId: variant.itemId,
+            itemId: res.itemId || variant.itemId,
             amount,
+            via: res.via,
         });
 
-        destroyNodeEntry(node, true);
+        if (nodeRegistry.has(node.nodeId)) {
+            destroyNodeEntry(node, true);
+        }
         return true;
     }
 
@@ -479,6 +663,7 @@ function createProceduralEngine({
             requiredSpells: pool.requiredSpells || [],
             hitsRequired: Math.max(1, Number(pool.hitsRequired) || 1),
             hitsRemaining: Math.max(1, Number(pool.hitsRequired) || 1),
+            harvestInFlight: false,
             respawnSec: pool.respawnSec || 120,
             variant,
             position: pos,
@@ -522,10 +707,10 @@ function createProceduralEngine({
                             allow: () => `Use ${spellHint} para quebrar este veio.`,
                         },
                     handler: ({ player }) => {
-                        if (!allowsManual) return;
+                        if (!allowsManual || node.harvestInFlight) return;
                         node.hitsRemaining -= 1;
                         if (node.hitsRemaining <= 0) {
-                            completeNodeHarvest(node, player);
+                            void completeNodeHarvest(node, player);
                         } else {
                             const viccsUi = getOptApi?.('viccs-ui');
                             viccsUi?.notify?.(player, {
@@ -573,6 +758,7 @@ function createProceduralEngine({
         let bestDist = Infinity;
 
         for (const node of nodeRegistry.values()) {
+            if (node.harvestInFlight) continue;
             if (node.virtualWorld !== vw) continue;
             if (node.harvestMethod !== 'spell' && node.harvestMethod !== 'spell_or_interact') continue;
             if (node.requiredSpells.length > 0 && !node.requiredSpells.includes(spellName)) continue;
@@ -598,7 +784,7 @@ function createProceduralEngine({
 
         bestNode.hitsRemaining -= 1;
         if (bestNode.hitsRemaining <= 0) {
-            completeNodeHarvest(bestNode, player);
+            void completeNodeHarvest(bestNode, player);
         } else {
             const viccsUi = getOptApi?.('viccs-ui');
             viccsUi?.audioCue?.(player, 'uiClick', 1.0);
@@ -858,6 +1044,8 @@ function createProceduralEngine({
         cleanup,
         pickWeightedVariant,
         rollLootTable,
+        grantInventoryItems,
+        giveInventoryItems,
     };
 }
 

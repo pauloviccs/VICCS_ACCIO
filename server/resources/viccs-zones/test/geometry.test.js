@@ -304,8 +304,9 @@ test('ProceduralEngine spawns grounded mobs and harvestable spell resource nodes
         position: { x: -41000, y: 20500, z: -85296 },
         emit: () => {},
         inventory: {
-            patch: (ops) => {
+            patch: (ops, _opts, cb) => {
                 for (const op of ops) givenItems.push(op);
+                if (typeof cb === 'function') cb(null, { revision: 1, rows: ops.length });
             },
         },
     };
@@ -360,10 +361,12 @@ test('ProceduralEngine spawns grounded mobs and harvestable spell resource nodes
     assert.ok(spawnedNpcs.length >= 1);
     assert.ok(interactNodes.size >= 1);
 
-    // Morte de mob concede loot + evento
+    // Morte de mob concede loot + evento após confirmação assíncrona do patch
     engine.onNpcDied(spawnedNpcs[0].id, player);
+    await new Promise((resolve) => setImmediate(resolve));
     assert.equal(emitted.some((e) => e.n === 'viccs:zones:proceduralMobKilled'), true);
     assert.ok(givenItems.length >= 1);
+    assert.ok(givenItems.every((op) => op.op === 'give' && Boolean(op.itemId) && !('name' in op)));
 
     // Extração mágica de veio (2 golpes com Diffindo) + validação ID <= 64 chars e model oficial UE .Name/_C
     const firstNode = Array.from(interactNodes.values())[0];
@@ -375,6 +378,7 @@ test('ProceduralEngine spawns grounded mobs and harvestable spell resource nodes
     player.position = { ...firstNode.position };
     assert.equal(engine.handleSpellCastOnNodes({ player, spell: 'Diffindo' }), true);
     assert.equal(engine.handleSpellCastOnNodes({ player, spell: 'Diffindo' }), true);
+    await new Promise((resolve) => setImmediate(resolve));
     assert.equal(emitted.some((e) => e.n === 'viccs:zones:resourceHarvested'), true);
 
     assert.equal(isTimeWindowActive('night', 23), true);

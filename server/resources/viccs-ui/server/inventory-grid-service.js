@@ -17,6 +17,275 @@ const BROOM_ACTIVE_HOLDER = 'ActiveBroom';
 const BROOM_MOVE_TIMEOUT_MS = 8000;
 const BROOM_REVISION_TIMEOUT_MS = 5000;
 
+const WIGGENWELD_ITEM_ID = 'WoundCleaning';
+const WIGGENWELD_HOLDER = 'HealthPotionStorage';
+const WIGGENWELD_NAME = 'native:wiggenweld_potion';
+const WIGGENWELD_DEFAULT_HEAL_PERCENT = 0.5;
+const WIGGENWELD_ACTION_TIMEOUT_MS = 8000;
+const WIGGENWELD_REVISION_TIMEOUT_MS = 5000;
+
+function isWiggenweldItem(item) {
+    if (!item || typeof item !== 'object') return false;
+    if (item.source !== 'native') return false;
+    const itemId = String(item.itemId || '').trim().toLowerCase();
+    const name = String(item.name || '').trim().toLowerCase();
+    const holder = String(item.holder || '').trim().toLowerCase();
+    return itemId === 'woundcleaning'
+        || name === WIGGENWELD_NAME
+        || name === 'native:woundcleaning'
+        || (holder === 'healthpotionstorage' && (!itemId || itemId === 'woundcleaning'));
+}
+
+function readPlayerHealthForPotion(player, { pvpApi = null, pvpGlobal = undefined } = {}) {
+    if (!player || typeof player !== 'object') {
+        return { ok: false, code: 'HEALTH_UNAVAILABLE', message: 'Não foi possível ler sua vida atual no servidor agora.' };
+    }
+    let isDead = false;
+    try {
+        isDead = typeof player.isDead === 'function' ? Boolean(player.isDead()) : player.isDead === true;
+    } catch (_) {
+        isDead = false;
+    }
+    if (isDead) {
+        return { ok: false, code: 'PLAYER_DEAD', message: 'Você não pode usar Poção Wiggenweld enquanto estiver incapacitado.' };
+    }
+    if (typeof player.setHealth !== 'function') {
+        return { ok: false, code: 'HEAL_UNAVAILABLE', message: 'Cura de vida indisponível neste servidor no momento.' };
+    }
+
+    let vitals = null;
+    let source = '';
+    const pid = player.id;
+    if (pid !== undefined && pid !== null) {
+        try {
+            if (typeof pvpApi?.vitals === 'function') {
+                const v = pvpApi.vitals(pid);
+                if (v && typeof v === 'object') {
+                    vitals = v;
+                    source = 'hmp-pvp.vitals';
+                }
+            }
+        } catch (_) { }
+        if (!vitals) {
+            try {
+                const hostPvp = pvpGlobal !== undefined ? pvpGlobal : (typeof Pvp !== 'undefined' ? Pvp : null);
+                if (typeof hostPvp?.getVitals === 'function') {
+                    const v = hostPvp.getVitals(pid);
+                    if (v && typeof v === 'object') {
+                        vitals = v;
+                        source = 'Pvp.getVitals';
+                    }
+                }
+            } catch (_) { }
+        }
+    }
+
+    const toFinite = (val) => (typeof val === 'number' && Number.isFinite(val) ? val : NaN);
+
+    let hp = vitals ? toFinite(vitals.hp) : NaN;
+    let maxHp = vitals ? (toFinite(vitals.max) > 0 ? toFinite(vitals.max) : toFinite(vitals.maxHealth)) : NaN;
+
+    if (!Number.isFinite(hp)) {
+        try {
+            const legacyHp = typeof player.health === 'number'
+                ? player.health
+                : (typeof player.getHealth === 'function' ? Number(player.getHealth()) : NaN);
+            if (Number.isFinite(legacyHp)) {
+                hp = legacyHp;
+                if (!source) source = 'legacy';
+            }
+        } catch (_) { }
+    }
+    if (!Number.isFinite(maxHp) || maxHp <= 0) {
+        try {
+            const legacyMax = typeof player.maxHealth === 'number'
+                ? player.maxHealth
+                : (typeof player.getMaxHealth === 'function' ? Number(player.getMaxHealth()) : NaN);
+            if (Number.isFinite(legacyMax) && legacyMax > 0) {
+                maxHp = legacyMax;
+            }
+        } catch (_) { }
+    }
+
+    if (!Number.isFinite(hp) || !Number.isFinite(maxHp) || maxHp <= 0) {
+        return {
+            ok: false,
+            code: 'HEALTH_UNAVAILABLE',
+            message: 'Não foi possível ler sua vida atual no servidor agora. Tente novamente em instantes.',
+        };
+    }
+    return {
+        ok: true,
+        hp: Math.max(0, hp),
+        max: maxHp,
+        source: source || 'unknown',
+    };
+}
+
+function mapWiggenweldError(err) {
+    const code = err && typeof err === 'object' && typeof err.code === 'string' && err.code.trim()
+        ? err.code.trim()
+        : 'POTION_USE_FAILED';
+    const rawMsg = err instanceof Error ? err.message : String(err?.message || err || '');
+    const map = {
+        PLAYER_DISCONNECTED: 'Jogador desconectado durante o uso da poção.',
+        STALE_REVISION: 'Seu inventário mudou durante o uso da poção; tente novamente sem consumo.',
+        REVISION_MISMATCH: 'Seu inventário mudou durante o uso da poção; tente novamente sem consumo.',
+        REVISION_NOT_PUBLISHED: 'Não foi possível confirmar a revisão do inventário; nada foi alterado.',
+        NATIVE_APPLY_FAILED: 'O jogo recusou consumir a Poção Wiggenweld; sua vida e o item não foram alterados.',
+        NATIVE_APPLY_TIMEOUT: 'Tempo esgotado aguardando confirmação do jogo; tente novamente.',
+        AMBIGUOUS_ITEM: 'Mais de uma pilha de Poção Wiggenweld encontrada; nada foi consumido.',
+        ITEM_NOT_FOUND: 'Você não possui Poção Wiggenweld disponível no inventário.',
+        INSUFFICIENT_ITEM: 'Quantidade insuficiente de Poção Wiggenweld no inventário.',
+        POTION_USE_TIMEOUT: 'Tempo esgotado ao consumir a Poção Wiggenweld; tente novamente.',
+        POTION_CONSUME_UNAVAILABLE: 'Este servidor não permite consumir poções pelo inventário agora.',
+        USE_DECLINED: 'O jogo recusou usar a poção agora (verifique se está com vida cheia ou em menu).',
+        USE_UNAVAILABLE: 'Uso de poção indisponível no jogo neste momento.',
+        USE_MISSING_ITEM: 'Você não possui esta poção no inventário do jogo.',
+        USE_TIMEOUT: 'Tempo esgotado aguardando o jogo consumir a poção.',
+        USE_IN_PROGRESS: 'Já existe outro uso de item em andamento; aguarde.',
+        NATIVE_USE_COUNT_MISMATCH: 'A contagem do inventário não confirmou o consumo de 1 unidade.',
+        HMP_INVENTORY_NOT_USABLE: 'Este item não pode ser usado pelo inventário.',
+    };
+    return {
+        code,
+        message: map[code] || (rawMsg ? `Falha ao usar Poção Wiggenweld: ${rawMsg}` : 'Não foi possível usar a Poção Wiggenweld agora.'),
+    };
+}
+
+function invokePlayerInventoryRemove(player, itemId, options = {}, timeoutMs = WIGGENWELD_ACTION_TIMEOUT_MS) {
+    return new Promise((resolve, reject) => {
+        const inv = player?.inventory;
+        const hasPatch = Boolean(inv && typeof inv.patch === 'function');
+        const hasRemove = Boolean(inv && typeof inv.remove === 'function');
+        if (!hasPatch && !hasRemove) {
+            const err = new Error('player.inventory.patch/remove indisponível.');
+            err.code = 'POTION_CONSUME_UNAVAILABLE';
+            reject(err);
+            return;
+        }
+        let settled = false;
+        const timer = setTimeout(() => {
+            if (settled) return;
+            settled = true;
+            const err = new Error('Timeout ao consumir item do inventário.');
+            err.code = 'POTION_USE_TIMEOUT';
+            reject(err);
+        }, timeoutMs);
+
+        const done = (error, result) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            if (error) reject(error);
+            else resolve(result || {});
+        };
+
+        try {
+            const removeOp = { op: 'remove', itemId, count: 1 };
+            const itemOpts = {};
+            if (options.variation) {
+                removeOp.variation = String(options.variation).trim();
+                itemOpts.variation = removeOp.variation;
+            }
+            const patchOpts = {};
+            const expectedRev = Number(options.expectedRevision);
+            if (Number.isSafeInteger(expectedRev) && expectedRev > 0) {
+                patchOpts.expectedRevision = expectedRev;
+            }
+
+            const ret = hasPatch
+                ? inv.patch([removeOp], patchOpts, (error, result) => done(error, result))
+                : inv.remove(itemId, 1, itemOpts, (error, result) => done(error, result));
+
+            if (ret && typeof ret === 'object' && typeof ret.then === 'function') {
+                Promise.resolve(ret).then(
+                    (res) => done(null, res),
+                    (err) => done(err, null),
+                );
+            }
+        } catch (syncErr) {
+            done(syncErr, null);
+        }
+    });
+}
+
+function invokePlayerInventoryGiveBack(player, itemId, options = {}, timeoutMs = WIGGENWELD_ACTION_TIMEOUT_MS) {
+    return new Promise((resolve, reject) => {
+        const inv = player?.inventory;
+        const hasPatch = Boolean(inv && typeof inv.patch === 'function');
+        const hasGive = Boolean(inv && typeof inv.give === 'function');
+        if (!hasPatch && !hasGive) {
+            reject(new Error('Rollback de item indisponível.'));
+            return;
+        }
+        let settled = false;
+        const timer = setTimeout(() => {
+            if (settled) return;
+            settled = true;
+            const err = new Error('Timeout no rollback da poção.');
+            err.code = 'POTION_ROLLBACK_TIMEOUT';
+            reject(err);
+        }, timeoutMs);
+
+        const done = (error, result) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            if (error) reject(error);
+            else resolve(result || {});
+        };
+
+        try {
+            const giveOp = { op: 'give', itemId, count: 1 };
+            const itemOpts = {};
+            if (options.variation) {
+                giveOp.variation = String(options.variation).trim();
+                itemOpts.variation = giveOp.variation;
+            }
+            const ret = hasPatch
+                ? inv.patch([giveOp], {}, (error, result) => done(error, result))
+                : inv.give(itemId, 1, itemOpts, (error, result) => done(error, result));
+            if (ret && typeof ret === 'object' && typeof ret.then === 'function') {
+                Promise.resolve(ret).then(
+                    (res) => done(null, res),
+                    (err) => done(err, null),
+                );
+            }
+        } catch (syncErr) {
+            done(syncErr, null);
+        }
+    });
+}
+
+async function waitForInventoryRevisionStrict(player, revision, timeoutMs = WIGGENWELD_REVISION_TIMEOUT_MS) {
+    const rev = Number(revision);
+    if (!Number.isSafeInteger(rev) || rev <= 0) return null;
+    if (typeof player?.inventory?.waitForRevision !== 'function') return null;
+    let timer = null;
+    try {
+        const state = await Promise.race([
+            Promise.resolve(player.inventory.waitForRevision(rev)),
+            new Promise((_, reject) => {
+                timer = setTimeout(() => {
+                    const err = new Error('Tempo esgotado aguardando confirmação da revisão.');
+                    err.code = 'NATIVE_APPLY_TIMEOUT';
+                    reject(err);
+                }, timeoutMs);
+            }),
+        ]);
+        if (Array.isArray(state?.applyErrors) && state.applyErrors.length > 0) {
+            const err = new Error('O jogo reportou erros ao aplicar a revisão do inventário.');
+            err.code = 'NATIVE_APPLY_FAILED';
+            err.applyErrors = state.applyErrors;
+            throw err;
+        }
+        return state;
+    } finally {
+        if (timer) clearTimeout(timer);
+    }
+}
+
 function isActiveBroomHolder(holder) {
     return String(holder || '').trim().toLowerCase() === 'activebroom';
 }
@@ -217,15 +486,30 @@ async function waitForInventoryRevisionSafe(player, revision, timeoutMs = BROOM_
 function deepMergeConfig(base, override) {
     if (!override || typeof override !== 'object') return { ...base };
     const collectibleRules = buildCollectibleGridRules();
+    const mergedItems = { ...collectibleRules, ...(base.items || {}), ...(override.items || {}) };
+    const wiggenRule = mergedItems.wiggenweld_potion || {
+        w: 1,
+        h: 1,
+        weightKg: 0.25,
+        rotatable: false,
+        category: 'Poções',
+        rarity: 'uncommon',
+        useSfx: 'UI_Location_Discover_Safe',
+        useVfx: '/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies',
+    };
+    const nativeWiggenRule = { ...wiggenRule, label: wiggenRule.label || 'Poção Wiggenweld', category: wiggenRule.category || 'Poções' };
+    if (!mergedItems[WIGGENWELD_NAME]) mergedItems[WIGGENWELD_NAME] = nativeWiggenRule;
+    if (!mergedItems.woundcleaning) mergedItems.woundcleaning = nativeWiggenRule;
     return {
         ...base,
         ...override,
         grid: { ...(base.grid || {}), ...(override.grid || {}) },
         weight: { ...(base.weight || {}), ...(override.weight || {}) },
         expanderItem: { ...(base.expanderItem || {}), ...(override.expanderItem || {}) },
+        wiggenweld: { healPercent: WIGGENWELD_DEFAULT_HEAL_PERCENT, minHeal: 1, ...(base.wiggenweld || {}), ...(override.wiggenweld || {}) },
         consumeDefaults: { ...(base.consumeDefaults || {}), ...(override.consumeDefaults || {}) },
         categoryAliases: { ...(base.categoryAliases || {}), ...(override.categoryAliases || {}) },
-        items: { ...collectibleRules, ...(base.items || {}), ...(override.items || {}) },
+        items: mergedItems,
         categories: Array.isArray(override.categories) && override.categories.length
             ? [...override.categories]
             : [...(base.categories || GridEngine.DEFAULT_CATEGORIES)],
@@ -239,12 +523,14 @@ function createInventoryGridService({
     getDatabase,
     getInventoryApi,
     getCoreApi,
+    getPvpApi = null,
     notify,
     audioCue,
     logger,
 } = {}) {
     let config = deepMergeConfig({}, defaultConfig);
     const broomMoveInFlight = new Set();
+    const wiggenweldUseInFlight = new Set();
     let broomActionSeq = 0;
 
     function nextBroomActionResult(payload) {
@@ -452,6 +738,220 @@ function createInventoryGridService({
             broomMoveInFlight.delete(pid);
         }
     }
+
+    function readAuthoritativeWiggenweldRows(player, fallbackItems = []) {
+        if (typeof player?.inventory?.list === 'function') {
+            try {
+                const raw = player.inventory.list();
+                if (Array.isArray(raw)) {
+                    return raw.filter((row) => row && typeof row === 'object'
+                        && String(row.itemId || '').trim().toLowerCase() === 'woundcleaning'
+                        && Math.trunc(Number(row.count) || 0) > 0);
+                }
+            } catch (_) { }
+        }
+        return (Array.isArray(fallbackItems) ? fallbackItems : [])
+            .filter((row) => row && typeof row === 'object'
+                && isWiggenweldItem(row)
+                && Math.trunc(Number(row.amount ?? row.count) || 0) > 0);
+    }
+
+    async function handleWiggenweldUse(player, payload, currentState, { activeChar }) {
+        const pid = player.id;
+        const key = String(payload?.key || `n:${WIGGENWELD_ITEM_ID}:`).trim();
+        const rawVariation = payload?.variation !== undefined && payload?.variation !== null
+            ? String(payload.variation).trim()
+            : '';
+
+        const fail = async (code, message, extra = {}) => {
+            audioCue?.(player, 'denied', 1.1);
+            const lastAction = nextBroomActionResult({
+                ok: false,
+                action: 'potion:use',
+                key,
+                itemId: WIGGENWELD_ITEM_ID,
+                code,
+                message,
+                ...extra,
+            });
+            const nextState = await emitGridState(player, { lastAction });
+            return { ok: false, code, error: message, state: nextState };
+        };
+
+        if (wiggenweldUseInFlight.has(pid)) {
+            const message = 'Já existe um uso de Poção Wiggenweld em andamento. Aguarde a confirmação.';
+            const lastAction = nextBroomActionResult({
+                ok: false,
+                action: 'potion:use',
+                key,
+                itemId: WIGGENWELD_ITEM_ID,
+                code: 'POTION_USE_IN_FLIGHT',
+                message,
+            });
+            return { ok: false, code: 'POTION_USE_IN_FLIGHT', error: message, state: currentState, lastAction };
+        }
+
+        const healthSnap = readPlayerHealthForPotion(player, { pvpApi: getPvpApi?.() || null });
+        if (!healthSnap.ok) {
+            return fail(healthSnap.code, healthSnap.message);
+        }
+
+        if (healthSnap.hp >= healthSnap.max - 0.01) {
+            return fail('HEALTH_FULL', 'Sua vida já está cheia; nenhuma Poção Wiggenweld foi consumida.');
+        }
+
+        const rows = readAuthoritativeWiggenweldRows(player, currentState.items);
+        let matches = rows.filter((row) => !rawVariation || String(row.variation || '').trim().toLowerCase() === rawVariation.toLowerCase());
+        if (matches.length > 1) {
+            const storageMatches = matches.filter((row) => String(row.holder || '').trim().toLowerCase() === 'healthpotionstorage');
+            if (storageMatches.length === 1) matches = storageMatches;
+        }
+        if (matches.length === 0) {
+            return fail('ITEM_NOT_FOUND', 'Você não possui Poção Wiggenweld disponível no inventário.');
+        }
+        if (matches.length > 1) {
+            return fail('AMBIGUOUS_ITEM', 'Mais de uma pilha de Poção Wiggenweld encontrada; nada foi consumido.');
+        }
+
+        const targetRow = matches[0];
+        const canonicalItemId = String(targetRow.itemId || WIGGENWELD_ITEM_ID).trim() || WIGGENWELD_ITEM_ID;
+        const variation = rawVariation || String(targetRow.variation || '').trim();
+        const countBefore = Math.trunc(Number(targetRow.count ?? targetRow.amount) || 0);
+        if (countBefore < 1) {
+            return fail('ITEM_NOT_FOUND', 'Você não possui Poção Wiggenweld disponível no inventário.');
+        }
+
+        const healPct = Math.max(0.05, Math.min(1, Number(config.wiggenweld?.healPercent ?? WIGGENWELD_DEFAULT_HEAL_PERCENT) || WIGGENWELD_DEFAULT_HEAL_PERCENT));
+        const minHeal = Math.max(1, Math.round(Number(config.wiggenweld?.minHeal ?? 1) || 1));
+        const desiredHeal = Math.max(minHeal, Math.round(healthSnap.max * healPct));
+        const nextHp = Math.min(healthSnap.max, Math.round((healthSnap.hp + desiredHeal) * 100) / 100);
+        const healed = Math.round((nextHp - healthSnap.hp) * 100) / 100;
+        if (healed <= 0) {
+            return fail('HEALTH_FULL', 'Sua vida já está cheia; nenhuma Poção Wiggenweld foi consumida.');
+        }
+
+        const expectedRevision = Number(player?.inventory?.revision);
+        wiggenweldUseInFlight.add(pid);
+        try {
+            const removeRes = await invokePlayerInventoryRemove(player, canonicalItemId, {
+                variation,
+                expectedRevision: Number.isSafeInteger(expectedRevision) && expectedRevision > 0 ? expectedRevision : undefined,
+            });
+            await waitForInventoryRevisionStrict(player, removeRes?.revision);
+
+            try {
+                player.setHealth(nextHp);
+            } catch (healErr) {
+                logger?.error?.(`[viccs-ui] setHealth falhou após consumir ${canonicalItemId} para player=#${pid}: ${healErr?.message || healErr}`);
+                let rolledBack = false;
+                try {
+                    const rbRes = await invokePlayerInventoryGiveBack(player, canonicalItemId, { variation });
+                    await waitForInventoryRevisionStrict(player, rbRes?.revision);
+                    rolledBack = true;
+                } catch (rbErr) {
+                    logger?.error?.(`[viccs-ui] Rollback de ${canonicalItemId} falhou para player=#${pid}: ${rbErr?.message || rbErr}`);
+                }
+                return fail(
+                    'HEAL_APPLY_FAILED',
+                    rolledBack
+                        ? 'Não foi possível aplicar a cura; a Poção Wiggenweld foi devolvida ao inventário.'
+                        : 'Não foi possível aplicar a cura após consumir a poção; avise a equipe.',
+                );
+            }
+
+            const invApi = getInventoryApi?.();
+            if (invApi?.native?.save && activeChar?.id) {
+                await Promise.resolve(invApi.native.save(player, activeChar)).catch((saveErr) => {
+                    logger?.warn?.(`[viccs-ui] Falha ao persistir inventário após Wiggenweld player=#${pid}: ${saveErr?.message || saveErr}`);
+                });
+            }
+
+            const remainingRows = readAuthoritativeWiggenweldRows(player, []);
+            const remainingAmount = typeof player?.inventory?.list === 'function'
+                ? remainingRows.reduce((sum, r) => sum + Math.max(0, Math.trunc(Number(r.count) || 0)), 0)
+                : Math.max(0, countBefore - 1);
+
+            const spec = GridEngine.resolveItemSpec(
+                { source: 'native', name: WIGGENWELD_NAME, itemId: canonicalItemId, label: 'Poção Wiggenweld', category: 'Poções' },
+                config,
+            );
+            const floatingText = `+${Math.round(healed)} Vida`;
+
+            try {
+                player.emit('viccs:inventory:consumed', JSON.stringify({
+                    key,
+                    itemName: WIGGENWELD_NAME,
+                    itemId: canonicalItemId,
+                    label: spec.label || 'Poção Wiggenweld',
+                    deltaAmount: 1,
+                    consumed: true,
+                    remainingAmount,
+                    floatingText,
+                    rarity: spec.rarity,
+                    vfx: spec.useVfx,
+                    sfx: spec.useSfx,
+                    isExpander: false,
+                    isPotion: true,
+                    healed,
+                    healthBefore: healthSnap.hp,
+                    healthAfter: nextHp,
+                    maxHealth: healthSnap.max,
+                    timestamp: Date.now(),
+                }));
+            } catch (_) { }
+
+            try {
+                player.emit('viccs:inventory:consumeFx', JSON.stringify({
+                    itemName: WIGGENWELD_NAME,
+                    label: spec.label || 'Poção Wiggenweld',
+                    sfx: spec.useSfx,
+                    vfx: spec.useVfx,
+                    isExpander: false,
+                }));
+            } catch (_) { }
+
+            audioCue?.(player, 'uiConfirm', 1.1);
+            notify?.(player, {
+                title: 'Poção Wiggenweld',
+                description: `+${Math.round(healed)} de vida restaurada (${Math.round(nextHp)}/${Math.round(healthSnap.max)}).`,
+                tone: 'success',
+                duration: 3200,
+            });
+
+            const lastAction = nextBroomActionResult({
+                ok: true,
+                action: 'potion:use',
+                key,
+                itemId: canonicalItemId,
+                revision: removeRes?.revision ?? null,
+                remainingAmount,
+                healed,
+                healthBefore: healthSnap.hp,
+                healthAfter: nextHp,
+                maxHealth: healthSnap.max,
+                code: 'WIGGENWELD_USED',
+                message: `Poção Wiggenweld usada: +${Math.round(healed)} de vida (${Math.round(healthSnap.hp)} → ${Math.round(nextHp)}/${Math.round(healthSnap.max)}).`,
+            });
+            const nextState = await emitGridState(player, { lastAction });
+            return {
+                ok: true,
+                code: 'WIGGENWELD_USED',
+                healed,
+                healthBefore: healthSnap.hp,
+                healthAfter: nextHp,
+                maxHealth: healthSnap.max,
+                remainingAmount,
+                state: nextState,
+                result: removeRes,
+            };
+        } catch (err) {
+            const mapped = mapWiggenweldError(err);
+            logger?.warn?.(`[viccs-ui] wiggenweld recusado player=#${pid} item=${canonicalItemId} (${mapped.code}: ${mapped.message})`);
+            return fail(mapped.code, mapped.message);
+        } finally {
+            wiggenweldUseInFlight.delete(pid);
+        }
+    }
     try {
         if (typeof loadConfigOverride === 'function') {
             const custom = loadConfigOverride();
@@ -517,7 +1017,8 @@ function createInventoryGridService({
             : { characterId: charId, bonusRows: 0, bonusWeightKg: 0, placements: {}, safePins: [] };
 
         const bounds = getGridBounds(stored?.bonusRows || 0);
-        const items = Array.isArray(invData?.items) ? invData.items : [];
+        const rawItems = Array.isArray(invData?.items) ? invData.items : [];
+        const items = rawItems.map((it) => (isWiggenweldItem(it) && it.usable !== true ? { ...it, usable: true } : it));
         const reconciled = GridEngine.reconcilePlacements(items, stored?.placements || {}, bounds.cols, bounds.rows, config);
 
         // Persiste caso itens novos tenham recebido posição automática
@@ -691,6 +1192,10 @@ function createInventoryGridService({
             return handleBroomHolderAction(player, payload, currentState, { activeChar, action });
         }
 
+        if (action === 'potion:use' || action === 'wiggenweld:use') {
+            return handleWiggenweldUse(player, payload, currentState, { activeChar });
+        }
+
         return { ok: false, error: 'Ação de inventário desconhecida.' };
     }
 
@@ -838,13 +1343,16 @@ function createInventoryGridService({
             floatingText = 'Consumido';
         }
 
+        const wasConsumed = context?.consume === true
+            || (context?.source === 'native' && context?.cancelled !== true && context?.item?.consumable !== false);
+
         try {
             player.emit('viccs:inventory:consumed', JSON.stringify({
                 key,
                 itemName: String(item.name || ''),
                 label: spec.label,
-                deltaAmount: context?.consume ? 1 : 0,
-                consumed: Boolean(context?.consume),
+                deltaAmount: wasConsumed ? 1 : 0,
+                consumed: wasConsumed,
                 remainingAmount,
                 floatingText,
                 rarity: spec.rarity,
@@ -888,7 +1396,13 @@ module.exports = {
     isStorageBroomHolder,
     isBroomRowEquipped,
     buildBroomSummary,
+    isWiggenweldItem,
+    readPlayerHealthForPotion,
+    mapWiggenweldError,
     BROOM_STORAGE_HOLDER,
     BROOM_ACTIVE_HOLDER,
+    WIGGENWELD_ITEM_ID,
+    WIGGENWELD_HOLDER,
+    WIGGENWELD_NAME,
 };
 

@@ -427,6 +427,7 @@ const inventoryGridService = createInventoryGridService({
     getDatabase: () => getHudDatabase(),
     getInventoryApi: () => getOptApi('hmp-inventory'),
     getCoreApi: () => getOptApi('hmp-core'),
+    getPvpApi: () => getOptApi('hmp-pvp'),
     notify,
     audioCue,
     logger,
@@ -1771,7 +1772,7 @@ Events.on('hmp:inventory:used', (context) => {
 Events.onClient('viccs:inventory:grid:action', (player, raw) => {
     if (!player || player.connected === false || !inventoryRateLimiter.allow(player.id)) return;
     void inventoryGridService.handleGridAction(player, raw).catch((err) => {
-        logger.debug(`Grid action ignorada: ${err instanceof Error ? err.message : String(err)}`);
+        logger.warn(`Grid action falhou para player #${player.id}: ${err instanceof Error ? err.message : String(err)}`);
     });
 });
 Events.on('hmp:duels:invited', (payload) => refreshBookForPlayerOrId(payload?.target || payload?.player));

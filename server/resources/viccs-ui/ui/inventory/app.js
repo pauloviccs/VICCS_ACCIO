@@ -262,6 +262,37 @@
         return BROOM_ID_PATTERN.test(itemId) || BROOM_ID_PATTERN.test(name) || name === 'moontrimmer';
     }
 
+    function isWiggenweldItemClient(item) {
+        if (!item || typeof item !== 'object') return false;
+        if (item.source !== 'native') return false;
+        const itemId = String(item.itemId || '').trim().toLowerCase();
+        const name = String(item.name || '').trim().toLowerCase();
+        const holder = String(item.holder || '').trim().toLowerCase();
+        return itemId === 'woundcleaning'
+            || name === 'native:wiggenweld_potion'
+            || name === 'native:woundcleaning'
+            || (holder === 'healthpotionstorage' && (!itemId || itemId === 'woundcleaning'));
+    }
+
+    function translateInventoryActionError(rawMessage) {
+        const msg = String(rawMessage || '').trim();
+        if (!msg) return 'Não foi possível concluir esta ação.';
+        const upper = msg.toUpperCase();
+        if (upper.includes('USE_DECLINED')) return 'O jogo recusou usar a poção agora (verifique se está com vida cheia ou em menu).';
+        if (upper.includes('USE_UNAVAILABLE')) return 'Uso de item indisponível no jogo neste momento.';
+        if (upper.includes('USE_MISSING_ITEM')) return 'Você não possui este item no inventário do jogo.';
+        if (upper.includes('USE_TIMEOUT')) return 'Tempo esgotado aguardando o jogo consumir o item.';
+        if (upper.includes('USE_IN_PROGRESS')) return 'Já existe outro uso de item em andamento; aguarde.';
+        if (upper.includes('USE_INVALID_RESULT')) return 'O jogo retornou uma resposta inválida ao usar o item.';
+        if (upper.includes('NATIVE_USE_COUNT_MISMATCH')) return 'A contagem do inventário não confirmou o consumo de 1 unidade.';
+        if (upper.includes('NATIVE_APPLY_FAILED')) return 'O jogo recusou aplicar a alteração no inventário.';
+        if (upper.includes('NATIVE_APPLY_TIMEOUT')) return 'Tempo esgotado aguardando confirmação do inventário.';
+        if (upper.includes('HMP_INVENTORY_NOT_USABLE') || upper.includes('CANNOT BE USED')) return 'Este item não pode ser usado pelo inventário.';
+        if (upper.includes('HMP_INVENTORY_SLOT_EMPTY')) return 'Este espaço do inventário está vazio.';
+        if (upper.includes('PLAYER_DISCONNECTED')) return 'Jogador desconectado durante a ação.';
+        return msg;
+    }
+
     function isBroomEquippedClient(item) {
         if (!item || typeof item !== 'object') return false;
         const holder = String(item.holder || '').trim().toLowerCase();
@@ -400,6 +431,8 @@
         consumingKeys: new Set(),
         pendingUseKey: '',
         pendingUseTimer: null,
+        pendingPotionKey: '',
+        pendingPotionTimer: null,
         pendingBroomKey: '',
         pendingBroomTimer: null,
         lastActionSeq: 0,
@@ -552,7 +585,7 @@
             renderInventoryView();
         });
         cell.addEventListener('dblclick', () => {
-            if (item.usable) triggerUseItem(item);
+            if (isWiggenweldItemClient(item) || item.usable) triggerUseItem(item);
         });
         return cell;
     }
@@ -586,8 +619,45 @@
         }
     }
 
+    function clearPendingPotionState() {
+        if (state.pendingPotionTimer) {
+            clearTimeout(state.pendingPotionTimer);
+            state.pendingPotionTimer = null;
+        }
+        state.pendingPotionKey = '';
+    }
+
+    function triggerWiggenweldUse(item) {
+        if (!item) return;
+        const k = itemKey(item);
+        if (state.pendingPotionKey) {
+            showStatus('Aguarde a confirmação do uso da poção anterior...');
+            return;
+        }
+        state.pendingPotionKey = k;
+        state.pendingPotionTimer = setTimeout(() => {
+            clearPendingPotionState();
+            showStatus('Sem resposta do servidor ao usar Poção Wiggenweld. Tente novamente.');
+            if (state.mode === 'inventory') renderInspectPane();
+        }, 8500);
+
+        send('invgrid:action', {
+            action: 'potion:use',
+            key: k,
+            itemId: item.itemId || 'WoundCleaning',
+            variation: item.variation || '',
+        });
+        showStatus('Usando Poção Wiggenweld...');
+        if (state.mode === 'inventory') renderInspectPane();
+    }
+
     function triggerUseItem(item) {
-        if (!item || !item.usable) return;
+        if (!item) return;
+        if (isWiggenweldItemClient(item)) {
+            triggerWiggenweldUse(item);
+            return;
+        }
+        if (!item.usable) return;
         const k = itemKey(item);
         const spec = resolveClientSpec(item);
         const isExpander = String(item.name || '').toLowerCase() === 'magic_bag_expander';
@@ -971,7 +1041,7 @@
             tile.addEventListener('dblclick', () => {
                 if (isBroom) {
                     triggerBroomAction(item, !broomEquipped);
-                } else if (item.usable) {
+                } else if (isWiggenweldItemClient(item) || item.usable) {
                     triggerUseItem(item);
                 }
             });
@@ -1093,6 +1163,12 @@
                         insBroomNoteEl.classList.remove('hidden');
                     }
                 }
+            } else if (isWiggenweldItemClient(selected)) {
+                const isBusy = Boolean(state.pendingPotionKey);
+                insBtnUse.classList.remove('hidden');
+                insBtnUse.disabled = isBusy;
+                insBtnUse.textContent = isBusy ? 'Usando poção...' : 'Usar Poção';
+                insBtnUse.onclick = () => triggerWiggenweldUse(selected);
             } else {
                 insBtnUse.textContent = 'Usar / Consumir';
                 insBtnUse.classList.toggle('hidden', !selected.usable);
@@ -1524,7 +1600,11 @@
             const seq = Number(next.lastAction.seq) || 0;
             if (seq > state.lastActionSeq) {
                 state.lastActionSeq = seq;
-                clearPendingBroomState();
+                if (next.lastAction.action === 'potion:use') {
+                    clearPendingPotionState();
+                } else {
+                    clearPendingBroomState();
+                }
                 if (next.lastAction.message) showStatus(next.lastAction.message);
                 if (next.lastAction.ok && (next.lastAction.action === 'broom:equip' || next.lastAction.action === 'broom:unequip')) {
                     playUiMicroChime(true);
@@ -1566,7 +1646,8 @@
     window.addEventListener('viccs:theme', (ev) => applyTheme(ev.detail?.house));
     window.addEventListener('actionError', (ev) => {
         clearPendingConsumeState();
-        showStatus(ev.detail?.message || 'Não foi possível concluir esta ação.');
+        clearPendingPotionState();
+        showStatus(translateInventoryActionError(ev.detail?.message));
         if (state.mode === 'inventory') renderInventoryView();
     });
     window.addEventListener('viccs:equipment:snapshot', (ev) => {

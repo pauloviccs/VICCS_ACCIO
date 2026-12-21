@@ -22,7 +22,11 @@ const {
 } = require('../server/main');
 
 const {
+    CALIBRATION_TARGET_HITS,
     computeListenableIds,
+    calibrationLabelForHits,
+    createCalibrationTracker,
+    createVoicePanelController,
     createVoiceClient,
 } = require('../client/main');
 
@@ -373,4 +377,235 @@ test('cleanup em resourceStop encerra escuta nativa e limpa estado de cliente e 
     const afterStop = await server.handleIncantation(makePlayer(9), { id: 'Lumos', pttHeld: true, wandEquipped: true });
     assert.equal(afterStop.ok, false);
     assert.equal(afterStop.reason, 'stopped');
+});
+
+test('regressão /voice: ui/app.js usa callEvent + window.addEventListener e ZERO window.mafiahub', () => {
+    const appSrc = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
+    const htmlSrc = fs.readFileSync(path.join(__dirname, '../ui/index.html'), 'utf8');
+    const cssSrc = fs.readFileSync(path.join(__dirname, '../ui/styles.css'), 'utf8');
+
+    assert.equal(appSrc.includes('mafiahub'), false, 'window.mafiahub não existe no ArcaneMP 1.19.3');
+    assert.match(appSrc, /\bcallEvent\s*\(/);
+    assert.match(appSrc, /window\.addEventListener\(\s*'viccs:voice:ui:state'/);
+    assert.match(appSrc, /emitHost\(\s*'viccs:voice:ui:ready'\s*\)/);
+    assert.match(appSrc, /emitHost\(\s*'viccs:voice:ui:close'\s*\)/);
+
+    const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+    assert.equal(emojiRe.test(appSrc), false, 'ZERO emojis em viccs-voice/ui/app.js');
+    assert.equal(emojiRe.test(htmlSrc), false, 'ZERO emojis em viccs-voice/ui/index.html');
+    assert.equal(emojiRe.test(cssSrc), false, 'ZERO emojis em viccs-voice/ui/styles.css');
+    const htmlWithoutDisclaimer = htmlSrc.replace(/não\s+treina\s+nem\s+adapta\s+o\s+modelo/gi, '');
+    assert.doesNotMatch(htmlWithoutDisclaimer, /trein[ao]\w*\s+o\s+modelo|adapt[ao]\w*\s+o\s+modelo|aprende\s+sua\s+voz/i);
+    assert.match(htmlSrc, /não treina nem adapta o modelo/i);
+    assert.match(htmlSrc, /local/i);
+    assert.match(htmlSrc, /proximity/i);
+});
+
+test('regressão /voice: painel sempre libera controles/foco em ESC, Fechar, /voice, erro e resourceStop (e nunca trava sem ready)', () => {
+    let locked = false;
+    let leaseCount = 0;
+    let focused = false;
+    let visible = false;
+    let failFocus = false;
+    let pendingTimer = null;
+    const visibilityLog = [];
+
+    const controls = {
+        acquire: ({ resource, id }) => {
+            locked = true;
+            leaseCount += 1;
+            let released = false;
+            return {
+                resource,
+                id,
+                release() {
+                    if (released) return false;
+                    released = true;
+                    leaseCount = Math.max(0, leaseCount - 1);
+                    if (leaseCount === 0) locked = false;
+                    return true;
+                },
+            };
+        },
+        release: () => {
+            leaseCount = 0;
+            locked = false;
+            return true;
+        },
+    };
+    const web = {
+        showView: () => { visible = true; },
+        hideView: () => { visible = false; },
+        focusView: (_id, state) => {
+            if (state && failFocus) throw new Error('focus_boom');
+            focused = Boolean(state);
+        },
+    };
+
+    const panel = createVoicePanelController({
+        web,
+        controls,
+        readyTimeoutMs: 3000,
+        setTimeout: (fn) => { pendingTimer = fn; return 1; },
+        clearTimeout: () => { pendingTimer = null; },
+        onVisibilityChange: (open, reason) => visibilityLog.push({ open, reason }),
+    });
+    panel.setViewId(6);
+
+    // Antes de ready: /voice NÃO pode travar controles nem focar view invisível!
+    const pending = panel.open();
+    assert.equal(pending.state, 'pending_ready');
+    assert.equal(locked, false);
+    assert.equal(focused, false);
+    assert.equal(visible, false);
+
+    // Timeout de ready mantém controles livres
+    assert.ok(pendingTimer);
+    pendingTimer();
+    assert.equal(panel.isPendingOpen(), false);
+    assert.equal(locked, false);
+    assert.equal(focused, false);
+
+    // UI fica pronta -> abrir trava e foca; fechar por UI devolve tudo
+    panel.markReady();
+    assert.equal(panel.open().state, 'open');
+    assert.equal(locked, true);
+    assert.equal(focused, true);
+    assert.equal(visible, true);
+
+    panel.close({ force: true, reason: 'ui_close' });
+    assert.equal(locked, false);
+    assert.equal(focused, false);
+    assert.equal(visible, false);
+    assert.equal(panel.isOpen(), false);
+
+    // Toggle /voice abre e fecha devolvendo controles
+    assert.equal(panel.toggle().state, 'open');
+    assert.equal(locked, true);
+    assert.equal(panel.toggle().state, 'closed');
+    assert.equal(locked, false);
+    assert.equal(focused, false);
+    assert.equal(visible, false);
+
+    // Fechar por ESC shortcut devolve controles
+    panel.open();
+    assert.equal(locked, true);
+    panel.close({ force: true, reason: 'escape_shortcut' });
+    assert.equal(locked, false);
+    assert.equal(focused, false);
+    assert.equal(visible, false);
+
+    // Erro em Web.focusView dispara rollback seguro (sem deixar controles travados!)
+    failFocus = true;
+    const failed = panel.open();
+    assert.equal(failed.ok, false);
+    assert.equal(failed.state, 'rolled_back');
+    assert.equal(locked, false);
+    assert.equal(focused, false);
+    assert.equal(visible, false);
+    failFocus = false;
+
+    // resourceStop libera mesmo se aberto
+    panel.open();
+    assert.equal(locked, true);
+    panel.stop();
+    assert.equal(locked, false);
+    assert.equal(focused, false);
+    assert.equal(visible, false);
+    assert.equal(panel.isOpen(), false);
+    assert.ok(visibilityLog.some((e) => e.reason === 'resourceStop'));
+});
+
+test('calibração 3x binária (Não calibrado -> 1/3 -> 2/3 -> Calibrado) + não reconhecido + setInputDevice sem conjurar', () => {
+    assert.equal(CALIBRATION_TARGET_HITS, 3);
+    assert.equal(calibrationLabelForHits(0), 'Não calibrado');
+    assert.equal(calibrationLabelForHits(1), '1/3');
+    assert.equal(calibrationLabelForHits(2), '2/3');
+    assert.equal(calibrationLabelForHits(3), 'Calibrado');
+    assert.equal(calibrationLabelForHits(7), 'Calibrado');
+
+    let selectedDevice = '';
+    let talking = false;
+    let level = 0.62;
+    let timeoutCb = null;
+    let clock = 1000;
+    const emitted = [];
+
+    const client = createVoiceClient({
+        now: () => clock,
+        setTimeout: (fn) => { timeoutCb = fn; return 42; },
+        clearTimeout: () => { timeoutCb = null; },
+        speech: {
+            isAvailable: () => true,
+            incantations: () => [...SPEECH_INCANTATIONS_1_19_3],
+            listen: () => {},
+            stop: () => {},
+        },
+        voice: {
+            getInputDevices: () => ['Microfone USB', 'Headset'],
+            getInputDevice: () => selectedDevice,
+            setInputDevice: (name) => { selectedDevice = name; },
+            getTransmitMode: () => 'pushToTalk',
+            getPushToTalkKey: () => 'v',
+            isTalking: () => talking,
+            getInputLevel: () => level,
+        },
+        localPlayer: { wand: { isEquipped: () => false } },
+        events: { emitServer: (ev, raw) => emitted.push({ ev, data: JSON.parse(raw) }) },
+    });
+
+    client.applyServerState({
+        source: 'viccs-spells',
+        slots: [{ slotIndex: 0, spellId: 'Lumos', name: 'Lumos', learned: true, speechId: 'Lumos', spokenPhrases: ['lumos'] }],
+    });
+
+    // Nível honesto: 0 quando não está transmitindo, reporta quando talking=true
+    assert.equal(client.buildDiagnosticSnapshot().mic.level, 0);
+    talking = true;
+    assert.equal(client.buildDiagnosticSnapshot().mic.level, 0.62);
+    talking = false;
+
+    // Seleção de microfone
+    assert.equal(client.setInputDevice('Headset').ok, true);
+    assert.equal(client.buildDiagnosticSnapshot().mic.device, 'Headset');
+
+    // 1/3
+    client.startCalibration('Lumos', 'Lumos');
+    clock += 400;
+    const h1 = client.handleNativeIncantation({ id: 'Lumos' });
+    assert.equal(h1.recognized, true);
+    assert.equal(client.buildDiagnosticSnapshot().slots[0].calibrationLabel, '1/3');
+    assert.equal(client.buildDiagnosticSnapshot().calibration.lastVerdict.verdict, 'Reconhecido');
+
+    // Falha por timeout -> Não reconhecido, mantém 1/3
+    clock += 1000;
+    client.startCalibration('Lumos', 'Lumos');
+    assert.ok(timeoutCb);
+    timeoutCb();
+    assert.equal(client.buildDiagnosticSnapshot().slots[0].calibrationLabel, '1/3');
+    assert.equal(client.buildDiagnosticSnapshot().calibration.lastVerdict.verdict, 'Não reconhecido');
+
+    // 2/3 e 3/3 -> Calibrado
+    clock += 1000;
+    client.startCalibration('Lumos', 'Lumos');
+    client.handleNativeIncantation({ id: 'Lumos' });
+    assert.equal(client.buildDiagnosticSnapshot().slots[0].calibrationLabel, '2/3');
+
+    clock += 1000;
+    client.startCalibration('Lumos', 'Lumos');
+    client.handleNativeIncantation({ id: 'Lumos' });
+    assert.equal(client.buildDiagnosticSnapshot().slots[0].calibrationLabel, 'Calibrado');
+    assert.equal(client.buildDiagnosticSnapshot().slots[0].calibrated, true);
+
+    // Todas as tentativas foram practice: true, nunca conjuração real
+    assert.ok(emitted.length >= 3);
+    assert.ok(emitted.every((e) => e.data.practice === true));
+    assert.equal(client.buildDiagnosticSnapshot().cast, false);
+
+    // Tracker standalone reset
+    const tracker = createCalibrationTracker(3);
+    tracker.recordResult('Accio', true);
+    assert.equal(tracker.getStatus('Accio').label, '1/3');
+    tracker.reset('Accio');
+    assert.equal(tracker.getStatus('Accio').label, 'Não calibrado');
 });

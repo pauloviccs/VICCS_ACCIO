@@ -32,6 +32,8 @@ const summaryBadgeEl = document.getElementById('summary-house-badge');
 const summaryPillEl = document.getElementById('summary-status-pill');
 const summaryKvEl = document.getElementById('summary-kv-grid');
 const avatarHostEl = document.getElementById('book-avatar-host');
+const bookLayoutEl = typeof document.querySelector === 'function' ? document.querySelector('.book-layout') : null;
+const voiceTabViewEl = document.getElementById('voice-tab-view');
 
 let currentData = null;
 let activePageId = 'hub';
@@ -39,6 +41,14 @@ let isOpen = false;
 let menuDrawerOpen = false;
 let feedbackTimer = null;
 let avatarController = null;
+let voiceTabController = null;
+
+function getVoiceTabController() {
+    if (!voiceTabController && window.ViccsVoiceTab?.mount && voiceTabViewEl) {
+        voiceTabController = window.ViccsVoiceTab.mount(voiceTabViewEl, { send });
+    }
+    return voiceTabController;
+}
 
 if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
     for (const frame of document.querySelectorAll('[data-frame]')) {
@@ -262,10 +272,20 @@ function buildHubCards(data) {
 
 function getAllTabs() {
     const serverPages = Array.isArray(currentData?.pages) ? currentData.pages : [];
-    return [
+    const tabs = [
         { id: 'hub', title: 'Índice', badge: '' },
         ...serverPages,
     ];
+    if (window.ViccsVoiceTab && !tabs.some((p) => p.id === 'voice')) {
+        tabs.push({
+            id: 'voice',
+            title: 'Voz',
+            eyebrow: 'Configurações de Voz',
+            badge: 'Sombra',
+            statusText: 'Microfone, diagnóstico e calibração local (cast: false)',
+        });
+    }
+    return tabs;
 }
 
 function formatNavTabTitle(tab) {
@@ -372,6 +392,34 @@ function renderNav() {
 
 function renderActivePage() {
     const pages = Array.isArray(currentData?.pages) ? currentData.pages : [];
+    const isVoiceTab = activePageId === 'voice';
+
+    bookLayoutEl?.classList?.toggle?.('is-voice-tab', isVoiceTab);
+    voiceTabViewEl?.classList?.toggle?.('hidden', !isVoiceTab);
+
+    if (isVoiceTab) {
+        hubViewEl?.classList.add('hidden');
+        detailViewEl?.classList.add('hidden');
+        missingEl?.classList.add('hidden');
+        eyebrowEl.textContent = 'Configurações de Voz';
+        titleEl.textContent = 'Sintonia Vocal';
+        badgeEl.textContent = 'Modo Sombra';
+        badgeEl.classList.remove('hidden');
+        statusEl.textContent = 'Reconhecimento local no cliente ArcaneMP 1.19.3. Nenhuma tentativa conjura feitiço nem debita mana.';
+        avatarController?.hide?.();
+        getVoiceTabController()?.setVisible?.(isOpen);
+        return;
+    }
+
+    voiceTabController?.setVisible?.(false);
+    if (isOpen && avatarController) {
+        avatarController.open?.({
+            house: currentData?.house || currentData?.character?.house || 'gryffindor',
+            framing: 'full',
+            settleMs: 90,
+            subText: 'Projeção viva do seu bruxo',
+        });
+    }
 
     if (activePageId === 'hub') {
         eyebrowEl.textContent = 'ÍNDICE ARCANO';
@@ -602,7 +650,18 @@ function renderActivePage() {
         tagsEl.replaceChildren();
     }
 
-    const actionNodes = (page.actions || []).map((act) => {
+    const rawActions = Array.isArray(page.actions) ? [...page.actions] : [];
+    if (page.id === 'system' && !rawActions.some((a) => a.openTab === 'voice')) {
+        rawActions.unshift({
+            id: 'open-voice-settings',
+            label: 'Configurações de Voz',
+            kind: 'primary',
+            openTab: 'voice',
+            hint: 'Microfone, diagnóstico e calibração local dos 4 espaços de feitiço.',
+        });
+    }
+
+    const actionNodes = rawActions.map((act) => {
         const btn = document.createElement('button');
         btn.type = 'button';
         const isPrimary = act.kind === 'primary' || act.tone === 'primary';
@@ -649,18 +708,21 @@ function openBook(data) {
     setFeedback('');
     renderBook(data, false);
     overlay.classList.remove('hidden');
-    getAvatarController()?.open({
-        house: data?.house || data?.character?.house || 'gryffindor',
-        framing: 'full',
-        settleMs: 90,
-        subText: 'Projeção viva do seu bruxo',
-    });
+    if (activePageId !== 'voice') {
+        getAvatarController()?.open({
+            house: data?.house || data?.character?.house || 'gryffindor',
+            framing: 'full',
+            settleMs: 90,
+            subText: 'Projeção viva do seu bruxo',
+        });
+    }
 }
 
 function closeBook(notifyClient = true) {
     if (!isOpen) return;
     isOpen = false;
     setBookMenuOpen(false);
+    voiceTabController?.onBookClose?.();
     avatarController?.hide?.();
     overlay.classList.add('hidden');
     if (notifyClient) send('close');
@@ -745,6 +807,11 @@ window.addEventListener('viccs:ui:book:update', (ev) => {
 });
 window.addEventListener('viccs:ui:book:feedback', (ev) => {
     if (ev.detail?.message) setFeedback(ev.detail.message);
+});
+window.addEventListener('viccs:ui:book:voice:state', (ev) => {
+    const raw = ev?.detail;
+    const payload = typeof raw === 'string' ? (() => { try { return JSON.parse(raw); } catch (_) { return null; } })() : raw;
+    if (payload) getVoiceTabController()?.setState?.(payload);
 });
 window.addEventListener('viccs:ui:book:close', () => closeBook(false));
 window.addEventListener('viccs:ui:theme', (ev) => applyHouseTheme(ev.detail?.house));

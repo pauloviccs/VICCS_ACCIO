@@ -1113,7 +1113,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         let wandEquipped = null;
         try {
             if (typeof player.wand?.style === 'function') wandStyle = player.wand.style() || null;
-            if (typeof player.wand?.isEquipped === 'function') wandEquipped = Boolean(player.wand.isEquipped());
+            if (typeof player.wand?.equipped === 'function') wandEquipped = Boolean(player.wand.equipped());
         } catch (_) {}
 
         const entry = {
@@ -1214,9 +1214,9 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                     }
                 } catch (_) {}
             }
-            if (entry.wandEquipped === true && typeof player.wand?.equip === 'function' && player.wand?.isEquipped?.() === false) {
+            if (entry.wandEquipped === true && typeof player.wand?.equip === 'function' && player.wand?.equipped?.() === false) {
                 try { player.wand.equip(); } catch (_) {}
-            } else if (entry.wandEquipped === false && typeof player.wand?.unequip === 'function' && player.wand?.isEquipped?.() === true) {
+            } else if (entry.wandEquipped === false && typeof player.wand?.unequip === 'function' && player.wand?.equipped?.() === true) {
                 try { player.wand.unequip(); } catch (_) {}
             }
             return applied;

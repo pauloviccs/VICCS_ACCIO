@@ -550,3 +550,65 @@ test('Parte O: UI ui/height e client/main aplicam silhouette readability, progre
     assert.match(client, /viccs:characters:height:closed/);
     assert.match(client, /heightView >= 0\) Web\.destroyView\(heightView\)/);
 });
+
+test('stealth appearance capture/restore usa player.wand.equipped() e nunca isEquipped()', async () => {
+    const equippedById = new Map([[81, true], [82, false]]);
+    const wandCalls = [];
+    const makeWandPlayer = (id) => ({
+        id,
+        nickname: `WandUser${id}`,
+        connected: true,
+        virtualWorld: 0,
+        position: { x: 0, y: 0, z: 0 },
+        location: () => ({ areaId: 'Overland', x: 0, y: 0, z: 0, yaw: 0 }),
+        inventory: { list: () => [] },
+        gear: { equipped: () => ({}) },
+        look: () => null,
+        wand: {
+            style: () => 'wand_01',
+            equipped: () => {
+                wandCalls.push({ id, op: 'equipped' });
+                return equippedById.get(id);
+            },
+            get isEquipped() {
+                throw new Error('player.wand.isEquipped não existe no ArcaneMPServer 1.19.3');
+            },
+            equip: () => {
+                wandCalls.push({ id, op: 'equip' });
+                equippedById.set(id, true);
+            },
+            unequip: () => {
+                wandCalls.push({ id, op: 'unequip' });
+                equippedById.set(id, false);
+            },
+        },
+        emit: () => {},
+    });
+
+    const p1 = makeWandPlayer(81);
+    const p2 = makeWandPlayer(82);
+    const charMap = new Map([
+        [81, { id: 810, name: 'Ana' }],
+        [82, { id: 820, name: 'Bia' }],
+    ]);
+    const h = createBaseHarness({ players: [p1, p2], activeCharByPlayerId: charMap });
+    try {
+        // Caso 1: capturou sacada (true), mudou para false -> restore deve chamar equip()
+        const snap1 = h.handlers.captureStealthAppearance(p1, { reason: 'test-draw' });
+        assert.equal(snap1.wandEquipped, true);
+        equippedById.set(81, false);
+        await h.handlers.restoreStealthAppearance(p1, { immediate: true });
+        assert.equal(equippedById.get(81), true);
+        assert.ok(wandCalls.some((c) => c.id === 81 && c.op === 'equip'));
+
+        // Caso 2: capturou guardada (false), mudou para true -> restore deve chamar unequip()
+        const snap2 = h.handlers.captureStealthAppearance(p2, { reason: 'test-stow' });
+        assert.equal(snap2.wandEquipped, false);
+        equippedById.set(82, true);
+        await h.handlers.restoreStealthAppearance(p2, { immediate: true });
+        assert.equal(equippedById.get(82), false);
+        assert.ok(wandCalls.some((c) => c.id === 82 && c.op === 'unequip'));
+    } finally {
+        h.restore();
+    }
+});

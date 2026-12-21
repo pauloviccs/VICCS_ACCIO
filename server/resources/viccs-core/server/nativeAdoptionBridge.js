@@ -27,6 +27,16 @@ const DEFAULT_ENTRIES = Object.freeze([
         reason: 'Vassoura nativa entregue pelo cliente ao carregar personagem.',
     }),
     Object.freeze({
+        itemId: 'BroomDarkWizard1',
+        holder: 'ActiveBroom',
+        enabled: true,
+        uniqueOnly: true,
+        maxCount: 1,
+        maxPerWindow: 1,
+        windowMs: 300000,
+        reason: 'Vassoura nativa ja equipada pelo cliente no primeiro carregamento.',
+    }),
+    Object.freeze({
         itemId: 'Wolf_Byproduct',
         holder: 'ResourceInventory',
         enabled: true,

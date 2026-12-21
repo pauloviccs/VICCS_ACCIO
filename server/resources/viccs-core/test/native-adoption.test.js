@@ -138,6 +138,41 @@ test('adota BroomDarkWizard1@BroomStorage com additionsOnly=true e bloqueia dupl
     assert.equal(resQty.accepted, false);
     assert.equal(resQty.reason, 'max_count_exceeded');
     assert.equal(p2.calls.length, 0);
+
+    // BroomDarkWizard1@ActiveBroom no primeiro load: adotada se jogador ainda não possui
+    const p3 = createMockPlayer(105, {
+        adoptImpl: (_adoptionId, _opts, cb) => {
+            p3.items.push({ itemId: 'BroomDarkWizard1', holder: 'ActiveBroom', count: 1 });
+            cb(null, { revision: 6, rows: 1 });
+        },
+    });
+    const resActive = bridge.handleDelta(p3.player, {
+        adoptionId: 'adopt-broom-active-1',
+        sequence: 1,
+        item: { itemId: 'BroomDarkWizard1', holder: 'ActiveBroom', count: 1, kind: 'mount' },
+        change: 1,
+        reason: 'client_report',
+    });
+    assert.equal(resActive.accepted, true);
+    assert.deepEqual(p3.calls[0], {
+        adoptionId: 'adopt-broom-active-1',
+        opts: {
+            additionsOnly: true,
+            holders: ['ActiveBroom'],
+            itemIds: ['BroomDarkWizard1'],
+        },
+    });
+
+    // Já possuindo em ActiveBroom, delta em BroomStorage é recusado (sem duplicar)
+    const resCrossDup = bridge.handleDelta(p3.player, {
+        adoptionId: 'adopt-broom-storage-dup',
+        sequence: 2,
+        item: { itemId: 'BroomDarkWizard1', holder: 'BroomStorage', count: 1, kind: 'mount' },
+        change: 1,
+    });
+    assert.equal(resCrossDup.accepted, false);
+    assert.equal(resCrossDup.reason, 'already_owned');
+    assert.equal(p3.calls.length, 1);
 });
 
 test('adota Wolf_Byproduct e Moonstone com teto por delta e rate-limit por janela anti-faucet', () => {

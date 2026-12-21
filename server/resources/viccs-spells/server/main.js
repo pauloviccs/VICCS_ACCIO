@@ -62,6 +62,49 @@ let ready = false;
 let manaDrainTimer = null;
 let manaDrainInFlight = false;
 
+function getPvpApi() {
+    try {
+        return ViccsCore.ecosystem?.getApi ? ViccsCore.ecosystem.getApi('hmp-pvp') : ViccsCore.safeImport?.('hmp-pvp');
+    } catch (_) {
+        return null;
+    }
+}
+
+function readServerHealthSnapshot(player) {
+    if (!player) return null;
+    let vitals = null;
+    try {
+        const pvp = getPvpApi();
+        if (typeof pvp?.vitals === 'function') vitals = pvp.vitals(player.id);
+    } catch (_) { }
+    if (!vitals) {
+        try {
+            if (typeof Pvp !== 'undefined' && typeof Pvp?.getVitals === 'function') {
+                vitals = Pvp.getVitals(player.id);
+            }
+        } catch (_) { }
+    }
+    const vHp = Number(vitals?.hp ?? vitals?.health);
+    const vMax = Number(vitals?.max ?? vitals?.maxHealth);
+    if (Number.isFinite(vHp)) {
+        const pMax = Number(player?.maxHealth);
+        const maxHp = Number.isFinite(vMax) && vMax > 0
+            ? Math.max(100, vMax)
+            : (Number.isFinite(pMax) && pMax > 0 ? Math.max(100, pMax) : 200);
+        return { hp: vHp, maxHp, source: 'pvp_vitals' };
+    }
+    let fallbackHp = NaN;
+    try {
+        fallbackHp = Number(player?.health ?? player?.getHealth?.());
+    } catch (_) { }
+    if (Number.isFinite(fallbackHp)) {
+        const pMax = Number(player?.maxHealth);
+        const maxHp = Number.isFinite(pMax) && pMax > 0 ? Math.max(100, pMax) : 200;
+        return { hp: fallbackHp, maxHp, source: 'legacy_player' };
+    }
+    return null;
+}
+
 function getNeedsApi() {
     try {
         return ViccsCore.ecosystem?.getApi ? ViccsCore.ecosystem.getApi('viccs-needs') : ViccsCore.safeImport?.('viccs-needs');
@@ -655,10 +698,9 @@ async function applyCustomSpellWorldEffects(caster, meta, castContext = {}) {
         const healAmt = Math.max(1, Number(meta?.healAmount) || 25);
         const healTarget = aimed?.player || caster;
         try {
-            const hp = Number(healTarget?.health ?? healTarget?.getHealth?.());
-            const maxHp = Math.max(100, Number(healTarget?.maxHealth ?? 200));
-            if (Number.isFinite(hp) && typeof healTarget?.setHealth === 'function') {
-                healTarget.setHealth(Math.min(maxHp, hp + healAmt));
+            const snap = readServerHealthSnapshot(healTarget);
+            if (snap && typeof healTarget?.setHealth === 'function') {
+                healTarget.setHealth(Math.min(snap.maxHp, snap.hp + healAmt));
             }
         } catch (_) { }
         const hPos = aimed?.pos || muzzlePos;
@@ -725,10 +767,10 @@ async function applyCustomSpellWorldEffects(caster, meta, castContext = {}) {
                     }
                 }
                 if (dmg > 0) {
-                    const curHp = Number(aimed.player.health ?? aimed.player.getHealth?.());
-                    if (Number.isFinite(curHp) && typeof aimed.player.setHealth === 'function') {
+                    const snap = readServerHealthSnapshot(aimed.player);
+                    if (snap && typeof aimed.player.setHealth === 'function') {
                         const floorHp = meta.id === 'AvadaKedavra' ? 0 : 5;
-                        aimed.player.setHealth(Math.max(floorHp, curHp - dmg));
+                        aimed.player.setHealth(Math.max(floorHp, snap.hp - dmg));
                     }
                 }
                 if (shieldAbsorbed > 0) {
@@ -743,10 +785,9 @@ async function applyCustomSpellWorldEffects(caster, meta, castContext = {}) {
         }
         if ((Number(meta?.healAmount) || 0) > 0 && effectType === 'patronus_ward') {
             try {
-                const myHp = Number(caster.health ?? caster.getHealth?.());
-                const maxHp = Math.max(100, Number(caster.maxHealth ?? 200));
-                if (Number.isFinite(myHp) && typeof caster.setHealth === 'function') {
-                    caster.setHealth(Math.min(maxHp, myHp + Number(meta.healAmount)));
+                const snap = readServerHealthSnapshot(caster);
+                if (snap && typeof caster.setHealth === 'function') {
+                    caster.setHealth(Math.min(snap.maxHp, snap.hp + Number(meta.healAmount)));
                 }
             } catch (_) { }
         }

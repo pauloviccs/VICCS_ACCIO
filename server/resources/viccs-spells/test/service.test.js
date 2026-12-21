@@ -1326,6 +1326,144 @@ test('frente-r: migracao preguiçosa do slot_5 cobre os 4 casos, mantem aprendid
     assert.equal(second.notes.length, 0, 'nao deve repetir notificacao no 2o load');
 });
 
+test('1.19.3 viccs-spells usa Pvp.getVitals/hmp-pvp.vitals nos 3 caminhos (heal, dano e patronus_ward) sem ler player.health/getHealth', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+
+    const defaultCfg = JSON.parse(fs.readFileSync(path.join(__dirname, '../config/default.json'), 'utf8'));
+    const balanceLive = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../data/viccs-spells-balance.json'), 'utf8'));
+    const serverSrc = fs.readFileSync(path.join(__dirname, '../server/main.js'), 'utf8');
+
+    const makeStrictPlayer = ({ id, name, x, y, z, yaw = 0, hp, maxHealth = 200 }) => {
+        const setHealthCalls = [];
+        const emitted = [];
+        return {
+            id,
+            nickname: name,
+            connected: true,
+            virtualWorld: 0,
+            position: { x, y, z },
+            rotation: { yaw },
+            maxHealth,
+            location: () => ({ x, y, z, yaw, areaId: 'Overland', virtualWorld: 0 }),
+            get health() { throw new Error('player.health não existe no ArcaneMPServer 1.19.3'); },
+            get getHealth() { throw new Error('player.getHealth não existe no ArcaneMPServer 1.19.3'); },
+            setHealth: (val) => setHealthCalls.push(val),
+            emit: (ev, raw) => emitted.push({ ev, raw }),
+            _hp: hp,
+            _setHealthCalls: setHealthCalls,
+            _emitted: emitted,
+        };
+    };
+
+    const caster = makeStrictPlayer({ id: 10, name: 'Caster', x: 0, y: 0, z: 0, yaw: 0, hp: 100, maxHealth: 200 });
+    const target = makeStrictPlayer({ id: 11, name: 'Target', x: 250, y: 0, z: 0, yaw: 180, hp: 150, maxHealth: 200 });
+    const players = [caster, target];
+    const vitalsMap = new Map([
+        [10, { hp: 100, max: 200 }],
+        [11, { hp: 150, max: 200 }],
+    ]);
+    const events = new Map();
+    const clientEvents = new Map();
+    const spellCatalog = [
+        { id: 'Episkey', name: 'Episkey', nativeCastable: false, effectType: 'heal', healAmount: 30, manaCost: 0, cooldownSeconds: 0, rangeMeters: 18 },
+        { id: 'Stupefy', name: 'Estupefaça', nativeCastable: false, effectType: 'stun', damage: 40, pvpDamageMultiplier: 1, manaCost: 0, cooldownSeconds: 0, rangeMeters: 18 },
+        { id: 'ExpectoPatronum', name: 'Patronus', nativeCastable: false, effectType: 'patronus_ward', damage: 10, healAmount: 25, pvpDamageMultiplier: 1, manaCost: 0, cooldownSeconds: 0, rangeMeters: 18 },
+    ];
+    const slotsByChar = new Map([
+        [910, { slot_1: 'Episkey', slot_2: 'Stupefy', slot_3: 'ExpectoPatronum', slot_4: null, slot_5: null }],
+    ]);
+
+    const sb = {
+        module: { exports: {} }, exports: {},
+        require: (id) => {
+            if (id === '../config/default.json') return { ...defaultCfg, catalog: spellCatalog };
+            if (id === '../config/balance.default.json') return { overrides: {} };
+            if (id === './service') return require('../server/service');
+            if (id === './database') {
+                return {
+                    createDatabase: () => ({
+                        init: async () => {},
+                        listLearned: async () => spellCatalog.map((s) => ({ spell_id: s.id })),
+                        getSlots: async (cid) => slotsByChar.get(cid) || null,
+                        learnSpell: async () => {},
+                        saveSlots: async () => {},
+                        deleteCharacterSpells: async () => {},
+                    }),
+                };
+            }
+            throw new Error(`Unexpected require: ${id}`);
+        },
+        Buffer, JSON, Promise, Math, Number, String, Boolean, Error, Date, Map, Set, Array, Object,
+        console, setTimeout, clearTimeout, setInterval: () => 1, clearInterval: () => {},
+        PlayerManager: {
+            getById: (id) => players.find((p) => p.id === id) || null,
+            getAll: () => players,
+        },
+        Pvp: {
+            getVitals: (id) => vitalsMap.get(id) || null,
+        },
+        Exports: { register: () => {} },
+        Imports: {
+            get: (name) => {
+                if (name === 'hmp-lib') {
+                    return {
+                        logger: { create: () => ({ info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }) },
+                        rateLimit: { create: () => ({ allow: () => true }) },
+                    };
+                }
+                if (name === 'hmp-mysql') return {};
+                if (name === 'hmp-core') return { characters: { active: (p) => (p.id === 10 ? { id: 910, name: 'Caster' } : null) } };
+                if (name === 'hmp-spells') return { grants: { list: async () => [], grant: async () => true, revoke: async () => false }, loadouts: { setAssignments: async () => true } };
+                if (name === 'viccs-core') {
+                    return {
+                        config: {
+                            load: (k, fb) => (k === 'viccs-spells-balance' ? { overrides: {} } : { ...fb, catalog: spellCatalog }),
+                        },
+                        registry: { register: () => {} },
+                        ecosystem: { getApi: () => null },
+                    };
+                }
+                if (name === 'viccs-ui') return { notify: () => {} };
+                return null;
+            },
+        },
+        Events: {
+            on: (ev, fn) => events.set(ev, fn),
+            onClient: (ev, fn) => clientEvents.set(ev, fn),
+            emit: () => {},
+        },
+    };
+
+    vm.runInNewContext(serverSrc, sb, { filename: 'viccs-spells/server/main.js' });
+    await new Promise((r) => setTimeout(r, 20));
+    await events.get('hmp:character:loaded')?.({ session: { player: caster }, character: { id: 910 } });
+    await new Promise((r) => setTimeout(r, 20));
+
+    // 1) Cura (heal) no alvo via Pvp.getVitals (150 + 30 = 180)
+    await clientEvents.get('viccs:spells:slot:cast')?.(caster, JSON.stringify({ slotIndex: 0, aimYaw: 0, origin: { x: 0, y: 0, z: 0 } }));
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(target._setHealthCalls.at(-1), 180, 'heal deve ler target via Pvp.getVitals e aplicar 150 + 30 = 180');
+
+    // 2) Dano no alvo via Pvp.getVitals (150 - 40 = 110)
+    await clientEvents.get('viccs:spells:slot:cast')?.(caster, JSON.stringify({ slotIndex: 1, aimYaw: 0, origin: { x: 0, y: 0, z: 0 } }));
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(target._setHealthCalls.at(-1), 110, 'dano deve ler target via Pvp.getVitals e aplicar 150 - 40 = 110');
+
+    // 3) Auto-cura do Patronus no conjurador via Pvp.getVitals (100 + 25 = 125)
+    await clientEvents.get('viccs:spells:slot:cast')?.(caster, JSON.stringify({ slotIndex: 2, aimYaw: 0, origin: { x: 0, y: 0, z: 0 } }));
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(caster._setHealthCalls.at(-1), 125, 'patronus_ward deve ler caster via Pvp.getVitals e aplicar 100 + 25 = 125');
+
+    // Remove a variável não usada e verifica que apenas o helper readServerHealthSnapshot tem fallback legado
+    void balanceLive;
+    const legacyHits = serverSrc.match(/player\?\.(?:health\s*\?\?|getHealth\?\.)/g) || [];
+    assert.equal(legacyHits.length, 2, 'Somente o fallback dentro de readServerHealthSnapshot pode citar player?.health/getHealth');
+    assert.equal((serverSrc.match(/readServerHealthSnapshot\(/g) || []).length >= 4, true, 'Os 3 caminhos + definição devem usar readServerHealthSnapshot');
+});
+
+
 
 
 

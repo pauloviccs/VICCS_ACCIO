@@ -20,6 +20,7 @@ let focused = false;
 let lease = null;
 let pendingOpen = null;
 let sheetPendingTimer = null;
+let sheetWandLocked = false;
 
 let linkView = -1;
 let linkReady = false;
@@ -123,13 +124,16 @@ function ensureSheetView() {
         try {
             if (typeof LocalPlayer !== 'undefined' && LocalPlayer.wand) {
                 style = typeof LocalPlayer.wand.style === 'function' ? String(LocalPlayer.wand.style() || '') : '';
-                const list = typeof LocalPlayer.wand.styles === 'function' ? LocalPlayer.wand.styles() : [];
-                styles = Array.isArray(list) ? list : [];
+                if (!sheetWandLocked) {
+                    const list = typeof LocalPlayer.wand.styles === 'function' ? LocalPlayer.wand.styles() : [];
+                    styles = Array.isArray(list) ? list : [];
+                }
             }
         } catch (_) {}
-        if (view >= 0 && ready) Web.emit(view, 'viccs:characters:wandStyles', { style, styles });
+        if (view >= 0 && ready) Web.emit(view, 'viccs:characters:wandStyles', { style, styles, locked: sheetWandLocked });
     });
     Web.on(view, 'wand:setStyle', (raw) => {
+        if (sheetWandLocked) return;
         const d = parseJsonSafe(raw, {});
         if (!d.style) return;
         Events.emitServer('viccs:ui:equipment:apply', JSON.stringify({ kind: 'wand', style: String(d.style) }));
@@ -157,6 +161,7 @@ function ensureSheetView() {
 }
 
 function openSheet(data) {
+    sheetWandLocked = Boolean(data?.ingameWand?.ollivandersCompletedAt);
     if (!ensureSheetView()) {
         try {
             const hmpUi = Imports.get('hmp-ui');

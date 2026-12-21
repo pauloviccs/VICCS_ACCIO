@@ -3472,3 +3472,20 @@ test('frente-f Parte 2: presets de altura (aluno/adulto), migration v8 increment
         global.PlayerManager = prevPM;
     }
 });
+
+test('estúdio de personagem oculta seletor de modelo de varinha e bloqueia wand:setStyle após concluir Olivaras', () => {
+    const fsLocal = require('node:fs');
+    const pathLocal = require('node:path');
+    const clientSrc = fsLocal.readFileSync(pathLocal.join(__dirname, '..', 'client', 'main.js'), 'utf8');
+    const uiAppSrc = fsLocal.readFileSync(pathLocal.join(__dirname, '..', 'ui', 'app.js'), 'utf8');
+    const uiHtmlSrc = fsLocal.readFileSync(pathLocal.join(__dirname, '..', 'ui', 'index.html'), 'utf8');
+
+    assert.match(clientSrc, /sheetWandLocked\s*=\s*Boolean\(data\?\.ingameWand\?\.ollivandersCompletedAt\)/);
+    assert.match(clientSrc, /if\s*\(sheetWandLocked\)\s*return;/);
+    assert.match(clientSrc, /locked:\s*sheetWandLocked/);
+    assert.match(uiHtmlSrc, /id="wand-styles-locked-note"/);
+    assert.match(uiAppSrc, /function isWandAppearanceLocked\(\)/);
+    assert.match(uiAppSrc, /if \(isWandAppearanceLocked\(\)\) \{\s*wandStylesBox\.classList\.add\('hidden'\)/);
+    assert.match(uiAppSrc, /if \(isWandAppearanceLocked\(\)\) return;/);
+    assert.match(uiAppSrc, /renderWandStyles\(\);/);
+});

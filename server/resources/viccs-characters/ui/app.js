@@ -10,6 +10,7 @@ const wandVisual = document.getElementById('wand-visual');
 const wandStage = document.getElementById('wand-stage');
 const avatarHost = document.getElementById('sheet-avatar-host');
 const wandStylesBox = document.getElementById('wand-styles-box');
+const wandStylesLockedNote = document.getElementById('wand-styles-locked-note');
 const wandStyleSearch = document.getElementById('wand-style-search');
 const wandStyleList = document.getElementById('wand-style-list');
 const wandStyleActive = document.getElementById('wand-style-active');
@@ -20,7 +21,7 @@ let isOpen = false;
 let currentVm = null;
 let wandMode = 'macro';
 let avatarController = null;
-let nativeWandState = { style: '', styles: [], query: '' };
+let nativeWandState = { style: '', styles: [], query: '', locked: false };
 
 window.ViccsOrnaments?.injectFrameCorners?.(panel);
 if (dividerSlot && window.ViccsOrnaments?.createDivider) {
@@ -63,8 +64,19 @@ function updateWandImage() {
     modeButtons.forEach((btn) => btn.classList.toggle('active', btn.dataset.mode === wandMode));
 }
 
+function isWandAppearanceLocked() {
+    return Boolean(currentVm?.ingameWand?.ollivandersCompletedAt || nativeWandState.locked);
+}
+
 function renderWandStyles() {
     if (!wandStylesBox || !wandStyleList) return;
+    if (isWandAppearanceLocked()) {
+        wandStylesBox.classList.add('hidden');
+        wandStyleList.replaceChildren();
+        wandStylesLockedNote?.classList?.remove('hidden');
+        return;
+    }
+    wandStylesLockedNote?.classList?.add('hidden');
     const all = Array.isArray(nativeWandState.styles) ? nativeWandState.styles : [];
     if (!all.length) {
         wandStylesBox.classList.add('hidden');
@@ -81,6 +93,7 @@ function renderWandStyles() {
         btn.className = `wand-style-btn ${styleId === nativeWandState.style ? 'is-active' : ''}`.trim();
         btn.textContent = styleId;
         btn.addEventListener('click', () => {
+            if (isWandAppearanceLocked()) return;
             send('wand:setStyle', { style: styleId });
         });
         return btn;
@@ -163,6 +176,7 @@ function renderSheet(vm) {
 
     setActiveTab(vm.initialTab || 'sheet');
     updateWandImage();
+    renderWandStyles();
 }
 
 function openSheet(vm) {
@@ -219,7 +233,8 @@ window.addEventListener('viccs:characters:sheet:close', () => closeSheet(false))
 window.addEventListener('viccs:characters:wandStyles', (event) => {
     const d = event.detail || {};
     nativeWandState.style = d.style || '';
-    nativeWandState.styles = Array.isArray(d.styles) ? d.styles : [];
+    nativeWandState.locked = Boolean(d.locked);
+    nativeWandState.styles = nativeWandState.locked ? [] : (Array.isArray(d.styles) ? d.styles : []);
     renderWandStyles();
 });
 window.addEventListener('viccs:characters:wandApplied', (event) => {

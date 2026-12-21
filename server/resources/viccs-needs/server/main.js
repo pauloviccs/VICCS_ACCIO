@@ -12,6 +12,10 @@ const {
     normalizeNeedsRow,
     computeManaRegenMultiplier,
     computeStarvationHealthDelta,
+    resolvePlayerHealthSnapshot,
+    isPlayerInvulnerableState,
+    resolveEffectiveStarvationHp,
+    evaluateStarvationStep,
     absorbDamageWithShield,
     applyNeedsTick,
     applyConsumableEffects,
@@ -57,7 +61,10 @@ const playerByCharacter = new Map();
 const lastCriticalAlertAt = new Map();
 const manaRegenPausedChars = new Set();
 const lastDrainSaveAt = new Map();
-const lastStarvationAlertAt = new Map();
+const starvationTrackerByChar = new Map();
+const starvationRecoveryPausedChars = new Set();
+const lastStarvationSetHpByChar = new Map();
+const lastStarvationDiagWarnAt = new Map();
 const lastShieldNotifyAt = new Map();
 const lastObservedHpByChar = new Map();
 const manaLockByChar = new Set();
@@ -82,23 +89,50 @@ function getAdminApi() {
 
 function isPlayerGodProtected(player) {
     if (!player) return false;
+    let adminGodActive = false;
     try {
-        if (player.invulnerable === true) return true;
         const admin = getAdminApi();
-        if (admin?.god?.isActive?.(player)) return true;
+        adminGodActive = Boolean(admin?.god?.isActive?.(player));
     } catch (_) { }
-    return false;
+    return isPlayerInvulnerableState(player, adminGodActive);
 }
 
 function readPlayerHealthSnapshot(player) {
+    if (!player) return null;
+    let pvpVitals = null;
+    let nativeVitals = null;
     try {
-        const hp = Number(player?.health ?? player?.getHealth?.());
-        const maxHp = Math.max(100, Number(player?.maxHealth ?? 200));
-        if (!Number.isFinite(hp)) return null;
-        return { hp, max: maxHp };
-    } catch (_) {
-        return null;
+        const pvp = getPvpApi();
+        if (typeof pvp?.vitals === 'function') {
+            pvpVitals = pvp.vitals(player.id);
+        }
+    } catch (_) { }
+    try {
+        if (typeof Pvp !== 'undefined' && typeof Pvp?.getVitals === 'function') {
+            nativeVitals = Pvp.getVitals(player.id);
+        }
+    } catch (_) { }
+    return resolvePlayerHealthSnapshot(player, { pvpVitals, nativeVitals });
+}
+
+function restoreStarvationStateForChar(charId, player = null) {
+    const id = Number(charId);
+    if (!id) return;
+    starvationTrackerByChar.delete(id);
+    lastStarvationSetHpByChar.delete(id);
+    lastStarvationDiagWarnAt.delete(id);
+    if (starvationRecoveryPausedChars.delete(id) && player && typeof player.setHealthRecovery === 'function') {
+        try {
+            player.setHealthRecovery(true);
+        } catch (_) { }
     }
+}
+
+function warnStarvationDiagOnce(charId, message, now = Date.now()) {
+    const prev = lastStarvationDiagWarnAt.get(charId) || 0;
+    if ((now - prev) < 60000) return;
+    lastStarvationDiagWarnAt.set(charId, now);
+    logger.warn(message);
 }
 
 function resolveOnlinePlayer(playerOrId) {
@@ -215,8 +249,7 @@ function evaluateManaLockTransition(player, state) {
 function syncNeedsToPlayer(player, state) {
     if (!player || player.connected === false || !state) return;
     evaluateManaLockTransition(player, state);
-    const pvp = getPvpApi();
-    const vitals = readPlayerHealthSnapshot(player) || (pvp?.vitals ? pvp.vitals(player.id) : null);
+    const vitals = readPlayerHealthSnapshot(player);
     const payload = buildNeedsHudPayload(state, vitals, config.vitals || {});
     if (!payload) return;
 
@@ -237,11 +270,14 @@ function syncNeedsToPlayer(player, state) {
         const now = Date.now();
         const cooldown = Math.max(15000, Number(config.vitals?.criticalNotifyCooldownMs) || 120000);
         const prevAlert = lastCriticalAlertAt.get(state.characterId) || 0;
-        if ((warn.hungerCritical || warn.thirstCritical) && (now - prevAlert) >= cooldown) {
+        const starvationActive = config.featureToggles?.starvationEnabled !== false && config.vitals?.starvationEnabled !== false;
+        const criticalOnlyHunger = warn.hungerCritical && !(starvationActive && warn.starving);
+        const criticalOnlyThirst = warn.thirstCritical && !(starvationActive && warn.dehydrated);
+        if ((criticalOnlyHunger || criticalOnlyThirst) && (now - prevAlert) >= cooldown) {
             lastCriticalAlertAt.set(state.characterId, now);
             const msgs = [];
-            if (warn.hungerCritical) msgs.push('Fome crítica');
-            if (warn.thirstCritical) msgs.push('Sede crítica');
+            if (criticalOnlyHunger) msgs.push('Fome crítica');
+            if (criticalOnlyThirst) msgs.push('Sede crítica');
             ViccsUi?.notify?.(player, {
                 title: 'Atenção ao Bem-Estar',
                 description: `${msgs.join(' e ')}. Procure alimento ou bebida no seu baú ou nas lojas.`,
@@ -308,6 +344,9 @@ function registerConsumableItems() {
                         return;
                     }
                     activeByCharacter.set(charId, applied.state);
+                    if (applied.state.hunger > 0 && applied.state.thirst > 0) {
+                        restoreStarvationStateForChar(charId, p);
+                    }
                     await database.saveNeeds(applied.state);
                     syncNeedsToPlayer(p, applied.state);
                     ctx.consume = true;
@@ -371,8 +410,130 @@ async function runDecayTick({ decayNeeds = true, regenMana = false } = {}) {
         }
         if (decayNeeds) {
             void database.saveNeeds(next).catch(() => { });
+            if (config.featureToggles?.starvationEnabled !== false && config.vitals?.starvationEnabled !== false) {
+                if (next.hunger > 0 && next.thirst > 0) {
+                    restoreStarvationStateForChar(charId, player);
+                } else if (!starvationTrackerByChar.has(charId)) {
+                    processStarvationForChar(charId, player, next, Date.now(), { warnOnly: true });
+                }
+            }
         }
         syncNeedsToPlayer(player, next);
+    }
+}
+
+function processStarvationForChar(charId, player, current, now = Date.now(), { warnOnly = false } = {}) {
+    if (!player || player.connected === false || !current) return;
+    if (typeof player.isDead === 'function' && player.isDead()) {
+        restoreStarvationStateForChar(charId, null);
+        return;
+    }
+    if (isPlayerGodProtected(player)) {
+        restoreStarvationStateForChar(charId, player);
+        return;
+    }
+
+    const tracker = starvationTrackerByChar.get(charId) || null;
+    const step = evaluateStarvationStep(current, tracker, config.vitals || {}, now);
+    if (!step.active) {
+        restoreStarvationStateForChar(charId, player);
+        return;
+    }
+
+    if (step.phase === 'grace' || warnOnly) {
+        if (step.phase === 'grace') {
+            starvationTrackerByChar.set(charId, step.nextTracker);
+            if (step.shouldNotify) {
+                const secs = Math.max(1, Math.ceil(step.graceRemainingMs / 1000));
+                const causeText = step.causes.join(' e ');
+                ViccsUi?.notify?.(player, {
+                    title: 'Alerta de Sobrevivência',
+                    description: `Você está com ${causeText}! Alimente-se ou hidrate-se em até ${secs}s antes de começar a perder vida.`,
+                    tone: 'warning',
+                    duration: 6000,
+                });
+                try {
+                    const warnPayload = {
+                        playerId: player.id,
+                        characterId: charId,
+                        phase: 'grace',
+                        starving: step.starving,
+                        dehydrated: step.dehydrated,
+                        graceRemainingMs: step.graceRemainingMs,
+                    };
+                    Events.emit('viccs:needs:starvationWarning', warnPayload);
+                    player?.emit?.('viccs:needs:starvationWarning', JSON.stringify(warnPayload));
+                } catch (_) { }
+            }
+        }
+        return;
+    }
+
+    if (!step.shouldDamage || step.damage <= 0) return;
+
+    const hpSnap = readPlayerHealthSnapshot(player);
+    if (!hpSnap) {
+        warnStarvationDiagOnce(charId, `Fome/sede zeradas para char #${charId}, mas snapshot de vida (Pvp.getVitals) indisponível.`, now);
+        return;
+    }
+    const effectiveHp = resolveEffectiveStarvationHp(hpSnap, lastStarvationSetHpByChar.get(charId) || null, now);
+    if (!Number.isFinite(effectiveHp) || effectiveHp <= 0) return;
+
+    if (typeof player.setHealth !== 'function') {
+        warnStarvationDiagOnce(charId, `Fome/sede zeradas para char #${charId}, mas player.setHealth não está disponível.`, now);
+        return;
+    }
+
+    starvationTrackerByChar.set(charId, step.nextTracker);
+
+    if (!starvationRecoveryPausedChars.has(charId) && typeof player.setHealthRecovery === 'function') {
+        try {
+            player.setHealthRecovery(false);
+            starvationRecoveryPausedChars.add(charId);
+        } catch (_) { }
+    }
+
+    const nextHp = Math.max(0, Math.round((effectiveHp - step.damage) * 100) / 100);
+    lastObservedHpByChar.set(charId, nextHp);
+    lastStarvationSetHpByChar.set(charId, { hp: nextHp, at: now });
+    try {
+        player.setHealth(nextHp);
+    } catch (err) {
+        warnStarvationDiagOnce(charId, `Falha em player.setHealth(${nextHp}) para char #${charId}: ${err instanceof Error ? err.message : String(err)}`, now);
+        return;
+    }
+
+    logger.debug(`Starvation tick char #${charId}: ${effectiveHp} -> ${nextHp} (-${step.damage}, starving=${step.starving}, dehydrated=${step.dehydrated}, source=${hpSnap.source})`);
+
+    if (nextHp <= 0 && current.shield > 0) {
+        const deadState = { ...current, shield: 0, updatedAt: now };
+        activeByCharacter.set(charId, deadState);
+        void database.saveNeeds(deadState).catch(() => { });
+    }
+    syncNeedsToPlayer(player, activeByCharacter.get(charId) || current);
+
+    if (step.shouldNotify) {
+        const causeText = step.causes.join(' e ');
+        ViccsUi?.audioCue?.(player, 'denied', 1.2);
+        ViccsUi?.notify?.(player, {
+            title: 'Risco Mortal',
+            description: `Você está perdendo vida (-${step.damage} HP) por ${causeText}! Alimente-se ou hidrate-se imediatamente.`,
+            tone: 'error',
+            duration: 5500,
+        });
+        try {
+            const dmgPayload = {
+                playerId: player.id,
+                characterId: charId,
+                phase: 'damage',
+                damage: step.damage,
+                hp: nextHp,
+                starving: step.starving,
+                dehydrated: step.dehydrated,
+            };
+            Events.emit('viccs:needs:starvationWarning', dmgPayload);
+            player?.emit?.('viccs:needs:starvationWarning', JSON.stringify(dmgPayload));
+        } catch (_) { }
     }
 }
 
@@ -385,41 +546,7 @@ function runStarvationTick() {
         const playerId = playerByCharacter.get(charId);
         const player = playerId ? resolveOnlinePlayer(playerId) : null;
         if (!player || player.connected === false) continue;
-        if (typeof player.isDead === 'function' && player.isDead()) continue;
-        if (isPlayerGodProtected(player)) continue;
-
-        const { damage, starving, dehydrated } = computeStarvationHealthDelta(current, config.vitals || {});
-        if (damage <= 0) continue;
-
-        const hpSnap = readPlayerHealthSnapshot(player);
-        if (!hpSnap || hpSnap.hp <= 0) continue;
-        if (typeof player.setHealth === 'function') {
-            const nextHp = Math.max(0, Math.round((hpSnap.hp - damage) * 100) / 100);
-            lastObservedHpByChar.set(charId, nextHp);
-            try {
-                player.setHealth(nextHp);
-            } catch (_) { }
-            if (nextHp <= 0 && current.shield > 0) {
-                const deadState = { ...current, shield: 0, updatedAt: now };
-                activeByCharacter.set(charId, deadState);
-                void database.saveNeeds(deadState).catch(() => { });
-            }
-            syncNeedsToPlayer(player, activeByCharacter.get(charId) || current);
-        }
-
-        const prevAlert = lastStarvationAlertAt.get(charId) || 0;
-        if ((now - prevAlert) >= 24000) {
-            lastStarvationAlertAt.set(charId, now);
-            const causes = [];
-            if (starving) causes.push('fome zerada');
-            if (dehydrated) causes.push('sede zerada');
-            ViccsUi?.notify?.(player, {
-                title: 'Risco Mortal',
-                description: `Você está sofrendo dano por ${causes.join(' e ')}! Alimente-se ou hidrate-se imediatamente.`,
-                tone: 'error',
-                duration: 5000,
-            });
-        }
+        processStarvationForChar(charId, player, current, now, { warnOnly: false });
     }
 }
 
@@ -575,6 +702,7 @@ const needsApi = Object.freeze({
         if (!char?.id) return false;
         const fresh = createDefaultNeedsState(char.id, config.vitals || {});
         activeByCharacter.set(char.id, fresh);
+        restoreStarvationStateForChar(char.id, player);
         await database.saveNeeds(fresh);
         syncNeedsToPlayer(player, fresh);
         return true;
@@ -582,6 +710,7 @@ const needsApi = Object.freeze({
     async resetCharacterProgress(characterId) {
         const numericId = Number(characterId);
         if (!Number.isSafeInteger(numericId) || numericId <= 0) return false;
+        restoreStarvationStateForChar(numericId, null);
         activeByCharacter.delete(numericId);
         playerByCharacter.delete(numericId);
         manaLockByChar.delete(numericId);
@@ -653,13 +782,14 @@ Events.on('hmp:character:unloading', (payload) => {
     if (state) {
         void database.saveNeeds(state).catch(() => { });
     }
+    const player = payload?.session?.player || (playerByCharacter.get(charId) ? resolveOnlinePlayer(playerByCharacter.get(charId)) : null);
+    restoreStarvationStateForChar(charId, player);
     activeByCharacter.delete(charId);
     playerByCharacter.delete(charId);
     manaRegenPausedChars.delete(charId);
     manaLockByChar.delete(charId);
     lastDrainSaveAt.delete(charId);
     lastObservedHpByChar.delete(charId);
-    lastStarvationAlertAt.delete(charId);
     lastShieldNotifyAt.delete(charId);
 });
 
@@ -669,13 +799,13 @@ Events.on('playerDisconnect', (player) => {
         if (pid === player.id) {
             const state = activeByCharacter.get(charId);
             if (state) void database.saveNeeds(state).catch(() => { });
+            restoreStarvationStateForChar(charId, player);
             activeByCharacter.delete(charId);
             playerByCharacter.delete(charId);
             manaRegenPausedChars.delete(charId);
             manaLockByChar.delete(charId);
             lastDrainSaveAt.delete(charId);
             lastObservedHpByChar.delete(charId);
-            lastStarvationAlertAt.delete(charId);
             lastShieldNotifyAt.delete(charId);
         }
     }
@@ -716,6 +846,14 @@ Events.on('resourceStop', (name) => {
     starvationTimer = null;
     hpMonitorTimer = null;
     manaLockByChar.clear();
+    for (const charId of [...starvationRecoveryPausedChars]) {
+        const pid = playerByCharacter.get(charId);
+        const player = pid ? resolveOnlinePlayer(pid) : null;
+        restoreStarvationStateForChar(charId, player);
+    }
+    starvationTrackerByChar.clear();
+    lastStarvationSetHpByChar.clear();
+    lastStarvationDiagWarnAt.clear();
     for (const state of activeByCharacter.values()) {
         void database.saveNeeds(state).catch(() => { });
     }

@@ -99,6 +99,179 @@ function computeStarvationHealthDelta(state, vitalsConfig = {}) {
 }
 
 /**
+ * Resolve snapshot de vida no contrato real do ArcaneMPServer 1.19.3:
+ * Player não expõe player.health nem player.getHealth(); a leitura autoritativa
+ * vem de Pvp.getVitals(player.id) (ou hmp-pvp.vitals(player.id)).
+ */
+function resolvePlayerHealthSnapshot(player, { pvpVitals = null, nativeVitals = null } = {}) {
+    const pickVitals = (raw, source) => {
+        if (!raw || typeof raw !== 'object') return null;
+        const hp = Number(raw.hp);
+        if (!Number.isFinite(hp)) return null;
+        const rawMax = Number(raw.max);
+        const playerMax = Number(player?.maxHealth);
+        const max = (Number.isFinite(rawMax) && rawMax > 0)
+            ? rawMax
+            : ((Number.isFinite(playerMax) && playerMax > 0) ? playerMax : 200);
+        const ageMs = Number.isFinite(Number(raw.ageMs)) ? Math.max(0, Number(raw.ageMs)) : null;
+        return {
+            hp: Math.max(0, Math.round(hp * 100) / 100),
+            max: Math.max(1, Math.round(max * 100) / 100),
+            ageMs,
+            source,
+        };
+    };
+
+    const fromHmp = pickVitals(pvpVitals, 'pvp_vitals');
+    if (fromHmp) return fromHmp;
+
+    const fromNative = pickVitals(nativeVitals, 'native_vitals');
+    if (fromNative) return fromNative;
+
+    try {
+        const legacyHp = Number(player?.health ?? player?.getHealth?.());
+        if (Number.isFinite(legacyHp)) {
+            const playerMax = Number(player?.maxHealth);
+            const max = (Number.isFinite(playerMax) && playerMax > 0) ? playerMax : 200;
+            return {
+                hp: Math.max(0, Math.round(legacyHp * 100) / 100),
+                max: Math.max(1, Math.round(max * 100) / 100),
+                ageMs: 0,
+                source: 'legacy_player',
+            };
+        }
+    } catch (_) { }
+    return null;
+}
+
+/**
+ * Verifica proteção contra dano no contrato real do ArcaneMPServer 1.19.3:
+ * Player expõe o método isInvulnerable(), não a propriedade invulnerable.
+ */
+function isPlayerInvulnerableState(player, adminGodActive = false) {
+    if (!player) return false;
+    if (adminGodActive === true) return true;
+    try {
+        if (typeof player.isInvulnerable === 'function') {
+            return player.isInvulnerable() === true;
+        }
+        return player.invulnerable === true;
+    } catch (_) {
+        return false;
+    }
+}
+
+/**
+ * Evita repetir o mesmo passo de dano quando Pvp.getVitals ainda não recebeu
+ * o relatório atualizado após player.setHealth(nextHp), mantendo liveness com TTL.
+ */
+function resolveEffectiveStarvationHp(hpSnap, prevSet = null, now = Date.now(), staleWindowMs = 30000) {
+    if (!hpSnap || !Number.isFinite(Number(hpSnap.hp))) return null;
+    const currentHp = Math.max(0, Number(hpSnap.hp));
+    if (
+        prevSet
+        && Number.isFinite(Number(prevSet.hp))
+        && Number.isFinite(Number(prevSet.at))
+        && (hpSnap.source === 'pvp_vitals' || hpSnap.source === 'native_vitals')
+        && hpSnap.ageMs !== null
+    ) {
+        const reportedAt = now - Math.max(0, Number(hpSnap.ageMs));
+        if (reportedAt < prevSet.at && (now - prevSet.at) < staleWindowMs) {
+            return Math.min(currentHp, Math.max(0, Number(prevSet.hp)));
+        }
+    }
+    return currentHp;
+}
+
+/**
+ * Avalia o estado de fome/sede zeradas com período de graça e aviso prévio
+ * antes do primeiro tick de dano real na vida.
+ */
+function evaluateStarvationStep(state, tracker = null, vitalsConfig = {}, now = Date.now()) {
+    const { damage, starving, dehydrated } = computeStarvationHealthDelta(state, vitalsConfig);
+    if (!starving && !dehydrated) {
+        return {
+            active: false,
+            phase: null,
+            damage: 0,
+            shouldDamage: false,
+            shouldNotify: false,
+            starving: false,
+            dehydrated: false,
+            graceRemainingMs: 0,
+            causes: [],
+            nextTracker: null,
+        };
+    }
+
+    const graceMs = Math.max(0, Number(vitalsConfig.starvationGraceMs ?? 16000));
+    const notifyCooldownMs = Math.max(5000, Number(vitalsConfig.starvationNotifyCooldownMs ?? 24000));
+    const causes = [];
+    if (starving) causes.push('fome zerada');
+    if (dehydrated) causes.push('sede zerada');
+    const axesKey = `${starving ? 'h' : ''}${dehydrated ? 't' : ''}`;
+
+    const nextTracker = (tracker && Number.isFinite(Number(tracker.startedAt)))
+        ? {
+            startedAt: Number(tracker.startedAt),
+            graceNotified: Boolean(tracker.graceNotified),
+            lastAxesKey: String(tracker.lastAxesKey || ''),
+            damageStarted: Boolean(tracker.damageStarted),
+            lastAlertAt: Number(tracker.lastAlertAt || 0),
+        }
+        : {
+            startedAt: now,
+            graceNotified: false,
+            lastAxesKey: '',
+            damageStarted: false,
+            lastAlertAt: 0,
+        };
+
+    const elapsedMs = Math.max(0, now - nextTracker.startedAt);
+    if (elapsedMs < graceMs) {
+        const shouldNotify = !nextTracker.graceNotified || nextTracker.lastAxesKey !== axesKey;
+        if (shouldNotify) {
+            nextTracker.graceNotified = true;
+            nextTracker.lastAxesKey = axesKey;
+            nextTracker.lastAlertAt = now;
+        }
+        return {
+            active: true,
+            phase: 'grace',
+            damage: 0,
+            shouldDamage: false,
+            shouldNotify,
+            starving,
+            dehydrated,
+            graceRemainingMs: Math.max(0, graceMs - elapsedMs),
+            causes,
+            nextTracker,
+        };
+    }
+
+    const shouldNotify = !nextTracker.damageStarted
+        || nextTracker.lastAxesKey !== axesKey
+        || (now - nextTracker.lastAlertAt) >= notifyCooldownMs;
+    if (shouldNotify) {
+        nextTracker.damageStarted = true;
+        nextTracker.lastAxesKey = axesKey;
+        nextTracker.lastAlertAt = now;
+    }
+    return {
+        active: true,
+        phase: 'damage',
+        damage,
+        shouldDamage: damage > 0,
+        shouldNotify,
+        starving,
+        dehydrated,
+        graceRemainingMs: 0,
+        causes,
+        nextTracker,
+    };
+}
+
+/**
  * Absorve dano recebido usando o Escudo Mágico ("sobrevida") antes da vida real.
  */
 function absorbDamageWithShield(state, damageAmount = 0) {
@@ -374,6 +547,10 @@ module.exports = {
     normalizeNeedsRow,
     computeManaRegenMultiplier,
     computeStarvationHealthDelta,
+    resolvePlayerHealthSnapshot,
+    isPlayerInvulnerableState,
+    resolveEffectiveStarvationHp,
+    evaluateStarvationStep,
     absorbDamageWithShield,
     applyNeedsTick,
     applyConsumableEffects,

@@ -1137,7 +1137,11 @@ async function handleEquipmentApply(player, rawPayload) {
                 return done(false, { reason: 'API de varinha indisponível.' });
             }
             const ret = player.wand.setStyle(req.style, (err) => {
-                done(!err, err ? { reason: String(err?.message || err) } : {});
+                try {
+                    done(!err, err ? { reason: String(err?.message || err) } : {});
+                } catch (cbErr) {
+                    logger.warn(`Erro no callback wand.setStyle para player #${player?.id}: ${cbErr instanceof Error ? cbErr.message : String(cbErr)}`);
+                }
             });
             if (ret && typeof ret.then === 'function') {
                 await ret;
@@ -1146,9 +1150,9 @@ async function handleEquipmentApply(player, rawPayload) {
             const charId = getActiveCharacterId(player);
             if (charId > 0) {
                 try {
-                    const charsApi = ViccsCore?.ecosystem?.getApi?.('viccs-characters') || ViccsCore?.safeImport?.('viccs-characters');
+                    const charsApi = getOptApi('viccs-characters');
                     if (charsApi?.wands?.saveIngameModel) {
-                        void charsApi.wands.saveIngameModel(charId, { styleId: req.style }).catch(() => {});
+                        void Promise.resolve(charsApi.wands.saveIngameModel(charId, { styleId: req.style })).catch(() => {});
                     }
                 } catch (_) {}
             }
@@ -1165,25 +1169,37 @@ async function handleEquipmentApply(player, rawPayload) {
                 : null,
         };
         const persistAppliedGear = () => {
-            const char = Core?.characters?.active?.(player);
-            if (!char?.id) return;
             try {
-                const invApi = getOptApi('hmp-inventory');
-                if (invApi?.native?.save) {
-                    void invApi.native.save(player, char).catch(() => {});
-                }
-            } catch (_) {}
-            try {
-                const charsApi = ViccsCore?.ecosystem?.getApi?.('viccs-characters') || ViccsCore?.safeImport?.('viccs-characters');
-                if (charsApi?.wardrobe?.syncGearSnapshot) {
-                    void charsApi.wardrobe.syncGearSnapshot(player, char).catch(() => {});
-                }
-            } catch (_) {}
+                const coreApi = getOptApi('hmp-core');
+                const char = coreApi?.characters?.active?.(player);
+                if (!char?.id) return;
+                try {
+                    const invApi = getOptApi('hmp-inventory');
+                    if (invApi?.native?.save) {
+                        void Promise.resolve(invApi.native.save(player, char)).catch(() => {});
+                    }
+                } catch (_) {}
+                try {
+                    const charsApi = getOptApi('viccs-characters');
+                    if (charsApi?.wardrobe?.syncGearSnapshot) {
+                        void Promise.resolve(charsApi.wardrobe.syncGearSnapshot(player, char)).catch(() => {});
+                    }
+                } catch (_) {}
+            } catch (persistErr) {
+                logger.warn(`Erro ao persistir equipamento aplicado para player #${player?.id}: ${persistErr instanceof Error ? persistErr.message : String(persistErr)}`);
+            }
         };
         const ret = player.gear.apply(patch, (err) => {
-            const ok = !err;
-            if (ok) persistAppliedGear();
-            done(ok, err ? { reason: String(err?.message || err) } : {});
+            try {
+                const ok = !err;
+                if (ok) persistAppliedGear();
+                done(ok, err ? { reason: String(err?.message || err) } : {});
+            } catch (cbErr) {
+                logger.warn(`Erro no callback gear.apply para player #${player?.id}: ${cbErr instanceof Error ? cbErr.message : String(cbErr)}`);
+                try {
+                    done(false, { reason: 'Falha interna ao confirmar equipamento.' });
+                } catch (_) {}
+            }
         });
         if (ret && typeof ret.then === 'function') {
             await ret;
@@ -1293,6 +1309,12 @@ Events.on('hmp:character:loaded', (payload) => {
         ...buildHudConfigPayload(config),
         worldMaps: WorldMapProjection.getConfigSnapshot(),
         allowNativeMenuToggle: false,
+    }));
+    player.emit('viccs:ui:nametags:policy', JSON.stringify({
+        showPlayerNametags: config.nametags?.showPlayerNametags === true,
+    }));
+    player.emit('viccs:ui:audio:config', JSON.stringify({
+        mutedNativeEvents: Array.isArray(config.audio?.mutedNativeEvents) ? config.audio.mutedNativeEvents : [],
     }));
     void syncNativeMenuAuthForPlayer(player);
     void worldMapBridge.syncPlayer(player).catch(() => {});

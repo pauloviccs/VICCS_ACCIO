@@ -1434,7 +1434,8 @@ test('1.17.4.0.0.7a Gizmo OBB +Z positivo, Camera.worldToScreen/screenToRay, Qua
     assert.match(uiClientMain, /syncMenuNametags/);
     assert.match(uiClientMain, /Nametags\.setVisible\(desiredVisible\)/);
     assert.match(clientMain, /setBuilderNametagsSuppressed/);
-    assert.match(clientMain, /Nametags\.setVisible\(!suppressed\)/);
+    assert.match(clientMain, /Events\.emit\('viccs:ui:menuState'/);
+    assert.doesNotMatch(clientMain, /Nametags\.setVisible\s*\(/);
 });
 
 test('1.17.4.0.0.7b Colliders fisicos NPC/Prop, Nametags HUD anti-overlap em F4/Book e Camera 3D com RMB no Gizmo/Voo', async () => {

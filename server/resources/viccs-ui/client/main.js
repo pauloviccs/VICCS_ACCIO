@@ -467,6 +467,10 @@ let avatarSurround = '#0A0808';
 let avatarPollTimer = null;
 const bookHiddenHudGroups = new Set();
 const menuNametagSuppressors = new Set();
+const nametagsConfig = {
+    showPlayerNametags: false,
+};
+let nametagsPolicyExplicitlySet = false;
 const NPC_TAG_SMALL_BEASTS = new Set([
     'niffler', 'niffleroffspring', 'puffskein', 'puffskeinoffspring',
     'mooncalf', 'mooncalfoffspring', 'kneazle', 'kneazleoffspring',
@@ -496,9 +500,26 @@ function isAnyMenuSuppressingNametags() {
     return false;
 }
 
+function computeDesiredNametagsVisible() {
+    if (nametagsConfig.showPlayerNametags !== true) return false;
+    return !isAnyMenuSuppressingNametags();
+}
+
+function emitNametagsState(desiredVisible, shouldHide) {
+    try {
+        Events.emit('viccs:ui:nametags:state', JSON.stringify({
+            owner: 'viccs-ui',
+            visible: Boolean(desiredVisible),
+            showPlayerNametags: nametagsConfig.showPlayerNametags === true,
+            suppressed: Boolean(shouldHide),
+            suppressors: [...menuNametagSuppressors],
+        }));
+    } catch (_) { }
+}
+
 function syncMenuNametags(force = false) {
     const shouldHide = isAnyMenuSuppressingNametags();
-    const desiredVisible = !shouldHide;
+    const desiredVisible = computeDesiredNametagsVisible();
     if (!force && lastAppliedNametagsVisible === desiredVisible) return;
     lastAppliedNametagsVisible = desiredVisible;
     try {
@@ -506,6 +527,17 @@ function syncMenuNametags(force = false) {
             Nametags.setVisible(desiredVisible);
         }
     } catch (_) { }
+    emitNametagsState(desiredVisible, shouldHide);
+}
+
+function applyNametagsPolicy(rawPolicy) {
+    const p = rawPolicy && typeof rawPolicy === 'object' ? rawPolicy : {};
+    nametagsConfig.showPlayerNametags = p.showPlayerNametags === true;
+    nametagsPolicyExplicitlySet = true;
+    if (!nametagsConfig.showPlayerNametags) {
+        clearPeerVoiceNametags();
+    }
+    syncMenuNametags(true);
 }
 
 function setMenuNametagSuppressed(source, suppressed) {
@@ -1016,10 +1048,80 @@ const CLIENT_LOOP_BLACKLIST = new Set([
     'accio_cast',
 ]);
 
+const LOOP_RISK_BREW_PATTERNS = [
+    /^nurturing_brewing_/i,
+    /(?:^|_)cauldron(?:_|$).*(?:loop|bubbl|boil|simmer|spawn|complete)/i,
+    /(?:^|_)brew(?:ing)?(?:_|$).*(?:loop|bubbl|boil|simmer|spawn|complete)/i,
+    /(?:^|_)potion(?:_|$).*(?:loop|bubbl|boil|simmer)/i,
+    /(?:bubbl|simmer|boil).*(?:cauldron|brew|potion)/i,
+];
+
+const DEFAULT_MUTED_NATIVE_EVENTS = [
+    'Nurturing_Brewing_CompleteBrewing_Play',
+    'Nurturing_Brewing_CauldronSpawn_Play',
+];
+let mutedNativeAudioEvents = [...DEFAULT_MUTED_NATIVE_EVENTS];
+const activeClientSfxHandles = new Map(); // handle -> { timer, cue, loopRisk }
+const pendingClientSfxTimers = new Set();
+let clientAudioStopped = false;
+
+function isLoopRiskAudioCue(name) {
+    const lower = String(name || '').trim().toLowerCase();
+    if (!lower) return false;
+    if (CLIENT_LOOP_BLACKLIST.has(lower)) return true;
+    return LOOP_RISK_BREW_PATTERNS.some((re) => re.test(lower));
+}
+
+function setMutedNativeAudioEvents(eventsList) {
+    if (!Array.isArray(eventsList)) return;
+    const merged = new Set(DEFAULT_MUTED_NATIVE_EVENTS);
+    for (const item of eventsList) {
+        const clean = String(item || '').trim();
+        if (clean) merged.add(clean);
+    }
+    mutedNativeAudioEvents = [...merged];
+    applyMutedNativeAudioEvents();
+}
+
+function applyMutedNativeAudioEvents() {
+    if (typeof Audio === 'undefined' || typeof Audio.setMutedEvents !== 'function') return false;
+    try {
+        Audio.setMutedEvents([...mutedNativeAudioEvents]);
+        return true;
+    } catch (_) {
+        return false;
+    }
+}
+
+function stopTrackedClientSfx(handle) {
+    const entry = activeClientSfxHandles.get(handle);
+    if (entry?.timer) {
+        try { clearTimeout(entry.timer); } catch (_) { }
+    }
+    activeClientSfxHandles.delete(handle);
+    try {
+        if (typeof Audio !== 'undefined' && typeof Audio.stopSound === 'function' && handle > 0) {
+            Audio.stopSound(handle);
+        }
+    } catch (_) { }
+}
+
+function stopAllClientSfx({ onlyLoopRisk = false } = {}) {
+    for (const t of [...pendingClientSfxTimers]) {
+        try { clearTimeout(t); } catch (_) { }
+        pendingClientSfxTimers.delete(t);
+    }
+    for (const [handle, entry] of [...activeClientSfxHandles.entries()]) {
+        if (onlyLoopRisk && !entry?.loopRisk) continue;
+        stopTrackedClientSfx(handle);
+    }
+}
+
 function playClientSfx(name, maxDurationMs = 2800) {
     const raw = String(name || '').trim();
-    if (!raw) return false;
-    const clean = CLIENT_LOOP_BLACKLIST.has(raw.toLowerCase()) ? 'fgb_magic_item_pickup_Play' : raw;
+    if (!raw || clientAudioStopped) return false;
+    const loopRisk = isLoopRiskAudioCue(raw);
+    const clean = loopRisk ? 'fgb_magic_item_pickup_Play' : raw;
     try {
         if (typeof Audio !== 'undefined' && typeof Audio.playSound === 'function') {
             try {
@@ -1029,19 +1131,24 @@ function playClientSfx(name, maxDurationMs = 2800) {
                 }
             } catch (_) { }
             const playOnce = () => {
+                if (clientAudioStopped) return 0;
                 const handle = Number(Audio.playSound(clean)) || 0;
-                if (handle > 0 && typeof Audio.stopSound === 'function' && maxDurationMs > 0) {
-                    setTimeout(() => {
-                        try { Audio.stopSound(handle); } catch (_) { }
-                    }, maxDurationMs);
+                if (handle > 0 && typeof Audio.stopSound === 'function') {
+                    const effectiveMs = maxDurationMs > 0 ? maxDurationMs : 2800;
+                    const timer = setTimeout(() => {
+                        stopTrackedClientSfx(handle);
+                    }, effectiveMs);
+                    activeClientSfxHandles.set(handle, { timer, cue: clean, loopRisk });
                 }
                 return handle;
             };
             const firstHandle = playOnce();
             if (firstHandle > 0) return true;
-            setTimeout(() => {
+            const retryTimer = setTimeout(() => {
+                pendingClientSfxTimers.delete(retryTimer);
                 try { playOnce(); } catch (_) { }
             }, 420);
+            pendingClientSfxTimers.add(retryTimer);
             return false;
         }
     } catch (_) { }
@@ -4407,9 +4514,15 @@ Events.on('anchorReleased', (reason) => {
 Events.on('viccs:ui:hud:config', (raw) => {
     const cfg = parseJsonSafe(raw, null);
     if (!cfg) return;
-    const { worldMaps, ...rest } = cfg;
+    const { worldMaps, nametags, mutedNativeEvents, ...rest } = cfg;
     if (worldMaps && typeof worldMaps === 'object') {
         worldMapsConfig = worldMaps;
+    }
+    if (nametags && typeof nametags === 'object') {
+        applyNametagsPolicy(nametags);
+    }
+    if (Array.isArray(mutedNativeEvents)) {
+        setMutedNativeAudioEvents(mutedNativeEvents);
     }
     hudConfig = { ...hudConfig, ...rest };
     registerShortcuts();
@@ -4636,6 +4749,13 @@ Events.on('viccs:ui:voice:peerTalking', (raw) => {
     const upd = parseJsonSafe(raw, null);
     const pid = Number(upd?.playerId || 0);
     if (!pid) return;
+    if (nametagsPolicyExplicitlySet && nametagsConfig.showPlayerNametags !== true) {
+        try {
+            Nametags.clearLabel?.(pid);
+            peerVoiceNametags.delete(pid);
+        } catch (_) { }
+        return;
+    }
     try {
         if (upd.talking && !hiddenNoclipPeers.has(pid)) {
             const label = upd.tier === 0 ? '(( sussurrando ))' : (upd.tier === 2 ? '(( gritando ))' : '(( falando ))');
@@ -4682,6 +4802,33 @@ Events.on('viccs:ui:avatar:framing', (raw) => {
 Events.on('viccs:ui:avatar:release', (raw) => {
     const d = parseJsonSafe(raw, {});
     releaseAvatarPreview(d.owner || null);
+});
+
+Events.on('viccs:ui:nametags:policy', (raw) => {
+    const d = parseJsonSafe(raw, null);
+    if (d && typeof d === 'object') applyNametagsPolicy(d);
+});
+
+Events.on('viccs:ui:nametags:suppress', (raw) => {
+    const d = parseJsonSafe(raw, {});
+    if (d?.source) {
+        setMenuNametagSuppressed(String(d.source), Boolean(d.suppressed ?? d.open));
+    }
+});
+
+Events.on('viccs:ui:audio:config', (raw) => {
+    const d = parseJsonSafe(raw, null);
+    if (d && Array.isArray(d.mutedNativeEvents)) {
+        setMutedNativeAudioEvents(d.mutedNativeEvents);
+    }
+});
+
+Events.on('viccs:ui:audio:stopAll', () => {
+    stopAllClientSfx();
+});
+
+Events.on('viccs:zones:exited', () => {
+    stopAllClientSfx({ onlyLoopRisk: true });
 });
 
 Events.on('viccs:ui:menuState', (raw) => {
@@ -4775,6 +4922,8 @@ try { Events.emitServer('viccs:ui:worldmap:npcs:request', '{}'); } catch (_) { }
         startHudPoll();
     }
     applyLocalVoiceSettings(voiceConfig);
+    applyMutedNativeAudioEvents();
+    syncMenuNametags(true);
     applyNativePauseRule();
     syncStandaloneInteractPrompt();
     registerShortcuts();
@@ -4783,12 +4932,16 @@ try { Events.emitServer('viccs:ui:worldmap:npcs:request', '{}'); } catch (_) { }
 
 Events.on('loadingFinished', () => {
     ensureNativeMapUnlocked();
+    applyMutedNativeAudioEvents();
+    syncMenuNametags(true);
     syncStandaloneInteractPrompt();
     scheduleNativeHudEnforcement();
 });
 
 Events.on('hmp-spawn:complete', () => {
     ensureNativeMapUnlocked();
+    applyMutedNativeAudioEvents();
+    syncMenuNametags(true);
     syncStandaloneInteractPrompt();
     scheduleNativeHudEnforcement();
     applyLocalVoiceSettings(voiceConfig);
@@ -4809,12 +4962,15 @@ Events.on('hmp:spawn:complete', () => {
 
 Events.on('playerMapTravelComplete', () => {
     ensureNativeMapUnlocked();
+    applyMutedNativeAudioEvents();
+    syncMenuNametags(true);
     syncStandaloneInteractPrompt();
     scheduleNativeHudEnforcement();
 });
 
 Events.on('hmp-characters:close', () => {
     ensureNativeMapUnlocked();
+    syncMenuNametags(true);
     scheduleNativeHudEnforcement();
     applyLocalVoiceSettings(voiceConfig);
 });
@@ -4879,7 +5035,9 @@ Events.on('resourceStop', (name) => {
         closeBookOverlay(false);
         setBookHudHidden(false);
         menuNametagSuppressors.clear();
-        try { Nametags?.setVisible?.(true); } catch (_) { }
+        clientAudioStopped = true;
+        stopAllClientSfx();
+        try { Nametags?.setVisible?.(nametagsConfig.showPlayerNametags === true); } catch (_) { }
         syncNativeHudPolicy(false);
         if (parchmentView >= 0) Web.destroyView(parchmentView);
         if (fadeView >= 0) Web.destroyView(fadeView);
@@ -4908,6 +5066,8 @@ Events.on('resourceStop', (name) => {
 
 registerShortcuts();
 applyNativePauseRule();
+applyMutedNativeAudioEvents();
+syncMenuNametags(true);
 try { Events.emitServer('viccs:npcs:nametags:request', '{}'); } catch (_) { }
 try { Events.emitServer('viccs:ui:worldmap:request', '{}'); } catch (_) { }
 try { Events.emitServer('viccs:ui:worldmap:npcs:request', '{}'); } catch (_) { }

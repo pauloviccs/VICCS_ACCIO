@@ -68,7 +68,11 @@
   },
   "audio": {
     "// maxCueDurationSeconds": "Duracao maxima de qualquer efeito sonoro de UI em segundos para impedir loops infinitos.",
-    "maxCueDurationSeconds": 3
+    "maxCueDurationSeconds": 3,
+    "mutedNativeEvents": [
+      "Nurturing_Brewing_CompleteBrewing_Play",
+      "Nurturing_Brewing_CauldronSpawn_Play"
+    ]
   },
   "audioCues": {
     "// nota": "Apenas eventos one-shot seguros do Wwise (nunca sons continuos sem stop).",
@@ -120,7 +124,7 @@
     "defaultVolume": 1,
     "defaultTier": 1,
     "muteWhileDead": true,
-    "showNametagIndicator": true,
+    "showNametagIndicator": false,
     "rangesCm": {
       "whisper": 300,
       "normal": 700,
@@ -143,6 +147,9 @@
         "shortLabel": "Grito"
       }
     }
+  },
+  "nametags": {
+    "showPlayerNametags": false
   },
   "worldMap": {
     "enabled": true,

@@ -39,13 +39,9 @@ let selectedNpc = null;
 let dragSession = null;
 
 function setBuilderNametagsSuppressed(suppressed) {
+    // viccs-ui é o único dono de Nametags.setVisible; o Builder apenas sinaliza seu estado de menu/painel.
     try {
         Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-builder:panel', open: Boolean(suppressed) }));
-    } catch (_) { }
-    try {
-        if (typeof Nametags !== 'undefined' && typeof Nametags.setVisible === 'function') {
-            Nametags.setVisible(!suppressed);
-        }
     } catch (_) { }
 }
 

@@ -352,22 +352,22 @@ export const App: React.FC = () => {
       return;
     }
     const baseSim: LauncherUpdateCheck = {
-      currentVersion: '0.0.8.a',
-      latestVersion: '0.0.9.a',
+      currentVersion: '0.0.9.a',
+      latestVersion: '0.0.10.a',
       updateAvailable: true,
       downloadUrl: 'tauri-updater://signed',
       sha256: '',
       releaseNotes: [
         sim === 'mandatory'
-          ? '[OBRIGATÓRIA] Compatibilidade exigida com ArcaneMP 1.19.3 (clientes pré-1.19.0 não conectam).'
-          : 'Nova versão com Hero de Notícias em slide e suporte ao ArcaneMP 1.19.3.',
+          ? '[OBRIGATÓRIA] Compatibilidade exigida com ArcaneMP 1.20.0 (Framework 46.0.0). Clientes antigos não conectam.'
+          : 'Nova versão com suporte ao ArcaneMP 1.20.0 (Framework 46.0.0).',
       ],
       source: 'tauri-updater',
       officialUpdate: true,
       mandatory: sim === 'mandatory',
       mandatoryReason:
         sim === 'mandatory'
-          ? 'Compatibilidade exigida com ArcaneMP 1.19.3 (clientes pré-1.19.0 não conectam).'
+          ? 'Compatibilidade exigida com ArcaneMP 1.20.0 (Framework 46.0.0). Clientes antigos não conectam.'
           : null,
     };
     setUpdateInfo(baseSim);
@@ -798,14 +798,14 @@ export const App: React.FC = () => {
     <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[#0A0808] text-[#F3EDE2]">
       {showSplash && (
         <OpeningSplash
-          displayVersion={updateInfo?.currentVersion || '0.0.8.a'}
+          displayVersion={updateInfo?.currentVersion || '0.0.9.a'}
           reducedMotion={Boolean(settings?.reducedMotion)}
           onComplete={() => setShowSplash(false)}
         />
       )}
 
       <TitleBar
-        displayVersion={updateInfo?.currentVersion || '0.0.8.a'}
+        displayVersion={updateInfo?.currentVersion || '0.0.9.a'}
         serverProbe={serverProbe}
         serverLabel={activeServer?.label || 'Accio RP'}
         updateInfo={updateInfo}

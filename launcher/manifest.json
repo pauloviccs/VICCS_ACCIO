@@ -1,19 +1,19 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-21T00:14:50.476Z",
+  "generatedAt": "2026-12-25T13:03:58.141Z",
   "launcher": {
-    "displayVersion": "0.0.8.a",
-    "semver": "0.0.8",
+    "displayVersion": "0.0.9.a",
+    "semver": "0.0.9",
     "channel": "alpha",
     "githubRepo": "",
-    "releaseTag": "launcher-v0.0.8.a",
-    "installerUrl": "http://45.146.81.41:27080/launcher/Accio_RP_Launcher_0.0.8_x64-setup.exe",
-    "installerSha256": "2bd963a3ce103e9e65e1e781e8766418b2dc57779fb4ef19244fe07445644a35",
+    "releaseTag": "launcher-v0.0.9.a",
+    "installerUrl": "http://45.146.81.41:27080/launcher/Accio_RP_Launcher_0.0.9_x64-setup.exe",
+    "installerSha256": "c25914d0740bc0c16405de788d61ad3dfb00bb6ca600843fda68e15bb348ef25",
     "releaseNotes": [
-      "[OBRIGATÓRIA] Atualização exigida para compatibilidade com ArcaneMP 1.19.3 (Framework 45.2.0). Clientes pré-1.19.0 não conectam ao servidor.",
-      "Hero section de notícias em slide inspirado no Riot Client consumindo publicações reais do Supabase.",
-      "Aviso flutuante de atualização disponível com estados completos, progresso e dispensa por sessão.",
-      "Voice chat atualizado para os novos alcances ArcaneMP 1.19.2+ (3 m sussurro / 7 m fala / 15 m grito)."
+      "[OBRIGATÓRIA] Atualização exigida para compatibilidade com ArcaneMP 1.20.0 (Framework 46.0.0). Clientes antigos não conectam ao servidor e vice-versa.",
+      "Runtime do cliente atualizado para ArcaneMP 1.20.0 com modelos locais de fala (ONNX zipformer2 + whisper/tiny.en).",
+      "Voice casting permanece em modo sombra (cast: false) com teto rígido de 4 slots nativos de magia.",
+      "Inclui convergência de inventário (patch local hmp-inventory) e correções das levas de testes recentes."
     ]
   },
   "servers": {
@@ -35,20 +35,20 @@
     }
   },
   "clientRuntime": {
-    "arcanempVersion": "1.19.3",
-    "frameworkVersion": "45.2.0",
-    "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.19.3.zip",
-    "archiveSha256": "d7b3dbae977d0e8643b5f8bdc6685861da11e91893695ba813987c4a4b22ffe3",
+    "arcanempVersion": "1.20.0",
+    "frameworkVersion": "46.0.0",
+    "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.20.0.zip",
+    "archiveSha256": "ad5faae24feddfe113bc9af780cfa17fe09cc31bb7ae4d17547fece43e60283a",
     "requiredFiles": [
       {
         "path": "ArcaneMPLauncher.exe",
-        "sha256": "c7f3924be8f6b635149e34128a03b44c6fcdb0cea01f6c3ab30f96d9cd1e49dd",
-        "size": 6678384
+        "sha256": "9b7e20f6d60a8cc56e7c2b7989c04975ef9d4cfe517ddd102edb71e1e8ca40ba",
+        "size": 6679256
       },
       {
         "path": "ArcaneMPClient.dll",
-        "sha256": "65ccba537710dcb8f0dba5cf29cdc9ae343671aa934ebbc553bdce29f44fad1b",
-        "size": 49045872
+        "sha256": "2279d43f4aa6081aa3b68a67c660fb609516de38ddca11e4daa1db0f7614f9e4",
+        "size": 49102544
       },
       {
         "path": "files/paks/RemoteAvatar_P.pak",
@@ -85,7 +85,7 @@
   "customPaks": [],
   "resources": {
     "serverVersion": "0.5.0",
-    "count": 41,
+    "count": 42,
     "items": [
       {
         "name": "hmp-activities",
@@ -179,7 +179,7 @@
       },
       {
         "name": "hmp-loot",
-        "version": "0.12.0",
+        "version": "0.13.0",
         "kind": "hmp"
       },
       {
@@ -285,6 +285,11 @@
       {
         "name": "viccs-ui",
         "version": "1.0.0",
+        "kind": "viccs"
+      },
+      {
+        "name": "viccs-voice",
+        "version": "0.1.0",
         "kind": "viccs"
       },
       {

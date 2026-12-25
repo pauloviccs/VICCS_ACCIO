@@ -180,6 +180,7 @@ mod tests {
     fn alpha_version_ordering_works() {
         assert!(!is_newer_version("0.0.1.a", "0.0.1.a"));
         assert!(is_newer_version("0.0.1.a", "0.0.2.a"));
+        assert!(is_newer_version("0.0.8.a", "0.0.9.a"));
         assert!(is_newer_version("0.0.1.a", "0.0.1.b"));
         assert!(is_newer_version("0.0.1.a", "0.1.0"));
         assert!(!is_newer_version("0.1.0", "0.0.9.a"));

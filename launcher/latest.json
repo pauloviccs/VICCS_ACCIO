@@ -1,11 +1,11 @@
 {
-  "version": "0.0.8",
-  "notes": "[OBRIGATÓRIA] Atualização exigida para compatibilidade com ArcaneMP 1.19.3 (Framework 45.2.0). Clientes pré-1.19.0 não conectam ao servidor.\nHero section de notícias em slide inspirado no Riot Client consumindo publicações reais do Supabase.\nAviso flutuante de atualização disponível com estados completos, progresso e dispensa por sessão.\nVoice chat atualizado para os novos alcances ArcaneMP 1.19.2+ (3 m sussurro / 7 m fala / 15 m grito).",
-  "pub_date": "2026-12-21T00:14:50.683Z",
+  "version": "0.0.9",
+  "notes": "[OBRIGATÓRIA] Atualização exigida para compatibilidade com ArcaneMP 1.20.0 (Framework 46.0.0). Clientes antigos não conectam ao servidor e vice-versa.\nRuntime do cliente atualizado para ArcaneMP 1.20.0 com modelos locais de fala (ONNX zipformer2 + whisper/tiny.en).\nVoice casting permanece em modo sombra (cast: false) com teto rígido de 4 slots nativos de magia.\nInclui convergência de inventário (patch local hmp-inventory) e correções das levas de testes recentes.",
+  "pub_date": "2026-12-25T13:04:00.230Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUZTFwY2pVZG1kRmVqTE5iZTR4cWdwKy9sTG92MXlnRHNZZ1l0alpabUU4K25ZMDhhLzYvS29VNlh6L1plM3c0akJwL3JiQnJmeHJXdkZnZ1NkRVJOZ2o0ekxrMWI1ZHdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3ODExOTI4CWZpbGU6QWNjaW8gUlAgTGF1bmNoZXJfMC4wLjhfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMC44CjVqamlCSk5xOVJZcnNjWkFMOTAycjhGbG02MDdBQXFMbE41enBvWFNyZ0VGZGltaFNiNzZwcThxMnkvUkZpbWtRcDUvOS8wdE5sS1hlRWY4cVpsUUF3PT0K",
-      "url": "https://siwjyavftankitbdagzo.supabase.co/storage/v1/object/public/launcher-updates/Accio_RP_Launcher_0.0.8_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUZTFwY2pVZG1kRmI3UXpicUpOVlovT3Q0cEg2UlNvS3ZlRlgvbkRVTGxMQnBHbHRyNFNleldkTkpDM1cxdGkwODlQVGY2RjB0UEI5NlZ5R3g1TGJzZ1phQ2lsQ09HaGdjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjAzODM3CWZpbGU6QWNjaW8gUlAgTGF1bmNoZXJfMC4wLjlfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMC45CkxJMjN4cGpBZnNoVXFjTURucEpZK2RpRno5Z2xwd3lmTjcweS81M0J5VnJPR0dOTXNleFYraXYvb0J5VEhRYTI1ajdwZkIzd1JJN05heXVleEtKOER3PT0K",
+      "url": "https://siwjyavftankitbdagzo.supabase.co/storage/v1/object/public/launcher-updates/Accio_RP_Launcher_0.0.9_x64-setup.exe"
     }
   }
 }

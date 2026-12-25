@@ -250,7 +250,7 @@
                         : `"${slot.speechId}"`;
                     phraseText = `Diga: ${phrases}`;
                 } else if (hasSpell) {
-                    phraseText = 'Ausente no Speech 1.19.3';
+                    phraseText = 'Ausente no Speech 1.20.0';
                 }
                 card.appendChild(el('div', 'vt-slot-phrase', phraseText));
 

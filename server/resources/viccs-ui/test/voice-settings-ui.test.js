@@ -220,7 +220,7 @@ test('aba Voz no Livro: abre, degrada graciosamente sem ponte, calibra 3x binár
     const txt1 = collectText(view);
     assert.match(txt1, /Não calibrado/);
     assert.match(txt1, /Sombra \(cast: false\)/);
-    assert.match(txt1, /Ausente no Speech 1\.19\.3/);
+    assert.match(txt1, /Ausente no Speech 1\.20\.0/);
 
     // Selecionar outro microfone
     const micSelect = findAll(view, (n) => n.tagName === 'SELECT')[0];

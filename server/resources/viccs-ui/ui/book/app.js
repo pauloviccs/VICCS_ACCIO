@@ -405,7 +405,7 @@ function renderActivePage() {
         titleEl.textContent = 'Sintonia Vocal';
         badgeEl.textContent = 'Modo Sombra';
         badgeEl.classList.remove('hidden');
-        statusEl.textContent = 'Reconhecimento local no cliente ArcaneMP 1.19.3. Nenhuma tentativa conjura feitiço nem debita mana.';
+        statusEl.textContent = 'Reconhecimento local no cliente ArcaneMP 1.20.0. Nenhuma tentativa conjura feitiço nem debita mana.';
         avatarController?.hide?.();
         getVoiceTabController()?.setVisible?.(isOpen);
         return;

@@ -1,6 +1,6 @@
 # viccs-voice (PoC descartável)
 
-Prova de conceito descartável de conjuração por voz usando **apenas** a API nativa local `Speech` do **ArcaneMP 1.19.3** (`sherpa-onnx` + `zipformer2` + `whisper/tiny.en` em `client/speech/` — nenhum áudio sai da máquina, sem CEF Web Speech e sem reconhecedor próprio).
+Prova de conceito descartável de conjuração por voz usando **apenas** a API nativa local `Speech` do **ArcaneMP 1.20.0** (`sherpa-onnx` + `zipformer2` + `whisper/tiny.en` em `client/speech/` — nenhum áudio sai da máquina, sem CEF Web Speech e sem reconhecedor próprio).
 
 ## Estado padrão (seguro)
 
@@ -8,7 +8,7 @@ Prova de conceito descartável de conjuração por voz usando **apenas** a API n
 - Por padrão roda em **modo sombra (só log/diagnóstico)**: ouve somente os 4 slots aprendidos quando **PTT está segurado E a varinha está sacada**, mede latência e registra no console, **sem conjurar e sem debitar mana**.
 - Atalho do painel de diagnóstico: **`F8`** (ou comando `/voice`).
 
-## APIs reais verificadas no binário `client/ArcaneMPClient.dll` (1.19.3)
+## APIs reais verificadas no binário `client/ArcaneMPClient.dll` (1.19.3, mantidas como base na 1.20.0)
 
 ### `Speech`
 - `Speech.isAvailable(): boolean` — `true` apenas em sessão, com voz ligada, microfone aberto e modelo carregado.

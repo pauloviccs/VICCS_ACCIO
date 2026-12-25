@@ -13,14 +13,16 @@
 
 | Artefato | Arquivos | Tamanho (bytes) | SHA-256 | Destino |
 | --- | ---: | ---: | --- | --- |
-| `.agent/vps/updates/1.20.0.0.0.10a/server_1.20.0.0.0.10a.zip` | `733` | `114.993.220` | `d19fa7639f12a7ed27d7ad4e8868fd4009e16726145997a39c0efd76495e7c4d` | Pasta pai de `server/` na VPS |
-| `launcher/dist-assets/client/arcanemp-client-1.20.0.zip` | `258` | `321.703.136` | `ad5faae24feddfe113bc9af780cfa17fe09cc31bb7ae4d17547fece43e60283a` | CDN `:27080/client/arcanemp-client-1.20.0.zip` |
-| `launcher/src-tauri/target/release/bundle/nsis/Accio RP Launcher_0.0.9_x64-setup.exe` | `1` | `8.680.549` | `c25914d0740bc0c16405de788d61ad3dfb00bb6ca600843fda68e15bb348ef25` | Supabase `launcher-updates` (como `Accio_RP_Launcher_0.0.9_x64-setup.exe`) + CDN `:27080/launcher/` |
-| `launcher/src-tauri/target/release/bundle/nsis/Accio RP Launcher_0.0.9_x64-setup.exe.sig` | `1` | `448` | `1e5df80de51d07c5297cba826aa810023cd8b10a8697f442b6fdaadac1f037b6` | Supabase `launcher-updates` |
-| `launcher/latest.json` (`[OBRIGATÓRIA]`) | `1` | `1.220` | `856d5d2846bc28c75ae4efee4cbe2eff3e828aeff438a8242fd83f81b2184460` | Supabase `launcher-updates/latest.json` *(por último)* |
-| `launcher/manifest.json` (`1.20.0` / `FW 46.0.0` / `0.0.9.a` / `42` resources) | `1` | `7.263` | `ea1969dbd361990b4ba306fa2d5d223bf1686d1ebdc2d49a0c3dfcf33c867b46` | CDN `:27080/manifest.json` e Supabase `accio_settings.launcher_manifest` |
+| `.agent/vps/updates/1.20.0.0.0.10a/1.20.0.0.0.10a.zip` *(combo `server/` + `launcher/` + `README-DEPLOY.md`)* | `738` | `123.669.111` | `5e1ad1a161602275d4f3fdc8a039a2831a4d07860cc65d3e3005c38fd10d0506` | Pacote único de transporte |
+| `.agent/vps/updates/1.20.0.0.0.10a/server_1.20.0.0.0.10a.zip` *(espelhado em `server/`)* | `733` | `114.993.220` | `d19fa7639f12a7ed27d7ad4e8868fd4009e16726145997a39c0efd76495e7c4d` | Pasta pai de `server/` na VPS |
+| `.agent/vps/updates/1.20.0.0.0.10a/client/arcanemp-client-1.20.0.zip` *(espelho de `launcher/dist-assets/client/`)* | `258` | `321.703.136` | `ad5faae24feddfe113bc9af780cfa17fe09cc31bb7ae4d17547fece43e60283a` | CDN `:27080/client/arcanemp-client-1.20.0.zip` |
+| `.agent/vps/updates/1.20.0.0.0.10a/launcher/Accio_RP_Launcher_0.0.9_x64-setup.exe` | `1` | `8.680.549` | `c25914d0740bc0c16405de788d61ad3dfb00bb6ca600843fda68e15bb348ef25` | Supabase `launcher-updates` + CDN `:27080/launcher/` |
+| `.agent/vps/updates/1.20.0.0.0.10a/launcher/Accio_RP_Launcher_0.0.9_x64-setup.exe.sig` | `1` | `448` | `1e5df80de51d07c5297cba826aa810023cd8b10a8697f442b6fdaadac1f037b6` | Supabase `launcher-updates` |
+| `.agent/vps/updates/1.20.0.0.0.10a/launcher/latest.json` (`[OBRIGATÓRIA]`) | `1` | `1.220` | `856d5d2846bc28c75ae4efee4cbe2eff3e828aeff438a8242fd83f81b2184460` | Supabase `launcher-updates/latest.json` *(por último)* |
+| `.agent/vps/updates/1.20.0.0.0.10a/launcher/manifest.json` (`1.20.0` / `FW 46.0.0` / `0.0.9.a` / `42` resources) | `1` | `7.263` | `ea1969dbd361990b4ba306fa2d5d223bf1686d1ebdc2d49a0c3dfcf33c867b46` | CDN `:27080/manifest.json` e Supabase `accio_settings.launcher_manifest` |
 
 Auditoria automática do `server_1.20.0.0.0.10a.zip`:
+
 - `BAD_CRC=None`, `BAD_SLASH=0`, **`LEAKED_COUNT=0`**, `MISSING=[]`
 - `DATA_FILES=57` (57 JSONs públicos/exemplos em `server/data/`), `RESOURCE_COUNT=42` (`30` `hmp-*` + `12` `viccs-*`)
 - `HMP_INV_PATCH=True` (`viccsWaitForConvergedAttach` + `VICCS LOCAL PATCH` preservado em `hmp-inventory/dist/server.js`)
@@ -69,6 +71,7 @@ Auditoria automática do `server_1.20.0.0.0.10a.zip`:
    - Por último, substitua `latest.json` no bucket `launcher-updates`.
 
 ### Rollback
+
 - **Servidor:** pare `ArcaneMPServer.exe`, restaure `server_backup_1.19.3.0.0.9e/`, apague `server/.packages/` e suba `Start_Server_VPS_Turbo.bat`.
 - **Launcher / Updater:** aponte `launcher-updates/latest.json` novamente para `Accio_RP_Launcher_0.0.8_x64-setup.exe` (preservado no bucket com `.sig`), restaure `accio_settings.launcher_manifest` (`0.0.8.a` / `1.19.3` / `45.2.0`) e `/manifest.json` + `arcanemp-client-1.19.3.zip` no CDN `:27080`.
 

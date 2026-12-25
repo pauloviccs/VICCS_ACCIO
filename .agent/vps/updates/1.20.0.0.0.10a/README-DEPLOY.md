@@ -5,7 +5,7 @@
 > **Ambiente VPS:** Windows Server · relógio **`UTC-08:00` (Pacific)**, **5h atrás** de `America/Bahia` (`UTC-03:00`).  
 > **Estado do projeto:** servidor ainda em desenvolvimento, não lançado — **sem anúncio público**.  
 > **Compatibilidade dura:** cliente e servidor `1.20.0` (`Framework-46.0.0`, hash `55c497f727b49a32fc0f8c0d9f899b1d00dc`) exigem versão idêntica. Cliente antigo não entra em servidor novo e vice-versa.  
-> **Status atual:** **TUDO PRONTO LOCALMENTE — AGUARDANDO AUTORIZAÇÃO** para deploy na VPS, upload de artefatos, atualização do Supabase `accio_settings.launcher_manifest` e publicação de `latest.json`.
+> **Status atual:** **LIVE EM PRODUÇÃO (`2026-12-25`)** — VPS atualizada (`:27080` HTTP `200`), `launcher-updates` publicado (`0.0.9` `.exe`/`.sig` + `latest.json` com SHA-256 conferido via HTTPS, `0.0.5`–`0.0.8` preservados) e `public.accio_settings.launcher_manifest` sincronizado via MCP (`updated_at: 2026-12-25 13:15:28.593994+00`).
 
 ---
 

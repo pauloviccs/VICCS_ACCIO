@@ -6,12 +6,12 @@ VICCS Accio HL Server
 
 ## Description
 
-Ecossistema completo de Roleplay MMO-RPG ambientado no universo de Hogwarts Legacy, construído sobre **Arcane MP `1.20.0` · Framework `46.0.0`** (`55c497f727b49a32fc0f8c0d9f899b1d00dc`) + **HMP Foundations (`29` módulos `0.12.0` + `hmp-loot 0.13.0` + patch local em `hmp-inventory`)**, integrado a website de admissão (React/Three.js + editor Tiptap lazy + `AccioIcon`), Supabase PostgreSQL (`accio_news` v2 + `accio-news-media` + `launcher-updates`) e desktop launcher Windows em Tauri v2 + Rust (**`v0.0.9.a`** pronto localmente; `v0.0.8.a` ainda live até autorização da virada).
+Ecossistema completo de Roleplay MMO-RPG ambientado no universo de Hogwarts Legacy, construído sobre **Arcane MP `1.20.0` · Framework `46.0.0`** (`55c497f727b49a32fc0f8c0d9f899b1d00dc`) + **HMP Foundations (`29` módulos `0.12.0` + `hmp-loot 0.13.0` + patch local em `hmp-inventory`)**, integrado a website de admissão (React/Three.js + editor Tiptap lazy + `AccioIcon`), Supabase PostgreSQL (`accio_news` v2 + `accio-news-media` + `launcher-updates`) e desktop launcher Windows em Tauri v2 + Rust (**`v0.0.9.a`** assinado e **LIVE**).
 
 ## Tech Stack
 
 - **Languages:** JavaScript (ES2022+ em Node.js / V8 Client Sandbox), TypeScript, React 19, HTML5/CSS3, Rust (Tauri v2), SQL, PowerShell 5.1 / Batch, Python (`OpenCV` / `Pillow` / `NumPy`).
-- **Frameworks & Libs:** Arcane MP (`1.20.0` · FW `46.0.0` local e no pacote `1.20.0.0.0.10a`; `1.19.3` / `45.2.0` ainda live até virada), HMP Foundations (`0.12.0` + `hmp-loot 0.13.0`), Chromium Embedded Framework (`CEF` OSR), Vite 6, Tailwind CSS v4, Three.js, Tiptap v3 (isolado em lazy chunk do admin web), jsPDF, html2canvas, `@supabase/supabase-js`, `node:test`.
+- **Frameworks & Libs:** Arcane MP (`1.20.0` · FW `46.0.0` live na VPS, CDN `:27080` e Supabase), HMP Foundations (`0.12.0` + `hmp-loot 0.13.0`), Chromium Embedded Framework (`CEF` OSR), Vite 6, Tailwind CSS v4, Three.js, Tiptap v3 (isolado em lazy chunk do admin web), jsPDF, html2canvas, `@supabase/supabase-js`, `node:test`.
 - **Tools & Packaging:** `Accio_Server_Manager.bat` / `Start_Server_VPS_Turbo.bat` + [`server/runtime-tuning.ps1`](../../server/runtime-tuning.ps1) (`server-manager.ps1` / `start-server.ps1`), `scripts/sync-news-content.mjs --check`, `scripts/manifest-server.mjs` + `scripts/ManifestTray.ps1` (VPS `45.146.81.41:27080`), `node --check`, `node --test`, `cargo test` / `tauri build`, `tauri-plugin-updater` assinado (`0.0.9.a`), pacotes cumulativos em `.agent/vps/updates/` (`67` pastas; mais recente: `1.20.0.0.0.10a`).
 - **Services & Databases:** MariaDB / MySQL (`hogwartsmp`, **`58` tabelas / `40` migrations** via `hmp-mysql` incluindo `viccs_map_blips`, `viccs_inventory_layouts` e `viccs_npc_shops`), Supabase (`ACCIO_Rp` — PostgreSQL 17.12, Auth, Storage `character_sheets` + `launcher-updates` + `accio-news-media`, Realtime, `accio_news` v2 com `body_doc`/`body_version`/`cover_alt`, `crystal_wallets`, `crystal_ledger`), Discord OAuth2 + Webhooks, CurseForge ModSync (`#1520949` Diagon Alley London & Knockturn Alley).
 
@@ -19,7 +19,7 @@ Ecossistema completo de Roleplay MMO-RPG ambientado no universo de Hogwarts Lega
 
 ```text
 c:/Games/VICCS_Accio_HL_Server
-├── .agent/                      # Cortex: context/ (incl. hmp-inventory-local-patch.md, bug-hunting-pipeline-accio.md, learn-more-words-vocabulario-accio.md), overview/, memory/ (past_bugs.md 0..56), artifacts/ (navbar_accio_icon_qa.md), implementation-plans/ (17 .md raiz + 17 sistemas-futuros/ + 5 assets-hl/ + 2 arcanemp-updates/), 27 skills, keys/ (gitignored), vps/updates/ (66 pacotes até 1.19.3.0.0.9e)
+├── .agent/                      # Cortex: context/ (incl. hmp-inventory-local-patch.md, bug-hunting-pipeline-accio.md, learn-more-words-vocabulario-accio.md), overview/, memory/ (past_bugs.md 0..56), artifacts/ (navbar_accio_icon_qa.md), implementation-plans/ (17 .md raiz + 17 sistemas-futuros/ + 5 assets-hl/ + 2 arcanemp-updates/), 27 skills, keys/ (gitignored), vps/updates/ (67 pacotes até 1.20.0.0.0.10a)
 ├── client/                      # Binários ArcaneMP 1.20.0 (FW 46.0.0) + files/paks/RemoteAvatar_P.* + speech/ (ONNX zipformer2 + whisper/tiny.en) — empacotado em launcher/dist-assets/client/arcanemp-client-1.20.0.zip
 ├── launcher/                    # Accio RP Launcher v0.0.9.a (Tauri v2 + updater assinado + NewsHeroCarousel + FloatingUpdateToast + <NewsContent> puro + portal https://acciorp.vercel.app) e manifest.json (1.20.0 / FW 46.0.0, 42 resources)
 ├── scripts/                     # sync-news-content.mjs, manifest-server.mjs, ManifestTray.ps1, IniciarTray.vbs, migration_accio_rp.sql
@@ -45,9 +45,9 @@ c:/Games/VICCS_Accio_HL_Server
 ## Key Files
 
 - **Server & Runtime:** `server/ArcaneMPServer.exe`, `server/server.json`, `server/runtime-tuning.ps1`, `server/start-server.ps1`, `server/server-manager.ps1`, `server/Accio_Server_Manager.bat`, `server/Start_Server_VPS_Turbo.bat`.
-- **Launcher & Sync:** `launcher/package.json` (`0.0.8`), `launcher/src-tauri/tauri.conf.json` (`0.0.8`), `launcher/manifest.json` (`1.19.3` / `FW 45.2.0`), `launcher/latest.json`, `scripts/sync-news-content.mjs`, `scripts/manifest-server.mjs`, `scripts/ManifestTray.ps1`.
+- **Launcher & Sync:** `launcher/package.json` (`0.0.9`), `launcher/src-tauri/tauri.conf.json` (`0.0.9`), `launcher/manifest.json` (`1.20.0` / `FW 46.0.0`), `launcher/latest.json`, `scripts/sync-news-content.mjs`, `scripts/manifest-server.mjs`, `scripts/ManifestTray.ps1`.
 - **Shared & Database:** `shared/news-content/` (`8` arquivos), `scripts/migration_accio_rp.sql`, `supabase/migrations/0000_baseline.sql`, `supabase/migrations/20261217103000_accio_news_rich_body.sql`, `supabase/tests/accio_news_rich_body.test.sql`.
-- **Cortex & Patch Docs:** `.agent/context/stack.md`, `.agent/context/architecture.md`, `.agent/context/database_schema.md`, `.agent/context/hmp-inventory-local-patch.md`, `.agent/context/bug-hunting-pipeline-accio.md`, `.agent/context/learn-more-words-vocabulario-accio.md`, `.agent/memory/past_bugs.md`, `.agent/vps/updates/1.19.3.0.0.9e/README-DEPLOY.md`.
+- **Cortex & Patch Docs:** `.agent/context/stack.md`, `.agent/context/architecture.md`, `.agent/context/database_schema.md`, `.agent/context/hmp-inventory-local-patch.md`, `.agent/context/bug-hunting-pipeline-accio.md`, `.agent/context/learn-more-words-vocabulario-accio.md`, `.agent/memory/past_bugs.md`, `.agent/vps/updates/1.20.0.0.0.10a/README-DEPLOY.md`.
 
 ## Current Features Implemented
 
@@ -69,11 +69,11 @@ c:/Games/VICCS_Accio_HL_Server
 - **PolyZone Studio (`viccs-zones`) & `hmp-loot 0.13.0`:** zonas com `SpatialHashGrid`, Voo Noclip 3D, Preview 3D near-plane, fechamento via `ESC`, editores visuais de loot/variantes (`item-catalog.js`, `loot-editor.js`), pouso seguro no-fly + throttle, drops com `itemId` correto e `hmp-loot@0.13.0` isolado (deps fixadas em `0.12.0`).
 - **Build Mode 3D, NPC Studio, Diálogos & Lojas (`viccs-builder`):** 412 props HL + Mira Universal (`viccs_world_level_overrides`), Gizmo 3D (`Quaternion.fromEuler`, `FreeCam RMB`, `Collider.create`), `interactAnim`/`thanksAnim` padrão `'none'` (migração de legado), transições suaves, `viccs-locations.json` nas opções de diálogo (`locationBehaviorId`) e **Create a Shop** (`viccs_npc_shops` v3 + venda corrigida `amount`/`totalPrice` + atomicidade).
 - **Iniciadores & Otimização VPS (`server/*.ps1` / `*.bat`):** auto-tuning para `4424 MB` RAM / `3 vCPUs` (`NODE_OPTIONS=--max-old-space-size=2524 --max-semi-space-size=16`, `UV_THREADPOOL_SIZE=6`, prioridade `High` / `AboveNormal`, rotação de logs `25 MB` e calibrador `[T]` de `my.ini`).
-- **Launcher Desktop & Website (`launcher/` + `website/` + `shared/news-content/`):** Launcher Tauri v2 (**`0.0.8.a` / `0.0.8` assinado em `launcher-updates`**, `PORTAL_URL` `https://acciorp.vercel.app`, `NewsHeroCarousel`, `FloatingUpdateToast` `[OBRIGATÓRIA]`, `<NewsContent>` puro) e Website React 19 + Three.js (`https://acciorp.vercel.app/`, Nova IDV ACCIO, `AccioIcon` `18` variantes, `Navbar` reorganizada, `MusicPlayerWidget` `360px`, `NewsSection` + `NewsAdminPanel` Tiptap v3 lazy, `CrystalsModal`).
+- **Launcher Desktop & Website (`launcher/` + `website/` + `shared/news-content/`):** Launcher Tauri v2 (**`0.0.9.a` / `0.0.9` assinado e LIVE em `launcher-updates`**, `PORTAL_URL` `https://acciorp.vercel.app`, `NewsHeroCarousel`, `FloatingUpdateToast` `[OBRIGATÓRIA]`, `<NewsContent>` puro) e Website React 19 + Three.js (`https://acciorp.vercel.app/`, Nova IDV ACCIO, `AccioIcon` `18` variantes, `Navbar` reorganizada, `MusicPlayerWidget` `360px`, `NewsSection` + `NewsAdminPanel` Tiptap v3 lazy, `CrystalsModal`).
 
 ## Work in Progress / Known Gaps
 
-- **Virada `ArcaneMP 1.20.0` (`Framework-46.0.0`) Pronta Localmente (`2026-12-25`):** `server_1.20.0.0.0.10a.zip` (`733` arq. / `114.993.220` B / `LEAKED_COUNT=0`), `arcanemp-client-1.20.0.zip` (`258` arq. / `321.703.136` B, zips antigos `1.15.1`–`1.19.3` removidos), `Accio RP Launcher_0.0.9_x64-setup.exe` (`8.680.549` B + `.sig`), `launcher/manifest.json` (`42` resources) e `launcher/latest.json` (`[OBRIGATÓRIA]`). **Aguardando autorização** para deploy VPS, upload CDN/Storage, update live de `accio_settings.launcher_manifest` e `git push`.
+- **Virada `ArcaneMP 1.20.0` (`Framework-46.0.0`) PUBLICADA (`2026-12-25`):** VPS atualizada (`:27080` `HTTP 200`), Supabase Storage `launcher-updates` (`0.0.9` `.exe`/`.sig` + `latest.json` com SHA-256 conferido via HTTPS, `0.0.5`–`0.0.8` preservados) e `public.accio_settings.launcher_manifest` atualizados via MCP (`0.0.9.a` / `1.20.0` / `46.0.0` / `42` resources).
 - **Auditoria Upstream `foundations 0.15.0` (`44ef561`):** zero requisito `1.20.0`; `hmp-inventory` local (`0.12.0` + patch convergência), `hmp-loot` (`0.13.0`) e demais `28` `hmp-*` (`0.12.0`) mantidos intactos. `playClip` (`upperBody`/`blendIn`/`blendOut`) reservado como oportunidade futura.
 - **Pacotes/Gateway de Cristais & Segurança Website:** pacotes, preços BRL e provedor de pagamento permanecem isolados como pendentes em `website/src/lib/crystalsCatalog.ts`; webhook Discord em `constants.ts` planejado para Edge Function.
 - **Sistemas Futuros / Fases 4–6 Não Iniciados:** `17` specs em `.agent/implementation-plans/sistemas-futuros/` + `viccs-combat`, `viccs-classes`, `viccs-houses`, `viccs-world`, `viccs-npc`, `viccs-beasts`, `viccs-housing`, `viccs-crafting`, `viccs-social`.
@@ -88,6 +88,5 @@ c:/Games/VICCS_Accio_HL_Server
 
 ## Next Steps
 
-1. Autorizar e executar a virada `1.20.0`: deploy manual de `.agent/vps/updates/1.20.0.0.0.10a/server_1.20.0.0.0.10a.zip` na VPS (`Windows Server`, `UTC-08:00` Pacific), upload CDN `:27080` (`arcanemp-client-1.20.0.zip`, `0.0.9` `.exe`, `manifest.json`), upload Supabase Storage `launcher-updates` (`0.0.9` `.exe`/`.sig` e `latest.json` por último) e atualização de `public.accio_settings.launcher_manifest` via MCP.
-2. Executar o checklist de reteste in-game em `.agent/vps/updates/1.20.0.0.0.10a/README-DEPLOY.md` (login `1.20.0`, recusa cliente antigo, update `0.0.8.a → 0.0.9.a`, aglomeração/de-sync, voice PTT/aba `Voz` em sombra e itens pendentes da leva 7).
-3. Testar matriz de acerto pt-BR da PoC `viccs-voice` em campo (ainda `cast: false`) e definir pacotes/gateway de Cristais (`website/src/lib/crystalsCatalog.ts`).
+1. Executar o checklist de reteste in-game em `.agent/vps/updates/1.20.0.0.0.10a/README-DEPLOY.md` (login `1.20.0`, recusa cliente antigo, update `0.0.8.a → 0.0.9.a`, aglomeração/de-sync, voice PTT/aba `Voz` em sombra e itens pendentes da leva 7).
+2. Testar matriz de acerto pt-BR da PoC `viccs-voice` em campo (ainda `cast: false`) e definir pacotes/gateway de Cristais (`website/src/lib/crystalsCatalog.ts`).

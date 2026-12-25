@@ -4,8 +4,8 @@
 
 | Camada | Tecnologia | Versão | Notas |
 | -------- | ----------- | -------- | ------- |
-| Framework Core | Arcane MP (MafiaHub) | `1.19.3` (FW `45.2.0`) | Adotado e publicado em `2026-12-20` (inclui `1.19.2`); `server.zip` (`1.19.3.0.0.9a`), `arcanemp-client-1.19.3.zip`, `launcher/manifest.json` e VPS live (`db56011`, confirmado em `logs/53`) |
-| HMP Foundations | Base Resources (`hmp-*`) | v0.12.0 | 30 resources em `server/resources/` |
+| Framework Core | Arcane MP (MafiaHub) | `1.20.0` (FW `46.0.0`) | Binários locais em `2026-12-22` (`55c497f7...`), pacote `1.20.0.0.0.10a`, `arcanemp-client-1.20.0.zip` e `Launcher v0.0.9.a` (aguardando autorização para deploy VPS e publicação pública) |
+| HMP Foundations | Base Resources (`hmp-*`) | `0.12.0` (`29`) + `hmp-loot 0.13.0` | `30` resources em `server/resources/` (`hmp-inventory` mantém patch local documentado; upstream `0.15.0` auditado em `2026-12-25` sem requisito `1.20.0`) |
 | Server Runtime | Node.js | 18+ LTS | Runtime dos serverScripts |
 | Client Runtime | V8 (Sandboxed) | Embarcado | Execução isolada no cliente |
 | UI Framework | CEF (Chromium) | Embarcado | Renderiza HTML/CSS/JS sobre o jogo |
@@ -20,7 +20,7 @@
 | Shared Scripts | JavaScript (ES2022+) | Lógica compartilhada client/server |
 | Config Files | JSON | Configurações parametrizadas |
 | Website | TypeScript + React 19 + Vite 6 | Tailwind CSS v4, Three.js, `AccioIcon` (18 SVGs animados), Tiptap v3 (lazy-loaded só em `NewsAdminPanel`), jsPDF, html2canvas |
-| Desktop Launcher (`launcher/`) | Tauri v2 (`~2.12.0`) + Rust + React 19 + TypeScript (`v0.0.8.a`) | Vite 6, Tailwind CSS v4, `NewsHeroCarousel`, `FloatingUpdateToast` (`[OBRIGATÓRIA]`), `<NewsContent>` puro (sem Tiptap), `tauri-plugin-updater`, `tauri-plugin-process`, `reqwest`, `tokio`, `sha2`, `zip`, NSIS x64 assinado (`latest.json`) |
+| Desktop Launcher (`launcher/`) | Tauri v2 (`~2.12.0`) + Rust + React 19 + TypeScript (`v0.0.9.a`) | Vite 6, Tailwind CSS v4, `NewsHeroCarousel`, `FloatingUpdateToast` (`[OBRIGATÓRIA]`), `<NewsContent>` puro (sem Tiptap), `tauri-plugin-updater`, `tauri-plugin-process`, `reqwest`, `tokio`, `sha2`, `zip`, NSIS x64 assinado (`latest.json`) |
 | Fonte Compartilhada (`shared/news-content/`) | TypeScript + CSS + Node ESM | Allowlist fechada, validador, extração/fallback legado, `<NewsContent>` e `scripts/sync-news-content.mjs` (`--check`) espelhados em `website/` e `launcher/` |
 | Edge Functions | TypeScript | Supabase Edge Functions (Deno — planejado) |
 
@@ -54,7 +54,7 @@ Resources padrão do Arcane MP que utilizamos como fundação:
 | `hmp-audio` | Playback de áudio via Wwise |
 | `hmp-webhooks` | Envio de Rich Embeds e notificações para webhooks Discord |
 
-## Ecossistema VICCS (11 Resources Autorais em `server/resources/`)
+## Ecossistema VICCS (12 Resources Autorais em `server/resources/`)
 
 | Resource | Categoria | Função |
 | ---------- | ----------- | -------- |
@@ -69,14 +69,15 @@ Resources padrão do Arcane MP que utilizamos como fundação:
 | `viccs-spells` | Gameplay Inicial | Catálogo completo dos 39 feitiços (`41` ícones PNG, `hmp-spells.json` + `viccs-spells-balance.json`), Grimório `K` + slots `1..5`, falha/fizzle VFX+SFX ao conjurar sem mana, política `nonverbal` (`hmp-audio`), dreno contínuo (`Lumos`), cooldown ao desativar e persistência em MariaDB |
 | `viccs-zones` | Mundo Espacial | PolyZone Studio (`/poly`, `/polynodes`): zonas `PolyZone`/`BoxZone`/`SphereZone`, `SpatialHashGrid`, Voo Noclip 3D invisível, fechamento via `ESC` (`viccs:ui:overlayClosed`), Preview 3D near-plane, catálogo das 39 entidades HL + Blueprints oficiais ancorados no terreno real e Banner cinematográfico |
 | `viccs-builder` | Construção & NPCs | Build Mode 3D (`/builder` e modal `Build Mode` no `F4`): 412 props HL + Mira Universal (`viccs_world_level_overrides`), Gizmo 3D (`Quaternion.fromEuler`, `FreeCam` `RMB`, `Collider.create`), catálogo completo de NPCs HL em interiores/exteriores (`interaction.interactAnim` configurável + retorno idle/neutral sem loop infinito + transições suaves + `listNpcs()` / `viccs:map:npcsUpdated` para Atlas/Radar/Bússola), experiências `viccs-locations.json` no Creator e opções de diálogo (`locationBehaviorId`), **Create a Shop** (`viccs_npc_shops` v3 + `ui/shop/` + SFX server-side) e streaming espacial em MariaDB |
+| `viccs-voice` | Voz (PoC `0.1.0`) | PoC descartável de conjuração por voz via API nativa local `Speech` (`sherpa-onnx` + `zipformer2` + `whisper/tiny.en`), padrão seguro `speechCastEnabled: false` / `cast: false` (modo sombra), `4` slots nativos e `viccs-needs.refundMana` |
 
 ## Ferramentas de Desenvolvimento
 
 | Ferramenta | Uso |
 | ----------- | ----- |
 | Git | Versionamento (monorepo `VICCS_ACCIO.git` + subtree `accio_rp_website.git`) |
-| `node --test` / `node --check` | Suíte unitária/DOM/VM (**`218/218` testes aprovados** nos `11` `*.test.js` de `viccs-*`) e validação sintática JS |
-| `cargo test` / `tauri build` | Testes unitários Rust (`10` testes) e empacotamento NSIS assinado (`Accio_RP_Launcher_0.0.8_x64-setup.exe`, `.sig` e `latest.json` no bucket `launcher-updates`) |
+| `node --test` / `node --check` | Suíte unitária/DOM/VM (**`369/369` testes aprovados** nos `33` `*.test.js` de `viccs-*`) e validação sintática JS |
+| `cargo test` / `tauri build` | Testes unitários Rust (`10` testes) e empacotamento NSIS assinado (`Accio_RP_Launcher_0.0.9_x64-setup.exe`, `.sig` e `latest.json` prontos para `launcher-updates`) |
 | `Accio_Server_Manager.bat` / `Start_Server_VPS_Turbo.bat` | Painel Windows + iniciador VPS com [`server/runtime-tuning.ps1`](../../server/runtime-tuning.ps1) (`NODE_OPTIONS` V8 heap, `UV_THREADPOOL_SIZE`, prioridade `High`/`AboveNormal`, `[T]` MariaDB `my.ini`) |
 | `scripts/manifest-server.mjs` | Servidor HTTP leve na VPS (`45.146.81.41:27080`) para `/manifest.json`, `/launcher/*.exe`, `/mods/*.zip` e `/client/*.zip` (com bandeja Windows em `scripts/ManifestTray.ps1` + `scripts/IniciarTray.vbs`) |
 | Vite 6 + TypeScript | Build, `tsc --noEmit` e bundling de `website/` e `launcher/` |

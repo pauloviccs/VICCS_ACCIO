@@ -1,24 +1,17 @@
 # Tarefa Ativa — VICCS Accio HL Server
 
-**Estado:** `IDLE / LEVA 7 SWARM (V–AA) + Pvp.getVitals (spells) + isDead recovery + PATCH hmp-inventory + PACOTE 1.19.3.0.0.9e PUBLICADOS (2026-12-21)` — `8` commits enviados ao `origin/main` (`a483071..` + docs), **`365/365` testes servidor (`32` suítes)**, **`10/10` Rust**, **`10/10` Notícias/Editor**, **`sync --check` OK**, e pacote VPS cumulativo `.agent/vps/updates/1.19.3.0.0.9e/server_1.19.3.0.0.9e.zip` (`733` arq. / `114.969.370` B / `0` segredos).
+**Estado:** `PRONTO PARA VIRADA / AGUARDANDO AUTORIZAÇÃO — ArcaneMP 1.20.0 (Framework-46.0.0) + Launcher v0.0.9.a + Pacote VPS 1.20.0.0.0.10a (2026-12-25)` — todos os artefatos locais gerados e auditados (`369/369` testes servidor em `33` suítes, `10/10` Rust `cargo test`, `10/10` Notícias/Editor, `sync --check` OK). **Nenhum** deploy VPS, upload, mutação live em `accio_settings` ou `git push` foi executado (travas respeitadas).
 
-## Aplicado no Supabase (`ACCIO_Rp` — `siwjyavftankitbdagzo`)
+## Artefatos Prontos Localmente
 
-- **Migrations versionadas (`supabase/migrations/`):** [`0000_baseline.sql`](../../supabase/migrations/0000_baseline.sql) + [`20261217103000_accio_news_rich_body.sql`](../../supabase/migrations/20261217103000_accio_news_rich_body.sql) (Notícias v2 `body_doc`/`body_version`/`cover_alt`, allowlist `validate_accio_news_doc`, RPCs `upsert_accio_news`/`delete_accio_news` restritas a `admin`/`super_admin`, bucket `accio-news-media`).
-- **Storage (`launcher-updates` & `accio_settings`):** **`0.0.8.a`** publicada (`Accio_RP_Launcher_0.0.8_x64-setup.exe` `8.683.470` B, `.sig` `448` B, `latest.json` `1.197` B com `[OBRIGATÓRIA]`), SHA-256 conferido via HTTPS, **`0.0.5`–`0.0.7` preservadas** para rollback, e `public.accio_settings.launcher_manifest` atualizado (`0.0.8.a` / `1.19.3` / `FW 45.2.0` / `41` resources).
-- **Portal Web (`https://acciorp.vercel.app/`):** `AccioIcon` (`18` variantes SVG animadas), `Navbar` reorganizada, `MusicPlayerWidget` `360px` (`405178a`), Notícias v2 + `NewsAdminPanel` lazy e abertura sob demanda de `Validação`.
+- **Servidor VPS (`1.20.0.0.0.10a`):** `.agent/vps/updates/1.20.0.0.0.10a/server_1.20.0.0.0.10a.zip` (`733` arq. / `114.993.220` B / SHA-256 `d19fa7639f12a7ed27d7ad4e8868fd4009e16726145997a39c0efd76495e7c4d` / `LEAKED_COUNT=0` / `BAD_CRC=None` / `BAD_SLASH=0` / `42` resources / patch `hmp-inventory` + `hmp-loot 0.13.0` + `viccs-voice` com dep `viccs-core` e `cast: false`).
+- **Cliente Limpo (`1.20.0`):** `launcher/dist-assets/client/arcanemp-client-1.20.0.zip` (`258` arq. / `321.703.136` B / SHA-256 `ad5faae24feddfe113bc9af780cfa17fe09cc31bb7ae4d17547fece43e60283a` / zips antigos `1.15.1`–`1.19.3` removidos).
+- **Launcher Assinado (`0.0.9.a`):** `Accio RP Launcher_0.0.9_x64-setup.exe` (`8.680.549` B / SHA-256 `c25914d0740bc0c16405de788d61ad3dfb00bb6ca600843fda68e15bb348ef25`) + `.sig` (`448` B).
+- **Manifestos:** `launcher/manifest.json` (`42` resources, `1.20.0`, `FW 46.0.0`, `0.0.9.a`) e `launcher/latest.json` (`v0.0.9`, `[OBRIGATÓRIA]`).
 
-## Entregas desta Rodada (`2026-12-20`)
+## Aguardando Autorização do Paulo para Executar a Virada
 
-- `7de4324`: Etapa 1 — `ArcaneMP 1.19.3` / `FW 45.2.0`, voice chat `3 / 7 / 15 m`, docs/skills/rules atualizados.
-- `eb3d6f0`: Etapa 2 — `NewsHeroCarousel` estilo Riot Client consumindo `public.accio_news` real.
-- `8d74fe3`: Etapa 3 — `FloatingUpdateToast` (mesmo fluxo `handleApplyUpdate`, estados completos, dispensa por sessão, `z-40` abaixo do modal `z-50`).
-- `dffe193`: Etapa 4 — `Launcher v0.0.8.a` assinado, `arcanemp-client-1.19.3.zip` (`257` arq., `321.673.208` B), `manifest.json`, `latest.json` (`[OBRIGATÓRIA]`) e pacote VPS `.agent/vps/updates/1.19.3.0.0.9a/` (`server.zip` `715` arq., `0` segredos).
-- **Validação final (`2026-12-21`):** `218/218` testes servidor (`11` suítes), `10/10` Notícias/Editor, `sync-news-content.mjs --check` OK; `10/10` Rust (`cargo test`) e QA visual em `1060x660`, `1280x760` e `1600x900` validados em `2026-12-20`.
-
-## Pendências Operacionais Restantes (Paulo)
-
-1. **Deploy VPS `1.19.3.0.0.9e` (manual pelo Paulo):** fazer backup `server_backup_1.19.3.0.0.9d/`, extrair `server_1.19.3.0.0.9e.zip` (`SHA-256: b9b5e1418cd8e1059d26e8827768c7cf1d494cc0eb39c773184ee36a4b5791f0`), limpar `server/.packages/` e subir com `Start_Server_VPS_Turbo.bat`. *(Nota: `hmp-inventory/dist/server.js` patchado já está incluído no zip; ver `.agent/context/hmp-inventory-local-patch.md`.)*
-2. **Reteste in-game:** seguir checklist em `.agent/vps/updates/1.19.3.0.0.9e/README-DEPLOY.md` (`/voice` sem travar, aba `Voz` calibrando, preview do inventário `ready`, relog sem descarte de vassoura, fome/sede drenando vida, Wiggenweld curando/recusando cheia, logs `[viccs-ui][wand-fsm]`).
-3. **Limitações upstream (`ArcaneMP 1.19.3` / `foundations 0.13.0`):** `player.setScale` (só `Npc.setScale`), troca autoritativa de vassoura, oclusão/ducking acústicos Wwise, `Spells.cast(4)` no slot 5 e atualização futura dos outros 29 `hmp-*` para `0.13.0` (mediante autorização por recurso).
-4. **CDN `:27080` / Cristais / Chave Tauri:** confirmar firewall TCP `27080`, definir pacotes/gateway em `website/src/lib/crystalsCatalog.ts` e manter backup offline seguro de `%USERPROFILE%\.tauri\accio-rp-launcher.key`.
+1. Deploy manual na VPS (`Windows Server`, `UTC-08:00` Pacific = Bahia `-5h`): backup `server_backup_1.19.3.0.0.9e/` → extrair `server_1.20.0.0.0.10a.zip` → limpar `server/.packages/` → subir `Start_Server_VPS_Turbo.bat`.
+2. Publicação no CDN `:27080`: `arcanemp-client-1.20.0.zip`, `Accio_RP_Launcher_0.0.9_x64-setup.exe` e `manifest.json`.
+3. Publicação no Supabase Storage `launcher-updates` (`0.0.9` `.exe` + `.sig`, mantendo `0.0.5`–`0.0.8` para rollback), update de `public.accio_settings.launcher_manifest` via MCP (preservando `countdown_timer`, notícias, jogadores e Cristais) e, por último, `latest.json`.
+4. `git push` (somente após autorização) e execução do checklist in-game em `.agent/vps/updates/1.20.0.0.0.10a/README-DEPLOY.md`.

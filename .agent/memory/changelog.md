@@ -1,5 +1,21 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.57] — 2026-12-25
+
+### Preparação Completa `ArcaneMP 1.20.0` (`Framework-46.0.0`), `Launcher v0.0.9.a` & Pacote VPS `1.20.0.0.0.10a`
+- **Binários `ArcaneMP 1.20.0` confirmados em disco (`2026-12-22 14:26`):** `server/ArcaneMPServer.exe` (`22.402.776` B) e `client/ArcaneMPClient.dll` (`49.102.544` B) reportam **`1.20.0`**, **`Framework-46.0.0`**, commit **`55c497f727b49a32fc0f8c0d9f899b1d00dc`**, mais `client/speech/` (ONNX `zipformer2` + `whisper/tiny.en`).
+- **Auditoria upstream `arcane-mp/foundations` (`44ef561` · `v0.15.0`):** `COMPATIBILITY.md` oficial cobre até `1.18` (zero requisito `1.20.0`). `hmp-inventory 0.15.0` continua sem convergência pós-`NATIVE_APPLY_FAILED` e sem `return` explícito em `hmp:character:loading`; mantidos `29` `hmp-*` em `0.12.0` (com patch local `hmp-inventory` intacto) + `hmp-loot` em `0.13.0`.
+- **Servidor (diff mínimo):**
+  - `server/resources/viccs-voice/package.json`: declarada dependência `viccs-core@1.0.0` (elimina warning de boot visto em `logs/57`) e label `1.20.0`.
+  - `server/resources/viccs-voice/config/default.json` e `README.md`: labels atualizados para `1.20.0`, mantendo `speechCastEnabled: false`, `cast: false` e `maxSlots: 4`.
+  - `server/resources/viccs-ui/ui/book/app.js`, `voice-tab.js` e `test/voice-settings-ui.test.js`: labels de texto `1.19.3` → `1.20.0`.
+- **Cliente limpo no Launcher (`launcher/dist-assets/client/`):** gerado `arcanemp-client-1.20.0.zip` (`258` arq., `321.703.136` B, SHA-256 `ad5faae24feddfe113bc9af780cfa17fe09cc31bb7ae4d17547fece43e60283a`, `BAD_CRC=None`, `BAD_SLASH=0`, `speech/` + `whisper/` + `files/paks/` incluídos) e **removidos todos os `6` zips antigos** (`1.15.1`..`1.19.3`).
+- **Launcher `v0.0.9.a` (`0.0.9`) assinado & Manifestos:** bump em `package.json`, `Cargo.toml`, `Cargo.lock`, `tauri.conf.json`, `manifest.rs`, `App.tsx`, `SettingsStage.tsx`, `HomeStage.tsx` (corrigido fallback `'1.16.1'` → `'1.20.0'`), `manifest.example.json` (`42` resources incl. `viccs-voice`), `updater.rs` (asserção `0.0.8.a → 0.0.9.a`). Gerados `Accio RP Launcher_0.0.9_x64-setup.exe` (`8.680.549` B, SHA-256 `c25914d0740bc0c16405de788d61ad3dfb00bb6ca600843fda68e15bb348ef25`), `.sig` (`448` B), `manifest.json` (`42` resources) e `latest.json` (`[OBRIGATÓRIA]`).
+- **Pacote VPS Cumulativo `1.20.0.0.0.10a`:** `server_1.20.0.0.0.10a.zip` (`733` arq., `114.993.220` B, SHA-256 `d19fa7639f12a7ed27d7ad4e8868fd4009e16726145997a39c0efd76495e7c4d`, `BAD_CRC=None`, `BAD_SLASH=0`, `LEAKED_COUNT=0`, `DATA_FILES=57`, `RESOURCE_COUNT=42`, `HMP_INV_PATCH=True`, `HMP_LOOT_VER=0.13.0`, `VOICE_CORE_DEP=True`).
+- **Trava respeitada:** **sem** deploy na VPS, **sem** upload em Supabase Storage / `:27080`, **sem** mutação ao vivo de `accio_settings.launcher_manifest` (para não apontar launchers em campo para URLs 404/400) e **sem** `git push`.
+
+---
+
 ## [0.4.56] — 2026-12-21
 
 ### Leva 7 Swarm (`V–AA`, `logs/56`), `Pvp.getVitals` (`spells`), `isDead` recovery, Patch Local `hmp-inventory` & Pacote VPS `1.19.3.0.0.9e`

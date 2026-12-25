@@ -77,7 +77,7 @@ Cada funcionalidade é um **Resource** independente, dividido em duas camadas co
 
 ```text
 server/resources/
-├── hmp-* (30 módulos)    # HMP Foundations v0.12.0 (base física, inventário, casas, bancos, lojas, feitiços, duelos, etc.)
+├── hmp-* (30 módulos)    # HMP Foundations (29 em 0.12.0 incl. patch local hmp-inventory + hmp-loot 0.13.0)
 │                         # Visual unificado com viccs-ui + localização PT-BR + sync de [data-house-theme]
 ├── viccs-core/           # [ATIVO] Identidade, EraGate, roleBridge, noclipBridge, auditoria, safeImport, ticketBridge e Ponte Universal HMP <-> VICCS
 ├── viccs-ui/             # [ATIVO] Design system CEF (Nova IDV Obsidian/Carmesim/Gold, tokens.css + fontes locais + escala --space-*, wall/index.html integrado), Atlas 2D 4K (M) + Radar (viccs-worldmaps.json, det > 0, bússola real, blips de NPCs, sem "Dungeon"), Inventário Grid Tarkov/DayZ (hmp-inventory), HUD 60fps + Escudo + atalho F5 varinha + Voice (F3/V/F8), AvatarPreview 1:1, Olho Mágico (Alt + Sentar/Deitar + Espaço), Livro (Esc), bloqueio I/T, Logout e F10 Staff
@@ -87,7 +87,8 @@ server/resources/
 ├── viccs-economy/        # [ATIVO] Política econômica centralizada (viccs-economy.json), sincronização Gringotts <-> Lojas e ponte autoritativa de Cristais (server/crystals.js -> Supabase sem conversão em Galeões)
 ├── viccs-needs/          # [ATIVO] Fome, sede, mana (tryDrainMana + pausa regen + debuff mana), Escudo Mágico, dano letal e decaimento persistidos (viccs_character_needs v2)
 ├── viccs-quests/         # [ATIVO] Jornada Inicial Beco Diagonal → Olivaras → Gringotts → Hogsmeade (sem vassoura automática, degradê suave, VFX & SFX)
-├── viccs-spells/         # [ATIVO] Catálogo 39 feitiços, Grimório + barra 5 slots (K), falha sem mana (fizzle) e persistência (viccs_character_spells)
+├── viccs-spells/         # [ATIVO] Catálogo 39 feitiços, Grimório + barra rígida 4 slots (K, slot_5 dormente), falha sem mana (fizzle) e persistência (viccs_character_spells)
+├── viccs-voice/          # [POC 0.1.0] Conjuração por voz via Speech nativo local (cast: false / modo sombra, 4 slots)
 ├── viccs-zones/          # [ATIVO] PolyZone Studio (/poly, /polynodes), zonas espaciais, Voo Noclip 3D, Nodes procedurais e Banner cinematográfico
 ├── viccs-builder/        # [ATIVO] Build Mode 3D (/builder), 412 props HL + Mira Universal, Gizmo 3D (Quaternion.fromEuler + FreeCam RMB + Collider.create), NPC Studio (interactAnim + transições + locationBehaviorId + sync de blips viccs:map:npcsUpdated), Diálogos e Create a Shop (viccs_npc_shops v3)
 ├── viccs-inventory/      # [FASE 3+] Inventário expandido (base atual em hmp-inventory + bridge viccs-ui)

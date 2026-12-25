@@ -231,3 +231,17 @@ Diff direto observado nos logs de runtime (`ArcaneMP 1.16.2` → `1.17.2 / FW 44
    * `Herbology.place`: nova opção `hideReadyIcon` para ocultar ícone de planta madura com rendimento nativo quando o servidor usar yield customizado.
    * Charmed Compass em rotas de blip, desligar execução automática por NPC, rotas aéreas para personagens, objetos com passageiros, push/velocidade de vassoura e rotação/escala de `LevelObjects`.
    * Save não bloqueante nos resources oficiais `roles`, `housing`, `npcs` e `rp-inventory` (no VICCS, os equivalentes `hmp-core`, `hmp-houses`, `hmp-inventory` e `hmp-npcs` já usam `stop()` assíncrono em `resourceStop` com `.catch(...)` e nenhum script `viccs-*` assume save síncrono).
+
+---
+
+## 9. Adoção do `ArcaneMP 1.20.0` (`Framework-46.0.0` · Preparado em `2026-12-25`)
+
+1. **Identificação Binária Real (`2026-12-22 14:26`):**
+   * `server/ArcaneMPServer.exe` (`22.402.776` B) e `client/ArcaneMPClient.dll` (`49.102.544` B) reportam versão **`1.20.0`**, **`Framework-46.0.0`**, commit **`55c497f727b49a32fc0f8c0d9f899b1d00dc`**.
+   * `client/speech/` embarca modelos locais ONNX (`zipformer2` + `whisper/tiny.en`).
+2. **Compatibilidade Dura:**
+   * Cliente e servidor `1.20.0` exigem versão idêntica (cliente antigo não conecta em servidor novo e vice-versa). A virada exige servidor `1.20.0.0.0.10a` + `arcanemp-client-1.20.0.zip` + `Launcher v0.0.9.a` (`[OBRIGATÓRIA]`).
+3. **Auditoria Upstream `arcane-mp/foundations` (`44ef561` · `v0.15.0` · `2026-12-25`):**
+   * `COMPATIBILITY.md` oficial cobre até `ArcaneMP 1.18` (nenhum requisito obrigatório de `1.20.0`).
+   * `hmp-inventory 0.15.0` **ainda não** corrige a convergência pós-`NATIVE_APPLY_FAILED` em `rev + 1` nem retorna a Promise de `hmp:character:loading`, e uma troca cega sobrescreveria PT-BR, ícones HL e `ui.url`.
+   * Decisão: manter os `29` `hmp-*` em `0.12.0` (com patch local `hmp-inventory` intacto) + `hmp-loot` em `0.13.0` (`deps` fixadas em `0.12.0`). `playClip` com `upperBody`/`blendIn`/`blendOut` fica registrado como oportunidade futura (fora desta entrega).

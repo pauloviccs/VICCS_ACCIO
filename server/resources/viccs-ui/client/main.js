@@ -1031,6 +1031,7 @@ function pollWandFsmLiveState() {
 let lastHudPolicyEnforceAt = 0;
 const hudPolicyTimers = [];
 
+let userVoicePttOverride = null;
 let voiceConfig = {
     enabled: true,
     pushToTalkKey: 'v',
@@ -2785,8 +2786,9 @@ function applyLocalVoiceSettings(cfg = voiceConfig) {
         if (typeof Voice.setTransmitMode === 'function') {
             Voice.setTransmitMode(cfg.transmitMode === 'voiceActivity' ? 'voiceActivity' : 'pushToTalk');
         }
-        if (typeof Voice.setPushToTalkKey === 'function' && cfg.pushToTalkKey) {
-            Voice.setPushToTalkKey(String(cfg.pushToTalkKey));
+        const effectivePtt = userVoicePttOverride || cfg.pushToTalkKey;
+        if (typeof Voice.setPushToTalkKey === 'function' && effectivePtt) {
+            Voice.setPushToTalkKey(String(effectivePtt));
         }
         if (typeof Voice.setPushToTalkReleaseDelay === 'function') {
             Voice.setPushToTalkReleaseDelay(Math.max(0, Math.min(2000, Number(cfg.releaseDelayMs ?? 180))));
@@ -4823,6 +4825,15 @@ function ensureBookView() {
     Web.on(bookView, 'voice:mic:select', (raw) => {
         Events.emit('viccs:voice:tab:setDevice', typeof raw === 'string' ? raw : JSON.stringify(raw || {}));
     });
+    Web.on(bookView, 'voice:ptt:set', (raw) => {
+        Events.emit('viccs:voice:tab:setPttKey', typeof raw === 'string' ? raw : JSON.stringify(raw || {}));
+    });
+    Web.on(bookView, 'voice:ptt:capturing', (raw) => {
+        Events.emit('viccs:voice:tab:pttCapturing', typeof raw === 'string' ? raw : JSON.stringify(raw || {}));
+    });
+    Web.on(bookView, 'voice:ptt:clearError', () => {
+        Events.emit('viccs:voice:tab:clearPttError', '{}');
+    });
     Web.on(bookView, 'voice:mic:test', (raw) => {
         Events.emit('viccs:voice:tab:micTest', typeof raw === 'string' ? raw : JSON.stringify(raw || {}));
     });
@@ -5473,6 +5484,18 @@ Events.on('viccs:ui:hud:config', (raw) => {
     pushHudUpdate();
 });
 
+Events.on('viccs:voice:pttChanged', (raw) => {
+    const data = parseJsonSafe(raw, null);
+    const nextKey = String(data?.key || '').trim().toLowerCase();
+    if (!nextKey) return;
+    userVoicePttOverride = nextKey;
+    voiceConfig.pushToTalkKey = nextKey;
+    if (typeof Voice !== 'undefined' && typeof Voice.setPushToTalkKey === 'function') {
+        try { Voice.setPushToTalkKey(nextKey); } catch (_) { }
+    }
+    pushHudUpdate();
+});
+
 Events.on('viccs:ui:wand:toggle:result', (raw) => {
     const data = parseJsonSafe(raw, null);
     if (!data || typeof data !== 'object') return;
@@ -5704,6 +5727,9 @@ Events.on('viccs:ui:voice:config', (raw) => {
     const cfg = parseJsonSafe(raw, null);
     if (!cfg || typeof cfg !== 'object') return;
     voiceConfig = { ...voiceConfig, ...cfg };
+    if (userVoicePttOverride) {
+        voiceConfig.pushToTalkKey = userVoicePttOverride;
+    }
     applyLocalVoiceSettings(voiceConfig);
     registerShortcuts();
     pushHudUpdate();

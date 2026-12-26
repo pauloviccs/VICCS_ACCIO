@@ -19,6 +19,64 @@ const MAX_NATIVE_SLOTS = 4;
 const DEFAULT_CALIBRATION_TARGET_HITS = 3;
 const METADATA_KEY_DEVICE = 'viccs.voice.device';
 const METADATA_KEY_CALIBRATION = 'viccs.voice.calibration';
+const METADATA_KEY_PTT_KEY = 'viccs.voice.pttKey';
+const DEFAULT_PTT_KEY = 'v';
+
+// Conflitos reservados no ecossistema VICCS Accio — nunca aplicar em silêncio.
+const RESERVED_PTT_CONFLICTS = Object.freeze({
+    f5: 'Empunhar / guardar a varinha',
+    f8: 'Abrir / fechar o painel de Sintonia Vocal',
+    escape: 'Fechar menus e painéis',
+    esc: 'Fechar menus e painéis',
+    f3: 'Alternar alcance de voz (Sussurro / Normal / Grito)',
+    f4: 'Abrir painel administrativo',
+    f10: 'Alternar menu nativo',
+    k: 'Abrir Grimório de Feitiços',
+    m: 'Abrir Atlas / Mapa',
+    i: 'Abrir Inventário / Baú',
+    alt: 'Olho Mágico',
+    lalt: 'Olho Mágico',
+    ralt: 'Olho Mágico',
+    mouse1: 'Ataque básico / interação',
+    mouse2: 'Mirar / foco',
+    tab: 'Acesso rápido',
+});
+
+function normalizePttKey(raw) {
+    const k = String(raw ?? '').trim().toLowerCase().replace(/\s+/g, '');
+    if (!k) return '';
+    if (k === 'esc') return 'escape';
+    if (k === 'mouseleft' || k === 'leftmousebutton') return 'mouse1';
+    if (k === 'mouseright' || k === 'rightmousebutton') return 'mouse2';
+    if (k === 'mousemiddle' || k === 'middlemousebutton') return 'mouse3';
+    if (k === 'thumbmousebutton' || k === 'xbutton1' || k === 'mouseback') return 'mouse4';
+    if (k === 'thumbmousebutton2' || k === 'xbutton2' || k === 'mouseforward') return 'mouse5';
+    if (k === ' ') return 'space';
+    if (/^[a-z0-9]$/.test(k)) return k;
+    if (/^f([1-9]|1[0-2])$/.test(k)) return k;
+    if (/^mouse[1-5]$/.test(k)) return k;
+    if (['capslock', 'space', 'tab', 'escape', 'enter', 'backspace', 'shift', 'lshift', 'rshift', 'ctrl', 'lctrl', 'rctrl', 'alt', 'lalt', 'ralt', 'insert', 'delete', 'home', 'end', 'pageup', 'pagedown', 'minus', 'equal', 'comma', 'period', 'slash', 'semicolon', 'quote', 'backslash', 'bracketleft', 'bracketright', 'grave'].includes(k)) {
+        return k;
+    }
+    return '';
+}
+
+function checkPttConflict(rawKey) {
+    const key = normalizePttKey(rawKey);
+    if (!key) {
+        return { ok: false, key: '', conflict: null, error: 'Tecla ou botão de mouse inválido.' };
+    }
+    const reason = RESERVED_PTT_CONFLICTS[key] || null;
+    if (reason) {
+        return {
+            ok: false,
+            key,
+            conflict: reason,
+            error: `Conflito: ${key.toUpperCase()} já está em uso para "${reason}". Escolha outra tecla ou botão.`,
+        };
+    }
+    return { ok: true, key, conflict: null, error: null };
+}
 
 // Lista exata extraída do binário client/ArcaneMPClient.dll (ArcaneMP 1.20.0 / 21 IDs preservados)
 const SPEECH_INCANTATIONS_1_20_0 = Object.freeze([
@@ -401,6 +459,7 @@ function createVoiceServer(deps = {}) {
     const refundCreditLedger = new Map();
     const memoryDeviceStore = new Map();
     const memoryCalibrationStore = new Map();
+    const memoryPttKeyStore = new Map();
     const shadowLog = [];
     const MAX_SHADOW_LOG = 50;
     let castSeq = 1;
@@ -506,8 +565,12 @@ function createVoiceServer(deps = {}) {
                 }
             }
         }
-        const store = key === METADATA_KEY_DEVICE ? memoryDeviceStore : memoryCalibrationStore;
-        const memKey = key === METADATA_KEY_DEVICE ? deviceMemoryKey(player) : calibrationMemoryKey(player);
+        const store = key === METADATA_KEY_DEVICE
+            ? memoryDeviceStore
+            : (key === METADATA_KEY_PTT_KEY ? memoryPttKeyStore : memoryCalibrationStore);
+        const memKey = key === METADATA_KEY_DEVICE || key === METADATA_KEY_PTT_KEY
+            ? deviceMemoryKey(player)
+            : calibrationMemoryKey(player);
         return store.has(memKey) ? store.get(memKey) : undefined;
     }
 
@@ -515,8 +578,12 @@ function createVoiceServer(deps = {}) {
         const core = getCoreApi();
         const meta = core?.metadata || null;
         const { charId, accountId } = getIdentityIds(player);
-        const store = key === METADATA_KEY_DEVICE ? memoryDeviceStore : memoryCalibrationStore;
-        const memKey = key === METADATA_KEY_DEVICE ? deviceMemoryKey(player) : calibrationMemoryKey(player);
+        const store = key === METADATA_KEY_DEVICE
+            ? memoryDeviceStore
+            : (key === METADATA_KEY_PTT_KEY ? memoryPttKeyStore : memoryCalibrationStore);
+        const memKey = key === METADATA_KEY_DEVICE || key === METADATA_KEY_PTT_KEY
+            ? deviceMemoryKey(player)
+            : calibrationMemoryKey(player);
         store.set(memKey, value);
 
         if (meta) {
@@ -591,6 +658,56 @@ function createVoiceServer(deps = {}) {
             savedDeviceKey: normalizedKey || null,
             storage,
         };
+    }
+
+    async function loadSavedPttKey(player) {
+        const raw = await readMetadata(player, METADATA_KEY_PTT_KEY, 'account');
+        const candidate = typeof raw === 'string'
+            ? raw
+            : (raw && typeof raw === 'object' ? raw.pttKey : '');
+        const clean = normalizePttKey(candidate);
+        if (clean && checkPttConflict(clean).ok) return clean;
+        return normalizePttKey(cfg.pttKey) || DEFAULT_PTT_KEY;
+    }
+
+    async function savePttKey(player, rawPayload) {
+        if (stopped) return { ok: false, reason: 'stopped' };
+        const data = typeof rawPayload === 'string' ? (() => {
+            const trimmed = rawPayload.trim();
+            if (trimmed.startsWith('{')) return parseJsonSafe(trimmed, {});
+            return { pttKey: trimmed };
+        })() : parseJsonSafe(rawPayload, {});
+
+        const check = checkPttConflict(data.pttKey ?? data.key ?? '');
+        if (!check.ok) {
+            const errPayload = {
+                ok: false,
+                pttKey: await loadSavedPttKey(player),
+                conflict: check.conflict,
+                error: check.error,
+            };
+            logger.info?.(`[viccs-voice][ptt] player=#${playerKey(player)} rejected=${String(data.pttKey ?? data.key ?? '')} conflict=${check.conflict || 'invalid'}`);
+            try { player.emit?.('viccs:voice:pttAck', JSON.stringify(errPayload)); } catch (_) {}
+            return errPayload;
+        }
+        const record = { pttKey: check.key, updatedAt: nowFn() };
+        const storage = await writeMetadata(player, METADATA_KEY_PTT_KEY, record, 'account');
+        logger.info?.(`[viccs-voice][ptt] player=#${playerKey(player)} saved=${check.key} storage=${storage}`);
+        const okPayload = { ok: true, pttKey: check.key, storage };
+        try { player.emit?.('viccs:voice:pttAck', JSON.stringify(okPayload)); } catch (_) {}
+        return okPayload;
+    }
+
+    function logCastEvent({ player, speechId, spellId, slotIndex, accepted, reason, pttHeld, pttHoldMs, wandEquipped, manaCost, clientLatencyMs, serverProcessedMs }) {
+        const pid = playerKey(player);
+        const slotStr = slotIndex !== null && slotIndex !== undefined && Number.isInteger(Number(slotIndex)) ? String(Number(slotIndex) + 1) : '-';
+        const costStr = Number.isFinite(Number(manaCost)) ? round2(Number(manaCost)) : '-';
+        const holdStr = pttHoldMs !== null && pttHoldMs !== undefined ? String(pttHoldMs) : '-';
+        const cLat = clientLatencyMs !== null && clientLatencyMs !== undefined ? String(clientLatencyMs) : '-';
+        const sLat = serverProcessedMs !== null && serverProcessedMs !== undefined ? String(serverProcessedMs) : '-';
+        logger.info?.(
+            `[viccs-voice][cast] player=#${pid} speech=${speechId || '-'} spell=${spellId || '-'} slot=${slotStr} accepted=${Boolean(accepted)} reason=${reason || 'ok'} pttHeld=${Boolean(pttHeld)} pttHoldMs=${holdStr} wand=${Boolean(wandEquipped)} manaCost=${costStr} clientLatencyMs=${cLat} serverProcessedMs=${sLat}`,
+        );
     }
 
     function normalizeCalibrationRecord(raw) {
@@ -1023,9 +1140,10 @@ function createVoiceServer(deps = {}) {
     }
 
     async function syncSlotsToPlayer(player) {
-        const [snapshot, savedDevice, calibration] = await Promise.all([
+        const [snapshot, savedDevice, savedPttKey, calibration] = await Promise.all([
             resolvePlayerSpellSlots(player, getSpellsDeps(), MAX_NATIVE_SLOTS),
             loadSavedDevice(player),
+            loadSavedPttKey(player),
             loadCalibration(player),
         ]);
         const payload = {
@@ -1033,8 +1151,9 @@ function createVoiceServer(deps = {}) {
             runtimeVersion: getRuntimeVersion(),
             savedDevice,
             savedDeviceKey: savedDevice ? normalizeDeviceKey(savedDevice) : null,
+            savedPttKey,
             calibration,
-            config: getClientConfig(),
+            config: { ...getClientConfig(), pttKey: savedPttKey },
             pendingRefundCredit: round2(refundCreditLedger.get(playerKey(player)) || 0),
         };
         try { player.emit?.('viccs:voice:state', JSON.stringify(payload)); } catch (_) {}
@@ -1062,6 +1181,22 @@ function createVoiceServer(deps = {}) {
                 clientLatencyMs: payload.clientLatencyMs !== undefined ? payload.clientLatencyMs : clientLatencyMs,
                 serverProcessedMs: payload.serverProcessedMs !== undefined ? payload.serverProcessedMs : Math.max(0, nowFn() - now),
             };
+            if (!isPractice) {
+                logCastEvent({
+                    player,
+                    speechId: enriched.speechId || rawSpeechId || '-',
+                    spellId: enriched.spellId || null,
+                    slotIndex: enriched.slotIndex ?? null,
+                    accepted: Boolean(enriched.accepted),
+                    reason: enriched.reason || (enriched.ok ? 'ok' : 'rejected'),
+                    pttHeld,
+                    pttHoldMs,
+                    wandEquipped,
+                    manaCost: enriched.manaDebited ?? enriched.debitedMana ?? null,
+                    clientLatencyMs: enriched.clientLatencyMs,
+                    serverProcessedMs: enriched.serverProcessedMs,
+                });
+            }
             try { player.emit?.('viccs:voice:ack', JSON.stringify(enriched)); } catch (_) {}
             return enriched;
         };
@@ -1449,6 +1584,20 @@ function createVoiceServer(deps = {}) {
             });
         }
 
+        logCastEvent({
+            player,
+            speechId: match.speechId,
+            spellId: match.slot.spellId,
+            slotIndex: match.slot.slotIndex,
+            accepted: true,
+            reason: 'accepted_pending',
+            pttHeld,
+            pttHoldMs,
+            wandEquipped,
+            manaCost: debit.debited,
+            clientLatencyMs,
+            serverProcessedMs: Math.max(0, nowFn() - now),
+        });
         return {
             ok: true,
             accepted: true,
@@ -1509,6 +1658,8 @@ function createVoiceServer(deps = {}) {
         handleCalibrationReset,
         saveDevice,
         loadSavedDevice,
+        savePttKey,
+        loadSavedPttKey,
         loadCalibration,
         settleCastResult,
         syncSlotsToPlayer,
@@ -1540,6 +1691,10 @@ if (typeof module !== 'undefined' && module.exports) {
         MAX_NATIVE_SLOTS,
         METADATA_KEY_DEVICE,
         METADATA_KEY_CALIBRATION,
+        METADATA_KEY_PTT_KEY,
+        RESERVED_PTT_CONFLICTS,
+        normalizePttKey,
+        checkPttConflict,
         SPEECH_INCANTATIONS_1_20_0,
         SPEECH_SPOKEN_PHRASES_1_20_0,
         ACCIO_TO_SPEECH_ALIAS,
@@ -1612,6 +1767,9 @@ if (typeof Events !== 'undefined' && typeof Exports !== 'undefined' && typeof Im
     });
     Events.onClient('viccs:voice:saveDevice', (player, raw) => {
         void service.saveDevice(player, raw);
+    });
+    Events.onClient('viccs:voice:savePttKey', (player, raw) => {
+        void service.savePttKey(player, raw);
     });
     Events.onClient('viccs:voice:calibrationAttempt', (player, raw) => {
         void service.handleCalibrationAttempt(player, raw);

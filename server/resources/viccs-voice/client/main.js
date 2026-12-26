@@ -77,6 +77,86 @@ function parseJsonSafe(raw, fallback = {}) {
  * Normaliza nomes dinâmicos de endpoints de microfone do Windows.
  * Ex.: "Microfone (3- Fifine Microphone)" -> "microfone (fifine microphone)"
  */
+const DEFAULT_PTT_KEY = 'v';
+const SPELL_ICON_BASE = 'fw://resources/viccs-ui/ui/assets/hl/spells';
+const SPELL_ICON_FILE_MAP = Object.freeze({
+    arrestomomentum: 'arresto_momentum.png',
+    expectopatronum: 'expectopatronum.png',
+});
+
+function resolveSpellIconUrl(spellId, speechId = null) {
+    const raw = String(spellId || speechId || '').trim().toLowerCase();
+    if (!raw) return null;
+    if (SPELL_ICON_FILE_MAP[raw]) return `${SPELL_ICON_BASE}/${SPELL_ICON_FILE_MAP[raw]}`;
+    const safe = raw.replace(/[^a-z0-9_]/g, '');
+    return safe ? `${SPELL_ICON_BASE}/${safe}.png` : null;
+}
+
+const RESERVED_PTT_CONFLICTS = Object.freeze({
+    f5: 'Empunhar / guardar a varinha',
+    f8: 'Abrir / fechar o painel de Sintonia Vocal',
+    escape: 'Fechar menus e painéis',
+    esc: 'Fechar menus e painéis',
+    f3: 'Alternar alcance de voz (Sussurro / Normal / Grito)',
+    f4: 'Abrir painel administrativo',
+    f10: 'Alternar menu nativo',
+    k: 'Abrir Grimório de Feitiços',
+    m: 'Abrir Atlas / Mapa',
+    i: 'Abrir Inventário / Baú',
+    alt: 'Olho Mágico',
+    lalt: 'Olho Mágico',
+    ralt: 'Olho Mágico',
+    mouse1: 'Ataque básico / interação',
+    mouse2: 'Mirar / foco',
+    tab: 'Acesso rápido',
+});
+
+function normalizePttKey(raw) {
+    const k = String(raw ?? '').trim().toLowerCase().replace(/\s+/g, '');
+    if (!k) return '';
+    if (k === 'esc') return 'escape';
+    if (k === 'mouseleft' || k === 'leftmousebutton') return 'mouse1';
+    if (k === 'mouseright' || k === 'rightmousebutton') return 'mouse2';
+    if (k === 'mousemiddle' || k === 'middlemousebutton') return 'mouse3';
+    if (k === 'thumbmousebutton' || k === 'xbutton1' || k === 'mouseback') return 'mouse4';
+    if (k === 'thumbmousebutton2' || k === 'xbutton2' || k === 'mouseforward') return 'mouse5';
+    if (k === ' ') return 'space';
+    if (/^[a-z0-9]$/.test(k)) return k;
+    if (/^f([1-9]|1[0-2])$/.test(k)) return k;
+    if (/^mouse[1-5]$/.test(k)) return k;
+    if (['capslock', 'space', 'tab', 'escape', 'enter', 'backspace', 'shift', 'lshift', 'rshift', 'ctrl', 'lctrl', 'rctrl', 'alt', 'lalt', 'ralt', 'insert', 'delete', 'home', 'end', 'pageup', 'pagedown', 'minus', 'equal', 'comma', 'period', 'slash', 'semicolon', 'quote', 'backslash', 'bracketleft', 'bracketright', 'grave'].includes(k)) {
+        return k;
+    }
+    return '';
+}
+
+function formatPttLabel(raw) {
+    const k = normalizePttKey(raw) || DEFAULT_PTT_KEY;
+    if (k === 'mouse4') return 'Mouse 4';
+    if (k === 'mouse5') return 'Mouse 5';
+    if (k === 'mouse3') return 'Mouse 3';
+    if (k === 'capslock') return 'Caps Lock';
+    if (k === 'space') return 'Espaço';
+    return k.toUpperCase();
+}
+
+function checkPttConflict(rawKey) {
+    const key = normalizePttKey(rawKey);
+    if (!key) {
+        return { ok: false, key: '', conflict: null, error: 'Tecla ou botão de mouse inválido.' };
+    }
+    const reason = RESERVED_PTT_CONFLICTS[key] || null;
+    if (reason) {
+        return {
+            ok: false,
+            key,
+            conflict: reason,
+            error: `Conflito: ${formatPttLabel(key)} já está em uso para "${reason}". Escolha outra tecla ou botão.`,
+        };
+    }
+    return { ok: true, key, conflict: null, error: null };
+}
+
 function normalizeDeviceKey(name) {
     return String(name || '')
         .trim()
@@ -460,6 +540,7 @@ function createVoiceClient(deps = {}) {
     const spellsApi = deps.spells || null;
     const events = deps.events || { emitServer() {} };
     const uiEmit = typeof deps.uiEmit === 'function' ? deps.uiEmit : () => {};
+    const onPttKeyChange = typeof deps.onPttKeyChange === 'function' ? deps.onPttKeyChange : () => {};
     const logger = deps.logger || { info() {}, warn() {}, debug() {} };
     const nowFn = typeof deps.now === 'function' ? deps.now : () => Date.now();
     const setTimer = typeof deps.setTimeout === 'function' ? deps.setTimeout : setTimeout;
@@ -486,6 +567,10 @@ function createVoiceClient(deps = {}) {
     let micTestActive = false;
     let lastTalking = false;
     let lastMicError = null;
+    let lastPttError = null;
+    let pttKey = normalizePttKey(DEFAULT_CLIENT_CONFIG.pttKey) || DEFAULT_PTT_KEY;
+    let pttHydratedOnce = false;
+    let nativePttSyncedKey = null;
     let savedDevice = null;
     let deviceFallback = false;
     let deviceFallbackMessage = null;
@@ -550,7 +635,7 @@ function createVoiceClient(deps = {}) {
         let transmitMode = 'unknown';
         let talking = false;
         let level = 0;
-        let pttKey = String(cfg.pttKey || 'v');
+        let nativePttKey = pttKey;
 
         if (voice) {
             try { if (typeof voice.getInputDevice === 'function') device = String(voice.getInputDevice() || ''); } catch (_) {}
@@ -574,7 +659,7 @@ function createVoiceClient(deps = {}) {
                     level = 0;
                 }
             }
-            try { if (typeof voice.getPushToTalkKey === 'function') pttKey = String(voice.getPushToTalkKey() || pttKey); } catch (_) {}
+            try { if (typeof voice.getPushToTalkKey === 'function') nativePttKey = normalizePttKey(voice.getPushToTalkKey()) || pttKey; } catch (_) {}
         }
 
         // Garantia estrita: sem transmissão ativa, nível é SEMPRE 0.
@@ -592,12 +677,16 @@ function createVoiceClient(deps = {}) {
             talking,
             level,
             pttKey,
+            pttLabel: formatPttLabel(pttKey),
+            nativePttKey,
+            pttError: lastPttError,
             testActive: micTestActive,
             levelNote: talking
                 ? 'Transmitindo — nível ao vivo.'
-                : 'Em silêncio — o ArcaneMP só reporta nível durante transmissão ativa.',
+                : 'Em silêncio — o nível aparece enquanto o microfone transmite.',
             lastError: lastMicError,
             canSelectDevice: Boolean(voice && typeof voice.setInputDevice === 'function'),
+            canChangePtt: Boolean(voice && typeof voice.setPushToTalkKey === 'function'),
         };
     }
 
@@ -761,6 +850,7 @@ function createVoiceClient(deps = {}) {
             return {
                 ...safeSlot,
                 slotIndex: Number.isInteger(Number(safeSlot.slotIndex)) ? Number(safeSlot.slotIndex) : i,
+                iconUrl: safeSlot.iconUrl || resolveSpellIconUrl(safeSlot.spellId, speechId),
                 calibrationHits: cal.hits,
                 calibrationTarget: cal.target,
                 calibrationLabel: cal.label,
@@ -872,6 +962,79 @@ function createVoiceClient(deps = {}) {
         uiEmit(snap);
     }
 
+    function syncNativePttKey(targetKey) {
+        const clean = normalizePttKey(targetKey) || DEFAULT_PTT_KEY;
+        if (!voice || typeof voice.setPushToTalkKey !== 'function') return false;
+        try {
+            const currentNative = typeof voice.getPushToTalkKey === 'function'
+                ? normalizePttKey(voice.getPushToTalkKey())
+                : '';
+            if (currentNative !== clean || nativePttSyncedKey !== clean) {
+                voice.setPushToTalkKey(clean);
+                nativePttSyncedKey = clean;
+                logger.info?.(`[viccs-voice][ptt] PTT nativo alinhado para '${clean}' (antes='${currentNative || '-'}')`);
+            }
+            return true;
+        } catch (error) {
+            logger.warn?.(`[viccs-voice][ptt] Falha ao alinhar Voice.setPushToTalkKey('${clean}'): ${error instanceof Error ? error.message : String(error)}`);
+            return false;
+        }
+    }
+
+    function setPttKey(rawKey, options = {}) {
+        if (stopped) return { ok: false, error: 'stopped' };
+        const persist = options.persist !== false;
+        const check = checkPttConflict(rawKey);
+        if (!check.ok) {
+            lastPttError = check.error;
+            pushSnapshot();
+            return check;
+        }
+        lastPttError = null;
+        pttKey = check.key;
+        cfg = { ...cfg, pttKey: check.key };
+        pttHeld = false;
+        pttOpenedAt = 0;
+        syncNativePttKey(check.key);
+        try { onPttKeyChange(check.key); } catch (_) {}
+        try { events.emit?.('viccs:voice:pttChanged', JSON.stringify({ key: check.key, label: formatPttLabel(check.key) })); } catch (_) {}
+        if (persist) {
+            try {
+                events.emitServer('viccs:voice:savePttKey', JSON.stringify({ pttKey: check.key }));
+            } catch (_) {}
+        }
+        reconcileListening();
+        return { ok: true, key: check.key, label: formatPttLabel(check.key), conflict: null, error: null };
+    }
+
+    function clearPttError() {
+        if (!lastPttError) return;
+        lastPttError = null;
+        pushSnapshot();
+    }
+
+    function handlePttAck(raw) {
+        const data = parseJsonSafe(raw, {});
+        if (data.ok === false && data.error) {
+            lastPttError = String(data.error);
+            if (data.pttKey) {
+                const safe = normalizePttKey(data.pttKey);
+                if (safe && safe !== pttKey) {
+                    pttKey = safe;
+                    cfg = { ...cfg, pttKey: safe };
+                    nativePttSyncedKey = null;
+                    syncNativePttKey(safe);
+                    try { onPttKeyChange(safe); } catch (_) {}
+                    try { events.emit?.('viccs:voice:pttChanged', JSON.stringify({ key: safe, label: formatPttLabel(safe) })); } catch (_) {}
+                }
+            }
+            pushSnapshot();
+        } else if (data.ok === true && data.pttKey) {
+            lastPttError = null;
+            pushSnapshot();
+        }
+    }
+
     function reconcileListening() {
         if (stopped) {
             stopSpeechListening();
@@ -880,6 +1043,7 @@ function createVoiceClient(deps = {}) {
         if (savedDevice && !savedDeviceReconciledOnce) {
             reconcileSavedDevice();
         }
+        syncNativePttKey(pttKey);
         let talkingNow = false;
         if (voice && typeof voice.isTalking === 'function') {
             try { talkingNow = Boolean(voice.isTalking()); } catch (_) {}
@@ -1124,6 +1288,21 @@ function createVoiceClient(deps = {}) {
                 castAnimation: { ...cfg.castAnimation, ...(payload.config.castAnimation || {}) },
                 practice: { ...cfg.practice, ...(payload.config.practice || {}) },
             };
+        }
+        const incomingPtt = payload.savedPttKey ?? payload.config?.pttKey;
+        if (incomingPtt) {
+            const check = checkPttConflict(incomingPtt);
+            if (check.ok && (check.key !== pttKey || !pttHydratedOnce)) {
+                pttHydratedOnce = true;
+                pttKey = check.key;
+                cfg = { ...cfg, pttKey: check.key };
+                nativePttSyncedKey = null;
+                syncNativePttKey(check.key);
+                try { onPttKeyChange(check.key); } catch (_) {}
+                try { events.emit?.('viccs:voice:pttChanged', JSON.stringify({ key: check.key, label: formatPttLabel(check.key) })); } catch (_) {}
+            } else if (check.ok) {
+                syncNativePttKey(check.key);
+            }
         }
         if (Array.isArray(payload.slots)) {
             slots = payload.slots.slice(0, MAX_NATIVE_SLOTS);
@@ -1390,6 +1569,10 @@ function createVoiceClient(deps = {}) {
         reconcileListening,
         reconcileSavedDevice,
         setPttState,
+        setPttKey,
+        clearPttError,
+        handlePttAck,
+        getPttKey: () => pttKey,
         setInputDevice,
         setMicTest,
         setPracticeMode,
@@ -1432,6 +1615,11 @@ if (typeof module !== 'undefined' && module.exports) {
         CALIBRATION_TARGET_HITS,
         DEFAULT_CLIENT_CONFIG,
         normalizeDeviceKey,
+        normalizePttKey,
+        formatPttLabel,
+        checkPttConflict,
+        resolveSpellIconUrl,
+        RESERVED_PTT_CONFLICTS,
         resolveClientRuntimeVersion,
         extractSpellSlug,
         computeListenableIds,
@@ -1459,6 +1647,7 @@ if (typeof Events !== 'undefined' && typeof Web !== 'undefined') {
     let panelView = -1;
     let panelWasOpen = false;
     let bookVoiceTabOpen = false;
+    let pttCapturing = false;
     let pollTimer = null;
     const shortcutDisposers = [];
 
@@ -1469,6 +1658,7 @@ if (typeof Events !== 'undefined' && typeof Web !== 'undefined') {
         logger,
         readyTimeoutMs: DEFAULT_OPEN_READY_TIMEOUT_MS,
         onVisibilityChange: (open) => {
+            if (!open) pttCapturing = false;
             client.setPanelOpen(open);
             if (open) {
                 Events.emitServer('viccs:voice:refresh');
@@ -1486,6 +1676,9 @@ if (typeof Events !== 'undefined' && typeof Web !== 'undefined') {
         spells: nativeSpells,
         events: Events,
         logger,
+        onPttKeyChange: () => {
+            registerShortcuts();
+        },
         uiEmit: (snapshot) => {
             const isOpen = panel.isOpen();
             if (panelView >= 0 && panel.isReady() && (isOpen || panelWasOpen)) {
@@ -1533,6 +1726,18 @@ if (typeof Events !== 'undefined' && typeof Web !== 'undefined') {
             const payload = parseJsonSafe(raw, {});
             client.setInputDevice(payload.device ?? '');
         });
+        Web.on(panelView, 'viccs:voice:ui:setPttKey', (raw) => {
+            pttCapturing = false;
+            const payload = parseJsonSafe(raw, {});
+            client.setPttKey(payload.pttKey ?? payload.key ?? '');
+        });
+        Web.on(panelView, 'viccs:voice:ui:pttCapturing', (raw) => {
+            const payload = parseJsonSafe(raw, {});
+            pttCapturing = Boolean(payload.active);
+        });
+        Web.on(panelView, 'viccs:voice:ui:clearPttError', () => {
+            client.clearPttError();
+        });
         Web.on(panelView, 'viccs:voice:ui:micTest', (raw) => {
             const payload = parseJsonSafe(raw, {});
             client.setMicTest(Boolean(payload.active));
@@ -1565,13 +1770,7 @@ if (typeof Events !== 'undefined' && typeof Web !== 'undefined') {
         }
         if (!Hmp?.input?.shortcuts?.register) return;
 
-        let pttKey = DEFAULT_CLIENT_CONFIG.pttKey;
-        try {
-            if (nativeVoice?.getPushToTalkKey) {
-                const live = String(nativeVoice.getPushToTalkKey() || '').trim().toLowerCase();
-                if (live) pttKey = live;
-            }
-        } catch (_) {}
+        const pttKey = client.getPttKey();
 
         try {
             const toggleHandle = Hmp.input.shortcuts.register({
@@ -1580,7 +1779,7 @@ if (typeof Events !== 'undefined' && typeof Web !== 'undefined') {
                 key: DEFAULT_CLIENT_CONFIG.diagnosticShortcutKey,
                 state: 'down',
                 priority: 34,
-                when: () => !Hmp.input?.controls?.held?.() || panel.isOpen() || panel.isPendingOpen(),
+                when: () => !pttCapturing && (!Hmp.input?.controls?.held?.() || panel.isOpen() || panel.isPendingOpen()),
                 handler: () => togglePanel(),
             });
             if (toggleHandle) shortcutDisposers.push(toggleHandle);
@@ -1591,7 +1790,7 @@ if (typeof Events !== 'undefined' && typeof Web !== 'undefined') {
                 key: 'escape',
                 state: 'down',
                 priority: 76,
-                when: () => panel.isOpen() || panel.isPendingOpen(),
+                when: () => !pttCapturing && (panel.isOpen() || panel.isPendingOpen()),
                 handler: () => closePanel('escape_shortcut'),
             });
             if (escCloseHandle) shortcutDisposers.push(escCloseHandle);
@@ -1602,7 +1801,7 @@ if (typeof Events !== 'undefined' && typeof Web !== 'undefined') {
                 key: pttKey,
                 state: 'down',
                 priority: 30,
-                when: () => !Hmp.input?.controls?.held?.() || bookVoiceTabOpen || panel.isOpen(),
+                when: () => !pttCapturing && (!Hmp.input?.controls?.held?.() || bookVoiceTabOpen || panel.isOpen()),
                 handler: () => client.setPttState(true),
             });
             if (pttDown) shortcutDisposers.push(pttDown);
@@ -1613,6 +1812,7 @@ if (typeof Events !== 'undefined' && typeof Web !== 'undefined') {
                 key: pttKey,
                 state: 'up',
                 priority: 30,
+                when: () => !pttCapturing,
                 handler: () => client.setPttState(false),
             });
             if (pttUp) shortcutDisposers.push(pttUp);
@@ -1633,6 +1833,7 @@ if (typeof Events !== 'undefined' && typeof Web !== 'undefined') {
     });
     Events.on('viccs:voice:state', (raw) => client.applyServerState(raw));
     Events.on('viccs:voice:ack', (raw) => client.handleServerAck(raw));
+    Events.on('viccs:voice:pttAck', (raw) => client.handlePttAck(raw));
     Events.on('viccs:voice:calibrationAck', (raw) => client.handleServerAck(raw));
     Events.on('viccs:voice:castExecute', (raw) => client.handleCastExecute(raw));
     Events.on('viccs:voice:fizzle', (raw) => client.handleFizzle(raw));
@@ -1665,6 +1866,18 @@ if (typeof Events !== 'undefined' && typeof Web !== 'undefined') {
         const payload = parseJsonSafe(raw, {});
         client.setInputDevice(payload.device ?? '');
     });
+    Events.on('viccs:voice:tab:setPttKey', (raw) => {
+        pttCapturing = false;
+        const payload = parseJsonSafe(raw, {});
+        client.setPttKey(payload.pttKey ?? payload.key ?? '');
+    });
+    Events.on('viccs:voice:tab:pttCapturing', (raw) => {
+        const payload = parseJsonSafe(raw, {});
+        pttCapturing = Boolean(payload.active);
+    });
+    Events.on('viccs:voice:tab:clearPttError', () => {
+        client.clearPttError();
+    });
     Events.on('viccs:voice:tab:micTest', (raw) => {
         const payload = parseJsonSafe(raw, {});
         client.setMicTest(Boolean(payload.active));
@@ -1694,6 +1907,7 @@ if (typeof Events !== 'undefined' && typeof Web !== 'undefined') {
                 pollTimer = null;
             }
             bookVoiceTabOpen = false;
+            pttCapturing = false;
             panel.stop();
             while (shortcutDisposers.length > 0) {
                 const d = shortcutDisposers.pop();
@@ -1718,5 +1932,5 @@ if (typeof Events !== 'undefined' && typeof Web !== 'undefined') {
     pollTimer = setInterval(() => client.reconcileListening(), DEFAULT_CLIENT_CONFIG.diagnosticPollMs);
     Events.emitServer('viccs:voice:ready');
     const st = client.status();
-    logger.info?.(`[viccs-voice] cliente pronto | runtime=${st.runtimeVersion} | PTT=${DEFAULT_CLIENT_CONFIG.pttKey} | painel=${DEFAULT_CLIENT_CONFIG.diagnosticShortcutKey}`);
+    logger.info?.(`[viccs-voice] cliente pronto | runtime=${st.runtimeVersion} | PTT=${client.getPttKey()} | painel=${DEFAULT_CLIENT_CONFIG.diagnosticShortcutKey}`);
 }

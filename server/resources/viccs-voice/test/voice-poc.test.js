@@ -771,9 +771,10 @@ test('regressão /voice: ui/app.js usa callEvent + window.addEventListener e ZER
     assert.equal(emojiRe.test(appSrc), false);
     assert.equal(emojiRe.test(htmlSrc), false);
     assert.equal(emojiRe.test(cssSrc), false);
-    assert.match(htmlSrc, /não treina nem adapta o modelo/i);
+    assert.match(htmlSrc, /nada é gravado/i);
     assert.match(htmlSrc, /local/i);
     assert.match(htmlSrc, /proximity/i);
+    assert.doesNotMatch(htmlSrc, /modelo/i, 'Linguagem sem jargão técnico na tela do jogador');
 });
 
 test('regressão /voice: painel sempre libera controles/foco em ESC, Fechar, /voice, erro e resourceStop', () => {
@@ -1112,4 +1113,206 @@ test('QA regressão: handleServerAck preserva refund/fizzled e atualiza creditBa
     assert.equal(snap.pendingRefundCredit, 5);
     assert.equal(snap.lastHeard.manaDebited, 5);
     assert.equal(snap.lastHeard.debitedMana, 5);
+});
+
+test('regressão logs/59: PTT único V -> escuta -> reconhecimento -> cast (alinha mouse4 nativo, V solto e mouse4 sozinho não conjuram)', async () => {
+    let clock = 50000;
+    let mana = 100;
+    let nativePtt = 'mouse4';
+    const setPttCalls = [];
+    const listenCalls = [];
+    const serverEmits = [];
+    const logs = [];
+    const core = makeCoreMock({ ready: true });
+    const player = makePlayer(59);
+
+    const server = createVoiceServer({
+        now: () => clock,
+        core,
+        config: { ...voiceConfig, speechCastEnabled: true, cast: true, minPttHoldMs: 120, globalCooldownMs: 800 },
+        viccsSpells: makeViccsSpellsMock({ learned: ['Lumos'], slots: ['Lumos', null, null, null, null] }),
+        needs: {
+            async getNeeds() { return { mana, manaMax: 100 }; },
+            async consumeMana(_p, amt) {
+                if (mana < amt) return { ok: false, reason: 'insufficient_mana' };
+                mana -= amt;
+                return { ok: true, remaining: mana };
+            },
+            async refundMana(_p, amt) { mana += amt; return { ok: true, remaining: mana }; },
+        },
+        castDispatcher: async () => ({ ok: true }),
+        logger: { info: (m) => logs.push(m), warn: (m) => logs.push(m), debug() {}, error() {} },
+    });
+
+    const client = createVoiceClient({
+        now: () => clock,
+        speech: {
+            isAvailable: () => true,
+            incantations: () => ['Lumos', 'Accio'],
+            listen: (ids) => listenCalls.push([...ids]),
+            stop: () => {},
+        },
+        voice: {
+            getPushToTalkKey: () => nativePtt,
+            setPushToTalkKey: (k) => {
+                setPttCalls.push(k);
+                nativePtt = k;
+            },
+            getTransmitMode: () => 'pushToTalk',
+            isTalking: () => false,
+            getInputLevel: () => 0,
+        },
+        localPlayer: { wand: { isEquipped: () => true } },
+        events: { emitServer: (ev, raw) => serverEmits.push({ ev, data: JSON.parse(raw || '{}') }) },
+    });
+
+    const synced = await server.syncSlotsToPlayer(player);
+    assert.equal(synced.savedPttKey, 'v');
+    client.applyServerState(synced);
+
+    // 1) Preferences vinha em mouse4 -> alinhado para v (uma tecla só!)
+    assert.equal(nativePtt, 'v', 'PTT nativo deve ser alinhado para v quando Preferences estava em mouse4');
+    assert.ok(setPttCalls.includes('v'));
+    assert.equal(client.getPttKey(), 'v');
+
+    // 2) mouse4 sozinho (ou V solto): sem pttHeld não escuta nem conjura
+    assert.equal(client.status().isListening, false);
+    const notHeld = client.handleNativeIncantation({ id: 'Lumos' });
+    assert.equal(notHeld.forwarded, false);
+    assert.equal(notHeld.reason, 'ptt_not_held');
+
+    // 3) Só V segurado -> escuta -> reconhecimento -> cast server-authoritative -> log [viccs-voice][cast]
+    client.setPttState(true);
+    assert.equal(client.status().isListening, true);
+    assert.deepEqual(listenCalls.at(-1), ['Lumos']);
+
+    clock += 250;
+    const sent = client.handleNativeIncantation({ id: 'Lumos' });
+    assert.equal(sent.forwarded, true);
+    const incEv = serverEmits.filter((e) => e.ev === 'viccs:voice:incantation').at(-1);
+    assert.ok(incEv);
+
+    const ack = await server.handleIncantation(player, JSON.stringify(incEv.data));
+    assert.equal(ack.ok, true);
+    assert.equal(ack.cast, true);
+    assert.equal(mana, 97, 'Lumos custa 3 de mana no catálogo real do Accio');
+    assert.ok(
+        logs.some((l) => l.includes('[viccs-voice][cast]') && l.includes('speech=Lumos') && l.includes('accepted=true') && l.includes('manaCost=3')),
+        'Cast aceito deve emitir log estruturado [viccs-voice][cast]',
+    );
+
+    // 4) Rejeição fora de calibração também emite [viccs-voice][cast]
+    clock += 1200;
+    const rejNoPtt = await server.handleIncantation(player, JSON.stringify({ id: 'Lumos', practice: false, pttHeld: false, pttHoldMs: 0, wandEquipped: true }));
+    assert.equal(rejNoPtt.ok, false);
+    assert.equal(rejNoPtt.reason, 'ptt_not_held');
+    assert.ok(
+        logs.some((l) => l.includes('[viccs-voice][cast]') && l.includes('accepted=false') && l.includes('reason=ptt_not_held')),
+        'Cast recusado deve emitir log estruturado [viccs-voice][cast]',
+    );
+});
+
+test('PTT configurável: persistência per-player (mouse5 / g), detecção de conflito e rollback em pttAck', async () => {
+    const core = makeCoreMock({ ready: true });
+    const player = makePlayer(60);
+    const server = createVoiceServer({
+        core,
+        config: { ...voiceConfig, speechCastEnabled: true, cast: true },
+        viccsSpells: makeViccsSpellsMock({ learned: ['Lumos'], slots: ['Lumos', null, null, null, null] }),
+    });
+
+    const conflicts = ['f5', 'f8', 'escape', 'mouse1', 'mouse2', 'k', 'm', 'i', 'alt', 'tab'];
+    for (const badKey of conflicts) {
+        const res = await server.savePttKey(player, { pttKey: badKey });
+        assert.equal(res.ok, false, `Conflito esperado para ${badKey}`);
+        assert.ok(res.error && res.error.length > 0);
+    }
+
+    // Salva mouse5 e confirma persistência após syncSlotsToPlayer (simula relog)
+    const saved = await server.savePttKey(player, { pttKey: 'mouse5' });
+    assert.equal(saved.ok, true);
+    assert.equal(saved.pttKey, 'mouse5');
+    assert.equal(await server.loadSavedPttKey(player), 'mouse5');
+
+    let nativeKey = 'v';
+    const emittedEvents = [];
+    const client = createVoiceClient({
+        voice: {
+            getPushToTalkKey: () => nativeKey,
+            setPushToTalkKey: (k) => { nativeKey = k; },
+        },
+        events: {
+            emit: (ev, raw) => emittedEvents.push({ ev, data: JSON.parse(raw || '{}') }),
+            emitServer: (ev, raw) => emittedEvents.push({ ev, data: JSON.parse(raw || '{}') }),
+        },
+    });
+
+    client.applyServerState(await server.syncSlotsToPlayer(player));
+    assert.equal(client.getPttKey(), 'mouse5');
+    assert.equal(nativeKey, 'mouse5');
+    assert.equal(client.buildDiagnosticSnapshot().mic.pttLabel, 'Mouse 5');
+
+    // Conflito no client: todos os 10 atalhos reservados rejeitam sem alterar mouse5 em silêncio
+    for (const badKey of conflicts) {
+        const badClient = client.setPttKey(badKey);
+        assert.equal(badClient.ok, false, `Client deve rejeitar conflito ${badKey}`);
+        assert.equal(client.getPttKey(), 'mouse5');
+        assert.equal(nativeKey, 'mouse5');
+        assert.ok(client.buildDiagnosticSnapshot().mic.pttError);
+    }
+
+    // Clear error e altera para tecla g
+    client.clearPttError();
+    assert.equal(client.buildDiagnosticSnapshot().mic.pttError, null);
+    const okG = client.setPttKey('g');
+    assert.equal(okG.ok, true);
+    assert.equal(okG.key, 'g');
+    assert.equal(nativeKey, 'g');
+    assert.ok(emittedEvents.some((e) => e.ev === 'viccs:voice:pttChanged' && e.data.key === 'g'));
+
+    // pttAck com erro reverte para a tecla do servidor E emite viccs:voice:pttChanged para sincronizar viccs-ui
+    const countBeforeAck = emittedEvents.filter((e) => e.ev === 'viccs:voice:pttChanged').length;
+    client.handlePttAck({ ok: false, pttKey: 'mouse5', error: 'Tecla reservada.' });
+    assert.equal(client.getPttKey(), 'mouse5');
+    assert.equal(nativeKey, 'mouse5');
+    assert.equal(client.buildDiagnosticSnapshot().mic.pttError, 'Tecla reservada.');
+    const pttChangedAfterAck = emittedEvents.filter((e) => e.ev === 'viccs:voice:pttChanged');
+    assert.equal(pttChangedAfterAck.length, countBeforeAck + 1, 'Rollback em handlePttAck deve notificar viccs-ui');
+    assert.equal(pttChangedAfterAck.at(-1).data.key, 'mouse5');
+});
+
+test('log estruturado [viccs-voice][cast] emitido para todas as recusas server-authoritative', async () => {
+    let clock = 80000;
+    let mana = 5;
+    const logs = [];
+    const player = makePlayer(61);
+    const server = createVoiceServer({
+        now: () => clock,
+        core: makeCoreMock({ ready: true }),
+        config: { ...voiceConfig, speechCastEnabled: true, cast: true, minPttHoldMs: 120, globalCooldownMs: 1200 },
+        viccsSpells: makeViccsSpellsMock({
+            learned: ['Lumos', 'Accio'],
+            slots: ['Lumos', 'Accio', null, null, null],
+            cooldowns: { Accio: clock + 5000 },
+        }),
+        needs: {
+            async consumeMana() { return { ok: false, reason: 'insufficient_mana' }; },
+            async refundMana() { return { ok: true, remaining: mana }; },
+        },
+        logger: { info: (m) => logs.push(m), warn: (m) => logs.push(m), debug() {}, error() {} },
+    });
+
+    await server.handleIncantation(player, { id: 'Lumos', pttHeld: true, pttHoldMs: 20, wandEquipped: true });
+    clock += 600;
+    await server.handleIncantation(player, { id: 'Lumos', pttHeld: true, pttHoldMs: 250, wandEquipped: false });
+    clock += 600;
+    await server.handleIncantation(player, { id: 'Accio', pttHeld: true, pttHoldMs: 250, wandEquipped: true });
+    clock += 600;
+    await server.handleIncantation(player, { id: 'Lumos', pttHeld: true, pttHoldMs: 250, wandEquipped: true });
+
+    const castLogs = logs.filter((l) => l.includes('[viccs-voice][cast]'));
+    assert.ok(castLogs.some((l) => l.includes('reason=ptt_hold_too_short')));
+    assert.ok(castLogs.some((l) => l.includes('reason=wand_not_equipped')));
+    assert.ok(castLogs.some((l) => l.includes('reason=spell_cooldown')));
+    assert.ok(castLogs.some((l) => l.includes('reason=insufficient_mana')));
 });

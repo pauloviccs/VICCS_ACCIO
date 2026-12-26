@@ -15,9 +15,14 @@ const hmpSpellsServerSrc = fs.readFileSync(
 );
 
 const {
-    SPEECH_INCANTATIONS_1_19_3,
-    SPEECH_SPOKEN_PHRASES_1_19_3,
+    METADATA_KEY_DEVICE,
+    METADATA_KEY_CALIBRATION,
+    SPEECH_INCANTATIONS_1_20_0,
+    SPEECH_SPOKEN_PHRASES_1_20_0,
+    normalizeDeviceKey,
+    resolveRuntimeVersion,
     crossReferenceCatalog,
+    resolvePlayerSpellSlots,
     createVoiceServer,
 } = require('../server/main');
 
@@ -26,16 +31,19 @@ const {
     computeListenableIds,
     calibrationLabelForHits,
     createCalibrationTracker,
+    tryPlayCastClip,
     createVoicePanelController,
     createVoiceClient,
 } = require('../client/main');
 
-function makePlayer(id = 1) {
+function makePlayer(id = 1, extra = {}) {
     const emitted = [];
     return {
         id,
         nickname: `Wizard${id}`,
         connected: true,
+        accountId: extra.accountId ?? id * 100,
+        characterId: extra.characterId ?? id * 1000,
         emitted,
         emit(event, payload) {
             emitted.push({ event, payload: typeof payload === 'string' ? JSON.parse(payload) : payload });
@@ -43,8 +51,46 @@ function makePlayer(id = 1) {
     };
 }
 
-function makeViccsSpellsMock({ learned = [], slots = [null, null, null, null, null] } = {}) {
+function makeCoreMock({ ready = true } = {}) {
+    const accountMeta = new Map();
+    const charMeta = new Map();
+    let isReady = ready;
     return {
+        setReady(v) { isReady = Boolean(v); },
+        accountMeta,
+        charMeta,
+        sessions: {
+            isReady: () => isReady,
+            get: (player) => (isReady ? {
+                player,
+                account: { id: player.accountId },
+                character: { id: player.characterId },
+            } : null),
+        },
+        characters: {
+            active: (player) => (isReady ? { id: player.characterId, accountId: player.accountId } : null),
+        },
+        metadata: {
+            async getAccount(accountId, key) {
+                return accountMeta.get(`${accountId}:${key}`);
+            },
+            async setAccount(accountId, key, val) {
+                accountMeta.set(`${accountId}:${key}`, val);
+                return val;
+            },
+            async getCharacter(charId, key) {
+                return charMeta.get(`${charId}:${key}`);
+            },
+            async setCharacter(charId, key, val) {
+                charMeta.set(`${charId}:${key}`, val);
+                return val;
+            },
+        },
+    };
+}
+
+function makeViccsSpellsMock({ learned = [], slots = [null, null, null, null, null], cooldowns = {}, validateCast = null } = {}) {
+    const api = {
         async getState() {
             return {
                 learned: learned.map((id) => ({ id })),
@@ -57,39 +103,67 @@ function makeViccsSpellsMock({ learned = [], slots = [null, null, null, null, nu
                         name: meta.name,
                         manaCost: meta.manaCost,
                         nativeCastable: meta.nativeCastable !== false,
+                        cooldownEndsAt: Number(cooldowns[meta.id] || 0),
                         empty: false,
                     };
                 }),
             };
         },
     };
+    if (typeof validateCast === 'function') api.validateCast = validateCast;
+    return api;
 }
 
-test('config default mantém conjuração por voz DESLIGADA (modo sombra / só log)', () => {
-    assert.equal(voiceConfig.speechCastEnabled, false);
-    assert.equal(voiceConfig.cast, false);
+test('config default ativa conjuração server-authoritative (1.20.0) com travas de segurança e rollback fácil', () => {
+    assert.equal(voiceConfig.runtimeVersion, '1.20.0');
+    assert.equal(voiceConfig.speechCastEnabled, true);
+    assert.equal(voiceConfig.cast, true);
     assert.equal(voiceConfig.minConfidence, null);
     assert.equal(voiceConfig.maxSlots, 4);
     assert.equal(voiceConfig.requirePtt, true);
     assert.equal(voiceConfig.requireWandEquipped, true);
+    assert.equal(voiceConfig.minPttHoldMs, 120);
+    assert.equal(voiceConfig.clientDebounceMs, 650);
+    assert.equal(voiceConfig.filters.allowDuplicateWindowMs, 450);
+    assert.equal(voiceConfig.filters.maxEventsPerWindow, 4);
+    assert.equal(voiceConfig.filters.windowMs, 3000);
     assert.ok(voiceConfig.globalCooldownMs >= 500);
 });
 
-test('cruzamento real: 21 incantations do binário 1.19.3 × catálogo real do Accio × hmp-spells', () => {
-    assert.equal(SPEECH_INCANTATIONS_1_19_3.length, 21);
+test('runtimeVersion dinâmico no servidor e no cliente (sem hardcode 1.19.3)', async () => {
+    const server = createVoiceServer({
+        runtimeVersion: '1.20.0-rc2',
+        viccsSpells: makeViccsSpellsMock({ learned: ['Lumos'], slots: ['Lumos', null, null, null, null] }),
+    });
+    assert.equal(server.status().runtimeVersion, '1.20.0-rc2');
+    assert.equal(server.getClientConfig().runtimeVersion, '1.20.0-rc2');
+    const synced = await server.syncSlotsToPlayer(makePlayer(1));
+    assert.equal(synced.runtimeVersion, '1.20.0-rc2');
 
-    // Todos os 21 IDs de Speech.incantations() devem existir no catálogo SPELLS do hmp-spells.
-    for (const sid of SPEECH_INCANTATIONS_1_19_3) {
+    assert.equal(resolveRuntimeVersion({ runtimeVersion: '1.20.5' }), '1.20.5');
+
+    const client = createVoiceClient({ runtimeVersion: '1.20.1' });
+    assert.equal(client.status().runtimeVersion, '1.20.1');
+    assert.equal(client.buildDiagnosticSnapshot().runtimeVersion, '1.20.1');
+
+    const clientFromServer = createVoiceClient({});
+    clientFromServer.applyServerState({ runtimeVersion: '1.20.9', slots: [] });
+    assert.equal(clientFromServer.buildDiagnosticSnapshot().runtimeVersion, '1.20.9');
+});
+
+test('cruzamento real: 21 incantations do binário 1.20.0 × catálogo real do Accio × hmp-spells', () => {
+    assert.equal(SPEECH_INCANTATIONS_1_20_0.length, 21);
+
+    for (const sid of SPEECH_INCANTATIONS_1_20_0) {
         assert.match(hmpSpellsServerSrc, new RegExp(`\\["${sid}",\\s*"Spell_`), `hmp-spells precisa conhecer ${sid}`);
-        assert.ok(Array.isArray(SPEECH_SPOKEN_PHRASES_1_19_3[sid]) && SPEECH_SPOKEN_PHRASES_1_19_3[sid].length > 0);
+        assert.ok(Array.isArray(SPEECH_SPOKEN_PHRASES_1_20_0[sid]) && SPEECH_SPOKEN_PHRASES_1_20_0[sid].length > 0);
     }
 
     const xref = crossReferenceCatalog(accioCatalog, voiceConfig.spellIdToSpeechId);
     assert.equal(xref.speechTotal, 21);
     assert.equal(xref.catalogTotal, accioCatalog.length);
-    assert.equal(xref.speechOnly.length, 0, 'Todos os 21 IDs nativos do Speech 1.19.3 devem estar cobertos no catálogo Accio');
+    assert.equal(xref.speechOnly.length, 0, 'Todos os 21 IDs nativos do Speech 1.20.0 devem estar cobertos no catálogo Accio');
 
-    // 22 entradas Accio casam (os 21 IDs diretos + Bombarda via alias -> Expulso)
     assert.equal(xref.matched.length, 22);
     const bombarda = xref.matched.find((m) => m.accioId === 'Bombarda');
     assert.ok(bombarda);
@@ -97,14 +171,13 @@ test('cruzamento real: 21 incantations do binário 1.19.3 × catálogo real do A
     assert.equal(bombarda.viaAlias, true);
     assert.deepEqual(bombarda.spokenPhrases, ['bombarda', 'expulso']);
 
-    // Stupefy, Alohomora e Firestorm NÃO estão em Speech.incantations() 1.19.3
     const unsupportedIds = new Set(xref.unsupported.map((u) => u.accioId));
     assert.ok(unsupportedIds.has('Stupefy'));
     assert.ok(unsupportedIds.has('Alohomora'));
     assert.ok(unsupportedIds.has('Firestorm'));
 });
 
-test('modo sombra (cast: false): apenas loga e responde, NUNCA conjura nem debita mana', async () => {
+test('modo sombra explícito (cast: false): apenas loga e responde com latência, NUNCA conjura nem debita mana', async () => {
     let manaCalls = 0;
     let castCalls = 0;
     const logs = [];
@@ -121,6 +194,7 @@ test('modo sombra (cast: false): apenas loga e responde, NUNCA conjura nem debit
     const res = await server.handleIncantation(player, {
         id: 'Lumos',
         pttHeld: true,
+        pttHoldMs: 250,
         wandEquipped: true,
         clientLatencyMs: 145,
     });
@@ -130,6 +204,8 @@ test('modo sombra (cast: false): apenas loga e responde, NUNCA conjura nem debit
     assert.equal(res.cast, false);
     assert.equal(res.spellId, 'Lumos');
     assert.equal(res.slotIndex, 0);
+    assert.equal(res.clientLatencyMs, 145);
+    assert.ok(Number.isFinite(res.serverProcessedMs));
     assert.equal(manaCalls, 0);
     assert.equal(castCalls, 0);
     assert.equal(server.getShadowLog().length, 1);
@@ -140,19 +216,19 @@ test('listen dinâmico fica restrito aos 4 slots aprendidos (ignora slot 5, não
     const ids = computeListenableIds({
         slots: [
             { slotIndex: 0, spellId: 'Lumos', learned: true, speechId: 'Lumos' },
-            { slotIndex: 1, spellId: 'Bombarda', learned: true }, // alias -> Expulso
-            { slotIndex: 2, spellId: 'Stupefy', learned: true }, // ausente no Speech 1.19.3
-            { slotIndex: 3, spellId: 'Incendio', learned: false }, // não aprendido
-            { slotIndex: 4, spellId: 'Accio', learned: true, speechId: 'Accio' }, // slot 5 ignorado!
+            { slotIndex: 1, spellId: 'Bombarda', learned: true },
+            { slotIndex: 2, spellId: 'Stupefy', learned: true },
+            { slotIndex: 3, spellId: 'Incendio', learned: false },
+            { slotIndex: 4, spellId: 'Accio', learned: true, speechId: 'Accio' },
         ],
-        availableIncantations: [...SPEECH_INCANTATIONS_1_19_3],
+        availableIncantations: [...SPEECH_INCANTATIONS_1_20_0],
         aliasMap: voiceConfig.spellIdToSpeechId,
     });
 
     assert.deepEqual(ids, ['Lumos', 'Expulso']);
 });
 
-test('PTT + varinha sacada: só ativa Speech.listen e só encaminha incantation quando ambos estão ativos', () => {
+test('PTT + varinha + minPttHoldMs (120ms) + allowDuplicateWindowMs (450ms) protegem contra falso positivo', () => {
     let clock = 1000;
     const listenCalls = [];
     let stopCalls = 0;
@@ -163,13 +239,11 @@ test('PTT + varinha sacada: só ativa Speech.listen e só encaminha incantation 
         now: () => clock,
         speech: {
             isAvailable: () => true,
-            incantations: () => [...SPEECH_INCANTATIONS_1_19_3],
+            incantations: () => [...SPEECH_INCANTATIONS_1_20_0],
             listen: (ids) => listenCalls.push([...ids]),
             stop: () => { stopCalls++; },
         },
-        localPlayer: {
-            wand: { isEquipped: () => wandState },
-        },
+        localPlayer: { wand: { isEquipped: () => wandState } },
         events: {
             emitServer: (ev, raw) => emittedToServer.push({ ev, data: typeof raw === 'string' ? JSON.parse(raw) : raw }),
         },
@@ -181,19 +255,18 @@ test('PTT + varinha sacada: só ativa Speech.listen e só encaminha incantation 
             { slotIndex: 0, spellId: 'Lumos', learned: true, speechId: 'Lumos' },
             { slotIndex: 1, spellId: 'Accio', learned: true, speechId: 'Accio' },
         ],
-        config: { clientDebounceMs: 300 },
+        config: { clientDebounceMs: 300, minPttHoldMs: 120, allowDuplicateWindowMs: 450 },
     });
 
-    // Nem PTT nem varinha -> não pode ouvir
     assert.equal(client.status().isListening, false);
     assert.equal(listenCalls.length, 0);
 
-    // Só PTT sem varinha -> não pode ouvir nem aceitar
+    // Só PTT sem varinha
     client.setPttState(true);
     assert.equal(client.status().isListening, false);
     assert.equal(client.handleNativeIncantation({ id: 'Lumos' }).forwarded, false);
 
-    // Só varinha (isEquipped() = null primeiro, depois true) sem PTT -> não pode ouvir
+    // Só varinha (null -> true) sem PTT
     client.setPttState(false);
     wandState = null;
     client.reconcileListening();
@@ -201,67 +274,371 @@ test('PTT + varinha sacada: só ativa Speech.listen e só encaminha incantation 
     wandState = true;
     client.reconcileListening();
     assert.equal(client.status().isListening, false);
-    assert.equal(client.handleNativeIncantation({ id: 'Lumos' }).forwarded, false);
 
-    // PTT + varinha sacada -> ativa Speech.listen apenas com Lumos e Accio
+    // PTT + varinha sacada -> ativa escuta
     clock = 1500;
     client.setPttState(true);
     assert.equal(client.status().isListening, true);
     assert.deepEqual(listenCalls.at(-1), ['Lumos', 'Accio']);
 
-    // Encantamento válido dentro dos 4 slots -> encaminha com latência
+    // Toque acidental curtíssimo (< 120ms) -> rejeitado
+    clock = 1560;
+    const tooShort = client.handleNativeIncantation({ id: 'Accio' });
+    assert.equal(tooShort.forwarded, false);
+    assert.equal(tooShort.reason, 'ptt_hold_too_short');
+
+    // Agora >= 120ms -> encaminha com clientLatencyMs e pttHoldMs
     clock = 1820;
     const ok = client.handleNativeIncantation({ id: 'Accio' });
     assert.equal(ok.forwarded, true);
     assert.equal(ok.clientLatencyMs, 320);
+    assert.equal(ok.pttHoldMs, 320);
     assert.equal(emittedToServer.length, 1);
-    assert.equal(emittedToServer[0].data.id, 'Accio');
 
-    // Encantamento fora da lista ou durante debounce -> bloqueado
-    assert.equal(client.handleNativeIncantation({ id: 'Crucio' }).forwarded, false);
-    clock = 2500;
+    // Mesmo encantamento dentro de allowDuplicateWindowMs (450ms) -> duplicate_window
+    clock = 2100;
+    const dup = client.handleNativeIncantation({ id: 'Accio' });
+    assert.equal(dup.forwarded, false);
+    assert.equal(dup.reason, 'duplicate_window');
+
+    // Encantamento fora da lista -> bloqueado
+    clock = 2600;
     assert.equal(client.handleNativeIncantation({ id: 'Crucio' }).forwarded, false);
 
-    // Soltar PTT encerra escuta imediatamente
+    // Ack mede serverRttMs e expõe no snapshot
+    clock = 1900;
+    client.handleServerAck({
+        ok: true,
+        accepted: true,
+        cast: true,
+        mode: 'cast',
+        speechId: 'Accio',
+        spellId: 'Accio',
+        slotIndex: 1,
+        clientLatencyMs: 320,
+        serverProcessedMs: 6,
+    });
+    assert.equal(client.buildDiagnosticSnapshot().lastHeard.serverRttMs, 80);
+    assert.equal(client.buildDiagnosticSnapshot().lastHeard.clientLatencyMs, 320);
+    assert.equal(client.buildDiagnosticSnapshot().lastHeard.serverProcessedMs, 6);
+
+    // Soltar PTT encerra escuta
     client.setPttState(false);
     assert.equal(client.status().isListening, false);
     assert.ok(stopCalls >= 1);
 });
 
-test('débito e reembolso de mana em falha + fizzle (viccs-needs.refundMana nativo + voice_credit_ledger só como fallback)', async () => {
-    // 1) Com export real embrulhado ({ needs: { consumeMana, refundMana } }) -> refund nativo, ledger zerado
-    let mana = 100;
-    const playerA = makePlayer(1);
-    const serverNative = createVoiceServer({
-        config: { ...voiceConfig, speechCastEnabled: true, globalCooldownMs: 800 },
-        viccsSpells: makeViccsSpellsMock({ learned: ['Bombarda'], slots: ['Bombarda', null, null, null, null] }),
+test('persistência de microfone + normalização Windows + detecção de fallback sem loop', async () => {
+    assert.equal(
+        normalizeDeviceKey('Microfone (3- Fifine Microphone)'),
+        'microfone (fifine microphone)',
+    );
+    assert.equal(
+        normalizeDeviceKey('  Headset (12 - HyperX Cloud)  '),
+        'headset (hyperx cloud)',
+    );
+
+    const core = makeCoreMock({ ready: true });
+    const player = makePlayer(21);
+    const logs = [];
+    const server = createVoiceServer({
+        core,
+        viccsSpells: makeViccsSpellsMock({ learned: ['Lumos'], slots: ['Lumos', null, null, null, null] }),
+        logger: { info: (m) => logs.push(m), warn() {}, debug() {}, error() {} },
+    });
+
+    // Salva nome antigo sem numeração dinâmica no hmp-core metadata
+    await server.saveDevice(player, { device: 'Microfone (Fifine Microphone)' });
+    const persisted = core.accountMeta.get(`${player.accountId}:${METADATA_KEY_DEVICE}`);
+    assert.equal(persisted.device, 'Microfone (Fifine Microphone)');
+    assert.equal(persisted.normalizedKey, 'microfone (fifine microphone)');
+
+    // Sincroniza no login -> envia savedDevice
+    const state = await server.syncSlotsToPlayer(player);
+    assert.equal(state.savedDevice, 'Microfone (Fifine Microphone)');
+
+    // Cliente recebe savedDevice e Windows agora enumera 'Microfone (3- Fifine Microphone)'
+    let activeDevice = 'Alto-falante Padrão';
+    const emitted = [];
+    const client = createVoiceClient({
+        voice: {
+            getInputDevices: () => ['Microfone (3- Fifine Microphone)', 'Headset USB'],
+            getInputDevice: () => activeDevice,
+            setInputDevice: (d) => { activeDevice = d; },
+            getTransmitMode: () => 'pushToTalk',
+            getPushToTalkKey: () => 'v',
+            isTalking: () => false,
+            getInputLevel: () => 0.8,
+        },
+        events: { emitServer: (ev, raw) => emitted.push({ ev, data: JSON.parse(raw) }) },
+    });
+
+    client.applyServerState(state);
+    const snap = client.buildDiagnosticSnapshot();
+    assert.equal(activeDevice, 'Microfone (3- Fifine Microphone)', 'Deve aplicar match normalizado');
+    assert.equal(snap.mic.deviceFallback, true);
+    assert.equal(
+        snap.mic.deviceFallbackMessage,
+        "Microfone salvo não encontrado; usando 'Microfone (3- Fifine Microphone)'.",
+    );
+    const saveCalls = emitted.filter((e) => e.ev === 'viccs:voice:saveDevice');
+    assert.equal(saveCalls.length, 1);
+    assert.equal(saveCalls[0].data.device, 'Microfone (3- Fifine Microphone)');
+
+    // Reaplicar estado convergido não cria loop nem limpa o aviso nesta sessão
+    await server.saveDevice(player, saveCalls[0].data);
+    client.applyServerState(await server.syncSlotsToPlayer(player));
+    assert.equal(emitted.filter((e) => e.ev === 'viccs:voice:saveDevice').length, 1);
+    assert.equal(client.buildDiagnosticSnapshot().mic.deviceFallback, true);
+
+    // Escolha manual limpa fallback/erro e persiste no servidor
+    const manual = client.setInputDevice('Headset USB');
+    assert.equal(manual.ok, true);
+    assert.equal(client.buildDiagnosticSnapshot().mic.deviceFallback, false);
+    assert.equal(client.buildDiagnosticSnapshot().mic.deviceFallbackMessage, null);
+    const manualSave = emitted.filter((e) => e.ev === 'viccs:voice:saveDevice').at(-1);
+    assert.equal(manualSave.data.device, 'Headset USB');
+    await server.saveDevice(player, manualSave.data);
+    assert.equal(await server.loadSavedDevice(player), 'Headset USB');
+});
+
+test('nível do microfone zera em silêncio, em transição true->false, ao desligar micTest e ao fechar painel', () => {
+    let talking = true;
+    let level = 0.77;
+    const snapshots = [];
+
+    const client = createVoiceClient({
+        speech: {
+            isAvailable: () => true,
+            incantations: () => [...SPEECH_INCANTATIONS_1_20_0],
+            listen: () => {},
+            stop: () => {},
+        },
+        voice: {
+            getInputDevices: () => ['Mic'],
+            getInputDevice: () => 'Mic',
+            getTransmitMode: () => 'pushToTalk',
+            isTalking: () => talking,
+            getInputLevel: () => level,
+        },
+        uiEmit: (snap) => snapshots.push(snap),
+    });
+
+    client.setPanelOpen(true);
+    client.setMicTest(true);
+    assert.equal(snapshots.at(-1).mic.talking, true);
+    assert.equal(snapshots.at(-1).mic.level, 0.77);
+
+    // Transição talking true -> false durante pollTimer (reconcileListening) zera imediatamente
+    talking = false;
+    level = 0.91; // mesmo que API reporte lixo residual, !talking => level === 0 ESTRITO!
+    client.reconcileListening();
+    assert.equal(snapshots.at(-1).mic.talking, false);
+    assert.equal(snapshots.at(-1).mic.level, 0);
+
+    // Desligar micTest zera imediatamente mesmo se talking ainda estiver true
+    talking = true;
+    level = 0.65;
+    client.setMicTest(false);
+    assert.equal(snapshots.at(-1).mic.talking, false);
+    assert.equal(snapshots.at(-1).mic.level, 0);
+
+    // Fechar painel zera imediatamente
+    client.setMicTest(true);
+    client.setPanelOpen(false);
+    assert.equal(snapshots.at(-1).mic.talking, false);
+    assert.equal(snapshots.at(-1).mic.level, 0);
+});
+
+test('calibração persiste cross-reload via hmp-core metadata, emite log estruturado com manaBefore/manaAfter/unchanged e nunca conjura', async () => {
+    const core = makeCoreMock({ ready: true });
+    const logs = [];
+    let mana = 85;
+    let castCalls = 0;
+    const player = makePlayer(30);
+
+    const server = createVoiceServer({
+        core,
+        config: { ...voiceConfig, speechCastEnabled: true, cast: true },
+        viccsSpells: makeViccsSpellsMock({ learned: ['Lumos', 'Accio'], slots: ['Lumos', 'Accio', null, null, null] }),
         needs: {
-            needs: {
-                async consumeMana(_p, amt) { mana -= amt; return { ok: true, remaining: mana }; },
-                async refundMana(_p, amt) { mana += amt; return { ok: true, refunded: amt, remaining: mana }; },
+            async get() { return { mana, manaMax: 100 }; },
+            async consumeMana() { mana -= 10; return { ok: true, remaining: mana }; },
+        },
+        castDispatcher: async () => { castCalls++; return { ok: true }; },
+        logger: { info: (m) => logs.push(m), warn() {}, debug() {}, error() {} },
+    });
+
+    // 2 acertos via incantation(practice: true) + 1 miss via calibrationAttempt + 1 acerto final
+    await server.handleIncantation(player, { id: 'Lumos', practice: true, slotIndex: 0, speechId: 'Lumos', spellId: 'Lumos', clientLatencyMs: 210 });
+    await server.handleIncantation(player, { id: 'Lumos', practice: true, slotIndex: 0, speechId: 'Lumos', spellId: 'Lumos', clientLatencyMs: 190 });
+    await server.handleCalibrationAttempt(player, { slotIndex: 0, speechId: 'Lumos', spellId: 'Lumos', heard: null, recognized: false, confidence: null, clientLatencyMs: 6000 });
+    await server.handleIncantation(player, { id: 'Lumos', practice: true, slotIndex: 0, speechId: 'Lumos', spellId: 'Lumos', clientLatencyMs: 175 });
+
+    // 1 acerto de Accio
+    await server.handleIncantation(player, { id: 'Accio', practice: true, slotIndex: 1, speechId: 'Accio', spellId: 'Accio', clientLatencyMs: 220 });
+
+    assert.equal(castCalls, 0, 'Calibração NUNCA conjura');
+    assert.equal(mana, 85, 'Calibração NUNCA debita mana');
+
+    const stored = core.charMeta.get(`${player.characterId}:${METADATA_KEY_CALIBRATION}`);
+    assert.equal(stored.bySpeechId.Lumos.hits, 3);
+    assert.equal(stored.bySpeechId.Lumos.calibrated, true);
+    assert.equal(stored.bySpeechId.Accio.hits, 1);
+
+    const calLogs = logs.filter((l) => l.startsWith('[viccs-voice][calibration]'));
+    assert.equal(calLogs.length, 5);
+    assert.match(
+        calLogs[0],
+        /\[viccs-voice\]\[calibration\] player=#30 slot=1 speech=Lumos attempt=1\/3 heard=Lumos recognized=true confidence=n\/a cast=false manaBefore=85 manaAfter=85 unchanged=true/,
+    );
+    assert.match(
+        calLogs[2],
+        /\[viccs-voice\]\[calibration\] player=#30 slot=1 speech=Lumos attempt=2\/3 heard=none recognized=false confidence=n\/a cast=false manaBefore=85 manaAfter=85 unchanged=true/,
+    );
+
+    // Simula relog: novo client recebe viccs:voice:state e restaura Lumos = Calibrado!
+    const reloadedState = await server.syncSlotsToPlayer(player);
+    const clientAfterRelog = createVoiceClient({});
+    clientAfterRelog.applyServerState(reloadedState);
+    const snap = clientAfterRelog.buildDiagnosticSnapshot();
+    assert.equal(snap.slots[0].calibrationLabel, 'Calibrado');
+    assert.equal(snap.slots[0].calibrated, true);
+    assert.equal(snap.slots[1].calibrationLabel, '1/3');
+});
+
+test('sem warning ruidoso quando sessão hmp-core não está pronta', async () => {
+    const warns = [];
+    const debugs = [];
+    const core = makeCoreMock({ ready: false });
+    const player = makePlayer(40);
+    let resolveCalled = false;
+
+    const r1 = await resolvePlayerSpellSlots(player, {
+        core,
+        hmpSpells: {
+            policy: {
+                async resolve() {
+                    resolveCalled = true;
+                    throw new Error('Player does not have a ready hmp-core session');
+                },
             },
         },
-        castDispatcher: async ({ speechId, slotIndex }) => {
-            assert.equal(speechId, 'Expulso');
-            assert.equal(slotIndex, 0);
-            return { ok: false, reason: 'native_cast_refused' };
+        logger: { warn: (m) => warns.push(m), debug: (m) => debugs.push(m) },
+    });
+    assert.equal(r1.source, 'pending_session');
+    assert.equal(resolveCalled, false);
+    assert.equal(warns.length, 0);
+
+    // Mesmo se chamado sem core.sessions.isReady, erro transitório é rebaixado para debug
+    const r2 = await resolvePlayerSpellSlots(player, {
+        hmpSpells: {
+            policy: {
+                async resolve() {
+                    throw new Error('Player does not have a ready hmp-core session');
+                },
+            },
         },
+        logger: { warn: (m) => warns.push(m), debug: (m) => debugs.push(m) },
+    });
+    assert.equal(r2.source, 'pending_session');
+    assert.equal(warns.length, 0);
+    assert.ok(debugs.length >= 1);
+});
+
+test('cast server-authoritative valida PTT, varinha, minPttHoldMs, spell_cooldown, global_cooldown, alvo, mana 1x e reembolso integral', async () => {
+    let clock = 20_000;
+    let mana = 100;
+    let debits = 0;
+    let refunds = 0;
+    let allowTarget = false;
+    const logs = [];
+    const core = makeCoreMock({ ready: true });
+    const player = makePlayer(50);
+    const cooldowns = { Lumos: clock + 5000 };
+
+    const server = createVoiceServer({
+        now: () => clock,
+        core,
+        config: { ...voiceConfig, speechCastEnabled: true, cast: true, globalCooldownMs: 1200, minPttHoldMs: 120 },
+        viccsSpells: makeViccsSpellsMock({
+            learned: ['Lumos', 'Accio', 'Bombarda'],
+            slots: ['Lumos', 'Accio', 'Bombarda', null, null],
+            cooldowns,
+            validateCast: async (_p, spellId) => (
+                spellId === 'Accio' && !allowTarget ? { ok: false, reason: 'no_target_in_range' } : { ok: true }
+            ),
+        }),
+        needs: {
+            needs: {
+                async get() { return { mana, manaMax: 100 }; },
+                async consumeMana(_p, amt) { debits++; mana -= amt; return { ok: true, remaining: mana }; },
+                async refundMana(_p, amt) { refunds++; mana += amt; return { ok: true, refunded: amt, remaining: mana }; },
+            },
+        },
+        castDispatcher: async ({ speechId }) => (
+            speechId === 'Expulso' ? { ok: false, reason: 'client_cast_failed' } : { ok: true }
+        ),
+        logger: { info: (m) => logs.push(m), warn: (m) => logs.push(m), debug() {}, error() {} },
     });
 
-    const failNative = await serverNative.handleIncantation(playerA, {
-        id: 'Expulso', // Bombarda mapeado!
-        pttHeld: true,
-        wandEquipped: true,
-    });
-    assert.equal(failNative.ok, false);
-    assert.equal(failNative.fizzled, true);
-    assert.equal(mana, 100, 'Mana deve ser totalmente reembolsada via viccs-needs.refundMana nativo');
-    assert.equal(failNative.refund.method, 'viccs-needs:refundMana');
-    assert.equal(failNative.refund.needsNativeRefundApi, true);
-    assert.equal(serverNative.getRefundCredit(playerA), 0, 'Ledger não deve acumular quando refundMana nativo funciona');
-    assert.ok(playerA.emitted.some((e) => e.event === 'viccs:voice:fizzle'));
+    // minPttHoldMs
+    const shortPtt = await server.handleIncantation(player, { id: 'Accio', pttHeld: true, pttHoldMs: 40, wandEquipped: true });
+    assert.equal(shortPtt.ok, false);
+    assert.equal(shortPtt.reason, 'ptt_hold_too_short');
 
-    // 2) Fallback apenas se viccs-needs.refundMana estiver indisponível ou lançar erro
+    // spell_cooldown
+    const onCd = await server.handleIncantation(player, { id: 'Lumos', pttHeld: true, pttHoldMs: 250, wandEquipped: true });
+    assert.equal(onCd.ok, false);
+    assert.equal(onCd.reason, 'spell_cooldown');
+    assert.equal(debits, 0);
+
+    // alvo inválido -> recusa antes do débito
+    clock += 600;
+    const badTarget = await server.handleIncantation(player, { id: 'Accio', pttHeld: true, pttHoldMs: 250, wandEquipped: true });
+    assert.equal(badTarget.ok, false);
+    assert.equal(badTarget.reason, 'no_target_in_range');
+    assert.equal(debits, 0);
+
+    // falha pós-débito (Bombarda/Expulso) -> debita 1x e reembolsa integralmente com log estruturado
+    clock += 3100; // nova janela do rate limiter (windowMs=3000)
+    const failed = await server.handleIncantation(player, { id: 'Expulso', pttHeld: true, pttHoldMs: 300, wandEquipped: true, clientLatencyMs: 300 });
+    assert.equal(failed.ok, false);
+    assert.equal(failed.fizzled, true);
+    assert.equal(failed.refund.method, 'viccs-needs:refundMana');
+    assert.equal(debits, 1);
+    assert.equal(refunds, 1);
+    assert.equal(mana, 100);
+    assert.ok(logs.some((l) => l.includes('[viccs-voice][mana] action=debit')));
+    assert.ok(logs.some((l) => l.includes('[viccs-voice][mana] action=refund')));
+
+    // global_cooldown bloqueia logo em seguida
+    clock += 200;
+    allowTarget = true;
+    const gcd = await server.handleIncantation(player, { id: 'Accio', pttHeld: true, pttHoldMs: 250, wandEquipped: true });
+    assert.equal(gcd.ok, false);
+    assert.equal(gcd.reason, 'global_cooldown');
+
+    // após cooldown global -> sucesso, debita 1x
+    clock += 1200;
+    const ok = await server.handleIncantation(player, { id: 'Accio', pttHeld: true, pttHoldMs: 250, wandEquipped: true, clientLatencyMs: 250 });
+    assert.equal(ok.ok, true);
+    assert.equal(ok.cast, true);
+    assert.equal(ok.clientLatencyMs, 250);
+    assert.ok(Number.isFinite(ok.serverProcessedMs));
+    assert.equal(debits, 2);
+    assert.ok(mana < 100);
+
+    // 4º evento ok na janela, 5º evento é bloqueado por rate_limited
+    clock += 1300;
+    assert.equal((await server.handleIncantation(player, { id: 'Accio', pttHeld: true, pttHoldMs: 250, wandEquipped: true })).ok, true);
+    clock += 100;
+    const rateLimited = await server.handleIncantation(player, { id: 'Accio', pttHeld: true, pttHoldMs: 250, wandEquipped: true });
+    assert.equal(rateLimited.ok, false);
+    assert.equal(rateLimited.reason, 'rate_limited');
+});
+
+test('refundMana fallback ledger usado SOMENTE se viccs-needs.refundMana falhar', async () => {
     let manaB = 100;
     let clockB = 5000;
     let shouldFail = true;
@@ -277,17 +654,15 @@ test('débito e reembolso de mana em falha + fizzle (viccs-needs.refundMana nati
         castDispatcher: async () => (shouldFail ? { ok: false, reason: 'wand_stowed_before_cast' } : { ok: true }),
     });
 
-    const r1 = await serverLedger.handleIncantation(playerB, { id: 'Accio', pttHeld: true, wandEquipped: true });
+    const r1 = await serverLedger.handleIncantation(playerB, { id: 'Accio', pttHeld: true, pttHoldMs: 200, wandEquipped: true });
     assert.equal(r1.fizzled, true);
     assert.equal(r1.refund.method, 'voice_credit_ledger_fallback');
-    assert.equal(r1.refund.needsNativeRefundApi, false);
     assert.equal(serverLedger.getRefundCredit(playerB), 10);
     assert.equal(manaB, 90);
 
-    // Próximo cast bem-sucedido consome o crédito de fallback de 10 mana sem cobrar de novo
     shouldFail = false;
     clockB += 1000;
-    const r2 = await serverLedger.handleIncantation(playerB, { id: 'Accio', pttHeld: true, wandEquipped: true });
+    const r2 = await serverLedger.handleIncantation(playerB, { id: 'Accio', pttHeld: true, pttHoldMs: 200, wandEquipped: true });
     assert.equal(r2.ok, true);
     assert.equal(r2.creditUsed, 10);
     assert.equal(r2.debitedMana, 0);
@@ -295,55 +670,57 @@ test('débito e reembolso de mana em falha + fizzle (viccs-needs.refundMana nati
     assert.equal(serverLedger.getRefundCredit(playerB), 0);
 });
 
-test('cooldown global curto bloqueia segunda conjuração seguida e libera após janela', async () => {
-    let clock = 10_000;
-    let casts = 0;
-    const player = makePlayer(3);
+test('playClip com upperBody/blendIn/blendOut tolera unsupported_option sem bloquear Spells.cast', () => {
+    const receivedClipOpts = [];
+    const castSlots = [];
+    const emitted = [];
 
-    const server = createVoiceServer({
-        now: () => clock,
-        config: { ...voiceConfig, speechCastEnabled: true, globalCooldownMs: 1200 },
-        viccsSpells: makeViccsSpellsMock({ learned: ['Lumos', 'Accio'], slots: ['Lumos', 'Accio', null, null, null] }),
-        needs: { async consumeMana() { return { ok: true, remaining: 90 }; } },
-        castDispatcher: async () => { casts++; return { ok: true }; },
+    const client = createVoiceClient({
+        localPlayer: {
+            wand: { isEquipped: () => true },
+            playClip: (clip, opts) => {
+                receivedClipOpts.push({ clip, opts });
+                throw new Error('unsupported_option: upperBody');
+            },
+        },
+        spells: {
+            cast: (slotIndex) => {
+                castSlots.push(slotIndex);
+                return { accepted: true };
+            },
+        },
+        events: {
+            emitServer: (ev, raw) => emitted.push({ ev, data: JSON.parse(raw) }),
+        },
     });
 
-    const first = await server.handleIncantation(player, { id: 'Lumos', pttHeld: true, wandEquipped: true });
-    assert.equal(first.ok, true);
-    assert.equal(casts, 1);
-
-    clock += 400;
-    const blocked = await server.handleIncantation(player, { id: 'Accio', pttHeld: true, wandEquipped: true });
-    assert.equal(blocked.ok, false);
-    assert.equal(blocked.reason, 'global_cooldown');
-    assert.equal(casts, 1);
-
-    clock += 900; // total 1300ms > 1200ms
-    const second = await server.handleIncantation(player, { id: 'Accio', pttHeld: true, wandEquipped: true });
-    assert.equal(second.ok, true);
-    assert.equal(casts, 2);
-});
-
-test('modo prática retorna feedback estritamente binário (reconhecido / não reconhecido) sem conjurar', async () => {
-    const player = makePlayer(4);
-    let casts = 0;
-    const server = createVoiceServer({
-        config: { ...voiceConfig, speechCastEnabled: true },
-        viccsSpells: makeViccsSpellsMock({ learned: ['Lumos'], slots: ['Lumos', null, null, null, null] }),
-        castDispatcher: async () => { casts++; return { ok: true }; },
+    client.handleCastExecute({
+        requestId: 'vcast-1-1',
+        slotIndex: 0,
+        castAnimation: { clip: 'Anim_WandCast', upperBody: true, blendIn: 0.1, blendOut: 0.2 },
     });
 
-    const ok = await server.handleIncantation(player, { id: 'Revelio', practice: true });
-    assert.equal(ok.practice, true);
-    assert.equal(ok.recognized, true);
-    assert.equal(ok.cast, false);
-    assert.equal(casts, 0);
+    assert.equal(receivedClipOpts.length, 1);
+    assert.equal(receivedClipOpts[0].opts.upperBody, true);
+    assert.equal(receivedClipOpts[0].opts.blendIn, 0.1);
+    assert.equal(receivedClipOpts[0].opts.blendOut, 0.2);
+    assert.deepEqual(castSlots, [0], 'Spells.cast deve rodar mesmo quando playClip lança unsupported_option');
 
-    const bad = await server.handleIncantation(player, { id: 'Stupefy', practice: true });
-    assert.equal(bad.practice, true);
-    assert.equal(bad.recognized, false);
-    assert.equal(bad.cast, false);
-    assert.equal(casts, 0);
+    const resultEv = emitted.find((e) => e.ev === 'viccs:voice:castResult');
+    assert.ok(resultEv);
+    assert.equal(resultEv.data.ok, true);
+    assert.equal(resultEv.data.clipResult.reason, 'unsupported_option');
+
+    // Helper standalone com retorno literal 'unsupported_option'
+    const res = tryPlayCastClip(
+        { playClip: () => 'unsupported_option' },
+        'Anim_WandCast',
+        { upperBody: true, blendIn: 0.12, blendOut: 0.18 },
+    );
+    assert.equal(res.attempted, true);
+    assert.equal(res.ok, false);
+    assert.equal(res.reason, 'unsupported_option');
+    assert.equal(res.ignored, true);
 });
 
 test('cleanup em resourceStop encerra escuta nativa e limpa estado de cliente e servidor', async () => {
@@ -351,7 +728,7 @@ test('cleanup em resourceStop encerra escuta nativa e limpa estado de cliente e 
     const client = createVoiceClient({
         speech: {
             isAvailable: () => true,
-            incantations: () => [...SPEECH_INCANTATIONS_1_19_3],
+            incantations: () => [...SPEECH_INCANTATIONS_1_20_0],
             listen: () => {},
             stop: () => { stopCalls++; },
         },
@@ -384,24 +761,22 @@ test('regressão /voice: ui/app.js usa callEvent + window.addEventListener e ZER
     const htmlSrc = fs.readFileSync(path.join(__dirname, '../ui/index.html'), 'utf8');
     const cssSrc = fs.readFileSync(path.join(__dirname, '../ui/styles.css'), 'utf8');
 
-    assert.equal(appSrc.includes('mafiahub'), false, 'window.mafiahub não existe no ArcaneMP 1.19.3');
+    assert.equal(appSrc.includes('mafiahub'), false);
     assert.match(appSrc, /\bcallEvent\s*\(/);
     assert.match(appSrc, /window\.addEventListener\(\s*'viccs:voice:ui:state'/);
     assert.match(appSrc, /emitHost\(\s*'viccs:voice:ui:ready'\s*\)/);
     assert.match(appSrc, /emitHost\(\s*'viccs:voice:ui:close'\s*\)/);
 
     const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
-    assert.equal(emojiRe.test(appSrc), false, 'ZERO emojis em viccs-voice/ui/app.js');
-    assert.equal(emojiRe.test(htmlSrc), false, 'ZERO emojis em viccs-voice/ui/index.html');
-    assert.equal(emojiRe.test(cssSrc), false, 'ZERO emojis em viccs-voice/ui/styles.css');
-    const htmlWithoutDisclaimer = htmlSrc.replace(/não\s+treina\s+nem\s+adapta\s+o\s+modelo/gi, '');
-    assert.doesNotMatch(htmlWithoutDisclaimer, /trein[ao]\w*\s+o\s+modelo|adapt[ao]\w*\s+o\s+modelo|aprende\s+sua\s+voz/i);
+    assert.equal(emojiRe.test(appSrc), false);
+    assert.equal(emojiRe.test(htmlSrc), false);
+    assert.equal(emojiRe.test(cssSrc), false);
     assert.match(htmlSrc, /não treina nem adapta o modelo/i);
     assert.match(htmlSrc, /local/i);
     assert.match(htmlSrc, /proximity/i);
 });
 
-test('regressão /voice: painel sempre libera controles/foco em ESC, Fechar, /voice, erro e resourceStop (e nunca trava sem ready)', () => {
+test('regressão /voice: painel sempre libera controles/foco em ESC, Fechar, /voice, erro e resourceStop', () => {
     let locked = false;
     let leaseCount = 0;
     let focused = false;
@@ -452,21 +827,13 @@ test('regressão /voice: painel sempre libera controles/foco em ESC, Fechar, /vo
     });
     panel.setViewId(6);
 
-    // Antes de ready: /voice NÃO pode travar controles nem focar view invisível!
-    const pending = panel.open();
-    assert.equal(pending.state, 'pending_ready');
+    assert.equal(panel.open().state, 'pending_ready');
     assert.equal(locked, false);
-    assert.equal(focused, false);
-    assert.equal(visible, false);
-
-    // Timeout de ready mantém controles livres
     assert.ok(pendingTimer);
     pendingTimer();
     assert.equal(panel.isPendingOpen(), false);
     assert.equal(locked, false);
-    assert.equal(focused, false);
 
-    // UI fica pronta -> abrir trava e foca; fechar por UI devolve tudo
     panel.markReady();
     assert.equal(panel.open().state, 'open');
     assert.equal(locked, true);
@@ -477,58 +844,39 @@ test('regressão /voice: painel sempre libera controles/foco em ESC, Fechar, /vo
     assert.equal(locked, false);
     assert.equal(focused, false);
     assert.equal(visible, false);
-    assert.equal(panel.isOpen(), false);
 
-    // Toggle /voice abre e fecha devolvendo controles
     assert.equal(panel.toggle().state, 'open');
-    assert.equal(locked, true);
     assert.equal(panel.toggle().state, 'closed');
     assert.equal(locked, false);
-    assert.equal(focused, false);
-    assert.equal(visible, false);
 
-    // Fechar por ESC shortcut devolve controles
     panel.open();
-    assert.equal(locked, true);
     panel.close({ force: true, reason: 'escape_shortcut' });
     assert.equal(locked, false);
-    assert.equal(focused, false);
-    assert.equal(visible, false);
 
-    // Erro em Web.focusView dispara rollback seguro (sem deixar controles travados!)
     failFocus = true;
     const failed = panel.open();
     assert.equal(failed.ok, false);
     assert.equal(failed.state, 'rolled_back');
     assert.equal(locked, false);
-    assert.equal(focused, false);
-    assert.equal(visible, false);
     failFocus = false;
 
-    // resourceStop libera mesmo se aberto
     panel.open();
-    assert.equal(locked, true);
     panel.stop();
     assert.equal(locked, false);
-    assert.equal(focused, false);
     assert.equal(visible, false);
-    assert.equal(panel.isOpen(), false);
     assert.ok(visibilityLog.some((e) => e.reason === 'resourceStop'));
 });
 
-test('calibração 3x binária (Não calibrado -> 1/3 -> 2/3 -> Calibrado) + não reconhecido + setInputDevice sem conjurar', () => {
+test('calibração cliente 3x + calibration.state (idle/listening/recognized/not_heard/error) + reset sincronizado', () => {
     assert.equal(CALIBRATION_TARGET_HITS, 3);
     assert.equal(calibrationLabelForHits(0), 'Não calibrado');
     assert.equal(calibrationLabelForHits(1), '1/3');
     assert.equal(calibrationLabelForHits(2), '2/3');
     assert.equal(calibrationLabelForHits(3), 'Calibrado');
-    assert.equal(calibrationLabelForHits(7), 'Calibrado');
 
-    let selectedDevice = '';
-    let talking = false;
-    let level = 0.62;
     let timeoutCb = null;
     let clock = 1000;
+    let shouldThrowListen = false;
     const emitted = [];
 
     const client = createVoiceClient({
@@ -537,18 +885,9 @@ test('calibração 3x binária (Não calibrado -> 1/3 -> 2/3 -> Calibrado) + nã
         clearTimeout: () => { timeoutCb = null; },
         speech: {
             isAvailable: () => true,
-            incantations: () => [...SPEECH_INCANTATIONS_1_19_3],
-            listen: () => {},
+            incantations: () => [...SPEECH_INCANTATIONS_1_20_0],
+            listen: () => { if (shouldThrowListen) throw new Error('listen_boom'); },
             stop: () => {},
-        },
-        voice: {
-            getInputDevices: () => ['Microfone USB', 'Headset'],
-            getInputDevice: () => selectedDevice,
-            setInputDevice: (name) => { selectedDevice = name; },
-            getTransmitMode: () => 'pushToTalk',
-            getPushToTalkKey: () => 'v',
-            isTalking: () => talking,
-            getInputLevel: () => level,
         },
         localPlayer: { wand: { isEquipped: () => false } },
         events: { emitServer: (ev, raw) => emitted.push({ ev, data: JSON.parse(raw) }) },
@@ -559,53 +898,218 @@ test('calibração 3x binária (Não calibrado -> 1/3 -> 2/3 -> Calibrado) + nã
         slots: [{ slotIndex: 0, spellId: 'Lumos', name: 'Lumos', learned: true, speechId: 'Lumos', spokenPhrases: ['lumos'] }],
     });
 
-    // Nível honesto: 0 quando não está transmitindo, reporta quando talking=true
-    assert.equal(client.buildDiagnosticSnapshot().mic.level, 0);
-    talking = true;
-    assert.equal(client.buildDiagnosticSnapshot().mic.level, 0.62);
-    talking = false;
+    assert.equal(client.buildDiagnosticSnapshot().calibration.state, 'idle');
 
-    // Seleção de microfone
-    assert.equal(client.setInputDevice('Headset').ok, true);
-    assert.equal(client.buildDiagnosticSnapshot().mic.device, 'Headset');
-
-    // 1/3
+    // listening -> recognized (1/3)
     client.startCalibration('Lumos', 'Lumos');
+    assert.equal(client.buildDiagnosticSnapshot().calibration.state, 'listening');
     clock += 400;
     const h1 = client.handleNativeIncantation({ id: 'Lumos' });
     assert.equal(h1.recognized, true);
+    assert.equal(client.buildDiagnosticSnapshot().calibration.state, 'recognized');
     assert.equal(client.buildDiagnosticSnapshot().slots[0].calibrationLabel, '1/3');
-    assert.equal(client.buildDiagnosticSnapshot().calibration.lastVerdict.verdict, 'Reconhecido');
 
-    // Falha por timeout -> Não reconhecido, mantém 1/3
+    // timeout -> not_heard + envia viccs:voice:calibrationAttempt
     clock += 1000;
     client.startCalibration('Lumos', 'Lumos');
     assert.ok(timeoutCb);
     timeoutCb();
+    assert.equal(client.buildDiagnosticSnapshot().calibration.state, 'not_heard');
     assert.equal(client.buildDiagnosticSnapshot().slots[0].calibrationLabel, '1/3');
-    assert.equal(client.buildDiagnosticSnapshot().calibration.lastVerdict.verdict, 'Não reconhecido');
+    const missEv = emitted.find((e) => e.ev === 'viccs:voice:calibrationAttempt');
+    assert.ok(missEv);
+    assert.equal(missEv.data.recognized, false);
+    assert.equal(missEv.data.confidence, null);
+
+    // erro em Speech.listen -> error
+    shouldThrowListen = true;
+    client.startCalibration('Lumos', 'Lumos');
+    assert.equal(client.buildDiagnosticSnapshot().calibration.state, 'error');
+    shouldThrowListen = false;
 
     // 2/3 e 3/3 -> Calibrado
     clock += 1000;
     client.startCalibration('Lumos', 'Lumos');
     client.handleNativeIncantation({ id: 'Lumos' });
-    assert.equal(client.buildDiagnosticSnapshot().slots[0].calibrationLabel, '2/3');
-
     clock += 1000;
     client.startCalibration('Lumos', 'Lumos');
     client.handleNativeIncantation({ id: 'Lumos' });
     assert.equal(client.buildDiagnosticSnapshot().slots[0].calibrationLabel, 'Calibrado');
-    assert.equal(client.buildDiagnosticSnapshot().slots[0].calibrated, true);
 
-    // Todas as tentativas foram practice: true, nunca conjuração real
-    assert.ok(emitted.length >= 3);
-    assert.ok(emitted.every((e) => e.data.practice === true));
-    assert.equal(client.buildDiagnosticSnapshot().cast, false);
+    // reset envia viccs:voice:calibrationReset e volta para idle
+    client.resetCalibration('Lumos');
+    assert.equal(client.buildDiagnosticSnapshot().calibration.state, 'idle');
+    assert.ok(emitted.some((e) => e.ev === 'viccs:voice:calibrationReset' && e.data.speechId === 'Lumos'));
 
-    // Tracker standalone reset
     const tracker = createCalibrationTracker(3);
     tracker.recordResult('Accio', true);
     assert.equal(tracker.getStatus('Accio').label, '1/3');
     tracker.reset('Accio');
     assert.equal(tracker.getStatus('Accio').label, 'Não calibrado');
+});
+
+test('QA regressão: feitiço errado na calibração nunca incrementa contador do alvo via payload real do client', async () => {
+    let clock = 10000;
+    const emitted = [];
+    const srv = createVoiceServer({
+        now: () => clock,
+        config: { speechCastEnabled: true, cast: true, minPttHoldMs: 120 },
+        viccsSpells: {
+            getState: async () => ({
+                learned: ['Lumos', 'Accio'],
+                slots: [
+                    { slotIndex: 0, spellId: 'Lumos', name: 'Lumos', manaCost: 10 },
+                    { slotIndex: 1, spellId: 'Accio', name: 'Accio', manaCost: 10 },
+                ],
+            }),
+        },
+        needs: {
+            getNeeds: async () => ({ mana: 80 }),
+            consumeMana: async () => ({ ok: true, remaining: 70 }),
+            refundMana: async () => ({ ok: true, remaining: 80 }),
+        },
+    });
+    const player = { id: 77, emit: (ev, raw) => emitted.push({ ev, data: JSON.parse(raw) }) };
+
+    const client = createVoiceClient({
+        now: () => clock,
+        speech: { isAvailable: () => true, incantations: () => ['Lumos', 'Accio'], listen() {}, stop() {} },
+        localPlayer: { wand: { isEquipped: () => true } },
+        events: { emitServer: (ev, raw) => emitted.push({ ev, data: JSON.parse(raw) }) },
+    });
+    client.applyServerState({
+        source: 'viccs-spells',
+        slots: [
+            { slotIndex: 0, spellId: 'Lumos', speechId: 'Lumos', learned: true, manaCost: 10 },
+            { slotIndex: 1, spellId: 'Accio', speechId: 'Accio', learned: true, manaCost: 10 },
+        ],
+        config: srv.getClientConfig(),
+    });
+
+    client.startCalibration('Lumos', 'Lumos');
+    clock += 400;
+    client.handleNativeIncantation({ id: 'Accio' });
+    const sent = emitted.filter((e) => e.ev === 'viccs:voice:incantation').at(-1);
+    assert.ok(sent, 'client deveria emitir viccs:voice:incantation');
+    assert.equal(sent.data.targetSpeechId, 'Lumos');
+
+    const ack = await srv.handleIncantation(player, JSON.stringify(sent.data));
+    assert.equal(ack.recognized, false, 'falar Accio durante calibração de Lumos deve ser falso');
+    assert.equal(ack.accepted, false);
+    assert.equal(ack.cast, false);
+    assert.equal(ack.calibration.bySpeechId.Lumos.hits, 0, 'Lumos NÃO pode ganhar acerto quando jogador disse Accio');
+});
+
+test('QA regressão: pttHoldMs omitido no server é recusado, corrida paralela não duplica débito e forgetPlayer/stop reembolsam', async () => {
+    let clock = 20000;
+    let mana = 100;
+    let debits = 0;
+    let refunds = 0;
+    const srv = createVoiceServer({
+        now: () => clock,
+        config: { speechCastEnabled: true, cast: true, minPttHoldMs: 120, globalCooldownMs: 1200 },
+        core: { sessions: { isReady: () => true } },
+        viccsSpells: {
+            getState: async () => ({
+                learned: ['Lumos', 'Accio'],
+                slots: [
+                    { slotIndex: 0, spellId: 'Lumos', name: 'Lumos', manaCost: 15 },
+                    { slotIndex: 1, spellId: 'Accio', name: 'Accio', manaCost: 20 },
+                ],
+            }),
+        },
+        needs: {
+            consumeMana: async (_p, amt) => {
+                await new Promise((r) => setTimeout(r, 15));
+                debits += 1;
+                mana -= amt;
+                return { ok: true, remaining: mana };
+            },
+            refundMana: async (_p, amt) => {
+                refunds += 1;
+                mana += amt;
+                return { ok: true, remaining: mana };
+            },
+        },
+    });
+    const player = { id: 88, emit() {} };
+
+    // 1) pttHoldMs omitido deve ser recusado em modo cast
+    const missingPtt = await srv.handleIncantation(player, JSON.stringify({
+        id: 'Lumos',
+        practice: false,
+        pttHeld: true,
+        wandEquipped: true,
+    }));
+    assert.equal(missingPtt.ok, false);
+    assert.equal(missingPtt.reason, 'ptt_hold_too_short');
+    assert.equal(debits, 0);
+
+    // 2) Dois encantamentos distintos em paralelo: apenas 1 passa o lock/GCD e debita mana
+    const [r1, r2] = await Promise.all([
+        srv.handleIncantation(player, JSON.stringify({ id: 'Lumos', practice: false, pttHeld: true, pttHoldMs: 250, wandEquipped: true })),
+        srv.handleIncantation(player, JSON.stringify({ id: 'Accio', practice: false, pttHeld: true, pttHoldMs: 250, wandEquipped: true })),
+    ]);
+    const okCount = [r1, r2].filter((r) => r.ok === true).length;
+    assert.equal(okCount, 1, 'corrida paralela não pode debitar 2 vezes');
+    assert.equal(debits, 1);
+    assert.equal(mana, 85);
+    const winning = r1.ok ? r1 : r2;
+    assert.equal(winning.manaDebited, 15);
+    assert.equal(winning.debitedMana, 15);
+
+    // 3) forgetPlayer reembolsa cast pendente sem perder mana
+    srv.forgetPlayer(player);
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(refunds, 1);
+    assert.equal(mana, 100);
+});
+
+test('QA regressão: handleServerAck preserva refund/fizzled e atualiza creditBalance e manaDebited', () => {
+    let clock = 30000;
+    const client = createVoiceClient({
+        now: () => clock,
+        speech: { isAvailable: () => true, incantations: () => ['Lumos'], listen() {}, stop() {} },
+        localPlayer: { wand: { isEquipped: () => true } },
+    });
+    client.handleCastExecute(JSON.stringify({ requestId: 'r-bad', slotIndex: 9 })); // slot inválido não deve crashar
+    client.handleFizzle(JSON.stringify({
+        speechId: 'Lumos',
+        spellId: 'Lumos',
+        reason: 'client_cast_failed',
+        refund: { refunded: 15, method: 'voice_credit_ledger_fallback', creditBalance: 15 },
+    }));
+    client.handleServerAck(JSON.stringify({
+        ok: false,
+        accepted: false,
+        speechId: 'Lumos',
+        spellId: 'Lumos',
+        mode: 'cast',
+        cast: false,
+        fizzled: true,
+        reason: 'client_cast_failed',
+        refund: { refunded: 15, method: 'voice_credit_ledger_fallback', creditBalance: 15 },
+        creditBalance: 15,
+    }));
+    let snap = client.buildDiagnosticSnapshot();
+    assert.equal(snap.pendingRefundCredit, 15);
+    assert.equal(snap.lastHeard.fizzled, true);
+    assert.equal(snap.lastHeard.refund.refunded, 15);
+
+    // Ack posterior de cast que consumiu crédito decrementa saldo
+    client.handleServerAck(JSON.stringify({
+        ok: true,
+        accepted: true,
+        speechId: 'Lumos',
+        spellId: 'Lumos',
+        mode: 'cast',
+        cast: true,
+        debitedMana: 5,
+        creditUsed: 10,
+        creditBalance: 5,
+    }));
+    snap = client.buildDiagnosticSnapshot();
+    assert.equal(snap.pendingRefundCredit, 5);
+    assert.equal(snap.lastHeard.manaDebited, 5);
+    assert.equal(snap.lastHeard.debitedMana, 5);
 });

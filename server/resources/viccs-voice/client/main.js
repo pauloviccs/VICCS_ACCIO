@@ -1,15 +1,17 @@
 // ═══════════════════════════════════════════════════════════════
-// VICCS Accio — Voice Casting PoC (Disposável) — Client
+// VICCS Accio — Voice Casting — Client
 // Arquivo: client/main.js
 //
-// Usa SOMENTE as APIs nativas locais do ArcaneMP 1.19.3:
+// Usa SOMENTE as APIs nativas locais do ArcaneMP 1.20.0 (FW 46.0.0):
 //   - Speech.isAvailable()
 //   - Speech.incantations()
 //   - Speech.listen(ids)
 //   - Speech.stop() (com fallback para Speech.listen([]))
 //   - Evento 'incantation' ({ id: string })
-//   - Voice.isTalking(), Voice.getInputLevel(), Voice.getInputDevice(), Voice.getTransmitMode(), Voice.getPushToTalkKey()
+//   - Voice.isTalking(), Voice.getInputLevel(), Voice.getInputDevice(), Voice.getInputDevices(),
+//     Voice.setInputDevice(), Voice.getTransmitMode(), Voice.getPushToTalkKey()
 //   - LocalPlayer.wand.isEquipped()
+//   - LocalPlayer.playClip(clip, { upperBody, blendIn, blendOut }) (opcional/seguro)
 //   - Spells.cast(slotIndex) / Spells.fizzle()
 // ZERO reconhecimento próprio, ZERO CEF Web Speech!
 // ═══════════════════════════════════════════════════════════════
@@ -17,27 +19,38 @@
 'use strict';
 
 const RESOURCE_NAME = 'viccs-voice';
+const DEFAULT_RUNTIME_VERSION = '1.20.0';
 const MAX_NATIVE_SLOTS = 4;
 const CALIBRATION_TARGET_HITS = 3;
 const DEFAULT_OPEN_READY_TIMEOUT_MS = 3000;
 const DEFAULT_PRACTICE_TIMEOUT_MS = 6000;
 
 const DEFAULT_CLIENT_CONFIG = Object.freeze({
-    speechCastEnabled: false,
-    cast: false,
+    runtimeVersion: DEFAULT_RUNTIME_VERSION,
+    speechCastEnabled: true,
+    cast: true,
     pttKey: 'v',
     diagnosticShortcutKey: 'f8',
     globalCooldownMs: 1200,
+    minPttHoldMs: 120,
     clientDebounceMs: 650,
+    allowDuplicateWindowMs: 450,
     maxSlots: MAX_NATIVE_SLOTS,
     requirePtt: true,
     requireWandEquipped: true,
     diagnosticPollMs: 120,
     minConfidence: null,
+    castAnimation: {
+        clip: null,
+        upperBody: true,
+        blendIn: 0.12,
+        blendOut: 0.18,
+    },
     practice: {
         enabled: true,
         allowWithoutWand: true,
         timeoutMs: DEFAULT_PRACTICE_TIMEOUT_MS,
+        targetHits: CALIBRATION_TARGET_HITS,
     },
     spellIdToSpeechId: { Bombarda: 'Expulso' },
     supportedIncantations: [
@@ -58,6 +71,34 @@ function parseJsonSafe(raw, fallback = {}) {
         try { return JSON.parse(raw); } catch (_) { return fallback; }
     }
     return raw && typeof raw === 'object' ? raw : fallback;
+}
+
+/**
+ * Normaliza nomes dinâmicos de endpoints de microfone do Windows.
+ * Ex.: "Microfone (3- Fifine Microphone)" -> "microfone (fifine microphone)"
+ */
+function normalizeDeviceKey(name) {
+    return String(name || '')
+        .trim()
+        .replace(/\b\d+\s*-\s*/g, '')
+        .replace(/\s+/g, ' ')
+        .toLowerCase();
+}
+
+function resolveClientRuntimeVersion(cfg = {}, explicit = null, serverVersion = null) {
+    const fromExplicit = explicit !== null && explicit !== undefined ? String(explicit).trim() : '';
+    if (fromExplicit) return fromExplicit;
+    try {
+        if (typeof Client !== 'undefined' && Client?.version) {
+            const v = String(Client.version).trim();
+            if (v) return v;
+        }
+    } catch (_) {}
+    const fromServer = serverVersion !== null && serverVersion !== undefined ? String(serverVersion).trim() : '';
+    if (fromServer) return fromServer;
+    const fromCfg = cfg && cfg.runtimeVersion ? String(cfg.runtimeVersion).trim() : '';
+    if (fromCfg) return fromCfg;
+    return DEFAULT_RUNTIME_VERSION;
 }
 
 function extractSpellSlug(raw) {
@@ -115,6 +156,7 @@ function createCalibrationTracker(targetHits = CALIBRATION_TARGET_HITS) {
     const target = Math.max(1, Math.trunc(Number(targetHits) || CALIBRATION_TARGET_HITS));
     const hitsBySpeechId = new Map();
     let lastVerdict = null;
+    let state = 'idle'; // 'idle' | 'listening' | 'recognized' | 'not_heard' | 'error'
 
     function normalizeKey(speechId) {
         return String(speechId || '').trim();
@@ -133,6 +175,12 @@ function createCalibrationTracker(targetHits = CALIBRATION_TARGET_HITS) {
         };
     }
 
+    function setState(nextState) {
+        const valid = new Set(['idle', 'listening', 'recognized', 'not_heard', 'error']);
+        state = valid.has(nextState) ? nextState : 'idle';
+        return state;
+    }
+
     function recordResult(speechId, recognized, at = Date.now()) {
         const key = normalizeKey(speechId);
         const ok = Boolean(recognized);
@@ -142,6 +190,7 @@ function createCalibrationTracker(targetHits = CALIBRATION_TARGET_HITS) {
             hitsBySpeechId.set(key, hits);
         }
         const status = getStatus(key);
+        state = ok ? 'recognized' : 'not_heard';
         lastVerdict = {
             speechId: key || null,
             recognized: ok,
@@ -155,15 +204,31 @@ function createCalibrationTracker(targetHits = CALIBRATION_TARGET_HITS) {
         return { ...lastVerdict };
     }
 
+    function hydrate(rawCalibration) {
+        if (!rawCalibration || typeof rawCalibration !== 'object') return false;
+        const bySpeechId = rawCalibration.bySpeechId;
+        if (!bySpeechId || typeof bySpeechId !== 'object') return false;
+        hitsBySpeechId.clear();
+        for (const [k, entry] of Object.entries(bySpeechId)) {
+            const key = normalizeKey(k);
+            if (!key || !entry || typeof entry !== 'object') continue;
+            const hits = Math.max(0, Math.min(target, Math.trunc(Number(entry.hits) || 0)));
+            if (hits > 0) hitsBySpeechId.set(key, hits);
+        }
+        return true;
+    }
+
     function reset(speechId = null) {
         if (speechId) {
             const key = normalizeKey(speechId);
             hitsBySpeechId.delete(key);
             if (lastVerdict && lastVerdict.speechId === key) lastVerdict = null;
+            state = 'idle';
             return;
         }
         hitsBySpeechId.clear();
         lastVerdict = null;
+        state = 'idle';
     }
 
     function snapshot() {
@@ -179,6 +244,7 @@ function createCalibrationTracker(targetHits = CALIBRATION_TARGET_HITS) {
         }
         return {
             target,
+            state,
             bySpeechId,
             lastVerdict: lastVerdict ? { ...lastVerdict } : null,
         };
@@ -187,10 +253,43 @@ function createCalibrationTracker(targetHits = CALIBRATION_TARGET_HITS) {
     return Object.freeze({
         target,
         getStatus,
+        getState: () => state,
+        setState,
         recordResult,
+        hydrate,
         reset,
         snapshot,
     });
+}
+
+/**
+ * Executa `LocalPlayer.playClip` com `upperBody: true`, `blendIn`, `blendOut`
+ * tolerando `unsupported_option` do ArcaneMP 1.20.0 (FW 46.0.0) sem bloquear o cast.
+ */
+function tryPlayCastClip(localPlayer, clipPath, animCfg = {}, logger = null) {
+    if (!clipPath || !localPlayer || typeof localPlayer.playClip !== 'function') {
+        return { attempted: false, ok: false, reason: 'no_clip_or_api' };
+    }
+    const opts = {
+        loop: false,
+        hold: false,
+        upperBody: animCfg.upperBody !== false,
+        blendIn: Number.isFinite(Number(animCfg.blendIn)) ? Number(animCfg.blendIn) : 0.12,
+        blendOut: Number.isFinite(Number(animCfg.blendOut)) ? Number(animCfg.blendOut) : 0.18,
+    };
+    try {
+        const res = localPlayer.playClip(clipPath, opts);
+        if (res === false || res === 'unsupported_option' || res?.reason === 'unsupported_option') {
+            const reason = String(res?.reason || res || 'unsupported_option');
+            logger?.debug?.(`[viccs-voice] playClip ignorado com segurança (${reason}).`);
+            return { attempted: true, ok: false, reason, ignored: true };
+        }
+        return { attempted: true, ok: true };
+    } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error);
+        logger?.debug?.(`[viccs-voice] playClip falhou sem bloquear cast (${msg}).`);
+        return { attempted: true, ok: false, reason: /unsupported_option/i.test(msg) ? 'unsupported_option' : msg, ignored: true };
+    }
 }
 
 function createVoicePanelController(deps = {}) {
@@ -368,7 +467,12 @@ function createVoiceClient(deps = {}) {
 
     const calibration = createCalibrationTracker(CALIBRATION_TARGET_HITS);
 
-    let cfg = { ...DEFAULT_CLIENT_CONFIG };
+    let cfg = {
+        ...DEFAULT_CLIENT_CONFIG,
+        castAnimation: { ...DEFAULT_CLIENT_CONFIG.castAnimation },
+        practice: { ...DEFAULT_CLIENT_CONFIG.practice },
+    };
+    let serverRuntimeVersion = null;
     let slots = [];
     let slotSource = 'unavailable';
     let pendingRefundCredit = 0;
@@ -380,14 +484,25 @@ function createVoiceClient(deps = {}) {
     let practiceTargetSpellId = null;
     let practiceTimer = null;
     let micTestActive = false;
+    let lastTalking = false;
     let lastMicError = null;
+    let savedDevice = null;
+    let deviceFallback = false;
+    let deviceFallbackMessage = null;
+    let lastConvergedSavedDevice = null;
+    let savedDeviceReconciledOnce = false;
     let panelOpen = false;
     let activeListenIds = [];
     let isListening = false;
     let lastEventAt = 0;
+    let lastEventAtById = new Map();
     let lastHeard = null;
     let lastEmitAtByReq = new Map();
     let stopped = false;
+
+    function getRuntimeVersion() {
+        return resolveClientRuntimeVersion(cfg, deps.runtimeVersion, serverRuntimeVersion);
+    }
 
     function clearPracticeTimer() {
         if (practiceTimer !== null) {
@@ -429,7 +544,7 @@ function createVoiceClient(deps = {}) {
         }
     }
 
-    function readVoiceTelemetry() {
+    function readVoiceTelemetry(forceZero = false) {
         let device = '';
         let devices = [];
         let transmitMode = 'unknown';
@@ -446,20 +561,33 @@ function createVoiceClient(deps = {}) {
                 }
             } catch (_) {}
             try { if (typeof voice.getTransmitMode === 'function') transmitMode = String(voice.getTransmitMode() || 'unknown'); } catch (_) {}
-            try { if (typeof voice.isTalking === 'function') talking = Boolean(voice.isTalking()); } catch (_) {}
-            try {
-                if (typeof voice.getInputLevel === 'function') {
-                    const rawLevel = Number(voice.getInputLevel()) || 0;
-                    level = talking ? Math.max(0, Math.min(1, rawLevel)) : 0;
+            if (!forceZero) {
+                try { if (typeof voice.isTalking === 'function') talking = Boolean(voice.isTalking()); } catch (_) {}
+                try {
+                    if (talking && typeof voice.getInputLevel === 'function') {
+                        const rawLevel = Number(voice.getInputLevel()) || 0;
+                        level = Math.max(0, Math.min(1, rawLevel));
+                    } else {
+                        level = 0;
+                    }
+                } catch (_) {
+                    level = 0;
                 }
-            } catch (_) {}
+            }
             try { if (typeof voice.getPushToTalkKey === 'function') pttKey = String(voice.getPushToTalkKey() || pttKey); } catch (_) {}
         }
+
+        // Garantia estrita: sem transmissão ativa, nível é SEMPRE 0.
+        if (!talking) level = 0;
 
         return {
             device: device || '',
             deviceLabel: device || 'Padrão do sistema',
             devices,
+            savedDevice,
+            savedDeviceKey: savedDevice ? normalizeDeviceKey(savedDevice) : null,
+            deviceFallback,
+            deviceFallbackMessage,
             transmitMode,
             talking,
             level,
@@ -471,6 +599,123 @@ function createVoiceClient(deps = {}) {
             lastError: lastMicError,
             canSelectDevice: Boolean(voice && typeof voice.setInputDevice === 'function'),
         };
+    }
+
+    function reconcileSavedDevice() {
+        if (stopped || !voice) return;
+        const cleanSaved = typeof savedDevice === 'string' ? savedDevice.trim() : '';
+        if (!cleanSaved) {
+            deviceFallback = false;
+            deviceFallbackMessage = null;
+            savedDeviceReconciledOnce = true;
+            return;
+        }
+
+        let devices = [];
+        let activeDevice = '';
+        try {
+            if (typeof voice.getInputDevices === 'function') {
+                const rawList = voice.getInputDevices();
+                devices = Array.isArray(rawList) ? rawList.map((d) => String(d || '')).filter(Boolean) : [];
+            }
+        } catch (_) {}
+        try {
+            if (typeof voice.getInputDevice === 'function') {
+                activeDevice = String(voice.getInputDevice() || '').trim();
+            }
+        } catch (_) {}
+
+        const savedKey = normalizeDeviceKey(cleanSaved);
+        const exactMatch = devices.find((d) => d === cleanSaved) || null;
+        const normMatch = !exactMatch
+            ? (devices.find((d) => normalizeDeviceKey(d) === savedKey) || null)
+            : null;
+
+        if (exactMatch) {
+            if (activeDevice !== exactMatch && typeof voice.setInputDevice === 'function') {
+                try {
+                    voice.setInputDevice(exactMatch);
+                    activeDevice = exactMatch;
+                } catch (error) {
+                    lastMicError = error instanceof Error ? error.message : String(error);
+                }
+            }
+            if (lastConvergedSavedDevice !== exactMatch) {
+                deviceFallback = false;
+                deviceFallbackMessage = null;
+            }
+            savedDeviceReconciledOnce = true;
+            return;
+        }
+
+        // Endpoint salvo divergiu (ex.: numeração dinâmica do Windows "3- ").
+        if (normMatch) {
+            let applied = normMatch;
+            if (activeDevice !== normMatch && typeof voice.setInputDevice === 'function') {
+                try {
+                    voice.setInputDevice(normMatch);
+                    applied = String(voice.getInputDevice() || normMatch).trim() || normMatch;
+                } catch (error) {
+                    lastMicError = error instanceof Error ? error.message : String(error);
+                    applied = activeDevice || normMatch;
+                }
+            }
+            deviceFallback = true;
+            deviceFallbackMessage = `Microfone salvo não encontrado; usando '${applied}'.`;
+            savedDeviceReconciledOnce = true;
+            if (lastConvergedSavedDevice !== applied) {
+                lastConvergedSavedDevice = applied;
+                events.emitServer('viccs:voice:saveDevice', JSON.stringify({
+                    device: applied,
+                    previousDevice: cleanSaved,
+                    normalizedKey: normalizeDeviceKey(applied),
+                    reason: 'normalized_match_converged',
+                }));
+            }
+            return;
+        }
+
+        // Sem lista de devices e ativo bate exatamente com salvo
+        if (devices.length === 0 && activeDevice === cleanSaved) {
+            savedDeviceReconciledOnce = true;
+            return;
+        }
+
+        // Ativo existe e bate via chave normalizada mesmo sem estar em getInputDevices()
+        if (activeDevice && normalizeDeviceKey(activeDevice) === savedKey) {
+            if (activeDevice !== cleanSaved) {
+                deviceFallback = true;
+                deviceFallbackMessage = `Microfone salvo não encontrado; usando '${activeDevice}'.`;
+                if (lastConvergedSavedDevice !== activeDevice) {
+                    lastConvergedSavedDevice = activeDevice;
+                    events.emitServer('viccs:voice:saveDevice', JSON.stringify({
+                        device: activeDevice,
+                        previousDevice: cleanSaved,
+                        normalizedKey: normalizeDeviceKey(activeDevice),
+                        reason: 'normalized_active_converged',
+                    }));
+                }
+            }
+            savedDeviceReconciledOnce = true;
+            return;
+        }
+
+        // Não encontrado de forma alguma -> fallback visível (sem fallback silencioso!)
+        if (devices.length > 0 || (activeDevice && activeDevice !== cleanSaved)) {
+            const effectiveLabel = activeDevice || 'Padrão do sistema';
+            deviceFallback = true;
+            deviceFallbackMessage = `Microfone salvo não encontrado; usando '${effectiveLabel}'.`;
+            savedDeviceReconciledOnce = true;
+            if (activeDevice && lastConvergedSavedDevice !== activeDevice) {
+                lastConvergedSavedDevice = activeDevice;
+                events.emitServer('viccs:voice:saveDevice', JSON.stringify({
+                    device: activeDevice,
+                    previousDevice: cleanSaved,
+                    normalizedKey: normalizeDeviceKey(activeDevice),
+                    reason: 'fallback_active_device',
+                }));
+            }
+        }
     }
 
     function readFallbackNativeSlots() {
@@ -555,14 +800,18 @@ function createVoiceClient(deps = {}) {
         } catch (error) {
             logger.warn?.(`[viccs-voice] Speech.listen recusado: ${error instanceof Error ? error.message : String(error)}`);
             stopSpeechListening();
+            if (practiceActive) {
+                calibration.setState('error');
+            }
             return false;
         }
     }
 
-    function buildDiagnosticSnapshot() {
+    function buildDiagnosticSnapshot(options = {}) {
+        const forceZeroMic = Boolean(options?.forceZeroMic);
         const available = isSpeechAvailable();
         const wandEquipped = isWandEquipped();
-        const telemetry = readVoiceTelemetry();
+        const telemetry = readVoiceTelemetry(forceZeroMic);
         const supported = readSupportedIncantations();
         const effectiveSlots = enrichSlotsWithCalibration(slots.length ? slots : readFallbackNativeSlots());
         const listenableFromSlots = computeListenableIds({
@@ -572,14 +821,15 @@ function createVoiceClient(deps = {}) {
         });
 
         let unavailableReason = null;
-        if (!speech) unavailableReason = 'API nativa Speech indisponível neste ambiente.';
-        else if (!available) unavailableReason = 'Speech.isAvailable() = false (fora de sessão, voz desligada, sem microfone ou modelo ausente).';
-        else if (!supported.length) unavailableReason = 'Speech.incantations() retornou vazio.';
+        if (!speech) unavailableReason = 'Sintonia vocal local indisponível neste ambiente.';
+        else if (!available) unavailableReason = 'Sintonia vocal em repouso (sem sessão ativa, microfone ausente ou recurso desativado).';
+        else if (!supported.length) unavailableReason = 'Nenhum encantamento vocal disponível no momento.';
 
         const calSnap = calibration.snapshot();
 
         return {
             open: panelOpen,
+            runtimeVersion: getRuntimeVersion(),
             mode: (cfg.speechCastEnabled || cfg.cast) ? 'cast' : 'shadow',
             speechCastEnabled: Boolean(cfg.speechCastEnabled || cfg.cast),
             cast: Boolean(cfg.speechCastEnabled || cfg.cast),
@@ -587,6 +837,7 @@ function createVoiceClient(deps = {}) {
             unavailableReason,
             supportedCount: supported.length,
             supportedIncantations: supported,
+            savedDevice,
             mic: telemetry,
             pttHeld,
             wandEquipped,
@@ -600,6 +851,7 @@ function createVoiceClient(deps = {}) {
             slots: effectiveSlots,
             calibration: {
                 target: calSnap.target,
+                state: calSnap.state,
                 bySpeechId: calSnap.bySpeechId,
                 lastVerdict: calSnap.lastVerdict,
                 activeTarget: practiceActive ? practiceTargetSpeechId : null,
@@ -613,9 +865,11 @@ function createVoiceClient(deps = {}) {
         };
     }
 
-    function pushSnapshot() {
+    function pushSnapshot(options = {}) {
         if (stopped) return;
-        uiEmit(buildDiagnosticSnapshot());
+        const snap = buildDiagnosticSnapshot(options);
+        lastTalking = Boolean(snap.mic?.talking);
+        uiEmit(snap);
     }
 
     function reconcileListening() {
@@ -623,17 +877,27 @@ function createVoiceClient(deps = {}) {
             stopSpeechListening();
             return;
         }
+        if (savedDevice && !savedDeviceReconciledOnce) {
+            reconcileSavedDevice();
+        }
+        let talkingNow = false;
+        if (voice && typeof voice.isTalking === 'function') {
+            try { talkingNow = Boolean(voice.isTalking()); } catch (_) {}
+        }
+        const talkingDropped = lastTalking && !talkingNow;
+        lastTalking = talkingNow;
+
         const available = isSpeechAvailable();
         if (!available) {
             stopSpeechListening();
-            pushSnapshot();
+            pushSnapshot(talkingDropped ? { forceZeroMic: true } : undefined);
             return;
         }
 
         const supported = readSupportedIncantations();
         if (!supported.length) {
             stopSpeechListening();
-            pushSnapshot();
+            pushSnapshot(talkingDropped ? { forceZeroMic: true } : undefined);
             return;
         }
 
@@ -642,7 +906,7 @@ function createVoiceClient(deps = {}) {
                 ? [practiceTargetSpeechId]
                 : supported;
             applySpeechListen(target);
-            pushSnapshot();
+            pushSnapshot(talkingDropped ? { forceZeroMic: true } : undefined);
             return;
         }
 
@@ -650,7 +914,7 @@ function createVoiceClient(deps = {}) {
         const pttOk = cfg.requirePtt === false || pttHeld;
         if (!wandOk || !pttOk) {
             stopSpeechListening();
-            pushSnapshot();
+            pushSnapshot(talkingDropped ? { forceZeroMic: true } : undefined);
             return;
         }
 
@@ -665,7 +929,7 @@ function createVoiceClient(deps = {}) {
         } else {
             applySpeechListen(listenIds);
         }
-        pushSnapshot();
+        pushSnapshot(talkingDropped ? { forceZeroMic: true } : undefined);
     }
 
     function setPttState(held) {
@@ -688,6 +952,16 @@ function createVoiceClient(deps = {}) {
         }
         try {
             voice.setInputDevice(clean);
+            deviceFallback = false;
+            deviceFallbackMessage = null;
+            savedDevice = clean || null;
+            lastConvergedSavedDevice = clean || null;
+            savedDeviceReconciledOnce = true;
+            events.emitServer('viccs:voice:saveDevice', JSON.stringify({
+                device: clean,
+                normalizedKey: normalizeDeviceKey(clean),
+                reason: 'manual_select',
+            }));
             pushSnapshot();
             return { ok: true, device: clean };
         } catch (error) {
@@ -699,8 +973,23 @@ function createVoiceClient(deps = {}) {
 
     function setMicTest(active) {
         if (stopped) return;
-        micTestActive = Boolean(active);
+        const next = Boolean(active);
+        micTestActive = next;
+        if (!next) {
+            lastTalking = false;
+            pushSnapshot({ forceZeroMic: true });
+            return;
+        }
         pushSnapshot();
+    }
+
+    function resolveSlotIndexForSpeech(speechId, spellId = null) {
+        const list = slots.length ? slots : readFallbackNativeSlots();
+        const hit = list.find((s) => s && (
+            (speechId && s.speechId === speechId)
+            || (spellId && String(s.spellId || '').toLowerCase() === String(spellId).toLowerCase())
+        ));
+        return hit && Number.isInteger(Number(hit.slotIndex)) ? Number(hit.slotIndex) : null;
     }
 
     function stopCalibrationInternal(emitUpdate = true) {
@@ -708,30 +997,50 @@ function createVoiceClient(deps = {}) {
         practiceActive = false;
         practiceTargetSpeechId = null;
         practiceTargetSpellId = null;
+        if (calibration.getState() === 'listening') {
+            calibration.setState('idle');
+        }
         if (emitUpdate) reconcileListening();
     }
 
     function markCalibrationMiss(explicitSpeechId = null) {
         if (stopped) return null;
         const target = String(explicitSpeechId || practiceTargetSpeechId || '').trim();
+        const spellId = practiceTargetSpellId || null;
+        const now = nowFn();
+        const clientLatencyMs = practiceOpenedAt > 0 ? Math.max(0, now - practiceOpenedAt) : null;
+        const slotIndex = resolveSlotIndexForSpeech(target, spellId);
         clearPracticeTimer();
-        const verdict = calibration.recordResult(target || null, false, nowFn());
+        const verdict = calibration.recordResult(target || null, false, now);
         practiceActive = false;
         practiceTargetSpeechId = null;
         practiceTargetSpellId = null;
         lastHeard = {
             id: target || null,
-            spellId: null,
-            at: nowFn(),
-            mode: 'shadow',
+            spellId,
+            slotIndex,
+            at: now,
+            mode: 'practice',
             cast: false,
             practice: true,
             recognized: false,
             accepted: false,
             reason: 'not_recognized',
-            clientLatencyMs: null,
+            clientLatencyMs,
             serverRttMs: null,
         };
+        if (target) {
+            lastEmitAtByReq.set(target, now);
+            events.emitServer('viccs:voice:calibrationAttempt', JSON.stringify({
+                slotIndex,
+                speechId: target,
+                spellId,
+                heard: null,
+                recognized: false,
+                confidence: null,
+                clientLatencyMs,
+            }));
+        }
         reconcileListening();
         return verdict;
     }
@@ -759,6 +1068,7 @@ function createVoiceClient(deps = {}) {
         practiceTargetSpeechId = cleanSpeechId || null;
         practiceTargetSpellId = targetSpellId ? String(targetSpellId).trim() : null;
         practiceOpenedAt = nowFn();
+        calibration.setState('listening');
         if (practiceTargetSpeechId) {
             schedulePracticeTimeout(practiceTargetSpeechId);
         } else {
@@ -776,8 +1086,10 @@ function createVoiceClient(deps = {}) {
 
     function resetCalibration(speechId = null) {
         if (stopped) return;
-        calibration.reset(speechId ? String(speechId).trim() : null);
-        if (!speechId || practiceTargetSpeechId === String(speechId).trim()) {
+        const clean = speechId ? String(speechId).trim() : null;
+        calibration.reset(clean);
+        events.emitServer('viccs:voice:calibrationReset', JSON.stringify({ speechId: clean }));
+        if (!clean || practiceTargetSpeechId === clean) {
             stopCalibrationInternal(true);
             return;
         }
@@ -786,20 +1098,32 @@ function createVoiceClient(deps = {}) {
 
     function setPanelOpen(open) {
         panelOpen = Boolean(open);
-        if (!panelOpen && practiceActive) {
-            stopCalibrationInternal(true);
-            return;
-        }
-        if (!panelOpen && micTestActive) {
+        if (!panelOpen) {
             micTestActive = false;
+            lastTalking = false;
+            const wasPractice = practiceActive;
+            if (wasPractice) {
+                stopCalibrationInternal(false);
+                stopSpeechListening();
+            }
+            pushSnapshot({ forceZeroMic: true });
+            return;
         }
         pushSnapshot();
     }
 
     function applyServerState(raw) {
         const payload = parseJsonSafe(raw, {});
+        if (payload.runtimeVersion) {
+            serverRuntimeVersion = String(payload.runtimeVersion).trim();
+        }
         if (payload.config && typeof payload.config === 'object') {
-            cfg = { ...cfg, ...payload.config };
+            cfg = {
+                ...cfg,
+                ...payload.config,
+                castAnimation: { ...cfg.castAnimation, ...(payload.config.castAnimation || {}) },
+                practice: { ...cfg.practice, ...(payload.config.practice || {}) },
+            };
         }
         if (Array.isArray(payload.slots)) {
             slots = payload.slots.slice(0, MAX_NATIVE_SLOTS);
@@ -807,6 +1131,17 @@ function createVoiceClient(deps = {}) {
         }
         if (Number.isFinite(Number(payload.pendingRefundCredit))) {
             pendingRefundCredit = Number(payload.pendingRefundCredit);
+        }
+        if (payload.calibration && typeof payload.calibration === 'object') {
+            calibration.hydrate(payload.calibration);
+        }
+        if ('savedDevice' in payload) {
+            const incoming = payload.savedDevice ? String(payload.savedDevice).trim() : null;
+            if (incoming !== lastConvergedSavedDevice) {
+                savedDevice = incoming;
+                savedDeviceReconciledOnce = false;
+            }
+            reconcileSavedDevice();
         }
         reconcileListening();
     }
@@ -818,15 +1153,27 @@ function createVoiceClient(deps = {}) {
         const now = nowFn();
         if (!id) return { forwarded: false, reason: 'empty_id' };
 
+        const dupWindowMs = Math.max(0, Number(cfg.allowDuplicateWindowMs ?? 450));
+        const lastSameAt = Number(lastEventAtById.get(id) || 0);
+        if (!practiceActive && dupWindowMs > 0 && lastSameAt > 0 && (now - lastSameAt) < dupWindowMs) {
+            return { forwarded: false, reason: 'duplicate_window' };
+        }
+
         const debounceMs = Math.max(150, Number(cfg.clientDebounceMs) || 650);
         if (lastEventAt > 0 && (now - lastEventAt) < debounceMs) {
             return { forwarded: false, reason: 'debounced' };
         }
 
         const wandEquipped = isWandEquipped();
+        const pttHoldMs = (!practiceActive && pttOpenedAt > 0) ? Math.max(0, now - pttOpenedAt) : 0;
+
         if (!practiceActive) {
             if (cfg.requirePtt !== false && !pttHeld) {
                 return { forwarded: false, reason: 'ptt_not_held' };
+            }
+            const minPttHoldMs = Math.max(0, Number(cfg.minPttHoldMs ?? 120));
+            if (minPttHoldMs > 0 && pttHoldMs < minPttHoldMs) {
+                return { forwarded: false, reason: 'ptt_hold_too_short' };
             }
             if (cfg.requireWandEquipped !== false && !wandEquipped) {
                 return { forwarded: false, reason: 'wand_not_equipped' };
@@ -837,14 +1184,21 @@ function createVoiceClient(deps = {}) {
         }
 
         lastEventAt = now;
+        lastEventAtById.set(id, now);
         const originAt = practiceActive ? practiceOpenedAt : pttOpenedAt;
         const clientLatencyMs = originAt > 0 ? Math.max(0, now - originAt) : null;
 
-        let wasPractice = practiceActive;
+        const wasPractice = practiceActive;
         let practiceRecognized = true;
+        let practiceTarget = null;
+        let practiceSpell = null;
+        let slotIndex = null;
         if (wasPractice) {
             clearPracticeTimer();
             const expected = practiceTargetSpeechId;
+            practiceTarget = expected || id;
+            practiceSpell = practiceTargetSpellId || null;
+            slotIndex = resolveSlotIndexForSpeech(practiceTarget, practiceSpell);
             practiceRecognized = !expected || expected.toLowerCase() === id.toLowerCase();
             if (expected) {
                 calibration.recordResult(expected, practiceRecognized, now);
@@ -855,10 +1209,13 @@ function createVoiceClient(deps = {}) {
             } else {
                 calibration.recordResult(id, true, now);
             }
+        } else {
+            slotIndex = resolveSlotIndexForSpeech(id, null);
         }
 
         lastHeard = {
             id,
+            slotIndex,
             at: now,
             practice: wasPractice,
             cast: false,
@@ -876,18 +1233,39 @@ function createVoiceClient(deps = {}) {
             id,
             practice: wasPractice,
             pttHeld,
+            pttHoldMs,
             wandEquipped,
+            slotIndex,
+            speechId: wasPractice ? practiceTarget : id,
+            targetSpeechId: wasPractice ? (practiceTarget || null) : null,
+            spellId: wasPractice ? practiceSpell : null,
+            heard: id,
+            recognized: wasPractice ? practiceRecognized : undefined,
+            confidence: null,
             clientLatencyMs,
         }));
-        return { forwarded: true, id, practice: wasPractice, recognized: wasPractice ? practiceRecognized : true, clientLatencyMs };
+        return { forwarded: true, id, practice: wasPractice, recognized: wasPractice ? practiceRecognized : true, clientLatencyMs, pttHoldMs };
     }
 
     function handleServerAck(raw) {
         const data = parseJsonSafe(raw, {});
         const now = nowFn();
         const key = String(data.speechId || data.id || '');
-        const sentAt = lastEmitAtByReq.get(key) || 0;
+        const sentAt = (data.requestId && lastEmitAtByReq.get(data.requestId))
+            || lastEmitAtByReq.get(key)
+            || 0;
         const serverRttMs = sentAt > 0 ? Math.max(0, now - sentAt) : null;
+        if (data.calibration && typeof data.calibration === 'object') {
+            calibration.hydrate(data.calibration);
+        }
+        if (Number.isFinite(Number(data.creditBalance))) {
+            pendingRefundCredit = Number(data.creditBalance);
+        } else if (data.refund && Number.isFinite(Number(data.refund.creditBalance))) {
+            pendingRefundCredit = Number(data.refund.creditBalance);
+        }
+        const resolvedManaDebited = data.manaDebited ?? data.debitedMana ?? null;
+        const resolvedRefund = data.refund ?? (lastHeard?.fizzled && lastHeard?.id === key ? lastHeard.refund : null);
+        const resolvedFizzled = data.fizzled === true || (lastHeard?.fizzled === true && lastHeard?.id === key && data.ok !== true);
         lastHeard = {
             id: key || lastHeard?.id || null,
             spellId: data.spellId || null,
@@ -897,9 +1275,14 @@ function createVoiceClient(deps = {}) {
             cast: data.cast === true,
             practice: data.practice === true,
             recognized: data.recognized !== undefined ? Boolean(data.recognized) : Boolean(data.ok),
-            accepted: Boolean(data.accepted),
+            accepted: data.accepted !== undefined ? Boolean(data.accepted) : Boolean(data.ok),
             reason: data.reason || null,
+            manaDebited: Number.isFinite(Number(resolvedManaDebited)) ? Number(resolvedManaDebited) : null,
+            debitedMana: Number.isFinite(Number(resolvedManaDebited)) ? Number(resolvedManaDebited) : null,
+            refund: resolvedRefund,
+            fizzled: Boolean(resolvedFizzled),
             clientLatencyMs: data.clientLatencyMs ?? lastHeard?.clientLatencyMs ?? null,
+            serverProcessedMs: data.serverProcessedMs ?? null,
             serverRttMs,
         };
         pushSnapshot();
@@ -911,6 +1294,14 @@ function createVoiceClient(deps = {}) {
         const requestId = String(data.requestId || '');
         const slotIndex = Number(data.slotIndex);
         if (!requestId) return;
+        if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= MAX_NATIVE_SLOTS) {
+            events.emitServer('viccs:voice:castResult', JSON.stringify({
+                requestId,
+                ok: false,
+                reason: 'invalid_slot_index',
+            }));
+            return;
+        }
 
         if (cfg.requireWandEquipped !== false && !isWandEquipped()) {
             events.emitServer('viccs:voice:castResult', JSON.stringify({
@@ -930,6 +1321,13 @@ function createVoiceClient(deps = {}) {
             return;
         }
 
+        const animCfg = {
+            ...(cfg.castAnimation || {}),
+            ...(data.castAnimation || {}),
+        };
+        const clipPath = data.clipPath || animCfg.clip || null;
+        const clipResult = tryPlayCastClip(localPlayer, clipPath, animCfg, logger);
+
         try {
             const res = spellsApi.cast(slotIndex);
             const accepted = res === true || res?.accepted === true;
@@ -937,12 +1335,14 @@ function createVoiceClient(deps = {}) {
                 requestId,
                 ok: accepted,
                 reason: accepted ? null : String(res?.reason || 'native_cast_refused'),
+                clipResult,
             }));
         } catch (error) {
             events.emitServer('viccs:voice:castResult', JSON.stringify({
                 requestId,
                 ok: false,
                 reason: error instanceof Error ? error.message : 'native_cast_exception',
+                clipResult,
             }));
         }
     }
@@ -961,9 +1361,12 @@ function createVoiceClient(deps = {}) {
             ...(lastHeard || {}),
             id: data.speechId || lastHeard?.id || null,
             spellId: data.spellId || lastHeard?.spellId || null,
+            cast: false,
             fizzled: true,
             reason: data.reason || 'fizzle',
             refund: data.refund || null,
+            clientLatencyMs: data.clientLatencyMs ?? lastHeard?.clientLatencyMs ?? null,
+            serverProcessedMs: data.serverProcessedMs ?? lastHeard?.serverProcessedMs ?? null,
         };
         pushSnapshot();
     }
@@ -977,12 +1380,15 @@ function createVoiceClient(deps = {}) {
         practiceTargetSpeechId = null;
         practiceTargetSpellId = null;
         micTestActive = false;
+        lastTalking = false;
         stopSpeechListening();
         lastEmitAtByReq.clear();
+        lastEventAtById.clear();
     }
 
     return Object.freeze({
         reconcileListening,
+        reconcileSavedDevice,
         setPttState,
         setInputDevice,
         setMicTest,
@@ -1001,12 +1407,16 @@ function createVoiceClient(deps = {}) {
         stop,
         status: () => ({
             stopped,
+            runtimeVersion: getRuntimeVersion(),
             isListening,
             activeListenIds: [...activeListenIds],
             pttHeld,
             practiceActive,
             practiceTargetSpeechId,
             micTestActive,
+            savedDevice,
+            deviceFallback,
+            deviceFallbackMessage,
             wandEquipped: isWandEquipped(),
             speechAvailable: isSpeechAvailable(),
             calibration: calibration.snapshot(),
@@ -1017,13 +1427,17 @@ function createVoiceClient(deps = {}) {
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         RESOURCE_NAME,
+        DEFAULT_RUNTIME_VERSION,
         MAX_NATIVE_SLOTS,
         CALIBRATION_TARGET_HITS,
         DEFAULT_CLIENT_CONFIG,
+        normalizeDeviceKey,
+        resolveClientRuntimeVersion,
         extractSpellSlug,
         computeListenableIds,
         calibrationLabelForHits,
         createCalibrationTracker,
+        tryPlayCastClip,
         createVoicePanelController,
         createVoiceClient,
     };
@@ -1043,6 +1457,7 @@ if (typeof Events !== 'undefined' && typeof Web !== 'undefined') {
     const nativeSpells = typeof Spells !== 'undefined' ? Spells : null;
 
     let panelView = -1;
+    let panelWasOpen = false;
     let bookVoiceTabOpen = false;
     let pollTimer = null;
     const shortcutDisposers = [];
@@ -1072,9 +1487,11 @@ if (typeof Events !== 'undefined' && typeof Web !== 'undefined') {
         events: Events,
         logger,
         uiEmit: (snapshot) => {
-            if (panelView >= 0 && panel.isReady() && panel.isOpen()) {
+            const isOpen = panel.isOpen();
+            if (panelView >= 0 && panel.isReady() && (isOpen || panelWasOpen)) {
                 try { Web.emit(panelView, 'viccs:voice:ui:state', snapshot); } catch (_) {}
             }
+            panelWasOpen = isOpen;
             if (bookVoiceTabOpen) {
                 try { Events.emit('viccs:ui:book:voice:state', JSON.stringify(snapshot)); } catch (_) {}
             }
@@ -1216,6 +1633,7 @@ if (typeof Events !== 'undefined' && typeof Web !== 'undefined') {
     });
     Events.on('viccs:voice:state', (raw) => client.applyServerState(raw));
     Events.on('viccs:voice:ack', (raw) => client.handleServerAck(raw));
+    Events.on('viccs:voice:calibrationAck', (raw) => client.handleServerAck(raw));
     Events.on('viccs:voice:castExecute', (raw) => client.handleCastExecute(raw));
     Events.on('viccs:voice:fizzle', (raw) => client.handleFizzle(raw));
     Events.on('viccs:voice:toggle', () => togglePanel());
@@ -1224,12 +1642,17 @@ if (typeof Events !== 'undefined' && typeof Web !== 'undefined') {
     // Bridge para a aba Voz dentro de Configurações (viccs-ui/ui/book)
     Events.on('viccs:voice:tab:visibility', (raw) => {
         const payload = parseJsonSafe(raw, {});
-        bookVoiceTabOpen = Boolean(payload.open);
-        if (!bookVoiceTabOpen) {
+        const nextOpen = Boolean(payload.open);
+        if (!nextOpen) {
             client.stopCalibration();
             client.setMicTest(false);
+            try {
+                Events.emit('viccs:ui:book:voice:state', JSON.stringify(client.buildDiagnosticSnapshot({ forceZeroMic: true })));
+            } catch (_) {}
+            bookVoiceTabOpen = false;
             return;
         }
+        bookVoiceTabOpen = true;
         Events.emitServer('viccs:voice:refresh');
         try { Events.emit('viccs:ui:book:voice:state', JSON.stringify(client.buildDiagnosticSnapshot())); } catch (_) {}
     });
@@ -1294,5 +1717,6 @@ if (typeof Events !== 'undefined' && typeof Web !== 'undefined') {
     registerShortcuts();
     pollTimer = setInterval(() => client.reconcileListening(), DEFAULT_CLIENT_CONFIG.diagnosticPollMs);
     Events.emitServer('viccs:voice:ready');
-    logger.info?.(`[viccs-voice] cliente pronto (PTT=${DEFAULT_CLIENT_CONFIG.pttKey}, painel=${DEFAULT_CLIENT_CONFIG.diagnosticShortcutKey})`);
+    const st = client.status();
+    logger.info?.(`[viccs-voice] cliente pronto | runtime=${st.runtimeVersion} | PTT=${DEFAULT_CLIENT_CONFIG.pttKey} | painel=${DEFAULT_CLIENT_CONFIG.diagnosticShortcutKey}`);
 }

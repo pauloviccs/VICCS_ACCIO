@@ -281,8 +281,8 @@ function getAllTabs() {
             id: 'voice',
             title: 'Voz',
             eyebrow: 'Configurações de Voz',
-            badge: 'Sombra',
-            statusText: 'Microfone, diagnóstico e calibração local (cast: false)',
+            badge: 'Local',
+            statusText: 'Microfone, sintonia e calibração local dos 4 espaços de feitiço.',
         });
     }
     return tabs;
@@ -403,9 +403,11 @@ function renderActivePage() {
         missingEl?.classList.add('hidden');
         eyebrowEl.textContent = 'Configurações de Voz';
         titleEl.textContent = 'Sintonia Vocal';
-        badgeEl.textContent = 'Modo Sombra';
+        const voiceSnap = getVoiceTabController()?.getState?.();
+        const isVoiceCast = voiceSnap?.mode === 'cast' && voiceSnap?.speechCastEnabled === true;
+        badgeEl.textContent = isVoiceCast ? 'Conjuração Ativa' : 'Modo Treino';
         badgeEl.classList.remove('hidden');
-        statusEl.textContent = 'Reconhecimento local no cliente ArcaneMP 1.20.0. Nenhuma tentativa conjura feitiço nem debita mana.';
+        statusEl.textContent = 'Reconhecimento local no seu computador. Calibrar nunca conjura feitiço nem consome mana.';
         avatarController?.hide?.();
         getVoiceTabController()?.setVisible?.(isOpen);
         return;

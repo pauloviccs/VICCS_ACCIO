@@ -115,27 +115,109 @@ function loadBookWithVoiceTab() {
     return { sandbox, elements, bookLayoutEl, calledEvents, emit };
 }
 
-test('aba Voz em book/: zero emojis, bordô/ouro e sem promessa de treino de modelo', () => {
-    const css = fs.readFileSync(path.join(__dirname, '../ui/book/voice-tab.css'), 'utf8');
-    const js = fs.readFileSync(path.join(__dirname, '../ui/book/voice-tab.js'), 'utf8');
-    const html = fs.readFileSync(path.join(__dirname, '../ui/book/index.html'), 'utf8');
+function loadVoiceOverlay() {
+    const calledEvents = [];
+    const elements = new Map();
+    const docListeners = new Map();
+    const winListeners = new Map();
+    const levelTrackEl = makeEl('div', 'level-track');
+
+    const getOrCreate = (id) => {
+        if (!elements.has(id)) elements.set(id, makeEl('div', id));
+        return elements.get(id);
+    };
+
+    const ids = [
+        'voiceOverlay', 'voiceEyebrow', 'modeBadge', 'refreshBtn', 'closeBtn',
+        'speechDot', 'speechStatus', 'speechHint', 'pttPill', 'wandPill',
+        'listenPill', 'gateHint', 'micFallbackBanner', 'micSelect',
+        'micActiveLabel', 'micTestBtn', 'micMode', 'micNote', 'levelBar',
+        'levelText', 'slotSourceBadge', 'slotsGrid', 'heardValue', 'heardMeta',
+        'clientLatency', 'serverLatency', 'creditBalance', 'practiceSelect',
+        'practiceBtn', 'practiceMissBtn', 'practiceResetBtn', 'practiceVerdict',
+    ];
+    for (const id of ids) {
+        const tag = id.endsWith('Select') ? 'select' : (id.endsWith('Btn') ? 'button' : 'div');
+        elements.set(id, makeEl(tag, id));
+    }
+
+    const sandbox = {
+        console,
+        setTimeout,
+        clearTimeout,
+        document: {
+            getElementById: (id) => (elements.has(id) ? elements.get(id) : null),
+            querySelector: (sel) => (sel === '.level-track' ? levelTrackEl : null),
+            createElement: (tag) => makeEl(tag),
+            addEventListener: (ev, fn) => {
+                if (!docListeners.has(ev)) docListeners.set(ev, []);
+                docListeners.get(ev).push(fn);
+            },
+        },
+        callEvent: (ev, raw) => calledEvents.push({ ev, payload: JSON.parse(raw || '{}') }),
+    };
+    sandbox.window = {
+        ...sandbox,
+        addEventListener: (ev, fn) => {
+            if (!winListeners.has(ev)) winListeners.set(ev, []);
+            winListeners.get(ev).push(fn);
+        },
+    };
+    sandbox.self = sandbox.window;
+
+    const appPath = path.join(__dirname, '../../viccs-voice/ui/app.js');
+    vm.runInNewContext(fs.readFileSync(appPath, 'utf8'), sandbox, { filename: 'viccs-voice/ui/app.js' });
+
+    const emit = (ev, detail) => {
+        for (const fn of (winListeners.get(ev) || [])) fn({ detail });
+    };
+
+    const allText = () => [...elements.values()].map(collectText).join(' ');
+
+    return { elements, levelTrackEl, calledEvents, emit, getOrCreate, allText };
+}
+
+test('ambas UIs de Voz: zero emojis, zero backdrop-filter, zero mafiahub, zero versão hardcoded e bordô/ouro', () => {
+    const files = {
+        bookCss: fs.readFileSync(path.join(__dirname, '../ui/book/voice-tab.css'), 'utf8'),
+        bookJs: fs.readFileSync(path.join(__dirname, '../ui/book/voice-tab.js'), 'utf8'),
+        bookHtml: fs.readFileSync(path.join(__dirname, '../ui/book/index.html'), 'utf8'),
+        voiceCss: fs.readFileSync(path.join(__dirname, '../../viccs-voice/ui/styles.css'), 'utf8'),
+        voiceJs: fs.readFileSync(path.join(__dirname, '../../viccs-voice/ui/app.js'), 'utf8'),
+        voiceHtml: fs.readFileSync(path.join(__dirname, '../../viccs-voice/ui/index.html'), 'utf8'),
+    };
 
     const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
-    assert.equal(emojiRe.test(css), false, 'ZERO emojis em voice-tab.css');
-    assert.equal(emojiRe.test(js), false, 'ZERO emojis em voice-tab.js');
-    assert.equal(emojiRe.test(html), false, 'ZERO emojis em book/index.html');
+    const hardcodedVerRe = /1\.19\.3|1\.20\.0/;
 
-    assert.match(css, /43,\s*8,\s*10|#2B080A/i, 'Identidade bordô presente em voice-tab.css');
-    assert.match(css, /#D89B35|#F5D276|216,\s*155,\s*53/i, 'Identidade ouro presente em voice-tab.css');
-    const jsWithoutDisclaimer = js.replace(/não\s+treina\s+nem\s+adapta\s+o\s+modelo/gi, '');
+    for (const [name, content] of Object.entries(files)) {
+        assert.equal(emojiRe.test(content), false, `ZERO emojis em ${name}`);
+        assert.doesNotMatch(content, /backdrop-filter/i, `ZERO backdrop-filter em ${name}`);
+        assert.doesNotMatch(content, /window\.mafiahub/i, `ZERO window.mafiahub em ${name}`);
+        assert.doesNotMatch(content, hardcodedVerRe, `ZERO versão hardcoded em ${name}`);
+    }
+
+    assert.match(files.bookCss, /43,\s*8,\s*10|#2B080A/i, 'Identidade bordô presente em voice-tab.css');
+    assert.match(files.bookCss, /#D89B35|#F5D276|216,\s*155,\s*53/i, 'Identidade ouro presente em voice-tab.css');
+    assert.match(files.bookCss, /@media\s*\(max-width:\s*680px\)/, 'Layout responsivo para tela estreita em voice-tab.css');
+    assert.match(files.bookCss, /\.vt-privacy\s*\{[^}]*flex-shrink:\s*0/i, 'Privacidade não encolhe no Livro');
+    assert.match(files.voiceCss, /\.privacy-note\s*\{[^}]*flex-shrink:\s*0/i, 'Privacidade não encolhe em /voice');
+    assert.doesNotMatch(files.bookCss, /\.vt-privacy\s*\{[^}]*overflow:\s*hidden/i, 'Privacidade sem corte em voice-tab.css');
+    assert.doesNotMatch(files.voiceCss, /\.privacy-note\s*\{[^}]*overflow:\s*hidden/i, 'Privacidade sem corte em /voice');
+
+    const jsWithoutDisclaimer = files.bookJs.replace(/não\s+treina\s+nem\s+adapta\s+o\s+modelo/gi, '');
     assert.doesNotMatch(jsWithoutDisclaimer, /treina\s+o\s+modelo|adapta\s+o\s+modelo|aprende\s+sua\s+voz/i);
-    assert.match(js, /não treina nem adapta o modelo/i);
-    assert.match(js, /reconhecimento local/i);
-    assert.match(js, /proximity/i);
-    assert.match(css, /@media\s*\(max-width:\s*680px\)/, 'Layout responsivo para tela estreita');
+    assert.match(files.bookJs, /não treina nem adapta o modelo/i);
+    assert.match(files.bookJs, /reconhecimento local/i);
+    assert.match(files.bookJs, /proximity/i);
+    assert.match(files.voiceHtml, /Privacidade:/i);
+    assert.match(files.voiceHtml, /proximity/i);
+    assert.match(files.voiceHtml, /id="practiceMissBtn"[^>]*>Registrar falha</);
+    assert.doesNotMatch(files.voiceHtml, /Não foi ouvido/i);
+    assert.doesNotMatch(files.voiceHtml, /Speech\.isAvailable|cast:\s*false|pushToTalk|voiceActivity/i);
 });
 
-test('aba Voz no Livro: abre, degrada graciosamente sem ponte, calibra 3x binário, seleciona microfone e fecha limpo', () => {
+test('aba Voz no Livro: runtimeVersion dinâmico, fallback visível, nível 0% em silêncio e ao fechar, Ouvindo… distinto', () => {
     const { elements, bookLayoutEl, calledEvents, emit } = loadBookWithVoiceTab();
 
     assert.ok(calledEvents.some((e) => e.ev === 'ready'));
@@ -148,12 +230,10 @@ test('aba Voz no Livro: abre, degrada graciosamente sem ponte, calibra 3x binár
         pages: [{ id: 'system', title: 'Sistema & Controles', actions: [] }],
     });
 
-    // Verifica que a aba Voz foi adicionada ao menu de navegação do Livro
     const navEl = elements.get('book-nav');
     const voiceTabBtn = findAll(navEl, (n) => n.getAttribute?.('data-page-id') === 'voice')[0];
     assert.ok(voiceTabBtn, 'Botão da aba Voz deve existir no menu do Livro');
 
-    // Abre a aba Voz
     voiceTabBtn.dispatch('click');
     assert.equal(bookLayoutEl.classList.contains('is-voice-tab'), true);
     assert.equal(elements.get('voice-tab-view').classList.contains('hidden'), false);
@@ -161,14 +241,16 @@ test('aba Voz no Livro: abre, degrada graciosamente sem ponte, calibra 3x binár
     assert.ok(calledEvents.some((e) => e.ev === 'voice:state:request'));
     assert.ok(calledEvents.some((e) => e.ev === 'avatar:release'), 'Avatar 3D deve liberar o cutout na aba Voz');
 
-    // Sem resposta da ponte ainda: mostra aviso honesto sem quebrar
-    const offlineText = collectText(elements.get('voice-tab-view'));
+    const view = elements.get('voice-tab-view');
+    const offlineText = collectText(view);
     assert.match(offlineText, /ainda não respondeu|ponte/i);
     assert.match(offlineText, /Privacidade:/i);
     assert.match(offlineText, /proximity/i);
+    assert.doesNotMatch(offlineText, /1\.19\.3|1\.20\.0/);
 
-    // Recebe estado real do viccs-voice (modo sombra cast: false)
+    // Estado com runtimeVersion dinâmico, fallback de microfone e ruído residual com talking=false
     emit('viccs:ui:book:voice:state', {
+        runtimeVersion: '1.20.4',
         mode: 'shadow',
         speechCastEnabled: false,
         cast: false,
@@ -178,15 +260,18 @@ test('aba Voz no Livro: abre, degrada graciosamente sem ponte, calibra 3x binár
         wandEquipped: true,
         isListening: false,
         mic: {
-            device: 'Microfone USB',
-            devices: ['Microfone USB', 'Headset'],
+            device: 'Headset Real',
+            savedDevice: 'Microfone Antigo',
+            deviceLabel: 'Headset Real',
+            devices: ['Headset Real', 'Microfone USB'],
+            deviceFallback: true,
+            deviceFallbackMessage: 'Microfone salvo indisponível. Usando Headset Real.',
             transmitMode: 'pushToTalk',
             talking: false,
-            level: 0,
+            level: 0.08,
             pttKey: 'v',
-            testActive: false,
+            testActive: true,
             canSelectDevice: true,
-            levelNote: 'Em silêncio — o ArcaneMP só reporta nível durante transmissão ativa.',
         },
         slots: [
             {
@@ -213,21 +298,33 @@ test('aba Voz no Livro: abre, degrada graciosamente sem ponte, calibra 3x binár
             { slotIndex: 2, spellId: null },
             { slotIndex: 3, spellId: null },
         ],
-        calibration: { target: 3, bySpeechId: {}, lastVerdict: null, activeTarget: null, attemptActive: false },
+        calibration: { target: 3, bySpeechId: {}, lastVerdict: null, activeTarget: null, attemptActive: false, state: 'idle' },
     });
 
-    const view = elements.get('voice-tab-view');
     const txt1 = collectText(view);
-    assert.match(txt1, /Não calibrado/);
-    assert.match(txt1, /Sombra \(cast: false\)/);
-    assert.match(txt1, /Ausente no Speech 1\.20\.0/);
+    assert.match(txt1, /ArcaneMP 1\.20\.4/);
+    assert.match(txt1, /Modo Treino/);
+    assert.match(txt1, /Apertar para falar/);
+    assert.match(txt1, /Fora do repertório vocal atual/);
+    assert.match(txt1, /Microfone salvo indisponível\. Usando Headset Real\./);
+    assert.match(txt1, /Em uso: Headset Real/);
+    assert.match(txt1, /Nível: 0%/, 'Nível deve ser 0% quando talking=false mesmo com resíduo 0.08 e testActive=true');
+    assert.doesNotMatch(txt1, /Speech\.isAvailable|cast:\s*false|pushToTalk|voiceActivity/);
+
+    const fallbackBanner = findAll(view, (n) => String(n.className).includes('vt-fallback-banner'))[0];
+    assert.ok(fallbackBanner && !fallbackBanner.classList.contains('hidden'), 'Banner de fallback visível');
+
+    const levelTrack = findAll(view, (n) => n.getAttribute?.('role') === 'progressbar')[0];
+    const levelFill = findAll(view, (n) => String(n.className).includes('vt-level-fill'))[0];
+    assert.equal(levelTrack.getAttribute('aria-valuenow'), '0');
+    assert.equal(levelFill.style.width, '0%');
 
     // Selecionar outro microfone
     const micSelect = findAll(view, (n) => n.tagName === 'SELECT')[0];
     assert.ok(micSelect);
-    micSelect.value = 'Headset';
+    micSelect.value = 'Microfone USB';
     micSelect.dispatch('change');
-    assert.ok(calledEvents.some((e) => e.ev === 'voice:mic:select' && e.payload.device === 'Headset'));
+    assert.ok(calledEvents.some((e) => e.ev === 'voice:mic:select' && e.payload.device === 'Microfone USB'));
 
     // Iniciar calibração de Lumos (3x binária)
     const calBtn = findAll(view, (n) => n.tagName === 'BUTTON' && collectText(n).includes('Calibrar (0/3)'))[0];
@@ -235,40 +332,180 @@ test('aba Voz no Livro: abre, degrada graciosamente sem ponte, calibra 3x binár
     calBtn.dispatch('click');
     assert.ok(calledEvents.some((e) => e.ev === 'voice:calibrate:start' && e.payload.speechId === 'Lumos'));
 
-    // Simula 1/3 Reconhecido, depois Não reconhecido, depois Calibrado
+    // Estado durante espera de calibração: "Ouvindo…" e botão "Registrar falha" (NUNCA "Não foi ouvido")
     emit('viccs:ui:book:voice:state', {
+        runtimeVersion: '1.20.4',
         mode: 'shadow',
         speechCastEnabled: false,
         cast: false,
         speechAvailable: true,
         supportedCount: 21,
-        mic: { device: 'Headset', devices: ['Microfone USB', 'Headset'], transmitMode: 'pushToTalk', talking: true, level: 0.72, pttKey: 'v', canSelectDevice: true },
+        practiceActive: true,
+        practiceTargetSpeechId: 'Lumos',
+        mic: { device: 'Headset Real', deviceLabel: 'Headset Real', devices: ['Headset Real'], transmitMode: 'pushToTalk', talking: true, level: 0.72, pttKey: 'v', canSelectDevice: true },
+        slots: [{ slotIndex: 0, spellId: 'Lumos', name: 'Lumos', learned: true, speechId: 'Lumos', spokenPhrases: ['lumos'], calibrationHits: 0, calibrationLabel: '0/3', calibrated: false }],
+        calibration: { target: 3, lastVerdict: { recognized: false }, activeTarget: 'Lumos', activeSpellId: 'Lumos', attemptActive: true, state: 'listening' },
+    });
+    const txtListen = collectText(view);
+    const verdictBadge = findAll(view, (n) => String(n.className).includes('vt-verdict-badge'))[0];
+    assert.equal(verdictBadge.textContent, 'Ouvindo…');
+    assert.match(verdictBadge.className, /is-listening/);
+    assert.match(txtListen, /Registrar falha/);
+    assert.doesNotMatch(txtListen, /Não foi ouvido/i, 'Nunca exibir "Não foi ouvido" durante a espera');
+    assert.match(txtListen, /Nível: 72%/);
+    assert.equal(levelFill.style.width, '72%');
+
+    // Reconhecido 1/3
+    emit('viccs:ui:book:voice:state', {
+        runtimeVersion: '1.20.4',
+        mode: 'shadow',
+        speechCastEnabled: false,
+        cast: false,
+        speechAvailable: true,
+        supportedCount: 21,
+        mic: { device: 'Headset Real', deviceLabel: 'Headset Real', devices: ['Headset Real'], transmitMode: 'pushToTalk', talking: true, level: 0.55, pttKey: 'v', canSelectDevice: true },
         slots: [{ slotIndex: 0, spellId: 'Lumos', name: 'Lumos', learned: true, speechId: 'Lumos', spokenPhrases: ['lumos'], calibrationHits: 1, calibrationLabel: '1/3', calibrated: false }],
-        calibration: { target: 3, lastVerdict: { recognized: true, verdict: 'Reconhecido' }, activeTarget: null, attemptActive: false },
+        calibration: { target: 3, lastVerdict: { recognized: true }, activeTarget: null, attemptActive: false, state: 'recognized' },
     });
-    const txt2 = collectText(view);
-    assert.match(txt2, /1\/3/);
-    assert.match(txt2, /Reconhecido/);
-    assert.match(txt2, /Nível: 72%/);
+    assert.equal(verdictBadge.textContent, 'Reconhecido');
 
+    // Timeout: "Não foi ouvido"
     emit('viccs:ui:book:voice:state', {
+        runtimeVersion: '1.20.4',
         mode: 'shadow',
         speechCastEnabled: false,
         cast: false,
         speechAvailable: true,
         supportedCount: 21,
-        mic: { device: 'Headset', devices: ['Microfone USB', 'Headset'], transmitMode: 'pushToTalk', talking: false, level: 0, pttKey: 'v', canSelectDevice: true },
-        slots: [{ slotIndex: 0, spellId: 'Lumos', name: 'Lumos', learned: true, speechId: 'Lumos', spokenPhrases: ['lumos'], calibrationHits: 3, calibrationLabel: 'Calibrado', calibrated: true }],
-        calibration: { target: 3, lastVerdict: { recognized: false, verdict: 'Não reconhecido' }, activeTarget: null, attemptActive: false },
+        mic: { device: 'Headset Real', deviceLabel: 'Headset Real', devices: ['Headset Real'], transmitMode: 'pushToTalk', talking: false, level: 0.08, pttKey: 'v', canSelectDevice: true },
+        slots: [{ slotIndex: 0, spellId: 'Lumos', name: 'Lumos', learned: true, speechId: 'Lumos', spokenPhrases: ['lumos'], calibrationHits: 1, calibrationLabel: '1/3', calibrated: false }],
+        calibration: { target: 3, lastVerdict: { recognized: false }, activeTarget: null, attemptActive: false, state: 'not_heard' },
     });
-    const txt3 = collectText(view);
-    assert.match(txt3, /Calibrado/);
-    assert.match(txt3, /Não reconhecido/);
+    assert.equal(verdictBadge.textContent, 'Não foi ouvido');
+    assert.equal(levelFill.style.width, '0%');
+    assert.equal(levelTrack.getAttribute('aria-valuenow'), '0');
 
-    // Fechar o Livro encerra teste de microfone, calibração e notifica visibility=false
+    // Calibrado + Não reconhecido no fallback idle
+    emit('viccs:ui:book:voice:state', {
+        runtimeVersion: '1.20.4',
+        mode: 'shadow',
+        speechCastEnabled: false,
+        cast: false,
+        speechAvailable: true,
+        supportedCount: 21,
+        mic: { device: 'Headset Real', deviceLabel: 'Headset Real', devices: ['Headset Real'], transmitMode: 'voiceActivity', talking: true, level: 0.44, pttKey: 'v', canSelectDevice: true },
+        slots: [{ slotIndex: 0, spellId: 'Lumos', name: 'Lumos', learned: true, speechId: 'Lumos', spokenPhrases: ['lumos'], calibrationHits: 3, calibrationLabel: 'Calibrado', calibrated: true }],
+        calibration: { target: 3, lastVerdict: { recognized: false }, activeTarget: null, attemptActive: false, state: 'idle' },
+    });
+    const txtCal = collectText(view);
+    assert.match(txtCal, /Calibrado/);
+    assert.match(txtCal, /Ativação por voz/);
+    assert.equal(verdictBadge.textContent, 'Não reconhecido');
+
+    // Fechar o Livro zera medidor imediatamente para 0% e notifica encerramento
     elements.get('btn-book-close').dispatch('click');
+    assert.equal(levelFill.style.width, '0%', 'Ao fechar o Livro, barra deve zerar imediatamente');
+    assert.equal(levelTrack.getAttribute('aria-valuenow'), '0');
+    assert.match(collectText(view), /Nível: 0%/);
     assert.ok(calledEvents.some((e) => e.ev === 'voice:calibrate:stop'));
     assert.ok(calledEvents.some((e) => e.ev === 'voice:mic:test' && e.payload.active === false));
     assert.ok(calledEvents.some((e) => e.ev === 'voice:tab:visibility' && e.payload.open === false));
     assert.ok(calledEvents.some((e) => e.ev === 'close'));
+});
+
+test('painel /voice: runtimeVersion, fallback, nível 0% ao fechar, Ouvindo…, latências e reembolso', () => {
+    const { elements, levelTrackEl, calledEvents, emit, allText } = loadVoiceOverlay();
+    assert.ok(calledEvents.some((e) => e.ev === 'viccs:voice:ui:ready'));
+
+    emit('viccs:voice:ui:state', {
+        open: true,
+        runtimeVersion: '1.20.4',
+        mode: 'shadow',
+        speechCastEnabled: false,
+        cast: false,
+        speechAvailable: true,
+        supportedCount: 18,
+        pttHeld: true,
+        wandEquipped: true,
+        isListening: true,
+        practiceActive: true,
+        practiceTargetSpeechId: 'Lumos',
+        pendingRefundCredit: 15,
+        mic: {
+            device: 'Headset Ativo',
+            deviceLabel: 'Headset Ativo',
+            devices: ['Headset Ativo'],
+            deviceFallback: true,
+            deviceFallbackMessage: '',
+            transmitMode: 'pushToTalk',
+            talking: false,
+            level: 0.08,
+            pttKey: 'v',
+            testActive: true,
+            canSelectDevice: true,
+        },
+        lastHeard: {
+            id: 'Lumos',
+            spellId: 'Lumos',
+            clientLatencyMs: 142.4,
+            serverRttMs: 68.7,
+            serverProcessedMs: 9.2,
+            manaDebited: 10,
+            refund: { refunded: 10, method: 'viccs-needs:refundMana', balance: 100 },
+            cast: false,
+            practice: true,
+            reason: 'verificação',
+        },
+        slots: [
+            { slotIndex: 0, spellId: 'Lumos', name: 'Lumos', learned: true, speechId: 'Lumos', spokenPhrases: ['lumos'], calibrationHits: 1, calibrationLabel: '1/3', calibrated: false },
+            { slotIndex: 1, spellId: 'Stupefy', name: 'Estupefaça', learned: true, speechId: null },
+        ],
+        calibration: { target: 3, lastVerdict: { recognized: false }, activeTarget: 'Lumos', attemptActive: true, state: 'listening' },
+    });
+
+    assert.equal(elements.get('voiceEyebrow').textContent, 'Sintonia Vocal Local · ArcaneMP 1.20.4');
+    assert.equal(elements.get('modeBadge').textContent, 'Modo Treino');
+    assert.equal(elements.get('micFallbackBanner').classList.contains('hidden'), false, 'Fallback textual seguro deve aparecer mesmo sem mensagem customizada');
+    assert.match(elements.get('micActiveLabel').textContent, /Headset Ativo/);
+    assert.equal(elements.get('levelBar').style.width, '0%');
+    assert.equal(levelTrackEl.getAttribute('aria-valuenow'), '0');
+    assert.equal(elements.get('levelText').textContent, 'Nível: 0%');
+    assert.equal(elements.get('practiceVerdict').textContent, 'Ouvindo…');
+    assert.match(elements.get('practiceVerdict').className, /verdict-listening/);
+    assert.equal(elements.get('practiceMissBtn').classList.contains('hidden'), false, 'Botão Registrar falha visível durante espera');
+    assert.doesNotMatch(allText(), /Não foi ouvido/i);
+    assert.doesNotMatch(allText(), /1\.19\.3|1\.20\.0/);
+    assert.doesNotMatch(allText(), /Speech\.isAvailable|cast:\s*false|pushToTalk|voiceActivity/);
+    assert.equal(elements.get('clientLatency').textContent, '142 ms');
+    assert.equal(elements.get('serverLatency').textContent, '69 ms');
+    assert.equal(elements.get('creditBalance').textContent, '15 mana');
+    assert.match(elements.get('heardMeta').textContent, /mana: -10/);
+    assert.match(elements.get('heardMeta').textContent, /reembolso: \+10 mana/);
+    assert.match(elements.get('heardMeta').textContent, /proc\.: 9 ms/);
+
+    // Falando agora: mostra nível real
+    emit('viccs:voice:ui:state', {
+        open: true,
+        runtimeVersion: '1.20.4',
+        mode: 'cast',
+        speechCastEnabled: true,
+        speechAvailable: true,
+        supportedCount: 18,
+        mic: { device: 'Headset Ativo', deviceLabel: 'Headset Ativo', devices: ['Headset Ativo'], transmitMode: 'voiceActivity', talking: true, level: 0.63, pttKey: 'v' },
+        calibration: { target: 3, lastVerdict: { recognized: false }, activeTarget: null, attemptActive: false, state: 'not_heard' },
+    });
+    assert.equal(elements.get('modeBadge').textContent, 'Conjuração Ativa');
+    assert.equal(elements.get('levelBar').style.width, '63%');
+    assert.equal(elements.get('practiceVerdict').textContent, 'Não foi ouvido');
+    assert.match(elements.get('practiceVerdict').className, /verdict-no/);
+
+    // Fechando o painel: zera medidor imediatamente
+    emit('viccs:voice:ui:state', {
+        open: false,
+        mic: { talking: true, level: 0.63 },
+    });
+    assert.equal(elements.get('voiceOverlay').classList.contains('hidden'), true);
+    assert.equal(elements.get('levelBar').style.width, '0%');
+    assert.equal(levelTrackEl.getAttribute('aria-valuenow'), '0');
+    assert.equal(elements.get('levelText').textContent, 'Nível: 0%');
 });

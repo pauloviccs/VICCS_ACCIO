@@ -12,12 +12,12 @@
     <section class="voice-panel" aria-live="polite">
       <header class="voice-header">
         <div>
-          <p class="eyebrow">Speech Nativo Local · ArcaneMP 1.19.3</p>
+          <p id="voiceEyebrow" class="eyebrow">Sintonia Vocal Local</p>
           <h1 id="voiceTitle">Sintonia Vocal da Varinha</h1>
         </div>
         <div class="header-actions">
-          <span id="modeBadge" class="badge badge-shadow">Modo Sombra · cast: false</span>
-          <button id="refreshBtn" class="btn-ghost" type="button" title="Atualizar slots e telemetria">Atualizar</button>
+          <span id="modeBadge" class="badge badge-shadow">Modo Treino</span>
+          <button id="refreshBtn" class="btn-ghost" type="button" title="Atualizar espaços e leituras">Atualizar</button>
           <button id="closeBtn" class="btn-ghost" type="button" aria-label="Fechar painel">Fechar (Esc / F8)</button>
         </div>
       </header>
@@ -26,22 +26,22 @@
 
       <div class="status-grid">
         <article class="status-card">
-          <span class="card-label">Disponibilidade (Speech.isAvailable)</span>
+          <span class="card-label">Sintonia Local</span>
           <div class="card-value-row">
             <span id="speechDot" class="dot dot-off"></span>
             <strong id="speechStatus">Indisponível</strong>
           </div>
-          <p id="speechHint" class="card-hint">Aguardando sessão do ArcaneMP.</p>
+          <p id="speechHint" class="card-hint">Aguardando a conexão com o jogo.</p>
         </article>
 
         <article class="status-card">
-          <span class="card-label">Escuta Ativa (PTT + Varinha)</span>
+          <span class="card-label">Escuta Ativa (Tecla + Varinha)</span>
           <div class="gate-row">
-            <span id="pttPill" class="gate-pill">PTT: Solto</span>
+            <span id="pttPill" class="gate-pill">Tecla (V): Solta</span>
             <span id="wandPill" class="gate-pill">Varinha: Guardada</span>
-            <span id="listenPill" class="gate-pill">Escuta: Off</span>
+            <span id="listenPill" class="gate-pill">Escuta: Repouso</span>
           </div>
-          <p id="gateHint" class="card-hint">Segure PTT (V) com a varinha sacada.</p>
+          <p id="gateHint" class="card-hint">Segure a tecla de voz (V) com a varinha sacada.</p>
         </article>
 
         <article class="status-card status-card-wide">
@@ -49,18 +49,22 @@
             <span class="card-label">Microfone e Nível ao Vivo</span>
             <span id="micMode" class="mono-meta">—</span>
           </div>
+          <div id="micFallbackBanner" class="mic-fallback-banner hidden" role="alert"></div>
           <div class="mic-controls-row">
             <select id="micSelect" class="practice-select mic-select" aria-label="Selecionar dispositivo de microfone">
               <option value="">Padrão do sistema</option>
             </select>
             <button id="micTestBtn" class="btn-ghost" type="button">Testar nível</button>
           </div>
+          <div class="mic-active-row">
+            <span id="micActiveLabel" class="mono-meta mic-active-label">Em uso: Padrão do sistema</span>
+          </div>
           <div class="level-track" role="progressbar" aria-label="Nível do microfone" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
             <div id="levelBar" class="level-fill" style="width: 0%;"></div>
           </div>
           <div class="mic-foot">
             <span id="levelText" class="mono-meta">Nível: 0%</span>
-            <span id="micNote" class="card-hint">O ArcaneMP só reporta nível durante transmissão ativa.</span>
+            <span id="micNote" class="card-hint">O nível sobe apenas enquanto o microfone estiver captando sua voz.</span>
           </div>
         </article>
       </div>
@@ -68,7 +72,7 @@
       <section class="slots-block">
         <div class="block-head">
           <h2>4 Espaços Ouvidos e Calibração (1–4)</h2>
-          <span id="slotSourceBadge" class="mono-meta">fonte: —</span>
+          <span id="slotSourceBadge" class="mono-meta">origem: —</span>
         </div>
         <div id="slotsGrid" class="slots-grid"></div>
       </section>
@@ -77,7 +81,7 @@
         <div class="heard-left">
           <span class="card-label">Último Encantamento Ouvido</span>
           <div id="heardValue" class="heard-value">Aguardando voz...</div>
-          <p id="heardMeta" class="card-hint">API nativa não expõe áudio, transcrição livre nem score/confiança.</p>
+          <p id="heardMeta" class="card-hint">Reconhecimento local por correspondência fixa: não grava áudio nem envia sua voz para fora.</p>
         </div>
         <div class="heard-metrics">
           <div class="metric-box">
@@ -108,14 +112,14 @@
             <option value="">Qualquer encantamento suportado</option>
           </select>
           <button id="practiceBtn" class="btn-gold" type="button">Iniciar tentativa</button>
-          <button id="practiceMissBtn" class="btn-ghost hidden" type="button">Não foi ouvido</button>
+          <button id="practiceMissBtn" class="btn-ghost btn-miss hidden" type="button" aria-label="Registrar falha nesta tentativa de calibração" title="Encerrar esta tentativa marcando que o encantamento não foi reconhecido">Registrar falha</button>
           <button id="practiceResetBtn" class="btn-ghost" type="button">Reiniciar</button>
           <span id="practiceVerdict" class="verdict verdict-idle">—</span>
         </div>
       </section>
 
       <p class="privacy-note">
-        Privacidade: reconhecimento local no seu computador, nada é gravado. Quem está perto ouve sua voz pelo proximity.
+        <strong>Privacidade:</strong> reconhecimento local no seu computador, nada é gravado. Quem está perto ouve sua voz pelo proximity.
       </p>
     </section>
   </div>

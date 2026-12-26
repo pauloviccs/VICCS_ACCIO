@@ -2,7 +2,33 @@
     display: flex;
     flex-direction: column;
     gap: 9px;
+    flex: 0 0 auto;
     min-width: 0;
+    padding-bottom: 22px;
+    overflow: visible;
+}
+
+.voice-tab-view > * {
+    flex-shrink: 0;
+}
+
+.vt-runtime-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.vt-runtime-pill {
+    font-family: var(--font-mono, "JetBrains Mono", monospace);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-gold, #D89B35);
+    padding: 3px 8px;
+    border: 1px solid rgba(216, 155, 53, 0.3);
+    background: rgba(43, 8, 10, 0.42);
 }
 
 .vt-bridge-banner {
@@ -12,6 +38,20 @@
     color: var(--color-gold-bright, #F5D276);
     font-size: 12px;
     line-height: 1.4;
+}
+
+.vt-fallback-banner {
+    padding: 8px 11px;
+    border: 1px solid rgba(243, 196, 107, 0.72);
+    border-left: 3px solid var(--color-warning, #f3c46b);
+    background: rgba(243, 196, 107, 0.12);
+    color: var(--color-gold-bright, #F5D276);
+    font-size: 11.5px;
+    line-height: 1.4;
+}
+
+.vt-mic-active {
+    color: var(--color-gold-bright, #F5D276);
 }
 
 .vt-diag-grid {
@@ -163,6 +203,17 @@
     color: var(--color-gold-bright, #F5D276);
 }
 
+.vt-btn-miss {
+    border-color: rgba(243, 196, 107, 0.55);
+    color: var(--color-warning, #f3c46b);
+}
+
+.vt-btn-miss:hover,
+.vt-btn-miss:focus-visible {
+    border-color: var(--color-warning, #f3c46b);
+    background: rgba(243, 196, 107, 0.14);
+}
+
 .vt-level-track {
     width: 100%;
     height: 10px;
@@ -215,6 +266,10 @@
     box-shadow: 0 0 0 1px rgba(245, 210, 118, 0.35);
 }
 
+.vt-slot-card.is-listening {
+    background: rgba(43, 8, 10, 0.56);
+}
+
 .vt-slot-top {
     display: flex;
     justify-content: space-between;
@@ -255,6 +310,12 @@
     color: var(--color-success, #7fd29a);
     border-color: rgba(127, 210, 154, 0.55);
     background: rgba(127, 210, 154, 0.14);
+}
+
+.vt-cal-pill.is-listening {
+    color: var(--color-gold-bright, #F5D276);
+    border-color: rgba(245, 210, 118, 0.72);
+    background: rgba(216, 155, 53, 0.2);
 }
 
 .vt-slot-name {
@@ -327,6 +388,12 @@
     color: var(--color-subtle, #96877a);
 }
 
+.vt-verdict-badge.is-listening {
+    color: var(--color-gold-bright, #F5D276);
+    border-color: rgba(245, 210, 118, 0.72);
+    background: rgba(216, 155, 53, 0.18);
+}
+
 .vt-verdict-badge.is-ok {
     color: var(--color-success, #7fd29a);
     border-color: rgba(127, 210, 154, 0.6);
@@ -340,12 +407,16 @@
 }
 
 .vt-privacy {
-    padding: 9px 12px;
+    flex-shrink: 0;
+    margin-top: 2px;
+    margin-bottom: 4px;
+    padding: 10px 13px;
     border-left: 3px solid var(--color-gold, #D89B35);
     background: rgba(43, 8, 10, 0.36);
     color: var(--color-muted, #c2b6aa);
     font-size: 11.5px;
     line-height: 1.45;
+    overflow: visible;
 }
 
 .vt-privacy strong {
@@ -372,14 +443,40 @@
     }
 }
 
+@media (max-height: 820px) {
+    .voice-tab-view {
+        gap: 7px;
+        padding-bottom: 24px;
+    }
+
+    .vt-diag-card {
+        padding: 8px 10px;
+    }
+
+    .vt-panel {
+        padding: 9px 11px;
+        gap: 6px;
+    }
+
+    .vt-slot-card {
+        padding: 9px 10px;
+        gap: 5px;
+    }
+}
+
 @media (max-width: 680px) {
     .vt-diag-grid,
     .vt-slots-grid {
         grid-template-columns: 1fr;
     }
 
+    .vt-diag-value {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
     .vt-panel {
-        padding: 10px 11px;
+        padding: 9px 10px;
     }
 
     .vt-verdict-badge {

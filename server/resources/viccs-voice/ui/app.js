@@ -1,9 +1,6 @@
 (function () {
   'use strict';
 
-  // Bridge real do ArcaneMP:
-  //   UI -> Client: callEvent(eventName, JSON.stringify(payload))
-  //   Client -> UI: window.addEventListener(eventName, (ev) => ev.detail)
   const emitHost = (eventName, payload) => {
     try {
       if (typeof callEvent === 'function') {
@@ -14,24 +11,122 @@
     return false;
   };
 
+  const SPELL_ICON_BASE = 'fw://resources/viccs-ui/ui/assets/hl/spells';
+  const SPELL_ICON_FILE_MAP = Object.freeze({
+    arrestomomentum: 'arresto_momentum.png',
+    expectopatronum: 'expectopatronum.png',
+  });
+
+  const SPELL_PHONETIC_HINTS = Object.freeze({
+    accio: 'Á-cio',
+    arrestomomentum: 'a-RÊS-to mo-MEN-tum',
+    avadakedavra: 'a-VA-da que-DA-vra',
+    bombarda: 'bom-BAR-da',
+    confringo: 'con-FRIN-go',
+    crucio: 'CRÚ-cio',
+    depulso: 'de-PUL-so',
+    descendo: 'de-SEN-do',
+    diffindo: 'di-FIN-do',
+    disillusionment: 'de-si-lu-ZÃO',
+    expelliarmus: 'ex-pe-li-AR-mus',
+    expulso: 'ex-PUL-so',
+    flipendo: 'fli-PEN-do',
+    glacius: 'GLÁ-cius',
+    imperius: 'im-PÉ-rius',
+    incendio: 'in-SÊN-dio',
+    levioso: 'le-vi-Ó-so',
+    lumos: 'LU-mus',
+    petrificus: 'pe-TRI-fi-cus to-TA-lus',
+    protego: 'pro-TÊ-go',
+    reparo: 're-PA-ro',
+    revelio: 're-VÉ-lio',
+    wingardium: 'uin-GAR-dium le-vi-Ó-za',
+  });
+
+  function resolvePhoneticHint(slot) {
+    const key = String(slot?.spellId || slot?.speechId || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    return SPELL_PHONETIC_HINTS[key] || '';
+  }
+
+  function resolveSpellIcon(slot) {
+    if (slot && typeof slot.iconUrl === 'string' && slot.iconUrl.trim()) return slot.iconUrl.trim();
+    const raw = String(slot?.spellId || slot?.speechId || '').trim().toLowerCase();
+    if (!raw) return '';
+    if (SPELL_ICON_FILE_MAP[raw]) return `${SPELL_ICON_BASE}/${SPELL_ICON_FILE_MAP[raw]}`;
+    const safe = raw.replace(/[^a-z0-9_]/g, '');
+    return safe ? `${SPELL_ICON_BASE}/${safe}.png` : '';
+  }
+
+  function formatPttLabel(raw) {
+    const k = String(raw || 'v').trim().toLowerCase();
+    if (k === 'mouse4') return 'Mouse 4';
+    if (k === 'mouse5') return 'Mouse 5';
+    if (k === 'mouse3') return 'Mouse 3';
+    if (k === 'capslock') return 'Caps Lock';
+    if (k === 'space') return 'Espaço';
+    return k.toUpperCase();
+  }
+
+  function keyFromKeyboardEvent(ev) {
+    if (!ev) return '';
+    const code = String(ev.code || '');
+    const key = String(ev.key || '').toLowerCase();
+    if (code.startsWith('Key') && code.length === 4) return code.slice(3).toLowerCase();
+    if (code.startsWith('Digit') && code.length === 6) return code.slice(5);
+    if (/^F([1-9]|1[0-2])$/.test(code)) return code.toLowerCase();
+    if (code === 'CapsLock') return 'capslock';
+    if (code === 'Space' || key === ' ') return 'space';
+    if (code === 'Tab') return 'tab';
+    if (code === 'Escape') return 'escape';
+    if (code === 'ShiftLeft') return 'lshift';
+    if (code === 'ShiftRight') return 'rshift';
+    if (code === 'ControlLeft') return 'lctrl';
+    if (code === 'ControlRight') return 'rctrl';
+    if (code === 'AltLeft') return 'lalt';
+    if (code === 'AltRight') return 'ralt';
+    if (/^[a-z0-9]$/.test(key)) return key;
+    if (/^f([1-9]|1[0-2])$/.test(key)) return key;
+    return '';
+  }
+
+  function keyFromMouseEvent(ev) {
+    if (!ev || typeof ev.button !== 'number') return '';
+    if (ev.button === 3) return 'mouse4';
+    if (ev.button === 4) return 'mouse5';
+    if (ev.button === 1) return 'mouse3';
+    if (ev.button === 0) return 'mouse1';
+    if (ev.button === 2) return 'mouse2';
+    return '';
+  }
+
+  const DEFAULT_MIC_NOTE = 'Em silêncio — o nível aparece enquanto o microfone transmite.';
+
   const els = {
     overlay: document.getElementById('voiceOverlay'),
     eyebrow: document.getElementById('voiceEyebrow'),
     modeBadge: document.getElementById('modeBadge'),
     refreshBtn: document.getElementById('refreshBtn'),
     closeBtn: document.getElementById('closeBtn'),
+    micFallbackBanner: document.getElementById('micFallbackBanner'),
+    pttConflictBanner: document.getElementById('pttConflictBanner'),
+    stepMic: document.getElementById('stepMic'),
+    stepMicSub: document.getElementById('stepMicSub'),
+    stepPtt: document.getElementById('stepPtt'),
+    stepPttSub: document.getElementById('stepPttSub'),
+    stepSpells: document.getElementById('stepSpells'),
+    stepSpellsSub: document.getElementById('stepSpellsSub'),
     speechDot: document.getElementById('speechDot'),
     speechStatus: document.getElementById('speechStatus'),
-    speechHint: document.getElementById('speechHint'),
+    pttKeycap: document.getElementById('pttKeycap'),
+    pttChangeBtn: document.getElementById('pttChangeBtn'),
     pttPill: document.getElementById('pttPill'),
     wandPill: document.getElementById('wandPill'),
     listenPill: document.getElementById('listenPill'),
     gateHint: document.getElementById('gateHint'),
-    micFallbackBanner: document.getElementById('micFallbackBanner'),
     micSelect: document.getElementById('micSelect'),
-    micActiveLabel: document.getElementById('micActiveLabel'),
     micTestBtn: document.getElementById('micTestBtn'),
     micMode: document.getElementById('micMode'),
+    micActiveLabel: document.getElementById('micActiveLabel'),
     micNote: document.getElementById('micNote'),
     levelBar: document.getElementById('levelBar'),
     levelText: document.getElementById('levelText'),
@@ -43,20 +138,16 @@
     clientLatency: document.getElementById('clientLatency'),
     serverLatency: document.getElementById('serverLatency'),
     creditBalance: document.getElementById('creditBalance'),
-    practiceSelect: document.getElementById('practiceSelect'),
-    practiceBtn: document.getElementById('practiceBtn'),
-    practiceMissBtn: document.getElementById('practiceMissBtn'),
     practiceResetBtn: document.getElementById('practiceResetBtn'),
     practiceVerdict: document.getElementById('practiceVerdict'),
   };
 
-  const DEFAULT_FALLBACK_MSG = 'O microfone salvo não está disponível no momento. Usando o dispositivo substituto automaticamente.';
-  const DEFAULT_MIC_NOTE = 'O nível sobe apenas enquanto o microfone estiver captando sua voz.';
-
   let practiceActive = false;
   let micTestActive = false;
-  let lastSupportedKey = '';
+  let capturingPtt = false;
+  let cleanupCapture = null;
   let lastDevicesKey = '';
+  let lastPttLabel = 'V';
 
   function formatRuntimeEyebrow(runtimeVersion) {
     const ver = typeof runtimeVersion === 'string' ? runtimeVersion.trim() : '';
@@ -66,7 +157,7 @@
   function formatTransmitMode(mode) {
     if (mode === 'pushToTalk') return 'Apertar para falar';
     if (mode === 'voiceActivity') return 'Ativação por voz';
-    return 'Modo indefinido';
+    return 'Sintonia direta';
   }
 
   function formatSlotSource(source) {
@@ -90,6 +181,78 @@
     if (els.levelTrack) els.levelTrack.setAttribute('aria-valuenow', '0');
   }
 
+  function stopPttCapture() {
+    const wasCapturing = capturingPtt;
+    capturingPtt = false;
+    if (typeof cleanupCapture === 'function') {
+      cleanupCapture();
+      cleanupCapture = null;
+    }
+    if (wasCapturing) emitHost('viccs:voice:ui:pttCapturing', { active: false });
+    if (els.pttChangeBtn) {
+      els.pttChangeBtn.textContent = 'Alterar';
+      els.pttChangeBtn.classList.remove('is-active');
+    }
+    if (els.gateHint) {
+      els.gateHint.textContent = `Segure ${lastPttLabel} com a varinha sacada para conjurar.`;
+    }
+  }
+
+  function startPttCapture() {
+    if (capturingPtt) {
+      stopPttCapture();
+      return;
+    }
+    capturingPtt = true;
+    emitHost('viccs:voice:ui:clearPttError', {});
+    emitHost('viccs:voice:ui:pttCapturing', { active: true });
+    if (els.pttChangeBtn) {
+      els.pttChangeBtn.textContent = 'Cancelar';
+      els.pttChangeBtn.classList.add('is-active');
+    }
+    if (els.gateHint) {
+      els.gateHint.textContent = 'Pressione uma tecla ou botão lateral do mouse… (Esc cancela)';
+    }
+
+    const onKeyDown = (ev) => {
+      if (!capturingPtt) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const captured = keyFromKeyboardEvent(ev);
+      if (captured === 'escape') {
+        stopPttCapture();
+        return;
+      }
+      if (captured) {
+        stopPttCapture();
+        emitHost('viccs:voice:ui:setPttKey', { pttKey: captured });
+      }
+    };
+    const onMouseDown = (ev) => {
+      if (!capturingPtt || ev.target === els.pttChangeBtn) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const captured = keyFromMouseEvent(ev);
+      if (captured) {
+        stopPttCapture();
+        emitHost('viccs:voice:ui:setPttKey', { pttKey: captured });
+      }
+    };
+    const onContextMenu = (ev) => {
+      if (!capturingPtt) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('mousedown', onMouseDown, true);
+    document.addEventListener('contextmenu', onContextMenu, true);
+    cleanupCapture = () => {
+      document.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('mousedown', onMouseDown, true);
+      document.removeEventListener('contextmenu', onContextMenu, true);
+    };
+  }
+
   function calibrationClass(label, calibrated) {
     if (calibrated || label === 'Calibrado') return 'cal-done';
     if (label && label.includes('/')) return 'cal-mid';
@@ -100,8 +263,7 @@
     if (!els.micSelect) return;
     const devices = Array.isArray(mic?.devices) ? mic.devices.filter(Boolean) : [];
     const current = String(mic?.device || '');
-    const disabled = mic?.canSelectDevice === false;
-    const key = `${devices.join('|')}::${current}::${disabled}`;
+    const key = `${devices.join('|')}::${current}`;
     if (key === lastDevicesKey) return;
     lastDevicesKey = key;
 
@@ -124,28 +286,7 @@
       els.micSelect.appendChild(activeOpt);
     }
     els.micSelect.value = current;
-    els.micSelect.disabled = disabled;
-  }
-
-  function syncPracticeOptions(list) {
-    if (!els.practiceSelect) return;
-    const ids = Array.isArray(list) ? list : [];
-    const key = ids.join(',');
-    if (key === lastSupportedKey) return;
-    lastSupportedKey = key;
-    const prev = els.practiceSelect.value;
-    els.practiceSelect.innerHTML = '';
-    const anyOpt = document.createElement('option');
-    anyOpt.value = '';
-    anyOpt.textContent = ids.length ? `Qualquer um dos ${ids.length} suportados` : 'Nenhum encantamento disponível';
-    els.practiceSelect.appendChild(anyOpt);
-    for (const id of ids) {
-      const opt = document.createElement('option');
-      opt.value = id;
-      opt.textContent = id;
-      els.practiceSelect.appendChild(opt);
-    }
-    if (prev && ids.includes(prev)) els.practiceSelect.value = prev;
+    els.micSelect.disabled = mic?.canSelectDevice === false;
   }
 
   function renderSlots(slots, activeTarget) {
@@ -154,11 +295,37 @@
     const list = Array.isArray(slots) ? slots.slice(0, 4) : [];
     for (let i = 0; i < 4; i++) {
       const s = list[i] || { slotIndex: i, spellId: null };
+      const hasSpell = Boolean(s.spellId);
+      const supported = hasSpell && Boolean(s.speechId) && s.learned !== false;
+      const target = Math.max(1, Number(s.calibrationTarget) || 3);
+      const hits = Math.max(0, Math.min(target, Math.trunc(Number(s.calibrationHits) || 0)));
       const isListeningThis = Boolean(activeTarget && s.speechId && activeTarget === s.speechId);
-      const card = document.createElement('article');
-      card.className = 'slot-item';
-      if (isListeningThis) card.classList.add('is-listening');
+      const calLbl = String(s.calibrationLabel || (hits >= target ? 'Calibrado' : (hits > 0 ? `${hits}/${target}` : 'Não calibrado')));
+      const iconUrl = resolveSpellIcon(s);
 
+      const card = document.createElement('article');
+      card.className = `slot-item${supported ? ' is-supported' : ''}${s.calibrated ? ' is-calibrated' : ''}${isListeningThis ? ' is-listening' : ''}${!hasSpell ? ' is-empty' : ''}`;
+
+      const hero = document.createElement('div');
+      hero.className = 'card-hero';
+      const ring = document.createElement('div');
+      ring.className = `spell-ring${s.calibrated ? ' is-done' : ''}${isListeningThis ? ' is-listening' : ''}`;
+      if (hasSpell && iconUrl) {
+        const img = document.createElement('img');
+        img.className = 'spell-icon';
+        img.src = iconUrl;
+        img.alt = String(s.name || s.spellId);
+        img.addEventListener('error', () => {
+          img.classList.add('hidden');
+          ring.textContent = String(s.name || s.spellId).slice(0, 1).toUpperCase();
+        });
+        ring.appendChild(img);
+      } else {
+        ring.textContent = hasSpell ? String(s.name || s.spellId).slice(0, 1).toUpperCase() : String(i + 1);
+      }
+
+      const info = document.createElement('div');
+      info.className = 'card-info';
       const top = document.createElement('div');
       top.className = 'slot-top';
       const idxEl = document.createElement('span');
@@ -166,77 +333,95 @@
       idxEl.textContent = `Espaço ${i + 1}`;
       top.appendChild(idxEl);
 
-      if (s.spellId && s.speechId) {
-        const calLbl = String(s.calibrationLabel || 'Não calibrado');
+      if (supported) {
         const calBadge = document.createElement('span');
-        calBadge.className = isListeningThis
-          ? 'cal-badge cal-listening'
-          : `cal-badge ${calibrationClass(calLbl, s.calibrated)}`;
+        calBadge.className = `cal-badge ${isListeningThis ? 'cal-mid' : calibrationClass(calLbl, s.calibrated)}`;
         calBadge.textContent = isListeningThis ? 'Ouvindo…' : calLbl;
         top.appendChild(calBadge);
       }
-      card.appendChild(top);
+      info.appendChild(top);
 
       const nameEl = document.createElement('strong');
       nameEl.className = 'slot-name';
-      nameEl.textContent = s.spellId ? (s.name || s.spellId) : 'Vazio';
-      card.appendChild(nameEl);
+      nameEl.textContent = hasSpell ? (s.name || s.spellId) : 'Vazio';
+      info.appendChild(nameEl);
 
       const phraseEl = document.createElement('span');
-      phraseEl.className = 'slot-phrase';
-      const statusEl = document.createElement('span');
-      statusEl.className = 'slot-status';
-
-      if (!s.spellId) {
-        phraseEl.textContent = 'Sem feitiço equipado';
-        statusEl.classList.add('empty');
-        statusEl.textContent = 'Inativo';
-      } else if (s.speechId) {
-        card.classList.add('is-supported');
-        const phrases = Array.isArray(s.spokenPhrases) && s.spokenPhrases.length
-          ? s.spokenPhrases.map((p) => `"${p}"`).join(' / ')
-          : `"${s.speechId}"`;
-        phraseEl.textContent = `Diga: ${phrases}`;
-        if (isListeningThis) {
-          statusEl.classList.add('listening');
-          statusEl.textContent = 'Ouvindo…';
+      const phoneticHint = supported ? resolvePhoneticHint(s) : '';
+      phraseEl.className = `slot-phrase${phoneticHint ? ' is-phonetic' : ''}`;
+      if (!hasSpell) phraseEl.textContent = 'Equipe um feitiço no Grimório';
+      else if (s.learned === false) phraseEl.textContent = 'Ainda não aprendido';
+      else if (supported) {
+        if (phoneticHint) {
+          phraseEl.textContent = `Pronúncia: ${phoneticHint}`;
         } else {
-          statusEl.classList.add('ok');
-          statusEl.textContent = s.learned === false ? 'Não aprendido' : 'Pronto para voz';
+          const phrases = Array.isArray(s.spokenPhrases) && s.spokenPhrases.length
+            ? s.spokenPhrases.map((p) => `"${p}"`).join(' / ')
+            : `"${s.speechId}"`;
+          phraseEl.textContent = `Diga: ${phrases}`;
         }
-      } else {
-        card.classList.add('is-unsupported');
-        phraseEl.textContent = 'Fora do repertório vocal atual';
-        statusEl.classList.add('no');
-        statusEl.textContent = 'Não suportado';
+      } else phraseEl.textContent = 'Fora do repertório vocal atual';
+      info.appendChild(phraseEl);
+
+      hero.appendChild(ring);
+      hero.appendChild(info);
+      card.appendChild(hero);
+
+      if (supported) {
+        const steps = document.createElement('div');
+        steps.className = 'cal-steps';
+        for (let k = 1; k <= target; k++) {
+          const seg = document.createElement('span');
+          seg.className = `cal-step-bar${hits >= k ? ' is-hit' : ''}${isListeningThis && k === hits + 1 ? ' is-pulse' : ''}`;
+          steps.appendChild(seg);
+        }
+        card.appendChild(steps);
+
+        const actions = document.createElement('div');
+        actions.className = 'slot-actions';
+        if (isListeningThis) {
+          const missBtn = document.createElement('button');
+          missBtn.type = 'button';
+          missBtn.className = 'btn-ghost btn-sm';
+          missBtn.textContent = 'Registrar falha';
+          missBtn.setAttribute('aria-label', 'Registrar falha na tentativa atual');
+          missBtn.addEventListener('click', () => {
+            emitHost('viccs:voice:ui:practice', { active: false, miss: true, targetSpeechId: s.speechId });
+          });
+          const cancelBtn = document.createElement('button');
+          cancelBtn.type = 'button';
+          cancelBtn.className = 'btn-ghost btn-sm';
+          cancelBtn.textContent = 'Cancelar';
+          cancelBtn.addEventListener('click', () => {
+            emitHost('viccs:voice:ui:practice', { active: false, targetSpeechId: s.speechId });
+          });
+          actions.appendChild(missBtn);
+          actions.appendChild(cancelBtn);
+        } else {
+          const calBtn = document.createElement('button');
+          calBtn.type = 'button';
+          calBtn.className = s.calibrated ? 'btn-ghost btn-sm' : 'btn-gold btn-sm';
+          calBtn.textContent = s.calibrated ? 'Testar novamente' : `Calibrar (${hits}/${target})`;
+          calBtn.addEventListener('click', () => {
+            emitHost('viccs:voice:ui:practice', { active: true, targetSpeechId: s.speechId, targetSpellId: s.spellId || s.speechId });
+          });
+          actions.appendChild(calBtn);
+
+          if (hits > 0) {
+            const rstBtn = document.createElement('button');
+            rstBtn.type = 'button';
+            rstBtn.className = 'btn-ghost btn-sm';
+            rstBtn.textContent = 'Zerar';
+            rstBtn.addEventListener('click', () => {
+              emitHost('viccs:voice:ui:calibrateReset', { speechId: s.speechId });
+            });
+            actions.appendChild(rstBtn);
+          }
+        }
+        card.appendChild(actions);
       }
 
-      card.appendChild(phraseEl);
-      card.appendChild(statusEl);
       els.slotsGrid.appendChild(card);
-    }
-  }
-
-  function renderVerdict(isListening, calState, lastVerdict) {
-    if (!els.practiceVerdict) return;
-    if (isListening || calState === 'listening') {
-      els.practiceVerdict.textContent = 'Ouvindo…';
-      els.practiceVerdict.className = 'verdict verdict-listening';
-    } else if (calState === 'recognized' || (lastVerdict && lastVerdict.recognized === true)) {
-      els.practiceVerdict.textContent = 'Reconhecido';
-      els.practiceVerdict.className = 'verdict verdict-ok';
-    } else if (calState === 'not_heard') {
-      els.practiceVerdict.textContent = 'Não foi ouvido';
-      els.practiceVerdict.className = 'verdict verdict-no';
-    } else if (calState === 'error') {
-      els.practiceVerdict.textContent = 'Erro na leitura';
-      els.practiceVerdict.className = 'verdict verdict-no';
-    } else if (lastVerdict && lastVerdict.recognized === false) {
-      els.practiceVerdict.textContent = 'Não reconhecido';
-      els.practiceVerdict.className = 'verdict verdict-no';
-    } else {
-      els.practiceVerdict.textContent = '—';
-      els.practiceVerdict.className = 'verdict verdict-idle';
     }
   }
 
@@ -244,154 +429,159 @@
     if (!state || typeof state !== 'object') return;
     const isOpen = Boolean(state.open);
     els.overlay?.classList.toggle('hidden', !isOpen);
-
-    if (els.eyebrow) {
-      els.eyebrow.textContent = formatRuntimeEyebrow(state.runtimeVersion);
+    if (!isOpen) {
+      stopPttCapture();
+      resetMicMeter();
     }
+
+    if (els.eyebrow) els.eyebrow.textContent = formatRuntimeEyebrow(state.runtimeVersion);
 
     const isCast = state.mode === 'cast' && state.speechCastEnabled === true;
     els.modeBadge.textContent = isCast ? 'Conjuração Ativa' : 'Modo Treino';
     els.modeBadge.className = `badge ${isCast ? 'badge-cast' : 'badge-shadow'}`;
 
     const avail = state.speechAvailable === true;
-    const count = Number(state.supportedCount) || 0;
     els.speechDot.className = `dot ${avail ? 'dot-on' : 'dot-off'}`;
-    els.speechStatus.textContent = avail ? `Disponível (${count} encantamentos)` : 'Indisponível';
-    els.speechHint.textContent = avail
-      ? 'Modelo local carregado no seu computador.'
-      : (state.unavailableReason || 'Reconhecimento local indisponível neste ambiente.');
+    els.speechStatus.textContent = avail ? `Pronto (${state.supportedCount || 0})` : 'Repouso';
 
-    const keyLabel = String(state.mic?.pttKey || 'v').toUpperCase();
-    els.pttPill.textContent = `Tecla (${keyLabel}): ${state.pttHeld ? 'Segurada' : 'Solta'}`;
+    if (els.micFallbackBanner) {
+      if (state.mic?.deviceFallback === true) {
+        const msg = (typeof state.mic.deviceFallbackMessage === 'string' && state.mic.deviceFallbackMessage.trim())
+          ? state.mic.deviceFallbackMessage.trim()
+          : `Microfone salvo não encontrado; usando "${state.mic.deviceLabel || state.mic.device || 'Padrão do sistema'}".`;
+        els.micFallbackBanner.textContent = msg;
+        els.micFallbackBanner.classList.remove('hidden');
+      } else {
+        els.micFallbackBanner.textContent = '';
+        els.micFallbackBanner.classList.add('hidden');
+      }
+    }
+
+    if (els.pttConflictBanner) {
+      if (state.mic?.pttError) {
+        els.pttConflictBanner.textContent = String(state.mic.pttError);
+        els.pttConflictBanner.classList.remove('hidden');
+      } else {
+        els.pttConflictBanner.textContent = '';
+        els.pttConflictBanner.classList.add('hidden');
+      }
+    }
+
+    const pttLabel = state.mic?.pttLabel || formatPttLabel(state.mic?.pttKey);
+    lastPttLabel = pttLabel;
+    if (els.pttKeycap) els.pttKeycap.textContent = pttLabel;
+
+    els.pttPill.textContent = state.pttHeld ? `${pttLabel} segurado` : `${pttLabel} solto`;
     els.pttPill.className = `gate-pill ${state.pttHeld ? 'is-on' : ''}`;
-
-    els.wandPill.textContent = `Varinha: ${state.wandEquipped ? 'Sacada' : 'Guardada'}`;
+    els.wandPill.textContent = state.wandEquipped ? 'Varinha sacada' : 'Varinha guardada';
     els.wandPill.className = `gate-pill ${state.wandEquipped ? 'is-on' : ''}`;
-
-    const activeIds = Array.isArray(state.activeListenIds) ? state.activeListenIds : [];
-    els.listenPill.textContent = state.isListening
-      ? `Escuta: ${activeIds.length} encantamento(s)`
-      : 'Escuta: Repouso';
+    els.listenPill.textContent = state.isListening ? 'Escuta ativa' : 'Escuta: Off';
     els.listenPill.className = `gate-pill ${state.isListening ? 'is-listening' : ''}`;
 
-    practiceActive = Boolean(state.practiceActive || state.calibration?.attemptActive);
-    if (practiceActive) {
-      els.gateHint.textContent = 'Ouvindo… fale o encantamento para teste binário (não conjura).';
-    } else if (state.isListening) {
-      els.gateHint.textContent = `Ouvindo: ${activeIds.join(', ')}`;
-    } else {
-      els.gateHint.textContent = `Escuta só liga quando a tecla (${keyLabel}) está segurada e a varinha está sacada.`;
+    if (!capturingPtt && els.gateHint) {
+      els.gateHint.textContent = state.practiceActive
+        ? 'Calibração ativa: fale o encantamento (nunca conjura).'
+        : `Segure ${pttLabel} com a varinha sacada para conjurar.`;
+    }
+
+    const rawSlots = Array.isArray(state.slots) ? state.slots.slice(0, 4) : [];
+    const supportedSlots = rawSlots.filter((s) => s && s.spellId && s.speechId && s.learned !== false);
+    const calibratedCount = supportedSlots.filter((s) => s.calibrated).length;
+    if (els.stepMic) {
+      els.stepMic.className = `step-item${avail ? ' is-done' : ''}`;
+      els.stepMicSub.textContent = avail ? (state.mic?.deviceFallback ? 'Alternativo' : 'Pronto') : 'Repouso';
+    }
+    if (els.stepPtt) {
+      els.stepPtt.className = `step-item${state.pttHeld ? ' is-active' : ' is-done'}`;
+      els.stepPttSub.textContent = `Tecla: ${pttLabel}`;
+    }
+    if (els.stepSpells) {
+      const allCal = supportedSlots.length > 0 && calibratedCount === supportedSlots.length;
+      els.stepSpells.className = `step-item${allCal ? ' is-done' : (state.practiceActive ? ' is-active' : '')}`;
+      els.stepSpellsSub.textContent = supportedSlots.length ? `${calibratedCount}/${supportedSlots.length} calibrados` : 'Sem feitiços';
     }
 
     syncMicOptions(state.mic);
-    const modeLabel = formatTransmitMode(state.mic?.transmitMode);
-    els.micMode.textContent = `${modeLabel} · ${state.mic?.talking ? 'captando' : 'em silêncio'}`;
-
-    const activeDeviceLabel = String(state.mic?.deviceLabel || state.mic?.device || 'Padrão do sistema');
+    els.micMode.textContent = `${formatTransmitMode(state.mic?.transmitMode)} · ${state.mic?.talking ? 'captando' : 'em silêncio'}`;
     if (els.micActiveLabel) {
-      els.micActiveLabel.textContent = `Em uso: ${activeDeviceLabel}`;
+      els.micActiveLabel.textContent = `Em uso: ${state.mic?.deviceLabel || state.mic?.device || 'Padrão do sistema'}`;
     }
-
-    if (els.micFallbackBanner) {
-      const hasFallback = state.mic?.deviceFallback === true;
-      els.micFallbackBanner.classList.toggle('hidden', !hasFallback);
-      els.micFallbackBanner.textContent = hasFallback
-        ? String(state.mic?.deviceFallbackMessage || DEFAULT_FALLBACK_MSG)
-        : '';
-    }
-
-    if (!isOpen) {
+    if (!isOpen || state.mic?.talking !== true) {
       resetMicMeter();
-      micTestActive = false;
     } else {
       const pct = computeMicPercent(state.mic);
       els.levelBar.style.width = `${pct}%`;
       els.levelText.textContent = `Nível: ${pct}%`;
       if (els.levelTrack) els.levelTrack.setAttribute('aria-valuenow', String(pct));
-      micTestActive = Boolean(state.mic?.testActive);
     }
-
     if (els.micNote) {
       els.micNote.textContent = state.mic?.lastError
         ? `Erro: ${state.mic.lastError}`
         : (state.mic?.levelNote || DEFAULT_MIC_NOTE);
     }
 
+    micTestActive = Boolean(state.mic?.testActive);
     if (els.micTestBtn) {
       els.micTestBtn.textContent = micTestActive ? 'Parar teste' : 'Testar nível';
       els.micTestBtn.classList.toggle('is-active', micTestActive);
     }
 
     els.slotSourceBadge.textContent = `origem: ${formatSlotSource(state.slotSource)}`;
-    const activeTarget = practiceActive
-      ? (state.calibration?.activeTarget || state.practiceTargetSpeechId || null)
-      : null;
+    practiceActive = Boolean(state.practiceActive || state.calibration?.attemptActive || state.calibration?.state === 'listening');
+    const activeTarget = practiceActive ? (state.calibration?.activeTarget || state.practiceTargetSpeechId || null) : null;
     renderSlots(state.slots, activeTarget);
-    syncPracticeOptions(state.supportedIncantations);
 
     const heard = state.lastHeard;
     if (heard && heard.id) {
-      els.heardValue.textContent = heard.spellId && heard.spellId !== heard.id
-        ? `${heard.id} → ${heard.spellId}`
-        : heard.id;
-      const flags = [
-        heard.practice ? 'calibração' : (heard.cast ? 'conjurado' : 'apenas registro'),
-      ];
-      if (heard.fizzled) {
-        flags.push('falha arcana · reembolso');
-      } else if (heard.reason) {
-        flags.push(heard.reason);
-      } else {
-        flags.push(heard.accepted === false ? 'recusado' : 'ok');
-      }
+      els.heardValue.textContent = heard.spellId && heard.spellId !== heard.id ? `${heard.id} → ${heard.spellId}` : heard.id;
+      const flags = [heard.practice ? 'calibração' : (heard.cast ? 'conjurado' : 'apenas registro')];
+      if (heard.fizzled) flags.push('falha arcana · reembolso');
+      else if (heard.reason) flags.push(heard.reason);
+      else flags.push(heard.accepted === false ? 'recusado' : 'ok');
       const manaVal = Number(heard.manaDebited ?? heard.debitedMana);
-      if (Number.isFinite(manaVal) && manaVal > 0) {
-        flags.push(`mana: -${Math.round(manaVal)}`);
-      }
+      if (Number.isFinite(manaVal) && manaVal > 0) flags.push(`mana: -${Math.round(manaVal)}`);
       const refundVal = typeof heard.refund === 'number'
         ? heard.refund
         : (heard.refund && typeof heard.refund === 'object' ? Number(heard.refund.refunded) : NaN);
-      if (Number.isFinite(refundVal) && refundVal > 0) {
-        flags.push(`reembolso: +${Math.round(refundVal)} mana`);
-      } else if (heard.refund === true && !heard.fizzled) {
-        flags.push('reembolso aplicado');
-      }
-      if (Number.isFinite(Number(heard.serverProcessedMs))) {
-        flags.push(`proc.: ${Math.round(Number(heard.serverProcessedMs))} ms`);
-      }
+      if (Number.isFinite(refundVal) && refundVal > 0) flags.push(`reembolso: +${Math.round(refundVal)} mana`);
+      if (Number.isFinite(Number(heard.serverProcessedMs))) flags.push(`proc.: ${Math.round(Number(heard.serverProcessedMs))} ms`);
       els.heardMeta.textContent = flags.filter(Boolean).join(' · ');
-      els.clientLatency.textContent = Number.isFinite(Number(heard.clientLatencyMs))
-        ? `${Math.round(Number(heard.clientLatencyMs))} ms`
-        : '— ms';
-      els.serverLatency.textContent = Number.isFinite(Number(heard.serverRttMs))
-        ? `${Math.round(Number(heard.serverRttMs))} ms`
-        : '— ms';
+      els.clientLatency.textContent = Number.isFinite(Number(heard.clientLatencyMs)) ? `${Math.round(Number(heard.clientLatencyMs))} ms` : '— ms';
+      els.serverLatency.textContent = Number.isFinite(Number(heard.serverRttMs)) ? `${Math.round(Number(heard.serverRttMs))} ms` : '— ms';
     } else {
       els.heardValue.textContent = 'Aguardando voz...';
-      els.heardMeta.textContent = 'Reconhecimento local por correspondência fixa: não grava áudio nem envia sua voz para fora.';
+      els.heardMeta.textContent = 'Clique em Calibrar em um feitiço equipado e fale 3 vezes. Calibrar nunca conjura nem gasta mana.';
       els.clientLatency.textContent = '— ms';
       els.serverLatency.textContent = '— ms';
     }
 
-    const credit = Number(state.pendingRefundCredit) || 0;
-    els.creditBalance.textContent = `${credit} mana`;
+    els.creditBalance.textContent = `${Number(state.pendingRefundCredit) || 0} mana`;
 
-    els.practiceBtn.textContent = practiceActive ? 'Cancelar' : 'Iniciar tentativa';
-    els.practiceBtn.classList.toggle('is-active', practiceActive);
-    if (els.practiceMissBtn) {
-      els.practiceMissBtn.classList.toggle('hidden', !practiceActive);
+    const calState = String(state.calibration?.state || '');
+    const lastVerdict = state.calibration?.lastVerdict || null;
+    if (practiceActive) {
+      els.practiceVerdict.textContent = 'Ouvindo…';
+      els.practiceVerdict.className = 'verdict verdict-listening';
+    } else if (calState === 'not_heard') {
+      els.practiceVerdict.textContent = 'Não foi ouvido';
+      els.practiceVerdict.className = 'verdict verdict-no';
+    } else if (calState === 'error') {
+      els.practiceVerdict.textContent = 'Erro na leitura';
+      els.practiceVerdict.className = 'verdict verdict-no';
+    } else if (lastVerdict) {
+      els.practiceVerdict.textContent = lastVerdict.recognized ? 'Reconhecido' : 'Não reconhecido';
+      els.practiceVerdict.className = `verdict ${lastVerdict.recognized ? 'verdict-ok' : 'verdict-no'}`;
+    } else {
+      els.practiceVerdict.textContent = 'Pronto';
+      els.practiceVerdict.className = 'verdict verdict-idle';
     }
-
-    renderVerdict(practiceActive, state.calibration?.state || null, state.calibration?.lastVerdict || null);
   }
 
-  function closePanel() {
+  els.closeBtn?.addEventListener('click', () => {
+    stopPttCapture();
     resetMicMeter();
-    micTestActive = false;
     emitHost('viccs:voice:ui:close');
-  }
-
-  els.closeBtn?.addEventListener('click', closePanel);
+  });
   els.refreshBtn?.addEventListener('click', () => emitHost('viccs:voice:ui:refresh'));
   els.micSelect?.addEventListener('change', () => {
     emitHost('viccs:voice:ui:setDevice', { device: els.micSelect.value || '' });
@@ -399,30 +589,17 @@
   els.micTestBtn?.addEventListener('click', () => {
     emitHost('viccs:voice:ui:micTest', { active: !micTestActive });
   });
-  els.practiceBtn?.addEventListener('click', () => {
-    const next = !practiceActive;
-    emitHost('viccs:voice:ui:practice', {
-      active: next,
-      targetSpeechId: els.practiceSelect?.value || null,
-    });
-  });
-  els.practiceMissBtn?.addEventListener('click', () => {
-    emitHost('viccs:voice:ui:practice', {
-      active: false,
-      miss: true,
-      targetSpeechId: els.practiceSelect?.value || null,
-    });
-  });
+  els.pttChangeBtn?.addEventListener('click', () => startPttCapture());
   els.practiceResetBtn?.addEventListener('click', () => {
-    emitHost('viccs:voice:ui:calibrateReset', {
-      speechId: els.practiceSelect?.value || null,
-    });
+    emitHost('viccs:voice:ui:calibrateReset', {});
   });
 
   document.addEventListener('keydown', (e) => {
+    if (capturingPtt) return;
     if (e.key === 'Escape' || e.key === 'F8') {
       e.preventDefault();
-      closePanel();
+      resetMicMeter();
+      emitHost('viccs:voice:ui:close');
     }
   });
 

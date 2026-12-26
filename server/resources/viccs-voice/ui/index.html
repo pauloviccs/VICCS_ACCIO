@@ -17,71 +17,89 @@
         </div>
         <div class="header-actions">
           <span id="modeBadge" class="badge badge-shadow">Modo Treino</span>
-          <button id="refreshBtn" class="btn-ghost" type="button" title="Atualizar espaços e leituras">Atualizar</button>
+          <button id="refreshBtn" class="btn-ghost" type="button" title="Atualizar feitiços e microfone">Atualizar</button>
           <button id="closeBtn" class="btn-ghost" type="button" aria-label="Fechar painel">Fechar (Esc / F8)</button>
         </div>
       </header>
 
       <div class="rune-rule" aria-hidden="true"></div>
 
-      <div class="status-grid">
-        <article class="status-card">
-          <span class="card-label">Sintonia Local</span>
-          <div class="card-value-row">
-            <span id="speechDot" class="dot dot-off"></span>
-            <strong id="speechStatus">Indisponível</strong>
-          </div>
-          <p id="speechHint" class="card-hint">Aguardando a conexão com o jogo.</p>
-        </article>
+      <div id="micFallbackBanner" class="banner-warn hidden" role="alert"></div>
+      <div id="pttConflictBanner" class="banner-err hidden" role="alert"></div>
 
-        <article class="status-card">
-          <span class="card-label">Escuta Ativa (Tecla + Varinha)</span>
-          <div class="gate-row">
-            <span id="pttPill" class="gate-pill">Tecla (V): Solta</span>
-            <span id="wandPill" class="gate-pill">Varinha: Guardada</span>
-            <span id="listenPill" class="gate-pill">Escuta: Repouso</span>
-          </div>
-          <p id="gateHint" class="card-hint">Segure a tecla de voz (V) com a varinha sacada.</p>
-        </article>
+      <nav class="steps-bar" aria-label="Passos da sintonia vocal">
+        <div id="stepMic" class="step-item">
+          <span class="step-num">1</span>
+          <div class="step-meta"><strong>Microfone</strong><span id="stepMicSub">—</span></div>
+        </div>
+        <div id="stepPtt" class="step-item">
+          <span class="step-num">2</span>
+          <div class="step-meta"><strong>Tecla de Fala</strong><span id="stepPttSub">Tecla: V</span></div>
+        </div>
+        <div id="stepSpells" class="step-item">
+          <span class="step-num">3</span>
+          <div class="step-meta"><strong>Calibrar Feitiços</strong><span id="stepSpellsSub">—</span></div>
+        </div>
+      </nav>
 
-        <article class="status-card status-card-wide">
+      <div class="controls-grid">
+        <article class="status-card">
           <div class="mic-head">
             <span class="card-label">Microfone e Nível ao Vivo</span>
             <span id="micMode" class="mono-meta">—</span>
           </div>
-          <div id="micFallbackBanner" class="mic-fallback-banner hidden" role="alert"></div>
           <div class="mic-controls-row">
             <select id="micSelect" class="practice-select mic-select" aria-label="Selecionar dispositivo de microfone">
               <option value="">Padrão do sistema</option>
             </select>
             <button id="micTestBtn" class="btn-ghost" type="button">Testar nível</button>
           </div>
-          <div class="mic-active-row">
-            <span id="micActiveLabel" class="mono-meta mic-active-label">Em uso: Padrão do sistema</span>
-          </div>
           <div class="level-track" role="progressbar" aria-label="Nível do microfone" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
             <div id="levelBar" class="level-fill" style="width: 0%;"></div>
           </div>
           <div class="mic-foot">
             <span id="levelText" class="mono-meta">Nível: 0%</span>
-            <span id="micNote" class="card-hint">O nível sobe apenas enquanto o microfone estiver captando sua voz.</span>
+            <span id="micActiveLabel" class="card-hint">Em uso: Padrão do sistema</span>
+          </div>
+          <span id="micNote" class="card-hint">Em silêncio — o nível aparece enquanto o microfone transmite.</span>
+        </article>
+
+        <article class="status-card">
+          <div class="mic-head">
+            <span class="card-label">Tecla de Fala (PTT)</span>
+            <span id="speechDotWrap" class="status-inline"><span id="speechDot" class="dot dot-off"></span><span id="speechStatus" class="mono-meta">Repouso</span></span>
+          </div>
+          <div class="ptt-row">
+            <kbd id="pttKeycap" class="ptt-keycap">V</kbd>
+            <button id="pttChangeBtn" class="btn-gold" type="button">Alterar</button>
+          </div>
+          <p id="gateHint" class="card-hint">Segure V com a varinha sacada para conjurar.</p>
+          <div class="gate-row">
+            <span id="pttPill" class="gate-pill">Solto</span>
+            <span id="wandPill" class="gate-pill">Varinha guardada</span>
+            <span id="listenPill" class="gate-pill">Escuta: Off</span>
           </div>
         </article>
       </div>
 
       <section class="slots-block">
         <div class="block-head">
-          <h2>4 Espaços Ouvidos e Calibração (1–4)</h2>
-          <span id="slotSourceBadge" class="mono-meta">origem: —</span>
+          <h2>Seus Feitiços Vocais (1–4)</h2>
+          <div class="head-right">
+            <span id="slotSourceBadge" class="mono-meta">origem: —</span>
+            <button id="practiceResetBtn" class="btn-ghost btn-sm" type="button">Zerar calibrações</button>
+          </div>
         </div>
         <div id="slotsGrid" class="slots-grid"></div>
       </section>
 
       <section class="heard-block">
         <div class="heard-left">
-          <span class="card-label">Último Encantamento Ouvido</span>
-          <div id="heardValue" class="heard-value">Aguardando voz...</div>
-          <p id="heardMeta" class="card-hint">Reconhecimento local por correspondência fixa: não grava áudio nem envia sua voz para fora.</p>
+          <div class="heard-title-row">
+            <span id="practiceVerdict" class="verdict verdict-idle">Pronto</span>
+            <strong id="heardValue" class="heard-value">Aguardando voz...</strong>
+          </div>
+          <p id="heardMeta" class="card-hint">Clique em Calibrar em um feitiço equipado e fale 3 vezes. Calibrar nunca conjura nem gasta mana.</p>
         </div>
         <div class="heard-metrics">
           <div class="metric-box">
@@ -99,27 +117,8 @@
         </div>
       </section>
 
-      <section class="practice-block">
-        <div class="practice-info">
-          <h2>Calibração por Verificação (3 tentativas)</h2>
-          <p class="card-hint">
-            Fale o encantamento 3 vezes para testar se o reconhecedor fixo do cliente ouviu a palavra.
-            Resultado estritamente binário (Reconhecido / Não reconhecido) — não treina nem adapta o modelo.
-          </p>
-        </div>
-        <div class="practice-controls">
-          <select id="practiceSelect" class="practice-select" aria-label="Selecionar encantamento para calibrar">
-            <option value="">Qualquer encantamento suportado</option>
-          </select>
-          <button id="practiceBtn" class="btn-gold" type="button">Iniciar tentativa</button>
-          <button id="practiceMissBtn" class="btn-ghost btn-miss hidden" type="button" aria-label="Registrar falha nesta tentativa de calibração" title="Encerrar esta tentativa marcando que o encantamento não foi reconhecido">Registrar falha</button>
-          <button id="practiceResetBtn" class="btn-ghost" type="button">Reiniciar</button>
-          <span id="practiceVerdict" class="verdict verdict-idle">—</span>
-        </div>
-      </section>
-
       <p class="privacy-note">
-        <strong>Privacidade:</strong> reconhecimento local no seu computador, nada é gravado. Quem está perto ouve sua voz pelo proximity.
+        Privacidade: reconhecimento local no seu computador, nada é gravado. Quem está perto ouve sua voz pelo proximity.
       </p>
     </section>
   </div>

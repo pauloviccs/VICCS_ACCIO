@@ -79,6 +79,7 @@ function loadBookWithVoiceTab() {
     };
 
     const windowListeners = new Map();
+    const docListeners = new Map();
     const sandbox = {
         console,
         setTimeout,
@@ -90,9 +91,22 @@ function loadBookWithVoiceTab() {
             querySelectorAll: () => [],
             createElement: (tag) => makeEl(tag),
             createElementNS: (_ns, tag) => makeEl(tag),
+            addEventListener: (ev, fn) => {
+                if (!docListeners.has(ev)) docListeners.set(ev, []);
+                docListeners.get(ev).push(fn);
+            },
+            removeEventListener: (ev, fn) => {
+                const list = docListeners.get(ev);
+                if (!list) return;
+                const idx = list.indexOf(fn);
+                if (idx >= 0) list.splice(idx, 1);
+            },
             activeElement: null,
         },
         callEvent: (ev, raw) => calledEvents.push({ ev, payload: JSON.parse(raw || '{}') }),
+    };
+    const fireDoc = (ev, payload) => {
+        for (const fn of (docListeners.get(ev) || [])) fn(payload);
     };
     sandbox.window = {
         ...sandbox,
@@ -112,7 +126,7 @@ function loadBookWithVoiceTab() {
         for (const fn of (windowListeners.get(ev) || [])) fn({ detail });
     };
 
-    return { sandbox, elements, bookLayoutEl, calledEvents, emit };
+    return { sandbox, elements, bookLayoutEl, calledEvents, emit, fireDoc };
 }
 
 function loadVoiceOverlay() {
@@ -129,17 +143,23 @@ function loadVoiceOverlay() {
 
     const ids = [
         'voiceOverlay', 'voiceEyebrow', 'modeBadge', 'refreshBtn', 'closeBtn',
-        'speechDot', 'speechStatus', 'speechHint', 'pttPill', 'wandPill',
-        'listenPill', 'gateHint', 'micFallbackBanner', 'micSelect',
-        'micActiveLabel', 'micTestBtn', 'micMode', 'micNote', 'levelBar',
-        'levelText', 'slotSourceBadge', 'slotsGrid', 'heardValue', 'heardMeta',
-        'clientLatency', 'serverLatency', 'creditBalance', 'practiceSelect',
-        'practiceBtn', 'practiceMissBtn', 'practiceResetBtn', 'practiceVerdict',
+        'micFallbackBanner', 'pttConflictBanner',
+        'stepMic', 'stepMicSub', 'stepPtt', 'stepPttSub', 'stepSpells', 'stepSpellsSub',
+        'speechDot', 'speechStatus', 'pttKeycap', 'pttChangeBtn',
+        'pttPill', 'wandPill', 'listenPill', 'gateHint',
+        'micSelect', 'micActiveLabel', 'micTestBtn', 'micMode', 'micNote',
+        'levelBar', 'levelText', 'slotSourceBadge', 'slotsGrid',
+        'heardValue', 'heardMeta', 'clientLatency', 'serverLatency', 'creditBalance',
+        'practiceResetBtn', 'practiceVerdict',
     ];
     for (const id of ids) {
         const tag = id.endsWith('Select') ? 'select' : (id.endsWith('Btn') ? 'button' : 'div');
         elements.set(id, makeEl(tag, id));
     }
+
+    const fireDoc = (ev, payload) => {
+        for (const fn of (docListeners.get(ev) || [])) fn(payload);
+    };
 
     const sandbox = {
         console,
@@ -152,6 +172,12 @@ function loadVoiceOverlay() {
             addEventListener: (ev, fn) => {
                 if (!docListeners.has(ev)) docListeners.set(ev, []);
                 docListeners.get(ev).push(fn);
+            },
+            removeEventListener: (ev, fn) => {
+                const list = docListeners.get(ev);
+                if (!list) return;
+                const idx = list.indexOf(fn);
+                if (idx >= 0) list.splice(idx, 1);
             },
         },
         callEvent: (ev, raw) => calledEvents.push({ ev, payload: JSON.parse(raw || '{}') }),
@@ -174,7 +200,7 @@ function loadVoiceOverlay() {
 
     const allText = () => [...elements.values()].map(collectText).join(' ');
 
-    return { elements, levelTrackEl, calledEvents, emit, getOrCreate, allText };
+    return { elements, levelTrackEl, calledEvents, emit, fireDoc, getOrCreate, allText };
 }
 
 test('ambas UIs de Voz: zero emojis, zero backdrop-filter, zero mafiahub, zero versão hardcoded e bordô/ouro', () => {
@@ -199,26 +225,27 @@ test('ambas UIs de Voz: zero emojis, zero backdrop-filter, zero mafiahub, zero v
 
     assert.match(files.bookCss, /43,\s*8,\s*10|#2B080A/i, 'Identidade bordô presente em voice-tab.css');
     assert.match(files.bookCss, /#D89B35|#F5D276|216,\s*155,\s*53/i, 'Identidade ouro presente em voice-tab.css');
-    assert.match(files.bookCss, /@media\s*\(max-width:\s*680px\)/, 'Layout responsivo para tela estreita em voice-tab.css');
+    assert.match(files.bookCss, /@media\s*\(max-width:\s*760px\)/, 'Layout responsivo para tela estreita em voice-tab.css');
     assert.match(files.bookCss, /\.vt-privacy\s*\{[^}]*flex-shrink:\s*0/i, 'Privacidade não encolhe no Livro');
     assert.match(files.voiceCss, /\.privacy-note\s*\{[^}]*flex-shrink:\s*0/i, 'Privacidade não encolhe em /voice');
     assert.doesNotMatch(files.bookCss, /\.vt-privacy\s*\{[^}]*overflow:\s*hidden/i, 'Privacidade sem corte em voice-tab.css');
     assert.doesNotMatch(files.voiceCss, /\.privacy-note\s*\{[^}]*overflow:\s*hidden/i, 'Privacidade sem corte em /voice');
 
-    const jsWithoutDisclaimer = files.bookJs.replace(/não\s+treina\s+nem\s+adapta\s+o\s+modelo/gi, '');
-    assert.doesNotMatch(jsWithoutDisclaimer, /treina\s+o\s+modelo|adapta\s+o\s+modelo|aprende\s+sua\s+voz/i);
-    assert.match(files.bookJs, /não treina nem adapta o modelo/i);
+    assert.match(files.bookJs, /nada é gravado/i);
     assert.match(files.bookJs, /reconhecimento local/i);
     assert.match(files.bookJs, /proximity/i);
     assert.match(files.voiceHtml, /Privacidade:/i);
+    assert.match(files.voiceHtml, /nada é gravado/i);
     assert.match(files.voiceHtml, /proximity/i);
-    assert.match(files.voiceHtml, /id="practiceMissBtn"[^>]*>Registrar falha</);
+    assert.match(files.voiceHtml, /id="pttChangeBtn"[^>]*>Alterar</);
+    assert.match(files.voiceHtml, /id="pttConflictBanner"/);
+    assert.doesNotMatch(files.voiceHtml, /practiceSelect/i, 'Dropdown antigo substituído por cards interativos');
     assert.doesNotMatch(files.voiceHtml, /Não foi ouvido/i);
     assert.doesNotMatch(files.voiceHtml, /Speech\.isAvailable|cast:\s*false|pushToTalk|voiceActivity/i);
 });
 
 test('aba Voz no Livro: runtimeVersion dinâmico, fallback visível, nível 0% em silêncio e ao fechar, Ouvindo… distinto', () => {
-    const { elements, bookLayoutEl, calledEvents, emit } = loadBookWithVoiceTab();
+    const { elements, bookLayoutEl, calledEvents, emit, fireDoc } = loadBookWithVoiceTab();
 
     assert.ok(calledEvents.some((e) => e.ev === 'ready'));
 
@@ -306,6 +333,7 @@ test('aba Voz no Livro: runtimeVersion dinâmico, fallback visível, nível 0% e
     assert.match(txt1, /Modo Treino/);
     assert.match(txt1, /Apertar para falar/);
     assert.match(txt1, /Fora do repertório vocal atual/);
+    assert.match(txt1, /LU-mus/, 'Dica fonética PT-BR deve aparecer no card de Lumos');
     assert.match(txt1, /Microfone salvo indisponível\. Usando Headset Real\./);
     assert.match(txt1, /Em uso: Headset Real/);
     assert.match(txt1, /Nível: 0%/, 'Nível deve ser 0% quando talking=false mesmo com resíduo 0.08 e testActive=true');
@@ -402,6 +430,42 @@ test('aba Voz no Livro: runtimeVersion dinâmico, fallback visível, nível 0% e
     assert.match(txtCal, /Ativação por voz/);
     assert.equal(verdictBadge.textContent, 'Não reconhecido');
 
+    // Captura de PTT e banner de conflito na aba Voz do Livro
+    emit('viccs:ui:book:voice:state', {
+        runtimeVersion: '1.20.4',
+        mode: 'cast',
+        speechCastEnabled: true,
+        speechAvailable: true,
+        supportedCount: 21,
+        mic: {
+            device: 'Headset Real',
+            deviceLabel: 'Headset Real',
+            devices: ['Headset Real'],
+            transmitMode: 'pushToTalk',
+            talking: false,
+            level: 0,
+            pttKey: 'v',
+            pttLabel: 'V',
+            pttError: 'F8 já está em uso pelo painel de voz.',
+            canSelectDevice: true,
+        },
+        slots: [{ slotIndex: 0, spellId: 'Lumos', name: 'Lumos', learned: true, speechId: 'Lumos', calibrationHits: 3, calibrationLabel: 'Calibrado', calibrated: true }],
+        calibration: { target: 3, state: 'idle', bySpeechId: {} },
+    });
+    const conflictBanner = findAll(view, (n) => String(n.className).includes('vt-conflict-banner'))[0];
+    assert.ok(conflictBanner && !conflictBanner.classList.contains('hidden'), 'Banner de conflito visível na aba Voz do Livro');
+    const alterBtn = findAll(view, (n) => n.tagName === 'BUTTON' && n.textContent === 'Alterar')[0];
+    assert.ok(alterBtn, 'Botão Alterar PTT deve existir na aba Voz do Livro');
+    alterBtn.dispatch('click');
+    assert.ok(calledEvents.some((e) => e.ev === 'voice:ptt:capturing' && e.payload.active === true));
+    fireDoc('keydown', { key: 'Escape', code: 'Escape', preventDefault() {}, stopPropagation() {} });
+    assert.equal(alterBtn.textContent, 'Alterar');
+    assert.ok(calledEvents.some((e) => e.ev === 'voice:ptt:capturing' && e.payload.active === false));
+    assert.equal(calledEvents.filter((e) => e.ev === 'voice:ptt:set').length, 0);
+    alterBtn.dispatch('click');
+    fireDoc('mousedown', { button: 4, target: null, preventDefault() {}, stopPropagation() {} });
+    assert.ok(calledEvents.some((e) => e.ev === 'voice:ptt:set' && e.payload.pttKey === 'mouse5'));
+
     // Fechar o Livro zera medidor imediatamente para 0% e notifica encerramento
     elements.get('btn-book-close').dispatch('click');
     assert.equal(levelFill.style.width, '0%', 'Ao fechar o Livro, barra deve zerar imediatamente');
@@ -413,8 +477,8 @@ test('aba Voz no Livro: runtimeVersion dinâmico, fallback visível, nível 0% e
     assert.ok(calledEvents.some((e) => e.ev === 'close'));
 });
 
-test('painel /voice: runtimeVersion, fallback, nível 0% ao fechar, Ouvindo…, latências e reembolso', () => {
-    const { elements, levelTrackEl, calledEvents, emit, allText } = loadVoiceOverlay();
+test('painel /voice: runtimeVersion, fallback, nível 0% ao fechar, Ouvindo…, latências, reembolso e captura de PTT', () => {
+    const { elements, levelTrackEl, calledEvents, emit, fireDoc, allText } = loadVoiceOverlay();
     assert.ok(calledEvents.some((e) => e.ev === 'viccs:voice:ui:ready'));
 
     emit('viccs:voice:ui:state', {
@@ -440,7 +504,9 @@ test('painel /voice: runtimeVersion, fallback, nível 0% ao fechar, Ouvindo…, 
             transmitMode: 'pushToTalk',
             talking: false,
             level: 0.08,
-            pttKey: 'v',
+            pttKey: 'mouse5',
+            pttLabel: 'Mouse 5',
+            pttError: 'F5 já está em uso para sacar a varinha.',
             testActive: true,
             canSelectDevice: true,
         },
@@ -466,13 +532,19 @@ test('painel /voice: runtimeVersion, fallback, nível 0% ao fechar, Ouvindo…, 
     assert.equal(elements.get('voiceEyebrow').textContent, 'Sintonia Vocal Local · ArcaneMP 1.20.4');
     assert.equal(elements.get('modeBadge').textContent, 'Modo Treino');
     assert.equal(elements.get('micFallbackBanner').classList.contains('hidden'), false, 'Fallback textual seguro deve aparecer mesmo sem mensagem customizada');
+    assert.equal(elements.get('pttConflictBanner').classList.contains('hidden'), false, 'Banner de conflito de PTT deve aparecer');
+    assert.equal(elements.get('pttKeycap').textContent, 'Mouse 5', 'Keycap deve refletir PTT salvo');
+    assert.equal(elements.get('pttPill').textContent, 'Mouse 5 segurado');
+    assert.equal(elements.get('stepPttSub').textContent, 'Tecla: Mouse 5');
     assert.match(elements.get('micActiveLabel').textContent, /Headset Ativo/);
     assert.equal(elements.get('levelBar').style.width, '0%');
     assert.equal(levelTrackEl.getAttribute('aria-valuenow'), '0');
     assert.equal(elements.get('levelText').textContent, 'Nível: 0%');
     assert.equal(elements.get('practiceVerdict').textContent, 'Ouvindo…');
     assert.match(elements.get('practiceVerdict').className, /verdict-listening/);
-    assert.equal(elements.get('practiceMissBtn').classList.contains('hidden'), false, 'Botão Registrar falha visível durante espera');
+    const cardButtons = findAll(elements.get('slotsGrid'), (n) => n.tagName === 'BUTTON');
+    assert.ok(cardButtons.some((b) => b.textContent === 'Registrar falha'), 'Botão Registrar falha visível no card em calibração');
+    assert.match(collectText(elements.get('slotsGrid')), /LU-mus/, 'Dica fonética PT-BR no card /voice');
     assert.doesNotMatch(allText(), /Não foi ouvido/i);
     assert.doesNotMatch(allText(), /1\.19\.3|1\.20\.0/);
     assert.doesNotMatch(allText(), /Speech\.isAvailable|cast:\s*false|pushToTalk|voiceActivity/);
@@ -482,6 +554,18 @@ test('painel /voice: runtimeVersion, fallback, nível 0% ao fechar, Ouvindo…, 
     assert.match(elements.get('heardMeta').textContent, /mana: -10/);
     assert.match(elements.get('heardMeta').textContent, /reembolso: \+10 mana/);
     assert.match(elements.get('heardMeta').textContent, /proc\.: 9 ms/);
+
+    // Modo captura de PTT: clicar Alterar -> Esc cancela sem salvar -> Alterar -> mouse5 envia setPttKey
+    elements.get('pttChangeBtn').dispatch('click');
+    assert.equal(elements.get('pttChangeBtn').textContent, 'Cancelar');
+    assert.ok(calledEvents.some((e) => e.ev === 'viccs:voice:ui:clearPttError'));
+    fireDoc('keydown', { key: 'Escape', code: 'Escape', preventDefault() {}, stopPropagation() {} });
+    assert.equal(elements.get('pttChangeBtn').textContent, 'Alterar');
+    assert.equal(calledEvents.filter((e) => e.ev === 'viccs:voice:ui:setPttKey').length, 0, 'Esc deve cancelar captura sem aplicar');
+
+    elements.get('pttChangeBtn').dispatch('click');
+    fireDoc('mousedown', { button: 4, target: null, preventDefault() {}, stopPropagation() {} });
+    assert.ok(calledEvents.some((e) => e.ev === 'viccs:voice:ui:setPttKey' && e.payload.pttKey === 'mouse5'));
 
     // Falando agora: mostra nível real
     emit('viccs:voice:ui:state', {

@@ -1,12 +1,9 @@
 (function (root) {
     'use strict';
 
-    const DEFAULT_FALLBACK_MSG = 'O microfone salvo não está disponível no momento. Usando o dispositivo substituto automaticamente.';
-    const DEFAULT_MIC_NOTE = 'Em silêncio — o nível sobe apenas enquanto o microfone estiver captando sua voz.';
-
     const DEFAULT_STATE = Object.freeze({
         connected: false,
-        runtimeVersion: null,
+        runtimeVersion: '',
         mode: 'shadow',
         speechCastEnabled: false,
         cast: false,
@@ -20,7 +17,7 @@
         practiceTargetSpeechId: null,
         mic: {
             device: '',
-            savedDevice: '',
+            savedDevice: null,
             deviceLabel: 'Padrão do sistema',
             devices: [],
             deviceFallback: false,
@@ -29,23 +26,113 @@
             talking: false,
             level: 0,
             pttKey: 'v',
+            pttLabel: 'V',
+            pttError: null,
             testActive: false,
-            levelNote: DEFAULT_MIC_NOTE,
+            levelNote: 'Em silêncio — o nível aparece enquanto o microfone transmite.',
             lastError: null,
             canSelectDevice: false,
+            canChangePtt: true,
         },
         slots: [],
         calibration: {
             target: 3,
+            state: 'idle',
             bySpeechId: {},
             lastVerdict: null,
             activeTarget: null,
-            activeSpellId: null,
             attemptActive: false,
-            state: 'idle',
         },
-        privacy: 'Reconhecimento local no seu computador. Nada é gravado. Quem está perto ouve pelo proximity.',
+        privacy: 'Reconhecimento local no seu computador, nada é gravado. Quem está perto ouve sua voz pelo proximity.',
     });
+
+    const SPELL_ICON_BASE = 'fw://resources/viccs-ui/ui/assets/hl/spells';
+    const SPELL_ICON_FILE_MAP = Object.freeze({
+        arrestomomentum: 'arresto_momentum.png',
+        expectopatronum: 'expectopatronum.png',
+    });
+
+    const SPELL_PHONETIC_HINTS = Object.freeze({
+        accio: 'Á-cio',
+        arrestomomentum: 'a-RÊS-to mo-MEN-tum',
+        avadakedavra: 'a-VA-da que-DA-vra',
+        bombarda: 'bom-BAR-da',
+        confringo: 'con-FRIN-go',
+        crucio: 'CRÚ-cio',
+        depulso: 'de-PUL-so',
+        descendo: 'de-SEN-do',
+        diffindo: 'di-FIN-do',
+        disillusionment: 'de-si-lu-ZÃO',
+        expelliarmus: 'ex-pe-li-AR-mus',
+        expulso: 'ex-PUL-so',
+        flipendo: 'fli-PEN-do',
+        glacius: 'GLÁ-cius',
+        imperius: 'im-PÉ-rius',
+        incendio: 'in-SÊN-dio',
+        levioso: 'le-vi-Ó-so',
+        lumos: 'LU-mus',
+        petrificus: 'pe-TRI-fi-cus to-TA-lus',
+        protego: 'pro-TÊ-go',
+        reparo: 're-PA-ro',
+        revelio: 're-VÉ-lio',
+        wingardium: 'uin-GAR-dium le-vi-Ó-za',
+    });
+
+    function resolvePhoneticHint(slot) {
+        const key = String(slot?.spellId || slot?.speechId || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+        return SPELL_PHONETIC_HINTS[key] || '';
+    }
+
+    function resolveSpellIcon(slot) {
+        if (slot && typeof slot.iconUrl === 'string' && slot.iconUrl.trim()) return slot.iconUrl.trim();
+        const raw = String(slot?.spellId || slot?.speechId || '').trim().toLowerCase();
+        if (!raw) return '';
+        if (SPELL_ICON_FILE_MAP[raw]) return `${SPELL_ICON_BASE}/${SPELL_ICON_FILE_MAP[raw]}`;
+        const safe = raw.replace(/[^a-z0-9_]/g, '');
+        return safe ? `${SPELL_ICON_BASE}/${safe}.png` : '';
+    }
+
+    function formatPttLabel(raw) {
+        const k = String(raw || 'v').trim().toLowerCase();
+        if (k === 'mouse4') return 'Mouse 4';
+        if (k === 'mouse5') return 'Mouse 5';
+        if (k === 'mouse3') return 'Mouse 3';
+        if (k === 'capslock') return 'Caps Lock';
+        if (k === 'space') return 'Espaço';
+        return k.toUpperCase();
+    }
+
+    function keyFromKeyboardEvent(ev) {
+        if (!ev) return '';
+        const code = String(ev.code || '');
+        const key = String(ev.key || '').toLowerCase();
+        if (code.startsWith('Key') && code.length === 4) return code.slice(3).toLowerCase();
+        if (code.startsWith('Digit') && code.length === 6) return code.slice(5);
+        if (/^F([1-9]|1[0-2])$/.test(code)) return code.toLowerCase();
+        if (code === 'CapsLock') return 'capslock';
+        if (code === 'Space' || key === ' ') return 'space';
+        if (code === 'Tab') return 'tab';
+        if (code === 'Escape') return 'escape';
+        if (code === 'ShiftLeft') return 'lshift';
+        if (code === 'ShiftRight') return 'rshift';
+        if (code === 'ControlLeft') return 'lctrl';
+        if (code === 'ControlRight') return 'rctrl';
+        if (code === 'AltLeft') return 'lalt';
+        if (code === 'AltRight') return 'ralt';
+        if (/^[a-z0-9]$/.test(key)) return key;
+        if (/^f([1-9]|1[0-2])$/.test(key)) return key;
+        return '';
+    }
+
+    function keyFromMouseEvent(ev) {
+        if (!ev || typeof ev.button !== 'number') return '';
+        if (ev.button === 3) return 'mouse4';
+        if (ev.button === 4) return 'mouse5';
+        if (ev.button === 1) return 'mouse3';
+        if (ev.button === 0) return 'mouse1';
+        if (ev.button === 2) return 'mouse2';
+        return '';
+    }
 
     function createVoiceTab(deps = {}) {
         const container = deps.container || null;
@@ -56,6 +143,8 @@
         let domReady = false;
         let els = {};
         let lastDevicesKey = '';
+        let capturingPtt = false;
+        let cleanupCaptureListeners = null;
 
         function cloneDefaultState() {
             return {
@@ -73,17 +162,6 @@
             return node;
         }
 
-        function formatRuntimeLabel(runtimeVersion) {
-            const ver = typeof runtimeVersion === 'string' ? runtimeVersion.trim() : '';
-            return ver ? `Sintonia Vocal Local · ArcaneMP ${ver}` : 'Sintonia Vocal Local';
-        }
-
-        function formatTransmitMode(mode) {
-            if (mode === 'pushToTalk') return 'Apertar para falar';
-            if (mode === 'voiceActivity') return 'Ativação por voz';
-            return 'Modo indefinido';
-        }
-
         function computeMicPercent(mic) {
             if (!mic || mic.talking !== true) return 0;
             return Math.round(Math.max(0, Math.min(1, Number(mic.level) || 0)) * 100);
@@ -95,12 +173,26 @@
             if (els.levelText) els.levelText.textContent = 'Nível: 0%';
         }
 
+        function formatTransmitMode(mode) {
+            if (mode === 'pushToTalk') return 'Apertar para falar';
+            if (mode === 'voiceActivity') return 'Ativação por voz';
+            return 'Sintonia direta';
+        }
+
+        function formatFallbackMessage(mic) {
+            const custom = typeof mic?.deviceFallbackMessage === 'string' ? mic.deviceFallbackMessage.trim() : '';
+            if (custom) return custom;
+            const active = mic?.deviceLabel || mic?.device || 'Padrão do sistema';
+            return `Microfone salvo não encontrado; usando "${active}".`;
+        }
+
         function calibrationLabel(slot) {
             if (slot?.calibrationLabel) return String(slot.calibrationLabel);
-            const hits = Math.max(0, Math.min(3, Math.trunc(Number(slot?.calibrationHits) || 0)));
+            const target = Math.max(1, Number(slot?.calibrationTarget) || 3);
+            const hits = Math.max(0, Math.min(target, Math.trunc(Number(slot?.calibrationHits) || 0)));
             if (hits <= 0) return 'Não calibrado';
-            if (hits >= 3) return 'Calibrado';
-            return `${hits}/3`;
+            if (hits >= target) return 'Calibrado';
+            return `${hits}/${target}`;
         }
 
         function calibrationClass(label, calibrated) {
@@ -109,46 +201,123 @@
             return 'is-none';
         }
 
+        function stopPttCapture() {
+            const wasCapturing = capturingPtt;
+            capturingPtt = false;
+            if (typeof cleanupCaptureListeners === 'function') {
+                cleanupCaptureListeners();
+                cleanupCaptureListeners = null;
+            }
+            if (wasCapturing) send('voice:ptt:capturing', { active: false });
+            if (els.pttBtn) {
+                els.pttBtn.textContent = 'Alterar';
+                els.pttBtn.classList.remove('is-capturing');
+            }
+            if (els.pttHint) {
+                const pttLbl = state.mic?.pttLabel || formatPttLabel(state.mic?.pttKey);
+                els.pttHint.textContent = `Segure ${pttLbl} com a varinha sacada para conjurar.`;
+            }
+        }
+
+        function startPttCapture() {
+            if (capturingPtt) {
+                stopPttCapture();
+                return;
+            }
+            capturingPtt = true;
+            send('voice:ptt:clearError', {});
+            send('voice:ptt:capturing', { active: true });
+            if (els.pttBtn) {
+                els.pttBtn.textContent = 'Cancelar';
+                els.pttBtn.classList.add('is-capturing');
+            }
+            if (els.pttHint) {
+                els.pttHint.textContent = 'Pressione uma tecla ou botão lateral do mouse… (Esc cancela)';
+            }
+
+            if (typeof document === 'undefined' || !document.addEventListener) return;
+            const onKeyDown = (ev) => {
+                if (!capturingPtt) return;
+                ev.preventDefault?.();
+                ev.stopPropagation?.();
+                const captured = keyFromKeyboardEvent(ev);
+                if (captured === 'escape') {
+                    stopPttCapture();
+                    return;
+                }
+                if (captured) {
+                    stopPttCapture();
+                    send('voice:ptt:set', { pttKey: captured });
+                }
+            };
+            const onMouseDown = (ev) => {
+                if (!capturingPtt) return;
+                // Ignora clique no próprio botão Cancelar
+                if (ev.target === els.pttBtn) return;
+                ev.preventDefault?.();
+                ev.stopPropagation?.();
+                const captured = keyFromMouseEvent(ev);
+                if (captured) {
+                    stopPttCapture();
+                    send('voice:ptt:set', { pttKey: captured });
+                }
+            };
+            const onContextMenu = (ev) => {
+                if (!capturingPtt) return;
+                ev.preventDefault?.();
+                ev.stopPropagation?.();
+            };
+            document.addEventListener('keydown', onKeyDown, true);
+            document.addEventListener('mousedown', onMouseDown, true);
+            document.addEventListener('contextmenu', onContextMenu, true);
+            cleanupCaptureListeners = () => {
+                document.removeEventListener('keydown', onKeyDown, true);
+                document.removeEventListener('mousedown', onMouseDown, true);
+                document.removeEventListener('contextmenu', onContextMenu, true);
+            };
+        }
+
         function ensureDom() {
             if (!container || domReady) return;
             domReady = true;
 
-            const runtimeBar = el('div', 'vt-runtime-bar');
-            els.runtimeLabel = el('span', 'vt-runtime-pill', 'Sintonia Vocal Local');
-            runtimeBar.appendChild(els.runtimeLabel);
-
             const banner = el('div', 'vt-bridge-banner hidden', '');
             els.banner = banner;
 
-            // Diagnóstico
-            const diagGrid = el('div', 'vt-diag-grid');
-            const makeDiagCard = (labelText) => {
-                const card = el('article', 'vt-diag-card');
-                const lbl = el('span', 'vt-diag-label', labelText);
-                const valRow = el('div', 'vt-diag-value');
-                const dot = el('span', 'vt-dot vt-dot-off');
-                const val = el('span', '', '—');
-                valRow.append(dot, val);
-                const hint = el('p', 'vt-diag-hint', '');
-                card.append(lbl, valRow, hint);
-                diagGrid.appendChild(card);
-                return { dot, val, hint };
-            };
-            els.diagSpeech = makeDiagCard('Sintonia Local');
-            els.diagPtt = makeDiagCard('Tecla de Voz');
-            els.diagWand = makeDiagCard('Varinha');
-            els.diagMode = makeDiagCard('Modo de Conjuração');
+            const fallbackBanner = el('div', 'vt-fallback-banner hidden', '');
+            fallbackBanner.setAttribute('role', 'alert');
+            els.fallbackBanner = fallbackBanner;
 
-            // Microfone
+            const pttErrorBanner = el('div', 'vt-conflict-banner hidden', '');
+            pttErrorBanner.setAttribute('role', 'alert');
+            els.pttErrorBanner = pttErrorBanner;
+
+            // Fluxo guiado 1 -> 2 -> 3
+            const stepsBar = el('nav', 'vt-steps-bar');
+            stepsBar.setAttribute('aria-label', 'Passos da sintonia vocal');
+            const makeStep = (num, title) => {
+                const item = el('div', 'vt-step-item');
+                const badge = el('span', 'vt-step-num', String(num));
+                const meta = el('div', 'vt-step-meta');
+                const t = el('strong', 'vt-step-title', title);
+                const sub = el('span', 'vt-step-sub', '—');
+                meta.append(t, sub);
+                item.append(badge, meta);
+                stepsBar.appendChild(item);
+                return { item, sub };
+            };
+            els.stepMic = makeStep(1, 'Microfone');
+            els.stepPtt = makeStep(2, 'Tecla de Fala');
+            els.stepSpells = makeStep(3, 'Calibrar Feitiços');
+
+            // Faixa compacta: Microfone + Tecla PTT
+            const controlsRow = el('div', 'vt-controls-grid');
+
             const micPanel = el('section', 'vt-panel');
             const micHead = el('div', 'vt-panel-head');
-            micHead.appendChild(el('h3', 'vt-panel-title', 'Microfone e Teste de Nível'));
+            micHead.appendChild(el('h3', 'vt-panel-title', 'Microfone'));
             els.micMode = el('span', 'vt-mono', '—');
             micHead.appendChild(els.micMode);
-
-            const micFallbackBanner = el('div', 'vt-fallback-banner hidden', '');
-            micFallbackBanner.setAttribute('role', 'alert');
-            els.micFallbackBanner = micFallbackBanner;
 
             const micRow = el('div', 'vt-mic-row');
             const micSelect = el('select', 'vt-select');
@@ -164,13 +333,7 @@
                 send('voice:mic:test', { active: !Boolean(state.mic?.testActive) });
             });
             els.micTestBtn = micTestBtn;
-
-            const refreshBtn = el('button', 'btn-secondary vt-btn', 'Atualizar');
-            refreshBtn.type = 'button';
-            refreshBtn.addEventListener('click', () => send('voice:state:request', {}));
-            micRow.append(micSelect, micTestBtn, refreshBtn);
-
-            els.micActiveLabel = el('span', 'vt-mono vt-mic-active', 'Em uso: Padrão do sistema');
+            micRow.append(micSelect, micTestBtn);
 
             const levelTrack = el('div', 'vt-level-track');
             levelTrack.setAttribute('role', 'progressbar');
@@ -186,44 +349,68 @@
 
             const levelFoot = el('div', 'vt-level-foot');
             els.levelText = el('span', 'vt-mono', 'Nível: 0%');
-            els.levelNote = el('span', 'vt-diag-hint', DEFAULT_MIC_NOTE);
-            levelFoot.append(els.levelText, els.levelNote);
+            els.micActiveLabel = el('span', 'vt-diag-hint', 'Em uso: Padrão do sistema');
+            levelFoot.append(els.levelText, els.micActiveLabel);
+            els.levelNote = el('span', 'vt-diag-hint vt-level-note', 'Em silêncio — o nível aparece enquanto o microfone transmite.');
 
-            micPanel.append(micHead, micFallbackBanner, micRow, els.micActiveLabel, levelTrack, levelFoot);
+            micPanel.append(micHead, micRow, levelTrack, levelFoot, els.levelNote);
 
-            // 4 Slots e Calibração 3x binária
-            const slotsPanel = el('section', 'vt-panel');
+            // Card Tecla de Fala (PTT configurável)
+            const pttPanel = el('section', 'vt-panel vt-ptt-panel');
+            const pttHead = el('div', 'vt-panel-head');
+            pttHead.appendChild(el('h3', 'vt-panel-title', 'Tecla de Fala'));
+            els.runtimeLabel = el('span', 'vt-mono', 'Sintonia Local');
+            pttHead.appendChild(els.runtimeLabel);
+
+            const pttMain = el('div', 'vt-ptt-main');
+            els.pttKeycap = el('kbd', 'vt-ptt-keycap', 'V');
+            const pttBtn = el('button', 'btn-primary vt-btn', 'Alterar');
+            pttBtn.type = 'button';
+            pttBtn.addEventListener('click', () => startPttCapture());
+            els.pttBtn = pttBtn;
+            pttMain.append(els.pttKeycap, pttBtn);
+
+            els.pttHint = el('p', 'vt-diag-hint', 'Segure V com a varinha sacada para conjurar.');
+            const gatePills = el('div', 'vt-gate-pills');
+            els.pillPtt = el('span', 'vt-gate-pill', 'Solto');
+            els.pillWand = el('span', 'vt-gate-pill', 'Varinha guardada');
+            els.pillMode = el('span', 'vt-gate-pill', 'Modo Treino');
+            gatePills.append(els.pillPtt, els.pillWand, els.pillMode);
+            pttPanel.append(pttHead, pttMain, els.pttHint, gatePills);
+
+            controlsRow.append(micPanel, pttPanel);
+
+            // Studio de Feitiços (Chronix-inspired)
+            const slotsPanel = el('section', 'vt-panel vt-studio-panel');
             const slotsHead = el('div', 'vt-panel-head');
-            slotsHead.appendChild(el('h3', 'vt-panel-title', '4 Espaços Equipados e Calibração (3x Binária)'));
+            slotsHead.appendChild(el('h3', 'vt-panel-title', 'Seus Feitiços Vocais (1–4)'));
+            const headBtns = el('div', 'vt-head-actions');
+            const refreshBtn = el('button', 'btn-secondary vt-btn', 'Atualizar');
+            refreshBtn.type = 'button';
+            refreshBtn.addEventListener('click', () => send('voice:state:request', {}));
             const resetAllBtn = el('button', 'btn-secondary vt-btn', 'Zerar calibrações');
             resetAllBtn.type = 'button';
             resetAllBtn.addEventListener('click', () => send('voice:calibrate:reset', {}));
-            slotsHead.appendChild(resetAllBtn);
+            headBtns.append(refreshBtn, resetAllBtn);
+            slotsHead.appendChild(headBtns);
 
             const slotsGrid = el('div', 'vt-slots-grid');
             els.slotsGrid = slotsGrid;
 
             const verdictRow = el('div', 'vt-verdict-row');
-            els.verdictCopy = el(
-                'p',
-                'vt-verdict-copy',
-                'Fale cada encantamento 3 vezes para verificar se o reconhecedor fixo do cliente ouviu a palavra. Resultado estritamente binário (Reconhecido / Não reconhecido) — não treina nem adapta o modelo e nunca conjura de verdade.'
-            );
-            els.verdictBadge = el('span', 'vt-verdict-badge', 'Aguardando');
-            verdictRow.append(els.verdictCopy, els.verdictBadge);
+            els.verdictBadge = el('span', 'vt-verdict-badge', 'Pronto');
+            els.verdictCopy = el('p', 'vt-verdict-copy', 'Clique em Calibrar em um feitiço equipado e pronuncie o nome 3 vezes. Calibrar nunca conjura nem gasta mana.');
+            verdictRow.append(els.verdictBadge, els.verdictCopy);
 
             slotsPanel.append(slotsHead, slotsGrid, verdictRow);
 
             // Privacidade
             const privacy = el('p', 'vt-privacy');
             const privLead = el('strong', '', 'Privacidade: ');
-            privacy.append(
-                privLead,
-                'reconhecimento local no seu computador, nada gravado. Quem está perto ouve sua voz pelo proximity.'
-            );
+            privacy.append(privLead, 'reconhecimento local no seu computador, nada é gravado. Quem está perto ouve sua voz pelo proximity.');
             els.privacy = privacy;
 
-            container.replaceChildren(runtimeBar, banner, diagGrid, micPanel, slotsPanel, privacy);
+            container.replaceChildren(banner, fallbackBanner, pttErrorBanner, stepsBar, controlsRow, slotsPanel, privacy);
         }
 
         function syncMicSelect() {
@@ -257,64 +444,83 @@
         function renderSlots() {
             if (!els.slotsGrid) return;
             const rawSlots = Array.isArray(state.slots) ? state.slots.slice(0, 4) : [];
-            const isAttemptActive = Boolean(state.practiceActive || state.calibration?.attemptActive);
-            const activeTarget = isAttemptActive
-                ? (state.calibration?.activeTarget || state.practiceTargetSpeechId || null)
-                : null;
+            const activeTarget = state.calibration?.attemptActive ? state.calibration?.activeTarget : null;
             const cards = [];
 
             for (let i = 0; i < 4; i++) {
                 const slot = rawSlots[i] || { slotIndex: i, spellId: null };
                 const label = calibrationLabel(slot);
-                const hits = Math.max(0, Math.min(3, Math.trunc(Number(slot.calibrationHits) || 0)));
+                const target = Math.max(1, Number(slot.calibrationTarget) || 3);
+                const hits = Math.max(0, Math.min(target, Math.trunc(Number(slot.calibrationHits) || 0)));
                 const hasSpell = Boolean(slot.spellId);
                 const supported = hasSpell && Boolean(slot.speechId) && slot.learned !== false;
                 const isCalibratingThis = Boolean(activeTarget && slot.speechId && activeTarget === slot.speechId);
+                const iconUrl = resolveSpellIcon(slot);
 
                 const card = el(
                     'article',
-                    `vt-slot-card${supported ? ' is-supported' : ''}${slot.calibrated ? ' is-calibrated' : ''}${isCalibratingThis ? ' is-active is-listening' : ''}`
+                    `vt-slot-card${supported ? ' is-supported' : ''}${slot.calibrated ? ' is-calibrated' : ''}${isCalibratingThis ? ' is-active is-listening' : ''}${!hasSpell ? ' is-empty' : ''}`
                 );
 
+                // Medalhão com ícone oficial do jogo
+                const hero = el('div', 'vt-card-hero');
+                const ring = el('div', `vt-spell-ring${slot.calibrated ? ' is-done' : ''}${isCalibratingThis ? ' is-listening' : ''}`);
+                if (hasSpell && iconUrl) {
+                    const img = document.createElement('img');
+                    img.className = 'vt-spell-icon';
+                    img.src = iconUrl;
+                    img.alt = String(slot.name || slot.spellId);
+                    img.addEventListener?.('error', () => {
+                        img.classList.add('hidden');
+                        ring.textContent = String(slot.name || slot.spellId).slice(0, 1).toUpperCase();
+                    });
+                    ring.appendChild(img);
+                } else {
+                    ring.textContent = hasSpell ? String(slot.name || slot.spellId).slice(0, 1).toUpperCase() : String(i + 1);
+                }
+
+                const info = el('div', 'vt-card-info');
                 const top = el('div', 'vt-slot-top');
                 top.appendChild(el('span', 'vt-slot-idx', `Espaço ${i + 1}`));
                 if (supported) {
-                    const pillClass = isCalibratingThis ? 'is-listening' : calibrationClass(label, slot.calibrated);
-                    const pillText = isCalibratingThis ? 'Ouvindo…' : label;
-                    top.appendChild(el('span', `vt-cal-pill ${pillClass}`, pillText));
+                    const pillTxt = isCalibratingThis ? 'Ouvindo…' : label;
+                    const pillCls = isCalibratingThis ? 'is-listening' : calibrationClass(label, slot.calibrated);
+                    top.appendChild(el('span', `vt-cal-pill ${pillCls}`, pillTxt));
                 }
-                card.appendChild(top);
+                info.appendChild(top);
+                info.appendChild(el('div', 'vt-slot-name', hasSpell ? (slot.name || slot.spellId) : 'Vazio'));
 
-                card.appendChild(el('div', 'vt-slot-name', hasSpell ? (slot.name || slot.spellId) : 'Vazio'));
+                let phraseText = 'Equipe um feitiço no Grimório';
+                if (hasSpell && slot.learned === false) phraseText = 'Ainda não aprendido';
+                else if (supported) {
+                    const hint = resolvePhoneticHint(slot);
+                    if (hint) {
+                        phraseText = `Pronúncia: ${hint}`;
+                    } else {
+                        const phrases = Array.isArray(slot.spokenPhrases) && slot.spokenPhrases.length
+                            ? slot.spokenPhrases.map((p) => `"${p}"`).join(' / ')
+                            : `"${slot.speechId}"`;
+                        phraseText = `Diga: ${phrases}`;
+                    }
+                } else if (hasSpell) phraseText = 'Fora do repertório vocal atual';
+                info.appendChild(el('div', `vt-slot-phrase${supported && resolvePhoneticHint(slot) ? ' is-phonetic' : ''}`, phraseText));
 
-                let phraseText = 'Sem feitiço equipado';
-                if (hasSpell && slot.learned === false) {
-                    phraseText = 'Não aprendido';
-                } else if (supported) {
-                    const phrases = Array.isArray(slot.spokenPhrases) && slot.spokenPhrases.length
-                        ? slot.spokenPhrases.map((p) => `"${p}"`).join(' / ')
-                        : `"${slot.speechId}"`;
-                    phraseText = isCalibratingThis
-                        ? `Ouvindo… diga: ${phrases}`
-                        : `Diga: ${phrases}`;
-                } else if (hasSpell) {
-                    phraseText = 'Fora do repertório vocal atual';
-                }
-                card.appendChild(el('div', 'vt-slot-phrase', phraseText));
+                hero.append(ring, info);
+                card.appendChild(hero);
 
                 if (supported) {
                     const steps = el('div', 'vt-cal-steps');
-                    for (let s = 1; s <= 3; s++) {
-                        steps.appendChild(el('span', `vt-step-bar${hits >= s ? ' is-hit' : ''}`));
+                    for (let s = 1; s <= target; s++) {
+                        steps.appendChild(el('span', `vt-step-bar${hits >= s ? ' is-hit' : ''}${isCalibratingThis && s === hits + 1 ? ' is-pulse' : ''}`));
                     }
                     card.appendChild(steps);
 
                     const actions = el('div', 'vt-slot-actions');
                     if (isCalibratingThis) {
-                        const missBtn = el('button', 'btn-secondary vt-btn vt-btn-miss', 'Registrar falha');
+                        const missBtn = el('button', 'btn-secondary vt-btn', 'Registrar falha');
                         missBtn.type = 'button';
-                        missBtn.title = 'Encerrar esta tentativa marcando que o encantamento não foi reconhecido';
-                        missBtn.setAttribute('aria-label', 'Registrar falha nesta tentativa de calibração');
+                        missBtn.setAttribute('aria-label', 'Registrar falha na tentativa atual');
+                        missBtn.title = 'Marca esta tentativa como não ouvida';
                         missBtn.addEventListener('click', () => {
                             send('voice:calibrate:stop', { miss: true, speechId: slot.speechId });
                         });
@@ -328,7 +534,7 @@
                         const calBtn = el(
                             'button',
                             `${slot.calibrated ? 'btn-secondary' : 'btn-primary'} vt-btn`,
-                            slot.calibrated ? 'Testar novamente' : `Calibrar (${hits}/3)`
+                            slot.calibrated ? 'Testar novamente' : `Calibrar (${hits}/${target})`
                         );
                         calBtn.type = 'button';
                         calBtn.disabled = !state.connected;
@@ -355,83 +561,62 @@
             els.slotsGrid.replaceChildren(...cards);
         }
 
-        function renderVerdict() {
-            if (!els.verdictBadge) return;
-            const isAttemptActive = Boolean(state.practiceActive || state.calibration?.attemptActive);
-            const calState = state.calibration?.state || null;
-            const lastVerdict = state.calibration?.lastVerdict || null;
-
-            if (isAttemptActive || calState === 'listening') {
-                els.verdictBadge.textContent = 'Ouvindo…';
-                els.verdictBadge.className = 'vt-verdict-badge is-listening';
-            } else if (calState === 'recognized' || (lastVerdict && lastVerdict.recognized === true)) {
-                els.verdictBadge.textContent = 'Reconhecido';
-                els.verdictBadge.className = 'vt-verdict-badge is-ok';
-            } else if (calState === 'not_heard') {
-                els.verdictBadge.textContent = 'Não foi ouvido';
-                els.verdictBadge.className = 'vt-verdict-badge is-no';
-            } else if (calState === 'error') {
-                els.verdictBadge.textContent = 'Erro na leitura';
-                els.verdictBadge.className = 'vt-verdict-badge is-no';
-            } else if (lastVerdict && lastVerdict.recognized === false) {
-                els.verdictBadge.textContent = 'Não reconhecido';
-                els.verdictBadge.className = 'vt-verdict-badge is-no';
-            } else {
-                els.verdictBadge.textContent = 'Aguardando';
-                els.verdictBadge.className = 'vt-verdict-badge';
-            }
-        }
-
         function render() {
             ensureDom();
             if (!container || !domReady) return;
 
-            els.runtimeLabel.textContent = formatRuntimeLabel(state.runtimeVersion);
-
             if (!state.connected) {
-                els.banner.textContent = 'Módulo de voz ainda não respondeu ou ponte do cliente não está ativa. Nenhum controle foi travado.';
+                els.banner.textContent = 'Módulo de voz ainda não respondeu. Nenhum controle foi travado.';
                 els.banner.classList.remove('hidden');
             } else if (!state.speechAvailable) {
-                els.banner.textContent = state.unavailableReason || 'Reconhecimento local indisponível neste ambiente.';
+                els.banner.textContent = state.unavailableReason || 'Sintonia vocal em repouso neste ambiente.';
                 els.banner.classList.remove('hidden');
             } else {
                 els.banner.classList.add('hidden');
             }
 
-            // Diagnóstico
-            const avail = Boolean(state.speechAvailable);
-            const count = Number(state.supportedCount) || 0;
-            els.diagSpeech.dot.className = `vt-dot ${avail ? 'vt-dot-ok' : 'vt-dot-off'}`;
-            els.diagSpeech.val.textContent = avail ? `Disponível (${count})` : 'Indisponível';
-            els.diagSpeech.hint.textContent = avail ? 'Modelo local pronto' : 'Sem sessão de voz ou modelo';
+            if (state.mic?.deviceFallback === true) {
+                els.fallbackBanner.textContent = formatFallbackMessage(state.mic);
+                els.fallbackBanner.classList.remove('hidden');
+            } else {
+                els.fallbackBanner.textContent = '';
+                els.fallbackBanner.classList.add('hidden');
+            }
 
-            const pttKey = String(state.mic?.pttKey || 'v').toUpperCase();
-            els.diagPtt.dot.className = `vt-dot ${state.pttHeld ? 'vt-dot-ok' : 'vt-dot-warn'}`;
-            els.diagPtt.val.textContent = `${pttKey} · ${state.pttHeld ? 'Segurada' : 'Solta'}`;
-            els.diagPtt.hint.textContent = state.isListening ? 'Escuta ativa' : 'Escuta em repouso';
+            if (state.mic?.pttError) {
+                els.pttErrorBanner.textContent = String(state.mic.pttError);
+                els.pttErrorBanner.classList.remove('hidden');
+            } else {
+                els.pttErrorBanner.textContent = '';
+                els.pttErrorBanner.classList.add('hidden');
+            }
 
-            els.diagWand.dot.className = `vt-dot ${state.wandEquipped ? 'vt-dot-ok' : 'vt-dot-warn'}`;
-            els.diagWand.val.textContent = state.wandEquipped ? 'Sacada' : 'Guardada';
-            els.diagWand.hint.textContent = 'Exigida fora da calibração';
+            const pttLabel = state.mic?.pttLabel || formatPttLabel(state.mic?.pttKey);
+            const rawSlots = Array.isArray(state.slots) ? state.slots.slice(0, 4) : [];
+            const supportedSlots = rawSlots.filter((s) => s && s.spellId && s.speechId && s.learned !== false);
+            const calibratedCount = supportedSlots.filter((s) => s.calibrated).length;
 
-            const isCast = state.mode === 'cast' && state.speechCastEnabled === true;
-            els.diagMode.dot.className = `vt-dot ${isCast ? 'vt-dot-ok' : 'vt-dot-warn'}`;
-            els.diagMode.val.textContent = isCast ? 'Conjuração Ativa' : 'Modo Treino';
-            els.diagMode.hint.textContent = isCast ? 'Servidor valida mana' : 'Calibrar nunca conjura';
+            // Passos 1 -> 2 -> 3
+            const micReady = Boolean(state.speechAvailable);
+            els.stepMic.item.className = `vt-step-item${micReady ? ' is-done' : ''}`;
+            els.stepMic.sub.textContent = micReady ? (state.mic?.deviceFallback ? 'Alternativo' : 'Pronto') : 'Indisponível';
+
+            els.stepPtt.item.className = `vt-step-item${state.pttHeld ? ' is-active' : ' is-done'}`;
+            els.stepPtt.sub.textContent = `Tecla: ${pttLabel}`;
+
+            const allCal = supportedSlots.length > 0 && calibratedCount === supportedSlots.length;
+            els.stepSpells.item.className = `vt-step-item${allCal ? ' is-done' : (state.calibration?.attemptActive ? ' is-active' : '')}`;
+            els.stepSpells.sub.textContent = supportedSlots.length ? `${calibratedCount}/${supportedSlots.length} calibrados` : 'Sem feitiços';
+
+            // Runtime label dinâmico (zero versão hardcoded!)
+            const rv = typeof state.runtimeVersion === 'string' ? state.runtimeVersion.trim() : '';
+            els.runtimeLabel.textContent = rv ? `ArcaneMP ${rv}` : 'Sintonia Local';
 
             // Microfone
             syncMicSelect();
-            const modeLabel = formatTransmitMode(state.mic?.transmitMode);
-            els.micMode.textContent = `${modeLabel} · ${state.mic?.talking ? 'captando' : 'em silêncio'}`;
-
-            const activeDeviceLabel = String(state.mic?.deviceLabel || state.mic?.device || 'Padrão do sistema');
-            els.micActiveLabel.textContent = `Em uso: ${activeDeviceLabel}`;
-
-            const hasFallback = state.connected && state.mic?.deviceFallback === true;
-            els.micFallbackBanner.classList.toggle('hidden', !hasFallback);
-            els.micFallbackBanner.textContent = hasFallback
-                ? String(state.mic?.deviceFallbackMessage || DEFAULT_FALLBACK_MSG)
-                : '';
+            els.micMode.textContent = `${formatTransmitMode(state.mic?.transmitMode)} · ${state.mic?.talking ? 'captando' : 'em silêncio'}`;
+            const activeLabel = state.mic?.deviceLabel || state.mic?.device || 'Padrão do sistema';
+            els.micActiveLabel.textContent = `Em uso: ${activeLabel}`;
 
             const pct = computeMicPercent(state.mic);
             els.levelFill.style.width = `${pct}%`;
@@ -439,28 +624,71 @@
             els.levelText.textContent = `Nível: ${pct}%`;
             els.levelNote.textContent = state.mic?.lastError
                 ? `Erro: ${state.mic.lastError}`
-                : (state.mic?.levelNote || DEFAULT_MIC_NOTE);
+                : (state.mic?.levelNote || 'Em silêncio — o nível aparece enquanto o microfone transmite.');
 
             const testActive = Boolean(state.mic?.testActive);
             els.micTestBtn.textContent = testActive ? 'Parar teste' : 'Testar nível';
             els.micTestBtn.classList.toggle('is-active', testActive);
             els.micTestBtn.disabled = !state.connected;
 
-            // Slots e veredito binário
+            // PTT card
+            els.pttKeycap.textContent = pttLabel;
+            if (!capturingPtt) {
+                els.pttHint.textContent = `Segure ${pttLabel} com a varinha sacada para conjurar.`;
+            }
+            els.pillPtt.textContent = state.pttHeld ? `${pttLabel} segurado` : `${pttLabel} solto`;
+            els.pillPtt.className = `vt-gate-pill${state.pttHeld ? ' is-on' : ''}`;
+            els.pillWand.textContent = state.wandEquipped ? 'Varinha sacada' : 'Varinha guardada';
+            els.pillWand.className = `vt-gate-pill${state.wandEquipped ? ' is-on' : ''}`;
+            const isCast = state.mode === 'cast' && state.speechCastEnabled === true;
+            els.pillMode.textContent = isCast ? 'Conjuração Ativa' : 'Modo Treino';
+            els.pillMode.className = `vt-gate-pill${isCast ? ' is-on' : ' is-warn'}`;
+
+            // Cards
             renderSlots();
-            renderVerdict();
+
+            // Veredito
+            const calState = String(state.calibration?.state || '');
+            const isListeningAttempt = Boolean(state.calibration?.attemptActive || state.practiceActive || calState === 'listening');
+            const lastVerdict = state.calibration?.lastVerdict || null;
+            if (isListeningAttempt) {
+                els.verdictBadge.textContent = 'Ouvindo…';
+                els.verdictBadge.className = 'vt-verdict-badge is-listening';
+                els.verdictCopy.textContent = 'Pronuncie o encantamento agora com clareza. Calibrar nunca conjura nem consome mana.';
+            } else if (calState === 'not_heard') {
+                els.verdictBadge.textContent = 'Não foi ouvido';
+                els.verdictBadge.className = 'vt-verdict-badge is-no';
+                els.verdictCopy.textContent = 'Tente falar mais perto do microfone ou clique em Testar nível.';
+            } else if (calState === 'error') {
+                els.verdictBadge.textContent = 'Erro na leitura';
+                els.verdictBadge.className = 'vt-verdict-badge is-no';
+            } else if (lastVerdict) {
+                els.verdictBadge.textContent = lastVerdict.recognized ? 'Reconhecido' : 'Não reconhecido';
+                els.verdictBadge.className = `vt-verdict-badge ${lastVerdict.recognized ? 'is-ok' : 'is-no'}`;
+                els.verdictCopy.textContent = lastVerdict.recognized
+                    ? 'Encantamento confirmado com sucesso!'
+                    : 'Não correspondeu ao feitiço esperado. Tente novamente.';
+            } else {
+                els.verdictBadge.textContent = 'Pronto';
+                els.verdictBadge.className = 'vt-verdict-badge';
+                els.verdictCopy.textContent = 'Clique em Calibrar em um feitiço equipado e pronuncie o nome 3 vezes. Calibrar nunca conjura nem gasta mana.';
+            }
         }
 
         function setState(incoming) {
             if (!incoming || typeof incoming !== 'object') return;
+            const prevMic = incoming.mic || {};
+            const normalizedTalking = prevMic.talking === true;
             state = {
                 ...cloneDefaultState(),
                 ...incoming,
                 connected: true,
                 mic: {
                     ...DEFAULT_STATE.mic,
-                    ...(incoming.mic || {}),
-                    devices: Array.isArray(incoming.mic?.devices) ? incoming.mic.devices : [],
+                    ...prevMic,
+                    talking: normalizedTalking,
+                    level: normalizedTalking ? (Number(prevMic.level) || 0) : 0,
+                    devices: Array.isArray(prevMic.devices) ? prevMic.devices : [],
                 },
                 slots: Array.isArray(incoming.slots) ? incoming.slots.slice(0, 4) : [],
                 calibration: {
@@ -476,8 +704,10 @@
             const next = Boolean(open);
             const changed = next !== tabVisible;
             tabVisible = next;
-            if (!tabVisible) {
-                state.mic = { ...state.mic, talking: false, level: 0, testActive: false };
+            if (!next) {
+                stopPttCapture();
+                state.mic.talking = false;
+                state.mic.level = 0;
                 resetMicMeter();
             }
             if (changed) {
@@ -490,11 +720,12 @@
         }
 
         function onBookClose() {
-            const shouldNotify = tabVisible || state.practiceActive || state.calibration?.attemptActive || state.mic?.testActive;
-            tabVisible = false;
-            state.mic = { ...state.mic, talking: false, level: 0, testActive: false };
+            stopPttCapture();
+            state.mic.talking = false;
+            state.mic.level = 0;
             resetMicMeter();
-            if (shouldNotify) {
+            if (tabVisible || state.calibration?.attemptActive || state.mic?.testActive) {
+                tabVisible = false;
                 send('voice:calibrate:stop', { miss: false });
                 send('voice:mic:test', { active: false });
                 send('voice:tab:visibility', { open: false });

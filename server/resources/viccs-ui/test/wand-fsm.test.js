@@ -517,3 +517,85 @@ test('patch frente-t AvatarPreview: backdrop.match=false, depth=120, alerta back
     env.emitLocal('resourceStop', 'viccs-ui');
     assert.equal(env.clock.activeTimerCount(), 0);
 });
+
+test('regressão F5 rápido (sessão 58): draw -> stow -> WAND_REVERTED atrasado é ignorado por seq sem reverter guarda nem bloquear F5', () => {
+    const serverPlayers = new Map();
+    const serverEmits = [];
+    let serverEquipped = false;
+    const player = {
+        id: 77,
+        connected: true,
+        wand: {
+            equipped: () => serverEquipped,
+            equip: (cb) => { serverEquipped = true; cb(null); },
+            unequip: (cb) => { serverEquipped = false; cb(null); },
+        },
+        emit: (ev, raw) => serverEmits.push({ ev, data: JSON.parse(raw) }),
+    };
+    serverPlayers.set(77, player);
+    const srv = loadUiServerEnv(serverPlayers);
+
+    // Servidor ecoa seq monotônico em clientApplied:true e em WAND_REVERTED
+    srv.emitClient('viccs:ui:wand:toggle', player, JSON.stringify({ equipped: true, clientApplied: true, seq: 11 }));
+    assert.equal(serverEmits.at(-1).data.seq, 11);
+    srv.emitClient('viccs:ui:wand:toggle', player, JSON.stringify({ equipped: true, clientApplied: true, reverted: true, seq: 12 }));
+    assert.equal(serverEmits.at(-1).data.code, 'WAND_REVERTED');
+    assert.equal(serverEmits.at(-1).data.seq, 12);
+
+    // Client reproduz exatamente o F5 rápido da sessão 58:
+    // 18:43:27.614 draw (seq=1) -> +601ms stow (seq=2) -> +208ms WAND_REVERTED atrasado (seq=1)
+    const env = loadUiClientEnv();
+    const f5 = env.shortcuts.get('wand-equip-toggle');
+    assert.ok(f5, 'atalho F5 deve existir');
+
+    f5.handler(); // GUARDADA -> SACANDO
+    env.setLiveEquipped(true);
+    env.clock.tickIntervals(); // SACANDO -> NA_MAO
+    const drawToggle = env.emittedServer.filter((e) => e.ev === 'viccs:ui:wand:toggle').at(-1);
+    assert.equal(drawToggle.data.equipped, true);
+    assert.ok(Number.isSafeInteger(drawToggle.data.seq) && drawToggle.data.seq >= 1, 'draw deve enviar seq monotônico');
+
+    env.clock.advance(601);
+    f5.handler(); // NA_MAO -> GUARDANDO
+    env.setLiveEquipped(false);
+    env.clock.tickIntervals(); // GUARDANDO -> GUARDADA
+    const stowToggle = env.emittedServer.filter((e) => e.ev === 'viccs:ui:wand:toggle').at(-1);
+    assert.equal(stowToggle.data.equipped, false);
+    assert.equal(stowToggle.data.seq, drawToggle.data.seq + 1, 'stow deve incrementar seq');
+
+    // Chega WAND_REVERTED atrasado do draw (seq antigo) +208ms depois
+    env.clock.advance(208);
+    env.emitLocal('viccs:ui:wand:toggle:result', JSON.stringify({
+        ok: false,
+        code: 'WAND_REVERTED',
+        equipped: true,
+        desired: true,
+        retryAfterMs: 1800,
+        seq: drawToggle.data.seq,
+    }));
+
+    assert.equal(env.emittedLocal.filter((e) => e.ev === 'viccs:ui:wand:fsmState').at(-1).data.state, 'GUARDADA', 'WAND_REVERTED antigo não pode reverter guarda');
+    assert.equal(env.infos.some((l) => /cause=stale_server_result_ignored/.test(l)), true, 'deve logar stale_server_result_ignored');
+    assert.equal(env.infos.some((l) => /cause=bt_revert/.test(l)), false, 'não deve disparar bt_revert por pacote atrasado');
+
+    // Também ignora WAND_REVERTED com seq atual que contradiz uma guarda confirmada (equipped=false, live=false, sem mana lock)
+    env.emitLocal('viccs:ui:wand:toggle:result', JSON.stringify({
+        ok: false,
+        code: 'WAND_REVERTED',
+        equipped: false,
+        desired: false,
+        retryAfterMs: 1800,
+        seq: stowToggle.data.seq,
+    }));
+    assert.equal(env.infos.some((l) => /cause=server_revert_contradicts_stow_ignored/.test(l)), true);
+    assert.equal(env.infos.some((l) => /cause=bt_revert/.test(l)), false);
+
+    // Próximo F5 (sacar -> guardar) NÃO pode cair em stow_skipped_backoff:f5
+    env.clock.advance(400);
+    f5.handler(); // saca
+    env.setLiveEquipped(true);
+    env.clock.tickIntervals();
+    env.clock.advance(400);
+    f5.handler(); // guarda
+    assert.equal(env.infos.some((l) => /cause=stow_skipped_backoff:f5/.test(l)), false, 'F5 não deve ficar travado em backoff por resultado stale');
+});

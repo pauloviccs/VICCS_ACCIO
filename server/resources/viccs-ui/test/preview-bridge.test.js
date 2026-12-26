@@ -658,3 +658,35 @@ test('avatar-hole loga transições open, ready, not_ready e hide sem quebrar th
     assert.ok(env.logs.some((l) => l.msg.includes('[viccs-avatar-hole][inventory] not_ready')));
     assert.ok(env.logs.some((l) => l.msg.includes('[viccs-avatar-hole][inventory] hide')));
 });
+
+test('avatar-hole throttla slab_down repetido e inventory/app.js registra telemetria de modo e attach_missing', () => {
+    const env = loadAvatarHoleWithClock();
+    const ctrl = env.ViccsAvatarHole.attach(env.makeEl('div'), {
+        owner: 'inventory',
+        readyTimeoutMs: 5000,
+        stateLogThrottleMs: 1500,
+    });
+
+    ctrl.open({ settleMs: 100 });
+    for (let i = 0; i < 6; i += 1) {
+        env.emitWindowEvent('viccs:avatar:state', {
+            owner: 'inventory',
+            ok: true,
+            ready: true,
+            visible: false,
+            hold: 'none',
+            backdrop: false,
+            match: { status: 'off' },
+        });
+        env.clock.advance(100);
+    }
+    assert.equal(env.logs.filter((l) => l.msg.includes('[viccs-avatar-hole][inventory] slab_down')).length, 1);
+
+    const invApp = fs.readFileSync(path.join(__dirname, '../ui/inventory/app.js'), 'utf8');
+    assert.match(invApp, /\[viccs-avatar-hole\]\[inventory\]/);
+    assert.match(invApp, /attach_missing/);
+    assert.match(invApp, /mode:\s*'equipment'/);
+
+    const clientMain = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+    assert.match(clientMain, /boundsUpdates:\s*avatarBoundsUpdateCount/);
+});

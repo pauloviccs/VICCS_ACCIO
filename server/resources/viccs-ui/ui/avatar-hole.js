@@ -496,11 +496,11 @@
             const matchErr = state?.match?.error ?? null;
             const statusText = String(state?.status || '');
             const sig = `${reason}:${Boolean(state?.ok)}:${Boolean(state?.ready)}:${Boolean(state?.visible)}:${slabDown}:${matchStatus}:${matchErr}:${statusText}:${timedOut}`;
-            const isThrottledState = reason === 'state';
+            const isThrottledReason = reason === 'state' || reason === 'slab_down' || reason === 'match_pending';
             if (!force && sig === lastLogSig && (now - lastLogAt) < stateLogThrottleMs) return;
-            if (!force && (now - lastLogAt) < stateLogThrottleMs && isThrottledState) return;
+            if (!force && (now - lastLogAt) < stateLogThrottleMs && isThrottledReason) return;
             lastLogSig = sig;
-            if (isThrottledState) {
+            if (isThrottledReason) {
                 lastLogAt = now;
             }
             try {

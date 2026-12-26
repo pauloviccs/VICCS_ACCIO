@@ -408,6 +408,7 @@ let wandTransitionTimer = null;
 let wandTransitionStartedAt = 0;
 let wandPendingStowVerifyUntil = 0;
 let wandStowConfirmedFalse = false;
+let wandToggleSeq = 0;
 let wandBufferedBasicCast = null;
 let wandCastingHeldByFsm = false;
 let wandLastFizzleAt = 0;
@@ -765,7 +766,8 @@ function requestWandDraw({ emitServer = true, source = 'f5' } = {}) {
 
     if (emitServer) {
         try {
-            Events.emitServer('viccs:ui:wand:toggle', JSON.stringify({ equipped: true, clientApplied: true }));
+            wandToggleSeq += 1;
+            Events.emitServer('viccs:ui:wand:toggle', JSON.stringify({ equipped: true, clientApplied: true, seq: wandToggleSeq }));
         } catch (_) { }
     }
     scheduleWandSyncPushes();
@@ -813,7 +815,8 @@ function requestWandStow({ emitServer = true, source = 'f5', bypassBackoff = fal
 
     if (emitServer) {
         try {
-            Events.emitServer('viccs:ui:wand:toggle', JSON.stringify({ equipped: false, clientApplied: true }));
+            wandToggleSeq += 1;
+            Events.emitServer('viccs:ui:wand:toggle', JSON.stringify({ equipped: false, clientApplied: true, seq: wandToggleSeq }));
         } catch (_) { }
     }
     scheduleWandSyncPushes();
@@ -1078,6 +1081,7 @@ let avatarLastDestroyAt = 0;
 let avatarLastDiagLogAt = 0;
 let avatarLastDiagSig = '';
 let avatarLastTransitionSig = '';
+let avatarBoundsUpdateCount = 0;
 let avatarPendingClaimTimer = null;
 const localAvatarViews = new Set();
 const AVATAR_DESTROY_COOLDOWN_MS = 280;
@@ -1468,6 +1472,7 @@ function logAvatarDiagThrottled(owner, st, force = false, forceCrossResource) {
             matchErr: st.match?.error ?? null,
             rect: st.rect ?? null,
             dbgSlab: st.debug ? Boolean(st.debug.slab) : null,
+            boundsUpdates: avatarBoundsUpdateCount,
         })}`);
     } catch (_) { }
 }
@@ -1492,6 +1497,7 @@ function releaseAvatarPreview(ownerFilter = null) {
     avatarSessionSeq += 1;
     avatarLastSlabWarnKey = '';
     avatarLastDiagSig = '';
+    avatarBoundsUpdateCount = 0;
     const prevOwner = avatarOwner;
     const prevView = avatarViewId;
     const prevCross = avatarCrossResource;
@@ -1617,6 +1623,7 @@ function claimAvatarPreview(owner, viewId, opts = {}) {
     avatarSurround = nextSurround;
     avatarLastSlabWarnKey = '';
     avatarLastDiagSig = '';
+    avatarBoundsUpdateCount = 0;
 
     const elapsedSinceDestroy = avatarLastDestroyAt > 0 ? (Date.now() - avatarLastDestroyAt) : Infinity;
     if ((hadLivePreview || elapsedSinceDestroy < AVATAR_DESTROY_COOLDOWN_MS) && !opts.__afterCooldown) {
@@ -1714,6 +1721,7 @@ function updateAvatarPreview(owner, patch = {}) {
         camera: { framing: avatarFraming, yaw: avatarYaw },
     };
     if ('visible' in patch && avatarViewId >= 0) {
+        avatarBoundsUpdateCount += 1;
         payload.anchor = {
             view: avatarViewId,
             rect: {
@@ -1742,6 +1750,7 @@ function updateAvatarPreview(owner, patch = {}) {
                 emitAvatarStatePayload(deadOwner, deadView, { owner: deadOwner, ...st, ok: false, ready: false, visible: false }, deadCross);
                 return;
             }
+            logAvatarDiagThrottled(avatarOwner, st, false, avatarCrossResource);
             warnAvatarSlabIssue(avatarOwner, st);
             emitAvatarStatePayload(avatarOwner, avatarViewId, { owner: avatarOwner, ...st }, avatarCrossResource);
         }
@@ -5467,8 +5476,24 @@ Events.on('viccs:ui:hud:config', (raw) => {
 Events.on('viccs:ui:wand:toggle:result', (raw) => {
     const data = parseJsonSafe(raw, null);
     if (!data || typeof data !== 'object') return;
+    const rawSeq = Number(data.seq);
+    const resultSeq = Number.isSafeInteger(rawSeq) && rawSeq > 0 ? rawSeq : null;
+    if (resultSeq !== null && resultSeq < wandToggleSeq) {
+        logWandFsm(wandFsmState, wandFsmState, 'stale_server_result_ignored', `seq=${resultSeq} currentSeq=${wandToggleSeq} code=${String(data.code || 'OK')}`);
+        return;
+    }
     const retryMs = Number(data.retryAfterMs) || 0;
     if (data.code === 'WAND_REVERTED') {
+        const liveNow = readLocalWandEquippedSafe();
+        const contradictsConfirmedStow = !wandManaLocked
+            && wandStowConfirmedFalse
+            && wandFsmState === WAND_STATES.GUARDADA
+            && liveNow === false
+            && data.equipped !== true;
+        if (contradictsConfirmedStow) {
+            logWandFsm(wandFsmState, wandFsmState, 'server_revert_contradicts_stow_ignored', `seq=${resultSeq ?? 'none'} desired=${String(data.desired)} eq=${String(data.equipped)}`);
+            return;
+        }
         handleWandBtRevert('server_result', retryMs);
         pushHudUpdate();
         return;

@@ -567,13 +567,14 @@ test('client/main.js F5 envia clientApplied:true, respeita backoff de WAND_REVER
     assert.equal(equipCalls, 1);
     assert.equal(unequipCalls, 0);
     const firstEmit = serverEmits.filter((e) => e.ev === 'viccs:ui:wand:toggle').at(-1);
-    assert.deepEqual(firstEmit.payload, { equipped: true, clientApplied: true });
+    assert.deepEqual(firstEmit.payload, { equipped: true, clientApplied: true, seq: 1 });
 
     // 2) Servidor sinaliza WAND_REVERTED com backoff de 1800ms (mantém varinha sacada em combate)
     env.fireEvent('viccs:ui:wand:toggle:result', JSON.stringify({
         ok: false,
         code: 'WAND_REVERTED',
         equipped: true,
+        seq: 1,
         retryAfterMs: 1800,
     }));
 
@@ -589,7 +590,7 @@ test('client/main.js F5 envia clientApplied:true, respeita backoff de WAND_REVER
     wandDef.handler();
     assert.equal(unequipCalls, 1);
     const lastEmit = serverEmits.filter((e) => e.ev === 'viccs:ui:wand:toggle').at(-1);
-    assert.deepEqual(lastEmit.payload, { equipped: false, clientApplied: true });
+    assert.deepEqual(lastEmit.payload, { equipped: false, clientApplied: true, seq: 2 });
 
     // 5) resourceStop limpa timers pendentes
     const clearedBefore = clearedTimers;

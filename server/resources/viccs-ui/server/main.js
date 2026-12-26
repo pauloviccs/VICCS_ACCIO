@@ -226,6 +226,7 @@ function getOrCreateWandToggleState(playerId) {
             inFlight: false,
             timer: null,
             pendingDesired: null,
+            pendingSeq: null,
             pendingExpiresAt: 0,
             blockedUntil: 0,
             lastOutcomeCode: null,
@@ -295,10 +296,11 @@ function emitWandToggleResult(player, payload) {
     } catch (_) { }
 }
 
-function dispatchServerWandToggle(player, desired) {
+function dispatchServerWandToggle(player, desired, seq = null) {
     if (!player || player.connected === false || !player.wand) return false;
     const st = getOrCreateWandToggleState(player.id);
     const now = Date.now();
+    const seqField = Number.isSafeInteger(seq) && seq > 0 ? { seq } : {};
 
     if (desired === true && isServerManaLocked(player.id)) {
         emitWandToggleResult(player, {
@@ -307,6 +309,7 @@ function dispatchServerWandToggle(player, desired) {
             equipped: readServerWandEquipped(player),
             desired: true,
             retryAfterMs: 0,
+            ...seqField,
         });
         return false;
     }
@@ -319,12 +322,14 @@ function dispatchServerWandToggle(player, desired) {
             equipped: readServerWandEquipped(player),
             desired,
             retryAfterMs,
+            ...seqField,
         });
         return false;
     }
 
     if (st.inFlight) {
         st.pendingDesired = desired;
+        st.pendingSeq = seq;
         st.pendingExpiresAt = now + WAND_BUFFER_TTL_MS;
         return true;
     }
@@ -336,6 +341,7 @@ function dispatchServerWandToggle(player, desired) {
             code: 'OK',
             equipped: beforeEquipped,
             desired,
+            ...seqField,
         });
         return true;
     }
@@ -347,6 +353,7 @@ function dispatchServerWandToggle(player, desired) {
             code: 'WAND_UNAVAILABLE',
             equipped: beforeEquipped,
             desired,
+            ...seqField,
         });
         return false;
     }
@@ -372,6 +379,7 @@ function dispatchServerWandToggle(player, desired) {
             // Sem retry loop contra a Behaviour Tree do jogo (em combate ou falha de host):
             // limpa o buffer pendente e aplica backoff curto para sincronizar o estado real na HUD.
             st.pendingDesired = null;
+            st.pendingSeq = null;
             st.pendingExpiresAt = 0;
             if (code === 'WAND_REVERTED') {
                 st.blockedUntil = Date.now() + WAND_REVERTED_BACKOFF_MS;
@@ -383,6 +391,7 @@ function dispatchServerWandToggle(player, desired) {
                 equipped: actualEquipped,
                 desired,
                 retryAfterMs: code === 'WAND_REVERTED' ? WAND_REVERTED_BACKOFF_MS : 0,
+                ...seqField,
             });
             return;
         }
@@ -392,14 +401,17 @@ function dispatchServerWandToggle(player, desired) {
             code,
             equipped: actualEquipped,
             desired,
+            ...seqField,
         });
 
         const nextDesired = st.pendingDesired;
+        const nextSeq = st.pendingSeq;
         const nextExpiresAt = st.pendingExpiresAt;
         st.pendingDesired = null;
+        st.pendingSeq = null;
         st.pendingExpiresAt = 0;
         if (typeof nextDesired === 'boolean' && nextExpiresAt >= Date.now() && nextDesired !== actualEquipped && player.connected !== false) {
-            dispatchServerWandToggle(player, nextDesired);
+            dispatchServerWandToggle(player, nextDesired, nextSeq);
         }
     };
 
@@ -1866,6 +1878,9 @@ Events.onClient('viccs:ui:wand:toggle', (player, raw) => {
         payload = null;
     }
     try {
+        const rawSeq = Number(payload?.seq);
+        const seq = Number.isSafeInteger(rawSeq) && rawSeq > 0 ? rawSeq : null;
+        const seqField = seq !== null ? { seq } : {};
         // Autoridade única: se o client já executou LocalPlayer.wand.equip/unequip localmente,
         // evita disparar um segundo round-trip redundante no servidor (causa de WAND_REVERTED em combate).
         if (payload?.clientApplied === true) {
@@ -1878,6 +1893,7 @@ Events.onClient('viccs:ui:wand:toggle', (player, raw) => {
                     equipped: actual,
                     desired: true,
                     retryAfterMs: 0,
+                    ...seqField,
                 });
                 return;
             }
@@ -1886,6 +1902,7 @@ Events.onClient('viccs:ui:wand:toggle', (player, raw) => {
                 st.lastOutcomeCode = 'WAND_REVERTED';
                 st.blockedUntil = Date.now() + WAND_REVERTED_BACKOFF_MS;
                 st.pendingDesired = null;
+                st.pendingSeq = null;
                 st.pendingExpiresAt = 0;
             }
             emitWandToggleResult(player, {
@@ -1894,12 +1911,13 @@ Events.onClient('viccs:ui:wand:toggle', (player, raw) => {
                 equipped: actual,
                 desired,
                 retryAfterMs: payload?.reverted === true ? WAND_REVERTED_BACKOFF_MS : 0,
+                ...seqField,
             });
             return;
         }
         const current = readServerWandEquipped(player);
         const desired = typeof payload?.equipped === 'boolean' ? payload.equipped : !current;
-        dispatchServerWandToggle(player, desired);
+        dispatchServerWandToggle(player, desired, seq);
     } catch (err) {
         logger.debug(`Falha ao alternar varinha do player #${player.id}: ${err instanceof Error ? err.message : String(err)}`);
     }

@@ -44,6 +44,70 @@ const CREATOR_COSMETIC_SLOTS = Object.freeze({
     face: 'creator_face',
 });
 
+const ERROR_SECRET_KEY_RE = /token|secret|password|passwd|auth|api[-_]?key|cookie|bearer|ticket/i;
+
+function truncateErrorText(text, maxLen = 300) {
+    const clean = String(text ?? '').replace(/\s+/g, ' ').trim();
+    if (clean.length <= maxLen) return clean;
+    return `${clean.slice(0, maxLen - 3)}...`;
+}
+
+function safeJsonPreview(value, maxLen = 280) {
+    const seen = new WeakSet();
+    try {
+        const json = JSON.stringify(value, (key, val) => {
+            if (key && ERROR_SECRET_KEY_RE.test(key)) return '[REDACTED]';
+            if (val && typeof val === 'object') {
+                if (seen.has(val)) return '[Circular]';
+                seen.add(val);
+            }
+            return val;
+        });
+        return json ? truncateErrorText(json, maxLen) : '';
+    } catch (_) {
+        return '';
+    }
+}
+
+function formatErrorDetail(err) {
+    if (err === null || err === undefined) return 'erro desconhecido';
+    if (typeof err === 'string') return truncateErrorText(err) || 'erro vazio';
+    if (typeof err !== 'object') return truncateErrorText(err);
+
+    const parts = [];
+    if (err.code !== undefined && err.code !== null && typeof err.code !== 'object' && String(err.code).trim()) {
+        parts.push(`code=${truncateErrorText(err.code, 64)}`);
+    } else if (err.code && typeof err.code === 'object') {
+        const cStr = safeJsonPreview(err.code, 64);
+        if (cStr && cStr !== '[object Object]') parts.push(`code=${cStr}`);
+    }
+    if (err.reason !== undefined && err.reason !== null && typeof err.reason !== 'object' && String(err.reason).trim()) {
+        parts.push(`reason=${truncateErrorText(err.reason, 120)}`);
+    } else if (err.reason && typeof err.reason === 'object') {
+        const rStr = safeJsonPreview(err.reason, 120);
+        if (rStr && rStr !== '[object Object]') parts.push(`reason=${rStr}`);
+    }
+    const msg = err.message ?? err.error ?? err.detail;
+    if (msg !== undefined && msg !== null && String(msg).trim()) {
+        const msgStr = typeof msg === 'object' ? safeJsonPreview(msg, 180) : truncateErrorText(msg, 180);
+        if (msgStr && msgStr !== '[object Object]') parts.push(msgStr);
+    }
+    if (Array.isArray(err.errors) && err.errors.length > 0) {
+        const errList = err.errors
+            .slice(0, 3)
+            .map((item) => (typeof item === 'object' ? (item?.message || item?.code || safeJsonPreview(item, 80)) : String(item)))
+            .filter((s) => s && s !== '[object Object]');
+        if (errList.length > 0) parts.push(`errors=[${truncateErrorText(errList.join('; '), 160)}]`);
+    }
+    if (parts.length > 0) return truncateErrorText(parts.join(' '), 300);
+
+    const serialized = safeJsonPreview(err, 280);
+    if (serialized && serialized !== '{}') return serialized;
+    const keys = Object.keys(err);
+    if (keys.length > 0) return `object(keys=${keys.slice(0, 8).join(',')})`;
+    return err.name ? truncateErrorText(err.name, 80) : 'erro sem detalhes';
+}
+
 function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supabaseBridge, config, wardrobeCatalog, events, logger }) {
     const resolvedWardrobe = wardrobeCatalog?.categories ? wardrobeCatalog : filterWardrobeCatalog(FALLBACK_WARDROBE_CONFIG);
     const linkRateLimiter = hmp.rateLimit.create({ limit: 5, windowMs: 10000 });
@@ -2112,7 +2176,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                     }
                     inventorySynced = true;
                 } catch (err) {
-                    logger.warn?.(`[viccs-characters] Prévia patch falhou para #${player.id}: ${err instanceof Error ? err.message : String(err)}`);
+                    logger.warn?.(`[viccs-characters] Prévia patch falhou para #${player.id}: ${formatErrorDetail(err)}`);
                 }
             }
         }
@@ -2164,7 +2228,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                         await applyCreatorWardrobeNativePreview(player, target);
                     }
                 } catch (err) {
-                    logger.warn?.(`[viccs-characters] Falha na prévia nativa de vestes (#${player.id}): ${err instanceof Error ? err.message : String(err)}`);
+                    logger.warn?.(`[viccs-characters] Falha na prévia nativa de vestes (#${player.id}): ${formatErrorDetail(err)}`);
                 } finally {
                     queueState.inFlight = false;
                 }

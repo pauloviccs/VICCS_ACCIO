@@ -24,11 +24,16 @@
       "eye",
       "book",
       "inventoryGrid",
+      "wand",
       "status"
     ],
     "resourceDependencies": [
       {
         "name": "hmp-lib",
+        "version": "0.12.0"
+      },
+      {
+        "name": "hmp-mysql",
         "version": "0.12.0"
       },
       {

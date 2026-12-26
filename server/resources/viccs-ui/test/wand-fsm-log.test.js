@@ -280,6 +280,100 @@ test('wand-fsm log: zero spam no poll periódico e deduplicação de rajada em B
     assert.ok(env.fsmLogs().slice(afterLock).some((l) => /cause=mouse1_mana_blocked\b/.test(l) || /cause=fizzle:mana_depleted\b/.test(l)));
 });
 
+test('wand-fsm log: F5 rápido draw -> stow -> stale WAND_REVERTED registra stale_server_result_ignored sem bt_revert', () => {
+    const emittedServer = [];
+    const clock = createFakeClock();
+    const events = new Map();
+    const shortcuts = new Map();
+    const infos = [];
+    let liveEquipped = false;
+
+    const add = (map, k, fn) => {
+        if (!map.has(k)) map.set(k, []);
+        map.get(k).push(fn);
+    };
+
+    const sandbox = {
+        console: {
+            log: () => {},
+            info: (...a) => infos.push(a.join(' ')),
+            warn: () => {},
+            error: () => {},
+        },
+        Math, Number, String, Boolean, Array, Object, Set, Map, JSON, Error,
+        Date: clock.FakeDate,
+        setTimeout: clock.setTimeout,
+        clearTimeout: clock.clearTimeout,
+        setInterval: clock.setInterval,
+        clearInterval: clock.clearInterval,
+        Imports: {
+            get: (name) => {
+                if (name === 'hmp-lib') {
+                    return {
+                        logger: { create: () => ({ info: () => {}, warn: () => {}, debug: () => {}, error: () => {} }) },
+                        input: {
+                            controls: { held: () => false, acquire: () => ({ release: () => {} }) },
+                            shortcuts: {
+                                register: (def) => {
+                                    shortcuts.set(def.id, def);
+                                    return () => shortcuts.delete(def.id);
+                                },
+                            },
+                        },
+                    };
+                }
+                if (name === 'hmp-ui') return { notify: () => {} };
+                return {};
+            },
+        },
+        Events: {
+            on: (ev, fn) => add(events, ev, fn),
+            emit: (ev, raw) => {
+                for (const fn of events.get(ev) || []) fn(raw);
+            },
+            emitServer: (ev, raw) => emittedServer.push({ ev, data: typeof raw === 'string' ? JSON.parse(raw) : raw }),
+        },
+        Web: { createView: () => 5, on: () => {}, emit: () => {}, showView: () => {}, hideView: () => {}, focusView: () => {}, destroyView: () => {} },
+        Game: { setPauseMenuEnabled: () => {}, setMenuPageEnabled: () => {}, setKeySwallowed: () => {}, areControlsLocked: () => false, notify: () => {} },
+        Audio: { playSound: () => 1, setMutedEvents: () => [] },
+        Fx: { spawn: () => 1, destroy: () => {} },
+        Camera: { capture: () => ({ rotation: { yaw: 0 } }) },
+        Spells: { _castBasic: () => true },
+        LocalPlayer: {
+            getPosition: () => ({ x: 100, y: 200, z: 300 }),
+            gameplayStat: () => 100,
+            setCastingEnabled: () => {},
+            wand: {
+                isEquipped: () => liveEquipped,
+                equip: () => { liveEquipped = true; },
+                unequip: () => { liveEquipped = false; },
+            },
+        },
+    };
+
+    vm.runInNewContext(uiClientSrc, sandbox, { filename: 'viccs-ui/client/main.js' });
+    for (const fn of events.get('viccs:ui:hud:meta') || []) {
+        fn(JSON.stringify({ hasCharacter: true, house: 'gryffindor', name: 'Harry' }));
+    }
+
+    const f5 = shortcuts.get('wand-equip-toggle');
+    f5.handler(); // draw (seq=1)
+    const drawSeq = emittedServer.filter((e) => e.ev === 'viccs:ui:wand:toggle').at(-1).data.seq;
+    clock.advance(601);
+    f5.handler(); // stow (seq=2)
+    const stowSeq = emittedServer.filter((e) => e.ev === 'viccs:ui:wand:toggle').at(-1).data.seq;
+    assert.equal(stowSeq, drawSeq + 1);
+
+    clock.advance(208);
+    for (const fn of events.get('viccs:ui:wand:toggle:result') || []) {
+        fn(JSON.stringify({ ok: false, code: 'WAND_REVERTED', equipped: true, desired: true, retryAfterMs: 1800, seq: drawSeq }));
+    }
+
+    const logs = infos.filter((line) => line.startsWith('[viccs-ui][wand-fsm] '));
+    assert.ok(logs.some((l) => new RegExp(`cause=stale_server_result_ignored.*seq=${drawSeq}.*currentSeq=${stowSeq}`).test(l)), `faltou stale_server_result_ignored: ${JSON.stringify(logs)}`);
+    assert.equal(logs.some((l) => /cause=bt_revert\b/.test(l)), false, `não deve logar bt_revert: ${JSON.stringify(logs)}`);
+});
+
 test('wand-fsm log: seguro quando console.info está ausente ou lança erro', () => {
     for (const badConsole of [undefined, {}, { info: () => { throw new Error('boom'); }, warn: () => {}, log: () => {}, error: () => {} }]) {
         const env = loadUiClientEnv({ consoleImpl: badConsole });

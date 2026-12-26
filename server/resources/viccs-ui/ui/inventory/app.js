@@ -452,8 +452,24 @@
         avatarCtrl: null,
     };
 
+    let lastInvModeLog = '';
+    function logInventoryAvatarDiag(reason, extra = {}) {
+        try {
+            if (typeof console?.info === 'function') {
+                console.info(`[viccs-avatar-hole][inventory] ${reason} ${JSON.stringify(extra)}`);
+            }
+        } catch (_) { }
+    }
+
     function getAvatar() {
-        if (!state.avatarCtrl && window.ViccsAvatarHole?.attach && avatarHostEl) {
+        if (!state.avatarCtrl) {
+            if (!window.ViccsAvatarHole?.attach || !avatarHostEl) {
+                logInventoryAvatarDiag('attach_missing', {
+                    hasHelper: Boolean(window.ViccsAvatarHole?.attach),
+                    hasHost: Boolean(avatarHostEl),
+                });
+                return null;
+            }
             state.avatarCtrl = window.ViccsAvatarHole.attach(avatarHostEl, {
                 owner: 'inventory',
                 framing: 'full',
@@ -1447,8 +1463,17 @@
         if (isEq) {
             send('equipment:query');
             renderEquipmentView();
-            getAvatar()?.open({ house: state.house, framing: 'full', yaw: -15, settleMs: 90, subText: 'Sincronizando modelo 3D...' });
+            const ctrl = getAvatar();
+            if (lastInvModeLog !== 'equipment') {
+                lastInvModeLog = 'equipment';
+                logInventoryAvatarDiag('mode', { mode: 'equipment', hasCtrl: Boolean(ctrl) });
+            }
+            ctrl?.open({ house: state.house, framing: 'full', yaw: -15, settleMs: 90, subText: 'Sincronizando modelo 3D...' });
         } else {
+            if (lastInvModeLog !== 'inventory') {
+                lastInvModeLog = 'inventory';
+                logInventoryAvatarDiag('mode', { mode: 'inventory', hasCtrl: Boolean(state.avatarCtrl) });
+            }
             state.avatarCtrl?.hide?.();
             renderInventoryView();
         }

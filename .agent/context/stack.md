@@ -4,7 +4,7 @@
 
 | Camada | Tecnologia | Versão | Notas |
 | -------- | ----------- | -------- | ------- |
-| Framework Core | Arcane MP (MafiaHub) | `1.20.0` (FW `46.0.0`) | Binários locais em `2026-12-22` (`55c497f7...`), pacote `1.20.0.0.0.10a`, `arcanemp-client-1.20.0.zip` e `Launcher v0.0.9.a` (aguardando autorização para deploy VPS e publicação pública) |
+| Framework Core | Arcane MP (MafiaHub) | `1.20.0` (FW `46.0.0`) | Binários locais em `2026-12-22` (`39e455c497f727b49a32fc0f8c0d9f899b1d00dc`), pacote `1.20.0.0.0.10a`, `arcanemp-client-1.20.0.zip` e `Launcher v0.0.9.a` **LIVE** na VPS (`:27080`), Supabase e validados em sessão real `logs/58` (`2026-12-26`) |
 | HMP Foundations | Base Resources (`hmp-*`) | `0.12.0` (`29`) + `hmp-loot 0.13.0` | `30` resources em `server/resources/` (`hmp-inventory` mantém patch local documentado; upstream `0.15.0` auditado em `2026-12-25` sem requisito `1.20.0`) |
 | Server Runtime | Node.js | 18+ LTS | Runtime dos serverScripts |
 | Client Runtime | V8 (Sandboxed) | Embarcado | Execução isolada no cliente |
@@ -66,7 +66,7 @@ Resources padrão do Arcane MP que utilizamos como fundação:
 | `viccs-economy` | Economia & Premium | Política econômica central (`viccs-economy.json`), Galeões e Gringotts ↔ Lojas, mais ponte autoritativa de **Cristais (`crystals.js` / `Exports['viccs-economy'].crystals`)** vinculada ao Supabase sem conversão para Galeões |
 | `viccs-needs` | Gameplay Inicial | Necessidades vitais (`viccs_character_needs` v2 com **`shield` Escudo Mágico**), **debuff de regeneração de mana** + **dano letal em fome/sede zeradas**, consumo/dreno contínuo de mana (`tryDrainMana`, `setManaRegenPaused`, `manaExact`), regen e HUD |
 | `viccs-quests` | Gameplay Inicial | Termos em tela cheia, Carta, Jornada Q1→Q3 (Olivaras minigame numerado `ui/wand` + cutscene 2 estágios, Gringotts, Beco Diagonal → Hogsmeade sem entrega automática de vassoura e controle preservado pós-teleporte), Banner Épico com degradê suave + Recompensa + VFX/SFX |
-| `viccs-spells` | Gameplay Inicial | Catálogo completo dos 39 feitiços (`41` ícones PNG, `hmp-spells.json` + `viccs-spells-balance.json`), Grimório `K` + slots `1..5`, falha/fizzle VFX+SFX ao conjurar sem mana, política `nonverbal` (`hmp-audio`), dreno contínuo (`Lumos`), cooldown ao desativar e persistência em MariaDB |
+| `viccs-spells` | Gameplay Inicial | Catálogo completo dos 39 feitiços (`41` ícones PNG, `hmp-spells.json` + `viccs-spells-balance.json`), Grimório `K` + teto rígido **`4` slots nativos (`slot_5` dormente)**, falha/fizzle VFX+SFX ao conjurar sem mana, política `nonverbal` (`hmp-audio`), dreno contínuo (`Lumos`), cooldown ao desativar e persistência em MariaDB |
 | `viccs-zones` | Mundo Espacial | PolyZone Studio (`/poly`, `/polynodes`): zonas `PolyZone`/`BoxZone`/`SphereZone`, `SpatialHashGrid`, Voo Noclip 3D invisível, fechamento via `ESC` (`viccs:ui:overlayClosed`), Preview 3D near-plane, catálogo das 39 entidades HL + Blueprints oficiais ancorados no terreno real e Banner cinematográfico |
 | `viccs-builder` | Construção & NPCs | Build Mode 3D (`/builder` e modal `Build Mode` no `F4`): 412 props HL + Mira Universal (`viccs_world_level_overrides`), Gizmo 3D (`Quaternion.fromEuler`, `FreeCam` `RMB`, `Collider.create`), catálogo completo de NPCs HL em interiores/exteriores (`interaction.interactAnim` configurável + retorno idle/neutral sem loop infinito + transições suaves + `listNpcs()` / `viccs:map:npcsUpdated` para Atlas/Radar/Bússola), experiências `viccs-locations.json` no Creator e opções de diálogo (`locationBehaviorId`), **Create a Shop** (`viccs_npc_shops` v3 + `ui/shop/` + SFX server-side) e streaming espacial em MariaDB |
 | `viccs-voice` | Voz (PoC `0.1.0`) | PoC descartável de conjuração por voz via API nativa local `Speech` (`sherpa-onnx` + `zipformer2` + `whisper/tiny.en`), padrão seguro `speechCastEnabled: false` / `cast: false` (modo sombra), `4` slots nativos e `viccs-needs.refundMana` |
@@ -77,7 +77,7 @@ Resources padrão do Arcane MP que utilizamos como fundação:
 | ----------- | ----- |
 | Git | Versionamento (monorepo `VICCS_ACCIO.git` + subtree `accio_rp_website.git`) |
 | `node --test` / `node --check` | Suíte unitária/DOM/VM (**`369/369` testes aprovados** nos `33` `*.test.js` de `viccs-*`) e validação sintática JS |
-| `cargo test` / `tauri build` | Testes unitários Rust (`10` testes) e empacotamento NSIS assinado (`Accio_RP_Launcher_0.0.9_x64-setup.exe`, `.sig` e `latest.json` prontos para `launcher-updates`) |
+| `cargo test` / `tauri build` | Testes unitários Rust (`10` testes) e empacotamento NSIS assinado (`Accio_RP_Launcher_0.0.9_x64-setup.exe`, `.sig` e `latest.json` publicados em `launcher-updates`) |
 | `Accio_Server_Manager.bat` / `Start_Server_VPS_Turbo.bat` | Painel Windows + iniciador VPS com [`server/runtime-tuning.ps1`](../../server/runtime-tuning.ps1) (`NODE_OPTIONS` V8 heap, `UV_THREADPOOL_SIZE`, prioridade `High`/`AboveNormal`, `[T]` MariaDB `my.ini`) |
 | `scripts/manifest-server.mjs` | Servidor HTTP leve na VPS (`45.146.81.41:27080`) para `/manifest.json`, `/launcher/*.exe`, `/mods/*.zip` e `/client/*.zip` (com bandeja Windows em `scripts/ManifestTray.ps1` + `scripts/IniciarTray.vbs`) |
 | Vite 6 + TypeScript | Build, `tsc --noEmit` e bundling de `website/` e `launcher/` |

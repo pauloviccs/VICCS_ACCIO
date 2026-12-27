@@ -2,7 +2,7 @@
 
 Ecossistema completo de Roleplay MMO-RPG para **Hogwarts Legacy**, construído sobre **Arcane MP `1.20.0` · FW `46.0.0`** + **HMP Foundations (`29` módulos `0.12.0` + `hmp-loot 0.13.0` + patch local `hmp-inventory`)**, com servidor autoritativo em Node.js, painéis diegéticos em CEF, desktop launcher Tauri v2 (**`v0.0.9.a`**) e plataforma web em React 19 + Three.js + Supabase.
 
-> **Estado Atual (`2026-12-25`):** **`42` resources** ativos (`30` `hmp-*`: `29` em `0.12.0` incl. patch local documentado em `hmp-inventory` + **`hmp-loot` `0.13.0`** com deps fixadas em `0.12.0`; `12` `viccs-*`: `11` em `1.0.0` + PoC **`viccs-voice@0.1.0`** em modo sombra `cast: false`), **`ArcaneMP 1.20.0` (`Framework-46.0.0`, `55c497f7...`) LIVE** (VPS/CDN `:27080`, pacote **`1.20.0.0.0.10a`**, `arcanemp-client-1.20.0.zip`, **Launcher `v0.0.9.a` assinado** em `launcher-updates` e `accio_settings.launcher_manifest`), **`369/369` testes do servidor (`33` suítes)**, **`10/10` Rust (`cargo test`)**, **`10/10` Notícias/Editor** e **Website [`https://acciorp.vercel.app/`](https://acciorp.vercel.app/) live na Vercel**.
+> **Estado Atual (`2026-12-26`):** **`42` resources** ativos (`30` `hmp-*`: `29` em `0.12.0` incl. patch local documentado em `hmp-inventory` + **`hmp-loot` `0.13.0`** com deps fixadas em `0.12.0`; `12` `viccs-*`: `11` em `1.0.0` + PoC **`viccs-voice@0.1.0`** em modo sombra `cast: false`), **`ArcaneMP 1.20.0` (`Framework-46.0.0`, `39e455c497f727b49a32fc0f8c0d9f899b1d00dc`) LIVE** (VPS/CDN `:27080`, pacote **`1.20.0.0.0.10a`**, `arcanemp-client-1.20.0.zip`, **Launcher `v0.0.9.a` assinado** em `launcher-updates` e `accio_settings.launcher_manifest`), sessão real validada em `server/.agent/logs/58` (patch `hmp-inventory` convergindo ao vivo e `viccs-voice` sem warning de dependência), **`369/369` testes do servidor (`33` suítes)**, **`10/10` Rust (`cargo test`, `2026-12-25`)**, **`10/10` Notícias/Editor** e **Website [`https://acciorp.vercel.app/`](https://acciorp.vercel.app/) live na Vercel**.
 
 ---
 
@@ -45,7 +45,7 @@ Ecossistema completo de Roleplay MMO-RPG para **Hogwarts Legacy**, construído s
   node scripts/sync-news-content.mjs --check
   ```
 
-  *(Validado em `2026-12-25`: **`369/369` testes do servidor** em `33` suítes `*.test.js`, **`10/10` testes Notícias/Editor** via `node --test`, **`sync --check` OK** com `7` arquivos espelhados e **`10/10` testes Rust** `cargo test`.)*
+  *(Validado em `2026-12-26`: **`369/369` testes do servidor** em `33` suítes `*.test.js`, **`10/10` testes Notícias/Editor** via `node --test`, **`sync --check` OK** com `7` arquivos espelhados; último `cargo test` verde em `2026-12-25`: **`10/10`**.)*
 - **Iniciador & Otimização VPS (`WIN-TVJFV24LUKT` / `4424 MB` RAM / `3 vCPUs`):**
   - Para abrir o painel completo (MariaDB, backups, Super Admin e opção **`[T]` Otimizar MariaDB/VPS**): execute `server/Accio_Server_Manager.bat`.
   - Para rodar em produção contínua na VPS (com tuning automático de V8 Heap `NODE_OPTIONS`, `UV_THREADPOOL_SIZE=6`, prioridade `High`, rotação de log e auto-restart): execute `server/Start_Server_VPS_Turbo.bat` (ou `server/start-server.ps1 -AutoRestart`).

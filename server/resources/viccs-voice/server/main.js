@@ -78,64 +78,96 @@ function checkPttConflict(rawKey) {
     return { ok: true, key, conflict: null, error: null };
 }
 
-// Lista exata extraída do binário client/ArcaneMPClient.dll (ArcaneMP 1.20.0 / 21 IDs preservados)
+// Lista pública de feitiços CALIBRÁVEIS e EQUIPÁVEIS por voz (18 feitiços, todos nativeCastable: true).
+// Regra fechada do Accio: só calibra quem é equipável nos 4 slots nativos.
+// Excluídos (nativeCastable: false — usados de forma convencional): Expulso, Protego, Revelio, Oppugno.
+// Equipáveis fora da voz por design (sem inventar fala):
+//   - Disillusionment (incantation: "none")
+//   - Transformation  (incantation: "none")
+//   - Firestorm       (incantation: "Incendio" — colide com Incendio, sem ID próprio no keyword spotter 1.20.0)
 const SPEECH_INCANTATIONS_1_20_0 = Object.freeze([
     'Accio',
     'ArrestoMomentum',
     'AvadaKedavra',
+    'Bombarda',
     'Confringo',
     'Crucio',
     'Depulso',
     'Descendo',
     'Diffindo',
     'Expelliarmus',
-    'Expulso',
     'Flipendo',
     'Glacius',
     'Imperius',
     'Incendio',
     'Levioso',
     'Lumos',
-    'Oppugno',
-    'Protego',
     'Reparo',
-    'Revelio',
     'Wingardium',
 ]);
+
+// IDs nativos do binário ArcaneMP 1.20.0 excluídos da calibração/equipagem (nativeCastable: false no Accio).
+const EXCLUDED_NON_EQUIPPABLE_SPEECH_IDS = Object.freeze([
+    'Expulso',
+    'Protego',
+    'Revelio',
+    'Oppugno',
+]);
+const EXCLUDED_NON_EQUIPPABLE_SET = new Set(EXCLUDED_NON_EQUIPPABLE_SPEECH_IDS.map((id) => id.toLowerCase()));
+
+// Transporte interno do binário ArcaneMP 1.20.0 (fronteira de baixo nível):
+// Ao ouvir "bombarda", o keyword spotter 1.20.0 emite `{ id: "Expulso" }`.
+// Traduzimos estritamente para o feitiço equipável `Bombarda` — `Expulso` nunca é exposto nem calibrável.
+const NATIVE_SPEECH_TRANSPORT_BY_SPELL = Object.freeze({
+    Bombarda: 'Expulso',
+});
+const NATIVE_EVENT_TO_EQUIPPABLE_SPELL = Object.freeze({
+    expulso: 'Bombarda',
+});
 
 const SPEECH_INCANTATIONS_SET = new Set(SPEECH_INCANTATIONS_1_20_0);
 const SPEECH_INCANTATIONS_LOWER = new Map(SPEECH_INCANTATIONS_1_20_0.map((id) => [id.toLowerCase(), id]));
 
-// Frases faladas exatas do binário client/ArcaneMPClient.dll (ArcaneMP 1.20.0)
+// Frases faladas públicas (sem expor IDs excluídos como "expulso").
 const SPEECH_SPOKEN_PHRASES_1_20_0 = Object.freeze({
     Accio: Object.freeze(['accio']),
     ArrestoMomentum: Object.freeze(['arresto momentum']),
     AvadaKedavra: Object.freeze(['avada kedavra']),
+    Bombarda: Object.freeze(['bombarda']),
     Confringo: Object.freeze(['confringo']),
     Crucio: Object.freeze(['crucio']),
     Depulso: Object.freeze(['depulso']),
     Descendo: Object.freeze(['descendo']),
     Diffindo: Object.freeze(['diffindo']),
     Expelliarmus: Object.freeze(['expelliarmus']),
-    Expulso: Object.freeze(['bombarda', 'expulso']),
     Flipendo: Object.freeze(['flipendo']),
     Glacius: Object.freeze(['glacius']),
     Imperius: Object.freeze(['imperio', 'imperius']),
     Incendio: Object.freeze(['incendio']),
     Levioso: Object.freeze(['levioso']),
     Lumos: Object.freeze(['lumos']),
-    Oppugno: Object.freeze(['oppugno']),
-    Protego: Object.freeze(['protego']),
     Reparo: Object.freeze(['reparo']),
-    Revelio: Object.freeze(['revelio']),
     Wingardium: Object.freeze(['wingardium leviosa']),
 });
 
-// Aliases reais entre catálogo Accio e Speech.incantations()
-// (hmp-spells mapeia Bombarda -> Spell_Expulso; ArcaneMP diz "Bombarda" -> { id: "Expulso" }).
-const ACCIO_TO_SPEECH_ALIAS = Object.freeze({
-    bombarda: 'Expulso',
-});
+// Aliases públicos (vazio: Bombarda agora é o próprio ID público calibrável, sem apontar para Expulso).
+const ACCIO_TO_SPEECH_ALIAS = Object.freeze({});
+
+function unwrapSpellsApi(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    if (typeof raw.getState === 'function') return raw;
+    if (raw.spells && typeof raw.spells === 'object' && typeof raw.spells.getState === 'function') return raw.spells;
+    return null;
+}
+
+function normalizeIncomingSpeechId(rawId) {
+    const clean = String(rawId || '').trim();
+    if (!clean) return '';
+    const lower = clean.toLowerCase();
+    const mapped = NATIVE_EVENT_TO_EQUIPPABLE_SPELL[lower];
+    if (mapped) return mapped;
+    return SPEECH_INCANTATIONS_LOWER.get(lower) || clean;
+}
 
 function parseJsonSafe(raw, fallback = {}) {
     if (typeof raw === 'string') {
@@ -205,13 +237,16 @@ function mapSpellIdToSpeechId(spellId, aliasMap = ACCIO_TO_SPEECH_ALIAS) {
     const slug = extractSpellSlug(spellId);
     if (!slug) return null;
     const lower = slug.toLowerCase();
+    if (EXCLUDED_NON_EQUIPPABLE_SET.has(lower)) return null;
     const direct = SPEECH_INCANTATIONS_LOWER.get(lower);
     if (direct) return direct;
 
     const entries = aliasMap && typeof aliasMap === 'object' ? aliasMap : ACCIO_TO_SPEECH_ALIAS;
     for (const [key, target] of Object.entries(entries)) {
         if (String(key).trim().toLowerCase() === lower) {
-            const canonical = SPEECH_INCANTATIONS_LOWER.get(String(target).trim().toLowerCase());
+            const targetLower = String(target).trim().toLowerCase();
+            if (EXCLUDED_NON_EQUIPPABLE_SET.has(targetLower)) continue;
+            const canonical = SPEECH_INCANTATIONS_LOWER.get(targetLower);
             if (canonical) return canonical;
         }
     }
@@ -239,7 +274,8 @@ function crossReferenceCatalog(catalog = [], aliasMap = ACCIO_TO_SPEECH_ALIAS) {
     for (const entry of list) {
         const id = String(entry?.id || '').trim();
         if (!id) continue;
-        const speechId = mapSpellIdToSpeechId(id, aliasMap);
+        const isNative = entry?.nativeCastable !== false;
+        const speechId = isNative ? mapSpellIdToSpeechId(id, aliasMap) : null;
         if (speechId) {
             coveredSpeechIds.add(speechId);
             matched.push({
@@ -247,32 +283,33 @@ function crossReferenceCatalog(catalog = [], aliasMap = ACCIO_TO_SPEECH_ALIAS) {
                 name: entry?.name || id,
                 accioIncantation: entry?.incantation ?? null,
                 speechId,
+                nativeTransportId: NATIVE_SPEECH_TRANSPORT_BY_SPELL[speechId] || speechId,
                 spokenPhrases: [...(SPEECH_SPOKEN_PHRASES_1_20_0[speechId] || [])],
-                viaAlias: speechId.toLowerCase() !== id.toLowerCase(),
-                nativeCastable: entry?.nativeCastable !== false,
+                viaAlias: false,
+                nativeCastable: true,
                 manaCost: Number(entry?.manaCost) || 0,
                 cooldownSeconds: Number(entry?.cooldownSeconds) || 0,
                 note: id === 'Bombarda'
-                    ? 'ArcaneMP emite { id: "Expulso" } ao ouvir "bombarda" ou "expulso".'
-                    : (id === 'Expulso'
-                        ? 'Compartilha { id: "Expulso" } com Bombarda; no Accio Expulso tem nativeCastable: false.'
-                        : (id === 'Imperius'
-                            ? 'Reconhecido como "imperio" ou "imperius".'
-                            : (id === 'Wingardium'
-                                ? 'Reconhecido como "wingardium leviosa".'
-                                : null))),
+                    ? 'Equipável e calibrável como Bombarda; transporte interno 1.20.0 oculto.'
+                    : (id === 'Imperius'
+                        ? 'Reconhecido como "imperio" ou "imperius".'
+                        : (id === 'Wingardium'
+                            ? 'Reconhecido como "wingardium leviosa".'
+                            : null)),
             });
         } else {
-            const note = id === 'Firestorm'
-                ? 'Sem ID próprio em Speech.incantations(); no catálogo Accio compartilha incantation="Incendio" (colisão intencionalmente não mapeada por padrão).'
-                : (String(entry?.incantation || '').toLowerCase() === 'none'
-                    ? 'Sem encantamento falado no catálogo Accio (incantation: "none") e ausente em Speech 1.20.0.'
-                    : 'Ausente em Speech.incantations() do binário ArcaneMP 1.20.0.');
+            const note = !isNative
+                ? 'Não equipável nos 4 slots (nativeCastable: false) — usado de forma convencional, fora da voz.'
+                : (id === 'Firestorm'
+                    ? 'Equipável sem ID próprio em Speech.incantations(); compartilha incantation="Incendio" (fora da voz por design).'
+                    : (String(entry?.incantation || '').toLowerCase() === 'none'
+                        ? 'Equipável sem encantamento falado definido (incantation: "none") — fora da voz por design.'
+                        : 'Ausente em Speech.incantations() do binário ArcaneMP 1.20.0.'));
             unsupported.push({
                 accioId: id,
                 name: entry?.name || id,
                 accioIncantation: entry?.incantation ?? null,
-                nativeCastable: entry?.nativeCastable !== false,
+                nativeCastable: isNative,
                 note,
             });
         }
@@ -312,11 +349,26 @@ async function resolvePlayerSpellSlots(player, deps = {}, maxSlots = MAX_NATIVE_
     const core = deps.core || null;
     const sessionReady = core?.sessions?.isReady ? Boolean(core.sessions.isReady(player)) : true;
 
-    const viccsSpells = deps.viccsSpells || null;
-    if (viccsSpells && typeof viccsSpells.getState === 'function') {
+    const viccsSpells = unwrapSpellsApi(deps.viccsSpells);
+    if (viccsSpells) {
         try {
             const state = await viccsSpells.getState(player);
             if (state && Array.isArray(state.slots)) {
+                const catalogManaById = new Map();
+                const catalogNativeById = new Map();
+                if (typeof viccsSpells.getCatalog === 'function') {
+                    try {
+                        const cat = viccsSpells.getCatalog();
+                        if (Array.isArray(cat)) {
+                            for (const c of cat) {
+                                const cid = extractSpellSlug(c?.id).toLowerCase();
+                                if (!cid) continue;
+                                catalogManaById.set(cid, Math.max(0, Number(c?.manaCost) || 0));
+                                catalogNativeById.set(cid, c?.nativeCastable !== false);
+                            }
+                        }
+                    } catch (_) {}
+                }
                 const learnedSet = new Set(
                     (Array.isArray(state.learned) ? state.learned : [])
                         .map((s) => extractSpellSlug(typeof s === 'string' ? s : s?.id).toLowerCase())
@@ -330,17 +382,26 @@ async function resolvePlayerSpellSlots(player, deps = {}, maxSlots = MAX_NATIVE_
                         slots.push({ slotIndex: i, spellId: null, name: null, speechId: null, spokenPhrases: [], learned: false, nativeCastable: false, manaCost: 0, cooldownEndsAt: 0 });
                         continue;
                     }
-                    const learned = learnedSet.size === 0 ? true : learnedSet.has(spellId.toLowerCase());
-                    const speechId = learned ? mapSpellIdToSpeechId(spellId, aliasMap) : null;
+                    const spellLower = spellId.toLowerCase();
+                    const isNative = slot.nativeCastable !== undefined
+                        ? slot.nativeCastable !== false
+                        : (catalogNativeById.has(spellLower) ? catalogNativeById.get(spellLower) : true);
+                    const learned = learnedSet.size === 0 ? true : learnedSet.has(spellLower);
+                    const speechId = (learned && isNative) ? mapSpellIdToSpeechId(spellId, aliasMap) : null;
+                    const slotMana = Number(slot.manaCost);
+                    const manaCost = Number.isFinite(slotMana) && slotMana > 0
+                        ? slotMana
+                        : (catalogManaById.get(spellLower) || 0);
                     slots.push({
                         slotIndex: i,
                         spellId,
                         name: slot.name || spellId,
                         speechId,
+                        nativeTransportId: speechId ? (NATIVE_SPEECH_TRANSPORT_BY_SPELL[speechId] || speechId) : null,
                         spokenPhrases: speechId ? [...(SPEECH_SPOKEN_PHRASES_1_20_0[speechId] || [])] : [],
                         learned,
-                        nativeCastable: slot.nativeCastable !== false,
-                        manaCost: Number(slot.manaCost) || 0,
+                        nativeCastable: isNative,
+                        manaCost,
                         cooldownEndsAt: Number(slot.cooldownEndsAt) || 0,
                     });
                 }
@@ -413,13 +474,19 @@ async function resolvePlayerSpellSlots(player, deps = {}, maxSlots = MAX_NATIVE_
  * Resolve qual dos 4 slots aprendidos corresponde ao `speechId` ouvido.
  */
 function resolveIncantationMatch(speechId, slots = [], preferencesMap = defaultConfig.speechIdToAccioPreferences) {
-    const cleanSpeech = SPEECH_INCANTATIONS_LOWER.get(String(speechId || '').trim().toLowerCase());
+    const normalized = normalizeIncomingSpeechId(speechId);
+    const cleanSpeech = SPEECH_INCANTATIONS_LOWER.get(normalized.toLowerCase());
     if (!cleanSpeech) {
         return { matched: false, reason: 'unsupported_incantation', speechId: String(speechId || '') };
     }
 
     const candidates = (Array.isArray(slots) ? slots : []).filter(
-        (s) => s && s.slotIndex >= 0 && s.slotIndex < MAX_NATIVE_SLOTS && s.learned === true && s.speechId === cleanSpeech,
+        (s) => s
+            && s.slotIndex >= 0
+            && s.slotIndex < MAX_NATIVE_SLOTS
+            && s.learned === true
+            && s.nativeCastable !== false
+            && s.speechId === cleanSpeech,
     );
     if (!candidates.length) {
         return { matched: false, reason: 'not_equipped_or_unlearned', speechId: cleanSpeech };
@@ -718,6 +785,7 @@ function createVoiceServer(deps = {}) {
         for (const [k, entry] of Object.entries(src)) {
             const cleanKey = String(k || '').trim();
             if (!cleanKey || !entry || typeof entry !== 'object') continue;
+            if (EXCLUDED_NON_EQUIPPABLE_SET.has(cleanKey.toLowerCase())) continue;
             const target = Math.max(1, Math.trunc(Number(entry.target) || calibrationTarget));
             const hits = Math.max(0, Math.min(target, Math.trunc(Number(entry.hits) || 0)));
             bySpeechId[cleanKey] = {
@@ -916,7 +984,7 @@ function createVoiceServer(deps = {}) {
 
     function getSpellsDeps() {
         return {
-            viccsSpells: deps.viccsSpells || null,
+            viccsSpells: unwrapSpellsApi(deps.viccsSpells),
             hmpSpells: deps.hmpSpells || null,
             core: getCoreApi(),
             aliasMap: cfg.spellIdToSpeechId || ACCIO_TO_SPEECH_ALIAS,
@@ -944,6 +1012,7 @@ function createVoiceServer(deps = {}) {
             practice: { ...cfg.practice, targetHits: calibrationTarget },
             filters: { ...cfg.filters },
             spellIdToSpeechId: { ...(cfg.spellIdToSpeechId || ACCIO_TO_SPEECH_ALIAS) },
+            nativeSpeechTransportBySpell: { ...NATIVE_SPEECH_TRANSPORT_BY_SPELL, ...(cfg.nativeSpeechTransportBySpell || {}) },
             supportedIncantations: [...SPEECH_INCANTATIONS_1_20_0],
             spokenPhrases: SPEECH_SPOKEN_PHRASES_1_20_0,
         };
@@ -1165,7 +1234,7 @@ function createVoiceServer(deps = {}) {
         const pid = playerKey(player);
         const now = nowFn();
         const data = parseJsonSafe(rawPayload, {});
-        const rawSpeechId = String(data.id || '').trim();
+        const rawSpeechId = normalizeIncomingSpeechId(data.id || '');
         const isPractice = data.practice === true;
         const pttHeld = data.pttHeld === true;
         const wandEquipped = data.wandEquipped === true;
@@ -1216,9 +1285,9 @@ function createVoiceServer(deps = {}) {
         // Modo prática: feedback estritamente binário (Reconhecido / Não reconhecido),
         // persiste calibração e emite log estruturado com manaBefore/manaAfter/unchanged.
         if (isPractice) {
-            const explicitTarget = String(data.targetSpeechId || '').trim();
-            const heardId = String(data.heard || rawSpeechId || '').trim();
-            const targetSpeech = (explicitTarget || String(data.speechId || heardId || '').trim()) || null;
+            const explicitTarget = normalizeIncomingSpeechId(data.targetSpeechId || '');
+            const heardId = normalizeIncomingSpeechId(data.heard || rawSpeechId || '');
+            const targetSpeech = (explicitTarget || normalizeIncomingSpeechId(data.speechId || heardId || '')) || null;
             const recognized = Boolean(heardId) && SPEECH_INCANTATIONS_SET.has(heardId) && (
                 !explicitTarget || explicitTarget.toLowerCase() === heardId.toLowerCase()
             );
@@ -1327,6 +1396,20 @@ function createVoiceServer(deps = {}) {
         }
 
         const slotSnapshot = await resolvePlayerSpellSlots(player, getSpellsDeps(), MAX_NATIVE_SLOTS);
+        if (castEnabled && slotSnapshot.degraded) {
+            logger.warn?.(`[viccs-voice][mana] player=#${pid} fonte degradada=${slotSnapshot.source} — bloqueando cast sem catálogo de custo real`);
+            return respond({
+                ok: false,
+                accepted: false,
+                cast: false,
+                mode: 'cast',
+                speechId: rawSpeechId,
+                spellId: null,
+                slotIndex: null,
+                slotSource: slotSnapshot.source,
+                reason: 'spell_catalog_unavailable',
+            });
+        }
         const match = resolveIncantationMatch(rawSpeechId, slotSnapshot.slots, cfg.speechIdToAccioPreferences);
 
         if (!match.matched) {
@@ -1697,7 +1780,11 @@ if (typeof module !== 'undefined' && module.exports) {
         checkPttConflict,
         SPEECH_INCANTATIONS_1_20_0,
         SPEECH_SPOKEN_PHRASES_1_20_0,
+        EXCLUDED_NON_EQUIPPABLE_SPEECH_IDS,
+        NATIVE_SPEECH_TRANSPORT_BY_SPELL,
         ACCIO_TO_SPEECH_ALIAS,
+        unwrapSpellsApi,
+        normalizeIncomingSpeechId,
         isCastModeEnabled,
         isSessionNotReadyError,
         normalizeDeviceKey,

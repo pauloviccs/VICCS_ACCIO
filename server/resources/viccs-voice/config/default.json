@@ -29,7 +29,7 @@
   "practice": {
     "enabled": true,
     "allowWithoutWand": true,
-    "timeoutMs": 6000,
+    "timeoutMs": 8000,
     "targetHits": 3
   },
   "filters": {
@@ -38,11 +38,12 @@
     "windowMs": 3000,
     "requireExactSupportedId": true
   },
-  "spellIdToSpeechId": {
+  "spellIdToSpeechId": {},
+  "nativeSpeechTransportBySpell": {
     "Bombarda": "Expulso"
   },
   "speechIdToAccioPreferences": {
-    "Expulso": ["Bombarda", "Expulso"],
+    "Bombarda": ["Bombarda"],
     "Imperius": ["Imperius"],
     "Wingardium": ["Wingardium"]
   },
@@ -50,23 +51,20 @@
     "Accio": ["accio"],
     "ArrestoMomentum": ["arresto momentum"],
     "AvadaKedavra": ["avada kedavra"],
+    "Bombarda": ["bombarda"],
     "Confringo": ["confringo"],
     "Crucio": ["crucio"],
     "Depulso": ["depulso"],
     "Descendo": ["descendo"],
     "Diffindo": ["diffindo"],
     "Expelliarmus": ["expelliarmus"],
-    "Expulso": ["bombarda", "expulso"],
     "Flipendo": ["flipendo"],
     "Glacius": ["glacius"],
     "Imperius": ["imperio", "imperius"],
     "Incendio": ["incendio"],
     "Levioso": ["levioso"],
     "Lumos": ["lumos"],
-    "Oppugno": ["oppugno"],
-    "Protego": ["protego"],
     "Reparo": ["reparo"],
-    "Revelio": ["revelio"],
     "Wingardium": ["wingardium leviosa"]
   }
 }

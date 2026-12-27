@@ -143,6 +143,7 @@
         let domReady = false;
         let els = {};
         let lastDevicesKey = '';
+        let lastSlotsKey = '';
         let capturingPtt = false;
         let cleanupCaptureListeners = null;
 
@@ -445,6 +446,16 @@
             if (!els.slotsGrid) return;
             const rawSlots = Array.isArray(state.slots) ? state.slots.slice(0, 4) : [];
             const activeTarget = state.calibration?.attemptActive ? state.calibration?.activeTarget : null;
+            const slotsKey = [
+                state.connected ? 1 : 0,
+                activeTarget || '',
+                ...Array.from({ length: 4 }, (_, i) => {
+                    const s = rawSlots[i] || {};
+                    return `${i}:${s.spellId || ''}:${s.speechId || ''}:${s.learned !== false ? 1 : 0}:${s.nativeCastable !== false ? 1 : 0}:${s.calibrationHits || 0}:${s.calibrationTarget || 3}:${s.calibrated ? 1 : 0}`;
+                }),
+            ].join('|');
+            if (slotsKey === lastSlotsKey) return;
+            lastSlotsKey = slotsKey;
             const cards = [];
 
             for (let i = 0; i < 4; i++) {
@@ -453,7 +464,8 @@
                 const target = Math.max(1, Number(slot.calibrationTarget) || 3);
                 const hits = Math.max(0, Math.min(target, Math.trunc(Number(slot.calibrationHits) || 0)));
                 const hasSpell = Boolean(slot.spellId);
-                const supported = hasSpell && Boolean(slot.speechId) && slot.learned !== false;
+                const isEquippable = slot.nativeCastable !== false;
+                const supported = hasSpell && isEquippable && Boolean(slot.speechId) && slot.learned !== false;
                 const isCalibratingThis = Boolean(activeTarget && slot.speechId && activeTarget === slot.speechId);
                 const iconUrl = resolveSpellIcon(slot);
 
@@ -491,7 +503,8 @@
                 info.appendChild(el('div', 'vt-slot-name', hasSpell ? (slot.name || slot.spellId) : 'Vazio'));
 
                 let phraseText = 'Equipe um feitiço no Grimório';
-                if (hasSpell && slot.learned === false) phraseText = 'Ainda não aprendido';
+                if (hasSpell && !isEquippable) phraseText = 'Usado de forma convencional';
+                else if (hasSpell && slot.learned === false) phraseText = 'Ainda não aprendido';
                 else if (supported) {
                     const hint = resolvePhoneticHint(slot);
                     if (hint) {
@@ -502,7 +515,7 @@
                             : `"${slot.speechId}"`;
                         phraseText = `Diga: ${phrases}`;
                     }
-                } else if (hasSpell) phraseText = 'Fora do repertório vocal atual';
+                } else if (hasSpell) phraseText = 'Sem encantamento de voz';
                 info.appendChild(el('div', `vt-slot-phrase${supported && resolvePhoneticHint(slot) ? ' is-phonetic' : ''}`, phraseText));
 
                 hero.append(ring, info);
@@ -539,6 +552,16 @@
                         calBtn.type = 'button';
                         calBtn.disabled = !state.connected;
                         calBtn.addEventListener('click', () => {
+                            state.calibration = {
+                                ...state.calibration,
+                                attemptActive: true,
+                                activeTarget: slot.speechId,
+                                state: 'listening',
+                            };
+                            state.practiceActive = true;
+                            state.practiceTargetSpeechId = slot.speechId;
+                            lastSlotsKey = '';
+                            render();
                             send('voice:calibrate:start', { speechId: slot.speechId, spellId: slot.spellId || slot.speechId });
                         });
                         actions.appendChild(calBtn);

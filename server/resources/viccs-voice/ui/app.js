@@ -147,6 +147,7 @@
   let capturingPtt = false;
   let cleanupCapture = null;
   let lastDevicesKey = '';
+  let lastSlotsKey = '';
   let lastPttLabel = 'V';
 
   function formatRuntimeEyebrow(runtimeVersion) {
@@ -291,12 +292,22 @@
 
   function renderSlots(slots, activeTarget) {
     if (!els.slotsGrid) return;
-    els.slotsGrid.innerHTML = '';
     const list = Array.isArray(slots) ? slots.slice(0, 4) : [];
+    const slotsKey = [
+      activeTarget || '',
+      ...Array.from({ length: 4 }, (_, i) => {
+        const s = list[i] || {};
+        return `${i}:${s.spellId || ''}:${s.speechId || ''}:${s.learned !== false ? 1 : 0}:${s.nativeCastable !== false ? 1 : 0}:${s.calibrationHits || 0}:${s.calibrationTarget || 3}:${s.calibrated ? 1 : 0}`;
+      }),
+    ].join('|');
+    if (slotsKey === lastSlotsKey) return;
+    lastSlotsKey = slotsKey;
+    els.slotsGrid.innerHTML = '';
     for (let i = 0; i < 4; i++) {
       const s = list[i] || { slotIndex: i, spellId: null };
       const hasSpell = Boolean(s.spellId);
-      const supported = hasSpell && Boolean(s.speechId) && s.learned !== false;
+      const isEquippable = s.nativeCastable !== false;
+      const supported = hasSpell && isEquippable && Boolean(s.speechId) && s.learned !== false;
       const target = Math.max(1, Number(s.calibrationTarget) || 3);
       const hits = Math.max(0, Math.min(target, Math.trunc(Number(s.calibrationHits) || 0)));
       const isListeningThis = Boolean(activeTarget && s.speechId && activeTarget === s.speechId);
@@ -350,6 +361,7 @@
       const phoneticHint = supported ? resolvePhoneticHint(s) : '';
       phraseEl.className = `slot-phrase${phoneticHint ? ' is-phonetic' : ''}`;
       if (!hasSpell) phraseEl.textContent = 'Equipe um feitiço no Grimório';
+      else if (!isEquippable) phraseEl.textContent = 'Usado de forma convencional';
       else if (s.learned === false) phraseEl.textContent = 'Ainda não aprendido';
       else if (supported) {
         if (phoneticHint) {
@@ -360,7 +372,7 @@
             : `"${s.speechId}"`;
           phraseEl.textContent = `Diga: ${phrases}`;
         }
-      } else phraseEl.textContent = 'Fora do repertório vocal atual';
+      } else phraseEl.textContent = 'Sem encantamento de voz';
       info.appendChild(phraseEl);
 
       hero.appendChild(ring);
@@ -403,6 +415,13 @@
           calBtn.className = s.calibrated ? 'btn-ghost btn-sm' : 'btn-gold btn-sm';
           calBtn.textContent = s.calibrated ? 'Testar novamente' : `Calibrar (${hits}/${target})`;
           calBtn.addEventListener('click', () => {
+            practiceActive = true;
+            if (els.practiceVerdict) {
+              els.practiceVerdict.textContent = 'Ouvindo…';
+              els.practiceVerdict.className = 'verdict verdict-listening';
+            }
+            lastSlotsKey = '';
+            renderSlots(list, s.speechId);
             emitHost('viccs:voice:ui:practice', { active: true, targetSpeechId: s.speechId, targetSpellId: s.spellId || s.speechId });
           });
           actions.appendChild(calBtn);

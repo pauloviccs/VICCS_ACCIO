@@ -314,9 +314,10 @@ test('aba Voz no Livro: runtimeVersion dinâmico, fallback visível, nível 0% e
             },
             {
                 slotIndex: 1,
-                spellId: 'Stupefy',
-                name: 'Estupefaça',
+                spellId: 'Protego',
+                name: 'Protego',
                 learned: true,
+                nativeCastable: false,
                 speechId: null,
                 calibrationHits: 0,
                 calibrationLabel: 'Não calibrado',
@@ -332,7 +333,7 @@ test('aba Voz no Livro: runtimeVersion dinâmico, fallback visível, nível 0% e
     assert.match(txt1, /ArcaneMP 1\.20\.4/);
     assert.match(txt1, /Modo Treino/);
     assert.match(txt1, /Apertar para falar/);
-    assert.match(txt1, /Fora do repertório vocal atual/);
+    assert.match(txt1, /Usado de forma convencional/);
     assert.match(txt1, /LU-mus/, 'Dica fonética PT-BR deve aparecer no card de Lumos');
     assert.match(txt1, /Microfone salvo indisponível\. Usando Headset Real\./);
     assert.match(txt1, /Em uso: Headset Real/);
@@ -354,11 +355,33 @@ test('aba Voz no Livro: runtimeVersion dinâmico, fallback visível, nível 0% e
     micSelect.dispatch('change');
     assert.ok(calledEvents.some((e) => e.ev === 'voice:mic:select' && e.payload.device === 'Microfone USB'));
 
-    // Iniciar calibração de Lumos (3x binária)
+    // Iniciar calibração de Lumos (3x binária) — garante também que atualizar só o nível do mic NÃO destrói o botão DOM!
     const calBtn = findAll(view, (n) => n.tagName === 'BUTTON' && collectText(n).includes('Calibrar (0/3)'))[0];
     assert.ok(calBtn);
+    emit('viccs:ui:book:voice:state', {
+        runtimeVersion: '1.20.4',
+        mode: 'shadow',
+        speechCastEnabled: false,
+        cast: false,
+        speechAvailable: true,
+        supportedCount: 18,
+        pttHeld: false,
+        wandEquipped: true,
+        isListening: false,
+        mic: { device: 'Headset Real', deviceLabel: 'Headset Real', devices: ['Headset Real', 'Microfone USB'], transmitMode: 'pushToTalk', talking: true, level: 0.35, pttKey: 'v', canSelectDevice: true },
+        slots: [
+            { slotIndex: 0, spellId: 'Lumos', name: 'Lumos', learned: true, nativeCastable: true, speechId: 'Lumos', spokenPhrases: ['lumos'], calibrationHits: 0, calibrationLabel: 'Não calibrado', calibrated: false },
+            { slotIndex: 1, spellId: 'Protego', name: 'Protego', learned: true, nativeCastable: false, speechId: null, calibrationHits: 0, calibrationLabel: 'Não calibrado', calibrated: false },
+            { slotIndex: 2, spellId: null },
+            { slotIndex: 3, spellId: null },
+        ],
+        calibration: { target: 3, bySpeechId: {}, lastVerdict: null, activeTarget: null, attemptActive: false, state: 'idle' },
+    });
+    const calBtnAfterMicTick = findAll(view, (n) => n.tagName === 'BUTTON' && collectText(n).includes('Calibrar (0/3)'))[0];
+    assert.equal(calBtnAfterMicTick, calBtn, 'Atualizar nível do mic NÃO pode recriar/destruir o botão Calibrar');
     calBtn.dispatch('click');
     assert.ok(calledEvents.some((e) => e.ev === 'voice:calibrate:start' && e.payload.speechId === 'Lumos'));
+    assert.equal(findAll(view, (n) => String(n.className).includes('vt-verdict-badge'))[0].textContent, 'Ouvindo…', 'Feedback Ouvindo… imediato ao clicar');
 
     // Estado durante espera de calibração: "Ouvindo…" e botão "Registrar falha" (NUNCA "Não foi ouvido")
     emit('viccs:ui:book:voice:state', {

@@ -151,30 +151,52 @@ test('runtimeVersion dinâmico no servidor e no cliente (sem hardcode 1.19.3)', 
     assert.equal(clientFromServer.buildDiagnosticSnapshot().runtimeVersion, '1.20.9');
 });
 
-test('cruzamento real: 21 incantations do binário 1.20.0 × catálogo real do Accio × hmp-spells', () => {
-    assert.equal(SPEECH_INCANTATIONS_1_20_0.length, 21);
+test('cruzamento real: somente feitiços equipáveis (nativeCastable: true) entram na lista calibrável (18 IDs, ZERO false)', () => {
+    assert.equal(SPEECH_INCANTATIONS_1_20_0.length, 18);
+
+    const catalogById = new Map(accioCatalog.map((c) => [c.id.toLowerCase(), c]));
+
+    // Trava permanente: nenhum feitiço com nativeCastable: false pode existir em SPEECH_INCANTATIONS_1_20_0 nem em spokenPhrases
+    const excluded = ['Expulso', 'Protego', 'Revelio', 'Oppugno'];
+    for (const bad of excluded) {
+        assert.equal(SPEECH_INCANTATIONS_1_20_0.includes(bad), false, `${bad} (nativeCastable: false) NÃO pode voltar para a lista de calibração`);
+        assert.equal(Object.prototype.hasOwnProperty.call(voiceConfig.spokenPhrases, bad), false, `${bad} NÃO pode existir em config.spokenPhrases`);
+    }
 
     for (const sid of SPEECH_INCANTATIONS_1_20_0) {
+        const meta = catalogById.get(sid.toLowerCase());
+        assert.ok(meta, `${sid} precisa existir no catálogo real do Accio`);
+        assert.equal(meta.nativeCastable !== false, true, `${sid} precisa ser equipável (nativeCastable: true)`);
         assert.match(hmpSpellsServerSrc, new RegExp(`\\["${sid}",\\s*"Spell_`), `hmp-spells precisa conhecer ${sid}`);
         assert.ok(Array.isArray(SPEECH_SPOKEN_PHRASES_1_20_0[sid]) && SPEECH_SPOKEN_PHRASES_1_20_0[sid].length > 0);
     }
 
     const xref = crossReferenceCatalog(accioCatalog, voiceConfig.spellIdToSpeechId);
-    assert.equal(xref.speechTotal, 21);
+    assert.equal(xref.speechTotal, 18);
     assert.equal(xref.catalogTotal, accioCatalog.length);
-    assert.equal(xref.speechOnly.length, 0, 'Todos os 21 IDs nativos do Speech 1.20.0 devem estar cobertos no catálogo Accio');
+    assert.equal(xref.speechOnly.length, 0, 'Todos os 18 feitiços calibráveis devem existir no catálogo Accio');
+    assert.equal(xref.matched.length, 18);
+    assert.ok(xref.matched.every((m) => m.nativeCastable === true), 'matched nunca pode conter nativeCastable: false');
 
-    assert.equal(xref.matched.length, 22);
+    // Bombarda resolve para o próprio Bombarda (sem apontar para Expulso)
     const bombarda = xref.matched.find((m) => m.accioId === 'Bombarda');
     assert.ok(bombarda);
-    assert.equal(bombarda.speechId, 'Expulso');
-    assert.equal(bombarda.viaAlias, true);
-    assert.deepEqual(bombarda.spokenPhrases, ['bombarda', 'expulso']);
+    assert.equal(bombarda.speechId, 'Bombarda');
+    assert.equal(bombarda.viaAlias, false);
+    assert.equal(bombarda.manaCost, 22);
+    assert.deepEqual(bombarda.spokenPhrases, ['bombarda']);
 
+    // Glacius entra com encantamento próprio
+    const glacius = xref.matched.find((m) => m.accioId === 'Glacius');
+    assert.ok(glacius);
+    assert.equal(glacius.speechId, 'Glacius');
+    assert.deepEqual(glacius.spokenPhrases, ['glacius']);
+
+    // Fora da voz: não equipáveis e equipáveis sem encantamento próprio
     const unsupportedIds = new Set(xref.unsupported.map((u) => u.accioId));
-    assert.ok(unsupportedIds.has('Stupefy'));
-    assert.ok(unsupportedIds.has('Alohomora'));
-    assert.ok(unsupportedIds.has('Firestorm'));
+    for (const id of ['Expulso', 'Protego', 'Revelio', 'Oppugno', 'Stupefy', 'Alohomora', 'Disillusionment', 'Transformation', 'Firestorm']) {
+        assert.ok(unsupportedIds.has(id), `${id} deve estar fora da voz`);
+    }
 });
 
 test('modo sombra explícito (cast: false): apenas loga e responde com latência, NUNCA conjura nem debita mana', async () => {
@@ -212,20 +234,20 @@ test('modo sombra explícito (cast: false): apenas loga e responde com latência
     assert.ok(logs.some((l) => l.includes('[shadow]') && l.includes('Lumos')));
 });
 
-test('listen dinâmico fica restrito aos 4 slots aprendidos (ignora slot 5, não aprendidos e não suportados)', () => {
+test('listen dinâmico fica restrito aos 4 slots aprendidos e equipáveis (ignora slot 5, não aprendidos e nativeCastable: false)', () => {
     const ids = computeListenableIds({
         slots: [
-            { slotIndex: 0, spellId: 'Lumos', learned: true, speechId: 'Lumos' },
-            { slotIndex: 1, spellId: 'Bombarda', learned: true },
-            { slotIndex: 2, spellId: 'Stupefy', learned: true },
-            { slotIndex: 3, spellId: 'Incendio', learned: false },
-            { slotIndex: 4, spellId: 'Accio', learned: true, speechId: 'Accio' },
+            { slotIndex: 0, spellId: 'Lumos', learned: true, nativeCastable: true, speechId: 'Lumos' },
+            { slotIndex: 1, spellId: 'Bombarda', learned: true, nativeCastable: true },
+            { slotIndex: 2, spellId: 'Protego', learned: true, nativeCastable: false },
+            { slotIndex: 3, spellId: 'Incendio', learned: false, nativeCastable: true },
+            { slotIndex: 4, spellId: 'Accio', learned: true, nativeCastable: true, speechId: 'Accio' },
         ],
         availableIncantations: [...SPEECH_INCANTATIONS_1_20_0],
         aliasMap: voiceConfig.spellIdToSpeechId,
     });
 
-    assert.deepEqual(ids, ['Lumos', 'Expulso']);
+    assert.deepEqual(ids, ['Lumos', 'Bombarda']);
 });
 
 test('PTT + varinha + minPttHoldMs (120ms) + allowDuplicateWindowMs (450ms) protegem contra falso positivo', () => {
@@ -577,7 +599,7 @@ test('cast server-authoritative valida PTT, varinha, minPttHoldMs, spell_cooldow
             },
         },
         castDispatcher: async ({ speechId }) => (
-            speechId === 'Expulso' ? { ok: false, reason: 'client_cast_failed' } : { ok: true }
+            speechId === 'Bombarda' ? { ok: false, reason: 'client_cast_failed' } : { ok: true }
         ),
         logger: { info: (m) => logs.push(m), warn: (m) => logs.push(m), debug() {}, error() {} },
     });
@@ -600,9 +622,9 @@ test('cast server-authoritative valida PTT, varinha, minPttHoldMs, spell_cooldow
     assert.equal(badTarget.reason, 'no_target_in_range');
     assert.equal(debits, 0);
 
-    // falha pós-débito (Bombarda/Expulso) -> debita 1x e reembolsa integralmente com log estruturado
+    // falha pós-débito (Bombarda) -> debita 1x e reembolsa integralmente com log estruturado
     clock += 3100; // nova janela do rate limiter (windowMs=3000)
-    const failed = await server.handleIncantation(player, { id: 'Expulso', pttHeld: true, pttHoldMs: 300, wandEquipped: true, clientLatencyMs: 300 });
+    const failed = await server.handleIncantation(player, { id: 'Bombarda', pttHeld: true, pttHoldMs: 300, wandEquipped: true, clientLatencyMs: 300 });
     assert.equal(failed.ok, false);
     assert.equal(failed.fizzled, true);
     assert.equal(failed.refund.method, 'viccs-needs:refundMana');
@@ -1315,4 +1337,192 @@ test('log estruturado [viccs-voice][cast] emitido para todas as recusas server-a
     assert.ok(castLogs.some((l) => l.includes('reason=wand_not_equipped')));
     assert.ok(castLogs.some((l) => l.includes('reason=spell_cooldown')));
     assert.ok(castLogs.some((l) => l.includes('reason=insufficient_mana')));
+});
+
+test('regressão logs/60 #1: namespace { spells, status } de viccs-spells debita Lumos 3 / Accio 10 / Incendio 14, reembolsa recusa e bloqueia fallback sem catálogo', async () => {
+    let clock = 90000;
+    let mana = 30;
+    const logs = [];
+    const core = makeCoreMock({ ready: true });
+    const player = makePlayer(62);
+
+    const rawViccsSpells = makeViccsSpellsMock({
+        learned: ['Lumos', 'Accio', 'Incendio'],
+        slots: ['Lumos', 'Accio', 'Incendio', null, null],
+    });
+    // Formato REAL entregue por viccs-core.ecosystem.getApi('viccs-spells')!
+    const wrappedViccsSpells = {
+        spells: {
+            ...rawViccsSpells,
+            getCatalog: () => accioCatalog.map((s) => ({ ...s })),
+        },
+        status: () => ({ ready: true }),
+    };
+
+    const server = createVoiceServer({
+        now: () => clock,
+        core,
+        config: { ...voiceConfig, speechCastEnabled: true, cast: true, minPttHoldMs: 120, globalCooldownMs: 600 },
+        viccsSpells: wrappedViccsSpells,
+        needs: {
+            needs: {
+                async getNeeds() { return { mana, manaMax: 100 }; },
+                async consumeMana(_p, amt) {
+                    if (mana < amt) return { ok: false, reason: 'insufficient_mana' };
+                    mana -= amt;
+                    return { ok: true, remaining: mana };
+                },
+                async refundMana(_p, amt) { mana += amt; return { ok: true, refunded: amt, remaining: mana }; },
+            },
+            status: () => ({ ready: true }),
+        },
+        castDispatcher: async ({ speechId }) => (
+            speechId === 'Incendio' ? { ok: false, reason: 'cast_aborted' } : { ok: true }
+        ),
+        logger: { info: (m) => logs.push(m), warn: (m) => logs.push(m), debug() {}, error() {} },
+    });
+
+    // Lumos debita 3 uma vez
+    const rLumos = await server.handleIncantation(player, { id: 'Lumos', pttHeld: true, pttHoldMs: 250, wandEquipped: true });
+    assert.equal(rLumos.ok, true);
+    assert.equal(rLumos.debitedMana, 3);
+    assert.equal(mana, 27);
+    assert.ok(logs.some((l) => l.includes('[viccs-voice][mana] action=debit') && l.includes('spell=Lumos') && l.includes('amount=3')));
+
+    // Accio debita 10
+    clock += 1000;
+    const rAccio = await server.handleIncantation(player, { id: 'Accio', pttHeld: true, pttHoldMs: 250, wandEquipped: true });
+    assert.equal(rAccio.ok, true);
+    assert.equal(rAccio.debitedMana, 10);
+    assert.equal(mana, 17);
+
+    // Incendio (14) falha pós-débito -> reembolsa 14 integralmente
+    clock += 1000;
+    const rInc = await server.handleIncantation(player, { id: 'Incendio', pttHeld: true, pttHoldMs: 250, wandEquipped: true });
+    assert.equal(rInc.ok, false);
+    assert.equal(rInc.fizzled, true);
+    assert.equal(mana, 17);
+    assert.ok(logs.some((l) => l.includes('[viccs-voice][mana] action=refund') && l.includes('spell=Incendio') && l.includes('amount=14')));
+
+    // Segunda Accio (10 -> sobra 7) e depois Incendio (14 > 7) -> recusado por insufficient_mana
+    clock += 3100;
+    assert.equal((await server.handleIncantation(player, { id: 'Accio', pttHeld: true, pttHoldMs: 250, wandEquipped: true })).ok, true);
+    assert.equal(mana, 7);
+    clock += 1000;
+    const rNoMana = await server.handleIncantation(player, { id: 'Incendio', pttHeld: true, pttHoldMs: 250, wandEquipped: true });
+    assert.equal(rNoMana.ok, false);
+    assert.equal(rNoMana.reason, 'insufficient_mana');
+    assert.equal(mana, 7);
+
+    // Fallback degradado (sem viccs-spells) NUNCA conjura de graça em modo cast
+    const degradedServer = createVoiceServer({
+        now: () => clock,
+        core,
+        config: { ...voiceConfig, speechCastEnabled: true, cast: true, minPttHoldMs: 120 },
+        hmpSpells: {
+            policy: { async resolve() { return { policy: { unlockSpells: ['Lumos'] }, assignments: [['Lumos']] }; } },
+            catalog: { resolve: (id) => id },
+        },
+        logger: { info: (m) => logs.push(m), warn: (m) => logs.push(m), debug() {}, error() {} },
+    });
+    const rDeg = await degradedServer.handleIncantation(player, { id: 'Lumos', pttHeld: true, pttHoldMs: 250, wandEquipped: true });
+    assert.equal(rDeg.ok, false);
+    assert.equal(rDeg.reason, 'spell_catalog_unavailable');
+});
+
+test('regressão logs/60 #3: 10 cliques seguidos de calibração sem clique morto, logs [cal-flow], dedup de poll e transporte Bombarda', () => {
+    let clock = 1000;
+    let timeoutCb = null;
+    let talking = false;
+    let level = 0;
+    const calLogs = [];
+    const uiSnapshots = [];
+    const listenCalls = [];
+
+    const client = createVoiceClient({
+        now: () => clock,
+        setTimeout: (fn) => { timeoutCb = fn; return 1; },
+        clearTimeout: () => { timeoutCb = null; },
+        speech: {
+            isAvailable: () => true,
+            incantations: () => ['Lumos', 'Accio', 'Incendio', 'Expulso', 'Protego', 'Revelio', 'Oppugno'],
+            listen: (ids) => listenCalls.push([...ids]),
+            stop: () => {},
+        },
+        voice: {
+            getTransmitMode: () => 'pushToTalk',
+            getPushToTalkKey: () => 'v',
+            isTalking: () => talking,
+            getInputLevel: () => level,
+        },
+        localPlayer: { wand: { isEquipped: () => true } },
+        uiEmit: (snap) => uiSnapshots.push(snap),
+        logger: { info: (m) => calLogs.push(m), warn: (m) => calLogs.push(m), debug() {} },
+    });
+
+    client.applyServerState({
+        source: 'viccs-spells',
+        slots: [
+            { slotIndex: 0, spellId: 'Lumos', speechId: 'Lumos', learned: true, nativeCastable: true },
+            { slotIndex: 1, spellId: 'Accio', speechId: 'Accio', learned: true, nativeCastable: true },
+            { slotIndex: 2, spellId: 'Bombarda', speechId: 'Bombarda', learned: true, nativeCastable: true },
+            { slotIndex: 3, spellId: 'Protego', speechId: null, learned: true, nativeCastable: false },
+        ],
+    });
+
+    // Lista pública exclui Protego/Revelio/Oppugno/Expulso e expõe Bombarda
+    const pubSupported = client.buildDiagnosticSnapshot().supportedIncantations;
+    assert.ok(pubSupported.includes('Bombarda'));
+    for (const bad of ['Expulso', 'Protego', 'Revelio', 'Oppugno']) {
+        assert.equal(pubSupported.includes(bad), false, `UI não pode receber ${bad}`);
+    }
+
+    // Sem Bombarda equipado/calibrando, { id: 'Expulso' } é descartado
+    assert.equal(client.handleNativeIncantation({ id: 'Expulso' }).forwarded, false);
+
+    // Dedup de poll: 5 chamadas sem mudança não emitem snapshots extras
+    const countBeforePoll = uiSnapshots.length;
+    for (let i = 0; i < 5; i++) client.reconcileListening();
+    assert.equal(uiSnapshots.length, countBeforePoll, 'Polling sem mudança de estado não deve disparar re-render');
+
+    // 10 cliques seguidos de calibração (alternando heard / timeout / cancel / Bombarda transporte)
+    const targets = ['Lumos', 'Accio', 'Bombarda', 'Lumos', 'Accio', 'Bombarda', 'Lumos', 'Accio', 'Lumos', 'Accio'];
+    for (let i = 0; i < 10; i++) {
+        clock += 1000;
+        const t = targets[i];
+        talking = false;
+        level = 0;
+        const started = client.startCalibration(t, t);
+        assert.equal(started.ok, true, `Clique ${i + 1} em ${t} deve entrar`);
+        assert.equal(client.status().practiceActive, true);
+        assert.equal(client.buildDiagnosticSnapshot().calibration.state, 'listening');
+
+        if (i % 3 === 0) {
+            talking = true;
+            level = 0.4;
+            client.reconcileListening();
+            clock += 300;
+            const rawId = t === 'Bombarda' ? 'Expulso' : t;
+            const h = client.handleNativeIncantation({ id: rawId });
+            assert.equal(h.forwarded, true);
+            assert.equal(h.recognized, true, `Clique ${i + 1} (${t}) deve reconhecer`);
+        } else if (i % 3 === 1) {
+            assert.ok(timeoutCb);
+            timeoutCb();
+            assert.equal(client.status().practiceActive, false);
+            assert.equal(client.buildDiagnosticSnapshot().calibration.state, 'not_heard');
+        } else {
+            client.stopCalibration();
+            assert.equal(client.status().practiceActive, false);
+        }
+    }
+
+    assert.equal(calLogs.filter((l) => l.includes('[viccs-voice][cal-flow] stage=enter_practice')).length, 10);
+    assert.ok(calLogs.some((l) => l.includes('stage=listen_open')));
+    assert.ok(calLogs.some((l) => l.includes('stage=first_audio')));
+    assert.ok(calLogs.some((l) => l.includes('stage=heard')));
+    assert.ok(calLogs.some((l) => l.includes('stage=timeout')));
+    assert.ok(calLogs.some((l) => l.includes('stage=cancel')));
+    // Quando calibra Bombarda, Speech.listen recebe o transporte interno ['Expulso']
+    assert.ok(listenCalls.some((ids) => ids.length === 1 && ids[0] === 'Expulso'));
 });

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-25T13:03:58.141Z",
+  "generatedAt": "2026-12-28T02:04:31.889Z",
   "launcher": {
     "displayVersion": "0.0.9.a",
     "semver": "0.0.9",
@@ -10,9 +10,9 @@
     "installerUrl": "http://45.146.81.41:27080/launcher/Accio_RP_Launcher_0.0.9_x64-setup.exe",
     "installerSha256": "c25914d0740bc0c16405de788d61ad3dfb00bb6ca600843fda68e15bb348ef25",
     "releaseNotes": [
-      "[OBRIGATÓRIA] Atualização exigida para compatibilidade com ArcaneMP 1.20.0 (Framework 46.0.0). Clientes antigos não conectam ao servidor e vice-versa.",
-      "Runtime do cliente atualizado para ArcaneMP 1.20.0 com modelos locais de fala (ONNX zipformer2 + whisper/tiny.en).",
-      "Voice casting permanece em modo sombra (cast: false) com teto rígido de 4 slots nativos de magia.",
+      "[OBRIGATÓRIA] Runtime atualizado para ArcaneMP 1.20.1 (Framework 46.0.0) com correções de bolhas de Protego fantasmas, crash de animação recarregada e prompt de baú saqueado.",
+      "Runtime do cliente mantém modelos locais de fala (ONNX zipformer2 + whisper/tiny.en) com conjuração por voz para os 18 feitiços aprendidos (equipados ou não nos 4 slots rápidos).",
+      "Menu radial no TAB integrado ao inventário e contratos de varinha/vassoura/montaria, grade do inventário sem sobreposição de ícones e SFX discretos por categoria.",
       "Inclui convergência de inventário (patch local hmp-inventory) e correções das levas de testes recentes."
     ]
   },
@@ -35,20 +35,20 @@
     }
   },
   "clientRuntime": {
-    "arcanempVersion": "1.20.0",
+    "arcanempVersion": "1.20.1",
     "frameworkVersion": "46.0.0",
-    "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.20.0.zip",
-    "archiveSha256": "ad5faae24feddfe113bc9af780cfa17fe09cc31bb7ae4d17547fece43e60283a",
+    "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.20.1.zip",
+    "archiveSha256": "4dc1d8280c7ad1cf43a219a7e9e9dfdb113e4d9bce592c65280d9f0cc68492df",
     "requiredFiles": [
       {
         "path": "ArcaneMPLauncher.exe",
-        "sha256": "9b7e20f6d60a8cc56e7c2b7989c04975ef9d4cfe517ddd102edb71e1e8ca40ba",
-        "size": 6679256
+        "sha256": "6fc7f3d107762b1b85f9ffa5a18bb19e53c1cab09b2d6744c4e8a08845bbb85f",
+        "size": 6678384
       },
       {
         "path": "ArcaneMPClient.dll",
-        "sha256": "2279d43f4aa6081aa3b68a67c660fb609516de38ddca11e4daa1db0f7614f9e4",
-        "size": 49102544
+        "sha256": "ed4469a1890d091ca0b0c67a085b1d2c4e9922a0bf6fcc917fc621301994b5e2",
+        "size": 49123184
       },
       {
         "path": "files/paks/RemoteAvatar_P.pak",

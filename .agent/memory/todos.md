@@ -1,5 +1,15 @@
 # TODO List — VICCS Accio HL Server
 
+## Leva Atual — Voz Aprendida, Radial `TAB`, `logs/61` & ArcaneMP `1.20.1` (`2026-12-27`)
+
+- [x] `10e`: Conjuração/calibração por voz para qualquer dos 18 feitiços aprendidos (`not_learned`, `equipped`/`slot`)
+- [x] `10f`: Menu radial no `TAB` integrado por contratos (`viccs_radial_bindings` v3, validado em `logs/61`)
+- [x] `10g`: Layout do inventário sem ícone sobre peso/quantidade (`1×1`..`4×1`, `1024×768` sem overflow), radial sem `controls.acquire`, SFX único discreto por categoria com alternância e cooldown `450 ms` (`396/396` testes verdes)
+- [x] ArcaneMP `1.20.1`: binários locais confirmados, `arcanemp-client-1.20.1.zip` e `launcher/manifest.json` oficial gerados/auditados (sem rebuild do launcher; `latest.json` preservado em `0.0.9`)
+- [ ] Autorizar commit/push, eventual rebuild do zip `10g` já incluindo `ArcaneMPServer.exe` `1.20.1`, upload CDN (`:27080`) e deploy na VPS (mantendo `10f`/`10a` e `arcanemp-client-1.20.0.zip` para rollback)
+- [ ] Reteste dirigido em jogo (`1.20.1`): grade do inventário nas 3 resoluções, `TAB` radial + `WASD` (`Web.focusView`), SFX por categoria (`450 ms`), voz fora dos slots e handshake `1.20.0 ↔ 1.20.1`
+- [ ] Reconciliar subtree `website/` (`accio_rp_website.git` vs split local) na próxima alteração web
+
 ## Fase 0 — Biblioteca de Contexto & Governança ✅
 
 - [x] Criar `.agent/context/architecture.md`
@@ -235,4 +245,17 @@
 - [x] Frente Z (`c2a5bb5` + bridge `a483071`): removido `window.mafiahub` de `viccs-voice`, `createVoicePanelController` seguro e aba `Voz` em Configurações (`cast: false`)
 - [x] Ajustes pré-`9e`: `558b86e` (`viccs-spells` `Pvp.getVitals`), `59e9fc9` (`viccs-needs` `isDead` `setHealthRecovery(true)`) e patch local `hmp-inventory/dist/server.js` (documentado em `.agent/context/hmp-inventory-local-patch.md` + `inventory-load-convergence.test.js`)
 - [x] Pacote VPS cumulativo `.agent/vps/updates/1.19.3.0.0.9e/server_1.19.3.0.0.9e.zip` (`733` arq., `114.969.370` B, `0` segredos)
-- [ ] Deploy manual de `1.19.3.0.0.9e` na VPS e reteste in-game (checklist em `1.19.3.0.0.9e/README-DEPLOY.md`)
+- [ ] Deploy manual de `1.19.3.0.0.9e` na VPS e reteste in-game (checklist em `1.19.3.0.0.9e/README-DEPLOY.md`) *(supersedido por `1.20.0.0.0.10a` live e `1.20.0.0.0.10d` pronto)*
+
+## ArcaneMP `1.20.0` (`FW 46.0.0`), Conjuração por Voz Server-Authoritative & Pacotes `10a`–`10d` (`2026-12-25`–`2026-12-27`) 🔄
+
+- [x] Atualizar runtime para `ArcaneMP 1.20.0` (`FW 46.0.0`, `39e455c497f727b49a32fc0f8c0d9f899b1d00dc`), `arcanemp-client-1.20.0.zip` e **Launcher `v0.0.9.a` assinado** — **LIVE** na VPS (`1.20.0.0.0.10a`), CDN `:27080` e Supabase (`launcher-updates` + `accio_settings.launcher_manifest`)
+- [x] Auditar upstream `arcane-mp/foundations` `0.15.0` (`44ef561`) e manter patch local `hmp-inventory` + `hmp-loot 0.13.0` + `28` `hmp-* 0.12.0`
+- [x] Entregar Frentes A/B/C (`d05d796`, `209a2ed`, `8516e51`): versão dinâmica, persistência mic/calibração, conjuração server-authoritative (`speechCastEnabled: true`, `cast: true`), `wandToggleSeq` anti-`bt_revert`, telemetria inventory e `formatErrorDetail`
+- [x] Entregar PTT único configurável (`e6a3adc`) e rework visual bordô/ouro com ícones HL e dicas fonéticas PT-BR (`ffff1c2`)
+- [x] Corrigir `logs/60` (`e0749db`, `312e6de`, `0945009`): mana real via `unwrapSpellsApi()`, lista saneada em `18` equipáveis (`nativeCastable: true`), `Calibrar` estável (`lastSlotsKey`), `timeoutMs: 8000`, `[viccs-voice][cal-flow]` e suíte de regressão
+- [x] Empacotar `1.20.0.0.0.10b`, `10c` e **`1.20.0.0.0.10d`** (`733` arq. / `115.020.569` B / SHA-256 `038080fcd6aa8a07cccc03318f42bf0ee2f990602227fcd4d36a244675a53fd6`) e validar **`386/386` testes (`33` suítes)** + **`10/10` Notícias/Editor** + `sync --check` OK (`2026-12-27`)
+- [ ] Aguardar autorização do Paulo para deploy de **`1.20.0.0.0.10d`** na VPS Windows Server (preservando `10a`/`10b`/`10c` e os 6 arquivos de segredos)
+- [ ] Executar reteste dirigido pós-deploy: mana real (`Lumos=3`, `Accio=10`, `Incendio=14`), reembolso integral, `BLOQUEADA_MANA`, lista de `18` equipáveis, `10` cliques em `Calibrar` (`[viccs-voice][cal-flow]`), PTT único/proximity voice, fome/sede e Wiggenweld
+- [ ] Reconciliar subtree `website/` (`accio_rp_website.git` em `2063075` vs split local `d5de54c`) na próxima atualização web
+- [ ] Decidir sobre commit/limpeza dos arquivos `.agent/` não rastreados e `client/build-manifest.json` legado (`1.16.1`)

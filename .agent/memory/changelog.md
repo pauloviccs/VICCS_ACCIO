@@ -1,9 +1,56 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.59] — 2026-12-27
+
+### Voz Aprendida (`10e`), Menu Radial no `TAB` (`10f`), Correções `logs/61` (`10g`) & ArcaneMP `1.20.1` Local
+- **Pacote `1.20.0.0.0.10e` — Critério `"calibrável/conjurável por voz = aprendido"`:**
+  - `viccs-voice/server/main.js` e `client/main.js`: removido gate dos 4 slots em `resolveIncantationMatch` (recusa `not_learned` se não aprendido; calibração preservada se desaprendido); `voiceSpells` expõe os `18` públicos `nativeCastable: true`; `Spells.cast(slotIndex)` para equipados e `Spells.castRecord(nativeSpellId, 0)` para aprendidos fora dos slots; logs `[viccs-voice][cast]`/`[calibration]` incluem `equipped=true|false` e `slot=1..4|-`; corrigido coercion `Number(null) === 0`.
+  - `viccs-ui/ui/book/voice-tab.*` e `viccs-voice/ui/*`: lista os `18` feitiços (aprendidos primeiro; não aprendidos bloqueados com `"Ainda não aprendido"`).
+  - Gerado `server_1.20.0.0.0.10e.zip` (`733` arq., `115.024.500` B, SHA-256 `d2cda585d7a821705c2db0a28a0433fddd87d9c9a3c834dae3d9b51dc3f215be`).
+- **Pacote `1.20.0.0.0.10f` — Menu Radial no `TAB` (integrado por contratos):**
+  - `viccs-ui/server/database.js`: migration v3 `viccs_radial_bindings` (`character_id`, `slot_index 4..8`, `item_key`, `item_id`, `item_source`, `variation`).
+  - `viccs-ui/server/inventory-grid-service.js`: exports `resolveRadialItem` e `useConsumableForRadial` no contrato `inventoryGrid`.
+  - `viccs-ui/server/radial-service.js`, `client/radial-controller.js` e `ui/radial/*`: 8 slots (`1=Varinha`, `2=Vassoura`, `3=Montaria`, `4–8=consumíveis/itens`), zero estado duplicado, `[viccs-radial][use]`, `TAB` prioridade `30` (abaixo de `viccs-builder: 80` e `viccs-zones: 66/67`), `ESC`/centro cancela, `1–8` seleciona, UI bordô/ouro HBO sem truncar centro, zero emojis/`backdrop-filter`, integração `Equipar no Radial (TAB)` no inventário.
+  - Validado em jogo em `logs/61` (`slot=1..5` + `slot=7 empty_slot`). Gerado `server_1.20.0.0.0.10f.zip` (`738` arq., `115.043.326` B, SHA-256 `9dbb3e39230a88dbc48a1ca7836de901ba5cf501a8b8a88b7cf9345eba9cecb1`, rollback preservado).
+- **Pacote `1.20.0.0.0.10g` — Correções `logs/61` (NÃO publicado):**
+  - Inventário (`ui/inventory/app.js`, `styles.css`): layout de tile em coluna flex (`.tile-head`, `.tile-icon-wrap`, `.tile-foot`, `.is-narrow`/`.is-compact-tile`), zero sobreposição de ícone sobre peso/quantidade em `1×1`..`4×1` e correção do painel direito em `1024×768` (`minmax(0, 1fr)`). Validado em Edge headless nas 3 resoluções (`1920x1080`, `1360x768`, `1024x768`).
+  - Radial (`client/main.js`): `openRadialMenu()` não adquire mais `Hmp.input.controls.acquire()` (`Game.lockControls(true)`). Documentado limite real do binário `1.20.0`/`1.20.1`: `Web.focusView(view, true)` mantém captura de teclado e mouse (sem `setInputMode('GameAndUI')`/`showCursor`).
+  - SFX (`config/inventory-grid.default.json`, `grid-engine.js`, `inventory-grid-service.js`, `client/main.js`, `ui/inventory/app.js`): removidos stingers (`COM_38_Chest_Appearing_Stinger`, `fgb_magic_item_pickup_Play`, `UI_Location_Discover_Safe`), removidos `audioCue('uiConfirm')` no consumo de Wiggenweld e `playUiMicroChime()` no consumo; `CONSUME_SFX_POOLS` por categoria (`comer`, `beber`, `pocao`, `planta`, `expansor`) com alternância anti-repetição, cap `900 ms` e cooldown `450 ms`.
+  - Gerado `server_1.20.0.0.0.10g.zip` (`738` arq., `115.045.130` B, SHA-256 `d8c4ead8ceb077c1add51214a987c97e57e6201487cd77a29c0ba5da677e4166`).
+- **ArcaneMP `1.20.1` (binários locais + zip + `manifest.json` oficial, NÃO publicado):**
+  - Confirmados em disco: `client/ArcaneMPClient.dll` (`49.123.184` B, `ed4469a1…`), `client/ArcaneMPLauncher.exe` (`6.678.384` B, `6fc7f3d1…`), `server/ArcaneMPServer.exe` (`22.401.904` B, `ca87f9f3…`), Framework `46.0.0`.
+  - Gerado `launcher/dist-assets/client/arcanemp-client-1.20.1.zip` (`258` entradas, `321.710.906` B, SHA-256 `4dc1d8280c7ad1cf43a219a7e9e9dfdb113e4d9bce592c65280d9f0cc68492df`; `1.20.0` preservado).
+  - Atualizado `launcher/manifest.example.json` (`1.20.1`, `releaseNotes` sem `cast: false`/teto antigo de 4 slots) e regenerado `launcher/manifest.json` (`42` resources, `5` `requiredFiles` conferidos, SHA-256 `4c240e15…`). `launcher/latest.json` preservado em `0.0.9` sem rebuild do launcher.
+- **Verificação (`2026-12-27`):** `server/resources/**/*.test.js` **`396/396` (`34` suítes, `0` falhas)**.
+
+---
+
+## [0.4.58] — 2026-12-26 / Sync 2026-12-27
+
+### Conjuração por Voz Server-Authoritative (`logs/57`–`logs/60`), PTT Único, Rework Visual & Pacotes `10b`–`10d`
+- **Frentes A/B/C (`d05d796`, `209a2ed`, `8516e51`):**
+  - `viccs-voice` + `viccs-ui`: versão dinâmica em `/voice` e Livro (zero `1.19.3`), aviso de fallback de microfone, medidor `0%` em silêncio/fechamento, estado `"Ouvindo…"` distinto de `"Não foi ouvido"`, botão `"Registrar falha"`, métricas de latência/reembolso e rodapé sem corte.
+  - Persistência de microfone (`viccs.voice.device`) e calibração (`viccs.voice.calibration`), ativação server-authoritative (`speechCastEnabled: true`, `cast: true`, rollback lógico p/ `false`), `minPttHoldMs: 120`, trava anti-corrida `inFlightCastByPlayer`, reembolso integral (`forgetPlayer`/`stop`), `targetSpeechId` estrito e `tryPlayCastClip` seguro.
+  - `wandToggleSeq` monotônico anti-`bt_revert` no `F5` rápido, telemetria `owner=inventory` + throttle `avatar-hole.js`, `formatErrorDetail` (fim de `[object Object]`) e exports/deps declarados em `viccs-ui`, `viccs-economy`, `viccs-builder` e `viccs-quests`.
+- **PTT Único Configurável & Rework Visual (`e6a3adc`, `ffff1c2`):**
+  - `viccs.voice.pttKey` (padrão `v`) alinhando `Voice.setPushToTalkKey()` para proximidade e conjuração, proteção `userVoicePttOverride`, detecção de conflitos (`f5`/`f8`/`escape`/`mouse1`/`mouse2`/`k`/`m`/`i`/`alt`/`tab`) e log `[viccs-voice][cast]`.
+  - Aba Voz (`viccs-ui/ui/book/voice-tab.*`) e painel `/voice` com rework bordô/ouro, ícones oficiais HL, dicas fonéticas PT-BR (`LU-mus`, `Á-cio`, `bom-BAR-da`), fluxo guiado 1→2→3 e barras animadas `0/3 → 3/3` (Edge headless em `1920x1080`, `1360x768`, `1024x768`).
+- **Correções `logs/60` (`e0749db`, `312e6de`, `0945009`):**
+  - `unwrapSpellsApi()` com débito único real do catálogo (`Lumos=3`, `Accio=10`, `Incendio=14`, `Bombarda=22`) + `viccs-needs.refundMana` integral em recusas.
+  - Lista calibrável saneada para **`18` feitiços equipáveis (`nativeCastable: true`)** (exclui `Expulso`/`Protego`/`Revelio`/`Oppugno`; `Bombarda` público com transporte interno `{ id: 'Expulso' }` isolado; `Glacius` incluído).
+  - Estabilização do botão `Calibrar` contra re-render (`lastSlotsKey` + dedup de poll), `timeoutMs: 8000`, instrumentação `[viccs-voice][cal-flow]` e suíte de regressão (mana real, lista equipável e 10 cliques seguidos).
+- **Pacotes cumulativos gerados (NÃO publicados na VPS; `10a` segue live):**
+  - `1.20.0.0.0.10b` (`115.007.843` B, SHA-256 `ae8fcf3fd9e8aeeac174ce93dc9c9502bfe04ade4c28c18f882d06209986b3d1`)
+  - `1.20.0.0.0.10c` (`115.017.202` B, SHA-256 `d5b182386ac3a463050462d3bf60795021da52f38a012f7ea8bafa8c16d15e69`)
+  - **`1.20.0.0.0.10d` (mais recente pronto):** `733` arq., `115.020.569` B, SHA-256 `038080fcd6aa8a07cccc03318f42bf0ee2f990602227fcd4d36a244675a53fd6`.
+- **Verificação (`2026-12-27`):** `server/resources/**/*.test.js` **`386/386` (`33` suítes)**, Notícias/Editor **`10/10`**, `sync-news-content.mjs --check` **OK (`7` arquivos)**.
+
+---
+
 ## [0.4.57] — 2026-12-25
 
 ### Preparação Completa `ArcaneMP 1.20.0` (`Framework-46.0.0`), `Launcher v0.0.9.a` & Pacote VPS `1.20.0.0.0.10a`
-- **Binários `ArcaneMP 1.20.0` confirmados em disco (`2026-12-22 14:26`):** `server/ArcaneMPServer.exe` (`22.402.776` B) e `client/ArcaneMPClient.dll` (`49.102.544` B) reportam **`1.20.0`**, **`Framework-46.0.0`**, commit **`55c497f727b49a32fc0f8c0d9f899b1d00dc`**, mais `client/speech/` (ONNX `zipformer2` + `whisper/tiny.en`).
+- **Binários `ArcaneMP 1.20.0` confirmados em disco (`2026-12-22 14:26`):** `server/ArcaneMPServer.exe` (`22.402.776` B) e `client/ArcaneMPClient.dll` (`49.102.544` B) reportam **`1.20.0`**, **`Framework-46.0.0`**, commit **`39e455c497f727b49a32fc0f8c0d9f899b1d00dc`**, mais `client/speech/` (ONNX `zipformer2` + `whisper/tiny.en`).
 - **Auditoria upstream `arcane-mp/foundations` (`44ef561` · `v0.15.0`):** `COMPATIBILITY.md` oficial cobre até `1.18` (zero requisito `1.20.0`). `hmp-inventory 0.15.0` continua sem convergência pós-`NATIVE_APPLY_FAILED` e sem `return` explícito em `hmp:character:loading`; mantidos `29` `hmp-*` em `0.12.0` (com patch local `hmp-inventory` intacto) + `hmp-loot` em `0.13.0`.
 - **Servidor (diff mínimo):**
   - `server/resources/viccs-voice/package.json`: declarada dependência `viccs-core@1.0.0` (elimina warning de boot visto em `logs/57`) e label `1.20.0`.

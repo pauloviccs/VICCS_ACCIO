@@ -1,22 +1,31 @@
 # Tarefa Ativa — VICCS Accio HL Server
 
-**Estado:** `LIVE — ArcaneMP 1.20.0 (Framework-46.0.0) + Launcher v0.0.9.a + Pacote VPS 1.20.0.0.0.10a PUBLICADOS (2026-12-25) e validados em sessão real (logs/58, 2026-12-26)` — VPS atualizada (`:27080` HTTP `200`), Supabase Storage `launcher-updates` (`0.0.9` `.exe` / `.sig` / `latest.json` com SHA-256 conferido via HTTPS, `0.0.5`–`0.0.8` preservados para rollback) e `public.accio_settings.launcher_manifest` atualizados via MCP (`updated_at: 2026-12-25 13:15:28.593994+00`).
+**Estado:** `PRONTO PARA DEPLOY (NÃO PUBLICADO) — Pacote 1.20.0.0.0.10g + Binários/Manifesto ArcaneMP 1.20.1 locais (sync 2026-12-27)` — VPS/CDN ainda em **`1.20.0.0.0.10a`** (ArcaneMP `1.20.0` FW `46.0.0` + Launcher `v0.0.9.a` live). Entregas locais pós-`efa9c30` (ainda **não commitadas / sem push**): `10e` (voz por feitiço aprendido fora dos slots), `10f` (Menu Radial no `TAB`, validado em `logs/61`), `10g` (correções de `logs/61`: grade inventário sem overlap, radial sem `controls.acquire`, SFX único discreto + alternância + cooldown `450 ms`) e `arcanemp-client-1.20.1.zip` + `launcher/manifest.json` (`1.20.1` / `46.0.0`), com **`396/396` testes verdes (`34` suítes)**.
 
-## Artefatos Live
+## Artefatos Live vs. Prontos
 
-- **Servidor VPS (`1.20.0.0.0.10a`):** `.agent/vps/updates/1.20.0.0.0.10a/server_1.20.0.0.0.10a.zip` (`733` arq. / `114.993.220` B / SHA-256 `d19fa7639f12a7ed27d7ad4e8868fd4009e16726145997a39c0efd76495e7c4d` / `LEAKED_COUNT=0`).
-- **Cliente Limpo (`1.20.0`):** `http://45.146.81.41:27080/client/arcanemp-client-1.20.0.zip` (`HTTP 200` / `321.703.136` B / SHA-256 `ad5faae24feddfe113bc9af780cfa17fe09cc31bb7ae4d17547fece43e60283a`).
-- **Launcher Assinado (`0.0.9.a`):** `https://siwjyavftankitbdagzo.supabase.co/storage/v1/object/public/launcher-updates/Accio_RP_Launcher_0.0.9_x64-setup.exe` (`HTTP 200` / `8.680.549` B / SHA-256 `c25914d0740bc0c16405de788d61ad3dfb00bb6ca600843fda68e15bb348ef25`) + `.sig` (`448` B) + `latest.json` (`1.220` B, `[OBRIGATÓRIA]`).
-- **Manifestos:** `http://45.146.81.41:27080/manifest.json` (`HTTP 200` / `7.263` B) e `public.accio_settings.launcher_manifest` (`0.0.9.a` / `1.20.0` / `46.0.0` / `42` resources).
+- **Live na VPS (`1.20.0.0.0.10a`):** `.agent/vps/updates/1.20.0.0.0.10a/server_1.20.0.0.0.10a.zip` — no disco local contém o bundle completo com `client/arcanemp-client-1.20.0.zip` (`740` arq. / `445.372.551` B / SHA-256 `f3056aa3603417207d7f6c8b67385a2aec49eef826e760fb363b72f7d3bb63e7`).
+- **Pacotes Prontos (NÃO publicados):**
+  - **`1.20.0.0.0.10g` (mais recente):** `738` arq. / `115.045.130` B / SHA-256 `d8c4ead8ceb077c1add51214a987c97e57e6201487cd77a29c0ba5da677e4166` *(gerado antes da troca dos binários locais para `1.20.1`)*.
+  - `1.20.0.0.0.10f` (**rollback preservado**): `738` arq. / `115.043.326` B / SHA-256 `9dbb3e39230a88dbc48a1ca7836de901ba5cf501a8b8a88b7cf9345eba9cecb1`.
+  - `1.20.0.0.0.10e`: `733` arq. / `115.024.500` B / SHA-256 `d2cda585d7a821705c2db0a28a0433fddd87d9c9a3c834dae3d9b51dc3f215be`.
+- **Cliente `1.20.1` Local (NÃO publicado):** `launcher/dist-assets/client/arcanemp-client-1.20.1.zip` (`258` entradas / `321.710.906` B / SHA-256 `4dc1d8280c7ad1cf43a219a7e9e9dfdb113e4d9bce592c65280d9f0cc68492df`) e `launcher/manifest.json` (`7.428` B / SHA-256 `4c240e152aacfcc4267a4c1c88e4c0039893a5ca973de16454b9acd6517e24a0`).
+- **Cliente `1.20.0` (LIVE / rollback):** `http://45.146.81.41:27080/client/arcanemp-client-1.20.0.zip` (`321.703.136` B / SHA-256 `ad5faae24feddfe113bc9af780cfa17fe09cc31bb7ae4d17547fece43e60283a`).
+- **Binários `1.20.1` Locais:** `ArcaneMPClient.dll` (`49.123.184` B / `ed4469a1…`), `ArcaneMPLauncher.exe` (`6.678.384` B / `6fc7f3d1…`), `ArcaneMPServer.exe` (`22.401.904` B / `ca87f9f3…`).
+- **Launcher Assinado (`0.0.9.a`, sem rebuild):** `latest.json` restaurado em `0.0.9` / `installerSha256: c25914d0740bc0c16405de788d61ad3dfb00bb6ca600843fda68e15bb348ef25`.
 
-## Validação em Sessão Real (`server/.agent/logs/58`, `2026-12-26`)
+## Commits Recentes Enviados (`origin/main` = `efa9c30`)
 
-- **Confirmados OK:** conexão `client 1.20.0 39e455c fw 46.0.0` ↔ `server 1.20.0 39e455c fw 46.0.0` em `45.146.81.41:27016`; `viccs-voice` sem warning de dependência (`modo=shadow | cast=false | incantations=21`); `hmp-loot v0.13.0` limpo; patch local `hmp-inventory` convergindo ao vivo (`rev 3 -> 4`, `7 rows intact after BroomDarkWizard1@BroomStorage ROW_MISMATCH`); FSM `[viccs-ui][wand-fsm]` logando transições.
-- **Warnings observados (acompanhar/investigar):**
-  - Client: `AvatarPreview slab inativo (book): backdrop=false slab=undefined match=off status=aguardando fundo` (`2026-12-26 18:42:14` e `18:44:10`).
-  - Server: `[viccs-voice] Falha ao ler hmp-spells: Player does not have a ready hmp-core session` (`2026-12-25 11:03:20`).
+- `efa9c30` — `docs: sync project overview e notas de deploy 10b/10c/10d`
+- `0945009` — `test(viccs-voice,viccs-ui): regressoes de mana real, lista equipavel e 10 cliques de calibracao`
+- `312e6de` — `fix(viccs-voice,viccs-ui): estabilizar botao Calibrar contra re-render e instrumentar [cal-flow]`
+- `e0749db` — `fix(viccs-voice): debitar mana real via viccs-spells e sanear lista calibravel (18 equipaveis)`
+- `ffff1c2` — `feat(viccs-voice,viccs-ui): rework visual da aba Voz e painel /voice com icones e dicas foneticas`
+- `e6a3adc` — `fix(viccs-voice,viccs-ui): PTT unico configuravel, alinhamento nativo e log [cast]`
+- `8516e51` / `209a2ed` / `d05d796` — Frentes C / B+QA / A
 
 ## Próximos Passos
 
-1. Concluir itens restantes do checklist in-game em `.agent/vps/updates/1.20.0.0.0.10a/README-DEPLOY.md` (recusa de cliente `1.19.3`, update `0.0.8.a → 0.0.9.a`, aglomeração/de-sync, fome/sede/Wiggenweld) e investigar os 2 warnings de `logs/58`.
-2. Testar matriz de acerto pt-BR da PoC `viccs-voice` em campo (`cast: false`) e definir pacotes/gateway de Cristais (`website/src/lib/crystalsCatalog.ts`).
+1. Aguardar autorização do Paulo para commit/push, possível regeneração do `10g` incluindo `ArcaneMPServer.exe` `1.20.1`, upload de `arcanemp-client-1.20.1.zip` + `manifest.json` na CDN `:27080` e deploy na VPS (preservando os 6 arquivos locais de segredos e `10f`/`10a` + `arcanemp-client-1.20.0.zip`).
+2. Rodar reteste dirigido em jogo (`1.20.1`): inventário `1×1`..`4×1` em `1360×768`/`1024×768`, `TAB` radial + `WASD` (`Web.focusView`), SFX único discreto por categoria (`450 ms`), voz aprendida fora dos slots (`not_learned`, mana real, `10` cliques em `Calibrar`) e handshake `1.20.0 ↔ 1.20.1`.
+3. Reconciliar subtree `website/` (`accio_rp_website.git` em `2063075` vs split local `d5de54c`) na próxima mudança web.

@@ -10,9 +10,9 @@
     "installerUrl": "http://45.146.81.41:27080/launcher/Accio_RP_Launcher_0.0.9_x64-setup.exe",
     "installerSha256": "",
     "releaseNotes": [
-      "[OBRIGATÓRIA] Atualização exigida para compatibilidade com ArcaneMP 1.20.0 (Framework 46.0.0). Clientes antigos não conectam ao servidor e vice-versa.",
-      "Runtime do cliente atualizado para ArcaneMP 1.20.0 com modelos locais de fala (ONNX zipformer2 + whisper/tiny.en).",
-      "Voice casting permanece em modo sombra (cast: false) com teto rígido de 4 slots nativos de magia.",
+      "[OBRIGATÓRIA] Runtime atualizado para ArcaneMP 1.20.1 (Framework 46.0.0) com correções de bolhas de Protego fantasmas, crash de animação recarregada e prompt de baú saqueado.",
+      "Runtime do cliente mantém modelos locais de fala (ONNX zipformer2 + whisper/tiny.en) com conjuração por voz para os 18 feitiços aprendidos (equipados ou não nos 4 slots rápidos).",
+      "Menu radial no TAB integrado ao inventário e contratos de varinha/vassoura/montaria, grade do inventário sem sobreposição de ícones e SFX discretos por categoria.",
       "Inclui convergência de inventário (patch local hmp-inventory) e correções das levas de testes recentes."
     ]
   },
@@ -35,37 +35,11 @@
     }
   },
   "clientRuntime": {
-    "arcanempVersion": "1.20.0",
+    "arcanempVersion": "1.20.1",
     "frameworkVersion": "46.0.0",
-    "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.20.0.zip",
-    "archiveSha256": "ad5faae24feddfe113bc9af780cfa17fe09cc31bb7ae4d17547fece43e60283a",
-    "requiredFiles": [
-      {
-        "path": "ArcaneMPLauncher.exe",
-        "sha256": "9b7e20f6d60a8cc56e7c2b7989c04975ef9d4cfe517ddd102edb71e1e8ca40ba",
-        "size": 6679256
-      },
-      {
-        "path": "ArcaneMPClient.dll",
-        "sha256": "2279d43f4aa6081aa3b68a67c660fb609516de38ddca11e4daa1db0f7614f9e4",
-        "size": 49102544
-      },
-      {
-        "path": "files/paks/RemoteAvatar_P.pak",
-        "sha256": "8132a6734d29cc77b3c5452c14b47afc064761539aea8da1e1ae40f7163341fe",
-        "size": 339
-      },
-      {
-        "path": "files/paks/RemoteAvatar_P.ucas",
-        "sha256": "4fb8e872408296c17e267f187797123950497775b93f9705e6e6fea8d8e7661b",
-        "size": 257920
-      },
-      {
-        "path": "files/paks/RemoteAvatar_P.utoc",
-        "sha256": "d2d8c68f18ef4a115f3a454501ed325c8f388d089ba56570374a1607059bbf41",
-        "size": 1656
-      }
-    ]
+    "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.20.1.zip",
+    "archiveSha256": "",
+    "requiredFiles": []
   },
   "curseforgeMods": [
     {

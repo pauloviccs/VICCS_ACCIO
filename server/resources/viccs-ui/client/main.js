@@ -4875,6 +4875,16 @@ function ensureBookView() {
         Events.emitServer('viccs:ui:book:action', payload);
     });
 
+    Web.on(bookView, 'hub:openDestination', (raw) => {
+        const payload = typeof raw === 'string' ? raw : JSON.stringify(raw || {});
+        Events.emitServer('viccs:ui:hub:openDestination', payload);
+    });
+
+    Web.on(bookView, 'hub:reportProblem', (raw) => {
+        const payload = typeof raw === 'string' ? raw : JSON.stringify(raw || {});
+        Events.emitServer('viccs:ui:hub:reportProblem', payload);
+    });
+
     Web.on(bookView, 'voice:state:request', () => { Events.emit('viccs:voice:tab:request', '{}'); });
     Web.on(bookView, 'voice:mic:select', (raw) => {
         Events.emit('viccs:voice:tab:setDevice', typeof raw === 'string' ? raw : JSON.stringify(raw || {}));
@@ -4933,12 +4943,25 @@ function openBookOverlay(data) {
     }
     clearBookPendingTimer();
     if (!bookOpen) {
-        bookLease = Hmp.input.controls.acquire({ resource: 'viccs-ui', id: 'player-book' });
-        setBookHudHidden(true);
-        Web.showView(bookView);
-        Web.focusView(bookView);
-        bookOpen = true;
-        pushHudUpdate();
+        let acquired = null;
+        try {
+            acquired = Hmp.input.controls.acquire({ resource: 'viccs-ui', id: 'player-book' });
+            bookLease = acquired;
+            setBookHudHidden(true);
+            Web.showView(bookView);
+            Web.focusView(bookView);
+            bookOpen = true;
+            try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'book', open: true })); } catch (_) { }
+            pushHudUpdate();
+        } catch (err) {
+            try { Web.focusView(bookView, false); } catch (_) { }
+            try { Web.hideView(bookView); } catch (_) { }
+            try { acquired?.release?.(); } catch (_) { }
+            if (bookLease === acquired) bookLease = null;
+            bookOpen = false;
+            setBookHudHidden(false);
+            throw err;
+        }
     }
     Web.emit(bookView, 'viccs:ui:book:open', data || {});
 }
@@ -4946,21 +4969,29 @@ function openBookOverlay(data) {
 function closeBookOverlay(notifyServer = false) {
     clearBookPendingTimer();
     pendingBook = null;
-    try { Events.emit('viccs:voice:tab:visibility', JSON.stringify({ open: false })); } catch (_) { }
-    releaseAvatarPreview('book');
-    if (bookView >= 0) {
-        try { Web.focusView(bookView, false); } catch (_) { }
-        Web.emit(bookView, 'viccs:ui:book:close', {});
-        Web.hideView(bookView);
-    }
-    if (bookOpen) {
-        bookOpen = false;
-        bookLease?.release();
+    const wasOpen = bookOpen;
+    try {
+        try { Events.emit('viccs:voice:tab:visibility', JSON.stringify({ open: false })); } catch (_) { }
+        releaseAvatarPreview('book');
+        if (bookView >= 0) {
+            try { Web.focusView(bookView, false); } catch (_) { }
+            try { Web.emit(bookView, 'viccs:ui:book:close', {}); } catch (_) { }
+            try { Web.hideView(bookView); } catch (_) { }
+        }
+    } finally {
+        const lease = bookLease;
         bookLease = null;
+        bookOpen = false;
+        try { lease?.release?.(); } catch (_) { }
         setBookHudHidden(false);
-        pushHudUpdate();
-        if (notifyServer) {
-            Events.emitServer('viccs:ui:book:closed', '{}');
+        if (wasOpen) {
+            externalOverlayGraceUntil = Math.max(externalOverlayGraceUntil, Date.now() + 450);
+            try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'book', open: false })); } catch (_) { }
+            try { Events.emit('viccs:ui:overlayClosed', JSON.stringify({ source: 'book' })); } catch (_) { }
+            pushHudUpdate();
+            if (notifyServer) {
+                Events.emitServer('viccs:ui:book:closed', '{}');
+            }
         }
     }
 }
@@ -5543,6 +5574,25 @@ Events.on('viccs:ui:book:update', (raw) => {
     if (bookOpen && bookView >= 0 && bookReady) {
         Web.emit(bookView, 'viccs:ui:book:update', parseJsonSafe(raw, {}));
     }
+});
+Events.on('viccs:ui:hub:snapshot', (raw) => {
+    if (bookOpen && bookView >= 0 && bookReady) {
+        Web.emit(bookView, 'viccs:ui:hub:snapshot', parseJsonSafe(raw, {}));
+    }
+});
+Events.on('viccs:ui:book:navigate', (raw) => {
+    if (bookOpen && bookView >= 0 && bookReady) {
+        Web.emit(bookView, 'viccs:ui:book:navigate', parseJsonSafe(raw, {}));
+    }
+});
+Events.on('viccs:ui:hub:reportResult', (raw) => {
+    if (bookView >= 0 && bookReady) {
+        Web.emit(bookView, 'viccs:ui:hub:reportResult', parseJsonSafe(raw, {}));
+    }
+});
+Events.on('viccs:ui:worldmap:open', () => {
+    closeBookOverlay(false);
+    openWorldMapOverlay();
 });
 Events.on('viccs:ui:book:feedback', (raw) => {
     if (bookOpen && bookView >= 0 && bookReady) {

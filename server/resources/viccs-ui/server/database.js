@@ -12,6 +12,9 @@ function createDatabase({ mysql, logger } = {}) {
     const memoryLayouts = new Map();
     const memoryInventoryLayouts = new Map();
     const memoryRadialBindings = new Map();
+    const memoryHubPreferences = new Map();
+    const memoryProblemReports = [];
+    let nextReportId = 1;
 
     function getMemorySlots(characterId) {
         const cid = Number(characterId);
@@ -91,9 +94,33 @@ function createDatabase({ mysql, logger } = {}) {
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
                 ],
             },
+            {
+                version: 4,
+                name: 'create viccs_hub_preferences_and_reports',
+                statements: [
+                    `CREATE TABLE IF NOT EXISTS viccs_hub_preferences (
+                        character_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+                        pinned_destinations TEXT NULL,
+                        last_destination VARCHAR(64) NULL,
+                        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+                    `CREATE TABLE IF NOT EXISTS viccs_problem_reports (
+                        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                        character_id BIGINT UNSIGNED NOT NULL,
+                        account_id BIGINT UNSIGNED NULL,
+                        category VARCHAR(32) NOT NULL,
+                        body VARCHAR(1000) NOT NULL,
+                        location_label VARCHAR(128) NULL,
+                        status VARCHAR(16) NOT NULL DEFAULT 'open',
+                        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        INDEX idx_reports_character (character_id),
+                        INDEX idx_reports_status (status)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+                ],
+            },
         ]);
         migrated = true;
-        logger?.info?.('Tabelas viccs_hud_layouts, viccs_inventory_layouts e viccs_radial_bindings verificadas');
+        logger?.info?.('Tabelas viccs_hud_layouts, viccs_inventory_layouts, viccs_radial_bindings, viccs_hub_preferences e viccs_problem_reports verificadas');
         return true;
     }
 
@@ -388,6 +415,103 @@ function createDatabase({ mysql, logger } = {}) {
         return true;
     }
 
+    async function getHubPreferences(characterId) {
+        const cid = Number(characterId);
+        if (!Number.isSafeInteger(cid) || cid <= 0) {
+            return { pinnedDestinations: [], lastDestination: null };
+        }
+        await ensureReady();
+        if (!mysql || typeof mysql.query !== 'function') {
+            const mem = memoryHubPreferences.get(cid);
+            return mem
+                ? { pinnedDestinations: [...mem.pinnedDestinations], lastDestination: mem.lastDestination }
+                : { pinnedDestinations: [], lastDestination: null };
+        }
+        const rows = await mysql.query(
+            'SELECT pinned_destinations, last_destination FROM viccs_hub_preferences WHERE character_id = ? LIMIT 1',
+            [cid],
+        );
+        const row = Array.isArray(rows) ? rows[0] : null;
+        if (!row) return { pinnedDestinations: [], lastDestination: null };
+        let pinned = [];
+        try {
+            const parsed = typeof row.pinned_destinations === 'string'
+                ? JSON.parse(row.pinned_destinations || '[]')
+                : (Array.isArray(row.pinned_destinations) ? row.pinned_destinations : []);
+            if (Array.isArray(parsed)) {
+                pinned = parsed.map((id) => String(id || '').trim()).filter(Boolean).slice(0, 12);
+            }
+        } catch (_) {
+            pinned = [];
+        }
+        return {
+            pinnedDestinations: pinned,
+            lastDestination: row.last_destination ? String(row.last_destination).slice(0, 64) : null,
+        };
+    }
+
+    async function saveHubLastDestination(characterId, destinationId) {
+        const cid = Number(characterId);
+        const dest = destinationId ? String(destinationId).trim().slice(0, 64) : null;
+        if (!Number.isSafeInteger(cid) || cid <= 0) return false;
+        await ensureReady();
+        if (!mysql || typeof mysql.query !== 'function') {
+            const prev = memoryHubPreferences.get(cid) || { pinnedDestinations: [], lastDestination: null };
+            memoryHubPreferences.set(cid, { ...prev, lastDestination: dest });
+            return true;
+        }
+        await mysql.query(
+            `INSERT INTO viccs_hub_preferences (character_id, last_destination)
+             VALUES (?, ?)
+             ON DUPLICATE KEY UPDATE last_destination = VALUES(last_destination), updated_at = CURRENT_TIMESTAMP`,
+            [cid, dest],
+        );
+        return true;
+    }
+
+    async function createProblemReport({ characterId, accountId = null, category, body, locationLabel = null }) {
+        const cid = Number(characterId);
+        const aid = accountId !== null && accountId !== undefined && Number.isSafeInteger(Number(accountId)) && Number(accountId) > 0
+            ? Number(accountId)
+            : null;
+        const cat = String(category || 'other').trim().slice(0, 32);
+        const text = String(body || '').trim().slice(0, 1000);
+        const loc = locationLabel ? String(locationLabel).trim().slice(0, 128) : null;
+        if (!Number.isSafeInteger(cid) || cid <= 0 || !text) {
+            throw new TypeError('Relato inválido.');
+        }
+        await ensureReady();
+        if (!mysql || typeof mysql.query !== 'function') {
+            const entry = {
+                id: nextReportId++,
+                characterId: cid,
+                accountId: aid,
+                category: cat,
+                body: text,
+                locationLabel: loc,
+                status: 'open',
+                createdAt: new Date().toISOString(),
+            };
+            memoryProblemReports.push(entry);
+            return entry;
+        }
+        const res = await mysql.query(
+            `INSERT INTO viccs_problem_reports (character_id, account_id, category, body, location_label, status)
+             VALUES (?, ?, ?, ?, ?, 'open')`,
+            [cid, aid, cat, text, loc],
+        );
+        const insertId = Number(res?.insertId || res?.[0]?.insertId || 0) || null;
+        return {
+            id: insertId,
+            characterId: cid,
+            accountId: aid,
+            category: cat,
+            body: text,
+            locationLabel: loc,
+            status: 'open',
+        };
+    }
+
     return Object.freeze({
         init,
         listLayouts,
@@ -400,6 +524,9 @@ function createDatabase({ mysql, logger } = {}) {
         getRadialBindings,
         saveRadialBinding,
         clearRadialBinding,
+        getHubPreferences,
+        saveHubLastDestination,
+        createProblemReport,
     });
 }
 

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>VICCS Accio — Livro do Jogador</title>
+    <title>VICCS Accio — Hub do Jogador</title>
     <link rel="stylesheet" href="../tokens.css" />
     <link rel="stylesheet" href="./styles.css" />
     <link rel="stylesheet" href="./voice-tab.css" />
@@ -56,8 +56,8 @@
                 </div>
 
                 <div class="header-actions">
-                    <button type="button" id="btn-book-close" class="btn-secondary btn-close" aria-label="Fechar Livro do Jogador">
-                        Esc • Fechar
+                    <button type="button" id="btn-book-close" class="btn-secondary btn-close" aria-label="Continuar (Esc)">
+                        Esc • Continuar
                     </button>
                 </div>
             </header>
@@ -74,15 +74,86 @@
                 <nav id="book-nav" class="book-nav" aria-label="Páginas do Livro"></nav>
             </section>
 
-            <div class="book-layout">
-                <aside class="book-avatar-col" aria-label="Modelo e Identidade do Bruxo">
+            <div class="book-layout is-hub-view" id="book-layout">
+                <aside id="hub-profile-col" class="hub-profile-col frame" data-frame aria-label="Cartão do Personagem">
+                    <div class="hub-profile-scroll">
+                        <div class="hub-profile-head">
+                            <img id="hub-crest" class="hub-crest" src="fw://resources/viccs-ui/ui/assets/emblemas/gryffindor.png" alt="Brasão da Casa" />
+                            <div class="hub-profile-identity">
+                                <span class="eyebrow" id="hub-house-year">HOGWARTS • 1º ANO</span>
+                                <h2 class="title hub-char-name" id="hub-char-name">Carregando Bruxo...</h2>
+                                <span class="hub-location" id="hub-location" title="Localização atual">—</span>
+                            </div>
+                        </div>
+
+                        <div class="hub-section hub-xp-box">
+                            <div class="hub-xp-head">
+                                <span class="hub-section-label">Nível Bruxo</span>
+                                <strong class="hub-level-num" id="hub-level">Nv 1</strong>
+                            </div>
+                            <div class="hub-bar-track" role="progressbar" aria-label="Experiência">
+                                <div class="hub-bar-fill hub-bar-fill-xp" id="hub-xp-bar" style="width: 0%"></div>
+                            </div>
+                            <div class="hub-xp-meta">
+                                <span id="hub-xp-text">0 / 100 XP</span>
+                                <span id="hub-talent-text" class="hidden">0 pts</span>
+                            </div>
+                        </div>
+
+                        <div class="hub-section">
+                            <div class="hub-section-label">Vitais</div>
+                            <div class="hub-vitals-grid" id="hub-vitals-grid"></div>
+                        </div>
+
+                        <div class="hub-section hub-wallet-box">
+                            <div class="hub-section-label">Tesouro</div>
+                            <div class="hub-wallet-rows">
+                                <div class="hub-wallet-row">
+                                    <img class="hub-inline-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-galleons.svg" alt="" aria-hidden="true" />
+                                    <span class="hub-wallet-label">Galeões</span>
+                                    <strong class="hub-wallet-value" id="hub-galleons">—</strong>
+                                </div>
+                                <div class="hub-wallet-row hidden" id="hub-crystals-row">
+                                    <img class="hub-inline-icon" src="fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_MoonstonePowder.png" alt="" aria-hidden="true" />
+                                    <span class="hub-wallet-label">Cristais</span>
+                                    <strong class="hub-wallet-value" id="hub-crystals">—</strong>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="hub-section hub-voice-box">
+                            <div class="hub-voice-head">
+                                <div class="hub-voice-title-wrap">
+                                    <img class="hub-inline-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-voice.svg" alt="" aria-hidden="true" />
+                                    <span class="hub-section-label">Chat de Voz</span>
+                                </div>
+                                <span class="hub-voice-status" id="hub-voice-status">Ligado</span>
+                            </div>
+                            <div class="hub-voice-meta">
+                                <div class="hub-voice-kv">
+                                    <span>Alcance</span>
+                                    <strong id="hub-voice-tier">Normal · 7 m</strong>
+                                </div>
+                                <div class="hub-voice-kv">
+                                    <span>Tecla PTT</span>
+                                    <kbd class="hub-key-chip" id="hub-voice-ptt">V</kbd>
+                                </div>
+                            </div>
+                            <button type="button" id="btn-hub-voice-config" class="btn-secondary hub-voice-btn">
+                                Configurar Voz
+                            </button>
+                        </div>
+                    </div>
+                </aside>
+
+                <aside class="book-avatar-col hidden" id="book-avatar-col" aria-label="Modelo e Identidade do Bruxo">
                     <div class="book-avatar-wrap">
                         <div id="book-avatar-host" class="book-avatar-host"></div>
                     </div>
                 </aside>
 
                 <div class="book-right-col">
-                    <div class="identity-summary frame" data-frame>
+                    <div class="identity-summary frame hidden" id="identity-summary" data-frame>
                         <div class="summary-meta-band">
                             <div class="summary-headline">
                                 <span class="eyebrow" id="summary-house-badge">CASA</span>
@@ -102,9 +173,9 @@
                     <section class="book-main frame" data-frame aria-live="polite">
                         <div class="book-main-scroll">
                             <div class="page-head">
-                                <div>
-                                    <div class="eyebrow" id="page-eyebrow">ÍNDICE ARCANO</div>
-                                    <h2 class="title page-title" id="page-title">Guia do Bruxo</h2>
+                                <div class="page-head-copy">
+                                    <div class="eyebrow" id="page-eyebrow">MENU DE PAUSA</div>
+                                    <h2 class="title page-title" id="page-title">Hub do Jogador</h2>
                                 </div>
                                 <span id="page-badge" class="page-badge hidden"></span>
                             </div>
@@ -119,12 +190,13 @@
                             <div id="page-missing" class="missing-banner hidden"></div>
 
                             <div id="hub-grid-view" class="hub-grid-view">
-                                <div id="diamond-grid" class="diamond-grid"></div>
+                                <div id="diamond-grid" class="diamond-grid hub-dest-grid" role="grid" aria-label="Destinos disponíveis"></div>
                             </div>
 
                             <div id="detail-page-view" class="detail-page-view hidden">
                                 <div id="page-clauses" class="clauses-box hidden"></div>
                                 <div id="page-stats" class="stats-grid"></div>
+                                <div id="page-report-form" class="report-form-box hidden"></div>
                                 <div id="page-hud-layouts" class="hud-layouts-box hidden"></div>
                                 <div id="page-standings" class="standings-box hidden"></div>
                                 <div id="page-tags" class="tags-wrap hidden"></div>
@@ -138,13 +210,31 @@
             </div>
 
             <footer class="book-footer frame">
+                <div class="hub-footer-actions" id="hub-footer-actions">
+                    <button type="button" id="btn-hub-continue" class="btn-secondary hub-footer-btn">
+                        <span>Continuar</span>
+                        <kbd class="hub-key-chip">ESC</kbd>
+                    </button>
+                    <button type="button" id="btn-hub-help" class="btn-secondary hub-footer-btn">
+                        <img class="hub-footer-icon" src="fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_Icon_InteractType_InfoHub.png" alt="" aria-hidden="true" />
+                        <span>Ajuda</span>
+                    </button>
+                    <button type="button" id="btn-hub-report" class="btn-secondary hub-footer-btn">
+                        <img class="hub-footer-icon" src="fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_GenericError.png" alt="" aria-hidden="true" />
+                        <span>Relatar Problema</span>
+                    </button>
+                    <button type="button" id="btn-hub-logout" class="btn-secondary hub-footer-btn hub-footer-btn-danger">
+                        <img class="hub-footer-icon" src="fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_Icon_InteractType_Exit.png" alt="" aria-hidden="true" />
+                        <span>Sair com Segurança</span>
+                    </button>
+                </div>
                 <div class="controls-legend">
-                    <span><strong>Q / E</strong> trocar página</span>
+                    <span><strong>Q / E</strong> página</span>
+                    <span><strong>Setas</strong> navegar</span>
                     <span><strong>A / D</strong> girar modelo</span>
-                    <span><strong>M</strong> Mapa</span>
                     <span><strong>Alt</strong> Olho Mágico</span>
                 </div>
-                <div id="book-feedback" class="book-feedback hidden"></div>
+                <div id="book-feedback" class="book-feedback hidden" role="status" aria-live="polite"></div>
             </footer>
         </div>
     </main>

@@ -337,7 +337,9 @@ test('viccs-ui book/app.js initializes with ornaments.js cleanly without TypeErr
             pages: [{ id: 'character', title: 'Personagem', stats: [{ label: 'Nome', value: 'Luna' }] }],
         },
     });
-    assert.equal(calledEvents.some((e) => e.ev === 'avatar:claim'), true);
+    assert.equal(calledEvents.some((e) => e.ev === 'avatar:claim'), false, 'avatar 3D não abre na página inicial do hub');
+    windowListeners.get('viccs:ui:book:navigate')?.({ detail: { pageId: 'character' } });
+    assert.equal(calledEvents.some((e) => e.ev === 'avatar:claim'), true, 'avatar 3D abre em página profunda');
     windowListeners.get('viccs:ui:book:close')?.();
     assert.equal(calledEvents.some((e) => e.ev === 'avatar:release'), true);
 });
@@ -947,7 +949,7 @@ test('Book Index layout dedicates full-height avatar column and keeps AvatarPrev
     const css = fs.readFileSync(path.join(__dirname, '../ui/book/styles.css'), 'utf8');
     const clientJs = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
 
-    assert.match(html, /class="book-avatar-col"/);
+    assert.match(html, /class="book-avatar-col(?:\s+hidden)?"/);
     assert.match(html, /class="book-right-col"/);
     assert.match(css, /\.book-avatar-col\s*\{[^}]*height:\s*100%/s);
     assert.match(css, /\.identity-summary\s*\{[^}]*display:\s*flex/s);

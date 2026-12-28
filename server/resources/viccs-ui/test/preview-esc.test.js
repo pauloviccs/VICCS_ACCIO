@@ -437,8 +437,9 @@ test('book/app.js tecla R restaura yaw frontal (-14) sem inverter para +14', () 
     winListeners.get('viccs:ui:book:open')({
         detail: {
             house: 'gryffindor',
+            activePage: 'spells',
             character: { name: 'Harry', houseLabel: 'Grifinória' },
-            pages: [],
+            pages: [{ id: 'spells', title: 'Feitiços', stats: [] }],
         },
     });
     winListeners.get('keydown')({ key: 'r', preventDefault: () => {} });

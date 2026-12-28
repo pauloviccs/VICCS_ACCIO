@@ -258,6 +258,11 @@ test('aba Voz no Livro: runtimeVersion dinâmico, fallback visível, nível 0% e
     });
 
     const navEl = elements.get('book-nav');
+    const systemTabBtn = findAll(navEl, (n) => n.getAttribute?.('data-page-id') === 'system')[0];
+    assert.ok(systemTabBtn, 'Botão da aba Sistema deve existir no menu do Livro');
+    systemTabBtn.dispatch('click');
+    assert.ok(calledEvents.some((e) => e.ev === 'avatar:claim'), 'Avatar 3D deve abrir na página profunda Sistema');
+
     const voiceTabBtn = findAll(navEl, (n) => n.getAttribute?.('data-page-id') === 'voice')[0];
     assert.ok(voiceTabBtn, 'Botão da aba Voz deve existir no menu do Livro');
 

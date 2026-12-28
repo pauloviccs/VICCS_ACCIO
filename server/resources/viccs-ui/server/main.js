@@ -17,6 +17,9 @@ const {
     createRadialService,
 } = require('./radial-service');
 const {
+    createHubService,
+} = require('./hub-snapshot');
+const {
     buildSeatingEyeCandidates,
     SeatingOccupancyTracker,
 } = require('./seating');
@@ -86,6 +89,7 @@ const activeAudioHandles = new Map();
 const eyeTargetProviders = new Map();
 const bookPageProviders = new Map();
 const openBookPlayers = new Map();
+const pendingHubPushTimers = new Map();
 const pendingLogoutKicks = new Map();
 const seatingTracker = new SeatingOccupancyTracker();
 const RESTED_LOGOUT_META_KEY = 'viccs:restedLogoutState';
@@ -822,6 +826,7 @@ function clearProvidersForResource(resourceName) {
     for (const [k, v] of bookPageProviders) {
         if (v.resource === resourceName) bookPageProviders.delete(k);
     }
+    hubService?.clearDestinationsForResource?.(resourceName);
 }
 
 async function collectWorldEyeCandidates(player, scan = null) {
@@ -1118,11 +1123,17 @@ async function resolveBookData(player, initialPage = null) {
     for (const res of settled) {
         if (res.status === 'fulfilled' && res.value) customPages.push(res.value);
     }
+    if (!customPages.some((p) => p.id === 'help')) {
+        customPages.push(hubService.getHelpPageDefinition());
+    }
+    if (!customPages.some((p) => p.id === 'report')) {
+        customPages.push(hubService.getReportPageDefinition());
+    }
 
     const charId = Number(snapshot?.character?.id || getActiveCharacterId(player) || 0);
     const hudLayoutState = charId ? await resolveHudLayoutState(charId) : { activeSlotIndex: 0, slots: [] };
 
-    return buildPlayerBookPayload({
+    const bookPayload = buildPlayerBookPayload({
         snapshot,
         customPages,
         initialPage,
@@ -1131,6 +1142,14 @@ async function resolveBookData(player, initialPage = null) {
         activeHudSlotIndex: hudLayoutState.activeSlotIndex || 0,
         logoutConfig: config.logout || {},
     });
+    const hubSnapshot = await hubService.buildHubSnapshot(player, {
+        bookSnapshot: snapshot,
+        bypassCache: true,
+    });
+    return {
+        ...bookPayload,
+        hub: hubSnapshot,
+    };
 }
 
 async function openBook(player, options = {}) {
@@ -1141,6 +1160,9 @@ async function openBook(player, options = {}) {
     openBookPlayers.set(player.id, { activePage: payload.activePage });
     audioCue(player, 'bookOpen', 1.5);
     player.emit('viccs:ui:book:open', JSON.stringify(payload));
+    if (payload.hub) {
+        player.emit('viccs:ui:hub:snapshot', JSON.stringify(payload.hub));
+    }
     return true;
 }
 
@@ -1149,11 +1171,57 @@ async function refreshBook(player) {
     const prev = openBookPlayers.get(player.id);
     const payload = await resolveBookData(player, prev?.activePage || null);
     player.emit('viccs:ui:book:update', JSON.stringify(payload));
+    if (payload.hub) {
+        player.emit('viccs:ui:hub:snapshot', JSON.stringify(payload.hub));
+    }
     return true;
+}
+
+function clearPendingHubPush(playerId) {
+    const pid = Number(playerId || 0);
+    const timer = pendingHubPushTimers.get(pid);
+    if (timer) {
+        clearTimeout(timer);
+        pendingHubPushTimers.delete(pid);
+    }
+}
+
+function scheduleHubSnapshotPush(playerOrId, { debounceMs = 0, invalidate = true } = {}) {
+    const player = resolveOnlinePlayer(playerOrId);
+    if (!player) return;
+    if (invalidate) hubService.invalidatePlayer(player);
+    if (!openBookPlayers.has(player.id) || player.connected === false) return;
+
+    if (debounceMs > 0) {
+        if (pendingHubPushTimers.has(player.id)) return;
+        const timer = setTimeout(() => {
+            pendingHubPushTimers.delete(player.id);
+            const live = resolveOnlinePlayer(player.id);
+            if (!live || live.connected === false || !openBookPlayers.has(live.id)) return;
+            void hubService.buildHubSnapshot(live, { bypassCache: true })
+                .then((snap) => {
+                    if (snap && openBookPlayers.has(live.id) && live.connected !== false) {
+                        live.emit('viccs:ui:hub:snapshot', JSON.stringify(snap));
+                    }
+                })
+                .catch(() => {});
+        }, debounceMs);
+        pendingHubPushTimers.set(player.id, timer);
+        return;
+    }
+
+    void hubService.buildHubSnapshot(player, { bypassCache: true })
+        .then((snap) => {
+            if (snap && openBookPlayers.has(player.id) && player.connected !== false) {
+                player.emit('viccs:ui:hub:snapshot', JSON.stringify(snap));
+            }
+        })
+        .catch(() => {});
 }
 
 function closeBook(player, playSound = false) {
     if (!player) return false;
+    clearPendingHubPush(player.id);
     const hadOpen = openBookPlayers.delete(player.id);
     if (hadOpen) {
         if (playSound) audioCue(player, 'bookClose', 1.5);
@@ -1291,6 +1359,7 @@ async function handleBookAction(player, rawPayload) {
         }
 
         openBookPlayers.delete(player.id);
+        clearPendingHubPush(player.id);
         player.emit('viccs:ui:book:close', '{}');
         setTimeout(async () => {
             if (player.connected === false) return;
@@ -1339,9 +1408,72 @@ function resolveOnlinePlayer(playerOrId) {
 
 function refreshBookForPlayerOrId(playerOrId) {
     const player = resolveOnlinePlayer(playerOrId);
+    if (player) hubService.invalidatePlayer(player);
     if (player && openBookPlayers.has(player.id)) {
         void refreshBook(player);
     }
+}
+
+async function handleHubOpenDestination(player, rawPayload) {
+    if (!player || player.connected === false || !bookRateLimiter.allow(player.id)) return;
+    let payload = {};
+    try {
+        payload = typeof rawPayload === 'string' ? JSON.parse(rawPayload || '{}') : (rawPayload || {});
+    } catch (_) {
+        return;
+    }
+    const destinationId = String(payload.destinationId || '').trim().toLowerCase();
+    if (!destinationId) return;
+
+    const resolved = await hubService.resolveDestination(player, destinationId);
+    if (!resolved.ok) {
+        audioCue(player, 'denied', 1.2);
+        player.emit('viccs:ui:book:feedback', JSON.stringify({
+            message: resolved.reason || 'Destino indisponível no momento.',
+        }));
+        return;
+    }
+
+    const { type, target } = resolved.action;
+    audioCue(player, 'uiClick', 1.2);
+
+    if (type === 'page') {
+        player.emit('viccs:ui:book:navigate', JSON.stringify({ pageId: target }));
+        return;
+    }
+
+    if (type === 'internal' && target === 'worldmap') {
+        closeBook(player, false);
+        setTimeout(() => {
+            if (player.connected === false) return;
+            player.emit('viccs:ui:worldmap:open', '{}');
+        }, 65);
+        return;
+    }
+
+    if (type === 'service') {
+        await handleBookAction(player, { action: 'open-service', serviceTarget: target });
+        return;
+    }
+
+    if (type === 'event') {
+        closeBook(player, false);
+        setTimeout(() => {
+            if (player.connected === false) return;
+            try {
+                Events.emit(target, { player, playerId: player.id, source: 'hub' });
+            } catch (err) {
+                logger.warn(`Erro ao emitir evento '${target}' pelo hub: ${err instanceof Error ? err.message : String(err)}`);
+            }
+        }, 65);
+    }
+}
+
+async function handleHubReportProblem(player, rawPayload) {
+    if (!player || player.connected === false) return;
+    const result = await hubService.handleProblemReport(player, rawPayload);
+    audioCue(player, result.ok ? 'uiConfirm' : 'denied', 1.2);
+    player.emit('viccs:ui:hub:reportResult', JSON.stringify(result));
 }
 
 function status() {
@@ -1355,6 +1487,7 @@ function status() {
         playerBookEnabled: config.featureToggles?.playerBookEnabled !== false,
         eyeProviders: eyeTargetProviders.size,
         bookProviders: bookPageProviders.size,
+        hubDestinations: hubService?.status?.()?.destinationsCount ?? 0,
         uptimeMs: Date.now() - startedAt,
     };
 }
@@ -1401,6 +1534,33 @@ const radialService = createRadialService({
     logger,
 });
 
+const hubService = createHubService({
+    getBookSnapshot: (player) => (ViccsCore.ecosystem?.getPlayerBookSnapshot
+        ? ViccsCore.ecosystem.getPlayerBookSnapshot(player)
+        : null),
+    getNeedsApi: () => getOptApi('viccs-needs')?.needs || getOptApi('viccs-needs') || null,
+    getEconomyApi: () => getOptApi('viccs-economy') || null,
+    getVoiceState: (player) => voiceController.buildPlayerVoiceState(player),
+    getViccsVoiceApi: () => getOptApi('viccs-voice') || null,
+    getDefaultPttKey: () => voiceController.config?.pushToTalkKey || 'v',
+    getDatabase: () => getHudDatabase(),
+    getCoreApi: () => getOptApi('hmp-core') || null,
+    getAuditApi: () => ViccsCore?.audit || null,
+    worldMapsProjection: WorldMapProjection,
+    logger,
+});
+
+const hubApi = Object.freeze({
+    registerDestination: (spec, resource = 'custom') => hubService.registerDestination(spec, resource),
+    unregisterDestination: (id, resource = null) => hubService.unregisterDestination(id, resource),
+    notifyBadgeChanged: (playerOrId) => {
+        Events.emit('viccs:ui:hub:badgeChanged', { playerOrId });
+    },
+    getSnapshot: (player, opts) => hubService.buildHubSnapshot(player, opts),
+    listDestinations: () => hubService.listRegisteredDestinations(),
+    status: () => hubService.status(),
+});
+
 Exports.register('notify', notify);
 Exports.register('parchment', parchment);
 Exports.register('fade', fade);
@@ -1408,6 +1568,7 @@ Exports.register('houseTheme', houseTheme);
 Exports.register('audioCue', audioCue);
 Exports.register('eye', eyeApi);
 Exports.register('book', bookApi);
+Exports.register('hub', hubApi);
 Exports.register('wand', wandApi);
 Exports.register('inventoryGrid', inventoryGridService);
 Exports.register('radial', radialService);
@@ -1441,8 +1602,14 @@ Events.onClient('viccs:ui:book:toggle', (player, raw) => {
 Events.onClient('viccs:ui:book:action', (player, raw) => { void handleBookAction(player, raw); });
 Events.onClient('viccs:ui:book:closed', (player) => {
     if (player && openBookPlayers.delete(player.id)) {
+        clearPendingHubPush(player.id);
         audioCue(player, 'bookClose', 1.5);
     }
+});
+Events.onClient('viccs:ui:hub:openDestination', (player, raw) => { void handleHubOpenDestination(player, raw); });
+Events.onClient('viccs:ui:hub:reportProblem', (player, raw) => { void handleHubReportProblem(player, raw); });
+Events.on('viccs:ui:hub:badgeChanged', (payload) => {
+    scheduleHubSnapshotPush(payload?.player || payload?.playerId || payload?.playerOrId, { debounceMs: 80, invalidate: true });
 });
 
 async function emitHudMeta(playerOrId) {
@@ -1892,6 +2059,7 @@ Events.on('viccs:needs:updated', (payload) => {
     const player = resolveOnlinePlayer(payload?.playerId);
     if (player && payload?.needs) {
         player.emit('viccs:ui:hud:needs', JSON.stringify(payload.needs));
+        scheduleHubSnapshotPush(player, { debounceMs: 250, invalidate: true });
         const manaVal = Number(payload.needs.manaExact ?? payload.needs.mana);
         const manaMax = Math.max(1, Number(payload.needs.manaMax) || 100);
         if (Number.isFinite(manaVal)) {
@@ -2021,9 +2189,11 @@ Events.on('playerDisconnect', (player) => {
     if (!player) return;
     stopPlayerAudio(player.id);
     clearPendingLogoutKick(player.id);
+    clearPendingHubPush(player.id);
     clearWandToggleState(player.id);
     seatingTracker.releasePlayer(player.id);
     openBookPlayers.delete(player.id);
+    hubService.forgetPlayer(player.id);
 });
 
 Events.on('resourceStop', (name) => {
@@ -2031,6 +2201,8 @@ Events.on('resourceStop', (name) => {
         for (const playerId of activeAudioHandles.keys()) stopPlayerAudio(playerId);
         for (const t of pendingLogoutKicks.values()) clearTimeout(t);
         pendingLogoutKicks.clear();
+        for (const t of pendingHubPushTimers.values()) clearTimeout(t);
+        pendingHubPushTimers.clear();
         clearAllWandToggleStates();
         clearServerMutedNativeEvents();
         voiceController.stop();
@@ -2038,6 +2210,7 @@ Events.on('resourceStop', (name) => {
         openBookPlayers.clear();
         eyeTargetProviders.clear();
         bookPageProviders.clear();
+        hubService.clearCache();
         ready = false;
         ViccsCore.registry.setReady(RESOURCE_NAME, false);
         return;

@@ -23,25 +23,54 @@ const diamondGridEl = document.getElementById('diamond-grid');
 const detailViewEl = document.getElementById('detail-page-view');
 const clausesEl = document.getElementById('page-clauses');
 const statsEl = document.getElementById('page-stats');
+const reportFormEl = document.getElementById('page-report-form');
 const hudLayoutsEl = document.getElementById('page-hud-layouts');
 const standingsEl = document.getElementById('page-standings');
 const tagsEl = document.getElementById('page-tags');
 const actionsEl = document.getElementById('page-actions');
 const feedbackEl = document.getElementById('book-feedback');
+const summaryWrapEl = document.getElementById('identity-summary');
 const summaryBadgeEl = document.getElementById('summary-house-badge');
 const summaryPillEl = document.getElementById('summary-status-pill');
 const summaryKvEl = document.getElementById('summary-kv-grid');
+const avatarColEl = document.getElementById('book-avatar-col');
 const avatarHostEl = document.getElementById('book-avatar-host');
-const bookLayoutEl = typeof document.querySelector === 'function' ? document.querySelector('.book-layout') : null;
+const hubProfileColEl = document.getElementById('hub-profile-col');
+const hubCrestEl = document.getElementById('hub-crest');
+const hubHouseYearEl = document.getElementById('hub-house-year');
+const hubCharNameEl = document.getElementById('hub-char-name');
+const hubLocationEl = document.getElementById('hub-location');
+const hubLevelEl = document.getElementById('hub-level');
+const hubXpBarEl = document.getElementById('hub-xp-bar');
+const hubXpTextEl = document.getElementById('hub-xp-text');
+const hubTalentTextEl = document.getElementById('hub-talent-text');
+const hubVitalsGridEl = document.getElementById('hub-vitals-grid');
+const hubGalleonsEl = document.getElementById('hub-galleons');
+const hubCrystalsRowEl = document.getElementById('hub-crystals-row');
+const hubCrystalsEl = document.getElementById('hub-crystals');
+const hubVoiceStatusEl = document.getElementById('hub-voice-status');
+const hubVoiceTierEl = document.getElementById('hub-voice-tier');
+const hubVoicePttEl = document.getElementById('hub-voice-ptt');
+const bookLayoutEl = (typeof document.querySelector === 'function' ? document.querySelector('.book-layout') : null)
+    || document.getElementById('book-layout');
 const voiceTabViewEl = document.getElementById('voice-tab-view');
 
+const VITAL_META = Object.freeze([
+    { key: 'healthPct', label: 'Vida', icon: 'fw://resources/viccs-ui/ui/assets/hud/vital-health.svg', cls: 'is-health' },
+    { key: 'hungerPct', label: 'Fome', icon: 'fw://resources/viccs-ui/ui/assets/hud/vital-hunger.svg', cls: 'is-hunger' },
+    { key: 'thirstPct', label: 'Sede', icon: 'fw://resources/viccs-ui/ui/assets/hud/vital-thirst.svg', cls: 'is-thirst' },
+    { key: 'manaPct', label: 'Mana', icon: 'fw://resources/viccs-ui/ui/assets/hud/vital-mana.svg', cls: 'is-mana' },
+]);
+
 let currentData = null;
+let currentHubSnapshot = null;
 let activePageId = 'hub';
 let isOpen = false;
 let menuDrawerOpen = false;
 let feedbackTimer = null;
 let avatarController = null;
 let voiceTabController = null;
+let reportFormState = { category: 'bug', body: '', status: null, busy: false };
 
 function getVoiceTabController() {
     if (!voiceTabController && window.ViccsVoiceTab?.mount && voiceTabViewEl) {
@@ -86,11 +115,16 @@ function getAvatarController() {
 }
 
 function applyHouseTheme(house) {
+    const theme = String(house || 'gryffindor').toLowerCase();
+    if (document.documentElement?.setAttribute) {
+        document.documentElement.setAttribute('data-house-theme', theme);
+    }
     const src = window.ViccsOrnaments?.houseEmblemUrl
-        ? window.ViccsOrnaments.houseEmblemUrl(house)
-        : `fw://resources/viccs-ui/ui/assets/emblemas/${String(house || 'gryffindor').toLowerCase()}.png`;
+        ? window.ViccsOrnaments.houseEmblemUrl(theme)
+        : `fw://resources/viccs-ui/ui/assets/emblemas/${theme}.png`;
     if (crestEl) crestEl.src = src;
-    avatarController?.updateFallbackHouse?.(house);
+    if (hubCrestEl) hubCrestEl.src = src;
+    avatarController?.updateFallbackHouse?.(theme);
 }
 
 function setFeedback(message) {
@@ -158,6 +192,157 @@ function renderIdentitySummary(data) {
     summaryKvEl.replaceChildren(...nodes);
 }
 
+function formatIntegerPt(value) {
+    const num = Number(value);
+    if (!Number.isFinite(num)) return '—';
+    return Math.trunc(num).toLocaleString('pt-BR');
+}
+
+function resolveHubSnapshotForRender() {
+    if (currentHubSnapshot && typeof currentHubSnapshot === 'object') return currentHubSnapshot;
+    const data = currentData || {};
+    if (data.hub && typeof data.hub === 'object') return data.hub;
+    const ch = data.character || {};
+    const summary = data.summary || {};
+    return {
+        character: {
+            id: ch.id ?? null,
+            name: ch.name || 'Bruxo',
+            house: data.house || ch.house || 'gryffindor',
+            houseLabel: ch.houseLabel || 'Hogwarts',
+            academicYearLabel: ch.academicYearLabel || '1º Ano',
+            locationLabel: ch.locationLabel || 'Hogwarts',
+        },
+        progression: { level: 1, xp: 0, xpNext: 100, xpPct: 0, talentPoints: 0 },
+        vitals: { healthPct: null, hungerPct: null, thirstPct: null, manaPct: null },
+        wallet: {
+            galleons: summary.galleons !== undefined ? summary.galleons : null,
+            crystals: null,
+        },
+        voice: { enabled: true, muted: false, tierLabel: 'Voz Normal', rangeMeters: 7, pttLabel: 'V' },
+        destinations: [],
+    };
+}
+
+function renderHubProfile(hub) {
+    const ch = hub?.character || {};
+    const prog = hub?.progression || {};
+    const vitals = hub?.vitals || {};
+    const wallet = hub?.wallet || {};
+    const voice = hub?.voice || {};
+
+    if (hubHouseYearEl) {
+        hubHouseYearEl.textContent = [ch.houseLabel || 'Hogwarts', ch.academicYearLabel || '1º Ano'].filter(Boolean).join(' • ');
+    }
+    if (hubCharNameEl) {
+        const name = String(ch.name || 'Bruxo');
+        hubCharNameEl.textContent = name;
+        hubCharNameEl.title = name;
+    }
+    if (hubLocationEl) {
+        const loc = String(ch.locationLabel || 'Hogwarts');
+        hubLocationEl.textContent = loc;
+        hubLocationEl.title = loc;
+    }
+    if (hubLevelEl) {
+        hubLevelEl.textContent = `Nv ${Math.max(1, Number(prog.level) || 1)}`;
+    }
+    if (hubXpBarEl) {
+        const pct = Math.max(0, Math.min(100, Number(prog.xpPct) || 0));
+        hubXpBarEl.style.width = `${pct}%`;
+    }
+    if (hubXpTextEl) {
+        const xp = Math.max(0, Number(prog.xp) || 0);
+        const xpNext = Math.max(1, Number(prog.xpNext) || 100);
+        hubXpTextEl.textContent = `${xp} / ${xpNext} XP`;
+    }
+    if (hubTalentTextEl) {
+        const tp = Math.max(0, Number(prog.talentPoints) || 0);
+        if (tp > 0) {
+            hubTalentTextEl.textContent = `${tp} pt${tp === 1 ? '' : 's'} de talento`;
+            hubTalentTextEl.classList.remove('hidden');
+        } else {
+            hubTalentTextEl.classList.add('hidden');
+        }
+    }
+
+    if (hubVitalsGridEl) {
+        const vitalNodes = VITAL_META.map((meta) => {
+            const rawVal = vitals[meta.key];
+            const hasVal = rawVal !== null && rawVal !== undefined && Number.isFinite(Number(rawVal));
+            const pct = hasVal ? Math.max(0, Math.min(100, Math.round(Number(rawVal)))) : 0;
+
+            const card = document.createElement('div');
+            card.className = `hub-vital-card ${meta.cls}`;
+            if (hasVal && pct <= 25) card.classList.add('is-critical');
+
+            const top = document.createElement('div');
+            top.className = 'hub-vital-top';
+
+            const icon = document.createElement('img');
+            icon.className = 'hub-vital-icon';
+            icon.src = meta.icon;
+            icon.alt = '';
+            icon.setAttribute('aria-hidden', 'true');
+
+            const label = document.createElement('span');
+            label.className = 'hub-vital-label';
+            label.textContent = meta.label;
+
+            const val = document.createElement('strong');
+            val.className = 'hub-vital-val';
+            val.textContent = hasVal ? `${pct}%` : '—';
+
+            top.append(icon, label, val);
+
+            const track = document.createElement('div');
+            track.className = 'hub-bar-track hub-vital-track';
+            const fill = document.createElement('div');
+            fill.className = `hub-bar-fill ${meta.cls}`;
+            fill.style.width = `${hasVal ? pct : 0}%`;
+            track.appendChild(fill);
+
+            card.append(top, track);
+            return card;
+        });
+        hubVitalsGridEl.replaceChildren(...vitalNodes);
+    }
+
+    if (hubGalleonsEl) {
+        hubGalleonsEl.textContent = wallet.galleons !== null && wallet.galleons !== undefined
+            ? formatIntegerPt(wallet.galleons)
+            : '—';
+    }
+    if (hubCrystalsRowEl && hubCrystalsEl) {
+        if (wallet.crystals !== null && wallet.crystals !== undefined && Number.isFinite(Number(wallet.crystals))) {
+            hubCrystalsEl.textContent = formatIntegerPt(wallet.crystals);
+            hubCrystalsRowEl.classList.remove('hidden');
+        } else {
+            hubCrystalsRowEl.classList.add('hidden');
+        }
+    }
+
+    if (hubVoiceStatusEl) {
+        if (voice.enabled === false) {
+            hubVoiceStatusEl.textContent = 'Desligado';
+            hubVoiceStatusEl.className = 'hub-voice-status is-off';
+        } else if (voice.muted) {
+            hubVoiceStatusEl.textContent = 'Mutado';
+            hubVoiceStatusEl.className = 'hub-voice-status is-muted';
+        } else {
+            hubVoiceStatusEl.textContent = 'Ligado';
+            hubVoiceStatusEl.className = 'hub-voice-status is-on';
+        }
+    }
+    if (hubVoiceTierEl) {
+        const rangeTxt = Number.isFinite(Number(voice.rangeMeters)) ? `${voice.rangeMeters} m` : '7 m';
+        hubVoiceTierEl.textContent = `${voice.tierLabel || 'Normal'} · ${rangeTxt}`;
+    }
+    if (hubVoicePttEl) {
+        hubVoicePttEl.textContent = String(voice.pttLabel || voice.pttKey || 'V').toUpperCase();
+    }
+}
+
 function triggerPageAction(actionItem) {
     if (!actionItem) return;
     if (actionItem.openTab) {
@@ -183,91 +368,106 @@ function triggerPageAction(actionItem) {
     }
 }
 
-function buildHubCards(data) {
+function handleDestinationClick(dest) {
+    if (!dest || dest.available !== true) return;
+    send('hub:openDestination', { destinationId: dest.id });
+}
+
+function renderHubDestinations(hub) {
+    if (!diamondGridEl) return;
+    const list = Array.isArray(hub?.destinations) && hub.destinations.length > 0
+        ? hub.destinations
+        : buildFallbackDestinations(currentData);
+
+    const nodes = list.map((dest) => {
+        const isAvailable = dest.available !== false;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `hub-dest-card ${isAvailable ? 'is-available' : 'is-blocked'}`.trim();
+        btn.setAttribute('data-destination-id', String(dest.id || ''));
+        btn.setAttribute('role', 'gridcell');
+        if (!isAvailable) {
+            btn.setAttribute('aria-disabled', 'true');
+            btn.title = dest.reason ? `${dest.label} — ${dest.reason}` : `${dest.label} — Indisponível`;
+        } else if (dest.description) {
+            btn.title = `${dest.label} — ${dest.description}`;
+        } else {
+            btn.title = String(dest.label || '');
+        }
+
+        const iconWrap = document.createElement('span');
+        iconWrap.className = 'hub-dest-icon-wrap';
+        if (dest.icon) {
+            const img = document.createElement('img');
+            img.className = 'hub-dest-icon';
+            img.src = String(dest.icon);
+            img.alt = '';
+            img.setAttribute('aria-hidden', 'true');
+            iconWrap.appendChild(img);
+        }
+
+        const copy = document.createElement('span');
+        copy.className = 'hub-dest-copy';
+
+        const titleRow = document.createElement('span');
+        titleRow.className = 'hub-dest-title-row';
+
+        const title = document.createElement('strong');
+        title.className = 'hub-dest-title';
+        title.textContent = String(dest.label || dest.id || '');
+        titleRow.appendChild(title);
+
+        if (dest.shortcut) {
+            const chip = document.createElement('kbd');
+            chip.className = 'hub-key-chip hub-dest-key';
+            chip.textContent = String(dest.shortcut).toUpperCase();
+            titleRow.appendChild(chip);
+        }
+
+        copy.appendChild(titleRow);
+
+        const sub = document.createElement('span');
+        sub.className = `hub-dest-sub ${isAvailable ? '' : 'is-reason'}`.trim();
+        sub.textContent = isAvailable
+            ? String(dest.description || '')
+            : String(dest.reason || 'em breve');
+        copy.appendChild(sub);
+
+        btn.append(iconWrap, copy);
+
+        if (isAvailable && dest.badge !== null && dest.badge !== undefined && dest.badge !== '' && dest.badge !== 0) {
+            const b = document.createElement('span');
+            b.className = 'hub-dest-badge';
+            b.textContent = String(dest.badge);
+            btn.appendChild(b);
+        }
+
+        btn.addEventListener('click', () => {
+            if (!isAvailable) return;
+            handleDestinationClick(dest);
+        });
+
+        return btn;
+    });
+
+    diamondGridEl.replaceChildren(...nodes);
+}
+
+function buildFallbackDestinations(data) {
+    const base = 'fw://resources/viccs-ui/ui/assets';
     const pages = Array.isArray(data?.pages) ? data.pages : [];
-    const onb = data?.onboarding || {};
-    const robes = data?.robes || {};
-    const summary = data?.summary || {};
-    const cards = [];
-
-    cards.push({
-        emblem: 'I',
-        title: 'Inventário & Equipamento',
-        desc: 'Grade tática, compartimento Seguro e vestes no bruxo 3D.',
-        badge: summary.inventoryLabel || 'Abrir Baú',
-        serviceTarget: 'inventory',
-    });
-
-    cards.push({
-        emblem: 'II',
-        title: 'Ficha 3D & Varinha',
-        desc: 'Dados ministeriais, biografia e escolha de madeira/estilo.',
-        badge: summary.wandWood || (onb.hasCharacter ? 'Identidade' : 'Pendente'),
-        serviceTarget: 'sheet',
-    });
-
-    const charPage = pages.find((p) => p.id === 'character');
-    if (charPage) {
-        cards.push({
-            emblem: 'III',
-            title: 'Casa & Dormitório',
-            desc: charPage.statusText || 'Detalhes acadêmicos, vestes escolares e pontos.',
-            badge: data?.character?.houseLabel || 'Casa',
-            openTab: 'character',
-        });
-    }
-
-    const secondaryTab = pages.find((p) => ['grimoire', 'classes', 'spells', 'wand'].includes(p.id));
-    if (secondaryTab) {
-        cards.push({
-            emblem: 'IV',
-            title: secondaryTab.title,
-            desc: secondaryTab.statusText || 'Consultar registros, cofres e repertório arcano.',
-            badge: secondaryTab.badge || 'Registros',
-            openTab: secondaryTab.id,
-        });
-    }
-
-    if (!onb.hasCompletedSorting && onb.hasCharacter) {
-        cards.push({
-            emblem: '★',
-            title: 'Chapéu Seletor',
-            desc: 'Retome a cerimônia de seleção da sua Casa em Hogwarts.',
-            badge: 'Prioritário',
-            highlight: true,
-            serviceTarget: 'sorting',
-        });
-    } else if (robes.canReapply) {
-        cards.push({
-            emblem: 'V',
-            title: 'Vestes Escolares',
-            desc: robes.needsReapply ? 'Sincronizar uniforme oficial da Casa no bruxo.' : 'Reaplicar vestes escolares padrão da Casa.',
-            badge: robes.needsReapply ? 'Sincronizar' : 'Em dia',
-            highlight: Boolean(robes.needsReapply),
-            serviceTarget: 'reapply-robes',
-        });
-    }
-
-    cards.push({
-        emblem: 'VI',
-        title: 'Expressões & Emotes',
-        desc: 'Posturas, gestos sociais e atalhos rápidos de roleplay.',
-        badge: 'Roda 8 Slots',
-        serviceTarget: 'emotes',
-    });
-
-    for (const extra of pages) {
-        if (['character', 'wand', 'classes', 'spells', 'grimoire', 'system'].includes(extra.id)) continue;
-        cards.push({
-            emblem: '✦',
-            title: extra.title,
-            desc: extra.statusText || 'Módulo estendido do servidor.',
-            badge: extra.badge || 'Abrir',
-            openTab: extra.id,
-        });
-    }
-
-    return cards.slice(0, 6);
+    const list = [
+        { id: 'inventory', label: 'Inventário', icon: `${base}/hud/action-bag.svg`, shortcut: 'I', description: 'Baú, grade e equipamentos', available: true },
+        { id: 'spells', label: 'Feitiços', icon: `${base}/hud/action-spells.svg`, description: 'Repertório aprendido', available: pages.some((p) => p.id === 'spells'), reason: 'Indisponível no momento' },
+        { id: 'emotes', label: 'Animações', icon: `${base}/hl/icons/UI_T_FG_Actions.png`, description: 'Posturas e gestos RP', available: true },
+        { id: 'characters', label: 'Trocar de Personagem', icon: `${base}/hl/icons/UI_T_Category_Relationships.png`, description: 'Alternar bruxo', available: true },
+        { id: 'classes', label: 'Livro do Aluno', icon: `${base}/hud/action-book.svg`, description: 'Aulas e evolução', available: pages.some((p) => p.id === 'classes'), reason: 'Indisponível no momento' },
+        { id: 'map', label: 'Mapa', icon: `${base}/hud/action-map.svg`, shortcut: 'M', description: 'Atlas cartográfico 2D', available: true },
+        { id: 'voice', label: 'Voz', icon: `${base}/hud/action-voice.svg`, description: 'Microfone, PTT e calibração', available: true },
+        { id: 'help', label: 'Ajuda', icon: `${base}/hl/icons/UI_T_Icon_InteractType_InfoHub.png`, description: 'Controles e regras', available: true },
+        { id: 'report', label: 'Relatar Problema', icon: `${base}/hl/icons/UI_T_GenericError.png`, description: 'Suporte e denúncia', available: true },
+    ];
+    return list;
 }
 
 function getAllTabs() {
@@ -295,13 +495,15 @@ function formatNavTabTitle(tab) {
         grimoire: 'Grimório',
         admin: 'Equipe',
         system: 'Sistema',
+        help: 'Ajuda',
+        report: 'Relatar',
     };
     return map[tab?.id] || tab?.title || '';
 }
 
 function formatNavTabBadge(tab) {
     const raw = String(tab?.badge || '').trim();
-    if (!raw || tab?.id === 'system' || tab?.id === 'admin') return '';
+    if (!raw || tab?.id === 'system' || tab?.id === 'admin' || tab?.id === 'report' || tab?.id === 'help') return '';
     return raw
         .replace(/\s*feitiço\(s\)/i, '')
         .replace(/\s*registro\(s\)/i, '')
@@ -320,6 +522,23 @@ function stepActivePage(delta) {
     if (!tabs.length) return;
     const idx = Math.max(0, tabs.findIndex((p) => p.id === activePageId));
     activePageId = tabs[(idx + delta + tabs.length) % tabs.length].id;
+    renderNav();
+    renderActivePage();
+}
+
+function navigateToPage(pageId) {
+    const targetId = String(pageId || 'hub').trim();
+    const tabs = getAllTabs();
+    if (targetId === 'help' && !tabs.some((t) => t.id === 'help')) {
+        activePageId = 'hub';
+    } else if (targetId === 'report' && !tabs.some((t) => t.id === 'report')) {
+        activePageId = 'hub';
+    } else if (tabs.some((t) => t.id === targetId)) {
+        activePageId = targetId;
+    } else {
+        activePageId = 'hub';
+    }
+    setBookMenuOpen(false);
     renderNav();
     renderActivePage();
 }
@@ -370,7 +589,7 @@ function renderNav() {
         btn.appendChild(top);
 
         const descText = tab.id === 'hub'
-            ? 'Atalhos principais e resumo do bruxo'
+            ? 'Perfil, vitais, voz e grade de destinos'
             : String(tab.statusText || tab.eyebrow || '').trim();
         if (descText) {
             const desc = document.createElement('span');
@@ -390,11 +609,124 @@ function renderNav() {
     navEl.replaceChildren(...nodes);
 }
 
+function renderReportForm(page) {
+    if (!reportFormEl) return;
+    const cfg = page?.reportForm;
+    if (!cfg) {
+        reportFormEl.classList.add('hidden');
+        reportFormEl.replaceChildren();
+        return;
+    }
+
+    const categories = Array.isArray(cfg.categories) && cfg.categories.length
+        ? cfg.categories
+        : [{ id: 'bug', label: 'Falha técnica / bug' }, { id: 'other', label: 'Outro assunto' }];
+    const minLen = Number(cfg.minLength) || 10;
+    const maxLen = Number(cfg.maxLength) || 1000;
+
+    const wrap = document.createElement('form');
+    wrap.className = 'report-form';
+    wrap.addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        if (reportFormState.busy) return;
+        const body = String(textarea.value || '').trim();
+        const cat = String(select.value || 'bug');
+        if (body.length < minLen) {
+            reportFormState.status = { ok: false, message: `Descreva o problema com pelo menos ${minLen} caracteres.` };
+            renderReportForm(page);
+            return;
+        }
+        reportFormState.category = cat;
+        reportFormState.body = body;
+        reportFormState.busy = true;
+        reportFormState.status = { ok: true, message: 'Enviando relato...' };
+        send('hub:reportProblem', { category: cat, body });
+        renderReportForm(page);
+    });
+
+    const catRow = document.createElement('div');
+    catRow.className = 'report-field';
+    const catLbl = document.createElement('label');
+    catLbl.className = 'report-label';
+    catLbl.textContent = 'Categoria';
+    const select = document.createElement('select');
+    select.className = 'report-select';
+    select.setAttribute('aria-label', 'Categoria do problema');
+    for (const c of categories) {
+        const opt = document.createElement('option');
+        opt.value = String(c.id);
+        opt.textContent = String(c.label);
+        if (String(c.id) === String(reportFormState.category)) opt.selected = true;
+        select.appendChild(opt);
+    }
+    select.addEventListener('change', () => { reportFormState.category = select.value; });
+    catRow.append(catLbl, select);
+
+    const bodyRow = document.createElement('div');
+    bodyRow.className = 'report-field';
+    const bodyHead = document.createElement('div');
+    bodyHead.className = 'report-label-row';
+    const bodyLbl = document.createElement('label');
+    bodyLbl.className = 'report-label';
+    bodyLbl.textContent = 'Descrição';
+    const counter = document.createElement('span');
+    counter.className = 'report-counter';
+    counter.textContent = `${String(reportFormState.body || '').length} / ${maxLen}`;
+    bodyHead.append(bodyLbl, counter);
+
+    const textarea = document.createElement('textarea');
+    textarea.className = 'report-textarea';
+    textarea.maxLength = maxLen;
+    textarea.rows = 5;
+    textarea.placeholder = 'Explique o que aconteceu, o que você estava fazendo e se apareceu alguma mensagem.';
+    textarea.value = String(reportFormState.body || '');
+    textarea.addEventListener('input', () => {
+        reportFormState.body = textarea.value;
+        counter.textContent = `${textarea.value.length} / ${maxLen}`;
+    });
+    bodyRow.append(bodyHead, textarea);
+
+    const footer = document.createElement('div');
+    footer.className = 'report-actions';
+    const backBtn = document.createElement('button');
+    backBtn.type = 'button';
+    backBtn.className = 'btn-secondary btn-action';
+    backBtn.textContent = 'Voltar ao Hub';
+    backBtn.addEventListener('click', () => navigateToPage('hub'));
+
+    const submitBtn = document.createElement('button');
+    submitBtn.type = 'submit';
+    submitBtn.className = 'btn-primary btn-action';
+    submitBtn.disabled = Boolean(reportFormState.busy);
+    submitBtn.textContent = reportFormState.busy ? 'Enviando...' : 'Enviar Relato';
+    footer.append(backBtn, submitBtn);
+
+    wrap.append(catRow, bodyRow);
+
+    if (reportFormState.status?.message) {
+        const msg = document.createElement('div');
+        msg.className = `report-status ${reportFormState.status.ok ? 'is-ok' : 'is-error'}`;
+        msg.setAttribute('role', 'status');
+        msg.textContent = String(reportFormState.status.message);
+        wrap.appendChild(msg);
+    }
+
+    wrap.appendChild(footer);
+    reportFormEl.replaceChildren(wrap);
+    reportFormEl.classList.remove('hidden');
+    window.ViccsOrnaments?.enhanceSelects?.(wrap);
+}
+
 function renderActivePage() {
     const pages = Array.isArray(currentData?.pages) ? currentData.pages : [];
+    const isHub = activePageId === 'hub';
     const isVoiceTab = activePageId === 'voice';
 
+    bookLayoutEl?.classList?.toggle?.('is-hub-view', isHub);
     bookLayoutEl?.classList?.toggle?.('is-voice-tab', isVoiceTab);
+    hubProfileColEl?.classList?.toggle?.('hidden', !isHub);
+    avatarColEl?.classList?.toggle?.('hidden', isHub || isVoiceTab);
+    summaryWrapEl?.classList?.toggle?.('hidden', isHub);
     voiceTabViewEl?.classList?.toggle?.('hidden', !isVoiceTab);
 
     if (isVoiceTab) {
@@ -414,23 +746,17 @@ function renderActivePage() {
     }
 
     voiceTabController?.setVisible?.(false);
-    if (isOpen && avatarController) {
-        avatarController.open?.({
-            house: currentData?.house || currentData?.character?.house || 'gryffindor',
-            framing: 'full',
-            settleMs: 90,
-            subText: 'Projeção viva do seu bruxo',
-        });
-    }
 
-    if (activePageId === 'hub') {
-        eyebrowEl.textContent = 'ÍNDICE ARCANO';
-        titleEl.textContent = 'Guia do Bruxo';
-        badgeEl.textContent = currentData?.character?.houseLabel || 'Hogwarts';
+    if (isHub) {
+        // Avatar 3D fica fora da página inicial do hub (mantido nas páginas profundas).
+        avatarController?.hide?.();
+        const hub = resolveHubSnapshotForRender();
+        renderHubProfile(hub);
+        eyebrowEl.textContent = 'MENU DE PAUSA';
+        titleEl.textContent = 'Destinos & Sistemas';
+        badgeEl.textContent = hub?.character?.houseLabel || currentData?.character?.houseLabel || 'Hogwarts';
         badgeEl.classList.remove('hidden');
-
-        const stepText = currentData?.onboarding?.nextStep || 'Escolha um tomo abaixo ou inspecione seu bruxo em tempo real.';
-        statusEl.textContent = stepText;
+        statusEl.textContent = 'Escolha um destino ao lado ou use Q / E para abrir as páginas detalhadas do Livro.';
 
         const firstMissing = pages.find((p) => p.missingRequirement)?.missingRequirement || null;
         if (firstMissing) {
@@ -440,43 +766,26 @@ function renderActivePage() {
             missingEl.classList.add('hidden');
         }
 
-        const cards = buildHubCards(currentData);
-        const cardNodes = cards.map((card) => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = `hub-card ${card.highlight ? 'is-highlight' : ''}`.trim();
-
-            const diamond = document.createElement('div');
-            diamond.className = 'hub-diamond-emblem';
-            const inner = document.createElement('span');
-            inner.className = 'hub-diamond-inner';
-            inner.textContent = card.emblem;
-            diamond.appendChild(inner);
-
-            const t = document.createElement('div');
-            t.className = 'hub-card-title';
-            t.textContent = card.title;
-
-            const d = document.createElement('div');
-            d.className = 'hub-card-desc';
-            d.textContent = card.desc;
-
-            btn.append(diamond, t, d);
-            if (card.badge) {
-                const b = document.createElement('span');
-                b.className = 'hub-card-badge';
-                b.textContent = card.badge;
-                btn.appendChild(b);
-            }
-
-            btn.addEventListener('click', () => triggerPageAction(card));
-            return btn;
-        });
-
-        diamondGridEl?.replaceChildren(...cardNodes);
+        renderHubDestinations(hub);
         hubViewEl?.classList.remove('hidden');
         detailViewEl?.classList.add('hidden');
         return;
+    }
+
+    if (isOpen && avatarController) {
+        avatarController.open?.({
+            house: currentData?.house || currentData?.character?.house || 'gryffindor',
+            framing: 'full',
+            settleMs: 90,
+            subText: 'Projeção viva do seu bruxo',
+        });
+    } else if (isOpen && !avatarController) {
+        getAvatarController()?.open?.({
+            house: currentData?.house || currentData?.character?.house || 'gryffindor',
+            framing: 'full',
+            settleMs: 90,
+            subText: 'Projeção viva do seu bruxo',
+        });
     }
 
     const page = pages.find((p) => p.id === activePageId) || pages[0];
@@ -528,6 +837,7 @@ function renderActivePage() {
 
     const statItems = Array.isArray(page.stats) ? page.stats : (Array.isArray(page.highlights) ? page.highlights : []);
     statsEl.replaceChildren(...statItems.map(createStatCard));
+    renderReportForm(page);
 
     if (hudLayoutsEl) {
         const hl = page.hudLayouts;
@@ -684,9 +994,12 @@ function renderActivePage() {
 
 function renderBook(data, preservePage = true) {
     currentData = data || {};
-    applyHouseTheme(currentData.house || 'gryffindor');
+    if (currentData.hub && typeof currentData.hub === 'object') {
+        currentHubSnapshot = currentData.hub;
+    }
+    applyHouseTheme(currentData.house || currentHubSnapshot?.character?.house || 'gryffindor');
 
-    const ch = currentData.character || {};
+    const ch = currentData.character || currentHubSnapshot?.character || {};
     charNameEl.textContent = ch.name || 'Bruxo';
     charSubEl.textContent = [ch.houseLabel, ch.academicYearLabel].filter(Boolean).join(' • ') || 'Hogwarts';
 
@@ -708,16 +1021,9 @@ function openBook(data) {
     isOpen = true;
     setBookMenuOpen(false);
     setFeedback('');
+    reportFormState = { category: 'bug', body: '', status: null, busy: false };
     renderBook(data, false);
     overlay.classList.remove('hidden');
-    if (activePageId !== 'voice') {
-        getAvatarController()?.open({
-            house: data?.house || data?.character?.house || 'gryffindor',
-            framing: 'full',
-            settleMs: 90,
-            subText: 'Projeção viva do seu bruxo',
-        });
-    }
 }
 
 function closeBook(notifyClient = true) {
@@ -735,6 +1041,13 @@ menuBackdropEl?.addEventListener?.('click', () => setBookMenuOpen(false));
 menuPrevBtn?.addEventListener?.('click', () => stepActivePage(-1));
 menuNextBtn?.addEventListener?.('click', () => stepActivePage(1));
 document.getElementById('btn-book-close')?.addEventListener('click', () => closeBook(true));
+document.getElementById('btn-hub-continue')?.addEventListener('click', () => closeBook(true));
+document.getElementById('btn-hub-help')?.addEventListener('click', () => navigateToPage('help'));
+document.getElementById('btn-hub-report')?.addEventListener('click', () => navigateToPage('report'));
+document.getElementById('btn-hub-voice-config')?.addEventListener('click', () => navigateToPage('voice'));
+document.getElementById('btn-hub-logout')?.addEventListener('click', () => {
+    send('action', { action: 'start-logout-ritual' });
+});
 document.getElementById('btn-quick-inventory')?.addEventListener('click', () => {
     triggerPageAction({ serviceTarget: 'inventory' });
 });
@@ -744,6 +1057,31 @@ document.getElementById('btn-quick-sheet')?.addEventListener('click', () => {
 document.getElementById('btn-quick-emotes')?.addEventListener('click', () => {
     triggerPageAction({ serviceTarget: 'emotes' });
 });
+
+function handleHubGridArrowNav(event) {
+    if (activePageId !== 'hub' || !diamondGridEl) return false;
+    const focused = document.activeElement;
+    if (!focused?.closest?.('#diamond-grid')) return false;
+    const buttons = typeof diamondGridEl.querySelectorAll === 'function'
+        ? [...diamondGridEl.querySelectorAll('.hub-dest-card')]
+        : [];
+    if (!buttons.length) return false;
+    const idx = buttons.indexOf(focused);
+    if (idx < 0) return false;
+
+    const cols = 2;
+    let nextIdx = -1;
+    if (event.key === 'ArrowRight') nextIdx = Math.min(buttons.length - 1, idx + 1);
+    else if (event.key === 'ArrowLeft') nextIdx = Math.max(0, idx - 1);
+    else if (event.key === 'ArrowDown') nextIdx = Math.min(buttons.length - 1, idx + cols);
+    else if (event.key === 'ArrowUp') nextIdx = Math.max(0, idx - cols);
+    if (nextIdx >= 0 && nextIdx !== idx) {
+        event.preventDefault();
+        buttons[nextIdx]?.focus?.();
+        return true;
+    }
+    return false;
+}
 
 window.addEventListener('keydown', (event) => {
     if (!isOpen) return;
@@ -758,9 +1096,11 @@ window.addEventListener('keydown', (event) => {
     }
 
     const activeTag = String(document.activeElement?.tagName || '').toUpperCase();
-    if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') {
+    if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') {
         return;
     }
+
+    if (handleHubGridArrowNav(event)) return;
 
     const tabs = getAllTabs();
     if (!tabs.length) return;
@@ -773,20 +1113,22 @@ window.addEventListener('keydown', (event) => {
         return;
     }
 
-    if (k === 'a' || k === 'd') {
-        event.preventDefault();
-        avatarController?.rotateBy?.(k === 'a' ? -24 : 24);
-        return;
-    }
-
-    if (k === 'r') {
-        event.preventDefault();
-        if (typeof avatarController?.resetYaw === 'function') {
-            avatarController.resetYaw();
-        } else {
-            avatarController?.setYaw?.(-14);
+    if (activePageId !== 'hub' && activePageId !== 'voice') {
+        if (k === 'a' || k === 'd') {
+            event.preventDefault();
+            avatarController?.rotateBy?.(k === 'a' ? -24 : 24);
+            return;
         }
-        return;
+
+        if (k === 'r') {
+            event.preventDefault();
+            if (typeof avatarController?.resetYaw === 'function') {
+                avatarController.resetYaw();
+            } else {
+                avatarController?.setYaw?.(-14);
+            }
+            return;
+        }
     }
 
     if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
@@ -806,6 +1148,41 @@ window.addEventListener('viccs:ui:book:open', (ev) => openBook(ev.detail || {}))
 window.addEventListener('viccs:ui:book:update', (ev) => {
     if (!isOpen) return;
     renderBook(ev.detail || {}, true);
+});
+window.addEventListener('viccs:ui:hub:snapshot', (ev) => {
+    const raw = ev?.detail;
+    const snap = typeof raw === 'string'
+        ? (() => { try { return JSON.parse(raw); } catch (_) { return null; } })()
+        : raw;
+    if (!snap || typeof snap !== 'object') return;
+    currentHubSnapshot = snap;
+    if (!isOpen || activePageId !== 'hub') return;
+    renderHubProfile(snap);
+    renderHubDestinations(snap);
+});
+window.addEventListener('viccs:ui:book:navigate', (ev) => {
+    const raw = ev?.detail;
+    const payload = typeof raw === 'string'
+        ? (() => { try { return JSON.parse(raw); } catch (_) { return {}; } })()
+        : (raw || {});
+    if (payload.pageId) navigateToPage(payload.pageId);
+});
+window.addEventListener('viccs:ui:hub:reportResult', (ev) => {
+    const raw = ev?.detail;
+    const res = typeof raw === 'string'
+        ? (() => { try { return JSON.parse(raw); } catch (_) { return null; } })()
+        : raw;
+    if (!res) return;
+    reportFormState.busy = false;
+    reportFormState.status = { ok: Boolean(res.ok), message: String(res.message || '') };
+    if (res.ok) {
+        reportFormState.body = '';
+        setFeedback(res.message || 'Relato registrado.');
+    }
+    if (activePageId === 'report') {
+        const page = (Array.isArray(currentData?.pages) ? currentData.pages : []).find((p) => p.id === 'report');
+        if (page) renderReportForm(page);
+    }
 });
 window.addEventListener('viccs:ui:book:feedback', (ev) => {
     if (ev.detail?.message) setFeedback(ev.detail.message);

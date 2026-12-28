@@ -494,7 +494,8 @@ function deepMergeConfig(base, override) {
         rotatable: false,
         category: 'Poções',
         rarity: 'uncommon',
-        useSfx: 'UI_Location_Discover_Safe',
+        sfxCategory: 'pocao',
+        useSfx: 'UI_ActionSelection_Open',
         useVfx: '/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies',
     };
     const nativeWiggenRule = { ...wiggenRule, label: wiggenRule.label || 'Poção Wiggenweld', category: wiggenRule.category || 'Poções' };
@@ -890,6 +891,7 @@ function createInventoryGridService({
                     rarity: spec.rarity,
                     vfx: spec.useVfx,
                     sfx: spec.useSfx,
+                    sfxCategory: spec.sfxCategory || 'pocao',
                     isExpander: false,
                     isPotion: true,
                     healed,
@@ -905,12 +907,12 @@ function createInventoryGridService({
                     itemName: WIGGENWELD_NAME,
                     label: spec.label || 'Poção Wiggenweld',
                     sfx: spec.useSfx,
+                    sfxCategory: spec.sfxCategory || 'pocao',
                     vfx: spec.useVfx,
                     isExpander: false,
                 }));
             } catch (_) { }
 
-            audioCue?.(player, 'uiConfirm', 1.1);
             notify?.(player, {
                 title: 'Poção Wiggenweld',
                 description: `+${Math.round(healed)} de vida restaurada (${Math.round(nextHp)}/${Math.round(healthSnap.max)}).`,
@@ -1358,6 +1360,7 @@ function createInventoryGridService({
                 rarity: spec.rarity,
                 vfx: spec.useVfx,
                 sfx: spec.useSfx,
+                sfxCategory: spec.sfxCategory || 'comer',
                 isExpander,
                 timestamp: Date.now(),
             }));
@@ -1368,12 +1371,189 @@ function createInventoryGridService({
                 itemName: String(item.name || ''),
                 label: spec.label,
                 sfx: spec.useSfx,
+                sfxCategory: spec.sfxCategory || 'comer',
                 vfx: spec.useVfx,
                 isExpander,
             }));
         } catch (_) { }
 
         await emitGridState(player, { invData });
+    }
+
+    function findMatchingInventoryRow(items = [], query = {}) {
+        const wantKey = String(query.key || '').trim();
+        const wantItemId = String(query.itemId || '').trim().toLowerCase();
+        const wantSource = query.source ? String(query.source).trim().toLowerCase() : '';
+        const wantVariation = String(query.variation || '').trim().toLowerCase();
+        const list = Array.isArray(items) ? items : [];
+
+        if (wantKey) {
+            const exact = list.find((it) => GridEngine.itemInstanceKey(it) === wantKey);
+            if (exact) return exact;
+        }
+
+        if (wantItemId) {
+            const byId = list.find((it) => {
+                const itSource = String(it?.source || 'custom').toLowerCase();
+                if (wantSource && itSource !== wantSource) return false;
+                const itId = String(it?.itemId || it?.name || '').trim().toLowerCase();
+                const itVar = String(it?.variation || '').trim().toLowerCase();
+                if (itId !== wantItemId) return false;
+                if (wantVariation && itVar !== wantVariation) return false;
+                return true;
+            });
+            if (byId) return byId;
+        }
+
+        return null;
+    }
+
+    async function resolveRadialItem(player, binding = {}, options = {}) {
+        const state = options.gridState || await buildPlayerGridState(player, options);
+        const items = Array.isArray(state?.items) ? state.items : [];
+        const matched = findMatchingInventoryRow(items, binding);
+        if (!matched) {
+            return {
+                available: false,
+                amount: 0,
+                key: String(binding.key || ''),
+                itemId: binding.itemId || null,
+                source: binding.source === 'native' ? 'native' : 'custom',
+                variation: String(binding.variation || ''),
+                label: null,
+                name: null,
+                icon: null,
+                category: null,
+                usable: false,
+                state,
+            };
+        }
+
+        const key = GridEngine.itemInstanceKey(matched);
+        const spec = GridEngine.resolveItemSpec(matched, config);
+        const amount = Math.max(0, Math.trunc(Number(matched.amount ?? matched.count ?? 0) || 0));
+        const usable = Boolean(isWiggenweldItem(matched) || matched.usable === true);
+        return {
+            available: amount > 0,
+            amount,
+            key,
+            itemId: String(matched.itemId || matched.name || '').trim() || null,
+            name: String(matched.name || matched.itemId || '').trim() || null,
+            slot: matched.slot ?? null,
+            source: matched.source === 'native' ? 'native' : 'custom',
+            variation: String(matched.variation || ''),
+            label: String(matched.label || spec.label || matched.name || matched.itemId || 'Item'),
+            icon: String(matched.icon || spec.icon || ''),
+            category: String(matched.category || spec.category || 'Outros'),
+            rarity: String(spec.rarity || 'common'),
+            usable,
+            item: matched,
+            state,
+        };
+    }
+
+    async function useConsumableForRadial(player, binding = {}) {
+        if (!player || player.connected === false) {
+            return { ok: false, code: 'PLAYER_DISCONNECTED', reason: 'Jogador desconectado.', remainingAmount: 0 };
+        }
+        const coreApi = getCoreApi?.();
+        const activeChar = coreApi?.characters?.active?.(player) || null;
+        if (!activeChar?.id) {
+            return { ok: false, code: 'NO_CHARACTER', reason: 'Nenhum personagem ativo.', remainingAmount: 0 };
+        }
+
+        const resolved = await resolveRadialItem(player, binding);
+        if (!resolved.available || !resolved.item || resolved.amount <= 0) {
+            return {
+                ok: false,
+                code: 'item_missing',
+                reason: 'Você não possui mais este item no inventário.',
+                itemId: resolved.itemId || binding.itemId || null,
+                remainingAmount: 0,
+                state: resolved.state,
+            };
+        }
+
+        if (isWiggenweldItem(resolved.item)) {
+            const wigRes = await handleWiggenweldUse(
+                player,
+                { key: resolved.key, variation: resolved.variation },
+                resolved.state,
+                { activeChar },
+            );
+            return {
+                ...wigRes,
+                reason: wigRes.ok ? null : (wigRes.code || wigRes.error || 'wiggenweld_refused'),
+                itemId: WIGGENWELD_ITEM_ID,
+                remainingAmount: wigRes.remainingAmount !== undefined
+                    ? wigRes.remainingAmount
+                    : (await resolveRadialItem(player, binding)).amount,
+            };
+        }
+
+        if (!resolved.usable) {
+            return {
+                ok: false,
+                code: 'item_not_usable',
+                reason: 'Este item não pode ser usado pelo radial.',
+                itemId: resolved.itemId,
+                remainingAmount: resolved.amount,
+                state: resolved.state,
+            };
+        }
+
+        const invApi = getInventoryApi?.();
+        if (!invApi?.inventory?.use) {
+            return {
+                ok: false,
+                code: 'item_use_unavailable',
+                reason: 'Uso deste item indisponível neste servidor.',
+                itemId: resolved.itemId,
+                remainingAmount: resolved.amount,
+                state: resolved.state,
+            };
+        }
+
+        try {
+            const target = resolved.source === 'native'
+                ? { source: 'native', itemId: resolved.itemId, variation: resolved.variation }
+                : { slot: resolved.slot, name: resolved.name || resolved.itemId };
+            const used = await invApi.inventory.use(player, target);
+            if (used === false) {
+                const after = await resolveRadialItem(player, binding);
+                return {
+                    ok: false,
+                    code: 'item_use_cancelled',
+                    reason: 'Uso do item cancelado pelo inventário.',
+                    itemId: resolved.itemId,
+                    remainingAmount: after.amount,
+                    state: after.state,
+                };
+            }
+            const after = await resolveRadialItem(player, binding);
+            return {
+                ok: true,
+                code: 'ITEM_USED',
+                reason: null,
+                itemId: resolved.itemId,
+                label: resolved.label,
+                remainingAmount: after.amount,
+                state: after.state,
+            };
+        } catch (err) {
+            const code = String(err?.code || 'item_use_failed');
+            const message = err instanceof Error ? err.message : String(err);
+            logger?.warn?.(`[viccs-ui] radial use falhou player=#${player.id} item=${resolved.itemId} (${code}: ${message})`);
+            const after = await resolveRadialItem(player, binding);
+            return {
+                ok: false,
+                code,
+                reason: message || code,
+                itemId: resolved.itemId,
+                remainingAmount: after.amount,
+                state: after.state,
+            };
+        }
     }
 
     return Object.freeze({
@@ -1385,6 +1565,8 @@ function createInventoryGridService({
         emitGridState,
         handleGridAction,
         handleItemUsed,
+        resolveRadialItem,
+        useConsumableForRadial,
     });
 }
 

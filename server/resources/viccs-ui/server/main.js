@@ -14,6 +14,9 @@ const {
     createInventoryGridService,
 } = require('./inventory-grid-service');
 const {
+    createRadialService,
+} = require('./radial-service');
+const {
     buildSeatingEyeCandidates,
     SeatingOccupancyTracker,
 } = require('./seating');
@@ -1387,6 +1390,17 @@ const wandApi = Object.freeze({
     },
 });
 
+const radialService = createRadialService({
+    getCoreApi: () => getOptApi('hmp-core'),
+    getDatabase: () => getHudDatabase(),
+    getInventoryGrid: () => inventoryGridService,
+    getWandApi: () => wandApi,
+    getNeedsApi: () => getOptApi('viccs-needs')?.needs || getOptApi('viccs-needs') || null,
+    notify,
+    audioCue,
+    logger,
+});
+
 Exports.register('notify', notify);
 Exports.register('parchment', parchment);
 Exports.register('fade', fade);
@@ -1396,6 +1410,7 @@ Exports.register('eye', eyeApi);
 Exports.register('book', bookApi);
 Exports.register('wand', wandApi);
 Exports.register('inventoryGrid', inventoryGridService);
+Exports.register('radial', radialService);
 Exports.register('status', status);
 
 ViccsCore.registry.register(RESOURCE_NAME, {
@@ -1776,15 +1791,67 @@ Events.on('hmp:inventory:changed', (payload) => {
     refreshBookForPlayerOrId(payload?.player);
     if (payload?.player && payload?.action !== 'use') {
         void inventoryGridService.emitGridState(payload.player).catch(() => {});
+        void radialService.emitState(payload.player).catch(() => {});
     }
 });
 Events.on('hmp:inventory:used', (context) => {
-    void inventoryGridService.handleItemUsed(context).catch(() => {});
+    void inventoryGridService.handleItemUsed(context)
+        .then(() => { if (context?.player) return radialService.emitState(context.player); return null; })
+        .catch(() => {});
 });
 Events.onClient('viccs:inventory:grid:action', (player, raw) => {
     if (!player || player.connected === false || !inventoryRateLimiter.allow(player.id)) return;
+    let parsed = raw;
+    if (typeof raw === 'string') {
+        try { parsed = JSON.parse(raw || '{}'); } catch (_) { parsed = {}; }
+    }
+    const act = String(parsed?.action || '').toLowerCase();
+    if (act === 'radial:assign') {
+        void radialService.handleAssign(player, parsed).then((res) => {
+            try { player.emit('viccs:radial:assignResult', JSON.stringify(res)); } catch (_) {}
+        }).catch((err) => {
+            logger.warn(`Radial assign falhou para player #${player.id}: ${err instanceof Error ? err.message : String(err)}`);
+        });
+        return;
+    }
+    if (act === 'radial:clear') {
+        void radialService.handleClear(player, parsed).then((res) => {
+            try { player.emit('viccs:radial:assignResult', JSON.stringify(res)); } catch (_) {}
+        }).catch((err) => {
+            logger.warn(`Radial clear falhou para player #${player.id}: ${err instanceof Error ? err.message : String(err)}`);
+        });
+        return;
+    }
     void inventoryGridService.handleGridAction(player, raw).catch((err) => {
         logger.warn(`Grid action falhou para player #${player.id}: ${err instanceof Error ? err.message : String(err)}`);
+    });
+});
+Events.onClient('viccs:radial:request', (player) => {
+    if (!player || player.connected === false) return;
+    void radialService.emitState(player).catch(() => {});
+});
+Events.onClient('viccs:radial:assign', (player, raw) => {
+    if (!player || player.connected === false || !inventoryRateLimiter.allow(player.id)) return;
+    void radialService.handleAssign(player, raw).then((res) => {
+        try { player.emit('viccs:radial:assignResult', JSON.stringify(res)); } catch (_) {}
+    }).catch((err) => {
+        logger.warn(`Radial assign falhou para player #${player.id}: ${err instanceof Error ? err.message : String(err)}`);
+    });
+});
+Events.onClient('viccs:radial:clear', (player, raw) => {
+    if (!player || player.connected === false || !inventoryRateLimiter.allow(player.id)) return;
+    void radialService.handleClear(player, raw).then((res) => {
+        try { player.emit('viccs:radial:assignResult', JSON.stringify(res)); } catch (_) {}
+    }).catch((err) => {
+        logger.warn(`Radial clear falhou para player #${player.id}: ${err instanceof Error ? err.message : String(err)}`);
+    });
+});
+Events.onClient('viccs:radial:use', (player, raw) => {
+    if (!player || player.connected === false || !inventoryRateLimiter.allow(player.id)) return;
+    void radialService.handleUse(player, raw).then((res) => {
+        try { player.emit('viccs:radial:useResult', JSON.stringify(res)); } catch (_) {}
+    }).catch((err) => {
+        logger.warn(`Radial use falhou para player #${player.id}: ${err instanceof Error ? err.message : String(err)}`);
     });
 });
 Events.on('hmp:duels:invited', (payload) => refreshBookForPlayerOrId(payload?.target || payload?.player));

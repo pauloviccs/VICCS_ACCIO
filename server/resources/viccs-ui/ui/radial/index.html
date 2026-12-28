@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-house-theme="gryffindor">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Menu Radial — VICCS Accio</title>
+  <link rel="stylesheet" href="../tokens.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="radialOverlay" class="radial-overlay hidden" role="dialog" aria-modal="true" aria-label="Menu radial de acesso rápido">
+    <div class="radial-stage">
+      <div id="radialWheel" class="radial-wheel">
+        <svg id="radialSvg" class="radial-svg" viewBox="0 0 560 560" aria-hidden="true"></svg>
+        <div id="radialSlotsLayer" class="radial-slots-layer"></div>
+        <div id="radialCenter" class="radial-center">
+          <div class="center-diamond" aria-hidden="true"></div>
+          <div id="centerTitle" class="center-title">Aponte para um espaço</div>
+          <div id="centerSubtitle" class="center-subtitle">Solte para cancelar</div>
+          <div id="centerMeta" class="center-meta hidden"></div>
+        </div>
+      </div>
+
+      <footer class="radial-legend" aria-label="Atalhos do menu radial">
+        <span class="legend-item"><kbd>1–8</kbd> Selecionar</span>
+        <span class="legend-item"><kbd>TAB ↑</kbd> Solte para usar</span>
+        <span class="legend-item"><kbd>ESC</kbd> Cancelar</span>
+      </footer>
+    </div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
+

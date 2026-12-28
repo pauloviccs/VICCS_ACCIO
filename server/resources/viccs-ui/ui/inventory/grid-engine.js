@@ -132,6 +132,25 @@
         const defaults = config.consumeDefaults || {};
         const isPotion = category === 'Poções';
         const isExpander = nameLower === String(config.expanderItem?.name || 'magic_bag_expander').toLowerCase();
+        const combinedText = `${nameLower} ${idLower} ${String(item?.label || '').toLowerCase()}`;
+        const inferredSfxCategory = matched?.sfxCategory
+            ? String(matched.sfxCategory).toLowerCase()
+            : (isExpander
+                ? 'expansor'
+                : (isPotion || /potion|poç|pocao|elixir|wiggenweld|woundcleaning|felix/.test(combinedText)
+                    ? 'pocao'
+                    : (/juice|suco|butterbeer|cerveja|water|água|agua|flask|frasco|drink|bebid|tea|chá/.test(combinedText)
+                        ? 'beber'
+                        : (/plant|planta|herb|erva|dittany|ditamno|mallowsweet|malva|fluxweed|knotgrass|leaf|folha|root|raiz/.test(combinedText)
+                            ? 'planta'
+                            : 'comer'))));
+        const defaultSfxByCat = {
+            expansor: defaults.expanderSfx || 'UI_OwlMail_Envelope_Open',
+            pocao: defaults.potionSfx || 'UI_ActionSelection_Open',
+            beber: defaults.drinkSfx || 'UI_Menu_Open',
+            planta: defaults.plantSfx || 'UI_OwlMail_Envelope_Open',
+            comer: defaults.consumableSfx || 'UI_Menu_Select',
+        };
 
         return {
             w,
@@ -141,7 +160,8 @@
             category,
             rarity: String(matched?.rarity || heuristic.rarity || 'common'),
             label: String(matched?.label || item?.label || item?.name || 'Item'),
-            useSfx: String(matched?.useSfx || (isExpander ? defaults.expanderSfx : (isPotion ? defaults.potionSfx : defaults.consumableSfx)) || 'fgb_magic_item_pickup_Play'),
+            sfxCategory: inferredSfxCategory,
+            useSfx: String(matched?.useSfx || defaultSfxByCat[inferredSfxCategory] || 'UI_Menu_Select'),
             useVfx: String(matched?.useVfx || (isExpander ? defaults.expanderVfx : defaults.consumableVfx) || ''),
         };
     }

@@ -710,8 +710,17 @@ test('viccs-ui inventory maps _Basic native gear items and sealed_letter to loca
     });
 
     const bagChildren = elements.get('inv-tarkov-items').children;
-    const letterImg = bagChildren[0].children.find((c) => c.className === 'tile-icon');
-    const hatImg = bagChildren[1].children.find((c) => c.className === 'tile-icon');
+    const findDesc = (node, cls) => {
+        if (!node) return null;
+        if (node.className === cls) return node;
+        for (const ch of node.children || []) {
+            const hit = findDesc(ch, cls);
+            if (hit) return hit;
+        }
+        return null;
+    };
+    const letterImg = findDesc(bagChildren[0], 'tile-icon');
+    const hatImg = findDesc(bagChildren[1], 'tile-icon');
 
     assert.ok(letterImg.src.endsWith('/items/carta-selada.png'));
     assert.ok(hatImg.src.endsWith('/items/gear-head.png'));
@@ -4391,7 +4400,8 @@ test('1.17.4.0.0.7f Inventario Grid Tarkov/DayZ: dimensoes, rotacao, colisao, au
     assert.equal(afterExpand.weight.maxKg, 45);
     assert.ok(emitted.some((e) => e.ev === 'viccs:inventory:expanded'));
     assert.ok(emitted.some((e) => e.ev === 'viccs:inventory:consumed' && e.data.consumed === true));
-    assert.ok(emitted.some((e) => e.ev === 'viccs:inventory:consumeFx' && e.data.sfx === 'COM_38_Chest_Appearing_Stinger'));
+    assert.ok(emitted.some((e) => e.ev === 'viccs:inventory:consumeFx' && e.data.sfxCategory === 'expansor' && e.data.sfx === 'UI_OwlMail_Envelope_Open'));
+    assert.equal(emitted.some((e) => e.ev === 'viccs:inventory:consumeFx' && /COM_38_Chest_Appearing_Stinger|UI_Location_Discover_Safe|fgb_magic_item_pickup_Play/.test(String(e.data.sfx || ''))), false);
     assert.ok(notices.some((n) => /Mochila Expandida/i.test(n.title)));
 
     // Consome suco de abobora em tempo real: decrementa e emite eventos de animacao + SFX/VFX seguro

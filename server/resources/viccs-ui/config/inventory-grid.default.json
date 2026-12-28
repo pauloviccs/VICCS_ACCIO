@@ -29,7 +29,8 @@
     "rowBonus": 1,
     "weightBonusKg": 10.0,
     "useVfx": "/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE",
-    "useSfx": "COM_38_Chest_Appearing_Stinger"
+    "useSfx": "UI_OwlMail_Envelope_Open",
+    "sfxCategory": "expansor"
   },
   "categories": [
     "Todos",
@@ -83,9 +84,11 @@
     "diversos": "Ingredientes & Outros"
   },
   "consumeDefaults": {
-    "consumableSfx": "fgb_magic_item_pickup_Play",
-    "potionSfx": "UI_Location_Discover_Safe",
-    "expanderSfx": "COM_38_Chest_Appearing_Stinger",
+    "consumableSfx": "UI_Menu_Select",
+    "drinkSfx": "UI_Menu_Open",
+    "potionSfx": "UI_ActionSelection_Open",
+    "plantSfx": "UI_OwlMail_Envelope_Open",
+    "expanderSfx": "UI_OwlMail_Envelope_Open",
     "consumableVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies",
     "expanderVfx": "/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE"
   },
@@ -97,7 +100,8 @@
       "rotatable": false,
       "category": "Consumíveis",
       "rarity": "common",
-      "useSfx": "fgb_magic_item_pickup_Play",
+      "useSfx": "UI_Menu_Select",
+      "sfxCategory": "comer",
       "useVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies"
     },
     "chocolate_frog": {
@@ -107,7 +111,8 @@
       "rotatable": false,
       "category": "Consumíveis",
       "rarity": "uncommon",
-      "useSfx": "fgb_magic_item_pickup_Play",
+      "useSfx": "UI_Menu_Hover",
+      "sfxCategory": "comer",
       "useVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies"
     },
     "cornish_pasty": {
@@ -117,7 +122,8 @@
       "rotatable": true,
       "category": "Consumíveis",
       "rarity": "common",
-      "useSfx": "fgb_magic_item_pickup_Play",
+      "useSfx": "UI_Menu_Select",
+      "sfxCategory": "comer",
       "useVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies"
     },
     "pumpkin_juice": {
@@ -127,7 +133,8 @@
       "rotatable": false,
       "category": "Consumíveis",
       "rarity": "common",
-      "useSfx": "UI_Location_Discover_Safe",
+      "useSfx": "UI_Menu_Open",
+      "sfxCategory": "beber",
       "useVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies"
     },
     "butterbeer": {
@@ -137,7 +144,8 @@
       "rotatable": true,
       "category": "Consumíveis",
       "rarity": "uncommon",
-      "useSfx": "UI_Location_Discover_Safe",
+      "useSfx": "UI_Menu_Open",
+      "sfxCategory": "beber",
       "useVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies"
     },
     "spring_water_flask": {
@@ -147,7 +155,8 @@
       "rotatable": false,
       "category": "Consumíveis",
       "rarity": "common",
-      "useSfx": "UI_Location_Discover_Safe",
+      "useSfx": "UI_Menu_Open",
+      "sfxCategory": "beber",
       "useVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies"
     },
     "wiggenweld_potion": {
@@ -157,7 +166,8 @@
       "rotatable": false,
       "category": "Poções",
       "rarity": "uncommon",
-      "useSfx": "UI_Location_Discover_Safe",
+      "useSfx": "UI_ActionSelection_Open",
+      "sfxCategory": "pocao",
       "useVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies"
     },
     "felix_felicis": {
@@ -247,7 +257,8 @@
       "rotatable": false,
       "category": "Equipamentos",
       "rarity": "arcane",
-      "useSfx": "COM_38_Chest_Appearing_Stinger",
+      "useSfx": "UI_OwlMail_Envelope_Open",
+      "sfxCategory": "expansor",
       "useVfx": "/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE"
     },
     "moontrimmer": {

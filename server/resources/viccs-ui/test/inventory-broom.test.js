@@ -421,7 +421,16 @@ test('tile e inspeção na grade do inventário expõem Equipar/Guardar Vassoura
     const storedTile = tiles.find((t) => t.dataset.itemKey === 'n:BroomSilverArrow:');
     const beerTile = tiles.find((t) => t.dataset.itemKey === 'c:butterbeer:1');
     assert.ok(activeTile.className.includes('is-equipped-broom'), 'vassoura ativa deve destacar na grade');
-    assert.ok(activeTile.children.some((c) => c.className === 'tile-equipped-badge' && c.textContent === 'EM USO'));
+    const findChild = (node, pred) => {
+        if (!node) return null;
+        if (pred(node)) return node;
+        for (const ch of node.children || []) {
+            const hit = findChild(ch, pred);
+            if (hit) return hit;
+        }
+        return null;
+    };
+    assert.ok(findChild(activeTile, (c) => c.className === 'tile-equipped-badge' && c.textContent === 'EM USO'));
     assert.equal(storedTile.className.includes('is-equipped-broom'), false);
 
     // Seleciona vassoura guardada -> botão Equipar Vassoura envia invgrid:action broom:equip

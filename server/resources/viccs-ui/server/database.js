@@ -11,6 +11,7 @@ function createDatabase({ mysql, logger } = {}) {
     let migrated = false;
     const memoryLayouts = new Map();
     const memoryInventoryLayouts = new Map();
+    const memoryRadialBindings = new Map();
 
     function getMemorySlots(characterId) {
         const cid = Number(characterId);
@@ -74,9 +75,25 @@ function createDatabase({ mysql, logger } = {}) {
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
                 ],
             },
+            {
+                version: 3,
+                name: 'create viccs_radial_bindings',
+                statements: [
+                    `CREATE TABLE IF NOT EXISTS viccs_radial_bindings (
+                        character_id BIGINT UNSIGNED NOT NULL,
+                        slot_index TINYINT UNSIGNED NOT NULL,
+                        item_key VARCHAR(160) NOT NULL,
+                        item_id VARCHAR(128) NULL,
+                        item_source VARCHAR(16) NOT NULL DEFAULT 'custom',
+                        variation VARCHAR(64) NULL,
+                        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                        PRIMARY KEY (character_id, slot_index)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+                ],
+            },
         ]);
         migrated = true;
-        logger?.info?.('Tabelas viccs_hud_layouts e viccs_inventory_layouts verificadas');
+        logger?.info?.('Tabelas viccs_hud_layouts, viccs_inventory_layouts e viccs_radial_bindings verificadas');
         return true;
     }
 
@@ -285,6 +302,92 @@ function createDatabase({ mysql, logger } = {}) {
         return next;
     }
 
+    async function getRadialBindings(characterId) {
+        const cid = Number(characterId);
+        if (!Number.isSafeInteger(cid) || cid <= 0) return [];
+        await ensureReady();
+        if (!mysql || typeof mysql.query !== 'function') {
+            const mem = memoryRadialBindings.get(cid);
+            if (!mem) return [];
+            return [...mem.values()]
+                .sort((a, b) => a.slotIndex - b.slotIndex)
+                .map((b) => ({ ...b }));
+        }
+        const rows = await mysql.query(
+            'SELECT slot_index, item_key, item_id, item_source, variation, updated_at FROM viccs_radial_bindings WHERE character_id = ? ORDER BY slot_index ASC',
+            [cid],
+        );
+        return (Array.isArray(rows) ? rows : []).map((row) => ({
+            slotIndex: Number(row.slot_index),
+            key: String(row.item_key || '').trim(),
+            itemId: row.item_id ? String(row.item_id).trim() : null,
+            source: row.item_source === 'native' ? 'native' : 'custom',
+            variation: row.variation ? String(row.variation).trim() : '',
+            updatedAt: row.updated_at || null,
+        })).filter((b) => b.slotIndex >= 4 && b.slotIndex <= 8 && b.key);
+    }
+
+    async function saveRadialBinding(characterId, slotIndex, binding = {}) {
+        const cid = Number(characterId);
+        const slot = Math.trunc(Number(slotIndex));
+        if (!Number.isSafeInteger(cid) || cid <= 0) return null;
+        if (!Number.isInteger(slot) || slot < 4 || slot > 8) {
+            throw new RangeError('Slot radial livre inválido (use 4..8).');
+        }
+        const key = String(binding.key || '').trim().slice(0, 160);
+        if (!key) {
+            await clearRadialBinding(cid, slot);
+            return null;
+        }
+        const itemId = binding.itemId ? String(binding.itemId).trim().slice(0, 128) : null;
+        const source = binding.source === 'native' ? 'native' : 'custom';
+        const variation = binding.variation ? String(binding.variation).trim().slice(0, 64) : '';
+        await ensureReady();
+        const record = {
+            slotIndex: slot,
+            key,
+            itemId,
+            source,
+            variation,
+            updatedAt: new Date().toISOString(),
+        };
+        if (!mysql || typeof mysql.query !== 'function') {
+            if (!memoryRadialBindings.has(cid)) memoryRadialBindings.set(cid, new Map());
+            memoryRadialBindings.get(cid).set(slot, record);
+            return { ...record };
+        }
+        await mysql.query(
+            `INSERT INTO viccs_radial_bindings (character_id, slot_index, item_key, item_id, item_source, variation)
+             VALUES (?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+                item_key = VALUES(item_key),
+                item_id = VALUES(item_id),
+                item_source = VALUES(item_source),
+                variation = VALUES(variation),
+                updated_at = CURRENT_TIMESTAMP`,
+            [cid, slot, key, itemId, source, variation || null],
+        );
+        return record;
+    }
+
+    async function clearRadialBinding(characterId, slotIndex) {
+        const cid = Number(characterId);
+        const slot = Math.trunc(Number(slotIndex));
+        if (!Number.isSafeInteger(cid) || cid <= 0) return false;
+        if (!Number.isInteger(slot) || slot < 4 || slot > 8) return false;
+        await ensureReady();
+        if (!mysql || typeof mysql.query !== 'function') {
+            const mem = memoryRadialBindings.get(cid);
+            if (!mem) return false;
+            return mem.delete(slot);
+        }
+        await mysql.query(
+            'DELETE FROM viccs_radial_bindings WHERE character_id = ? AND slot_index = ?',
+            [cid, slot],
+        );
+        return true;
+    }
+
     return Object.freeze({
         init,
         listLayouts,
@@ -294,6 +397,9 @@ function createDatabase({ mysql, logger } = {}) {
         renameLayoutSlot,
         getInventoryLayout,
         saveInventoryLayout,
+        getRadialBindings,
+        saveRadialBinding,
+        clearRadialBinding,
     });
 }
 

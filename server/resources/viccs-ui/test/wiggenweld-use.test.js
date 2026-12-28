@@ -296,7 +296,12 @@ test('Wiggenweld sucesso: consome 1 unidade via patch+expectedRevision, cura 1x,
     assert.equal(consumedEv.data.floatingText, '+200 Vida');
 
     assert.ok(h.notices.some((n) => n.tone === 'success' && /200/.test(n.description)));
-    assert.ok(h.audioCues.includes('uiConfirm'));
+    assert.equal(h.audioCues.includes('uiConfirm'), false, 'não deve empilhar uiConfirm sobre consumeFx');
+    const fxEv = h.emitted.find((e) => e.ev === 'viccs:inventory:consumeFx');
+    assert.ok(fxEv, 'deve emitir consumeFx único para Wiggenweld');
+    assert.equal(fxEv.data.sfxCategory, 'pocao');
+    assert.notEqual(fxEv.data.sfx, 'UI_Location_Discover_Safe');
+    assert.notEqual(fxEv.data.sfx, 'COM_38_Chest_Appearing_Stinger');
 
     const stateEv = h.emitted.filter((e) => e.ev === 'viccs:inventory:grid:state').pop();
     assert.equal(stateEv.data.lastAction.ok, true);

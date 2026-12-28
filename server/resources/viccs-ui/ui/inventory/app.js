@@ -689,7 +689,6 @@
             tileEl.classList.add('is-consuming');
             spawnConsumeFloatingText(tileEl, isExpander ? '+Espaços' : '-1');
         }
-        playUiMicroChime(isExpander);
 
         state.pendingUseTimer = setTimeout(() => {
             state.pendingUseTimer = null;
@@ -994,11 +993,18 @@
 
             const isBroom = isBroomItemClient(item);
             const broomEquipped = isBroom && isBroomEquippedClient(item);
+            const widthPx = dim.width * cellPx + (dim.width - 1) * gapPx;
+            const heightPx = dim.height * cellPx + (dim.height - 1) * gapPx;
+            const isNarrow = dim.width === 1 || widthPx <= 62;
+            const isCompactTile = (dim.width === 1 && dim.height === 1) || heightPx <= 56;
             const tile = document.createElement('div');
             if (tile.dataset) tile.dataset.itemKey = k;
             tile.className = [
                 'tarkov-item',
                 `rarity-${spec.rarity || 'common'}`,
+                `size-${dim.width}x${dim.height}`,
+                isNarrow ? 'is-narrow' : '',
+                isCompactTile ? 'is-compact-tile' : '',
                 k === state.selectedKey ? 'is-selected' : '',
                 broomEquipped ? 'is-equipped-broom' : '',
                 p.rotated ? 'is-rotated' : '',
@@ -1008,41 +1014,58 @@
 
             tile.style.left = `${Number(p.x || 0) * step}px`;
             tile.style.top = `${Number(p.y || 0) * step}px`;
-            tile.style.width = `${dim.width * cellPx + (dim.width - 1) * gapPx}px`;
-            tile.style.height = `${dim.height * cellPx + (dim.height - 1) * gapPx}px`;
+            tile.style.width = `${widthPx}px`;
+            tile.style.height = `${heightPx}px`;
             tile.title = `${spec.label} (${dim.width}×${dim.height} • ${(spec.weightKg * Math.max(1, Number(item.amount || 1))).toFixed(2)} kg${broomEquipped ? ' • Em Uso' : ''})`;
+
+            const headBar = document.createElement('div');
+            headBar.className = 'tile-head';
 
             const dimSpan = document.createElement('span');
             dimSpan.className = 'tile-dim';
             dimSpan.textContent = `${dim.width}×${dim.height}`;
+            headBar.appendChild(dimSpan);
+
+            if (broomEquipped) {
+                const eqSpan = document.createElement('span');
+                eqSpan.className = 'tile-equipped-badge';
+                eqSpan.textContent = isNarrow ? 'USO' : 'EM USO';
+                headBar.appendChild(eqSpan);
+            }
+            if (p.rotated) {
+                const rotSpan = document.createElement('span');
+                rotSpan.className = 'tile-rot-badge';
+                rotSpan.textContent = '↻';
+                headBar.appendChild(rotSpan);
+            }
+
+            const iconWrap = document.createElement('div');
+            iconWrap.className = 'tile-icon-wrap';
 
             const img = document.createElement('img');
             img.className = 'tile-icon';
             img.src = safeIcon(item.icon, item);
             img.onerror = () => { if (img.src !== DEFAULT_ICON) img.src = DEFAULT_ICON; };
             img.alt = '';
+            iconWrap.appendChild(img);
 
+            const footBar = document.createElement('div');
+            footBar.className = 'tile-foot';
+
+            const totalWt = spec.weightKg * Math.max(1, Number(item.amount || 1));
             const wtSpan = document.createElement('span');
             wtSpan.className = 'tile-weight';
-            wtSpan.textContent = `${(spec.weightKg * Math.max(1, Number(item.amount || 1))).toFixed(1)}kg`;
+            wtSpan.textContent = isNarrow && totalWt >= 10
+                ? `${totalWt.toFixed(0)}kg`
+                : (isNarrow ? `${totalWt.toFixed(1)}` : `${totalWt.toFixed(1)}kg`);
+            wtSpan.title = `${totalWt.toFixed(2)} kg`;
 
             const qtySpan = document.createElement('span');
             qtySpan.className = 'tile-qty';
             qtySpan.textContent = `×${Number(item.amount || 1)}`;
 
-            tile.append(dimSpan, img, wtSpan, qtySpan);
-            if (broomEquipped) {
-                const eqSpan = document.createElement('span');
-                eqSpan.className = 'tile-equipped-badge';
-                eqSpan.textContent = 'EM USO';
-                tile.appendChild(eqSpan);
-            }
-            if (p.rotated) {
-                const rotSpan = document.createElement('span');
-                rotSpan.className = 'tile-rot-badge';
-                rotSpan.textContent = '↻';
-                tile.appendChild(rotSpan);
-            }
+            footBar.append(wtSpan, qtySpan);
+            tile.append(headBar, iconWrap, footBar);
 
             tile.addEventListener('pointerdown', (ev) => {
                 if (!matched) return;
@@ -1189,6 +1212,37 @@
                 insBtnUse.textContent = 'Usar / Consumir';
                 insBtnUse.classList.toggle('hidden', !selected.usable);
                 insBtnUse.onclick = () => triggerUseItem(selected);
+            }
+
+            // Equipar consumível/usável nos slots livres 4..8 do Menu Radial (TAB)
+            const insRadialBox = document.getElementById('ins-radial-box');
+            const insRadialSlots = document.getElementById('ins-radial-slots');
+            const canBindRadial = !isBroom && (isWiggenweldItemClient(selected) || selected.usable === true);
+            if (insRadialBox && insRadialSlots) {
+                insRadialBox.classList.toggle('hidden', !canBindRadial);
+                if (canBindRadial) {
+                    const key = GridEngine.itemInstanceKey(selected);
+                    const nodes = [];
+                    for (let slot = 4; slot <= 8; slot++) {
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'ins-radial-chip';
+                        btn.textContent = String(slot);
+                        btn.title = `Equipar ${selected.label || selected.name} no espaço ${slot} do radial (TAB)`;
+                        btn.addEventListener('click', () => {
+                            send('invgrid:action', {
+                                action: 'radial:assign',
+                                slot,
+                                key,
+                                itemId: selected.itemId || selected.name || null,
+                                source: selected.source === 'native' ? 'native' : 'custom',
+                                variation: selected.variation || '',
+                            });
+                        });
+                        nodes.push(btn);
+                    }
+                    insRadialSlots.replaceChildren(...nodes);
+                }
             }
         }
     }
@@ -1656,7 +1710,6 @@
             }
             setTimeout(() => state.consumingKeys.delete(k), 600);
         }
-        playUiMicroChime(Boolean(info.isExpander));
         showStatus(`${info.label || 'Item'} utilizado (${info.floatingText || '-1'}).`);
     });
 

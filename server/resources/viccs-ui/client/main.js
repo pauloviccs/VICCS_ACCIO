@@ -14,6 +14,14 @@ const BOOK_URL = 'fw://resources/viccs-ui/ui/book/index.html';
 const HUD_URL = 'fw://resources/viccs-ui/ui/hud/index.html';
 const LOGOUT_URL = 'fw://resources/viccs-ui/ui/logout/index.html';
 const WORLDMAP_URL = 'fw://resources/viccs-ui/ui/worldmap/index.html';
+const RADIAL_URL = 'fw://resources/viccs-ui/ui/radial/index.html';
+
+let radialView = -1;
+let radialReady = false;
+let radialLease = null;
+let radialCtrl = null;
+let radialKeyHeld = false;
+let radialEnabled = true;
 
 let parchmentView = -1;
 let parchmentReady = false;
@@ -1968,6 +1976,52 @@ function stopAllClientSfx({ onlyLoopRisk = false } = {}) {
         if (onlyLoopRisk && !entry?.loopRisk) continue;
         stopTrackedClientSfx(handle);
     }
+}
+
+const CONSUME_SFX_COOLDOWN_MS = 450;
+const CONSUME_SFX_MAX_DURATION_MS = 900;
+const CONSUME_SFX_STINGER_BLOCKLIST = new Set([
+    'com_38_chest_appearing_stinger',
+    'ui_location_discover_safe',
+    'fgb_magic_item_pickup_play',
+]);
+const CONSUME_SFX_POOLS = Object.freeze({
+    comer: ['UI_Menu_Select', 'UI_Menu_Hover', 'UI_ActionSelection_Close'],
+    beber: ['UI_Menu_Open', 'UI_Menu_Hover', 'UI_ActionSelection_Open'],
+    pocao: ['UI_ActionSelection_Open', 'UI_Menu_Select', 'UI_ActionSelection_Close'],
+    planta: ['UI_OwlMail_Envelope_Open', 'UI_Menu_Hover', 'UI_Menu_Close'],
+    expansor: ['UI_OwlMail_Envelope_Open', 'UI_Menu_Open'],
+});
+const lastConsumeSfxByCategory = new Map();
+let lastConsumeSfxPlayedAt = 0;
+
+function pickNextConsumeSfx(category, preferredSfx = '') {
+    const cat = Object.prototype.hasOwnProperty.call(CONSUME_SFX_POOLS, category) ? category : 'comer';
+    const pool = CONSUME_SFX_POOLS[cat];
+    const prev = lastConsumeSfxByCategory.get(cat) || '';
+    const prefClean = String(preferredSfx || '').trim();
+    const prefSafe = prefClean && !CONSUME_SFX_STINGER_BLOCKLIST.has(prefClean.toLowerCase()) && !isLoopRiskAudioCue(prefClean);
+    const candidates = pool.filter((ev) => ev !== prev);
+    let chosen = '';
+    if (prefSafe && prefClean !== prev && pool.includes(prefClean)) {
+        chosen = prefClean;
+    } else if (candidates.length > 0) {
+        chosen = candidates[Math.floor(Math.random() * candidates.length)];
+    } else {
+        chosen = pool[0];
+    }
+    lastConsumeSfxByCategory.set(cat, chosen);
+    return chosen;
+}
+
+function playConsumableCategorySfx(category, fallbackSfx = '') {
+    const now = Date.now();
+    if (lastConsumeSfxPlayedAt > 0 && (now - lastConsumeSfxPlayedAt) < CONSUME_SFX_COOLDOWN_MS) {
+        return false;
+    }
+    const chosen = pickNextConsumeSfx(category, fallbackSfx);
+    lastConsumeSfxPlayedAt = now;
+    return playClientSfx(chosen, CONSUME_SFX_MAX_DURATION_MS);
 }
 
 function playClientSfx(name, maxDurationMs = 2800) {
@@ -4949,6 +5003,158 @@ function handleEyeShortcutInput(mode, state) {
 }
 
 // ── Atalhos Únicos e Sem Conflito (Alt vs Esc) ─────────────────
+function isRadialContextBlocked() {
+    if (!radialEnabled || !hudConfig.enabled || !hudMeta.hasCharacter) return true;
+    if (eyeOpen || bookOpen || parchmentFocused || worldMapOpen || hudEditorOpen || nativeSettingsBypass || logoutRitualActive) return true;
+    if (isNativeMapOpen()) return true;
+    if (activeExternalOverlays.size > 0) return true;
+    try {
+        if (typeof Chat !== 'undefined' && typeof Chat.isOpen === 'function' && Chat.isOpen()) return true;
+    } catch (_) {}
+    if (Hmp?.input?.controls?.held?.() && !radialCtrl?.isOpen?.()) return true;
+    return false;
+}
+
+function getRadialController() {
+    if (radialCtrl) return radialCtrl;
+    const mod = (typeof ViccsRadialController !== 'undefined' ? ViccsRadialController : null)
+        || (typeof globalThis !== 'undefined' ? globalThis.ViccsRadialController : null);
+    if (!mod || typeof mod.createRadialController !== 'function') return null;
+
+    radialCtrl = mod.createRadialController({
+        canOpen: () => !isRadialContextBlocked(),
+        readFixedState: () => {
+            const liveWand = readLocalWandEquippedSafe();
+            const broomGlobal = typeof Broom !== 'undefined' ? Broom : null;
+            const flyingGlobal = typeof FlyingMount !== 'undefined' ? FlyingMount : null;
+            const groundGlobal = typeof GroundMount !== 'undefined' ? GroundMount : null;
+            return {
+                wandEquipped: typeof liveWand === 'boolean' ? liveWand : Boolean(lastKnownWandEquipped),
+                wandManaLocked: Boolean(wandManaLocked),
+                broom: mod.readNativeBroomState(broomGlobal),
+                mount: mod.readNativeMountState(flyingGlobal, groundGlobal),
+            };
+        },
+        onRequestState: () => {
+            try { Events.emitServer('viccs:radial:request', '{}'); } catch (_) {}
+        },
+        onRequestUse: (slot) => {
+            releaseRadialFocusAndLease();
+            if (slot === 1) {
+                const res = mod.executeLocalFixedSlot(1, { toggleWand: () => toggleLocalWandEquipped() });
+                try { Events.emitServer('viccs:radial:use', JSON.stringify({ slot: 1, clientApplied: true, ok: res.ok })); } catch (_) {}
+                return;
+            }
+            if (slot === 2) {
+                const res = mod.executeLocalFixedSlot(2, { broom: typeof Broom !== 'undefined' ? Broom : null });
+                if (!res.ok && res.message) notifyClient(res.message, 'warning');
+                try { Events.emitServer('viccs:radial:use', JSON.stringify({ slot: 2, clientApplied: true, ok: res.ok, reason: res.reason })); } catch (_) {}
+                return;
+            }
+            if (slot === 3) {
+                const res = mod.executeLocalFixedSlot(3, {
+                    flyingMount: typeof FlyingMount !== 'undefined' ? FlyingMount : null,
+                    groundMount: typeof GroundMount !== 'undefined' ? GroundMount : null,
+                });
+                if (!res.ok && res.message) notifyClient(res.message, 'warning');
+                try { Events.emitServer('viccs:radial:use', JSON.stringify({ slot: 3, clientApplied: true, ok: res.ok, reason: res.reason })); } catch (_) {}
+                return;
+            }
+            try { Events.emitServer('viccs:radial:use', JSON.stringify({ slot })); } catch (_) {}
+        },
+        onCancel: () => {
+            releaseRadialFocusAndLease();
+        },
+        onStateChange: (snap) => {
+            if (radialView >= 0 && radialReady) {
+                try {
+                    Web.emit(radialView, 'viccs:radial:ui:state', snap);
+                    if (snap.open) {
+                        Web.showView(radialView);
+                        Web.focusView(radialView, true);
+                    } else {
+                        Web.focusView(radialView, false);
+                        Web.hideView(radialView);
+                    }
+                } catch (_) {}
+            }
+        },
+    });
+    return radialCtrl;
+}
+
+function releaseRadialFocusAndLease() {
+    radialKeyHeld = false;
+    if (radialView >= 0) {
+        try { Web.focusView(radialView, false); } catch (_) {}
+        try { Web.hideView(radialView); } catch (_) {}
+    }
+    if (radialLease) {
+        try { radialLease.release(); } catch (_) {}
+        radialLease = null;
+    }
+}
+
+function ensureRadialView() {
+    if (radialView >= 0) return true;
+    radialView = Web.createView(RADIAL_URL, {
+        visible: false,
+        focus: false,
+        zIndex: 225,
+    });
+    if (radialView < 0) return false;
+    Web.on(radialView, 'viccs:radial:ui:ready', () => {
+        radialReady = true;
+        const ctrl = getRadialController();
+        if (ctrl && ctrl.isOpen()) {
+            try { Web.emit(radialView, 'viccs:radial:ui:state', ctrl.snapshot()); } catch (_) {}
+        }
+    });
+    Web.on(radialView, 'viccs:radial:ui:hover', (raw) => {
+        const d = parseJsonSafe(raw, {});
+        getRadialController()?.setSelectedSlot(d.slot ?? null);
+    });
+    Web.on(radialView, 'viccs:radial:ui:release', (raw) => {
+        const d = parseJsonSafe(raw, {});
+        const ctrl = getRadialController();
+        if (!ctrl || !ctrl.isOpen()) return;
+        if (d.slot !== undefined) ctrl.setSelectedSlot(d.slot);
+        ctrl.release();
+    });
+    Web.on(radialView, 'viccs:radial:ui:cancel', (raw) => {
+        const d = parseJsonSafe(raw, {});
+        getRadialController()?.cancel(String(d.reason || 'ui_cancel'));
+    });
+    Web.on(radialView, 'viccs:radial:ui:select', (raw) => {
+        const d = parseJsonSafe(raw, {});
+        getRadialController()?.selectByNumber(d.slot);
+    });
+    return true;
+}
+
+function openRadialMenu() {
+    if (!ensureRadialView()) return false;
+    const ctrl = getRadialController();
+    if (!ctrl) return false;
+    if (!ctrl.open()) return false;
+    radialKeyHeld = true;
+    // NOTA (limite do binário ArcaneMPClient.dll 1.20.0):
+    // Não adquirimos Hmp.input.controls.acquire() (Game.lockControls(true)) para não
+    // travar globalmente controles/nametags nem criar lease dupla.
+    // O cursor é exibido exclusivamente por Web.focusView(radialView, true).
+    // Ressalva honesta: o runtime não expõe SetInputMode_GameAndUI / foco só-mouse.
+    return true;
+}
+
+function closeRadialMenu(reason = 'close') {
+    const ctrl = getRadialController();
+    if (ctrl && ctrl.isOpen()) {
+        ctrl.cancel(reason);
+    } else {
+        releaseRadialFocusAndLease();
+    }
+}
+
 function registerShortcuts() {
     while (shortcutDisposers.length > 0) {
         const dispose = shortcutDisposers.pop();
@@ -5232,10 +5438,66 @@ function registerShortcuts() {
                 && !nativeSettingsBypass
                 && !logoutRitualActive
                 && !isNativeMapOpen()
+                && !radialCtrl?.isOpen?.()
                 && !Hmp.input.controls.held(),
             handler: () => handleBasicAttackMouseClick(),
         });
         if (typeof basicAttackBufferDispose === 'function') shortcutDisposers.push(basicAttackBufferDispose);
+
+        // Menu Radial no TAB — prioridade 30 (abaixo de viccs-builder: 80 e viccs-zones: 66/67).
+        // Não abre se houver overlay externo (builder/zones/inventário/etc.) ou controls.held().
+        const radialDownDispose = Hmp.input.shortcuts.register({
+            resource: 'viccs-ui',
+            id: 'radial-tab-open',
+            key: 'tab',
+            state: 'down',
+            priority: 30,
+            when: () => !isRadialContextBlocked(),
+            handler: () => {
+                if (!radialKeyHeld) openRadialMenu();
+            },
+        });
+        if (typeof radialDownDispose === 'function') shortcutDisposers.push(radialDownDispose);
+
+        const radialUpDispose = Hmp.input.shortcuts.register({
+            resource: 'viccs-ui',
+            id: 'radial-tab-release',
+            key: 'tab',
+            state: 'up',
+            priority: 72,
+            when: () => Boolean(radialCtrl?.isOpen?.()) || radialKeyHeld,
+            handler: () => {
+                radialKeyHeld = false;
+                getRadialController()?.release();
+            },
+        });
+        if (typeof radialUpDispose === 'function') shortcutDisposers.push(radialUpDispose);
+
+        const radialEscDispose = Hmp.input.shortcuts.register({
+            resource: 'viccs-ui',
+            id: 'radial-tab-esc',
+            key: 'escape',
+            state: 'down',
+            priority: 78,
+            when: () => Boolean(radialCtrl?.isOpen?.()),
+            handler: () => closeRadialMenu('escape'),
+        });
+        if (typeof radialEscDispose === 'function') shortcutDisposers.push(radialEscDispose);
+
+        for (let slotNum = 1; slotNum <= 8; slotNum++) {
+            const numDispose = Hmp.input.shortcuts.register({
+                resource: 'viccs-ui',
+                id: `radial-tab-slot-${slotNum}`,
+                key: String(slotNum),
+                state: 'down',
+                priority: 74,
+                when: () => Boolean(radialCtrl?.isOpen?.()),
+                handler: () => {
+                    getRadialController()?.selectByNumber(slotNum);
+                },
+            });
+            if (typeof numDispose === 'function') shortcutDisposers.push(numDispose);
+        }
     }
 }
 
@@ -5931,8 +6193,11 @@ Events.on('viccs:npcs:nametags:sync', (raw) => {
 Events.on('viccs:inventory:consumeFx', (raw) => {
     const data = parseJsonSafe(raw, {});
     const sfx = String(data?.sfx || '').trim();
+    const sfxCategory = String(data?.sfxCategory || '').trim().toLowerCase();
     const vfx = String(data?.vfx || '').trim();
-    if (sfx) {
+    if (sfxCategory && Object.prototype.hasOwnProperty.call(CONSUME_SFX_POOLS, sfxCategory)) {
+        playConsumableCategorySfx(sfxCategory, sfx);
+    } else if (sfx) {
         playClientSfx(sfx, 2600);
     }
     if (vfx && typeof Fx !== 'undefined' && typeof Fx.spawn === 'function') {
@@ -5955,7 +6220,29 @@ Events.on('viccs:inventory:consumeFx', (raw) => {
     }
 });
 
+Events.on('viccs:radial:state', (raw) => {
+    const d = parseJsonSafe(raw, null);
+    if (d && typeof d === 'object') {
+        getRadialController()?.applyServerState(d);
+    }
+});
+Events.on('viccs:radial:useResult', (raw) => {
+    const d = parseJsonSafe(raw, {});
+    if (d?.ok === false && d?.message) {
+        notifyClient(String(d.message), 'warning');
+    }
+});
+Events.on('viccs:radial:assignResult', (raw) => {
+    const d = parseJsonSafe(raw, {});
+    if (d?.ok) {
+        notifyClient(d.cleared ? `Espaço ${d.slot} do radial esvaziado.` : `${d.label || 'Item'} equipado no espaço ${d.slot} do radial (TAB).`, 'success');
+    } else if (d?.message) {
+        notifyClient(String(d.message), 'warning');
+    }
+});
+
 Events.on('worldReady', () => {
+    ensureRadialView();
     try { Events.emitServer('viccs:npcs:nametags:request', '{}'); } catch (_) { }
 try { Events.emitServer('viccs:ui:worldmap:request', '{}'); } catch (_) { }
 try { Events.emitServer('viccs:ui:worldmap:npcs:request', '{}'); } catch (_) { }
@@ -6093,6 +6380,7 @@ Events.on('resourceStop', (name) => {
         setMapScreenKeySwallowed(false);
         closeEyeOverlay();
         closeWorldMapOverlay();
+        closeRadialMenu('resourceStop');
         closeBookOverlay(false);
         setBookHudHidden(false);
         menuNametagSuppressors.clear();
@@ -6107,6 +6395,7 @@ Events.on('resourceStop', (name) => {
         if (worldMapView >= 0) Web.destroyView(worldMapView);
         if (hudView >= 0) Web.destroyView(hudView);
         if (logoutView >= 0) Web.destroyView(logoutView);
+        if (radialView >= 0) Web.destroyView(radialView);
         localAvatarViews.clear();
         parchmentView = -1;
         fadeView = -1;
@@ -6115,6 +6404,7 @@ Events.on('resourceStop', (name) => {
         worldMapView = -1;
         hudView = -1;
         logoutView = -1;
+        radialView = -1;
         parchmentReady = false;
         fadeReady = false;
         eyeReady = false;
@@ -6123,6 +6413,7 @@ Events.on('resourceStop', (name) => {
         hudReady = false;
         hudVisible = false;
         logoutReady = false;
+        radialReady = false;
     }
 });
 

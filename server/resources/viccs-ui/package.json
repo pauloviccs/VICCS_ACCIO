@@ -9,9 +9,11 @@
       "server/main.js"
     ],
     "clientScripts": [
+      "client/radial-controller.js",
       "client/main.js"
     ],
     "files": [
+      "client/radial-controller.js",
       "client/main.js",
       "ui/**/*"
     ],
@@ -24,6 +26,7 @@
       "eye",
       "book",
       "inventoryGrid",
+      "radial",
       "wand",
       "status"
     ],

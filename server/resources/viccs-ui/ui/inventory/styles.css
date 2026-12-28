@@ -416,8 +416,11 @@ body {
     border-left: 3px solid var(--house-accent-secondary);
     background: linear-gradient(155deg, var(--color-surface-elevated), var(--color-surface));
     display: flex;
-    align-items: center;
-    justify-content: center;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: space-between;
+    padding: 2px 3px;
+    gap: 1px;
     overflow: hidden;
     cursor: grab;
     transition: box-shadow 0.16s ease, border-color 0.16s ease, opacity 0.22s ease, transform 0.2s ease;
@@ -440,21 +443,19 @@ body {
 }
 
 .tile-equipped-badge {
-    position: absolute;
-    top: 2px;
-    right: 4px;
-    padding: 0 4px;
+    position: relative;
+    z-index: 3;
+    flex: 0 0 auto;
+    padding: 0 3px;
     border: 1px solid rgba(232, 198, 108, 0.65);
     background: rgba(24, 18, 10, 0.92);
     font-family: var(--font-display);
-    font-size: 7.5px;
-    letter-spacing: 0.08em;
+    font-size: 7px;
+    line-height: 1.25;
+    letter-spacing: 0.06em;
     color: var(--color-gold-bright);
     pointer-events: none;
-}
-
-.tarkov-item.is-equipped-broom .tile-rot-badge {
-    top: 16px;
+    white-space: nowrap;
 }
 
 .ins-broom-note {
@@ -465,6 +466,49 @@ body {
     line-height: 1.4;
     color: var(--color-muted);
     overflow-wrap: anywhere;
+}
+
+.ins-radial-box {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 7px 8px;
+    border: 1px solid rgba(216, 155, 53, 0.28);
+    background: rgba(43, 8, 10, 0.28);
+}
+
+.ins-radial-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--color-gold-bright, #F5D276);
+}
+
+.ins-radial-slots {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.ins-radial-chip {
+    min-width: 0;
+    min-height: 28px;
+    padding: 0;
+    border: 1px solid rgba(216, 155, 53, 0.45);
+    background: rgba(10, 8, 8, 0.85);
+    color: var(--color-gold-bright, #F5D276);
+    font-family: var(--font-display, "Cinzel", Georgia, serif);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.ins-radial-chip:hover,
+.ins-radial-chip:focus-visible {
+    border-color: #F5D276;
+    background: rgba(74, 16, 20, 0.92);
 }
 
 .tarkov-item.is-dimmed {
@@ -535,59 +579,159 @@ body {
     transform: rotate(90deg);
 }
 
+.tile-head {
+    position: relative;
+    z-index: 3;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px;
+    min-height: 10px;
+    line-height: 1;
+    pointer-events: none;
+}
+
+.tile-icon-wrap {
+    position: relative;
+    z-index: 1;
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1px 2px;
+    pointer-events: none;
+}
+
 .tile-icon {
-    max-width: 74%;
-    max-height: 74%;
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
     object-fit: contain;
     pointer-events: none;
-    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.72));
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.72));
     transition: transform 0.16s ease;
 }
 
 .tarkov-item.is-rotated .tile-icon {
     transform: rotate(90deg);
+    max-width: 82%;
+    max-height: 82%;
 }
 
-.tile-dim {
-    position: absolute;
-    top: 3px;
-    left: 4px;
-    font-family: var(--font-mono);
-    font-size: 9px;
-    color: var(--color-muted);
+.tile-foot {
+    position: relative;
+    z-index: 3;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px;
+    min-height: 12px;
+    padding: 0 1px;
+    background: linear-gradient(180deg, rgba(10, 8, 8, 0.25), rgba(10, 8, 8, 0.82));
+    border-top: 1px solid rgba(216, 155, 53, 0.12);
+    line-height: 1;
     pointer-events: none;
 }
 
-.tile-weight {
-    position: absolute;
-    bottom: 2px;
-    left: 4px;
+.tile-dim {
+    position: relative;
+    flex: 0 0 auto;
     font-family: var(--font-mono);
     font-size: 8.5px;
+    line-height: 1;
+    color: var(--color-muted);
+    pointer-events: none;
+    white-space: nowrap;
+}
+
+.tile-weight {
+    position: relative;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-mono);
+    font-size: 8.5px;
+    line-height: 1.1;
     color: var(--color-gold);
     pointer-events: none;
 }
 
 .tile-qty {
-    position: absolute;
-    bottom: 2px;
-    right: 4px;
-    padding: 0 3px;
+    position: relative;
+    flex: 0 0 auto;
+    white-space: nowrap;
+    padding: 0 2px;
     background: var(--surface-panel-alpha);
     border: 1px solid rgba(255, 255, 255, 0.08);
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: 9px;
+    line-height: 1.1;
     color: var(--house-accent-bright);
     pointer-events: none;
 }
 
 .tile-rot-badge {
-    position: absolute;
-    top: 3px;
-    right: 4px;
-    font-size: 9.5px;
+    position: relative;
+    flex: 0 0 auto;
+    font-size: 8.5px;
+    line-height: 1;
     color: var(--house-accent-secondary);
     pointer-events: none;
+}
+
+.tarkov-item.is-narrow {
+    padding: 1px 2px;
+}
+
+.tarkov-item.is-narrow .tile-head {
+    min-height: 9px;
+}
+
+.tarkov-item.is-narrow .tile-dim {
+    font-size: 7.5px;
+}
+
+.tarkov-item.is-narrow .tile-foot {
+    gap: 1px;
+    min-height: 11px;
+    padding: 0;
+}
+
+.tarkov-item.is-narrow .tile-weight {
+    font-size: 7.5px;
+}
+
+.tarkov-item.is-narrow .tile-qty {
+    font-size: 7.5px;
+    padding: 0 1px;
+    border: none;
+}
+
+.tarkov-item.is-compact-tile .tile-icon-wrap {
+    padding: 0;
+}
+
+.tarkov-item.is-compact-tile .tile-head {
+    display: none;
+}
+
+.tarkov-item.is-compact-tile.is-equipped-broom .tile-head,
+.tarkov-item.is-compact-tile.is-rotated .tile-head {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.tarkov-item.is-compact-tile.is-equipped-broom .tile-dim,
+.tarkov-item.is-compact-tile.is-rotated .tile-dim {
+    display: none;
 }
 
 .cell-icon {
@@ -672,6 +816,8 @@ body {
     flex-direction: column;
     gap: 9px;
     height: 100%;
+    min-width: 0;
+    overflow-x: hidden;
     overflow-y: auto;
 }
 
@@ -748,12 +894,24 @@ body {
 .ins-actions {
     margin-top: auto;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 7px;
+    min-width: 0;
 }
 
 .ins-actions-row {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    min-width: 0;
+}
+
+.ins-actions .btn-primary,
+.ins-actions .btn-secondary {
+    min-width: 0;
+    padding-left: 8px;
+    padding-right: 8px;
+}
     gap: 7px;
 }
 

@@ -35,6 +35,7 @@
             canChangePtt: true,
         },
         slots: [],
+        voiceSpells: [],
         calibration: {
             target: 3,
             state: 'idle',
@@ -152,6 +153,7 @@
                 ...DEFAULT_STATE,
                 mic: { ...DEFAULT_STATE.mic, devices: [] },
                 slots: [],
+                voiceSpells: [],
                 calibration: { ...DEFAULT_STATE.calibration, bySpeechId: {} },
             };
         }
@@ -381,10 +383,10 @@
 
             controlsRow.append(micPanel, pttPanel);
 
-            // Studio de Feitiços (Chronix-inspired)
+            // Studio de Feitiços (Chronix-inspired) — lista os 18 feitiços vocais (aprendido = calibrável)
             const slotsPanel = el('section', 'vt-panel vt-studio-panel');
             const slotsHead = el('div', 'vt-panel-head');
-            slotsHead.appendChild(el('h3', 'vt-panel-title', 'Seus Feitiços Vocais (1–4)'));
+            slotsHead.appendChild(el('h3', 'vt-panel-title', 'Feitiços Vocais'));
             const headBtns = el('div', 'vt-head-actions');
             const refreshBtn = el('button', 'btn-secondary vt-btn', 'Atualizar');
             refreshBtn.type = 'button';
@@ -400,7 +402,7 @@
 
             const verdictRow = el('div', 'vt-verdict-row');
             els.verdictBadge = el('span', 'vt-verdict-badge', 'Pronto');
-            els.verdictCopy = el('p', 'vt-verdict-copy', 'Clique em Calibrar em um feitiço equipado e pronuncie o nome 3 vezes. Calibrar nunca conjura nem gasta mana.');
+            els.verdictCopy = el('p', 'vt-verdict-copy', 'Clique em Calibrar em um feitiço aprendido e pronuncie o nome 3 vezes. Calibrar nunca conjura nem gasta mana.');
             verdictRow.append(els.verdictBadge, els.verdictCopy);
 
             slotsPanel.append(slotsHead, slotsGrid, verdictRow);
@@ -442,41 +444,64 @@
             micSelect.disabled = !state.connected || state.mic?.canSelectDevice === false;
         }
 
+        function getDisplayedSpellList() {
+            const voiceList = Array.isArray(state.voiceSpells) ? state.voiceSpells : [];
+            if (voiceList.length > 0) {
+                return [...voiceList].sort((a, b) => {
+                    const al = a?.learned === true ? 1 : 0;
+                    const bl = b?.learned === true ? 1 : 0;
+                    if (al !== bl) return bl - al;
+                    const ae = Number.isInteger(Number(a?.slotIndex)) && a.slotIndex !== null ? Number(a.slotIndex) : 99;
+                    const be = Number.isInteger(Number(b?.slotIndex)) && b.slotIndex !== null ? Number(b.slotIndex) : 99;
+                    if (ae !== be) return ae - be;
+                    return String(a?.name || a?.speechId || '').localeCompare(String(b?.name || b?.speechId || ''));
+                });
+            }
+            return Array.isArray(state.slots) ? state.slots.slice(0, 4) : [];
+        }
+
         function renderSlots() {
             if (!els.slotsGrid) return;
-            const rawSlots = Array.isArray(state.slots) ? state.slots.slice(0, 4) : [];
+            const usingVoiceList = Array.isArray(state.voiceSpells) && state.voiceSpells.length > 0;
+            const list = getDisplayedSpellList();
+            const count = usingVoiceList ? list.length : 4;
             const activeTarget = state.calibration?.attemptActive ? state.calibration?.activeTarget : null;
             const slotsKey = [
                 state.connected ? 1 : 0,
+                usingVoiceList ? 'v' : 's',
                 activeTarget || '',
-                ...Array.from({ length: 4 }, (_, i) => {
-                    const s = rawSlots[i] || {};
-                    return `${i}:${s.spellId || ''}:${s.speechId || ''}:${s.learned !== false ? 1 : 0}:${s.nativeCastable !== false ? 1 : 0}:${s.calibrationHits || 0}:${s.calibrationTarget || 3}:${s.calibrated ? 1 : 0}`;
+                ...Array.from({ length: count }, (_, i) => {
+                    const s = list[i] || {};
+                    return `${i}:${s.spellId || ''}:${s.speechId || ''}:${s.learned !== false ? 1 : 0}:${s.equipped ? 1 : 0}:${s.slotIndex ?? '-'}:${s.nativeCastable !== false ? 1 : 0}:${s.calibrationHits || 0}:${s.calibrationTarget || 3}:${s.calibrated ? 1 : 0}`;
                 }),
             ].join('|');
             if (slotsKey === lastSlotsKey) return;
             lastSlotsKey = slotsKey;
             const cards = [];
 
-            for (let i = 0; i < 4; i++) {
-                const slot = rawSlots[i] || { slotIndex: i, spellId: null };
+            for (let i = 0; i < count; i++) {
+                const slot = list[i] || { slotIndex: usingVoiceList ? null : i, spellId: null };
                 const label = calibrationLabel(slot);
                 const target = Math.max(1, Number(slot.calibrationTarget) || 3);
                 const hits = Math.max(0, Math.min(target, Math.trunc(Number(slot.calibrationHits) || 0)));
                 const hasSpell = Boolean(slot.spellId);
                 const isEquippable = slot.nativeCastable !== false;
-                const supported = hasSpell && isEquippable && Boolean(slot.speechId) && slot.learned !== false;
-                const isCalibratingThis = Boolean(activeTarget && slot.speechId && activeTarget === slot.speechId);
+                const isLearned = hasSpell && slot.learned !== false;
+                const supported = hasSpell && isEquippable && Boolean(slot.speechId) && isLearned;
+                const isLockedUnlearned = hasSpell && isEquippable && Boolean(slot.speechId) && !isLearned;
+                const isCalibratingThis = Boolean(supported && activeTarget && slot.speechId && activeTarget === slot.speechId);
+                const hasSlotIdx = slot.slotIndex !== null && slot.slotIndex !== undefined && Number.isInteger(Number(slot.slotIndex)) && Number(slot.slotIndex) >= 0;
+                const isEquipped = usingVoiceList ? Boolean(slot.equipped && hasSlotIdx) : hasSlotIdx;
                 const iconUrl = resolveSpellIcon(slot);
 
                 const card = el(
                     'article',
-                    `vt-slot-card${supported ? ' is-supported' : ''}${slot.calibrated ? ' is-calibrated' : ''}${isCalibratingThis ? ' is-active is-listening' : ''}${!hasSpell ? ' is-empty' : ''}`
+                    `vt-slot-card${supported ? ' is-supported' : ''}${isLockedUnlearned ? ' is-locked' : ''}${supported && slot.calibrated ? ' is-calibrated' : ''}${isCalibratingThis ? ' is-active is-listening' : ''}${!hasSpell ? ' is-empty' : ''}`
                 );
 
                 // Medalhão com ícone oficial do jogo
                 const hero = el('div', 'vt-card-hero');
-                const ring = el('div', `vt-spell-ring${slot.calibrated ? ' is-done' : ''}${isCalibratingThis ? ' is-listening' : ''}`);
+                const ring = el('div', `vt-spell-ring${supported && slot.calibrated ? ' is-done' : ''}${isCalibratingThis ? ' is-listening' : ''}${isLockedUnlearned ? ' is-locked' : ''}`);
                 if (hasSpell && iconUrl) {
                     const img = document.createElement('img');
                     img.className = 'vt-spell-icon';
@@ -493,19 +518,28 @@
 
                 const info = el('div', 'vt-card-info');
                 const top = el('div', 'vt-slot-top');
-                top.appendChild(el('span', 'vt-slot-idx', `Espaço ${i + 1}`));
+                let idxLabel = `Espaço ${i + 1}`;
+                if (usingVoiceList) {
+                    idxLabel = isEquipped ? `Espaço ${Number(slot.slotIndex) + 1}` : (isLearned ? 'Grimório' : 'Bloqueado');
+                }
+                top.appendChild(el('span', `vt-slot-idx${isLockedUnlearned ? ' is-locked' : ''}`, idxLabel));
                 if (supported) {
                     const pillTxt = isCalibratingThis ? 'Ouvindo…' : label;
                     const pillCls = isCalibratingThis ? 'is-listening' : calibrationClass(label, slot.calibrated);
                     top.appendChild(el('span', `vt-cal-pill ${pillCls}`, pillTxt));
+                } else if (isLockedUnlearned) {
+                    top.appendChild(el('span', 'vt-cal-pill is-locked', 'Ainda não aprendido'));
                 }
                 info.appendChild(top);
                 info.appendChild(el('div', 'vt-slot-name', hasSpell ? (slot.name || slot.spellId) : 'Vazio'));
 
                 let phraseText = 'Equipe um feitiço no Grimório';
                 if (hasSpell && !isEquippable) phraseText = 'Usado de forma convencional';
-                else if (hasSpell && slot.learned === false) phraseText = 'Ainda não aprendido';
-                else if (supported) {
+                else if (hasSpell && !isLearned) {
+                    phraseText = hits > 0
+                        ? `Ainda não aprendido (calibração preservada: ${hits}/${target})`
+                        : 'Ainda não aprendido';
+                } else if (supported) {
                     const hint = resolvePhoneticHint(slot);
                     if (hint) {
                         phraseText = `Pronúncia: ${hint}`;
@@ -615,8 +649,8 @@
             }
 
             const pttLabel = state.mic?.pttLabel || formatPttLabel(state.mic?.pttKey);
-            const rawSlots = Array.isArray(state.slots) ? state.slots.slice(0, 4) : [];
-            const supportedSlots = rawSlots.filter((s) => s && s.spellId && s.speechId && s.learned !== false);
+            const displayList = getDisplayedSpellList();
+            const supportedSlots = displayList.filter((s) => s && s.spellId && s.speechId && s.learned !== false && s.nativeCastable !== false);
             const calibratedCount = supportedSlots.filter((s) => s.calibrated).length;
 
             // Passos 1 -> 2 -> 3
@@ -694,7 +728,7 @@
             } else {
                 els.verdictBadge.textContent = 'Pronto';
                 els.verdictBadge.className = 'vt-verdict-badge';
-                els.verdictCopy.textContent = 'Clique em Calibrar em um feitiço equipado e pronuncie o nome 3 vezes. Calibrar nunca conjura nem gasta mana.';
+                els.verdictCopy.textContent = 'Clique em Calibrar em um feitiço aprendido e pronuncie o nome 3 vezes. Calibrar nunca conjura nem gasta mana.';
             }
         }
 
@@ -714,6 +748,7 @@
                     devices: Array.isArray(prevMic.devices) ? prevMic.devices : [],
                 },
                 slots: Array.isArray(incoming.slots) ? incoming.slots.slice(0, 4) : [],
+                voiceSpells: Array.isArray(incoming.voiceSpells) ? incoming.voiceSpells : [],
                 calibration: {
                     ...DEFAULT_STATE.calibration,
                     ...(incoming.calibration || {}),

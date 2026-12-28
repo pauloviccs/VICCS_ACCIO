@@ -453,6 +453,28 @@ h2 {
   opacity: 0.72;
 }
 
+.slot-item.is-locked {
+  opacity: 0.56;
+  border-style: dashed;
+  border-color: rgba(150, 135, 122, 0.34);
+  background: linear-gradient(155deg, rgba(16, 13, 13, 0.85), rgba(8, 7, 7, 0.9));
+}
+
+.spell-ring.is-locked {
+  border-color: rgba(150, 135, 122, 0.36);
+  filter: grayscale(0.85);
+}
+
+.slot-index.is-locked {
+  color: var(--color-subtle, var(--voice-subtle));
+}
+
+.cal-locked {
+  color: var(--color-subtle, var(--voice-subtle));
+  border-color: rgba(150, 135, 122, 0.35);
+  background: rgba(255, 255, 255, 0.03);
+}
+
 .slot-item.is-supported {
   border-color: rgba(216, 155, 53, 0.42);
 }

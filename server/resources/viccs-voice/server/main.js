@@ -78,8 +78,9 @@ function checkPttConflict(rawKey) {
     return { ok: true, key, conflict: null, error: null };
 }
 
-// Lista pública de feitiços CALIBRÁVEIS e EQUIPÁVEIS por voz (18 feitiços, todos nativeCastable: true).
-// Regra fechada do Accio: só calibra quem é equipável nos 4 slots nativos.
+// Lista pública de feitiços CALIBRÁVEIS e CONJURÁVEIS por voz (18 feitiços, todos nativeCastable: true).
+// Regra fechada do Accio: calibrável/conjurável por voz = APRENDIDO (equipado nos 4 slots ou não).
+// Os 4 slots rápidos (1–4) são atalhos, não porteira.
 // Excluídos (nativeCastable: false — usados de forma convencional): Expulso, Protego, Revelio, Oppugno.
 // Equipáveis fora da voz por design (sem inventar fala):
 //   - Disillusionment (incantation: "none")
@@ -333,15 +334,58 @@ function emptySlotList(cap) {
         speechId: null,
         spokenPhrases: [],
         learned: false,
+        equipped: false,
         nativeCastable: false,
         manaCost: 0,
         cooldownEndsAt: 0,
     }));
 }
 
+function buildEmptyVoiceSpellList(catalogByLower = new Map()) {
+    return SPEECH_INCANTATIONS_1_20_0.map((speechId) => {
+        const lower = speechId.toLowerCase();
+        const cat = catalogByLower.get(lower) || null;
+        return {
+            spellId: cat?.id || speechId,
+            name: cat?.name || speechId,
+            speechId,
+            nativeTransportId: NATIVE_SPEECH_TRANSPORT_BY_SPELL[speechId] || speechId,
+            spokenPhrases: [...(SPEECH_SPOKEN_PHRASES_1_20_0[speechId] || [])],
+            learned: false,
+            equipped: false,
+            slotIndex: null,
+            nativeCastable: true,
+            manaCost: cat ? Math.max(0, Number(cat.manaCost) || 0) : 0,
+            cooldownEndsAt: 0,
+        };
+    });
+}
+
+function readCooldownEndsAt(state, spellId, spellLower) {
+    if (!state || typeof state !== 'object') return 0;
+    const cds = state.cooldowns;
+    if (cds && typeof cds === 'object') {
+        const raw = cds[spellId] ?? cds[spellLower];
+        if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+        if (raw && typeof raw === 'object') {
+            const val = Number(raw.endsAt ?? raw.cooldownEndsAt ?? raw.until ?? 0);
+            if (Number.isFinite(val)) return val;
+        }
+    }
+    if (Array.isArray(state.learned)) {
+        const hit = state.learned.find((s) => s && typeof s === 'object' && extractSpellSlug(s.id).toLowerCase() === spellLower);
+        if (hit) {
+            const val = Number(hit.cooldownEndsAt ?? hit.until ?? 0);
+            if (Number.isFinite(val) && val > 0) return val;
+        }
+    }
+    return 0;
+}
+
 /**
- * Resolve o estado de feitiços aprendidos e 4 slots equipados (0..3) a partir do contrato real
- * de `viccs-spells` (`getState(player)`) ou degradação graciosa para `hmp-spells`.
+ * Resolve o estado de feitiços aprendidos (lista pública `voiceSpells` dos 18 feitiços)
+ * e os 4 slots rápidos equipados (0..3) a partir do contrato real de `viccs-spells`
+ * (`getState(player)`) ou degradação graciosa para `hmp-spells`.
  */
 async function resolvePlayerSpellSlots(player, deps = {}, maxSlots = MAX_NATIVE_SLOTS) {
     const cap = Math.max(1, Math.min(MAX_NATIVE_SLOTS, Number(maxSlots) || MAX_NATIVE_SLOTS));
@@ -353,7 +397,8 @@ async function resolvePlayerSpellSlots(player, deps = {}, maxSlots = MAX_NATIVE_
     if (viccsSpells) {
         try {
             const state = await viccsSpells.getState(player);
-            if (state && Array.isArray(state.slots)) {
+            if (state && (Array.isArray(state.slots) || Array.isArray(state.learned))) {
+                const catalogByLower = new Map();
                 const catalogManaById = new Map();
                 const catalogNativeById = new Map();
                 if (typeof viccsSpells.getCatalog === 'function') {
@@ -363,35 +408,50 @@ async function resolvePlayerSpellSlots(player, deps = {}, maxSlots = MAX_NATIVE_
                             for (const c of cat) {
                                 const cid = extractSpellSlug(c?.id).toLowerCase();
                                 if (!cid) continue;
+                                catalogByLower.set(cid, {
+                                    id: extractSpellSlug(c.id),
+                                    name: c.name || extractSpellSlug(c.id),
+                                    manaCost: Math.max(0, Number(c?.manaCost) || 0),
+                                    nativeCastable: c?.nativeCastable !== false,
+                                });
                                 catalogManaById.set(cid, Math.max(0, Number(c?.manaCost) || 0));
                                 catalogNativeById.set(cid, c?.nativeCastable !== false);
                             }
                         }
                     } catch (_) {}
                 }
-                const learnedSet = new Set(
-                    (Array.isArray(state.learned) ? state.learned : [])
-                        .map((s) => extractSpellSlug(typeof s === 'string' ? s : s?.id).toLowerCase())
-                        .filter(Boolean),
-                );
+                const learnedByLower = new Map();
+                for (const s of (Array.isArray(state.learned) ? state.learned : [])) {
+                    const slug = extractSpellSlug(typeof s === 'string' ? s : s?.id);
+                    const lower = slug.toLowerCase();
+                    if (!lower) continue;
+                    learnedByLower.set(lower, typeof s === 'object' && s ? s : { id: slug });
+                }
+                const learnedSet = new Set(learnedByLower.keys());
+                const rawSlots = Array.isArray(state.slots) ? state.slots : [];
                 const slots = [];
+                const equippedSlotByLower = new Map();
                 for (let i = 0; i < cap; i++) {
-                    const slot = state.slots[i];
+                    const slot = rawSlots[i];
                     const spellId = slot && !slot.empty ? extractSpellSlug(slot.spellId || slot.id) : null;
                     if (!spellId) {
-                        slots.push({ slotIndex: i, spellId: null, name: null, speechId: null, spokenPhrases: [], learned: false, nativeCastable: false, manaCost: 0, cooldownEndsAt: 0 });
+                        slots.push({ slotIndex: i, spellId: null, name: null, speechId: null, spokenPhrases: [], learned: false, equipped: false, nativeCastable: false, manaCost: 0, cooldownEndsAt: 0 });
                         continue;
                     }
                     const spellLower = spellId.toLowerCase();
                     const isNative = slot.nativeCastable !== undefined
                         ? slot.nativeCastable !== false
                         : (catalogNativeById.has(spellLower) ? catalogNativeById.get(spellLower) : true);
-                    const learned = learnedSet.size === 0 ? true : learnedSet.has(spellLower);
+                    const learned = learnedSet.has(spellLower);
                     const speechId = (learned && isNative) ? mapSpellIdToSpeechId(spellId, aliasMap) : null;
                     const slotMana = Number(slot.manaCost);
                     const manaCost = Number.isFinite(slotMana) && slotMana > 0
                         ? slotMana
                         : (catalogManaById.get(spellLower) || 0);
+                    const cdEndsAt = Number(slot.cooldownEndsAt) || 0;
+                    if (!equippedSlotByLower.has(spellLower)) {
+                        equippedSlotByLower.set(spellLower, { slotIndex: i, manaCost, cooldownEndsAt: cdEndsAt, name: slot.name || spellId });
+                    }
                     slots.push({
                         slotIndex: i,
                         spellId,
@@ -400,12 +460,49 @@ async function resolvePlayerSpellSlots(player, deps = {}, maxSlots = MAX_NATIVE_
                         nativeTransportId: speechId ? (NATIVE_SPEECH_TRANSPORT_BY_SPELL[speechId] || speechId) : null,
                         spokenPhrases: speechId ? [...(SPEECH_SPOKEN_PHRASES_1_20_0[speechId] || [])] : [],
                         learned,
+                        equipped: true,
                         nativeCastable: isNative,
                         manaCost,
-                        cooldownEndsAt: Number(slot.cooldownEndsAt) || 0,
+                        cooldownEndsAt: cdEndsAt,
                     });
                 }
-                return { source: 'viccs-spells', degraded: false, slots };
+
+                // Lista autoritativa dos 18 feitiços públicos de voz (aprendido = elegível, equipado ou não).
+                const voiceSpells = SPEECH_INCANTATIONS_1_20_0.map((speechId) => {
+                    const lower = speechId.toLowerCase();
+                    const cat = catalogByLower.get(lower) || null;
+                    const learnedObj = learnedByLower.get(lower) || null;
+                    const eq = equippedSlotByLower.get(lower) || null;
+                    const learnedMana = Number(learnedObj?.manaCost);
+                    const manaCost = eq?.manaCost > 0
+                        ? eq.manaCost
+                        : (Number.isFinite(learnedMana) && learnedMana > 0
+                            ? learnedMana
+                            : (catalogManaById.get(lower) || 0));
+                    const isNative = learnedObj?.nativeCastable !== undefined
+                        ? learnedObj.nativeCastable !== false
+                        : (cat ? cat.nativeCastable !== false : true);
+                    const learned = learnedSet.has(lower);
+                    const cooldownEndsAt = Math.max(
+                        eq?.cooldownEndsAt || 0,
+                        readCooldownEndsAt(state, cat?.id || speechId, lower),
+                    );
+                    return {
+                        spellId: cat?.id || learnedObj?.id || speechId,
+                        name: eq?.name || learnedObj?.name || cat?.name || speechId,
+                        speechId,
+                        nativeTransportId: NATIVE_SPEECH_TRANSPORT_BY_SPELL[speechId] || speechId,
+                        spokenPhrases: [...(SPEECH_SPOKEN_PHRASES_1_20_0[speechId] || [])],
+                        learned,
+                        equipped: Boolean(eq),
+                        slotIndex: eq ? eq.slotIndex : null,
+                        nativeCastable: isNative,
+                        manaCost,
+                        cooldownEndsAt,
+                    };
+                });
+
+                return { source: 'viccs-spells', degraded: false, slots, voiceSpells };
             }
         } catch (error) {
             if (isSessionNotReadyError(error)) {
@@ -420,7 +517,7 @@ async function resolvePlayerSpellSlots(player, deps = {}, maxSlots = MAX_NATIVE_
     if (hmpSpells?.policy?.resolve) {
         if (!sessionReady) {
             deps.logger?.debug?.(`[viccs-voice] Sessão hmp-core ainda não pronta; adiando leitura de hmp-spells.`);
-            return { source: 'pending_session', degraded: true, slots: emptySlotList(cap) };
+            return { source: 'pending_session', degraded: true, slots: emptySlotList(cap), voiceSpells: buildEmptyVoiceSpellList() };
         }
         try {
             const res = await hmpSpells.policy.resolve(player);
@@ -431,16 +528,18 @@ async function resolvePlayerSpellSlots(player, deps = {}, maxSlots = MAX_NATIVE_
             );
             const loadout0 = Array.isArray(res?.assignments?.[0]) ? res.assignments[0] : [];
             const slots = [];
+            const equippedIdxByLower = new Map();
             for (let i = 0; i < cap; i++) {
                 const rawRef = loadout0[i] || null;
                 const spellId = rawRef ? extractSpellSlug(rawRef) : null;
                 if (!spellId) {
-                    slots.push({ slotIndex: i, spellId: null, name: null, speechId: null, spokenPhrases: [], learned: false, nativeCastable: false, manaCost: 0, cooldownEndsAt: 0 });
+                    slots.push({ slotIndex: i, spellId: null, name: null, speechId: null, spokenPhrases: [], learned: false, equipped: false, nativeCastable: false, manaCost: 0, cooldownEndsAt: 0 });
                     continue;
                 }
                 const resolvedLock = hmpSpells.catalog?.resolve ? extractSpellSlug(hmpSpells.catalog.resolve(spellId)) : spellId;
                 const learned = unlockSet.has(spellId.toLowerCase()) || unlockSet.has(String(resolvedLock).toLowerCase());
                 const speechId = learned ? mapSpellIdToSpeechId(spellId, aliasMap) : null;
+                if (!equippedIdxByLower.has(spellId.toLowerCase())) equippedIdxByLower.set(spellId.toLowerCase(), i);
                 slots.push({
                     slotIndex: i,
                     spellId,
@@ -448,16 +547,36 @@ async function resolvePlayerSpellSlots(player, deps = {}, maxSlots = MAX_NATIVE_
                     speechId,
                     spokenPhrases: speechId ? [...(SPEECH_SPOKEN_PHRASES_1_20_0[speechId] || [])] : [],
                     learned,
+                    equipped: true,
                     nativeCastable: true,
                     manaCost: 0,
                     cooldownEndsAt: 0,
                 });
             }
-            return { source: 'hmp-spells', degraded: true, slots };
+            const voiceSpells = SPEECH_INCANTATIONS_1_20_0.map((speechId) => {
+                const lower = speechId.toLowerCase();
+                const resolvedLock = hmpSpells.catalog?.resolve ? extractSpellSlug(hmpSpells.catalog.resolve(speechId)) : speechId;
+                const learned = unlockSet.has(lower) || unlockSet.has(String(resolvedLock).toLowerCase());
+                const eqIdx = equippedIdxByLower.has(lower) ? equippedIdxByLower.get(lower) : null;
+                return {
+                    spellId: speechId,
+                    name: speechId,
+                    speechId,
+                    nativeTransportId: NATIVE_SPEECH_TRANSPORT_BY_SPELL[speechId] || speechId,
+                    spokenPhrases: [...(SPEECH_SPOKEN_PHRASES_1_20_0[speechId] || [])],
+                    learned,
+                    equipped: eqIdx !== null,
+                    slotIndex: eqIdx,
+                    nativeCastable: true,
+                    manaCost: 0,
+                    cooldownEndsAt: 0,
+                };
+            });
+            return { source: 'hmp-spells', degraded: true, slots, voiceSpells };
         } catch (error) {
             if (isSessionNotReadyError(error)) {
                 deps.logger?.debug?.(`[viccs-voice] Sessão hmp-core ainda não pronta ao ler hmp-spells.`);
-                return { source: 'pending_session', degraded: true, slots: emptySlotList(cap) };
+                return { source: 'pending_session', degraded: true, slots: emptySlotList(cap), voiceSpells: buildEmptyVoiceSpellList() };
             }
             deps.logger?.warn?.(`[viccs-voice] Falha ao ler hmp-spells: ${error instanceof Error ? error.message : String(error)}`);
         }
@@ -467,42 +586,94 @@ async function resolvePlayerSpellSlots(player, deps = {}, maxSlots = MAX_NATIVE_
         source: 'unavailable',
         degraded: true,
         slots: emptySlotList(cap),
+        voiceSpells: buildEmptyVoiceSpellList(),
     };
 }
 
 /**
- * Resolve qual dos 4 slots aprendidos corresponde ao `speechId` ouvido.
+ * Resolve qual feitiço público de voz (dentre os 18) corresponde ao `speechId` ouvido.
+ * Regra fechada: calibrável/conjurável por voz = APRENDIDO (equipado nos 4 slots ou não).
+ * Slots rápidos são atalho, não porteira.
  */
-function resolveIncantationMatch(speechId, slots = [], preferencesMap = defaultConfig.speechIdToAccioPreferences) {
+function resolveIncantationMatch(speechId, slots = [], preferencesMap = defaultConfig.speechIdToAccioPreferences, voiceSpells = null) {
     const normalized = normalizeIncomingSpeechId(speechId);
     const cleanSpeech = SPEECH_INCANTATIONS_LOWER.get(normalized.toLowerCase());
     if (!cleanSpeech) {
-        return { matched: false, reason: 'unsupported_incantation', speechId: String(speechId || '') };
+        return { matched: false, reason: 'unsupported_incantation', speechId: String(speechId || ''), equipped: false, slotIndex: null };
     }
 
+    if (Array.isArray(voiceSpells) && voiceSpells.length > 0) {
+        const entry = voiceSpells.find(
+            (v) => v && String(v.speechId || '').toLowerCase() === cleanSpeech.toLowerCase(),
+        );
+        if (!entry || entry.nativeCastable === false) {
+            return { matched: false, reason: 'unsupported_incantation', speechId: cleanSpeech, equipped: false, slotIndex: null };
+        }
+        if (entry.learned !== true) {
+            return {
+                matched: false,
+                reason: 'not_learned',
+                speechId: cleanSpeech,
+                spellId: entry.spellId || cleanSpeech,
+                equipped: false,
+                slotIndex: null,
+            };
+        }
+        const hasValidSlot = entry.slotIndex !== null
+            && entry.slotIndex !== undefined
+            && entry.slotIndex !== ''
+            && Number.isInteger(Number(entry.slotIndex))
+            && Number(entry.slotIndex) >= 0
+            && Number(entry.slotIndex) < MAX_NATIVE_SLOTS;
+        const eqIdx = hasValidSlot ? Number(entry.slotIndex) : null;
+        return {
+            matched: true,
+            speechId: cleanSpeech,
+            slot: { ...entry, slotIndex: eqIdx, equipped: eqIdx !== null },
+            equipped: eqIdx !== null,
+            slotIndex: eqIdx,
+        };
+    }
+
+    // Compatibilidade caso um chamador legado passe apenas `slots`
     const candidates = (Array.isArray(slots) ? slots : []).filter(
         (s) => s
-            && s.slotIndex >= 0
-            && s.slotIndex < MAX_NATIVE_SLOTS
             && s.learned === true
             && s.nativeCastable !== false
             && s.speechId === cleanSpeech,
     );
     if (!candidates.length) {
-        return { matched: false, reason: 'not_equipped_or_unlearned', speechId: cleanSpeech };
+        return { matched: false, reason: 'not_learned', speechId: cleanSpeech, equipped: false, slotIndex: null };
     }
 
+    const pickSlot = (picked) => {
+        const hasValidSlot = picked?.slotIndex !== null
+            && picked?.slotIndex !== undefined
+            && picked?.slotIndex !== ''
+            && Number.isInteger(Number(picked.slotIndex))
+            && Number(picked.slotIndex) >= 0
+            && Number(picked.slotIndex) < MAX_NATIVE_SLOTS;
+        const eqIdx = hasValidSlot ? Number(picked.slotIndex) : null;
+        return {
+            matched: true,
+            speechId: cleanSpeech,
+            slot: { ...picked, slotIndex: eqIdx, equipped: eqIdx !== null },
+            equipped: eqIdx !== null,
+            slotIndex: eqIdx,
+        };
+    };
+
     if (candidates.length === 1) {
-        return { matched: true, speechId: cleanSpeech, slot: candidates[0] };
+        return pickSlot(candidates[0]);
     }
 
     const prefs = Array.isArray(preferencesMap?.[cleanSpeech]) ? preferencesMap[cleanSpeech] : [];
     for (const pref of prefs) {
         const hit = candidates.find((c) => String(c.spellId || '').toLowerCase() === String(pref).toLowerCase());
-        if (hit) return { matched: true, speechId: cleanSpeech, slot: hit };
+        if (hit) return pickSlot(hit);
     }
     const nativeFirst = candidates.find((c) => c.nativeCastable !== false);
-    return { matched: true, speechId: cleanSpeech, slot: nativeFirst || candidates[0] };
+    return pickSlot(nativeFirst || candidates[0]);
 }
 
 function createVoiceServer(deps = {}) {
@@ -765,15 +936,17 @@ function createVoiceServer(deps = {}) {
         return okPayload;
     }
 
-    function logCastEvent({ player, speechId, spellId, slotIndex, accepted, reason, pttHeld, pttHoldMs, wandEquipped, manaCost, clientLatencyMs, serverProcessedMs }) {
+    function logCastEvent({ player, speechId, spellId, equipped, slotIndex, accepted, reason, pttHeld, pttHoldMs, wandEquipped, manaCost, clientLatencyMs, serverProcessedMs }) {
         const pid = playerKey(player);
-        const slotStr = slotIndex !== null && slotIndex !== undefined && Number.isInteger(Number(slotIndex)) ? String(Number(slotIndex) + 1) : '-';
+        const hasValidSlot = slotIndex !== null && slotIndex !== undefined && slotIndex !== '' && Number.isInteger(Number(slotIndex)) && Number(slotIndex) >= 0;
+        const isEquipped = equipped !== undefined && equipped !== null ? Boolean(equipped) : hasValidSlot;
+        const slotStr = isEquipped && hasValidSlot ? String(Number(slotIndex) + 1) : '-';
         const costStr = Number.isFinite(Number(manaCost)) ? round2(Number(manaCost)) : '-';
         const holdStr = pttHoldMs !== null && pttHoldMs !== undefined ? String(pttHoldMs) : '-';
         const cLat = clientLatencyMs !== null && clientLatencyMs !== undefined ? String(clientLatencyMs) : '-';
         const sLat = serverProcessedMs !== null && serverProcessedMs !== undefined ? String(serverProcessedMs) : '-';
         logger.info?.(
-            `[viccs-voice][cast] player=#${pid} speech=${speechId || '-'} spell=${spellId || '-'} slot=${slotStr} accepted=${Boolean(accepted)} reason=${reason || 'ok'} pttHeld=${Boolean(pttHeld)} pttHoldMs=${holdStr} wand=${Boolean(wandEquipped)} manaCost=${costStr} clientLatencyMs=${cLat} serverProcessedMs=${sLat}`,
+            `[viccs-voice][cast] player=#${pid} speech=${speechId || '-'} spell=${spellId || '-'} equipped=${isEquipped} slot=${slotStr} accepted=${Boolean(accepted)} reason=${reason || 'ok'} pttHeld=${Boolean(pttHeld)} pttHoldMs=${holdStr} wand=${Boolean(wandEquipped)} manaCost=${costStr} clientLatencyMs=${cLat} serverProcessedMs=${sLat}`,
         );
     }
 
@@ -850,12 +1023,13 @@ function createVoiceServer(deps = {}) {
         logger.info?.(`[viccs-voice][mana] action=${action} player=#${pid} req=${requestId || '-'} spell=${spellId || '-'} amount=${round2(amount)} method=${method || 'none'} balance=${balStr}`);
     }
 
-    function logCalibrationEvent({ player, slotNum, speechId, hits, target, heard, recognized, manaBefore, manaAfter, unchanged }) {
+    function logCalibrationEvent({ player, equipped, slotNum, speechId, hits, target, heard, recognized, manaBefore, manaAfter, unchanged }) {
         const pid = playerKey(player);
         const heardStr = heard === null || heard === undefined || heard === '' ? 'none' : String(heard);
         const speechStr = speechId || 'unknown';
+        const isEquipped = equipped !== undefined ? Boolean(equipped) : (slotNum !== '-' && slotNum !== null && slotNum !== undefined);
         logger.info?.(
-            `[viccs-voice][calibration] player=#${pid} slot=${slotNum} speech=${speechStr} attempt=${hits}/${target} heard=${heardStr} recognized=${Boolean(recognized)} confidence=n/a cast=false manaBefore=${manaBefore} manaAfter=${manaAfter} unchanged=${unchanged}`,
+            `[viccs-voice][calibration] player=#${pid} slot=${slotNum} speech=${speechStr} attempt=${hits}/${target} heard=${heardStr} recognized=${Boolean(recognized)} confidence=n/a cast=false manaBefore=${manaBefore} manaAfter=${manaAfter} unchanged=${unchanged} equipped=${isEquipped}`,
         );
     }
 
@@ -868,10 +1042,12 @@ function createVoiceServer(deps = {}) {
         clientLatencyMs = null,
         startedAtMs = nowFn(),
         slots = null,
+        voiceSpells = null,
     } = {}) {
         const manaBefore = await readPlayerMana(player);
         const current = await loadCalibration(player);
-        const cleanSpeechId = String(speechId || heard || '').trim();
+        const normalizedTarget = normalizeIncomingSpeechId(speechId || heard || '');
+        const cleanSpeechId = SPEECH_INCANTATIONS_LOWER.get(normalizedTarget.toLowerCase()) || String(speechId || heard || '').trim();
         const prev = cleanSpeechId && current.bySpeechId[cleanSpeechId]
             ? current.bySpeechId[cleanSpeechId]
             : { hits: 0, target: calibrationTarget, calibrated: false, lastAt: null };
@@ -892,14 +1068,18 @@ function createVoiceServer(deps = {}) {
         const saved = await saveCalibration(player, current);
 
         let slotNum = '-';
-        if (slotIndex !== null && slotIndex !== undefined && Number.isInteger(Number(slotIndex)) && Number(slotIndex) >= 0) {
+        if (slotIndex !== null && slotIndex !== undefined && slotIndex !== '' && Number.isInteger(Number(slotIndex)) && Number(slotIndex) >= 0) {
             slotNum = String(Number(slotIndex) + 1);
+        } else if (Array.isArray(voiceSpells) && cleanSpeechId) {
+            const foundVs = voiceSpells.find((v) => v && v.speechId === cleanSpeechId && v.slotIndex !== null && v.slotIndex !== undefined && v.slotIndex !== '' && Number.isInteger(Number(v.slotIndex)) && Number(v.slotIndex) >= 0);
+            if (foundVs) slotNum = String(Number(foundVs.slotIndex) + 1);
         } else if (Array.isArray(slots) && cleanSpeechId) {
             const found = slots.find((s) => s && (s.speechId === cleanSpeechId || (spellId && s.spellId === spellId)));
-            if (found && Number.isInteger(Number(found.slotIndex))) {
+            if (found && found.slotIndex !== null && found.slotIndex !== undefined && found.slotIndex !== '' && Number.isInteger(Number(found.slotIndex)) && Number(found.slotIndex) >= 0) {
                 slotNum = String(Number(found.slotIndex) + 1);
             }
         }
+        const isEquipped = slotNum !== '-';
 
         const manaAfter = await readPlayerMana(player);
         const unchanged = manaBefore === manaAfter;
@@ -913,6 +1093,7 @@ function createVoiceServer(deps = {}) {
 
         logCalibrationEvent({
             player,
+            equipped: isEquipped,
             slotNum,
             speechId: cleanSpeechId || null,
             hits: entry.hits,
@@ -931,6 +1112,7 @@ function createVoiceServer(deps = {}) {
             practice: true,
             speechId: cleanSpeechId || null,
             spellId: spellId || null,
+            equipped: isEquipped,
             slotIndex: slotNum === '-' ? null : Number(slotNum) - 1,
             heard: heard || null,
             recognized: Boolean(recognized),
@@ -954,15 +1136,40 @@ function createVoiceServer(deps = {}) {
         const data = parseJsonSafe(rawPayload, {});
         const clientLatencyMs = Number.isFinite(Number(data.clientLatencyMs)) ? Math.max(0, Math.round(Number(data.clientLatencyMs))) : null;
         const slotSnapshot = await resolvePlayerSpellSlots(player, getSpellsDeps(), MAX_NATIVE_SLOTS);
+        const targetSpeechRaw = normalizeIncomingSpeechId(data.speechId || data.targetSpeechId || data.heard || '');
+        const match = targetSpeechRaw
+            ? resolveIncantationMatch(targetSpeechRaw, slotSnapshot.slots, cfg.speechIdToAccioPreferences, slotSnapshot.voiceSpells)
+            : { matched: false, reason: 'unsupported_incantation' };
+        if (!match.matched) {
+            const current = await loadCalibration(player);
+            const rejected = {
+                ok: false,
+                accepted: false,
+                cast: false,
+                practice: true,
+                recognized: false,
+                speechId: match.speechId || targetSpeechRaw || null,
+                spellId: match.spellId || data.spellId || null,
+                equipped: false,
+                slotIndex: null,
+                reason: match.reason || 'not_learned',
+                calibration: current,
+                clientLatencyMs,
+                serverProcessedMs: Math.max(0, nowFn() - startedAtMs),
+            };
+            try { player.emit?.('viccs:voice:calibrationAck', JSON.stringify(rejected)); } catch (_) {}
+            return rejected;
+        }
         const result = await recordCalibrationOutcome(player, {
-            slotIndex: data.slotIndex ?? null,
-            speechId: data.speechId || data.targetSpeechId || data.heard || null,
-            spellId: data.spellId || null,
+            slotIndex: match.slotIndex,
+            speechId: match.speechId,
+            spellId: match.slot.spellId || data.spellId || null,
             heard: data.heard ?? null,
             recognized: data.recognized === true,
             clientLatencyMs,
             startedAtMs,
             slots: slotSnapshot.slots,
+            voiceSpells: slotSnapshot.voiceSpells,
         });
         try { player.emit?.('viccs:voice:calibrationAck', JSON.stringify(result)); } catch (_) {}
         return result;
@@ -1255,6 +1462,7 @@ function createVoiceServer(deps = {}) {
                     player,
                     speechId: enriched.speechId || rawSpeechId || '-',
                     spellId: enriched.spellId || null,
+                    equipped: enriched.equipped,
                     slotIndex: enriched.slotIndex ?? null,
                     accepted: Boolean(enriched.accepted),
                     reason: enriched.reason || (enriched.ok ? 'ok' : 'rejected'),
@@ -1278,43 +1486,69 @@ function createVoiceServer(deps = {}) {
                 cast: false,
                 mode: castEnabled ? 'cast' : 'shadow',
                 speechId: rawSpeechId || null,
+                equipped: false,
+                slotIndex: null,
                 reason: 'session_not_ready',
             });
         }
 
         // Modo prática: feedback estritamente binário (Reconhecido / Não reconhecido),
-        // persiste calibração e emite log estruturado com manaBefore/manaAfter/unchanged.
+        // exige feitiço aprendido (equipado ou não), persiste calibração e nunca conjura nem debita mana.
         if (isPractice) {
             const explicitTarget = normalizeIncomingSpeechId(data.targetSpeechId || '');
             const heardId = normalizeIncomingSpeechId(data.heard || rawSpeechId || '');
             const targetSpeech = (explicitTarget || normalizeIncomingSpeechId(data.speechId || heardId || '')) || null;
+            const slotSnapshot = await resolvePlayerSpellSlots(player, getSpellsDeps(), MAX_NATIVE_SLOTS);
+            const match = targetSpeech
+                ? resolveIncantationMatch(targetSpeech, slotSnapshot.slots, cfg.speechIdToAccioPreferences, slotSnapshot.voiceSpells)
+                : { matched: false, reason: 'unsupported_incantation' };
+            if (!match.matched) {
+                const current = await loadCalibration(player);
+                return respond({
+                    ok: false,
+                    accepted: false,
+                    practice: true,
+                    recognized: false,
+                    inEquippedSlots: false,
+                    equipped: false,
+                    cast: false,
+                    mode: 'practice',
+                    speechId: targetSpeech || rawSpeechId || null,
+                    spellId: match.spellId || data.spellId || null,
+                    slotIndex: null,
+                    reason: match.reason || 'not_learned',
+                    calibration: current,
+                });
+            }
             const recognized = Boolean(heardId) && SPEECH_INCANTATIONS_SET.has(heardId) && (
                 !explicitTarget || explicitTarget.toLowerCase() === heardId.toLowerCase()
             );
-            const slotSnapshot = await resolvePlayerSpellSlots(player, getSpellsDeps(), MAX_NATIVE_SLOTS);
-            const match = targetSpeech ? resolveIncantationMatch(targetSpeech, slotSnapshot.slots, cfg.speechIdToAccioPreferences) : { matched: false };
             const calRes = await recordCalibrationOutcome(player, {
-                slotIndex: data.slotIndex ?? (match.matched ? match.slot.slotIndex : null),
-                speechId: targetSpeech,
-                spellId: data.spellId || (match.matched ? match.slot.spellId : null),
+                slotIndex: match.slotIndex,
+                speechId: match.speechId,
+                spellId: match.slot.spellId || data.spellId || null,
                 heard: heardId || null,
                 recognized,
                 clientLatencyMs,
                 startedAtMs: now,
                 slots: slotSnapshot.slots,
+                voiceSpells: slotSnapshot.voiceSpells,
             });
             return respond({
                 ok: recognized,
                 accepted: recognized,
                 practice: true,
                 recognized,
-                inEquippedSlots: match.matched,
+                inEquippedSlots: match.equipped,
+                equipped: match.equipped,
                 cast: false,
                 mode: 'practice',
-                speechId: targetSpeech || rawSpeechId || null,
-                spellId: match.matched ? match.slot.spellId : (data.spellId || null),
-                slotIndex: match.matched ? match.slot.slotIndex : (data.slotIndex ?? null),
-                reason: recognized ? (match.matched ? 'practice_recognized_equipped' : 'practice_recognized_unequipped') : 'practice_unrecognized',
+                speechId: match.speechId,
+                spellId: match.slot.spellId,
+                slotIndex: match.slotIndex,
+                reason: recognized
+                    ? (match.equipped ? 'practice_recognized_equipped' : 'practice_recognized_unequipped')
+                    : 'practice_unrecognized',
                 manaBefore: calRes.manaBefore,
                 manaAfter: calRes.manaAfter,
                 unchanged: calRes.unchanged,
@@ -1410,7 +1644,7 @@ function createVoiceServer(deps = {}) {
                 reason: 'spell_catalog_unavailable',
             });
         }
-        const match = resolveIncantationMatch(rawSpeechId, slotSnapshot.slots, cfg.speechIdToAccioPreferences);
+        const match = resolveIncantationMatch(rawSpeechId, slotSnapshot.slots, cfg.speechIdToAccioPreferences, slotSnapshot.voiceSpells);
 
         if (!match.matched) {
             const res = {
@@ -1419,7 +1653,8 @@ function createVoiceServer(deps = {}) {
                 cast: false,
                 mode: castEnabled ? 'cast' : 'shadow',
                 speechId: rawSpeechId,
-                spellId: null,
+                spellId: match.spellId || null,
+                equipped: false,
                 slotIndex: null,
                 slotSource: slotSnapshot.source,
                 reason: match.reason,
@@ -1438,7 +1673,8 @@ function createVoiceServer(deps = {}) {
                 speechId: match.speechId,
                 spellId: match.slot.spellId,
                 spellName: match.slot.name,
-                slotIndex: match.slot.slotIndex,
+                equipped: match.equipped,
+                slotIndex: match.slotIndex,
                 slotSource: slotSnapshot.source,
                 reason: 'shadow_log_only',
             };
@@ -1456,7 +1692,8 @@ function createVoiceServer(deps = {}) {
                 mode: 'cast',
                 speechId: match.speechId,
                 spellId: match.slot.spellId,
-                slotIndex: match.slot.slotIndex,
+                equipped: match.equipped,
+                slotIndex: match.slotIndex,
                 reason: 'spell_cooldown',
                 retryAfterMs: spellCdUntil - now,
             });
@@ -1473,7 +1710,8 @@ function createVoiceServer(deps = {}) {
                 mode: 'cast',
                 speechId: match.speechId,
                 spellId: match.slot.spellId,
-                slotIndex: match.slot.slotIndex,
+                equipped: match.equipped,
+                slotIndex: match.slotIndex,
                 reason: 'global_cooldown',
                 retryAfterMs: gcdUntil - now,
             });
@@ -1487,7 +1725,8 @@ function createVoiceServer(deps = {}) {
                 mode: 'cast',
                 speechId: match.speechId,
                 spellId: match.slot.spellId,
-                slotIndex: match.slot.slotIndex,
+                equipped: match.equipped,
+                slotIndex: match.slotIndex,
                 reason: 'global_cooldown',
                 retryAfterMs: gcdMs,
             });
@@ -1507,7 +1746,8 @@ function createVoiceServer(deps = {}) {
                     player,
                     speechId: match.speechId,
                     spellId: match.slot.spellId,
-                    slotIndex: match.slot.slotIndex,
+                    equipped: match.equipped,
+                    slotIndex: match.slotIndex,
                     target: data.target ?? null,
                 });
                 if (!targetCheck || targetCheck.ok === false) {
@@ -1518,7 +1758,8 @@ function createVoiceServer(deps = {}) {
                         mode: 'cast',
                         speechId: match.speechId,
                         spellId: match.slot.spellId,
-                        slotIndex: match.slot.slotIndex,
+                        equipped: match.equipped,
+                        slotIndex: match.slotIndex,
                         reason: String(targetCheck?.reason || 'invalid_target'),
                     });
                 }
@@ -1530,7 +1771,8 @@ function createVoiceServer(deps = {}) {
                     mode: 'cast',
                     speechId: match.speechId,
                     spellId: match.slot.spellId,
-                    slotIndex: match.slot.slotIndex,
+                    equipped: match.equipped,
+                    slotIndex: match.slotIndex,
                     reason: error instanceof Error ? error.message : 'target_validation_error',
                 });
             }
@@ -1548,7 +1790,8 @@ function createVoiceServer(deps = {}) {
                 mode: 'cast',
                 speechId: match.speechId,
                 spellId: match.slot.spellId,
-                slotIndex: match.slot.slotIndex,
+                equipped: match.equipped,
+                slotIndex: match.slotIndex,
                 reason: debit.reason || 'insufficient_mana',
             });
         }
@@ -1557,12 +1800,15 @@ function createVoiceServer(deps = {}) {
             globalCooldownByPlayer.set(pid, now + gcdMs);
         }
 
+        const nativeSpellId = NATIVE_SPEECH_TRANSPORT_BY_SPELL[match.speechId] || match.slot.nativeTransportId || match.slot.spellId;
         const pending = {
             requestId,
             player,
             speechId: match.speechId,
             spellId: match.slot.spellId,
-            slotIndex: match.slot.slotIndex,
+            nativeSpellId,
+            equipped: match.equipped,
+            slotIndex: match.slotIndex,
             debitedMana: debit.debited,
             creditUsed: debit.creditUsed,
             clientLatencyMs,
@@ -1572,7 +1818,7 @@ function createVoiceServer(deps = {}) {
         };
         pendingCasts.set(requestId, pending);
 
-        // Permite injeção de executor de cast em testes ou delegação normal ao client (`Spells.cast`).
+        // Permite injeção de executor de cast em testes ou delegação normal ao client (`Spells.cast` / `Spells.castRecord`).
         if (typeof deps.castDispatcher === 'function') {
             try {
                 const dispatchOutcome = await deps.castDispatcher({
@@ -1580,7 +1826,9 @@ function createVoiceServer(deps = {}) {
                     player,
                     speechId: match.speechId,
                     spellId: match.slot.spellId,
-                    slotIndex: match.slot.slotIndex,
+                    nativeSpellId,
+                    equipped: match.equipped,
+                    slotIndex: match.slotIndex,
                 });
                 if (!dispatchOutcome || dispatchOutcome.ok !== true) {
                     const fizzle = await fizzleAndRefund(pending, String(dispatchOutcome?.reason || 'dispatch_failed'));
@@ -1593,7 +1841,8 @@ function createVoiceServer(deps = {}) {
                         requestId,
                         speechId: match.speechId,
                         spellId: match.slot.spellId,
-                        slotIndex: match.slot.slotIndex,
+                        equipped: match.equipped,
+                        slotIndex: match.slotIndex,
                         reason: fizzle?.reason || 'dispatch_failed',
                         refund: fizzle?.refund || null,
                         creditBalance: round2(refundCreditLedger.get(pid) || 0),
@@ -1610,7 +1859,8 @@ function createVoiceServer(deps = {}) {
                     speechId: match.speechId,
                     spellId: match.slot.spellId,
                     spellName: match.slot.name,
-                    slotIndex: match.slot.slotIndex,
+                    equipped: match.equipped,
+                    slotIndex: match.slotIndex,
                     debitedMana: debit.debited,
                     manaDebited: debit.debited,
                     creditUsed: debit.creditUsed,
@@ -1628,7 +1878,8 @@ function createVoiceServer(deps = {}) {
                     requestId,
                     speechId: match.speechId,
                     spellId: match.slot.spellId,
-                    slotIndex: match.slot.slotIndex,
+                    equipped: match.equipped,
+                    slotIndex: match.slotIndex,
                     reason: fizzle?.reason || 'dispatch_exception',
                     refund: fizzle?.refund || null,
                     creditBalance: round2(refundCreditLedger.get(pid) || 0),
@@ -1647,8 +1898,10 @@ function createVoiceServer(deps = {}) {
                 requestId,
                 speechId: match.speechId,
                 spellId: match.slot.spellId,
+                nativeSpellId,
                 spellName: match.slot.name,
-                slotIndex: match.slot.slotIndex,
+                equipped: match.equipped,
+                slotIndex: match.slotIndex,
                 debitedMana: debit.debited,
                 castAnimation: { ...cfg.castAnimation },
             }));
@@ -1661,6 +1914,8 @@ function createVoiceServer(deps = {}) {
                 fizzled: true,
                 mode: 'cast',
                 requestId,
+                equipped: match.equipped,
+                slotIndex: match.slotIndex,
                 reason: fizzle?.reason || 'emit_failed',
                 refund: fizzle?.refund || null,
                 creditBalance: round2(refundCreditLedger.get(pid) || 0),
@@ -1671,7 +1926,8 @@ function createVoiceServer(deps = {}) {
             player,
             speechId: match.speechId,
             spellId: match.slot.spellId,
-            slotIndex: match.slot.slotIndex,
+            equipped: match.equipped,
+            slotIndex: match.slotIndex,
             accepted: true,
             reason: 'accepted_pending',
             pttHeld,
@@ -1690,7 +1946,8 @@ function createVoiceServer(deps = {}) {
             requestId,
             speechId: match.speechId,
             spellId: match.slot.spellId,
-            slotIndex: match.slot.slotIndex,
+            equipped: match.equipped,
+            slotIndex: match.slotIndex,
             debitedMana: debit.debited,
             manaDebited: debit.debited,
             creditUsed: debit.creditUsed,

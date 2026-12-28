@@ -222,7 +222,7 @@ function extractSpellSlug(raw) {
     return tail;
 }
 
-function computeListenableIds({ slots = [], availableIncantations = [], aliasMap = {} } = {}) {
+function computeListenableIds({ voiceSpells = null, slots = [], availableIncantations = [], aliasMap = {} } = {}) {
     const supportedSet = new Set(Array.isArray(availableIncantations) ? availableIncantations : []);
     const supportedLower = new Map();
     for (const sid of supportedSet) supportedLower.set(String(sid).toLowerCase(), String(sid));
@@ -230,9 +230,13 @@ function computeListenableIds({ slots = [], availableIncantations = [], aliasMap
     const result = [];
     const seen = new Set();
 
-    const list = Array.isArray(slots) ? slots.slice(0, MAX_NATIVE_SLOTS) : [];
+    const useVoiceList = Array.isArray(voiceSpells) && voiceSpells.length > 0;
+    const list = useVoiceList
+        ? voiceSpells
+        : (Array.isArray(slots) ? slots.slice(0, MAX_NATIVE_SLOTS) : []);
     for (const slot of list) {
         if (!slot || slot.learned === false || slot.nativeCastable === false) continue;
+        if (useVoiceList && slot.learned !== true) continue;
         const rawCandidate = slot.speechId || (() => {
             const slug = extractSpellSlug(slot.spellId || slot.id);
             if (!slug) return null;
@@ -592,6 +596,7 @@ function createVoiceClient(deps = {}) {
     };
     let serverRuntimeVersion = null;
     let slots = [];
+    let voiceSpells = [];
     let slotSource = 'unavailable';
     let pendingRefundCredit = 0;
     let pttHeld = false;
@@ -890,7 +895,43 @@ function createVoiceClient(deps = {}) {
             return {
                 ...safeSlot,
                 slotIndex: Number.isInteger(Number(safeSlot.slotIndex)) ? Number(safeSlot.slotIndex) : i,
+                equipped: Boolean(safeSlot.spellId),
                 iconUrl: safeSlot.iconUrl || resolveSpellIconUrl(safeSlot.spellId, speechId),
+                calibrationHits: cal.hits,
+                calibrationTarget: cal.target,
+                calibrationLabel: cal.label,
+                calibrated: cal.calibrated,
+            };
+        });
+    }
+
+    function enrichVoiceSpellsWithCalibration(rawVoiceSpells, effectiveSlots) {
+        const list = Array.isArray(rawVoiceSpells) ? rawVoiceSpells : [];
+        const slotIdxByLower = new Map();
+        for (const s of (Array.isArray(effectiveSlots) ? effectiveSlots : [])) {
+            const key = String(s?.speechId || s?.spellId || '').toLowerCase();
+            if (key && Number.isInteger(Number(s?.slotIndex)) && !slotIdxByLower.has(key)) {
+                slotIdxByLower.set(key, Number(s.slotIndex));
+            }
+        }
+        return list.map((entry) => {
+            const speechId = String(entry?.speechId || entry?.spellId || '').trim();
+            const cal = speechId ? calibration.getStatus(speechId) : {
+                speechId: null,
+                hits: 0,
+                target: CALIBRATION_TARGET_HITS,
+                calibrated: false,
+                label: 'Não calibrado',
+            };
+            const eqIdx = entry?.slotIndex !== null && entry?.slotIndex !== undefined && entry?.slotIndex !== '' && Number.isInteger(Number(entry.slotIndex)) && Number(entry.slotIndex) >= 0
+                ? Number(entry.slotIndex)
+                : (slotIdxByLower.has(speechId.toLowerCase()) ? slotIdxByLower.get(speechId.toLowerCase()) : null);
+            return {
+                ...entry,
+                speechId: speechId || null,
+                equipped: eqIdx !== null,
+                slotIndex: eqIdx,
+                iconUrl: entry?.iconUrl || resolveSpellIconUrl(entry?.spellId, speechId),
                 calibrationHits: cal.hits,
                 calibrationTarget: cal.target,
                 calibrationLabel: cal.label,
@@ -949,6 +990,9 @@ function createVoiceClient(deps = {}) {
         const sKey = (snap.slots || [])
             .map((s) => `${s.slotIndex}:${s.spellId || ''}:${s.speechId || ''}:${s.nativeCastable !== false ? 1 : 0}:${s.calibrationHits || 0}:${s.calibrated ? 1 : 0}`)
             .join('|');
+        const vKey = (snap.voiceSpells || [])
+            .map((v) => `${v.speechId || ''}:${v.learned ? 1 : 0}:${v.equipped ? 1 : 0}:${v.slotIndex ?? '-'}:${v.calibrationHits || 0}:${v.calibrated ? 1 : 0}`)
+            .join('|');
         const h = snap.lastHeard || {};
         return [
             snap.open ? 1 : 0,
@@ -979,6 +1023,7 @@ function createVoiceClient(deps = {}) {
             h.reason || '',
             h.serverRttMs ?? '',
             sKey,
+            vKey,
         ].join('~');
     }
 
@@ -1029,7 +1074,9 @@ function createVoiceClient(deps = {}) {
         const telemetry = readVoiceTelemetry(forceZeroMic);
         const supported = readPublicSupportedIncantations();
         const effectiveSlots = enrichSlotsWithCalibration(slots.length ? slots : readFallbackNativeSlots());
+        const effectiveVoiceSpells = enrichVoiceSpellsWithCalibration(voiceSpells, effectiveSlots);
         const listenableFromSlots = computeListenableIds({
+            voiceSpells: effectiveVoiceSpells,
             slots: effectiveSlots,
             availableIncantations: readSupportedIncantations(),
             aliasMap: cfg.spellIdToSpeechId,
@@ -1062,8 +1109,10 @@ function createVoiceClient(deps = {}) {
             isListening,
             activeListenIds: [...activeListenIds],
             listenableFromSlots,
+            listenableSpells: listenableFromSlots,
             slotSource,
             slots: effectiveSlots,
+            voiceSpells: effectiveVoiceSpells,
             calibration: {
                 target: calSnap.target,
                 state: calSnap.state,
@@ -1234,6 +1283,7 @@ function createVoiceClient(deps = {}) {
 
         const effectiveSlots = slots.length ? slots : readFallbackNativeSlots();
         const listenIds = computeListenableIds({
+            voiceSpells,
             slots: effectiveSlots,
             availableIncantations: supported,
             aliasMap: cfg.spellIdToSpeechId,
@@ -1399,11 +1449,18 @@ function createVoiceClient(deps = {}) {
             return;
         }
         const rawClean = targetSpeechId ? String(targetSpeechId).trim() : null;
-        const cleanSpeechId = rawClean && EXCLUDED_NON_EQUIPPABLE_SET.has(rawClean.toLowerCase()) ? null : rawClean;
-        if (rawClean && !cleanSpeechId) {
+        if (EXCLUDED_NON_EQUIPPABLE_SET.has(rawClean.toLowerCase())) {
             logCalFlow('error', { target: rawClean, reason: 'non_equippable_spell' });
             return;
         }
+        if (voiceSpells.length > 0) {
+            const found = voiceSpells.find((v) => v && String(v.speechId || '').toLowerCase() === rawClean.toLowerCase());
+            if (!found || found.learned !== true) {
+                logCalFlow('error', { target: rawClean, reason: 'not_learned' });
+                return;
+            }
+        }
+        const cleanSpeechId = rawClean;
         practiceActive = true;
         practiceTargetSpeechId = cleanSpeechId || null;
         practiceTargetSpellId = targetSpellId ? String(targetSpellId).trim() : null;
@@ -1432,6 +1489,17 @@ function createVoiceClient(deps = {}) {
     function startCalibration(targetSpeechId, targetSpellId = null) {
         const cleanSpeechId = String(targetSpeechId || '').trim();
         if (!cleanSpeechId) return { ok: false, reason: 'missing_speech_id' };
+        if (EXCLUDED_NON_EQUIPPABLE_SET.has(cleanSpeechId.toLowerCase())) {
+            logCalFlow('error', { target: cleanSpeechId, reason: 'non_equippable_spell' });
+            return { ok: false, reason: 'non_equippable_spell' };
+        }
+        if (voiceSpells.length > 0) {
+            const found = voiceSpells.find((v) => v && String(v.speechId || '').toLowerCase() === cleanSpeechId.toLowerCase());
+            if (!found || found.learned !== true) {
+                logCalFlow('error', { target: cleanSpeechId, reason: 'not_learned' });
+                return { ok: false, reason: 'not_learned' };
+            }
+        }
         setPracticeMode(true, cleanSpeechId, targetSpellId || cleanSpeechId);
         return { ok: true, speechId: cleanSpeechId, cast: false };
     }
@@ -1495,6 +1563,10 @@ function createVoiceClient(deps = {}) {
         if (Array.isArray(payload.slots)) {
             slots = payload.slots.slice(0, MAX_NATIVE_SLOTS);
             slotSource = String(payload.source || 'viccs-spells');
+        }
+        if (Array.isArray(payload.voiceSpells)) {
+            voiceSpells = payload.voiceSpells;
+            if (!payload.slots) slotSource = String(payload.source || 'viccs-spells');
         }
         if (Number.isFinite(Number(payload.pendingRefundCredit))) {
             pendingRefundCredit = Number(payload.pendingRefundCredit);
@@ -1652,7 +1724,7 @@ function createVoiceClient(deps = {}) {
         lastHeard = {
             id: key || lastHeard?.id || null,
             spellId: data.spellId || null,
-            slotIndex: Number.isInteger(Number(data.slotIndex)) ? Number(data.slotIndex) : null,
+            slotIndex: data.slotIndex !== null && data.slotIndex !== undefined && data.slotIndex !== '' && Number.isInteger(Number(data.slotIndex)) && Number(data.slotIndex) >= 0 ? Number(data.slotIndex) : null,
             at: now,
             mode: data.mode || null,
             cast: data.cast === true,
@@ -1675,9 +1747,12 @@ function createVoiceClient(deps = {}) {
         if (stopped) return;
         const data = parseJsonSafe(raw, {});
         const requestId = String(data.requestId || '');
-        const slotIndex = Number(data.slotIndex);
         if (!requestId) return;
-        if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= MAX_NATIVE_SLOTS) {
+        const hasSlotIndex = data.slotIndex !== null && data.slotIndex !== undefined && data.slotIndex !== '';
+        const slotIndex = hasSlotIndex ? Number(data.slotIndex) : null;
+        const useSlotCast = hasSlotIndex && Number.isInteger(slotIndex) && slotIndex >= 0 && slotIndex < MAX_NATIVE_SLOTS;
+
+        if (hasSlotIndex && !useSlotCast) {
             events.emitServer('viccs:voice:castResult', JSON.stringify({
                 requestId,
                 ok: false,
@@ -1695,7 +1770,7 @@ function createVoiceClient(deps = {}) {
             return;
         }
 
-        if (!spellsApi || typeof spellsApi.cast !== 'function') {
+        if (!spellsApi) {
             events.emitServer('viccs:voice:castResult', JSON.stringify({
                 requestId,
                 ok: false,
@@ -1711,8 +1786,59 @@ function createVoiceClient(deps = {}) {
         const clipPath = data.clipPath || animCfg.clip || null;
         const clipResult = tryPlayCastClip(localPlayer, clipPath, animCfg, logger);
 
+        if (useSlotCast) {
+            if (typeof spellsApi.cast !== 'function') {
+                events.emitServer('viccs:voice:castResult', JSON.stringify({
+                    requestId,
+                    ok: false,
+                    reason: 'spells_api_unavailable',
+                    clipResult,
+                }));
+                return;
+            }
+            try {
+                const res = spellsApi.cast(slotIndex);
+                const accepted = res === true || res?.accepted === true;
+                events.emitServer('viccs:voice:castResult', JSON.stringify({
+                    requestId,
+                    ok: accepted,
+                    reason: accepted ? null : String(res?.reason || 'native_cast_refused'),
+                    clipResult,
+                }));
+            } catch (error) {
+                events.emitServer('viccs:voice:castResult', JSON.stringify({
+                    requestId,
+                    ok: false,
+                    reason: error instanceof Error ? error.message : 'native_cast_exception',
+                    clipResult,
+                }));
+            }
+            return;
+        }
+
+        // Feitiço aprendido FORA dos 4 slots rápidos -> usa Spells.castRecord(nativeSpellId, 0) sem tocar nos slots!
+        const rawTarget = String(data.nativeSpellId || toNativeTransportId(data.speechId || data.spellId || '')).trim();
+        const lowerTarget = rawTarget.toLowerCase();
+        if (!rawTarget || (lowerTarget === 'expulso' && String(data.speechId || data.spellId || '').toLowerCase() !== 'bombarda') || ['protego', 'revelio', 'oppugno'].includes(lowerTarget)) {
+            events.emitServer('viccs:voice:castResult', JSON.stringify({
+                requestId,
+                ok: false,
+                reason: 'invalid_spell_record',
+                clipResult,
+            }));
+            return;
+        }
+        if (typeof spellsApi.castRecord !== 'function') {
+            events.emitServer('viccs:voice:castResult', JSON.stringify({
+                requestId,
+                ok: false,
+                reason: 'cast_record_unavailable',
+                clipResult,
+            }));
+            return;
+        }
         try {
-            const res = spellsApi.cast(slotIndex);
+            const res = spellsApi.castRecord(rawTarget, 0);
             const accepted = res === true || res?.accepted === true;
             events.emitServer('viccs:voice:castResult', JSON.stringify({
                 requestId,

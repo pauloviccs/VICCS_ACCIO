@@ -310,6 +310,28 @@
     opacity: 0.72;
 }
 
+.vt-slot-card.is-locked {
+    opacity: 0.56;
+    border-style: dashed;
+    border-color: rgba(150, 135, 122, 0.34);
+    background: linear-gradient(155deg, rgba(16, 13, 13, 0.85), rgba(8, 7, 7, 0.9));
+}
+
+.vt-spell-ring.is-locked {
+    border-color: rgba(150, 135, 122, 0.36);
+    filter: grayscale(0.85);
+}
+
+.vt-slot-idx.is-locked {
+    color: var(--color-subtle, #96877a);
+}
+
+.vt-cal-pill.is-locked {
+    color: var(--color-subtle, #96877a);
+    border-color: rgba(150, 135, 122, 0.35);
+    background: rgba(255, 255, 255, 0.03);
+}
+
 .vt-slot-card.is-supported {
     border-color: rgba(216, 155, 53, 0.4);
 }

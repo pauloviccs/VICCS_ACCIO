@@ -1526,3 +1526,247 @@ test('regressão logs/60 #3: 10 cliques seguidos de calibração sem clique mort
     // Quando calibra Bombarda, Speech.listen recebe o transporte interno ['Expulso']
     assert.ok(listenCalls.some((ids) => ids.length === 1 && ids[0] === 'Expulso'));
 });
+
+test('aprendido fora dos 4 slots conjura por voz com débito real e log equipped=false slot=-; não aprendido recusa com not_learned e mana intacta', async () => {
+    let clock = 120_000;
+    let mana = 100;
+    let learnedList = ['Lumos', 'Incendio', 'Bombarda'];
+    const slots = ['Lumos', null, null, null]; // Incendio e Bombarda APRENDIDOS, mas FORA dos 4 slots!
+    const logs = [];
+    const castCalls = [];
+    const core = makeCoreMock({ ready: true });
+    const player = makePlayer(105);
+
+    const server = createVoiceServer({
+        now: () => clock,
+        core,
+        config: { ...voiceConfig, speechCastEnabled: true, cast: true, minPttHoldMs: 120, globalCooldownMs: 600 },
+        viccsSpells: {
+            spells: {
+                async getState() {
+                    return {
+                        learned: learnedList.map((id) => ({ id })),
+                        slots: slots.map((s, i) => {
+                            if (!s) return { slot: i + 1, spellId: null, empty: true };
+                            const meta = accioCatalog.find((c) => c.id.toLowerCase() === s.toLowerCase());
+                            return { slot: i + 1, spellId: meta.id, name: meta.name, manaCost: meta.manaCost, nativeCastable: true, empty: false };
+                        }),
+                    };
+                },
+                getCatalog: () => accioCatalog.map((s) => ({ ...s })),
+            },
+        },
+        needs: {
+            needs: {
+                async getNeeds() { return { mana, manaMax: 100 }; },
+                async consumeMana(_p, amt) {
+                    if (mana < amt) return { ok: false, reason: 'insufficient_mana' };
+                    mana -= amt;
+                    return { ok: true, remaining: mana };
+                },
+                async refundMana(_p, amt) { mana += amt; return { ok: true, refunded: amt, remaining: mana }; },
+            },
+        },
+        logger: { info: (m) => logs.push(m), warn: (m) => logs.push(m), debug() {}, error() {} },
+    });
+
+    const synced = await server.syncSlotsToPlayer(player);
+    assert.equal(synced.voiceSpells.length, 18, 'Servidor deve expor os 18 feitiços públicos de voz');
+    assert.equal(synced.slots.length, 4, 'Os 4 slots rápidos permanecem intactos');
+
+    const incEntry = synced.voiceSpells.find((v) => v.speechId === 'Incendio');
+    const bomEntry = synced.voiceSpells.find((v) => v.speechId === 'Bombarda');
+    const glaEntry = synced.voiceSpells.find((v) => v.speechId === 'Glacius');
+    assert.equal(incEntry.learned, true);
+    assert.equal(incEntry.equipped, false);
+    assert.equal(incEntry.slotIndex, null);
+    assert.equal(incEntry.manaCost, 14);
+    assert.equal(bomEntry.learned, true);
+    assert.equal(bomEntry.equipped, false);
+    assert.equal(bomEntry.nativeTransportId, 'Expulso');
+    assert.equal(bomEntry.manaCost, 22);
+    assert.equal(glaEntry.learned, false);
+    assert.equal(glaEntry.equipped, false);
+
+    // Client com Spells.cast e Spells.castRecord
+    const clientEmitted = [];
+    const listenCalls = [];
+    const client = createVoiceClient({
+        now: () => clock,
+        speech: {
+            isAvailable: () => true,
+            incantations: () => [...SPEECH_INCANTATIONS_1_20_0, 'Expulso', 'Protego', 'Revelio', 'Oppugno'],
+            listen: (ids) => listenCalls.push([...ids]),
+            stop: () => {},
+        },
+        localPlayer: { wand: { isEquipped: () => true } },
+        spells: {
+            cast: (slotIdx) => { castCalls.push({ kind: 'cast', slotIdx }); return { accepted: true }; },
+            castRecord: (name, aimMode) => { castCalls.push({ kind: 'castRecord', name, aimMode }); return { accepted: true }; },
+        },
+        events: { emitServer: (ev, raw) => clientEmitted.push({ ev, data: JSON.parse(raw || '{}') }) },
+    });
+
+    client.applyServerState(synced);
+    client.setPttState(true);
+    assert.equal(client.status().isListening, true);
+    assert.deepEqual(client.status().activeListenIds, ['Bombarda', 'Incendio', 'Lumos']);
+    assert.deepEqual(listenCalls.at(-1), ['Expulso', 'Incendio', 'Lumos'], 'Transporte interno Expulso só para Bombarda aprendido');
+
+    // 1) Feitiço aprendido FORA dos 4 slots (Incendio): conjura via castRecord, debita 14 e loga equipped=false slot=-
+    clock += 250;
+    const fwdInc = client.handleNativeIncantation({ id: 'Incendio' });
+    assert.equal(fwdInc.forwarded, true);
+    const pendingInc = await server.handleIncantation(player, JSON.stringify({ id: 'Incendio', pttHeld: true, pttHoldMs: 250, wandEquipped: true }));
+    assert.equal(pendingInc.ok, true);
+    assert.equal(pendingInc.pending, true);
+    assert.equal(pendingInc.equipped, false);
+    assert.equal(pendingInc.slotIndex, null);
+    assert.equal(pendingInc.debitedMana, 14);
+    assert.equal(mana, 86);
+    assert.ok(
+        logs.some((l) => l.includes('[viccs-voice][cast]') && l.includes('speech=Incendio') && l.includes('equipped=false') && l.includes('slot=-') && l.includes('accepted=true') && l.includes('manaCost=14')),
+        'Log deve registrar equipped=false slot=- para Incendio fora dos slots',
+    );
+    const execInc = player.emitted.filter((e) => e.event === 'viccs:voice:castExecute').at(-1).payload;
+    assert.equal(execInc.slotIndex, null);
+    assert.equal(execInc.nativeSpellId, 'Incendio');
+    client.handleCastExecute(execInc);
+    assert.deepEqual(castCalls.at(-1), { kind: 'castRecord', name: 'Incendio', aimMode: 0 });
+    await server.settleCastResult(player, clientEmitted.filter((e) => e.ev === 'viccs:voice:castResult').at(-1).data);
+
+    // 2) Bombarda aprendido FORA dos 4 slots: usa transporte interno Expulso em castRecord e debita 22
+    clock += 1000;
+    const pendingBom = await server.handleIncantation(player, JSON.stringify({ id: 'Expulso', pttHeld: true, pttHoldMs: 250, wandEquipped: true }));
+    assert.equal(pendingBom.ok, true);
+    assert.equal(pendingBom.speechId, 'Bombarda');
+    assert.equal(pendingBom.spellId, 'Bombarda');
+    assert.equal(pendingBom.equipped, false);
+    assert.equal(pendingBom.debitedMana, 22);
+    assert.equal(mana, 64);
+    const execBom = player.emitted.filter((e) => e.event === 'viccs:voice:castExecute').at(-1).payload;
+    assert.equal(execBom.spellId, 'Bombarda');
+    assert.equal(execBom.nativeSpellId, 'Expulso');
+    client.handleCastExecute(execBom);
+    assert.deepEqual(castCalls.at(-1), { kind: 'castRecord', name: 'Expulso', aimMode: 0 });
+    await server.settleCastResult(player, clientEmitted.filter((e) => e.ev === 'viccs:voice:castResult').at(-1).data);
+
+    // 3) Equipado no slot 1 (Lumos): continua usando Spells.cast(0) e loga equipped=true slot=1 (sem regressão)
+    clock += 1000;
+    const pendingLum = await server.handleIncantation(player, JSON.stringify({ id: 'Lumos', pttHeld: true, pttHoldMs: 250, wandEquipped: true }));
+    assert.equal(pendingLum.ok, true);
+    assert.equal(pendingLum.equipped, true);
+    assert.equal(pendingLum.slotIndex, 0);
+    assert.equal(pendingLum.debitedMana, 3);
+    assert.equal(mana, 61);
+    assert.ok(
+        logs.some((l) => l.includes('[viccs-voice][cast]') && l.includes('speech=Lumos') && l.includes('equipped=true') && l.includes('slot=1') && l.includes('accepted=true') && l.includes('manaCost=3')),
+        'Log deve registrar equipped=true slot=1 para Lumos equipado',
+    );
+    const execLum = player.emitted.filter((e) => e.event === 'viccs:voice:castExecute').at(-1).payload;
+    client.handleCastExecute(execLum);
+    assert.deepEqual(castCalls.at(-1), { kind: 'cast', slotIdx: 0 });
+    await server.settleCastResult(player, clientEmitted.filter((e) => e.ev === 'viccs:voice:castResult').at(-1).data);
+
+    // 4) Mesmo feitiço (Incendio) agora NÃO aprendido -> recusado com not_learned e mana intacta
+    learnedList = ['Lumos']; // Incendio e Bombarda removidos/desaprendidos
+    clock += 3100;
+    const unlearnedRes = await server.handleIncantation(player, JSON.stringify({ id: 'Incendio', pttHeld: true, pttHoldMs: 250, wandEquipped: true }));
+    assert.equal(unlearnedRes.ok, false);
+    assert.equal(unlearnedRes.reason, 'not_learned');
+    assert.equal(unlearnedRes.equipped, false);
+    assert.equal(mana, 61, 'Feitiço não aprendido nunca debita mana');
+    assert.ok(
+        logs.some((l) => l.includes('[viccs-voice][cast]') && l.includes('speech=Incendio') && l.includes('reason=not_learned') && l.includes('equipped=false') && l.includes('slot=-')),
+    );
+
+    // Bombarda não aprendido também retorna not_learned mesmo quando binário emite Expulso
+    clock += 600;
+    const unlearnedBom = await server.handleIncantation(player, JSON.stringify({ id: 'Expulso', pttHeld: true, pttHoldMs: 250, wandEquipped: true }));
+    assert.equal(unlearnedBom.ok, false);
+    assert.equal(unlearnedBom.reason, 'not_learned');
+    assert.equal(mana, 61);
+
+    // Protego / Revelio / Oppugno continuam fora da voz
+    clock += 600;
+    const protRes = await server.handleIncantation(player, JSON.stringify({ id: 'Protego', pttHeld: true, pttHoldMs: 250, wandEquipped: true }));
+    assert.equal(protRes.ok, false);
+    assert.equal(protRes.reason, 'unsupported_incantation');
+});
+
+test('calibração fora dos 4 slots persiste no relog; não aprendido não calibra; desaprender não apaga calibração e bloqueia cast', async () => {
+    const core = makeCoreMock({ ready: true });
+    const player = makePlayer(106);
+    let learnedList = ['Lumos', 'Glacius'];
+    const slots = ['Lumos', null, null, null]; // Glacius aprendido FORA dos slots
+    let mana = 90;
+
+    const server = createVoiceServer({
+        core,
+        config: { ...voiceConfig, speechCastEnabled: true, cast: true, minPttHoldMs: 120 },
+        viccsSpells: {
+            spells: {
+                async getState() {
+                    return {
+                        learned: learnedList.map((id) => ({ id })),
+                        slots: slots.map((s, i) => (s
+                            ? { slot: i + 1, spellId: s, name: s, manaCost: 3, nativeCastable: true, empty: false }
+                            : { slot: i + 1, spellId: null, empty: true })),
+                    };
+                },
+                getCatalog: () => accioCatalog.map((s) => ({ ...s })),
+            },
+        },
+        needs: {
+            needs: {
+                async getNeeds() { return { mana, manaMax: 100 }; },
+                async consumeMana(_p, amt) { mana -= amt; return { ok: true, remaining: mana }; },
+                async refundMana(_p, amt) { mana += amt; return { ok: true, refunded: amt, remaining: mana }; },
+            },
+        },
+        castDispatcher: async () => ({ ok: true }),
+    });
+
+    // 1) Calibra Glacius (aprendido fora dos slots) 3x
+    for (let i = 0; i < 3; i++) {
+        const res = await server.handleIncantation(player, { id: 'Glacius', practice: true, targetSpeechId: 'Glacius' });
+        assert.equal(res.ok, true);
+        assert.equal(res.recognized, true);
+        assert.equal(res.equipped, false);
+        assert.equal(res.cast, false);
+    }
+    assert.equal(mana, 90, 'Calibração fora dos slots nunca debita mana');
+
+    // 2) Tentar calibrar feitiço NÃO aprendido (Incendio) falha no servidor e no cliente
+    const badCalSrv = await server.handleIncantation(player, { id: 'Incendio', practice: true, targetSpeechId: 'Incendio' });
+    assert.equal(badCalSrv.ok, false);
+    assert.equal(badCalSrv.reason, 'not_learned');
+    const badAttempt = await server.handleCalibrationAttempt(player, { speechId: 'Incendio', heard: 'Incendio', recognized: true });
+    assert.equal(badAttempt.ok, false);
+    assert.equal(badAttempt.reason, 'not_learned');
+    assert.equal(core.charMeta.get(`${player.characterId}:${METADATA_KEY_CALIBRATION}`).bySpeechId.Incendio, undefined);
+
+    // 3) Relog: calibração de Glacius fora dos slots sobrevive; client recusa calibrar Incendio
+    const reloaded = await server.syncSlotsToPlayer(player);
+    const clientAfterRelog = createVoiceClient({
+        speech: { isAvailable: () => true, incantations: () => [...SPEECH_INCANTATIONS_1_20_0], listen() {}, stop() {} },
+    });
+    clientAfterRelog.applyServerState(reloaded);
+    const snap = clientAfterRelog.buildDiagnosticSnapshot();
+    const glaciusSnap = snap.voiceSpells.find((v) => v.speechId === 'Glacius');
+    assert.equal(glaciusSnap.equipped, false);
+    assert.equal(glaciusSnap.calibrationLabel, 'Calibrado');
+    assert.equal(glaciusSnap.calibrated, true);
+    assert.equal(clientAfterRelog.startCalibration('Incendio', 'Incendio').ok, false);
+    assert.equal(clientAfterRelog.startCalibration('Incendio', 'Incendio').reason, 'not_learned');
+
+    // 4) Desaprender Glacius: NÃO conjura (not_learned), mas calibração persistida NÃO é apagada!
+    learnedList = ['Lumos'];
+    const afterUnlearnCast = await server.handleIncantation(player, { id: 'Glacius', pttHeld: true, pttHoldMs: 250, wandEquipped: true });
+    assert.equal(afterUnlearnCast.ok, false);
+    assert.equal(afterUnlearnCast.reason, 'not_learned');
+    assert.equal(mana, 90);
+    const storedAfterUnlearn = core.charMeta.get(`${player.characterId}:${METADATA_KEY_CALIBRATION}`);
+    assert.equal(storedAfterUnlearn.bySpeechId.Glacius.hits, 3, 'Calibração de feitiço desaprendido deve ser preservada');
+    assert.equal(storedAfterUnlearn.bySpeechId.Glacius.calibrated, true);
+});

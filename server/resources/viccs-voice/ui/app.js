@@ -290,37 +290,62 @@
     els.micSelect.disabled = mic?.canSelectDevice === false;
   }
 
-  function renderSlots(slots, activeTarget) {
+  function getDisplayedSpells(state) {
+    const voiceList = Array.isArray(state?.voiceSpells) ? state.voiceSpells : [];
+    if (voiceList.length > 0) {
+      return [...voiceList].sort((a, b) => {
+        const al = a?.learned === true ? 1 : 0;
+        const bl = b?.learned === true ? 1 : 0;
+        if (al !== bl) return bl - al;
+        const ae = Number.isInteger(Number(a?.slotIndex)) && a.slotIndex !== null ? Number(a.slotIndex) : 99;
+        const be = Number.isInteger(Number(b?.slotIndex)) && b.slotIndex !== null ? Number(b.slotIndex) : 99;
+        if (ae !== be) return ae - be;
+        return String(a?.name || a?.speechId || '').localeCompare(String(b?.name || b?.speechId || ''));
+      });
+    }
+    return Array.isArray(state?.slots) ? state.slots.slice(0, 4) : [];
+  }
+
+  function renderSlots(slots, activeTarget, voiceSpells = null) {
     if (!els.slotsGrid) return;
-    const list = Array.isArray(slots) ? slots.slice(0, 4) : [];
+    const usingVoiceList = Array.isArray(voiceSpells) && voiceSpells.length > 0;
+    const list = usingVoiceList
+      ? getDisplayedSpells({ voiceSpells, slots })
+      : (Array.isArray(slots) ? slots.slice(0, 4) : []);
+    const count = usingVoiceList ? list.length : 4;
     const slotsKey = [
+      usingVoiceList ? 'v' : 's',
       activeTarget || '',
-      ...Array.from({ length: 4 }, (_, i) => {
+      ...Array.from({ length: count }, (_, i) => {
         const s = list[i] || {};
-        return `${i}:${s.spellId || ''}:${s.speechId || ''}:${s.learned !== false ? 1 : 0}:${s.nativeCastable !== false ? 1 : 0}:${s.calibrationHits || 0}:${s.calibrationTarget || 3}:${s.calibrated ? 1 : 0}`;
+        return `${i}:${s.spellId || ''}:${s.speechId || ''}:${s.learned !== false ? 1 : 0}:${s.equipped ? 1 : 0}:${s.slotIndex ?? '-'}:${s.nativeCastable !== false ? 1 : 0}:${s.calibrationHits || 0}:${s.calibrationTarget || 3}:${s.calibrated ? 1 : 0}`;
       }),
     ].join('|');
     if (slotsKey === lastSlotsKey) return;
     lastSlotsKey = slotsKey;
     els.slotsGrid.innerHTML = '';
-    for (let i = 0; i < 4; i++) {
-      const s = list[i] || { slotIndex: i, spellId: null };
+    for (let i = 0; i < count; i++) {
+      const s = list[i] || { slotIndex: usingVoiceList ? null : i, spellId: null };
       const hasSpell = Boolean(s.spellId);
       const isEquippable = s.nativeCastable !== false;
-      const supported = hasSpell && isEquippable && Boolean(s.speechId) && s.learned !== false;
+      const isLearned = hasSpell && s.learned !== false;
+      const supported = hasSpell && isEquippable && Boolean(s.speechId) && isLearned;
+      const isLockedUnlearned = hasSpell && isEquippable && Boolean(s.speechId) && !isLearned;
       const target = Math.max(1, Number(s.calibrationTarget) || 3);
       const hits = Math.max(0, Math.min(target, Math.trunc(Number(s.calibrationHits) || 0)));
-      const isListeningThis = Boolean(activeTarget && s.speechId && activeTarget === s.speechId);
+      const isListeningThis = Boolean(supported && activeTarget && s.speechId && activeTarget === s.speechId);
+      const hasSlotIdx = s.slotIndex !== null && s.slotIndex !== undefined && Number.isInteger(Number(s.slotIndex)) && Number(s.slotIndex) >= 0;
+      const isEquipped = usingVoiceList ? Boolean(s.equipped && hasSlotIdx) : hasSlotIdx;
       const calLbl = String(s.calibrationLabel || (hits >= target ? 'Calibrado' : (hits > 0 ? `${hits}/${target}` : 'Não calibrado')));
       const iconUrl = resolveSpellIcon(s);
 
       const card = document.createElement('article');
-      card.className = `slot-item${supported ? ' is-supported' : ''}${s.calibrated ? ' is-calibrated' : ''}${isListeningThis ? ' is-listening' : ''}${!hasSpell ? ' is-empty' : ''}`;
+      card.className = `slot-item${supported ? ' is-supported' : ''}${isLockedUnlearned ? ' is-locked' : ''}${supported && s.calibrated ? ' is-calibrated' : ''}${isListeningThis ? ' is-listening' : ''}${!hasSpell ? ' is-empty' : ''}`;
 
       const hero = document.createElement('div');
       hero.className = 'card-hero';
       const ring = document.createElement('div');
-      ring.className = `spell-ring${s.calibrated ? ' is-done' : ''}${isListeningThis ? ' is-listening' : ''}`;
+      ring.className = `spell-ring${supported && s.calibrated ? ' is-done' : ''}${isListeningThis ? ' is-listening' : ''}${isLockedUnlearned ? ' is-locked' : ''}`;
       if (hasSpell && iconUrl) {
         const img = document.createElement('img');
         img.className = 'spell-icon';
@@ -340,8 +365,10 @@
       const top = document.createElement('div');
       top.className = 'slot-top';
       const idxEl = document.createElement('span');
-      idxEl.className = 'slot-index';
-      idxEl.textContent = `Espaço ${i + 1}`;
+      idxEl.className = `slot-index${isLockedUnlearned ? ' is-locked' : ''}`;
+      idxEl.textContent = usingVoiceList
+        ? (isEquipped ? `Espaço ${Number(s.slotIndex) + 1}` : (isLearned ? 'Grimório' : 'Bloqueado'))
+        : `Espaço ${i + 1}`;
       top.appendChild(idxEl);
 
       if (supported) {
@@ -349,6 +376,11 @@
         calBadge.className = `cal-badge ${isListeningThis ? 'cal-mid' : calibrationClass(calLbl, s.calibrated)}`;
         calBadge.textContent = isListeningThis ? 'Ouvindo…' : calLbl;
         top.appendChild(calBadge);
+      } else if (isLockedUnlearned) {
+        const lockBadge = document.createElement('span');
+        lockBadge.className = 'cal-badge cal-locked';
+        lockBadge.textContent = 'Ainda não aprendido';
+        top.appendChild(lockBadge);
       }
       info.appendChild(top);
 
@@ -362,8 +394,11 @@
       phraseEl.className = `slot-phrase${phoneticHint ? ' is-phonetic' : ''}`;
       if (!hasSpell) phraseEl.textContent = 'Equipe um feitiço no Grimório';
       else if (!isEquippable) phraseEl.textContent = 'Usado de forma convencional';
-      else if (s.learned === false) phraseEl.textContent = 'Ainda não aprendido';
-      else if (supported) {
+      else if (!isLearned) {
+        phraseEl.textContent = hits > 0
+          ? `Ainda não aprendido (calibração preservada: ${hits}/${target})`
+          : 'Ainda não aprendido';
+      } else if (supported) {
         if (phoneticHint) {
           phraseEl.textContent = `Pronúncia: ${phoneticHint}`;
         } else {
@@ -421,7 +456,7 @@
               els.practiceVerdict.className = 'verdict verdict-listening';
             }
             lastSlotsKey = '';
-            renderSlots(list, s.speechId);
+            renderSlots(slots, s.speechId, voiceSpells);
             emitHost('viccs:voice:ui:practice', { active: true, targetSpeechId: s.speechId, targetSpellId: s.spellId || s.speechId });
           });
           actions.appendChild(calBtn);
@@ -503,8 +538,8 @@
         : `Segure ${pttLabel} com a varinha sacada para conjurar.`;
     }
 
-    const rawSlots = Array.isArray(state.slots) ? state.slots.slice(0, 4) : [];
-    const supportedSlots = rawSlots.filter((s) => s && s.spellId && s.speechId && s.learned !== false);
+    const displayList = getDisplayedSpells(state);
+    const supportedSlots = displayList.filter((s) => s && s.spellId && s.speechId && s.learned !== false && s.nativeCastable !== false);
     const calibratedCount = supportedSlots.filter((s) => s.calibrated).length;
     if (els.stepMic) {
       els.stepMic.className = `step-item${avail ? ' is-done' : ''}`;
@@ -548,7 +583,7 @@
     els.slotSourceBadge.textContent = `origem: ${formatSlotSource(state.slotSource)}`;
     practiceActive = Boolean(state.practiceActive || state.calibration?.attemptActive || state.calibration?.state === 'listening');
     const activeTarget = practiceActive ? (state.calibration?.activeTarget || state.practiceTargetSpeechId || null) : null;
-    renderSlots(state.slots, activeTarget);
+    renderSlots(state.slots, activeTarget, state.voiceSpells);
 
     const heard = state.lastHeard;
     if (heard && heard.id) {
@@ -569,7 +604,7 @@
       els.serverLatency.textContent = Number.isFinite(Number(heard.serverRttMs)) ? `${Math.round(Number(heard.serverRttMs))} ms` : '— ms';
     } else {
       els.heardValue.textContent = 'Aguardando voz...';
-      els.heardMeta.textContent = 'Clique em Calibrar em um feitiço equipado e fale 3 vezes. Calibrar nunca conjura nem gasta mana.';
+      els.heardMeta.textContent = 'Clique em Calibrar em um feitiço aprendido e fale 3 vezes. Calibrar nunca conjura nem gasta mana.';
       els.clientLatency.textContent = '— ms';
       els.serverLatency.textContent = '— ms';
     }

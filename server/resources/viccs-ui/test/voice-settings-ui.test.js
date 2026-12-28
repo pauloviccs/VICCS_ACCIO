@@ -616,3 +616,83 @@ test('painel /voice: runtimeVersion, fallback, nível 0% ao fechar, Ouvindo…, 
     assert.equal(levelTrackEl.getAttribute('aria-valuenow'), '0');
     assert.equal(elements.get('levelText').textContent, 'Nível: 0%');
 });
+
+test('aba Voz e painel /voice: listam os 18 feitiços, aprendidos fora dos slots calibram, não aprendidos ficam bloqueados sem botão Calibrar', () => {
+    const names = [
+        'Accio', 'ArrestoMomentum', 'AvadaKedavra', 'Bombarda', 'Confringo', 'Crucio',
+        'Depulso', 'Descendo', 'Diffindo', 'Expelliarmus', 'Flipendo', 'Glacius',
+        'Imperius', 'Incendio', 'Levioso', 'Lumos', 'Reparo', 'Wingardium',
+    ];
+    const voiceSpells = names.map((id) => ({
+        spellId: id,
+        name: id,
+        speechId: id,
+        learned: id === 'Lumos' || id === 'Incendio',
+        equipped: id === 'Lumos',
+        slotIndex: id === 'Lumos' ? 0 : null,
+        nativeCastable: true,
+        calibrationHits: id === 'Glacius' ? 3 : 0, // calibração preservada em não aprendido
+        calibrationTarget: 3,
+        calibrationLabel: id === 'Glacius' ? 'Calibrado' : 'Não calibrado',
+        calibrated: id === 'Glacius',
+    }));
+
+    // 1) Aba Voz no Livro
+    const book = loadBookWithVoiceTab();
+    book.emit('viccs:ui:book:open', {
+        house: 'gryffindor',
+        character: { name: 'Harry', houseLabel: 'Grifinória', academicYearLabel: '1º Ano' },
+        onboarding: { hasCharacter: true, hasCompletedSorting: true },
+        pages: [{ id: 'system', title: 'Sistema', actions: [] }],
+    });
+    const voiceTabBtn = findAll(book.elements.get('book-nav'), (n) => n.getAttribute?.('data-page-id') === 'voice')[0];
+    voiceTabBtn.dispatch('click');
+    book.emit('viccs:ui:book:voice:state', {
+        runtimeVersion: '1.20.0-dyn',
+        mode: 'cast',
+        speechCastEnabled: true,
+        speechAvailable: true,
+        supportedCount: 18,
+        mic: { device: 'Mic', deviceLabel: 'Mic', devices: ['Mic'], transmitMode: 'pushToTalk', talking: false, level: 0, pttKey: 'v', canSelectDevice: true },
+        slots: [{ slotIndex: 0, spellId: 'Lumos', name: 'Lumos', learned: true, equipped: true, speechId: 'Lumos' }],
+        voiceSpells,
+        calibration: { target: 3, state: 'idle', bySpeechId: {} },
+    });
+
+    const view = book.elements.get('voice-tab-view');
+    const bookCards = findAll(view, (n) => String(n.className).includes('vt-slot-card'));
+    assert.equal(bookCards.length, 18, 'Aba Voz deve listar todos os 18 feitiços públicos');
+    const bookCalButtons = findAll(view, (n) => n.tagName === 'BUTTON' && /Calibrar|Testar novamente/.test(collectText(n)));
+    assert.equal(bookCalButtons.length, 2, 'Somente os 2 aprendidos (Lumos e Incendio) devem ter botão Calibrar ativo');
+    const incCard = bookCards.find((c) => collectText(c).includes('Incendio'));
+    assert.match(collectText(incCard), /Grimório/, 'Feitiço aprendido fora dos slots deve mostrar origem Grimório');
+    const glaciusCard = bookCards.find((c) => collectText(c).includes('Glacius'));
+    assert.match(glaciusCard.className, /is-locked/);
+    assert.match(collectText(glaciusCard), /Ainda não aprendido/i);
+    assert.match(collectText(glaciusCard), /calibração preservada: 3\/3/i);
+    assert.equal(findAll(glaciusCard, (n) => n.tagName === 'BUTTON').length, 0, 'Não aprendido nunca exibe botão Calibrar ativo');
+    assert.match(collectText(view), /0\/2 calibrados/, 'Contador conta somente feitiços aprendidos');
+
+    // 2) Painel /voice
+    const overlay = loadVoiceOverlay();
+    overlay.emit('viccs:voice:ui:state', {
+        open: true,
+        runtimeVersion: '1.20.0-dyn',
+        mode: 'cast',
+        speechCastEnabled: true,
+        speechAvailable: true,
+        supportedCount: 18,
+        mic: { device: 'Mic', deviceLabel: 'Mic', devices: ['Mic'], transmitMode: 'pushToTalk', talking: false, level: 0, pttKey: 'v', canSelectDevice: true },
+        slots: [{ slotIndex: 0, spellId: 'Lumos', name: 'Lumos', learned: true, equipped: true, speechId: 'Lumos' }],
+        voiceSpells,
+        calibration: { target: 3, state: 'idle', bySpeechId: {} },
+    });
+    const ovCards = findAll(overlay.elements.get('slotsGrid'), (n) => String(n.className).includes('slot-item'));
+    assert.equal(ovCards.length, 18, 'Painel /voice deve listar todos os 18 feitiços públicos');
+    const ovCalButtons = findAll(overlay.elements.get('slotsGrid'), (n) => n.tagName === 'BUTTON' && /Calibrar|Testar novamente/.test(collectText(n)));
+    assert.equal(ovCalButtons.length, 2, 'Somente os 2 aprendidos devem ter botão Calibrar em /voice');
+    const ovGlacius = ovCards.find((c) => collectText(c).includes('Glacius'));
+    assert.match(ovGlacius.className, /is-locked/);
+    assert.match(collectText(ovGlacius), /Ainda não aprendido/i);
+    assert.equal(findAll(ovGlacius, (n) => n.tagName === 'BUTTON').length, 0);
+});

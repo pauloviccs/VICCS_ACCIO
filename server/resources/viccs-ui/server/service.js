@@ -577,16 +577,16 @@ function buildPlayerBookPayload({
         pages.push({
             id: 'spells',
             order: 40,
-            title: bookConfig?.pages?.spells || 'Magias',
+            title: bookConfig?.pages?.spells || 'Grimório de Feitiços',
             eyebrow: 'Repertório Arcano',
             badge: `${spells.unlockedCount || 0} feitiço(s)`,
             statusText: list.length
-                ? 'Feitiços liberados para o seu personagem.'
+                ? 'Feitiços liberados para o seu personagem. Todo feitiço aprendido é usável fora dos 4 espaços rápidos.'
                 : 'Nenhum feitiço especial liberado além dos básicos.',
             missingRequirement: list.length ? null : 'Aprenda feitiços em aulas ou missões oficiais.',
             stats: [
                 { label: 'Feitiços Conhecidos', value: String(spells.unlockedCount || 0) },
-                { label: 'Conjuntos Bônus', value: String(spells.bonusLoadouts || 0) },
+                { label: 'Espaços Rápidos', value: '4' },
             ],
             tags: list,
             actions: [],
@@ -638,18 +638,30 @@ function buildPlayerBookPayload({
 
     for (const custom of Array.isArray(customPages) ? customPages : []) {
         if (!custom || custom.available === false || !custom.id) continue;
-        pages.push({
-            id: String(custom.id),
+        const pageId = String(custom.id);
+        const normalizedStats = Array.isArray(custom.stats)
+            ? custom.stats
+            : (Array.isArray(custom.highlights) ? custom.highlights : []);
+        const normalizedPage = {
+            id: pageId,
             order: Number.isFinite(Number(custom.order)) ? Number(custom.order) : 60,
-            title: String(custom.title || custom.id),
+            title: String(custom.title || pageId),
             eyebrow: String(custom.eyebrow || 'Sistema de Hogwarts'),
             badge: custom.badge ? String(custom.badge) : '',
-            statusText: String(custom.statusText || ''),
+            statusText: String(custom.statusText ?? custom.body ?? ''),
             missingRequirement: custom.missingRequirement || null,
-            stats: Array.isArray(custom.stats) ? custom.stats : [],
+            stats: normalizedStats,
             tags: Array.isArray(custom.tags) ? custom.tags : [],
             actions: Array.isArray(custom.actions) ? custom.actions : [],
-        });
+            ...(custom.providerId ? { providerId: String(custom.providerId) } : {}),
+            ...(custom.grimoire && typeof custom.grimoire === 'object' ? { grimoire: custom.grimoire } : {}),
+        };
+        const existingIdx = pages.findIndex((p) => p.id === pageId);
+        if (existingIdx >= 0) {
+            pages[existingIdx] = normalizedPage;
+        } else {
+            pages.push(normalizedPage);
+        }
     }
 
     const sysActions = [

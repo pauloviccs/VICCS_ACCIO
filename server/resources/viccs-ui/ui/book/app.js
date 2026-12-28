@@ -23,6 +23,7 @@ const diamondGridEl = document.getElementById('diamond-grid');
 const detailViewEl = document.getElementById('detail-page-view');
 const clausesEl = document.getElementById('page-clauses');
 const statsEl = document.getElementById('page-stats');
+const grimoireEl = document.getElementById('page-grimoire');
 const reportFormEl = document.getElementById('page-report-form');
 const hudLayoutsEl = document.getElementById('page-hud-layouts');
 const standingsEl = document.getElementById('page-standings');
@@ -71,6 +72,7 @@ let feedbackTimer = null;
 let avatarController = null;
 let voiceTabController = null;
 let reportFormState = { category: 'bug', body: '', status: null, busy: false };
+let grimoireSelectedSlotIndex = 0;
 
 function getVoiceTabController() {
     if (!voiceTabController && window.ViccsVoiceTab?.mount && voiceTabViewEl) {
@@ -717,6 +719,196 @@ function renderReportForm(page) {
     window.ViccsOrnaments?.enhanceSelects?.(wrap);
 }
 
+function renderGrimoirePage(page) {
+    if (!grimoireEl) return;
+    const grimoire = page?.grimoire;
+    if (!grimoire || typeof grimoire !== 'object') {
+        grimoireEl.classList?.add?.('hidden');
+        grimoireEl.replaceChildren();
+        return;
+    }
+
+    const slots = Array.isArray(grimoire.slots) ? grimoire.slots.slice(0, 4) : [];
+    const learned = Array.isArray(grimoire.learned) ? grimoire.learned : [];
+    const providerId = page.providerId || 'viccs-spells:spells';
+    if (grimoireSelectedSlotIndex < 0 || grimoireSelectedSlotIndex >= Math.max(1, slots.length || 4)) {
+        grimoireSelectedSlotIndex = 0;
+    }
+
+    const wrap = document.createElement('div');
+    wrap.className = 'grimoire-content';
+
+    const slotsHead = document.createElement('div');
+    slotsHead.className = 'grimoire-head-row';
+    const slotsTitle = document.createElement('span');
+    slotsTitle.className = 'grimoire-section-title';
+    slotsTitle.textContent = '4 Espaços Rápidos da Barra (Teclas 1–4)';
+    const slotsNote = document.createElement('span');
+    slotsNote.className = 'grimoire-note';
+    slotsNote.textContent = 'Aprendido = usável fora dos 4 espaços rápidos (sem conjuntos).';
+    slotsHead.append(slotsTitle, slotsNote);
+
+    const slotsGrid = document.createElement('div');
+    slotsGrid.className = 'grimoire-slots-grid';
+    slots.forEach((slot, idx) => {
+        const isNative = !slot.empty && slot.spellId && slot.nativeCastable !== false;
+        const card = document.createElement('div');
+        card.className = `grimoire-slot-card${idx === grimoireSelectedSlotIndex ? ' is-selected' : ''}`;
+        card.tabIndex = 0;
+        card.setAttribute('role', 'button');
+        card.setAttribute('aria-pressed', idx === grimoireSelectedSlotIndex ? 'true' : 'false');
+        const selectSlot = () => {
+            grimoireSelectedSlotIndex = idx;
+            renderGrimoirePage(page);
+        };
+        card.addEventListener('click', selectSlot);
+        card.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter' || ev.key === ' ') {
+                ev.preventDefault();
+                selectSlot();
+            }
+        });
+
+        const num = document.createElement('span');
+        num.className = 'grimoire-slot-num';
+        num.textContent = `Espaço ${slot.slot || idx + 1}`;
+        card.appendChild(num);
+
+        if (slot.empty || !slot.spellId) {
+            const emptyLbl = document.createElement('span');
+            emptyLbl.className = 'grimoire-slot-name';
+            emptyLbl.textContent = 'Vazio';
+            card.appendChild(emptyLbl);
+        } else {
+            const img = document.createElement('img');
+            img.className = 'grimoire-slot-icon';
+            img.src = slot.icon || 'fw://resources/viccs-ui/ui/assets/hl/icons/ancient-magic.png';
+            img.alt = '';
+            img.onerror = () => {
+                img.onerror = null;
+                img.src = 'fw://resources/viccs-ui/ui/assets/hl/icons/ancient-magic.png';
+            };
+            card.appendChild(img);
+
+            const nameEl = document.createElement('span');
+            nameEl.className = 'grimoire-slot-name';
+            nameEl.textContent = String(slot.name || slot.spellId);
+            card.appendChild(nameEl);
+
+            const modeBadge = document.createElement('span');
+            modeBadge.className = `grimoire-mode-badge ${isNative ? 'mode-native' : 'mode-custom'}`;
+            modeBadge.textContent = isNative ? 'Nativo' : 'Custom';
+            card.appendChild(modeBadge);
+
+            const clearBtn = document.createElement('button');
+            clearBtn.type = 'button';
+            clearBtn.className = 'grimoire-slot-clear';
+            clearBtn.textContent = 'Remover';
+            clearBtn.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                send('action', {
+                    action: 'provider-action',
+                    providerId,
+                    actionId: 'clear-slot',
+                    slotIndex: idx,
+                    spellId: null,
+                });
+            });
+            card.appendChild(clearBtn);
+        }
+        slotsGrid.appendChild(card);
+    });
+
+    const learnedHead = document.createElement('div');
+    learnedHead.className = 'grimoire-head-row';
+    const learnedTitle = document.createElement('span');
+    learnedTitle.className = 'grimoire-section-title';
+    learnedTitle.textContent = 'Feitiços Aprendidos';
+    const learnedCount = document.createElement('span');
+    learnedCount.className = 'grimoire-note';
+    learnedCount.textContent = `${Number(grimoire.learnedCount ?? learned.length)} aprendido(s)`;
+    learnedHead.append(learnedTitle, learnedCount);
+
+    const learnedGrid = document.createElement('div');
+    learnedGrid.className = 'grimoire-learned-grid';
+    learned.forEach((spell) => {
+        const isNative = spell.nativeCastable !== false;
+        const card = document.createElement('div');
+        card.className = 'grimoire-learned-card';
+
+        const img = document.createElement('img');
+        img.className = 'grimoire-learned-icon';
+        img.src = spell.icon || 'fw://resources/viccs-ui/ui/assets/hl/icons/ancient-magic.png';
+        img.alt = '';
+        img.onerror = () => {
+            img.onerror = null;
+            img.src = 'fw://resources/viccs-ui/ui/assets/hl/icons/ancient-magic.png';
+        };
+        card.appendChild(img);
+
+        const body = document.createElement('div');
+        body.className = 'grimoire-learned-body';
+
+        const titleRow = document.createElement('div');
+        titleRow.className = 'grimoire-learned-title';
+        const nameSpan = document.createElement('span');
+        nameSpan.textContent = String(spell.name || spell.id);
+        const badge = document.createElement('span');
+        badge.className = `grimoire-mode-badge ${isNative ? 'mode-native' : 'mode-custom'}`;
+        badge.textContent = isNative ? 'Nativo' : 'Custom';
+        titleRow.append(nameSpan, badge);
+        body.appendChild(titleRow);
+
+        const meta = document.createElement('div');
+        meta.className = 'grimoire-learned-meta';
+        const parts = [
+            spell.category || 'Arcana',
+            `Mana ${spell.manaCost || 0}`,
+            ...(Number(spell.manaDrainPerSecond) > 0 ? [`Dreno ${spell.manaDrainPerSecond}/s`] : []),
+            `Recarga ${spell.cooldownSeconds || 0}s`,
+            ...(Number(spell.damage) > 0 ? [`Dano ${spell.damage}`] : []),
+        ];
+        meta.textContent = parts.join(' • ');
+        body.appendChild(meta);
+
+        if (spell.description) {
+            const desc = document.createElement('p');
+            desc.className = 'grimoire-learned-desc';
+            desc.textContent = String(spell.description);
+            body.appendChild(desc);
+        }
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn-secondary grimoire-equip-btn';
+        btn.textContent = `Equipar no Espaço ${grimoireSelectedSlotIndex + 1}`;
+        btn.addEventListener('click', () => {
+            send('action', {
+                action: 'provider-action',
+                providerId,
+                actionId: 'assign-slot',
+                slotIndex: grimoireSelectedSlotIndex,
+                spellId: spell.id,
+            });
+        });
+        body.appendChild(btn);
+
+        card.appendChild(body);
+        learnedGrid.appendChild(card);
+    });
+
+    if (learned.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'grimoire-note';
+        empty.textContent = 'Nenhum feitiço aprendido ainda.';
+        learnedGrid.appendChild(empty);
+    }
+
+    wrap.append(slotsHead, slotsGrid, learnedHead, learnedGrid);
+    grimoireEl.replaceChildren(wrap);
+    grimoireEl.classList?.remove?.('hidden');
+}
+
 function renderActivePage() {
     const pages = Array.isArray(currentData?.pages) ? currentData.pages : [];
     const isHub = activePageId === 'hub';
@@ -836,7 +1028,14 @@ function renderActivePage() {
     }
 
     const statItems = Array.isArray(page.stats) ? page.stats : (Array.isArray(page.highlights) ? page.highlights : []);
-    statsEl.replaceChildren(...statItems.map(createStatCard));
+    if (page.grimoire && typeof page.grimoire === 'object') {
+        statsEl.classList?.add?.('hidden');
+        statsEl.replaceChildren();
+    } else {
+        statsEl.classList?.remove?.('hidden');
+        statsEl.replaceChildren(...statItems.map(createStatCard));
+    }
+    renderGrimoirePage(page);
     renderReportForm(page);
 
     if (hudLayoutsEl) {

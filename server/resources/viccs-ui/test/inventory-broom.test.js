@@ -469,7 +469,14 @@ test('tile e inspeção na grade do inventário expõem Equipar/Guardar Vassoura
     ui.getEl('mode-equipment').click();
     const broomTab = ui.getEl('eq-slot-tabs').children.find((t) => /Vassoura/i.test(t.textContent));
     broomTab.click();
-    const rightBroomBox = ui.getEl('eq-slots-right').children.find((el) => /Vassoura/i.test(el.children[0]?.textContent || ''));
+    const getSlotCopy = (el) => {
+        const main = el?.children?.[0];
+        if (main?.className === 'eq-slot-main') {
+            return main.children.find((c) => c.className === 'eq-slot-copy')?.children || [];
+        }
+        return el?.children || [];
+    };
+    const rightBroomBox = ui.getEl('eq-slots-right').children.find((el) => /Vassoura/i.test(getSlotCopy(el)[0]?.textContent || ''));
     assert.equal(/is-readonly/.test(rightBroomBox.className), false);
     const catalogRows = ui.getEl('eq-catalog-list').children.slice(1);
     assert.deepEqual(catalogRows.map((btn) => btn.children[1].textContent), ['Equipar', 'Em Uso']);
@@ -532,9 +539,16 @@ test('aba Vassoura em Equipamento 3D mantém modo somente leitura honesto quando
     assert.match(ui.getEl('inv-status-msg').textContent, /indisponível/i);
 
     const rightSlots = ui.getEl('eq-slots-right').children;
-    const broomBox = rightSlots.find((el) => /Vassoura/i.test(el.children[0]?.textContent || '') && /is-readonly/.test(el.className));
+    const getSlotCopy = (el) => {
+        const main = el?.children?.[0];
+        if (main?.className === 'eq-slot-main') {
+            return main.children.find((c) => c.className === 'eq-slot-copy')?.children || [];
+        }
+        return el?.children || [];
+    };
+    const broomBox = rightSlots.find((el) => /Vassoura/i.test(getSlotCopy(el)[0]?.textContent || '') && /is-readonly/.test(el.className));
     assert.ok(broomBox, 'slot de vassoura à direita deve marcar somente leitura');
-    assert.equal(broomBox.children[1].textContent, 'Aparadora da Lua');
+    assert.equal(getSlotCopy(broomBox)[1].textContent, 'Aparadora da Lua');
 });
 
 test('aba Varinha em Equipamento 3D é somente leitura (Olivaras) e nunca envia equipment:apply { kind: wand }', () => {
@@ -570,7 +584,14 @@ test('aba Varinha em Equipamento 3D é somente leitura (Olivaras) e nunca envia 
     assert.match(ui.getEl('inv-status-msg').textContent, /Olivaras/i);
 
     const rightSlots = ui.getEl('eq-slots-right').children;
-    const wandBox = rightSlots.find((el) => /Varinha/i.test(el.children[0]?.textContent || ''));
+    const getSlotCopy = (el) => {
+        const main = el?.children?.[0];
+        if (main?.className === 'eq-slot-main') {
+            return main.children.find((c) => c.className === 'eq-slot-copy')?.children || [];
+        }
+        return el?.children || [];
+    };
+    const wandBox = rightSlots.find((el) => /Varinha/i.test(getSlotCopy(el)[0]?.textContent || ''));
     assert.ok(/is-readonly/.test(wandBox.className), 'slot de varinha deve ser somente leitura');
 });
 

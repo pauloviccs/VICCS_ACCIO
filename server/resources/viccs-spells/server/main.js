@@ -1086,29 +1086,45 @@ function registerBookProvider() {
             const entry = await ensureCharacterSpells(player, char.id);
             if (!entry) return null;
             const payload = buildClientPayload(entry);
+            const shortcut = String(config.panel?.shortcutKey || 'K').toUpperCase();
             return {
                 title: 'Grimório de Feitiços',
-                eyebrow: `Atalho ${String(config.panel?.shortcutKey || 'K').toUpperCase()} • ${MAX_SPELL_SLOTS} Espaços`,
-                body: `Você conhece ${payload.learnedCount} feitiço(s). Equipe magias aprendidas nos ${MAX_SPELL_SLOTS} espaços ativos da sua barra ou abra o Grimório dedicado.`,
-                highlights: [
-                    ...payload.slots.map((s) => ({
-                        label: `Espaço ${s.slot}`,
-                        value: s.empty ? 'Vazio' : `${s.name} (${s.manaCost} Mana)`,
-                    })),
-                ],
+                eyebrow: `Atalho ${shortcut} • ${MAX_SPELL_SLOTS} Espaços Rápidos`,
+                badge: `${payload.learnedCount} aprendido(s)`,
+                statusText: `Você conhece ${payload.learnedCount} feitiço(s). Todo feitiço aprendido é usável fora dos ${MAX_SPELL_SLOTS} espaços rápidos (sem conjuntos).`,
+                stats: payload.slots.map((s) => ({
+                    label: `Espaço ${s.slot}`,
+                    value: s.empty ? 'Vazio' : `${s.name} (${s.manaCost} Mana)`,
+                })),
+                grimoire: payload,
                 actions: [
                     {
                         id: 'open-spell-panel',
-                        label: `Abrir Grimório (${String(config.panel?.shortcutKey || 'K').toUpperCase()})`,
-                        tone: 'primary',
+                        label: `Abrir Modal (${shortcut})`,
+                        kind: 'secondary',
                     },
                 ],
             };
         },
         async onAction(player, actionPayload) {
-            if (actionPayload?.actionId === 'open-spell-panel') {
+            const actionId = String(actionPayload?.actionId || '').trim();
+            if (actionId === 'open-spell-panel') {
                 player.emit('viccs:spells:panel:open', '{}');
                 return { closeBook: true };
+            }
+            if (actionId === 'assign-slot' || actionId === 'clear-slot') {
+                const slotIndex = Math.trunc(Number(actionPayload?.slotIndex));
+                const rawSpellId = actionId === 'clear-slot' ? null : (actionPayload?.spellId ?? null);
+                const result = await assignSlotForPlayer(player, slotIndex, rawSpellId);
+                if (!result?.ok) {
+                    return { ok: false, message: result?.reason || 'Não foi possível atualizar o espaço.' };
+                }
+                return {
+                    ok: true,
+                    message: rawSpellId
+                        ? `Feitiço equipado no Espaço ${slotIndex + 1}.`
+                        : `Espaço ${slotIndex + 1} liberado.`,
+                };
             }
             return null;
         },

@@ -1109,6 +1109,7 @@ async function resolveBookData(player, initialPage = null) {
                 title: page.title || provider.title,
                 eyebrow: page.eyebrow || provider.eyebrow,
                 order: page.order ?? provider.order,
+                providerId: page.providerId || provider.key,
                 ...page,
                 actions: Array.isArray(page.actions)
                     ? page.actions.map((act) => ({ ...act, providerId: act.providerId || provider.key }))
@@ -1338,6 +1339,9 @@ async function handleBookAction(player, rawPayload) {
                     return;
                 }
                 await refreshBook(player);
+                if (outcome && typeof outcome === 'object' && outcome.message) {
+                    player.emit('viccs:ui:book:feedback', JSON.stringify({ message: String(outcome.message) }));
+                }
             } catch (error) {
                 player.emit('viccs:ui:book:feedback', JSON.stringify({
                     message: error instanceof Error ? error.message : 'Falha ao executar ação.',
@@ -1529,6 +1533,7 @@ const radialService = createRadialService({
     getInventoryGrid: () => inventoryGridService,
     getWandApi: () => wandApi,
     getNeedsApi: () => getOptApi('viccs-needs')?.needs || getOptApi('viccs-needs') || null,
+    onBindingsChanged: (player) => inventoryGridService.emitGridState(player),
     notify,
     audioCue,
     logger,

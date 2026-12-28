@@ -31,6 +31,7 @@ function createRadialService(deps = {}) {
     const getNeedsApi = deps.getNeedsApi || (() => null);
     const notify = typeof deps.notify === 'function' ? deps.notify : () => {};
     const audioCue = typeof deps.audioCue === 'function' ? deps.audioCue : () => {};
+    const onBindingsChanged = typeof deps.onBindingsChanged === 'function' ? deps.onBindingsChanged : null;
     const logger = deps.logger || { info() {}, warn() {}, debug() {} };
     const nowFn = typeof deps.now === 'function' ? deps.now : () => Date.now();
 
@@ -224,6 +225,7 @@ function createRadialService(deps = {}) {
         if (!rawKey && !data.itemId) {
             await db.clearRadialBinding(charId, slot);
             const state = await emitState(player);
+            if (onBindingsChanged) await Promise.resolve(onBindingsChanged(player)).catch(() => {});
             audioCue(player, 'uiClick', 1.0);
             return { ok: true, slot, cleared: true, state };
         }
@@ -262,6 +264,7 @@ function createRadialService(deps = {}) {
 
         audioCue(player, 'uiConfirm', 1.0);
         const state = await emitState(player);
+        if (onBindingsChanged) await Promise.resolve(onBindingsChanged(player)).catch(() => {});
         return {
             ok: true,
             slot,

@@ -7,6 +7,7 @@
     const DEFAULT_ICON = `${HL_ICON_BASE}/item-generic.png`;
     const ITEM_ICON_BASE = 'fw://resources/viccs-ui/ui/assets/items';
     const GridEngine = window.ViccsInventoryGrid || (typeof ViccsInventoryGrid !== 'undefined' ? ViccsInventoryGrid : null);
+    const EquipmentAssets = window.ViccsEquipmentAssets || (typeof ViccsEquipmentAssets !== 'undefined' ? ViccsEquipmentAssets : null);
     let cellPx = 50;
     let gapPx = 4;
     const BROOM_ID_PATTERN = /^(?:native:)?(?:mount_)?broom[a-z0-9_]*$/i;
@@ -559,9 +560,29 @@
         return items.find((i) => itemKey(i) === state.selectedKey) || null;
     }
 
-    function createSafeCell(item) {
+    function getRadialSlotForItem(item) {
+        if (!item) return null;
+        const bindings = Array.isArray(state.gridState?.radialBindings) ? state.gridState.radialBindings : [];
+        if (!bindings.length) return null;
+        const k = itemKey(item);
+        const itemIdLow = String(item.itemId || '').trim().toLowerCase();
+        const varLow = String(item.variation || '').trim().toLowerCase();
+        for (const b of bindings) {
+            const slot = Number(b?.slot);
+            if (!Number.isInteger(slot) || slot < 4 || slot > 8) continue;
+            if (b.key && String(b.key) === k) return slot;
+            if (itemIdLow && b.itemId && String(b.itemId).trim().toLowerCase() === itemIdLow
+                && String(b.variation || '').trim().toLowerCase() === varLow) {
+                return slot;
+            }
+        }
+        return null;
+    }
+
+    function createSafeCell(item, safeIdx = 0) {
         const cell = document.createElement('button');
         cell.type = 'button';
+        if (cell.dataset) cell.dataset.safeSlot = String(safeIdx);
         const k = itemKey(item);
         const occupied = Boolean(item);
         cell.className = [
@@ -745,17 +766,69 @@
         else renderEquipmentView();
     }
 
+    function clearSafeDropHighlights() {
+        safeGridEl?.classList?.remove?.('is-safe-drop-target');
+        for (const el of safeGridEl?.querySelectorAll?.('.is-drop-hover') || []) {
+            el.classList?.remove?.('is-drop-hover');
+        }
+    }
+
     function cancelActiveDrag() {
         if (state.drag?.proxyEl) {
             state.drag.proxyEl.remove();
         }
         if (ghostBoxEl) ghostBoxEl.classList.add('hidden');
+        clearSafeDropHighlights();
         state.drag = null;
+    }
+
+    function hitTestSafeDropZone(clientX, clientY) {
+        if (!safeGridEl || typeof safeGridEl.getBoundingClientRect !== 'function') return null;
+        const rect = safeGridEl.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return null;
+        if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) {
+            return null;
+        }
+        const cells = safeGridEl.querySelectorAll?.('[data-safe-slot]') || [];
+        let slotIndex = 0;
+        for (const cell of cells) {
+            if (typeof cell.getBoundingClientRect !== 'function') continue;
+            const cr = cell.getBoundingClientRect();
+            if (clientX >= cr.left && clientX <= cr.right && clientY >= cr.top && clientY <= cr.bottom) {
+                slotIndex = Number(cell.dataset?.safeSlot || 0);
+                return { slotIndex, cellEl: cell };
+            }
+        }
+        return { slotIndex, cellEl: null };
     }
 
     function updateGhostForPointer(clientX, clientY) {
         const d = state.drag;
         if (!d || !gridStageEl || !ghostBoxEl) return;
+
+        const safeHit = hitTestSafeDropZone(clientX, clientY);
+        if (safeHit) {
+            d.safeDrop = true;
+            d.safeSlotIndex = safeHit.slotIndex;
+            d.valid = true;
+            ghostBoxEl.classList.add('hidden');
+            clearSafeDropHighlights();
+            safeGridEl?.classList?.add?.('is-safe-drop-target');
+            safeHit.cellEl?.classList?.add?.('is-drop-hover');
+            if (d.proxyEl) {
+                d.proxyEl.style.left = `${clientX - 28}px`;
+                d.proxyEl.style.top = `${clientY - 28}px`;
+                d.proxyEl.style.width = '56px';
+                d.proxyEl.style.height = '56px';
+                d.proxyEl.classList.remove('is-rotated');
+            }
+            return;
+        }
+
+        d.safeDrop = false;
+        d.safeSlotIndex = -1;
+        clearSafeDropHighlights();
+
         const rect = gridStageEl.getBoundingClientRect();
         const step = cellPx + gapPx;
         const g = state.gridState.grid || { cols: 10, rows: 5, renderRows: 5 };
@@ -855,8 +928,24 @@
         if (!d) return;
         d.tileEl?.classList?.remove('is-dragging');
         const wasMoved = d.moved;
-        const target = { key: d.key, x: d.targetX, y: d.targetY, rotated: d.rotated, valid: d.valid };
+        const target = {
+            key: d.key,
+            x: d.targetX,
+            y: d.targetY,
+            rotated: d.rotated,
+            valid: d.valid,
+            safeDrop: Boolean(d.safeDrop),
+        };
         cancelActiveDrag();
+
+        if (wasMoved && target.safeDrop) {
+            send('invgrid:action', {
+                action: 'safe',
+                key: target.key,
+                safe: true,
+            });
+            return;
+        }
 
         if (wasMoved && target.valid) {
             state.gridState.placements[target.key] = {
@@ -942,8 +1031,11 @@
         }
 
         // Safe Compartment (up to 4 slots)
-        const serverPins = Array.isArray(gs.safePins) ? gs.safePins : [];
-        const mergedPins = serverPins.length > 0 ? serverPins : state.safePins;
+        const mergedPins = Array.isArray(gs.safePins) ? gs.safePins : state.safePins;
+        if (Array.isArray(gs.safePins)) {
+            state.safePins = [...gs.safePins];
+            try { window.localStorage?.setItem(SAFE_PIN_KEY, JSON.stringify(state.safePins)); } catch (_) { }
+        }
         const safeItems = [];
         for (const pin of mergedPins) {
             const hit = items.find((i) => itemKey(i) === pin);
@@ -955,7 +1047,7 @@
         }
         const safeNodes = [];
         for (let idx = 0; idx < 4; idx++) {
-            safeNodes.push(createSafeCell(safeItems[idx] || null));
+            safeNodes.push(createSafeCell(safeItems[idx] || null, idx));
         }
         safeGridEl?.replaceChildren(...safeNodes);
 
@@ -993,6 +1085,7 @@
 
             const isBroom = isBroomItemClient(item);
             const broomEquipped = isBroom && isBroomEquippedClient(item);
+            const radialSlot = isBroom ? null : getRadialSlotForItem(item);
             const widthPx = dim.width * cellPx + (dim.width - 1) * gapPx;
             const heightPx = dim.height * cellPx + (dim.height - 1) * gapPx;
             const isNarrow = dim.width === 1 || widthPx <= 62;
@@ -1007,6 +1100,7 @@
                 isCompactTile ? 'is-compact-tile' : '',
                 k === state.selectedKey ? 'is-selected' : '',
                 broomEquipped ? 'is-equipped-broom' : '',
+                radialSlot ? 'is-radial-bound' : '',
                 p.rotated ? 'is-rotated' : '',
                 !matched ? 'is-dimmed' : '',
                 state.consumingKeys.has(k) ? 'is-consuming' : '',
@@ -1016,7 +1110,7 @@
             tile.style.top = `${Number(p.y || 0) * step}px`;
             tile.style.width = `${widthPx}px`;
             tile.style.height = `${heightPx}px`;
-            tile.title = `${spec.label} (${dim.width}×${dim.height} • ${(spec.weightKg * Math.max(1, Number(item.amount || 1))).toFixed(2)} kg${broomEquipped ? ' • Em Uso' : ''})`;
+            tile.title = `${spec.label} (${dim.width}×${dim.height} • ${(spec.weightKg * Math.max(1, Number(item.amount || 1))).toFixed(2)} kg${broomEquipped ? ' • Em Uso' : ''}${radialSlot ? ` • Equipado no radial, slot ${radialSlot}` : ''})`;
 
             const headBar = document.createElement('div');
             headBar.className = 'tile-head';
@@ -1025,6 +1119,14 @@
             dimSpan.className = 'tile-dim';
             dimSpan.textContent = `${dim.width}×${dim.height}`;
             headBar.appendChild(dimSpan);
+
+            if (radialSlot) {
+                const radSpan = document.createElement('span');
+                radSpan.className = 'tile-radial-badge';
+                radSpan.textContent = `TAB ${radialSlot}`;
+                radSpan.title = `Equipado no radial, slot ${radialSlot}`;
+                headBar.appendChild(radSpan);
+            }
 
             if (broomEquipped) {
                 const eqSpan = document.createElement('span');
@@ -1126,12 +1228,16 @@
 
         const isBroom = isBroomItemClient(selected);
         const broomEquipped = isBroom && isBroomEquippedClient(selected);
+        const selectedRadialSlot = isBroom ? null : getRadialSlotForItem(selected);
         const stats = [
             { label: 'Quantidade', value: `×${qty}` },
             { label: 'Peso Unit. / Total', value: `${spec.weightKg.toFixed(2)} / ${(spec.weightKg * qty).toFixed(2)} kg` },
             { label: 'Dimensão', value: `${dim.width}×${dim.height} células` },
             { label: 'Rotação', value: spec.rotatable ? 'Livre (Tecla R)' : 'Fixa' },
         ];
+        if (selectedRadialSlot) {
+            stats.push({ label: 'Radial (TAB)', value: `Equipado no radial, slot ${selectedRadialSlot}` });
+        }
         if (isBroom) {
             stats.push(
                 { label: 'Estado', value: broomEquipped ? 'Equipada (Em Uso)' : 'Guardada' },
@@ -1155,20 +1261,13 @@
             insBtnRotate.onclick = () => send('invgrid:action', { action: 'rotate', key: k });
         }
 
-        const mergedPins = (state.gridState.safePins?.length ? state.gridState.safePins : state.safePins) || [];
+        const mergedPins = Array.isArray(state.gridState.safePins) ? state.gridState.safePins : state.safePins;
         const isPinned = mergedPins.includes(k);
         if (insBtnSafe) {
             insBtnSafe.textContent = isPinned ? 'Soltar Seguro' : 'Fixar Seguro';
             insBtnSafe.onclick = () => {
                 const nextSafe = !isPinned;
-                if (nextSafe) {
-                    state.safePins = [k, ...state.safePins.filter((x) => x !== k)].slice(0, 4);
-                } else {
-                    state.safePins = state.safePins.filter((x) => x !== k);
-                }
-                try { window.localStorage?.setItem(SAFE_PIN_KEY, JSON.stringify(state.safePins)); } catch (_) { }
                 send('invgrid:action', { action: 'safe', key: k, safe: nextSafe });
-                renderInventoryView();
             };
         }
 
@@ -1224,12 +1323,20 @@
                     const key = GridEngine.itemInstanceKey(selected);
                     const nodes = [];
                     for (let slot = 4; slot <= 8; slot++) {
+                        const isBoundHere = selectedRadialSlot === slot;
                         const btn = document.createElement('button');
                         btn.type = 'button';
-                        btn.className = 'ins-radial-chip';
+                        btn.className = `ins-radial-chip${isBoundHere ? ' is-bound' : ''}`;
                         btn.textContent = String(slot);
-                        btn.title = `Equipar ${selected.label || selected.name} no espaço ${slot} do radial (TAB)`;
+                        btn.setAttribute?.('aria-pressed', isBoundHere ? 'true' : 'false');
+                        btn.title = isBoundHere
+                            ? `Equipado no radial, slot ${slot} — clique para remover`
+                            : `Equipar ${selected.label || selected.name} no espaço ${slot} do radial (TAB)`;
                         btn.addEventListener('click', () => {
+                            if (isBoundHere) {
+                                send('invgrid:action', { action: 'radial:clear', slot });
+                                return;
+                            }
                             send('invgrid:action', {
                                 action: 'radial:assign',
                                 slot,
@@ -1339,10 +1446,18 @@
             note.append(headline, body);
             broomBanner = note;
 
+            const wandLabel = EquipmentAssets?.formatWandStyleLabel
+                ? EquipmentAssets.formatWandStyleLabel(eq.wandStyle)
+                : (eq.wandStyle || 'Estilo da Varinha');
+            const wandIcon = EquipmentAssets?.resolveWandStyleIcon
+                ? EquipmentAssets.resolveWandStyleIcon(eq.wandStyle)
+                : { src: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_Category_WandStyle.png', isFallback: true };
+
             rows = eq.wandStyle
                 ? [{
-                    title: eq.wandStyle,
+                    title: wandLabel,
                     sub: 'Estilo atual da varinha (somente leitura)',
+                    icon: wandIcon.src,
                     badgeText: 'Definida',
                     isEquipped: true,
                     isReadOnly: true,
@@ -1357,17 +1472,30 @@
             const gearList = Array.isArray(eq.availableBySlot?.[state.eqFilter]) ? eq.availableBySlot[state.eqFilter] : [];
             const equippedSlot = eq.equipped?.[state.eqFilter] || null;
             const filtered = state.eqSearch
-                ? gearList.filter((g) => `${g.itemId || ''} ${g.variation || ''}`.toLowerCase().includes(state.eqSearch))
+                ? gearList.filter((g) => {
+                    const label = EquipmentAssets?.formatGearLabel
+                        ? EquipmentAssets.formatGearLabel(state.eqFilter, g.itemId, g.variation, g.label)
+                        : (g.label || g.itemId || '');
+                    return `${label} ${g.itemId || ''} ${g.variation || ''}`.toLowerCase().includes(state.eqSearch);
+                })
                 : gearList;
 
             rows = filtered.slice(0, state.eqLimit).map((g) => {
                 const isEquipped = Boolean(equippedSlot && equippedSlot.itemId === g.itemId && (!g.variation || equippedSlot.variation === g.variation));
+                const gearLabel = EquipmentAssets?.formatGearLabel
+                    ? EquipmentAssets.formatGearLabel(state.eqFilter, g.itemId, g.variation, g.label)
+                    : (g.label || g.itemId || 'Equipamento');
+                const gearIcon = EquipmentAssets?.resolveGearIcon
+                    ? EquipmentAssets.resolveGearIcon(state.eqFilter, g.itemId)
+                    : { src: DEFAULT_ICON, isFallback: true };
+                const friendlyCat = EquipmentAssets?.SLOT_FRIENDLY_LABELS?.[state.eqFilter] || state.eqFilter;
                 return {
-                    title: g.variation || g.itemId,
-                    sub: `${state.eqFilter} • ${g.itemId}`,
+                    title: gearLabel,
+                    sub: friendlyCat,
+                    icon: gearIcon.src,
                     isEquipped,
                     onClick: () => {
-                        showStatus(`Equipando ${g.variation || g.itemId}...`);
+                        showStatus(`Equipando ${gearLabel}...`);
                         send('equipment:apply', {
                             kind: 'gear',
                             slot: state.eqFilter,
@@ -1444,23 +1572,66 @@
             kicker.className = 'eq-slot-kicker';
             kicker.textContent = def.label;
 
-            const current = def.isBroom
-                ? (broomSummary.equippedItem?.label || (broomSummary.count > 0 ? `${broomSummary.count} vassoura(s) guardada(s)` : 'Nenhuma vassoura'))
-                : (def.isWand
-                    ? (eq.wandStyle || 'Padrão de Hogwarts')
-                    : (eq.equipped?.[def.id]?.variation || eq.equipped?.[def.id]?.itemId || 'Vazio'));
+            let current = 'Vazio';
+            let thumbInfo = null;
+            if (def.isBroom) {
+                current = broomSummary.equippedItem?.label
+                    || (broomSummary.count > 0 ? `${broomSummary.count} vassoura(s) guardada(s)` : 'Nenhuma vassoura');
+                thumbInfo = broomSummary.equippedItem
+                    ? { src: safeIcon(broomSummary.equippedItem.icon, broomSummary.equippedItem), isFallback: false }
+                    : {
+                        src: EquipmentAssets?.EQUIPMENT_CATEGORY_ICONS?.Broom || `${BROOM_ICON_BASE}/moontrimmer.jpg`,
+                        isFallback: true,
+                    };
+            } else if (def.isWand) {
+                current = eq.wandStyle
+                    ? (EquipmentAssets?.formatWandStyleLabel
+                        ? EquipmentAssets.formatWandStyleLabel(eq.wandStyle)
+                        : eq.wandStyle)
+                    : 'Padrão de Hogwarts';
+                thumbInfo = EquipmentAssets?.resolveWandStyleIcon
+                    ? EquipmentAssets.resolveWandStyleIcon(eq.wandStyle)
+                    : { src: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_Category_WandStyle.png', isFallback: true };
+            } else {
+                const eqGear = eq.equipped?.[def.id] || null;
+                if (eqGear) {
+                    current = EquipmentAssets?.formatGearLabel
+                        ? EquipmentAssets.formatGearLabel(def.id, eqGear.itemId, eqGear.variation, eqGear.label)
+                        : (eqGear.label || eqGear.itemId || def.label);
+                    thumbInfo = EquipmentAssets?.resolveGearIcon
+                        ? EquipmentAssets.resolveGearIcon(def.id, eqGear.itemId)
+                        : { src: DEFAULT_ICON, isFallback: true };
+                }
+            }
+
+            const mainWrap = document.createElement('div');
+            mainWrap.className = 'eq-slot-main';
+            if (thumbInfo?.src) {
+                const thumb = document.createElement('img');
+                thumb.className = `eq-slot-thumb${thumbInfo.isFallback ? ' is-fallback' : ''}`;
+                thumb.src = thumbInfo.src;
+                thumb.alt = '';
+                thumb.onerror = () => {
+                    thumb.onerror = null;
+                    thumb.src = EquipmentAssets?.EQUIPMENT_CATEGORY_ICONS?.[def.id] || DEFAULT_ICON;
+                };
+                mainWrap.appendChild(thumb);
+            }
+
+            const copyWrap = document.createElement('div');
+            copyWrap.className = 'eq-slot-copy';
+            copyWrap.appendChild(kicker);
 
             const val = document.createElement('strong');
             val.className = 'eq-slot-val';
             val.textContent = current;
-
-            box.append(kicker, val);
+            copyWrap.appendChild(val);
 
             if (def.isWand) {
                 const sub = document.createElement('span');
                 sub.className = 'eq-slot-sub';
                 sub.textContent = 'Somente leitura • Olivaras';
-                box.appendChild(sub);
+                copyWrap.appendChild(sub);
             } else if (def.isBroom) {
                 const sub = document.createElement('span');
                 sub.className = 'eq-slot-sub';
@@ -1471,8 +1642,11 @@
                     : (broomSummary.equippedItem
                         ? `Menu do jogo • ${broomSummary.count} poss.`
                         : 'Somente leitura • Menu do jogo');
-                box.appendChild(sub);
+                copyWrap.appendChild(sub);
             }
+
+            mainWrap.appendChild(copyWrap);
+            box.appendChild(mainWrap);
 
             if (!def.isWand && !def.isBroom && eq.equipped?.[def.id]) {
                 const clr = document.createElement('button');

@@ -1038,6 +1038,19 @@ function createInventoryGridService({
             occupiedCells += d.width * d.height;
         }
 
+        const rawRadialBindings = charId && db?.getRadialBindings
+            ? await db.getRadialBindings(charId).catch(() => [])
+            : [];
+        const radialBindings = (Array.isArray(rawRadialBindings) ? rawRadialBindings : [])
+            .filter((b) => b && Number(b.slotIndex) >= 4 && Number(b.slotIndex) <= 8)
+            .map((b) => ({
+                slot: Number(b.slotIndex),
+                key: String(b.key || ''),
+                itemId: b.itemId ? String(b.itemId) : null,
+                source: b.source ? String(b.source) : 'custom',
+                variation: b.variation ? String(b.variation) : '',
+            }));
+
         return {
             characterId: charId,
             characterName: charName,
@@ -1053,6 +1066,7 @@ function createInventoryGridService({
             placements: reconciled.placements,
             itemSpecs,
             brooms,
+            radialBindings,
             safePins: Array.isArray(stored?.safePins) ? stored.safePins : [],
             items,
             lastAction: options.lastAction || null,
@@ -1178,15 +1192,59 @@ function createInventoryGridService({
         if (action === 'safe') {
             const key = String(payload.key || '').trim();
             const wantSafe = Boolean(payload.safe);
-            const curPins = [...(currentState.safePins || [])];
+            const curPins = Array.isArray(currentState.safePins) ? [...currentState.safePins] : [];
+            const pid = Number(player?.id ?? 0);
+            const maxSafe = Math.max(1, Math.trunc(Number(currentState.grid?.safeCols) || 4));
+            const logSafe = (accepted, reason) => {
+                logger?.info?.(
+                    `[viccs-ui][safe] player=#${pid} char=#${charId} key=${key || '-'} safe=${wantSafe} accepted=${accepted} reason=${reason}`,
+                );
+            };
+            const matchedItem = key
+                ? currentState.items.find((it) => GridEngine.itemInstanceKey(it) === key)
+                : null;
+
+            if (wantSafe && !matchedItem) {
+                const msg = 'Item não encontrado na mochila para fixar no compartimento seguro.';
+                logSafe(false, 'item_missing');
+                const nextState = await emitGridState(player, {
+                    lastAction: nextBroomActionResult({ action: 'safe', ok: false, reason: 'item_missing', message: msg }),
+                });
+                return { ok: false, reason: 'item_missing', error: msg, state: nextState };
+            }
+
+            if (wantSafe && curPins.includes(key)) {
+                const msg = 'Este item já está fixado no compartimento seguro.';
+                logSafe(false, 'already_pinned');
+                const nextState = await emitGridState(player, {
+                    lastAction: nextBroomActionResult({ action: 'safe', ok: false, reason: 'already_pinned', message: msg }),
+                });
+                return { ok: false, reason: 'already_pinned', error: msg, state: nextState };
+            }
+
+            if (wantSafe && curPins.length >= maxSafe) {
+                const msg = `Compartimento seguro cheio (${curPins.length}/${maxSafe}). Remova um item antes de fixar outro.`;
+                logSafe(false, 'safe_full');
+                const nextState = await emitGridState(player, {
+                    lastAction: nextBroomActionResult({ action: 'safe', ok: false, reason: 'safe_full', message: msg }),
+                });
+                return { ok: false, reason: 'safe_full', error: msg, state: nextState };
+            }
+
             const nextPins = wantSafe
-                ? [key, ...curPins.filter((x) => x !== key)].slice(0, 4)
+                ? [...curPins, key]
                 : curPins.filter((x) => x !== key);
             if (db?.saveInventoryLayout) {
                 await db.saveInventoryLayout(charId, { safePins: nextPins });
             }
+            const okMsg = wantSafe
+                ? 'Item fixado no compartimento seguro.'
+                : 'Item removido do compartimento seguro.';
+            logSafe(true, wantSafe ? 'pinned' : 'unpinned');
             audioCue?.(player, 'uiClick', 1.0);
-            const nextState = await emitGridState(player);
+            const nextState = await emitGridState(player, {
+                lastAction: nextBroomActionResult({ action: 'safe', ok: true, reason: wantSafe ? 'pinned' : 'unpinned', message: okMsg }),
+            });
             return { ok: true, state: nextState };
         }
 

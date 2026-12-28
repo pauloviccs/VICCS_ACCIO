@@ -13,20 +13,20 @@ Ecossistema completo de Roleplay MMO-RPG ambientado no universo de Hogwarts Lega
 - **Languages:** JavaScript (ES2022+ em Node.js / V8 Client Sandbox), TypeScript, React 19, HTML5/CSS3, Rust (Tauri v2), SQL, PowerShell 5.1 / Batch, Python (`OpenCV` / `Pillow` / `NumPy`).
 - **Frameworks & Libs:** Arcane MP (`1.20.1` local + `manifest.json` · FW `46.0.0`; `1.20.0` live na VPS/CDN `:27080` e Supabase), HMP Foundations (`0.12.0` + `hmp-loot 0.13.0`), Chromium Embedded Framework (`CEF` OSR), Vite 6, Tailwind CSS v4, Three.js, Tiptap v3 (isolado em lazy chunk do admin web), jsPDF, html2canvas, `@supabase/supabase-js`, `node:test`.
 - **Tools & Packaging:** `Accio_Server_Manager.bat` / `Start_Server_VPS_Turbo.bat` + [`server/runtime-tuning.ps1`](../../server/runtime-tuning.ps1) (`server-manager.ps1` / `start-server.ps1`), `scripts/sync-news-content.mjs --check`, `scripts/manifest-server.mjs` + `scripts/ManifestTray.ps1` (VPS `45.146.81.41:27080`), `launcher/scripts/generate-manifest.mjs`, `node --check`, `node --test`, `cargo test` / `tauri build`, `tauri-plugin-updater` assinado (`0.0.9.a`), pacotes cumulativos em `.agent/vps/updates/` (`73` pastas; mais recente pronto: `1.20.0.0.0.10g`, rollback: `10f`, live na VPS: `1.20.0.0.0.10a`).
-- **Services & Databases:** MariaDB / MySQL (`hogwartsmp`, **`59` tabelas / `41` migrations** via `hmp-mysql` incluindo `viccs_map_blips`, `viccs_inventory_layouts`, `viccs_npc_shops` e `viccs_radial_bindings`), Supabase (`ACCIO_Rp` — PostgreSQL 17.12, Auth, Storage `character_sheets` + `launcher-updates` + `accio-news-media`, Realtime, `accio_news` v2 com `body_doc`/`body_version`/`cover_alt`, `crystal_wallets`, `crystal_ledger`), Discord OAuth2 + Webhooks, CurseForge ModSync (`#1520949` Diagon Alley London & Knockturn Alley).
+- **Services & Databases:** MariaDB / MySQL (`hogwartsmp`, **`59` tabelas / `42` migrations** via `hmp-mysql` — `37` HMP + `22` VICCS em `25` versões / `11` streams — incluindo `viccs_map_blips`, `viccs_inventory_layouts`, `viccs_npc_shops` e `viccs_radial_bindings`), Supabase (`ACCIO_Rp` — PostgreSQL 17.12, Auth, Storage `character_sheets` + `launcher-updates` + `accio-news-media`, Realtime, `accio_news` v2 com `body_doc`/`body_version`/`cover_alt`, `crystal_wallets`, `crystal_ledger`), Discord OAuth2 + Webhooks, CurseForge ModSync (`#1520949` Diagon Alley London & Knockturn Alley).
 
 ## Folder Structure
 
 ```text
 c:/Games/VICCS_Accio_HL_Server
-├── .agent/                      # Cortex: context/ (10 .md, incl. hmp-inventory-local-patch.md, bug-hunting-pipeline-accio.md, learn-more-words-vocabulario-accio.md), overview/, memory/ (past_bugs.md 0..56), artifacts/ (navbar_accio_icon_qa.md), implementation-plans/ (18 .md raiz incl. plano-implementacao-menu-radial-tab.md + 17 sistemas-futuros/ + 5 assets-hl/ + 2 arcanemp-updates/), 27 skills, keys/ (gitignored), vps/updates/ (73 pastas até 1.20.0.0.0.10g; rollback: 10f; live: 1.20.0.0.0.10a)
-├── client/                      # Binários ArcaneMP 1.20.1 (FileVersion 1.20.1, 27/12/2026) + files/paks/RemoteAvatar_P.* + speech/ (ONNX zipformer2 + whisper/tiny.en) — empacotado em arcanemp-client-1.20.1.zip (1.20.0 mantido p/ rollback)
+├── .agent/                      # Cortex: context/ (10 .md, incl. hmp-inventory-local-patch.md, bug-hunting-pipeline-accio.md, learn-more-words-vocabulario-accio.md), overview/, memory/ (past_bugs.md), artifacts/ (navbar_accio_icon_qa.md), implementation-plans/ (17 .md raiz + 17 sistemas-futuros/ + 5 assets-hl/ + 2 arcanemp-updates/), 27 skills (.md), keys/ (gitignored), vps/updates/ (73 pastas até 1.20.0.0.0.10g; rollback: 10f; live: 1.20.0.0.0.10a)
+├── client/                      # Binários ArcaneMP 1.20.1 (.mafiahub/build-manifest.json em 1.20.1 / c4c93b1, channel=stable) + files/paks/RemoteAvatar_P.* + speech/ (ONNX zipformer2 + whisper/tiny.en) — empacotado em arcanemp-client-1.20.1.zip (1.20.0 mantido p/ rollback)
 ├── launcher/                    # Accio RP Launcher v0.0.9.a (Tauri v2 + updater assinado + NewsHeroCarousel + FloatingUpdateToast + <NewsContent> puro + portal https://acciorp.vercel.app) e manifest.json (1.20.1 / FW 46.0.0, 42 resources; latest.json preservado em 0.0.9)
 ├── scripts/                     # sync-news-content.mjs, manifest-server.mjs, ManifestTray.ps1, IniciarTray.vbs, migration_accio_rp.sql
 ├── server/
 │   ├── .agent/                  # Logs (62 pastas 0..61 + logs.zip; mais recente: 61/ de 2026-12-27), scripting GDD/coordenadas, SQLs consolidados e referências visuais
 │   ├── data/                    # 61 arquivos JSON de configuração (33 viccs-* + 28 hmp-*, incl. viccs-worldmaps.json e voice chat 3/7/15m em viccs-ui.json)
-│   ├── resources/               # 42 resources ativos (30 hmp-* + 12 viccs-*, incl. viccs-voice@0.1.0 server-authoritative) e 34 suítes *.test.js (396/396 testes em 2026-12-27)
+│   ├── resources/               # 42 resources ativos (30 hmp-* + 12 viccs-*, incl. viccs-voice@0.1.0 server-authoritative) e 34 suítes *.test.js (396/396 testes em 2026-12-28)
 │   ├── ArcaneMPServer.exe       # Executável do servidor ArcaneMP 1.20.1 (22.401.904 B, 27/12/2026; acompanhado por libnode.dll e crashpad_handler.exe)
 │   ├── runtime-tuning.ps1       # Auto-tuning de V8 Heap (NODE_OPTIONS), UV_THREADPOOL_SIZE, prioridade High, log rotation e MariaDB my.ini
 │   ├── start-server.ps1         # Launcher headless/VPS com suporte a -AutoRestart e -AutoTuneMysql
@@ -73,7 +73,7 @@ c:/Games/VICCS_Accio_HL_Server
 
 ## Work in Progress / Known Gaps
 
-- **Pacotes `10e` → `10f` → `10g` & Migração ArcaneMP `1.20.1` (Locais — NÃO publicados/sem push):**
+- **Pacotes `10e` → `10f` → `10g` & Migração ArcaneMP `1.20.1` (Commitados em `origin/main` = `97311ac`, NÃO publicados na VPS/CDN):**
   - `1.20.0.0.0.10e` (`733` arq. / `115.024.500` B / SHA-256 `d2cda585d7a821705c2db0a28a0433fddd87d9c9a3c834dae3d9b51dc3f215be`): voz para qualquer dos 18 feitiços aprendidos fora dos 4 slots (`not_learned`, `equipped`/`slot`).
   - `1.20.0.0.0.10f` (`738` arq. / `115.043.326` B / SHA-256 `9dbb3e39230a88dbc48a1ca7836de901ba5cf501a8b8a88b7cf9345eba9cecb1`, **rollback preservado**): Menu radial no `TAB` (validado em jogo em `logs/61`).
   - `1.20.0.0.0.10g` (`738` arq. / `115.045.130` B / SHA-256 `d8c4ead8ceb077c1add51214a987c97e57e6201487cd77a29c0ba5da677e4166`): correções de `logs/61` (grade inventário sem overlap, radial sem `controls.acquire`, SFX único discreto com alternância e cooldown `450 ms`). *(Gerado antes da troca dos binários locais para `1.20.1`.)*
@@ -84,24 +84,25 @@ c:/Games/VICCS_Accio_HL_Server
   - `BroomDarkWizard1@BroomStorage` `ROW_MISMATCH` (`rev 3 → 4`): convergência nativa funcionando (`7 rows intact`, duplicata recusada por `nativeAdoptionBridge.js`).
   - `AvatarPreview slab inativo (book): backdrop=false` ainda logado na abertura inicial antes de `ready=true`.
   - Reteste dirigido pendente após deploy autorizado: inventário `1×1`..`4×1` em `1360×768`/`1024×768`, movimento `WASD` com radial `TAB` aberto (`Web.focusView`), SFX único discreto por categoria com cooldown `450 ms`, voz aprendida fora dos slots (`not_learned`, mana real, `10` cliques em `Calibrar`) e handshake `1.20.0 ↔ 1.20.1`.
-- **Artefatos Locais Defasados (metadata):** `client/.mafiahub/build-manifest.json` ainda lista `1.20.0` e `client/build-manifest.json` na raiz ainda lista `1.16.1`, embora os binários reais em `client/` e `server/` e `launcher/manifest.json` já estejam em `1.20.1` / `46.0.0`.
-- **Arquivos Locais Não Commitados (`.agent/`):** 4 `README-DEPLOY.md` antigos (`9b`–`9e`) modificados e 5 markdowns + pastas de mídia não rastreados (`artifacts/navbar_accio_icon_qa.md`, `context/bug-hunting-pipeline-accio.md`, `context/learn-more-words-vocabulario-accio.md`, `implementation-plans/icones-animados-menu-website.md`, `implementation-plans/icones-etapa-final-commit-deploy.md`, `assets/mp4/`, `assets/pottermore-assets/assets-images/`).
+- **Artefatos Locais Defasados (metadata):** `client/build-manifest.json` na raiz ainda lista `1.16.1` (`channel=stable`), embora os binários reais em `client/` e `server/`, `client/.mafiahub/build-manifest.json` (`commit c4c93b1`) e `launcher/manifest.json` já estejam em `1.20.1` / `46.0.0`.
+- **Arquivos Locais Não Commitados (`.agent/`):** 4 `README-DEPLOY.md` antigos (`9b`–`9e`) modificados (1 linha cada) e untracked em `.agent/`: `artifacts/navbar_accio_icon_qa.md`, `context/bug-hunting-pipeline-accio.md`, `context/learn-more-words-vocabulario-accio.md`, `implementation-plans/icones-animados-menu-website.md`, `implementation-plans/icones-etapa-final-commit-deploy.md`, `assets/mp4/` (`1` arq.), `assets/pottermore-assets/assets-images/` (`2` arq.) e `assets/screenshots/1/` (`4` arq.).
+- **Regra Permanente de Assets HL:** fonte oficial de PNGs com nome raw em `C:\Ferramentas\FModel\Output\Exports\Phoenix\Content` (registrada em `.agent/global-rules/rules.md`, `.agent/guidelines/ui_ux.md` e `.agent/implementation-plans/assets-hl/contexto-assets-hl.md`).
 - **Auditoria Upstream `foundations 0.15.0` (`44ef561`):** zero requisito `1.20.0`; `hmp-inventory` local (`0.12.0` + patch convergência), `hmp-loot` (`0.13.0`) e demais `28` `hmp-*` (`0.12.0`) mantidos intactos.
 - **Pacotes/Gateway de Cristais & Segurança Website:** pacotes, preços BRL e provedor de pagamento permanecem isolados como pendentes em `website/src/lib/crystalsCatalog.ts`; webhook Discord em `constants.ts` planejado para Edge Function.
 - **Sistemas Futuros / Fases 4–6 Não Iniciados:** `17` specs em `.agent/implementation-plans/sistemas-futuros/` + `viccs-combat`, `viccs-classes`, `viccs-houses`, `viccs-world`, `viccs-npc`, `viccs-beasts`, `viccs-housing`, `viccs-crafting`, `viccs-social`.
 
-## Verification Status (`2026-12-27`)
+## Verification Status (`2026-12-28`)
 
-- **Servidor — Workspace completo (`server/resources/**/*.test.js`):** **`396/396` testes aprovados** em **`34` suítes** (`0` falhas, `13.1s`).
-- **Notícias / Editor (`shared/news-content/news-content.test.ts`, `website/tests/newsEditorSchema.test.ts`):** não re-executado nesta rodada; último registro verde: **`10/10` aprovados** (`0` falhas, `2026-12-27`).
-- **Sync de Fonte Única (`node scripts/sync-news-content.mjs --check`):** último registro verde: **OK** (`7` arquivos sincronizados).
-- **Pacotes & Binários `1.20.1` em disco:** `arcanemp-client-1.20.1.zip` (`258` entradas / `321.710.906` B / `testzip()` OK / SHA-256 `4dc1d828…`), `launcher/manifest.json` (`42` resources / `5` `requiredFiles` validados contra disco e zip / SHA-256 `4c240e15…`), `server_1.20.0.0.0.10g.zip` (`738` arq. / `115.045.130` B / SHA-256 `d8c4ead8…`) e rollback `10f` (`9dbb3e39…`).
+- **Servidor — Workspace completo (`server/resources/**/*.test.js`):** **`396/396` testes aprovados** em **`34` suítes** (`0` falhas, `13.2s`).
+- **Notícias / Editor (`shared/news-content/news-content.test.ts`, `website/tests/newsEditorSchema.test.ts`):** **`10/10` aprovados** (`0` falhas, `0.7s`).
+- **Sync de Fonte Única (`node scripts/sync-news-content.mjs --check`):** **OK** (`7` arquivos sincronizados entre `shared`, `website` e `launcher`).
+- **Pacotes & Binários `1.20.1` em disco:** `arcanemp-client-1.20.1.zip` (`258` entradas / `321.710.906` B / SHA-256 `4dc1d828…`), `launcher/manifest.json` (`7.428` B / `42` resources / `5` `requiredFiles` / SHA-256 `4c240e15…`), `launcher/latest.json` (`1.231` B / `0.0.9` / SHA-256 `6601061c…`), `server_1.20.0.0.0.10g.zip` (`738` arq. / `115.045.130` B / SHA-256 `d8c4ead8…`) e rollback `10f` (`115.043.326` B / SHA-256 `9dbb3e39…`).
 - **Screenshots UI (Edge headless):** inventário validado em `1920x1080`, `1360x768` e `1024x768` (com ícones reais, item selecionado `2×1` e hover `1×1`, zero overlap e chips `4–8` inteiros em `1024×768`); radial validado nas 3 resoluções (centro sem truncar); `/voice` validado nas 3 resoluções.
 - **Launcher Rust (`cargo test`):** não re-executado nesta rodada; último registro verde: **`10/10` aprovados** (`2026-12-25`).
 - **Clone limpo `git archive HEAD` (`QA-08` conhecido, sem `server/resources/hmp-*/` gitignored):** não re-executado nesta rodada; último registro: `293` pass / `58` fail (`13` suítes que leem `hmp-*` diretamente).
 
 ## Next Steps
 
-1. Aguardar autorização do Paulo para: (a) decidir se `10g` deve incluir `ArcaneMPServer.exe` `1.20.1`, (b) subir `arcanemp-client-1.20.1.zip` + `manifest.json` na CDN/VPS (`:27080`) mantendo `1.20.0` para rollback, e (c) efetuar commit/push e deploy na VPS (preservando os 6 arquivos locais de segredos e `10f`/`10a`).
+1. Aguardar autorização do Paulo para: (a) decidir se `10g` deve incluir `ArcaneMPServer.exe` `1.20.1`, (b) subir `arcanemp-client-1.20.1.zip` + `manifest.json` na CDN/VPS (`:27080`) mantendo `1.20.0` para rollback, e (c) efetuar deploy na VPS (preservando os 6 arquivos locais de segredos e `10f`/`10a`).
 2. Executar o reteste dirigido em jogo (`1.20.1`): inventário `1×1`..`4×1` em `1360×768`/`1024×768`, `TAB` radial + `WASD` (`Web.focusView`), SFX único discreto por categoria (`450 ms`), voz aprendida fora dos slots (`not_learned`, mana real, `10` cliques em `Calibrar`) e handshake `1.20.0 ↔ 1.20.1`.
-3. Reconciliar o subtree `website/` (`accio_rp_website.git`) quando houver atualização web e avaliar limpeza dos metadados legados (`client/build-manifest.json` `1.16.1` e `client/.mafiahub/build-manifest.json` `1.20.0`).
+3. Reconciliar o subtree `website/` (`accio_rp_website.git`) quando houver atualização web e avaliar limpeza do metadado legado `client/build-manifest.json` (`1.16.1`).

@@ -121,4 +121,5 @@
 5. **SEMPRE** reaja ao `[data-house-theme]` da casa do personagem (`hmp-houses`).
 6. **SEMPRE** use fontes empacotadas localmente no CEF (`ui/fonts/`) e teste contra cenários claros e escuros do jogo.
 7. **SEMPRE** garanta contenção de UI: modais não podem quebrar, dar overlap nem vazar texto para fora dos seus elementos — overflow controlado com scroll interno, quebra de palavras longas, tamanhos máximos e teste em larguras estreitas (ex.: `1360x768`).
+8. **SEMPRE (Assets HL Originais):** antes de criar qualquer imagem ou ícone novo, procure primeiro em `C:\Ferramentas\FModel\Output\Exports\Phoenix\Content` (PNG, nome raw) e copie apenas o que o recurso usa, mantendo o **nome raw** original.
 

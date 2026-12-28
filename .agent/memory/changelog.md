@@ -1,5 +1,22 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.60] — 2026-12-28
+
+### Sync Completo de Overview/Cortex, Re-Validação de Testes & Regra Permanente FModel
+- **Regra permanente registrada:** `C:\Ferramentas\FModel\Output\Exports\Phoenix\Content` (PNGs originais HL com nome raw) adicionada em `.agent/global-rules/rules.md` (Regra 12), `.agent/guidelines/ui_ux.md` (Regra 8) e `.agent/implementation-plans/assets-hl/contexto-assets-hl.md`.
+- **Correções de deriva documental encontradas na auditoria do disco e do git:**
+  - `origin/main` atualizado de `efa9c30` para **`97311ac`** (`b0015cd`, `18466bb` e `97311ac` já estão commitados e enviados) em `README.md`, `PROJECT_STATUS.md`, `active_task.md`, `stack.md` e `todos.md`.
+  - `client/.mafiahub/build-manifest.json` confirmado em **`1.20.1`** (`channel=stable`, `framework=v46.0.0`, `commit=c4c93b1fd88f5822b45737c54269dc1961f59eea`); apenas `client/build-manifest.json` na raiz permanece em `1.16.1`.
+  - `.agent/context/database_schema.md`: contagem exata atualizada para **`59` tabelas / `42` migrations** (`37` HMP / `17` migrations + `22` VICCS / `25` versões em `11` streams, incluindo `viccs_radial_bindings` v3 em `viccs-ui` e `v8` em `viccs-characters`).
+  - `.agent/overview/PROJECT_STATUS.md`: corrigido `implementation-plans/` raiz de `18` para **`17` `.md`** (removida menção a `plano-implementacao-menu-radial-tab.md` inexistente) e detalhados os untracked reais em `.agent/`.
+  - `server/README.md`, `launcher/README.md`, `.agent/context/arcanemp-scripting-foundations.md` e `.agent/memory/past_bugs.md`: alinhados para `ArcaneMP 1.20.1` local / `1.20.0` live e `viccs-voice@0.1.0` server-authoritative (`cast: true`).
+- **Verificação re-executada (`2026-12-28`):**
+  - `server/resources/**/*.test.js`: **`396/396` aprovados** (`34` suítes, `0` falhas, `13.2s`).
+  - `shared/news-content/news-content.test.ts` + `website/tests/newsEditorSchema.test.ts`: **`10/10` aprovados** (`0` falhas, `0.7s`).
+  - `node scripts/sync-news-content.mjs --check`: **OK** (`7` arquivos sincronizados).
+
+---
+
 ## [0.4.59] — 2026-12-27
 
 ### Voz Aprendida (`10e`), Menu Radial no `TAB` (`10f`), Correções `logs/61` (`10g`) & ArcaneMP `1.20.1` Local

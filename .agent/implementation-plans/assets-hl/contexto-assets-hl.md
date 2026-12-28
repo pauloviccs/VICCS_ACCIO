@@ -15,7 +15,8 @@ CEF não lê `.pak`/`.utoc`/`.uasset`/`.dds`. Página renderiza sem GPU: sem Web
 
 - Ferramenta: **FModel** (https://fmodel.app/download · https://github.com/4sval/FModel/releases), preset `Hogwarts Legacy` ou `GAME_UE4_27`, Loading Mode All. Build nova do jogo que não abre no FModel genérico → fork **FModel-HL** citado pela Modding Wiki (https://www.modding.wiki/en/hogwartslegacy/developers/json2da). UModel (https://www.gildor.org/en/projects/umodel) só para inspecionar esqueleto/socket/animação.
 - **AES/`.usmap`:** não reproduzir, não versionar, não pedir chave em chat/repo. Relatos da comunidade: HL sem criptografia AES e sem unversioned properties; guias locais mandam `.usmap`. Regra: tentar sem; `.usmap` da comunidade (compatível com a versão do jogo) só se Blueprint/DataTable abrir ilegível, guardado fora do repo.
-- Exportação bruta fica fora do git (`Output/Exports/` do FModel). Só entra no repo o arquivo final renomeado/otimizado, com origem registrada no catálogo.
+- **Fonte local permanente (PNG, nome raw):** `C:\Ferramentas\FModel\Output\Exports\Phoenix\Content` — **procure ali antes de criar imagem/ícone; copie só o que o recurso usa, mantendo o nome raw.**
+- Exportação bruta fica fora do git (`Output/Exports/` do FModel). Só entra no repo o arquivo efetivamente usado pelo recurso, **mantendo o nome raw** original (com origem registrada no catálogo).
 - **Nunca inventar path.** Asset não visto aberto no FModel = placeholder `// TODO [FModel]: extrair de Phoenix/Content/...` + fallback seguro. Exemplo de formato ≠ asset confirmado.
 
 ## 3. Conversão de path

@@ -1,6 +1,6 @@
 # Tarefa Ativa — VICCS Accio HL Server
 
-**Estado:** `PRONTO PARA DEPLOY (NÃO PUBLICADO) — Pacote 1.20.0.0.0.10g + Binários/Manifesto ArcaneMP 1.20.1 locais (sync 2026-12-27)` — VPS/CDN ainda em **`1.20.0.0.0.10a`** (ArcaneMP `1.20.0` FW `46.0.0` + Launcher `v0.0.9.a` live). Entregas locais pós-`efa9c30` (ainda **não commitadas / sem push**): `10e` (voz por feitiço aprendido fora dos slots), `10f` (Menu Radial no `TAB`, validado em `logs/61`), `10g` (correções de `logs/61`: grade inventário sem overlap, radial sem `controls.acquire`, SFX único discreto + alternância + cooldown `450 ms`) e `arcanemp-client-1.20.1.zip` + `launcher/manifest.json` (`1.20.1` / `46.0.0`), com **`396/396` testes verdes (`34` suítes)**.
+**Estado:** `PRONTO PARA DEPLOY (NÃO PUBLICADO) — Pacote 1.20.0.0.0.10g + Binários/Manifesto ArcaneMP 1.20.1 em origin/main (sync 2026-12-28)` — VPS/CDN ainda em **`1.20.0.0.0.10a`** (ArcaneMP `1.20.0` FW `46.0.0` + Launcher `v0.0.9.a` live). Entregas `10e`, `10f`, `10g` e `manifest.json` `1.20.1` **já commitadas e enviadas em `origin/main` (`97311ac`)**, com **`396/396` testes do servidor (`34` suítes)**, **`10/10` Notícias/Editor** e **`sync-news-content --check` OK** verificados em `2026-12-28`.
 
 ## Artefatos Live vs. Prontos
 
@@ -14,8 +14,11 @@
 - **Binários `1.20.1` Locais:** `ArcaneMPClient.dll` (`49.123.184` B / `ed4469a1…`), `ArcaneMPLauncher.exe` (`6.678.384` B / `6fc7f3d1…`), `ArcaneMPServer.exe` (`22.401.904` B / `ca87f9f3…`).
 - **Launcher Assinado (`0.0.9.a`, sem rebuild):** `latest.json` restaurado em `0.0.9` / `installerSha256: c25914d0740bc0c16405de788d61ad3dfb00bb6ca600843fda68e15bb348ef25`.
 
-## Commits Recentes Enviados (`origin/main` = `efa9c30`)
+## Commits Recentes Enviados (`origin/main` = `97311ac`)
 
+- `97311ac` — `chore(launcher,docs): manifest ArcaneMP 1.20.1, notas 10e/10f/10g e sync overview`
+- `18466bb` — `feat(viccs-ui): menu radial no TAB, fix grade inventario e SFX discreto`
+- `b0015cd` — `feat(viccs-voice,viccs-ui): conjuracao e calibracao por feitico aprendido (18)`
 - `efa9c30` — `docs: sync project overview e notas de deploy 10b/10c/10d`
 - `0945009` — `test(viccs-voice,viccs-ui): regressoes de mana real, lista equipavel e 10 cliques de calibracao`
 - `312e6de` — `fix(viccs-voice,viccs-ui): estabilizar botao Calibrar contra re-render e instrumentar [cal-flow]`
@@ -26,6 +29,6 @@
 
 ## Próximos Passos
 
-1. Aguardar autorização do Paulo para commit/push, possível regeneração do `10g` incluindo `ArcaneMPServer.exe` `1.20.1`, upload de `arcanemp-client-1.20.1.zip` + `manifest.json` na CDN `:27080` e deploy na VPS (preservando os 6 arquivos locais de segredos e `10f`/`10a` + `arcanemp-client-1.20.0.zip`).
+1. Aguardar autorização do Paulo para possível regeneração do `10g` incluindo `ArcaneMPServer.exe` `1.20.1`, upload de `arcanemp-client-1.20.1.zip` + `manifest.json` na CDN `:27080` e deploy na VPS (preservando os 6 arquivos locais de segredos e `10f`/`10a` + `arcanemp-client-1.20.0.zip`).
 2. Rodar reteste dirigido em jogo (`1.20.1`): inventário `1×1`..`4×1` em `1360×768`/`1024×768`, `TAB` radial + `WASD` (`Web.focusView`), SFX único discreto por categoria (`450 ms`), voz aprendida fora dos slots (`not_learned`, mana real, `10` cliques em `Calibrar`) e handshake `1.20.0 ↔ 1.20.1`.
-3. Reconciliar subtree `website/` (`accio_rp_website.git` em `2063075` vs split local `d5de54c`) na próxima mudança web.
+3. Reconciliar subtree `website/` (`accio_rp_website.git` em `2063075` vs split local `d5de54c`) na próxima mudança web e avaliar limpeza de `client/build-manifest.json` (`1.16.1`).

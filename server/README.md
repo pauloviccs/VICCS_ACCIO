@@ -1,12 +1,12 @@
 # VICCS Accio RP — Servidor Base ArcaneMP (`server/`)
 
-Estrutura base preparada para **ArcaneMP `1.20.0` (`Framework 46.0.0`)** + **HMP Foundations (`29` módulos `0.12.0` + `hmp-loot 0.13.0` + patch local `hmp-inventory`)** (`https://arcane.mp/hosting` e `https://docs.arcane.mp/`).
+Estrutura base preparada para **ArcaneMP `1.20.1` local / `1.20.0` live (`Framework 46.0.0`)** + **HMP Foundations (`29` módulos `0.12.0` + `hmp-loot 0.13.0` + patch local `hmp-inventory`)** (`https://arcane.mp/hosting` e `https://docs.arcane.mp/`).
 
 ## O que está configurado neste servidor
 
-- **Runtime Windows ArcaneMP `1.20.0` (`FW 46.0.0`):** (`ArcaneMPServer.exe`, `crashpad_handler.exe`, `libnode.dll`) instalado em `server/`, e launcher base do jogador em `../client/ArcaneMPLauncher.exe` (além do **Accio RP Launcher `v0.0.9.a`** em `../launcher/`).
+- **Runtime Windows ArcaneMP `1.20.1` local / `1.20.0` live (`FW 46.0.0`):** (`ArcaneMPServer.exe`, `crashpad_handler.exe`, `libnode.dll`) instalado em `server/`, e launcher base do jogador em `../client/ArcaneMPLauncher.exe` (além do **Accio RP Launcher `v0.0.9.a`** em `../launcher/`).
 - **`server.json` (e `server.example.json`):** Porta `27016` (UDP + TCP), `maxplayers: 128`, masterlist token configurado, `"mods": ["1520949"]` (**Diagon Alley London & Knockturn Alley**) e `mod.autoRespawn: true`.
-- **HMP Foundations + `12` Resources Autorais VICCS:** **`42` resources ativos** (`30` `hmp-*`: `29` em `0.12.0` incl. patch local documentado em `hmp-inventory` + `hmp-loot 0.13.0`; `12` módulos `viccs-core`, `viccs-ui`, `viccs-economy`, `viccs-needs`, `viccs-spells`, `viccs-characters`, `viccs-sorting`, `viccs-quests`, `viccs-admin`, `viccs-zones`, `viccs-builder` e PoC `viccs-voice@0.1.0` em modo sombra `cast: false`), com **`61` arquivos JSON** em `server/data/` (incluindo `viccs-worldmaps.json`).
+- **HMP Foundations + `12` Resources Autorais VICCS:** **`42` resources ativos** (`30` `hmp-*`: `29` em `0.12.0` incl. patch local documentado em `hmp-inventory` + `hmp-loot 0.13.0`; `12` módulos `viccs-core`, `viccs-ui`, `viccs-economy`, `viccs-needs`, `viccs-spells`, `viccs-characters`, `viccs-sorting`, `viccs-quests`, `viccs-admin`, `viccs-zones`, `viccs-builder` e **`viccs-voice@0.1.0` server-authoritative `cast: true`** — `18` feitiços aprendidos), com **`61` arquivos JSON** em `server/data/` (incluindo `viccs-worldmaps.json`).
 - **Iniciadores Otimizados para VPS & Memória (`runtime-tuning.ps1`):**
   - Detectam CPU e RAM físicas automaticamente (`Get-VpsHardwareSpecs` / `Get-RecommendedRuntimeProfile` em [`runtime-tuning.ps1`](runtime-tuning.ps1)).
   - Para VPS de **`4.424 MB` RAM / `3 vCPUs`** (Ryzen 9 7900X): configura `NODE_OPTIONS=--max-old-space-size=2524 --max-semi-space-size=16`, `UV_THREADPOOL_SIZE=6`, prioridade **`High`** em `ArcaneMPServer.exe`, **`AboveNormal`** em `mysqld.exe`, plano de energia **Alto Desempenho**, rotação de log acima de `25 MB` e ajuste **`[T]`** de `my.ini` no MariaDB (`innodb_buffer_pool_size = 384M`, `skip-name-resolve = 1`).

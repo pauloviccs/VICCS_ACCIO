@@ -4,7 +4,7 @@
 
 | Camada | Tecnologia | Versão | Notas |
 | -------- | ----------- | -------- | ------- |
-| Framework Core | Arcane MP (MafiaHub) | `1.20.1` local (FW `46.0.0`) | Binários locais (`2026-12-27`), `arcanemp-client-1.20.1.zip` (`4dc1d828…`) e `launcher/manifest.json` (`4c240e15…`) atualizados; VPS/CDN `:27080` ainda em `1.20.0` (`1.20.0.0.0.10a` live) + `Launcher v0.0.9.a`; **`1.20.0.0.0.10g` pronto (não publicado)**; sessões reais `logs/58`–`logs/61` (`2026-12-26`/`27`) |
+| Framework Core | Arcane MP (MafiaHub) | `1.20.1` local (FW `46.0.0`) | Binários locais (`client/.mafiahub/build-manifest.json` em `1.20.1`, commit `c4c93b1`), `arcanemp-client-1.20.1.zip` (`4dc1d828…`) e `launcher/manifest.json` (`4c240e15…`) atualizados e commitados em `origin/main` (`97311ac`); VPS/CDN `:27080` ainda em `1.20.0` (`1.20.0.0.0.10a` live) + `Launcher v0.0.9.a`; **`1.20.0.0.0.10g` pronto (não publicado)**; sessões reais `logs/58`–`logs/61` (`2026-12-26`/`27`) |
 | HMP Foundations | Base Resources (`hmp-*`) | `0.12.0` (`29`) + `hmp-loot 0.13.0` | `30` resources em `server/resources/` (`hmp-inventory` mantém patch local documentado; upstream `0.15.0` auditado em `2026-12-25` sem requisito `1.20.0`) |
 | Server Runtime | Node.js | 18+ LTS | Runtime dos serverScripts |
 | Client Runtime | V8 (Sandboxed) | Embarcado | Execução isolada no cliente |

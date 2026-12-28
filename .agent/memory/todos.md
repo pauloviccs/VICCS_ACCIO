@@ -5,8 +5,9 @@
 - [x] `10e`: Conjuração/calibração por voz para qualquer dos 18 feitiços aprendidos (`not_learned`, `equipped`/`slot`)
 - [x] `10f`: Menu radial no `TAB` integrado por contratos (`viccs_radial_bindings` v3, validado em `logs/61`)
 - [x] `10g`: Layout do inventário sem ícone sobre peso/quantidade (`1×1`..`4×1`, `1024×768` sem overflow), radial sem `controls.acquire`, SFX único discreto por categoria com alternância e cooldown `450 ms` (`396/396` testes verdes)
-- [x] ArcaneMP `1.20.1`: binários locais confirmados, `arcanemp-client-1.20.1.zip` e `launcher/manifest.json` oficial gerados/auditados (sem rebuild do launcher; `latest.json` preservado em `0.0.9`)
-- [ ] Autorizar commit/push, eventual rebuild do zip `10g` já incluindo `ArcaneMPServer.exe` `1.20.1`, upload CDN (`:27080`) e deploy na VPS (mantendo `10f`/`10a` e `arcanemp-client-1.20.0.zip` para rollback)
+- [x] ArcaneMP `1.20.1`: binários locais confirmados (`client/.mafiahub/build-manifest.json` em `1.20.1` / `c4c93b1`), `arcanemp-client-1.20.1.zip` e `launcher/manifest.json` oficial gerados/auditados e commitados em `origin/main` (`97311ac`; sem rebuild do launcher; `latest.json` preservado em `0.0.9`)
+- [x] Regra permanente de assets HL originais registrada em `.agent/global-rules/rules.md`, `.agent/guidelines/ui_ux.md` e `.agent/implementation-plans/assets-hl/contexto-assets-hl.md` (`C:\Ferramentas\FModel\Output\Exports\Phoenix\Content`)
+- [ ] Autorizar eventual rebuild do zip `10g` já incluindo `ArcaneMPServer.exe` `1.20.1`, upload CDN (`:27080`) e deploy na VPS (mantendo `10f`/`10a` e `arcanemp-client-1.20.0.zip` para rollback)
 - [ ] Reteste dirigido em jogo (`1.20.1`): grade do inventário nas 3 resoluções, `TAB` radial + `WASD` (`Web.focusView`), SFX por categoria (`450 ms`), voz fora dos slots e handshake `1.20.0 ↔ 1.20.1`
 - [ ] Reconciliar subtree `website/` (`accio_rp_website.git` vs split local) na próxima alteração web
 

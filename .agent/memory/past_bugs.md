@@ -1,6 +1,6 @@
-# Histórico Completo de Bugs & Análise de Logs (`server/.agent/logs/0..54`)
+# Histórico Completo de Bugs & Análise de Logs (`server/.agent/logs/0..56`, com `57..61` no disco)
 
-> Registro consolidado em `2026-12-21` a partir da análise delta de **todos os 55 grupos de logs** em [`server/.agent/logs/`](../../server/.agent/logs) (`0.log`..`12.log` e pastas `13`..`54`), cruzado com [`launcher/.agent/logs/user-logs/2026-12-08_13-55-19_log_068.log`](../../launcher/.agent/logs/user-logs/2026-12-08_13-55-19_log_068.log) e pacotes de deploy em [`.agent/vps/updates/`](../vps/updates).
+> Registro consolidado a partir da análise delta dos grupos `0.log`..`12.log` e pastas `13`..`56` em [`server/.agent/logs/`](../../server/.agent/logs) (pastas `57`..`61` até `2026-12-27` presentes no disco e resumidas em `changelog.md` / `1.20.0.0.0.10g/README-DEPLOY.md`), cruzado com [`launcher/.agent/logs/user-logs/2026-12-08_13-55-19_log_068.log`](../../launcher/.agent/logs/user-logs/2026-12-08_13-55-19_log_068.log) e pacotes de deploy em [`.agent/vps/updates/`](../vps/updates).
 
 ---
 

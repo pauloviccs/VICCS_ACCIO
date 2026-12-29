@@ -1391,29 +1391,37 @@ body.hud-editor-active {
     display: block;
 }
 
-/* ── Crosshair Personalizável (visível apenas segurando botão direito) ── */
+/* ── Crosshair Personalizável (overlay fixo central no viewport, visível apenas segurando RMB) ── */
 .hud-crosshair {
     position: fixed;
     inset: 0;
+    width: 100vw;
+    height: 100vh;
     pointer-events: none;
     z-index: 9999;
+    transform: none;
+    filter: none;
+    overflow: hidden;
 }
 
 .hud-crosshair.hidden {
     display: none !important;
 }
 
-.xh-line,
-.xh-dot {
+.xh-anchor {
     position: fixed;
+    left: 50%;
+    top: 50%;
+    width: 0;
+    height: 0;
     pointer-events: none;
-    will-change: top, left;
+    transform: none;
 }
 
+.xh-line,
 .xh-dot {
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
+    position: absolute;
+    pointer-events: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

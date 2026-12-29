@@ -1672,31 +1672,36 @@ function renderHudCrosshair(payload = {}) {
     hudCrosshairEl.classList.toggle('hidden', !visible);
     if (!visible) return;
     const cfg = payload.config || {};
-    const spread = Math.max(0, Number(payload.spreadPx) || 0);
+    const spread = Math.max(0, Math.round(Number(payload.spreadPx) || 0));
     const baseColor = String(cfg.color || '#F5D276');
     const baseOp = Math.max(0.05, Math.min(1, Number(cfg.opacity ?? 0.92)));
     const olEnabled = Boolean(cfg.outlineEnabled);
     const olColor = hexToRgba(cfg.outlineColor || '#0A0808', cfg.outlineOpacity ?? 0.85);
-    const olThick = Math.max(1, Math.min(4, Number(cfg.outlineThickness) || 1));
+    const olThick = Math.max(1, Math.min(4, Math.round(Number(cfg.outlineThickness) || 1)));
     const shadow = olEnabled
         ? `0 0 0 ${olThick}px ${olColor}`
         : 'none';
 
     const dot = hudCrosshairEl.querySelector('.xh-dot');
     if (dot) {
-        const dt = Math.max(1, Math.min(6, Number(cfg.centerDotThickness) || 2));
+        const dt = Math.max(1, Math.min(6, Math.round(Number(cfg.centerDotThickness) || 2)));
+        const half = Math.round(dt / 2);
         dot.style.display = cfg.centerDotEnabled ? 'block' : 'none';
         dot.style.width = `${dt}px`;
         dot.style.height = `${dt}px`;
+        dot.style.left = `${-half}px`;
+        dot.style.top = `${-half}px`;
+        dot.style.transform = 'none';
         dot.style.background = hexToRgba(baseColor, (cfg.centerDotOpacity ?? 0.95) * baseOp);
         dot.style.boxShadow = shadow;
     }
 
     const applyGroup = (cls, enabled, len, thick, offset, op) => {
         const gOp = Math.max(0, Math.min(1, Number(op ?? 1))) * baseOp;
-        const gap = Math.max(0, Number(offset) || 0) + spread;
-        const l = Math.max(0, Number(len) || 0);
-        const t = Math.max(1, Number(thick) || 2);
+        const gap = Math.max(0, Math.round(Number(offset) || 0)) + spread;
+        const l = Math.max(0, Math.round(Number(len) || 0));
+        const t = Math.max(1, Math.round(Number(thick) || 2));
+        const halfT = Math.round(t / 2);
         const show = Boolean(enabled) && l > 0;
         const bg = hexToRgba(baseColor, gOp);
         for (const dir of ['top', 'right', 'bottom', 'left']) {
@@ -1709,13 +1714,13 @@ function renderHudCrosshair(payload = {}) {
             if (dir === 'top' || dir === 'bottom') {
                 el.style.width = `${t}px`;
                 el.style.height = `${l}px`;
-                el.style.left = `calc(50% - ${t / 2}px)`;
-                el.style.top = dir === 'top' ? `calc(50% - ${gap + l}px)` : `calc(50% + ${gap}px)`;
+                el.style.left = `${-halfT}px`;
+                el.style.top = dir === 'top' ? `${-(gap + l)}px` : `${gap}px`;
             } else {
                 el.style.width = `${l}px`;
                 el.style.height = `${t}px`;
-                el.style.top = `calc(50% - ${t / 2}px)`;
-                el.style.left = dir === 'left' ? `calc(50% - ${gap + l}px)` : `calc(50% + ${gap}px)`;
+                el.style.top = `${-halfT}px`;
+                el.style.left = dir === 'left' ? `${-(gap + l)}px` : `${gap}px`;
             }
         }
     };

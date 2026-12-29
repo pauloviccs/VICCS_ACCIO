@@ -8,9 +8,9 @@
     <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-    <div id="hud-root" class="hud-root hidden" aria-hidden="true">
-        <!-- Crosshair Personalizável (visível apenas segurando botão direito do mouse) -->
-        <div id="hud-crosshair" class="hud-crosshair hidden" aria-hidden="true">
+    <!-- Crosshair Personalizável (overlay fixo direto no viewport, fora de #hud-root, sem projeção 3D) -->
+    <div id="hud-crosshair" class="hud-crosshair hidden" aria-hidden="true">
+        <div id="xh-anchor" class="xh-anchor">
             <span class="xh-line xh-inner xh-top"></span>
             <span class="xh-line xh-inner xh-right"></span>
             <span class="xh-line xh-inner xh-bottom"></span>
@@ -21,7 +21,9 @@
             <span class="xh-line xh-outer xh-left"></span>
             <span class="xh-dot"></span>
         </div>
+    </div>
 
+    <div id="hud-root" class="hud-root hidden" aria-hidden="true">
         <!-- Nametags de NPCs no Mundo (camada baixa: atrás de modais e oculta em HUDs abertas) -->
         <div id="hud-npc-nametags" class="hud-npc-nametags" aria-hidden="true"></div>
 

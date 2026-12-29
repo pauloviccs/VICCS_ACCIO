@@ -163,4 +163,36 @@ test('logs/67: crosshair detecta mouse2 via shortcut+poll, exibe/oculta ao solta
     assert.equal(hudCss.includes('backdrop-filter'), false);
 });
 
+test('crosshair: overlay fixo central fora de #hud-root, âncora 50%/50% sem projeção 3D e visível apenas com RMB', () => {
+    const hudHtml = fs.readFileSync(path.join(__dirname, '../ui/hud/index.html'), 'utf8');
+    const hudCss = fs.readFileSync(path.join(__dirname, '../ui/hud/styles.css'), 'utf8');
+    const hudApp = fs.readFileSync(path.join(__dirname, '../ui/hud/app.js'), 'utf8');
+    const clientJs = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+
+    // #hud-crosshair é irmão anterior de #hud-root (filho direto de <body>)
+    const xhIdx = hudHtml.indexOf('id="hud-crosshair"');
+    const rootIdx = hudHtml.indexOf('id="hud-root"');
+    assert.ok(xhIdx > 0 && rootIdx > xhIdx, '#hud-crosshair deve ficar fora de #hud-root, direto no <body>');
+    assert.ok(hudHtml.includes('id="xh-anchor"'));
+
+    // Âncora fixa exata em 50%/50% sem transform nem will-change
+    assert.match(hudCss, /\.xh-anchor\s*\{[^}]*position:\s*fixed;[^}]*left:\s*50%;[^}]*top:\s*50%;/s);
+    assert.equal(hudCss.includes('will-change: top, left'), false);
+
+    // Zero projeção 3D ou posição de mundo na renderização da crosshair
+    const fnStart = hudApp.indexOf('function renderHudCrosshair');
+    const fnEnd = hudApp.indexOf('window.addEventListener(\'viccs:ui:crosshair:hud\'');
+    const fnBody = hudApp.slice(fnStart, fnEnd);
+    assert.equal(/worldToScreen|camera|targetPos|screenPos/i.test(fnBody), false);
+    assert.ok(fnBody.includes('Math.round'), 'offsets em pixels inteiros relativos à âncora central');
+    assert.equal(fnBody.includes('calc(50%'), false);
+
+    // Crosshair só visível com botão direito (pushCrosshairHud(false, 0) quando solta/bloqueada)
+    const clientXh = clientJs.slice(clientJs.indexOf('// ── Crosshair Personalizável'));
+    assert.equal(/worldToScreen|targetPos|screenPos/i.test(clientXh), false);
+    assert.ok(clientXh.includes('pushCrosshairHud(false, 0)'));
+    assert.ok(clientXh.includes('pushCrosshairHud(true,'));
+});
+
+
 

@@ -993,6 +993,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         }
         const unaffiOutfit = starterWardrobe?.outfit || config.houseRobes?.unaffiliatedOutfitItemId || 'Outfit_003_Basic';
         const unaffiBack = starterWardrobe ? (starterWardrobe.back || '') : String(config.houseRobes?.unaffiliatedBackItemId ?? '').trim();
+        const unaffiNeck = starterWardrobe ? (starterWardrobe.neck || '') : String(config.houseRobes?.unaffiliatedNeckItemId ?? '').trim();
         const plan = planHouseRobePatch({
             nativeRows,
             house: targetHouse,
@@ -1000,6 +1001,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             unaffiliatedOutfitItemId: unaffiOutfit,
             backItemId: isUnaffiliated ? unaffiBack : (config.houseRobes?.backItemId || 'Back_001_Basic'),
             unaffiliatedBackItemId: unaffiBack,
+            neckItemId: isUnaffiliated ? unaffiNeck : (config.houseRobes?.neckItemId || 'Neck_001_Basic'),
             force: Boolean(options.force),
             allowUnaffiliated: Boolean(options.allowUnaffiliated !== false && isUnaffiliated),
         });

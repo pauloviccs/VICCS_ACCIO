@@ -64,6 +64,7 @@ const ceremonyApi = Object.freeze({
     getStateForPlayer: (player) => handlers.getStateForPlayer(player),
     reset: (targetPlayer, actorPlayer, reason) => handlers.resetForCharacter(targetPlayer, actorPlayer, reason),
     getSession: (characterId) => database.getSession(characterId),
+    queue: handlers.queue,
 });
 
 Exports.register('ceremony', ceremonyApi);

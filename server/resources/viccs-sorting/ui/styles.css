@@ -11,9 +11,9 @@
 .overlay.hidden { display: none; }
 
 .sorting-shell {
-    width: min(600px, 52vw);
-    max-height: 88vh;
-    padding: 24px 28px;
+    width: min(640px, 54vw);
+    max-height: 92vh;
+    padding: 18px 24px;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -38,8 +38,9 @@
     opacity: 0.92;
 }
 
-.sorting-title { font-size: 24px; }
-.sorting-divider { margin: 8px auto 12px; }
+.sorting-title { font-size: 22px; }
+.sorting-divider { margin: 4px auto 8px; }
+.hat-hero { height: 64px; width: auto; max-width: 140px; object-fit: contain; border-radius: 3px; border: 1px solid rgba(216, 155, 53, 0.35); margin: 0 auto 2px; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55)); }
 
 .stage {
     overflow-y: auto;
@@ -60,22 +61,22 @@
 
 .question-text {
     font-family: var(--font-serif);
-    font-size: 19px;
-    line-height: 1.5;
+    font-size: 17px;
+    line-height: 1.42;
     color: var(--color-ink);
-    margin-bottom: 16px;
+    margin-bottom: 12px;
 }
 
 .options-list {
     display: grid;
-    gap: 9px;
+    gap: 8px;
 }
 
 .option-btn {
     width: 100%;
     text-align: left;
-    padding: 13px 16px;
-    min-height: 48px;
+    padding: 10px 14px;
+    min-height: 46px;
     background: var(--surface-elevated-alpha);
     border: 1px solid var(--hair);
     color: var(--color-ink);

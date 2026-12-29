@@ -106,6 +106,7 @@ function startCeremonySession({
         currentIndex: 0,
         currentOptions: firstTokens,
         scores: emptyScores(),
+        answersSummary: [],
         isHatstallTriggered: false,
         preferredHouse: normalizedPreferredKey,
         suggestedHouse: null,
@@ -118,11 +119,30 @@ function startCeremonySession({
 
 /**
  * Ordena pontuação decrescente e calcula diferença entre 1ª e 2ª casa.
+ * Desempate 100% determinístico via `tieBreakOrder` em dados, com prioridade
+ * opcional para `preferredHouse` se empatada no topo (zero aleatório).
  */
-function rankScores(scores) {
+function rankScores(scores, { tieBreakOrder = HOUSE_KEYS, preferredHouse = null, preferPreferredHouseOnTie = true } = {}) {
+    const order = Array.isArray(tieBreakOrder) && tieBreakOrder.length
+        ? tieBreakOrder.map((k) => resolveHouseKey(k)).filter(Boolean)
+        : HOUSE_KEYS;
+    const prefKey = preferPreferredHouseOnTie ? resolveHouseKey(preferredHouse) : null;
+
+    const orderIndex = (key) => {
+        const idx = order.indexOf(key);
+        return idx >= 0 ? idx : HOUSE_KEYS.indexOf(key) + 10;
+    };
+
     const ranked = HOUSE_KEYS
         .map((key) => ({ key, score: Number(scores?.[key]) || 0 }))
-        .sort((a, b) => b.score - a.score);
+        .sort((a, b) => {
+            if (b.score !== a.score) return b.score - a.score;
+            if (prefKey) {
+                if (a.key === prefKey && b.key !== prefKey) return -1;
+                if (b.key === prefKey && a.key !== prefKey) return 1;
+            }
+            return orderIndex(a.key) - orderIndex(b.key);
+        });
 
     const first = ranked[0];
     const second = ranked[1];
@@ -140,6 +160,8 @@ function submitAnswer({
     questionBank,
     hatstallQuestion,
     hatstallThreshold = 1.6,
+    tieBreakOrder = HOUSE_KEYS,
+    preferPreferredHouseOnTie = true,
     rng = Math.random,
     tokenGen = defaultTokenGenerator,
 }) {
@@ -172,6 +194,11 @@ function submitAnswer({
         nextScores[key] = Number(((Number(nextScores[key]) || 0) + (Number(chosenOption.weights?.[key]) || 0)).toFixed(4));
     }
 
+    const nextAnswersSummary = [
+        ...(Array.isArray(session.answersSummary) ? session.answersSummary : []),
+        { q: currentQuestionId, idx: matchedOption.optionIndex },
+    ];
+
     const nextIndex = session.currentIndex + 1;
 
     if (nextIndex < session.questionIds.length) {
@@ -180,12 +207,18 @@ function submitAnswer({
         return {
             ...session,
             scores: nextScores,
+            answersSummary: nextAnswersSummary,
             currentIndex: nextIndex,
             currentOptions: buildQuestionTokens(nextQuestion, rng, tokenGen),
         };
     }
 
-    const { first, second, diff } = rankScores(nextScores);
+    const preferredKey = resolveHouseKey(session.preferredHouse);
+    const { first, second, diff } = rankScores(nextScores, {
+        tieBreakOrder,
+        preferredHouse: preferredKey,
+        preferPreferredHouseOnTie,
+    });
 
     if (!session.isHatstallTriggered && diff < Number(hatstallThreshold)) {
         const extendedIds = [...session.questionIds, hatstallQuestion.id];
@@ -196,11 +229,11 @@ function submitAnswer({
             currentIndex: nextIndex,
             currentOptions: buildQuestionTokens(hatstallQuestion, rng, tokenGen),
             scores: nextScores,
+            answersSummary: nextAnswersSummary,
             isHatstallTriggered: true,
         };
     }
 
-    const preferredKey = resolveHouseKey(session.preferredHouse);
     if (preferredKey && preferredKey !== first.key) {
         return {
             ...session,
@@ -208,6 +241,7 @@ function submitAnswer({
             currentIndex: nextIndex,
             currentOptions: [],
             scores: nextScores,
+            answersSummary: nextAnswersSummary,
             preferredHouse: preferredKey,
             suggestedHouse: first.key,
             playerChoice: null,
@@ -223,6 +257,7 @@ function submitAnswer({
         currentIndex: nextIndex,
         currentOptions: [],
         scores: nextScores,
+        answersSummary: nextAnswersSummary,
         preferredHouse: preferredKey || null,
         suggestedHouse: first.key,
         playerChoice: preferredKey && preferredKey === first.key ? 'MATCHED' : 'QUIZ',

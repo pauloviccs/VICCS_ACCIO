@@ -87,8 +87,8 @@ function renderState(state = {}) {
 
         choiceOptionsList.replaceChildren();
         currentChoices = [
-            suggested ? { ...suggested, badge: 'Veredito do Teste' } : null,
-            preferred ? { ...preferred, badge: 'Pré-Seleção do Portal' } : null,
+            suggested ? { ...suggested, badge: 'Resultado do Minigame' } : null,
+            preferred ? { ...preferred, badge: 'Resultado do Website' } : null,
         ].filter(Boolean);
 
         currentChoices.forEach((opt, idx) => {

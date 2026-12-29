@@ -434,6 +434,7 @@ function planHouseRobePatch({
     outfitItemId = 'Outfit_001_Basic',
     unaffiliatedOutfitItemId = 'Outfit_003_Basic',
     backItemId = null,
+    neckItemId = null,
     force = false,
     allowUnaffiliated = false,
 } = {}) {
@@ -467,11 +468,16 @@ function planHouseRobePatch({
     const backId = backItemId === null || backItemId === undefined
         ? (normalizedHouse === 'unaffiliated' ? '' : 'Back_001_Basic')
         : String(backItemId).trim();
+    const neckId = neckItemId === null || neckItemId === undefined
+        ? (normalizedHouse === 'unaffiliated' ? '' : 'Neck_001_Basic')
+        : String(neckItemId).trim();
 
     let hasOutfitOwned = false;
     let hasBackOwned = false;
+    let hasNeckOwned = false;
     let equippedOutfit = null;
     let equippedBack = null;
+    let equippedNeck = null;
 
     for (const row of rows) {
         if (!row || typeof row !== 'object') continue;
@@ -481,6 +487,7 @@ function planHouseRobePatch({
 
         if (outfitId && id === outfitId) hasOutfitOwned = true;
         if (backId && id === backId) hasBackOwned = true;
+        if (neckId && id === neckId) hasNeckOwned = true;
 
         if (row.equipped === true) {
             if (!equippedOutfit && (/outfit/i.test(holder) || /^Outfit_/i.test(id))) {
@@ -489,6 +496,9 @@ function planHouseRobePatch({
             if (!equippedBack && (/back|robe|cloak/i.test(holder) || /^Back_/i.test(id))) {
                 equippedBack = id;
             }
+            if (!equippedNeck && (/neck|scarf/i.test(holder) || /^Neck_/i.test(id))) {
+                equippedNeck = id;
+            }
         }
     }
 
@@ -496,6 +506,7 @@ function planHouseRobePatch({
     const slotPairs = [
         ...(outfitId ? [{ itemId: outfitId, owned: hasOutfitOwned, equippedInSlot: equippedOutfit }] : []),
         ...(backId ? [{ itemId: backId, owned: hasBackOwned, equippedInSlot: equippedBack }] : []),
+        ...(neckId ? [{ itemId: neckId, owned: hasNeckOwned, equippedInSlot: equippedNeck }] : []),
     ];
 
     for (const slot of slotPairs) {
@@ -519,14 +530,18 @@ function planHouseRobePatch({
     }
 
     const preservedCustomGear = Boolean(
-        !force && ((equippedOutfit && outfitId && equippedOutfit !== outfitId) || (equippedBack && backId && equippedBack !== backId)),
+        !force && (
+            (equippedOutfit && outfitId && equippedOutfit !== outfitId)
+            || (equippedBack && backId && equippedBack !== backId)
+            || (equippedNeck && neckId && equippedNeck !== neckId)
+        ),
     );
 
     return {
         ok: true,
         house: normalizedHouse,
         operations,
-        items: [outfitId, backId].filter(Boolean),
+        items: [outfitId, backId, neckId].filter(Boolean),
         preservedCustomGear,
         alreadySynced: operations.length === 0,
     };

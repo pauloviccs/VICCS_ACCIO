@@ -17,9 +17,61 @@
         "enabled": true,
         "fastTravelId": "FT_HW_GreatHall",
         "coordinates": null,
+        "stoolPosition": { "x": 367954.81, "y": -452212.03, "z": -81992, "yaw": 80, "areaId": "Overland", "map": "/Game/Levels/Overland/Overland" },
+        "waitingArea": { "x": 367954.81, "y": -452512.03, "z": -81992, "yaw": 90, "areaId": "Overland", "map": "/Game/Levels/Overland/Overland" },
+        "sitRadiusCm": 420,
         "timeoutMs": 12000,
         "settleMs": 450,
         "alreadyThereRadiusCm": 3000
+    },
+
+    "ceremony": {
+        "autoAdvanceNext": true,
+        "sendToCommonRoomsOnEnd": false,
+        "announceRadiusCm": 12000
+    },
+
+    "commonRooms": {
+        "gryffindor": {
+            "label": "Salão Comunal da Grifinória",
+            "areaId": "Overland",
+            "map": "/Game/Levels/Overland/Overland",
+            "x": 355039.03,
+            "y": -451244.44,
+            "z": -80699,
+            "yaw": 29.87,
+            "welcomeMessage": "Bem-vindo(a) à Torre da Grifinória! Que sua coragem ilumine o ano letivo."
+        },
+        "slytherin": {
+            "label": "Salão Comunal da Sonserina",
+            "areaId": "Overland",
+            "map": "/Game/Levels/Overland/Overland",
+            "x": 360317.53,
+            "y": -456897.38,
+            "z": -84688.85,
+            "yaw": -8.43,
+            "welcomeMessage": "Bem-vindo(a) às masmorras da Sonserina! Excelência e ambição aguardam você."
+        },
+        "ravenclaw": {
+            "label": "Salão Comunal da Corvinal",
+            "areaId": "Overland",
+            "map": "/Game/Levels/Overland/Overland",
+            "x": 357246.38,
+            "y": -456780.91,
+            "z": -78100,
+            "yaw": 242.8,
+            "welcomeMessage": "Bem-vindo(a) à Torre da Corvinal! Que sua mente encontre respostas dignas dos sábios."
+        },
+        "hufflepuff": {
+            "label": "Salão Comunal da Lufa-Lufa",
+            "areaId": "Overland",
+            "map": "/Game/Levels/Overland/Overland",
+            "x": 363762,
+            "y": -448168.78,
+            "z": -83749,
+            "yaw": -69.89,
+            "welcomeMessage": "Bem-vindo(a) ao Salão Comunal da Lufa-Lufa! Aqui, lealdade e amizade caminham juntas."
+        }
     },
 
     "rules": {
@@ -27,6 +79,10 @@
         "questionsPerSession": 8,
         "// hatstallThreshold": "Diferenca maxima entre 1a e 2a casa para acionar Hatstall.",
         "hatstallThreshold": 1.6,
+        "// tieBreakOrder": "Ordem deterministica de desempate em caso de pontuacao exatamente igual (zero aleatorio).",
+        "tieBreakOrder": ["G", "R", "H", "S"],
+        "preferPreferredHouseOnTie": true,
+        "milestoneXp": 100,
         "// deliberationMs": "Tempo de deliberacao antes do veredito (2200-2600 ms).",
         "deliberationMs": 2400,
         "// rateLimitWindowMs": "Janela anti-spam de respostas em ms.",

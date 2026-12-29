@@ -2030,9 +2030,13 @@ Events.onClient('viccs:radial:use', (player, raw) => {
 Events.on('hmp:duels:invited', (payload) => refreshBookForPlayerOrId(payload?.target || payload?.player));
 
 Events.on('viccs:sorting:completed', (payload) => {
-    const player = resolveOnlinePlayer(payload?.playerId);
+    const player = resolveOnlinePlayer(payload?.playerId) || (payload?.characterId ? findPlayerByCharacterId(payload.characterId) : null);
+    if (payload?.characterId) hubService.invalidateCharacter(payload.characterId);
     if (player && payload?.primaryHouse) {
         emitPlayerHouseTheme(player, payload.primaryHouse);
+    }
+    if (player) {
+        scheduleHubSnapshotPush(player, { debounceMs: 25, invalidate: true });
     }
     refreshBookForPlayerOrId(player || payload?.playerId);
     void emitHudMeta(player || payload?.playerId);

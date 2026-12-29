@@ -12,6 +12,9 @@
 
   let activeTab = 'turmas';
   let state = { teacher: {}, subjects: [], lessons: [], rooms: [], spellCatalog: [], offerings: [], sessions: [], defaultMaxAttempts: 3 };
+  let ceremonyState = { ceremony: null, queue: [], eligibleStudents: [] };
+  const ceremonyDraftSelected = new Set();
+  let ceremonyAutoSendRooms = false;
   let selectedOfferingId = null;
   const selectedStudents = new Set();
   let selectedSpellId = '';
@@ -238,16 +241,177 @@
     return wrap;
   }
 
+  const HOUSE_PT = { gryffindor: 'Grifinória', hufflepuff: 'Lufa-Lufa', ravenclaw: 'Corvinal', slytherin: 'Sonserina' };
+
+  function ceremonyStatusLabel(st, house) {
+    if (st === 'sorted') return house ? `Selecionado · ${HOUSE_PT[house] || house}` : 'Selecionado';
+    if (st === 'called') return 'Chamado ao Banquinho';
+    if (st === 'seated' || st === 'in_ceremony') return 'Em Cerimônia';
+    if (st === 'skipped') return 'Pulado';
+    if (st === 'disconnected') return 'Desconectado';
+    return 'Aguardando';
+  }
+
+  function renderCerimonia() {
+    const wrap = el('div', 'tch-grid-2');
+    const left = el('div', 'tch-card');
+    const hatHead = el('div', 'tch-ceremony-head');
+    const hatIcon = document.createElement('img');
+    hatIcon.className = 'tch-hat-icon';
+    hatIcon.src = 'fw://resources/viccs-sorting/ui/assets/hl/UI_T_LORE_Grandstaircase_SortingHat.png';
+    hatIcon.alt = 'Chapéu Seletor';
+    const hatMeta = el('div', '');
+    hatMeta.append(
+      el('div', 'tch-kicker', 'Cerimônia do Chapéu Seletor'),
+      el('div', 'tch-stu-meta', 'Apenas alunos novos sem casa podem entrar na fila.'),
+    );
+    hatHead.append(hatIcon, hatMeta);
+    left.appendChild(hatHead);
+
+    const eligible = Array.isArray(ceremonyState.eligibleStudents) ? ceremonyState.eligibleStudents : [];
+    const cur = ceremonyState.ceremony;
+    if (!cur) {
+      if (!eligible.length) {
+        left.appendChild(el('p', 'tch-stu-meta', 'Nenhum aluno online sem casa no momento.'));
+      } else {
+        for (const stu of eligible) {
+          const lbl = el('label', 'tch-stu-check tch-roster-row-check');
+          const chk = document.createElement('input');
+          chk.type = 'checkbox';
+          chk.checked = ceremonyDraftSelected.has(stu.characterId);
+          chk.addEventListener('change', () => {
+            if (chk.checked) ceremonyDraftSelected.add(stu.characterId);
+            else ceremonyDraftSelected.delete(stu.characterId);
+          });
+          lbl.append(chk, el('span', '', `${stu.name} (${stu.academicYear}º Ano)`));
+          left.appendChild(lbl);
+        }
+      }
+      const autoLbl = el('label', 'tch-stu-check');
+      const autoChk = document.createElement('input');
+      autoChk.type = 'checkbox';
+      autoChk.checked = ceremonyAutoSendRooms;
+      autoChk.addEventListener('change', () => { ceremonyAutoSendRooms = autoChk.checked; });
+      autoLbl.append(autoChk, el('span', 'tch-stu-meta', 'Enviar alunos às salas comunais ao encerrar'));
+      left.appendChild(autoLbl);
+
+      const createBtn = el('button', 'btn-primary tch-btn', 'Montar Fila da Cerimônia');
+      createBtn.type = 'button';
+      createBtn.addEventListener('click', () => {
+        emitAction('viccs:classes:ceremony:createDraft', {
+          studentCharacterIds: [...ceremonyDraftSelected],
+          sendToCommonRoomsOnEnd: ceremonyAutoSendRooms,
+        });
+      });
+      left.appendChild(createBtn);
+    } else {
+      const stateLabel = cur.status === 'active' ? 'Em andamento' : (cur.status === 'paused' ? 'Pausada' : 'Pronta para iniciar');
+      left.append(
+        el('div', 'tch-status-pill is-in_progress', `Cerimônia #${cur.id} · ${stateLabel}`),
+        el('div', 'tch-stu-meta', `Conduzida por: ${cur.teacherName || 'Professor'}`),
+      );
+      const ctrl = el('div', 'tch-ceremony-controls');
+      if (cur.status === 'draft' || cur.status === 'paused') {
+        const startBtn = el('button', 'btn-primary tch-btn', cur.status === 'draft' ? 'Iniciar Cerimônia' : 'Retomar');
+        startBtn.type = 'button';
+        startBtn.addEventListener('click', () => emitAction('viccs:classes:ceremony:start', { ceremonyId: cur.id }));
+        ctrl.appendChild(startBtn);
+      } else if (cur.status === 'active') {
+        const pauseBtn = el('button', 'btn-secondary tch-btn', 'Pausar');
+        pauseBtn.type = 'button';
+        pauseBtn.addEventListener('click', () => emitAction('viccs:classes:ceremony:pause', { ceremonyId: cur.id }));
+        ctrl.appendChild(pauseBtn);
+      }
+      const sendRoomsBtn = el('button', 'btn-secondary tch-btn', 'Enviar às Casas');
+      sendRoomsBtn.type = 'button';
+      sendRoomsBtn.addEventListener('click', () => emitAction('viccs:classes:ceremony:sendRooms', { ceremonyId: cur.id }));
+      const endBtn = el('button', 'btn-secondary tch-btn', 'Encerrar');
+      endBtn.type = 'button';
+      endBtn.addEventListener('click', () => emitAction('viccs:classes:ceremony:end', { ceremonyId: cur.id, sendToCommonRooms: ceremonyAutoSendRooms }));
+      ctrl.append(sendRoomsBtn, endBtn);
+      left.appendChild(ctrl);
+    }
+
+    const refreshBtn = el('button', 'btn-secondary tch-btn', 'Atualizar Fila');
+    refreshBtn.type = 'button';
+    refreshBtn.addEventListener('click', () => emitAction('viccs:classes:ceremony:refresh', {}));
+    left.appendChild(refreshBtn);
+
+    const right = el('div', 'tch-card');
+    const queue = Array.isArray(ceremonyState.queue) ? ceremonyState.queue : [];
+    right.appendChild(el('div', 'tch-kicker', `Fila da Cerimônia · ${queue.length} aluno(s)`));
+    if (!queue.length) {
+      right.appendChild(el('p', 'tch-stu-meta', 'Nenhuma fila ativa. Selecione alunos sem casa à esquerda para iniciar.'));
+    } else {
+      queue.forEach((item, idx) => {
+        const row = el('div', 'tch-queue-row');
+        const info = el('div', '');
+        info.append(
+          el('strong', '', `${item.position}. ${item.characterName}`),
+          el('div', 'tch-stu-meta', `${item.online ? 'Online' : 'Offline'}${item.playerChoice ? ` · Origem: ${item.playerChoice === 'WEBSITE' ? 'Website' : (item.playerChoice === 'MATCHED' ? 'Unânime' : 'Minigame')}` : ''}`),
+        );
+        const pillCls = item.status === 'sorted' ? 'is-completed' : (item.status === 'called' || item.status === 'in_ceremony' ? 'is-in_progress' : (item.status === 'skipped' || item.status === 'disconnected' ? 'is-failed' : 'is-waiting'));
+        const pill = el('span', `tch-status-pill ${pillCls}`, ceremonyStatusLabel(item.status, item.chosenHouse));
+        const acts = el('div', 'tch-queue-acts');
+        if (cur?.status === 'draft') {
+          if (idx > 0) {
+            const up = el('button', 'btn-secondary tch-btn-sm', 'Subir');
+            up.type = 'button';
+            up.addEventListener('click', () => {
+              const ids = queue.map((q) => q.characterId);
+              [ids[idx - 1], ids[idx]] = [ids[idx], ids[idx - 1]];
+              emitAction('viccs:classes:ceremony:reorder', { ceremonyId: cur.id, orderCharacterIds: ids });
+            });
+            acts.appendChild(up);
+          }
+          if (idx < queue.length - 1) {
+            const dn = el('button', 'btn-secondary tch-btn-sm', 'Descer');
+            dn.type = 'button';
+            dn.addEventListener('click', () => {
+              const ids = queue.map((q) => q.characterId);
+              [ids[idx + 1], ids[idx]] = [ids[idx], ids[idx + 1]];
+              emitAction('viccs:classes:ceremony:reorder', { ceremonyId: cur.id, orderCharacterIds: ids });
+            });
+            acts.appendChild(dn);
+          }
+        } else if (cur?.status === 'active') {
+          if (item.status === 'called') {
+            const sitBtn = el('button', 'btn-primary tch-btn-sm', 'Iniciar Quiz');
+            sitBtn.type = 'button';
+            sitBtn.addEventListener('click', () => emitAction('viccs:classes:ceremony:forceSit', { characterId: item.characterId }));
+            acts.appendChild(sitBtn);
+          }
+          if (item.status !== 'sorted' && item.status !== 'skipped') {
+            const skipBtn = el('button', 'btn-secondary tch-btn-sm', 'Pular');
+            skipBtn.type = 'button';
+            skipBtn.addEventListener('click', () => emitAction('viccs:classes:ceremony:skip', { ceremonyId: cur.id, characterId: item.characterId }));
+            acts.appendChild(skipBtn);
+          }
+        }
+        row.append(info, pill, acts);
+        right.appendChild(row);
+      });
+    }
+
+    wrap.append(left, right);
+    return wrap;
+  }
+
   function render() {
     metaEl.textContent = `${state.teacher?.displayName || 'Professor'} · ${(state.teacher?.subjects || []).join(', ') || 'Corpo Docente'}`;
     for (const b of tabBtns) b.classList.toggle('is-active', b.dataset.tab === activeTab);
     if (activeTab === 'turmas') contentEl.replaceChildren(renderTurmas());
     else if (activeTab === 'calendario') contentEl.replaceChildren(renderCalendario());
+    else if (activeTab === 'cerimonia') contentEl.replaceChildren(renderCerimonia());
     else contentEl.replaceChildren(renderEnsinar());
   }
 
   for (const b of tabBtns) {
-    b.addEventListener('click', () => { activeTab = b.dataset.tab; render(); });
+    b.addEventListener('click', () => {
+      activeTab = b.dataset.tab;
+      if (activeTab === 'cerimonia') emitAction('viccs:classes:ceremony:refresh', {});
+      render();
+    });
   }
   closeBtn.addEventListener('click', () => {
     try { if (typeof callEvent === 'function') callEvent('close', '{}'); } catch (_) {}
@@ -274,10 +438,22 @@
     if (activeTab === 'ensinar') render();
   };
 
+  const onCeremonyState = (data) => {
+    if (!data || typeof data !== 'object') return;
+    ceremonyState = {
+      ceremony: data.ceremony || null,
+      queue: Array.isArray(data.queue) ? data.queue : [],
+      eligibleStudents: Array.isArray(data.eligibleStudents) ? data.eligibleStudents : [],
+    };
+    if (activeTab === 'cerimonia') render();
+  };
+
   window.addEventListener('viccs:classes:teacher:state', (ev) => onState(ev.detail));
+  window.addEventListener('viccs:classes:ceremony:state', (ev) => onCeremonyState(ev.detail));
   window.addEventListener('viccs:classes:minigame:sessionUpdated', (ev) => onSessionUpdated(ev.detail));
   if (typeof Web !== 'undefined' && typeof Web.on === 'function') {
     Web.on('viccs:classes:teacher:state', onState);
+    Web.on('viccs:classes:ceremony:state', onCeremonyState);
     Web.on('viccs:classes:minigame:sessionUpdated', onSessionUpdated);
   }
   try { if (typeof callEvent === 'function') callEvent('ready', '{}'); } catch (_) {}

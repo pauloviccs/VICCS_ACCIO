@@ -62,10 +62,27 @@ async function emitStudentState(player) {
     try { player.emit('viccs:classes:studentState', JSON.stringify(state)); } catch (_) {}
 }
 
+function getSortingApi() {
+    try { return Imports.get('viccs-sorting') || null; } catch (_) { return null; }
+}
+
+async function emitCeremonyStateToTeacher(player) {
+    if (!player || player.connected === false) return;
+    const isTch = await service.isTeacher(player);
+    if (!isTch) return;
+    const sortingApi = getSortingApi();
+    if (!sortingApi?.ceremony?.queue?.getCeremonyView) return;
+    const view = await sortingApi.ceremony.queue.getCeremonyView().catch(() => null);
+    if (view) {
+        try { player.emit('viccs:classes:ceremonyState', JSON.stringify(view)); } catch (_) {}
+    }
+}
+
 async function emitTeacherState(player) {
     if (!player || player.connected === false) return;
     const state = await service.buildTeacherState(player);
     try { player.emit('viccs:classes:teacherState', JSON.stringify(state)); } catch (_) {}
+    void emitCeremonyStateToTeacher(player).catch(() => {});
 }
 
 function registerHubAndBook() {
@@ -189,6 +206,134 @@ Events.onClient('viccs:classes:startLessonMinigame', (player, raw) => {
         ViccsUi?.notify?.(player, { title: 'Ensinar Feitiço', message: res.ok ? `Minigame iniciado para ${res.sessions.length} aluno(s).` : res.message, tone: res.ok ? 'success' : 'warning' });
         return emitTeacherState(player);
     }).catch(() => {});
+});
+
+// Cerimônia do Chapéu Seletor (encaminha ao dono viccs-sorting sem dependência circular)
+async function requireTeacherForCeremony(player) {
+    const ok = await service.isTeacher(player);
+    if (!ok) {
+        ViccsUi?.notify?.(player, { title: 'Cerimônia do Chapéu Seletor', message: 'Acesso restrito ao corpo docente.', tone: 'warning' });
+        return null;
+    }
+    const sortingApi = getSortingApi();
+    if (!sortingApi?.ceremony?.queue) {
+        ViccsUi?.notify?.(player, { title: 'Cerimônia do Chapéu Seletor', message: 'Resource viccs-sorting indisponível no momento.', tone: 'warning' });
+        return null;
+    }
+    const char = Core?.characters?.active?.(player);
+    return { queue: sortingApi.ceremony.queue, teacherCharId: Number(char?.id || 0), teacherName: char?.name || player.nickname || 'Professor' };
+}
+
+Events.onClient('viccs:classes:ceremony:refresh', (player) => { void emitCeremonyStateToTeacher(player).catch(() => {}); });
+Events.onClient('viccs:classes:ceremony:createDraft', (player, raw) => {
+    void requireTeacherForCeremony(player).then(async (ctx) => {
+        if (!ctx) return;
+        const p = parsePayload(raw);
+        const res = await ctx.queue.createDraft({
+            teacherCharacterId: ctx.teacherCharId,
+            teacherName: ctx.teacherName,
+            studentCharacterIds: Array.isArray(p.studentCharacterIds) ? p.studentCharacterIds : [],
+            sendToCommonRoomsOnEnd: Boolean(p.sendToCommonRoomsOnEnd),
+        });
+        ViccsUi?.notify?.(player, {
+            title: 'Cerimônia do Chapéu Seletor',
+            message: res.ok ? `Fila criada com ${res.queue.length} aluno(s).` : res.message,
+            tone: res.ok ? 'success' : 'warning',
+        });
+        await emitCeremonyStateToTeacher(player);
+    }).catch(() => {});
+});
+Events.onClient('viccs:classes:ceremony:reorder', (player, raw) => {
+    void requireTeacherForCeremony(player).then(async (ctx) => {
+        if (!ctx) return;
+        const p = parsePayload(raw);
+        const res = await ctx.queue.reorderQueue({ ceremonyId: p.ceremonyId, orderCharacterIds: p.orderCharacterIds || [] });
+        if (!res.ok) ViccsUi?.notify?.(player, { title: 'Cerimônia', message: res.message, tone: 'warning' });
+        await emitCeremonyStateToTeacher(player);
+    }).catch(() => {});
+});
+Events.onClient('viccs:classes:ceremony:start', (player, raw) => {
+    void requireTeacherForCeremony(player).then(async (ctx) => {
+        if (!ctx) return;
+        const p = parsePayload(raw);
+        const res = await ctx.queue.start({ ceremonyId: p.ceremonyId });
+        ViccsUi?.notify?.(player, {
+            title: 'Cerimônia',
+            message: res.ok ? 'Cerimônia iniciada no Salão Principal.' : res.message,
+            tone: res.ok ? 'success' : 'warning',
+        });
+        await emitCeremonyStateToTeacher(player);
+    }).catch(() => {});
+});
+Events.onClient('viccs:classes:ceremony:pause', (player, raw) => {
+    void requireTeacherForCeremony(player).then(async (ctx) => {
+        if (!ctx) return;
+        const p = parsePayload(raw);
+        const res = await ctx.queue.pause({ ceremonyId: p.ceremonyId });
+        if (!res.ok) ViccsUi?.notify?.(player, { title: 'Cerimônia', message: res.message, tone: 'warning' });
+        await emitCeremonyStateToTeacher(player);
+    }).catch(() => {});
+});
+Events.onClient('viccs:classes:ceremony:skip', (player, raw) => {
+    void requireTeacherForCeremony(player).then(async (ctx) => {
+        if (!ctx) return;
+        const p = parsePayload(raw);
+        const res = await ctx.queue.skip({ ceremonyId: p.ceremonyId, characterId: p.characterId, reason: p.reason || 'Pulado pelo professor' });
+        if (!res.ok) ViccsUi?.notify?.(player, { title: 'Cerimônia', message: res.message, tone: 'warning' });
+        await emitCeremonyStateToTeacher(player);
+    }).catch(() => {});
+});
+Events.onClient('viccs:classes:ceremony:forceSit', (player, raw) => {
+    void requireTeacherForCeremony(player).then(async (ctx) => {
+        if (!ctx) return;
+        const p = parsePayload(raw);
+        const res = await ctx.queue.sitOnStool({ characterId: p.characterId, skipDistanceCheck: true });
+        if (!res.ok) ViccsUi?.notify?.(player, { title: 'Cerimônia', message: res.message, tone: 'warning' });
+        await emitCeremonyStateToTeacher(player);
+    }).catch(() => {});
+});
+Events.onClient('viccs:classes:ceremony:sendRooms', (player, raw) => {
+    void requireTeacherForCeremony(player).then(async (ctx) => {
+        if (!ctx) return;
+        const p = parsePayload(raw);
+        const res = await ctx.queue.sendSortedToCommonRooms({ ceremonyId: p.ceremonyId });
+        ViccsUi?.notify?.(player, {
+            title: 'Salões Comunais',
+            message: res.ok ? `${res.sent.length} aluno(s) enviados às suas casas.` : res.message,
+            tone: res.ok ? 'success' : 'warning',
+        });
+        await emitCeremonyStateToTeacher(player);
+    }).catch(() => {});
+});
+Events.onClient('viccs:classes:ceremony:end', (player, raw) => {
+    void requireTeacherForCeremony(player).then(async (ctx) => {
+        if (!ctx) return;
+        const p = parsePayload(raw);
+        const res = await ctx.queue.end({
+            ceremonyId: p.ceremonyId,
+            teacherCharacterId: ctx.teacherCharId,
+            sendToCommonRooms: p.sendToCommonRooms,
+        });
+        ViccsUi?.notify?.(player, {
+            title: 'Cerimônia',
+            message: res.ok ? `Cerimônia encerrada (${res.sortedCount} selecionado(s)).` : res.message,
+            tone: res.ok ? 'info' : 'warning',
+        });
+        await emitCeremonyStateToTeacher(player);
+    }).catch(() => {});
+});
+
+Events.on('viccs:sorting:queueUpdated', (view) => {
+    try {
+        const players = typeof Player?.all === 'function' ? Player.all() : [];
+        for (const p of players) {
+            void service.isTeacher(p).then((ok) => {
+                if (ok) {
+                    try { p.emit('viccs:classes:ceremonyState', JSON.stringify(view)); } catch (_) {}
+                }
+            }).catch(() => {});
+        }
+    } catch (_) {}
 });
 
 // Minigame aluno -> servidor

@@ -166,6 +166,48 @@ Events.on('viccs:sorting:error', (raw) => {
 });
 
 Events.on('viccs:sorting:close', () => closeModal());
+Events.on('viccs:sorting:summoned', (raw) => {
+    const data = parseJsonSafe(raw, {});
+    summonActive = true;
+    try {
+        const hmpUi = Imports.get('hmp-ui');
+        if (hmpUi?.notify) {
+            hmpUi.notify({
+                title: 'Chapéu Seletor',
+                description: data.message || 'Apresente-se ao banquinho no Salão Principal e pressione [E].',
+                tone: 'inform',
+            });
+        }
+    } catch (_) {}
+});
+Events.on('viccs:sorting:summonClear', () => {
+    summonActive = false;
+});
+Events.on('viccs:sorting:announcement', (raw) => {
+    const data = parseJsonSafe(raw, {});
+    if (!data?.message) return;
+    try {
+        const hmpUi = Imports.get('hmp-ui');
+        if (hmpUi?.notify) {
+            hmpUi.notify({
+                title: data.kind === 'sorted' ? `Casa Selecionada · ${data.houseName || ''}` : 'Cerimônia do Chapéu Seletor',
+                description: data.message,
+                tone: data.kind === 'sorted' ? 'success' : 'inform',
+            });
+        }
+    } catch (_) {}
+});
+let summonActive = false;
+let summonKeyDisposer = null;
+try {
+    if (typeof Key !== 'undefined' && typeof Key.onDown === 'function') {
+        summonKeyDisposer = Key.onDown('e', () => {
+            if (summonActive && !focused) {
+                Events.emitServer('viccs:sorting:sitOnStool', '{}');
+            }
+        });
+    }
+} catch (_) {}
 Events.on('viccs:ui:nativeMenu:closeCustom', () => {
     if (focused) {
         closeModal();
@@ -175,6 +217,9 @@ Events.on('viccs:ui:nativeMenu:closeCustom', () => {
 
 Events.on('resourceStop', (name) => {
     if (!name || name === 'viccs-sorting') {
+        summonActive = false;
+        try { if (typeof summonKeyDisposer === 'function') summonKeyDisposer(); } catch (_) {}
+        summonKeyDisposer = null;
         closeModal();
         if (view >= 0) Web.destroyView(view);
         view = -1;

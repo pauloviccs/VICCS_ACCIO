@@ -3,7 +3,6 @@
     "$resource": "viccs-characters",
     "$version": "1.0.0",
     "$description": "Perfis RP, catalogo canonico de varinhas e ponte opcional com fichas aprovadas no Supabase.",
-
     "featureToggles": {
         "enabled": true,
         "debugMode": false,
@@ -17,7 +16,6 @@
         "showControlsIntroAfterOnboarding": true,
         "enablePlayerCommands": false
     },
-
     "creatorBackdrop": {
         "enabled": true,
         "map": "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
@@ -32,7 +30,6 @@
         "virtualWorldBase": 10000,
         "ephemeralWorldMax": 20000
     },
-
     "heightPresets": {
         "enabled": true,
         "defaultPreset": "adulto",
@@ -49,7 +46,6 @@
             }
         }
     },
-
     "houseRobes": {
         "autoApplyOnSorting": true,
         "restoreOnCharacterLoaded": true,
@@ -57,9 +53,10 @@
         "outfitItemId": "Outfit_001_Basic",
         "unaffiliatedOutfitItemId": "Outfit_003_Basic",
         "unaffiliatedBackItemId": "",
-        "backItemId": "Back_001_Basic"
+        "backItemId": "Back_001_Basic",
+        "unaffiliatedNeckItemId": "",
+        "neckItemId": "Neck_001_Basic"
     },
-
     "defaults": {
         "startingAcademicYear": 1,
         "defaultBloodStatus": "half-blood",
@@ -72,14 +69,12 @@
             "handleId": "imperial-brown-gold"
         }
     },
-
     "supabase": {
         "// nota": "Configure url e serviceRoleKey apenas em server/data/viccs-characters.json ou via env VICCS_SUPABASE_URL / VICCS_SUPABASE_SERVICE_KEY.",
         "url": "",
         "serviceRoleKey": "",
         "timeoutMs": 6000
     },
-
     "statusSync": {
         "enabled": true,
         "pollIntervalMs": 15000,
@@ -87,7 +82,6 @@
         "notifyOnlinePlayers": true,
         "defaultReviewer": "Gabinete Ministerial"
     },
-
     "webhooks": {
         "// nota": "Usa destinos configurados em data/hmp-webhooks.json (ou urls/env diretos em data/viccs-characters.json como fallback).",
         "enabled": true,
@@ -109,7 +103,6 @@
             "sortingHat": ""
         }
     },
-
     "wandHandles": [
         {
             "id": "arrow-black",
@@ -201,4 +194,3 @@
         }
     ]
 }
-

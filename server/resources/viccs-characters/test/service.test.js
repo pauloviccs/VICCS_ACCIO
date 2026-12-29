@@ -147,6 +147,7 @@ test('planHouseRobePatch grants uniform cleanly and preserves custom equipped ge
     assert.deepEqual(fresh.operations, [
         { op: 'give', itemId: 'Outfit_001_Basic', identified: true, equipped: true },
         { op: 'give', itemId: 'Back_001_Basic', identified: true, equipped: true },
+        { op: 'give', itemId: 'Neck_001_Basic', identified: true, equipped: true },
     ]);
 
     const customWorn = planHouseRobePatch({
@@ -154,6 +155,7 @@ test('planHouseRobePatch grants uniform cleanly and preserves custom equipped ge
         nativeRows: [
             { itemId: 'Outfit_020_Fancy', holder: 'Outfit', equipped: true, count: 1 },
             { itemId: 'Back_001_Basic', holder: 'Back', equipped: false, count: 1 },
+            { itemId: 'Neck_001_Basic', holder: 'Neck', equipped: true, count: 1 },
         ],
         force: false,
     });
@@ -169,6 +171,7 @@ test('planHouseRobePatch grants uniform cleanly and preserves custom equipped ge
             { itemId: 'Outfit_020_Fancy', holder: 'Outfit', equipped: true, count: 1 },
             { itemId: 'Outfit_001_Basic', holder: 'Outfit', equipped: false, count: 1 },
             { itemId: 'Back_001_Basic', holder: 'Back', equipped: true, count: 1 },
+            { itemId: 'Neck_001_Basic', holder: 'Neck', equipped: true, count: 1 },
         ],
         force: true,
     });

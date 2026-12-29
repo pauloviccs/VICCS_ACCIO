@@ -134,6 +134,12 @@
         }
     });
 
+    Events.on('viccs:classes:ceremonyState', (raw) => {
+        if (teacherView >= 0 && teacherReady) {
+            Web.emit(teacherView, 'viccs:classes:ceremony:state', parse(raw));
+        }
+    });
+
     Events.on('viccs:classes:minigame:start', (raw) => {
         const data = parse(raw);
         const v = ensureMinigameView();

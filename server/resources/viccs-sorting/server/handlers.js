@@ -12,6 +12,7 @@ const {
     submitFinalChoice,
     buildClientPrompt,
 } = require('./service');
+const { createCeremonyQueueService } = require('./ceremony-queue');
 
 function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, config, events, logger }) {
     const rateLimiter = hmp.rateLimit.create({
@@ -26,7 +27,55 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, confi
     const pendingFastTravels = new Map();
     const pendingTeleports = new Map();
     const pausedCharacterIds = new Set();
+    const activeCeremonyContextByChar = new Map();
     let cachedGreatHallCoords = null;
+
+    function getAllOnlinePlayers() {
+        try {
+            if (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getAll === 'function') {
+                return PlayerManager.getAll().filter((p) => isPlayerConnected(p));
+            }
+            if (typeof Player !== 'undefined' && typeof Player.all === 'function') {
+                return Player.all().filter((p) => isPlayerConnected(p));
+            }
+        } catch (_) {}
+        return [];
+    }
+
+    const ceremonyQueue = createCeremonyQueueService({
+        database,
+        config,
+        houses,
+        core,
+        viccsUi,
+        viccsCore,
+        events,
+        logger,
+        getOnlinePlayers: getAllOnlinePlayers,
+        startQuizForPlayer: async (targetPlayer, ctx = {}) => {
+            const ch = core?.characters?.active?.(targetPlayer);
+            if (ch?.id && ctx?.ceremonyId) {
+                activeCeremonyContextByChar.set(Number(ch.id), {
+                    ceremonyId: ctx.ceremonyId,
+                    teacherCharacterId: ctx.teacherCharacterId || null,
+                });
+            }
+            return await startOrResumeForPlayer(targetPlayer, { silent: false });
+        },
+        transportPlayer: async (targetPlayer, dest) => {
+            if (!targetPlayer || !dest) return { ok: false, reason: 'missing_dest' };
+            const coords = {
+                x: Number(dest.x),
+                y: Number(dest.y),
+                z: Number(dest.z),
+                yaw: Number.isFinite(Number(dest.yaw)) ? Number(dest.yaw) : undefined,
+            };
+            if (![coords.x, coords.y, coords.z].every(Number.isFinite)) {
+                return { ok: false, reason: 'invalid_coords' };
+            }
+            return await waitForTeleport(targetPlayer, coords, Math.max(3000, Number(config.ceremonyLocation?.timeoutMs) || 12000));
+        },
+    });
 
     function resolveOnlinePlayer(playerOrId) {
         if (playerOrId && typeof playerOrId === 'object' && 'id' in playerOrId) {
@@ -273,19 +322,101 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, confi
             robesNotice,
         }));
 
+        // XP de milestone idempotente por personagem
+        let xpAwarded = 0;
+        if (viccsCore?.xp?.grant) {
+            try {
+                const milestoneAmount = Math.max(1, Math.trunc(Number(config.rules?.milestoneXp) || 100));
+                const xpRes = await viccsCore.xp.grant({
+                    characterId: completedSession.characterId,
+                    player,
+                    source: 'milestone_completed',
+                    amount: milestoneAmount,
+                    reference: `sorting:${completedSession.characterId}`,
+                    reason: `Cerimônia do Chapéu Seletor concluída (${primaryMeta.name})`,
+                    metadata: {
+                        house: primaryMeta.slug,
+                        playerChoice: completedSession.playerChoice || null,
+                    },
+                });
+                if (xpRes?.granted) xpAwarded = milestoneAmount;
+            } catch (xpErr) {
+                logger.warn(`XP de seleção ignorado para char #${completedSession.characterId}: ${xpErr instanceof Error ? xpErr.message : String(xpErr)}`);
+            }
+        }
+
+        // Auditoria completa da seleção (minigame vs website vs escolha final)
+        const ctx = activeCeremonyContextByChar.get(Number(completedSession.characterId)) || null;
+        activeCeremonyContextByChar.delete(Number(completedSession.characterId));
+        if (viccsCore?.audit?.record) {
+            try {
+                await viccsCore.audit.record({
+                    resource: 'viccs-sorting',
+                    action: 'sorting.ceremony.selected',
+                    actorCharacterId: ctx?.teacherCharacterId || completedSession.characterId,
+                    actorName: player?.nickname || `Char #${completedSession.characterId}`,
+                    targetCharacterId: completedSession.characterId,
+                    reason: `Seleção concluída: ${primaryMeta.name} (${completedSession.playerChoice || 'QUIZ'})`,
+                    before: { house: null },
+                    after: {
+                        ceremonyId: ctx?.ceremonyId || null,
+                        teacherCharacterId: ctx?.teacherCharacterId || null,
+                        studentCharacterId: completedSession.characterId,
+                        answersSummary: completedSession.answersSummary || [],
+                        suggestedHouse: completedSession.suggestedHouse
+                            ? (config.houses?.[completedSession.suggestedHouse]?.slug || completedSession.suggestedHouse)
+                            : null,
+                        preferredHouse: completedSession.preferredHouse
+                            ? (config.houses?.[completedSession.preferredHouse]?.slug || completedSession.preferredHouse)
+                            : null,
+                        playerChoice: completedSession.playerChoice || null,
+                        primaryHouse: primaryMeta.slug,
+                        hatstall: Boolean(completedSession.isHatstallTriggered),
+                        xpAwarded,
+                    },
+                });
+            } catch (_) {}
+        }
+
         events.emit('viccs:sorting:completed', {
             characterId: completedSession.characterId,
             playerId: player.id,
+            ceremonyId: ctx?.ceremonyId || null,
+            teacherCharacterId: ctx?.teacherCharacterId || null,
             primaryHouse: primaryMeta.slug,
             secondaryHouse: secondaryMeta?.slug || null,
+            suggestedHouse: completedSession.suggestedHouse
+                ? (config.houses?.[completedSession.suggestedHouse]?.slug || null)
+                : null,
             preferredHouse: completedSession.preferredHouse
                 ? (config.houses?.[completedSession.preferredHouse]?.slug || null)
                 : null,
             playerChoice: completedSession.playerChoice || null,
             hatstall: Boolean(completedSession.isHatstallTriggered),
             scoreDiff: completedSession.scoreDiff,
+            xpAwarded,
             timestamp: Date.now(),
         });
+
+        // Avanço automático da fila coletiva quando o aluno fazia parte de uma cerimônia
+        if (typeof ceremonyQueue?.onStudentSorted === 'function') {
+            try {
+                await ceremonyQueue.onStudentSorted({
+                    characterId: completedSession.characterId,
+                    suggestedHouse: completedSession.suggestedHouse
+                        ? (config.houses?.[completedSession.suggestedHouse]?.slug || null)
+                        : null,
+                    preferredHouse: completedSession.preferredHouse
+                        ? (config.houses?.[completedSession.preferredHouse]?.slug || null)
+                        : null,
+                    chosenHouse: primaryMeta.slug,
+                    playerChoice: completedSession.playerChoice || null,
+                    houseName: primaryMeta.name,
+                });
+            } catch (qErr) {
+                logger.warn(`Erro ao avançar fila após seleção #${completedSession.characterId}: ${qErr instanceof Error ? qErr.message : String(qErr)}`);
+            }
+        }
 
         return completedSession;
     }
@@ -423,6 +554,8 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, confi
                 questionBank: config.questionBank,
                 hatstallQuestion: config.hatstallQuestion,
                 hatstallThreshold: Number(config.rules?.hatstallThreshold) || 1.6,
+                tieBreakOrder: config.rules?.tieBreakOrder || ['G', 'R', 'H', 'S'],
+                preferPreferredHouseOnTie: config.rules?.preferPreferredHouseOnTie !== false,
             });
         } catch (error) {
             logger.warn(`Resposta rejeitada para char #${character.id}: ${error instanceof Error ? error.message : String(error)}`);
@@ -651,6 +784,18 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, confi
 
         events.onClient('viccs:sorting:chooseHouse', (player, rawPayload) => handleChooseHouse(player, rawPayload));
 
+        events.onClient('viccs:sorting:sitOnStool', (player) => {
+            void ceremonyQueue.sitOnStool({ player, skipDistanceCheck: false }).then((res) => {
+                if (!res?.ok && res?.message) {
+                    viccsUi.notify(player, {
+                        title: 'Chapéu Seletor',
+                        message: res.message,
+                        tone: 'warning',
+                    });
+                }
+            }).catch(() => {});
+        });
+
         events.onClient('viccs:sorting:pause', async (player) => {
             if (!player) return;
             const character = core.characters.active(player);
@@ -731,10 +876,12 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, confi
             const character = core.characters.active(player);
             if (character) {
                 pausedCharacterIds.delete(character.id);
+                activeCeremonyContextByChar.delete(Number(character.id));
                 if (activeDeliberations.has(character.id)) {
                     clearTimeout(activeDeliberations.get(character.id));
                     activeDeliberations.delete(character.id);
                 }
+                void ceremonyQueue.onStudentDisconnected({ characterId: character.id }).catch(() => {});
             }
         });
 
@@ -773,6 +920,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, confi
         resetForCharacter,
         registerEvents,
         stopAll,
+        queue: ceremonyQueue,
     };
 }
 

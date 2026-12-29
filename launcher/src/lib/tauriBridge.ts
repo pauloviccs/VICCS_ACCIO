@@ -4,12 +4,15 @@ import { openUrl } from '@tauri-apps/plugin-opener';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import {
   BackendHealthStatus,
+  ClientLogInspection,
+  ClientLogRateLimitStatus,
   EnvironmentDiagnostics,
   LauncherSettings,
   LauncherUpdateCheck,
   LogExportResult,
   LogOverview,
   ManifestFetchOutcome,
+  SendClientLogResult,
   ServerEndpointSpec,
   ServerProbeResult,
   SyncInspectionReport,
@@ -48,6 +51,27 @@ export const tauriBridge = {
     invoke<void>('log_frontend_event', { level, category, message }).catch(() => undefined),
   exportDiagnosticLog: (manifestUrl?: string, frontendSummary?: string) =>
     invoke<LogExportResult>('export_diagnostic_log', { manifestUrl, frontendSummary }),
+  inspectClientLog: (manifestClientVersion?: string | null) =>
+    invoke<ClientLogInspection>('inspect_client_log', {
+      manifestClientVersion: manifestClientVersion ?? null,
+    }),
+  getClientLogRateLimit: (userId: string) =>
+    invoke<ClientLogRateLimitStatus>('get_client_log_rate_limit', { userId }),
+  openClientLogsFolder: () => invoke<void>('open_client_logs_folder'),
+  sendClientLog: (payload: {
+    accessToken: string;
+    userId: string;
+    title: string;
+    description: string;
+    manifestClientVersion?: string | null;
+  }) =>
+    invoke<SendClientLogResult>('send_client_log', {
+      accessToken: payload.accessToken,
+      userId: payload.userId,
+      title: payload.title,
+      description: payload.description,
+      manifestClientVersion: payload.manifestClientVersion ?? null,
+    }),
   openFolder: (path: string) => invoke<void>('open_folder_in_explorer', { path }),
   openExternalUrl: (url: string) => openUrl(url),
   pickDirectory: (title: string, defaultPath?: string) =>

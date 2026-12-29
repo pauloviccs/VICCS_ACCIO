@@ -242,6 +242,41 @@ export interface LogExportResult {
   content: string;
 }
 
+export interface ClientLogInspection {
+  logsDir: string;
+  found: boolean;
+  fileName: string | null;
+  filePath: string | null;
+  sizeBytes: number;
+  modifiedIso: string | null;
+  modifiedDisplay: string | null;
+  willCompress: boolean;
+  clientVersion: string;
+  launcherVersion: string;
+  maxUploadBytes: number;
+  message: string | null;
+}
+
+export interface ClientLogRateLimitStatus {
+  allowed: boolean;
+  retryAfterSeconds: number;
+  nextAllowedUnixSecs: number | null;
+  windowSeconds: number;
+}
+
+export interface SendClientLogResult {
+  ok: boolean;
+  submissionId: string | null;
+  fileName: string;
+  originalSizeBytes: number;
+  uploadedSizeBytes: number;
+  compressed: boolean;
+  truncated: boolean;
+  redactedCount: number;
+  cooldownSeconds: number;
+  message: string;
+}
+
 export type {
   NewsCategory,
   AccioNewsDoc,

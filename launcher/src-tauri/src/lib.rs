@@ -1,4 +1,5 @@
 mod auth_loopback;
+mod client_log;
 mod config;
 mod game_detect;
 mod game_launcher;
@@ -8,13 +9,19 @@ mod mod_sync;
 mod updater;
 
 use auth_loopback::{start_oauth_loopback, LoopbackState};
+use client_log::{
+    check_rate_limit, client_logs_dir, current_unix_secs, inspect_client_log as run_inspect_client_log,
+    rate_limit_file_path, send_client_log_flow, ClientLogInspection, RateLimitStatus, SendClientLogResult,
+    RATE_LIMIT_SECONDS, SUBMIT_CLIENT_LOG_PATH,
+};
 use config::{load_settings, save_settings, LauncherSettings};
 use game_detect::{gather_diagnostics, EnvironmentDiagnostics};
 use game_launcher::launch_game_with_ticket;
 use logger::{export_snapshot, get_overview, LogExportResult, LogOverview};
 use manifest::{
     check_backend_health as probe_backend_health, fetch_manifest, probe_server, BackendHealthStatus,
-    ManifestFetchOutcome, ServerEndpointSpec, ServerProbeResult, LAUNCHER_DISPLAY_VERSION,
+    ManifestFetchOutcome, ServerEndpointSpec, ServerProbeResult, LAUNCHER_DISPLAY_VERSION, SUPABASE_ANON_KEY,
+    SUPABASE_URL,
 };
 use mod_sync::{clear_server_resource_cache, inspect_sync_state, sync_all_required, SyncInspectionReport};
 use std::sync::Arc;
@@ -218,6 +225,52 @@ fn open_folder_in_explorer(path: String) -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+fn inspect_client_log(manifest_client_version: Option<String>) -> ClientLogInspection {
+    let settings = load_settings();
+    let client_dir = std::path::PathBuf::from(&settings.arcanemp_client_dir);
+    run_inspect_client_log(&client_dir, manifest_client_version.as_deref())
+}
+
+#[tauri::command]
+fn get_client_log_rate_limit(user_id: String) -> RateLimitStatus {
+    check_rate_limit(&rate_limit_file_path(), &user_id, current_unix_secs(), RATE_LIMIT_SECONDS)
+}
+
+#[tauri::command]
+fn open_client_logs_folder() -> Result<(), String> {
+    let settings = load_settings();
+    let client_dir = std::path::PathBuf::from(&settings.arcanemp_client_dir);
+    let logs = client_logs_dir(&client_dir);
+    open_folder_in_explorer(logs.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn send_client_log(
+    access_token: String,
+    user_id: String,
+    title: String,
+    description: String,
+    manifest_client_version: Option<String>,
+) -> Result<SendClientLogResult, String> {
+    let settings = load_settings();
+    let client_dir = std::path::PathBuf::from(&settings.arcanemp_client_dir);
+    let endpoint = format!("{SUPABASE_URL}{SUBMIT_CLIENT_LOG_PATH}");
+    send_client_log_flow(
+        &client_dir,
+        &rate_limit_file_path(),
+        &endpoint,
+        SUPABASE_ANON_KEY,
+        &access_token,
+        &user_id,
+        &title,
+        &description,
+        manifest_client_version.as_deref(),
+    )
+    .await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -251,6 +304,10 @@ pub fn run() {
             log_frontend_event,
             export_diagnostic_log,
             open_folder_in_explorer,
+            inspect_client_log,
+            get_client_log_rate_limit,
+            open_client_logs_folder,
+            send_client_log,
         ])
         .run(tauri::generate_context!())
         .expect("Erro ao executar Accio RP Launcher");

@@ -1,6 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Copy, FileText, FolderOpen, FolderSearch, RefreshCw, Save, Sparkles } from 'lucide-react';
 import {
+  Check,
+  Clock,
+  Copy,
+  FileText,
+  FolderOpen,
+  FolderSearch,
+  RefreshCw,
+  Save,
+  Send,
+  Sparkles,
+} from 'lucide-react';
+import {
+  ClientLogInspection,
+  DiscordUser,
   EnvironmentDiagnostics,
   LauncherSettings,
   LauncherUpdateCheck,
@@ -10,6 +23,7 @@ import {
 } from '../types/launcher';
 import { tauriBridge } from '../lib/tauriBridge';
 import { soundFx } from '../lib/sound';
+import { formatBytesCompact, formatCooldownMmSs } from '../lib/clientLogValidation';
 import { ArcaneFrame } from './ArcaneOrnaments';
 
 interface SettingsStageProps {
@@ -17,6 +31,9 @@ interface SettingsStageProps {
   diagnostics: EnvironmentDiagnostics | null;
   updateInfo: LauncherUpdateCheck | null;
   logsOverview: LogOverview | null;
+  clientLogInspection: ClientLogInspection | null;
+  clientLogCooldown: number;
+  user: DiscordUser | null;
   allSystemsOnline: boolean;
   isRefreshing: boolean;
   updatingApp: boolean;
@@ -25,6 +42,8 @@ interface SettingsStageProps {
   onCheckUpdate: () => void;
   onInstallUpdate: () => void;
   onExportLog: () => Promise<LogExportResult>;
+  onOpenSendClientLog: () => void;
+  onOpenClientLogsFolder: () => void;
   onOpenFolder: (path: string) => void;
 }
 
@@ -33,6 +52,9 @@ export const SettingsStage: React.FC<SettingsStageProps> = ({
   diagnostics,
   updateInfo,
   logsOverview,
+  clientLogInspection,
+  clientLogCooldown,
+  user,
   allSystemsOnline,
   isRefreshing,
   updatingApp,
@@ -41,6 +63,8 @@ export const SettingsStage: React.FC<SettingsStageProps> = ({
   onCheckUpdate,
   onInstallUpdate,
   onExportLog,
+  onOpenSendClientLog,
+  onOpenClientLogsFolder,
   onOpenFolder,
 }) => {
   const [draft, setDraft] = useState<LauncherSettings | null>(settings);
@@ -277,8 +301,98 @@ export const SettingsStage: React.FC<SettingsStageProps> = ({
         )}
       </ArcaneFrame>
 
-      {/* Logs & Diagnostico Simples */}
-      <ArcaneFrame className="p-5 space-y-3.5 animate-stagger-in" style={{ animationDelay: '150ms' }}>
+      {/* Suporte — Log do Cliente ArcaneMP */}
+      <ArcaneFrame className="p-5 space-y-3.5 animate-stagger-in" style={{ animationDelay: '130ms' }}>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-[260px] flex-1 items-start gap-3">
+            <img
+              src="/assets/UI_T_FG_OwlMail.png"
+              alt="Suporte"
+              className="h-11 w-11 shrink-0 rounded-sm border border-[var(--house-border)] bg-[#0A0808] object-contain p-1"
+            />
+            <div className="min-w-0 space-y-1">
+              <span className="eyebrow text-[10px]">Suporte</span>
+              <h3 className="font-display text-lg text-[#F3EDE2]">Suporte ao Jogador</h3>
+              <p className="text-xs text-[#C2B6AA]">
+                Envie automaticamente o log mais recente do cliente selecionado diretamente para a equipe. Credenciais e tokens são removidos antes do envio.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              disabled={!user || clientLogCooldown > 0}
+              title={
+                !user
+                  ? 'Entre com sua conta Discord para enviar o log do cliente.'
+                  : clientLogCooldown > 0
+                    ? `Aguarde ${formatCooldownMmSs(clientLogCooldown)} para enviar outro log.`
+                    : undefined
+              }
+              onMouseEnter={() => soundFx.playHover()}
+              onClick={() => {
+                soundFx.playClick();
+                onOpenSendClientLog();
+              }}
+              className="btn-bevel-primary inline-flex min-h-[44px] cursor-pointer items-center gap-2 px-4 py-2.5 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {clientLogCooldown > 0 ? (
+                <>
+                  <Clock className="h-4 w-4" />
+                  <span>Aguarde {formatCooldownMmSs(clientLogCooldown)}</span>
+                </>
+              ) : (
+                <>
+                  <Send className="h-4 w-4" />
+                  <span>Enviar log do cliente</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onMouseEnter={() => soundFx.playHover()}
+              onClick={() => {
+                soundFx.playClick();
+                onOpenClientLogsFolder();
+              }}
+              className="btn-bevel-secondary inline-flex min-h-[44px] cursor-pointer items-center gap-2 px-4 py-2.5 text-xs font-semibold"
+            >
+              <FolderOpen className="h-4 w-4 text-[var(--house-accent)]" />
+              <span>Abrir pasta de logs</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="space-y-1 border border-[var(--hair-soft)] bg-[#0A0808]/90 px-3.5 py-2.5 font-mono text-[11px] text-[#C2B6AA]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="min-w-0 truncate">
+              <span className="text-[#96877A]">Pasta do cliente:</span>{' '}
+              {clientLogInspection?.logsDir || `${draft.arcanempClientDir}\\logs`}
+            </span>
+            {!user && (
+              <span className="text-[#F5D276]">Entre com sua conta Discord para enviar o log.</span>
+            )}
+          </div>
+          {clientLogInspection?.found ? (
+            <p className="truncate text-[#9fd3b4]">
+              Log mais recente: <strong>{clientLogInspection.fileName}</strong> (
+              {formatBytesCompact(clientLogInspection.sizeBytes)}) ·{' '}
+              {clientLogInspection.modifiedDisplay || '-'}
+              {clientLogInspection.willCompress ? ' · será compactado em .zip' : ''}
+            </p>
+          ) : (
+            <p className="truncate text-[#C2B6AA]">
+              {clientLogInspection?.message ||
+                'Abra o jogo ao menos uma vez para gerar o log do cliente.'}
+            </p>
+          )}
+        </div>
+      </ArcaneFrame>
+
+      {/* Logs & Diagnostico Simples (Launcher — preservado intacto) */}
+      <ArcaneFrame className="p-5 space-y-3.5 animate-stagger-in" style={{ animationDelay: '180ms' }}>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
             <span className="eyebrow text-[10px]">Diagnóstico & Suporte</span>

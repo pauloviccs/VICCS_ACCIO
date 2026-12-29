@@ -3,6 +3,8 @@ import { Gem, Home, Layers, Newspaper, Settings } from 'lucide-react';
 import {
   AccioNewsPost,
   CharacterApplication,
+  ClientLogInspection,
+  ClientLogRateLimitStatus,
   CrystalWalletSummary,
   DiscordUser,
   EnvironmentDiagnostics,
@@ -12,6 +14,7 @@ import {
   LauncherUpdateProgress,
   LogExportResult,
   LogOverview,
+  SendClientLogResult,
   ServerEndpointSpec,
   ServerProbeResult,
   SyncInspectionReport,
@@ -46,6 +49,7 @@ import { HomeStage } from './components/HomeStage';
 import { ModsSyncStage } from './components/ModsSyncStage';
 import { SettingsStage } from './components/SettingsStage';
 import { NewsCrystalsModal, NewsCrystalsModalTab } from './components/NewsCrystalsModal';
+import { SendClientLogModal, SendClientLogModalPhase } from './components/SendClientLogModal';
 import { FloatingUpdateToast } from './components/FloatingUpdateToast';
 
 type ActiveTab = 'home' | 'mods' | 'settings';
@@ -101,6 +105,14 @@ export const App: React.FC = () => {
   const [newsCrystalsOpen, setNewsCrystalsOpen] = useState(false);
   const [newsCrystalsTab, setNewsCrystalsTab] = useState<NewsCrystalsModalTab>('news');
   const [selectedNewsPostId, setSelectedNewsPostId] = useState<string | null>(null);
+
+  const [sendLogModalOpen, setSendLogModalOpen] = useState(false);
+  const [clientLogInspection, setClientLogInspection] = useState<ClientLogInspection | null>(null);
+  const [clientLogRateLimit, setClientLogRateLimit] = useState<ClientLogRateLimitStatus | null>(null);
+  const [clientLogCooldown, setClientLogCooldown] = useState(0);
+  const [sendLogPhase, setSendLogPhase] = useState<SendClientLogModalPhase>('idle');
+  const [sendLogError, setSendLogError] = useState<string | null>(null);
+  const [sendLogResult, setSendLogResult] = useState<SendClientLogResult | null>(null);
 
   const approvedApplications = useMemo(
     () => applications.filter((a) => a.status === 'approved' && !a.deleted_at),
@@ -794,6 +806,122 @@ export const App: React.FC = () => {
     return result;
   };
 
+  const refreshClientLogState = useCallback(async () => {
+    try {
+      const inspected = await tauriBridge.inspectClientLog(manifest?.clientRuntime?.arcanempVersion ?? null);
+      setClientLogInspection(inspected);
+    } catch {
+      setClientLogInspection(null);
+    }
+    if (user?.id) {
+      try {
+        const rl = await tauriBridge.getClientLogRateLimit(user.id);
+        setClientLogRateLimit(rl);
+        setClientLogCooldown(rl.allowed ? 0 : Math.max(0, rl.retryAfterSeconds));
+      } catch {
+        setClientLogRateLimit(null);
+      }
+    } else {
+      setClientLogRateLimit(null);
+      setClientLogCooldown(0);
+    }
+  }, [manifest?.clientRuntime?.arcanempVersion, user?.id]);
+
+  useEffect(() => {
+    if (activeTab === 'settings' || sendLogModalOpen) {
+      void refreshClientLogState();
+    }
+  }, [activeTab, sendLogModalOpen, settings?.arcanempClientDir, refreshClientLogState]);
+
+  useEffect(() => {
+    if (clientLogCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setClientLogCooldown((prev) => {
+        if (prev <= 1) {
+          setClientLogRateLimit((old) =>
+            old ? { ...old, allowed: true, retryAfterSeconds: 0, nextAllowedUnixSecs: null } : old
+          );
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [clientLogCooldown > 0]);
+
+  const handleOpenSendClientLog = async () => {
+    setSendLogPhase('idle');
+    setSendLogError(null);
+    setSendLogResult(null);
+    setSendLogModalOpen(true);
+    await refreshClientLogState();
+  };
+
+  const handleOpenClientLogsFolder = async () => {
+    try {
+      await tauriBridge.openClientLogsFolder();
+    } catch (err) {
+      setBannerNotice({
+        tone: 'error',
+        text: formatAppError(err, 'Não foi possível abrir a pasta de logs do cliente.'),
+      });
+    }
+  };
+
+  const handleSendClientLog = async (values: { title: string; description: string }) => {
+    if (!user?.id) {
+      setSendLogPhase('error');
+      setSendLogError('Entre com sua conta Discord para enviar o log do cliente.');
+      return;
+    }
+    setSendLogPhase('sending');
+    setSendLogError(null);
+    try {
+      const { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
+      const accessToken = sessionData?.session?.access_token;
+      if (sessionErr || !accessToken) {
+        setSendLogPhase('error');
+        setSendLogError('Sua sessão expirou. Entre novamente com sua conta Discord e tente de novo.');
+        return;
+      }
+
+      const res = await tauriBridge.sendClientLog({
+        accessToken,
+        userId: user.id,
+        title: values.title,
+        description: values.description,
+        manifestClientVersion: manifest?.clientRuntime?.arcanempVersion ?? null,
+      });
+      setSendLogResult(res);
+      setSendLogPhase('success');
+      soundFx.playSparkle();
+      const cooldown = Math.max(1, res.cooldownSeconds || 300);
+      setClientLogCooldown(cooldown);
+      setClientLogRateLimit({
+        allowed: false,
+        retryAfterSeconds: cooldown,
+        nextAllowedUnixSecs: Math.floor(Date.now() / 1000) + cooldown,
+        windowSeconds: cooldown,
+      });
+      setBannerNotice({
+        tone: 'success',
+        text: `Log do cliente enviado para o suporte: ${res.fileName}`,
+      });
+    } catch (err) {
+      const msg = formatAppError(err, 'Erro ao enviar o log do cliente. Tente novamente.');
+      setSendLogPhase('error');
+      setSendLogError(msg);
+      // Sincroniza rate limit caso o servidor tenha retornado 429
+      try {
+        const rl = await tauriBridge.getClientLogRateLimit(user.id);
+        setClientLogRateLimit(rl);
+        setClientLogCooldown(rl.allowed ? 0 : Math.max(0, rl.retryAfterSeconds));
+      } catch {
+        // mantem estado atual sem mascarar o erro
+      }
+    }
+  };
+
   return (
     <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[#0A0808] text-[#F3EDE2]">
       {showSplash && (
@@ -980,6 +1108,9 @@ export const App: React.FC = () => {
                 diagnostics={diagnostics}
                 updateInfo={updateInfo}
                 logsOverview={logsOverview}
+                clientLogInspection={clientLogInspection}
+                clientLogCooldown={clientLogCooldown}
+                user={user}
                 allSystemsOnline={systemReadiness.allSystemsOnline}
                 isRefreshing={isRefreshingEnv}
                 updatingApp={updatingApp}
@@ -988,12 +1119,37 @@ export const App: React.FC = () => {
                 onCheckUpdate={() => void refreshLauncherEnvironment(settings?.manifestUrl, true)}
                 onInstallUpdate={() => void handleApplyUpdate()}
                 onExportLog={handleExportLog}
+                onOpenSendClientLog={() => void handleOpenSendClientLog()}
+                onOpenClientLogsFolder={() => void handleOpenClientLogsFolder()}
                 onOpenFolder={(p) => void tauriBridge.openFolder(p)}
               />
             )}
           </div>
         </main>
       </div>
+
+      <SendClientLogModal
+        isOpen={sendLogModalOpen}
+        user={user}
+        inspection={clientLogInspection}
+        rateLimit={clientLogRateLimit}
+        cooldownRemaining={clientLogCooldown}
+        phase={sendLogPhase}
+        errorMessage={sendLogError}
+        result={sendLogResult}
+        onClose={() => {
+          setSendLogModalOpen(false);
+          if (sendLogPhase === 'success') {
+            setSendLogPhase('idle');
+            setSendLogResult(null);
+          }
+        }}
+        onSubmit={handleSendClientLog}
+        onResetFeedback={() => {
+          setSendLogPhase('idle');
+          setSendLogError(null);
+        }}
+      />
 
       <NewsCrystalsModal
         isOpen={newsCrystalsOpen}

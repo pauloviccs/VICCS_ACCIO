@@ -43,6 +43,15 @@
             </div>
         </div>
 
+        <!-- Faixa Efêmera de Feedback (XP, Nível e Feitiço Aprendido — fixa abaixo da bússola) -->
+        <div id="hud-feedback-strip" class="hud-feedback-strip hidden" aria-live="polite" aria-atomic="true">
+            <img id="hud-feedback-icon" class="hud-feedback-icon hidden" src="" alt="" />
+            <div class="hud-feedback-copy">
+                <strong id="hud-feedback-title" class="hud-feedback-title"></strong>
+                <span id="hud-feedback-sub" class="hud-feedback-sub"></span>
+            </div>
+        </div>
+
         <!-- Painel de Quests MMORPG (Lado Direito — estilo WoW / New World / Hogwarts Legacy) -->
         <aside class="hud-quest-card frame hidden" id="hud-quest-card" data-hud-widget="quests" data-widget-label="Missões">
             <header class="hud-quest-head">
@@ -63,6 +72,11 @@
 
         <!-- Minimapa Quadrado + Vitais (Canto Inferior Esquerdo) -->
         <div class="hud-bottom-left" id="hud-bottom-left" data-hud-widget="vitals" data-widget-label="Minimapa &amp; Vitais">
+            <!-- Alerta Diegético de Necessidade (ancorado em vitais — acompanha o arraste) -->
+            <div id="hud-vitals-alert" class="hud-vitals-alert hidden" aria-live="polite" aria-atomic="true">
+                <img class="hud-vitals-alert-icon" src="fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_HUD_NPC_Alert.png" alt="" />
+                <span id="hud-vitals-alert-text" class="hud-vitals-alert-text"></span>
+            </div>
             <div class="hud-minimap-frame" id="hud-minimap">
                 <img id="hud-minimap-img" class="hud-minimap-img hidden" alt="" />
                 <canvas id="hud-minimap-art" class="hud-minimap-art hidden" width="144" height="144"></canvas>
@@ -75,12 +89,13 @@
 
             <div class="hud-vitals" id="hud-vitals">
                 <div class="hud-crest-wrap">
-                    <img id="hud-crest" class="hud-crest" src="fw://resources/viccs-ui/ui/assets/emblemas/gryffindor.png" alt="" />
+                    <img id="hud-crest" class="hud-crest" src="fw://resources/viccs-ui/ui/assets/seals/hogwarts-crest.png" alt="" />
                 </div>
                 <div class="hud-bars">
                     <div class="hud-name-line">
                         <span id="hud-name" class="hud-name">Bruxo</span>
-                        <span id="hud-shield-pill" class="hud-shield-pill hidden" aria-live="polite">✦ Escudo Mágico <strong id="hud-shield-val">+0</strong></span>
+                        <span id="hud-level-badge" class="hud-level-badge hidden" title="Nível Accio">Nv. 1</span>
+                        <span id="hud-shield-pill" class="hud-shield-pill hidden" aria-live="polite">Escudo Mágico <strong id="hud-shield-val">+0</strong></span>
                         <span id="hud-house-year" class="hud-sub">Hogwarts • 1º Ano</span>
                     </div>
 
@@ -184,6 +199,7 @@
 
     <script src="../ornaments.js"></script>
     <script src="../worldmap/projection.js"></script>
+    <script src="./hud-alerts.js"></script>
     <script src="./app.js"></script>
 </body>
 </html>

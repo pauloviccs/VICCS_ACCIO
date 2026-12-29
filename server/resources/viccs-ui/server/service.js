@@ -767,7 +767,11 @@ function buildHudPayload({
     yearLabel = '1º Ano',
     name = 'Bruxo',
     galleons = null,
+    level = null,
 } = {}) {
+    const cleanLevel = level !== null && level !== undefined && Number.isFinite(Number(level)) && Number(level) > 0
+        ? Math.round(Number(level))
+        : null;
     return {
         hasCharacter: Boolean(hasCharacter),
         house: resolveHouseTheme(house, 'gryffindor'),
@@ -777,6 +781,7 @@ function buildHudPayload({
         galleons: galleons !== null && galleons !== undefined && Number.isFinite(Number(galleons))
             ? Number(galleons)
             : null,
+        level: cleanLevel,
     };
 }
 

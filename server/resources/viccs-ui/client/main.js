@@ -383,6 +383,7 @@ let hudMeta = {
     yearLabel: '1º Ano',
     name: 'Bruxo',
     galleons: null,
+    level: null,
 };
 let hudNeeds = null;
 let hudSpells = null;
@@ -2732,6 +2733,7 @@ function pushHudUpdate() {
         yearLabel: hudMeta.yearLabel,
         name: hudMeta.name,
         galleons: hudMeta.galleons,
+        level: hudMeta.level,
         health,
         maxHealth,
         wandEquipped,
@@ -5962,6 +5964,27 @@ Events.on('viccs:ui:hud:quests', (raw) => {
     if (data) {
         hudQuests = data;
         pushHudUpdate();
+    }
+});
+
+Events.on('viccs:ui:hud:xp', (raw) => {
+    const data = parseJsonSafe(raw, null);
+    if (!data) return;
+    const nextLevel = Number(data.levelAfter ?? data.level);
+    if (Number.isFinite(nextLevel) && nextLevel > 0) {
+        hudMeta = { ...hudMeta, level: Math.round(nextLevel) };
+    }
+    if (hudView >= 0 && hudReady) {
+        try { Web.emit(hudView, 'viccs:ui:hud:xp', data); } catch (_) { }
+    }
+    pushHudUpdate();
+});
+
+Events.on('viccs:ui:hud:spellLearned', (raw) => {
+    const data = parseJsonSafe(raw, null);
+    if (!data) return;
+    if (hudView >= 0 && hudReady) {
+        try { Web.emit(hudView, 'viccs:ui:hud:spellLearned', data); } catch (_) { }
     }
 });
 Events.on('viccs:quests:hudSync', (raw) => {

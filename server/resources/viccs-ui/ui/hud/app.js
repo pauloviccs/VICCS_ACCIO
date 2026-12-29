@@ -3,7 +3,14 @@
 const rootEl = document.getElementById('hud-root');
 const crestEl = document.getElementById('hud-crest');
 const nameEl = document.getElementById('hud-name');
+const levelBadgeEl = document.getElementById('hud-level-badge');
 const houseYearEl = document.getElementById('hud-house-year');
+const vitalsAlertEl = document.getElementById('hud-vitals-alert');
+const vitalsAlertTextEl = document.getElementById('hud-vitals-alert-text');
+const feedbackStripEl = document.getElementById('hud-feedback-strip');
+const feedbackIconEl = document.getElementById('hud-feedback-icon');
+const feedbackTitleEl = document.getElementById('hud-feedback-title');
+const feedbackSubEl = document.getElementById('hud-feedback-sub');
 const healthRowEl = document.getElementById('hud-health-row');
 const healthFillEl = document.getElementById('hud-health-fill');
 const shieldFillEl = document.getElementById('hud-shield-fill');
@@ -182,6 +189,68 @@ let spellCooldownRaf = null;
 let lastVoiceTierRendered = null;
 const slotCooldownTrack = new Map();
 const slotReadyBurstUntil = new Map();
+const needsAlertTracker = window.ViccsHudAlerts?.createNeedsAlertTracker
+    ? window.ViccsHudAlerts.createNeedsAlertTracker()
+    : null;
+const feedbackQueue = window.ViccsHudAlerts?.createFeedbackQueue
+    ? window.ViccsHudAlerts.createFeedbackQueue()
+    : null;
+let vitalsAlertHideTimer = null;
+let feedbackHideTimer = null;
+
+function renderVitalsAlert(alert) {
+    if (!vitalsAlertEl || !vitalsAlertTextEl) return;
+    if (vitalsAlertHideTimer) {
+        clearTimeout(vitalsAlertHideTimer);
+        vitalsAlertHideTimer = null;
+    }
+    if (!alert || !alert.text || editorOpen) {
+        vitalsAlertEl.classList.add('hidden');
+        vitalsAlertEl.classList.remove('tier-warning', 'tier-critical', 'tier-severe');
+        return;
+    }
+    vitalsAlertTextEl.textContent = String(alert.text);
+    vitalsAlertEl.classList.remove('hidden', 'tier-warning', 'tier-critical', 'tier-severe');
+    vitalsAlertEl.classList.add(`tier-${alert.severity || 'warning'}`);
+    const remainingMs = Math.max(250, Number(alert.expiresAt || 0) - Date.now());
+    vitalsAlertHideTimer = setTimeout(() => {
+        vitalsAlertHideTimer = null;
+        vitalsAlertEl.classList.add('hidden');
+        vitalsAlertEl.classList.remove('tier-warning', 'tier-critical', 'tier-severe');
+    }, remainingMs);
+}
+
+function renderFeedbackStrip() {
+    if (!feedbackStripEl || !feedbackTitleEl || !feedbackSubEl || !feedbackQueue) return;
+    if (feedbackHideTimer) {
+        clearTimeout(feedbackHideTimer);
+        feedbackHideTimer = null;
+    }
+    const active = feedbackQueue.getActive(Date.now());
+    if (!active || editorOpen) {
+        feedbackStripEl.classList.add('hidden');
+        feedbackStripEl.classList.remove('tone-xp', 'tone-gold');
+        return;
+    }
+    feedbackTitleEl.textContent = String(active.title || '');
+    feedbackSubEl.textContent = String(active.subtitle || '');
+    if (feedbackIconEl) {
+        if (active.icon) {
+            feedbackIconEl.src = String(active.icon);
+            feedbackIconEl.classList.remove('hidden');
+        } else {
+            feedbackIconEl.src = '';
+            feedbackIconEl.classList.add('hidden');
+        }
+    }
+    feedbackStripEl.classList.remove('hidden', 'tone-xp', 'tone-gold');
+    feedbackStripEl.classList.add(active.tone === 'gold' ? 'tone-gold' : 'tone-xp');
+    const remainingMs = Math.max(150, Number(active.expiresAt || 0) - Date.now());
+    feedbackHideTimer = setTimeout(() => {
+        feedbackHideTimer = null;
+        renderFeedbackStrip();
+    }, remainingMs);
+}
 
 if (window.ViccsOrnaments) {
     if (questCardEl) window.ViccsOrnaments.injectFrameCorners(questCardEl);
@@ -222,10 +291,13 @@ function send(event, payload = {}) {
 function applyTheme(house) {
     if (window.ViccsOrnaments?.houseEmblemUrl) {
         crestEl.src = window.ViccsOrnaments.houseEmblemUrl(house);
-    } else if (house) {
-        const clean = String(house).toLowerCase();
-        document.documentElement.setAttribute('data-house-theme', clean);
-        crestEl.src = `fw://resources/viccs-ui/ui/assets/emblemas/${clean}.png`;
+    } else {
+        const clean = String(house || '').trim().toLowerCase();
+        const valid = ['gryffindor', 'slytherin', 'ravenclaw', 'hufflepuff'].includes(clean);
+        document.documentElement.setAttribute('data-house-theme', valid ? clean : 'gryffindor');
+        crestEl.src = valid
+            ? `fw://resources/viccs-ui/ui/assets/emblemas/${clean}.png`
+            : 'fw://resources/viccs-ui/ui/assets/seals/hogwarts-crest.png';
     }
 }
 
@@ -1133,7 +1205,7 @@ function renderQuestTracker(questsData, playerPos, cameraYaw, minimapSpanCm = 55
     for (const step of Array.isArray(active.steps) ? active.steps : []) {
         const li = document.createElement('li');
         li.className = step.completed ? 'done' : '';
-        li.textContent = `${step.completed ? '✓' : '◇'} ${step.label}`;
+        li.textContent = String(step.label || '');
         questStepsEl.appendChild(li);
     }
     questCardEl.classList.remove('hidden');
@@ -1411,12 +1483,24 @@ function renderHud(data = {}) {
     if (data.house) applyTheme(data.house);
     nameEl.textContent = data.name || 'Bruxo';
     houseYearEl.textContent = [data.houseLabel, data.yearLabel].filter(Boolean).join(' • ') || 'Hogwarts';
+    if (levelBadgeEl) {
+        const lvl = Number(data.level);
+        if (Number.isFinite(lvl) && lvl > 0) {
+            levelBadgeEl.textContent = `Nv. ${Math.round(lvl)}`;
+            levelBadgeEl.classList.remove('hidden');
+        } else {
+            levelBadgeEl.classList.add('hidden');
+        }
+    }
 
     const hp = Number(data.health ?? data.needs?.health);
     const maxHp = Number(data.maxHealth ?? data.needs?.maxHealth ?? 100);
     setBar(healthFillEl, Number.isFinite(hp) ? hp : 100, Number.isFinite(maxHp) ? maxHp : 100);
 
     const needs = data.needs || {};
+    const evaluatedAlerts = needsAlertTracker
+        ? needsAlertTracker.evaluate({ health: hp, maxHealth: maxHp, needs }, Date.now())
+        : null;
     const shieldVal = Math.max(0, Number(needs.shieldExact ?? needs.shield ?? 0));
     const shieldMax = Math.max(1, Number(needs.shieldMax ?? 40));
     const hasShield = shieldVal > 0.05;
@@ -1429,7 +1513,11 @@ function renderHud(data = {}) {
         shieldValEl.textContent = `+${Math.round(shieldVal)}`;
     }
     if (healthRowEl) {
+        const hpCrit = Boolean(evaluatedAlerts?.bars?.healthCritical);
+        const hpSevere = Boolean(evaluatedAlerts?.bars?.healthSevere);
         healthRowEl.classList.toggle('shield-active', hasShield);
+        healthRowEl.classList.toggle('critical', hpCrit);
+        healthRowEl.classList.toggle('severe', hpSevere);
         healthRowEl.classList.toggle('starving', Boolean(needs.warnings?.starving || needs.warnings?.dehydrated));
     }
 
@@ -1442,7 +1530,7 @@ function renderHud(data = {}) {
     const manaDebuffed = Boolean(needs.warnings?.manaRegenDebuff || manaMult < 0.99);
     if (manaRowEl) {
         manaRowEl.classList.toggle('draining', isDrainingMana);
-        manaRowEl.classList.toggle('critical', Boolean(needs.warnings?.manaLow));
+        manaRowEl.classList.toggle('critical', Boolean(evaluatedAlerts?.bars?.manaCritical ?? needs.warnings?.manaLow));
         manaRowEl.classList.toggle('debuffed', manaDebuffed);
     }
     if (manaDebuffPillEl) {
@@ -1453,8 +1541,13 @@ function renderHud(data = {}) {
     }
     setBar(hungerFillEl, needs.hunger ?? 100, 100);
     setBar(thirstFillEl, needs.thirst ?? 100, 100);
-    hungerRowEl.classList.toggle('critical', Boolean(needs.warnings?.hungerCritical));
-    thirstRowEl.classList.toggle('critical', Boolean(needs.warnings?.thirstCritical));
+    hungerRowEl.classList.toggle('critical', Boolean(evaluatedAlerts?.bars?.hungerCritical ?? needs.warnings?.hungerCritical));
+    hungerRowEl.classList.toggle('severe', Boolean(evaluatedAlerts?.bars?.hungerSevere ?? needs.warnings?.starving));
+    thirstRowEl.classList.toggle('critical', Boolean(evaluatedAlerts?.bars?.thirstCritical ?? needs.warnings?.thirstCritical));
+    thirstRowEl.classList.toggle('severe', Boolean(evaluatedAlerts?.bars?.thirstSevere ?? needs.warnings?.dehydrated));
+    if (evaluatedAlerts) {
+        renderVitalsAlert(evaluatedAlerts.activeAlert);
+    }
 
     if (data.visible === false && !editorOpen) {
         rootEl.classList.add('hidden');
@@ -1626,6 +1719,25 @@ function renderNpcNametags(items) {
 }
 
 window.addEventListener('viccs:ui:hud:update', (ev) => renderHud(ev.detail || {}));
+window.addEventListener('viccs:ui:hud:xp', (ev) => {
+    const d = ev.detail || {};
+    const lvl = Number(d.levelAfter ?? d.level);
+    if (levelBadgeEl && Number.isFinite(lvl) && lvl > 0) {
+        levelBadgeEl.textContent = `Nv. ${Math.round(lvl)}`;
+        levelBadgeEl.classList.remove('hidden');
+    }
+    if (feedbackQueue) {
+        feedbackQueue.pushXp(d, Date.now());
+        renderFeedbackStrip();
+    }
+});
+window.addEventListener('viccs:ui:hud:spellLearned', (ev) => {
+    const d = ev.detail || {};
+    if (feedbackQueue) {
+        feedbackQueue.pushSpellLearned(d, Date.now());
+        renderFeedbackStrip();
+    }
+});
 window.addEventListener('viccs:ui:hud:npcTags', (ev) => renderNpcNametags(ev.detail?.items || []));
 window.addEventListener('viccs:ui:hud:hide', () => {
     renderNpcNametags([]);

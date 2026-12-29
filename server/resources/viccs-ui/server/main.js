@@ -1749,6 +1749,17 @@ async function emitHudMeta(playerOrId) {
     const onb = snapshot?.onboarding || {};
     const res = snapshot?.resources || {};
 
+    let level = null;
+    try {
+        const xpApi = ViccsCore?.xp || null;
+        if (char.id && typeof xpApi?.get === 'function') {
+            const xpProfile = await xpApi.get(char.id).catch(() => null);
+            if (xpProfile && Number.isFinite(Number(xpProfile.level))) {
+                level = Math.max(1, Math.round(Number(xpProfile.level)));
+            }
+        }
+    } catch (_) { }
+
     const payload = buildHudPayload({
         hasCharacter: Boolean(onb.hasCharacter),
         house: char.house || snapshot?.house || config.theme?.defaultHouse,
@@ -1756,6 +1767,7 @@ async function emitHudMeta(playerOrId) {
         yearLabel: char.academicYearLabel || '1º Ano',
         name: char.name || player.nickname || 'Bruxo',
         galleons: res.galleons ?? null,
+        level,
     });
 
     player.emit('viccs:ui:hud:meta', JSON.stringify(payload));
@@ -2231,10 +2243,55 @@ Events.on('viccs:spells:updated', (payload) => {
     }
     refreshBookForPlayerOrId(player || payload?.playerId);
 });
+Events.on('viccs:spells:learned', (payload) => {
+    const player = payload?.player || resolveOnlinePlayer(payload?.playerId) || (payload?.characterId ? findPlayerByCharacterId(Number(payload.characterId)) : null);
+    if (!player || player.connected === false || typeof player.emit !== 'function') return;
+    const spellId = String(payload?.spellId || '').trim();
+    if (!spellId) return;
+    let name = spellId;
+    let icon = null;
+    try {
+        const spellsApi = getOptApi('viccs-spells');
+        const catalog = spellsApi?.spells?.getCatalog?.() || spellsApi?.getCatalog?.() || null;
+        if (Array.isArray(catalog)) {
+            const match = catalog.find((s) => String(s?.id || s?.spellId || '').toLowerCase() === spellId.toLowerCase());
+            if (match) {
+                name = String(match.name || match.label || spellId);
+                icon = match.icon || null;
+            }
+        } else if (typeof spellsApi?.spells?.getSpellMeta === 'function') {
+            const meta = spellsApi.spells.getSpellMeta(spellId);
+            if (meta) {
+                name = String(meta.name || meta.label || spellId);
+                icon = meta.icon || null;
+            }
+        }
+    } catch (_) { }
+    player.emit('viccs:ui:hud:spellLearned', JSON.stringify({
+        spellId,
+        name,
+        icon,
+        source: payload?.source || null,
+    }));
+});
 Events.on('viccs:xp:changed', (payload) => {
     const player = payload?.player || resolveOnlinePlayer(payload?.playerId);
     if (payload?.characterId) hubService.invalidateCharacter(payload.characterId);
     if (player) {
+        if (player.connected !== false && typeof player.emit === 'function') {
+            const levelAfter = Number.isFinite(Number(payload?.levelAfter ?? payload?.profile?.level))
+                ? Math.max(1, Math.round(Number(payload.levelAfter ?? payload.profile.level)))
+                : null;
+            player.emit('viccs:ui:hud:xp', JSON.stringify({
+                amount: Number(payload?.amount) || 0,
+                reason: String(payload?.reason || '').trim().slice(0, 64),
+                source: String(payload?.source || ''),
+                levelBefore: Number(payload?.levelBefore) || null,
+                levelAfter,
+                leveledUp: Boolean(payload?.leveledUp),
+                level: levelAfter,
+            }));
+        }
         scheduleHubSnapshotPush(player, { debounceMs: 80, invalidate: true });
         refreshBookForPlayerOrId(player);
     }

@@ -162,5 +162,37 @@
     "showPlayers": "nearby",
     "nearbyPlayersRadiusCm": 9000,
     "showAllPlayersToStaff": true
+  },
+  "crosshair": {
+    "enabled": true,
+    "maxPresets": 12,
+    "defaultName": "Padrão Accio",
+    "aimPollMs": 33,
+    "hideNativeReticle": true,
+    "defaultConfig": {
+      "color": "#F5D276",
+      "opacity": 0.92,
+      "outlineEnabled": true,
+      "outlineColor": "#0A0808",
+      "outlineOpacity": 0.85,
+      "outlineThickness": 1,
+      "centerDotEnabled": true,
+      "centerDotOpacity": 0.95,
+      "centerDotThickness": 2,
+      "innerEnabled": true,
+      "innerOpacity": 0.92,
+      "innerLength": 7,
+      "innerThickness": 2,
+      "innerOffset": 4,
+      "outerEnabled": false,
+      "outerOpacity": 0.65,
+      "outerLength": 5,
+      "outerThickness": 2,
+      "outerOffset": 10,
+      "movementErrorEnabled": true,
+      "movementErrorScale": 6,
+      "firingErrorEnabled": true,
+      "firingErrorScale": 8
+    }
   }
 }

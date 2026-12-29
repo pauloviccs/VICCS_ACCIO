@@ -1382,6 +1382,12 @@ editorCloseBtn?.addEventListener('click', () => {
     send('hud:editor:close');
 });
 
+document.getElementById('hud-ed-crosshair')?.addEventListener('click', () => {
+    setHudEditorOpen(false);
+    send('hud:editor:close');
+    send('crosshair:open');
+});
+
 window.addEventListener('keydown', (ev) => {
     if (!editorOpen) return;
     if (ev.key === 'Escape') {
@@ -1649,6 +1655,76 @@ window.addEventListener('viccs:ui:hud:editor', (ev) => {
     const d = ev.detail || {};
     setHudEditorOpen(Boolean(d.open), d);
 });
+const hudCrosshairEl = document.getElementById('hud-crosshair');
+
+function hexToRgba(hex, alpha) {
+    const clean = String(hex || '#F5D276').replace('#', '');
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) return `rgba(245, 210, 118, ${alpha})`;
+    return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, Number(alpha) || 0))})`;
+}
+
+function renderHudCrosshair(payload = {}) {
+    if (!hudCrosshairEl) return;
+    const visible = Boolean(payload.visible) && !editorOpen;
+    hudCrosshairEl.classList.toggle('hidden', !visible);
+    if (!visible) return;
+    const cfg = payload.config || {};
+    const spread = Math.max(0, Number(payload.spreadPx) || 0);
+    const baseColor = String(cfg.color || '#F5D276');
+    const baseOp = Math.max(0.05, Math.min(1, Number(cfg.opacity ?? 0.92)));
+    const olEnabled = Boolean(cfg.outlineEnabled);
+    const olColor = hexToRgba(cfg.outlineColor || '#0A0808', cfg.outlineOpacity ?? 0.85);
+    const olThick = Math.max(1, Math.min(4, Number(cfg.outlineThickness) || 1));
+    const shadow = olEnabled
+        ? `0 0 0 ${olThick}px ${olColor}`
+        : 'none';
+
+    const dot = hudCrosshairEl.querySelector('.xh-dot');
+    if (dot) {
+        const dt = Math.max(1, Math.min(6, Number(cfg.centerDotThickness) || 2));
+        dot.style.display = cfg.centerDotEnabled ? 'block' : 'none';
+        dot.style.width = `${dt}px`;
+        dot.style.height = `${dt}px`;
+        dot.style.background = hexToRgba(baseColor, (cfg.centerDotOpacity ?? 0.95) * baseOp);
+        dot.style.boxShadow = shadow;
+    }
+
+    const applyGroup = (cls, enabled, len, thick, offset, op) => {
+        const gOp = Math.max(0, Math.min(1, Number(op ?? 1))) * baseOp;
+        const gap = Math.max(0, Number(offset) || 0) + spread;
+        const l = Math.max(0, Number(len) || 0);
+        const t = Math.max(1, Number(thick) || 2);
+        const show = Boolean(enabled) && l > 0;
+        const bg = hexToRgba(baseColor, gOp);
+        for (const dir of ['top', 'right', 'bottom', 'left']) {
+            const el = hudCrosshairEl.querySelector(`.${cls}.xh-${dir}`);
+            if (!el) continue;
+            el.style.display = show ? 'block' : 'none';
+            if (!show) continue;
+            el.style.background = bg;
+            el.style.boxShadow = shadow;
+            if (dir === 'top' || dir === 'bottom') {
+                el.style.width = `${t}px`;
+                el.style.height = `${l}px`;
+                el.style.left = `calc(50% - ${t / 2}px)`;
+                el.style.top = dir === 'top' ? `calc(50% - ${gap + l}px)` : `calc(50% + ${gap}px)`;
+            } else {
+                el.style.width = `${l}px`;
+                el.style.height = `${t}px`;
+                el.style.top = `calc(50% - ${t / 2}px)`;
+                el.style.left = dir === 'left' ? `calc(50% - ${gap + l}px)` : `calc(50% + ${gap}px)`;
+            }
+        }
+    };
+
+    applyGroup('xh-inner', cfg.innerEnabled !== false, cfg.innerLength ?? 7, cfg.innerThickness ?? 2, cfg.innerOffset ?? 4, cfg.innerOpacity ?? 0.92);
+    applyGroup('xh-outer', Boolean(cfg.outerEnabled), cfg.outerLength ?? 5, cfg.outerThickness ?? 2, cfg.outerOffset ?? 10, cfg.outerOpacity ?? 0.65);
+}
+
+window.addEventListener('viccs:ui:crosshair:hud', (ev) => renderHudCrosshair(ev.detail || {}));
 window.addEventListener('viccs:ui:theme', (ev) => applyTheme(ev.detail?.house));
 
 send('ready');

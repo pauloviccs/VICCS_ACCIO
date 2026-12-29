@@ -226,6 +226,17 @@ function buildDefaultDestinations() {
             resource: 'viccs-ui',
         },
         {
+            id: 'crosshair',
+            label: 'Mira / Crosshair',
+            icon: `${HUB_ICON_BASE}/hl/icons/UI_T_Map_Reticle.png`,
+            group: 'system',
+            order: 75,
+            description: 'Editor de mira ao segurar botão direito, presets e código',
+            available: () => ({ ok: true }),
+            action: { type: 'internal', target: 'crosshair' },
+            resource: 'viccs-ui',
+        },
+        {
             id: 'help',
             label: 'Ajuda',
             icon: `${HUB_ICON_BASE}/hl/icons/UI_T_Icon_InteractType_InfoHub.png`,

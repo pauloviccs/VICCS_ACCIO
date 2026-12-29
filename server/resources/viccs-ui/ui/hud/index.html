@@ -9,6 +9,19 @@
 </head>
 <body>
     <div id="hud-root" class="hud-root hidden" aria-hidden="true">
+        <!-- Crosshair Personalizável (visível apenas segurando botão direito do mouse) -->
+        <div id="hud-crosshair" class="hud-crosshair hidden" aria-hidden="true">
+            <span class="xh-line xh-inner xh-top"></span>
+            <span class="xh-line xh-inner xh-right"></span>
+            <span class="xh-line xh-inner xh-bottom"></span>
+            <span class="xh-line xh-inner xh-left"></span>
+            <span class="xh-line xh-outer xh-top"></span>
+            <span class="xh-line xh-outer xh-right"></span>
+            <span class="xh-line xh-outer xh-bottom"></span>
+            <span class="xh-line xh-outer xh-left"></span>
+            <span class="xh-dot"></span>
+        </div>
+
         <!-- Nametags de NPCs no Mundo (camada baixa: atrás de modais e oculta em HUDs abertas) -->
         <div id="hud-npc-nametags" class="hud-npc-nametags" aria-hidden="true"></div>
 
@@ -161,6 +174,7 @@
             <div class="hud-editor-actions">
                 <button type="button" id="hud-ed-save" class="btn-primary btn-sm">Salvar &amp; Aplicar</button>
                 <button type="button" id="hud-ed-load" class="btn-secondary btn-sm">Carregar Slot</button>
+                <button type="button" id="hud-ed-crosshair" class="btn-secondary btn-sm">Configurar Mira</button>
                 <button type="button" id="hud-ed-reset" class="btn-secondary btn-sm">Restaurar Padrão</button>
             </div>
         </section>

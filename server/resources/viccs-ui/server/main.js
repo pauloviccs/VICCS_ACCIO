@@ -17,6 +17,9 @@ const {
     createRadialService,
 } = require('./radial-service');
 const {
+    createCrosshairService,
+} = require('./crosshair-service');
+const {
     createHubService,
 } = require('./hub-snapshot');
 const {
@@ -1455,6 +1458,15 @@ async function handleHubOpenDestination(player, rawPayload) {
         return;
     }
 
+    if (type === 'internal' && target === 'crosshair') {
+        closeBook(player, false);
+        setTimeout(() => {
+            if (player.connected === false) return;
+            void openCrosshairEditorForPlayer(player).catch(() => {});
+        }, 65);
+        return;
+    }
+
     if (type === 'service') {
         await handleBookAction(player, { action: 'open-service', serviceTarget: target });
         return;
@@ -1577,8 +1589,114 @@ Exports.register('eye', eyeApi);
 Exports.register('book', bookApi);
 Exports.register('hub', hubApi);
 Exports.register('wand', wandApi);
+const crosshairService = createCrosshairService({
+    getDatabase: () => getHudDatabase(),
+    config: config.crosshair || {},
+    logger,
+});
+
+function getActiveCharacterIdSafe(player) {
+    const core = getOptApi('hmp-core');
+    const ch = core?.characters?.active ? core.characters.active(player) : null;
+    const cid = Number(ch?.id || 0);
+    return Number.isSafeInteger(cid) && cid > 0 ? cid : null;
+}
+
+async function emitCrosshairState(player) {
+    if (!player || player.connected === false) return null;
+    const cid = getActiveCharacterIdSafe(player);
+    const state = await crosshairService.getState(cid);
+    try { player.emit('viccs:ui:crosshair:state', JSON.stringify(state)); } catch (_) {}
+    return state;
+}
+
+async function openCrosshairEditorForPlayer(player) {
+    if (!player || player.connected === false) return { ok: false };
+    const state = await emitCrosshairState(player);
+    try { player.emit('viccs:ui:crosshair:open', JSON.stringify(state || {})); } catch (_) {}
+    return { ok: true };
+}
+
+Events.onClient('viccs:ui:crosshair:request', (player) => { void emitCrosshairState(player); });
+Events.onClient('viccs:ui:crosshair:open', (player) => { void openCrosshairEditorForPlayer(player); });
+Events.onClient('viccs:ui:crosshair:save', (player, raw) => {
+    if (!player || player.connected === false) return;
+    let payload = {};
+    try { payload = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {}); } catch (_) {}
+    const cid = getActiveCharacterIdSafe(player);
+    void crosshairService.savePreset(cid, payload).then((res) => {
+        try { player.emit('viccs:ui:crosshair:feedback', JSON.stringify({ ok: res.ok, message: res.message, selectedPresetId: res.presetId || null })); } catch (_) {}
+        if (res.state) try { player.emit('viccs:ui:crosshair:state', JSON.stringify(res.state)); } catch (_) {}
+    }).catch(() => {});
+});
+Events.onClient('viccs:ui:crosshair:duplicate', (player, raw) => {
+    if (!player || player.connected === false) return;
+    let payload = {};
+    try { payload = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {}); } catch (_) {}
+    const cid = getActiveCharacterIdSafe(player);
+    void crosshairService.duplicatePreset(cid, payload.presetId).then((res) => {
+        try { player.emit('viccs:ui:crosshair:feedback', JSON.stringify({ ok: res.ok, message: res.message, selectedPresetId: res.presetId || null })); } catch (_) {}
+        if (res.state) try { player.emit('viccs:ui:crosshair:state', JSON.stringify(res.state)); } catch (_) {}
+    }).catch(() => {});
+});
+Events.onClient('viccs:ui:crosshair:activate', (player, raw) => {
+    if (!player || player.connected === false) return;
+    let payload = {};
+    try { payload = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {}); } catch (_) {}
+    const cid = getActiveCharacterIdSafe(player);
+    void crosshairService.activatePreset(cid, payload.presetId).then((res) => {
+        try { player.emit('viccs:ui:crosshair:feedback', JSON.stringify({ ok: res.ok, message: res.message, selectedPresetId: res.presetId || null })); } catch (_) {}
+        if (res.state) try { player.emit('viccs:ui:crosshair:state', JSON.stringify(res.state)); } catch (_) {}
+    }).catch(() => {});
+});
+Events.onClient('viccs:ui:crosshair:delete', (player, raw) => {
+    if (!player || player.connected === false) return;
+    let payload = {};
+    try { payload = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {}); } catch (_) {}
+    const cid = getActiveCharacterIdSafe(player);
+    void crosshairService.deletePreset(cid, payload.presetId).then((res) => {
+        try { player.emit('viccs:ui:crosshair:feedback', JSON.stringify({ ok: res.ok, message: res.message })); } catch (_) {}
+        if (res.state) try { player.emit('viccs:ui:crosshair:state', JSON.stringify(res.state)); } catch (_) {}
+    }).catch(() => {});
+});
+Events.onClient('viccs:ui:crosshair:reset', (player) => {
+    if (!player || player.connected === false) return;
+    const cid = getActiveCharacterIdSafe(player);
+    void crosshairService.resetDefault(cid).then((res) => {
+        try { player.emit('viccs:ui:crosshair:feedback', JSON.stringify({ ok: res.ok, message: res.message, selectedPresetId: res.presetId || null })); } catch (_) {}
+        if (res.state) try { player.emit('viccs:ui:crosshair:state', JSON.stringify(res.state)); } catch (_) {}
+    }).catch(() => {});
+});
+Events.onClient('viccs:ui:crosshair:import', (player, raw) => {
+    if (!player || player.connected === false) return;
+    let payload = {};
+    try { payload = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {}); } catch (_) {}
+    const cid = getActiveCharacterIdSafe(player);
+    void crosshairService.importCode(cid, payload.code, payload.name).then((res) => {
+        try { player.emit('viccs:ui:crosshair:feedback', JSON.stringify({ ok: res.ok, message: res.message || res.reason, selectedPresetId: res.presetId || null })); } catch (_) {}
+        if (res.state) try { player.emit('viccs:ui:crosshair:state', JSON.stringify(res.state)); } catch (_) {}
+    }).catch(() => {});
+});
+
+try {
+    if (Hmp?.commands?.register) {
+        Hmp.commands.register('mira', {
+            description: 'Abre o editor de mira/crosshair personalizável.',
+            execute(player) {
+                void openCrosshairEditorForPlayer(player).catch(() => {});
+            },
+        });
+    }
+} catch (_) {}
+
+Events.on('hmp:character:loaded', (payload) => {
+    const p = payload?.session?.player || payload?.player;
+    if (p && p.connected !== false) void emitCrosshairState(p).catch(() => {});
+});
+
 Exports.register('inventoryGrid', inventoryGridService);
 Exports.register('radial', radialService);
+Exports.register('crosshair', crosshairService);
 Exports.register('status', status);
 
 ViccsCore.registry.register(RESOURCE_NAME, {

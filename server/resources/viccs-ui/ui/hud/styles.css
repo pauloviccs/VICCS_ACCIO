@@ -1390,3 +1390,35 @@ body.hud-editor-active {
 .hud-voice-pill.no-mic .voice-slash {
     display: block;
 }
+
+/* ── Crosshair Personalizável (visível apenas segurando botão direito) ── */
+.hud-crosshair {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 60;
+}
+
+.hud-crosshair.hidden {
+    display: none !important;
+}
+
+.xh-line,
+.xh-dot {
+    position: fixed;
+    pointer-events: none;
+    will-change: top, left;
+}
+
+.xh-dot {
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .xh-line,
+    .xh-dot {
+        transition: none !important;
+    }
+}

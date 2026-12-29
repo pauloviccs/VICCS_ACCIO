@@ -1821,6 +1821,9 @@ function ensureHudView() {
     Web.on(hudView, 'worldmap:toggle', () => {
         toggleWorldMapOverlay();
     });
+    Web.on(hudView, 'crosshair:open', () => {
+        Events.emitServer('viccs:ui:crosshair:open', '{}');
+    });
     return true;
 }
 
@@ -6293,7 +6296,9 @@ Events.on('viccs:radial:assignResult', (raw) => {
 
 Events.on('worldReady', () => {
     ensureRadialView();
-    try { Events.emitServer('viccs:npcs:nametags:request', '{}'); } catch (_) { }
+    startCrosshairPoll();
+    try { Events.emitServer('viccs:ui:crosshair:request', '{}'); } catch (_) {}
+try { Events.emitServer('viccs:npcs:nametags:request', '{}'); } catch (_) { }
 try { Events.emitServer('viccs:ui:worldmap:request', '{}'); } catch (_) { }
 try { Events.emitServer('viccs:ui:worldmap:npcs:request', '{}'); } catch (_) { }
     ensureFadeView();
@@ -6391,6 +6396,13 @@ Events.on('resourceStop', (name) => {
             clearInterval(npcTagPollTimer);
             npcTagPollTimer = null;
         }
+        stopCrosshairPoll();
+        closeCrosshairEditor();
+        if (crosshairEditorView >= 0) {
+            try { Web.destroyView(crosshairEditorView); } catch (_) {}
+            crosshairEditorView = -1;
+            crosshairEditorReady = false;
+        }
         publicNpcNametags = [];
         npcOcclusionCache.clear();
         lastAppliedNametagsVisible = null;
@@ -6471,6 +6483,211 @@ registerShortcuts();
 applyNativePauseRule();
 applyMutedNativeAudioEvents();
 syncMenuNametags(true);
+// ── Crosshair Personalizável (visível somente com botão direito) ──
+const CROSSHAIR_EDITOR_URL = 'fw://resources/viccs-ui/ui/crosshair/index.html';
+let crosshairEditorView = -1;
+let crosshairEditorReady = false;
+let crosshairEditorOpen = false;
+let crosshairEditorLease = null;
+let pendingCrosshairState = null;
+let crosshairState = {
+    enabled: true,
+    activePresetId: 'default',
+    presets: [],
+    activePreset: {
+        config: {
+            color: '#F5D276',
+            opacity: 0.92,
+            outlineEnabled: true,
+            outlineColor: '#0A0808',
+            outlineOpacity: 0.85,
+            outlineThickness: 1,
+            centerDotEnabled: true,
+            centerDotOpacity: 0.95,
+            centerDotThickness: 2,
+            innerEnabled: true,
+            innerOpacity: 0.92,
+            innerLength: 7,
+            innerThickness: 2,
+            innerOffset: 4,
+            outerEnabled: false,
+            outerOpacity: 0.65,
+            outerLength: 5,
+            outerThickness: 2,
+            outerOffset: 10,
+            movementErrorEnabled: true,
+            movementErrorScale: 6,
+            firingErrorEnabled: true,
+            firingErrorScale: 8,
+        },
+    },
+};
+let crosshairPollTimer = null;
+let crosshairLastVisible = false;
+let crosshairLastSpread = -1;
+let crosshairFireBloom = 0;
+
+function isAimButtonDown() {
+    try {
+        if (typeof Input !== 'undefined' && typeof Input.isKeyDown === 'function') {
+            if (Input.isKeyDown('RightMouseButton') || Input.isKeyDown('mouse2') || Input.isKeyDown('MouseRight')) {
+                return true;
+            }
+        }
+        if (typeof Input !== 'undefined' && typeof Input.isMouseButtonDown === 'function') {
+            if (Input.isMouseButtonDown(1)) return true;
+        }
+    } catch (_) {}
+    return false;
+}
+
+function pushCrosshairHud(visible, spreadPx = 0) {
+    if (hudView < 0 || !hudReady) return;
+    if (visible === crosshairLastVisible && Math.abs(spreadPx - crosshairLastSpread) < 0.25) return;
+    crosshairLastVisible = visible;
+    crosshairLastSpread = spreadPx;
+    try {
+        Web.emit(hudView, 'viccs:ui:crosshair:hud', {
+            visible,
+            spreadPx,
+            config: crosshairState?.activePreset?.config || {},
+        });
+    } catch (_) {}
+}
+
+function tickCrosshairPoll() {
+    const blocked = !crosshairState?.enabled
+        || crosshairEditorOpen
+        || bookOpen
+        || hudEditorOpen
+        || parchmentFocused
+        || worldMapOpen
+        || nativeSettingsBypass
+        || (typeof Hmp?.input?.controls?.held === 'function' && Hmp.input.controls.held());
+    if (blocked || !isAimButtonDown()) {
+        crosshairFireBloom = Math.max(0, crosshairFireBloom - 1.2);
+        pushCrosshairHud(false, 0);
+        return;
+    }
+    const cfg = crosshairState?.activePreset?.config || {};
+    const moving = isMoveKeyCurrentlyDown();
+    const moveSpread = cfg.movementErrorEnabled && moving ? (Number(cfg.movementErrorScale) || 0) : 0;
+    const fireSpread = cfg.firingErrorEnabled ? crosshairFireBloom : 0;
+    crosshairFireBloom = Math.max(0, crosshairFireBloom * 0.84 - 0.15);
+    pushCrosshairHud(true, Math.round((moveSpread + fireSpread) * 10) / 10);
+}
+
+function startCrosshairPoll() {
+    if (crosshairPollTimer) return;
+    crosshairPollTimer = setInterval(tickCrosshairPoll, 33);
+    if (typeof crosshairPollTimer?.unref === 'function') {
+        try { crosshairPollTimer.unref(); } catch (_) {}
+    }
+}
+
+function stopCrosshairPoll() {
+    if (crosshairPollTimer) {
+        clearInterval(crosshairPollTimer);
+        crosshairPollTimer = null;
+    }
+    pushCrosshairHud(false, 0);
+}
+
+function triggerCrosshairFireBloom() {
+    const cfg = crosshairState?.activePreset?.config || {};
+    if (!cfg.firingErrorEnabled) return;
+    crosshairFireBloom = Math.max(crosshairFireBloom, Number(cfg.firingErrorScale) || 0);
+}
+
+function closeCrosshairEditor() {
+    if (!crosshairEditorOpen) return;
+    crosshairEditorOpen = false;
+    try {
+        if (crosshairEditorView >= 0) {
+            Web.emit(crosshairEditorView, 'viccs:ui:crosshair:close', {});
+            Web.focusView(crosshairEditorView, false);
+            Web.hideView(crosshairEditorView);
+        }
+    } finally {
+        try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-ui:crosshair', open: false })); } catch (_) {}
+        try {
+            if (typeof crosshairEditorLease === 'function') crosshairEditorLease();
+            else crosshairEditorLease?.release?.();
+        } catch (_) {}
+        crosshairEditorLease = null;
+        try { Events.emit('viccs:ui:overlayClosed', { owner: 'crosshair' }); } catch (_) {}
+    }
+}
+
+function ensureCrosshairEditorView() {
+    if (crosshairEditorView >= 0) return crosshairEditorView;
+    crosshairEditorView = Web.createView(CROSSHAIR_EDITOR_URL, { visible: false, focus: false, zIndex: 232 });
+    if (crosshairEditorView < 0) return -1;
+    Web.on(crosshairEditorView, 'ready', () => {
+        crosshairEditorReady = true;
+        const payload = pendingCrosshairState || crosshairState;
+        pendingCrosshairState = null;
+        try { Web.emit(crosshairEditorView, 'viccs:ui:crosshair:state', payload); } catch (_) {}
+    });
+    Web.on(crosshairEditorView, 'close', () => closeCrosshairEditor());
+    Web.on(crosshairEditorView, 'action', (raw) => {
+        const msg = parseJsonSafe(raw, {});
+        if (!msg.event) return;
+        Events.emitServer(String(msg.event), JSON.stringify(msg.payload || {}));
+    });
+    return crosshairEditorView;
+}
+
+Events.on('localSpellCast', triggerCrosshairFireBloom);
+Events.on('viccs:spells:castApproved', triggerCrosshairFireBloom);
+
+Events.on('viccs:ui:crosshair:state', (raw) => {
+    const data = parseJsonSafe(raw, null);
+    if (!data || typeof data !== 'object') return;
+    crosshairState = data;
+    crosshairLastSpread = -1;
+    if (crosshairState.enabled !== false && typeof Hud?.hideGroup === 'function') {
+        try { Hud.hideGroup('reticle'); } catch (_) {}
+    }
+    if (crosshairEditorView >= 0 && crosshairEditorReady) {
+        try { Web.emit(crosshairEditorView, 'viccs:ui:crosshair:state', data); } catch (_) {}
+    } else {
+        pendingCrosshairState = data;
+    }
+});
+
+Events.on('viccs:ui:crosshair:open', (raw) => {
+    const data = parseJsonSafe(raw, null);
+    if (data && typeof data === 'object' && Array.isArray(data.presets)) {
+        crosshairState = data;
+    }
+    const v = ensureCrosshairEditorView();
+    if (v < 0) return;
+    pushCrosshairHud(false, 0);
+    crosshairEditorOpen = true;
+    try {
+        if (!crosshairEditorLease && typeof Hmp?.input?.controls?.acquire === 'function') {
+            crosshairEditorLease = Hmp.input.controls.acquire({ resource: 'viccs-ui', id: 'crosshair-editor' });
+        }
+    } catch (_) {}
+    try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-ui:crosshair', open: true })); } catch (_) {}
+    Web.showView(v);
+    Web.focusView(v, true);
+    if (crosshairEditorReady) {
+        pendingCrosshairState = null;
+        try { Web.emit(v, 'viccs:ui:crosshair:state', crosshairState); } catch (_) {}
+    } else {
+        pendingCrosshairState = crosshairState;
+    }
+});
+
+Events.on('viccs:ui:crosshair:feedback', (raw) => {
+    if (crosshairEditorView >= 0 && crosshairEditorReady) {
+        try { Web.emit(crosshairEditorView, 'viccs:ui:crosshair:feedback', parseJsonSafe(raw, {})); } catch (_) {}
+    }
+});
+
+try { Events.emitServer('viccs:ui:crosshair:request', '{}'); } catch (_) {}
 try { Events.emitServer('viccs:npcs:nametags:request', '{}'); } catch (_) { }
 try { Events.emitServer('viccs:ui:worldmap:request', '{}'); } catch (_) { }
 try { Events.emitServer('viccs:ui:worldmap:npcs:request', '{}'); } catch (_) { }

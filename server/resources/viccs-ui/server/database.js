@@ -14,7 +14,14 @@ function createDatabase({ mysql, logger } = {}) {
     const memoryRadialBindings = new Map();
     const memoryHubPreferences = new Map();
     const memoryProblemReports = [];
+    const memoryCrosshairPresets = new Map();
     let nextReportId = 1;
+
+    function getMemoryCrosshairMap(characterId) {
+        const cid = Number(characterId);
+        if (!memoryCrosshairPresets.has(cid)) memoryCrosshairPresets.set(cid, new Map());
+        return memoryCrosshairPresets.get(cid);
+    }
 
     function getMemorySlots(characterId) {
         const cid = Number(characterId);
@@ -118,9 +125,26 @@ function createDatabase({ mysql, logger } = {}) {
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
                 ],
             },
+            {
+                version: 5,
+                name: 'create viccs_crosshair_presets',
+                statements: [
+                    `CREATE TABLE IF NOT EXISTS viccs_crosshair_presets (
+                        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                        character_id BIGINT UNSIGNED NOT NULL,
+                        preset_id VARCHAR(48) NOT NULL,
+                        name VARCHAR(48) NOT NULL,
+                        is_active TINYINT(1) NOT NULL DEFAULT 0,
+                        config_json TEXT NOT NULL,
+                        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                        UNIQUE KEY uq_viccs_crosshair_char_preset (character_id, preset_id),
+                        KEY idx_viccs_crosshair_char_active (character_id, is_active)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+                ],
+            },
         ]);
         migrated = true;
-        logger?.info?.('Tabelas viccs_hud_layouts, viccs_inventory_layouts, viccs_radial_bindings, viccs_hub_preferences e viccs_problem_reports verificadas');
+        logger?.info?.('Tabelas viccs_hud_layouts, viccs_inventory_layouts, viccs_radial_bindings, viccs_hub_preferences, viccs_problem_reports e viccs_crosshair_presets verificadas (v5)');
         return true;
     }
 
@@ -512,6 +536,97 @@ function createDatabase({ mysql, logger } = {}) {
         };
     }
 
+    async function listCrosshairPresets(characterId) {
+        const cid = Number(characterId);
+        if (!Number.isSafeInteger(cid) || cid <= 0) return [];
+        await ensureReady();
+        if (!mysql || typeof mysql.query !== 'function') {
+            return Array.from(getMemoryCrosshairMap(cid).values()).map((r) => ({ ...r, config: { ...r.config } }));
+        }
+        const rows = await mysql.query(
+            `SELECT preset_id, name, is_active, config_json, updated_at
+             FROM viccs_crosshair_presets
+             WHERE character_id = ?
+             ORDER BY is_active DESC, id ASC`,
+            [cid],
+        );
+        return (Array.isArray(rows) ? rows : []).map((row) => {
+            let cfg = {};
+            try { cfg = typeof row.config_json === 'string' ? JSON.parse(row.config_json || '{}') : (row.config_json || {}); } catch (_) {}
+            return {
+                presetId: String(row.preset_id),
+                name: String(row.name || 'Mira'),
+                isActive: Boolean(Number(row.is_active) || row.is_active === true),
+                config: cfg,
+                updatedAt: row.updated_at || null,
+            };
+        });
+    }
+
+    async function upsertCrosshairPreset(characterId, { presetId, name, isActive = true, config = {} } = {}) {
+        const cid = Number(characterId);
+        const pid = String(presetId || '').trim().slice(0, 48);
+        const cleanName = String(name || 'Mira').trim().slice(0, 48);
+        if (!Number.isSafeInteger(cid) || cid <= 0 || !pid) throw new TypeError('Preset de crosshair inválido.');
+        await ensureReady();
+        if (!mysql || typeof mysql.query !== 'function') {
+            const map = getMemoryCrosshairMap(cid);
+            if (isActive) {
+                for (const entry of map.values()) entry.isActive = false;
+            }
+            const next = {
+                presetId: pid,
+                name: cleanName,
+                isActive: Boolean(isActive),
+                config: { ...(config || {}) },
+                updatedAt: new Date().toISOString(),
+            };
+            map.set(pid, next);
+            return next;
+        }
+        if (isActive) {
+            await mysql.query('UPDATE viccs_crosshair_presets SET is_active = 0 WHERE character_id = ?', [cid]);
+        }
+        await mysql.query(
+            `INSERT INTO viccs_crosshair_presets (character_id, preset_id, name, is_active, config_json)
+             VALUES (?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+                name = VALUES(name),
+                is_active = VALUES(is_active),
+                config_json = VALUES(config_json)`,
+            [cid, pid, cleanName, isActive ? 1 : 0, JSON.stringify(config || {})],
+        );
+        return { presetId: pid, name: cleanName, isActive: Boolean(isActive), config: { ...(config || {}) } };
+    }
+
+    async function activateCrosshairPreset(characterId, presetId) {
+        const cid = Number(characterId);
+        const pid = String(presetId || '').trim().slice(0, 48);
+        if (!Number.isSafeInteger(cid) || cid <= 0 || !pid) return false;
+        await ensureReady();
+        if (!mysql || typeof mysql.query !== 'function') {
+            const map = getMemoryCrosshairMap(cid);
+            if (!map.has(pid)) return false;
+            for (const entry of map.values()) entry.isActive = entry.presetId === pid;
+            return true;
+        }
+        await mysql.query('UPDATE viccs_crosshair_presets SET is_active = 0 WHERE character_id = ?', [cid]);
+        await mysql.query('UPDATE viccs_crosshair_presets SET is_active = 1 WHERE character_id = ? AND preset_id = ?', [cid, pid]);
+        return true;
+    }
+
+    async function deleteCrosshairPreset(characterId, presetId) {
+        const cid = Number(characterId);
+        const pid = String(presetId || '').trim().slice(0, 48);
+        if (!Number.isSafeInteger(cid) || cid <= 0 || !pid) return false;
+        await ensureReady();
+        if (!mysql || typeof mysql.query !== 'function') {
+            return getMemoryCrosshairMap(cid).delete(pid);
+        }
+        await mysql.query('DELETE FROM viccs_crosshair_presets WHERE character_id = ? AND preset_id = ?', [cid, pid]);
+        return true;
+    }
+
     return Object.freeze({
         init,
         listLayouts,
@@ -527,6 +642,10 @@ function createDatabase({ mysql, logger } = {}) {
         getHubPreferences,
         saveHubLastDestination,
         createProblemReport,
+        listCrosshairPresets,
+        upsertCrosshairPreset,
+        activateCrosshairPreset,
+        deleteCrosshairPreset,
     });
 }
 

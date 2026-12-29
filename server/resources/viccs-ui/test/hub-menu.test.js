@@ -113,7 +113,7 @@ test('hub: migration v4 preserva v1-v3 e cria viccs_hub_preferences e viccs_prob
     assert.equal(capturedMigrations.length, 1);
     assert.equal(capturedMigrations[0].stream, 'viccs-ui');
     const versions = capturedMigrations[0].list.map((m) => m.version);
-    assert.deepEqual(versions, [1, 2, 3, 4]);
+    assert.deepEqual(versions, [1, 2, 3, 4, 5]);
     const v4 = capturedMigrations[0].list.find((m) => m.version === 4);
     assert.ok(v4.name.length <= 128);
     const joined = v4.statements.join('\n');
@@ -184,7 +184,7 @@ test('hub: snapshot server-authoritative usa viccs-needs, viccs-voice PTT, masca
     assert.equal(snap1.voice.pttKey, 'g');
     assert.equal(snap1.voice.pttLabel, 'G');
     assert.equal(snap1.character.locationLabel, 'Vila de Hogsmeade');
-    assert.equal(snap1.destinations.length, 17);
+    assert.equal(snap1.destinations.length, 18);
     assert.equal('bonusLoadouts' in snap1, false, 'sem conjuntos de feitiços no snapshot');
 
     const crystalsDest = snap1.destinations.find((d) => d.id === 'crystals');

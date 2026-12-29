@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-house-theme="gryffindor">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Editor de Mira — VICCS Accio</title>
+  <link rel="stylesheet" href="../tokens.css" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <main id="xhOverlay" class="xh-overlay" role="dialog" aria-modal="true" aria-labelledby="xhTitle">
+    <section class="xh-shell frame" data-frame>
+      <header class="xh-header">
+        <div class="xh-brand">
+          <img class="xh-brand-icon" src="../assets/hl/icons/UI_T_Map_Reticle.png" alt="Mira" />
+          <div>
+            <div class="eyebrow">Personalização de Combate · /mira</div>
+            <h1 id="xhTitle" class="title">Editor de Crosshair</h1>
+          </div>
+        </div>
+        <div class="xh-head-actions">
+          <span class="xh-pill" id="xhPresetCounter">1 / 12 Presets</span>
+          <button type="button" id="xhBtnReset" class="btn-secondary xh-btn">Restaurar Padrão</button>
+          <button type="button" id="xhBtnClose" class="btn-secondary xh-btn">Fechar (Esc)</button>
+        </div>
+      </header>
+
+      <div class="xh-layout">
+        <!-- Coluna esquerda: presets & código -->
+        <aside class="xh-col xh-sidebar">
+          <div class="xh-kicker">Seus Presets</div>
+          <div id="xhPresetList" class="xh-preset-list" role="list"></div>
+
+          <div class="xh-divider"></div>
+
+          <div class="xh-field">
+            <label for="xhPresetName">Nome do Preset</label>
+            <input type="text" id="xhPresetName" class="xh-input" maxlength="40" placeholder="Ex: Duelo Rápido" />
+          </div>
+          <div class="xh-btn-grid">
+            <button type="button" id="xhBtnSave" class="btn-primary xh-btn">Salvar</button>
+            <button type="button" id="xhBtnNew" class="btn-secondary xh-btn">+ Novo</button>
+            <button type="button" id="xhBtnDuplicate" class="btn-secondary xh-btn">Duplicar</button>
+            <button type="button" id="xhBtnDelete" class="btn-secondary xh-btn xh-btn-danger">Excluir</button>
+          </div>
+
+          <div class="xh-divider"></div>
+
+          <div class="xh-kicker">Importar / Exportar Código</div>
+          <div class="xh-field">
+            <label for="xhShareCode">Código Atual (ACCIO-XH1:...)</label>
+            <input type="text" id="xhShareCode" class="xh-input xh-mono" readonly />
+          </div>
+          <button type="button" id="xhBtnCopy" class="btn-secondary xh-btn">Copiar Código</button>
+
+          <div class="xh-field">
+            <label for="xhImportCode">Importar Código</label>
+            <input type="text" id="xhImportCode" class="xh-input xh-mono" placeholder="Cole ACCIO-XH1:..." />
+          </div>
+          <button type="button" id="xhBtnImport" class="btn-secondary xh-btn">Importar &amp; Ativar</button>
+        </aside>
+
+        <!-- Coluna central: preview ao vivo -->
+        <section class="xh-col xh-preview-col">
+          <div class="xh-preview-top">
+            <div class="xh-aim-badge">
+              <img src="../assets/hl/icons/UI_T_TUT_AimMode.png" alt="" />
+              <span>Em jogo: visível apenas segurando o <strong>botão direito</strong></span>
+            </div>
+            <div class="xh-scene-switch" role="group" aria-label="Fundo de cena">
+              <button type="button" class="xh-chip is-active" data-scene="courtyard">Pátio Escuro</button>
+              <button type="button" class="xh-chip" data-scene="hall">Salão</button>
+              <button type="button" class="xh-chip" data-scene="diagon">Beco</button>
+              <button type="button" class="xh-chip" data-scene="light">Claro</button>
+            </div>
+          </div>
+
+          <div id="xhStage" class="xh-stage scene-courtyard" aria-label="Pré-visualização ao vivo da mira">
+            <div class="xh-stage-grid" aria-hidden="true"></div>
+            <div id="xhPreviewReticle" class="xh-preview-reticle" aria-hidden="true">
+              <span class="xh-line xh-inner xh-top"></span>
+              <span class="xh-line xh-inner xh-right"></span>
+              <span class="xh-line xh-inner xh-bottom"></span>
+              <span class="xh-line xh-inner xh-left"></span>
+              <span class="xh-line xh-outer xh-top"></span>
+              <span class="xh-line xh-outer xh-right"></span>
+              <span class="xh-line xh-outer xh-bottom"></span>
+              <span class="xh-line xh-outer xh-left"></span>
+              <span class="xh-dot"></span>
+            </div>
+            <span class="xh-stage-caption" id="xhStageCaption">Preview ao vivo · alterações não salvas</span>
+          </div>
+
+          <div class="xh-sim-bar">
+            <button type="button" id="xhBtnSimMove" class="btn-secondary xh-btn">Simular Movimento</button>
+            <button type="button" id="xhBtnSimFire" class="btn-secondary xh-btn">Simular Disparo</button>
+            <span class="xh-sim-readout" id="xhSimReadout">Parado · Gap base</span>
+          </div>
+        </section>
+
+        <!-- Coluna direita: controles -->
+        <aside class="xh-col xh-controls-col">
+          <div id="xhControlsScroll" class="xh-scroll"></div>
+        </aside>
+      </div>
+
+      <footer class="xh-footer">
+        <span id="xhFeedback" class="xh-feedback">Ajuste qualquer controle para ver o preview instantâneo.</span>
+        <span>Persistido por personagem no servidor</span>
+      </footer>
+    </section>
+  </main>
+
+  <script src="../ornaments.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

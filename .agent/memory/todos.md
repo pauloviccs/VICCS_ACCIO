@@ -1,6 +1,21 @@
 # TODO List — VICCS Accio HL Server
 
-## Leva Atual — Voz Aprendida, Radial `TAB`, `logs/61` & ArcaneMP `1.20.1` (`2026-12-27`)
+## Leva Atual — Hub, `viccs-classes`, Sorting em Fila, Quests Admin & Crosshair (`2026-12-29`)
+
+- [x] Hub do menu de pausa sobre o Livro do Jogador (`140e799`, `viccs-ui:4`)
+- [x] Fixes `logs/62`: Grimório no Livro, overflow modal `K`, badges radial `TAB 4–8`, compartimento seguro PT-BR e imagens/nomes Equipamento 3D (`e5ecc53`)
+- [x] Ciclo escolar completo (`viccs-classes` `priority 52`, `xpService.js`, minigame 39 feitiços) + boot fix `Imports.get` (`7f337da`, `0a8027c`)
+- [x] Cerimônia do Chapéu Seletor em fila (`viccs-sorting:3`, `b858fbb`)
+- [x] Fixes `logs/65`: capability `admin.school.manage` e aba Blips do Mapa (`34dcfaf`)
+- [x] Painel de Gestão de Quests da equipe (`viccs-quests:2`, `0a17d05`)
+- [x] Painel do Professor abrindo pelo Hub (`490e15f`) + `18` aulas do programa editáveis com `INSERT IGNORE` (`7330e55`)
+- [x] Crosshair personalizável (`viccs-ui:5`, `3a0f7db`), visível ao mirar (`7330e55`) e âncora central fixa `#xh-anchor` fora de `#hud-root` (`e3adf04`)
+- [x] Pacote cumulativo **`1.20.1.0.0.11i`** compilado/auditado (`944` arquivos, `431/431` testes working tree, `428/428` isolado)
+- [ ] Efetuar deploy remoto do pacote **`1.20.1.0.0.11i`** na VPS (`45.146.81.41`, sem SSH/RDP nesta máquina)
+- [ ] Reteste dirigido em jogo: crosshair central fixa só com RMB (`1360x768`/`1920x1080`), edição de aula do programa no Painel do Professor, cerimônia em fila, Gestão de Quests e cargos/profissões
+- [ ] Decidir commit isolado do lote `logs/64` + adendo de XP no working tree (`viccs-classes/test/logs64-fixes.test.js`, brasão neutro, profissões)
+
+## Leva Anterior — Voz Aprendida, Radial `TAB`, `logs/61` & ArcaneMP `1.20.1` (`2026-12-27`)
 
 - [x] `10e`: Conjuração/calibração por voz para qualquer dos 18 feitiços aprendidos (`not_learned`, `equipped`/`slot`)
 - [x] `10f`: Menu radial no `TAB` integrado por contratos (`viccs_radial_bindings` v3, validado em `logs/61`)

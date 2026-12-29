@@ -1,5 +1,28 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.61] — 2026-12-29
+
+### Hub do Menu de Pausa, `viccs-classes`, Cerimônia do Chapéu Seletor, Gestão de Quests, Crosshair (`11a`–`11i`) & Sync Geral
+- **Entregas commitadas em `main` (`140e799` → `e3adf04`):**
+  - `140e799` — **Hub do menu de pausa (`viccs-ui:4`):** evolução do Livro do Jogador (`ESC`) com perfil à esquerda, destinos em 2 colunas, `viccs_hub_preferences`, `viccs_problem_reports` e snapshot server-side (`server/hub-snapshot.js`).
+  - `e5ecc53` — **Correções `logs/62` (`viccs-ui`, `viccs-spells`):** Grimório real no Livro (fonte única), scroll interno do modal `K`, badges `TAB 4–8` sincronizados ao vivo na grade, compartimento seguro com motivos reais PT-BR e imagens originais HL + nomes legíveis no Equipamento 3D.
+  - `7f337da` — **Ciclo escolar completo (`viccs-classes`, `priority 52`, `viccs-core` XP):** Painel do Aluno, Painel do Professor (`viccs_class_teachers`), Minigame de aprendizado em canvas CEF (39 feitiços, validado no servidor) e `xpService.js` (`viccs_character_xp`, `viccs_xp_ledger`, `server/data/viccs-xp.json`).
+  - `0a8027c` — **Boot fix `viccs-classes`:** alinhamento para `Imports.get` e APIs reais do host (fim de `Exports.import is not a function`).
+  - `b858fbb` — **Cerimônia do Chapéu Seletor em fila (`viccs-sorting:3`):** `ceremony-queue.js`, `viccs_sorting_ceremonies`, `viccs_sorting_ceremony_queue`, método Pottermore existente (`12` dilemas + `1` Hatstall), desempate determinístico `["G","R","H","S"]`, escolha final minigame vs `preferred_house`, cachecol `Neck_001_Basic`, envio aos Salões Comunais e XP `milestone_completed`.
+  - `34dcfaf` — **Correções `logs/65` (`viccs-admin`):** capability `admin.school.manage` registrada em `ALL_CAPABILITIES` e contenção/scroll da aba **Blips do Mapa**.
+  - `0a17d05` — **Painel de Gestão de Quests (`viccs-quests:2`):** `ui/editor/`, `admin.quests.manage`, `/questsadmin` + botão no `F4`, `viccs_quests`, `viccs_character_quest_steps`, seed idempotente `onboarding_diagon` e recompensas de XP por etapa/total.
+  - `490e15f` — **Fix abertura Painel do Professor (`viccs-classes`, `viccs-ui`):** `Events.onClient` + log estruturado `[teacher:open]` e aviso visível em recusa.
+  - `3a0f7db` — **Crosshair personalizável (`viccs-ui:5`, `/mira`):** editor estilo Valorant/CS2 (`ui/crosshair/`), até `12` presets (`viccs_crosshair_presets`), código `ACCIO-XH1:...`, PNGs raw `UI_T_Map_Reticle.png` e `UI_T_TUT_AimMode.png`.
+  - `7330e55` — **Fixes `logs/67` (`viccs-ui`, `viccs-classes`):** detecção dupla `mouse2` + poll `33ms` + `[crosshair:diag]` + `z-index: 9999`, `INSERT IGNORE INTO viccs_class_lessons`, catálogo completo das `18` aulas no Painel do Professor e `updateLesson` auditado.
+  - `e3adf04` — **Endurecimento da âncora da crosshair (`viccs-ui`):** `#hud-crosshair` fora de `#hud-root` com `#xh-anchor` (`left: 50%; top: 50%; width: 0; height: 0;`) e offsets inteiros `Math.round` (`0.00px` de desvio em `1360x768` e `1920x1080`).
+- **Pacotes VPS gerados:** `1.20.1.0.0.11a` até **`1.20.1.0.0.11i`** (`944` arquivos, `131.576.315` B, SHA-256 `fa1f7a3fb86d64a16160278e9a797b9ca3c15b011f5085336de05b81f92a0b44`; rollback `11h`; deploy remoto pendente por ausência de SSH/RDP).
+- **Verificação (`2026-12-29`):**
+  - `server/resources/**/*.test.js` (`41` arquivos): **`431/431` aprovados** no working tree (**`428/428` isolado em `e3adf04`**).
+  - `shared/news-content/news-content.test.ts` + `website/tests/newsEditorSchema.test.ts`: **`10/10` aprovados**.
+  - `node scripts/sync-news-content.mjs --check`: **OK (`7` arquivos)**.
+
+---
+
 ## [0.4.60] — 2026-12-28
 
 ### Sync Completo de Overview/Cortex, Re-Validação de Testes & Regra Permanente FModel

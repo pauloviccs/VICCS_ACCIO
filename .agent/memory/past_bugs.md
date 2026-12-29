@@ -1,6 +1,6 @@
-# Histórico Completo de Bugs & Análise de Logs (`server/.agent/logs/0..56`, com `57..61` no disco)
+# Histórico Completo de Bugs & Análise de Logs (`server/.agent/logs/0..67`)
 
-> Registro consolidado a partir da análise delta dos grupos `0.log`..`12.log` e pastas `13`..`56` em [`server/.agent/logs/`](../../server/.agent/logs) (pastas `57`..`61` até `2026-12-27` presentes no disco e resumidas em `changelog.md` / `1.20.0.0.0.10g/README-DEPLOY.md`), cruzado com [`launcher/.agent/logs/user-logs/2026-12-08_13-55-19_log_068.log`](../../launcher/.agent/logs/user-logs/2026-12-08_13-55-19_log_068.log) e pacotes de deploy em [`.agent/vps/updates/`](../vps/updates).
+> Registro consolidado a partir da análise delta dos grupos `0.log`..`12.log` e pastas `13`..`56` em [`server/.agent/logs/`](../../server/.agent/logs) (pastas `57`..`67` até `2026-12-29` presentes no disco e resumidas em `changelog.md` / `1.20.1.0.0.11i/README-DEPLOY.md`), cruzado com [`launcher/.agent/logs/user-logs/2026-12-08_13-55-19_log_068.log`](../../launcher/.agent/logs/user-logs/2026-12-08_13-55-19_log_068.log) e pacotes de deploy em [`.agent/vps/updates/`](../vps/updates).
 
 ---
 
@@ -17,6 +17,7 @@
 | `2026-12-14` a `2026-12-16` | `50`..`52` | `1.18.2` | `FW 44.4.0` | Pacotes `1.82.2.0.0.8a..8c` (`viccs-worldmaps.json`, fix radar 404/emblemas, NPCs no mapa/bússola, desespelhamento `det > 0`, bússola real e atalho `F5`) |
 | `2026-12-20` | `53` | `1.19.3` (`db56011`) | `FW 45.2.0` | Pacote `1.19.3.0.0.9a` / Launcher `0.0.8.a` (voice chat `300/700/1500 cm` confirmado ao vivo; **crash crítico em `viccs-ui/server/main.js:1168`** corrigido em `c959534`) |
 | `2026-12-21` | `54`–`56` | `1.19.3` (`db56011`) | `FW 45.2.0` | `54`: `hmp-loot v0.13.0` + `nativeAdoption` confirmados (`9c`, `9d`). `56`: `/voice` (`window.mafiahub`), `avatar:diag` cross-resource, `Pvp.getVitals` em `needs`/`ui`/`spells`, `Wiggenweld` e patch local `hmp-inventory` (`9e`) |
+| `2026-12-28` a `2026-12-29` | `62`–`67` | `1.20.1` | `FW 46.0.0` | `62`: grimório/overflow/radial/safe-grid/equipamento 3D (`e5ecc53`); `63`: `Exports.import is not a function` em `viccs-classes` (`0a8027c`); `64`: brasão `Sem Casa` + cargos/profissões F4 (no working tree); `65`: `admin.school.manage` + scroll Blips (`34dcfaf`); `66`: Painel do Professor sem abrir via `Events.onClient` (`490e15f`); `67`: crosshair `mouse2` + `18` aulas do programa no Painel do Professor (`7330e55`) + âncora `#xh-anchor` (`e3adf04`) |
 
 > [!NOTE]
 > Os arquivos `ArcaneMP.log` e `hogwarts-mp.log` nas pastas `13`..`35` são **cumulativos** (append entre sessões). Por isso, a auditoria abaixo isola os **deltas novos de cada pasta** separando avisos constantes do host/HMP dos bugs reais de cada sessão.

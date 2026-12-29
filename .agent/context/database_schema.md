@@ -22,28 +22,40 @@ Gerenciadas por `hmp_schema_migrations` sem importação manual de DDL:
 - **Progressão, Mundo & Emotes (`hmp-progression`, `hmp-loot`, `hmp-worldstate`, `hmp-emotes`):** `hmp_progression_profiles`, `hmp_progression_talents`, `hmp_progression_rewards`, `hmp_progression_floo_flames`, `hmp_progression_field_guides`, `hmp_loot_takes`, `hmp_world_state`, `hmp_emote_aliases`
 - **Administração (`hmp-admin`):** `hmp_admin_warnings`, `hmp_admin_bans`, `hmp_admin_audit`
 
-#### Tabelas VICCS Ativas (22 tabelas via `MySQL.migrate` — total de `59` tabelas e `42` migrations no `hogwartsmp`)
+#### Tabelas VICCS Ativas (41 tabelas via `MySQL.migrate` — total de `78` tabelas e `49` migrations no `hogwartsmp`)
 
-Criadas automaticamente pelos resources autorais no boot do servidor (`25` versões de migrations VICCS em `11` streams + `17` migrations HMP = `42` migrations; base Fase 2 consolidada em [`viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql) + incrementais [`viccs_accio_hogwartsmp_character_delete_sync_20261201.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_character_delete_sync_20261201.sql) e [`viccs_accio_builder_20261207.sql`](server/.agent/banco-de-dados/viccs_accio_builder_20261207.sql)):
+Criadas automaticamente pelos resources autorais no boot do servidor (`32` versões de migrations VICCS em `12` streams + `17` migrations HMP = `49` migrations; base Fase 2 consolidada em [`viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql) + incrementais [`viccs_accio_hogwartsmp_character_delete_sync_20261201.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_character_delete_sync_20261201.sql) e [`viccs_accio_builder_20261207.sql`](server/.agent/banco-de-dados/viccs_accio_builder_20261207.sql)):
 
-- **`viccs-core` (1 migration):**
+- **`viccs-core` (2 migrations):**
   - `viccs_audit` (`id`, `resource`, `action`, `actor_character_id`, `actor_name`, `target_character_id`, `reason`, `before_json`, `after_json`, `created_at`)
   - `viccs_era_state` (`id`, `era_id`, `academic_year`, `headmaster`, `term`, `updated_at`)
+  - `viccs_character_xp` [v2] (`character_id` PK, `xp`, `level`, `updated_at`)
+  - `viccs_xp_ledger` [v2] (`id` PK, `character_id`, `source`, `reference_id`, `amount`, `reason`, `created_at` — idempotente por `character_id + source + reference_id`)
 - **`viccs-characters` (8 migrations):**
   - `viccs_character_profiles` (`character_id` PK, `supabase_application_id` UNIQUE via `idx_viccs_profiles_app_unique`, `deleted_application_id` [v6], `discord_id`, `full_name`, `birth_date`, `birth_place`, `blood_status`, `dormitory` [v4], `preferred_house` [v4], `academic_year`, `patronus`, `character_backstory` [LONGTEXT v2], `word_count` [v4], `house`, `secondary_house`, `hatstall`, `sorted_at`, `application_status` [v5], `application_reviewed_by` [v5], `application_reviewer_notes` [v5], `application_status_updated_at` [v5], `intro_completed`, `robes_house` [v3], `robes_applied` [v3], `deleted_at` [v6], `deleted_by` [v6], `deleted_reason` [v6], `created_at`, `updated_at`)
   - `viccs_character_wands` (`character_id` PK, `wood`, `core`, `length`, `flexibility`, `handle_id`, `ingame_style_id` [v7], `ingame_wood` [v7], `ingame_core` [v7], `ingame_length` [v7], `ingame_flexibility` [v7], `ollivanders_completed_at` [v7], `chosen_at`, `updated_at`)
   - *(v8: colunas de preset/escala pós-criação de altura `Aluno 0.85x` / `Adulto 1.00x`.)*
-- **`viccs-sorting` (2 migrations):**
+- **`viccs-sorting` (3 migrations):**
   - `viccs_sorting_sessions` (`character_id` PK, `status`, `question_ids_json`, `option_tokens_json`, `current_index`, `scores_json`, `is_hatstall`, `primary_house`, `secondary_house`, `score_diff`, `preferred_house` [v2], `suggested_house` [v2], `player_choice` [v2], `started_at`, `completed_at`, `updated_at`)
-- **`viccs-ui` (3 migrations):**
+  - `viccs_sorting_ceremonies` [v3] (cerimônias coletivas conduzidas pelo corpo docente no Salão Principal)
+  - `viccs_sorting_ceremony_queue` [v3] (fila persistida, ordem, status por aluno, resultados minigame vs website e decisão final)
+- **`viccs-classes` (2 migrations — v2 no working tree `logs/64`):**
+  - `viccs_class_subjects`, `viccs_class_lessons`, `viccs_class_offerings`, `viccs_class_enrollments`, `viccs_class_completions`, `viccs_class_makeups`, `viccs_class_teachers`, `viccs_class_learning_sessions`, `viccs_house_point_entries`
+  - `viccs_character_professions` [v2, no working tree `logs/64`] (profissão atribuída pelo F4 com auditoria)
+- **`viccs-ui` (5 migrations):**
   - `viccs_hud_layouts` (`id`, `character_id`, `slot_index`, `slot_name`, `is_active`, `layout_json`, `updated_at` — até 5 slots nomeados por personagem)
   - `viccs_inventory_layouts` [v2] (`character_id` PK, `bonus_rows`, `bonus_weight_kg`, `placements_json`, `safe_pins_json`, `updated_at`)
   - `viccs_radial_bindings` [v3] (`character_id`, `slot_index` `4..8`, `item_key`, `item_id`, `item_source`, `variation`, `updated_at` — PK composta)
+  - `viccs_hub_preferences` [v4] (preferências do hub do menu de pausa por personagem)
+  - `viccs_problem_reports` [v4] (relatos de problema enviados pelo hub com rate-limit e auditoria)
+  - `viccs_crosshair_presets` [v5] (até 12 presets de crosshair por personagem, código `ACCIO-XH1:...`)
 - **`viccs-needs` (2 migrations):**
   - `viccs_character_needs` (`character_id` PK, `hunger`, `thirst`, `mana`, `max_mana`, `shield` [v2], `updated_at`)
-- **`viccs-quests` (1 migration):**
+- **`viccs-quests` (2 migrations):**
   - `viccs_character_terms` (`character_id` PK, `account_id`, `terms_version`, `accepted_at`)
   - `viccs_character_quests` (`character_id` PK, `stage`, `q1_completed_at`, `q2_completed_at`, `q3_completed_at`, `portkey_used_at`, `updated_at`)
+  - `viccs_quests` [v2] (catálogo editável de quests da equipe, incl. seed idempotente `onboarding_diagon`)
+  - `viccs_character_quest_steps` [v2] (progresso granular e recompensas por etapa)
 - **`viccs-spells` (1 migration):**
   - `viccs_character_spells` (`character_id`, `spell_id`, `source`, `learned_at`)
   - `viccs_character_spell_slots` (`character_id` PK, `slot_1`..`slot_5`, `updated_at`)

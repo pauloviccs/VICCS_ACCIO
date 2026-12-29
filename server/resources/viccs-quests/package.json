@@ -17,6 +17,7 @@
     ],
     "exports": [
       "quests",
+      "editor",
       "listLocationInteractions",
       "triggerLocationInteraction",
       "status"

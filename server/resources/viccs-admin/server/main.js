@@ -2213,6 +2213,32 @@ async function handlePanelAction(player, raw) {
         return;
     }
 
+    if (action === 'open-quests-editor') {
+        const perm = await hasCapability(player, 'admin.quests.manage');
+        if (!perm.ok) {
+            player.emit('viccs:admin:feedback', JSON.stringify({
+                ok: false,
+                message: 'Apenas Admin e Super Admin podem abrir a Gestão de Quests.',
+            }));
+            return;
+        }
+        const questsApi = getOptApi('viccs-quests');
+        const openFn = questsApi?.editor?.openForPlayer;
+        if (typeof openFn !== 'function') {
+            player.emit('viccs:admin:feedback', JSON.stringify({
+                ok: false,
+                message: 'Resource viccs-quests não está ativo com editor.',
+            }));
+            return;
+        }
+        closePanel(player);
+        await recordAudit(player, 'admin.quests.openEditor', player, 'Painel F4 -> Gestão de Quests');
+        setTimeout(() => {
+            if (player.connected !== false) void openFn(player);
+        }, 95);
+        return;
+    }
+
     if (action === 'blips-list') {
         player.emit('viccs:admin:blips', JSON.stringify({
             blips: blipsStore.list(),

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-house-theme="gryffindor">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gestão de Quests — VICCS Accio</title>
+  <link rel="stylesheet" href="fw://resources/viccs-ui/ui/tokens.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main id="qeOverlay" class="qe-overlay" role="dialog" aria-modal="true" aria-labelledby="qeTitle">
+    <section class="qe-shell frame" data-frame>
+      <header class="qe-header">
+        <div class="qe-brand">
+          <img class="qe-icon" src="fw://resources/viccs-quests/ui/assets/hl/UI_T_Category_Quests.png" alt="Quests" />
+          <div>
+            <div class="eyebrow">Ministério da Magia · Admin / Super Admin</div>
+            <h1 id="qeTitle" class="title">Gestão de Quests da Equipe</h1>
+          </div>
+        </div>
+        <div class="qe-head-actions">
+          <span id="qeXpPolicy" class="qe-pill">Padrão 80 XP · Máx 200 etapa / 500 quest</span>
+          <button type="button" id="qeBtnNew" class="btn-primary qe-btn">+ Nova Quest</button>
+          <button type="button" id="qeBtnClose" class="btn-secondary qe-btn">Fechar (Esc)</button>
+        </div>
+      </header>
+
+      <div class="qe-layout">
+        <!-- Coluna esquerda: lista -->
+        <aside class="qe-sidebar">
+          <input type="search" id="qeSearch" class="qe-input" placeholder="Buscar quest por título ou ID..." autocomplete="off" />
+          <div id="qeList" class="qe-list" role="list"></div>
+        </aside>
+
+        <!-- Coluna central: editor -->
+        <section class="qe-editor-col">
+          <div id="qeFormScroll" class="qe-scroll"></div>
+        </section>
+
+        <!-- Coluna direita: preview do jogador -->
+        <aside class="qe-preview-col">
+          <div class="qe-kicker">Preview do Jogador (Antes da Conclusão)</div>
+          <div id="qePreview" class="qe-preview-card"></div>
+        </aside>
+      </div>
+
+      <footer class="qe-footer">
+        <span id="qeFeedback" class="qe-feedback" aria-live="polite">Todas as alterações são auditadas em viccs_audit.</span>
+        <span>/questsadmin · F4</span>
+      </footer>
+    </section>
+  </main>
+  <script src="fw://resources/viccs-ui/ui/ornaments.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
+

@@ -24,6 +24,7 @@ const {
     buildOllivandersMinigamePayload,
 } = require('./service');
 const { createDatabase } = require('./database');
+const { createQuestManager } = require('./quest-editor-service');
 
 const RESOURCE_NAME = 'viccs-quests';
 const RESOURCE_VERSION = '1.0.0';
@@ -65,6 +66,91 @@ try {
 }
 
 const database = createDatabase({ mysql: MySQL, logger });
+const questManager = createQuestManager({
+    database,
+    config,
+    viccsCore: ViccsCore,
+    logger,
+});
+
+async function hasQuestsManageAccess(player) {
+    if (!player || player.connected === false) return { ok: false, reason: 'Jogador indisponível.' };
+    try {
+        const adminApi = ViccsCore.ecosystem?.getApi?.('viccs-admin') || Imports.get('viccs-admin');
+        if (adminApi?.permissions?.getAccess) {
+            const access = await adminApi.permissions.getAccess(player);
+            const caps = Array.isArray(access?.capabilities) ? access.capabilities : [];
+            const ok = Boolean(access?.allowed && (access.isBootstrapped || caps.includes('admin.quests.manage')));
+            return ok
+                ? { ok: true, access }
+                : { ok: false, reason: 'Acesso restrito a Admin e Super Admin.' };
+        }
+    } catch (_) {}
+    try {
+        if (ViccsCore?.roles?.getPlayerRoleInfo) {
+            const info = await ViccsCore.roles.getPlayerRoleInfo(player);
+            const ok = info?.roleKey === 'admin' || info?.roleKey === 'super_admin';
+            return ok
+                ? { ok: true, access: info }
+                : { ok: false, reason: 'Acesso restrito a Admin e Super Admin.' };
+        }
+    } catch (_) {}
+    return { ok: false, reason: 'Acesso restrito a Admin e Super Admin.' };
+}
+
+function getQuestEditorActor(player) {
+    const ch = Core.characters?.active ? Core.characters.active(player) : null;
+    return {
+        characterId: Number(ch?.id || 0) || null,
+        name: String(ch?.name || player?.nickname || `Staff #${player?.id || '?'}`),
+        nickname: String(player?.nickname || ''),
+    };
+}
+
+function listBuilderDialoguesSafe() {
+    try {
+        const bApi = ViccsCore.ecosystem?.getApi?.('viccs-builder') || Imports.get('viccs-builder');
+        if (bApi?.dialogues?.list) {
+            const rows = bApi.dialogues.list() || [];
+            return rows.map((d) => ({ id: String(d.dialogueId || d.id || ''), label: String(d.label || d.dialogueId || d.id || '') })).filter((d) => d.id);
+        }
+    } catch (_) {}
+    return [];
+}
+
+async function emitQuestEditorState(player) {
+    const [quests, dialogues] = await Promise.all([
+        questManager.listQuests(),
+        Promise.resolve(listBuilderDialoguesSafe()),
+    ]);
+    try {
+        player.emit('viccs:quests:editor:state', JSON.stringify({
+            quests,
+            builderDialogues: dialogues,
+            xpPolicy: questManager.resolveXpPolicy(),
+        }));
+    } catch (_) {}
+}
+
+async function openQuestEditorForPlayer(player) {
+    const perm = await hasQuestsManageAccess(player);
+    if (!perm.ok) {
+        ViccsUi?.notify?.(player, { title: 'Gestão de Quests', message: perm.reason, tone: 'warning' });
+        return { ok: false, reason: perm.reason };
+    }
+    const [quests, dialogues] = await Promise.all([
+        questManager.listQuests(),
+        Promise.resolve(listBuilderDialoguesSafe()),
+    ]);
+    try {
+        player.emit('viccs:quests:editor:open', JSON.stringify({
+            quests,
+            builderDialogues: dialogues,
+            xpPolicy: questManager.resolveXpPolicy(),
+        }));
+    } catch (_) {}
+    return { ok: true };
+}
 const stateCacheByChar = new Map();
 const prevCompletedMaterialsByChar = new Map();
 const openedLetterChars = new Set();
@@ -1998,7 +2084,110 @@ function status() {
     };
 }
 
+// Painel de Gestão de Quests da Equipe (exclusivo admin/super_admin/bootstrap)
+Events.onClient('viccs:quests:editor:list', (player) => {
+    void hasQuestsManageAccess(player).then((p) => {
+        if (!p.ok) {
+            try { player.emit('viccs:quests:editor:feedback', JSON.stringify({ ok: false, message: p.reason })); } catch (_) {}
+            return;
+        }
+        return emitQuestEditorState(player);
+    }).catch(() => {});
+});
+Events.onClient('viccs:quests:editor:save', (player, raw) => {
+    void hasQuestsManageAccess(player).then(async (p) => {
+        if (!p.ok) {
+            try { player.emit('viccs:quests:editor:feedback', JSON.stringify({ ok: false, message: p.reason })); } catch (_) {}
+            return;
+        }
+        let body = {};
+        try { body = typeof raw === 'string' ? JSON.parse(raw) : (raw || {}); } catch (_) {}
+        const actor = getQuestEditorActor(player);
+        const isUpdate = Boolean(body.isEdit && body.questId);
+        const res = isUpdate
+            ? await questManager.updateQuest(actor, body.questId, body)
+            : await questManager.createQuest(actor, body);
+        try {
+            player.emit('viccs:quests:editor:feedback', JSON.stringify({
+                ok: res.ok,
+                message: res.ok ? `Quest "${res.quest.title}" salva com sucesso.` : res.message,
+                selectedQuestId: res.ok ? res.quest.questId : null,
+            }));
+        } catch (_) {}
+        if (res.ok) await emitQuestEditorState(player);
+    }).catch(() => {});
+});
+Events.onClient('viccs:quests:editor:duplicate', (player, raw) => {
+    void hasQuestsManageAccess(player).then(async (p) => {
+        if (!p.ok) return;
+        let body = {};
+        try { body = typeof raw === 'string' ? JSON.parse(raw) : (raw || {}); } catch (_) {}
+        const res = await questManager.duplicateQuest(getQuestEditorActor(player), body.questId);
+        try {
+            player.emit('viccs:quests:editor:feedback', JSON.stringify({
+                ok: res.ok,
+                message: res.ok ? `Quest duplicada: ${res.quest.title}.` : res.message,
+                selectedQuestId: res.ok ? res.quest.questId : null,
+            }));
+        } catch (_) {}
+        if (res.ok) await emitQuestEditorState(player);
+    }).catch(() => {});
+});
+Events.onClient('viccs:quests:editor:toggle', (player, raw) => {
+    void hasQuestsManageAccess(player).then(async (p) => {
+        if (!p.ok) return;
+        let body = {};
+        try { body = typeof raw === 'string' ? JSON.parse(raw) : (raw || {}); } catch (_) {}
+        const res = await questManager.toggleQuestStatus(getQuestEditorActor(player), body.questId, body.status);
+        try {
+            player.emit('viccs:quests:editor:feedback', JSON.stringify({
+                ok: res.ok,
+                message: res.ok ? `Status alterado para "${res.quest.status}".` : res.message,
+            }));
+        } catch (_) {}
+        if (res.ok) await emitQuestEditorState(player);
+    }).catch(() => {});
+});
+Events.onClient('viccs:quests:editor:delete', (player, raw) => {
+    void hasQuestsManageAccess(player).then(async (p) => {
+        if (!p.ok) return;
+        let body = {};
+        try { body = typeof raw === 'string' ? JSON.parse(raw) : (raw || {}); } catch (_) {}
+        const res = await questManager.deleteOrArchiveQuest(getQuestEditorActor(player), body.questId);
+        try {
+            player.emit('viccs:quests:editor:feedback', JSON.stringify({
+                ok: res.ok,
+                message: res.message,
+            }));
+        } catch (_) {}
+        if (res.ok) await emitQuestEditorState(player);
+    }).catch(() => {});
+});
+
+try {
+    if (Hmp?.commands?.register) {
+        Hmp.commands.register('questsadmin', {
+            description: 'Abre o Painel de Gestão de Quests da Equipe (Admin/Super Admin).',
+            execute(player) {
+                void openQuestEditorForPlayer(player).catch(() => {});
+            },
+        });
+    }
+} catch (_) {}
+
 Exports.register('quests', questsApi);
+Exports.register('editor', Object.freeze({
+    openForPlayer: (player) => openQuestEditorForPlayer(player),
+    listQuests: () => questManager.listQuests(),
+    getQuest: (id) => questManager.getQuest(id),
+    getQuestPreview: (id) => questManager.getQuestPreview(id),
+    createQuest: (actor, raw) => questManager.createQuest(actor, raw),
+    updateQuest: (actor, id, raw) => questManager.updateQuest(actor, id, raw),
+    duplicateQuest: (actor, id) => questManager.duplicateQuest(actor, id),
+    toggleQuestStatus: (actor, id, st) => questManager.toggleQuestStatus(actor, id, st),
+    deleteOrArchiveQuest: (actor, id) => questManager.deleteOrArchiveQuest(actor, id),
+    completeStep: (opts) => questManager.completeStepForCharacter(opts),
+}));
 Exports.register('listLocationInteractions', listLocationInteractions);
 Exports.register('triggerLocationInteraction', triggerLocationInteraction);
 Exports.register('status', status);
@@ -2028,6 +2217,7 @@ Events.on('resourceStop', (name) => {
     try {
         registerQuestItems();
         await database.init();
+        await questManager.seedOnboardingIfMissing();
         registerDiagonShopsAndMarkers();
         registerBookProvider();
         ready = true;

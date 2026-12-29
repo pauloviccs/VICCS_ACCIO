@@ -89,6 +89,8 @@
     const btnOpenPolyzone = document.getElementById('btn-open-polyzone');
     const cardBuilder = document.getElementById('card-builder');
     const btnOpenBuilder = document.getElementById('btn-open-builder');
+    const cardQuestsEditor = document.getElementById('card-quests-editor');
+    const btnOpenQuestsEditor = document.getElementById('btn-open-quests-editor');
     const cardBuilderRequestsSuper = document.getElementById('card-builder-requests-super');
     const badgeBuilderRequestsCount = document.getElementById('badge-builder-requests-count');
     const btnRefreshBuilderRequests = document.getElementById('btn-refresh-builder-requests');
@@ -535,6 +537,13 @@
         }
         if (btnOpenBuilder) {
             btnOpenBuilder.disabled = !canOpenBuilder;
+        }
+        const canQuestsEditor = capabilities.has('admin.quests.manage');
+        if (cardQuestsEditor) {
+            cardQuestsEditor.classList.toggle('hidden', !canQuestsEditor);
+        }
+        if (btnOpenQuestsEditor) {
+            btnOpenQuestsEditor.disabled = !canQuestsEditor;
         }
         const canReviewBuilder = isBootstrapped || actorRoleKey === 'super_admin';
         if (cardBuilderRequestsSuper) {
@@ -1795,6 +1804,11 @@
     if (btnOpenBuilder) {
         btnOpenBuilder.addEventListener('click', () => {
             openBuilderGateModal();
+        });
+    }
+    if (btnOpenQuestsEditor) {
+        btnOpenQuestsEditor.addEventListener('click', () => {
+            send('action', { action: 'open-quests-editor' });
         });
     }
     if (btnCloseBuilderGate) {

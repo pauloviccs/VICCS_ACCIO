@@ -1143,8 +1143,85 @@ Events.on('viccs:ui:nativeMenu:closeCustom', () => {
     }
 });
 
+let questEditorView = -1;
+let questEditorReady = false;
+let questEditorOpen = false;
+let questEditorLease = null;
+
+function closeQuestEditor() {
+    if (!questEditorOpen) return;
+    questEditorOpen = false;
+    try {
+        if (questEditorView >= 0) {
+            Web.emit(questEditorView, 'viccs:quests:editor:close', {});
+            Web.focusView(questEditorView, false);
+            Web.hideView(questEditorView);
+        }
+    } finally {
+        try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-quests:editor', open: false })); } catch (_) {}
+        try {
+            if (typeof questEditorLease === 'function') questEditorLease();
+            else questEditorLease?.release?.();
+        } catch (_) {}
+        questEditorLease = null;
+        try { Events.emit('viccs:ui:overlayClosed', { owner: 'quests-editor' }); } catch (_) {}
+    }
+}
+
+function ensureQuestEditorView() {
+    if (questEditorView >= 0) return questEditorView;
+    questEditorView = Web.createView('fw://resources/viccs-quests/ui/editor/index.html', {
+        visible: false,
+        focus: false,
+        zIndex: 235,
+    });
+    if (questEditorView < 0) return -1;
+    Web.on(questEditorView, 'ready', () => { questEditorReady = true; });
+    Web.on(questEditorView, 'close', () => closeQuestEditor());
+    Web.on(questEditorView, 'action', (raw) => {
+        const msg = parseJsonSafe(raw, {});
+        if (!msg.event) return;
+        Events.emitServer(String(msg.event), JSON.stringify(msg.payload || {}));
+    });
+    return questEditorView;
+}
+
+Events.on('viccs:quests:editor:open', (rawJson) => {
+    const data = parseJsonSafe(rawJson, {});
+    const v = ensureQuestEditorView();
+    if (v < 0) return;
+    questEditorOpen = true;
+    try {
+        if (!questEditorLease && typeof Hmp?.input?.controls?.acquire === 'function') {
+            questEditorLease = Hmp.input.controls.acquire({ resource: RESOURCE_NAME, id: 'quests-editor' });
+        }
+    } catch (_) {}
+    try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-quests:editor', open: true })); } catch (_) {}
+    Web.showView(v);
+    Web.focusView(v, true);
+    const push = () => Web.emit(v, 'viccs:quests:editor:state', data);
+    if (questEditorReady) push();
+    else setTimeout(push, 180);
+});
+Events.on('viccs:quests:editor:state', (rawJson) => {
+    if (questEditorView >= 0 && questEditorReady) {
+        Web.emit(questEditorView, 'viccs:quests:editor:state', parseJsonSafe(rawJson, {}));
+    }
+});
+Events.on('viccs:quests:editor:feedback', (rawJson) => {
+    if (questEditorView >= 0 && questEditorReady) {
+        Web.emit(questEditorView, 'viccs:quests:editor:feedback', parseJsonSafe(rawJson, {}));
+    }
+});
+
 Events.on('resourceStop', (name) => {
     if (name && name !== RESOURCE_NAME) return;
+    closeQuestEditor();
+    if (questEditorView >= 0) {
+        try { Web.destroyView(questEditorView); } catch (_) {}
+        questEditorView = -1;
+        questEditorReady = false;
+    }
     disposeTermsShortcut();
     closeAllModals();
     cleanupWandCutscene();

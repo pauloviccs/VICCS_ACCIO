@@ -19,6 +19,7 @@ const ALL_CAPABILITIES = Object.freeze([
     'admin.inspect.inventory',
     'admin.gringotts.manage',
     'admin.school.manage',
+    'admin.quests.manage',
     'admin.revive',
     'admin.revive.all',
     'admin.characters.resetCreation',

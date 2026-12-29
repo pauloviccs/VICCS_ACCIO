@@ -139,6 +139,7 @@
     ];
     let states = { godMode: false, noclip: false, wallLines: false };
     let players = [];
+    let maxPlayers = null;
     let coordsData = null;
     let waypointData = null;
     let teleportCatalog = [];
@@ -578,7 +579,9 @@
             return hay.includes(query);
         });
 
-        playersCount.textContent = `${filtered.length} de ${players.length} jogador(es) online`;
+        playersCount.textContent = maxPlayers
+            ? `${filtered.length} de ${players.length}/${maxPlayers} jogador(es) online`
+            : `${filtered.length} de ${players.length} jogador(es) online`;
         playersList.textContent = '';
 
         // Atualiza selects das abas Inspecionar, Teleporte por Coordenadas e Teleports de Mapas
@@ -1339,6 +1342,9 @@
         }
         states = { ...states, ...(payload.states || {}) };
         players = Array.isArray(payload.players) ? payload.players : [];
+        maxPlayers = Number.isFinite(Number(payload.maxPlayers)) && Number(payload.maxPlayers) > 0
+            ? Math.floor(Number(payload.maxPlayers))
+            : null;
         coordsData = payload.coords || coordsData;
         waypointData = payload.waypoint !== undefined ? payload.waypoint : waypointData;
         if (Array.isArray(payload.teleportCatalog)) teleportCatalog = payload.teleportCatalog;
@@ -2044,6 +2050,10 @@
     window.addEventListener('viccs:admin:theme', (e) => applyHouse(e.detail?.house));
     window.addEventListener('viccs:admin:players', (e) => {
         players = Array.isArray(e.detail?.players) ? e.detail.players : [];
+        if (e.detail && 'maxPlayers' in e.detail) {
+            const mp = Number(e.detail.maxPlayers);
+            maxPlayers = Number.isFinite(mp) && mp > 0 ? Math.floor(mp) : null;
+        }
         renderPlayers();
     });
     window.addEventListener('viccs:admin:coords', (e) => {

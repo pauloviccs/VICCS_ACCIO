@@ -2,8 +2,8 @@
   "$schema": "viccs-config",
   "$resource": "viccs-voice",
   "$version": "0.1.0",
-  "$description": "Conjuração por voz server-authoritative (Speech nativo local ArcaneMP 1.20.0). Para rollback rápido ao modo sombra, defina speechCastEnabled=false e cast=false.",
-  "runtimeVersion": "1.20.0",
+  "$description": "Conjuração por voz server-authoritative (Speech nativo local ArcaneMP 1.20.3 / FW 46.1.0). Para rollback rápido ao modo sombra, defina speechCastEnabled=false e cast=false.",
+  "runtimeVersion": "1.20.3",
   "speechCastEnabled": true,
   "cast": true,
   "pttKey": "v",
@@ -17,7 +17,7 @@
   "requireWandEquipped": true,
   "diagnosticPollMs": 120,
   "minConfidence": null,
-  "// minConfidence": "ArcaneMP 1.20.0 Speech emite apenas { id: string } — sem áudio, texto nem score/confiança.",
+  "// minConfidence": "ArcaneMP 1.20.3 Speech emite apenas { id: string } — sem áudio, texto nem score/confiança.",
   "// minPttHoldMs": "Segurança contra toque acidental curto de PTT em modo cast (120 ms). Em prática permanece 0.",
   "castAnimation": {
     "clip": null,
@@ -25,7 +25,7 @@
     "blendIn": 0.12,
     "blendOut": 0.18
   },
-  "// castAnimation": "ArcaneMP 1.20.0 (FW 46.0.0): playClip com upperBody/blendIn/blendOut pode retornar unsupported_option e é sempre ignorado com segurança sem bloquear Spells.cast.",
+  "// castAnimation": "ArcaneMP 1.20.3 (FW 46.1.0): playClip com upperBody/blendIn/blendOut pode retornar unsupported_option e é sempre ignorado com segurança sem bloquear Spells.cast.",
   "practice": {
     "enabled": true,
     "allowWithoutWand": true,

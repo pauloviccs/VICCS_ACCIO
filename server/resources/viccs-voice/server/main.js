@@ -14,7 +14,7 @@ const defaultConfig = require('../config/default.json');
 
 const RESOURCE_NAME = 'viccs-voice';
 const RESOURCE_VERSION = '0.1.0';
-const DEFAULT_RUNTIME_VERSION = '1.20.0';
+const DEFAULT_RUNTIME_VERSION = '1.20.3';
 const MAX_NATIVE_SLOTS = 4;
 const DEFAULT_CALIBRATION_TARGET_HITS = 3;
 const METADATA_KEY_DEVICE = 'viccs.voice.device';

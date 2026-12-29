@@ -20,6 +20,12 @@ const {
 } = require('../shared/constants');
 const { normalizeNpcInput, normalizePosition, finiteNumber, sanitizeAnimPath } = require('../shared/validation');
 
+function resolveAnimationTickMs(config) {
+    const raw = Number(config?.npc?.animationTickMs);
+    const candidate = Number.isFinite(raw) && raw > 0 ? raw : 500;
+    return Math.min(5000, Math.max(150, candidate));
+}
+
 function createNpcService({
     config,
     database,
@@ -598,7 +604,7 @@ function createNpcService({
 
     function startAnimationScheduler() {
         if (animTimer) return;
-        const ms = Math.min(250, Math.max(150, Number(config?.npc?.animationTickMs) || 500));
+        const ms = resolveAnimationTickMs(config);
         animTimer = setInterval(runAnimationTick, ms);
     }
 
@@ -1179,5 +1185,6 @@ function createNpcService({
 
 module.exports = {
     createNpcService,
+    resolveAnimationTickMs,
 };
 

@@ -12,6 +12,7 @@ const {
     evaluateRoleChangePermission,
     buildAdminSpellCatalog,
     resolveStaffAccess,
+    resolveServerMaxPlayers,
     buildCoordinatesPayload,
     buildWallLineTargets,
     formatAdminPlayerRow,
@@ -1692,6 +1693,7 @@ async function buildPanelPayload(player, access, options = {}) {
             shortcutKey: String(config.shortcut?.key || 'f4').toUpperCase(),
         },
         players,
+        maxPlayers: resolveServerMaxPlayers(),
         coords,
         waypoint: getPlayerWaypoint(player),
         teleportCatalog: listTeleportDestinations(config.teleportCatalog || []),
@@ -1760,7 +1762,7 @@ async function handlePanelAction(player, raw) {
 
     if (action === 'refresh-players') {
         const players = await buildPlayersList(player);
-        player.emit('viccs:admin:players', JSON.stringify({ players }));
+        player.emit('viccs:admin:players', JSON.stringify({ players, maxPlayers: resolveServerMaxPlayers() }));
         return;
     }
 
@@ -1839,7 +1841,7 @@ async function handlePanelAction(player, raw) {
         const mode = action === 'teleport-me' ? 'me' : 'to';
         const res = await performTeleport(player, Number(payload.targetId), mode);
         const players = await buildPlayersList(player);
-        player.emit('viccs:admin:players', JSON.stringify({ players }));
+        player.emit('viccs:admin:players', JSON.stringify({ players, maxPlayers: resolveServerMaxPlayers() }));
         if (!res.alreadyNotified) {
             player.emit('viccs:admin:feedback', JSON.stringify({
                 ok: res.ok,
@@ -1855,7 +1857,7 @@ async function handlePanelAction(player, raw) {
             targetId: payload.targetId ? Number(payload.targetId) : null,
         });
         const players = await buildPlayersList(player);
-        player.emit('viccs:admin:players', JSON.stringify({ players }));
+        player.emit('viccs:admin:players', JSON.stringify({ players, maxPlayers: resolveServerMaxPlayers() }));
         if (!res.alreadyNotified) {
             player.emit('viccs:admin:feedback', JSON.stringify({
                 ok: res.ok,
@@ -1882,7 +1884,7 @@ async function handlePanelAction(player, raw) {
             targetId: payload.targetId ? Number(payload.targetId) : null,
         });
         const players = await buildPlayersList(player);
-        player.emit('viccs:admin:players', JSON.stringify({ players }));
+        player.emit('viccs:admin:players', JSON.stringify({ players, maxPlayers: resolveServerMaxPlayers() }));
         player.emit('viccs:admin:coords', JSON.stringify({
             coords: buildCoordsSnapshot(player),
             waypoint: getPlayerWaypoint(player),
@@ -1909,7 +1911,7 @@ async function handlePanelAction(player, raw) {
     if (action === 'revive-player') {
         const res = await revivePlayer(player, Number(payload.targetId));
         const players = await buildPlayersList(player);
-        player.emit('viccs:admin:players', JSON.stringify({ players }));
+        player.emit('viccs:admin:players', JSON.stringify({ players, maxPlayers: resolveServerMaxPlayers() }));
         if (!res.alreadyNotified) {
             player.emit('viccs:admin:feedback', JSON.stringify({
                 ok: res.ok,
@@ -1922,7 +1924,7 @@ async function handlePanelAction(player, raw) {
     if (action === 'revive-all') {
         const res = await reviveAllPlayers(player);
         const players = await buildPlayersList(player);
-        player.emit('viccs:admin:players', JSON.stringify({ players }));
+        player.emit('viccs:admin:players', JSON.stringify({ players, maxPlayers: resolveServerMaxPlayers() }));
         if (!res.alreadyNotified) {
             player.emit('viccs:admin:feedback', JSON.stringify({
                 ok: res.ok,
@@ -1935,7 +1937,7 @@ async function handlePanelAction(player, raw) {
     if (action === 'reset-character-creation') {
         const res = await resetPlayerCharacterCreation(player, Number(payload.targetId));
         const players = await buildPlayersList(player);
-        player.emit('viccs:admin:players', JSON.stringify({ players }));
+        player.emit('viccs:admin:players', JSON.stringify({ players, maxPlayers: resolveServerMaxPlayers() }));
         player.emit('viccs:admin:feedback', JSON.stringify({
             ok: res.ok,
             message: res.ok ? res.message : res.reason,
@@ -1959,7 +1961,7 @@ async function handlePanelAction(player, raw) {
     if (action === 'set-player-role') {
         const res = await changeTargetPlayerRole(player, Number(payload.targetId), payload.roleKey);
         const players = await buildPlayersList(player);
-        player.emit('viccs:admin:players', JSON.stringify({ players }));
+        player.emit('viccs:admin:players', JSON.stringify({ players, maxPlayers: resolveServerMaxPlayers() }));
         player.emit('viccs:admin:feedback', JSON.stringify({
             ok: res.ok,
             message: res.ok ? res.message : res.reason,

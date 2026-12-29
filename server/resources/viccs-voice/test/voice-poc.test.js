@@ -114,8 +114,8 @@ function makeViccsSpellsMock({ learned = [], slots = [null, null, null, null, nu
     return api;
 }
 
-test('config default ativa conjuração server-authoritative (1.20.0) com travas de segurança e rollback fácil', () => {
-    assert.equal(voiceConfig.runtimeVersion, '1.20.0');
+test('config default ativa conjuração server-authoritative (1.20.3) com travas de segurança e rollback fácil', () => {
+    assert.equal(voiceConfig.runtimeVersion, '1.20.3');
     assert.equal(voiceConfig.speechCastEnabled, true);
     assert.equal(voiceConfig.cast, true);
     assert.equal(voiceConfig.minConfidence, null);

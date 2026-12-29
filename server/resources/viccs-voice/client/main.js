@@ -19,7 +19,7 @@
 'use strict';
 
 const RESOURCE_NAME = 'viccs-voice';
-const DEFAULT_RUNTIME_VERSION = '1.20.0';
+const DEFAULT_RUNTIME_VERSION = '1.20.3';
 const MAX_NATIVE_SLOTS = 4;
 const CALIBRATION_TARGET_HITS = 3;
 const DEFAULT_OPEN_READY_TIMEOUT_MS = 3000;

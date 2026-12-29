@@ -371,15 +371,15 @@ export const App: React.FC = () => {
       sha256: '',
       releaseNotes: [
         sim === 'mandatory'
-          ? '[OBRIGATÓRIA] Compatibilidade exigida com ArcaneMP 1.20.0 (Framework 46.0.0). Clientes antigos não conectam.'
-          : 'Nova versão com suporte ao ArcaneMP 1.20.0 (Framework 46.0.0).',
+          ? '[OBRIGATÓRIA] Compatibilidade exigida com ArcaneMP 1.20.3 (Framework 46.1.0). Clientes antigos não conectam.'
+          : 'Nova versão com suporte ao ArcaneMP 1.20.3 (Framework 46.1.0).',
       ],
       source: 'tauri-updater',
       officialUpdate: true,
       mandatory: sim === 'mandatory',
       mandatoryReason:
         sim === 'mandatory'
-          ? 'Compatibilidade exigida com ArcaneMP 1.20.0 (Framework 46.0.0). Clientes antigos não conectam.'
+          ? 'Compatibilidade exigida com ArcaneMP 1.20.3 (Framework 46.1.0). Clientes antigos não conectam.'
           : null,
     };
     setUpdateInfo(baseSim);

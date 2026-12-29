@@ -10,7 +10,7 @@
     "installerUrl": "http://45.146.81.41:27080/launcher/Accio_RP_Launcher_0.0.9_x64-setup.exe",
     "installerSha256": "",
     "releaseNotes": [
-      "[OBRIGATÓRIA] Runtime atualizado para ArcaneMP 1.20.1 (Framework 46.0.0) com correções de bolhas de Protego fantasmas, crash de animação recarregada e prompt de baú saqueado.",
+      "[OBRIGATÓRIA] Runtime atualizado para ArcaneMP 1.20.3 (Framework 46.1.0) com correções de bolhas de Protego fantasmas, crash de animação recarregada e prompt de baú saqueado.",
       "Runtime do cliente mantém modelos locais de fala (ONNX zipformer2 + whisper/tiny.en) com conjuração por voz para os 18 feitiços aprendidos (equipados ou não nos 4 slots rápidos).",
       "Menu radial no TAB integrado ao inventário e contratos de varinha/vassoura/montaria, grade do inventário sem sobreposição de ícones e SFX discretos por categoria.",
       "Inclui convergência de inventário (patch local hmp-inventory) e correções das levas de testes recentes."
@@ -35,9 +35,9 @@
     }
   },
   "clientRuntime": {
-    "arcanempVersion": "1.20.1",
-    "frameworkVersion": "46.0.0",
-    "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.20.1.zip",
+    "arcanempVersion": "1.20.3",
+    "frameworkVersion": "46.1.0",
+    "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.20.3.zip",
     "archiveSha256": "",
     "requiredFiles": []
   },

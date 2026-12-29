@@ -4007,9 +4007,11 @@ function clearSeatingTimers(state) {
                 if (typeof entry === 'function') {
                     entry();
                 } else if (entry && typeof Key !== 'undefined' && typeof Key.unbind === 'function') {
-                    Key.unbind(entry.key, entry.fn);
+                    Key.unbind(entry.key, entry.state || undefined, entry.fn);
                 }
-            } catch (_) { }
+            } catch (err) {
+                console.warn?.(`[viccs-ui][seating] Falha ao desvincular tecla '${entry?.key || '?'}' (state=${entry?.state || 'default'}): ${err?.message || String(err)}`);
+            }
         }
         state.standKeyBinds = [];
     }
@@ -4260,12 +4262,14 @@ function startSeatingSequence(seatPayload) {
             };
             try {
                 const res = Key.bind(k, 'down', onStandKeyEvent);
-                state.standKeyBinds.push(typeof res === 'function' ? res : { key: k, fn: onStandKeyEvent });
-            } catch (_) {
+                state.standKeyBinds.push(typeof res === 'function' ? res : { key: k, state: 'down', fn: onStandKeyEvent });
+            } catch (bindErr) {
                 try {
                     const res = Key.bind(k, onStandKeyEvent);
-                    state.standKeyBinds.push(typeof res === 'function' ? res : { key: k, fn: onStandKeyEvent });
-                } catch (_2) { }
+                    state.standKeyBinds.push(typeof res === 'function' ? res : { key: k, state: undefined, fn: onStandKeyEvent });
+                } catch (fallbackErr) {
+                    console.warn?.(`[viccs-ui][seating] Falha ao vincular tecla '${k}': ${fallbackErr?.message || bindErr?.message || String(fallbackErr)}`);
+                }
             }
         }
     }
@@ -6339,13 +6343,18 @@ Events.on('viccs:radial:assignResult', (raw) => {
     }
 });
 
+let worldReadyBootstrapSent = false;
+
 Events.on('worldReady', () => {
     ensureRadialView();
     startCrosshairPoll();
-    try { Events.emitServer('viccs:ui:crosshair:request', '{}'); } catch (_) {}
-try { Events.emitServer('viccs:npcs:nametags:request', '{}'); } catch (_) { }
-try { Events.emitServer('viccs:ui:worldmap:request', '{}'); } catch (_) { }
-try { Events.emitServer('viccs:ui:worldmap:npcs:request', '{}'); } catch (_) { }
+    if (!worldReadyBootstrapSent) {
+        worldReadyBootstrapSent = true;
+        try { Events.emitServer('viccs:ui:crosshair:request', '{}'); } catch (_) {}
+        try { Events.emitServer('viccs:npcs:nametags:request', '{}'); } catch (_) { }
+        try { Events.emitServer('viccs:ui:worldmap:request', '{}'); } catch (_) { }
+        try { Events.emitServer('viccs:ui:worldmap:npcs:request', '{}'); } catch (_) { }
+    }
     ensureFadeView();
     if (fadeView >= 0 && !pendingFade) {
         if (fadeFallbackTimer) {
@@ -6814,8 +6823,3 @@ Events.on('viccs:ui:crosshair:feedback', (raw) => {
         try { Web.emit(crosshairEditorView, 'viccs:ui:crosshair:feedback', parseJsonSafe(raw, {})); } catch (_) {}
     }
 });
-
-try { Events.emitServer('viccs:ui:crosshair:request', '{}'); } catch (_) {}
-try { Events.emitServer('viccs:npcs:nametags:request', '{}'); } catch (_) { }
-try { Events.emitServer('viccs:ui:worldmap:request', '{}'); } catch (_) { }
-try { Events.emitServer('viccs:ui:worldmap:npcs:request', '{}'); } catch (_) { }

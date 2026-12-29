@@ -2,7 +2,7 @@
   "name": "viccs-voice",
   "version": "0.1.0",
   "author": "VICCS Team",
-  "description": "Conjuração por voz server-authoritative usando Speech nativo local do ArcaneMP 1.20.0 (com flag de rollback para modo sombra).",
+  "description": "Conjuração por voz server-authoritative usando Speech nativo local do ArcaneMP 1.20.3 (FW 46.1.0; com flag de rollback para modo sombra).",
   "license": "MIT",
   "mafiahub": {
     "serverScripts": [

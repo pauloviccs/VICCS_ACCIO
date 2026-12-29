@@ -1081,6 +1081,12 @@ function formatGringottsCharacterRow({
     };
 }
 
+function resolveServerMaxPlayers(env = typeof ExecutionEnvironment !== 'undefined' ? ExecutionEnvironment : null) {
+    const raw = Number(env?.maxPlayers);
+    if (!Number.isFinite(raw) || raw <= 0) return null;
+    return Math.floor(raw);
+}
+
 module.exports = {
     ALL_CAPABILITIES,
     ROLE_OPTIONS,
@@ -1089,6 +1095,7 @@ module.exports = {
     evaluateRoleChangePermission,
     buildAdminSpellCatalog,
     resolveStaffAccess,
+    resolveServerMaxPlayers,
     buildCoordinatesPayload,
     distanceCm,
     buildWallLineTargets,

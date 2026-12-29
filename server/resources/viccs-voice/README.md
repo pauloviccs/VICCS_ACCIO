@@ -1,6 +1,6 @@
 # viccs-voice
 
-Conjuração por voz **server-authoritative** usando **apenas** a API nativa local `Speech` do **ArcaneMP 1.20.0** (`FW 46.0.0`, `sherpa-onnx` + `zipformer2` + `whisper/tiny.en` em `client/speech/` — nenhum áudio sai da máquina, sem CEF Web Speech e sem reconhecedor próprio).
+Conjuração por voz **server-authoritative** usando **apenas** a API nativa local `Speech` do **ArcaneMP 1.20.3** (`FW 46.1.0`, `sherpa-onnx` + `zipformer2` + `whisper/tiny.en` em `client/speech/` — nenhum áudio sai da máquina, sem CEF Web Speech e sem reconhecedor próprio).
 
 ## Estado padrão (conjuração ativa com rollback rápido)
 
@@ -9,7 +9,7 @@ Conjuração por voz **server-authoritative** usando **apenas** a API nativa loc
 - Fora da calibração, a escuta **só** ativa quando **PTT está segurado E a varinha está sacada** e fica restrita aos **4 slots nativos aprendidos** (`maxSlots: 4`).
 - Calibração (`practice === true`) **nunca** conjura nem debita mana.
 - Atalho do painel de diagnóstico: **`F8`** (ou comando `/voice`).
-- `runtimeVersion` é resolvido dinamicamente (`Server.version` / `Client.version` → `config.runtimeVersion` → `'1.20.0'`).
+- `runtimeVersion` é resolvido dinamicamente (`Server.version` / `Client.version` → `config.runtimeVersion` → `'1.20.3'`).
 
 ## Janelas, limiares e proteção contra falso positivo (`config/default.json`)
 
@@ -23,7 +23,7 @@ Conjuração por voz **server-authoritative** usando **apenas** a API nativa loc
 | `globalCooldownMs` | `1200` | Cooldown global curto entre conjurações por voz aceitas. |
 | `castAckTimeoutMs` | `2500` | Timeout para ack de `Spells.cast`; ao expirar dispara fizzle + reembolso total de mana. |
 | `minConfidence` | `null` | `Speech` do ArcaneMP 1.20.0 emite apenas `{ id: string }` (sem score/confiança). |
-| `castAnimation` | `{ clip: null, upperBody: true, blendIn: 0.12, blendOut: 0.18 }` | Opcional; `playClip` é envolvido em `try/catch` para ignorar graciosamente `unsupported_option` do FW 46.0.0 sem bloquear `Spells.cast`. |
+| `castAnimation` | `{ clip: null, upperBody: true, blendIn: 0.12, blendOut: 0.18 }` | Opcional; `playClip` é envolvido em `try/catch` para ignorar graciosamente `unsupported_option` do FW 46.1.0 sem bloquear `Spells.cast`. |
 
 ## Persistência real via `hmp-core` metadata
 
@@ -36,7 +36,7 @@ Conjuração por voz **server-authoritative** usando **apenas** a API nativa loc
 - Mana (débito/reembolso): `[viccs-voice][mana] action=debit|refund player=#<id> req=<reqId> spell=<id> amount=<v> method=<metodo> balance=<v>`
 - Microfone: `[viccs-voice][device] player=#<id> saved=<device> key=<normalizada> storage=<destino>`
 
-## APIs nativas usadas (ArcaneMP 1.20.0)
+## APIs nativas usadas (ArcaneMP 1.20.3)
 
 ### `Speech`
 - `Speech.isAvailable(): boolean` — `true` apenas em sessão, com voz ligada, microfone aberto e modelo carregado.

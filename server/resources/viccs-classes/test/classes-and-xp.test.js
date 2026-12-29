@@ -380,3 +380,151 @@ test('Higiene UI: sem backdrop-filter, prefers-reduced-motion e alvos >=44px nos
         assert.match(css, /min-height:\s*44px/, `alvo >=44px ausente em ${rel}`);
     }
 });
+
+test('Regressão logs/63: boot local de server/main.js e client/main.js no padrão real (Imports.get, Hmp.logger, Web.createView)', async () => {
+    const vm = require('node:vm');
+    const serverMainPath = path.join(CLASSES_ROOT, 'server', 'main.js');
+    const clientMainPath = path.join(CLASSES_ROOT, 'client', 'main.js');
+    const serverSrc = fs.readFileSync(serverMainPath, 'utf8');
+    const clientSrc = fs.readFileSync(clientMainPath, 'utf8');
+
+    // Nenhum uso legado/inexistente no resource inteiro
+    for (const rel of ['server/main.js', 'server/database.js', 'server/service.js', 'client/main.js']) {
+        const src = fs.readFileSync(path.join(CLASSES_ROOT, rel), 'utf8');
+        assert.equal(/Exports\.import\b/.test(src), false, `Exports.import proibido em ${rel}`);
+        assert.equal(/Hmp\.log\./.test(src), false, `Hmp.log proibido em ${rel} (use Hmp.logger)`);
+    }
+
+    // Simular host ArcaneMP real para server/main.js (SEM Exports.import!)
+    const registeredExports = new Map();
+    const bookProviders = [];
+    const hubDestinations = [];
+    const loggerCalls = [];
+    let migratedStream = null;
+    const importedNames = [];
+
+    const mockExportsMap = {
+        'hmp-lib': {
+            logger: {
+                create(name) {
+                    return {
+                        info: (m) => loggerCalls.push(['info', name, String(m)]),
+                        warn: (m) => loggerCalls.push(['warn', name, String(m)]),
+                        error: (m) => loggerCalls.push(['error', name, String(m)]),
+                        debug: (m) => loggerCalls.push(['debug', name, String(m)]),
+                    };
+                },
+            },
+        },
+        'hmp-mysql': {
+            async migrate(stream) { migratedStream = stream; },
+            async query() { return []; },
+            async single() { return null; },
+            async insert() { return 1; },
+        },
+        'hmp-core': { characters: { active: () => null } },
+        'hmp-houses': { points: { standings: async () => [] } },
+        'viccs-core': { xp: { get: async () => null, grant: async () => ({ ok: true }) } },
+        'viccs-ui': {
+            book: { registerPageProvider: (p) => bookProviders.push(p) },
+            hub: { registerDestination: (d) => hubDestinations.push(d) },
+            notify: () => {},
+        },
+        'viccs-spells': { spells: { getCatalog: () => [] } },
+    };
+
+    const serverCtx = vm.createContext({
+        require: (id) => (id.startsWith('.') ? require(path.resolve(path.dirname(serverMainPath), id)) : require(id)),
+        __dirname: path.dirname(serverMainPath),
+        __filename: serverMainPath,
+        Imports: {
+            get(name) {
+                importedNames.push(name);
+                if (!mockExportsMap[name]) throw new Error(`Missing mock import: ${name}`);
+                return mockExportsMap[name];
+            },
+        },
+        Exports: {
+            register(name, value) { registeredExports.set(name, value); },
+        },
+        Events: { on() {}, onClient() {}, emit() {} },
+        Player: { all: () => [] },
+        console,
+        setTimeout,
+        clearTimeout,
+    });
+
+    vm.runInContext(serverSrc, serverCtx, { filename: serverMainPath });
+    await new Promise((r) => setImmediate(r));
+    await new Promise((r) => setTimeout(r, 20));
+
+    assert.deepEqual(
+        importedNames,
+        ['hmp-lib', 'hmp-mysql', 'hmp-core', 'hmp-houses', 'viccs-core', 'viccs-ui', 'viccs-spells'],
+    );
+    assert.deepEqual([...registeredExports.keys()].sort(), ['classes', 'minigame', 'status', 'teachers']);
+    assert.equal(migratedStream, 'viccs-classes');
+    assert.equal(bookProviders.length, 1);
+    assert.equal(hubDestinations.length, 1);
+    assert.equal(hubDestinations[0].id, 'teacher');
+    assert.equal(hubDestinations[0].hiddenWhenUnavailable, true);
+    assert.equal(registeredExports.get('status')().ready, true);
+    assert.equal(loggerCalls.some((c) => c[0] === 'error'), false, `Erro no boot: ${JSON.stringify(loggerCalls)}`);
+
+    // Simular host ArcaneMP real para client/main.js (SEM Web.create/setVisible/setFocused!)
+    const clientEvents = new Map();
+    const webHandlers = new Map();
+    const webCalls = [];
+    let viewSeq = 0;
+    let leaseAcquired = 0;
+    let leaseReleased = 0;
+
+    const clientCtx = vm.createContext({
+        Imports: {
+            get(name) {
+                assert.equal(name, 'hmp-lib');
+                return {
+                    logger: { create: () => ({ info() {}, warn() {}, error() {}, debug() {} }) },
+                    input: {
+                        controls: {
+                            acquire() {
+                                leaseAcquired += 1;
+                                return { release() { leaseReleased += 1; } };
+                            },
+                        },
+                    },
+                };
+            },
+        },
+        Events: {
+            on(ev, fn) { clientEvents.set(ev, fn); },
+            emit() {},
+            emitServer() {},
+        },
+        Web: {
+            createView(url, opts) {
+                viewSeq += 1;
+                webCalls.push(['createView', url, opts]);
+                return viewSeq;
+            },
+            on(v, ev, fn) { webHandlers.set(`${v}:${ev}`, fn); },
+            emit(v, ev, data) { webCalls.push(['emit', v, ev, data]); },
+            showView(v) { webCalls.push(['showView', v]); },
+            hideView(v) { webCalls.push(['hideView', v]); },
+            focusView(v, f) { webCalls.push(['focusView', v, f]); },
+        },
+        console,
+        setTimeout,
+        clearTimeout,
+    });
+
+    vm.runInContext(clientSrc, clientCtx, { filename: clientMainPath });
+    clientEvents.get('viccs:classes:teacherOpen')('{}');
+    assert.equal(leaseAcquired, 1);
+    assert.ok(webCalls.some((c) => c[0] === 'createView' && c[1].includes('ui/teacher/index.html')));
+    assert.ok(webCalls.some((c) => c[0] === 'showView' && c[1] === 1));
+    assert.ok(webCalls.some((c) => c[0] === 'focusView' && c[1] === 1 && c[2] === true));
+    webHandlers.get('1:close')();
+    assert.equal(leaseReleased, 1);
+    assert.ok(webCalls.some((c) => c[0] === 'hideView' && c[1] === 1));
+});

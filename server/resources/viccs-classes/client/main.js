@@ -6,6 +6,10 @@
 'use strict';
 
 (() => {
+    const RESOURCE_NAME = 'viccs-classes';
+    const Hmp = Imports.get('hmp-lib');
+    const logger = Hmp.logger.create(RESOURCE_NAME);
+
     let teacherView = -1;
     let teacherReady = false;
     let teacherOpen = false;
@@ -19,23 +23,29 @@
         try { return JSON.parse(raw || '{}'); } catch (_) { return {}; }
     }
 
-    function acquireControls() {
+    function acquireControls(id) {
         try {
-            if (!controlLease && typeof Input?.controls?.acquire === 'function') {
-                controlLease = Input.controls.acquire('viccs-classes');
+            if (!controlLease && typeof Hmp?.input?.controls?.acquire === 'function') {
+                controlLease = Hmp.input.controls.acquire({ resource: RESOURCE_NAME, id: id || 'school' });
             }
         } catch (_) {}
     }
 
     function releaseControls() {
         try {
-            if (controlLease && typeof controlLease.release === 'function') {
+            if (typeof controlLease === 'function') {
+                controlLease();
+            } else if (controlLease && typeof controlLease.release === 'function') {
                 controlLease.release();
-            } else if (typeof Input?.controls?.release === 'function') {
-                Input.controls.release('viccs-classes');
             }
         } catch (_) {}
         controlLease = null;
+    }
+
+    function emitMenuState(source, open) {
+        try {
+            Events.emit('viccs:ui:menuState', JSON.stringify({ source, open: Boolean(open) }));
+        } catch (_) {}
     }
 
     function closeTeacher() {
@@ -44,10 +54,11 @@
         try {
             if (teacherView >= 0) {
                 Web.emit(teacherView, 'viccs:classes:teacher:close', {});
-                Web.setVisible?.(teacherView, false);
-                Web.setFocused?.(teacherView, false);
+                Web.focusView(teacherView, false);
+                Web.hideView(teacherView);
             }
         } finally {
+            emitMenuState('viccs-classes:teacher', false);
             if (!minigameOpen) releaseControls();
             try { Events.emit('viccs:ui:overlayClosed', { owner: 'teacher' }); } catch (_) {}
         }
@@ -59,10 +70,11 @@
         try {
             if (minigameView >= 0) {
                 Web.emit(minigameView, 'viccs:classes:minigame:close', {});
-                Web.setVisible?.(minigameView, false);
-                Web.setFocused?.(minigameView, false);
+                Web.focusView(minigameView, false);
+                Web.hideView(minigameView);
             }
         } finally {
+            emitMenuState('viccs-classes:minigame', false);
             if (!teacherOpen) releaseControls();
             try { Events.emit('viccs:ui:overlayClosed', { owner: 'minigame' }); } catch (_) {}
         }
@@ -70,10 +82,15 @@
 
     function ensureTeacherView() {
         if (teacherView >= 0) return teacherView;
-        teacherView = Web.create('fw://resources/viccs-classes/ui/teacher/index.html');
-        Web.on?.(teacherView, 'ready', () => { teacherReady = true; });
-        Web.on?.(teacherView, 'close', () => closeTeacher());
-        Web.on?.(teacherView, 'action', (raw) => {
+        teacherView = Web.createView('fw://resources/viccs-classes/ui/teacher/index.html', {
+            visible: false,
+            focus: false,
+            zIndex: 220,
+        });
+        if (teacherView < 0) return -1;
+        Web.on(teacherView, 'ready', () => { teacherReady = true; });
+        Web.on(teacherView, 'close', () => closeTeacher());
+        Web.on(teacherView, 'action', (raw) => {
             const msg = parse(raw);
             if (!msg.event) return;
             Events.emitServer(String(msg.event), JSON.stringify(msg.payload || {}));
@@ -83,10 +100,15 @@
 
     function ensureMinigameView() {
         if (minigameView >= 0) return minigameView;
-        minigameView = Web.create('fw://resources/viccs-classes/ui/minigame/index.html');
-        Web.on?.(minigameView, 'ready', () => { minigameReady = true; });
-        Web.on?.(minigameView, 'close', () => closeMinigame());
-        Web.on?.(minigameView, 'submit', (raw) => {
+        minigameView = Web.createView('fw://resources/viccs-classes/ui/minigame/index.html', {
+            visible: false,
+            focus: false,
+            zIndex: 230,
+        });
+        if (minigameView < 0) return -1;
+        Web.on(minigameView, 'ready', () => { minigameReady = true; });
+        Web.on(minigameView, 'close', () => closeMinigame());
+        Web.on(minigameView, 'submit', (raw) => {
             Events.emitServer('viccs:classes:minigame:submit', typeof raw === 'string' ? raw : JSON.stringify(raw || {}));
         });
         return minigameView;
@@ -95,10 +117,12 @@
     Events.on('viccs:classes:teacherOpen', (raw) => {
         const data = parse(raw);
         const v = ensureTeacherView();
+        if (v < 0) return;
         teacherOpen = true;
-        acquireControls();
-        Web.setVisible?.(v, true);
-        Web.setFocused?.(v, true);
+        acquireControls('teacher');
+        emitMenuState('viccs-classes:teacher', true);
+        Web.showView(v);
+        Web.focusView(v, true);
         const push = () => Web.emit(v, 'viccs:classes:teacher:state', data);
         if (teacherReady) push();
         else setTimeout(push, 180);
@@ -113,10 +137,12 @@
     Events.on('viccs:classes:minigame:start', (raw) => {
         const data = parse(raw);
         const v = ensureMinigameView();
+        if (v < 0) return;
         minigameOpen = true;
-        acquireControls();
-        Web.setVisible?.(v, true);
-        Web.setFocused?.(v, true);
+        acquireControls('minigame');
+        emitMenuState('viccs-classes:minigame', true);
+        Web.showView(v);
+        Web.focusView(v, true);
         const push = () => Web.emit(v, 'viccs:classes:minigame:start', data);
         if (minigameReady) push();
         else setTimeout(push, 180);
@@ -135,13 +161,12 @@
     });
 
     Events.on('resourceStop', (name) => {
-        if (!name || name === 'viccs-classes') {
+        if (!name || name === RESOURCE_NAME) {
             closeTeacher();
             closeMinigame();
             releaseControls();
         }
     });
 
-    console.info('[viccs-classes] client ready');
+    logger.info('client ready');
 })();
-

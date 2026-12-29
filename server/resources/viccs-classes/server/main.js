@@ -14,15 +14,15 @@ const RESOURCE_NAME = 'viccs-classes';
 const RESOURCE_VERSION = '1.0.0';
 const startedAt = Date.now();
 
-const Hmp = Exports.import('hmp-lib');
-const Mysql = Exports.import('hmp-mysql');
-const Core = Exports.import('hmp-core');
-const Houses = Exports.import('hmp-houses');
-const ViccsCore = Exports.import('viccs-core');
-const ViccsUi = Exports.import('viccs-ui');
-const ViccsSpells = Exports.import('viccs-spells');
+const Hmp = Imports.get('hmp-lib');
+const Mysql = Imports.get('hmp-mysql');
+const Core = Imports.get('hmp-core');
+const Houses = Imports.get('hmp-houses');
+const ViccsCore = Imports.get('viccs-core');
+const ViccsUi = Imports.get('viccs-ui');
+const ViccsSpells = Imports.get('viccs-spells');
 
-const logger = Hmp.log.create(RESOURCE_NAME);
+const logger = Hmp.logger.create(RESOURCE_NAME);
 const config = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'default.json'), 'utf8'));
 const pathsConfig = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'spell-paths.json'), 'utf8'));
 

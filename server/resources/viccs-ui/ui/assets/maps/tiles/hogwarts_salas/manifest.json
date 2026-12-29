@@ -1,0 +1,42 @@
+{
+  "mapId": "hogwarts_salas",
+  "tileSize": 512,
+  "format": "webp",
+  "quality": 82,
+  "urlTemplate": "fw://resources/viccs-ui/ui/assets/maps/tiles/hogwarts_salas/{z}/{x}_{y}.webp",
+  "minZoom": 0,
+  "maxZoom": 2,
+  "width": 4096,
+  "height": 4096,
+  "levels": [
+    {
+      "z": 0,
+      "cols": 2,
+      "rows": 2,
+      "width": 1024,
+      "height": 1024,
+      "tiles": 4,
+      "bytes": 153794
+    },
+    {
+      "z": 1,
+      "cols": 4,
+      "rows": 4,
+      "width": 2048,
+      "height": 2048,
+      "tiles": 16,
+      "bytes": 369264
+    },
+    {
+      "z": 2,
+      "cols": 8,
+      "rows": 8,
+      "width": 4096,
+      "height": 4096,
+      "tiles": 64,
+      "bytes": 871920
+    }
+  ],
+  "totalTiles": 84,
+  "totalBytes": 1394978
+}

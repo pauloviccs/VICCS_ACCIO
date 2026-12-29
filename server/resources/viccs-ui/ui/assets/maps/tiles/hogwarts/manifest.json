@@ -1,0 +1,51 @@
+{
+  "mapId": "hogwarts",
+  "tileSize": 512,
+  "format": "webp",
+  "quality": 82,
+  "urlTemplate": "fw://resources/viccs-ui/ui/assets/maps/tiles/hogwarts/{z}/{x}_{y}.webp",
+  "minZoom": 0,
+  "maxZoom": 3,
+  "width": 8192,
+  "height": 8192,
+  "levels": [
+    {
+      "z": 0,
+      "cols": 2,
+      "rows": 2,
+      "width": 1024,
+      "height": 1024,
+      "tiles": 4,
+      "bytes": 197104
+    },
+    {
+      "z": 1,
+      "cols": 4,
+      "rows": 4,
+      "width": 2048,
+      "height": 2048,
+      "tiles": 16,
+      "bytes": 540888
+    },
+    {
+      "z": 2,
+      "cols": 8,
+      "rows": 8,
+      "width": 4096,
+      "height": 4096,
+      "tiles": 64,
+      "bytes": 1401918
+    },
+    {
+      "z": 3,
+      "cols": 16,
+      "rows": 16,
+      "width": 8192,
+      "height": 8192,
+      "tiles": 256,
+      "bytes": 3299370
+    }
+  ],
+  "totalTiles": 340,
+  "totalBytes": 5439280
+}

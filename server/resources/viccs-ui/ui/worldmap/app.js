@@ -8,6 +8,7 @@
     'use strict';
 
     const Proj = global.ViccsWorldMapProjection;
+    const TileLayer = global.ViccsWorldMapTileLayer || null;
 
     const $ = (id) => document.getElementById(id);
     const canvas = $('wm-canvas');
@@ -63,23 +64,23 @@
 
     const GLYPH_MAP = {
         quest: '!',
-        star: '★',
-        npc: '●',
+        star: '*',
+        npc: 'o',
         shop: '$',
-        wand: '✦',
-        magic: '✦',
-        bank: '⛁',
-        house: '⌂',
-        danger: '☠',
-        skull: '☠',
-        flag: '⚑',
-        scroll: '📜',
-        potion: '⚗',
-        broom: '↣',
-        travel: '✧',
-        landmark: '◆',
-        waypoint: '◎',
-        player: '▲',
+        wand: 'M',
+        magic: 'M',
+        bank: 'B',
+        house: 'H',
+        danger: 'X',
+        skull: 'X',
+        flag: 'F',
+        scroll: 'S',
+        potion: 'P',
+        broom: '>',
+        travel: 'T',
+        landmark: 'L',
+        waypoint: 'O',
+        player: '^',
     };
 
     const BLIP_ICON_FILES = {
@@ -133,8 +134,37 @@
         renderedPins: [],
         images: {},
         blipImages: {},
+        tileCache: null,
         cursorWorld: null,
     };
+
+    let tileRedrawTimer = null;
+    function scheduleTileRedraw() {
+        if (!state.open || tileRedrawTimer) return;
+        tileRedrawTimer = setTimeout(() => {
+            tileRedrawTimer = null;
+            if (state.open) draw();
+        }, 16);
+    }
+
+    function getTileCache() {
+        if (!TileLayer) return null;
+        if (!state.tileCache) {
+            state.tileCache = TileLayer.createTileCache({
+                maxEntries: TileLayer.DEFAULT_LRU_MAX_ENTRIES,
+                onTileLoad: () => scheduleTileRedraw(),
+            });
+        }
+        return state.tileCache;
+    }
+
+    function resolveActiveTilePyramid(spec, floorId = 'all') {
+        if (!TileLayer || !spec) return null;
+        const raw = (floorId && floorId !== 'all' && spec.floorTilePyramids?.[floorId])
+            ? spec.floorTilePyramids[floorId]
+            : spec.tilePyramid;
+        return TileLayer.normalizeTilePyramid(raw);
+    }
 
     function resolveBlipCategory(entry) {
         const rawCat = String(entry?.category || '').trim().toLowerCase();
@@ -232,10 +262,15 @@
         const specs = typeof Proj.getVisibleMaps === 'function'
             ? Proj.getVisibleMaps()
             : Object.values(Proj.WORLD_MAPS || {}).filter((s) => s && !s.isTacticalGrid && !s.hidden);
+        const cache = getTileCache();
         for (const spec of specs) {
             if (!spec || !spec.id) continue;
             const key = spec.id;
-            if (spec.image && (!state.images[key] || state.images[key].src !== spec.image)) {
+            const pyramid = resolveActiveTilePyramid(spec, 'all');
+            if (pyramid && cache) {
+                // Only preload base z=0 tiles — never download the full 4K legacy JPG eagerly
+                TileLayer.preloadBaseLevel(cache, key, pyramid);
+            } else if (spec.image && (!state.images[key] || state.images[key].src !== spec.image)) {
                 const img = new Image();
                 img.onload = () => { if (state.open) draw(); };
                 img.src = spec.image;
@@ -245,6 +280,11 @@
                 for (const [fk, fSrc] of Object.entries(spec.floorImages)) {
                     if (!fSrc || fk === 'all') continue;
                     const fKey = `${key}:${fk}`;
+                    const fPyramid = resolveActiveTilePyramid(spec, fk);
+                    if (fPyramid && cache) {
+                        TileLayer.preloadBaseLevel(cache, fKey, fPyramid);
+                        continue;
+                    }
                     if (state.images[fKey] && state.images[fKey].src === fSrc) continue;
                     const fImg = new Image();
                     fImg.onload = () => { if (state.open) draw(); };
@@ -446,7 +486,7 @@
                     dot.className = 'wm-legend-dot';
                     if (blip.id === '__waypoint__' || blip.category === 'player' || (blip.category === 'npc' && !BLIP_ICON_FILES[resolveBlipIconKey(blip)])) {
                         dot.style.background = blip.color || '#7dd3fc';
-                        dot.textContent = GLYPH_MAP[blip.icon] || GLYPH_MAP[blip.category] || '●';
+                        dot.textContent = GLYPH_MAP[blip.icon] || GLYPH_MAP[blip.category] || 'o';
                     } else if (typeof document.createElement === 'function') {
                         const img = document.createElement('img');
                         img.src = resolveBlipImageSrc(blip);
@@ -454,12 +494,12 @@
                         img.onerror = () => {
                             img.remove();
                             dot.style.background = blip.color || '#d4af37';
-                            dot.textContent = GLYPH_MAP[blip.icon] || GLYPH_MAP[blip.category] || '◆';
+                            dot.textContent = GLYPH_MAP[blip.icon] || GLYPH_MAP[blip.category] || 'L';
                         };
                         dot.appendChild(img);
                     } else {
                         dot.style.background = blip.color || '#d4af37';
-                        dot.textContent = GLYPH_MAP[blip.icon] || GLYPH_MAP[blip.category] || '◆';
+                        dot.textContent = GLYPH_MAP[blip.icon] || GLYPH_MAP[blip.category] || 'L';
                     }
 
                     const info = document.createElement('div');
@@ -648,7 +688,7 @@
             ctx.stroke();
         }
 
-        const glyph = GLYPH_MAP[blip.icon] || GLYPH_MAP[blip.category] || '◆';
+        const glyph = GLYPH_MAP[blip.icon] || GLYPH_MAP[blip.category] || 'L';
         ctx.fillStyle = '#0A0808';
         ctx.font = `700 ${Math.round(radius * 1.1)}px Segoe UI, sans-serif`;
         ctx.textAlign = 'center';
@@ -695,10 +735,11 @@
         const box = getMapDrawBox();
         const spec = getCurrentMapSpec();
         const anchor = getAnchorForCurrentMap();
-        const imgKey = spec.id === 'hogwarts' && state.floor && state.floor !== 'all'
-            ? `hogwarts:${state.floor}`
-            : spec.id;
+        const activeFloor = spec.id === 'hogwarts' && state.floor && state.floor !== 'all' ? state.floor : 'all';
+        const imgKey = activeFloor !== 'all' ? `${spec.id}:${activeFloor}` : spec.id;
         const img = state.images[imgKey] || state.images[spec.id] || null;
+        const tilePyramid = resolveActiveTilePyramid(spec, activeFloor);
+        const tileCache = tilePyramid ? getTileCache() : null;
 
         // Papel cartográfico dentro da moldura dourada do sistema VICCS
         ctx.save();
@@ -708,14 +749,33 @@
             ctx.clip();
         }
 
-        if (img && img.complete && img.naturalWidth > 0) {
+        let mapDrawn = false;
+        if (tilePyramid && tileCache) {
+            const tileResult = TileLayer.drawTiledMap(ctx, {
+                cache: tileCache,
+                mapKey: imgKey,
+                pyramid: tilePyramid,
+                box,
+                viewportW: cssW,
+                viewportH: cssH,
+                dpr,
+                fallbackImage: img,
+                prefetchRing: 1,
+            });
+            mapDrawn = tileResult.drawnTargetTiles > 0 || tileResult.fallbackUsed;
+            if (!mapDrawn) {
+                ctx.fillStyle = '#18140d';
+                ctx.fillRect(box.ox, box.oy, box.drawW, box.drawH);
+            }
+        } else if (img && img.complete && img.naturalWidth > 0) {
             ctx.drawImage(img, box.ox, box.oy, box.drawW, box.drawH);
+            mapDrawn = true;
         } else {
             ctx.fillStyle = '#18140d';
             ctx.fillRect(box.ox, box.oy, box.drawW, box.drawH);
         }
 
-        if (spec.isTacticalGrid || !img || !img.complete || img.naturalWidth === 0) {
+        if (spec.isTacticalGrid || !mapDrawn) {
             ctx.strokeStyle = 'rgba(216, 155, 53, 0.16)';
             ctx.lineWidth = 1;
             const cells = 12;

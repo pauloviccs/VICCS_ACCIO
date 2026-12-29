@@ -30,6 +30,20 @@
       "worldFamily": "overland",
       "image": "fw://resources/viccs-ui/ui/assets/maps/highlands-medieval.jpg",
       "radarImage": "fw://resources/viccs-ui/ui/assets/maps/radar/highlands-medieval.jpg",
+      "tilePyramid": {
+        "urlTemplate": "fw://resources/viccs-ui/ui/assets/maps/tiles/overland/{z}/{x}_{y}.webp",
+        "tileSize": 512,
+        "minZoom": 0,
+        "maxZoom": 3,
+        "width": 6144,
+        "height": 9216,
+        "levels": [
+          { "z": 0, "cols": 2, "rows": 3, "width": 1024, "height": 1536 },
+          { "z": 1, "cols": 4, "rows": 6, "width": 2048, "height": 3072 },
+          { "z": 2, "cols": 8, "rows": 12, "width": 4096, "height": 6144 },
+          { "z": 3, "cols": 12, "rows": 18, "width": 6144, "height": 9216 }
+        ]
+      },
       "aspect": 0.6666666667,
       "mapPaths": [
         "/Game/Levels/Overland/Overland",
@@ -82,6 +96,88 @@
       "worldFamily": "overland",
       "image": "fw://resources/viccs-ui/ui/assets/maps/hogwarts-castle-medieval.jpg",
       "radarImage": "fw://resources/viccs-ui/ui/assets/maps/radar/hogwarts-castle-medieval.jpg",
+      "tilePyramid": {
+        "urlTemplate": "fw://resources/viccs-ui/ui/assets/maps/tiles/hogwarts/{z}/{x}_{y}.webp",
+        "tileSize": 512,
+        "minZoom": 0,
+        "maxZoom": 3,
+        "width": 8192,
+        "height": 8192,
+        "levels": [
+          { "z": 0, "cols": 2, "rows": 2, "width": 1024, "height": 1024 },
+          { "z": 1, "cols": 4, "rows": 4, "width": 2048, "height": 2048 },
+          { "z": 2, "cols": 8, "rows": 8, "width": 4096, "height": 4096 },
+          { "z": 3, "cols": 16, "rows": 16, "width": 8192, "height": 8192 }
+        ]
+      },
+      "floorTilePyramids": {
+        "all": {
+          "urlTemplate": "fw://resources/viccs-ui/ui/assets/maps/tiles/hogwarts/{z}/{x}_{y}.webp",
+          "tileSize": 512,
+          "minZoom": 0,
+          "maxZoom": 3,
+          "width": 8192,
+          "height": 8192,
+          "levels": [
+            { "z": 0, "cols": 2, "rows": 2, "width": 1024, "height": 1024 },
+            { "z": 1, "cols": 4, "rows": 4, "width": 2048, "height": 2048 },
+            { "z": 2, "cols": 8, "rows": 8, "width": 4096, "height": 4096 },
+            { "z": 3, "cols": 16, "rows": 16, "width": 8192, "height": 8192 }
+          ]
+        },
+        "subsolo": {
+          "urlTemplate": "fw://resources/viccs-ui/ui/assets/maps/tiles/hogwarts_subsolo/{z}/{x}_{y}.webp",
+          "tileSize": 512,
+          "minZoom": 0,
+          "maxZoom": 2,
+          "width": 4096,
+          "height": 4096,
+          "levels": [
+            { "z": 0, "cols": 2, "rows": 2, "width": 1024, "height": 1024 },
+            { "z": 1, "cols": 4, "rows": 4, "width": 2048, "height": 2048 },
+            { "z": 2, "cols": 8, "rows": 8, "width": 4096, "height": 4096 }
+          ]
+        },
+        "terreo": {
+          "urlTemplate": "fw://resources/viccs-ui/ui/assets/maps/tiles/hogwarts_terreo/{z}/{x}_{y}.webp",
+          "tileSize": 512,
+          "minZoom": 0,
+          "maxZoom": 2,
+          "width": 4096,
+          "height": 4096,
+          "levels": [
+            { "z": 0, "cols": 2, "rows": 2, "width": 1024, "height": 1024 },
+            { "z": 1, "cols": 4, "rows": 4, "width": 2048, "height": 2048 },
+            { "z": 2, "cols": 8, "rows": 8, "width": 4096, "height": 4096 }
+          ]
+        },
+        "salas": {
+          "urlTemplate": "fw://resources/viccs-ui/ui/assets/maps/tiles/hogwarts_salas/{z}/{x}_{y}.webp",
+          "tileSize": 512,
+          "minZoom": 0,
+          "maxZoom": 2,
+          "width": 4096,
+          "height": 4096,
+          "levels": [
+            { "z": 0, "cols": 2, "rows": 2, "width": 1024, "height": 1024 },
+            { "z": 1, "cols": 4, "rows": 4, "width": 2048, "height": 2048 },
+            { "z": 2, "cols": 8, "rows": 8, "width": 4096, "height": 4096 }
+          ]
+        },
+        "torres": {
+          "urlTemplate": "fw://resources/viccs-ui/ui/assets/maps/tiles/hogwarts_torres/{z}/{x}_{y}.webp",
+          "tileSize": 512,
+          "minZoom": 0,
+          "maxZoom": 2,
+          "width": 4096,
+          "height": 4096,
+          "levels": [
+            { "z": 0, "cols": 2, "rows": 2, "width": 1024, "height": 1024 },
+            { "z": 1, "cols": 4, "rows": 4, "width": 2048, "height": 2048 },
+            { "z": 2, "cols": 8, "rows": 8, "width": 4096, "height": 4096 }
+          ]
+        }
+      },
       "floorImages": {
         "all": "fw://resources/viccs-ui/ui/assets/maps/hogwarts-castle-medieval.jpg",
         "subsolo": "fw://resources/viccs-ui/ui/assets/maps/hogwarts-floor-subsolo.jpg",
@@ -143,6 +239,19 @@
       "worldFamily": "overland",
       "image": "fw://resources/viccs-ui/ui/assets/maps/hogsmeade-medieval.jpg",
       "radarImage": "fw://resources/viccs-ui/ui/assets/maps/radar/hogsmeade-medieval.jpg",
+      "tilePyramid": {
+        "urlTemplate": "fw://resources/viccs-ui/ui/assets/maps/tiles/hogsmeade/{z}/{x}_{y}.webp",
+        "tileSize": 512,
+        "minZoom": 0,
+        "maxZoom": 2,
+        "width": 4096,
+        "height": 6144,
+        "levels": [
+          { "z": 0, "cols": 2, "rows": 3, "width": 1024, "height": 1536 },
+          { "z": 1, "cols": 4, "rows": 6, "width": 2048, "height": 3072 },
+          { "z": 2, "cols": 8, "rows": 12, "width": 4096, "height": 6144 }
+        ]
+      },
       "aspect": 0.6666666667,
       "mapPaths": [],
       "areaIds": [
@@ -196,6 +305,20 @@
       "worldFamily": "diagon_alley",
       "image": "fw://resources/viccs-ui/ui/assets/maps/diagon-medieval.jpg",
       "radarImage": "fw://resources/viccs-ui/ui/assets/maps/radar/diagon-medieval.jpg",
+      "tilePyramid": {
+        "urlTemplate": "fw://resources/viccs-ui/ui/assets/maps/tiles/diagon_alley/{z}/{x}_{y}.webp",
+        "tileSize": 512,
+        "minZoom": 0,
+        "maxZoom": 3,
+        "width": 8192,
+        "height": 8192,
+        "levels": [
+          { "z": 0, "cols": 2, "rows": 2, "width": 1024, "height": 1024 },
+          { "z": 1, "cols": 4, "rows": 4, "width": 2048, "height": 2048 },
+          { "z": 2, "cols": 8, "rows": 8, "width": 4096, "height": 4096 },
+          { "z": 3, "cols": 16, "rows": 16, "width": 8192, "height": 8192 }
+        ]
+      },
       "aspect": 1,
       "mapPaths": [
         "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",

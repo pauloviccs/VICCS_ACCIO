@@ -789,7 +789,9 @@ body.wm-hidden {
     z-index: 6;
     display: flex;
     align-items: center;
+    justify-content: center;
     flex-wrap: wrap;
+    max-width: calc(100% - 148px);
     gap: 5px;
     padding: 4px 7px;
     background: var(--surface-panel-alpha);
@@ -797,6 +799,22 @@ body.wm-hidden {
     border-radius: 5px;
     box-shadow: 0 10px 26px rgba(0, 0, 0, 0.72);
     animation: wmPanelRise 180ms var(--ease-arcane) both;
+}
+
+@media (max-width: 1480px) {
+    .wm-floor-bar {
+        left: 16px;
+        right: 76px;
+        transform: none;
+        max-width: none;
+        gap: 4px;
+        padding: 4px 6px;
+    }
+
+    .wm-floor-btn {
+        padding: 5px 8px;
+        font-size: 10px;
+    }
 }
 
 .wm-floor-btn {

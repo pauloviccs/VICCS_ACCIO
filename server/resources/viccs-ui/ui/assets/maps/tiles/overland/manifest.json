@@ -1,0 +1,51 @@
+{
+  "mapId": "overland",
+  "tileSize": 512,
+  "format": "webp",
+  "quality": 82,
+  "urlTemplate": "fw://resources/viccs-ui/ui/assets/maps/tiles/overland/{z}/{x}_{y}.webp",
+  "minZoom": 0,
+  "maxZoom": 3,
+  "width": 6144,
+  "height": 9216,
+  "levels": [
+    {
+      "z": 0,
+      "cols": 2,
+      "rows": 3,
+      "width": 1024,
+      "height": 1536,
+      "tiles": 6,
+      "bytes": 162264
+    },
+    {
+      "z": 1,
+      "cols": 4,
+      "rows": 6,
+      "width": 2048,
+      "height": 3072,
+      "tiles": 24,
+      "bytes": 702892
+    },
+    {
+      "z": 2,
+      "cols": 8,
+      "rows": 12,
+      "width": 4096,
+      "height": 6144,
+      "tiles": 96,
+      "bytes": 2509712
+    },
+    {
+      "z": 3,
+      "cols": 12,
+      "rows": 18,
+      "width": 6144,
+      "height": 9216,
+      "tiles": 216,
+      "bytes": 5463904
+    }
+  ],
+  "totalTiles": 342,
+  "totalBytes": 8838772
+}

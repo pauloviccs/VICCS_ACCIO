@@ -635,3 +635,99 @@ test('logs/66: Painel do Professor abre via evento server-to-server do Hub, alun
     assert.ok(notifies.some((n) => n.playerId === 5 && n.message.includes('restrito')));
     assert.ok(logs.some((l) => l[0] === 'warn' && l[1].includes('[teacher:open] recusado') && l[1].includes('forbidden_not_teacher')));
 });
+
+test('logs/67: Painel do Professor lista todas as aulas marcadas e 18 do programa com ícones HL, e edita lição com auditoria', async () => {
+    const dbSrc = fs.readFileSync(path.join(__dirname, '../server/database.js'), 'utf8');
+    assert.ok(dbSrc.includes('INSERT IGNORE INTO viccs_class_lessons'), 'seedCatalog não deve sobrescrever edições docentes');
+
+    const { createClassesService } = require('../server/service');
+    const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, '../config/default.json'), 'utf8'));
+    const pathsCfg = JSON.parse(fs.readFileSync(path.join(__dirname, '../config/spell-paths.json'), 'utf8'));
+
+    const lessonsStore = cfg.lessons.map((l) => ({
+        id: l.id,
+        subject_id: l.subjectId,
+        academic_year: l.academicYear,
+        lesson_number: l.lessonNumber,
+        title: l.title,
+        description: l.description,
+        spell_id: l.spellId,
+        sort_order: l.sortOrder,
+    }));
+    const offeringsStore = [
+        { id: 1, subject_id: 'charms', lesson_id: 'charms-1-1', academic_year: 1, teacher_character_id: 26, teacher_name: 'TESTE F', starts_at: '2026-12-30 15:00:00', duration_minutes: 60, room: 'Sala de Feitiços', allowed_houses_json: '["all"]', max_seats: 25, materials_text: '', status: 'open', cancel_reason: '' },
+        { id: 2, subject_id: 'dada', lesson_id: 'dada-1-1', academic_year: 1, teacher_character_id: 77, teacher_name: 'Outro Docente', starts_at: '2026-12-30 18:00:00', duration_minutes: 60, room: 'Sala de Defesa', allowed_houses_json: '["all"]', max_seats: 25, materials_text: '', status: 'open', cancel_reason: '' },
+    ];
+    const audits = [];
+    const emitted = [];
+
+    const dbMock = {
+        async getTeacher(cid) {
+            return Number(cid) === 26 ? { character_id: 26, display_name: 'TESTE F', active: 1, subjects_json: '[]' } : null;
+        },
+        async listSubjects() {
+            return cfg.subjects.map((s) => ({ id: s.id, name: s.name, short_name: s.shortName, icon: s.icon, description: s.description, sort_order: s.sortOrder }));
+        },
+        async listLessons() { return lessonsStore.map((l) => ({ ...l })); },
+        async getLesson(id) { return lessonsStore.find((l) => l.id === id) || null; },
+        async updateLesson(id, patch) {
+            const l = lessonsStore.find((x) => x.id === id);
+            if (!l) return null;
+            Object.assign(l, {
+                subject_id: patch.subjectId,
+                academic_year: patch.academicYear,
+                lesson_number: patch.lessonNumber,
+                title: patch.title,
+                description: patch.description,
+                spell_id: patch.spellId,
+            });
+            return { ...l };
+        },
+        async listOfferings({ teacherCharacterId = null } = {}) {
+            return teacherCharacterId ? offeringsStore.filter((o) => o.teacher_character_id === teacherCharacterId) : offeringsStore.slice();
+        },
+        async listEnrollmentsForOffering() { return []; },
+        async listLearningSessionsForTeacher() { return []; },
+    };
+
+    const svc = createClassesService({
+        database: dbMock,
+        config: cfg,
+        pathsConfig: pathsCfg,
+        getCoreApi: () => ({ characters: { active: (p) => p?._char || null } }),
+        getAuditApi: () => ({ async record(entry) { audits.push(entry); } }),
+        events: { emit(ev, payload) { emitted.push({ ev, payload }); } },
+    });
+
+    const teacher = { id: 4, _char: { id: 26, name: 'TESTE F' } };
+    const student = { id: 5, _char: { id: 99, name: 'Aluno' } };
+
+    // 1) Professor vê TODAS as aulas marcadas (2, incluindo de outro docente) e TODAS as 18 do programa com ícones HL
+    const state = await svc.buildTeacherState(teacher);
+    assert.equal(state.ok, true);
+    assert.equal(state.offerings.length, 2);
+    assert.equal(state.offerings.find((o) => o.id === 1).isMine, true);
+    assert.equal(state.offerings.find((o) => o.id === 2).isMine, false);
+    assert.equal(state.lessons.length, 18);
+    assert.ok(state.lessons.every((l) => l.source === 'curriculum' && l.subjectIcon && l.subjectIcon.endsWith('.png')));
+
+    // 2) Aluno é recusado ao tentar editar aula do programa
+    const denied = await svc.updateLesson(student, { lessonId: 'charms-1-1', title: 'Hack' });
+    assert.equal(denied.ok, false);
+
+    // 3) Professor autorizado edita aula do programa com auditoria e evento de sync ao vivo
+    const upd = await svc.updateLesson(teacher, {
+        lessonId: 'charms-1-1',
+        title: 'Luz, foco e postura revisada',
+        description: 'Nova ementa revisada pela coordenação.',
+        spellId: 'Lumos',
+    });
+    assert.equal(upd.ok, true);
+    assert.equal(audits.length, 1);
+    assert.equal(audits[0].action, 'classes.lesson.update');
+    assert.equal(audits[0].after.title, 'Luz, foco e postura revisada');
+    assert.ok(emitted.some((e) => e.ev === 'viccs:classes:curriculumUpdated' && e.payload.lessonId === 'charms-1-1'));
+
+    const stateAfter = await svc.buildTeacherState(teacher);
+    assert.equal(stateAfter.lessons.find((l) => l.id === 'charms-1-1').title, 'Luz, foco e postura revisada');
+});

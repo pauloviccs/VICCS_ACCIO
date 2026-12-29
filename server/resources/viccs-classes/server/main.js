@@ -46,6 +46,7 @@ const service = createClassesService({
     getSpellsApi: () => ViccsSpells,
     getHousesApi: () => Houses,
     getXpApi: () => ViccsCore?.xp || null,
+    getAuditApi: () => ViccsCore?.audit || null,
     getOnlinePlayerByCharId,
     events: Events,
     logger,
@@ -194,7 +195,8 @@ async function handleOpenTeacherRequest(player, source = 'client') {
             return { ok: false, reason, message };
         }
         const offeringsCount = Array.isArray(res.offerings) ? res.offerings.length : 0;
-        logger.info(`[teacher:open] autorizado source=${source} player=#${player.id} char=#${charId ?? 'none'} offerings=${offeringsCount}`);
+        const lessonsCount = Array.isArray(res.lessons) ? res.lessons.length : 0;
+        logger.info(`[teacher:open] autorizado source=${source} player=#${player.id} char=#${charId ?? 'none'} offerings=${offeringsCount} lessons=${lessonsCount}`);
         try {
             player.emit('viccs:classes:teacherOpen', JSON.stringify(res));
         } catch (err) {
@@ -238,6 +240,12 @@ Events.onClient('viccs:classes:updateOffering', (player, raw) => {
 Events.onClient('viccs:classes:cancelOffering', (player, raw) => {
     void service.cancelOffering(player, parsePayload(raw)).then((res) => {
         ViccsUi?.notify?.(player, { title: 'Calendário Docente', message: res.ok ? 'Aula cancelada.' : res.message, tone: res.ok ? 'info' : 'warning' });
+        return emitTeacherState(player);
+    }).catch(() => {});
+});
+Events.onClient('viccs:classes:updateLesson', (player, raw) => {
+    void service.updateLesson(player, parsePayload(raw)).then((res) => {
+        ViccsUi?.notify?.(player, { title: 'Programa Escolar', message: res.ok ? res.message : res.message, tone: res.ok ? 'success' : 'warning' });
         return emitTeacherState(player);
     }).catch(() => {});
 });
@@ -400,6 +408,14 @@ Events.on('viccs:xp:changed', (payload) => {
     const player = payload?.player || (payload?.characterId ? getOnlinePlayerByCharId(payload.characterId) : null);
     if (player) void emitStudentState(player).catch(() => {});
 });
+Events.on('viccs:classes:curriculumUpdated', () => {
+    try {
+        const players = typeof Player?.all === 'function' ? Player.all() : [];
+        for (const p of players) {
+            if (p && p.connected !== false) void emitStudentState(p).catch(() => {});
+        }
+    } catch (_) {}
+});
 
 Exports.register('classes', Object.freeze({
     buildStudentState: (player) => service.buildStudentState(player),
@@ -409,6 +425,7 @@ Exports.register('classes', Object.freeze({
     createOffering: (player, payload) => service.createOffering(player, payload),
     updateOffering: (player, payload) => service.updateOffering(player, payload),
     cancelOffering: (player, payload) => service.cancelOffering(player, payload),
+    updateLesson: (player, payload) => service.updateLesson(player, payload),
     markAttendance: (player, payload) => service.markAttendance(player, payload),
     awardHousePoints: (player, payload) => service.awardHousePoints(player, payload),
 }));

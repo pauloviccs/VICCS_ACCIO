@@ -167,6 +167,7 @@ function createClassesService({
     getSpellsApi = () => null,
     getHousesApi = () => null,
     getXpApi = () => null,
+    getAuditApi = () => null,
     getOnlinePlayerByCharId = () => null,
     nowFn = () => new Date(),
     logger = { info() {}, warn() {}, debug() {} },
@@ -599,7 +600,7 @@ function createClassesService({
         const [subjects, lessons, offerings, sessions] = await Promise.all([
             database.listSubjects(),
             database.listLessons(),
-            database.listOfferings({ teacherCharacterId: teacherCharId, includeCancelled: true }),
+            database.listOfferings({ includeCancelled: true }),
             database.listLearningSessionsForTeacher(teacherCharId),
         ]);
         const subjectById = new Map(subjects.map((s) => [s.id, s]));
@@ -612,8 +613,13 @@ function createClassesService({
             const lesson = lessonById.get(o.lesson_id);
             enrichedOfferings.push({
                 id: Number(o.id),
+                source: 'offering',
+                teacherCharacterId: Number(o.teacher_character_id),
+                teacherName: o.teacher_name || 'Professor',
+                isMine: Number(o.teacher_character_id) === teacherCharId,
                 subjectId: o.subject_id,
                 subjectName: subj?.name || o.subject_id,
+                subjectIcon: subj?.icon || '',
                 lessonId: o.lesson_id,
                 lessonNumber: Number(lesson?.lesson_number || 1),
                 lessonTitle: lesson?.title || o.lesson_id,
@@ -653,15 +659,30 @@ function createClassesService({
                 subjects: parseJsonSafe(teacher.subjects_json, []),
                 officeRoom: teacher.office_room || '',
             },
-            subjects,
-            lessons: lessons.map((l) => ({
-                id: l.id,
-                subjectId: l.subject_id,
-                academicYear: Number(l.academic_year),
-                lessonNumber: Number(l.lesson_number),
-                title: l.title,
-                spellId: l.spell_id || null,
+            subjects: subjects.map((s) => ({
+                id: s.id,
+                name: s.name,
+                shortName: s.short_name || s.name,
+                icon: s.icon || '',
+                description: s.description || '',
+                sortOrder: Number(s.sort_order) || 100,
             })),
+            lessons: lessons.map((l) => {
+                const subj = subjectById.get(l.subject_id);
+                return {
+                    id: l.id,
+                    source: 'curriculum',
+                    subjectId: l.subject_id,
+                    subjectName: subj?.name || l.subject_id,
+                    subjectShortName: subj?.short_name || subj?.name || l.subject_id,
+                    subjectIcon: subj?.icon || '',
+                    academicYear: Number(l.academic_year),
+                    lessonNumber: Number(l.lesson_number),
+                    title: l.title,
+                    description: l.description || '',
+                    spellId: l.spell_id || null,
+                };
+            }),
             rooms: Array.isArray(config.rooms) ? config.rooms : [],
             spellCatalog,
             offerings: enrichedOfferings,
@@ -764,6 +785,74 @@ function createClassesService({
             cancelReason: reason,
         });
         return { ok: true, offering: updated };
+    }
+
+    async function updateLesson(player, payload = {}) {
+        const gate = await assertTeacher(player);
+        if (!gate.ok) return gate;
+        const lessonId = String(payload.lessonId || payload.id || '').trim();
+        if (!lessonId) return { ok: false, reason: 'missing_lesson_id', message: 'Aula do programa não informada.' };
+        const existing = await database.getLesson(lessonId);
+        if (!existing) return { ok: false, reason: 'lesson_not_found', message: 'Aula do programa não encontrada.' };
+
+        const title = String(payload.title ?? existing.title).trim().slice(0, 140);
+        if (!title) return { ok: false, reason: 'missing_title', message: 'O título da aula não pode ficar vazio.' };
+        const description = String(payload.description ?? existing.description ?? '').trim().slice(0, 400);
+        const subjectId = String(payload.subjectId || existing.subject_id).trim();
+        const academicYear = Math.max(1, Math.min(7, Number(payload.academicYear ?? existing.academic_year) || 1));
+        const lessonNumber = Math.max(1, Math.min(30, Number(payload.lessonNumber ?? existing.lesson_number) || 1));
+        const rawSpell = payload.spellId === undefined ? existing.spell_id : payload.spellId;
+        const spellId = rawSpell && String(rawSpell).trim() ? String(rawSpell).trim().slice(0, 64) : null;
+
+        const before = {
+            id: existing.id,
+            subjectId: existing.subject_id,
+            academicYear: Number(existing.academic_year),
+            lessonNumber: Number(existing.lesson_number),
+            title: existing.title,
+            description: existing.description || '',
+            spellId: existing.spell_id || null,
+        };
+        const updated = await database.updateLesson(lessonId, {
+            subjectId,
+            academicYear,
+            lessonNumber,
+            title,
+            description,
+            spellId,
+        });
+        const after = {
+            id: updated?.id || lessonId,
+            subjectId,
+            academicYear,
+            lessonNumber,
+            title,
+            description,
+            spellId,
+        };
+
+        try {
+            await getAuditApi?.()?.record?.({
+                resource: 'viccs-classes',
+                action: 'classes.lesson.update',
+                actorCharacterId: Number(gate.teacher.character_id),
+                actorName: String(gate.teacher.display_name || gate.char?.name || 'Professor'),
+                targetCharacterId: null,
+                reason: `Aula do programa editada: ${lessonId}`,
+                before,
+                after,
+            });
+        } catch (_) {}
+
+        try {
+            events?.emit?.('viccs:classes:curriculumUpdated', {
+                lessonId,
+                subjectId,
+                actorCharacterId: Number(gate.teacher.character_id),
+            });
+        } catch (_) {}
+        logger?.info?.(`[classes:lesson:update] aula=${lessonId} por char=#${gate.teacher.character_id} titulo="${title}"`);
+        return { ok: true, message: `Aula "${title}" atualizada no programa escolar.`, lesson: after };
     }
 
     async function markAttendance(player, payload = {}) {
@@ -1071,6 +1160,7 @@ function createClassesService({
         createOffering,
         updateOffering,
         cancelOffering,
+        updateLesson,
         markAttendance,
         awardHousePoints,
         startLessonMinigame,

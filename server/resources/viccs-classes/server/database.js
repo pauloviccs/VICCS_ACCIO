@@ -166,16 +166,8 @@ function createClassesDatabase({ mysql, logger }) {
         }
         for (const l of lessons) {
             await mysql.query(
-                `INSERT INTO viccs_class_lessons (id, subject_id, academic_year, lesson_number, title, description, spell_id, sort_order)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                 ON DUPLICATE KEY UPDATE
-                   subject_id = VALUES(subject_id),
-                   academic_year = VALUES(academic_year),
-                   lesson_number = VALUES(lesson_number),
-                   title = VALUES(title),
-                   description = VALUES(description),
-                   spell_id = VALUES(spell_id),
-                   sort_order = VALUES(sort_order)`,
+                `INSERT IGNORE INTO viccs_class_lessons (id, subject_id, academic_year, lesson_number, title, description, spell_id, sort_order)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
                 [l.id, l.subjectId, Number(l.academicYear) || 1, Number(l.lessonNumber) || 1, l.title, l.description || '', l.spellId || null, Number(l.sortOrder) || 100],
             );
         }
@@ -238,6 +230,31 @@ function createClassesDatabase({ mysql, logger }) {
                 );
             }
             return await mysql.query('SELECT * FROM viccs_class_lessons ORDER BY academic_year ASC, subject_id ASC, lesson_number ASC');
+        },
+        async getLesson(id) {
+            return await mysql.single('SELECT * FROM viccs_class_lessons WHERE id = ?', [String(id)]);
+        },
+        async updateLesson(id, patch = {}) {
+            await mysql.query(
+                `UPDATE viccs_class_lessons SET
+                    subject_id = ?,
+                    academic_year = ?,
+                    lesson_number = ?,
+                    title = ?,
+                    description = ?,
+                    spell_id = ?
+                 WHERE id = ?`,
+                [
+                    String(patch.subjectId),
+                    Math.max(1, Math.min(7, Number(patch.academicYear) || 1)),
+                    Math.max(1, Math.min(30, Number(patch.lessonNumber) || 1)),
+                    String(patch.title || '').slice(0, 140),
+                    String(patch.description || '').slice(0, 400),
+                    patch.spellId ? String(patch.spellId).slice(0, 64) : null,
+                    String(id),
+                ],
+            );
+            return await mysql.single('SELECT * FROM viccs_class_lessons WHERE id = ?', [String(id)]);
         },
         // Offerings
         async getOffering(id) {

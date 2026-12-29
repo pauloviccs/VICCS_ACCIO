@@ -5478,6 +5478,28 @@ function registerShortcuts() {
         });
         if (typeof basicAttackBufferDispose === 'function') shortcutDisposers.push(basicAttackBufferDispose);
 
+        const aimDownDispose = Hmp.input.shortcuts.register({
+            resource: 'viccs-ui',
+            id: 'crosshair-aim-down',
+            key: 'mouse2',
+            state: 'down',
+            priority: 42,
+            when: () => Boolean(crosshairState?.enabled) && !isCrosshairBlocked(),
+            handler: () => setCrosshairAimFromShortcut(true),
+        });
+        if (typeof aimDownDispose === 'function') shortcutDisposers.push(aimDownDispose);
+
+        const aimUpDispose = Hmp.input.shortcuts.register({
+            resource: 'viccs-ui',
+            id: 'crosshair-aim-up',
+            key: 'mouse2',
+            state: 'up',
+            priority: 42,
+            when: () => true,
+            handler: () => setCrosshairAimFromShortcut(false),
+        });
+        if (typeof aimUpDispose === 'function') shortcutDisposers.push(aimUpDispose);
+
         // Menu Radial no TAB — prioridade 30 (abaixo de viccs-builder: 80 e viccs-zones: 66/67).
         // Não abre se houver overlay externo (builder/zones/inventário/etc.) ou controls.held().
         const radialDownDispose = Hmp.input.shortcuts.register({
@@ -6526,16 +6548,78 @@ let crosshairPollTimer = null;
 let crosshairLastVisible = false;
 let crosshairLastSpread = -1;
 let crosshairFireBloom = 0;
+let crosshairAimByShortcut = false;
+let crosshairLastAimDown = false;
+let crosshairApiProbed = false;
+let crosshairLastBlockedReason = '';
+
+function isCrosshairDebugEnabled() {
+    return Boolean(crosshairState?.debug || hudConfig?.debugMode);
+}
+
+function logCrosshairDiag(event, extra = {}) {
+    if (!isCrosshairDebugEnabled()) return;
+    try {
+        logger.info(`[crosshair:diag] ${event} ${JSON.stringify(extra)}`);
+    } catch (_) {}
+}
+
+function probeCrosshairInputApisOnce() {
+    if (crosshairApiProbed) return;
+    crosshairApiProbed = true;
+    const inp = typeof Input !== 'undefined' ? Input : null;
+    logCrosshairDiag('api_probe', {
+        hasInput: Boolean(inp),
+        hasIsKeyDown: typeof inp?.isKeyDown === 'function',
+        hasIsMouseButtonDown: typeof inp?.isMouseButtonDown === 'function',
+        hasIsMouseDown: typeof inp?.isMouseDown === 'function',
+        hasShortcuts: typeof Hmp?.input?.shortcuts?.register === 'function',
+        hudView,
+        hudReady,
+    });
+}
+
+function getCrosshairBlockedReason() {
+    if (!crosshairState?.enabled) return 'disabled';
+    if (crosshairEditorOpen) return 'editor_open';
+    if (bookOpen) return 'book_open';
+    if (hudEditorOpen) return 'hud_editor_open';
+    if (parchmentFocused) return 'parchment_focused';
+    if (worldMapOpen) return 'worldmap_open';
+    if (nativeSettingsBypass) return 'native_settings';
+    if (typeof Hmp?.input?.controls?.held === 'function' && Hmp.input.controls.held()) return 'controls_held';
+    return '';
+}
+
+function isCrosshairBlocked() {
+    return Boolean(getCrosshairBlockedReason());
+}
+
+function setCrosshairAimFromShortcut(down) {
+    crosshairAimByShortcut = Boolean(down);
+    logCrosshairDiag(down ? 'shortcut_down' : 'shortcut_up', {
+        blocked: getCrosshairBlockedReason() || null,
+        hudView,
+        hudReady,
+    });
+    tickCrosshairPoll();
+}
 
 function isAimButtonDown() {
+    if (crosshairAimByShortcut) return true;
     try {
         if (typeof Input !== 'undefined' && typeof Input.isKeyDown === 'function') {
-            if (Input.isKeyDown('RightMouseButton') || Input.isKeyDown('mouse2') || Input.isKeyDown('MouseRight')) {
-                return true;
+            for (const k of ['mouse2', 'RightMouseButton', 'rightmousebutton', 'MouseRight', 'mouseright', 'rmb', 'VK_RBUTTON']) {
+                try {
+                    if (Input.isKeyDown(k)) return true;
+                } catch (_) {}
             }
         }
         if (typeof Input !== 'undefined' && typeof Input.isMouseButtonDown === 'function') {
             if (Input.isMouseButtonDown(1)) return true;
+        }
+        if (typeof Input !== 'undefined' && typeof Input.isMouseDown === 'function') {
+            if (Input.isMouseDown(1)) return true;
         }
     } catch (_) {}
     return false;
@@ -6546,6 +6630,12 @@ function pushCrosshairHud(visible, spreadPx = 0) {
     if (visible === crosshairLastVisible && Math.abs(spreadPx - crosshairLastSpread) < 0.25) return;
     crosshairLastVisible = visible;
     crosshairLastSpread = spreadPx;
+    logCrosshairDiag('hud_emit', {
+        visible,
+        spreadPx,
+        presetId: crosshairState?.activePresetId || 'default',
+        color: crosshairState?.activePreset?.config?.color || '#F5D276',
+    });
     try {
         Web.emit(hudView, 'viccs:ui:crosshair:hud', {
             visible,
@@ -6556,15 +6646,27 @@ function pushCrosshairHud(visible, spreadPx = 0) {
 }
 
 function tickCrosshairPoll() {
-    const blocked = !crosshairState?.enabled
-        || crosshairEditorOpen
-        || bookOpen
-        || hudEditorOpen
-        || parchmentFocused
-        || worldMapOpen
-        || nativeSettingsBypass
-        || (typeof Hmp?.input?.controls?.held === 'function' && Hmp.input.controls.held());
-    if (blocked || !isAimButtonDown()) {
+    probeCrosshairInputApisOnce();
+    const blockedReason = getCrosshairBlockedReason();
+    if (blockedReason) {
+        if (crosshairAimByShortcut) crosshairAimByShortcut = false;
+        if (blockedReason !== crosshairLastBlockedReason) {
+            crosshairLastBlockedReason = blockedReason;
+            logCrosshairDiag('blocked', { reason: blockedReason });
+        }
+        crosshairFireBloom = Math.max(0, crosshairFireBloom - 1.2);
+        pushCrosshairHud(false, 0);
+        return;
+    }
+    if (crosshairLastBlockedReason) {
+        crosshairLastBlockedReason = '';
+    }
+    const aimDown = isAimButtonDown();
+    if (aimDown !== crosshairLastAimDown) {
+        crosshairLastAimDown = aimDown;
+        logCrosshairDiag('poll_aim_change', { aimDown, byShortcut: crosshairAimByShortcut });
+    }
+    if (!aimDown) {
         crosshairFireBloom = Math.max(0, crosshairFireBloom - 1.2);
         pushCrosshairHud(false, 0);
         return;
@@ -6583,9 +6685,12 @@ function startCrosshairPoll() {
     if (typeof crosshairPollTimer?.unref === 'function') {
         try { crosshairPollTimer.unref(); } catch (_) {}
     }
+    logCrosshairDiag('poll_started', { intervalMs: 33 });
 }
 
 function stopCrosshairPoll() {
+    crosshairAimByShortcut = false;
+    crosshairLastAimDown = false;
     if (crosshairPollTimer) {
         clearInterval(crosshairPollTimer);
         crosshairPollTimer = null;

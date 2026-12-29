@@ -144,3 +144,23 @@ test('Crosshair: UI higiene, ícones raw HL, overlay RMB 33ms e /mira registrado
     assert.equal(matches.length, 1);
 });
 
+test('logs/67: crosshair detecta mouse2 via shortcut+poll, exibe/oculta ao soltar e gera diagnóstico ligável', () => {
+    const clientJs = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
+    const hudApp = fs.readFileSync(path.join(__dirname, '../ui/hud/app.js'), 'utf8');
+    const hudCss = fs.readFileSync(path.join(__dirname, '../ui/hud/styles.css'), 'utf8');
+    const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, '../config/default.json'), 'utf8'));
+
+    assert.equal(cfg.crosshair.debug, false, 'debug da crosshair desligado por padrão');
+    assert.ok(clientJs.includes("id: 'crosshair-aim-down'"));
+    assert.ok(clientJs.includes("id: 'crosshair-aim-up'"));
+    assert.ok(clientJs.includes("key: 'mouse2'"));
+    assert.ok(clientJs.includes('[crosshair:diag]'));
+    assert.ok(clientJs.includes('api_probe'));
+    assert.ok(clientJs.includes('shortcut_down'));
+    assert.ok(clientJs.includes('shortcut_up'));
+    assert.ok(hudApp.includes("Web.on('viccs:ui:crosshair:hud'"));
+    assert.ok(hudCss.includes('z-index: 9999'));
+    assert.equal(hudCss.includes('backdrop-filter'), false);
+});
+
+

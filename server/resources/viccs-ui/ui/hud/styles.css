@@ -1396,7 +1396,7 @@ body.hud-editor-active {
     position: fixed;
     inset: 0;
     pointer-events: none;
-    z-index: 60;
+    z-index: 9999;
 }
 
 .hud-crosshair.hidden {

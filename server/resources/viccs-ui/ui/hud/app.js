@@ -1725,6 +1725,9 @@ function renderHudCrosshair(payload = {}) {
 }
 
 window.addEventListener('viccs:ui:crosshair:hud', (ev) => renderHudCrosshair(ev.detail || {}));
+if (typeof Web !== 'undefined' && typeof Web.on === 'function') {
+    Web.on('viccs:ui:crosshair:hud', (d) => renderHudCrosshair(d || {}));
+}
 window.addEventListener('viccs:ui:theme', (ev) => applyTheme(ev.detail?.house));
 
 send('ready');

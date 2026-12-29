@@ -224,6 +224,7 @@ function createCrosshairService({ getDatabase, config = {}, logger } = {}) {
             return {
                 ok: true,
                 enabled: config.enabled !== false,
+                debug: Boolean(config.debug),
                 maxPresets,
                 activePresetId: def.presetId,
                 activePreset: def,
@@ -252,6 +253,7 @@ function createCrosshairService({ getDatabase, config = {}, logger } = {}) {
         return {
             ok: true,
             enabled: config.enabled !== false,
+            debug: Boolean(config.debug),
             maxPresets,
             activePresetId: active.presetId,
             activePreset: active,

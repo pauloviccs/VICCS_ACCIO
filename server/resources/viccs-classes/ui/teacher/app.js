@@ -16,6 +16,8 @@
   const ceremonyDraftSelected = new Set();
   let ceremonyAutoSendRooms = false;
   let selectedOfferingId = null;
+  let selectedLessonId = null;
+  let selectedSubjectFilter = 'all';
   const selectedStudents = new Set();
   let selectedSpellId = '';
   let maxAttempts = 3;
@@ -47,31 +49,118 @@
     return list.find((o) => o.id === selectedOfferingId) || list[0] || null;
   }
 
+  function getSelectedLesson() {
+    const list = state.lessons || [];
+    return list.find((l) => l.id === selectedLessonId) || list[0] || null;
+  }
+
   function renderTurmas() {
+    const root = el('div', 'tch-section-stack');
+
+    // 1) Aulas Marcadas (todas do corpo docente, com selo Minha Aula vs Corpo Docente)
     const wrap = el('div', 'tch-grid-2');
     const listCard = el('div', 'tch-card');
-    listCard.appendChild(el('div', 'tch-kicker', 'Minhas Aulas Marcadas'));
+    listCard.appendChild(el('div', 'tch-kicker', `Aulas Marcadas (${(state.offerings || []).length})`));
     if (!state.offerings?.length) {
-      listCard.appendChild(el('p', 'tch-stu-meta', 'Nenhuma aula criada ainda. Use a aba Calendário.'));
+      listCard.appendChild(el('p', 'tch-stu-meta', 'Nenhuma turma com horário marcado ainda. Abaixo estão todas as aulas do programa escolar cadastradas.'));
     } else {
       for (const o of state.offerings) {
-        const b = el('button', `tch-offer-btn${getSelectedOffering()?.id === o.id ? ' is-active' : ''}`);
+        const b = el('button', `tch-offer-btn${!selectedLessonId && getSelectedOffering()?.id === o.id ? ' is-active' : ''}`);
         b.type = 'button';
-        b.append(
+        const row = el('div', 'tch-offer-row');
+        if (o.subjectIcon) {
+          const img = document.createElement('img');
+          img.className = 'tch-offer-icon';
+          img.src = o.subjectIcon;
+          img.alt = '';
+          row.appendChild(img);
+        }
+        const info = el('div', 'tch-lesson-body');
+        info.append(
           el('strong', '', `${o.subjectName} · ${o.lessonTitle}`),
           el('span', '', `${o.dateLabel} · ${o.timeLabel} · ${o.room} · ${o.roster?.length || 0}/${o.maxSeats} alunos`),
         );
-        b.addEventListener('click', () => { selectedOfferingId = o.id; render(); });
+        const badges = el('div', 'tch-badge-row');
+        badges.appendChild(el('span', `tch-badge${o.isMine ? '' : ' is-other'}`, o.isMine ? 'Minha Aula' : `Corpo Docente · ${o.teacherName}`));
+        info.appendChild(badges);
+        row.appendChild(info);
+        b.appendChild(row);
+        b.addEventListener('click', () => { selectedOfferingId = o.id; selectedLessonId = null; render(); });
         listCard.appendChild(b);
       }
     }
 
     const detail = el('div', 'tch-card');
-    const off = getSelectedOffering();
-    if (!off) {
-      detail.appendChild(el('p', 'tch-stu-meta', 'Selecione uma turma para ver a chamada e lançar pontos.'));
+    const activeLesson = selectedLessonId ? getSelectedLesson() : null;
+    const off = !activeLesson ? getSelectedOffering() : null;
+    if (activeLesson) {
+      const headRow = el('div', 'tch-offer-row');
+      if (activeLesson.subjectIcon) {
+        const img = document.createElement('img');
+        img.className = 'tch-lesson-icon';
+        img.src = activeLesson.subjectIcon;
+        img.alt = '';
+        headRow.appendChild(img);
+      }
+      const headInfo = el('div', 'tch-lesson-body');
+      headInfo.append(
+        el('div', 'tch-kicker', `Editar Aula do Programa · ${activeLesson.subjectName}`),
+        el('div', 'tch-stu-meta', `ID: ${activeLesson.id} · Alterações auditadas e refletidas no Livro do Aluno`),
+      );
+      headRow.appendChild(headInfo);
+      detail.appendChild(headRow);
+
+      const editForm = el('form', 'tch-form');
+      const titleInp = document.createElement('input');
+      titleInp.type = 'text'; titleInp.maxLength = 140; titleInp.value = activeLesson.title || '';
+      const descInp = document.createElement('textarea');
+      descInp.className = 'tch-textarea'; descInp.maxLength = 400; descInp.value = activeLesson.description || '';
+      const yearInp = document.createElement('input');
+      yearInp.type = 'number'; yearInp.min = '1'; yearInp.max = '7'; yearInp.value = String(activeLesson.academicYear || 1);
+      const numInp = document.createElement('input');
+      numInp.type = 'number'; numInp.min = '1'; numInp.max = '30'; numInp.value = String(activeLesson.lessonNumber || 1);
+      const spellSel = document.createElement('select');
+      const optNone = document.createElement('option'); optNone.value = ''; optNone.textContent = 'Nenhum feitiço';
+      spellSel.appendChild(optNone);
+      for (const sp of state.spellCatalog || []) {
+        const o = document.createElement('option');
+        o.value = sp.id;
+        o.textContent = `${sp.name} (${sp.category})`;
+        if (String(sp.id).toLowerCase() === String(activeLesson.spellId || '').toLowerCase()) o.selected = true;
+        spellSel.appendChild(o);
+      }
+      const wrapField = (lbl, ctrl, full) => {
+        const d = el('div', `tch-field${full ? ' full' : ''}`);
+        d.append(el('label', '', lbl), ctrl);
+        return d;
+      };
+      editForm.append(
+        wrapField('Título da Aula', titleInp, true),
+        wrapField('Descrição / Conteúdo', descInp, true),
+        wrapField('Ano Letivo', yearInp),
+        wrapField('Nº da Lição', numInp),
+        wrapField('Feitiço Ensinado', spellSel, true),
+      );
+      const saveBtn = el('button', 'btn-primary tch-btn', 'Salvar Aula do Programa');
+      saveBtn.type = 'submit';
+      editForm.appendChild(saveBtn);
+      editForm.addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        emitAction('viccs:classes:updateLesson', {
+          lessonId: activeLesson.id,
+          subjectId: activeLesson.subjectId,
+          academicYear: Number(yearInp.value) || 1,
+          lessonNumber: Number(numInp.value) || 1,
+          title: titleInp.value.trim(),
+          description: descInp.value.trim(),
+          spellId: spellSel.value || null,
+        });
+      });
+      detail.appendChild(editForm);
+    } else if (!off) {
+      detail.appendChild(el('p', 'tch-stu-meta', 'Selecione uma aula marcada acima ou uma aula do programa escolar abaixo para abrir e editar.'));
     } else {
-      detail.appendChild(el('div', 'tch-kicker', `Lista da Turma · ${off.roster?.length || 0} inscrito(s)`));
+      detail.appendChild(el('div', 'tch-kicker', `Lista da Turma · ${off.roster?.length || 0} inscrito(s) · ${off.isMine ? 'Minha Aula' : off.teacherName}`));
       if (!off.roster?.length) {
         detail.appendChild(el('p', 'tch-stu-meta', 'Nenhum aluno inscrito nesta turma.'));
       } else {
@@ -115,7 +204,65 @@
     }
 
     wrap.append(listCard, detail);
-    return wrap;
+    root.appendChild(wrap);
+
+    // 2) Catálogo completo do Programa Escolar (6 matérias / 18 aulas com ícones HL originais)
+    const catCard = el('div', 'tch-card');
+    const allLessons = state.lessons || [];
+    catCard.appendChild(el('div', 'tch-kicker', `Programa Escolar Cadastrado (${allLessons.length} aula(s) · ${(state.subjects || []).length} matéria(s))`));
+
+    const filterRow = el('div', 'tch-filter-row');
+    const mkChip = (id, label, icon) => {
+      const ch = el('button', `tch-chip${selectedSubjectFilter === id ? ' is-active' : ''}`);
+      ch.type = 'button';
+      if (icon) {
+        const im = document.createElement('img');
+        im.src = icon;
+        im.alt = '';
+        ch.appendChild(im);
+      }
+      ch.appendChild(document.createTextNode(label));
+      ch.addEventListener('click', () => { selectedSubjectFilter = id; render(); });
+      return ch;
+    };
+    filterRow.appendChild(mkChip('all', `Todas (${allLessons.length})`, ''));
+    for (const s of state.subjects || []) {
+      const cnt = allLessons.filter((l) => l.subjectId === s.id).length;
+      filterRow.appendChild(mkChip(s.id, `${s.shortName || s.name} (${cnt})`, s.icon));
+    }
+    catCard.appendChild(filterRow);
+
+    const grid = el('div', 'tch-catalog-grid');
+    const visibleLessons = selectedSubjectFilter === 'all'
+      ? allLessons
+      : allLessons.filter((l) => l.subjectId === selectedSubjectFilter);
+    for (const l of visibleLessons) {
+      const card = el('button', `tch-lesson-card${selectedLessonId === l.id ? ' is-active' : ''}`);
+      card.type = 'button';
+      if (l.subjectIcon) {
+        const im = document.createElement('img');
+        im.className = 'tch-lesson-icon';
+        im.src = l.subjectIcon;
+        im.alt = '';
+        card.appendChild(im);
+      }
+      const body = el('div', 'tch-lesson-body');
+      body.append(
+        el('div', 'tch-lesson-title', `${l.lessonNumber}. ${l.title}`),
+        el('div', 'tch-stu-meta', `${l.subjectName || l.subjectId} · ${l.academicYear}º Ano${l.spellId ? ` · ensina ${l.spellId}` : ''}`),
+      );
+      const bRow = el('div', 'tch-badge-row');
+      bRow.appendChild(el('span', 'tch-badge is-curriculum', 'Programa Oficial'));
+      bRow.appendChild(el('span', 'tch-badge', 'Editar'));
+      body.appendChild(bRow);
+      card.appendChild(body);
+      card.addEventListener('click', () => { selectedLessonId = l.id; render(); });
+      grid.appendChild(card);
+    }
+    catCard.appendChild(grid);
+    root.appendChild(catCard);
+
+    return root;
   }
 
   function renderCalendario() {

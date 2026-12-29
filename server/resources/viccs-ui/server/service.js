@@ -655,6 +655,7 @@ function buildPlayerBookPayload({
             actions: Array.isArray(custom.actions) ? custom.actions : [],
             ...(custom.providerId ? { providerId: String(custom.providerId) } : {}),
             ...(custom.grimoire && typeof custom.grimoire === 'object' ? { grimoire: custom.grimoire } : {}),
+            ...(custom.classesView && typeof custom.classesView === 'object' ? { classesView: custom.classesView } : {}),
         };
         const existingIdx = pages.findIndex((p) => p.id === pageId);
         if (existingIdx >= 0) {

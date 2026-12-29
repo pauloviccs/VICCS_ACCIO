@@ -1,0 +1,382 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const { createXpService, computeLevelFromTotalXp, xpRequiredForNextLevel, loadXpConfig } = require('../../viccs-core/server/xpService');
+const { createHubService } = require('../../viccs-ui/server/hub-snapshot');
+const { createClassesService } = require('../server/service');
+
+const CLASSES_ROOT = path.resolve(__dirname, '..');
+const SPELLS_CATALOG = require('../../viccs-spells/config/default.json').catalog;
+const CLASSES_CONFIG = require('../config/default.json');
+const PATHS_CONFIG = require('../config/spell-paths.json');
+
+function createMockXpDb() {
+    const profiles = new Map();
+    const ledger = new Map();
+    return {
+        async getCharacterXp(cid) {
+            return profiles.get(Number(cid)) || null;
+        },
+        async getXpLedgerByReference(ref) {
+            return ledger.get(String(ref)) || null;
+        },
+        async recordXpGrantAtomic(entry) {
+            if (ledger.has(entry.reference)) return { duplicate: true };
+            ledger.set(entry.reference, { id: ledger.size + 1, ...entry });
+            profiles.set(Number(entry.characterId), {
+                character_id: Number(entry.characterId),
+                xp_total: entry.xpTotalAfter,
+                level: entry.levelAfter,
+            });
+            return { duplicate: false };
+        },
+        async listXpHistory(cid) {
+            return [...ledger.values()].filter((r) => r.characterId === Number(cid)).reverse();
+        },
+    };
+}
+
+function createMockClassesDb() {
+    const teachers = new Map();
+    const subjects = CLASSES_CONFIG.subjects.map((s) => ({
+        id: s.id, name: s.name, short_name: s.shortName, icon: s.icon, description: s.description, sort_order: s.sortOrder,
+    }));
+    const lessons = CLASSES_CONFIG.lessons.map((l) => ({
+        id: l.id, subject_id: l.subjectId, academic_year: l.academicYear, lesson_number: l.lessonNumber,
+        title: l.title, description: l.description, spell_id: l.spellId, sort_order: l.sortOrder,
+    }));
+    let offerSeq = 1;
+    const offerings = new Map();
+    const enrollments = new Map(); // `${offerId}:${charId}`
+    const completions = new Map(); // `${charId}:${lessonId}`
+    const makeups = [];
+    const sessions = new Map();
+    const pointEntries = [];
+
+    return {
+        async getTeacher(cid) { const t = teachers.get(Number(cid)); return (t && t.active) ? t : null; },
+        async listTeachers() { return [...teachers.values()].filter((t) => t.active); },
+        async upsertTeacher(t) {
+            const row = {
+                character_id: Number(t.characterId), account_id: t.accountId, display_name: t.displayName,
+                subjects_json: JSON.stringify(t.subjects || []), office_room: t.officeRoom || '',
+                bio: t.bio || '', era_id: t.eraId || 'post-war-2000s', active: t.active ? 1 : 0,
+            };
+            teachers.set(row.character_id, row);
+            return row;
+        },
+        async listSubjects() { return subjects; },
+        async listLessons(year) { return year ? lessons.filter((l) => l.academic_year === Number(year)) : lessons; },
+        async getOffering(id) { return offerings.get(Number(id)) || null; },
+        async listOfferings({ teacherCharacterId, academicYear, includeCancelled = true } = {}) {
+            return [...offerings.values()].filter((o) => {
+                if (teacherCharacterId && o.teacher_character_id !== Number(teacherCharacterId)) return false;
+                if (academicYear && o.academic_year !== Number(academicYear)) return false;
+                if (!includeCancelled && o.status === 'cancelled') return false;
+                return true;
+            });
+        },
+        async createOffering(o) {
+            const id = offerSeq++;
+            const row = {
+                id, term_id: o.termId, subject_id: o.subjectId, lesson_id: o.lessonId,
+                academic_year: o.academicYear, teacher_character_id: o.teacherCharacterId,
+                teacher_name: o.teacherName, starts_at: o.startsAt, duration_minutes: o.durationMinutes,
+                room: o.room, allowed_houses_json: JSON.stringify(o.allowedHouses),
+                max_seats: o.maxSeats, materials_text: o.materialsText || '', status: o.status || 'open', cancel_reason: '',
+            };
+            offerings.set(id, row);
+            return row;
+        },
+        async updateOffering(id, patch) {
+            const cur = offerings.get(Number(id));
+            const next = {
+                ...cur, subject_id: patch.subjectId, lesson_id: patch.lessonId,
+                academic_year: patch.academicYear, starts_at: patch.startsAt,
+                duration_minutes: patch.durationMinutes, room: patch.room,
+                allowed_houses_json: JSON.stringify(patch.allowedHouses),
+                max_seats: patch.maxSeats, materials_text: patch.materialsText,
+                status: patch.status, cancel_reason: patch.cancelReason,
+            };
+            offerings.set(Number(id), next);
+            return next;
+        },
+        async listEnrollmentsForOffering(oid) {
+            return [...enrollments.values()].filter((e) => e.offering_id === Number(oid));
+        },
+        async listEnrollmentsForCharacter(cid) {
+            return [...enrollments.values()].filter((e) => e.character_id === Number(cid));
+        },
+        async countEnrollmentsForOffering(oid) {
+            return [...enrollments.values()].filter((e) => e.offering_id === Number(oid) && e.attendance_status !== 'withdrawn').length;
+        },
+        async upsertEnrollment(e) {
+            enrollments.set(`${e.offeringId}:${e.characterId}`, {
+                offering_id: Number(e.offeringId), character_id: Number(e.characterId),
+                character_name: e.characterName, house: e.house, academic_year: e.academicYear,
+                attendance_status: e.attendanceStatus,
+            });
+        },
+        async deleteEnrollment(oid, cid) { enrollments.delete(`${oid}:${cid}`); },
+        async listCompletionsForCharacter(cid) {
+            return [...completions.values()].filter((c) => c.character_id === Number(cid));
+        },
+        async upsertCompletion(c) {
+            const k = `${c.characterId}:${c.lessonId}`;
+            if (!completions.has(k)) {
+                completions.set(k, {
+                    character_id: Number(c.characterId), lesson_id: c.lessonId, subject_id: c.subjectId,
+                    offering_id: c.offeringId, completion_type: c.completionType, teacher_name: c.teacherName,
+                    completed_at: new Date().toISOString(),
+                });
+            }
+        },
+        async listMakeupsForCharacter(cid, termId) {
+            return makeups.filter((m) => m.character_id === Number(cid) && (!termId || m.term_id === termId));
+        },
+        async insertMakeup(m) {
+            makeups.push({
+                id: makeups.length + 1, character_id: Number(m.characterId), term_id: m.termId,
+                subject_id: m.subjectId, lesson_id: m.lessonId, tutor_label: m.tutorLabel,
+                created_at: new Date().toISOString(),
+            });
+        },
+        async createLearningSession(s) {
+            const row = {
+                session_id: s.sessionId, offering_id: s.offeringId, lesson_id: s.lessonId,
+                spell_id: s.spellId, teacher_character_id: s.teacherCharacterId,
+                student_character_id: s.studentCharacterId, student_name: s.studentName,
+                is_practice: s.isPractice ? 1 : 0, attempts_used: s.attemptsUsed,
+                max_attempts: s.maxAttempts, status: s.status, last_reason: s.lastReason,
+                expires_at: s.expiresAt,
+            };
+            sessions.set(s.sessionId, row);
+            return row;
+        },
+        async getLearningSession(sid) { return sessions.get(sid) || null; },
+        async updateLearningSession(sid, patch) {
+            const next = { ...sessions.get(sid), attempts_used: patch.attemptsUsed, status: patch.status, last_reason: patch.lastReason };
+            sessions.set(sid, next);
+            return next;
+        },
+        async listLearningSessionsForTeacher(tcid) {
+            return [...sessions.values()].filter((s) => s.teacher_character_id === Number(tcid));
+        },
+        async insertHousePointEntry(e) {
+            pointEntries.push({
+                id: pointEntries.length + 1, term_id: e.termId, house: e.house,
+                student_character_id: e.studentCharacterId, student_name: e.studentName,
+                actor_character_id: e.actorCharacterId, actor_name: e.actorName,
+                actor_role: e.actorRole, amount: e.amount, reason: e.reason,
+                offering_id: e.offeringId, reference: e.reference, created_at: new Date().toISOString(),
+            });
+        },
+        async listHousePointEntriesForStudent(cid) {
+            return pointEntries.filter((p) => p.student_character_id === Number(cid));
+        },
+    };
+}
+
+test('XP: curva de nível configurável em viccs-xp.json, idempotência e fontes futuras prontas', async () => {
+    const cfg = loadXpConfig();
+    assert.equal(cfg.curve.baseLevelXp, 100);
+    assert.equal(cfg.curve.stepXpPerLevel, 75);
+    assert.equal(cfg.sources.spell_learned.defaultAmount, 50);
+    assert.equal(cfg.sources.lesson_completed.defaultAmount, 40);
+
+    assert.equal(xpRequiredForNextLevel(1, cfg), 100);
+    assert.equal(xpRequiredForNextLevel(2, cfg), 175);
+    assert.equal(computeLevelFromTotalXp(0, cfg).level, 1);
+    assert.equal(computeLevelFromTotalXp(100, cfg).level, 2);
+    assert.equal(computeLevelFromTotalXp(275, cfg).level, 3);
+
+    const xpDb = createMockXpDb();
+    const emitted = [];
+    const logs = [];
+    const xpSvc = createXpService({
+        database: xpDb,
+        config: cfg,
+        events: { emit: (ev, p) => emitted.push({ ev, p }) },
+        logger: { info: (m) => logs.push(String(m)), warn() {}, debug() {} },
+    });
+
+    const g1 = await xpSvc.grant({ characterId: 10, source: 'spell_learned', reason: 'Reparo', reference: 'spell:10:Reparo' });
+    assert.equal(g1.ok, true);
+    assert.equal(g1.granted, true);
+    assert.equal(g1.amount, 50);
+    assert.equal(g1.profile.level, 1);
+
+    // Duplicado -> idempotente
+    const gDup = await xpSvc.grant({ characterId: 10, source: 'spell_learned', reason: 'Reparo', reference: 'spell:10:Reparo' });
+    assert.equal(gDup.duplicate, true);
+    assert.equal(gDup.granted, false);
+    assert.equal((await xpSvc.get(10)).xpTotal, 50);
+
+    // Gancho futuro (mob_defeated + item_collected + quest_completed)
+    await xpSvc.grant({ characterId: 10, source: 'mob_defeated', reason: 'Trasgo', reference: 'mob:10:1' });
+    await xpSvc.grant({ characterId: 10, source: 'item_collected', reason: 'Ditamno', reference: 'item:10:1' });
+    const gQuest = await xpSvc.grant({ characterId: 10, source: 'quest_completed', reason: 'Beco', reference: 'quest:10:1' });
+    assert.equal(gQuest.profile.xpTotal, 165);
+    assert.equal(gQuest.profile.level, 2); // 85 + 80 >= 100
+    assert.equal(gQuest.leveledUp, true);
+    assert.ok(emitted.some((e) => e.ev === 'viccs:xp:changed' && e.p.levelAfter === 2));
+    assert.ok(logs.some((l) => l.includes('[viccs-core][xp]') && l.includes('accepted=true')));
+});
+
+test('Hub: nível/XP do viccs-core refletem no hub e destino teacher é invisível para aluno', async () => {
+    const xpDb = createMockXpDb();
+    const xpSvc = createXpService({ database: xpDb, config: loadXpConfig(), logger: { info() {}, warn() {}, debug() {} } });
+    await xpSvc.grant({ characterId: 20, source: 'milestone_completed', reason: 'Marco', reference: 'ms:20:1' }); // 100 XP => Nv 2
+
+    const isTeacherByChar = new Map([[99, true], [20, false]]);
+    const hub = createHubService({
+        getBookSnapshot: async (p) => ({ character: { id: p.characterId, name: p.nickname, house: 'gryffindor', houseLabel: 'Grifinória' }, progression: { available: true, level: 1, experiencePoints: 0 }, resources: {}, spells: { available: true, unlockedCount: 1 } }),
+        getXpApi: () => xpSvc,
+        getCoreApi: () => ({ characters: { active: (p) => ({ id: p.characterId, name: p.nickname }) } }),
+    });
+    hub.registerDestination({
+        id: 'teacher',
+        label: 'Painel do Professor',
+        hiddenWhenUnavailable: true,
+        visible: async (_ctx, p) => Boolean(isTeacherByChar.get(p.characterId)),
+        available: async (_ctx, p) => Boolean(isTeacherByChar.get(p.characterId)),
+        action: { type: 'event', target: 'viccs:classes:openTeacher' },
+    }, 'viccs-classes');
+
+    const studentSnap = await hub.buildHubSnapshot({ id: 1, characterId: 20, nickname: 'Aluno' }, { bypassCache: true });
+    assert.equal(studentSnap.progression.level, 2);
+    assert.equal(studentSnap.progression.xp, 100);
+    assert.equal(studentSnap.destinations.some((d) => d.id === 'teacher'), false, 'Aluno nunca deve ver o destino teacher');
+
+    const teacherSnap = await hub.buildHubSnapshot({ id: 2, characterId: 99, nickname: 'Prof' }, { bypassCache: true });
+    assert.equal(teacherSnap.destinations.some((d) => d.id === 'teacher'), true, 'Professor deve ver o destino teacher');
+});
+
+test('Ciclo completo: papel docente, criar aula, inscrição, minigame (sucesso/falha/prática) e XP', async () => {
+    const db = createMockClassesDb();
+    const xpDb = createMockXpDb();
+    const xpSvc = createXpService({ database: xpDb, config: loadXpConfig(), logger: { info() {}, warn() {}, debug() {} } });
+    const learnedSpells = new Map(); // charId -> Set
+    const playersByChar = new Map();
+    const teacherUpdates = [];
+
+    const teacherPlayer = { id: 1, characterId: 100, nickname: 'Prof. Elias', house: 'ravenclaw', academicYear: 7, emit: (e, d) => { if (e.includes('sessionUpdated')) teacherUpdates.push(JSON.parse(d)); } };
+    const studentPlayer = { id: 2, characterId: 200, nickname: 'Ana Souza', house: 'gryffindor', academicYear: 1, emit() {} };
+    playersByChar.set(100, teacherPlayer);
+    playersByChar.set(200, studentPlayer);
+
+    const svc = createClassesService({
+        database: db,
+        config: CLASSES_CONFIG,
+        pathsConfig: PATHS_CONFIG,
+        getCoreApi: () => ({ characters: { active: (p) => ({ id: p.characterId, name: p.nickname, house: p.house, academicYear: p.academicYear }) } }),
+        getSpellsApi: () => ({
+            spells: {
+                getCatalog: () => SPELLS_CATALOG,
+                async hasSpell(p, sp) { return Boolean(learnedSpells.get(p.characterId)?.has(sp)); },
+                async learnSpell(p, sp, src) {
+                    assert.equal(src, 'lesson');
+                    if (!learnedSpells.has(p.characterId)) learnedSpells.set(p.characterId, new Set());
+                    learnedSpells.get(p.characterId).add(sp);
+                    return { ok: true };
+                },
+            },
+        }),
+        getHousesApi: () => ({ points: { award: async () => ({ ok: true }), deduct: async () => ({ ok: true }), standings: async () => [{ house: 'gryffindor', points: 10 }] } }),
+        getXpApi: () => xpSvc,
+        getOnlinePlayerByCharId: (cid) => playersByChar.get(Number(cid)) || null,
+        logger: { info() {}, warn() {}, debug() {} },
+    });
+
+    // Todos os 39 feitiços possuem traçado válido
+    assert.equal(SPELLS_CATALOG.length, 39);
+    for (const sp of SPELLS_CATALOG) {
+        const pts = svc.resolveSpellPath(sp.id, sp.category);
+        assert.ok(Array.isArray(pts) && pts.length >= 2, `Sem traçado para ${sp.id}`);
+    }
+
+    // Aluno recusado no painel docente
+    const denied = await svc.buildTeacherState(studentPlayer);
+    assert.equal(denied.ok, false);
+    assert.equal(denied.reason, 'forbidden_not_teacher');
+
+    // Cadastrar professor
+    await svc.assignTeacher(teacherPlayer, { characterId: 100, displayName: 'Prof. Elias', subjects: ['charms'] });
+    assert.equal(await svc.isTeacher(teacherPlayer), true);
+    assert.equal(await svc.isTeacher(studentPlayer), false);
+
+    // Criar aula futura e inscrever aluno
+    const futureIso = new Date(Date.now() + 86400000).toISOString();
+    const offerRes = await svc.createOffering(teacherPlayer, {
+        subjectId: 'charms', lessonId: 'charms-1-2', room: 'Sala de Feitiços',
+        startsAt: futureIso, durationMinutes: 60, maxSeats: 20, materialsText: 'Capítulo 2 do manual',
+    });
+    assert.equal(offerRes.ok, true);
+    assert.equal((await svc.enrollStudent(studentPlayer, offerRes.offering.id)).ok, true);
+
+    // Pontos de casa com motivo e limite
+    const overLimit = await svc.awardHousePoints(teacherPlayer, { house: 'gryffindor', amount: 99, reason: 'Teste' });
+    assert.equal(overLimit.ok, false);
+    const ptsOk = await svc.awardHousePoints(teacherPlayer, { house: 'gryffindor', amount: 15, reason: 'Excelente postura', studentCharacterId: 200, offeringId: offerRes.offering.id });
+    assert.equal(ptsOk.ok, true);
+
+    // Iniciar minigame para Reparo (3 tentativas)
+    const startRes = await svc.startLessonMinigame(teacherPlayer, {
+        offeringId: offerRes.offering.id, lessonId: 'charms-1-2', spellId: 'Reparo', studentCharacterIds: [200], maxAttempts: 3,
+    });
+    assert.equal(startRes.ok, true);
+    const sid = startRes.sessions[0].session_id;
+
+    // Telemetria de aluno errado recusada
+    const forged = await svc.submitMinigameAttempt(teacherPlayer, { sessionId: sid, status: 'completed', checkpointsHit: 7, totalCheckpoints: 7, coveragePct: 95, avgDeviation: 0.02, durationMs: 4000 });
+    assert.equal(forged.ok, false);
+
+    // 1 falha por desvio -> restam 2 tentativas, sem conceder feitiço nem XP
+    const fail1 = await svc.submitMinigameAttempt(studentPlayer, { sessionId: sid, status: 'deviation', checkpointsHit: 2, totalCheckpoints: 7, coveragePct: 40, avgDeviation: 0.2, durationMs: 3000 });
+    assert.equal(fail1.passed, false);
+    assert.equal(fail1.attemptsLeft, 2);
+    assert.equal(learnedSpells.get(200)?.has('Reparo') || false, false);
+    assert.equal((await xpSvc.get(200)).xpTotal, 0);
+
+    // Sucesso na 2ª tentativa -> concede Reparo (source='lesson'), conclui lição e credita 50+40 = 90 XP
+    const ok1 = await svc.submitMinigameAttempt(studentPlayer, { sessionId: sid, status: 'completed', checkpointsHit: 7, totalCheckpoints: 7, coveragePct: 92, avgDeviation: 0.03, durationMs: 5200 });
+    assert.equal(ok1.passed, true);
+    assert.equal(ok1.spellGranted, true);
+    assert.equal(ok1.lessonCompleted, true);
+    assert.equal(ok1.xpAwarded, 90);
+    assert.equal((await xpSvc.get(200)).xpTotal, 90);
+    assert.ok(teacherUpdates.some((u) => u.status === 'completed'));
+
+    // Aula concluída não permite nova inscrição
+    const reEnroll = await svc.enrollStudent(studentPlayer, offerRes.offering.id);
+    assert.equal(reEnroll.ok, false);
+    assert.equal(reEnroll.reason, 'already_completed');
+
+    // Prática do feitiço já aprendido NÃO duplica XP nem feitiço
+    const prac = await svc.startLessonMinigame(teacherPlayer, { offeringId: offerRes.offering.id, spellId: 'Reparo', studentCharacterIds: [200], maxAttempts: 2 });
+    assert.equal(Boolean(prac.sessions[0].is_practice), true);
+    const pracOk = await svc.submitMinigameAttempt(studentPlayer, { sessionId: prac.sessions[0].session_id, status: 'completed', checkpointsHit: 7, totalCheckpoints: 7, coveragePct: 95, avgDeviation: 0.02, durationMs: 4200 });
+    assert.equal(pracOk.passed, true);
+    assert.equal(pracOk.isPractice, true);
+    assert.equal(pracOk.xpAwarded, 0);
+    assert.equal((await xpSvc.get(200)).xpTotal, 90);
+
+    // Estado do aluno reflete 6 páginas no Caderno de Reposições
+    const st = await svc.buildStudentState(studentPlayer);
+    assert.equal(st.makeup.pagesTotal, 6);
+    assert.equal(st.register.pointsContributed, 15);
+    assert.equal(st.register.lessonsCompleted, 1);
+});
+
+test('Higiene UI: sem backdrop-filter, prefers-reduced-motion e alvos >=44px nos novos painéis', () => {
+    for (const rel of ['ui/teacher/styles.css', 'ui/minigame/styles.css']) {
+        const css = fs.readFileSync(path.join(CLASSES_ROOT, rel), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+        assert.equal(/backdrop-filter/i.test(css), false, `backdrop-filter encontrado em ${rel}`);
+        assert.match(css, /prefers-reduced-motion:\s*reduce/, `sem prefers-reduced-motion em ${rel}`);
+        assert.match(css, /min-height:\s*44px/, `alvo >=44px ausente em ${rel}`);
+    }
+});

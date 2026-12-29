@@ -1,0 +1,245 @@
+// ═══════════════════════════════════════════════════════════════
+// VICCS Accio — Resource viccs-classes (Servidor)
+// Arquivo: server/main.js
+// ═══════════════════════════════════════════════════════════════
+
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { createClassesDatabase } = require('./database');
+const { createClassesService } = require('./service');
+
+const RESOURCE_NAME = 'viccs-classes';
+const RESOURCE_VERSION = '1.0.0';
+const startedAt = Date.now();
+
+const Hmp = Exports.import('hmp-lib');
+const Mysql = Exports.import('hmp-mysql');
+const Core = Exports.import('hmp-core');
+const Houses = Exports.import('hmp-houses');
+const ViccsCore = Exports.import('viccs-core');
+const ViccsUi = Exports.import('viccs-ui');
+const ViccsSpells = Exports.import('viccs-spells');
+
+const logger = Hmp.log.create(RESOURCE_NAME);
+const config = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'default.json'), 'utf8'));
+const pathsConfig = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'spell-paths.json'), 'utf8'));
+
+function getOnlinePlayerByCharId(charId) {
+    try {
+        const players = typeof Player?.all === 'function' ? Player.all() : [];
+        for (const p of players) {
+            const active = Core?.characters?.active?.(p);
+            if (Number(active?.id || 0) === Number(charId)) return p;
+        }
+    } catch (_) {}
+    return null;
+}
+
+const database = createClassesDatabase({ mysql: Mysql, logger });
+const service = createClassesService({
+    database,
+    config,
+    pathsConfig,
+    getCoreApi: () => Core,
+    getSpellsApi: () => ViccsSpells,
+    getHousesApi: () => Houses,
+    getXpApi: () => ViccsCore?.xp || null,
+    getOnlinePlayerByCharId,
+    events: Events,
+    logger,
+});
+
+function parsePayload(raw) {
+    if (raw && typeof raw === 'object') return raw;
+    try { return JSON.parse(raw || '{}'); } catch (_) { return {}; }
+}
+
+async function emitStudentState(player) {
+    if (!player || player.connected === false) return;
+    const state = await service.buildStudentState(player);
+    try { player.emit('viccs:classes:studentState', JSON.stringify(state)); } catch (_) {}
+}
+
+async function emitTeacherState(player) {
+    if (!player || player.connected === false) return;
+    const state = await service.buildTeacherState(player);
+    try { player.emit('viccs:classes:teacherState', JSON.stringify(state)); } catch (_) {}
+}
+
+function registerHubAndBook() {
+    // Evolui o destino "classes" do Livro do Aluno
+    if (ViccsUi?.book?.registerPageProvider) {
+        ViccsUi.book.registerPageProvider({
+            id: 'classes',
+            title: 'Livro do Aluno',
+            eyebrow: 'Vida Acadêmica em Hogwarts',
+            order: 30,
+            async resolve(player) {
+                const char = Core?.characters?.active?.(player);
+                if (!char?.id) return null;
+                const studentState = await service.buildStudentState(player);
+                return {
+                    title: 'Livro do Aluno',
+                    eyebrow: studentState.season.label,
+                    badge: `${studentState.myClasses.summary.completed}/${studentState.myClasses.summary.totalGiven || studentState.myClasses.summary.totalProgram}`,
+                    statusText: `Acompanhamento de aulas, horário semanal, inscrições e reposições · ${studentState.season.timezoneLabel}.`,
+                    classesView: studentState,
+                    stats: [
+                        { label: 'Nível Bruxo', value: `Nv ${studentState.register.level}` },
+                        { label: 'XP Total', value: `${studentState.register.xpTotal} XP` },
+                        { label: 'Aulas Concluídas', value: `${studentState.myClasses.summary.completed}` },
+                        { label: 'Reposições Restantes', value: `${studentState.makeup.pagesRemaining}/${studentState.makeup.pagesTotal}` },
+                    ],
+                    actions: [],
+                };
+            },
+        });
+    }
+
+    // Destino "teacher" no Hub — visível EXCLUSIVAMENTE para professores validados no servidor
+    if (ViccsUi?.hub?.registerDestination) {
+        ViccsUi.hub.registerDestination({
+            id: 'teacher',
+            label: 'Painel do Professor',
+            icon: 'fw://resources/viccs-classes/ui/assets/hl/UI_T_Category_WandFinalized.png',
+            group: 'academic',
+            order: 55,
+            description: 'Turmas, aulas marcadas, chamada e ensino de feitiços',
+            hiddenWhenUnavailable: true,
+            visible: async (_ctx, player) => await service.isTeacher(player),
+            available: async (_ctx, player) => {
+                const ok = await service.isTeacher(player);
+                return ok ? { ok: true } : { ok: false, reason: 'Acesso restrito a professores' };
+            },
+            action: { type: 'event', target: 'viccs:classes:openTeacher' },
+            resource: RESOURCE_NAME,
+        });
+    }
+}
+
+// Eventos cliente -> servidor (100% validados no servidor)
+Events.onClient('viccs:classes:requestStudent', (player) => { void emitStudentState(player).catch(() => {}); });
+Events.onClient('viccs:classes:enroll', (player, raw) => {
+    const p = parsePayload(raw);
+    void service.enrollStudent(player, p.offeringId).then((res) => {
+        ViccsUi?.notify?.(player, { title: 'Aulas Marcadas', message: res.message, tone: res.ok ? 'success' : 'warning' });
+        return emitStudentState(player);
+    }).catch(() => {});
+});
+Events.onClient('viccs:classes:unenroll', (player, raw) => {
+    const p = parsePayload(raw);
+    void service.unenrollStudent(player, p.offeringId).then((res) => {
+        ViccsUi?.notify?.(player, { title: 'Aulas Marcadas', message: res.message, tone: res.ok ? 'info' : 'warning' });
+        return emitStudentState(player);
+    }).catch(() => {});
+});
+Events.onClient('viccs:classes:requestMakeup', (player, raw) => {
+    const p = parsePayload(raw);
+    void service.requestMakeup(player, p.lessonId).then((res) => {
+        ViccsUi?.notify?.(player, { title: 'Caderno de Reposições', message: res.message, tone: res.ok ? 'success' : 'warning' });
+        return emitStudentState(player);
+    }).catch(() => {});
+});
+
+// Eventos exclusivos de Professor
+Events.onClient('viccs:classes:openTeacher', (player) => {
+    void service.buildTeacherState(player).then((res) => {
+        if (!res.ok) {
+            ViccsUi?.notify?.(player, { title: 'Painel do Professor', message: res.message, tone: 'warning' });
+            return;
+        }
+        try { player.emit('viccs:classes:teacherOpen', JSON.stringify(res)); } catch (_) {}
+    }).catch(() => {});
+});
+Events.onClient('viccs:classes:requestTeacher', (player) => { void emitTeacherState(player).catch(() => {}); });
+Events.onClient('viccs:classes:createOffering', (player, raw) => {
+    void service.createOffering(player, parsePayload(raw)).then((res) => {
+        ViccsUi?.notify?.(player, { title: 'Calendário Docente', message: res.ok ? 'Aula publicada.' : res.message, tone: res.ok ? 'success' : 'warning' });
+        return emitTeacherState(player);
+    }).catch(() => {});
+});
+Events.onClient('viccs:classes:updateOffering', (player, raw) => {
+    void service.updateOffering(player, parsePayload(raw)).then((res) => {
+        ViccsUi?.notify?.(player, { title: 'Calendário Docente', message: res.ok ? 'Aula atualizada.' : res.message, tone: res.ok ? 'success' : 'warning' });
+        return emitTeacherState(player);
+    }).catch(() => {});
+});
+Events.onClient('viccs:classes:cancelOffering', (player, raw) => {
+    void service.cancelOffering(player, parsePayload(raw)).then((res) => {
+        ViccsUi?.notify?.(player, { title: 'Calendário Docente', message: res.ok ? 'Aula cancelada.' : res.message, tone: res.ok ? 'info' : 'warning' });
+        return emitTeacherState(player);
+    }).catch(() => {});
+});
+Events.onClient('viccs:classes:markAttendance', (player, raw) => {
+    void service.markAttendance(player, parsePayload(raw)).then((res) => {
+        ViccsUi?.notify?.(player, { title: 'Chamada', message: res.ok ? 'Presença atualizada.' : res.message, tone: res.ok ? 'success' : 'warning' });
+        return emitTeacherState(player);
+    }).catch(() => {});
+});
+Events.onClient('viccs:classes:awardPoints', (player, raw) => {
+    void service.awardHousePoints(player, parsePayload(raw)).then((res) => {
+        ViccsUi?.notify?.(player, { title: 'Pontos de Casa', message: res.ok ? `Lançamento registrado (${res.amount > 0 ? '+' : ''}${res.amount}).` : res.message, tone: res.ok ? 'success' : 'warning' });
+        return emitTeacherState(player);
+    }).catch(() => {});
+});
+Events.onClient('viccs:classes:startLessonMinigame', (player, raw) => {
+    void service.startLessonMinigame(player, parsePayload(raw)).then((res) => {
+        ViccsUi?.notify?.(player, { title: 'Ensinar Feitiço', message: res.ok ? `Minigame iniciado para ${res.sessions.length} aluno(s).` : res.message, tone: res.ok ? 'success' : 'warning' });
+        return emitTeacherState(player);
+    }).catch(() => {});
+});
+
+// Minigame aluno -> servidor
+Events.onClient('viccs:classes:minigame:submit', (player, raw) => {
+    void service.submitMinigameAttempt(player, parsePayload(raw)).catch((err) => {
+        logger.warn(`Erro submit minigame: ${err instanceof Error ? err.message : String(err)}`);
+    });
+});
+
+// Atualizar Livro do Aluno ao vivo quando XP muda
+Events.on('viccs:xp:changed', (payload) => {
+    const player = payload?.player || (payload?.characterId ? getOnlinePlayerByCharId(payload.characterId) : null);
+    if (player) void emitStudentState(player).catch(() => {});
+});
+
+Exports.register('classes', Object.freeze({
+    buildStudentState: (player) => service.buildStudentState(player),
+    enrollStudent: (player, offeringId) => service.enrollStudent(player, offeringId),
+    unenrollStudent: (player, offeringId) => service.unenrollStudent(player, offeringId),
+    requestMakeup: (player, lessonId) => service.requestMakeup(player, lessonId),
+    createOffering: (player, payload) => service.createOffering(player, payload),
+    updateOffering: (player, payload) => service.updateOffering(player, payload),
+    cancelOffering: (player, payload) => service.cancelOffering(player, payload),
+    markAttendance: (player, payload) => service.markAttendance(player, payload),
+    awardHousePoints: (player, payload) => service.awardHousePoints(player, payload),
+}));
+Exports.register('teachers', Object.freeze({
+    isTeacher: (target) => service.isTeacher(target),
+    assignTeacher: (actor, spec) => service.assignTeacher(actor, spec),
+    buildTeacherState: (player) => service.buildTeacherState(player),
+}));
+Exports.register('minigame', Object.freeze({
+    start: (player, payload) => service.startLessonMinigame(player, payload),
+    submit: (player, payload) => service.submitMinigameAttempt(player, payload),
+    resolveSpellPath: (spellId, category) => service.resolveSpellPath(spellId, category),
+}));
+Exports.register('status', () => ({
+    resource: RESOURCE_NAME,
+    version: RESOURCE_VERSION,
+    ready: database.isReady(),
+    uptimeMs: Date.now() - startedAt,
+}));
+
+(async () => {
+    try {
+        await database.init();
+        await database.seedCatalog(config.subjects || [], config.lessons || []);
+        registerHubAndBook();
+        logger.info(`Inicializado (${(config.subjects || []).length} matérias, ${(config.lessons || []).length} lições)`);
+    } catch (err) {
+        logger.error(`Falha ao iniciar viccs-classes: ${err instanceof Error ? err.message : String(err)}`);
+    }
+})();
+

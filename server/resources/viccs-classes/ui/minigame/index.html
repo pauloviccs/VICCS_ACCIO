@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-house-theme="gryffindor">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aprendizado de Feitiço — VICCS Accio</title>
+  <link rel="stylesheet" href="fw://resources/viccs-ui/ui/tokens.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main id="mgOverlay" class="mg-overlay" role="dialog" aria-modal="true" aria-labelledby="mgSpellName">
+    <section class="mg-shell frame" data-frame>
+      <header class="mg-header">
+        <div>
+          <div class="eyebrow" id="mgCategory">Feitiço</div>
+          <h1 id="mgSpellName" class="title">Lumos</h1>
+        </div>
+        <div class="mg-meta">
+          <span id="mgPracticeBadge" class="mg-badge hidden">Prática (sem XP extra)</span>
+          <span id="mgAttempts" class="mg-badge">Tentativa 1 de 3</span>
+          <span id="mgTimer" class="mg-badge">22s</span>
+        </div>
+      </header>
+
+      <div class="mg-canvas-wrap">
+        <canvas id="mgCanvas" width="760" height="420"></canvas>
+      </div>
+
+      <footer class="mg-footer">
+        <p id="mgStatus" class="mg-status">Mantenha o cursor sobre o ponto luminoso e siga o traçado da varinha até o fim.</p>
+        <div class="mg-actions">
+          <button type="button" id="mgRetry" class="btn-primary mg-btn hidden">Tentar Novamente</button>
+          <button type="button" id="mgClose" class="btn-secondary mg-btn">Fechar</button>
+        </div>
+      </footer>
+    </section>
+  </main>
+  <script src="fw://resources/viccs-ui/ui/ornaments.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
+

@@ -50,10 +50,37 @@ function createDatabase({ mysql, logger, auditMaxReasonLength = 240 }) {
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
                 ],
             },
+            {
+                version: 2,
+                name: 'create viccs_character_xp and viccs_xp_ledger',
+                statements: [
+                    `CREATE TABLE IF NOT EXISTS viccs_character_xp (
+                        character_id INT NOT NULL PRIMARY KEY,
+                        xp_total INT UNSIGNED NOT NULL DEFAULT 0,
+                        level SMALLINT UNSIGNED NOT NULL DEFAULT 1,
+                        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+                    `CREATE TABLE IF NOT EXISTS viccs_xp_ledger (
+                        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                        reference VARCHAR(160) NOT NULL,
+                        character_id INT NOT NULL,
+                        source VARCHAR(48) NOT NULL,
+                        amount INT UNSIGNED NOT NULL,
+                        level_before SMALLINT UNSIGNED NOT NULL DEFAULT 1,
+                        level_after SMALLINT UNSIGNED NOT NULL DEFAULT 1,
+                        reason VARCHAR(240) NOT NULL DEFAULT '',
+                        metadata_json LONGTEXT NULL,
+                        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        UNIQUE KEY uq_viccs_xp_reference (reference),
+                        INDEX idx_viccs_xp_char (character_id, created_at),
+                        INDEX idx_viccs_xp_source (source)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+                ],
+            },
         ]);
 
         migrated = true;
-        logger.info('Tabelas viccs_audit e viccs_era_state verificadas via MySQL.migrate');
+        logger.info('Tabelas viccs_audit, viccs_era_state, viccs_character_xp e viccs_xp_ledger verificadas via MySQL.migrate');
     }
 
     async function loadOrSeedEra(defaultEra) {
@@ -128,6 +155,74 @@ function createDatabase({ mysql, logger, auditMaxReasonLength = 240 }) {
         );
     }
 
+    async function getCharacterXp(characterId) {
+        return await mysql.single(
+            'SELECT character_id, xp_total, level, updated_at FROM viccs_character_xp WHERE character_id = ?',
+            [Number(characterId)],
+        );
+    }
+
+    async function getXpLedgerByReference(reference) {
+        return await mysql.single(
+            'SELECT id, reference, character_id, source, amount, level_before, level_after, reason, created_at FROM viccs_xp_ledger WHERE reference = ?',
+            [String(reference)],
+        );
+    }
+
+    async function recordXpGrantAtomic({
+        reference,
+        characterId,
+        source,
+        amount,
+        levelBefore,
+        levelAfter,
+        xpTotalAfter,
+        reason,
+        metadataJson,
+    }) {
+        try {
+            await mysql.query(
+                `INSERT INTO viccs_xp_ledger
+                    (reference, character_id, source, amount, level_before, level_after, reason, metadata_json)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+                [
+                    String(reference),
+                    Number(characterId),
+                    String(source),
+                    Number(amount),
+                    Number(levelBefore),
+                    Number(levelAfter),
+                    String(reason || ''),
+                    metadataJson || null,
+                ],
+            );
+        } catch (err) {
+            const msg = String(err?.message || err?.code || '');
+            if (/ER_DUP_ENTRY|duplicate/i.test(msg)) {
+                return { duplicate: true };
+            }
+            throw err;
+        }
+        await mysql.query(
+            `INSERT INTO viccs_character_xp (character_id, xp_total, level)
+             VALUES (?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+                xp_total = VALUES(xp_total),
+                level = VALUES(level)`,
+            [Number(characterId), Number(xpTotalAfter), Number(levelAfter)],
+        );
+        return { duplicate: false };
+    }
+
+    async function listXpHistory(characterId, limit = 25) {
+        const safeLimit = Math.max(1, Math.min(100, Number(limit) || 25));
+        return await mysql.query(
+            `SELECT id, reference, character_id, source, amount, level_before, level_after, reason, metadata_json, created_at
+             FROM viccs_xp_ledger WHERE character_id = ? ORDER BY id DESC LIMIT ?`,
+            [Number(characterId), safeLimit],
+        );
+    }
+
     return {
         isMigrated: () => migrated,
         init,
@@ -135,6 +230,10 @@ function createDatabase({ mysql, logger, auditMaxReasonLength = 240 }) {
         saveEra,
         recordAudit,
         listRecentAudit,
+        getCharacterXp,
+        getXpLedgerByReference,
+        recordXpGrantAtomic,
+        listXpHistory,
     };
 }
 

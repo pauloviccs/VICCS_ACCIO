@@ -20,7 +20,8 @@
       "bridge",
       "locations",
       "roles",
-      "noclip"
+      "noclip",
+      "xp"
     ],
     "resourceDependencies": [
       {

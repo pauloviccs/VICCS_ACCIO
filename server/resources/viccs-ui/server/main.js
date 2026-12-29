@@ -1545,6 +1545,7 @@ const hubService = createHubService({
         : null),
     getNeedsApi: () => getOptApi('viccs-needs')?.needs || getOptApi('viccs-needs') || null,
     getEconomyApi: () => getOptApi('viccs-economy') || null,
+    getXpApi: () => ViccsCore?.xp || null,
     getVoiceState: (player) => voiceController.buildPlayerVoiceState(player),
     getViccsVoiceApi: () => getOptApi('viccs-voice') || null,
     getDefaultPttKey: () => voiceController.config?.pushToTalkKey || 'v',
@@ -2106,6 +2107,17 @@ Events.on('viccs:spells:updated', (payload) => {
         player.emit('viccs:ui:hud:spells', JSON.stringify(payload.spells));
     }
     refreshBookForPlayerOrId(player || payload?.playerId);
+});
+Events.on('viccs:xp:changed', (payload) => {
+    const player = payload?.player || resolveOnlinePlayer(payload?.playerId);
+    if (payload?.characterId) hubService.invalidateCharacter(payload.characterId);
+    if (player) {
+        scheduleHubSnapshotPush(player, { debounceMs: 80, invalidate: true });
+        refreshBookForPlayerOrId(player);
+    }
+});
+Events.on('viccs:classes:teacherChanged', (payload) => {
+    if (payload?.characterId) hubService.invalidateCharacter(payload.characterId);
 });
 
 Events.onClient('viccs:ui:wand:toggle', (player, raw) => {

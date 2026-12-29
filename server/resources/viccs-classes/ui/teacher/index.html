@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-house-theme="gryffindor">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Painel do Professor — VICCS Accio</title>
+  <link rel="stylesheet" href="fw://resources/viccs-ui/ui/tokens.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main id="teacherOverlay" class="tch-overlay" role="dialog" aria-modal="true" aria-labelledby="tchTitle">
+    <section class="tch-shell frame" data-frame>
+      <header class="tch-header">
+        <div class="tch-brand">
+          <img class="tch-icon" src="fw://resources/viccs-classes/ui/assets/hl/UI_T_Category_WandFinalized.png" alt="" />
+          <div>
+            <div class="eyebrow">Corpo Docente de Hogwarts</div>
+            <h1 id="tchTitle" class="title">Painel do Professor</h1>
+          </div>
+        </div>
+        <nav class="tch-tabs" aria-label="Abas docentes">
+          <button type="button" class="tch-tab is-active" data-tab="turmas">Minhas Turmas</button>
+          <button type="button" class="tch-tab" data-tab="calendario">Calendário</button>
+          <button type="button" class="tch-tab" data-tab="ensinar">Ensinar Feitiço</button>
+        </nav>
+        <button type="button" id="tchClose" class="btn-secondary tch-btn">Fechar (Esc)</button>
+      </header>
+
+      <div class="tch-scroll">
+        <div id="tchContent" class="tch-content"></div>
+      </div>
+
+      <footer class="tch-footer">
+        <span id="tchTeacherMeta">Professor</span>
+        <span>Ensino de feitiços exige conclusão do minigame validado no servidor</span>
+      </footer>
+    </section>
+  </main>
+  <script src="fw://resources/viccs-ui/ui/ornaments.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
+

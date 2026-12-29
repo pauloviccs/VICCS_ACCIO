@@ -1,0 +1,19 @@
+{
+  "$schema": "viccs-xp",
+  "$version": "1.0.0",
+  "$description": "Exemplo da curva de nível e valores de XP por fonte do Accio RP.",
+  "curve": {
+    "baseLevelXp": 100,
+    "stepXpPerLevel": 75,
+    "maxLevel": 60
+  },
+  "sources": {
+    "spell_learned": { "label": "Feitiço aprendido no minigame", "defaultAmount": 50, "enabled": true, "ready": true },
+    "lesson_completed": { "label": "Lição / aula concluída", "defaultAmount": 40, "enabled": true, "ready": true },
+    "milestone_completed": { "label": "Marco escolar concluído", "defaultAmount": 100, "enabled": true, "ready": true },
+    "mob_defeated": { "label": "Criatura derrotada no mundo aberto", "defaultAmount": 25, "enabled": true, "ready": false },
+    "item_collected": { "label": "Item coletado", "defaultAmount": 10, "enabled": true, "ready": false },
+    "quest_completed": { "label": "Missão concluída", "defaultAmount": 80, "enabled": true, "ready": false }
+  }
+}
+

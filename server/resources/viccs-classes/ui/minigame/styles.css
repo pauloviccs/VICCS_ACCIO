@@ -1,0 +1,91 @@
+html, body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif);
+  color: var(--color-ink, #f3ede2);
+}
+
+.hidden { display: none !important; }
+
+.mg-overlay {
+  position: fixed;
+  inset: 0;
+  padding: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 45%, rgba(43, 8, 10, 0.55), rgba(10, 8, 8, 0.94));
+}
+
+.mg-shell {
+  width: min(860px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px 24px;
+  border: 1px solid var(--color-gold, #D89B35);
+  background: linear-gradient(165deg, #1c1213 0%, #0a0808 100%);
+}
+
+.mg-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.mg-header h1 { font-size: 26px; margin: 2px 0 0; color: var(--color-gold-bright, #F5D276); }
+.mg-meta { display: flex; gap: 8px; flex-wrap: wrap; }
+.mg-badge {
+  padding: 6px 12px;
+  border: 1px solid var(--hair, rgba(216, 155, 53, 0.45));
+  background: rgba(43, 8, 10, 0.4);
+  font-family: var(--font-mono, monospace);
+  font-size: 11.5px;
+  color: var(--color-gold-bright, #F5D276);
+}
+
+.mg-canvas-wrap {
+  border: 1px solid var(--hair, rgba(216, 155, 53, 0.35));
+  background: radial-gradient(circle at 50% 50%, rgba(43, 8, 10, 0.3), rgba(8, 6, 6, 0.96));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+#mgCanvas {
+  width: 100%;
+  height: auto;
+  max-height: 440px;
+  display: block;
+  cursor: crosshair;
+}
+
+.mg-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.mg-status {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-muted, #c2b6aa);
+}
+.mg-status.is-ok { color: #9de2b6; }
+.mg-status.is-fail { color: #f3b2b2; }
+
+.mg-actions { display: flex; gap: 10px; }
+.mg-btn { min-height: 44px; padding: 0 18px; font-size: 11.5px; cursor: pointer; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
+

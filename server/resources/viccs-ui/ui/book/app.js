@@ -23,6 +23,7 @@ const diamondGridEl = document.getElementById('diamond-grid');
 const detailViewEl = document.getElementById('detail-page-view');
 const clausesEl = document.getElementById('page-clauses');
 const statsEl = document.getElementById('page-stats');
+const classesBookEl = document.getElementById('page-classes-book');
 const grimoireEl = document.getElementById('page-grimoire');
 const reportFormEl = document.getElementById('page-report-form');
 const hudLayoutsEl = document.getElementById('page-hud-layouts');
@@ -71,6 +72,7 @@ let menuDrawerOpen = false;
 let feedbackTimer = null;
 let avatarController = null;
 let voiceTabController = null;
+let classesBookController = null;
 let reportFormState = { category: 'bug', body: '', status: null, busy: false };
 let grimoireSelectedSlotIndex = 0;
 
@@ -256,7 +258,8 @@ function renderHubProfile(hub) {
     if (hubXpTextEl) {
         const xp = Math.max(0, Number(prog.xp) || 0);
         const xpNext = Math.max(1, Number(prog.xpNext) || 100);
-        hubXpTextEl.textContent = `${xp} / ${xpNext} XP`;
+        const xpDisplay = Number.isFinite(Number(prog.xpIntoLevel)) ? Math.max(0, Number(prog.xpIntoLevel)) : xp;
+        hubXpTextEl.textContent = `${xpDisplay} / ${xpNext} XP`;
     }
     if (hubTalentTextEl) {
         const tp = Math.max(0, Number(prog.talentPoints) || 0);
@@ -1028,10 +1031,20 @@ function renderActivePage() {
     }
 
     const statItems = Array.isArray(page.stats) ? page.stats : (Array.isArray(page.highlights) ? page.highlights : []);
-    if (page.grimoire && typeof page.grimoire === 'object') {
+    if (page.classesView && classesBookEl && window.ViccsClassesBook?.createClassesBookRenderer) {
+        statsEl.classList?.add?.('hidden');
+        statsEl.replaceChildren();
+        classesBookEl.classList?.remove?.('hidden');
+        if (!classesBookController) {
+            classesBookController = window.ViccsClassesBook.createClassesBookRenderer({ container: classesBookEl, send });
+        }
+        classesBookController.render(page.classesView);
+    } else if (page.grimoire && typeof page.grimoire === 'object') {
+        classesBookEl?.classList?.add?.('hidden');
         statsEl.classList?.add?.('hidden');
         statsEl.replaceChildren();
     } else {
+        classesBookEl?.classList?.add?.('hidden');
         statsEl.classList?.remove?.('hidden');
         statsEl.replaceChildren(...statItems.map(createStatCard));
     }

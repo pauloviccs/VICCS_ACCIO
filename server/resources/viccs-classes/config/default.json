@@ -1,0 +1,127 @@
+{
+  "$schema": "viccs-config",
+  "$resource": "viccs-classes",
+  "$version": "1.0.0",
+  "$description": "Configuração acadêmica do Accio RP (Season 1, dezembro de 2000 a fevereiro de 2001).",
+  "featureToggles": {
+    "enabled": true,
+    "debugMode": false
+  },
+  "season": {
+    "termId": "2000-2001-s1",
+    "label": "Ano Letivo 2000/2001 · Temporada 1",
+    "startedLabel": "Dezembro de 2000",
+    "timezoneLabel": "Horário de Brasília (UTC-3)",
+    "openWindowDays": 14,
+    "minSubjectsForAdvance": 4
+  },
+  "makeup": {
+    "pagesPerSeason": 6,
+    "weeklyLimitPerSubject": 1,
+    "tutorAvailable": true,
+    "tutorLabel": "Monitoria de Reposições (Biblioteca)"
+  },
+  "minigame": {
+    "defaultMaxAttempts": 3,
+    "maxAttemptsAllowed": 5,
+    "sessionTtlSeconds": 180,
+    "attemptDurationSeconds": 22,
+    "toleranceRadius": 0.085,
+    "minCoveragePct": 72,
+    "minCheckpointsPct": 75,
+    "maxAvgDeviation": 0.095
+  },
+  "points": {
+    "teacherMaxPerAward": 25,
+    "teacherMaxPerDeduct": 25,
+    "teacherDailyLimit": 150,
+    "studentWeeklyCap": 60,
+    "maxReasonLength": 160
+  },
+  "rooms": [
+    "Sala de Feitiços",
+    "Sala de Defesa Contra as Artes das Trevas",
+    "Masmorra de Poções",
+    "Estufa Um",
+    "Sala de História da Magia",
+    "Gramado de Treino de Voo",
+    "Torre de Astronomia",
+    "Pátio da Torre do Relógio"
+  ],
+  "subjects": [
+    {
+      "id": "charms",
+      "name": "Feitiços",
+      "shortName": "Feitiços",
+      "icon": "fw://resources/viccs-classes/ui/assets/hl/UI_T_Collections_Wands.png",
+      "description": "Encantamentos fundamentais, controle de movimento e restauração de objetos.",
+      "sortOrder": 10
+    },
+    {
+      "id": "dada",
+      "name": "Defesa Contra as Artes das Trevas",
+      "shortName": "DCAT",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_FGC_Duel_Techniques.png",
+      "description": "Proteção básica, leitura de postura e reação rápida em duelo.",
+      "sortOrder": 20
+    },
+    {
+      "id": "potions",
+      "name": "Poções",
+      "shortName": "Poções",
+      "icon": "fw://resources/viccs-classes/ui/assets/hl/UI_T_Collections_Potions.png",
+      "description": "Preparo seguro de soluções, medida exata de ingredientes e conservação.",
+      "sortOrder": 30
+    },
+    {
+      "id": "herbology",
+      "name": "Herbologia",
+      "shortName": "Herbologia",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_AesopsSilverBook.png",
+      "description": "Cultivo responsável, identificação botânica e colheita de ervas mágicas.",
+      "sortOrder": 40
+    },
+    {
+      "id": "history",
+      "name": "História da Magia",
+      "shortName": "História",
+      "icon": "fw://resources/viccs-classes/ui/assets/hl/UI_T_ChallengeCardFront_LostPagesQuill.png",
+      "description": "Memória bruxa, legislação mágica e registros do pós-guerra.",
+      "sortOrder": 50
+    },
+    {
+      "id": "flying",
+      "name": "Voo",
+      "shortName": "Voo",
+      "icon": "fw://resources/viccs-classes/ui/assets/hl/UI_T_FGC_Broom_Activities.png",
+      "description": "Equilíbrio, segurança de decolagem e controle em baixa altitude.",
+      "sortOrder": 60
+    }
+  ],
+  "lessons": [
+    { "id": "charms-1-1", "subjectId": "charms", "academicYear": 1, "lessonNumber": 1, "title": "Luz, postura e intenção na varinha", "description": "Primeiros fundamentos de foco e estabilidade com o feitiço de iluminação.", "spellId": "Lumos", "sortOrder": 10 },
+    { "id": "charms-1-2", "subjectId": "charms", "academicYear": 1, "lessonNumber": 2, "title": "Restauração e precisão de traço", "description": "Técnica de alinhamento geométrico para recompor estruturas danificadas.", "spellId": "Reparo", "sortOrder": 20 },
+    { "id": "charms-1-3", "subjectId": "charms", "academicYear": 1, "lessonNumber": 3, "title": "Sustentação e deslocamento controlado", "description": "Movimentação segura de massas leves sem perder o centro de gravidade.", "spellId": "Wingardium", "sortOrder": 30 },
+
+    { "id": "dada-1-1", "subjectId": "dada", "academicYear": 1, "lessonNumber": 1, "title": "Guarda inicial e escudo básico", "description": "Reconhecer telemetria de ataque e erguer o escudo no momento certo.", "spellId": "Protego", "sortOrder": 10 },
+    { "id": "dada-1-2", "subjectId": "dada", "academicYear": 1, "lessonNumber": 2, "title": "Chama curta e contenção", "description": "Aplicação disciplinada de calor controlado contra obstáculos simples.", "spellId": "Incendio", "sortOrder": 20 },
+    { "id": "dada-1-3", "subjectId": "dada", "academicYear": 1, "lessonNumber": 3, "title": "Desarme e encerramento de embate", "description": "Interrupção segura de conjuração adversária em ambiente supervisionado.", "spellId": "Expelliarmus", "sortOrder": 30 },
+
+    { "id": "potions-1-1", "subjectId": "potions", "academicYear": 1, "lessonNumber": 1, "title": "Bancada segura e preparo Wiggenweld", "description": "Regras de caldeirão, temperatura branda e ordem de adição dos reagentes.", "spellId": null, "sortOrder": 10 },
+    { "id": "potions-1-2", "subjectId": "potions", "academicYear": 1, "lessonNumber": 2, "title": "Fluxo de calor e redução de resíduos", "description": "Controle de fervura e limpeza correta do instrumental de cobre e estanho.", "spellId": null, "sortOrder": 20 },
+    { "id": "potions-1-3", "subjectId": "potions", "academicYear": 1, "lessonNumber": 3, "title": "Estabilização e rotulagem de frascos", "description": "Técnica de envase e registro da validade de preparados restauradores.", "spellId": "Episkey", "sortOrder": 30 },
+
+    { "id": "herbology-1-1", "subjectId": "herbology", "academicYear": 1, "lessonNumber": 1, "title": "Substrato, luvas e flora inicial", "description": "Identificação visual de ervas comuns e manuseio seguro nas estufas.", "spellId": null, "sortOrder": 10 },
+    { "id": "herbology-1-2", "subjectId": "herbology", "academicYear": 1, "lessonNumber": 2, "title": "Irrigação mágica e umidade constante", "description": "Regulação hídrica de canteiros delicados com feitiço de água controlada.", "spellId": "Aguamenti", "sortOrder": 20 },
+    { "id": "herbology-1-3", "subjectId": "herbology", "academicYear": 1, "lessonNumber": 3, "title": "Poda seletiva e coleta responsável", "description": "Colheita sem danificar raízes e armazenagem de folhas medicinais.", "spellId": "Levioso", "sortOrder": 30 },
+
+    { "id": "history-1-1", "subjectId": "history", "academicYear": 1, "lessonNumber": 1, "title": "Percepção de vestígios e arquivos", "description": "Leitura crítica de registros mágicos e identificação de traços encantados.", "spellId": "Revelio", "sortOrder": 10 },
+    { "id": "history-1-2", "subjectId": "history", "academicYear": 1, "lessonNumber": 2, "title": "Estatutos e convivência em Hogwarts", "description": "Estrutura das casas, regras de corredor e responsabilidades do primeiro ano.", "spellId": null, "sortOrder": 20 },
+    { "id": "history-1-3", "subjectId": "history", "academicYear": 1, "lessonNumber": 3, "title": "Dissipação de encantos antigos", "description": "Estudo histórico sobre encerramento de efeitos persistentes em selos e livros.", "spellId": "Finite", "sortOrder": 30 },
+
+    { "id": "flying-1-1", "subjectId": "flying", "academicYear": 1, "lessonNumber": 1, "title": "Chamado da vassoura e equilíbrio", "description": "Postura no solo, ajuste de aderência e convocação firme ao lado do corpo.", "spellId": "Accio", "sortOrder": 10 },
+    { "id": "flying-1-2", "subjectId": "flying", "academicYear": 1, "lessonNumber": 2, "title": "Decolagem controlada e curva suave", "description": "Controle de altura e frenagem progressiva em espaço demarcado.", "spellId": null, "sortOrder": 20 },
+    { "id": "flying-1-3", "subjectId": "flying", "academicYear": 1, "lessonNumber": 3, "title": "Empuxo lateral e aterrissagem", "description": "Compensação de vento e descida segura em grupo supervisionado.", "spellId": "Depulso", "sortOrder": 30 }
+  ]
+}
+

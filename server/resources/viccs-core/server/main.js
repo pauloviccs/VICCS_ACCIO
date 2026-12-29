@@ -21,6 +21,7 @@ const { createTicketBridge } = require('./ticketBridge');
 const { createRoleBridge } = require('./roleBridge');
 const { createEcosystemBridge } = require('./ecosystemBridge');
 const { createNoclipBridge } = require('./noclipBridge');
+const { createXpService } = require('./xpService');
 const { createNativeAdoptionBridge } = require('./nativeAdoptionBridge');
 
 const RESOURCE_NAME = 'viccs-core';
@@ -220,7 +221,36 @@ Exports.register('auth', authApi);
 Exports.register('ecosystem', ecosystemApi);
 Exports.register('bridge', ecosystemApi);
 Exports.register('roles', rolesApi);
+const xpService = createXpService({
+    database,
+    events: Events,
+    getProgressionApi: () => ecosystem.getApi('hmp-progression'),
+    getPlayerByCharId: (charId) => {
+        try {
+            const list = typeof Player?.all === 'function' ? Player.all() : [];
+            for (const p of list) {
+                const active = Core?.characters?.active?.(p);
+                if (Number(active?.id || 0) === Number(charId)) return p;
+            }
+        } catch (_) {}
+        return null;
+    },
+    getActiveCharacterId: (player) => Number(Core?.characters?.active?.(player)?.id || 0),
+    logger,
+});
+
+const xpApi = Object.freeze({
+    get: (target) => xpService.get(target),
+    grant: (opts) => xpService.grant(opts),
+    history: (target, limit) => xpService.history(target, limit),
+    getConfig: () => xpService.getConfig(),
+    reloadConfig: () => xpService.reloadConfig(),
+    computeLevel: (total) => xpService.computeLevel(total),
+    xpRequiredForNextLevel: (lvl) => xpService.xpRequiredForNextLevel(lvl),
+});
+
 Exports.register('noclip', noclipApi);
+Exports.register('xp', xpApi);
 
 ticketBridge.registerWithCore();
 ecosystem.registerListeners();

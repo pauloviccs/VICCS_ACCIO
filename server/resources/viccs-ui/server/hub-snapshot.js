@@ -423,6 +423,8 @@ function normalizeDestinationSpec(spec = {}, fallbackResource = 'custom') {
         shortcut: spec.shortcut ? String(spec.shortcut).trim().toUpperCase().slice(0, 8) : null,
         description: spec.description ? String(spec.description).trim().slice(0, 120) : '',
         badge: typeof spec.badge === 'function' ? spec.badge : null,
+        visible: typeof spec.visible === 'function' ? spec.visible : null,
+        hiddenWhenUnavailable: Boolean(spec.hiddenWhenUnavailable),
         available: typeof spec.available === 'function' ? spec.available : null,
         action: { type: actionType, target: actionTarget },
     };
@@ -432,6 +434,7 @@ function createHubService({
     getBookSnapshot,
     getNeedsApi = () => null,
     getEconomyApi = () => null,
+    getXpApi = () => null,
     getVoiceState = () => null,
     getViccsVoiceApi = () => null,
     getDefaultPttKey = () => 'v',
@@ -530,6 +533,14 @@ function createHubService({
     }
 
     async function evaluateDestinationEntry(spec, ctx, player) {
+        if (typeof spec.visible === 'function') {
+            try {
+                const isVisible = await spec.visible(ctx, player);
+                if (!isVisible) return null;
+            } catch (_) {
+                return null;
+            }
+        }
         let ok = true;
         let reason = null;
         if (typeof spec.available === 'function') {
@@ -547,6 +558,7 @@ function createHubService({
                 logger?.warn?.(`[hub] Erro ao avaliar destino '${spec.id}': ${err instanceof Error ? err.message : String(err)}`);
             }
         }
+        if (!ok && spec.hiddenWhenUnavailable) return null;
 
         let badge = null;
         if (ok && typeof spec.badge === 'function') {
@@ -664,7 +676,8 @@ function createHubService({
         const sortedSpecs = [...destinations.values()].sort((a, b) => a.order - b.order || a.label.localeCompare(b.label, 'pt-BR'));
         const evaluatedDestinations = [];
         for (const spec of sortedSpecs) {
-            evaluatedDestinations.push(await evaluateDestinationEntry(spec, evalCtx, player));
+            const entry = await evaluateDestinationEntry(spec, evalCtx, player);
+            if (entry) evaluatedDestinations.push(entry);
         }
 
         const db = getDatabase?.();
@@ -676,12 +689,33 @@ function createHubService({
             } catch (_) {}
         }
 
-        const xp = Math.max(0, Number(prog.experiencePoints) || 0);
-        const level = Math.max(1, Number(prog.level) || 1);
-        const xpNext = Number.isFinite(Number(prog.experienceNext)) && Number(prog.experienceNext) > 0
-            ? Number(prog.experienceNext)
-            : Math.max(100, level * 100);
-        const xpPct = clampPct((xp % xpNext) / xpNext * 100) ?? 0;
+        const xpApi = getXpApi?.();
+        let accioXp = null;
+        if (xpApi && typeof xpApi.get === 'function' && resolvedCharId > 0) {
+            try {
+                accioXp = await xpApi.get(resolvedCharId);
+            } catch (_) {
+                accioXp = null;
+            }
+        }
+
+        const xp = accioXp
+            ? Math.max(0, Number(accioXp.xpTotal) || 0)
+            : Math.max(0, Number(prog.experiencePoints) || 0);
+        const level = accioXp
+            ? Math.max(1, Number(accioXp.level) || 1)
+            : Math.max(1, Number(prog.level) || 1);
+        const xpNext = accioXp
+            ? Math.max(1, Number(accioXp.xpForNextLevel) || 100)
+            : (Number.isFinite(Number(prog.experienceNext)) && Number(prog.experienceNext) > 0
+                ? Number(prog.experienceNext)
+                : Math.max(100, level * 100));
+        const xpIntoLevel = accioXp
+            ? Math.max(0, Number(accioXp.xpIntoLevel) || 0)
+            : (xp % xpNext);
+        const xpPct = accioXp
+            ? Math.max(0, Math.min(100, Number(accioXp.xpPct) || 0))
+            : (clampPct((xpIntoLevel / xpNext) * 100) ?? 0);
 
         const snapshot = {
             generatedAt: now,
@@ -694,9 +728,10 @@ function createHubService({
                 locationLabel,
             },
             progression: {
-                available: Boolean(prog.available),
+                available: Boolean(accioXp || prog.available),
                 level,
                 xp,
+                xpIntoLevel,
                 xpNext,
                 xpPct,
                 talentPoints: Math.max(0, Number(prog.talentPoints) || 0),

@@ -13,6 +13,7 @@
     let teacherView = -1;
     let teacherReady = false;
     let teacherOpen = false;
+    let pendingTeacherPayload = null;
     let minigameView = -1;
     let minigameReady = false;
     let minigameOpen = false;
@@ -87,8 +88,18 @@
             focus: false,
             zIndex: 220,
         });
-        if (teacherView < 0) return -1;
-        Web.on(teacherView, 'ready', () => { teacherReady = true; });
+        if (teacherView < 0) {
+            logger.error('[teacher:open] Web.createView falhou para ui/teacher/index.html');
+            return -1;
+        }
+        Web.on(teacherView, 'ready', () => {
+            teacherReady = true;
+            if (pendingTeacherPayload !== null) {
+                const payload = pendingTeacherPayload;
+                pendingTeacherPayload = null;
+                try { Web.emit(teacherView, 'viccs:classes:teacher:state', payload); } catch (_) {}
+            }
+        });
         Web.on(teacherView, 'close', () => closeTeacher());
         Web.on(teacherView, 'action', (raw) => {
             const msg = parse(raw);
@@ -117,15 +128,29 @@
     Events.on('viccs:classes:teacherOpen', (raw) => {
         const data = parse(raw);
         const v = ensureTeacherView();
-        if (v < 0) return;
+        if (v < 0) {
+            logger.error('[teacher:open] abortado: teacherView inválida');
+            return;
+        }
         teacherOpen = true;
         acquireControls('teacher');
         emitMenuState('viccs-classes:teacher', true);
         Web.showView(v);
         Web.focusView(v, true);
-        const push = () => Web.emit(v, 'viccs:classes:teacher:state', data);
-        if (teacherReady) push();
-        else setTimeout(push, 180);
+        if (teacherReady) {
+            pendingTeacherPayload = null;
+            Web.emit(v, 'viccs:classes:teacher:state', data);
+        } else {
+            pendingTeacherPayload = data;
+            setTimeout(() => {
+                if (teacherOpen && pendingTeacherPayload !== null) {
+                    const p = pendingTeacherPayload;
+                    pendingTeacherPayload = null;
+                    try { Web.emit(v, 'viccs:classes:teacher:state', p); } catch (_) {}
+                }
+            }, 350);
+        }
+        logger.info(`[teacher:open] view exibida e focada (viewId=${v}, ready=${teacherReady})`);
     });
 
     Events.on('viccs:classes:teacherState', (raw) => {

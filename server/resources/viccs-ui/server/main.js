@@ -1465,6 +1465,7 @@ async function handleHubOpenDestination(player, rawPayload) {
         setTimeout(() => {
             if (player.connected === false) return;
             try {
+                logger.info(`[hub:openDestination] despachando evento '${target}' (dest='${destinationId}', player=#${player.id})`);
                 Events.emit(target, { player, playerId: player.id, source: 'hub' });
             } catch (err) {
                 logger.warn(`Erro ao emitir evento '${target}' pelo hub: ${err instanceof Error ? err.message : String(err)}`);

@@ -160,15 +160,67 @@ Events.onClient('viccs:classes:requestMakeup', (player, raw) => {
     }).catch(() => {});
 });
 
-// Eventos exclusivos de Professor
-Events.onClient('viccs:classes:openTeacher', (player) => {
-    void service.buildTeacherState(player).then((res) => {
-        if (!res.ok) {
-            ViccsUi?.notify?.(player, { title: 'Painel do Professor', message: res.message, tone: 'warning' });
-            return;
+function resolvePlayerFromEvent(payload) {
+    if (!payload) return null;
+    if (payload.player && typeof payload.player === 'object') return payload.player;
+    const pid = Number(payload.playerId ?? payload.id ?? 0);
+    if (pid > 0 && typeof Player?.all === 'function') {
+        const list = Player.all() || [];
+        return list.find((p) => Number(p?.id || 0) === pid) || null;
+    }
+    return null;
+}
+
+async function handleOpenTeacherRequest(player, source = 'client') {
+    if (!player || player.connected === false) {
+        logger.warn(`[teacher:open] recusado source=${source} reason=player_offline`);
+        return { ok: false, reason: 'player_offline', message: 'Jogador indisponível.' };
+    }
+    const char = Core?.characters?.active?.(player) || null;
+    const charId = Number(char?.id || 0) || null;
+    logger.info(`[teacher:open] solicitado source=${source} player=#${player.id} char=#${charId ?? 'none'}`);
+    try {
+        const res = await service.buildTeacherState(player);
+        if (!res?.ok) {
+            const reason = String(res?.reason || 'forbidden');
+            const message = String(res?.message || 'Acesso restrito a professores cadastrados.');
+            logger.warn(`[teacher:open] recusado source=${source} player=#${player.id} char=#${charId ?? 'none'} reason=${reason} msg="${message}"`);
+            try {
+                ViccsUi?.notify?.(player, { title: 'Painel do Professor', message, tone: 'warning' });
+            } catch (_) {}
+            if (source === 'hub') {
+                try { player.emit('viccs:ui:book:feedback', JSON.stringify({ message })); } catch (_) {}
+            }
+            return { ok: false, reason, message };
         }
-        try { player.emit('viccs:classes:teacherOpen', JSON.stringify(res)); } catch (_) {}
-    }).catch(() => {});
+        const offeringsCount = Array.isArray(res.offerings) ? res.offerings.length : 0;
+        logger.info(`[teacher:open] autorizado source=${source} player=#${player.id} char=#${charId ?? 'none'} offerings=${offeringsCount}`);
+        try {
+            player.emit('viccs:classes:teacherOpen', JSON.stringify(res));
+        } catch (err) {
+            logger.error(`[teacher:open] falha ao emitir teacherOpen player=#${player.id}: ${err instanceof Error ? err.message : String(err)}`);
+            return { ok: false, reason: 'emit_failed', message: 'Falha ao abrir a tela do Painel do Professor.' };
+        }
+        void emitCeremonyStateToTeacher(player).catch(() => {});
+        return { ok: true, offeringsCount };
+    } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        logger.error(`[teacher:open] erro inesperado source=${source} player=#${player.id} char=#${charId ?? 'none'}: ${msg}`);
+        try {
+            ViccsUi?.notify?.(player, { title: 'Painel do Professor', message: 'Erro interno ao abrir o Painel do Professor.', tone: 'warning' });
+        } catch (_) {}
+        return { ok: false, reason: 'internal_error', message: msg };
+    }
+}
+
+// Eventos exclusivos de Professor (server-to-server vindo do Hub + client-to-server direto)
+Events.on('viccs:classes:openTeacher', (payload) => {
+    const targetPlayer = resolvePlayerFromEvent(payload);
+    const source = String(payload?.source || 'hub');
+    void handleOpenTeacherRequest(targetPlayer, source);
+});
+Events.onClient('viccs:classes:openTeacher', (player) => {
+    void handleOpenTeacherRequest(player, 'client');
 });
 Events.onClient('viccs:classes:requestTeacher', (player) => { void emitTeacherState(player).catch(() => {}); });
 Events.onClient('viccs:classes:createOffering', (player, raw) => {

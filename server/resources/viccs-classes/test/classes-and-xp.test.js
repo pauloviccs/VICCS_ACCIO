@@ -528,3 +528,110 @@ test('Regressão logs/63: boot local de server/main.js e client/main.js no padr�
     assert.equal(leaseReleased, 1);
     assert.ok(webCalls.some((c) => c[0] === 'hideView' && c[1] === 1));
 });
+
+test('logs/66: Painel do Professor abre via evento server-to-server do Hub, aluno não vê destino e recusa gera log + mensagem', async () => {
+    const vm = require('node:vm');
+    const serverMainPath = path.resolve(__dirname, '../server/main.js');
+    const serverSrc = fs.readFileSync(serverMainPath, 'utf8');
+    const serverEvents = new Map();
+    const clientEvents = new Map();
+    const hubDestinations = [];
+    const logs = [];
+    const notifies = [];
+    const emittedToPlayer = new Map();
+
+    const makePlayer = (id, charId, name) => ({
+        id,
+        connected: true,
+        nickname: name,
+        emit(ev, raw) {
+            if (!emittedToPlayer.has(id)) emittedToPlayer.set(id, []);
+            emittedToPlayer.get(id).push({ ev, raw });
+        },
+        _char: { id: charId, name, house: 'unaffiliated', academicYear: 1 },
+    });
+
+    const teacherPlayer = makePlayer(4, 26, 'TESTE F');
+    const studentPlayer = makePlayer(5, 99, 'Aluno Comum');
+    const teacherRecord = { character_id: 26, display_name: 'TESTE F', active: 1, subjects_json: '["feitiços"]' };
+
+    const mockExportsMap = {
+        'hmp-lib': {
+            logger: {
+                create: () => ({
+                    info: (m) => logs.push(['info', String(m)]),
+                    warn: (m) => logs.push(['warn', String(m)]),
+                    error: (m) => logs.push(['error', String(m)]),
+                    debug: () => {},
+                }),
+            },
+        },
+        'hmp-mysql': {
+            async migrate() {},
+            async query() { return []; },
+            async single(sql, params) {
+                if (String(sql).includes('viccs_class_teachers') && Number(params?.[0]) === 26) {
+                    return teacherRecord;
+                }
+                return null;
+            },
+            async insert() { return 1; },
+        },
+        'hmp-core': { characters: { active: (p) => p?._char || null } },
+        'hmp-houses': { points: { standings: async () => [] } },
+        'viccs-core': { xp: { get: async () => null, grant: async () => ({ ok: true }) } },
+        'viccs-ui': {
+            book: { registerPageProvider: () => {} },
+            hub: { registerDestination: (d) => hubDestinations.push(d) },
+            notify: (p, payload) => notifies.push({ playerId: p.id, ...payload }),
+        },
+        'viccs-spells': { spells: { getCatalog: () => [] } },
+    };
+
+    const serverCtx = vm.createContext({
+        require: (id) => (id.startsWith('.') ? require(path.resolve(path.dirname(serverMainPath), id)) : require(id)),
+        __dirname: path.dirname(serverMainPath),
+        __filename: serverMainPath,
+        Imports: { get: (name) => mockExportsMap[name] },
+        Exports: { register() {} },
+        Events: {
+            on(ev, fn) { serverEvents.set(ev, fn); },
+            onClient(ev, fn) { clientEvents.set(ev, fn); },
+            emit() {},
+        },
+        Player: { all: () => [teacherPlayer, studentPlayer] },
+        console,
+        setTimeout,
+        clearTimeout,
+    });
+
+    vm.runInContext(serverSrc, serverCtx, { filename: serverMainPath });
+    await new Promise((r) => setImmediate(r));
+    await new Promise((r) => setTimeout(r, 20));
+
+    // 1) Listener server-to-server do Hub registrado (causa raiz de logs/66)
+    assert.equal(typeof serverEvents.get('viccs:classes:openTeacher'), 'function');
+    assert.equal(typeof clientEvents.get('viccs:classes:openTeacher'), 'function');
+
+    // 2) Visibilidade no Hub: professor vê, aluno comum não vê
+    const teacherDest = hubDestinations.find((d) => d.id === 'teacher');
+    assert.ok(teacherDest);
+    assert.equal(await teacherDest.visible({}, teacherPlayer), true);
+    assert.equal(await teacherDest.visible({}, studentPlayer), false);
+    assert.equal((await teacherDest.available({}, studentPlayer)).ok, false);
+
+    // 3) Clique do professor pelo Hub abre o Painel do Professor com log estruturado
+    serverEvents.get('viccs:classes:openTeacher')({ player: teacherPlayer, playerId: teacherPlayer.id, source: 'hub' });
+    await new Promise((r) => setTimeout(r, 30));
+    const opened = (emittedToPlayer.get(4) || []).filter((e) => e.ev === 'viccs:classes:teacherOpen');
+    assert.equal(opened.length, 1, 'professor deve receber viccs:classes:teacherOpen via evento do Hub');
+    assert.ok(logs.some((l) => l[0] === 'info' && l[1].includes('[teacher:open] autorizado') && l[1].includes('source=hub')));
+
+    // 4) Tentativa recusada para aluno gera log warn + notify + feedback do hub
+    serverEvents.get('viccs:classes:openTeacher')({ player: studentPlayer, playerId: studentPlayer.id, source: 'hub' });
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal((emittedToPlayer.get(5) || []).some((e) => e.ev === 'viccs:classes:teacherOpen'), false);
+    assert.ok((emittedToPlayer.get(5) || []).some((e) => e.ev === 'viccs:ui:book:feedback'), 'recusa via hub deve exibir motivo na tela');
+    assert.ok(notifies.some((n) => n.playerId === 5 && n.message.includes('restrito')));
+    assert.ok(logs.some((l) => l[0] === 'warn' && l[1].includes('[teacher:open] recusado') && l[1].includes('forbidden_not_teacher')));
+});

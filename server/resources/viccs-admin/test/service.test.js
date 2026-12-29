@@ -913,3 +913,37 @@ test('1.17.4.0.0.7l Admin F4 Blips store validates, persists in DB+JSON, syncs s
     assert.equal(saved.blip.category, 'danger');
     assert.ok(panelApp.includes('resolveBlipIconImageUrl'));
 });
+
+test('logs/65: admin.school.manage liberada para super_admin, admin e bootstrap; recusada para mod e jogador comum', () => {
+    const defaultAdminConfig = require('../config/default.json');
+    const roleRules = defaultAdminConfig.access.roleRules;
+
+    const superAdmin = resolveStaffAccess({ groups: [{ key: 'super_admin', grade: 1 }], roleRules });
+    assert.equal(superAdmin.allowed, true);
+    assert.ok(superAdmin.capabilities.includes('admin.school.manage'), 'super_admin precisa ter admin.school.manage');
+
+    const admin = resolveStaffAccess({ groups: [{ key: 'admin', grade: 1 }], roleRules });
+    assert.equal(admin.allowed, true);
+    assert.ok(admin.capabilities.includes('admin.school.manage'), 'admin precisa ter admin.school.manage');
+
+    const bootstrap = resolveStaffAccess({ groups: [], roleRules, isHmpBootstrapped: true });
+    assert.equal(bootstrap.allowed, true);
+    assert.ok(bootstrap.capabilities.includes('admin.school.manage'), 'bootstrap precisa ter admin.school.manage');
+
+    const mod = resolveStaffAccess({ groups: [{ key: 'mod', grade: 1 }], roleRules });
+    assert.equal(mod.allowed, true);
+    assert.equal(mod.capabilities.includes('admin.school.manage'), false, 'mod não deve ter admin.school.manage');
+
+    const regular = resolveStaffAccess({ groups: [{ key: 'student', grade: 1 }], roleRules });
+    assert.equal(regular.allowed, false);
+    assert.equal(regular.capabilities.includes('admin.school.manage'), false);
+});
+
+test('logs/65: aba Blips do Mapa possui contenção de grade, min-width: 0 e sem CSS solto', () => {
+    const panelCss = fs.readFileSync(path.join(__dirname, '../ui/panel/styles.css'), 'utf8');
+    assert.ok(panelCss.includes('.blips-grid'), 'deve definir .blips-grid');
+    assert.ok(panelCss.includes('.blips-form-fields .tp-field'), 'deve estilizar .tp-field dentro de blips');
+    assert.ok(panelCss.includes('min-width: 0'), 'deve proteger filhos do grid contra overflow');
+    assert.equal(/\.spells-modal-footer\s*\{[^}]*\}\s*flex-wrap:/m.test(panelCss), false, 'não deve haver CSS solto após .spells-modal-footer');
+    assert.equal(panelCss.includes('backdrop-filter'), false);
+});

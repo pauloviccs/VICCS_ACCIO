@@ -79,11 +79,23 @@ Deno.serve(async (req: Request) => {
   const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
   const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY') || '';
   const supabaseServiceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
-  const discordWebhookUrl = (Deno.env.get('DISCORD_SUPPORT_LOG_WEBHOOK_URL') || '').trim();
+  let discordWebhookUrl = (Deno.env.get('DISCORD_SUPPORT_LOG_WEBHOOK_URL') || '').trim();
 
   if (!supabaseUrl || !supabaseAnonKey || !supabaseServiceRoleKey) {
     return jsonResponse(500, { ok: false, error: 'Configuracao Supabase incompleta na Edge Function.' });
   }
+
+  const adminClient = createClient(supabaseUrl, supabaseServiceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  if (!discordWebhookUrl) {
+    const { data: vaultUrl, error: vaultErr } = await adminClient.rpc('get_client_log_webhook_url');
+    if (!vaultErr && typeof vaultUrl === 'string') {
+      discordWebhookUrl = vaultUrl.trim();
+    }
+  }
+
   if (!discordWebhookUrl || !discordWebhookUrl.startsWith('https://discord.com/api/webhooks/')) {
     return jsonResponse(503, {
       ok: false,
@@ -149,10 +161,6 @@ Deno.serve(async (req: Request) => {
   }
 
   // 3. Rate limit server-side atomico (1 envio/5min por user_id) via service_role.
-  const adminClient = createClient(supabaseUrl, supabaseServiceRoleKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-
   const { data: reserveData, error: reserveErr } = await adminClient.rpc('reserve_client_log_submission', {
     p_user_id: userData.user.id,
     p_discord_id: discordId,

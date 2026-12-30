@@ -577,6 +577,23 @@ function normalizeReward(raw, rewardCfg = {}) {
         const amount = Math.max(1, Math.min(maxG, Math.trunc(Number(raw.amount ?? raw.value) || 1)));
         return { type: 'galleons', amount };
     }
+    if (type === 'xp') {
+        const scope = String(raw.scope || 'step').trim().toLowerCase() === 'quest' ? 'quest' : 'step';
+        const maxXp = scope === 'quest'
+            ? Math.max(1, Number(rewardCfg.maxQuestXp) || 500)
+            : Math.max(1, Number(rewardCfg.maxStepXp || rewardCfg.maxXpPerOption) || 200);
+        const rawAmt = raw.amount ?? raw.value;
+        const parsedAmt = (rawAmt === undefined || rawAmt === null || rawAmt === '')
+            ? (Number(rewardCfg.defaultQuestXp) || 80)
+            : Math.trunc(Number(rawAmt) || 0);
+        if (parsedAmt <= 0) return null;
+        return {
+            type: 'xp',
+            scope,
+            amount: Math.min(maxXp, parsedAmt),
+            reason: cleanText(raw.reason || '', 160) || null,
+        };
+    }
     if (type === 'spell') {
         const spellId = cleanText(raw.spellId || raw.value || '', 64).toLowerCase();
         if (!spellId) return null;

@@ -37,6 +37,7 @@ const ANIM_MODES = Object.freeze(['loop', 'sequence', 'random', 'idleThenRandom'
 const REWARD_TYPES = Object.freeze([
     { id: 'item', label: 'Item no Inventário' },
     { id: 'galleons', label: 'Galeões (Economia)' },
+    { id: 'xp', label: 'XP (Missão / Etapa)' },
     { id: 'spell', label: 'Ensinar Feitiço' },
     { id: 'housePoints', label: 'Pontos da Casa' },
     { id: 'flag', label: 'Definir Flag / Progresso' },

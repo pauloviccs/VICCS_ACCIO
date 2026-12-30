@@ -1620,6 +1620,7 @@
                 selType.className = 'arcane-select';
                 populateSimpleSelect(selType, [
                     { value: 'galleons', label: 'Recompensa: Galeões' },
+                    { value: 'xp', label: 'Recompensa: XP (Missão / Etapa)' },
                     { value: 'item', label: 'Recompensa: Item (Lista)' },
                     { value: 'spell', label: 'Recompensa: Ensinar Feitiço' },
                     { value: 'housePoints', label: 'Recompensa: Pontos da Casa' },
@@ -1631,6 +1632,9 @@
                     if (rew.type === 'item') {
                         rew.itemId = rew.itemId || getKnownItems()[0]?.id || 'sealed_letter';
                         rew.count = Math.max(1, Number(rew.count) || 1);
+                    } else if (rew.type === 'xp') {
+                        rew.scope = rew.scope === 'quest' ? 'quest' : 'step';
+                        rew.amount = Math.max(1, Number(rew.amount) || 80);
                     } else if (rew.type === 'spell') {
                         rew.spellId = rew.spellId || getKnownSpells()[0]?.id || 'lumos';
                     } else if (rew.type === 'flag') {
@@ -1652,6 +1656,31 @@
                     inpG.value = String(rew.amount || 5);
                     inpG.addEventListener('input', () => { rew.amount = Math.max(1, Number(inpG.value) || 1); });
                     valHost.appendChild(inpG);
+                } else if (rew.type === 'xp') {
+                    const grid = document.createElement('div');
+                    grid.style.cssText = 'display:grid; grid-template-columns:minmax(0,1fr) 92px; gap:6px;';
+                    const selScope = document.createElement('select');
+                    selScope.className = 'arcane-select';
+                    populateSimpleSelect(selScope, [
+                        { value: 'step', label: 'XP por Etapa (máx 200)' },
+                        { value: 'quest', label: 'XP Quest Completa (máx 500)' },
+                    ], { currentValue: rew.scope === 'quest' ? 'quest' : 'step', preserveMissing: false });
+                    selScope.addEventListener('change', () => {
+                        rew.scope = selScope.value === 'quest' ? 'quest' : 'step';
+                        inpXp.max = rew.scope === 'quest' ? '500' : '200';
+                    });
+                    const inpXp = document.createElement('input');
+                    inpXp.type = 'number';
+                    inpXp.min = '1';
+                    inpXp.max = rew.scope === 'quest' ? '500' : '200';
+                    inpXp.className = 'arcane-input mono-input';
+                    inpXp.value = String(Math.max(1, Number(rew.amount) || 80));
+                    inpXp.addEventListener('input', () => {
+                        const cap = rew.scope === 'quest' ? 500 : 200;
+                        rew.amount = Math.max(1, Math.min(cap, Number(inpXp.value) || 1));
+                    });
+                    grid.append(selScope, inpXp);
+                    valHost.appendChild(grid);
                 } else if (rew.type === 'housePoints') {
                     const grid = document.createElement('div');
                     grid.style.cssText = 'display:grid; grid-template-columns:minmax(0,1fr) 82px; gap:6px;';

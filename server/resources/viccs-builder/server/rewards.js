@@ -87,17 +87,36 @@ function createRewardService({
     logger,
 }) {
     const resolveInv = () => (typeof getInventoryApi === 'function' ? getInventoryApi() : inventoryApi);
+    function resolveXpPolicy() {
+        const xpCfg = typeof viccsCore?.xp?.getConfig === 'function' ? viccsCore.xp.getConfig() : null;
+        const defaultAmount = Math.max(1, Math.trunc(Number(xpCfg?.sources?.quest_completed?.defaultAmount) || config?.rewards?.defaultQuestXp || 80));
+        const maxQuestXp = Math.max(10, Math.trunc(Number(xpCfg?.limits?.maxQuestXp) || config?.rewards?.maxQuestXp || 500));
+        const maxStepXp = Math.max(5, Math.trunc(Number(xpCfg?.limits?.maxStepXp) || config?.rewards?.maxStepXp || 200));
+        return { defaultAmount, maxQuestXp, maxStepXp };
+    }
+
     function validateAgainstLimits(rewards = []) {
         const cfg = config?.rewards || {};
         const maxGalleons = Math.max(1, Number(cfg.maxGalleonsPerOption) || 50);
         const maxItems = Math.max(1, Number(cfg.maxItemsPerOption) || 5);
         const maxPoints = Math.max(1, Number(cfg.maxHousePointsPerOption) || 10);
+        const xpPolicy = resolveXpPolicy();
         const allowedItems = Array.isArray(cfg.allowedItemIds) && cfg.allowedItemIds.length > 0
             ? new Set(cfg.allowedItemIds.map((x) => String(x)))
             : null;
 
         for (const r of rewards) {
             if (!r || typeof r !== 'object') return { ok: false, reason: 'Recompensa inválida.' };
+            if (r.type === 'xp') {
+                const scope = String(r.scope || 'step').toLowerCase() === 'quest' ? 'quest' : 'step';
+                const cap = scope === 'quest' ? xpPolicy.maxQuestXp : xpPolicy.maxStepXp;
+                const amt = (r.amount === undefined || r.amount === null || r.amount === '')
+                    ? xpPolicy.defaultAmount
+                    : Math.trunc(Number(r.amount) || 0);
+                if (amt <= 0 || amt > cap) {
+                    return { ok: false, reason: `XP fora do limite permitido (1-${cap}).` };
+                }
+            }
             if (r.type === 'galleons') {
                 const amt = Math.trunc(Number(r.amount) || 0);
                 if (amt <= 0 || amt > maxGalleons) {
@@ -197,6 +216,42 @@ function createRewardService({
                         return { ok: false, reason: failReason };
                     }
                     applied.push({ type: 'galleons', amount: r.amount, label: `+${r.amount} Galeões` });
+                } else if (r.type === 'xp') {
+                    if (!viccsCore?.xp?.grant) {
+                        await rollback();
+                        return { ok: false, reason: 'Sistema de XP indisponível.' };
+                    }
+                    const xpPolicy = resolveXpPolicy();
+                    const scope = String(r.scope || 'step').toLowerCase() === 'quest' ? 'quest' : 'step';
+                    const cap = scope === 'quest' ? xpPolicy.maxQuestXp : xpPolicy.maxStepXp;
+                    const amt = (r.amount === undefined || r.amount === null || r.amount === '')
+                        ? Math.min(cap, xpPolicy.defaultAmount)
+                        : Math.trunc(Number(r.amount) || 0);
+                    if (amt <= 0 || amt > cap) {
+                        await rollback();
+                        return { ok: false, reason: `XP fora do limite permitido (1-${cap}).` };
+                    }
+                    const stableRef = scope === 'quest'
+                        ? `quest:${characterId}:${meta.questId || meta.dialogueId || 'd'}`
+                        : `quest-step:${characterId}:${meta.dialogueId || 'd'}:${meta.optionId || 'o'}:${idx}`;
+                    const xpRes = await viccsCore.xp.grant({
+                        characterId,
+                        player,
+                        source: 'quest_completed',
+                        amount: amt,
+                        reference: stableRef,
+                        reason: r.reason || (scope === 'quest'
+                            ? `Conclusão da missão ${meta.dialogueId || meta.questId || ''}`.trim()
+                            : `Etapa da missão ${meta.dialogueId || ''}/${meta.optionId || ''}`.trim()),
+                        metadata: { dialogueId: meta.dialogueId || null, optionId: meta.optionId || null, scope },
+                    });
+                    if (!xpRes?.ok) {
+                        await rollback();
+                        return { ok: false, reason: xpRes?.message || 'Falha ao conceder XP.' };
+                    }
+                    if (!xpRes.duplicate) {
+                        applied.push({ type: 'xp', amount: amt, scope, label: `+${amt} XP` });
+                    }
                 } else if (r.type === 'spell') {
                     if (!spellsApi?.spells?.learnSpell) {
                         await rollback();

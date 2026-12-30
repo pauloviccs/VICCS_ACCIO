@@ -24,12 +24,14 @@
       window.ViccsOrnaments.applyHouseTheme(data.house);
     }
     const reward = Number(data?.rewardGalleons || 1000);
+    const rewardXp = Number(data?.rewardXp || 0);
+    const xpSuffix = rewardXp > 0 ? ` e +${rewardXp} XP` : '';
     if (data?.alreadyClaimed) {
       descEl.textContent = 'Sua Bolsa de Estudante já foi entregue por Gringotts. Caso esteja pronto(a), ative sua Chave de Portal para a Estação de Trem de Hogsmeade.';
       claimBtn.classList.add('hidden');
       portkeyBtn.classList.toggle('hidden', !data?.hasPortkey);
     } else {
-      descEl.textContent = `O duende conferiu seus 4 materiais escolares. Retire agora sua Bolsa de Estudante (+${reward} Galeões) e a Chave de Portal oficial para a Estação de Trem de Hogsmeade.`;
+      descEl.textContent = `O duende conferiu seus 4 materiais escolares. Retire agora sua Bolsa de Estudante (+${reward} Galeões${xpSuffix}) e a Chave de Portal oficial para a Estação de Trem de Hogsmeade.`;
       claimBtn.classList.remove('hidden');
       portkeyBtn.classList.add('hidden');
     }

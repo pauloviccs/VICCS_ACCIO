@@ -44,7 +44,9 @@
       rewardEl.textContent = 'Leitura já confirmada anteriormente. Bolsa inicial de Galeões creditada.';
       confirmBtn.style.display = 'none';
     } else {
-      rewardEl.textContent = `Ao confirmar a leitura desta carta, você receberá +${reward} Galeões para comprar seus materiais no Beco Diagonal.`;
+      const rewardXp = Number(data?.rewardXp || 0);
+      const xpSuffix = rewardXp > 0 ? ` e +${rewardXp} XP` : '';
+      rewardEl.textContent = `Ao confirmar a leitura desta carta, você receberá +${reward} Galeões${xpSuffix} para comprar seus materiais no Beco Diagonal.`;
       confirmBtn.style.display = '';
     }
   }

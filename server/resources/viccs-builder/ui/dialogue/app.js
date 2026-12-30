@@ -65,6 +65,11 @@
                 tag.className = 'dlg-opt-tag locked';
                 tag.textContent = opt.lockReason;
                 btn.appendChild(tag);
+            } else if (Number(opt.rewardXp) > 0) {
+                const tag = document.createElement('span');
+                tag.className = 'dlg-opt-tag';
+                tag.textContent = `+${Math.trunc(Number(opt.rewardXp))} XP`;
+                btn.appendChild(tag);
             } else if (opt.locationBehaviorId) {
                 const tag = document.createElement('span');
                 tag.className = 'dlg-opt-tag';

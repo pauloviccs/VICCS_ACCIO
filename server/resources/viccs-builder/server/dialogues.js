@@ -192,6 +192,9 @@ function createDialogueService({
                 enabled: verdict.enabled,
                 lockReason: verdict.lockReason,
                 hasRewards: Array.isArray(opt.rewards) && opt.rewards.length > 0,
+                rewardXp: (Array.isArray(opt.rewards) ? opt.rewards : [])
+                    .filter((r) => r && r.type === 'xp')
+                    .reduce((acc, r) => acc + Math.max(0, Math.trunc(Number(r.amount) || 80)), 0),
                 openShop: Boolean(opt.openShop),
                 locationBehaviorId: opt.locationBehaviorId ? String(opt.locationBehaviorId) : null,
                 end: Boolean(opt.end),

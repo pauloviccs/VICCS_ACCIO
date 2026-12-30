@@ -1,5 +1,25 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.62] — 2026-12-30
+
+### ArcaneMP `1.20.3`, Progressão, Painel Web, Desmaio/PvP/Loadouts/Glifo (`12a`–`12e`), Launcher `v0.0.10.a` & Sync Completo do Cortex
+- **Entregas consolidadas em `main` (`2207b87` → `0589490`):**
+  - `2207b87`, `fc79be6`, `79dd48d` — **Launcher `v0.0.10.a` (`0.0.10`) LIVE + Envio de Log do Cliente:** `client_log.rs`, `SendClientLogModal.tsx`, redação `[REDACTED]`, `.zip` `8 MiB`, rate limit `1/5 min` e Edge Function `submit-client-log` v2 (`ACTIVE`, `verify_jwt: true`, Supabase Vault `0.3.2`).
+  - `e82fd90`, `9eb399d` — Mapa mundial em alta resolução com pirâmide de tiles e fechamento do HUD com alertas diegéticos e feedback de XP.
+  - `30ea10f` — **Migração ArcaneMP `v1.20.3` · `Framework-46.1.0`** com limites explícitos (`max-script-ms: 10000`, `max-script-heap-mb: 1024`, `max-script-workers: 64`) e `LOCAL_HMP_PATCHES.md`.
+  - `c6849f9`, `7325431` — **Progressão, `viccs-collectibles`, `viccs-talents` & `web_accio_adminDashboard/`:** `balance.manifest.json`, hot-reload `5s`, RBAC, cache JWT SHA-256 `20s`, rate limit, CSP/HSTS, conflitos 3 vias, órfãos e `/api/server/*` restart programado.
+  - `fb07b9b`, `b8cea12`, `eeaf5c1` — **Desmaio (`downedService.js` + `ui/downed/`), PvP global (`viccs-zones`), atalhos remapeáveis (`F7`), loadouts I–IV persistentes (`v2`/`v3`), `Nox` por voz, glifo diegético de mob (pool `12` nós GPU, `<=25m`) e minigame gerenciável com reativação automática das `18` lições (`viccs-classes` v3).**
+  - `d88a30d`, `49cd8c5`, `b1b4104` — Cargos escolares e profissões no `F4` + export `professions`, recompensas de XP configuráveis em diálogos/quests (`viccs-xp.example.json`) e brasão neutro de Hogwarts (`seals/hogwarts-crest.png`) para personagens `Sem Casa`.
+- **Sincronização do Cortex (`sync full project overview`):**
+  - Corrigida deriva documental em `.agent/context/{architecture,stack,database_schema}.md` (`13` → **`15` resources**, `41` → **`49` tabelas VICCS / `86` totais / `55` versões**, `submit-client-log` v2 ativo, `web_accio_adminDashboard/`), `.agent/overview/PROJECT_STATUS.md`, `README.md` (caminho exato `.agent/vps/updates/1.20.3.0.0.12e/launcher/manifest.v1.20.3.prepared.json` e referência dual `LOCAL_HMP_PATCHES.md` + `hmp-inventory-local-patch.md`) e `.agent/memory/todos.md`.
+- **Verificação re-executada (`2026-12-30`):**
+  - `server/resources/**/*.test.js` + `server/tests/*.test.js` (`63` arquivos): **`548/548` aprovados** (`0` falhas, `13.51s`).
+  - `web_accio_adminDashboard` (`npm test`, `3` suítes): **`14/14` aprovados** (`0` falhas, `0.36s`).
+  - `shared/news-content` + `website/tests` + `launcher/tests` TS: **`14/14` aprovados** (`0` falhas, `0.34s`).
+  - `node scripts/sync-news-content.mjs --check`: **OK (`7` arquivos)**.
+
+---
+
 ## [0.4.61] — 2026-12-29
 
 ### Hub do Menu de Pausa, `viccs-classes`, Cerimônia do Chapéu Seletor, Gestão de Quests, Crosshair (`11a`–`11i`) & Sync Geral

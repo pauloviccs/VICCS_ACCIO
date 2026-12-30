@@ -1,6 +1,20 @@
 # TODO List — VICCS Accio HL Server
 
-## Leva Atual — Hub, `viccs-classes`, Sorting em Fila, Quests Admin & Crosshair (`2026-12-29`)
+## Leva Atual — ArcaneMP `1.20.3`, Progressão, Painel Web, Desmaio, PvP, Loadouts, Glifo & Launcher `0.0.10.a` (`2026-12-30`)
+
+- [x] Migração ArcaneMP `v1.20.3` / Framework `46.1.0` com limites explícitos `max-script-*` e `LOCAL_HMP_PATCHES.md` (`30ea10f`)
+- [x] `viccs-collectibles`, `viccs-talents` (60 pontos, `T`), `balance.manifest.json` e `web_accio_adminDashboard/` com hot-reload `5s`, RBAC, rate limit, CSP/HSTS, conflitos 3 vias e restart programado (`c6849f9`, `7325431`)
+- [x] Desmaio (`downedService.js` + `ui/downed/`), PvP global (`viccs-zones`), `camera-controller.js`, `keybind-service.js` (`F7`), loadouts I–IV persistentes (`v2`/`v3`), `Nox` por voz, glifo diegético de mob (pool `12` nós GPU, `<=25m`) e minigame gerenciável com reativação automática das `18` lições (`fb07b9b`, `b8cea12`, `eeaf5c1`)
+- [x] Cargos escolares e profissões no `F4` + export `professions` em `viccs-classes` (`d88a30d`)
+- [x] Recompensas de XP configuráveis em diálogos e quests (`49cd8c5`, `viccs-xp.example.json`)
+- [x] Brasão neutro de Hogwarts (`seals/hogwarts-crest.png`) para personagens `Sem Casa` + `logs64-fixes.test.js` (`b1b4104`)
+- [x] Launcher **`v0.0.10.a` (`0.0.10`)** assinado e LIVE + **Enviar log do cliente** (`client_log.rs`, `submit-client-log` v2 com Vault `0.3.2`) (`2207b87`, `fc79be6`, `79dd48d`)
+- [x] Pacote cumulativo **`1.20.3.0.0.12e`** compilado/auditado (`2.592` entradas, `225.892.834` B, SHA-256 `b4de151e…`; rollback: `12d`; `548/548` servidor, `14/14` painel, `14/14` TS)
+- [ ] Subir `server_1.20.3.0.0.12e.zip` na VPS (`45.146.81.41`), validar `45/45` resources + `:27090/health` + migration `v3` + `18` lições e só então virar manifesto/latest/Supabase para `1.20.3` / `46.1.0`
+- [ ] Reteste em jogo da `12e`: desmaio nos 3 caminhos, loadouts I–IV após relog, glifo em mobs nativos/procedurais e minigame do professor
+- [ ] Ajuste opcional de UX no glifo de mob (`+130cm` acima da cabeça e `32–36px`)
+
+## Leva Anterior — Hub, `viccs-classes`, Sorting em Fila, Quests Admin & Crosshair (`2026-12-29`)
 
 - [x] Hub do menu de pausa sobre o Livro do Jogador (`140e799`, `viccs-ui:4`)
 - [x] Fixes `logs/62`: Grimório no Livro, overflow modal `K`, badges radial `TAB 4–8`, compartimento seguro PT-BR e imagens/nomes Equipamento 3D (`e5ecc53`)
@@ -10,10 +24,8 @@
 - [x] Painel de Gestão de Quests da equipe (`viccs-quests:2`, `0a17d05`)
 - [x] Painel do Professor abrindo pelo Hub (`490e15f`) + `18` aulas do programa editáveis com `INSERT IGNORE` (`7330e55`)
 - [x] Crosshair personalizável (`viccs-ui:5`, `3a0f7db`), visível ao mirar (`7330e55`) e âncora central fixa `#xh-anchor` fora de `#hud-root` (`e3adf04`)
-- [x] Pacote cumulativo **`1.20.1.0.0.11i`** compilado/auditado (`944` arquivos, `431/431` testes working tree, `428/428` isolado)
-- [ ] Efetuar deploy remoto do pacote **`1.20.1.0.0.11i`** na VPS (`45.146.81.41`, sem SSH/RDP nesta máquina)
-- [ ] Reteste dirigido em jogo: crosshair central fixa só com RMB (`1360x768`/`1920x1080`), edição de aula do programa no Painel do Professor, cerimônia em fila, Gestão de Quests e cargos/profissões
-- [ ] Decidir commit isolado do lote `logs/64` + adendo de XP no working tree (`viccs-classes/test/logs64-fixes.test.js`, brasão neutro, profissões)
+- [x] Pacote cumulativo **`1.20.1.0.0.11i`** compilado/auditado *(superseded por `1.20.3.0.0.12e`)*
+- [x] Commit isolado do lote `logs/64` + adendo de XP (`d88a30d`, `49cd8c5`, `b1b4104`)
 
 ## Leva Anterior — Voz Aprendida, Radial `TAB`, `logs/61` & ArcaneMP `1.20.1` (`2026-12-27`)
 

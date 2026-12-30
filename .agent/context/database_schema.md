@@ -22,15 +22,16 @@ Gerenciadas por `hmp_schema_migrations` sem importação manual de DDL:
 - **Progressão, Mundo & Emotes (`hmp-progression`, `hmp-loot`, `hmp-worldstate`, `hmp-emotes`):** `hmp_progression_profiles`, `hmp_progression_talents`, `hmp_progression_rewards`, `hmp_progression_floo_flames`, `hmp_progression_field_guides`, `hmp_loot_takes`, `hmp_world_state`, `hmp_emote_aliases`
 - **Administração (`hmp-admin`):** `hmp_admin_warnings`, `hmp_admin_bans`, `hmp_admin_audit`
 
-#### Tabelas VICCS Ativas (41 tabelas via `MySQL.migrate` — total de `78` tabelas e `49` migrations no `hogwartsmp`)
+#### Tabelas VICCS Ativas (49 tabelas — total de `86` tabelas e `55` versões de migration no `hogwartsmp`)
 
-Criadas automaticamente pelos resources autorais no boot do servidor (`32` versões de migrations VICCS em `12` streams + `17` migrations HMP = `49` migrations; base Fase 2 consolidada em [`viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql) + incrementais [`viccs_accio_hogwartsmp_character_delete_sync_20261201.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_character_delete_sync_20261201.sql) e [`viccs_accio_builder_20261207.sql`](server/.agent/banco-de-dados/viccs_accio_builder_20261207.sql)):
+Criadas automaticamente pelos resources autorais no boot do servidor (`38` versões de migrations VICCS em `15` streams `MySQL.migrate` + `viccs_player_downed` via `CREATE TABLE IF NOT EXISTS` em `downedService.js` + `17` migrations HMP = `55` versões; base Fase 2 consolidada em [`viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql) + incrementais [`viccs_accio_hogwartsmp_character_delete_sync_20261201.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_character_delete_sync_20261201.sql) e [`viccs_accio_builder_20261207.sql`](server/.agent/banco-de-dados/viccs_accio_builder_20261207.sql)):
 
-- **`viccs-core` (2 migrations):**
+- **`viccs-core` (`MySQL.migrate` v2 + `downedService.js`):**
   - `viccs_audit` (`id`, `resource`, `action`, `actor_character_id`, `actor_name`, `target_character_id`, `reason`, `before_json`, `after_json`, `created_at`)
   - `viccs_era_state` (`id`, `era_id`, `academic_year`, `headmaster`, `term`, `updated_at`)
   - `viccs_character_xp` [v2] (`character_id` PK, `xp`, `level`, `updated_at`)
   - `viccs_xp_ledger` [v2] (`id` PK, `character_id`, `source`, `reference_id`, `amount`, `reason`, `created_at` — idempotente por `character_id + source + reference_id`)
+  - `viccs_player_downed` (`downedService.js`, estado persistido de desmaio com countdown `90s` e resolução automática ao expirar/desconectar)
 - **`viccs-characters` (8 migrations):**
   - `viccs_character_profiles` (`character_id` PK, `supabase_application_id` UNIQUE via `idx_viccs_profiles_app_unique`, `deleted_application_id` [v6], `discord_id`, `full_name`, `birth_date`, `birth_place`, `blood_status`, `dormitory` [v4], `preferred_house` [v4], `academic_year`, `patronus`, `character_backstory` [LONGTEXT v2], `word_count` [v4], `house`, `secondary_house`, `hatstall`, `sorted_at`, `application_status` [v5], `application_reviewed_by` [v5], `application_reviewer_notes` [v5], `application_status_updated_at` [v5], `intro_completed`, `robes_house` [v3], `robes_applied` [v3], `deleted_at` [v6], `deleted_by` [v6], `deleted_reason` [v6], `created_at`, `updated_at`)
   - `viccs_character_wands` (`character_id` PK, `wood`, `core`, `length`, `flexibility`, `handle_id`, `ingame_style_id` [v7], `ingame_wood` [v7], `ingame_core` [v7], `ingame_length` [v7], `ingame_flexibility` [v7], `ollivanders_completed_at` [v7], `chosen_at`, `updated_at`)
@@ -39,16 +40,21 @@ Criadas automaticamente pelos resources autorais no boot do servidor (`32` vers�
   - `viccs_sorting_sessions` (`character_id` PK, `status`, `question_ids_json`, `option_tokens_json`, `current_index`, `scores_json`, `is_hatstall`, `primary_house`, `secondary_house`, `score_diff`, `preferred_house` [v2], `suggested_house` [v2], `player_choice` [v2], `started_at`, `completed_at`, `updated_at`)
   - `viccs_sorting_ceremonies` [v3] (cerimônias coletivas conduzidas pelo corpo docente no Salão Principal)
   - `viccs_sorting_ceremony_queue` [v3] (fila persistida, ordem, status por aluno, resultados minigame vs website e decisão final)
-- **`viccs-classes` (2 migrations — v2 no working tree `logs/64`):**
-  - `viccs_class_subjects`, `viccs_class_lessons`, `viccs_class_offerings`, `viccs_class_enrollments`, `viccs_class_completions`, `viccs_class_makeups`, `viccs_class_teachers`, `viccs_class_learning_sessions`, `viccs_house_point_entries`
-  - `viccs_character_professions` [v2, no working tree `logs/64`] (profissão atribuída pelo F4 com auditoria)
-- **`viccs-ui` (5 migrations):**
+- **`viccs-classes` (3 migrations):**
+  - `viccs_class_subjects`, `viccs_class_lessons` (`icon` e `archived` soft-delete em [v3]; reativação automática das `18` aulas se `activeCount === 0`), `viccs_class_offerings`, `viccs_class_enrollments`, `viccs_class_completions`, `viccs_class_makeups`, `viccs_class_teachers`, `viccs_class_learning_sessions`, `viccs_house_point_entries`
+  - `viccs_character_professions` [v2] (profissão atribuída pelo F4 com auditoria)
+- **`viccs-collectibles` (1 migration):**
+  - `viccs_collectible_progress`, `viccs_challenge_claims`, `viccs_chest_claims`
+- **`viccs-talents` (1 migration):**
+  - `viccs_character_talents`, `viccs_talent_ledger`
+- **`viccs-ui` (5 migrations) + `viccs-ui-keybinds` (1 migration):**
   - `viccs_hud_layouts` (`id`, `character_id`, `slot_index`, `slot_name`, `is_active`, `layout_json`, `updated_at` — até 5 slots nomeados por personagem)
   - `viccs_inventory_layouts` [v2] (`character_id` PK, `bonus_rows`, `bonus_weight_kg`, `placements_json`, `safe_pins_json`, `updated_at`)
   - `viccs_radial_bindings` [v3] (`character_id`, `slot_index` `4..8`, `item_key`, `item_id`, `item_source`, `variation`, `updated_at` — PK composta)
   - `viccs_hub_preferences` [v4] (preferências do hub do menu de pausa por personagem)
   - `viccs_problem_reports` [v4] (relatos de problema enviados pelo hub com rate-limit e auditoria)
   - `viccs_crosshair_presets` [v5] (até 12 presets de crosshair por personagem, código `ACCIO-XH1:...`)
+  - `viccs_player_keybinds` [`viccs-ui-keybinds` v1] (atalhos remapeáveis e configurações de câmera por personagem)
 - **`viccs-needs` (2 migrations):**
   - `viccs_character_needs` (`character_id` PK, `hunger`, `thirst`, `mana`, `max_mana`, `shield` [v2], `updated_at`)
 - **`viccs-quests` (2 migrations):**
@@ -56,9 +62,10 @@ Criadas automaticamente pelos resources autorais no boot do servidor (`32` vers�
   - `viccs_character_quests` (`character_id` PK, `stage`, `q1_completed_at`, `q2_completed_at`, `q3_completed_at`, `portkey_used_at`, `updated_at`)
   - `viccs_quests` [v2] (catálogo editável de quests da equipe, incl. seed idempotente `onboarding_diagon`)
   - `viccs_character_quest_steps` [v2] (progresso granular e recompensas por etapa)
-- **`viccs-spells` (1 migration):**
+- **`viccs-spells` (3 migrations):**
   - `viccs_character_spells` (`character_id`, `spell_id`, `source`, `learned_at`)
-  - `viccs_character_spell_slots` (`character_id` PK, `slot_1`..`slot_5`, `updated_at`)
+  - `viccs_character_spell_slots` (`character_id` PK, `slot_1`..`slot_5`, `active_loadout_index` [v3], `updated_at`)
+  - `viccs_character_spell_loadouts` [v2] (`character_id`, `loadout_index`, `slot_1`..`slot_4`, `updated_at` — 4 conjuntos I–IV persistentes)
 - **`viccs-builder` (3 migrations):**
   - `viccs_world_props` (`prop_id` PK, `catalog_id`, `label`, `model_path`, `pos_x..z`, `rot_pitch/yaw/roll`, `scale_x..z`, `map_id`, `area_id`, `virtual_world`, `cell_x/cell_y`, `collision`, `locked`, `group_id`, `draw_distance`, `source_level_key` [v2], `rev`, `deleted_at`)
   - `viccs_world_level_overrides` [v2] (`override_key` PK, `action`, `prop_id`, `level_name`, `mesh_path`, `actor_name`, `pos_x..z`, `updated_by`, `deleted_at`, `created_at`, `updated_at`)
@@ -175,7 +182,7 @@ CREATE TABLE public.accio_settings (
 );
 -- Chaves padrão:
 -- • 'countdown_timer' (target_date, days, hours, minutes, seconds)
--- • 'launcher_manifest' (schemaVersion, launcher v0.0.10.a / semver 0.0.10, SHA-256 4f2dc58f…, servers, clientRuntime ArcaneMP 1.20.1 · FW 46.0.0, curseforgeMods #1520949, 42 resources live até subida do pacote servidor 1.20.1.0.0.11i)
+-- • 'launcher_manifest' (schemaVersion, launcher v0.0.10.a / semver 0.0.10, SHA-256 4f2dc58f…, servers, clientRuntime ArcaneMP 1.20.1 · FW 46.0.0, curseforgeMods #1520949, 42 resources live até virada do pacote servidor 1.20.3.0.0.12e preparado em .agent/vps/updates/1.20.3.0.0.12e/launcher/manifest.v1.20.3.prepared.json)
 
 -- 3. Controle de Acesso Baseado em Cargos (RBAC)
 CREATE TABLE public.user_roles (

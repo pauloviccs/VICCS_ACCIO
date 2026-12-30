@@ -7,7 +7,7 @@ O VICCS Accio é um servidor de Roleplay MMO-RPG ambientado no universo de Hogwa
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │                     CAMADA DE APRESENTAÇÃO                       │
-│  Website (React/Three) │ Accio RP Launcher (Tauri/Rust) │ CEF UI│
+│ Website (React/Three) │ Admin Dashboard │ Launcher (Tauri) │ CEF│
 │  Fonte Única Notícias: shared/news-content/ -> sync-news-content │
 └─────────────────────┬───────────────────────┬───────────────────┘
                       │                       │
@@ -77,23 +77,24 @@ Cada funcionalidade é um **Resource** independente, dividido em duas camadas co
 
 ```text
 server/resources/
-├── hmp-* (30 módulos)    # HMP Foundations (29 em 0.12.0 incl. patch local hmp-inventory + hmp-loot 0.13.0)
+├── hmp-* (30 módulos)    # HMP Foundations (29 em 0.12.0 incl. patches locais hmp-inventory/progression/interact/doors/blips + hmp-loot 0.13.0)
 │                         # Visual unificado com viccs-ui + localização PT-BR + sync de [data-house-theme]
-├── viccs-core/           # [ATIVO] Identidade, EraGate, roleBridge, noclipBridge, nativeAdoptionBridge, auditoria, safeImport, ticketBridge e Ponte Universal HMP <-> VICCS
-├── viccs-ui/             # [ATIVO] Design system CEF (tokens.css, zero backdrop-filter), Menu Radial TAB (ui/radial/, radial-service.js, viccs_radial_bindings v3, 8 slots sem estado duplicado, sem controls.acquire), Inventário Grid Tarkov/DayZ (flex column sem overlap 1x1..4x1, chips 4-8 ok em 1024x768, SFX único discreto por categoria com alternância e cooldown 450ms, Wiggenweld atômica), Atlas 2D 4K (M) + Radar, HUD 60fps + F5 varinha + Voice (F3/V/F8) + Aba Voz no Livro, AvatarPreview 1:1, Olho Mágico (Alt + Sentar/Deitar + Espaço), Livro (Esc), bloqueio I/T, Logout e F10 Staff
+├── viccs-core/           # [ATIVO] Identidade, EraGate, roleBridge, noclipBridge, nativeAdoptionBridge (WoundCleaning ok; BroomDarkWizard1 bloqueado), xpService, downedService (desmaio 90s), mobHealthState (glifo), restartControl (countdown in-game), auditoria, safeImport, ticketBridge e Ponte Universal HMP <-> VICCS
+├── viccs-ui/             # [ATIVO] Design system CEF (tokens.css, zero backdrop-filter), Hub do Menu de Pausa (ESC, v4), Crosshair (/mira, #xh-anchor), Glifo diegético de mob (pool 12 nós GPU <=25m), Keybinds remapeáveis (F7, ui/keybinds/), camera-controller, Menu Radial TAB (v3), Inventário Grid Tarkov/DayZ, Atlas 2D 4K (M) + Radar, HUD 60fps + brasão neutro Sem Casa + F5 varinha + Voice (F3/V/F8) + ui/downed/ + ui/restart/ + ui/logout/ e F10 Staff
 ├── viccs-characters/     # [ATIVO] Perfis (v6), 11 varinhas (v7, seletor oculto pós-Olivaras, player.wand.equipped()), Vestes configuráveis sem presets, altura pós-criação (v8), creator exit setVisible(true), persistência 6 slots, stealth noclip restore, portão whitelist estrito, ponte Supabase ↔ MariaDB e Ficha 3D
-├── viccs-sorting/        # [ATIVO] Cerimônia do Chapéu Seletor (12 dilemas, Hatstall < 1.6, sessão DB e hmp-houses)
-├── viccs-admin/          # [ATIVO] Painel Admin & Moderação F4 (Blips do Mapa, Gringotes, Cargos, Feitiços, Gate Build Mode, Polyzone, F10, God Powers, NoClip 3D, Wall Lines, Coords, Teleportes 56 locais, Inspec, Revive)
+├── viccs-sorting/        # [ATIVO] Cerimônia do Chapéu Seletor em fila (v3, 12 dilemas, Hatstall < 1.6, desempate determinístico, envio aos Salões Comunais e XP)
+├── viccs-classes/        # [ATIVO, priority 52] Painel do Aluno, Painel do Professor (CRUD 18 aulas + reativação automática + v3 icon/archived), minigame gerenciável (39 feitiços), export professions (viccs_character_professions) e pontos de casa
+├── viccs-collectibles/   # [ATIVO] Desafios por categoria (0-100%), tracking autoritativo de itens/criaturas/baús via hmp-loot (suppressGameLoot.chests) e recompensas idempotentes
+├── viccs-talents/        # [ATIVO] Árvore de talentos (60 pontos: 1 inicial + 1/nível até 60), tecla T / hub, validação server-side e guardrail impedindo compra por Cristais
+├── viccs-admin/          # [ATIVO] Painel Admin & Moderação F4 (Cargos Escolares & Profissões, maxPlayers ao vivo, Gestão de Quests, Blips do Mapa, Gringotes, Cargos + re-sync Supabase, Feitiços, Gate Build Mode, Polyzone, F10, God, NoClip 3D, Wall Lines, Coords, Teleportes 56 locais, Revive)
 ├── viccs-economy/        # [ATIVO] Política econômica centralizada (viccs-economy.json), sincronização Gringotts <-> Lojas e ponte autoritativa de Cristais (server/crystals.js -> Supabase sem conversão em Galeões)
 ├── viccs-needs/          # [ATIVO] Fome, sede, mana (tryDrainMana + refundMana + pausa regen + debuff mana), HP real via Pvp.getVitals/hmp-pvp.vitals, Escudo Mágico, dano letal + respawn recovery e decaimento persistidos (viccs_character_needs v2)
-├── viccs-quests/         # [ATIVO] Jornada Inicial Beco Diagonal → Olivaras → Gringotts → Hogsmeade (sem vassoura automática, degradê suave, VFX & SFX)
-├── viccs-spells/         # [ATIVO] Catálogo 39 feitiços, Grimório + barra rígida 4 slots (K, slot_5 dormente), Bombarda → Expulso, Accio → ABL_WandCast, WAND_APPEARANCE_LOCKED, Pvp.getVitals em cura/dano/patronus, falha sem mana (fizzle) e persistência (viccs_character_spells)
-├── viccs-voice/          # [ATIVO 0.1.0] Conjuração por voz server-authoritative (speechCastEnabled: true, cast: true) via Speech nativo local (sherpa-onnx + whisper/tiny.en), critério aprendido=calibrável/conjurável (18 feitiços nativeCastable: true, not_learned, equipped/slot), PTT único configurável (Voice.setPushToTalkKey), unwrapSpellsApi() + mana real via viccs-spells/viccs-needs.refundMana, UI bordô/ouro com dicas fonéticas PT-BR e logs [cast]/[mana]/[cal-flow]
-├── viccs-zones/          # [ATIVO] PolyZone Studio (/poly, /polynodes), zonas espaciais, Voo Noclip 3D, Nodes procedurais e Banner cinematográfico
-├── viccs-builder/        # [ATIVO] Build Mode 3D (/builder), 412 props HL + Mira Universal, Gizmo 3D (Quaternion.fromEuler + FreeCam RMB + Collider.create), NPC Studio (interactAnim + transições + locationBehaviorId + sync de blips viccs:map:npcsUpdated), Diálogos e Create a Shop (viccs_npc_shops v3)
-├── viccs-inventory/      # [FASE 3+] Inventário expandido (base atual em hmp-inventory + bridge viccs-ui)
-├── viccs-classes/        # [FASE 3+] Aulas e progressão acadêmica
-├── viccs-combat/         # [FASE 3] PvP e PvE expandido
+├── viccs-quests/         # [ATIVO] Jornada Inicial + Painel de Gestão de Quests (v2, /questsadmin, ordem estrita de passos, recompensas de XP configuráveis via viccs-xp.example.json)
+├── viccs-spells/         # [ATIVO] Catálogo 39 feitiços + Nox, conjuntos persistentes I-IV (loadout-service.js, v2/v3, X/U/badge), Bombarda -> Expulso, Accio -> ABL_WandCast, WAND_APPEARANCE_LOCKED, Pvp.getVitals e fizzle sem mana
+├── viccs-voice/          # [ATIVO 0.1.0] Conjuração por voz server-authoritative (speechCastEnabled: true, cast: true) via Speech nativo local (sherpa-onnx + whisper/tiny.en), 18 feitiços aprendidos + Nox, PTT único configurável, unwrapSpellsApi() + mana real via viccs-spells/viccs-needs.refundMana
+├── viccs-zones/          # [ATIVO] PolyZone Studio (/poly, /polynodes), zonas espaciais, PvP global calibrável (zona segura + setLethal(false) + loot procedural seguro), Voo Noclip 3D, Nodes procedurais e Banner cinematográfico
+├── viccs-builder/        # [ATIVO] Build Mode 3D (/builder), 412 props HL + Mira Universal, Gizmo 3D (FreeCam RMB + Collider.create), NPC Studio (interactAnim + transições + locationBehaviorId + blips), Diálogos com XP configurável e Create a Shop (viccs_npc_shops v3)
+├── viccs-combat/         # [FASE 4] Duelos formais / arena expandidos (base atual em hmp-duels + viccs-zones PvP)
 ├── viccs-world/          # [FASE 4] Gestão do mundo, clima, tempo
 ├── viccs-npc/            # [FASE 4] NPCs customizados com IA
 ├── viccs-beasts/         # [FASE 4] Criaturas mágicas expandidas
@@ -102,6 +103,12 @@ server/resources/
 ├── viccs-social/         # [FASE 4] Chat RP, emotes, interações
 └── (anti-cheat av.)      # [FASE 5] Expansão anti-cheat no viccs-admin
 ```
+
+## Painel Web da Equipe (`web_accio_adminDashboard/`)
+
+- React 19 + Vite 6 servido por `node:http` (`server/{auth,index,manifestEngine}.mjs`), completamente fora dos pacotes do jogo.
+- Lê os `balance.manifest.json` dos recursos e grava overrides fora do ZIP (`ACCIO_OVERRIDES_DIR`), com hot-reload `5s` nos recursos prontos (`viccs-core`, `viccs-collectibles`, `viccs-spells`).
+- RBAC validado no servidor (cache JWT SHA-256 `20s`), rate limit, CSP/HSTS, detecção de conflitos 3 vias e órfãos, histórico/desfazer e endpoints `/api/server/*` para restart programado com countdown in-game (`ui/restart/`).
 
 ## Princípios Arquiteturais
 

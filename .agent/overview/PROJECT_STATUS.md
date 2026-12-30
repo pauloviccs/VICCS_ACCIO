@@ -11,7 +11,7 @@ Ecossistema completo de Roleplay MMO-RPG ambientado no universo de Hogwarts Lega
 ## Tech Stack
 
 - **Languages:** JavaScript (ES2022+ em Node.js / V8 Client Sandbox), TypeScript, React 19, HTML5/CSS3, Rust (Tauri v2), SQL, PowerShell 5.1 / Batch, Python (`OpenCV` / `Pillow` / `NumPy`).
-- **Frameworks & Libs:** Arcane MP (`1.20.3` local · FW `46.1.0`; limites explícitos `max-script-ms: 10000`, `max-script-heap-mb: 1024`, `max-script-workers: 64`), HMP Foundations (`0.12.0` + `hmp-loot 0.13.0` + patches locais mínimos em `hmp-inventory`, `hmp-blips`, `hmp-progression`, `hmp-interact`, `hmp-doors`), Chromium Embedded Framework (`CEF` OSR), Vite 6, Tailwind CSS v4, Three.js, Tiptap v3 (isolado em lazy chunk do admin web), jsPDF, html2canvas, `@supabase/supabase-js`, `node:test`.
+- **Frameworks & Libs:** Arcane MP (`1.20.3` local · FW `46.1.0`; limites explícitos `max-script-ms: 10000`, `max-script-heap-mb: 1024`, `max-script-workers: 64`), HMP Foundations (`0.12.0` + `hmp-loot 0.13.0` + patches locais mínimos em `hmp-progression`, `hmp-interact`, `hmp-doors` via `LOCAL_HMP_PATCHES.md`, `hmp-inventory` via `.agent/context/hmp-inventory-local-patch.md` e `hmp-blips/dist/client.js`), Chromium Embedded Framework (`CEF` OSR), Vite 6, Tailwind CSS v4, Three.js, Tiptap v3 (isolado em lazy chunk do admin web), jsPDF, html2canvas, `@supabase/supabase-js`, `node:test`.
 - **Tools & Packaging:** `Accio_Server_Manager.bat` / `Start_Server_VPS_Turbo.bat` + [`server/runtime-tuning.ps1`](../../server/runtime-tuning.ps1) (`server-manager.ps1` / `start-server.ps1`), `scripts/sync-news-content.mjs --check`, `scripts/manifest-server.mjs` + `scripts/ManifestTray.ps1` (VPS `45.146.81.41:27080`), `launcher/scripts/generate-manifest.mjs`, `node --check`, `node --test`, `cargo test` / `tauri build`, `tauri-plugin-updater` assinado (`0.0.10.a` live em VPS + `launcher-updates`), pacotes cumulativos em `.agent/vps/updates/` (**`88` pastas**; mais recente compilado: **`1.20.3.0.0.12e`**, rollback: **`1.20.3.0.0.12d`**; deploy remoto pendente por ausência de SSH/WinRM/SCP/RDP nesta máquina).
 - **Services & Databases:** MariaDB / MySQL (`hogwartsmp`, via `hmp-mysql`), Supabase (`ACCIO_Rp` — PostgreSQL 17, Auth, Storage `character_sheets` + `launcher-updates` + `accio-news-media`, Realtime, `accio_news` v2, `crystal_wallets`, `crystal_ledger`, `client_log_submissions`, Supabase Vault `0.3.2` com `DISCORD_SUPPORT_LOG_WEBHOOK_URL` criptografado e Edge Function `submit-client-log` v2 `verify_jwt: true`), Discord OAuth2 + Webhooks, CurseForge ModSync (`#1520949` Diagon Alley London & Knockturn Alley).
 
@@ -20,14 +20,14 @@ Ecossistema completo de Roleplay MMO-RPG ambientado no universo de Hogwarts Lega
 ```text
 c:/Games/VICCS_Accio_HL_Server
 ├── .agent/                      # Cortex: context/, overview/, memory/, artifacts/, implementation-plans/, skills/, keys/ (gitignored), vps/updates/ (88 pastas até 1.20.3.0.0.12e; rollback: 12d)
-├── client/                      # Binários ArcaneMP v1.20.3 + files/paks/RemoteAvatar_P.* + speech/ (ONNX zipformer2 + whisper/tiny.en) — arcanemp-client-1.20.3.zip
-├── launcher/                    # Accio RP Launcher v0.0.10.a (Tauri v2 + updater assinado + Enviar Log do Cliente + UI_T_FG_OwlMail.png + NewsHeroCarousel + FloatingUpdateToast + <NewsContent> puro + portal https://acciorp.vercel.app) e manifest.v1.20.3.prepared.json
+├── client/                      # Binários ArcaneMP v1.20.3 (FW v46.1.0, commit dd6a0baf…) + files/paks/RemoteAvatar_P.* + speech/ (ONNX zipformer2 + whisper/tiny.en) — arcanemp-client-1.20.3.zip
+├── launcher/                    # Accio RP Launcher v0.0.10.a (Tauri v2 + updater assinado + Enviar Log do Cliente + UI_T_FG_OwlMail.png + NewsHeroCarousel + FloatingUpdateToast + <NewsContent> puro + portal https://acciorp.vercel.app; dist-assets/releases/0.0.10.a/ LIVE; manifest.json/latest.json na raiz mantidos em 1.20.1/0.0.9 até virada VPS)
 ├── scripts/                     # sync-news-content.mjs, manifest-server.mjs, ManifestTray.ps1, IniciarTray.vbs, migration_accio_rp.sql
 ├── server/
-│   ├── .agent/                  # Logs (71 pastas), scripting GDD/coordenadas, SQLs consolidados e referências visuais
-│   ├── data/                    # 65 arquivos JSON de configuração (37 viccs-* + 28 hmp-*), incluindo viccs-xp.example.json e viccs-professions.example.json
+│   ├── .agent/                  # Logs (71 pastas: 0..70), 9 planos de implementação, scripting GDD/coordenadas, SQLs consolidados e referências visuais
+│   ├── data/                    # 65 arquivos JSON de configuração (37 viccs-* + 28 hmp-*), incluindo viccs-xp.example.json e viccs-professions.example.json + overrides/.control/
 │   ├── resources/               # 45 resources ativos (30 hmp-* + 15 viccs-*, incl. viccs-collectibles e viccs-talents) + LOCAL_HMP_PATCHES.md
-│   ├── tests/                   # 13 suítes de integração/regressão (fase1-frente-*, fix-post-deploy-*, fix-retest-12d-*)
+│   ├── tests/                   # 13 suítes de integração/regressão (fase1-frente-*, fix-post-deploy-*, fix-retest-12d-*) — somadas às 50 em resources/ = 63 arquivos *.test.js
 │   ├── ArcaneMPServer.exe       # Executável do servidor ArcaneMP v1.20.3
 │   ├── runtime-tuning.ps1       # Auto-tuning de V8 Heap, UV_THREADPOOL_SIZE, prioridade High, rotação de log e MariaDB my.ini
 │   ├── start-server.ps1         # Launcher headless/VPS com suporte a -CheckOnly, -AutoRestart e -AutoTuneMysql
@@ -50,8 +50,8 @@ c:/Games/VICCS_Accio_HL_Server
 
 - **Server & Runtime:** `server/ArcaneMPServer.exe`, `server/server.example.json`, `server/server.json` (gitignored), `server/runtime-tuning.ps1`, `server/start-server.ps1`, `server/server-manager.ps1`, `server/Accio_Server_Manager.bat`, `server/Start_Server_VPS_Turbo.bat`, `server/resources/LOCAL_HMP_PATCHES.md`.
 - **Admin Dashboard (`web_accio_adminDashboard/`):** `server/index.mjs`, `server/auth.mjs`, `server/manifestEngine.mjs`, `src/App.tsx`, `src/components/{CollectionEditor,FieldControl,HistoryDrawer,LoginScreen,OrphansModal,RestartModal}.tsx`, `tests/{manifest-sync,fase1-frente-c,fix-post-deploy-conflicts}.test.mjs`.
-- **Launcher & Sync:** `launcher/package.json` (`0.0.10` / `0.0.10.a`), `launcher/src-tauri/tauri.conf.json` (`0.0.10`), `launcher/src-tauri/src/client_log.rs`, `launcher/src/components/SendClientLogModal.tsx`, `launcher/src/lib/clientLogValidation.ts`, `launcher/tests/clientLogValidation.test.ts`, `launcher/manifest.v1.20.3.prepared.json`, `launcher/dist-assets/client/arcanemp-client-1.20.3.zip` (`257` entradas, `363.806.157` B, SHA-256 `33b0e302…`), `scripts/sync-news-content.mjs`, `scripts/manifest-server.mjs`, `scripts/ManifestTray.ps1`.
-- **VPS Package Latest (`1.20.3.0.0.12e`):** `.agent/vps/updates/1.20.3.0.0.12e/server_1.20.3.0.0.12e.zip` (`2.592` entradas, `225.892.834` B, SHA-256 `b4de151e7d1616d2eecdd892a0fe3c1da682d2464e74bc0b59a3a6204d69c691`), `dashboard_1.20.3.0.0.12e.zip` (`23` entradas, `598.071` B, SHA-256 `7d1c5f41ea4e8c9b133b1c3c83e72740a8c5d07c2f6efab5def74dbf5dfec33f`), [README-DEPLOY.md](../../.agent/vps/updates/1.20.3.0.0.12e/README-DEPLOY.md).
+- **Launcher & Sync:** `launcher/package.json` (`0.0.10` / `0.0.10.a`), `launcher/src-tauri/tauri.conf.json` (`0.0.10`), `launcher/src-tauri/src/client_log.rs`, `launcher/src/components/SendClientLogModal.tsx`, `launcher/src/lib/clientLogValidation.ts`, `launcher/tests/clientLogValidation.test.ts`, `launcher/dist-assets/releases/0.0.10.a/` (`latest.json`, `.exe`, `.sig`), `launcher/dist-assets/client/arcanemp-client-1.20.3.zip` (`257` entradas, `363.806.157` B, SHA-256 `33b0e302…`), `scripts/sync-news-content.mjs`, `scripts/manifest-server.mjs`, `scripts/ManifestTray.ps1`.
+- **VPS Package Latest (`1.20.3.0.0.12e`):** `.agent/vps/updates/1.20.3.0.0.12e/server_1.20.3.0.0.12e.zip` (`2.592` entradas, `225.892.834` B, SHA-256 `b4de151e7d1616d2eecdd892a0fe3c1da682d2464e74bc0b59a3a6204d69c691`), `dashboard_1.20.3.0.0.12e.zip` (`23` entradas, `598.071` B, SHA-256 `7d1c5f41ea4e8c9b133b1c3c83e72740a8c5d07c2f6efab5def74dbf5dfec33f`), `launcher/manifest.v1.20.3.prepared.json` (`7.995` B, SHA-256 `0734d894…`), [README-DEPLOY.md](../../.agent/vps/updates/1.20.3.0.0.12e/README-DEPLOY.md).
 - **Shared & Database:** `shared/news-content/`, `scripts/migration_accio_rp.sql`, `supabase/functions/submit-client-log/index.ts`, `supabase/migrations/*.sql`, `supabase/tests/accio_news_rich_body.test.sql`.
 - **Cortex & Patch Docs:** `.agent/context/{stack,architecture,database_schema,hmp-inventory-local-patch}.md`, `.agent/memory/past_bugs.md`.
 
@@ -82,11 +82,14 @@ c:/Games/VICCS_Accio_HL_Server
 - **Arquivos locais intencionalmente fora do Git:** screenshots, vídeos, zips Pottermore, planos de implementação, anotações QA/contexto avulsas, snapshots de rollback `12d`/`12e`, `server/data/overrides/.control/server-status.json`, `__pycache__` e todos os gitignored (`server.json`, `.env`, `viccs-locations.json`, patches HMP em `dist/`).
 - **Subtree `website/`** divergido no remoto (`accio_rp_website.git`) e catálogo de preços BRL de Cristais em `website/src/lib/crystalsCatalog.ts`.
 
-## Verification Status (`2026-12-30`)
+## Verification Status (`2026-12-30` — Re-executado neste Sync)
 
-- **Servidor completo (`63` arquivos `*.test.js` em `server/resources/` + `server/tests/`):** **`548/548` aprovados** (`0` falhas, `14.04s`).
-- **Painel da equipe (`web_accio_adminDashboard`, `npm test`):** **`14/14` aprovados** (`3` suítes, `0` falhas, `0.76s`).
-- **Shared + Website + Launcher TS (`news-content`, `newsEditorSchema`, `clientLogValidation`):** **`14/14` aprovados** (`0` falhas, `0.38s`).
+- **Banco MariaDB (`hogwartsmp` — esquema no código):** **`86` tabelas** (`37` HMP em `17` migrations + **`49` VICCS** em `38` versões / `15` streams `MySQL.migrate` + `viccs_player_downed` em `downedService.js`).
+- **Assets UI (`viccs-ui/ui/assets/`):** **`1.935` arquivos** (`347` em `hl/`).
+- **Documentação interna (`.agent/`):** `27` skills, `88` pacotes em `vps/updates/`, `18` planos raiz + `17` `sistemas-futuros/` + `5` `assets-hl/` + `2` `arcanemp-updates/`, `9` em `server/.agent/implementation-plans/`, `1` em `launcher/.agent/implementation-plans/`.
+- **Servidor completo (`63` arquivos `*.test.js` em `server/resources/` + `server/tests/`):** **`548/548` aprovados** (`0` falhas, `13.51s`).
+- **Painel da equipe (`web_accio_adminDashboard`, `npm test`):** **`14/14` aprovados** (`3` suítes, `0` falhas, `0.36s`).
+- **Shared + Website + Launcher TS (`news-content`, `newsEditorSchema`, `clientLogValidation`):** **`14/14` aprovados** (`0` falhas, `0.34s`).
 - **Sync de Fonte Única (`node scripts/sync-news-content.mjs --check`):** **OK** (`7` arquivos sincronizados).
 - **Boot local:** `start-server.ps1 -CheckOnly` OK (`exe=True`, `ram_mb=16312`, `cpus=12`, `v8_old_mb=11092`, `uv_pool=16`); último boot `45/45` sem falhas registrado em `server/logs/hogwarts-mp.log` (`2026-12-30 00:43:45.499`, porta `27016`, `maxPlayers: 128`). *(Nesta rodada final o XAMPP MariaDB local não respondeu ao `mysqladmin ping` após `Server socket created` por aviso InnoDB alheio `open77_lifesim.properties`, mantendo os dados locais do XAMPP intocados.)*
 - **Teste visual do glifo de mob (`ui/hud/index.html` em Chrome headless):** `1360x768` e `1920x1080` verificados (71% oculto, 32% âmbar, 12,5% carmesim, `npcDied` limpa pool).

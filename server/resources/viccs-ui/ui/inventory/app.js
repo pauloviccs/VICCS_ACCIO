@@ -508,11 +508,14 @@
     function applyTheme(house) {
         if (!house) return;
         state.house = String(house).toLowerCase();
-        document.documentElement.setAttribute('data-house-theme', state.house);
-        if (houseLabelEl) houseLabelEl.textContent = HOUSE_PT[state.house] || state.house.toUpperCase();
+        const valid = ['gryffindor', 'slytherin', 'ravenclaw', 'hufflepuff'].includes(state.house);
+        document.documentElement.setAttribute('data-house-theme', valid ? state.house : 'gryffindor');
+        if (houseLabelEl) houseLabelEl.textContent = HOUSE_PT[state.house] || 'Sem Casa';
         const url = window.ViccsOrnaments?.houseEmblemUrl
             ? window.ViccsOrnaments.houseEmblemUrl(state.house)
-            : `fw://resources/viccs-ui/ui/assets/emblemas/${state.house}.png`;
+            : (valid
+                ? `fw://resources/viccs-ui/ui/assets/emblemas/${state.house}.png`
+                : 'fw://resources/viccs-ui/ui/assets/seals/hogwarts-crest.png');
         if (crestEl) crestEl.src = url;
         state.avatarCtrl?.updateFallbackHouse?.(state.house);
     }

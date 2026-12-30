@@ -305,7 +305,9 @@
         crest.alt = 'Brasão da Casa';
         crest.src = global.ViccsOrnaments?.getHouseEmblemUrl
             ? global.ViccsOrnaments.getHouseEmblemUrl(currentHouse)
-            : `fw://resources/viccs-ui/ui/assets/emblemas/${String(currentHouse).toLowerCase()}.png`;
+            : (['gryffindor', 'slytherin', 'ravenclaw', 'hufflepuff'].includes(String(currentHouse || '').trim().toLowerCase())
+                ? `fw://resources/viccs-ui/ui/assets/emblemas/${String(currentHouse).trim().toLowerCase()}.png`
+                : 'fw://resources/viccs-ui/ui/assets/seals/hogwarts-crest.png');
 
         const fallbackTitle = document.createElement('div');
         fallbackTitle.className = 'viccs-avatar-fallback-label';
@@ -428,7 +430,9 @@
             }
             crest.src = global.ViccsOrnaments?.getHouseEmblemUrl
                 ? global.ViccsOrnaments.getHouseEmblemUrl(house)
-                : `fw://resources/viccs-ui/ui/assets/emblemas/${String(house || 'gryffindor').toLowerCase()}.png`;
+                : (['gryffindor', 'slytherin', 'ravenclaw', 'hufflepuff'].includes(String(house || '').trim().toLowerCase())
+                    ? `fw://resources/viccs-ui/ui/assets/emblemas/${String(house).trim().toLowerCase()}.png`
+                    : 'fw://resources/viccs-ui/ui/assets/seals/hogwarts-crest.png');
         }
 
         function computeAnchorRect(rawRect) {

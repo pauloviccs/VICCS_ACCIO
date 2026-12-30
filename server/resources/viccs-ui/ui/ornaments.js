@@ -54,10 +54,12 @@
         return svg;
     }
 
+    const VALID_HOUSE_EMBLEMS = ['gryffindor', 'slytherin', 'ravenclaw', 'hufflepuff'];
+    const NEUTRAL_CREST_URL = 'fw://resources/viccs-ui/ui/assets/seals/hogwarts-crest.png';
+
     function normalizeHouseTheme(house) {
-        const allowed = ['gryffindor', 'slytherin', 'ravenclaw', 'hufflepuff'];
         const normalized = String(house || '').trim().toLowerCase();
-        return allowed.includes(normalized) ? normalized : 'gryffindor';
+        return VALID_HOUSE_EMBLEMS.includes(normalized) ? normalized : 'gryffindor';
     }
 
     function applyHouseTheme(house) {
@@ -67,13 +69,16 @@
     }
 
     function getHouseEmblemUrl(house) {
-        const theme = normalizeHouseTheme(house);
-        return `fw://resources/viccs-ui/ui/assets/emblemas/${theme}.png`;
+        const normalized = String(house || '').trim().toLowerCase();
+        if (VALID_HOUSE_EMBLEMS.includes(normalized)) {
+            return `fw://resources/viccs-ui/ui/assets/emblemas/${normalized}.png`;
+        }
+        return NEUTRAL_CREST_URL;
     }
 
     function houseEmblemUrl(house) {
-        const theme = applyHouseTheme(house);
-        return `fw://resources/viccs-ui/ui/assets/emblemas/${theme}.png`;
+        applyHouseTheme(house);
+        return getHouseEmblemUrl(house);
     }
 
     // ─── Dropdown Arcano Customizado (substitui popup branco do CEF OSR) ───

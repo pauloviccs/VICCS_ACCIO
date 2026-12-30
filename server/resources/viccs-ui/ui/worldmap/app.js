@@ -201,8 +201,10 @@
             const emblem = $('wm-house-emblem');
             if (emblem) {
                 emblem.src = global.ViccsOrnaments?.houseEmblemUrl
-                    ? global.ViccsOrnaments.houseEmblemUrl(valid)
-                    : `fw://resources/viccs-ui/ui/assets/emblemas/${valid}.png`;
+                    ? global.ViccsOrnaments.houseEmblemUrl(house)
+                    : (['gryffindor', 'slytherin', 'ravenclaw', 'hufflepuff'].includes(String(house || '').trim().toLowerCase())
+                        ? `fw://resources/viccs-ui/ui/assets/emblemas/${String(house).trim().toLowerCase()}.png`
+                        : 'fw://resources/viccs-ui/ui/assets/seals/hogwarts-crest.png');
             }
         } catch (_) { }
     }

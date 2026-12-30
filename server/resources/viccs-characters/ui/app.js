@@ -133,14 +133,20 @@ function renderSheet(vm) {
     if (vm.house) {
         window.ViccsOrnaments?.applyHouseTheme?.(vm.house);
         if (emblem) {
+            const h = String(vm.house).trim().toLowerCase();
             emblem.src = window.ViccsOrnaments?.houseEmblemUrl
                 ? window.ViccsOrnaments.houseEmblemUrl(vm.house)
-                : `fw://resources/viccs-ui/ui/assets/emblemas/${String(vm.house).toLowerCase()}.png`;
+                : (['gryffindor', 'slytherin', 'ravenclaw', 'hufflepuff'].includes(h)
+                    ? `fw://resources/viccs-ui/ui/assets/emblemas/${h}.png`
+                    : 'fw://resources/viccs-ui/ui/assets/seals/hogwarts-crest.png');
             emblem.classList.remove('hidden');
         }
     } else {
         window.ViccsOrnaments?.applyHouseTheme?.('gryffindor');
-        emblem?.classList?.add('hidden');
+        if (emblem) {
+            emblem.src = 'fw://resources/viccs-ui/ui/assets/seals/hogwarts-crest.png';
+            emblem.classList.remove('hidden');
+        }
     }
 
     document.getElementById('char-name').textContent = vm.characterName || 'Bruxo';

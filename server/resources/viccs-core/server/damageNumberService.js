@@ -10,7 +10,14 @@
 'use strict';
 
 const EVENT_DAMAGE_NUMBER = 'viccs:ui:hud:damageNumber';
-const DEFAULT_CRIT_THRESHOLD = 45;
+const DEFAULT_NPC_CRIT_RATIO = 0.18;
+const DEFAULT_PLAYER_CRIT_RATIO = 0.20;
+const DEFAULT_FALLBACK_NPC_CRIT_THRESHOLD = 55;
+const DEFAULT_FALLBACK_PLAYER_CRIT_THRESHOLD = 25;
+const DEFAULT_DEDUPE_WINDOW_MS = 40;
+const DEFAULT_ANOMALY_CEILING_MIN = 10000;
+const ANOMALY_ID_MIN = 1e6;
+const ANOMALY_LOG_THROTTLE_MS = 5000;
 const DEFAULT_MAX_EVENTS_PER_SEC = 20;
 const DEFAULT_NEARBY_RADIUS_CM = 2500;
 const RATE_WINDOW_MS = 1000;
@@ -119,29 +126,61 @@ function isSameId(a, b) {
     return String(a) === String(b);
 }
 
+function readEntityMaxHp(entity) {
+    if (!entity || typeof entity !== 'object') return null;
+    try {
+        const raw = typeof entity.getMaxHealth === 'function'
+            ? entity.getMaxHealth()
+            : (entity.maxHealth ?? entity.maxHp ?? null);
+        const n = toFiniteNumber(raw);
+        return n !== null && n > 0 ? n : null;
+    } catch (_) {
+        return null;
+    }
+}
+
 function createDamageNumberService({
     events = typeof Events !== 'undefined' ? Events : null,
     resolveNpcPos = null,
     resolvePlayerPos = null,
+    resolveNpcMaxHp = null,
+    resolvePlayerMaxHp = null,
     listPlayers = null,
     resolvePlayer = null,
     now = () => Date.now(),
     logger = null,
-    critThreshold = DEFAULT_CRIT_THRESHOLD,
+    critThreshold = undefined,
+    npcCritRatio = DEFAULT_NPC_CRIT_RATIO,
+    playerCritRatio = DEFAULT_PLAYER_CRIT_RATIO,
+    fallbackNpcCritThreshold = undefined,
+    fallbackPlayerCritThreshold = DEFAULT_FALLBACK_PLAYER_CRIT_THRESHOLD,
+    dedupeWindowMs = DEFAULT_DEDUPE_WINDOW_MS,
     maxEventsPerSecond = DEFAULT_MAX_EVENTS_PER_SEC,
     nearbyRadiusCm = DEFAULT_NEARBY_RADIUS_CM,
     emitNearbyDealt = false,
 } = {}) {
-    const safeCritThreshold = Math.max(1, Number(critThreshold) || DEFAULT_CRIT_THRESHOLD);
+    const resolvedFallbackNpcCrit = fallbackNpcCritThreshold !== undefined
+        ? fallbackNpcCritThreshold
+        : (critThreshold !== undefined ? critThreshold : DEFAULT_FALLBACK_NPC_CRIT_THRESHOLD);
+    const safeFallbackNpcCrit = Math.max(1, Number(resolvedFallbackNpcCrit) || DEFAULT_FALLBACK_NPC_CRIT_THRESHOLD);
+    const safeFallbackPlayerCrit = Math.max(1, Number(fallbackPlayerCritThreshold) || DEFAULT_FALLBACK_PLAYER_CRIT_THRESHOLD);
+    const safeNpcCritRatio = Math.max(0.01, Math.min(1, Number(npcCritRatio) || DEFAULT_NPC_CRIT_RATIO));
+    const safePlayerCritRatio = Math.max(0.01, Math.min(1, Number(playerCritRatio) || DEFAULT_PLAYER_CRIT_RATIO));
+    const rawDedupeNum = Number(dedupeWindowMs);
+    const safeDedupeWindowMs = Number.isFinite(rawDedupeNum) ? Math.max(0, Math.trunc(rawDedupeNum)) : DEFAULT_DEDUPE_WINDOW_MS;
     const safeMaxPerSec = Math.max(1, Math.trunc(Number(maxEventsPerSecond) || DEFAULT_MAX_EVENTS_PER_SEC));
     const safeNearbyRadiusCm = Math.max(0, Number(nearbyRadiusCm) || DEFAULT_NEARBY_RADIUS_CM);
     const allowNearbyDealt = Boolean(emitNearbyDealt);
 
     const attachedDisposers = new Map();
     const rateBuckets = new Map();
+    const dedupeBuckets = new Map();
+    const anomalyLogTimes = new Map();
     let seq = 0;
     let emittedCount = 0;
     let droppedCount = 0;
+    let droppedAnomalies = 0;
+    let droppedDuplicates = 0;
 
     function logWarn(msg) {
         if (!logger) return;
@@ -149,6 +188,15 @@ function createDamageNumberService({
             if (typeof logger.warn === 'function') logger.warn(msg);
             else if (typeof logger === 'function') logger(msg);
         } catch (_) {}
+    }
+
+    function recordAnomaly(key, msg, ts) {
+        droppedAnomalies += 1;
+        const lastLogged = anomalyLogTimes.get(key);
+        if (lastLogged === undefined || ts - lastLogged >= ANOMALY_LOG_THROTTLE_MS) {
+            anomalyLogTimes.set(key, ts);
+            logWarn(`[damageNumberService] ${msg}`);
+        }
     }
 
     function getPlayersArray() {
@@ -233,6 +281,106 @@ function createDamageNumberService({
         return null;
     }
 
+    function safeResolveNpcMaxHp(npcId, meta) {
+        const fromMeta = toFiniteNumber(meta?.maxHp ?? meta?.targetMaxHp);
+        if (fromMeta !== null && fromMeta > 0) return fromMeta;
+        if (typeof resolveNpcMaxHp === 'function') {
+            try {
+                const val = toFiniteNumber(resolveNpcMaxHp(npcId));
+                if (val !== null && val > 0) return val;
+            } catch (_) {}
+        }
+        try {
+            if (typeof NPC !== 'undefined' && typeof NPC.getById === 'function') {
+                const numId = Number(npcId);
+                if (Number.isFinite(numId)) {
+                    const val = readEntityMaxHp(NPC.getById(numId));
+                    if (val !== null) return val;
+                }
+            }
+        } catch (_) {}
+        return null;
+    }
+
+    function safeResolvePlayerMaxHp(playerOrId, meta) {
+        const fromMeta = toFiniteNumber(meta?.maxHp ?? meta?.targetMaxHp);
+        if (fromMeta !== null && fromMeta > 0) return fromMeta;
+        const id = extractEntityId(playerOrId);
+        if (typeof resolvePlayerMaxHp === 'function') {
+            try {
+                const val = toFiniteNumber(resolvePlayerMaxHp(id !== null ? id : playerOrId));
+                if (val !== null && val > 0) return val;
+            } catch (_) {}
+        }
+        if (playerOrId && typeof playerOrId === 'object') {
+            const direct = readEntityMaxHp(playerOrId);
+            if (direct !== null) return direct;
+        }
+        const resolved = findPlayer(playerOrId);
+        if (resolved) {
+            const val = readEntityMaxHp(resolved);
+            if (val !== null) return val;
+        }
+        return null;
+    }
+
+    function isAnomalousAmount(dmg, { targetType, targetId, maxHp, idCandidates, ts }) {
+        if (dmg === null || !Number.isFinite(dmg) || dmg <= 0) {
+            recordAnomaly(
+                `${targetType}:invalid_amount`,
+                `anomalia descartada (${targetType} ${targetId ?? '?'}): amount invalido (${String(dmg)})`,
+                ts,
+            );
+            return 'invalid_amount';
+        }
+
+        if (dmg >= ANOMALY_ID_MIN && Array.isArray(idCandidates)) {
+            for (const candidate of idCandidates) {
+                const idNum = toFiniteNumber(candidate);
+                if (idNum !== null && idNum >= ANOMALY_ID_MIN && Math.abs(dmg - idNum) < 0.5) {
+                    recordAnomaly(
+                        `${targetType}:id_as_amount`,
+                        `anomalia descartada (${targetType} ${targetId ?? '?'}): amount=${dmg} coincide com entityId=${idNum}`,
+                        ts,
+                    );
+                    return 'amount_matches_id';
+                }
+            }
+        }
+
+        const ceiling = (maxHp !== null && maxHp > 0)
+            ? Math.max(maxHp * 2, DEFAULT_ANOMALY_CEILING_MIN)
+            : DEFAULT_ANOMALY_CEILING_MIN;
+        if (dmg > ceiling) {
+            recordAnomaly(
+                `${targetType}:amount_exceeds_ceiling`,
+                `anomalia descartada (${targetType} ${targetId ?? '?'}): amount=${dmg} acima do teto ${ceiling} (maxHp=${maxHp ?? 'null'})`,
+                ts,
+            );
+            return 'amount_exceeds_ceiling';
+        }
+
+        return null;
+    }
+
+    function isDuplicateHit(targetType, targetId, attackerKey, roundedAmount, ts) {
+        if (safeDedupeWindowMs <= 0) return false;
+        const key = `${targetType}|${targetId}|${attackerKey !== null && attackerKey !== undefined ? attackerKey : 'none'}|${roundedAmount}`;
+        const prevTs = dedupeBuckets.get(key);
+        if (prevTs !== undefined && ts >= prevTs && ts - prevTs <= safeDedupeWindowMs) {
+            droppedDuplicates += 1;
+            return true;
+        }
+        dedupeBuckets.set(key, ts);
+        if (dedupeBuckets.size > 256) {
+            const cutoff = ts - safeDedupeWindowMs;
+            for (const [k, v] of dedupeBuckets) {
+                if (v < cutoff) dedupeBuckets.delete(k);
+            }
+        }
+        return false;
+    }
+
     function consumeRateSlot(playerKey, ts) {
         const key = String(playerKey);
         const cutoff = ts - RATE_WINDOW_MS;
@@ -261,12 +409,17 @@ function createDamageNumberService({
         return Math.round(amount * 10) / 10;
     }
 
-    function detectCrit(amount, meta) {
+    function detectCrit(amount, meta, { targetType = 'npc', maxHp = null } = {}) {
         if (meta && typeof meta === 'object') {
             if (meta.crit === true || meta.isCrit === true || meta.critical === true) return true;
             if (meta.crit === false || meta.isCrit === false || meta.critical === false) return false;
         }
-        return amount >= safeCritThreshold;
+        if (maxHp !== null && maxHp > 0) {
+            const ratio = targetType === 'player' ? safePlayerCritRatio : safeNpcCritRatio;
+            return (amount / maxHp) >= ratio;
+        }
+        const fallback = targetType === 'player' ? safeFallbackPlayerCrit : safeFallbackNpcCrit;
+        return amount >= fallback;
     }
 
     function sendToPlayer(player, payload, ts) {
@@ -284,8 +437,8 @@ function createDamageNumberService({
         }
     }
 
-    function buildPayload({ kind, targetType, targetId, amount, crit, pos, ts }) {
-        return {
+    function buildPayload({ kind, targetType, targetId, amount, crit, pos, ts, maxHp = null, sourceType = null, sourceId = null, enemyId = null }) {
+        const payload = {
             id: nextId(),
             kind,
             incoming: kind === 'incoming',
@@ -296,6 +449,15 @@ function createDamageNumberService({
             pos: pos ? { x: pos.x, y: pos.y, z: pos.z } : null,
             ts,
         };
+        if (maxHp !== null && maxHp > 0) {
+            payload.maxHp = roundAmount(maxHp);
+        }
+        if (kind === 'incoming') {
+            payload.sourceType = sourceType || (sourceId !== null && sourceId !== undefined ? 'npc' : 'unknown');
+            payload.sourceId = sourceId !== undefined ? sourceId : null;
+            payload.enemyId = typeof enemyId === 'string' && enemyId.length > 0 ? enemyId : null;
+        }
+        return payload;
     }
 
     function emitNearby(pos, basePayload, excludeIds, ts) {
@@ -318,21 +480,38 @@ function createDamageNumberService({
     }
 
     function handleNpcDamaged(npcId, attackerId, amount, sourceNpcIdOrMeta, maybeMeta) {
-        const dmg = toFiniteNumber(amount);
-        if (dmg === null || dmg <= 0) return { emitted: 0, reason: 'invalid_amount' };
-
+        const ts = now();
         const cleanNpcId = extractEntityId(npcId);
         if (cleanNpcId === null) return { emitted: 0, reason: 'missing_npc' };
 
         const meta = (maybeMeta && typeof maybeMeta === 'object')
             ? maybeMeta
             : (sourceNpcIdOrMeta && typeof sourceNpcIdOrMeta === 'object' ? sourceNpcIdOrMeta : null);
+        const sourceNpcId = (sourceNpcIdOrMeta && typeof sourceNpcIdOrMeta !== 'object')
+            ? extractEntityId(sourceNpcIdOrMeta)
+            : null;
 
-        const ts = now();
-        const crit = detectCrit(dmg, meta);
-        const pos = normalizePos(meta?.pos) || normalizePos(meta?.targetPos) || safeResolveNpcPos(cleanNpcId);
+        const dmg = toFiniteNumber(amount);
+        const maxHp = safeResolveNpcMaxHp(cleanNpcId, meta);
         const attacker = findPlayer(attackerId);
         const attackerKey = extractEntityId(attacker) ?? extractEntityId(attackerId);
+
+        const anomalyReason = isAnomalousAmount(dmg, {
+            targetType: 'npc',
+            targetId: cleanNpcId,
+            maxHp,
+            idCandidates: [cleanNpcId, sourceNpcId, attackerKey],
+            ts,
+        });
+        if (anomalyReason) return { emitted: 0, reason: anomalyReason };
+
+        const roundedDmg = roundAmount(dmg);
+        if (isDuplicateHit('npc', cleanNpcId, attackerKey, roundedDmg, ts)) {
+            return { emitted: 0, reason: 'duplicate', targetType: 'npc', targetId: cleanNpcId };
+        }
+
+        const crit = detectCrit(dmg, meta, { targetType: 'npc', maxHp });
+        const pos = normalizePos(meta?.pos) || normalizePos(meta?.targetPos) || safeResolveNpcPos(cleanNpcId);
 
         let sent = 0;
         const payload = buildPayload({
@@ -343,6 +522,7 @@ function createDamageNumberService({
             crit,
             pos,
             ts,
+            maxHp,
         });
 
         if (attacker && sendToPlayer(attacker, payload, ts)) {
@@ -353,29 +533,48 @@ function createDamageNumberService({
             sent += emitNearby(pos, payload, attackerKey !== null ? [attackerKey] : [], ts);
         }
 
-        return { emitted: sent, crit, targetType: 'npc', targetId: cleanNpcId };
+        return { emitted: sent, crit, targetType: 'npc', targetId: cleanNpcId, maxHp };
     }
 
-    function handlePlayerDamaged(victim, attacker, amount, info) {
-        const dmg = toFiniteNumber(amount);
-        if (dmg === null || dmg <= 0) return { emitted: 0, reason: 'invalid_amount' };
-
-        const meta = info && typeof info === 'object' ? info : null;
+    // Official ArcaneMPServer.exe signature:
+    // playerDamaged(victim: Player, amount: number, sourceNpcId: number, enemyId: string)
+    function handlePlayerDamaged(victim, amount, sourceNpcId, enemyIdOrMeta) {
+        const ts = now();
         const victimPlayer = findPlayer(victim);
         const victimId = extractEntityId(victimPlayer) ?? extractEntityId(victim);
         if (victimId === null && !victimPlayer) return { emitted: 0, reason: 'missing_victim' };
 
-        const attackerPlayer = findPlayer(attacker);
-        const attackerId = extractEntityId(attackerPlayer) ?? extractEntityId(attacker);
+        const meta = enemyIdOrMeta && typeof enemyIdOrMeta === 'object' ? enemyIdOrMeta : null;
+        const enemyId = typeof enemyIdOrMeta === 'string' && enemyIdOrMeta.length > 0
+            ? enemyIdOrMeta
+            : (typeof meta?.enemyId === 'string' && meta.enemyId.length > 0 ? meta.enemyId : null);
+        const cleanSourceNpcId = extractEntityId(sourceNpcId);
+        const sourceType = cleanSourceNpcId !== null ? 'npc' : 'unknown';
 
-        const ts = now();
-        const crit = detectCrit(dmg, meta);
+        const dmg = toFiniteNumber(amount);
+        const maxHp = safeResolvePlayerMaxHp(victimPlayer || victimId, meta);
+
+        const anomalyReason = isAnomalousAmount(dmg, {
+            targetType: 'player',
+            targetId: victimId,
+            maxHp,
+            idCandidates: [cleanSourceNpcId, victimId],
+            ts,
+        });
+        if (anomalyReason) return { emitted: 0, reason: anomalyReason };
+
+        const roundedDmg = roundAmount(dmg);
+        const dedupeAttacker = cleanSourceNpcId !== null ? cleanSourceNpcId : (enemyId || 'unknown');
+        if (isDuplicateHit('player', victimId, dedupeAttacker, roundedDmg, ts)) {
+            return { emitted: 0, reason: 'duplicate', targetType: 'player', targetId: victimId };
+        }
+
+        const crit = detectCrit(dmg, meta, { targetType: 'player', maxHp });
         const pos = normalizePos(meta?.pos)
             || normalizePos(meta?.targetPos)
             || safeResolvePlayerPos(victimPlayer || victimId);
 
         let sent = 0;
-
         if (victimPlayer) {
             const incomingPayload = buildPayload({
                 kind: 'incoming',
@@ -385,43 +584,26 @@ function createDamageNumberService({
                 crit,
                 pos,
                 ts,
+                maxHp,
+                sourceType,
+                sourceId: cleanSourceNpcId,
+                enemyId,
             });
             if (sendToPlayer(victimPlayer, incomingPayload, ts)) {
                 sent += 1;
             }
         }
 
-        const isSelfDamage = attackerId !== null && victimId !== null && isSameId(attackerId, victimId);
-        if (attackerPlayer && !isSelfDamage) {
-            const dealtPayload = buildPayload({
-                kind: 'dealt',
-                targetType: 'player',
-                targetId: victimId,
-                amount: dmg,
-                crit,
-                pos,
-                ts,
-            });
-            if (sendToPlayer(attackerPlayer, dealtPayload, ts)) {
-                sent += 1;
-            }
-            if (allowNearbyDealt && pos) {
-                sent += emitNearby(pos, dealtPayload, [victimId, attackerId], ts);
-            }
-        } else if (allowNearbyDealt && pos && !isSelfDamage) {
-            const nearbyPayload = buildPayload({
-                kind: 'dealt',
-                targetType: 'player',
-                targetId: victimId,
-                amount: dmg,
-                crit,
-                pos,
-                ts,
-            });
-            sent += emitNearby(pos, nearbyPayload, [victimId, attackerId].filter((v) => v !== null), ts);
-        }
-
-        return { emitted: sent, crit, targetType: 'player', targetId: victimId };
+        return {
+            emitted: sent,
+            crit,
+            targetType: 'player',
+            targetId: victimId,
+            sourceType,
+            sourceId: cleanSourceNpcId,
+            enemyId,
+            maxHp,
+        };
     }
 
     function attachEvents(targetEvents = events) {
@@ -434,8 +616,8 @@ function createDamageNumberService({
         const onNpcDamaged = (npcId, attackerId, amount, sourceNpcId, meta) => {
             handleNpcDamaged(npcId, attackerId, amount, sourceNpcId, meta);
         };
-        const onPlayerDamaged = (victim, attacker, amount, info) => {
-            handlePlayerDamaged(victim, attacker, amount, info);
+        const onPlayerDamaged = (victim, amount, sourceNpcId, enemyId) => {
+            handlePlayerDamaged(victim, amount, sourceNpcId, enemyId);
         };
 
         targetEvents.on('npcDamaged', onNpcDamaged);
@@ -467,9 +649,17 @@ function createDamageNumberService({
         attachedDisposers.clear();
     }
 
+    function clearPlayer(playerOrId) {
+        const id = extractEntityId(playerOrId);
+        if (id === null) return;
+        rateBuckets.delete(String(id));
+    }
+
     function stop() {
         detach();
         rateBuckets.clear();
+        dedupeBuckets.clear();
+        anomalyLogTimes.clear();
     }
 
     function getStats() {
@@ -477,8 +667,15 @@ function createDamageNumberService({
             attachedCount: attachedDisposers.size,
             emittedCount,
             droppedCount,
+            droppedAnomalies,
+            droppedDuplicates,
             trackedPlayers: rateBuckets.size,
-            critThreshold: safeCritThreshold,
+            critThreshold: safeFallbackNpcCrit,
+            fallbackNpcCritThreshold: safeFallbackNpcCrit,
+            fallbackPlayerCritThreshold: safeFallbackPlayerCrit,
+            npcCritRatio: safeNpcCritRatio,
+            playerCritRatio: safePlayerCritRatio,
+            dedupeWindowMs: safeDedupeWindowMs,
             maxEventsPerSecond: safeMaxPerSec,
             nearbyRadiusCm: safeNearbyRadiusCm,
             emitNearbyDealt: allowNearbyDealt,
@@ -490,6 +687,7 @@ function createDamageNumberService({
         DEFAULT_DAMAGE_NUMBER_PREFS,
         attachEvents,
         detach,
+        clearPlayer,
         stop,
         handleNpcDamaged,
         handlePlayerDamaged,

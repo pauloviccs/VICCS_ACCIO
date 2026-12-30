@@ -500,6 +500,6 @@ test('onNpcDied reports only granted drops, surfaces failed drops, and ignores d
     assert.equal(killEvents[0].p.failedDrops.length, 1);
     assert.equal(killEvents[0].p.failedDrops[0].itemId, 'acromantula_venom');
     assert.ok(logger.entries.error.some((l) => l.includes('acromantula_venom')));
-    assert.ok(notifications.some((n) => n.tone === 'success' && n.description.includes('2x spider_fang')));
-    assert.ok(notifications.some((n) => n.tone === 'error' && n.description.includes('acromantula_venom')));
+    assert.ok(notifications.some((n) => n.tone === 'reward' && n.description.includes('+2x Presa de Aranha')));
+    assert.ok(notifications.some((n) => n.tone === 'error' && n.description.includes('Veneno de Acromântula')));
 });

@@ -71,6 +71,29 @@ const DEFAULT_ENTRIES = Object.freeze([
         windowMs: 60000,
         reason: 'Fase 1 reteste 12d: permitir pocao Wiggenweld nativa no HealthPotionStorage.',
     }),
+    Object.freeze({
+        itemId: 'LeapingToadstool_Byproduct',
+        holder: 'ResourceInventory',
+        enabled: true,
+        uniqueOnly: false,
+        maxCount: 3,
+        maxPerWindow: 10,
+        windowMs: 60000,
+        reason: 'Cogumelo Saltador nativo (coletavel natural sem auto-loot).',
+    }),
+]);
+
+const SILENT_OUTCOME_REASONS = new Set([
+    'duplicate_adoption_id',
+    'in_flight',
+    'character_loading',
+    'not_addition',
+    'api_unavailable',
+    'invalid_delta',
+    'invalid_adoption_id',
+    'invalid_item',
+    'invalid_count',
+    'already_owned',
 ]);
 
 const NON_RETRYABLE_CODES = new Set([
@@ -207,6 +230,7 @@ function createNativeAdoptionBridge({
     enabled = true,
     logger = null,
     now = () => Date.now(),
+    onOutcome = null,
 } = {}) {
     const cfg = config && typeof config === 'object' ? config : {};
     const bridgeEnabled = enabled !== false && cfg.enabled !== false;
@@ -256,6 +280,15 @@ function createNativeAdoptionBridge({
         return next;
     }
 
+    function emitOutcome(payload) {
+        if (typeof onOutcome !== 'function') return;
+        try {
+            onOutcome(payload);
+        } catch (err) {
+            logger?.warn?.(`[native-adoption] exceção em onOutcome: ${errorMessageOf(err)}`);
+        }
+    }
+
     function bumpReject(reason, playerId, entryKey, detail, level = null) {
         stats.rejected += 1;
         stats.rejectedByReason[reason] = (stats.rejectedByReason[reason] || 0) + 1;
@@ -278,7 +311,9 @@ function createNativeAdoptionBridge({
             } else {
                 logger?.warn?.(msg);
             }
+            return true;
         }
+        return false;
     }
 
     function checkLoadingGuard(playerId, inventory, ts) {
@@ -517,7 +552,22 @@ function createNativeAdoptionBridge({
 
         const rule = allowlist.get(entryKey);
         if (!rule || !rule.enabled) {
-            bumpReject('not_allowlisted', playerId, entryKey, rule ? 'desabilitado na política' : 'fora da allowlist');
+            const detail = rule ? 'desabilitado na política' : 'fora da allowlist';
+            const shouldNotify = bumpReject('not_allowlisted', playerId, entryKey, detail);
+            // Não notifica ruído de item explicitamente desabilitado na política (ex.: BroomDarkWizard1 no carregamento).
+            if (shouldNotify && !rule && !SILENT_OUTCOME_REASONS.has('not_allowlisted')) {
+                emitOutcome({
+                    outcome: 'rejected',
+                    player,
+                    itemId: rawItemId,
+                    holder: rawHolder,
+                    count,
+                    reason: 'not_allowlisted',
+                    detail,
+                    errorCode: null,
+                    ts: now(),
+                });
+            }
             return { accepted: false, reason: 'not_allowlisted' };
         }
 
@@ -552,7 +602,21 @@ function createNativeAdoptionBridge({
 
         if (rule.uniqueOnly) {
             if (count !== 1) {
-                bumpReject('max_count_exceeded', playerId, rule.key, `uniqueOnly count=${count}`);
+                const detail = `uniqueOnly count=${count}`;
+                const shouldNotify = bumpReject('max_count_exceeded', playerId, rule.key, detail);
+                if (shouldNotify && !SILENT_OUTCOME_REASONS.has('max_count_exceeded')) {
+                    emitOutcome({
+                        outcome: 'rejected',
+                        player,
+                        itemId: rawItemId,
+                        holder: rawHolder,
+                        count,
+                        reason: 'max_count_exceeded',
+                        detail,
+                        errorCode: null,
+                        ts,
+                    });
+                }
                 return { accepted: false, reason: 'max_count_exceeded' };
             }
             const ownership = findOwnedHolders(inventory, rule.itemId);
@@ -581,18 +645,46 @@ function createNativeAdoptionBridge({
                 };
             }
         } else if (count > rule.maxCount) {
-            bumpReject('max_count_exceeded', playerId, rule.key, `count=${count} > max=${rule.maxCount}`);
+            const detail = `count=${count} > max=${rule.maxCount}`;
+            const shouldNotify = bumpReject('max_count_exceeded', playerId, rule.key, detail);
+            if (shouldNotify && !SILENT_OUTCOME_REASONS.has('max_count_exceeded')) {
+                emitOutcome({
+                    outcome: 'rejected',
+                    player,
+                    itemId: rawItemId,
+                    holder: rawHolder,
+                    count,
+                    reason: 'max_count_exceeded',
+                    detail,
+                    errorCode: null,
+                    ts,
+                });
+            }
             return { accepted: false, reason: 'max_count_exceeded' };
         }
 
         const quota = reserveWindowQuota(playerId, rule, count, ts);
         if (!quota.allowed) {
-            bumpReject(
+            const detail = `usado=${quota.used}+${count} > ${rule.maxPerWindow}/${Math.round(rule.windowMs / 1000)}s`;
+            const shouldNotify = bumpReject(
                 'rate_limited',
                 playerId,
                 rule.key,
-                `usado=${quota.used}+${count} > ${rule.maxPerWindow}/${Math.round(rule.windowMs / 1000)}s`,
+                detail,
             );
+            if (shouldNotify && !SILENT_OUTCOME_REASONS.has('rate_limited')) {
+                emitOutcome({
+                    outcome: 'rejected',
+                    player,
+                    itemId: rawItemId,
+                    holder: rawHolder,
+                    count,
+                    reason: 'rate_limited',
+                    detail,
+                    errorCode: null,
+                    ts,
+                });
+            }
             return { accepted: false, reason: 'rate_limited' };
         }
 
@@ -611,6 +703,7 @@ function createNativeAdoptionBridge({
             if (err) {
                 const code = errorCodeOf(err);
                 const message = errorMessageOf(err);
+                const errTs = now();
                 stats.errors += 1;
                 // Apenas STALE_NATIVE_DELTA libera a cota da janela (item não foi adicionado).
                 // Outros erros mantêm reserva contra spam em loop; NUNCA há retry automático.
@@ -626,19 +719,49 @@ function createNativeAdoptionBridge({
                         `[native-adoption] erro inesperado ao adotar ${rawItemId}@${rawHolder} x${count} player=#${playerId} (${code}: ${message})`,
                     );
                 }
+                const errKey = `${playerId}:${rule.key}:${code}`;
+                const lastErrTs = rejectLogAt.get(errKey) || 0;
+                if (errTs - lastErrTs >= rejectLogCooldownMs) {
+                    rejectLogAt.set(errKey, errTs);
+                    emitOutcome({
+                        outcome: NON_RETRYABLE_CODES.has(code) ? 'rejected' : 'error',
+                        player,
+                        itemId: rawItemId,
+                        holder: rawHolder,
+                        count,
+                        reason: code,
+                        detail: message,
+                        errorCode: code,
+                        ts: errTs,
+                    });
+                }
                 return;
             }
 
             stats.adopted += 1;
-            const rev = result && typeof result === 'object' && result.revision !== undefined
+            const revNum = result && typeof result === 'object' && result.revision !== undefined
                 ? result.revision
-                : '?';
-            const reasonTag = typeof delta.reason === 'string' && delta.reason.trim()
-                ? ` reason=${delta.reason.trim()}`
+                : null;
+            const rev = revNum !== null ? revNum : '?';
+            const pickupReason = typeof delta.reason === 'string' && delta.reason.trim()
+                ? delta.reason.trim()
                 : '';
+            const reasonTag = pickupReason ? ` reason=${pickupReason}` : '';
             logger?.info?.(
                 `[native-adoption] adotado ${rawItemId}@${rawHolder} +${count} player=#${playerId} rev=${rev} seq=${delta.sequence ?? '?'}${reasonTag}`,
             );
+            emitOutcome({
+                outcome: 'adopted',
+                player,
+                itemId: rawItemId,
+                holder: rawHolder,
+                count,
+                reason: pickupReason || 'native_pickup',
+                revision: revNum,
+                sequence: delta.sequence ?? null,
+                adoptionId,
+                ts: now(),
+            });
         };
 
         const adoptOptions = {

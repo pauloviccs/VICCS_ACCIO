@@ -23,6 +23,15 @@
     const DEFAULT_TTL_MS = 1100;
     const DEFAULT_MAX_ENTRIES = 24;
     const DEFAULT_HEAD_OFFSET_Z = 140;
+    const STACK_WINDOW_MS = 400;
+    const STACK_CLUSTER_RADIUS_CM = 120;
+    const STACK_SLOTS = Object.freeze([
+        Object.freeze({ x: 0, y: 0, driftX: 0 }),
+        Object.freeze({ x: -46, y: -24, driftX: -12 }),
+        Object.freeze({ x: 46, y: -24, driftX: 12 }),
+        Object.freeze({ x: -24, y: -52, driftX: -8 }),
+        Object.freeze({ x: 24, y: -52, driftX: 8 }),
+    ]);
     const MIN_SIZE = 0.6;
     const MAX_SIZE = 1.8;
     const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
@@ -145,11 +154,54 @@
         }
 
         function computeScatter(seq, kind) {
-            const slots = [-0.04, 0.035, -0.02, 0.05, 0.0, -0.055, 0.025];
+            const slots = [-0.06, 0.06, -0.03, 0.085, 0.0, -0.085, 0.03];
             const jitterX = slots[seq % slots.length];
             const baseY = kind === 'incoming' ? 0.54 : 0.42;
-            const jitterY = ((seq % 3) - 1) * 0.025;
+            const jitterY = ((seq % 3) - 1) * 0.035;
             return { x: 0.5 + jitterX, y: baseY + jitterY };
+        }
+
+        function computeStackPlacement(targetKey, pos, ts) {
+            const usedSlots = new Set();
+            let clusterCount = 0;
+
+            for (const existing of activeItems) {
+                if (!existing || ts - existing.createdAt > STACK_WINDOW_MS) continue;
+                let sameCluster = existing.targetKey === targetKey;
+                if (!sameCluster && pos && existing.pos) {
+                    const dist = Math.hypot(
+                        existing.pos.x - pos.x,
+                        existing.pos.y - pos.y,
+                        existing.pos.z - pos.z,
+                    );
+                    if (Number.isFinite(dist) && dist <= STACK_CLUSTER_RADIUS_CM) {
+                        sameCluster = true;
+                    }
+                }
+                if (sameCluster) {
+                    clusterCount += 1;
+                    if (Number.isInteger(existing.stackSlot)) {
+                        usedSlots.add(existing.stackSlot % STACK_SLOTS.length);
+                    }
+                }
+            }
+
+            let slotIndex = clusterCount % STACK_SLOTS.length;
+            for (let i = 0; i < STACK_SLOTS.length; i += 1) {
+                if (!usedSlots.has(i)) {
+                    slotIndex = i;
+                    break;
+                }
+            }
+
+            const tier = Math.min(3, Math.floor(clusterCount / STACK_SLOTS.length));
+            const slot = STACK_SLOTS[slotIndex];
+            return {
+                stackSlot: slotIndex,
+                stackOffsetX: slot.x,
+                stackOffsetY: slot.y - tier * 26,
+                seedX: slot.driftX,
+            };
         }
 
         function projectItem(item, ts) {
@@ -163,6 +215,9 @@
                 crit: item.crit,
                 progress,
                 seedX: item.seedX,
+                stackSlot: item.stackSlot,
+                stackOffsetX: item.stackOffsetX,
+                stackOffsetY: item.stackOffsetY,
                 normalized: true,
                 visible: false,
             };
@@ -207,9 +262,12 @@
         }
 
         function tick(force = false) {
-            if (!isHudReady()) return { emitted: false, count: 0 };
             const ts = now();
             pruneExpired(ts);
+            if (!isHudReady()) {
+                if (activeItems.length === 0) stopTimer();
+                return { emitted: false, count: 0 };
+            }
 
             if (!prefs.enabled || activeItems.length === 0) {
                 safeEmit({ items: [], prefs: { ...prefs }, ts, force: true });
@@ -245,20 +303,29 @@
             pruneExpired(ts);
 
             localSeq += 1;
+            const targetType = payload.targetType === 'player' ? 'player' : 'npc';
+            const targetId = payload.targetId !== undefined ? payload.targetId : null;
+            const pos = normalizePos(payload.pos);
+            const targetKey = targetId !== null ? `${targetType}:${String(targetId)}` : `${kind}:no_target`;
+            const stack = computeStackPlacement(targetKey, pos, ts);
             const scatter = computeScatter(localSeq, kind);
             const itemTtl = Math.max(200, Math.trunc(toFiniteNumber(payload.ttlMs) || safeTtlMs));
             const entry = {
                 id: payload.id ? String(payload.id) : `dmg_local_${localSeq}`,
                 kind,
-                targetType: payload.targetType === 'player' ? 'player' : 'npc',
-                targetId: payload.targetId !== undefined ? payload.targetId : null,
+                targetType,
+                targetId,
+                targetKey,
                 amount,
                 crit: Boolean(payload.crit),
-                pos: normalizePos(payload.pos),
+                pos,
                 createdAt: ts,
                 ttlMs: itemTtl,
                 expiresAt: ts + itemTtl,
-                seedX: ((localSeq % 5) - 2) * 14,
+                seedX: stack.seedX,
+                stackSlot: stack.stackSlot,
+                stackOffsetX: stack.stackOffsetX,
+                stackOffsetY: stack.stackOffsetY,
                 fallbackX: scatter.x,
                 fallbackY: scatter.y,
             };

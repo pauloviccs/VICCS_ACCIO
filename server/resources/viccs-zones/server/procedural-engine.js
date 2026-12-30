@@ -15,6 +15,49 @@ const {
     clampNumber,
 } = require('../shared/geometry');
 
+const LOOT_LABELS_PT = Object.freeze({
+    galleons: 'Galeões',
+    knuts: 'Galeões',
+    spider_fang: 'Presa de Aranha',
+    acromantula_venom: 'Veneno de Acromântula',
+    moonstone: 'Pedra da Lua',
+    leapingtoadstool_byproduct: 'Cogumelo Saltador',
+    wolf_byproduct: 'Subproduto de Lobo',
+    woundcleaning: 'Poção Wiggenweld',
+    wiggenweld_potion: 'Poção Wiggenweld',
+});
+
+function normalizeLootKey(raw) {
+    return String(raw || '').trim().toLowerCase().replace(/^native:/, '');
+}
+
+function formatLootLabelPt(itemId) {
+    const key = normalizeLootKey(itemId);
+    if (!key) return 'Item';
+    if (LOOT_LABELS_PT[key]) return LOOT_LABELS_PT[key];
+    return String(itemId || '')
+        .trim()
+        .replace(/^native:/i, '')
+        .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+        .replace(/[_-]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .split(' ')
+        .map((w) => (w ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : ''))
+        .join(' ');
+}
+
+function formatDropEntryPt(drop, withPlus = true) {
+    const key = normalizeLootKey(drop?.itemId);
+    const amount = Math.max(0, Math.trunc(Number(drop?.amount) || 0));
+    const label = formatLootLabelPt(drop?.itemId);
+    const prefix = withPlus ? '+' : '';
+    if (key === 'galleons' || key === 'knuts') {
+        return `${prefix}${amount} ${label}`;
+    }
+    return `${prefix}${amount}x ${label}`;
+}
+
 const LEGACY_PROP_MODEL_ALIASES = Object.freeze({
     '/Game/Environment/Props/Moonstone_Cluster_Small': '/Game/Gameplay/Moonstone/Blueprints/BP_Moonstone_S.BP_Moonstone_S_C',
     '/Game/Environment/Props/Moonstone_Cluster_Large': '/Game/Gameplay/Moonstone/Blueprints/BP_Moonstone_L.BP_Moonstone_L_C',
@@ -739,16 +782,22 @@ function createProceduralEngine({
                 }
             }
             if (grantedDrops.length > 0) {
-                const summary = grantedDrops.map((d) => `${d.amount}x ${d.itemId}`).join(', ');
+                events?.emit?.('viccs:loot:autoGranted', {
+                    playerId: Number(killer.id),
+                    drops: grantedDrops.map((d) => ({ itemId: d.itemId, count: d.amount })),
+                    displayName: entry.displayName || null,
+                    ts: Date.now(),
+                });
+                const summary = grantedDrops.map((d) => formatDropEntryPt(d, true)).join(', ');
                 viccsUi?.notify?.(killer, {
                     title: entry.displayName || 'Criatura Derrotada',
                     description: `Espólios obtidos: ${summary}`,
-                    tone: 'success',
-                    duration: 3200,
+                    tone: 'reward',
+                    duration: 3600,
                 });
             }
             if (failedDrops.length > 0) {
-                const failSummary = failedDrops.map((d) => `${d.amount}x ${d.itemId}`).join(', ');
+                const failSummary = failedDrops.map((d) => formatDropEntryPt(d, false)).join(', ');
                 viccsUi?.notify?.(killer, {
                     title: entry.displayName || 'Falha nos Espólios',
                     description: `Não foi possível entregar: ${failSummary}. Contate a equipe.`,
@@ -803,12 +852,21 @@ function createProceduralEngine({
             return false;
         }
 
+        const harvestedItemId = res.itemId || variant.itemId;
+        events?.emit?.('viccs:loot:autoGranted', {
+            playerId: Number(player.id),
+            drops: [{ itemId: harvestedItemId, count: amount }],
+            displayName: node.label || null,
+            ts: Date.now(),
+        });
+
         if (player.connected !== false) {
+            const harvestSummary = formatDropEntryPt({ itemId: harvestedItemId, amount }, true);
             viccsUi?.audioCue?.(player, 'uiConfirm', 1.2);
             viccsUi?.notify?.(player, {
                 title: node.label || 'Recurso Extraído',
-                description: `Você coletou ${amount}x ${res.itemId || variant.itemId}.`,
-                tone: 'success',
+                description: `Você coletou ${harvestSummary}.`,
+                tone: 'reward',
                 duration: 3200,
             });
         }

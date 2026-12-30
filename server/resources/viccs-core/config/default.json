@@ -104,6 +104,16 @@
                 "maxPerWindow": 10,
                 "windowMs": 60000,
                 "reason": "Fase 1 reteste 12d: permitir pocao Wiggenweld nativa no HealthPotionStorage."
+            },
+            {
+                "itemId": "LeapingToadstool_Byproduct",
+                "holder": "ResourceInventory",
+                "enabled": true,
+                "uniqueOnly": false,
+                "maxCount": 3,
+                "maxPerWindow": 10,
+                "windowMs": 60000,
+                "reason": "Cogumelo Saltador nativo (coletavel natural sem auto-loot)."
             }
         ]
     }

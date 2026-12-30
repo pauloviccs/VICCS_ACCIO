@@ -25,7 +25,8 @@
       "balance",
       "restartControl",
       "downed",
-      "mobHealthState"
+      "mobHealthState",
+      "damageNumbers"
     ],
     "resourceDependencies": [
       {

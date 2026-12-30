@@ -163,17 +163,20 @@
             return { x: sx, y: sy };
         }
 
-        function applyNodeVisual(node, item, coords) {
+        function applyNodeVisual(node, item, coords, viewport) {
             const kind = item.kind === 'incoming' || item.incoming === true ? 'incoming' : 'dealt';
             const crit = Boolean(item.crit);
             const progress = Math.max(0, Math.min(1, toFiniteNumber(item.progress) ?? 0));
             const eased = easeOutCubic(progress);
             const seedX = toFiniteNumber(item.seedX) ?? 0;
+            const stackOffsetX = toFiniteNumber(item.stackOffsetX) ?? 0;
+            const stackOffsetY = toFiniteNumber(item.stackOffsetY) ?? 0;
 
+            const vp = resolveViewport(viewport);
             const risePx = kind === 'incoming' ? 42 * eased : 68 * eased;
             const driftX = seedX * (0.35 + 0.65 * eased);
-            const posX = coords.x + driftX;
-            const posY = coords.y - risePx;
+            const posX = Math.max(32, Math.min(vp.width - 32, coords.x + stackOffsetX + driftX));
+            const posY = Math.max(28, Math.min(vp.height - 28, coords.y + stackOffsetY - risePx));
 
             // Pop-in scale for fresh hits, stronger punch for crits
             let popScale = 1.0;
@@ -266,7 +269,7 @@
                 const coords = resolveCoords(item, viewport);
                 if (!coords) continue;
 
-                applyNodeVisual(nodes[used], item, coords);
+                applyNodeVisual(nodes[used], item, coords, viewport);
                 used += 1;
             }
 

@@ -103,6 +103,35 @@ const nativeAdoptionBridge = createNativeAdoptionBridge({
     config: config.nativeAdoption,
     enabled: config.featureToggles?.enabled !== false && config.featureToggles?.nativeAdoptionEnabled !== false,
     logger,
+    onOutcome: (out) => {
+        if (!out || !out.player) return;
+        if (out.outcome === 'adopted') {
+            Events.emit('viccs:loot:collected', {
+                player: out.player,
+                source: 'native',
+                adoptionId: out.adoptionId,
+                items: [{ itemId: out.itemId, count: out.count }],
+                revision: out.revision,
+                sequence: out.sequence,
+                reason: out.reason,
+                ts: out.ts,
+            });
+            return;
+        }
+        if (out.outcome === 'rejected' || out.outcome === 'error') {
+            Events.emit('viccs:loot:collectFailed', {
+                player: out.player,
+                source: 'native',
+                itemId: out.itemId,
+                holder: out.holder,
+                count: out.count,
+                reason: out.reason,
+                detail: out.detail,
+                errorCode: out.errorCode,
+                ts: out.ts,
+            });
+        }
+    },
 });
 
 function status() {
@@ -439,9 +468,28 @@ function stopMobHealthState() {
     }
 }
 
+function resolvePlayerMaxHp(playerOrId) {
+    try {
+        const p = typeof playerOrId === 'object'
+            ? playerOrId
+            : (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getById === 'function'
+                ? PlayerManager.getById(Number(playerOrId))
+                : null);
+        if (!p) return null;
+        const raw = typeof p.getMaxHealth === 'function'
+            ? p.getMaxHealth()
+            : (p.maxHealth ?? p.maxHp ?? null);
+        const val = Number(raw);
+        return Number.isFinite(val) && val > 0 ? val : null;
+    } catch (_) {
+        return null;
+    }
+}
+
 const damageNumberService = createDamageNumberService({
     events: Events,
     resolveNpcPos: (npcId) => resolveNpcPos(npcId),
+    resolveNpcMaxHp: (npcId) => resolveNpcMaxHp(npcId),
     resolvePlayerPos: (player) => {
         try {
             const p = typeof player === 'object' ? player : (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getById === 'function' ? PlayerManager.getById(Number(player)) : null);
@@ -453,6 +501,7 @@ const damageNumberService = createDamageNumberService({
             return null;
         }
     },
+    resolvePlayerMaxHp: (playerOrId) => resolvePlayerMaxHp(playerOrId),
     listPlayers: () => (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getAll === 'function' ? PlayerManager.getAll() : []),
     resolvePlayer: (id) => (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getById === 'function' ? PlayerManager.getById(Number(id)) || null : null),
     logger,
@@ -489,6 +538,7 @@ Events.on('playerDisconnect', (player) => {
     ticketBridge.clearPlayer(player);
     roleBridge.clearPlayer(player);
     nativeAdoptionBridge.clearPlayer(player);
+    damageNumberService.clearPlayer(player);
 });
 
 registry.register(RESOURCE_NAME, {

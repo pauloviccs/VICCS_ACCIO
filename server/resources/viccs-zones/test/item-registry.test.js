@@ -367,7 +367,7 @@ for (const [label, cfg] of [
         for (const ev of killEvents) {
             assert.equal(ev.payload.failedDrops, undefined, `Kill não deve ter failedDrops: ${JSON.stringify(ev.payload)}`);
         }
-        assert.ok(notifications.some((n) => n.tone === 'success' && n.description.includes('acromantula_venom')));
+        assert.ok(notifications.some((n) => n.tone === 'reward' && n.description.includes('Veneno de Acromântula')));
     });
 }
 

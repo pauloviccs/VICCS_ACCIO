@@ -222,65 +222,187 @@ test('damageNumberService: npcDamaged emite APENAS para atacante (e opcionalment
     assert.equal(events2.listenerCount('npcDamaged'), 0);
 });
 
-test('damageNumberService: playerDamaged emite incoming para vitima, dealt para atacante e suporta objetos ou IDs', () => {
+test('damageNumberService: playerDamaged segue assinatura REAL (victim, amount, npcId, enemyId) e nunca emite dealt fantasma', () => {
     const events = createMockEvents();
     const victim = createMockPlayer(10, { x: 200, y: 300, z: 50 });
-    const attacker = createMockPlayer(20, { x: 0, y: 0, z: 50 });
     const bystander = createMockPlayer(30, { x: 210, y: 300, z: 50 });
 
     const service = createDamageNumberService({
         events,
-        listPlayers: () => [victim, attacker, bystander],
+        listPlayers: () => [victim, bystander],
+        resolvePlayerMaxHp: (id) => (String(id) === '10' ? 100 : null),
         now: () => 5000,
     });
     service.attachEvents();
 
-    // Chamada com IDs numericos
-    events.emit('playerDamaged', 10, 20, 32, null);
+    // Assinatura real do ArcaneMPServer.exe: (player, amount, npcId, enemyId)
+    events.emit('playerDamaged', victim, 18, 4294967308, 'Spider_Venomous');
     assert.equal(victim.emitted.length, 1);
-    assert.equal(victim.emitted[0].data.kind, 'incoming');
-    assert.equal(victim.emitted[0].data.incoming, true);
-    assert.equal(victim.emitted[0].data.targetType, 'player');
-    assert.equal(victim.emitted[0].data.targetId, 10);
-    assert.equal(victim.emitted[0].data.amount, 32);
-    assert.deepEqual(victim.emitted[0].data.pos, { x: 200, y: 300, z: 50 });
-
-    assert.equal(attacker.emitted.length, 1);
-    assert.equal(attacker.emitted[0].data.kind, 'dealt');
-    assert.equal(attacker.emitted[0].data.incoming, false);
-    assert.equal(attacker.emitted[0].data.targetId, 10);
-
+    const data = victim.emitted[0].data;
+    assert.equal(data.kind, 'incoming');
+    assert.equal(data.incoming, true);
+    assert.equal(data.targetType, 'player');
+    assert.equal(data.targetId, 10);
+    assert.equal(data.amount, 18);
+    assert.equal(data.crit, false);
+    assert.equal(data.maxHp, 100);
+    assert.equal(data.sourceType, 'npc');
+    assert.equal(data.sourceId, 4294967308);
+    assert.equal(data.enemyId, 'Spider_Venomous');
+    assert.deepEqual(data.pos, { x: 200, y: 300, z: 50 });
     assert.equal(bystander.emitted.length, 0);
 
-    // Self-damage com objetos: emite apenas incoming para vitima
-    events.emit('playerDamaged', victim, victim, 15, { crit: false });
+    // Origem desconhecida (npcId nulo) e ID numerico de vitima
+    events.emit('playerDamaged', 10, 22, null, null);
     assert.equal(victim.emitted.length, 2);
     assert.equal(victim.emitted[1].data.kind, 'incoming');
-    assert.equal(attacker.emitted.length, 1);
+    assert.equal(victim.emitted[1].data.amount, 22);
+    assert.equal(victim.emitted[1].data.crit, true); // 22/100 >= 0.20
+    assert.equal(victim.emitted[1].data.sourceType, 'unknown');
+    assert.equal(victim.emitted[1].data.sourceId, null);
+    assert.equal(victim.emitted[1].data.enemyId, null);
 
     service.stop();
 });
 
-test('damageNumberService: deteccao de crit via flag explicita e fallback >= threshold (45)', () => {
+test('damageNumberService: guarda anti-ID e anti-lixo descarta 4294967308, invalidos e teto absurdo com warning throttled', () => {
+    let clock = 1000;
+    const warnings = [];
+    const events = createMockEvents();
+    const victim = createMockPlayer(10);
+    const attacker = createMockPlayer(1);
+
+    const service = createDamageNumberService({
+        events,
+        listPlayers: () => [victim, attacker],
+        resolveNpcMaxHp: (id) => (String(id) === '9' ? 8000 : 300),
+        resolvePlayerMaxHp: () => 100,
+        logger: { warn: (msg) => warnings.push(msg) },
+        now: () => clock,
+    });
+    service.attachEvents();
+
+    // Se algum evento mandar npcId 4294967308 como amount -> descartado
+    const r1 = service.handlePlayerDamaged(victim, 4294967308, 4294967308, 'Spider_Venomous');
+    assert.equal(r1.emitted, 0);
+    assert.equal(r1.reason, 'amount_matches_id');
+
+    // Repeticao imediata do mesmo tipo deve respeitar throttle de log
+    const r2 = service.handlePlayerDamaged(victim, 4294967308, 4294967308, 'Spider_Venomous');
+    assert.equal(r2.emitted, 0);
+    assert.equal(warnings.length, 1);
+
+    // Invalidos
+    assert.equal(service.handlePlayerDamaged(victim, NaN, 5, 'Spider').reason, 'invalid_amount');
+    assert.equal(service.handlePlayerDamaged(victim, -10, 5, 'Spider').reason, 'invalid_amount');
+    assert.equal(service.handleNpcDamaged(4294967309, attacker, 0, null).reason, 'invalid_amount');
+    assert.equal(service.handleNpcDamaged(4294967309, attacker, Infinity, null).reason, 'invalid_amount');
+
+    // Acima do teto max(maxHp * 2, 10000)
+    assert.equal(service.handleNpcDamaged(5, attacker, 10001, null).reason, 'amount_exceeds_ceiling'); // 300 HP -> cap 10000
+    assert.equal(service.handleNpcDamaged(9, attacker, 16000, null).emitted, 1); // 8000 HP -> cap 16000 (permitido)
+    assert.equal(service.handleNpcDamaged(9, attacker, 16001, null).reason, 'amount_exceeds_ceiling');
+
+    assert.equal(victim.emitted.length, 0);
+    assert.equal(attacker.emitted.length, 1);
+    assert.equal(service.getStats().droppedAnomalies, 8);
+
+    // Valores reais exatos preservados sem distorcao
+    for (const realDmg of [3, 6, 20, 23, 30]) {
+        service.handleNpcDamaged(5, attacker, realDmg, null);
+    }
+    assert.deepEqual(
+        attacker.emitted.slice(1).map((e) => e.data.amount),
+        [3, 6, 20, 23, 30],
+    );
+
+    service.stop();
+});
+
+test('damageNumberService: dedupe de frame (40ms) evita duplicatas sem engolir multi-hits distintos', () => {
+    let clock = 2000;
     const events = createMockEvents();
     const attacker = createMockPlayer(1);
+
     const service = createDamageNumberService({
         events,
         listPlayers: () => [attacker],
-        critThreshold: 45,
+        dedupeWindowMs: 40,
+        now: () => clock,
+    });
+    service.attachEvents();
+
+    // Mesmo hit repetido dentro de 40ms
+    assert.equal(service.handleNpcDamaged(50, attacker, 20, null).emitted, 1);
+    clock += 20;
+    const dup = service.handleNpcDamaged(50, attacker, 20, null);
+    assert.equal(dup.emitted, 0);
+    assert.equal(dup.reason, 'duplicate');
+    assert.equal(service.getStats().droppedDuplicates, 1);
+
+    // Multi-hit diferente no mesmo ms passa normalmente (20 e 23 / 3 e 30)
+    assert.equal(service.handleNpcDamaged(50, attacker, 23, null).emitted, 1);
+    assert.equal(service.handleNpcDamaged(50, attacker, 3, null).emitted, 1);
+    assert.equal(service.handleNpcDamaged(50, attacker, 30, null).emitted, 1);
+
+    // Apos 40ms, mesmo valor volta a passar
+    clock += 41;
+    assert.equal(service.handleNpcDamaged(50, attacker, 20, null).emitted, 1);
+
+    assert.deepEqual(
+        attacker.emitted.map((e) => e.data.amount),
+        [20, 23, 3, 30, 20],
+    );
+
+    service.stop();
+});
+
+test('damageNumberService: critico proporcional ao maxHp real (300, 850, 3200, fallback e meta.crit explicito)', () => {
+    const events = createMockEvents();
+    const attacker = createMockPlayer(1);
+    const victim = createMockPlayer(2);
+    const maxHpByNpc = { 300: 300, 850: 850, 3200: 3200 };
+
+    const service = createDamageNumberService({
+        events,
+        listPlayers: () => [attacker, victim],
+        resolveNpcMaxHp: (id) => maxHpByNpc[Number(id)] ?? null,
+        resolvePlayerMaxHp: (id) => (Number(id) === 2 ? 100 : null),
         now: () => 100,
     });
     service.attachEvents();
 
-    events.emit('npcDamaged', 1, 1, 44, null);
-    events.emit('npcDamaged', 1, 1, 45, null);
-    events.emit('npcDamaged', 1, 1, 12, { crit: true });
-    events.emit('npcDamaged', 1, 1, 90, { crit: false });
+    // NPC 300 HP (ratio 0.18 -> >= 54)
+    events.emit('npcDamaged', 300, 1, 53, null);
+    events.emit('npcDamaged', 300, 1, 54, null);
+    // NPC 850 HP (ratio 0.18 -> >= 153)
+    events.emit('npcDamaged', 850, 1, 152, null);
+    events.emit('npcDamaged', 850, 1, 153, null);
+    // NPC 3200 HP (ratio 0.18 -> >= 576)
+    events.emit('npcDamaged', 3200, 1, 575, null);
+    events.emit('npcDamaged', 3200, 1, 576, null);
+    // NPC sem maxHp -> fallback 55
+    events.emit('npcDamaged', 999, 1, 54, null);
+    events.emit('npcDamaged', 999, 1, 55, null);
+    // Meta explicita vence proporcao e fallback
+    events.emit('npcDamaged', 300, 1, 12, { crit: true });
+    events.emit('npcDamaged', 300, 1, 90, { crit: false });
 
-    assert.equal(attacker.emitted[0].data.crit, false);
-    assert.equal(attacker.emitted[1].data.crit, true);
-    assert.equal(attacker.emitted[2].data.crit, true);
-    assert.equal(attacker.emitted[3].data.crit, false);
+    assert.deepEqual(
+        attacker.emitted.map((e) => e.data.crit),
+        [false, true, false, true, false, true, false, true, true, false],
+    );
+
+    // Player com maxHp 100 (ratio 0.20 -> >= 20)
+    events.emit('playerDamaged', victim, 19, 300, 'Spider_Venomous');
+    events.emit('playerDamaged', victim, 20, 300, 'Spider_Venomous');
+    // Player sem maxHp -> fallback 25
+    const noHpVictim = createMockPlayer(99);
+    events.emit('playerDamaged', noHpVictim, 24, 300, 'Spider_Venomous');
+    events.emit('playerDamaged', noHpVictim, 25, 300, 'Spider_Venomous');
+
+    assert.deepEqual(victim.emitted.map((e) => e.data.crit), [false, true]);
+    assert.deepEqual(noHpVictim.emitted.map((e) => e.data.crit), [false, true]);
 
     service.stop();
 });
@@ -475,6 +597,77 @@ test('damage-numbers HUD: pool fixo de exatamente 24 nos, zero alocacao no loop 
     } finally {
         dom.restore();
     }
+});
+
+test('damage-number-bridge: anti-overlap separa hits simultaneos (20 e 23) no mesmo alvo e no HUD', () => {
+    let clock = 1000;
+    const events = createMockEvents();
+    const timers = createFakeTimerHarness();
+    const hudEmits = [];
+
+    const bridge = createDamageNumberBridge({
+        events,
+        camera: {
+            worldToScreen() {
+                return { x: 0.5, y: 0.5, visible: true };
+            },
+        },
+        emitToHud(name, payload) {
+            hudEmits.push({ name, payload });
+        },
+        now: () => clock,
+        setIntervalFn: timers.setIntervalFn,
+        clearIntervalFn: timers.clearIntervalFn,
+    });
+    bridge.start();
+
+    bridge.handleDamageNumber({ id: 'h1', kind: 'dealt', targetType: 'npc', targetId: 77, amount: 20, pos: { x: 10, y: 20, z: 100 } });
+    clock += 50;
+    bridge.handleDamageNumber({ id: 'h2', kind: 'dealt', targetType: 'npc', targetId: 77, amount: 23, pos: { x: 10, y: 20, z: 100 } });
+
+    const items = hudEmits[hudEmits.length - 1].payload.items;
+    assert.equal(items.length, 2);
+    const [a, b] = items;
+    assert.notEqual(a.stackSlot, b.stackSlot);
+    assert.ok(
+        Math.hypot(a.stackOffsetX - b.stackOffsetX, a.stackOffsetY - b.stackOffsetY) >= 40,
+        `offsets proximos demais: (${a.stackOffsetX},${a.stackOffsetY}) vs (${b.stackOffsetX},${b.stackOffsetY})`,
+    );
+
+    // Verifica separacao ja no frame 0 no HUD controller
+    const dom = createFakeDomEnvironment();
+    try {
+        const ctrl = createDamageNumbersController();
+        ctrl.init(dom.container);
+        ctrl.update(items.map((it) => ({ ...it, progress: 0 })), { viewport: { width: 1360, height: 768 } });
+        const nodes = ctrl.getNodes();
+        const parseXY = (tr) => {
+            const m = /translate3d\((-?[\d.]+)px,\s*(-?[\d.]+)px/.exec(tr);
+            return m ? { x: Number(m[1]), y: Number(m[2]) } : null;
+        };
+        const p1 = parseXY(nodes[0].style.transform);
+        const p2 = parseXY(nodes[1].style.transform);
+        assert.ok(p1 && p2);
+        assert.ok(Math.hypot(p1.x - p2.x, p1.y - p2.y) >= 40, `posicoes HUD proximas demais: ${JSON.stringify(p1)} vs ${JSON.stringify(p2)}`);
+        ctrl.destroy();
+    } finally {
+        dom.restore();
+    }
+
+    bridge.stop();
+});
+
+test('manifestos: damageNumbers exportado em viccs-core e hmp-loot 0.13.0 declarado em viccs-ui', () => {
+    const corePkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../resources/viccs-core/package.json'), 'utf8'));
+    const uiPkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../resources/viccs-ui/package.json'), 'utf8'));
+
+    assert.ok(Array.isArray(corePkg.mafiahub?.exports));
+    assert.ok(corePkg.mafiahub.exports.includes('damageNumbers'));
+    assert.equal(corePkg.mafiahub.exports.length, 18);
+
+    assert.ok(Array.isArray(uiPkg.mafiahub?.resourceDependencies));
+    const hmpLootDep = uiPkg.mafiahub.resourceDependencies.find((d) => d && d.name === 'hmp-loot');
+    assert.deepEqual(hmpLootDep, { name: 'hmp-loot', version: '0.13.0' });
 });
 
 test('hygiene: zero backdrop-filter e zero emojis em todos os arquivos criados', () => {

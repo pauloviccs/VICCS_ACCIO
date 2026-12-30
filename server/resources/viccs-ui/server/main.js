@@ -53,6 +53,8 @@ const { createStudentJourneyService } = require('./student-journey-service');
 const { createKeybindService } = require('./keybind-service');
 const { createWorldMapBridge } = require('./worldmap-bridge');
 const { createWorldDropService, normalizeWorldDropPrefs, DEFAULT_WORLD_DROP_PREFS } = require('./world-drop-service');
+const { createLootFeedbackService } = require('./loot-feedback-service');
+const { HL_COLLECTIBLES } = require('./hl-collectibles');
 const { applyWearableItem, buildMergedEquipmentSnapshot } = require('./gear-link-service');
 
 const RESOURCE_NAME = 'viccs-ui';
@@ -482,6 +484,15 @@ const worldDropService = createWorldDropService({
     events: Events,
     listPlayers: () => (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getAll === 'function' ? PlayerManager.getAll() : []),
     logger,
+});
+
+const lootFeedbackService = createLootFeedbackService({
+    events: Events,
+    getLootApi: () => getOptApi('hmp-loot'),
+    getCatalogEntries: () => HL_COLLECTIBLES,
+    notify,
+    logger,
+    resolvePlayer: resolveOnlinePlayer,
 });
 
 function normalizeSystemPrefs(raw) {
@@ -2742,9 +2753,14 @@ Events.on('playerDisconnect', (player) => {
     seatingTracker.releasePlayer(player.id);
     openBookPlayers.delete(player.id);
     hubService.forgetPlayer(player.id);
+    lootFeedbackService.clearPlayer(player);
 });
 
 Events.on('resourceStop', (name) => {
+    if (name === 'hmp-loot') {
+        lootFeedbackService.detachLootApi();
+        return;
+    }
     if (!name || name === RESOURCE_NAME) {
         for (const playerId of activeAudioHandles.keys()) stopPlayerAudio(playerId);
         for (const t of pendingLogoutKicks.values()) clearTimeout(t);
@@ -2758,6 +2774,7 @@ Events.on('resourceStop', (name) => {
             mobGlyphSyncTimer = null;
         }
         worldDropService.stop();
+        lootFeedbackService.stop();
         voiceController.stop();
         seatingTracker.clear();
         openBookPlayers.clear();
@@ -2777,6 +2794,10 @@ Events.on('resourceStart', (name) => {
         inventoryGridService.registerCollectibleItems();
         return;
     }
+    if (name === 'hmp-loot') {
+        lootFeedbackService.attachLootApi();
+        return;
+    }
     if (name && name !== RESOURCE_NAME) return;
     if (config.featureToggles?.enabled === false) {
         logger.warn('viccs-ui desabilitado via featureToggles.enabled = false');
@@ -2793,6 +2814,7 @@ Events.on('resourceStart', (name) => {
     applyServerMutedNativeEvents();
     startMobGlyphSyncTimer();
     worldDropService.start();
+    lootFeedbackService.start();
     voiceController.start();
     ready = true;
     ViccsCore.registry.setReady(RESOURCE_NAME, true);

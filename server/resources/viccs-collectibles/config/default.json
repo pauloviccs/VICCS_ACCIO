@@ -1,0 +1,30 @@
+{
+  "$schema": "viccs-config",
+  "$resource": "viccs-collectibles",
+  "$version": "1.0.0",
+  "featureToggles": {
+    "enabled": true,
+    "grantXp": true,
+    "recordCollectibles": true,
+    "recordCombat": true,
+    "recordExploration": true,
+    "recordBeasts": true,
+    "recordChests": true
+  },
+  "xp": {
+    "chestOpened": 100,
+    "challengeCompleteBonus": 150,
+    "itemCollected": 10,
+    "mobDefeated": 25,
+    "beastCaptured": 30
+  },
+  "antiFarm": {
+    "harvestCooldownMs": 1500,
+    "mobKillCooldownMs": 500,
+    "beastCaptureCooldownMs": 1000,
+    "maxHarvestXpPerMinute": 20,
+    "maxMobXpPerMinute": 30,
+    "maxBeastXpPerMinute": 15
+  },
+  "officialChests": []
+}

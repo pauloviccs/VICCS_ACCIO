@@ -1,0 +1,177 @@
+{
+  "$schema": "viccs-balance-manifest",
+  "$version": "1.0.0",
+  "resource": "viccs-core",
+  "label": "XP e Curva de Nível",
+  "overrideFile": "viccs-xp.json",
+  "defaultFile": "../../data/viccs-xp.example.json",
+  "hotReload": true,
+  "restartRequired": false,
+  "fields": [
+    {
+      "path": "curve.baseLevelXp",
+      "type": "number",
+      "label": "XP base do nível 1",
+      "category": "Curva de Nível",
+      "min": 10,
+      "max": 5000,
+      "step": 10,
+      "default": 100,
+      "unit": "XP",
+      "description": "Quantidade de XP necessária para avançar do nível 1 ao nível 2."
+    },
+    {
+      "path": "curve.stepXpPerLevel",
+      "type": "number",
+      "label": "Incremento de XP por nível",
+      "category": "Curva de Nível",
+      "min": 0,
+      "max": 2000,
+      "step": 5,
+      "default": 75,
+      "unit": "XP",
+      "description": "Aumento linear de XP exigido a cada novo nível."
+    },
+    {
+      "path": "curve.maxLevel",
+      "type": "number",
+      "label": "Nível máximo",
+      "category": "Curva de Nível",
+      "min": 1,
+      "max": 200,
+      "step": 1,
+      "default": 60,
+      "unit": "nv"
+    },
+    {
+      "path": "limits.maxQuestXp",
+      "type": "number",
+      "label": "Teto de XP por missão",
+      "category": "Limites",
+      "min": 10,
+      "max": 10000,
+      "step": 10,
+      "default": 500,
+      "unit": "XP"
+    },
+    {
+      "path": "limits.maxStepXp",
+      "type": "number",
+      "label": "Teto de XP por etapa",
+      "category": "Limites",
+      "min": 5,
+      "max": 5000,
+      "step": 5,
+      "default": 200,
+      "unit": "XP"
+    },
+    {
+      "path": "sources.spell_learned.defaultAmount",
+      "type": "number",
+      "label": "XP: Feitiço aprendido",
+      "category": "Fontes de XP",
+      "min": 5,
+      "max": 5000,
+      "step": 5,
+      "default": 50,
+      "unit": "XP"
+    },
+    {
+      "path": "sources.spell_learned.enabled",
+      "type": "boolean",
+      "label": "Ativar XP: Feitiço aprendido",
+      "category": "Fontes de XP",
+      "default": true
+    },
+    {
+      "path": "sources.lesson_completed.defaultAmount",
+      "type": "number",
+      "label": "XP: Lição concluída",
+      "category": "Fontes de XP",
+      "min": 5,
+      "max": 5000,
+      "step": 5,
+      "default": 40,
+      "unit": "XP"
+    },
+    {
+      "path": "sources.lesson_completed.enabled",
+      "type": "boolean",
+      "label": "Ativar XP: Lição concluída",
+      "category": "Fontes de XP",
+      "default": true
+    },
+    {
+      "path": "sources.milestone_completed.defaultAmount",
+      "type": "number",
+      "label": "XP: Marco escolar concluído",
+      "category": "Fontes de XP",
+      "min": 5,
+      "max": 5000,
+      "step": 5,
+      "default": 100,
+      "unit": "XP"
+    },
+    {
+      "path": "sources.milestone_completed.enabled",
+      "type": "boolean",
+      "label": "Ativar XP: Marco escolar concluído",
+      "category": "Fontes de XP",
+      "default": true
+    },
+    {
+      "path": "sources.mob_defeated.defaultAmount",
+      "type": "number",
+      "label": "XP: Criatura derrotada",
+      "category": "Fontes de XP",
+      "min": 5,
+      "max": 5000,
+      "step": 5,
+      "default": 25,
+      "unit": "XP"
+    },
+    {
+      "path": "sources.mob_defeated.enabled",
+      "type": "boolean",
+      "label": "Ativar XP: Criatura derrotada",
+      "category": "Fontes de XP",
+      "default": true
+    },
+    {
+      "path": "sources.item_collected.defaultAmount",
+      "type": "number",
+      "label": "XP: Item coletado",
+      "category": "Fontes de XP",
+      "min": 5,
+      "max": 5000,
+      "step": 5,
+      "default": 10,
+      "unit": "XP"
+    },
+    {
+      "path": "sources.item_collected.enabled",
+      "type": "boolean",
+      "label": "Ativar XP: Item coletado",
+      "category": "Fontes de XP",
+      "default": true
+    },
+    {
+      "path": "sources.quest_completed.defaultAmount",
+      "type": "number",
+      "label": "XP: Missão concluída",
+      "category": "Fontes de XP",
+      "min": 5,
+      "max": 5000,
+      "step": 5,
+      "default": 80,
+      "unit": "XP"
+    },
+    {
+      "path": "sources.quest_completed.enabled",
+      "type": "boolean",
+      "label": "Ativar XP: Missão concluída",
+      "category": "Fontes de XP",
+      "default": true
+    }
+  ]
+}

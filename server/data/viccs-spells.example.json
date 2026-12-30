@@ -10,11 +10,11 @@
   },
   "panel": {
     "shortcutKey": "k",
-    "slotCount": 5
+    "slotCount": 4
   },
   "starter": {
     "initialSpells": ["Lumos"],
-    "initialSlots": ["Lumos", null, null, null, null]
+    "initialSlots": ["Lumos", null, null, null]
   }
 }
 

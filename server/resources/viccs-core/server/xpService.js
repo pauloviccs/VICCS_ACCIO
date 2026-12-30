@@ -2,14 +2,15 @@
 // VICCS Accio — Contrato Único de XP & Curva de Nível
 // Arquivo: server/xpService.js
 //
-// Fontes ativas: spell_learned, lesson_completed, milestone_completed
-// Fontes preparadas: mob_defeated, item_collected, quest_completed
+// Fontes ativas: spell_learned, lesson_completed, milestone_completed, quest_completed, mob_defeated, item_collected
 // ═══════════════════════════════════════════════════════════════
 
 'use strict';
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { deepMergePlain } = require('./service');
+const { resolveOverridesDir } = require('./balanceManifest');
 
 const DEFAULT_XP_CONFIG = Object.freeze({
     curve: {
@@ -17,19 +18,47 @@ const DEFAULT_XP_CONFIG = Object.freeze({
         stepXpPerLevel: 75,
         maxLevel: 60,
     },
+    limits: {
+        maxQuestXp: 500,
+        maxStepXp: 200,
+    },
     sources: {
         spell_learned: { label: 'Feitiço aprendido no minigame', defaultAmount: 50, enabled: true, ready: true },
         lesson_completed: { label: 'Lição / aula concluída', defaultAmount: 40, enabled: true, ready: true },
         milestone_completed: { label: 'Marco escolar concluído', defaultAmount: 100, enabled: true, ready: true },
-        mob_defeated: { label: 'Criatura derrotada no mundo aberto', defaultAmount: 25, enabled: true, ready: false },
-        item_collected: { label: 'Item coletado', defaultAmount: 10, enabled: true, ready: false },
-        quest_completed: { label: 'Missão concluída', defaultAmount: 80, enabled: true, ready: false },
+        mob_defeated: { label: 'Criatura derrotada no mundo aberto', defaultAmount: 25, enabled: true, ready: true },
+        item_collected: { label: 'Item coletado', defaultAmount: 10, enabled: true, ready: true },
+        quest_completed: { label: 'Missão concluída', defaultAmount: 80, enabled: true, ready: true },
     },
 });
 
+function normalizeXpConfig(rawParsed = null) {
+    const base = deepMergePlain({}, DEFAULT_XP_CONFIG);
+    const merged = rawParsed && typeof rawParsed === 'object'
+        ? deepMergePlain(base, rawParsed)
+        : base;
+
+    return {
+        curve: {
+            baseLevelXp: Math.max(10, Math.trunc(Number(merged.curve?.baseLevelXp) || DEFAULT_XP_CONFIG.curve.baseLevelXp)),
+            stepXpPerLevel: Math.max(0, Math.trunc(Number(merged.curve?.stepXpPerLevel ?? DEFAULT_XP_CONFIG.curve.stepXpPerLevel))),
+            maxLevel: Math.max(1, Math.min(200, Math.trunc(Number(merged.curve?.maxLevel) || DEFAULT_XP_CONFIG.curve.maxLevel))),
+        },
+        limits: {
+            maxQuestXp: Math.max(10, Math.min(10000, Math.trunc(Number(merged.limits?.maxQuestXp) || DEFAULT_XP_CONFIG.limits.maxQuestXp))),
+            maxStepXp: Math.max(5, Math.min(5000, Math.trunc(Number(merged.limits?.maxStepXp) || DEFAULT_XP_CONFIG.limits.maxStepXp))),
+        },
+        sources: merged.sources && typeof merged.sources === 'object'
+            ? deepMergePlain({}, merged.sources)
+            : deepMergePlain({}, DEFAULT_XP_CONFIG.sources),
+    };
+}
+
 function loadXpConfig(dataFilePath = null) {
+    const overridesDir = resolveOverridesDir(path.resolve(__dirname, '..', '..', '..'));
     const candidates = [
         dataFilePath,
+        path.join(overridesDir, 'viccs-xp.json'),
         path.resolve(__dirname, '..', '..', '..', 'data', 'viccs-xp.json'),
         path.resolve(process.cwd(), 'data', 'viccs-xp.json'),
         path.resolve(process.cwd(), 'server', 'data', 'viccs-xp.json'),
@@ -39,25 +68,12 @@ function loadXpConfig(dataFilePath = null) {
         try {
             if (!fs.existsSync(file)) continue;
             const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
-            if (parsed && typeof parsed === 'object') {
-                return {
-                    curve: {
-                        baseLevelXp: Math.max(10, Math.trunc(Number(parsed.curve?.baseLevelXp) || DEFAULT_XP_CONFIG.curve.baseLevelXp)),
-                        stepXpPerLevel: Math.max(0, Math.trunc(Number(parsed.curve?.stepXpPerLevel ?? DEFAULT_XP_CONFIG.curve.stepXpPerLevel))),
-                        maxLevel: Math.max(1, Math.min(200, Math.trunc(Number(parsed.curve?.maxLevel) || DEFAULT_XP_CONFIG.curve.maxLevel))),
-                    },
-                    sources: {
-                        ...DEFAULT_XP_CONFIG.sources,
-                        ...(parsed.sources && typeof parsed.sources === 'object' ? parsed.sources : {}),
-                    },
-                };
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                return normalizeXpConfig(parsed);
             }
         } catch (_) {}
     }
-    return {
-        curve: { ...DEFAULT_XP_CONFIG.curve },
-        sources: { ...DEFAULT_XP_CONFIG.sources },
-    };
+    return normalizeXpConfig(null);
 }
 
 function xpRequiredForNextLevel(level, config = DEFAULT_XP_CONFIG) {
@@ -102,10 +118,7 @@ function createXpService({
     config = null,
     configPath = null,
 } = {}) {
-    let xpConfig = config ? {
-        curve: { ...DEFAULT_XP_CONFIG.curve, ...(config.curve || {}) },
-        sources: { ...DEFAULT_XP_CONFIG.sources, ...(config.sources || {}) },
-    } : loadXpConfig(configPath);
+    let xpConfig = config ? normalizeXpConfig(config) : loadXpConfig(configPath);
 
     function reloadConfig() {
         xpConfig = loadXpConfig(configPath);
@@ -115,6 +128,7 @@ function createXpService({
     function getConfig() {
         return {
             curve: { ...xpConfig.curve },
+            limits: { ...DEFAULT_XP_CONFIG.limits, ...(xpConfig.limits || {}) },
             sources: Object.fromEntries(
                 Object.entries(xpConfig.sources).map(([k, v]) => [k, { ...v }]),
             ),
@@ -192,6 +206,10 @@ function createXpService({
         if (!sourceDef || sourceDef.enabled === false) {
             logger.warn?.(`[viccs-core][xp] char=#${charId} source=${cleanSource || '-'} ref=${cleanRef || '-'} accepted=false reason=invalid_source`);
             return { ok: false, reason: 'invalid_source', message: `Fonte de XP inválida ou desativada: ${cleanSource}` };
+        }
+        if (sourceDef.ready === false) {
+            logger.warn?.(`[viccs-core][xp] char=#${charId} source=${cleanSource} ref=${cleanRef || '-'} accepted=false reason=source_not_ready`);
+            return { ok: false, reason: 'source_not_ready', message: `Fonte de XP ainda não está ativa: ${cleanSource}` };
         }
         if (!cleanRef) {
             return { ok: false, reason: 'missing_reference', message: 'Referência idempotente obrigatória para concessão de XP.' };

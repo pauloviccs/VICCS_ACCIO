@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Árvore de Talentos — Accio Roleplay</title>
+    <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+    <div id="talents-root" class="talents-root" role="dialog" aria-modal="true" aria-label="Árvore de Talentos">
+        <!-- Fundo estelar / bordô sólido (CEF-safe) -->
+        <div class="bg-vignette" aria-hidden="true"></div>
+        <div class="bg-grid" aria-hidden="true"></div>
+
+        <!-- Barra Superior -->
+        <header class="topbar">
+            <div class="topbar-brand">
+                <div class="brand-crest">
+                    <img src="assets/hl/talents/UI_T_FG_Talents.png" alt="" draggable="false" />
+                </div>
+                <div class="brand-text">
+                    <span class="eyebrow">Códice Arcano · Constelação de Especialização</span>
+                    <h1 class="brand-title">Árvore de Talentos</h1>
+                </div>
+            </div>
+
+            <div class="topbar-center">
+                <div class="points-meter" aria-label="Pontos de talento">
+                    <div class="points-icon">
+                        <img src="assets/hl/talents/UI_T_TalentPointIcon.png" alt="" draggable="false" />
+                    </div>
+                    <div class="points-body">
+                        <div class="points-row">
+                            <span class="points-label">Carteira de Talentos</span>
+                            <span class="points-value" id="points-fraction">0 / 60</span>
+                        </div>
+                        <div class="points-track">
+                            <div class="points-fill" id="points-fill" style="width: 0%;"></div>
+                        </div>
+                        <div class="points-meta">
+                            <span id="points-available-pill">0 disponíveis</span>
+                            <span class="dot-sep">•</span>
+                            <span id="level-pill">Nível 1</span>
+                        </div>
+                    </div>
+                </div>
+
+                <button type="button" class="personality-chip" id="btn-personality-chip" title="Ver Personalidade Emergente e modificadores ativos">
+                    <span class="personality-dot" id="personality-dot"></span>
+                    <div class="personality-chip-text">
+                        <span class="personality-eyebrow">Personalidade Emergente</span>
+                        <span class="personality-name" id="personality-chip-name">Aprendiz em Despertar</span>
+                    </div>
+                </button>
+            </div>
+
+            <div class="topbar-right">
+                <div class="anti-p2w-pill" title="Cristais jamais compram poder ou progressão">
+                    <span class="anti-p2w-dot" aria-hidden="true"></span>
+                    <span>Cristais nunca compram pontos, talentos ou XP</span>
+                </div>
+                <button type="button" class="btn-close" id="btn-close" aria-label="Fechar árvore de talentos (ESC)">
+                    <span>ESC</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Área Principal: Constelação + Painel Lateral -->
+        <main class="workspace">
+            <!-- Viewport Interativo com Pan & Zoom -->
+            <section class="canvas-stage" id="canvas-stage" aria-label="Constelação de Talentos">
+                <div class="canvas-world" id="canvas-world">
+                    <svg class="constellation-svg" id="constellation-svg" viewBox="-640 -640 1280 1280" aria-hidden="true">
+                        <defs>
+                            <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%">
+                                <stop offset="0%" stop-color="#D89B35" stop-opacity="0.22" />
+                                <stop offset="55%" stop-color="#2B080A" stop-opacity="0.16" />
+                                <stop offset="100%" stop-color="#0A0808" stop-opacity="0" />
+                            </radialGradient>
+                        </defs>
+                        <circle cx="0" cy="0" r="590" fill="url(#coreGlow)" />
+                        <g id="svg-rings"></g>
+                        <g id="svg-sector-labels"></g>
+                        <g id="svg-edges"></g>
+                    </svg>
+
+                    <!-- Emblema Central Decorativo -->
+                    <div class="origin-emblem" aria-hidden="true">
+                        <div class="origin-ring"></div>
+                        <div class="origin-inner">
+                            <img src="assets/hl/talents/UI_T_FG_Talents.png" alt="" draggable="false" />
+                            <span>60 PTS</span>
+                        </div>
+                    </div>
+
+                    <!-- Camada HTML de Nós com PNGs Reais -->
+                    <div class="nodes-layer" id="nodes-layer"></div>
+                </div>
+
+                <!-- Controles de Zoom / Pan -->
+                <div class="zoom-controls" aria-label="Controles de visualização">
+                    <button type="button" class="zoom-btn" id="btn-zoom-out" title="Diminuir zoom">−</button>
+                    <span class="zoom-readout" id="zoom-readout">68%</span>
+                    <button type="button" class="zoom-btn" id="btn-zoom-in" title="Aumentar zoom">+</button>
+                    <button type="button" class="zoom-btn zoom-btn-wide" id="btn-zoom-reset" title="Centralizar constelação">Centralizar</button>
+                </div>
+
+                <!-- Barra de Setores na base da tela -->
+                <nav class="sector-bar" id="sector-bar" aria-label="Filtrar por setor"></nav>
+
+                <!-- Feedback Flutuante -->
+                <div class="toast-banner hidden" id="toast-banner" role="status" aria-live="polite"></div>
+
+                <!-- Indicador de Modo Preview (somente fora do CEF) -->
+                <div class="preview-tag hidden" id="preview-tag">Modo Preview Local (dados simulados)</div>
+            </section>
+
+            <!-- Painel Lateral do Inspetor -->
+            <aside class="inspector" aria-label="Detalhes do talento selecionado">
+                <div class="inspector-tabs" role="tablist">
+                    <button type="button" class="tab-btn is-active" id="tab-node" role="tab" aria-selected="true">Nó Selecionado</button>
+                    <button type="button" class="tab-btn" id="tab-build" role="tab" aria-selected="false">Build &amp; Perfil</button>
+                </div>
+
+                <!-- Aba 1: Detalhes do Nó -->
+                <div class="inspector-content" id="panel-node">
+                    <div class="node-hero">
+                        <div class="node-hero-icon-wrap" id="detail-icon-wrap">
+                            <img id="detail-icon" src="assets/hl/talents/UI_T_Talent_Skill_FocusGain.png" alt="" draggable="false" />
+                        </div>
+                        <div class="node-hero-meta">
+                            <div class="hero-badges">
+                                <span class="badge-sector" id="detail-sector">Essencial</span>
+                                <span class="badge-tier" id="detail-tier">Menor</span>
+                                <span class="badge-cost" id="detail-cost">1 pt</span>
+                            </div>
+                            <h2 class="node-title" id="detail-name">Foco Primordial</h2>
+                            <span class="node-status-line" id="detail-status">Disponível</span>
+                        </div>
+                    </div>
+
+                    <p class="node-desc" id="detail-desc">Selecione um nó da constelação para inspecionar seus efeitos reais e requisitos.</p>
+
+                    <div class="section-block">
+                        <h3 class="block-title">Efeitos Reais no Servidor</h3>
+                        <ul class="effects-list" id="detail-effects"></ul>
+                    </div>
+
+                    <div class="tradeoff-box hidden" id="detail-tradeoff-box">
+                        <span class="tradeoff-label">Preço / Trade-off</span>
+                        <p id="detail-tradeoff-text"></p>
+                    </div>
+
+                    <div class="section-block">
+                        <h3 class="block-title">Requisitos de Caminho</h3>
+                        <ul class="prereq-list" id="detail-prereqs"></ul>
+                    </div>
+
+                    <div class="unlock-area">
+                        <button type="button" class="btn-unlock" id="btn-unlock">Desbloquear Talento</button>
+                        <p class="unlock-hint" id="detail-unlock-hint"></p>
+                    </div>
+                </div>
+
+                <!-- Aba 2: Personalidade Emergente & Modificadores -->
+                <div class="inspector-content hidden" id="panel-build">
+                    <div class="archetype-card">
+                        <span class="eyebrow">Personalidade Emergente</span>
+                        <h2 class="archetype-title" id="build-archetype-name">Aprendiz em Despertar</h2>
+                        <p class="archetype-desc" id="build-archetype-desc"></p>
+                        <div class="tag-list" id="build-tags"></div>
+                    </div>
+
+                    <div class="section-block">
+                        <h3 class="block-title">Distribuição nos 5 Setores</h3>
+                        <div class="dist-bars" id="build-dist-bars"></div>
+                    </div>
+
+                    <div class="section-block">
+                        <h3 class="block-title">Modificadores Ativos</h3>
+                        <div class="mods-grid" id="build-mods-grid"></div>
+                    </div>
+                </div>
+
+                <!-- Rodapé Fixo: Redefinir em Galeões (2 cliques) -->
+                <footer class="inspector-footer">
+                    <div class="wallet-row">
+                        <span class="wallet-label">Cofre em Gringotts</span>
+                        <span class="wallet-val" id="wallet-galleons">— Galeões</span>
+                    </div>
+                    <button type="button" class="btn-respec" id="btn-respec">
+                        Redefinir (0 Galeões)
+                    </button>
+                    <p class="respec-note">Pagamento exclusivo em Galeões · Cristais nunca compram respec</p>
+                </footer>
+            </aside>
+        </main>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

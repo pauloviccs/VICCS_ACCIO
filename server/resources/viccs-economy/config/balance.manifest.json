@@ -1,0 +1,191 @@
+{
+  "$schema": "viccs-balance-manifest",
+  "$version": "1.0.0",
+  "resource": "viccs-economy",
+  "label": "Economia e Fiscal (Galeões)",
+  "overrideFile": "viccs-economy.json",
+  "defaultFile": "config/default.json",
+  "hotReload": false,
+  "restartRequired": true,
+  "fields": [
+    {
+      "path": "featureToggles.auditHighValueCredits",
+      "type": "boolean",
+      "label": "Auditar créditos de alto valor",
+      "category": "Recursos",
+      "default": true
+    },
+    {
+      "path": "featureToggles.enforceMintGuardrails",
+      "type": "boolean",
+      "label": "Aplicar travas de emissão diária",
+      "category": "Recursos",
+      "default": true
+    },
+    {
+      "path": "quests.q1InstructionsStipendGalleons",
+      "type": "number",
+      "label": "Auxílio inicial da Q1",
+      "category": "Missões",
+      "min": 0,
+      "max": 500,
+      "step": 1,
+      "default": 40,
+      "unit": "G"
+    },
+    {
+      "path": "quests.q3GringottsBagGalleons",
+      "type": "number",
+      "label": "Bolsa de Gringotts (Q3)",
+      "category": "Missões",
+      "min": 0,
+      "max": 500,
+      "step": 1,
+      "default": 35,
+      "unit": "G"
+    },
+    {
+      "path": "salaries.student_stipend",
+      "type": "number",
+      "label": "Salário: Estudante",
+      "category": "Salários",
+      "min": 0,
+      "max": 500,
+      "step": 1,
+      "default": 8,
+      "unit": "G"
+    },
+    {
+      "path": "salaries.shop_apprentice",
+      "type": "number",
+      "label": "Salário: Aprendiz de Loja",
+      "category": "Salários",
+      "min": 0,
+      "max": 500,
+      "step": 1,
+      "default": 14,
+      "unit": "G"
+    },
+    {
+      "path": "salaries.prefect",
+      "type": "number",
+      "label": "Salário: Monitor",
+      "category": "Salários",
+      "min": 0,
+      "max": 500,
+      "step": 1,
+      "default": 18,
+      "unit": "G"
+    },
+    {
+      "path": "salaries.auror_trainee",
+      "type": "number",
+      "label": "Salário: Auror em Treinamento",
+      "category": "Salários",
+      "min": 0,
+      "max": 500,
+      "step": 1,
+      "default": 22,
+      "unit": "G"
+    },
+    {
+      "path": "salaries.shop_keeper",
+      "type": "number",
+      "label": "Salário: Lojista",
+      "category": "Salários",
+      "min": 0,
+      "max": 500,
+      "step": 1,
+      "default": 26,
+      "unit": "G"
+    },
+    {
+      "path": "salaries.healer",
+      "type": "number",
+      "label": "Salário: Curandeiro",
+      "category": "Salários",
+      "min": 0,
+      "max": 500,
+      "step": 1,
+      "default": 30,
+      "unit": "G"
+    },
+    {
+      "path": "salaries.professor",
+      "type": "number",
+      "label": "Salário: Professor",
+      "category": "Salários",
+      "min": 0,
+      "max": 500,
+      "step": 1,
+      "default": 38,
+      "unit": "G"
+    },
+    {
+      "path": "fiscal.commercialTaxPercent",
+      "type": "number",
+      "label": "Imposto comercial",
+      "category": "Fiscal",
+      "min": 0,
+      "max": 50,
+      "step": 0.5,
+      "default": 4,
+      "unit": "%"
+    },
+    {
+      "path": "fiscal.transferFeePercent",
+      "type": "number",
+      "label": "Taxa de transferência",
+      "category": "Fiscal",
+      "min": 0,
+      "max": 50,
+      "step": 0.5,
+      "default": 2,
+      "unit": "%"
+    },
+    {
+      "path": "fiscal.transferFeeMinAmount",
+      "type": "number",
+      "label": "Valor mínimo para taxa de transferência",
+      "category": "Fiscal",
+      "min": 0,
+      "max": 10000,
+      "step": 5,
+      "default": 50,
+      "unit": "G"
+    },
+    {
+      "path": "fiscal.dailySystemMintCapPerChar",
+      "type": "number",
+      "label": "Teto diário de emissão por personagem",
+      "category": "Fiscal",
+      "min": 0,
+      "max": 10000,
+      "step": 10,
+      "default": 120,
+      "unit": "G"
+    },
+    {
+      "path": "fiscal.suspiciousCreditThreshold",
+      "type": "number",
+      "label": "Limiar de crédito suspeito",
+      "category": "Fiscal",
+      "min": 10,
+      "max": 50000,
+      "step": 10,
+      "default": 150,
+      "unit": "G"
+    }
+  ],
+  "collections": [
+    {
+      "mapPath": "items",
+      "label": "Preços de Itens",
+      "category": "Catálogo de Itens",
+      "itemFields": [
+        { "key": "buyPrice", "type": "number", "label": "Preço de compra", "min": 0, "max": 50000, "step": 1, "unit": "G" },
+        { "key": "sellPrice", "type": "number", "label": "Preço de venda", "min": 0, "max": 50000, "step": 1, "unit": "G" }
+      ]
+    }
+  ]
+}

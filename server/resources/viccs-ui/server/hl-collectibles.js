@@ -303,7 +303,7 @@ const HL_COLLECTIBLES = Object.freeze([
         name: 'acromantula_venom',
         label: 'Veneno de Acromântula',
         description: 'Peçonha rara e altamente valiosa extraída de Acromântulas da Floresta Proibida.',
-        icon: `${HL_COLLECTIBLES_ASSETS}/troll-bogeys.png`,
+        icon: `${HL_COLLECTIBLES_ASSETS}/UI_T_COL_SpiderAccromantula_Drawing.png`,
         category: 'Ingredientes & Outros',
         w: 1, h: 2, weightKg: 0.25, rotatable: true, rarity: 'arcane',
         maxStack: 999, referenceValue: 180,

@@ -1,0 +1,36 @@
+{
+  "name": "viccs-talents",
+  "version": "1.0.0",
+  "author": "VICCS Team",
+  "description": "Árvore de Talentos radial estilo Diablo/PoE com 5 setores canônicos de Hogwarts Legacy, teto autoritativo de 60 pontos, personalidade emergente e respec exclusivamente em Galeões.",
+  "license": "MIT",
+  "mafiahub": {
+    "serverScripts": [
+      "server/main.js"
+    ],
+    "clientScripts": [
+      "client/main.js"
+    ],
+    "files": [
+      "client/main.js",
+      "ui/**/*"
+    ],
+    "exports": [
+      "talents",
+      "status"
+    ],
+    "resourceDependencies": [
+      { "name": "hmp-lib", "version": "0.12.0" },
+      { "name": "hmp-core", "version": "0.12.0" },
+      { "name": "hmp-mysql", "version": "0.12.0" },
+      { "name": "hmp-banking", "version": "0.12.0" },
+      { "name": "viccs-core", "version": "1.0.0" },
+      { "name": "viccs-economy", "version": "1.0.0" },
+      { "name": "viccs-spells", "version": "1.0.0" },
+      { "name": "viccs-needs", "version": "1.0.0" },
+      { "name": "viccs-ui", "version": "1.0.0" }
+    ],
+    "errorBehavior": "stop",
+    "priority": 55
+  }
+}

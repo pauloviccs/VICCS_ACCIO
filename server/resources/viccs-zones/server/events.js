@@ -561,14 +561,6 @@ function registerServerEvents({
         });
     });
 
-    events.on('hmp:npcs:death', (payload) => {
-        const npcId = payload?.npc?.id ?? payload?.id;
-        if (npcId !== undefined) {
-            const killer = payload?.killer || resolveOnlinePlayer?.(payload?.killerId);
-            proceduralEngine.onNpcDied(npcId, killer);
-        }
-    });
-
     events.on('npcDied', (npcId, killer) => {
         proceduralEngine.onNpcDied(npcId, killer || null);
     });

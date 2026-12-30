@@ -5,17 +5,24 @@
   "$description": "Override de exemplo para viccs-needs (copie para server/data/viccs-needs.json para personalizar).",
   "featureToggles": {
     "enabled": true,
+    "decayEnabled": true,
     "manaEnabled": true,
-    "hungerEnabled": true,
-    "thirstEnabled": true,
+    "starvationEnabled": true,
+    "shieldEnabled": true,
     "notifyCritical": true
   },
   "vitals": {
-    "maxMana": 100,
+    "manaMax": 100,
     "manaRegenPerTick": 4,
-    "hungerDecayPerMinute": 1.4,
-    "thirstDecayPerMinute": 1.8,
-    "criticalThreshold": 20
+    "hungerDecayPerTick": 1.5,
+    "thirstDecayPerTick": 2.0,
+    "criticalHungerThreshold": 20,
+    "criticalThirstThreshold": 20,
+    "lowManaThreshold": 15,
+    "shieldMax": 40,
+    "starvationIntervalMs": 8000,
+    "starvationDamagePerTick": 5,
+    "dehydrationDamagePerTick": 6
   }
 }
 

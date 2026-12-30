@@ -355,7 +355,7 @@ test('Editor de loot de mob preserva item fora do catálogo, aplica progressive 
     assert.equal(rows[1].classList.contains('is-unknown'), false);
     assert.equal(rows[2].classList.contains('is-unknown'), true);
     assert.ok(rows[0].querySelector('.loot-item-icon').src.includes('spider-fang.png'));
-    assert.ok(rows[1].querySelector('.loot-item-icon').src.includes('troll-bogeys.png'));
+    assert.ok(rows[1].querySelector('.loot-item-icon').src.includes('UI_T_COL_SpiderAccromantula_Drawing.png'));
     assert.notEqual(rows[0].querySelector('.loot-item-icon').src, rows[1].querySelector('.loot-item-icon').src);
     assert.equal(rows[0].querySelector('.loot-chance-value').textContent, '75%');
 

@@ -1,0 +1,26 @@
+{
+  "name": "viccs-collectibles",
+  "version": "1.0.0",
+  "author": "VICCS Team",
+  "description": "Sistema server-authoritative de colecionáveis (0-100%), desafios por categoria, fontes de XP e baús idempotentes do VICCS Accio.",
+  "license": "MIT",
+  "mafiahub": {
+    "serverScripts": [
+      "server/main.js"
+    ],
+    "exports": [
+      "collectibles",
+      "status"
+    ],
+    "resourceDependencies": [
+      { "name": "hmp-lib", "version": "0.12.0" },
+      { "name": "hmp-core", "version": "0.12.0" },
+      { "name": "hmp-mysql", "version": "0.12.0" },
+      { "name": "hmp-loot", "version": "0.13.0" },
+      { "name": "viccs-core", "version": "1.0.0" },
+      { "name": "viccs-zones", "version": "1.0.0" }
+    ],
+    "errorBehavior": "stop",
+    "priority": 54
+  }
+}

@@ -11,8 +11,8 @@
     "spell_learned": { "label": "Feitiço aprendido no minigame", "defaultAmount": 50, "enabled": true, "ready": true },
     "lesson_completed": { "label": "Lição / aula concluída", "defaultAmount": 40, "enabled": true, "ready": true },
     "milestone_completed": { "label": "Marco escolar concluído", "defaultAmount": 100, "enabled": true, "ready": true },
-    "mob_defeated": { "label": "Criatura derrotada no mundo aberto", "defaultAmount": 25, "enabled": true, "ready": false },
-    "item_collected": { "label": "Item coletado", "defaultAmount": 10, "enabled": true, "ready": false },
+    "mob_defeated": { "label": "Criatura derrotada no mundo aberto", "defaultAmount": 25, "enabled": true, "ready": true },
+    "item_collected": { "label": "Item coletado", "defaultAmount": 10, "enabled": true, "ready": true },
     "quest_completed": { "label": "Missão concluída", "defaultAmount": 80, "enabled": true, "ready": false }
   }
 }

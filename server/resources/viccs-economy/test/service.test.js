@@ -16,6 +16,7 @@ const {
 } = require('../server/service');
 const {
     assertNoGalleonConversion,
+    assertNoProgressionPurchase,
     resolveServerDiscordId,
     createCrystalsService,
 } = require('../server/crystals');
@@ -268,6 +269,62 @@ test('crystals service enforces account-wide identity, blocks galleon conversion
         resolveServerDiscordId({ id: 1 }, { tickets: { getVerifiedIdentity: () => ({ discordId: '999' }) } }),
         '999'
     );
+});
+
+test('crystals anti-P2W guardrail blocks xp, talent, talent_point, skill_point, level, respec and progression_boost', async () => {
+    const blockedContexts = [
+        'xp_boost_2x',
+        { itemSku: 'pack_xp_500', reason: 'Boost de experiência' },
+        { itemSku: 'unlock_talent_spells', reason: 'Desbloquear talento' },
+        { itemSku: 'talent_point_bundle', reason: 'Pacote de ponto de talento' },
+        { itemSku: 'skill_point_1', reason: 'Compra direta' },
+        { itemSku: 'instant_level_60', reason: 'Pular nível' },
+        { itemSku: 'respec_token', reason: 'Redefinir árvore' },
+        { itemSku: 'cosmetic_orb', category: 'progression_boost', reason: 'Atalho de progressão' },
+        { itemSku: 'harmless_skin', reason: 'cosmético', metadata: { grants: 'talent_point' } },
+    ];
+
+    for (const ctx of blockedContexts) {
+        assert.throws(
+            () => assertNoProgressionPurchase(ctx),
+            (err) => err && err.code === 'ERR_CRISTAL_NO_PROGRESSION_PURCHASE',
+            `Expected block for ${JSON.stringify(ctx)}`
+        );
+    }
+
+    assert.doesNotThrow(() => assertNoProgressionPurchase({
+        itemSku: 'cosmetic_owl_ember',
+        category: 'cosmetic',
+        reason: 'Aparência cosmética de coruja',
+    }));
+    assert.doesNotThrow(() => assertNoProgressionPurchase({
+        itemSku: 'cosmetic_broom_aurora',
+        category: 'cosmetic',
+        reason: 'Pintura visual para vassoura',
+    }));
+    assert.doesNotThrow(() => assertNoProgressionPurchase({
+        itemSku: 'extra_outfit_slot',
+        reason: 'Espaço extra de figurino',
+    }));
+
+    const crystals = createCrystalsService({
+        supabaseUrl: 'https://example.supabase.co',
+        serviceKey: 'srv-test-key',
+        fetchImpl: async () => {
+            throw new Error('fetch should not be called for blocked progression purchase');
+        },
+    });
+
+    for (const sku of ['xp_scroll', 'talent_point_1', 'skill_point_1', 'level_skip', 'respec_talents', 'progression_boost']) {
+        const res = await crystals.spendAuthoritative({
+            discordId: '1466833236213891085',
+            amount: 50,
+            itemSku: sku,
+            reason: `Tentativa ${sku}`,
+        });
+        assert.equal(res.ok, false);
+        assert.equal(res.code, 'ERR_CRISTAL_NO_PROGRESSION_PURCHASE');
+    }
 });
 
 

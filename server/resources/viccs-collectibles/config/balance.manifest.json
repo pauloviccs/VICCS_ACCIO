@@ -1,0 +1,141 @@
+{
+  "$schema": "viccs-balance-manifest",
+  "$version": "1.0.0",
+  "resource": "viccs-collectibles",
+  "label": "Colecionáveis, Desafios e Baús",
+  "overrideFile": "viccs-collectibles.json",
+  "defaultFile": "config/default.json",
+  "hotReload": true,
+  "restartRequired": false,
+  "fields": [
+    {
+      "path": "xp.chestOpened",
+      "type": "number",
+      "label": "XP por Baú Oficial (1x por personagem)",
+      "category": "XP",
+      "description": "Quantidade de XP concedida na primeira abertura de cada baú oficial pelo personagem.",
+      "default": 100,
+      "min": 0,
+      "max": 2000,
+      "step": 10,
+      "unit": "XP"
+    },
+    {
+      "path": "xp.challengeCompleteBonus",
+      "type": "number",
+      "label": "XP Bônus de Marco de Desafio (1x por personagem)",
+      "category": "XP",
+      "description": "Bônus padrão de XP concedido ao concluir um desafio de coleção.",
+      "default": 150,
+      "min": 0,
+      "max": 5000,
+      "step": 10,
+      "unit": "XP"
+    },
+    {
+      "path": "xp.itemCollected",
+      "type": "number",
+      "label": "XP por Coleta / Extração de Recurso",
+      "category": "XP",
+      "description": "XP concedido ao colher veios e ingredientes em zonas procedurais.",
+      "default": 10,
+      "min": 0,
+      "max": 500,
+      "step": 5,
+      "unit": "XP"
+    },
+    {
+      "path": "xp.mobDefeated",
+      "type": "number",
+      "label": "XP por Criatura Derrotada",
+      "category": "XP",
+      "description": "XP concedido ao derrotar mobs procedurais em zonas.",
+      "default": 25,
+      "min": 0,
+      "max": 1000,
+      "step": 5,
+      "unit": "XP"
+    },
+    {
+      "path": "xp.beastCaptured",
+      "type": "number",
+      "label": "XP por Fera Capturada",
+      "category": "XP",
+      "description": "XP concedido ao capturar uma fera mágica (hmp-beasts).",
+      "default": 30,
+      "min": 0,
+      "max": 1000,
+      "step": 5,
+      "unit": "XP"
+    },
+    {
+      "path": "antiFarm.harvestCooldownMs",
+      "type": "number",
+      "label": "Cooldown de XP de Coleta",
+      "category": "Anti-Farm",
+      "description": "Intervalo mínimo em milissegundos entre ganhos de XP de coleta por personagem.",
+      "default": 1500,
+      "min": 0,
+      "max": 60000,
+      "step": 250,
+      "unit": "ms"
+    },
+    {
+      "path": "antiFarm.mobKillCooldownMs",
+      "type": "number",
+      "label": "Cooldown de XP de Abate",
+      "category": "Anti-Farm",
+      "description": "Intervalo mínimo em milissegundos entre ganhos de XP por abate por personagem.",
+      "default": 500,
+      "min": 0,
+      "max": 60000,
+      "step": 100,
+      "unit": "ms"
+    },
+    {
+      "path": "antiFarm.beastCaptureCooldownMs",
+      "type": "number",
+      "label": "Cooldown de XP de Captura",
+      "category": "Anti-Farm",
+      "description": "Intervalo mínimo em milissegundos entre ganhos de XP por captura de fera.",
+      "default": 1000,
+      "min": 0,
+      "max": 60000,
+      "step": 250,
+      "unit": "ms"
+    },
+    {
+      "path": "antiFarm.maxHarvestXpPerMinute",
+      "type": "number",
+      "label": "Limite de Coletas com XP / min",
+      "category": "Anti-Farm",
+      "description": "Número máximo de eventos de coleta que concedem XP por minuto por personagem.",
+      "default": 20,
+      "min": 1,
+      "max": 200,
+      "step": 1
+    },
+    {
+      "path": "antiFarm.maxMobXpPerMinute",
+      "type": "number",
+      "label": "Limite de Abates com XP / min",
+      "category": "Anti-Farm",
+      "description": "Número máximo de abates que concedem XP por minuto por personagem.",
+      "default": 30,
+      "min": 1,
+      "max": 200,
+      "step": 1
+    },
+    {
+      "path": "antiFarm.maxBeastXpPerMinute",
+      "type": "number",
+      "label": "Limite de Capturas com XP / min",
+      "category": "Anti-Farm",
+      "description": "Número máximo de capturas de feras que concedem XP por minuto por personagem.",
+      "default": 15,
+      "min": 1,
+      "max": 120,
+      "step": 1
+    }
+  ]
+}

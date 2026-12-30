@@ -23,6 +23,7 @@ const { createEcosystemBridge } = require('./ecosystemBridge');
 const { createNoclipBridge } = require('./noclipBridge');
 const { createXpService } = require('./xpService');
 const { createNativeAdoptionBridge } = require('./nativeAdoptionBridge');
+const { createBalanceApi } = require('./balanceManifest');
 
 const RESOURCE_NAME = 'viccs-core';
 const RESOURCE_VERSION = '1.0.0';
@@ -249,8 +250,11 @@ const xpApi = Object.freeze({
     xpRequiredForNextLevel: (lvl) => xpService.xpRequiredForNextLevel(lvl),
 });
 
+const balanceApi = createBalanceApi({ logger });
+
 Exports.register('noclip', noclipApi);
 Exports.register('xp', xpApi);
+Exports.register('balance', balanceApi);
 
 ticketBridge.registerWithCore();
 ecosystem.registerListeners();

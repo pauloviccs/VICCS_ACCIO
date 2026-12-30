@@ -1,0 +1,62 @@
+{
+  "featureToggles": {
+    "enabled": true,
+    "registerHubDestination": true,
+    "registerCommand": true,
+    "applyBroomModifiers": true,
+    "auditActions": true
+  },
+  "progression": {
+    "startingPointsAtLevel1": 1,
+    "pointsPerLevelUp": 1,
+    "maxLevel": 60,
+    "maxTalentPoints": 60,
+    "ignoreHmpMaximumTalentPoints": true
+  },
+  "respec": {
+    "currency": "galleons",
+    "allowCrystals": false,
+    "costPerUnlockedPoint": 15,
+    "minCostGalleons": 25,
+    "maxCostGalleons": 600
+  },
+  "ui": {
+    "command": "talentos",
+    "commandAliases": ["talents", "arvore"],
+    "url": "fw://resources/viccs-talents/ui/index.html",
+    "hubIcon": "fw://resources/viccs-talents/ui/assets/hl/talents/UI_T_FG_Talents.png",
+    "hubOrder": 55
+  },
+  "limits": {
+    "damageMultMin": 0.5,
+    "damageMultMax": 2.0,
+    "pvpDamageMultMin": 0.5,
+    "pvpDamageMultMax": 1.85,
+    "healMultMin": 0.5,
+    "healMultMax": 1.85,
+    "manaCostMultMin": 0.55,
+    "manaCostMultMax": 1.6,
+    "cooldownMultMin": 0.55,
+    "cooldownMultMax": 1.4,
+    "drainMultMin": 0.5,
+    "drainMultMax": 1.6,
+    "manaMaxBonusMin": -30,
+    "manaMaxBonusMax": 160,
+    "manaRegenMultMin": 0.6,
+    "manaRegenMultMax": 2.0,
+    "shieldMaxBonusMin": -30,
+    "shieldMaxBonusMax": 120,
+    "hungerDecayMultMin": 0.45,
+    "hungerDecayMultMax": 1.4,
+    "thirstDecayMultMin": 0.45,
+    "thirstDecayMultMax": 1.4,
+    "xpSourceMultMin": 0.6,
+    "xpSourceMultMax": 1.75,
+    "broomSpeedMultMin": 0.8,
+    "broomSpeedMultMax": 1.45,
+    "broomUpgradeTierBonusMin": 0,
+    "broomUpgradeTierBonusMax": 3,
+    "economyQuestBonusPctMin": 0,
+    "economyQuestBonusPctMax": 50
+  }
+}

@@ -1,0 +1,206 @@
+{
+  "$schema": "viccs-balance-manifest",
+  "$version": "1.0.0",
+  "resource": "viccs-classes",
+  "label": "Aulas, Minigame e Pontos de Casa",
+  "overrideFile": "viccs-classes.json",
+  "defaultFile": "config/default.json",
+  "hotReload": false,
+  "restartRequired": true,
+  "fields": [
+    {
+      "path": "featureToggles.enabled",
+      "type": "boolean",
+      "label": "Sistema de aulas ativo",
+      "category": "Recursos",
+      "default": true
+    },
+    {
+      "path": "season.openWindowDays",
+      "type": "number",
+      "label": "Janela aberta de aulas",
+      "category": "Temporada",
+      "min": 1,
+      "max": 90,
+      "step": 1,
+      "default": 14,
+      "unit": "dias"
+    },
+    {
+      "path": "season.minSubjectsForAdvance",
+      "type": "number",
+      "label": "Matérias mínimas para avançar",
+      "category": "Temporada",
+      "min": 1,
+      "max": 12,
+      "step": 1,
+      "default": 4,
+      "unit": "mat"
+    },
+    {
+      "path": "makeup.pagesPerSeason",
+      "type": "number",
+      "label": "Páginas de reposição por temporada",
+      "category": "Reposições",
+      "min": 0,
+      "max": 30,
+      "step": 1,
+      "default": 6,
+      "unit": "pág"
+    },
+    {
+      "path": "makeup.weeklyLimitPerSubject",
+      "type": "number",
+      "label": "Limite semanal por matéria",
+      "category": "Reposições",
+      "min": 0,
+      "max": 10,
+      "step": 1,
+      "default": 1,
+      "unit": "rep"
+    },
+    {
+      "path": "minigame.defaultMaxAttempts",
+      "type": "number",
+      "label": "Tentativas padrão no minigame",
+      "category": "Minigame",
+      "min": 1,
+      "max": 10,
+      "step": 1,
+      "default": 3,
+      "unit": "tent"
+    },
+    {
+      "path": "minigame.maxAttemptsAllowed",
+      "type": "number",
+      "label": "Máximo de tentativas permitidas",
+      "category": "Minigame",
+      "min": 1,
+      "max": 15,
+      "step": 1,
+      "default": 5,
+      "unit": "tent"
+    },
+    {
+      "path": "minigame.sessionTtlSeconds",
+      "type": "number",
+      "label": "Validade da sessão de minigame",
+      "category": "Minigame",
+      "min": 30,
+      "max": 600,
+      "step": 10,
+      "default": 180,
+      "unit": "s"
+    },
+    {
+      "path": "minigame.attemptDurationSeconds",
+      "type": "number",
+      "label": "Duração de cada tentativa",
+      "category": "Minigame",
+      "min": 5,
+      "max": 120,
+      "step": 1,
+      "default": 22,
+      "unit": "s"
+    },
+    {
+      "path": "minigame.toleranceRadius",
+      "type": "number",
+      "label": "Raio de tolerância do traço",
+      "category": "Minigame",
+      "min": 0.02,
+      "max": 0.3,
+      "step": 0.005,
+      "default": 0.085,
+      "unit": "norm"
+    },
+    {
+      "path": "minigame.minCoveragePct",
+      "type": "number",
+      "label": "Cobertura mínima do traço",
+      "category": "Minigame",
+      "min": 10,
+      "max": 100,
+      "step": 1,
+      "default": 72,
+      "unit": "%"
+    },
+    {
+      "path": "minigame.minCheckpointsPct",
+      "type": "number",
+      "label": "Checkpoints mínimos",
+      "category": "Minigame",
+      "min": 10,
+      "max": 100,
+      "step": 1,
+      "default": 75,
+      "unit": "%"
+    },
+    {
+      "path": "minigame.maxAvgDeviation",
+      "type": "number",
+      "label": "Desvio médio máximo",
+      "category": "Minigame",
+      "min": 0.02,
+      "max": 0.4,
+      "step": 0.005,
+      "default": 0.095,
+      "unit": "norm"
+    },
+    {
+      "path": "points.teacherMaxPerAward",
+      "type": "number",
+      "label": "Máximo de pontos por concessão",
+      "category": "Pontos de Casa",
+      "min": 1,
+      "max": 200,
+      "step": 1,
+      "default": 25,
+      "unit": "pts"
+    },
+    {
+      "path": "points.teacherMaxPerDeduct",
+      "type": "number",
+      "label": "Máximo de pontos por dedução",
+      "category": "Pontos de Casa",
+      "min": 1,
+      "max": 200,
+      "step": 1,
+      "default": 25,
+      "unit": "pts"
+    },
+    {
+      "path": "points.teacherDailyLimit",
+      "type": "number",
+      "label": "Limite diário por professor",
+      "category": "Pontos de Casa",
+      "min": 10,
+      "max": 1000,
+      "step": 10,
+      "default": 150,
+      "unit": "pts"
+    },
+    {
+      "path": "points.studentWeeklyCap",
+      "type": "number",
+      "label": "Teto semanal por aluno",
+      "category": "Pontos de Casa",
+      "min": 5,
+      "max": 500,
+      "step": 5,
+      "default": 60,
+      "unit": "pts"
+    },
+    {
+      "path": "points.maxReasonLength",
+      "type": "number",
+      "label": "Tamanho máximo da justificativa",
+      "category": "Pontos de Casa",
+      "min": 20,
+      "max": 500,
+      "step": 10,
+      "default": 160,
+      "unit": "ch"
+    }
+  ]
+}

@@ -1,0 +1,347 @@
+{
+  "$schema": "viccs-balance-manifest",
+  "$version": "1.0.0",
+  "resource": "viccs-needs",
+  "label": "Necessidades, Mana e Escudo",
+  "overrideFile": "viccs-needs.json",
+  "defaultFile": "config/default.json",
+  "hotReload": false,
+  "restartRequired": true,
+  "fields": [
+    {
+      "path": "featureToggles.decayEnabled",
+      "type": "boolean",
+      "label": "Decaimento de fome e sede",
+      "category": "Recursos",
+      "default": true
+    },
+    {
+      "path": "featureToggles.manaEnabled",
+      "type": "boolean",
+      "label": "Sistema de mana",
+      "category": "Recursos",
+      "default": true
+    },
+    {
+      "path": "featureToggles.starvationEnabled",
+      "type": "boolean",
+      "label": "Dano por inanição/desidratação",
+      "category": "Recursos",
+      "default": true
+    },
+    {
+      "path": "featureToggles.shieldEnabled",
+      "type": "boolean",
+      "label": "Escudo arcano por saciedade",
+      "category": "Recursos",
+      "default": true
+    },
+    {
+      "path": "featureToggles.offlineDecayEnabled",
+      "type": "boolean",
+      "label": "Decaimento offline",
+      "category": "Recursos",
+      "default": false
+    },
+    {
+      "path": "featureToggles.notifyCritical",
+      "type": "boolean",
+      "label": "Avisos de estado crítico",
+      "category": "Recursos",
+      "default": true
+    },
+    {
+      "path": "vitals.decayIntervalMs",
+      "type": "number",
+      "label": "Intervalo de decaimento",
+      "category": "Intervalos",
+      "min": 10000,
+      "max": 300000,
+      "step": 5000,
+      "default": 60000,
+      "unit": "ms"
+    },
+    {
+      "path": "vitals.manaRegenIntervalMs",
+      "type": "number",
+      "label": "Intervalo de regeneração de mana",
+      "category": "Intervalos",
+      "min": 1000,
+      "max": 60000,
+      "step": 500,
+      "default": 5000,
+      "unit": "ms"
+    },
+    {
+      "path": "vitals.starvationIntervalMs",
+      "type": "number",
+      "label": "Intervalo de dano por inanição",
+      "category": "Intervalos",
+      "min": 3000,
+      "max": 60000,
+      "step": 1000,
+      "default": 8000,
+      "unit": "ms"
+    },
+    {
+      "path": "vitals.hungerMax",
+      "type": "number",
+      "label": "Fome máxima",
+      "category": "Vitais",
+      "min": 10,
+      "max": 500,
+      "step": 5,
+      "default": 100,
+      "unit": "pts"
+    },
+    {
+      "path": "vitals.thirstMax",
+      "type": "number",
+      "label": "Sede máxima",
+      "category": "Vitais",
+      "min": 10,
+      "max": 500,
+      "step": 5,
+      "default": 100,
+      "unit": "pts"
+    },
+    {
+      "path": "vitals.manaMax",
+      "type": "number",
+      "label": "Mana máxima",
+      "category": "Vitais",
+      "min": 10,
+      "max": 1000,
+      "step": 10,
+      "default": 100,
+      "unit": "MP"
+    },
+    {
+      "path": "vitals.hungerDecayPerTick",
+      "type": "number",
+      "label": "Decaimento de fome por tick",
+      "category": "Vitais",
+      "min": 0,
+      "max": 25,
+      "step": 0.1,
+      "default": 1.5,
+      "unit": "pts"
+    },
+    {
+      "path": "vitals.thirstDecayPerTick",
+      "type": "number",
+      "label": "Decaimento de sede por tick",
+      "category": "Vitais",
+      "min": 0,
+      "max": 25,
+      "step": 0.1,
+      "default": 2.0,
+      "unit": "pts"
+    },
+    {
+      "path": "vitals.manaRegenPerTick",
+      "type": "number",
+      "label": "Regeneração de mana por tick",
+      "category": "Mana",
+      "min": 0,
+      "max": 50,
+      "step": 0.5,
+      "default": 4.0,
+      "unit": "MP"
+    },
+    {
+      "path": "vitals.manaRegenPenaltyEnabled",
+      "type": "boolean",
+      "label": "Penalidade de mana com fome/sede",
+      "category": "Mana",
+      "default": true
+    },
+    {
+      "path": "vitals.manaRegenPenaltyThreshold",
+      "type": "number",
+      "label": "Limiar de penalidade de mana",
+      "category": "Mana",
+      "min": 5,
+      "max": 100,
+      "step": 5,
+      "default": 80,
+      "unit": "%"
+    },
+    {
+      "path": "vitals.manaRegenMinMultiplier",
+      "type": "number",
+      "label": "Multiplicador mínimo de regen de mana",
+      "category": "Mana",
+      "min": 0.05,
+      "max": 1,
+      "step": 0.05,
+      "default": 0.15,
+      "unit": "x"
+    },
+    {
+      "path": "vitals.shieldMax",
+      "type": "number",
+      "label": "Escudo arcano máximo",
+      "category": "Escudo",
+      "min": 0,
+      "max": 200,
+      "step": 2,
+      "default": 40,
+      "unit": "pts"
+    },
+    {
+      "path": "vitals.shieldFullThresholdHunger",
+      "type": "number",
+      "label": "Fome para carregar escudo",
+      "category": "Escudo",
+      "min": 50,
+      "max": 100,
+      "step": 1,
+      "default": 98,
+      "unit": "pts"
+    },
+    {
+      "path": "vitals.shieldFullThresholdThirst",
+      "type": "number",
+      "label": "Sede para carregar escudo",
+      "category": "Escudo",
+      "min": 50,
+      "max": 100,
+      "step": 1,
+      "default": 98,
+      "unit": "pts"
+    },
+    {
+      "path": "vitals.shieldSustainThresholdHunger",
+      "type": "number",
+      "label": "Fome para sustentar escudo",
+      "category": "Escudo",
+      "min": 10,
+      "max": 100,
+      "step": 1,
+      "default": 75,
+      "unit": "pts"
+    },
+    {
+      "path": "vitals.shieldSustainThresholdThirst",
+      "type": "number",
+      "label": "Sede para sustentar escudo",
+      "category": "Escudo",
+      "min": 10,
+      "max": 100,
+      "step": 1,
+      "default": 75,
+      "unit": "pts"
+    },
+    {
+      "path": "vitals.shieldGainPerTick",
+      "type": "number",
+      "label": "Ganho de escudo por tick",
+      "category": "Escudo",
+      "min": 0,
+      "max": 50,
+      "step": 1,
+      "default": 4,
+      "unit": "pts"
+    },
+    {
+      "path": "vitals.shieldDecayPerTick",
+      "type": "number",
+      "label": "Perda de escudo por tick",
+      "category": "Escudo",
+      "min": 0,
+      "max": 50,
+      "step": 1,
+      "default": 2,
+      "unit": "pts"
+    },
+    {
+      "path": "vitals.starvationGraceMs",
+      "type": "number",
+      "label": "Tempo de graça antes do dano",
+      "category": "Inanição",
+      "min": 0,
+      "max": 120000,
+      "step": 1000,
+      "default": 16000,
+      "unit": "ms"
+    },
+    {
+      "path": "vitals.starvationNotifyCooldownMs",
+      "type": "number",
+      "label": "Cooldown de alerta de inanição",
+      "category": "Inanição",
+      "min": 5000,
+      "max": 300000,
+      "step": 1000,
+      "default": 24000,
+      "unit": "ms"
+    },
+    {
+      "path": "vitals.starvationDamagePerTick",
+      "type": "number",
+      "label": "Dano de fome por tick",
+      "category": "Inanição",
+      "min": 0,
+      "max": 50,
+      "step": 1,
+      "default": 5,
+      "unit": "HP"
+    },
+    {
+      "path": "vitals.dehydrationDamagePerTick",
+      "type": "number",
+      "label": "Dano de sede por tick",
+      "category": "Inanição",
+      "min": 0,
+      "max": 50,
+      "step": 1,
+      "default": 6,
+      "unit": "HP"
+    },
+    {
+      "path": "vitals.criticalHungerThreshold",
+      "type": "number",
+      "label": "Limiar crítico de fome",
+      "category": "Alertas",
+      "min": 0,
+      "max": 80,
+      "step": 1,
+      "default": 20,
+      "unit": "pts"
+    },
+    {
+      "path": "vitals.criticalThirstThreshold",
+      "type": "number",
+      "label": "Limiar crítico de sede",
+      "category": "Alertas",
+      "min": 0,
+      "max": 80,
+      "step": 1,
+      "default": 20,
+      "unit": "pts"
+    },
+    {
+      "path": "vitals.lowManaThreshold",
+      "type": "number",
+      "label": "Limiar de mana baixa",
+      "category": "Alertas",
+      "min": 0,
+      "max": 80,
+      "step": 1,
+      "default": 15,
+      "unit": "MP"
+    },
+    {
+      "path": "vitals.criticalNotifyCooldownMs",
+      "type": "number",
+      "label": "Cooldown de alerta crítico",
+      "category": "Alertas",
+      "min": 10000,
+      "max": 600000,
+      "step": 5000,
+      "default": 120000,
+      "unit": "ms"
+    }
+  ]
+}

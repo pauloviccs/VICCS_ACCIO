@@ -74,12 +74,18 @@ function round2(n) {
     return Number.isFinite(num) ? Math.round(num * 100) / 100 : 0;
 }
 
+function parseMultiplier(raw, fallback = 1) {
+    if (raw === undefined || raw === null || raw === '') return fallback;
+    const num = Number(raw);
+    return Number.isFinite(num) ? Math.max(0, num) : fallback;
+}
+
 function mergeSpellBalanceConfig(catalog = [], balanceConfig = {}) {
     const globalCfg = balanceConfig?.global && typeof balanceConfig.global === 'object' ? balanceConfig.global : {};
     const spellsMap = balanceConfig?.spells && typeof balanceConfig.spells === 'object' ? balanceConfig.spells : {};
-    const manaMult = Math.max(0, Number(globalCfg.manaMultiplier ?? 1) || 1);
-    const cdMult = Math.max(0, Number(globalCfg.cooldownMultiplier ?? 1) || 1);
-    const dmgMult = Math.max(0, Number(globalCfg.damageMultiplier ?? 1) || 1);
+    const manaMult = parseMultiplier(globalCfg.manaMultiplier, 1);
+    const cdMult = parseMultiplier(globalCfg.cooldownMultiplier, 1);
+    const dmgMult = parseMultiplier(globalCfg.damageMultiplier, 1);
 
     const byLower = new Map();
     for (const [k, v] of Object.entries(spellsMap)) {
@@ -131,9 +137,9 @@ function getSpellMeta(spellId, catalog = [], balanceConfig = null) {
     const spellsMap = balanceConfig?.spells && typeof balanceConfig.spells === 'object' ? balanceConfig.spells : {};
     const balEntry = Object.entries(spellsMap).find(([k]) => String(k).toLowerCase() === normalized.toLowerCase())?.[1] || null;
     const globalCfg = balanceConfig?.global || {};
-    const manaMult = Math.max(0, Number(globalCfg.manaMultiplier ?? 1) || 1);
-    const cdMult = Math.max(0, Number(globalCfg.cooldownMultiplier ?? 1) || 1);
-    const dmgMult = Math.max(0, Number(globalCfg.damageMultiplier ?? 1) || 1);
+    const manaMult = parseMultiplier(globalCfg.manaMultiplier, 1);
+    const cdMult = parseMultiplier(globalCfg.cooldownMultiplier, 1);
+    const dmgMult = parseMultiplier(globalCfg.damageMultiplier, 1);
     const isToggle = Boolean(balEntry?.isToggle);
 
     const slugIcon = normalized.toLowerCase() === 'arrestomomentum' ? 'arresto_momentum' : normalized.toLowerCase();

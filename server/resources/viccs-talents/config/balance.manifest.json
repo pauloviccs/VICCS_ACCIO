@@ -1,0 +1,112 @@
+{
+  "$schema": "viccs-balance-manifest",
+  "$version": "1.0.0",
+  "resource": "viccs-talents",
+  "label": "Árvore de Talentos",
+  "overrideFile": "viccs-talents.json",
+  "defaultFile": "config/default.json",
+  "hotReload": false,
+  "restartRequired": true,
+  "description": "Manifesto de balanceamento da Árvore de Talentos (teto 60 pontos, respec em Galeões, limites de modificadores reais).",
+  "fields": [
+    {
+      "path": "progression.startingPointsAtLevel1",
+      "type": "number",
+      "label": "Pontos iniciais no nível 1",
+      "category": "Progressão",
+      "min": 0,
+      "max": 5,
+      "step": 1,
+      "default": 1,
+      "unit": "pts"
+    },
+    {
+      "path": "progression.pointsPerLevelUp",
+      "type": "number",
+      "label": "Pontos ganhos por level-up",
+      "category": "Progressão",
+      "min": 1,
+      "max": 3,
+      "step": 1,
+      "default": 1,
+      "unit": "pts"
+    },
+    {
+      "path": "progression.maxLevel",
+      "type": "number",
+      "label": "Nível máximo considerado pela árvore",
+      "category": "Progressão",
+      "min": 1,
+      "max": 60,
+      "step": 1,
+      "default": 60,
+      "unit": "nv"
+    },
+    {
+      "path": "progression.maxTalentPoints",
+      "type": "number",
+      "label": "Teto rígido da carteira de talentos",
+      "category": "Progressão",
+      "min": 1,
+      "max": 60,
+      "step": 1,
+      "default": 60,
+      "unit": "pts"
+    },
+    {
+      "path": "respec.costPerUnlockedPoint",
+      "type": "number",
+      "label": "Custo em Galeões por ponto gasto no respec",
+      "category": "Redefinição",
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "default": 15,
+      "unit": "G"
+    },
+    {
+      "path": "respec.minCostGalleons",
+      "type": "number",
+      "label": "Custo mínimo de respec em Galeões",
+      "category": "Redefinição",
+      "min": 0,
+      "max": 500,
+      "step": 5,
+      "default": 25,
+      "unit": "G"
+    },
+    {
+      "path": "respec.maxCostGalleons",
+      "type": "number",
+      "label": "Custo máximo de respec em Galeões",
+      "category": "Redefinição",
+      "min": 25,
+      "max": 2500,
+      "step": 25,
+      "default": 600,
+      "unit": "G"
+    },
+    {
+      "path": "respec.allowCrystals",
+      "type": "boolean",
+      "category": "Redefinição",
+      "default": false,
+      "locked": true,
+      "label": "Proibido usar Cristais no respec (invariante anti-P2W)"
+    },
+    {
+      "path": "featureToggles.enabled",
+      "type": "boolean",
+      "category": "Sistema",
+      "default": true,
+      "label": "Ativar sistema de talentos"
+    },
+    {
+      "path": "featureToggles.applyBroomModifiers",
+      "type": "boolean",
+      "category": "Sistema",
+      "default": true,
+      "label": "Aplicar bônus de vassoura dos talentos"
+    }
+  ]
+}

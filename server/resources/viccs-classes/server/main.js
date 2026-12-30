@@ -23,7 +23,14 @@ const ViccsUi = Imports.get('viccs-ui');
 const ViccsSpells = Imports.get('viccs-spells');
 
 const logger = Hmp.logger.create(RESOURCE_NAME);
-const config = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'default.json'), 'utf8'));
+const defaultConfig = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'default.json'), 'utf8'));
+let config;
+try {
+    config = ViccsCore?.config?.load ? ViccsCore.config.load(RESOURCE_NAME, defaultConfig) : defaultConfig;
+} catch (err) {
+    logger.warn(`Fallback de config em ${RESOURCE_NAME}: ${err instanceof Error ? err.message : String(err)}`);
+    config = defaultConfig;
+}
 const pathsConfig = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'spell-paths.json'), 'utf8'));
 
 function getOnlinePlayerByCharId(charId) {

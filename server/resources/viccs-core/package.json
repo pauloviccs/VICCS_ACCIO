@@ -21,7 +21,8 @@
       "locations",
       "roles",
       "noclip",
-      "xp"
+      "xp",
+      "balance"
     ],
     "resourceDependencies": [
       {

@@ -298,12 +298,19 @@ async function ensurePlayerNeeds(player, characterId) {
     }
 
     const row = await database.loadNeeds(charId);
-    const state = normalizeNeedsRow(charId, row, config.vitals || {});
+    const state = normalizeNeedsRow(charId, row, getEffectiveVitalsConfig());
     if (!row) {
         await database.saveNeeds(state);
     }
     activeByCharacter.set(charId, state);
     return state;
+}
+
+function getEffectiveVitalsConfig() {
+    return {
+        ...(config.vitals || {}),
+        shieldEnabled: config.featureToggles?.shieldEnabled !== false,
+    };
 }
 
 function registerConsumableItems() {
@@ -389,7 +396,7 @@ async function runDecayTick({ decayNeeds = true, regenMana = false } = {}) {
             } catch (_) { }
         }
         const prevShield = Number(current.shield || 0);
-        const next = applyNeedsTick(current, config.vitals || {}, {
+        const next = applyNeedsTick(current, getEffectiveVitalsConfig(), {
             decayNeeds: decayNeeds && config.featureToggles?.decayEnabled !== false,
             regenMana: regenMana && !pauseMana && config.featureToggles?.manaEnabled !== false,
             zoneManaMultiplier,
@@ -700,7 +707,7 @@ const needsApi = Object.freeze({
         if (!player) return false;
         const char = Core.characters?.active?.(player);
         if (!char?.id) return false;
-        const fresh = createDefaultNeedsState(char.id, config.vitals || {});
+        const fresh = createDefaultNeedsState(char.id, getEffectiveVitalsConfig());
         activeByCharacter.set(char.id, fresh);
         restoreStarvationStateForChar(char.id, player);
         await database.saveNeeds(fresh);

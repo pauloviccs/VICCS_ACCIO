@@ -8,6 +8,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { loadWithManifest, resolveOverridesDir } = require('./balanceManifest');
 
 const UNSAFE_MERGE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -56,6 +57,40 @@ function deepMergePlain(target, source) {
  */
 function loadLayeredConfig(resourceName, defaultConfig, options = {}) {
     const cwd = options.cwd || process.cwd();
+    const serverRoot = options.serverRoot || cwd;
+    let resolvedManifest = options.manifest || null;
+    if (!resolvedManifest && !options.overridePath && typeof resourceName === 'string' && /^viccs-[a-z0-9-]+$/i.test(resourceName)) {
+        const autoManifestPath = path.join(serverRoot, 'resources', resourceName, 'config', 'balance.manifest.json');
+        if (fs.existsSync(autoManifestPath)) {
+            try {
+                const candidate = JSON.parse(fs.readFileSync(autoManifestPath, 'utf8'));
+                if (candidate && candidate.$schema === 'viccs-balance-manifest') {
+                    resolvedManifest = candidate;
+                }
+            } catch (_) {
+                // fallback para loadLayeredConfig padrão se manifesto inválido
+            }
+        }
+    }
+
+    if (resolvedManifest) {
+        const loaded = loadWithManifest({
+            manifest: resolvedManifest,
+            defaultConfig: defaultConfig || {},
+            overridesDir: options.overridesDir || null,
+            serverRoot,
+            legacyOverridePath: options.legacyOverridePath || null,
+            logger: options.logger || null,
+        });
+        if (typeof options.validate === 'function') {
+            const verdict = options.validate(loaded.effective);
+            if (verdict === false) {
+                throw new TypeError(`[${resourceName}] Falha na validação da configuração`);
+            }
+        }
+        return loaded.effective;
+    }
+
     const overrideRel = options.overridePath || path.join('data', `${resourceName}.json`);
     const overrideAbs = path.isAbsolute(overrideRel) ? overrideRel : path.resolve(cwd, overrideRel);
 
@@ -610,6 +645,7 @@ module.exports = {
     deepMergePlain,
     loadLayeredConfig,
     loadCentralLocations,
+    resolveOverridesDir,
     safeImportWith,
     createEraGate,
     createRegistry,

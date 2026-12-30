@@ -318,7 +318,7 @@ function applyNeedsTick(state, vitalsConfig = {}, { decayNeeds = true, regenMana
     const manaGain = baseManaGain * needsMultiplier * zoneMult;
 
     let nextShield = clampStat(state.shield ?? 0, 0, shieldMax);
-    if (vitalsConfig.shieldEnabled === true && shieldMax > 0) {
+    if (vitalsConfig.shieldEnabled !== false && shieldMax > 0) {
         const hPct = (nextHunger / hungerMax) * 100;
         const tPct = (nextThirst / thirstMax) * 100;
         const fullH = Number(vitalsConfig.shieldFullThresholdHunger ?? 98);

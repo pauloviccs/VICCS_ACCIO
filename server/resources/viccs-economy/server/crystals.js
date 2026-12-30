@@ -8,6 +8,7 @@
 const crypto = require('crypto');
 
 const GALLEON_CONVERSION_PATTERN = /(galleon|galeao|galeoes|galeões|convert.*currency|troca.*moeda)/i;
+const PROGRESSION_PURCHASE_PATTERN = /(?:^|[^a-z0-9])(xp|exp(?:eriencia|eriência)?|talent(?:_point|s|o|os)?|ponto[_\s-]*de[_\s-]*talento|skill[_\s-]*point|level(?:[_\s-]*(?:up|boost|skip))?|n[ií]vel|respec|redefinir[_\s-]*talento|progression[_\s-]*boost|progress[aã]o)(?:$|[^a-z0-9])/i;
 
 function toPositiveCrystalInt(value) {
     const n = Math.floor(Number(value));
@@ -22,6 +23,44 @@ function assertNoGalleonConversion(itemSku, reason = '') {
     if (GALLEON_CONVERSION_PATTERN.test(combined)) {
         const error = new Error('Cristais não podem ser convertidos em Galeões do roleplay.');
         error.code = 'ERR_CRISTAL_NO_GALLEON_CONVERSION';
+        throw error;
+    }
+}
+
+/**
+ * Invariante anti-Pay-to-Win inegociável:
+ * Cristais NUNCA podem comprar XP, pontos de talento, talentos, níveis, respec ou boosts de progressão.
+ */
+function assertNoProgressionPurchase(context) {
+    const parts = [];
+    if (typeof context === 'string') {
+        parts.push(context);
+    } else if (context && typeof context === 'object') {
+        const fields = [
+            context.itemSku,
+            context.sku,
+            context.category,
+            context.type,
+            context.kind,
+            context.action,
+            context.reason,
+            context.target,
+        ];
+        for (const f of fields) {
+            if (f !== null && f !== undefined && String(f).trim()) parts.push(String(f));
+        }
+        if (context.metadata && typeof context.metadata === 'object') {
+            for (const [k, v] of Object.entries(context.metadata)) {
+                if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
+                    parts.push(`${k}:${String(v)}`);
+                }
+            }
+        }
+    }
+    const combined = parts.join(' ').trim();
+    if (combined && PROGRESSION_PURCHASE_PATTERN.test(combined)) {
+        const error = new Error('Cristais nunca podem comprar XP, pontos de talento, talentos, níveis, respec ou boosts de progressão.');
+        error.code = 'ERR_CRISTAL_NO_PROGRESSION_PURCHASE';
         throw error;
     }
 }
@@ -155,8 +194,19 @@ function createCrystalsService(options = {}) {
 
             try {
                 assertNoGalleonConversion(params.itemSku, params.reason);
+                assertNoProgressionPurchase({
+                    itemSku: params.itemSku,
+                    reason: params.reason,
+                    category: params.category,
+                    type: params.type,
+                    metadata: params.metadata,
+                });
             } catch (err) {
-                return { ok: false, code: err.code || 'ERR_CRISTAL_NO_GALLEON_CONVERSION', reason: err.message };
+                return {
+                    ok: false,
+                    code: err.code || 'ERR_CRISTAL_NO_GALLEON_CONVERSION',
+                    reason: err.message,
+                };
             }
 
             const idempotencyKey = String(
@@ -198,6 +248,7 @@ function createCrystalsService(options = {}) {
 module.exports = {
     toPositiveCrystalInt,
     assertNoGalleonConversion,
+    assertNoProgressionPurchase,
     resolveServerDiscordId,
     buildSpendIdempotencyKey,
     createCrystalsService,

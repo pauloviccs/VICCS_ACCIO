@@ -1,0 +1,130 @@
+{
+  "$schema": "viccs-balance-manifest",
+  "$version": "1.0.0",
+  "resource": "viccs-spells",
+  "label": "Balanceamento de Feitiços",
+  "overrideFile": "viccs-spells-balance.json",
+  "defaultFile": "config/balance.default.json",
+  "hotReload": true,
+  "restartRequired": false,
+  "fields": [
+    {
+      "path": "global.manaDrainTickMs",
+      "type": "number",
+      "label": "Intervalo de dreno de mana",
+      "category": "Global",
+      "min": 100,
+      "max": 5000,
+      "step": 50,
+      "default": 500,
+      "unit": "ms"
+    },
+    {
+      "path": "global.globalCooldownSeconds",
+      "type": "number",
+      "label": "Recarga global (GCD)",
+      "category": "Global",
+      "min": 0,
+      "max": 5,
+      "step": 0.1,
+      "default": 0.4,
+      "unit": "s"
+    },
+    {
+      "path": "global.pauseManaRegenWhileChanneling",
+      "type": "boolean",
+      "label": "Pausar regeneração de mana durante canalização",
+      "category": "Global",
+      "default": true
+    },
+    {
+      "path": "global.autoDeactivateOnEmptyMana",
+      "type": "boolean",
+      "label": "Desativar toggle ao zerar mana",
+      "category": "Global",
+      "default": true
+    },
+    {
+      "path": "global.enforceManaOnNativeCast",
+      "type": "boolean",
+      "label": "Exigir mana em conjuração nativa",
+      "category": "Global",
+      "default": true
+    },
+    {
+      "path": "global.enforceCooldownOnNativeCast",
+      "type": "boolean",
+      "label": "Exigir recarga em conjuração nativa",
+      "category": "Global",
+      "default": true
+    },
+    {
+      "path": "global.notifyOnCooldown",
+      "type": "boolean",
+      "label": "Notificar quando em recarga",
+      "category": "Global",
+      "default": true
+    },
+    {
+      "path": "global.notifyOnInsufficientMana",
+      "type": "boolean",
+      "label": "Notificar mana insuficiente",
+      "category": "Global",
+      "default": true
+    },
+    {
+      "path": "global.manaMultiplier",
+      "type": "number",
+      "label": "Multiplicador global de mana",
+      "category": "Multiplicadores",
+      "min": 0,
+      "max": 5,
+      "step": 0.05,
+      "default": 1.0,
+      "unit": "x"
+    },
+    {
+      "path": "global.cooldownMultiplier",
+      "type": "number",
+      "label": "Multiplicador global de recarga",
+      "category": "Multiplicadores",
+      "min": 0,
+      "max": 5,
+      "step": 0.05,
+      "default": 1.0,
+      "unit": "x"
+    },
+    {
+      "path": "global.damageMultiplier",
+      "type": "number",
+      "label": "Multiplicador global de dano",
+      "category": "Multiplicadores",
+      "min": 0,
+      "max": 5,
+      "step": 0.05,
+      "default": 1.0,
+      "unit": "x"
+    }
+  ],
+  "collections": [
+    {
+      "mapPath": "spells",
+      "label": "Feitiços",
+      "category": "Catálogo de Feitiços",
+      "itemFields": [
+        { "key": "enabled", "type": "boolean", "label": "Ativo" },
+        { "key": "isToggle", "type": "boolean", "label": "Toggle contínuo" },
+        { "key": "cooldownOnDeactivate", "type": "boolean", "label": "Recarga ao desativar" },
+        { "key": "manaCost", "type": "number", "label": "Custo de mana", "min": 0, "max": 200, "step": 1, "unit": "MP" },
+        { "key": "manaDrainPerSecond", "type": "number", "label": "Dreno de mana/s", "min": 0, "max": 50, "step": 0.5, "unit": "MP/s" },
+        { "key": "cooldownSeconds", "type": "number", "label": "Recarga", "min": 0, "max": 120, "step": 0.1, "unit": "s" },
+        { "key": "damage", "type": "number", "label": "Dano", "min": 0, "max": 500, "step": 1, "unit": "HP" },
+        { "key": "objectDamage", "type": "number", "label": "Dano em objetos", "min": 0, "max": 500, "step": 1, "unit": "HP" },
+        { "key": "healAmount", "type": "number", "label": "Cura", "min": 0, "max": 500, "step": 1, "unit": "HP" },
+        { "key": "rangeMeters", "type": "number", "label": "Alcance", "min": 0, "max": 100, "step": 1, "unit": "m" },
+        { "key": "durationSeconds", "type": "number", "label": "Duração", "min": 0, "max": 60, "step": 0.5, "unit": "s" },
+        { "key": "pvpDamageMultiplier", "type": "number", "label": "Multiplicador PvP", "min": 0, "max": 3, "step": 0.05, "unit": "x" }
+      ]
+    }
+  ]
+}

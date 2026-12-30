@@ -8,6 +8,7 @@ import {
   HeartPulse,
   History,
   LogOut,
+  Power,
   RefreshCw,
   Search,
   Shield,
@@ -21,12 +22,14 @@ import { FieldControl } from './components/FieldControl';
 import { HistoryDrawer } from './components/HistoryDrawer';
 import { LoginScreen } from './components/LoginScreen';
 import { OrphansModal } from './components/OrphansModal';
+import { RestartModal } from './components/RestartModal';
 import { ApiError, dashboardApi } from './lib/api';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import type {
   HistoryEntry,
   ResourceDetail,
   ResourceSummary,
+  ServerStatus,
   StaffUser,
 } from './types';
 
@@ -82,6 +85,10 @@ export default function App() {
 
   const [orphansOpen, setOrphansOpen] = useState(false);
   const [archivingKey, setArchivingKey] = useState<string | null>(null);
+
+  const [serverStatus, setServerStatus] = useState<ServerStatus | null>(null);
+  const [restartOpen, setRestartOpen] = useState(false);
+  const [restartSubmitting, setRestartSubmitting] = useState(false);
 
   const [toast, setToast] = useState<Toast | null>(null);
 
@@ -301,6 +308,55 @@ export default function App() {
     }
   };
 
+  const loadServerStatus = useCallback(async (jwt: string) => {
+    try {
+      const { status } = await dashboardApi.getServerStatus(jwt);
+      setServerStatus(status);
+    } catch {
+      // silent polling fallback
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!token || !user) return;
+    void loadServerStatus(token);
+    const pollMs =
+      restartOpen ||
+      serverStatus?.state === 'countdown' ||
+      serverStatus?.state === 'saving' ||
+      serverStatus?.state === 'stopping'
+        ? 2000
+        : 10000;
+    const timer = window.setInterval(() => {
+      void loadServerStatus(token);
+    }, pollMs);
+    return () => window.clearInterval(timer);
+  }, [token, user, restartOpen, serverStatus?.state, loadServerStatus]);
+
+  const handleStartRestart = async (countdownSeconds: number, reason: string) => {
+    if (!token) return;
+    setRestartSubmitting(true);
+    try {
+      const res = await dashboardApi.startServerRestart(token, { countdownSeconds, reason });
+      setServerStatus(res.status);
+      showToast('ok', `Reinício solicitado com contagem de ${countdownSeconds}s.`);
+    } finally {
+      setRestartSubmitting(false);
+    }
+  };
+
+  const handleCancelRestart = async (reason: string) => {
+    if (!token) return;
+    setRestartSubmitting(true);
+    try {
+      const res = await dashboardApi.cancelServerRestart(token, reason);
+      setServerStatus(res.status);
+      showToast('ok', 'Cancelamento de reinício enviado ao servidor.');
+    } finally {
+      setRestartSubmitting(false);
+    }
+  };
+
   const handleLogout = async () => {
     if (supabase) await supabase.auth.signOut();
     setToken(null);
@@ -344,6 +400,26 @@ export default function App() {
   }
 
   const allCategories = ['Todas', ...(detail?.categories || [])];
+  const restartPendingTotal = resources.reduce(
+    (acc, r) => acc + (r.stats?.restartPendingCount || 0),
+    0,
+  );
+  const statusDotClass =
+    serverStatus?.state === 'countdown'
+      ? 'bg-amber-400 animate-pulse'
+      : serverStatus?.state === 'saving' || serverStatus?.state === 'stopping'
+        ? 'bg-orange-400 animate-pulse'
+        : serverStatus?.online
+          ? 'bg-emerald-400'
+          : 'bg-red-400/80';
+  const restartBtnLabel =
+    serverStatus?.state === 'countdown' && serverStatus.activeRestart
+      ? `Reinício em ${serverStatus.activeRestart.remainingSeconds}s`
+      : serverStatus?.state === 'saving'
+        ? 'Salvando…'
+        : serverStatus?.state === 'stopping'
+          ? 'Reiniciando…'
+          : 'Reiniciar';
 
   return (
     <div className="min-h-screen flex flex-col overflow-x-hidden">
@@ -360,6 +436,17 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={() => setRestartOpen(true)}
+            className="inline-flex items-center gap-2 border border-[#D89B35]/60 bg-[#2B080A] hover:bg-[#3d0c0f] text-[#F5D276] px-3 py-1.5 text-[10px] font-display font-bold uppercase tracking-[0.12em] transition-colors cursor-pointer"
+            title="Controle de reinício do servidor"
+          >
+            <span className={`h-2 w-2 rounded-full ${statusDotClass}`} />
+            <Power className="h-3.5 w-3.5" />
+            <span className="hidden md:inline">{restartBtnLabel}</span>
+          </button>
+
           <div className="hidden sm:flex items-center gap-2.5 border border-[#D89B35]/30 bg-[#1D1515] px-3 py-1.5">
             {user.avatarUrl && (
               <img
@@ -462,7 +549,7 @@ export default function App() {
                       )}
                       {res.stats.restartPendingCount > 0 && (
                         <span className="font-mono-num text-[10px] px-1.5 py-0.5 border border-orange-400/45 bg-orange-950/50 text-orange-200">
-                          restart
+                          {res.stats.restartPendingCount} restart
                         </span>
                       )}
                     </div>
@@ -475,6 +562,26 @@ export default function App() {
 
         {/* Main workspace */}
         <main className="flex-1 min-w-0 p-4 sm:p-6 space-y-5 max-w-[1520px] w-full">
+          {restartPendingTotal > 0 && (
+            <div className="border border-orange-400/50 bg-[#2B080A]/80 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-xs text-orange-100">
+                <RefreshCw className="h-4 w-4 text-[#F5D276] shrink-0" />
+                <span>
+                  <strong className="text-[#F5D276] font-mono-num">{restartPendingTotal}</strong>{' '}
+                  parâmetro(s) modificado(s) desde o último boot exigem reinício do servidor para entrar em vigor.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRestartOpen(true)}
+                className="btn-secondary py-1.5 px-3 text-[10px] border-[#D89B35]/60 text-[#F5D276]"
+              >
+                <Power className="h-3.5 w-3.5" />
+                Reiniciar agora
+              </button>
+            </div>
+          )}
+
           {!detail ? (
             <ArcaneFrame className="p-8 text-center">
               <p className="eyebrow mb-2">Aguardando manifestos</p>
@@ -685,6 +792,17 @@ export default function App() {
         archivingKey={archivingKey}
         onClose={() => setOrphansOpen(false)}
         onArchive={handleArchiveOrphan}
+      />
+
+      <RestartModal
+        open={restartOpen}
+        status={serverStatus}
+        canWrite={user.canWrite}
+        restartPendingTotal={restartPendingTotal}
+        submitting={restartSubmitting}
+        onClose={() => setRestartOpen(false)}
+        onStart={handleStartRestart}
+        onCancel={handleCancelRestart}
       />
 
       {/* Toast */}

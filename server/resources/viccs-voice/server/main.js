@@ -25,7 +25,9 @@ const DEFAULT_PTT_KEY = 'v';
 // Conflitos reservados no ecossistema VICCS Accio — nunca aplicar em silêncio.
 const RESERVED_PTT_CONFLICTS = Object.freeze({
     f5: 'Empunhar / guardar a varinha',
-    f8: 'Abrir / fechar o painel de Sintonia Vocal',
+    f8: 'Silenciar / ativar microfone (Mute)',
+    f9: 'Tecla reservada do ArcaneMP (1.20.3)',
+    f11: 'Abrir / fechar o painel de diagnóstico de voz',
     escape: 'Fechar menus e painéis',
     esc: 'Fechar menus e painéis',
     f3: 'Alternar alcance de voz (Sussurro / Normal / Grito)',
@@ -42,22 +44,72 @@ const RESERVED_PTT_CONFLICTS = Object.freeze({
     tab: 'Acesso rápido',
 });
 
+// Nomes de tecla aceitos pela ArcaneMPClient.dll 1.20.3 (exclui wheelup/wheeldown e f9).
+const SUPPORTED_NAMED_KEYS_1_20_3 = new Set([
+    'minus', 'equals', 'leftbracket', 'rightbracket', 'backslash',
+    'semicolon', 'quote', 'backquote', 'comma', 'period', 'slash', 'intlbackslash',
+    'numpadadd', 'numpadsubtract', 'numpadmultiply', 'numpaddivide', 'numpaddecimal', 'numpadenter',
+    'capslock', 'space', 'tab', 'escape', 'enter', 'backspace',
+    'shift', 'lshift', 'rshift', 'ctrl', 'lctrl', 'rctrl', 'alt', 'lalt', 'ralt',
+    'insert', 'delete', 'home', 'end', 'pageup', 'pagedown',
+    'up', 'down', 'left', 'right',
+]);
+
+const KEY_ALIASES_1_20_3 = Object.freeze({
+    esc: 'escape',
+    ' ': 'space',
+    mouseleft: 'mouse1',
+    leftmousebutton: 'mouse1',
+    mouseright: 'mouse2',
+    rightmousebutton: 'mouse2',
+    mousemiddle: 'mouse3',
+    middlemousebutton: 'mouse3',
+    thumbmousebutton: 'mouse4',
+    xbutton1: 'mouse4',
+    mouseback: 'mouse4',
+    thumbmousebutton2: 'mouse5',
+    xbutton2: 'mouse5',
+    mouseforward: 'mouse5',
+    equal: 'equals',
+    bracketleft: 'leftbracket',
+    bracketright: 'rightbracket',
+    grave: 'backquote',
+    control: 'ctrl',
+    lcontrol: 'lctrl',
+    rcontrol: 'rctrl',
+    leftctrl: 'lctrl',
+    rightctrl: 'rctrl',
+    leftshift: 'lshift',
+    rightshift: 'rshift',
+    leftalt: 'lalt',
+    rightalt: 'ralt',
+    add: 'numpadadd',
+    subtract: 'numpadsubtract',
+    multiply: 'numpadmultiply',
+    divide: 'numpaddivide',
+    decimal: 'numpaddecimal',
+    return: 'enter',
+    del: 'delete',
+    ins: 'insert',
+    pgup: 'pageup',
+    pgdn: 'pagedown',
+});
+
 function normalizePttKey(raw) {
     const k = String(raw ?? '').trim().toLowerCase().replace(/\s+/g, '');
     if (!k) return '';
-    if (k === 'esc') return 'escape';
-    if (k === 'mouseleft' || k === 'leftmousebutton') return 'mouse1';
-    if (k === 'mouseright' || k === 'rightmousebutton') return 'mouse2';
-    if (k === 'mousemiddle' || k === 'middlemousebutton') return 'mouse3';
-    if (k === 'thumbmousebutton' || k === 'xbutton1' || k === 'mouseback') return 'mouse4';
-    if (k === 'thumbmousebutton2' || k === 'xbutton2' || k === 'mouseforward') return 'mouse5';
-    if (k === ' ') return 'space';
-    if (/^[a-z0-9]$/.test(k)) return k;
-    if (/^f([1-9]|1[0-2])$/.test(k)) return k;
-    if (/^mouse[1-5]$/.test(k)) return k;
-    if (['capslock', 'space', 'tab', 'escape', 'enter', 'backspace', 'shift', 'lshift', 'rshift', 'ctrl', 'lctrl', 'rctrl', 'alt', 'lalt', 'ralt', 'insert', 'delete', 'home', 'end', 'pageup', 'pagedown', 'minus', 'equal', 'comma', 'period', 'slash', 'semicolon', 'quote', 'backslash', 'bracketleft', 'bracketright', 'grave'].includes(k)) {
-        return k;
+    // Rejeita explicitamente rolagem do mouse e F9 na ArcaneMP 1.20.3
+    if (k === 'wheelup' || k === 'wheeldown' || k === 'mousewheelup' || k === 'mousewheeldown' || k === 'f9') {
+        return '';
     }
+    const mapped = KEY_ALIASES_1_20_3[k] || k;
+    if (mapped === 'f9' || mapped === 'wheelup' || mapped === 'wheeldown') return '';
+    if (/^[a-z0-9]$/.test(mapped)) return mapped;
+    if (/^f([1-8]|1[0-2])$/.test(mapped)) return mapped;
+    if (/^mouse[1-5]$/.test(mapped)) return mapped;
+    if (/^numpad[0-9]$/.test(mapped)) return mapped;
+    if (/^num[0-9]$/.test(mapped)) return mapped;
+    if (SUPPORTED_NAMED_KEYS_1_20_3.has(mapped)) return mapped;
     return '';
 }
 
@@ -1205,7 +1257,7 @@ function createVoiceServer(deps = {}) {
             speechCastEnabled: isCastModeEnabled(cfg),
             cast: isCastModeEnabled(cfg),
             pttKey: String(cfg.pttKey || 'v').toLowerCase(),
-            diagnosticShortcutKey: String(cfg.diagnosticShortcutKey || 'f8').toLowerCase(),
+            diagnosticShortcutKey: String(cfg.diagnosticShortcutKey || 'f11').toLowerCase(),
             globalCooldownMs: Math.max(0, Number(cfg.globalCooldownMs) || 1200),
             minPttHoldMs: Math.max(0, Number(cfg.minPttHoldMs ?? 120)),
             clientDebounceMs: Math.max(150, Number(cfg.clientDebounceMs) || 650),

@@ -60,6 +60,43 @@ function readNumericMana(needsPayload) {
     return Number.isFinite(num) ? num : null;
 }
 
+const DEFAULT_CAST_FAIL_ABILITY = '/Game/Pawn/Student/Abilities/PartialBody/Wand/ABL_WandCastFail.ABL_WandCastFail';
+const DEFAULT_FIZZLE_VFX = '/Game/VFX/Particles/Magic/BasicCast/VFX_P_BasicCast_Fizzle.VFX_P_BasicCast_Fizzle';
+const missingAssetsThisSession = new Set();
+const warnedMissingAssets = new Set();
+
+function warnMissingAssetOnce(assetPath) {
+    if (!assetPath || warnedMissingAssets.has(assetPath)) return;
+    warnedMissingAssets.add(assetPath);
+    logger?.warn?.(`[viccs-spells] Asset indisponível nesta sessão (silenciado até restart): ${assetPath}`);
+}
+
+function tryStopLumosWithNox(spellId, spellsApi = (typeof Spells !== 'undefined' ? Spells : null)) {
+    const clean = String(spellId || '').trim();
+    const isLumos = clean.toLowerCase() === 'lumos';
+    if (!spellsApi) return { ok: false, method: 'none' };
+
+    if (isLumos && typeof spellsApi.castRecord === 'function') {
+        try {
+            const ok = spellsApi.castRecord('Nox');
+            if (ok !== false) {
+                return { ok: true, method: 'castRecord:Nox' };
+            }
+        } catch (_) { }
+    }
+
+    if (typeof spellsApi.cast === 'function') {
+        const diamondSlot = findDiamondSlotForSpell(clean);
+        if (diamondSlot >= 0 && diamondSlot <= 3) {
+            try {
+                const ok = spellsApi.cast(diamondSlot);
+                return { ok: ok !== false, method: 'cast:slot', slot: diamondSlot };
+            } catch (_) { }
+        }
+    }
+    return { ok: false, method: 'none' };
+}
+
 function playSpellFailAnimationVfxSfx() {
     const now = Date.now();
     if ((now - lastFizzleAt) < 280) return false;
@@ -73,14 +110,22 @@ function playSpellFailAnimationVfxSfx() {
     } catch (_) { }
 
     let fallbackUsed = false;
-    try {
-        if (typeof LocalPlayer !== 'undefined' && typeof LocalPlayer.playAbility === 'function') {
-            fallbackUsed = Boolean(LocalPlayer.playAbility(
-                '/Game/Pawn/Student/Abilities/PartialBody/Wand/ABL_WandCastFail.ABL_WandCastFail',
-                'PartialBody',
-            )) || fallbackUsed;
+    if (!missingAssetsThisSession.has(DEFAULT_CAST_FAIL_ABILITY)) {
+        try {
+            if (typeof LocalPlayer !== 'undefined' && typeof LocalPlayer.playAbility === 'function') {
+                const played = LocalPlayer.playAbility(DEFAULT_CAST_FAIL_ABILITY, 'PartialBody');
+                if (played === false) {
+                    missingAssetsThisSession.add(DEFAULT_CAST_FAIL_ABILITY);
+                    warnMissingAssetOnce(DEFAULT_CAST_FAIL_ABILITY);
+                } else {
+                    fallbackUsed = true;
+                }
+            }
+        } catch (_) {
+            missingAssetsThisSession.add(DEFAULT_CAST_FAIL_ABILITY);
+            warnMissingAssetOnce(DEFAULT_CAST_FAIL_ABILITY);
         }
-    } catch (_) { }
+    }
 
     try {
         const audioApi = Imports.get('hmp-audio');
@@ -93,21 +138,31 @@ function playSpellFailAnimationVfxSfx() {
         }
     } catch (_) { }
 
-    try {
-        if (typeof Fx !== 'undefined' && typeof Fx.spawn === 'function' && typeof LocalPlayer?.getPosition === 'function') {
-            const pos = LocalPlayer.getPosition();
-            if (pos && Number.isFinite(Number(pos.x))) {
-                const yawRad = (Number(LocalPlayer?.getRotation?.()?.yaw) || 0) * (Math.PI / 180);
-                Fx.spawn('/Game/VFX/Particles/Magic/BasicCast/VFX_P_BasicCast_Fizzle.VFX_P_BasicCast_Fizzle', {
-                    x: Number(pos.x) + Math.cos(yawRad) * 65,
-                    y: Number(pos.y) + Math.sin(yawRad) * 65,
-                    z: Number(pos.z) + 125,
-                    scale: 0.9,
-                });
-                fallbackUsed = true;
+    if (!missingAssetsThisSession.has(DEFAULT_FIZZLE_VFX)) {
+        try {
+            if (typeof Fx !== 'undefined' && typeof Fx.spawn === 'function' && typeof LocalPlayer?.getPosition === 'function') {
+                const pos = LocalPlayer.getPosition();
+                if (pos && Number.isFinite(Number(pos.x))) {
+                    const yawRad = (Number(LocalPlayer?.getRotation?.()?.yaw) || 0) * (Math.PI / 180);
+                    const handle = Fx.spawn(DEFAULT_FIZZLE_VFX, {
+                        x: Number(pos.x) + Math.cos(yawRad) * 65,
+                        y: Number(pos.y) + Math.sin(yawRad) * 65,
+                        z: Number(pos.z) + 125,
+                        scale: 0.9,
+                    });
+                    if (handle === false || handle === null || handle === undefined) {
+                        missingAssetsThisSession.add(DEFAULT_FIZZLE_VFX);
+                        warnMissingAssetOnce(DEFAULT_FIZZLE_VFX);
+                    } else {
+                        fallbackUsed = true;
+                    }
+                }
             }
+        } catch (_) {
+            missingAssetsThisSession.add(DEFAULT_FIZZLE_VFX);
+            warnMissingAssetOnce(DEFAULT_FIZZLE_VFX);
         }
-    } catch (_) { }
+    }
 
     return fallbackUsed;
 }
@@ -607,15 +662,9 @@ Events.on('viccs:spells:forceStop', (rawJson) => {
     const key = spellId.toLowerCase();
     const isLit = activeNativeToggles.has(key);
     activeNativeToggles.delete(key);
-    if (!isLit) return;
-    try {
-        if (typeof Spells !== 'undefined' && typeof Spells.cast === 'function') {
-            const diamondSlot = findDiamondSlotForSpell(spellId);
-            if (diamondSlot >= 0 && diamondSlot <= 3) {
-                Spells.cast(diamondSlot);
-            }
-        }
-    } catch (_) { }
+    if (!isLit && key !== 'lumos') return;
+    if (key === 'lumos' && !isLit && data?.forceNox !== true) return;
+    tryStopLumosWithNox(spellId);
 });
 
 Events.on('viccs:spells:castFailed', (rawJson) => {

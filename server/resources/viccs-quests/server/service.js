@@ -300,26 +300,30 @@ function applyCentralLocationsToQuestConfig(questConfig, centralLocations) {
     cfg.locations = locs;
 
     if (central.diagonShops && typeof central.diagonShops === 'object') {
-        const baseById = new Map(
-            (Array.isArray(cfg.diagonShops) ? cfg.diagonShops : [])
-                .filter((s) => s?.id)
-                .map((s) => [String(s.id), s]),
-        );
-        const mergedShops = [];
-        for (const [shopId, extra] of Object.entries(central.diagonShops)) {
-            if (!shopId || !extra || typeof extra !== 'object' || !extra.position) continue;
-            if (extra.enabled === false) continue;
-            const base = baseById.get(String(shopId)) || {};
-            mergedShops.push({
+        const mergedById = new Map();
+        for (const shop of Array.isArray(cfg.diagonShops) ? cfg.diagonShops : []) {
+            if (!shop?.id) continue;
+            mergedById.set(String(shop.id), { ...shop, id: String(shop.id) });
+        }
+        for (const [rawId, extra] of Object.entries(central.diagonShops)) {
+            const shopId = String(rawId || '').trim();
+            if (!shopId || !extra || typeof extra !== 'object') continue;
+            if (extra.enabled === false) {
+                mergedById.delete(shopId);
+                continue;
+            }
+            const base = mergedById.get(shopId) || {};
+            if (!extra.position && !base.position) continue;
+            mergedById.set(shopId, {
                 offers: [],
                 radius: 240,
                 areaId: 'Sil_LondonDungeon_DungeonMap',
                 ...base,
                 ...extra,
-                id: String(shopId),
+                id: shopId,
             });
         }
-        cfg.diagonShops = mergedShops;
+        cfg.diagonShops = Array.from(mergedById.values());
     }
     return cfg;
 }

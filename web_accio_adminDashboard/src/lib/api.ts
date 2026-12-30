@@ -1,4 +1,4 @@
-import type { HistoryEntry, ResourceDetail, ResourceSummary, StaffUser } from '../types';
+import type { HistoryEntry, ResourceDetail, ResourceSummary, ServerStatus, StaffUser } from '../types';
 
 export class ApiError extends Error {
   status: number;
@@ -115,6 +115,35 @@ export const dashboardApi = {
       historyEntry: HistoryEntry;
     }>(
       `/api/resources/${encodeURIComponent(resourceId)}/history/${encodeURIComponent(historyId)}/undo`,
+      token,
+      {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      },
+    );
+  },
+
+  getServerStatus(token: string) {
+    return apiRequest<{ status: ServerStatus }>('/api/server/status', token);
+  },
+
+  startServerRestart(
+    token: string,
+    payload: { countdownSeconds: number; reason: string },
+  ) {
+    return apiRequest<{ ok: boolean; status: ServerStatus }>(
+      '/api/server/restart',
+      token,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    );
+  },
+
+  cancelServerRestart(token: string, reason = 'Cancelado pela administração') {
+    return apiRequest<{ ok: boolean; status: ServerStatus }>(
+      '/api/server/restart/cancel',
       token,
       {
         method: 'POST',

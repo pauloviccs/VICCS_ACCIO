@@ -1,0 +1,101 @@
+/* ═══════════════════════════════════════════════════════════════
+   VICCS Accio — Diegetic Mob State Glyph (Opção A, no HP bar)
+   GPU-composited fixed pool (translate3d + opacity only).
+   ═══════════════════════════════════════════════════════════════ */
+
+.hud-mob-glyph-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 18;
+}
+
+.hud-root.editor-mode .hud-mob-glyph-layer {
+    display: none;
+}
+
+.mob-glyph {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 24px;
+    height: 24px;
+    margin-left: -12px;
+    margin-top: -12px;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    will-change: transform, opacity;
+    transition: opacity 0.16s linear;
+}
+
+.mob-glyph.is-hidden {
+    opacity: 0 !important;
+}
+
+.mob-glyph-aura {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 1.5px solid rgba(243, 196, 107, 0.72);
+    box-shadow: 0 0 12px rgba(216, 155, 53, 0.55);
+}
+
+.mob-glyph-rune {
+    width: 8px;
+    height: 8px;
+    transform: rotate(45deg);
+    background: #f3c46b;
+    box-shadow: 0 0 10px rgba(243, 196, 107, 0.85);
+}
+
+/* Estado: Ferido (< 35%) — Âmbar */
+.mob-glyph.is-wounded .mob-glyph-aura {
+    border-color: rgba(243, 196, 107, 0.78);
+    box-shadow: 0 0 10px rgba(216, 155, 53, 0.52);
+    animation: mobGlyphBreath 2.2s ease-in-out infinite;
+}
+
+.mob-glyph.is-wounded .mob-glyph-rune {
+    background: #f3c46b;
+    box-shadow: 0 0 8px rgba(243, 196, 107, 0.85);
+}
+
+/* Estado: Crítico (< 15%) — Carmesim pulsando / tremor sutil */
+.mob-glyph.is-critical .mob-glyph-aura {
+    border-color: rgba(255, 92, 92, 0.92);
+    box-shadow: 0 0 16px rgba(224, 52, 52, 0.82);
+    animation: mobGlyphCriticalPulse 0.85s ease-in-out infinite;
+}
+
+.mob-glyph.is-critical .mob-glyph-rune {
+    background: #ff4d4d;
+    box-shadow: 0 0 14px rgba(255, 64, 64, 0.95);
+    animation: mobGlyphTremor 0.28s linear infinite;
+}
+
+@keyframes mobGlyphBreath {
+    0%, 100% { opacity: 0.72; transform: scale(0.92); }
+    50% { opacity: 1; transform: scale(1.06); }
+}
+
+@keyframes mobGlyphCriticalPulse {
+    0%, 100% { opacity: 0.8; transform: scale(0.9); }
+    50% { opacity: 1; transform: scale(1.22); }
+}
+
+@keyframes mobGlyphTremor {
+    0% { transform: rotate(45deg) translate3d(0, 0, 0); }
+    25% { transform: rotate(45deg) translate3d(-0.8px, 0.6px, 0); }
+    50% { transform: rotate(45deg) translate3d(0.8px, -0.6px, 0); }
+    75% { transform: rotate(45deg) translate3d(-0.6px, -0.6px, 0); }
+    100% { transform: rotate(45deg) translate3d(0, 0, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mob-glyph-aura,
+    .mob-glyph-rune {
+        animation: none !important;
+    }
+}

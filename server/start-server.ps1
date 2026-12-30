@@ -1,4 +1,4 @@
-# =============================================================================
+﻿# =============================================================================
 # VICCS Accio RP — Launcher Otimizado do Servidor ArcaneMP (Local & VPS)
 # Auto-calibra V8 Heap (NODE_OPTIONS), UV_THREADPOOL_SIZE, rotacao de log,
 # prioridade High e reinicio automatico opcional para maxima estabilidade.
@@ -119,17 +119,50 @@ $priorityLabel = if ($NoHighPriority) { 'Normal' } else { $runtimeProfile.Proces
 Write-Host "[VICCS Accio] Hardware VPS: $($hwSpecs.LogicalCpus) vCPU(s) | RAM Total: $($hwSpecs.TotalRamMb) MB ($($hwSpecs.FreeRamMb) MB livres)" -ForegroundColor DarkCyan
 Write-Host "[VICCS Accio] Tuning Ativo: NODE_OPTIONS='$($env:NODE_OPTIONS)' | UV_THREADPOOL_SIZE=$($env:UV_THREADPOOL_SIZE) | Prioridade=$priorityLabel" -ForegroundColor Green
 
+$env:ACCIO_AUTO_RESTART = if ($AutoRestart) { '1' } else { '0' }
+$overridesDir = if ($env:ACCIO_OVERRIDES_DIR -and $env:ACCIO_OVERRIDES_DIR.Trim()) { $env:ACCIO_OVERRIDES_DIR.Trim() } else { Join-Path $PSScriptRoot 'data\overrides' }
+$controlStatusPath = Join-Path (Join-Path $overridesDir '.control') 'server-status.json'
+
 $lastExitCode = 0
 do {
     Invoke-LogRotationIfLarge -LogPath $logFile -MaxSizeMb 25 | Out-Null
     Write-Host "[VICCS Accio] Iniciando $(Split-Path $serverExe -Leaf) a partir de $PSScriptRoot ..." -ForegroundColor Cyan
 
+    $launchTimeUtc = (Get-Date).ToUniversalTime()
     $proc = Start-Process -FilePath $serverExe -WorkingDirectory $PSScriptRoot -NoNewWindow -PassThru
     $null = $proc.Handle # Garante leitura valida de ExitCode no PowerShell 5.1 apos WaitForExit
     if (-not $NoHighPriority) {
         Set-RunningProcessPriority -ServerProcess $proc -ServerPriority $runtimeProfile.ProcessPriority -MysqlPriority $runtimeProfile.MysqlPriority
     }
-    $proc.WaitForExit()
+
+    if ($AutoRestart) {
+        while (-not $proc.HasExited) {
+            if ($proc.WaitForExit(2000)) { break }
+            if (Test-Path $controlStatusPath) {
+                try {
+                    $statusJson = Get-Content $controlStatusPath -Raw -ErrorAction Stop | ConvertFrom-Json
+                    if ($statusJson -and $statusJson.state -eq 'stopping' -and $statusJson.stopReadyAt) {
+                        $stopAtUtc = ([DateTimeOffset]::Parse([string]$statusJson.stopReadyAt)).UtcDateTime
+                        if ($stopAtUtc -ge $launchTimeUtc.AddSeconds(-2)) {
+                            Write-Host '[AUTO-RESTART] Sinal stopping/stopReadyAt recebido. Aguardando encerramento gracioso...' -ForegroundColor Magenta
+                            if (-not $proc.WaitForExit(5000)) {
+                                try { $null = $proc.CloseMainWindow() } catch {}
+                                if (-not $proc.WaitForExit(3000)) {
+                                    Write-Host '[AUTO-RESTART] Forcando encerramento do processo apos persistencia concluida.' -ForegroundColor Yellow
+                                    Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+                                    $null = $proc.WaitForExit(5000)
+                                }
+                            }
+                            break
+                        }
+                    }
+                } catch {}
+            }
+        }
+    } else {
+        $proc.WaitForExit()
+    }
+
     $proc.Refresh()
     $lastExitCode = if ($null -ne $proc.ExitCode) { [int]$proc.ExitCode } else { 0 }
 

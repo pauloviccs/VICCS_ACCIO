@@ -255,12 +255,22 @@ describe('web_accio_adminDashboard — Manifest Sync, Overrides, Denylist & RBAC
     });
     assert.equal(tooHigh.status, 400);
 
-    const badStep = await api('/api/resources/viccs-testmod/overrides', {
+    const flexibleStep = await api('/api/resources/viccs-testmod/overrides', {
       method: 'PUT',
       token: 'jwt-admin',
       body: { path: 'global.manaMultiplier', value: 1.1 },
     });
-    assert.equal(badStep.status, 400);
+    assert.equal(flexibleStep.status, 200);
+    assert.equal(
+      flexibleStep.data.resource.fields.find((f) => f.path === 'global.manaMultiplier').effectiveValue,
+      1.1,
+    );
+    // Restaura para default para manter o estado limpo para o teste 5
+    await api('/api/resources/viccs-testmod/overrides', {
+      method: 'PUT',
+      token: 'jwt-admin',
+      body: { path: 'global.manaMultiplier', reset: true },
+    });
 
     const badType = await api('/api/resources/viccs-testmod/overrides', {
       method: 'PUT',

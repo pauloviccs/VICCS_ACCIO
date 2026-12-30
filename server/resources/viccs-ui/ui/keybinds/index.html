@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-house-theme="gryffindor">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Controles &amp; Câmera — VICCS Accio</title>
+  <link rel="stylesheet" href="../tokens.css" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <main id="kbOverlay" class="kb-overlay" role="dialog" aria-modal="true" aria-labelledby="kbTitle">
+    <section class="kb-shell frame" data-frame>
+      <header class="kb-header">
+        <div class="kb-brand">
+          <img class="kb-brand-icon" src="../assets/seals/hogwarts-crest.png" alt="Accio" />
+          <div>
+            <div class="eyebrow">Sistema &amp; Acessibilidade · ArcaneMP 1.20.3</div>
+            <h1 id="kbTitle" class="title">Atalhos &amp; Câmera</h1>
+          </div>
+        </div>
+        <div class="kb-head-actions">
+          <span id="kbCountPill" class="kb-pill">0 Ações</span>
+          <button type="button" id="kbBtnResetAll" class="btn-secondary kb-btn">Restaurar Padrões</button>
+          <button type="button" id="kbBtnClose" class="btn-secondary kb-btn">Fechar (Esc)</button>
+        </div>
+      </header>
+
+      <div id="kbAlert" class="kb-alert hidden" role="alert" aria-live="polite"></div>
+
+      <div class="kb-layout">
+        <!-- Coluna principal: busca, categorias e lista de atalhos -->
+        <section class="kb-col kb-main-col" aria-label="Atalhos remapeáveis">
+          <div class="kb-toolbar">
+            <label class="kb-search-wrap" for="kbSearch">
+              <span class="kb-sr-only">Buscar ação</span>
+              <input type="search" id="kbSearch" class="kb-input" placeholder="Buscar ação ou tecla (ex: mute, câmera, F8)..." />
+            </label>
+            <div id="kbCategories" class="kb-categories" role="tablist" aria-label="Categorias de atalhos">
+              <button type="button" class="kb-chip is-active" data-cat="Todos" role="tab" aria-selected="true">Todos</button>
+              <button type="button" class="kb-chip" data-cat="Voz" role="tab" aria-selected="false">Voz</button>
+              <button type="button" class="kb-chip" data-cat="Câmera" role="tab" aria-selected="false">Câmera</button>
+              <button type="button" class="kb-chip" data-cat="Feitiços" role="tab" aria-selected="false">Feitiços</button>
+              <button type="button" class="kb-chip" data-cat="Interface" role="tab" aria-selected="false">Interface</button>
+            </div>
+          </div>
+
+          <div id="kbList" class="kb-list" role="list"></div>
+          <div id="kbEmpty" class="kb-empty hidden">Nenhum atalho encontrado para este filtro.</div>
+        </section>
+
+        <!-- Coluna lateral: Câmera 1ª/3ª pessoa + presets + reservados -->
+        <aside class="kb-col kb-side-col" aria-label="Configurações de câmera e regras">
+          <div class="kb-kicker">Câmera 1ª / 3ª Pessoa</div>
+          <div class="kb-camera-card">
+            <div class="kb-camera-status">
+              <span class="kb-camera-label">Modo atual</span>
+              <strong id="kbCamMode" class="kb-camera-value">3ª Pessoa</strong>
+            </div>
+            <button type="button" id="kbBtnToggleCam" class="btn-primary kb-btn kb-btn-full">Alternar 1ª / 3ª Pessoa</button>
+            <p id="kbCamSupportNote" class="kb-muted">Feature-detect ativo para ArcaneMP 1.20.3.</p>
+          </div>
+
+          <div class="kb-divider"></div>
+
+          <div class="kb-kicker">Distância (3ª Pessoa)</div>
+          <div id="kbCamPresets" class="kb-preset-grid" role="group" aria-label="Presets de distância de câmera">
+            <button type="button" class="kb-chip" data-scale="0.75">Próxima · 0.75x</button>
+            <button type="button" class="kb-chip is-active" data-scale="1">Padrão · 1.0x</button>
+            <button type="button" class="kb-chip" data-scale="1.8">Ampla · 1.8x</button>
+            <button type="button" class="kb-chip" data-scale="3">Épica · 3.0x</button>
+          </div>
+
+          <div class="kb-slider-row">
+            <label for="kbCamSlider">Escala fina</label>
+            <span id="kbCamSliderVal" class="kb-mono">1.00x</span>
+          </div>
+          <input type="range" id="kbCamSlider" class="kb-range" min="0.5" max="4" step="0.05" value="1" />
+
+          <div class="kb-divider"></div>
+
+          <div class="kb-kicker">Teclas Protegidas (1.20.3)</div>
+          <ul class="kb-reserved-list">
+            <li><kbd class="keycap">ESC</kbd> Fechar menus e Livro</li>
+            <li><kbd class="keycap">F9</kbd> Reservada pelo ArcaneMP</li>
+            <li><kbd class="keycap">MOUSE1</kbd> Interação / Ataque básico</li>
+            <li><kbd class="keycap">MOUSE2</kbd> Mirar / Foco</li>
+            <li><span class="kb-muted">Roda do mouse (wheelup/down) não é aceita.</span></li>
+          </ul>
+        </aside>
+      </div>
+
+      <footer class="kb-footer">
+        <span id="kbFeedback" class="kb-feedback">Clique em qualquer tecla para iniciar a captura ao vivo.</span>
+        <span>Persistido por personagem no servidor</span>
+      </footer>
+    </section>
+  </main>
+
+  <script src="../ornaments.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

@@ -209,14 +209,6 @@ function normalizeOptionList(options) {
   });
 }
 
-function isStepAligned(value, base, step) {
-  if (typeof step !== 'number' || !Number.isFinite(step) || step <= 0) return true;
-  const anchor = typeof base === 'number' && Number.isFinite(base) ? base : 0;
-  const ratio = (value - anchor) / step;
-  const nearest = Math.round(ratio);
-  return Math.abs(ratio - nearest) <= 1e-6;
-}
-
 export function validateFieldValue(fieldDef, value) {
   const type = fieldDef.type;
   if (type === 'boolean') {
@@ -248,16 +240,6 @@ export function validateFieldValue(fieldDef, value) {
         `Valor ${value} acima do máximo permitido (${fieldDef.max}) para "${fieldDef.path}".`,
         { min: fieldDef.min, max: fieldDef.max, value },
       );
-    }
-    if (typeof fieldDef.step === 'number' && fieldDef.step > 0) {
-      if (!isStepAligned(value, fieldDef.min, fieldDef.step)) {
-        throw new EngineError(
-          400,
-          'INVALID_STEP',
-          `Valor ${value} não respeita o passo (${fieldDef.step}) para "${fieldDef.path}".`,
-          { step: fieldDef.step, min: fieldDef.min, value },
-        );
-      }
     }
     // Clean floating-point representation jitter without altering semantics
     return Math.abs(value) < 1e-12 ? 0 : value;
@@ -295,6 +277,9 @@ function buildFieldDescriptor(raw, defaultValue, fallbackCategory, defaultRequir
   const min = typeof raw.min === 'number' ? raw.min : undefined;
   const max = typeof raw.max === 'number' ? raw.max : undefined;
   const step = typeof raw.step === 'number' ? raw.step : undefined;
+  const sliderStep = typeof raw.sliderStep === 'number' && Number.isFinite(raw.sliderStep) && raw.sliderStep > 0
+    ? raw.sliderStep
+    : undefined;
 
   return {
     path: fieldPath,
@@ -306,6 +291,7 @@ function buildFieldDescriptor(raw, defaultValue, fallbackCategory, defaultRequir
     min,
     max,
     step,
+    ...(sliderStep !== undefined ? { sliderStep } : {}),
     minLength: typeof raw.minLength === 'number' ? raw.minLength : undefined,
     maxLength: typeof raw.maxLength === 'number' ? raw.maxLength : undefined,
     unit: raw.unit ? String(raw.unit) : '',
@@ -335,10 +321,39 @@ function buildDiff(beforeEntry, afterEntry) {
   };
 }
 
-export function createManifestEngine({ serverRoot, overridesDir }) {
+export function createManifestEngine({
+  serverRoot,
+  overridesDir,
+  processStart = new Date().toISOString(),
+} = {}) {
   const resolvedServerRoot = path.resolve(serverRoot);
   const resolvedResourcesDir = path.join(resolvedServerRoot, 'resources');
   const resolvedOverridesDir = path.resolve(overridesDir || path.join(resolvedServerRoot, 'data', 'overrides'));
+  const controlDir = path.join(resolvedOverridesDir, '.control');
+  const serverStatusPath = path.join(controlDir, 'server-status.json');
+  const fallbackBootedAt = String(processStart);
+
+  function getServerBootInfo() {
+    if (fs.existsSync(serverStatusPath)) {
+      try {
+        const parsed = readJsonSafe(serverStatusPath);
+        if (parsed && typeof parsed.bootedAt === 'string' && !Number.isNaN(Date.parse(parsed.bootedAt))) {
+          return {
+            bootedAt: parsed.bootedAt,
+            bootedAtMs: Date.parse(parsed.bootedAt),
+            source: 'server',
+          };
+        }
+      } catch {
+        // fallback below
+      }
+    }
+    return {
+      bootedAt: fallbackBootedAt,
+      bootedAtMs: Date.parse(fallbackBootedAt) || Date.now(),
+      source: 'dashboard',
+    };
+  }
 
   function getOverrideFilePath(resourceId) {
     return path.join(resolvedOverridesDir, '.dashboard', `${resourceId}.meta.json`);
@@ -526,6 +541,7 @@ export function createManifestEngine({ serverRoot, overridesDir }) {
     const overrideDoc = readOverrideDoc(resourceId);
     const overrideEntries = overrideDoc.entries || {};
     const resourceRequiresRestart = Boolean(manifest.requiresRestart ?? manifest.restartRequired);
+    const bootInfo = getServerBootInfo();
     const seenPaths = new Set();
     const fieldMap = new Map();
     const fields = [];
@@ -539,6 +555,7 @@ export function createManifestEngine({ serverRoot, overridesDir }) {
       let status = 'default';
       let conflict = false;
       let effectiveValue = desc.defaultValue;
+      let modifiedSinceBoot = false;
 
       if (ov && typeof ov === 'object' && 'value' in ov) {
         effectiveValue = ov.value;
@@ -549,6 +566,10 @@ export function createManifestEngine({ serverRoot, overridesDir }) {
         } else {
           status = 'override';
         }
+        const ovUpdatedMs = typeof ov.updatedAt === 'string' ? Date.parse(ov.updatedAt) : NaN;
+        if (Number.isFinite(ovUpdatedMs) && ovUpdatedMs > bootInfo.bootedAtMs) {
+          modifiedSinceBoot = true;
+        }
       }
 
       const resolved = {
@@ -558,6 +579,7 @@ export function createManifestEngine({ serverRoot, overridesDir }) {
         defaultSnapshot: ov && 'defaultSnapshot' in ov ? ov.defaultSnapshot : null,
         status,
         conflict,
+        modifiedSinceBoot,
         updatedAt: ov?.updatedAt || null,
         updatedBy: ov?.updatedBy || null,
         reason: ov?.reason || null,
@@ -696,6 +718,9 @@ export function createManifestEngine({ serverRoot, overridesDir }) {
             min: f.min,
             max: f.max,
             step: f.step,
+            ...(typeof f.sliderStep === 'number' && Number.isFinite(f.sliderStep) && f.sliderStep > 0
+              ? { sliderStep: f.sliderStep }
+              : {}),
             critical: Boolean(f.critical),
           })),
           items,
@@ -719,16 +744,20 @@ export function createManifestEngine({ serverRoot, overridesDir }) {
     }
     orphans.sort((a, b) => a.key.localeCompare(b.key));
 
-    // Compute counts
+    // Compute counts (separa overrideCount de restartPendingCount baseado em modifiedSinceBoot)
     let overrideCount = 0;
     let conflictCount = 0;
     let restartPendingCount = 0;
+    let modifiedSinceBootCount = 0;
     const categorySet = new Set();
     for (const field of fieldMap.values()) {
       categorySet.add(field.category);
       if (field.status === 'override') overrideCount += 1;
       if (field.status === 'conflict') conflictCount += 1;
-      if (field.status !== 'default' && field.requiresRestart) restartPendingCount += 1;
+      if (field.modifiedSinceBoot) modifiedSinceBootCount += 1;
+      if (field.status !== 'default' && field.requiresRestart && field.modifiedSinceBoot) {
+        restartPendingCount += 1;
+      }
     }
 
     return {
@@ -741,6 +770,9 @@ export function createManifestEngine({ serverRoot, overridesDir }) {
       defaultFile: defaultFileName,
       requiresRestart: resourceRequiresRestart,
       updatedAt: overrideDoc.updatedAt,
+      bootedAt: bootInfo.bootedAt,
+      bootedAtSource: bootInfo.source,
+      modifiedSinceBoot: modifiedSinceBootCount > 0,
       overrideFileExists: fs.existsSync(getOverrideFilePath(resourceId)),
       categories: Array.from(categorySet),
       stats: {
@@ -749,6 +781,7 @@ export function createManifestEngine({ serverRoot, overridesDir }) {
         conflictCount,
         orphanCount: orphans.length,
         restartPendingCount,
+        modifiedSinceBootCount,
       },
       fields,
       collections,
@@ -774,6 +807,9 @@ export function createManifestEngine({ serverRoot, overridesDir }) {
         version: rec.version,
         requiresRestart: rec.requiresRestart,
         updatedAt: rec.updatedAt,
+        bootedAt: rec.bootedAt,
+        bootedAtSource: rec.bootedAtSource,
+        modifiedSinceBoot: rec.modifiedSinceBoot,
         categories: rec.categories,
         stats: rec.stats,
         collectionSummary: rec.collections.map((c) => ({
@@ -1083,6 +1119,8 @@ export function createManifestEngine({ serverRoot, overridesDir }) {
   return {
     serverRoot: resolvedServerRoot,
     overridesDir: resolvedOverridesDir,
+    controlDir,
+    getServerBootInfo,
     listResourcesSummary,
     getResource,
     setOverride,

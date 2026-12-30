@@ -7,7 +7,7 @@
   "speechCastEnabled": true,
   "cast": true,
   "pttKey": "v",
-  "diagnosticShortcutKey": "f8",
+  "diagnosticShortcutKey": "f11",
   "globalCooldownMs": 1200,
   "minPttHoldMs": 120,
   "clientDebounceMs": 650,

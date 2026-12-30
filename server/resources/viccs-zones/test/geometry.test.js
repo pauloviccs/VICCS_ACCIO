@@ -262,7 +262,14 @@ test('Modifiers enforce pvpAllowed=false via hmp-pvp rule and block forbidden sp
         },
         getOptApi: (name) => {
             if (name === 'hmp-pvp') {
-                return { policy: { register: (rule) => { pvpRule = rule; return () => {}; } } };
+                return {
+                    policy: {
+                        register: (rule) => {
+                            if (!pvpRule || rule?.id === 'viccs-zones:pvp-guard') pvpRule = rule;
+                            return () => {};
+                        },
+                    },
+                };
             }
             if (name === 'viccs-ui') {
                 return { notify: (_p, msg) => notifications.push(msg) };

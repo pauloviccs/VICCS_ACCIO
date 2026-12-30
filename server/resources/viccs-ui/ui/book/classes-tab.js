@@ -22,6 +22,8 @@
         { id: 'makeup', label: 'Caderno de Reposições' },
     ]);
 
+    const PROVIDER_ID = 'viccs-classes:classes';
+
     function el(tag, className, text) {
         const node = document.createElement(tag);
         if (className) node.className = className;
@@ -29,33 +31,199 @@
         return node;
     }
 
+    function stateBadgeLabel(state) {
+        if (state === 'completed') return 'Concluída';
+        if (state === 'makeup') return 'Reposta';
+        if (state === 'missed') return 'Perdida';
+        return 'Pendente';
+    }
+
+    function safeScrollIntoView(node) {
+        try {
+            if (node && typeof node.scrollIntoView === 'function') {
+                const reduced = typeof window !== 'undefined'
+                    && typeof window.matchMedia === 'function'
+                    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                node.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'nearest' });
+            }
+        } catch (_) {}
+    }
+
     function createClassesBookRenderer({ container, send }) {
         let activeChapter = 'classes';
         let activeSubtab = 'myClasses';
         let selectedLesson = null;
         let selectedOfferingId = null;
+        let highlightOfferingId = null;
         let lastData = null;
 
-        function emitServer(eventName, payload) {
-            if (typeof send === 'function') {
-                send('action', { action: 'classes-forward', event: eventName, payload: payload || {} });
+        function emitProviderAction(actionId, payload) {
+            if (typeof send !== 'function') return;
+            send('action', {
+                action: 'provider-action',
+                providerId: PROVIDER_ID,
+                actionId: String(actionId || ''),
+                payload: payload || {},
+            });
+        }
+
+        function resolveCrestUrl(house) {
+            if (root.ViccsOrnaments && typeof root.ViccsOrnaments.getHouseEmblemUrl === 'function') {
+                return root.ViccsOrnaments.getHouseEmblemUrl(house);
             }
-            try {
-                if (typeof callEvent === 'function') {
-                    callEvent(eventName, JSON.stringify(payload || {}));
+            const normalized = String(house || '').trim().toLowerCase();
+            if (['gryffindor', 'slytherin', 'ravenclaw', 'hufflepuff'].includes(normalized)) {
+                return `fw://resources/viccs-ui/ui/assets/emblemas/${normalized}.png`;
+            }
+            return 'fw://resources/viccs-ui/ui/assets/seals/hogwarts-crest.png';
+        }
+
+        function resolveJourney(data) {
+            const j = data?.journey || data?.studentJourney || null;
+            if (!j || typeof j !== 'object' || j.available === false) return null;
+            return j;
+        }
+
+        function renderJourneyPanel(journey, { compact = false } = {}) {
+            if (!journey) return null;
+            const box = el('div', `cls-journey-panel${compact ? ' is-compact' : ''}`);
+
+            const head = el('div', 'cls-journey-head');
+            const char = journey.character || {};
+            const st = journey.houseStanding || {};
+            head.append(
+                el('div', 'cls-eyebrow', compact ? 'Resumo da Jornada' : 'Jornada Completa do Aluno'),
+                el(
+                    'div',
+                    'cls-journey-sub',
+                    [
+                        char.houseLabel || 'Sem Casa',
+                        st.rank ? `${st.rank}º lugar (${st.points ?? 0} pts)` : null,
+                        char.wandSummary ? `Varinha: ${char.wandSummary}` : null,
+                    ].filter(Boolean).join(' · '),
+                ),
+            );
+            box.appendChild(head);
+
+            const prog = journey.progression || {};
+            const cls = journey.classes || {};
+            const sp = journey.spells || {};
+            const col = journey.collectibles || {};
+            const tal = journey.talents || {};
+            const q = journey.quest || {};
+
+            const grid = el('div', 'cls-journey-grid');
+            const metrics = [
+                {
+                    label: 'Nível & XP',
+                    value: `Nv ${prog.level || 1}`,
+                    meta: `${prog.xpIntoLevel || 0}/${prog.xpForNextLevel || 100} XP`,
+                    pct: prog.xpPct,
+                },
+                {
+                    label: 'Aulas',
+                    value: `${cls.completed || 0}/${cls.totalGiven || cls.totalProgram || 0}`,
+                    meta: `${cls.pct || 0}% · ${cls.enrolledCount || 0} inscrita(s)`,
+                    pct: cls.pct,
+                },
+                {
+                    label: 'Feitiços',
+                    value: `${sp.learnedCount || 0}/${sp.totalCatalog || 0}`,
+                    meta: `${sp.pct || 0}% aprendidos`,
+                    pct: sp.pct,
+                },
+                {
+                    label: 'Colecionáveis',
+                    value: `${col.pct || 0}%`,
+                    meta: `${col.done || 0}/${col.total || 0} registros`,
+                    pct: col.pct,
+                },
+                {
+                    label: 'Talentos',
+                    value: `${tal.pointsRemaining || 0} disp.`,
+                    meta: `${tal.pointsSpent || 0} gasto(s) de ${tal.pointsEarned || 0}`,
+                    pct: tal.pointsEarned > 0 ? Math.round(((tal.pointsSpent || 0) / tal.pointsEarned) * 100) : 0,
+                },
+            ];
+
+            for (const m of metrics) {
+                const card = el('div', 'cls-journey-stat');
+                card.append(
+                    el('span', 'cls-journey-stat-label', m.label),
+                    el('strong', 'cls-journey-stat-val', m.value),
+                    el('span', 'cls-journey-stat-meta', m.meta),
+                );
+                const tr = el('div', 'cls-progress-track cls-journey-track');
+                const fl = el('div', 'cls-progress-fill');
+                fl.style.width = `${Math.max(0, Math.min(100, Number(m.pct) || 0))}%`;
+                tr.appendChild(fl);
+                card.appendChild(tr);
+                grid.appendChild(card);
+            }
+            box.appendChild(grid);
+
+            if (!compact) {
+                const questLine = el('div', 'cls-journey-quest');
+                questLine.append(
+                    el('span', 'cls-eyebrow', q.journeyCompleted ? 'Jornada Inicial Concluída' : 'Missão Ativa'),
+                    el(
+                        'div',
+                        'cls-kv-line',
+                        q.activeTitle || (q.journeyCompleted ? 'Todas as etapas iniciais concluídas.' : 'Nenhuma missão ativa no momento.'),
+                    ),
+                );
+                if (q.activeObjective) questLine.append(el('div', 'cls-kv-sub', q.activeObjective));
+                box.appendChild(questLine);
+
+                const steps = Array.isArray(journey.nextSteps) ? journey.nextSteps : [];
+                if (steps.length > 0) {
+                    const stepsBox = el('div', 'cls-journey-steps');
+                    stepsBox.appendChild(el('div', 'cls-section-head', 'Próximos passos sugeridos'));
+                    for (const step of steps) {
+                        const row = el('div', 'cls-step-row');
+                        const copy = el('div', 'cls-step-copy');
+                        copy.append(
+                            el('strong', 'cls-step-title', step.title),
+                            el('span', 'cls-step-detail', step.detail),
+                        );
+                        row.appendChild(copy);
+                        if (step.target === 'offerings' || step.target === 'makeup' || step.target === 'myClasses') {
+                            const btn = el('button', 'btn-secondary cls-sm-btn', step.ctaLabel || 'Abrir');
+                            btn.type = 'button';
+                            btn.addEventListener('click', () => {
+                                activeChapter = 'classes';
+                                activeSubtab = step.target;
+                                render(lastData);
+                            });
+                            row.appendChild(btn);
+                        }
+                        stepsBox.appendChild(row);
+                    }
+                    box.appendChild(stepsBox);
                 }
-            } catch (_) {}
+            }
+
+            return box;
         }
 
         function renderRegister(data) {
             const reg = data.register || {};
+            const stack = el('div', 'cls-register-stack');
+
+            const journey = resolveJourney(data);
+            const jPanel = renderJourneyPanel(journey, { compact: false });
+            if (jPanel) stack.appendChild(jPanel);
+
             const wrap = el('div', 'cls-register-grid');
 
             const left = el('div', 'cls-card cls-register-id');
             const crest = document.createElement('img');
             crest.className = 'cls-crest';
-            crest.src = `fw://resources/viccs-ui/ui/assets/emblemas/${String(reg.house || 'gryffindor').toLowerCase()}.png`;
-            crest.alt = reg.houseLabel || 'Casa';
+            crest.src = resolveCrestUrl(reg.house);
+            crest.alt = reg.houseLabel || 'Sem Casa';
+            crest.addEventListener('error', () => {
+                crest.src = 'fw://resources/viccs-ui/ui/assets/seals/hogwarts-crest.png';
+            }, { once: true });
             left.append(
                 crest,
                 el('div', 'cls-eyebrow', `${reg.houseLabel || 'Sem Casa'} · ${reg.academicYearLabel || '1º Ano'}`),
@@ -63,6 +231,9 @@
                 el('div', 'cls-xp-box'),
             );
             const xpBox = left.lastChild;
+            if (reg.profession?.label) {
+                xpBox.append(el('div', 'cls-kv-sub cls-prof-tag', `Profissão: ${reg.profession.label}`));
+            }
             xpBox.append(
                 el('div', 'cls-kv-line', `Nível ${reg.level || 1}`),
                 el('div', 'cls-kv-sub', `${reg.xpIntoLevel || 0} / ${reg.xpForNextLevel || 100} XP (Total: ${reg.xpTotal || 0})`),
@@ -81,12 +252,12 @@
             const k2 = el('div', 'cls-kpi');
             k2.append(el('strong', 'cls-kpi-num', String(reg.lessonsCompleted ?? 0)), el('span', 'cls-kpi-label', 'Aulas concluídas'));
             kpis.append(k1, k2);
-            right.append(kpis);
+            right.appendChild(kpis);
 
-            right.append(el('div', 'cls-section-head', 'Pontos nominais recebidos'));
+            right.appendChild(el('div', 'cls-section-head', 'Pontos nominais recebidos'));
             const hist = Array.isArray(reg.pointHistory) ? reg.pointHistory : [];
             if (!hist.length) {
-                right.append(el('p', 'cls-empty-diegetic', 'Nenhum lançamento nominal registrado neste ano letivo.'));
+                right.appendChild(el('p', 'cls-empty-diegetic', 'Nenhum lançamento nominal registrado neste ano letivo.'));
             } else {
                 const list = el('div', 'cls-hist-list');
                 for (const h of hist.slice(0, 6)) {
@@ -99,21 +270,112 @@
                     );
                     list.appendChild(row);
                 }
-                right.append(list);
+                right.appendChild(list);
             }
 
-            right.append(el('div', 'cls-section-head', 'Cargos escolares'));
-            if (!Array.isArray(reg.roles) || !reg.roles.length) {
-                right.append(el('p', 'cls-empty-diegetic', 'Nenhum cargo escolar ocupado atualmente.'));
+            right.appendChild(el('div', 'cls-section-head', 'Cargos escolares'));
+            const roles = Array.isArray(reg.roles) ? reg.roles : [];
+            if (!roles.length) {
+                right.appendChild(el('p', 'cls-empty-diegetic', 'Nenhum cargo escolar ocupado atualmente.'));
+            } else {
+                const rolesList = el('div', 'cls-hist-list');
+                for (const r of roles) {
+                    const row = el('div', 'cls-hist-row');
+                    const label = typeof r === 'string' ? r : (r.label || r.name || 'Cargo');
+                    const detail = typeof r === 'object' && r.detail ? String(r.detail) : '';
+                    const kind = typeof r === 'object' && r.kind === 'profession' ? 'Profissão' : 'Escolar';
+                    row.append(
+                        el('strong', 'cls-pt-pos', kind),
+                        el('span', 'cls-hist-reason', detail ? `${label} · ${detail}` : label),
+                    );
+                    rolesList.appendChild(row);
+                }
+                right.appendChild(rolesList);
             }
 
             wrap.append(left, right);
-            return wrap;
+            stack.appendChild(wrap);
+            return stack;
+        }
+
+        function buildLessonDetailCard(lesson) {
+            const det = el('div', 'cls-lesson-detail is-expanded');
+            const headRow = el('div', 'cls-det-head');
+            if (lesson.icon) {
+                const img = document.createElement('img');
+                img.className = 'cls-det-icon';
+                img.src = lesson.icon;
+                img.alt = '';
+                headRow.appendChild(img);
+            }
+            const headCopy = el('div', 'cls-det-head-copy');
+            headCopy.append(
+                el('div', 'cls-eyebrow', `${lesson.subjectName || ''} · Lição ${lesson.lessonNumber}`),
+                el('strong', 'cls-det-title', lesson.title),
+            );
+            headRow.append(headCopy, el('span', `cls-state-pill is-${lesson.state}`, stateBadgeLabel(lesson.state)));
+            det.appendChild(headRow);
+
+            det.append(el('p', 'cls-det-desc', lesson.description || 'Conteúdo programático do ano.'));
+
+            const metaRows = [];
+            if (lesson.teacherName) metaRows.push(`Professor(a): ${lesson.teacherName}`);
+            if (lesson.state === 'completed' && lesson.completedDateLabel) metaRows.push(`Concluída em ${lesson.completedDateLabel}`);
+            if (lesson.state === 'makeup' && lesson.completedDateLabel) metaRows.push(`Reposta em ${lesson.completedDateLabel}`);
+            if (lesson.state === 'missed' && lesson.missedDateLabel) metaRows.push(`Perdida em ${lesson.missedDateLabel}`);
+            if (metaRows.length > 0) {
+                det.append(el('div', 'cls-kv-sub', metaRows.join(' · ')));
+            }
+
+            if (lesson.spellId) {
+                det.append(el('div', 'cls-spell-pill', `Ensina ${lesson.spellId}`));
+            }
+
+            const ctaRow = el('div', 'cls-det-actions');
+            if (lesson.state !== 'completed' && lesson.state !== 'makeup' && lesson.nextOfferingId) {
+                const btn = el('button', 'btn-primary cls-sm-btn', 'Ir para Aulas Marcadas');
+                btn.type = 'button';
+                btn.addEventListener('click', () => {
+                    highlightOfferingId = lesson.nextOfferingId;
+                    activeSubtab = 'offerings';
+                    render(lastData);
+                    setTimeout(() => {
+                        const target = container.querySelector?.(`[data-offering-id="${highlightOfferingId}"]`);
+                        safeScrollIntoView(target);
+                    }, 30);
+                });
+                ctaRow.appendChild(btn);
+            } else if (lesson.state === 'missed') {
+                const btn = el('button', 'btn-secondary cls-sm-btn', 'Ir ao Caderno de Reposições');
+                btn.type = 'button';
+                btn.addEventListener('click', () => {
+                    activeSubtab = 'makeup';
+                    render(lastData);
+                });
+                ctaRow.appendChild(btn);
+            } else if (lesson.state === 'upcoming') {
+                const btn = el('button', 'btn-secondary cls-sm-btn', 'Ver Aulas Marcadas');
+                btn.type = 'button';
+                btn.addEventListener('click', () => {
+                    highlightOfferingId = null;
+                    activeSubtab = 'offerings';
+                    render(lastData);
+                });
+                ctaRow.appendChild(btn);
+            }
+
+            if (ctaRow.childNodes.length > 0) det.appendChild(ctaRow);
+            return det;
         }
 
         function renderMyClasses(data) {
             const mc = data.myClasses || { summary: {}, subjects: [] };
             const s = mc.summary || {};
+            const stack = el('div', 'cls-myclasses-stack');
+
+            const journeyStrip = renderJourneyPanel(resolveJourney(data), { compact: true });
+            if (journeyStrip) stack.appendChild(journeyStrip);
+
             const wrap = el('div', 'cls-myclasses-layout');
 
             const summaryCol = el('div', 'cls-card cls-summary-col');
@@ -140,28 +402,10 @@
                 breakdown.appendChild(row);
             }
             summaryCol.appendChild(breakdown);
-            summaryCol.append(el('p', 'cls-note', 'Aulas concluídas não aparecem para inscrição em Aulas Marcadas.'));
+            summaryCol.appendChild(el('p', 'cls-note', 'Clique em qualquer aula ao lado para ver detalhes, professor e atalho de inscrição.'));
 
             if (selectedLesson) {
-                const det = el('div', 'cls-lesson-detail');
-                det.append(
-                    el('div', 'cls-eyebrow', `${selectedLesson.subjectName || ''} · Lição ${selectedLesson.lessonNumber}`),
-                    el('strong', 'cls-det-title', selectedLesson.title),
-                    el('p', 'cls-det-desc', selectedLesson.description || 'Conteúdo programático do ano.'),
-                );
-                if (selectedLesson.spellId) {
-                    det.append(el('div', 'cls-spell-pill', `Ensina ${selectedLesson.spellId}`));
-                }
-                if (selectedLesson.state === 'missed') {
-                    const btn = el('button', 'btn-secondary cls-sm-btn', 'Ir ao Caderno de Reposições');
-                    btn.type = 'button';
-                    btn.addEventListener('click', () => {
-                        activeSubtab = 'makeup';
-                        render(lastData);
-                    });
-                    det.appendChild(btn);
-                }
-                summaryCol.appendChild(det);
+                summaryCol.appendChild(buildLessonDetailCard(selectedLesson));
             }
 
             const gridCol = el('div', 'cls-subjects-grid');
@@ -182,22 +426,29 @@
 
                 const list = el('div', 'cls-lesson-list');
                 for (const l of subj.lessons || []) {
+                    const isSelected = selectedLesson?.id === l.id;
                     const btn = el('button', `cls-lesson-row is-${l.state}`, '');
                     btn.type = 'button';
-                    if (selectedLesson?.id === l.id) btn.classList.add('is-selected');
+                    btn.setAttribute?.('data-lesson-id', String(l.id));
+                    btn.setAttribute?.('aria-expanded', isSelected ? 'true' : 'false');
+                    if (isSelected) btn.classList.add('is-selected');
                     const check = el('span', `cls-check is-${l.state}`, l.state === 'completed' || l.state === 'makeup' ? '✓' : '');
                     const copy = el('div', 'cls-lesson-copy');
                     copy.append(el('div', 'cls-lesson-title', `${l.lessonNumber}. ${l.title}`));
                     if (l.spellId) copy.append(el('div', 'cls-lesson-spell', `ensina ${l.spellId}`));
-                    let metaText = 'Pendente no programa';
+                    let metaText = l.nextOfferingId ? 'Com turma aberta · Clique para ver' : 'Pendente no programa';
                     if (l.state === 'completed') metaText = `Concluída em ${l.completedDateLabel || '—'}${l.teacherName ? ' · ' + l.teacherName : ''}`;
                     else if (l.state === 'makeup') metaText = `Reposta em ${l.completedDateLabel || '—'}`;
                     else if (l.state === 'missed') metaText = `Perdida em ${l.missedDateLabel || '—'} · Repor no Caderno`;
                     copy.append(el('div', `cls-lesson-meta is-${l.state}`, metaText));
                     btn.append(check, copy);
                     btn.addEventListener('click', () => {
-                        selectedLesson = { ...l, subjectName: subj.name };
+                        selectedLesson = { ...l, subjectName: subj.name, icon: l.icon || subj.icon || '' };
                         render(lastData);
+                        setTimeout(() => {
+                            const detailEl = container.querySelector?.('.cls-lesson-detail');
+                            safeScrollIntoView(detailEl);
+                        }, 20);
                     });
                     list.appendChild(btn);
                 }
@@ -206,7 +457,8 @@
             }
 
             wrap.append(summaryCol, gridCol);
-            return wrap;
+            stack.appendChild(wrap);
+            return stack;
         }
 
         function renderOfferings(data) {
@@ -219,7 +471,8 @@
                 left.append(el('p', 'cls-empty-diegetic', 'Você ainda não está inscrito em nenhuma aula próxima.'));
             } else {
                 for (const o of off.myEnrollments) {
-                    const card = el('div', 'cls-offer-card');
+                    const card = el('div', `cls-offer-card${highlightOfferingId === o.id ? ' is-highlighted' : ''}`);
+                    card.setAttribute?.('data-offering-id', String(o.id));
                     const dbox = el('div', 'cls-date-box');
                     dbox.append(el('strong', '', o.dayLabel), el('span', '', o.monthLabel));
                     const body = el('div', 'cls-offer-body');
@@ -230,7 +483,7 @@
                     );
                     const act = el('button', 'btn-secondary cls-sm-btn', 'Cancelar');
                     act.type = 'button';
-                    act.addEventListener('click', () => emitServer('viccs:classes:unenroll', { offeringId: o.id }));
+                    act.addEventListener('click', () => emitProviderAction('viccs:classes:unenroll', { offeringId: o.id }));
                     card.append(dbox, body, act);
                     left.appendChild(card);
                 }
@@ -242,7 +495,8 @@
                 right.append(el('p', 'cls-empty-diegetic', 'Nenhuma aula aberta para o seu ano nesta janela.'));
             } else {
                 for (const o of off.openOfferings) {
-                    const card = el('div', 'cls-offer-card');
+                    const card = el('div', `cls-offer-card${highlightOfferingId === o.id ? ' is-highlighted' : ''}`);
+                    card.setAttribute?.('data-offering-id', String(o.id));
                     const dbox = el('div', 'cls-date-box');
                     dbox.append(el('strong', '', o.dayLabel), el('span', '', o.monthLabel));
                     const body = el('div', 'cls-offer-body');
@@ -256,7 +510,7 @@
                     act.type = 'button';
                     act.disabled = !o.canEnroll;
                     if (o.canEnroll) {
-                        act.addEventListener('click', () => emitServer('viccs:classes:enroll', { offeringId: o.id }));
+                        act.addEventListener('click', () => emitProviderAction('viccs:classes:enroll', { offeringId: o.id }));
                     }
                     card.append(dbox, body, act);
                     right.appendChild(card);
@@ -335,7 +589,7 @@
                     btn.type = 'button';
                     btn.disabled = !m.canMakeup;
                     if (m.canMakeup) {
-                        btn.addEventListener('click', () => emitServer('viccs:classes:requestMakeup', { lessonId: m.lessonId }));
+                        btn.addEventListener('click', () => emitProviderAction('viccs:classes:requestMakeup', { lessonId: m.lessonId }));
                     }
                     card.append(body, btn);
                     right.appendChild(card);
@@ -442,6 +696,5 @@
         return { render, setChapter: (c, s) => { activeChapter = c || activeChapter; if (s) activeSubtab = s; if (lastData) render(lastData); } };
     }
 
-    root.ViccsClassesBook = Object.freeze({ createClassesBookRenderer, CHAPTERS, CLASS_SUBTABS });
+    root.ViccsClassesBook = Object.freeze({ createClassesBookRenderer, CHAPTERS, CLASS_SUBTABS, PROVIDER_ID });
 })(typeof window !== 'undefined' ? window : globalThis);
-

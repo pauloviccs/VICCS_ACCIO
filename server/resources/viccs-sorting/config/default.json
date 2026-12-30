@@ -28,6 +28,7 @@
     "ceremony": {
         "autoAdvanceNext": true,
         "sendToCommonRoomsOnEnd": false,
+        "allowManualCommonRoomTeleport": false,
         "announceRadiusCm": 12000
     },
 

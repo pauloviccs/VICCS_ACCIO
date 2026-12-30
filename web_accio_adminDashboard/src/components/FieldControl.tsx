@@ -141,10 +141,10 @@ export const FieldControl: React.FC<FieldControlProps> = ({
               {field.label}
             </h4>
             <StatusBadge field={field} />
-            {field.requiresRestart && field.status !== 'default' && (
+            {field.requiresRestart && field.status !== 'default' && field.modifiedSinceBoot && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-display tracking-[0.1em] uppercase border border-orange-400/45 bg-orange-950/50 text-orange-200 whitespace-nowrap">
                 <RefreshCw className="h-3 w-3" />
-                Restart necessário
+                Restart pendente
               </span>
             )}
             {field.locked && (
@@ -264,7 +264,7 @@ export const FieldControl: React.FC<FieldControlProps> = ({
                   className="accio-range"
                   min={field.min}
                   max={field.max}
-                  step={field.step ?? (field.type === 'integer' ? 1 : 0.05)}
+                  step={field.sliderStep ?? field.step ?? (field.type === 'integer' ? 1 : 0.05)}
                   value={numericVal}
                   disabled={lockedByRole || saving}
                   onChange={(e) => setDraft(Number(e.target.value))}
@@ -275,7 +275,9 @@ export const FieldControl: React.FC<FieldControlProps> = ({
                     {field.min}
                     {field.unit ? ` ${field.unit}` : ''}
                   </span>
-                  {field.step !== undefined && <span>passo {field.step}</span>}
+                  {(field.sliderStep ?? field.step) !== undefined && (
+                    <span>slider {field.sliderStep ?? field.step}</span>
+                  )}
                   <span>
                     {field.max}
                     {field.unit ? ` ${field.unit}` : ''}
@@ -288,7 +290,7 @@ export const FieldControl: React.FC<FieldControlProps> = ({
                 type="number"
                 min={field.min}
                 max={field.max}
-                step={field.step ?? 'any'}
+                step={field.type === 'integer' ? 1 : 'any'}
                 value={Number.isFinite(numericVal) ? numericVal : ''}
                 disabled={lockedByRole || saving}
                 onChange={(e) => {

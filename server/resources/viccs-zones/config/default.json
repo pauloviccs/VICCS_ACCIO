@@ -58,6 +58,16 @@
         "soundEvent": "UI_Location_Discover_Danger",
         "screenVfx": "gold_vignette_subtle"
     },
+    "pvp": {
+        "// defaultDecision": "Política global padrão de PvP (allow | deny), sem relaxar hmp-duels ou zonas seguras",
+        "defaultDecision": "allow",
+        "// lethalMode": "Ativa hmp-pvp.mode.setLethal(true) no servidor (campo crítico: super_admin)",
+        "lethalMode": false,
+        "// openWorldAllowed": "Permite PvP fora de duelos oficiais (hmp-duels)",
+        "openWorldAllowed": true,
+        "// globalDamageMultiplier": "Multiplicador global de dano PvP (0.1 - 3.0)",
+        "globalDamageMultiplier": 1.0
+    },
     "zones": {
         "forbidden_forest_spider_hollow": {
             "label": "Clareira das Acromântulas",

@@ -230,20 +230,28 @@ function createCollectiblesService({
     logger = null,
     nowFn = () => Date.now(),
 } = {}) {
-    const limiter = createAntiFarmLimiter(config.antiFarm || {}, nowFn);
+    let currentConfig = config && typeof config === 'object' ? config : {};
+    const limiter = createAntiFarmLimiter(currentConfig.antiFarm || {}, nowFn);
+
+    function setConfig(nextConfig) {
+        if (nextConfig && typeof nextConfig === 'object') {
+            currentConfig = nextConfig;
+        }
+        return currentConfig;
+    }
 
     function getCatalog() {
         return typeof catalogProvider === 'function' ? catalogProvider() : catalogProvider;
     }
 
     function isEnabled(toggleKey = null) {
-        if (config.featureToggles?.enabled === false) return false;
-        if (toggleKey && config.featureToggles?.[toggleKey] === false) return false;
+        if (currentConfig.featureToggles?.enabled === false) return false;
+        if (toggleKey && currentConfig.featureToggles?.[toggleKey] === false) return false;
         return true;
     }
 
     async function grantXpSafe({ characterId, player = null, source, amount, reason, reference, metadata = {} }) {
-        if (config.featureToggles?.grantXp === false) {
+        if (currentConfig.featureToggles?.grantXp === false) {
             return { ok: false, skipped: true, reason: 'xp_disabled' };
         }
         const xpApi = getXpApi?.();
@@ -298,7 +306,7 @@ function createCollectiblesService({
             const xpRef = `challenge:${sanitizeRefSegment(ch.id)}:${characterId}`;
             const xpAmount = ch.xpReward > 0
                 ? ch.xpReward
-                : Math.max(0, Math.trunc(Number(config.xp?.challengeCompleteBonus ?? 150)));
+                : Math.max(0, Math.trunc(Number(currentConfig.xp?.challengeCompleteBonus ?? 150)));
             const claimRes = await database.claimChallenge({
                 characterId,
                 challengeId: ch.id,
@@ -379,7 +387,7 @@ function createCollectiblesService({
             }
         }
 
-        const antiFarm = config.antiFarm || {};
+        const antiFarm = currentConfig.antiFarm || {};
         const limitCheck = limiter.checkAndConsume(charId, 'harvest', {
             cooldownMs: Math.max(0, Number(antiFarm.harvestCooldownMs ?? 1500)),
             maxPerMinute: Math.max(1, Number(antiFarm.maxHarvestXpPerMinute ?? 20)),
@@ -392,7 +400,7 @@ function createCollectiblesService({
                 characterId: charId,
                 player,
                 source: 'item_collected',
-                amount: Math.max(1, Math.trunc(Number(config.xp?.itemCollected ?? 10))),
+                amount: Math.max(1, Math.trunc(Number(currentConfig.xp?.itemCollected ?? 10))),
                 reason: `Coleta de recurso: ${itemId || nodeId}`,
                 reference,
                 metadata: { zoneId, nodeId, itemId, amount: Number(payload.amount) || 1 },
@@ -455,7 +463,7 @@ function createCollectiblesService({
             }
         }
 
-        const antiFarm = config.antiFarm || {};
+        const antiFarm = currentConfig.antiFarm || {};
         const limitCheck = limiter.checkAndConsume(charId, 'mob', {
             cooldownMs: Math.max(0, Number(antiFarm.mobKillCooldownMs ?? 500)),
             maxPerMinute: Math.max(1, Number(antiFarm.maxMobXpPerMinute ?? 30)),
@@ -468,7 +476,7 @@ function createCollectiblesService({
                 characterId: charId,
                 player,
                 source: 'mob_defeated',
-                amount: Math.max(1, Math.trunc(Number(config.xp?.mobDefeated ?? 25))),
+                amount: Math.max(1, Math.trunc(Number(currentConfig.xp?.mobDefeated ?? 25))),
                 reason: `Criatura derrotada: ${archetypeId || npcId}`,
                 reference,
                 metadata: { zoneId, npcId, archetypeId, level: Number(payload.level) || 1 },
@@ -499,7 +507,7 @@ function createCollectiblesService({
         if (!rawChestKey) return { ok: false, reason: 'missing_chest_key' };
         const sourceKind = String(payload.sourceKind || 'lootable').trim().slice(0, 32);
         const chestKey = rawChestKey.slice(0, 128);
-        const xpAmount = Math.max(0, Math.trunc(Number(config.xp?.chestOpened ?? 100)));
+        const xpAmount = Math.max(0, Math.trunc(Number(currentConfig.xp?.chestOpened ?? 100)));
         const reference = `chest:${sanitizeRefSegment(chestKey, 'chest')}:${charId}`;
 
         // 1x por personagem garantido por PRIMARY KEY (character_id, chest_key)
@@ -605,14 +613,14 @@ function createCollectiblesService({
         });
         if (res.ok) recorded.push(res);
 
-        const antiFarm = config.antiFarm || {};
+        const antiFarm = currentConfig.antiFarm || {};
         const limitCheck = limiter.checkAndConsume(charId, 'beast', {
             cooldownMs: Math.max(0, Number(antiFarm.beastCaptureCooldownMs ?? 1000)),
             maxPerMinute: Math.max(1, Number(antiFarm.maxBeastXpPerMinute ?? 15)),
         });
 
         let xpResult = null;
-        const beastXp = Math.max(0, Math.trunc(Number(config.xp?.beastCaptured ?? 30)));
+        const beastXp = Math.max(0, Math.trunc(Number(currentConfig.xp?.beastCaptured ?? 30)));
         if (limitCheck.allowed && beastXp > 0) {
             const uidSeg = sanitizeRefSegment(beast.uid || nowFn(), 'capture');
             const reference = `beast:${sanitizeRefSegment(beastKey, 'beast')}:${uidSeg}:${charId}`;
@@ -653,6 +661,8 @@ function createCollectiblesService({
     return Object.freeze({
         getProgress,
         getCatalog,
+        setConfig,
+        getConfig: () => currentConfig,
         handleResourceHarvest,
         handleMobKilled,
         handleChestTaken,

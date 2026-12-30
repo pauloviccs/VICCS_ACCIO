@@ -202,6 +202,10 @@ test('1.62.1.0.0.5q config viccs-spells-balance, dreno continuo de Lumos e coold
                     }),
                 };
             }
+            if (id === './loadout-service') return require('../server/loadout-service');
+            if (id === './pvp-gate') return require('../server/pvp-gate');
+            if (id === './heal-revive') return require('../server/heal-revive');
+            if (id === './accio-protego-repro') return require('../server/accio-protego-repro');
             throw new Error(`Unexpected require: ${id}`);
         },
         Buffer, JSON, Promise, Math, Number, String, Boolean, Error, Date, Map, Set, Array, Object,
@@ -383,6 +387,10 @@ test('1.64.1.0.0.6b normalizeSpellId extrai slug de caminhos Unreal e notificaca
                     }),
                 };
             }
+            if (id === './loadout-service') return require('../server/loadout-service');
+            if (id === './pvp-gate') return require('../server/pvp-gate');
+            if (id === './heal-revive') return require('../server/heal-revive');
+            if (id === './accio-protego-repro') return require('../server/accio-protego-repro');
             throw new Error(`Unexpected require: ${id}`);
         },
         Buffer, JSON, Promise, Math, Number, String, Boolean, Error, Date, Map, Set, Array, Object,
@@ -847,6 +855,10 @@ test('frente-a: Bombarda->Expulso alias, sem policy.sync duplicado, e metadados 
                     }),
                 };
             }
+            if (id === './loadout-service') return require('../server/loadout-service');
+            if (id === './pvp-gate') return require('../server/pvp-gate');
+            if (id === './heal-revive') return require('../server/heal-revive');
+            if (id === './accio-protego-repro') return require('../server/accio-protego-repro');
             throw new Error(`Unexpected require: ${id}`);
         },
         Buffer, JSON, Promise, Math, Number, String, Boolean, Error, Date, Map, Set, Array, Object,
@@ -1246,7 +1258,11 @@ test('frente-r: migracao preguiçosa do slot_5 cobre os 4 casos, mantem aprendid
                         }),
                     };
                 }
-                throw new Error(`Unexpected require: ${id}`);
+                if (id === './loadout-service') return require('../server/loadout-service');
+            if (id === './pvp-gate') return require('../server/pvp-gate');
+            if (id === './heal-revive') return require('../server/heal-revive');
+            if (id === './accio-protego-repro') return require('../server/accio-protego-repro');
+            throw new Error(`Unexpected require: ${id}`);
             },
             Buffer, JSON, Promise, Math, Number, String, Boolean, Error, Date, Map, Set, Array, Object,
             console, setTimeout, clearTimeout, setInterval: () => 1, clearInterval: () => {},
@@ -1393,6 +1409,10 @@ test('1.19.3 viccs-spells usa Pvp.getVitals/hmp-pvp.vitals nos 3 caminhos (heal,
                     }),
                 };
             }
+            if (id === './loadout-service') return require('../server/loadout-service');
+            if (id === './pvp-gate') return require('../server/pvp-gate');
+            if (id === './heal-revive') return require('../server/heal-revive');
+            if (id === './accio-protego-repro') return require('../server/accio-protego-repro');
             throw new Error(`Unexpected require: ${id}`);
         },
         Buffer, JSON, Promise, Math, Number, String, Boolean, Error, Date, Map, Set, Array, Object,

@@ -1,0 +1,202 @@
+/* ═══════════════════════════════════════════════════════════════
+ * VICCS Accio — Estilos da Aba de Aulas & Jornada Profunda
+ * Arquivo: ui/book/classes-tab.css
+ * ═══════════════════════════════════════════════════════════════ */
+
+.cls-register-stack,
+.cls-myclasses-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+}
+
+.cls-journey-panel {
+    border: 1px solid var(--hair, rgba(216, 155, 53, 0.32));
+    background: linear-gradient(160deg, rgba(28, 16, 16, 0.94), rgba(12, 9, 9, 0.96));
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+
+.cls-journey-panel.is-compact {
+    padding: 10px 12px;
+    gap: 8px;
+}
+
+.cls-journey-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.cls-journey-sub {
+    font-size: 11.5px;
+    color: var(--color-muted, #c2b6aa);
+}
+
+.cls-journey-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.cls-journey-stat {
+    border: 1px solid var(--hair-soft, rgba(216, 155, 53, 0.2));
+    background: rgba(16, 11, 11, 0.88);
+    padding: 8px 10px;
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+}
+
+.cls-journey-stat-label {
+    font-family: var(--font-display, "Cinzel", Georgia, serif);
+    font-size: 9.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-gold, #D89B35);
+}
+
+.cls-journey-stat-val {
+    font-family: var(--font-display, "Cinzel", Georgia, serif);
+    font-size: 16px;
+    color: var(--color-gold-bright, #F5D276);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.cls-journey-stat-meta {
+    font-size: 10.5px;
+    color: var(--color-muted, #c2b6aa);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.cls-journey-track {
+    margin-top: 2px;
+    height: 4px;
+}
+
+.cls-journey-quest {
+    border-top: 1px solid var(--hair-soft, rgba(216, 155, 53, 0.18));
+    padding-top: 8px;
+    display: grid;
+    gap: 3px;
+}
+
+.cls-journey-steps {
+    border-top: 1px solid var(--hair-soft, rgba(216, 155, 53, 0.18));
+    padding-top: 8px;
+    display: grid;
+    gap: 6px;
+}
+
+.cls-step-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 10px;
+    border: 1px solid var(--hair-soft, rgba(216, 155, 53, 0.2));
+    background: rgba(20, 14, 14, 0.85);
+}
+
+.cls-step-copy {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+}
+
+.cls-step-title {
+    font-size: 12px;
+    color: var(--color-ink, #f3ede2);
+}
+
+.cls-step-detail {
+    font-size: 11px;
+    color: var(--color-muted, #c2b6aa);
+}
+
+.cls-lesson-detail.is-expanded {
+    border: 1px solid rgba(216, 155, 53, 0.38);
+    background: rgba(22, 13, 13, 0.9);
+    padding: 10px;
+    margin-top: 4px;
+    display: grid;
+    gap: 7px;
+}
+
+.cls-det-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.cls-det-icon {
+    width: 34px;
+    height: 34px;
+    object-fit: contain;
+    flex: none;
+    border: 1px solid rgba(216, 155, 53, 0.28);
+    background: rgba(10, 8, 8, 0.8);
+    padding: 3px;
+    filter: brightness(1.3);
+}
+
+.cls-det-head-copy {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    gap: 2px;
+}
+
+.cls-state-pill {
+    font-size: 9.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 2px 6px;
+    border: 1px solid var(--hair, rgba(216, 155, 53, 0.3));
+    color: var(--color-gold-bright, #F5D276);
+    flex: none;
+}
+
+.cls-state-pill.is-completed { border-color: rgba(114, 198, 134, 0.6); color: #9de2b6; }
+.cls-state-pill.is-makeup { border-color: rgba(245, 210, 118, 0.65); color: #F5D276; }
+.cls-state-pill.is-missed { border-color: rgba(217, 79, 79, 0.65); color: #f3b2b2; }
+.cls-state-pill.is-upcoming { color: var(--color-muted, #c2b6aa); }
+
+.cls-det-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 2px;
+}
+
+.cls-offer-card.is-highlighted {
+    border-color: var(--color-gold-bright, #F5D276);
+    background: rgba(43, 8, 10, 0.56);
+    box-shadow: inset 0 0 0 1px rgba(245, 210, 118, 0.45);
+}
+
+@media (max-width: 1180px) {
+    .cls-journey-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cls-journey-panel,
+    .cls-lesson-detail,
+    .cls-offer-card,
+    .cls-step-row {
+        transition: none !important;
+        animation: none !important;
+    }
+}

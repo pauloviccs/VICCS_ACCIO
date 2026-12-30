@@ -439,6 +439,26 @@ function createQuestManager({
         const already = await database.getQuestStepProgress(cid, q.questId, step.id);
         if (already) return { ok: true, duplicate: true, xpAwarded: 0 };
 
+        const stepsList = Array.isArray(q.steps) ? q.steps : [];
+        const stepOrderOf = (s, idx) => (Number.isFinite(Number(s?.order)) ? Number(s.order) : idx + 1);
+        const stepIndex = stepsList.findIndex((s) => s.id === step.id);
+        const targetOrder = stepOrderOf(step, stepIndex >= 0 ? stepIndex : 0);
+        const priorSteps = stepsList.filter((s, idx) => s.id !== step.id && stepOrderOf(s, idx) < targetOrder);
+        if (priorSteps.length > 0) {
+            const doneBefore = await database.listQuestStepsForCharacter(cid, q.questId);
+            const doneBeforeIds = new Set((Array.isArray(doneBefore) ? doneBefore : []).map((d) => d.step_id || d.stepId));
+            const missingSteps = priorSteps.filter((s) => !doneBeforeIds.has(s.id));
+            if (missingSteps.length > 0) {
+                const missingLabels = missingSteps.map((s) => s.title || s.id).join(', ');
+                return {
+                    ok: false,
+                    code: 'STEP_OUT_OF_ORDER',
+                    missingSteps: missingSteps.map((s) => s.id),
+                    message: `Não é possível concluir "${step.title || step.id}" fora de ordem. Conclua antes: ${missingLabels}.`,
+                };
+            }
+        }
+
         await database.markQuestStepCompleted(cid, q.questId, step.id);
 
         const xpPolicy = resolveXpPolicy(getXpConfig());

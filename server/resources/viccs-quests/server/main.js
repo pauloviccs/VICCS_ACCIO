@@ -207,6 +207,48 @@ function loadQuestMediaConfig() {
 
 const questMediaConfig = loadQuestMediaConfig();
 
+function getQuestXpPolicy() {
+    const xpCfg = typeof ViccsCore?.xp?.getConfig === 'function' ? ViccsCore.xp.getConfig() : null;
+    const defaultAmount = Math.max(1, Math.trunc(Number(xpCfg?.sources?.quest_completed?.defaultAmount) || 80));
+    const maxQuestXp = Math.max(10, Math.trunc(Number(xpCfg?.limits?.maxQuestXp) || 500));
+    const maxStepXp = Math.max(5, Math.trunc(Number(xpCfg?.limits?.maxStepXp) || 200));
+    return { defaultAmount, maxQuestXp, maxStepXp };
+}
+
+function resolveQuestXpAmount(rawValue, scope = 'quest') {
+    const policy = getQuestXpPolicy();
+    const cap = scope === 'step' ? policy.maxStepXp : policy.maxQuestXp;
+    const n = rawValue === undefined || rawValue === null || rawValue === ''
+        ? policy.defaultAmount
+        : Math.trunc(Number(rawValue) || 0);
+    if (!Number.isFinite(n) || n <= 0) return Math.min(cap, policy.defaultAmount);
+    return Math.min(cap, n);
+}
+
+async function grantQuestXpIdempotent(player, characterId, questId, rawAmount, reason, scope = 'quest') {
+    if (!ViccsCore?.xp?.grant || !characterId) return { ok: false, amount: 0, duplicate: false };
+    const amount = resolveQuestXpAmount(rawAmount, scope);
+    try {
+        const res = await ViccsCore.xp.grant({
+            characterId,
+            player,
+            source: 'quest_completed',
+            amount,
+            reference: `quest:${characterId}:${questId}`,
+            reason: String(reason || `Conclusão da missão ${questId}`).slice(0, 220),
+            metadata: { questId, scope },
+        });
+        return {
+            ok: Boolean(res?.ok),
+            duplicate: Boolean(res?.duplicate),
+            amount: res?.granted ? amount : 0,
+            configuredAmount: amount,
+        };
+    } catch (_) {
+        return { ok: false, amount: 0, duplicate: false, configuredAmount: amount };
+    }
+}
+
 function emitQuestAudio(player, audioKey) {
     if (!player || player.connected === false) return false;
     const cfg = questMediaConfig.questsAudio || {};
@@ -377,17 +419,22 @@ async function buildFullState(player, characterId, options = {}) {
 
         if (evalRes.allCompleted && !activeQuestRow.q2_completed_at && !suppressFeedback) {
             activeQuestRow = await database.setQ2CompletedState(cid, true);
+            const q2Xp = await grantQuestXpIdempotent(player, cid, 'q2', config.rewards?.quest2Xp, 'Recompensa Quest 2: Materiais do 1º Ano', 'quest');
             emitQuestAudio(player, 'questCompleted');
             emitQuestVfx(player, 'questCompleteVfx', 2800);
             void emitQuestBanner(player, {
                 variant: 'complete',
                 eyebrow: 'Missão 2 Concluída',
                 title: 'Materiais do 1º Ano',
-                subtitle: 'Todos os materiais escolares foram reunidos no Beco Diagonal.',
+                subtitle: q2Xp.amount > 0
+                    ? `Todos os materiais escolares foram reunidos no Beco Diagonal (+${q2Xp.amount} XP).`
+                    : 'Todos os materiais escolares foram reunidos no Beco Diagonal.',
             });
             ViccsUi?.notify?.(player, {
                 title: 'Materiais Reunidos!',
-                message: 'Todos os materiais foram confirmados. Siga para o balcão de Gringotts no Beco Diagonal.',
+                message: q2Xp.amount > 0
+                    ? `Todos os materiais foram confirmados (+${q2Xp.amount} XP). Siga para o balcão de Gringotts no Beco Diagonal.`
+                    : 'Todos os materiais foram confirmados. Siga para o balcão de Gringotts no Beco Diagonal.',
                 tone: 'success',
             });
         } else if (!evalRes.allCompleted && activeQuestRow.q2_completed_at) {
@@ -417,6 +464,11 @@ async function buildFullState(player, characterId, options = {}) {
         termsAcceptedAt: termsRow?.accepted_at || null,
         activeTarget,
         questMarkers,
+        rewardPreviewXp: {
+            q1: resolveQuestXpAmount(config.rewards?.quest1Xp, 'quest'),
+            q2: resolveQuestXpAmount(config.rewards?.quest2Xp, 'quest'),
+            q3: resolveQuestXpAmount(config.rewards?.quest3Xp, 'quest'),
+        },
         ...resolved,
     };
     stateCacheByChar.set(cid, full);
@@ -450,15 +502,54 @@ function syncPlayerQuestBlip(player, fullState) {
     } catch (_) {}
 }
 
+function syncGringottsBlipForPlayer(player, fullState) {
+    if (!player || player.connected === false || !Blips?.markers?.upsert) return;
+    const blipId = `gringotts_counter_blip_${player.id}`;
+    const counter = config.locations?.gringottsCounter;
+    const shouldShow = Boolean(
+        config.featureToggles?.registerWorldMarkers !== false
+        && counter?.position
+        && fullState?.termsAccepted
+        && fullState?.q1Done
+        && fullState?.q2Done
+        && fullState?.materialsReady
+        && !fullState?.q3Done,
+    );
+    if (!shouldShow) {
+        try { void Blips.markers.remove?.(blipId)?.catch?.(() => {}); } catch (_) {}
+        return;
+    }
+    try {
+        void Blips.markers.upsert({
+            resource: RESOURCE_NAME,
+            id: blipId,
+            kind: 'marker',
+            position: counter.position,
+            areaId: counter.areaId,
+            virtualWorld: Number(counter.virtualWorld ?? 0),
+            label: counter.label || 'Gringotts — Bolsa de Estudante',
+            icon: 'UI_T_MiniMap_Waypoint',
+            showOnHud: true,
+            showDistance: true,
+            ttl: 0,
+            audience: [player],
+        }).catch((err) => {
+            logger.warn(`Erro ao registrar blip de Gringotts: ${err instanceof Error ? err.message : String(err)}`);
+        });
+    } catch (_) {}
+}
+
 function clearPlayerQuestBlip(playerId) {
     const pid = Number(playerId);
     if (!pid || !Blips?.markers?.remove) return;
     try { void Blips.markers.remove(`active_quest_player_${pid}`)?.catch?.(() => {}); } catch (_) {}
+    try { void Blips.markers.remove(`gringotts_counter_blip_${pid}`)?.catch?.(() => {}); } catch (_) {}
 }
 
 function emitQuestStateToClient(player, fullState) {
     if (!player || player.connected === false || !fullState) return;
     syncPlayerQuestBlip(player, fullState);
+    syncGringottsBlipForPlayer(player, fullState);
     try {
         player.emit('viccs:quests:state', JSON.stringify(fullState));
     } catch (_) {}
@@ -515,6 +606,7 @@ async function openInstructionsLetterForPlayer(player) {
     player.emit('viccs:quests:letter:open', JSON.stringify({
         characterName: char.name || player.nickname || 'Bruxo(a)',
         rewardGalleons: Number(config.rewards?.quest1Galleons) || 40,
+        rewardXp: resolveQuestXpAmount(config.rewards?.quest1Xp, 'quest'),
         q1Done: Boolean(state.q1Done),
         materials,
     }));
@@ -778,6 +870,7 @@ async function openGringottsCounterForPlayer(player, opts = {}) {
 
     player.emit('viccs:quests:gringotts:open', JSON.stringify({
         rewardGalleons: Number(config.rewards?.quest3Galleons) || 35,
+        rewardXp: resolveQuestXpAmount(config.rewards?.quest3Xp, 'quest'),
         alreadyClaimed: Boolean(state.q3Done),
         hasPortkey: Boolean(state.hasPortkey),
         portkeyUsed: Boolean(state.activeQuest?.id === 'journey_complete'),
@@ -941,24 +1034,9 @@ function registerDiagonShopsAndMarkers() {
             });
             if (typeof disposeInteract === 'function') disposers.push(disposeInteract);
 
-            if (config.featureToggles?.registerWorldMarkers !== false && Blips?.markers?.upsert) {
-                void Blips.markers.upsert({
-                    resource: RESOURCE_NAME,
-                    id: 'gringotts_counter_blip',
-                    kind: 'marker',
-                    position: counter.position,
-                    areaId: counter.areaId,
-                    virtualWorld: Number(counter.virtualWorld ?? 0),
-                    label: counter.label || 'Gringotts — Bolsa de Estudante',
-                    icon: 'UI_T_MiniMap_Waypoint',
-                    showOnHud: true,
-                    showDistance: true,
-                    ttl: 0,
-                    audience: 'all',
-                }).catch((err) => {
-                    logger.warn(`Erro ao registrar blip de Gringotts: ${err instanceof Error ? err.message : String(err)}`);
-                });
-            }
+            // Fase 1: gringotts_counter_blip agora é gerenciado por jogador em syncGringottsBlipForPlayer
+            // somente após termos aceitos + Q1 + Q2 concluídos (nunca audience: 'all' antes da hora).
+            try { void Blips?.markers?.remove?.('gringotts_counter_blip')?.catch?.(() => {}); } catch (_) {}
         } catch (err) {
             logger.warn(`Erro ao registrar interação Gringotts: ${err instanceof Error ? err.message : String(err)}`);
         }
@@ -1149,6 +1227,7 @@ Events.onClient('viccs:quests:letter:confirmRead', (player) => {
         }
 
         await database.markQ1Complete(char.id);
+        const q1Xp = await grantQuestXpIdempotent(player, char.id, 'q1', config.rewards?.quest1Xp, 'Recompensa Quest 1: Leitura da Carta de Instruções', 'quest');
         const updated = await buildFullState(player, char.id);
         emitQuestStateToClient(player, updated);
 
@@ -1164,26 +1243,38 @@ Events.onClient('viccs:quests:letter:confirmRead', (player) => {
 
         ViccsUi?.notify?.(player, {
             title: 'Quest 1 Concluída!',
-            message: `+${amount} Galeões recebidos. Próximo passo: reúna seus 4 materiais escolares no Beco Diagonal.`,
+            message: `+${amount} Galeões${q1Xp.amount > 0 ? ` e +${q1Xp.amount} XP` : ''} recebidos. Próximo passo: reúna seus 4 materiais escolares no Beco Diagonal.`,
             tone: 'success',
             durationMs: 7000,
         });
-        if (amount > 0) {
+        if (amount > 0 || q1Xp.amount > 0) {
+            const rewardsList = [];
+            if (amount > 0) {
+                rewardsList.push({
+                    item: 'galleons',
+                    label: `${amount} Galeões`,
+                    subtitle: 'Crédito direto em Gringotts',
+                    icon: 'fw://resources/viccs-ui/ui/assets/hl/items/galleons.png',
+                    qty: amount,
+                    qtyText: `+${amount} G`,
+                    highlight: true,
+                });
+            }
+            if (q1Xp.amount > 0) {
+                rewardsList.push({
+                    item: 'xp',
+                    label: `${q1Xp.amount} XP`,
+                    subtitle: 'Experiência Bruxa',
+                    icon: 'fw://resources/viccs-ui/ui/assets/seals/hogwarts-crest.png',
+                    qty: q1Xp.amount,
+                    qtyText: `+${q1Xp.amount} XP`,
+                });
+            }
             void emitQuestRewardNotification(player, {
                 eyebrow: 'Missão 1 · Carta de Instruções',
                 title: 'Carta Confirmada!',
                 subtitle: 'Seu auxílio inicial foi depositado para comprar seus materiais escolares.',
-                rewards: [
-                    {
-                        item: 'galleons',
-                        label: `${amount} Galeões`,
-                        subtitle: 'Crédito direto em Gringotts',
-                        icon: 'fw://resources/viccs-ui/ui/assets/hl/items/galleons.png',
-                        qty: amount,
-                        qtyText: `+${amount} G`,
-                        highlight: true,
-                    },
-                ],
+                rewards: rewardsList,
             });
         }
     })().catch((err) => {
@@ -1225,6 +1316,7 @@ Events.onClient('viccs:quests:gringotts:claim', (player) => {
             return;
         }
 
+        let q3XpAwarded = 0;
         if (!st.q3Done) {
             const amount = Math.max(0, Number(config.rewards?.quest3Galleons) || 35);
             if (amount > 0) {
@@ -1250,6 +1342,8 @@ Events.onClient('viccs:quests:gringotts:claim', (player) => {
                 }
             }
             await database.markQ3Complete(char.id);
+            const q3Xp = await grantQuestXpIdempotent(player, char.id, 'q3', config.rewards?.quest3Xp, 'Recompensa Quest 3: Bolsa de Estudante em Gringotts', 'quest');
+            q3XpAwarded = q3Xp.amount;
         }
 
         const hasPortkey = await Inventory.inventory.has(player, 'portkey_hogsmeade', 1);
@@ -1276,32 +1370,43 @@ Events.onClient('viccs:quests:gringotts:claim', (player) => {
 
         ViccsUi?.notify?.(player, {
             title: 'Bolsa de Estudante Recebida!',
-            message: `+${Number(config.rewards?.quest3Galleons) || 35} Galeões e a Chave de Portal foram entregues. Use a Chave de Portal para ir a Hogsmeade.`,
+            message: `+${Number(config.rewards?.quest3Galleons) || 35} Galeões${q3XpAwarded > 0 ? `, +${q3XpAwarded} XP` : ''} e a Chave de Portal foram entregues. Use a Chave de Portal para ir a Hogsmeade.`,
             tone: 'success',
             durationMs: 7500,
         });
+        const q3RewardsList = [
+            {
+                item: 'portkey_hogsmeade',
+                label: config.items?.portkeyHogsmeade?.label || 'Chave de Portal: Hogsmeade',
+                subtitle: 'Artefato de viagem · Inventário [I]',
+                icon: config.items?.portkeyHogsmeade?.icon || 'fw://resources/viccs-ui/ui/assets/hl/items/portkey-hogsmeade.png',
+                qty: 1,
+                highlight: true,
+            },
+            {
+                item: 'galleons',
+                label: `${Number(config.rewards?.quest3Galleons) || 35} Galeões`,
+                subtitle: 'Crédito direto no seu cofre',
+                icon: 'fw://resources/viccs-ui/ui/assets/hl/items/galleons.png',
+                qty: Number(config.rewards?.quest3Galleons) || 35,
+                qtyText: `+${Number(config.rewards?.quest3Galleons) || 35} G`,
+            },
+        ];
+        if (q3XpAwarded > 0) {
+            q3RewardsList.push({
+                item: 'xp',
+                label: `${q3XpAwarded} XP`,
+                subtitle: 'Experiência Bruxa',
+                icon: 'fw://resources/viccs-ui/ui/assets/seals/hogwarts-crest.png',
+                qty: q3XpAwarded,
+                qtyText: `+${q3XpAwarded} XP`,
+            });
+        }
         void emitQuestRewardNotification(player, {
             eyebrow: 'Missão 3 · Gringotts',
             title: 'Bolsa de Estudante Entregue!',
             subtitle: 'Use a Chave de Portal no inventário [I] para embarcar rumo a Hogsmeade.',
-            rewards: [
-                {
-                    item: 'portkey_hogsmeade',
-                    label: config.items?.portkeyHogsmeade?.label || 'Chave de Portal: Hogsmeade',
-                    subtitle: 'Artefato de viagem · Inventário [I]',
-                    icon: config.items?.portkeyHogsmeade?.icon || 'fw://resources/viccs-ui/ui/assets/hl/items/portkey-hogsmeade.png',
-                    qty: 1,
-                    highlight: true,
-                },
-                {
-                    item: 'galleons',
-                    label: `${Number(config.rewards?.quest3Galleons) || 35} Galeões`,
-                    subtitle: 'Crédito direto no seu cofre',
-                    icon: 'fw://resources/viccs-ui/ui/assets/hl/items/galleons.png',
-                    qty: Number(config.rewards?.quest3Galleons) || 35,
-                    qtyText: `+${Number(config.rewards?.quest3Galleons) || 35} G`,
-                },
-            ],
+            rewards: q3RewardsList,
         });
     })().catch((err) => {
         logger.warn(`Erro no resgate de Gringotts (char #${char.id}): ${err instanceof Error ? err.message : String(err)}`);

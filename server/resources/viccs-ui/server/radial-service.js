@@ -15,6 +15,8 @@
 
 'use strict';
 
+const { checkWandOwnership } = require('./wand-guard');
+
 const RADIAL_TOTAL_SLOTS = 8;
 const RADIAL_FREE_MIN_SLOT = 4;
 const RADIAL_FREE_MAX_SLOT = 8;
@@ -28,6 +30,10 @@ function createRadialService(deps = {}) {
     const getDatabase = deps.getDatabase || (() => null);
     const getInventoryGrid = deps.getInventoryGrid || (() => null);
     const getWandApi = deps.getWandApi || (() => null);
+    const getInventoryApi = deps.getInventoryApi || (() => null);
+    const getQuestsApi = deps.getQuestsApi || (() => null);
+    const getWandsApi = deps.getWandsApi || (() => null);
+    const customHasWand = typeof deps.hasWand === 'function' ? deps.hasWand : null;
     const getNeedsApi = deps.getNeedsApi || (() => null);
     const notify = typeof deps.notify === 'function' ? deps.notify : () => {};
     const audioCue = typeof deps.audioCue === 'function' ? deps.audioCue : () => {};
@@ -54,6 +60,31 @@ function createRadialService(deps = {}) {
         );
     }
 
+    async function resolveWandOwnership(player, charId) {
+        const wandApi = getWandApi();
+        if (customHasWand) {
+            const owned = Boolean(await customHasWand(player, charId));
+            return { ok: owned, owned, source: owned ? 'custom_guard' : null, reason: owned ? 'ok' : 'wand_not_owned' };
+        }
+        if (typeof wandApi?.hasWand === 'function') {
+            const owned = Boolean(await wandApi.hasWand(player, charId));
+            return { ok: owned, owned, source: owned ? 'wand_api_guard' : null, reason: owned ? 'ok' : 'wand_not_owned' };
+        }
+        let questState = null;
+        const questsApi = getQuestsApi();
+        if (typeof questsApi?.getState === 'function') {
+            try { questState = await questsApi.getState(player); } catch (_) { questState = null; }
+        }
+        return checkWandOwnership({
+            characterId: charId,
+            player,
+            inventoryApi: getInventoryApi(),
+            questState,
+            wandsApi: getWandsApi(),
+            logger,
+        });
+    }
+
     async function buildState(player, options = {}) {
         const charId = getActiveCharacterId(player);
         const invGrid = getInventoryGrid();
@@ -66,6 +97,8 @@ function createRadialService(deps = {}) {
 
         const wandEquipped = Boolean(wandApi?.isEquipped?.(player));
         const wandManaLocked = Boolean(wandApi?.isManaLocked?.(player?.id ?? player));
+        const wandOwnership = await resolveWandOwnership(player, charId);
+        const wandOwned = Boolean(wandOwnership.ok);
         const equippedBroom = gridState?.brooms?.equippedItem || null;
 
         const bindings = (charId && db?.getRadialBindings)
@@ -84,11 +117,14 @@ function createRadialService(deps = {}) {
                 kind: 'wand',
                 fixed: true,
                 label: 'Varinha',
-                subtitle: wandManaLocked ? 'Mana esgotada' : (wandEquipped ? 'Guardar varinha' : 'Sacar varinha'),
+                subtitle: !wandOwned
+                    ? 'Adquira no Olivaras'
+                    : (wandManaLocked ? 'Mana esgotada' : (wandEquipped ? 'Guardar varinha' : 'Sacar varinha')),
                 icon: DEFAULT_WAND_ICON,
                 equipped: wandEquipped,
+                owned: wandOwned,
                 manaLocked: wandManaLocked,
-                available: true,
+                available: wandOwned || wandEquipped,
                 amount: null,
             },
             {
@@ -297,11 +333,31 @@ function createRadialService(deps = {}) {
             return { ok: false, reason: 'invalid_slot', message: 'Espaço radial inválido.' };
         }
 
-        // Slot fixo 1: Varinha (autoridade única no contrato `wand` do viccs-ui)
+        // Slot fixo 1: Varinha (autoridade única no contrato `wand` do viccs-ui + wand-guard)
         if (slot === 1) {
             const wandApi = getWandApi();
             const isEquipped = Boolean(wandApi?.isEquipped?.(player));
             const manaLocked = Boolean(wandApi?.isManaLocked?.(player?.id ?? player));
+            if (!isEquipped) {
+                const wandOwnership = await resolveWandOwnership(player, getActiveCharacterId(player));
+                if (!wandOwnership.ok) {
+                    logUse({ player, slot, kind: 'wand', item: 'wand', accepted: false, reason: 'WAND_NOT_OWNED', remaining: null });
+                    notify(player, {
+                        title: 'Varinha',
+                        description: 'Você precisa adquirir sua varinha no Olivaras antes de equipá-la.',
+                        tone: 'warning',
+                        duration: 2800,
+                    });
+                    return {
+                        ok: false,
+                        slot,
+                        kind: 'wand',
+                        reason: 'WAND_NOT_OWNED',
+                        detail: wandOwnership.reason,
+                        message: 'Você precisa adquirir sua varinha no Olivaras antes de equipá-la.',
+                    };
+                }
+            }
             if (!isEquipped && manaLocked) {
                 logUse({ player, slot, kind: 'wand', item: 'wand', accepted: false, reason: 'WAND_MANA_LOCKED', remaining: null });
                 return { ok: false, slot, kind: 'wand', reason: 'WAND_MANA_LOCKED', message: 'Sem mana para sacar a varinha.' };

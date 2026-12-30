@@ -1614,6 +1614,195 @@ function createInventoryGridService({
         }
     }
 
+    async function purgeUnsafeItems(characterId, player, options = {}) {
+        const cid = Number(characterId || getCoreApi?.()?.characters?.active?.(player)?.id || 0);
+        if (!Number.isSafeInteger(cid) || cid <= 0) {
+            return {
+                ok: false,
+                reason: 'invalid_character',
+                characterId: cid,
+                keepSafeSlots: options.keepSafeSlots !== false,
+                maxSafeSlots: 0,
+                keptCount: 0,
+                removedCount: 0,
+                kept: [],
+                removed: [],
+                errors: [],
+            };
+        }
+
+        const keepSafeSlots = options.keepSafeSlots !== false;
+        const maxSafeSlots = Math.max(0, Math.trunc(Number(options.maxSafeSlots ?? 4) || 0));
+        const db = getDatabase?.();
+        const invApi = getInventoryApi?.();
+        const coreApi = getCoreApi?.();
+        const activeChar = coreApi?.characters?.active?.(player) || (cid ? { id: cid } : null);
+
+        let storedLayout = { placements: {}, safePins: [] };
+        if (db?.getInventoryLayout) {
+            try {
+                const fetched = await db.getInventoryLayout(cid);
+                if (fetched && typeof fetched === 'object') storedLayout = fetched;
+            } catch (_) { }
+        }
+
+        const rawSafePins = Array.isArray(options.safePins)
+            ? options.safePins
+            : (Array.isArray(storedLayout.safePins) ? storedLayout.safePins : []);
+        const effectiveSafePins = keepSafeSlots
+            ? [...new Set(rawSafePins.map((k) => String(k || '').trim()).filter(Boolean))].slice(0, maxSafeSlots)
+            : [];
+        const safeSet = new Set(effectiveSafePins);
+
+        let items = [];
+        if (Array.isArray(options.items)) {
+            items = options.items;
+        } else if (invApi?.inventory?.get && player) {
+            try {
+                const invData = await invApi.inventory.get(player);
+                if (Array.isArray(invData?.items)) items = invData.items;
+            } catch (_) { }
+        }
+        if (!items.length && typeof player?.inventory?.list === 'function') {
+            try {
+                const nativeList = player.inventory.list();
+                if (Array.isArray(nativeList)) {
+                    items = nativeList.map((row) => ({ ...row, source: row.source || 'native' }));
+                }
+            } catch (_) { }
+        }
+
+        const kept = [];
+        const toRemove = [];
+        const removed = [];
+        const errors = [];
+
+        for (const raw of items) {
+            if (!raw || typeof raw !== 'object') continue;
+            const normalized = raw.source
+                ? raw
+                : (raw.itemId ? { ...raw, source: 'native' } : { ...raw, source: 'custom' });
+            const key = GridEngine.itemInstanceKey(normalized);
+            if (keepSafeSlots && key && safeSet.has(key)) {
+                kept.push({ ...normalized, key });
+            } else {
+                toRemove.push({ ...normalized, key });
+            }
+        }
+
+        const nativeOps = [];
+        const nativeItems = [];
+        const customItems = [];
+        for (const item of toRemove) {
+            const count = Math.max(1, Math.trunc(Number(item.count ?? item.amount ?? 1) || 1));
+            if (item.source === 'native' && item.itemId) {
+                const op = { op: 'remove', itemId: String(item.itemId).trim(), count };
+                if (item.variation) op.variation = String(item.variation).trim();
+                nativeOps.push(op);
+                nativeItems.push({ item, count });
+            } else {
+                customItems.push({ item, count });
+            }
+        }
+
+        if (nativeOps.length > 0 && player?.inventory) {
+            if (typeof player.inventory.patch === 'function') {
+                try {
+                    const patchRes = await new Promise((resolve, reject) => {
+                        let done = false;
+                        const finish = (err, res) => {
+                            if (done) return;
+                            done = true;
+                            if (err) reject(err);
+                            else resolve(res || {});
+                        };
+                        const ret = player.inventory.patch(nativeOps, {}, (err, res) => finish(err, res));
+                        if (ret && typeof ret.then === 'function') {
+                            Promise.resolve(ret).then((res) => finish(null, res), (err) => finish(err, null));
+                        }
+                    });
+                    await waitForInventoryRevisionSafe(player, patchRes?.revision);
+                    for (const { item } of nativeItems) removed.push(item);
+                } catch (err) {
+                    errors.push({ scope: 'native_patch', message: err instanceof Error ? err.message : String(err) });
+                }
+            } else if (typeof player.inventory.remove === 'function') {
+                for (const { item, count } of nativeItems) {
+                    try {
+                        const opts = item.variation ? { variation: String(item.variation).trim() } : {};
+                        await Promise.resolve(player.inventory.remove(String(item.itemId).trim(), count, opts));
+                        removed.push(item);
+                    } catch (err) {
+                        errors.push({ scope: 'native_remove', key: item.key, message: err instanceof Error ? err.message : String(err) });
+                    }
+                }
+            } else {
+                for (const { item } of nativeItems) removed.push(item);
+            }
+        }
+
+        if (customItems.length > 0) {
+            for (const { item, count } of customItems) {
+                try {
+                    if (typeof invApi?.inventory?.remove === 'function') {
+                        await Promise.resolve(invApi.inventory.remove(player, {
+                            slot: item.slot,
+                            name: item.name || item.itemId,
+                            count,
+                            amount: count,
+                        }));
+                    } else if (typeof invApi?.remove === 'function') {
+                        await Promise.resolve(invApi.remove(player, item.name || item.itemId, count, item.slot));
+                    }
+                    removed.push(item);
+                } catch (err) {
+                    errors.push({ scope: 'custom_remove', key: item.key, message: err instanceof Error ? err.message : String(err) });
+                }
+            }
+        }
+
+        if (db?.saveInventoryLayout) {
+            const keptKeySet = new Set(kept.map((it) => it.key));
+            const nextPlacements = {};
+            const oldPlacements = storedLayout.placements && typeof storedLayout.placements === 'object'
+                ? storedLayout.placements
+                : {};
+            for (const [pk, pv] of Object.entries(oldPlacements)) {
+                if (keptKeySet.has(pk)) nextPlacements[pk] = pv;
+            }
+            const nextSafePins = keepSafeSlots
+                ? effectiveSafePins.filter((pin) => keptKeySet.has(pin))
+                : [];
+            await db.saveInventoryLayout(cid, {
+                placements: nextPlacements,
+                safePins: nextSafePins,
+            }).catch((err) => {
+                errors.push({ scope: 'layout_save', message: err instanceof Error ? err.message : String(err) });
+            });
+        }
+
+        if (invApi?.native?.save && activeChar?.id && player) {
+            await Promise.resolve(invApi.native.save(player, activeChar)).catch(() => { });
+        }
+
+        logger?.info?.(
+            `[viccs-ui] purgeUnsafeItems char=#${cid} reason=${options.reason || 'unspecified'} keepSafe=${keepSafeSlots} kept=${kept.length} removed=${removed.length} errors=${errors.length}`,
+        );
+
+        return {
+            ok: errors.length === 0,
+            characterId: cid,
+            reason: String(options.reason || 'unspecified'),
+            keepSafeSlots,
+            maxSafeSlots,
+            keptCount: kept.length,
+            removedCount: removed.length,
+            kept,
+            removed,
+            errors,
+        };
+    }
+
     return Object.freeze({
         getConfig: () => config,
         getGridBounds,
@@ -1625,6 +1814,7 @@ function createInventoryGridService({
         handleItemUsed,
         resolveRadialItem,
         useConsumableForRadial,
+        purgeUnsafeItems,
     });
 }
 

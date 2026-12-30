@@ -20,6 +20,10 @@ const {
     buildSpellsPayload,
 } = require('./service');
 const { createDatabase } = require('./database');
+const { createLoadoutService } = require('./loadout-service');
+const { canApplySpellDamage } = require('./pvp-gate');
+const { isReviveSpell, tryReviveDownedTarget } = require('./heal-revive');
+const { createAccioProtegoRepro } = require('./accio-protego-repro');
 
 const RESOURCE_NAME = 'viccs-spells';
 const RESOURCE_VERSION = '1.0.0';
@@ -41,20 +45,51 @@ try {
     config = defaultConfig;
 }
 
-let balanceConfig;
-try {
-    balanceConfig = ViccsCore.config.load('viccs-spells-balance', balanceDefaultConfig);
-} catch (error) {
-    logger.warn(`Fallback de config em viccs-spells-balance: ${error instanceof Error ? error.message : String(error)}`);
-    balanceConfig = balanceDefaultConfig;
+const BALANCE_MANIFEST_PATH = (typeof __dirname === 'string' && __dirname)
+    ? `${__dirname}/../config/balance.manifest.json`
+    : 'config/balance.manifest.json';
+const baseCatalog = Object.freeze((config.catalog || []).map((entry) => Object.freeze({ ...entry })));
+let balanceManifest = null;
+let balanceWatcher = null;
+
+function loadBalanceEffective() {
+    try {
+        if (balanceManifest && ViccsCore.balance?.loadWithManifest) {
+            return ViccsCore.balance.loadWithManifest({
+                manifest: balanceManifest,
+                defaultConfig: balanceDefaultConfig,
+            }).effective;
+        }
+        return ViccsCore.config.load('viccs-spells-balance', balanceDefaultConfig);
+    } catch (error) {
+        logger.warn(`Fallback de config em viccs-spells-balance: ${error instanceof Error ? error.message : String(error)}`);
+        return balanceDefaultConfig;
+    }
 }
+
+try {
+    balanceManifest = ViccsCore.balance?.loadManifest?.(BALANCE_MANIFEST_PATH) || null;
+} catch (_) {
+    balanceManifest = null;
+}
+
+let balanceConfig = loadBalanceEffective();
 
 config = {
     ...config,
-    catalog: mergeSpellBalanceConfig(config.catalog || [], balanceConfig),
+    catalog: mergeSpellBalanceConfig(baseCatalog, balanceConfig),
 };
 
 const database = createDatabase({ mysql: MySQL, logger });
+const accioProtegoRepro = createAccioProtegoRepro({ logger });
+Exports.register('accioProtegoRepro', accioProtegoRepro);
+const loadoutService = createLoadoutService({
+    database,
+    hmpSpells: HmpSpells,
+    logger,
+    isNativeSpell: (id) => isNativeDiamondBarSpell(id, config.catalog),
+    resolveNativeName: resolveNativeLoadoutSpellName,
+});
 const stateByChar = new Map();
 const playerByChar = new Map();
 const actionLimiter = Hmp.rateLimit.create({ limit: 10, windowMs: 4000 });
@@ -186,28 +221,11 @@ async function syncHmpSpellsState(player, entry) {
             }
         }
         if (config.featureToggles?.syncNativeLoadout !== false && HmpSpells.loadouts?.setAssignments) {
-            const toNativeSlot = (slotSpellId) => (
-                isNativeDiamondBarSpell(slotSpellId, config.catalog)
-                    ? resolveNativeLoadoutSpellName(slotSpellId)
-                    : null
-            );
-            const loadout0 = [
-                toNativeSlot(entry.slots[0]),
-                toNativeSlot(entry.slots[1]),
-                toNativeSlot(entry.slots[2]),
-                toNativeSlot(entry.slots[3]),
-            ];
-            const assignmentsChanged = await HmpSpells.loadouts.setAssignments(
-                player,
-                [
-                    loadout0,
-                    [null, null, null, null],
-                    [null, null, null, null],
-                    [null, null, null, null],
-                ],
-                { resource: RESOURCE_NAME, reason: 'sync-slots' },
-            );
-            if (assignmentsChanged !== false) syncedByMutation = true;
+            const synced = await loadoutService.syncNativeLoadouts(player, entry.characterId, {
+                reason: 'sync-slots',
+                fallbackSlots: entry.slots,
+            });
+            if (synced?.synced) syncedByMutation = true;
         }
         if (!syncedByMutation && HmpSpells.policy?.sync) {
             await HmpSpells.policy.sync(player);
@@ -246,6 +264,9 @@ function buildClientPayload(entry) {
         manaDrainTickMs: Math.max(200, Number(balanceConfig?.global?.manaDrainTickMs) || 500),
         globalCooldownSeconds: Math.max(0, Number(balanceConfig?.global?.globalCooldownSeconds) || 0),
     };
+    try {
+        Object.assign(base, loadoutService.buildHudLoadoutMeta(entry.characterId));
+    } catch (_) { }
     return base;
 }
 
@@ -360,6 +381,10 @@ async function assignSlotForPlayer(player, slotIndex, rawSpellId) {
 
     entry.slots = result.slots;
     await database.saveSlots(char.id, entry.slots);
+    try {
+        const meta = loadoutService.buildHudLoadoutMeta(char.id);
+        await loadoutService.setLoadoutSlot(char.id, meta.activeLoadoutIndex || 0, result.slotIndex, result.assigned, { player });
+    } catch (_) { }
     await syncHmpSpellsState(player, entry);
     emitSpellsState(player, entry);
 
@@ -697,6 +722,21 @@ async function applyCustomSpellWorldEffects(caster, meta, castContext = {}) {
     if (effectType === 'heal') {
         const healAmt = Math.max(1, Number(meta?.healAmount) || 25);
         const healTarget = aimed?.player || caster;
+        if (isReviveSpell(meta?.id, meta)) {
+            const reviveRes = await tryReviveDownedTarget({
+                targetPlayer: healTarget,
+                helperPlayer: caster,
+                method: meta.id,
+                spellMeta: meta,
+                downedService: ViccsCore?.downed || null,
+                healthAmount: healAmt,
+            });
+            if (reviveRes?.handled && reviveRes?.revived) {
+                const hPosRev = aimed?.pos || muzzlePos;
+                if (hPosRev && meta?.impactVfx) spawnServerSpellFx(meta.impactVfx, { ...hPosRev, z: hPosRev.z + 110 }, cInfo, 2.5, 1.0);
+                return { targetPoint: hPosRev };
+            }
+        }
         try {
             const snap = readServerHealthSnapshot(healTarget);
             if (snap && typeof healTarget?.setHealth === 'function') {
@@ -753,7 +793,20 @@ async function applyCustomSpellWorldEffects(caster, meta, castContext = {}) {
     }
 
     if (aimed?.player) {
-        const rawDmg = Math.round((Number(meta?.damage) || 0) * (meta?.pvpDamageMultiplier !== undefined ? Number(meta.pvpDamageMultiplier) : 1));
+        const gate = canApplySpellDamage({
+            attacker: caster,
+            victim: aimed.player,
+            spellMeta: meta,
+            pvpApi: getPvpApi(),
+            zonesApi: ViccsCore.ecosystem?.getApi?.('viccs-zones') || null,
+        });
+        const rawDmg = gate.allowed
+            ? Math.round(
+                (gate.overrideDamage !== undefined ? Number(gate.overrideDamage) : (Number(meta?.damage) || 0))
+                * (meta?.pvpDamageMultiplier !== undefined ? Number(meta.pvpDamageMultiplier) : 1)
+                * (Number.isFinite(Number(gate.damageMultiplier)) ? Number(gate.damageMultiplier) : 1),
+            )
+            : 0;
         let dmg = rawDmg;
         let shieldAbsorbed = 0;
         if (rawDmg > 0) {
@@ -769,7 +822,9 @@ async function applyCustomSpellWorldEffects(caster, meta, castContext = {}) {
                 if (dmg > 0) {
                     const snap = readServerHealthSnapshot(aimed.player);
                     if (snap && typeof aimed.player.setHealth === 'function') {
-                        const floorHp = meta.id === 'AvadaKedavra' ? 0 : 5;
+                        const floorHp = gate.minHp !== undefined
+                            ? Number(gate.minHp)
+                            : (meta.id === 'AvadaKedavra' ? 0 : 5);
                         aimed.player.setHealth(Math.max(floorHp, snap.hp - dmg));
                     }
                 }
@@ -1057,6 +1112,7 @@ Events.on('hmp:character:unloading', (payload) => {
     if (!cid) return;
     const needsApi = getNeedsApi();
     needsApi?.needs?.setManaRegenPaused?.(cid, false);
+    loadoutService.forgetCharacter?.(cid);
     stateByChar.delete(cid);
     playerByChar.delete(cid);
 });
@@ -1067,9 +1123,46 @@ Events.on('playerDisconnect', (player) => {
     for (const [cid, pid] of playerByChar.entries()) {
         if (pid === player.id) {
             needsApi?.needs?.setManaRegenPaused?.(cid, false);
+            loadoutService.forgetCharacter?.(cid);
             stateByChar.delete(cid);
             playerByChar.delete(cid);
         }
+    }
+});
+
+Events.onClient('viccs:spells:loadout:cycle', async (player, raw) => {
+    const char = Core.characters?.active?.(player);
+    if (!char?.id) return;
+    let delta = 1;
+    try {
+        const parsed = raw ? JSON.parse(String(raw)) : {};
+        if (Number.isFinite(Number(parsed?.delta))) delta = Math.sign(Number(parsed.delta)) || 1;
+    } catch (_) { }
+    try {
+        const res = await loadoutService.cycleLoadout(char.id, delta, { player });
+        const entry = await ensureCharacterSpells(player, char.id);
+        if (entry && Array.isArray(res?.activeSlots)) entry.slots = res.activeSlots;
+        if (entry) emitSpellsState(player, entry);
+    } catch (err) {
+        logger.debug(`Falha ao ciclar loadout: ${err instanceof Error ? err.message : String(err)}`);
+    }
+});
+
+Events.onClient('viccs:spells:loadout:set', async (player, raw) => {
+    const char = Core.characters?.active?.(player);
+    if (!char?.id) return;
+    let idx = 0;
+    try {
+        const parsed = raw ? JSON.parse(String(raw)) : {};
+        idx = Math.trunc(Number(parsed?.loadoutIndex ?? parsed?.index ?? 0));
+    } catch (_) { }
+    try {
+        const res = await loadoutService.setActiveLoadout(char.id, idx, { player });
+        const entry = await ensureCharacterSpells(player, char.id);
+        if (entry && Array.isArray(res?.activeSlots)) entry.slots = res.activeSlots;
+        if (entry) emitSpellsState(player, entry);
+    } catch (err) {
+        logger.debug(`Falha ao definir loadout: ${err instanceof Error ? err.message : String(err)}`);
     }
 });
 
@@ -1249,8 +1342,22 @@ async function runActiveSpellManaDrainTick() {
     }
 }
 
+function restartManaDrainTimer() {
+    if (manaDrainTimer) {
+        clearInterval(manaDrainTimer);
+        manaDrainTimer = null;
+    }
+    const drainTickMs = Math.max(200, Math.min(5000, Number(balanceConfig?.global?.manaDrainTickMs) || 500));
+    manaDrainTimer = setInterval(() => void runActiveSpellManaDrainTick(), drainTickMs);
+    return drainTickMs;
+}
+
 Events.on('resourceStop', (name) => {
     if (name && name !== RESOURCE_NAME) return;
+    if (balanceWatcher) {
+        balanceWatcher.stop();
+        balanceWatcher = null;
+    }
     if (manaDrainTimer) {
         clearInterval(manaDrainTimer);
         manaDrainTimer = null;
@@ -1266,8 +1373,26 @@ Events.on('resourceStop', (name) => {
         await database.init();
         registerBookProvider();
         applySpellDialoguePolicy();
-        const drainTickMs = Math.max(200, Math.min(5000, Number(balanceConfig?.global?.manaDrainTickMs) || 500));
-        manaDrainTimer = setInterval(() => void runActiveSpellManaDrainTick(), drainTickMs);
+        const drainTickMs = restartManaDrainTimer();
+        if (balanceManifest && ViccsCore.balance?.createOverrideWatcher) {
+            balanceWatcher = ViccsCore.balance.createOverrideWatcher({
+                overridesDir: ViccsCore.balance.resolveOverridesDir(),
+                overrideFile: balanceManifest.overrideFile,
+                intervalMs: 5000,
+                manifest: balanceManifest,
+                onReload: () => {
+                    try {
+                        balanceConfig = loadBalanceEffective();
+                        config = { ...config, catalog: mergeSpellBalanceConfig(baseCatalog, balanceConfig) };
+                        const nextTick = restartManaDrainTimer();
+                        logger.info(`Hot-reload viccs-spells-balance.json aplicado (tick mana ${nextTick}ms)`);
+                    } catch (err) {
+                        logger.warn(`Erro no hot-reload viccs-spells: ${err instanceof Error ? err.message : String(err)}`);
+                    }
+                },
+            });
+            balanceWatcher.start();
+        }
         ready = true;
         ViccsCore.registry?.register?.(RESOURCE_NAME, { version: RESOURCE_VERSION, priority: 44, status });
         logger.info(`Inicializado com sucesso (${Array.isArray(config.catalog) ? config.catalog.length : 0} feitiços no catálogo, tick mana ${drainTickMs}ms)`);

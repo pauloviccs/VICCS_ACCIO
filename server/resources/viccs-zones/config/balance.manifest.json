@@ -130,6 +130,47 @@
       "step": 500,
       "default": 4500,
       "unit": "ms"
+    },
+    {
+      "path": "pvp.defaultDecision",
+      "type": "enum",
+      "label": "Decisão global padrão de PvP",
+      "category": "PvP",
+      "description": "Define se hits PvP fora de regras específicas são permitidos ou bloqueados por padrão (não relaxa bloqueios de hmp-duels ou zonas seguras).",
+      "options": [
+        { "value": "allow", "label": "Permitir (allow)" },
+        { "value": "deny", "label": "Bloquear (deny)" }
+      ],
+      "default": "allow"
+    },
+    {
+      "path": "pvp.lethalMode",
+      "type": "boolean",
+      "label": "Modo PvP letal global",
+      "category": "PvP",
+      "description": "Propaga hmp-pvp.mode.setLethal(...) quando ativo. Exige permissão super_admin.",
+      "default": false,
+      "critical": true
+    },
+    {
+      "path": "pvp.openWorldAllowed",
+      "type": "boolean",
+      "label": "PvP permitido em mundo aberto",
+      "category": "PvP",
+      "description": "Quando desativado, bloqueia PvP fora de duelos oficiais (hmp-duels) e regras de zona.",
+      "default": true
+    },
+    {
+      "path": "pvp.globalDamageMultiplier",
+      "type": "number",
+      "label": "Multiplicador global de dano PvP",
+      "category": "PvP",
+      "description": "Ajusta o dano final em combates PvP permitidos pela política global.",
+      "min": 0.1,
+      "max": 3.0,
+      "step": 0.05,
+      "default": 1.0,
+      "unit": "x"
     }
   ]
 }

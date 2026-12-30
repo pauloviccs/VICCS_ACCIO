@@ -11,16 +11,104 @@
   }
 
   let activeTab = 'turmas';
-  let state = { teacher: {}, subjects: [], lessons: [], rooms: [], spellCatalog: [], offerings: [], sessions: [], defaultMaxAttempts: 3 };
+  let state = { teacher: {}, subjects: [], lessons: [], iconCatalog: [], rooms: [], spellCatalog: [], offerings: [], sessions: [], defaultMaxAttempts: 3 };
   let ceremonyState = { ceremony: null, queue: [], eligibleStudents: [] };
   const ceremonyDraftSelected = new Set();
-  let ceremonyAutoSendRooms = false;
   let selectedOfferingId = null;
   let selectedLessonId = null;
+  let creatingLesson = false;
+  let confirmDeleteLessonId = null;
   let selectedSubjectFilter = 'all';
+  let editingOfferingId = null;
   const selectedStudents = new Set();
   let selectedSpellId = '';
   let maxAttempts = 3;
+
+  const HOUSE_OPTIONS = [
+    ['all', 'Todas'],
+    ['gryffindor', 'Grifinória'],
+    ['hufflepuff', 'Lufa-Lufa'],
+    ['ravenclaw', 'Corvinal'],
+    ['slytherin', 'Sonserina'],
+  ];
+
+  function createHousePicker(initialHouses) {
+    const selected = new Set(Array.isArray(initialHouses) && initialHouses.length ? initialHouses : ['all']);
+    const wrap = el('div', 'tch-house-checks');
+    const boxes = new Map();
+    const syncUi = () => {
+      for (const [key, chk] of boxes.entries()) chk.checked = selected.has(key);
+    };
+    for (const [key, label] of HOUSE_OPTIONS) {
+      const lbl = el('label', 'tch-house-check');
+      const chk = document.createElement('input');
+      chk.type = 'checkbox';
+      chk.checked = selected.has(key);
+      chk.addEventListener('change', () => {
+        if (key === 'all') {
+          selected.clear();
+          selected.add('all');
+        } else {
+          selected.delete('all');
+          if (chk.checked) selected.add(key);
+          else selected.delete(key);
+          if (!selected.size) selected.add('all');
+        }
+        syncUi();
+      });
+      boxes.set(key, chk);
+      lbl.append(chk, el('span', '', label));
+      wrap.appendChild(lbl);
+    }
+    return {
+      el: wrap,
+      getValue: () => [...selected],
+    };
+  }
+
+  function createIconPicker(initialIcon) {
+    let picked = initialIcon ? String(initialIcon) : '';
+    const catalog = Array.isArray(state.iconCatalog) ? state.iconCatalog : [];
+    const wrap = el('div', 'tch-icon-picker');
+
+    const buttons = [];
+    const makeBtn = (url, label) => {
+      const btn = el('button', `tch-icon-opt${picked === url ? ' is-active' : ''}`);
+      btn.type = 'button';
+      btn.title = label;
+      if (url) {
+        const img = document.createElement('img');
+        img.src = url;
+        img.alt = label;
+        btn.appendChild(img);
+      } else {
+        btn.appendChild(el('span', 'tch-icon-default-lbl', 'Padrão'));
+      }
+      btn.addEventListener('click', () => {
+        picked = url;
+        for (const item of buttons) item.btn.classList.toggle('is-active', item.url === picked);
+      });
+      buttons.push({ url, btn });
+      return btn;
+    };
+
+    wrap.appendChild(makeBtn('', 'Usar ícone padrão da matéria'));
+    for (const ic of catalog) {
+      wrap.appendChild(makeBtn(ic.url, ic.label || ic.url));
+    }
+    return {
+      el: wrap,
+      getValue: () => picked || null,
+    };
+  }
+
+  function toDatetimeLocalValue(raw) {
+    if (!raw) return '';
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
 
   function emitAction(event, payload = {}) {
     try {
@@ -85,20 +173,91 @@
         info.appendChild(badges);
         row.appendChild(info);
         b.appendChild(row);
-        b.addEventListener('click', () => { selectedOfferingId = o.id; selectedLessonId = null; render(); });
+        b.addEventListener('click', () => { selectedOfferingId = o.id; selectedLessonId = null; creatingLesson = false; confirmDeleteLessonId = null; render(); });
         listCard.appendChild(b);
       }
     }
 
     const detail = el('div', 'tch-card');
-    const activeLesson = selectedLessonId ? getSelectedLesson() : null;
-    const off = !activeLesson ? getSelectedOffering() : null;
-    if (activeLesson) {
+    const activeLesson = !creatingLesson && selectedLessonId ? getSelectedLesson() : null;
+    const off = !creatingLesson && !activeLesson ? getSelectedOffering() : null;
+    const wrapField = (lbl, ctrl, full) => {
+      const d = el('div', `tch-field${full ? ' full' : ''}`);
+      d.append(el('label', '', lbl), ctrl);
+      return d;
+    };
+
+    if (creatingLesson) {
+      detail.append(
+        el('div', 'tch-kicker', 'Nova Aula do Programa Oficial'),
+        el('div', 'tch-stu-meta', 'Preencha os dados e escolha um ícone HL original. A aula ficará disponível imediatamente no Livro do Aluno.'),
+      );
+      const createForm = el('form', 'tch-form');
+      const subjSel = document.createElement('select');
+      for (const s of state.subjects || []) {
+        const o = document.createElement('option');
+        o.value = s.id;
+        o.textContent = s.name;
+        if (selectedSubjectFilter !== 'all' && s.id === selectedSubjectFilter) o.selected = true;
+        subjSel.appendChild(o);
+      }
+      const titleInp = document.createElement('input');
+      titleInp.type = 'text'; titleInp.maxLength = 140; titleInp.required = true; titleInp.placeholder = 'Ex: Fundamentos de Transfiguração';
+      const descInp = document.createElement('textarea');
+      descInp.className = 'tch-textarea'; descInp.maxLength = 400; descInp.placeholder = 'Ementa e objetivo da aula...';
+      const yearInp = document.createElement('input');
+      yearInp.type = 'number'; yearInp.min = '1'; yearInp.max = '7'; yearInp.value = '1';
+      const numInp = document.createElement('input');
+      numInp.type = 'number'; numInp.min = '1'; numInp.max = '30'; numInp.value = '4';
+      const spellSel = document.createElement('select');
+      const optNone = document.createElement('option'); optNone.value = ''; optNone.textContent = 'Nenhum feitiço';
+      spellSel.appendChild(optNone);
+      for (const sp of state.spellCatalog || []) {
+        const o = document.createElement('option');
+        o.value = sp.id;
+        o.textContent = `${sp.name} (${sp.category})`;
+        spellSel.appendChild(o);
+      }
+      const iconPicker = createIconPicker('');
+
+      createForm.append(
+        wrapField('Matéria', subjSel, true),
+        wrapField('Título da Aula', titleInp, true),
+        wrapField('Descrição / Conteúdo', descInp, true),
+        wrapField('Ano Letivo', yearInp),
+        wrapField('Nº da Lição', numInp),
+        wrapField('Feitiço Ensinado', spellSel, true),
+        wrapField('Ícone HL da Aula', iconPicker.el, true),
+      );
+      const actBar = el('div', 'tch-form-actions tch-field full');
+      const saveBtn = el('button', 'btn-primary tch-btn', 'Criar Aula no Programa');
+      saveBtn.type = 'submit';
+      const cancelBtn = el('button', 'btn-secondary tch-btn', 'Cancelar');
+      cancelBtn.type = 'button';
+      cancelBtn.addEventListener('click', () => { creatingLesson = false; render(); });
+      actBar.append(saveBtn, cancelBtn);
+      createForm.appendChild(actBar);
+      createForm.addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        emitAction('viccs:classes:createLesson', {
+          subjectId: subjSel.value,
+          academicYear: Number(yearInp.value) || 1,
+          lessonNumber: Number(numInp.value) || 1,
+          title: titleInp.value.trim(),
+          description: descInp.value.trim(),
+          spellId: spellSel.value || null,
+          icon: iconPicker.getValue(),
+        });
+        creatingLesson = false;
+      });
+      detail.appendChild(createForm);
+    } else if (activeLesson) {
       const headRow = el('div', 'tch-offer-row');
-      if (activeLesson.subjectIcon) {
+      const currentIcon = activeLesson.displayIcon || activeLesson.icon || activeLesson.subjectIcon;
+      if (currentIcon) {
         const img = document.createElement('img');
         img.className = 'tch-lesson-icon';
-        img.src = activeLesson.subjectIcon;
+        img.src = currentIcon;
         img.alt = '';
         headRow.appendChild(img);
       }
@@ -111,6 +270,14 @@
       detail.appendChild(headRow);
 
       const editForm = el('form', 'tch-form');
+      const subjSel = document.createElement('select');
+      for (const s of state.subjects || []) {
+        const o = document.createElement('option');
+        o.value = s.id;
+        o.textContent = s.name;
+        if (s.id === activeLesson.subjectId) o.selected = true;
+        subjSel.appendChild(o);
+      }
       const titleInp = document.createElement('input');
       titleInp.type = 'text'; titleInp.maxLength = 140; titleInp.value = activeLesson.title || '';
       const descInp = document.createElement('textarea');
@@ -129,31 +296,51 @@
         if (String(sp.id).toLowerCase() === String(activeLesson.spellId || '').toLowerCase()) o.selected = true;
         spellSel.appendChild(o);
       }
-      const wrapField = (lbl, ctrl, full) => {
-        const d = el('div', `tch-field${full ? ' full' : ''}`);
-        d.append(el('label', '', lbl), ctrl);
-        return d;
-      };
+      const iconPicker = createIconPicker(activeLesson.icon || '');
+
       editForm.append(
+        wrapField('Matéria', subjSel, true),
         wrapField('Título da Aula', titleInp, true),
         wrapField('Descrição / Conteúdo', descInp, true),
         wrapField('Ano Letivo', yearInp),
         wrapField('Nº da Lição', numInp),
         wrapField('Feitiço Ensinado', spellSel, true),
+        wrapField('Ícone HL da Aula', iconPicker.el, true),
       );
+      const actBar = el('div', 'tch-form-actions tch-field full');
       const saveBtn = el('button', 'btn-primary tch-btn', 'Salvar Aula do Programa');
       saveBtn.type = 'submit';
-      editForm.appendChild(saveBtn);
+      actBar.appendChild(saveBtn);
+      if (confirmDeleteLessonId === activeLesson.id) {
+        const confirmBtn = el('button', 'btn-secondary tch-btn tch-danger-btn', 'Confirmar Remoção');
+        confirmBtn.type = 'button';
+        confirmBtn.addEventListener('click', () => {
+          emitAction('viccs:classes:deleteLesson', { lessonId: activeLesson.id });
+          confirmDeleteLessonId = null;
+          selectedLessonId = null;
+        });
+        const abortBtn = el('button', 'btn-secondary tch-btn', 'Cancelar');
+        abortBtn.type = 'button';
+        abortBtn.addEventListener('click', () => { confirmDeleteLessonId = null; render(); });
+        actBar.append(confirmBtn, abortBtn);
+      } else {
+        const delBtn = el('button', 'btn-secondary tch-btn tch-danger-btn', 'Remover Aula');
+        delBtn.type = 'button';
+        delBtn.addEventListener('click', () => { confirmDeleteLessonId = activeLesson.id; render(); });
+        actBar.appendChild(delBtn);
+      }
+      editForm.appendChild(actBar);
       editForm.addEventListener('submit', (ev) => {
         ev.preventDefault();
         emitAction('viccs:classes:updateLesson', {
           lessonId: activeLesson.id,
-          subjectId: activeLesson.subjectId,
+          subjectId: subjSel.value,
           academicYear: Number(yearInp.value) || 1,
           lessonNumber: Number(numInp.value) || 1,
           title: titleInp.value.trim(),
           description: descInp.value.trim(),
           spellId: spellSel.value || null,
+          icon: iconPicker.getValue(),
         });
       });
       detail.appendChild(editForm);
@@ -206,10 +393,21 @@
     wrap.append(listCard, detail);
     root.appendChild(wrap);
 
-    // 2) Catálogo completo do Programa Escolar (6 matérias / 18 aulas com ícones HL originais)
+    // 2) Catálogo completo do Programa Escolar (com criação, edição e remoção soft-delete)
     const catCard = el('div', 'tch-card');
     const allLessons = state.lessons || [];
-    catCard.appendChild(el('div', 'tch-kicker', `Programa Escolar Cadastrado (${allLessons.length} aula(s) · ${(state.subjects || []).length} matéria(s))`));
+    const catHead = el('div', 'tch-catalog-header');
+    catHead.appendChild(el('div', 'tch-kicker', `Programa Escolar Cadastrado (${allLessons.length} aula(s) · ${(state.subjects || []).length} matéria(s))`));
+    const newLessonBtn = el('button', 'btn-primary tch-btn', '+ Nova Aula');
+    newLessonBtn.type = 'button';
+    newLessonBtn.addEventListener('click', () => {
+      creatingLesson = true;
+      selectedLessonId = null;
+      confirmDeleteLessonId = null;
+      render();
+    });
+    catHead.appendChild(newLessonBtn);
+    catCard.appendChild(catHead);
 
     const filterRow = el('div', 'tch-filter-row');
     const mkChip = (id, label, icon) => {
@@ -237,12 +435,13 @@
       ? allLessons
       : allLessons.filter((l) => l.subjectId === selectedSubjectFilter);
     for (const l of visibleLessons) {
-      const card = el('button', `tch-lesson-card${selectedLessonId === l.id ? ' is-active' : ''}`);
+      const card = el('button', `tch-lesson-card${!creatingLesson && selectedLessonId === l.id ? ' is-active' : ''}`);
       card.type = 'button';
-      if (l.subjectIcon) {
+      const icUrl = l.displayIcon || l.icon || l.subjectIcon;
+      if (icUrl) {
         const im = document.createElement('img');
         im.className = 'tch-lesson-icon';
-        im.src = l.subjectIcon;
+        im.src = icUrl;
         im.alt = '';
         card.appendChild(im);
       }
@@ -256,7 +455,7 @@
       bRow.appendChild(el('span', 'tch-badge', 'Editar'));
       body.appendChild(bRow);
       card.appendChild(body);
-      card.addEventListener('click', () => { selectedLessonId = l.id; render(); });
+      card.addEventListener('click', () => { creatingLesson = false; confirmDeleteLessonId = null; selectedLessonId = l.id; render(); });
       grid.appendChild(card);
     }
     catCard.appendChild(grid);
@@ -266,47 +465,138 @@
   }
 
   function renderCalendario() {
+    const wrap = el('div', 'tch-grid-2');
+    const mine = (state.offerings || []).filter((o) => o.isMine && o.status !== 'cancelled');
+    const editing = editingOfferingId ? mine.find((o) => o.id === editingOfferingId) || null : null;
+
+    const listCard = el('div', 'tch-card');
+    const listHead = el('div', 'tch-catalog-header');
+    listHead.appendChild(el('div', 'tch-kicker', `Minhas Sessões (${mine.length})`));
+    const newBtn = el('button', 'btn-secondary tch-btn-sm', '+ Nova Sessão');
+    newBtn.type = 'button';
+    newBtn.addEventListener('click', () => { editingOfferingId = null; render(); });
+    listHead.appendChild(newBtn);
+    listCard.appendChild(listHead);
+
+    if (!mine.length) {
+      listCard.appendChild(el('p', 'tch-stu-meta', 'Nenhuma sessão criada por você ainda.'));
+    } else {
+      for (const o of mine) {
+        const b = el('button', `tch-offer-btn${editing?.id === o.id ? ' is-active' : ''}`);
+        b.type = 'button';
+        const housesTxt = (o.allowedHouses || ['all']).includes('all') ? 'Todas as casas' : o.allowedHouses.map((h) => HOUSE_PT[h] || h).join(', ');
+        b.append(
+          el('strong', '', `${o.subjectName} · ${o.lessonTitle}`),
+          el('span', '', `${o.dateLabel} · ${o.timeLabel} · ${o.academicYear}º Ano · ${housesTxt}`),
+        );
+        b.addEventListener('click', () => { editingOfferingId = o.id; render(); });
+        listCard.appendChild(b);
+      }
+    }
+
     const card = el('div', 'tch-card');
-    card.appendChild(el('div', 'tch-kicker', 'Criar Nova Aula'));
+    card.appendChild(el('div', 'tch-kicker', editing ? `Editar Aula #${editing.id}` : 'Criar Nova Aula'));
     const form = el('form', 'tch-form');
 
     const subjSel = document.createElement('select');
-    for (const s of state.subjects || []) { const o = document.createElement('option'); o.value = s.id; o.textContent = s.name; subjSel.appendChild(o); }
+    for (const s of state.subjects || []) {
+      const o = document.createElement('option');
+      o.value = s.id;
+      o.textContent = s.name;
+      if (editing && editing.subjectId === s.id) o.selected = true;
+      subjSel.appendChild(o);
+    }
+
     const lesSel = document.createElement('select');
-    for (const l of state.lessons || []) { const o = document.createElement('option'); o.value = l.id; o.textContent = `${l.lessonNumber}. ${l.title}${l.spellId ? ' (' + l.spellId + ')' : ''}`; lesSel.appendChild(o); }
+    const populateLessons = (subjectId, selectedId) => {
+      const all = state.lessons || [];
+      const filtered = all.filter((l) => l.subjectId === subjectId);
+      const source = filtered.length ? filtered : all;
+      lesSel.replaceChildren();
+      for (const l of source) {
+        const o = document.createElement('option');
+        o.value = l.id;
+        o.textContent = `${l.academicYear}ºA · ${l.lessonNumber}. ${l.title}${l.spellId ? ' (' + l.spellId + ')' : ''}`;
+        if (selectedId && l.id === selectedId) o.selected = true;
+        lesSel.appendChild(o);
+      }
+    };
+    populateLessons(subjSel.value, editing?.lessonId || null);
+
+    const yearSel = document.createElement('select');
+    for (let y = 1; y <= 7; y += 1) {
+      const o = document.createElement('option');
+      o.value = String(y);
+      o.textContent = `${y}º Ano`;
+      if (editing ? Number(editing.academicYear) === y : y === 1) o.selected = true;
+      yearSel.appendChild(o);
+    }
+
+    subjSel.addEventListener('change', () => {
+      populateLessons(subjSel.value, null);
+    });
+    lesSel.addEventListener('change', () => {
+      const pickedLesson = (state.lessons || []).find((l) => l.id === lesSel.value);
+      if (pickedLesson && !editing) yearSel.value = String(pickedLesson.academicYear || 1);
+    });
+
+    const housePicker = createHousePicker(editing?.allowedHouses || ['all']);
+
     const roomSel = document.createElement('select');
-    for (const r of state.rooms || []) { const o = document.createElement('option'); o.value = r; o.textContent = r; roomSel.appendChild(o); }
-    const dtInput = document.createElement('input'); dtInput.type = 'datetime-local';
-    const durInput = document.createElement('input'); durInput.type = 'number'; durInput.value = '60';
-    const seatsInput = document.createElement('input'); seatsInput.type = 'number'; seatsInput.value = '25';
-    const matInput = document.createElement('input'); matInput.type = 'text'; matInput.placeholder = 'Materiais e leituras da aula...';
+    for (const r of state.rooms || []) {
+      const o = document.createElement('option');
+      o.value = r;
+      o.textContent = r;
+      if (editing && editing.room === r) o.selected = true;
+      roomSel.appendChild(o);
+    }
+    const dtInput = document.createElement('input');
+    dtInput.type = 'datetime-local';
+    if (editing?.startsAt) dtInput.value = toDatetimeLocalValue(editing.startsAt);
+    const durInput = document.createElement('input');
+    durInput.type = 'number'; durInput.min = '15'; durInput.max = '240'; durInput.value = String(editing?.durationMinutes || 60);
+    const seatsInput = document.createElement('input');
+    seatsInput.type = 'number'; seatsInput.min = '1'; seatsInput.max = '60'; seatsInput.value = String(editing?.maxSeats || 25);
+    const matInput = document.createElement('input');
+    matInput.type = 'text'; matInput.placeholder = 'Materiais e leituras da aula...'; matInput.value = editing?.materialsText || '';
 
     const wrapField = (lbl, ctrl, full) => { const d = el('div', `tch-field${full ? ' full' : ''}`); d.append(el('label', '', lbl), ctrl); return d; };
     form.append(
       wrapField('Matéria', subjSel),
       wrapField('Lição', lesSel),
+      wrapField('Ano Letivo', yearSel),
       wrapField('Sala', roomSel),
       wrapField('Data e Horário', dtInput),
       wrapField('Duração (min)', durInput),
       wrapField('Vagas', seatsInput),
+      wrapField('Casas Permitidas', housePicker.el, true),
       wrapField('Materiais Publicados', matInput, true),
     );
-    const submitBtn = el('button', 'btn-primary tch-btn', 'Publicar Aula'); submitBtn.type = 'submit';
+    const submitBtn = el('button', 'btn-primary tch-btn tch-field full', editing ? 'Salvar Alterações da Aula' : 'Publicar Aula');
+    submitBtn.type = 'submit';
     form.appendChild(submitBtn);
     form.addEventListener('submit', (ev) => {
       ev.preventDefault();
-      emitAction('viccs:classes:createOffering', {
+      const payload = {
         subjectId: subjSel.value,
         lessonId: lesSel.value,
+        academicYear: Number(yearSel.value) || 1,
+        allowedHouses: housePicker.getValue(),
         room: roomSel.value,
-        startsAt: dtInput.value || new Date(Date.now() + 86400000).toISOString(),
+        startsAt: dtInput.value || (editing?.startsAt || new Date(Date.now() + 86400000).toISOString()),
         durationMinutes: Number(durInput.value) || 60,
         maxSeats: Number(seatsInput.value) || 25,
         materialsText: matInput.value,
-      });
+      };
+      if (editing) {
+        emitAction('viccs:classes:updateOffering', { offeringId: editing.id, ...payload });
+      } else {
+        emitAction('viccs:classes:createOffering', payload);
+      }
     });
     card.appendChild(form);
-    return card;
+    wrap.append(listCard, card);
+    return wrap;
   }
 
   function renderEnsinar() {
@@ -434,20 +724,12 @@
           left.appendChild(lbl);
         }
       }
-      const autoLbl = el('label', 'tch-stu-check');
-      const autoChk = document.createElement('input');
-      autoChk.type = 'checkbox';
-      autoChk.checked = ceremonyAutoSendRooms;
-      autoChk.addEventListener('change', () => { ceremonyAutoSendRooms = autoChk.checked; });
-      autoLbl.append(autoChk, el('span', 'tch-stu-meta', 'Enviar alunos às salas comunais ao encerrar'));
-      left.appendChild(autoLbl);
-
       const createBtn = el('button', 'btn-primary tch-btn', 'Montar Fila da Cerimônia');
       createBtn.type = 'button';
       createBtn.addEventListener('click', () => {
         emitAction('viccs:classes:ceremony:createDraft', {
           studentCharacterIds: [...ceremonyDraftSelected],
-          sendToCommonRoomsOnEnd: ceremonyAutoSendRooms,
+          sendToCommonRoomsOnEnd: false,
         });
       });
       left.appendChild(createBtn);
@@ -469,13 +751,10 @@
         pauseBtn.addEventListener('click', () => emitAction('viccs:classes:ceremony:pause', { ceremonyId: cur.id }));
         ctrl.appendChild(pauseBtn);
       }
-      const sendRoomsBtn = el('button', 'btn-secondary tch-btn', 'Enviar às Casas');
-      sendRoomsBtn.type = 'button';
-      sendRoomsBtn.addEventListener('click', () => emitAction('viccs:classes:ceremony:sendRooms', { ceremonyId: cur.id }));
       const endBtn = el('button', 'btn-secondary tch-btn', 'Encerrar');
       endBtn.type = 'button';
-      endBtn.addEventListener('click', () => emitAction('viccs:classes:ceremony:end', { ceremonyId: cur.id, sendToCommonRooms: ceremonyAutoSendRooms }));
-      ctrl.append(sendRoomsBtn, endBtn);
+      endBtn.addEventListener('click', () => emitAction('viccs:classes:ceremony:end', { ceremonyId: cur.id, sendToCommonRooms: false }));
+      ctrl.append(endBtn);
       left.appendChild(ctrl);
     }
 
@@ -573,6 +852,13 @@
     if (!data || typeof data !== 'object') return;
     state = { ...state, ...data };
     if (!selectedOfferingId && state.offerings?.[0]) selectedOfferingId = state.offerings[0].id;
+    if (selectedLessonId && !(state.lessons || []).some((l) => l.id === selectedLessonId)) {
+      selectedLessonId = null;
+      confirmDeleteLessonId = null;
+    }
+    if (editingOfferingId && !(state.offerings || []).some((o) => o.id === editingOfferingId)) {
+      editingOfferingId = null;
+    }
     render();
   };
   const onSessionUpdated = (upd) => {

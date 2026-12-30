@@ -1,8 +1,16 @@
+import crypto from 'node:crypto';
+
 export const STAFF_ROLES = Object.freeze(['mod', 'admin', 'super_admin']);
 export const WRITE_ROLES = Object.freeze(['admin', 'super_admin']);
 
 const ROLE_SET = new Set(STAFF_ROLES);
 const WRITE_ROLE_SET = new Set(WRITE_ROLES);
+const DEFAULT_CACHE_TTL_MS = 20_000;
+const DEFAULT_CACHE_MAX_ENTRIES = 500;
+
+function hashToken(token) {
+  return crypto.createHash('sha256').update(String(token)).digest('hex');
+}
 
 export class AuthError extends Error {
   constructor(status, code, message) {
@@ -69,9 +77,51 @@ export function createAuthenticator({
   supabaseUrl = process.env.VICCS_SUPABASE_URL || '',
   serviceKey = process.env.VICCS_SUPABASE_SERVICE_KEY || '',
   fetchImpl = globalThis.fetch,
+  cacheTtlMs = DEFAULT_CACHE_TTL_MS,
+  cacheMaxEntries = DEFAULT_CACHE_MAX_ENTRIES,
+  nowFn = () => Date.now(),
 } = {}) {
   const cleanBaseUrl = String(supabaseUrl || '').replace(/\/+$/, '');
   const cleanServiceKey = String(serviceKey || '').trim();
+  const safeTtlMs = Math.max(0, Number(cacheTtlMs) || 0);
+  const safeMaxEntries = Math.max(1, Math.trunc(Number(cacheMaxEntries) || DEFAULT_CACHE_MAX_ENTRIES));
+  // Cache em memória indexado exclusivamente por SHA-256 do token (nunca JWT puro)
+  const tokenCache = new Map();
+
+  function pruneExpired(now) {
+    for (const [key, entry] of tokenCache.entries()) {
+      if (entry.expiresAt <= now) {
+        tokenCache.delete(key);
+      }
+    }
+  }
+
+  function readCached(tokenHash, now) {
+    if (safeTtlMs <= 0) return null;
+    const entry = tokenCache.get(tokenHash);
+    if (!entry) return null;
+    if (entry.expiresAt <= now) {
+      tokenCache.delete(tokenHash);
+      return null;
+    }
+    return { ...entry.actor };
+  }
+
+  function writeCached(tokenHash, actor, now) {
+    if (safeTtlMs <= 0) return;
+    if (tokenCache.size >= safeMaxEntries) {
+      pruneExpired(now);
+    }
+    while (tokenCache.size >= safeMaxEntries) {
+      const oldestKey = tokenCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      tokenCache.delete(oldestKey);
+    }
+    tokenCache.set(tokenHash, {
+      actor: { ...actor },
+      expiresAt: now + safeTtlMs,
+    });
+  }
 
   async function authenticate(req) {
     const token = extractBearerToken(req);
@@ -86,6 +136,11 @@ export function createAuthenticator({
         'Servidor sem VICCS_SUPABASE_URL / VICCS_SUPABASE_SERVICE_KEY configurados.',
       );
     }
+
+    const now = nowFn();
+    const tokenHash = hashToken(token);
+    const cached = readCached(tokenHash, now);
+    if (cached) return cached;
 
     let userRes;
     try {
@@ -141,7 +196,7 @@ export function createAuthenticator({
       throw new AuthError(403, 'FORBIDDEN_ROLE', 'Sua conta não possui acesso à equipe administrativa.');
     }
 
-    return {
+    const actor = {
       userId: user.id ? String(user.id) : null,
       discordId,
       username: username || discordId,
@@ -150,6 +205,8 @@ export function createAuthenticator({
       canWrite: hasWriteAccess(role),
       canEditCritical: isSuperAdmin(role),
     };
+    writeCached(tokenHash, actor, nowFn());
+    return actor;
   }
 
   function requireWrite(actor) {
@@ -158,5 +215,11 @@ export function createAuthenticator({
     }
   }
 
-  return { authenticate, requireWrite, isConfigured: Boolean(cleanBaseUrl && cleanServiceKey) };
+  return {
+    authenticate,
+    requireWrite,
+    isConfigured: Boolean(cleanBaseUrl && cleanServiceKey),
+    getCacheSize: () => tokenCache.size,
+    hasCachedHash: (hash) => tokenCache.has(hash),
+  };
 }

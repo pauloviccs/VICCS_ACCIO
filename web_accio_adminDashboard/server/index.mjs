@@ -1,11 +1,13 @@
 #!/usr/bin/env node
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import https from 'node:https';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { AuthError, createAuthenticator } from './auth.mjs';
-import { EngineError, createManifestEngine, isDeniedFile } from './manifestEngine.mjs';
+import { AuthError, createAuthenticator, extractBearerToken } from './auth.mjs';
+import { EngineError, atomicWriteJson, createManifestEngine, isDeniedFile } from './manifestEngine.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -48,11 +50,137 @@ const MIME_TYPES = {
 };
 
 const MAX_BODY_BYTES = 256 * 1024;
+const RATE_WINDOW_MS = 60_000;
+const RATE_LIMIT_READ = 180;
+const RATE_LIMIT_WRITE = 60;
+const AUDIT_WEBHOOK_TIMEOUT_MS = 4000;
+const RESTART_MIN_SECONDS = 15;
+const RESTART_MAX_SECONDS = 600;
+const DISCORD_WEBHOOK_PREFIXES = Object.freeze([
+  'https://discord.com/api/webhooks/',
+  'https://discordapp.com/api/webhooks/',
+]);
+const CSP_HEADER = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: https:",
+  "font-src 'self' data:",
+  "connect-src 'self' https:",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ');
 
-function setCommonHeaders(res, corsOrigin) {
+function isValidDiscordWebhookUrl(rawUrl) {
+  if (typeof rawUrl !== 'string') return false;
+  const clean = rawUrl.trim();
+  if (!clean) return false;
+  return DISCORD_WEBHOOK_PREFIXES.some((prefix) => clean.startsWith(prefix));
+}
+
+function sendAuditWebhook({ webhookUrl, fetchImpl, event, actor, details }) {
+  if (!isValidDiscordWebhookUrl(webhookUrl) || typeof fetchImpl !== 'function') return;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = setTimeout(() => {
+    try {
+      controller?.abort();
+    } catch {
+      // ignore abort error
+    }
+  }, AUDIT_WEBHOOK_TIMEOUT_MS);
+  if (typeof timer.unref === 'function') timer.unref();
+
+  const actorLabel = actor
+    ? `${actor.username || actor.discordId} (${actor.role || 'unknown'})`
+    : 'Sistema';
+  const payload = {
+    username: 'ACCIO Admin Audit',
+    embeds: [
+      {
+        title: `Auditoria: ${event}`,
+        color: 0xD89B35,
+        fields: [
+          { name: 'Autor', value: actorLabel, inline: true },
+          ...(details ? [{ name: 'Detalhes', value: String(details).slice(0, 900), inline: false }] : []),
+        ],
+        timestamp: new Date().toISOString(),
+      },
+    ],
+  };
+
+  Promise.resolve()
+    .then(() =>
+      fetchImpl(webhookUrl.trim(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        ...(controller ? { signal: controller.signal } : {}),
+      }),
+    )
+    .catch((err) => {
+      console.warn(`[accio-admin-dashboard] Falha no webhook Discord (${event}): ${err?.message || err}`);
+    })
+    .finally(() => {
+      clearTimeout(timer);
+    });
+}
+
+function createRateLimiter({
+  windowMs = RATE_WINDOW_MS,
+  readLimit = RATE_LIMIT_READ,
+  writeLimit = RATE_LIMIT_WRITE,
+  nowFn = () => Date.now(),
+} = {}) {
+  const buckets = new Map();
+
+  function check(key, isWrite) {
+    const now = nowFn();
+    const limit = isWrite ? writeLimit : readLimit;
+    const bucketKey = `${isWrite ? 'w' : 'r'}:${key}`;
+    let entry = buckets.get(bucketKey);
+    if (!entry || entry.resetAt <= now) {
+      entry = { count: 0, resetAt: now + windowMs };
+      buckets.set(bucketKey, entry);
+    }
+    if (entry.count >= limit) {
+      const retryAfterSec = Math.max(1, Math.ceil((entry.resetAt - now) / 1000));
+      return { allowed: false, retryAfterSec, remaining: 0, limit };
+    }
+    entry.count += 1;
+    if (buckets.size > 5000) {
+      for (const [k, v] of buckets.entries()) {
+        if (v.resetAt <= now) buckets.delete(k);
+      }
+    }
+    return { allowed: true, retryAfterSec: 0, remaining: Math.max(0, limit - entry.count), limit };
+  }
+
+  return { check };
+}
+
+function getClientIp(req, trustProxy) {
+  if (trustProxy) {
+    const xff = req.headers?.['x-forwarded-for'];
+    if (typeof xff === 'string' && xff.trim()) {
+      return xff.split(',')[0].trim();
+    }
+  }
+  return req.socket?.remoteAddress || 'unknown';
+}
+
+function setSecurityHeaders(res, { isHttps = false } = {}) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Content-Security-Policy', CSP_HEADER);
+  if (isHttps) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+}
+
+function setCommonHeaders(res, corsOrigin, { isHttps = false } = {}) {
+  setSecurityHeaders(res, { isHttps });
   res.setHeader('Cache-Control', 'no-store');
   if (corsOrigin) {
     res.setHeader('Access-Control-Allow-Origin', corsOrigin);
@@ -62,8 +190,8 @@ function setCommonHeaders(res, corsOrigin) {
   }
 }
 
-function sendJson(res, status, payload, corsOrigin) {
-  setCommonHeaders(res, corsOrigin);
+function sendJson(res, status, payload, corsOrigin, opts = {}) {
+  setCommonHeaders(res, corsOrigin, opts);
   const body = JSON.stringify(payload);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
@@ -97,7 +225,8 @@ function readJsonBody(req) {
   });
 }
 
-function serveStaticFile(req, res, distDir, pathname) {
+function serveStaticFile(req, res, distDir, pathname, { isHttps = false } = {}) {
+  setSecurityHeaders(res, { isHttps });
   if (!fs.existsSync(distDir)) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Frontend build não encontrado. Execute "npm run build" em web_accio_adminDashboard.');
@@ -141,7 +270,6 @@ function serveStaticFile(req, res, distDir, pathname) {
   res.writeHead(200, {
     'Content-Type': contentType,
     'Content-Length': data.length,
-    'X-Content-Type-Options': 'nosniff',
     'Cache-Control': isAsset ? 'public, max-age=31536000, immutable' : 'no-cache',
   });
   if (req.method === 'HEAD') {
@@ -151,14 +279,86 @@ function serveStaticFile(req, res, distDir, pathname) {
   res.end(data);
 }
 
+function readJsonFileOptional(filePath) {
+  try {
+    if (!fs.existsSync(filePath)) return null;
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function readServerControlStatus(overridesDir) {
+  const controlDir = path.join(path.resolve(overridesDir), '.control');
+  const statusFile = path.join(controlDir, 'server-status.json');
+  const requestFile = path.join(controlDir, 'restart-request.json');
+  const rawStatus = readJsonFileOptional(statusFile);
+  const pendingRequest = readJsonFileOptional(requestFile);
+
+  if (!rawStatus) {
+    return {
+      online: false,
+      stale: true,
+      state: 'offline',
+      heartbeatAgeMs: null,
+      bootedAt: null,
+      lastHeartbeatAt: null,
+      onlinePlayers: 0,
+      autoRestart: false,
+      serverShutdownSupported: false,
+      activeRestart: null,
+      stopReadyAt: null,
+      pendingRequest,
+    };
+  }
+
+  const hbMs = typeof rawStatus.lastHeartbeatAt === 'string' ? Date.parse(rawStatus.lastHeartbeatAt) : NaN;
+  const heartbeatAgeMs = Number.isFinite(hbMs) ? Math.max(0, Date.now() - hbMs) : null;
+  const stale = heartbeatAgeMs === null || heartbeatAgeMs > 20_000;
+  const state = stale ? 'offline' : String(rawStatus.state || 'online');
+  const online = !stale && state !== 'stopping';
+
+  return {
+    online,
+    stale,
+    state,
+    heartbeatAgeMs,
+    bootedAt: rawStatus.bootedAt || null,
+    lastHeartbeatAt: rawStatus.lastHeartbeatAt || null,
+    onlinePlayers: Number(rawStatus.onlinePlayers) || 0,
+    autoRestart: Boolean(rawStatus.autoRestart),
+    serverShutdownSupported: Boolean(rawStatus.serverShutdownSupported),
+    activeRestart: rawStatus.activeRestart || null,
+    stopReadyAt: rawStatus.stopReadyAt || null,
+    pendingRequest,
+  };
+}
+
 export function createDashboardServer({
   engine,
   authenticator,
   distDir = path.join(DASHBOARD_ROOT, 'dist'),
   corsOrigin = process.env.ACCIO_ADMIN_CORS_ORIGIN || '',
+  trustProxy = process.env.ACCIO_TRUST_PROXY === 'true',
+  auditWebhookUrl = process.env.ACCIO_AUDIT_WEBHOOK_URL || '',
+  webhookFetchImpl = globalThis.fetch,
+  rateLimitRead = RATE_LIMIT_READ,
+  rateLimitWrite = RATE_LIMIT_WRITE,
+  rateLimitWindowMs = RATE_WINDOW_MS,
+  tlsOptions = null,
 } = {}) {
-  return http.createServer(async (req, res) => {
-    const url = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
+  const rateLimiter = createRateLimiter({
+    windowMs: rateLimitWindowMs,
+    readLimit: rateLimitRead,
+    writeLimit: rateLimitWrite,
+  });
+  const isHttpsServer = Boolean(tlsOptions && tlsOptions.cert && tlsOptions.key);
+
+  const handler = async (req, res) => {
+    const isHttps = isHttpsServer || Boolean(req.socket?.encrypted);
+    const hdrOpts = { isHttps };
+    const url = new URL(req.url || '/', `${isHttps ? 'https' : 'http'}://${req.headers.host || '127.0.0.1'}`);
     const pathname = url.pathname;
     const method = req.method || 'GET';
 
@@ -167,7 +367,7 @@ export function createDashboardServer({
       corsOrigin && reqOrigin && reqOrigin === corsOrigin ? corsOrigin : '';
 
     if (method === 'OPTIONS' && pathname.startsWith('/api/')) {
-      setCommonHeaders(res, allowOrigin);
+      setCommonHeaders(res, allowOrigin, hdrOpts);
       res.writeHead(204);
       res.end();
       return;
@@ -182,20 +382,136 @@ export function createDashboardServer({
           ok: true,
           service: 'accio-admin-dashboard',
           authConfigured: authenticator.isConfigured,
+          tls: isHttpsServer,
           timestamp: new Date().toISOString(),
         },
         allowOrigin,
+        hdrOpts,
       );
     }
 
-    // ALL /api/* routes require server-side JWT + public.user_roles check
+    // ALL /api/* routes require rate limit + server-side JWT + public.user_roles check
     if (pathname.startsWith('/api/')) {
+      const isWrite = method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE';
+      const clientIp = getClientIp(req, trustProxy);
+      const bearer = extractBearerToken(req);
+      const tokenTag = bearer
+        ? crypto.createHash('sha256').update(bearer).digest('hex').slice(0, 16)
+        : 'anon';
+      const rl = rateLimiter.check(`${clientIp}:${tokenTag}`, isWrite);
+      if (!rl.allowed) {
+        res.setHeader('Retry-After', String(rl.retryAfterSec));
+        return sendJson(
+          res,
+          429,
+          {
+            error: 'Muitas requisições. Aguarde antes de tentar novamente.',
+            code: 'RATE_LIMITED',
+            retryAfterSeconds: rl.retryAfterSec,
+          },
+          allowOrigin,
+          hdrOpts,
+        );
+      }
+
       try {
         const actor = await authenticator.authenticate(req);
 
         // GET /api/me
         if (pathname === '/api/me' && method === 'GET') {
-          return sendJson(res, 200, { user: actor }, allowOrigin);
+          return sendJson(res, 200, { user: actor }, allowOrigin, hdrOpts);
+        }
+
+        // GET /api/server/status
+        if (pathname === '/api/server/status' && method === 'GET') {
+          const status = readServerControlStatus(engine.overridesDir);
+          return sendJson(res, 200, { status }, allowOrigin, hdrOpts);
+        }
+
+        // POST /api/server/restart
+        if (pathname === '/api/server/restart' && method === 'POST') {
+          authenticator.requireWrite(actor);
+          const body = await readJsonBody(req);
+          const rawSeconds = body.countdownSeconds === undefined ? 60 : Number(body.countdownSeconds);
+          if (!Number.isInteger(rawSeconds) || rawSeconds < RESTART_MIN_SECONDS || rawSeconds > RESTART_MAX_SECONDS) {
+            throw new EngineError(
+              400,
+              'INVALID_COUNTDOWN',
+              `countdownSeconds deve ser um inteiro entre ${RESTART_MIN_SECONDS} e ${RESTART_MAX_SECONDS}.`,
+              { min: RESTART_MIN_SECONDS, max: RESTART_MAX_SECONDS },
+            );
+          }
+          const reason = String(body.reason || 'Manutenção programada').trim().slice(0, 200);
+          const requestPayload = {
+            id: `rst_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
+            action: 'start',
+            countdownSeconds: rawSeconds,
+            reason,
+            requestedAt: new Date().toISOString(),
+            requestedBy: {
+              discordId: actor.discordId,
+              username: actor.username,
+              role: actor.role,
+            },
+          };
+          const controlRequestPath = path.join(engine.overridesDir, '.control', 'restart-request.json');
+          atomicWriteJson(controlRequestPath, requestPayload);
+          sendAuditWebhook({
+            webhookUrl: auditWebhookUrl,
+            fetchImpl: webhookFetchImpl,
+            event: 'server.restart.start',
+            actor,
+            details: `Countdown: ${rawSeconds}s | Motivo: ${reason}`,
+          });
+          return sendJson(
+            res,
+            200,
+            {
+              ok: true,
+              request: requestPayload,
+              status: readServerControlStatus(engine.overridesDir),
+            },
+            allowOrigin,
+            hdrOpts,
+          );
+        }
+
+        // POST /api/server/restart/cancel
+        if (pathname === '/api/server/restart/cancel' && method === 'POST') {
+          authenticator.requireWrite(actor);
+          const body = await readJsonBody(req);
+          const reason = String(body.reason || 'Cancelado pela administração').trim().slice(0, 200);
+          const requestPayload = {
+            id: `rst_cancel_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
+            action: 'cancel',
+            reason,
+            requestedAt: new Date().toISOString(),
+            requestedBy: {
+              discordId: actor.discordId,
+              username: actor.username,
+              role: actor.role,
+            },
+          };
+          const controlRequestPath = path.join(engine.overridesDir, '.control', 'restart-request.json');
+          atomicWriteJson(controlRequestPath, requestPayload);
+          sendAuditWebhook({
+            webhookUrl: auditWebhookUrl,
+            fetchImpl: webhookFetchImpl,
+            event: 'server.restart.cancel',
+            actor,
+            details: `Motivo: ${reason}`,
+          });
+          return sendJson(
+            res,
+            200,
+            {
+              ok: true,
+              request: requestPayload,
+              status: readServerControlStatus(engine.overridesDir),
+            },
+            allowOrigin,
+            hdrOpts,
+          );
         }
 
         // Block any attempt to access sensitive files
@@ -205,20 +521,21 @@ export function createDashboardServer({
             403,
             { error: 'Acesso negado pela denylist de segurança.', code: 'DENYLISTED_FILE' },
             allowOrigin,
+            hdrOpts,
           );
         }
 
         // GET /api/resources
         if (pathname === '/api/resources' && method === 'GET') {
           const resources = engine.listResourcesSummary();
-          return sendJson(res, 200, { resources }, allowOrigin);
+          return sendJson(res, 200, { resources }, allowOrigin, hdrOpts);
         }
 
         // GET /api/history
         if (pathname === '/api/history' && method === 'GET') {
           const limit = Number(url.searchParams.get('limit') || 100);
           const history = engine.listHistory(null, Number.isFinite(limit) ? limit : 100);
-          return sendJson(res, 200, { history }, allowOrigin);
+          return sendJson(res, 200, { history }, allowOrigin, hdrOpts);
         }
 
         // Match /api/resources/:resource/...
@@ -233,20 +550,21 @@ export function createDashboardServer({
               403,
               { error: `Recurso "${resourceId}" bloqueado pela denylist.`, code: 'DENYLISTED_RESOURCE' },
               allowOrigin,
+              hdrOpts,
             );
           }
 
           // GET /api/resources/:resource
           if (subPath === '' && method === 'GET') {
             const resource = engine.getResource(resourceId);
-            return sendJson(res, 200, { resource }, allowOrigin);
+            return sendJson(res, 200, { resource }, allowOrigin, hdrOpts);
           }
 
           // GET /api/resources/:resource/history
           if (subPath === '/history' && method === 'GET') {
             const limit = Number(url.searchParams.get('limit') || 100);
             const history = engine.listHistory(resourceId, Number.isFinite(limit) ? limit : 100);
-            return sendJson(res, 200, { history }, allowOrigin);
+            return sendJson(res, 200, { history }, allowOrigin, hdrOpts);
           }
 
           // PUT/POST /api/resources/:resource/overrides
@@ -265,7 +583,16 @@ export function createDashboardServer({
               reason: body.reason || '',
               actor,
             });
-            return sendJson(res, 200, result, allowOrigin);
+            if (!result.unchanged && result.historyEntry) {
+              sendAuditWebhook({
+                webhookUrl: auditWebhookUrl,
+                fetchImpl: webhookFetchImpl,
+                event: 'setOverride',
+                actor,
+                details: `${resourceId} · ${fieldPath}: ${JSON.stringify(result.historyEntry.diff?.from)} → ${JSON.stringify(result.historyEntry.diff?.to)}${result.historyEntry.reason ? ` | Motivo: ${result.historyEntry.reason}` : ''}`,
+              });
+            }
+            return sendJson(res, 200, result, allowOrigin, hdrOpts);
           }
 
           // POST /api/resources/:resource/resolve-conflict
@@ -283,7 +610,14 @@ export function createDashboardServer({
               reason: body.reason || '',
               actor,
             });
-            return sendJson(res, 200, result, allowOrigin);
+            sendAuditWebhook({
+              webhookUrl: auditWebhookUrl,
+              fetchImpl: webhookFetchImpl,
+              event: 'resolveConflict',
+              actor,
+              details: `${resourceId} · ${fieldPath} (${body.action})${result.historyEntry?.reason ? ` | Motivo: ${result.historyEntry.reason}` : ''}`,
+            });
+            return sendJson(res, 200, result, allowOrigin, hdrOpts);
           }
 
           // POST /api/resources/:resource/orphans/archive
@@ -300,7 +634,14 @@ export function createDashboardServer({
               reason: body.reason || '',
               actor,
             });
-            return sendJson(res, 200, result, allowOrigin);
+            sendAuditWebhook({
+              webhookUrl: auditWebhookUrl,
+              fetchImpl: webhookFetchImpl,
+              event: 'archiveOrphan',
+              actor,
+              details: `${resourceId} · ${key} → ${result.archiveFile}`,
+            });
+            return sendJson(res, 200, result, allowOrigin, hdrOpts);
           }
 
           // POST /api/resources/:resource/history/:historyId/undo
@@ -315,11 +656,18 @@ export function createDashboardServer({
               reason: body.reason || '',
               actor,
             });
-            return sendJson(res, 200, result, allowOrigin);
+            sendAuditWebhook({
+              webhookUrl: auditWebhookUrl,
+              fetchImpl: webhookFetchImpl,
+              event: 'undoHistory',
+              actor,
+              details: `${resourceId} · ${result.historyEntry?.path || historyId} (undo de ${historyId})`,
+            });
+            return sendJson(res, 200, result, allowOrigin, hdrOpts);
           }
         }
 
-        return sendJson(res, 404, { error: 'Endpoint de API não encontrado.', code: 'NOT_FOUND' }, allowOrigin);
+        return sendJson(res, 404, { error: 'Endpoint de API não encontrado.', code: 'NOT_FOUND' }, allowOrigin, hdrOpts);
       } catch (err) {
         if (err instanceof AuthError || err instanceof EngineError) {
           console.warn(`[accio-admin-dashboard][${err.status}] ${method} ${pathname} -> ${err.code}: ${err.message}`);
@@ -328,19 +676,35 @@ export function createDashboardServer({
             err.status,
             { error: err.message, code: err.code, ...(err.details ? { details: err.details } : {}) },
             allowOrigin,
+            hdrOpts,
           );
         }
         console.error('[accio-admin-dashboard] erro interno:', err);
-        return sendJson(res, 500, { error: 'Erro interno do servidor.', code: 'INTERNAL_ERROR' }, allowOrigin);
+        return sendJson(res, 500, { error: 'Erro interno do servidor.', code: 'INTERNAL_ERROR' }, allowOrigin, hdrOpts);
       }
     }
 
     if (method === 'GET' || method === 'HEAD') {
-      return serveStaticFile(req, res, distDir, pathname);
+      return serveStaticFile(req, res, distDir, pathname, hdrOpts);
     }
 
-    return sendJson(res, 405, { error: 'Método não permitido.' }, allowOrigin);
-  });
+    return sendJson(res, 405, { error: 'Método não permitido.' }, allowOrigin, hdrOpts);
+  };
+
+  return isHttpsServer ? https.createServer(tlsOptions, handler) : http.createServer(handler);
+}
+
+function loadTlsOptionsFromEnv() {
+  const certPath = (process.env.ACCIO_ADMIN_TLS_CERT || '').trim();
+  const keyPath = (process.env.ACCIO_ADMIN_TLS_KEY || '').trim();
+  if (!certPath && !keyPath) return null;
+  if (!certPath || !keyPath) {
+    throw new Error('Defina ambos ACCIO_ADMIN_TLS_CERT e ACCIO_ADMIN_TLS_KEY para habilitar HTTPS.');
+  }
+  return {
+    cert: fs.readFileSync(path.resolve(certPath)),
+    key: fs.readFileSync(path.resolve(keyPath)),
+  };
 }
 
 function isMainModule() {
@@ -363,12 +727,21 @@ if (isMainModule()) {
     process.exit(1);
   }
 
+  let tlsOptions = null;
+  try {
+    tlsOptions = loadTlsOptionsFromEnv();
+  } catch (err) {
+    console.error(`[accio-admin-dashboard] ERRO TLS: ${err.message}`);
+    process.exit(1);
+  }
+
   const engine = createManifestEngine({ serverRoot, overridesDir });
   const authenticator = createAuthenticator();
-  const server = createDashboardServer({ engine, authenticator });
+  const server = createDashboardServer({ engine, authenticator, tlsOptions });
+  const proto = tlsOptions ? 'https' : 'http';
 
   server.listen(port, host, () => {
-    console.log(`[accio-admin-dashboard] rodando em http://${host}:${port}`);
+    console.log(`[accio-admin-dashboard] rodando em ${proto}://${host}:${port}`);
     console.log(`[accio-admin-dashboard] serverRoot=${serverRoot}`);
     console.log(`[accio-admin-dashboard] overridesDir=${overridesDir}`);
     console.log(`[accio-admin-dashboard] authConfigured=${authenticator.isConfigured}`);

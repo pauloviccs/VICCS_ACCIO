@@ -16,6 +16,9 @@ const { createCollectiblesService } = require('./service');
 const RESOURCE_NAME = 'viccs-collectibles';
 const RESOURCE_VERSION = '1.0.0';
 const startedAt = Date.now();
+const MANIFEST_PATH = (typeof __dirname === 'string' && __dirname)
+    ? `${__dirname}/../config/balance.manifest.json`
+    : 'config/balance.manifest.json';
 
 const Hmp = Imports.get('hmp-lib');
 const MySQL = Imports.get('hmp-mysql');
@@ -23,17 +26,36 @@ const Core = Imports.get('hmp-core');
 const ViccsCore = Imports.get('viccs-core');
 const logger = Hmp.logger.create(RESOURCE_NAME);
 
-let config;
+let balanceManifest = null;
 try {
-    config = ViccsCore.config.load(RESOURCE_NAME, defaultConfig);
+    if (ViccsCore.balance?.loadManifest) {
+        balanceManifest = ViccsCore.balance.loadManifest(MANIFEST_PATH);
+    }
 } catch (error) {
-    logger.warn(`Fallback de config em ${RESOURCE_NAME}: ${error instanceof Error ? error.message : String(error)}`);
-    config = defaultConfig;
+    logger.warn(`Manifesto indisponível em ${RESOURCE_NAME}: ${error instanceof Error ? error.message : String(error)}`);
 }
+
+function loadEffectiveConfig() {
+    try {
+        if (balanceManifest && ViccsCore.balance?.loadWithManifest) {
+            return ViccsCore.balance.loadWithManifest({
+                manifest: balanceManifest,
+                defaultConfig,
+            }).effective;
+        }
+        return ViccsCore.config.load(RESOURCE_NAME, defaultConfig);
+    } catch (error) {
+        logger.warn(`Fallback de config em ${RESOURCE_NAME}: ${error instanceof Error ? error.message : String(error)}`);
+        return defaultConfig;
+    }
+}
+
+let config = loadEffectiveConfig();
 
 let ready = false;
 let lastError = '';
 let unsubscribeLootTaken = null;
+let overrideWatcher = null;
 
 function getOptApi(name) {
     return ViccsCore.ecosystem?.getApi ? ViccsCore.ecosystem.getApi(name) : ViccsCore.safeImport(name);
@@ -215,8 +237,36 @@ ViccsCore.registry.register(RESOURCE_NAME, {
     statusProvider: status,
 });
 
+function reloadConfig() {
+    config = loadEffectiveConfig();
+    service.setConfig(config);
+    return config;
+}
+
+function startOverrideWatcher() {
+    if (overrideWatcher || !balanceManifest || !ViccsCore.balance?.createOverrideWatcher) return;
+    overrideWatcher = ViccsCore.balance.createOverrideWatcher({
+        overridesDir: ViccsCore.balance.resolveOverridesDir(),
+        overrideFile: balanceManifest.overrideFile,
+        intervalMs: 5000,
+        manifest: balanceManifest,
+        onReload: () => {
+            const next = reloadConfig();
+            logger.info(`Hot-reload ${balanceManifest.overrideFile} aplicado (chestOpened=${next.xp?.chestOpened}, mobDefeated=${next.xp?.mobDefeated})`);
+            try {
+                Events.emit('viccs:collectibles:configReloaded', { xp: next.xp, antiFarm: next.antiFarm, timestamp: Date.now() });
+            } catch (_) {}
+        },
+    });
+    overrideWatcher.start();
+}
+
 Events.on('resourceStop', (name) => {
     if (name && name !== RESOURCE_NAME) return;
+    if (overrideWatcher) {
+        overrideWatcher.stop();
+        overrideWatcher = null;
+    }
     if (unsubscribeLootTaken) {
         try { unsubscribeLootTaken(); } catch (_) {}
         unsubscribeLootTaken = null;
@@ -236,6 +286,7 @@ Events.on('resourceStart', async (name) => {
     try {
         await database.init();
         subscribeToHmpLoot();
+        startOverrideWatcher();
         ready = true;
         ViccsCore.registry.setReady(RESOURCE_NAME, true);
         const cat = getCatalog();

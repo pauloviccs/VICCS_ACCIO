@@ -93,11 +93,34 @@ async function emitTeacherState(player) {
     void emitCeremonyStateToTeacher(player).catch(() => {});
 }
 
+async function handleBookProviderAction(player, rawPayload = {}) {
+    const body = parsePayload(rawPayload);
+    const actionId = String(body.actionId || body.event || '').trim();
+    const inner = body.payload && typeof body.payload === 'object' ? body.payload : body;
+    let res = null;
+    if (actionId === 'viccs:classes:enroll' || actionId === 'enroll') {
+        res = await service.enrollStudent(player, inner.offeringId);
+        ViccsUi?.notify?.(player, { title: 'Aulas Marcadas', message: res.message, tone: res.ok ? 'success' : 'warning' });
+    } else if (actionId === 'viccs:classes:unenroll' || actionId === 'unenroll') {
+        res = await service.unenrollStudent(player, inner.offeringId);
+        ViccsUi?.notify?.(player, { title: 'Aulas Marcadas', message: res.message, tone: res.ok ? 'info' : 'warning' });
+    } else if (actionId === 'viccs:classes:requestMakeup' || actionId === 'requestMakeup') {
+        res = await service.requestMakeup(player, inner.lessonId);
+        ViccsUi?.notify?.(player, { title: 'Caderno de Reposições', message: res.message, tone: res.ok ? 'success' : 'warning' });
+    } else {
+        logger.warn(`[book:provider-action] ação desconhecida: ${actionId || '(vazia)'}`);
+        return { ok: false, reason: 'unknown_action', message: 'Ação acadêmica desconhecida.' };
+    }
+    await emitStudentState(player);
+    return { ok: Boolean(res?.ok), reason: res?.reason || null, message: res?.message || '' };
+}
+
 function registerHubAndBook() {
     // Evolui o destino "classes" do Livro do Aluno
     if (ViccsUi?.book?.registerPageProvider) {
         ViccsUi.book.registerPageProvider({
             id: 'classes',
+            resource: RESOURCE_NAME,
             title: 'Livro do Aluno',
             eyebrow: 'Vida Acadêmica em Hogwarts',
             order: 30,
@@ -120,6 +143,7 @@ function registerHubAndBook() {
                     actions: [],
                 };
             },
+            onAction: (player, payload) => handleBookProviderAction(player, payload),
         });
     }
 
@@ -250,9 +274,21 @@ Events.onClient('viccs:classes:cancelOffering', (player, raw) => {
         return emitTeacherState(player);
     }).catch(() => {});
 });
+Events.onClient('viccs:classes:createLesson', (player, raw) => {
+    void service.createLesson(player, parsePayload(raw)).then((res) => {
+        ViccsUi?.notify?.(player, { title: 'Programa Escolar', message: res.message, tone: res.ok ? 'success' : 'warning' });
+        return emitTeacherState(player);
+    }).catch(() => {});
+});
 Events.onClient('viccs:classes:updateLesson', (player, raw) => {
     void service.updateLesson(player, parsePayload(raw)).then((res) => {
-        ViccsUi?.notify?.(player, { title: 'Programa Escolar', message: res.ok ? res.message : res.message, tone: res.ok ? 'success' : 'warning' });
+        ViccsUi?.notify?.(player, { title: 'Programa Escolar', message: res.message, tone: res.ok ? 'success' : 'warning' });
+        return emitTeacherState(player);
+    }).catch(() => {});
+});
+Events.onClient('viccs:classes:deleteLesson', (player, raw) => {
+    void service.deleteLesson(player, parsePayload(raw)).then((res) => {
+        ViccsUi?.notify?.(player, { title: 'Programa Escolar', message: res.message, tone: res.ok ? 'info' : 'warning' });
         return emitTeacherState(player);
     }).catch(() => {});
 });
@@ -300,7 +336,7 @@ Events.onClient('viccs:classes:ceremony:createDraft', (player, raw) => {
             teacherCharacterId: ctx.teacherCharId,
             teacherName: ctx.teacherName,
             studentCharacterIds: Array.isArray(p.studentCharacterIds) ? p.studentCharacterIds : [],
-            sendToCommonRoomsOnEnd: Boolean(p.sendToCommonRoomsOnEnd),
+            sendToCommonRoomsOnEnd: false,
         });
         ViccsUi?.notify?.(player, {
             title: 'Cerimônia do Chapéu Seletor',
@@ -359,15 +395,14 @@ Events.onClient('viccs:classes:ceremony:forceSit', (player, raw) => {
         await emitCeremonyStateToTeacher(player);
     }).catch(() => {});
 });
-Events.onClient('viccs:classes:ceremony:sendRooms', (player, raw) => {
+Events.onClient('viccs:classes:ceremony:sendRooms', (player) => {
     void requireTeacherForCeremony(player).then(async (ctx) => {
         if (!ctx) return;
-        const p = parsePayload(raw);
-        const res = await ctx.queue.sendSortedToCommonRooms({ ceremonyId: p.ceremonyId });
+        logger.warn(`[ceremony:sendRooms] bloqueado por política char=#${ctx.teacherCharId}`);
         ViccsUi?.notify?.(player, {
             title: 'Salões Comunais',
-            message: res.ok ? `${res.sent.length} aluno(s) enviados às suas casas.` : res.message,
-            tone: res.ok ? 'success' : 'warning',
+            message: 'Envio manual às salas comunais desativado nesta temporada.',
+            tone: 'warning',
         });
         await emitCeremonyStateToTeacher(player);
     }).catch(() => {});
@@ -379,7 +414,7 @@ Events.onClient('viccs:classes:ceremony:end', (player, raw) => {
         const res = await ctx.queue.end({
             ceremonyId: p.ceremonyId,
             teacherCharacterId: ctx.teacherCharId,
-            sendToCommonRooms: p.sendToCommonRooms,
+            sendToCommonRooms: false,
         });
         ViccsUi?.notify?.(player, {
             title: 'Cerimônia',
@@ -410,9 +445,17 @@ Events.onClient('viccs:classes:minigame:submit', (player, raw) => {
     });
 });
 
-// Atualizar Livro do Aluno ao vivo quando XP muda
+// Atualizar Livro do Aluno ao vivo quando XP muda ou profissão/docência muda
 Events.on('viccs:xp:changed', (payload) => {
     const player = payload?.player || (payload?.characterId ? getOnlinePlayerByCharId(payload.characterId) : null);
+    if (player) void emitStudentState(player).catch(() => {});
+});
+Events.on('viccs:classes:professionChanged', (payload) => {
+    const player = payload?.characterId ? getOnlinePlayerByCharId(payload.characterId) : null;
+    if (player) void emitStudentState(player).catch(() => {});
+});
+Events.on('viccs:classes:teacherChanged', (payload) => {
+    const player = payload?.characterId ? getOnlinePlayerByCharId(payload.characterId) : null;
     if (player) void emitStudentState(player).catch(() => {});
 });
 Events.on('viccs:classes:curriculumUpdated', () => {
@@ -432,14 +475,24 @@ Exports.register('classes', Object.freeze({
     createOffering: (player, payload) => service.createOffering(player, payload),
     updateOffering: (player, payload) => service.updateOffering(player, payload),
     cancelOffering: (player, payload) => service.cancelOffering(player, payload),
+    createLesson: (player, payload) => service.createLesson(player, payload),
     updateLesson: (player, payload) => service.updateLesson(player, payload),
+    deleteLesson: (player, payload) => service.deleteLesson(player, payload),
     markAttendance: (player, payload) => service.markAttendance(player, payload),
     awardHousePoints: (player, payload) => service.awardHousePoints(player, payload),
 }));
 Exports.register('teachers', Object.freeze({
     isTeacher: (target) => service.isTeacher(target),
+    getTeacher: (target) => service.getTeacherRecord(target),
     assignTeacher: (actor, spec) => service.assignTeacher(actor, spec),
+    listTeachers: (opts) => database.listTeachers(opts),
     buildTeacherState: (player) => service.buildTeacherState(player),
+}));
+Exports.register('professions', Object.freeze({
+    listCatalog: () => service.listProfessionsCatalog(),
+    get: (target) => service.getProfession(target),
+    set: (actor, spec) => service.setProfession(actor, spec),
+    clear: (actor, spec) => service.clearProfession(actor, spec),
 }));
 Exports.register('minigame', Object.freeze({
     start: (player, payload) => service.startLessonMinigame(player, payload),

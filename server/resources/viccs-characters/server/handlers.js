@@ -34,6 +34,7 @@ const {
     filterWardrobeCatalog,
     sanitizeCreatorWardrobeSelection,
 } = require('./wardrobeService');
+const { checkWandOwnership } = require('../../viccs-ui/server/wand-guard');
 
 const CREATOR_COSMETIC_SLOTS = Object.freeze({
     outfit: 'creator_outfit',
@@ -1281,7 +1282,19 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                 } catch (_) {}
             }
             if (entry.wandEquipped === true && typeof player.wand?.equip === 'function' && player.wand?.equipped?.() === false) {
-                try { player.wand.equip(); } catch (_) {}
+                const charId = entry.characterId || activeChar?.id || null;
+                const ownership = await checkWandOwnership({
+                    characterId: charId,
+                    character: activeChar,
+                    player,
+                    wandsApi: database?.getWand ? { get: (id) => database.getWand(id) } : null,
+                    logger,
+                });
+                if (ownership.ok) {
+                    try { player.wand.equip(); } catch (_) {}
+                } else {
+                    logger?.warn?.(`[wand-guard] bloqueado re-equip de varinha em stealth restore para char #${charId || '?'} (${ownership.reason})`);
+                }
             } else if (entry.wandEquipped === false && typeof player.wand?.unequip === 'function' && player.wand?.equipped?.() === true) {
                 try { player.wand.unequip(); } catch (_) {}
             }

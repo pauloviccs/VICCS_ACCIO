@@ -190,11 +190,18 @@ test('1.62.1.0.0.5f Diagon Alley shop and Gringotts coordinates sync dynamically
         .filter(([, entry]) => entry && entry.enabled !== false)
         .map(([id]) => id);
     const merged = applyCentralLocationsToQuestConfig(defaultConfig, centralLocs);
-    assert.deepEqual(
-        merged.diagonShops.map((s) => s.id),
-        activeIds,
-        'applyCentralLocationsToQuestConfig deve tratar central.diagonShops como autoritativo e omitir lojas removidas',
-    );
+    const mergedIds = merged.diagonShops.map((s) => s.id);
+    for (const id of activeIds) {
+        assert.ok(mergedIds.includes(id), `Loja ativa ${id} de viccs-locations.json deve estar no merge`);
+    }
+    for (const baseShop of defaultConfig.diagonShops || []) {
+        const centralOverride = centralLocs.diagonShops?.[baseShop.id];
+        if (centralOverride?.enabled === false) {
+            assert.equal(mergedIds.includes(baseShop.id), false, `Loja explicitamente desabilitada ${baseShop.id} deve ser omitida`);
+        } else {
+            assert.ok(mergedIds.includes(baseShop.id), `Loja base ${baseShop.id} deve ser preservada no merge`);
+        }
+    }
     assert.deepEqual(merged.locations.gringottsCounter.position, { x: 7465.54, y: 11738.5, z: 186.48 });
     const ollivanders = merged.diagonShops.find((s) => s.id === 'ollivanders_diagon');
     assert.ok(ollivanders);

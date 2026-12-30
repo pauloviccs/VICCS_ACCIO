@@ -18,25 +18,28 @@ const DEFAULT_POST_LOADED_GUARD_MS = 1500;
 const MAX_ADOPTION_ID_LEN = 128;
 
 const DEFAULT_ENTRIES = Object.freeze([
+    // Fase 1: desabilitado para impedir entrega automática da vassoura extra BroomDarkWizard1
+    // no carregamento do personagem. Não remove vassouras já salvas legitimamente.
     Object.freeze({
         itemId: 'BroomDarkWizard1',
         holder: 'BroomStorage',
-        enabled: true,
+        enabled: false,
         uniqueOnly: true,
         maxCount: 1,
         maxPerWindow: 1,
         windowMs: 300000,
-        reason: 'Vassoura nativa entregue pelo cliente ao carregar personagem.',
+        reason: 'Desabilitado na Fase 1 (vassoura extra automática no carregamento).',
     }),
+    // Fase 1: desabilitado pelo mesmo motivo acima (não apaga posse já persistida).
     Object.freeze({
         itemId: 'BroomDarkWizard1',
         holder: 'ActiveBroom',
-        enabled: true,
+        enabled: false,
         uniqueOnly: true,
         maxCount: 1,
         maxPerWindow: 1,
         windowMs: 300000,
-        reason: 'Vassoura nativa ja equipada pelo cliente no primeiro carregamento.',
+        reason: 'Desabilitado na Fase 1 (vassoura extra equipada automaticamente no carregamento).',
     }),
     Object.freeze({
         itemId: 'Wolf_Byproduct',

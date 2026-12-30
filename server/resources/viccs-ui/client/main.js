@@ -400,13 +400,15 @@ const WAND_STATES = Object.freeze({
     GUARDANDO: 'GUARDANDO',
     BLOQUEADA_MANA: 'BLOQUEADA_MANA',
 });
-const WAND_TRANSITION_TIMEOUT_MS = 1600;
+const WAND_TRANSITION_TIMEOUT_MS = 2400;
 const WAND_BUFFER_TTL_MS = 1800;
 const WAND_BT_REVERT_WINDOW_MS = 1200; // ~60 ticks em 50Hz
 const WAND_BT_BACKOFF_BASE_MS = 1800;
 const WAND_BT_MAX_BACKOFF_MS = 12000;
 const WAND_FIZZLE_THROTTLE_MS = 900;
 const WAND_FIZZLE_VFX = '/Game/VFX/Particles/Magic/BasicCast/VFX_P_BasicCast_Fizzle.VFX_P_BasicCast_Fizzle';
+let wandFizzleVfxDisabled = false;
+let wandFizzleWarnedOnce = false;
 
 let wandFsmState = WAND_STATES.GUARDADA;
 let wandBtCombatOwned = false;
@@ -578,14 +580,23 @@ function triggerWandFizzle(reason = 'mana_depleted', message = '') {
     } catch (_) { }
     try {
         const pos = typeof LocalPlayer?.getPosition === 'function' ? LocalPlayer.getPosition() : null;
-        if (pos && typeof Fx !== 'undefined' && typeof Fx.spawn === 'function') {
-            Fx.spawn(WAND_FIZZLE_VFX, {
+        if (!wandFizzleVfxDisabled && pos && typeof Fx !== 'undefined' && typeof Fx.spawn === 'function') {
+            const spawned = Fx.spawn(WAND_FIZZLE_VFX, {
                 x: Number(pos.x) || 0,
                 y: Number(pos.y) || 0,
                 z: (Number(pos.z) || 0) + 55,
             });
+            if (spawned === false || spawned === null || spawned === -1) {
+                wandFizzleVfxDisabled = true;
+                if (!wandFizzleWarnedOnce) {
+                    wandFizzleWarnedOnce = true;
+                    console.warn(`[viccs-ui] VFX ausente silenciado nesta sessão: ${WAND_FIZZLE_VFX}`);
+                }
+            }
         }
-    } catch (_) { }
+    } catch (_) {
+        wandFizzleVfxDisabled = true;
+    }
     try {
         Events.emit('viccs:ui:wand:fizzle', JSON.stringify({ reason, state: wandFsmState }));
     } catch (_) { }
@@ -1087,6 +1098,7 @@ let avatarSurround = '#0A0808';
 let avatarPollTimer = null;
 let avatarSessionSeq = 0;
 let avatarLastSlabWarnKey = '';
+const avatarSlabWarnedKeys = new Set();
 let avatarLastDestroyAt = 0;
 let avatarLastDiagLogAt = 0;
 let avatarLastDiagSig = '';
@@ -1492,8 +1504,9 @@ function warnAvatarSlabIssue(owner, st) {
     const matchStatus = String(st.match?.status || 'off');
     const note = String(st.status || '');
     const key = `${owner}:${matchStatus}:${note}`;
-    if (key === avatarLastSlabWarnKey) return;
+    if (key === avatarLastSlabWarnKey || avatarSlabWarnedKeys.has(key)) return;
     avatarLastSlabWarnKey = key;
+    avatarSlabWarnedKeys.add(key);
     console.warn(`[viccs-ui] AvatarPreview slab inativo (${owner}): backdrop=${st.backdrop} slab=${st.slab} match=${matchStatus} status=${note || 'aguardando fundo'}`);
 }
 
@@ -1824,6 +1837,10 @@ function ensureHudView() {
     });
     Web.on(hudView, 'crosshair:open', () => {
         Events.emitServer('viccs:ui:crosshair:open', '{}');
+    });
+    Web.on(hudView, 'spells:loadout:cycle', (raw) => {
+        const d = parseJsonSafe(raw, { delta: 1 });
+        Events.emitServer('viccs:spells:loadout:cycle', JSON.stringify(d));
     });
     return true;
 }
@@ -6457,6 +6474,30 @@ Events.on('resourceStop', (name) => {
             crosshairEditorView = -1;
             crosshairEditorReady = false;
         }
+        if (restartHideTimer) {
+            clearTimeout(restartHideTimer);
+            restartHideTimer = null;
+        }
+        if (restartView >= 0) {
+            try { Web.destroyView(restartView); } catch (_) {}
+            restartView = -1;
+            restartReady = false;
+        }
+        if (downedView >= 0) {
+            try { Web.destroyView(downedView); } catch (_) {}
+            downedView = -1;
+            downedReady = false;
+        }
+        if (keybindsView >= 0) {
+            try { Web.destroyView(keybindsView); } catch (_) {}
+            keybindsView = -1;
+            keybindsReady = false;
+            keybindsOpen = false;
+        }
+        if (typeof cameraShortcutDispose === 'function') {
+            try { cameraShortcutDispose(); } catch (_) {}
+            cameraShortcutDispose = null;
+        }
         publicNpcNametags = [];
         npcOcclusionCache.clear();
         lastAppliedNametagsVisible = null;
@@ -6823,3 +6864,188 @@ Events.on('viccs:ui:crosshair:feedback', (raw) => {
         try { Web.emit(crosshairEditorView, 'viccs:ui:crosshair:feedback', parseJsonSafe(raw, {})); } catch (_) {}
     }
 });
+
+// ── Restart imersivo overlay (Frente C) ──
+const RESTART_URL = 'fw://resources/viccs-ui/ui/restart/index.html';
+let restartView = -1;
+let restartReady = false;
+let pendingRestartState = null;
+let restartHideTimer = null;
+
+function ensureRestartView() {
+    if (restartView >= 0) return true;
+    restartView = Web.createView(RESTART_URL, { visible: false, focus: false, zIndex: 190 });
+    if (restartView < 0) return false;
+    Web.on(restartView, 'ready', () => {
+        restartReady = true;
+        if (pendingRestartState) {
+            try { Web.emit(restartView, 'viccs:ui:restart:state', pendingRestartState); } catch (_) {}
+            pendingRestartState = null;
+        }
+    });
+    return true;
+}
+
+Events.on('viccs:ui:restart:state', (raw) => {
+    const state = parseJsonSafe(raw, {});
+    if (restartHideTimer) { clearTimeout(restartHideTimer); restartHideTimer = null; }
+    ensureRestartView();
+    if (restartView >= 0) { try { Web.showView(restartView); } catch (_) {} }
+    if (!restartReady) { pendingRestartState = state; return; }
+    try { Web.emit(restartView, 'viccs:ui:restart:state', state); } catch (_) {}
+    if (state.status === 'cancelling' || state.status === 'cancelled') {
+        restartHideTimer = setTimeout(() => { try { Web.hideView(restartView); } catch (_) {} }, 2200);
+    }
+});
+
+// ── Desmaio 90s overlay + Glifo mob morrendo (Frente D) ──
+const DOWNED_URL = 'fw://resources/viccs-ui/ui/downed/index.html';
+let downedView = -1;
+let downedReady = false;
+let pendingDownedState = null;
+
+function ensureDownedView() {
+    if (downedView >= 0) return true;
+    downedView = Web.createView(DOWNED_URL, { visible: false, focus: false, zIndex: 210 });
+    if (downedView < 0) return false;
+    Web.on(downedView, 'ready', () => {
+        downedReady = true;
+        if (pendingDownedState) {
+            try { Web.emit(downedView, 'viccs:ui:downed:state', pendingDownedState); } catch (_) {}
+            pendingDownedState = null;
+        }
+    });
+    Web.on(downedView, 'downed:giveUp', (raw) => {
+        Events.emitServer('downed:giveUp', raw ? String(raw) : '{}');
+    });
+    Web.on(downedView, 'downed:selectDestination', (raw) => {
+        Events.emitServer('downed:selectDestination', raw ? String(raw) : '{}');
+    });
+    return true;
+}
+
+Events.on('viccs:ui:downed:state', (raw) => {
+    const state = parseJsonSafe(raw, {});
+    ensureDownedView();
+    if (state.visible === false || state.active === false) {
+        if (downedView >= 0) { try { Web.hideView(downedView); } catch (_) {} }
+        return;
+    }
+    if (downedView >= 0) { try { Web.showView(downedView); Web.focusView(downedView, true); } catch (_) {} }
+    if (!downedReady) { pendingDownedState = state; return; }
+    try { Web.emit(downedView, 'viccs:ui:downed:state', state); } catch (_) {}
+});
+
+Events.on('viccs:ui:hud:mobGlyphs', (raw) => {
+    if (hudView < 0 || !hudReady) return;
+    const payload = parseJsonSafe(raw, { entries: [] });
+    try { Web.emit(hudView, 'viccs:hud:mobGlyphs', payload); } catch (_) {}
+});
+
+// ── Camera 1ª/3ª pessoa + Keybinds remapeáveis (Frente E) ──
+const _camMod = (typeof globalThis !== 'undefined' && globalThis.ViccsCameraController)
+    ? globalThis.ViccsCameraController
+    : (typeof require === 'function' ? (() => { try { return require('./camera-controller'); } catch (_) { return null; } })() : null);
+const cameraController = _camMod && typeof _camMod.createCameraController === 'function'
+    ? _camMod.createCameraController({ logger: typeof console !== 'undefined' ? console : undefined })
+    : {
+        getState: () => ({ supported: false, distanceSupported: false, firstPerson: false, distanceScale: 1 }),
+        toggleFirstPerson: () => ({ ok: false, supported: false, firstPerson: false }),
+        setDistanceScale: () => ({ ok: false, distanceSupported: false, distanceScale: 1 }),
+    };
+const KEYBINDS_URL = 'fw://resources/viccs-ui/ui/keybinds/index.html';
+let keybindsView = -1;
+let keybindsReady = false;
+let keybindsOpen = false;
+let pendingKeybindsState = null;
+let cameraShortcutKey = 'f7';
+let cameraShortcutDispose = null;
+
+function registerCameraShortcut(keyName) {
+    if (typeof cameraShortcutDispose === 'function') {
+        try { cameraShortcutDispose(); } catch (_) {}
+        cameraShortcutDispose = null;
+    }
+    try {
+        if (typeof Hmp?.input?.shortcuts?.unregister === 'function') {
+            Hmp.input.shortcuts.unregister('viccs-ui', 'camera-toggle-fp');
+        }
+    } catch (_) {}
+    cameraShortcutKey = String(keyName || 'f7').toLowerCase();
+    try {
+        if (typeof Hmp?.input?.shortcuts?.register === 'function') {
+            const ret = Hmp.input.shortcuts.register({
+                resource: 'viccs-ui',
+                id: 'camera-toggle-fp',
+                key: cameraShortcutKey,
+                priority: 40,
+                handler: () => {
+                    if (keybindsOpen) return;
+                    cameraController.toggleFirstPerson();
+                },
+            });
+            if (typeof ret === 'function') cameraShortcutDispose = ret;
+            else if (typeof ret?.dispose === 'function') cameraShortcutDispose = () => ret.dispose();
+        }
+    } catch (_) {}
+}
+
+function ensureKeybindsView() {
+    if (keybindsView >= 0) return true;
+    keybindsView = Web.createView(KEYBINDS_URL, { visible: false, focus: false, zIndex: 224 });
+    if (keybindsView < 0) return false;
+    Web.on(keybindsView, 'ready', () => {
+        keybindsReady = true;
+        Events.emitServer('viccs:ui:keybinds:action', JSON.stringify({ action: 'keybinds:ready' }));
+        if (pendingKeybindsState) {
+            try { Web.emit(keybindsView, 'viccs:ui:keybinds:state', { ...pendingKeybindsState, camera: cameraController.getState() }); } catch (_) {}
+            pendingKeybindsState = null;
+        }
+    });
+    Web.on(keybindsView, 'close', () => {
+        keybindsOpen = false;
+        try { Web.hideView(keybindsView); } catch (_) {}
+    });
+    Web.on(keybindsView, 'action', (raw) => {
+        const msg = parseJsonSafe(raw, {});
+        if (msg.action === 'camera:toggleFirstPerson') {
+            const cam = cameraController.toggleFirstPerson();
+            try { Web.emit(keybindsView, 'viccs:ui:keybinds:state', { camera: cam }); } catch (_) {}
+            return;
+        }
+        if (msg.action === 'camera:setDistanceScale') {
+            const cam = cameraController.setDistanceScale(msg.scale);
+            try { Web.emit(keybindsView, 'viccs:ui:keybinds:state', { camera: cam }); } catch (_) {}
+            return;
+        }
+        Events.emitServer('viccs:ui:keybinds:action', JSON.stringify(msg));
+    });
+    return true;
+}
+
+Events.on('viccs:ui:keybinds:state', (raw) => {
+    const state = parseJsonSafe(raw, {});
+    const enriched = { ...state, camera: cameraController.getState() };
+    if (keybindsView >= 0 && keybindsReady) {
+        try { Web.emit(keybindsView, 'viccs:ui:keybinds:state', enriched); } catch (_) {}
+    } else {
+        pendingKeybindsState = enriched;
+    }
+});
+
+Events.on('viccs:ui:keybinds:effective', (raw) => {
+    const effective = parseJsonSafe(raw, {});
+    if (effective['camera-toggle-fp']) {
+        registerCameraShortcut(effective['camera-toggle-fp']);
+    }
+    try { Events.emit('viccs:keybinds:changed', JSON.stringify(effective)); } catch (_) {}
+});
+
+Events.on('viccs:ui:keybinds:open', () => {
+    if (!ensureKeybindsView()) return;
+    keybindsOpen = true;
+    try { Web.showView(keybindsView); Web.focusView(keybindsView, true); } catch (_) {}
+    Events.emitServer('viccs:ui:keybinds:action', JSON.stringify({ action: 'keybinds:ready' }));
+});
+
+registerCameraShortcut(cameraShortcutKey);

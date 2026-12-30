@@ -240,16 +240,38 @@ test('radial: varinha (slot 1) usa mesmo contrato do F5 e bloqueia saque sem man
     const player = makePlayer(3, 503);
     fx.setCurrentPlayer(player);
 
-    // Sem mana -> recusa sacar no servidor
+    // Sem mana -> recusa sacar no servidor (com varinha possuída no inventário)
     fx.setManaLocked(true);
     fx.setWandEquipped(false);
-    const lockedRes = await fx.radial.handleUse(player, { slot: 1 });
+    const radialWithWand = require('../server/radial-service').createRadialService({
+        getCoreApi: () => ({ characters: { active: () => ({ id: 503 }) } }),
+        getDatabase: () => null,
+        getInventoryGrid: () => null,
+        getWandApi: () => ({
+            isEquipped: () => false,
+            isManaLocked: () => true,
+            canToggle: () => ({ ok: false, code: 'WAND_MANA_LOCKED' }),
+        }),
+        hasWand: () => true,
+    });
+    const lockedRes = await radialWithWand.handleUse(player, { slot: 1 });
     assert.equal(lockedRes.ok, false);
     assert.equal(lockedRes.reason, 'WAND_MANA_LOCKED');
 
     // Com mana -> delega contrato único wand:toggle
+    const radialWithWandOk = require('../server/radial-service').createRadialService({
+        getCoreApi: () => ({ characters: { active: () => ({ id: 503 }) } }),
+        getDatabase: () => null,
+        getInventoryGrid: () => null,
+        getWandApi: () => ({
+            isEquipped: () => false,
+            isManaLocked: () => false,
+            canToggle: () => ({ ok: true, code: 'OK' }),
+        }),
+        hasWand: () => true,
+    });
     fx.setManaLocked(false);
-    const okWand = await fx.radial.handleUse(player, { slot: 1 });
+    const okWand = await radialWithWandOk.handleUse(player, { slot: 1 });
     assert.equal(okWand.ok, true);
     assert.equal(okWand.action, 'wand:toggle');
 

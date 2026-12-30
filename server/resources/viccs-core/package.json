@@ -22,7 +22,10 @@
       "roles",
       "noclip",
       "xp",
-      "balance"
+      "balance",
+      "restartControl",
+      "downed",
+      "mobHealthState"
     ],
     "resourceDependencies": [
       {

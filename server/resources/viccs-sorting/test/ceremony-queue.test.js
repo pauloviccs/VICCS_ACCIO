@@ -199,12 +199,12 @@ test('Fluxo completo de fila: recusa aluno com casa, reordena, convoca, desconex
     const skipped = await q.skip({ ceremonyId: draft.ceremony.id, characterId: 102, reason: 'Ausente' });
     assert.equal(skipped.completedQueue, true);
 
-    // 7. Encerrar envia selecionados (101) ao Salão Comunal correto (Grifinória) e audita
+    // 7. Encerrar NÃO teleporta automaticamente ao Salão Comunal (regra de RP no Salão Principal) e audita
     const ended = await q.end({ ceremonyId: draft.ceremony.id, teacherCharacterId: 999, sendToCommonRooms: true });
     assert.equal(ended.ok, true);
     assert.equal(ended.sortedCount, 1);
     const roomTp = transports.find((t) => t.playerId === 10 && t.dest.x === defaultConfig.commonRooms.gryffindor.x);
-    assert.ok(roomTp, 'Aluno 101 deve ser transportado ao Salão Comunal da Grifinória');
+    assert.equal(roomTp, undefined, 'Aluno 101 não deve ser teleportado automaticamente ao Salão Comunal');
     assert.ok(audits.some((a) => a.action === 'sorting.ceremony.ended'));
 });
 

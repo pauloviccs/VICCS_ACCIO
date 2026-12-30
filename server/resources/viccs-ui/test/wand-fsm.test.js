@@ -392,7 +392,7 @@ test('input buffering + invariant: clique esquerdo com varinha GUARDADA bloqueia
     env.clock.tickIntervals(); // volta para GUARDADA
     env.clock.advance(400);
     click.handler(); // SACANDO com buffer
-    env.clock.advance(2000); // excede WAND_TRANSITION_TIMEOUT_MS (1600ms) e TTL (1800ms)
+    env.clock.advance(2600); // excede WAND_TRANSITION_TIMEOUT_MS (2400ms) e TTL (1800ms)
     assert.equal(env.getStats().castBasicCalls, 1, 'buffer expirado não pode disparar após timeout');
     assert.equal(env.emittedLocal.filter((e) => e.ev === 'viccs:ui:wand:fsmState').at(-1).data.state, 'GUARDADA');
 });

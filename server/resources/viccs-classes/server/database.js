@@ -145,9 +145,33 @@ function createClassesDatabase({ mysql, logger }) {
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
                 ],
             },
+            {
+                version: 2,
+                name: 'create viccs_character_professions table',
+                statements: [
+                    `CREATE TABLE IF NOT EXISTS viccs_character_professions (
+                        character_id INT NOT NULL PRIMARY KEY,
+                        profession_id VARCHAR(64) NOT NULL,
+                        profession_label VARCHAR(96) NOT NULL,
+                        profession_category VARCHAR(64) NOT NULL DEFAULT '',
+                        assigned_by INT NULL,
+                        reason VARCHAR(240) NOT NULL DEFAULT '',
+                        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                        INDEX idx_char_prof_id (profession_id)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+                ],
+            },
+            {
+                version: 3,
+                name: 'add icon and archived soft-delete columns to viccs_class_lessons',
+                statements: [
+                    'ALTER TABLE viccs_class_lessons ADD COLUMN IF NOT EXISTS icon VARCHAR(255) DEFAULT NULL',
+                    'ALTER TABLE viccs_class_lessons ADD COLUMN IF NOT EXISTS archived TINYINT(1) NOT NULL DEFAULT 0',
+                ],
+            },
         ]);
         ready = true;
-        logger?.info?.('Tabelas viccs_class_* e viccs_house_point_entries verificadas (v1)');
+        logger?.info?.('Tabelas viccs_class_*, viccs_house_point_entries e viccs_character_professions verificadas (v3)');
     }
 
     async function seedCatalog(subjects = [], lessons = []) {
@@ -222,17 +246,41 @@ function createClassesDatabase({ mysql, logger }) {
         async listSubjects() {
             return await mysql.query('SELECT * FROM viccs_class_subjects ORDER BY sort_order ASC, name ASC');
         },
-        async listLessons(academicYear = null) {
+        async listLessons(academicYear = null, { includeArchived = false } = {}) {
+            const wheres = [];
+            const params = [];
+            if (!includeArchived) wheres.push('COALESCE(archived, 0) = 0');
             if (academicYear) {
-                return await mysql.query(
-                    'SELECT * FROM viccs_class_lessons WHERE academic_year = ? ORDER BY subject_id ASC, lesson_number ASC',
-                    [Number(academicYear)],
-                );
+                wheres.push('academic_year = ?');
+                params.push(Number(academicYear));
             }
-            return await mysql.query('SELECT * FROM viccs_class_lessons ORDER BY academic_year ASC, subject_id ASC, lesson_number ASC');
+            const whereSql = wheres.length ? ` WHERE ${wheres.join(' AND ')}` : '';
+            const orderSql = academicYear
+                ? ' ORDER BY subject_id ASC, lesson_number ASC'
+                : ' ORDER BY academic_year ASC, subject_id ASC, lesson_number ASC';
+            return await mysql.query(`SELECT * FROM viccs_class_lessons${whereSql}${orderSql}`, params);
         },
         async getLesson(id) {
             return await mysql.single('SELECT * FROM viccs_class_lessons WHERE id = ?', [String(id)]);
+        },
+        async createLesson(lesson = {}) {
+            await mysql.query(
+                `INSERT INTO viccs_class_lessons
+                    (id, subject_id, academic_year, lesson_number, title, description, spell_id, icon, sort_order, archived)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+                [
+                    String(lesson.id).slice(0, 64),
+                    String(lesson.subjectId).slice(0, 48),
+                    Math.max(1, Math.min(7, Number(lesson.academicYear) || 1)),
+                    Math.max(1, Math.min(30, Number(lesson.lessonNumber) || 1)),
+                    String(lesson.title || '').slice(0, 140),
+                    String(lesson.description || '').slice(0, 400),
+                    lesson.spellId ? String(lesson.spellId).slice(0, 64) : null,
+                    lesson.icon ? String(lesson.icon).slice(0, 255) : null,
+                    Number.isFinite(Number(lesson.sortOrder)) ? Number(lesson.sortOrder) : (Number(lesson.lessonNumber) || 1) * 10,
+                ],
+            );
+            return await mysql.single('SELECT * FROM viccs_class_lessons WHERE id = ?', [String(lesson.id)]);
         },
         async updateLesson(id, patch = {}) {
             await mysql.query(
@@ -242,7 +290,8 @@ function createClassesDatabase({ mysql, logger }) {
                     lesson_number = ?,
                     title = ?,
                     description = ?,
-                    spell_id = ?
+                    spell_id = ?,
+                    icon = ?
                  WHERE id = ?`,
                 [
                     String(patch.subjectId),
@@ -251,8 +300,16 @@ function createClassesDatabase({ mysql, logger }) {
                     String(patch.title || '').slice(0, 140),
                     String(patch.description || '').slice(0, 400),
                     patch.spellId ? String(patch.spellId).slice(0, 64) : null,
+                    patch.icon ? String(patch.icon).slice(0, 255) : null,
                     String(id),
                 ],
+            );
+            return await mysql.single('SELECT * FROM viccs_class_lessons WHERE id = ?', [String(id)]);
+        },
+        async archiveLesson(id) {
+            await mysql.query(
+                'UPDATE viccs_class_lessons SET archived = 1 WHERE id = ?',
+                [String(id)],
             );
             return await mysql.single('SELECT * FROM viccs_class_lessons WHERE id = ?', [String(id)]);
         },
@@ -434,6 +491,51 @@ function createClassesDatabase({ mysql, logger }) {
                 'SELECT * FROM viccs_house_point_entries WHERE student_character_id = ? ORDER BY id DESC LIMIT ?',
                 [Number(studentCharacterId), Math.max(1, Math.min(100, Number(limit) || 25))],
             );
+        },
+        // Character professions (v2)
+        async getProfession(characterId) {
+            return await mysql.single(
+                'SELECT * FROM viccs_character_professions WHERE character_id = ?',
+                [Number(characterId)],
+            );
+        },
+        async listProfessions(characterIds = null) {
+            if (Array.isArray(characterIds) && characterIds.length > 0) {
+                const clean = characterIds.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0);
+                if (!clean.length) return [];
+                const placeholders = clean.map(() => '?').join(', ');
+                return await mysql.query(
+                    `SELECT * FROM viccs_character_professions WHERE character_id IN (${placeholders})`,
+                    clean,
+                );
+            }
+            return await mysql.query('SELECT * FROM viccs_character_professions ORDER BY character_id ASC');
+        },
+        async upsertProfession({ characterId, professionId, professionLabel, professionCategory = '', assignedBy = null, reason = '' }) {
+            await mysql.query(
+                `INSERT INTO viccs_character_professions
+                    (character_id, profession_id, profession_label, profession_category, assigned_by, reason)
+                 VALUES (?, ?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE
+                    profession_id = VALUES(profession_id),
+                    profession_label = VALUES(profession_label),
+                    profession_category = VALUES(profession_category),
+                    assigned_by = VALUES(assigned_by),
+                    reason = VALUES(reason)`,
+                [
+                    Number(characterId),
+                    String(professionId || '').slice(0, 64),
+                    String(professionLabel || '').slice(0, 96),
+                    String(professionCategory || '').slice(0, 64),
+                    assignedBy ? Number(assignedBy) : null,
+                    String(reason || '').slice(0, 240),
+                ],
+            );
+            return await mysql.single('SELECT * FROM viccs_character_professions WHERE character_id = ?', [Number(characterId)]);
+        },
+        async deleteProfession(characterId) {
+            await mysql.query('DELETE FROM viccs_character_professions WHERE character_id = ?', [Number(characterId)]);
+            return true;
         },
     };
 }

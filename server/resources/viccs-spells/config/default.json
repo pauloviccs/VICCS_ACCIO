@@ -17,7 +17,17 @@
   },
   "panel": {
     "shortcutKey": "k",
-    "slotCount": 4
+    "slotCount": 4,
+    "loadoutCount": 4
+  },
+  "nox": {
+    "enabled": true,
+    "runtimeVersion": "1.20.3",
+    "nativeRecordId": "Nox",
+    "turnsOffSpellId": "Lumos",
+    "voiceToggleNote": "Speech.incantations() não inclui 'Nox' na 1.20.3; por voz, dizer 'Lumos' novamente alterna (apaga) a luz.",
+    "icon": "fw://resources/viccs-ui/ui/assets/hl/spells/lumos.png",
+    "iconIsProvisional": true
   },
   "starter": {
     "initialSpells": [

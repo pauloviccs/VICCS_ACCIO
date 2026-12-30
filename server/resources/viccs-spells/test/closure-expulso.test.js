@@ -167,6 +167,10 @@ function bootServerHarness({ characterId, characterName, learned, dbSlots }) {
                     }),
                 };
             }
+            if (id === './loadout-service') return require('../server/loadout-service');
+            if (id === './pvp-gate') return require('../server/pvp-gate');
+            if (id === './heal-revive') return require('../server/heal-revive');
+            if (id === './accio-protego-repro') return require('../server/accio-protego-repro');
             throw new Error(`Unexpected require: ${id}`);
         },
         Buffer, JSON, Promise, Math, Number, String, Boolean, Error, Date, Map, Set, Array, Object,

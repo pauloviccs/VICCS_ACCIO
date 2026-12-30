@@ -75,11 +75,43 @@ function createModifiersController({
     logger,
 }) {
     let pvpUnregister = null;
+    let globalPvpUnregister = null;
+    let currentConfig = config && typeof config === 'object' ? config : {};
     const disposers = [];
     const noFlyLastSent = new Map();
     const noFlyActivePlayers = new Set();
     const noFlyLastReported = new Map();
     const noFlyLastNotified = new Map();
+
+    function getPvpConfig() {
+        const raw = currentConfig?.pvp && typeof currentConfig.pvp === 'object' ? currentConfig.pvp : {};
+        const decision = String(raw.defaultDecision || 'allow').toLowerCase() === 'deny' ? 'deny' : 'allow';
+        const multRaw = Number(raw.globalDamageMultiplier);
+        const globalDamageMultiplier = Number.isFinite(multRaw)
+            ? Math.max(0.1, Math.min(3.0, multRaw))
+            : 1.0;
+        return {
+            defaultDecision: decision,
+            lethalMode: raw.lethalMode === true,
+            openWorldAllowed: raw.openWorldAllowed !== false,
+            globalDamageMultiplier,
+        };
+    }
+
+    function applyPvpMode() {
+        const pvp = getOptApi?.('hmp-pvp');
+        if (typeof pvp?.mode?.setLethal !== 'function') return false;
+        const pvpCfg = getPvpConfig();
+        try {
+            return Boolean(pvp.mode.setLethal(pvpCfg.lethalMode, {
+                resource: resourceName,
+                reason: 'viccs-zones-manifest',
+            }));
+        } catch (error) {
+            logger?.warn?.(`Não foi possível aplicar hmp-pvp.mode.setLethal(${pvpCfg.lethalMode}): ${error instanceof Error ? error.message : String(error)}`);
+            return false;
+        }
+    }
 
     function resolveSpellCategory(spellName) {
         const clean = String(spellName || '').trim().toLowerCase();
@@ -100,7 +132,7 @@ function createModifiersController({
     }
 
     function evaluatePvpHit(hit) {
-        if (config?.featureToggles?.enableZoneModifiers === false) return undefined;
+        if (currentConfig?.featureToggles?.enableZoneModifiers === false) return undefined;
         const casterRules = hit?.casterId ? zoneManager.buildEffectivePlayerRules(hit.casterId) : null;
         const victimRules = hit?.victimId ? zoneManager.buildEffectivePlayerRules(hit.victimId) : null;
 
@@ -110,8 +142,34 @@ function createModifiersController({
         return undefined;
     }
 
+    function evaluateGlobalPvpHit(hit) {
+        if (currentConfig?.featureToggles?.enableZoneModifiers === false) return undefined;
+        const pvpCfg = getPvpConfig();
+        if (pvpCfg.openWorldAllowed === false || pvpCfg.defaultDecision === 'deny') {
+            return { allow: false };
+        }
+        if (Math.abs(pvpCfg.globalDamageMultiplier - 1.0) > 1e-6) {
+            const baseDamage = Number(hit?.damage);
+            if (Number.isFinite(baseDamage) && baseDamage > 0) {
+                return {
+                    allow: true,
+                    damage: Math.max(0, Math.round(baseDamage * pvpCfg.globalDamageMultiplier * 100) / 100),
+                };
+            }
+        }
+        return undefined;
+    }
+
+    function reloadConfig(nextConfig) {
+        if (nextConfig && typeof nextConfig === 'object') {
+            currentConfig = nextConfig;
+            applyPvpMode();
+        }
+        return getPvpConfig();
+    }
+
     function checkSpellAllowed(player, spellName) {
-        if (config?.featureToggles?.enableZoneModifiers === false || !player) {
+        if (currentConfig?.featureToggles?.enableZoneModifiers === false || !player) {
             return { allowed: true };
         }
         const rules = zoneManager.buildEffectivePlayerRules(player.id);
@@ -142,7 +200,7 @@ function createModifiersController({
     }
 
     function onZoneEnter(payload) {
-        if (config?.featureToggles?.enableZoneModifiers === false || !payload?.playerId) return;
+        if (currentConfig?.featureToggles?.enableZoneModifiers === false || !payload?.playerId) return;
         const player = resolveOnlinePlayer?.(payload.playerId);
         if (!player) return;
 
@@ -302,7 +360,7 @@ function createModifiersController({
     }
 
     function onSpellCast(payload) {
-        if (config?.featureToggles?.enableZoneModifiers === false) return;
+        if (currentConfig?.featureToggles?.enableZoneModifiers === false) return;
         const player = payload?.player || resolveOnlinePlayer?.(payload?.playerId);
         if (!player || player.connected === false) return;
 
@@ -342,7 +400,18 @@ function createModifiersController({
             } catch (error) {
                 logger?.warn?.(`Não foi possível registrar regra PvP em hmp-pvp: ${error instanceof Error ? error.message : String(error)}`);
             }
+            try {
+                globalPvpUnregister = pvp.policy.register({
+                    id: `${resourceName}:global-pvp`,
+                    resource: resourceName,
+                    priority: 10,
+                    decide: evaluateGlobalPvpHit,
+                });
+            } catch (error) {
+                logger?.warn?.(`Não foi possível registrar regra global PvP em hmp-pvp: ${error instanceof Error ? error.message : String(error)}`);
+            }
         }
+        applyPvpMode();
 
         if (events?.on) {
             const enterHandler = (payload) => onZoneEnter(payload);
@@ -377,6 +446,10 @@ function createModifiersController({
             try { pvpUnregister(); } catch (_) {}
             pvpUnregister = null;
         }
+        if (typeof globalPvpUnregister === 'function') {
+            try { globalPvpUnregister(); } catch (_) {}
+            globalPvpUnregister = null;
+        }
         for (const dispose of disposers) {
             try { dispose(); } catch (_) {}
         }
@@ -391,6 +464,10 @@ function createModifiersController({
         register,
         stop,
         evaluatePvpHit,
+        evaluateGlobalPvpHit,
+        applyPvpMode,
+        getPvpConfig,
+        reloadConfig,
         checkSpellAllowed,
         resolveSpellCategory,
         getPlayerModifiers: (playerId) => zoneManager.buildEffectivePlayerRules(playerId),

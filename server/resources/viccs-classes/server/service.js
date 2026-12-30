@@ -6,6 +6,50 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const DEFAULT_PROFESSIONS = Object.freeze([
+    { id: 'student', label: 'Estudante', category: 'Escola', description: 'Aluno regularmente matriculado em Hogwarts.' },
+    { id: 'auror', label: 'Auror', category: 'Ministério da Magia', description: 'Especialista em Defesa Contra as Artes das Trevas.' },
+    { id: 'healer', label: 'Curandeiro(a)', category: 'St. Mungus', description: 'Médico bruxo especializado em feitiços e poções curativas.' },
+    { id: 'potioneer', label: 'Mestre de Poções', category: 'Ofício Mágico', description: 'Artífice e fornecedor de poções raras.' },
+    { id: 'wandmaker', label: 'Fabricante de Varinhas', category: 'Ofício Mágico', description: 'Artesão dedicado ao estudo e feitio de varinhas.' },
+    { id: 'herbologist', label: 'Herbologista', category: 'Ofício Mágico', description: 'Estudioso de plantas mágicas e cultivo.' },
+    { id: 'magizoologist', label: 'Magizoologista', category: 'Natureza Mágica', description: 'Pesquisador e cuidador de criaturas fantásticas.' },
+    { id: 'alchemist', label: 'Alquimista', category: 'Erudição', description: 'Estudioso da transmutação e substâncias arcanas.' },
+    { id: 'journalist', label: 'Jornalista do Profeta Diário', category: 'Imprensa', description: 'Correspondente e redator de crônicas bruxas.' },
+    { id: 'merchant', label: 'Comerciante', category: 'Comércio', description: 'Lojista ou mercador do Beco Diagonal e Hogsmeade.' },
+    { id: 'ministry_official', label: 'Funcionário do Ministério', category: 'Ministério da Magia', description: 'Servidor administrativo dos departamentos ministeriais.' },
+    { id: 'unspeakable', label: 'Inominável', category: 'Departamento de Mistérios', description: 'Pesquisador sob sigilo do Departamento de Mistérios.' },
+]);
+
+function loadProfessionsCatalog(dataFilePath = null) {
+    const candidates = [
+        dataFilePath,
+        path.resolve(__dirname, '..', '..', '..', 'data', 'viccs-professions.json'),
+        path.resolve(process.cwd(), 'data', 'viccs-professions.json'),
+        path.resolve(process.cwd(), 'server', 'data', 'viccs-professions.json'),
+        path.resolve(__dirname, '..', '..', '..', 'data', 'viccs-professions.example.json'),
+    ].filter(Boolean);
+    for (const file of candidates) {
+        try {
+            if (!fs.existsSync(file)) continue;
+            const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+            const list = Array.isArray(parsed?.professions) ? parsed.professions : [];
+            const normalized = list
+                .filter((p) => p && typeof p === 'object' && p.id && p.label)
+                .map((p) => ({
+                    id: String(p.id).trim().toLowerCase(),
+                    label: String(p.label).trim(),
+                    category: String(p.category || '').trim(),
+                    description: String(p.description || '').trim(),
+                }));
+            if (normalized.length > 0) return normalized;
+        } catch (_) {}
+    }
+    return DEFAULT_PROFESSIONS.map((p) => ({ ...p }));
+}
 
 const HOUSE_LABELS_PT = Object.freeze({
     gryffindor: 'Grifinória',
@@ -14,6 +58,53 @@ const HOUSE_LABELS_PT = Object.freeze({
     slytherin: 'Sonserina',
     unaffiliated: 'Sem Casa',
 });
+
+const LESSON_ICON_CATALOG = Object.freeze([
+    { url: 'fw://resources/viccs-classes/ui/assets/hl/UI_T_Collections_Wands.png', label: 'Varinhas & Feitiços', group: 'classes' },
+    { url: 'fw://resources/viccs-classes/ui/assets/hl/UI_T_Category_WandFinalized.png', label: 'Varinha Finalizada', group: 'classes' },
+    { url: 'fw://resources/viccs-classes/ui/assets/hl/UI_T_Collections_Potions.png', label: 'Poções', group: 'classes' },
+    { url: 'fw://resources/viccs-classes/ui/assets/hl/UI_T_ChallengeCardFront_LostPagesQuill.png', label: 'Pena & História', group: 'classes' },
+    { url: 'fw://resources/viccs-classes/ui/assets/hl/UI_T_FGC_Broom_Activities.png', label: 'Voo & Vassoura', group: 'classes' },
+    { url: 'fw://resources/viccs-classes/ui/assets/hl/UI_T_FGC_Find_Astronomy.png', label: 'Astronomia', group: 'classes' },
+    { url: 'fw://resources/viccs-classes/ui/assets/hl/UI_T_Challenge_Locked.png', label: 'Selo Arcano', group: 'classes' },
+    { url: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_FGC_Duel_Techniques.png', label: 'Duelo & DCAT', group: 'ui' },
+    { url: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_AesopsSilverBook.png', label: 'Livro & Herbologia', group: 'ui' },
+    { url: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_Category_Notes.png', label: 'Pergaminho & Notas', group: 'ui' },
+    { url: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_Category_WandStyle.png', label: 'Estilo de Varinha', group: 'ui' },
+    { url: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_FG_Collections.png', label: 'Coleções', group: 'ui' },
+    { url: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_MoonstonePowder.png', label: 'Pó de Pedra-da-Lua', group: 'ui' },
+    { url: 'fw://resources/viccs-ui/ui/assets/hl/icons/ancient-magic.png', label: 'Magia Antiga', group: 'ui' },
+    { url: 'fw://resources/viccs-ui/ui/assets/hl/icons/shop-cauldrons.png', label: 'Caldeirões', group: 'ui' },
+    { url: 'fw://resources/viccs-ui/ui/assets/hl/icons/shop-pippins.png', label: 'Frascos & Elixires', group: 'ui' },
+    { url: 'fw://resources/viccs-ui/ui/assets/hl/icons/shop-robes.png', label: 'Vestes', group: 'ui' },
+    { url: 'fw://resources/viccs-ui/ui/assets/hl/icons/shop-spintwitches.png', label: 'Quadribol & Voo', group: 'ui' },
+]);
+
+const ALLOWED_LESSON_ICON_URLS = new Set(LESSON_ICON_CATALOG.map((item) => item.url));
+
+function validateLessonIcon(raw) {
+    if (raw === undefined) return { ok: true, specified: false, value: null };
+    if (raw === null) return { ok: true, specified: true, value: null };
+    const clean = String(raw).trim();
+    if (!clean) return { ok: true, specified: true, value: null };
+    if (!ALLOWED_LESSON_ICON_URLS.has(clean)) {
+        return {
+            ok: false,
+            reason: 'invalid_icon',
+            message: 'Ícone inválido. Selecione um ícone oficial HL do catálogo permitido.',
+        };
+    }
+    return { ok: true, specified: true, value: clean };
+}
+
+function sanitizeLessonIdSlug(raw) {
+    return String(raw || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 64);
+}
 
 function parseJsonSafe(raw, fallback) {
     if (raw && typeof raw === 'object') return raw;
@@ -172,12 +263,84 @@ function createClassesService({
     nowFn = () => new Date(),
     logger = { info() {}, warn() {}, debug() {} },
     events = null,
+    professionsCatalog = null,
+    professionsConfigPath = null,
 } = {}) {
     const seasonCfg = config.season || {};
     const termId = String(seasonCfg.termId || '2000-2001-s1');
     const makeupCfg = config.makeup || { pagesPerSeason: 6, weeklyLimitPerSubject: 1, tutorAvailable: true, tutorLabel: 'Monitoria de Reposições' };
     const minigameCfg = config.minigame || {};
     const pointsCfg = config.points || { teacherMaxPerAward: 25, teacherMaxPerDeduct: 25, teacherDailyLimit: 150, studentWeeklyCap: 60 };
+    const loadedProfessions = Array.isArray(professionsCatalog) && professionsCatalog.length > 0
+        ? professionsCatalog
+        : loadProfessionsCatalog(professionsConfigPath);
+    const professionsById = new Map(loadedProfessions.map((p) => [String(p.id).toLowerCase(), p]));
+
+    function listProfessionsCatalog() {
+        return loadedProfessions.map((p) => ({ ...p }));
+    }
+
+    async function getProfession(playerOrCharId) {
+        const charId = typeof playerOrCharId === 'number'
+            ? Number(playerOrCharId)
+            : Number(getActiveChar(playerOrCharId)?.id || playerOrCharId?.characterId || 0);
+        if (!charId || typeof database.getProfession !== 'function') return null;
+        const row = await database.getProfession(charId);
+        if (!row) return null;
+        const id = String(row.profession_id || '').toLowerCase();
+        const def = professionsById.get(id);
+        return {
+            characterId: Number(row.character_id || charId),
+            id,
+            label: String(row.profession_label || def?.label || id),
+            category: String(row.profession_category || def?.category || ''),
+            description: String(def?.description || ''),
+            reason: String(row.reason || ''),
+            updatedAt: row.updated_at || null,
+        };
+    }
+
+    async function setProfession(actor, { characterId, professionId, reason = '' } = {}) {
+        const charId = Math.trunc(Number(characterId || 0));
+        if (!charId) return { ok: false, reason: 'invalid_character', message: 'ID de personagem inválido.' };
+        const key = String(professionId || '').trim().toLowerCase();
+        const def = professionsById.get(key);
+        if (!def) {
+            return { ok: false, reason: 'invalid_profession', message: `Profissão desconhecida: ${key || '(vazia)'}.` };
+        }
+        const before = await getProfession(charId);
+        const actorCharId = Number(getActiveChar(actor)?.id || 0) || null;
+        await database.upsertProfession({
+            characterId: charId,
+            professionId: def.id,
+            professionLabel: def.label,
+            professionCategory: def.category || '',
+            assignedBy: actorCharId,
+            reason: String(reason || '').slice(0, 240),
+        });
+        const after = await getProfession(charId);
+        events?.emit?.('viccs:classes:professionChanged', {
+            characterId: charId,
+            before,
+            after,
+        });
+        return { ok: true, before, after };
+    }
+
+    async function clearProfession(actor, { characterId } = {}) {
+        const charId = Math.trunc(Number(characterId || 0));
+        if (!charId) return { ok: false, reason: 'invalid_character', message: 'ID de personagem inválido.' };
+        const before = await getProfession(charId);
+        if (typeof database.deleteProfession === 'function') {
+            await database.deleteProfession(charId);
+        }
+        events?.emit?.('viccs:classes:professionChanged', {
+            characterId: charId,
+            before,
+            after: null,
+        });
+        return { ok: true, before, after: null };
+    }
 
     function getActiveChar(player) {
         const core = getCoreApi?.();
@@ -193,22 +356,53 @@ function createClassesService({
         return Boolean(row && Number(row.active) === 1);
     }
 
+    async function getTeacherRecord(playerOrCharId) {
+        const charId = typeof playerOrCharId === 'number'
+            ? Number(playerOrCharId)
+            : Number(getActiveChar(playerOrCharId)?.id || playerOrCharId?.characterId || 0);
+        if (!charId) return null;
+        const row = await database.getTeacher(charId);
+        if (!row || Number(row.active) !== 1) return null;
+        return {
+            characterId: Number(row.character_id),
+            displayName: String(row.display_name || ''),
+            subjects: parseJsonSafe(row.subjects_json, []),
+            officeRoom: String(row.office_room || ''),
+            active: true,
+        };
+    }
+
     async function assignTeacher(actor, spec = {}) {
         const charId = Number(spec.characterId || 0);
         if (!charId) return { ok: false, reason: 'invalid_character', message: 'ID de personagem inválido.' };
+        const before = await getTeacherRecord(charId);
+        const active = spec.active !== false;
+        const rawSubjects = Array.isArray(spec.subjects) ? spec.subjects : [];
+        const cleanSubjects = rawSubjects.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 8);
         const teacher = await database.upsertTeacher({
             characterId: charId,
             accountId: spec.accountId || null,
-            displayName: String(spec.displayName || 'Professor'),
-            subjects: Array.isArray(spec.subjects) ? spec.subjects : [],
-            officeRoom: String(spec.officeRoom || ''),
+            displayName: String(spec.displayName || before?.displayName || 'Professor'),
+            subjects: cleanSubjects,
+            officeRoom: String(spec.officeRoom || before?.officeRoom || ''),
             bio: String(spec.bio || ''),
             eraId: String(spec.eraId || 'post-war-2000s'),
-            active: spec.active !== false,
+            active,
             assignedBy: Number(getActiveChar(actor)?.id || 0) || null,
         });
-        events?.emit?.('viccs:classes:teacherChanged', { characterId: charId, active: Boolean(teacher?.active) });
-        return { ok: true, teacher };
+        const after = active ? {
+            characterId: Number(teacher?.character_id || charId),
+            displayName: String(teacher?.display_name || spec.displayName || ''),
+            subjects: parseJsonSafe(teacher?.subjects_json, cleanSubjects),
+            active: true,
+        } : null;
+        events?.emit?.('viccs:classes:teacherChanged', {
+            characterId: charId,
+            active: Boolean(teacher?.active),
+            before,
+            after,
+        });
+        return { ok: true, teacher, before, after };
     }
 
     async function buildStudentState(player) {
@@ -218,7 +412,7 @@ function createClassesService({
         const academicYear = Math.max(1, Math.min(7, Number(char.academicYear || player?.academicYear || 1)));
         const house = String(char.house || player?.house || 'unaffiliated').toLowerCase();
 
-        const [subjects, lessons, offerings, enrollments, completions, makeups, pointEntries, teachers, xpProfile, standings] = await Promise.all([
+        const [subjects, lessons, offerings, enrollments, completions, makeups, pointEntries, teachers, xpProfile, standings, profession, teacherRow] = await Promise.all([
             database.listSubjects(),
             database.listLessons(academicYear),
             database.listOfferings({ academicYear, includeCancelled: false }),
@@ -229,6 +423,8 @@ function createClassesService({
             database.listTeachers(),
             (getXpApi?.()?.get && charId) ? getXpApi().get(charId).catch(() => null) : null,
             (getHousesApi?.()?.points?.standings) ? getHousesApi().points.standings().catch(() => []) : [],
+            charId ? getProfession(charId).catch(() => null) : null,
+            charId ? getTeacherRecord(charId).catch(() => null) : null,
         ]);
 
         const subjectById = new Map(subjects.map((s) => [s.id, s]));
@@ -287,6 +483,7 @@ function createClassesService({
                     title: l.title,
                     description: l.description,
                     spellId: l.spell_id || null,
+                    icon: l.icon || subj.icon || '',
                     state,
                     completedAt: comp?.completed_at || null,
                     completedDateLabel: comp?.completed_at ? formatPtShortDate(comp.completed_at) : null,
@@ -421,7 +618,20 @@ function createClassesService({
                 xpPct: xpProfile?.xpPct ?? 0,
                 pointsContributed: totalPointsContributed,
                 lessonsCompleted: totalCompleted,
-                roles: [],
+                isTeacher: Boolean(teacherRow),
+                profession: profession ? { id: profession.id, label: profession.label, category: profession.category } : null,
+                roles: [
+                    ...(teacherRow ? [{
+                        kind: 'teacher',
+                        label: 'Professor(a)',
+                        detail: teacherRow.subjects?.length ? teacherRow.subjects.join(', ') : 'Corpo docente',
+                    }] : []),
+                    ...(profession ? [{
+                        kind: 'profession',
+                        label: profession.label,
+                        detail: profession.category || '',
+                    }] : []),
+                ],
                 pointHistory: pointEntries.map((p) => ({
                     id: Number(p.id),
                     amount: Number(p.amount),
@@ -676,6 +886,9 @@ function createClassesService({
                     subjectName: subj?.name || l.subject_id,
                     subjectShortName: subj?.short_name || subj?.name || l.subject_id,
                     subjectIcon: subj?.icon || '',
+                    icon: l.icon || null,
+                    displayIcon: l.icon || subj?.icon || '',
+                    archived: Boolean(Number(l.archived || 0)),
                     academicYear: Number(l.academic_year),
                     lessonNumber: Number(l.lesson_number),
                     title: l.title,
@@ -683,6 +896,7 @@ function createClassesService({
                     spellId: l.spell_id || null,
                 };
             }),
+            iconCatalog: LESSON_ICON_CATALOG.map((item) => ({ ...item })),
             rooms: Array.isArray(config.rooms) ? config.rooms : [],
             spellCatalog,
             offerings: enrichedOfferings,
@@ -733,6 +947,15 @@ function createClassesService({
             materialsText: String(payload.materialsText || ''),
             status: 'open',
         });
+        try {
+            events?.emit?.('viccs:classes:curriculumUpdated', {
+                action: 'offering_created',
+                offeringId: Number(offering?.id || 0),
+                subjectId,
+                lessonId,
+                actorCharacterId: Number(gate.teacher.character_id),
+            });
+        } catch (_) {}
         return { ok: true, offering };
     }
 
@@ -745,19 +968,34 @@ function createClassesService({
             return { ok: false, reason: 'not_found_or_forbidden', message: 'Aula não encontrada para este professor.' };
         }
         const startsAt = payload.startsAt ? toSqlDateTime(payload.startsAt) : existing.starts_at;
+        const nextAcademicYear = payload.academicYear !== undefined
+            ? Math.max(1, Math.min(7, Number(payload.academicYear) || Number(existing.academic_year) || 1))
+            : Number(existing.academic_year) || 1;
+        const nextAllowedHouses = payload.allowedHouses !== undefined
+            ? normalizeAllowedHouses(payload.allowedHouses)
+            : normalizeAllowedHouses(existing.allowed_houses_json);
         const updated = await database.updateOffering(id, {
             subjectId: payload.subjectId || existing.subject_id,
             lessonId: payload.lessonId || existing.lesson_id,
-            academicYear: payload.academicYear || existing.academic_year,
+            academicYear: nextAcademicYear,
             startsAt: startsAt || existing.starts_at,
             durationMinutes: payload.durationMinutes || existing.duration_minutes,
             room: payload.room || existing.room,
-            allowedHouses: payload.allowedHouses || existing.allowed_houses_json,
+            allowedHouses: nextAllowedHouses,
             maxSeats: payload.maxSeats || existing.max_seats,
             materialsText: payload.materialsText !== undefined ? payload.materialsText : existing.materials_text,
             status: existing.status,
             cancelReason: existing.cancel_reason,
         });
+        try {
+            events?.emit?.('viccs:classes:curriculumUpdated', {
+                action: 'offering_updated',
+                offeringId: Number(id),
+                subjectId: updated?.subject_id || existing.subject_id,
+                lessonId: updated?.lesson_id || existing.lesson_id,
+                actorCharacterId: Number(gate.teacher.character_id),
+            });
+        } catch (_) {}
         return { ok: true, offering: updated };
     }
 
@@ -784,7 +1022,98 @@ function createClassesService({
             status: 'cancelled',
             cancelReason: reason,
         });
+        try {
+            events?.emit?.('viccs:classes:curriculumUpdated', {
+                action: 'offering_cancelled',
+                offeringId: Number(id),
+                subjectId: existing.subject_id,
+                lessonId: existing.lesson_id,
+                actorCharacterId: Number(gate.teacher.character_id),
+            });
+        } catch (_) {}
         return { ok: true, offering: updated };
+    }
+
+    async function createLesson(player, payload = {}) {
+        const gate = await assertTeacher(player);
+        if (!gate.ok) return gate;
+
+        const title = String(payload.title || '').trim().slice(0, 140);
+        if (!title) return { ok: false, reason: 'missing_title', message: 'O título da aula não pode ficar vazio.' };
+
+        const subjectId = String(payload.subjectId || '').trim();
+        if (!subjectId) return { ok: false, reason: 'missing_subject', message: 'Selecione uma matéria válida.' };
+        const subjects = await database.listSubjects();
+        if (subjects.length > 0 && !subjects.some((s) => s.id === subjectId)) {
+            return { ok: false, reason: 'invalid_subject', message: `Matéria desconhecida: ${subjectId}.` };
+        }
+
+        const iconCheck = validateLessonIcon(payload.icon);
+        if (!iconCheck.ok) return iconCheck;
+
+        const academicYear = Math.max(1, Math.min(7, Number(payload.academicYear) || 1));
+        const lessonNumber = Math.max(1, Math.min(30, Number(payload.lessonNumber) || 1));
+        const description = String(payload.description || '').trim().slice(0, 400);
+        const rawSpell = payload.spellId;
+        const spellId = rawSpell && String(rawSpell).trim() ? String(rawSpell).trim().slice(0, 64) : null;
+
+        let lessonId = sanitizeLessonIdSlug(payload.lessonId || payload.id || '');
+        if (!lessonId) {
+            lessonId = sanitizeLessonIdSlug(`${subjectId}-${academicYear}-${lessonNumber}-${crypto.randomBytes(2).toString('hex')}`);
+        }
+        if (typeof database.getLesson === 'function') {
+            const clash = await database.getLesson(lessonId);
+            if (clash) {
+                return { ok: false, reason: 'lesson_exists', message: `Já existe uma aula com o ID "${lessonId}".` };
+            }
+        }
+
+        const created = await database.createLesson({
+            id: lessonId,
+            subjectId,
+            academicYear,
+            lessonNumber,
+            title,
+            description,
+            spellId,
+            icon: iconCheck.value,
+            sortOrder: lessonNumber * 10,
+        });
+        const after = {
+            id: created?.id || lessonId,
+            subjectId,
+            academicYear,
+            lessonNumber,
+            title,
+            description,
+            spellId,
+            icon: iconCheck.value,
+            archived: false,
+        };
+
+        try {
+            await getAuditApi?.()?.record?.({
+                resource: 'viccs-classes',
+                action: 'classes.lesson.create',
+                actorCharacterId: Number(gate.teacher.character_id),
+                actorName: String(gate.teacher.display_name || gate.char?.name || 'Professor'),
+                targetCharacterId: null,
+                reason: `Nova aula criada no programa: ${after.id}`,
+                before: null,
+                after,
+            });
+        } catch (_) {}
+
+        try {
+            events?.emit?.('viccs:classes:curriculumUpdated', {
+                action: 'create',
+                lessonId: after.id,
+                subjectId,
+                actorCharacterId: Number(gate.teacher.character_id),
+            });
+        } catch (_) {}
+        logger?.info?.(`[classes:lesson:create] aula=${after.id} por char=#${gate.teacher.character_id} titulo="${title}"`);
+        return { ok: true, message: `Aula "${title}" adicionada ao programa escolar.`, lesson: after };
     }
 
     async function updateLesson(player, payload = {}) {
@@ -794,11 +1123,23 @@ function createClassesService({
         if (!lessonId) return { ok: false, reason: 'missing_lesson_id', message: 'Aula do programa não informada.' };
         const existing = await database.getLesson(lessonId);
         if (!existing) return { ok: false, reason: 'lesson_not_found', message: 'Aula do programa não encontrada.' };
+        if (Number(existing.archived || 0) === 1) {
+            return { ok: false, reason: 'lesson_archived', message: 'Esta aula foi arquivada e não pode ser editada.' };
+        }
 
         const title = String(payload.title ?? existing.title).trim().slice(0, 140);
         if (!title) return { ok: false, reason: 'missing_title', message: 'O título da aula não pode ficar vazio.' };
         const description = String(payload.description ?? existing.description ?? '').trim().slice(0, 400);
         const subjectId = String(payload.subjectId || existing.subject_id).trim();
+        const subjects = await database.listSubjects();
+        if (subjects.length > 0 && !subjects.some((s) => s.id === subjectId)) {
+            return { ok: false, reason: 'invalid_subject', message: `Matéria desconhecida: ${subjectId}.` };
+        }
+
+        const iconCheck = validateLessonIcon(payload.icon);
+        if (!iconCheck.ok) return iconCheck;
+        const icon = iconCheck.specified ? iconCheck.value : (existing.icon || null);
+
         const academicYear = Math.max(1, Math.min(7, Number(payload.academicYear ?? existing.academic_year) || 1));
         const lessonNumber = Math.max(1, Math.min(30, Number(payload.lessonNumber ?? existing.lesson_number) || 1));
         const rawSpell = payload.spellId === undefined ? existing.spell_id : payload.spellId;
@@ -812,6 +1153,7 @@ function createClassesService({
             title: existing.title,
             description: existing.description || '',
             spellId: existing.spell_id || null,
+            icon: existing.icon || null,
         };
         const updated = await database.updateLesson(lessonId, {
             subjectId,
@@ -820,6 +1162,7 @@ function createClassesService({
             title,
             description,
             spellId,
+            icon,
         });
         const after = {
             id: updated?.id || lessonId,
@@ -829,6 +1172,7 @@ function createClassesService({
             title,
             description,
             spellId,
+            icon,
         };
 
         try {
@@ -846,6 +1190,7 @@ function createClassesService({
 
         try {
             events?.emit?.('viccs:classes:curriculumUpdated', {
+                action: 'update',
                 lessonId,
                 subjectId,
                 actorCharacterId: Number(gate.teacher.character_id),
@@ -853,6 +1198,56 @@ function createClassesService({
         } catch (_) {}
         logger?.info?.(`[classes:lesson:update] aula=${lessonId} por char=#${gate.teacher.character_id} titulo="${title}"`);
         return { ok: true, message: `Aula "${title}" atualizada no programa escolar.`, lesson: after };
+    }
+
+    async function deleteLesson(player, payload = {}) {
+        const gate = await assertTeacher(player);
+        if (!gate.ok) return gate;
+        const lessonId = String(payload.lessonId || payload.id || '').trim();
+        if (!lessonId) return { ok: false, reason: 'missing_lesson_id', message: 'Aula do programa não informada.' };
+        const existing = await database.getLesson(lessonId);
+        if (!existing) return { ok: false, reason: 'lesson_not_found', message: 'Aula do programa não encontrada.' };
+        if (Number(existing.archived || 0) === 1) {
+            return { ok: false, reason: 'already_archived', message: 'Esta aula já está arquivada.' };
+        }
+
+        await database.archiveLesson(lessonId);
+        const before = {
+            id: existing.id,
+            subjectId: existing.subject_id,
+            title: existing.title,
+            archived: false,
+        };
+        const after = {
+            id: existing.id,
+            subjectId: existing.subject_id,
+            title: existing.title,
+            archived: true,
+        };
+
+        try {
+            await getAuditApi?.()?.record?.({
+                resource: 'viccs-classes',
+                action: 'classes.lesson.archive',
+                actorCharacterId: Number(gate.teacher.character_id),
+                actorName: String(gate.teacher.display_name || gate.char?.name || 'Professor'),
+                targetCharacterId: null,
+                reason: `Aula arquivada do programa (soft-delete): ${lessonId}`,
+                before,
+                after,
+            });
+        } catch (_) {}
+
+        try {
+            events?.emit?.('viccs:classes:curriculumUpdated', {
+                action: 'archive',
+                lessonId,
+                subjectId: existing.subject_id,
+                actorCharacterId: Number(gate.teacher.character_id),
+            });
+        } catch (_) {}
+        logger?.info?.(`[classes:lesson:archive] aula=${lessonId} por char=#${gate.teacher.character_id} titulo="${existing.title}"`);
+        return { ok: true, message: `Aula "${existing.title}" removida (arquivada) do programa escolar.`, lesson: after };
     }
 
     async function markAttendance(player, payload = {}) {
@@ -1151,7 +1546,12 @@ function createClassesService({
 
     return Object.freeze({
         isTeacher,
+        getTeacherRecord,
         assignTeacher,
+        listProfessionsCatalog,
+        getProfession,
+        setProfession,
+        clearProfession,
         buildStudentState,
         buildTeacherState,
         enrollStudent,
@@ -1160,7 +1560,9 @@ function createClassesService({
         createOffering,
         updateOffering,
         cancelOffering,
+        createLesson,
         updateLesson,
+        deleteLesson,
         markAttendance,
         awardHousePoints,
         startLessonMinigame,
@@ -1173,6 +1575,11 @@ module.exports = {
     createClassesService,
     evaluateMinigameAttempt,
     resolveSpellPath,
+    loadProfessionsCatalog,
+    validateLessonIcon,
+    LESSON_ICON_CATALOG,
+    ALLOWED_LESSON_ICON_URLS,
+    DEFAULT_PROFESSIONS,
     HOUSE_LABELS_PT,
 };
 

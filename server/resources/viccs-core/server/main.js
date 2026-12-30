@@ -24,6 +24,9 @@ const { createNoclipBridge } = require('./noclipBridge');
 const { createXpService } = require('./xpService');
 const { createNativeAdoptionBridge } = require('./nativeAdoptionBridge');
 const { createBalanceApi } = require('./balanceManifest');
+const { createRestartControl } = require('./restartControl');
+const { createDownedService, createMysqlDownedRepository } = require('./downedService');
+const { createMobHealthStateTracker } = require('./mobHealthState');
 
 const RESOURCE_NAME = 'viccs-core';
 const RESOURCE_VERSION = '1.0.0';
@@ -252,9 +255,57 @@ const xpApi = Object.freeze({
 
 const balanceApi = createBalanceApi({ logger });
 
+const xpOverrideWatcher = balanceApi.createOverrideWatcher({
+    overridesDir: balanceApi.resolveOverridesDir(),
+    overrideFile: 'viccs-xp.json',
+    intervalMs: 5000,
+    allowlist: ['viccs-xp.json'],
+    onReload: () => {
+        try {
+            const updated = xpService.reloadConfig();
+            logger.info(`Hot-reload viccs-xp.json aplicado (baseLevelXp=${updated.curve.baseLevelXp}, maxLevel=${updated.curve.maxLevel})`);
+            Events.emit('viccs:core:xpConfigReloaded', { config: updated, timestamp: Date.now() });
+        } catch (err) {
+            logger.warn(`Erro no hot-reload viccs-xp.json: ${err instanceof Error ? err.message : String(err)}`);
+        }
+    },
+});
+
+const restartControl = createRestartControl({
+    overridesDir: balanceApi.resolveOverridesDir(),
+    events: Events,
+    getOptApi: (name) => (ecosystem?.getApi ? ecosystem.getApi(name) : safeImport(name)),
+    listPlayers: () => (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getAll === 'function' ? PlayerManager.getAll() : []),
+    logger,
+});
+
+const downedService = createDownedService({
+    pvpGlobal: typeof Pvp !== 'undefined' ? Pvp : null,
+    locations: loadCentralLocations({}),
+    repository: createMysqlDownedRepository({ mysql: MySQL, logger }),
+    inventoryService: {
+        purgeUnsafeItems: (...args) => ecosystem.getApi('viccs-ui')?.inventoryGrid?.purgeUnsafeItems?.(...args),
+    },
+    getRoleInfo: (player) => roleBridge.getPlayerRoleInfo(player),
+    getCharacterId: (player) => Number(Core?.characters?.active?.(player)?.id || 0),
+    events: Events,
+    notify: (player, payload) => {
+        try { ecosystem.getApi('viccs-ui')?.notify?.(player, payload); } catch (_) { }
+    },
+    logger,
+});
+
+const mobHealthState = createMobHealthStateTracker({
+    events: Events,
+    logger,
+});
+
 Exports.register('noclip', noclipApi);
 Exports.register('xp', xpApi);
 Exports.register('balance', balanceApi);
+Exports.register('restartControl', restartControl);
+Exports.register('downed', downedService);
+Exports.register('mobHealthState', mobHealthState);
 
 ticketBridge.registerWithCore();
 ecosystem.registerListeners();
@@ -265,7 +316,15 @@ Events.on('hmp:session:ready', (session) => {
 });
 Events.on('hmp:character:loaded', (payload) => {
     const player = payload?.session?.player;
-    if (player) void roleBridge.syncPlayerRole(player, { force: true });
+    if (player) {
+        void roleBridge.syncPlayerRole(player, { force: true });
+        try {
+            downedService.applyPlayerDefaults(player);
+            void downedService.handleLogin(player).catch((err) => {
+                logger.warn(`Erro em downedService.handleLogin: ${err instanceof Error ? err.message : String(err)}`);
+            });
+        } catch (_) { }
+    }
 });
 Events.on('playerDisconnect', (player) => {
     ticketBridge.clearPlayer(player);
@@ -295,6 +354,10 @@ registerCommands({
 
 Events.on('resourceStop', (name) => {
     if (!name || name === RESOURCE_NAME) {
+        xpOverrideWatcher.stop();
+        restartControl.stop();
+        downedService.stop();
+        mobHealthState.stop();
         noclipBridge.cleanupAll();
         nativeAdoptionBridge.cleanupAll();
         eventsBridge.stopTick();
@@ -318,6 +381,21 @@ Events.on('resourceStart', async (name) => {
         const persistedEra = await database.loadOrSeedEra(eraGate.getState());
         eraGate.setEra(persistedEra);
         eventsBridge.startTick();
+        xpOverrideWatcher.start();
+        restartControl.start();
+        try {
+            await downedService.init();
+            downedService.registerEvents();
+            downedService.startTimer();
+        } catch (err) {
+            logger.warn(`downedService iniciou em modo degradado: ${err instanceof Error ? err.message : String(err)}`);
+        }
+        try {
+            mobHealthState.attachEvents(Events);
+            mobHealthState.startPruneTimer();
+        } catch (err) {
+            logger.warn(`mobHealthState iniciou em modo degradado: ${err instanceof Error ? err.message : String(err)}`);
+        }
         ready = true;
         registry.setReady(RESOURCE_NAME, true);
         logger.info(`Inicializado com sucesso (Era: ${persistedEra.eraId} / ${persistedEra.academicYear})`);

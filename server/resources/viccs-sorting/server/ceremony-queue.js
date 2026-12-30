@@ -169,11 +169,13 @@ function createCeremonyQueueService({
             };
         }
 
+        const ceremonyCfg = getCeremonyCfg();
+        const allowCommonRoomTp = ceremonyCfg.allowManualCommonRoomTeleport !== false;
         const ceremony = await database.createCeremony({
             teacherCharacterId: teacherId,
             teacherName: String(teacherName || 'Professor'),
             status: 'draft',
-            sendToCommonRoomsOnEnd: Boolean(sendToCommonRoomsOnEnd),
+            sendToCommonRoomsOnEnd: allowCommonRoomTp ? Boolean(sendToCommonRoomsOnEnd) : false,
         });
 
         for (let i = 0; i < accepted.length; i++) {
@@ -476,6 +478,15 @@ function createCeremonyQueueService({
     }
 
     async function sendSortedToCommonRooms({ ceremonyId }) {
+        if (getCeremonyCfg().allowManualCommonRoomTeleport === false) {
+            return {
+                ok: false,
+                code: 'common_room_teleport_disabled',
+                message: 'Teleporte direto para Salões Comunais desativado: ao término da Cerimônia os alunos seguem em RP a partir do Salão Principal.',
+                sent: [],
+                failed: [],
+            };
+        }
         const ceremony = ceremonyId ? await database.getCeremony(ceremonyId) : await database.getActiveCeremony();
         if (!ceremony) return { ok: false, code: 'no_ceremony', message: 'Cerimônia não encontrada.' };
         const queue = await database.listCeremonyQueue(ceremony.id);
@@ -514,11 +525,18 @@ function createCeremonyQueueService({
         const ceremony = ceremonyId ? await database.getCeremony(ceremonyId) : await database.getActiveCeremony();
         if (!ceremony) return { ok: false, code: 'no_ceremony', message: 'Nenhuma cerimônia ativa.' };
 
-        const shouldSend = sendToCommonRooms !== null ? Boolean(sendToCommonRooms) : Boolean(ceremony.sendToCommonRoomsOnEnd);
-        let dispatchSummary = null;
-        if (shouldSend) {
-            dispatchSummary = await sendSortedToCommonRooms({ ceremonyId: ceremony.id });
-        }
+        // Decisão Fase 1 (RP no Salão Principal): nunca disparar teleporte direto em `end`.
+        const requestedTeleport = sendToCommonRooms !== null ? Boolean(sendToCommonRooms) : Boolean(ceremony.sendToCommonRoomsOnEnd);
+        const dispatchSummary = requestedTeleport
+            ? {
+                ok: false,
+                skipped: true,
+                code: 'common_room_teleport_disabled',
+                message: 'Teleporte automático ao encerrar está desativado. Os alunos permanecem no Salão Principal para seguir em RP.',
+                sent: [],
+                failed: [],
+            }
+            : null;
 
         const queue = await database.listCeremonyQueue(ceremony.id);
         for (const item of queue) {

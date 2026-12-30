@@ -221,7 +221,7 @@ test('wand-fsm log: mouse1 buffered, refired (waitedMs) e expirado sem perder ra
     env.clock.tickIntervals();
     env.clock.advance(400);
     click.handler();
-    env.clock.advance(2000);
+    env.clock.advance(2600);
     const afterExpire = env.fsmLogs();
     assert.ok(afterExpire.some((l) => /cause=mouse1_buffer_dropped_timeout\b/.test(l)), `faltou mouse1_buffer_dropped_timeout: ${JSON.stringify(afterExpire)}`);
 });

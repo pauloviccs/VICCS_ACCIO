@@ -478,6 +478,10 @@ function processStarvationForChar(charId, player, current, now = Date.now(), { w
 
     if (!step.shouldDamage || step.damage <= 0) return;
 
+    try {
+        if (ViccsCore?.downed?.isDowned?.(player)) return;
+    } catch (_) { }
+
     const hpSnap = readPlayerHealthSnapshot(player);
     if (!hpSnap) {
         warnStarvationDiagOnce(charId, `Fome/sede zeradas para char #${charId}, mas snapshot de vida (Pvp.getVitals) indisponível.`, now);
@@ -747,6 +751,18 @@ const needsApi = Object.freeze({
         }
         return res;
     },
+    async saveAll() {
+        const states = Array.from(activeByCharacter.values());
+        if (states.length === 0) return { saved: 0, failed: 0 };
+        const results = await Promise.allSettled(states.map((state) => database.saveNeeds(state)));
+        let saved = 0;
+        let failed = 0;
+        for (const res of results) {
+            if (res.status === 'fulfilled') saved += 1;
+            else failed += 1;
+        }
+        return { saved, failed };
+    },
     getShieldState(player) {
         const char = player ? Core.characters?.active?.(player) : null;
         const current = char?.id ? activeByCharacter.get(Number(char.id)) : null;
@@ -861,9 +877,9 @@ Events.on('resourceStop', (name) => {
     starvationTrackerByChar.clear();
     lastStarvationSetHpByChar.clear();
     lastStarvationDiagWarnAt.clear();
-    for (const state of activeByCharacter.values()) {
-        void database.saveNeeds(state).catch(() => { });
-    }
+    return needsApi.saveAll().catch((err) => {
+        logger.warn(`Falha ao salvar necessidades no resourceStop: ${err instanceof Error ? err.message : String(err)}`);
+    });
 });
 
 (async function bootstrap() {

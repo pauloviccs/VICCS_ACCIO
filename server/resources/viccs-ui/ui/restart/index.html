@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VICCS Accio — Reinício do Servidor</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+    <main id="restart-stage" class="restart-stage hidden" aria-live="assertive" aria-hidden="true">
+        <section id="restart-card" class="restart-card">
+            <div class="restart-ambient-halo" aria-hidden="true"></div>
+
+            <div class="restart-sigil" aria-hidden="true">
+                <svg class="restart-sigil-rings" viewBox="0 0 164 164">
+                    <circle class="ring-outer" cx="82" cy="82" r="76" />
+                    <circle class="ring-dashed" cx="82" cy="82" r="68" />
+                    <circle class="ring-inner-orbit" cx="82" cy="82" r="61" />
+                    <circle class="ring-progress-bg" cx="82" cy="82" r="54" />
+                    <circle id="restart-ring-fill" class="ring-progress-fill" cx="82" cy="82" r="54" />
+                    <polygon class="ring-star" points="82,24 89,61 128,82 89,103 82,140 75,103 36,82 75,61" />
+                </svg>
+                <img
+                    class="restart-seal"
+                    src="../assets/seals/ministry-of-magic-seal.png"
+                    alt=""
+                />
+                <span id="restart-seconds" class="restart-seconds">60</span>
+            </div>
+
+            <div class="restart-lettering">
+                <p id="restart-eyebrow" class="restart-eyebrow">✦ Decreto do Ministério da Magia ✦</p>
+                <h1 id="restart-title" class="restart-title">Reinício Iminente do Servidor</h1>
+                <div id="restart-divider" class="restart-divider"></div>
+                <p id="restart-subtitle" class="restart-subtitle">Manutenção programada. Seus pertences serão salvos antes da travessia.</p>
+                <div class="restart-bar-track">
+                    <div id="restart-bar-fill" class="restart-bar-fill"></div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script src="../ornaments.js"></script>
+    <script src="./app.js"></script>
+</body>
+</html>

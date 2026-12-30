@@ -17,6 +17,7 @@
     ],
     "exports": [
       "spells",
+      "accioProtegoRepro",
       "status"
     ],
     "resourceDependencies": [

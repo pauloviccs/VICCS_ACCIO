@@ -58,22 +58,22 @@
             {
                 "itemId": "BroomDarkWizard1",
                 "holder": "BroomStorage",
-                "enabled": true,
+                "enabled": false,
                 "uniqueOnly": true,
                 "maxCount": 1,
                 "maxPerWindow": 1,
                 "windowMs": 300000,
-                "reason": "Vassoura nativa entregue pelo cliente ao carregar personagem."
+                "reason": "Fase 1: desabilitado para eliminar concessao indevida; vassouras ja salvas permanecem intactas."
             },
             {
                 "itemId": "BroomDarkWizard1",
                 "holder": "ActiveBroom",
-                "enabled": true,
+                "enabled": false,
                 "uniqueOnly": true,
                 "maxCount": 1,
                 "maxPerWindow": 1,
                 "windowMs": 300000,
-                "reason": "Vassoura nativa ja equipada pelo cliente no primeiro carregamento."
+                "reason": "Fase 1: desabilitado para eliminar concessao indevida; vassouras ja salvas permanecem intactas."
             },
             {
                 "itemId": "Wolf_Byproduct",

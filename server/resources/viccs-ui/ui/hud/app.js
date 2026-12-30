@@ -868,8 +868,55 @@ function scheduleCooldownLoop() {
 }
 
 const MAX_SPELL_SLOTS = 4;
+const LOADOUT_ROMAN = ['I', 'II', 'III', 'IV'];
+let activeLoadoutIndex = 0;
+let loadoutBadgeEl = null;
+
+function ensureLoadoutIndicator() {
+    if (loadoutBadgeEl || !spellsBarEl || typeof document === 'undefined') return loadoutBadgeEl;
+    const existing = document.getElementById('hud-spell-loadout-badge');
+    if (existing) {
+        loadoutBadgeEl = existing;
+        return loadoutBadgeEl;
+    }
+    const badge = document.createElement('button');
+    badge.type = 'button';
+    badge.id = 'hud-spell-loadout-badge';
+    badge.className = 'hud-spell-loadout-badge';
+    badge.title = 'Trocar conjunto de feitiços (I–IV)';
+    badge.setAttribute('aria-label', 'Conjunto ativo de feitiços');
+    badge.style.cssText = 'pointer-events:auto;align-self:flex-end;margin-right:6px;min-width:28px;height:28px;padding:0 7px;border:1px solid rgba(216,155,53,0.65);background:rgba(20,12,12,0.88);color:#F5D276;font-family:Cinzel,Georgia,serif;font-size:12px;font-weight:700;letter-spacing:0.06em;cursor:pointer;';
+    badge.textContent = LOADOUT_ROMAN[activeLoadoutIndex] || 'I';
+    badge.addEventListener('click', () => {
+        if (editorOpen) return;
+        send('spells:loadout:cycle', { delta: 1 });
+    });
+    if (spellsBarEl.parentElement && typeof spellsBarEl.parentElement.insertBefore === 'function') {
+        spellsBarEl.parentElement.insertBefore(badge, spellsBarEl);
+    }
+    loadoutBadgeEl = badge;
+    return loadoutBadgeEl;
+}
+
+function updateLoadoutIndicator(spellsData) {
+    if (spellsData && typeof spellsData === 'object') {
+        const rawIdx = Number(spellsData.activeLoadoutIndex ?? spellsData.loadoutIndex);
+        if (Number.isInteger(rawIdx) && rawIdx >= 0 && rawIdx < LOADOUT_ROMAN.length) {
+            activeLoadoutIndex = rawIdx;
+        }
+    }
+    const badge = ensureLoadoutIndicator();
+    if (!badge) return;
+    const roman = (spellsData && typeof spellsData.activeLoadoutRoman === 'string' && spellsData.activeLoadoutRoman)
+        ? spellsData.activeLoadoutRoman
+        : (LOADOUT_ROMAN[activeLoadoutIndex] || 'I');
+    badge.textContent = roman;
+    badge.dataset.loadoutIndex = String(activeLoadoutIndex);
+    badge.title = `Conjunto ${roman} — clique para alternar (I–IV)`;
+}
 
 function renderSpells(spellsData, currentMana = lastKnownMana) {
+    updateLoadoutIndicator(spellsData);
     const slots = Array.isArray(spellsData?.slots)
         ? spellsData.slots.slice(0, MAX_SPELL_SLOTS)
         : [
@@ -1842,9 +1889,17 @@ function renderHudCrosshair(payload = {}) {
 }
 
 window.addEventListener('viccs:ui:crosshair:hud', (ev) => renderHudCrosshair(ev.detail || {}));
+window.addEventListener('viccs:ui:hud:loadout', (ev) => updateLoadoutIndicator(ev.detail || {}));
 if (typeof Web !== 'undefined' && typeof Web.on === 'function') {
     Web.on('viccs:ui:crosshair:hud', (d) => renderHudCrosshair(d || {}));
 }
 window.addEventListener('viccs:ui:theme', (ev) => applyTheme(ev.detail?.house));
+
+try {
+    const hudRootForGlyphs = document.getElementById('hud-root');
+    if (hudRootForGlyphs && window.ViccsMobStateGlyph && typeof window.ViccsMobStateGlyph.init === 'function') {
+        window.ViccsMobStateGlyph.init(hudRootForGlyphs);
+    }
+} catch (_) { }
 
 send('ready');

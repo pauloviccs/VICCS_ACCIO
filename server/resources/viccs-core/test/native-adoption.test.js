@@ -76,13 +76,22 @@ function createMockPlayer(id, options = {}) {
     return { player, calls, items, state };
 }
 
+function createBroomTestConfig() {
+    return {
+        ...defaultConfig.nativeAdoption,
+        entries: (defaultConfig.nativeAdoption.entries || []).map((entry) => (
+            entry.itemId === 'BroomDarkWizard1' ? { ...entry, enabled: true } : { ...entry }
+        )),
+    };
+}
+
 test('adota BroomDarkWizard1@BroomStorage com additionsOnly=true e bloqueia duplicata (uniqueOnly)', () => {
     let clock = 1000;
     const logger = createMockLogger();
     const events = createMockEvents();
     const bridge = createNativeAdoptionBridge({
         events,
-        config: defaultConfig.nativeAdoption,
+        config: createBroomTestConfig(),
         logger,
         now: () => clock,
     });
@@ -439,7 +448,7 @@ test('relog repetido com vassoura já persistida em BroomStorage ou ActiveBroom 
     const events = createMockEvents();
     const bridge = createNativeAdoptionBridge({
         events,
-        config: defaultConfig.nativeAdoption,
+        config: createBroomTestConfig(),
         logger,
         now: () => clock,
     });
@@ -529,7 +538,7 @@ test('evento fora de ordem durante load do personagem não adota antes do replac
     const events = createMockEvents();
     const bridge = createNativeAdoptionBridge({
         events,
-        config: defaultConfig.nativeAdoption,
+        config: createBroomTestConfig(),
         logger,
         now: () => clock,
     });
@@ -622,7 +631,7 @@ test('troca de personagem sem disconnect limpa cota e isola callbacks atrasados'
     const events = createMockEvents();
     const bridge = createNativeAdoptionBridge({
         events,
-        config: defaultConfig.nativeAdoption,
+        config: createBroomTestConfig(),
         logger,
         now: () => clock,
     });

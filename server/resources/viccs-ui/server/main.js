@@ -48,6 +48,9 @@ const {
     normalizeEquipmentRequest,
 } = require('./service');
 const { createDatabase } = require('./database');
+const { hasWand } = require('./wand-guard');
+const { createStudentJourneyService } = require('./student-journey-service');
+const { createKeybindService } = require('./keybind-service');
 const { createWorldMapBridge } = require('./worldmap-bridge');
 
 const RESOURCE_NAME = 'viccs-ui';
@@ -322,6 +325,21 @@ function dispatchServerWandToggle(player, desired, seq = null) {
             ...seqField,
         });
         return false;
+    }
+
+    if (desired === true) {
+        const ownedCheck = checkSyncPlayerHasWand(player);
+        if (ownedCheck === false) {
+            emitWandToggleResult(player, {
+                ok: false,
+                code: 'WAND_NOT_OWNED',
+                equipped: readServerWandEquipped(player),
+                desired: true,
+                retryAfterMs: 0,
+                ...seqField,
+            });
+            return false;
+        }
     }
 
     if (st.blockedUntil > now) {
@@ -1107,6 +1125,12 @@ async function resolveBookData(player, initialPage = null) {
         try {
             const page = await provider.resolve(player, snapshot);
             if (!page || page.available === false) return null;
+            if ((page.id || provider.id) === 'classes' && page.classesView) {
+                try {
+                    const journey = await studentJourneyService.buildJourney(player);
+                    if (journey) page.classesView = { ...page.classesView, journey };
+                } catch (_) { }
+            }
             return {
                 id: page.id || provider.id,
                 title: page.title || provider.title,
@@ -1523,27 +1547,72 @@ const bookApi = Object.freeze({
     unregisterPageProvider: (id, resource = 'custom') => bookPageProviders.delete(`${resource}:${id}`),
 });
 
+const studentJourneyService = createStudentJourneyService({
+    getOptApi,
+    getCoreApi: () => getOptApi('hmp-core'),
+    logger,
+});
+
+const keybindService = createKeybindService({
+    mysql: getOptApi('hmp-mysql'),
+    logger,
+});
+
 const wandApi = Object.freeze({
     isEquipped: (player) => readServerWandEquipped(player),
     isManaLocked: (playerOrId) => isServerManaLocked(typeof playerOrId === 'object' ? playerOrId?.id : playerOrId),
+    hasWand: (player) => checkPlayerHasWandAsync(player),
     canCast: (player) => {
         if (!player || player.connected === false) return { ok: false, code: 'PLAYER_UNAVAILABLE' };
         if (isServerManaLocked(player.id)) return { ok: false, code: 'WAND_MANA_LOCKED' };
+        if (checkSyncPlayerHasWand(player) === false) return { ok: false, code: 'WAND_NOT_OWNED' };
         if (!readServerWandEquipped(player)) return { ok: false, code: 'WAND_STOWED' };
         return { ok: true, code: 'OK' };
     },
     canToggle: (player) => {
         if (!player || player.connected === false) return { ok: false, code: 'PLAYER_UNAVAILABLE' };
         if (isServerManaLocked(player.id)) return { ok: false, code: 'WAND_MANA_LOCKED' };
+        if (checkSyncPlayerHasWand(player) === false) return { ok: false, code: 'WAND_NOT_OWNED' };
         if (!readServerWandEquipped(player)) return { ok: false, code: 'WAND_STOWED' };
         return { ok: true, code: 'OK' };
     },
 });
 
+const wandOwnedCacheByChar = new Map();
+function checkSyncPlayerHasWand(player) {
+    try {
+        const cid = getActiveCharacterId(player);
+        if (cid && wandOwnedCacheByChar.has(cid)) return wandOwnedCacheByChar.get(cid);
+    } catch (_) { }
+    return null;
+}
+
+async function checkPlayerHasWandAsync(player) {
+    try {
+        const cid = getActiveCharacterId(player);
+        const questState = await getOptApi('viccs-quests')?.quests?.getState?.(player).catch(() => null);
+        const res = await hasWand({
+            player,
+            characterId: cid,
+            inventoryApi: getOptApi('hmp-inventory'),
+            wandsApi: getOptApi('viccs-characters')?.wands || null,
+            questState,
+        });
+        const owned = Boolean(res?.owned ?? res);
+        if (cid) wandOwnedCacheByChar.set(cid, owned);
+        return owned;
+    } catch (_) {
+        return false;
+    }
+}
+
 const radialService = createRadialService({
     getCoreApi: () => getOptApi('hmp-core'),
     getDatabase: () => getHudDatabase(),
     getInventoryGrid: () => inventoryGridService,
+    getInventoryApi: () => getOptApi('hmp-inventory'),
+    getQuestsApi: () => getOptApi('viccs-quests')?.quests || null,
+    getWandsApi: () => getOptApi('viccs-characters')?.wands || null,
     getWandApi: () => wandApi,
     getNeedsApi: () => getOptApi('viccs-needs')?.needs || getOptApi('viccs-needs') || null,
     onBindingsChanged: (player) => inventoryGridService.emitGridState(player),
@@ -1559,6 +1628,7 @@ const hubService = createHubService({
     getNeedsApi: () => getOptApi('viccs-needs')?.needs || getOptApi('viccs-needs') || null,
     getEconomyApi: () => getOptApi('viccs-economy') || null,
     getXpApi: () => ViccsCore?.xp || null,
+    getClassesApi: () => getOptApi('viccs-classes') || null,
     getVoiceState: (player) => voiceController.buildPlayerVoiceState(player),
     getViccsVoiceApi: () => getOptApi('viccs-voice') || null,
     getDefaultPttKey: () => voiceController.config?.pushToTalkKey || 'v',
@@ -1588,7 +1658,6 @@ Exports.register('audioCue', audioCue);
 Exports.register('eye', eyeApi);
 Exports.register('book', bookApi);
 Exports.register('hub', hubApi);
-Exports.register('wand', wandApi);
 const crosshairService = createCrosshairService({
     getDatabase: () => getHudDatabase(),
     config: config.crosshair || {},
@@ -1697,6 +1766,9 @@ Events.on('hmp:character:loaded', (payload) => {
 Exports.register('inventoryGrid', inventoryGridService);
 Exports.register('radial', radialService);
 Exports.register('crosshair', crosshairService);
+Exports.register('keybinds', keybindService);
+Exports.register('studentJourney', studentJourneyService);
+Exports.register('wand', wandApi);
 Exports.register('status', status);
 
 ViccsCore.registry.register(RESOURCE_NAME, {
@@ -2296,8 +2368,139 @@ Events.on('viccs:xp:changed', (payload) => {
         refreshBookForPlayerOrId(player);
     }
 });
-Events.on('viccs:classes:teacherChanged', (payload) => {
-    if (payload?.characterId) hubService.invalidateCharacter(payload.characterId);
+function notifySchoolRoleChange(payload) {
+    const cid = Number(payload?.characterId || 0);
+    if (cid > 0) hubService.invalidateCharacter(cid);
+    const targetPlayer = payload?.player || (cid > 0 ? findPlayerByCharacterId(cid) : null);
+    if (targetPlayer) {
+        scheduleHubSnapshotPush(targetPlayer, { debounceMs: 25, invalidate: true });
+        refreshBookForPlayerOrId(targetPlayer);
+    }
+}
+Events.on('viccs:classes:teacherChanged', notifySchoolRoleChange);
+Events.on('viccs:classes:professionChanged', notifySchoolRoleChange);
+Events.on('viccs:classes:curriculumUpdated', () => {
+    for (const playerId of openBookPlayers.keys()) {
+        const target = resolveOnlinePlayer(playerId);
+        if (target) refreshBookForPlayerOrId(target);
+    }
+});
+
+// ── Restart imersivo (Frente C) ──
+function broadcastUiEventAll(eventName, payload) {
+    const raw = JSON.stringify(payload || {});
+    const all = typeof PlayerManager !== 'undefined' && typeof PlayerManager.getAll === 'function'
+        ? PlayerManager.getAll()
+        : [];
+    if (!Array.isArray(all)) return;
+    for (const p of all) {
+        if (!p || p.connected === false) continue;
+        try { p.emit(eventName, raw); } catch (_) { }
+    }
+}
+
+Events.on('viccs:server:restart:tick', (p) => {
+    const s = Math.ceil(Number(p?.remainingSeconds) || 0);
+    if (s === p?.totalSeconds || s === 60 || s === 30 || s <= 10) {
+        const all = typeof PlayerManager !== 'undefined' && typeof PlayerManager.getAll === 'function'
+            ? PlayerManager.getAll()
+            : [];
+        for (const pl of (Array.isArray(all) ? all : [])) {
+            if (pl && pl.connected !== false) audioCue(pl, 'uiConfirm', 1.5);
+        }
+    }
+    broadcastUiEventAll('viccs:ui:restart:state', { visible: true, status: 'countdown', ...(p || {}) });
+});
+Events.on('viccs:server:restart:cancel', (p) => {
+    broadcastUiEventAll('viccs:ui:restart:state', { visible: true, status: 'cancelling', ...(p || {}) });
+});
+Events.on('viccs:server:restart:saving', (p) => {
+    broadcastUiEventAll('viccs:ui:restart:state', { visible: true, status: 'saving', ...(p || {}) });
+});
+
+// ── Desmaio 90s + Glifo de Mob Morrendo (Frente D) ──
+Events.on('viccs:mob:stateChanged', () => {
+    try {
+        const tracker = ViccsCore?.mobHealthState;
+        if (typeof tracker?.getVisibleGlyphs === 'function') {
+            broadcastUiEventAll('viccs:ui:hud:mobGlyphs', { entries: tracker.getVisibleGlyphs() });
+        }
+    } catch (_) { }
+});
+
+Events.onClient('downed:giveUp', async (player, raw) => {
+    if (!player || player.connected === false) return;
+    let payload = {};
+    try { payload = raw ? JSON.parse(String(raw)) : {}; } catch (_) { }
+    try {
+        await ViccsCore?.downed?.giveUp?.(player, payload);
+    } catch (err) {
+        logger.warn(`Erro em downed:giveUp: ${err instanceof Error ? err.message : String(err)}`);
+    }
+});
+
+Events.onClient('downed:selectDestination', async (player, raw) => {
+    if (!player || player.connected === false) return;
+    let payload = {};
+    try { payload = raw ? JSON.parse(String(raw)) : {}; } catch (_) { }
+    try {
+        await ViccsCore?.downed?.selectDestination?.(player, payload?.destination || payload);
+    } catch (err) {
+        logger.debug(`Erro em downed:selectDestination: ${err instanceof Error ? err.message : String(err)}`);
+    }
+});
+
+// ── Keybinds remapeáveis (Frente E) ──
+Events.onClient('viccs:ui:keybinds:action', async (player, raw) => {
+    if (!player || player.connected === false) return;
+    const cid = getActiveCharacterId(player);
+    let msg = {};
+    try { msg = raw ? JSON.parse(String(raw)) : {}; } catch (_) { }
+    try {
+        const act = String(msg.action || '');
+        if (act === 'keybinds:ready') {
+            const state = await keybindService.getKeybinds(cid);
+            player.emit('viccs:ui:keybinds:state', JSON.stringify(state));
+            return;
+        }
+        if (act === 'keybinds:set') {
+            const res = await keybindService.setKeybind(cid, msg.actionId, msg.key);
+            player.emit('viccs:ui:keybinds:state', JSON.stringify(res));
+            if (res?.ok && res.state?.effective) {
+                player.emit('viccs:ui:keybinds:effective', JSON.stringify(res.state.effective));
+            }
+            return;
+        }
+        if (act === 'keybinds:reset') {
+            const res = await keybindService.resetKeybind(cid, msg.actionId);
+            player.emit('viccs:ui:keybinds:state', JSON.stringify(res));
+            if (res?.ok && res.state?.effective) {
+                player.emit('viccs:ui:keybinds:effective', JSON.stringify(res.state.effective));
+            }
+            return;
+        }
+        if (act === 'keybinds:resetAll') {
+            const res = await keybindService.resetAllKeybinds(cid);
+            player.emit('viccs:ui:keybinds:state', JSON.stringify(res));
+            if (res?.ok && res.state?.effective) {
+                player.emit('viccs:ui:keybinds:effective', JSON.stringify(res.state.effective));
+            }
+        }
+    } catch (err) {
+        logger.debug(`Erro em keybinds:action: ${err instanceof Error ? err.message : String(err)}`);
+    }
+});
+
+Events.on('hmp:character:loaded', (payload) => {
+    const p = payload?.session?.player || payload?.player;
+    if (!p || p.connected === false) return;
+    void checkPlayerHasWandAsync(p).catch(() => {});
+    const cid = getActiveCharacterId(p);
+    if (cid) {
+        void keybindService.getKeybinds(cid).then((st) => {
+            if (st?.effective) p.emit('viccs:ui:keybinds:effective', JSON.stringify(st.effective));
+        }).catch(() => {});
+    }
 });
 
 Events.onClient('viccs:ui:wand:toggle', (player, raw) => {
@@ -2313,6 +2516,30 @@ Events.onClient('viccs:ui:wand:toggle', (player, raw) => {
         const rawSeq = Number(payload?.seq);
         const seq = Number.isSafeInteger(rawSeq) && rawSeq > 0 ? rawSeq : null;
         const seqField = seq !== null ? { seq } : {};
+        const currentForCheck = readServerWandEquipped(player);
+        const desiredForCheck = typeof payload?.equipped === 'boolean' ? payload.equipped : !currentForCheck;
+        if (desiredForCheck === true && isServerManaLocked(player.id)) {
+            emitWandToggleResult(player, {
+                ok: false,
+                code: 'WAND_MANA_LOCKED',
+                equipped: currentForCheck,
+                desired: true,
+                retryAfterMs: 0,
+                ...seqField,
+            });
+            return;
+        }
+        if (desiredForCheck === true && checkSyncPlayerHasWand(player) === false) {
+            emitWandToggleResult(player, {
+                ok: false,
+                code: 'WAND_NOT_OWNED',
+                equipped: currentForCheck,
+                desired: true,
+                retryAfterMs: 0,
+                ...seqField,
+            });
+            return;
+        }
         // Autoridade única: se o client já executou LocalPlayer.wand.equip/unequip localmente,
         // evita disparar um segundo round-trip redundante no servidor (causa de WAND_REVERTED em combate).
         if (payload?.clientApplied === true) {
@@ -2430,6 +2657,7 @@ Events.on('resourceStart', (name) => {
     void getHudDatabase().init().then(() => {
         inventoryGridService.registerExpanderItem();
         inventoryGridService.registerCollectibleItems();
+        void keybindService.ensureSchema().catch(() => {});
     }).catch((err) => {
         logger.warn(`Inicialização de viccs_hud_layouts/inventory em modo fallback: ${err instanceof Error ? err.message : String(err)}`);
     });

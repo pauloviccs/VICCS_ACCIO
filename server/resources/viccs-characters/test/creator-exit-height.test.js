@@ -591,7 +591,11 @@ test('stealth appearance capture/restore usa player.wand.equipped() e nunca isEq
         [81, { id: 810, name: 'Ana' }],
         [82, { id: 820, name: 'Bia' }],
     ]);
-    const h = createBaseHarness({ players: [p1, p2], activeCharByPlayerId: charMap });
+    const h = createBaseHarness({
+        players: [p1, p2],
+        activeCharByPlayerId: charMap,
+        dbOverrides: { getWand: async () => ({ ollivanders_completed_at: '2026-12-01T00:00:00Z' }) },
+    });
     try {
         // Caso 1: capturou sacada (true), mudou para false -> restore deve chamar equip()
         const snap1 = h.handlers.captureStealthAppearance(p1, { reason: 'test-draw' });

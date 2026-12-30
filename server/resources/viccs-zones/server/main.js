@@ -7,6 +7,7 @@
 
 'use strict';
 
+const path = require('node:path');
 const defaultConfig = require('../config/default.json');
 const { createDatabase } = require('./database');
 const { createZoneManager } = require('./zone-manager');
@@ -18,6 +19,7 @@ const { registerCommands } = require('./commands');
 const RESOURCE_NAME = 'viccs-zones';
 const RESOURCE_VERSION = '1.0.0';
 const startedAt = Date.now();
+const MANIFEST_PATH = path.resolve(__dirname, '..', 'config', 'balance.manifest.json');
 
 const Hmp = Imports.get('hmp-lib');
 const MySQL = Imports.get('hmp-mysql');
@@ -27,7 +29,12 @@ const logger = Hmp.logger.create(RESOURCE_NAME);
 
 let config;
 try {
-    config = ViccsCore.config.load(RESOURCE_NAME, defaultConfig);
+    if (ViccsCore.balance?.loadManifest && ViccsCore.balance?.loadWithManifest) {
+        const manifest = ViccsCore.balance.loadManifest(MANIFEST_PATH);
+        config = ViccsCore.balance.loadWithManifest({ manifest, defaultConfig }).effective;
+    } else {
+        config = ViccsCore.config.load(RESOURCE_NAME, defaultConfig);
+    }
 } catch (error) {
     logger.warn(`Fallback de config em ${RESOURCE_NAME}: ${error instanceof Error ? error.message : String(error)}`);
     config = defaultConfig;
@@ -207,6 +214,8 @@ const zonesExport = Object.freeze({
         const pid = typeof playerOrId === 'object' ? playerOrId?.id : playerOrId;
         return modifiers.getPlayerModifiers(pid);
     },
+    getPvpConfig: () => modifiers.getPvpConfig(),
+    applyPvpMode: () => modifiers.applyPvpMode(),
     status,
 });
 

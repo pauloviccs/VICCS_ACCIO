@@ -34,6 +34,7 @@ export interface BalanceField {
   min?: number;
   max?: number;
   step?: number;
+  sliderStep?: number;
   minLength?: number;
   maxLength?: number;
   unit: string;
@@ -41,6 +42,7 @@ export interface BalanceField {
   critical: boolean;
   locked?: boolean;
   requiresRestart: boolean;
+  modifiedSinceBoot?: boolean;
   defaultValue: unknown;
   effectiveValue: unknown;
   overrideValue: unknown;
@@ -60,6 +62,7 @@ export interface CollectionItemFieldSpec {
   min?: number;
   max?: number;
   step?: number;
+  sliderStep?: number;
   critical: boolean;
 }
 
@@ -97,6 +100,7 @@ export interface ResourceStats {
   conflictCount: number;
   orphanCount: number;
   restartPendingCount: number;
+  modifiedSinceBootCount?: number;
 }
 
 export interface ResourceSummary {
@@ -108,6 +112,9 @@ export interface ResourceSummary {
   version: string;
   requiresRestart: boolean;
   updatedAt: string | null;
+  bootedAt?: string | null;
+  bootedAtSource?: 'server' | 'dashboard';
+  modifiedSinceBoot?: boolean;
   categories: string[];
   stats: ResourceStats;
   collectionSummary: Array<{ path: string; label: string; count: number }>;
@@ -123,12 +130,48 @@ export interface ResourceDetail {
   defaultFile: string;
   requiresRestart: boolean;
   updatedAt: string | null;
+  bootedAt?: string | null;
+  bootedAtSource?: 'server' | 'dashboard';
+  modifiedSinceBoot?: boolean;
   overrideFileExists: boolean;
   categories: string[];
   stats: ResourceStats;
   fields: BalanceField[];
   collections: BalanceCollection[];
   orphans: OrphanEntry[];
+}
+
+export interface ActiveRestartInfo {
+  id: string;
+  totalSeconds: number;
+  remainingSeconds: number;
+  reason: string;
+  startedAt: string;
+  targetAt?: string;
+  state: 'countdown' | 'saving' | 'stopping' | string;
+  requestedBy?: ActorInfo | null;
+}
+
+export interface ServerStatus {
+  online: boolean;
+  stale: boolean;
+  state: 'online' | 'countdown' | 'saving' | 'stopping' | 'offline' | string;
+  heartbeatAgeMs: number | null;
+  bootedAt: string | null;
+  lastHeartbeatAt: string | null;
+  onlinePlayers: number;
+  autoRestart: boolean;
+  serverShutdownSupported: boolean;
+  activeRestart: ActiveRestartInfo | null;
+  stopReadyAt: string | null;
+  pendingRequest: {
+    id: string;
+    action: 'start' | 'cancel' | string;
+    countdownSeconds?: number;
+    reason?: string;
+    requestedAt?: string;
+    requestedBy?: ActorInfo;
+  } | null;
 }
 
 export interface HistoryEntry {

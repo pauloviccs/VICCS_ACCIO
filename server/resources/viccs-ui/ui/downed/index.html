@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-house-theme="gryffindor">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VICCS Accio — Estado Crítico</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+    <main id="downed-stage" class="downed-stage hidden" aria-live="assertive" aria-hidden="true">
+        <section id="downed-card" class="downed-card frame" role="dialog" aria-labelledby="downed-title">
+            <div class="downed-halo" aria-hidden="true"></div>
+
+            <div class="downed-sigil" aria-hidden="true">
+                <svg class="downed-rings" viewBox="0 0 164 164">
+                    <circle class="ring-outer" cx="82" cy="82" r="76" />
+                    <circle class="ring-dashed" cx="82" cy="82" r="68" />
+                    <circle class="ring-track" cx="82" cy="82" r="58" />
+                    <circle id="downed-ring-fill" class="ring-fill" cx="82" cy="82" r="58" />
+                    <polygon class="ring-star" points="82,22 89,62 126,82 89,102 82,142 75,102 38,82 75,62" />
+                </svg>
+                <div class="downed-counter-wrap">
+                    <span id="downed-seconds" class="downed-seconds">90</span>
+                    <span class="downed-unit">seg</span>
+                </div>
+            </div>
+
+            <div class="downed-copy">
+                <p class="downed-eyebrow">✦ Estado Crítico ✦</p>
+                <h1 id="downed-title" class="downed-title">Você Desmaiou</h1>
+                <div id="downed-divider" class="downed-divider"></div>
+                <p id="downed-status-text" class="downed-status">
+                    <span class="downed-pulse-dot" aria-hidden="true"></span>
+                    Aguardando ajuda médica...
+                </p>
+                <p id="downed-warning" class="downed-warning">
+                    Um bruxo próximo pode reanimá-lo com <strong>Episkey</strong> ou poção restauradora. Desconectar agora fará você perder itens fora dos 4 espaços seguros.
+                </p>
+            </div>
+
+            <div class="downed-destinations" id="downed-destinations" role="radiogroup" aria-label="Destino ao desistir ou expirar">
+                <button
+                    type="button"
+                    id="btn-dest-hospital"
+                    class="downed-dest-btn"
+                    data-destination="hogwarts-hospital"
+                    aria-checked="true"
+                >
+                    <span class="dest-label">Enfermaria</span>
+                    <span class="dest-sub">Ala Hospitalar · Hogwarts</span>
+                </button>
+                <button
+                    type="button"
+                    id="btn-dest-hogsmeade"
+                    class="downed-dest-btn"
+                    data-destination="hogsmeade-central"
+                    aria-checked="false"
+                >
+                    <span class="dest-label">Hogsmeade</span>
+                    <span class="dest-sub">Praça Central · Aberto a todos</span>
+                </button>
+            </div>
+
+            <div class="downed-actions" id="downed-actions-default">
+                <button type="button" id="btn-giveup" class="btn-giveup">
+                    Desistir
+                </button>
+            </div>
+
+            <div class="downed-confirm hidden" id="downed-confirm" role="alertdialog" aria-labelledby="downed-confirm-title">
+                <p id="downed-confirm-title" class="downed-confirm-title">Confirmar Desistência</p>
+                <p id="downed-confirm-text" class="downed-confirm-text">
+                    Ao desistir, você <strong>perderá todos os seus itens</strong> e despertará no destino selecionado.
+                </p>
+                <div class="downed-confirm-btns">
+                    <button type="button" id="btn-confirm-cancel" class="btn-secondary">Voltar a Aguardar</button>
+                    <button type="button" id="btn-confirm-giveup" class="btn-giveup btn-giveup-confirm">Confirmar Perda</button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script src="../ornaments.js"></script>
+    <script src="./app.js"></script>
+</body>
+</html>

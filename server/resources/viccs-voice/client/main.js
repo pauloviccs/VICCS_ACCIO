@@ -60,7 +60,7 @@ const DEFAULT_CLIENT_CONFIG = Object.freeze({
     speechCastEnabled: true,
     cast: true,
     pttKey: 'v',
-    diagnosticShortcutKey: 'f8',
+    diagnosticShortcutKey: 'f11',
     globalCooldownMs: 1200,
     minPttHoldMs: 120,
     clientDebounceMs: 650,
@@ -124,7 +124,9 @@ function resolveSpellIconUrl(spellId, speechId = null) {
 
 const RESERVED_PTT_CONFLICTS = Object.freeze({
     f5: 'Empunhar / guardar a varinha',
-    f8: 'Abrir / fechar o painel de Sintonia Vocal',
+    f8: 'Mutar / desmutar microfone',
+    f9: 'Menu nativo do ArcaneMP',
+    f11: 'Abrir / fechar o painel de Sintonia Vocal',
     escape: 'Fechar menus e painéis',
     esc: 'Fechar menus e painéis',
     f3: 'Alternar alcance de voz (Sussurro / Normal / Grito)',
@@ -145,6 +147,11 @@ function normalizePttKey(raw) {
     const k = String(raw ?? '').trim().toLowerCase().replace(/\s+/g, '');
     if (!k) return '';
     if (k === 'esc') return 'escape';
+    if (k === 'wheelup' || k === 'wheeldown' || k === 'f9') return '';
+    if (k === 'equal') return 'equals';
+    if (k === 'bracketleft') return 'leftbracket';
+    if (k === 'bracketright') return 'rightbracket';
+    if (k === 'grave') return 'backquote';
     if (k === 'mouseleft' || k === 'leftmousebutton') return 'mouse1';
     if (k === 'mouseright' || k === 'rightmousebutton') return 'mouse2';
     if (k === 'mousemiddle' || k === 'middlemousebutton') return 'mouse3';
@@ -152,9 +159,10 @@ function normalizePttKey(raw) {
     if (k === 'thumbmousebutton2' || k === 'xbutton2' || k === 'mouseforward') return 'mouse5';
     if (k === ' ') return 'space';
     if (/^[a-z0-9]$/.test(k)) return k;
-    if (/^f([1-9]|1[0-2])$/.test(k)) return k;
+    if (/^f([1-8]|1[0-1])$/.test(k)) return k;
     if (/^mouse[1-5]$/.test(k)) return k;
-    if (['capslock', 'space', 'tab', 'escape', 'enter', 'backspace', 'shift', 'lshift', 'rshift', 'ctrl', 'lctrl', 'rctrl', 'alt', 'lalt', 'ralt', 'insert', 'delete', 'home', 'end', 'pageup', 'pagedown', 'minus', 'equal', 'comma', 'period', 'slash', 'semicolon', 'quote', 'backslash', 'bracketleft', 'bracketright', 'grave'].includes(k)) {
+    if (/^(numpad|num)[0-9]$/.test(k)) return k;
+    if (['capslock', 'space', 'tab', 'escape', 'enter', 'backspace', 'shift', 'lshift', 'rshift', 'ctrl', 'lctrl', 'rctrl', 'alt', 'lalt', 'ralt', 'insert', 'delete', 'home', 'end', 'pageup', 'pagedown', 'minus', 'equals', 'comma', 'period', 'slash', 'semicolon', 'quote', 'backslash', 'intlbackslash', 'leftbracket', 'rightbracket', 'backquote', 'numpadadd', 'numpadsubtract', 'numpadmultiply', 'numpaddivide', 'numpaddecimal', 'numpadenter'].includes(k)) {
         return k;
     }
     return '';

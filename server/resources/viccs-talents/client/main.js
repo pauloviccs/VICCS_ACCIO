@@ -17,6 +17,9 @@ let controlLease = null;
 let lastState = null;
 let pendingOpen = false;
 let escapeDisposer = null;
+let toggleDisposer = null;
+let currentToggleKey = 't';
+let otherMenuOpen = false;
 
 function pushStateToView() {
     if (!viewReady || viewHandle < 0 || !lastState) return;
@@ -70,9 +73,13 @@ function bindEscapeKey() {
     try {
         if (Hmp.input?.shortcuts?.register) {
             const handle = Hmp.input.shortcuts.register({
-                key: 'escape',
                 resource: RESOURCE_NAME,
-                onPress: () => {
+                id: 'talents-close-esc',
+                key: 'escape',
+                state: 'down',
+                priority: 66,
+                when: () => panelOpen,
+                handler: () => {
                     if (panelOpen) closePanel();
                 },
             });
@@ -83,13 +90,49 @@ function bindEscapeKey() {
     } catch (_) {}
 }
 
+function togglePanel() {
+    if (panelOpen) closePanel();
+    else openPanel();
+}
+
+function registerToggleShortcut(rawKey = 't') {
+    const key = String(rawKey || 't').trim().toLowerCase();
+    if (toggleDisposer) {
+        try { toggleDisposer(); } catch (_) {}
+        toggleDisposer = null;
+    }
+    if (!key || key === 'none' || key === 'off') {
+        currentToggleKey = '';
+        return false;
+    }
+    currentToggleKey = key;
+    try {
+        if (Hmp.input?.shortcuts?.register) {
+            const handle = Hmp.input.shortcuts.register({
+                resource: RESOURCE_NAME,
+                id: 'talents-toggle',
+                key,
+                state: 'down',
+                priority: 40,
+                when: () => panelOpen || (!otherMenuOpen && !(Hmp.input?.controls?.held?.())),
+                handler: () => togglePanel(),
+            });
+            toggleDisposer = typeof handle === 'function'
+                ? handle
+                : (typeof handle?.dispose === 'function' ? () => handle.dispose() : null);
+            return Boolean(toggleDisposer);
+        }
+    } catch (_) {}
+    return false;
+}
+
 function ensureView() {
     if (viewHandle >= 0) return true;
     if (typeof Web === 'undefined' || typeof Web.createView !== 'function') return false;
     try {
         viewHandle = Web.createView(VIEW_URL, {
             visible: false,
-            zOrder: 48,
+            zIndex: 222,
         });
     } catch (err) {
         logger.warn(`Falha ao criar WebView de talentos: ${err instanceof Error ? err.message : String(err)}`);
@@ -184,9 +227,44 @@ Events.on('viccs:talents:modifiers', (raw) => {
     } catch (_) {}
 });
 
+Events.on('viccs:ui:menuState', (raw) => {
+    try {
+        const payload = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {});
+        if (payload?.source === 'viccs-talents:panel') return;
+        otherMenuOpen = Boolean(payload?.open);
+    } catch (_) {}
+});
+
+// Hook seguro para rebind pela Frente E (sistema central de keybinds).
+Events.on('viccs:keybinds:changed', (raw) => {
+    try {
+        const payload = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {});
+        const nextKey = payload?.['talents-toggle']
+            ?? (payload?.id === 'talents-toggle' ? payload.key : undefined)
+            ?? payload?.bindings?.['talents-toggle'];
+        if (nextKey !== undefined) {
+            registerToggleShortcut(nextKey);
+        }
+    } catch (_) {}
+});
+
+Events.on('viccs:talents:setKeybind', (raw) => {
+    try {
+        const payload = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {});
+        const nextKey = typeof raw === 'string' && !raw.trim().startsWith('{') ? raw : payload?.key;
+        if (nextKey !== undefined) {
+            registerToggleShortcut(nextKey);
+        }
+    } catch (_) {}
+});
+
 Events.on('resourceStop', (name) => {
     if (name && name !== RESOURCE_NAME) return;
     closePanel();
+    if (toggleDisposer) {
+        try { toggleDisposer(); } catch (_) {}
+        toggleDisposer = null;
+    }
     if (viewHandle >= 0) {
         try { Web.destroyView(viewHandle); } catch (_) {}
         viewHandle = -1;
@@ -194,4 +272,11 @@ Events.on('resourceStop', (name) => {
     }
 });
 
+if (typeof Exports !== 'undefined' && typeof Exports.register === 'function') {
+    Exports.register('toggle', togglePanel);
+    Exports.register('rebindToggleKey', registerToggleShortcut);
+    Exports.register('getToggleKey', () => currentToggleKey);
+}
+
+registerToggleShortcut(currentToggleKey);
 ensureView();

@@ -10,10 +10,12 @@
     ],
     "clientScripts": [
       "client/radial-controller.js",
+      "client/camera-controller.js",
       "client/main.js"
     ],
     "files": [
       "client/radial-controller.js",
+      "client/camera-controller.js",
       "client/main.js",
       "ui/**/*"
     ],
@@ -29,6 +31,8 @@
       "inventoryGrid",
       "radial",
       "crosshair",
+      "keybinds",
+      "studentJourney",
       "wand",
       "status"
     ],

@@ -420,6 +420,24 @@
         return /^(?:https?|fw):\/\//i.test(raw) ? raw : DEFAULT_ICON;
     }
 
+    const warnedIconFailures = new Set();
+    function warnAndFallbackIcon(imgEl, itemName, fallbackUrl = DEFAULT_ICON) {
+        const failedSrc = String(imgEl?.getAttribute?.('src') || imgEl?.src || '').trim();
+        const safeName = String(itemName || 'item').trim() || 'item';
+        const dedupeKey = `${safeName}|${failedSrc}`;
+        if (failedSrc && !warnedIconFailures.has(dedupeKey)) {
+            warnedIconFailures.add(dedupeKey);
+            try {
+                console.warn('[inventory] ícone falhou:', safeName, failedSrc);
+            } catch (_) { }
+        }
+        const target = fallbackUrl || DEFAULT_ICON;
+        if (imgEl && imgEl.src !== target) {
+            imgEl.onerror = null;
+            imgEl.src = target;
+        }
+    }
+
     let consumeChimeCtx = null;
     function playUiMicroChime(isExpander = false) {
         try {
@@ -717,7 +735,7 @@
         const img = document.createElement('img');
         img.className = 'cell-icon';
         img.src = safeIcon(item.icon, item);
-        img.onerror = () => { if (img.src !== DEFAULT_ICON) img.src = DEFAULT_ICON; };
+        img.onerror = () => warnAndFallbackIcon(img, item.name || item.itemId || spec.label || item.label);
         img.alt = '';
 
         const name = document.createElement('span');
@@ -1306,7 +1324,7 @@
             const img = document.createElement('img');
             img.className = 'tile-icon';
             img.src = safeIcon(item.icon, item);
-            img.onerror = () => { if (img.src !== DEFAULT_ICON) img.src = DEFAULT_ICON; };
+            img.onerror = () => warnAndFallbackIcon(img, item.name || item.itemId || spec.label || item.label);
             img.alt = '';
             iconWrap.appendChild(img);
 
@@ -1408,7 +1426,7 @@
         if (insSizeBadgeEl) insSizeBadgeEl.textContent = `${dim.width}×${dim.height}${placement.rotated ? ' ↻' : ''}`;
         if (insHeroImgEl) {
             insHeroImgEl.src = safeIcon(selected.icon, selected);
-            insHeroImgEl.onerror = () => { if (insHeroImgEl.src !== DEFAULT_ICON) insHeroImgEl.src = DEFAULT_ICON; };
+            insHeroImgEl.onerror = () => warnAndFallbackIcon(insHeroImgEl, selected.name || selected.itemId || spec.label || selected.label);
         }
         if (insNameEl) insNameEl.textContent = spec.label || selected.label || selected.name || 'Item';
         if (insDescEl) insDescEl.textContent = selected.description || 'Objeto catalogado na mochila do bruxo.';
@@ -1835,7 +1853,7 @@
                     icon.className = 'eq-row-icon';
                     icon.src = row.icon;
                     icon.alt = '';
-                    icon.onerror = () => { if (icon.src !== DEFAULT_ICON) icon.src = DEFAULT_ICON; };
+                    icon.onerror = () => warnAndFallbackIcon(icon, row.title);
                     meta.appendChild(icon);
                 }
                 const textWrap = document.createElement('div');
@@ -1926,10 +1944,7 @@
                 thumb.className = `eq-slot-thumb${thumbInfo.isFallback ? ' is-fallback' : ''}`;
                 thumb.src = thumbInfo.src;
                 thumb.alt = '';
-                thumb.onerror = () => {
-                    thumb.onerror = null;
-                    thumb.src = EquipmentAssets?.EQUIPMENT_CATEGORY_ICONS?.[def.id] || DEFAULT_ICON;
-                };
+                thumb.onerror = () => warnAndFallbackIcon(thumb, def.id, EquipmentAssets?.EQUIPMENT_CATEGORY_ICONS?.[def.id] || DEFAULT_ICON);
                 mainWrap.appendChild(thumb);
             }
 

@@ -20,8 +20,8 @@ const MAX_LABEL_LEN = 64;
 const DEFAULT_INTERACTION_KEY = 'alt+f';
 
 const BASE_DEFAULTS = Object.freeze({
-    radius: 250,
-    promptDistance: 220,
+    radius: 350,
+    promptDistance: 320,
     promptOffsetZ: 90,
     cooldownMs: 1500,
     respawnSec: 60,
@@ -323,12 +323,16 @@ function createWorldInteractionService({
     function registerDiegetic(node) {
         if (!node || !node.diegetic || node.diegetic.enabled === false) return false;
         const dropId = diegeticIdFor(node.id);
+        const distanceM = Math.round(clamp(node.diegetic.distanceM, 3, 30, BASE_DEFAULTS.diegetic.distanceM));
+        const promptDistance = Math.round(clamp(node.promptDistance, 25, 2000, BASE_DEFAULTS.promptDistance));
         emitEvent('viccs:worldDrops:register', {
             id: dropId,
             label: node.label,
             kind: node.kind === 'station' ? 'station' : 'node',
             pos: { ...node.position },
-            distanceM: node.diegetic.distanceM,
+            distanceM,
+            promptDistance,
+            beacon: true,
             intensity: node.diegetic.intensity,
         });
         diegeticActive.add(node.id);
@@ -426,10 +430,11 @@ function createWorldInteractionService({
         if (respawnAt !== undefined && ts < respawnAt) {
             deniedCount += 1;
             emitEvent('viccs:worldInteraction:denied', {
+                player: ctx.player || null,
                 nodeId,
+                label: node.label,
                 reason: 'respawning',
                 respawnAt,
-                player: ctx.player || null,
             });
             return { ok: false, reason: 'respawning', nodeId, respawnAt, retryAfterMs: respawnAt - ts };
         }
@@ -445,10 +450,11 @@ function createWorldInteractionService({
                 const retryAfterMs = node.cooldownMs - (ts - lastTs);
                 deniedCount += 1;
                 emitEvent('viccs:worldInteraction:denied', {
+                    player: ctx.player || null,
                     nodeId,
+                    label: node.label,
                     reason: 'cooldown',
                     retryAfterMs,
-                    player: ctx.player || null,
                 });
                 return { ok: false, reason: 'cooldown', nodeId, retryAfterMs };
             }
@@ -458,15 +464,17 @@ function createWorldInteractionService({
         if (!toolVerdict.ok) {
             deniedCount += 1;
             emitEvent('viccs:worldInteraction:denied', {
+                player: ctx.player || null,
                 nodeId,
+                label: node.label,
                 reason: toolVerdict.reason || 'missing_tool',
                 requiredTool: node.requiredTool,
-                player: ctx.player || null,
             });
             return {
                 ok: false,
                 reason: toolVerdict.reason || 'missing_tool',
                 nodeId,
+                label: node.label,
                 requiredTool: node.requiredTool,
             };
         }
@@ -529,7 +537,16 @@ function createWorldInteractionService({
                         allow: async (ctx) => {
                             const v = await verifyTool(node, ctx);
                             if (v.ok) return true;
-                            return v.reason === 'tool_broken'
+                            const reason = v.reason || 'missing_tool';
+                            deniedCount += 1;
+                            emitEvent('viccs:worldInteraction:denied', {
+                                player: ctx?.player || null,
+                                nodeId: node.id,
+                                label: node.label,
+                                reason,
+                                requiredTool: node.requiredTool,
+                            });
+                            return reason === 'tool_broken'
                                 ? `Ferramenta quebrada (${node.requiredTool}).`
                                 : `Requer ferramenta: ${node.requiredTool}.`;
                         },

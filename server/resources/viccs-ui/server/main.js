@@ -1871,6 +1871,228 @@ ViccsCore.registry.register(RESOURCE_NAME, {
 Events.on('viccs:ui:notify', (player, payload) => notify(player, payload));
 Events.on('viccs:ui:parchment', (player, payload) => { void parchment(player, payload); });
 
+// ── Feedback Toast/SFX de Life Skills & Interações de Mundo ──
+const LIFESKILL_LABELS_PT = Object.freeze({
+    herbology: 'Herbologia',
+    potions: 'Poções',
+    mining: 'Mineração',
+    blacksmithing: 'Forja',
+    woodcutting: 'Corte de Madeira',
+    carpentry: 'Marcenaria',
+});
+
+const LIFESKILL_QUALITY_LABELS_PT = Object.freeze({
+    common: 'Comum',
+    fine: 'Fina',
+    superior: 'Superior',
+    masterwork: 'Obra-Prima',
+});
+
+const WORLD_INTERACTION_DENIED_THROTTLE_MS = 1500;
+const worldInteractionDeniedLastAt = new Map();
+
+function resolveLifeSkillLabel(skillId) {
+    const key = String(skillId || '').trim().toLowerCase();
+    return LIFESKILL_LABELS_PT[key] || (key ? key : 'Ofício');
+}
+
+function resolveLifeSkillItemLabel(itemId) {
+    const raw = String(itemId || '').trim();
+    if (!raw) return 'Item';
+    try {
+        const catalog = getOptApi('viccs-items')?.catalog;
+        if (typeof catalog?.label === 'function') {
+            const label = catalog.label(raw, null);
+            if (label && typeof label === 'string' && label.trim()) return label.trim();
+        }
+        const def = catalog?.get?.(raw);
+        if (def?.label && typeof def.label === 'string' && def.label.trim()) return def.label.trim();
+    } catch (_) {}
+    try {
+        const invDef = getOptApi('hmp-inventory')?.items?.get?.(raw);
+        if (invDef?.label && typeof invDef.label === 'string' && invDef.label.trim()) return invDef.label.trim();
+    } catch (_) {}
+    return raw
+        .replace(/^native:/i, '')
+        .replace(/[_-]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function resolveLifeSkillPlayer(payload) {
+    const direct = resolveOnlinePlayer(payload?.player || payload?.playerId);
+    if (direct) return direct;
+    const charId = Number(payload?.characterId || 0);
+    return charId > 0 ? findPlayerByCharacterId(charId) : null;
+}
+
+function notifyLifeSkillCraft(payload, isRefined) {
+    const player = resolveLifeSkillPlayer(payload);
+    if (!player || player.connected === false) return;
+    const output = payload?.output || (Array.isArray(payload?.outputs) ? payload.outputs[0] : null) || {};
+    const itemId = output.itemId || payload?.recipeId || '';
+    const itemLabel = resolveLifeSkillItemLabel(itemId);
+    const qty = Math.max(1, Math.trunc(Number(output.qty) || 1));
+    const qualityKey = String(payload?.quality?.quality || output?.metadata?.quality || 'common').trim().toLowerCase();
+    const qualityLabel = LIFESKILL_QUALITY_LABELS_PT[qualityKey] || qualityKey;
+    const xpAmount = Math.max(0, Math.round(Number(payload?.xpResult?.amount) || 0));
+    const feeGalleons = Math.max(0, Math.round(Number(payload?.feeGalleons) || 0));
+
+    const parts = [`${qty}x ${itemLabel} (${qualityLabel})`];
+    if (xpAmount > 0) parts.push(`+${xpAmount} XP`);
+    if (feeGalleons > 0) parts.push(`Taxa: ${feeGalleons} G`);
+
+    notify(player, {
+        title: isRefined ? 'Refino Concluído' : 'Fabricação Concluída',
+        description: parts.join(' • '),
+        tone: 'reward',
+        duration: 4000,
+    });
+}
+
+Events.on('viccs:lifeskill:gathered', (payload) => {
+    const player = resolveLifeSkillPlayer(payload);
+    if (!player || player.connected === false) return;
+    const items = Array.isArray(payload?.items) ? payload.items : [];
+    const summaryParts = [];
+    for (const entry of items) {
+        const itemId = entry?.itemId || entry?.item || '';
+        const qty = Math.max(1, Math.trunc(Number(entry?.qty ?? entry?.amount ?? entry?.count) || 1));
+        if (!itemId) continue;
+        summaryParts.push(`${qty}x ${resolveLifeSkillItemLabel(itemId)}`);
+    }
+    if (summaryParts.length === 0) return;
+    const xpAmount = Math.max(0, Math.round(Number(payload?.xpResult?.amount) || 0));
+    const description = xpAmount > 0
+        ? `${summaryParts.join(', ')} • +${xpAmount} XP`
+        : summaryParts.join(', ');
+    notify(player, {
+        title: 'Coleta Concluída',
+        description,
+        tone: 'reward',
+        duration: 3600,
+    });
+});
+
+Events.on('viccs:lifeskill:refined', (payload) => notifyLifeSkillCraft(payload, true));
+Events.on('viccs:lifeskill:crafted', (payload) => notifyLifeSkillCraft(payload, false));
+
+Events.on('viccs:lifeskill:levelUp', (payload) => {
+    const player = resolveLifeSkillPlayer(payload);
+    if (!player || player.connected === false) return;
+    const skillName = resolveLifeSkillLabel(payload?.skillId);
+    const level = Math.max(1, Math.trunc(Number(payload?.level) || 1));
+    notify(player, {
+        title: 'Novo Nível de Ofício',
+        description: `Ofício ${skillName} subiu para Nv ${level}!`,
+        tone: 'reward',
+        duration: 4500,
+    });
+});
+
+Events.on('viccs:lifeskill:aptitudeUp', (payload) => {
+    const player = resolveLifeSkillPlayer(payload);
+    if (!player || player.connected === false) return;
+    const skillName = resolveLifeSkillLabel(payload?.skillId);
+    notify(player, {
+        title: 'Aptidão Elevada',
+        description: `Aptitude +1 em ${skillName}!`,
+        tone: 'reward',
+        duration: 4500,
+    });
+});
+
+Events.on('viccs:lifeskill:specialized', (payload) => {
+    const player = resolveLifeSkillPlayer(payload);
+    if (!player || player.connected === false) return;
+    let description;
+    if (payload?.action === 'respec') {
+        description = payload?.toSkillId
+            ? `Especialização alterada para ${resolveLifeSkillLabel(payload.toSkillId)}.`
+            : `Especialização removida de ${resolveLifeSkillLabel(payload?.fromSkillId)}.`;
+    } else {
+        description = `Especialização ativada em ${resolveLifeSkillLabel(payload?.skillId)}!`;
+    }
+    notify(player, {
+        title: 'Especialização de Ofício',
+        description,
+        tone: 'success',
+        duration: 4000,
+    });
+});
+
+Events.on('viccs:lifeskill:nodeDiscovered', (payload) => {
+    const player = resolveLifeSkillPlayer(payload);
+    if (!player || player.connected === false) return;
+    const nodeLabel = String(payload?.label || payload?.nodeId || 'Nó').trim();
+    notify(player, {
+        title: 'Descoberta',
+        description: `Novo nó descoberto: ${nodeLabel}`,
+        tone: 'success',
+        duration: 4000,
+    });
+});
+
+Events.on('viccs:lifeskill:soldToNpc', (payload) => {
+    const player = resolveLifeSkillPlayer(payload);
+    if (!player || player.connected === false) return;
+    const qty = Math.max(1, Math.trunc(Number(payload?.qty) || 1));
+    const itemLabel = resolveLifeSkillItemLabel(payload?.itemId);
+    const total = Math.max(0, Math.round(Number(payload?.totalGalleons) || 0));
+    notify(player, {
+        title: 'Venda Concluída',
+        description: `Vendido ${qty}x ${itemLabel} por ${total} Galeões`,
+        tone: 'reward',
+        duration: 3800,
+    });
+});
+
+Events.on('viccs:lifeskill:furniturePlaced', (payload) => {
+    const player = resolveLifeSkillPlayer(payload);
+    if (!player || player.connected === false) return;
+    notify(player, {
+        title: 'Mobiliário',
+        description: 'Mobiliário posicionado!',
+        tone: 'success',
+        duration: 3400,
+    });
+});
+
+Events.on('viccs:worldInteraction:denied', (payload) => {
+    const player = resolveLifeSkillPlayer(payload);
+    if (!player || player.connected === false) return;
+    const reasonKey = String(payload?.reason || '').trim().toLowerCase();
+    const throttleKey = `${player.id}:${String(payload?.nodeId || '')}:${reasonKey}`;
+    const nowMs = Date.now();
+    const lastMs = worldInteractionDeniedLastAt.get(throttleKey) || 0;
+    if (nowMs - lastMs < WORLD_INTERACTION_DENIED_THROTTLE_MS) return;
+    worldInteractionDeniedLastAt.set(throttleKey, nowMs);
+
+    const requiredTool = payload?.requiredTool ? resolveLifeSkillItemLabel(payload.requiredTool) : '';
+    let description;
+    if (reasonKey === 'tool_broken') {
+        description = 'Sua ferramenta equipada está quebrada. Repare-a antes de continuar.';
+    } else if (reasonKey === 'missing_tool' || reasonKey === 'wrong_tool_type' || reasonKey === 'tool_tier_too_low') {
+        description = requiredTool
+            ? `Ferramenta necessária: ${requiredTool}.`
+            : 'Equipe a ferramenta adequada para interagir aqui.';
+    } else if (reasonKey === 'respawning') {
+        description = 'Este recurso ainda está se regenerando. Aguarde um instante.';
+    } else if (reasonKey === 'cooldown') {
+        description = 'Aguarde um instante antes de interagir novamente.';
+    } else {
+        description = String(payload?.message || 'Não foi possível interagir com este objeto agora.').trim();
+    }
+
+    notify(player, {
+        title: 'Interação Bloqueada',
+        description,
+        tone: 'warning',
+        duration: 3600,
+    });
+});
+
 Events.onClient('viccs:ui:eye:query', (player, raw) => { void handleEyeQuery(player, raw, false); });
 Events.onClient('viccs:ui:eye:scan', (player, raw) => { void handleEyeQuery(player, raw, true); });
 Events.onClient('viccs:ui:eye:trigger', (player, raw) => { void handleEyeTrigger(player, raw); });
@@ -2755,6 +2977,9 @@ Events.on('playerDisconnect', (player) => {
     clearWandToggleState(player.id);
     seatingTracker.releasePlayer(player.id);
     openBookPlayers.delete(player.id);
+    for (const key of worldInteractionDeniedLastAt.keys()) {
+        if (key.startsWith(`${player.id}:`)) worldInteractionDeniedLastAt.delete(key);
+    }
     hubService.forgetPlayer(player.id);
     lootFeedbackService.clearPlayer(player);
 });
@@ -2781,6 +3006,7 @@ Events.on('resourceStop', (name) => {
         voiceController.stop();
         seatingTracker.clear();
         openBookPlayers.clear();
+        worldInteractionDeniedLastAt.clear();
         eyeTargetProviders.clear();
         bookPageProviders.clear();
         hubService.clearCache();

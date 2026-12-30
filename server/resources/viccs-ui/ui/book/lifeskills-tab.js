@@ -237,6 +237,7 @@
         img.src = src;
         img.alt = alt;
         img.addEventListener('error', () => {
+            console.warn('[lifeskills-tab] ícone falhou:', src);
             img.src = `${HL_ICON_BASE}UI_T_Category_Resources.png`;
         }, { once: true });
         return img;
@@ -244,7 +245,40 @@
 
     function render(container, payload = {}, onAction = null) {
         if (!container) return;
-        const safePayload = (payload && typeof payload === 'object') ? payload : {};
+        const isObject = Boolean(payload && typeof payload === 'object');
+        const isEmpty = !isObject || Object.keys(payload).length === 0;
+        const isFailed = isObject && payload.ok === false;
+
+        if (isEmpty || isFailed) {
+            const rootEl = el('section', 'ls-root');
+            rootEl.setAttribute('aria-label', 'Ofícios e Mestrias');
+            const hero = el('header', 'ls-hero');
+            const heroCopy = el('div', 'ls-hero-copy');
+            heroCopy.append(
+                el('span', 'ls-eyebrow', 'Livro de Ofícios • Maestria Artesanal'),
+                el('h2', 'ls-hero-title', 'Ofícios & Especializações'),
+            );
+            hero.appendChild(heroCopy);
+            rootEl.appendChild(hero);
+
+            const message = isFailed
+                ? String(payload.reason || payload.message || 'Não foi possível carregar os dados de Ofícios no momento.')
+                : 'Os dados de Ofícios ainda não foram recebidos. Feche e reabra o livro ou tente novamente em instantes.';
+            if (isFailed) {
+                console.warn('[lifeskills-tab] payload com ok: false:', payload.code || '', message);
+            } else {
+                console.warn('[lifeskills-tab] payload vazio ou inválido recebido em render().');
+            }
+            const emptyBox = el('div', 'ls-empty', message);
+            emptyBox.setAttribute('role', 'status');
+            rootEl.appendChild(emptyBox);
+
+            container.innerHTML = '';
+            container.appendChild(rootEl);
+            return;
+        }
+
+        const safePayload = payload;
         const skills = normalizeSkills(safePayload);
         const discovered = normalizeDiscovered(safePayload);
         const maxSpecs = Math.max(1, Number(safePayload.maxTopSpecializations ?? safePayload.maxSpecializations ?? MAX_SPECIALIZATIONS) || MAX_SPECIALIZATIONS);

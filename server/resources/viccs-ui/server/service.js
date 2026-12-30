@@ -648,7 +648,7 @@ function buildPlayerBookPayload({
             title: String(custom.title || pageId),
             eyebrow: String(custom.eyebrow || 'Sistema de Hogwarts'),
             badge: custom.badge ? String(custom.badge) : '',
-            statusText: String(custom.statusText ?? custom.body ?? ''),
+            statusText: String(custom.statusText ?? custom.status ?? custom.body ?? ''),
             missingRequirement: custom.missingRequirement || null,
             stats: normalizedStats,
             tags: Array.isArray(custom.tags) ? custom.tags : [],
@@ -656,6 +656,7 @@ function buildPlayerBookPayload({
             ...(custom.providerId ? { providerId: String(custom.providerId) } : {}),
             ...(custom.grimoire && typeof custom.grimoire === 'object' ? { grimoire: custom.grimoire } : {}),
             ...(custom.classesView && typeof custom.classesView === 'object' ? { classesView: custom.classesView } : {}),
+            ...(custom.lifeskillsView && typeof custom.lifeskillsView === 'object' ? { lifeskillsView: custom.lifeskillsView } : {}),
         };
         const existingIdx = pages.findIndex((p) => p.id === pageId);
         if (existingIdx >= 0) {

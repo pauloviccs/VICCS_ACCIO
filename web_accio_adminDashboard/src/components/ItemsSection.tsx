@@ -231,10 +231,12 @@ function resolvePreviewUrl(raw: string): string | null {
 function AssetPreview({
   src,
   label,
+  itemId,
   size = 'md',
 }: {
   src: string;
   label: string;
+  itemId?: string;
   size?: 'sm' | 'md';
 }) {
   const [broken, setBroken] = useState(false);
@@ -266,9 +268,44 @@ function AssetPreview({
         alt={label}
         title={clean}
         loading="lazy"
-        onError={() => setBroken(true)}
+        onError={() => {
+          console.warn('[items-panel] thumbnail falhou:', {
+            itemId: itemId || undefined,
+            label,
+            rawUrl: clean,
+            resolvedUrl: previewUrl,
+          });
+          setBroken(true);
+        }}
         className={`${dim} shrink-0 border border-[#D89B35]/35 bg-[#0A0808] object-contain p-0.5`}
       />
+    );
+  }
+
+  if (previewUrl && broken) {
+    const errorTitle = [
+      `Thumbnail falhou ao carregar (${itemId || label}).`,
+      `URL original: ${clean}`,
+      `URL resolvida: ${previewUrl}`,
+      'Verifique se o asset existe no build dist/ ou em /api/item-assets.',
+    ].join('\n');
+    return (
+      <div
+        role="img"
+        aria-label={`Thumbnail falhou: ${label}`}
+        className={`${dim} shrink-0 border border-amber-500/60 bg-amber-950/45 flex flex-col items-center justify-center px-0.5 text-center gap-0.5`}
+        title={errorTitle}
+      >
+        <AlertTriangle className={size === 'sm' ? 'h-3.5 w-3.5 text-amber-300' : 'h-5 w-5 text-amber-300'} />
+        <span className="font-mono-num text-[8px] leading-none uppercase text-amber-200 font-semibold">
+          falhou
+        </span>
+        {size === 'md' && (
+          <span className="font-mono-num text-[8px] leading-tight text-amber-300/90">
+            dist / api
+          </span>
+        )}
+      </div>
     );
   }
 
@@ -277,7 +314,7 @@ function AssetPreview({
     return (
       <div
         className={`${dim} shrink-0 border border-[#D89B35]/40 bg-[#1a1212] flex flex-col items-center justify-center px-1 text-center`}
-        title={clean}
+        title={`Caminho fw:// fora do proxy /api/item-assets (use ui/assets ou dist/icons): ${clean}`}
       >
         <ImageIcon className={size === 'sm' ? 'h-3.5 w-3.5 text-[#D89B35]' : 'h-5 w-5 text-[#D89B35] mb-1'} />
         {size === 'md' && (
@@ -293,12 +330,12 @@ function AssetPreview({
   return (
     <div
       className={`${dim} shrink-0 border border-[#D89B35]/25 bg-[#0A0808] flex flex-col items-center justify-center px-1 text-center`}
-      title={broken ? `Asset não encontrado: ${clean}` : clean}
+      title={clean}
     >
       <ImageIcon className="h-4 w-4 text-[#96877a]" />
       {size === 'md' && (
         <span className="font-mono-num text-[8px] text-[#96877a] truncate w-full mt-0.5">
-          {broken ? 'sem preview' : clean.split('/').pop()}
+          {clean.split('/').pop()}
         </span>
       )}
     </div>
@@ -862,7 +899,7 @@ export const ItemsSection: React.FC<ItemsSectionProps> = ({ token, user, onNotif
                       key={item.id}
                       className={`border border-[#D89B35]/22 border-l-4 ${RARITY_LEFT_BORDER[item.rarity]} bg-[#141010] hover:bg-[#191313] transition-colors p-3.5 flex items-start gap-3`}
                     >
-                      <AssetPreview src={item.image || item.icon} label={item.label} size="sm" />
+                      <AssetPreview src={item.image || item.icon} label={item.label} itemId={item.id} size="sm" />
 
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex items-start justify-between gap-2">
@@ -1178,7 +1215,7 @@ export const ItemsSection: React.FC<ItemsSectionProps> = ({ token, user, onNotif
                   Ícone & Imagem (fw://, /assets/ ou relativo seguro)
                 </h3>
                 <div className="flex items-start gap-4">
-                  <AssetPreview src={form.image || form.icon} label={form.label || 'Preview'} size="md" />
+                  <AssetPreview src={form.image || form.icon} label={form.label || 'Preview'} itemId={form.id || undefined} size="md" />
                   <div className="flex-1 space-y-2.5">
                     <div className="space-y-1">
                       <label className="text-xs font-semibold text-[#f3ede2]" htmlFor="item-icon">

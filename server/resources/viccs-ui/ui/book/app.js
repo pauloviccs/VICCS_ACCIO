@@ -1084,19 +1084,48 @@ function renderActivePage() {
             classesBookController = window.ViccsClassesBook.createClassesBookRenderer({ container: classesBookEl, send });
         }
         classesBookController.render(page.classesView);
-    } else if (page.lifeskillsView && lifeskillsBookEl && window.ViccsLifeSkillsTab?.render) {
+    } else if (page.id === 'lifeskills' || page.lifeskillsView) {
         classesBookEl?.classList?.add?.('hidden');
         statsEl.classList?.add?.('hidden');
         statsEl.replaceChildren();
-        lifeskillsBookEl.classList?.remove?.('hidden');
-        window.ViccsLifeSkillsTab.render(lifeskillsBookEl, page.lifeskillsView, (actionId, payload) => {
-            send('action', {
-                action: 'provider-action',
-                providerId: page.providerId || 'viccs-lifeskills:lifeskills',
-                actionId,
-                payload,
-            });
-        });
+        const renderLifeskillsFallback = (message) => {
+            if (!lifeskillsBookEl) {
+                statsEl.classList?.remove?.('hidden');
+                statsEl.replaceChildren(createStatCard({ label: 'Ofícios & Artesanato', value: message }));
+                return;
+            }
+            const box = document.createElement('div');
+            box.className = 'ls-empty';
+            box.setAttribute('role', 'status');
+            box.textContent = message;
+            lifeskillsBookEl.replaceChildren(box);
+            lifeskillsBookEl.classList?.remove?.('hidden');
+        };
+        if (!lifeskillsBookEl) {
+            console.warn('[viccs-ui][book] contêiner #page-lifeskills-book não encontrado.');
+            renderLifeskillsFallback('Não foi possível abrir o painel de Ofícios & Artesanato porque o contêiner da aba não está disponível.');
+        } else if (!page.lifeskillsView) {
+            console.warn('[viccs-ui][book] página lifeskills recebida sem lifeskillsView.');
+            renderLifeskillsFallback('Os dados de Ofícios & Artesanato não foram carregados pelo servidor. Tente reabrir o livro em alguns instantes.');
+        } else if (typeof window.ViccsLifeSkillsTab?.render !== 'function') {
+            console.warn('[viccs-ui][book] window.ViccsLifeSkillsTab.render indisponível.');
+            renderLifeskillsFallback('O módulo visual de Ofícios & Artesanato não foi carregado. Recarregue a interface para tentar novamente.');
+        } else {
+            lifeskillsBookEl.classList?.remove?.('hidden');
+            try {
+                window.ViccsLifeSkillsTab.render(lifeskillsBookEl, page.lifeskillsView, (actionId, payload) => {
+                    send('action', {
+                        action: 'provider-action',
+                        providerId: page.providerId || 'viccs-lifeskills:lifeskills',
+                        actionId,
+                        payload,
+                    });
+                });
+            } catch (err) {
+                console.warn('[viccs-ui][book] erro ao renderizar aba de Ofícios & Artesanato:', err);
+                renderLifeskillsFallback('Ocorreu um erro ao exibir Ofícios & Artesanato. Tente fechar e reabrir o livro.');
+            }
+        }
     } else if (page.grimoire && typeof page.grimoire === 'object') {
         classesBookEl?.classList?.add?.('hidden');
         lifeskillsBookEl?.classList?.add?.('hidden');

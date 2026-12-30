@@ -8,7 +8,11 @@
     "serverScripts": [
       "server/main.js"
     ],
+    "clientScripts": [
+      "client/main.js"
+    ],
     "files": [
+      "client/main.js",
       "ui/**/*"
     ],
     "exports": [
@@ -17,6 +21,7 @@
       "recipes",
       "potions",
       "furniture",
+      "getDiscoveredNodeIds",
       "status"
     ],
     "resourceDependencies": [
@@ -30,6 +35,10 @@
       },
       {
         "name": "hmp-inventory",
+        "version": "0.12.0"
+      },
+      {
+        "name": "hmp-blips",
         "version": "0.12.0"
       },
       {

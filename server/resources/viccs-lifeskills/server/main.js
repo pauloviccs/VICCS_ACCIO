@@ -330,6 +330,42 @@ async function enrichRecipesForStation(player, station, recipes, snap) {
     return out;
 }
 
+async function buildStationViewPayload(player, station) {
+    const snap = await service.getSnapshot(player);
+    const rawRecipes = allRecipes.filter((r) => recipeMatchesStation(r, station));
+    const stationRecipes = await enrichRecipesForStation(player, station, rawRecipes, snap);
+    const feeGalleons = service.computeStationFee(station);
+    const sSkill = String(station.skillId || station.skill || '').trim().toLowerCase();
+    const skillView = snap?.skillsById?.[sSkill] || null;
+    const econ = getOptApi('viccs-economy');
+    let playerGalleons;
+    if (typeof econ?.wallets?.get === 'function') {
+        try {
+            const wallet = await econ.wallets.get(player);
+            if (Number.isFinite(Number(wallet?.galleons ?? wallet?.balance))) {
+                playerGalleons = Number(wallet.galleons ?? wallet.balance);
+            }
+        } catch (_) {}
+    }
+    const toolsApi = ViccsItems?.tools || getOptApi('viccs-items')?.tools || null;
+    let equippedTool = null;
+    if (typeof toolsApi?.getEquippedTool === 'function') {
+        try { equippedTool = await toolsApi.getEquippedTool(player, 'main'); } catch (_) {}
+    }
+    const stationPayload = {
+        ...station,
+        skillId: sSkill,
+        maxTier: station.tierMax ?? station.maxTier ?? station.tier ?? 1,
+        region: station.region || station.hub || station.location || station.area || '',
+        feeGalleons,
+        playerLevel: skillView?.level ?? 1,
+        playerGalleons,
+        tool: equippedTool,
+        awaitServerResult: true,
+    };
+    return { station: stationPayload, recipes: stationRecipes, snapshot: snap };
+}
+
 Events.on('viccs:worldInteraction:triggered', async (payload) => {
     try {
         const player = payload?.player;
@@ -337,45 +373,26 @@ Events.on('viccs:worldInteraction:triggered', async (payload) => {
         if (!player || !id) return;
         const node = nodesById.get(id);
         if (node) {
-            await service.gatherFromNode(player, node);
+            const res = await service.gatherFromNode(player, node);
+            if (!res?.ok) {
+                const reason = String(res?.reason || 'Não foi possível coletar deste nó agora.').trim();
+                const tone = (res?.code === 'DELIVERY_FAILED' || res?.code === 'INVENTORY_UNAVAILABLE' || res?.code === 'INVALID_NODE')
+                    ? 'error'
+                    : 'warning';
+                Events.emit('viccs:ui:notify', player, {
+                    title: node.label || 'Coleta',
+                    description: reason,
+                    tone,
+                    duration: 3600,
+                });
+            }
             return;
         }
         const station = stationsById.get(id);
         if (station) {
-            const snap = await service.getSnapshot(player);
-            const rawRecipes = allRecipes.filter((r) => recipeMatchesStation(r, station));
-            const stationRecipes = await enrichRecipesForStation(player, station, rawRecipes, snap);
-            const feeGalleons = service.computeStationFee(station);
-            const sSkill = String(station.skillId || station.skill || '').trim().toLowerCase();
-            const skillView = snap?.skillsById?.[sSkill] || null;
-            const econ = getOptApi('viccs-economy');
-            let playerGalleons;
-            if (typeof econ?.wallets?.get === 'function') {
-                try {
-                    const wallet = await econ.wallets.get(player);
-                    if (Number.isFinite(Number(wallet?.galleons ?? wallet?.balance))) {
-                        playerGalleons = Number(wallet.galleons ?? wallet.balance);
-                    }
-                } catch (_) {}
-            }
-            const toolsApi = ViccsItems?.tools || getOptApi('viccs-items')?.tools || null;
-            let equippedTool = null;
-            if (typeof toolsApi?.getEquippedTool === 'function') {
-                try { equippedTool = await toolsApi.getEquippedTool(player, 'main'); } catch (_) {}
-            }
-            const stationPayload = {
-                ...station,
-                skillId: sSkill,
-                maxTier: station.tierMax ?? station.maxTier ?? station.tier ?? 1,
-                region: station.region || station.hub || station.location || station.area || '',
-                feeGalleons,
-                playerLevel: skillView?.level ?? 1,
-                playerGalleons,
-                tool: equippedTool,
-                awaitServerResult: true,
-            };
-            Events.emit('viccs:lifeskill:stationOpened', { player, stationId: station.id, station: stationPayload });
-            player.emit?.('lifeskill:station', JSON.stringify({ station: stationPayload, recipes: stationRecipes, snapshot: snap }));
+            const viewData = await buildStationViewPayload(player, station);
+            Events.emit('viccs:lifeskill:stationOpened', { player, stationId: station.id, station: viewData.station });
+            player.emit?.('lifeskill:station', JSON.stringify(viewData));
         }
     } catch (err) {
         logger.warn(`Erro em viccs:worldInteraction:triggered: ${err instanceof Error ? err.message : String(err)}`);
@@ -424,6 +441,12 @@ if (typeof Events.onClient === 'function') {
         }
         const qKey = String(lastRes?.quality?.quality || 'common');
         const qLabels = { common: 'Comum', fine: 'Fina', superior: 'Superior', masterwork: 'Obra-Prima' };
+        try {
+            const refreshed = await buildStationViewPayload(player, station);
+            player?.emit?.('lifeskill:station', JSON.stringify(refreshed));
+        } catch (err) {
+            logger.warn(`Falha ao atualizar estação '${stationId}' após craft: ${err instanceof Error ? err.message : String(err)}`);
+        }
         player?.emit?.('lifeskill:station:result', JSON.stringify({
             ok: true,
             completed,

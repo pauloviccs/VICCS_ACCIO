@@ -170,6 +170,13 @@ function matchesToolRequirement(tool, requiredSpec, def = null) {
     return false;
 }
 
+function resolveNativeBlipIcon(rawIcon) {
+    if (typeof rawIcon !== 'string') return undefined;
+    const trimmed = rawIcon.trim();
+    if (!trimmed || trimmed.includes('://') || trimmed.includes('/')) return undefined;
+    return trimmed;
+}
+
 function isHogwartsStation(station) {
     if (!station || typeof station !== 'object') return false;
     if (station.isHogwarts === true) return true;
@@ -692,18 +699,22 @@ function createLifeSkillService({
         const blipsApi = opts.blipsApi || resolveApi(getBlipsApi);
         if (blipsApi?.markers?.upsert && nodeDef?.position) {
             try {
-                await Promise.resolve(blipsApi.markers.upsert({
+                const nativeIcon = resolveNativeBlipIcon(nodeDef.icon);
+                const markerPayload = {
                     id: `ls_node_${nodeId}`,
                     resource: 'viccs-lifeskills',
+                    kind: 'marker',
+                    areaId: String(nodeDef.mapId || 'Overland').trim() || 'Overland',
                     category: 'lifeskill',
                     label: String(nodeDef.label || nodeId),
-                    icon: nodeDef.icon || undefined,
                     position: nodeDef.position,
                     audience: [player],
                     ttl: 0,
                     showOnHud: false,
                     showDistance: true,
-                }));
+                };
+                if (nativeIcon) markerPayload.icon = nativeIcon;
+                await Promise.resolve(blipsApi.markers.upsert(markerPayload));
             } catch (err) {
                 warn(`Falha ao registrar blip privado do nó '${nodeId}': ${err?.message || err}`);
             }
@@ -764,18 +775,22 @@ function createLifeSkillService({
         for (const station of stationRegistry.values()) {
             if (!station.position) continue;
             try {
-                await Promise.resolve(blipsApi.markers.upsert({
+                const nativeIcon = resolveNativeBlipIcon(station.icon);
+                const markerPayload = {
                     id: `ls_station_${station.id}`,
                     resource: 'viccs-lifeskills',
+                    kind: 'marker',
+                    areaId: String(station.mapId || 'Overland').trim() || 'Overland',
                     category: 'lifeskill',
                     label: String(station.label || station.id),
-                    icon: station.icon || undefined,
                     position: station.position,
                     audience: 'all',
                     ttl: 0,
                     showOnHud: false,
                     showDistance: true,
-                }));
+                };
+                if (nativeIcon) markerPayload.icon = nativeIcon;
+                await Promise.resolve(blipsApi.markers.upsert(markerPayload));
                 published += 1;
             } catch (err) {
                 warn(`Falha ao publicar blip público da estação '${station.id}': ${err?.message || err}`);

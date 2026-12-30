@@ -29,6 +29,34 @@ const { registerCommands } = require('./commands');
 const startedAt = Date.now();
 let ready = false;
 let streamerTimer = null;
+let pendingShopSyncTimer = null;
+const SHOP_ITEM_PROVIDERS = new Set(['hmp-inventory', 'viccs-items', 'viccs-quests']);
+const startedShopItemProviders = new Set();
+
+function areShopItemProvidersReady() {
+    const itemsReady = startedShopItemProviders.has('viccs-items') || Boolean(safeImport('viccs-items')?.status?.()?.ready);
+    const questsReady = startedShopItemProviders.has('viccs-quests') || Boolean(safeImport('viccs-quests')?.status?.()?.ready);
+    const invReady = Boolean(safeImport('hmp-inventory')?.items?.get);
+    return invReady && itemsReady && questsReady;
+}
+
+function clearPendingShopSyncTimer() {
+    if (pendingShopSyncTimer) {
+        clearTimeout(pendingShopSyncTimer);
+        pendingShopSyncTimer = null;
+    }
+}
+
+function schedulePendingShopSyncFlush() {
+    if (pendingShopSyncTimer || !shopService?.getPendingSyncCount?.()) return;
+    pendingShopSyncTimer = setTimeout(() => {
+        pendingShopSyncTimer = null;
+        if (shopService?.getPendingSyncCount?.() > 0) {
+            shopService.syncPendingToHmpShops({ deferMissingItems: false });
+        }
+    }, 15000);
+    if (typeof pendingShopSyncTimer.unref === 'function') pendingShopSyncTimer.unref();
+}
 
 const Hmp = Imports.get('hmp-lib');
 const MySQL = Imports.get('hmp-mysql');
@@ -469,8 +497,39 @@ Events.on('viccs:admin:permissions', () => {
     void eventHandlers.revalidateStudios(listOnlinePlayers);
 });
 
+Events.on('resourceStart', (name) => {
+    if (!name) return;
+    if (SHOP_ITEM_PROVIDERS.has(name)) {
+        startedShopItemProviders.add(name);
+    }
+    if (!ready) return;
+    if (name === 'hmp-shops') {
+        const providersReady = areShopItemProvidersReady();
+        shopService.syncAllToHmpShops({ deferMissingItems: !providersReady });
+        if (!providersReady) {
+            schedulePendingShopSyncFlush();
+        } else {
+            clearPendingShopSyncTimer();
+        }
+        return;
+    }
+    if (SHOP_ITEM_PROVIDERS.has(name) && shopService.getPendingSyncCount() > 0) {
+        const providersReady = areShopItemProvidersReady();
+        const synced = shopService.syncPendingToHmpShops({ deferMissingItems: !providersReady });
+        if (synced > 0) {
+            logger.info(`[viccs-builder] ${synced} loja(s) pendente(s) sincronizada(s) após start de '${name}'.`);
+        }
+        if (providersReady || shopService.getPendingSyncCount() === 0) {
+            clearPendingShopSyncTimer();
+        } else {
+            schedulePendingShopSyncFlush();
+        }
+    }
+});
+
 Events.on('resourceStop', (name) => {
     if (name && name !== RESOURCE_NAME) return;
+    clearPendingShopSyncTimer();
     if (streamerTimer) {
         clearInterval(streamerTimer);
         streamerTimer = null;
@@ -487,12 +546,17 @@ Events.on('resourceStop', (name) => {
     try {
         const catalogLoaded = propService.loadCatalog();
         await database.init();
+        const providersReady = areShopItemProvidersReady();
         const [pCount, nCount, dCount, sCount] = await Promise.all([
             propService.hydrateFromDb(),
             npcService.hydrateFromDb(),
             dialogueService.hydrateFromDb(),
-            shopService.hydrateFromDb(),
+            shopService.hydrateFromDb({ deferMissingItems: !providersReady }),
         ]);
+        if (shopService.getPendingSyncCount() > 0) {
+            logger.info(`[viccs-builder] ${shopService.getPendingSyncCount()} loja(s) aguardando registro de itens (viccs-items/viccs-quests).`);
+            schedulePendingShopSyncFlush();
+        }
 
         eventHandlers.register();
         registerCommands({

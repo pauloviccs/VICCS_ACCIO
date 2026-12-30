@@ -29,7 +29,7 @@
     function resolveIcon(input, fallback = 'UI_T_Category_Recipes.png') {
         const raw = String(input || '').trim();
         if (!raw) return `${HL_ICON_BASE}${fallback}`;
-        if (raw.startsWith('fw://') || raw.startsWith('http://') || raw.startsWith('https://') || raw.startsWith('data:')) {
+        if (/^(?:fw|https?):\/\//i.test(raw) || raw.startsWith('data:')) {
             return raw;
         }
         return `${HL_ICON_BASE}${raw}`;
@@ -41,6 +41,7 @@
         img.src = src;
         img.alt = alt;
         img.addEventListener('error', () => {
+            console.warn('[lifeskill-station] ícone falhou:', src);
             img.src = `${HL_ICON_BASE}UI_T_Category_Resources.png`;
         }, { once: true });
         return img;
@@ -540,39 +541,59 @@
             if (ev.key === 'Escape') hide();
         });
 
-        root.addEventListener('lifeskill:station', (ev) => {
-            const detail = ev?.detail;
-            if (detail && detail.open === false) {
-                hide();
-                return;
+        function parseIncomingPayload(raw) {
+            if (typeof raw === 'string') {
+                try {
+                    const parsed = JSON.parse(raw);
+                    return parsed && typeof parsed === 'object' ? parsed : {};
+                } catch (_) {
+                    return {};
+                }
             }
-            render(detail || {});
+            return raw && typeof raw === 'object' ? raw : {};
+        }
+
+        function handleStationPayload(raw) {
+            const parsed = parseIncomingPayload(raw);
+            if (parsed && parsed.open === false) hide();
+            else render(parsed || {});
+        }
+
+        function handleStationResultPayload(raw) {
+            const parsed = parseIncomingPayload(raw);
+            if (state.progressTimer) {
+                clearInterval(state.progressTimer);
+                state.progressTimer = null;
+            }
+            state.crafting = false;
+            setProgress(parsed?.ok === false ? 0 : 100, parsed?.ok === false ? 'Falha na produção' : 'Concluído');
+            showResult(parsed || {});
+            renderDetail();
+        }
+
+        root.addEventListener('lifeskill:station', (ev) => {
+            handleStationPayload(ev?.detail || {});
+        });
+        root.addEventListener('lifeskill:station:result', (ev) => {
+            handleStationResultPayload(ev?.detail || {});
+        });
+
+        root.addEventListener('message', (ev) => {
+            const msg = parseIncomingPayload(ev?.data);
+            const eventName = String(msg.event || msg.type || msg.name || '').trim();
+            if (eventName === 'lifeskill:station') {
+                handleStationPayload(msg.payload ?? msg.data ?? msg.detail ?? msg);
+            } else if (eventName === 'lifeskill:station:result') {
+                handleStationResultPayload(msg.payload ?? msg.data ?? msg.detail ?? msg);
+            }
         });
 
         if (root.hmp && typeof root.hmp.on === 'function') {
-            root.hmp.on('lifeskill:station', (raw) => {
-                let parsed = raw;
-                if (typeof raw === 'string') {
-                    try { parsed = JSON.parse(raw); } catch (_) { parsed = {}; }
-                }
-                if (parsed && parsed.open === false) hide();
-                else render(parsed || {});
-            });
-            root.hmp.on('lifeskill:station:result', (raw) => {
-                let parsed = raw;
-                if (typeof raw === 'string') {
-                    try { parsed = JSON.parse(raw); } catch (_) { parsed = {}; }
-                }
-                if (state.progressTimer) {
-                    clearInterval(state.progressTimer);
-                    state.progressTimer = null;
-                }
-                state.crafting = false;
-                setProgress(parsed?.ok === false ? 0 : 100, parsed?.ok === false ? 'Falha na produção' : 'Concluído');
-                showResult(parsed || {});
-                renderDetail();
-            });
+            root.hmp.on('lifeskill:station', handleStationPayload);
+            root.hmp.on('lifeskill:station:result', handleStationResultPayload);
         }
+
+        emitGame('ready', {});
     }
 
     bindEvents();

@@ -90,16 +90,26 @@ function createWorldMapBridge({
             y: py,
             z: Number.isFinite(pz) ? pz : 0,
         }, { detail: true });
-        const icon = String(entry.icon || 'landmark').trim().toLowerCase() || 'landmark';
+        const rawIcon = String(entry.icon || 'landmark').trim() || 'landmark';
+        const iconLower = rawIcon.toLowerCase();
+        const icon = rawIcon.includes('://') ? rawIcon : iconLower;
         const rawCat = String(entry.category || '').trim().toLowerCase();
-        const category = (rawCat && rawCat !== 'custom') ? rawCat : (ICON_CATEGORY_FALLBACK[icon] || 'landmark');
+        const category = (rawCat && rawCat !== 'custom') ? rawCat : (ICON_CATEGORY_FALLBACK[iconLower] || 'landmark');
+        const rawFee = entry.feeGalleons;
+        const feeGalleons = (rawFee !== undefined && rawFee !== null && Number.isFinite(Number(rawFee)))
+            ? Math.max(0, Math.round(Number(rawFee)))
+            : null;
         return {
             id: String(entry.id || ''),
             category,
+            kind: entry.kind ? String(entry.kind).trim().toLowerCase() : null,
             icon,
             color: String(entry.color || '#f5c451'),
             label: String(entry.label || entry.id || 'Marcador'),
             description: String(entry.description || ''),
+            region: entry.region ? String(entry.region).trim() : '',
+            feeGalleons,
+            tierLabel: entry.tierLabel ? String(entry.tierLabel).trim() : '',
             areaId,
             mapId,
             position: {
@@ -117,7 +127,20 @@ function createWorldMapBridge({
         };
     }
 
-    function getAllCustomBlips() {
+    function formatStationTierLabel(st) {
+        if (!st || typeof st !== 'object') return '';
+        if (st.tierLabel) return String(st.tierLabel);
+        const minT = Number(st.minTier ?? st.tierMin);
+        const maxT = Number(st.maxTier ?? st.tierMax);
+        if (Number.isFinite(minT) && Number.isFinite(maxT) && minT > 0 && maxT > 0) {
+            return minT === maxT ? `T${minT}` : `T${minT}–T${maxT}`;
+        }
+        const single = Number(st.tier);
+        if (Number.isFinite(single) && single > 0) return `T${single}`;
+        return '';
+    }
+
+    function getAdminCustomBlips() {
         if (Array.isArray(cachedCustomBlips)) return cachedCustomBlips;
         try {
             const adminApi = getOptApi?.('viccs-admin');
@@ -133,6 +156,69 @@ function createWorldMapBridge({
         const list = Array.isArray(fileRows?.blips) ? fileRows.blips : (Array.isArray(fileRows) ? fileRows : []);
         cachedCustomBlips = list.map(normalizeBlipRecord).filter(Boolean);
         return cachedCustomBlips;
+    }
+
+    function collectLifeSkillCustomBlips() {
+        const out = [];
+        try {
+            const lsApi = getOptApi?.('viccs-lifeskills');
+            const stationsList = typeof lsApi?.stations?.list === 'function' ? lsApi.stations.list() : [];
+            if (Array.isArray(stationsList)) {
+                for (const st of stationsList) {
+                    if (!st || !st.id || !st.position) continue;
+                    const rawFee = Number(st.feeGalleons ?? st.fee ?? 0);
+                    out.push(normalizeBlipRecord({
+                        id: `ls_station_${st.id}`,
+                        label: st.label || st.id,
+                        category: 'lifeskill',
+                        kind: 'station',
+                        alwaysVisible: true,
+                        requiresDiscovery: false,
+                        areaId: st.mapId || 'Overland',
+                        position: st.position,
+                        icon: st.icon,
+                        region: st.hub || st.region || st.location || st.area || '',
+                        feeGalleons: Number.isFinite(rawFee) ? Math.max(0, Math.round(rawFee)) : 0,
+                        tierLabel: formatStationTierLabel(st),
+                    }));
+                }
+            }
+            const nodesList = typeof lsApi?.stations?.listNodes === 'function' ? lsApi.stations.listNodes() : [];
+            if (Array.isArray(nodesList)) {
+                for (const n of nodesList) {
+                    if (!n || !n.id || !n.position) continue;
+                    out.push(normalizeBlipRecord({
+                        id: `ls_node_${n.id}`,
+                        nodeId: n.id,
+                        label: n.label || n.id,
+                        category: 'lifeskill',
+                        kind: 'node',
+                        alwaysVisible: false,
+                        requiresDiscovery: true,
+                        areaId: n.mapId || 'Overland',
+                        position: n.position,
+                        icon: n.icon,
+                    }));
+                }
+            }
+        } catch (_) { }
+        return out.filter(Boolean);
+    }
+
+    function getAllCustomBlips() {
+        const adminBlips = getAdminCustomBlips();
+        const lsBlips = collectLifeSkillCustomBlips();
+        const out = [];
+        const seen = new Set();
+        for (const item of [...adminBlips, ...lsBlips]) {
+            if (!item) continue;
+            if (item.id) {
+                if (seen.has(item.id)) continue;
+                seen.add(item.id);
+            }
+            out.push(item);
+        }
+        return out;
     }
 
     async function getPlayerVisibilityContext(player) {

@@ -354,6 +354,7 @@ let worldMapState = {
     npcs: [],
     players: [],
     waypoint: null,
+    discoveredNodeIds: [],
 };
 const activeToggleSpells = new Set();
 
@@ -4758,6 +4759,7 @@ function buildWorldMapSnapshot() {
         native: collectNativeMapIcons(playerAreaId),
         players: worldMapState.players || [],
         waypoint: worldMapState.waypoint || null,
+        discoveredNodeIds: worldMapState.discoveredNodeIds || [],
     };
 }
 
@@ -6081,6 +6083,7 @@ Events.on('viccs:ui:worldmap:data', (raw) => {
     if (Array.isArray(d.npcs)) worldMapState.npcs = d.npcs;
     if (Array.isArray(d.players)) worldMapState.players = d.players;
     if ('waypoint' in d) worldMapState.waypoint = d.waypoint || null;
+    worldMapState.discoveredNodeIds = Array.isArray(d.discoveredNodeIds) ? d.discoveredNodeIds : [];
     pushHudUpdate();
     if (worldMapOpen && worldMapView >= 0) {
         Web.emit(worldMapView, 'viccs:ui:worldmap:update', buildWorldMapSnapshot());

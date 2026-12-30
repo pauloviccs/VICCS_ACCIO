@@ -23,8 +23,23 @@ function createShopService({
 }) {
     const shops = new Map();
     const hmpDisposers = new Map();
+    const pendingSyncIds = new Set();
     const sessions = new Map();
     const inFlightTrades = new Set();
+
+    function findMissingShopItems(shop) {
+        const invApi = getInventoryApi?.();
+        if (typeof invApi?.items?.get !== 'function') return null;
+        const missing = [];
+        for (const offer of (Array.isArray(shop?.offers) ? shop.offers : [])) {
+            const itemId = String(offer?.item || '').trim();
+            if (!itemId) continue;
+            if (!invApi.items.get(itemId)) {
+                missing.push(itemId);
+            }
+        }
+        return missing;
+    }
 
     function emitShopError(player, message, code = null) {
         if (!player || player.connected === false) return;
@@ -85,20 +100,34 @@ function createShopService({
             try { disp(); } catch (_) { }
         }
         hmpDisposers.delete(shopId);
+        pendingSyncIds.delete(shopId);
         try {
             const hmpShops = getShopsApi?.();
             hmpShops?.shops?.unregister?.(shopId, 'viccs-builder');
         } catch (_) { }
     }
 
-    function syncOneToHmpShops(shop) {
+    function syncOneToHmpShops(shop, options = {}) {
+        const deferMissingItems = options?.deferMissingItems === true;
         unregisterFromHmp(shop.shopId);
         if (!shop.enabled || !Array.isArray(shop.offers) || shop.offers.length === 0) {
             return false;
         }
         const hmpShops = getShopsApi?.();
         if (typeof hmpShops?.shops?.register !== 'function') {
+            pendingSyncIds.add(shop.shopId);
             return false;
+        }
+
+        if (deferMissingItems) {
+            const missing = findMissingShopItems(shop);
+            if (missing === null || missing.length > 0) {
+                pendingSyncIds.add(shop.shopId);
+                logger?.debug?.(
+                    `[viccs-builder] Registro da loja '${shop.shopId}' aguardando itens (${missing === null ? 'hmp-inventory indisponível' : missing.join(', ')}).`,
+                );
+                return false;
+            }
         }
 
         try {
@@ -128,6 +157,7 @@ function createShopService({
             if (typeof dispose === 'function') {
                 hmpDisposers.set(shop.shopId, dispose);
             }
+            pendingSyncIds.delete(shop.shopId);
             return true;
         } catch (err) {
             logger?.warn?.(`[viccs-builder] Falha ao registrar loja '${shop.shopId}' no hmp-shops: ${err instanceof Error ? err.message : String(err)}`);
@@ -135,23 +165,37 @@ function createShopService({
         }
     }
 
-    function syncAllToHmpShops() {
+    function syncAllToHmpShops(options = {}) {
         let count = 0;
         for (const shop of shops.values()) {
-            if (syncOneToHmpShops(shop)) count++;
+            if (syncOneToHmpShops(shop, options)) count++;
         }
         return count;
     }
 
-    async function hydrateFromDb() {
+    function syncPendingToHmpShops(options = {}) {
+        let count = 0;
+        for (const shopId of [...pendingSyncIds]) {
+            const shop = shops.get(shopId);
+            if (!shop) {
+                pendingSyncIds.delete(shopId);
+                continue;
+            }
+            if (syncOneToHmpShops(shop, options)) count++;
+        }
+        return count;
+    }
+
+    async function hydrateFromDb(options = {}) {
         const rows = typeof database?.listShops === 'function' ? await database.listShops() : [];
         shops.clear();
+        pendingSyncIds.clear();
         for (const row of rows) {
             const norm = normalizeShopInput(row, { config });
             if (!norm.ok) continue;
             shops.set(norm.value.shopId, norm.value);
         }
-        syncAllToHmpShops();
+        syncAllToHmpShops(options);
         return shops.size;
     }
 
@@ -650,6 +694,8 @@ function createShopService({
     return {
         hydrateFromDb,
         syncAllToHmpShops,
+        syncPendingToHmpShops,
+        getPendingSyncCount: () => pendingSyncIds.size,
         listShops: () => [...shops.values()].map((s) => ({ ...s, offers: [...(s.offers || [])] })),
         getShop: (id) => {
             const s = shops.get(String(id || ''));
@@ -664,6 +710,7 @@ function createShopService({
         destroyAllRuntime,
         stats: () => ({
             totalShops: shops.size,
+            pendingShopSync: pendingSyncIds.size,
             activeShopSessions: sessions.size,
         }),
     };

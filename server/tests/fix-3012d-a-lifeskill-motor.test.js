@@ -215,14 +215,16 @@ test('package.json e manifesto de balanceamento seguem o contrato viccs-core', (
     assert.equal(pkg.version, '1.0.0');
     assert.equal(pkg.mafiahub.priority, 32);
     assert.deepEqual(pkg.mafiahub.serverScripts, ['server/main.js']);
-    assert.deepEqual(pkg.mafiahub.files, ['ui/**/*']);
-    assert.deepEqual(pkg.mafiahub.exports, ['skills', 'stations', 'recipes', 'potions', 'furniture', 'status']);
+    assert.deepEqual(pkg.mafiahub.clientScripts, ['client/main.js']);
+    assert.deepEqual(pkg.mafiahub.files, ['client/main.js', 'ui/**/*']);
+    assert.deepEqual(pkg.mafiahub.exports, ['skills', 'stations', 'recipes', 'potions', 'furniture', 'getDiscoveredNodeIds', 'status']);
 
     const deps = new Map(pkg.mafiahub.resourceDependencies.map((d) => [d.name, d.version]));
     for (const [dep, ver] of [
         ['hmp-lib', '0.12.0'],
         ['hmp-mysql', '0.12.0'],
         ['hmp-inventory', '0.12.0'],
+        ['hmp-blips', '0.12.0'],
         ['viccs-core', '1.0.0'],
         ['viccs-items', '1.0.0'],
         ['viccs-economy', '1.0.0'],

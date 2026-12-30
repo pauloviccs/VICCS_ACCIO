@@ -1,0 +1,265 @@
+// ═══════════════════════════════════════════════════════════════
+// VICCS Accio — Registro Único de Itens, Mundo e Ferramentas
+// Arquivo: server/main.js
+// Prioridade: 21 (logo após viccs-core em 20; zero ciclos)
+// Exports: catalog, registry, worldNodes, tools, status
+// ═══════════════════════════════════════════════════════════════
+
+'use strict';
+
+const path = require('node:path');
+const defaultConfig = require('../config/default.json');
+const defaultCatalog = require('../config/catalog.default.json');
+const defaultNodesConfig = require('../config/world-nodes.default.json');
+const { createItemCatalogService } = require('./catalog-service');
+const { createWorldInteractionService } = require('./worldInteractionService');
+const { createToolDurabilityService } = require('./toolDurabilityService');
+
+const RESOURCE_NAME = 'viccs-items';
+const RESOURCE_VERSION = '1.0.0';
+const startedAt = Date.now();
+
+const Hmp = Imports.get('hmp-lib');
+const Inventory = Imports.get('hmp-inventory');
+const ViccsCore = Imports.get('viccs-core');
+const logger = Hmp.logger.create(RESOURCE_NAME);
+
+let ready = false;
+let lastError = '';
+let config;
+
+try {
+    config = ViccsCore.config.load(RESOURCE_NAME, defaultConfig);
+} catch (error) {
+    logger.warn(`Fallback de config em ${RESOURCE_NAME}: ${error instanceof Error ? error.message : String(error)}`);
+    config = defaultConfig;
+}
+
+const overridesDir = ViccsCore.balance?.resolveOverridesDir
+    ? ViccsCore.balance.resolveOverridesDir()
+    : path.resolve(process.cwd(), 'data', 'overrides');
+const catalogOverridePath = path.join(overridesDir, 'viccs-items-catalog.json');
+const worldNodesOverridePath = path.join(overridesDir, 'viccs-world-nodes.json');
+
+function getOptApi(name) {
+    try {
+        return ViccsCore?.safeImport ? ViccsCore.safeImport(name) : Imports.get(name);
+    } catch (_) {
+        return null;
+    }
+}
+
+const catalogService = createItemCatalogService({
+    defaultCatalog,
+    overridePath: catalogOverridePath,
+    logger,
+    getInventoryApi: () => Inventory,
+});
+
+const tools = createToolDurabilityService({
+    getCoreApi: () => getOptApi('hmp-core'),
+    getInventoryApi: () => Inventory,
+    getEconomyApi: () => getOptApi('viccs-economy'),
+    getCatalogApi: () => catalogApi,
+    events: Events,
+    logger,
+    getRepairGalleonMultiplier: () => Number(config?.tools?.repairGalleonMultiplier ?? 1),
+});
+
+const worldNodes = createWorldInteractionService({
+    defaultNodesConfig,
+    overridePath: worldNodesOverridePath,
+    resource: RESOURCE_NAME,
+    getInteractApi: () => getOptApi('hmp-interact'),
+    events: Events,
+    logger,
+    // Mantém Alt+F consistente com o Olho Mágico (nunca F direto)
+    checkRequiredTool: async ({ player, requiredTool }) => {
+        const eq = await tools.getEquippedTool(player, 'main');
+        if (!eq || String(eq.itemId || '').toLowerCase() !== String(requiredTool || '').toLowerCase()) {
+            return { ok: false, reason: 'missing_tool' };
+        }
+        if (eq.broken || Number(eq.durability) <= 0) {
+            return { ok: false, reason: 'tool_broken' };
+        }
+        return { ok: true, tool: eq };
+    },
+});
+
+const catalogApi = Object.freeze({
+    list: (filters) => catalogService.list(filters),
+    get: (idOrAlias) => catalogService.get(idOrAlias),
+    resolve: (idOrAlias) => catalogService.resolve(idOrAlias),
+    label: (idOrAlias, fallback) => catalogService.label(idOrAlias, fallback),
+    price: (idOrAlias) => catalogService.price(idOrAlias),
+    gridRules: () => catalogService.gridRules(),
+    search: (query, filters) => catalogService.search(query, filters),
+    buildDynamicShopOffers: (itemIds, options) => catalogService.buildDynamicShopOffers(itemIds, options),
+});
+
+const registryApi = Object.freeze({
+    upsert: (rawDef, opts) => {
+        const res = catalogService.upsert(rawDef, opts);
+        if (res?.ok) {
+            Events.emit('viccs:items:catalogReloaded', {
+                action: 'upsert',
+                itemId: res.item?.id || null,
+                count: catalogService.getStats().total,
+                timestamp: Date.now(),
+            });
+        }
+        return res;
+    },
+    remove: (id) => {
+        const res = catalogService.remove(id);
+        if (res?.ok) {
+            Events.emit('viccs:items:catalogReloaded', {
+                action: 'remove',
+                itemId: String(id || '').toLowerCase(),
+                count: catalogService.getStats().total,
+                timestamp: Date.now(),
+            });
+        }
+        return res;
+    },
+    reload: () => {
+        const res = catalogService.reload();
+        if (Inventory) catalogService.registerWithInventory(Inventory);
+        Events.emit('viccs:items:catalogReloaded', {
+            action: 'reload',
+            count: catalogService.getStats().total,
+            timestamp: Date.now(),
+        });
+        return res;
+    },
+    registerWithInventory: (invApi = Inventory) => catalogService.registerWithInventory(invApi),
+    getBalanceConfig: () => ({ ...config }),
+});
+
+function status() {
+    return {
+        resource: RESOURCE_NAME,
+        version: RESOURCE_VERSION,
+        ready,
+        lastError,
+        catalog: catalogService.getStats(),
+        worldNodes: worldNodes.getStats(),
+        uptimeMs: Date.now() - startedAt,
+    };
+}
+
+Exports.register('catalog', catalogApi);
+Exports.register('registry', registryApi);
+Exports.register('worldNodes', worldNodes);
+Exports.register('tools', tools);
+Exports.register('status', status);
+
+const balanceWatcher = ViccsCore.balance?.createOverrideWatcher
+    ? ViccsCore.balance.createOverrideWatcher({
+        overridesDir,
+        overrideFile: 'viccs-items.json',
+        intervalMs: 5000,
+        allowlist: ['viccs-items.json'],
+        onReload: () => {
+            try {
+                config = ViccsCore.config.load(RESOURCE_NAME, defaultConfig);
+                logger.info('Hot-reload viccs-items.json aplicado.');
+                Events.emit('viccs:items:balanceReloaded', { config, timestamp: Date.now() });
+            } catch (err) {
+                logger.warn(`Erro no hot-reload viccs-items.json: ${err instanceof Error ? err.message : String(err)}`);
+            }
+        },
+    })
+    : null;
+
+const catalogWatcher = ViccsCore.balance?.createOverrideWatcher
+    ? ViccsCore.balance.createOverrideWatcher({
+        overridesDir,
+        overrideFile: 'viccs-items-catalog.json',
+        intervalMs: 5000,
+        allowlist: ['viccs-items-catalog.json'],
+        onReload: () => {
+            try {
+                catalogService.reload();
+                if (Inventory) catalogService.registerWithInventory(Inventory);
+                const stats = catalogService.getStats();
+                logger.info(`Hot-reload viccs-items-catalog.json aplicado (total=${stats.total}, overrides=${stats.overrides ?? 0}).`);
+                Events.emit('viccs:items:catalogReloaded', {
+                    action: 'watch',
+                    count: stats.total,
+                    timestamp: Date.now(),
+                });
+            } catch (err) {
+                logger.warn(`Erro no hot-reload viccs-items-catalog.json: ${err instanceof Error ? err.message : String(err)}`);
+            }
+        },
+    })
+    : null;
+
+const worldNodesWatcher = ViccsCore.balance?.createOverrideWatcher
+    ? ViccsCore.balance.createOverrideWatcher({
+        overridesDir,
+        overrideFile: 'viccs-world-nodes.json',
+        intervalMs: 5000,
+        allowlist: ['viccs-world-nodes.json'],
+        onReload: () => {
+            try {
+                worldNodes.reload();
+                logger.info(`Hot-reload viccs-world-nodes.json aplicado (nos=${worldNodes.list().length}).`);
+            } catch (err) {
+                logger.warn(`Erro no hot-reload viccs-world-nodes.json: ${err instanceof Error ? err.message : String(err)}`);
+            }
+        },
+    })
+    : null;
+
+ViccsCore.registry.register(RESOURCE_NAME, {
+    version: RESOURCE_VERSION,
+    priority: 21,
+    enabled: true,
+    ready: false,
+    statusProvider: status,
+});
+
+Events.on('resourceStop', (name) => {
+    if (!name || name === RESOURCE_NAME) {
+        balanceWatcher?.stop?.();
+        catalogWatcher?.stop?.();
+        worldNodesWatcher?.stop?.();
+        worldNodes.stop();
+        ready = false;
+        ViccsCore.registry.setReady(RESOURCE_NAME, false);
+        logger.info('viccs-items encerrado');
+    }
+});
+
+Events.on('resourceStart', (name) => {
+    if (name === 'hmp-inventory') {
+        catalogService.reload();
+        if (Inventory) catalogService.registerWithInventory(Inventory);
+        return;
+    }
+    if (name === 'hmp-interact') {
+        worldNodes.registerAll();
+        return;
+    }
+    if (name && name !== RESOURCE_NAME) return;
+
+    try {
+        catalogService.reload();
+        if (Inventory) catalogService.registerWithInventory(Inventory);
+        worldNodes.registerAll();
+        balanceWatcher?.start?.();
+        catalogWatcher?.start?.();
+        worldNodesWatcher?.start?.();
+        ready = true;
+        ViccsCore.registry.setReady(RESOURCE_NAME, true);
+        const stats = catalogService.getStats();
+        logger.info(`viccs-items pronto (${stats.total} itens unificados, Alt+F em nós/estações, watcher 5s ativo).`);
+    } catch (error) {
+        lastError = error instanceof Error ? error.message : String(error);
+        ready = false;
+        logger.error(`Falha na inicialização: ${lastError}`);
+        throw error;
+    }
+});

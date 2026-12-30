@@ -8,6 +8,7 @@ import {
   HeartPulse,
   History,
   LogOut,
+  Package,
   Power,
   RefreshCw,
   Search,
@@ -20,6 +21,7 @@ import { AccioEmblem, ArcaneFrame } from './components/ArcaneOrnaments';
 import { CollectionEditor } from './components/CollectionEditor';
 import { FieldControl } from './components/FieldControl';
 import { HistoryDrawer } from './components/HistoryDrawer';
+import { ItemsSection } from './components/ItemsSection';
 import { LoginScreen } from './components/LoginScreen';
 import { OrphansModal } from './components/OrphansModal';
 import { RestartModal } from './components/RestartModal';
@@ -67,6 +69,7 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [user, setUser] = useState<StaffUser | null>(null);
 
+  const [activeTab, setActiveTab] = useState<'balance' | 'items'>('balance');
   const [resources, setResources] = useState<ResourceSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<ResourceDetail | null>(null);
@@ -430,9 +433,35 @@ export default function App() {
           <div className="min-w-0">
             <p className="eyebrow text-[9px] leading-none mb-0.5 truncate">ACCIO Roleplay</p>
             <h1 className="font-display text-sm sm:text-base font-bold tracking-[0.1em] text-[#F5D276] uppercase truncate">
-              Painel de Balanceamento
+              Painel Administrativo
             </h1>
           </div>
+          <nav className="flex items-center gap-1 ml-2 sm:ml-4 border border-[#D89B35]/25 bg-[#0A0808] p-0.5 shrink-0" aria-label="Navegação principal">
+            <button
+              type="button"
+              onClick={() => setActiveTab('balance')}
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-[10px] font-display font-bold uppercase tracking-[0.12em] transition-colors cursor-pointer ${
+                activeTab === 'balance'
+                  ? 'bg-[#2B080A] text-[#F5D276] border border-[#D89B35]/60'
+                  : 'text-[#c2b6aa] hover:text-[#F5D276] border border-transparent'
+              }`}
+            >
+              <Sliders className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Balanceamento</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('items')}
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-[10px] font-display font-bold uppercase tracking-[0.12em] transition-colors cursor-pointer ${
+                activeTab === 'items'
+                  ? 'bg-[#2B080A] text-[#F5D276] border border-[#D89B35]/60'
+                  : 'text-[#c2b6aa] hover:text-[#F5D276] border border-transparent'
+              }`}
+            >
+              <Package className="h-3.5 w-3.5" />
+              <span>Itens</span>
+            </button>
+          </nav>
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
@@ -477,6 +506,11 @@ export default function App() {
       </header>
 
       {/* Main Layout */}
+      {activeTab === 'items' ? (
+        <div className="flex-1 flex flex-col min-w-0">
+          <ItemsSection token={token} user={user} onNotify={showToast} />
+        </div>
+      ) : (
       <div className="flex-1 flex flex-col lg:flex-row min-w-0">
         {/* Sidebar of discovered resources */}
         <aside className="lg:w-72 xl:w-80 shrink-0 border-b lg:border-b-0 lg:border-r border-[#D89B35]/25 bg-[#110d0d] p-4 flex flex-col gap-3">
@@ -771,6 +805,7 @@ export default function App() {
           )}
         </main>
       </div>
+      )}
 
       {/* Drawers & Modals */}
       <HistoryDrawer

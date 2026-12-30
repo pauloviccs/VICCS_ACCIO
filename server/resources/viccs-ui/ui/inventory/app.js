@@ -31,6 +31,36 @@
         hufflepuff: 'LUFA-LUFA',
     });
 
+    const RARITY_LABELS = Object.freeze({
+        common: 'Comum',
+        uncommon: 'Incomum',
+        rare: 'Raro',
+        arcane: 'Arcano',
+        legendary: 'Lendário',
+    });
+
+    const QUALITY_LABELS = Object.freeze({
+        common: 'Comum',
+        fine: 'Boa',
+        superior: 'Superior',
+        masterwork: 'Obra-prima',
+    });
+
+    const STAGE_LABELS = Object.freeze({
+        raw: 'Bruto',
+        refined: 'Refinado',
+        final: 'Final',
+        none: '',
+    });
+
+    const SORT_LABELS = Object.freeze({
+        default: 'Padrão',
+        category: 'Categoria',
+        name: 'Nome',
+        weight: 'Peso',
+        rarity: 'Raridade/Qualidade',
+    });
+
     const NATIVE_SLOT_ICONS = Object.freeze({
         head: `${ITEM_ICON_BASE}/gear-head.png`,
         face: `${ITEM_ICON_BASE}/gear-face.png`,
@@ -128,6 +158,8 @@
     const viewEqEl = document.getElementById('view-equipment');
 
     const invSearchEl = document.getElementById('inv-search');
+    const stagePillsEl = document.getElementById('inv-stage-pills');
+    const sortSelectEl = document.getElementById('inv-sort-select');
     const invCatListEl = document.getElementById('inv-cat-list');
     const invCapTextEl = document.getElementById('inv-cap-text');
     const invCapBarEl = document.getElementById('inv-cap-bar');
@@ -153,6 +185,9 @@
     const insSourceEl = document.getElementById('ins-source');
     const insSizeBadgeEl = document.getElementById('ins-size-badge');
     const insStage25dEl = document.getElementById('ins-stage-25d');
+    const insDurabilityWrapEl = document.getElementById('ins-durability-wrap');
+    const insDurabilityTextEl = document.getElementById('ins-durability-text');
+    const insDurabilityBarEl = document.getElementById('ins-durability-bar');
     const insHeroImgEl = document.getElementById('ins-hero-img');
     const insNameEl = document.getElementById('ins-name');
     const insDescEl = document.getElementById('ins-desc');
@@ -420,12 +455,14 @@
             characterName: '',
             grid: { cols: 10, baseRows: 5, maxRows: 10, rows: 5, renderRows: 5, totalCells: 50, occupiedCells: 0, bonusRows: 0, appliedExpansions: 0, maxExpansions: 5 },
             weight: { usedKg: 0, maxKg: 35, freeKg: 35, ratio: 0, overloaded: false },
-            categories: ['Todos', 'Consumíveis', 'Poções', 'Equipamentos', 'Feitiços & Livros', 'Missão & Cartas', 'Ingredientes & Outros'],
+            categories: ['Todos', 'Consumíveis', 'Poções', 'Equipamentos', 'Ferramentas', 'Feitiços & Livros', 'Missão & Cartas', 'Colecionáveis', 'Materiais', 'Ingredientes & Outros'],
             placements: {},
             itemSpecs: {},
             safePins: loadSafePins(),
         },
         category: 'Todos',
+        stage: 'all',
+        sortBy: 'default',
         query: '',
         selectedKey: '',
         safePins: loadSafePins(),
@@ -523,8 +560,70 @@
     function resolveClientSpec(item) {
         const k = itemKey(item);
         const fromSrv = state.gridState.itemSpecs?.[k];
-        if (fromSrv) return fromSrv;
-        return GridEngine ? GridEngine.resolveItemSpec(item, {}) : { w: 1, h: 1, weightKg: Number(item?.weight) || 0.25, rotatable: false, category: 'Ingredientes & Outros', rarity: 'common', label: item?.label || 'Item' };
+        if (fromSrv) {
+            return {
+                stage: 'none',
+                tier: null,
+                quality: null,
+                maxStack: null,
+                durability: null,
+                maxDurability: null,
+                broken: false,
+                ...fromSrv,
+            };
+        }
+        return GridEngine
+            ? GridEngine.resolveItemSpec(item, {})
+            : {
+                w: 1,
+                h: 1,
+                weightKg: Number(item?.weightKg ?? item?.weight) || 0.25,
+                rotatable: false,
+                category: 'Ingredientes & Outros',
+                rarity: 'common',
+                stage: 'none',
+                tier: null,
+                quality: null,
+                maxStack: null,
+                durability: null,
+                maxDurability: null,
+                broken: false,
+                label: item?.label || 'Item',
+            };
+    }
+
+    function computeSortedDisplayPlacements(items, cols, rows) {
+        const safeCols = Math.max(4, Number(cols) || 10);
+        let effectiveRows = Math.max(2, Number(rows) || 5);
+        const decorated = items.map((item) => ({
+            ...item,
+            spec: resolveClientSpec(item),
+        }));
+        const ordered = GridEngine?.sortInventoryItems
+            ? GridEngine.sortInventoryItems(decorated, state.sortBy, {})
+            : decorated;
+        const map = {};
+        for (const entry of ordered) {
+            const k = itemKey(entry);
+            if (!k) continue;
+            const spec = entry.spec;
+            let spot = GridEngine?.findFirstFreeSpot
+                ? GridEngine.findFirstFreeSpot(map, safeCols, effectiveRows, spec, false)
+                : { x: 0, y: 0, rotated: false };
+            while (!spot) {
+                effectiveRows += 1;
+                spot = GridEngine.findFirstFreeSpot(map, safeCols, effectiveRows, spec, false);
+            }
+            map[k] = {
+                key: k,
+                x: spot.x,
+                y: spot.y,
+                w: spec.w,
+                h: spec.h,
+                rotated: Boolean(spot.rotated),
+            };
+        }
+        return { placements: map, effectiveRows, orderedItems: ordered };
     }
 
     function ensureClientPlacements(items) {
@@ -540,15 +639,25 @@
     function itemMatchesFilter(item, spec) {
         const catOk = state.category === 'Todos' || spec.category === state.category;
         if (!catOk) return false;
+        if (state.stage && state.stage !== 'all') {
+            const itemStage = GridEngine?.normalizeStage
+                ? GridEngine.normalizeStage(spec.stage ?? item?.metadata?.stage ?? item?.stage)
+                : String(spec.stage || 'none').toLowerCase();
+            if (itemStage !== state.stage) return false;
+        }
         if (!state.query) return true;
-        const hay = `${spec.label || ''} ${item.label || ''} ${item.name || ''} ${item.itemId || ''} ${spec.category || ''}`.toLowerCase();
+        const tierToken = Number(spec.tier) > 0 ? `t${spec.tier}` : '';
+        const stageLabel = STAGE_LABELS[spec.stage] || '';
+        const qualityLabel = QUALITY_LABELS[spec.quality] || '';
+        const rarityLabel = RARITY_LABELS[spec.rarity] || '';
+        const hay = `${spec.label || ''} ${item.label || ''} ${item.name || ''} ${item.itemId || ''} ${spec.category || ''} ${tierToken} ${stageLabel} ${qualityLabel} ${rarityLabel}`.toLowerCase();
         return hay.includes(state.query);
     }
 
     function computeCategories(items) {
         const list = Array.isArray(state.gridState.categories) && state.gridState.categories.length
             ? state.gridState.categories
-            : ['Todos', 'Consumíveis', 'Poções', 'Equipamentos', 'Feitiços & Livros', 'Missão & Cartas', 'Ingredientes & Outros'];
+            : ['Todos', 'Consumíveis', 'Poções', 'Equipamentos', 'Ferramentas', 'Feitiços & Livros', 'Missão & Cartas', 'Colecionáveis', 'Materiais', 'Ingredientes & Outros'];
         const counts = new Map(list.map((c) => [c, 0]));
         counts.set('Todos', items.length);
         for (const item of items) {
@@ -986,15 +1095,23 @@
         const charTitle = gs.characterName || state.data.title || 'Bruxo(a)';
         if (headerTitleEl) headerTitleEl.textContent = charTitle;
 
-        const placements = ensureClientPlacements(items);
+        const savedPlacements = ensureClientPlacements(items);
         let occupiedCells = 0;
-        for (const p of Object.values(placements)) {
+        for (const p of Object.values(savedPlacements)) {
             occupiedCells += (Number(p.w) || 1) * (Number(p.h) || 1);
         }
 
+        const isVisualSorted = Boolean(state.sortBy && state.sortBy !== 'default');
+        const sortedView = isVisualSorted
+            ? computeSortedDisplayPlacements(items, cols, totalRows)
+            : null;
+        const placements = sortedView ? sortedView.placements : savedPlacements;
+        const renderRows = sortedView ? Math.max(totalRows, sortedView.effectiveRows) : totalRows;
+        const renderItems = sortedView ? sortedView.orderedItems : items;
+
         if (slotsBadgeEl) slotsBadgeEl.textContent = `${occupiedCells} / ${totalCells} cél.`;
         if (weightBadgeEl) weightBadgeEl.textContent = `${Number(weightInfo.usedKg || 0).toFixed(1)} / ${Number(weightInfo.maxKg || 35).toFixed(1)} kg`;
-        if (gridDimsEl) gridDimsEl.textContent = `${cols}×${g.rows || totalRows}`;
+        if (gridDimsEl) gridDimsEl.textContent = `${cols}×${g.rows || renderRows}`;
 
         if (weightDetailEl) weightDetailEl.textContent = `${Number(weightInfo.usedKg || 0).toFixed(1)} / ${Number(weightInfo.maxKg || 35).toFixed(1)} kg`;
         if (weightFreeEl) weightFreeEl.textContent = `${Number(weightInfo.freeKg || 0).toFixed(1)} kg livres`;
@@ -1011,6 +1128,18 @@
         }
         if (invCapTextEl) invCapTextEl.textContent = `${occupiedCells}/${totalCells}`;
         if (invCapBarEl) invCapBarEl.style.width = `${Math.min(100, Math.round((occupiedCells / Math.max(1, totalCells)) * 100))}%`;
+
+        // Stage pills sync
+        if (stagePillsEl) {
+            for (const pill of stagePillsEl.querySelectorAll?.('.stage-pill') || []) {
+                const active = String(pill.dataset?.stage || 'all') === state.stage;
+                pill.classList.toggle('is-active', active);
+                pill.setAttribute?.('aria-pressed', active ? 'true' : 'false');
+            }
+        }
+        if (sortSelectEl && sortSelectEl.value !== state.sortBy) {
+            sortSelectEl.value = state.sortBy;
+        }
 
         // Categories
         if (invCatListEl) {
@@ -1056,11 +1185,11 @@
 
         // Background matrix slots
         document?.documentElement?.style?.setProperty?.('--inv-cols', String(cols));
-        document?.documentElement?.style?.setProperty?.('--inv-rows', String(totalRows));
+        document?.documentElement?.style?.setProperty?.('--inv-rows', String(renderRows));
         applyResponsiveGridMetrics(cols);
         if (gridBgCellsEl) {
             const bgNodes = [];
-            const totalSlots = cols * totalRows;
+            const totalSlots = cols * renderRows;
             for (let idx = 0; idx < totalSlots; idx++) {
                 const rowIdx = Math.floor(idx / cols);
                 const cell = document.createElement('div');
@@ -1075,7 +1204,7 @@
         const tileNodes = [];
         let matchingCount = 0;
 
-        for (const item of items) {
+        for (const item of renderItems) {
             const k = itemKey(item);
             const spec = resolveClientSpec(item);
             const matched = itemMatchesFilter(item, spec);
@@ -1089,16 +1218,23 @@
             const isBroom = isBroomItemClient(item);
             const broomEquipped = isBroom && isBroomEquippedClient(item);
             const radialSlot = isBroom ? null : getRadialSlotForItem(item);
+            const tierNum = Number(spec.tier) > 0 ? Math.trunc(Number(spec.tier)) : 0;
+            const maxDur = Number(spec.maxDurability) > 0 ? Number(spec.maxDurability) : 0;
+            const curDur = maxDur > 0 ? Math.max(0, Math.min(maxDur, Number(spec.durability ?? maxDur))) : 0;
+            const isBroken = Boolean(spec.broken === true || (maxDur > 0 && curDur <= 0));
             const widthPx = dim.width * cellPx + (dim.width - 1) * gapPx;
             const heightPx = dim.height * cellPx + (dim.height - 1) * gapPx;
             const isNarrow = dim.width === 1 || widthPx <= 62;
             const isCompactTile = (dim.width === 1 && dim.height === 1) || heightPx <= 56;
+            const raritySlug = String(spec.rarity || 'common').toLowerCase();
             const tile = document.createElement('div');
             if (tile.dataset) tile.dataset.itemKey = k;
             tile.className = [
                 'tarkov-item',
-                `rarity-${spec.rarity || 'common'}`,
+                `rarity-${raritySlug}`,
                 `size-${dim.width}x${dim.height}`,
+                tierNum > 0 ? 'has-tier' : '',
+                isBroken ? 'is-broken' : '',
                 isNarrow ? 'is-narrow' : '',
                 isCompactTile ? 'is-compact-tile' : '',
                 k === state.selectedKey ? 'is-selected' : '',
@@ -1113,7 +1249,19 @@
             tile.style.top = `${Number(p.y || 0) * step}px`;
             tile.style.width = `${widthPx}px`;
             tile.style.height = `${heightPx}px`;
-            tile.title = `${spec.label} (${dim.width}×${dim.height} • ${(spec.weightKg * Math.max(1, Number(item.amount || 1))).toFixed(2)} kg${broomEquipped ? ' • Em Uso' : ''}${radialSlot ? ` • Equipado no radial, slot ${radialSlot}` : ''})`;
+            const titleParts = [
+                spec.label,
+                tierNum > 0 ? `T${tierNum}` : '',
+                STAGE_LABELS[spec.stage] || '',
+                QUALITY_LABELS[spec.quality] || '',
+                `${dim.width}×${dim.height}`,
+                `${(spec.weightKg * Math.max(1, Number(item.amount || 1))).toFixed(2)} kg`,
+                maxDur > 0 ? `Dur. ${Math.round(curDur)}/${Math.round(maxDur)}` : '',
+                isBroken ? 'QUEBRADA' : '',
+                broomEquipped ? 'Em Uso' : '',
+                radialSlot ? `Equipado no radial, slot ${radialSlot}` : '',
+            ].filter(Boolean);
+            tile.title = titleParts.join(' • ');
 
             const headBar = document.createElement('div');
             headBar.className = 'tile-head';
@@ -1122,6 +1270,14 @@
             dimSpan.className = 'tile-dim';
             dimSpan.textContent = `${dim.width}×${dim.height}`;
             headBar.appendChild(dimSpan);
+
+            if (tierNum > 0) {
+                const tierSpan = document.createElement('span');
+                tierSpan.className = `tile-tier-badge tier-${tierNum}`;
+                tierSpan.textContent = `T${tierNum}`;
+                tierSpan.title = `Tier ${tierNum}`;
+                headBar.appendChild(tierSpan);
+            }
 
             if (radialSlot) {
                 const radSpan = document.createElement('span');
@@ -1154,6 +1310,13 @@
             img.alt = '';
             iconWrap.appendChild(img);
 
+            if (isBroken) {
+                const brokenBadge = document.createElement('span');
+                brokenBadge.className = 'tile-broken-badge';
+                brokenBadge.textContent = 'QUEBRADA';
+                iconWrap.appendChild(brokenBadge);
+            }
+
             const footBar = document.createElement('div');
             footBar.className = 'tile-foot';
 
@@ -1172,9 +1335,28 @@
             footBar.append(wtSpan, qtySpan);
             tile.append(headBar, iconWrap, footBar);
 
+            if (maxDur > 0) {
+                const durPct = Math.max(0, Math.min(100, Math.round((curDur / maxDur) * 100)));
+                const durTrack = document.createElement('div');
+                durTrack.className = 'tile-durability-track';
+                durTrack.title = `Durabilidade: ${Math.round(curDur)} / ${Math.round(maxDur)}`;
+                const durFill = document.createElement('div');
+                durFill.className = [
+                    'tile-durability-fill',
+                    isBroken || durPct <= 20 ? 'is-danger' : (durPct <= 50 ? 'is-warn' : ''),
+                ].filter(Boolean).join(' ');
+                durFill.style.width = `${durPct}%`;
+                durTrack.appendChild(durFill);
+                tile.appendChild(durTrack);
+            }
+
             tile.addEventListener('pointerdown', (ev) => {
                 if (!matched) return;
                 state.selectedKey = k;
+                if (isVisualSorted) {
+                    showStatus('Volte a ordenação para Padrão para mover itens manualmente.');
+                    return;
+                }
                 beginTileDrag(ev, item, spec, p, tile);
             });
             tile.addEventListener('click', () => {
@@ -1194,9 +1376,11 @@
         tarkovItemsEl?.replaceChildren(...tileNodes);
 
         if (invCountLabelEl) {
-            invCountLabelEl.textContent = state.category === 'Todos' && !state.query
-                ? `${items.length} item(ns) • Arraste ou pressione R`
-                : `${matchingCount}/${items.length} em "${state.category}"`;
+            const sortHint = isVisualSorted ? ` • Ordem: ${SORT_LABELS[state.sortBy] || state.sortBy}` : '';
+            const stageHint = state.stage !== 'all' ? ` • ${STAGE_LABELS[state.stage] || state.stage}` : '';
+            invCountLabelEl.textContent = state.category === 'Todos' && !state.query && state.stage === 'all'
+                ? `${items.length} item(ns) • ${isVisualSorted ? `Visualização ordenada (${SORT_LABELS[state.sortBy] || state.sortBy})` : 'Arraste ou pressione R'}`
+                : `${matchingCount}/${items.length} em "${state.category}"${stageHint}${sortHint}`;
         }
 
         renderInspectPane();
@@ -1232,12 +1416,50 @@
         const isBroom = isBroomItemClient(selected);
         const broomEquipped = isBroom && isBroomEquippedClient(selected);
         const selectedRadialSlot = isBroom ? null : getRadialSlotForItem(selected);
+        const rarityKey = String(spec.rarity || 'common').toLowerCase();
+        const rarityLabel = RARITY_LABELS[rarityKey] || rarityKey;
+        const qualityLabel = spec.quality ? (QUALITY_LABELS[spec.quality] || spec.quality) : '';
+        const stageLabel = spec.stage && spec.stage !== 'none' ? (STAGE_LABELS[spec.stage] || spec.stage) : '';
+        const tierNum = Number(spec.tier) > 0 ? Math.trunc(Number(spec.tier)) : 0;
+        const maxStack = Number(spec.maxStack) > 0 ? Math.trunc(Number(spec.maxStack)) : 0;
+        const maxDur = Number(spec.maxDurability) > 0 ? Number(spec.maxDurability) : 0;
+        const curDur = maxDur > 0 ? Math.max(0, Math.min(maxDur, Number(spec.durability ?? maxDur))) : 0;
+        const isBroken = Boolean(spec.broken === true || (maxDur > 0 && curDur <= 0));
+
+        if (insDurabilityWrapEl && insDurabilityTextEl && insDurabilityBarEl) {
+            if (maxDur > 0) {
+                const durPct = Math.max(0, Math.min(100, Math.round((curDur / maxDur) * 100)));
+                insDurabilityWrapEl.classList.remove('hidden');
+                insDurabilityTextEl.textContent = `${Math.round(curDur)} / ${Math.round(maxDur)}${isBroken ? ' (Quebrada)' : ''}`;
+                insDurabilityBarEl.style.width = `${durPct}%`;
+                insDurabilityBarEl.classList.toggle('is-warn', !isBroken && durPct > 20 && durPct <= 50);
+                insDurabilityBarEl.classList.toggle('is-danger', isBroken || durPct <= 20);
+            } else {
+                insDurabilityWrapEl.classList.add('hidden');
+            }
+        }
+
         const stats = [
-            { label: 'Quantidade', value: `×${qty}` },
+            { label: 'Raridade', value: rarityLabel, cls: `ins-rarity-${rarityKey}` },
+        ];
+        if (qualityLabel) stats.push({ label: 'Qualidade', value: qualityLabel });
+        if (stageLabel) stats.push({ label: 'Estágio', value: stageLabel });
+        if (tierNum > 0) stats.push({ label: 'Tier', value: `T${tierNum}` });
+        stats.push(
             { label: 'Peso Unit. / Total', value: `${spec.weightKg.toFixed(2)} / ${(spec.weightKg * qty).toFixed(2)} kg` },
+            { label: 'Stack', value: maxStack > 0 ? `×${qty} / ${maxStack}` : `×${qty}` },
+        );
+        if (maxDur > 0) {
+            stats.push({
+                label: 'Durabilidade',
+                value: `${Math.round(curDur)} / ${Math.round(maxDur)}${isBroken ? ' • QUEBRADA' : ''}`,
+                cls: isBroken ? 'is-broken-stat' : '',
+            });
+        }
+        stats.push(
             { label: 'Dimensão', value: `${dim.width}×${dim.height} células` },
             { label: 'Rotação', value: spec.rotatable ? 'Livre (Tecla R)' : 'Fixa' },
-        ];
+        );
         if (selectedRadialSlot) {
             stats.push({ label: 'Radial (TAB)', value: `Equipado no radial, slot ${selectedRadialSlot}` });
         }
@@ -1249,7 +1471,7 @@
         }
         const statNodes = stats.map((st) => {
             const box = document.createElement('div');
-            box.className = 'ins-stat';
+            box.className = ['ins-stat', st.cls || ''].filter(Boolean).join(' ');
             const kl = document.createElement('span');
             kl.textContent = st.label;
             const v = document.createElement('strong');
@@ -1861,6 +2083,19 @@
         state.query = String(ev.target.value || '').trim().toLowerCase();
         renderInventoryView();
     });
+    stagePillsEl?.addEventListener('click', (ev) => {
+        const btn = ev.target?.closest?.('.stage-pill');
+        if (!btn) return;
+        const nextStage = String(btn.dataset?.stage || 'all').trim().toLowerCase();
+        state.stage = nextStage || 'all';
+        renderInventoryView();
+    });
+    sortSelectEl?.addEventListener('change', (ev) => {
+        const nextSort = String(ev.target?.value || 'default').trim().toLowerCase();
+        state.sortBy = nextSort || 'default';
+        cancelActiveDrag();
+        renderInventoryView();
+    });
     eqSearchEl?.addEventListener('input', (ev) => {
         state.eqSearch = String(ev.target.value || '').trim().toLowerCase();
         state.eqLimit = 60;
@@ -1884,7 +2119,7 @@
             return;
         }
         const tag = String(ev.target?.tagName || '').toLowerCase();
-        if (tag === 'input' || tag === 'textarea') return;
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
         const k = String(ev.key || '').toLowerCase();
         if (k === 'i' && !ev.repeat) {
             ev.preventDefault();

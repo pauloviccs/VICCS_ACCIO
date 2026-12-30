@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { AuthError, createAuthenticator, extractBearerToken } from './auth.mjs';
+import { createItemsEngine } from './itemsEngine.mjs';
 import { EngineError, atomicWriteJson, createManifestEngine, isDeniedFile } from './manifestEngine.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -185,7 +186,7 @@ function setCommonHeaders(res, corsOrigin, { isHttps = false } = {}) {
   if (corsOrigin) {
     res.setHeader('Access-Control-Allow-Origin', corsOrigin);
     res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
     res.setHeader('Vary', 'Origin');
   }
 }
@@ -337,6 +338,7 @@ function readServerControlStatus(overridesDir) {
 
 export function createDashboardServer({
   engine,
+  itemsEngine = null,
   authenticator,
   distDir = path.join(DASHBOARD_ROOT, 'dist'),
   corsOrigin = process.env.ACCIO_ADMIN_CORS_ORIGIN || '',
@@ -348,6 +350,12 @@ export function createDashboardServer({
   rateLimitWindowMs = RATE_WINDOW_MS,
   tlsOptions = null,
 } = {}) {
+  const resolvedItemsEngine =
+    itemsEngine ||
+    createItemsEngine({
+      serverRoot: engine.serverRoot,
+      overridesDir: engine.overridesDir,
+    });
   const rateLimiter = createRateLimiter({
     windowMs: rateLimitWindowMs,
     readLimit: rateLimitRead,
@@ -523,6 +531,118 @@ export function createDashboardServer({
             allowOrigin,
             hdrOpts,
           );
+        }
+
+        // GET /api/items (lista catálogo unificado com filtros)
+        if (pathname === '/api/items' && method === 'GET') {
+          const result = resolvedItemsEngine.listItems({
+            q: url.searchParams.get('q') || '',
+            category: url.searchParams.get('category') || '',
+            stage: url.searchParams.get('stage') || '',
+            tier: url.searchParams.get('tier') || '',
+            rarity: url.searchParams.get('rarity') || '',
+            owner: url.searchParams.get('owner') || '',
+          });
+          return sendJson(res, 200, result, allowOrigin, hdrOpts);
+        }
+
+        // POST /api/items (criar item custom)
+        if (pathname === '/api/items' && method === 'POST') {
+          authenticator.requireWrite(actor);
+          const body = await readJsonBody(req);
+          const reason = typeof body.reason === 'string' ? body.reason : '';
+          const payload = body.item && typeof body.item === 'object' ? body.item : body;
+          const result = resolvedItemsEngine.createItem({ payload, reason, actor });
+          sendAuditWebhook({
+            webhookUrl: auditWebhookUrl,
+            fetchImpl: webhookFetchImpl,
+            event: 'items.create',
+            actor,
+            details: `${result.item.id} (${result.item.label}) | categoria: ${result.item.category}${reason ? ` | Motivo: ${reason}` : ''}`,
+          });
+          return sendJson(res, 201, result, allowOrigin, hdrOpts);
+        }
+
+        // GET /api/items/history (DEVE vir antes de /api/items/:id)
+        if (pathname === '/api/items/history' && method === 'GET') {
+          const limit = Number(url.searchParams.get('limit') || 100);
+          const history = resolvedItemsEngine.listHistory(Number.isFinite(limit) ? limit : 100);
+          return sendJson(res, 200, { history }, allowOrigin, hdrOpts);
+        }
+
+        // POST /api/items/history/:historyId/undo (DEVE vir antes de /api/items/:id)
+        const itemUndoMatch = /^\/api\/items\/history\/([^/]+)\/undo$/.exec(pathname);
+        if (itemUndoMatch && method === 'POST') {
+          authenticator.requireWrite(actor);
+          const historyId = decodeURIComponent(itemUndoMatch[1]);
+          const body = await readJsonBody(req);
+          const result = resolvedItemsEngine.undoHistory({
+            historyId,
+            reason: body.reason || '',
+            actor,
+          });
+          sendAuditWebhook({
+            webhookUrl: auditWebhookUrl,
+            fetchImpl: webhookFetchImpl,
+            event: 'items.undo',
+            actor,
+            details: `${result.historyEntry?.path || historyId} (undo de ${historyId})`,
+          });
+          return sendJson(res, 200, result, allowOrigin, hdrOpts);
+        }
+
+        // /api/items/:id
+        const itemMatch = /^\/api\/items\/([^/]+)$/.exec(pathname);
+        if (itemMatch) {
+          const itemId = decodeURIComponent(itemMatch[1]);
+
+          if (method === 'GET') {
+            const item = resolvedItemsEngine.getItem(itemId);
+            return sendJson(res, 200, { item }, allowOrigin, hdrOpts);
+          }
+
+          if (method === 'PUT') {
+            authenticator.requireWrite(actor);
+            const body = await readJsonBody(req);
+            const reason = typeof body.reason === 'string' ? body.reason : '';
+            const payload = body.item && typeof body.item === 'object' ? body.item : body;
+            const result = resolvedItemsEngine.updateItem({
+              id: itemId,
+              payload,
+              reason,
+              actor,
+            });
+            if (!result.unchanged && result.historyEntry) {
+              sendAuditWebhook({
+                webhookUrl: auditWebhookUrl,
+                fetchImpl: webhookFetchImpl,
+                event: 'items.update',
+                actor,
+                details: `${itemId} (${result.item.label})${reason ? ` | Motivo: ${reason}` : ''}`,
+              });
+            }
+            return sendJson(res, 200, result, allowOrigin, hdrOpts);
+          }
+
+          if (method === 'DELETE') {
+            if (actor.role !== 'super_admin') {
+              throw new AuthError(403, 'DELETE_REQUIRES_SUPER_ADMIN', 'Apenas super_admin pode remover itens do catálogo.');
+            }
+            const body = await readJsonBody(req);
+            const result = resolvedItemsEngine.deleteItem({
+              id: itemId,
+              reason: body.reason || '',
+              actor,
+            });
+            sendAuditWebhook({
+              webhookUrl: auditWebhookUrl,
+              fetchImpl: webhookFetchImpl,
+              event: result.mode === 'override_reverted' ? 'items.revert_override' : 'items.delete',
+              actor,
+              details: `${itemId} (${result.mode})${body.reason ? ` | Motivo: ${body.reason}` : ''}`,
+            });
+            return sendJson(res, 200, result, allowOrigin, hdrOpts);
+          }
         }
 
         // GET /api/resources
@@ -736,8 +856,9 @@ if (isMainModule()) {
   }
 
   const engine = createManifestEngine({ serverRoot, overridesDir });
+  const itemsEngine = createItemsEngine({ serverRoot, overridesDir });
   const authenticator = createAuthenticator();
-  const server = createDashboardServer({ engine, authenticator, tlsOptions });
+  const server = createDashboardServer({ engine, itemsEngine, authenticator, tlsOptions });
   const proto = tlsOptions ? 'https' : 'http';
 
   server.listen(port, host, () => {

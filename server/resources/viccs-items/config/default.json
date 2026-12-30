@@ -1,0 +1,24 @@
+{
+  "$schema": "viccs-config",
+  "$resource": "viccs-items",
+  "$version": "1.0.0",
+  "$description": "Parâmetros balanceáveis do registro único de itens e base para coleta, fabricação, durabilidade de ferramentas e precificação NPC.",
+  "gathering": {
+    "yieldMultiplier": 1.0,
+    "xpMultiplier": 1.0,
+    "respawnMultiplier": 1.0
+  },
+  "crafting": {
+    "stationFeeGalleons": 2,
+    "xpMultiplier": 1.0
+  },
+  "tools": {
+    "wearPerUseMultiplier": 1.0,
+    "repairGalleonMultiplier": 1.0,
+    "rareNeverBreaksPermanently": true
+  },
+  "pricing": {
+    "npcBuyMultiplier": 1.0,
+    "npcSellMultiplier": 1.0
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "$schema": "viccs-world-nodes",
+  "$version": "1.0.0",
+  "defaults": {
+    "radius": 250,
+    "promptDistance": 220,
+    "promptOffsetZ": 90,
+    "cooldownMs": 1500,
+    "respawnSec": 60,
+    "harvestMethod": "interact",
+    "requiredTool": null,
+    "progressMs": 1500,
+    "interactionKey": "alt+f",
+    "standalonePrompt": false,
+    "diegetic": {
+      "enabled": true,
+      "distanceM": 12,
+      "intensity": 0.7
+    }
+  },
+  "nodes": []
+}

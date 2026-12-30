@@ -200,3 +200,67 @@ export interface HistoryEntry {
   };
   undoneHistoryId?: string;
 }
+
+export type ItemStage = 'raw' | 'refined' | 'final' | 'none';
+export type ItemQuality = 'common' | 'fine' | 'superior' | 'masterwork';
+export type ItemRarity = 'common' | 'uncommon' | 'rare' | 'arcane' | 'legendary';
+export type ItemKind = 'item' | 'gear' | 'tool' | 'mount' | 'consumable';
+export type ItemSource = 'base' | 'override' | 'custom';
+
+export interface CatalogItem {
+  id: string;
+  label: string;
+  description: string;
+  category: string;
+  stage: ItemStage;
+  tier: number;
+  quality: ItemQuality;
+  rarity: ItemRarity;
+  kind: ItemKind;
+  icon: string;
+  image: string;
+  w: number;
+  h: number;
+  rotatable: boolean;
+  weightKg: number;
+  maxStack: number;
+  buyPrice: number;
+  sellPrice: number;
+  equipable: boolean;
+  equipSlot: string | null;
+  nativeGearId: string | null;
+  consumable: boolean;
+  effect: Record<string, unknown> | null;
+  recipeMaterial: boolean;
+  durabilityMax: number | null;
+  repairMaterial: string | null;
+  aliases: string[];
+  nativePatterns: string[];
+  owner: string;
+  crystalAllowed: false;
+  source?: ItemSource;
+  isBase?: boolean;
+  hasOverride?: boolean;
+}
+
+export interface ItemsCatalogResponse {
+  items: CatalogItem[];
+  total: number;
+  filteredTotal: number;
+  categories: string[];
+  owners: string[];
+  seedCount: number;
+  overrideCount: number;
+  seedAvailable: boolean;
+  updatedAt: string | null;
+  overrideFile: string;
+}
+
+export interface ItemsFilterParams {
+  q?: string;
+  category?: string;
+  stage?: string;
+  tier?: string;
+  rarity?: string;
+  owner?: string;
+}

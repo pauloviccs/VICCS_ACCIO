@@ -22,18 +22,82 @@
         'Consumíveis',
         'Poções',
         'Equipamentos',
+        'Ferramentas',
         'Feitiços & Livros',
         'Missão & Cartas',
         'Colecionáveis',
+        'Materiais',
         'Ingredientes & Outros',
     ];
+
+    const STAGE_VALUES = Object.freeze(['raw', 'refined', 'final', 'none']);
+    const QUALITY_VALUES = Object.freeze(['common', 'fine', 'superior', 'masterwork']);
+    const RARITY_RANK = Object.freeze({
+        common: 1,
+        uncommon: 2,
+        rare: 3,
+        arcane: 4,
+        legendary: 5,
+    });
+    const QUALITY_RANK = Object.freeze({
+        common: 1,
+        fine: 2,
+        superior: 3,
+        masterwork: 4,
+    });
+
+    function normalizeStage(rawStage) {
+        const s = String(rawStage || '').trim().toLowerCase();
+        if (!s || s === 'none' || s === 'nenhum') return 'none';
+        if (s === 'raw' || s === 'bruto' || s === 'bruta') return 'raw';
+        if (s === 'refined' || s === 'refinado' || s === 'refinada') return 'refined';
+        if (s === 'final' || s === 'finished' || s === 'pronto') return 'final';
+        return 'none';
+    }
+
+    function normalizeTier(rawTier) {
+        if (rawTier === null || rawTier === undefined || rawTier === '') return null;
+        const n = Number(rawTier);
+        if (!Number.isFinite(n)) return null;
+        const t = Math.trunc(n);
+        if (t < 1 || t > 5) return null;
+        return t;
+    }
+
+    function normalizeQuality(rawQuality) {
+        const q = String(rawQuality || '').trim().toLowerCase();
+        if (!q) return null;
+        if (q === 'common' || q === 'comum') return 'common';
+        if (q === 'fine' || q === 'boa' || q === 'fino' || q === 'fina') return 'fine';
+        if (q === 'superior') return 'superior';
+        if (q === 'masterwork' || q === 'obra-prima' || q === 'obra_prima') return 'masterwork';
+        return QUALITY_VALUES.includes(q) ? q : null;
+    }
+
+    function normalizeRarity(rawRarity) {
+        const r = String(rawRarity || '').trim().toLowerCase();
+        if (!r) return '';
+        if (r === 'comum') return 'common';
+        if (r === 'incomum') return 'uncommon';
+        if (r === 'raro' || r === 'rara') return 'rare';
+        if (r === 'arcano' || r === 'arcana') return 'arcane';
+        if (r === 'lendario' || r === 'lendário' || r === 'lendaria' || r === 'lendária') return 'legendary';
+        return r;
+    }
 
     function itemInstanceKey(item) {
         if (!item || typeof item !== 'object') return '';
         if (item.source === 'native') {
             return `n:${String(item.itemId || item.name || '').trim()}:${String(item.variation || '').trim()}`;
         }
-        return `c:${String(item.name || item.label || '').trim()}:${item.slot ?? ''}`;
+        const name = String(item.name || item.label || '').trim();
+        const instanceId = item.metadata && typeof item.metadata === 'object'
+            ? String(item.metadata.instanceId ?? '').trim()
+            : '';
+        if (instanceId) {
+            return `c:${name}:id:${instanceId}`;
+        }
+        return `c:${name}:${item.slot ?? ''}`;
     }
 
     function normalizeCategoryName(rawCategory, config = {}) {
@@ -45,9 +109,17 @@
         const exact = categories.find((c) => c.toLowerCase() === lower);
         if (exact && exact !== 'Todos') return exact;
 
+        const hasCategory = (name) => categories.some((c) => c === name);
+
         const aliases = config.categoryAliases || {};
         if (lower && aliases[lower]) return aliases[lower];
 
+        if (lower.includes('ferrament') || lower.includes('tools') || lower === 'tool') {
+            return hasCategory('Ferramentas') ? 'Ferramentas' : 'Equipamentos';
+        }
+        if (lower.includes('materi') || lower.includes('reagent') || lower.includes('minér') || lower.includes('miner') || lower.includes('madeira') || lower.includes('couro') || lower.includes('tecido')) {
+            return hasCategory('Materiais') ? 'Materiais' : 'Ingredientes & Outros';
+        }
         if (lower.includes('poç') || lower.includes('poc') || lower.includes('potion') || lower.includes('elixir')) return 'Poções';
         if (lower.includes('aliment') || lower.includes('bebid') || lower.includes('food') || lower.includes('drink') || lower.includes('consum')) return 'Consumíveis';
         if (lower.includes('gear') || lower.includes('equip') || lower.includes('wand') || lower.includes('varinha') || lower.includes('broom') || lower.includes('veste')) return 'Equipamentos';
@@ -117,9 +189,11 @@
         const nativeDefault = Number(config.weight?.nativeDefaultWeightKg ?? 0.4);
         const rawWeight = matched?.weightKg !== undefined
             ? Number(matched.weightKg)
-            : (Number(item?.weight) > 0
-                ? Number(item.weight)
-                : (item?.source === 'native' ? nativeDefault : (heuristic.weightKg ?? 0.25)));
+            : (Number.isFinite(Number(item?.weightKg)) && item?.weightKg !== '' && item?.weightKg !== null && item?.weightKg !== undefined
+                ? Number(item.weightKg)
+                : (Number(item?.weight) > 0
+                    ? Number(item.weight)
+                    : (item?.source === 'native' ? nativeDefault : (heuristic.weightKg ?? 0.25))));
         const weightKg = Math.max(0, Math.round((Number.isFinite(rawWeight) ? rawWeight : 0.25) * 100) / 100);
         const rotatable = matched?.rotatable !== undefined
             ? Boolean(matched.rotatable)
@@ -128,6 +202,40 @@
         const category = matched?.category
             ? normalizeCategoryName(matched.category, config)
             : normalizeCategoryName(item?.category || item?.kind || '', config);
+
+        const meta = item?.metadata && typeof item.metadata === 'object' ? item.metadata : {};
+        const stage = normalizeStage(meta.stage ?? item?.stage ?? matched?.stage);
+        const tier = normalizeTier(meta.tier ?? item?.tier ?? matched?.tier);
+        const quality = normalizeQuality(meta.quality ?? item?.quality ?? matched?.quality);
+        const rarity = normalizeRarity(meta.rarity || item?.rarity || matched?.rarity || heuristic.rarity || 'common') || 'common';
+
+        const rawMaxStack = matched?.maxStack ?? item?.maxStack ?? meta.maxStack;
+        const parsedMaxStack = rawMaxStack !== undefined && rawMaxStack !== null && rawMaxStack !== ''
+            ? Number(rawMaxStack)
+            : NaN;
+        const maxStack = Number.isFinite(parsedMaxStack) && parsedMaxStack >= 1 ? Math.trunc(parsedMaxStack) : null;
+
+        const rawMaxDur = meta.maxDurability ?? item?.maxDurability ?? item?.durabilityMax ?? matched?.maxDurability ?? matched?.durabilityMax;
+        const parsedMaxDur = rawMaxDur !== undefined && rawMaxDur !== null && rawMaxDur !== ''
+            ? Number(rawMaxDur)
+            : NaN;
+        const maxDurability = Number.isFinite(parsedMaxDur) && parsedMaxDur > 0 ? Math.round(parsedMaxDur * 100) / 100 : null;
+
+        const rawDur = meta.durability ?? item?.durability;
+        const parsedDur = rawDur !== undefined && rawDur !== null && rawDur !== ''
+            ? Number(rawDur)
+            : NaN;
+        let durability = Number.isFinite(parsedDur)
+            ? Math.max(0, Math.round(parsedDur * 100) / 100)
+            : (maxDurability !== null ? maxDurability : null);
+        if (durability !== null && maxDurability !== null) {
+            durability = Math.min(maxDurability, durability);
+        }
+        const broken = Boolean(
+            meta.broken === true
+            || item?.broken === true
+            || (maxDurability !== null && maxDurability > 0 && durability !== null && durability <= 0),
+        );
 
         const defaults = config.consumeDefaults || {};
         const isPotion = category === 'Poções';
@@ -158,7 +266,14 @@
             weightKg,
             rotatable,
             category,
-            rarity: String(matched?.rarity || heuristic.rarity || 'common'),
+            rarity,
+            stage,
+            tier,
+            quality,
+            maxStack,
+            durability,
+            maxDurability,
+            broken,
             label: String(matched?.label || item?.label || item?.name || 'Item'),
             sfxCategory: inferredSfxCategory,
             useSfx: String(matched?.useSfx || defaultSfxByCat[inferredSfxCategory] || 'UI_Menu_Select'),
@@ -392,11 +507,98 @@
         };
     }
 
+    function filterItemsByStage(items = [], stage = 'all', config = {}) {
+        const list = Array.isArray(items) ? items : [];
+        const raw = String(stage || '').trim().toLowerCase();
+        if (!raw || raw === 'all' || raw === 'todos') {
+            return [...list];
+        }
+        const target = normalizeStage(raw);
+        return list.filter((item) => {
+            if (!item || typeof item !== 'object') return false;
+            const rawItemStage = item.spec?.stage ?? item.metadata?.stage ?? item.stage;
+            const itemStage = rawItemStage !== undefined
+                ? normalizeStage(rawItemStage)
+                : resolveItemSpec(item, config).stage;
+            return itemStage === target;
+        });
+    }
+
+    function sortInventoryItems(items = [], sortBy = 'default', config = {}) {
+        const list = Array.isArray(items) ? items : [];
+        const mode = String(sortBy || 'default').trim().toLowerCase();
+        if (!mode || mode === 'default' || mode === 'padrao' || mode === 'padrão') {
+            return [...list];
+        }
+
+        const decorated = list.map((item, index) => {
+            const spec = (item && item.spec && typeof item.spec === 'object')
+                ? { ...resolveItemSpec(item, config), ...item.spec }
+                : resolveItemSpec(item, config);
+            const qty = Math.max(1, Number(item?.amount ?? item?.count ?? 1) || 1);
+            const label = String(spec.label || item?.label || item?.name || item?.itemId || '');
+            const category = String(spec.category || 'Ingredientes & Outros');
+            const totalWeight = (Number(spec.weightKg) || 0) * qty;
+            const rarityRank = RARITY_RANK[normalizeRarity(spec.rarity)] || 0;
+            const qualityRank = QUALITY_RANK[normalizeQuality(spec.quality)] || 0;
+            const tierRank = normalizeTier(spec.tier) || 0;
+            return { item, index, spec, label, category, totalWeight, rarityRank, qualityRank, tierRank };
+        });
+
+        decorated.sort((a, b) => {
+            if (mode === 'category' || mode === 'categoria') {
+                const catCmp = a.category.localeCompare(b.category, 'pt-BR');
+                if (catCmp !== 0) return catCmp;
+                const nameCmp = a.label.localeCompare(b.label, 'pt-BR');
+                if (nameCmp !== 0) return nameCmp;
+                return a.index - b.index;
+            }
+            if (mode === 'name' || mode === 'nome') {
+                const nameCmp = a.label.localeCompare(b.label, 'pt-BR');
+                if (nameCmp !== 0) return nameCmp;
+                const tierDiff = b.tierRank - a.tierRank;
+                if (tierDiff !== 0) return tierDiff;
+                return a.index - b.index;
+            }
+            if (mode === 'weight' || mode === 'peso') {
+                const wtDiff = b.totalWeight - a.totalWeight;
+                if (Math.abs(wtDiff) > 0.0001) return wtDiff;
+                const nameCmp = a.label.localeCompare(b.label, 'pt-BR');
+                if (nameCmp !== 0) return nameCmp;
+                return a.index - b.index;
+            }
+            if (mode === 'rarity' || mode === 'raridade' || mode === 'quality' || mode === 'qualidade') {
+                const rarDiff = b.rarityRank - a.rarityRank;
+                if (rarDiff !== 0) return rarDiff;
+                const qualDiff = b.qualityRank - a.qualityRank;
+                if (qualDiff !== 0) return qualDiff;
+                const tierDiff = b.tierRank - a.tierRank;
+                if (tierDiff !== 0) return tierDiff;
+                const nameCmp = a.label.localeCompare(b.label, 'pt-BR');
+                if (nameCmp !== 0) return nameCmp;
+                return a.index - b.index;
+            }
+            return a.index - b.index;
+        });
+
+        return decorated.map((d) => d.item);
+    }
+
     return Object.freeze({
         DEFAULT_CATEGORIES,
+        STAGE_VALUES,
+        QUALITY_VALUES,
+        RARITY_RANK,
+        QUALITY_RANK,
         itemInstanceKey,
         normalizeCategoryName,
+        normalizeStage,
+        normalizeTier,
+        normalizeQuality,
+        normalizeRarity,
         resolveItemSpec,
+        filterItemsByStage,
+        sortInventoryItems,
         getEffectiveDimensions,
         rectsOverlap,
         canPlaceItem,

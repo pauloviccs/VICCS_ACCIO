@@ -31,7 +31,7 @@ const DENYLIST_OVERRIDE_FILES = Object.freeze([
 
 const DENYLIST_SET = new Set(DENYLIST_OVERRIDE_FILES.map((f) => f.toLowerCase()));
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-const VALID_FIELD_TYPES = new Set(['number', 'boolean', 'string', 'enum']);
+const VALID_FIELD_TYPES = new Set(['number', 'integer', 'boolean', 'string', 'enum']);
 
 function isPlainObject(value) {
     return Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -240,14 +240,24 @@ function validateFieldDef(def, resourceName, idKey, collectionLabel = '') {
     if (idKey === 'path' && (typeof def.category !== 'string' || !def.category.trim())) {
         throw new TypeError(`Manifesto "${scope}" (${id}) inválido: "category" é obrigatório.`);
     }
-    if (def.type === 'number') {
+    if (def.type === 'number' || def.type === 'integer') {
         if (typeof def.min !== 'number' || !Number.isFinite(def.min) || typeof def.max !== 'number' || !Number.isFinite(def.max)) {
-            throw new TypeError(`Manifesto "${scope}" (${id}) inválido: campos number exigem min e max finitos.`);
+            throw new TypeError(`Manifesto "${scope}" (${id}) inválido: campos ${def.type} exigem min e max finitos.`);
         }
         if (def.min > def.max) {
             throw new TypeError(`Manifesto "${scope}" (${id}) inválido: min (${def.min}) maior que max (${def.max}).`);
         }
-        if (typeof def.step !== 'number' || !Number.isFinite(def.step) || def.step <= 0) {
+        if (def.type === 'integer') {
+            if (!Number.isInteger(def.min) || !Number.isInteger(def.max)) {
+                throw new TypeError(`Manifesto "${scope}" (${id}) inválido: campos integer exigem min e max inteiros.`);
+            }
+            if (def.step !== undefined && (typeof def.step !== 'number' || !Number.isInteger(def.step) || def.step <= 0)) {
+                throw new TypeError(`Manifesto "${scope}" (${id}) inválido: campo integer exige step inteiro > 0.`);
+            }
+            if (def.default !== undefined && (typeof def.default !== 'number' || !Number.isInteger(def.default))) {
+                throw new TypeError(`Manifesto "${scope}" (${id}) inválido: default de campo integer deve ser inteiro.`);
+            }
+        } else if (typeof def.step !== 'number' || !Number.isFinite(def.step) || def.step <= 0) {
             throw new TypeError(`Manifesto "${scope}" (${id}) inválido: campo number exige step > 0.`);
         }
     }
@@ -295,7 +305,7 @@ function getAllowedEnumValues(options) {
 }
 
 function clampFieldValue(rawValue, fieldDef, fallbackValue, logger, contextLabel) {
-    if (fieldDef.type === 'number') {
+    if (fieldDef.type === 'number' || fieldDef.type === 'integer') {
         const num = (rawValue === null || rawValue === '' || typeof rawValue === 'boolean')
             ? NaN
             : Number(rawValue);
@@ -303,15 +313,23 @@ function clampFieldValue(rawValue, fieldDef, fallbackValue, logger, contextLabel
             logger?.warn?.(`[balance] ${contextLabel}: valor inválido (${String(rawValue)}), usando default (${String(fallbackValue)}).`);
             return { value: fallbackValue, clamped: true, invalid: true };
         }
-        if (num < fieldDef.min) {
-            logger?.warn?.(`[balance] ${contextLabel}: valor ${num} abaixo do mínimo ${fieldDef.min}, aplicado clamp para ${fieldDef.min}.`);
+        let normalized = num;
+        let rounded = false;
+        if (fieldDef.type === 'integer' && !Number.isInteger(normalized)) {
+            normalized = Math.round(normalized);
+            rounded = true;
+            logger?.warn?.(`[balance] ${contextLabel}: valor ${num} arredondado para inteiro ${normalized}.`);
+        }
+        if (Object.is(normalized, -0)) normalized = 0;
+        if (normalized < fieldDef.min) {
+            logger?.warn?.(`[balance] ${contextLabel}: valor ${normalized} abaixo do mínimo ${fieldDef.min}, aplicado clamp para ${fieldDef.min}.`);
             return { value: fieldDef.min, clamped: true, invalid: false };
         }
-        if (num > fieldDef.max) {
-            logger?.warn?.(`[balance] ${contextLabel}: valor ${num} acima do máximo ${fieldDef.max}, aplicado clamp para ${fieldDef.max}.`);
+        if (normalized > fieldDef.max) {
+            logger?.warn?.(`[balance] ${contextLabel}: valor ${normalized} acima do máximo ${fieldDef.max}, aplicado clamp para ${fieldDef.max}.`);
             return { value: fieldDef.max, clamped: true, invalid: false };
         }
-        return { value: num, clamped: false, invalid: false };
+        return { value: normalized, clamped: rounded, invalid: false };
     }
 
     if (fieldDef.type === 'boolean') {

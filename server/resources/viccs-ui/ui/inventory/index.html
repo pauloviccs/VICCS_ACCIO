@@ -31,7 +31,7 @@
                 <div class="header-metrics">
                     <span class="viccs-badge" id="inv-slots-badge" title="Células ocupadas na grade">0 / 50 cél.</span>
                     <span class="viccs-badge" id="inv-weight-badge" title="Peso usado / limite da mochila">0.0 / 35.0 kg</span>
-                    <button type="button" id="inv-organize" class="btn-secondary btn-close-sm" title="Organizar automaticamente (Auto-Pack)">✦ Organizar</button>
+                    <button type="button" id="inv-organize" class="btn-secondary btn-close-sm" title="Organizar automaticamente (Auto-Pack)">Organizar</button>
                     <button type="button" id="inv-refresh" class="viccs-icon-btn" title="Sincronizar Inventário" aria-label="Atualizar">↻</button>
                     <button type="button" id="inv-close" class="btn-secondary btn-close-sm">Esc</button>
                 </div>
@@ -51,6 +51,25 @@
                 <aside id="inv-filters-pane" class="inv-filters frame" data-frame>
                     <div class="panel-label">CATEGORIAS &amp; CARGA</div>
                     <input id="inv-search" class="viccs-field" type="search" placeholder="Filtrar item na grade..." aria-label="Buscar item" />
+                    <div class="inv-filter-sub">
+                        <div class="panel-label inv-sub-label">ESTÁGIO</div>
+                        <div id="inv-stage-pills" class="stage-pills" role="group" aria-label="Filtrar por estágio">
+                            <button type="button" class="stage-pill is-active" data-stage="all" aria-pressed="true">Todos</button>
+                            <button type="button" class="stage-pill" data-stage="raw" aria-pressed="false">Bruto</button>
+                            <button type="button" class="stage-pill" data-stage="refined" aria-pressed="false">Refinado</button>
+                            <button type="button" class="stage-pill" data-stage="final" aria-pressed="false">Final</button>
+                        </div>
+                    </div>
+                    <label class="inv-sort-row" for="inv-sort-select">
+                        <span class="panel-label inv-sub-label">ORDENAR</span>
+                        <select id="inv-sort-select" class="viccs-field inv-sort-select" aria-label="Ordenar itens">
+                            <option value="default">Padrão</option>
+                            <option value="category">Categoria</option>
+                            <option value="name">Nome</option>
+                            <option value="weight">Peso</option>
+                            <option value="rarity">Raridade/Qualidade</option>
+                        </select>
+                    </label>
                     <div id="inv-cat-list" class="cat-list"></div>
 
                     <div class="cap-box">
@@ -113,6 +132,10 @@
                         <div id="ins-stage-25d" class="stage-25d">
                             <img id="ins-hero-img" class="hero-img" src="fw://resources/viccs-ui/ui/assets/hl/items/item-generic.png" alt="" />
                             <div class="stage-25d-sheen"></div>
+                        </div>
+                        <div id="ins-durability-wrap" class="ins-durability-wrap hidden">
+                            <div class="cap-row"><span>Durabilidade</span><strong id="ins-durability-text">0 / 0</strong></div>
+                            <div class="cap-track"><div id="ins-durability-bar" class="ins-durability-fill"></div></div>
                         </div>
                         <h2 id="ins-name" class="title ins-name">Nome do Item</h2>
                         <p id="ins-desc" class="ins-desc"></p>

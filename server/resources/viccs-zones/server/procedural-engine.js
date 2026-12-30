@@ -907,6 +907,9 @@ function createProceduralEngine({
                 interact?.unregister?.(node.nodeId, resourceName);
             } catch (_) {}
         }
+        try {
+            events?.emit?.('viccs:worldDrops:remove', { id: `node:${node.nodeId}` });
+        } catch (_) {}
     }
 
     function spawnProceduralResourceNode(zone, pool, pos) {
@@ -947,7 +950,7 @@ function createProceduralEngine({
                     resource: resourceName,
                     label: node.label,
                     description: allowsManual
-                        ? 'Pressione F para coletar ou use magia'
+                        ? 'Segure Alt+F (Olho Mágico) para coletar ou use magia'
                         : `Extração por feitiço (${spellHint})`,
                     position: pos,
                     radius: 240,
@@ -997,6 +1000,15 @@ function createProceduralEngine({
         }
         poolMap.set(nodeId, node);
         nodeRegistry.set(nodeId, node);
+        try {
+            events?.emit?.('viccs:worldDrops:register', {
+                id: `node:${nodeId}`,
+                label: node.label,
+                kind: 'node',
+                itemId: variant.itemId || null,
+                pos: { x: pos.x, y: pos.y, z: pos.z },
+            });
+        } catch (_) {}
         return node;
     }
 

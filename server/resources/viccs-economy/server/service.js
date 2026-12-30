@@ -312,6 +312,448 @@ function createSyncedShopCurrencyProvider(deps = {}) {
     });
 }
 
+const CRYSTAL_CURRENCY_KEYS = new Set(['crystal', 'crystals', 'cristal', 'cristais']);
+
+function evaluateDebitGuardrail(amount, opts = {}) {
+    const currency = String(opts.currency || 'galleons').trim().toLowerCase();
+    if (
+        CRYSTAL_CURRENCY_KEYS.has(currency)
+        && (opts.crystalAllowed === false || opts.forProgression === true || opts.forMaterial === true || opts.crystalAllowed !== true)
+    ) {
+        const raw = Number(amount);
+        return {
+            ok: false,
+            amount: Number.isFinite(raw) && raw > 0 ? Math.trunc(raw) : 0,
+            currency,
+            reason: 'crystals_forbidden',
+            error: 'Cristais não podem ser usados para compras de progressão ou materiais.',
+        };
+    }
+
+    const num = (amount === null || amount === undefined || amount === '' || typeof amount === 'boolean')
+        ? NaN
+        : Number(amount);
+    if (!Number.isFinite(num) || !Number.isInteger(num) || num <= 0) {
+        return {
+            ok: false,
+            amount: 0,
+            currency,
+            reason: 'invalid_amount',
+            error: 'O valor de débito deve ser um inteiro positivo finito.',
+        };
+    }
+
+    const maxSingleDebit = opts.maxSingleDebit !== undefined && opts.maxSingleDebit !== null
+        ? toPositiveInt(opts.maxSingleDebit, 0)
+        : 0;
+    if (maxSingleDebit > 0 && num > maxSingleDebit) {
+        return {
+            ok: false,
+            amount: num,
+            currency,
+            maxSingleDebit,
+            reason: 'exceeds_max_single_debit',
+            error: `Valor de débito (${num}) excede o limite por operação (${maxSingleDebit}).`,
+        };
+    }
+
+    return {
+        ok: true,
+        amount: num,
+        currency,
+        reason: 'ok',
+        ...(maxSingleDebit > 0 ? { maxSingleDebit } : {}),
+    };
+}
+
+function computeStationFee(baseFee, config = {}) {
+    const base = toPositiveInt(baseFee, 0);
+    if (base <= 0) return 0;
+    const fiscal = config?.fiscal || {};
+    const lifeSkill = config?.lifeSkill || {};
+    const rawMult = lifeSkill.stationFeeMultiplier ?? fiscal.stationFeeMultiplier ?? config?.stationFeeMultiplier;
+    const mult = rawMult !== undefined && rawMult !== null && Number.isFinite(Number(rawMult))
+        ? Math.max(0, Math.min(10, Number(rawMult)))
+        : 1;
+    const rawTaxPct = lifeSkill.stationFeeTaxPercent ?? fiscal.stationFeeTaxPercent ?? 0;
+    const taxPct = Number.isFinite(Number(rawTaxPct))
+        ? Math.max(0, Math.min(50, Number(rawTaxPct)))
+        : 0;
+    const scaled = base * mult;
+    const taxed = taxPct > 0 ? scaled * (1 + taxPct / 100) : scaled;
+    return Math.max(0, Math.round(taxed));
+}
+
+function computeRepairCost(missingDurability, maxDurability, basePrice, config = {}) {
+    const maxDur = Number(maxDurability);
+    const missing = Number(missingDurability);
+    const base = toPositiveInt(basePrice, 0);
+    if (!Number.isFinite(maxDur) || maxDur <= 0 || !Number.isFinite(missing) || missing <= 0 || base <= 0) {
+        return 0;
+    }
+    const ratio = Math.min(1, missing / maxDur);
+    const fiscal = config?.fiscal || {};
+    const lifeSkill = config?.lifeSkill || {};
+    const rawMult = lifeSkill.repairCostMultiplier ?? fiscal.repairCostMultiplier ?? config?.repairCostMultiplier;
+    const mult = rawMult !== undefined && rawMult !== null && Number.isFinite(Number(rawMult))
+        ? Math.max(0, Math.min(10, Number(rawMult)))
+        : 1;
+    if (mult <= 0) return 0;
+    return Math.max(1, Math.round(base * ratio * mult));
+}
+
+function computeNpcTaxedPrice(basePrice, config = {}) {
+    const base = toPositiveInt(basePrice, 0);
+    if (base <= 0) return 0;
+    const fiscal = config?.fiscal || {};
+    if (fiscal.applyCommercialTaxInNpcShops !== true) {
+        return base;
+    }
+    const rawPct = Number(fiscal.commercialTaxPercent);
+    const pct = Number.isFinite(rawPct) ? Math.max(0, Math.min(50, rawPct)) : 0;
+    if (pct <= 0) return base;
+    return Math.max(0, Math.round(base * (1 + pct / 100)));
+}
+
+const DAILY_MINT_TABLE_SQL = `CREATE TABLE IF NOT EXISTS viccs_economy_daily_mint (
+    character_id BIGINT NOT NULL,
+    day_key VARCHAR(10) NOT NULL,
+    minted INT NOT NULL DEFAULT 0,
+    updated_at BIGINT NOT NULL,
+    PRIMARY KEY (character_id, day_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`;
+
+function createDailyMintStore({ mysql = null, logger = null, nowFn = () => Date.now() } = {}) {
+    const cache = new Map();
+    let dbReady = false;
+    let initPromise = null;
+
+    function getDayKey() {
+        return new Date(nowFn()).toISOString().slice(0, 10);
+    }
+
+    function canQuery() {
+        return Boolean(mysql && typeof mysql.query === 'function');
+    }
+
+    async function init() {
+        if (initPromise) return initPromise;
+        initPromise = (async () => {
+            if (!canQuery()) {
+                dbReady = false;
+                return false;
+            }
+            try {
+                await mysql.query(DAILY_MINT_TABLE_SQL);
+                const day = getDayKey();
+                const rows = await mysql.query(
+                    'SELECT character_id, day_key, minted FROM viccs_economy_daily_mint WHERE day_key = ?',
+                    [day],
+                );
+                if (Array.isArray(rows)) {
+                    for (const row of rows) {
+                        const cid = Number(row?.character_id || 0);
+                        if (!cid) continue;
+                        const minted = toPositiveInt(row?.minted, 0);
+                        cache.set(cid, { day: String(row?.day_key || day), amount: minted });
+                    }
+                }
+                dbReady = true;
+                return true;
+            } catch (err) {
+                dbReady = false;
+                logger?.warn?.(`[viccs-economy] Persistência MySQL de dailyMint indisponível (usando memória): ${err instanceof Error ? err.message : String(err)}`);
+                return false;
+            }
+        })();
+        return initPromise;
+    }
+
+    function getSync(characterId) {
+        const cid = Number(characterId || 0);
+        if (!cid) return 0;
+        const day = getDayKey();
+        const entry = cache.get(cid);
+        if (!entry || entry.day !== day) return 0;
+        return entry.amount;
+    }
+
+    async function get(characterId) {
+        const cid = Number(characterId || 0);
+        if (!cid) return 0;
+        const day = getDayKey();
+        const cached = cache.get(cid);
+        if (cached && cached.day === day) return cached.amount;
+        if (dbReady && canQuery()) {
+            try {
+                const reader = typeof mysql.single === 'function' ? mysql.single.bind(mysql) : null;
+                let row = null;
+                if (reader) {
+                    row = await reader(
+                        'SELECT minted FROM viccs_economy_daily_mint WHERE character_id = ? AND day_key = ?',
+                        [cid, day],
+                    );
+                } else {
+                    const rows = await mysql.query(
+                        'SELECT minted FROM viccs_economy_daily_mint WHERE character_id = ? AND day_key = ?',
+                        [cid, day],
+                    );
+                    row = Array.isArray(rows) ? (rows[0] || null) : null;
+                }
+                const minted = toPositiveInt(row?.minted, 0);
+                cache.set(cid, { day, amount: minted });
+                return minted;
+            } catch (err) {
+                logger?.warn?.(`[viccs-economy] Falha ao ler dailyMint no MySQL: ${err instanceof Error ? err.message : String(err)}`);
+            }
+        }
+        return 0;
+    }
+
+    async function record(characterId, amount) {
+        const cid = Number(characterId || 0);
+        const val = toPositiveInt(amount, 0);
+        if (!cid || val <= 0) return getSync(cid);
+        const day = getDayKey();
+        const cur = getSync(cid);
+        const nextTotal = cur + val;
+        cache.set(cid, { day, amount: nextTotal });
+
+        if (dbReady && canQuery()) {
+            try {
+                await mysql.query(
+                    `INSERT INTO viccs_economy_daily_mint (character_id, day_key, minted, updated_at)
+                     VALUES (?, ?, ?, ?)
+                     ON DUPLICATE KEY UPDATE
+                         minted = minted + VALUES(minted),
+                         updated_at = VALUES(updated_at)`,
+                    [cid, day, val, nowFn()],
+                );
+            } catch (err) {
+                logger?.warn?.(`[viccs-economy] Falha ao persistir dailyMint no MySQL: ${err instanceof Error ? err.message : String(err)}`);
+            }
+        }
+        return nextTotal;
+    }
+
+    return Object.freeze({
+        init,
+        getSync,
+        get,
+        record,
+        isDbReady: () => dbReady,
+        size: () => cache.size,
+    });
+}
+
+function createDebitWithGuardrailExecutor(deps = {}) {
+    const {
+        resource = 'viccs-economy',
+        getConfig = () => ({}),
+        core = null,
+        banking = null,
+        inventory = null,
+        audit = null,
+        events = null,
+        logger = null,
+    } = deps;
+
+    function isInsufficientBankFundsError(error) {
+        const code = String(error?.code || '').trim();
+        const msg = String(error?.message || '').toLowerCase();
+        return code === 'HMP_BANK_FUNDS' || msg.includes('insufficient funds');
+    }
+
+    async function readPocketCash(player, cashItem) {
+        if (!inventory?.inventory?.count) return 0;
+        try {
+            const count = await inventory.inventory.count(player, cashItem);
+            return Math.max(0, Math.trunc(Number(count) || 0));
+        } catch (_) {
+            return 0;
+        }
+    }
+
+    return async function debitWithGuardrail(player, amount, opts = {}) {
+        const cfg = getConfig() || {};
+        const currencyId = String(opts.currency || cfg.currency?.id || 'galleons').trim().toLowerCase();
+        const verdict = evaluateDebitGuardrail(amount, {
+            ...opts,
+            currency: currencyId,
+        });
+        if (!verdict.ok) {
+            return { ok: false, reason: verdict.reason, error: verdict.error, verdict };
+        }
+        if (!player) {
+            return { ok: false, reason: 'invalid_player', error: 'Jogador inválido para débito.' };
+        }
+
+        const char = core?.characters?.active?.(player);
+        const charId = Number(char?.id || opts.characterId || 0);
+        const ref = String(opts.reference || opts.ref || `${resource}:debit:${charId || player.id}:${Date.now()}`).trim();
+        const bankRef = ref.length <= 64 ? ref : compactShopBankReference('debd', ref);
+
+        if (banking?.transactions?.get) {
+            const existingTx = await banking.transactions.get(ref)
+                || (bankRef !== ref ? await banking.transactions.get(bankRef) : null);
+            if (existingTx) {
+                return {
+                    ok: true,
+                    idempotent: true,
+                    amount: verdict.amount,
+                    currency: currencyId,
+                    reference: ref,
+                    transaction: existingTx,
+                    verdict,
+                };
+            }
+        }
+
+        const cashItem = String(opts.cashItem || 'native:galleons');
+        const allowCashFallback = opts.allowCashFallback !== false
+            && currencyId === 'galleons'
+            && Boolean(inventory?.inventory?.count && inventory?.inventory?.remove);
+
+        let account = null;
+        if (banking?.accounts?.personal) {
+            account = await banking.accounts.personal(player, currencyId).catch(() => null);
+        }
+        const bankBalance = Math.max(0, Math.trunc(Number(account?.balance || 0)));
+        const cashBalance = allowCashFallback ? await readPocketCash(player, cashItem) : 0;
+        const needed = verdict.amount;
+
+        if (!account && !allowCashFallback) {
+            return { ok: false, reason: 'banking_unavailable', error: 'Conta bancária indisponível.' };
+        }
+        if ((bankBalance + cashBalance) < needed) {
+            return {
+                ok: false,
+                reason: 'insufficient_funds',
+                error: 'Saldo insuficiente para completar o débito.',
+                required: needed,
+                available: bankBalance + cashBalance,
+                bankBalance,
+                cashBalance,
+            };
+        }
+
+        const bankTake = account ? Math.min(bankBalance, needed) : 0;
+        const cashTake = needed - bankTake;
+        if (cashTake > cashBalance) {
+            return {
+                ok: false,
+                reason: 'insufficient_funds',
+                required: needed,
+                available: bankBalance + cashBalance,
+                bankBalance,
+                cashBalance,
+            };
+        }
+        if (bankTake > 0 && !banking?.transactions?.debit) {
+            return { ok: false, reason: 'banking_unavailable', error: 'Operação de débito bancário indisponível.' };
+        }
+
+        let tx = null;
+        if (bankTake > 0) {
+            try {
+                tx = await banking.transactions.debit(account, bankTake, {
+                    resource: String(opts.resource || resource),
+                    actor: player,
+                    reference: bankRef,
+                    memo: String(opts.memo || opts.reason || `Débito: ${opts.sink || opts.category || 'economia'}`).slice(0, 120),
+                    metadata: {
+                        originalReference: ref,
+                        sink: opts.sink || null,
+                        category: opts.category || null,
+                        reason: opts.reason || null,
+                    },
+                });
+            } catch (error) {
+                if (isInsufficientBankFundsError(error)) {
+                    return {
+                        ok: false,
+                        reason: 'insufficient_funds',
+                        required: needed,
+                        available: bankBalance + cashBalance,
+                    };
+                }
+                throw error;
+            }
+        }
+
+        if (cashTake > 0) {
+            let removed = 0;
+            try {
+                removed = Number(await inventory.inventory.remove(player, cashItem, cashTake)) || 0;
+            } catch (_) {
+                removed = 0;
+            }
+            if (removed !== cashTake) {
+                if (removed > 0 && inventory?.inventory?.add) {
+                    await inventory.inventory.add(player, cashItem, removed).catch(() => {});
+                }
+                if (bankTake > 0 && banking?.transactions?.credit) {
+                    await banking.transactions.credit(account, bankTake, {
+                        resource: String(opts.resource || resource),
+                        actor: player,
+                        reference: compactShopBankReference('debrf', ref),
+                        memo: 'Estorno de falha de caixa em débito econômico',
+                    }).catch((err) => logger?.warn?.(`Falha ao estornar bankTake no debitWithGuardrail: ${err?.message || err}`));
+                }
+                return {
+                    ok: false,
+                    reason: 'cash_debit_failed',
+                    error: 'Falha ao debitar Galeões em espécie; operação estornada.',
+                    required: needed,
+                };
+            }
+        }
+
+        try {
+            events?.emit?.('hmp:banking:changed', {
+                player,
+                playerId: player?.id,
+                account,
+            });
+        } catch (_) {}
+
+        const threshold = toPositiveInt(cfg.fiscal?.suspiciousCreditThreshold, 150);
+        const shouldAudit = Boolean(opts.auditAlways === true || needed >= threshold);
+        if (shouldAudit && audit?.record) {
+            await Promise.resolve(audit.record({
+                resource: String(opts.resource || resource),
+                action: 'economy.debit',
+                actorCharacterId: charId || null,
+                actorName: String(player?.nickname || opts.actorName || resource),
+                targetCharacterId: charId || null,
+                reason: String(opts.reason || opts.memo || opts.sink || 'Débito econômico autorizado'),
+                after: {
+                    reference: ref,
+                    amount: needed,
+                    currency: currencyId,
+                    sink: opts.sink || null,
+                    category: opts.category || null,
+                    reason: opts.reason || null,
+                    bankDebited: bankTake,
+                    cashDebited: cashTake,
+                },
+            })).catch((err) => logger?.warn?.(`Falha ao registrar auditoria de débito: ${err?.message || err}`));
+        }
+
+        return {
+            ok: true,
+            amount: needed,
+            currency: currencyId,
+            reference: ref,
+            bankDebited: bankTake,
+            cashDebited: cashTake,
+            transaction: tx,
+            audited: shouldAudit,
+            verdict,
+        };
+    };
+}
+
 module.exports = {
     toPositiveInt,
     formatGalleons,
@@ -320,8 +762,15 @@ module.exports = {
     applyEconomyToNeedsConfig,
     computeTransferFee,
     evaluateMintGuardrail,
+    evaluateDebitGuardrail,
+    computeStationFee,
+    computeRepairCost,
+    computeNpcTaxedPrice,
     buildEconomySummary,
     compactShopBankReference,
     createSyncedShopCurrencyProvider,
+    createDailyMintStore,
+    createDebitWithGuardrailExecutor,
+    DAILY_MINT_TABLE_SQL,
 };
 

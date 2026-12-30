@@ -190,6 +190,7 @@ function createLootFeedbackService({
     events = null,
     getLootApi = null,
     getCatalogEntries = null,
+    getItemsCatalog = null,
     notify = null,
     logger = null,
     now = () => Date.now(),
@@ -213,12 +214,51 @@ function createLootFeedbackService({
     let lootUnsub = null;
     let eventDisposers = [];
 
+    function resolveUnifiedLabel(itemId, fallbackMap = null) {
+        if (typeof getItemsCatalog === 'function') {
+            try {
+                const api = getItemsCatalog();
+                if (typeof api?.label === 'function') {
+                    const hit = api.label(itemId, null);
+                    if (hit && typeof hit === 'string' && hit.trim()) return hit.trim();
+                }
+            } catch (_) {}
+        }
+        return formatLootItemLabel(itemId, fallbackMap);
+    }
+
     function getCatalogMap() {
-        if (typeof getCatalogEntries !== 'function') return null;
+        const base = typeof getCatalogEntries === 'function'
+            ? (() => { try { return buildCatalogLabelMap(getCatalogEntries()); } catch (_) { return null; } })()
+            : null;
+        if (typeof getItemsCatalog !== 'function') return base;
         try {
-            return buildCatalogLabelMap(getCatalogEntries());
+            const api = getItemsCatalog();
+            const list = typeof api?.list === 'function' ? api.list() : null;
+            if (!Array.isArray(list) || list.length === 0) return base;
+            const merged = new Map(base ? base.entries() : []);
+            for (const item of list) {
+                if (!item || !item.id || !item.label) continue;
+                const label = String(item.label).trim();
+                if (!label) continue;
+                const norm = normalizeItemKey(item.id);
+                if (norm) {
+                    merged.set(norm, label);
+                    merged.set(norm.replace(/[_-]+/g, ''), label);
+                }
+                if (Array.isArray(item.aliases)) {
+                    for (const alias of item.aliases) {
+                        const aNorm = normalizeItemKey(alias);
+                        if (aNorm) {
+                            merged.set(aNorm, label);
+                            merged.set(aNorm.replace(/[_-]+/g, ''), label);
+                        }
+                    }
+                }
+            }
+            return merged;
         } catch (_) {
-            return null;
+            return base;
         }
     }
 
@@ -501,7 +541,7 @@ function createLootFeedbackService({
         isAutoGranted,
         handleLootCollected,
         handleLootFailed,
-        formatLootItemLabel: (itemId) => formatLootItemLabel(itemId, getCatalogMap()),
+        formatLootItemLabel: (itemId) => resolveUnifiedLabel(itemId, getCatalogMap()),
         formatLootSummary: (items) => formatLootSummary(items, { catalogMap: getCatalogMap() }),
     });
 }

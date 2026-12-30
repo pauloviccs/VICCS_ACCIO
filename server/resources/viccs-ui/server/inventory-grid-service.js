@@ -483,8 +483,30 @@ async function waitForInventoryRevisionSafe(player, revision, timeoutMs = BROOM_
     }
 }
 
+function mergeCategoriesWithDefaults(rawCategories) {
+    const base = Array.isArray(rawCategories) && rawCategories.length
+        ? [...rawCategories]
+        : [...GridEngine.DEFAULT_CATEGORIES];
+    if (!base.includes('Ferramentas')) {
+        const eqIdx = base.indexOf('Equipamentos');
+        if (eqIdx >= 0) base.splice(eqIdx + 1, 0, 'Ferramentas');
+        else base.push('Ferramentas');
+    }
+    if (!base.includes('Materiais')) {
+        const ingIdx = base.indexOf('Ingredientes & Outros');
+        if (ingIdx >= 0) base.splice(ingIdx, 0, 'Materiais');
+        else base.push('Materiais');
+    }
+    return base;
+}
+
 function deepMergeConfig(base, override) {
-    if (!override || typeof override !== 'object') return { ...base };
+    if (!override || typeof override !== 'object') {
+        return {
+            ...base,
+            categories: mergeCategoriesWithDefaults(base.categories),
+        };
+    }
     const collectibleRules = buildCollectibleGridRules();
     const mergedItems = { ...collectibleRules, ...(base.items || {}), ...(override.items || {}) };
     const wiggenRule = mergedItems.wiggenweld_potion || {
@@ -501,6 +523,14 @@ function deepMergeConfig(base, override) {
     const nativeWiggenRule = { ...wiggenRule, label: wiggenRule.label || 'Poção Wiggenweld', category: wiggenRule.category || 'Poções' };
     if (!mergedItems[WIGGENWELD_NAME]) mergedItems[WIGGENWELD_NAME] = nativeWiggenRule;
     if (!mergedItems.woundcleaning) mergedItems.woundcleaning = nativeWiggenRule;
+    const defaultNewAliases = {
+        materiais: 'Materiais',
+        material: 'Materiais',
+        materials: 'Materiais',
+        ferramenta: 'Ferramentas',
+        ferramentas: 'Ferramentas',
+        tools: 'Ferramentas',
+    };
     return {
         ...base,
         ...override,
@@ -509,11 +539,13 @@ function deepMergeConfig(base, override) {
         expanderItem: { ...(base.expanderItem || {}), ...(override.expanderItem || {}) },
         wiggenweld: { healPercent: WIGGENWELD_DEFAULT_HEAL_PERCENT, minHeal: 1, ...(base.wiggenweld || {}), ...(override.wiggenweld || {}) },
         consumeDefaults: { ...(base.consumeDefaults || {}), ...(override.consumeDefaults || {}) },
-        categoryAliases: { ...(base.categoryAliases || {}), ...(override.categoryAliases || {}) },
+        categoryAliases: { ...defaultNewAliases, ...(base.categoryAliases || {}), ...(override.categoryAliases || {}) },
         items: mergedItems,
-        categories: Array.isArray(override.categories) && override.categories.length
-            ? [...override.categories]
-            : [...(base.categories || GridEngine.DEFAULT_CATEGORIES)],
+        categories: mergeCategoriesWithDefaults(
+            Array.isArray(override.categories) && override.categories.length
+                ? override.categories
+                : base.categories,
+        ),
     };
 }
 
@@ -527,6 +559,7 @@ function createInventoryGridService({
     getCharactersApi = null,
     getPvpApi = null,
     getDownedService = null,
+    getItemsCatalog = null,
     downedService = null,
     notify,
     audioCue,
@@ -1219,12 +1252,166 @@ function createInventoryGridService({
         };
     }
 
+    function resolveCatalogEntry(item) {
+        if (typeof getItemsCatalog !== 'function' || !item || typeof item !== 'object') return null;
+        let catalog = null;
+        try {
+            catalog = getItemsCatalog();
+        } catch (_) {
+            return null;
+        }
+        if (!catalog) return null;
+
+        const candidates = [];
+        const pushCandidate = (v) => {
+            const s = String(v || '').trim();
+            if (!s) return;
+            if (!candidates.includes(s)) candidates.push(s);
+            if (s.toLowerCase().startsWith('native:')) {
+                const stripped = s.slice(7).trim();
+                if (stripped && !candidates.includes(stripped)) candidates.push(stripped);
+            }
+        };
+        pushCandidate(item.name);
+        pushCandidate(item.itemId);
+        if (item.metadata && typeof item.metadata === 'object') {
+            pushCandidate(item.metadata.catalogId);
+        }
+
+        const lookupByKey = (key) => {
+            try {
+                if (typeof catalog.get === 'function') {
+                    const hit = catalog.get(key);
+                    if (hit && typeof hit === 'object') return hit;
+                }
+                if (typeof catalog.resolve === 'function') {
+                    const hit = catalog.resolve(key);
+                    if (hit && typeof hit === 'object') return hit;
+                }
+                if (catalog instanceof Map) {
+                    const hit = catalog.get(key) || catalog.get(key.toLowerCase());
+                    if (hit && typeof hit === 'object') return hit;
+                } else if (Array.isArray(catalog)) {
+                    const low = key.toLowerCase();
+                    const hit = catalog.find((entry) => {
+                        if (!entry || typeof entry !== 'object') return false;
+                        if (String(entry.id || '').trim().toLowerCase() === low) return true;
+                        if (String(entry.name || '').trim().toLowerCase() === low) return true;
+                        if (Array.isArray(entry.aliases) && entry.aliases.some((a) => String(a || '').trim().toLowerCase() === low)) return true;
+                        return false;
+                    });
+                    if (hit) return hit;
+                } else if (typeof catalog === 'object') {
+                    const hit = catalog[key] || catalog[key.toLowerCase()];
+                    if (hit && typeof hit === 'object') return hit;
+                }
+            } catch (_) { }
+            return null;
+        };
+
+        for (const key of candidates) {
+            const hit = lookupByKey(key);
+            if (hit) return hit;
+        }
+        return null;
+    }
+
+    function enrichItemWithCatalog(item) {
+        if (!item || typeof item !== 'object') return item;
+        const base = isWiggenweldItem(item) && item.usable !== true
+            ? { ...item, usable: true }
+            : { ...item };
+        const meta = base.metadata && typeof base.metadata === 'object' ? base.metadata : {};
+        const cat = resolveCatalogEntry(base);
+
+        const toFiniteOpt = (v) => {
+            if (v === null || v === undefined || v === '') return NaN;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : NaN;
+        };
+        const instanceIdRaw = meta.instanceId !== undefined && meta.instanceId !== null
+            ? String(meta.instanceId).trim()
+            : '';
+
+        const maxDurMeta = toFiniteOpt(meta.maxDurability);
+        const maxDurCat = cat ? toFiniteOpt(cat.durabilityMax ?? cat.maxDurability) : NaN;
+        const maxDurBase = toFiniteOpt(base.maxDurability ?? base.durabilityMax);
+        const rawMaxDur = Number.isFinite(maxDurMeta)
+            ? maxDurMeta
+            : (Number.isFinite(maxDurCat) ? maxDurCat : maxDurBase);
+        const maxDurability = Number.isFinite(rawMaxDur) && rawMaxDur > 0 ? Math.round(rawMaxDur * 100) / 100 : null;
+
+        const durMeta = toFiniteOpt(meta.durability);
+        const durBase = toFiniteOpt(base.durability);
+        const rawDur = Number.isFinite(durMeta) ? durMeta : durBase;
+        let durability = Number.isFinite(rawDur)
+            ? Math.max(0, Math.round(rawDur * 100) / 100)
+            : (maxDurability !== null ? maxDurability : null);
+        if (durability !== null && maxDurability !== null) {
+            durability = Math.min(maxDurability, durability);
+        }
+        const broken = Boolean(
+            meta.broken === true
+            || base.broken === true
+            || (maxDurability !== null && maxDurability > 0 && durability !== null && durability <= 0),
+        );
+
+        if (cat) {
+            if (cat.label) base.label = String(cat.label);
+            if (cat.icon) base.icon = String(cat.icon);
+            if (cat.description && !base.description) base.description = String(cat.description);
+            if (cat.category) base.category = String(cat.category);
+            const catWeight = toFiniteOpt(cat.weightKg ?? cat.weight);
+            if (Number.isFinite(catWeight) && catWeight >= 0) {
+                base.weightKg = catWeight;
+            }
+            if (cat.rarity) base.rarity = String(cat.rarity);
+            if (meta.stage !== undefined && meta.stage !== null && meta.stage !== '') base.stage = meta.stage;
+            else if (cat.stage !== undefined && cat.stage !== null && cat.stage !== '') base.stage = cat.stage;
+            if (meta.tier !== undefined && meta.tier !== null && meta.tier !== '') base.tier = meta.tier;
+            else if (cat.tier !== undefined && cat.tier !== null && cat.tier !== '') base.tier = cat.tier;
+            if (meta.quality !== undefined && meta.quality !== null && meta.quality !== '') base.quality = meta.quality;
+            else if (cat.quality !== undefined && cat.quality !== null && cat.quality !== '') base.quality = cat.quality;
+            const catMaxStack = toFiniteOpt(cat.maxStack);
+            if (Number.isFinite(catMaxStack) && catMaxStack >= 1) {
+                base.maxStack = Math.trunc(catMaxStack);
+            }
+            const catBuy = toFiniteOpt(cat.buyPrice);
+            if (Number.isFinite(catBuy) && catBuy >= 0) {
+                base.buyPrice = catBuy;
+            }
+            const catSell = toFiniteOpt(cat.sellPrice);
+            if (Number.isFinite(catSell) && catSell >= 0) {
+                base.sellPrice = catSell;
+            }
+        } else {
+            if (meta.stage !== undefined && meta.stage !== null && meta.stage !== '') base.stage = meta.stage;
+            if (meta.tier !== undefined && meta.tier !== null && meta.tier !== '') base.tier = meta.tier;
+            if (meta.quality !== undefined && meta.quality !== null && meta.quality !== '') base.quality = meta.quality;
+        }
+
+        if (instanceIdRaw) base.instanceId = instanceIdRaw;
+        if (maxDurability !== null) base.maxDurability = maxDurability;
+        if (durability !== null) base.durability = durability;
+        if (maxDurability !== null || meta.broken === true || base.broken === true) {
+            base.broken = broken;
+        }
+
+        return base;
+    }
+
     function buildItemSpecsMap(items = []) {
         const specs = {};
         for (const item of items) {
             const key = GridEngine.itemInstanceKey(item);
             if (!key) continue;
-            specs[key] = GridEngine.resolveItemSpec(item, config);
+            const resolved = GridEngine.resolveItemSpec(item, config);
+            const enrichedSpec = { ...resolved };
+            if (item.icon) enrichedSpec.icon = String(item.icon);
+            if (item.instanceId) enrichedSpec.instanceId = String(item.instanceId);
+            if (item.buyPrice !== undefined && item.buyPrice !== null && Number.isFinite(Number(item.buyPrice))) enrichedSpec.buyPrice = Number(item.buyPrice);
+            if (item.sellPrice !== undefined && item.sellPrice !== null && Number.isFinite(Number(item.sellPrice))) enrichedSpec.sellPrice = Number(item.sellPrice);
+            specs[key] = enrichedSpec;
         }
         return specs;
     }
@@ -1252,7 +1439,7 @@ function createInventoryGridService({
 
         const bounds = getGridBounds(stored?.bonusRows || 0);
         const rawItems = Array.isArray(invData?.items) ? invData.items : [];
-        const items = rawItems.map((it) => (isWiggenweldItem(it) && it.usable !== true ? { ...it, usable: true } : it));
+        const items = rawItems.map((it) => enrichItemWithCatalog(it));
         const reconciled = GridEngine.reconcilePlacements(items, stored?.placements || {}, bounds.cols, bounds.rows, config);
 
         // Persiste caso itens novos tenham recebido posição automática

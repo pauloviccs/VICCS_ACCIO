@@ -14,8 +14,14 @@ const {
     applyEconomyToNeedsConfig,
     computeTransferFee,
     evaluateMintGuardrail,
+    evaluateDebitGuardrail,
+    computeStationFee,
+    computeRepairCost,
+    computeNpcTaxedPrice,
     buildEconomySummary,
     createSyncedShopCurrencyProvider,
+    createDailyMintStore,
+    createDebitWithGuardrailExecutor,
 } = require('./service');
 const {
     resolveServerDiscordId,
@@ -25,6 +31,9 @@ const {
 const RESOURCE_NAME = 'viccs-economy';
 const RESOURCE_VERSION = '1.0.0';
 const startedAt = Date.now();
+const MANIFEST_PATH = (typeof __dirname === 'string' && __dirname)
+    ? `${__dirname}/../config/balance.manifest.json`
+    : 'config/balance.manifest.json';
 
 const Hmp = Imports.get('hmp-lib');
 const Core = Imports.get('hmp-core');
@@ -32,43 +41,93 @@ const Banking = Imports.get('hmp-banking');
 const Shops = Imports.get('hmp-shops');
 const ViccsCore = Imports.get('viccs-core');
 const ViccsUi = Imports.get('viccs-ui');
+const MySQL = ViccsCore.safeImport ? ViccsCore.safeImport('hmp-mysql') : Imports.get('hmp-mysql');
 const Inventory = ViccsCore.safeImport ? ViccsCore.safeImport('hmp-inventory') : null;
 const logger = Hmp.logger.create(RESOURCE_NAME);
 
-let config;
+let balanceManifest = null;
 try {
-    config = ViccsCore.config.load(RESOURCE_NAME, defaultConfig);
+    if (ViccsCore.balance?.loadManifest) {
+        balanceManifest = ViccsCore.balance.loadManifest(MANIFEST_PATH);
+    }
 } catch (error) {
-    logger.warn(`Fallback de config em ${RESOURCE_NAME}: ${error instanceof Error ? error.message : String(error)}`);
-    config = defaultConfig;
+    logger.warn(`Manifesto indisponível em ${RESOURCE_NAME}: ${error instanceof Error ? error.message : String(error)}`);
 }
 
-const dailyMintByChar = new Map();
+function loadEffectiveConfig() {
+    try {
+        if (balanceManifest && ViccsCore.balance?.loadWithManifest) {
+            return ViccsCore.balance.loadWithManifest({
+                manifest: balanceManifest,
+                defaultConfig,
+            }).effective;
+        }
+        return ViccsCore.config.load(RESOURCE_NAME, defaultConfig);
+    } catch (error) {
+        logger.warn(`Fallback de config em ${RESOURCE_NAME}: ${error instanceof Error ? error.message : String(error)}`);
+        return defaultConfig;
+    }
+}
+
+let config = loadEffectiveConfig();
+
+const dailyMintStore = createDailyMintStore({ mysql: MySQL, logger });
 const disposers = [];
+let overrideWatcher = null;
 let ready = false;
 let auditedTransactions = 0;
 
-function todayKey() {
-    return new Date().toISOString().slice(0, 10);
-}
-
 function getDailyMintedForChar(characterId) {
-    const cid = Number(characterId || 0);
-    if (!cid) return 0;
-    const day = todayKey();
-    const entry = dailyMintByChar.get(cid);
-    if (!entry || entry.day !== day) return 0;
-    return entry.amount;
+    return dailyMintStore.getSync(characterId);
 }
 
 function addDailyMintedForChar(characterId, amount) {
-    const cid = Number(characterId || 0);
-    const val = toPositiveInt(amount, 0);
-    if (!cid || val <= 0) return;
-    const day = todayKey();
-    const cur = getDailyMintedForChar(cid);
-    dailyMintByChar.set(cid, { day, amount: cur + val });
+    return dailyMintStore.record(characterId, amount);
 }
+
+function reloadConfig() {
+    config = loadEffectiveConfig();
+    return config;
+}
+
+function startOverrideWatcher() {
+    if (overrideWatcher || !ViccsCore.balance?.createOverrideWatcher) return;
+    const overrideFile = balanceManifest?.overrideFile || 'viccs-economy.json';
+    overrideWatcher = ViccsCore.balance.createOverrideWatcher({
+        overridesDir: ViccsCore.balance.resolveOverridesDir(),
+        overrideFile,
+        intervalMs: 5000,
+        ...(balanceManifest ? { manifest: balanceManifest } : { allowlist: [overrideFile] }),
+        onReload: () => {
+            const next = reloadConfig();
+            logger.info(`Hot-reload ${overrideFile} aplicado.`);
+            try {
+                Events.emit('viccs:economy:configReloaded', {
+                    config: JSON.parse(JSON.stringify(next)),
+                    timestamp: Date.now(),
+                });
+            } catch (_) {}
+        },
+    });
+    overrideWatcher.start();
+}
+
+function stopOverrideWatcher() {
+    if (!overrideWatcher) return;
+    try { overrideWatcher.stop(); } catch (_) {}
+    overrideWatcher = null;
+}
+
+const debitWithGuardrail = createDebitWithGuardrailExecutor({
+    resource: RESOURCE_NAME,
+    getConfig: () => config,
+    core: Core,
+    banking: Banking,
+    inventory: Inventory,
+    audit: ViccsCore?.audit,
+    events: Events,
+    logger,
+});
 
 function registerTreasuryOrganization() {
     if (config.featureToggles?.registerTreasuryOrganization === false) return;
@@ -179,7 +238,7 @@ function registerTelemetryHooks() {
         const type = String(tx.type || '').toLowerCase();
         const charId = Number(tx.actorCharacterId || payload?.characterId || 0);
         if (type === 'credit' && charId > 0) {
-            addDailyMintedForChar(charId, amount);
+            void addDailyMintedForChar(charId, amount);
         }
         const threshold = toPositiveInt(config.fiscal?.suspiciousCreditThreshold, 150);
         if (config.featureToggles?.auditHighValueCredits !== false && amount >= threshold && ViccsCore.audit?.record) {
@@ -236,7 +295,12 @@ const catalogApi = Object.freeze({
 
 const policyApi = Object.freeze({
     computeTransferFee: (amount) => computeTransferFee(amount, config.fiscal),
+    computeStationFee: (baseFee) => computeStationFee(baseFee, config),
+    computeRepairCost: (missingDurability, maxDurability, basePrice) => computeRepairCost(missingDurability, maxDurability, basePrice, config),
+    computeNpcTaxedPrice: (basePrice) => computeNpcTaxedPrice(basePrice, config),
+    evaluateDebitGuardrail: (amount, opts) => evaluateDebitGuardrail(amount, opts),
     evaluateMintGuardrail: (characterId, amount) => evaluateMintGuardrail(amount, getDailyMintedForChar(characterId), config.fiscal),
+    debitWithGuardrail: (player, amount, opts = {}) => debitWithGuardrail(player, amount, opts),
     async getSummary(player) {
         let balance = null;
         if (player && Banking?.accounts?.personal) {
@@ -254,7 +318,8 @@ const policyApi = Object.freeze({
         }
         const char = Core.characters?.active?.(player);
         const charId = Number(char?.id || opts.characterId || 0);
-        const verdict = evaluateMintGuardrail(cleanAmount, getDailyMintedForChar(charId), config.fiscal);
+        const currentDaily = charId > 0 ? await dailyMintStore.get(charId) : 0;
+        const verdict = evaluateMintGuardrail(cleanAmount, currentDaily, config.fiscal);
         if (config.featureToggles?.enforceMintGuardrails !== false && !verdict.withinDailyCap && !opts.bypassCap) {
             return { ok: false, reason: 'Teto diário de emissão econômica atingido para este personagem.', verdict };
         }
@@ -270,7 +335,7 @@ const policyApi = Object.freeze({
             memo: String(opts.memo || 'Crédito econômico autorizado'),
             actor: player,
         });
-        if (charId > 0) addDailyMintedForChar(charId, cleanAmount);
+        if (charId > 0) await addDailyMintedForChar(charId, cleanAmount);
         return { ok: true, amount: cleanAmount, transaction: tx, verdict };
     },
 });
@@ -286,7 +351,9 @@ function status() {
         q1Stipend: summary.q1Stipend,
         q3StudentBag: summary.q3StudentBag,
         starterMaterialsCost: summary.starterMaterialsCost,
-        trackedDailyMints: dailyMintByChar.size,
+        trackedDailyMints: dailyMintStore.size(),
+        dailyMintPersisted: dailyMintStore.isDbReady(),
+        hotReloadActive: Boolean(overrideWatcher?.isRunning?.()),
         auditedTransactions,
         uptimeMs: Date.now() - startedAt,
     };
@@ -340,8 +407,15 @@ Exports.register('policy', policyApi);
 Exports.register('crystals', crystalsApi);
 Exports.register('status', status);
 
+Events.on('resourceStart', async (name) => {
+    if (name && name !== RESOURCE_NAME) return;
+    await dailyMintStore.init();
+    startOverrideWatcher();
+});
+
 Events.on('resourceStop', (name) => {
     if (name && name !== RESOURCE_NAME) return;
+    stopOverrideWatcher();
     while (disposers.length) {
         const fn = disposers.pop();
         try { fn(); } catch (_) {}

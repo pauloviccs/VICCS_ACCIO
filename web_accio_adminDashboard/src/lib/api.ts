@@ -1,4 +1,13 @@
-import type { HistoryEntry, ResourceDetail, ResourceSummary, ServerStatus, StaffUser } from '../types';
+import type {
+  CatalogItem,
+  HistoryEntry,
+  ItemsCatalogResponse,
+  ItemsFilterParams,
+  ResourceDetail,
+  ResourceSummary,
+  ServerStatus,
+  StaffUser,
+} from '../types';
 
 export class ApiError extends Error {
   status: number;
@@ -150,5 +159,77 @@ export const dashboardApi = {
         body: JSON.stringify({ reason }),
       },
     );
+  },
+
+  listItems(token: string, filters: ItemsFilterParams = {}) {
+    const qs = new URLSearchParams();
+    if (filters.q) qs.set('q', filters.q);
+    if (filters.category) qs.set('category', filters.category);
+    if (filters.stage) qs.set('stage', filters.stage);
+    if (filters.tier) qs.set('tier', filters.tier);
+    if (filters.rarity) qs.set('rarity', filters.rarity);
+    if (filters.owner) qs.set('owner', filters.owner);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<ItemsCatalogResponse>(`/api/items${suffix}`, token);
+  },
+
+  getItem(token: string, itemId: string) {
+    return apiRequest<{ item: CatalogItem }>(
+      `/api/items/${encodeURIComponent(itemId)}`,
+      token,
+    );
+  },
+
+  createItem(token: string, item: Partial<CatalogItem>, reason = '') {
+    return apiRequest<{
+      item: CatalogItem;
+      updatedAt: string | null;
+      historyEntry: HistoryEntry;
+    }>('/api/items', token, {
+      method: 'POST',
+      body: JSON.stringify({ ...item, reason }),
+    });
+  },
+
+  updateItem(token: string, itemId: string, item: Partial<CatalogItem>, reason = '') {
+    return apiRequest<{
+      item: CatalogItem;
+      updatedAt: string | null;
+      historyEntry: HistoryEntry | null;
+      unchanged?: boolean;
+    }>(`/api/items/${encodeURIComponent(itemId)}`, token, {
+      method: 'PUT',
+      body: JSON.stringify({ ...item, reason }),
+    });
+  },
+
+  deleteItem(token: string, itemId: string, reason = '') {
+    return apiRequest<{
+      deleted: boolean;
+      mode: 'custom_deleted' | 'override_reverted';
+      id: string;
+      item: CatalogItem | null;
+      updatedAt: string | null;
+      historyEntry: HistoryEntry;
+    }>(`/api/items/${encodeURIComponent(itemId)}`, token, {
+      method: 'DELETE',
+      body: JSON.stringify({ reason }),
+    });
+  },
+
+  listItemsHistory(token: string, limit = 80) {
+    return apiRequest<{ history: HistoryEntry[] }>(`/api/items/history?limit=${limit}`, token);
+  },
+
+  undoItemHistory(token: string, historyId: string, reason = '') {
+    return apiRequest<{
+      item: CatalogItem | null;
+      updatedAt: string | null;
+      historyEntry: HistoryEntry;
+      catalog: ItemsCatalogResponse;
+    }>(`/api/items/history/${encodeURIComponent(historyId)}/undo`, token, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    });
   },
 };

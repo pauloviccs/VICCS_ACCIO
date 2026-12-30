@@ -1,0 +1,35 @@
+{
+  "name": "viccs-items",
+  "version": "1.0.0",
+  "author": "VICCS Team",
+  "description": "Fonte única da verdade do catálogo de itens do VICCS Accio: schema canônico, resolução de aliases, preços reconciliados, overrides dinâmicos e base para nós de mundo e ferramentas.",
+  "license": "MIT",
+  "mafiahub": {
+    "serverScripts": [
+      "server/main.js"
+    ],
+    "exports": [
+      "catalog",
+      "registry",
+      "worldNodes",
+      "tools",
+      "status"
+    ],
+    "resourceDependencies": [
+      {
+        "name": "hmp-lib",
+        "version": "0.12.0"
+      },
+      {
+        "name": "hmp-inventory",
+        "version": "0.12.0"
+      },
+      {
+        "name": "viccs-core",
+        "version": "1.0.0"
+      }
+    ],
+    "errorBehavior": "stop",
+    "priority": 21
+  }
+}

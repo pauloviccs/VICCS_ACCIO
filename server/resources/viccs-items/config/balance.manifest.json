@@ -1,0 +1,128 @@
+{
+  "$schema": "viccs-balance-manifest",
+  "$version": "1.0.0",
+  "resource": "viccs-items",
+  "label": "Itens, Ferramentas e Base de Ofícios",
+  "overrideFile": "viccs-items.json",
+  "defaultFile": "config/default.json",
+  "hotReload": true,
+  "restartRequired": false,
+  "fields": [
+    {
+      "path": "gathering.yieldMultiplier",
+      "type": "number",
+      "label": "Multiplicador de rendimento na coleta",
+      "category": "Coleta",
+      "min": 0.1,
+      "max": 5.0,
+      "step": 0.1,
+      "default": 1.0,
+      "unit": "x",
+      "description": "Escala a quantidade média de recursos obtidos por nó de coleta."
+    },
+    {
+      "path": "gathering.xpMultiplier",
+      "type": "number",
+      "label": "Multiplicador de XP na coleta",
+      "category": "Coleta",
+      "min": 0.1,
+      "max": 5.0,
+      "step": 0.1,
+      "default": 1.0,
+      "unit": "x",
+      "description": "Escala o XP concedido ao concluir uma coleta."
+    },
+    {
+      "path": "gathering.respawnMultiplier",
+      "type": "number",
+      "label": "Multiplicador de reaparecimento de nós",
+      "category": "Coleta",
+      "min": 0.25,
+      "max": 5.0,
+      "step": 0.05,
+      "default": 1.0,
+      "unit": "x",
+      "description": "Multiplica o tempo base de respawn dos nós de recurso no mundo."
+    },
+    {
+      "path": "crafting.stationFeeGalleons",
+      "type": "number",
+      "label": "Taxa base de estação de fabricação",
+      "category": "Fabricação",
+      "min": 0,
+      "max": 500,
+      "step": 1,
+      "default": 2,
+      "unit": "G",
+      "description": "Taxa em Galeões cobrada ao utilizar estações públicas de fabricação."
+    },
+    {
+      "path": "crafting.xpMultiplier",
+      "type": "number",
+      "label": "Multiplicador de XP na fabricação",
+      "category": "Fabricação",
+      "min": 0.1,
+      "max": 5.0,
+      "step": 0.1,
+      "default": 1.0,
+      "unit": "x",
+      "description": "Escala o XP concedido ao fabricar itens ou refinar materiais."
+    },
+    {
+      "path": "tools.wearPerUseMultiplier",
+      "type": "number",
+      "label": "Multiplicador de desgaste por uso",
+      "category": "Ferramentas",
+      "min": 0.0,
+      "max": 5.0,
+      "step": 0.1,
+      "default": 1.0,
+      "unit": "x",
+      "description": "Escala a perda de durabilidade de ferramentas a cada utilização."
+    },
+    {
+      "path": "tools.repairGalleonMultiplier",
+      "type": "number",
+      "label": "Multiplicador de custo de reparo",
+      "category": "Ferramentas",
+      "min": 0.1,
+      "max": 5.0,
+      "step": 0.1,
+      "default": 1.0,
+      "unit": "x",
+      "description": "Escala o valor em Galeões necessário para reparar ferramentas."
+    },
+    {
+      "path": "tools.rareNeverBreaksPermanently",
+      "type": "boolean",
+      "label": "Ferramentas raras nunca quebram definitivamente",
+      "category": "Ferramentas",
+      "default": true,
+      "description": "Quando ativo, ferramentas rare/arcane/legendary ficam inutilizáveis em 0 de durabilidade até reparo, sem serem destruídas."
+    },
+    {
+      "path": "pricing.npcBuyMultiplier",
+      "type": "number",
+      "label": "Multiplicador de compra em NPCs",
+      "category": "Precificação",
+      "min": 0.1,
+      "max": 5.0,
+      "step": 0.05,
+      "default": 1.0,
+      "unit": "x",
+      "description": "Ajusta globalmente o preço cobrado ao jogador em lojas NPC dinâmicas."
+    },
+    {
+      "path": "pricing.npcSellMultiplier",
+      "type": "number",
+      "label": "Multiplicador de venda para NPCs",
+      "category": "Precificação",
+      "min": 0.1,
+      "max": 5.0,
+      "step": 0.05,
+      "default": 1.0,
+      "unit": "x",
+      "description": "Ajusta globalmente o valor pago ao jogador ao vender itens para lojas NPC."
+    }
+  ]
+}

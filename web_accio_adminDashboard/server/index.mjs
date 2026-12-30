@@ -398,6 +398,61 @@ export function createDashboardServer({
       );
     }
 
+    // Public read-only item icon/image proxy for browser previews of fw://resources/...
+    // Strictly allowlisted to viccs-*/ui/assets/* and hmp-*/dist/icons/* (image extensions only).
+    if (pathname.startsWith('/api/item-assets/') && method === 'GET') {
+      const relRaw = pathname.slice('/api/item-assets/'.length);
+      let decodedRel = '';
+      try {
+        decodedRel = decodeURIComponent(relRaw);
+      } catch {
+        return sendJson(res, 400, { error: 'Caminho inválido.' }, allowOrigin, hdrOpts);
+      }
+      if (!decodedRel || decodedRel.includes('\0') || decodedRel.includes('\\') || decodedRel.includes('..')) {
+        return sendJson(res, 400, { error: 'Caminho inválido.' }, allowOrigin, hdrOpts);
+      }
+      const m = decodedRel.match(/^((?:viccs|hmp)-[a-z0-9-]+)\/((?:ui\/assets|dist\/icons)\/.+)$/i);
+      if (!m) {
+        return sendJson(res, 403, { error: 'Diretório de asset não permitido.' }, allowOrigin, hdrOpts);
+      }
+      const ext = path.extname(decodedRel).toLowerCase();
+      const allowedImageExts = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
+      const contentType = allowedImageExts[ext];
+      if (!contentType) {
+        return sendJson(res, 403, { error: 'Extensão de asset não permitida.' }, allowOrigin, hdrOpts);
+      }
+      const resourcesRoot = path.resolve(engine.serverRoot, 'resources');
+      const candidate = path.resolve(resourcesRoot, decodedRel);
+      if (!candidate.startsWith(resourcesRoot + path.sep) || !fs.existsSync(candidate)) {
+        res.writeHead(404);
+        res.end();
+        return;
+      }
+      try {
+        const realRoot = fs.realpathSync(resourcesRoot);
+        const realFile = fs.realpathSync(candidate);
+        if (!realFile.startsWith(realRoot + path.sep) || !fs.statSync(realFile).isFile()) {
+          res.writeHead(403);
+          res.end();
+          return;
+        }
+        const data = fs.readFileSync(realFile);
+        setSecurityHeaders(res, hdrOpts);
+        res.writeHead(200, {
+          'Content-Type': contentType,
+          'Content-Length': String(data.length),
+          'Cache-Control': 'public, max-age=86400',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        res.end(data);
+        return;
+      } catch {
+        res.writeHead(404);
+        res.end();
+        return;
+      }
+    }
+
     // ALL /api/* routes require rate limit + server-side JWT + public.user_roles check
     if (pathname.startsWith('/api/')) {
       const isWrite = method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE';

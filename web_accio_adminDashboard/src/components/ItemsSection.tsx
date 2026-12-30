@@ -217,6 +217,17 @@ function itemToForm(item: CatalogItem): ItemFormState {
   };
 }
 
+function resolvePreviewUrl(raw: string): string | null {
+  const clean = (raw || '').trim();
+  if (!clean) return null;
+  if (clean.startsWith('/assets/')) return clean;
+  const fwMatch = clean.match(/^fw:\/\/resources\/((?:viccs|hmp)-[a-z0-9-]+\/(?:ui\/assets|dist\/icons)\/.+)$/i);
+  if (fwMatch) {
+    return `/api/item-assets/${fwMatch[1]}`;
+  }
+  return null;
+}
+
 function AssetPreview({
   src,
   label,
@@ -247,11 +258,14 @@ function AssetPreview({
     );
   }
 
-  if (clean.startsWith('/assets/') && !broken) {
+  const previewUrl = resolvePreviewUrl(clean);
+  if (previewUrl && !broken) {
     return (
       <img
-        src={clean}
+        src={previewUrl}
         alt={label}
+        title={clean}
+        loading="lazy"
         onError={() => setBroken(true)}
         className={`${dim} shrink-0 border border-[#D89B35]/35 bg-[#0A0808] object-contain p-0.5`}
       />

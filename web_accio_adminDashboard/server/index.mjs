@@ -227,7 +227,7 @@ export function createDashboardServer({
           const resourceId = decodeURIComponent(resourceMatch[1]);
           const subPath = resourceMatch[2] || '';
 
-          if (isDeniedFile(`${resourceId}.json`) || resourceId.startsWith('hmp-')) {
+          if (resourceId.startsWith('hmp-')) {
             return sendJson(
               res,
               403,
@@ -322,6 +322,7 @@ export function createDashboardServer({
         return sendJson(res, 404, { error: 'Endpoint de API não encontrado.', code: 'NOT_FOUND' }, allowOrigin);
       } catch (err) {
         if (err instanceof AuthError || err instanceof EngineError) {
+          console.warn(`[accio-admin-dashboard][${err.status}] ${method} ${pathname} -> ${err.code}: ${err.message}`);
           return sendJson(
             res,
             err.status,

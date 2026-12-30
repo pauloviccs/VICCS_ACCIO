@@ -1,0 +1,718 @@
+/* ═══════════════════════════════════════════════════════════════
+ * VICCS Accio — Página de Ofícios no Livro do Aluno
+ * Estética Bordô Profundo (#2B080A) & Ouro (#D89B35 / #F5D276)
+ * GPU-composited (transform / opacity apenas, zero backdrop-filter)
+ * Arquivo: ui/book/lifeskills-tab.css
+ * ═══════════════════════════════════════════════════════════════ */
+
+@keyframes lsPanelReveal {
+    from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.992);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes lsCardEnter {
+    from {
+        opacity: 0;
+        transform: translateY(14px) scale(0.975);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes lsXpShimmer {
+    0% {
+        transform: translateX(-120%) skewX(-20deg);
+    }
+    100% {
+        transform: translateX(340%) skewX(-20deg);
+    }
+}
+
+@keyframes lsSealGlow {
+    0%, 100% {
+        opacity: 0.72;
+        transform: scale(1);
+    }
+    50% {
+        opacity: 1;
+        transform: scale(1.06);
+    }
+}
+
+@keyframes lsFlashFeedback {
+    0% {
+        opacity: 0;
+        transform: translateY(-6px);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.ls-root {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+    color: var(--color-ink, #f3ede2);
+    font-family: var(--font-sans, "Plus Jakarta Sans", system-ui, sans-serif);
+    animation: lsPanelReveal 280ms var(--ease-arcane, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.ls-root * {
+    box-sizing: border-box;
+}
+
+/* ── Cabeçalho Resumo ── */
+.ls-hero {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 16px;
+    padding: 14px 16px;
+    border: 1px solid rgba(216, 155, 53, 0.42);
+    border-radius: 4px;
+    background:
+        radial-gradient(circle at 12% 20%, rgba(110, 22, 26, 0.45), transparent 56%),
+        linear-gradient(155deg, rgba(43, 8, 10, 0.92), rgba(14, 10, 10, 0.97));
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(245, 210, 118, 0.14);
+}
+
+.ls-hero::after {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border: 1px solid rgba(216, 155, 53, 0.14);
+    border-radius: 2px;
+    pointer-events: none;
+}
+
+.ls-hero-copy {
+    min-width: 0;
+    flex: 1 1 240px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    position: relative;
+    z-index: 1;
+}
+
+.ls-eyebrow {
+    font-family: var(--font-display, "Cinzel", Georgia, serif);
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--color-gold, #D89B35);
+}
+
+.ls-hero-title {
+    margin: 0;
+    font-family: var(--font-display, "Cinzel", Georgia, serif);
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--color-gold-bright, #F5D276);
+    line-height: 1.2;
+}
+
+.ls-hero-sub {
+    margin: 0;
+    font-size: 12px;
+    color: var(--color-muted, #c2b6aa);
+    line-height: 1.35;
+}
+
+.ls-hero-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 8px;
+    position: relative;
+    z-index: 1;
+}
+
+.ls-metric-chip {
+    min-width: 118px;
+    padding: 7px 11px;
+    border: 1px solid rgba(216, 155, 53, 0.3);
+    border-radius: 3px;
+    background: rgba(12, 8, 8, 0.86);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.ls-metric-chip.is-spec {
+    border-color: rgba(245, 210, 118, 0.5);
+    background: linear-gradient(160deg, rgba(46, 14, 16, 0.9), rgba(14, 10, 10, 0.92));
+}
+
+.ls-metric-label {
+    font-family: var(--font-display, "Cinzel", Georgia, serif);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-subtle, #96877a);
+    white-space: nowrap;
+}
+
+.ls-metric-val {
+    font-family: var(--font-display, "Cinzel", Georgia, serif);
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--color-gold-bright, #F5D276);
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    white-space: nowrap;
+}
+
+.ls-metric-sub {
+    font-size: 10.5px;
+    color: var(--color-muted, #c2b6aa);
+    line-height: 1.25;
+}
+
+.ls-spec-pips {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.ls-spec-pip {
+    width: 9px;
+    height: 9px;
+    transform: rotate(45deg);
+    border: 1px solid rgba(216, 155, 53, 0.55);
+    background: rgba(16, 11, 11, 0.9);
+    transition: transform 220ms var(--ease-arcane, ease), background-color 220ms ease, box-shadow 220ms ease;
+}
+
+.ls-spec-pip.is-filled {
+    background: var(--color-gold-bright, #F5D276);
+    border-color: #fff4d2;
+    box-shadow: 0 0 8px rgba(245, 210, 118, 0.7);
+}
+
+/* ── Grid dos 6 Ofícios ── */
+.ls-skills-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 11px;
+    min-width: 0;
+}
+
+.ls-skill-card {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    min-width: 0;
+    padding: 12px 13px;
+    border: 1px solid rgba(216, 155, 53, 0.28);
+    border-radius: 4px;
+    background:
+        radial-gradient(circle at 90% 10%, rgba(92, 18, 22, 0.34), transparent 52%),
+        linear-gradient(170deg, rgba(24, 14, 14, 0.96), rgba(11, 8, 8, 0.98));
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42);
+    opacity: 0;
+    animation: lsCardEnter 360ms var(--ease-arcane, cubic-bezier(0.22, 1, 0.36, 1)) both;
+    animation-delay: calc(var(--ls-idx, 0) * 55ms);
+    transition: transform 200ms var(--ease-arcane, ease), border-color 200ms ease, box-shadow 200ms ease;
+}
+
+.ls-skill-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(245, 210, 118, 0.56);
+    box-shadow: 0 14px 28px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(245, 210, 118, 0.16);
+}
+
+.ls-skill-card.is-specialized {
+    border-color: rgba(245, 210, 118, 0.68);
+    background:
+        radial-gradient(circle at 86% 12%, rgba(216, 155, 53, 0.2), transparent 54%),
+        radial-gradient(circle at 12% 85%, rgba(88, 16, 20, 0.46), transparent 60%),
+        linear-gradient(170deg, rgba(36, 14, 15, 0.97), rgba(12, 9, 9, 0.99));
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(245, 210, 118, 0.24);
+}
+
+.ls-skill-card.is-filtered {
+    border-color: var(--color-gold-bright, #F5D276);
+    box-shadow: 0 0 0 1px rgba(245, 210, 118, 0.45), 0 12px 26px rgba(0, 0, 0, 0.55);
+}
+
+.ls-skill-top {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+}
+
+.ls-icon-frame {
+    position: relative;
+    width: 46px;
+    height: 46px;
+    flex: 0 0 46px;
+    border-radius: 4px;
+    border: 1px solid rgba(216, 155, 53, 0.45);
+    background: radial-gradient(circle at 50% 35%, rgba(62, 19, 22, 0.9), rgba(10, 8, 8, 0.96));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px;
+    box-shadow: inset 0 0 12px rgba(216, 155, 53, 0.14);
+}
+
+.ls-skill-card.is-specialized .ls-icon-frame {
+    border-color: var(--color-gold-bright, #F5D276);
+    box-shadow: 0 0 14px rgba(245, 210, 118, 0.26), inset 0 0 14px rgba(245, 210, 118, 0.18);
+}
+
+.ls-skill-icon {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+    transition: transform 220ms var(--ease-arcane, ease);
+}
+
+.ls-skill-card:hover .ls-skill-icon {
+    transform: scale(1.08);
+}
+
+.ls-skill-head-copy {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.ls-skill-name-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+}
+
+.ls-skill-name {
+    margin: 0;
+    font-family: var(--font-display, "Cinzel", Georgia, serif);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.22;
+    color: var(--color-ink, #f3ede2);
+    overflow-wrap: break-word;
+}
+
+.ls-level-pill {
+    flex: 0 0 auto;
+    padding: 2px 7px;
+    border: 1px solid rgba(216, 155, 53, 0.42);
+    border-radius: 2px;
+    background: rgba(16, 10, 10, 0.9);
+    font-family: var(--font-mono, "JetBrains Mono", monospace);
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--color-gold-bright, #F5D276);
+    white-space: nowrap;
+}
+
+.ls-skill-cap-line {
+    font-size: 10.5px;
+    color: var(--color-muted, #c2b6aa);
+    line-height: 1.3;
+}
+
+.ls-badges-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    min-height: 20px;
+}
+
+.ls-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 2px;
+    border: 1px solid rgba(216, 155, 53, 0.3);
+    background: rgba(18, 12, 12, 0.9);
+    font-family: var(--font-display, "Cinzel", Georgia, serif);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-muted, #c2b6aa);
+    white-space: nowrap;
+}
+
+.ls-badge.is-spec {
+    border-color: rgba(245, 210, 118, 0.72);
+    background: linear-gradient(135deg, rgba(84, 52, 14, 0.72), rgba(43, 8, 10, 0.85));
+    color: var(--color-gold-bright, #F5D276);
+    animation: lsSealGlow 2.8s ease-in-out infinite;
+}
+
+.ls-badge.is-aptitude {
+    border-color: rgba(127, 210, 154, 0.56);
+    background: rgba(18, 44, 28, 0.72);
+    color: #9de2b6;
+}
+
+.ls-badge.is-bonus {
+    border-color: rgba(124, 196, 255, 0.45);
+    background: rgba(14, 30, 48, 0.72);
+    color: #a9d9ff;
+}
+
+.ls-badge.is-tier-low {
+    border-color: rgba(180, 146, 98, 0.48);
+    color: #e2c593;
+}
+
+.ls-badge.is-tier-high {
+    border-color: rgba(245, 210, 118, 0.65);
+    color: var(--color-gold-bright, #F5D276);
+}
+
+.ls-badge-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+/* ── Barra de XP com Shimmer Dourado ── */
+.ls-xp-block {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.ls-xp-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 10.5px;
+    color: var(--color-muted, #c2b6aa);
+}
+
+.ls-xp-pct {
+    font-family: var(--font-mono, "JetBrains Mono", monospace);
+    font-weight: 700;
+    color: var(--color-gold-bright, #F5D276);
+}
+
+.ls-xp-track {
+    position: relative;
+    height: 7px;
+    width: 100%;
+    overflow: hidden;
+    border-radius: 2px;
+    border: 1px solid rgba(216, 155, 53, 0.28);
+    background: rgba(8, 6, 6, 0.96);
+}
+
+.ls-xp-fill {
+    position: relative;
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
+    transform-origin: left center;
+    background: linear-gradient(90deg, #7e1c21 0%, #9E4F1C 35%, #D89B35 72%, #F5D276 100%);
+    transition: transform 460ms var(--ease-arcane, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.ls-xp-fill::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: 34%;
+    background: linear-gradient(90deg, transparent, rgba(255, 250, 232, 0.56), transparent);
+    animation: lsXpShimmer 2.8s ease-in-out infinite;
+    pointer-events: none;
+}
+
+.ls-xp-fill.is-capped {
+    background: linear-gradient(90deg, #1b5c3e 0%, #439c6f 52%, #F5D276 100%);
+}
+
+/* ── Rodapé do Card ── */
+.ls-card-footer {
+    margin-top: auto;
+    padding-top: 8px;
+    border-top: 1px solid rgba(216, 155, 53, 0.16);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.ls-btn {
+    appearance: none;
+    border: 1px solid rgba(216, 155, 53, 0.44);
+    border-radius: 3px;
+    background: linear-gradient(180deg, rgba(36, 14, 15, 0.92), rgba(18, 11, 11, 0.96));
+    color: var(--color-gold-bright, #F5D276);
+    font-family: var(--font-display, "Cinzel", Georgia, serif);
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    min-height: 28px;
+    padding: 4px 9px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: transform 160ms var(--ease-arcane, ease), border-color 160ms ease, background 160ms ease, box-shadow 160ms ease;
+}
+
+.ls-btn:hover:not(:disabled),
+.ls-btn:focus-visible:not(:disabled) {
+    border-color: var(--color-gold-bright, #F5D276);
+    background: linear-gradient(180deg, rgba(64, 19, 22, 0.95), rgba(30, 14, 12, 0.98));
+    box-shadow: 0 0 12px rgba(216, 155, 53, 0.25);
+    transform: translateY(-1px);
+}
+
+.ls-btn:active:not(:disabled) {
+    transform: scale(0.97);
+}
+
+.ls-btn:disabled {
+    opacity: 0.46;
+    cursor: not-allowed;
+}
+
+.ls-btn.is-primary {
+    background: linear-gradient(180deg, #F5D276 0%, #D89B35 58%, #9E4F1C 100%);
+    border-color: #fff0be;
+    color: #140808;
+}
+
+.ls-btn.is-primary:hover:not(:disabled) {
+    box-shadow: 0 0 16px rgba(245, 210, 118, 0.36);
+}
+
+.ls-btn.is-subtle {
+    border-color: rgba(216, 155, 53, 0.22);
+    background: rgba(16, 12, 12, 0.85);
+    color: var(--color-muted, #c2b6aa);
+}
+
+.ls-btn.is-subtle:hover:not(:disabled) {
+    color: var(--color-gold-bright, #F5D276);
+}
+
+.ls-btn.is-active {
+    border-color: var(--color-gold-bright, #F5D276);
+    background: rgba(216, 155, 53, 0.2);
+    color: var(--color-gold-bright, #F5D276);
+}
+
+/* ── Estações & Nós Descobertos ── */
+.ls-discovered {
+    border: 1px solid rgba(216, 155, 53, 0.28);
+    border-radius: 4px;
+    background: linear-gradient(180deg, rgba(20, 12, 12, 0.94), rgba(10, 8, 8, 0.97));
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.ls-disc-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+}
+
+.ls-disc-title-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.ls-disc-title {
+    margin: 0;
+    font-family: var(--font-display, "Cinzel", Georgia, serif);
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--color-gold-bright, #F5D276);
+}
+
+.ls-disc-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+}
+
+.ls-filter-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 26px;
+    padding: 3px 9px;
+    border: 1px solid rgba(216, 155, 53, 0.24);
+    border-radius: 2px;
+    background: rgba(14, 10, 10, 0.9);
+    color: var(--color-muted, #c2b6aa);
+    font-family: var(--font-sans, sans-serif);
+    font-size: 10.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 150ms ease, color 150ms ease, background 150ms ease;
+}
+
+.ls-filter-chip img {
+    width: 13px;
+    height: 13px;
+    object-fit: contain;
+}
+
+.ls-filter-chip:hover {
+    border-color: rgba(245, 210, 118, 0.5);
+    color: var(--color-ink, #f3ede2);
+}
+
+.ls-filter-chip.is-active {
+    border-color: var(--color-gold-bright, #F5D276);
+    background: rgba(43, 12, 14, 0.92);
+    color: var(--color-gold-bright, #F5D276);
+}
+
+.ls-disc-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.ls-disc-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 8px 10px;
+    border: 1px solid rgba(216, 155, 53, 0.22);
+    border-radius: 3px;
+    background: rgba(16, 11, 11, 0.92);
+    animation: lsFlashFeedback 240ms var(--ease-arcane, ease) both;
+    transition: border-color 160ms ease, transform 160ms ease;
+}
+
+.ls-disc-card:hover {
+    border-color: rgba(245, 210, 118, 0.48);
+    transform: translateX(2px);
+}
+
+.ls-disc-icon {
+    width: 30px;
+    height: 30px;
+    flex: 0 0 30px;
+    object-fit: contain;
+    padding: 3px;
+    border: 1px solid rgba(216, 155, 53, 0.28);
+    border-radius: 3px;
+    background: rgba(10, 8, 8, 0.9);
+}
+
+.ls-disc-info {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.ls-disc-name {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--color-ink, #f3ede2);
+    line-height: 1.25;
+}
+
+.ls-disc-meta {
+    font-size: 10.5px;
+    color: var(--color-muted, #c2b6aa);
+    line-height: 1.25;
+}
+
+.ls-disc-actions {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+}
+
+.ls-empty {
+    padding: 18px 14px;
+    text-align: center;
+    border: 1px dashed rgba(216, 155, 53, 0.24);
+    border-radius: 3px;
+    color: var(--color-muted, #c2b6aa);
+    font-size: 12px;
+    font-style: italic;
+}
+
+.ls-feedback-bar {
+    padding: 7px 11px;
+    border: 1px solid rgba(245, 210, 118, 0.46);
+    border-radius: 3px;
+    background: rgba(43, 14, 16, 0.9);
+    color: var(--color-gold-bright, #F5D276);
+    font-size: 11.5px;
+    animation: lsFlashFeedback 220ms var(--ease-arcane, ease) both;
+}
+
+/* ── Responsividade 1920x1080 / 1360x768 / Estreito ── */
+@media (max-width: 1420px) {
+    .ls-skills-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 980px) {
+    .ls-skills-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ls-disc-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ls-root,
+    .ls-skill-card,
+    .ls-xp-fill::after,
+    .ls-badge.is-spec,
+    .ls-disc-card,
+    .ls-feedback-bar {
+        animation: none !important;
+        transition: none !important;
+        opacity: 1 !important;
+    }
+}

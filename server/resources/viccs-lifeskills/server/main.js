@@ -1,0 +1,496 @@
+// ═══════════════════════════════════════════════════════════════
+// VICCS Accio — Life Skill v1 (Herbologia/Poções, Mineração/Forja, Woodcutting/Marcenaria)
+// Arquivo: server/main.js
+// Prioridade: 32 (após viccs-core 20, viccs-items 21, viccs-ui 25)
+// Exports: skills, stations, recipes, potions, furniture, status
+// ═══════════════════════════════════════════════════════════════
+
+'use strict';
+
+const defaultConfig = require('../config/default.json');
+const { createLifeSkillsDatabase } = require('./database');
+const { createLifeSkillService } = require('./service');
+const {
+    computeWiggenweldBonus,
+    resolvePotionEffect,
+    getStations: getHerbStations,
+    getNodes: getHerbNodes,
+    getRecipes: getHerbRecipes,
+} = require('./chains/herbology-potions');
+const {
+    getStations: getMineStations,
+    getNodes: getMineNodes,
+    getRecipes: getMineRecipes,
+    canRepairAtStation,
+} = require('./chains/mining-blacksmithing');
+const {
+    getStations: getWoodStations,
+    getNodes: getWoodNodes,
+    getRecipes: getWoodRecipes,
+    placeCraftedFurniture,
+} = require('./chains/woodcutting-carpentry');
+
+const RESOURCE_NAME = 'viccs-lifeskills';
+const RESOURCE_VERSION = '1.0.0';
+const startedAt = Date.now();
+
+const Hmp = Imports.get('hmp-lib');
+const MySQL = Imports.get('hmp-mysql');
+const Inventory = Imports.get('hmp-inventory');
+const ViccsCore = Imports.get('viccs-core');
+const ViccsItems = Imports.get('viccs-items');
+const ViccsUi = Imports.get('viccs-ui');
+const logger = Hmp.logger.create(RESOURCE_NAME);
+
+let ready = false;
+let lastError = '';
+let config;
+
+try {
+    config = ViccsCore.config.load(RESOURCE_NAME, defaultConfig);
+} catch (err) {
+    logger.warn(`Fallback de config em ${RESOURCE_NAME}: ${err instanceof Error ? err.message : String(err)}`);
+    config = defaultConfig;
+}
+
+function getOptApi(name) {
+    try {
+        return ViccsCore?.safeImport ? ViccsCore.safeImport(name) : Imports.get(name);
+    } catch (_) {
+        return null;
+    }
+}
+
+const allStations = [
+    ...getHerbStations(),
+    ...getMineStations(),
+    ...getWoodStations(),
+];
+const allNodes = [
+    ...getHerbNodes(),
+    ...getMineNodes(),
+    ...getWoodNodes(),
+];
+const allRecipes = [
+    ...getHerbRecipes(),
+    ...getMineRecipes(),
+    ...getWoodRecipes(),
+];
+
+const database = createLifeSkillsDatabase({ mysql: MySQL, logger });
+
+const service = createLifeSkillService({
+    database,
+    getCoreApi: () => getOptApi('hmp-core'),
+    getCatalogApi: () => ViccsItems?.catalog || getOptApi('viccs-items')?.catalog || null,
+    getInventoryApi: () => Inventory || getOptApi('hmp-inventory') || null,
+    getEconomyApi: () => getOptApi('viccs-economy'),
+    getCharactersApi: () => getOptApi('viccs-characters'),
+    getClassesApi: () => getOptApi('viccs-classes'),
+    getToolsApi: () => ViccsItems?.tools || getOptApi('viccs-items')?.tools || null,
+    getBlipsApi: () => getOptApi('hmp-blips'),
+    events: Events,
+    logger,
+    config,
+});
+
+service.registerStations(allStations);
+
+const stationsById = new Map(allStations.map((s) => [s.id, s]));
+const nodesById = new Map(allNodes.map((n) => [n.id, n]));
+const recipesById = new Map(allRecipes.map((r) => [r.id, r]));
+
+function getPotionBonus(player, itemId, metadata = {}) {
+    return computeWiggenweldBonus({ itemId, ...(metadata && typeof metadata === 'object' ? metadata : {}) });
+}
+
+function registerBookPage() {
+    if (typeof ViccsUi?.book?.registerPageProvider !== 'function') return false;
+    ViccsUi.book.registerPageProvider({
+        id: 'lifeskills',
+        resource: RESOURCE_NAME,
+        title: 'Ofícios & Artesanato',
+        eyebrow: 'TRADE SKILLS • ACCIO',
+        order: 32,
+        resolve: async (player) => {
+            const payload = await service.buildBookPayload(player);
+            return {
+                id: 'lifeskills',
+                providerId: `${RESOURCE_NAME}:lifeskills`,
+                title: 'Ofícios & Artesanato',
+                eyebrow: 'TRADE SKILLS • ACCIO',
+                status: 'Fonte única de nível · 3 cadeias completas · Cristais proibidos',
+                lifeskillsView: payload,
+            };
+        },
+        onAction: async (player, actionPayload) => {
+            const actionId = String(actionPayload?.actionId || actionPayload?.action || '').trim();
+            const data = actionPayload?.payload || actionPayload || {};
+            if (actionId === 'specialize' && data.skillId) {
+                return service.activateSpecialization(player, data.skillId);
+            }
+            if (actionId === 'toggle-specialization' && data.skillId) {
+                if (data.enable === false) {
+                    return service.respecSpecialization(player, data.skillId, null);
+                }
+                return service.activateSpecialization(player, data.skillId);
+            }
+            if (actionId === 'respec' && data.fromSkillId) {
+                return service.respecSpecialization(player, data.fromSkillId, data.toSkillId || null);
+            }
+            if (actionId === 'swap-specialization' && data.fromSkillId && (data.toSkillId || data.skillId)) {
+                return service.respecSpecialization(player, data.fromSkillId, data.toSkillId || data.skillId);
+            }
+            if ((actionId === 'mark-route' || actionId === 'set-waypoint') && data.position) {
+                Events.emit('viccs:ui:worldmap:setWaypoint', player, data.position, data.label || 'Estação');
+                return { ok: true, message: `Rota marcada: ${data.label || 'Estação'}` };
+            }
+            return { ok: false, reason: 'unknown_action' };
+        },
+    });
+    return true;
+}
+
+const skillsApi = Object.freeze({
+    getSnapshot: (player) => service.getSnapshot(player),
+    grantXp: (player, skillId, amount, opts) => service.grantSkillXp(player, skillId, amount, opts),
+    activateSpecialization: (player, skillId) => service.activateSpecialization(player, skillId),
+    respecSpecialization: (player, fromSkillId, toSkillId) => service.respecSpecialization(player, fromSkillId, toSkillId),
+    getDiscoveredNodeIds: async (player) => {
+        const snap = await service.getSnapshot(player);
+        return Array.isArray(snap?.discoveredNodeIds) ? snap.discoveredNodeIds : [];
+    },
+    sellToNpc: (player, itemId, qty, opts) => service.sellToNpc(player, itemId, qty, opts),
+    buildBookPayload: (player) => service.buildBookPayload(player),
+});
+
+const stationsApi = Object.freeze({
+    list: () => allStations.map((s) => ({ ...s })),
+    get: (id) => stationsById.get(id) || null,
+    listNodes: () => allNodes.map((n) => ({ ...n })),
+    getNode: (id) => nodesById.get(id) || null,
+    discoverNode: (player, nodeId) => {
+        const node = nodesById.get(nodeId);
+        return node ? service.discoverNode(player, node) : Promise.resolve({ ok: false, reason: 'node_not_found' });
+    },
+    gatherFromNode: (player, nodeId, opts) => {
+        const node = nodesById.get(nodeId);
+        return node ? service.gatherFromNode(player, node, opts) : Promise.resolve({ ok: false, reason: 'node_not_found' });
+    },
+    canRepairAtStation: (stationId) => canRepairAtStation(typeof stationId === 'string' ? stationId : String(stationId?.id || '')),
+});
+
+const recipesApi = Object.freeze({
+    list: () => allRecipes.map((r) => ({ ...r })),
+    get: (id) => recipesById.get(id) || null,
+    execute: (player, recipeId, stationId, opts) => {
+        const recipe = recipesById.get(recipeId);
+        const station = stationsById.get(stationId);
+        if (!recipe) return Promise.resolve({ ok: false, reason: 'recipe_not_found' });
+        if (!station) return Promise.resolve({ ok: false, reason: 'station_not_found' });
+        return service.executeRecipe(player, recipe, station, opts);
+    },
+});
+
+const potionsApi = Object.freeze({
+    getPotionBonus,
+    resolvePotionEffect,
+});
+
+const furnitureApi = Object.freeze({
+    place: (opts) => placeCraftedFurniture({
+        ...opts,
+        invApi: Inventory || getOptApi('hmp-inventory'),
+        builderApi: getOptApi('viccs-builder'),
+        database,
+        logger,
+    }),
+});
+
+function status() {
+    return {
+        resource: RESOURCE_NAME,
+        version: RESOURCE_VERSION,
+        ready,
+        lastError,
+        stations: allStations.length,
+        nodes: allNodes.length,
+        recipes: allRecipes.length,
+        uptimeMs: Date.now() - startedAt,
+    };
+}
+
+Exports.register('skills', skillsApi);
+Exports.register('stations', stationsApi);
+Exports.register('recipes', recipesApi);
+Exports.register('potions', potionsApi);
+Exports.register('furniture', furnitureApi);
+Exports.register('getDiscoveredNodeIds', skillsApi.getDiscoveredNodeIds);
+Exports.register('status', status);
+
+// Mantém Alt+F consistente via viccs-items.worldNodes
+function registerWorldObjects() {
+    const wn = ViccsItems?.worldNodes || getOptApi('viccs-items')?.worldNodes;
+    if (!wn || typeof wn.registerNode !== 'function') return;
+    for (const node of allNodes) {
+        wn.registerNode({
+            ...node,
+            interactionKey: 'alt+f',
+            standalonePrompt: false,
+            kind: 'node',
+        });
+    }
+    for (const station of allStations) {
+        wn.registerNode({
+            ...station,
+            interactionKey: 'alt+f',
+            standalonePrompt: false,
+            kind: 'station',
+        });
+    }
+}
+
+const overridesDir = ViccsCore.balance?.resolveOverridesDir
+    ? ViccsCore.balance.resolveOverridesDir()
+    : undefined;
+const balanceWatcher = (overridesDir && ViccsCore.balance?.createOverrideWatcher)
+    ? ViccsCore.balance.createOverrideWatcher({
+        overridesDir,
+        overrideFile: 'viccs-lifeskills.json',
+        intervalMs: 5000,
+        allowlist: ['viccs-lifeskills.json'],
+        onReload: () => {
+            try {
+                config = ViccsCore.config.load(RESOURCE_NAME, defaultConfig);
+                if (typeof service.updateConfig === 'function') service.updateConfig(config);
+                logger.info('Hot-reload viccs-lifeskills.json aplicado.');
+                Events.emit('viccs:lifeskill:configReloaded', { config, timestamp: Date.now() });
+            } catch (err) {
+                logger.warn(`Erro no hot-reload viccs-lifeskills.json: ${err instanceof Error ? err.message : String(err)}`);
+            }
+        },
+    })
+    : null;
+
+function recipeMatchesStation(recipe, station) {
+    if (!recipe || !station) return false;
+    if (recipe.stationId && recipe.stationId === station.id) return true;
+    if (Array.isArray(recipe.stationIds) && recipe.stationIds.includes(station.id)) return true;
+    if (recipe.stationSubtype && station.subtype && recipe.stationSubtype === station.subtype) return true;
+    if (recipe.stationType && station.subtype && recipe.stationType === station.subtype) return true;
+    const rSkill = String(recipe.skillId || recipe.skill || '').trim().toLowerCase();
+    const sSkill = String(station.skillId || station.skill || '').trim().toLowerCase();
+    if (rSkill && sSkill && rSkill === sSkill) return true;
+    if (rSkill && Array.isArray(station.skills) && station.skills.map((s) => String(s || '').trim().toLowerCase()).includes(rSkill)) return true;
+    return false;
+}
+
+async function enrichRecipesForStation(player, station, recipes, snap) {
+    const inv = Inventory || getOptApi('hmp-inventory');
+    const catalog = ViccsItems?.catalog || getOptApi('viccs-items')?.catalog || null;
+    const feeGalleons = service.computeStationFee(station);
+    const out = [];
+    for (const r of recipes) {
+        const rawInputs = Array.isArray(r.inputs) ? r.inputs : (Array.isArray(r.ingredients) ? r.ingredients : []);
+        const enrichedInputs = [];
+        for (const ing of rawInputs) {
+            const itemId = String(ing.itemId || ing.item || ing.id || '').trim();
+            const need = Math.max(1, Math.trunc(Number(ing.qty ?? ing.amount ?? ing.count ?? ing.required ?? 1)) || 1);
+            let have = 0;
+            if (itemId && typeof inv?.inventory?.count === 'function') {
+                try { have = Math.max(0, Math.trunc(Number(await inv.inventory.count(player, itemId))) || 0); } catch (_) {}
+            }
+            const itemDef = itemId && catalog?.get ? catalog.get(itemId) : null;
+            enrichedInputs.push({
+                ...ing,
+                itemId,
+                name: ing.name || ing.label || itemDef?.label || itemId,
+                label: ing.label || ing.name || itemDef?.label || itemId,
+                icon: ing.icon || itemDef?.icon || undefined,
+                required: need,
+                qty: need,
+                owned: have,
+                have,
+            });
+        }
+        const rSkill = String(r.skillId || r.skill || '').trim().toLowerCase();
+        const skillView = snap?.skillsById?.[rSkill] || null;
+        out.push({
+            ...r,
+            name: r.name || r.label || r.id,
+            skillId: rSkill,
+            minLevel: r.minLevel ?? r.requiredLevel ?? 1,
+            feeGalleons,
+            playerLevel: skillView?.level ?? 1,
+            hasSpecialization: Boolean(skillView?.specialized),
+            ingredients: enrichedInputs,
+            inputs: enrichedInputs,
+        });
+    }
+    return out;
+}
+
+Events.on('viccs:worldInteraction:triggered', async (payload) => {
+    try {
+        const player = payload?.player;
+        const id = String(payload?.id || payload?.nodeId || '').trim();
+        if (!player || !id) return;
+        const node = nodesById.get(id);
+        if (node) {
+            await service.gatherFromNode(player, node);
+            return;
+        }
+        const station = stationsById.get(id);
+        if (station) {
+            const snap = await service.getSnapshot(player);
+            const rawRecipes = allRecipes.filter((r) => recipeMatchesStation(r, station));
+            const stationRecipes = await enrichRecipesForStation(player, station, rawRecipes, snap);
+            const feeGalleons = service.computeStationFee(station);
+            const sSkill = String(station.skillId || station.skill || '').trim().toLowerCase();
+            const skillView = snap?.skillsById?.[sSkill] || null;
+            const econ = getOptApi('viccs-economy');
+            let playerGalleons;
+            if (typeof econ?.wallets?.get === 'function') {
+                try {
+                    const wallet = await econ.wallets.get(player);
+                    if (Number.isFinite(Number(wallet?.galleons ?? wallet?.balance))) {
+                        playerGalleons = Number(wallet.galleons ?? wallet.balance);
+                    }
+                } catch (_) {}
+            }
+            const toolsApi = ViccsItems?.tools || getOptApi('viccs-items')?.tools || null;
+            let equippedTool = null;
+            if (typeof toolsApi?.getEquippedTool === 'function') {
+                try { equippedTool = await toolsApi.getEquippedTool(player, 'main'); } catch (_) {}
+            }
+            const stationPayload = {
+                ...station,
+                skillId: sSkill,
+                maxTier: station.tierMax ?? station.maxTier ?? station.tier ?? 1,
+                region: station.region || station.hub || station.location || station.area || '',
+                feeGalleons,
+                playerLevel: skillView?.level ?? 1,
+                playerGalleons,
+                tool: equippedTool,
+                awaitServerResult: true,
+            };
+            Events.emit('viccs:lifeskill:stationOpened', { player, stationId: station.id, station: stationPayload });
+            player.emit?.('lifeskill:station', JSON.stringify({ station: stationPayload, recipes: stationRecipes, snapshot: snap }));
+        }
+    } catch (err) {
+        logger.warn(`Erro em viccs:worldInteraction:triggered: ${err instanceof Error ? err.message : String(err)}`);
+    }
+});
+
+if (typeof Events.onClient === 'function') {
+    Events.onClient('lifeskill:station:craft', async (player, raw) => {
+        let data = raw;
+        if (typeof raw === 'string') {
+            try { data = JSON.parse(raw); } catch (_) { data = {}; }
+        }
+        const stationId = String(data?.stationId || '').trim();
+        const recipeId = String(data?.recipeId || '').trim();
+        const quantity = Math.max(1, Math.min(10, Math.trunc(Number(data?.quantity ?? 1)) || 1));
+        const station = stationsById.get(stationId);
+        const recipe = recipesById.get(recipeId);
+        if (!station || !recipe) {
+            player?.emit?.('lifeskill:station:result', JSON.stringify({
+                ok: false,
+                code: !station ? 'STATION_NOT_FOUND' : 'RECIPE_NOT_FOUND',
+                message: !station ? 'Estação não encontrada.' : 'Receita não encontrada.',
+            }));
+            return;
+        }
+        let xpTotal = 0;
+        let lastRes = null;
+        let completed = 0;
+        for (let i = 0; i < quantity; i++) {
+            const res = await service.executeRecipe(player, recipe, station);
+            if (!res?.ok) {
+                lastRes = res;
+                break;
+            }
+            completed += 1;
+            xpTotal += Number(res.xpResult?.amount || 0);
+            lastRes = res;
+        }
+        if (completed <= 0) {
+            player?.emit?.('lifeskill:station:result', JSON.stringify({
+                ok: false,
+                code: lastRes?.code || 'CRAFT_FAILED',
+                message: lastRes?.reason || 'Não foi possível concluir a produção.',
+            }));
+            return;
+        }
+        const qKey = String(lastRes?.quality?.quality || 'common');
+        const qLabels = { common: 'Comum', fine: 'Fina', superior: 'Superior', masterwork: 'Obra-Prima' };
+        player?.emit?.('lifeskill:station:result', JSON.stringify({
+            ok: true,
+            completed,
+            requested: quantity,
+            recipeId,
+            stationId,
+            icon: recipe.icon || null,
+            itemName: recipe.label || recipe.name || recipeId,
+            qualityKey: qKey,
+            qualityLabel: qLabels[qKey] || qKey,
+            xpGained: xpTotal,
+            message: `Concluído: ${completed}× ${recipe.label || recipe.name || recipeId} (${qLabels[qKey] || qKey}) • +${xpTotal} XP`,
+        }));
+    });
+}
+
+Events.on('viccs:classes:professionChanged', (payload) => {
+    logger.debug?.(`Profissão alterada (bônus recalculado sob demanda): char=#${payload?.characterId || '?'}`);
+});
+
+ViccsCore.registry.register(RESOURCE_NAME, {
+    version: RESOURCE_VERSION,
+    priority: 32,
+    enabled: true,
+    ready: false,
+    statusProvider: status,
+});
+
+Events.on('resourceStop', (name) => {
+    if (!name || name === RESOURCE_NAME) {
+        balanceWatcher?.stop?.();
+        ready = false;
+        ViccsCore.registry.setReady(RESOURCE_NAME, false);
+        logger.info('viccs-lifeskills encerrado');
+    }
+});
+
+Events.on('resourceStart', async (name) => {
+    if (name === 'hmp-blips') {
+        const blips = getOptApi('hmp-blips');
+        if (blips) service.publishStationBlips(blips);
+        return;
+    }
+    if (name === 'viccs-ui') {
+        registerBookPage();
+        return;
+    }
+    if (name === 'viccs-items') {
+        registerWorldObjects();
+        return;
+    }
+    if (name && name !== RESOURCE_NAME) return;
+
+    try {
+        await database.ensureSchema();
+        registerWorldObjects();
+        const blips = getOptApi('hmp-blips');
+        if (blips) service.publishStationBlips(blips);
+        registerBookPage();
+        balanceWatcher?.start?.();
+        ready = true;
+        ViccsCore.registry.setReady(RESOURCE_NAME, true);
+        logger.info(`viccs-lifeskills pronto (${allStations.length} estações, ${allNodes.length} nós, ${allRecipes.length} receitas, Alt+F, Cristais proibidos).`);
+    } catch (error) {
+        lastError = error instanceof Error ? error.message : String(error);
+        ready = false;
+        logger.error(`Falha na inicialização: ${lastError}`);
+        throw error;
+    }
+});

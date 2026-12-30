@@ -1,0 +1,1058 @@
+{
+  "$schema": "viccs-lifeskills-chain",
+  "$version": "1.0.0",
+  "chainId": "woodcutting-carpentry",
+  "label": "Lenha → Marcenaria",
+  "description": "Cadeia de extração de madeira (Woodcutting), serraria em tábuas/cabos e marcenaria de mobiliário Housing integrado ao viccs-builder.",
+  "skills": [
+    "woodcutting",
+    "carpentry"
+  ],
+  "notes": {
+    "nativeFoliageApi": false,
+    "treeNodesStrategy": "Coordenadas reais verificadas no mapa Overland (Pátio de Hogwarts e Praça Central de Hogsmeade) usando worldInteractionService (Alt+F). Expansível via server/data/overrides/viccs-world-nodes.json.",
+    "housingSidecar": "viccs_lifeskill_furniture (vínculo character_id -> prop_id sem modificar viccs-builder)."
+  },
+  "tools": [
+    {
+      "id": "ls_axe_t1",
+      "label": "Machado de Freixo",
+      "description": "Machado simples de cabo de freixo. Ideal para cortar árvores de Tier 1 nos arredores de Hogwarts.",
+      "category": "Ferramentas",
+      "stage": "none",
+      "tier": 1,
+      "quality": "common",
+      "rarity": "common",
+      "kind": "tool",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_ChoppingStation.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_ChoppingStation.png",
+      "w": 1,
+      "h": 2,
+      "rotatable": true,
+      "weightKg": 2.2,
+      "maxStack": 1,
+      "buyPrice": 35,
+      "sellPrice": 14,
+      "equipable": true,
+      "equipSlot": "Tool",
+      "toolType": "axe",
+      "durabilityMax": 65,
+      "neverBreak": false,
+      "repairMaterial": {
+        "itemId": "ls_ash_plank",
+        "amount": 1
+      },
+      "consumable": false,
+      "effect": null,
+      "recipeMaterial": false,
+      "owner": "viccs-lifeskills",
+      "crystalAllowed": false
+    },
+    {
+      "id": "ls_axe_t2",
+      "label": "Machado de Carvalho",
+      "description": "Machado reforçado com cabo tratado. Corta toras de carvalho com maior eficiência.",
+      "category": "Ferramentas",
+      "stage": "none",
+      "tier": 2,
+      "quality": "common",
+      "rarity": "uncommon",
+      "kind": "tool",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_ChoppingStation.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_ChoppingStation.png",
+      "w": 1,
+      "h": 2,
+      "rotatable": true,
+      "weightKg": 2.5,
+      "maxStack": 1,
+      "buyPrice": 90,
+      "sellPrice": 36,
+      "equipable": true,
+      "equipSlot": "Tool",
+      "toolType": "axe",
+      "durabilityMax": 95,
+      "neverBreak": false,
+      "repairMaterial": {
+        "itemId": "ls_oak_plank",
+        "amount": 1
+      },
+      "consumable": false,
+      "effect": null,
+      "recipeMaterial": false,
+      "owner": "viccs-lifeskills",
+      "crystalAllowed": false
+    },
+    {
+      "id": "ls_axe_t3",
+      "label": "Machado de Teixo",
+      "description": "Machado raro balanceado por mestres lenhadores de Hogsmeade. Nunca quebra definitivamente.",
+      "category": "Ferramentas",
+      "stage": "none",
+      "tier": 3,
+      "quality": "common",
+      "rarity": "rare",
+      "kind": "tool",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_ChoppingStation.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_ChoppingStation.png",
+      "w": 1,
+      "h": 2,
+      "rotatable": true,
+      "weightKg": 2.8,
+      "maxStack": 1,
+      "buyPrice": 210,
+      "sellPrice": 84,
+      "equipable": true,
+      "equipSlot": "Tool",
+      "toolType": "axe",
+      "durabilityMax": 150,
+      "neverBreak": true,
+      "repairMaterial": {
+        "itemId": "ls_yew_plank",
+        "amount": 2
+      },
+      "consumable": false,
+      "effect": null,
+      "recipeMaterial": false,
+      "owner": "viccs-lifeskills",
+      "crystalAllowed": false
+    },
+    {
+      "id": "ls_axe_t4",
+      "label": "Machado de Sabugueiro Arcano",
+      "description": "Machado arcano de lâmina runada e cabo nobre. Nunca quebra definitivamente.",
+      "category": "Ferramentas",
+      "stage": "none",
+      "tier": 4,
+      "quality": "common",
+      "rarity": "arcane",
+      "kind": "tool",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_ChoppingStation.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_ChoppingStation.png",
+      "w": 1,
+      "h": 2,
+      "rotatable": true,
+      "weightKg": 3.0,
+      "maxStack": 1,
+      "buyPrice": 420,
+      "sellPrice": 168,
+      "equipable": true,
+      "equipSlot": "Tool",
+      "toolType": "axe",
+      "durabilityMax": 220,
+      "neverBreak": true,
+      "repairMaterial": {
+        "itemId": "ls_elder_plank",
+        "amount": 2
+      },
+      "consumable": false,
+      "effect": null,
+      "recipeMaterial": false,
+      "owner": "viccs-lifeskills",
+      "crystalAllowed": false
+    }
+  ],
+  "items": [
+    {
+      "id": "ls_ash_log",
+      "label": "Tora de Freixo",
+      "description": "Madeira leve e resistente colhida nos pátios externos de Hogwarts. Base da serraria de Tier 1.",
+      "category": "Ingredientes & Outros",
+      "stage": "raw",
+      "tier": 1,
+      "quality": "common",
+      "rarity": "common",
+      "kind": "item",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_WoodResource.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_WoodResource.png",
+      "w": 1,
+      "h": 1,
+      "rotatable": false,
+      "weightKg": 1.2,
+      "maxStack": 200,
+      "buyPrice": 6,
+      "sellPrice": 2,
+      "equipable": false,
+      "equipSlot": null,
+      "consumable": false,
+      "effect": null,
+      "recipeMaterial": true,
+      "durabilityMax": null,
+      "repairMaterial": null,
+      "owner": "viccs-lifeskills",
+      "crystalAllowed": false
+    },
+    {
+      "id": "ls_oak_log",
+      "label": "Tora de Carvalho",
+      "description": "Tora densa de veios firmes, ótima para mobiliário escolar e cabos envernizados.",
+      "category": "Ingredientes & Outros",
+      "stage": "raw",
+      "tier": 2,
+      "quality": "common",
+      "rarity": "uncommon",
+      "kind": "item",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_WoodResource.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_WoodResource.png",
+      "w": 1,
+      "h": 1,
+      "rotatable": false,
+      "weightKg": 1.6,
+      "maxStack": 200,
+      "buyPrice": 12,
+      "sellPrice": 5,
+      "equipable": false,
+      "equipSlot": null,
+      "consumable": false,
+      "effect": null,
+      "recipeMaterial": true,
+      "durabilityMax": null,
+      "repairMaterial": null,
+      "owner": "viccs-lifeskills",
+      "crystalAllowed": false
+    },
+    {
+      "id": "ls_yew_log",
+      "label": "Tora de Teixo",
+      "description": "Madeira escura e elástica muito valorizada por marceneiros de Hogsmeade.",
+      "category": "Ingredientes & Outros",
+      "stage": "raw",
+      "tier": 3,
+      "quality": "common",
+      "rarity": "rare",
+      "kind": "item",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_WoodType.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_WoodType.png",
+      "w": 1,
+      "h": 1,
+      "rotatable": false,
+      "weightKg": 1.9,
+      "maxStack": 200,
+      "buyPrice": 26,
+      "sellPrice": 10,
+      "equipable": false,
+      "equipSlot": null,
+      "consumable": false,
+      "effect": null,
+      "recipeMaterial": true,
+      "durabilityMax": null,
+      "repairMaterial": null,
+      "owner": "viccs-lifeskills",
+      "crystalAllowed": false
+    },
+    {
+      "id": "ls_elder_branch_log",
+      "label": "Madeira de Sabugueiro Antigo",
+      "description": "Ramo centenário de aura discreta e grão impecável. Requer especialização de topo para refino.",
+      "category": "Ingredientes & Outros",
+      "stage": "raw",
+      "tier": 4,
+      "quality": "common",
+      "rarity": "arcane",
+      "kind": "item",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_WoodType.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_WoodType.png",
+      "w": 1,
+      "h": 1,
+      "rotatable": false,
+      "weightKg": 2.1,
+      "maxStack": 100,
+      "buyPrice": 58,
+      "sellPrice": 23,
+      "equipable": false,
+      "equipSlot": null,
+      "consumable": false,
+      "effect": null,
+      "recipeMaterial": true,
+      "durabilityMax": null,
+      "repairMaterial": null,
+      "owner": "viccs-lifeskills",
+      "crystalAllowed": false
+    },
+    {
+      "id": "ls_ash_plank",
+      "label": "Tábua de Freixo",
+      "description": "Tábua serrada e aplainada de freixo, pronta para marcenaria básica e reparo de machados T1.",
+      "category": "Ingredientes & Outros",
+      "stage": "refined",
+      "tier": 1,
+      "quality": "common",
+      "rarity": "common",
+      "kind": "item",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_WoodType.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_WoodType.png",
+      "w": 1,
+      "h": 1,
+      "rotatable": false,
+      "weightKg": 0.7,
+      "maxStack": 200,
+      "buyPrice": 8,
+      "sellPrice": 3,
+      "equipable": false,
+      "equipSlot": null,
+      "consumable": false,
+      "effect": null,
+      "recipeMaterial": true,
+      "durabilityMax": null,
+      "repairMaterial": null,
+      "owner": "viccs-lifeskills",
+      "crystalAllowed": false
+    },
+    {
+      "id": "ls_oak_plank",
+      "label": "Tábua de Carvalho",
+      "description": "Tábua seca e resistente de carvalho, essencial para móveis duráveis e cabos tratados.",
+      "category": "Ingredientes & Outros",
+      "stage": "refined",
+      "tier": 2,
+      "quality": "common",
+      "rarity": "uncommon",
+      "kind": "item",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_WoodType.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_WoodType.png",
+      "w": 1,
+      "h": 1,
+      "rotatable": false,
+      "weightKg": 0.9,
+      "maxStack": 200,
+      "buyPrice": 16,
+      "sellPrice": 6,
+      "equipable": false,
+      "equipSlot": null,
+      "consumable": false,
+      "effect": null,
+      "recipeMaterial": true,
+      "durabilityMax": null,
+      "repairMaterial": null,
+      "owner": "viccs-lifeskills",
+      "crystalAllowed": false
+    },
+    {
+      "id": "ls_yew_plank",
+      "label": "Tábua de Teixo",
+      "description": "Tábua fina de teixo serrada em Hogsmeade, ideal para estantes e peças de mestre.",
+      "category": "Ingredientes & Outros",
+      "stage": "refined",
+      "tier": 3,
+      "quality": "common",
+      "rarity": "rare",
+      "kind": "item",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_ChoppingStation.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_ChoppingStation.png",
+      "w": 1,
+      "h": 1,
+      "rotatable": false,
+      "weightKg": 1.1,
+      "maxStack": 200,
+      "buyPrice": 38,
+      "sellPrice": 15,
+      "equipable": false,
+      "equipSlot": null,
+      "consumable": false,
+      "effect": null,
+      "recipeMaterial": true,
+      "durabilityMax": null,
+      "repairMaterial": null,
+      "owner": "viccs-lifeskills",
+      "crystalAllowed": false
+    },
+    {
+      "id": "ls_elder_plank",
+      "label": "Tábua de Sabugueiro",
+      "description": "Prancha nobre de sabugueiro antigo com acabamento sedoso. Base de bancadas arcanas.",
+      "category": "Ingredientes & Outros",
+      "stage": "refined",
+      "tier": 4,
+      "quality": "common",
+      "rarity": "arcane",
+      "kind": "item",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_ChoppingStation.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_ChoppingStation.png",
+      "w": 1,
+      "h": 1,
+      "rotatable": false,
+      "weightKg": 1.2,
+      "maxStack": 100,
+      "buyPrice": 84,
+      "sellPrice": 34,
+      "equipable": false,
+      "equipSlot": null,
+      "consumable": false,
+      "effect": null,
+      "recipeMaterial": true,
+      "durabilityMax": null,
+      "repairMaterial": null,
+      "owner": "viccs-lifeskills",
+      "crystalAllowed": false
+    },
+    {
+      "id": "ls_varnished_handle",
+      "label": "Cabo de Madeira Envernizado",
+      "description": "Componente torneado e envernizado usado na montagem de ferramentas e mobiliário reforçado.",
+      "category": "Ingredientes & Outros",
+      "stage": "refined",
+      "tier": 2,
+      "quality": "common",
+      "rarity": "uncommon",
+      "kind": "item",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Recipes.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Recipes.png",
+      "w": 1,
+      "h": 1,
+      "rotatable": false,
+      "weightKg": 0.45,
+      "maxStack": 100,
+      "buyPrice": 22,
+      "sellPrice": 9,
+      "equipable": false,
+      "equipSlot": null,
+      "consumable": false,
+      "effect": null,
+      "recipeMaterial": true,
+      "tags": [
+        "component",
+        "tool_component",
+        "handle"
+      ],
+      "durabilityMax": null,
+      "repairMaterial": null,
+      "owner": "viccs-lifeskills",
+      "crystalAllowed": false
+    },
+    {
+      "id": "ls_wooden_bench_t1",
+      "label": "Banco de Madeira",
+      "description": "Banco rústico de freixo para dois lugares. Pode ser posicionado no mundo via Housing (viccs-builder).",
+      "category": "Mobília",
+      "stage": "final",
+      "tier": 1,
+      "quality": "common",
+      "rarity": "common",
+      "kind": "item",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Biome_Bench_01.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Biome_Bench_01.png",
+      "w": 2,
+      "h": 1,
+      "rotatable": true,
+      "weightKg": 8.0,
+      "maxStack": 5,
+      "buyPrice": 55,
+      "sellPrice": 22,
+      "equipable": false,
+      "equipSlot": null,
+      "consumable": false,
+      "effect": null,
+      "recipeMaterial": false,
+      "housingCatalogId": "sm_hw_woodenbench_a_2p",
+      "housingPropModel": "/Game/Gameplay/Stations/Bench/Props/SM_HW_WoodenBench_A_2P.SM_HW_WoodenBench_A_2P",
+      "durabilityMax": null,
+      "repairMaterial": null,
+      "owner": "viccs-lifeskills",
+      "crystalAllowed": false
+    },
+    {
+      "id": "ls_study_chair_t2",
+      "label": "Poltrona de Estudo",
+      "description": "Poltrona confortável de carvalho com acabamento de couro. Pode ser colocada via Housing (viccs-builder).",
+      "category": "Mobília",
+      "stage": "final",
+      "tier": 2,
+      "quality": "common",
+      "rarity": "uncommon",
+      "kind": "item",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_ArmChair_01_Potnr.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_ArmChair_01_Potnr.png",
+      "w": 2,
+      "h": 2,
+      "rotatable": true,
+      "weightKg": 11.5,
+      "maxStack": 3,
+      "buyPrice": 120,
+      "sellPrice": 48,
+      "equipable": false,
+      "equipSlot": null,
+      "consumable": false,
+      "effect": null,
+      "recipeMaterial": false,
+      "housingCatalogId": "sm_armchair_leather",
+      "housingPropModel": "/Game/Gameplay/Stations/Chair/Props/SM_ArmChair_Leather.SM_ArmChair_Leather",
+      "durabilityMax": null,
+      "repairMaterial": null,
+      "owner": "viccs-lifeskills",
+      "crystalAllowed": false
+    },
+    {
+      "id": "ls_herb_shelf_t3",
+      "label": "Estante de Ervas e Caldeirões",
+      "description": "Prateleira de parede em madeira de teixo ideal para exibir ingredientes e frascos. Posicionável via Housing.",
+      "category": "Mobília",
+      "stage": "final",
+      "tier": 3,
+      "quality": "common",
+      "rarity": "rare",
+      "kind": "item",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_BooksAndCauldronsShelve_Wall.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_BooksAndCauldronsShelve_Wall.png",
+      "w": 2,
+      "h": 2,
+      "rotatable": true,
+      "weightKg": 14.0,
+      "maxStack": 2,
+      "buyPrice": 280,
+      "sellPrice": 112,
+      "equipable": false,
+      "equipSlot": null,
+      "consumable": false,
+      "effect": null,
+      "recipeMaterial": false,
+      "housingCatalogId": "sm_sanc_wallpieceshelves_01",
+      "housingPropModel": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_WallPieceShelves_01.SM_Sanc_WallPieceShelves_01",
+      "durabilityMax": null,
+      "repairMaterial": null,
+      "owner": "viccs-lifeskills",
+      "crystalAllowed": false
+    },
+    {
+      "id": "ls_master_workbench_t4",
+      "label": "Bancada Nobre de Artesão",
+      "description": "Bancada esculpida em sabugueiro antigo e teixo. Peça-prima da especialização T4 de Marcenaria.",
+      "category": "Mobília",
+      "stage": "final",
+      "tier": 4,
+      "quality": "common",
+      "rarity": "arcane",
+      "kind": "item",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Final.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Final.png",
+      "w": 2,
+      "h": 2,
+      "rotatable": true,
+      "weightKg": 22.0,
+      "maxStack": 1,
+      "buyPrice": 620,
+      "sellPrice": 248,
+      "equipable": false,
+      "equipSlot": null,
+      "consumable": false,
+      "effect": null,
+      "recipeMaterial": false,
+      "requiresSpecialization": true,
+      "housingCatalogId": "sm_pctable_playersstation",
+      "housingPropModel": "/Game/Gameplay/Sanctuary/Meshes/Props/SM_PCTable_PlayersStation.SM_PCTable_PlayersStation",
+      "durabilityMax": null,
+      "repairMaterial": null,
+      "owner": "viccs-lifeskills",
+      "crystalAllowed": false
+    }
+  ],
+  "stations": [
+    {
+      "id": "hogwarts_sawmill_basic",
+      "kind": "station",
+      "subtype": "sawmill",
+      "skill": "woodcutting",
+      "label": "Serraria de Hogwarts",
+      "area": "hogwarts",
+      "mapId": "Overland",
+      "minTier": 1,
+      "maxTier": 2,
+      "feeGalleons": 0,
+      "position": {
+        "x": 366840,
+        "y": -461590,
+        "z": -82610
+      },
+      "radius": 260,
+      "promptDistance": 220,
+      "interactionKey": "alt+f",
+      "standalonePrompt": false,
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_ChoppingStation.png",
+      "crystalAllowed": false
+    },
+    {
+      "id": "hogwarts_carpentry_basic",
+      "kind": "station",
+      "subtype": "carpentry",
+      "skill": "carpentry",
+      "label": "Marcenaria de Hogwarts",
+      "area": "hogwarts",
+      "mapId": "Overland",
+      "minTier": 1,
+      "maxTier": 2,
+      "feeGalleons": 0,
+      "position": {
+        "x": 366890,
+        "y": -461560,
+        "z": -82610
+      },
+      "radius": 260,
+      "promptDistance": 220,
+      "interactionKey": "alt+f",
+      "standalonePrompt": false,
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Final.png",
+      "crystalAllowed": false
+    },
+    {
+      "id": "hogsmeade_sawmill_master",
+      "kind": "station",
+      "subtype": "sawmill",
+      "skill": "woodcutting",
+      "label": "Serraria Mestra de Hogsmeade",
+      "area": "hogsmeade",
+      "mapId": "Overland",
+      "minTier": 3,
+      "maxTier": 5,
+      "feeGalleons": 7,
+      "position": {
+        "x": 385340,
+        "y": -521710,
+        "z": -81896.8
+      },
+      "radius": 280,
+      "promptDistance": 230,
+      "interactionKey": "alt+f",
+      "standalonePrompt": false,
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_ChoppingStation.png",
+      "crystalAllowed": false
+    },
+    {
+      "id": "hogsmeade_carpentry_guild",
+      "kind": "station",
+      "subtype": "carpentry",
+      "skill": "carpentry",
+      "label": "Guilda de Marcenaria de Hogsmeade",
+      "area": "hogsmeade",
+      "mapId": "Overland",
+      "minTier": 3,
+      "maxTier": 5,
+      "feeGalleons": 12,
+      "position": {
+        "x": 385390,
+        "y": -521680,
+        "z": -81896.8
+      },
+      "radius": 280,
+      "promptDistance": 230,
+      "interactionKey": "alt+f",
+      "standalonePrompt": false,
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Final.png",
+      "crystalAllowed": false
+    }
+  ],
+  "nodes": [
+    {
+      "id": "node_wood_ash_courtyard",
+      "kind": "node",
+      "subtype": "tree",
+      "skill": "woodcutting",
+      "label": "Freixo do Pátio de Hogwarts",
+      "area": "hogwarts",
+      "mapId": "Overland",
+      "tier": 1,
+      "requiredLevel": 1,
+      "requiredTool": "ls_axe_t1",
+      "requiredToolType": "axe",
+      "minToolTier": 1,
+      "position": {
+        "x": 366420,
+        "y": -461210,
+        "z": -82610
+      },
+      "radius": 260,
+      "promptDistance": 220,
+      "harvestMethod": "interact",
+      "progressMs": 2200,
+      "cooldownMs": 1500,
+      "respawnSec": 75,
+      "xp": 18,
+      "drops": [
+        {
+          "itemId": "ls_ash_log",
+          "min": 2,
+          "max": 4
+        }
+      ],
+      "interactionKey": "alt+f",
+      "standalonePrompt": false,
+      "source": "coordinate_anchor",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_WoodResource.png",
+      "crystalAllowed": false
+    },
+    {
+      "id": "node_wood_oak_grove",
+      "kind": "node",
+      "subtype": "tree",
+      "skill": "woodcutting",
+      "label": "Carvalho da Encosta do Castelo",
+      "area": "hogwarts",
+      "mapId": "Overland",
+      "tier": 2,
+      "requiredLevel": 10,
+      "requiredTool": "ls_axe_t2",
+      "requiredToolType": "axe",
+      "minToolTier": 2,
+      "position": {
+        "x": 367260,
+        "y": -461940,
+        "z": -82610
+      },
+      "radius": 260,
+      "promptDistance": 220,
+      "harvestMethod": "interact",
+      "progressMs": 2600,
+      "cooldownMs": 1500,
+      "respawnSec": 120,
+      "xp": 32,
+      "drops": [
+        {
+          "itemId": "ls_oak_log",
+          "min": 2,
+          "max": 3
+        }
+      ],
+      "interactionKey": "alt+f",
+      "standalonePrompt": false,
+      "source": "coordinate_anchor",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_WoodResource.png",
+      "crystalAllowed": false
+    },
+    {
+      "id": "node_wood_yew_hogsmeade",
+      "kind": "node",
+      "subtype": "tree",
+      "skill": "woodcutting",
+      "label": "Teixo da Mata de Hogsmeade",
+      "area": "hogsmeade",
+      "mapId": "Overland",
+      "tier": 3,
+      "requiredLevel": 20,
+      "requiredTool": "ls_axe_t3",
+      "requiredToolType": "axe",
+      "minToolTier": 3,
+      "position": {
+        "x": 384910,
+        "y": -521320,
+        "z": -81896.8
+      },
+      "radius": 260,
+      "promptDistance": 220,
+      "harvestMethod": "interact",
+      "progressMs": 3000,
+      "cooldownMs": 1500,
+      "respawnSec": 180,
+      "xp": 52,
+      "drops": [
+        {
+          "itemId": "ls_yew_log",
+          "min": 1,
+          "max": 3
+        }
+      ],
+      "interactionKey": "alt+f",
+      "standalonePrompt": false,
+      "source": "coordinate_anchor",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_WoodType.png",
+      "crystalAllowed": false
+    },
+    {
+      "id": "node_wood_elder_edge",
+      "kind": "node",
+      "subtype": "tree",
+      "skill": "woodcutting",
+      "label": "Sabugueiro Antigo da Clareira",
+      "area": "hogsmeade",
+      "mapId": "Overland",
+      "tier": 4,
+      "requiredLevel": 31,
+      "requiredTool": "ls_axe_t4",
+      "requiredToolType": "axe",
+      "minToolTier": 4,
+      "requiresSpecialization": true,
+      "position": {
+        "x": 385820,
+        "y": -522190,
+        "z": -81896.8
+      },
+      "radius": 260,
+      "promptDistance": 220,
+      "harvestMethod": "interact",
+      "progressMs": 3400,
+      "cooldownMs": 1500,
+      "respawnSec": 300,
+      "xp": 85,
+      "drops": [
+        {
+          "itemId": "ls_elder_branch_log",
+          "min": 1,
+          "max": 2
+        }
+      ],
+      "interactionKey": "alt+f",
+      "standalonePrompt": false,
+      "source": "coordinate_anchor",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_WoodType.png",
+      "crystalAllowed": false
+    }
+  ],
+  "recipes": [
+    {
+      "id": "rec_saw_ash_plank",
+      "label": "Serrar Tábuas de Freixo",
+      "skill": "woodcutting",
+      "action": "refine",
+      "tier": 1,
+      "requiredLevel": 1,
+      "stationId": "hogwarts_sawmill_basic",
+      "stationSubtype": "sawmill",
+      "craftTimeMs": 1800,
+      "xp": 16,
+      "inputs": [
+        {
+          "itemId": "ls_ash_log",
+          "amount": 2
+        }
+      ],
+      "outputs": [
+        {
+          "itemId": "ls_ash_plank",
+          "amount": 3
+        }
+      ],
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_WoodType.png",
+      "crystalAllowed": false
+    },
+    {
+      "id": "rec_saw_oak_plank",
+      "label": "Serrar Tábuas de Carvalho",
+      "skill": "woodcutting",
+      "action": "refine",
+      "tier": 2,
+      "requiredLevel": 10,
+      "stationId": "hogwarts_sawmill_basic",
+      "stationSubtype": "sawmill",
+      "craftTimeMs": 2200,
+      "xp": 28,
+      "inputs": [
+        {
+          "itemId": "ls_oak_log",
+          "amount": 2
+        }
+      ],
+      "outputs": [
+        {
+          "itemId": "ls_oak_plank",
+          "amount": 3
+        }
+      ],
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_WoodType.png",
+      "crystalAllowed": false
+    },
+    {
+      "id": "rec_saw_yew_plank",
+      "label": "Serrar Tábuas de Teixo",
+      "skill": "woodcutting",
+      "action": "refine",
+      "tier": 3,
+      "requiredLevel": 20,
+      "stationId": "hogsmeade_sawmill_master",
+      "stationSubtype": "sawmill",
+      "craftTimeMs": 2600,
+      "xp": 48,
+      "inputs": [
+        {
+          "itemId": "ls_yew_log",
+          "amount": 2
+        }
+      ],
+      "outputs": [
+        {
+          "itemId": "ls_yew_plank",
+          "amount": 2
+        }
+      ],
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_ChoppingStation.png",
+      "crystalAllowed": false
+    },
+    {
+      "id": "rec_saw_elder_plank",
+      "label": "Serrar Tábuas de Sabugueiro",
+      "skill": "woodcutting",
+      "action": "refine",
+      "tier": 4,
+      "requiredLevel": 31,
+      "requiresSpecialization": true,
+      "stationId": "hogsmeade_sawmill_master",
+      "stationSubtype": "sawmill",
+      "craftTimeMs": 3200,
+      "xp": 76,
+      "inputs": [
+        {
+          "itemId": "ls_elder_branch_log",
+          "amount": 2
+        }
+      ],
+      "outputs": [
+        {
+          "itemId": "ls_elder_plank",
+          "amount": 2
+        }
+      ],
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_ChoppingStation.png",
+      "crystalAllowed": false
+    },
+    {
+      "id": "rec_saw_varnished_handle",
+      "label": "Tornear Cabo Envernizado",
+      "skill": "woodcutting",
+      "action": "refine",
+      "tier": 2,
+      "requiredLevel": 8,
+      "stationId": "hogwarts_sawmill_basic",
+      "stationSubtype": "sawmill",
+      "craftTimeMs": 2100,
+      "xp": 24,
+      "inputs": [
+        {
+          "itemId": "ls_ash_plank",
+          "amount": 2
+        },
+        {
+          "itemId": "ls_oak_plank",
+          "amount": 1
+        }
+      ],
+      "outputs": [
+        {
+          "itemId": "ls_varnished_handle",
+          "amount": 2
+        }
+      ],
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Recipes.png",
+      "crystalAllowed": false
+    },
+    {
+      "id": "rec_carp_wooden_bench_t1",
+      "label": "Construir Banco de Madeira",
+      "skill": "carpentry",
+      "action": "craft",
+      "tier": 1,
+      "requiredLevel": 1,
+      "stationId": "hogwarts_carpentry_basic",
+      "stationSubtype": "carpentry",
+      "craftTimeMs": 2600,
+      "xp": 35,
+      "inputs": [
+        {
+          "itemId": "ls_ash_plank",
+          "amount": 4
+        }
+      ],
+      "outputs": [
+        {
+          "itemId": "ls_wooden_bench_t1",
+          "amount": 1
+        }
+      ],
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Biome_Bench_01.png",
+      "crystalAllowed": false
+    },
+    {
+      "id": "rec_carp_study_chair_t2",
+      "label": "Construir Poltrona de Estudo",
+      "skill": "carpentry",
+      "action": "craft",
+      "tier": 2,
+      "requiredLevel": 12,
+      "stationId": "hogwarts_carpentry_basic",
+      "stationSubtype": "carpentry",
+      "craftTimeMs": 3200,
+      "xp": 58,
+      "inputs": [
+        {
+          "itemId": "ls_oak_plank",
+          "amount": 4
+        },
+        {
+          "itemId": "ls_varnished_handle",
+          "amount": 2
+        }
+      ],
+      "outputs": [
+        {
+          "itemId": "ls_study_chair_t2",
+          "amount": 1
+        }
+      ],
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_ArmChair_01_Potnr.png",
+      "crystalAllowed": false
+    },
+    {
+      "id": "rec_carp_herb_shelf_t3",
+      "label": "Construir Estante de Ervas e Caldeirões",
+      "skill": "carpentry",
+      "action": "craft",
+      "tier": 3,
+      "requiredLevel": 22,
+      "stationId": "hogsmeade_carpentry_guild",
+      "stationSubtype": "carpentry",
+      "craftTimeMs": 3800,
+      "xp": 92,
+      "inputs": [
+        {
+          "itemId": "ls_yew_plank",
+          "amount": 5
+        },
+        {
+          "itemId": "ls_oak_plank",
+          "amount": 2
+        },
+        {
+          "itemId": "ls_varnished_handle",
+          "amount": 2
+        }
+      ],
+      "outputs": [
+        {
+          "itemId": "ls_herb_shelf_t3",
+          "amount": 1
+        }
+      ],
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_BooksAndCauldronsShelve_Wall.png",
+      "crystalAllowed": false
+    },
+    {
+      "id": "rec_carp_master_workbench_t4",
+      "label": "Construir Bancada Nobre de Artesão",
+      "skill": "carpentry",
+      "action": "craft",
+      "tier": 4,
+      "requiredLevel": 31,
+      "requiresSpecialization": true,
+      "stationId": "hogsmeade_carpentry_guild",
+      "stationSubtype": "carpentry",
+      "craftTimeMs": 4800,
+      "xp": 145,
+      "inputs": [
+        {
+          "itemId": "ls_elder_plank",
+          "amount": 6
+        },
+        {
+          "itemId": "ls_yew_plank",
+          "amount": 4
+        },
+        {
+          "itemId": "ls_varnished_handle",
+          "amount": 4
+        }
+      ],
+      "outputs": [
+        {
+          "itemId": "ls_master_workbench_t4",
+          "amount": 1
+        }
+      ],
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Final.png",
+      "crystalAllowed": false
+    }
+  ]
+}

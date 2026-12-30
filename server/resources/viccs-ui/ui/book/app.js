@@ -24,6 +24,7 @@ const detailViewEl = document.getElementById('detail-page-view');
 const clausesEl = document.getElementById('page-clauses');
 const statsEl = document.getElementById('page-stats');
 const classesBookEl = document.getElementById('page-classes-book');
+const lifeskillsBookEl = document.getElementById('page-lifeskills-book');
 const grimoireEl = document.getElementById('page-grimoire');
 const reportFormEl = document.getElementById('page-report-form');
 const systemSettingsEl = document.getElementById('page-system-settings');
@@ -1075,6 +1076,7 @@ function renderActivePage() {
 
     const statItems = Array.isArray(page.stats) ? page.stats : (Array.isArray(page.highlights) ? page.highlights : []);
     if (page.classesView && classesBookEl && window.ViccsClassesBook?.createClassesBookRenderer) {
+        lifeskillsBookEl?.classList?.add?.('hidden');
         statsEl.classList?.add?.('hidden');
         statsEl.replaceChildren();
         classesBookEl.classList?.remove?.('hidden');
@@ -1082,12 +1084,27 @@ function renderActivePage() {
             classesBookController = window.ViccsClassesBook.createClassesBookRenderer({ container: classesBookEl, send });
         }
         classesBookController.render(page.classesView);
+    } else if (page.lifeskillsView && lifeskillsBookEl && window.ViccsLifeSkillsTab?.render) {
+        classesBookEl?.classList?.add?.('hidden');
+        statsEl.classList?.add?.('hidden');
+        statsEl.replaceChildren();
+        lifeskillsBookEl.classList?.remove?.('hidden');
+        window.ViccsLifeSkillsTab.render(lifeskillsBookEl, page.lifeskillsView, (actionId, payload) => {
+            send('action', {
+                action: 'provider-action',
+                providerId: page.providerId || 'viccs-lifeskills:lifeskills',
+                actionId,
+                payload,
+            });
+        });
     } else if (page.grimoire && typeof page.grimoire === 'object') {
         classesBookEl?.classList?.add?.('hidden');
+        lifeskillsBookEl?.classList?.add?.('hidden');
         statsEl.classList?.add?.('hidden');
         statsEl.replaceChildren();
     } else {
         classesBookEl?.classList?.add?.('hidden');
+        lifeskillsBookEl?.classList?.add?.('hidden');
         statsEl.classList?.remove?.('hidden');
         statsEl.replaceChildren(...statItems.map(createStatCard));
     }

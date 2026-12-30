@@ -42,6 +42,7 @@ test('sincronia cruzada A <-> B: descoberta, denylist e round-trip de escrita ->
             'viccs-core',
             'viccs-economy',
             'viccs-items',
+            'viccs-lifeskills',
             'viccs-needs',
             'viccs-spells',
             'viccs-talents',

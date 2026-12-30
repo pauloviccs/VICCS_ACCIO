@@ -560,6 +560,7 @@ function createInventoryGridService({
     getPvpApi = null,
     getDownedService = null,
     getItemsCatalog = null,
+    getLifeskillsApi = null,
     downedService = null,
     notify,
     audioCue,
@@ -929,12 +930,25 @@ function createInventoryGridService({
                 return fail('ITEM_NOT_FOUND', 'Você não possui Poção Wiggenweld disponível no inventário.');
             }
 
-            const healPct = Math.max(0.05, Math.min(1, Number(config.wiggenweld?.healPercent ?? WIGGENWELD_DEFAULT_HEAL_PERCENT) || WIGGENWELD_DEFAULT_HEAL_PERCENT));
+            const fallbackPct = Math.max(0.05, Math.min(1, Number(config.wiggenweld?.healPercent ?? WIGGENWELD_DEFAULT_HEAL_PERCENT) || WIGGENWELD_DEFAULT_HEAL_PERCENT));
+            let healPct = fallbackPct;
+            let bonusReviveHp = null;
+            try {
+                const bonus = getLifeskillsApi?.()?.getPotionBonus?.(player, canonicalItemId, targetRow?.metadata || {});
+                if (bonus && Number.isFinite(Number(bonus.healMultiplier))) {
+                    healPct = Math.max(0.05, Math.min(1, Number(bonus.healMultiplier)));
+                }
+                if (bonus && Number.isFinite(Number(bonus.reviveHealth))) {
+                    bonusReviveHp = Math.max(35, Math.min(85, Math.round(Number(bonus.reviveHealth))));
+                }
+            } catch (_) {}
             const minHeal = Math.max(1, Math.round(Number(config.wiggenweld?.minHeal ?? 1) || 1));
             const rawMax = Number(targetPlayer?.maxHealth ?? (typeof targetPlayer?.getMaxHealth === 'function' ? targetPlayer.getMaxHealth() : NaN));
-            const reviveOptions = Number.isFinite(rawMax) && rawMax > 0
-                ? { health: Math.max(minHeal, Math.round(rawMax * healPct)) }
-                : {};
+            const reviveOptions = bonusReviveHp !== null
+                ? { health: bonusReviveHp }
+                : (Number.isFinite(rawMax) && rawMax > 0
+                    ? { health: Math.max(minHeal, Math.round(rawMax * healPct)) }
+                    : {});
 
             const expectedRevision = Number(player?.inventory?.revision);
             wiggenweldUseInFlight.add(pid);
@@ -1087,7 +1101,13 @@ function createInventoryGridService({
             return fail('ITEM_NOT_FOUND', 'Você não possui Poção Wiggenweld disponível no inventário.');
         }
 
-        const healPct = Math.max(0.05, Math.min(1, Number(config.wiggenweld?.healPercent ?? WIGGENWELD_DEFAULT_HEAL_PERCENT) || WIGGENWELD_DEFAULT_HEAL_PERCENT));
+        let healPct = Math.max(0.05, Math.min(1, Number(config.wiggenweld?.healPercent ?? WIGGENWELD_DEFAULT_HEAL_PERCENT) || WIGGENWELD_DEFAULT_HEAL_PERCENT));
+        try {
+            const bonus = getLifeskillsApi?.()?.getPotionBonus?.(player, canonicalItemId, targetRow?.metadata || {});
+            if (bonus && Number.isFinite(Number(bonus.healMultiplier))) {
+                healPct = Math.max(0.05, Math.min(1, Number(bonus.healMultiplier)));
+            }
+        } catch (_) {}
         const minHeal = Math.max(1, Math.round(Number(config.wiggenweld?.minHeal ?? 1) || 1));
         const desiredHeal = Math.max(minHeal, Math.round(healthSnap.max * healPct));
         const nextHp = Math.min(healthSnap.max, Math.round((healthSnap.hp + desiredHeal) * 100) / 100);

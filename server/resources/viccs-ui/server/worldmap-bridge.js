@@ -14,6 +14,8 @@ const {
     buildWorldMapStaticCatalog,
 } = require('./service');
 
+const RESOURCE_NAME = 'viccs-ui';
+
 function createWorldMapBridge({
     config,
     worldMapsConfig = null,
@@ -66,6 +68,12 @@ function createWorldMapBridge({
         wand: 'magic',
         scroll: 'magic',
         potion: 'potion',
+        lifeskill: 'lifeskill',
+        herbology: 'lifeskill',
+        forage: 'lifeskill',
+        gathering: 'lifeskill',
+        station: 'lifeskill',
+        crafting: 'lifeskill',
         landmark: 'landmark',
         flag: 'landmark',
     };
@@ -100,6 +108,9 @@ function createWorldMapBridge({
                 z: Number.isFinite(pz) ? Math.round(pz * 100) / 100 : 0,
             },
             radiusCm: Math.max(0, Number(entry.radiusCm) || 0),
+            nodeId: entry.nodeId ? String(entry.nodeId) : null,
+            requiresDiscovery: entry.requiresDiscovery === true,
+            alwaysVisible: entry.alwaysVisible === true,
             audience: String(entry.audience || 'all').trim().toLowerCase() || 'all',
             enabled: entry.enabled !== false,
             priority: 65,
@@ -150,10 +161,49 @@ function createWorldMapBridge({
         return { staff, house, groups };
     }
 
-    function filterCustomBlipsForContext(blips, ctx) {
+    function normalizeDiscoveredNodeIds(raw) {
+        const out = new Set();
+        if (!raw) return out;
+        if (raw instanceof Set || Array.isArray(raw)) {
+            for (const entry of raw) {
+                const key = String(entry || '').trim();
+                if (key) out.add(key);
+            }
+        }
+        return out;
+    }
+
+    async function resolveDiscoveredNodeIds(player, options = {}) {
+        if (options && (Array.isArray(options.discoveredNodeIds) || options.discoveredNodeIds instanceof Set)) {
+            return normalizeDiscoveredNodeIds(options.discoveredNodeIds);
+        }
+        if (options && (Array.isArray(options.discoveredNodes) || options.discoveredNodes instanceof Set)) {
+            return normalizeDiscoveredNodeIds(options.discoveredNodes);
+        }
+        try {
+            const lsApi = getOptApi?.('viccs-lifeskills');
+            const discoveredFn = lsApi?.skills?.getDiscoveredNodeIds || lsApi?.getDiscoveredNodeIds;
+            if (typeof discoveredFn === 'function') {
+                const res = await discoveredFn(player);
+                return normalizeDiscoveredNodeIds(res);
+            }
+            if (typeof lsApi?.map?.listDiscoveredNodeIds === 'function') {
+                const res = await lsApi.map.listDiscoveredNodeIds(player);
+                return normalizeDiscoveredNodeIds(res);
+            }
+        } catch (_) { }
+        return new Set();
+    }
+
+    function filterCustomBlipsForContext(blips, ctx, discoveredNodeIds = new Set()) {
         const out = [];
         for (const b of blips || []) {
             if (!b || b.enabled === false) continue;
+            // Nós de ofícios não descobertos nunca vazam no radar global
+            if ((b.category === 'lifeskill' || b.requiresDiscovery) && (b.nodeId || b.requiresDiscovery) && !b.alwaysVisible) {
+                const key = String(b.nodeId || b.id || '').trim();
+                if (!key || !discoveredNodeIds.has(key)) continue;
+            }
             const aud = String(b.audience || 'all').toLowerCase();
             if (ctx.staff || aud === 'all' || !aud) {
                 out.push(b);
@@ -282,11 +332,12 @@ function createWorldMapBridge({
         return out;
     }
 
-    async function syncPlayer(player) {
+    async function syncPlayer(player, options = {}) {
         if (!player || player.connected === false || typeof player.emit !== 'function') return;
         const wmCfg = buildWorldMapConfigPayload(config, activeWorldMaps);
         const ctx = await getPlayerVisibilityContext(player);
-        const customBlips = filterCustomBlipsForContext(getAllCustomBlips(), ctx);
+        const discoveredNodeIds = await resolveDiscoveredNodeIds(player, options);
+        const customBlips = filterCustomBlipsForContext(getAllCustomBlips(), ctx, discoveredNodeIds);
         const staticLocations = wmCfg.showLocations ? loadStaticLocations() : [];
         const waypoint = playerWaypoints.get(player.id) || null;
         const players = collectVisiblePlayersFor(player, wmCfg, ctx.staff);
@@ -301,6 +352,7 @@ function createWorldMapBridge({
             npcs,
             players,
             waypoint,
+            discoveredNodeIds: Array.from(discoveredNodeIds),
         }));
     }
 
@@ -332,12 +384,12 @@ function createWorldMapBridge({
         if (!blipsApi?.markers) return;
         const markerId = `player_waypoint_${player.id}`;
         if (!waypoint?.position) {
-            try { void blipsApi.markers.remove?.(markerId)?.catch?.(() => {}); } catch (_) {}
+            try { blipsApi.markers.remove?.(markerId, RESOURCE_NAME); } catch (_) {}
             return;
         }
         try {
             void blipsApi.markers.upsert?.({
-                resource: 'viccs-ui',
+                resource: RESOURCE_NAME,
                 id: markerId,
                 kind: 'marker',
                 position: waypoint.position,

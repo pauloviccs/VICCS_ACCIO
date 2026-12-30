@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-house-theme="gryffindor">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VICCS Accio — Estação de Ofício</title>
+    <link rel="stylesheet" href="fw://resources/viccs-ui/ui/tokens.css" />
+    <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="st-hidden">
+    <main id="st-overlay" class="st-overlay" role="dialog" aria-modal="true" aria-labelledby="st-title">
+        <div id="st-shell" class="st-shell">
+            <!-- Cabeçalho da Estação -->
+            <header class="st-header">
+                <div class="st-station-id">
+                    <div class="st-station-icon-box">
+                        <img id="st-station-icon" class="st-station-icon" src="fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_PotionStationClassroom.png" alt="" />
+                    </div>
+                    <div class="st-station-copy">
+                        <span id="st-station-eyebrow" class="st-eyebrow">OFÍCIO • ESTAÇÃO DE TRABALHO</span>
+                        <h1 id="st-title" class="st-title">Bancada de Ofício</h1>
+                    </div>
+                </div>
+
+                <div class="st-header-badges">
+                    <span id="st-tier-badge" class="st-tier-badge is-low">T1–T2</span>
+                    <span id="st-fee-badge" class="st-fee-badge is-free">
+                        <img class="st-badge-icon" src="fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Economy.png" alt="" width="14" height="14" />
+                        <span id="st-fee-text">Hogwarts · Livre (0 G)</span>
+                    </span>
+                    <button type="button" id="st-close-btn" class="st-close-btn" aria-label="Fechar estação">Esc · Fechar</button>
+                </div>
+            </header>
+
+            <!-- Corpo Principal: Receitas à esquerda / Detalhe & Bancada à direita -->
+            <div class="st-body">
+                <aside class="st-recipes-pane" aria-label="Receitas disponíveis">
+                    <div class="st-recipes-tools">
+                        <input id="st-search" class="st-search" type="search" placeholder="Filtrar receita ou ingrediente..." aria-label="Buscar receita" autocomplete="off" />
+                        <div id="st-filter-row" class="st-filter-row" role="group" aria-label="Filtro de receitas">
+                            <button type="button" class="st-filter-btn is-active" data-filter="all">Todas</button>
+                            <button type="button" class="st-filter-btn" data-filter="ready">Prontas</button>
+                            <button type="button" class="st-filter-btn" data-filter="t12">T1–T2</button>
+                            <button type="button" class="st-filter-btn" data-filter="t35">T3–T5</button>
+                        </div>
+                    </div>
+                    <div id="st-recipe-list" class="st-recipe-list"></div>
+                </aside>
+
+                <section id="st-detail-pane" class="st-detail-pane" aria-label="Detalhes da receita">
+                    <div id="st-detail-empty" class="st-detail-empty">
+                        <img src="fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Recipes.png" alt="" width="44" height="44" />
+                        <p>Selecione uma receita à esquerda para ver ingredientes, chances de qualidade e iniciar a produção.</p>
+                    </div>
+
+                    <div id="st-detail-content" class="st-detail-content hidden">
+                        <div class="st-detail-hero">
+                            <div class="st-detail-icon-box">
+                                <img id="st-det-icon" src="fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_EssenceOfDittany.png" alt="" />
+                            </div>
+                            <div class="st-detail-hero-copy">
+                                <div class="st-detail-tags">
+                                    <span id="st-det-tier" class="st-mini-badge">T1</span>
+                                    <span id="st-det-level" class="st-mini-badge">Nv 1</span>
+                                    <span id="st-det-spec" class="st-mini-badge is-spec hidden">Especialização T4+</span>
+                                </div>
+                                <h2 id="st-det-name" class="st-det-name">—</h2>
+                                <p id="st-det-desc" class="st-det-desc"></p>
+                            </div>
+                            <div class="st-xp-pill">
+                                <span class="st-xp-pill-kicker">XP</span>
+                                <strong id="st-det-xp">+0</strong>
+                            </div>
+                        </div>
+
+                        <!-- Chances de Qualidade -->
+                        <div class="st-card">
+                            <div class="st-card-head">
+                                <span class="st-card-title">Chances de Qualidade</span>
+                                <span id="st-det-fee-inline" class="st-card-sub">Taxa: Livre (0 G)</span>
+                            </div>
+                            <div id="st-quality-bar" class="st-quality-bar" aria-hidden="true"></div>
+                            <div id="st-quality-grid" class="st-quality-grid"></div>
+                        </div>
+
+                        <!-- Ingredientes -->
+                        <div class="st-card">
+                            <div class="st-card-head">
+                                <span class="st-card-title">Ingredientes Necessários</span>
+                                <span id="st-det-craftable" class="st-card-sub">—</span>
+                            </div>
+                            <div id="st-ing-grid" class="st-ing-grid"></div>
+                        </div>
+
+                        <!-- Ferramenta Equipada & Durabilidade -->
+                        <div class="st-card st-tool-card">
+                            <div class="st-tool-row">
+                                <img id="st-tool-icon" class="st-tool-icon" src="fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Inventory.png" alt="" />
+                                <div class="st-tool-copy">
+                                    <div class="st-tool-name-line">
+                                        <span id="st-tool-name" class="st-tool-name">Ferramenta Padrão</span>
+                                        <strong id="st-tool-dur-text" class="st-tool-dur-text">100 / 100</strong>
+                                    </div>
+                                    <div class="st-dur-track">
+                                        <div id="st-tool-dur-bar" class="st-dur-fill"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Aviso Legal: Cristais proibidos -->
+                        <div class="st-legal-notice" role="note">
+                            <span class="st-legal-mark" aria-hidden="true">!</span>
+                            <span><strong>Cristais proibidos</strong> — esta estação aceita apenas Galeões e insumos permitidos.</span>
+                        </div>
+
+                        <!-- Feedback de Resultado -->
+                        <div id="st-result-banner" class="st-result-banner hidden" role="status" aria-live="polite"></div>
+
+                        <!-- Progresso & Botão Principal -->
+                        <div class="st-craft-footer">
+                            <div class="st-progress-wrap">
+                                <div class="st-progress-head">
+                                    <span id="st-progress-label">Pronto para iniciar</span>
+                                    <strong id="st-progress-pct">0%</strong>
+                                </div>
+                                <div class="st-progress-track">
+                                    <div id="st-progress-bar" class="st-progress-fill"></div>
+                                </div>
+                            </div>
+
+                            <div class="st-action-row">
+                                <div class="st-qty-stepper" aria-label="Quantidade">
+                                    <button type="button" id="st-qty-dec" class="st-qty-btn" aria-label="Diminuir">−</button>
+                                    <span id="st-qty-val" class="st-qty-val">1</span>
+                                    <button type="button" id="st-qty-inc" class="st-qty-btn" aria-label="Aumentar">+</button>
+                                </div>
+                                <button type="button" id="st-craft-btn" class="st-craft-btn">
+                                    <span id="st-craft-btn-label">Fabricar</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </main>
+
+    <script src="./app.js"></script>
+</body>
+</html>

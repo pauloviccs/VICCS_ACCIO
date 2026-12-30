@@ -54,10 +54,22 @@
                     <div class="inv-filter-sub">
                         <div class="panel-label inv-sub-label">ESTÁGIO</div>
                         <div id="inv-stage-pills" class="stage-pills" role="group" aria-label="Filtrar por estágio">
-                            <button type="button" class="stage-pill is-active" data-stage="all" aria-pressed="true">Todos</button>
-                            <button type="button" class="stage-pill" data-stage="raw" aria-pressed="false">Bruto</button>
-                            <button type="button" class="stage-pill" data-stage="refined" aria-pressed="false">Refinado</button>
-                            <button type="button" class="stage-pill" data-stage="final" aria-pressed="false">Final</button>
+                            <button type="button" class="stage-pill is-active" data-stage="all" aria-pressed="true" title="Todos os estágios">
+                                <img class="stage-pill-icon" src="fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Resources.png" alt="" width="14" height="14" />
+                                <span class="stage-pill-label">Todos</span>
+                            </button>
+                            <button type="button" class="stage-pill" data-stage="raw" aria-pressed="false" title="Materiais brutos">
+                                <img class="stage-pill-icon" src="fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Forage.png" alt="" width="14" height="14" />
+                                <span class="stage-pill-label">Bruto</span>
+                            </button>
+                            <button type="button" class="stage-pill" data-stage="refined" aria-pressed="false" title="Materiais refinados">
+                                <img class="stage-pill-icon" src="fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Recipes.png" alt="" width="14" height="14" />
+                                <span class="stage-pill-label">Refinado</span>
+                            </button>
+                            <button type="button" class="stage-pill" data-stage="final" aria-pressed="false" title="Produtos finais">
+                                <img class="stage-pill-icon" src="fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Final.png" alt="" width="14" height="14" />
+                                <span class="stage-pill-label">Final</span>
+                            </button>
                         </div>
                     </div>
                     <label class="inv-sort-row" for="inv-sort-select">

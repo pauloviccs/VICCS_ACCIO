@@ -202,10 +202,12 @@ test('registerWithInventory só registra owner=viccs-items e hot-reload/override
             getInventoryApi: () => fakeInv,
         });
 
+        const expectedViccsItemsCount = defaultCatalog.items.filter((i) => i.owner === 'viccs-items').length;
         const initialReg = svc.registerWithInventory(fakeInv);
         assert.equal(initialReg.ok, true);
-        assert.equal(initialReg.registered, 0, 'nenhum item legado pode ser re-registrado como viccs-items');
-        assert.equal(initialReg.skipped, defaultCatalog.items.length);
+        assert.equal(initialReg.registered, expectedViccsItemsCount, 'somente itens owner=viccs-items devem ser registrados por viccs-items');
+        assert.equal(initialReg.skipped, defaultCatalog.items.length - expectedViccsItemsCount);
+        registered.length = 0;
 
         // Cria item novo via upsert (owner default: viccs-items)
         const upRes = svc.upsert(makeValidItem({
@@ -222,9 +224,10 @@ test('registerWithInventory só registra owner=viccs-items e hot-reload/override
             maxStack: 1,
         }));
         assert.equal(upRes.ok, true);
-        assert.equal(registered.length, 1);
-        assert.equal(registered[0].name, 'iron_pickaxe_t1');
-        assert.equal(registered[0].resource, 'viccs-items');
+        assert.equal(registered.length, expectedViccsItemsCount + 1);
+        const createdDef = registered.find((d) => d.name === 'iron_pickaxe_t1');
+        assert.ok(createdDef, 'item criado via upsert deve ser registrado no inventário');
+        assert.equal(createdDef.resource, 'viccs-items');
 
         // Rejeita tentativa de upsert com crystalAllowed: true
         const badUpsert = svc.upsert(makeValidItem({ id: 'forbidden_crystal_item', crystalAllowed: true }));
@@ -237,7 +240,7 @@ test('registerWithInventory só registra owner=viccs-items e hot-reload/override
             getInventoryApi: () => fakeInv,
         });
         assert.equal(svc2.get('iron_pickaxe_t1')?.label, 'Picareta de Ferro');
-        assert.equal(svc2.search('picareta').length, 1);
+        assert.ok(svc2.search('picareta').some((i) => i.id === 'iron_pickaxe_t1'), 'busca por picareta deve incluir iron_pickaxe_t1');
 
         // Edição externa + reload (formato objeto indexado por id, compatível com itemsEngine.mjs)
         const disk = JSON.parse(fs.readFileSync(overridePath, 'utf8'));

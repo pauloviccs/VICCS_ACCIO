@@ -24,6 +24,7 @@
         'house',
         'magic',
         'potion',
+        'lifeskill',
         'player',
         'waypoint',
     ]);
@@ -46,6 +47,12 @@
         scroll: 'magic',
         magic: 'magic',
         potion: 'potion',
+        lifeskill: 'lifeskill',
+        herbology: 'lifeskill',
+        forage: 'lifeskill',
+        gathering: 'lifeskill',
+        station: 'lifeskill',
+        crafting: 'lifeskill',
     };
 
     const CATEGORY_LABELS = {
@@ -58,6 +65,7 @@
         house: 'Casa & Salão',
         magic: 'Magia & Segredo',
         potion: 'Poções & Botânica',
+        lifeskill: 'Ofícios',
         player: 'Jogador',
         waypoint: 'Seu Waypoint',
     };
@@ -76,6 +84,7 @@
         flag: 'F',
         scroll: 'S',
         potion: 'P',
+        lifeskill: 'O',
         broom: '>',
         travel: 'T',
         landmark: 'L',
@@ -92,6 +101,7 @@
         house: 'blip_house.png',
         magic: 'blip_magic.png',
         potion: 'blip_potion.png',
+        lifeskill: 'blip_potion.png',
     };
 
     const state = {
@@ -117,6 +127,7 @@
             showCustomBlips: true,
             showNpcs: true,
         },
+        discoveredNodeIds: null,
         sources: {
             quests: [],
             custom: [],
@@ -374,6 +385,12 @@
         const addItem = (entry, sourceType) => {
             if (!matchesCurrentMapView(entry)) return;
             const semanticCat = resolveBlipCategory(entry);
+            // Protege nós de ofícios não descobertos contra vazamento no radar global
+            if ((semanticCat === 'lifeskill' || entry?.requiresDiscovery) && (entry?.nodeId || entry?.requiresDiscovery) && !entry?.alwaysVisible) {
+                if (!state.discoveredNodeIds) return;
+                const key = String(entry.nodeId || entry.id || '').trim();
+                if (!key || !state.discoveredNodeIds.has(key)) return;
+            }
             list.push({
                 ...entry,
                 sourceType,
@@ -440,6 +457,7 @@
             house: 0,
             magic: 0,
             potion: 0,
+            lifeskill: 0,
             player: 0,
         };
         for (const b of allForMap) {
@@ -1294,6 +1312,9 @@
         if (Array.isArray(d.npcs)) state.sources.npcs = d.npcs;
         if (Array.isArray(d.native)) state.sources.native = d.native;
         if (Array.isArray(d.players)) state.sources.players = d.players;
+        if (Array.isArray(d.discoveredNodeIds)) {
+            state.discoveredNodeIds = new Set(d.discoveredNodeIds.map((x) => String(x || '').trim()).filter(Boolean));
+        }
 
         const targetMap = d.mapId || Proj.resolveMapId(state.playerAreaId, state.playerPos, {
             detail: true,
@@ -1323,6 +1344,9 @@
         if (Array.isArray(d.npcs)) state.sources.npcs = d.npcs;
         if (Array.isArray(d.native)) state.sources.native = d.native;
         if (Array.isArray(d.players)) state.sources.players = d.players;
+        if (Array.isArray(d.discoveredNodeIds)) {
+            state.discoveredNodeIds = new Set(d.discoveredNodeIds.map((x) => String(x || '').trim()).filter(Boolean));
+        }
         if (state.open) {
             renderLegendAndInspector();
             draw();

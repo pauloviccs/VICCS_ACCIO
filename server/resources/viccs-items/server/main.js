@@ -76,7 +76,38 @@ const worldNodes = createWorldInteractionService({
     // Mantém Alt+F consistente com o Olho Mágico (nunca F direto)
     checkRequiredTool: async ({ player, requiredTool }) => {
         const eq = await tools.getEquippedTool(player, 'main');
-        if (!eq || String(eq.itemId || '').toLowerCase() !== String(requiredTool || '').toLowerCase()) {
+        const req = String(requiredTool || '').trim().toLowerCase();
+        if (!eq) {
+            return { ok: false, reason: 'missing_tool' };
+        }
+        const eqId = String(eq.itemId || '').trim().toLowerCase();
+        const eqType = String(eq.toolType || eq.metadata?.toolType || '').trim().toLowerCase();
+        const eqTier = Number(eq.tier ?? eq.metadata?.tier ?? 1) || 1;
+        let matches = !req || eqId === req;
+        if (!matches && req.endsWith('*')) {
+            matches = eqId.startsWith(req.slice(0, -1));
+        }
+        if (!matches) {
+            const tierMatch = req.match(/^([a-z0-9_]+?)_t(\d+)$/);
+            if (tierMatch) {
+                const reqPrefix = `${tierMatch[1]}_t`;
+                const reqTier = Number(tierMatch[2]) || 1;
+                const eqTierMatch = eqId.match(/^([a-z0-9_]+?)_t(\d+)$/);
+                if (eqId.startsWith(reqPrefix) && eqTierMatch && Number(eqTierMatch[2]) >= reqTier) {
+                    matches = true;
+                }
+            }
+        }
+        if (!matches && eqType && req === eqType) {
+            matches = true;
+        }
+        if (!matches && eqType && req.includes(eqType) && eqTier >= 1) {
+            const tierMatch = req.match(/_t(\d+)$/);
+            if (!tierMatch || eqTier >= (Number(tierMatch[1]) || 1)) {
+                matches = true;
+            }
+        }
+        if (!matches) {
             return { ok: false, reason: 'missing_tool' };
         }
         if (eq.broken || Number(eq.durability) <= 0) {

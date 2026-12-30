@@ -1,0 +1,63 @@
+{
+  "name": "viccs-lifeskills",
+  "version": "1.0.0",
+  "author": "VICCS Team",
+  "description": "Motor autoritativo de ofícios (Life Skills) do VICCS Accio: escala 1..50 por ano escolar, especializações de topo, Aptitude pós-teto, estações Hogwarts/Hogsmeade, coleta, fabricação, venda NPC e persistência MySQL.",
+  "license": "MIT",
+  "mafiahub": {
+    "serverScripts": [
+      "server/main.js"
+    ],
+    "files": [
+      "ui/**/*"
+    ],
+    "exports": [
+      "skills",
+      "stations",
+      "recipes",
+      "potions",
+      "furniture",
+      "status"
+    ],
+    "resourceDependencies": [
+      {
+        "name": "hmp-lib",
+        "version": "0.12.0"
+      },
+      {
+        "name": "hmp-mysql",
+        "version": "0.12.0"
+      },
+      {
+        "name": "hmp-inventory",
+        "version": "0.12.0"
+      },
+      {
+        "name": "viccs-core",
+        "version": "1.0.0"
+      },
+      {
+        "name": "viccs-items",
+        "version": "1.0.0"
+      },
+      {
+        "name": "viccs-economy",
+        "version": "1.0.0"
+      },
+      {
+        "name": "viccs-characters",
+        "version": "1.0.0"
+      },
+      {
+        "name": "viccs-classes",
+        "version": "1.0.0"
+      },
+      {
+        "name": "viccs-ui",
+        "version": "1.0.0"
+      }
+    ],
+    "errorBehavior": "stop",
+    "priority": 32
+  }
+}

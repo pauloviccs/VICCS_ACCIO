@@ -475,6 +475,7 @@ const inventoryGridService = createInventoryGridService({
     getPvpApi: () => getOptApi('hmp-pvp'),
     getDownedService: () => ViccsCore?.downed || null,
     getItemsCatalog: () => getOptApi('viccs-items')?.catalog || null,
+    getLifeskillsApi: () => getOptApi('viccs-lifeskills')?.potions || null,
     notify,
     audioCue,
     logger,

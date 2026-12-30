@@ -1,0 +1,50 @@
+{
+  "$schema": "viccs-config",
+  "$resource": "viccs-lifeskills",
+  "$version": "1.0.0",
+  "$description": "Parâmetros balanceáveis do motor de ofícios (Life Skills): escala 1..50, tetos por ano escolar, especializações de topo, Aptitude, taxas de estação, desgaste de ferramentas, venda NPC e bônus de profissão.",
+  "scale": {
+    "maxLevel": 50,
+    "specializationThresholdLevel": 30,
+    "maxTopSpecializations": 2,
+    "respecFeeGalleons": 150,
+    "respecCooldownHours": 72,
+    "aptitudeXpPerLevel": 1000,
+    "xpMultiplier": 1,
+    "yieldMultiplier": 1,
+    "enforceYearCaps": true,
+    "enforceSpecializations": true
+  },
+  "stations": {
+    "hogsmeadeFeeMultiplier": 1,
+    "hogwartsBaseFee": 0
+  },
+  "tools": {
+    "wearPerAction": 1,
+    "repairMultiplier": 1
+  },
+  "economy": {
+    "npcSellMultiplier": 0.65
+  },
+  "professionBonuses": {
+    "xpBonusPct": 15,
+    "yieldBonusPct": 10
+  },
+  "yearCaps": {
+    "1": 15,
+    "2": 22,
+    "3": 30,
+    "4": 38,
+    "5": 44,
+    "6": 50,
+    "7": 50
+  },
+  "professionSkillMap": {
+    "herbologist": "herbology",
+    "potioneer": "potions",
+    "healer": "potions",
+    "wandmaker": "carpentry",
+    "alchemist": "potions",
+    "magizoologist": "herbology"
+  }
+}

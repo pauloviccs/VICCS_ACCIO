@@ -175,7 +175,7 @@ CREATE TABLE public.accio_settings (
 );
 -- Chaves padrão:
 -- • 'countdown_timer' (target_date, days, hours, minutes, seconds)
--- • 'launcher_manifest' (schemaVersion, launcher v0.0.9.a, servers, clientRuntime ArcaneMP 1.20.0 / FW 46.0.0, curseforgeMods #1520949, 42 resources incl. hmp-loot 0.13.0 e viccs-voice 0.1.0)
+-- • 'launcher_manifest' (schemaVersion, launcher v0.0.10.a / semver 0.0.10, SHA-256 4f2dc58f…, servers, clientRuntime ArcaneMP 1.20.1 · FW 46.0.0, curseforgeMods #1520949, 42 resources live até subida do pacote servidor 1.20.1.0.0.11i)
 
 -- 3. Controle de Acesso Baseado em Cargos (RBAC)
 CREATE TABLE public.user_roles (
@@ -270,12 +270,39 @@ CREATE TABLE public.crystal_ledger (
 -- • public.upsert_accio_news(...) [14 params incl. p_body_doc/p_body_version/p_cover_alt] / public.delete_accio_news(UUID) -> authenticated (somente admin/super_admin via public.is_accio_admin()) + service_role; validador allowlist recursivo (validate_accio_news_doc) + derivação de body no servidor
 -- • public.get_crystal_wallet_summary(TEXT, INTEGER) -> authenticated (titular) + service_role
 -- • public.credit_crystals_idempotent(...) / public.spend_crystals_authoritative(...) -> exclusivo service_role (bloqueia conversão para Galeões)
+
+-- 6. Envio de Log do Cliente & Rate Limit Server-Side (migrations 20261229123000 & 20261229124600)
+CREATE TABLE public.client_log_submissions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    discord_id TEXT NOT NULL,
+    discord_username TEXT NOT NULL,
+    title TEXT NOT NULL,               -- CHECK char_length(btrim(title)) BETWEEN 1 AND 100
+    description TEXT NOT NULL,         -- CHECK char_length(btrim(description)) BETWEEN 1 AND 500
+    file_name TEXT NOT NULL,
+    original_size_bytes BIGINT NOT NULL DEFAULT 0,
+    uploaded_size_bytes BIGINT NOT NULL DEFAULT 0,
+    compressed BOOLEAN NOT NULL DEFAULT false,
+    truncated BOOLEAN NOT NULL DEFAULT false,
+    launcher_version TEXT NOT NULL DEFAULT '',
+    client_version TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending', -- 'pending', 'sent', 'failed'
+    error_message TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
+);
+-- Índices: idx_client_log_submissions_user_created, idx_client_log_submissions_user_sent (parcial status='sent')
+-- RLS ativado sem policies para anon/authenticated (zero acesso direto do cliente).
+-- RPCs SECURITY DEFINER (exclusivo service_role):
+-- • public.reserve_client_log_submission(...) -> pg_advisory_xact_lock + rate limit 1 envio/5 min por user_id
+-- • public.finalize_client_log_submission(UUID, TEXT, TEXT) -> marca 'sent' ou 'failed' (erro não consome rate limit)
+-- • public.get_client_log_webhook_url() -> lê 'DISCORD_SUPPORT_LOG_WEBHOOK_URL' criptografado no Supabase Vault (0.3.2)
+-- Edge Function: submit-client-log (v2 ACTIVE, verify_jwt: true, supabase/functions/submit-client-log/index.ts)
 ```
 
 #### Storage Buckets (Supabase Storage)
 
 - **`character_sheets`** (Público, limite de 10 MB, `application/pdf`): Fichas de matrícula em PDF.
-- **`launcher-updates`** (Público, leitura `Public read launcher_updates`): Artefatos assinados do Tauri 2 Updater (`latest.json`, `Accio_RP_Launcher_0.0.9_x64-setup.exe`, `.sig`; versões `0.0.5`–`0.0.8` preservadas para rollback).
+- **`launcher-updates`** (Público, leitura `Public read launcher_updates`): Artefatos assinados do Tauri 2 Updater (`latest.json` em **`0.0.10`**, `Accio_RP_Launcher_0.0.10_x64-setup.exe` `9.227.611` B SHA-256 `4f2dc58f…`, `.sig` `452` B; versões `0.0.5`–`0.0.9` preservadas para rollback).
 - **`accio-news-media`** (Público para leitura, limite de 5 MB, `image/webp`, `image/png`, `image/jpeg`): Mídia das notícias diagramadas; upload/update/delete restritos a `admin`/`super_admin` via `public.is_accio_admin()`.
 
 #### Segurança (RLS) & Publicações Realtime

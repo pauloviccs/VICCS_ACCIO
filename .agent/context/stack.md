@@ -4,8 +4,8 @@
 
 | Camada | Tecnologia | Versão | Notas |
 | -------- | ----------- | -------- | ------- |
-| Framework Core | Arcane MP (MafiaHub) | `1.20.1` local (FW `46.0.0`) | Binários locais (`client/.mafiahub/build-manifest.json` em `1.20.1`, commit `c4c93b1`), `arcanemp-client-1.20.1.zip` (`4dc1d828…`) e `launcher/manifest.json` (`4c240e15…`) em `main` (`e3adf04`); **`1.20.1.0.0.11i` pronto localmente (rollback `11h`; deploy remoto pendente por ausência de SSH/RDP)**; sessões reais `logs/58`–`logs/67` (`2026-12-26`/`29`) |
-| HMP Foundations | Base Resources (`hmp-*`) | `0.12.0` (`29`) + `hmp-loot 0.13.0` | `30` resources em `server/resources/` (`hmp-inventory` mantém patch local documentado; upstream `0.15.0` auditado em `2026-12-25` sem requisito `1.20.0`) |
+| Framework Core | Arcane MP (MafiaHub) | `1.20.3` (FW `46.1.0`) local / `1.20.1` (`46.0.0`) live | Binários locais em `v1.20.3` (`max-script-ms: 10000`, `max-script-heap-mb: 1024`, `max-script-workers: 64`), `arcanemp-client-1.20.3.zip` (`33b0e302…`), pacote servidor **`1.20.3.0.0.12e`** pronto localmente (`rollback: 12d`); VPS `:27080` e Supabase `launcher_manifest` permanecem em `1.20.1` / `46.0.0` / `42` resources até virada da janela `12e` |
+| HMP Foundations | Base Resources (`hmp-*`) | `0.12.0` (`29`) + `hmp-loot 0.13.0` | `30` resources em `server/resources/` (patches locais mínimos documentados em `server/resources/LOCAL_HMP_PATCHES.md`) |
 | Server Runtime | Node.js | 18+ LTS | Runtime dos serverScripts |
 | Client Runtime | V8 (Sandboxed) | Embarcado | Execução isolada no cliente |
 | UI Framework | CEF (Chromium) | Embarcado | Renderiza HTML/CSS/JS sobre o jogo |
@@ -20,7 +20,7 @@
 | Shared Scripts | JavaScript (ES2022+) | Lógica compartilhada client/server |
 | Config Files | JSON | Configurações parametrizadas |
 | Website | TypeScript + React 19 + Vite 6 | Tailwind CSS v4, Three.js, `AccioIcon` (18 SVGs animados), Tiptap v3 (lazy-loaded só em `NewsAdminPanel`), jsPDF, html2canvas |
-| Desktop Launcher (`launcher/`) | Tauri v2 (`~2.12.0`) + Rust + React 19 + TypeScript (`v0.0.9.a`) | Vite 6, Tailwind CSS v4, `NewsHeroCarousel`, `FloatingUpdateToast` (`[OBRIGATÓRIA]`), `<NewsContent>` puro (sem Tiptap), `tauri-plugin-updater`, `tauri-plugin-process`, `reqwest`, `tokio`, `sha2`, `zip`, NSIS x64 assinado (`latest.json`) |
+| Desktop Launcher (`launcher/`) | Tauri v2 (`~2.12.0`) + Rust + React 19 + TypeScript (`v0.0.10.a` LIVE) | Vite 6, Tailwind CSS v4, **Enviar log do cliente** (`client_log.rs`, `SendClientLogModal.tsx`, `UI_T_FG_OwlMail.png`, Edge Function `submit-client-log` v2 + Vault), `NewsHeroCarousel`, `FloatingUpdateToast`, `<NewsContent>` puro, `tauri-plugin-updater`, `tauri-plugin-process`, `reqwest` (`multipart`), `tokio`, `sha2`, `zip`, NSIS x64 assinado (`latest.json` `0.0.10`) |
 | Fonte Compartilhada (`shared/news-content/`) | TypeScript + CSS + Node ESM | Allowlist fechada, validador, extração/fallback legado, `<NewsContent>` e `scripts/sync-news-content.mjs` (`--check`) espelhados em `website/` e `launcher/` |
 | Edge Functions | TypeScript | Supabase Edge Functions (Deno — planejado) |
 
@@ -78,7 +78,7 @@ Resources padrão do Arcane MP que utilizamos como fundação:
 | ----------- | ----- |
 | Git | Versionamento (monorepo `VICCS_ACCIO.git` + subtree `accio_rp_website.git`) |
 | `node --test` / `node --check` | Suíte unitária/DOM/VM (**`431/431` testes aprovados** no working tree / **`428/428` isolado em `e3adf04`**, `41` arquivos `*.test.js` de `viccs-*`) e validação sintática JS |
-| `cargo test` / `tauri build` | Testes unitários Rust (`10` testes) e empacotamento NSIS assinado (`Accio_RP_Launcher_0.0.9_x64-setup.exe`, `.sig` e `latest.json` publicados em `launcher-updates`) |
+| `cargo test` / `tauri build` | Testes unitários Rust (`16/16` aprovados) + validação TS (`4/4` em `clientLogValidation.test.ts`) e empacotamento NSIS assinado (`Accio_RP_Launcher_0.0.10_x64-setup.exe`, `.sig` `keynum=DED6972351D99D15` e `latest.json` **LIVE** em `launcher-updates` e VPS `:27080`) |
 | `Accio_Server_Manager.bat` / `Start_Server_VPS_Turbo.bat` | Painel Windows + iniciador VPS com [`server/runtime-tuning.ps1`](../../server/runtime-tuning.ps1) (`NODE_OPTIONS` V8 heap, `UV_THREADPOOL_SIZE`, prioridade `High`/`AboveNormal`, `[T]` MariaDB `my.ini`) |
 | `scripts/manifest-server.mjs` | Servidor HTTP leve na VPS (`45.146.81.41:27080`) para `/manifest.json`, `/launcher/*.exe`, `/mods/*.zip` e `/client/*.zip` (com bandeja Windows em `scripts/ManifestTray.ps1` + `scripts/IniciarTray.vbs`) |
 | Vite 6 + TypeScript | Build, `tsc --noEmit` e bundling de `website/` e `launcher/` |

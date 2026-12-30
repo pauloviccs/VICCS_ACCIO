@@ -364,7 +364,7 @@ export const App: React.FC = () => {
       return;
     }
     const baseSim: LauncherUpdateCheck = {
-      currentVersion: '0.0.9.a',
+      currentVersion: '0.0.10.a',
       latestVersion: '0.0.10.a',
       updateAvailable: true,
       downloadUrl: 'tauri-updater://signed',
@@ -926,14 +926,14 @@ export const App: React.FC = () => {
     <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[#0A0808] text-[#F3EDE2]">
       {showSplash && (
         <OpeningSplash
-          displayVersion={updateInfo?.currentVersion || '0.0.9.a'}
+          displayVersion={updateInfo?.currentVersion || '0.0.10.a'}
           reducedMotion={Boolean(settings?.reducedMotion)}
           onComplete={() => setShowSplash(false)}
         />
       )}
 
       <TitleBar
-        displayVersion={updateInfo?.currentVersion || '0.0.9.a'}
+        displayVersion={updateInfo?.currentVersion || '0.0.10.a'}
         serverProbe={serverProbe}
         serverLabel={activeServer?.label || 'Accio RP'}
         updateInfo={updateInfo}
@@ -1002,11 +1002,10 @@ export const App: React.FC = () => {
                       soundFx.playClick();
                       setActiveTab(tab.id);
                     }}
-                    className={`relative flex items-center gap-1.5 border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] whitespace-nowrap transition-all duration-250 cursor-pointer ${
-                      active
+                    className={`relative flex items-center gap-1.5 border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] whitespace-nowrap transition-all duration-250 cursor-pointer ${active
                         ? 'border-[var(--house-border-strong)] bg-[#1D1515] text-[var(--house-accent)] shadow-[0_0_16px_var(--house-glow)]'
                         : 'border-transparent text-[#C2B6AA] hover:border-[var(--hair-soft)] hover:bg-[#1D1515]/60 hover:text-[#F3EDE2]'
-                    }`}
+                      }`}
                   >
                     <Icon className="h-3.5 w-3.5 shrink-0" />
                     <span>{tab.label}</span>
@@ -1053,13 +1052,12 @@ export const App: React.FC = () => {
           {bannerNotice && (
             <div className="shrink-0 px-6 pt-3">
               <div
-                className={`border px-3 py-1.5 text-xs animate-stagger-in ${
-                  bannerNotice.tone === 'error'
+                className={`border px-3 py-1.5 text-xs animate-stagger-in ${bannerNotice.tone === 'error'
                     ? 'border-[#b5675e]/70 bg-[#5b1009]/50 text-[#f2b8b1]'
                     : bannerNotice.tone === 'success'
                       ? 'border-[#6e9e81]/70 bg-[#123524]/50 text-[#d7efe0]'
                       : 'border-[var(--hair)] bg-[#1D1515] text-[#F5D276]'
-                }`}
+                  }`}
               >
                 {bannerNotice.text}
               </div>

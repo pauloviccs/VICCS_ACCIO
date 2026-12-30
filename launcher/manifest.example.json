@@ -2,18 +2,18 @@
   "schemaVersion": 1,
   "generatedAt": "2026-12-25T13:01:00.000Z",
   "launcher": {
-    "displayVersion": "0.0.9.a",
-    "semver": "0.0.9",
+    "displayVersion": "0.0.10.a",
+    "semver": "0.0.10",
     "channel": "alpha",
     "githubRepo": "",
-    "releaseTag": "launcher-v0.0.9.a",
-    "installerUrl": "http://45.146.81.41:27080/launcher/Accio_RP_Launcher_0.0.9_x64-setup.exe",
+    "releaseTag": "launcher-v0.0.10.a",
+    "installerUrl": "http://45.146.81.41:27080/launcher/Accio_RP_Launcher_0.0.10_x64-setup.exe",
     "installerSha256": "",
     "releaseNotes": [
-      "[OBRIGATÓRIA] Runtime atualizado para ArcaneMP 1.20.3 (Framework 46.1.0) com correções de bolhas de Protego fantasmas, crash de animação recarregada e prompt de baú saqueado.",
-      "Runtime do cliente mantém modelos locais de fala (ONNX zipformer2 + whisper/tiny.en) com conjuração por voz para os 18 feitiços aprendidos (equipados ou não nos 4 slots rápidos).",
-      "Menu radial no TAB integrado ao inventário e contratos de varinha/vassoura/montaria, grade do inventário sem sobreposição de ícones e SFX discretos por categoria.",
-      "Inclui convergência de inventário (patch local hmp-inventory) e correções das levas de testes recentes."
+      "Nova seção Suporte ao Jogador nas Configurações: envie o log mais recente do cliente (ArcaneMP.log) direto para a equipe com título e descrição.",
+      "Segurança e confiabilidade no envio: credenciais e tokens são mascarados como [REDACTED], logs acima de 8 MiB são compactados em .zip (com truncamento declarado se necessário) e há limite de 1 envio a cada 5 minutos por conta.",
+      "Botão Abrir pasta de logs abre diretamente a pasta logs da instalação selecionada do cliente; card Logs do Launcher (.log) preservado.",
+      "Mantém compatibilidade total com ArcaneMP 1.20.3 (Framework 46.1.0) e sincronização de mods."
     ]
   },
   "servers": {

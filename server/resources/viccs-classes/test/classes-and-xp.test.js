@@ -462,7 +462,7 @@ test('Regress√£o logs/63: boot local de server/main.js e client/main.js no padr√
         importedNames,
         ['hmp-lib', 'hmp-mysql', 'hmp-core', 'hmp-houses', 'viccs-core', 'viccs-ui', 'viccs-spells'],
     );
-    assert.deepEqual([...registeredExports.keys()].sort(), ['classes', 'minigame', 'status', 'teachers']);
+    assert.deepEqual([...registeredExports.keys()].sort(), ['classes', 'minigame', 'professions', 'status', 'teachers']);
     assert.equal(migratedStream, 'viccs-classes');
     assert.equal(bookProviders.length, 1);
     assert.equal(hubDestinations.length, 1);

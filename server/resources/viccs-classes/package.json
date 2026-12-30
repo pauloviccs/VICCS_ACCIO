@@ -18,6 +18,7 @@
     "exports": [
       "classes",
       "teachers",
+      "professions",
       "minigame",
       "status"
     ],

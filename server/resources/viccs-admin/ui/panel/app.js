@@ -46,6 +46,11 @@
     const btnReviveAll = document.getElementById('btn-revive-all');
     const playersCount = document.getElementById('players-count');
     const playersList = document.getElementById('players-list');
+    const cardSchoolAdmin = document.getElementById('card-school-admin');
+    const schoolCount = document.getElementById('school-count');
+    const inpSchoolSearch = document.getElementById('inp-school-search');
+    const btnSchoolSearch = document.getElementById('btn-school-search');
+    const schoolListEl = document.getElementById('school-list');
     const coordsGrid = document.getElementById('coords-grid');
     const btnCopyAllCoords = document.getElementById('btn-copy-all-coords');
     const inpTpX = document.getElementById('inp-tp-x');
@@ -163,6 +168,8 @@
     let gringottsDetail = null;
     let mapBlips = [];
     let mapBlipIcons = [];
+    let schoolCatalog = [];
+    let schoolEntries = [];
 
     const inpBlipId = document.getElementById('inp-blip-id');
     const blipsFormMode = document.getElementById('blips-form-mode');
@@ -269,7 +276,10 @@
         for (const [id, el] of Object.entries(tabPanels)) {
             el.classList.toggle('hidden', id !== activeTab);
         }
-        if (activeTab === 'players') send('action', { action: 'refresh-players' });
+        if (activeTab === 'players') {
+            send('action', { action: 'refresh-players' });
+            send('action', { action: 'school-list', query: inpSchoolSearch ? inpSchoolSearch.value.trim() : '' });
+        }
         if (activeTab === 'teleports') {
             send('action', { action: 'refresh-players' });
             renderTeleports();
@@ -551,6 +561,9 @@
             cardBuilderRequestsSuper.classList.toggle('hidden', !canReviewBuilder);
         }
         const canGringotts = capabilities.has('admin.gringotts.manage');
+        if (cardSchoolAdmin) {
+            cardSchoolAdmin.classList.toggle('hidden', !capabilities.has('admin.school.manage'));
+        }
         const grgTabBtn = tabButtons.find((b) => b?.dataset?.tab === 'gringotts');
         if (grgTabBtn) grgTabBtn.classList.toggle('hidden', !canGringotts);
         if (btnGringottsGive) btnGringottsGive.disabled = !canGringotts;
@@ -1743,7 +1756,21 @@
     }
     document.getElementById('btn-refresh-players').addEventListener('click', () => {
         send('action', { action: 'refresh-players' });
+        send('action', { action: 'school-list', query: inpSchoolSearch ? inpSchoolSearch.value.trim() : '' });
     });
+    if (btnSchoolSearch) {
+        btnSchoolSearch.addEventListener('click', () => {
+            send('action', { action: 'school-list', query: inpSchoolSearch ? inpSchoolSearch.value.trim() : '' });
+        });
+    }
+    if (inpSchoolSearch) {
+        inpSchoolSearch.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                send('action', { action: 'school-list', query: inpSchoolSearch.value.trim() });
+            }
+        });
+    }
     document.getElementById('btn-refresh-coords').addEventListener('click', () => {
         send('action', { action: 'refresh-coords' });
     });
@@ -2036,6 +2063,122 @@
             enabled: Boolean(chkBlipEnabled?.checked),
         };
         send('action', { action: 'blips-save', blip });
+    });
+
+    function renderSchoolDirectory() {
+        const canSchool = capabilities.has('admin.school.manage');
+        if (cardSchoolAdmin) cardSchoolAdmin.classList.toggle('hidden', !canSchool);
+        if (!schoolListEl || !canSchool) return;
+
+        schoolListEl.textContent = '';
+        if (schoolCount) schoolCount.textContent = `${schoolEntries.length} personagem(ns)`;
+
+        if (!schoolEntries.length) {
+            const empty = document.createElement('div');
+            empty.className = 'empty-box';
+            empty.textContent = 'Nenhum personagem encontrado. Busque por nome ou aguarde jogadores online.';
+            schoolListEl.appendChild(empty);
+            return;
+        }
+
+        for (const entry of schoolEntries) {
+            const row = document.createElement('div');
+            row.className = 'school-row';
+            row.setAttribute('role', 'listitem');
+
+            const main = document.createElement('div');
+            main.className = 'school-row-main';
+
+            const head = document.createElement('div');
+            head.className = 'player-name-row';
+            const nameEl = document.createElement('div');
+            nameEl.className = 'player-name';
+            nameEl.textContent = `${entry.name} (Char #${entry.characterId})`;
+            const statusPill = document.createElement('span');
+            statusPill.className = `state-pill${entry.online ? ' active' : ''}`;
+            statusPill.textContent = entry.online ? `Online #${entry.playerId}` : 'Offline';
+            head.append(nameEl, statusPill);
+
+            if (entry.isTeacher) {
+                const tPill = document.createElement('span');
+                tPill.className = 'state-pill active';
+                tPill.textContent = 'Professor(a)';
+                head.appendChild(tPill);
+            }
+
+            const meta = document.createElement('div');
+            meta.className = 'player-meta';
+            meta.textContent = [
+                entry.houseLabel || 'Sem Casa',
+                `${entry.academicYear || 1}º Ano`,
+                entry.profession?.label ? `Profissão: ${entry.profession.label}` : 'Sem profissão',
+                entry.isTeacher && entry.teacherSubjects?.length ? `Matérias: ${entry.teacherSubjects.join(', ')}` : null,
+            ].filter(Boolean).join(' · ');
+
+            main.append(head, meta);
+
+            const controls = document.createElement('div');
+            controls.className = 'school-row-controls';
+
+            const subjInp = document.createElement('input');
+            subjInp.type = 'text';
+            subjInp.className = 'arcane-input school-subj-input';
+            subjInp.placeholder = 'Matérias (opcional, vírgula)';
+            subjInp.value = Array.isArray(entry.teacherSubjects) ? entry.teacherSubjects.join(', ') : '';
+
+            const btnTeacher = document.createElement('button');
+            btnTeacher.type = 'button';
+            btnTeacher.className = `${entry.isTeacher ? 'btn-warning' : 'btn-primary'} btn-compact`;
+            btnTeacher.textContent = entry.isTeacher ? 'Remover Professor' : 'Tornar Professor';
+            btnTeacher.addEventListener('click', () => {
+                send('action', {
+                    action: 'school-set-teacher',
+                    characterId: entry.characterId,
+                    displayName: entry.name,
+                    active: !entry.isTeacher,
+                    subjects: subjInp.value,
+                    query: inpSchoolSearch ? inpSchoolSearch.value.trim() : '',
+                });
+            });
+
+            const selProf = document.createElement('select');
+            selProf.className = 'arcane-select school-prof-select';
+            selProf.setAttribute('aria-label', `Profissão de ${entry.name}`);
+            const optNone = document.createElement('option');
+            optNone.value = '';
+            optNone.textContent = 'Sem profissão';
+            selProf.appendChild(optNone);
+            for (const p of schoolCatalog) {
+                const o = document.createElement('option');
+                o.value = p.id;
+                o.textContent = p.label;
+                if (entry.profession?.id === p.id) o.selected = true;
+                selProf.appendChild(o);
+            }
+
+            const btnProf = document.createElement('button');
+            btnProf.type = 'button';
+            btnProf.className = 'btn-secondary btn-compact';
+            btnProf.textContent = 'Salvar Profissão';
+            btnProf.addEventListener('click', () => {
+                send('action', {
+                    action: 'school-set-profession',
+                    characterId: entry.characterId,
+                    professionId: selProf.value,
+                    query: inpSchoolSearch ? inpSchoolSearch.value.trim() : '',
+                });
+            });
+
+            controls.append(subjInp, btnTeacher, selProf, btnProf);
+            row.append(main, controls);
+            schoolListEl.appendChild(row);
+        }
+    }
+
+    window.addEventListener('viccs:admin:schoolData', (e) => {
+        if (Array.isArray(e.detail?.catalog)) schoolCatalog = e.detail.catalog;
+        if (Array.isArray(e.detail?.entries)) schoolEntries = e.detail.entries;
+        renderSchoolDirectory();
     });
 
     window.addEventListener('viccs:admin:blips', (e) => {

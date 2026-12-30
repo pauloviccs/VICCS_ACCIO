@@ -665,6 +665,12 @@ Events.on('viccs:admin:myBuilderRequest', (raw) => {
     }
 });
 
+Events.on('viccs:admin:schoolData', (raw) => {
+    if (panelOpen && panelView >= 0 && panelReady) {
+        Web.emit(panelView, 'viccs:admin:schoolData', parseJsonSafe(raw, {}));
+    }
+});
+
 Events.on('viccs:admin:feedback', (raw) => {
     const data = parseJsonSafe(raw, {});
     if (panelOpen && panelView >= 0 && panelReady) {

@@ -1,0 +1,80 @@
+{
+  "$schema": "viccs-professions",
+  "$version": "1.0.0",
+  "$description": "Catálogo de profissões bruxas atribuíveis pelo Painel Admin (F4). Alterável sem editar código.",
+  "professions": [
+    {
+      "id": "student",
+      "label": "Estudante",
+      "category": "Escola",
+      "description": "Aluno regularmente matriculado em Hogwarts."
+    },
+    {
+      "id": "auror",
+      "label": "Auror",
+      "category": "Ministério da Magia",
+      "description": "Especialista em Defesa Contra as Artes das Trevas."
+    },
+    {
+      "id": "healer",
+      "label": "Curandeiro(a)",
+      "category": "St. Mungus",
+      "description": "Médico bruxo especializado em feitiços e poções curativas."
+    },
+    {
+      "id": "potioneer",
+      "label": "Mestre de Poções",
+      "category": "Ofício Mágico",
+      "description": "Artífice e fornecedor de poções raras."
+    },
+    {
+      "id": "wandmaker",
+      "label": "Fabricante de Varinhas",
+      "category": "Ofício Mágico",
+      "description": "Artesão dedicado ao estudo e feitio de varinhas."
+    },
+    {
+      "id": "herbologist",
+      "label": "Herbologista",
+      "category": "Ofício Mágico",
+      "description": "Estudioso de plantas mágicas e cultivo."
+    },
+    {
+      "id": "magizoologist",
+      "label": "Magizoologista",
+      "category": "Natureza Mágica",
+      "description": "Pesquisador e cuidador de criaturas fantásticas."
+    },
+    {
+      "id": "alchemist",
+      "label": "Alquimista",
+      "category": "Erudição",
+      "description": "Estudioso da transmutação e substâncias arcanas."
+    },
+    {
+      "id": "journalist",
+      "label": "Jornalista do Profeta Diário",
+      "category": "Imprensa",
+      "description": "Correspondente e redator de crônicas bruxas."
+    },
+    {
+      "id": "merchant",
+      "label": "Comerciante",
+      "category": "Comércio",
+      "description": "Lojista ou mercador do Beco Diagonal e Hogsmeade."
+    },
+    {
+      "id": "ministry_official",
+      "label": "Funcionário do Ministério",
+      "category": "Ministério da Magia",
+      "description": "Servidor administrativo dos departamentos ministeriais."
+    },
+    {
+      "id": "unspeakable",
+      "label": "Inominável",
+      "category": "Departamento de Mistérios",
+      "description": "Pesquisador sob sigilo do Departamento de Mistérios."
+    }
+  ]
+}
+

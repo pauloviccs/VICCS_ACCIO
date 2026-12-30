@@ -216,7 +216,7 @@ async function hasCapability(player, capability) {
     };
 }
 
-async function recordAudit(actor, action, target = null, reason = '', after = null) {
+async function recordAudit(actor, action, target = null, reason = '', after = null, extra = null) {
     try {
         if (!ViccsCore.audit?.record) return;
         const actorChar = Core.characters?.active ? Core.characters.active(actor) : null;
@@ -226,11 +226,235 @@ async function recordAudit(actor, action, target = null, reason = '', after = nu
             action,
             actorCharacterId: actorChar?.id || null,
             actorName: actorChar?.name || actor?.nickname || `Staff #${actor?.id || '?'}`,
-            targetCharacterId: targetChar?.id || null,
+            targetCharacterId: extra?.targetCharacterId ?? targetChar?.id ?? null,
             reason: String(reason || action).slice(0, 220),
+            before: extra?.before ?? null,
             after,
         });
     } catch (_) {}
+}
+
+function parseSubjectsInput(raw) {
+    if (Array.isArray(raw)) {
+        return raw.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 8);
+    }
+    return String(raw || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .slice(0, 8);
+}
+
+async function listSchoolDirectory(actor, query = '') {
+    const perm = await hasCapability(actor, 'admin.school.manage');
+    if (!perm.ok) {
+        return { ok: false, reason: 'Sem permissão para gerenciar cargos escolares e profissões.' };
+    }
+    const classesApi = getOptApi('viccs-classes');
+    if (!classesApi?.teachers || !classesApi?.professions) {
+        return { ok: false, reason: 'Resource viccs-classes indisponível no momento.' };
+    }
+
+    const q = String(query || '').trim().toLowerCase();
+    const byCharId = new Map();
+    const onlineByCharId = new Map();
+    for (const p of listOnlinePlayers()) {
+        const ch = Core.characters?.active ? Core.characters.active(p) : null;
+        if (!ch?.id) continue;
+        const cid = Number(ch.id);
+        const house = await resolveHouseSlug(p).catch(() => null);
+        onlineByCharId.set(cid, { player: p, char: ch, house });
+        byCharId.set(cid, {
+            characterId: cid,
+            name: String(ch.name || p.nickname || `Char #${cid}`),
+            house: house || String(ch.house || 'unaffiliated').toLowerCase(),
+            academicYear: Math.max(1, Math.min(7, Number(ch.academicYear || 1))),
+            online: true,
+            playerId: p.id,
+        });
+    }
+
+    const mysql = getOptApi('hmp-mysql');
+    if (mysql && typeof mysql.query === 'function') {
+        try {
+            const sql = q
+                ? `SELECT c.id AS character_id, c.name AS character_name, hm.house_id AS house_id
+                   FROM hmp_characters c
+                   LEFT JOIN hmp_house_memberships hm ON hm.character_id = c.id
+                   WHERE c.deleted_at IS NULL AND c.status = 'active' AND LOWER(c.name) LIKE ?
+                   ORDER BY c.name ASC, c.id ASC
+                   LIMIT 80`
+                : `SELECT c.id AS character_id, c.name AS character_name, hm.house_id AS house_id
+                   FROM hmp_characters c
+                   LEFT JOIN hmp_house_memberships hm ON hm.character_id = c.id
+                   WHERE c.deleted_at IS NULL AND c.status = 'active'
+                   ORDER BY c.name ASC, c.id ASC
+                   LIMIT 120`;
+            const params = q ? [`%${q}%`] : [];
+            const rows = await mysql.query(sql, params);
+            for (const row of Array.isArray(rows) ? rows : []) {
+                const cid = Number(row.character_id);
+                if (!Number.isSafeInteger(cid) || cid <= 0) continue;
+                if (byCharId.has(cid)) continue;
+                const onlineInfo = onlineByCharId.get(cid);
+                byCharId.set(cid, {
+                    characterId: cid,
+                    name: String(row.character_name || `Char #${cid}`),
+                    house: onlineInfo?.house || String(row.house_id || 'unaffiliated').toLowerCase(),
+                    academicYear: Math.max(1, Math.min(7, Number(onlineInfo?.char?.academicYear || 1))),
+                    online: Boolean(onlineInfo),
+                    playerId: onlineInfo?.player?.id ?? null,
+                });
+            }
+        } catch (_) {}
+    }
+
+    const teachersRaw = typeof classesApi.teachers.listTeachers === 'function'
+        ? await classesApi.teachers.listTeachers({ includeInactive: false }).catch(() => [])
+        : [];
+    const teacherByCharId = new Map();
+    for (const t of Array.isArray(teachersRaw) ? teachersRaw : []) {
+        const cid = Number(t.character_id || t.characterId || 0);
+        if (!cid) continue;
+        let subjects = [];
+        if (Array.isArray(t.subjects)) subjects = t.subjects;
+        else if (typeof t.subjects_json === 'string') {
+            try { subjects = JSON.parse(t.subjects_json || '[]'); } catch (_) { subjects = []; }
+        }
+        teacherByCharId.set(cid, { active: true, subjects });
+    }
+
+    const catalog = typeof classesApi.professions.listCatalog === 'function'
+        ? classesApi.professions.listCatalog()
+        : [];
+
+    const entries = [];
+    for (const base of byCharId.values()) {
+        if (q && !base.name.toLowerCase().includes(q) && !String(base.characterId).includes(q)) continue;
+        const prof = await classesApi.professions.get(base.characterId).catch(() => null);
+        const teacherInfo = teacherByCharId.get(base.characterId) || null;
+        entries.push({
+            ...base,
+            houseLabel: ({
+                gryffindor: 'Grifinória',
+                hufflepuff: 'Lufa-Lufa',
+                ravenclaw: 'Corvinal',
+                slytherin: 'Sonserina',
+            })[base.house] || 'Sem Casa',
+            isTeacher: Boolean(teacherInfo?.active),
+            teacherSubjects: teacherInfo?.subjects || [],
+            profession: prof ? { id: prof.id, label: prof.label, category: prof.category || '' } : null,
+        });
+    }
+    entries.sort((a, b) => (a.online === b.online ? a.name.localeCompare(b.name, 'pt-BR') : (a.online ? -1 : 1)));
+
+    return { ok: true, catalog, entries };
+}
+
+async function setCharacterTeacherRole(actor, { characterId, active, subjects, displayName } = {}) {
+    const perm = await hasCapability(actor, 'admin.school.manage');
+    if (!perm.ok) {
+        return { ok: false, reason: 'Sem permissão para alterar cargo de professor.' };
+    }
+    const classesApi = getOptApi('viccs-classes');
+    if (!classesApi?.teachers?.assignTeacher) {
+        return { ok: false, reason: 'Resource viccs-classes indisponível no momento.' };
+    }
+    const cid = Math.trunc(Number(characterId || 0));
+    if (!cid) return { ok: false, reason: 'Personagem inválido.' };
+
+    const isEnabling = Boolean(active);
+    const cleanSubjects = parseSubjectsInput(subjects);
+    const onlineTarget = listOnlinePlayers().find((p) => Number(Core.characters?.active?.(p)?.id || 0) === cid) || null;
+    const resolvedName = String(
+        displayName
+        || (onlineTarget ? Core.characters?.active?.(onlineTarget)?.name : '')
+        || `Personagem #${cid}`,
+    ).slice(0, 96);
+
+    const res = await classesApi.teachers.assignTeacher(actor, {
+        characterId: cid,
+        displayName: resolvedName,
+        subjects: cleanSubjects,
+        active: isEnabling,
+    });
+    if (!res?.ok) {
+        return { ok: false, reason: res?.message || 'Falha ao atualizar cargo de professor.' };
+    }
+
+    await recordAudit(
+        actor,
+        isEnabling ? 'admin.school.teacher.set' : 'admin.school.teacher.remove',
+        onlineTarget,
+        `Painel F4 — Professor ${isEnabling ? 'atribuído' : 'removido'} (${resolvedName} #${cid})`,
+        res.after || { active: false },
+        { targetCharacterId: cid, before: res.before || { active: false } },
+    );
+
+    if (onlineTarget && ViccsUi?.notify) {
+        ViccsUi.notify(onlineTarget, {
+            title: 'Corpo Docente',
+            message: isEnabling
+                ? 'Você recebeu o cargo de Professor(a). O Painel do Professor já está disponível no Hub (Esc).'
+                : 'Seu cargo de Professor(a) foi removido.',
+            tone: isEnabling ? 'success' : 'info',
+        });
+    }
+
+    return {
+        ok: true,
+        message: isEnabling
+            ? `${resolvedName} agora é Professor(a)${cleanSubjects.length ? ` (${cleanSubjects.join(', ')})` : ''}. Hub atualizado ao vivo.`
+            : `Cargo de Professor(a) removido de ${resolvedName}. Hub atualizado ao vivo.`,
+    };
+}
+
+async function setCharacterProfession(actor, { characterId, professionId, reason = '' } = {}) {
+    const perm = await hasCapability(actor, 'admin.school.manage');
+    if (!perm.ok) {
+        return { ok: false, reason: 'Sem permissão para alterar profissão.' };
+    }
+    const classesApi = getOptApi('viccs-classes');
+    if (!classesApi?.professions) {
+        return { ok: false, reason: 'Resource viccs-classes indisponível no momento.' };
+    }
+    const cid = Math.trunc(Number(characterId || 0));
+    if (!cid) return { ok: false, reason: 'Personagem inválido.' };
+
+    const cleanProfId = String(professionId || '').trim().toLowerCase();
+    const onlineTarget = listOnlinePlayers().find((p) => Number(Core.characters?.active?.(p)?.id || 0) === cid) || null;
+    const res = cleanProfId
+        ? await classesApi.professions.set(actor, { characterId: cid, professionId: cleanProfId, reason })
+        : await classesApi.professions.clear(actor, { characterId: cid });
+    if (!res?.ok) {
+        return { ok: false, reason: res?.message || 'Falha ao atualizar profissão.' };
+    }
+
+    await recordAudit(
+        actor,
+        cleanProfId ? 'admin.school.profession.set' : 'admin.school.profession.clear',
+        onlineTarget,
+        `Painel F4 — Profissão ${res.after ? `-> ${res.after.label}` : 'removida'} (Char #${cid})`,
+        res.after || null,
+        { targetCharacterId: cid, before: res.before || null },
+    );
+
+    if (onlineTarget && ViccsUi?.notify) {
+        ViccsUi.notify(onlineTarget, {
+            title: 'Registro Profissional',
+            message: res.after
+                ? `Sua profissão foi atualizada para: ${res.after.label}.`
+                : 'Sua profissão foi removida do registro.',
+            tone: 'info',
+        });
+    }
+
+    return {
+        ok: true,
+        message: res.after
+            ? `Profissão atualizada para ${res.after.label}. Refletida no Livro do Aluno e Hub.`
+            : 'Profissão removida do personagem.',
+    };
 }
 
 async function resolveHouseSlug(player) {
@@ -2212,6 +2436,60 @@ async function handlePanelAction(player, raw) {
             player.emit('viccs:admin:gringottsList', JSON.stringify({ characters: res.characters }));
         }
         player.emit('viccs:admin:feedback', JSON.stringify({ ok: true, message: res.message }));
+        return;
+    }
+
+    if (action === 'school-list') {
+        const res = await listSchoolDirectory(player, payload.query || '');
+        if (!res.ok) {
+            player.emit('viccs:admin:feedback', JSON.stringify({ ok: false, message: res.reason }));
+            return;
+        }
+        player.emit('viccs:admin:schoolData', JSON.stringify({
+            catalog: res.catalog,
+            entries: res.entries,
+        }));
+        return;
+    }
+
+    if (action === 'school-set-teacher') {
+        const res = await setCharacterTeacherRole(player, {
+            characterId: payload.characterId,
+            active: payload.active,
+            subjects: payload.subjects,
+            displayName: payload.displayName,
+        });
+        const list = await listSchoolDirectory(player, payload.query || '');
+        if (list.ok) {
+            player.emit('viccs:admin:schoolData', JSON.stringify({
+                catalog: list.catalog,
+                entries: list.entries,
+            }));
+        }
+        player.emit('viccs:admin:feedback', JSON.stringify({
+            ok: res.ok,
+            message: res.ok ? res.message : res.reason,
+        }));
+        return;
+    }
+
+    if (action === 'school-set-profession') {
+        const res = await setCharacterProfession(player, {
+            characterId: payload.characterId,
+            professionId: payload.professionId,
+            reason: payload.reason || '',
+        });
+        const list = await listSchoolDirectory(player, payload.query || '');
+        if (list.ok) {
+            player.emit('viccs:admin:schoolData', JSON.stringify({
+                catalog: list.catalog,
+                entries: list.entries,
+            }));
+        }
+        player.emit('viccs:admin:feedback', JSON.stringify({
+            ok: res.ok,
+            message: res.ok ? res.message : res.reason,
+        }));
         return;
     }
 

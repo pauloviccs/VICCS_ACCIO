@@ -1490,3 +1490,53 @@ html, body {
     min-height: 44px;
 }
 
+.school-admin-card {
+    margin-top: 10px;
+}
+
+.school-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-height: 320px;
+    overflow-y: auto;
+}
+
+.school-row {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px;
+    border: 1px solid var(--hair-soft);
+    background: var(--surface-panel-alpha);
+}
+
+.school-row-main {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.school-row-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.school-row-controls .btn-compact,
+.school-subj-input,
+.school-prof-select {
+    min-height: 44px;
+}
+
+.school-subj-input {
+    flex: 1 1 200px;
+    min-width: 170px;
+}
+
+.school-prof-select {
+    flex: 1 1 190px;
+    min-width: 160px;
+}
+

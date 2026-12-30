@@ -281,6 +281,27 @@
                     </div>
                     <p id="players-count" class="section-meta"></p>
                     <div id="players-list" class="players-list"></div>
+
+                    <article class="coord-card school-admin-card" id="card-school-admin">
+                        <div class="coord-head">
+                            <div>
+                                <span class="coord-label">Cargos Escolares &amp; Profissões</span>
+                                <p class="power-desc">Atribui ou remove Professor (somente <code class="coord-inline">viccs_class_teachers</code>, sem alterar staff/Supabase) e define a profissão do personagem com auditoria.</p>
+                            </div>
+                            <span id="school-count" class="state-pill">0 personagem(ns)</span>
+                        </div>
+                        <div class="toolbar">
+                            <input
+                                type="search"
+                                id="inp-school-search"
+                                class="arcane-input"
+                                placeholder="Buscar personagem online ou por nome..."
+                                autocomplete="off"
+                            />
+                            <button type="button" id="btn-school-search" class="btn-secondary">Buscar</button>
+                        </div>
+                        <div id="school-list" class="school-list" role="list"></div>
+                    </article>
                 </section>
 
                 <!-- TAB 3: COORDENADAS -->

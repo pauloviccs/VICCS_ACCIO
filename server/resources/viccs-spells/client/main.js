@@ -288,6 +288,13 @@ function ensureWebView() {
         }));
     });
 
+    Web.on(panelView, 'viccs:spells:ui:loadout:set', (raw) => {
+        const payload = parseJsonSafe(raw, {});
+        const loadoutIndex = Math.trunc(Number(payload?.loadoutIndex ?? payload?.index));
+        if (!Number.isInteger(loadoutIndex) || loadoutIndex < 0 || loadoutIndex > 3) return;
+        Events.emitServer('viccs:spells:loadout:set', JSON.stringify({ loadoutIndex }));
+    });
+
     Web.on(panelView, 'viccs:spells:ui:cast', (raw) => {
         const payload = parseJsonSafe(raw, {});
         const idx = Number(payload?.slotIndex);

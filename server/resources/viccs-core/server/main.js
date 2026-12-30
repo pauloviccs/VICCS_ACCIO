@@ -231,8 +231,11 @@ const xpService = createXpService({
     getProgressionApi: () => ecosystem.getApi('hmp-progression'),
     getPlayerByCharId: (charId) => {
         try {
-            const list = typeof Player?.all === 'function' ? Player.all() : [];
+            const list = (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getAll === 'function')
+                ? PlayerManager.getAll()
+                : (typeof Player?.all === 'function' ? Player.all() : []);
             for (const p of list) {
+                if (!p || p.connected === false) continue;
                 const active = Core?.characters?.active?.(p);
                 if (Number(active?.id || 0) === Number(charId)) return p;
             }
@@ -288,6 +291,22 @@ const downedService = createDownedService({
     },
     getRoleInfo: (player) => roleBridge.getPlayerRoleInfo(player),
     getCharacterId: (player) => Number(Core?.characters?.active?.(player)?.id || 0),
+    getPlayerByCharId: (charId) => {
+        try {
+            const list = typeof PlayerManager !== 'undefined' && typeof PlayerManager.getAll === 'function'
+                ? PlayerManager.getAll()
+                : [];
+            for (const p of list) {
+                if (p && p.connected !== false && Number(Core?.characters?.active?.(p)?.id || 0) === Number(charId)) {
+                    return p;
+                }
+            }
+        } catch (_) {}
+        return null;
+    },
+    resolvePlayer: (id) => (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getById === 'function'
+        ? PlayerManager.getById(Number(id)) || null
+        : null),
     events: Events,
     notify: (player, payload) => {
         try { ecosystem.getApi('viccs-ui')?.notify?.(player, payload); } catch (_) { }
@@ -300,6 +319,20 @@ function resolveNpcObject(npcId) {
     const hasId = Number.isFinite(id) || Boolean(String(npcId ?? '').trim());
     if (!hasId) return null;
     const lookupKey = Number.isFinite(id) ? id : npcId;
+    // ArcaneMP v1.20.3: wrapper oficial `new NPC(id)` (não spawna) expõe .position/.health/.maxHealth/.alive.
+    try {
+        if (typeof NPC === 'function' && Number.isFinite(id) && id > 0) {
+            const wrapped = new NPC(id);
+            if (wrapped) return wrapped;
+        }
+    } catch (_) {}
+    try {
+        const hmpNpcs = ecosystem.getApi('hmp-npcs');
+        if (typeof hmpNpcs?.get === 'function') {
+            const snap = hmpNpcs.get(lookupKey);
+            if (snap) return snap;
+        }
+    } catch (_) {}
     try {
         if (typeof NpcManager !== 'undefined' && typeof NpcManager.getById === 'function') {
             const npc = NpcManager.getById(lookupKey);
@@ -310,13 +343,6 @@ function resolveNpcObject(npcId) {
         if (typeof NPC !== 'undefined' && typeof NPC.getById === 'function') {
             const npc = NPC.getById(lookupKey);
             if (npc) return npc;
-        }
-    } catch (_) {}
-    try {
-        const hmpNpcs = ecosystem.getApi('hmp-npcs');
-        if (typeof hmpNpcs?.get === 'function') {
-            const snap = hmpNpcs.get(lookupKey);
-            if (snap) return snap;
         }
     } catch (_) {}
     try {
@@ -347,12 +373,40 @@ function resolveNpcPos(npcId) {
 function resolveNpcMaxHp(npcId) {
     try {
         const npc = resolveNpcObject(npcId);
-        if (!npc) return null;
-        const raw = typeof npc.getMaxHealth === 'function'
-            ? npc.getMaxHealth()
-            : (npc.maxHealth ?? npc.maxHp ?? null);
-        const val = Number(raw);
-        return Number.isFinite(val) && val > 0 ? val : null;
+        if (npc) {
+            const raw = typeof npc.getMaxHealth === 'function'
+                ? npc.getMaxHealth()
+                : (npc.maxHealth ?? npc.maxHp ?? null);
+            const val = Number(raw);
+            if (Number.isFinite(val) && val > 0) return val;
+        }
+        const hmpNpcs = ecosystem.getApi('hmp-npcs');
+        const snap = typeof hmpNpcs?.get === 'function' ? hmpNpcs.get(Number(npcId)) : null;
+        const snapMax = Number(snap?.maxHealth ?? snap?.maxHp ?? 0);
+        return Number.isFinite(snapMax) && snapMax > 0 ? snapMax : null;
+    } catch (_) {
+        return null;
+    }
+}
+
+function resolveNpcHealth(npcId) {
+    try {
+        const npc = resolveNpcObject(npcId);
+        let hp = npc ? (typeof npc.getHealth === 'function' ? npc.getHealth() : (npc.health ?? npc.hp ?? null)) : null;
+        let maxHp = npc ? (typeof npc.getMaxHealth === 'function' ? npc.getMaxHealth() : (npc.maxHealth ?? npc.maxHp ?? null)) : null;
+        if ((!(Number(hp) > 0) && npc?.alive !== false) || !(Number(maxHp) > 0)) {
+            const hmpNpcs = ecosystem.getApi('hmp-npcs');
+            const snap = typeof hmpNpcs?.get === 'function' ? hmpNpcs.get(Number(npcId)) : null;
+            if (snap) {
+                if (!(Number(hp) > 0) && snap.health !== undefined) hp = snap.health;
+                if (!(Number(maxHp) > 0) && snap.maxHealth !== undefined) maxHp = snap.maxHealth;
+            }
+        }
+        const hpNum = Number(hp);
+        const maxNum = Number(maxHp);
+        const hasHp = hp !== null && hp !== undefined && Number.isFinite(hpNum) && hpNum >= 0;
+        const hasMax = maxHp !== null && maxHp !== undefined && Number.isFinite(maxNum) && maxNum > 0;
+        return (hasHp || hasMax) ? { hp: hasHp ? hpNum : null, maxHp: hasMax ? maxNum : null } : null;
     } catch (_) {
         return null;
     }
@@ -362,6 +416,7 @@ const mobHealthState = createMobHealthStateTracker({
     events: Events,
     resolveNpcPos,
     resolveNpcMaxHp,
+    resolveNpcHealth,
     logger,
 });
 

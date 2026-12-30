@@ -64,6 +64,7 @@ function createMobHealthStateTracker({
     onTransition = null,
     resolveNpcPos = null,
     resolveNpcMaxHp = null,
+    resolveNpcHealth = null,
 } = {}) {
     const records = new Map();
     const attachedDisposers = new Map();
@@ -72,6 +73,7 @@ function createMobHealthStateTracker({
     const safeDefaultMaxHp = Math.max(1, Number(defaultMaxHp) || 100);
     let posResolver = typeof resolveNpcPos === 'function' ? resolveNpcPos : null;
     let maxHpResolver = typeof resolveNpcMaxHp === 'function' ? resolveNpcMaxHp : null;
+    let healthResolver = typeof resolveNpcHealth === 'function' ? resolveNpcHealth : null;
     let pruneTimer = null;
 
     function normalizePos(raw) {
@@ -97,6 +99,31 @@ function createMobHealthStateTracker({
         try {
             const val = Number(maxHpResolver(npcId));
             return Number.isFinite(val) && val > 0 ? val : null;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function safeResolveHealth(npcId) {
+        if (typeof healthResolver !== 'function') return null;
+        try {
+            const raw = healthResolver(npcId);
+            if (raw === null || raw === undefined) return null;
+            if (typeof raw === 'number' || typeof raw === 'string') {
+                const hp = Number(raw);
+                return Number.isFinite(hp) && hp >= 0 ? { hp, maxHp: null } : null;
+            }
+            if (typeof raw === 'object') {
+                const hpRaw = raw.hp ?? raw.health ?? raw.current;
+                const maxRaw = raw.maxHp ?? raw.maxHealth ?? raw.max;
+                const hp = Number(hpRaw);
+                const maxHp = Number(maxRaw);
+                const hasHp = hpRaw !== null && hpRaw !== undefined && hpRaw !== '' && typeof hpRaw !== 'boolean' && Number.isFinite(hp) && hp >= 0;
+                const hasMax = maxRaw !== null && maxRaw !== undefined && maxRaw !== '' && typeof maxRaw !== 'boolean' && Number.isFinite(maxHp) && maxHp > 0;
+                if (!hasHp && !hasMax) return null;
+                return { hp: hasHp ? hp : null, maxHp: hasMax ? maxHp : null };
+            }
+            return null;
         } catch (_) {
             return null;
         }
@@ -186,7 +213,8 @@ function createMobHealthStateTracker({
 
         let entry = records.get(key);
         const metaMax = Number.isFinite(Number(meta.maxHp)) && Number(meta.maxHp) > 0 ? Number(meta.maxHp) : null;
-        const resolvedMax = metaMax === null ? safeResolveMaxHp(key) : null;
+        const resolvedHealth = safeResolveHealth(key);
+        const resolvedMax = metaMax === null ? (resolvedHealth?.maxHp ?? safeResolveMaxHp(key)) : null;
         const metaPos = normalizePos(meta.pos);
 
         if (!entry) {
@@ -211,6 +239,9 @@ function createMobHealthStateTracker({
             entry.maxHp = resolvedMax;
             entry.hp = Math.max(0, resolvedMax - dmgTaken);
             entry.maxHpFromDefault = false;
+        } else if (resolvedHealth?.maxHp !== null && resolvedHealth?.maxHp !== undefined && resolvedHealth.maxHp > 0 && resolvedHealth.maxHp !== entry.maxHp) {
+            entry.maxHp = resolvedHealth.maxHp;
+            entry.maxHpFromDefault = false;
         }
 
         if (metaPos) {
@@ -224,7 +255,13 @@ function createMobHealthStateTracker({
         }
 
         const prevState = entry.state;
-        entry.hp = Math.max(0, entry.hp - dmg);
+        const afterDmg = Math.max(0, entry.hp - dmg);
+        // Cobre unattributed HP loss quando o wrapper real (new NPC(id)) já está abaixo da estimativa
+        if (resolvedHealth && resolvedHealth.hp !== null && resolvedHealth.hp <= entry.maxHp && resolvedHealth.hp < afterDmg) {
+            entry.hp = Math.max(0, resolvedHealth.hp);
+        } else {
+            entry.hp = afterDmg;
+        }
         entry.updatedAt = ts;
 
         const ratio = entry.maxHp > 0 ? entry.hp / entry.maxHp : 0;
@@ -289,6 +326,65 @@ function createMobHealthStateTracker({
         return { tracked: true, transitioned: false, state: nextState, ratio };
     }
 
+    function markDead(npcId, meta = {}) {
+        const key = normalizeNpcId(npcId);
+        if (!key) return { tracked: false, removed: false, transitioned: false };
+        const entry = records.get(key);
+        if (!entry) return { tracked: false, removed: false, transitioned: false };
+
+        const prevState = entry.state;
+        entry.hp = 0;
+        entry.state = MOB_STATES.DEAD;
+        entry.updatedAt = now();
+
+        let transition = null;
+        const transitioned = prevState !== MOB_STATES.DEAD;
+        if (transitioned) {
+            transition = emitTransition(entry, prevState, meta.attackerId ?? null, meta.sourceNpcId ?? null);
+        }
+        records.delete(key);
+        return {
+            tracked: true,
+            removed: true,
+            transitioned,
+            transition,
+            state: MOB_STATES.DEAD,
+            ratio: 0,
+        };
+    }
+
+    function syncActiveMobs() {
+        let synced = 0;
+        let transitioned = 0;
+        let removed = 0;
+        for (const key of [...records.keys()]) {
+            const entry = records.get(key);
+            if (!entry) continue;
+            const resolvedHealth = safeResolveHealth(key);
+            const livePos = safeResolvePos(key);
+            if (livePos) entry.pos = livePos;
+            if (!resolvedHealth) continue;
+
+            const nextMax = resolvedHealth.maxHp ?? safeResolveMaxHp(key) ?? undefined;
+            if (resolvedHealth.hp !== null) {
+                synced += 1;
+                if (resolvedHealth.hp <= 0) {
+                    const res = markDead(key);
+                    if (res.transitioned) transitioned += 1;
+                    if (res.removed) removed += 1;
+                    continue;
+                }
+                const res = setHealth(key, resolvedHealth.hp, nextMax);
+                if (res.transitioned) transitioned += 1;
+            } else if (nextMax !== undefined && entry.maxHp !== nextMax) {
+                const res = setHealth(key, entry.hp, nextMax);
+                synced += 1;
+                if (res.transitioned) transitioned += 1;
+            }
+        }
+        return { synced, transitioned, removed };
+    }
+
     function pruneExpired() {
         const cutoff = now() - safeTtlMs;
         let removed = 0;
@@ -307,16 +403,22 @@ function createMobHealthStateTracker({
         if (prevDispose) {
             try { prevDispose(); } catch (_) {}
         }
-        const handler = (npcId, attackerId, amount, sourceNpcId) => {
+        const damageHandler = (npcId, attackerId, amount, sourceNpcId) => {
             applyDamage(npcId, amount, { attackerId, sourceNpcId });
         };
-        targetEvents.on('npcDamaged', handler);
+        const diedHandler = (npcId, killer, sourceNpcId) => {
+            const attackerId = killer && typeof killer === 'object' ? (killer.id ?? null) : (killer ?? null);
+            markDead(npcId, { attackerId, sourceNpcId: sourceNpcId ?? null });
+        };
+        targetEvents.on('npcDamaged', damageHandler);
+        targetEvents.on('npcDied', diedHandler);
         let disposed = false;
         const dispose = () => {
             if (disposed) return;
             disposed = true;
             try {
-                targetEvents.off?.('npcDamaged', handler);
+                targetEvents.off?.('npcDamaged', damageHandler);
+                targetEvents.off?.('npcDied', diedHandler);
             } finally {
                 if (attachedDisposers.get(targetEvents) === dispose) {
                     attachedDisposers.delete(targetEvents);
@@ -350,12 +452,15 @@ function createMobHealthStateTracker({
         }
     }
 
-    function setResolvers({ resolveNpcPos: nextPos, resolveNpcMaxHp: nextMaxHp } = {}) {
+    function setResolvers({ resolveNpcPos: nextPos, resolveNpcMaxHp: nextMaxHp, resolveNpcHealth: nextHealth } = {}) {
         if (nextPos !== undefined) {
             posResolver = typeof nextPos === 'function' ? nextPos : null;
         }
         if (nextMaxHp !== undefined) {
             maxHpResolver = typeof nextMaxHp === 'function' ? nextMaxHp : null;
+        }
+        if (nextHealth !== undefined) {
+            healthResolver = typeof nextHealth === 'function' ? nextHealth : null;
         }
     }
 
@@ -365,6 +470,8 @@ function createMobHealthStateTracker({
         registerNpc,
         applyDamage,
         setHealth,
+        markDead,
+        syncActiveMobs,
         pruneExpired,
         attachEvents,
         startPruneTimer,

@@ -5995,24 +5995,25 @@ Events.on('viccs:spells:hudSync', (raw) => {
 Events.on('viccs:spells:state', (raw) => {
     const data = parseJsonSafe(raw, null);
     if (!data || typeof data !== 'object') return;
-    if (hudSpells && typeof hudSpells === 'object') {
-        const rawIdx = Number(data.activeLoadoutIndex ?? data.loadoutIndex);
-        if (Number.isInteger(rawIdx) && rawIdx >= 0) {
-            hudSpells = {
-                ...hudSpells,
-                activeLoadoutIndex: rawIdx,
-                activeLoadoutRoman: typeof data.activeLoadoutRoman === 'string' && data.activeLoadoutRoman
-                    ? data.activeLoadoutRoman
-                    : (['I', 'II', 'III', 'IV'][rawIdx] || 'I'),
-                loadoutCount: Number.isFinite(Number(data.loadoutCount)) && Number(data.loadoutCount) > 0
-                    ? Math.trunc(Number(data.loadoutCount))
-                    : 4,
-            };
-        }
-    } else {
-        hudSpells = data;
-    }
-    forwardHudLoadout(data);
+    const rawIdx = Number(data.activeLoadoutIndex ?? data.loadoutIndex);
+    const activeLoadoutIndex = Number.isInteger(rawIdx) && rawIdx >= 0 && rawIdx < 4
+        ? rawIdx
+        : (Number.isInteger(Number(hudSpells?.activeLoadoutIndex)) ? Number(hudSpells.activeLoadoutIndex) : 0);
+    hudSpells = {
+        ...(hudSpells && typeof hudSpells === 'object' ? hudSpells : {}),
+        ...data,
+        slots: Array.isArray(data.slots) ? data.slots : (Array.isArray(hudSpells?.slots) ? hudSpells.slots : []),
+        loadouts: Array.isArray(data.loadouts) ? data.loadouts : (Array.isArray(hudSpells?.loadouts) ? hudSpells.loadouts : []),
+        activeLoadoutIndex,
+        activeLoadoutRoman: typeof data.activeLoadoutRoman === 'string' && data.activeLoadoutRoman
+            ? data.activeLoadoutRoman
+            : (['I', 'II', 'III', 'IV'][activeLoadoutIndex] || 'I'),
+        loadoutCount: Number.isFinite(Number(data.loadoutCount)) && Number(data.loadoutCount) > 0
+            ? Math.trunc(Number(data.loadoutCount))
+            : 4,
+    };
+    forwardHudLoadout(hudSpells);
+    pushHudUpdate();
 });
 
 Events.on('viccs:ui:hud:quests', (raw) => {
@@ -6518,8 +6519,12 @@ Events.on('resourceStop', (name) => {
             restartView = -1;
             restartReady = false;
         }
+        if (downedControlLease) {
+            try { downedControlLease.release(); } catch (_) {}
+            downedControlLease = null;
+        }
         if (downedView >= 0) {
-            try { Web.destroyView(downedView); } catch (_) {}
+            try { Web.focusView(downedView, false); Web.destroyView(downedView); } catch (_) {}
             downedView = -1;
             downedReady = false;
         }
@@ -6535,8 +6540,7 @@ Events.on('resourceStop', (name) => {
             try { cameraShortcutDispose(); } catch (_) {}
             cameraShortcutDispose = null;
         }
-        stopMobGlyphProjectionTimer();
-        lastMobGlyphEntries = [];
+        mobGlyphBridge.stop();
         publicNpcNametags = [];
         npcOcclusionCache.clear();
         lastAppliedNametagsVisible = null;
@@ -6943,6 +6947,20 @@ let downedView = -1;
 let downedReady = false;
 let pendingDownedState = null;
 
+let downedControlLease = null;
+
+function serializeCefPayload(raw) {
+    if (typeof raw === 'string') return raw.trim() ? raw : '{}';
+    try { return JSON.stringify(raw && typeof raw === 'object' ? raw : {}); } catch (_) { return '{}'; }
+}
+
+function releaseDownedControls() {
+    if (downedControlLease) {
+        try { downedControlLease.release(); } catch (_) {}
+        downedControlLease = null;
+    }
+}
+
 function ensureDownedView() {
     if (downedView >= 0) return true;
     downedView = Web.createView(DOWNED_URL, { visible: false, focus: false, zIndex: 210 });
@@ -6955,10 +6973,10 @@ function ensureDownedView() {
         }
     });
     Web.on(downedView, 'downed:giveUp', (raw) => {
-        Events.emitServer('downed:giveUp', raw ? String(raw) : '{}');
+        Events.emitServer('downed:giveUp', serializeCefPayload(raw));
     });
     Web.on(downedView, 'downed:selectDestination', (raw) => {
-        Events.emitServer('downed:selectDestination', raw ? String(raw) : '{}');
+        Events.emitServer('downed:selectDestination', serializeCefPayload(raw));
     });
     return true;
 }
@@ -6967,77 +6985,37 @@ Events.on('viccs:ui:downed:state', (raw) => {
     const state = parseJsonSafe(raw, {});
     ensureDownedView();
     if (state.visible === false || state.active === false) {
-        if (downedView >= 0) { try { Web.hideView(downedView); } catch (_) {} }
+        releaseDownedControls();
+        if (downedView >= 0) { try { Web.focusView(downedView, false); Web.hideView(downedView); } catch (_) {} }
         return;
     }
+    try {
+        if (!downedControlLease && typeof Hmp?.input?.controls?.acquire === 'function') {
+            downedControlLease = Hmp.input.controls.acquire({ resource: 'viccs-ui', id: 'downed' });
+        }
+    } catch (_) {}
     if (downedView >= 0) { try { Web.showView(downedView); Web.focusView(downedView, true); } catch (_) {} }
     if (!downedReady) { pendingDownedState = state; return; }
     try { Web.emit(downedView, 'viccs:ui:downed:state', state); } catch (_) {}
 });
 
-let lastMobGlyphEntries = [];
-let mobGlyphProjectTimer = null;
-
-function stopMobGlyphProjectionTimer() {
-    if (mobGlyphProjectTimer) {
-        clearInterval(mobGlyphProjectTimer);
-        mobGlyphProjectTimer = null;
-    }
-}
-
-function projectAndEmitMobGlyphs(force = false) {
-    if (hudView < 0 || !hudReady) return;
-    if (!lastMobGlyphEntries.length) {
-        try { Web.emit(hudView, 'viccs:hud:mobGlyphs', { entries: [], force: true }); } catch (_) {}
-        stopMobGlyphProjectionTimer();
-        return;
-    }
-    let camera = null;
-    try {
-        if (typeof Camera !== 'undefined' && typeof Camera.capture === 'function') {
-            camera = Camera.capture();
-        }
-    } catch (_) {}
-    let refPos = null;
-    try { refPos = LocalPlayer?.getPosition?.() || camera?.position || null; } catch (_) { refPos = camera?.position || null; }
-
-    const entries = lastMobGlyphEntries.map((entry) => {
-        if (!entry || !entry.pos) return entry;
-        const next = { ...entry };
-        if (refPos) {
-            const distCm = Math.hypot(
-                Number(entry.pos.x) - Number(refPos.x),
-                Number(entry.pos.y) - Number(refPos.y),
-                Number(entry.pos.z) - Number(refPos.z),
-            );
-            if (Number.isFinite(distCm)) next.distanceMeters = distCm / 100;
-        }
-        if (typeof Camera !== 'undefined' && typeof Camera.worldToScreen === 'function') {
-            try {
-                const screen = Camera.worldToScreen(entry.pos);
-                if (screen && Number.isFinite(Number(screen.x)) && Number.isFinite(Number(screen.y))) {
-                    next.screenX = Number(screen.x);
-                    next.screenY = Number(screen.y);
-                    next.normalized = true;
-                }
-            } catch (_) {}
-        }
-        return next;
-    });
-
-    try { Web.emit(hudView, 'viccs:hud:mobGlyphs', { entries, camera, force: Boolean(force) }); } catch (_) {}
-}
-
-Events.on('viccs:ui:hud:mobGlyphs', (raw) => {
-    const payload = parseJsonSafe(raw, { entries: [] });
-    lastMobGlyphEntries = Array.isArray(payload.entries) ? payload.entries : [];
-    projectAndEmitMobGlyphs(Boolean(payload.force));
-    if (lastMobGlyphEntries.length > 0 && !mobGlyphProjectTimer) {
-        mobGlyphProjectTimer = setInterval(() => projectAndEmitMobGlyphs(false), 50);
-    } else if (lastMobGlyphEntries.length === 0) {
-        stopMobGlyphProjectionTimer();
-    }
-});
+const _mobGlyphBridgeMod = (typeof globalThis !== 'undefined' && globalThis.ViccsMobGlyphBridge)
+    ? globalThis.ViccsMobGlyphBridge
+    : (typeof require === 'function' ? (() => { try { return require('./mob-glyph-bridge'); } catch (_) { return null; } })() : null);
+const mobGlyphBridge = _mobGlyphBridgeMod && typeof _mobGlyphBridgeMod.createMobGlyphBridge === 'function'
+    ? _mobGlyphBridgeMod.createMobGlyphBridge({
+        events: typeof Events !== 'undefined' ? Events : null,
+        camera: typeof Camera !== 'undefined' ? Camera : null,
+        localPlayer: typeof LocalPlayer !== 'undefined' ? LocalPlayer : null,
+        isHudReady: () => hudView >= 0 && hudReady,
+        emitToHud: (evName, payload) => {
+            if (hudView >= 0 && hudReady) {
+                try { Web.emit(hudView, evName, payload); } catch (_) {}
+            }
+        },
+    })
+    : { start: () => {}, stop: () => {} };
+mobGlyphBridge.start();
 
 // ── Camera 1ª/3ª pessoa + Keybinds remapeáveis (Frente E) ──
 const _camMod = (typeof globalThis !== 'undefined' && globalThis.ViccsCameraController)

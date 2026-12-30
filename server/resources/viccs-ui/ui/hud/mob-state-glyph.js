@@ -62,7 +62,7 @@
                 return Math.hypot(px - cx, py - cy, pz - cz) / 100;
             }
         }
-        return 0;
+        return Infinity;
     }
 
     // Projeta posição 3D Unreal (cm, left-handed Z-up) usando Camera.capture()
@@ -133,6 +133,11 @@
         let projectFn = typeof projector === 'function' ? projector : null;
         let lastRenderAt = -Infinity;
         let activeCount = 0;
+        let statsUpdates = 0;
+        let statsSkipped = 0;
+        let statsTotalFrameMs = 0;
+        let statsMaxFrameMs = 0;
+        let statsLastFrameMs = 0;
 
         function buildGlyphNode() {
             if (typeof document === 'undefined') return null;
@@ -192,6 +197,9 @@
         }
 
         function projectEntry(entry, camera, viewport = null) {
+            if (!entry || entry.visible === false) {
+                return { x: -1, y: -1, visible: false };
+            }
             const directX = toFiniteNumber(entry.screenX);
             const directY = toFiniteNumber(entry.screenY);
             if (directX !== null && directY !== null) {
@@ -199,7 +207,7 @@
                     || entry.screenNormalized === true
                     || entry.screenUnit === 'normalized';
                 return scaleScreenPoint(
-                    { x: directX, y: directY, visible: entry.visible !== false },
+                    { x: directX, y: directY, visible: true },
                     isNorm,
                     viewport,
                 );
@@ -222,6 +230,7 @@
             const visible = [];
             for (const entry of Array.isArray(entries) ? entries : []) {
                 if (!entry || typeof entry !== 'object') continue;
+                if (entry.visible === false) continue;
                 const state = String(entry.state || '').toLowerCase();
                 if (state !== 'wounded' && state !== 'critical') continue;
                 const distM = resolveDistanceMeters(entry, camera);
@@ -239,6 +248,7 @@
         function update(entries = [], options = {}) {
             const ts = now();
             if (!options.force && ts - lastRenderAt < minInterval) {
+                statsSkipped += 1;
                 return { skipped: true, activeCount };
             }
             lastRenderAt = ts;
@@ -273,7 +283,12 @@
                 hideNode(nodes[i]);
             }
             activeCount = used;
-            return { skipped: false, activeCount: used, candidates: ranked.length };
+            const elapsed = Math.max(0, now() - ts);
+            statsUpdates += 1;
+            statsTotalFrameMs += elapsed;
+            statsLastFrameMs = elapsed;
+            if (elapsed > statsMaxFrameMs) statsMaxFrameMs = elapsed;
+            return { skipped: false, activeCount: used, candidates: ranked.length, frameMs: elapsed };
         }
 
         function clear() {
@@ -290,6 +305,20 @@
             nodes = [];
         }
 
+        function getStats() {
+            return {
+                poolSize: nodes.length || size,
+                activeCount,
+                maxDistanceMeters: distLimit,
+                minUpdateIntervalMs: minInterval,
+                updates: statsUpdates,
+                skippedUpdates: statsSkipped,
+                avgFrameMs: statsUpdates > 0 ? statsTotalFrameMs / statsUpdates : 0,
+                maxFrameMs: statsMaxFrameMs,
+                lastFrameMs: statsLastFrameMs,
+            };
+        }
+
         return Object.freeze({
             MAX_POOL_SIZE: size,
             MAX_DISTANCE_METERS: distLimit,
@@ -300,6 +329,7 @@
             update,
             clear,
             destroy,
+            getStats,
             getPoolStats: () => ({ poolSize: nodes.length || size, activeCount, maxDistanceMeters: distLimit, minUpdateIntervalMs: minInterval }),
         });
     }
@@ -325,6 +355,7 @@
         update: defaultInstance.update,
         clear: defaultInstance.clear,
         destroy: defaultInstance.destroy,
+        getStats: defaultInstance.getStats,
         getPoolStats: defaultInstance.getPoolStats,
     });
 });

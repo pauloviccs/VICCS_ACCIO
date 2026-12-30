@@ -255,14 +255,27 @@
     return null;
   }
 
+  let lastStartKey = '';
+  let lastStartAt = 0;
+  let lastResultKey = '';
+  let lastResultAt = 0;
+
   const onStart = (raw) => {
     const data = parsePayload(raw);
     if (!data || typeof data !== 'object') return;
     const nextSessionId = data.sessionId || null;
     const nextAttempt = Number(data.attempt) || 1;
+    const startKey = `${nextSessionId || ''}:${nextAttempt}`;
+    const now = Date.now();
+    if (nextSessionId && startKey === lastStartKey && (active || now - lastStartAt < 500)) {
+      return;
+    }
     if (active && nextSessionId && session?.sessionId === nextSessionId && nextAttempt === attempt) {
       return;
     }
+    lastStartKey = startKey;
+    lastStartAt = now;
+    lastResultKey = '';
     session = data;
     spellNameEl.textContent = data.spellName || data.spellId || 'Feitiço';
     categoryEl.textContent = data.category || 'Aprendizado Guiado';
@@ -278,11 +291,26 @@
   const onResult = (raw) => {
     const res = parsePayload(raw);
     if (!res || typeof res !== 'object') return;
+    const resKey = `${res.sessionId || ''}:${Number(res.attemptsUsed || 0)}:${res.status || ''}:${res.reason || ''}:${Boolean(res.passed)}`;
+    const now = Date.now();
+    if (res.sessionId && resKey === lastResultKey && now - lastResultAt < 500) {
+      return;
+    }
+    lastResultKey = resKey;
+    lastResultAt = now;
     if (res.passed) {
       statusEl.textContent = res.isPractice
         ? `Prática concluída com sucesso (${res.spellId}).`
         : `Feitiço ${res.spellId} aprendido! +${res.xpAwarded || 0} XP concedido.`;
       statusEl.className = 'mg-status is-ok';
+      retryBtn.classList.add('hidden');
+    } else if (res.status === 'cancelled' || res.reason === 'session_cancelled') {
+      statusEl.textContent = 'Sessão cancelada pelo professor.';
+      statusEl.className = 'mg-status is-fail';
+      retryBtn.classList.add('hidden');
+    } else if (res.status === 'expired' || res.reason === 'session_expired') {
+      statusEl.textContent = 'Tempo da sessão expirado. Solicite um novo envio ao professor.';
+      statusEl.className = 'mg-status is-fail';
       retryBtn.classList.add('hidden');
     } else if (res.attemptsLeft > 0) {
       attempt = Number(res.attemptsUsed || 0) + 1;
@@ -304,11 +332,14 @@
     }
   });
 
-  window.addEventListener('viccs:classes:minigame:start', (ev) => onStart(ev.detail));
-  window.addEventListener('viccs:classes:minigame:result', (ev) => onResult(ev.detail));
-  if (typeof Web !== 'undefined' && typeof Web.on === 'function') {
-    Web.on('viccs:classes:minigame:start', onStart);
-    Web.on('viccs:classes:minigame:result', onResult);
+  if (!window.__viccsClassesMinigameListenersBound) {
+    window.__viccsClassesMinigameListenersBound = true;
+    window.addEventListener('viccs:classes:minigame:start', (ev) => onStart(ev.detail));
+    window.addEventListener('viccs:classes:minigame:result', (ev) => onResult(ev.detail));
+    if (typeof Web !== 'undefined' && typeof Web.on === 'function') {
+      Web.on('viccs:classes:minigame:start', onStart);
+      Web.on('viccs:classes:minigame:result', onResult);
+    }
   }
   try { if (typeof callEvent === 'function') callEvent('ready', '{}'); } catch (_) {}
   draw();

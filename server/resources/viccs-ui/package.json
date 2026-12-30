@@ -11,11 +11,13 @@
     "clientScripts": [
       "client/radial-controller.js",
       "client/camera-controller.js",
+      "client/mob-glyph-bridge.js",
       "client/main.js"
     ],
     "files": [
       "client/radial-controller.js",
       "client/camera-controller.js",
+      "client/mob-glyph-bridge.js",
       "client/main.js",
       "ui/**/*"
     ],

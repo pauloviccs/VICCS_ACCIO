@@ -48,9 +48,17 @@ function createDatabase({ mysql, logger }) {
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
                 ],
             },
+            {
+                version: 3,
+                name: 'add active_loadout_index to viccs_character_spell_slots',
+                statements: [
+                    `ALTER TABLE viccs_character_spell_slots
+                        ADD COLUMN IF NOT EXISTS active_loadout_index TINYINT UNSIGNED NOT NULL DEFAULT 0`,
+                ],
+            },
         ]);
         migrated = true;
-        logger.info('Tabelas viccs_character_spells, viccs_character_spell_slots e viccs_character_spell_loadouts verificadas');
+        logger.info('Tabelas viccs_character_spells, viccs_character_spell_slots (v3 active_loadout_index) e viccs_character_spell_loadouts verificadas');
     }
 
     async function listLearned(characterId) {
@@ -102,6 +110,36 @@ function createDatabase({ mysql, logger }) {
                 slots[2] || null,
                 slots[3] || null,
             ],
+        );
+        return true;
+    }
+
+    async function getActiveLoadoutIndex(characterId) {
+        const numericId = Number(characterId);
+        if (!Number.isSafeInteger(numericId) || numericId <= 0) return 0;
+        const row = await mysql.single(
+            'SELECT active_loadout_index FROM viccs_character_spell_slots WHERE character_id = ?',
+            [numericId],
+        );
+        const raw = Math.trunc(Number(row?.active_loadout_index ?? 0));
+        return (Number.isInteger(raw) && raw >= 0 && raw <= 3) ? raw : 0;
+    }
+
+    async function saveActiveLoadoutIndex(characterId, idx) {
+        const numericId = Number(characterId);
+        const cleanIdx = Math.trunc(Number(idx));
+        if (!Number.isSafeInteger(numericId) || numericId <= 0) {
+            throw new RangeError('characterId inválido.');
+        }
+        if (!Number.isInteger(cleanIdx) || cleanIdx < 0 || cleanIdx > 3) {
+            throw new RangeError('active_loadout_index deve ser um inteiro entre 0 e 3.');
+        }
+        await mysql.query(
+            `INSERT INTO viccs_character_spell_slots (character_id, slot_1, slot_2, slot_3, slot_4, slot_5, active_loadout_index)
+             VALUES (?, NULL, NULL, NULL, NULL, NULL, ?)
+             ON DUPLICATE KEY UPDATE
+                active_loadout_index = VALUES(active_loadout_index)`,
+            [numericId, cleanIdx],
         );
         return true;
     }
@@ -167,6 +205,8 @@ function createDatabase({ mysql, logger }) {
         unlearnSpell,
         getSlots,
         saveSlots,
+        getActiveLoadoutIndex,
+        saveActiveLoadoutIndex,
         getLoadouts,
         saveLoadout,
         saveAllLoadouts,

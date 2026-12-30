@@ -88,6 +88,7 @@ const loadoutService = createLoadoutService({
     hmpSpells: HmpSpells,
     logger,
     isNativeSpell: (id) => isNativeDiamondBarSpell(id, config.catalog),
+    normalizeSpell: (id) => normalizeSpellId(id, config.catalog),
     resolveNativeName: resolveNativeLoadoutSpellName,
 });
 const stateByChar = new Map();
@@ -223,7 +224,6 @@ async function syncHmpSpellsState(player, entry) {
         if (config.featureToggles?.syncNativeLoadout !== false && HmpSpells.loadouts?.setAssignments) {
             const synced = await loadoutService.syncNativeLoadouts(player, entry.characterId, {
                 reason: 'sync-slots',
-                fallbackSlots: entry.slots,
             });
             if (synced?.synced) syncedByMutation = true;
         }
@@ -326,10 +326,31 @@ async function ensureCharacterSpells(player, characterId) {
         }
     }
 
+    const loadoutState = await loadoutService.getLoadouts(cid);
+    const activeSlots = Array.isArray(loadoutState?.activeSlots) ? loadoutState.activeSlots : slots;
+    const learnedLower = new Set(learned.map((s) => String(s || '').toLowerCase()));
+    let effectiveSlots = (Array.isArray(database?.getLoadouts) || typeof database?.getLoadouts === 'function')
+        ? activeSlots.map((s) => (s && learnedLower.has(String(s).toLowerCase()) ? s : null))
+        : slots;
+    if (migration.migrated && migrationPersisted) {
+        const existingRows = typeof database?.getLoadouts === 'function' ? await database.getLoadouts(cid) : [];
+        if (!Array.isArray(existingRows) || existingRows.length === 0) {
+            const migratedRes = await loadoutService.setLoadout(cid, 0, slots, {
+                player: null,
+                syncLegacySlots: false,
+            });
+            if (migratedRes?.ok && Array.isArray(migratedRes.activeSlots)) {
+                effectiveSlots = migratedRes.activeSlots;
+            } else {
+                effectiveSlots = slots;
+            }
+        }
+    }
+
     entry = {
         characterId: cid,
         learned,
-        slots,
+        slots: effectiveSlots,
         activeSpell: null,
         activeSpells: new Map(),
         cooldownsUntil: new Map(),
@@ -379,14 +400,20 @@ async function assignSlotForPlayer(player, slotIndex, rawSpellId) {
         return result;
     }
 
-    entry.slots = result.slots;
-    await database.saveSlots(char.id, entry.slots);
-    try {
-        const meta = loadoutService.buildHudLoadoutMeta(char.id);
-        await loadoutService.setLoadoutSlot(char.id, meta.activeLoadoutIndex || 0, result.slotIndex, result.assigned, { player });
-    } catch (_) { }
+    const meta = loadoutService.buildHudLoadoutMeta(char.id);
+    const activeIdx = meta.activeLoadoutIndex || 0;
+    const loadoutRes = await loadoutService.setLoadoutSlot(char.id, activeIdx, result.slotIndex, result.assigned, {
+        allowDuplicateSlots: Boolean(config.featureToggles?.allowDuplicateSlots),
+        player: null,
+    });
+    if (!loadoutRes?.ok) {
+        logger.warn(`[viccs-spells][loadouts] Falha ao gravar slot ${result.slotIndex + 1} do conjunto ${activeIdx} (char #${char.id}): ${loadoutRes?.message || loadoutRes?.code || 'erro desconhecido'}`);
+        return { ok: false, reason: loadoutRes?.message || 'Falha ao salvar espaço no conjunto ativo.' };
+    }
+    entry.slots = Array.isArray(loadoutRes.activeSlots) ? loadoutRes.activeSlots : result.slots;
     await syncHmpSpellsState(player, entry);
     emitSpellsState(player, entry);
+    logger.info(`[viccs-spells][loadouts] Slot ${result.slotIndex + 1} atualizado no conjunto ${meta.activeLoadoutRoman || 'I'} (char #${char.id}) -> ${result.assigned || 'vazio'}`);
 
     Events.emit('viccs:spells:slotChanged', {
         playerId: player.id,
@@ -978,18 +1005,22 @@ async function unlearnSpellForCharacter(playerOrCharId, rawSpellId, source = 'ad
     }
 
     entry.learned = entry.learned.filter((s) => String(s).toLowerCase() !== lower);
-    let slotsChanged = false;
-    entry.slots = entry.slots.map((s) => {
-        if (s && String(s).toLowerCase() === lower) {
-            slotsChanged = true;
-            return null;
-        }
-        return s;
-    });
-
     await database.unlearnSpell(charId, spellId);
-    if (slotsChanged) {
-        await database.saveSlots(charId, entry.slots);
+    const loadoutRes = await loadoutService.removeSpellFromAllLoadouts(charId, spellId, { player: null });
+    if (loadoutRes?.ok && Array.isArray(loadoutRes.activeSlots)) {
+        entry.slots = loadoutRes.activeSlots;
+    } else {
+        let slotsChanged = false;
+        entry.slots = entry.slots.map((s) => {
+            if (s && String(s).toLowerCase() === lower) {
+                slotsChanged = true;
+                return null;
+            }
+            return s;
+        });
+        if (slotsChanged) {
+            await database.saveSlots(charId, entry.slots);
+        }
     }
 
     if (onlinePlayer) {
@@ -1131,38 +1162,49 @@ Events.on('playerDisconnect', (player) => {
 });
 
 Events.onClient('viccs:spells:loadout:cycle', async (player, raw) => {
+    if (!ready || config.featureToggles?.enabled === false) return;
+    if (!actionLimiter.allow(player.id)) return;
     const char = Core.characters?.active?.(player);
     if (!char?.id) return;
     let delta = 1;
-    try {
-        const parsed = raw ? JSON.parse(String(raw)) : {};
-        if (Number.isFinite(Number(parsed?.delta))) delta = Math.sign(Number(parsed.delta)) || 1;
-    } catch (_) { }
+    const parsed = parseClientPayload(raw, {});
+    if (parsed && typeof parsed === 'object' && Number.isFinite(Number(parsed?.delta))) {
+        delta = Math.sign(Number(parsed.delta)) || 1;
+    }
     try {
         const res = await loadoutService.cycleLoadout(char.id, delta, { player });
+        if (!res?.ok) {
+            logger.warn(`[viccs-spells][loadouts] Falha ao ciclar conjunto (char #${char.id}): ${res?.message || res?.code || 'erro'}`);
+            return;
+        }
         const entry = await ensureCharacterSpells(player, char.id);
         if (entry && Array.isArray(res?.activeSlots)) entry.slots = res.activeSlots;
+        logger.info(`[viccs-spells][loadouts] cycle char=#${char.id} delta=${delta} -> conjunto ${res.activeLoadoutRoman} (#${res.activeLoadoutIndex}) slots=${JSON.stringify(res.activeSlots)}`);
         if (entry) emitSpellsState(player, entry);
     } catch (err) {
-        logger.debug(`Falha ao ciclar loadout: ${err instanceof Error ? err.message : String(err)}`);
+        logger.warn(`[viccs-spells][loadouts] Erro ao ciclar loadout (char #${char.id}): ${err instanceof Error ? err.message : String(err)}`);
     }
 });
 
 Events.onClient('viccs:spells:loadout:set', async (player, raw) => {
+    if (!ready || config.featureToggles?.enabled === false) return;
+    if (!actionLimiter.allow(player.id)) return;
     const char = Core.characters?.active?.(player);
     if (!char?.id) return;
-    let idx = 0;
-    try {
-        const parsed = raw ? JSON.parse(String(raw)) : {};
-        idx = Math.trunc(Number(parsed?.loadoutIndex ?? parsed?.index ?? 0));
-    } catch (_) { }
+    const parsed = parseClientPayload(raw, {});
+    const idx = Math.trunc(Number(parsed?.loadoutIndex ?? parsed?.index ?? 0));
     try {
         const res = await loadoutService.setActiveLoadout(char.id, idx, { player });
+        if (!res?.ok) {
+            logger.warn(`[viccs-spells][loadouts] Falha ao definir conjunto ${idx} (char #${char.id}): ${res?.message || res?.code || 'erro'}`);
+            return;
+        }
         const entry = await ensureCharacterSpells(player, char.id);
         if (entry && Array.isArray(res?.activeSlots)) entry.slots = res.activeSlots;
+        logger.info(`[viccs-spells][loadouts] set char=#${char.id} -> conjunto ${res.activeLoadoutRoman} (#${res.activeLoadoutIndex}) slots=${JSON.stringify(res.activeSlots)}`);
         if (entry) emitSpellsState(player, entry);
     } catch (err) {
-        logger.debug(`Falha ao definir loadout: ${err instanceof Error ? err.message : String(err)}`);
+        logger.warn(`[viccs-spells][loadouts] Erro ao definir loadout (char #${char.id}): ${err instanceof Error ? err.message : String(err)}`);
     }
 });
 
@@ -1180,13 +1222,14 @@ function registerBookProvider() {
             if (!entry) return null;
             const payload = buildClientPayload(entry);
             const shortcut = String(config.panel?.shortcutKey || 'K').toUpperCase();
+            const activeRoman = payload.activeLoadoutRoman || 'I';
             return {
                 title: 'Grimório de Feitiços',
-                eyebrow: `Atalho ${shortcut} • ${MAX_SPELL_SLOTS} Espaços Rápidos`,
+                eyebrow: `Atalho ${shortcut} • Conjunto ${activeRoman} • ${MAX_SPELL_SLOTS} Espaços Rápidos`,
                 badge: `${payload.learnedCount} aprendido(s)`,
-                statusText: `Você conhece ${payload.learnedCount} feitiço(s). Todo feitiço aprendido é usável fora dos ${MAX_SPELL_SLOTS} espaços rápidos (sem conjuntos).`,
+                statusText: `Conjunto ${activeRoman} ativo. Você conhece ${payload.learnedCount} feitiço(s) — todo feitiço aprendido continua usável fora dos ${MAX_SPELL_SLOTS} espaços rápidos.`,
                 stats: payload.slots.map((s) => ({
-                    label: `Espaço ${s.slot}`,
+                    label: `Conjunto ${activeRoman} · Espaço ${s.slot}`,
                     value: s.empty ? 'Vazio' : `${s.name} (${s.manaCost} Mana)`,
                 })),
                 grimoire: payload,
@@ -1205,6 +1248,23 @@ function registerBookProvider() {
                 player.emit('viccs:spells:panel:open', '{}');
                 return { closeBook: true };
             }
+            if (actionId === 'set-loadout') {
+                const char = Core.characters?.active?.(player);
+                if (!char?.id) return { ok: false, message: 'Nenhum personagem ativo.' };
+                const idx = Math.trunc(Number(actionPayload?.loadoutIndex ?? actionPayload?.index ?? 0));
+                const res = await loadoutService.setActiveLoadout(char.id, idx, { player });
+                if (!res?.ok) {
+                    return { ok: false, message: res?.message || 'Não foi possível trocar de conjunto.' };
+                }
+                const entry = await ensureCharacterSpells(player, char.id);
+                if (entry && Array.isArray(res.activeSlots)) entry.slots = res.activeSlots;
+                if (entry) emitSpellsState(player, entry);
+                logger.info(`[viccs-spells][loadouts] book set char=#${char.id} -> conjunto ${res.activeLoadoutRoman} (#${res.activeLoadoutIndex})`);
+                return {
+                    ok: true,
+                    message: `Conjunto ${res.activeLoadoutRoman} ativado.`,
+                };
+            }
             if (actionId === 'assign-slot' || actionId === 'clear-slot') {
                 const slotIndex = Math.trunc(Number(actionPayload?.slotIndex));
                 const rawSpellId = actionId === 'clear-slot' ? null : (actionPayload?.spellId ?? null);
@@ -1212,11 +1272,14 @@ function registerBookProvider() {
                 if (!result?.ok) {
                     return { ok: false, message: result?.reason || 'Não foi possível atualizar o espaço.' };
                 }
+                const char = Core.characters?.active?.(player);
+                const meta = char?.id ? loadoutService.buildHudLoadoutMeta(char.id) : { activeLoadoutRoman: 'I' };
+                const activeRoman = meta.activeLoadoutRoman || 'I';
                 return {
                     ok: true,
                     message: rawSpellId
-                        ? `Feitiço equipado no Espaço ${slotIndex + 1}.`
-                        : `Espaço ${slotIndex + 1} liberado.`,
+                        ? `Feitiço equipado no Conjunto ${activeRoman} · Espaço ${slotIndex + 1}.`
+                        : `Conjunto ${activeRoman} · Espaço ${slotIndex + 1} liberado.`,
                 };
             }
             return null;
@@ -1246,6 +1309,7 @@ const spellsApi = Object.freeze({
     async resetCharacterProgress(characterId) {
         const numericId = Number(characterId);
         if (!Number.isSafeInteger(numericId) || numericId <= 0) return false;
+        loadoutService.forgetCharacter?.(numericId);
         stateByChar.delete(numericId);
         playerByChar.delete(numericId);
         await database.deleteCharacterSpells(numericId);

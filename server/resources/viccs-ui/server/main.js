@@ -468,6 +468,7 @@ const inventoryGridService = createInventoryGridService({
     getInventoryApi: () => getOptApi('hmp-inventory'),
     getCoreApi: () => getOptApi('hmp-core'),
     getPvpApi: () => getOptApi('hmp-pvp'),
+    getDownedService: () => ViccsCore?.downed || null,
     notify,
     audioCue,
     logger,
@@ -2437,6 +2438,8 @@ Events.on('viccs:server:restart:saving', (p) => {
 });
 
 // ── Desmaio 90s + Glifo de Mob Morrendo (Frente D) ──
+let mobGlyphSyncTimer = null;
+
 Events.on('viccs:mob:stateChanged', () => {
     try {
         const tracker = ViccsCore?.mobHealthState;
@@ -2446,12 +2449,32 @@ Events.on('viccs:mob:stateChanged', () => {
     } catch (_) { }
 });
 
+function startMobGlyphSyncTimer() {
+    if (mobGlyphSyncTimer) return;
+    mobGlyphSyncTimer = setInterval(() => {
+        try {
+            const tracker = ViccsCore?.mobHealthState;
+            if (!tracker) return;
+            const res = typeof tracker.syncActiveMobs === 'function' ? tracker.syncActiveMobs() : null;
+            const visible = typeof tracker.getVisibleGlyphs === 'function' ? tracker.getVisibleGlyphs() : [];
+            if ((res && (res.transitioned > 0 || res.removed > 0)) || visible.length > 0) {
+                broadcastUiEventAll('viccs:ui:hud:mobGlyphs', { entries: visible });
+            }
+        } catch (_) { }
+    }, 500);
+    if (typeof mobGlyphSyncTimer.unref === 'function') mobGlyphSyncTimer.unref();
+}
+
 Events.onClient('downed:giveUp', async (player, raw) => {
     if (!player || player.connected === false) return;
     let payload = {};
     try { payload = raw ? JSON.parse(String(raw)) : {}; } catch (_) { }
     try {
-        await ViccsCore?.downed?.giveUp?.(player, payload);
+        // Nunca aceitar loseAll/role do cliente — apenas o destino desejado (validado no servidor).
+        const safeOpts = typeof payload?.destination === 'string' && payload.destination.trim()
+            ? { destination: payload.destination.trim() }
+            : {};
+        await ViccsCore?.downed?.giveUp?.(player, safeOpts);
     } catch (err) {
         logger.warn(`Erro em downed:giveUp: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -2647,6 +2670,10 @@ Events.on('resourceStop', (name) => {
         pendingHubPushTimers.clear();
         clearAllWandToggleStates();
         clearServerMutedNativeEvents();
+        if (mobGlyphSyncTimer) {
+            clearInterval(mobGlyphSyncTimer);
+            mobGlyphSyncTimer = null;
+        }
         voiceController.stop();
         seatingTracker.clear();
         openBookPlayers.clear();
@@ -2680,6 +2707,7 @@ Events.on('resourceStart', (name) => {
         logger.warn(`Inicialização de viccs_hud_layouts/inventory em modo fallback: ${err instanceof Error ? err.message : String(err)}`);
     });
     applyServerMutedNativeEvents();
+    startMobGlyphSyncTimer();
     voiceController.start();
     ready = true;
     ViccsCore.registry.setReady(RESOURCE_NAME, true);

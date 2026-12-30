@@ -94,6 +94,16 @@
                 "maxPerWindow": 15,
                 "windowMs": 60000,
                 "reason": "Pedra da Lua de veios naturais (teto conservador anti-faucet)."
+            },
+            {
+                "itemId": "WoundCleaning",
+                "holder": "HealthPotionStorage",
+                "enabled": true,
+                "uniqueOnly": false,
+                "maxCount": 5,
+                "maxPerWindow": 10,
+                "windowMs": 60000,
+                "reason": "Fase 1 reteste 12d: permitir pocao Wiggenweld nativa no HealthPotionStorage."
             }
         ]
     }

@@ -158,7 +158,11 @@
             }
         } finally {
             emitMenuState('viccs-classes:minigame', false);
-            if (!teacherOpen) releaseControls();
+            if (teacherOpen && teacherView >= 0) {
+                try { Web.focusView(teacherView, true); } catch (_) {}
+            } else if (!teacherOpen) {
+                releaseControls();
+            }
             try { Events.emit('viccs:ui:overlayClosed', JSON.stringify({ source: 'viccs-classes:minigame', owner: 'minigame' })); } catch (_) {}
         }
     }
@@ -291,6 +295,12 @@
     Events.on('viccs:classes:minigame:sessionUpdated', (raw) => {
         if (teacherView >= 0 && teacherReady) {
             Web.emit(teacherView, 'viccs:classes:minigame:sessionUpdated', parse(raw));
+        }
+    });
+
+    Events.on('viccs:classes:minigame:deliverySummary', (raw) => {
+        if (teacherView >= 0 && teacherReady) {
+            Web.emit(teacherView, 'viccs:classes:minigame:deliverySummary', parse(raw));
         }
     });
 

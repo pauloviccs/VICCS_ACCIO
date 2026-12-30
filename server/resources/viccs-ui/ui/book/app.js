@@ -739,6 +739,13 @@ function renderGrimoirePage(page) {
     const slots = Array.isArray(grimoire.slots) ? grimoire.slots.slice(0, 4) : [];
     const learned = Array.isArray(grimoire.learned) ? grimoire.learned : [];
     const providerId = page.providerId || 'viccs-spells:spells';
+    const loadoutRomans = ['I', 'II', 'III', 'IV'];
+    const rawLoadoutIdx = Math.trunc(Number(grimoire.activeLoadoutIndex ?? 0));
+    const activeLoadoutIdx = Number.isInteger(rawLoadoutIdx) && rawLoadoutIdx >= 0 && rawLoadoutIdx < 4 ? rawLoadoutIdx : 0;
+    const activeLoadoutRoman = (typeof grimoire.activeLoadoutRoman === 'string' && grimoire.activeLoadoutRoman.trim())
+        ? grimoire.activeLoadoutRoman.trim()
+        : (loadoutRomans[activeLoadoutIdx] || 'I');
+    const loadoutCount = Math.max(1, Math.min(4, Number(grimoire.loadoutCount) || 4));
     if (grimoireSelectedSlotIndex < 0 || grimoireSelectedSlotIndex >= Math.max(1, slots.length || 4)) {
         grimoireSelectedSlotIndex = 0;
     }
@@ -750,11 +757,41 @@ function renderGrimoirePage(page) {
     slotsHead.className = 'grimoire-head-row';
     const slotsTitle = document.createElement('span');
     slotsTitle.className = 'grimoire-section-title';
-    slotsTitle.textContent = '4 Espaços Rápidos da Barra (Teclas 1–4)';
+    slotsTitle.textContent = `4 Espaços Rápidos — Conjunto ${activeLoadoutRoman} (Teclas 1–4)`;
     const slotsNote = document.createElement('span');
     slotsNote.className = 'grimoire-note';
-    slotsNote.textContent = 'Aprendido = usável fora dos 4 espaços rápidos (sem conjuntos).';
+    slotsNote.textContent = 'Aprendido = usável fora dos 4 espaços rápidos • X / U alternam conjuntos I–IV.';
     slotsHead.append(slotsTitle, slotsNote);
+
+    const loadoutBar = document.createElement('div');
+    loadoutBar.className = 'grimoire-loadout-bar';
+    loadoutBar.setAttribute('role', 'tablist');
+    loadoutBar.setAttribute('aria-label', 'Conjuntos de feitiços');
+    loadoutBar.style.display = 'flex';
+    loadoutBar.style.gap = '8px';
+    loadoutBar.style.flexWrap = 'wrap';
+    loadoutBar.style.marginBottom = '10px';
+    for (let i = 0; i < loadoutCount; i += 1) {
+        const roman = loadoutRomans[i] || String(i + 1);
+        const isCurrent = i === activeLoadoutIdx;
+        const tabBtn = document.createElement('button');
+        tabBtn.type = 'button';
+        tabBtn.className = `${isCurrent ? 'btn-primary' : 'btn-secondary'} grimoire-loadout-btn${isCurrent ? ' is-active' : ''}`;
+        tabBtn.setAttribute('role', 'tab');
+        tabBtn.setAttribute('aria-selected', isCurrent ? 'true' : 'false');
+        tabBtn.setAttribute('data-loadout-index', String(i));
+        tabBtn.textContent = `Conjunto ${roman}`;
+        tabBtn.addEventListener('click', () => {
+            if (i === activeLoadoutIdx) return;
+            send('action', {
+                action: 'provider-action',
+                providerId,
+                actionId: 'set-loadout',
+                loadoutIndex: i,
+            });
+        });
+        loadoutBar.appendChild(tabBtn);
+    }
 
     const slotsGrid = document.createElement('div');
     slotsGrid.className = 'grimoire-slots-grid';
@@ -889,7 +926,7 @@ function renderGrimoirePage(page) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'btn-secondary grimoire-equip-btn';
-        btn.textContent = `Equipar no Espaço ${grimoireSelectedSlotIndex + 1}`;
+        btn.textContent = `Equipar no Conjunto ${activeLoadoutRoman} · Espaço ${grimoireSelectedSlotIndex + 1}`;
         btn.addEventListener('click', () => {
             send('action', {
                 action: 'provider-action',
@@ -912,7 +949,7 @@ function renderGrimoirePage(page) {
         learnedGrid.appendChild(empty);
     }
 
-    wrap.append(slotsHead, slotsGrid, learnedHead, learnedGrid);
+    wrap.append(slotsHead, loadoutBar, slotsGrid, learnedHead, learnedGrid);
     grimoireEl.replaceChildren(wrap);
     grimoireEl.classList?.remove?.('hidden');
 }

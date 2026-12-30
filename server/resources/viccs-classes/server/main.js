@@ -35,10 +35,27 @@ const pathsConfig = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'confi
 
 function getOnlinePlayersList() {
     try {
-        return typeof Player?.all === 'function' ? (Player.all() || []) : [];
+        if (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getAll === 'function') {
+            const list = PlayerManager.getAll();
+            return Array.isArray(list) ? list : [];
+        }
+        return [];
     } catch (_) {
         return [];
     }
+}
+
+function getOnlinePlayerById(playerId) {
+    const pid = Math.trunc(Number(playerId));
+    if (!Number.isFinite(pid) || pid <= 0) return null;
+    try {
+        if (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getById === 'function') {
+            const direct = PlayerManager.getById(pid);
+            if (direct && direct.connected !== false) return direct;
+        }
+    } catch (_) {}
+    const list = getOnlinePlayersList();
+    return list.find((p) => Number(p?.id || 0) === pid && p?.connected !== false) || null;
 }
 
 function getOnlinePlayerByCharId(charId) {
@@ -71,6 +88,7 @@ const service = createClassesService({
     getHousesApi: () => Houses,
     getXpApi: () => ViccsCore?.xp || null,
     getAuditApi: () => ViccsCore?.audit || null,
+    getRolesApi: () => ViccsCore?.roles || null,
     getOnlinePlayerByCharId,
     getOnlinePlayers: getOnlinePlayersList,
     events: Events,
@@ -214,10 +232,7 @@ function resolvePlayerFromEvent(payload) {
     if (!payload) return null;
     if (payload.player && typeof payload.player === 'object') return payload.player;
     const pid = Number(payload.playerId ?? payload.id ?? 0);
-    if (pid > 0 && typeof Player?.all === 'function') {
-        const list = Player.all() || [];
-        return list.find((p) => Number(p?.id || 0) === pid) || null;
-    }
+    if (pid > 0) return getOnlinePlayerById(pid);
     return null;
 }
 
@@ -323,12 +338,17 @@ Events.onClient('viccs:classes:awardPoints', (player, raw) => {
     }).catch(() => {});
 });
 Events.onClient('viccs:classes:startLessonMinigame', (player, raw) => {
-    void service.startLessonMinigame(player, parsePayload(raw)).then((res) => {
+    const req = parsePayload(raw);
+    void service.startLessonMinigame(player, req).then((res) => {
+        const total = typeof res?.totalRequested === 'number'
+            ? res.totalRequested
+            : (Array.isArray(res?.sessions) ? res.sessions.length : 0);
+        const delivered = typeof res?.deliveredCount === 'number' ? res.deliveredCount : 0;
+        const offlineIds = Array.isArray(res?.offlineStudentIds) ? res.offlineStudentIds : [];
+        const failedIds = Array.isArray(res?.emitFailedStudentIds) ? res.emitFailedStudentIds : [];
         if (!res?.ok) {
             ViccsUi?.notify?.(player, { title: 'Ensinar Feitiço', message: res?.message || 'Não foi possível iniciar o minigame.', tone: 'warning' });
         } else {
-            const total = Array.isArray(res.sessions) ? res.sessions.length : 0;
-            const delivered = typeof res.deliveredCount === 'number' ? res.deliveredCount : total;
             const missing = Math.max(0, total - delivered);
             if (delivered === total) {
                 ViccsUi?.notify?.(player, { title: 'Ensinar Feitiço', message: `Minigame iniciado para ${delivered} aluno(s).`, tone: 'success' });
@@ -338,9 +358,73 @@ Events.onClient('viccs:classes:startLessonMinigame', (player, raw) => {
                 ViccsUi?.notify?.(player, { title: 'Ensinar Feitiço', message: `Nenhum aluno recebeu o minigame (${missing} offline ou falha de envio).`, tone: 'warning' });
             }
         }
+        try {
+            player.emit('viccs:classes:minigame:deliverySummary', JSON.stringify({
+                ok: Boolean(res?.ok),
+                spellId: String(req.spellId || ''),
+                totalRequested: total,
+                deliveredCount: delivered,
+                offlineStudentIds: offlineIds,
+                emitFailedStudentIds: failedIds,
+                message: res?.message || '',
+            }));
+        } catch (_) {}
         return emitTeacherState(player);
     }).catch((err) => {
         logger.error(`[minigame:start] erro inesperado: ${err instanceof Error ? err.message : String(err)}`);
+    });
+});
+Events.onClient('viccs:classes:minigame:cancelSession', (player, raw) => {
+    void service.cancelLearningSession(player, parsePayload(raw)).then((res) => {
+        ViccsUi?.notify?.(player, { title: 'Minigame', message: res?.message || 'Operação concluída.', tone: res?.ok ? 'info' : 'warning' });
+        return emitTeacherState(player);
+    }).catch((err) => {
+        logger.error(`[minigame:cancelSession] erro: ${err instanceof Error ? err.message : String(err)}`);
+    });
+});
+Events.onClient('viccs:classes:minigame:deleteSession', (player, raw) => {
+    void service.deleteLearningSession(player, parsePayload(raw)).then((res) => {
+        ViccsUi?.notify?.(player, { title: 'Minigame', message: res?.message || 'Operação concluída.', tone: res?.ok ? 'info' : 'warning' });
+        return emitTeacherState(player);
+    }).catch((err) => {
+        logger.error(`[minigame:deleteSession] erro: ${err instanceof Error ? err.message : String(err)}`);
+    });
+});
+Events.onClient('viccs:classes:minigame:clearExpired', (player, raw) => {
+    void service.purgeExpiredSessions(player, parsePayload(raw)).then((res) => {
+        ViccsUi?.notify?.(player, { title: 'Minigame', message: res?.message || 'Operação concluída.', tone: res?.ok ? 'info' : 'warning' });
+        return emitTeacherState(player);
+    }).catch((err) => {
+        logger.error(`[minigame:clearExpired] erro: ${err instanceof Error ? err.message : String(err)}`);
+    });
+});
+Events.onClient('viccs:classes:minigame:resendSession', (player, raw) => {
+    void service.resendLearningSession(player, parsePayload(raw)).then((res) => {
+        ViccsUi?.notify?.(player, { title: 'Minigame', message: res?.message || 'Operação concluída.', tone: res?.ok && res.deliveredCount > 0 ? 'success' : 'warning' });
+        if (res) {
+            try {
+                player.emit('viccs:classes:minigame:deliverySummary', JSON.stringify({
+                    ok: Boolean(res.ok),
+                    spellId: String(res.sessions?.[0]?.spell_id || ''),
+                    totalRequested: typeof res.totalRequested === 'number' ? res.totalRequested : 1,
+                    deliveredCount: typeof res.deliveredCount === 'number' ? res.deliveredCount : 0,
+                    offlineStudentIds: Array.isArray(res.offlineStudentIds) ? res.offlineStudentIds : [],
+                    emitFailedStudentIds: Array.isArray(res.emitFailedStudentIds) ? res.emitFailedStudentIds : [],
+                    message: res.message || '',
+                }));
+            } catch (_) {}
+        }
+        return emitTeacherState(player);
+    }).catch((err) => {
+        logger.error(`[minigame:resendSession] erro: ${err instanceof Error ? err.message : String(err)}`);
+    });
+});
+Events.onClient('viccs:classes:lessons:reactivateAll', (player) => {
+    void service.reactivateArchivedLessons(player).then((res) => {
+        ViccsUi?.notify?.(player, { title: 'Programa Escolar', message: res?.message || 'Operação concluída.', tone: res?.ok ? 'success' : 'warning' });
+        return emitTeacherState(player);
+    }).catch((err) => {
+        logger.error(`[lessons:reactivateAll] erro: ${err instanceof Error ? err.message : String(err)}`);
     });
 });
 
@@ -460,8 +544,9 @@ Events.onClient('viccs:classes:ceremony:end', (player, raw) => {
 
 Events.on('viccs:sorting:queueUpdated', (view) => {
     try {
-        const players = typeof Player?.all === 'function' ? Player.all() : [];
+        const players = getOnlinePlayersList();
         for (const p of players) {
+            if (!p || p.connected === false) continue;
             void service.isTeacher(p).then((ok) => {
                 if (ok) {
                     try { p.emit('viccs:classes:ceremonyState', JSON.stringify(view)); } catch (_) {}
@@ -493,7 +578,7 @@ Events.on('viccs:classes:teacherChanged', (payload) => {
 });
 Events.on('viccs:classes:curriculumUpdated', () => {
     try {
-        const players = typeof Player?.all === 'function' ? Player.all() : [];
+        const players = getOnlinePlayersList();
         for (const p of players) {
             if (p && p.connected !== false) void emitStudentState(p).catch(() => {});
         }
@@ -511,6 +596,7 @@ Exports.register('classes', Object.freeze({
     createLesson: (player, payload) => service.createLesson(player, payload),
     updateLesson: (player, payload) => service.updateLesson(player, payload),
     deleteLesson: (player, payload) => service.deleteLesson(player, payload),
+    reactivateArchivedLessons: (player) => service.reactivateArchivedLessons(player),
     markAttendance: (player, payload) => service.markAttendance(player, payload),
     awardHousePoints: (player, payload) => service.awardHousePoints(player, payload),
 }));
@@ -529,6 +615,10 @@ Exports.register('professions', Object.freeze({
 }));
 Exports.register('minigame', Object.freeze({
     start: (player, payload) => service.startLessonMinigame(player, payload),
+    cancelSession: (player, payload) => service.cancelLearningSession(player, payload),
+    deleteSession: (player, payload) => service.deleteLearningSession(player, payload),
+    purgeExpired: (player, payload) => service.purgeExpiredSessions(player, payload),
+    resendSession: (player, payload) => service.resendLearningSession(player, payload),
     submit: (player, payload) => service.submitMinigameAttempt(player, payload),
     resolveSpellPath: (spellId, category) => service.resolveSpellPath(spellId, category),
 }));

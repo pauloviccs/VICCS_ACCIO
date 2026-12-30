@@ -23,6 +23,7 @@
   const selectedStudents = new Set();
   let selectedSpellId = '';
   let maxAttempts = 3;
+  let lastDeliverySummary = null;
 
   const HOUSE_OPTIONS = [
     ['all', 'Todas'],
@@ -132,13 +133,26 @@
     return out;
   }
 
+  function isActiveSession(s) {
+    const st = String(s?.status || '').toLowerCase();
+    return st === 'waiting' || st === 'in_progress';
+  }
+
   function dedupeSessions(list) {
     if (!Array.isArray(list)) return [];
+    const sorted = list
+      .map((row, idx) => ({ row, idx }))
+      .filter((item) => item.row)
+      .sort((a, b) => {
+        const rA = isActiveSession(a.row) ? 0 : 1;
+        const rB = isActiveSession(b.row) ? 0 : 1;
+        if (rA !== rB) return rA - rB;
+        return a.idx - b.idx;
+      });
     const seenIds = new Set();
     const seenPairs = new Set();
     const out = [];
-    for (const s of list) {
-      if (!s) continue;
+    for (const { row: s } of sorted) {
       const sid = String(s.sessionId ?? s.session_id ?? '').trim();
       if (sid) {
         if (seenIds.has(sid)) continue;
@@ -190,8 +204,20 @@
   function statusLabelPt(st) {
     if (st === 'completed') return 'Concluiu';
     if (st === 'failed') return 'Falhou';
+    if (st === 'cancelled') return 'Cancelada';
+    if (st === 'expired') return 'Expirada';
     if (st === 'in_progress') return 'Em andamento';
     return 'Aguardando';
+  }
+
+  function selectOffering(nextId) {
+    if (selectedOfferingId !== nextId) {
+      selectedStudents.clear();
+      lastDeliverySummary = null;
+      const nextOff = (state.offerings || []).find((o) => o.id === nextId);
+      if (nextOff?.spellId) selectedSpellId = nextOff.spellId;
+    }
+    selectedOfferingId = nextId;
   }
 
   function getSelectedOffering() {
@@ -235,7 +261,7 @@
         info.appendChild(badges);
         row.appendChild(info);
         b.appendChild(row);
-        b.addEventListener('click', () => { selectedOfferingId = o.id; selectedLessonId = null; creatingLesson = false; confirmDeleteLessonId = null; render(); });
+        b.addEventListener('click', () => { selectOffering(o.id); selectedLessonId = null; creatingLesson = false; confirmDeleteLessonId = null; render(); });
         listCard.appendChild(b);
       }
     }
@@ -659,7 +685,49 @@
     });
     card.appendChild(form);
     wrap.append(listCard, card);
+    if (!(state.lessons || []).length) {
+      const emptyBox = el('div', 'tch-card');
+      emptyBox.append(
+        el('div', 'tch-kicker', 'Nenhuma aula ativa no programa'),
+        el('p', 'tch-stu-meta', 'Todas as aulas do programa escolar estão arquivadas ou removidas. Você pode restaurar as aulas padrão.'),
+      );
+      const restoreBtn = el('button', 'btn-primary tch-btn', 'Reativar Aulas Padrão');
+      restoreBtn.type = 'button';
+      restoreBtn.addEventListener('click', () => emitAction('viccs:classes:lessons:reactivateAll', {}));
+      emptyBox.appendChild(restoreBtn);
+      const emptyWrap = el('div', 'tch-section-stack');
+      emptyWrap.append(emptyBox, wrap);
+      return emptyWrap;
+    }
     return wrap;
+  }
+
+  function renderSessionRow(s, isActive) {
+    const row = el('div', 'tch-roster-row');
+    const info = el('div', '');
+    const reasonSuffix = s.lastReason && s.lastReason !== 'ok' ? ` · ${s.lastReason}` : '';
+    info.append(
+      el('strong', '', s.studentName),
+      el('div', 'tch-stu-meta', `${s.spellId} · Tentativa ${s.attemptsUsed}/${s.maxAttempts}${s.isPractice ? ' · Prática' : ''}${reasonSuffix}`),
+    );
+    const pill = el('span', `tch-status-pill is-${s.status}`, statusLabelPt(s.status));
+    const acts = el('div', 'tch-queue-acts');
+    const resendBtn = el('button', 'btn-secondary tch-btn-sm', 'Reenviar');
+    resendBtn.type = 'button';
+    resendBtn.addEventListener('click', () => emitAction('viccs:classes:minigame:resendSession', { sessionId: s.sessionId }));
+    acts.appendChild(resendBtn);
+    if (isActive) {
+      const cancelBtn = el('button', 'btn-secondary tch-btn-sm', 'Cancelar');
+      cancelBtn.type = 'button';
+      cancelBtn.addEventListener('click', () => emitAction('viccs:classes:minigame:cancelSession', { sessionId: s.sessionId }));
+      acts.appendChild(cancelBtn);
+    }
+    const delBtn = el('button', 'btn-secondary tch-btn-sm tch-danger-btn', 'Remover');
+    delBtn.type = 'button';
+    delBtn.addEventListener('click', () => emitAction('viccs:classes:minigame:deleteSession', { sessionId: s.sessionId }));
+    acts.appendChild(delBtn);
+    row.append(info, pill, acts);
+    return row;
   }
 
   function renderEnsinar() {
@@ -667,6 +735,23 @@
     const off = getSelectedOffering();
     const left = el('div', 'tch-card');
     left.appendChild(el('div', 'tch-kicker', 'Ensinar Feitiço (Minigame Obrigatório)'));
+
+    if ((state.offerings || []).length > 1) {
+      const offSel = document.createElement('select');
+      for (const o of state.offerings) {
+        const opt = document.createElement('option');
+        opt.value = String(o.id);
+        opt.textContent = `${o.subjectName} · ${o.lessonTitle} (${o.dateLabel || '—'})`;
+        if (off && o.id === off.id) opt.selected = true;
+        offSel.appendChild(opt);
+      }
+      offSel.addEventListener('change', () => {
+        selectOffering(Number(offSel.value));
+        render();
+      });
+      const fOff = el('div', 'tch-field'); fOff.append(el('label', '', 'Turma'), offSel);
+      left.appendChild(fOff);
+    }
 
     const spellSel = document.createElement('select');
     const catalog = state.spellCatalog || [];
@@ -723,22 +808,41 @@
     });
     left.appendChild(startBtn);
 
+    if (lastDeliverySummary) {
+      const offlineCnt = Array.isArray(lastDeliverySummary.offlineStudentIds) ? lastDeliverySummary.offlineStudentIds.length : 0;
+      const failCnt = Array.isArray(lastDeliverySummary.emitFailedStudentIds) ? lastDeliverySummary.emitFailedStudentIds.length : 0;
+      const summaryText = `Último envio: ${lastDeliverySummary.deliveredCount}/${lastDeliverySummary.totalRequested} entregue(s)` +
+        (offlineCnt > 0 ? ` · ${offlineCnt} offline` : '') +
+        (failCnt > 0 ? ` · ${failCnt} falha(s) de envio` : '');
+      left.appendChild(el('div', 'tch-stu-meta', summaryText));
+    }
+
     const right = el('div', 'tch-card');
-    right.appendChild(el('div', 'tch-kicker', 'Progresso em Tempo Real'));
+    const rightHead = el('div', 'tch-catalog-header');
+    rightHead.appendChild(el('div', 'tch-kicker', 'Progresso em Tempo Real'));
+    const clearExpBtn = el('button', 'btn-secondary tch-btn-sm', 'Limpar Expiradas');
+    clearExpBtn.type = 'button';
+    clearExpBtn.addEventListener('click', () => emitAction('viccs:classes:minigame:clearExpired', {}));
+    rightHead.appendChild(clearExpBtn);
+    right.appendChild(rightHead);
+
     const sessions = dedupeSessions(state.sessions || []);
+    const activeList = sessions.filter((s) => isActiveSession(s));
+    const historyList = sessions.filter((s) => !isActiveSession(s));
     if (!sessions.length) {
       right.appendChild(el('p', 'tch-stu-meta', 'Nenhuma sessão de minigame iniciada ainda.'));
     } else {
-      for (const s of sessions) {
-        const row = el('div', 'tch-roster-row');
-        const info = el('div', '');
-        info.append(
-          el('strong', '', s.studentName),
-          el('div', 'tch-stu-meta', `${s.spellId} · Tentativa ${s.attemptsUsed}/${s.maxAttempts}${s.isPractice ? ' · Prática' : ''}`),
-        );
-        const pill = el('span', `tch-status-pill is-${s.status}`, statusLabelPt(s.status));
-        row.append(info, pill);
-        right.appendChild(row);
+      if (activeList.length) {
+        const activeHead = el('div', 'tch-badge-row');
+        activeHead.appendChild(el('span', 'tch-badge is-curriculum', `Ativas (${activeList.length})`));
+        right.appendChild(activeHead);
+        for (const s of activeList) right.appendChild(renderSessionRow(s, true));
+      }
+      if (historyList.length) {
+        const histHead = el('div', 'tch-badge-row');
+        histHead.appendChild(el('span', 'tch-badge is-other', `Histórico / Expiradas (${historyList.length})`));
+        right.appendChild(histHead);
+        for (const s of historyList) right.appendChild(renderSessionRow(s, false));
       }
     }
 
@@ -919,11 +1023,19 @@
   const onState = (raw) => {
     const data = parsePayload(raw);
     if (!data || typeof data !== 'object') return;
+    const prevOfferingId = selectedOfferingId;
     const next = { ...state, ...data };
     if (Array.isArray(data.offerings)) next.offerings = dedupeOfferings(data.offerings);
     if (Array.isArray(data.sessions)) next.sessions = dedupeSessions(data.sessions);
     state = next;
-    if (!selectedOfferingId && state.offerings?.[0]) selectedOfferingId = state.offerings[0].id;
+    if (!selectedOfferingId && state.offerings?.[0]) {
+      selectedOfferingId = state.offerings[0].id;
+    } else if (selectedOfferingId && !(state.offerings || []).some((o) => o.id === selectedOfferingId)) {
+      selectedOfferingId = state.offerings?.[0]?.id || null;
+    }
+    if (prevOfferingId && selectedOfferingId !== prevOfferingId) {
+      selectedStudents.clear();
+    }
     if (selectedLessonId && !(state.lessons || []).some((l) => l.id === selectedLessonId)) {
       selectedLessonId = null;
       confirmDeleteLessonId = null;
@@ -932,6 +1044,12 @@
       editingOfferingId = null;
     }
     render();
+  };
+  const onDeliverySummary = (raw) => {
+    const data = parsePayload(raw);
+    if (!data || typeof data !== 'object') return;
+    lastDeliverySummary = data;
+    if (activeTab === 'ensinar') render();
   };
   const onSessionUpdated = (raw) => {
     const upd = parsePayload(raw);
@@ -967,13 +1085,18 @@
     if (activeTab === 'cerimonia') render();
   };
 
-  window.addEventListener('viccs:classes:teacher:state', (ev) => onState(ev.detail));
-  window.addEventListener('viccs:classes:ceremony:state', (ev) => onCeremonyState(ev.detail));
-  window.addEventListener('viccs:classes:minigame:sessionUpdated', (ev) => onSessionUpdated(ev.detail));
-  if (typeof Web !== 'undefined' && typeof Web.on === 'function') {
-    Web.on('viccs:classes:teacher:state', onState);
-    Web.on('viccs:classes:ceremony:state', onCeremonyState);
-    Web.on('viccs:classes:minigame:sessionUpdated', onSessionUpdated);
+  if (!window.__viccsClassesTeacherListenersBound) {
+    window.__viccsClassesTeacherListenersBound = true;
+    window.addEventListener('viccs:classes:teacher:state', (ev) => onState(ev.detail));
+    window.addEventListener('viccs:classes:ceremony:state', (ev) => onCeremonyState(ev.detail));
+    window.addEventListener('viccs:classes:minigame:sessionUpdated', (ev) => onSessionUpdated(ev.detail));
+    window.addEventListener('viccs:classes:minigame:deliverySummary', (ev) => onDeliverySummary(ev.detail));
+    if (typeof Web !== 'undefined' && typeof Web.on === 'function') {
+      Web.on('viccs:classes:teacher:state', onState);
+      Web.on('viccs:classes:ceremony:state', onCeremonyState);
+      Web.on('viccs:classes:minigame:sessionUpdated', onSessionUpdated);
+      Web.on('viccs:classes:minigame:deliverySummary', onDeliverySummary);
+    }
   }
   try { if (typeof callEvent === 'function') callEvent('ready', '{}'); } catch (_) {}
   render();

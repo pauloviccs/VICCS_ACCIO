@@ -168,7 +168,7 @@ test('downedService: configurePvp, entrada em desmaio e reanimação em campo (E
     assert.equal(reviveRes.handled, true);
     assert.equal(reviveRes.revived, true);
     assert.equal(victim.calls.endKneel, 1);
-    assert.deepEqual(victim.calls.revive, [{ health: 45 }]);
+    assert.deepEqual(victim.calls.revive, []);
     assert.equal(service.isDowned(victim), false);
     assert.equal(await repo.get(1001), null);
     assert.equal(victim.uiEvents.at(-1).payload.visible, false);
@@ -204,7 +204,7 @@ test('downedService: desistir (aluno -> Enfermaria, civil -> Hogsmeade, aluno po
         x: 357217.12,
         y: -449001.59,
         z: -77697,
-        yaw: -2.65,
+        yaw: { yaw: -2.65, snapToGround: true, groundSnapDistance: 2000 },
     });
 
     // Civil -> Hogsmeade (mesmo se tentar pedir hospital)
@@ -350,7 +350,7 @@ test('inventory-grid-service purgeUnsafeItems respeita keepSafeSlots=true (4 saf
         getInventoryApi: () => ({
             inventory: {
                 get: async () => ({ items: sampleItems }),
-                remove: async (_p, payload) => { customRemoved.push(payload); },
+                remove: async (_p, name, amount, itemOptions) => { customRemoved.push({ name, amount, itemOptions }); },
             },
             native: { save: async () => {} },
         }),

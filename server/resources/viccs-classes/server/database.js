@@ -189,7 +189,36 @@ function createClassesDatabase({ mysql, logger }) {
             },
         ]);
         ready = true;
+        try {
+            const counts = await getLessonCounts();
+            if (counts.totalCount > 0 && counts.activeCount === 0) {
+                const restored = await reactivateArchivedLessons();
+                logger?.info?.(`Todas as lições estavam arquivadas — reativadas automaticamente (total=${counts.totalCount}, afetadas=${restored.affected})`);
+            }
+        } catch (err) {
+            logger?.warn?.(`Falha ao verificar lições arquivadas no init: ${err instanceof Error ? err.message : String(err)}`);
+        }
         logger?.info?.('Tabelas viccs_class_*, viccs_house_point_entries e viccs_character_professions verificadas (v3)');
+    }
+
+    async function getLessonCounts() {
+        const row = await mysql.single(
+            'SELECT COUNT(*) AS total_cnt, SUM(CASE WHEN COALESCE(archived, 0) = 0 THEN 1 ELSE 0 END) AS active_cnt FROM viccs_class_lessons',
+            [],
+        );
+        return {
+            totalCount: Number(row?.total_cnt || 0),
+            activeCount: Number(row?.active_cnt || 0),
+        };
+    }
+
+    async function reactivateArchivedLessons() {
+        const res = await mysql.query(
+            'UPDATE viccs_class_lessons SET archived = 0 WHERE archived = 1',
+            [],
+        );
+        const affected = Number(res?.affectedRows ?? res?.changedRows ?? 0);
+        return { affected };
     }
 
     async function seedCatalog(subjects = [], lessons = []) {
@@ -331,6 +360,8 @@ function createClassesDatabase({ mysql, logger }) {
             );
             return await mysql.single('SELECT * FROM viccs_class_lessons WHERE id = ?', [String(id)]);
         },
+        getLessonCounts,
+        reactivateArchivedLessons,
         // Offerings
         async getOffering(id) {
             return await mysql.single('SELECT * FROM viccs_class_offerings WHERE id = ?', [Number(id)]);
@@ -479,17 +510,72 @@ function createClassesDatabase({ mysql, logger }) {
             );
             return await mysql.single('SELECT * FROM viccs_class_learning_sessions WHERE session_id = ?', [String(sessionId)]);
         },
-        async listLearningSessionsForTeacher(teacherCharacterId, offeringId = null) {
-            const rows = offeringId
+        async listLearningSessionsForTeacher(teacherCharacterId, offeringId = null, { statusFilter = null } = {}) {
+            const wheres = ['teacher_character_id = ?'];
+            const params = [Number(teacherCharacterId)];
+            if (offeringId) {
+                wheres.push('offering_id = ?');
+                params.push(Number(offeringId));
+            }
+            if (statusFilter === 'active') {
+                wheres.push("status IN ('waiting', 'in_progress')");
+            } else if (statusFilter === 'history') {
+                wheres.push("status NOT IN ('waiting', 'in_progress')");
+            }
+            const rows = await mysql.query(
+                `SELECT * FROM viccs_class_learning_sessions WHERE ${wheres.join(' AND ')} ORDER BY CASE WHEN status IN ('waiting', 'in_progress') THEN 0 ELSE 1 END ASC, created_at DESC, session_id DESC LIMIT 80`,
+                params,
+            );
+            return dedupeRowsByKey(rows, (r) => String(r.session_id || ''));
+        },
+        async expireStaleLearningSessions() {
+            const res = await mysql.query(
+                "UPDATE viccs_class_learning_sessions SET status = 'expired', last_reason = IF(last_reason = '', 'expired', last_reason) WHERE status IN ('waiting', 'in_progress') AND expires_at < NOW()",
+                [],
+            );
+            return Number(res?.affectedRows ?? res?.changedRows ?? 0);
+        },
+        async cancelLearningSession(sessionId, teacherCharId = null, { isStaff = false } = {}) {
+            const sid = String(sessionId || '').trim();
+            if (!sid) return null;
+            if (!isStaff && teacherCharId !== null && teacherCharId !== undefined) {
+                await mysql.query(
+                    "UPDATE viccs_class_learning_sessions SET status = 'cancelled', last_reason = 'cancelled_by_teacher' WHERE session_id = ? AND teacher_character_id = ? AND status IN ('waiting', 'in_progress')",
+                    [sid, Number(teacherCharId)],
+                );
+            } else {
+                await mysql.query(
+                    "UPDATE viccs_class_learning_sessions SET status = 'cancelled', last_reason = 'cancelled_by_teacher' WHERE session_id = ? AND status IN ('waiting', 'in_progress')",
+                    [sid],
+                );
+            }
+            return await mysql.single('SELECT * FROM viccs_class_learning_sessions WHERE session_id = ?', [sid]);
+        },
+        async deleteLearningSession(sessionId, teacherCharId = null, { isStaff = false } = {}) {
+            const sid = String(sessionId || '').trim();
+            if (!sid) return 0;
+            const res = (!isStaff && teacherCharId !== null && teacherCharId !== undefined)
                 ? await mysql.query(
-                    'SELECT * FROM viccs_class_learning_sessions WHERE teacher_character_id = ? AND offering_id = ? ORDER BY created_at DESC, session_id DESC LIMIT 80',
-                    [Number(teacherCharacterId), Number(offeringId)],
+                    'DELETE FROM viccs_class_learning_sessions WHERE session_id = ? AND teacher_character_id = ?',
+                    [sid, Number(teacherCharId)],
                 )
                 : await mysql.query(
-                    'SELECT * FROM viccs_class_learning_sessions WHERE teacher_character_id = ? ORDER BY created_at DESC, session_id DESC LIMIT 80',
-                    [Number(teacherCharacterId)],
+                    'DELETE FROM viccs_class_learning_sessions WHERE session_id = ?',
+                    [sid],
                 );
-            return dedupeRowsByKey(rows, (r) => String(r.session_id || ''));
+            return Number(res?.affectedRows ?? 0);
+        },
+        async purgeExpiredSessions(teacherCharId = null, { isStaff = false } = {}) {
+            const res = (!isStaff && teacherCharId !== null && teacherCharId !== undefined)
+                ? await mysql.query(
+                    "DELETE FROM viccs_class_learning_sessions WHERE teacher_character_id = ? AND status IN ('expired', 'cancelled')",
+                    [Number(teacherCharId)],
+                )
+                : await mysql.query(
+                    "DELETE FROM viccs_class_learning_sessions WHERE status IN ('expired', 'cancelled')",
+                    [],
+                );
+            return Number(res?.affectedRows ?? 0);
         },
         // Nominal house points entries
         async insertHousePointEntry(e) {

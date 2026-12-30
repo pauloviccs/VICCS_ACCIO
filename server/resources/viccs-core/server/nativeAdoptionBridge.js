@@ -61,6 +61,16 @@ const DEFAULT_ENTRIES = Object.freeze([
         windowMs: 60000,
         reason: 'Pedra da Lua de veios naturais (teto conservador anti-faucet).',
     }),
+    Object.freeze({
+        itemId: 'WoundCleaning',
+        holder: 'HealthPotionStorage',
+        enabled: true,
+        uniqueOnly: false,
+        maxCount: 5,
+        maxPerWindow: 10,
+        windowMs: 60000,
+        reason: 'Fase 1 reteste 12d: permitir pocao Wiggenweld nativa no HealthPotionStorage.',
+    }),
 ]);
 
 const NON_RETRYABLE_CODES = new Set([

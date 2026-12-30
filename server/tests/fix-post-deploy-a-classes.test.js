@@ -247,7 +247,7 @@ test('service.js: startLessonMinigame entrega para TODOS os alunos selecionados 
     });
 
     assert.equal(startRes.ok, true);
-    assert.equal(startRes.sessions.length, 4, 'IDs duplicados devem virar exatamente 4 sessões (201, 202, 203, 999)');
+    assert.equal(startRes.sessions.length, 3, 'IDs duplicados devem virar 3 sessões online (201, 202, 203), sem sessão órfã para 999');
     assert.equal(startRes.deliveredCount, 3, 'Todos os 3 alunos online devem receber o evento');
     assert.deepEqual(startRes.offlineStudentIds, [999]);
     assert.deepEqual(startRes.emitFailedStudentIds, []);
@@ -267,7 +267,7 @@ test('service.js: startLessonMinigame entrega para TODOS os alunos selecionados 
     assert.equal(tState.offerings[0].roster.length, 3);
     assert.deepEqual(tState.offerings[0].roster.map((r) => r.characterId), [201, 202, 203]);
     assert.equal(tState.offerings[0].roster[0].attendanceStatus, 'present');
-    assert.equal(tState.sessions.length, 4, 'sessão antiga duplicada de 201+Lumos não deve aparecer');
+    assert.equal(tState.sessions.length, 3, 'sessão antiga duplicada de 201+Lumos não deve aparecer e 999 offline não cria sessão');
 });
 
 test('server/main.js: lookup de aluno online e notificação precisa de entrega parcial/offline em startLessonMinigame', async () => {
@@ -311,7 +311,10 @@ test('server/main.js: lookup de aluno online e notificação precisa de entrega 
         Imports: { get: (n) => mockExports[n] || null },
         Exports: { register() {} },
         Events: { on() {}, onClient(ev, fn) { clientEvents.set(ev, fn); }, emit() {} },
-        Player: { all: () => [teacher, stuOnline] },
+        PlayerManager: {
+            getAll: () => [teacher, stuOnline],
+            getById: (id) => [teacher, stuOnline].find((p) => Number(p.id) === Number(id)) || null,
+        },
         console,
         setTimeout,
         clearTimeout,

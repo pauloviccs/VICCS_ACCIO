@@ -316,7 +316,7 @@ test('5. loadout-service migra slot legado, preserva loadouts 1–3 no sync nati
     const syncedAssignments = [];
     const db = createSpellsDb({ mysql, logger: { info() {} } });
     await db.init();
-    assert.deepEqual(migrations[0], { stream: 'viccs-spells', versions: [1, 2] });
+    assert.deepEqual(migrations[0], { stream: 'viccs-spells', versions: [1, 2, 3] });
 
     const service = createLoadoutService({
         database: db,
@@ -335,14 +335,18 @@ test('5. loadout-service migra slot legado, preserva loadouts 1–3 no sync nati
     await service.setLoadout(7, 1, ['Levioso', 'Depulso', null, null], { player });
     await service.setLoadout(7, 3, ['Incendio', 'Confringo', 'Glacius', 'Diffindo'], { player });
 
-    // Troca para loadout 1 (II) e garante que nenhum loadout 1–3 foi zerado
+    // Troca para loadout 1 (II): projeta o conjunto ativo no diamante nativo 0 sem perder os 4 conjuntos em DB/RAM
     const cycled1 = await service.cycleLoadout(7, 1, { player });
     assert.equal(cycled1.activeLoadoutIndex, 1);
     assert.equal(cycled1.activeLoadoutRoman, 'II');
     const lastSync = syncedAssignments[syncedAssignments.length - 1];
-    assert.deepEqual(lastSync[0], ['Lumos', 'Accio', null, null]);
-    assert.deepEqual(lastSync[1], ['Levioso', 'Depulso', null, null]);
-    assert.deepEqual(lastSync[3], ['Incendio', 'Confringo', 'Glacius', 'Diffindo']);
+    assert.deepEqual(lastSync[0], ['Levioso', 'Depulso', null, null]);
+    assert.deepEqual(lastSync[1], [null, null, null, null]);
+    assert.deepEqual(lastSync[3], [null, null, null, null]);
+    const savedAll = await service.getLoadouts(7);
+    assert.deepEqual(savedAll.loadouts[0], ['Lumos', 'Accio', null, null]);
+    assert.deepEqual(savedAll.loadouts[1], ['Levioso', 'Depulso', null, null]);
+    assert.deepEqual(savedAll.loadouts[3], ['Incendio', 'Confringo', 'Glacius', 'Diffindo']);
 
     // Ciclo reverso 0 - 1 -> 3 (IV)
     await service.setActiveLoadout(7, 0, { player });

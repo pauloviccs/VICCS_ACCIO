@@ -182,6 +182,12 @@ function evaluateMinigameAttempt({ session, telemetry = {}, minigameConfig = {},
     if (status === 'failed') {
         return { ok: false, code: 'no_attempts_left', message: 'Tentativas esgotadas para esta sessão.' };
     }
+    if (status === 'cancelled') {
+        return { ok: false, code: 'session_cancelled', message: 'Esta sessão foi cancelada pelo professor.' };
+    }
+    if (status === 'expired') {
+        return { ok: false, code: 'session_expired', message: 'Esta sessão expirou.' };
+    }
     const expiresAt = new Date(session.expires_at || session.expiresAt || 0);
     if (session.expires_at && !Number.isNaN(expiresAt.getTime()) && now.getTime() > expiresAt.getTime()) {
         return { ok: false, code: 'session_expired', nextStatus: 'failed', message: 'Tempo da sessão expirado.' };
@@ -286,13 +292,26 @@ function dedupeRosterEntries(rows) {
     return [...byCharId.values()];
 }
 
+function isActiveSessionStatus(status) {
+    const s = String(status || '').trim().toLowerCase();
+    return s === 'waiting' || s === 'in_progress';
+}
+
 function dedupeLearningSessions(rows) {
     if (!Array.isArray(rows) || rows.length === 0) return [];
+    const sorted = rows
+        .map((row, idx) => ({ row, idx }))
+        .filter((item) => item.row)
+        .sort((a, b) => {
+            const rankA = isActiveSessionStatus(a.row.status) ? 0 : 1;
+            const rankB = isActiveSessionStatus(b.row.status) ? 0 : 1;
+            if (rankA !== rankB) return rankA - rankB;
+            return a.idx - b.idx;
+        });
     const seenSessionIds = new Set();
     const seenStudentSpell = new Set();
     const out = [];
-    for (const s of rows) {
-        if (!s) continue;
+    for (const { row: s } of sorted) {
         const sid = String(s.session_id ?? s.sessionId ?? '').trim();
         if (sid) {
             if (seenSessionIds.has(sid)) continue;
@@ -319,6 +338,8 @@ function createClassesService({
     getHousesApi = () => null,
     getXpApi = () => null,
     getAuditApi = () => null,
+    getRolesApi = () => null,
+    isStaffFn = null,
     getOnlinePlayerByCharId = () => null,
     getOnlinePlayers = null,
     nowFn = () => new Date(),
@@ -327,6 +348,43 @@ function createClassesService({
     professionsCatalog = null,
     professionsConfigPath = null,
 } = {}) {
+    function checkIsStaff(player) {
+        try {
+            if (typeof isStaffFn === 'function') return Boolean(isStaffFn(player));
+            const roles = getRolesApi?.();
+            if (typeof roles?.isStaff === 'function') return Boolean(roles.isStaff(player));
+        } catch (_) {}
+        return false;
+    }
+
+    async function expireStaleSafe() {
+        if (typeof database?.expireStaleLearningSessions !== 'function') return 0;
+        try {
+            return Number(await database.expireStaleLearningSessions()) || 0;
+        } catch (_) {
+            return 0;
+        }
+    }
+
+    function formatSessionRow(s) {
+        const status = String(s.status || 'waiting');
+        return {
+            sessionId: s.session_id,
+            offeringId: s.offering_id ? Number(s.offering_id) : null,
+            lessonId: s.lesson_id || null,
+            spellId: s.spell_id,
+            studentCharacterId: normalizeCharId(s.student_character_id),
+            studentName: s.student_name,
+            isPractice: Boolean(s.is_practice),
+            attemptsUsed: Number(s.attempts_used || 0),
+            maxAttempts: Number(s.max_attempts || 3),
+            status,
+            isActive: isActiveSessionStatus(status),
+            lastReason: s.last_reason || '',
+            expiresAt: s.expires_at || null,
+            createdAt: s.created_at || null,
+        };
+    }
     const seasonCfg = config.season || {};
     const termId = String(seasonCfg.termId || '2000-2001-s1');
     const makeupCfg = config.makeup || { pagesPerSeason: 6, weeklyLimitPerSubject: 1, tutorAvailable: true, tutorLabel: 'Monitoria de Reposições' };
@@ -891,6 +949,7 @@ function createClassesService({
         if (!gate.ok) return gate;
         const { teacher } = gate;
         const teacherCharId = Number(teacher.character_id);
+        await expireStaleSafe();
         const [subjects, lessons, offerings, sessions] = await Promise.all([
             database.listSubjects(),
             database.listLessons(),
@@ -946,6 +1005,9 @@ function createClassesService({
         }
 
         const dedupedSessions = dedupeLearningSessions(sessions);
+        const formattedSessions = dedupedSessions.map(formatSessionRow);
+        const activeSessions = formattedSessions.filter((s) => s.isActive);
+        const historySessions = formattedSessions.filter((s) => !s.isActive);
 
         const spellsApi = getSpellsApi?.();
         const spellCatalog = spellsApi?.spells?.getCatalog
@@ -996,19 +1058,9 @@ function createClassesService({
                 maxPerDeduct: Number(pointsCfg.teacherMaxPerDeduct) || 25,
             },
             defaultMaxAttempts: Math.max(1, Math.min(5, Number(minigameCfg.defaultMaxAttempts) || 3)),
-            sessions: dedupedSessions.map((s) => ({
-                sessionId: s.session_id,
-                offeringId: s.offering_id ? Number(s.offering_id) : null,
-                lessonId: s.lesson_id || null,
-                spellId: s.spell_id,
-                studentCharacterId: normalizeCharId(s.student_character_id),
-                studentName: s.student_name,
-                isPractice: Boolean(s.is_practice),
-                attemptsUsed: Number(s.attempts_used),
-                maxAttempts: Number(s.max_attempts),
-                status: s.status,
-                lastReason: s.last_reason || '',
-            })),
+            sessions: formattedSessions,
+            activeSessions,
+            historySessions,
         };
     }
 
@@ -1432,6 +1484,7 @@ function createClassesService({
     async function startLessonMinigame(player, payload = {}) {
         const gate = await assertTeacher(player);
         if (!gate.ok) return gate;
+        const teacherCharId = Number(gate.teacher.character_id);
         const offeringId = payload.offeringId ? Number(payload.offeringId) : null;
         const spellId = String(payload.spellId || '').trim();
         const lessonId = payload.lessonId ? String(payload.lessonId).trim() : null;
@@ -1448,24 +1501,59 @@ function createClassesService({
         if (!spellId) return { ok: false, reason: 'missing_spell', message: 'Selecione um feitiço.' };
         if (!studentIds.length) return { ok: false, reason: 'no_students', message: 'Selecione ao menos um aluno.' };
 
+        await expireStaleSafe();
+
         const spellsApi = getSpellsApi?.();
         const catalog = spellsApi?.spells?.getCatalog ? spellsApi.spells.getCatalog() : [];
         const spellMeta = catalog.find((s) => String(s.id).toLowerCase() === spellId.toLowerCase()) || { id: spellId, name: spellId, category: 'Utilitária' };
+        const spellKey = String(spellMeta.id || '').trim().toLowerCase();
         const pathPoints = resolveSpellPath(spellMeta.id, spellMeta.category, pathsConfig);
         const expiresAt = toSqlDateTime(nowFn().getTime() + (Number(minigameCfg.sessionTtlSeconds) || 180) * 1000);
 
         const roster = offeringId ? dedupeRosterEntries(await database.listEnrollmentsForOffering(offeringId)) : [];
+        const existingTeacherSessions = typeof database.listLearningSessionsForTeacher === 'function'
+            ? await database.listLearningSessionsForTeacher(teacherCharId)
+            : [];
         const created = [];
         const offlineStudentIds = [];
         const emitFailedStudentIds = [];
+        const replacedSessionIds = [];
         let deliveredCount = 0;
 
         for (const sid of studentIds) {
-            const rosterEntry = roster.find((r) => normalizeCharId(r.character_id) === sid);
             const studentPlayer = resolveOnlinePlayer(sid);
-            const activeStudentChar = studentPlayer ? getActiveChar(studentPlayer) : null;
+            if (!studentPlayer || studentPlayer.connected === false || typeof studentPlayer.emit !== 'function') {
+                offlineStudentIds.push(sid);
+                logger?.warn?.(`[viccs-classes][minigame:start] aluno offline ou nao localizado char=#${sid} spell=${spellMeta.id} (nenhuma sessao criada)`);
+                continue;
+            }
+
+            // Substitui/cancela sessão travada ativa do mesmo (student_character_id, spell_id)
+            const activeToReplace = (Array.isArray(existingTeacherSessions) ? existingTeacherSessions : []).filter((s) =>
+                s &&
+                normalizeCharId(s.student_character_id ?? s.studentCharacterId) === sid &&
+                String(s.spell_id ?? s.spellId ?? '').trim().toLowerCase() === spellKey &&
+                isActiveSessionStatus(s.status),
+            );
+            for (const old of activeToReplace) {
+                const oldSid = String(old.session_id ?? old.sessionId ?? '').trim();
+                if (!oldSid) continue;
+                if (typeof database.updateLearningSession === 'function') {
+                    await database.updateLearningSession(oldSid, {
+                        attemptsUsed: Number(old.attempts_used ?? old.attemptsUsed ?? 0),
+                        status: 'cancelled',
+                        lastReason: 'replaced_by_new_session',
+                    });
+                } else if (typeof database.cancelLearningSession === 'function') {
+                    await database.cancelLearningSession(oldSid, teacherCharId, { isStaff: checkIsStaff(player) });
+                }
+                replacedSessionIds.push(oldSid);
+            }
+
+            const rosterEntry = roster.find((r) => normalizeCharId(r.character_id) === sid);
+            const activeStudentChar = getActiveChar(studentPlayer);
             const studentName = rosterEntry?.character_name || activeStudentChar?.name || studentPlayer?.nickname || `Aluno #${sid}`;
-            const alreadyLearned = (studentPlayer && spellsApi?.spells?.hasSpell)
+            const alreadyLearned = (spellsApi?.spells?.hasSpell)
                 ? await spellsApi.spells.hasSpell(studentPlayer, spellMeta.id).catch(() => false)
                 : false;
             const sessionId = `mg_${crypto.randomBytes(6).toString('hex')}`;
@@ -1474,7 +1562,7 @@ function createClassesService({
                 offeringId,
                 lessonId,
                 spellId: spellMeta.id,
-                teacherCharacterId: Number(gate.teacher.character_id),
+                teacherCharacterId: teacherCharId,
                 studentCharacterId: sid,
                 studentName,
                 isPractice: Boolean(alreadyLearned),
@@ -1498,43 +1586,260 @@ function createClassesService({
                 path: pathPoints,
             };
             let delivered = false;
-            let deliveryReason = 'player_offline';
-            if (studentPlayer && typeof studentPlayer.emit === 'function') {
-                try {
-                    studentPlayer.emit('viccs:classes:minigame:start', JSON.stringify(startPacket));
-                    delivered = true;
-                    deliveryReason = 'ok';
-                    deliveredCount += 1;
-                    logger?.info?.(`[viccs-classes][minigame:start] emitido char=#${sid} player=#${studentPlayer.id ?? '?'} session=${sessionId} spell=${spellMeta.id} practice=${Boolean(alreadyLearned)}`);
-                } catch (err) {
-                    deliveryReason = 'emit_failed';
-                    emitFailedStudentIds.push(sid);
-                    logger?.warn?.(`[viccs-classes][minigame:start] falha ao emitir char=#${sid} session=${sessionId}: ${err instanceof Error ? err.message : String(err)}`);
+            let deliveryReason = 'emit_failed';
+            try {
+                studentPlayer.emit('viccs:classes:minigame:start', JSON.stringify(startPacket));
+                delivered = true;
+                deliveryReason = 'ok';
+                deliveredCount += 1;
+                logger?.info?.(`[viccs-classes][minigame:start] emitido char=#${sid} player=#${studentPlayer.id ?? '?'} session=${sessionId} spell=${spellMeta.id} practice=${Boolean(alreadyLearned)}`);
+            } catch (err) {
+                emitFailedStudentIds.push(sid);
+                logger?.warn?.(`[viccs-classes][minigame:start] falha ao emitir char=#${sid} session=${sessionId}: ${err instanceof Error ? err.message : String(err)}`);
+                if (typeof database.updateLearningSession === 'function') {
+                    await database.updateLearningSession(sessionId, {
+                        attemptsUsed: 0,
+                        status: 'cancelled',
+                        lastReason: 'emit_failed',
+                    }).catch(() => {});
                 }
-            } else {
-                offlineStudentIds.push(sid);
-                logger?.warn?.(`[viccs-classes][minigame:start] aluno offline ou nao localizado char=#${sid} session=${sessionId} spell=${spellMeta.id}`);
             }
-            created.push({ ...row, startPacket, delivered, deliveryReason });
+            const effectiveStatus = delivered ? 'waiting' : 'cancelled';
+            created.push({ ...row, status: effectiveStatus, startPacket, delivered, deliveryReason });
             events?.emit?.('viccs:classes:minigame:sessionUpdated', {
-                teacherCharacterId: Number(gate.teacher.character_id),
+                teacherCharacterId: teacherCharId,
                 sessionId,
                 offeringId,
                 spellId: spellMeta.id,
                 studentCharacterId: sid,
                 studentName,
                 isPractice: Boolean(alreadyLearned),
-                status: 'waiting',
+                status: effectiveStatus,
                 attemptsUsed: 0,
                 maxAttempts,
+                lastReason: delivered ? '' : 'emit_failed',
             });
         }
+
+        if (created.length === 0 && offlineStudentIds.length > 0) {
+            return {
+                ok: false,
+                reason: 'no_online_students',
+                message: `Nenhum aluno selecionado está online (${offlineStudentIds.length} offline). Nenhuma sessão criada.`,
+                sessions: [],
+                totalRequested: studentIds.length,
+                deliveredCount: 0,
+                offlineStudentIds,
+                emitFailedStudentIds,
+                replacedSessionIds,
+            };
+        }
+
         return {
             ok: true,
             sessions: created,
+            totalRequested: studentIds.length,
             deliveredCount,
             offlineStudentIds,
             emitFailedStudentIds,
+            replacedSessionIds,
+        };
+    }
+
+    async function cancelLearningSession(player, payload = {}) {
+        const gate = await assertTeacher(player);
+        if (!gate.ok) return gate;
+        const teacherCharId = Number(gate.teacher.character_id);
+        const sessionId = String(payload.sessionId || '').trim();
+        if (!sessionId) return { ok: false, reason: 'missing_session_id', message: 'Sessão não informada.' };
+        const existing = await database.getLearningSession(sessionId);
+        if (!existing) return { ok: false, reason: 'session_not_found', message: 'Sessão não encontrada.' };
+        const isStaff = checkIsStaff(player);
+        const isOwner = Number(existing.teacher_character_id) === teacherCharId;
+        if (!isOwner && !isStaff) {
+            return { ok: false, reason: 'forbidden', message: 'Você não pode cancelar a sessão de outro professor.' };
+        }
+        if (!isActiveSessionStatus(existing.status)) {
+            return { ok: false, reason: 'session_not_active', message: 'Apenas sessões ativas podem ser canceladas.' };
+        }
+        const updated = await database.cancelLearningSession(sessionId, teacherCharId, { isStaff });
+        try {
+            await getAuditApi?.()?.record?.({
+                resource: 'viccs-classes',
+                action: 'classes.minigame.cancel',
+                actorCharacterId: teacherCharId,
+                actorName: String(gate.teacher.display_name || gate.char?.name || 'Professor'),
+                targetCharacterId: Number(existing.student_character_id) || null,
+                reason: `Sessão de minigame cancelada: ${sessionId}`,
+                before: { sessionId, status: existing.status },
+                after: { sessionId, status: updated?.status || 'cancelled', lastReason: 'cancelled_by_teacher' },
+            });
+        } catch (_) {}
+        const evt = {
+            teacherCharacterId: Number(existing.teacher_character_id),
+            sessionId,
+            offeringId: existing.offering_id ? Number(existing.offering_id) : null,
+            studentCharacterId: normalizeCharId(existing.student_character_id),
+            studentName: existing.student_name,
+            spellId: existing.spell_id,
+            status: updated?.status || 'cancelled',
+            isActive: false,
+            attemptsUsed: Number(updated?.attempts_used ?? existing.attempts_used ?? 0),
+            maxAttempts: Number(updated?.max_attempts ?? existing.max_attempts ?? 3),
+            lastReason: 'cancelled_by_teacher',
+        };
+        events?.emit?.('viccs:classes:minigame:sessionUpdated', evt);
+        const studentPlayer = resolveOnlinePlayer(existing.student_character_id);
+        if (studentPlayer && typeof studentPlayer.emit === 'function') {
+            try {
+                studentPlayer.emit('viccs:classes:minigame:result', JSON.stringify({
+                    sessionId,
+                    spellId: existing.spell_id,
+                    status: 'cancelled',
+                    passed: false,
+                    reason: 'cancelled_by_teacher',
+                    message: 'Esta sessão de aprendizado foi encerrada pelo professor.',
+                }));
+            } catch (_) {}
+        }
+        return { ok: true, message: 'Sessão cancelada com sucesso.', session: updated ? formatSessionRow(updated) : evt };
+    }
+
+    async function deleteLearningSession(player, payload = {}) {
+        const gate = await assertTeacher(player);
+        if (!gate.ok) return gate;
+        const teacherCharId = Number(gate.teacher.character_id);
+        const sessionId = String(payload.sessionId || '').trim();
+        if (!sessionId) return { ok: false, reason: 'missing_session_id', message: 'Sessão não informada.' };
+        const existing = await database.getLearningSession(sessionId);
+        if (!existing) return { ok: false, reason: 'session_not_found', message: 'Sessão não encontrada.' };
+        const isStaff = checkIsStaff(player);
+        const isOwner = Number(existing.teacher_character_id) === teacherCharId;
+        if (!isOwner && !isStaff) {
+            return { ok: false, reason: 'forbidden', message: 'Você não pode remover a sessão de outro professor.' };
+        }
+        const deleted = await database.deleteLearningSession(sessionId, teacherCharId, { isStaff });
+        try {
+            await getAuditApi?.()?.record?.({
+                resource: 'viccs-classes',
+                action: 'classes.minigame.delete',
+                actorCharacterId: teacherCharId,
+                actorName: String(gate.teacher.display_name || gate.char?.name || 'Professor'),
+                targetCharacterId: Number(existing.student_character_id) || null,
+                reason: `Sessão de minigame removida: ${sessionId}`,
+                before: { sessionId, status: existing.status, spellId: existing.spell_id },
+                after: null,
+            });
+        } catch (_) {}
+        return { ok: true, deleted, sessionId, message: 'Sessão removida do painel.' };
+    }
+
+    async function purgeExpiredSessions(player, payload = {}) {
+        const gate = await assertTeacher(player);
+        if (!gate.ok) return gate;
+        const teacherCharId = Number(gate.teacher.character_id);
+        const isStaff = checkIsStaff(player);
+        await expireStaleSafe();
+        const deleted = await database.purgeExpiredSessions(teacherCharId, { isStaff: Boolean(payload.all && isStaff) });
+        try {
+            await getAuditApi?.()?.record?.({
+                resource: 'viccs-classes',
+                action: 'classes.minigame.purge_expired',
+                actorCharacterId: teacherCharId,
+                actorName: String(gate.teacher.display_name || gate.char?.name || 'Professor'),
+                targetCharacterId: null,
+                reason: `Limpeza de sessões expiradas/canceladas (${deleted})`,
+                before: null,
+                after: { deleted },
+            });
+        } catch (_) {}
+        return {
+            ok: true,
+            deleted,
+            message: deleted > 0
+                ? `${deleted} sessão(ões) expirada(s)/cancelada(s) removida(s).`
+                : 'Nenhuma sessão expirada ou cancelada para limpar.',
+        };
+    }
+
+    async function resendLearningSession(player, payload = {}) {
+        const gate = await assertTeacher(player);
+        if (!gate.ok) return gate;
+        const teacherCharId = Number(gate.teacher.character_id);
+        const sessionId = String(payload.sessionId || '').trim();
+        if (!sessionId) return { ok: false, reason: 'missing_session_id', message: 'Sessão não informada.' };
+        const existing = await database.getLearningSession(sessionId);
+        if (!existing) return { ok: false, reason: 'session_not_found', message: 'Sessão não encontrada.' };
+        const isStaff = checkIsStaff(player);
+        const isOwner = Number(existing.teacher_character_id) === teacherCharId;
+        if (!isOwner && !isStaff) {
+            return { ok: false, reason: 'forbidden', message: 'Você não pode reenviar a sessão de outro professor.' };
+        }
+        const res = await startLessonMinigame(player, {
+            offeringId: existing.offering_id || null,
+            lessonId: existing.lesson_id || null,
+            spellId: existing.spell_id,
+            studentCharacterIds: [normalizeCharId(existing.student_character_id)],
+            maxAttempts: Number(payload.maxAttempts || existing.max_attempts || minigameCfg.defaultMaxAttempts || 3),
+        });
+        if (res.ok) {
+            try {
+                await getAuditApi?.()?.record?.({
+                    resource: 'viccs-classes',
+                    action: 'classes.minigame.resend',
+                    actorCharacterId: teacherCharId,
+                    actorName: String(gate.teacher.display_name || gate.char?.name || 'Professor'),
+                    targetCharacterId: normalizeCharId(existing.student_character_id) || null,
+                    reason: `Minigame reenviado a partir da sessão ${sessionId}`,
+                    before: { sessionId, status: existing.status },
+                    after: { newSessionId: res.sessions[0]?.session_id || null, deliveredCount: res.deliveredCount },
+                });
+            } catch (_) {}
+            return {
+                ...res,
+                message: res.deliveredCount > 0
+                    ? `Minigame de ${existing.spell_id} reenviado para ${existing.student_name}.`
+                    : `Falha ao entregar minigame para ${existing.student_name}.`,
+            };
+        }
+        return res;
+    }
+
+    async function reactivateArchivedLessons(player) {
+        const gate = await assertTeacher(player);
+        const isStaff = checkIsStaff(player);
+        if (!gate.ok && !isStaff) return gate;
+        const actorChar = gate.char || getActiveChar(player);
+        const actorCharId = Number(gate.teacher?.character_id || actorChar?.id || 0) || null;
+        const actorName = String(gate.teacher?.display_name || actorChar?.name || player?.nickname || 'Staff');
+        const restored = await database.reactivateArchivedLessons();
+        const affected = Number(restored?.affected || 0);
+        try {
+            await getAuditApi?.()?.record?.({
+                resource: 'viccs-classes',
+                action: 'classes.lesson.reactivate_all',
+                actorCharacterId: actorCharId,
+                actorName,
+                targetCharacterId: null,
+                reason: `Reativação das aulas padrão arquivadas (${affected})`,
+                before: null,
+                after: { affected },
+            });
+        } catch (_) {}
+        try {
+            events?.emit?.('viccs:classes:curriculumUpdated', {
+                action: 'reactivate_all',
+                affected,
+                actorCharacterId: actorCharId,
+            });
+        } catch (_) {}
+        logger?.info?.(`[classes:lesson:reactivateAll] afetadas=${affected} por char=#${actorCharId ?? 'none'}`);
+        return {
+            ok: true,
+            affected,
+            message: affected > 0
+                ? `${affected} aula(s) padrão reativada(s) no programa escolar.`
+                : 'Nenhuma aula arquivada para reativar.',
         };
     }
 
@@ -1682,9 +1987,14 @@ function createClassesService({
         createLesson,
         updateLesson,
         deleteLesson,
+        reactivateArchivedLessons,
         markAttendance,
         awardHousePoints,
         startLessonMinigame,
+        cancelLearningSession,
+        deleteLearningSession,
+        purgeExpiredSessions,
+        resendLearningSession,
         submitMinigameAttempt,
         resolveSpellPath: (spellId, category) => resolveSpellPath(spellId, category, pathsConfig),
     });
@@ -1698,6 +2008,7 @@ module.exports = {
     validateLessonIcon,
     dedupeRosterEntries,
     dedupeLearningSessions,
+    isActiveSessionStatus,
     LESSON_ICON_CATALOG,
     ALLOWED_LESSON_ICON_URLS,
     DEFAULT_PROFESSIONS,

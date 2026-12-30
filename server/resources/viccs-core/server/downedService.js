@@ -131,6 +131,8 @@ function resolveDestinationRecord(destinationId, locationsData) {
 
     const preset = locationsData?.adminPresets?.[key];
     if (preset && preset.position) {
+        const rawYaw = Number(preset.yaw);
+        const fallbackYaw = Number(FALLBACK_DESTINATIONS[key].yaw);
         return {
             id: key,
             name: String(preset.name || FALLBACK_DESTINATIONS[key].name),
@@ -141,7 +143,7 @@ function resolveDestinationRecord(destinationId, locationsData) {
                 y: Number(preset.position.y),
                 z: Number(preset.position.z),
             },
-            yaw: Number(preset.yaw || 0),
+            yaw: Number.isFinite(rawYaw) ? rawYaw : (Number.isFinite(fallbackYaw) ? fallbackYaw : 0),
         };
     }
 
@@ -167,6 +169,7 @@ function cloneState(record) {
         pendingLoss: record.pendingLoss === true,
         disconnectedWhileDowned: record.disconnectedWhileDowned === true,
         attackerId: record.attackerId !== undefined && record.attackerId !== null ? Number(record.attackerId) : null,
+        selectedDestination: record.selectedDestination ? String(record.selectedDestination) : null,
     };
 }
 
@@ -359,16 +362,62 @@ function createDownedService({
     function resolveOnlinePlayer(playerOrId) {
         if (playerOrId && typeof playerOrId === 'object') return playerOrId;
         if (typeof resolvePlayer === 'function') {
-            const found = resolvePlayer(playerOrId);
-            if (found) return found;
+            try {
+                const found = resolvePlayer(playerOrId);
+                if (found) return found;
+            } catch (_) {}
         }
         if (typeof PlayerManager !== 'undefined') {
             const id = Number(playerOrId);
-            if (typeof PlayerManager.getById === 'function') {
-                return PlayerManager.getById(id) || null;
+            if (Number.isSafeInteger(id) && typeof PlayerManager.getById === 'function') {
+                try {
+                    const direct = PlayerManager.getById(id);
+                    if (direct) return direct;
+                } catch (_) {}
+            }
+            if (typeof PlayerManager.getAll === 'function') {
+                try {
+                    const all = PlayerManager.getAll();
+                    if (Array.isArray(all)) {
+                        const match = all.find((p) => Number(p?.id) === id);
+                        if (match) return match;
+                    }
+                } catch (_) {}
             }
         }
         return null;
+    }
+
+    function findPlayerByCharId(charId) {
+        const cid = Number(charId);
+        if (!Number.isSafeInteger(cid) || cid <= 0) return null;
+        if (typeof getPlayerByCharId === 'function') {
+            try {
+                const found = getPlayerByCharId(cid);
+                if (found) return found;
+            } catch (_) {}
+        }
+        if (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getAll === 'function') {
+            try {
+                const all = PlayerManager.getAll();
+                if (Array.isArray(all)) {
+                    for (const p of all) {
+                        if (!p || p.connected === false) continue;
+                        if (resolveCharId(p) === cid) return p;
+                    }
+                }
+            } catch (_) {}
+        }
+        return null;
+    }
+
+    function checkPlayerIsDead(player) {
+        if (!player || typeof player !== 'object') return false;
+        try {
+            if (typeof player.isDead === 'function') return Boolean(player.isDead());
+            if (typeof player.isDead === 'boolean') return player.isDead;
+        } catch (_) {}
+        return false;
     }
 
     function configurePvp() {
@@ -463,35 +512,53 @@ function createDownedService({
             canUseHospital: eligibleHospital === true,
             giveUpLoseAll: giveUpLoseAll === true,
             house: extra.house || null,
-            selectedDestination: extra.selectedDestination || (eligibleHospital ? 'hogwarts-hospital' : 'hogsmeade-central'),
+            selectedDestination: extra.selectedDestination || state.selectedDestination || (eligibleHospital ? 'hogwarts-hospital' : 'hogsmeade-central'),
         };
     }
 
     function endPlayerKneelAndRevive(player, health) {
         if (!player || typeof player !== 'object') return false;
         let touched = false;
+        // Padrão real ArcaneMP v1.20.3 (viccs-admin): revive() aceita 0 argumentos e vem primeiro se morto.
+        if (checkPlayerIsDead(player) && typeof player.revive === 'function') {
+            try {
+                player.revive();
+                touched = true;
+            } catch (err) {
+                logger?.warn?.(`[downedService] player.revive() falhou: ${err instanceof Error ? err.message : String(err)}`);
+            }
+        }
         if (typeof player.endKneel === 'function') {
             try {
                 player.endKneel();
                 touched = true;
-            } catch (_) {}
-        }
-        if (typeof player.revive === 'function') {
-            try {
-                player.revive({ health });
-                touched = true;
-            } catch (_) {
-                try {
-                    player.revive(health);
-                    touched = true;
-                } catch (_) {}
+            } catch (err) {
+                logger?.warn?.(`[downedService] player.endKneel() falhou: ${err instanceof Error ? err.message : String(err)}`);
             }
         }
-        if (!touched && typeof player.setHealth === 'function') {
+        if (typeof player.setHealthRecovery === 'function') {
+            try {
+                player.setHealthRecovery(true);
+                touched = true;
+            } catch (err) {
+                logger?.warn?.(`[downedService] player.setHealthRecovery(true) falhou: ${err instanceof Error ? err.message : String(err)}`);
+            }
+        }
+        if (typeof player.setHealth === 'function') {
             try {
                 player.setHealth(health);
                 touched = true;
-            } catch (_) {}
+            } catch (err) {
+                logger?.warn?.(`[downedService] player.setHealth(${health}) falhou: ${err instanceof Error ? err.message : String(err)}`);
+            }
+        }
+        if (typeof player.restoreVitals === 'function') {
+            try {
+                player.restoreVitals();
+                touched = true;
+            } catch (err) {
+                logger?.warn?.(`[downedService] player.restoreVitals() falhou: ${err instanceof Error ? err.message : String(err)}`);
+            }
         }
         return touched;
     }
@@ -503,26 +570,40 @@ function createDownedService({
             return dest;
         }
         if (!player || typeof player !== 'object') return dest;
+        const { x, y, z } = dest.position;
+        const yaw = Number.isFinite(Number(dest.yaw)) ? Number(dest.yaw) : 0;
+        const teleportOpts = {
+            yaw,
+            snapToGround: true,
+            groundSnapDistance: 2000,
+        };
         if (typeof player.teleport === 'function') {
             try {
-                await Promise.resolve(player.teleport(dest.position.x, dest.position.y, dest.position.z, dest.yaw));
+                await Promise.resolve(player.teleport(x, y, z, teleportOpts));
                 return dest;
-            } catch (_) {
+            } catch (err) {
+                logger?.warn?.(`[downedService] player.teleport(x,y,z,opts) falhou para ${dest.id}: ${err instanceof Error ? err.message : String(err)}`);
                 try {
-                    await Promise.resolve(player.teleport(dest.position, { yaw: dest.yaw, map: dest.map }));
+                    await Promise.resolve(player.teleport(dest.position, { ...teleportOpts, map: dest.map }));
                     return dest;
-                } catch (_) {}
+                } catch (err2) {
+                    logger?.warn?.(`[downedService] player.teleport(pos,opts) fallback falhou para ${dest.id}: ${err2 instanceof Error ? err2.message : String(err2)}`);
+                }
             }
         }
         if (typeof player.setPosition === 'function') {
             try {
-                player.setPosition(dest.position.x, dest.position.y, dest.position.z);
-            } catch (_) {}
+                player.setPosition(x, y, z);
+            } catch (err) {
+                logger?.warn?.(`[downedService] player.setPosition falhou para ${dest.id}: ${err instanceof Error ? err.message : String(err)}`);
+            }
         }
         if (typeof player.setHeading === 'function') {
             try {
-                player.setHeading(dest.yaw);
-            } catch (_) {}
+                player.setHeading(yaw);
+            } catch (err) {
+                logger?.warn?.(`[downedService] player.setHeading falhou para ${dest.id}: ${err instanceof Error ? err.message : String(err)}`);
+            }
         }
         return dest;
     }
@@ -644,7 +725,30 @@ function createDownedService({
             return { ok: false, reason: 'not_downed' };
         }
 
-        const { destinationId, canUseHospital: eligible } = await resolveDestination(player, preferredDestination, role);
+        if (!player || player.connected === false) {
+            if (state) {
+                const updated = {
+                    ...state,
+                    pendingLoss: true,
+                    disconnectedWhileDowned: true,
+                };
+                activeByChar.set(charId, updated);
+                await repo.save(updated);
+                logger?.warn?.(`[downedService] Resolução (${reason}) sem player online char=#${charId}; marcado disconnectedWhileDowned=true e mantido no DB.`);
+                return {
+                    ok: false,
+                    deferred: true,
+                    reason: 'player_offline',
+                    characterId: charId,
+                    disconnectedWhileDowned: true,
+                    state: cloneState(updated),
+                };
+            }
+            return { ok: false, reason: 'player_offline', characterId: charId };
+        }
+
+        const effectivePreferred = preferredDestination || state?.selectedDestination || null;
+        const { destinationId, canUseHospital: eligible } = await resolveDestination(player, effectivePreferred, role);
         let purgeResult = null;
         if (loseAll === true) {
             purgeResult = await runPurge(charId, player, { keepSafeSlots: false, reason });
@@ -655,7 +759,19 @@ function createDownedService({
         activeByChar.delete(charId);
         await repo.remove(charId);
 
-        const destination = await movePlayerToDestination(player, destinationId);
+        let destination = resolveDestinationRecord(destinationId, locations);
+        if (checkPlayerIsDead(player) && typeof player.revive === 'function') {
+            try {
+                player.revive();
+            } catch (err) {
+                logger?.warn?.(`[downedService] player.revive() pré-teleporte falhou char=#${charId}: ${err instanceof Error ? err.message : String(err)}`);
+            }
+        }
+        try {
+            destination = await movePlayerToDestination(player, destinationId);
+        } catch (err) {
+            logger?.warn?.(`[downedService] movePlayerToDestination falhou char=#${charId}: ${err instanceof Error ? err.message : String(err)}`);
+        }
         endPlayerKneelAndRevive(player, defaultReviveHp);
         emitUiState(player, { visible: false, status: 'resolved', reason, destinationId: destination.id });
 
@@ -681,9 +797,11 @@ function createDownedService({
         return result;
     }
 
-    async function giveUp(player, options = {}) {
-        const charId = resolveCharId(player || options.characterId);
+    async function giveUp(playerOrCharId, options = {}) {
+        const isObj = playerOrCharId && typeof playerOrCharId === 'object';
+        const charId = resolveCharId(playerOrCharId || options.characterId);
         if (!charId) return { ok: false, reason: 'missing_character' };
+        const player = isObj ? playerOrCharId : findPlayerByCharId(charId);
         const loseAll = options.loseAll !== undefined ? Boolean(options.loseAll) : giveUpLoseAll;
         return finalizeToLocation(player, charId, {
             reason: 'give_up',
@@ -701,14 +819,34 @@ function createDownedService({
         const isObj = playerOrCharId && typeof playerOrCharId === 'object';
         const charId = resolveCharId(playerOrCharId);
         if (!charId) return { ok: false, reason: 'missing_character' };
-        const player = isObj
-            ? playerOrCharId
-            : (typeof getPlayerByCharId === 'function' ? getPlayerByCharId(charId) : null);
+        const player = isObj ? playerOrCharId : findPlayerByCharId(charId);
+
+        if (!player || player.connected === false) {
+            const existing = activeByChar.get(charId) || await repo.get(charId);
+            if (!existing) return { ok: false, reason: 'not_downed' };
+            const updated = {
+                ...existing,
+                pendingLoss: true,
+                disconnectedWhileDowned: true,
+            };
+            activeByChar.set(charId, updated);
+            await repo.save(updated);
+            logger?.warn?.(`[downedService] Timeout sem player online char=#${charId}; marcado disconnectedWhileDowned=true e mantido no DB.`);
+            return {
+                ok: false,
+                deferred: true,
+                reason: 'player_offline',
+                characterId: charId,
+                disconnectedWhileDowned: true,
+                state: cloneState(updated),
+            };
+        }
+
         const loseAll = options.loseAll !== undefined ? Boolean(options.loseAll) : timeoutLoseAll;
         return finalizeToLocation(player, charId, {
             reason: 'timeout',
             loseAll,
-            preferredDestination: options.destination || null,
+            preferredDestination: options.destination || options.preferredDestination || null,
             role: options.role,
             notifyTitle: 'Tempo Esgotado',
             notifyDescription: 'Ninguém chegou a tempo. Você foi transportado para recuperação.',
@@ -751,7 +889,19 @@ function createDownedService({
             });
             activeByChar.delete(charId);
             await repo.remove(charId);
-            const destination = await movePlayerToDestination(player, 'hogsmeade-central');
+            if (checkPlayerIsDead(player) && typeof player.revive === 'function') {
+                try {
+                    player.revive();
+                } catch (err) {
+                    logger?.warn?.(`[downedService] player.revive() pré-teleporte no login falhou char=#${charId}: ${err instanceof Error ? err.message : String(err)}`);
+                }
+            }
+            let destination = resolveDestinationRecord('hogsmeade-central', locations);
+            try {
+                destination = await movePlayerToDestination(player, 'hogsmeade-central');
+            } catch (err) {
+                logger?.warn?.(`[downedService] movePlayerToDestination no login falhou char=#${charId}: ${err instanceof Error ? err.message : String(err)}`);
+            }
             endPlayerKneelAndRevive(player, defaultReviveHp);
             emitUiState(player, { visible: false, status: 'disconnect_penalty', destinationId: destination.id });
 
@@ -896,20 +1046,27 @@ function createDownedService({
 
     async function selectDestination(playerOrCharId, rawDest) {
         const cid = resolveCharId(playerOrCharId);
-        const state = activeByChar.get(cid);
+        const state = activeByChar.get(cid) || await repo.get(cid);
         if (!state || state.disconnectedWhileDowned) {
             return { ok: false, reason: 'not_downed' };
         }
         const player = (playerOrCharId && typeof playerOrCharId === 'object' && 'id' in playerOrCharId)
             ? playerOrCharId
-            : null;
+            : findPlayerByCharId(cid);
         const requested = typeof rawDest === 'string'
             ? rawDest
-            : (rawDest?.destination || rawDest?.id || null);
-        const resolved = resolveDestination(player, requested);
-        const next = { ...state, selectedDestination: resolved.id };
+            : (rawDest?.destination || rawDest?.destinationId || rawDest?.id || null);
+        const resolved = await resolveDestination(player, requested);
+        const destRecord = resolveDestinationRecord(resolved.destinationId, locations);
+        const next = { ...state, selectedDestination: resolved.destinationId };
         activeByChar.set(cid, next);
-        return { ok: true, destination: resolved.id, label: resolved.label };
+        return {
+            ok: true,
+            destination: resolved.destinationId,
+            destinationId: resolved.destinationId,
+            label: destRecord.name,
+            canUseHospital: resolved.canUseHospital,
+        };
     }
 
     function stop() {
@@ -928,6 +1085,8 @@ function createDownedService({
         applyPlayerDefaults,
         canUseHospital,
         resolveDestination,
+        resolvePlayer: resolveOnlinePlayer,
+        getPlayerByCharId: findPlayerByCharId,
         enterDowned,
         selectDestination,
         reviveByHelper,

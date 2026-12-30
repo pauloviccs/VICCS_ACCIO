@@ -3,6 +3,8 @@
   const modalEl = document.getElementById('spellModal');
   const dividerSlot = document.getElementById('spellDivider');
   const slotsRowEl = document.getElementById('slotsRow');
+  const slotsTitleEl = document.getElementById('slotsSectionTitle');
+  const loadoutSelectorEl = document.getElementById('loadoutSelector');
   const learnedGridEl = document.getElementById('learnedGrid');
   const countBadgeEl = document.getElementById('learnedCountBadge');
   const closeBtn = document.getElementById('closeBtn');
@@ -15,13 +17,27 @@
   }
 
   const MAX_SPELL_SLOTS = 4;
+  const LOADOUT_ROMAN = ['I', 'II', 'III', 'IV'];
   let selectedSlotIndex = 0;
   let state = {
     open: false,
     learnedCount: 0,
     learned: [],
     slots: [],
+    loadouts: [],
+    activeLoadoutIndex: 0,
+    activeLoadoutRoman: 'I',
+    loadoutCount: 4,
   };
+
+  function getActiveLoadoutInfo() {
+    const rawIdx = Math.trunc(Number(state.activeLoadoutIndex ?? 0));
+    const idx = Number.isInteger(rawIdx) && rawIdx >= 0 && rawIdx < LOADOUT_ROMAN.length ? rawIdx : 0;
+    const roman = (typeof state.activeLoadoutRoman === 'string' && state.activeLoadoutRoman.trim())
+      ? state.activeLoadoutRoman.trim()
+      : (LOADOUT_ROMAN[idx] || 'I');
+    return { idx, roman };
+  }
 
   function emitToClient(eventName, payload) {
     try {
@@ -39,6 +55,38 @@
     }
     overlayEl.classList.toggle('hidden', !state.open);
     countBadgeEl.textContent = `${state.learnedCount || 0} aprendido(s)`;
+
+    const { idx: activeLoadoutIdx, roman: activeLoadoutRoman } = getActiveLoadoutInfo();
+    if (slotsTitleEl) {
+      slotsTitleEl.textContent = `4 Espaços Ativos — Conjunto ${activeLoadoutRoman} (Teclas 1–4)`;
+    }
+    if (loadoutSelectorEl) {
+      loadoutSelectorEl.innerHTML = '';
+      const count = Math.max(1, Math.min(4, Number(state.loadoutCount) || 4));
+      for (let i = 0; i < count; i++) {
+        const roman = LOADOUT_ROMAN[i] || String(i + 1);
+        const isActive = i === activeLoadoutIdx;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = isActive ? 'btn-primary btn-compact loadout-tab is-active' : 'btn-secondary btn-compact loadout-tab';
+        btn.setAttribute('role', 'tab');
+        btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        btn.setAttribute('data-loadout-index', String(i));
+        btn.textContent = `Conjunto ${roman}`;
+        btn.style.minHeight = '36px';
+        btn.style.padding = '0 14px';
+        btn.style.fontSize = '11px';
+        if (isActive) {
+          btn.style.borderColor = 'var(--house-accent-secondary)';
+          btn.style.boxShadow = '0 0 0 1px var(--house-accent-secondary)';
+        }
+        btn.addEventListener('click', () => {
+          if (i === activeLoadoutIdx) return;
+          emitToClient('viccs:spells:ui:loadout:set', { loadoutIndex: i });
+        });
+        loadoutSelectorEl.appendChild(btn);
+      }
+    }
 
     slotsRowEl.innerHTML = '';
     const slots = (Array.isArray(state.slots) ? state.slots : []).slice(0, MAX_SPELL_SLOTS);
@@ -154,7 +202,7 @@
       const btn = document.createElement('button');
       btn.className = 'equip-btn';
       btn.type = 'button';
-      btn.textContent = `Equipar no Espaço ${selectedSlotIndex + 1}`;
+      btn.textContent = `Equipar no Conjunto ${activeLoadoutRoman} · Espaço ${selectedSlotIndex + 1}`;
       btn.addEventListener('click', () => {
         emitToClient('viccs:spells:ui:assign', { slotIndex: selectedSlotIndex, spellId: spell.id });
       });

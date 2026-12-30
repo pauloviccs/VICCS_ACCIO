@@ -119,16 +119,20 @@ function getAvatarController() {
 }
 
 function applyHouseTheme(house) {
-    const theme = String(house || 'gryffindor').toLowerCase();
+    const raw = String(house || '').trim().toLowerCase();
+    const valid = ['gryffindor', 'slytherin', 'ravenclaw', 'hufflepuff'].includes(raw);
+    const theme = valid ? raw : 'gryffindor';
     if (document.documentElement?.setAttribute) {
         document.documentElement.setAttribute('data-house-theme', theme);
     }
     const src = window.ViccsOrnaments?.houseEmblemUrl
-        ? window.ViccsOrnaments.houseEmblemUrl(theme)
-        : `fw://resources/viccs-ui/ui/assets/emblemas/${theme}.png`;
+        ? window.ViccsOrnaments.houseEmblemUrl(raw)
+        : (valid
+            ? `fw://resources/viccs-ui/ui/assets/emblemas/${raw}.png`
+            : 'fw://resources/viccs-ui/ui/assets/seals/hogwarts-crest.png');
     if (crestEl) crestEl.src = src;
     if (hubCrestEl) hubCrestEl.src = src;
-    avatarController?.updateFallbackHouse?.(theme);
+    avatarController?.updateFallbackHouse?.(raw);
 }
 
 function setFeedback(message) {
@@ -236,7 +240,7 @@ function renderHubProfile(hub) {
     const voice = hub?.voice || {};
 
     if (hubHouseYearEl) {
-        hubHouseYearEl.textContent = [ch.houseLabel || 'Hogwarts', ch.academicYearLabel || '1º Ano'].filter(Boolean).join(' • ');
+        hubHouseYearEl.textContent = [ch.houseLabel || 'Hogwarts', ch.academicYearLabel || '1º Ano', ch.professionLabel || null].filter(Boolean).join(' • ');
     }
     if (hubCharNameEl) {
         const name = String(ch.name || 'Bruxo');
@@ -469,6 +473,7 @@ function buildFallbackDestinations(data) {
         { id: 'classes', label: 'Livro do Aluno', icon: `${base}/hud/action-book.svg`, description: 'Aulas e evolução', available: pages.some((p) => p.id === 'classes'), reason: 'Indisponível no momento' },
         { id: 'map', label: 'Mapa', icon: `${base}/hud/action-map.svg`, shortcut: 'M', description: 'Atlas cartográfico 2D', available: true },
         { id: 'voice', label: 'Voz', icon: `${base}/hud/action-voice.svg`, description: 'Microfone, PTT e calibração', available: true },
+        { id: 'keybinds', label: 'Atalhos & Câmera', icon: `${base}/hl/icons/UI_T_TUT_AimMode.png`, description: 'Remapear teclas e câmera', available: true },
         { id: 'help', label: 'Ajuda', icon: `${base}/hl/icons/UI_T_Icon_InteractType_InfoHub.png`, description: 'Controles e regras', available: true },
         { id: 'report', label: 'Relatar Problema', icon: `${base}/hl/icons/UI_T_GenericError.png`, description: 'Suporte e denúncia', available: true },
     ];
@@ -1182,6 +1187,15 @@ function renderActivePage() {
             kind: 'primary',
             openTab: 'voice',
             hint: 'Microfone, diagnóstico e calibração local dos 4 espaços de feitiço.',
+        });
+    }
+    if (page.id === 'system' && !rawActions.some((a) => a.id === 'open-keybinds-settings' || a.action === 'open-keybinds')) {
+        rawActions.push({
+            id: 'open-keybinds-settings',
+            label: 'Atalhos & Câmera',
+            kind: 'secondary',
+            action: 'open-keybinds',
+            hint: 'Remapear teclas, alternar 1ª/3ª pessoa e ajustar distância da câmera.',
         });
     }
 

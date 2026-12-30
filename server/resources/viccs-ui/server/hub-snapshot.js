@@ -237,6 +237,17 @@ function buildDefaultDestinations() {
             resource: 'viccs-ui',
         },
         {
+            id: 'keybinds',
+            label: 'Atalhos & Câmera',
+            icon: `${HUB_ICON_BASE}/hl/icons/UI_T_TUT_AimMode.png`,
+            group: 'system',
+            order: 78,
+            description: 'Remapear teclas, 1ª/3ª pessoa e distância da câmera',
+            available: () => ({ ok: true }),
+            action: { type: 'internal', target: 'keybinds' },
+            resource: 'viccs-ui',
+        },
+        {
             id: 'help',
             label: 'Ajuda',
             icon: `${HUB_ICON_BASE}/hl/icons/UI_T_Icon_InteractType_InfoHub.png`,
@@ -446,6 +457,7 @@ function createHubService({
     getNeedsApi = () => null,
     getEconomyApi = () => null,
     getXpApi = () => null,
+    getClassesApi = () => null,
     getVoiceState = () => null,
     getViccsVoiceApi = () => null,
     getDefaultPttKey = () => 'v',
@@ -728,6 +740,23 @@ function createHubService({
             ? Math.max(0, Math.min(100, Number(accioXp.xpPct) || 0))
             : (clampPct((xpIntoLevel / xpNext) * 100) ?? 0);
 
+        const classesApi = getClassesApi?.();
+        let professionLabel = null;
+        let isTeacher = false;
+        if (resolvedCharId > 0 && classesApi) {
+            if (typeof classesApi.professions?.get === 'function') {
+                try {
+                    const prof = await classesApi.professions.get(resolvedCharId);
+                    if (prof?.label) professionLabel = String(prof.label);
+                } catch (_) {}
+            }
+            if (typeof classesApi.teachers?.isTeacher === 'function') {
+                try {
+                    isTeacher = Boolean(await classesApi.teachers.isTeacher(resolvedCharId));
+                } catch (_) {}
+            }
+        }
+
         const snapshot = {
             generatedAt: now,
             character: {
@@ -737,6 +766,8 @@ function createHubService({
                 houseLabel: String(char.houseLabel || 'Sem Casa'),
                 academicYearLabel: String(char.academicYearLabel || '1º Ano'),
                 locationLabel,
+                professionLabel,
+                isTeacher,
             },
             progression: {
                 available: Boolean(accioXp || prog.available),

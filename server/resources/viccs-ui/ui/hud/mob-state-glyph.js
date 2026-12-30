@@ -21,18 +21,100 @@
     const MAX_DISTANCE_METERS = 25;
     const DEFAULT_MIN_UPDATE_MS = 33; // ~30Hz (20–30Hz budget)
 
-    function resolveDistanceMeters(entry) {
+    function toFiniteNumber(value) {
+        if (value === null || value === undefined || value === '' || typeof value === 'boolean') return null;
+        const n = Number(value);
+        return Number.isFinite(n) ? n : null;
+    }
+
+    function resolveViewport(explicit) {
+        const w = toFiniteNumber(explicit?.width)
+            ?? (typeof window !== 'undefined' ? toFiniteNumber(window.innerWidth) : null)
+            ?? 1920;
+        const h = toFiniteNumber(explicit?.height)
+            ?? (typeof window !== 'undefined' ? toFiniteNumber(window.innerHeight) : null)
+            ?? 1080;
+        return { width: Math.max(1, w), height: Math.max(1, h) };
+    }
+
+    function resolveDistanceMeters(entry, camera = null) {
         if (!entry || typeof entry !== 'object') return Infinity;
-        if (Number.isFinite(Number(entry.distanceMeters))) {
-            return Number(entry.distanceMeters);
+        const dm = toFiniteNumber(entry.distanceMeters);
+        if (dm !== null) return dm;
+        const dShort = toFiniteNumber(entry.distanceM);
+        if (dShort !== null) return dShort;
+        const dCm = toFiniteNumber(entry.distanceCm);
+        if (dCm !== null) return dCm / 100;
+        const dRaw = toFiniteNumber(entry.distance);
+        if (dRaw !== null) {
+            return entry.unit === 'cm' ? dRaw / 100 : dRaw;
         }
-        if (Number.isFinite(Number(entry.distanceCm))) {
-            return Number(entry.distanceCm) / 100;
-        }
-        if (Number.isFinite(Number(entry.distance))) {
-            return entry.unit === 'cm' ? Number(entry.distance) / 100 : Number(entry.distance);
+        const camPos = camera?.position;
+        const pos = entry.pos;
+        if (camPos && pos) {
+            const cx = toFiniteNumber(camPos.x);
+            const cy = toFiniteNumber(camPos.y);
+            const cz = toFiniteNumber(camPos.z);
+            const px = toFiniteNumber(pos.x);
+            const py = toFiniteNumber(pos.y);
+            const pz = toFiniteNumber(pos.z);
+            if (cx !== null && cy !== null && cz !== null && px !== null && py !== null && pz !== null) {
+                return Math.hypot(px - cx, py - cy, pz - cz) / 100;
+            }
         }
         return 0;
+    }
+
+    // Projeta posição 3D Unreal (cm, left-handed Z-up) usando Camera.capture()
+    function projectWorldToScreen(worldPos, camera, viewport = null) {
+        if (!worldPos || !camera?.position || !camera?.rotation) return null;
+        const px = toFiniteNumber(worldPos.x);
+        const py = toFiniteNumber(worldPos.y);
+        const pz = toFiniteNumber(worldPos.z);
+        const cx = toFiniteNumber(camera.position.x);
+        const cy = toFiniteNumber(camera.position.y);
+        const cz = toFiniteNumber(camera.position.z);
+        if (px === null || py === null || pz === null || cx === null || cy === null || cz === null) {
+            return null;
+        }
+        const pitchDeg = toFiniteNumber(camera.rotation.pitch) ?? 0;
+        const yawDeg = toFiniteNumber(camera.rotation.yaw) ?? 0;
+        const pitchRad = (pitchDeg * Math.PI) / 180;
+        const yawRad = (yawDeg * Math.PI) / 180;
+        const cp = Math.cos(pitchRad);
+        const sp = Math.sin(pitchRad);
+        const cyaw = Math.cos(yawRad);
+        const syaw = Math.sin(yawRad);
+
+        // Eixos UE (left-handed Z-up: +X frente, +Y direita, +Z cima)
+        const fx = cp * cyaw, fy = cp * syaw, fz = sp;
+        const rx = -syaw, ry = cyaw, rz = 0;
+        const ux = -sp * cyaw, uy = -sp * syaw, uz = cp;
+
+        const dx = px - cx;
+        const dy = py - cy;
+        const dz = pz - cz;
+        const forwardDist = dx * fx + dy * fy + dz * fz;
+        if (forwardDist <= 10) return { x: -1, y: -1, visible: false };
+
+        const rightDist = dx * rx + dy * ry + dz * rz;
+        const upDist = dx * ux + dy * uy + dz * uz;
+        const fovDeg = Math.max(20, Math.min(140, toFiniteNumber(camera.fov) ?? 90));
+        const tanHalfH = Math.tan((fovDeg * Math.PI) / 360);
+        const vp = resolveViewport(viewport);
+        const aspect = vp.width / vp.height;
+
+        const ndcX = (rightDist / forwardDist) / tanHalfH;
+        const ndcY = (upDist / forwardDist) / (tanHalfH / aspect);
+        if (!Number.isFinite(ndcX) || !Number.isFinite(ndcY)) return null;
+        if (ndcX < -1.05 || ndcX > 1.05 || ndcY < -1.05 || ndcY > 1.05) {
+            return { x: -1, y: -1, visible: false };
+        }
+        return {
+            x: (0.5 + 0.5 * ndcX) * vp.width,
+            y: (0.5 - 0.5 * ndcY) * vp.height,
+            visible: true,
+        };
     }
 
     function createMobStateGlyphController({
@@ -95,27 +177,54 @@
             node.dataset.npcId = '';
         }
 
-        function projectEntry(entry, camera) {
-            if (Number.isFinite(Number(entry.screenX)) && Number.isFinite(Number(entry.screenY))) {
-                return { x: Number(entry.screenX), y: Number(entry.screenY), visible: entry.visible !== false };
+        function scaleScreenPoint(point, isNormalized, viewport) {
+            if (!point) return null;
+            const sx = toFiniteNumber(point.x);
+            const sy = toFiniteNumber(point.y);
+            if (sx === null || sy === null || point.visible === false) {
+                return point.visible === false ? { x: -1, y: -1, visible: false } : null;
+            }
+            if (isNormalized || point.normalized === true || point.unit === 'normalized') {
+                const vp = resolveViewport(viewport);
+                return { x: sx * vp.width, y: sy * vp.height, visible: true };
+            }
+            return { x: sx, y: sy, visible: true };
+        }
+
+        function projectEntry(entry, camera, viewport = null) {
+            const directX = toFiniteNumber(entry.screenX);
+            const directY = toFiniteNumber(entry.screenY);
+            if (directX !== null && directY !== null) {
+                const isNorm = entry.normalized === true
+                    || entry.screenNormalized === true
+                    || entry.screenUnit === 'normalized';
+                return scaleScreenPoint(
+                    { x: directX, y: directY, visible: entry.visible !== false },
+                    isNorm,
+                    viewport,
+                );
             }
             if (projectFn && entry.pos) {
                 try {
-                    return projectFn(entry.pos, camera || null, entry);
+                    const projected = projectFn(entry.pos, camera || null, entry);
+                    return scaleScreenPoint(projected, false, viewport);
                 } catch (_) {
                     return null;
                 }
             }
+            if (entry.pos && camera?.position && camera?.rotation) {
+                return projectWorldToScreen(entry.pos, camera, viewport);
+            }
             return null;
         }
 
-        function filterAndRank(entries = []) {
+        function filterAndRank(entries = [], camera = null) {
             const visible = [];
             for (const entry of Array.isArray(entries) ? entries : []) {
                 if (!entry || typeof entry !== 'object') continue;
                 const state = String(entry.state || '').toLowerCase();
                 if (state !== 'wounded' && state !== 'critical') continue;
-                const distM = resolveDistanceMeters(entry);
+                const distM = resolveDistanceMeters(entry, camera);
                 if (!Number.isFinite(distM) || distM > distLimit) continue;
                 visible.push({ ...entry, state, distanceMeters: distM });
             }
@@ -134,12 +243,13 @@
             }
             lastRenderAt = ts;
 
-            const ranked = filterAndRank(entries);
             const camera = options.camera || null;
+            const viewport = options.viewport || null;
+            const ranked = filterAndRank(entries, camera);
             let used = 0;
 
             for (const entry of ranked) {
-                const screen = projectEntry(entry, camera);
+                const screen = projectEntry(entry, camera, viewport);
                 if (!screen || screen.visible === false || !Number.isFinite(screen.x) || !Number.isFinite(screen.y)) {
                     continue;
                 }
@@ -209,6 +319,7 @@
         DEFAULT_MIN_UPDATE_MS,
         createMobStateGlyphController,
         resolveDistanceMeters,
+        projectWorldToScreen,
         init: defaultInstance.init,
         setCameraProjector: defaultInstance.setCameraProjector,
         update: defaultInstance.update,

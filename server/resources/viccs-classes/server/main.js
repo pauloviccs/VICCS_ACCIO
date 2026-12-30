@@ -33,14 +33,31 @@ try {
 }
 const pathsConfig = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'spell-paths.json'), 'utf8'));
 
-function getOnlinePlayerByCharId(charId) {
+function getOnlinePlayersList() {
     try {
-        const players = typeof Player?.all === 'function' ? Player.all() : [];
-        for (const p of players) {
+        return typeof Player?.all === 'function' ? (Player.all() || []) : [];
+    } catch (_) {
+        return [];
+    }
+}
+
+function getOnlinePlayerByCharId(charId) {
+    const targetId = Math.trunc(Number(charId));
+    if (!Number.isFinite(targetId) || targetId <= 0) return null;
+    const players = getOnlinePlayersList();
+    for (const p of players) {
+        if (!p || p.connected === false) continue;
+        try {
             const active = Core?.characters?.active?.(p);
-            if (Number(active?.id || 0) === Number(charId)) return p;
-        }
-    } catch (_) {}
+            const activeId = Math.trunc(Number(active?.id ?? active?.character_id ?? active?.characterId ?? 0));
+            if (activeId === targetId) return p;
+        } catch (_) {}
+    }
+    for (const p of players) {
+        if (!p || p.connected === false) continue;
+        const fallbackId = Math.trunc(Number(p.characterId ?? p.character_id ?? p.character?.id ?? p._char?.id ?? 0));
+        if (fallbackId === targetId) return p;
+    }
     return null;
 }
 
@@ -55,6 +72,7 @@ const service = createClassesService({
     getXpApi: () => ViccsCore?.xp || null,
     getAuditApi: () => ViccsCore?.audit || null,
     getOnlinePlayerByCharId,
+    getOnlinePlayers: getOnlinePlayersList,
     events: Events,
     logger,
 });
@@ -306,9 +324,24 @@ Events.onClient('viccs:classes:awardPoints', (player, raw) => {
 });
 Events.onClient('viccs:classes:startLessonMinigame', (player, raw) => {
     void service.startLessonMinigame(player, parsePayload(raw)).then((res) => {
-        ViccsUi?.notify?.(player, { title: 'Ensinar Feitiço', message: res.ok ? `Minigame iniciado para ${res.sessions.length} aluno(s).` : res.message, tone: res.ok ? 'success' : 'warning' });
+        if (!res?.ok) {
+            ViccsUi?.notify?.(player, { title: 'Ensinar Feitiço', message: res?.message || 'Não foi possível iniciar o minigame.', tone: 'warning' });
+        } else {
+            const total = Array.isArray(res.sessions) ? res.sessions.length : 0;
+            const delivered = typeof res.deliveredCount === 'number' ? res.deliveredCount : total;
+            const missing = Math.max(0, total - delivered);
+            if (delivered === total) {
+                ViccsUi?.notify?.(player, { title: 'Ensinar Feitiço', message: `Minigame iniciado para ${delivered} aluno(s).`, tone: 'success' });
+            } else if (delivered > 0) {
+                ViccsUi?.notify?.(player, { title: 'Ensinar Feitiço', message: `Minigame enviado para ${delivered}/${total} aluno(s) (${missing} offline ou falha de envio).`, tone: 'warning' });
+            } else {
+                ViccsUi?.notify?.(player, { title: 'Ensinar Feitiço', message: `Nenhum aluno recebeu o minigame (${missing} offline ou falha de envio).`, tone: 'warning' });
+            }
+        }
         return emitTeacherState(player);
-    }).catch(() => {});
+    }).catch((err) => {
+        logger.error(`[minigame:start] erro inesperado: ${err instanceof Error ? err.message : String(err)}`);
+    });
 });
 
 // Cerimônia do Chapéu Seletor (encaminha ao dono viccs-sorting sem dependência circular)

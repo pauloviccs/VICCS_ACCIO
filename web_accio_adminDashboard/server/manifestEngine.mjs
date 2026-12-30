@@ -47,21 +47,53 @@ export function isValidResourceId(resourceId) {
 }
 
 function stableStringify(value) {
-  if (value === null || value === undefined) return String(value);
+  if (value === null || value === undefined) return 'null';
+  if (typeof value === 'number') {
+    if (Number.isNaN(value)) return '"__NaN__"';
+    if (!Number.isFinite(value)) return value > 0 ? '"__Infinity__"' : '"__-Infinity__"';
+    return String(Object.is(value, -0) || Math.abs(value) < 1e-12 ? 0 : value);
+  }
   if (typeof value !== 'object') return JSON.stringify(value);
   if (Array.isArray(value)) {
     return `[${value.map((item) => stableStringify(item)).join(',')}]`;
   }
-  const keys = Object.keys(value).sort();
+  const keys = Object.keys(value)
+    .filter((k) => value[k] !== undefined)
+    .sort();
   return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(value[k])}`).join(',')}}`;
 }
 
-function valuesEqual(a, b) {
-  if (typeof a === 'number' && typeof b === 'number') {
-    if (Number.isNaN(a) && Number.isNaN(b)) return true;
-    return Math.abs(a - b) <= DEFAULT_EPSILON;
+function normalizeForType(value, fieldType) {
+  if (value === null || value === undefined) return null;
+  if (fieldType === 'number' || fieldType === 'integer') {
+    if (typeof value === 'number') {
+      if (Number.isNaN(value)) return value;
+      return Object.is(value, -0) || Math.abs(value) < 1e-12 ? 0 : value;
+    }
+    if (typeof value === 'string' && value.trim() !== '') {
+      const parsed = Number(value);
+      if (Number.isFinite(parsed)) {
+        return Math.abs(parsed) < 1e-12 ? 0 : parsed;
+      }
+    }
   }
-  return stableStringify(a) === stableStringify(b);
+  if (fieldType === 'boolean' && typeof value === 'string') {
+    const clean = value.trim().toLowerCase();
+    if (clean === 'true') return true;
+    if (clean === 'false') return false;
+  }
+  return value;
+}
+
+function valuesEqual(a, b, fieldType = null) {
+  const na = normalizeForType(a, fieldType);
+  const nb = normalizeForType(b, fieldType);
+  if (na === null && nb === null) return true;
+  if (typeof na === 'number' && typeof nb === 'number') {
+    if (Number.isNaN(na) && Number.isNaN(nb)) return true;
+    return Math.abs(na - nb) <= DEFAULT_EPSILON;
+  }
+  return stableStringify(na) === stableStringify(nb);
 }
 
 function readJsonSafe(filePath) {
@@ -559,8 +591,15 @@ export function createManifestEngine({
 
       if (ov && typeof ov === 'object' && 'value' in ov) {
         effectiveValue = ov.value;
-        const hasSnapshot = Object.prototype.hasOwnProperty.call(ov, 'defaultSnapshot');
-        if (hasSnapshot && !valuesEqual(ov.defaultSnapshot, desc.defaultValue)) {
+        const rawSnapshot = Object.prototype.hasOwnProperty.call(ov, 'defaultSnapshot')
+          ? ov.defaultSnapshot
+          : undefined;
+        const hasComparableSnapshot = rawSnapshot !== undefined && rawSnapshot !== null;
+        const snapshotDiverged = hasComparableSnapshot
+          && !valuesEqual(rawSnapshot, desc.defaultValue, desc.type);
+        const alreadyConverged = valuesEqual(ov.value, desc.defaultValue, desc.type);
+
+        if (snapshotDiverged && !alreadyConverged) {
           conflict = true;
           status = 'conflict';
         } else {

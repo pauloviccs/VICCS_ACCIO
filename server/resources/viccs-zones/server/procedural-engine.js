@@ -90,7 +90,100 @@ function createProceduralEngine({
     const pendingGroundTraces = new Map(); // Map<requestId, { resolve, timer }>
     let nodeSeq = 1;
     let traceSeq = 1;
+    let lootRefSeq = 1;
     let tickInFlight = false;
+
+    function getActiveCharacterId(player) {
+        if (!player || typeof player !== 'object') return 0;
+        try {
+            const hmpCore = getOptApi?.('hmp-core');
+            if (typeof hmpCore?.characters?.active === 'function') {
+                const active = hmpCore.characters.active(player);
+                const id = Number(active?.id);
+                return Number.isSafeInteger(id) && id > 0 ? id : 0;
+            }
+        } catch (_) {}
+        if ('characterId' in player) {
+            const directCharId = Number(player.characterId);
+            return Number.isSafeInteger(directCharId) && directCharId > 0 ? directCharId : 0;
+        }
+        return null;
+    }
+
+    function isValidRecipientPlayer(candidate) {
+        if (!candidate || typeof candidate !== 'object') return false;
+        const validPlayerId = Number(candidate.id);
+        if (!Number.isSafeInteger(validPlayerId) || validPlayerId <= 0) return false;
+        if (candidate.connected === false) return false;
+        const charId = getActiveCharacterId(candidate);
+        if (charId !== null && charId <= 0) return false;
+        return true;
+    }
+
+    function lookupPlayerByIdOrNetId(rawId) {
+        const targetId = Number(rawId);
+        if (!Number.isSafeInteger(targetId) || targetId <= 0) return null;
+
+        try {
+            const direct = resolveOnlinePlayer?.(targetId);
+            if (isValidRecipientPlayer(direct)) return direct;
+        } catch (_) {}
+
+        if (typeof PlayerManager !== 'undefined') {
+            try {
+                if (typeof PlayerManager.getById === 'function') {
+                    const byId = PlayerManager.getById(targetId);
+                    if (isValidRecipientPlayer(byId)) return byId;
+                }
+            } catch (_) {}
+            try {
+                if (typeof PlayerManager.getAll === 'function') {
+                    const all = PlayerManager.getAll();
+                    if (Array.isArray(all)) {
+                        const match = all.find((p) => isValidRecipientPlayer(p) && (
+                            Number(p.id) === targetId
+                            || Number(p.netId) === targetId
+                            || Number(p.entityId) === targetId
+                        ));
+                        if (match) return match;
+                    }
+                }
+            } catch (_) {}
+        }
+
+        return null;
+    }
+
+    function resolveValidRecipient(raw) {
+        if (raw === null || raw === undefined) return null;
+
+        if (typeof raw === 'object') {
+            if (isValidRecipientPlayer(raw)) {
+                if (typeof raw.emit === 'function' || raw.inventory || typeof raw.nickname === 'string' || raw.position) {
+                    return raw;
+                }
+                const resolved = lookupPlayerByIdOrNetId(raw.id);
+                if (resolved) return resolved;
+            }
+            const altId = raw.playerId ?? raw.netId ?? raw.entityId;
+            if (altId !== undefined && altId !== null) {
+                return lookupPlayerByIdOrNetId(altId);
+            }
+            return null;
+        }
+
+        return lookupPlayerByIdOrNetId(raw);
+    }
+
+    function buildLootBankReference(charId, playerId) {
+        const owner = (Number.isSafeInteger(charId) && charId > 0) ? charId : playerId;
+        return `${resourceName}:loot:${owner}:${Date.now().toString(36)}:${lootRefSeq++}`;
+    }
+
+    function isGalleonsItemId(cleanItem) {
+        const lower = String(cleanItem || '').toLowerCase();
+        return lower === 'galleons' || lower === 'native:galleons';
+    }
 
     function getZoneState(zoneId) {
         let st = zoneStates.get(zoneId);
@@ -306,22 +399,104 @@ function createProceduralEngine({
         return { ok: false, reason: 'fallback_method_unavailable', error: 'hmp-inventory não expõe inventory.add nem native.give compatível.' };
     }
 
-    async function grantInventoryItems(player, itemId, amount, label = '') {
-        if (!player || player.connected === false) {
-            return { ok: false, via: null, reason: 'player_offline', itemId: String(itemId || ''), count: 0 };
+    async function grantGalleonsViaEconomyOrBanking(player, validPlayerId, charId, count, label = '') {
+        const ref = buildLootBankReference(charId, validPlayerId);
+        const memo = label ? `Espólio procedural: ${label}` : 'Espólio procedural';
+
+        const economyApi = getOptApi?.('viccs-economy');
+        if (typeof economyApi?.policy?.creditWithGuardrail === 'function') {
+            try {
+                const ecoRes = await economyApi.policy.creditWithGuardrail(player, count, {
+                    resource: resourceName,
+                    reference: ref,
+                    memo,
+                    ...(Number.isSafeInteger(charId) && charId > 0 ? { characterId: charId } : {}),
+                });
+                if (ecoRes?.ok) {
+                    return { handled: true, ok: true, via: 'viccs-economy:creditWithGuardrail', reason: null, itemId: 'galleons', count };
+                }
+                const reason = ecoRes?.reason || 'Crédito recusado por viccs-economy.';
+                logger?.warn?.(`[procedural] Crédito de '${count}' galeões recusado para #${validPlayerId}${label ? ` [${label}]` : ''}: ${reason}`);
+                return { handled: true, ok: false, via: null, reason: 'economy_rejected', itemId: 'galleons', count, error: reason };
+            } catch (error) {
+                const msg = error instanceof Error ? error.message : String(error);
+                logger?.error?.(`[procedural] Erro em viccs-economy.creditWithGuardrail ('galleons' x${count}) para #${validPlayerId}${label ? ` [${label}]` : ''}: ${msg}`);
+                return { handled: true, ok: false, via: null, reason: 'economy_failed', itemId: 'galleons', count, error: msg };
+            }
         }
+
+        const bankingApi = getOptApi?.('hmp-banking');
+        if (typeof bankingApi?.accounts?.personal === 'function' && typeof bankingApi?.transactions?.credit === 'function') {
+            try {
+                const account = await bankingApi.accounts.personal(player, 'galleons');
+                if (!account) {
+                    const msg = 'Conta pessoal de galeões não encontrada.';
+                    logger?.error?.(`[procedural] Falha ao creditar 'galleons' x${count} para #${validPlayerId}${label ? ` [${label}]` : ''}: ${msg}`);
+                    return { handled: true, ok: false, via: null, reason: 'banking_no_account', itemId: 'galleons', count, error: msg };
+                }
+                await bankingApi.transactions.credit(account, count, {
+                    resource: resourceName,
+                    reference: ref,
+                    memo,
+                    actor: player,
+                });
+                return { handled: true, ok: true, via: 'hmp-banking:credit', reason: null, itemId: 'galleons', count };
+            } catch (error) {
+                const msg = error instanceof Error ? error.message : String(error);
+                logger?.error?.(`[procedural] Falha ao creditar 'galleons' x${count} via hmp-banking para #${validPlayerId}${label ? ` [${label}]` : ''}: ${msg}`);
+                return { handled: true, ok: false, via: null, reason: 'banking_failed', itemId: 'galleons', count, error: msg };
+            }
+        }
+
+        return { handled: false };
+    }
+
+    async function grantInventoryItems(player, itemId, amount, label = '') {
         const cleanItem = String(itemId || '').trim();
+        const validPlayerId = Number(player?.id);
+        const charId = getActiveCharacterId(player);
+        const hasValidPlayer = Boolean(
+            player
+            && typeof player === 'object'
+            && Number.isSafeInteger(validPlayerId)
+            && validPlayerId > 0
+            && player.connected !== false
+            && (charId === null || charId > 0),
+        );
+
+        if (!hasValidPlayer) {
+            logger?.debug?.(JSON.stringify({
+                scope: 'procedural',
+                skipped: 'no_valid_recipient',
+                itemId: cleanItem,
+                amount: Number(amount) || 0,
+                label: label || null,
+                rawPlayerId: player && typeof player === 'object' ? (player.id ?? null) : (player ?? null),
+                connected: player && typeof player === 'object' ? (player.connected ?? null) : null,
+                characterId: charId,
+            }));
+            return { ok: false, skipped: true, via: null, reason: 'no_valid_recipient', itemId: cleanItem, count: 0 };
+        }
+
         const count = Math.trunc(Number(amount));
         if (!cleanItem || !Number.isSafeInteger(count) || count <= 0) {
-            logger?.warn?.(`[procedural] Drop inválido ignorado (${cleanItem || '<vazio>'} x${amount}) para #${player.id}${label ? ` [${label}]` : ''}`);
+            logger?.warn?.(`[procedural] Drop inválido ignorado (${cleanItem || '<vazio>'} x${amount}) para #${validPlayerId}${label ? ` [${label}]` : ''}`);
             return { ok: false, via: null, reason: 'invalid_drop', itemId: cleanItem, count: 0 };
+        }
+
+        if (isGalleonsItemId(cleanItem)) {
+            const bankOutcome = await grantGalleonsViaEconomyOrBanking(player, validPlayerId, charId, count, label);
+            if (bankOutcome.handled) {
+                const { handled: _ignored, ...rest } = bankOutcome;
+                return rest;
+            }
         }
 
         const resolved = resolveInventoryItem(cleanItem);
         // Falha alto para itemId desconhecido quando o catálogo hmp-inventory está disponível
         if (resolved.hasRegistry && !resolved.definition) {
             const msg = `itemId desconhecido/não registrado em hmp-inventory: '${cleanItem}' (x${count})`;
-            logger?.error?.(`[procedural] ${msg} — drop recusado para #${player.id}${label ? ` [${label}]` : ''}`);
+            logger?.error?.(`[procedural] ${msg} — drop recusado para #${validPlayerId}${label ? ` [${label}]` : ''}`);
             return { ok: false, via: null, reason: 'unknown_item', itemId: cleanItem, count, error: msg };
         }
 
@@ -329,7 +504,7 @@ function createProceduralEngine({
         if (resolved.definition && !resolved.isNative) {
             const fb = await grantViaHmpInventoryFallback(resolved.inv, player, resolved, count);
             if (!fb.ok) {
-                logger?.error?.(`[procedural] Falha ao entregar item custom '${resolved.registryName}' x${count} para #${player.id}: ${fb.error}`);
+                logger?.error?.(`[procedural] Falha ao entregar item custom '${resolved.registryName}' x${count} para #${validPlayerId}: ${fb.error}`);
                 return { ok: false, via: null, reason: fb.reason, itemId: resolved.registryName, count, error: fb.error };
             }
             return { ok: true, via: fb.via, reason: null, itemId: resolved.registryName, count };
@@ -345,10 +520,10 @@ function createProceduralEngine({
             patchErr = patchRes.error;
             if (patchRes.timedOut) {
                 // Não cai para fallback em timeout para evitar duplicação (faucet sem confirmação)
-                logger?.error?.(`[procedural] Timeout em player.inventory.patch ('${nativeItemId}' x${count}) para #${player.id}: ${patchErr}`);
+                logger?.error?.(`[procedural] Timeout em player.inventory.patch ('${nativeItemId}' x${count}) para #${validPlayerId}: ${patchErr}`);
                 return { ok: false, via: null, reason: 'patch_timeout', itemId: nativeItemId, count, error: patchErr };
             }
-            logger?.warn?.(`[procedural] Callback de player.inventory.patch retornou erro para '${nativeItemId}' x${count} (#${player.id}): ${patchErr}. Tentando fallback em hmp-inventory.`);
+            logger?.warn?.(`[procedural] Callback de player.inventory.patch retornou erro para '${nativeItemId}' x${count} (#${validPlayerId}): ${patchErr}. Tentando fallback em hmp-inventory.`);
         }
 
         const fb = await grantViaHmpInventoryFallback(resolved.inv, player, resolved, count);
@@ -357,7 +532,7 @@ function createProceduralEngine({
         }
 
         const finalError = fb.error || patchErr || 'Nenhum método de entrega disponível.';
-        logger?.error?.(`[procedural] Falha definitiva ao entregar '${cleanItem}' x${count} para #${player.id}${label ? ` [${label}]` : ''}: ${finalError}`);
+        logger?.error?.(`[procedural] Falha definitiva ao entregar '${cleanItem}' x${count} para #${validPlayerId}${label ? ` [${label}]` : ''}: ${finalError}`);
         return { ok: false, via: null, reason: fb.reason || 'delivery_failed', itemId: cleanItem, count, error: finalError };
     }
 
@@ -488,8 +663,22 @@ function createProceduralEngine({
         } catch (_) {}
     }
 
+    function onNpcDamaged(npcId, attacker = null) {
+        const rawNpcId = (npcId && typeof npcId === 'object' && 'id' in npcId) ? npcId.id : npcId;
+        const entry = npcToMobEntry.get(Number(rawNpcId));
+        if (!entry) return false;
+        const resolved = resolveValidRecipient(attacker);
+        if (resolved) {
+            entry.lastDamager = resolved;
+            entry.lastDamagedAt = Date.now();
+            return true;
+        }
+        return false;
+    }
+
     function onNpcDied(npcId, killerPlayer = null) {
-        const entry = npcToMobEntry.get(Number(npcId));
+        const rawNpcId = (npcId && typeof npcId === 'object' && 'id' in npcId) ? npcId.id : npcId;
+        const entry = npcToMobEntry.get(Number(rawNpcId));
         if (!entry) return false;
 
         npcToMobEntry.delete(entry.npcId);
@@ -503,14 +692,17 @@ function createProceduralEngine({
             zState.mobRespawnAt.set(entry.spawnerId, queue);
         }
 
-        // Busca jogador mais próximo na zona caso killerPlayer não tenha sido passado pelo host
-        let killer = killerPlayer;
-        if (!killer) {
+        // Resolve killer para objeto player válido; fallback para lastDamager e, se ausente, mais próximo na zona
+        let killer = resolveValidRecipient(killerPlayer);
+        if (!killer && entry.lastDamager) {
+            killer = resolveValidRecipient(entry.lastDamager);
+        }
+        if (!killer && (killerPlayer === null || killerPlayer === undefined)) {
             const pids = zoneManager.getPlayersInZone(entry.zoneId);
             let bestDist = Infinity;
             for (const pid of pids) {
                 const p = resolveOnlinePlayer?.(pid);
-                if (!p?.position) continue;
+                if (!isValidRecipientPlayer(p) || !p?.position) continue;
                 const d = distance3D(p.position, entry.position);
                 if (d < bestDist) {
                     bestDist = d;
@@ -519,49 +711,61 @@ function createProceduralEngine({
             }
         }
 
-        if (killer) {
-            const drops = rollLootTable(entry.lootTable, rng);
-            const viccsUi = getOptApi?.('viccs-ui');
-            void (async () => {
-                const grantedDrops = [];
-                const failedDrops = [];
-                for (const drop of drops) {
-                    const res = await grantInventoryItems(killer, drop.itemId, drop.amount, entry.displayName);
-                    if (res.ok) {
-                        grantedDrops.push({ itemId: res.itemId || drop.itemId, amount: drop.amount, via: res.via });
-                    } else {
-                        failedDrops.push({ itemId: drop.itemId, amount: drop.amount, reason: res.reason, error: res.error });
-                    }
-                }
-                if (grantedDrops.length > 0) {
-                    const summary = grantedDrops.map((d) => `${d.amount}x ${d.itemId}`).join(', ');
-                    viccsUi?.notify?.(killer, {
-                        title: entry.displayName || 'Criatura Derrotada',
-                        description: `Espólios obtidos: ${summary}`,
-                        tone: 'success',
-                        duration: 3200,
-                    });
-                }
-                if (failedDrops.length > 0) {
-                    const failSummary = failedDrops.map((d) => `${d.amount}x ${d.itemId}`).join(', ');
-                    viccsUi?.notify?.(killer, {
-                        title: entry.displayName || 'Falha nos Espólios',
-                        description: `Não foi possível entregar: ${failSummary}. Contate a equipe.`,
-                        tone: 'error',
-                        duration: 4200,
-                    });
-                }
-                events?.emit?.('viccs:zones:proceduralMobKilled', {
-                    playerId: killer.id,
-                    zoneId: entry.zoneId,
-                    spawnerId: entry.spawnerId,
-                    archetypeId: entry.archetypeId,
-                    level: entry.level,
-                    drops: grantedDrops,
-                    ...(failedDrops.length > 0 ? { failedDrops } : {}),
-                });
-            })();
+        if (!killer) {
+            logger?.debug?.(JSON.stringify({
+                scope: 'procedural',
+                skipped: 'no_valid_recipient',
+                event: 'onNpcDied',
+                npcId: entry.npcId,
+                zoneId: entry.zoneId,
+                displayName: entry.displayName || null,
+                rawKillerType: typeof killerPlayer,
+                rawKillerId: killerPlayer && typeof killerPlayer === 'object' ? (killerPlayer.id ?? null) : (killerPlayer ?? null),
+            }));
+            return true;
         }
+
+        const drops = rollLootTable(entry.lootTable, rng);
+        const viccsUi = getOptApi?.('viccs-ui');
+        void (async () => {
+            const grantedDrops = [];
+            const failedDrops = [];
+            for (const drop of drops) {
+                const res = await grantInventoryItems(killer, drop.itemId, drop.amount, entry.displayName);
+                if (res.ok) {
+                    grantedDrops.push({ itemId: res.itemId || drop.itemId, amount: drop.amount, via: res.via });
+                } else if (!res.skipped) {
+                    failedDrops.push({ itemId: drop.itemId, amount: drop.amount, reason: res.reason, error: res.error });
+                }
+            }
+            if (grantedDrops.length > 0) {
+                const summary = grantedDrops.map((d) => `${d.amount}x ${d.itemId}`).join(', ');
+                viccsUi?.notify?.(killer, {
+                    title: entry.displayName || 'Criatura Derrotada',
+                    description: `Espólios obtidos: ${summary}`,
+                    tone: 'success',
+                    duration: 3200,
+                });
+            }
+            if (failedDrops.length > 0) {
+                const failSummary = failedDrops.map((d) => `${d.amount}x ${d.itemId}`).join(', ');
+                viccsUi?.notify?.(killer, {
+                    title: entry.displayName || 'Falha nos Espólios',
+                    description: `Não foi possível entregar: ${failSummary}. Contate a equipe.`,
+                    tone: 'error',
+                    duration: 4200,
+                });
+            }
+            events?.emit?.('viccs:zones:proceduralMobKilled', {
+                playerId: Number(killer.id),
+                zoneId: entry.zoneId,
+                spawnerId: entry.spawnerId,
+                archetypeId: entry.archetypeId,
+                level: entry.level,
+                drops: grantedDrops,
+                ...(failedDrops.length > 0 ? { failedDrops } : {}),
+            });
+        })();
 
         return true;
     }
@@ -1036,6 +1240,7 @@ function createProceduralEngine({
     return {
         tickProcedural,
         hibernateZone,
+        onNpcDamaged,
         onNpcDied,
         handleSpellCastOnNodes,
         handleGroundTraceResult,

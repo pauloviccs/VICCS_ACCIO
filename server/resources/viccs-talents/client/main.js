@@ -19,7 +19,11 @@ let pendingOpen = false;
 let escapeDisposer = null;
 let toggleDisposer = null;
 let currentToggleKey = 't';
-let otherMenuOpen = false;
+const activeOtherMenus = new Set();
+
+function isOtherMenuOpen() {
+    return activeOtherMenus.size > 0;
+}
 
 function pushStateToView() {
     if (!viewReady || viewHandle < 0 || !lastState) return;
@@ -46,7 +50,10 @@ function applyClientBroomModifiers(payload) {
 }
 
 function closePanel() {
-    if (!panelOpen) return;
+    if (!panelOpen) {
+        pendingOpen = false;
+        return;
+    }
     panelOpen = false;
     pendingOpen = false;
     if (viewHandle >= 0) {
@@ -65,6 +72,9 @@ function closePanel() {
     }
     try {
         Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-talents:panel', open: false }));
+    } catch (_) {}
+    try {
+        Events.emit('viccs:ui:overlayClosed', JSON.stringify({ source: 'viccs-talents:panel' }));
     } catch (_) {}
 }
 
@@ -101,6 +111,11 @@ function registerToggleShortcut(rawKey = 't') {
         try { toggleDisposer(); } catch (_) {}
         toggleDisposer = null;
     }
+    try {
+        if (typeof Hmp.input?.shortcuts?.unregister === 'function') {
+            Hmp.input.shortcuts.unregister(RESOURCE_NAME, 'talents-toggle');
+        }
+    } catch (_) {}
     if (!key || key === 'none' || key === 'off') {
         currentToggleKey = '';
         return false;
@@ -114,7 +129,7 @@ function registerToggleShortcut(rawKey = 't') {
                 key,
                 state: 'down',
                 priority: 40,
-                when: () => panelOpen || (!otherMenuOpen && !(Hmp.input?.controls?.held?.())),
+                when: () => panelOpen || (!isOtherMenuOpen() && !(Hmp.input?.controls?.held?.())),
                 handler: () => togglePanel(),
             });
             toggleDisposer = typeof handle === 'function'
@@ -190,7 +205,11 @@ function openPanel() {
         Web.focusView(viewHandle, true);
         Web.emit(viewHandle, 'viccs:talents:ui:opened', {});
     } catch (_) {}
-    pushStateToView();
+    if (lastState) {
+        pushStateToView();
+    } else {
+        try { Events.emitServer('viccs:talents:request', '{}'); } catch (_) {}
+    }
     bindEscapeKey();
 }
 
@@ -231,7 +250,23 @@ Events.on('viccs:ui:menuState', (raw) => {
     try {
         const payload = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {});
         if (payload?.source === 'viccs-talents:panel') return;
-        otherMenuOpen = Boolean(payload?.open);
+        const src = payload?.source ? String(payload.source) : '';
+        if (src) {
+            if (payload.open) activeOtherMenus.add(src);
+            else activeOtherMenus.delete(src);
+        } else if (!payload.open) {
+            activeOtherMenus.clear();
+        }
+    } catch (_) {}
+});
+
+Events.on('viccs:ui:overlayClosed', (raw) => {
+    try {
+        const payload = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {});
+        const src = payload?.source ? String(payload.source) : (payload?.owner ? String(payload.owner) : '');
+        if (src && src !== 'viccs-talents:panel') {
+            activeOtherMenus.delete(src);
+        }
     } catch (_) {}
 });
 
@@ -261,6 +296,7 @@ Events.on('viccs:talents:setKeybind', (raw) => {
 Events.on('resourceStop', (name) => {
     if (name && name !== RESOURCE_NAME) return;
     closePanel();
+    activeOtherMenus.clear();
     if (toggleDisposer) {
         try { toggleDisposer(); } catch (_) {}
         toggleDisposer = null;

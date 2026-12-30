@@ -5,6 +5,24 @@
 
 'use strict';
 
+function dedupeRowsByKey(rows, keyFn) {
+    if (!Array.isArray(rows) || rows.length <= 1) return Array.isArray(rows) ? rows : [];
+    const seen = new Set();
+    const out = [];
+    for (const row of rows) {
+        if (!row) continue;
+        const key = keyFn(row);
+        if (key === null || key === undefined || key === '') {
+            out.push(row);
+            continue;
+        }
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(row);
+    }
+    return out;
+}
+
 function createClassesDatabase({ mysql, logger }) {
     let ready = false;
 
@@ -359,10 +377,11 @@ function createClassesDatabase({ mysql, logger }) {
         },
         // Enrollments
         async listEnrollmentsForOffering(offeringId) {
-            return await mysql.query(
-                'SELECT * FROM viccs_class_enrollments WHERE offering_id = ? ORDER BY character_name ASC',
+            const rows = await mysql.query(
+                'SELECT * FROM viccs_class_enrollments WHERE offering_id = ? ORDER BY character_name ASC, character_id ASC',
                 [Number(offeringId)],
             );
+            return dedupeRowsByKey(rows, (r) => Number(r.character_id));
         },
         async listEnrollmentsForCharacter(characterId) {
             return await mysql.query(
@@ -372,7 +391,7 @@ function createClassesDatabase({ mysql, logger }) {
         },
         async countEnrollmentsForOffering(offeringId) {
             const row = await mysql.single(
-                "SELECT COUNT(*) AS cnt FROM viccs_class_enrollments WHERE offering_id = ? AND attendance_status <> 'withdrawn'",
+                "SELECT COUNT(DISTINCT character_id) AS cnt FROM viccs_class_enrollments WHERE offering_id = ? AND attendance_status <> 'withdrawn'",
                 [Number(offeringId)],
             );
             return Number(row?.cnt || 0);
@@ -461,16 +480,16 @@ function createClassesDatabase({ mysql, logger }) {
             return await mysql.single('SELECT * FROM viccs_class_learning_sessions WHERE session_id = ?', [String(sessionId)]);
         },
         async listLearningSessionsForTeacher(teacherCharacterId, offeringId = null) {
-            if (offeringId) {
-                return await mysql.query(
-                    'SELECT * FROM viccs_class_learning_sessions WHERE teacher_character_id = ? AND offering_id = ? ORDER BY created_at DESC LIMIT 80',
+            const rows = offeringId
+                ? await mysql.query(
+                    'SELECT * FROM viccs_class_learning_sessions WHERE teacher_character_id = ? AND offering_id = ? ORDER BY created_at DESC, session_id DESC LIMIT 80',
                     [Number(teacherCharacterId), Number(offeringId)],
+                )
+                : await mysql.query(
+                    'SELECT * FROM viccs_class_learning_sessions WHERE teacher_character_id = ? ORDER BY created_at DESC, session_id DESC LIMIT 80',
+                    [Number(teacherCharacterId)],
                 );
-            }
-            return await mysql.query(
-                'SELECT * FROM viccs_class_learning_sessions WHERE teacher_character_id = ? ORDER BY created_at DESC LIMIT 80',
-                [Number(teacherCharacterId)],
-            );
+            return dedupeRowsByKey(rows, (r) => String(r.session_id || ''));
         },
         // Nominal house points entries
         async insertHousePointEntry(e) {

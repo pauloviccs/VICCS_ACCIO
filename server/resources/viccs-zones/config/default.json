@@ -61,7 +61,7 @@
     "pvp": {
         "// defaultDecision": "Política global padrão de PvP (allow | deny), sem relaxar hmp-duels ou zonas seguras",
         "defaultDecision": "allow",
-        "// lethalMode": "Ativa hmp-pvp.mode.setLethal(true) no servidor (campo crítico: super_admin)",
+        "// lethalMode": "Quando true, troca derrota PvP para morte real (defeat: 'death'). Quando false, mantém PvP global não-letal (kneel/desmaio 90s) se openWorldAllowed=true (campo crítico: super_admin)",
         "lethalMode": false,
         "// openWorldAllowed": "Permite PvP fora de duelos oficiais (hmp-duels)",
         "openWorldAllowed": true,

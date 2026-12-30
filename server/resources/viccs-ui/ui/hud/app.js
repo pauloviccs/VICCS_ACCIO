@@ -870,7 +870,26 @@ function scheduleCooldownLoop() {
 const MAX_SPELL_SLOTS = 4;
 const LOADOUT_ROMAN = ['I', 'II', 'III', 'IV'];
 let activeLoadoutIndex = 0;
+let loadoutNextKey = 'X';
+let loadoutPrevKey = 'U';
 let loadoutBadgeEl = null;
+
+function formatLoadoutKeyLabel(raw, fallback) {
+    const clean = String(raw || fallback || '').trim().toUpperCase();
+    return clean || String(fallback || '');
+}
+
+function applyLoadoutBadgeContent(badge, roman) {
+    if (!badge) return;
+    const keysHint = `${loadoutPrevKey}/${loadoutNextKey}`;
+    badge.textContent = `${roman} · ${keysHint}`;
+    badge.dataset.loadoutIndex = String(activeLoadoutIndex);
+    badge.dataset.loadoutRoman = roman;
+    badge.dataset.loadoutNextKey = loadoutNextKey;
+    badge.dataset.loadoutPrevKey = loadoutPrevKey;
+    badge.title = `Conjunto ${roman} — teclas ${keysHint} ou clique para alternar (I–IV)`;
+    badge.setAttribute?.('aria-label', `Conjunto ativo de feitiços: ${roman}. Teclas ${keysHint}`);
+}
 
 function ensureLoadoutIndicator() {
     if (loadoutBadgeEl || !spellsBarEl || typeof document === 'undefined') return loadoutBadgeEl;
@@ -883,13 +902,16 @@ function ensureLoadoutIndicator() {
     badge.type = 'button';
     badge.id = 'hud-spell-loadout-badge';
     badge.className = 'hud-spell-loadout-badge';
-    badge.title = 'Trocar conjunto de feitiços (I–IV)';
-    badge.setAttribute('aria-label', 'Conjunto ativo de feitiços');
-    badge.style.cssText = 'pointer-events:auto;align-self:flex-end;margin-right:6px;min-width:28px;height:28px;padding:0 7px;border:1px solid rgba(216,155,53,0.65);background:rgba(20,12,12,0.88);color:#F5D276;font-family:Cinzel,Georgia,serif;font-size:12px;font-weight:700;letter-spacing:0.06em;cursor:pointer;';
-    badge.textContent = LOADOUT_ROMAN[activeLoadoutIndex] || 'I';
+    badge.style.cssText = 'position:relative;z-index:2;pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;align-self:flex-end;margin-bottom:2px;min-width:56px;height:24px;padding:0 9px;border:1px solid rgba(216,155,53,0.72);background:rgba(20,12,12,0.92);color:#F5D276;font-family:Cinzel,Georgia,serif;font-size:11px;font-weight:700;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;';
+    applyLoadoutBadgeContent(badge, LOADOUT_ROMAN[activeLoadoutIndex] || 'I');
     badge.addEventListener('click', () => {
         if (editorOpen) return;
         send('spells:loadout:cycle', { delta: 1 });
+    });
+    badge.addEventListener('contextmenu', (ev) => {
+        ev.preventDefault?.();
+        if (editorOpen) return;
+        send('spells:loadout:cycle', { delta: -1 });
     });
     if (spellsBarEl.parentElement && typeof spellsBarEl.parentElement.insertBefore === 'function') {
         spellsBarEl.parentElement.insertBefore(badge, spellsBarEl);
@@ -904,15 +926,19 @@ function updateLoadoutIndicator(spellsData) {
         if (Number.isInteger(rawIdx) && rawIdx >= 0 && rawIdx < LOADOUT_ROMAN.length) {
             activeLoadoutIndex = rawIdx;
         }
+        if (spellsData.nextKey !== undefined) {
+            loadoutNextKey = formatLoadoutKeyLabel(spellsData.nextKey, loadoutNextKey);
+        }
+        if (spellsData.prevKey !== undefined) {
+            loadoutPrevKey = formatLoadoutKeyLabel(spellsData.prevKey, loadoutPrevKey);
+        }
     }
     const badge = ensureLoadoutIndicator();
     if (!badge) return;
     const roman = (spellsData && typeof spellsData.activeLoadoutRoman === 'string' && spellsData.activeLoadoutRoman)
         ? spellsData.activeLoadoutRoman
         : (LOADOUT_ROMAN[activeLoadoutIndex] || 'I');
-    badge.textContent = roman;
-    badge.dataset.loadoutIndex = String(activeLoadoutIndex);
-    badge.title = `Conjunto ${roman} — clique para alternar (I–IV)`;
+    applyLoadoutBadgeContent(badge, roman);
 }
 
 function renderSpells(spellsData, currentMana = lastKnownMana) {

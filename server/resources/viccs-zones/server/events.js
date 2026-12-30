@@ -47,6 +47,76 @@ const HMP_CURATED_ITEM_IDS = Object.freeze(new Set([
     'galleons',
 ]));
 
+function normalizeNpcIdArg(rawNpcId) {
+    if (rawNpcId && typeof rawNpcId === 'object' && 'id' in rawNpcId) {
+        return rawNpcId.id;
+    }
+    return rawNpcId;
+}
+
+function isUsableOnlinePlayer(candidate) {
+    if (!candidate || typeof candidate !== 'object') return false;
+    const pid = Number(candidate.id);
+    if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+    if (candidate.connected === false) return false;
+    return true;
+}
+
+function lookupPlayerByIdOrNetId(rawId, resolveOnlinePlayer) {
+    const targetId = Number(rawId);
+    if (!Number.isSafeInteger(targetId) || targetId <= 0) return null;
+
+    try {
+        const direct = resolveOnlinePlayer?.(targetId);
+        if (isUsableOnlinePlayer(direct)) return direct;
+    } catch (_) {}
+
+    if (typeof PlayerManager !== 'undefined') {
+        try {
+            if (typeof PlayerManager.getById === 'function') {
+                const byId = PlayerManager.getById(targetId);
+                if (isUsableOnlinePlayer(byId)) return byId;
+            }
+        } catch (_) {}
+        try {
+            if (typeof PlayerManager.getAll === 'function') {
+                const all = PlayerManager.getAll();
+                if (Array.isArray(all)) {
+                    const match = all.find((p) => isUsableOnlinePlayer(p) && (
+                        Number(p.id) === targetId
+                        || Number(p.netId) === targetId
+                        || Number(p.entityId) === targetId
+                    ));
+                    if (match) return match;
+                }
+            }
+        } catch (_) {}
+    }
+
+    return null;
+}
+
+function resolveKillerPlayer(rawKiller, resolveOnlinePlayer) {
+    if (rawKiller === null || rawKiller === undefined) return null;
+
+    if (typeof rawKiller === 'object') {
+        if (isUsableOnlinePlayer(rawKiller)) {
+            if (typeof rawKiller.emit === 'function' || rawKiller.inventory || typeof rawKiller.nickname === 'string' || rawKiller.position) {
+                return rawKiller;
+            }
+            const resolvedById = lookupPlayerByIdOrNetId(rawKiller.id, resolveOnlinePlayer);
+            if (resolvedById) return resolvedById;
+        }
+        const altId = rawKiller.playerId ?? rawKiller.netId ?? rawKiller.entityId;
+        if (altId !== undefined && altId !== null) {
+            return lookupPlayerByIdOrNetId(altId, resolveOnlinePlayer);
+        }
+        return null;
+    }
+
+    return lookupPlayerByIdOrNetId(rawKiller, resolveOnlinePlayer);
+}
+
 function registerServerEvents({
     resourceName,
     events,
@@ -561,8 +631,16 @@ function registerServerEvents({
         });
     });
 
+    events.on('npcDamaged', (npcId, attackerId) => {
+        if (typeof proceduralEngine.onNpcDamaged === 'function') {
+            const resolvedAttacker = resolveKillerPlayer(attackerId, resolveOnlinePlayer);
+            proceduralEngine.onNpcDamaged(normalizeNpcIdArg(npcId), resolvedAttacker || null);
+        }
+    });
+
     events.on('npcDied', (npcId, killer) => {
-        proceduralEngine.onNpcDied(npcId, killer || null);
+        const resolvedKiller = resolveKillerPlayer(killer, resolveOnlinePlayer);
+        proceduralEngine.onNpcDied(normalizeNpcIdArg(npcId), resolvedKiller);
     });
 
     events.on('hmp:spells:cast', (payload) => {

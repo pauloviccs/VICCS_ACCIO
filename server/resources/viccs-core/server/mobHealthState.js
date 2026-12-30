@@ -62,12 +62,45 @@ function createMobHealthStateTracker({
     thresholds = DEFAULT_THRESHOLDS,
     now = () => Date.now(),
     onTransition = null,
+    resolveNpcPos = null,
+    resolveNpcMaxHp = null,
 } = {}) {
     const records = new Map();
+    const attachedDisposers = new Map();
     const safeTtlMs = Math.max(5_000, Math.trunc(Number(ttlMs) || 120_000));
     const safeMaxEntries = Math.max(16, Math.trunc(Number(maxEntries) || 512));
     const safeDefaultMaxHp = Math.max(1, Number(defaultMaxHp) || 100);
+    let posResolver = typeof resolveNpcPos === 'function' ? resolveNpcPos : null;
+    let maxHpResolver = typeof resolveNpcMaxHp === 'function' ? resolveNpcMaxHp : null;
     let pruneTimer = null;
+
+    function normalizePos(raw) {
+        if (!raw || typeof raw !== 'object') return null;
+        const x = Number(raw.x);
+        const y = Number(raw.y);
+        const z = Number(raw.z);
+        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return null;
+        return { x, y, z };
+    }
+
+    function safeResolvePos(npcId) {
+        if (typeof posResolver !== 'function') return null;
+        try {
+            return normalizePos(posResolver(npcId));
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function safeResolveMaxHp(npcId) {
+        if (typeof maxHpResolver !== 'function') return null;
+        try {
+            const val = Number(maxHpResolver(npcId));
+            return Number.isFinite(val) && val > 0 ? val : null;
+        } catch (_) {
+            return null;
+        }
+    }
 
     function evictIfNeeded() {
         while (records.size > safeMaxEntries) {
@@ -85,6 +118,8 @@ function createMobHealthStateTracker({
     }
 
     function emitTransition(entry, prevState, attackerId, sourceNpcId) {
+        const livePos = safeResolvePos(entry.npcId);
+        if (livePos) entry.pos = livePos;
         const payload = {
             npcId: entry.npcId,
             prevState,
@@ -114,19 +149,24 @@ function createMobHealthStateTracker({
         const key = normalizeNpcId(npcId);
         if (!key) return null;
         const ts = now();
-        const maxVal = Math.max(1, Number(maxHp) || Number(hp) || safeDefaultMaxHp);
+        const explicitMax = Number.isFinite(Number(maxHp)) && Number(maxHp) > 0 ? Number(maxHp) : null;
+        const resolvedMax = explicitMax === null ? safeResolveMaxHp(key) : null;
+        const maxVal = Math.max(1, explicitMax || resolvedMax || (Number.isFinite(Number(hp)) && Number(hp) > 0 ? Number(hp) : safeDefaultMaxHp));
+        const maxHpFromDefault = explicitMax === null && resolvedMax === null && !(Number.isFinite(Number(hp)) && Number(hp) > 0);
         const curVal = hp !== undefined && Number.isFinite(Number(hp))
             ? Math.max(0, Math.min(maxVal, Number(hp)))
             : maxVal;
         const ratio = curVal / maxVal;
         const nextState = computeNextMobState(MOB_STATES.NORMAL, ratio, thresholds);
         const existing = records.get(key);
+        const normalizedPos = normalizePos(pos) || safeResolvePos(key) || existing?.pos || null;
         const entry = {
             npcId: key,
             hp: curVal,
             maxHp: maxVal,
+            maxHpFromDefault,
             state: nextState,
-            pos: pos && Number.isFinite(Number(pos.x)) ? { x: Number(pos.x), y: Number(pos.y), z: Number(pos.z) } : (existing?.pos || null),
+            pos: normalizedPos,
             templateName: templateName || existing?.templateName || null,
             updatedAt: ts,
         };
@@ -145,25 +185,39 @@ function createMobHealthStateTracker({
         const ts = now();
 
         let entry = records.get(key);
+        const metaMax = Number.isFinite(Number(meta.maxHp)) && Number(meta.maxHp) > 0 ? Number(meta.maxHp) : null;
+        const resolvedMax = metaMax === null ? safeResolveMaxHp(key) : null;
+        const metaPos = normalizePos(meta.pos);
+
         if (!entry) {
-            const initMax = Math.max(1, Number(meta.maxHp) || safeDefaultMaxHp);
+            const initMax = Math.max(1, metaMax || resolvedMax || safeDefaultMaxHp);
             entry = {
                 npcId: key,
                 hp: initMax,
                 maxHp: initMax,
+                maxHpFromDefault: metaMax === null && resolvedMax === null,
                 state: MOB_STATES.NORMAL,
-                pos: null,
+                pos: metaPos || safeResolvePos(key) || null,
                 templateName: meta.templateName || null,
                 updatedAt: ts,
             };
             records.set(key, entry);
             evictIfNeeded();
-        } else if (Number.isFinite(Number(meta.maxHp)) && Number(meta.maxHp) > 0) {
-            entry.maxHp = Number(meta.maxHp);
+        } else if (metaMax !== null) {
+            entry.maxHp = metaMax;
+            entry.maxHpFromDefault = false;
+        } else if (entry.maxHpFromDefault && resolvedMax !== null) {
+            const dmgTaken = Math.max(0, entry.maxHp - entry.hp);
+            entry.maxHp = resolvedMax;
+            entry.hp = Math.max(0, resolvedMax - dmgTaken);
+            entry.maxHpFromDefault = false;
         }
 
-        if (meta.pos && Number.isFinite(Number(meta.pos.x))) {
-            entry.pos = { x: Number(meta.pos.x), y: Number(meta.pos.y), z: Number(meta.pos.z) };
+        if (metaPos) {
+            entry.pos = metaPos;
+        } else {
+            const livePos = safeResolvePos(key);
+            if (livePos) entry.pos = livePos;
         }
         if (meta.templateName) {
             entry.templateName = String(meta.templateName);
@@ -190,12 +244,15 @@ function createMobHealthStateTracker({
         const ts = now();
 
         let entry = records.get(key);
+        const explicitMax = Number.isFinite(Number(maxHp)) && Number(maxHp) > 0 ? Number(maxHp) : null;
         if (!entry) {
-            const initMax = Math.max(1, Number(maxHp) || Number(hp) || safeDefaultMaxHp);
+            const resolvedMax = explicitMax === null ? safeResolveMaxHp(key) : null;
+            const initMax = Math.max(1, explicitMax || resolvedMax || Number(hp) || safeDefaultMaxHp);
             entry = {
                 npcId: key,
                 hp: initMax,
                 maxHp: initMax,
+                maxHpFromDefault: explicitMax === null && resolvedMax === null,
                 state: MOB_STATES.NORMAL,
                 pos: null,
                 templateName: meta.templateName || null,
@@ -203,15 +260,20 @@ function createMobHealthStateTracker({
             };
             records.set(key, entry);
             evictIfNeeded();
-        } else if (Number.isFinite(Number(maxHp)) && Number(maxHp) > 0) {
-            entry.maxHp = Number(maxHp);
+        } else if (explicitMax !== null) {
+            entry.maxHp = explicitMax;
+            entry.maxHpFromDefault = false;
         }
 
         const prevState = entry.state;
         entry.hp = Math.max(0, Math.min(entry.maxHp, Number(hp) || 0));
         entry.updatedAt = ts;
-        if (meta.pos && Number.isFinite(Number(meta.pos.x))) {
-            entry.pos = { x: Number(meta.pos.x), y: Number(meta.pos.y), z: Number(meta.pos.z) };
+        const metaPos = normalizePos(meta.pos);
+        if (metaPos) {
+            entry.pos = metaPos;
+        } else if (!entry.pos) {
+            const livePos = safeResolvePos(key);
+            if (livePos) entry.pos = livePos;
         }
 
         const ratio = entry.maxHp > 0 ? entry.hp / entry.maxHp : 0;
@@ -241,13 +303,28 @@ function createMobHealthStateTracker({
 
     function attachEvents(targetEvents = events) {
         if (!targetEvents || typeof targetEvents.on !== 'function') return () => {};
+        const prevDispose = attachedDisposers.get(targetEvents);
+        if (prevDispose) {
+            try { prevDispose(); } catch (_) {}
+        }
         const handler = (npcId, attackerId, amount, sourceNpcId) => {
             applyDamage(npcId, amount, { attackerId, sourceNpcId });
         };
         targetEvents.on('npcDamaged', handler);
-        return () => {
-            targetEvents.off?.('npcDamaged', handler);
+        let disposed = false;
+        const dispose = () => {
+            if (disposed) return;
+            disposed = true;
+            try {
+                targetEvents.off?.('npcDamaged', handler);
+            } finally {
+                if (attachedDisposers.get(targetEvents) === dispose) {
+                    attachedDisposers.delete(targetEvents);
+                }
+            }
         };
+        attachedDisposers.set(targetEvents, dispose);
+        return dispose;
     }
 
     function startPruneTimer(intervalMs = 30_000) {
@@ -264,6 +341,24 @@ function createMobHealthStateTracker({
         }
     }
 
+    function stop() {
+        stopPruneTimer();
+        const disposers = [...attachedDisposers.values()];
+        attachedDisposers.clear();
+        for (const dispose of disposers) {
+            try { dispose(); } catch (_) {}
+        }
+    }
+
+    function setResolvers({ resolveNpcPos: nextPos, resolveNpcMaxHp: nextMaxHp } = {}) {
+        if (nextPos !== undefined) {
+            posResolver = typeof nextPos === 'function' ? nextPos : null;
+        }
+        if (nextMaxHp !== undefined) {
+            maxHpResolver = typeof nextMaxHp === 'function' ? nextMaxHp : null;
+        }
+    }
+
     return Object.freeze({
         MOB_STATES,
         DEFAULT_THRESHOLDS,
@@ -274,6 +369,8 @@ function createMobHealthStateTracker({
         attachEvents,
         startPruneTimer,
         stopPruneTimer,
+        stop,
+        setResolvers,
         remove: (npcId) => records.delete(normalizeNpcId(npcId)),
         clear: () => records.clear(),
         size: () => records.size,
@@ -289,6 +386,8 @@ function createMobHealthStateTracker({
             const out = [];
             for (const entry of records.values()) {
                 if (entry.state === MOB_STATES.WOUNDED || entry.state === MOB_STATES.CRITICAL) {
+                    const livePos = safeResolvePos(entry.npcId);
+                    if (livePos) entry.pos = livePos;
                     out.push({
                         npcId: entry.npcId,
                         state: entry.state,

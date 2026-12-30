@@ -247,12 +247,26 @@
     try { if (typeof callEvent === 'function') callEvent('close', '{}'); } catch (_) {}
   });
 
-  const onStart = (data) => {
+  function parsePayload(raw) {
+    if (raw && typeof raw === 'object') return raw;
+    if (typeof raw === 'string') {
+      try { return JSON.parse(raw); } catch (_) { return null; }
+    }
+    return null;
+  }
+
+  const onStart = (raw) => {
+    const data = parsePayload(raw);
     if (!data || typeof data !== 'object') return;
+    const nextSessionId = data.sessionId || null;
+    const nextAttempt = Number(data.attempt) || 1;
+    if (active && nextSessionId && session?.sessionId === nextSessionId && nextAttempt === attempt) {
+      return;
+    }
     session = data;
     spellNameEl.textContent = data.spellName || data.spellId || 'Feitiço';
     categoryEl.textContent = data.category || 'Aprendizado Guiado';
-    attempt = Number(data.attempt) || 1;
+    attempt = nextAttempt;
     maxAttempts = Number(data.maxAttempts) || 3;
     durationSec = Number(data.durationSeconds) || 22;
     tolerance = Number(data.toleranceRadius) || 0.085;
@@ -261,7 +275,8 @@
     startAttempt();
   };
 
-  const onResult = (res) => {
+  const onResult = (raw) => {
+    const res = parsePayload(raw);
     if (!res || typeof res !== 'object') return;
     if (res.passed) {
       statusEl.textContent = res.isPractice
@@ -280,6 +295,14 @@
       retryBtn.classList.add('hidden');
     }
   };
+
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') {
+      active = false;
+      if (timerId) { clearInterval(timerId); timerId = null; }
+      try { if (typeof callEvent === 'function') callEvent('close', '{}'); } catch (_) {}
+    }
+  });
 
   window.addEventListener('viccs:classes:minigame:start', (ev) => onStart(ev.detail));
   window.addEventListener('viccs:classes:minigame:result', (ev) => onResult(ev.detail));

@@ -148,7 +148,7 @@
       "type": "boolean",
       "label": "Modo PvP letal global",
       "category": "PvP",
-      "description": "Propaga hmp-pvp.mode.setLethal(...) quando ativo. Exige permissão super_admin.",
+      "description": "Quando ativo, troca derrota PvP para morte real (defeat: 'death'). Quando falso, mantém PvP global não-letal (defeat: 'kneel' / desmaio 90s) se 'PvP permitido em mundo aberto' estiver ativo. Exige permissão super_admin.",
       "default": false,
       "critical": true
     },

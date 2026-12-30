@@ -295,10 +295,93 @@ const downedService = createDownedService({
     logger,
 });
 
+function resolveNpcObject(npcId) {
+    const id = Number(npcId);
+    const hasId = Number.isFinite(id) || Boolean(String(npcId ?? '').trim());
+    if (!hasId) return null;
+    const lookupKey = Number.isFinite(id) ? id : npcId;
+    try {
+        if (typeof NpcManager !== 'undefined' && typeof NpcManager.getById === 'function') {
+            const npc = NpcManager.getById(lookupKey);
+            if (npc) return npc;
+        }
+    } catch (_) {}
+    try {
+        if (typeof NPC !== 'undefined' && typeof NPC.getById === 'function') {
+            const npc = NPC.getById(lookupKey);
+            if (npc) return npc;
+        }
+    } catch (_) {}
+    try {
+        const hmpNpcs = ecosystem.getApi('hmp-npcs');
+        if (typeof hmpNpcs?.get === 'function') {
+            const snap = hmpNpcs.get(lookupKey);
+            if (snap) return snap;
+        }
+    } catch (_) {}
+    try {
+        if (typeof World !== 'undefined' && typeof World.getEntity === 'function') {
+            const ent = World.getEntity(lookupKey);
+            if (ent) return ent;
+        }
+    } catch (_) {}
+    return null;
+}
+
+function resolveNpcPos(npcId) {
+    try {
+        const npc = resolveNpcObject(npcId);
+        if (!npc) return null;
+        const pos = typeof npc.getPosition === 'function' ? npc.getPosition() : npc.position;
+        if (!pos) return null;
+        const x = Number(pos.x);
+        const y = Number(pos.y);
+        const z = Number(pos.z);
+        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return null;
+        return { x, y, z };
+    } catch (_) {
+        return null;
+    }
+}
+
+function resolveNpcMaxHp(npcId) {
+    try {
+        const npc = resolveNpcObject(npcId);
+        if (!npc) return null;
+        const raw = typeof npc.getMaxHealth === 'function'
+            ? npc.getMaxHealth()
+            : (npc.maxHealth ?? npc.maxHp ?? null);
+        const val = Number(raw);
+        return Number.isFinite(val) && val > 0 ? val : null;
+    } catch (_) {
+        return null;
+    }
+}
+
 const mobHealthState = createMobHealthStateTracker({
     events: Events,
+    resolveNpcPos,
+    resolveNpcMaxHp,
     logger,
 });
+
+let detachMobHealthEvents = null;
+
+function stopMobHealthState() {
+    if (typeof detachMobHealthEvents === 'function') {
+        try { detachMobHealthEvents(); } catch (_) {}
+        detachMobHealthEvents = null;
+    }
+    try {
+        if (typeof mobHealthState?.stop === 'function') {
+            mobHealthState.stop();
+        } else if (typeof mobHealthState?.stopPruneTimer === 'function') {
+            mobHealthState.stopPruneTimer();
+        }
+    } catch (err) {
+        logger.warn(`Erro ao encerrar mobHealthState: ${err instanceof Error ? err.message : String(err)}`);
+    }
+}
 
 Exports.register('noclip', noclipApi);
 Exports.register('xp', xpApi);
@@ -357,7 +440,7 @@ Events.on('resourceStop', (name) => {
         xpOverrideWatcher.stop();
         restartControl.stop();
         downedService.stop();
-        mobHealthState.stop();
+        stopMobHealthState();
         noclipBridge.cleanupAll();
         nativeAdoptionBridge.cleanupAll();
         eventsBridge.stopTick();
@@ -391,7 +474,14 @@ Events.on('resourceStart', async (name) => {
             logger.warn(`downedService iniciou em modo degradado: ${err instanceof Error ? err.message : String(err)}`);
         }
         try {
-            mobHealthState.attachEvents(Events);
+            if (typeof detachMobHealthEvents === 'function') {
+                try { detachMobHealthEvents(); } catch (_) {}
+                detachMobHealthEvents = null;
+            }
+            const disposeMobHealth = mobHealthState.attachEvents(Events);
+            if (typeof disposeMobHealth === 'function') {
+                detachMobHealthEvents = disposeMobHealth;
+            }
             mobHealthState.startPruneTimer();
         } catch (err) {
             logger.warn(`mobHealthState iniciou em modo degradado: ${err instanceof Error ? err.message : String(err)}`);

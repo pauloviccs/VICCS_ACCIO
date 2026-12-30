@@ -110,6 +110,68 @@
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
+  function parsePayload(raw) {
+    if (raw && typeof raw === 'object') return raw;
+    if (typeof raw === 'string') {
+      try { return JSON.parse(raw); } catch (_) { return null; }
+    }
+    return null;
+  }
+
+  function dedupeRoster(list) {
+    if (!Array.isArray(list)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const stu of list) {
+      if (!stu) continue;
+      const cid = Math.trunc(Number(stu.characterId ?? stu.character_id ?? 0));
+      if (!cid || seen.has(cid)) continue;
+      seen.add(cid);
+      out.push({ ...stu, characterId: cid });
+    }
+    return out;
+  }
+
+  function dedupeSessions(list) {
+    if (!Array.isArray(list)) return [];
+    const seenIds = new Set();
+    const seenPairs = new Set();
+    const out = [];
+    for (const s of list) {
+      if (!s) continue;
+      const sid = String(s.sessionId ?? s.session_id ?? '').trim();
+      if (sid) {
+        if (seenIds.has(sid)) continue;
+        seenIds.add(sid);
+      }
+      const stuId = Math.trunc(Number(s.studentCharacterId ?? s.student_character_id ?? 0));
+      const spKey = String(s.spellId ?? s.spell_id ?? '').trim().toLowerCase();
+      if (stuId && spKey) {
+        const pair = `${stuId}:${spKey}`;
+        if (seenPairs.has(pair)) continue;
+        seenPairs.add(pair);
+      }
+      out.push(s);
+    }
+    return out;
+  }
+
+  function dedupeOfferings(list) {
+    if (!Array.isArray(list)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const o of list) {
+      if (!o) continue;
+      const oid = Number(o.id);
+      if (Number.isFinite(oid) && oid > 0) {
+        if (seen.has(oid)) continue;
+        seen.add(oid);
+      }
+      out.push({ ...o, roster: dedupeRoster(o.roster) });
+    }
+    return out;
+  }
+
   function emitAction(event, payload = {}) {
     try {
       if (typeof callEvent === 'function') {
@@ -347,11 +409,12 @@
     } else if (!off) {
       detail.appendChild(el('p', 'tch-stu-meta', 'Selecione uma aula marcada acima ou uma aula do programa escolar abaixo para abrir e editar.'));
     } else {
-      detail.appendChild(el('div', 'tch-kicker', `Lista da Turma · ${off.roster?.length || 0} inscrito(s) · ${off.isMine ? 'Minha Aula' : off.teacherName}`));
-      if (!off.roster?.length) {
+      detail.appendChild(el('div', 'tch-kicker', `Lista da Turma · ${dedupeRoster(off.roster).length} inscrito(s) · ${off.isMine ? 'Minha Aula' : off.teacherName}`));
+      const uniqueRoster = dedupeRoster(off.roster);
+      if (!uniqueRoster.length) {
         detail.appendChild(el('p', 'tch-stu-meta', 'Nenhum aluno inscrito nesta turma.'));
       } else {
-        for (const stu of off.roster) {
+        for (const stu of uniqueRoster) {
           const row = el('div', 'tch-roster-row');
           const info = el('div', '');
           info.append(el('strong', '', stu.characterName), el('div', 'tch-stu-meta', `${stu.houseLabel} · ${stu.academicYear}º Ano · Status: ${stu.attendanceStatus}`));
@@ -628,7 +691,8 @@
     left.append(fSp, fAt);
 
     left.appendChild(el('div', 'tch-kicker', 'Selecionar Alunos da Turma'));
-    for (const stu of off?.roster || []) {
+    const uniqueRoster = dedupeRoster(off?.roster);
+    for (const stu of uniqueRoster) {
       const lbl = el('label', 'tch-stu-check');
       const chk = document.createElement('input');
       chk.type = 'checkbox';
@@ -640,16 +704,20 @@
       lbl.append(chk, el('span', '', `${stu.characterName} (${stu.houseLabel} · ${stu.academicYear}º Ano)`));
       left.appendChild(lbl);
     }
-    if (!off?.roster?.length) left.appendChild(el('p', 'tch-stu-meta', 'Nenhum aluno inscrito na turma selecionada.'));
+    if (!uniqueRoster.length) left.appendChild(el('p', 'tch-stu-meta', 'Nenhum aluno inscrito na turma selecionada.'));
 
     const startBtn = el('button', 'btn-primary tch-btn', 'Iniciar Minigame para Selecionados');
     startBtn.type = 'button';
     startBtn.addEventListener('click', () => {
+      const allowedIds = new Set(uniqueRoster.map((s) => s.characterId));
+      const ids = uniqueRoster.length
+        ? [...new Set([...selectedStudents].filter((id) => allowedIds.has(Number(id))))]
+        : [...new Set([...selectedStudents].map((id) => Number(id)).filter((id) => id > 0))];
       emitAction('viccs:classes:startLessonMinigame', {
         offeringId: off?.id || null,
         lessonId: off?.lessonId || null,
         spellId: selectedSpellId,
-        studentCharacterIds: [...selectedStudents],
+        studentCharacterIds: ids,
         maxAttempts,
       });
     });
@@ -657,7 +725,7 @@
 
     const right = el('div', 'tch-card');
     right.appendChild(el('div', 'tch-kicker', 'Progresso em Tempo Real'));
-    const sessions = state.sessions || [];
+    const sessions = dedupeSessions(state.sessions || []);
     if (!sessions.length) {
       right.appendChild(el('p', 'tch-stu-meta', 'Nenhuma sessão de minigame iniciada ainda.'));
     } else {
@@ -848,9 +916,13 @@
     }
   });
 
-  const onState = (data) => {
+  const onState = (raw) => {
+    const data = parsePayload(raw);
     if (!data || typeof data !== 'object') return;
-    state = { ...state, ...data };
+    const next = { ...state, ...data };
+    if (Array.isArray(data.offerings)) next.offerings = dedupeOfferings(data.offerings);
+    if (Array.isArray(data.sessions)) next.sessions = dedupeSessions(data.sessions);
+    state = next;
     if (!selectedOfferingId && state.offerings?.[0]) selectedOfferingId = state.offerings[0].id;
     if (selectedLessonId && !(state.lessons || []).some((l) => l.id === selectedLessonId)) {
       selectedLessonId = null;
@@ -861,22 +933,36 @@
     }
     render();
   };
-  const onSessionUpdated = (upd) => {
+  const onSessionUpdated = (raw) => {
+    const upd = parsePayload(raw);
     if (!upd || !upd.sessionId) return;
     const list = [...(state.sessions || [])];
+    const updStuId = Math.trunc(Number(upd.studentCharacterId ?? upd.student_character_id ?? 0));
+    const updSpellKey = String(upd.spellId ?? upd.spell_id ?? '').trim().toLowerCase();
     const idx = list.findIndex((s) => s.sessionId === upd.sessionId);
-    if (idx >= 0) list[idx] = { ...list[idx], ...upd };
-    else list.unshift(upd);
-    state.sessions = list;
+    if (idx >= 0) {
+      list[idx] = { ...list[idx], ...upd };
+    } else {
+      const pairIdx = (updStuId && updSpellKey)
+        ? list.findIndex((s) =>
+            Math.trunc(Number(s.studentCharacterId ?? s.student_character_id ?? 0)) === updStuId &&
+            String(s.spellId ?? s.spell_id ?? '').trim().toLowerCase() === updSpellKey
+          )
+        : -1;
+      if (pairIdx >= 0) list[pairIdx] = { ...list[pairIdx], ...upd };
+      else list.unshift(upd);
+    }
+    state.sessions = dedupeSessions(list);
     if (activeTab === 'ensinar') render();
   };
 
-  const onCeremonyState = (data) => {
+  const onCeremonyState = (raw) => {
+    const data = parsePayload(raw);
     if (!data || typeof data !== 'object') return;
     ceremonyState = {
       ceremony: data.ceremony || null,
-      queue: Array.isArray(data.queue) ? data.queue : [],
-      eligibleStudents: Array.isArray(data.eligibleStudents) ? data.eligibleStudents : [],
+      queue: dedupeRoster(Array.isArray(data.queue) ? data.queue : []),
+      eligibleStudents: dedupeRoster(Array.isArray(data.eligibleStudents) ? data.eligibleStudents : []),
     };
     if (activeTab === 'cerimonia') render();
   };

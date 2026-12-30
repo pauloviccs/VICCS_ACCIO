@@ -1320,6 +1320,15 @@ async function handleBookAction(player, rawPayload) {
         return;
     }
 
+    if (action === 'open-keybinds') {
+        closeBook(player, false);
+        setTimeout(() => {
+            if (player.connected === false) return;
+            player.emit('viccs:ui:keybinds:open', '{}');
+        }, 65);
+        return;
+    }
+
     if (action === 'hud-slot-load' || action === 'hud-slot-reset' || action === 'hud-slot-rename') {
         const charId = getActiveCharacterId(player);
         if (!charId) {
@@ -1487,6 +1496,15 @@ async function handleHubOpenDestination(player, rawPayload) {
         setTimeout(() => {
             if (player.connected === false) return;
             void openCrosshairEditorForPlayer(player).catch(() => {});
+        }, 65);
+        return;
+    }
+
+    if (type === 'internal' && target === 'keybinds') {
+        closeBook(player, false);
+        setTimeout(() => {
+            if (player.connected === false) return;
+            player.emit('viccs:ui:keybinds:open', '{}');
         }, 65);
         return;
     }

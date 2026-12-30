@@ -188,7 +188,9 @@ test('crosshair: overlay fixo central fora de #hud-root, âncora 50%/50% sem pro
     assert.equal(fnBody.includes('calc(50%'), false);
 
     // Crosshair só visível com botão direito (pushCrosshairHud(false, 0) quando solta/bloqueada)
-    const clientXh = clientJs.slice(clientJs.indexOf('// ── Crosshair Personalizável'));
+    const xhStart = clientJs.indexOf('// ── Crosshair Personalizável');
+    const xhEnd = clientJs.indexOf('// ── Restart imersivo overlay', xhStart);
+    const clientXh = xhEnd > xhStart ? clientJs.slice(xhStart, xhEnd) : clientJs.slice(xhStart);
     assert.equal(/worldToScreen|targetPos|screenPos/i.test(clientXh), false);
     assert.ok(clientXh.includes('pushCrosshairHud(false, 0)'));
     assert.ok(clientXh.includes('pushCrosshairHud(true,'));

@@ -72,6 +72,7 @@ function createModifiersController({
     events,
     getOptApi,
     resolveOnlinePlayer,
+    pvpGlobal = undefined,
     logger,
 }) {
     let pvpUnregister = null;
@@ -98,19 +99,80 @@ function createModifiersController({
         };
     }
 
+    function getHostPvp() {
+        return pvpGlobal !== undefined ? pvpGlobal : (typeof Pvp !== 'undefined' ? Pvp : null);
+    }
+
     function applyPvpMode() {
-        const pvp = getOptApi?.('hmp-pvp');
-        if (typeof pvp?.mode?.setLethal !== 'function') return false;
         const pvpCfg = getPvpConfig();
-        try {
-            return Boolean(pvp.mode.setLethal(pvpCfg.lethalMode, {
-                resource: resourceName,
-                reason: 'viccs-zones-manifest',
-            }));
-        } catch (error) {
-            logger?.warn?.(`Não foi possível aplicar hmp-pvp.mode.setLethal(${pvpCfg.lethalMode}): ${error instanceof Error ? error.message : String(error)}`);
-            return false;
+        const pvp = getOptApi?.('hmp-pvp');
+        const hostPvp = getHostPvp();
+        const openWorldActive = pvpCfg.openWorldAllowed !== false && pvpCfg.defaultDecision !== 'deny';
+        let changed = false;
+
+        if (openWorldActive) {
+            // IMPORTANTE: Em hmp-pvp, mode.setLethal(false) executa Pvp.configure({ who: 'none' }),
+            // o que desliga completamente o PvP global configurado pelo downedService (who:'everyone', defeat:'kneel').
+            // Portanto, com mundo aberto ativo:
+            //  - lethalMode === false: garante PvP global não-letal (kneel) e NÃO chama setLethal(false).
+            //  - lethalMode === true: habilita modo letal em hmp-pvp e defeat:'death'.
+            const desired = pvpCfg.lethalMode
+                ? { who: 'everyone', defeat: 'death' }
+                : { who: 'everyone', defeat: 'kneel', kneelHp: 1, kneelSeconds: 0 };
+
+            if (typeof hostPvp?.configure === 'function') {
+                const current = typeof hostPvp.getRules === 'function' ? hostPvp.getRules() : null;
+                const matches = current
+                    && current.who === desired.who
+                    && current.defeat === desired.defeat
+                    && (desired.kneelHp === undefined || current.kneelHp === desired.kneelHp)
+                    && (desired.kneelSeconds === undefined || current.kneelSeconds === desired.kneelSeconds);
+                if (!matches) {
+                    try {
+                        hostPvp.configure(desired);
+                        changed = true;
+                    } catch (error) {
+                        logger?.warn?.(`Não foi possível aplicar Pvp.configure(${JSON.stringify(desired)}): ${error instanceof Error ? error.message : String(error)}`);
+                    }
+                }
+            }
+
+            if (pvpCfg.lethalMode && typeof pvp?.mode?.setLethal === 'function') {
+                try {
+                    changed = Boolean(pvp.mode.setLethal(true, {
+                        resource: resourceName,
+                        reason: 'viccs-zones-manifest-lethal',
+                    })) || changed;
+                } catch (error) {
+                    logger?.warn?.(`Não foi possível aplicar hmp-pvp.mode.setLethal(true): ${error instanceof Error ? error.message : String(error)}`);
+                }
+            }
+            return changed;
         }
+
+        // openWorldAllowed === false ou defaultDecision === 'deny': restringe para duelos/consentimento
+        if (typeof pvp?.mode?.setLethal === 'function') {
+            try {
+                changed = Boolean(pvp.mode.setLethal(false, {
+                    resource: resourceName,
+                    reason: 'viccs-zones-manifest-restricted',
+                })) || changed;
+            } catch (error) {
+                logger?.warn?.(`Não foi possível aplicar hmp-pvp.mode.setLethal(false): ${error instanceof Error ? error.message : String(error)}`);
+            }
+        }
+        if (typeof hostPvp?.configure === 'function') {
+            const current = typeof hostPvp.getRules === 'function' ? hostPvp.getRules() : null;
+            if (!current || current.who === 'everyone') {
+                try {
+                    hostPvp.configure({ who: 'none' });
+                    changed = true;
+                } catch (error) {
+                    logger?.warn?.(`Não foi possível aplicar Pvp.configure({ who: 'none' }): ${error instanceof Error ? error.message : String(error)}`);
+                }
+            }
+        }
+        return changed;
     }
 
     function resolveSpellCategory(spellName) {

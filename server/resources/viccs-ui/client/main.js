@@ -1814,6 +1814,7 @@ function ensureHudView() {
     Web.on(hudView, 'ready', () => {
         hudReady = true;
         Web.emit(hudView, 'viccs:ui:hud:layout', hudLayoutState);
+        forwardHudLoadout(hudSpells);
         pushHudUpdate();
     });
     Web.on(hudView, 'hud:layout:save', (raw) => {
@@ -4897,11 +4898,21 @@ function ensureBookView() {
     });
 
     Web.on(bookView, 'action', (raw) => {
+        const parsed = parseJsonSafe(raw, {});
+        if (String(parsed?.action || '').trim() === 'open-keybinds') {
+            openKeybindsPanel();
+            return;
+        }
         const payload = typeof raw === 'string' ? raw : JSON.stringify(raw || {});
         Events.emitServer('viccs:ui:book:action', payload);
     });
 
     Web.on(bookView, 'hub:openDestination', (raw) => {
+        const parsed = parseJsonSafe(raw, {});
+        if (String(parsed?.destinationId || '').trim().toLowerCase() === 'keybinds') {
+            openKeybindsPanel();
+            return;
+        }
         const payload = typeof raw === 'string' ? raw : JSON.stringify(raw || {});
         Events.emitServer('viccs:ui:hub:openDestination', payload);
     });
@@ -5969,6 +5980,7 @@ Events.on('viccs:ui:hud:spells', (raw) => {
     const data = parseJsonSafe(raw, null);
     if (data) {
         hudSpells = data;
+        forwardHudLoadout(data);
         pushHudUpdate();
     }
 });
@@ -5976,8 +5988,31 @@ Events.on('viccs:spells:hudSync', (raw) => {
     const data = parseJsonSafe(raw, null);
     if (data) {
         hudSpells = data;
+        forwardHudLoadout(data);
         pushHudUpdate();
     }
+});
+Events.on('viccs:spells:state', (raw) => {
+    const data = parseJsonSafe(raw, null);
+    if (!data || typeof data !== 'object') return;
+    if (hudSpells && typeof hudSpells === 'object') {
+        const rawIdx = Number(data.activeLoadoutIndex ?? data.loadoutIndex);
+        if (Number.isInteger(rawIdx) && rawIdx >= 0) {
+            hudSpells = {
+                ...hudSpells,
+                activeLoadoutIndex: rawIdx,
+                activeLoadoutRoman: typeof data.activeLoadoutRoman === 'string' && data.activeLoadoutRoman
+                    ? data.activeLoadoutRoman
+                    : (['I', 'II', 'III', 'IV'][rawIdx] || 'I'),
+                loadoutCount: Number.isFinite(Number(data.loadoutCount)) && Number(data.loadoutCount) > 0
+                    ? Math.trunc(Number(data.loadoutCount))
+                    : 4,
+            };
+        }
+    } else {
+        hudSpells = data;
+    }
+    forwardHudLoadout(data);
 });
 
 Events.on('viccs:ui:hud:quests', (raw) => {
@@ -6488,16 +6523,20 @@ Events.on('resourceStop', (name) => {
             downedView = -1;
             downedReady = false;
         }
+        closeKeybindsPanel();
         if (keybindsView >= 0) {
             try { Web.destroyView(keybindsView); } catch (_) {}
             keybindsView = -1;
             keybindsReady = false;
             keybindsOpen = false;
         }
+        disposeAllDynamicShortcuts();
         if (typeof cameraShortcutDispose === 'function') {
             try { cameraShortcutDispose(); } catch (_) {}
             cameraShortcutDispose = null;
         }
+        stopMobGlyphProjectionTimer();
+        lastMobGlyphEntries = [];
         publicNpcNametags = [];
         npcOcclusionCache.clear();
         lastAppliedNametagsVisible = null;
@@ -6936,10 +6975,68 @@ Events.on('viccs:ui:downed:state', (raw) => {
     try { Web.emit(downedView, 'viccs:ui:downed:state', state); } catch (_) {}
 });
 
-Events.on('viccs:ui:hud:mobGlyphs', (raw) => {
+let lastMobGlyphEntries = [];
+let mobGlyphProjectTimer = null;
+
+function stopMobGlyphProjectionTimer() {
+    if (mobGlyphProjectTimer) {
+        clearInterval(mobGlyphProjectTimer);
+        mobGlyphProjectTimer = null;
+    }
+}
+
+function projectAndEmitMobGlyphs(force = false) {
     if (hudView < 0 || !hudReady) return;
+    if (!lastMobGlyphEntries.length) {
+        try { Web.emit(hudView, 'viccs:hud:mobGlyphs', { entries: [], force: true }); } catch (_) {}
+        stopMobGlyphProjectionTimer();
+        return;
+    }
+    let camera = null;
+    try {
+        if (typeof Camera !== 'undefined' && typeof Camera.capture === 'function') {
+            camera = Camera.capture();
+        }
+    } catch (_) {}
+    let refPos = null;
+    try { refPos = LocalPlayer?.getPosition?.() || camera?.position || null; } catch (_) { refPos = camera?.position || null; }
+
+    const entries = lastMobGlyphEntries.map((entry) => {
+        if (!entry || !entry.pos) return entry;
+        const next = { ...entry };
+        if (refPos) {
+            const distCm = Math.hypot(
+                Number(entry.pos.x) - Number(refPos.x),
+                Number(entry.pos.y) - Number(refPos.y),
+                Number(entry.pos.z) - Number(refPos.z),
+            );
+            if (Number.isFinite(distCm)) next.distanceMeters = distCm / 100;
+        }
+        if (typeof Camera !== 'undefined' && typeof Camera.worldToScreen === 'function') {
+            try {
+                const screen = Camera.worldToScreen(entry.pos);
+                if (screen && Number.isFinite(Number(screen.x)) && Number.isFinite(Number(screen.y))) {
+                    next.screenX = Number(screen.x);
+                    next.screenY = Number(screen.y);
+                    next.normalized = true;
+                }
+            } catch (_) {}
+        }
+        return next;
+    });
+
+    try { Web.emit(hudView, 'viccs:hud:mobGlyphs', { entries, camera, force: Boolean(force) }); } catch (_) {}
+}
+
+Events.on('viccs:ui:hud:mobGlyphs', (raw) => {
     const payload = parseJsonSafe(raw, { entries: [] });
-    try { Web.emit(hudView, 'viccs:hud:mobGlyphs', payload); } catch (_) {}
+    lastMobGlyphEntries = Array.isArray(payload.entries) ? payload.entries : [];
+    projectAndEmitMobGlyphs(Boolean(payload.force));
+    if (lastMobGlyphEntries.length > 0 && !mobGlyphProjectTimer) {
+        mobGlyphProjectTimer = setInterval(() => projectAndEmitMobGlyphs(false), 50);
+    } else if (lastMobGlyphEntries.length === 0) {
+        stopMobGlyphProjectionTimer();
+    }
 });
 
 // ── Camera 1ª/3ª pessoa + Keybinds remapeáveis (Frente E) ──
@@ -6954,12 +7051,121 @@ const cameraController = _camMod && typeof _camMod.createCameraController === 'f
         setDistanceScale: () => ({ ok: false, distanceSupported: false, distanceScale: 1 }),
     };
 const KEYBINDS_URL = 'fw://resources/viccs-ui/ui/keybinds/index.html';
+const LOADOUT_ROMAN = ['I', 'II', 'III', 'IV'];
 let keybindsView = -1;
 let keybindsReady = false;
 let keybindsOpen = false;
+let keybindsLease = null;
+let keybindsEscapeDisposer = null;
 let pendingKeybindsState = null;
 let cameraShortcutKey = 'f7';
 let cameraShortcutDispose = null;
+let spellLoadoutNextKey = 'x';
+let spellLoadoutPrevKey = 'u';
+const dynamicShortcutDisposers = new Map();
+
+function disposeDynamicShortcut(id) {
+    const prev = dynamicShortcutDisposers.get(id);
+    if (typeof prev === 'function') {
+        try { prev(); } catch (_) {}
+    }
+    dynamicShortcutDisposers.delete(id);
+    try {
+        if (typeof Hmp?.input?.shortcuts?.unregister === 'function') {
+            Hmp.input.shortcuts.unregister('viccs-ui', id);
+        }
+    } catch (_) {}
+}
+
+function disposeAllDynamicShortcuts() {
+    for (const id of Array.from(dynamicShortcutDisposers.keys())) {
+        disposeDynamicShortcut(id);
+    }
+}
+
+function registerDynamicShortcut(id, keyName, handler, options = {}) {
+    disposeDynamicShortcut(id);
+    const normalized = String(keyName || '').trim().toLowerCase();
+    if (!normalized || normalized === 'none' || normalized === 'off') return false;
+    try {
+        if (typeof Hmp?.input?.shortcuts?.register === 'function') {
+            const ret = Hmp.input.shortcuts.register({
+                resource: 'viccs-ui',
+                id,
+                key: normalized,
+                state: options.state || 'down',
+                priority: Number.isFinite(Number(options.priority)) ? Number(options.priority) : 38,
+                when: typeof options.when === 'function' ? options.when : undefined,
+                handler,
+            });
+            const dispose = typeof ret === 'function'
+                ? ret
+                : (typeof ret?.dispose === 'function' ? () => ret.dispose() : null);
+            if (dispose) dynamicShortcutDisposers.set(id, dispose);
+            return true;
+        }
+    } catch (_) {}
+    return false;
+}
+
+function canCycleSpellLoadout() {
+    return (
+        !keybindsOpen
+        && !bookOpen
+        && !hudEditorOpen
+        && !worldMapOpen
+        && !eyeOpen
+        && !parchmentFocused
+        && !crosshairEditorOpen
+        && activeExternalOverlays.size === 0
+        && !(Hmp.input?.controls?.held?.())
+    );
+}
+
+function registerSpellLoadoutShortcuts(nextKey = spellLoadoutNextKey, prevKey = spellLoadoutPrevKey) {
+    const resolvedNext = String(nextKey || 'x').trim().toLowerCase();
+    const resolvedPrev = String(prevKey || 'u').trim().toLowerCase();
+    spellLoadoutNextKey = resolvedNext || 'x';
+    spellLoadoutPrevKey = resolvedPrev || 'u';
+    registerDynamicShortcut(
+        'spell-loadout-next',
+        spellLoadoutNextKey,
+        () => {
+            Events.emitServer('viccs:spells:loadout:cycle', JSON.stringify({ delta: 1 }));
+        },
+        { priority: 38, when: canCycleSpellLoadout },
+    );
+    registerDynamicShortcut(
+        'spell-loadout-prev',
+        spellLoadoutPrevKey,
+        () => {
+            Events.emitServer('viccs:spells:loadout:cycle', JSON.stringify({ delta: -1 }));
+        },
+        { priority: 38, when: canCycleSpellLoadout },
+    );
+}
+
+function forwardHudLoadout(data) {
+    if (hudView < 0 || !hudReady) return;
+    const src = (data && typeof data === 'object') ? data : (hudSpells && typeof hudSpells === 'object' ? hudSpells : {});
+    const rawIdx = Number(src.activeLoadoutIndex ?? src.loadoutIndex);
+    const activeLoadoutIndex = Number.isInteger(rawIdx) && rawIdx >= 0 && rawIdx < LOADOUT_ROMAN.length ? rawIdx : 0;
+    const activeLoadoutRoman = (typeof src.activeLoadoutRoman === 'string' && src.activeLoadoutRoman)
+        ? src.activeLoadoutRoman
+        : (LOADOUT_ROMAN[activeLoadoutIndex] || 'I');
+    const loadoutCount = Number.isFinite(Number(src.loadoutCount)) && Number(src.loadoutCount) > 0
+        ? Math.trunc(Number(src.loadoutCount))
+        : LOADOUT_ROMAN.length;
+    try {
+        Web.emit(hudView, 'viccs:ui:hud:loadout', {
+            activeLoadoutIndex,
+            activeLoadoutRoman,
+            loadoutCount,
+            nextKey: spellLoadoutNextKey,
+            prevKey: spellLoadoutPrevKey,
+        });
+    } catch (_) {}
+}
 
 function registerCameraShortcut(keyName) {
     if (typeof cameraShortcutDispose === 'function') {
@@ -6990,6 +7196,85 @@ function registerCameraShortcut(keyName) {
     } catch (_) {}
 }
 
+function applyEffectiveKeybinds(effective) {
+    if (!effective || typeof effective !== 'object') return;
+    if (effective['camera-toggle-fp']) {
+        registerCameraShortcut(effective['camera-toggle-fp']);
+    }
+    const nextLoadout = effective['spell-loadout-next'];
+    const prevLoadout = effective['spell-loadout-prev'];
+    if (nextLoadout !== undefined || prevLoadout !== undefined) {
+        registerSpellLoadoutShortcuts(
+            nextLoadout !== undefined ? nextLoadout : spellLoadoutNextKey,
+            prevLoadout !== undefined ? prevLoadout : spellLoadoutPrevKey,
+        );
+        forwardHudLoadout(hudSpells);
+    }
+    try { Events.emit('viccs:keybinds:changed', JSON.stringify(effective)); } catch (_) {}
+}
+
+function bindKeybindsEscape() {
+    if (keybindsEscapeDisposer) return;
+    try {
+        if (typeof Hmp?.input?.shortcuts?.register === 'function') {
+            const ret = Hmp.input.shortcuts.register({
+                resource: 'viccs-ui',
+                id: 'keybinds-close-esc',
+                key: 'escape',
+                state: 'down',
+                priority: 70,
+                when: () => keybindsOpen,
+                handler: () => {
+                    if (keybindsOpen) closeKeybindsPanel();
+                },
+            });
+            keybindsEscapeDisposer = typeof ret === 'function'
+                ? ret
+                : (typeof ret?.dispose === 'function' ? () => ret.dispose() : null);
+        }
+    } catch (_) {}
+}
+
+function closeKeybindsPanel() {
+    if (!keybindsOpen && !keybindsLease && !keybindsEscapeDisposer) return;
+    keybindsOpen = false;
+    if (keybindsView >= 0) {
+        try { Web.focusView(keybindsView, false); } catch (_) {}
+        try { Web.hideView(keybindsView); } catch (_) {}
+    }
+    if (keybindsEscapeDisposer) {
+        try { keybindsEscapeDisposer(); } catch (_) {}
+        keybindsEscapeDisposer = null;
+    }
+    try {
+        if (typeof keybindsLease === 'function') keybindsLease();
+        else keybindsLease?.release?.();
+    } catch (_) {}
+    keybindsLease = null;
+    try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-ui:keybinds', open: false })); } catch (_) {}
+    try { Events.emit('viccs:ui:overlayClosed', JSON.stringify({ source: 'viccs-ui:keybinds' })); } catch (_) {}
+}
+
+function openKeybindsPanel() {
+    closeEyeOverlay();
+    closeWorldMapOverlay();
+    closeBookOverlay(true);
+    if (!ensureKeybindsView()) return;
+    keybindsOpen = true;
+    try {
+        if (!keybindsLease && typeof Hmp?.input?.controls?.acquire === 'function') {
+            keybindsLease = Hmp.input.controls.acquire({ resource: 'viccs-ui', id: 'keybinds' });
+        }
+    } catch (_) {}
+    try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-ui:keybinds', open: true })); } catch (_) {}
+    try {
+        Web.showView(keybindsView);
+        Web.focusView(keybindsView, true);
+    } catch (_) {}
+    bindKeybindsEscape();
+    Events.emitServer('viccs:ui:keybinds:action', JSON.stringify({ action: 'keybinds:ready' }));
+}
+
 function ensureKeybindsView() {
     if (keybindsView >= 0) return true;
     keybindsView = Web.createView(KEYBINDS_URL, { visible: false, focus: false, zIndex: 224 });
@@ -7003,28 +7288,44 @@ function ensureKeybindsView() {
         }
     });
     Web.on(keybindsView, 'close', () => {
-        keybindsOpen = false;
-        try { Web.hideView(keybindsView); } catch (_) {}
+        closeKeybindsPanel();
     });
     Web.on(keybindsView, 'action', (raw) => {
         const msg = parseJsonSafe(raw, {});
-        if (msg.action === 'camera:toggleFirstPerson') {
+        const evt = String(msg.event || msg.action || '');
+        const payload = (msg.payload && typeof msg.payload === 'object') ? msg.payload : msg;
+        if (evt === 'keybinds:ready' && !keybindsReady) {
+            keybindsReady = true;
+            if (pendingKeybindsState) {
+                try { Web.emit(keybindsView, 'viccs:ui:keybinds:state', { ...pendingKeybindsState, camera: cameraController.getState() }); } catch (_) {}
+                pendingKeybindsState = null;
+            }
+        }
+        if (evt === 'keybinds:close') {
+            closeKeybindsPanel();
+            return;
+        }
+        if (evt === 'camera:toggleFirstPerson') {
             const cam = cameraController.toggleFirstPerson();
             try { Web.emit(keybindsView, 'viccs:ui:keybinds:state', { camera: cam }); } catch (_) {}
             return;
         }
-        if (msg.action === 'camera:setDistanceScale') {
-            const cam = cameraController.setDistanceScale(msg.scale);
+        if (evt === 'camera:setDistanceScale') {
+            const cam = cameraController.setDistanceScale(payload.scale);
             try { Web.emit(keybindsView, 'viccs:ui:keybinds:state', { camera: cam }); } catch (_) {}
             return;
         }
-        Events.emitServer('viccs:ui:keybinds:action', JSON.stringify(msg));
+        Events.emitServer('viccs:ui:keybinds:action', JSON.stringify({ ...payload, action: evt }));
     });
     return true;
 }
 
 Events.on('viccs:ui:keybinds:state', (raw) => {
     const state = parseJsonSafe(raw, {});
+    const effective = state?.state?.effective || state?.effective;
+    if (effective && typeof effective === 'object') {
+        applyEffectiveKeybinds(effective);
+    }
     const enriched = { ...state, camera: cameraController.getState() };
     if (keybindsView >= 0 && keybindsReady) {
         try { Web.emit(keybindsView, 'viccs:ui:keybinds:state', enriched); } catch (_) {}
@@ -7035,17 +7336,12 @@ Events.on('viccs:ui:keybinds:state', (raw) => {
 
 Events.on('viccs:ui:keybinds:effective', (raw) => {
     const effective = parseJsonSafe(raw, {});
-    if (effective['camera-toggle-fp']) {
-        registerCameraShortcut(effective['camera-toggle-fp']);
-    }
-    try { Events.emit('viccs:keybinds:changed', JSON.stringify(effective)); } catch (_) {}
+    applyEffectiveKeybinds(effective);
 });
 
 Events.on('viccs:ui:keybinds:open', () => {
-    if (!ensureKeybindsView()) return;
-    keybindsOpen = true;
-    try { Web.showView(keybindsView); Web.focusView(keybindsView, true); } catch (_) {}
-    Events.emitServer('viccs:ui:keybinds:action', JSON.stringify({ action: 'keybinds:ready' }));
+    openKeybindsPanel();
 });
 
 registerCameraShortcut(cameraShortcutKey);
+registerSpellLoadoutShortcuts(spellLoadoutNextKey, spellLoadoutPrevKey);

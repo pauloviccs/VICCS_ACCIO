@@ -41,7 +41,8 @@
     };
 
     const isCefHost = Boolean(
-        (typeof window.Web !== 'undefined' && typeof window.Web.emit === 'function')
+        (typeof callEvent === 'function')
+        || (typeof window.Web !== 'undefined' && typeof window.Web.emit === 'function')
         || (typeof window.mafiahub !== 'undefined')
         || (typeof window.hmp !== 'undefined' && typeof window.hmp.emit === 'function')
     );
@@ -112,6 +113,10 @@
 
     function emitToHost(eventName, payload) {
         try {
+            if (typeof callEvent === 'function') {
+                callEvent(eventName, JSON.stringify(payload || {}));
+                return true;
+            }
             if (typeof window.Web !== 'undefined' && typeof window.Web.emit === 'function') {
                 window.Web.emit(eventName, payload || {});
                 return true;
@@ -126,7 +131,9 @@
 
     function onFromHost(eventName, handler) {
         try {
-            if (typeof window.Web !== 'undefined' && typeof window.Web.on === 'function') {
+            if (typeof window.addEventListener === 'function') {
+                window.addEventListener(eventName, (ev) => handler(ev?.detail));
+            } else if (typeof window.Web !== 'undefined' && typeof window.Web.on === 'function') {
                 window.Web.on(eventName, handler);
             } else if (typeof window.hmp !== 'undefined' && typeof window.hmp.on === 'function') {
                 window.hmp.on(eventName, handler);
@@ -602,6 +609,7 @@
 
         window.addEventListener('keydown', (ev) => {
             if (ev.key === 'Escape') {
+                ev.preventDefault();
                 if (respecArmed) {
                     resetRespecArm();
                     els.btnRespec.textContent = `Redefinir (${Number(state?.respecCostGalleons || 0)} Galeões)`;

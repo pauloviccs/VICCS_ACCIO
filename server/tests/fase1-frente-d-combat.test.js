@@ -192,14 +192,14 @@ test('downedService: desistir (aluno -> Enfermaria, civil -> Hogsmeade, aluno po
         giveUpLoseAll: true,
     });
 
-    // Aluno -> Enfermaria (perde tudo no desistir)
+    // Aluno -> Enfermaria (perde itens fora dos 4 espaços seguros no desistir)
     const student = createMockPlayer({ id: 20, characterId: 2001, role: 'student' });
     await service.enterDowned(student);
     const sRes = await service.giveUp(student);
     assert.equal(sRes.ok, true);
     assert.equal(sRes.destinationId, 'hogwarts-hospital');
     assert.equal(sRes.loseAll, true);
-    assert.equal(purgeCalls[0].opts.keepSafeSlots, false);
+    assert.equal(purgeCalls[0].opts.keepSafeSlots, true);
     assert.deepEqual(student.calls.teleports[0], {
         x: 357217.12,
         y: -449001.59,
@@ -214,7 +214,7 @@ test('downedService: desistir (aluno -> Enfermaria, civil -> Hogsmeade, aluno po
     assert.equal(cRes.ok, true);
     assert.equal(cRes.destinationId, 'hogsmeade-central');
     assert.equal(cRes.canUseHospital, false);
-    assert.equal(purgeCalls[1].opts.keepSafeSlots, false);
+    assert.equal(purgeCalls[1].opts.keepSafeSlots, true);
 
     // Docente pode optar por Hogsmeade
     const faculty = createMockPlayer({ id: 22, characterId: 2003, role: 'professor' });

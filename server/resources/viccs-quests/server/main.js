@@ -808,12 +808,22 @@ function registerQuestItems() {
     for (const mat of config.items?.materials || []) {
         if (!mat?.item) continue;
         try {
+            const matMetadata = {
+                ...(mat.metadata && typeof mat.metadata === 'object' ? mat.metadata : {}),
+                ...(mat.equipSlot ? { equipSlot: mat.equipSlot } : {}),
+                ...(mat.nativeGearId ? { nativeGearId: mat.nativeGearId } : {}),
+                ...(mat.gearLabel ? { gearLabel: mat.gearLabel } : {}),
+            };
+            const isGear = String(mat.kind || '').trim().toLowerCase() === 'gear' || Boolean(matMetadata.equipSlot);
             const dispose = Inventory.items.register({
                 name: mat.item,
                 label: mat.label || mat.item,
                 description: mat.description || 'Material escolar do Beco Diagonal.',
                 icon: mat.icon || 'fw://resources/viccs-ui/ui/assets/hl/items/item-generic.png',
-                category: mat.category || 'Materiais Escolares',
+                category: mat.category || (isGear ? 'Equipamentos' : 'Materiais Escolares'),
+                ...(isGear ? { kind: 'gear' } : (mat.kind ? { kind: mat.kind } : {})),
+                ...(matMetadata.equipSlot ? { equipSlot: matMetadata.equipSlot } : {}),
+                ...(Object.keys(matMetadata).length > 0 ? { metadata: matMetadata } : {}),
                 weight: Number(mat.weight) || 0.4,
                 maxStack: Number(mat.maxStack) || 1,
                 unique: true,
@@ -1875,6 +1885,17 @@ function onQuestShopEvent(payload) {
         && !playedWandCutsceneChars.has(char.id)
         && !activeOllivandersSessions.has(player.id)
         && config.featureToggles?.wandPurchaseCutscene !== false;
+
+    if (isBuy) {
+        try {
+            Events.emit('viccs:ui:equipment:refresh', {
+                playerId: player?.id,
+                characterId: char.id,
+                shopId,
+                item: itemId || payload?.offer?.item || null,
+            });
+        } catch (_) {}
+    }
 
     void buildFullState(player, char.id, {
         suppressCompletionFeedback: willTriggerOllivanders,

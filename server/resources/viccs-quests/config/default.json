@@ -163,7 +163,17 @@
         "label": "Túnica Escolar Simples",
         "description": "Conjunto de vestes pretas lisas ajustado sob medida no Beco Diagonal.",
         "icon": "fw://resources/viccs-ui/ui/assets/hl/items/school-robe.png",
-        "category": "Materiais Escolares",
+        "category": "Equipamentos",
+        "kind": "gear",
+        "equipSlot": "Back",
+        "nativeGearId": "Back_001_Basic",
+        "gearLabel": "Túnica Escolar Simples",
+        "metadata": {
+          "equipSlot": "Back",
+          "nativeGearId": "Back_001_Basic",
+          "gearLabel": "Túnica Escolar Simples",
+          "wearable": true
+        },
         "weight": 0.8,
         "maxStack": 1,
         "requiredQty": 1,

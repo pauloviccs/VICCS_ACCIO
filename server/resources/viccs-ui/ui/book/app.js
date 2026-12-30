@@ -26,6 +26,7 @@ const statsEl = document.getElementById('page-stats');
 const classesBookEl = document.getElementById('page-classes-book');
 const grimoireEl = document.getElementById('page-grimoire');
 const reportFormEl = document.getElementById('page-report-form');
+const systemSettingsEl = document.getElementById('page-system-settings');
 const hudLayoutsEl = document.getElementById('page-hud-layouts');
 const standingsEl = document.getElementById('page-standings');
 const tagsEl = document.getElementById('page-tags');
@@ -1214,6 +1215,18 @@ function renderActivePage() {
     } else {
         tagsEl.classList.add('hidden');
         tagsEl.replaceChildren();
+    }
+
+    if (page.id === 'system' && systemSettingsEl && window.ViccsSystemSettings?.render) {
+        window.ViccsSystemSettings.render(systemSettingsEl, currentData.systemPrefs || {}, {
+            onSave: (nextPrefs) => {
+                currentData.systemPrefs = nextPrefs;
+                send('system:prefs:save', nextPrefs);
+            },
+        });
+    } else if (systemSettingsEl) {
+        systemSettingsEl.classList.add('hidden');
+        systemSettingsEl.replaceChildren();
     }
 
     const rawActions = Array.isArray(page.actions) ? [...page.actions] : [];

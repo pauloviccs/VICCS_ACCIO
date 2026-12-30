@@ -524,6 +524,7 @@ function createInventoryGridService({
     getDatabase,
     getInventoryApi,
     getCoreApi,
+    getCharactersApi = null,
     getPvpApi = null,
     getDownedService = null,
     downedService = null,
@@ -1845,6 +1846,121 @@ function createInventoryGridService({
         }
     }
 
+    function resolveCharactersApiForPurge() {
+        if (typeof getCharactersApi === 'function') {
+            try {
+                const api = getCharactersApi();
+                if (api) return api;
+            } catch (_) { }
+        }
+        try {
+            if (typeof ViccsCore !== 'undefined') {
+                const api = ViccsCore.ecosystem?.getApi
+                    ? ViccsCore.ecosystem.getApi('viccs-characters')
+                    : (typeof ViccsCore.safeImport === 'function' ? ViccsCore.safeImport('viccs-characters') : null);
+                if (api) return api;
+            }
+        } catch (_) { }
+        return null;
+    }
+
+    function readEquippedGearEntries(player) {
+        const g = player?.gear;
+        if (!g || !('equipped' in g)) return [];
+        let raw = null;
+        try {
+            raw = typeof g.equipped === 'function' ? g.equipped() : g.equipped;
+        } catch (_) {
+            return [];
+        }
+        if (!raw || typeof raw !== 'object') return [];
+        const entries = [];
+        const pushEntry = (slotRaw, val) => {
+            const slot = String(slotRaw || '').trim();
+            if (!slot || !val) return;
+            if (typeof val === 'string') {
+                const itemId = val.trim();
+                if (itemId) entries.push({ slot, itemId, variation: '' });
+                return;
+            }
+            if (typeof val === 'object') {
+                const itemId = String(val.itemId || val.id || val.name || '').trim();
+                if (!itemId) return;
+                const variation = String(val.variation || '').trim();
+                entries.push({ slot, itemId, variation });
+            }
+        };
+        if (Array.isArray(raw)) {
+            for (const row of raw) {
+                if (!row || typeof row !== 'object') continue;
+                const slot = row.slot || row.gearSlot || row.slotName || row.equipSlot || '';
+                pushEntry(slot, row);
+            }
+        } else {
+            for (const [slot, val] of Object.entries(raw)) {
+                pushEntry(slot, val);
+            }
+        }
+        return entries;
+    }
+
+    function buildSafeSetMatchers(safePins = []) {
+        const exact = new Set();
+        const lower = new Set();
+        for (const raw of safePins) {
+            const pin = String(raw || '').trim();
+            if (!pin) continue;
+            exact.add(pin);
+            lower.add(pin.toLowerCase());
+        }
+        return { exact, lower };
+    }
+
+    function isItemProtectedBySafeSet(itemOrEntry, key, matchers) {
+        if (!matchers || matchers.exact.size === 0) return false;
+        if (key && (matchers.exact.has(key) || matchers.lower.has(key.toLowerCase()))) return true;
+        const itemId = String(itemOrEntry?.itemId || '').trim();
+        const variation = String(itemOrEntry?.variation || '').trim();
+        if (!itemId) return false;
+        const lowerId = itemId.toLowerCase();
+        const lowerVar = variation.toLowerCase();
+        if (matchers.lower.has(`n:${lowerId}:${lowerVar}`)) return true;
+        if (matchers.lower.has(`n:${lowerId}:`)) return true;
+        if (matchers.lower.has(lowerId)) return true;
+        return false;
+    }
+
+    function invokePlayerGearApply(player, patch, timeoutMs = 5000) {
+        return new Promise((resolve, reject) => {
+            if (!player?.gear || typeof player.gear.apply !== 'function') {
+                resolve({ skipped: true });
+                return;
+            }
+            let settled = false;
+            const timer = setTimeout(() => {
+                if (settled) return;
+                settled = true;
+                reject(new Error('gear_apply_timeout'));
+            }, timeoutMs);
+            if (typeof timer.unref === 'function') timer.unref();
+            const finish = (err, res) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                if (err) reject(err);
+                else resolve(res || {});
+            };
+            try {
+                const ret = player.gear.apply(patch, (err, res) => finish(err, res));
+                if (ret && typeof ret.then === 'function') {
+                    Promise.resolve(ret).then((res) => finish(null, res), (err) => finish(err, null));
+                }
+            } catch (syncErr) {
+                finish(syncErr, null);
+            }
+        });
+    }
+
     async function purgeUnsafeItems(characterId, player, options = {}) {
         const cid = Number(characterId || getCoreApi?.()?.characters?.active?.(player)?.id || 0);
         if (!Number.isSafeInteger(cid) || cid <= 0) {
@@ -1858,6 +1974,8 @@ function createInventoryGridService({
                 removedCount: 0,
                 kept: [],
                 removed: [],
+                unequippedSlots: [],
+                keptEquippedSlots: [],
                 errors: [],
             };
         }
@@ -1884,6 +2002,25 @@ function createInventoryGridService({
             ? [...new Set(rawSafePins.map((k) => String(k || '').trim()).filter(Boolean))].slice(0, maxSafeSlots)
             : [];
         const safeSet = new Set(effectiveSafePins);
+        const safeMatchers = buildSafeSetMatchers(effectiveSafePins);
+
+        const equippedEntries = readEquippedGearEntries(player);
+        const unequipPatch = {};
+        const unequippedSlots = [];
+        const keptEquippedSlots = [];
+        const keptEquippedMap = {};
+        for (const entry of equippedEntries) {
+            const entryKey = GridEngine.itemInstanceKey({ source: 'native', itemId: entry.itemId, variation: entry.variation });
+            if (keepSafeSlots && isItemProtectedBySafeSet(entry, entryKey, safeMatchers)) {
+                keptEquippedSlots.push(entry.slot);
+                keptEquippedMap[entry.slot] = entry.variation
+                    ? { itemId: entry.itemId, variation: entry.variation }
+                    : { itemId: entry.itemId };
+            } else {
+                unequipPatch[entry.slot] = null;
+                unequippedSlots.push(entry.slot);
+            }
+        }
 
         let items = [];
         if (Array.isArray(options.items)) {
@@ -1914,7 +2051,7 @@ function createInventoryGridService({
                 ? raw
                 : (raw.itemId ? { ...raw, source: 'native' } : { ...raw, source: 'custom' });
             const key = GridEngine.itemInstanceKey(normalized);
-            if (keepSafeSlots && key && safeSet.has(key)) {
+            if (keepSafeSlots && (safeSet.has(key) || isItemProtectedBySafeSet(normalized, key, safeMatchers))) {
                 kept.push({ ...normalized, key });
             } else {
                 toRemove.push({ ...normalized, key });
@@ -1991,6 +2128,40 @@ function createInventoryGridService({
             }
         }
 
+        if (unequippedSlots.length > 0 && player) {
+            try {
+                await invokePlayerGearApply(player, unequipPatch);
+            } catch (err) {
+                errors.push({ scope: 'gear_unequip', slots: [...unequippedSlots], message: err instanceof Error ? err.message : String(err) });
+            }
+            const charsApi = resolveCharactersApiForPurge();
+            if (typeof charsApi?.wardrobe?.syncGearSnapshot === 'function') {
+                await Promise.resolve(charsApi.wardrobe.syncGearSnapshot(player, activeChar, { allowAllEmpty: true })).catch((err) => {
+                    errors.push({ scope: 'gear_snapshot_sync', message: err instanceof Error ? err.message : String(err) });
+                });
+            }
+            if (typeof player.emit === 'function') {
+                try {
+                    player.emit('viccs:ui:equipment:snapshot', JSON.stringify({
+                        equipped: keptEquippedMap,
+                        unequippedSlots,
+                        keptEquippedSlots,
+                        reason: String(options.reason || 'unspecified'),
+                    }));
+                } catch (_) { }
+                try {
+                    player.emit('viccs:ui:equipment:result', JSON.stringify({
+                        ok: errors.length === 0,
+                        kind: 'gear',
+                        action: 'purge_unequip',
+                        unequippedSlots,
+                        keptEquippedSlots,
+                        reason: String(options.reason || 'unspecified'),
+                    }));
+                } catch (_) { }
+            }
+        }
+
         if (db?.saveInventoryLayout) {
             const keptKeySet = new Set(kept.map((it) => it.key));
             const nextPlacements = {};
@@ -2001,7 +2172,15 @@ function createInventoryGridService({
                 if (keptKeySet.has(pk)) nextPlacements[pk] = pv;
             }
             const nextSafePins = keepSafeSlots
-                ? effectiveSafePins.filter((pin) => keptKeySet.has(pin))
+                ? effectiveSafePins.filter((pin) => {
+                    if (keptKeySet.has(pin)) return true;
+                    const lowerPin = pin.toLowerCase();
+                    return kept.some((it) => {
+                        const id = String(it.itemId || '').trim().toLowerCase();
+                        const v = String(it.variation || '').trim().toLowerCase();
+                        return id && (lowerPin === id || lowerPin === `n:${id}:` || lowerPin === `n:${id}:${v}`);
+                    });
+                })
                 : [];
             await db.saveInventoryLayout(cid, {
                 placements: nextPlacements,
@@ -2016,7 +2195,7 @@ function createInventoryGridService({
         }
 
         logger?.info?.(
-            `[viccs-ui] purgeUnsafeItems char=#${cid} reason=${options.reason || 'unspecified'} keepSafe=${keepSafeSlots} kept=${kept.length} removed=${removed.length} errors=${errors.length}`,
+            `[viccs-ui] purgeUnsafeItems char=#${cid} reason=${options.reason || 'unspecified'} keepSafe=${keepSafeSlots} kept=${kept.length} removed=${removed.length} unequipped=${unequippedSlots.length} keptEquipped=${keptEquippedSlots.length} errors=${errors.length}`,
         );
 
         return {
@@ -2029,6 +2208,8 @@ function createInventoryGridService({
             removedCount: removed.length,
             kept,
             removed,
+            unequippedSlots,
+            keptEquippedSlots,
             errors,
         };
     }

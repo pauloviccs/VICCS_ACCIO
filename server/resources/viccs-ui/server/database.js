@@ -142,9 +142,17 @@ function createDatabase({ mysql, logger } = {}) {
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
                 ],
             },
+            {
+                version: 6,
+                name: 'add system_prefs_json to viccs_hub_preferences',
+                statements: [
+                    `ALTER TABLE viccs_hub_preferences
+                        ADD COLUMN IF NOT EXISTS system_prefs_json TEXT NULL`,
+                ],
+            },
         ]);
         migrated = true;
-        logger?.info?.('Tabelas viccs_hud_layouts, viccs_inventory_layouts, viccs_radial_bindings, viccs_hub_preferences, viccs_problem_reports e viccs_crosshair_presets verificadas (v5)');
+        logger?.info?.('Tabelas viccs_hud_layouts, viccs_inventory_layouts, viccs_radial_bindings, viccs_hub_preferences (v6), viccs_problem_reports e viccs_crosshair_presets verificadas (v6)');
         return true;
     }
 
@@ -627,6 +635,49 @@ function createDatabase({ mysql, logger } = {}) {
         return true;
     }
 
+    async function getSystemPrefs(characterId) {
+        const cid = Number(characterId);
+        if (!Number.isSafeInteger(cid) || cid <= 0) return {};
+        await ensureReady();
+        if (!mysql || typeof mysql.query !== 'function') {
+            const mem = memoryHubPreferences.get(cid);
+            return mem?.systemPrefs && typeof mem.systemPrefs === 'object' ? { ...mem.systemPrefs } : {};
+        }
+        const rows = await mysql.query(
+            'SELECT system_prefs_json FROM viccs_hub_preferences WHERE character_id = ? LIMIT 1',
+            [cid],
+        );
+        const row = Array.isArray(rows) ? rows[0] : null;
+        if (!row?.system_prefs_json) return {};
+        try {
+            const parsed = typeof row.system_prefs_json === 'string'
+                ? JSON.parse(row.system_prefs_json || '{}')
+                : row.system_prefs_json;
+            return parsed && typeof parsed === 'object' ? parsed : {};
+        } catch (_) {
+            return {};
+        }
+    }
+
+    async function saveSystemPrefs(characterId, prefs = {}) {
+        const cid = Number(characterId);
+        if (!Number.isSafeInteger(cid) || cid <= 0) return false;
+        const safeObj = prefs && typeof prefs === 'object' ? prefs : {};
+        await ensureReady();
+        if (!mysql || typeof mysql.query !== 'function') {
+            const prev = memoryHubPreferences.get(cid) || { pinnedDestinations: [], lastDestination: null };
+            memoryHubPreferences.set(cid, { ...prev, systemPrefs: { ...safeObj } });
+            return true;
+        }
+        await mysql.query(
+            `INSERT INTO viccs_hub_preferences (character_id, system_prefs_json)
+             VALUES (?, ?)
+             ON DUPLICATE KEY UPDATE system_prefs_json = VALUES(system_prefs_json), updated_at = CURRENT_TIMESTAMP`,
+            [cid, JSON.stringify(safeObj)],
+        );
+        return true;
+    }
+
     return Object.freeze({
         init,
         listLayouts,
@@ -641,6 +692,8 @@ function createDatabase({ mysql, logger } = {}) {
         clearRadialBinding,
         getHubPreferences,
         saveHubLastDestination,
+        getSystemPrefs,
+        saveSystemPrefs,
         createProblemReport,
         listCrosshairPresets,
         upsertCrosshairPreset,

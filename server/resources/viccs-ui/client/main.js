@@ -4922,6 +4922,11 @@ function ensureBookView() {
         Events.emitServer('viccs:ui:hub:reportProblem', payload);
     });
 
+    Web.on(bookView, 'system:prefs:save', (raw) => {
+        const payload = typeof raw === 'string' ? raw : JSON.stringify(raw || {});
+        Events.emitServer('viccs:ui:system:prefs:save', payload);
+    });
+
     Web.on(bookView, 'voice:state:request', () => { Events.emit('viccs:voice:tab:request', '{}'); });
     Web.on(bookView, 'voice:mic:select', (raw) => {
         Events.emit('viccs:voice:tab:setDevice', typeof raw === 'string' ? raw : JSON.stringify(raw || {}));
@@ -6541,6 +6546,8 @@ Events.on('resourceStop', (name) => {
             cameraShortcutDispose = null;
         }
         mobGlyphBridge.stop();
+        damageNumberBridge.stop();
+        worldDropBridge.stop();
         publicNpcNametags = [];
         npcOcclusionCache.clear();
         lastAppliedNametagsVisible = null;
@@ -7016,6 +7023,42 @@ const mobGlyphBridge = _mobGlyphBridgeMod && typeof _mobGlyphBridgeMod.createMob
     })
     : { start: () => {}, stop: () => {} };
 mobGlyphBridge.start();
+
+const _dmgBridgeMod = (typeof globalThis !== 'undefined' && globalThis.ViccsDamageNumberBridge)
+    ? globalThis.ViccsDamageNumberBridge
+    : (typeof require === 'function' ? (() => { try { return require('./damage-number-bridge'); } catch (_) { return null; } })() : null);
+const damageNumberBridge = _dmgBridgeMod && typeof _dmgBridgeMod.createDamageNumberBridge === 'function'
+    ? _dmgBridgeMod.createDamageNumberBridge({
+        events: typeof Events !== 'undefined' ? Events : null,
+        camera: typeof Camera !== 'undefined' ? Camera : null,
+        isHudReady: () => hudView >= 0 && hudReady,
+        emitToHud: (evName, payload) => {
+            if (hudView >= 0 && hudReady) {
+                try { Web.emit(hudView, evName, payload); } catch (_) {}
+            }
+        },
+    })
+    : { start: () => {}, stop: () => {} };
+damageNumberBridge.start();
+
+const _dropBridgeMod = (typeof globalThis !== 'undefined' && globalThis.ViccsWorldDropBridge)
+    ? globalThis.ViccsWorldDropBridge
+    : (typeof require === 'function' ? (() => { try { return require('./world-drop-bridge'); } catch (_) { return null; } })() : null);
+const worldDropBridge = _dropBridgeMod && typeof _dropBridgeMod.createWorldDropBridge === 'function'
+    ? _dropBridgeMod.createWorldDropBridge({
+        events: typeof Events !== 'undefined' ? Events : null,
+        camera: typeof Camera !== 'undefined' ? Camera : null,
+        localPlayer: typeof LocalPlayer !== 'undefined' ? LocalPlayer : null,
+        audio: typeof Audio !== 'undefined' ? Audio : null,
+        isHudReady: () => hudView >= 0 && hudReady,
+        emitToHud: (evName, payload) => {
+            if (hudView >= 0 && hudReady) {
+                try { Web.emit(hudView, evName, payload); } catch (_) {}
+            }
+        },
+    })
+    : { start: () => {}, stop: () => {} };
+worldDropBridge.start();
 
 // ── Camera 1ª/3ª pessoa + Keybinds remapeáveis (Frente E) ──
 const _camMod = (typeof globalThis !== 'undefined' && globalThis.ViccsCameraController)

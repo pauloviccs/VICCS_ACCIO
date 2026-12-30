@@ -334,7 +334,7 @@ function createDownedService({
     downedDurationMs = DOWNED_DURATION_MS,
     reviveHealth = DEFAULT_REVIVE_HEALTH,
     giveUpLoseAll = true,
-    timeoutLoseAll = false,
+    timeoutLoseAll = true,
     disconnectKeepSafeSlots = DEFAULT_DISCONNECT_SAFE_SLOTS,
     tickIntervalMs = DEFAULT_TICK_INTERVAL_MS,
 } = {}) {
@@ -719,7 +719,7 @@ function createDownedService({
         return { ok: true, ...payload };
     }
 
-    async function finalizeToLocation(player, charId, { reason, loseAll, preferredDestination, role, notifyTitle, notifyDescription }) {
+    async function finalizeToLocation(player, charId, { reason, loseAll, keepSafeSlots, preferredDestination, role, notifyTitle, notifyDescription }) {
         const state = activeByChar.get(charId) || await repo.get(charId);
         if (!state && reason !== 'disconnect_while_downed') {
             return { ok: false, reason: 'not_downed' };
@@ -749,11 +749,10 @@ function createDownedService({
 
         const effectivePreferred = preferredDestination || state?.selectedDestination || null;
         const { destinationId, canUseHospital: eligible } = await resolveDestination(player, effectivePreferred, role);
+        const effectiveKeepSafeSlots = keepSafeSlots === false ? false : true;
         let purgeResult = null;
-        if (loseAll === true) {
-            purgeResult = await runPurge(charId, player, { keepSafeSlots: false, reason });
-        } else if (reason === 'disconnect_while_downed') {
-            purgeResult = await runPurge(charId, player, { keepSafeSlots: true, reason });
+        if (loseAll === true || reason === 'disconnect_while_downed') {
+            purgeResult = await runPurge(charId, player, { keepSafeSlots: effectiveKeepSafeSlots, reason });
         }
 
         activeByChar.delete(charId);
@@ -803,14 +802,16 @@ function createDownedService({
         if (!charId) return { ok: false, reason: 'missing_character' };
         const player = isObj ? playerOrCharId : findPlayerByCharId(charId);
         const loseAll = options.loseAll !== undefined ? Boolean(options.loseAll) : giveUpLoseAll;
+        const keepSafeSlots = options.keepSafeSlots === false ? false : true;
         return finalizeToLocation(player, charId, {
             reason: 'give_up',
             loseAll,
+            keepSafeSlots,
             preferredDestination: options.destination || options.preferredDestination || null,
             role: options.role,
             notifyTitle: 'Você Desistiu',
             notifyDescription: loseAll
-                ? 'Você perdeu seus pertences e foi levado para tratamento.'
+                ? `Seus itens fora dos ${safeSlotLimit} espaços seguros foram perdidos e você foi levado para tratamento.`
                 : 'Você foi encaminhado para tratamento médico.',
         });
     }
@@ -843,13 +844,17 @@ function createDownedService({
         }
 
         const loseAll = options.loseAll !== undefined ? Boolean(options.loseAll) : timeoutLoseAll;
+        const keepSafeSlots = options.keepSafeSlots === false ? false : true;
         return finalizeToLocation(player, charId, {
             reason: 'timeout',
             loseAll,
+            keepSafeSlots,
             preferredDestination: options.destination || options.preferredDestination || null,
             role: options.role,
             notifyTitle: 'Tempo Esgotado',
-            notifyDescription: 'Ninguém chegou a tempo. Você foi transportado para recuperação.',
+            notifyDescription: loseAll
+                ? `Seus itens fora dos ${safeSlotLimit} espaços seguros foram perdidos e você foi levado para tratamento.`
+                : 'Ninguém chegou a tempo. Você foi transportado para recuperação.',
         });
     }
 

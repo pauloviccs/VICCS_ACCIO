@@ -183,7 +183,7 @@ test('downedService: selectDestination é async, grava selectedDestination, vali
     assert.equal(gStudent.ok, true);
     assert.equal(gStudent.destinationId, 'hogsmeade-central');
     assert.equal(gStudent.loseAll, true);
-    assert.equal(purgeCalls[0].opts.keepSafeSlots, false);
+    assert.equal(purgeCalls[0].opts.keepSafeSlots, true);
 
     // Verifica assinatura ArcaneMP v1.20.3 de teleport(x, y, z, { yaw, snapToGround, groundSnapDistance })
     assert.equal(student.calls.teleports.length, 1);
@@ -215,7 +215,7 @@ test('downedService: selectDestination é async, grava selectedDestination, vali
     assert.equal(selCivil.canUseHospital, false);
     const gCivil = await service.giveUp(civil);
     assert.equal(gCivil.destinationId, 'hogsmeade-central');
-    assert.equal(purgeCalls[1].opts.keepSafeSlots, false);
+    assert.equal(purgeCalls[1].opts.keepSafeSlots, true);
 
     // 3) Aluno seleciona Enfermaria e confirma teleport com snapToGround: true
     const studentHosp = createRealisticPlayer({ id: 12, characterId: 7003, role: 'student', dead: false });
@@ -298,9 +298,15 @@ test('downedService: timeout online resolve com selectedDestination; offline mar
     assert.equal(loginRes.ok, true);
     assert.equal(loginRes.appliedPenalty, true);
     assert.equal(loginRes.destinationId, 'hogsmeade-central');
-    assert.equal(purgeCalls.length, 1);
+    assert.equal(purgeCalls.length, 2);
+    assert.equal(purgeCalls[0].charId, 8001);
+    assert.equal(purgeCalls[0].opts.reason, 'timeout');
     assert.equal(purgeCalls[0].opts.keepSafeSlots, true);
     assert.equal(purgeCalls[0].opts.maxSafeSlots, 4);
+    assert.equal(purgeCalls[1].charId, 8002);
+    assert.equal(purgeCalls[1].opts.reason, 'disconnect_while_downed');
+    assert.equal(purgeCalls[1].opts.keepSafeSlots, true);
+    assert.equal(purgeCalls[1].opts.maxSafeSlots, 4);
     assert.equal(await repo.get(8002), null);
     assert.equal(sOffline.isDead(), false);
     assert.deepEqual(sOffline.calls.revive, [[]]);

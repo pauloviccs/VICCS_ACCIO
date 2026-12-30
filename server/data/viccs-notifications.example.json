@@ -4,12 +4,13 @@
   "$description": "Modelo de configuração central de notificações (hmp-ui / viccs-ui) e feedbacks VFX/SFX de missões (viccs-quests).",
   "notifications": {
     "enabled": true,
+    "volume": 0.7,
     "position": "top-left",
     "offsetX": 24,
     "offsetY": 20,
-    "maxWidth": 310,
+    "maxWidth": 320,
     "maxVisible": 3,
-    "opacity": 0.84,
+    "opacity": 0.94,
     "compact": true,
     "defaultDurationMs": 3800,
     "suppressDuplicateMs": 2000,
@@ -34,6 +35,11 @@
         "wwise": "UI_Menu_Close",
         "cooldownMs": 450,
         "fallbackFreqHz": 293.66
+      },
+      "reward": {
+        "wwise": "COM_38_Chest_Appearing_Stinger",
+        "cooldownMs": 500,
+        "fallbackFreqHz": 659.25
       }
     }
   },

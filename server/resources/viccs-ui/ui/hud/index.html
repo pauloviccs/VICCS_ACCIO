@@ -7,6 +7,8 @@
     <link rel="stylesheet" href="../tokens.css" />
     <link rel="stylesheet" href="./styles.css" />
     <link rel="stylesheet" href="./mob-state-glyph.css" />
+    <link rel="stylesheet" href="./damage-numbers.css" />
+    <link rel="stylesheet" href="./world-drops.css" />
 </head>
 <body>
     <!-- Crosshair Personalizável (overlay fixo direto no viewport, fora de #hud-root, sem projeção 3D) -->
@@ -202,6 +204,19 @@
     <script src="../worldmap/projection.js"></script>
     <script src="./hud-alerts.js"></script>
     <script src="./mob-state-glyph.js"></script>
+    <script src="./damage-numbers.js"></script>
+    <script src="./world-drops.js"></script>
     <script src="./app.js"></script>
+    <script>
+        (function () {
+            var root = document.getElementById('hud-root');
+            if (root && window.ViccsDamageNumbers && typeof window.ViccsDamageNumbers.init === 'function') {
+                window.ViccsDamageNumbers.init(root);
+            }
+            if (root && window.ViccsWorldDrops && typeof window.ViccsWorldDrops.init === 'function') {
+                window.ViccsWorldDrops.init(root);
+            }
+        })();
+    </script>
 </body>
 </html>

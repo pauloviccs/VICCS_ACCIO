@@ -1,0 +1,68 @@
+/* ===============================================================
+   VICCS Accio - Floating Damage Numbers (Fixed Pool, 24 Nodes)
+   Pure GPU compositing (transform + opacity only).
+   =============================================================== */
+
+.hud-damage-numbers-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 26;
+}
+
+.hud-root.editor-mode .hud-damage-numbers-layer {
+    display: none;
+}
+
+.viccs-dmg-node {
+    position: fixed;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+    user-select: none;
+    white-space: nowrap;
+    font-family: var(--font-display, "Cinzel", Georgia, serif);
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    font-size: 22px;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    color: var(--dmg-color, #F5D276);
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.88), 0 0 8px rgba(0, 0, 0, 0.55);
+    will-change: transform, opacity;
+    transform: translate3d(-9999px, -9999px, 0);
+    opacity: 0;
+    transition: opacity 0.12s linear;
+}
+
+.viccs-dmg-node.is-hidden {
+    opacity: 0 !important;
+}
+
+.viccs-dmg-node.is-dealt {
+    color: var(--dmg-color, #F5D276);
+}
+
+.viccs-dmg-node.is-incoming {
+    color: var(--dmg-color, #E06C75);
+    font-weight: 600;
+    letter-spacing: 0.01em;
+}
+
+.viccs-dmg-node.is-crit {
+    font-size: 30px;
+    font-weight: 900;
+    letter-spacing: 0.04em;
+    color: var(--dmg-color, #FF5A5F);
+    text-shadow:
+        0 2px 4px rgba(0, 0, 0, 0.92),
+        0 0 12px var(--dmg-glow, rgba(255, 90, 95, 0.78)),
+        0 0 22px var(--dmg-glow, rgba(255, 90, 95, 0.45));
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .viccs-dmg-node {
+        transition: none;
+    }
+}

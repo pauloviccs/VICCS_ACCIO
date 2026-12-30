@@ -12,12 +12,16 @@
       "client/radial-controller.js",
       "client/camera-controller.js",
       "client/mob-glyph-bridge.js",
+      "client/damage-number-bridge.js",
+      "client/world-drop-bridge.js",
       "client/main.js"
     ],
     "files": [
       "client/radial-controller.js",
       "client/camera-controller.js",
       "client/mob-glyph-bridge.js",
+      "client/damage-number-bridge.js",
+      "client/world-drop-bridge.js",
       "client/main.js",
       "ui/**/*"
     ],

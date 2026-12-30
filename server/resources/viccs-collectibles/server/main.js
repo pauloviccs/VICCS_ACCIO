@@ -112,6 +112,7 @@ const service = createCollectiblesService({
     resolveCharacterId,
     resolveOnlinePlayer,
     events: Events,
+    notify: (player, payload) => getOptApi('viccs-ui')?.notify?.(player, payload),
     logger,
 });
 
@@ -173,6 +174,12 @@ Events.on('hmp:loot:spotTaken', (take) => {
 Events.on('hmp:beasts:captured', (payload) => {
     void service.handleBeastCaptured(payload).catch((err) => {
         logger.warn(`Erro em hmp:beasts:captured: ${err instanceof Error ? err.message : String(err)}`);
+    });
+});
+
+Events.on('hmp:progression:fieldGuideUpdated', (payload) => {
+    void service.handleFieldGuideUpdated(payload).catch((err) => {
+        logger.warn(`Erro em hmp:progression:fieldGuideUpdated: ${err instanceof Error ? err.message : String(err)}`);
     });
 });
 

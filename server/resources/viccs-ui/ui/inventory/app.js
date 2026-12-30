@@ -1472,25 +1472,111 @@
                 : [];
         } else {
             eqLoadMoreBtn?.classList.add('hidden');
-            const gearList = Array.isArray(eq.availableBySlot?.[state.eqFilter]) ? eq.availableBySlot[state.eqFilter] : [];
+            const normKey = (v) => String(v || '').trim().toLowerCase();
+            const SLOT_ALIASES = { head: 'Head', face: 'Face', neck: 'Neck', hand: 'Hand', outfit: 'Outfit', back: 'Back' };
+            const KNOWN_WEARABLES = {
+                diagon_school_robes: {
+                    slot: 'Back',
+                    nativeGearId: 'Back_001_Basic',
+                    label: 'Túnica Escolar Simples',
+                    icon: `${HL_ICON_BASE}/school-robe.png`,
+                    category: 'Equipamentos',
+                },
+            };
+            const mergedMap = [];
+            const matchesGearEntry = (a, b) => {
+                const aSrc = normKey(a.sourceKey || a.name);
+                const bSrc = normKey(b.sourceKey || b.name);
+                if (aSrc && bSrc && aSrc === bSrc) return true;
+                const aId = normKey(a.nativeGearId || a.itemId);
+                const bId = normKey(b.nativeGearId || b.itemId);
+                return Boolean(aId && bId && aId === bId && normKey(a.variation) === normKey(b.variation));
+            };
+            const pushDeduped = (entry) => {
+                if (!entry || typeof entry !== 'object') return;
+                const idx = mergedMap.findIndex((existing) => matchesGearEntry(existing, entry));
+                if (idx >= 0) {
+                    mergedMap[idx] = {
+                        ...mergedMap[idx],
+                        itemId: mergedMap[idx].itemId || entry.nativeGearId || entry.itemId,
+                        nativeGearId: mergedMap[idx].nativeGearId || entry.nativeGearId || entry.itemId,
+                        sourceKey: mergedMap[idx].sourceKey || entry.sourceKey || entry.name,
+                        name: mergedMap[idx].name || entry.sourceKey || entry.name,
+                        label: mergedMap[idx].label || entry.label,
+                        icon: mergedMap[idx].icon || entry.icon,
+                        isCustomWearable: Boolean(mergedMap[idx].isCustomWearable || entry.isCustomWearable),
+                    };
+                } else {
+                    mergedMap.push({ ...entry });
+                }
+            };
+
+            const baseGearList = Array.isArray(eq.availableBySlot?.[state.eqFilter]) ? eq.availableBySlot[state.eqFilter] : [];
+            for (const g of baseGearList) pushDeduped(g);
+
+            const ownedSlotList = Array.isArray(eq.ownedGearBySlot?.[state.eqFilter]) ? eq.ownedGearBySlot[state.eqFilter] : [];
+            for (const g of ownedSlotList) pushDeduped(g);
+
+            for (const invItem of Array.isArray(state.data.items) ? state.data.items : []) {
+                if (!invItem || typeof invItem !== 'object') continue;
+                if (Number(invItem.amount ?? 1) <= 0) continue;
+                const rawName = normKey(invItem.name || invItem.item || invItem.sourceKey);
+                const known = KNOWN_WEARABLES[rawName] || KNOWN_WEARABLES[normKey(invItem.itemId)];
+                const rawSlot = invItem.metadata?.equipSlot || invItem.equipSlot || known?.slot || '';
+                const targetSlot = SLOT_ALIASES[normKey(rawSlot)] || null;
+                const isWearable = Boolean(
+                    known
+                    || normKey(invItem.kind) === 'gear'
+                    || invItem.metadata?.wearable === true
+                    || (invItem.metadata?.equipSlot && targetSlot)
+                );
+                if (!isWearable || targetSlot !== state.eqFilter) continue;
+                const nativeGearId = String(invItem.metadata?.nativeGearId || invItem.nativeGearId || known?.nativeGearId || invItem.itemId || invItem.name || '').trim();
+                const sourceKey = String(invItem.sourceKey || invItem.name || invItem.item || known?.nativeGearId || nativeGearId).trim();
+                pushDeduped({
+                    itemId: nativeGearId,
+                    nativeGearId,
+                    sourceKey,
+                    name: sourceKey,
+                    label: String(invItem.metadata?.gearLabel || invItem.gearLabel || invItem.label || known?.label || nativeGearId).trim(),
+                    icon: invItem.icon || known?.icon || '',
+                    category: invItem.category || known?.category || 'Equipamentos',
+                    variation: invItem.variation || null,
+                    isCustomWearable: true,
+                });
+            }
+
             const equippedSlot = eq.equipped?.[state.eqFilter] || null;
             const filtered = state.eqSearch
-                ? gearList.filter((g) => {
+                ? mergedMap.filter((g) => {
                     const label = EquipmentAssets?.formatGearLabel
-                        ? EquipmentAssets.formatGearLabel(state.eqFilter, g.itemId, g.variation, g.label)
-                        : (g.label || g.itemId || '');
-                    return `${label} ${g.itemId || ''} ${g.variation || ''}`.toLowerCase().includes(state.eqSearch);
+                        ? EquipmentAssets.formatGearLabel(state.eqFilter, g.nativeGearId || g.itemId, g.variation, g.label)
+                        : (g.label || g.nativeGearId || g.itemId || '');
+                    return `${label} ${g.itemId || ''} ${g.nativeGearId || ''} ${g.sourceKey || ''} ${g.variation || ''}`.toLowerCase().includes(state.eqSearch);
                 })
-                : gearList;
+                : mergedMap;
 
             rows = filtered.slice(0, state.eqLimit).map((g) => {
-                const isEquipped = Boolean(equippedSlot && equippedSlot.itemId === g.itemId && (!g.variation || equippedSlot.variation === g.variation));
-                const gearLabel = EquipmentAssets?.formatGearLabel
-                    ? EquipmentAssets.formatGearLabel(state.eqFilter, g.itemId, g.variation, g.label)
-                    : (g.label || g.itemId || 'Equipamento');
-                const gearIcon = EquipmentAssets?.resolveGearIcon
-                    ? EquipmentAssets.resolveGearIcon(state.eqFilter, g.itemId)
-                    : { src: DEFAULT_ICON, isFallback: true };
+                const effId = g.nativeGearId || g.itemId;
+                const gSrc = normKey(g.sourceKey || g.name);
+                const eqSrc = normKey(equippedSlot?.sourceKey || equippedSlot?.name);
+                const isEquipped = Boolean(
+                    equippedSlot && (
+                        (eqSrc && gSrc && eqSrc === gSrc)
+                        || ((equippedSlot.itemId === effId || equippedSlot.nativeGearId === effId) && (!g.variation || equippedSlot.variation === g.variation))
+                    )
+                );
+                const gearLabel = (g.isCustomWearable && g.label)
+                    ? g.label
+                    : (EquipmentAssets?.formatGearLabel
+                        ? EquipmentAssets.formatGearLabel(state.eqFilter, effId, g.variation, g.label)
+                        : (g.label || effId || 'Equipamento'));
+                const customIcon = g.icon ? safeIcon(g.icon, g) : '';
+                const gearIcon = (g.isCustomWearable && customIcon && customIcon !== DEFAULT_ICON)
+                    ? { src: customIcon, isFallback: false }
+                    : (EquipmentAssets?.resolveGearIcon
+                        ? EquipmentAssets.resolveGearIcon(state.eqFilter, effId)
+                        : { src: customIcon || DEFAULT_ICON, isFallback: !customIcon });
                 const friendlyCat = EquipmentAssets?.SLOT_FRIENDLY_LABELS?.[state.eqFilter] || state.eqFilter;
                 return {
                     title: gearLabel,
@@ -1502,7 +1588,8 @@
                         send('equipment:apply', {
                             kind: 'gear',
                             slot: state.eqFilter,
-                            itemId: g.itemId,
+                            itemId: effId,
+                            sourceKey: g.sourceKey || g.name || null,
                             variation: g.variation || null,
                         });
                     },
@@ -1599,11 +1686,14 @@
                 const eqGear = eq.equipped?.[def.id] || null;
                 if (eqGear) {
                     current = EquipmentAssets?.formatGearLabel
-                        ? EquipmentAssets.formatGearLabel(def.id, eqGear.itemId, eqGear.variation, eqGear.label)
-                        : (eqGear.label || eqGear.itemId || def.label);
-                    thumbInfo = EquipmentAssets?.resolveGearIcon
-                        ? EquipmentAssets.resolveGearIcon(def.id, eqGear.itemId)
-                        : { src: DEFAULT_ICON, isFallback: true };
+                        ? EquipmentAssets.formatGearLabel(def.id, eqGear.nativeGearId || eqGear.itemId, eqGear.variation, eqGear.label)
+                        : (eqGear.label || eqGear.nativeGearId || eqGear.itemId || def.label);
+                    const eqCustomIcon = eqGear.icon ? safeIcon(eqGear.icon, eqGear) : '';
+                    thumbInfo = (eqCustomIcon && eqCustomIcon !== DEFAULT_ICON)
+                        ? { src: eqCustomIcon, isFallback: false }
+                        : (EquipmentAssets?.resolveGearIcon
+                            ? EquipmentAssets.resolveGearIcon(def.id, eqGear.nativeGearId || eqGear.itemId)
+                            : { src: DEFAULT_ICON, isFallback: true });
                 }
             }
 

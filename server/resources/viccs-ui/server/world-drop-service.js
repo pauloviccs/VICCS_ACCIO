@@ -1,0 +1,526 @@
+// ═══════════════════════════════════════════════════════════════
+// VICCS Accio — World Drop Service (Server-Authoritative)
+// Arquivo: server/world-drop-service.js
+// Descricao: Agrega lootables do hmp-loot e drops dinamicos
+//            registrados em runtime, filtrando por raio <= 35m
+//            (3500 cm) por jogador e emitindo payload leve via
+//            `viccs:ui:hud:worldDrops`.
+// ═══════════════════════════════════════════════════════════════
+
+'use strict';
+
+const DEFAULT_MAX_DISTANCE_CM = 3500; // 35m server-authoritative broadcast ceiling
+const DEFAULT_INTERVAL_MS = 1000;
+const MAX_DYNAMIC_DROPS = 128;
+const MAX_ITEMS_PER_PLAYER = 24;
+const MAX_LABEL_LEN = 48;
+
+const DEFAULT_WORLD_DROP_PREFS = Object.freeze({
+    enabled: true,
+    distanceM: 12,
+    intensity: 0.7,
+});
+
+function toFiniteNumber(value) {
+    if (value === null || value === undefined || value === '' || typeof value === 'boolean') return null;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+}
+
+function clamp(value, min, max, fallback) {
+    const n = toFiniteNumber(value);
+    if (n === null) return fallback;
+    return Math.max(min, Math.min(max, n));
+}
+
+function normalizeWorldDropPrefs(raw = {}, base = DEFAULT_WORLD_DROP_PREFS) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const b = base && typeof base === 'object' ? base : DEFAULT_WORLD_DROP_PREFS;
+    const enabled = src.enabled !== undefined ? Boolean(src.enabled) : Boolean(b.enabled);
+    const distanceM = Math.round(clamp(src.distanceM, 3, 30, b.distanceM ?? DEFAULT_WORLD_DROP_PREFS.distanceM));
+    const intensityRaw = clamp(src.intensity, 0.1, 1.0, b.intensity ?? DEFAULT_WORLD_DROP_PREFS.intensity);
+    const intensity = Math.round(intensityRaw * 100) / 100;
+    return { enabled, distanceM, intensity };
+}
+
+function normalizePos(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const x = toFiniteNumber(raw.x);
+    const y = toFiniteNumber(raw.y);
+    const z = toFiniteNumber(raw.z);
+    if (x === null || y === null || z === null) return null;
+    return { x, y, z };
+}
+
+function parseJsonSafe(raw, fallback = null) {
+    if (raw && typeof raw === 'object') return raw;
+    if (typeof raw !== 'string') return fallback;
+    try {
+        return JSON.parse(raw);
+    } catch (_) {
+        return fallback;
+    }
+}
+
+function sanitizeLabel(raw, fallback = 'Item') {
+    const clean = String(raw ?? '')
+        .replace(/<[^>]*>/g, '')
+        .replace(/[\r\n\t]+/g, ' ')
+        .trim()
+        .slice(0, MAX_LABEL_LEN);
+    return clean || fallback;
+}
+
+function humanizeId(raw) {
+    const text = String(raw ?? '')
+        .trim()
+        .replace(/^[a-z]+:/i, '')
+        .replace(/[_-]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (!text) return 'Item';
+    return text
+        .split(' ')
+        .map((part) => (part ? part.charAt(0).toUpperCase() + part.slice(1) : ''))
+        .join(' ')
+        .slice(0, MAX_LABEL_LEN);
+}
+
+function sanitizeKind(raw, fallback = 'drop') {
+    const clean = String(raw ?? '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]/g, '')
+        .slice(0, 24);
+    return clean || fallback;
+}
+
+function resolveLootableLabel(entry) {
+    if (!entry || typeof entry !== 'object') return 'Item';
+    if (entry.label) return sanitizeLabel(entry.label);
+    const firstItem = Array.isArray(entry.items) && entry.items.length > 0 ? entry.items[0] : null;
+    if (firstItem && firstItem.itemId) return humanizeId(firstItem.itemId);
+    if (entry.key) return humanizeId(entry.key);
+    if (entry.kind) return humanizeId(entry.kind);
+    return 'Item';
+}
+
+function getPlayerPosition(player) {
+    if (!player || typeof player !== 'object') return null;
+    try {
+        if (typeof player.getPosition === 'function') {
+            return normalizePos(player.getPosition());
+        }
+    } catch (_) {}
+    return normalizePos(player.position || player.pos || null);
+}
+
+function getPlayerKey(player) {
+    if (!player || typeof player !== 'object') return '';
+    if (player.id !== undefined && player.id !== null) return String(player.id);
+    if (player.nickname) return String(player.nickname);
+    return '';
+}
+
+function createWorldDropService({
+    getLootApi = null,
+    events = null,
+    listPlayers = () => [],
+    logger = null,
+    emitToPlayer = null,
+    intervalMs = DEFAULT_INTERVAL_MS,
+    maxDistanceCm = DEFAULT_MAX_DISTANCE_CM,
+    maxDynamicDrops = MAX_DYNAMIC_DROPS,
+    maxItemsPerPlayer = MAX_ITEMS_PER_PLAYER,
+    now = () => Date.now(),
+    setIntervalFn = (fn, ms) => setInterval(fn, ms),
+    clearIntervalFn = (id) => clearInterval(id),
+} = {}) {
+    const safeIntervalMs = Math.max(200, Math.trunc(Number(intervalMs) || DEFAULT_INTERVAL_MS));
+    const safeMaxDistCm = Math.max(300, Math.min(3500, Number(maxDistanceCm) || DEFAULT_MAX_DISTANCE_CM));
+    const safeMaxDynamic = Math.max(1, Math.trunc(Number(maxDynamicDrops) || MAX_DYNAMIC_DROPS));
+    const safeMaxPerPlayer = Math.max(1, Math.trunc(Number(maxItemsPerPlayer) || MAX_ITEMS_PER_PLAYER));
+
+    const dynamicDrops = new Map();
+    const lastSignatures = new Map();
+    let timer = null;
+    let started = false;
+    let lastBroadcastAt = null;
+    let droppedExpired = 0;
+    let lastLootableCount = 0;
+
+    let spotTakenHandler = null;
+    let registerHandler = null;
+    let removeHandler = null;
+
+    function logWarn(msg) {
+        if (logger && typeof logger.warn === 'function') {
+            try { logger.warn(`[world-drops] ${msg}`); } catch (_) {}
+        }
+    }
+
+    function pruneExpired(ts = now()) {
+        let removed = 0;
+        for (const [id, drop] of dynamicDrops.entries()) {
+            if (drop.expiresAt !== null && drop.expiresAt <= ts) {
+                dynamicDrops.delete(id);
+                removed += 1;
+            }
+        }
+        if (removed > 0) droppedExpired += removed;
+        return removed;
+    }
+
+    function evictDynamicIfNeeded() {
+        while (dynamicDrops.size > safeMaxDynamic) {
+            let oldestKey = null;
+            let oldestAt = Infinity;
+            for (const [key, drop] of dynamicDrops.entries()) {
+                if (drop.createdAt < oldestAt) {
+                    oldestAt = drop.createdAt;
+                    oldestKey = key;
+                }
+            }
+            if (oldestKey === null) break;
+            dynamicDrops.delete(oldestKey);
+        }
+    }
+
+    function registerDrop(raw) {
+        const input = parseJsonSafe(raw, null);
+        if (!input || typeof input !== 'object') return { ok: false, reason: 'invalid_payload' };
+        const id = String(input.id ?? '').trim().slice(0, 96);
+        if (!id) return { ok: false, reason: 'missing_id' };
+        const pos = normalizePos(input.pos || input.position);
+        if (!pos) return { ok: false, reason: 'missing_pos' };
+
+        const ts = now();
+        const rawExp = toFiniteNumber(input.expiresAt);
+        const expiresAt = rawExp !== null && rawExp > 0 ? rawExp : null;
+        if (expiresAt !== null && expiresAt <= ts) {
+            dynamicDrops.delete(id);
+            return { ok: false, reason: 'already_expired' };
+        }
+
+        const itemId = input.itemId ? String(input.itemId).trim().slice(0, 64) : null;
+        const kind = sanitizeKind(input.kind, 'drop');
+        const label = input.label
+            ? sanitizeLabel(input.label)
+            : (itemId ? humanizeId(itemId) : humanizeId(id));
+
+        const record = {
+            id,
+            label,
+            kind,
+            itemId,
+            pos,
+            expiresAt,
+            createdAt: ts,
+            source: 'dynamic',
+        };
+        dynamicDrops.set(id, record);
+        evictDynamicIfNeeded();
+        return { ok: true, drop: { id: record.id, label: record.label, kind: record.kind, pos: { ...record.pos } } };
+    }
+
+    function removeDrop(raw) {
+        const parsed = typeof raw === 'string' ? parseJsonSafe(raw, null) : raw;
+        const id = typeof parsed === 'object' && parsed !== null
+            ? String(parsed.id ?? parsed.spotId ?? '').trim()
+            : String(raw ?? '').trim();
+        if (!id) return false;
+        let deleted = dynamicDrops.delete(id);
+        if (dynamicDrops.delete(`loot:${id}`)) deleted = true;
+        if (dynamicDrops.delete(`spot:${id}`)) deleted = true;
+        return deleted;
+    }
+
+    function collectLootables() {
+        if (typeof getLootApi !== 'function') {
+            lastLootableCount = 0;
+            return [];
+        }
+        let api = null;
+        try {
+            api = getLootApi();
+        } catch (err) {
+            logWarn(`Falha ao obter hmp-loot: ${err && err.message ? err.message : String(err)}`);
+            lastLootableCount = 0;
+            return [];
+        }
+        if (!api || !api.lootables || typeof api.lootables.list !== 'function') {
+            lastLootableCount = 0;
+            return [];
+        }
+        let rows = [];
+        try {
+            rows = api.lootables.list();
+        } catch (err) {
+            logWarn(`Falha ao listar lootables: ${err && err.message ? err.message : String(err)}`);
+            lastLootableCount = 0;
+            return [];
+        }
+        if (!Array.isArray(rows)) {
+            lastLootableCount = 0;
+            return [];
+        }
+        const out = [];
+        for (const entry of rows) {
+            if (!entry || typeof entry !== 'object') continue;
+            if (entry.taken === true) continue;
+            const pos = normalizePos(entry.position || entry.pos);
+            if (!pos) continue;
+            const key = String(entry.key ?? entry.lootableId ?? '').trim();
+            if (!key) continue;
+            const id = `loot:${key}`;
+            // Se houver drop dinamico com mesmo id, dinamico tem precedencia.
+            if (dynamicDrops.has(id)) continue;
+            out.push({
+                id,
+                label: resolveLootableLabel(entry),
+                kind: sanitizeKind(entry.kind, 'loot'),
+                pos,
+                source: 'hmp-loot',
+            });
+        }
+        lastLootableCount = out.length;
+        return out;
+    }
+
+    function listDrops(ts = now()) {
+        pruneExpired(ts);
+        const lootables = collectLootables();
+        const combined = [];
+        for (const drop of dynamicDrops.values()) {
+            combined.push({
+                id: drop.id,
+                label: drop.label,
+                kind: drop.kind,
+                pos: { ...drop.pos },
+            });
+        }
+        for (const item of lootables) {
+            combined.push({
+                id: item.id,
+                label: item.label,
+                kind: item.kind,
+                pos: { ...item.pos },
+            });
+        }
+        return combined;
+    }
+
+    function getNearbyDrops(pos, maxDistCm = safeMaxDistCm, allDrops = null) {
+        const origin = normalizePos(pos);
+        if (!origin) return [];
+        const limit = Math.max(100, Math.min(safeMaxDistCm, toFiniteNumber(maxDistCm) ?? safeMaxDistCm));
+        const limitSq = limit * limit;
+        const source = Array.isArray(allDrops) ? allDrops : listDrops();
+        const ranked = [];
+        for (const item of source) {
+            const dx = item.pos.x - origin.x;
+            const dy = item.pos.y - origin.y;
+            const dz = item.pos.z - origin.z;
+            const distSq = dx * dx + dy * dy + dz * dz;
+            if (distSq > limitSq) continue;
+            ranked.push({ item, distSq });
+        }
+        ranked.sort((a, b) => a.distSq - b.distSq);
+        return ranked.slice(0, safeMaxPerPlayer).map((r) => ({
+            id: r.item.id,
+            label: r.item.label,
+            kind: r.item.kind,
+            pos: { x: r.item.pos.x, y: r.item.pos.y, z: r.item.pos.z },
+        }));
+    }
+
+    function buildSignature(items) {
+        if (!items.length) return '';
+        let sig = '';
+        for (let i = 0; i < items.length; i += 1) {
+            const it = items[i];
+            sig += `${it.id}|${it.label}|${it.kind}|${Math.round(it.pos.x)},${Math.round(it.pos.y)},${Math.round(it.pos.z)};`;
+        }
+        return sig;
+    }
+
+    function sendToPlayer(player, payloadJson) {
+        if (typeof emitToPlayer === 'function') {
+            try {
+                emitToPlayer(player, 'viccs:ui:hud:worldDrops', payloadJson);
+                return true;
+            } catch (_) {
+                return false;
+            }
+        }
+        if (player && typeof player.emit === 'function') {
+            try {
+                player.emit('viccs:ui:hud:worldDrops', payloadJson);
+                return true;
+            } catch (_) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    function syncPlayer(player, { force = false, allDrops = null } = {}) {
+        if (!player || player.connected === false) return { emitted: false, count: 0 };
+        const key = getPlayerKey(player);
+        const pos = getPlayerPosition(player);
+        if (!pos) {
+            if (key && lastSignatures.get(key)) {
+                lastSignatures.delete(key);
+                sendToPlayer(player, JSON.stringify({ items: [] }));
+                return { emitted: true, count: 0 };
+            }
+            return { emitted: false, count: 0 };
+        }
+        const items = getNearbyDrops(pos, safeMaxDistCm, allDrops);
+        const sig = buildSignature(items);
+        if (!force && key && lastSignatures.get(key) === sig) {
+            return { emitted: false, count: items.length };
+        }
+        if (key) {
+            if (sig) lastSignatures.set(key, sig);
+            else lastSignatures.delete(key);
+        }
+        const emitted = sendToPlayer(player, JSON.stringify({ items }));
+        return { emitted, count: items.length };
+    }
+
+    function broadcast({ force = false } = {}) {
+        const ts = now();
+        const allDrops = listDrops(ts);
+        let players = [];
+        try {
+            const raw = typeof listPlayers === 'function' ? listPlayers() : [];
+            players = Array.isArray(raw) ? raw : [];
+        } catch (_) {
+            players = [];
+        }
+
+        const activeKeys = new Set();
+        let emittedCount = 0;
+        for (const player of players) {
+            if (!player || player.connected === false) continue;
+            const key = getPlayerKey(player);
+            if (key) activeKeys.add(key);
+            const res = syncPlayer(player, { force, allDrops });
+            if (res.emitted) emittedCount += 1;
+        }
+
+        // Remove cache de jogadores desconectados
+        for (const key of lastSignatures.keys()) {
+            if (!activeKeys.has(key)) lastSignatures.delete(key);
+        }
+        lastBroadcastAt = ts;
+        return { players: players.length, emitted: emittedCount, totalDrops: allDrops.length };
+    }
+
+    function stopTimer() {
+        if (timer !== null) {
+            try { clearIntervalFn(timer); } catch (_) {}
+            timer = null;
+        }
+    }
+
+    function attachEvents() {
+        if (!events || typeof events.on !== 'function') return;
+        if (spotTakenHandler) return;
+
+        spotTakenHandler = (payload) => {
+            const data = parseJsonSafe(payload, {});
+            if (!data || typeof data !== 'object') return;
+            const spotId = String(data.spotId ?? data.key ?? '').trim();
+            if (spotId) removeDrop(spotId);
+            broadcast({ force: false });
+        };
+        registerHandler = (payload) => {
+            const res = registerDrop(payload);
+            if (res.ok) broadcast({ force: false });
+        };
+        removeHandler = (payload) => {
+            if (removeDrop(payload)) broadcast({ force: false });
+        };
+
+        events.on('hmp:loot:spotTaken', spotTakenHandler);
+        events.on('viccs:worldDrops:register', registerHandler);
+        events.on('viccs:worldDrops:remove', removeHandler);
+    }
+
+    function detachEvents() {
+        if (events && typeof events.off === 'function') {
+            if (spotTakenHandler) {
+                try { events.off('hmp:loot:spotTaken', spotTakenHandler); } catch (_) {}
+            }
+            if (registerHandler) {
+                try { events.off('viccs:worldDrops:register', registerHandler); } catch (_) {}
+            }
+            if (removeHandler) {
+                try { events.off('viccs:worldDrops:remove', removeHandler); } catch (_) {}
+            }
+        }
+        spotTakenHandler = null;
+        registerHandler = null;
+        removeHandler = null;
+    }
+
+    function start() {
+        if (started) return;
+        started = true;
+        attachEvents();
+        broadcast({ force: true });
+        timer = setIntervalFn(() => {
+            broadcast({ force: false });
+        }, safeIntervalMs);
+        if (timer && typeof timer.unref === 'function') {
+            timer.unref();
+        }
+    }
+
+    function stop() {
+        stopTimer();
+        detachEvents();
+        dynamicDrops.clear();
+        lastSignatures.clear();
+        lastLootableCount = 0;
+        started = false;
+    }
+
+    function status() {
+        pruneExpired(now());
+        return {
+            started,
+            timerActive: timer !== null,
+            dynamicCount: dynamicDrops.size,
+            lootableCount: lastLootableCount,
+            totalCount: dynamicDrops.size + lastLootableCount,
+            maxDistanceCm: safeMaxDistCm,
+            intervalMs: safeIntervalMs,
+            lastBroadcastAt,
+            droppedExpired,
+        };
+    }
+
+    return Object.freeze({
+        DEFAULT_WORLD_DROP_PREFS,
+        DEFAULT_MAX_DISTANCE_CM: safeMaxDistCm,
+        start,
+        stop,
+        status,
+        registerDrop,
+        removeDrop,
+        listDrops,
+        getNearbyDrops,
+        syncPlayer,
+        broadcast,
+    });
+}
+
+module.exports = {
+    DEFAULT_WORLD_DROP_PREFS,
+    DEFAULT_MAX_DISTANCE_CM,
+    normalizeWorldDropPrefs,
+    createWorldDropService,
+};

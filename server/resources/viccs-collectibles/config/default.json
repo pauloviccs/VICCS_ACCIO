@@ -16,7 +16,9 @@
     "challengeCompleteBonus": 150,
     "itemCollected": 10,
     "mobDefeated": 25,
-    "beastCaptured": 30
+    "beastCaptured": 30,
+    "fieldGuidePage": 45,
+    "fieldGuideCollection": 50
   },
   "antiFarm": {
     "harvestCooldownMs": 1500,

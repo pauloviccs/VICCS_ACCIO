@@ -40,6 +40,14 @@ function sanitizeRefSegment(value, fallback = 'unknown') {
     return `${clean.slice(0, 87)}_${suffix}`;
 }
 
+function buildFieldGuideEntryKey(prefix, rawId) {
+    const seg = sanitizeRefSegment(rawId);
+    const maxSeg = 96 - prefix.length - 1;
+    if (seg.length <= maxSeg) return `${prefix}:${seg}`;
+    const hashPart = seg.slice(-9);
+    return `${prefix}:${seg.slice(0, Math.max(1, maxSeg - hashPart.length))}${hashPart}`;
+}
+
 /**
  * Cálculo puro 0–100% por categoria, desafio e progresso geral.
  */
@@ -165,6 +173,13 @@ function computeCompletionSnapshot({
         if (targetCatSnap) targetCatSnap.challenges.push(snap);
     }
 
+    let fieldGuidePages = 0;
+    let fieldGuideCollections = 0;
+    for (const key of (discoveredByCat.get('collectibles') || new Set())) {
+        if (key.startsWith('fgpage:')) fieldGuidePages += 1;
+        else if (key.startsWith('fgcol:')) fieldGuideCollections += 1;
+    }
+
     return {
         overall: {
             done: overallDone,
@@ -179,6 +194,11 @@ function computeCompletionSnapshot({
             items: challengeSnapshots,
         },
         chestsOpened: chestKeySet.size,
+        fieldGuide: {
+            pages: fieldGuidePages,
+            collections: fieldGuideCollections,
+            total: fieldGuidePages + fieldGuideCollections,
+        },
     };
 }
 
@@ -227,11 +247,38 @@ function createCollectiblesService({
     resolveCharacterId = (playerOrId) => normalizeCharId(playerOrId),
     resolveOnlinePlayer = () => null,
     events = null,
+    notify = null,
     logger = null,
     nowFn = () => Date.now(),
 } = {}) {
     let currentConfig = config && typeof config === 'object' ? config : {};
     const limiter = createAntiFarmLimiter(currentConfig.antiFarm || {}, nowFn);
+    const seenFieldGuideByChar = new Map(); // Map<charId, Set<entryKey>>
+
+    function getSeenFieldGuideSet(charId) {
+        let set = seenFieldGuideByChar.get(charId);
+        if (!set) {
+            set = new Set();
+            seenFieldGuideByChar.set(charId, set);
+        }
+        return set;
+    }
+
+    function emitRewardToast(player, characterId, toast, metadata = {}) {
+        try {
+            events?.emit?.('viccs:collectibles:reward', {
+                characterId,
+                playerId: player?.id ?? null,
+                ...toast,
+                ...metadata,
+            });
+        } catch (_) {}
+        if (player && typeof notify === 'function') {
+            try {
+                notify(player, toast);
+            } catch (_) {}
+        }
+    }
 
     function setConfig(nextConfig) {
         if (nextConfig && typeof nextConfig === 'object') {
@@ -648,6 +695,158 @@ function createCollectiblesService({
         };
     }
 
+    async function handleFieldGuideUpdated(payload = {}) {
+        if (!isEnabled('recordCollectibles')) {
+            return { ok: false, reason: 'disabled' };
+        }
+        const player = payload.player || resolveOnlinePlayer?.(payload.playerId);
+        const charId = normalizeCharId(payload.characterId || resolveCharacterId(player));
+        if (!charId) return { ok: false, reason: 'invalid_character' };
+
+        const newPages = Array.isArray(payload.newPages) ? payload.newPages : [];
+        const newCollections = Array.isArray(payload.newCollections) ? payload.newCollections : [];
+        const seen = getSeenFieldGuideSet(charId);
+
+        const pageXp = Math.max(0, Math.trunc(Number(currentConfig.xp?.fieldGuidePage ?? 45)));
+        const colXp = Math.max(0, Math.trunc(Number(currentConfig.xp?.fieldGuideCollection ?? 50)));
+
+        const recorded = [];
+        const pagesAwarded = [];
+        const collectionsAwarded = [];
+        let duplicatesSkipped = 0;
+        let xpTotalGranted = 0;
+
+        for (const page of newPages) {
+            const pageId = String(typeof page === 'string' ? page : page?.id || '').trim();
+            if (!pageId) continue;
+            const entryKey = buildFieldGuideEntryKey('fgpage', pageId);
+            if (seen.has(entryKey)) {
+                duplicatesSkipped += 1;
+                continue;
+            }
+            const res = await database.recordProgress({
+                characterId: charId,
+                category: 'collectibles',
+                entryKey,
+                delta: 1,
+                source: 'field_guide_page',
+                metadata: { pageId, count: Math.max(1, Math.trunc(Number(page?.count || 1))) },
+            });
+            if (res?.ok === false) continue;
+            seen.add(entryKey);
+            if (res?.alreadyExisted === true || res?.isNew === false) {
+                duplicatesSkipped += 1;
+                continue;
+            }
+            recorded.push(res);
+
+            const rawPageRef = `${entryKey}:${charId}`;
+            const reference = rawPageRef.length <= 96
+                ? rawPageRef
+                : `${buildFieldGuideEntryKey('fgpage', `${pageId}:${charId}`).slice(0, Math.max(1, 95 - String(charId).length))}:${charId}`.slice(0, 96);
+            let xpResult = null;
+            if (pageXp > 0) {
+                xpResult = await grantXpSafe({
+                    characterId: charId,
+                    player,
+                    source: 'item_collected',
+                    amount: pageXp,
+                    reason: `Página do Guia descoberta: ${pageId}`,
+                    reference,
+                    metadata: { kind: 'field_guide_page', pageId },
+                });
+            }
+
+            if (xpResult?.granted) {
+                xpTotalGranted += pageXp;
+                pagesAwarded.push({ id: pageId, entryKey, reference, xpAwarded: pageXp });
+                emitRewardToast(
+                    player,
+                    charId,
+                    {
+                        tone: 'reward',
+                        title: 'Guia de Campo',
+                        description: `+${pageXp} XP · Nova página descoberta`,
+                    },
+                    { kind: 'field_guide_page', id: pageId, entryKey, reference, xpAwarded: pageXp },
+                );
+            } else if (xpResult?.duplicate) {
+                duplicatesSkipped += 1;
+            }
+        }
+
+        for (const col of newCollections) {
+            const colId = String(typeof col === 'string' ? col : col?.id || '').trim();
+            if (!colId) continue;
+            const entryKey = buildFieldGuideEntryKey('fgcol', colId);
+            if (seen.has(entryKey)) {
+                duplicatesSkipped += 1;
+                continue;
+            }
+            const res = await database.recordProgress({
+                characterId: charId,
+                category: 'collectibles',
+                entryKey,
+                delta: 1,
+                source: 'field_guide_collection',
+                metadata: { colId, category: col?.category || null, subcategory: col?.subcategory || null },
+            });
+            if (res?.ok === false) continue;
+            seen.add(entryKey);
+            if (res?.alreadyExisted === true || res?.isNew === false) {
+                duplicatesSkipped += 1;
+                continue;
+            }
+            recorded.push(res);
+
+            const rawColRef = `${entryKey}:${charId}`;
+            const reference = rawColRef.length <= 96
+                ? rawColRef
+                : `${buildFieldGuideEntryKey('fgcol', `${colId}:${charId}`).slice(0, Math.max(1, 95 - String(charId).length))}:${charId}`.slice(0, 96);
+            let xpResult = null;
+            if (colXp > 0) {
+                xpResult = await grantXpSafe({
+                    characterId: charId,
+                    player,
+                    source: 'item_collected',
+                    amount: colXp,
+                    reason: `Coleção do Guia descoberta: ${colId}`,
+                    reference,
+                    metadata: { kind: 'field_guide_collection', colId },
+                });
+            }
+
+            if (xpResult?.granted) {
+                xpTotalGranted += colXp;
+                collectionsAwarded.push({ id: colId, entryKey, reference, xpAwarded: colXp });
+                emitRewardToast(
+                    player,
+                    charId,
+                    {
+                        tone: 'reward',
+                        title: 'Guia de Campo',
+                        description: `+${colXp} XP · Nova coleção obtida`,
+                    },
+                    { kind: 'field_guide_collection', id: colId, entryKey, reference, xpAwarded: colXp },
+                );
+            } else if (xpResult?.duplicate) {
+                duplicatesSkipped += 1;
+            }
+        }
+
+        const { newlyClaimed } = await evaluateAndClaimChallenges(charId, player);
+        return {
+            ok: true,
+            characterId: charId,
+            pagesAwarded,
+            collectionsAwarded,
+            duplicatesSkipped,
+            xpTotalGranted,
+            recorded,
+            challengesCompleted: newlyClaimed,
+        };
+    }
+
     function rejectClientMutation(player, action = 'unknown') {
         const playerId = player?.id ?? 'unknown';
         logger?.warn?.(`[viccs-collectibles] Tentativa de mutação pelo cliente rejeitada (player=#${playerId}, action=${String(action).slice(0, 48)})`);
@@ -667,9 +866,14 @@ function createCollectiblesService({
         handleMobKilled,
         handleChestTaken,
         handleBeastCaptured,
+        handleFieldGuideUpdated,
         evaluateAndClaimChallenges,
         rejectClientMutation,
-        clearPlayer: (charId) => limiter.clearPlayer(normalizeCharId(charId)),
+        clearPlayer: (charId) => {
+            const id = normalizeCharId(charId);
+            limiter.clearPlayer(id);
+            seenFieldGuideByChar.delete(id);
+        },
     });
 }
 

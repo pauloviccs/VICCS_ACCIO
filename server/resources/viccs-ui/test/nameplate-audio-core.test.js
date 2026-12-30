@@ -412,7 +412,10 @@ test('Item 3: persistAppliedGear não lança ReferenceError: Core is not defined
 
     const env = loadUiServerSandbox({
         coreApi: { characters: { active: () => ({ id: 42, name: 'Harry Teste' }) } },
-        invApi: { native: { save: async () => { invSaveCalls++; } } },
+        invApi: {
+            inventory: { get: async () => ({ items: [{ source: 'native', itemId: 'cloak_1', holder: 'Back', amount: 1 }], native: [{ itemId: 'cloak_1' }] }) },
+            native: { save: async () => { invSaveCalls++; } },
+        },
         charsApi: { wardrobe: { syncGearSnapshot: async () => { gearSyncCalls++; } } },
     });
 
@@ -424,12 +427,17 @@ test('Item 3: persistAppliedGear não lança ReferenceError: Core is not defined
         id: 7,
         connected: true,
         emit: (ev, data) => emitted.push({ ev, data: typeof data === 'string' ? JSON.parse(data) : data }),
-        gear: { apply: (_patch, cb) => { gearCb = cb; } },
+        gear: {
+            equipped: () => ({}),
+            apply: (_patch, cb) => { gearCb = cb; },
+        },
     };
 
     applyHandlers[0](mockPlayer, JSON.stringify({ kind: 'gear', slot: 'Back', itemId: 'cloak_1' }));
+    await new Promise((r) => setImmediate(r));
     assert.equal(typeof gearCb, 'function');
     assert.doesNotThrow(() => gearCb(null), 'callback de player.gear.apply não pode lançar ReferenceError: Core is not defined');
+    await new Promise((r) => setImmediate(r));
     await new Promise((r) => setImmediate(r));
 
     assert.equal(invSaveCalls, 1, 'deve persistir inventário via hmp-inventory.native.save');
@@ -440,17 +448,24 @@ test('Item 3: persistAppliedGear não lança ReferenceError: Core is not defined
     // Callback também sobrevive se hmp-core lançar exceção ou invApi retornar valor não-Promise
     const brokenEnv = loadUiServerSandbox({
         coreApi: { characters: { active: () => { throw new Error('core boom'); } } },
-        invApi: { native: { save: () => 'not-a-promise' } },
+        invApi: {
+            inventory: { get: async () => ({ items: [{ source: 'native', itemId: 'cloak_2', holder: 'Back', amount: 1 }], native: [{ itemId: 'cloak_2' }] }) },
+            native: { save: () => 'not-a-promise' },
+        },
+        charsApi: { wardrobe: { syncGearSnapshot: async () => { throw new Error('core boom'); } } },
     });
     let brokenCb = null;
     const p2 = {
         id: 8,
         connected: true,
         emit: () => {},
-        gear: { apply: (_patch, cb) => { brokenCb = cb; } },
+        gear: { equipped: () => ({}), apply: (_patch, cb) => { brokenCb = cb; } },
     };
     brokenEnv.clientEvents.get('viccs:ui:equipment:apply')[0](p2, JSON.stringify({ kind: 'gear', slot: 'Back', itemId: 'cloak_2' }));
+    await new Promise((r) => setImmediate(r));
+    assert.equal(typeof brokenCb, 'function');
     assert.doesNotThrow(() => brokenCb(null), 'erro interno em persistAppliedGear não pode vazar como uncaughtException');
+    await new Promise((r) => setImmediate(r));
     assert.ok(brokenEnv.warnings.some((w) => /core boom/.test(w)), 'erro deve ser logado como warning');
 
     // Emissão de política RP de nametags (incluindo server-side Player.setNametagVisible/HealthVisible) e eventos silenciados em hmp:character:loaded

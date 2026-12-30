@@ -113,7 +113,7 @@ test('hub: migration v4 preserva v1-v3 e cria viccs_hub_preferences e viccs_prob
     assert.equal(capturedMigrations.length, 1);
     assert.equal(capturedMigrations[0].stream, 'viccs-ui');
     const versions = capturedMigrations[0].list.map((m) => m.version);
-    assert.deepEqual(versions, [1, 2, 3, 4, 5]);
+    assert.deepEqual(versions, [1, 2, 3, 4, 5, 6]);
     const v4 = capturedMigrations[0].list.find((m) => m.version === 4);
     assert.ok(v4.name.length <= 128);
     const joined = v4.statements.join('\n');

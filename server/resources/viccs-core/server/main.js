@@ -27,6 +27,7 @@ const { createBalanceApi } = require('./balanceManifest');
 const { createRestartControl } = require('./restartControl');
 const { createDownedService, createMysqlDownedRepository } = require('./downedService');
 const { createMobHealthStateTracker } = require('./mobHealthState');
+const { createDamageNumberService } = require('./damageNumberService');
 
 const RESOURCE_NAME = 'viccs-core';
 const RESOURCE_VERSION = '1.0.0';
@@ -438,12 +439,32 @@ function stopMobHealthState() {
     }
 }
 
+const damageNumberService = createDamageNumberService({
+    events: Events,
+    resolveNpcPos: (npcId) => resolveNpcPos(npcId),
+    resolvePlayerPos: (player) => {
+        try {
+            const p = typeof player === 'object' ? player : (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getById === 'function' ? PlayerManager.getById(Number(player)) : null);
+            const raw = p && (typeof p.getPosition === 'function' ? p.getPosition() : p.position);
+            if (!raw) return null;
+            const x = Number(raw.x), y = Number(raw.y), z = Number(raw.z);
+            return (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) ? { x, y, z } : null;
+        } catch (_) {
+            return null;
+        }
+    },
+    listPlayers: () => (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getAll === 'function' ? PlayerManager.getAll() : []),
+    resolvePlayer: (id) => (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getById === 'function' ? PlayerManager.getById(Number(id)) || null : null),
+    logger,
+});
+
 Exports.register('noclip', noclipApi);
 Exports.register('xp', xpApi);
 Exports.register('balance', balanceApi);
 Exports.register('restartControl', restartControl);
 Exports.register('downed', downedService);
 Exports.register('mobHealthState', mobHealthState);
+Exports.register('damageNumbers', damageNumberService);
 
 ticketBridge.registerWithCore();
 ecosystem.registerListeners();
@@ -495,6 +516,7 @@ Events.on('resourceStop', (name) => {
         xpOverrideWatcher.stop();
         restartControl.stop();
         downedService.stop();
+        damageNumberService.stop();
         stopMobHealthState();
         noclipBridge.cleanupAll();
         nativeAdoptionBridge.cleanupAll();
@@ -540,6 +562,11 @@ Events.on('resourceStart', async (name) => {
             mobHealthState.startPruneTimer();
         } catch (err) {
             logger.warn(`mobHealthState iniciou em modo degradado: ${err instanceof Error ? err.message : String(err)}`);
+        }
+        try {
+            damageNumberService.attachEvents(Events);
+        } catch (err) {
+            logger.warn(`damageNumberService iniciou em modo degradado: ${err instanceof Error ? err.message : String(err)}`);
         }
         ready = true;
         registry.setReady(RESOURCE_NAME, true);

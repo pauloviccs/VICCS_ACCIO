@@ -52,6 +52,8 @@ const { hasWand } = require('./wand-guard');
 const { createStudentJourneyService } = require('./student-journey-service');
 const { createKeybindService } = require('./keybind-service');
 const { createWorldMapBridge } = require('./worldmap-bridge');
+const { createWorldDropService, normalizeWorldDropPrefs, DEFAULT_WORLD_DROP_PREFS } = require('./world-drop-service');
+const { applyWearableItem, buildMergedEquipmentSnapshot } = require('./gear-link-service');
 
 const RESOURCE_NAME = 'viccs-ui';
 const RESOURCE_VERSION = '1.0.0';
@@ -467,12 +469,64 @@ const inventoryGridService = createInventoryGridService({
     getDatabase: () => getHudDatabase(),
     getInventoryApi: () => getOptApi('hmp-inventory'),
     getCoreApi: () => getOptApi('hmp-core'),
+    getCharactersApi: () => getOptApi('viccs-characters'),
     getPvpApi: () => getOptApi('hmp-pvp'),
     getDownedService: () => ViccsCore?.downed || null,
     notify,
     audioCue,
     logger,
 });
+
+const worldDropService = createWorldDropService({
+    getLootApi: () => getOptApi('hmp-loot'),
+    events: Events,
+    listPlayers: () => (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getAll === 'function' ? PlayerManager.getAll() : []),
+    logger,
+});
+
+function normalizeSystemPrefs(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const dmgNorm = typeof ViccsCore?.damageNumbers?.normalizePrefs === 'function'
+        ? ViccsCore.damageNumbers.normalizePrefs(src.damageNumbers || {})
+        : {
+            enabled: src.damageNumbers?.enabled !== false,
+            size: Math.max(0.6, Math.min(1.8, Number(src.damageNumbers?.size) || 1.0)),
+            color: /^#[0-9a-fA-F]{6}$/.test(String(src.damageNumbers?.color || '')) ? String(src.damageNumbers.color).toUpperCase() : '#F5D276',
+            critColor: /^#[0-9a-fA-F]{6}$/.test(String(src.damageNumbers?.critColor || '')) ? String(src.damageNumbers.critColor).toUpperCase() : '#FF5A5F',
+            incomingColor: /^#[0-9a-fA-F]{6}$/.test(String(src.damageNumbers?.incomingColor || '')) ? String(src.damageNumbers.incomingColor).toUpperCase() : '#E06C75',
+            showIncoming: src.damageNumbers?.showIncoming !== false,
+        };
+    const nVol = Number(src.notifications?.volume);
+    const notifNorm = {
+        enabled: src.notifications?.enabled !== false,
+        sfxEnabled: src.notifications?.sfxEnabled !== false,
+        volume: Number.isFinite(nVol) ? Math.max(0, Math.min(1, Math.round(nVol * 100) / 100)) : 0.7,
+    };
+    const dropNorm = normalizeWorldDropPrefs(src.worldDrops || DEFAULT_WORLD_DROP_PREFS);
+    return {
+        damageNumbers: dmgNorm,
+        notifications: notifNorm,
+        worldDrops: dropNorm,
+    };
+}
+
+async function resolveSystemPrefs(charId) {
+    if (!charId) return normalizeSystemPrefs({});
+    try {
+        const stored = await getHudDatabase().getSystemPrefs(charId);
+        return normalizeSystemPrefs(stored);
+    } catch (_) {
+        return normalizeSystemPrefs({});
+    }
+}
+
+function pushSystemPrefsToPlayer(player, prefs) {
+    if (!player || player.connected === false || typeof player.emit !== 'function') return;
+    const norm = normalizeSystemPrefs(prefs);
+    try { player.emit('viccs:ui:damageNumbers:prefs', JSON.stringify(norm.damageNumbers)); } catch (_) {}
+    try { player.emit('viccs:ui:notifications:prefs', JSON.stringify(norm.notifications)); } catch (_) {}
+    try { player.emit('viccs:ui:worldDrops:prefs', JSON.stringify(norm.worldDrops)); } catch (_) {}
+}
 
 function buildClientSeatingConfig(raw = seatingConfig) {
     const s = raw?.settings || {};
@@ -1161,6 +1215,7 @@ async function resolveBookData(player, initialPage = null) {
 
     const charId = Number(snapshot?.character?.id || getActiveCharacterId(player) || 0);
     const hudLayoutState = charId ? await resolveHudLayoutState(charId) : { activeSlotIndex: 0, slots: [] };
+    const systemPrefs = await resolveSystemPrefs(charId);
 
     const bookPayload = buildPlayerBookPayload({
         snapshot,
@@ -1177,6 +1232,7 @@ async function resolveBookData(player, initialPage = null) {
     });
     return {
         ...bookPayload,
+        systemPrefs,
         hub: hubSnapshot,
     };
 }
@@ -1914,48 +1970,34 @@ async function handleEquipmentApply(player, rawPayload) {
             return done(false, { reason: 'API de vestimentas indisponível.' });
         }
 
-        const patch = {
-            [req.slot]: req.itemId
-                ? (req.variation ? { itemId: req.itemId, variation: req.variation } : req.itemId)
-                : null,
-        };
-        const persistAppliedGear = () => {
-            try {
-                const coreApi = getOptApi('hmp-core');
-                const char = coreApi?.characters?.active?.(player);
-                if (!char?.id) return;
-                try {
-                    const invApi = getOptApi('hmp-inventory');
-                    if (invApi?.native?.save) {
-                        void Promise.resolve(invApi.native.save(player, char)).catch(() => {});
-                    }
-                } catch (_) {}
-                try {
-                    const charsApi = getOptApi('viccs-characters');
-                    if (charsApi?.wardrobe?.syncGearSnapshot) {
-                        void Promise.resolve(charsApi.wardrobe.syncGearSnapshot(player, char)).catch(() => {});
-                    }
-                } catch (_) {}
-            } catch (persistErr) {
-                logger.warn(`Erro ao persistir equipamento aplicado para player #${player?.id}: ${persistErr instanceof Error ? persistErr.message : String(persistErr)}`);
-            }
-        };
-        const ret = player.gear.apply(patch, (err) => {
-            try {
-                const ok = !err;
-                if (ok) persistAppliedGear();
-                done(ok, err ? { reason: String(err?.message || err) } : {});
-            } catch (cbErr) {
-                logger.warn(`Erro no callback gear.apply para player #${player?.id}: ${cbErr instanceof Error ? cbErr.message : String(cbErr)}`);
-                try {
-                    done(false, { reason: 'Falha interna ao confirmar equipamento.' });
-                } catch (_) {}
-            }
+        const coreApi = getOptApi('hmp-core');
+        let activeChar = null;
+        try {
+            activeChar = coreApi?.characters?.active?.(player) || null;
+        } catch (charErr) {
+            logger.warn(`Erro ao resolver personagem ativo para player #${player?.id}: ${charErr instanceof Error ? charErr.message : String(charErr)}`);
+        }
+        const invApi = getOptApi('hmp-inventory');
+        const charsApi = getOptApi('viccs-characters');
+        const wearRes = await applyWearableItem(player, { ...req, sourceKey: parsed?.sourceKey || null }, {
+            invApi,
+            charsApi,
+            logger,
+            activeChar,
         });
-        if (ret && typeof ret.then === 'function') {
-            await ret;
-            persistAppliedGear();
-            done(true);
+        if (wearRes?.ok) {
+            try {
+                const invData = invApi?.inventory?.get ? await invApi.inventory.get(player) : null;
+                const baseSnap = {
+                    equipped: typeof player.gear?.equipped === 'function' ? player.gear.equipped() : {},
+                    availableBySlot: {},
+                };
+                const merged = buildMergedEquipmentSnapshot(baseSnap, invData?.items || []);
+                player.emit('viccs:ui:equipment:snapshot', JSON.stringify(merged));
+            } catch (_) {}
+            done(true, wearRes);
+        } else {
+            done(false, { code: wearRes?.code, reason: wearRes?.reason || 'Falha ao atualizar aparência.' });
         }
     } catch (error) {
         done(false, { reason: error instanceof Error ? error.message : 'Falha ao atualizar aparência.' });
@@ -1963,6 +2005,43 @@ async function handleEquipmentApply(player, rawPayload) {
 }
 
 Events.onClient('viccs:ui:equipment:apply', (player, raw) => { void handleEquipmentApply(player, raw); });
+
+Events.on('viccs:ui:equipment:refresh', (payload) => {
+    const player = resolveOnlinePlayer(payload?.playerId);
+    if (!player || player.connected === false) return;
+    void (async () => {
+        try {
+            await inventoryGridService.emitGridState(player);
+            const invApi = getOptApi('hmp-inventory');
+            const invData = invApi?.inventory?.get ? await invApi.inventory.get(player) : null;
+            const baseSnap = {
+                equipped: typeof player.gear?.equipped === 'function' ? player.gear.equipped() : {},
+                availableBySlot: {},
+            };
+            const merged = buildMergedEquipmentSnapshot(baseSnap, invData?.items || []);
+            player.emit('viccs:ui:equipment:snapshot', JSON.stringify(merged));
+        } catch (err) {
+            logger.debug(`Erro em viccs:ui:equipment:refresh: ${err instanceof Error ? err.message : String(err)}`);
+        }
+    })();
+});
+
+Events.onClient('viccs:ui:system:prefs:save', (player, raw) => {
+    if (!player || player.connected === false || !bookRateLimiter.allow(player.id)) return;
+    const charId = getActiveCharacterId(player);
+    if (!charId) return;
+    let body = {};
+    try { body = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {}); } catch (_) { return; }
+    const norm = normalizeSystemPrefs(body);
+    void (async () => {
+        await getHudDatabase().saveSystemPrefs(charId, norm);
+        pushSystemPrefsToPlayer(player, norm);
+        audioCue(player, 'uiConfirm', 1.1);
+        player.emit('viccs:ui:book:feedback', JSON.stringify({ message: 'Preferências de Sistema salvas.' }));
+    })().catch((err) => {
+        logger.warn(`Erro ao salvar systemPrefs char #${charId}: ${err instanceof Error ? err.message : String(err)}`);
+    });
+});
 
 Events.onClient('viccs:ui:hud:layout:save', (player, raw) => {
     if (!player || !bookRateLimiter.allow(player.id)) return;
@@ -2041,6 +2120,10 @@ Events.on('hmp:character:loaded', (payload) => {
     const player = payload?.session?.player;
     if (!player || typeof player.emit !== 'function') return;
     emitPlayerHouseTheme(player);
+    const loadedCharId = Number(payload?.character?.id || getActiveCharacterId(player) || 0);
+    if (loadedCharId) {
+        void resolveSystemPrefs(loadedCharId).then((prefs) => pushSystemPrefsToPlayer(player, prefs)).catch(() => {});
+    }
     player.emit('viccs:ui:eye:config', JSON.stringify({
         enabled: config.featureToggles?.magicEyeEnabled !== false,
         key: config.eye?.key || 'alt',
@@ -2674,6 +2757,7 @@ Events.on('resourceStop', (name) => {
             clearInterval(mobGlyphSyncTimer);
             mobGlyphSyncTimer = null;
         }
+        worldDropService.stop();
         voiceController.stop();
         seatingTracker.clear();
         openBookPlayers.clear();
@@ -2708,6 +2792,7 @@ Events.on('resourceStart', (name) => {
     });
     applyServerMutedNativeEvents();
     startMobGlyphSyncTimer();
+    worldDropService.start();
     voiceController.start();
     ready = true;
     ViccsCore.registry.setReady(RESOURCE_NAME, true);

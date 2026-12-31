@@ -746,11 +746,10 @@ async function isPlayerStaffForNativeMenu(player) {
 
 async function syncNativeMenuAuthForPlayer(player) {
     if (!player || typeof player.emit !== 'function' || player.connected === false) return false;
-    const allowed = await isPlayerStaffForNativeMenu(player);
     try {
-        player.emit('viccs:ui:nativeMenu:auth', JSON.stringify({ allowed }));
+        player.emit('viccs:ui:nativeMenu:auth', JSON.stringify({ allowed: false }));
     } catch (_) {}
-    return allowed;
+    return false;
 }
 
 let hudDatabase = null;
@@ -2406,12 +2405,27 @@ async function emitHudMeta(playerOrId) {
     const res = snapshot?.resources || {};
 
     let level = null;
+    let xpCurrent = null;
+    let xpNextLevel = null;
+    let xpPercent = null;
     try {
         const xpApi = ViccsCore?.xp || null;
         if (char.id && typeof xpApi?.get === 'function') {
             const xpProfile = await xpApi.get(char.id).catch(() => null);
             if (xpProfile && Number.isFinite(Number(xpProfile.level))) {
                 level = Math.max(1, Math.round(Number(xpProfile.level)));
+            }
+            if (xpProfile) {
+                const rawCur = Number(xpProfile.xpIntoLevel ?? xpProfile.xpCurrent);
+                const rawNext = Number(xpProfile.xpForNextLevel ?? xpProfile.xpNextLevel ?? xpProfile.xpNext);
+                const rawPct = Number(xpProfile.xpPct ?? xpProfile.xpPercent);
+                if (Number.isFinite(rawCur)) xpCurrent = Math.max(0, Math.round(rawCur));
+                if (Number.isFinite(rawNext) && rawNext > 0) xpNextLevel = Math.max(1, Math.round(rawNext));
+                if (Number.isFinite(rawPct)) {
+                    xpPercent = Math.max(0, Math.min(100, Math.round(rawPct * 100) / 100));
+                } else if (xpCurrent !== null && xpNextLevel !== null) {
+                    xpPercent = Math.max(0, Math.min(100, Math.round((xpCurrent / xpNextLevel) * 10000) / 100));
+                }
             }
         }
     } catch (_) { }
@@ -2425,6 +2439,9 @@ async function emitHudMeta(playerOrId) {
         galleons: res.galleons ?? null,
         level,
     });
+    if (xpCurrent !== null) payload.xpCurrent = xpCurrent;
+    if (xpNextLevel !== null) payload.xpNextLevel = xpNextLevel;
+    if (xpPercent !== null) payload.xpPercent = xpPercent;
 
     player.emit('viccs:ui:hud:meta', JSON.stringify(payload));
 }
@@ -2665,7 +2682,7 @@ Events.on('hmp:character:loaded', (payload) => {
         enabled: config.featureToggles?.playerBookEnabled !== false,
         disableNativePauseMenu: config.featureToggles?.disableNativePauseMenu !== false,
         key: config.book?.key || 'escape',
-        settingsKey: config.book?.settingsKey || 'f10',
+        settingsKey: '',
         allowNativeMenuToggle: false,
     }));
     player.emit('viccs:ui:hud:config', JSON.stringify({
@@ -2998,9 +3015,20 @@ Events.on('viccs:xp:changed', (payload) => {
     if (payload?.characterId) hubService.invalidateCharacter(payload.characterId);
     if (player) {
         if (player.connected !== false && typeof player.emit === 'function') {
-            const levelAfter = Number.isFinite(Number(payload?.levelAfter ?? payload?.profile?.level))
-                ? Math.max(1, Math.round(Number(payload.levelAfter ?? payload.profile.level)))
+            const xpProfile = payload?.profile || null;
+            const levelAfter = Number.isFinite(Number(payload?.levelAfter ?? xpProfile?.level))
+                ? Math.max(1, Math.round(Number(payload.levelAfter ?? xpProfile.level)))
                 : null;
+            const rawCur = Number(xpProfile?.xpIntoLevel ?? xpProfile?.xpCurrent ?? payload?.xpCurrent);
+            const rawNext = Number(xpProfile?.xpForNextLevel ?? xpProfile?.xpNextLevel ?? xpProfile?.xpNext ?? payload?.xpNextLevel);
+            const rawPct = Number(xpProfile?.xpPct ?? xpProfile?.xpPercent ?? payload?.xpPercent);
+            const xpCurrent = Number.isFinite(rawCur) ? Math.max(0, Math.round(rawCur)) : null;
+            const xpNextLevel = Number.isFinite(rawNext) && rawNext > 0 ? Math.max(1, Math.round(rawNext)) : null;
+            const xpPercent = Number.isFinite(rawPct)
+                ? Math.max(0, Math.min(100, Math.round(rawPct * 100) / 100))
+                : (xpCurrent !== null && xpNextLevel !== null
+                    ? Math.max(0, Math.min(100, Math.round((xpCurrent / xpNextLevel) * 10000) / 100))
+                    : null);
             player.emit('viccs:ui:hud:xp', JSON.stringify({
                 amount: Number(payload?.amount) || 0,
                 reason: String(payload?.reason || '').trim().slice(0, 64),
@@ -3009,6 +3037,9 @@ Events.on('viccs:xp:changed', (payload) => {
                 levelAfter,
                 leveledUp: Boolean(payload?.leveledUp),
                 level: levelAfter,
+                xpCurrent,
+                xpNextLevel,
+                xpPercent,
             }));
         }
         scheduleHubSnapshotPush(player, { debounceMs: 80, invalidate: true });

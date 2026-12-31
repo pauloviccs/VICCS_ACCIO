@@ -3,6 +3,7 @@ import { ArrowRight, AlertTriangle } from 'lucide-react';
 import { TOTAL_PIONEER_SLOTS, TARGET_PHASE_END_DATE } from '../lib/constants';
 import { ArcaneFrame } from './ArcaneOrnaments';
 import { AccioIcon } from './AccioIcon';
+import { LauncherDownloadButton } from './LauncherDownloadButton';
 
 interface HeroProps {
   onOpenForm: () => void;
@@ -232,6 +233,7 @@ export const Hero: React.FC<HeroProps> = ({
                     <AccioIcon name="ficha" size={18} />
                     <span>Novo Personagem</span>
                   </button>
+                  <LauncherDownloadButton variant="hero" />
                 </>
               ) : (
                 <>
@@ -243,6 +245,7 @@ export const Hero: React.FC<HeroProps> = ({
                     <AccioIcon name="casa" size={18} />
                     <span>Explorar as Casas</span>
                   </button>
+                  <LauncherDownloadButton variant="hero" />
                 </>
               )}
             </div>

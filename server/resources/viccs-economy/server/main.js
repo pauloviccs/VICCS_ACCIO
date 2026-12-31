@@ -154,6 +154,190 @@ function registerTreasuryOrganization() {
     }
 }
 
+const GRINGOTTES_ITEM_LABELS = Object.freeze({
+    diagon_apprentice_wand: 'Varinha de Aprendiz',
+    diagon_pewter_cauldron: 'Caldeirão de Estanho',
+    diagon_spellbook_y1: 'Livro de Feitiços (1º Ano)',
+    diagon_school_robes: 'Vestes Escolares',
+    spring_water_flask: 'Cantil de Água',
+    cauldron_cake: 'Bolo de Caldeirão',
+    pumpkin_juice: 'Suco de Abóbora',
+    chocolate_frog: 'Sapo de Chocolate',
+    cornish_pasty: 'Pastel da Cornualha',
+    butterbeer: 'Cerveja Amanteigada',
+    'native:horklump_juice': 'Suco de Horklump',
+    'native:wiggenweld_potion': 'Poção Wiggenweld',
+    'native:edurus_potion': 'Poção Edurus',
+    'native:broommoontrimmer': 'Vassoura Moontrimmer',
+    'native:broomlicketyswift': 'Vassoura Lickety Swift',
+    'native:broombrightspark': 'Vassoura Brightspark',
+    'native:broomsilverarrow': 'Vassoura Silver Arrow',
+});
+
+const GRINGOTTES_SALARY_LABELS = Object.freeze({
+    student_stipend: 'Bolsa Estudantil',
+    shop_apprentice: 'Aprendiz de Loja',
+    prefect: 'Monitor de Casa',
+    auror_trainee: 'Auror em Treinamento',
+    shop_keeper: 'Comerciante',
+    healer: 'Curandeiro',
+    professor: 'Professor de Hogwarts',
+});
+
+const GRINGOTTES_BRANCH_NOTICE = 'Depósitos em espécie, saques e transferências são realizados nos guichês físicos de Gringotts, no Beco Diagonal.';
+
+function normalizeGringottesTransaction(tx, accountId) {
+    if (!tx || typeof tx !== 'object') return null;
+    const txType = String(tx.type || '').trim().toLowerCase();
+    const toAcc = tx.toAccountId !== null && tx.toAccountId !== undefined ? Number(tx.toAccountId) : null;
+    const incoming = (accountId !== null && toAcc === Number(accountId))
+        || txType === 'credit'
+        || txType === 'deposit';
+    const rawAmount = Number(tx.amount ?? 0);
+    return {
+        id: tx.id ?? null,
+        reference: String(tx.reference || ''),
+        type: txType || (incoming ? 'credit' : 'debit'),
+        direction: incoming ? 'in' : 'out',
+        amount: Number.isFinite(rawAmount) ? Math.max(0, Math.round(rawAmount)) : 0,
+        memo: String(tx.memo || '').trim(),
+        status: String(tx.status || 'completed').trim().toLowerCase(),
+        resource: String(tx.resource || '').trim(),
+        createdAt: tx.createdAt || tx.completedAt || null,
+    };
+}
+
+function buildGringottesPriceTable(economyCfg, summary) {
+    const sicklesPerG = Number(economyCfg?.currency?.subunits?.sicklesPerGalleon || 17);
+    const knutsPerS = Number(economyCfg?.currency?.subunits?.knutsPerSickle || 29);
+
+    const groups = [
+        { category: 'Materiais (1º Ano)', ids: ['diagon_apprentice_wand', 'diagon_pewter_cauldron', 'diagon_spellbook_y1', 'diagon_school_robes'] },
+        { category: 'Alimentação & Bebidas', ids: ['spring_water_flask', 'cauldron_cake', 'pumpkin_juice', 'chocolate_frog', 'cornish_pasty', 'butterbeer'] },
+        { category: 'Poções & Insumos', ids: ['native:horklump_juice', 'native:wiggenweld_potion', 'native:edurus_potion'] },
+        { category: 'Vassouras', ids: ['native:broommoontrimmer', 'native:broomlicketyswift', 'native:broombrightspark', 'native:broomsilverarrow'] },
+    ];
+
+    const items = [];
+    for (const group of groups) {
+        for (const itemId of group.ids) {
+            const entry = getItemPriceEntry(economyCfg, itemId);
+            if (entry.buyPrice === null && entry.sellPrice === null) continue;
+            items.push({
+                id: itemId,
+                category: group.category,
+                label: GRINGOTTES_ITEM_LABELS[itemId] || itemId,
+                buyPrice: entry.buyPrice,
+                sellPrice: entry.sellPrice,
+            });
+        }
+    }
+
+    const salaries = Object.entries(GRINGOTTES_SALARY_LABELS)
+        .map(([key, label]) => ({
+            id: key,
+            label,
+            amount: toPositiveInt(economyCfg?.salaries?.[key], 0),
+        }))
+        .filter((s) => s.amount > 0);
+
+    return {
+        exchange: {
+            sicklesPerGalleon: sicklesPerG,
+            knutsPerSickle: knutsPerS,
+            knutsPerGalleon: sicklesPerG * knutsPerS,
+        },
+        onboarding: {
+            q1Stipend: summary.q1Stipend,
+            q3StudentBag: summary.q3StudentBag,
+            starterMaterialsCost: summary.starterMaterialsCost,
+            expectedNetAfterOnboarding: summary.expectedNetAfterOnboarding,
+        },
+        items,
+        salaries,
+        fiscal: {
+            commercialTaxPercent: Number(economyCfg?.fiscal?.commercialTaxPercent) || 0,
+            transferFeePercent: Number(economyCfg?.fiscal?.transferFeePercent) || 0,
+            transferFeeMinAmount: toPositiveInt(economyCfg?.fiscal?.transferFeeMinAmount, 50),
+            dailyMintCap: summary.dailyMintCap,
+            suspiciousCreditThreshold: toPositiveInt(economyCfg?.fiscal?.suspiciousCreditThreshold, 150),
+        },
+    };
+}
+
+async function resolveGringottesSnapshot(player) {
+    let acc = null;
+    let balance = null;
+    let accountNumber = 'N/D';
+    let transactions = [];
+    let historyAvailable = false;
+    const currencyId = config.currency?.id || 'galleons';
+
+    try {
+        if (Banking?.accounts?.personal) {
+            acc = await Banking.accounts.personal(player, currencyId);
+            if (acc) {
+                balance = Number(acc.balance ?? 0);
+                accountNumber = String(acc.number || 'Pessoal');
+            }
+        }
+    } catch (_) {}
+
+    if (acc && typeof Banking?.transactions?.history === 'function') {
+        try {
+            const rawHistory = await Banking.transactions.history(acc, 8);
+            historyAvailable = true;
+            if (Array.isArray(rawHistory)) {
+                transactions = rawHistory
+                    .map((tx) => normalizeGringottesTransaction(tx, acc.id ?? null))
+                    .filter(Boolean)
+                    .slice(0, 8);
+            }
+        } catch (_) {
+            transactions = [];
+        }
+    }
+
+    const summary = buildEconomySummary(config, balance);
+    const sicklesPerG = Number(config.currency?.subunits?.sicklesPerGalleon || 17);
+    const knutsPerS = Number(config.currency?.subunits?.knutsPerSickle || 29);
+
+    return {
+        acc,
+        balance,
+        accountNumber,
+        summary,
+        gringottes: {
+            accountNumber,
+            accountStatus: acc ? String(acc.status || 'active') : 'unavailable',
+            verified: Boolean(acc && String(acc.status || 'active') === 'active'),
+            currencyId: String(currencyId),
+            currencyLabel: String(config.currency?.pluralLabel || 'Galeões'),
+            balance,
+            sicklesPerGalleon: sicklesPerG,
+            knutsPerSickle: knutsPerS,
+            transactions,
+            historyAvailable,
+            transactionsNote: !acc
+                ? 'Cofre pessoal indisponível no momento. Clique em Atualizar Saldo para tentar novamente.'
+                : (transactions.length === 0
+                    ? (historyAvailable
+                        ? 'Nenhuma movimentação registrada recentemente neste cofre.'
+                        : 'Consulta de extrato ainda não está disponível neste servidor.')
+                    : ''),
+            summary,
+            priceTable: buildGringottesPriceTable(config, summary),
+            actionsEnabled: {
+                refresh: true,
+                deposit: false,
+                withdraw: false,
+                transfer: false,
+            },
+            branchNotice: GRINGOTTES_BRANCH_NOTICE,
+        },
+    };
+}
+
 function registerBookProvider() {
     if (config.featureToggles?.registerBookPage === false || !ViccsUi?.book?.registerPageProvider) return;
     ViccsUi.book.registerPageProvider({
@@ -166,21 +350,9 @@ function registerBookProvider() {
             const char = Core.characters?.active?.(player);
             if (!char?.id) return null;
 
-            let balance = null;
-            let accountNumber = 'N/D';
-            try {
-                if (Banking?.accounts?.personal) {
-                    const acc = await Banking.accounts.personal(player, config.currency?.id || 'galleons');
-                    if (acc) {
-                        balance = Number(acc.balance ?? 0);
-                        accountNumber = String(acc.number || 'Pessoal');
-                    }
-                }
-            } catch (_) {}
-
-            const summary = buildEconomySummary(config, balance);
-            const sicklesPerG = Number(config.currency?.subunits?.sicklesPerGalleon || 17);
-            const knutsPerS = Number(config.currency?.subunits?.knutsPerSickle || 29);
+            const { balance, accountNumber, summary, gringottes } = await resolveGringottesSnapshot(player);
+            const sicklesPerG = gringottes.sicklesPerGalleon;
+            const knutsPerS = gringottes.knutsPerSickle;
 
             return {
                 title: 'Cofre de Gringotts & Tabela Econômica',
@@ -202,7 +374,43 @@ function registerBookProvider() {
                     { label: 'Bolsa Gringotts (Q3)', value: formatGalleons(summary.q3StudentBag, config.currency) },
                     { label: 'Materiais Beco', value: formatGalleons(summary.starterMaterialsCost, config.currency) },
                 ],
+                gringottes,
                 actions: [],
+            };
+        },
+        async onAction(player, payload = {}) {
+            const char = Core.characters?.active?.(player);
+            if (!char?.id) {
+                return { ok: false, message: 'Selecione um personagem para consultar o cofre de Gringotts.' };
+            }
+            const actionId = String(payload?.actionId || '').trim().toLowerCase();
+            if (actionId === 'refresh') {
+                const { balance } = await resolveGringottesSnapshot(player);
+                if (balance !== null) {
+                    return {
+                        ok: true,
+                        message: `Cofre atualizado — Saldo disponível: ${formatGalleons(balance, config.currency)}.`,
+                    };
+                }
+                return {
+                    ok: false,
+                    message: 'Não foi possível consultar o cofre de Gringotts neste instante.',
+                };
+            }
+            if (actionId === 'deposit' || actionId === 'withdraw' || actionId === 'transfer') {
+                const labels = {
+                    deposit: 'depositar galeões',
+                    withdraw: 'sacar galeões',
+                    transfer: 'realizar transferências',
+                };
+                return {
+                    ok: false,
+                    message: `Para ${labels[actionId]}, compareça a um guichê físico de Gringotts no Beco Diagonal.`,
+                };
+            }
+            return {
+                ok: false,
+                message: 'Ação bancária indisponível no Livro do Aluno.',
             };
         },
     });

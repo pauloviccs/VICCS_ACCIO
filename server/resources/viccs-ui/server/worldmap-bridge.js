@@ -59,7 +59,12 @@ function createWorldMapBridge({
         quest: 'quest',
         star: 'quest',
         shop: 'shop',
-        bank: 'shop',
+        bank: 'bank',
+        gringotts: 'bank',
+        mail: 'mail',
+        post: 'mail',
+        owl: 'mail',
+        correio: 'mail',
         travel: 'travel',
         broom: 'travel',
         danger: 'danger',
@@ -481,6 +486,153 @@ function createWorldMapBridge({
         return out;
     }
 
+    const ZONE_DANGER_COLORS = Object.freeze({
+        safe: '#D89B35',
+        caution: '#C98A2B',
+        dangerous: '#8E2428',
+        lethal: '#6B1F4E',
+    });
+
+    function normalizeZoneKind(rawType) {
+        const clean = String(rawType || 'poly').trim().toLowerCase();
+        if (clean === 'box' || clean === 'rect' || clean === 'rectangle') return 'box';
+        if (clean === 'sphere' || clean === 'circle' || clean === 'cylinder' || clean === 'radius') return 'circle';
+        return 'polygon';
+    }
+
+    function computeCentroidFromPoints(points) {
+        if (!Array.isArray(points) || points.length === 0) return { x: 0, y: 0, z: 0 };
+        let sx = 0;
+        let sy = 0;
+        let count = 0;
+        for (const p of points) {
+            const px = Number(p?.x);
+            const py = Number(p?.y);
+            if (!Number.isFinite(px) || !Number.isFinite(py)) continue;
+            sx += px;
+            sy += py;
+            count += 1;
+        }
+        if (!count) return { x: 0, y: 0, z: 0 };
+        return {
+            x: Math.round((sx / count) * 100) / 100,
+            y: Math.round((sy / count) * 100) / 100,
+            z: 0,
+        };
+    }
+
+    function sanitizeZoneRecord(raw) {
+        if (!raw || typeof raw !== 'object') return null;
+        if (raw.enabled === false) return null;
+        const id = String(raw.zoneId || raw.id || '').trim();
+        if (!id) return null;
+        const shape = normalizeZoneKind(raw.shape || raw.kind || raw.type);
+        const category = String(raw.category || raw.banner?.dangerLevel || raw.dangerLevel || 'safe').trim().toLowerCase() || 'safe';
+        const color = String(raw.color || raw.borderColor || ZONE_DANGER_COLORS[category] || '#8E2428').trim();
+        const areaId = String(raw.areaId || 'Overland').trim() || 'Overland';
+        const virtualWorld = Number.isSafeInteger(Number(raw.virtualWorld)) ? Number(raw.virtualWorld) : 0;
+        const name = String(raw.name || raw.label || raw.banner?.title || id).trim();
+        const subtitle = String(raw.banner?.subtitle || raw.subtitle || raw.description || '').trim();
+
+        const record = {
+            id,
+            name,
+            subtitle,
+            category,
+            kind: shape,
+            shape,
+            color,
+            areaId,
+            virtualWorld,
+        };
+
+        if (shape === 'polygon') {
+            const pts = Array.isArray(raw.points)
+                ? raw.points
+                    .map((p) => {
+                        const px = Number(p?.x);
+                        const py = Number(p?.y);
+                        if (!Number.isFinite(px) || !Number.isFinite(py)) return null;
+                        return {
+                            x: Math.round(px * 100) / 100,
+                            y: Math.round(py * 100) / 100,
+                        };
+                    })
+                    .filter(Boolean)
+                : [];
+            if (pts.length < 3) return null;
+            record.points = pts;
+            const c = (raw._centroid && Number.isFinite(Number(raw._centroid.x)) && Number.isFinite(Number(raw._centroid.y)))
+                ? {
+                    x: Math.round(Number(raw._centroid.x) * 100) / 100,
+                    y: Math.round(Number(raw._centroid.y) * 100) / 100,
+                    z: Number.isFinite(Number(raw._centroid.z)) ? Math.round(Number(raw._centroid.z) * 100) / 100 : 0,
+                }
+                : computeCentroidFromPoints(pts);
+            record.center = c;
+        } else if (shape === 'circle') {
+            const cx = Number(raw.center?.x ?? raw.x);
+            const cy = Number(raw.center?.y ?? raw.y);
+            const cz = Number(raw.center?.z ?? raw.z);
+            const rad = Number(raw.radius ?? raw.radiusCm);
+            if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(rad) || rad <= 0) return null;
+            record.center = {
+                x: Math.round(cx * 100) / 100,
+                y: Math.round(cy * 100) / 100,
+                z: Number.isFinite(cz) ? Math.round(cz * 100) / 100 : 0,
+            };
+            record.radius = Math.round(rad * 100) / 100;
+        } else {
+            const cx = Number(raw.center?.x ?? raw.x);
+            const cy = Number(raw.center?.y ?? raw.y);
+            const cz = Number(raw.center?.z ?? raw.z);
+            const length = Number(raw.length);
+            const width = Number(raw.width);
+            if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(length) || !Number.isFinite(width) || length <= 0 || width <= 0) {
+                return null;
+            }
+            record.center = {
+                x: Math.round(cx * 100) / 100,
+                y: Math.round(cy * 100) / 100,
+                z: Number.isFinite(cz) ? Math.round(cz * 100) / 100 : 0,
+            };
+            record.length = Math.round(length * 100) / 100;
+            record.width = Math.round(width * 100) / 100;
+            record.heading = Number.isFinite(Number(raw.heading)) ? Math.round(Number(raw.heading) * 100) / 100 : 0;
+        }
+
+        record.mapId = Proj.resolveMapId(areaId, record.center, { detail: true });
+        return record;
+    }
+
+    function collectVisibleZones(viewer = null) {
+        let rawList = [];
+        try {
+            const zonesApi = getOptApi?.('viccs-zones');
+            const listFn = typeof zonesApi?.listZones === 'function'
+                ? () => zonesApi.listZones()
+                : (typeof zonesApi?.zones?.listZones === 'function' ? () => zonesApi.zones.listZones() : null);
+            if (listFn) {
+                const res = listFn();
+                if (Array.isArray(res)) rawList = res;
+            }
+        } catch (_) {
+            rawList = [];
+        }
+        if (!rawList.length) return [];
+
+        const vLoc = typeof viewer?.location === 'function' ? viewer.location() : null;
+        const viewerVW = viewer ? (Number(viewer?.virtualWorld ?? vLoc?.virtualWorld ?? 0) || 0) : null;
+        const out = [];
+        for (const entry of rawList) {
+            const clean = sanitizeZoneRecord(entry);
+            if (!clean) continue;
+            if (viewerVW !== null && clean.virtualWorld !== viewerVW) continue;
+            out.push(clean);
+        }
+        return out;
+    }
+
     async function syncPlayer(player, options = {}) {
         if (!player || player.connected === false || typeof player.emit !== 'function') return;
         const wmCfg = buildWorldMapConfigPayload(config, activeWorldMaps);
@@ -495,6 +647,7 @@ function createWorldMapBridge({
         const waypoint = playerWaypoints.get(player.id) || null;
         const players = collectVisiblePlayersFor(player, wmCfg, ctx.staff);
         const npcs = collectVisibleNpcsFor(player, wmCfg);
+        const zones = collectVisibleZones(player);
 
         player.emit('viccs:ui:worldmap:data', JSON.stringify({
             config: wmCfg,
@@ -504,9 +657,19 @@ function createWorldMapBridge({
             custom: customBlips,
             npcs,
             players,
+            zones,
             waypoint,
             discoveredNodeIds: Array.from(discoveredNodeIds),
         }));
+    }
+
+    async function broadcastZonesUpdate() {
+        if (!PlayerManagerRef || typeof PlayerManagerRef.getAll !== 'function') return;
+        for (const p of PlayerManagerRef.getAll() || []) {
+            if (!p || p.connected === false || typeof p.emit !== 'function') continue;
+            const zones = collectVisibleZones(p);
+            try { p.emit('viccs:ui:worldmap:zones', JSON.stringify({ zones })); } catch (_) { }
+        }
     }
 
     async function broadcastNpcsUpdate() {
@@ -651,6 +814,14 @@ function createWorldMapBridge({
             void broadcastNpcsUpdate();
         });
 
+        EventsRef.on('viccs:zones:zoneSaved', () => {
+            void broadcastZonesUpdate();
+        });
+
+        EventsRef.on('viccs:zones:zoneDeleted', () => {
+            void broadcastZonesUpdate();
+        });
+
         EventsRef.on('playerDisconnect', (player) => {
             if (!player) return;
             playerWaypoints.delete(player.id);
@@ -663,7 +834,9 @@ function createWorldMapBridge({
         syncPlayer,
         broadcastCustomBlipsUpdate,
         broadcastNpcsUpdate,
+        broadcastZonesUpdate,
         collectVisibleNpcsFor,
+        collectVisibleZones,
         loadStaticLocations,
     };
 }

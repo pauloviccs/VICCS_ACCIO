@@ -92,7 +92,7 @@ let bookConfig = {
     enabled: true,
     disableNativePauseMenu: true,
     key: 'escape',
-    settingsKey: 'f10',
+    settingsKey: '',
 };
 let nativeSettingsBypass = false;
 let allowNativeMenuToggle = false;
@@ -385,6 +385,9 @@ let hudMeta = {
     name: 'Bruxo',
     galleons: null,
     level: null,
+    xpCurrent: null,
+    xpNextLevel: null,
+    xpPercent: null,
 };
 let hudNeeds = null;
 let hudSpells = null;
@@ -2784,6 +2787,9 @@ function pushHudUpdate() {
         name: hudMeta.name,
         galleons: hudMeta.galleons,
         level: hudMeta.level,
+        xpCurrent: hudMeta.xpCurrent,
+        xpNextLevel: hudMeta.xpNextLevel,
+        xpPercent: hudMeta.xpPercent,
         health,
         maxHealth,
         wandEquipped,
@@ -2820,7 +2826,7 @@ function pushHudUpdate() {
             : null,
         layout: hudLayoutState?.layout || null,
         editorOpen: hudEditorOpen,
-        allowNativeMenuToggle: Boolean(allowNativeMenuToggle),
+        allowNativeMenuToggle: false,
         npcTags: collectVisibleNpcNametags(),
     });
 }
@@ -3518,44 +3524,27 @@ function closeAllCustomOverlaysForNativeMenu() {
 }
 
 function setNativeMenuMode(enabled, options = {}) {
-    const now = Date.now();
-    if (!options.force && (now - lastNativeMenuToggleAt) < 250) {
-        return nativeSettingsBypass;
-    }
-    lastNativeMenuToggleAt = now;
-
-    const next = Boolean(enabled);
-    if (next && !allowNativeMenuToggle) {
+    allowNativeMenuToggle = false;
+    if (Boolean(enabled)) {
+        // F10 / HUD nativo do HL desativado permanentemente (12u).
         return false;
     }
-    if (next) {
-        closeAllCustomOverlaysForNativeMenu();
-        nativeSettingsBypass = true;
-        setNativePauseSuppressed(false);
-        registerShortcuts();
-        pushHudUpdate();
-        if (!options.silent) {
-            notifyClient('Modo Menu Nativo ATIVADO (Staff): ESC, I, M, G, T e Tab abrem os menus do jogo. Pressione F10 novamente para voltar às UIs do servidor.', 'inform');
-        }
-    } else {
-        nativeSettingsBypass = false;
+    const wasBypass = nativeSettingsBypass;
+    nativeSettingsBypass = false;
+    if (wasBypass || options.force) {
         applyNativePauseRule();
         registerShortcuts();
         pushHudUpdate();
-        if (!options.silent) {
-            notifyClient('UIs do servidor reativadas (ESC = Livro do Jogador).', 'inform');
-        }
     }
-    return nativeSettingsBypass;
+    return false;
 }
 
-function toggleNativeMenuMode(forceState = null) {
-    const next = typeof forceState === 'boolean' ? forceState : !nativeSettingsBypass;
-    return setNativeMenuMode(next);
+function toggleNativeMenuMode() {
+    return setNativeMenuMode(false);
 }
 
 function enterNativeSettingsBypass() {
-    return setNativeMenuMode(true);
+    return false;
 }
 
 // ── Parchment Modal ─────────────────────────────────────────────
@@ -5510,17 +5499,6 @@ function registerShortcuts() {
             });
             if (typeof escCancelLogoutDispose === 'function') shortcutDisposers.push(escCancelLogoutDispose);
         }
-
-        const settingsDispose = Hmp.input.shortcuts.register({
-            resource: 'viccs-ui',
-            id: 'native-settings-bypass',
-            key: bookConfig.settingsKey || 'f10',
-            state: 'down',
-            priority: 950,
-            when: () => bookConfig.enabled !== false && allowNativeMenuToggle,
-            handler: () => toggleNativeMenuMode(),
-        });
-        if (typeof settingsDispose === 'function') shortcutDisposers.push(settingsDispose);
     }
 
     const standKeys = Array.isArray(seatingConfig.standKeys) && seatingConfig.standKeys.length
@@ -5772,42 +5750,31 @@ Events.on('viccs:ui:book:voice:state', (raw) => {
     }
 });
 Events.on('viccs:ui:book:close', () => closeBookOverlay(false));
-Events.on('viccs:ui:nativeMenu:auth', (raw) => {
-    const data = parseJsonSafe(raw, {});
-    allowNativeMenuToggle = Boolean(data?.allowed);
-    if (!allowNativeMenuToggle && nativeSettingsBypass) {
+Events.on('viccs:ui:nativeMenu:auth', () => {
+    allowNativeMenuToggle = false;
+    if (nativeSettingsBypass) {
         setNativeMenuMode(false, { silent: true, force: true });
-    } else {
-        registerShortcuts();
-        pushHudUpdate();
     }
 });
-Events.on('viccs:admin:permissions', (raw) => {
-    const data = parseJsonSafe(raw, {});
-    if (typeof data?.allowed !== 'boolean') return;
-    allowNativeMenuToggle = data.allowed;
-    if (!allowNativeMenuToggle && nativeSettingsBypass) {
+Events.on('viccs:admin:permissions', () => {
+    allowNativeMenuToggle = false;
+    if (nativeSettingsBypass) {
         setNativeMenuMode(false, { silent: true, force: true });
-    } else {
-        registerShortcuts();
-        pushHudUpdate();
     }
 });
-Events.on('viccs:ui:nativeMenu:toggle', (raw) => {
-    if (!allowNativeMenuToggle) return;
-    const data = parseJsonSafe(raw, null);
-    if (typeof data?.enabled === 'boolean') toggleNativeMenuMode(data.enabled);
-    else toggleNativeMenuMode();
+Events.on('viccs:ui:nativeMenu:toggle', () => {
+    allowNativeMenuToggle = false;
+    if (nativeSettingsBypass) {
+        setNativeMenuMode(false, { silent: true, force: true });
+    }
 });
 Events.on('viccs:ui:book:config', (raw) => {
     const cfg = parseJsonSafe(raw, null);
     if (!cfg) return;
-    bookConfig = { ...bookConfig, ...cfg };
-    if (typeof cfg.allowNativeMenuToggle === 'boolean') {
-        allowNativeMenuToggle = cfg.allowNativeMenuToggle;
-        if (!allowNativeMenuToggle && nativeSettingsBypass) {
-            setNativeMenuMode(false, { silent: true, force: true });
-        }
+    bookConfig = { ...bookConfig, ...cfg, settingsKey: '' };
+    allowNativeMenuToggle = false;
+    if (nativeSettingsBypass) {
+        setNativeMenuMode(false, { silent: true, force: true });
     }
     if (bookConfig.enabled) ensureBookView();
     applyNativePauseRule();
@@ -6139,13 +6106,33 @@ Events.on('viccs:ui:hud:xp', (raw) => {
     const data = parseJsonSafe(raw, null);
     if (!data) return;
     const nextLevel = Number(data.levelAfter ?? data.level);
-    if (Number.isFinite(nextLevel) && nextLevel > 0) {
-        hudMeta = { ...hudMeta, level: Math.round(nextLevel) };
+    const nextXpCur = Number(data.xpCurrent ?? data.profile?.xpIntoLevel);
+    const nextXpMax = Number(data.xpNextLevel ?? data.xpNext ?? data.profile?.xpForNextLevel);
+    const nextXpPct = Number(data.xpPercent ?? data.profile?.xpPct);
+    const patch = {};
+    if (Number.isFinite(nextLevel) && nextLevel > 0) patch.level = Math.round(nextLevel);
+    if (Number.isFinite(nextXpCur) && nextXpCur >= 0) patch.xpCurrent = Math.round(nextXpCur);
+    if (Number.isFinite(nextXpMax) && nextXpMax > 0) patch.xpNextLevel = Math.round(nextXpMax);
+    if (Number.isFinite(nextXpPct)) {
+        patch.xpPercent = Math.max(0, Math.min(100, Math.round(nextXpPct * 100) / 100));
+    } else if (patch.xpCurrent !== undefined && patch.xpNextLevel !== undefined) {
+        patch.xpPercent = Math.max(0, Math.min(100, Math.round((patch.xpCurrent / patch.xpNextLevel) * 10000) / 100));
+    }
+    if (Object.keys(patch).length > 0) {
+        hudMeta = { ...hudMeta, ...patch };
     }
     if (hudView >= 0 && hudReady) {
         try { Web.emit(hudView, 'viccs:ui:hud:xp', data); } catch (_) { }
     }
     pushHudUpdate();
+});
+
+Events.on('viccs:ui:hud:actionProgress', (raw) => {
+    const data = parseJsonSafe(raw, null);
+    if (!data) return;
+    if (hudView >= 0 && hudReady) {
+        try { Web.emit(hudView, 'viccs:ui:hud:actionProgress', data); } catch (_) { }
+    }
 });
 
 Events.on('viccs:ui:hud:levelUp', (raw) => {

@@ -113,9 +113,8 @@ html, body {
     background: var(--color-surface-elevated);
     color: var(--color-muted);
     max-width: 210px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .state-pill.active {
@@ -263,20 +262,43 @@ html, body {
 .asset-thumb-wrap {
     position: relative;
     width: 100%;
-    height: 68px;
-    border: 1px solid var(--hair-soft);
-    background: radial-gradient(circle at 50% 40%, var(--color-surface-elevated), var(--color-base));
+    height: 88px;
+    border: 1px solid rgba(216, 155, 53, 0.24);
+    background: radial-gradient(circle at 50% 42%, rgba(56, 18, 22, 0.72), rgba(10, 8, 8, 0.96));
     display: flex;
     align-items: center;
     justify-content: center;
     overflow: hidden;
+    border-radius: 3px;
+}
+
+.asset-thumb-wrap.is-hl-prop {
+    border-color: rgba(245, 210, 118, 0.34);
+    background: radial-gradient(circle at 50% 40%, rgba(62, 22, 24, 0.68), rgba(10, 8, 8, 0.97));
+}
+
+.asset-thumb-wrap.is-fallback {
+    border-color: rgba(216, 155, 53, 0.24);
+    background: radial-gradient(circle at 50% 36%, rgba(72, 18, 22, 0.62), rgba(12, 8, 8, 0.98));
 }
 
 .asset-thumb {
-    width: 52px;
-    height: 52px;
+    width: 74px;
+    height: 74px;
+    padding: 2px;
     object-fit: contain;
-    border-radius: 4px;
+    border-radius: 3px;
+}
+
+.asset-thumb.is-hl-prop-img {
+    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.68));
+}
+
+.asset-thumb.is-fallback-svg {
+    width: 56px;
+    height: 56px;
+    filter: grayscale(1) sepia(1) saturate(1.45) hue-rotate(4deg) brightness(0.95);
+    opacity: 0.92;
 }
 
 .asset-badge {
@@ -284,13 +306,19 @@ html, body {
     top: 4px;
     right: 4px;
     font-size: 9px;
-    padding: 2px 5px;
-    border-radius: 3px;
-    background: var(--surface-panel-alpha);
-    border: 1px solid var(--hair);
+    padding: 2px 6px;
+    border-radius: 2px;
+    background: rgba(16, 10, 11, 0.92);
+    border: 1px solid rgba(216, 155, 53, 0.42);
     color: var(--color-gold-bright);
     letter-spacing: 0.05em;
     text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.asset-badge.is-fallback {
+    color: var(--color-muted);
+    border-color: rgba(216, 155, 53, 0.22);
 }
 
 .asset-card-body {
@@ -304,17 +332,17 @@ html, body {
     font-size: 12.5px;
     font-weight: 600;
     color: var(--color-ink);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
 }
 
 .asset-cat {
     font-size: 10.5px;
     color: var(--color-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
 }
 
 .asset-actions {
@@ -326,11 +354,12 @@ html, body {
 }
 
 .list-thumb {
-    width: 34px;
-    height: 34px;
-    border-radius: 4px;
-    border: 1px solid var(--hair);
-    background: var(--color-base);
+    width: 38px;
+    height: 38px;
+    padding: 2px;
+    border-radius: 3px;
+    border: 1px solid rgba(216, 155, 53, 0.28);
+    background: radial-gradient(circle at 50% 40%, rgba(56, 18, 22, 0.65), rgba(10, 8, 8, 0.96));
     object-fit: contain;
     flex-shrink: 0;
 }
@@ -394,9 +423,8 @@ html, body {
 .npc-preset-name {
     font-size: 12px;
     font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .npc-preset-group {
@@ -551,18 +579,16 @@ html, body {
 .list-item-title {
     font-size: 13px;
     font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .list-item-sub {
     font-size: 11px;
     color: var(--color-muted);
     font-family: var(--font-mono);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .custom-mesh-row {
@@ -706,9 +732,8 @@ html, body {
 .shop-pick-text strong {
     font-size: 12px;
     color: var(--color-ink);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .shop-pick-text span {

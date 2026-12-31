@@ -9,7 +9,72 @@
     'use strict';
 
     const HL_UI = 'fw://resources/viccs-ui/ui/assets';
-    const CAT_UI = 'fw://resources/viccs-builder/ui/assets/categories';
+    const BUILDER_ASSETS = 'fw://resources/viccs-builder/ui/assets';
+    const HL_PROPS_UI = `${BUILDER_ASSETS}/hl-props`;
+    const PROP_ICON_MAP_URL = `${BUILDER_ASSETS}/prop-icon-map.json`;
+    const CAT_UI = `${BUILDER_ASSETS}/categories`;
+
+    let propIconMap = Object.create(null);
+    let propIconMapPromise = null;
+    let propIconMapLoaded = false;
+
+    function normalizeLookupKey(raw) {
+        return String(raw || '').trim().toLowerCase();
+    }
+
+    function setPropIconMap(rawMap) {
+        const next = Object.create(null);
+        if (rawMap && typeof rawMap === 'object' && !Array.isArray(rawMap)) {
+            for (const [k, v] of Object.entries(rawMap)) {
+                const key = normalizeLookupKey(k);
+                const val = String(v || '').trim();
+                if (key && val && /^[A-Za-z0-9_.\-]+\.png$/i.test(val)) {
+                    next[key] = val;
+                }
+            }
+        }
+        propIconMap = next;
+        propIconMapLoaded = true;
+        return propIconMap;
+    }
+
+    function getPropIconMap() {
+        return { ...propIconMap };
+    }
+
+    function loadPropIconMap(urlOverride) {
+        if (propIconMapLoaded && !urlOverride) {
+            return Promise.resolve(propIconMap);
+        }
+        if (propIconMapPromise && !urlOverride) {
+            return propIconMapPromise;
+        }
+        if (typeof global.fetch !== 'function') {
+            return Promise.resolve(propIconMap);
+        }
+        const urls = urlOverride
+            ? [String(urlOverride)]
+            : ['../assets/prop-icon-map.json', PROP_ICON_MAP_URL];
+
+        const tryFetch = (idx) => {
+            if (idx >= urls.length) {
+                return Promise.resolve(propIconMap);
+            }
+            return global.fetch(urls[idx])
+                .then((res) => {
+                    if (!res || !res.ok) throw new Error(`HTTP ${res?.status || 0}`);
+                    return res.json();
+                })
+                .then((json) => setPropIconMap(json))
+                .catch(() => tryFetch(idx + 1));
+        };
+
+        const p = tryFetch(0).finally(() => {
+            if (!urlOverride) propIconMapPromise = null;
+        });
+        if (!urlOverride) propIconMapPromise = p;
+        return p;
+    }
 
     const CATEGORY_PLACEHOLDERS = Object.freeze({
         'Artes das Trevas & Curiosidades': `${CAT_UI}/artes-trevas.svg`,
@@ -74,15 +139,32 @@
 
     function resolvePropArt(item) {
         const fallback = categoryFallback(item?.category);
-        // Usa id, label e apenas o nome do asset (sem prefixo de pasta /Game/Environment/Hogwarts/)
         const assetBase = extractModelAssetName(item?.model);
+
+        // Prioridade 1: PNG original do Hogwarts Legacy (FModel) em ui/assets/hl-props/
+        const lookupKeys = [
+            normalizeLookupKey(item?.id),
+            normalizeLookupKey(assetBase),
+        ];
+        for (const key of lookupKeys) {
+            if (key && propIconMap[key]) {
+                return {
+                    src: `${HL_PROPS_UI}/${propIconMap[key]}`,
+                    fallback,
+                    isNativeIcon: true,
+                    isHlPropIcon: true,
+                };
+            }
+        }
+
+        // Prioridade 2: texturas curadas de viccs-ui (fallback temático antes de SVG genérico)
         const hay = `${item?.id || ''} ${item?.label || ''} ${assetBase}`;
         for (const [rx, url] of PROP_KEYWORD_TEXTURES) {
             if (rx.test(hay)) {
-                return { src: url, fallback, isNativeIcon: true };
+                return { src: url, fallback, isNativeIcon: true, isHlPropIcon: false };
             }
         }
-        return { src: fallback, fallback, isNativeIcon: false };
+        return { src: fallback, fallback, isNativeIcon: false, isHlPropIcon: false };
     }
 
     function formatDisplayLabel(rawLabel) {
@@ -133,8 +215,13 @@
     }
 
     global.ViccsBuilderCatalogArt = {
+        HL_PROPS_UI,
+        PROP_ICON_MAP_URL,
         CATEGORY_PLACEHOLDERS,
         categoryFallback,
+        setPropIconMap,
+        getPropIconMap,
+        loadPropIconMap,
         resolvePropArt,
         resolveNpcArt,
         formatDisplayLabel,

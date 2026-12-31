@@ -132,9 +132,8 @@ body.wm-hidden {
     font-weight: 700;
     letter-spacing: 0.04em;
     color: var(--color-ink);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: break-word;
 }
 
 .wm-region-tabs {
@@ -212,9 +211,8 @@ body.wm-hidden {
 }
 
 .wm-waypoint-text {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: break-word;
 }
 
 .wm-wp-dot {
@@ -528,44 +526,201 @@ body.wm-hidden {
     cursor: grabbing;
 }
 
-.wm-rose-overlay {
+/* ── Vinheta quente de pergaminho & borda ornamental fina ── */
+.wm-parchment-vignette {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    box-shadow:
+        inset 0 0 90px rgba(42, 24, 10, 0.42),
+        inset 0 0 0 1px rgba(216, 155, 53, 0.28),
+        inset 0 0 0 6px rgba(18, 12, 8, 0.24),
+        inset 0 0 0 7px rgba(216, 155, 53, 0.16);
+}
+
+/* ── Legenda Flutuante em Pergaminho (Direita, retrátil, 1 clique filtra) ── */
+.wm-paper-legend {
     position: absolute;
     top: 14px;
     right: 16px;
-    pointer-events: none;
+    z-index: 6;
+    width: 214px;
+    background: linear-gradient(168deg, #f2e5c7 0%, #e4cfa2 56%, #d4b882 100%);
+    color: #2c1a0e;
+    border: 2px solid #5a371b;
+    border-radius: 5px;
+    box-shadow:
+        0 12px 28px rgba(12, 7, 4, 0.62),
+        inset 0 0 0 2px #9f753a,
+        inset 0 0 18px rgba(92, 54, 22, 0.22);
+    overflow: hidden;
+    animation: wmPanelRise 200ms var(--ease-arcane) both;
+}
+
+.wm-paper-legend-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px 6px;
+    border-bottom: 1px solid rgba(90, 55, 27, 0.38);
+    background: linear-gradient(180deg, rgba(255, 248, 228, 0.42), rgba(164, 124, 68, 0.14));
+}
+
+.wm-paper-legend-title {
+    font-family: var(--font-display);
+    font-size: 12.5px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #351d0d;
+}
+
+.wm-paper-legend-toggle {
+    appearance: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 3px;
+    border: 1px solid rgba(90, 55, 27, 0.48);
+    background: rgba(255, 248, 228, 0.56);
+    color: #351d0d;
+    font-family: var(--font-mono);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+    transition: background 140ms ease, border-color 140ms ease;
+}
+
+.wm-paper-legend-toggle:hover {
+    background: rgba(255, 250, 236, 0.9);
+    border-color: #5a371b;
+}
+
+.wm-paper-legend-body {
     display: flex;
     flex-direction: column;
+    gap: 2px;
+    padding: 6px;
+}
+
+.wm-paper-legend.collapsed .wm-paper-legend-body {
+    display: none;
+}
+
+.wm-paper-legend.collapsed {
+    width: auto;
+    min-width: 132px;
+}
+
+.wm-paper-legend-item {
+    appearance: none;
+    width: 100%;
+    display: flex;
     align-items: center;
-    gap: 3px;
+    gap: 7px;
+    padding: 4px 6px;
+    border-radius: 3px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: #2c1a0e;
+    text-align: left;
+    cursor: pointer;
+    transition: background 130ms ease, border-color 130ms ease, opacity 130ms ease;
 }
 
-.wm-rose-n {
-    font-family: var(--font-display);
-    font-size: 11px;
+.wm-paper-legend-item:hover {
+    background: rgba(90, 55, 27, 0.12);
+    border-color: rgba(90, 55, 27, 0.28);
+}
+
+.wm-paper-legend-item.is-off {
+    opacity: 0.44;
+    text-decoration: line-through;
+}
+
+.wm-paper-legend-item img {
+    width: 22px;
+    height: 22px;
+    flex: 0 0 22px;
+    object-fit: contain;
+    display: block;
+}
+
+.wm-paper-legend-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-family: var(--font-serif);
+    font-size: 13px;
     font-weight: 700;
-    color: var(--house-accent);
-    text-shadow: 0 1px 4px #000;
+    line-height: 1.15;
+    color: #2c1a0e;
+    white-space: normal;
+    overflow-wrap: break-word;
 }
 
-.wm-rose-ring {
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
-    background: var(--surface-panel-alpha);
-    border: 1px solid var(--house-border-strong);
+.wm-paper-legend-cnt {
+    flex: 0 0 auto;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    min-width: 18px;
+    padding: 1px 4px;
+    text-align: center;
+    border-radius: 3px;
+    background: rgba(90, 55, 27, 0.14);
+    color: #4a2a14;
+}
+
+/* ── Rosa dos Ventos Antiga (Canto Inferior Esquerdo) ── */
+.wm-rose-overlay {
+    position: absolute;
+    left: 16px;
+    bottom: 92px;
+    z-index: 4;
+    pointer-events: none;
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
+    filter: drop-shadow(0 6px 14px rgba(10, 6, 3, 0.65));
 }
 
-.wm-rose-arrow {
-    width: 0;
-    height: 0;
-    border-left: 6px solid transparent;
-    border-right: 6px solid transparent;
-    border-bottom: 15px solid var(--house-accent);
-    transform: translateY(-2px);
+.wm-rose-svg {
+    display: block;
+    width: 92px;
+    height: 92px;
+}
+
+@media (max-height: 790px) {
+    .wm-paper-legend {
+        width: 204px;
+        top: 10px;
+        right: 12px;
+    }
+
+    .wm-paper-legend-item {
+        padding: 3px 5px;
+    }
+
+    .wm-paper-legend-item img {
+        width: 20px;
+        height: 20px;
+        flex: 0 0 20px;
+    }
+
+    .wm-paper-legend-label {
+        font-size: 12px;
+    }
+
+    .wm-rose-overlay {
+        bottom: 88px;
+    }
+
+    .wm-rose-svg {
+        width: 78px;
+        height: 78px;
+    }
 }
 
 /* ── Bottom Left Controls ── */
@@ -573,6 +728,7 @@ body.wm-hidden {
     position: absolute;
     left: 16px;
     bottom: 14px;
+    z-index: 6;
     display: flex;
     flex-direction: column;
     gap: 7px;
@@ -655,6 +811,7 @@ body.wm-hidden {
     position: absolute;
     right: 16px;
     bottom: 14px;
+    z-index: 7;
     width: min(320px, calc(100% - 32px));
     padding: 12px 14px;
     border-radius: 5px;

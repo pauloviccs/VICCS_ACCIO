@@ -264,3 +264,65 @@ export interface ItemsFilterParams {
   rarity?: string;
   owner?: string;
 }
+
+export type LauncherChannel = 'alpha' | 'beta' | 'rc' | 'stable';
+
+export interface LauncherManifestInfo {
+  semver?: string;
+  displayVersion?: string;
+  channel?: LauncherChannel | string;
+  githubRepo?: string;
+  releaseTag?: string;
+  installerUrl?: string;
+  installerSha256?: string;
+  releaseNotes?: string;
+  [key: string]: unknown;
+}
+
+export interface LauncherHistoryEntry {
+  id: string;
+  timestamp: string;
+  resource: string;
+  path: string;
+  label: string;
+  action: 'publish' | 'undo' | string;
+  actor: ActorInfo;
+  reason: string;
+  diff?: {
+    valueChanged: boolean;
+    from: unknown;
+    to: unknown;
+  };
+  undoneHistoryId?: string;
+}
+
+export interface LauncherStatusResponse {
+  bucket: string;
+  settingsKey: string;
+  launcher: LauncherManifestInfo;
+  updatedAt: string | null;
+  preservedKeys: string[];
+  history: LauncherHistoryEntry[];
+}
+
+export interface LauncherSignedUploadResponse {
+  bucket: string;
+  objectPath: string;
+  safeFileName: string;
+  contentType: string;
+  sizeBytes: number;
+  signedUrl: string;
+  publicUrl: string;
+}
+
+export interface LauncherPublishPayload {
+  semver: string;
+  displayVersion: string;
+  channel: LauncherChannel | string;
+  githubRepo?: string;
+  releaseTag?: string;
+  installerUrl: string;
+  installerSha256: string;
+  releaseNotes?: string;
+  reason?: string;
+}

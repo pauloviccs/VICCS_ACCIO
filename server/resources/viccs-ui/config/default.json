@@ -56,7 +56,7 @@
   },
   "book": {
     "key": "escape",
-    "settingsKey": "f10",
+    "settingsKey": "",
     "pages": {
       "character": "Personagem & Casa",
       "wand": "Varinha",

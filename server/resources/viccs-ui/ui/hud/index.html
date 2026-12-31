@@ -33,15 +33,19 @@
         <!-- Nametags de NPCs no Mundo (camada baixa: atrás de modais e oculta em HUDs abertas) -->
         <div id="hud-npc-nametags" class="hud-npc-nametags" aria-hidden="true"></div>
 
-        <!-- Bússola Horizontal MMORPG (Topo Central) -->
+        <!-- Bússola Horizontal Minimalista (Topo Central) -->
         <div class="hud-compass-shell" id="hud-compass-wrap" data-hud-widget="compass" data-widget-label="Bússola">
-            <div class="hud-compass-viewport">
-                <div class="hud-compass-ribbon" id="hud-compass-ribbon"></div>
-                <div class="hud-compass-markers" id="hud-compass-markers" aria-hidden="true"></div>
-                <div class="hud-compass-target-pin hidden" id="hud-compass-pin">
-                    <span class="pin-diamond">◆</span>
+            <div class="hud-compass-frame">
+                <span class="hud-compass-finial is-left" aria-hidden="true"></span>
+                <div class="hud-compass-viewport">
+                    <div class="hud-compass-ribbon" id="hud-compass-ribbon"></div>
+                    <div class="hud-compass-markers" id="hud-compass-markers" aria-hidden="true"></div>
+                    <div class="hud-compass-target-pin hidden" id="hud-compass-pin">
+                        <span class="pin-diamond">◆</span>
+                    </div>
+                    <div class="hud-compass-center-mark" aria-hidden="true"></div>
                 </div>
-                <div class="hud-compass-center-mark" aria-hidden="true">▼</div>
+                <span class="hud-compass-finial is-right" aria-hidden="true"></span>
             </div>
             <div class="hud-compass-meta">
                 <span class="compass-heading-pill" id="compass-heading-text">N 0°</span>
@@ -103,98 +107,119 @@
             </footer>
         </aside>
 
-        <!-- Minimapa Quadrado + Vitais (Canto Inferior Esquerdo) -->
-        <div class="hud-bottom-left" id="hud-bottom-left" data-hud-widget="vitals" data-widget-label="Minimapa &amp; Vitais">
-            <!-- Alerta Diegético de Necessidade (ancorado em vitais — acompanha o arraste) -->
-            <div id="hud-vitals-alert" class="hud-vitals-alert hidden" aria-live="polite" aria-atomic="true">
-                <img class="hud-vitals-alert-icon" src="fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_HUD_NPC_Alert.png" alt="" />
-                <span id="hud-vitals-alert-text" class="hud-vitals-alert-text"></span>
-            </div>
+        <!-- Minimapa Circular Astrolábio (Canto Inferior Esquerdo) -->
+        <div class="hud-bottom-left" id="hud-bottom-left">
             <div class="hud-minimap-frame" id="hud-minimap">
+                <span class="hud-minimap-ring" aria-hidden="true"></span>
                 <img id="hud-minimap-img" class="hud-minimap-img hidden" alt="" />
                 <canvas id="hud-minimap-art" class="hud-minimap-art hidden" width="144" height="144"></canvas>
                 <canvas id="hud-minimap-radar" class="hud-minimap-radar" width="216" height="216"></canvas>
                 <div class="hud-minimap-player" id="hud-minimap-player"></div>
                 <div class="hud-minimap-target hidden" id="hud-minimap-target"></div>
                 <span class="hud-minimap-north">N</span>
-                <span class="hud-minimap-region" id="hud-minimap-region">Mundo Bruxo</span>
+            </div>
+            <span class="hud-minimap-region" id="hud-minimap-region">Mundo Bruxo</span>
+        </div>
+
+        <!-- Núcleo Alado de Vitais, Ação Diegética & Barra de XP (Inferior Central) -->
+        <div class="hud-vitals hud-vitals-wing" id="hud-vitals" data-hud-widget="vitals" data-widget-label="Vitais &amp; XP">
+            <!-- Alerta Diegético de Necessidade (ancorado em vitais — acompanha o arraste) -->
+            <div id="hud-vitals-alert" class="hud-vitals-alert hidden" aria-live="polite" aria-atomic="true">
+                <img class="hud-vitals-alert-icon" src="fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_HUD_NPC_Alert.png" alt="" />
+                <span id="hud-vitals-alert-text" class="hud-vitals-alert-text"></span>
             </div>
 
-            <div class="hud-vitals" id="hud-vitals">
-                <div class="hud-crest-wrap">
-                    <img id="hud-crest" class="hud-crest" src="fw://resources/viccs-ui/ui/assets/seals/hogwarts-crest.png" alt="" />
+            <!-- Barra de Ação Diegética Efêmera (coleta / uso / progresso) -->
+            <div id="hud-action-bar" class="hud-action-bar hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-live="polite">
+                <div class="hud-action-head">
+                    <span id="hud-action-label" class="hud-action-label"></span>
+                    <span id="hud-action-pct" class="hud-action-pct">0%</span>
                 </div>
-                <div class="hud-bars">
-                    <div class="hud-name-line">
-                        <span id="hud-name" class="hud-name">Bruxo</span>
-                        <span id="hud-level-badge" class="hud-level-badge hidden" title="Nível Accio">Nv. 1</span>
-                        <span id="hud-shield-pill" class="hud-shield-pill hidden" aria-live="polite">Escudo Mágico <strong id="hud-shield-val">+0</strong></span>
-                        <span id="hud-house-year" class="hud-sub">Hogwarts • 1º Ano</span>
-                    </div>
+                <div class="hud-action-track">
+                    <div id="hud-action-fill" class="hud-action-fill"></div>
+                </div>
+            </div>
 
-                    <div class="hud-stat-row" id="hud-health-row" title="Vitalidade">
+            <!-- Linha compacta de identidade / escudo / debuff de mana -->
+            <div class="hud-name-line">
+                <span id="hud-name" class="hud-name">Bruxo</span>
+                <span class="hud-name-sep" aria-hidden="true">·</span>
+                <span id="hud-house-year" class="hud-sub">Hogwarts • 1º Ano</span>
+                <span id="hud-shield-pill" class="hud-shield-pill hidden" aria-live="polite">Escudo <strong id="hud-shield-val">+0</strong></span>
+                <span id="hud-mana-debuff-pill" class="hud-mana-debuff-pill hidden" title="Regeneração de Mana reduzida pela fome ou sede">Mana lenta</span>
+            </div>
+
+            <!-- Asas horizontais translúcidas + medalhão central do brasão -->
+            <div class="hud-wing-assembly">
+                <div class="hud-wing is-left">
+                    <div class="hud-stat-row is-primary" id="hud-health-row" title="Vitalidade">
+                        <span id="hud-health-pct" class="hud-stat-pct">100%</span>
                         <span class="hud-stat-label" aria-label="Vitalidade"><img class="hud-stat-icon" src="fw://resources/viccs-ui/ui/assets/hud/vital-health.svg" alt="Vitalidade" /></span>
                         <div class="hud-bar-track health-track">
                             <div id="hud-health-fill" class="hud-bar-fill health"></div>
                             <div id="hud-shield-fill" class="hud-bar-fill shield hidden"></div>
                         </div>
                     </div>
-                    <div class="hud-stat-row" id="hud-mana-row" title="Mana Arcana">
-                        <span class="hud-stat-label" aria-label="Mana"><img class="hud-stat-icon" src="fw://resources/viccs-ui/ui/assets/hud/vital-mana.svg" alt="Mana" /></span>
-                        <div class="hud-bar-track"><div id="hud-mana-fill" class="hud-bar-fill mana"></div></div>
-                        <span id="hud-mana-debuff-pill" class="hud-mana-debuff-pill hidden" title="Regeneração de Mana reduzida pela fome ou sede">Mana lenta</span>
+                    <div class="hud-stat-row compact is-secondary" id="hud-hunger-row" title="Saciedade">
+                        <span class="hud-stat-label" aria-label="Fome"><img class="hud-stat-icon" src="fw://resources/viccs-ui/ui/assets/hud/vital-hunger.svg" alt="Fome" /></span>
+                        <div class="hud-bar-track"><div id="hud-hunger-fill" class="hud-bar-fill hunger"></div></div>
                     </div>
-                    <div class="hud-needs-pair">
-                        <div class="hud-stat-row compact" id="hud-hunger-row" title="Saciedade">
-                            <span class="hud-stat-label" aria-label="Fome"><img class="hud-stat-icon" src="fw://resources/viccs-ui/ui/assets/hud/vital-hunger.svg" alt="Fome" /></span>
-                            <div class="hud-bar-track"><div id="hud-hunger-fill" class="hud-bar-fill hunger"></div></div>
-                        </div>
-                        <div class="hud-stat-row compact" id="hud-thirst-row" title="Hidratação">
-                            <span class="hud-stat-label" aria-label="Sede"><img class="hud-stat-icon" src="fw://resources/viccs-ui/ui/assets/hud/vital-thirst.svg" alt="Sede" /></span>
-                            <div class="hud-bar-track"><div id="hud-thirst-fill" class="hud-bar-fill thirst"></div></div>
-                        </div>
+                </div>
+
+                <div class="hud-crest-wrap hud-crest-medallion">
+                    <img id="hud-crest" class="hud-crest" src="fw://resources/viccs-ui/ui/assets/seals/hogwarts-crest.png" alt="" />
+                    <span id="hud-level-badge" class="hud-level-badge hidden" title="Nível Accio">Nv. 1</span>
+                </div>
+
+                <div class="hud-wing is-right">
+                    <div class="hud-stat-row is-primary" id="hud-mana-row" title="Mana Arcana">
+                        <div class="hud-bar-track"><div id="hud-mana-fill" class="hud-bar-fill mana"></div></div>
+                        <span class="hud-stat-label" aria-label="Mana"><img class="hud-stat-icon" src="fw://resources/viccs-ui/ui/assets/hud/vital-mana.svg" alt="Mana" /></span>
+                        <span id="hud-mana-pct" class="hud-stat-pct">100%</span>
+                    </div>
+                    <div class="hud-stat-row compact is-secondary" id="hud-thirst-row" title="Hidratação">
+                        <div class="hud-bar-track"><div id="hud-thirst-fill" class="hud-bar-fill thirst"></div></div>
+                        <span class="hud-stat-label" aria-label="Sede"><img class="hud-stat-icon" src="fw://resources/viccs-ui/ui/assets/hud/vital-thirst.svg" alt="Sede" /></span>
                     </div>
                 </div>
             </div>
+
+            <!-- Barra contínua fina dourada de XP -->
+            <div id="hud-xp-bar" class="hud-xp-bar" role="progressbar" aria-label="Experiência" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                <div id="hud-xp-fill" class="hud-xp-fill"></div>
+            </div>
         </div>
 
-        <!-- Barra de 4 Espaços de Magias + Atalhos (Canto Inferior Direito) -->
+        <!-- Barra de 4 Espaços de Magias + Status Flutuante Minimalista (Canto Inferior Direito) -->
         <div class="hud-bottom-right" id="hud-bottom-right" data-hud-widget="spells" data-widget-label="Magias &amp; Atalhos">
             <div class="hud-spells-bar" id="hud-spells-bar"></div>
-            <div class="hud-corner-card">
-                <div class="hud-corner-row">
-                    <span class="hud-voice-pill tier-1" id="hud-voice-pill" aria-live="polite">
-                        <span class="hud-voice-ring" aria-hidden="true"></span>
-                        <span class="hud-voice-icon-wrap" aria-hidden="true">
-                            <svg class="hud-voice-svg" viewBox="0 0 24 24" fill="none">
-                                <rect x="8.5" y="3.5" width="5.5" height="9.5" rx="2.75" stroke="currentColor" stroke-width="1.5" fill="currentColor" fill-opacity="0.16"/>
-                                <path d="M6 10.2C6 13.2 8.4 15.5 11.25 15.5C14.1 15.5 16.5 13.2 16.5 10.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-                                <path d="M11.25 15.6V19M8.8 19H13.7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-                                <path class="voice-arc arc-1" d="M17.8 8.2C18.8 9.4 18.8 11.6 17.8 12.8" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
-                                <path class="voice-arc arc-2" d="M19.8 6.5C21.4 8.5 21.4 12.5 19.8 14.5" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
-                                <path class="voice-slash" d="M4.2 19.2L18.8 4.6" stroke="#ff8a8a" stroke-width="1.7" stroke-linecap="round"/>
-                            </svg>
-                        </span>
-                        <span class="hud-voice-eq" aria-hidden="true"><i></i><i></i><i></i></span>
-                        <span class="hud-voice-text" id="hud-voice-text">Normal · 25m</span>
+            <div class="hud-status-strip">
+                <span class="hud-voice-pill tier-1" id="hud-voice-pill" aria-live="polite">
+                    <span class="hud-voice-ring" aria-hidden="true"></span>
+                    <span class="hud-voice-icon-wrap" aria-hidden="true">
+                        <svg class="hud-voice-svg" viewBox="0 0 24 24" fill="none">
+                            <rect x="8.5" y="3.5" width="5.5" height="9.5" rx="2.75" stroke="currentColor" stroke-width="1.5" fill="currentColor" fill-opacity="0.16"/>
+                            <path d="M6 10.2C6 13.2 8.4 15.5 11.25 15.5C14.1 15.5 16.5 13.2 16.5 10.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+                            <path d="M11.25 15.6V19M8.8 19H13.7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+                            <path class="voice-arc arc-1" d="M17.8 8.2C18.8 9.4 18.8 11.6 17.8 12.8" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+                            <path class="voice-arc arc-2" d="M19.8 6.5C21.4 8.5 21.4 12.5 19.8 14.5" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+                            <path class="voice-slash" d="M4.2 19.2L18.8 4.6" stroke="#ff8a8a" stroke-width="1.7" stroke-linecap="round"/>
+                        </svg>
                     </span>
-                    <span class="hud-dot" id="hud-voice-sep">•</span>
-                    <span class="hud-tag" id="hud-wand-state"><img class="hud-inline-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-wand.svg" alt="" /><span id="hud-wand-text">Varinha Guardada</span></span>
-                    <span class="hud-dot">•</span>
-                    <span class="hud-tag" id="hud-galleons"><img class="hud-inline-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-galleons.svg" alt="" /><span id="hud-galleons-text">0 Galeões</span></span>
-                    <span class="hud-seating-pill hidden" id="hud-seating-pill"></span>
-                </div>
-                <div class="hud-keys-line">
-                    <span class="hud-key-item" id="hud-voice-ptt-hint"><img class="hud-action-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-voice.svg" alt="" /><kbd class="keycap" id="hud-voice-ptt-key">V</kbd> Voz</span>
-                    <span class="hud-key-item" id="hud-voice-tier-hint"><kbd class="keycap" id="hud-voice-tier-key">F3</kbd> Alcance</span>
-                    <span class="hud-key-item" id="hud-wand-key-hint"><img class="hud-action-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-wand.svg" alt="" /><kbd class="keycap" id="hud-wand-toggle-key">F5</kbd> Varinha</span>
-                    <span class="hud-key-item"><img class="hud-action-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-map.svg" alt="" /><kbd class="keycap">M</kbd> Mapa</span>
-                    <span class="hud-key-item"><img class="hud-action-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-spells.svg" alt="" /><kbd class="keycap">K</kbd> Magias</span>
-                    <span class="hud-key-item"><img class="hud-action-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-eye.svg" alt="" /><kbd class="keycap">ALT</kbd> Olho</span>
-                    <span class="hud-key-item"><img class="hud-action-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-book.svg" alt="" /><kbd class="keycap">ESC</kbd> Livro</span>
-                    <span class="hud-key-item" id="hud-inv-hint"><img class="hud-action-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-bag.svg" alt="" /><kbd class="keycap">I</kbd> Baú</span>
-                    <span class="hud-key-item hidden" id="hud-native-hint"><img class="hud-action-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-native.svg" alt="" /><kbd class="keycap">F10</kbd> Nativo</span>
-                </div>
+                    <span class="hud-voice-eq" aria-hidden="true"><i></i><i></i><i></i></span>
+                    <span class="hud-voice-text" id="hud-voice-text">Normal · 7m</span>
+                </span>
+                <span class="hud-dot" id="hud-voice-sep">·</span>
+                <span class="hud-tag hud-wand-compact" id="hud-wand-state" title="Estado da Varinha"><img class="hud-inline-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-wand.svg" alt="" /><span id="hud-wand-text" class="hud-wand-text">Varinha Guardada</span></span>
+                <span class="hud-dot">·</span>
+                <span class="hud-tag" id="hud-galleons" title="Galeões"><img class="hud-inline-icon" src="fw://resources/viccs-ui/ui/assets/hud/action-galleons.svg" alt="" /><span id="hud-galleons-text">0</span></span>
+                <span class="hud-seating-pill hidden" id="hud-seating-pill"></span>
+            </div>
+            <div class="hud-keys-minimal">
+                <span class="hud-key-mini" id="hud-voice-ptt-hint"><kbd class="keycap-mini" id="hud-voice-ptt-key">V</kbd></span>
+                <span class="hud-key-mini" id="hud-voice-tier-hint"><kbd class="keycap-mini" id="hud-voice-tier-key">F3</kbd></span>
+                <span class="hud-key-mini" id="hud-wand-key-hint"><kbd class="keycap-mini" id="hud-wand-toggle-key">F5</kbd></span>
+                <span class="hud-keys-static" aria-label="Atalhos">ESC · M · K · I · ALT</span>
             </div>
         </div>
 

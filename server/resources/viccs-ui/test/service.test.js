@@ -482,7 +482,7 @@ test('viccs-ui/ui/inventory/app.js renders Tarkov grid, Safe pocket, 2.5D inspec
     assert.equal(sentEvents.some((e) => e.ev === 'close'), true);
 });
 
-test('viccs-ui F10 native menu toggle works even with controls held, frees escape, and stays active until toggled back', () => {
+test('viccs-ui F10 native menu bypass is permanently disabled even for Staff (12u)', () => {
     const fs = require('node:fs');
     const vm = require('node:vm');
     const path = require('node:path');
@@ -491,17 +491,10 @@ test('viccs-ui F10 native menu toggle works even with controls held, frees escap
     const clientEmitted = [];
     const clientListeners = new Map();
     let pauseEnabled = true;
-    let fakeNow = 10000;
-    let controlsHeld = true;
-
-    const RealDate = Date;
-    class FakeDate extends RealDate {
-        static now() { return fakeNow; }
-    }
 
     const sandbox = {
         console,
-        Date: FakeDate,
+        Date,
         Math,
         JSON,
         setTimeout,
@@ -518,7 +511,7 @@ test('viccs-ui F10 native menu toggle works even with controls held, frees escap
                         },
                     },
                     controls: {
-                        held: () => controlsHeld,
+                        held: () => true,
                         acquire: () => ({ release: () => { } }),
                     },
                 },
@@ -548,35 +541,20 @@ test('viccs-ui F10 native menu toggle works even with controls held, frees escap
     const code = fs.readFileSync(path.join(__dirname, '../client/main.js'), 'utf8');
     vm.runInNewContext(code, sandbox, { filename: 'viccs-ui/client/main.js' });
 
-    // Inicia suprimindo o pause nativo com escape registrado e F10 bloqueado para jogadores comuns
+    // Pause nativo suprimido, ESC do Livro ativo, e F10 nunca é registrado
     assert.equal(pauseEnabled, false);
     assert.ok(activeShortcuts.has('player-book-open'));
-    const f10Blocked = activeShortcuts.get('native-settings-bypass');
-    assert.ok(f10Blocked);
-    assert.equal(f10Blocked.when(), false, 'jogador comum nao pode usar F10 para abrir menu nativo');
-    clientListeners.get('viccs:ui:nativeMenu:toggle')?.('{}');
-    assert.equal(pauseEnabled, false, 'viccs:ui:nativeMenu:toggle deve ser ignorado sem permissao Staff');
+    assert.equal(activeShortcuts.has('native-settings-bypass'), false, 'atalho F10 nao deve ser registrado');
 
-    // Autoriza Staff via permissao do viccs-admin -> agora F10 funciona mesmo com controlsHeld
+    // Mesmo tentando autorizar via eventos ou config, modo nativo nunca ativa
     clientListeners.get('viccs:admin:permissions')?.(JSON.stringify({ allowed: true }));
-    const f10 = activeShortcuts.get('native-settings-bypass');
-    assert.ok(f10);
-    assert.equal(f10.when(), true);
+    clientListeners.get('viccs:ui:nativeMenu:auth')?.(JSON.stringify({ allowed: true }));
+    clientListeners.get('viccs:ui:book:config')?.(JSON.stringify({ enabled: true, settingsKey: 'f10', allowNativeMenuToggle: true }));
+    clientListeners.get('viccs:ui:nativeMenu:toggle')?.(JSON.stringify({ enabled: true }));
 
-    // Ativa Modo Menu Nativo via F10
-    f10.handler('f10', 'down');
-    assert.equal(pauseEnabled, true);
-    assert.equal(clientEmitted.some((e) => e.ev === 'viccs:ui:nativeMenu:closeCustom'), true);
-    assert.equal(activeShortcuts.has('player-book-open'), false);
-    assert.equal(activeShortcuts.has('native-settings-bypass'), true);
-
-    // Avança tempo além dos antigos 3.5s -> modo nativo deve continuar ativo sem fechar sozinho
-    fakeNow += 15000;
-    assert.equal(pauseEnabled, true);
-
-    // Pressionar F10 novamente restaura UIs do servidor e Book ESC
-    activeShortcuts.get('native-settings-bypass').handler('f10', 'down');
-    assert.equal(pauseEnabled, false);
+    assert.equal(activeShortcuts.has('native-settings-bypass'), false, 'F10 permanece removido mesmo com permissao Staff');
+    assert.equal(pauseEnabled, false, 'pause nativo permanece bloqueado');
+    assert.equal(clientEmitted.some((e) => e.ev === 'viccs:ui:nativeMenu:closeCustom'), false);
     assert.equal(activeShortcuts.has('player-book-open'), true);
 });
 
@@ -1027,7 +1005,7 @@ test('Native Map (M) stays enabled while ESC Book hides native HUD and handles a
     assert.match(uiServer, /typeof outcome\.afterClose === 'function'/);
     assert.match(bookHtml, /id="page-clauses"/);
     assert.match(bookJs, /page\.statusText \?\? page\.body/);
-    assert.match(hudHtml, />M<\/kbd>\s*Mapa/);
+    assert.match(hudHtml, /ESC\s*·\s*M\s*·\s*K\s*·\s*I\s*·\s*ALT/);
 
     const hmpInvClient = fs.readFileSync(path.join(__dirname, '../../hmp-inventory/dist/client.js'), 'utf8');
     const hmpInvServer = fs.readFileSync(path.join(__dirname, '../../hmp-inventory/dist/server.js'), 'utf8');
@@ -1490,8 +1468,9 @@ test('1.62.1.0.0.5i Item HL icons, HUD action icons, brighter minimap, Map M HUD
         assert.ok(fs.existsSync(path.join(hudAssetsDir, svg)), `Icone HUD esperado em falta: ${svg}`);
     }
     const hudHtml = fs.readFileSync(path.join(__dirname, '../ui/hud/index.html'), 'utf8');
-    assert.ok(hudHtml.includes('action-map.svg'));
-    assert.ok(hudHtml.includes('action-spells.svg'));
+    assert.ok(hudHtml.includes('action-wand.svg'));
+    assert.ok(hudHtml.includes('action-galleons.svg'));
+    assert.ok(hudHtml.includes('hud-keys-minimal'));
     assert.ok(hudHtml.includes('hud-editor-bar'));
 
     const hudCss = fs.readFileSync(path.join(__dirname, '../ui/hud/styles.css'), 'utf8');
@@ -2393,8 +2372,9 @@ test('1.64.1.0.0.6b remove F10/Nativo do Book ESC e HUD de jogadores, e protege 
     assert.equal(bookHtml.includes('<strong>F10</strong>'), false, 'rodape do Livro ESC nao pode exibir F10 Nativo');
     assert.equal(bookApp.includes('open-native-settings'), false, 'Book UI nao deve enviar acao open-native-settings');
 
-    assert.ok(hudHtml.includes('id="hud-native-hint"') && /class="hud-key-item hidden"[^>]*id="hud-native-hint"/.test(hudHtml), 'dica F10 na HUD inicia oculta para jogadores');
-    assert.ok(hudApp.includes('allowNativeMenuToggle'), 'HUD controla visibilidade de F10 somente via allowNativeMenuToggle (Staff)');
+    assert.equal(hudHtml.includes('id="hud-native-hint"'), false, 'dica F10 removida da HUD na 12u');
+    assert.equal(hudApp.includes('hud-native-hint'), false, 'referencias a hud-native-hint removidas na 12u');
+    assert.equal(hudApp.includes('allowNativeMenuToggle'), false, 'HUD nao expoe mais toggle F10 nativo na 12u');
 
     const bookPayload = buildPlayerBookPayload({
         character: { id: 23, name: 'Teste E' },

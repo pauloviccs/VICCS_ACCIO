@@ -26,6 +26,7 @@ const statsEl = document.getElementById('page-stats');
 const classesBookEl = document.getElementById('page-classes-book');
 const lifeskillsBookEl = document.getElementById('page-lifeskills-book');
 const collectiblesBookEl = document.getElementById('page-collectibles-book');
+const gringottesBookEl = document.getElementById('page-gringottes-book');
 const grimoireEl = document.getElementById('page-grimoire');
 const reportFormEl = document.getElementById('page-report-form');
 const systemSettingsEl = document.getElementById('page-system-settings');
@@ -521,6 +522,7 @@ function formatNavTabTitle(tab) {
         character: 'Personagem',
         classes: 'Aulas',
         grimoire: 'Grimório',
+        economy: 'Gringottes',
         admin: 'Equipe',
         system: 'Sistema',
         help: 'Ajuda',
@@ -1149,6 +1151,7 @@ function renderActivePage() {
     if (page.classesView && classesBookEl && window.ViccsClassesBook?.createClassesBookRenderer) {
         lifeskillsBookEl?.classList?.add?.('hidden');
         collectiblesBookEl?.classList?.add?.('hidden');
+        gringottesBookEl?.classList?.add?.('hidden');
         statsEl.classList?.add?.('hidden');
         statsEl.replaceChildren();
         classesBookEl.classList?.remove?.('hidden');
@@ -1159,6 +1162,7 @@ function renderActivePage() {
     } else if (page.id === 'lifeskills' || page.lifeskillsView) {
         classesBookEl?.classList?.add?.('hidden');
         collectiblesBookEl?.classList?.add?.('hidden');
+        gringottesBookEl?.classList?.add?.('hidden');
         statsEl.classList?.add?.('hidden');
         statsEl.replaceChildren();
         const renderLifeskillsFallback = (message) => {
@@ -1202,6 +1206,7 @@ function renderActivePage() {
     } else if (page.id === 'collectibles' || page.collectiblesView) {
         classesBookEl?.classList?.add?.('hidden');
         lifeskillsBookEl?.classList?.add?.('hidden');
+        gringottesBookEl?.classList?.add?.('hidden');
         statsEl.classList?.add?.('hidden');
         statsEl.replaceChildren();
         const renderCollectiblesFallback = (message) => {
@@ -1243,16 +1248,60 @@ function renderActivePage() {
                 renderCollectiblesFallback('Ocorreu um erro ao exibir o Guia de Colecionáveis. Tente fechar e reabrir o livro.');
             }
         }
+    } else if (page.gringottes || page.id === 'economy') {
+        classesBookEl?.classList?.add?.('hidden');
+        lifeskillsBookEl?.classList?.add?.('hidden');
+        collectiblesBookEl?.classList?.add?.('hidden');
+        clausesEl?.classList?.add?.('hidden');
+        clausesEl?.replaceChildren?.();
+        statsEl.classList?.add?.('hidden');
+        statsEl.replaceChildren();
+        const renderGringottesFallback = (message) => {
+            if (!gringottesBookEl) {
+                statsEl.classList?.remove?.('hidden');
+                statsEl.replaceChildren(createStatCard({ label: 'Cofre de Gringotts', value: message }));
+                return;
+            }
+            const box = document.createElement('div');
+            box.className = 'gv-ledger-empty';
+            box.setAttribute('role', 'status');
+            box.textContent = message;
+            gringottesBookEl.replaceChildren(box);
+            gringottesBookEl.classList?.remove?.('hidden');
+        };
+        if (!gringottesBookEl) {
+            renderGringottesFallback('Não foi possível abrir o Cofre de Gringotts porque o contêiner da aba não está disponível.');
+        } else if (typeof window.ViccsGringottesTab?.render !== 'function') {
+            renderGringottesFallback('O módulo visual do Cofre de Gringotts não foi carregado. Recarregue a interface para tentar novamente.');
+        } else {
+            gringottesBookEl.classList?.remove?.('hidden');
+            try {
+                window.ViccsGringottesTab.render(gringottesBookEl, page.gringottes || {}, (actionId, payload) => {
+                    if (payload?.physicalOnly) return;
+                    send('action', {
+                        action: 'provider-action',
+                        providerId: page.providerId || 'viccs-economy:economy',
+                        actionId,
+                        payload,
+                    });
+                });
+            } catch (err) {
+                console.warn('[viccs-ui][book] erro ao renderizar Cofre de Gringotts:', err);
+                renderGringottesFallback('Ocorreu um erro ao exibir o Cofre de Gringotts. Tente fechar e reabrir o livro.');
+            }
+        }
     } else if (page.grimoire && typeof page.grimoire === 'object') {
         classesBookEl?.classList?.add?.('hidden');
         lifeskillsBookEl?.classList?.add?.('hidden');
         collectiblesBookEl?.classList?.add?.('hidden');
+        gringottesBookEl?.classList?.add?.('hidden');
         statsEl.classList?.add?.('hidden');
         statsEl.replaceChildren();
     } else {
         classesBookEl?.classList?.add?.('hidden');
         lifeskillsBookEl?.classList?.add?.('hidden');
         collectiblesBookEl?.classList?.add?.('hidden');
+        gringottesBookEl?.classList?.add?.('hidden');
         statsEl.classList?.remove?.('hidden');
         statsEl.replaceChildren(...statItems.map(createStatCard));
     }

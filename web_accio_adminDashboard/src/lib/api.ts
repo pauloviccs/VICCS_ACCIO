@@ -3,6 +3,11 @@ import type {
   HistoryEntry,
   ItemsCatalogResponse,
   ItemsFilterParams,
+  LauncherHistoryEntry,
+  LauncherManifestInfo,
+  LauncherPublishPayload,
+  LauncherSignedUploadResponse,
+  LauncherStatusResponse,
   ResourceDetail,
   ResourceSummary,
   ServerStatus,
@@ -228,6 +233,48 @@ export const dashboardApi = {
       historyEntry: HistoryEntry;
       catalog: ItemsCatalogResponse;
     }>(`/api/items/history/${encodeURIComponent(historyId)}/undo`, token, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    });
+  },
+
+  getLauncher(token: string, limit = 30) {
+    return apiRequest<LauncherStatusResponse>(`/api/launcher?limit=${limit}`, token);
+  },
+
+  createLauncherUploadUrl(
+    token: string,
+    payload: { fileName: string; contentType: string; sizeBytes: number },
+  ) {
+    return apiRequest<LauncherSignedUploadResponse>('/api/launcher/upload-url', token, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  publishLauncher(token: string, payload: LauncherPublishPayload) {
+    return apiRequest<{
+      bucket: string;
+      launcher: LauncherManifestInfo;
+      updatedAt: string | null;
+      preservedKeys: string[];
+      historyEntry: LauncherHistoryEntry;
+      history: LauncherHistoryEntry[];
+    }>('/api/launcher', token, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  undoLauncherHistory(token: string, historyId: string, reason = '') {
+    return apiRequest<{
+      bucket: string;
+      launcher: LauncherManifestInfo;
+      updatedAt: string | null;
+      preservedKeys: string[];
+      historyEntry: LauncherHistoryEntry;
+      history: LauncherHistoryEntry[];
+    }>(`/api/launcher/history/${encodeURIComponent(historyId)}/undo`, token, {
       method: 'POST',
       body: JSON.stringify({ reason }),
     });

@@ -21,16 +21,25 @@ const levelUpAfterEl = document.getElementById('hud-levelup-after');
 const levelUpGainsEl = document.getElementById('hud-levelup-gains');
 const healthRowEl = document.getElementById('hud-health-row');
 const healthFillEl = document.getElementById('hud-health-fill');
+const healthPctEl = document.getElementById('hud-health-pct');
 const shieldFillEl = document.getElementById('hud-shield-fill');
 const shieldPillEl = document.getElementById('hud-shield-pill');
 const shieldValEl = document.getElementById('hud-shield-val');
 const manaRowEl = document.getElementById('hud-mana-row');
 const manaFillEl = document.getElementById('hud-mana-fill');
+const manaPctEl = document.getElementById('hud-mana-pct');
 const manaDebuffPillEl = document.getElementById('hud-mana-debuff-pill');
 const hungerFillEl = document.getElementById('hud-hunger-fill');
 const thirstFillEl = document.getElementById('hud-thirst-fill');
 const hungerRowEl = document.getElementById('hud-hunger-row');
 const thirstRowEl = document.getElementById('hud-thirst-row');
+const xpBarEl = document.getElementById('hud-xp-bar');
+const xpFillEl = document.getElementById('hud-xp-fill');
+const actionBarEl = document.getElementById('hud-action-bar');
+const actionLabelEl = document.getElementById('hud-action-label');
+const actionPctEl = document.getElementById('hud-action-pct');
+const actionFillEl = document.getElementById('hud-action-fill');
+const vitalsEl = document.getElementById('hud-vitals');
 
 const wandStateEl = document.getElementById('hud-wand-state');
 const wandTextEl = document.getElementById('hud-wand-text');
@@ -46,7 +55,6 @@ const voicePttHintEl = document.getElementById('hud-voice-ptt-hint');
 const voicePttKeyEl = document.getElementById('hud-voice-ptt-key');
 const voiceTierHintEl = document.getElementById('hud-voice-tier-hint');
 const voiceTierKeyEl = document.getElementById('hud-voice-tier-key');
-const nativeHintEl = document.getElementById('hud-native-hint');
 const spellsBarEl = document.getElementById('hud-spells-bar');
 
 const compassWrapEl = document.getElementById('hud-compass-wrap');
@@ -74,7 +82,7 @@ const editorNotifOpacityValEl = document.getElementById('hud-ed-notif-opacity-va
 const WIDGET_LABELS = {
     compass: 'Bússola',
     quests: 'Missões',
-    vitals: 'Minimapa & Vitais',
+    vitals: 'Vitais & XP',
     spells: 'Magias & Atalhos',
     seasonClock: 'Relógio de Estações',
     notifications: 'Notificações',
@@ -221,6 +229,8 @@ let levelUpBannerTimer = null;
 let levelUpBannerExitTimer = null;
 let levelUpBannerDeferTimer = null;
 let levelUpBadgePulseTimer = null;
+let xpBarPulseTimer = null;
+let actionBarHideTimer = null;
 let levelUpBannerActive = null;
 let levelUpAudioCtx = null;
 let levelUpBannerHiddenByState = false;
@@ -445,6 +455,100 @@ function triggerLevelBadgePulse() {
         levelUpBadgePulseTimer = null;
         levelBadgeEl.classList.remove('is-level-pulse');
     }, 760);
+}
+
+function triggerXpBarPulse() {
+    if (!xpBarEl || isReducedMotionActive()) return;
+    if (xpBarPulseTimer) {
+        clearTimeout(xpBarPulseTimer);
+        xpBarPulseTimer = null;
+    }
+    xpBarEl.classList.remove('is-xp-pulse');
+    void xpBarEl.offsetWidth;
+    xpBarEl.classList.add('is-xp-pulse');
+    xpBarPulseTimer = setTimeout(() => {
+        xpBarPulseTimer = null;
+        xpBarEl.classList.remove('is-xp-pulse');
+    }, 720);
+}
+
+function updateXpBar(data = {}, options = {}) {
+    if (!xpFillEl) return;
+    const rawCur = Number(data.xpCurrent ?? data.xpIntoLevel ?? data.profile?.xpIntoLevel);
+    const rawNext = Number(data.xpNextLevel ?? data.xpNext ?? data.xpForNextLevel ?? data.profile?.xpForNextLevel);
+    const rawPct = Number(data.xpPercent ?? data.xpPct ?? data.profile?.xpPct);
+    let pct = null;
+    if (Number.isFinite(rawPct)) {
+        pct = Math.max(0, Math.min(100, rawPct));
+    } else if (Number.isFinite(rawCur) && Number.isFinite(rawNext) && rawNext > 0) {
+        pct = Math.max(0, Math.min(100, (rawCur / rawNext) * 100));
+    }
+    if (pct === null) return;
+    const rounded = Math.round(pct * 100) / 100;
+    xpFillEl.style.width = `${rounded}%`;
+    if (xpBarEl) {
+        xpBarEl.setAttribute?.('aria-valuenow', String(Math.round(rounded)));
+        if (Number.isFinite(rawCur) && Number.isFinite(rawNext) && rawNext > 0) {
+            const lvl = Number(data.levelAfter ?? data.level ?? data.profile?.level);
+            const lvlTxt = Number.isFinite(lvl) && lvl > 0 ? `Nv. ${Math.round(lvl)} · ` : '';
+            xpBarEl.title = `${lvlTxt}${Math.round(rawCur)}/${Math.round(rawNext)} XP (${Math.round(rounded)}%)`;
+        } else {
+            xpBarEl.title = `XP ${Math.round(rounded)}%`;
+        }
+    }
+    if (options.pulse) {
+        triggerXpBarPulse();
+    }
+}
+
+function hideActionBarImmediate() {
+    if (actionBarHideTimer) {
+        clearTimeout(actionBarHideTimer);
+        actionBarHideTimer = null;
+    }
+    if (actionBarEl) {
+        actionBarEl.classList.add('hidden');
+        actionBarEl.classList.remove('is-complete');
+    }
+}
+
+function renderActionProgress(payload = {}) {
+    if (!actionBarEl || !actionFillEl) return;
+    if (actionBarHideTimer) {
+        clearTimeout(actionBarHideTimer);
+        actionBarHideTimer = null;
+    }
+    if (!payload || payload.active === false || payload.cancelled) {
+        hideActionBarImmediate();
+        return;
+    }
+    const rawPct = Number(payload.percent ?? (Number.isFinite(Number(payload.progress)) ? Number(payload.progress) * 100 : NaN));
+    if (!Number.isFinite(rawPct)) {
+        hideActionBarImmediate();
+        return;
+    }
+    const pct = Math.max(0, Math.min(100, Math.round(rawPct)));
+    const label = String(payload.label || 'AÇÃO').trim().toUpperCase();
+    if (actionLabelEl) actionLabelEl.textContent = label;
+    if (actionPctEl) actionPctEl.textContent = `${pct}%`;
+    actionFillEl.style.width = `${pct}%`;
+    actionBarEl.setAttribute?.('aria-valuenow', String(pct));
+    actionBarEl.classList.remove('hidden', 'is-complete');
+    if (pct >= 100 && payload.autoHide !== false) {
+        actionBarEl.classList.add('is-complete');
+        actionBarHideTimer = setTimeout(() => {
+            actionBarHideTimer = null;
+            hideActionBarImmediate();
+        }, 420);
+        return;
+    }
+    const ttlMs = Number(payload.durationMs ?? payload.ttlMs ?? 0);
+    if (Number.isFinite(ttlMs) && ttlMs > 0) {
+        actionBarHideTimer = setTimeout(() => {
+            actionBarHideTimer = null;
+            hideActionBarImmediate();
+        }, Math.min(30000, Math.max(300, ttlMs)));
+    }
 }
 
 function clearLevelUpTimers() {
@@ -870,19 +974,29 @@ function drawArcaneRadar(playerYaw, activeTarget, hudData = null) {
     const h = minimapRadarCanvas.height;
     const cx = w / 2;
     const cy = h / 2;
+    const clipRadius = Math.max(10, Math.min(cx, cy) - 2);
 
     ctx.clearRect(0, 0, w, h);
 
+    // Recorte circular de astrolábio para mapa, grade, vinheta e blips
+    if (typeof ctx.save === 'function') ctx.save();
+    if (typeof ctx.arc === 'function' && typeof ctx.clip === 'function') {
+        ctx.beginPath();
+        ctx.arc(cx, cy, clipRadius, 0, Math.PI * 2);
+        ctx.clip();
+    }
+
     if (hudData?.minimapImage && !lastUriWasBrightBlank && lastValidatedUri) {
-        ctx.strokeStyle = 'rgba(212, 175, 55, 0.24)';
+        ctx.strokeStyle = 'rgba(216, 155, 53, 0.24)';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.arc(cx, cy, Math.round(w * 0.33), 0, Math.PI * 2);
         ctx.stroke();
-        ctx.strokeStyle = 'rgba(212, 175, 55, 0.14)';
+        ctx.strokeStyle = 'rgba(216, 155, 53, 0.14)';
         ctx.beginPath();
         ctx.arc(cx, cy, Math.round(w * 0.18), 0, Math.PI * 2);
         ctx.stroke();
+        if (typeof ctx.restore === 'function') ctx.restore();
         return;
     }
 
@@ -997,8 +1111,10 @@ function drawArcaneRadar(playerYaw, activeTarget, hudData = null) {
             const relY = ((bUv.v - pUv.v) / (spec.bounds ? dvHalf : 0.5)) * (h / 2);
             let px = cx + relX;
             let py = cy + relY;
-            const pad = 10;
-            const outOfBox = px < pad || px > w - pad || py < pad || py > h - pad;
+            const pad = 12;
+            const maxR = clipRadius - pad;
+            const distFromCenter = Math.hypot(relX, relY);
+            const outOfBox = distFromCenter > maxR;
             if (outOfBox && !blip.clampEdge) continue;
 
             if (Number(blip.radiusCm) > 0 && !outOfBox) {
@@ -1016,12 +1132,9 @@ function drawArcaneRadar(playerYaw, activeTarget, hudData = null) {
                 ctx.restore();
             }
 
-            if (outOfBox) {
-                const ang = Math.atan2(relY, relX);
-                const maxR = (w / 2) - pad;
-                const scale = Math.min(Math.abs(maxR / (Math.cos(ang) || 1e-6)), Math.abs(maxR / (Math.sin(ang) || 1e-6)));
-                px = cx + Math.cos(ang) * scale;
-                py = cy + Math.sin(ang) * scale;
+            if (outOfBox && distFromCenter > 0) {
+                px = cx + (relX / distFromCenter) * maxR;
+                py = cy + (relY / distFromCenter) * maxR;
             }
 
             const isNpc = blip.category === 'npc';
@@ -1060,6 +1173,26 @@ function drawArcaneRadar(playerYaw, activeTarget, hudData = null) {
                 ctx.restore();
             }
         }
+    }
+
+    if (typeof ctx.restore === 'function') ctx.restore();
+
+    // Tiques sutis de astrolábio na borda circular
+    if (typeof ctx.beginPath === 'function' && typeof ctx.stroke === 'function') {
+        ctx.save?.();
+        ctx.strokeStyle = 'rgba(245, 210, 118, 0.38)';
+        ctx.lineWidth = 1;
+        for (let i = 0; i < 16; i += 1) {
+            const ang = (i * Math.PI) / 8;
+            const isMajor = i % 4 === 0;
+            const rOuter = clipRadius - 1;
+            const rInner = rOuter - (isMajor ? 6 : 3);
+            ctx.beginPath();
+            ctx.moveTo(cx + Math.cos(ang) * rInner, cy + Math.sin(ang) * rInner);
+            ctx.lineTo(cx + Math.cos(ang) * rOuter, cy + Math.sin(ang) * rOuter);
+            ctx.stroke();
+        }
+        ctx.restore?.();
     }
 }
 
@@ -1855,7 +1988,7 @@ function getWidgetMap() {
     return {
         compass: compassWrapEl,
         quests: questCardEl,
-        vitals: bottomLeftEl,
+        vitals: vitalsEl || bottomLeftEl,
         spells: bottomRightEl,
         seasonClock: document.getElementById('hud-season-clock'),
         notifications: notifyAnchorEl,
@@ -2222,7 +2355,12 @@ function renderHud(data = {}) {
 
     const hp = Number(data.health ?? data.needs?.health);
     const maxHp = Number(data.maxHealth ?? data.needs?.maxHealth ?? 100);
-    setBar(healthFillEl, Number.isFinite(hp) ? hp : 100, Number.isFinite(maxHp) ? maxHp : 100);
+    const hpSafe = Number.isFinite(hp) ? hp : 100;
+    const maxHpSafe = Number.isFinite(maxHp) && maxHp > 0 ? maxHp : 100;
+    setBar(healthFillEl, hpSafe, maxHpSafe);
+    if (healthPctEl) {
+        healthPctEl.textContent = `${Math.max(0, Math.min(100, Math.round((hpSafe / maxHpSafe) * 100)))}%`;
+    }
 
     const needs = data.needs || {};
     const evaluatedAlerts = needsAlertTracker
@@ -2250,8 +2388,12 @@ function renderHud(data = {}) {
 
     const manaVal = Number(needs.manaExact ?? needs.mana ?? 100);
     const manaMax = Number(needs.manaMax ?? 100);
+    const manaMaxSafe = Number.isFinite(manaMax) && manaMax > 0 ? manaMax : 100;
     lastKnownMana = Number.isFinite(manaVal) ? manaVal : 100;
-    setBar(manaFillEl, lastKnownMana, manaMax);
+    setBar(manaFillEl, lastKnownMana, manaMaxSafe);
+    if (manaPctEl) {
+        manaPctEl.textContent = `${Math.max(0, Math.min(100, Math.round((lastKnownMana / manaMaxSafe) * 100)))}%`;
+    }
     const isDrainingMana = Boolean(data.spells?.draining || data.spells?.activeSpell);
     const manaMult = Number(needs.manaRegenMultiplier ?? 1);
     const manaDebuffed = Boolean(needs.warnings?.manaRegenDebuff || manaMult < 0.99);
@@ -2331,14 +2473,23 @@ function renderHud(data = {}) {
         }
     }
     if (data.galleons !== null && data.galleons !== undefined && data.galleons !== '') {
+        const gNum = Number(data.galleons);
+        const gText = Number.isFinite(gNum)
+            ? (typeof gNum.toLocaleString === 'function' ? gNum.toLocaleString('pt-BR') : String(gNum))
+            : String(data.galleons);
         if (galleonsTextEl) {
-            galleonsTextEl.textContent = `${data.galleons} Galeões`;
+            galleonsTextEl.textContent = gText;
         } else {
-            galleonsEl.textContent = `${data.galleons} Galeões`;
+            galleonsEl.textContent = gText;
         }
         galleonsEl.style.display = '';
     } else {
         galleonsEl.style.display = 'none';
+    }
+
+    updateXpBar(data);
+    if (data.actionProgress && typeof data.actionProgress === 'object') {
+        renderActionProgress(data.actionProgress);
     }
 
     renderSpells(data.spells || null, lastKnownMana);
@@ -2356,10 +2507,6 @@ function renderHud(data = {}) {
         npcRangeCm: data.compassNpcRangeCm,
         maxMarkers: data.compassMaxMarkers,
     });
-
-    if (nativeHintEl) {
-        nativeHintEl.classList.toggle('hidden', !Boolean(data.allowNativeMenuToggle));
-    }
 
     renderVoiceHud(data.voice || null);
     if (Array.isArray(data.npcTags)) {
@@ -2475,6 +2622,7 @@ window.addEventListener('viccs:ui:hud:xp', (ev) => {
             triggerLevelBadgePulse();
         }
     }
+    updateXpBar(d, { pulse: true });
     if (feedbackQueue) {
         const now = Date.now();
         feedbackQueue.pushXp(d, now);
@@ -2489,6 +2637,9 @@ window.addEventListener('viccs:ui:hud:xp', (ev) => {
             tryShowNextLevelUpBanner();
         }
     }
+});
+window.addEventListener('viccs:ui:hud:actionProgress', (ev) => {
+    renderActionProgress(ev.detail || {});
 });
 window.addEventListener('viccs:ui:hud:levelUp', (ev) => {
     const d = ev.detail || {};
@@ -2545,6 +2696,7 @@ window.addEventListener('viccs:ui:hud:hide', () => {
         levelUpBannerEl.classList.remove('is-entering', 'is-exiting');
     }
     hideFeedbackStripImmediate();
+    hideActionBarImmediate();
     if (!editorOpen) {
         rootEl.classList.remove('hud-fade-reveal');
         rootEl.classList.add('hidden');
@@ -2656,6 +2808,7 @@ if (typeof Web !== 'undefined' && typeof Web.on === 'function') {
             window.dispatchEvent(new CustomEvent('viccs:ui:hud:levelUp', { detail: d || {} }));
         } catch (_) {}
     });
+    Web.on('viccs:ui:hud:actionProgress', (d) => renderActionProgress(d || {}));
 }
 window.addEventListener('viccs:ui:theme', (ev) => applyTheme(ev.detail?.house));
 

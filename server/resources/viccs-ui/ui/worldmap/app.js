@@ -18,6 +18,8 @@
         'quest',
         'npc',
         'shop',
+        'bank',
+        'mail',
         'travel',
         'landmark',
         'danger',
@@ -35,7 +37,12 @@
         star: 'quest',
         npc: 'npc',
         shop: 'shop',
-        bank: 'shop',
+        bank: 'bank',
+        gringotts: 'bank',
+        mail: 'mail',
+        post: 'mail',
+        owl: 'mail',
+        correio: 'mail',
         travel: 'travel',
         broom: 'travel',
         danger: 'danger',
@@ -62,6 +69,8 @@
         quest: 'Missão Ativa',
         npc: 'NPC do Mundo',
         shop: 'Loja Oficial',
+        bank: 'Gringottes',
+        mail: 'Correio',
         travel: 'Chama de Flu',
         landmark: 'Local Oficial',
         danger: 'Perigo & Masmorra',
@@ -88,6 +97,7 @@
         wand: 'M',
         magic: 'M',
         bank: 'B',
+        mail: 'C',
         house: 'H',
         danger: 'X',
         skull: 'X',
@@ -106,15 +116,36 @@
     const BLIP_ICON_FILES = {
         quest: 'blip_quest.png',
         shop: 'blip_shop.png',
+        bank: 'blip_bank.png',
+        mail: 'blip_mail.png',
         travel: 'blip_travel.png',
         danger: 'blip_danger.png',
         landmark: 'blip_landmark.png',
         house: 'blip_house.png',
         magic: 'blip_magic.png',
         potion: 'blip_potion.png',
-        lifeskill: 'blip_potion.png',
-        nodes: 'blip_potion.png',
+        lifeskill: 'blip_lifeskill.png',
+        nodes: 'blip_nodes.png',
     };
+
+    const ZONE_DEFAULT_COLORS = {
+        safe: '#D89B35',
+        caution: '#C98A2B',
+        dangerous: '#8E2428',
+        lethal: '#6B1F4E',
+    };
+
+    const PAPER_LEGEND_CATS = [
+        'landmark',
+        'travel',
+        'shop',
+        'bank',
+        'mail',
+        'lifeskill',
+        'nodes',
+        'danger',
+        'quest',
+    ];
 
     const state = {
         open: false,
@@ -129,6 +160,7 @@
         isStaff: false,
         search: '',
         category: 'all',
+        hiddenCategories: new Set(),
         selectedId: null,
         hoveredId: null,
         waypoint: null,
@@ -138,6 +170,7 @@
             showQuests: true,
             showCustomBlips: true,
             showNpcs: true,
+            showZones: true,
         },
         discoveredNodeIds: null,
         sources: {
@@ -147,6 +180,7 @@
             npcs: [],
             native: [],
             players: [],
+            zones: [],
         },
         camera: {
             centerU: 0.5,
@@ -485,6 +519,9 @@
     }
 
     function matchesFilter(blip, catFilter, searchStr) {
+        if (blip.id !== '__waypoint__' && state.hiddenCategories && state.hiddenCategories.has(blip.category)) {
+            return false;
+        }
         if (catFilter && catFilter !== 'all') {
             if (blip.category !== catFilter) return false;
         }
@@ -501,6 +538,8 @@
             quest: 0,
             npc: 0,
             shop: 0,
+            bank: 0,
+            mail: 0,
             travel: 0,
             landmark: 0,
             danger: 0,
@@ -518,6 +557,21 @@
             const el = $(`wm-cnt-${k}`);
             if (el) el.textContent = String(v);
         }
+        for (const k of PAPER_LEGEND_CATS) {
+            const lEl = $(`wm-lcnt-${k}`);
+            if (lEl) lEl.textContent = String(counts[k] || 0);
+        }
+        const legendButtons = typeof document?.querySelectorAll === 'function'
+            ? document.querySelectorAll('.wm-paper-legend-item')
+            : [];
+        legendButtons.forEach((btn) => {
+            const cat = btn.dataset?.legendCat;
+            const hidden = Boolean(cat && state.hiddenCategories?.has(cat));
+            btn.classList?.toggle('is-off', hidden);
+            if (typeof btn.setAttribute === 'function') {
+                btn.setAttribute('aria-pressed', hidden ? 'false' : 'true');
+            }
+        });
     }
 
     function formatDist(pos) {
@@ -830,6 +884,180 @@
         if (lblEl) lblEl.textContent = `${chosen} m`;
     }
 
+    function resolveZoneStrokeColor(zone) {
+        const explicit = String(zone?.color || '').trim();
+        if (explicit) return explicit;
+        const cat = String(zone?.category || 'safe').trim().toLowerCase();
+        return ZONE_DEFAULT_COLORS[cat] || '#8E2428';
+    }
+
+    function getZoneBoxCorners(center, length, width, headingDeg = 0) {
+        const cx = Number(center?.x) || 0;
+        const cy = Number(center?.y) || 0;
+        const hl = Math.max(10, Number(length) || 200) * 0.5;
+        const hw = Math.max(10, Number(width) || 200) * 0.5;
+        const rad = (Number(headingDeg) || 0) * (Math.PI / 180);
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+        return [
+            { x: cx + (-hl * cos) - (-hw * sin), y: cy + (-hl * sin) + (-hw * cos) },
+            { x: cx + (hl * cos) - (-hw * sin), y: cy + (hl * sin) + (-hw * cos) },
+            { x: cx + (hl * cos) - (hw * sin), y: cy + (hl * sin) + (hw * cos) },
+            { x: cx + (-hl * cos) - (hw * sin), y: cy + (-hl * sin) + (hw * cos) },
+        ];
+    }
+
+    function matchesCurrentMapZone(zone) {
+        if (!zone || typeof zone !== 'object') return false;
+        const shape = String(zone.shape || zone.kind || zone.type || 'polygon').trim().toLowerCase();
+        const refPos = zone.center
+            || (Array.isArray(zone.points) && zone.points[0] ? zone.points[0] : null);
+        if (!refPos || !Number.isFinite(Number(refPos.x)) || !Number.isFinite(Number(refPos.y))) return false;
+        if (shape === 'polygon' && (!Array.isArray(zone.points) || zone.points.length < 3)) return false;
+        if ((shape === 'circle' || shape === 'sphere') && !(Number(zone.radius ?? zone.radiusCm) > 0)) return false;
+        const zoneMapId = zone.mapId || Proj.resolveMapId(zone.areaId || state.playerAreaId, refPos, { detail: true });
+        if (state.mapId === 'tactical_grid') {
+            return zoneMapId === 'tactical_grid' || (zone.areaId && zone.areaId === state.playerAreaId);
+        }
+        if (state.mapId === 'hogwarts') {
+            return (zoneMapId === 'hogwarts' || Proj.inMapGeofence(refPos, 'hogwarts')) && isWithinCurrentMapBounds(refPos);
+        }
+        if (state.mapId === 'hogsmeade') {
+            return (zoneMapId === 'hogsmeade' || (Proj.isOverlandFamily(zoneMapId) && Proj.inMapGeofence(refPos, 'hogsmeade')))
+                && isWithinCurrentMapBounds(refPos);
+        }
+        if (state.mapId === 'overland') {
+            return Proj.isOverlandFamily(zoneMapId) && isWithinCurrentMapBounds(refPos);
+        }
+        return zoneMapId === state.mapId && isWithinCurrentMapBounds(refPos);
+    }
+
+    function drawZonesOverlay(box, spec, anchor, cssW, cssH) {
+        if (state.config?.showZones === false) return 0;
+        const zones = Array.isArray(state.sources.zones) ? state.sources.zones : [];
+        if (!zones.length) return 0;
+
+        let rendered = 0;
+        for (const zone of zones) {
+            if (!matchesCurrentMapZone(zone)) continue;
+            const rawShape = String(zone.shape || zone.kind || zone.type || 'polygon').trim().toLowerCase();
+            const shape = (rawShape === 'sphere' || rawShape === 'circle' || rawShape === 'cylinder')
+                ? 'circle'
+                : (rawShape === 'box' || rawShape === 'rect' || rawShape === 'rectangle' ? 'box' : 'polygon');
+            const color = resolveZoneStrokeColor(zone);
+            const isDanger = zone.category === 'dangerous' || zone.category === 'lethal';
+            let labelX = 0;
+            let labelY = 0;
+            let maxDim = 0;
+
+            ctx.save();
+            if (shape === 'circle') {
+                const uv = Proj.projectWorldToUV(zone.center.x, zone.center.y, spec, anchor);
+                const cx = box.ox + uv.u * box.drawW;
+                const cy = box.oy + uv.v * box.drawH;
+                const radCm = Number(zone.radius ?? zone.radiusCm) || 0;
+                const radPx = Math.max(8, (radCm / (spec.worldWidthCm || 18000)) * box.drawW);
+                if (cx + radPx < -40 || cy + radPx < -40 || cx - radPx > cssW + 40 || cy - radPx > cssH + 40) {
+                    ctx.restore();
+                    continue;
+                }
+                ctx.beginPath();
+                ctx.arc(cx, cy, radPx, 0, Math.PI * 2);
+                ctx.fillStyle = color;
+                ctx.globalAlpha = isDanger ? 0.14 : 0.10;
+                ctx.fill();
+                ctx.globalAlpha = isDanger ? 0.86 : 0.72;
+                ctx.lineWidth = isDanger ? 2.1 : 1.7;
+                ctx.setLineDash([7, 5]);
+                ctx.strokeStyle = color;
+                ctx.stroke();
+                labelX = cx;
+                labelY = cy;
+                maxDim = radPx * 2;
+            } else {
+                const worldPts = shape === 'box'
+                    ? getZoneBoxCorners(zone.center, zone.length, zone.width, zone.heading)
+                    : zone.points;
+                if (!Array.isArray(worldPts) || worldPts.length < 3) {
+                    ctx.restore();
+                    continue;
+                }
+                let minX = Infinity;
+                let maxX = -Infinity;
+                let minY = Infinity;
+                let maxY = -Infinity;
+                let sumX = 0;
+                let sumY = 0;
+                const screenPts = worldPts.map((pt) => {
+                    const uv = Proj.projectWorldToUV(pt.x, pt.y, spec, anchor);
+                    const sx = box.ox + uv.u * box.drawW;
+                    const sy = box.oy + uv.v * box.drawH;
+                    if (sx < minX) minX = sx;
+                    if (sx > maxX) maxX = sx;
+                    if (sy < minY) minY = sy;
+                    if (sy > maxY) maxY = sy;
+                    sumX += sx;
+                    sumY += sy;
+                    return { x: sx, y: sy };
+                });
+                if (maxX < -40 || maxY < -40 || minX > cssW + 40 || minY > cssH + 40) {
+                    ctx.restore();
+                    continue;
+                }
+                ctx.beginPath();
+                ctx.moveTo(screenPts[0].x, screenPts[0].y);
+                for (let i = 1; i < screenPts.length; i += 1) {
+                    ctx.lineTo(screenPts[i].x, screenPts[i].y);
+                }
+                ctx.closePath();
+                ctx.fillStyle = color;
+                ctx.globalAlpha = isDanger ? 0.14 : 0.10;
+                ctx.fill();
+                ctx.globalAlpha = isDanger ? 0.88 : 0.72;
+                ctx.lineWidth = isDanger ? 2.1 : 1.7;
+                ctx.setLineDash([7, 5]);
+                ctx.strokeStyle = color;
+                ctx.stroke();
+                labelX = sumX / screenPts.length;
+                labelY = sumY / screenPts.length;
+                maxDim = Math.max(maxX - minX, maxY - minY);
+            }
+            ctx.restore();
+
+            // Progressive disclosure: zoom distante mostra regiões maiores; zoom próximo revela subáreas
+            const title = String(zone.name || zone.label || '').trim().toUpperCase();
+            const showZoneTitle = title && (
+                state.camera.zoom >= 1.35
+                || maxDim >= 82
+                || (isDanger && maxDim >= 42)
+            );
+            if (showZoneTitle) {
+                const fontSize = Math.max(10, Math.min(14, Math.round(10 + state.camera.zoom * 1.15)));
+                ctx.save();
+                ctx.font = `700 ${fontSize}px "Cinzel", Georgia, serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.lineWidth = 3.5;
+                ctx.strokeStyle = 'rgba(244, 231, 198, 0.90)';
+                ctx.strokeText(title, labelX, labelY);
+                ctx.fillStyle = isDanger ? '#5D1518' : '#351F10';
+                ctx.fillText(title, labelX, labelY);
+                if (state.camera.zoom >= 1.85 && zone.subtitle) {
+                    ctx.font = 'italic 600 10.5px "EB Garamond", Georgia, serif';
+                    ctx.lineWidth = 2.8;
+                    ctx.strokeStyle = 'rgba(244, 231, 198, 0.86)';
+                    ctx.strokeText(String(zone.subtitle), labelX, labelY + fontSize + 3);
+                    ctx.fillStyle = '#4A2B18';
+                    ctx.fillText(String(zone.subtitle), labelX, labelY + fontSize + 3);
+                }
+                ctx.restore();
+            }
+
+            rendered += 1;
+        }
+        return rendered;
+    }
+
     function draw() {
         if (!canvas || !ctx || !state.open) return;
         const dpr = Math.max(1, Math.min(2, global.devicePixelRatio || 1));
@@ -920,35 +1148,62 @@
             ctx.lineTo(box.ox + box.drawW, gy);
             ctx.stroke();
         }
+
+        // Vinheta quente de pergaminho sobre a folha de mapa
+        if (typeof ctx.createRadialGradient === 'function') {
+            const vcx = box.ox + box.drawW * 0.5;
+            const vcy = box.oy + box.drawH * 0.5;
+            const vr = Math.max(box.drawW, box.drawH) * 0.68;
+            const grad = ctx.createRadialGradient(vcx, vcy, vr * 0.42, vcx, vcy, vr);
+            grad.addColorStop(0, 'rgba(245, 228, 188, 0)');
+            grad.addColorStop(1, 'rgba(46, 26, 12, 0.34)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(box.ox, box.oy, box.drawW, box.drawH);
+        }
         ctx.restore();
 
         // Moldura dupla arcana em volta da folha de mapa
-        ctx.strokeStyle = 'rgba(216, 155, 53, 0.56)';
+        ctx.strokeStyle = 'rgba(216, 155, 53, 0.62)';
         ctx.lineWidth = 2;
         ctx.strokeRect(box.ox, box.oy, box.drawW, box.drawH);
-        ctx.strokeStyle = 'rgba(216, 155, 53, 0.18)';
+        ctx.strokeStyle = 'rgba(142, 36, 40, 0.32)';
         ctx.lineWidth = 1;
         ctx.strokeRect(box.ox - 5, box.oy - 5, box.drawW + 10, box.drawH + 10);
 
         // Nomes caligráficos sutis das regiões de Hogwarts Legacy em Terras Altas (1:1)
+        // Progressive disclosure: em zoom distante destaca regiões principais sem poluir
         if (spec.id === 'overland' && Array.isArray(Proj.HIGHLAND_REGION_CENTERS)) {
+            const majorOnly = state.camera.zoom < 1.25;
+            const majorSet = new Set([
+                'Floresta Proibida',
+                'Vale de Hogsmeade',
+                'Vale de Hogwarts',
+                'Região de Feldcroft',
+                'Costa de Poidsear',
+                'Costa de Clagmar',
+            ]);
             ctx.save();
-            ctx.font = 'italic 600 11.5px Georgia, serif';
+            const rFont = Math.max(10.5, Math.min(13.5, Math.round(10 + state.camera.zoom * 1.1)));
+            ctx.font = `700 ${rFont}px "Cinzel", Georgia, serif`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             for (const reg of Proj.HIGHLAND_REGION_CENTERS) {
+                if (majorOnly && !majorSet.has(reg.label)) continue;
                 const rUv = Proj.projectWorldToUV(reg.x, reg.y, spec);
                 const rx = box.ox + rUv.u * box.drawW;
                 const ry = box.oy + rUv.v * box.drawH;
                 if (rx < -80 || ry < -20 || rx > cssW + 80 || ry > cssH + 20) continue;
-                ctx.lineWidth = 3;
-                ctx.strokeStyle = 'rgba(245, 210, 118, 0.72)';
+                ctx.lineWidth = 3.2;
+                ctx.strokeStyle = 'rgba(244, 231, 198, 0.86)';
                 ctx.strokeText(reg.label.toUpperCase(), rx, ry);
-                ctx.fillStyle = 'rgba(43, 8, 10, 0.88)';
+                ctx.fillStyle = 'rgba(48, 22, 14, 0.90)';
                 ctx.fillText(reg.label.toUpperCase(), rx, ry);
             }
             ctx.restore();
         }
+
+        // 0. Zonas reais (viccs-zones) projetadas sobre o mapa medieval
+        drawZonesOverlay(box, spec, anchor, cssW, cssH);
 
         const searchStr = String(state.search || '').trim().toLowerCase();
         const visibleBlips = collectBlipsForCurrentMap().filter((b) => matchesFilter(b, state.category, searchStr));
@@ -1223,8 +1478,38 @@
 
         document.querySelectorAll('.wm-filter-btn').forEach((btn) => {
             btn.addEventListener('click', () => {
-                state.category = btn.dataset.cat || 'all';
+                const cat = btn.dataset.cat || 'all';
+                state.category = cat;
+                if (cat !== 'all' && state.hiddenCategories?.has(cat)) {
+                    state.hiddenCategories.delete(cat);
+                }
                 document.querySelectorAll('.wm-filter-btn').forEach((b) => b.classList.toggle('active', b === btn));
+                renderLegendAndInspector();
+                draw();
+            });
+        });
+
+        // Legenda Flutuante em Pergaminho: recolher/expandir e alternar visibilidade com 1 clique
+        $('wm-paper-legend-toggle')?.addEventListener('click', () => {
+            const panel = $('wm-paper-legend');
+            const tBtn = $('wm-paper-legend-toggle');
+            if (!panel) return;
+            const collapsed = panel.classList.toggle('collapsed');
+            if (tBtn) {
+                tBtn.textContent = collapsed ? '+' : '−';
+                tBtn.setAttribute?.('aria-expanded', collapsed ? 'false' : 'true');
+            }
+        });
+
+        document.querySelectorAll('.wm-paper-legend-item').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const cat = btn.dataset?.legendCat;
+                if (!cat) return;
+                if (state.hiddenCategories.has(cat)) {
+                    state.hiddenCategories.delete(cat);
+                } else {
+                    state.hiddenCategories.add(cat);
+                }
                 renderLegendAndInspector();
                 draw();
             });
@@ -1415,6 +1700,7 @@
         if (Array.isArray(d.npcs)) state.sources.npcs = d.npcs;
         if (Array.isArray(d.native)) state.sources.native = d.native;
         if (Array.isArray(d.players)) state.sources.players = d.players;
+        if (Array.isArray(d.zones)) state.sources.zones = d.zones;
         if (Array.isArray(d.discoveredNodeIds)) {
             state.discoveredNodeIds = new Set(d.discoveredNodeIds.map((x) => String(x || '').trim()).filter(Boolean));
         }
@@ -1450,12 +1736,21 @@
         if (Array.isArray(d.npcs)) state.sources.npcs = d.npcs;
         if (Array.isArray(d.native)) state.sources.native = d.native;
         if (Array.isArray(d.players)) state.sources.players = d.players;
+        if (Array.isArray(d.zones)) state.sources.zones = d.zones;
         if (Array.isArray(d.discoveredNodeIds)) {
             state.discoveredNodeIds = new Set(d.discoveredNodeIds.map((x) => String(x || '').trim()).filter(Boolean));
         }
         if (state.open) {
             renderLegendAndInspector();
             draw();
+        }
+    });
+
+    onGame('viccs:ui:worldmap:zones', (raw) => {
+        const d = parseJson(raw, {});
+        if (Array.isArray(d.zones)) {
+            state.sources.zones = d.zones;
+            if (state.open) draw();
         }
     });
 

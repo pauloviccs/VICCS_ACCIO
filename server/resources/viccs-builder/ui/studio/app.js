@@ -285,19 +285,28 @@
             card.tabIndex = 0;
 
             const thumbWrap = document.createElement('div');
-            thumbWrap.className = 'asset-thumb-wrap';
-            const art = Art.resolvePropArt ? Art.resolvePropArt(item) : { src: '', fallback: '', isNativeIcon: false };
+            const art = Art.resolvePropArt ? Art.resolvePropArt(item) : { src: '', fallback: '', isNativeIcon: false, isHlPropIcon: false };
+            const isSvgFallback = !art.isNativeIcon || /\.svg(?:[?#].*)?$/i.test(String(art.src || ''));
+            thumbWrap.className = `asset-thumb-wrap${art.isHlPropIcon ? ' is-hl-prop' : (isSvgFallback ? ' is-fallback' : '')}`;
             const img = document.createElement('img');
-            img.className = 'asset-thumb';
+            img.className = `asset-thumb${art.isHlPropIcon ? ' is-hl-prop-img' : (isSvgFallback ? ' is-fallback-svg' : '')}`;
             img.alt = item.label || item.id;
             img.src = art.src || art.fallback || '';
             img.onerror = () => {
-                if (art.fallback && img.src !== art.fallback) img.src = art.fallback;
+                if (art.fallback && img.src !== art.fallback) {
+                    img.src = art.fallback;
+                    img.classList.remove('is-hl-prop-img');
+                    img.classList.add('is-fallback-svg');
+                    thumbWrap.classList.remove('is-hl-prop');
+                    thumbWrap.classList.add('is-fallback');
+                    badge.textContent = 'Categoria';
+                    badge.classList.add('is-fallback');
+                }
             };
             thumbWrap.appendChild(img);
 
             const badge = document.createElement('span');
-            badge.className = 'asset-badge';
+            badge.className = `asset-badge${art.isNativeIcon ? ' is-native' : ' is-fallback'}`;
             if (item.renderRisk === 'sublevel') {
                 badge.textContent = 'Subnível HL';
                 badge.style.borderColor = 'rgba(240, 178, 72, 0.7)';
@@ -2660,6 +2669,12 @@
     });
 
     enhanceSelectsSafe();
+    if (Art.loadPropIconMap) {
+        Art.loadPropIconMap().then(() => {
+            if ((state.catalog?.items || []).length > 0) renderCatalog();
+            if ((state.props || []).length > 0 || (state.levelOverrides || []).length > 0) renderNearbyProps();
+        });
+    }
     emitToClient('viccs:builder:studio:ready', {});
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 

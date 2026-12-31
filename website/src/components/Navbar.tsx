@@ -7,6 +7,7 @@ import { resolveDiscordAvatarUrl } from '../lib/supabase';
 import { formatCrystalBalance } from '../lib/crystalsCatalog';
 import { AccioIcon, AccioIconName } from './AccioIcon';
 import { AccioEmblem } from './ArcaneOrnaments';
+import { LauncherDownloadButton } from './LauncherDownloadButton';
 
 interface NavbarProps {
   user: DiscordUser | null;
@@ -338,6 +339,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Ações da Conta & Utilitários (Direita) */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <LauncherDownloadButton variant="navbar" className="hidden md:block" />
           {/* Seletor de Casa Dinâmico */}
           <div className="relative" ref={houseDropdownRef}>
             <button

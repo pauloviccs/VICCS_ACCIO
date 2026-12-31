@@ -59,6 +59,10 @@
                                     id="wm-cnt-npc">0</span></button>
                             <button type="button" class="wm-filter-btn" data-cat="shop">Lojas <span
                                     id="wm-cnt-shop">0</span></button>
+                            <button type="button" class="wm-filter-btn" data-cat="bank">Gringottes <span
+                                    id="wm-cnt-bank">0</span></button>
+                            <button type="button" class="wm-filter-btn" data-cat="mail">Correio <span
+                                    id="wm-cnt-mail">0</span></button>
                             <button type="button" class="wm-filter-btn" data-cat="travel">Chama de Flu <span
                                     id="wm-cnt-travel">0</span></button>
                             <button type="button" class="wm-filter-btn" data-cat="landmark">Locais &amp; Marcos <span
@@ -106,12 +110,104 @@
                         <button type="button" class="wm-floor-btn" data-floor="torres">Torres &amp; Astronomia</button>
                     </div>
 
-                    <!-- Rosa dos Ventos Canto Superior Direito -->
-                    <div class="wm-rose-overlay" aria-hidden="true">
-                        <span class="wm-rose-n">N</span>
-                        <div class="wm-rose-ring">
-                            <div class="wm-rose-arrow"></div>
+                    <!-- Vinheta quente de pergaminho & borda ornamental fina -->
+                    <div class="wm-parchment-vignette" aria-hidden="true"></div>
+
+                    <!-- Legenda Flutuante em Pergaminho (Lado Direito, retrátil, 1 clique filtra) -->
+                    <aside class="wm-paper-legend" id="wm-paper-legend" aria-label="Legenda do Mapa">
+                        <div class="wm-paper-legend-head">
+                            <span class="wm-paper-legend-title">Legenda</span>
+                            <button type="button" class="wm-paper-legend-toggle" id="wm-paper-legend-toggle"
+                                title="Recolher ou Expandir Legenda" aria-expanded="true">−</button>
                         </div>
+                        <div class="wm-paper-legend-body" id="wm-paper-legend-body">
+                            <button type="button" class="wm-paper-legend-item" data-legend-cat="landmark"
+                                aria-pressed="true">
+                                <img src="fw://resources/viccs-ui/ui/assets/maps/blips/blip_landmark.png" alt="" />
+                                <span class="wm-paper-legend-label">Locais &amp; Hogsmeade</span>
+                                <span class="wm-paper-legend-cnt" id="wm-lcnt-landmark">0</span>
+                            </button>
+                            <button type="button" class="wm-paper-legend-item" data-legend-cat="travel"
+                                aria-pressed="true">
+                                <img src="fw://resources/viccs-ui/ui/assets/maps/blips/blip_travel.png" alt="" />
+                                <span class="wm-paper-legend-label">Rede de Flu</span>
+                                <span class="wm-paper-legend-cnt" id="wm-lcnt-travel">0</span>
+                            </button>
+                            <button type="button" class="wm-paper-legend-item" data-legend-cat="shop"
+                                aria-pressed="true">
+                                <img src="fw://resources/viccs-ui/ui/assets/maps/blips/blip_shop.png" alt="" />
+                                <span class="wm-paper-legend-label">Lojas</span>
+                                <span class="wm-paper-legend-cnt" id="wm-lcnt-shop">0</span>
+                            </button>
+                            <button type="button" class="wm-paper-legend-item" data-legend-cat="bank"
+                                aria-pressed="true">
+                                <img src="fw://resources/viccs-ui/ui/assets/maps/blips/blip_bank.png" alt="" />
+                                <span class="wm-paper-legend-label">Gringottes</span>
+                                <span class="wm-paper-legend-cnt" id="wm-lcnt-bank">0</span>
+                            </button>
+                            <button type="button" class="wm-paper-legend-item" data-legend-cat="mail"
+                                aria-pressed="true">
+                                <img src="fw://resources/viccs-ui/ui/assets/maps/blips/blip_mail.png" alt="" />
+                                <span class="wm-paper-legend-label">Correio</span>
+                                <span class="wm-paper-legend-cnt" id="wm-lcnt-mail">0</span>
+                            </button>
+                            <button type="button" class="wm-paper-legend-item" data-legend-cat="lifeskill"
+                                aria-pressed="true">
+                                <img src="fw://resources/viccs-ui/ui/assets/maps/blips/blip_lifeskill.png" alt="" />
+                                <span class="wm-paper-legend-label">Ofícios</span>
+                                <span class="wm-paper-legend-cnt" id="wm-lcnt-lifeskill">0</span>
+                            </button>
+                            <button type="button" class="wm-paper-legend-item" data-legend-cat="nodes"
+                                aria-pressed="true">
+                                <img src="fw://resources/viccs-ui/ui/assets/maps/blips/blip_nodes.png" alt="" />
+                                <span class="wm-paper-legend-label">Nós Descobertos</span>
+                                <span class="wm-paper-legend-cnt" id="wm-lcnt-nodes">0</span>
+                            </button>
+                            <button type="button" class="wm-paper-legend-item" data-legend-cat="danger"
+                                aria-pressed="true">
+                                <img src="fw://resources/viccs-ui/ui/assets/maps/blips/blip_danger.png" alt="" />
+                                <span class="wm-paper-legend-label">Perigo</span>
+                                <span class="wm-paper-legend-cnt" id="wm-lcnt-danger">0</span>
+                            </button>
+                            <button type="button" class="wm-paper-legend-item" data-legend-cat="quest"
+                                aria-pressed="true">
+                                <img src="fw://resources/viccs-ui/ui/assets/maps/blips/blip_quest.png" alt="" />
+                                <span class="wm-paper-legend-label">Missões</span>
+                                <span class="wm-paper-legend-cnt" id="wm-lcnt-quest">0</span>
+                            </button>
+                        </div>
+                    </aside>
+
+                    <!-- Rosa dos Ventos Antiga (Canto Inferior Esquerdo livre) -->
+                    <div class="wm-rose-overlay" aria-hidden="true">
+                        <svg class="wm-rose-svg" viewBox="0 0 120 120" width="96" height="96">
+                            <circle cx="60" cy="60" r="46" fill="rgba(232,216,181,0.88)" stroke="#4A2D16" stroke-width="2" />
+                            <circle cx="60" cy="60" r="41" fill="none" stroke="#8C6233" stroke-width="1" stroke-dasharray="3 2" />
+                            <circle cx="60" cy="60" r="24" fill="none" stroke="#4A2D16" stroke-width="1.2" />
+                            <!-- Pontas colaterais -->
+                            <polygon points="60,60 72,48 86,34 65,55" fill="#7B552C" stroke="#2D1A0C" stroke-width="0.8" />
+                            <polygon points="60,60 72,48 86,34 55,65" fill="#C9A25E" stroke="#2D1A0C" stroke-width="0.8" />
+                            <polygon points="60,60 72,72 86,86 65,65" fill="#C9A25E" stroke="#2D1A0C" stroke-width="0.8" />
+                            <polygon points="60,60 72,72 86,86 55,55" fill="#7B552C" stroke="#2D1A0C" stroke-width="0.8" />
+                            <polygon points="60,60 48,72 34,86 55,65" fill="#7B552C" stroke="#2D1A0C" stroke-width="0.8" />
+                            <polygon points="60,60 48,72 34,86 65,55" fill="#C9A25E" stroke="#2D1A0C" stroke-width="0.8" />
+                            <polygon points="60,60 48,48 34,34 55,55" fill="#C9A25E" stroke="#2D1A0C" stroke-width="0.8" />
+                            <polygon points="60,60 48,48 34,34 65,65" fill="#7B552C" stroke="#2D1A0C" stroke-width="0.8" />
+                            <!-- Pontas cardinais -->
+                            <polygon points="60,16 68,52 60,60" fill="#8E2428" stroke="#2D1A0C" stroke-width="1" />
+                            <polygon points="60,16 52,52 60,60" fill="#E6C582" stroke="#2D1A0C" stroke-width="1" />
+                            <polygon points="60,104 68,68 60,60" fill="#4A2D16" stroke="#2D1A0C" stroke-width="1" />
+                            <polygon points="60,104 52,68 60,60" fill="#D5B372" stroke="#2D1A0C" stroke-width="1" />
+                            <polygon points="104,60 68,52 60,60" fill="#4A2D16" stroke="#2D1A0C" stroke-width="1" />
+                            <polygon points="104,60 68,68 60,60" fill="#D5B372" stroke="#2D1A0C" stroke-width="1" />
+                            <polygon points="16,60 52,52 60,60" fill="#D5B372" stroke="#2D1A0C" stroke-width="1" />
+                            <polygon points="16,60 52,68 60,60" fill="#4A2D16" stroke="#2D1A0C" stroke-width="1" />
+                            <circle cx="60" cy="60" r="5" fill="#F2D794" stroke="#2D1A0C" stroke-width="1.2" />
+                            <text x="60" y="12" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-size="11" font-weight="700" fill="#2B1A0F">N</text>
+                            <text x="60" y="117" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-size="11" font-weight="700" fill="#2B1A0F">S</text>
+                            <text x="113" y="64" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-size="11" font-weight="700" fill="#2B1A0F">L</text>
+                            <text x="7" y="64" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-size="11" font-weight="700" fill="#2B1A0F">O</text>
+                        </svg>
                     </div>
 
                     <!-- Controles de Zoom & Escala Cartográfica -->

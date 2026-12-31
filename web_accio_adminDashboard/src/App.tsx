@@ -5,6 +5,7 @@ import {
   Calendar,
   CheckCircle2,
   Coins,
+  Download,
   Filter,
   HeartPulse,
   History,
@@ -29,6 +30,7 @@ import { OrphansModal } from './components/OrphansModal';
 import { RestartModal } from './components/RestartModal';
 import { StationsSection } from './components/StationsSection';
 import { CalendarSection } from './components/CalendarSection';
+import { LauncherSection } from './components/LauncherSection';
 import { ApiError, dashboardApi } from './lib/api';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import type {
@@ -73,7 +75,7 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [user, setUser] = useState<StaffUser | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'balance' | 'items' | 'stations' | 'calendar'>('balance');
+  const [activeTab, setActiveTab] = useState<'balance' | 'items' | 'stations' | 'calendar' | 'launcher'>('balance');
   const [resources, setResources] = useState<ResourceSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<ResourceDetail | null>(null);
@@ -489,6 +491,18 @@ export default function App() {
               <Calendar className="h-3.5 w-3.5" />
               <span>Calendário</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('launcher')}
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-[10px] font-display font-bold uppercase tracking-[0.12em] transition-colors cursor-pointer ${
+                activeTab === 'launcher'
+                  ? 'bg-[#2B080A] text-[#F5D276] border border-[#D89B35]/60'
+                  : 'text-[#c2b6aa] hover:text-[#F5D276] border border-transparent'
+              }`}
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Launcher</span>
+            </button>
           </nav>
         </div>
 
@@ -545,6 +559,10 @@ export default function App() {
       ) : activeTab === 'calendar' ? (
         <div className="flex-1 flex flex-col min-w-0">
           <CalendarSection token={token} user={user} onNotify={(kind, text) => showToast(kind === 'error' ? 'error' : 'ok', text)} />
+        </div>
+      ) : activeTab === 'launcher' ? (
+        <div className="flex-1 flex flex-col min-w-0">
+          <LauncherSection token={token} user={user} onNotify={showToast} />
         </div>
       ) : (
       <div className="flex-1 flex flex-col lg:flex-row min-w-0">

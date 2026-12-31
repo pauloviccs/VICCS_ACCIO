@@ -10,6 +10,7 @@ import { AuthError, createAuthenticator, extractBearerToken } from './auth.mjs';
 import { createItemsEngine } from './itemsEngine.mjs';
 import { createStationsEngine } from './stationsEngine.mjs';
 import { createCalendarEngine } from './calendarEngine.mjs';
+import { createLauncherEngine } from './launcherEngine.mjs';
 import { EngineError, atomicWriteJson, createManifestEngine, isDeniedFile } from './manifestEngine.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -343,6 +344,7 @@ export function createDashboardServer({
   itemsEngine = null,
   stationsEngine = null,
   calendarEngine = null,
+  launcherEngine = null,
   authenticator,
   distDir = path.join(DASHBOARD_ROOT, 'dist'),
   corsOrigin = process.env.ACCIO_ADMIN_CORS_ORIGIN || '',
@@ -370,6 +372,11 @@ export function createDashboardServer({
     calendarEngine ||
     createCalendarEngine({
       serverRoot: engine.serverRoot,
+      overridesDir: engine.overridesDir,
+    });
+  const resolvedLauncherEngine =
+    launcherEngine ||
+    createLauncherEngine({
       overridesDir: engine.overridesDir,
     });
   const rateLimiter = createRateLimiter({
@@ -871,6 +878,95 @@ export function createDashboardServer({
           return sendJson(res, 200, result, allowOrigin, hdrOpts);
         }
 
+        // GET /api/launcher (mod / admin / super_admin)
+        if (pathname === '/api/launcher' && method === 'GET') {
+          const limit = Number(url.searchParams.get('limit') || 30);
+          const status = await resolvedLauncherEngine.getLauncherStatus({
+            historyLimit: Number.isFinite(limit) ? limit : 30,
+          });
+          return sendJson(res, 200, status, allowOrigin, hdrOpts);
+        }
+
+        // POST /api/launcher/upload-url (super_admin ONLY)
+        if (pathname === '/api/launcher/upload-url' && method === 'POST') {
+          if (actor.role !== 'super_admin') {
+            throw new AuthError(
+              403,
+              'LAUNCHER_REQUIRES_SUPER_ADMIN',
+              'Apenas super_admin pode gerar URL de upload do launcher.',
+            );
+          }
+          const body = await readJsonBody(req);
+          const result = await resolvedLauncherEngine.createSignedUploadUrl({
+            fileName: body.fileName,
+            contentType: body.contentType,
+            sizeBytes: body.sizeBytes,
+          });
+          sendAuditWebhook({
+            webhookUrl: auditWebhookUrl,
+            fetchImpl: webhookFetchImpl,
+            event: 'launcher.upload_url',
+            actor,
+            details: `Bucket: ${result.bucket} | Path: ${result.objectPath} | Size: ${result.sizeBytes} bytes`,
+          });
+          return sendJson(res, 200, result, allowOrigin, hdrOpts);
+        }
+
+        // PUT /api/launcher (super_admin ONLY)
+        if (pathname === '/api/launcher' && method === 'PUT') {
+          if (actor.role !== 'super_admin') {
+            throw new AuthError(
+              403,
+              'LAUNCHER_REQUIRES_SUPER_ADMIN',
+              'Apenas super_admin pode publicar nova versão do launcher.',
+            );
+          }
+          const body = await readJsonBody(req);
+          const reason = typeof body.reason === 'string' ? body.reason : '';
+          const payload = body.launcher && typeof body.launcher === 'object' ? body.launcher : body;
+          const result = await resolvedLauncherEngine.publishLauncher({
+            payload,
+            actor,
+            reason,
+          });
+          sendAuditWebhook({
+            webhookUrl: auditWebhookUrl,
+            fetchImpl: webhookFetchImpl,
+            event: 'launcher.publish',
+            actor,
+            details: `Versão: ${result.launcher.displayVersion} (${result.launcher.semver}) | Canal: ${result.launcher.channel}${reason ? ` | Motivo: ${reason}` : ''}`,
+          });
+          return sendJson(res, 200, result, allowOrigin, hdrOpts);
+        }
+
+        // POST /api/launcher/history/:id/undo (super_admin ONLY)
+        const launcherUndoMatch = /^\/api\/launcher\/history\/([^/]+)\/undo$/.exec(pathname);
+        if (launcherUndoMatch && method === 'POST') {
+          if (actor.role !== 'super_admin') {
+            throw new AuthError(
+              403,
+              'LAUNCHER_REQUIRES_SUPER_ADMIN',
+              'Apenas super_admin pode desfazer publicações do launcher.',
+            );
+          }
+          const historyId = decodeURIComponent(launcherUndoMatch[1]);
+          const body = await readJsonBody(req);
+          const reason = typeof body.reason === 'string' ? body.reason : '';
+          const result = await resolvedLauncherEngine.undoLauncher({
+            historyId,
+            actor,
+            reason,
+          });
+          sendAuditWebhook({
+            webhookUrl: auditWebhookUrl,
+            fetchImpl: webhookFetchImpl,
+            event: 'launcher.undo',
+            actor,
+            details: `Rollback de ${historyId} -> ${result.launcher.displayVersion || result.launcher.semver || '—'}${reason ? ` | Motivo: ${reason}` : ''}`,
+          });
+          return sendJson(res, 200, result, allowOrigin, hdrOpts);
+        }
+
         // GET /api/resources
         if (pathname === '/api/resources' && method === 'GET') {
           const resources = engine.listResourcesSummary();
@@ -1085,8 +1181,9 @@ if (isMainModule()) {
   const itemsEngine = createItemsEngine({ serverRoot, overridesDir });
   const stationsEngine = createStationsEngine({ serverRoot, overridesDir });
   const calendarEngine = createCalendarEngine({ serverRoot, overridesDir });
+  const launcherEngine = createLauncherEngine({ overridesDir });
   const authenticator = createAuthenticator();
-  const server = createDashboardServer({ engine, itemsEngine, stationsEngine, calendarEngine, authenticator, tlsOptions });
+  const server = createDashboardServer({ engine, itemsEngine, stationsEngine, calendarEngine, launcherEngine, authenticator, tlsOptions });
   const proto = tlsOptions ? 'https' : 'http';
 
   server.listen(port, host, () => {

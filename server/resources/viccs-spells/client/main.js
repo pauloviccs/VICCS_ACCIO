@@ -34,6 +34,11 @@ const MAX_SPELL_SLOTS = 4;
 const INPUT_BUFFER_WINDOW_MS = 160;
 const MIN_SLOT_CAST_GAP_MS = 120;
 const CAST_DIAG_THROTTLE_MS = 600;
+const CAST_DIAG_SENTINEL_THROTTLE_MS = 30000;
+const NATIVE_SENTINEL_MAX_MS = 750;
+const NATIVE_SENTINEL_MIN_CONFIG_CD_SEC = 3;
+const NATIVE_STUCK_DELTA_MS = 120;
+const NATIVE_STUCK_ELAPSED_MS = 350;
 const LOADOUT_SYNC_SUPPRESS_MS = 700;
 const RECENT_CLIENT_CAST_MS = 5000;
 const GATHERING_SAFETY_TTL_MS = 15000;
@@ -45,6 +50,7 @@ let bufferedSlotCastTimer = null;
 const lastSlotCastEmitAt = new Map();
 const castDiagLastAt = new Map();
 const recentClientSpellCasts = new Map();
+const nativeCooldownObs = new Map();
 let lastLoadoutChangeAt = 0;
 let lastLoadoutSignature = '';
 let clientGatheringActive = false;
@@ -77,9 +83,10 @@ function logCastDiag(fields = {}) {
     const spellId = String(fields.spellId || fields.spell || '-').trim() || '-';
     const reason = String(fields.reason || '-').trim() || '-';
     const throttleKey = `${spellId.toLowerCase()}:${reason.toLowerCase()}`;
+    const throttleMs = Number(fields.throttleMs) > 0 ? Number(fields.throttleMs) : CAST_DIAG_THROTTLE_MS;
     const now = Date.now();
     const prevAt = Number(castDiagLastAt.get(throttleKey) || 0);
-    if (prevAt > 0 && (now - prevAt) < CAST_DIAG_THROTTLE_MS) return false;
+    if (prevAt > 0 && (now - prevAt) < throttleMs) return false;
     castDiagLastAt.set(throttleKey, now);
     const parts = [
         `source=${fields.source ?? '-'}`,
@@ -297,15 +304,53 @@ function syncHudWithNativeCooldowns() {
         }
         const spellKey = String(slot.spellId).toLowerCase();
         const nat = byName.get(spellKey);
-        if (!nat) return nextSlot;
+        if (!nat) {
+            nativeCooldownObs.delete(spellKey);
+            return nextSlot;
+        }
         const natRemMs = Math.max(0, Math.round(Number(nat.remaining) * 1000));
         const natTotalMs = Math.max(natRemMs, Math.round(Number(nat.total) * 1000));
         const srvRemMs = Number(nextSlot.cooldownEndsAt) > now
             ? Math.max(0, Number(nextSlot.cooldownEndsAt) - now)
             : (Number(nextSlot.cooldownRemainingMs) || 0);
-        if (natRemMs <= srvRemMs) return nextSlot;
         const lastCastAt = Number(recentClientSpellCasts.get(spellKey) || 0);
         const recentlyCastByPlayer = lastCastAt > 0 && (now - lastCastAt) < RECENT_CLIENT_CAST_MS;
+
+        // Observa se o cooldown nativo realmente decresce ou é um sentinela travado (ex: Transformation preso em 500ms no HL)
+        const prevObs = nativeCooldownObs.get(spellKey);
+        let stuckCount = 0;
+        if (prevObs && (now - prevObs.lastSeenAt) >= NATIVE_STUCK_ELAPSED_MS && (now - prevObs.lastSeenAt) <= 10000) {
+            if (Math.abs(natRemMs - prevObs.remainingMs) <= NATIVE_STUCK_DELTA_MS) {
+                stuckCount = prevObs.stuckCount + 1;
+            }
+        } else if (prevObs && (now - prevObs.lastSeenAt) < NATIVE_STUCK_ELAPSED_MS) {
+            stuckCount = prevObs.stuckCount;
+        }
+        nativeCooldownObs.set(spellKey, { remainingMs: natRemMs, lastSeenAt: now, stuckCount });
+
+        const configuredCdSec = Number(slot.cooldownSeconds) || (Number(slot.cooldownTotalMs) || 0) / 1000;
+        const isTinyStaticSentinel = !recentlyCastByPlayer
+            && srvRemMs <= 0
+            && natRemMs <= NATIVE_SENTINEL_MAX_MS
+            && configuredCdSec >= NATIVE_SENTINEL_MIN_CONFIG_CD_SEC;
+        const isStuckNative = !recentlyCastByPlayer && srvRemMs <= 0 && stuckCount >= 2;
+
+        if (isTinyStaticSentinel || isStuckNative) {
+            logCastDiag({
+                source: 'sync_hud_native_cd',
+                spellId: slot.spellId,
+                slot: slot.slot ?? null,
+                loadout: activeLoadout,
+                gathering,
+                suppressed: true,
+                reason: isStuckNative ? 'native_cooldown_stuck_ignored' : 'native_cooldown_sentinel_ignored',
+                nativeCooldownMs: natRemMs,
+                throttleMs: CAST_DIAG_SENTINEL_THROTTLE_MS,
+            });
+            return nextSlot;
+        }
+
+        if (natRemMs <= srvRemMs) return nextSlot;
         if (inLoadoutSyncWindow && !recentlyCastByPlayer) {
             logCastDiag({
                 source: 'sync_hud_native_cd',
@@ -701,6 +746,7 @@ Events.on('viccs:spells:castApproved', (rawJson) => {
     const now = Date.now();
     const currentLoadout = getActiveLoadoutIndexForDiag();
     const gathering = isClientGatheringActive(now);
+    nativeCooldownObs.delete(String(data.spellId).toLowerCase());
     if (data.nativeCast !== false) {
         try {
             if (typeof Spells !== 'undefined' && typeof Spells.cast === 'function') {
@@ -883,6 +929,7 @@ Events.on('localSpellCast', (spellPath) => {
     const wasActive = activeNativeToggles.has(key);
     const manaCost = Number(slotInfo?.manaCost) || 0;
     const gathering = isClientGatheringActive(now);
+    nativeCooldownObs.delete(key);
     const loadout = getActiveLoadoutIndexForDiag();
 
     if (!wasActive && manaCost > 0 && lastKnownManaExact < manaCost) {

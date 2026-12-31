@@ -807,26 +807,44 @@
         }
 
         if (directSprite && !directSprite._failed && directSprite.complete && directSprite.naturalWidth > 0 && typeof ctx.drawImage === 'function') {
-            const drawSz = baseRadius * 1.68;
+            const innerR = Math.max(4, baseRadius - 1.2);
+            const drawSz = innerR * 1.92;
             ctx.beginPath();
             ctx.arc(0, 0, baseRadius, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(10, 8, 8, 0.88)';
+            ctx.fillStyle = 'rgba(10, 8, 8, 0.92)';
             ctx.fill();
+            ctx.save();
+            if (typeof ctx.clip === 'function') {
+                ctx.beginPath();
+                ctx.arc(0, 0, innerR, 0, Math.PI * 2);
+                ctx.clip();
+            }
+            ctx.drawImage(directSprite, -drawSz / 2, -drawSz / 2, drawSz, drawSz);
+            ctx.restore();
+            ctx.beginPath();
+            ctx.arc(0, 0, baseRadius, 0, Math.PI * 2);
             ctx.lineWidth = 1.6;
             ctx.strokeStyle = fill;
             ctx.stroke();
-            ctx.drawImage(directSprite, -drawSz / 2, -drawSz / 2, drawSz, drawSz);
             ctx.restore();
             return baseRadius;
         }
 
         if (fallbackSprite && fallbackSprite.complete && fallbackSprite.naturalWidth > 0 && typeof ctx.drawImage === 'function') {
-            const drawSz = baseRadius * 2.15;
+            const clipR = baseRadius * 0.98;
+            const drawSz = clipR * 2.04;
             ctx.beginPath();
-            ctx.arc(0, 0, baseRadius * 0.92, 0, Math.PI * 2);
+            ctx.arc(0, 0, clipR, 0, Math.PI * 2);
             ctx.fillStyle = 'rgba(10, 8, 8, 0.78)';
             ctx.fill();
+            ctx.save();
+            if (typeof ctx.clip === 'function') {
+                ctx.beginPath();
+                ctx.arc(0, 0, clipR, 0, Math.PI * 2);
+                ctx.clip();
+            }
             ctx.drawImage(fallbackSprite, -drawSz / 2, -drawSz / 2, drawSz, drawSz);
+            ctx.restore();
             ctx.restore();
             return baseRadius;
         }

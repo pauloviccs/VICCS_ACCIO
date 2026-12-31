@@ -1718,6 +1718,18 @@ async function handleHubOpenDestination(player, rawPayload) {
         return;
     }
 
+    if (type === 'internal' && (target === 'hudEditor' || target === 'hud-editor')) {
+        const charId = getActiveCharacterId(player);
+        const state = await resolveHudLayoutState(charId);
+        openBookPlayers.delete(player.id);
+        player.emit('viccs:ui:book:close', '{}');
+        setTimeout(() => {
+            if (player.connected === false) return;
+            player.emit('viccs:ui:hud:editor:open', JSON.stringify(state));
+        }, 75);
+        return;
+    }
+
     if (type === 'service') {
         await handleBookAction(player, { action: 'open-service', serviceTarget: target });
         return;

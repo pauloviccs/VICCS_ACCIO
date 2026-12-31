@@ -156,7 +156,7 @@ test('Frente C: zero ABILITY_* quebradas e zero Shapes.create no codigo e em run
 
 test('Frente C: identidade Niagara por cadeia, trajeto interpolado muzzle->target e fallback Incendo->Accio', () => {
     const h = createHarness();
-    // playerPos=(0,0,0), yaw=0 => muzzle=(58, 0, 128)
+    // playerPos=(0,0,0), yaw=0 => channel muzzle=(56, 22, 106), selection muzzle=(26, 26, 74)
     const targetBase = { x: 258, y: 0, z: 0 };
 
     // Herbology
@@ -166,9 +166,10 @@ test('Frente C: identidade Niagara por cadeia, trajeto interpolado muzzle->targe
     assert.ok(herbPaths.includes(gatherVfx.VFX_FIREFLIES));
     const herbLumos = h.spawned.find((s) => s.assetPath === gatherVfx.VFX_LUMOS_MUZZLE);
     assert.equal(herbLumos.opts.scale, 0.55);
-    assert.equal(herbLumos.opts.x, 58);
-    assert.equal(herbLumos.opts.z, 128);
-    const herbLerp = h.spawned.find((s) => s.assetPath === gatherVfx.VFX_FIREFLIES && s.opts.x > 58 && s.opts.x < 258);
+    assert.equal(herbLumos.opts.x, 56);
+    assert.equal(herbLumos.opts.y, 22);
+    assert.equal(herbLumos.opts.z, 106);
+    const herbLerp = h.spawned.find((s) => s.assetPath === gatherVfx.VFX_FIREFLIES && s.opts.x > 56 && s.opts.x < 258);
     assert.ok(herbLerp, 'herbology deve ter Fireflies interpolado entre muzzle e target');
     assert.ok(herbLerp.opts.scale >= 0.65 && herbLerp.opts.scale <= 0.95);
 
@@ -193,7 +194,7 @@ test('Frente C: identidade Niagara por cadeia, trajeto interpolado muzzle->targe
     assert.equal(woodLumos.opts.scale, 0.58);
     assert.ok(h.spawned.some((s) => s.assetPath === gatherVfx.VFX_DUST_MOTES && s.opts.z === 0));
     const woodAccio = h.spawned.find((s) => s.assetPath === gatherVfx.VFX_ACCIO_AOE);
-    assert.ok(woodAccio && woodAccio.opts.x > 58 && woodAccio.opts.x < 258);
+    assert.ok(woodAccio && woodAccio.opts.x > 56 && woodAccio.opts.x < 258);
     assert.ok(woodAccio.opts.scale >= 0.55 && woodAccio.opts.scale <= 0.82);
 
     h.spawned.length = 0;
@@ -222,8 +223,9 @@ test('Frente D: setSelectionGlow (equipa silencioso, scale 0.42, throttle >= 220
     assert.equal(h.spawned.length, 1);
     assert.equal(h.spawned[0].assetPath, gatherVfx.VFX_LUMOS_MUZZLE);
     assert.equal(h.spawned[0].opts.scale, 0.42);
-    assert.equal(h.spawned[0].opts.x, 58);
-    assert.equal(h.spawned[0].opts.z, 128);
+    assert.equal(h.spawned[0].opts.x, 26);
+    assert.equal(h.spawned[0].opts.y, 26);
+    assert.equal(h.spawned[0].opts.z, 74);
     const firstHandle = r1.handle;
 
     // Throttle < 220ms: nao deve spawnar novo handle

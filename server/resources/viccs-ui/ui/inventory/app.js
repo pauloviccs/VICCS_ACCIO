@@ -194,6 +194,14 @@
     const insMetaGridEl = document.getElementById('ins-meta-grid');
     const insBtnRotate = document.getElementById('ins-btn-rotate');
     const insBtnSafe = document.getElementById('ins-btn-safe');
+    const insDropRowEl = document.getElementById('ins-drop-row');
+    const insDropQtyWrapEl = document.getElementById('ins-drop-qty-wrap');
+    const insDropQtyDecBtn = document.getElementById('ins-drop-qty-dec');
+    const insDropQtyInputEl = document.getElementById('ins-drop-qty');
+    const insDropQtyIncBtn = document.getElementById('ins-drop-qty-inc');
+    const insDropQtyAllBtn = document.getElementById('ins-drop-qty-all');
+    const insBtnDrop = document.getElementById('ins-btn-drop');
+    const insDropHintEl = document.getElementById('ins-drop-hint');
     const insBtnUse = document.getElementById('ins-btn-use');
     const insBroomNoteEl = document.getElementById('ins-broom-note');
 
@@ -483,6 +491,8 @@
         sortBy: 'default',
         query: '',
         selectedKey: '',
+        dropQty: 1,
+        dropQtyKey: '',
         safePins: loadSafePins(),
         consumingKeys: new Set(),
         pendingUseKey: '',
@@ -1512,6 +1522,100 @@
                 const nextSafe = !isPinned;
                 send('invgrid:action', { action: 'safe', key: k, safe: nextSafe });
             };
+        }
+
+        // Largar item no chao (drop atomico, sem window.prompt)
+        const isNonDroppable = Boolean(
+            selected.droppable === false
+            || selected.metadata?.droppable === false
+            || selected.metadata?.nonDroppable === true
+        );
+        const dropBlockReason = isPinned
+            ? 'Fixado no Seguro — solte do Seguro antes de largar.'
+            : (broomEquipped
+                ? 'Desequipe a vassoura antes de largar no chão.'
+                : (isNonDroppable ? 'Este item não pode ser largado no chão.' : ''));
+        if (state.dropQtyKey !== k) {
+            state.dropQtyKey = k;
+            state.dropQty = 1;
+        }
+        const clampDropQty = (rawVal) => {
+            const parsed = Math.trunc(Number(rawVal));
+            if (!Number.isFinite(parsed) || parsed < 1) return 1;
+            return Math.min(qty, parsed);
+        };
+        state.dropQty = clampDropQty(state.dropQty);
+        const syncDropQtyUi = () => {
+            if (insDropQtyInputEl) {
+                insDropQtyInputEl.min = '1';
+                insDropQtyInputEl.max = String(qty);
+                insDropQtyInputEl.value = String(state.dropQty);
+                insDropQtyInputEl.disabled = Boolean(dropBlockReason);
+            }
+            if (insDropQtyDecBtn) insDropQtyDecBtn.disabled = Boolean(dropBlockReason) || state.dropQty <= 1;
+            if (insDropQtyIncBtn) insDropQtyIncBtn.disabled = Boolean(dropBlockReason) || state.dropQty >= qty;
+            if (insDropQtyAllBtn) insDropQtyAllBtn.disabled = Boolean(dropBlockReason) || qty <= 1;
+            if (insBtnDrop) {
+                insBtnDrop.title = dropBlockReason || `Largar ${state.dropQty}× no chão`;
+                insBtnDrop.textContent = qty > 1 && !dropBlockReason ? `Largar (${state.dropQty})` : 'Largar';
+            }
+        };
+        if (insDropRowEl) insDropRowEl.classList?.remove?.('hidden');
+        if (insDropQtyWrapEl) {
+            insDropQtyWrapEl.classList?.toggle?.('hidden', qty <= 1 || Boolean(dropBlockReason));
+        }
+        if (insDropQtyDecBtn) {
+            insDropQtyDecBtn.onclick = () => {
+                state.dropQty = clampDropQty(state.dropQty - 1);
+                syncDropQtyUi();
+            };
+        }
+        if (insDropQtyIncBtn) {
+            insDropQtyIncBtn.onclick = () => {
+                state.dropQty = clampDropQty(state.dropQty + 1);
+                syncDropQtyUi();
+            };
+        }
+        if (insDropQtyAllBtn) {
+            insDropQtyAllBtn.onclick = () => {
+                state.dropQty = qty;
+                syncDropQtyUi();
+            };
+        }
+        if (insDropQtyInputEl) {
+            insDropQtyInputEl.oninput = () => {
+                const raw = String(insDropQtyInputEl.value || '').trim();
+                if (!raw) return;
+                state.dropQty = clampDropQty(raw);
+                if (insBtnDrop && !dropBlockReason) {
+                    insBtnDrop.title = `Largar ${state.dropQty}× no chão`;
+                    insBtnDrop.textContent = qty > 1 ? `Largar (${state.dropQty})` : 'Largar';
+                }
+            };
+            insDropQtyInputEl.onchange = () => {
+                state.dropQty = clampDropQty(insDropQtyInputEl.value);
+                syncDropQtyUi();
+            };
+        }
+        syncDropQtyUi();
+        if (insBtnDrop) {
+            insBtnDrop.disabled = Boolean(dropBlockReason);
+            insBtnDrop.title = dropBlockReason || `Largar ${state.dropQty}× no chão`;
+            insBtnDrop.textContent = qty > 1 && !dropBlockReason ? `Largar (${state.dropQty})` : 'Largar';
+            insBtnDrop.onclick = () => {
+                if (dropBlockReason) {
+                    showStatus(dropBlockReason);
+                    return;
+                }
+                const chosenQty = clampDropQty(insDropQtyInputEl ? insDropQtyInputEl.value : state.dropQty);
+                state.dropQty = chosenQty;
+                send('invgrid:action', { action: 'drop', key: k, quantity: chosenQty });
+                showStatus(`Largando ${chosenQty}× ${spec.label || selected.label || 'item'} no chão...`);
+            };
+        }
+        if (insDropHintEl) {
+            insDropHintEl.textContent = dropBlockReason;
+            insDropHintEl.classList?.toggle?.('hidden', !dropBlockReason);
         }
 
         if (insBroomNoteEl) {

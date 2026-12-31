@@ -94,9 +94,110 @@ const loadoutService = createLoadoutService({
 const stateByChar = new Map();
 const playerByChar = new Map();
 const actionLimiter = Hmp.rateLimit.create({ limit: 10, windowMs: 4000 });
+const CAST_DIAG_THROTTLE_MS = 600;
+const LOADOUT_SYNC_SUPPRESS_MS = 700;
+const NATIVE_DUPLICATE_ECHO_MS = 450;
+const GATHERING_SAFETY_TTL_MS = 15000;
+const castDiagLastAt = new Map();
 let ready = false;
 let manaDrainTimer = null;
 let manaDrainInFlight = false;
+
+function logCastDiag(fields = {}) {
+    const spellId = String(fields.spellId || fields.spell || '-').trim() || '-';
+    const reason = String(fields.reason || '-').trim() || '-';
+    const throttleKey = `${spellId.toLowerCase()}:${reason.toLowerCase()}`;
+    const now = Date.now();
+    const prevAt = Number(castDiagLastAt.get(throttleKey) || 0);
+    if (prevAt > 0 && (now - prevAt) < CAST_DIAG_THROTTLE_MS) return false;
+    castDiagLastAt.set(throttleKey, now);
+    const parts = [
+        `source=${fields.source ?? '-'}`,
+        `spellId=${spellId}`,
+        `slot=${fields.slot ?? '-'}`,
+        `loadout=${fields.loadout ?? '-'}`,
+        `gathering=${Boolean(fields.gathering)}`,
+        `suppressed=${Boolean(fields.suppressed)}`,
+        `reason=${reason}`,
+        `nativeCooldownMs=${Number(fields.nativeCooldownMs) || 0}`,
+    ];
+    if (fields.playerId !== undefined) parts.push(`playerId=${fields.playerId}`);
+    if (fields.characterId !== undefined) parts.push(`charId=${fields.characterId}`);
+    try {
+        logger?.info?.(`[cast-diag] ${parts.join(' ')}`);
+    } catch (_) { }
+    return true;
+}
+
+function markLoadoutSyncWindow(entry, now = Date.now()) {
+    if (!entry) return;
+    entry.lastLoadoutSyncAt = now;
+    entry.suppressNativeUntil = Math.max(Number(entry.suppressNativeUntil) || 0, now + LOADOUT_SYNC_SUPPRESS_MS);
+}
+
+function isEntryGatheringActive(entry, now = Date.now()) {
+    if (!entry || !entry.gatheringActive) return false;
+    const until = Number(entry.gatheringUntil) || 0;
+    if (until > 0 && now >= until) {
+        entry.gatheringActive = false;
+        entry.gatheringUntil = 0;
+        return false;
+    }
+    return true;
+}
+
+function setEntryGatheringState(entry, active, durationMs = 0, now = Date.now()) {
+    if (!entry) return;
+    if (!active) {
+        entry.gatheringActive = false;
+        entry.gatheringUntil = 0;
+        return;
+    }
+    const rawDur = Number(durationMs) || 0;
+    const ttl = rawDur > 0
+        ? Math.max(1000, Math.min(GATHERING_SAFETY_TTL_MS, rawDur + 500))
+        : GATHERING_SAFETY_TTL_MS;
+    entry.gatheringActive = true;
+    entry.gatheringUntil = now + ttl;
+}
+
+function getDiagContext(entry, spellId, slotIndex = null, now = Date.now()) {
+    let slot = slotIndex !== null && slotIndex !== undefined && Number.isInteger(Number(slotIndex))
+        ? Number(slotIndex) + 1
+        : null;
+    if (slot === null && Array.isArray(entry?.slots) && spellId) {
+        const lower = String(spellId).toLowerCase();
+        const found = entry.slots.findIndex((s) => s && String(s).toLowerCase() === lower);
+        if (found >= 0) slot = found + 1;
+    }
+    let loadout = null;
+    try {
+        const meta = entry?.characterId ? loadoutService.buildHudLoadoutMeta(entry.characterId) : null;
+        if (meta && Number.isInteger(meta.activeLoadoutIndex)) loadout = meta.activeLoadoutIndex;
+    } catch (_) { }
+    return {
+        slot,
+        loadout,
+        gathering: isEntryGatheringActive(entry, now),
+    };
+}
+
+function resolveEntryFromEventPayload(payload) {
+    let cid = Number(payload?.characterId || payload?.character?.id || 0);
+    if (!cid && payload?.player) {
+        cid = Number(Core.characters?.active?.(payload.player)?.id || 0);
+    }
+    if (!cid && payload?.player?.id !== undefined) {
+        const pid = Number(payload.player.id);
+        for (const [charId, mappedPid] of playerByChar.entries()) {
+            if (Number(mappedPid) === pid) {
+                cid = charId;
+                break;
+            }
+        }
+    }
+    return cid ? stateByChar.get(cid) || null : null;
+}
 
 function getPvpApi() {
     try {
@@ -227,8 +328,11 @@ async function syncHmpSpellsState(player, entry) {
             });
             if (synced?.synced) syncedByMutation = true;
         }
-        if (!syncedByMutation && HmpSpells.policy?.sync) {
+        if (syncedByMutation) {
+            markLoadoutSyncWindow(entry);
+        } else if (HmpSpells.policy?.sync) {
             await HmpSpells.policy.sync(player);
+            markLoadoutSyncWindow(entry);
         }
     } catch (error) {
         logger.warn(`Falha ao sincronizar hmp-spells para player #${player.id}: ${error instanceof Error ? error.message : String(error)}`);
@@ -358,6 +462,11 @@ async function ensureCharacterSpells(player, characterId) {
         suppressedStops: new Map(),
         lastCooldownNotifyAt: new Map(),
         globalCooldownUntil: 0,
+        suppressNativeUntil: 0,
+        lastLoadoutSyncAt: 0,
+        gatheringActive: false,
+        gatheringUntil: 0,
+        lastNativeCastAt: new Map(),
     };
     stateByChar.set(cid, entry);
 
@@ -411,6 +520,7 @@ async function assignSlotForPlayer(player, slotIndex, rawSpellId) {
         return { ok: false, reason: loadoutRes?.message || 'Falha ao salvar espaço no conjunto ativo.' };
     }
     entry.slots = Array.isArray(loadoutRes.activeSlots) ? loadoutRes.activeSlots : result.slots;
+    markLoadoutSyncWindow(entry);
     await syncHmpSpellsState(player, entry);
     emitSpellsState(player, entry);
     logger.info(`[viccs-spells][loadouts] Slot ${result.slotIndex + 1} atualizado no conjunto ${meta.activeLoadoutRoman || 'I'} (char #${char.id}) -> ${result.assigned || 'vazio'}`);
@@ -521,6 +631,7 @@ async function executeSpellActivation(player, entry, meta, { source = 'slot', sl
 
     const key = meta.id.toLowerCase();
     const now = Date.now();
+    const diagCtx = getDiagContext(entry, meta.id, slotIndex, now);
     const isToggleActive = Boolean(meta.isToggle && (entry.activeSpells.has(key) || (entry.activeSpell && entry.activeSpell.toLowerCase() === key)));
 
     if (isToggleActive) {
@@ -529,6 +640,18 @@ async function executeSpellActivation(player, entry, meta, { source = 'slot', sl
             forceClientStop: false,
             now,
         });
+        logCastDiag({
+            source,
+            spellId: meta.id,
+            slot: diagCtx.slot,
+            loadout: diagCtx.loadout,
+            gathering: diagCtx.gathering,
+            suppressed: false,
+            reason: 'toggle_off',
+            nativeCooldownMs: res.cooldownMs || 0,
+            playerId: player.id,
+            characterId: entry.characterId,
+        });
         return { ok: true, spellId: meta.id, active: false, cooldownMs: res.cooldownMs };
     }
 
@@ -536,6 +659,19 @@ async function executeSpellActivation(player, entry, meta, { source = 'slot', sl
     const cdUntil = Number(cdEntry?.until || 0);
     if (cdUntil > now) {
         const secs = Math.max(1, Math.ceil((cdUntil - now) / 1000));
+        const remainingMs = Math.max(0, cdUntil - now);
+        logCastDiag({
+            source,
+            spellId: meta.id,
+            slot: diagCtx.slot,
+            loadout: diagCtx.loadout,
+            gathering: diagCtx.gathering,
+            suppressed: true,
+            reason: 'cooldown',
+            nativeCooldownMs: remainingMs,
+            playerId: player.id,
+            characterId: entry.characterId,
+        });
         const reasonText = `Aguarde ${secs}s para conjurar ${meta.name} novamente.`;
         const lastCdNotify = Number(entry.lastCooldownNotifyAt?.get(key) || 0);
         if (balanceConfig?.global?.notifyOnCooldown !== false && (now - lastCdNotify) >= 1200) {
@@ -568,6 +704,18 @@ async function executeSpellActivation(player, entry, meta, { source = 'slot', sl
         if (needsApi?.needs?.consumeMana) {
             const manaRes = await needsApi.needs.consumeMana(player, manaCost);
             if (!manaRes?.ok) {
+                logCastDiag({
+                    source,
+                    spellId: meta.id,
+                    slot: diagCtx.slot,
+                    loadout: diagCtx.loadout,
+                    gathering: diagCtx.gathering,
+                    suppressed: true,
+                    reason: 'insufficient_mana',
+                    nativeCooldownMs: 0,
+                    playerId: player.id,
+                    characterId: entry.characterId,
+                });
                 const reasonText = manaRes?.reason || `Mana insuficiente para conjurar ${meta.name} (${manaCost} de mana).`;
                 if (balanceConfig?.global?.notifyOnInsufficientMana !== false) {
                     ViccsUi?.notify?.(player, {
@@ -613,6 +761,19 @@ async function executeSpellActivation(player, entry, meta, { source = 'slot', sl
 
     const gcdMs = Math.max(0, Math.round((Number(balanceConfig?.global?.globalCooldownSeconds) || 0) * 1000));
     if (gcdMs > 0) entry.globalCooldownUntil = now + gcdMs;
+
+    logCastDiag({
+        source,
+        spellId: meta.id,
+        slot: diagCtx.slot,
+        loadout: diagCtx.loadout,
+        gathering: diagCtx.gathering,
+        suppressed: false,
+        reason: 'activated',
+        nativeCooldownMs: cdMs,
+        playerId: player.id,
+        characterId: entry.characterId,
+    });
 
     emitSpellsState(player, entry);
     return {
@@ -909,7 +1070,21 @@ async function castFromSlotForPlayer(player, slotIndex, castContext = {}) {
     const nativeCast = isNativeDiamondBarSpell(meta.id, config.catalog);
 
     const key = spellId.toLowerCase();
-    entry.recentServerCasts.set(key, Date.now());
+    const now = Date.now();
+    const diagCtx = getDiagContext(entry, meta.id, idx, now);
+    logCastDiag({
+        source: 'slot',
+        spellId: meta.id,
+        slot: diagCtx.slot,
+        loadout: diagCtx.loadout,
+        gathering: diagCtx.gathering,
+        suppressed: false,
+        reason: 'slot_cast_request',
+        nativeCooldownMs: 0,
+        playerId: player.id,
+        characterId: entry.characterId,
+    });
+    entry.recentServerCasts.set(key, now);
     if (meta.isToggle && entry.activeSpells.has(key)) {
         entry.suppressedStops.set(key, Date.now() + 2500);
     }
@@ -1092,15 +1267,105 @@ Events.on('hmp:spells:cast', (payload) => {
     const meta = getSpellMeta(spellId, config.catalog || [], balanceConfig);
     const key = meta.id.toLowerCase();
     const now = Date.now();
+    const diagCtx = getDiagContext(entry, meta.id, null, now);
     const recentServerCastAt = Number(entry.recentServerCasts?.get(key) || 0);
     if (recentServerCastAt && (now - recentServerCastAt) < 1200) {
         entry.recentServerCasts.delete(key);
+        logCastDiag({
+            source: 'native',
+            spellId: meta.id,
+            slot: diagCtx.slot,
+            loadout: diagCtx.loadout,
+            gathering: diagCtx.gathering,
+            suppressed: true,
+            reason: 'recent_server_cast',
+            nativeCooldownMs: 0,
+            playerId: player.id,
+            characterId: charId,
+        });
+        return;
+    }
+    if (now < (Number(entry.suppressNativeUntil) || 0)) {
+        logCastDiag({
+            source: 'native',
+            spellId: meta.id,
+            slot: diagCtx.slot,
+            loadout: diagCtx.loadout,
+            gathering: diagCtx.gathering,
+            suppressed: true,
+            reason: 'loadout_sync_window',
+            nativeCooldownMs: 0,
+            playerId: player.id,
+            characterId: charId,
+        });
+        return;
+    }
+    if (diagCtx.gathering && key === 'transformation') {
+        logCastDiag({
+            source: 'native',
+            spellId: meta.id,
+            slot: diagCtx.slot,
+            loadout: diagCtx.loadout,
+            gathering: true,
+            suppressed: true,
+            reason: 'gathering_active',
+            nativeCooldownMs: 0,
+            playerId: player.id,
+            characterId: charId,
+        });
+        return;
+    }
+    const lastNativeAt = Number(entry.lastNativeCastAt?.get?.(key) || 0);
+    if (lastNativeAt > 0 && (now - lastNativeAt) < NATIVE_DUPLICATE_ECHO_MS) {
+        logCastDiag({
+            source: 'native',
+            spellId: meta.id,
+            slot: diagCtx.slot,
+            loadout: diagCtx.loadout,
+            gathering: diagCtx.gathering,
+            suppressed: true,
+            reason: 'native_duplicate_echo',
+            nativeCooldownMs: 0,
+            playerId: player.id,
+            characterId: charId,
+        });
         return;
     }
     if (balanceConfig?.global?.enforceManaOnNativeCast === false && balanceConfig?.global?.enforceCooldownOnNativeCast === false) {
         return;
     }
+    entry.lastNativeCastAt?.set?.(key, now);
+    logCastDiag({
+        source: 'native',
+        spellId: meta.id,
+        slot: diagCtx.slot,
+        loadout: diagCtx.loadout,
+        gathering: diagCtx.gathering,
+        suppressed: false,
+        reason: 'native_cast_forward',
+        nativeCooldownMs: 0,
+        playerId: player.id,
+        characterId: charId,
+    });
     void executeSpellActivation(player, entry, meta, { source: 'native' });
+});
+
+Events.on('viccs:lifeskill:gatherStarted', (payload) => {
+    const entry = resolveEntryFromEventPayload(payload);
+    if (!entry) return;
+    setEntryGatheringState(entry, true, Number(payload?.durationMs) || 0);
+});
+
+Events.on('viccs:lifeskill:gatherCancelled', (payload) => {
+    const entry = resolveEntryFromEventPayload(payload);
+    if (!entry) return;
+    setEntryGatheringState(entry, false);
+});
+
+Events.on('viccs:lifeskill:gathered', (payload) => {
+    const entry = resolveEntryFromEventPayload(payload);
+    if (!entry) return;
+    setEntryGatheringState(entry, false);
 });
 
 Events.on('hmp:spells:stopped', (payload) => {
@@ -1114,6 +1379,7 @@ Events.on('hmp:spells:stopped', (payload) => {
     const meta = getSpellMeta(spellId, config.catalog || [], balanceConfig);
     const key = meta.id.toLowerCase();
     const now = Date.now();
+    entry.lastNativeCastAt?.delete?.(key);
     const suppressedUntil = Number(entry.suppressedStops?.get(key) || 0);
     if (suppressedUntil > now) {
         entry.suppressedStops.delete(key);
@@ -1172,13 +1438,15 @@ Events.onClient('viccs:spells:loadout:cycle', async (player, raw) => {
         delta = Math.sign(Number(parsed.delta)) || 1;
     }
     try {
+        const entry = await ensureCharacterSpells(player, char.id);
+        markLoadoutSyncWindow(entry);
         const res = await loadoutService.cycleLoadout(char.id, delta, { player });
         if (!res?.ok) {
             logger.warn(`[viccs-spells][loadouts] Falha ao ciclar conjunto (char #${char.id}): ${res?.message || res?.code || 'erro'}`);
             return;
         }
-        const entry = await ensureCharacterSpells(player, char.id);
         if (entry && Array.isArray(res?.activeSlots)) entry.slots = res.activeSlots;
+        markLoadoutSyncWindow(entry);
         logger.info(`[viccs-spells][loadouts] cycle char=#${char.id} delta=${delta} -> conjunto ${res.activeLoadoutRoman} (#${res.activeLoadoutIndex}) slots=${JSON.stringify(res.activeSlots)}`);
         if (entry) emitSpellsState(player, entry);
     } catch (err) {
@@ -1194,13 +1462,15 @@ Events.onClient('viccs:spells:loadout:set', async (player, raw) => {
     const parsed = parseClientPayload(raw, {});
     const idx = Math.trunc(Number(parsed?.loadoutIndex ?? parsed?.index ?? 0));
     try {
+        const entry = await ensureCharacterSpells(player, char.id);
+        markLoadoutSyncWindow(entry);
         const res = await loadoutService.setActiveLoadout(char.id, idx, { player });
         if (!res?.ok) {
             logger.warn(`[viccs-spells][loadouts] Falha ao definir conjunto ${idx} (char #${char.id}): ${res?.message || res?.code || 'erro'}`);
             return;
         }
-        const entry = await ensureCharacterSpells(player, char.id);
         if (entry && Array.isArray(res?.activeSlots)) entry.slots = res.activeSlots;
+        markLoadoutSyncWindow(entry);
         logger.info(`[viccs-spells][loadouts] set char=#${char.id} -> conjunto ${res.activeLoadoutRoman} (#${res.activeLoadoutIndex}) slots=${JSON.stringify(res.activeSlots)}`);
         if (entry) emitSpellsState(player, entry);
     } catch (err) {
@@ -1252,12 +1522,14 @@ function registerBookProvider() {
                 const char = Core.characters?.active?.(player);
                 if (!char?.id) return { ok: false, message: 'Nenhum personagem ativo.' };
                 const idx = Math.trunc(Number(actionPayload?.loadoutIndex ?? actionPayload?.index ?? 0));
+                const entry = await ensureCharacterSpells(player, char.id);
+                markLoadoutSyncWindow(entry);
                 const res = await loadoutService.setActiveLoadout(char.id, idx, { player });
                 if (!res?.ok) {
                     return { ok: false, message: res?.message || 'Não foi possível trocar de conjunto.' };
                 }
-                const entry = await ensureCharacterSpells(player, char.id);
                 if (entry && Array.isArray(res.activeSlots)) entry.slots = res.activeSlots;
+                markLoadoutSyncWindow(entry);
                 if (entry) emitSpellsState(player, entry);
                 logger.info(`[viccs-spells][loadouts] book set char=#${char.id} -> conjunto ${res.activeLoadoutRoman} (#${res.activeLoadoutIndex})`);
                 return {

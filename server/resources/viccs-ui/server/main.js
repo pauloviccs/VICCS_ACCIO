@@ -464,6 +464,13 @@ function dispatchServerWandToggle(player, desired, seq = null) {
     }
     return true;
 }
+const worldDropService = createWorldDropService({
+    getLootApi: () => getOptApi('hmp-loot'),
+    events: Events,
+    listPlayers: () => (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getAll === 'function' ? PlayerManager.getAll() : []),
+    logger,
+});
+
 const inventoryGridService = createInventoryGridService({
     resourceName: RESOURCE_NAME,
     defaultConfig: defaultInventoryGridConfig,
@@ -476,17 +483,48 @@ const inventoryGridService = createInventoryGridService({
     getDownedService: () => ViccsCore?.downed || null,
     getItemsCatalog: () => getOptApi('viccs-items')?.catalog || null,
     getLifeskillsApi: () => getOptApi('viccs-lifeskills')?.potions || null,
+    getWorldDropService: () => worldDropService,
     notify,
     audioCue,
     logger,
 });
 
-const worldDropService = createWorldDropService({
-    getLootApi: () => getOptApi('hmp-loot'),
-    events: Events,
-    listPlayers: () => (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getAll === 'function' ? PlayerManager.getAll() : []),
-    logger,
-});
+const inventoryOverridesDir = ViccsCore.balance?.resolveOverridesDir
+    ? ViccsCore.balance.resolveOverridesDir()
+    : undefined;
+const inventoryBalanceWatcher = (inventoryOverridesDir && ViccsCore.balance?.createOverrideWatcher)
+    ? ViccsCore.balance.createOverrideWatcher({
+        overridesDir: inventoryOverridesDir,
+        overrideFile: 'viccs-inventory.json',
+        intervalMs: 5000,
+        allowlist: ['viccs-inventory.json'],
+        onReload: ({ exists, data }) => {
+            try {
+                const reloaded = exists
+                    ? inventoryGridService.reloadConfig(data || {})
+                    : inventoryGridService.reloadConfig(null);
+                if (!reloaded?.ok) return;
+                const players = typeof PlayerManager !== 'undefined' && typeof PlayerManager.getAll === 'function'
+                    ? PlayerManager.getAll()
+                    : [];
+                if (Array.isArray(players)) {
+                    for (const p of players) {
+                        if (p && p.connected !== false) {
+                            void inventoryGridService.emitGridState(p).catch(() => {});
+                        }
+                    }
+                }
+                Events.emit('viccs:inventory:configReloaded', {
+                    bounds: reloaded.bounds,
+                    timestamp: Date.now(),
+                });
+                logger.info('Hot-reload viccs-inventory.json aplicado ao vivo.');
+            } catch (err) {
+                logger.warn(`Erro no hot-reload viccs-inventory.json: ${err instanceof Error ? err.message : String(err)}`);
+            }
+        },
+    })
+    : null;
 
 const lootFeedbackService = createLootFeedbackService({
     events: Events,
@@ -2795,6 +2833,22 @@ Events.onClient('viccs:inventory:grid:action', (player, raw) => {
         logger.warn(`Grid action falhou para player #${player.id}: ${err instanceof Error ? err.message : String(err)}`);
     });
 });
+Events.onClient('viccs:worldDrops:pickup', (player, raw) => {
+    if (!player || player.connected === false || !inventoryRateLimiter.allow(player.id)) return;
+    let parsed = raw;
+    if (typeof raw === 'string') {
+        try { parsed = JSON.parse(raw || '{}'); } catch (_) { parsed = { dropId: raw }; }
+    }
+    const dropId = typeof parsed === 'object' && parsed !== null
+        ? String(parsed.dropId ?? parsed.id ?? '').trim()
+        : String(parsed ?? '').trim();
+    if (!dropId) return;
+    void inventoryGridService.pickupWorldDrop(player, dropId).then((res) => {
+        try { player.emit('viccs:worldDrops:pickupResult', JSON.stringify({ ok: Boolean(res?.ok), code: res?.code || null, dropId, error: res?.error || null })); } catch (_) {}
+    }).catch((err) => {
+        logger.warn(`Pickup de drop falhou para player #${player.id} (${dropId}): ${err instanceof Error ? err.message : String(err)}`);
+    });
+});
 Events.onClient('viccs:radial:request', (player) => {
     if (!player || player.connected === false) return;
     void radialService.emitState(player).catch(() => {});
@@ -3303,6 +3357,7 @@ Events.on('resourceStop', (name) => {
             clearInterval(mobGlyphSyncTimer);
             mobGlyphSyncTimer = null;
         }
+        inventoryBalanceWatcher?.stop();
         worldDropService.stop();
         lootFeedbackService.stop();
         voiceController.stop();
@@ -3345,6 +3400,7 @@ Events.on('resourceStart', (name) => {
     applyServerMutedNativeEvents();
     startMobGlyphSyncTimer();
     worldDropService.start();
+    inventoryBalanceWatcher?.start();
     lootFeedbackService.start();
     voiceController.start();
     ready = true;

@@ -189,7 +189,8 @@ function invokePlayerInventoryRemove(player, itemId, options = {}, timeoutMs = W
         };
 
         try {
-            const removeOp = { op: 'remove', itemId, count: 1 };
+            const removeCount = Math.max(1, Math.trunc(Number(options.count) || 1));
+            const removeOp = { op: 'remove', itemId, count: removeCount };
             const itemOpts = {};
             if (options.variation) {
                 removeOp.variation = String(options.variation).trim();
@@ -203,7 +204,7 @@ function invokePlayerInventoryRemove(player, itemId, options = {}, timeoutMs = W
 
             const ret = hasPatch
                 ? inv.patch([removeOp], patchOpts, (error, result) => done(error, result))
-                : inv.remove(itemId, 1, itemOpts, (error, result) => done(error, result));
+                : inv.remove(itemId, removeCount, itemOpts, (error, result) => done(error, result));
 
             if (ret && typeof ret === 'object' && typeof ret.then === 'function') {
                 Promise.resolve(ret).then(
@@ -244,7 +245,8 @@ function invokePlayerInventoryGiveBack(player, itemId, options = {}, timeoutMs =
         };
 
         try {
-            const giveOp = { op: 'give', itemId, count: 1 };
+            const giveCount = Math.max(1, Math.trunc(Number(options.count) || 1));
+            const giveOp = { op: 'give', itemId, count: giveCount };
             const itemOpts = {};
             if (options.variation) {
                 giveOp.variation = String(options.variation).trim();
@@ -252,7 +254,7 @@ function invokePlayerInventoryGiveBack(player, itemId, options = {}, timeoutMs =
             }
             const ret = hasPatch
                 ? inv.patch([giveOp], {}, (error, result) => done(error, result))
-                : inv.give(itemId, 1, itemOpts, (error, result) => done(error, result));
+                : inv.give(itemId, giveCount, itemOpts, (error, result) => done(error, result));
             if (ret && typeof ret === 'object' && typeof ret.then === 'function') {
                 Promise.resolve(ret).then(
                     (res) => done(null, res),
@@ -568,15 +570,26 @@ function createInventoryGridService({
     getDownedService = null,
     getItemsCatalog = null,
     getLifeskillsApi = null,
+    getWorldDropService = null,
+    worldDropService = null,
     downedService = null,
     notify,
     audioCue,
     logger,
+    now = () => Date.now(),
+    dropExpireMs = 600000,
+    dropCooldownMs = 350,
+    pickupMaxDistanceCm = 450,
+    dropForwardOffsetCm = 75,
 } = {}) {
     let config = deepMergeConfig({}, defaultConfig);
     const broomMoveInFlight = new Set();
     const wiggenweldUseInFlight = new Set();
+    const inFlightPickups = new Set();
+    const dropInFlight = new Set();
+    const lastDropAtByPlayer = new Map();
     let broomActionSeq = 0;
+    let dropSeq = 0;
 
     function resolveDownedService() {
         if (typeof getDownedService === 'function') {
@@ -1373,7 +1386,8 @@ function createInventoryGridService({
             expanderRowStep: step,
             appliedExpansions,
             maxExpansions,
-            safeCols: Math.max(2, Math.trunc(Number(config.grid?.safeCols) || 4)),
+            safeCols: Math.max(2, Math.min(8, Math.trunc(Number(config.grid?.safeCols) || 4))),
+            safeRows: Math.max(1, Math.min(2, Math.trunc(Number(config.grid?.safeRows) || 1))),
         };
     }
 
@@ -1798,6 +1812,10 @@ function createInventoryGridService({
 
         if (action === 'potion:use' || action === 'wiggenweld:use') {
             return handleWiggenweldUse(player, payload, currentState, { activeChar });
+        }
+
+        if (action === 'drop') {
+            return dropItem(player, { key: payload.key, quantity: payload.quantity });
         }
 
         return { ok: false, error: 'Ação de inventário desconhecida.' };
@@ -2526,15 +2544,549 @@ function createInventoryGridService({
         };
     }
 
+    function resolveWorldDropService() {
+        if (typeof getWorldDropService === 'function') {
+            try {
+                const svc = getWorldDropService();
+                if (svc) return svc;
+            } catch (_) { }
+        }
+        if (worldDropService && typeof worldDropService === 'object') return worldDropService;
+        return null;
+    }
+
+    function readPlayerPosForDrop(player) {
+        if (!player || typeof player !== 'object') return null;
+        let raw = null;
+        try {
+            if (typeof player.getPosition === 'function') raw = player.getPosition();
+        } catch (_) { }
+        if (!raw) raw = player.position || player.pos || null;
+        if (!raw || typeof raw !== 'object') return null;
+        const x = Number(raw.x);
+        const y = Number(raw.y);
+        const z = Number(raw.z);
+        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return null;
+        return { x, y, z };
+    }
+
+    function readPlayerYawDeg(player) {
+        if (!player || typeof player !== 'object') return null;
+        let rot = null;
+        try {
+            if (typeof player.getRotation === 'function') rot = player.getRotation();
+        } catch (_) { }
+        if (!rot && player.rotation && typeof player.rotation === 'object') rot = player.rotation;
+        const candidates = [rot?.yaw, player.yaw, player.heading];
+        for (const c of candidates) {
+            if (c !== null && c !== undefined && c !== '' && Number.isFinite(Number(c))) {
+                return Number(c);
+            }
+        }
+        return null;
+    }
+
+    function computeGroundDropPosition(player) {
+        const pos = readPlayerPosForDrop(player);
+        if (!pos) return null;
+        const yawDeg = readPlayerYawDeg(player);
+        if (yawDeg === null) return { ...pos };
+        const rad = yawDeg * (Math.PI / 180);
+        const dist = Math.max(0, Number(dropForwardOffsetCm) || 75);
+        return {
+            x: Math.round((pos.x + Math.cos(rad) * dist) * 100) / 100,
+            y: Math.round((pos.y + Math.sin(rad) * dist) * 100) / 100,
+            z: Math.round(pos.z * 100) / 100,
+        };
+    }
+
+    async function removeItemExactForDrop(player, item, quantity) {
+        const invApi = getInventoryApi?.();
+        if (item.source === 'native') {
+            const itemId = String(item.itemId || item.name || '').trim();
+            const variation = String(item.variation || '').trim();
+            if (!itemId) return { ok: false, code: 'INVALID_ITEM_ID', message: 'Item nativo inválido.' };
+            if (player?.inventory && (typeof player.inventory.patch === 'function' || typeof player.inventory.remove === 'function')) {
+                const expectedRevision = Number(player.inventory.revision);
+                const removeRes = await invokePlayerInventoryRemove(player, itemId, {
+                    count: quantity,
+                    variation,
+                    expectedRevision: Number.isSafeInteger(expectedRevision) && expectedRevision > 0 ? expectedRevision : undefined,
+                });
+                await waitForInventoryRevisionStrict(player, removeRes?.revision);
+                return { ok: true, removed: quantity, revision: removeRes?.revision ?? null };
+            }
+            if (typeof invApi?.native?.remove === 'function') {
+                const rem = await Promise.resolve(invApi.native.remove(player, itemId, quantity, variation ? { variation } : {}));
+                const remCount = typeof rem === 'boolean' ? (rem ? quantity : 0) : Math.trunc(Number(rem) || 0);
+                if (remCount < quantity) {
+                    return { ok: false, code: 'INSUFFICIENT_ITEM', message: 'Quantidade insuficiente para largar.' };
+                }
+                return { ok: true, removed: remCount };
+            }
+            return { ok: false, code: 'INVENTORY_UNAVAILABLE', message: 'Remoção de item nativo indisponível neste servidor.' };
+        }
+
+        if (typeof invApi?.inventory?.remove !== 'function') {
+            return { ok: false, code: 'INVENTORY_UNAVAILABLE', message: 'Remoção de item indisponível neste servidor.' };
+        }
+        const itemName = String(item.name || item.itemId || '').trim();
+        const opts = item.metadata && typeof item.metadata === 'object' ? { metadata: { ...item.metadata } } : {};
+        const rem = await Promise.resolve(invApi.inventory.remove(player, itemName, quantity, opts));
+        const remCount = typeof rem === 'boolean' ? (rem ? quantity : 0) : Math.trunc(Number(rem) || 0);
+        if (remCount < quantity) {
+            return { ok: false, code: 'INSUFFICIENT_ITEM', message: 'Quantidade insuficiente para largar.' };
+        }
+        return { ok: true, removed: remCount };
+    }
+
+    async function giveItemExact(player, itemEntry, quantity) {
+        const invApi = getInventoryApi?.();
+        const qty = Math.max(1, Math.trunc(Number(quantity) || 1));
+        if (itemEntry.source === 'native') {
+            const itemId = String(itemEntry.itemId || itemEntry.name || '').trim();
+            const variation = String(itemEntry.variation || '').trim();
+            if (!itemId) return { ok: false, code: 'INVALID_ITEM_ID', message: 'Item nativo inválido.' };
+            if (player?.inventory && (typeof player.inventory.patch === 'function' || typeof player.inventory.give === 'function')) {
+                const giveRes = await invokePlayerInventoryGiveBack(player, itemId, { count: qty, variation });
+                await waitForInventoryRevisionStrict(player, giveRes?.revision);
+                return { ok: true, added: qty, revision: giveRes?.revision ?? null };
+            }
+            if (typeof invApi?.native?.give === 'function') {
+                const res = await Promise.resolve(invApi.native.give(player, itemId, qty, variation ? { variation } : {}));
+                const added = typeof res === 'boolean' ? (res ? qty : 0) : Math.trunc(Number(res) || 0);
+                if (added < qty) {
+                    return { ok: false, code: 'INVENTORY_FULL', message: 'Mochila cheia ou sem espaço para receber este item.' };
+                }
+                return { ok: true, added };
+            }
+            return { ok: false, code: 'INVENTORY_UNAVAILABLE', message: 'Entrega de item nativo indisponível.' };
+        }
+
+        if (typeof invApi?.inventory?.add !== 'function') {
+            return { ok: false, code: 'INVENTORY_UNAVAILABLE', message: 'Entrega de item indisponível neste servidor.' };
+        }
+        const itemName = String(itemEntry.name || itemEntry.itemId || '').trim();
+        const opts = itemEntry.metadata && typeof itemEntry.metadata === 'object' ? { metadata: { ...itemEntry.metadata } } : {};
+        const res = await Promise.resolve(invApi.inventory.add(player, itemName, qty, opts));
+        const added = typeof res === 'boolean' ? (res ? qty : 0) : Math.trunc(Number(res) || 0);
+        if (added < qty) {
+            return { ok: false, code: 'INVENTORY_FULL', message: 'Mochila cheia ou sem espaço para receber este item.' };
+        }
+        return { ok: true, added };
+    }
+
+    async function dropItem(player, rawOpts = {}) {
+        if (!player || player.connected === false) {
+            return { ok: false, code: 'PLAYER_DISCONNECTED', error: 'Jogador desconectado.' };
+        }
+        const pid = player.id;
+        const coreApi = getCoreApi?.();
+        const activeChar = coreApi?.characters?.active?.(player) || null;
+        const charId = Number(activeChar?.id || 0);
+        if (!charId) {
+            return { ok: false, code: 'NO_CHARACTER', error: 'Nenhum personagem ativo selecionado.' };
+        }
+
+        const ts = now();
+        const safeCooldown = Math.max(0, Number(dropCooldownMs) || 0);
+        if (safeCooldown > 0) {
+            const lastAt = lastDropAtByPlayer.get(pid) || 0;
+            if (ts - lastAt < safeCooldown) {
+                return { ok: false, code: 'RATE_LIMITED', error: 'Aguarde um instante antes de largar outro item.' };
+            }
+        }
+        if (dropInFlight.has(pid)) {
+            return { ok: false, code: 'DROP_IN_PROGRESS', error: 'Já existe uma operação de largar em andamento.' };
+        }
+
+        const wds = resolveWorldDropService();
+        if (!wds || typeof wds.registerDrop !== 'function') {
+            return { ok: false, code: 'WORLD_DROP_UNAVAILABLE', error: 'Sistema de itens no chão indisponível no momento.' };
+        }
+
+        const currentState = await buildPlayerGridState(player);
+        const key = String(rawOpts?.key || '').trim();
+        const matchedItem = key
+            ? currentState.items.find((it) => GridEngine.itemInstanceKey(it) === key)
+            : null;
+        if (!matchedItem) {
+            const msg = 'Item não encontrado na mochila.';
+            const nextState = await emitGridState(player, {
+                lastAction: nextBroomActionResult({ action: 'drop', ok: false, code: 'ITEM_NOT_FOUND', message: msg }),
+            });
+            return { ok: false, code: 'ITEM_NOT_FOUND', error: msg, state: nextState };
+        }
+
+        const safePins = Array.isArray(currentState.safePins) ? currentState.safePins : [];
+        if (safePins.includes(key) || matchedItem.metadata?.safe === true) {
+            const msg = 'Item fixado no Compartimento Seguro. Solte-o do Seguro antes de largar no chão.';
+            audioCue?.(player, 'denied', 1.1);
+            const nextState = await emitGridState(player, {
+                lastAction: nextBroomActionResult({ action: 'drop', ok: false, code: 'ITEM_PINNED_SAFE', message: msg }),
+            });
+            return { ok: false, code: 'ITEM_PINNED_SAFE', error: msg, state: nextState };
+        }
+
+        if (isBroomItem(matchedItem) && isBroomRowEquipped(matchedItem)) {
+            const msg = 'Desequipe a vassoura antes de largá-la no chão.';
+            audioCue?.(player, 'denied', 1.1);
+            const nextState = await emitGridState(player, {
+                lastAction: nextBroomActionResult({ action: 'drop', ok: false, code: 'ITEM_EQUIPPED', message: msg }),
+            });
+            return { ok: false, code: 'ITEM_EQUIPPED', error: msg, state: nextState };
+        }
+
+        if (
+            matchedItem.droppable === false
+            || matchedItem.metadata?.droppable === false
+            || matchedItem.metadata?.nonDroppable === true
+        ) {
+            const msg = 'Este item não pode ser largado no chão.';
+            audioCue?.(player, 'denied', 1.1);
+            const nextState = await emitGridState(player, {
+                lastAction: nextBroomActionResult({ action: 'drop', ok: false, code: 'ITEM_NOT_DROPPABLE', message: msg }),
+            });
+            return { ok: false, code: 'ITEM_NOT_DROPPABLE', error: msg, state: nextState };
+        }
+
+        const stack = Math.max(1, Math.trunc(Number(matchedItem.amount ?? matchedItem.count ?? 1) || 1));
+        const rawQty = rawOpts?.quantity;
+        const parsedQty = rawQty === undefined || rawQty === null || rawQty === '' ? 1 : Number(rawQty);
+        if (!Number.isInteger(parsedQty) || parsedQty < 1 || parsedQty > stack) {
+            const msg = `Quantidade inválida para largar (escolha entre 1 e ${stack}).`;
+            audioCue?.(player, 'denied', 1.1);
+            const nextState = await emitGridState(player, {
+                lastAction: nextBroomActionResult({ action: 'drop', ok: false, code: 'INVALID_QUANTITY', message: msg }),
+            });
+            return { ok: false, code: 'INVALID_QUANTITY', error: msg, state: nextState };
+        }
+        const qty = parsedQty;
+
+        const dropPos = computeGroundDropPosition(player);
+        if (!dropPos) {
+            const msg = 'Não foi possível determinar sua posição para largar o item.';
+            const nextState = await emitGridState(player, {
+                lastAction: nextBroomActionResult({ action: 'drop', ok: false, code: 'POSITION_UNAVAILABLE', message: msg }),
+            });
+            return { ok: false, code: 'POSITION_UNAVAILABLE', error: msg, state: nextState };
+        }
+
+        dropInFlight.add(pid);
+        lastDropAtByPlayer.set(pid, ts);
+        try {
+            const removeRes = await removeItemExactForDrop(player, matchedItem, qty);
+            if (!removeRes?.ok) {
+                const msg = removeRes?.message || 'Não foi possível remover o item da mochila.';
+                audioCue?.(player, 'denied', 1.1);
+                const nextState = await emitGridState(player, {
+                    lastAction: nextBroomActionResult({ action: 'drop', ok: false, code: removeRes?.code || 'REMOVE_FAILED', message: msg }),
+                });
+                return { ok: false, code: removeRes?.code || 'REMOVE_FAILED', error: msg, state: nextState };
+            }
+
+            const spec = GridEngine.resolveItemSpec(matchedItem, config);
+            const label = String(matchedItem.label || spec.label || matchedItem.name || matchedItem.itemId || 'Item');
+            dropSeq += 1;
+            const dropId = `drop:${ts}:${dropSeq}:${Math.floor(Math.random() * 10000)}`;
+            const itemEntry = {
+                source: matchedItem.source === 'native' ? 'native' : 'custom',
+                itemId: matchedItem.itemId ? String(matchedItem.itemId).trim() : null,
+                name: String(matchedItem.name || matchedItem.itemId || '').trim(),
+                label,
+                quantity: qty,
+                metadata: matchedItem.metadata && typeof matchedItem.metadata === 'object' ? { ...matchedItem.metadata } : {},
+            };
+            if (matchedItem.variation) itemEntry.variation = String(matchedItem.variation).trim();
+            if (matchedItem.holder) itemEntry.holder = String(matchedItem.holder).trim();
+            if (matchedItem.icon) itemEntry.icon = String(matchedItem.icon).trim();
+
+            const registerPayload = {
+                id: dropId,
+                dropId,
+                kind: 'drop',
+                interactionKey: 'f',
+                label: qty > 1 ? `${qty}x ${label}` : label,
+                itemId: itemEntry.itemId || itemEntry.name,
+                pos: dropPos,
+                position: dropPos,
+                items: [itemEntry],
+                droppedBy: {
+                    id: player.id,
+                    characterId: charId,
+                    nickname: String(activeChar?.name || player.nickname || ''),
+                },
+                expiresAt: ts + Math.max(10000, Number(dropExpireMs) || 600000),
+                promptDistance: Math.max(100, Math.trunc(Number(pickupMaxDistanceCm) || 450)),
+                beacon: true,
+            };
+            if (itemEntry.icon && itemEntry.icon.startsWith('fw://')) {
+                registerPayload.icon = itemEntry.icon;
+            }
+
+            let regRes = null;
+            let regErr = null;
+            try {
+                regRes = wds.registerDrop(registerPayload);
+            } catch (err) {
+                regErr = err;
+            }
+
+            if (regErr || !regRes?.ok) {
+                let refunded = false;
+                try {
+                    const rb = await giveItemExact(player, itemEntry, qty);
+                    refunded = Boolean(rb?.ok);
+                } catch (rbErr) {
+                    logger?.error?.(`[viccs-ui] Refund após falha ao registrar drop falhou player=#${pid} item=${itemEntry.name}: ${rbErr?.message || rbErr}`);
+                }
+                const msg = refunded
+                    ? 'Não foi possível largar o item no chão. Ele foi devolvido à sua mochila.'
+                    : 'Falha crítica ao registrar o drop no chão; contate a equipe.';
+                audioCue?.(player, 'denied', 1.1);
+                const nextState = await emitGridState(player, {
+                    lastAction: nextBroomActionResult({ action: 'drop', ok: false, code: 'DROP_REGISTER_FAILED', refunded, message: msg }),
+                });
+                return { ok: false, code: 'DROP_REGISTER_FAILED', refunded, error: msg, state: nextState };
+            }
+
+            const db = getDatabase?.();
+            if (qty >= stack && charId && db?.saveInventoryLayout) {
+                const nextPlacements = { ...(currentState.placements || {}) };
+                if (Object.prototype.hasOwnProperty.call(nextPlacements, key)) {
+                    delete nextPlacements[key];
+                }
+                const nextSafePins = safePins.filter((pin) => pin !== key);
+                await db.saveInventoryLayout(charId, { placements: nextPlacements, safePins: nextSafePins }).catch(() => { });
+            }
+
+            const invApi = getInventoryApi?.();
+            if (itemEntry.source === 'native' && invApi?.native?.save && activeChar?.id) {
+                await Promise.resolve(invApi.native.save(player, activeChar)).catch(() => { });
+            }
+
+            if (typeof wds.broadcast === 'function') {
+                wds.broadcast({ force: true });
+            }
+
+            const msg = qty > 1
+                ? `Você largou ${qty}x ${label} no chão.`
+                : `Você largou ${label} no chão.`;
+            audioCue?.(player, 'uiClick', 1.0);
+            notify?.(player, {
+                title: 'Item Largado',
+                description: msg,
+                tone: 'inform',
+                duration: 2600,
+            });
+            const nextState = await emitGridState(player, {
+                lastAction: nextBroomActionResult({ action: 'drop', ok: true, code: 'ITEM_DROPPED', dropId, quantity: qty, message: msg }),
+            });
+            return {
+                ok: true,
+                code: 'ITEM_DROPPED',
+                dropId,
+                drop: regRes.drop,
+                quantity: qty,
+                position: dropPos,
+                state: nextState,
+            };
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            logger?.warn?.(`[viccs-ui] dropItem falhou player=#${pid} key=${key}: ${msg}`);
+            return { ok: false, code: 'DROP_FAILED', error: 'Falha ao largar o item no chão.' };
+        } finally {
+            dropInFlight.delete(pid);
+        }
+    }
+
+    async function pickupWorldDrop(player, rawDropId) {
+        if (!player || player.connected === false) {
+            return { ok: false, code: 'PLAYER_DISCONNECTED', error: 'Jogador desconectado.' };
+        }
+        const dropId = typeof rawDropId === 'object' && rawDropId !== null
+            ? String(rawDropId.dropId ?? rawDropId.id ?? '').trim()
+            : String(rawDropId ?? '').trim();
+        if (!dropId) {
+            return { ok: false, code: 'INVALID_DROP_ID', error: 'Identificador de drop inválido.' };
+        }
+
+        const coreApi = getCoreApi?.();
+        const activeChar = coreApi?.characters?.active?.(player) || null;
+        const charId = Number(activeChar?.id || 0);
+        if (!charId) {
+            return { ok: false, code: 'NO_CHARACTER', error: 'Nenhum personagem ativo selecionado.' };
+        }
+
+        if (inFlightPickups.has(dropId)) {
+            return { ok: false, code: 'PICKUP_IN_PROGRESS', error: 'Outro bruxo já está coletando este item.' };
+        }
+
+        const wds = resolveWorldDropService();
+        if (!wds || typeof wds.getDrop !== 'function' || typeof wds.removeDrop !== 'function') {
+            return { ok: false, code: 'WORLD_DROP_UNAVAILABLE', error: 'Sistema de coleta no chão indisponível.' };
+        }
+
+        inFlightPickups.add(dropId);
+        try {
+            const drop = wds.getDrop(dropId);
+            if (!drop || drop.kind !== 'drop' || !Array.isArray(drop.items) || drop.items.length === 0) {
+                return { ok: false, code: 'DROP_NOT_FOUND', error: 'Este item não está mais disponível no chão.' };
+            }
+
+            const playerPos = readPlayerPosForDrop(player);
+            const dropPos = drop.pos || drop.position;
+            const maxDistCm = Math.max(100, Number(pickupMaxDistanceCm) || 450);
+            if (!playerPos || !dropPos) {
+                return { ok: false, code: 'OUT_OF_RANGE', error: 'Não foi possível validar sua distância até o item.' };
+            }
+            const distCm = Math.hypot(
+                Number(dropPos.x) - Number(playerPos.x),
+                Number(dropPos.y) - Number(playerPos.y),
+                Number(dropPos.z) - Number(playerPos.z),
+            );
+            if (!Number.isFinite(distCm) || distCm > maxDistCm) {
+                const msg = 'Aproxime-se mais do item para coletar (máx. 4,5 m).';
+                notify?.(player, { title: 'Longe Demais', description: msg, tone: 'warning', duration: 2400 });
+                return { ok: false, code: 'OUT_OF_RANGE', distanceCm: Math.round(distCm), error: msg };
+            }
+
+            const currentState = await buildPlayerGridState(player);
+            const stored = getDatabase?.()?.getInventoryLayout
+                ? await getDatabase().getInventoryLayout(charId).catch(() => ({ bonusWeightKg: 0, bonusRows: 0 }))
+                : { bonusWeightKg: 0, bonusRows: 0 };
+            const weightBefore = GridEngine.computeWeightSummary(currentState.items, config, stored?.bonusWeightKg || 0);
+            let addedWeight = 0;
+            for (const entry of drop.items) {
+                const spec = GridEngine.resolveItemSpec(entry, config);
+                addedWeight += (Number(spec.weightKg) || 0) * Math.max(1, Math.trunc(Number(entry.quantity) || 1));
+            }
+            if ((weightBefore.usedKg + addedWeight) > (weightBefore.maxKg + 0.001)) {
+                const freeStr = weightBefore.freeKg.toFixed(1).replace('.', ',');
+                const msg = `Mochila cheia: peso insuficiente para coletar (${freeStr} kg livres).`;
+                audioCue?.(player, 'denied', 1.1);
+                notify?.(player, { title: 'Mochila Cheia', description: msg, tone: 'warning', duration: 3200 });
+                return { ok: false, code: 'INVENTORY_FULL_WEIGHT', error: msg };
+            }
+
+            const bounds = getGridBounds(stored?.bonusRows || 0);
+            const simPlacements = { ...(currentState.placements || {}) };
+            for (const entry of drop.items) {
+                const existsInInv = currentState.items.some((it) => {
+                    if (entry.source === 'native' && it.source === 'native') {
+                        return String(it.itemId || '').toLowerCase() === String(entry.itemId || '').toLowerCase()
+                            && String(it.variation || '').toLowerCase() === String(entry.variation || '').toLowerCase();
+                    }
+                    return it.source !== 'native'
+                        && String(it.name || '').toLowerCase() === String(entry.name || '').toLowerCase();
+                });
+                if (!existsInInv) {
+                    const spec = GridEngine.resolveItemSpec(entry, config);
+                    const spot = GridEngine.findFirstFreeSpot(simPlacements, bounds.cols, bounds.rows, spec, false);
+                    if (!spot) {
+                        const msg = 'Mochila cheia: sem espaço livre na grade para coletar este item.';
+                        audioCue?.(player, 'denied', 1.1);
+                        notify?.(player, { title: 'Mochila Cheia', description: msg, tone: 'warning', duration: 3200 });
+                        return { ok: false, code: 'INVENTORY_FULL_SPACE', error: msg };
+                    }
+                    simPlacements[`__tmp__:${entry.name || entry.itemId}`] = {
+                        x: spot.x,
+                        y: spot.y,
+                        w: spec.w,
+                        h: spec.h,
+                        rotated: spot.rotated,
+                    };
+                }
+            }
+
+            const delivered = [];
+            let deliveryFailedMsg = '';
+            for (const entry of drop.items) {
+                const qty = Math.max(1, Math.trunc(Number(entry.quantity) || 1));
+                try {
+                    const res = await giveItemExact(player, entry, qty);
+                    if (!res?.ok) {
+                        deliveryFailedMsg = res?.message || 'Mochila cheia ou sem espaço para receber este item.';
+                        break;
+                    }
+                    delivered.push({ entry, qty });
+                } catch (err) {
+                    deliveryFailedMsg = err instanceof Error ? err.message : 'Mochila cheia ou sem espaço para receber este item.';
+                    break;
+                }
+            }
+
+            if (deliveryFailedMsg || delivered.length !== drop.items.length) {
+                for (const d of delivered) {
+                    await removeItemExactForDrop(player, d.entry, d.qty).catch(() => { });
+                }
+                const msg = deliveryFailedMsg.includes('Mochila')
+                    ? deliveryFailedMsg
+                    : 'Não foi possível coletar: mochila cheia ou sem espaço disponível.';
+                audioCue?.(player, 'denied', 1.1);
+                notify?.(player, { title: 'Coleta Recusada', description: msg, tone: 'warning', duration: 3200 });
+                return { ok: false, code: 'INVENTORY_ADD_FAILED', error: msg };
+            }
+
+            wds.removeDrop(dropId);
+            if (typeof wds.broadcast === 'function') {
+                wds.broadcast({ force: true });
+            }
+
+            const invApi = getInventoryApi?.();
+            if (drop.items.some((e) => e.source === 'native') && invApi?.native?.save && activeChar?.id) {
+                await Promise.resolve(invApi.native.save(player, activeChar)).catch(() => { });
+            }
+
+            const summary = drop.items
+                .map((e) => (e.quantity > 1 ? `${e.quantity}x ${e.label}` : e.label))
+                .join(', ');
+            const msg = `Você coletou ${summary} do chão.`;
+            audioCue?.(player, 'uiConfirm', 1.0);
+            notify?.(player, { title: 'Item Coletado', description: msg, tone: 'success', duration: 2800 });
+
+            const nextState = await emitGridState(player, {
+                lastAction: nextBroomActionResult({ action: 'pickup', ok: true, code: 'DROP_PICKED_UP', dropId, message: msg }),
+            });
+            return { ok: true, code: 'DROP_PICKED_UP', dropId, items: drop.items, state: nextState };
+        } finally {
+            inFlightPickups.delete(dropId);
+        }
+    }
+
+    function reloadConfig(overrideData = undefined) {
+        let nextOverride = null;
+        if (overrideData !== undefined) {
+            nextOverride = overrideData && typeof overrideData === 'object' ? overrideData : null;
+        } else if (typeof loadConfigOverride === 'function') {
+            try {
+                const loaded = loadConfigOverride();
+                nextOverride = loaded && typeof loaded === 'object' ? loaded : null;
+            } catch (error) {
+                logger?.warn?.(`[viccs-ui] Fallback ao recarregar config de inventário: ${error instanceof Error ? error.message : String(error)}`);
+                return { ok: false, error: error instanceof Error ? error.message : String(error) };
+            }
+        }
+        config = deepMergeConfig({}, defaultConfig);
+        if (nextOverride) {
+            config = deepMergeConfig(config, nextOverride);
+        }
+        const bounds = getGridBounds(0);
+        return { ok: true, config, bounds };
+    }
+
     return Object.freeze({
         getConfig: () => config,
         getGridBounds,
+        reloadConfig,
         registerExpanderItem,
         registerCollectibleItems,
         buildPlayerGridState,
         emitGridState,
         handleGridAction,
         handleItemUsed,
+        dropItem,
+        pickupWorldDrop,
         resolveRadialItem,
         useConsumableForRadial,
         purgeUnsafeItems,

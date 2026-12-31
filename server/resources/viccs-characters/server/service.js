@@ -239,8 +239,9 @@ function shouldConvergeToSharedLondonWorld({
         return { shouldConverge: false, targetVirtualWorld: sharedWorld, reason: 'isolated_stage_active' };
     }
     const cleanArea = String(areaId || '').trim();
-    const expectedArea = String(backdropConfig?.areaId || 'Sil_LondonDungeon_DungeonMap').trim();
-    const isLondon = /sil_londondungeon/i.test(cleanArea) || (expectedArea && cleanArea.toLowerCase() === expectedArea.toLowerCase());
+    const expectedArea = String(backdropConfig?.areaId || '').trim();
+    const isLondon = /sil_londondungeon/i.test(cleanArea)
+        || (expectedArea && /sil_londondungeon/i.test(expectedArea) && cleanArea.toLowerCase() === expectedArea.toLowerCase());
     if (!isLondon) {
         return { shouldConverge: false, targetVirtualWorld: sharedWorld, reason: 'not_london' };
     }
@@ -368,6 +369,29 @@ function buildCreatorPrefillFromApplication(approved, handles = []) {
 }
 
 /**
+ * Normaliza configuração opcional de câmera fixa do backdrop do criador.
+ */
+function normalizeCreatorCamera(rawCamera) {
+    if (!rawCamera || typeof rawCamera !== 'object') return null;
+    const pos = rawCamera.position && typeof rawCamera.position === 'object' ? rawCamera.position : null;
+    const rot = rawCamera.rotation && typeof rawCamera.rotation === 'object' ? rawCamera.rotation : null;
+    if (!pos && !rot) return null;
+    const hasPos = pos
+        && Number.isFinite(Number(pos.x))
+        && Number.isFinite(Number(pos.y))
+        && Number.isFinite(Number(pos.z));
+    const hasRot = rot
+        && Number.isFinite(Number(rot.pitch))
+        && Number.isFinite(Number(rot.yaw))
+        && Number.isFinite(Number(rot.roll));
+    if (!hasPos && !hasRot) return null;
+    return {
+        position: hasPos ? { x: Number(pos.x), y: Number(pos.y), z: Number(pos.z) } : null,
+        rotation: hasRot ? { pitch: Number(rot.pitch), yaw: Number(rot.yaw), roll: Number(rot.roll) } : null,
+    };
+}
+
+/**
  * Planeja o deslocamento de backdrop iluminado ao abrir o Criador de Personagem.
  */
 function planCreatorBackdropMove({ currentPosition = null, currentLocation = null, currentVirtualWorld = 0, playerId = 0, backdropConfig = {} } = {}) {
@@ -379,13 +403,21 @@ function planCreatorBackdropMove({ currentPosition = null, currentLocation = nul
     if (!Number.isFinite(targetX) || !Number.isFinite(targetY) || !Number.isFinite(targetZ)) return null;
 
     const areaId = String(currentLocation?.areaId || '').trim();
-    const expectedArea = String(backdropConfig.areaId || 'Sil_LondonDungeon_DungeonMap').trim();
-    const expectedMap = String(
-        backdropConfig.map
-        || (expectedArea === 'Sil_LondonDungeon_DungeonMap' ? '/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap' : ''),
-    ).trim();
+    const expectedArea = String(backdropConfig.areaId || 'Overland').trim();
+    const isOverland = expectedArea.toLowerCase() === 'overland';
+    const rawMap = backdropConfig.map !== undefined && backdropConfig.map !== null
+        ? String(backdropConfig.map).trim()
+        : '';
+    // Nunca força viagem para Sil_LondonDungeon quando o destino for Overland.
+    const expectedMap = rawMap
+        || (expectedArea === 'Sil_LondonDungeon_DungeonMap' ? '/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap' : '');
+    const regionId = backdropConfig.regionId ? String(backdropConfig.regionId).trim() : null;
+    const camera = normalizeCreatorCamera(backdropConfig.camera);
+    const targetVirtualWorld = Number.isSafeInteger(Number(backdropConfig.virtualWorld)) && Number(backdropConfig.virtualWorld) >= 0
+        ? Math.trunc(Number(backdropConfig.virtualWorld))
+        : DEFAULT_SHARED_VIRTUAL_WORLD;
     const sameArea = !areaId
-        ? expectedArea.toLowerCase() === 'overland'
+        ? isOverland
         : areaId.toLowerCase() === expectedArea.toLowerCase();
 
     const safeRestoreWorld = resolveRestoreVirtualWorld(currentVirtualWorld, backdropConfig);
@@ -406,21 +438,26 @@ function planCreatorBackdropMove({ currentPosition = null, currentLocation = nul
 
     const vwBase = Math.max(1000, Math.trunc(Number(backdropConfig.virtualWorldBase) || 10000));
     const pid = Math.max(1, Math.trunc(Number(playerId) || 1));
+    const shouldTravelToMap = !sameArea && Boolean(expectedMap) && !(isOverland && !rawMap);
 
     return {
         saved,
-        shouldTravelToMap: !sameArea && Boolean(expectedMap),
+        shouldTravelToMap,
         shouldTeleport: sameArea && distSq > (250 * 250),
         destination: {
             map: expectedMap || null,
             areaId: expectedArea,
+            ...(regionId ? { regionId } : {}),
             x: targetX,
             y: targetY,
             z: targetZ,
-            yaw: Number.isFinite(Number(backdropConfig.yaw)) ? Number(backdropConfig.yaw) : 109.96,
+            yaw: Number.isFinite(Number(backdropConfig.yaw)) ? Number(backdropConfig.yaw) : 105.66,
+            virtualWorld: targetVirtualWorld,
             snapToGround: backdropConfig.snapToGround !== false,
             groundSnapDistance: Math.max(500, Number(backdropConfig.groundSnapDistance) || 2500),
+            ...(camera ? { camera } : {}),
         },
+        virtualWorld: targetVirtualWorld,
         creatorVirtualWorld: vwBase + pid,
     };
 }
@@ -771,6 +808,7 @@ module.exports = {
     shouldConvergeToSharedLondonWorld,
     buildCharacterSheetViewModel,
     buildCreatorPrefillFromApplication,
+    normalizeCreatorCamera,
     planCreatorBackdropMove,
     planHouseRobePatch,
     buildGearSnapshotFromState,

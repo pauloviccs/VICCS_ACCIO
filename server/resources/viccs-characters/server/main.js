@@ -6,6 +6,7 @@
 'use strict';
 
 const defaultConfig = require('../config/default.json');
+const balanceManifest = require('../config/balance.manifest.json');
 const { resolveWandHandle, normalizeIngameWandModel, resolveHeightPreset } = require('./service');
 const {
     loadWardrobeConfig,
@@ -36,17 +37,71 @@ try {
     logger.warn(`Fallback de config em ${RESOURCE_NAME}: ${error instanceof Error ? error.message : String(error)}`);
     config = defaultConfig;
 }
-try {
-    const centralLocs = ViccsCore.locations?.load?.({}) || {};
-    if (centralLocs.creatorBackdrop && typeof centralLocs.creatorBackdrop === 'object') {
-        config = {
-            ...config,
-            creatorBackdrop: { ...(config.creatorBackdrop || {}), ...centralLocs.creatorBackdrop },
-        };
+
+let balanceWatcher = null;
+
+function mergeCreatorBackdropOverride(overrideData = null) {
+    const baseBackdrop = defaultConfig.creatorBackdrop && typeof defaultConfig.creatorBackdrop === 'object'
+        ? defaultConfig.creatorBackdrop
+        : {};
+    if (!ViccsCore.balance?.resolveManifestConfig) {
+        return config.creatorBackdrop;
     }
-} catch (error) {
-    logger.warn(`Erro ao aplicar creatorBackdrop central em ${RESOURCE_NAME}: ${error instanceof Error ? error.message : String(error)}`);
+    try {
+        const resolved = ViccsCore.balance.resolveManifestConfig({
+            manifest: balanceManifest,
+            defaultConfig: { creatorBackdrop: baseBackdrop },
+            overrideData: overrideData && typeof overrideData === 'object' ? overrideData : null,
+            logger,
+        });
+        if (resolved?.effective?.creatorBackdrop && typeof resolved.effective.creatorBackdrop === 'object') {
+            // Merge SOMENTE em creatorBackdrop — nunca sobrescreve credenciais/toggles de supabase, webhooks ou featureToggles.
+            config.creatorBackdrop = resolved.effective.creatorBackdrop;
+        }
+    } catch (error) {
+        logger.warn(`Erro ao aplicar override em creatorBackdrop de ${RESOURCE_NAME}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    return config.creatorBackdrop;
 }
+
+function loadInitialBackdropOverride() {
+    if (!ViccsCore.balance?.loadWithManifest) return;
+    try {
+        const loaded = ViccsCore.balance.loadWithManifest({
+            manifest: balanceManifest,
+            defaultConfig: { creatorBackdrop: config.creatorBackdrop || defaultConfig.creatorBackdrop || {} },
+        });
+        if (loaded?.effective?.creatorBackdrop && typeof loaded.effective.creatorBackdrop === 'object') {
+            // Merge SOMENTE em creatorBackdrop — preserva integralmente config.supabase e demais campos.
+            config.creatorBackdrop = loaded.effective.creatorBackdrop;
+        }
+    } catch (error) {
+        logger.warn(`Fallback de balance override em ${RESOURCE_NAME}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+}
+
+function startBalanceWatcher() {
+    if (balanceWatcher || !ViccsCore.balance?.createOverrideWatcher || !ViccsCore.balance?.resolveOverridesDir) return;
+    balanceWatcher = ViccsCore.balance.createOverrideWatcher({
+        overridesDir: ViccsCore.balance.resolveOverridesDir(),
+        overrideFile: balanceManifest.overrideFile,
+        intervalMs: 5000,
+        manifest: balanceManifest,
+        onReload: ({ exists, data }) => {
+            const next = mergeCreatorBackdropOverride(exists ? data : null);
+            logger.info(`Hot-reload ${balanceManifest.overrideFile} aplicado em creatorBackdrop (areaId=${next?.areaId}, regionId=${next?.regionId || ''}, x=${next?.x}, y=${next?.y}, z=${next?.z}, yaw=${next?.yaw})`);
+        },
+    });
+    balanceWatcher.start();
+}
+
+function stopBalanceWatcher() {
+    if (!balanceWatcher) return;
+    try { balanceWatcher.stop(); } catch (_) {}
+    balanceWatcher = null;
+}
+
+loadInitialBackdropOverride();
 
 const wardrobeConfig = loadWardrobeConfig({ configLoader: ViccsCore.config.load });
 const filteredWardrobe = filterWardrobeCatalog(wardrobeConfig);
@@ -188,6 +243,7 @@ registerCommands({
 
 Events.on('resourceStop', (name) => {
     if (!name || name === RESOURCE_NAME) {
+        stopBalanceWatcher();
         try {
             handlers.cleanupAllCreatorBackdrops('resourceStop');
         } catch (err) {
@@ -207,6 +263,7 @@ Events.on('resourceStart', async (name) => {
 
     try {
         await database.init();
+        startBalanceWatcher();
         ready = true;
         ViccsCore.registry.setReady(RESOURCE_NAME, true);
         logger.info(`Inicializado com sucesso (${config.wandHandles?.length || 0} familias de varinha)`);

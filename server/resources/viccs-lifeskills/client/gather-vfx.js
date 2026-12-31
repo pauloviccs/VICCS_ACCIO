@@ -29,6 +29,13 @@
     const SELECTION_GLOW_SCALE = 0.42;
     const SELECTION_THROTTLE_MS = 220;
 
+    // Offsets em cm no referencial UE left-handed:
+    // forward = (cos(yaw), sin(yaw), 0), right = (-sin(yaw), cos(yaw), 0)
+    const MUZZLE_OFFSETS = Object.freeze({
+        selection: Object.freeze({ forward: 26, right: 26, z: 74 }),
+        channel: Object.freeze({ forward: 56, right: 22, z: 106 }),
+    });
+
     const CHAIN_PROFILES = Object.freeze({
         herbology: Object.freeze({
             chain: 'herbology',
@@ -368,24 +375,29 @@
             return {
                 origin: origin || { x: 0, y: 0, z: 0 },
                 forward: { x: Math.cos(rad), y: Math.sin(rad), z: 0 },
+                right: { x: -Math.sin(rad), y: Math.cos(rad), z: 0 },
             };
         }
 
-        function computeMuzzlePoint() {
-            const { origin, forward } = getPlayerOriginAndForward();
+        function computeMuzzlePoint(pose = 'channel') {
+            const { origin, forward, right } = getPlayerOriginAndForward();
+            const resolvedPose = pose === 'selection' ? 'selection' : 'channel';
+            const offset = MUZZLE_OFFSETS[resolvedPose];
             return {
                 origin,
                 forward,
+                right,
+                pose: resolvedPose,
                 muzzle: {
-                    x: origin.x + forward.x * 58,
-                    y: origin.y + forward.y * 58,
-                    z: origin.z + 128,
+                    x: origin.x + forward.x * offset.forward + right.x * offset.right,
+                    y: origin.y + forward.y * offset.forward + right.y * offset.right,
+                    z: origin.z + offset.z,
                 },
             };
         }
 
         function resolvePoints(payload, profile) {
-            const { origin, forward, muzzle } = computeMuzzlePoint();
+            const { origin, forward, right, muzzle } = computeMuzzlePoint('channel');
             const rawTarget = toVec3(payload?.position || payload?.nodePosition || payload?.targetPosition || payload?.pos);
             const target = rawTarget
                 ? { x: rawTarget.x, y: rawTarget.y, z: rawTarget.z + (profile.targetHeightOffset || 0) }
@@ -501,7 +513,7 @@
                 };
             }
 
-            const { muzzle } = computeMuzzlePoint();
+            const { muzzle } = computeMuzzlePoint('selection');
             let handle = null;
             try {
                 const spawned = fxApi.spawn(VFX_LUMOS_MUZZLE, {
@@ -523,6 +535,7 @@
                 selectionState = {
                     active: true,
                     pos: toVec3(payload.pos || payload.position || payload.nodePosition),
+                    muzzle: { x: muzzle.x, y: muzzle.y, z: muzzle.z },
                     skillId: payload.skillId || null,
                     cooldown: false,
                 };
@@ -699,6 +712,7 @@
         VFX_DUST_MOTES,
         SELECTION_GLOW_SCALE,
         SELECTION_THROTTLE_MS,
+        MUZZLE_OFFSETS,
         normalizeChain,
         resolveRitualScale,
         createGatherVfxController,

@@ -1,0 +1,232 @@
+{
+  "$schema": "viccs-balance-manifest",
+  "$version": "1.0.0",
+  "resource": "viccs-characters",
+  "label": "Criador de Personagem (Spawn & Câmera)",
+  "overrideFile": "viccs-characters-balance.json",
+  "defaultFile": "config/default.json",
+  "hotReload": true,
+  "restartRequired": false,
+  "fields": [
+    {
+      "path": "creatorBackdrop.enabled",
+      "type": "boolean",
+      "label": "Ativar backdrop do criador",
+      "category": "Spawn",
+      "default": true,
+      "description": "Quando ativo, posiciona o jogador no cenário configurado ao abrir o criador de personagem."
+    },
+    {
+      "path": "creatorBackdrop.map",
+      "type": "string",
+      "label": "Mapa de viagem (opcional)",
+      "category": "Spawn",
+      "maxLength": 200,
+      "default": "",
+      "description": "Caminho do mapa para viagem cross-map. Deixe vazio para permanecer em Overland sem viagem para masmorra."
+    },
+    {
+      "path": "creatorBackdrop.areaId",
+      "type": "string",
+      "label": "Área (areaId)",
+      "category": "Spawn",
+      "minLength": 1,
+      "maxLength": 120,
+      "default": "Overland",
+      "description": "Identificador da área de destino do criador (padrão: Overland)."
+    },
+    {
+      "path": "creatorBackdrop.regionId",
+      "type": "string",
+      "label": "Região (regionId)",
+      "category": "Spawn",
+      "maxLength": 120,
+      "default": "RegionNameHogsmeade",
+      "description": "Identificador da região onde fica o cenário do criador (ex.: RegionNameHogsmeade)."
+    },
+    {
+      "path": "creatorBackdrop.x",
+      "type": "number",
+      "label": "Posição X",
+      "category": "Spawn",
+      "min": -2000000,
+      "max": 2000000,
+      "step": 0.01,
+      "default": 587189.69,
+      "unit": "cm",
+      "description": "Coordenada X onde o personagem é posicionado no criador."
+    },
+    {
+      "path": "creatorBackdrop.y",
+      "type": "number",
+      "label": "Posição Y",
+      "category": "Spawn",
+      "min": -2000000,
+      "max": 2000000,
+      "step": 0.01,
+      "default": -632313.69,
+      "unit": "cm",
+      "description": "Coordenada Y onde o personagem é posicionado no criador."
+    },
+    {
+      "path": "creatorBackdrop.z",
+      "type": "number",
+      "label": "Posição Z",
+      "category": "Spawn",
+      "min": -500000,
+      "max": 500000,
+      "step": 0.01,
+      "default": -74909.13,
+      "unit": "cm",
+      "description": "Coordenada Z (altitude) onde o personagem é posicionado no criador."
+    },
+    {
+      "path": "creatorBackdrop.yaw",
+      "type": "number",
+      "label": "Rotação Yaw do personagem",
+      "category": "Spawn",
+      "min": -360,
+      "max": 360,
+      "step": 0.01,
+      "default": 105.66,
+      "unit": "°",
+      "description": "Ângulo horizontal (yaw) para onde o personagem aponta no cenário do criador."
+    },
+    {
+      "path": "creatorBackdrop.snapToGround",
+      "type": "boolean",
+      "label": "Ajustar ao chão (snapToGround)",
+      "category": "Spawn",
+      "default": true,
+      "description": "Projeta o personagem até o solo ao teleportar para o criador."
+    },
+    {
+      "path": "creatorBackdrop.groundSnapDistance",
+      "type": "integer",
+      "label": "Distância de ajuste ao chão",
+      "category": "Spawn",
+      "min": 500,
+      "max": 10000,
+      "step": 100,
+      "default": 2500,
+      "unit": "cm",
+      "description": "Distância vertical máxima usada ao buscar o solo durante o teleporte."
+    },
+    {
+      "path": "creatorBackdrop.virtualWorld",
+      "type": "integer",
+      "label": "Virtual World base do spawn",
+      "category": "Mundo Virtual",
+      "min": 0,
+      "max": 9999,
+      "step": 1,
+      "default": 0,
+      "description": "Mundo virtual de referência enviado ao cenário do criador."
+    },
+    {
+      "path": "creatorBackdrop.sharedVirtualWorld",
+      "type": "integer",
+      "label": "Virtual World compartilhado de retorno",
+      "category": "Mundo Virtual",
+      "min": 0,
+      "max": 9999,
+      "step": 1,
+      "default": 0,
+      "description": "Mundo virtual compartilhado usado ao sair do criador."
+    },
+    {
+      "path": "creatorBackdrop.virtualWorldBase",
+      "type": "integer",
+      "label": "Base da faixa efêmera de isolamento",
+      "category": "Mundo Virtual",
+      "min": 1000,
+      "max": 50000,
+      "step": 100,
+      "default": 10000,
+      "description": "Início da faixa numérica de mundos virtuais privados do criador (base + playerId)."
+    },
+    {
+      "path": "creatorBackdrop.ephemeralWorldMax",
+      "type": "integer",
+      "label": "Limite superior da faixa efêmera",
+      "category": "Mundo Virtual",
+      "min": 2000,
+      "max": 100000,
+      "step": 100,
+      "default": 20000,
+      "description": "Limite exclusivo da faixa privada do criador (mundos acima pertencem a outros palcos)."
+    },
+    {
+      "path": "creatorBackdrop.camera.position.x",
+      "type": "number",
+      "label": "Câmera — Posição X",
+      "category": "Câmera",
+      "min": -2000000,
+      "max": 2000000,
+      "step": 0.01,
+      "default": 587102.56,
+      "unit": "cm",
+      "description": "Coordenada X da câmera do criador."
+    },
+    {
+      "path": "creatorBackdrop.camera.position.y",
+      "type": "number",
+      "label": "Câmera — Posição Y",
+      "category": "Câmera",
+      "min": -2000000,
+      "max": 2000000,
+      "step": 0.01,
+      "default": -632003.5,
+      "unit": "cm",
+      "description": "Coordenada Y da câmera do criador."
+    },
+    {
+      "path": "creatorBackdrop.camera.position.z",
+      "type": "number",
+      "label": "Câmera — Posição Z",
+      "category": "Câmera",
+      "min": -500000,
+      "max": 500000,
+      "step": 0.01,
+      "default": -74887.65,
+      "unit": "cm",
+      "description": "Coordenada Z da câmera do criador."
+    },
+    {
+      "path": "creatorBackdrop.camera.rotation.pitch",
+      "type": "number",
+      "label": "Câmera — Pitch",
+      "category": "Câmera",
+      "min": -90,
+      "max": 90,
+      "step": 0.01,
+      "default": 0.19,
+      "unit": "°",
+      "description": "Inclinação vertical (pitch) da câmera do criador."
+    },
+    {
+      "path": "creatorBackdrop.camera.rotation.yaw",
+      "type": "number",
+      "label": "Câmera — Yaw",
+      "category": "Câmera",
+      "min": -360,
+      "max": 360,
+      "step": 0.01,
+      "default": -59.99,
+      "unit": "°",
+      "description": "Rotação horizontal (yaw) da câmera do criador."
+    },
+    {
+      "path": "creatorBackdrop.camera.rotation.roll",
+      "type": "number",
+      "label": "Câmera — Roll",
+      "category": "Câmera",
+      "min": -180,
+      "max": 180,
+      "step": 0.01,
+      "default": 0.02,
+      "unit": "°",
+      "description": "Inclinação lateral (roll) da câmera do criador."
+    }
+  ]
+}

@@ -1276,19 +1276,28 @@ test('viccs-characters auto-claims approved application when player joins via ve
 });
 
 test('planCreatorBackdropMove travels cross-map to London and isolates virtual world', () => {
+    const londonBackdrop = {
+        ...defaultConfig.creatorBackdrop,
+        map: '/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap',
+        areaId: 'Sil_LondonDungeon_DungeonMap',
+        x: 305.65,
+        y: -1162.27,
+        z: 308.65,
+        yaw: 109.96,
+    };
     const crossMapPlan = planCreatorBackdropMove({
         currentPosition: { x: 1000, y: 2000, z: 500 },
         currentLocation: { areaId: 'Overland', yaw: 45 },
         currentVirtualWorld: 0,
         playerId: 7,
-        backdropConfig: defaultConfig.creatorBackdrop,
+        backdropConfig: londonBackdrop,
     });
 
     assert.equal(crossMapPlan.shouldTravelToMap, true);
     assert.equal(crossMapPlan.shouldTeleport, false);
     assert.equal(crossMapPlan.creatorVirtualWorld, 10007);
     assert.equal(crossMapPlan.destination.areaId, 'Sil_LondonDungeon_DungeonMap');
-    assert.equal(crossMapPlan.destination.x, defaultConfig.creatorBackdrop.x);
+    assert.equal(crossMapPlan.destination.x, londonBackdrop.x);
     assert.equal(crossMapPlan.saved.yaw, 45);
 
     const sameAreaFar = planCreatorBackdropMove({
@@ -1296,26 +1305,36 @@ test('planCreatorBackdropMove travels cross-map to London and isolates virtual w
         currentLocation: { areaId: 'Sil_LondonDungeon_DungeonMap', yaw: 15 },
         currentVirtualWorld: 0,
         playerId: 7,
-        backdropConfig: defaultConfig.creatorBackdrop,
+        backdropConfig: londonBackdrop,
     });
     assert.equal(sameAreaFar.shouldTravelToMap, false);
     assert.equal(sameAreaFar.shouldTeleport, true);
 
     const alreadyAtBackdrop = planCreatorBackdropMove({
         currentPosition: {
-            x: defaultConfig.creatorBackdrop.x + 20,
-            y: defaultConfig.creatorBackdrop.y - 15,
-            z: defaultConfig.creatorBackdrop.z,
+            x: londonBackdrop.x + 20,
+            y: londonBackdrop.y - 15,
+            z: londonBackdrop.z,
         },
         currentLocation: { areaId: 'Sil_LondonDungeon_DungeonMap' },
         playerId: 7,
-        backdropConfig: defaultConfig.creatorBackdrop,
+        backdropConfig: londonBackdrop,
     });
     assert.equal(alreadyAtBackdrop.shouldTravelToMap, false);
     assert.equal(alreadyAtBackdrop.shouldTeleport, false);
 });
 
 test('creator:opened travels to London, hides other players, swaps native gear without overlap and restores on cancel', async () => {
+    const londonBackdrop = {
+        ...defaultConfig.creatorBackdrop,
+        map: '/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap',
+        areaId: 'Sil_LondonDungeon_DungeonMap',
+        x: 305.65,
+        y: -1162.27,
+        z: 308.65,
+        yaw: 109.96,
+    };
+    const londonConfig = { ...defaultConfig, creatorBackdrop: londonBackdrop };
     const { createHandlers } = require('../server/handlers');
     const eventMap = new Map();
     const travels = [];
@@ -1374,7 +1393,7 @@ test('creator:opened travels to London, hides other players, swaps native gear w
             viccsUi: { fade: async () => true, notify: () => {}, audioCue: () => {} },
             database: {},
             supabaseBridge: { isConfigured: () => false },
-            config: defaultConfig,
+            config: londonConfig,
             events: {
                 on: (ev, fn) => eventMap.set(ev, fn),
                 onClient: (ev, fn) => eventMap.set(`client:${ev}`, fn),
@@ -1389,8 +1408,8 @@ test('creator:opened travels to London, hides other players, swaps native gear w
 
         assert.equal(vwChanges[0], 10014);
         assert.equal(travels.length, 1);
-        assert.equal(travels[0].map, defaultConfig.creatorBackdrop.map);
-        assert.equal(travels[0].opts.position.x, defaultConfig.creatorBackdrop.x);
+        assert.equal(travels[0].map, londonBackdrop.map);
+        assert.equal(travels[0].opts.position.x, londonBackdrop.x);
         assert.equal(visibilitySelf[0], false);
         assert.deepEqual(visibilityFor[0], { viewerId: 14, vis: false });
         assert.equal(cosmetics.some((c) => c.slot === 'creator_outfit' && c.val === null), true);

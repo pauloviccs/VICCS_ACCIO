@@ -13,7 +13,7 @@ const path = require('node:path');
 const defaultConfig = require('../config/default.json');
 const { createHandlers } = require('../server/handlers');
 
-function createBaseHarness({ players = [], activeCharByPlayerId = new Map(), dbOverrides = {}, metadataStore = new Map() } = {}) {
+function createBaseHarness({ players = [], activeCharByPlayerId = new Map(), dbOverrides = {}, metadataStore = new Map(), creatorBackdropOverride = null } = {}) {
     const eventMap = new Map();
     const emittedEvents = [];
     const logs = { info: [], warn: [], error: [] };
@@ -65,7 +65,7 @@ function createBaseHarness({ players = [], activeCharByPlayerId = new Map(), dbO
         supabaseBridge: { isConfigured: () => false },
         config: {
             ...defaultConfig,
-            creatorBackdrop: { ...defaultConfig.creatorBackdrop, enabled: true },
+            creatorBackdrop: { ...defaultConfig.creatorBackdrop, ...(creatorBackdropOverride || {}), enabled: true },
             featureToggles: {
                 ...defaultConfig.featureToggles,
                 requireCreationCode: false,
@@ -205,7 +205,19 @@ test('Parte P: cada etapa que falha em exitCreatorBackdrop loga step e message e
     });
     const bystander = makeStrictHostPlayer(9, { areaId: 'Overland', virtualWorld: 0 });
     const activeChar = new Map([[4, { id: 40, name: 'Teste F' }]]);
-    const h = createBaseHarness({ players: [creator, bystander], activeCharByPlayerId: activeChar });
+    const h = createBaseHarness({
+        players: [creator, bystander],
+        activeCharByPlayerId: activeChar,
+        // Força cenário cross-map legado para exercitar falha de restorePosition:travelToMap
+        creatorBackdropOverride: {
+            map: '/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap',
+            areaId: 'Sil_LondonDungeon_DungeonMap',
+            x: 305.65,
+            y: -1162.27,
+            z: 308.65,
+            yaw: 109.96,
+        },
+    });
 
     try {
         h.eventMap.get('client:viccs:characters:creator:opened')(creator);

@@ -279,7 +279,7 @@
 .viccs-gf-badge {
     position: absolute;
     left: 50%;
-    top: 104px;
+    top: 130px;
     transform: translate3d(-50%, 0, 0);
     display: flex;
     flex-direction: column;

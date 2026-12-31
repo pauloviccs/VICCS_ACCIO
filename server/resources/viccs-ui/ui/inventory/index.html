@@ -157,6 +157,16 @@
                                 <button type="button" id="ins-btn-rotate" class="btn-secondary">↻ Girar (R)</button>
                                 <button type="button" id="ins-btn-safe" class="btn-secondary">Seguro</button>
                             </div>
+                            <div id="ins-drop-row" class="ins-drop-row">
+                                <div id="ins-drop-qty-wrap" class="ins-drop-qty-wrap hidden" role="group" aria-label="Quantidade para largar">
+                                    <button type="button" id="ins-drop-qty-dec" class="btn-secondary ins-qty-btn" title="Diminuir quantidade" aria-label="Diminuir quantidade">-</button>
+                                    <input id="ins-drop-qty" class="viccs-field ins-drop-qty-input" type="number" min="1" max="1" step="1" value="1" aria-label="Quantidade para largar" />
+                                    <button type="button" id="ins-drop-qty-inc" class="btn-secondary ins-qty-btn" title="Aumentar quantidade" aria-label="Aumentar quantidade">+</button>
+                                    <button type="button" id="ins-drop-qty-all" class="btn-secondary ins-qty-all-btn" title="Selecionar toda a pilha">Tudo</button>
+                                </div>
+                                <button type="button" id="ins-btn-drop" class="btn-secondary btn-drop-danger btn-full">Largar</button>
+                            </div>
+                            <div id="ins-drop-hint" class="ins-drop-hint hidden"></div>
                             <button type="button" id="ins-btn-use" class="btn-primary btn-full hidden">Usar / Consumir</button>
                             <div id="ins-radial-box" class="ins-radial-box hidden">
                                 <span class="ins-radial-label">Equipar no Radial (TAB)</span>

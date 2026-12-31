@@ -1687,8 +1687,9 @@ body.hud-editor-active {
 .hud-notify-anchor {
     display: none;
     position: fixed;
-    top: 22px;
-    left: 22px;
+    top: 24px;
+    left: 24px;
+    transform-origin: top left;
     width: 268px;
     z-index: 42;
     pointer-events: none;

@@ -5365,6 +5365,39 @@ function registerShortcuts() {
     });
     if (typeof mapOpenDispose === 'function') shortcutDisposers.push(mapOpenDispose);
 
+    const dropPickupDispose = Hmp.input.shortcuts.register({
+        resource: 'viccs-ui',
+        id: 'world-drop-pickup-f',
+        key: 'f',
+        state: 'down',
+        priority: 32,
+        when: () => (
+            !eyeOpen
+            && !eyeHoldPressed
+            && !isEyeHoldKeyPhysicallyDown()
+            && !bookOpen
+            && !parchmentFocused
+            && !worldMapOpen
+            && !keybindsOpen
+            && !hudEditorOpen
+            && !nativeSettingsBypass
+            && activeExternalOverlays.size === 0
+            && !Hmp.input.controls.held()
+            && Boolean(findNearestWorldDropForPickup(450))
+        ),
+        handler: () => {
+            const now = Date.now();
+            if ((now - lastWorldDropPickupAt) < 220) return;
+            const drop = findNearestWorldDropForPickup(450);
+            if (!drop || !drop.id) return;
+            lastWorldDropPickupAt = now;
+            try {
+                Events.emitServer('viccs:worldDrops:pickup', JSON.stringify({ dropId: drop.id }));
+            } catch (_) { }
+        },
+    });
+    if (typeof dropPickupDispose === 'function') shortcutDisposers.push(dropPickupDispose);
+
     syncStandaloneInteractPrompt();
 
     if (bookConfig.enabled) {
@@ -6125,6 +6158,38 @@ Events.on('viccs:ui:hud:levelUp', (raw) => {
 
 let lastNotificationPrefs = null;
 let lastWorldDropsPrefs = null;
+let nearbyWorldDrops = [];
+let lastWorldDropPickupAt = 0;
+
+function findNearestWorldDropForPickup(maxDistCm = 450) {
+    if (!Array.isArray(nearbyWorldDrops) || nearbyWorldDrops.length === 0) return null;
+    let origin = null;
+    try { origin = LocalPlayer?.getPosition?.() || null; } catch (_) { }
+    if (!origin) {
+        try { origin = Camera?.capture?.()?.position || null; } catch (_) { }
+    }
+    if (!origin || !Number.isFinite(Number(origin.x)) || !Number.isFinite(Number(origin.y))) return null;
+    const ox = Number(origin.x);
+    const oy = Number(origin.y);
+    const oz = Number(origin.z) || 0;
+    let best = null;
+    let bestDist = Infinity;
+    for (const item of nearbyWorldDrops) {
+        if (!item || item.kind !== 'drop' || !item.id || !item.pos) continue;
+        const dist = Math.hypot(Number(item.pos.x) - ox, Number(item.pos.y) - oy, (Number(item.pos.z) || 0) - oz);
+        if (Number.isFinite(dist) && dist <= maxDistCm && dist < bestDist) {
+            bestDist = dist;
+            best = item;
+        }
+    }
+    return best;
+}
+
+Events.on('viccs:ui:hud:worldDrops', (raw) => {
+    const parsed = parseJsonSafe(raw, { items: [] });
+    const items = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.items) ? parsed.items : []);
+    nearbyWorldDrops = items.filter((it) => it && it.kind === 'drop' && it.id && it.pos);
+});
 Events.on('viccs:ui:notifications:prefs', (raw) => {
     const data = parseJsonSafe(raw, null);
     if (!data) return;
@@ -6674,6 +6739,8 @@ Events.on('resourceStop', (name) => {
         mobGlyphBridge.stop();
         damageNumberBridge.stop();
         worldDropBridge.stop();
+        nearbyWorldDrops = [];
+        lastWorldDropPickupAt = 0;
         gatherBridge.stop();
         publicNpcNametags = [];
         npcOcclusionCache.clear();

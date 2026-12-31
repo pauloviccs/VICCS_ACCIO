@@ -33,12 +33,70 @@ let targetEffectLease = false;
 const MAX_SPELL_SLOTS = 4;
 const INPUT_BUFFER_WINDOW_MS = 160;
 const MIN_SLOT_CAST_GAP_MS = 120;
+const CAST_DIAG_THROTTLE_MS = 600;
+const LOADOUT_SYNC_SUPPRESS_MS = 700;
+const RECENT_CLIENT_CAST_MS = 5000;
+const GATHERING_SAFETY_TTL_MS = 15000;
 const NATIVE_SPELL_SLOT_ALIASES = Object.freeze({
     bombarda: 'expulso',
 });
 let bufferedSlotCast = null;
 let bufferedSlotCastTimer = null;
 const lastSlotCastEmitAt = new Map();
+const castDiagLastAt = new Map();
+const recentClientSpellCasts = new Map();
+let lastLoadoutChangeAt = 0;
+let lastLoadoutSignature = '';
+let clientGatheringActive = false;
+let clientGatheringUntil = 0;
+
+function isClientGatheringActive(now = Date.now()) {
+    if (!clientGatheringActive) return false;
+    if (clientGatheringUntil > 0 && now >= clientGatheringUntil) {
+        clientGatheringActive = false;
+        clientGatheringUntil = 0;
+        return false;
+    }
+    return true;
+}
+
+function getActiveLoadoutIndexForDiag() {
+    if (Number.isInteger(Number(currentState?.activeLoadoutIndex))) {
+        return Number(currentState.activeLoadoutIndex);
+    }
+    try {
+        if (typeof Spells !== 'undefined' && typeof Spells.currentLoadout === 'function') {
+            const idx = Number(Spells.currentLoadout());
+            if (Number.isInteger(idx)) return idx;
+        }
+    } catch (_) { }
+    return null;
+}
+
+function logCastDiag(fields = {}) {
+    const spellId = String(fields.spellId || fields.spell || '-').trim() || '-';
+    const reason = String(fields.reason || '-').trim() || '-';
+    const throttleKey = `${spellId.toLowerCase()}:${reason.toLowerCase()}`;
+    const now = Date.now();
+    const prevAt = Number(castDiagLastAt.get(throttleKey) || 0);
+    if (prevAt > 0 && (now - prevAt) < CAST_DIAG_THROTTLE_MS) return false;
+    castDiagLastAt.set(throttleKey, now);
+    const parts = [
+        `source=${fields.source ?? '-'}`,
+        `spellId=${spellId}`,
+        `slot=${fields.slot ?? '-'}`,
+        `loadout=${fields.loadout ?? '-'}`,
+        `gathering=${Boolean(fields.gathering)}`,
+        `suppressed=${Boolean(fields.suppressed)}`,
+        `reason=${reason}`,
+        `nativeCooldownMs=${Number(fields.nativeCooldownMs) || 0}`,
+    ];
+    if (fields.mana !== undefined) parts.push(`mana=${fields.mana}`);
+    try {
+        logger?.info?.(`[cast-diag] ${parts.join(' ')}`);
+    } catch (_) { }
+    return true;
+}
 
 function clearBufferedSlotCast() {
     if (bufferedSlotCastTimer) {
@@ -226,6 +284,9 @@ function syncHudWithNativeCooldowns() {
     }
 
     let changed = false;
+    const inLoadoutSyncWindow = lastLoadoutChangeAt > 0 && (now - lastLoadoutChangeAt) < LOADOUT_SYNC_SUPPRESS_MS;
+    const activeLoadout = getActiveLoadoutIndexForDiag();
+    const gathering = isClientGatheringActive(now);
     const mergedSlots = currentState.slots.map((slot) => {
         if (!slot?.spellId) return slot;
         const rawEndsAt = Number(slot.cooldownEndsAt) || 0;
@@ -234,7 +295,8 @@ function syncHudWithNativeCooldowns() {
             changed = true;
             nextSlot = { ...slot, cooldownRemainingMs: 0, cooldownEndsAt: 0, onCooldown: false };
         }
-        const nat = byName.get(String(slot.spellId).toLowerCase());
+        const spellKey = String(slot.spellId).toLowerCase();
+        const nat = byName.get(spellKey);
         if (!nat) return nextSlot;
         const natRemMs = Math.max(0, Math.round(Number(nat.remaining) * 1000));
         const natTotalMs = Math.max(natRemMs, Math.round(Number(nat.total) * 1000));
@@ -242,7 +304,32 @@ function syncHudWithNativeCooldowns() {
             ? Math.max(0, Number(nextSlot.cooldownEndsAt) - now)
             : (Number(nextSlot.cooldownRemainingMs) || 0);
         if (natRemMs <= srvRemMs) return nextSlot;
+        const lastCastAt = Number(recentClientSpellCasts.get(spellKey) || 0);
+        const recentlyCastByPlayer = lastCastAt > 0 && (now - lastCastAt) < RECENT_CLIENT_CAST_MS;
+        if (inLoadoutSyncWindow && !recentlyCastByPlayer) {
+            logCastDiag({
+                source: 'sync_hud_native_cd',
+                spellId: slot.spellId,
+                slot: slot.slot ?? null,
+                loadout: activeLoadout,
+                gathering,
+                suppressed: true,
+                reason: 'loadout_sync_window',
+                nativeCooldownMs: natRemMs,
+            });
+            return nextSlot;
+        }
         changed = true;
+        logCastDiag({
+            source: 'sync_hud_native_cd',
+            spellId: slot.spellId,
+            slot: slot.slot ?? null,
+            loadout: activeLoadout,
+            gathering,
+            suppressed: false,
+            reason: 'native_cooldown_merged',
+            nativeCooldownMs: natRemMs,
+        });
         return {
             ...nextSlot,
             cooldownRemainingMs: natRemMs,
@@ -355,7 +442,12 @@ function readClientAimSnapshot() {
 function emitSlotCastToServer(slotIndex) {
     const idx = Number(slotIndex);
     if (!Number.isInteger(idx) || idx < 0 || idx >= MAX_SPELL_SLOTS) return;
-    lastSlotCastEmitAt.set(idx, Date.now());
+    const now = Date.now();
+    lastSlotCastEmitAt.set(idx, now);
+    const slot = Array.isArray(currentState?.slots) ? currentState.slots[idx] : null;
+    if (slot?.spellId) {
+        recentClientSpellCasts.set(String(slot.spellId).toLowerCase(), now);
+    }
     const snap = readClientAimSnapshot();
     Events.emitServer('viccs:spells:slot:cast', JSON.stringify({
         slotIndex: idx,
@@ -579,6 +671,11 @@ Events.on('viccs:spells:state', (rawJson) => {
     if (parsed && typeof parsed === 'object') {
         const prevKey = currentState.shortcutKey;
         const cappedSlots = Array.isArray(parsed.slots) ? parsed.slots.slice(0, MAX_SPELL_SLOTS) : [];
+        const nextSignature = `${Number(parsed.activeLoadoutIndex ?? 0)}:${cappedSlots.map((s) => String(s?.spellId || '').toLowerCase()).join(',')}`;
+        if (lastLoadoutSignature && nextSignature !== lastLoadoutSignature) {
+            lastLoadoutChangeAt = Date.now();
+        }
+        lastLoadoutSignature = nextSignature;
         currentState = { ...parsed, slots: cappedSlots };
         if (bufferedSlotCast) {
             const nextSlot = Array.isArray(parsed.slots) ? parsed.slots[bufferedSlotCast.slotIndex] : null;
@@ -601,20 +698,75 @@ Events.on('viccs:spells:panel:open', () => {
 Events.on('viccs:spells:castApproved', (rawJson) => {
     const data = parseJsonSafe(rawJson, {});
     if (!data?.spellId) return;
+    const now = Date.now();
+    const currentLoadout = getActiveLoadoutIndexForDiag();
+    const gathering = isClientGatheringActive(now);
     if (data.nativeCast !== false) {
         try {
             if (typeof Spells !== 'undefined' && typeof Spells.cast === 'function') {
                 const diamondSlot = findDiamondSlotForSpell(data.spellId);
-                const fallbackSlot = Number.isInteger(Number(data.slot)) ? Number(data.slot) - 1 : -1;
-                const targetSlot = diamondSlot >= 0 ? diamondSlot : fallbackSlot;
-                if (targetSlot >= 0 && targetSlot <= 3) {
-                    Spells.cast(targetSlot);
+                if (diamondSlot >= 0 && diamondSlot <= 3) {
+                    logCastDiag({
+                        source: 'cast_approved',
+                        spellId: data.spellId,
+                        slot: diamondSlot + 1,
+                        loadout: currentLoadout,
+                        gathering,
+                        suppressed: false,
+                        reason: 'native_diamond_cast',
+                        nativeCooldownMs: Number(data.cooldownMs) || 0,
+                    });
+                    Spells.cast(diamondSlot);
                     return;
                 }
+                logCastDiag({
+                    source: 'cast_approved',
+                    spellId: data.spellId,
+                    slot: data.slot ?? null,
+                    loadout: currentLoadout,
+                    gathering,
+                    suppressed: true,
+                    reason: 'diamond_slot_not_found',
+                    nativeCooldownMs: Number(data.cooldownMs) || 0,
+                });
+                return;
             }
         } catch (_) { }
+        logCastDiag({
+            source: 'cast_approved',
+            spellId: data.spellId,
+            slot: data.slot ?? null,
+            loadout: currentLoadout,
+            gathering,
+            suppressed: true,
+            reason: 'native_spells_api_unavailable',
+            nativeCooldownMs: Number(data.cooldownMs) || 0,
+        });
+        return;
     }
-    if (data.active === false) return;
+    if (data.active === false) {
+        logCastDiag({
+            source: 'cast_approved',
+            spellId: data.spellId,
+            slot: data.slot ?? null,
+            loadout: currentLoadout,
+            gathering,
+            suppressed: false,
+            reason: 'custom_toggle_off',
+            nativeCooldownMs: Number(data.cooldownMs) || 0,
+        });
+        return;
+    }
+    logCastDiag({
+        source: 'cast_approved',
+        spellId: data.spellId,
+        slot: data.slot ?? null,
+        loadout: currentLoadout,
+        gathering,
+        suppressed: false,
+        reason: 'custom_cast',
+        nativeCooldownMs: Number(data.cooldownMs) || 0,
+    });
     playCustomSpellCastVisualsAndAudio(data);
 });
 
@@ -699,21 +851,67 @@ Events.on('viccs:ui:hud:needs', (rawJson) => {
     if (m !== null) lastKnownManaExact = m;
 });
 
+Events.on('viccs:lifeskill:gatherStarted', (rawJson) => {
+    const data = parseJsonSafe(rawJson, {});
+    const dur = Number(data?.durationMs) || 0;
+    const ttl = dur > 0
+        ? Math.max(1000, Math.min(GATHERING_SAFETY_TTL_MS, dur + 500))
+        : GATHERING_SAFETY_TTL_MS;
+    clientGatheringActive = true;
+    clientGatheringUntil = Date.now() + ttl;
+});
+
+Events.on('viccs:lifeskill:gathered', () => {
+    clientGatheringActive = false;
+    clientGatheringUntil = 0;
+});
+
+Events.on('viccs:lifeskill:gatherCancelled', () => {
+    clientGatheringActive = false;
+    clientGatheringUntil = 0;
+});
+
 Events.on('localSpellCast', (spellPath) => {
     const name = extractSpellNameFromNative(spellPath);
     if (!name) return;
     const key = name.toLowerCase();
+    const now = Date.now();
     const slotInfo = Array.isArray(currentState?.slots)
         ? currentState.slots.find((s) => s?.spellId && s.spellId.toLowerCase() === key)
         : null;
     const isToggle = Boolean(slotInfo?.isToggle || key === 'lumos' || key === 'disillusionment');
     const wasActive = activeNativeToggles.has(key);
     const manaCost = Number(slotInfo?.manaCost) || 0;
+    const gathering = isClientGatheringActive(now);
+    const loadout = getActiveLoadoutIndexForDiag();
 
     if (!wasActive && manaCost > 0 && lastKnownManaExact < manaCost) {
+        logCastDiag({
+            source: 'local_spell_cast',
+            spellId: name,
+            slot: slotInfo?.slot ?? null,
+            loadout,
+            gathering,
+            suppressed: true,
+            reason: 'insufficient_mana',
+            nativeCooldownMs: 0,
+            mana: lastKnownManaExact,
+        });
         playSpellFailAnimationVfxSfx();
         return;
     }
+    recentClientSpellCasts.set(key, now);
+    logCastDiag({
+        source: 'local_spell_cast',
+        spellId: name,
+        slot: slotInfo?.slot ?? null,
+        loadout,
+        gathering,
+        suppressed: false,
+        reason: isToggle ? (wasActive ? 'toggle_recast' : 'toggle_on') : 'manual_cast',
+        nativeCooldownMs: 0,
+        mana: lastKnownManaExact,
+    });
     if (isToggle) {
         activeNativeToggles.add(key);
     }

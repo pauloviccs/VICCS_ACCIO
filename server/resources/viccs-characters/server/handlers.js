@@ -2600,7 +2600,24 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         };
         creatorBackdropStates.set(player.id, state);
         hideOtherPlayersForCreator(player, state);
-        logger.info?.(`[PlayerWorld] creator enter player=${player.id} epoch=${epoch} vw ${vw} -> ${plan.creatorVirtualWorld} restoreVw=${safePreviousVw}`);
+        if (typeof player.emit === 'function') {
+            try {
+                player.emit('viccs:characters:creator:backdrop', JSON.stringify({
+                    enabled: true,
+                    map: plan.destination.map,
+                    areaId: plan.destination.areaId,
+                    regionId: plan.destination.regionId || null,
+                    x: plan.destination.x,
+                    y: plan.destination.y,
+                    z: plan.destination.z,
+                    yaw: plan.destination.yaw,
+                    virtualWorld: plan.destination.virtualWorld,
+                    creatorVirtualWorld: plan.creatorVirtualWorld,
+                    camera: plan.destination.camera || null,
+                }));
+            } catch (_) {}
+        }
+        logger.info?.(`[PlayerWorld] creator enter player=${player.id} epoch=${epoch} area=${plan.destination.areaId} region=${plan.destination.regionId || 'none'} yaw=${plan.destination.yaw} vw ${vw} -> ${plan.creatorVirtualWorld} restoreVw=${safePreviousVw}`);
         applyCreatorWardrobeCosmetics(player, resolvedWardrobe.defaults);
     }
 

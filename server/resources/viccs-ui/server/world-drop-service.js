@@ -220,10 +220,78 @@ function createWorldDropService({
         }
     }
 
-    function registerDrop(raw) {
+    function sanitizeDropItems(rawItems) {
+    if (!Array.isArray(rawItems)) return [];
+    const out = [];
+    for (const raw of rawItems.slice(0, 16)) {
+        if (!raw || typeof raw !== 'object') continue;
+        const qty = Math.trunc(Number(raw.quantity ?? raw.amount ?? raw.count ?? 0));
+        if (!Number.isFinite(qty) || qty < 1) continue;
+        const source = raw.source === 'native' ? 'native' : 'custom';
+        const itemId = raw.itemId ? String(raw.itemId).trim().slice(0, 96) : null;
+        const name = raw.name ? String(raw.name).trim().slice(0, 96) : itemId;
+        if (!itemId && !name) continue;
+        const entry = {
+            source,
+            itemId,
+            name: name || itemId,
+            label: sanitizeLabel(raw.label || humanizeId(itemId || name)),
+            quantity: qty,
+            metadata: raw.metadata && typeof raw.metadata === 'object' && !Array.isArray(raw.metadata)
+                ? { ...raw.metadata }
+                : {},
+        };
+        if (raw.variation) entry.variation = String(raw.variation).trim().slice(0, 64);
+        if (raw.holder) entry.holder = String(raw.holder).trim().slice(0, 64);
+        if (typeof raw.icon === 'string' && raw.icon.trim().startsWith('fw://')) {
+            entry.icon = raw.icon.trim().slice(0, 200);
+        }
+        out.push(entry);
+    }
+    return out;
+}
+
+function sanitizeDroppedBy(raw) {
+    if (!raw) return null;
+    if (typeof raw === 'string' || typeof raw === 'number') {
+        return { id: String(raw).slice(0, 64) };
+    }
+    if (typeof raw !== 'object') return null;
+    const out = {};
+    if (raw.id !== undefined && raw.id !== null) out.id = String(raw.id).slice(0, 64);
+    if (raw.characterId !== undefined && raw.characterId !== null) out.characterId = Number(raw.characterId) || 0;
+    if (raw.nickname) out.nickname = sanitizeLabel(raw.nickname, '').slice(0, 48);
+    return Object.keys(out).length > 0 ? out : null;
+}
+
+function cloneDynamicDropRecord(record, ts = 0) {
+    if (!record) return null;
+    const copy = copyMetaFields(record, {
+        id: record.id,
+        dropId: record.id,
+        label: record.label,
+        kind: record.kind,
+        pos: { ...record.pos },
+        position: { ...record.pos },
+        expiresAt: record.expiresAt,
+        createdAt: record.createdAt,
+        source: record.source,
+    }, ts);
+    if (record.itemId) copy.itemId = record.itemId;
+    if (Array.isArray(record.items)) {
+        copy.items = record.items.map((it) => ({
+            ...it,
+            metadata: it.metadata && typeof it.metadata === 'object' ? { ...it.metadata } : {},
+        }));
+    }
+    if (record.droppedBy) copy.droppedBy = { ...record.droppedBy };
+    return copy;
+}
+
+function registerDrop(raw) {
         const input = parseJsonSafe(raw, null);
         if (!input || typeof input !== 'object') return { ok: false, reason: 'invalid_payload' };
-        const id = String(input.id ?? '').trim().slice(0, 96);
+        const id = String(input.id ?? input.dropId ?? '').trim().slice(0, 96);
         if (!id) return { ok: false, reason: 'missing_id' };
         const pos = normalizePos(input.pos || input.position);
         if (!pos) return { ok: false, reason: 'missing_pos' };
@@ -236,12 +304,16 @@ function createWorldDropService({
             return { ok: false, reason: 'already_expired' };
         }
 
-        const itemId = input.itemId ? String(input.itemId).trim().slice(0, 64) : null;
+        const items = sanitizeDropItems(input.items);
+        const firstDropItem = items[0] || null;
+        const itemId = input.itemId
+            ? String(input.itemId).trim().slice(0, 64)
+            : (firstDropItem?.itemId ? String(firstDropItem.itemId).slice(0, 64) : (firstDropItem?.name ? String(firstDropItem.name).slice(0, 64) : null));
         const kind = sanitizeKind(input.kind, 'drop');
         const interactionKey = resolveInteractionKey(kind, input.interactionKey);
         const label = input.label
             ? sanitizeLabel(input.label)
-            : (itemId ? humanizeId(itemId) : humanizeId(id));
+            : (firstDropItem?.label ? sanitizeLabel(firstDropItem.label) : (itemId ? humanizeId(itemId) : humanizeId(id)));
 
         const record = {
             id,
@@ -254,6 +326,9 @@ function createWorldDropService({
             createdAt: ts,
             source: 'dynamic',
         };
+        if (items.length > 0) record.items = items;
+        const droppedBy = sanitizeDroppedBy(input.droppedBy);
+        if (droppedBy) record.droppedBy = droppedBy;
         const rawDistM = toFiniteNumber(input.distanceM);
         if (rawDistM !== null) record.distanceM = Math.round(clamp(rawDistM, 3, 30, 12));
         const rawPrompt = toFiniteNumber(input.promptDistance);
@@ -280,7 +355,27 @@ function createWorldDropService({
 
         dynamicDrops.set(id, record);
         evictDynamicIfNeeded();
-        return { ok: true, drop: copyMetaFields(record, { id: record.id, label: record.label, kind: record.kind, pos: { ...record.pos } }, ts) };
+        return { ok: true, drop: cloneDynamicDropRecord(record, ts) };
+    }
+
+    function getDrop(rawId, ts = now()) {
+        pruneExpired(ts);
+        const id = typeof rawId === 'object' && rawId !== null
+            ? String(rawId.id ?? rawId.dropId ?? '').trim()
+            : String(rawId ?? '').trim();
+        if (!id) return null;
+        const record = dynamicDrops.get(id);
+        if (!record) return null;
+        if (record.expiresAt !== null && record.expiresAt <= ts) {
+            dynamicDrops.delete(id);
+            droppedExpired += 1;
+            return null;
+        }
+        return cloneDynamicDropRecord(record, ts);
+    }
+
+    function hasDrop(rawId, ts = now()) {
+        return getDrop(rawId, ts) !== null;
     }
 
     function removeDrop(raw) {
@@ -572,6 +667,8 @@ function createWorldDropService({
         stop,
         status,
         registerDrop,
+        getDrop,
+        hasDrop,
         removeDrop,
         listDrops,
         getNearbyDrops,

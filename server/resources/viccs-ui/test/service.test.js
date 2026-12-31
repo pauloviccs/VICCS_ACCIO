@@ -1804,7 +1804,11 @@ test('1.62.1.0.0.5j notificacoes sutis fora da HUD, SFX por tipo e config centra
     assert.ok(sfxPlayed.includes('UI_Vendor_Not_Enough_Money'));
 
     const indexHtml = fs.readFileSync(path.join(rootDir, 'resources/hmp-ui/dist/index.html'), 'utf8');
-    assert.ok(indexHtml.includes('left:var(--toast-left, 50%)'));
+    assert.ok(indexHtml.includes('top:var(--toast-top, 24px)'));
+    assert.ok(indexHtml.includes('left:var(--toast-left, 24px)'));
+    assert.ok(indexHtml.includes('transform:translate3d(0, 0, 0) scale(var(--toast-scale, 1))'));
+    assert.ok(indexHtml.includes('transform-origin:top left'));
+    assert.ok(indexHtml.includes('translate3d(-32px,0,0)'));
     assert.ok(indexHtml.includes('applyToastConfig'));
     assert.ok(indexHtml.includes('applyNotifyPrefs'));
     assert.ok(indexHtml.includes('playToastChime'));

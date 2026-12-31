@@ -18,17 +18,31 @@
     },
     "creatorBackdrop": {
         "enabled": true,
-        "map": "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
-        "areaId": "Sil_LondonDungeon_DungeonMap",
-        "x": 305.65,
-        "y": -1162.27,
-        "z": 308.65,
-        "yaw": 109.96,
+        "map": "",
+        "areaId": "Overland",
+        "regionId": "RegionNameHogsmeade",
+        "x": 587189.69,
+        "y": -632313.69,
+        "z": -74909.13,
+        "yaw": 105.66,
+        "virtualWorld": 0,
+        "sharedVirtualWorld": 0,
         "snapToGround": true,
         "groundSnapDistance": 2500,
-        "sharedVirtualWorld": 0,
         "virtualWorldBase": 10000,
-        "ephemeralWorldMax": 20000
+        "ephemeralWorldMax": 20000,
+        "camera": {
+            "position": {
+                "x": 587102.56,
+                "y": -632003.5,
+                "z": -74887.65
+            },
+            "rotation": {
+                "pitch": 0.19,
+                "yaw": -59.99,
+                "roll": 0.02
+            }
+        }
     },
     "heightPresets": {
         "enabled": true,

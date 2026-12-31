@@ -184,7 +184,7 @@ test('hub: snapshot server-authoritative usa viccs-needs, viccs-voice PTT, masca
     assert.equal(snap1.voice.pttKey, 'g');
     assert.equal(snap1.voice.pttLabel, 'G');
     assert.equal(snap1.character.locationLabel, 'Vila de Hogsmeade');
-    assert.equal(snap1.destinations.length, 19);
+    assert.equal(snap1.destinations.length, 20);
     assert.equal('bonusLoadouts' in snap1, false, 'sem conjuntos de feitiços no snapshot');
 
     const crystalsDest = snap1.destinations.find((d) => d.id === 'crystals');

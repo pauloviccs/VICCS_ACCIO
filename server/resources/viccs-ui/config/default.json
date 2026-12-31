@@ -86,7 +86,8 @@
     "eyeClose": "close",
     "bookOpen": "open",
     "bookClose": "close",
-    "denied": "close"
+    "denied": "close",
+    "levelUp": "COM_38_Chest_Appearing_Stinger"
   },
   "logout": {
     "enabled": true,

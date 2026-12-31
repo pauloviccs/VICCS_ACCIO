@@ -23,7 +23,15 @@
     const DEFAULT_XP_TTL_MS = 3_200;
     const DEFAULT_LEVEL_TTL_MS = 4_600;
     const DEFAULT_SPELL_TTL_MS = 4_400;
+    const DEFAULT_LEVEL_UP_BANNER_TTL_MS = 4_800;
     const MAX_FEEDBACK_QUEUE = 4;
+    const MAX_LEVEL_UP_BANNER_QUEUE = 6;
+
+    const LEVEL_UP_ICONS = Object.freeze({
+        character: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_TalentPointIcon.png',
+        lifeskill: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_FG_Collections.png',
+        aptitude: 'fw://resources/viccs-ui/ui/assets/hl/icons/ancient-magic.png',
+    });
 
     const SEVERITY_RANK = Object.freeze({
         none: 0,
@@ -223,15 +231,213 @@
         };
     }
 
+    function normalizeBannerVariant(raw) {
+        const clean = String(raw || '').trim().toLowerCase();
+        if (clean === 'lifeskill' || clean === 'life_skill' || clean === 'skill' || clean === 'oficio' || clean === 'craft') {
+            return 'lifeskill';
+        }
+        if (clean === 'aptitude' || clean === 'aptidao' || clean === 'apt') {
+            return 'aptitude';
+        }
+        return 'character';
+    }
+
+    function normalizeGainsList(raw) {
+        if (!Array.isArray(raw)) return [];
+        const out = [];
+        for (const item of raw) {
+            const text = String(item || '').trim().slice(0, 72);
+            if (text && !out.includes(text)) out.push(text);
+            if (out.length >= 4) break;
+        }
+        return out;
+    }
+
+    function normalizeLevelUpBanner(payload = {}, options = {}) {
+        const src = payload && typeof payload === 'object' ? payload : {};
+        const variant = normalizeBannerVariant(src.variant ?? src.kind ?? src.type);
+        const rawAfter = Number(src.levelAfter ?? src.newLevel ?? src.level);
+        const levelAfter = Number.isFinite(rawAfter) && rawAfter >= 1 ? Math.round(rawAfter) : null;
+        const rawBefore = Number(src.levelBefore ?? src.oldLevel ?? src.previousLevel);
+        let levelBefore = Number.isFinite(rawBefore) && rawBefore >= 0 ? Math.round(rawBefore) : null;
+        if (levelBefore === null && levelAfter !== null && levelAfter > 1) {
+            levelBefore = levelAfter - 1;
+        }
+
+        const customGains = [
+            ...normalizeGainsList(src.gains),
+            ...normalizeGainsList(src.rewards),
+            ...normalizeGainsList(src.unlocks),
+        ];
+        const gains = [];
+        const pushGain = (txt) => {
+            const clean = String(txt || '').trim().slice(0, 72);
+            if (clean && !gains.includes(clean) && gains.length < 4) gains.push(clean);
+        };
+
+        let eyebrow = 'Ascensão Bruxa';
+        let title = 'Nível Bruxo';
+        let subtitle = 'Sua jornada em Hogwarts evoluiu';
+        let toastTitle = levelAfter !== null ? `Nível ${levelAfter} Alcançado` : 'Nível Alcançado';
+        let toastSubtitle = subtitle;
+        let icon = src.icon ? String(src.icon) : LEVEL_UP_ICONS[variant];
+
+        if (variant === 'character') {
+            eyebrow = String(src.eyebrow || 'Ascensão Bruxa').trim().slice(0, 36);
+            title = String(src.title || 'Nível Bruxo').trim().slice(0, 48);
+            const rawPts = src.talentPoints;
+            if (rawPts !== undefined && rawPts !== null && rawPts !== '') {
+                const pts = Math.max(0, Math.round(Number(rawPts) || 0));
+                if (pts > 0) {
+                    pushGain(pts === 1 ? '+1 Ponto de Talento' : `+${pts} Pontos de Talento`);
+                }
+            } else if (customGains.length === 0) {
+                pushGain('+1 Ponto de Talento');
+            }
+            for (const g of customGains) pushGain(g);
+            if (gains.length === 0) pushGain('+1 Ponto de Talento');
+            toastTitle = levelAfter !== null ? `Nível ${levelAfter} Alcançado` : title;
+            toastSubtitle = gains[0] || subtitle;
+        } else if (variant === 'lifeskill') {
+            const skillName = String(src.skillName || src.name || src.skill || src.label || 'Ofício').trim().slice(0, 44);
+            eyebrow = String(src.eyebrow || 'Maestria de Ofício').trim().slice(0, 36);
+            title = String(src.title || skillName).trim().slice(0, 48);
+            const tierLabel = String(src.tierLabel || src.tierUnlocked || src.tierName || '').trim().slice(0, 44);
+            const tierNum = Number(src.tier);
+            if (tierLabel) {
+                pushGain(`Tier liberado: ${tierLabel}`);
+            } else if (Number.isFinite(tierNum) && tierNum > 0) {
+                pushGain(`Tier ${Math.round(tierNum)} liberado`);
+            }
+            for (const g of customGains) pushGain(g);
+            subtitle = levelAfter !== null ? `${skillName} Nv. ${levelAfter}` : skillName;
+            toastTitle = `${skillName} Nv. ${levelAfter ?? ''}`.trim();
+            toastSubtitle = gains[0] || 'Maestria aprimorada';
+        } else {
+            eyebrow = String(src.eyebrow || 'Evolução Arcana').trim().slice(0, 36);
+            title = String(src.title || 'Aptidão Elevada').trim().slice(0, 48);
+            const rawApt = src.points ?? src.amount ?? src.aptitudeDelta;
+            const aptPts = rawApt !== undefined && rawApt !== null && rawApt !== ''
+                ? Math.max(1, Math.round(Number(rawApt) || 1))
+                : 1;
+            pushGain(aptPts === 1 ? '+1 Aptitude' : `+${aptPts} Aptitude`);
+            for (const g of customGains) pushGain(g);
+            subtitle = gains[0] || '+1 Aptitude';
+            toastTitle = title;
+            toastSubtitle = gains[0] || '+1 Aptitude';
+        }
+
+        const defaultTtl = Number(options.defaultTtlMs) || DEFAULT_LEVEL_UP_BANNER_TTL_MS;
+        const requestedTtl = Number(src.ttlMs);
+        const ttlMs = Number.isFinite(requestedTtl) && requestedTtl >= 1500
+            ? Math.min(12_000, Math.round(requestedTtl))
+            : defaultTtl;
+
+        return {
+            kind: 'level_up_banner',
+            variant,
+            eyebrow,
+            title,
+            subtitle,
+            icon,
+            levelBefore,
+            levelAfter,
+            gains,
+            hint: 'Clique ou Esc para pular',
+            toastTitle,
+            toastSubtitle,
+            ttlMs,
+            suppressToastIfNatural: Boolean(src.suppressToastIfNatural),
+        };
+    }
+
+    function createLevelUpBannerQueue({
+        defaultTtlMs = DEFAULT_LEVEL_UP_BANNER_TTL_MS,
+        maxQueue = MAX_LEVEL_UP_BANNER_QUEUE,
+    } = {}) {
+        let active = null;
+        let nextSeq = 1;
+        const queue = [];
+
+        function activateNext(now = Date.now()) {
+            if (active || queue.length === 0) return active;
+            const next = queue.shift();
+            active = {
+                ...next,
+                shownAt: now,
+                expiresAt: now + next.ttlMs,
+            };
+            return active;
+        }
+
+        function advance(now = Date.now()) {
+            if (active && now >= active.expiresAt) {
+                active = null;
+            }
+            return active;
+        }
+
+        function pushLevelUpBanner(payload = {}, now = Date.now()) {
+            advance(now);
+            const entry = normalizeLevelUpBanner(payload, { defaultTtlMs });
+            entry.id = nextSeq++;
+            entry.queuedAt = now;
+            if (queue.length >= maxQueue) {
+                // Prioriza nunca descartar level up de personagem se houver fila cheia
+                const dropIdx = queue.findIndex((item) => item.variant !== 'character');
+                if (dropIdx >= 0) queue.splice(dropIdx, 1);
+                else queue.shift();
+            }
+            queue.push(entry);
+            return entry;
+        }
+
+        function shiftLevelUpBanner(now = Date.now()) {
+            advance(now);
+            return activateNext(now);
+        }
+
+        function skipLevelUpBanner(now = Date.now()) {
+            const skipped = active;
+            active = null;
+            const next = activateNext(now);
+            return { skipped, next };
+        }
+
+        function getActive(now = Date.now()) {
+            return advance(now);
+        }
+
+        function getPendingCount() {
+            return queue.length;
+        }
+
+        function clear() {
+            active = null;
+            queue.length = 0;
+        }
+
+        return {
+            pushLevelUpBanner,
+            shiftLevelUpBanner,
+            skipLevelUpBanner,
+            getActive,
+            getPendingCount,
+            clear,
+        };
+    }
+
     function createFeedbackQueue({
         xpCoalesceMs = DEFAULT_XP_COALESCE_MS,
         xpTtlMs = DEFAULT_XP_TTL_MS,
         levelTtlMs = DEFAULT_LEVEL_TTL_MS,
         spellTtlMs = DEFAULT_SPELL_TTL_MS,
+        bannerTtlMs = DEFAULT_LEVEL_UP_BANNER_TTL_MS,
         maxQueue = MAX_FEEDBACK_QUEUE,
     } = {}) {
         let active = null;
         const queue = [];
+        const bannerQueue = createLevelUpBannerQueue({ defaultTtlMs: bannerTtlMs });
 
         function advance(now = Date.now()) {
             if (active && now >= active.expiresAt) {
@@ -341,6 +547,31 @@
             }, now);
         }
 
+        function pushNotice({ kind = 'level_up', tone = 'gold', title = '', subtitle = '', icon = null, ttlMs = levelTtlMs } = {}, now = Date.now()) {
+            const cleanTitle = String(title || '').trim().slice(0, 64);
+            if (!cleanTitle) return advance(now);
+            return enqueue({
+                kind: String(kind || 'level_up'),
+                tone: tone === 'xp' ? 'xp' : 'gold',
+                icon: icon ? String(icon) : null,
+                title: cleanTitle,
+                subtitle: String(subtitle || '').trim().slice(0, 72),
+                lastUpdatedAt: now,
+                ttlMs: Math.max(1200, Number(ttlMs) || levelTtlMs),
+            }, now);
+        }
+
+        function dismissActiveIfKind(kind, now = Date.now()) {
+            advance(now);
+            if (active && active.kind === kind) {
+                active = null;
+                return advance(now);
+            }
+            const idx = queue.findIndex((item) => item.kind === kind);
+            if (idx >= 0) queue.splice(idx, 1);
+            return active;
+        }
+
         function getActive(now = Date.now()) {
             return advance(now);
         }
@@ -352,16 +583,28 @@
         return {
             pushXp,
             pushSpellLearned,
+            pushNotice,
+            dismissActiveIfKind,
             getActive,
             getPendingCount,
+            pushLevelUpBanner: (payload, now) => bannerQueue.pushLevelUpBanner(payload, now),
+            shiftLevelUpBanner: (now) => bannerQueue.shiftLevelUpBanner(now),
+            skipLevelUpBanner: (now) => bannerQueue.skipLevelUpBanner(now),
+            getActiveLevelUpBanner: (now) => bannerQueue.getActive(now),
+            getLevelUpBannerCount: () => bannerQueue.getPendingCount(),
+            clearLevelUpBanners: () => bannerQueue.clear(),
         };
     }
 
     return {
         DEFAULT_COOLDOWN_MS,
+        DEFAULT_LEVEL_UP_BANNER_TTL_MS,
+        LEVEL_UP_ICONS,
         THRESHOLDS,
         createNeedsAlertTracker,
         createFeedbackQueue,
+        createLevelUpBannerQueue,
+        normalizeLevelUpBanner,
         evaluateAxisSeverity,
         toPct,
     };

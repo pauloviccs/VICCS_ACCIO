@@ -203,6 +203,19 @@ function buildDefaultDestinations() {
             resource: 'viccs-ui',
         },
         {
+            id: 'lifeskills',
+            label: 'Ofícios & Artesanato',
+            icon: `${HUB_ICON_BASE}/hl/lifeskills/UI_T_HerbologyStationClassroom.png`,
+            group: 'progression',
+            order: 52,
+            description: 'Cadeias de coleta, produção e especialização',
+            available: (ctx) => ctx.resources?.lifeskillsAvailable !== false
+                ? { ok: true }
+                : { ok: false, reason: 'Indisponível no momento' },
+            action: { type: 'page', target: 'lifeskills' },
+            resource: 'viccs-ui',
+        },
+        {
             id: 'map',
             label: 'Mapa',
             icon: `${HUB_ICON_BASE}/hud/action-map.svg`,

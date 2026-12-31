@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 import { AuthError, createAuthenticator, extractBearerToken } from './auth.mjs';
 import { createItemsEngine } from './itemsEngine.mjs';
+import { createStationsEngine } from './stationsEngine.mjs';
 import { EngineError, atomicWriteJson, createManifestEngine, isDeniedFile } from './manifestEngine.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -339,6 +340,7 @@ function readServerControlStatus(overridesDir) {
 export function createDashboardServer({
   engine,
   itemsEngine = null,
+  stationsEngine = null,
   authenticator,
   distDir = path.join(DASHBOARD_ROOT, 'dist'),
   corsOrigin = process.env.ACCIO_ADMIN_CORS_ORIGIN || '',
@@ -353,6 +355,12 @@ export function createDashboardServer({
   const resolvedItemsEngine =
     itemsEngine ||
     createItemsEngine({
+      serverRoot: engine.serverRoot,
+      overridesDir: engine.overridesDir,
+    });
+  const resolvedStationsEngine =
+    stationsEngine ||
+    createStationsEngine({
       serverRoot: engine.serverRoot,
       overridesDir: engine.overridesDir,
     });
@@ -700,6 +708,92 @@ export function createDashboardServer({
           }
         }
 
+        // GET /api/stations (lista estações agrupadas por localidade)
+        if (pathname === '/api/stations' && method === 'GET') {
+          const result = resolvedStationsEngine.listStations({
+            q: url.searchParams.get('q') || '',
+            area: url.searchParams.get('area') || '',
+          });
+          return sendJson(res, 200, result, allowOrigin, hdrOpts);
+        }
+
+        // GET /api/stations/history (DEVE vir antes de /api/stations/:id)
+        if (pathname === '/api/stations/history' && method === 'GET') {
+          const limit = Number(url.searchParams.get('limit') || 100);
+          const history = resolvedStationsEngine.listHistory(Number.isFinite(limit) ? limit : 100);
+          return sendJson(res, 200, { history }, allowOrigin, hdrOpts);
+        }
+
+        // POST /api/stations/history/:historyId/undo (DEVE vir antes de /api/stations/:id)
+        const stationUndoMatch = /^\/api\/stations\/history\/([^/]+)\/undo$/.exec(pathname);
+        if (stationUndoMatch && method === 'POST') {
+          authenticator.requireWrite(actor);
+          const historyId = decodeURIComponent(stationUndoMatch[1]);
+          const body = await readJsonBody(req);
+          const result = resolvedStationsEngine.undoHistory({
+            historyId,
+            reason: typeof body.reason === 'string' ? body.reason : '',
+            actor,
+          });
+          sendAuditWebhook({
+            webhookUrl: auditWebhookUrl,
+            fetchImpl: webhookFetchImpl,
+            event: 'stations.undo',
+            actor,
+            details: `${result.historyEntry?.path || historyId} (undo de ${historyId})`,
+          });
+          return sendJson(res, 200, result, allowOrigin, hdrOpts);
+        }
+
+        // POST /api/stations/:id/reset
+        const stationResetMatch = /^\/api\/stations\/([^/]+)\/reset$/.exec(pathname);
+        if (stationResetMatch && method === 'POST') {
+          authenticator.requireWrite(actor);
+          const stationId = decodeURIComponent(stationResetMatch[1]);
+          const body = await readJsonBody(req);
+          const reason = typeof body.reason === 'string' ? body.reason : '';
+          const result = resolvedStationsEngine.resetStation({
+            id: stationId,
+            reason,
+            actor,
+          });
+          if (!result.unchanged && result.historyEntry) {
+            sendAuditWebhook({
+              webhookUrl: auditWebhookUrl,
+              fetchImpl: webhookFetchImpl,
+              event: 'stations.reset',
+              actor,
+              details: `${stationId} (${result.station.label})${reason ? ` | Motivo: ${reason}` : ''}`,
+            });
+          }
+          return sendJson(res, 200, result, allowOrigin, hdrOpts);
+        }
+
+        // PUT /api/stations/:id
+        const stationMatch = /^\/api\/stations\/([^/]+)$/.exec(pathname);
+        if (stationMatch && method === 'PUT') {
+          authenticator.requireWrite(actor);
+          const stationId = decodeURIComponent(stationMatch[1]);
+          const body = await readJsonBody(req);
+          const reason = typeof body.reason === 'string' ? body.reason : '';
+          const result = resolvedStationsEngine.updateStation({
+            id: stationId,
+            payload: body,
+            reason,
+            actor,
+          });
+          if (!result.unchanged && result.historyEntry) {
+            sendAuditWebhook({
+              webhookUrl: auditWebhookUrl,
+              fetchImpl: webhookFetchImpl,
+              event: 'stations.update',
+              actor,
+              details: `${stationId}: ${result.historyEntry.diff?.from} → ${result.historyEntry.diff?.to}${reason ? ` | Motivo: ${reason}` : ''}`,
+            });
+          }
+          return sendJson(res, 200, result, allowOrigin, hdrOpts);
+        }
+
         // GET /api/resources
         if (pathname === '/api/resources' && method === 'GET') {
           const resources = engine.listResourcesSummary();
@@ -912,8 +1006,9 @@ if (isMainModule()) {
 
   const engine = createManifestEngine({ serverRoot, overridesDir });
   const itemsEngine = createItemsEngine({ serverRoot, overridesDir });
+  const stationsEngine = createStationsEngine({ serverRoot, overridesDir });
   const authenticator = createAuthenticator();
-  const server = createDashboardServer({ engine, itemsEngine, authenticator, tlsOptions });
+  const server = createDashboardServer({ engine, itemsEngine, stationsEngine, authenticator, tlsOptions });
   const proto = tlsOptions ? 'https' : 'http';
 
   server.listen(port, host, () => {

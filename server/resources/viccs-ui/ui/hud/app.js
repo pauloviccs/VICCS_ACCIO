@@ -11,6 +11,14 @@ const feedbackStripEl = document.getElementById('hud-feedback-strip');
 const feedbackIconEl = document.getElementById('hud-feedback-icon');
 const feedbackTitleEl = document.getElementById('hud-feedback-title');
 const feedbackSubEl = document.getElementById('hud-feedback-sub');
+const levelUpBannerEl = document.getElementById('hud-levelup-banner');
+const levelUpIconEl = document.getElementById('hud-levelup-icon');
+const levelUpEyebrowEl = document.getElementById('hud-levelup-eyebrow');
+const levelUpTitleEl = document.getElementById('hud-levelup-title');
+const levelUpProgEl = document.getElementById('hud-levelup-progression');
+const levelUpBeforeEl = document.getElementById('hud-levelup-before');
+const levelUpAfterEl = document.getElementById('hud-levelup-after');
+const levelUpGainsEl = document.getElementById('hud-levelup-gains');
 const healthRowEl = document.getElementById('hud-health-row');
 const healthFillEl = document.getElementById('hud-health-fill');
 const shieldFillEl = document.getElementById('hud-shield-fill');
@@ -197,6 +205,365 @@ const feedbackQueue = window.ViccsHudAlerts?.createFeedbackQueue
     : null;
 let vitalsAlertHideTimer = null;
 let feedbackHideTimer = null;
+let levelUpBannerTimer = null;
+let levelUpBannerExitTimer = null;
+let levelUpBannerDeferTimer = null;
+let levelUpBadgePulseTimer = null;
+let levelUpBannerActive = null;
+let levelUpAudioCtx = null;
+let levelUpBannerHiddenByState = false;
+const notificationPrefs = {
+    enabled: true,
+    sfxEnabled: true,
+    volume: 0.7,
+};
+
+function isReducedMotionActive() {
+    if (rootEl?.classList?.contains('reduce-motion')) return true;
+    try {
+        if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+            return Boolean(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        }
+    } catch (_) {}
+    return false;
+}
+
+function applyNotificationPrefs(raw) {
+    const src = raw && typeof raw === 'object' ? (raw.notifications && typeof raw.notifications === 'object' ? raw.notifications : raw) : {};
+    if ('enabled' in src) {
+        notificationPrefs.enabled = src.enabled !== false;
+    }
+    if ('sfxEnabled' in src) {
+        notificationPrefs.sfxEnabled = src.sfxEnabled !== false;
+    }
+    if ('volume' in src && src.volume !== '' && src.volume !== null && src.volume !== undefined) {
+        const vol = Number(src.volume);
+        if (Number.isFinite(vol)) {
+            notificationPrefs.volume = Math.max(0, Math.min(1, vol));
+        }
+    }
+    if (!notificationPrefs.enabled && levelUpBannerActive) {
+        skipActiveLevelUpBanner();
+    }
+}
+
+function getLevelUpAudioContext() {
+    if (levelUpAudioCtx) {
+        if (levelUpAudioCtx.state === 'suspended' && typeof levelUpAudioCtx.resume === 'function') {
+            levelUpAudioCtx.resume().catch(() => {});
+        }
+        return levelUpAudioCtx;
+    }
+    const Ctor = (typeof window !== 'undefined')
+        ? (window.AudioContext || window.webkitAudioContext)
+        : null;
+    if (!Ctor) return null;
+    try {
+        levelUpAudioCtx = new Ctor();
+        return levelUpAudioCtx;
+    } catch (_) {
+        return null;
+    }
+}
+
+function playLevelUpChime(variant = 'character') {
+    if (!notificationPrefs.enabled || notificationPrefs.sfxEnabled === false) return false;
+    const vol = Number(notificationPrefs.volume);
+    if (!Number.isFinite(vol) || vol <= 0) return false;
+    const ctx = getLevelUpAudioContext();
+    if (!ctx) return false;
+
+    try {
+        const now = ctx.currentTime + 0.01;
+        const notes = variant === 'aptitude'
+            ? [659.25, 830.61, 987.77, 1318.51] // E5 G#5 B5 E6
+            : (variant === 'lifeskill'
+                ? [523.25, 659.25, 783.99, 1046.5] // C5 E5 G5 C6
+                : [587.33, 739.99, 880.0, 1174.66]); // D5 F#5 A5 D6
+        const basePeak = Math.min(0.16, 0.16 * vol);
+
+        notes.forEach((freq, idx) => {
+            const start = now + idx * 0.085;
+            const dur = idx === notes.length - 1 ? 0.52 : 0.28;
+
+            const osc = ctx.createOscillator();
+            const harm = ctx.createOscillator();
+            const gain = ctx.createGain();
+            const harmGain = ctx.createGain();
+
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, start);
+            harm.type = 'sine';
+            harm.frequency.setValueAtTime(freq * 2, start);
+
+            gain.gain.setValueAtTime(0.0001, start);
+            gain.gain.linearRampToValueAtTime(basePeak * (idx === notes.length - 1 ? 1.0 : 0.78), start + 0.022);
+            gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+            harmGain.gain.setValueAtTime(0.0001, start);
+            harmGain.gain.linearRampToValueAtTime(basePeak * 0.24, start + 0.02);
+            harmGain.gain.exponentialRampToValueAtTime(0.0001, start + dur * 0.7);
+
+            osc.connect(gain);
+            harm.connect(harmGain);
+            gain.connect(ctx.destination);
+            harmGain.connect(ctx.destination);
+
+            osc.start(start);
+            harm.start(start);
+            osc.stop(start + dur + 0.04);
+            harm.stop(start + dur + 0.04);
+        });
+        return true;
+    } catch (_) {
+        return false;
+    }
+}
+
+function triggerLevelBadgePulse() {
+    if (!levelBadgeEl || isReducedMotionActive()) return;
+    if (levelUpBadgePulseTimer) {
+        clearTimeout(levelUpBadgePulseTimer);
+        levelUpBadgePulseTimer = null;
+    }
+    levelBadgeEl.classList.remove('is-level-pulse');
+    void levelBadgeEl.offsetWidth;
+    levelBadgeEl.classList.add('is-level-pulse');
+    levelUpBadgePulseTimer = setTimeout(() => {
+        levelUpBadgePulseTimer = null;
+        levelBadgeEl.classList.remove('is-level-pulse');
+    }, 760);
+}
+
+function clearLevelUpTimers() {
+    if (levelUpBannerTimer) {
+        clearTimeout(levelUpBannerTimer);
+        levelUpBannerTimer = null;
+    }
+    if (levelUpBannerExitTimer) {
+        clearTimeout(levelUpBannerExitTimer);
+        levelUpBannerExitTimer = null;
+    }
+    if (levelUpBannerDeferTimer) {
+        clearTimeout(levelUpBannerDeferTimer);
+        levelUpBannerDeferTimer = null;
+    }
+}
+
+function populateLevelUpBannerDom(banner) {
+    if (!levelUpBannerEl || !banner) return;
+    levelUpBannerEl.classList.remove('variant-character', 'variant-lifeskill', 'variant-aptitude');
+    levelUpBannerEl.classList.add(`variant-${banner.variant || 'character'}`);
+
+    if (levelUpIconEl) {
+        levelUpIconEl.src = String(banner.icon || 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_TalentPointIcon.png');
+    }
+    if (levelUpEyebrowEl) {
+        levelUpEyebrowEl.textContent = String(banner.eyebrow || 'Ascensão Bruxa');
+    }
+    if (levelUpTitleEl) {
+        levelUpTitleEl.textContent = String(banner.title || 'Nível Alcançado');
+    }
+
+    const hasAfter = Number.isFinite(Number(banner.levelAfter)) && Number(banner.levelAfter) > 0;
+    const hasBefore = Number.isFinite(Number(banner.levelBefore)) && Number(banner.levelBefore) >= 0;
+    if (levelUpProgEl) {
+        levelUpProgEl.classList.toggle('hidden', !hasAfter);
+    }
+    if (levelUpBeforeEl) {
+        levelUpBeforeEl.classList.toggle('hidden', !hasBefore || !hasAfter);
+        if (hasBefore) levelUpBeforeEl.textContent = String(Math.round(Number(banner.levelBefore)));
+    }
+    const arrowEl = levelUpProgEl?.querySelector?.('.hud-levelup-arrow');
+    if (arrowEl) {
+        arrowEl.classList.toggle('hidden', !hasBefore || !hasAfter);
+    }
+    if (levelUpAfterEl && hasAfter) {
+        levelUpAfterEl.textContent = String(Math.round(Number(banner.levelAfter)));
+    }
+
+    if (levelUpGainsEl) {
+        const gains = Array.isArray(banner.gains) ? banner.gains : [];
+        levelUpGainsEl.innerHTML = '';
+        if (gains.length > 0) {
+            for (const g of gains) {
+                const li = document.createElement('li');
+                li.textContent = String(g);
+                levelUpGainsEl.appendChild(li);
+            }
+            levelUpGainsEl.classList.remove('hidden');
+        } else {
+            levelUpGainsEl.classList.add('hidden');
+        }
+    }
+}
+
+function hideFeedbackStripImmediate() {
+    if (feedbackHideTimer) {
+        clearTimeout(feedbackHideTimer);
+        feedbackHideTimer = null;
+    }
+    if (feedbackStripEl) {
+        feedbackStripEl.classList.add('hidden');
+        feedbackStripEl.classList.remove('tone-xp', 'tone-gold');
+    }
+}
+
+function hasPendingOrActiveLevelUpBanner() {
+    if (!feedbackQueue) return false;
+    return Boolean(
+        levelUpBannerActive
+        || (typeof feedbackQueue.getActiveLevelUpBanner === 'function' && feedbackQueue.getActiveLevelUpBanner(Date.now()))
+        || (typeof feedbackQueue.getLevelUpBannerCount === 'function' && feedbackQueue.getLevelUpBannerCount() > 0)
+    );
+}
+
+function finishLevelUpBanner(skipped = false) {
+    if (!levelUpBannerActive || !levelUpBannerEl || levelUpBannerExitTimer) return;
+    const finished = levelUpBannerActive;
+    if (levelUpBannerTimer) {
+        clearTimeout(levelUpBannerTimer);
+        levelUpBannerTimer = null;
+    }
+
+    const now = Date.now();
+    if (feedbackQueue) {
+        if (skipped) {
+            if (typeof feedbackQueue.skipLevelUpBanner === 'function') {
+                // skip promove o próximo imediatamente na fila interna; vamos ativá-lo após a saída
+                feedbackQueue.skipLevelUpBanner(now);
+            }
+            if (typeof feedbackQueue.pushNotice === 'function' && finished.fromStandaloneEvent) {
+                feedbackQueue.pushNotice({
+                    kind: 'level_up',
+                    tone: 'gold',
+                    title: finished.toastTitle || finished.title,
+                    subtitle: finished.toastSubtitle || finished.subtitle || '',
+                    icon: finished.icon || null,
+                    ttlMs: 3200,
+                }, now);
+            }
+        } else if (!finished.fromStandaloneEvent && typeof feedbackQueue.dismissActiveIfKind === 'function') {
+            feedbackQueue.dismissActiveIfKind('level_up', now);
+        }
+    }
+
+    const finalize = () => {
+        levelUpBannerExitTimer = null;
+        levelUpBannerActive = null;
+        levelUpBannerEl.classList.add('hidden');
+        levelUpBannerEl.classList.remove('is-entering', 'is-exiting', 'variant-character', 'variant-lifeskill', 'variant-aptitude');
+
+        if (!editorOpen && !levelUpBannerHiddenByState) {
+            const promoted = feedbackQueue?.getActiveLevelUpBanner?.(Date.now());
+            const moreQueued = (feedbackQueue?.getLevelUpBannerCount?.() || 0) > 0;
+            if (promoted && !skipped) {
+                activateLevelUpBanner(promoted);
+                return;
+            }
+            if (promoted && skipped) {
+                activateLevelUpBanner(promoted);
+                return;
+            }
+            if (moreQueued && notificationPrefs.enabled) {
+                tryShowNextLevelUpBanner();
+                return;
+            }
+        }
+        renderFeedbackStrip();
+    };
+
+    if (isReducedMotionActive()) {
+        finalize();
+    } else {
+        levelUpBannerEl.classList.remove('is-entering');
+        levelUpBannerEl.classList.add('is-exiting');
+        levelUpBannerExitTimer = setTimeout(finalize, 240);
+    }
+}
+
+function skipActiveLevelUpBanner() {
+    if (!levelUpBannerActive) return false;
+    finishLevelUpBanner(true);
+    return true;
+}
+
+function activateLevelUpBanner(banner) {
+    if (!banner || !levelUpBannerEl || editorOpen || levelUpBannerHiddenByState || !notificationPrefs.enabled) return false;
+    hideFeedbackStripImmediate();
+    if (levelUpBannerDeferTimer) {
+        clearTimeout(levelUpBannerDeferTimer);
+        levelUpBannerDeferTimer = null;
+    }
+    if (levelUpBannerTimer) {
+        clearTimeout(levelUpBannerTimer);
+        levelUpBannerTimer = null;
+    }
+    if (levelUpBannerExitTimer) {
+        clearTimeout(levelUpBannerExitTimer);
+        levelUpBannerExitTimer = null;
+    }
+
+    levelUpBannerActive = banner;
+    populateLevelUpBannerDom(banner);
+    levelUpBannerEl.classList.remove('hidden', 'is-exiting', 'is-entering');
+    if (!isReducedMotionActive()) {
+        void levelUpBannerEl.offsetWidth;
+        levelUpBannerEl.classList.add('is-entering');
+    }
+
+    playLevelUpChime(banner.variant || 'character');
+
+    const ttlMs = Math.max(1500, Number(banner.ttlMs) || 4800);
+    levelUpBannerTimer = setTimeout(() => {
+        levelUpBannerTimer = null;
+        finishLevelUpBanner(false);
+    }, ttlMs);
+    return true;
+}
+
+function tryShowNextLevelUpBanner() {
+    if (!feedbackQueue || !levelUpBannerEl || levelUpBannerActive || editorOpen || levelUpBannerHiddenByState || !notificationPrefs.enabled) {
+        return false;
+    }
+    const now = Date.now();
+    const activeFeedback = feedbackQueue.getActive(now);
+    // Nunca sobrepor +XP ou outro aviso ativo na faixa de feedback
+    if (activeFeedback && activeFeedback.kind !== 'level_up') {
+        const waitMs = Math.max(180, Number(activeFeedback.expiresAt || 0) - now + 80);
+        if (!levelUpBannerDeferTimer) {
+            levelUpBannerDeferTimer = setTimeout(() => {
+                levelUpBannerDeferTimer = null;
+                tryShowNextLevelUpBanner();
+            }, waitMs);
+        }
+        return false;
+    }
+
+    const next = typeof feedbackQueue.shiftLevelUpBanner === 'function'
+        ? feedbackQueue.shiftLevelUpBanner(now)
+        : null;
+    if (!next) return false;
+    return activateLevelUpBanner(next);
+}
+
+if (levelUpBannerEl) {
+    levelUpBannerEl.addEventListener('click', (ev) => {
+        if (!levelUpBannerActive || editorOpen) return;
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        skipActiveLevelUpBanner();
+    });
+}
+
+window.addEventListener('keydown', (ev) => {
+    if (!levelUpBannerActive || editorOpen) return;
+    if (ev.key === 'Escape' || ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        skipActiveLevelUpBanner();
+    }
+});
 
 function renderVitalsAlert(alert) {
     if (!vitalsAlertEl || !vitalsAlertTextEl) return;
@@ -226,10 +593,26 @@ function renderFeedbackStrip() {
         clearTimeout(feedbackHideTimer);
         feedbackHideTimer = null;
     }
-    const active = feedbackQueue.getActive(Date.now());
-    if (!active || editorOpen) {
+    if (levelUpBannerActive || editorOpen || levelUpBannerHiddenByState) {
         feedbackStripEl.classList.add('hidden');
         feedbackStripEl.classList.remove('tone-xp', 'tone-gold');
+        return;
+    }
+    const now = Date.now();
+    const active = feedbackQueue.getActive(now);
+    if (!active) {
+        feedbackStripEl.classList.add('hidden');
+        feedbackStripEl.classList.remove('tone-xp', 'tone-gold');
+        if (hasPendingOrActiveLevelUpBanner() && notificationPrefs.enabled) {
+            tryShowNextLevelUpBanner();
+        }
+        return;
+    }
+    // Se a vez na fila for level_up e existir banner pendente, exibe o banner em vez do strip
+    if (active.kind === 'level_up' && hasPendingOrActiveLevelUpBanner() && notificationPrefs.enabled) {
+        feedbackStripEl.classList.add('hidden');
+        feedbackStripEl.classList.remove('tone-xp', 'tone-gold');
+        tryShowNextLevelUpBanner();
         return;
     }
     feedbackTitleEl.textContent = String(active.title || '');
@@ -245,7 +628,7 @@ function renderFeedbackStrip() {
     }
     feedbackStripEl.classList.remove('hidden', 'tone-xp', 'tone-gold');
     feedbackStripEl.classList.add(active.tone === 'gold' ? 'tone-gold' : 'tone-xp');
-    const remainingMs = Math.max(150, Number(active.expiresAt || 0) - Date.now());
+    const remainingMs = Math.max(150, Number(active.expiresAt || 0) - now);
     feedbackHideTimer = setTimeout(() => {
         feedbackHideTimer = null;
         renderFeedbackStrip();
@@ -1421,6 +1804,13 @@ function setHudEditorOpen(open, state = {}) {
     if (editorBarEl) editorBarEl.classList.toggle('hidden', !editorOpen);
 
     if (editorOpen) {
+        hideFeedbackStripImmediate();
+        if (levelUpBannerEl) {
+            levelUpBannerEl.classList.add('hidden');
+            levelUpBannerEl.classList.remove('is-entering', 'is-exiting');
+        }
+        clearLevelUpTimers();
+        levelUpBannerActive = null;
         rootEl.classList.remove('hidden');
         if (questCardEl && !questTitleEl.textContent) {
             questTitleEl.textContent = 'Prévia de Missões';
@@ -1430,6 +1820,8 @@ function setHudEditorOpen(open, state = {}) {
         refreshEditorSlotControls(Number(state.activeSlotIndex) || 1);
         renderEditorVisibilityControls();
         applyHudLayout(editorDraftLayout);
+    } else if (hasPendingOrActiveLevelUpBanner() && notificationPrefs.enabled) {
+        tryShowNextLevelUpBanner();
     }
 }
 
@@ -1721,6 +2113,12 @@ function renderHud(data = {}) {
     }
 
     rootEl.classList.remove('hidden');
+    if (levelUpBannerHiddenByState) {
+        levelUpBannerHiddenByState = false;
+        if (hasPendingOrActiveLevelUpBanner() && notificationPrefs.enabled && !editorOpen) {
+            tryShowNextLevelUpBanner();
+        }
+    }
 }
 
 function renderVoiceHud(voice) {
@@ -1759,8 +2157,17 @@ function renderVoiceHud(voice) {
     else if (noMic) text = `Sem Mic · ${shortLabel}`;
 
     if (voiceTextEl) voiceTextEl.textContent = text;
-    if (voicePttKeyEl && voice.pushToTalkKey) voicePttKeyEl.textContent = String(voice.pushToTalkKey).toUpperCase();
-    if (voiceTierKeyEl && voice.cycleTierKey) voiceTierKeyEl.textContent = String(voice.cycleTierKey).toUpperCase();
+    const fmtHudKey = (k) => {
+        const lo = String(k || '').trim().toLowerCase();
+        if (lo === 'mouse3') return 'Mouse 3';
+        if (lo === 'mouse4') return 'Mouse 4';
+        if (lo === 'mouse5') return 'Mouse 5';
+        if (lo === 'capslock') return 'Caps Lock';
+        if (lo === 'space') return 'Espaço';
+        return lo ? lo.toUpperCase() : '';
+    };
+    if (voicePttKeyEl && voice.pushToTalkKey) voicePttKeyEl.textContent = fmtHudKey(voice.pushToTalkKey);
+    if (voiceTierKeyEl && voice.cycleTierKey) voiceTierKeyEl.textContent = fmtHudKey(voice.cycleTierKey);
 }
 
 function renderNpcNametags(items) {
@@ -1798,11 +2205,58 @@ window.addEventListener('viccs:ui:hud:xp', (ev) => {
     if (levelBadgeEl && Number.isFinite(lvl) && lvl > 0) {
         levelBadgeEl.textContent = `Nv. ${Math.round(lvl)}`;
         levelBadgeEl.classList.remove('hidden');
+        if (d.leveledUp) {
+            triggerLevelBadgePulse();
+        }
     }
     if (feedbackQueue) {
-        feedbackQueue.pushXp(d, Date.now());
+        const now = Date.now();
+        feedbackQueue.pushXp(d, now);
+        if (d.leveledUp && typeof feedbackQueue.pushLevelUpBanner === 'function') {
+            feedbackQueue.pushLevelUpBanner({
+                ...d,
+                variant: 'character',
+            }, now);
+        }
         renderFeedbackStrip();
+        if (d.leveledUp && notificationPrefs.enabled) {
+            tryShowNextLevelUpBanner();
+        }
     }
+});
+window.addEventListener('viccs:ui:hud:levelUp', (ev) => {
+    const d = ev.detail || {};
+    const variant = String(d.variant ?? d.kind ?? d.type ?? 'lifeskill').toLowerCase();
+    const lvl = Number(d.levelAfter ?? d.newLevel ?? d.level);
+    if (variant === 'character' && levelBadgeEl && Number.isFinite(lvl) && lvl > 0) {
+        levelBadgeEl.textContent = `Nv. ${Math.round(lvl)}`;
+        levelBadgeEl.classList.remove('hidden');
+        triggerLevelBadgePulse();
+    }
+    if (feedbackQueue && typeof feedbackQueue.pushLevelUpBanner === 'function') {
+        const entry = feedbackQueue.pushLevelUpBanner({
+            ...d,
+            variant: d.variant ?? d.kind ?? d.type ?? 'lifeskill',
+        }, Date.now());
+        if (entry) {
+            entry.fromStandaloneEvent = true;
+        }
+        if (notificationPrefs.enabled) {
+            tryShowNextLevelUpBanner();
+        } else if (typeof feedbackQueue.pushNotice === 'function' && entry) {
+            feedbackQueue.pushNotice({
+                kind: 'level_up',
+                tone: 'gold',
+                title: entry.toastTitle || entry.title,
+                subtitle: entry.toastSubtitle || entry.subtitle || '',
+                icon: entry.icon || null,
+            }, Date.now());
+            renderFeedbackStrip();
+        }
+    }
+});
+window.addEventListener('viccs:ui:notifications:prefs', (ev) => {
+    applyNotificationPrefs(ev.detail || {});
 });
 window.addEventListener('viccs:ui:hud:spellLearned', (ev) => {
     const d = ev.detail || {};
@@ -1814,6 +2268,14 @@ window.addEventListener('viccs:ui:hud:spellLearned', (ev) => {
 window.addEventListener('viccs:ui:hud:npcTags', (ev) => renderNpcNametags(ev.detail?.items || []));
 window.addEventListener('viccs:ui:hud:hide', () => {
     renderNpcNametags([]);
+    levelUpBannerHiddenByState = true;
+    clearLevelUpTimers();
+    levelUpBannerActive = null;
+    if (levelUpBannerEl) {
+        levelUpBannerEl.classList.add('hidden');
+        levelUpBannerEl.classList.remove('is-entering', 'is-exiting');
+    }
+    hideFeedbackStripImmediate();
     if (!editorOpen) {
         rootEl.classList.remove('hud-fade-reveal');
         rootEl.classList.add('hidden');
@@ -1918,6 +2380,12 @@ window.addEventListener('viccs:ui:crosshair:hud', (ev) => renderHudCrosshair(ev.
 window.addEventListener('viccs:ui:hud:loadout', (ev) => updateLoadoutIndicator(ev.detail || {}));
 if (typeof Web !== 'undefined' && typeof Web.on === 'function') {
     Web.on('viccs:ui:crosshair:hud', (d) => renderHudCrosshair(d || {}));
+    Web.on('viccs:ui:notifications:prefs', (d) => applyNotificationPrefs(d || {}));
+    Web.on('viccs:ui:hud:levelUp', (d) => {
+        try {
+            window.dispatchEvent(new CustomEvent('viccs:ui:hud:levelUp', { detail: d || {} }));
+        } catch (_) {}
+    });
 }
 window.addEventListener('viccs:ui:theme', (ev) => applyTheme(ev.detail?.house));
 

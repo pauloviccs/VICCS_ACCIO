@@ -437,11 +437,12 @@ test('book/app.js tecla R restaura yaw frontal (-14) sem inverter para +14', () 
     winListeners.get('viccs:ui:book:open')({
         detail: {
             house: 'gryffindor',
-            activePage: 'spells',
+            activePage: 'character',
             character: { name: 'Harry', houseLabel: 'Grifinória' },
-            pages: [{ id: 'spells', title: 'Feitiços', stats: [] }],
+            pages: [{ id: 'character', title: 'Personagem', stats: [] }],
         },
     });
+    winListeners.get('viccs:ui:book:navigate')({ detail: { pageId: 'character' } });
     winListeners.get('keydown')({ key: 'r', preventDefault: () => {} });
     assert.equal(resetCalled, 1);
     assert.equal(calledYaws.includes(14), false, 'R não deve mais forçar yaw +14 invertido');

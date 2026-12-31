@@ -261,7 +261,7 @@ test('aba Voz no Livro: runtimeVersion dinâmico, fallback visível, nível 0% e
     const systemTabBtn = findAll(navEl, (n) => n.getAttribute?.('data-page-id') === 'system')[0];
     assert.ok(systemTabBtn, 'Botão da aba Sistema deve existir no menu do Livro');
     systemTabBtn.dispatch('click');
-    assert.ok(calledEvents.some((e) => e.ev === 'avatar:claim'), 'Avatar 3D deve abrir na página profunda Sistema');
+    assert.ok(!calledEvents.some((e) => e.ev === 'avatar:claim'), 'Avatar 3D NÃO deve abrir na página Sistema (whitelist: apenas character)');
 
     const voiceTabBtn = findAll(navEl, (n) => n.getAttribute?.('data-page-id') === 'voice')[0];
     assert.ok(voiceTabBtn, 'Botão da aba Voz deve existir no menu do Livro');
@@ -271,7 +271,7 @@ test('aba Voz no Livro: runtimeVersion dinâmico, fallback visível, nível 0% e
     assert.equal(elements.get('voice-tab-view').classList.contains('hidden'), false);
     assert.ok(calledEvents.some((e) => e.ev === 'voice:tab:visibility' && e.payload.open === true));
     assert.ok(calledEvents.some((e) => e.ev === 'voice:state:request'));
-    assert.ok(calledEvents.some((e) => e.ev === 'avatar:release'), 'Avatar 3D deve liberar o cutout na aba Voz');
+    assert.ok(!calledEvents.some((e) => e.ev === 'avatar:claim'), 'Avatar 3D NÃO deve abrir na aba Voz (whitelist: apenas character)');
 
     const view = elements.get('voice-tab-view');
     const offlineText = collectText(view);

@@ -55,6 +55,30 @@
             </div>
         </div>
 
+        <!-- Banner Cerimonial de Level Up (camada dedicada, fila serializada sem sobrepor +XP) -->
+        <div id="hud-levelup-banner" class="hud-levelup-banner hidden" role="status" aria-live="polite" aria-atomic="true" tabindex="-1">
+            <div class="hud-levelup-sheen" aria-hidden="true"></div>
+            <div class="hud-levelup-frame">
+                <div class="hud-levelup-crest-ring" aria-hidden="true">
+                    <img id="hud-levelup-icon" class="hud-levelup-icon" src="fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_TalentPointIcon.png" alt="" />
+                </div>
+                <p id="hud-levelup-eyebrow" class="hud-levelup-eyebrow">Ascensão Bruxa</p>
+                <h2 id="hud-levelup-title" class="hud-levelup-title">Nível Bruxo</h2>
+                <div class="hud-levelup-ornament" aria-hidden="true">
+                    <span class="hud-levelup-line"></span>
+                    <span class="hud-levelup-diamond"></span>
+                    <span class="hud-levelup-line"></span>
+                </div>
+                <div id="hud-levelup-progression" class="hud-levelup-progression">
+                    <span id="hud-levelup-before" class="hud-levelup-num is-before">1</span>
+                    <span class="hud-levelup-arrow" aria-hidden="true">&rarr;</span>
+                    <span id="hud-levelup-after" class="hud-levelup-num is-after">2</span>
+                </div>
+                <ul id="hud-levelup-gains" class="hud-levelup-gains"></ul>
+                <p class="hud-levelup-hint">Clique ou Esc para pular</p>
+            </div>
+        </div>
+
         <!-- Painel de Quests MMORPG (Lado Direito — estilo WoW / New World / Hogwarts Legacy) -->
         <aside class="hud-quest-card frame hidden" id="hud-quest-card" data-hud-widget="quests" data-widget-label="Missões">
             <header class="hud-quest-head">

@@ -128,7 +128,7 @@ test('Frente B: buildPlayerBookPayload preserva lifeskillsView e statusText', ()
 
 test('Frente C/D: manifestos, clientScripts e zero ciclos entre recursos', () => {
     const lsPkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../resources/viccs-lifeskills/package.json'), 'utf8'));
-    assert.deepEqual(lsPkg.mafiahub.clientScripts, ['client/main.js']);
+    assert.deepEqual(lsPkg.mafiahub.clientScripts, ['client/main.js', 'client/procedural-nodes.js']);
     assert.ok(lsPkg.mafiahub.exports.includes('getDiscoveredNodeIds'));
     assert.ok(lsPkg.mafiahub.resourceDependencies.some((d) => d.name === 'hmp-blips'));
     assert.ok(fs.existsSync(path.join(__dirname, '../resources/viccs-lifeskills/client/main.js')));

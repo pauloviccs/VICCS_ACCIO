@@ -2931,7 +2931,7 @@ function buildHudVoiceSnapshot() {
         talking: voiceState.talking,
         inputLevel: voiceState.talking ? voiceState.inputLevel : 0,
         switching: Date.now() < voiceState.tierSwitchUntil,
-        pushToTalkKey: String(voiceConfig.pushToTalkKey || 'v').toUpperCase(),
+        pushToTalkKey: String(userVoicePttOverride || voiceConfig.pushToTalkKey || 'v').toUpperCase(),
         cycleTierKey: String(voiceConfig.cycleTierKey || 'f3').toUpperCase(),
         muteToggleKey: voiceConfig.muteToggleKey ? String(voiceConfig.muteToggleKey).toUpperCase() : '',
     };
@@ -5864,7 +5864,7 @@ Events.on('viccs:ui:hud:config', (raw) => {
 
 Events.on('viccs:voice:pttChanged', (raw) => {
     const data = parseJsonSafe(raw, null);
-    const nextKey = String(data?.key || '').trim().toLowerCase();
+    const nextKey = String(data?.key || data?.pttKey || '').trim().toLowerCase();
     if (!nextKey) return;
     userVoicePttOverride = nextKey;
     voiceConfig.pushToTalkKey = nextKey;
@@ -6042,6 +6042,22 @@ Events.on('viccs:ui:hud:xp', (raw) => {
         try { Web.emit(hudView, 'viccs:ui:hud:xp', data); } catch (_) { }
     }
     pushHudUpdate();
+});
+
+Events.on('viccs:ui:hud:levelUp', (raw) => {
+    const data = parseJsonSafe(raw, null);
+    if (!data) return;
+    if (hudView >= 0 && hudReady) {
+        try { Web.emit(hudView, 'viccs:ui:hud:levelUp', data); } catch (_) { }
+    }
+});
+
+Events.on('viccs:ui:notifications:prefs', (raw) => {
+    const data = parseJsonSafe(raw, null);
+    if (!data) return;
+    if (hudView >= 0 && hudReady) {
+        try { Web.emit(hudView, 'viccs:ui:notifications:prefs', data); } catch (_) { }
+    }
 });
 
 Events.on('viccs:ui:hud:spellLearned', (raw) => {
@@ -7233,6 +7249,15 @@ function applyEffectiveKeybinds(effective) {
             prevLoadout !== undefined ? prevLoadout : spellLoadoutPrevKey,
         );
         forwardHudLoadout(hudSpells);
+    }
+    if (effective['voice-ptt']) {
+        const nextPtt = String(effective['voice-ptt']).trim().toLowerCase();
+        userVoicePttOverride = nextPtt;
+        voiceConfig.pushToTalkKey = nextPtt;
+        if (typeof Voice !== 'undefined' && typeof Voice.setPushToTalkKey === 'function') {
+            try { Voice.setPushToTalkKey(nextPtt); } catch (_) { }
+        }
+        pushHudUpdate();
     }
     try { Events.emit('viccs:keybinds:changed', JSON.stringify(effective)); } catch (_) {}
 }

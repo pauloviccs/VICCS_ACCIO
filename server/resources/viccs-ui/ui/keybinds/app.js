@@ -24,7 +24,7 @@
   const CRITICAL_RESERVED = new Set(['escape', 'f9', 'mouse1', 'mouse2']);
 
   let items = [
-    { id: 'voice-ptt', category: 'Voz', label: 'Falar (Push-to-Talk)', description: 'Ativa o microfone de proximidade e encantamentos por voz.', defaultKey: 'v', key: 'v', isCustom: false },
+    { id: 'voice-ptt', category: 'Voz', label: 'Falar (Push-to-Talk)', description: 'Ativa o microfone de proximidade e encantamentos por voz.', defaultKey: 'v', key: '', isCustom: false },
     { id: 'voice-tier-cycle', category: 'Voz', label: 'Alternar alcance de voz', description: 'Cicla entre Sussurro, Normal e Grito.', defaultKey: 'f3', key: 'f3', isCustom: false },
     { id: 'voice-self-mute', category: 'Voz', label: 'Silenciar microfone (Mute)', description: 'Liga/desliga seu próprio microfone.', defaultKey: 'f8', key: 'f8', isCustom: false },
     { id: 'voice-diagnostic', category: 'Voz', label: 'Diagnóstico de voz', description: 'Abre o painel de Sintonia Vocal e calibração.', defaultKey: 'f11', key: 'f11', isCustom: false },
@@ -52,6 +52,17 @@
         callEvent('action', JSON.stringify({ event, payload }));
       }
     } catch (_) {}
+  }
+
+  function formatKeyLabel(rawKey) {
+    const k = String(rawKey ?? '').trim().toLowerCase().replace(/\s+/g, '');
+    if (!k || k === '—') return '—';
+    if (k === 'mouse4') return 'Mouse 4';
+    if (k === 'mouse5') return 'Mouse 5';
+    if (k === 'mouse3') return 'Mouse 3';
+    if (k === 'capslock') return 'Caps Lock';
+    if (k === 'space') return 'Espaço';
+    return k.toUpperCase();
   }
 
   function showAlert(msg, kind = 'error') {
@@ -136,28 +147,28 @@
       return;
     }
     if (CRITICAL_RESERVED.has(candidate)) {
-      showAlert(`A tecla ${candidate.toUpperCase()} é protegida e não pode ser remapeada.`);
+      showAlert(`A tecla ${formatKeyLabel(candidate)} é protegida e não pode ser remapeada.`);
       return;
     }
 
     const conflict = items.find((it) => it.id !== actionId && String(it.key || '').toLowerCase() === candidate);
     if (conflict) {
       conflictActionId = actionId;
-      showAlert(`Conflito detectado: ${candidate.toUpperCase()} já está vinculada a "${conflict.label}".`);
+      showAlert(`Conflito detectado: ${formatKeyLabel(candidate)} já está vinculada a "${conflict.label}".`);
       renderList();
       return;
     }
 
     conflictActionId = null;
     listeningActionId = null;
-    showAlert(`Solicitando alteração para ${candidate.toUpperCase()}...`, 'ok');
+    showAlert(`Solicitando alteração para ${formatKeyLabel(candidate)}...`, 'ok');
     const target = items.find((it) => it.id === actionId);
     if (target) {
       target.key = candidate;
       target.isCustom = candidate !== target.defaultKey;
     }
     emitServer('keybinds:set', { actionId, key: candidate });
-    setFeedback(`Atalho atualizado para ${candidate.toUpperCase()}.`);
+    setFeedback(`Atalho atualizado para ${formatKeyLabel(candidate)}.`);
     renderList();
   }
 
@@ -193,7 +204,7 @@
     const filtered = items.filter((item) => {
       if (activeCategory !== 'Todos' && item.category !== activeCategory) return false;
       if (!q) return true;
-      return `${item.label} ${item.description} ${item.category} ${item.key}`.toLowerCase().includes(q);
+      return `${item.label} ${item.description} ${item.category} ${item.key} ${formatKeyLabel(item.key)}`.toLowerCase().includes(q);
     });
 
     if (countPillEl) countPillEl.textContent = `${items.length} Ações`;
@@ -229,7 +240,8 @@
       const bindBtn = document.createElement('button');
       bindBtn.type = 'button';
       bindBtn.className = 'kb-bind-btn';
-      bindBtn.textContent = listeningActionId === item.id ? 'Pressione...' : String(item.key || item.defaultKey || '').toUpperCase();
+      const displayKey = item.id === 'voice-ptt' ? item.key : (item.key || item.defaultKey);
+      bindBtn.textContent = listeningActionId === item.id ? 'Pressione...' : formatKeyLabel(displayKey);
       bindBtn.title = 'Clique e pressione a nova tecla (Esc cancela)';
       bindBtn.addEventListener('click', () => {
         if (listeningActionId === item.id) {
@@ -249,14 +261,14 @@
       resetBtn.className = 'kb-reset-one';
       resetBtn.textContent = 'Padrão';
       resetBtn.disabled = !item.isCustom;
-      resetBtn.title = `Restaurar para ${String(item.defaultKey || '').toUpperCase()}`;
+      resetBtn.title = `Restaurar para ${formatKeyLabel(item.defaultKey)}`;
       resetBtn.addEventListener('click', () => {
         listeningActionId = null;
         conflictActionId = null;
         item.key = item.defaultKey;
         item.isCustom = false;
         emitServer('keybinds:reset', { actionId: item.id });
-        showAlert(`"${item.label}" restaurado para ${String(item.defaultKey || '').toUpperCase()}.`, 'ok');
+        showAlert(`"${item.label}" restaurado para ${formatKeyLabel(item.defaultKey)}.`, 'ok');
         renderList();
       });
 
@@ -267,14 +279,15 @@
 
   function applyStatePayload(raw) {
     const data = typeof raw === 'string' ? (() => { try { return JSON.parse(raw); } catch (_) { return {}; } })() : (raw || {});
-    if (Array.isArray(data.items)) {
-      items = data.items.map((it) => ({ ...it }));
+    const stateData = (data.state && typeof data.state === 'object') ? data.state : data;
+    if (Array.isArray(stateData.items)) {
+      items = stateData.items.map((it) => ({ ...it }));
     }
-    if (data.camera && typeof data.camera === 'object') {
-      cameraState = { ...cameraState, ...data.camera };
+    if (stateData.camera && typeof stateData.camera === 'object') {
+      cameraState = { ...cameraState, ...stateData.camera };
     }
-    if (data.error) {
-      showAlert(data.error, 'error');
+    if (data.error || (data.ok === false && data.message)) {
+      showAlert(data.error || data.message, 'error');
     } else if (data.message) {
       showAlert(data.message, 'ok');
     }

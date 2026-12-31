@@ -32,8 +32,8 @@
       "quality": "common",
       "rarity": "common",
       "kind": "tool",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Final.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Final.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_pickaxe.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_pickaxe.png",
       "w": 1,
       "h": 2,
       "rotatable": true,
@@ -69,8 +69,8 @@
       "quality": "fine",
       "rarity": "uncommon",
       "kind": "tool",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Final.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Final.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_pickaxe.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_pickaxe.png",
       "w": 1,
       "h": 2,
       "rotatable": true,
@@ -106,8 +106,8 @@
       "quality": "superior",
       "rarity": "rare",
       "kind": "tool",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_IdentificationStation_01.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_IdentificationStation_01.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_pickaxe.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_pickaxe.png",
       "w": 1,
       "h": 2,
       "rotatable": true,
@@ -143,8 +143,8 @@
       "quality": "masterwork",
       "rarity": "arcane",
       "kind": "tool",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_RarefiedMoonStone.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_RarefiedMoonStone.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_pickaxe.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_pickaxe.png",
       "w": 1,
       "h": 2,
       "rotatable": true,
@@ -182,8 +182,8 @@
       "quality": "common",
       "rarity": "common",
       "kind": "item",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Resources.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Resources.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_stone.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_stone.png",
       "w": 1,
       "h": 1,
       "rotatable": false,
@@ -214,8 +214,8 @@
       "quality": "common",
       "rarity": "common",
       "kind": "item",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Resources.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Resources.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_stone.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_stone.png",
       "w": 1,
       "h": 1,
       "rotatable": false,
@@ -246,8 +246,8 @@
       "quality": "fine",
       "rarity": "rare",
       "kind": "item",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Moonstone.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Moonstone.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Quest_DAD_Goblin_Byproduct.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Quest_DAD_Goblin_Byproduct.png",
       "w": 1,
       "h": 1,
       "rotatable": false,
@@ -278,8 +278,8 @@
       "quality": "superior",
       "rarity": "arcane",
       "kind": "item",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Spider_Fang_Refined.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Spider_Fang_Refined.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Quest_DAD_Goblin_Byproduct.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Quest_DAD_Goblin_Byproduct.png",
       "w": 1,
       "h": 1,
       "rotatable": false,
@@ -342,8 +342,8 @@
       "quality": "common",
       "rarity": "common",
       "kind": "item",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Recipes.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Recipes.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_stone.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_stone.png",
       "w": 1,
       "h": 1,
       "rotatable": false,
@@ -374,8 +374,8 @@
       "quality": "common",
       "rarity": "common",
       "kind": "item",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Recipes.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Recipes.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_ingot.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_ingot.png",
       "w": 1,
       "h": 1,
       "rotatable": false,
@@ -406,8 +406,8 @@
       "quality": "fine",
       "rarity": "rare",
       "kind": "item",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_RarefiedMoonStone.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_RarefiedMoonStone.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_ingot.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_ingot.png",
       "w": 1,
       "h": 1,
       "rotatable": false,
@@ -438,8 +438,8 @@
       "quality": "superior",
       "rarity": "arcane",
       "kind": "item",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Spider_Fang_Refined.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Spider_Fang_Refined.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_ingot.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_ingot.png",
       "w": 1,
       "h": 1,
       "rotatable": false,
@@ -470,8 +470,8 @@
       "quality": "masterwork",
       "rarity": "arcane",
       "kind": "item",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_RarefiedMoonStone.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_RarefiedMoonStone.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_ingot.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_ingot.png",
       "w": 1,
       "h": 1,
       "rotatable": false,
@@ -493,228 +493,6 @@
       "crystalAllowed": false
     },
     {
-      "id": "ls_sickle_t2",
-      "label": "Foice de Ferro Reforçada",
-      "description": "Foice incomum de lâmina curva forjada para colheitas avançadas de Herbologia.",
-      "category": "Ferramentas",
-      "stage": "final",
-      "tier": 2,
-      "quality": "fine",
-      "rarity": "uncommon",
-      "kind": "tool",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Final.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Final.png",
-      "w": 1,
-      "h": 2,
-      "rotatable": true,
-      "weightKg": 1.6,
-      "maxStack": 1,
-      "buyPrice": 84,
-      "sellPrice": 30,
-      "equipable": true,
-      "equipSlot": "Tool",
-      "nativeGearId": null,
-      "consumable": false,
-      "effect": {
-        "toolType": "sickle",
-        "gatherTier": 2,
-        "yieldBonus": 0.1
-      },
-      "recipeMaterial": false,
-      "durabilityMax": 95,
-      "neverBreak": false,
-      "repairMaterial": "ls_iron_ingot",
-      "aliases": [],
-      "nativePatterns": [],
-      "owner": "viccs-items",
-      "crystalAllowed": false
-    },
-    {
-      "id": "ls_pickaxe_t2",
-      "label": "Picareta de Ferro Forjado",
-      "description": "Picareta incomum de ponta temperada, capaz de abrir veios de ferro denso e prata.",
-      "category": "Ferramentas",
-      "stage": "final",
-      "tier": 2,
-      "quality": "fine",
-      "rarity": "uncommon",
-      "kind": "tool",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Final.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Final.png",
-      "w": 1,
-      "h": 2,
-      "rotatable": true,
-      "weightKg": 2.8,
-      "maxStack": 1,
-      "buyPrice": 90,
-      "sellPrice": 32,
-      "equipable": true,
-      "equipSlot": "Tool",
-      "nativeGearId": null,
-      "consumable": false,
-      "effect": {
-        "toolType": "pickaxe",
-        "gatherTier": 2,
-        "yieldBonus": 0.1
-      },
-      "recipeMaterial": false,
-      "durabilityMax": 95,
-      "neverBreak": false,
-      "repairMaterial": "ls_iron_ingot",
-      "aliases": [],
-      "nativePatterns": [],
-      "owner": "viccs-items",
-      "crystalAllowed": false
-    },
-    {
-      "id": "ls_axe_t2",
-      "label": "Machado de Ferro Temperado",
-      "description": "Machado incomum bem equilibrado para abate de árvores de madeira nobre.",
-      "category": "Ferramentas",
-      "stage": "final",
-      "tier": 2,
-      "quality": "fine",
-      "rarity": "uncommon",
-      "kind": "tool",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Final.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Final.png",
-      "w": 1,
-      "h": 2,
-      "rotatable": true,
-      "weightKg": 2.6,
-      "maxStack": 1,
-      "buyPrice": 88,
-      "sellPrice": 31,
-      "equipable": true,
-      "equipSlot": "Tool",
-      "nativeGearId": null,
-      "consumable": false,
-      "effect": {
-        "toolType": "axe",
-        "gatherTier": 2,
-        "yieldBonus": 0.1
-      },
-      "recipeMaterial": false,
-      "durabilityMax": 95,
-      "neverBreak": false,
-      "repairMaterial": "ls_iron_ingot",
-      "aliases": [],
-      "nativePatterns": [],
-      "owner": "viccs-items",
-      "crystalAllowed": false
-    },
-    {
-      "id": "ls_sickle_t3",
-      "label": "Foice de Prata Encantada",
-      "description": "Foice rara de corte limpo que preserva essências raras; nunca se destrói ao esgotar a durabilidade.",
-      "category": "Ferramentas",
-      "stage": "final",
-      "tier": 3,
-      "quality": "superior",
-      "rarity": "rare",
-      "kind": "tool",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_IdentificationStation_01.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_IdentificationStation_01.png",
-      "w": 1,
-      "h": 2,
-      "rotatable": true,
-      "weightKg": 1.8,
-      "maxStack": 1,
-      "buyPrice": 195,
-      "sellPrice": 72,
-      "equipable": true,
-      "equipSlot": "Tool",
-      "nativeGearId": null,
-      "consumable": false,
-      "effect": {
-        "toolType": "sickle",
-        "gatherTier": 3,
-        "yieldBonus": 0.2
-      },
-      "recipeMaterial": false,
-      "durabilityMax": 150,
-      "neverBreak": true,
-      "repairMaterial": "ls_silver_ingot",
-      "aliases": [],
-      "nativePatterns": [],
-      "owner": "viccs-items",
-      "crystalAllowed": false
-    },
-    {
-      "id": "ls_pickaxe_t3",
-      "label": "Picareta de Prata Runada",
-      "description": "Picareta rara banhada em prata runada; nunca se destrói ao chegar a zero de durabilidade.",
-      "category": "Ferramentas",
-      "stage": "final",
-      "tier": 3,
-      "quality": "superior",
-      "rarity": "rare",
-      "kind": "tool",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_IdentificationStation_01.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_IdentificationStation_01.png",
-      "w": 1,
-      "h": 2,
-      "rotatable": true,
-      "weightKg": 3.0,
-      "maxStack": 1,
-      "buyPrice": 210,
-      "sellPrice": 78,
-      "equipable": true,
-      "equipSlot": "Tool",
-      "nativeGearId": null,
-      "consumable": false,
-      "effect": {
-        "toolType": "pickaxe",
-        "gatherTier": 3,
-        "yieldBonus": 0.2
-      },
-      "recipeMaterial": false,
-      "durabilityMax": 150,
-      "neverBreak": true,
-      "repairMaterial": "ls_silver_ingot",
-      "aliases": [],
-      "nativePatterns": [],
-      "owner": "viccs-items",
-      "crystalAllowed": false
-    },
-    {
-      "id": "ls_axe_t3",
-      "label": "Machado de Prata Gravada",
-      "description": "Machado raro gravado em prata que fatia troncos antigos; nunca se destrói ao esgotar a durabilidade.",
-      "category": "Ferramentas",
-      "stage": "final",
-      "tier": 3,
-      "quality": "superior",
-      "rarity": "rare",
-      "kind": "tool",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_IdentificationStation_01.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_IdentificationStation_01.png",
-      "w": 1,
-      "h": 2,
-      "rotatable": true,
-      "weightKg": 2.9,
-      "maxStack": 1,
-      "buyPrice": 205,
-      "sellPrice": 75,
-      "equipable": true,
-      "equipSlot": "Tool",
-      "nativeGearId": null,
-      "consumable": false,
-      "effect": {
-        "toolType": "axe",
-        "gatherTier": 3,
-        "yieldBonus": 0.2
-      },
-      "recipeMaterial": false,
-      "durabilityMax": 150,
-      "neverBreak": true,
-      "repairMaterial": "ls_silver_ingot",
-      "aliases": [],
-      "nativePatterns": [],
-      "owner": "viccs-items",
-      "crystalAllowed": false
-    },
-    {
       "id": "ls_iron_clasp",
       "label": "Fecho de Ferro Reforçado",
       "description": "Componente metálico versátil para unir cabos de ferramentas, baús e mobiliário.",
@@ -724,8 +502,8 @@
       "quality": "common",
       "rarity": "common",
       "kind": "item",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Final.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Final.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_handle.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_handle.png",
       "w": 1,
       "h": 1,
       "rotatable": false,
@@ -756,8 +534,8 @@
       "quality": "superior",
       "rarity": "rare",
       "kind": "item",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_IdentificationStation_01.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_IdentificationStation_01.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_MoonstonePowder.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_MoonstonePowder.png",
       "w": 1,
       "h": 1,
       "rotatable": false,
@@ -788,8 +566,8 @@
       "quality": "masterwork",
       "rarity": "arcane",
       "kind": "item",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_RarefiedMoonStone.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_RarefiedMoonStone.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_ingot.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_ingot.png",
       "w": 1,
       "h": 2,
       "rotatable": true,
@@ -824,12 +602,16 @@
       "tierMax": 2,
       "feeGalleons": 0,
       "supportsRepair": false,
-      "position": { "x": 366710, "y": -461610, "z": -82610 },
+      "position": {
+        "x": 366710,
+        "y": -461610,
+        "z": -82610
+      },
       "radius": 260,
       "promptDistance": 220,
       "interactionKey": "alt+f",
       "standalonePrompt": false,
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Recipes.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_MaterialRefiner.png",
       "crystalAllowed": false
     },
     {
@@ -844,12 +626,16 @@
       "tierMax": 2,
       "feeGalleons": 0,
       "supportsRepair": false,
-      "position": { "x": 366750, "y": -461650, "z": -82610 },
+      "position": {
+        "x": 366750,
+        "y": -461650,
+        "z": -82610
+      },
       "radius": 260,
       "promptDistance": 220,
       "interactionKey": "alt+f",
       "standalonePrompt": false,
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Final.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_ingot.png",
       "crystalAllowed": false
     },
     {
@@ -864,12 +650,16 @@
       "tierMax": 5,
       "feeGalleons": 8,
       "supportsRepair": false,
-      "position": { "x": 389380, "y": -512620, "z": -83231.8 },
+      "position": {
+        "x": 389380,
+        "y": -512620,
+        "z": -83231.8
+      },
       "radius": 280,
       "promptDistance": 240,
       "interactionKey": "alt+f",
       "standalonePrompt": false,
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_RarefiedMoonStone.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_MaterialRefiner.png",
       "crystalAllowed": false
     },
     {
@@ -884,12 +674,16 @@
       "tierMax": 5,
       "feeGalleons": 14,
       "supportsRepair": false,
-      "position": { "x": 389450, "y": -512590, "z": -83231.8 },
+      "position": {
+        "x": 389450,
+        "y": -512590,
+        "z": -83231.8
+      },
       "radius": 280,
       "promptDistance": 240,
       "interactionKey": "alt+f",
       "standalonePrompt": false,
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_IdentificationStation_01.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_MaterialRefiner.png",
       "crystalAllowed": false
     },
     {
@@ -905,12 +699,16 @@
       "feeGalleons": 5,
       "supportsRepair": true,
       "repairRequiresMaterial": true,
-      "position": { "x": 389490, "y": -512640, "z": -83231.8 },
+      "position": {
+        "x": 389490,
+        "y": -512640,
+        "z": -83231.8
+      },
       "radius": 280,
       "promptDistance": 240,
       "interactionKey": "alt+f",
       "standalonePrompt": false,
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_IdentificationStation_01.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_pickaxe.png",
       "crystalAllowed": false
     }
   ],
@@ -930,13 +728,22 @@
       "respawnSec": 60,
       "progressMs": 2200,
       "xp": 18,
-      "position": { "x": 366620, "y": -461580, "z": -82610 },
+      "position": {
+        "x": 366620,
+        "y": -461580,
+        "z": -82610
+      },
       "radius": 250,
       "promptDistance": 220,
       "interactionKey": "alt+f",
       "standalonePrompt": false,
       "drops": [
-        { "itemId": "ls_rough_stone", "min": 2, "max": 4, "chance": 1.0 }
+        {
+          "itemId": "ls_rough_stone",
+          "min": 2,
+          "max": 4,
+          "chance": 1.0
+        }
       ],
       "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Resources.png",
       "crystalAllowed": false
@@ -956,14 +763,28 @@
       "respawnSec": 90,
       "progressMs": 2600,
       "xp": 28,
-      "position": { "x": 366890, "y": -461430, "z": -82610 },
+      "position": {
+        "x": 366890,
+        "y": -461430,
+        "z": -82610
+      },
       "radius": 250,
       "promptDistance": 220,
       "interactionKey": "alt+f",
       "standalonePrompt": false,
       "drops": [
-        { "itemId": "ls_iron_ore", "min": 2, "max": 4, "chance": 1.0 },
-        { "itemId": "ls_rough_stone", "min": 1, "max": 2, "chance": 0.45 }
+        {
+          "itemId": "ls_iron_ore",
+          "min": 2,
+          "max": 4,
+          "chance": 1.0
+        },
+        {
+          "itemId": "ls_rough_stone",
+          "min": 1,
+          "max": 2,
+          "chance": 0.45
+        }
       ],
       "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Resources.png",
       "crystalAllowed": false
@@ -983,14 +804,28 @@
       "respawnSec": 150,
       "progressMs": 3200,
       "xp": 48,
-      "position": { "x": 389210, "y": -512780, "z": -83231.8 },
+      "position": {
+        "x": 389210,
+        "y": -512780,
+        "z": -83231.8
+      },
       "radius": 250,
       "promptDistance": 220,
       "interactionKey": "alt+f",
       "standalonePrompt": false,
       "drops": [
-        { "itemId": "ls_silver_ore", "min": 2, "max": 3, "chance": 1.0 },
-        { "itemId": "ls_iron_ore", "min": 1, "max": 2, "chance": 0.35 }
+        {
+          "itemId": "ls_silver_ore",
+          "min": 2,
+          "max": 3,
+          "chance": 1.0
+        },
+        {
+          "itemId": "ls_iron_ore",
+          "min": 1,
+          "max": 2,
+          "chance": 0.35
+        }
       ],
       "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Moonstone.png",
       "crystalAllowed": false
@@ -1010,14 +845,28 @@
       "respawnSec": 240,
       "progressMs": 3800,
       "xp": 85,
-      "position": { "x": 385490, "y": -521910, "z": -81896.8 },
+      "position": {
+        "x": 385490,
+        "y": -521910,
+        "z": -81896.8
+      },
       "radius": 250,
       "promptDistance": 220,
       "interactionKey": "alt+f",
       "standalonePrompt": false,
       "drops": [
-        { "itemId": "ls_moonstone_ore", "min": 1, "max": 3, "chance": 1.0 },
-        { "itemId": "ls_goblin_iron_ore", "min": 1, "max": 2, "chance": 0.65 }
+        {
+          "itemId": "ls_moonstone_ore",
+          "min": 1,
+          "max": 3,
+          "chance": 1.0
+        },
+        {
+          "itemId": "ls_goblin_iron_ore",
+          "min": 1,
+          "max": 2,
+          "chance": 0.65
+        }
       ],
       "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_RarefiedMoonStone.png",
       "crystalAllowed": false
@@ -1033,16 +882,25 @@
       "requiredLevel": 1,
       "specializationRequired": false,
       "stationId": "hogwarts_quarry_smelter",
-      "stationIds": ["hogwarts_quarry_smelter", "hogsmeade_master_furnace"],
+      "stationIds": [
+        "hogwarts_quarry_smelter",
+        "hogsmeade_master_furnace"
+      ],
       "durationMs": 2000,
       "xp": 16,
       "inputs": [
-        { "itemId": "ls_rough_stone", "qty": 2 }
+        {
+          "itemId": "ls_rough_stone",
+          "qty": 2
+        }
       ],
       "outputs": [
-        { "itemId": "ls_cut_stone", "qty": 1 }
+        {
+          "itemId": "ls_cut_stone",
+          "qty": 1
+        }
       ],
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Recipes.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_stone.png",
       "crystalAllowed": false
     },
     {
@@ -1054,16 +912,25 @@
       "requiredLevel": 1,
       "specializationRequired": false,
       "stationId": "hogwarts_quarry_smelter",
-      "stationIds": ["hogwarts_quarry_smelter", "hogsmeade_master_furnace"],
+      "stationIds": [
+        "hogwarts_quarry_smelter",
+        "hogsmeade_master_furnace"
+      ],
       "durationMs": 2500,
       "xp": 24,
       "inputs": [
-        { "itemId": "ls_iron_ore", "qty": 3 }
+        {
+          "itemId": "ls_iron_ore",
+          "qty": 3
+        }
       ],
       "outputs": [
-        { "itemId": "ls_iron_ingot", "qty": 1 }
+        {
+          "itemId": "ls_iron_ingot",
+          "qty": 1
+        }
       ],
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Recipes.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_ingot.png",
       "crystalAllowed": false
     },
     {
@@ -1075,16 +942,24 @@
       "requiredLevel": 21,
       "specializationRequired": false,
       "stationId": "hogsmeade_master_furnace",
-      "stationIds": ["hogsmeade_master_furnace"],
+      "stationIds": [
+        "hogsmeade_master_furnace"
+      ],
       "durationMs": 3200,
       "xp": 44,
       "inputs": [
-        { "itemId": "ls_silver_ore", "qty": 3 }
+        {
+          "itemId": "ls_silver_ore",
+          "qty": 3
+        }
       ],
       "outputs": [
-        { "itemId": "ls_silver_ingot", "qty": 1 }
+        {
+          "itemId": "ls_silver_ingot",
+          "qty": 1
+        }
       ],
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_RarefiedMoonStone.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_ingot.png",
       "crystalAllowed": false
     },
     {
@@ -1096,17 +971,28 @@
       "requiredLevel": 31,
       "specializationRequired": true,
       "stationId": "hogsmeade_master_furnace",
-      "stationIds": ["hogsmeade_master_furnace"],
+      "stationIds": [
+        "hogsmeade_master_furnace"
+      ],
       "durationMs": 4000,
       "xp": 68,
       "inputs": [
-        { "itemId": "ls_goblin_iron_ore", "qty": 3 },
-        { "itemId": "ls_iron_ingot", "qty": 1 }
+        {
+          "itemId": "ls_goblin_iron_ore",
+          "qty": 3
+        },
+        {
+          "itemId": "ls_iron_ingot",
+          "qty": 1
+        }
       ],
       "outputs": [
-        { "itemId": "ls_goblin_steel_ingot", "qty": 1 }
+        {
+          "itemId": "ls_goblin_steel_ingot",
+          "qty": 1
+        }
       ],
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Spider_Fang_Refined.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_ingot.png",
       "crystalAllowed": false
     },
     {
@@ -1118,17 +1004,28 @@
       "requiredLevel": 41,
       "specializationRequired": true,
       "stationId": "hogsmeade_master_furnace",
-      "stationIds": ["hogsmeade_master_furnace"],
+      "stationIds": [
+        "hogsmeade_master_furnace"
+      ],
       "durationMs": 4800,
       "xp": 96,
       "inputs": [
-        { "itemId": "ls_moonstone_ore", "qty": 3 },
-        { "itemId": "ls_silver_ingot", "qty": 1 }
+        {
+          "itemId": "ls_moonstone_ore",
+          "qty": 3
+        },
+        {
+          "itemId": "ls_silver_ingot",
+          "qty": 1
+        }
       ],
       "outputs": [
-        { "itemId": "ls_moonsteel_ingot", "qty": 1 }
+        {
+          "itemId": "ls_moonsteel_ingot",
+          "qty": 1
+        }
       ],
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_RarefiedMoonStone.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_ingot.png",
       "crystalAllowed": false
     },
     {
@@ -1140,17 +1037,29 @@
       "requiredLevel": 1,
       "specializationRequired": false,
       "stationId": "hogwarts_basic_anvil",
-      "stationIds": ["hogwarts_basic_anvil", "hogsmeade_master_forge"],
+      "stationIds": [
+        "hogwarts_basic_anvil",
+        "hogsmeade_master_forge"
+      ],
       "durationMs": 2600,
       "xp": 28,
       "inputs": [
-        { "itemId": "ls_iron_ingot", "qty": 2 },
-        { "itemId": "ls_cut_stone", "qty": 1 }
+        {
+          "itemId": "ls_iron_ingot",
+          "qty": 2
+        },
+        {
+          "itemId": "ls_cut_stone",
+          "qty": 1
+        }
       ],
       "outputs": [
-        { "itemId": "ls_iron_clasp", "qty": 1 }
+        {
+          "itemId": "ls_iron_clasp",
+          "qty": 1
+        }
       ],
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Final.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_handle.png",
       "crystalAllowed": false
     },
     {
@@ -1162,17 +1071,29 @@
       "requiredLevel": 10,
       "specializationRequired": false,
       "stationId": "hogwarts_basic_anvil",
-      "stationIds": ["hogwarts_basic_anvil", "hogsmeade_master_forge"],
+      "stationIds": [
+        "hogwarts_basic_anvil",
+        "hogsmeade_master_forge"
+      ],
       "durationMs": 3200,
       "xp": 46,
       "inputs": [
-        { "itemId": "ls_iron_ingot", "qty": 3 },
-        { "itemId": "ls_cut_stone", "qty": 1 }
+        {
+          "itemId": "ls_iron_ingot",
+          "qty": 3
+        },
+        {
+          "itemId": "ls_cut_stone",
+          "qty": 1
+        }
       ],
       "outputs": [
-        { "itemId": "ls_sickle_t2", "qty": 1 }
+        {
+          "itemId": "ls_sickle_t2",
+          "qty": 1
+        }
       ],
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Final.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_sickle.png",
       "crystalAllowed": false
     },
     {
@@ -1184,17 +1105,29 @@
       "requiredLevel": 10,
       "specializationRequired": false,
       "stationId": "hogwarts_basic_anvil",
-      "stationIds": ["hogwarts_basic_anvil", "hogsmeade_master_forge"],
+      "stationIds": [
+        "hogwarts_basic_anvil",
+        "hogsmeade_master_forge"
+      ],
       "durationMs": 3400,
       "xp": 52,
       "inputs": [
-        { "itemId": "ls_iron_ingot", "qty": 4 },
-        { "itemId": "ls_cut_stone", "qty": 1 }
+        {
+          "itemId": "ls_iron_ingot",
+          "qty": 4
+        },
+        {
+          "itemId": "ls_cut_stone",
+          "qty": 1
+        }
       ],
       "outputs": [
-        { "itemId": "ls_pickaxe_t2", "qty": 1 }
+        {
+          "itemId": "ls_pickaxe_t2",
+          "qty": 1
+        }
       ],
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Final.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_pickaxe.png",
       "crystalAllowed": false
     },
     {
@@ -1206,17 +1139,29 @@
       "requiredLevel": 12,
       "specializationRequired": false,
       "stationId": "hogwarts_basic_anvil",
-      "stationIds": ["hogwarts_basic_anvil", "hogsmeade_master_forge"],
+      "stationIds": [
+        "hogwarts_basic_anvil",
+        "hogsmeade_master_forge"
+      ],
       "durationMs": 3400,
       "xp": 50,
       "inputs": [
-        { "itemId": "ls_iron_ingot", "qty": 4 },
-        { "itemId": "ls_iron_clasp", "qty": 1 }
+        {
+          "itemId": "ls_iron_ingot",
+          "qty": 4
+        },
+        {
+          "itemId": "ls_iron_clasp",
+          "qty": 1
+        }
       ],
       "outputs": [
-        { "itemId": "ls_axe_t2", "qty": 1 }
+        {
+          "itemId": "ls_axe_t2",
+          "qty": 1
+        }
       ],
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Final.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_axe.png",
       "crystalAllowed": false
     },
     {
@@ -1228,17 +1173,28 @@
       "requiredLevel": 22,
       "specializationRequired": false,
       "stationId": "hogsmeade_master_forge",
-      "stationIds": ["hogsmeade_master_forge"],
+      "stationIds": [
+        "hogsmeade_master_forge"
+      ],
       "durationMs": 3800,
       "xp": 66,
       "inputs": [
-        { "itemId": "ls_silver_ingot", "qty": 2 },
-        { "itemId": "ls_iron_clasp", "qty": 1 }
+        {
+          "itemId": "ls_silver_ingot",
+          "qty": 2
+        },
+        {
+          "itemId": "ls_iron_clasp",
+          "qty": 1
+        }
       ],
       "outputs": [
-        { "itemId": "ls_silver_amulet_base", "qty": 1 }
+        {
+          "itemId": "ls_silver_amulet_base",
+          "qty": 1
+        }
       ],
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_IdentificationStation_01.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_MoonstonePowder.png",
       "crystalAllowed": false
     },
     {
@@ -1250,17 +1206,28 @@
       "requiredLevel": 24,
       "specializationRequired": false,
       "stationId": "hogsmeade_master_forge",
-      "stationIds": ["hogsmeade_master_forge"],
+      "stationIds": [
+        "hogsmeade_master_forge"
+      ],
       "durationMs": 4200,
       "xp": 84,
       "inputs": [
-        { "itemId": "ls_silver_ingot", "qty": 4 },
-        { "itemId": "ls_iron_clasp", "qty": 1 }
+        {
+          "itemId": "ls_silver_ingot",
+          "qty": 4
+        },
+        {
+          "itemId": "ls_iron_clasp",
+          "qty": 1
+        }
       ],
       "outputs": [
-        { "itemId": "ls_sickle_t3", "qty": 1 }
+        {
+          "itemId": "ls_sickle_t3",
+          "qty": 1
+        }
       ],
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_IdentificationStation_01.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_sickle.png",
       "crystalAllowed": false
     },
     {
@@ -1272,17 +1239,28 @@
       "requiredLevel": 25,
       "specializationRequired": false,
       "stationId": "hogsmeade_master_forge",
-      "stationIds": ["hogsmeade_master_forge"],
+      "stationIds": [
+        "hogsmeade_master_forge"
+      ],
       "durationMs": 4500,
       "xp": 92,
       "inputs": [
-        { "itemId": "ls_silver_ingot", "qty": 5 },
-        { "itemId": "ls_iron_clasp", "qty": 2 }
+        {
+          "itemId": "ls_silver_ingot",
+          "qty": 5
+        },
+        {
+          "itemId": "ls_iron_clasp",
+          "qty": 2
+        }
       ],
       "outputs": [
-        { "itemId": "ls_pickaxe_t3", "qty": 1 }
+        {
+          "itemId": "ls_pickaxe_t3",
+          "qty": 1
+        }
       ],
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_IdentificationStation_01.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_pickaxe.png",
       "crystalAllowed": false
     },
     {
@@ -1294,17 +1272,28 @@
       "requiredLevel": 25,
       "specializationRequired": false,
       "stationId": "hogsmeade_master_forge",
-      "stationIds": ["hogsmeade_master_forge"],
+      "stationIds": [
+        "hogsmeade_master_forge"
+      ],
       "durationMs": 4400,
       "xp": 88,
       "inputs": [
-        { "itemId": "ls_silver_ingot", "qty": 5 },
-        { "itemId": "ls_iron_clasp", "qty": 1 }
+        {
+          "itemId": "ls_silver_ingot",
+          "qty": 5
+        },
+        {
+          "itemId": "ls_iron_clasp",
+          "qty": 1
+        }
       ],
       "outputs": [
-        { "itemId": "ls_axe_t3", "qty": 1 }
+        {
+          "itemId": "ls_axe_t3",
+          "qty": 1
+        }
       ],
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_IdentificationStation_01.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_axe.png",
       "crystalAllowed": false
     },
     {
@@ -1316,18 +1305,32 @@
       "requiredLevel": 34,
       "specializationRequired": true,
       "stationId": "hogsmeade_master_forge",
-      "stationIds": ["hogsmeade_master_forge"],
+      "stationIds": [
+        "hogsmeade_master_forge"
+      ],
       "durationMs": 5200,
       "xp": 128,
       "inputs": [
-        { "itemId": "ls_goblin_steel_ingot", "qty": 5 },
-        { "itemId": "ls_silver_ingot", "qty": 2 },
-        { "itemId": "ls_iron_clasp", "qty": 2 }
+        {
+          "itemId": "ls_goblin_steel_ingot",
+          "qty": 5
+        },
+        {
+          "itemId": "ls_silver_ingot",
+          "qty": 2
+        },
+        {
+          "itemId": "ls_iron_clasp",
+          "qty": 2
+        }
       ],
       "outputs": [
-        { "itemId": "ls_pickaxe_t4", "qty": 1 }
+        {
+          "itemId": "ls_pickaxe_t4",
+          "qty": 1
+        }
       ],
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_RarefiedMoonStone.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_pickaxe.png",
       "crystalAllowed": false
     },
     {
@@ -1339,18 +1342,32 @@
       "requiredLevel": 44,
       "specializationRequired": true,
       "stationId": "hogsmeade_master_forge",
-      "stationIds": ["hogsmeade_master_forge"],
+      "stationIds": [
+        "hogsmeade_master_forge"
+      ],
       "durationMs": 6000,
       "xp": 165,
       "inputs": [
-        { "itemId": "ls_moonsteel_ingot", "qty": 3 },
-        { "itemId": "ls_goblin_steel_ingot", "qty": 2 },
-        { "itemId": "ls_silver_amulet_base", "qty": 1 }
+        {
+          "itemId": "ls_moonsteel_ingot",
+          "qty": 3
+        },
+        {
+          "itemId": "ls_goblin_steel_ingot",
+          "qty": 2
+        },
+        {
+          "itemId": "ls_silver_amulet_base",
+          "qty": 1
+        }
       ],
       "outputs": [
-        { "itemId": "ls_moonsteel_blade_core", "qty": 1 }
+        {
+          "itemId": "ls_moonsteel_blade_core",
+          "qty": 1
+        }
       ],
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_RarefiedMoonStone.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_ingot.png",
       "crystalAllowed": false
     }
   ]

@@ -34,6 +34,16 @@ const ALLOWED_ICONS = new Set([
     'UI_T_Category_Final.png',
     'UI_T_Sanc_IdentificationStation_01.png',
     'UI_T_Spider_Fang_Refined.png',
+    'UI_T_Sanc_MaterialRefiner.png',
+    'UI_T_Quest_DAD_Goblin_Byproduct.png',
+    'UI_T_MoonstonePowder.png',
+    'ls_gen_pickaxe.png',
+    'ls_gen_axe.png',
+    'ls_gen_sickle.png',
+    'ls_gen_ingot.png',
+    'ls_gen_stone.png',
+    'ls_gen_plank.png',
+    'ls_gen_handle.png',
 ]);
 
 function assertValidIcon(iconUrl, contextLabel) {
@@ -66,7 +76,8 @@ test('ferramentas ls_pickaxe_t1..t4 seguem contrato de raridade, durabilidade, n
     assert.equal(byId.get('ls_pickaxe_t4').durabilityMax, 220);
     assert.equal(byId.get('ls_pickaxe_t4').neverBreak, true);
 
-    const itemIds = new Set(getItems().map((i) => i.id));
+    const catalog = require('../resources/viccs-items/config/catalog.default.json');
+    const itemIds = new Set([...getItems().map((i) => i.id), ...catalog.items.map((i) => i.id)]);
     for (const tool of tools) {
         assert.equal(tool.equipSlot, 'Tool');
         assert.equal(tool.kind, 'tool');
@@ -97,12 +108,6 @@ test('todos os itens brutos, refinados e finais estao presentes, sem Cristais e 
         'ls_moonsteel_ingot',
     ];
     const expectedFinal = [
-        'ls_sickle_t2',
-        'ls_pickaxe_t2',
-        'ls_axe_t2',
-        'ls_sickle_t3',
-        'ls_pickaxe_t3',
-        'ls_axe_t3',
         'ls_iron_clasp',
         'ls_silver_amulet_base',
         'ls_moonsteel_blade_core',
@@ -201,7 +206,8 @@ test('nos de mineracao exigem Picareta, alt+f, respawnSec, xp e drops validos', 
 
 test('receitas de fundicao e forja cobrem todos os materiais/ferramentas sem referencias quebradas', () => {
     const recipes = getRecipes();
-    const itemIds = new Set(getItems().map((i) => i.id));
+    const catalog = require('../resources/viccs-items/config/catalog.default.json');
+    const itemIds = new Set([...getItems().map((i) => i.id), ...catalog.items.map((i) => i.id)]);
     const stationById = new Map(getStations().map((s) => [s.id, s]));
 
     const refineRecipes = getRecipes({ skillId: 'mining', action: 'refine' });

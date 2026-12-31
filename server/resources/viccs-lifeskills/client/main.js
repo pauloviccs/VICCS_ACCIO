@@ -261,6 +261,19 @@
             closeStation();
             return;
         }
+        if (stationOpen && stationView >= 0) {
+            if (stationReady) {
+                try {
+                    Web.emit(stationView, 'lifeskill:station', data);
+                } catch (err) {
+                    logger.warn(`Erro ao atualizar dados da WebView da estação: ${err instanceof Error ? err.message : String(err)}`);
+                }
+            } else {
+                pendingPayload = data;
+                schedulePendingFlush();
+            }
+            return;
+        }
         openStation(data);
     });
 

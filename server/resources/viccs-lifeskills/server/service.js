@@ -212,7 +212,61 @@ function createLifeSkillService({
     }
 
     let config = cloneConfig(initialConfig);
-    const stationRegistry = new Map(); // stationId -> stationDef
+    const stationRegistry = new Map(); // stationId -> stationDef (mutated in-place on hot-reload)
+    const stationDefaults = new Map(); // stationId -> immutable baseline clone
+    let stationOverrides = {}; // stationId -> { x, y, z, mapId?, area? }
+
+    function cloneStation(st) {
+        if (!st || typeof st !== 'object') return null;
+        const copy = { ...st };
+        if (st.position && typeof st.position === 'object') {
+            copy.position = { ...st.position };
+        }
+        return copy;
+    }
+
+    function normalizeStationOverrideEntry(raw) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+        const srcPos = raw.position && typeof raw.position === 'object' ? raw.position : raw;
+        const x = Number(srcPos.x);
+        const y = Number(srcPos.y);
+        const z = Number(srcPos.z);
+        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return null;
+        if (Math.abs(x) > 2000000 || Math.abs(y) > 2000000 || Math.abs(z) > 2000000) return null;
+        const entry = {
+            x: Math.abs(x) < 1e-12 ? 0 : Number(x.toFixed(4)),
+            y: Math.abs(y) < 1e-12 ? 0 : Number(y.toFixed(4)),
+            z: Math.abs(z) < 1e-12 ? 0 : Number(z.toFixed(4)),
+        };
+        if (typeof raw.mapId === 'string') {
+            const cleanMap = raw.mapId.trim();
+            if (/^[A-Za-z0-9_.-]{1,64}$/.test(cleanMap) && !cleanMap.includes('..')) {
+                entry.mapId = cleanMap;
+            }
+        }
+        if (typeof raw.area === 'string' && raw.area.trim() && !/[<>]/.test(raw.area)) {
+            entry.area = raw.area.trim().slice(0, 80);
+        }
+        return entry;
+    }
+
+    function applyEntryToStationInPlace(target, base, ov) {
+        // Restore defaults first so removed overrides cleanly revert.
+        for (const key of Object.keys(base)) {
+            if (key === 'position') {
+                target.position = base.position ? { ...base.position } : null;
+            } else {
+                target[key] = base[key];
+            }
+        }
+        if (ov) {
+            target.position = { x: ov.x, y: ov.y, z: ov.z };
+            if (ov.mapId) target.mapId = ov.mapId;
+            if (ov.area) {
+                target.area = ov.area;
+            }
+        }
+    }
 
     function warn(msg) {
         if (logger && typeof logger.warn === 'function') {
@@ -740,10 +794,90 @@ function createLifeSkillService({
         for (const st of stations) {
             const id = String(st?.id || '').trim();
             if (!id) continue;
-            stationRegistry.set(id, { ...st, id });
+            const base = cloneStation({ ...st, id });
+            stationDefaults.set(id, base);
+            const existing = stationRegistry.get(id);
+            const ov = stationOverrides[id] || null;
+            if (existing) {
+                applyEntryToStationInPlace(existing, base, ov);
+            } else {
+                const live = cloneStation(base);
+                applyEntryToStationInPlace(live, base, ov);
+                stationRegistry.set(id, live);
+            }
             count += 1;
         }
         return count;
+    }
+
+    function applyStationOverrides(overrideMap = {}) {
+        const rawSource = overrideMap && typeof overrideMap === 'object' && !Array.isArray(overrideMap)
+            ? (overrideMap.stations && typeof overrideMap.stations === 'object' && !Array.isArray(overrideMap.stations)
+                ? overrideMap.stations
+                : overrideMap)
+            : {};
+
+        const nextOverrides = {};
+        for (const [rawId, rawVal] of Object.entries(rawSource)) {
+            if (rawId.startsWith('$') || rawId === 'updatedAt') continue;
+            const id = String(rawId || '').trim();
+            if (!id) continue;
+            const normalized = normalizeStationOverrideEntry(rawVal);
+            if (normalized) {
+                nextOverrides[id] = normalized;
+            }
+        }
+        stationOverrides = nextOverrides;
+
+        let applied = 0;
+        let reset = 0;
+        for (const [id, base] of stationDefaults.entries()) {
+            const ov = stationOverrides[id] || null;
+            let live = stationRegistry.get(id);
+            if (!live) {
+                live = cloneStation(base);
+                stationRegistry.set(id, live);
+            }
+            applyEntryToStationInPlace(live, base, ov);
+            if (ov) applied += 1;
+            else reset += 1;
+        }
+
+        return { ok: true, applied, reset, total: stationRegistry.size };
+    }
+
+    function updateStations(nextStations) {
+        if (nextStations && typeof nextStations === 'object' && !Array.isArray(nextStations)) {
+            return applyStationOverrides(nextStations);
+        }
+        if (!Array.isArray(nextStations)) {
+            return { ok: false, updated: 0, total: stationRegistry.size, reason: 'nextStations inválido.' };
+        }
+        let updated = 0;
+        for (const rawSt of nextStations) {
+            const id = String(rawSt?.id || '').trim();
+            if (!id) continue;
+            const existing = stationRegistry.get(id);
+            const base = stationDefaults.get(id) || cloneStation({ ...rawSt, id });
+            if (!stationDefaults.has(id)) {
+                stationDefaults.set(id, cloneStation(base));
+            }
+            const nextPos = rawSt.position && typeof rawSt.position === 'object'
+                ? { ...rawSt.position }
+                : (base.position ? { ...base.position } : null);
+            const target = existing || cloneStation(base);
+            for (const key of Object.keys(rawSt)) {
+                if (key === 'position') continue;
+                target[key] = rawSt[key];
+            }
+            target.id = id;
+            target.position = nextPos;
+            if (!existing) {
+                stationRegistry.set(id, target);
+            }
+            updated += 1;
+        }
+        return { ok: true, updated, total: stationRegistry.size };
     }
 
     function listStations(filter = {}) {
@@ -797,6 +931,10 @@ function createLifeSkillService({
             }
         }
         return { ok: true, published };
+    }
+
+    async function republishStationBlips(blipsApiOverride = null) {
+        return publishStationBlips(blipsApiOverride);
     }
 
     async function ensureToolReady(player, toolSpec = {}) {
@@ -1486,9 +1624,12 @@ function createLifeSkillService({
         respecSpecialization,
         discoverNode,
         registerStations,
+        applyStationOverrides,
+        updateStations,
         listStations,
         getStation,
         publishStationBlips,
+        republishStationBlips,
         gatherFromNode,
         executeRecipe,
         sellToNpc,

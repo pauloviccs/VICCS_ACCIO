@@ -8,6 +8,7 @@ import {
   HeartPulse,
   History,
   LogOut,
+  MapPin,
   Package,
   Power,
   RefreshCw,
@@ -25,6 +26,7 @@ import { ItemsSection } from './components/ItemsSection';
 import { LoginScreen } from './components/LoginScreen';
 import { OrphansModal } from './components/OrphansModal';
 import { RestartModal } from './components/RestartModal';
+import { StationsSection } from './components/StationsSection';
 import { ApiError, dashboardApi } from './lib/api';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import type {
@@ -69,7 +71,7 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [user, setUser] = useState<StaffUser | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'balance' | 'items'>('balance');
+  const [activeTab, setActiveTab] = useState<'balance' | 'items' | 'stations'>('balance');
   const [resources, setResources] = useState<ResourceSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<ResourceDetail | null>(null);
@@ -461,6 +463,18 @@ export default function App() {
               <Package className="h-3.5 w-3.5" />
               <span>Itens</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('stations')}
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-[10px] font-display font-bold uppercase tracking-[0.12em] transition-colors cursor-pointer ${
+                activeTab === 'stations'
+                  ? 'bg-[#2B080A] text-[#F5D276] border border-[#D89B35]/60'
+                  : 'text-[#c2b6aa] hover:text-[#F5D276] border border-transparent'
+              }`}
+            >
+              <MapPin className="h-3.5 w-3.5" />
+              <span>Estações</span>
+            </button>
           </nav>
         </div>
 
@@ -509,6 +523,10 @@ export default function App() {
       {activeTab === 'items' ? (
         <div className="flex-1 flex flex-col min-w-0">
           <ItemsSection token={token} user={user} onNotify={showToast} />
+        </div>
+      ) : activeTab === 'stations' ? (
+        <div className="flex-1 flex flex-col min-w-0">
+          <StationsSection token={token} user={user} onNotify={showToast} />
         </div>
       ) : (
       <div className="flex-1 flex flex-col lg:flex-row min-w-0">

@@ -905,6 +905,25 @@ function registerPageProvider(spec = {}) {
         onAction: typeof spec.onAction === 'function' ? spec.onAction : null,
     };
     bookPageProviders.set(key, entry);
+    if (spec.hubDestination && typeof spec.hubDestination === 'object' && hubService?.registerDestination) {
+        try {
+            hubService.registerDestination({
+                id: spec.hubDestination.id || id,
+                label: spec.hubDestination.label || entry.title,
+                description: spec.hubDestination.description || '',
+                icon: spec.hubDestination.icon || null,
+                group: spec.hubDestination.group || 'progression',
+                order: Number.isFinite(Number(spec.hubDestination.order)) ? Number(spec.hubDestination.order) : entry.order,
+                action: spec.hubDestination.action || { type: 'page', target: id },
+                available: typeof spec.hubDestination.available === 'function'
+                    ? spec.hubDestination.available
+                    : () => ({ ok: true }),
+                resource,
+            }, resource);
+        } catch (err) {
+            logger.warn(`Falha ao registrar hubDestination para '${key}': ${err instanceof Error ? err.message : String(err)}`);
+        }
+    }
     return () => bookPageProviders.delete(key);
 }
 
@@ -1983,6 +2002,19 @@ Events.on('viccs:lifeskill:levelUp', (payload) => {
     if (!player || player.connected === false) return;
     const skillName = resolveLifeSkillLabel(payload?.skillId);
     const level = Math.max(1, Math.trunc(Number(payload?.level) || 1));
+    const prevLevel = Math.max(1, Math.trunc(Number(payload?.previousLevel ?? (level - 1))) || 1);
+    const tierUnlocked = payload?.tierUnlocked || (level % 10 === 0 ? `Tier ${Math.min(5, Math.floor(level / 10) + 1)} disponível` : null);
+    try {
+        player.emit?.('viccs:ui:hud:levelUp', JSON.stringify({
+            kind: 'lifeskill',
+            skillId: payload?.skillId || null,
+            skillLabel: skillName,
+            level,
+            previousLevel: prevLevel,
+            tierUnlocked,
+            rewards: tierUnlocked ? [tierUnlocked] : [],
+        }));
+    } catch (_) {}
     notify(player, {
         title: 'Novo Nível de Ofício',
         description: `Ofício ${skillName} subiu para Nv ${level}!`,
@@ -1995,6 +2027,16 @@ Events.on('viccs:lifeskill:aptitudeUp', (payload) => {
     const player = resolveLifeSkillPlayer(payload);
     if (!player || player.connected === false) return;
     const skillName = resolveLifeSkillLabel(payload?.skillId);
+    const aptitudeLevel = Math.max(1, Math.trunc(Number(payload?.aptitudeLevel ?? 1)) || 1);
+    try {
+        player.emit?.('viccs:ui:hud:levelUp', JSON.stringify({
+            kind: 'aptitude',
+            skillId: payload?.skillId || null,
+            skillLabel: skillName,
+            aptitudeLevel,
+            rewards: [`+1 Aptitude em ${skillName}`],
+        }));
+    } catch (_) {}
     notify(player, {
         title: 'Aptidão Elevada',
         description: `Aptitude +1 em ${skillName}!`,
@@ -2810,7 +2852,32 @@ Events.onClient('downed:selectDestination', async (player, raw) => {
     }
 });
 
-// ── Keybinds remapeáveis (Frente E) ──
+// ── Keybinds remapeáveis (Frente E + Fonte única voice-ptt via viccs-voice) ──
+async function readAuthoritativeVoicePtt(player) {
+    try {
+        const voiceApi = getOptApi('viccs-voice');
+        if (typeof voiceApi?.voice?.loadSavedPttKey === 'function') {
+            const raw = await Promise.resolve(voiceApi.voice.loadSavedPttKey(player));
+            const key = typeof raw === 'string' ? raw : raw?.pttKey;
+            if (typeof key === 'string' && key.trim()) return key.trim().toLowerCase();
+        }
+    } catch (_) {}
+    return '';
+}
+
+async function syncVoicePttFromKeybinds(player, pttKey) {
+    try {
+        const voiceApi = getOptApi('viccs-voice');
+        if (typeof voiceApi?.voice?.savePttKey === 'function') {
+            await Promise.resolve(voiceApi.voice.savePttKey(player, { pttKey }));
+        }
+        hubService?.invalidatePlayer?.(player);
+        player.emit?.('viccs:voice:pttChanged', JSON.stringify({ key: pttKey, pttKey }));
+    } catch (err) {
+        logger.debug(`Falha ao sincronizar voice-ptt com viccs-voice: ${err instanceof Error ? err.message : String(err)}`);
+    }
+}
+
 Events.onClient('viccs:ui:keybinds:action', async (player, raw) => {
     if (!player || player.connected === false) return;
     const cid = getActiveCharacterId(player);
@@ -2818,13 +2885,17 @@ Events.onClient('viccs:ui:keybinds:action', async (player, raw) => {
     try { msg = raw ? JSON.parse(String(raw)) : {}; } catch (_) { }
     try {
         const act = String(msg.action || '');
+        const voicePttKey = await readAuthoritativeVoicePtt(player);
         if (act === 'keybinds:ready') {
-            const state = await keybindService.getKeybinds(cid);
+            const state = await keybindService.getKeybinds(cid, { voicePttKey });
             player.emit('viccs:ui:keybinds:state', JSON.stringify(state));
             return;
         }
         if (act === 'keybinds:set') {
-            const res = await keybindService.setKeybind(cid, msg.actionId, msg.key);
+            const res = await keybindService.setKeybind(cid, msg.actionId, msg.key, { voicePttKey });
+            if (res?.ok && msg.actionId === 'voice-ptt') {
+                await syncVoicePttFromKeybinds(player, String(msg.key || '').trim().toLowerCase());
+            }
             player.emit('viccs:ui:keybinds:state', JSON.stringify(res));
             if (res?.ok && res.state?.effective) {
                 player.emit('viccs:ui:keybinds:effective', JSON.stringify(res.state.effective));
@@ -2832,7 +2903,10 @@ Events.onClient('viccs:ui:keybinds:action', async (player, raw) => {
             return;
         }
         if (act === 'keybinds:reset') {
-            const res = await keybindService.resetKeybind(cid, msg.actionId);
+            const res = await keybindService.resetKeybind(cid, msg.actionId, { voicePttKey });
+            if (res?.ok && msg.actionId === 'voice-ptt') {
+                await syncVoicePttFromKeybinds(player, 'v');
+            }
             player.emit('viccs:ui:keybinds:state', JSON.stringify(res));
             if (res?.ok && res.state?.effective) {
                 player.emit('viccs:ui:keybinds:effective', JSON.stringify(res.state.effective));
@@ -2840,7 +2914,10 @@ Events.onClient('viccs:ui:keybinds:action', async (player, raw) => {
             return;
         }
         if (act === 'keybinds:resetAll') {
-            const res = await keybindService.resetAllKeybinds(cid);
+            const res = await keybindService.resetAllKeybinds(cid, { voicePttKey });
+            if (res?.ok) {
+                await syncVoicePttFromKeybinds(player, 'v');
+            }
             player.emit('viccs:ui:keybinds:state', JSON.stringify(res));
             if (res?.ok && res.state?.effective) {
                 player.emit('viccs:ui:keybinds:effective', JSON.stringify(res.state.effective));
@@ -2857,9 +2934,11 @@ Events.on('hmp:character:loaded', (payload) => {
     void checkPlayerHasWandAsync(p).catch(() => {});
     const cid = getActiveCharacterId(p);
     if (cid) {
-        void keybindService.getKeybinds(cid).then((st) => {
+        void (async () => {
+            const voicePttKey = await readAuthoritativeVoicePtt(p);
+            const st = await keybindService.getKeybinds(cid, { voicePttKey });
             if (st?.effective) p.emit('viccs:ui:keybinds:effective', JSON.stringify(st.effective));
-        }).catch(() => {});
+        })().catch(() => {});
     }
 });
 

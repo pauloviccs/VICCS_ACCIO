@@ -26,7 +26,18 @@
         onCraft: null,
     };
 
-    function resolveIcon(input, fallback = 'UI_T_Category_Recipes.png') {
+    // Caches DOM para reconciliação in-place (zero rebuild de <img> fw://)
+    const recipeCardMap = new Map();
+    const detailIngMap = new Map();
+    let recipeEmptyEl = null;
+    let detailIngEmptyEl = null;
+    let qualityRefs = null;
+    let resultRefs = null;
+    let enterTimer = null;
+    let enterExpected = 0;
+    let enterDone = 0;
+
+    function resolveIcon(input, fallback = 'UI_T_Sanc_MaterialRefiner.png') {
         const raw = String(input || '').trim();
         if (!raw) return `${HL_ICON_BASE}${fallback}`;
         if (/^(?:fw|https?):\/\//i.test(raw) || raw.startsWith('data:')) {
@@ -35,16 +46,64 @@
         return `${HL_ICON_BASE}${raw}`;
     }
 
+    function setImgSrc(img, src, fallback = `${HL_ICON_BASE}UI_T_Category_Resources.png`) {
+        if (!img) return;
+        const nextSrc = String(src || '').trim() || fallback;
+        const currentRaw = img.dataset.rawSrc ?? img.getAttribute('src') ?? '';
+        if (currentRaw === nextSrc) return;
+        img.dataset.rawSrc = nextSrc;
+        delete img.dataset.failedSrc;
+        img.src = nextSrc;
+    }
+
+    function bindImgErrorFallback(img, fallback = `${HL_ICON_BASE}UI_T_Category_Resources.png`) {
+        if (!img || img.dataset.errBound === '1') return;
+        img.dataset.errBound = '1';
+        img.addEventListener('error', () => {
+            const failed = img.dataset.rawSrc || img.getAttribute('src') || '';
+            if (img.dataset.failedSrc === failed || failed === fallback) return;
+            img.dataset.failedSrc = failed;
+            console.warn('[lifeskill-station] ícone falhou:', failed);
+            img.src = fallback;
+        });
+    }
+
     function createImg(src, className = '', alt = '') {
         const img = document.createElement('img');
         if (className) img.className = className;
-        img.src = src;
         img.alt = alt;
-        img.addEventListener('error', () => {
-            console.warn('[lifeskill-station] ícone falhou:', src);
-            img.src = `${HL_ICON_BASE}UI_T_Category_Resources.png`;
-        }, { once: true });
+        bindImgErrorFallback(img);
+        setImgSrc(img, src);
         return img;
+    }
+
+    function setTextIfChanged(node, text) {
+        if (!node) return;
+        const next = String(text ?? '');
+        if (node.textContent !== next) node.textContent = next;
+    }
+
+    function clearEntering() {
+        if (enterTimer) {
+            clearTimeout(enterTimer);
+            enterTimer = null;
+        }
+        enterExpected = 0;
+        enterDone = 0;
+        const listEl = $('st-recipe-list');
+        if (listEl) listEl.classList.remove('is-entering');
+    }
+
+    function triggerListEntering(count) {
+        const listEl = $('st-recipe-list');
+        if (!listEl) return;
+        clearEntering();
+        if (count <= 0) return;
+        enterExpected = count;
+        enterDone = 0;
+        listEl.classList.add('is-entering');
+        const maxIdx = Math.min(Math.max(0, count - 1), 12);
+        enterTimer = setTimeout(clearEntering, maxIdx * 35 + 360);
     }
 
     function el(tag, className, text) {
@@ -149,24 +208,27 @@
     function renderHeader() {
         const st = state.station || {};
         const iconEl = $('st-station-icon');
-        if (iconEl) iconEl.src = resolveIcon(st.icon, 'UI_T_PotionStationClassroom.png');
+        if (iconEl) {
+            bindImgErrorFallback(iconEl);
+            setImgSrc(iconEl, resolveIcon(st.icon, 'UI_T_PotionStationClassroom.png'));
+        }
 
         const eyebrow = $('st-station-eyebrow');
         if (eyebrow) {
             const skillName = String(st.skillLabel || st.skillName || 'OFÍCIO').toUpperCase();
             const loc = String(st.locationLabel || st.region || 'ESTAÇÃO DE TRABALHO').toUpperCase();
-            eyebrow.textContent = `${skillName} • ${loc}`;
+            setTextIfChanged(eyebrow, `${skillName} • ${loc}`);
         }
 
         const title = $('st-title');
-        if (title) title.textContent = String(st.name || st.label || 'Bancada de Ofício');
+        if (title) setTextIfChanged(title, String(st.name || st.label || 'Bancada de Ofício'));
 
         const tierBadge = $('st-tier-badge');
         if (tierBadge) {
             const maxTier = Number(st.maxTier ?? st.tierMax ?? st.tier ?? 1) || 1;
             const tierLabel = String(st.tierLabel || (maxTier >= 3 ? 'T3–T5' : 'T1–T2'));
             const isHigh = /T3|T4|T5/.test(tierLabel) || maxTier >= 3;
-            tierBadge.textContent = tierLabel;
+            setTextIfChanged(tierBadge, tierLabel);
             tierBadge.classList.toggle('is-high', isHigh);
             tierBadge.classList.toggle('is-low', !isHigh);
         }
@@ -181,78 +243,315 @@
         }
         if (feeText) {
             const locPrefix = String(st.feeLocation || st.region || st.hub || st.area || (isFree ? 'Hogwarts' : 'Hogsmeade'));
-            feeText.textContent = isFree
-                ? `${locPrefix} · Livre (0 G)`
-                : `${locPrefix} · ${fee} Galeões`;
+            setTextIfChanged(
+                feeText,
+                isFree
+                    ? `${locPrefix} · Livre (0 G)`
+                    : `${locPrefix} · ${fee} Galeões`,
+            );
         }
+    }
+
+    function updateRecipeSelection() {
+        const selectedKey = state.selectedRecipeId === null || state.selectedRecipeId === undefined
+            ? null
+            : String(state.selectedRecipeId);
+        for (const [key, entry] of recipeCardMap.entries()) {
+            entry.card.classList.toggle('is-selected', selectedKey !== null && key === selectedKey);
+        }
+    }
+
+    function createRecipeCardEntry(recipeKey) {
+        const card = el('button', 'st-recipe-card');
+        card.type = 'button';
+        card.dataset.recipeId = recipeKey;
+
+        const top = el('div', 'st-recipe-top');
+        const iconEl = createImg(`${HL_ICON_BASE}UI_T_EssenceOfDittany.png`, 'st-recipe-icon', '');
+        const copy = el('div', 'st-recipe-copy');
+        const nameEl = el('div', 'st-recipe-name', '');
+        const tags = el('div', 'st-recipe-tags');
+        const lvlBadge = el('span', 'st-mini-badge', 'Nv 1');
+        const specBadge = el('span', 'st-mini-badge is-spec hidden', 'Especialização T4+');
+        tags.append(lvlBadge, specBadge);
+        copy.append(nameEl, tags);
+        top.append(iconEl, copy);
+
+        const ingWrap = el('div', 'st-recipe-ings hidden');
+        card.append(top, ingWrap);
+
+        card.addEventListener('click', () => {
+            if (state.crafting) return;
+            const clickedKey = String(card.dataset.recipeId || '');
+            const found = state.recipes.find((r) => String(r.id) === clickedKey);
+            if (!found) return;
+            if (String(state.selectedRecipeId) === clickedKey) return;
+            state.selectedRecipeId = found.id;
+            state.quantity = 1;
+            hideResult();
+            updateRecipeSelection();
+            renderDetail();
+        });
+
+        return { card, iconEl, nameEl, lvlBadge, specBadge, ingWrap, ingMap: new Map() };
+    }
+
+    function reconcileRecipeIngChips(entry, ings) {
+        const ingWrap = entry.ingWrap;
+        if (!ings.length) {
+            ingWrap.classList.add('hidden');
+            for (const [k, chipEntry] of entry.ingMap.entries()) {
+                chipEntry.chip.remove();
+                entry.ingMap.delete(k);
+            }
+            return;
+        }
+        ingWrap.classList.remove('hidden');
+
+        const seenCounts = new Map();
+        const activeKeys = new Set();
+        const orderedNodes = [];
+
+        for (let i = 0; i < ings.length; i++) {
+            const ing = ings[i];
+            const baseKey = String(ing.itemId ?? ing.id ?? ing.name ?? ing.label ?? `ing-${i}`);
+            const occ = seenCounts.get(baseKey) || 0;
+            seenCounts.set(baseKey, occ + 1);
+            const chipKey = `${baseKey}#${occ}`;
+            activeKeys.add(chipKey);
+
+            const need = Math.max(1, Number(ing.required ?? ing.qty ?? ing.amount ?? ing.count ?? 1) || 1);
+            const have = Math.max(0, Number(ing.owned ?? ing.have ?? 0) || 0);
+            const nextTitle = String(ing.name || ing.label || ing.itemId || ing.id || '');
+            const nextSrc = resolveIcon(ing.icon, 'UI_T_Category_Forage.png');
+            const nextCount = `${have}/${need}`;
+
+            let chipEntry = entry.ingMap.get(chipKey);
+            if (!chipEntry) {
+                const chip = el('span', 'st-ing-chip');
+                const img = createImg(nextSrc);
+                const countEl = el('span', '', nextCount);
+                chip.append(img, countEl);
+                chipEntry = { chip, img, countEl };
+                entry.ingMap.set(chipKey, chipEntry);
+            } else {
+                setImgSrc(chipEntry.img, nextSrc);
+                setTextIfChanged(chipEntry.countEl, nextCount);
+            }
+
+            if (chipEntry.chip.title !== nextTitle) chipEntry.chip.title = nextTitle;
+            chipEntry.chip.classList.toggle('is-missing', have < need);
+            orderedNodes.push(chipEntry.chip);
+        }
+
+        for (const [k, chipEntry] of entry.ingMap.entries()) {
+            if (!activeKeys.has(k)) {
+                chipEntry.chip.remove();
+                entry.ingMap.delete(k);
+            }
+        }
+
+        let cursor = ingWrap.firstElementChild;
+        for (const node of orderedNodes) {
+            if (node === cursor) {
+                cursor = cursor.nextElementSibling;
+            } else {
+                ingWrap.insertBefore(node, cursor);
+            }
+        }
+    }
+
+    function updateRecipeCardEntry(entry, recipe, idx) {
+        const recipeKey = String(recipe.id);
+        entry.card.dataset.recipeId = recipeKey;
+        entry.card.style.setProperty('--st-idx', String(Math.min(idx, 12)));
+        entry.card.classList.toggle('is-selected', recipeKey === String(state.selectedRecipeId));
+
+        const nextName = String(recipe.name || recipe.label || recipe.id || '');
+        const nextIcon = resolveIcon(recipe.icon, 'UI_T_EssenceOfDittany.png');
+        setImgSrc(entry.iconEl, nextIcon);
+        if (entry.iconEl.alt !== nextName) entry.iconEl.alt = nextName;
+        setTextIfChanged(entry.nameEl, nextName);
+
+        const minLvl = Math.max(1, Number(recipe.minLevel ?? 1) || 1);
+        const lvlLocked = Number(state.station?.playerLevel ?? recipe.playerLevel ?? 99) < minLvl;
+        setTextIfChanged(entry.lvlBadge, `Nv ${minLvl}`);
+        entry.lvlBadge.classList.toggle('is-locked', lvlLocked);
+        entry.specBadge.classList.toggle('hidden', !(recipe.requiresSpecialization || Number(recipe.tier) >= 4));
+
+        reconcileRecipeIngChips(entry, getRecipeIngredients(recipe));
     }
 
     function renderRecipesList() {
         const listEl = $('st-recipe-list');
-        if (!listEl) return;
-        listEl.innerHTML = '';
+        if (!listEl) return 0;
 
         const filtered = getFilteredRecipes();
         if (!filtered.length) {
-            listEl.appendChild(el('div', 'st-empty-list', 'Nenhuma receita encontrada com o filtro atual.'));
+            for (const [k, entry] of recipeCardMap.entries()) {
+                entry.card.remove();
+                recipeCardMap.delete(k);
+            }
+            if (!recipeEmptyEl) {
+                recipeEmptyEl = el('div', 'st-empty-list', 'Nenhuma receita encontrada com o filtro atual.');
+            }
+            if (recipeEmptyEl.parentNode !== listEl) {
+                listEl.appendChild(recipeEmptyEl);
+            }
+            return 0;
+        }
+
+        if (recipeEmptyEl && recipeEmptyEl.parentNode === listEl) {
+            recipeEmptyEl.remove();
+        }
+
+        const activeKeys = new Set();
+        const orderedNodes = [];
+
+        filtered.forEach((recipe, idx) => {
+            const recipeKey = String(recipe.id);
+            activeKeys.add(recipeKey);
+            let entry = recipeCardMap.get(recipeKey);
+            if (!entry) {
+                entry = createRecipeCardEntry(recipeKey);
+                recipeCardMap.set(recipeKey, entry);
+            }
+            updateRecipeCardEntry(entry, recipe, idx);
+            orderedNodes.push(entry.card);
+        });
+
+        for (const [k, entry] of recipeCardMap.entries()) {
+            if (!activeKeys.has(k)) {
+                entry.card.remove();
+                recipeCardMap.delete(k);
+            }
+        }
+
+        let cursor = listEl.firstElementChild;
+        for (const node of orderedNodes) {
+            if (node === cursor) {
+                cursor = cursor.nextElementSibling;
+            } else {
+                listEl.insertBefore(node, cursor);
+            }
+        }
+        return filtered.length;
+    }
+
+    function ensureQualityRefs() {
+        const qBar = $('st-quality-bar');
+        const qGrid = $('st-quality-grid');
+        if (!qBar || !qGrid) return null;
+
+        if (qualityRefs && qualityRefs.segs.length === 4 && qualityRefs.tiles.length === 4
+            && qualityRefs.segs[0].parentNode === qBar && qualityRefs.tiles[0].tile.parentNode === qGrid) {
+            return qualityRefs;
+        }
+
+        const segs = [];
+        const tiles = [];
+        const keys = ['common', 'fine', 'superior', 'masterwork'];
+        while (qBar.firstChild) qBar.removeChild(qBar.firstChild);
+        while (qGrid.firstChild) qGrid.removeChild(qGrid.firstChild);
+
+        for (let i = 0; i < 4; i++) {
+            const seg = el('div', `st-q-seg is-${keys[i]}`);
+            seg.style.width = '0%';
+            qBar.appendChild(seg);
+            segs.push(seg);
+
+            const tile = el('div', `st-q-tile is-${keys[i]}`);
+            const labelEl = el('span', 'st-q-label', '');
+            const pctEl = el('strong', 'st-q-pct', '0%');
+            tile.append(labelEl, pctEl);
+            qGrid.appendChild(tile);
+            tiles.push({ tile, labelEl, pctEl });
+        }
+
+        qualityRefs = { segs, tiles };
+        return qualityRefs;
+    }
+
+    function reconcileDetailIngredients(ings) {
+        const ingGrid = $('st-ing-grid');
+        if (!ingGrid) return;
+
+        if (!ings.length) {
+            for (const [k, entry] of detailIngMap.entries()) {
+                entry.row.remove();
+                detailIngMap.delete(k);
+            }
+            if (!detailIngEmptyEl) {
+                detailIngEmptyEl = el('div', 'st-empty-list', 'Nenhum ingrediente adicional exigido.');
+            }
+            if (detailIngEmptyEl.parentNode !== ingGrid) {
+                ingGrid.appendChild(detailIngEmptyEl);
+            }
             return;
         }
 
-        filtered.forEach((recipe, idx) => {
-            const card = el('button', `st-recipe-card${recipe.id === state.selectedRecipeId ? ' is-selected' : ''}`);
-            card.type = 'button';
-            card.style.setProperty('--st-idx', String(Math.min(idx, 12)));
+        if (detailIngEmptyEl && detailIngEmptyEl.parentNode === ingGrid) {
+            detailIngEmptyEl.remove();
+        }
 
-            const top = el('div', 'st-recipe-top');
-            top.appendChild(createImg(resolveIcon(recipe.icon, 'UI_T_EssenceOfDittany.png'), 'st-recipe-icon', recipe.name || ''));
+        const seenCounts = new Map();
+        const activeKeys = new Set();
+        const orderedNodes = [];
 
-            const copy = el('div', 'st-recipe-copy');
-            copy.appendChild(el('div', 'st-recipe-name', recipe.name || recipe.label || recipe.id));
+        for (let i = 0; i < ings.length; i++) {
+            const ing = ings[i];
+            const baseKey = String(ing.itemId ?? ing.id ?? ing.name ?? ing.label ?? `ing-${i}`);
+            const occ = seenCounts.get(baseKey) || 0;
+            seenCounts.set(baseKey, occ + 1);
+            const rowKey = `${baseKey}#${occ}`;
+            activeKeys.add(rowKey);
 
-            const tags = el('div', 'st-recipe-tags');
-            const minLvl = Math.max(1, Number(recipe.minLevel ?? 1) || 1);
-            const lvlLocked = Number(state.station?.playerLevel ?? recipe.playerLevel ?? 99) < minLvl;
-            tags.appendChild(el('span', `st-mini-badge${lvlLocked ? ' is-locked' : ''}`, `Nv ${minLvl}`));
-            if (recipe.requiresSpecialization || Number(recipe.tier) >= 4) {
-                tags.appendChild(el('span', 'st-mini-badge is-spec', 'Especialização T4+'));
-            }
-            copy.appendChild(tags);
-            top.appendChild(copy);
-            card.appendChild(top);
+            const need = Math.max(1, Number(ing.required ?? ing.qty ?? ing.amount ?? ing.count ?? 1) || 1) * state.quantity;
+            const have = Math.max(0, Number(ing.owned ?? ing.have ?? 0) || 0);
+            const nextSrc = resolveIcon(ing.icon, 'UI_T_Category_Forage.png');
+            const nextName = String(ing.name || ing.label || ing.itemId || ing.id || 'Insumo');
+            const nextCount = `${have} / ${need}`;
 
-            const ings = getRecipeIngredients(recipe);
-            if (ings.length) {
-                const ingWrap = el('div', 'st-recipe-ings');
-                for (const ing of ings) {
-                    const need = Math.max(1, Number(ing.required ?? ing.qty ?? ing.amount ?? ing.count ?? 1) || 1);
-                    const have = Math.max(0, Number(ing.owned ?? ing.have ?? 0) || 0);
-                    const chip = el('span', `st-ing-chip${have < need ? ' is-missing' : ''}`);
-                    chip.title = String(ing.name || ing.label || ing.itemId || ing.id || '');
-                    chip.append(
-                        createImg(resolveIcon(ing.icon, 'UI_T_Category_Forage.png')),
-                        el('span', '', `${have}/${need}`),
-                    );
-                    ingWrap.appendChild(chip);
-                }
-                card.appendChild(ingWrap);
+            let entry = detailIngMap.get(rowKey);
+            if (!entry) {
+                const row = el('div', 'st-ing-row');
+                const img = createImg(nextSrc);
+                const nameEl = el('span', 'st-ing-name', nextName);
+                const countEl = el('strong', 'st-ing-count', nextCount);
+                row.append(img, nameEl, countEl);
+                entry = { row, img, nameEl, countEl };
+                detailIngMap.set(rowKey, entry);
+            } else {
+                setImgSrc(entry.img, nextSrc);
+                setTextIfChanged(entry.nameEl, nextName);
+                setTextIfChanged(entry.countEl, nextCount);
             }
 
-            card.addEventListener('click', () => {
-                if (state.crafting) return;
-                state.selectedRecipeId = recipe.id;
-                state.quantity = 1;
-                hideResult();
-                renderRecipesList();
-                renderDetail();
-            });
-            listEl.appendChild(card);
-        });
+            entry.row.classList.toggle('is-missing', have < need);
+            orderedNodes.push(entry.row);
+        }
+
+        for (const [k, entry] of detailIngMap.entries()) {
+            if (!activeKeys.has(k)) {
+                entry.row.remove();
+                detailIngMap.delete(k);
+            }
+        }
+
+        let cursor = ingGrid.firstElementChild;
+        for (const node of orderedNodes) {
+            if (node === cursor) {
+                cursor = cursor.nextElementSibling;
+            } else {
+                ingGrid.insertBefore(node, cursor);
+            }
+        }
     }
 
     function renderDetail() {
         const emptyEl = $('st-detail-empty');
         const contentEl = $('st-detail-content');
-        const recipe = state.recipes.find((r) => r.id === state.selectedRecipeId) || null;
+        const recipe = state.recipes.find((r) => String(r.id) === String(state.selectedRecipeId)) || null;
         if (!recipe) {
             emptyEl?.classList.remove('hidden');
             contentEl?.classList.add('hidden');
@@ -262,76 +561,51 @@
         contentEl?.classList.remove('hidden');
 
         const detIcon = $('st-det-icon');
-        if (detIcon) detIcon.src = resolveIcon(recipe.icon, 'UI_T_EssenceOfDittany.png');
-        const detName = $('st-det-name');
-        if (detName) detName.textContent = String(recipe.name || recipe.label || recipe.id);
-        const detDesc = $('st-det-desc');
-        if (detDesc) detDesc.textContent = String(recipe.description || 'Produção artesanal registrada nos pergaminhos de Hogwarts.');
-        const detTier = $('st-det-tier');
-        if (detTier) detTier.textContent = String(recipe.tierLabel || `T${recipe.tier || 1}`);
-        const detLvl = $('st-det-level');
-        if (detLvl) detLvl.textContent = `Nível mín. ${recipe.minLevel || 1}`;
+        if (detIcon) {
+            bindImgErrorFallback(detIcon);
+            setImgSrc(detIcon, resolveIcon(recipe.icon, 'UI_T_EssenceOfDittany.png'));
+        }
+        setTextIfChanged($('st-det-name'), String(recipe.name || recipe.label || recipe.id));
+        setTextIfChanged($('st-det-desc'), String(recipe.description || 'Produção artesanal registrada nos pergaminhos de Hogwarts.'));
+        setTextIfChanged($('st-det-tier'), String(recipe.tierLabel || `T${recipe.tier || 1}`));
+        setTextIfChanged($('st-det-level'), `Nível mín. ${recipe.minLevel || 1}`);
         const detSpec = $('st-det-spec');
         if (detSpec) detSpec.classList.toggle('hidden', !(recipe.requiresSpecialization || Number(recipe.tier) >= 4));
-        const detXp = $('st-det-xp');
-        if (detXp) detXp.textContent = `+${(Number(recipe.xp || 0) || 0) * state.quantity}`;
+        setTextIfChanged($('st-det-xp'), `+${(Number(recipe.xp || 0) || 0) * state.quantity}`);
 
         const fee = Math.max(0, Number(recipe.feeGalleons ?? state.station?.feeGalleons ?? 0) || 0);
-        const detFeeInline = $('st-det-fee-inline');
-        if (detFeeInline) {
-            detFeeInline.textContent = fee > 0 ? `Taxa: ${fee * state.quantity} Galeões` : 'Taxa: Livre (0 G)';
-        }
+        setTextIfChanged(
+            $('st-det-fee-inline'),
+            fee > 0 ? `Taxa: ${fee * state.quantity} Galeões` : 'Taxa: Livre (0 G)',
+        );
 
-        // Qualidade
+        // Qualidade (4 segmentos/tiles fixos reaproveitados para preservar transition: width 320ms)
         const chances = normalizeQualityChances(recipe);
-        const qBar = $('st-quality-bar');
-        const qGrid = $('st-quality-grid');
-        if (qBar) {
-            qBar.innerHTML = '';
-            for (const c of chances) {
-                const seg = el('div', `st-q-seg is-${c.key}`);
-                seg.style.width = `${c.pct}%`;
-                qBar.appendChild(seg);
-            }
-        }
-        if (qGrid) {
-            qGrid.innerHTML = '';
-            for (const c of chances) {
-                const tile = el('div', `st-q-tile is-${c.key}`);
-                tile.append(
-                    el('span', 'st-q-label', c.label),
-                    el('strong', 'st-q-pct', `${c.pct}%`),
-                );
-                qGrid.appendChild(tile);
+        const qRefs = ensureQualityRefs();
+        if (qRefs) {
+            for (let i = 0; i < 4; i++) {
+                const c = chances[i] || { key: 'common', label: '—', pct: 0 };
+                const seg = qRefs.segs[i];
+                const nextSegClass = `st-q-seg is-${c.key}`;
+                if (seg.className !== nextSegClass) seg.className = nextSegClass;
+                const nextWidth = `${c.pct}%`;
+                if (seg.style.width !== nextWidth) seg.style.width = nextWidth;
+
+                const tileRef = qRefs.tiles[i];
+                const nextTileClass = `st-q-tile is-${c.key}`;
+                if (tileRef.tile.className !== nextTileClass) tileRef.tile.className = nextTileClass;
+                setTextIfChanged(tileRef.labelEl, c.label);
+                setTextIfChanged(tileRef.pctEl, `${c.pct}%`);
             }
         }
 
-        // Ingredientes
+        // Ingredientes (reconciliação in-place por itemId)
         const maxCraft = getMaxCraftable(recipe);
-        const detCraftable = $('st-det-craftable');
-        if (detCraftable) {
-            detCraftable.textContent = maxCraft > 0 ? `Máximo possível: ${maxCraft}×` : 'Faltam insumos';
-        }
-        const ingGrid = $('st-ing-grid');
-        if (ingGrid) {
-            ingGrid.innerHTML = '';
-            const ings = getRecipeIngredients(recipe);
-            if (!ings.length) {
-                ingGrid.appendChild(el('div', 'st-empty-list', 'Nenhum ingrediente adicional exigido.'));
-            } else {
-                for (const ing of ings) {
-                    const need = Math.max(1, Number(ing.required ?? ing.qty ?? ing.amount ?? ing.count ?? 1) || 1) * state.quantity;
-                    const have = Math.max(0, Number(ing.owned ?? ing.have ?? 0) || 0);
-                    const row = el('div', `st-ing-row${have < need ? ' is-missing' : ''}`);
-                    row.append(
-                        createImg(resolveIcon(ing.icon, 'UI_T_Category_Forage.png')),
-                        el('span', 'st-ing-name', ing.name || ing.label || ing.itemId || ing.id || 'Insumo'),
-                        el('strong', 'st-ing-count', `${have} / ${need}`),
-                    );
-                    ingGrid.appendChild(row);
-                }
-            }
-        }
+        setTextIfChanged(
+            $('st-det-craftable'),
+            maxCraft > 0 ? `Máximo possível: ${maxCraft}×` : 'Faltam insumos',
+        );
+        reconcileDetailIngredients(getRecipeIngredients(recipe));
 
         // Ferramenta equipada + durabilidade
         const tool = recipe.tool || state.station?.tool || {
@@ -344,11 +618,12 @@
         const maxDur = Math.max(1, Number(tool.maxDurability ?? 100) || 100);
         const durPct = Math.max(0, Math.min(100, (dur / maxDur) * 100));
         const toolIcon = $('st-tool-icon');
-        if (toolIcon) toolIcon.src = resolveIcon(tool.icon, 'UI_T_Category_Inventory.png');
-        const toolName = $('st-tool-name');
-        if (toolName) toolName.textContent = String(tool.name || tool.label || 'Ferramenta Equipada');
-        const toolText = $('st-tool-dur-text');
-        if (toolText) toolText.textContent = `${dur} / ${maxDur}`;
+        if (toolIcon) {
+            bindImgErrorFallback(toolIcon);
+            setImgSrc(toolIcon, resolveIcon(tool.icon, 'UI_T_Category_Inventory.png'));
+        }
+        setTextIfChanged($('st-tool-name'), String(tool.name || tool.label || 'Ferramenta Equipada'));
+        setTextIfChanged($('st-tool-dur-text'), `${dur} / ${maxDur}`);
         const toolBar = $('st-tool-dur-bar');
         if (toolBar) {
             toolBar.style.transform = `scaleX(${(durPct / 100).toFixed(4)})`;
@@ -357,8 +632,7 @@
         }
 
         // Quantidade & botão principal
-        const qtyVal = $('st-qty-val');
-        if (qtyVal) qtyVal.textContent = String(state.quantity);
+        setTextIfChanged($('st-qty-val'), String(state.quantity));
         const decBtn = $('st-qty-dec');
         const incBtn = $('st-qty-inc');
         if (decBtn) decBtn.disabled = state.crafting || state.quantity <= 1;
@@ -366,16 +640,16 @@
 
         const check = canCraftRecipe(recipe, state.quantity);
         const craftBtn = $('st-craft-btn');
-        const craftLabel = $('st-craft-btn-label');
         const actionWord = String(
             recipe.actionLabel
             || (String(recipe.mode || state.station?.mode || '').toLowerCase() === 'refine' ? 'Refinar' : 'Fabricar'),
         );
-        if (craftLabel) {
-            craftLabel.textContent = state.crafting
+        setTextIfChanged(
+            $('st-craft-btn-label'),
+            state.crafting
                 ? 'Produzindo...'
-                : (check.ok ? actionWord : check.reason);
-        }
+                : (check.ok ? actionWord : check.reason),
+        );
         if (craftBtn) craftBtn.disabled = state.crafting || !check.ok;
     }
 
@@ -393,38 +667,55 @@
         if (lblEl && label) lblEl.textContent = label;
     }
 
-    function hideResult() {
+    function ensureResultRefs() {
         const banner = $('st-result-banner');
-        if (banner) {
-            banner.classList.add('hidden');
-            banner.innerHTML = '';
-        }
+        if (!banner) return null;
+        if (resultRefs && resultRefs.banner === banner) return resultRefs;
+        banner.classList.remove('hidden');
+        while (banner.firstChild) banner.removeChild(banner.firstChild);
+        const img = createImg(`${HL_ICON_BASE}UI_T_EssenceOfDittany.png`, 'hidden', '');
+        const msgEl = el('span', '', '');
+        banner.append(img, msgEl);
+        resultRefs = { banner, img, msgEl };
+        return resultRefs;
+    }
+
+    function hideResult() {
+        const refs = ensureResultRefs();
+        if (!refs) return;
+        refs.banner.classList.remove('is-visible');
     }
 
     function showResult(result = {}) {
-        const banner = $('st-result-banner');
-        if (!banner) return;
+        const refs = ensureResultRefs();
+        if (!refs) return;
         const ok = result.ok !== false;
         const qualityKey = String(result.qualityKey || result.quality || 'common').toLowerCase();
-        banner.className = 'st-result-banner';
+        let nextClass = 'st-result-banner is-visible';
         if (!ok) {
-            banner.classList.add('is-error');
+            nextClass += ' is-error';
         } else if (/master|obra/.test(qualityKey)) {
-            banner.classList.add('is-masterwork');
+            nextClass += ' is-masterwork';
         } else if (/superior/.test(qualityKey)) {
-            banner.classList.add('is-superior');
+            nextClass += ' is-superior';
         }
-        banner.innerHTML = '';
-        if (result.icon) banner.appendChild(createImg(resolveIcon(result.icon)));
+        refs.banner.className = nextClass;
+
+        if (result.icon) {
+            refs.img.classList.remove('hidden');
+            setImgSrc(refs.img, resolveIcon(result.icon));
+        } else {
+            refs.img.classList.add('hidden');
+        }
         const msg = ok
             ? String(result.message || `Concluído: ${result.itemName || 'Item'} (${result.qualityLabel || 'Comum'}) • +${result.xpGained || 0} XP`)
             : String(result.message || 'Não foi possível concluir a produção.');
-        banner.appendChild(el('span', '', msg));
+        setTextIfChanged(refs.msgEl, msg);
     }
 
     function startCraft() {
         if (state.crafting) return;
-        const recipe = state.recipes.find((r) => r.id === state.selectedRecipeId);
+        const recipe = state.recipes.find((r) => String(r.id) === String(state.selectedRecipeId));
         const check = canCraftRecipe(recipe, state.quantity);
         if (!recipe || !check.ok) return;
 
@@ -478,25 +769,45 @@
 
     function render(data = {}) {
         const safe = (data && typeof data === 'object') ? data : {};
-        state.station = safe.station || safe;
+        const incomingStation = safe.station || safe;
+        const incomingId = incomingStation?.id ?? null;
+        const prevId = state.station?.id ?? null;
+        const isRefresh = Boolean(state.open && incomingId !== null && prevId !== null && String(incomingId) === String(prevId));
+
+        state.station = incomingStation;
         state.recipes = Array.isArray(safe.recipes) ? safe.recipes : [];
         if (safe.house && document.documentElement?.setAttribute) {
             document.documentElement.setAttribute('data-house-theme', String(safe.house).toLowerCase());
         }
-        if (state.recipes.length > 0 && !state.recipes.some((r) => r.id === state.selectedRecipeId)) {
+
+        const hasSelected = state.recipes.some((r) => String(r.id) === String(state.selectedRecipeId));
+        if (!isRefresh) {
+            state.quantity = 1;
+            if (state.recipes.length > 0 && !hasSelected) {
+                state.selectedRecipeId = state.recipes[0].id;
+            }
+            hideResult();
+        } else if (state.recipes.length > 0 && !hasSelected) {
             state.selectedRecipeId = state.recipes[0].id;
         }
+
         state.open = true;
         document.body.classList.remove('st-hidden');
         renderHeader();
-        renderRecipesList();
+        const visibleCount = renderRecipesList();
         renderDetail();
-        setProgress(state.progressPct, state.crafting ? 'Produzindo...' : 'Pronto para iniciar');
+        if (!isRefresh) {
+            triggerListEntering(visibleCount);
+            setProgress(0, 'Pronto para iniciar');
+        } else if (state.crafting) {
+            setProgress(state.progressPct, 'Produzindo...');
+        }
     }
 
     function hide() {
         state.open = false;
         state.crafting = false;
+        clearEntering();
         if (state.progressTimer) {
             clearInterval(state.progressTimer);
             state.progressTimer = null;
@@ -506,9 +817,20 @@
     }
 
     function bindEvents() {
+        ensureResultRefs();
         $('st-close-btn')?.addEventListener('click', hide);
+        $('st-recipe-list')?.addEventListener('animationend', (ev) => {
+            if (ev.animationName !== 'stRecipeIn') return;
+            const listEl = $('st-recipe-list');
+            if (!listEl || !listEl.classList.contains('is-entering')) return;
+            enterDone += 1;
+            if (enterDone >= enterExpected) {
+                clearEntering();
+            }
+        });
         $('st-search')?.addEventListener('input', (ev) => {
             state.search = String(ev.target.value || '');
+            clearEntering();
             renderRecipesList();
         });
         $('st-filter-row')?.addEventListener('click', (ev) => {
@@ -518,6 +840,7 @@
             for (const b of document.querySelectorAll('.st-filter-btn')) {
                 b.classList.toggle('is-active', b === btn);
             }
+            clearEntering();
             renderRecipesList();
         });
         $('st-qty-dec')?.addEventListener('click', () => {
@@ -527,7 +850,7 @@
         });
         $('st-qty-inc')?.addEventListener('click', () => {
             if (state.crafting) return;
-            const recipe = state.recipes.find((r) => r.id === state.selectedRecipeId);
+            const recipe = state.recipes.find((r) => String(r.id) === String(state.selectedRecipeId));
             const maxCraft = Math.max(1, getMaxCraftable(recipe));
             if (state.quantity < maxCraft) {
                 state.quantity++;

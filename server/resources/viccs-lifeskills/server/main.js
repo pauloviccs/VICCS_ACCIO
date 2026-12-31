@@ -10,6 +10,7 @@
 const defaultConfig = require('../config/default.json');
 const { createLifeSkillsDatabase } = require('./database');
 const { createLifeSkillService } = require('./service');
+const { createProceduralNodeRegistry } = require('./procedural-nodes');
 const {
     computeWiggenweldBonus,
     resolvePotionEffect,
@@ -100,6 +101,12 @@ const stationsById = new Map(allStations.map((s) => [s.id, s]));
 const nodesById = new Map(allNodes.map((n) => [n.id, n]));
 const recipesById = new Map(allRecipes.map((r) => [r.id, r]));
 
+const proceduralNodes = createProceduralNodeRegistry({
+    getWorldNodes: () => ViccsItems?.worldNodes || getOptApi('viccs-items')?.worldNodes || null,
+    events: Events,
+    logger,
+});
+
 function getPotionBonus(player, itemId, metadata = {}) {
     return computeWiggenweldBonus({ itemId, ...(metadata && typeof metadata === 'object' ? metadata : {}) });
 }
@@ -112,6 +119,15 @@ function registerBookPage() {
         title: 'Ofícios & Artesanato',
         eyebrow: 'TRADE SKILLS • ACCIO',
         order: 32,
+        hubDestination: {
+            id: 'lifeskills',
+            label: 'Ofícios & Artesanato',
+            description: 'Cadeias de coleta, produção e especialização',
+            icon: 'fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_HerbologyStationClassroom.png',
+            group: 'progression',
+            order: 52,
+            action: { type: 'page', target: 'lifeskills' },
+        },
         resolve: async (player) => {
             const payload = await service.buildBookPayload(player);
             return {
@@ -253,6 +269,37 @@ function registerWorldObjects() {
 const overridesDir = ViccsCore.balance?.resolveOverridesDir
     ? ViccsCore.balance.resolveOverridesDir()
     : undefined;
+const stationsWatcher = (overridesDir && ViccsCore.balance?.createOverrideWatcher)
+    ? ViccsCore.balance.createOverrideWatcher({
+        overridesDir,
+        overrideFile: 'viccs-lifeskills-stations.json',
+        intervalMs: 5000,
+        allowlist: ['viccs-lifeskills-stations.json'],
+        onReload: ({ data }) => {
+            try {
+                const overrideMap = (data && typeof data === 'object')
+                    ? ((data.stations && typeof data.stations === 'object') ? data.stations : data)
+                    : {};
+                if (typeof service.applyStationOverrides === 'function') {
+                    service.applyStationOverrides(overrideMap);
+                }
+                const liveStations = service.listStations();
+                stationsById.clear();
+                for (const st of liveStations) stationsById.set(st.id, st);
+                registerWorldObjects();
+                const blips = getOptApi('hmp-blips');
+                if (blips && typeof service.republishStationBlips === 'function') {
+                    void service.republishStationBlips(blips);
+                }
+                logger.info('Hot-reload viccs-lifeskills-stations.json aplicado (sem restart).');
+                Events.emit('viccs:lifeskill:stationsReloaded', { count: liveStations.length, timestamp: Date.now() });
+            } catch (err) {
+                logger.warn(`Erro no hot-reload viccs-lifeskills-stations.json: ${err instanceof Error ? err.message : String(err)}`);
+            }
+        },
+    })
+    : null;
+
 const balanceWatcher = (overridesDir && ViccsCore.balance?.createOverrideWatcher)
     ? ViccsCore.balance.createOverrideWatcher({
         overridesDir,
@@ -478,6 +525,8 @@ ViccsCore.registry.register(RESOURCE_NAME, {
 Events.on('resourceStop', (name) => {
     if (!name || name === RESOURCE_NAME) {
         balanceWatcher?.stop?.();
+        stationsWatcher?.stop?.();
+        proceduralNodes?.stop?.();
         ready = false;
         ViccsCore.registry.setReady(RESOURCE_NAME, false);
         logger.info('viccs-lifeskills encerrado');
@@ -502,14 +551,34 @@ Events.on('resourceStart', async (name) => {
 
     try {
         await database.ensureSchema();
+        try {
+            const fsMod = require('node:fs');
+            const pathMod = require('node:path');
+            if (overridesDir) {
+                const stFile = pathMod.join(overridesDir, 'viccs-lifeskills-stations.json');
+                if (fsMod.existsSync(stFile)) {
+                    const parsed = JSON.parse(fsMod.readFileSync(stFile, 'utf8'));
+                    const ovMap = (parsed?.stations && typeof parsed.stations === 'object') ? parsed.stations : parsed;
+                    if (ovMap && typeof ovMap === 'object' && typeof service.applyStationOverrides === 'function') {
+                        service.applyStationOverrides(ovMap);
+                        stationsById.clear();
+                        for (const st of service.listStations()) stationsById.set(st.id, st);
+                    }
+                }
+            }
+        } catch (ovErr) {
+            logger.warn(`Fallback sem override de estações: ${ovErr instanceof Error ? ovErr.message : String(ovErr)}`);
+        }
         registerWorldObjects();
         const blips = getOptApi('hmp-blips');
         if (blips) service.publishStationBlips(blips);
         registerBookPage();
+        proceduralNodes?.attachEvents?.();
         balanceWatcher?.start?.();
+        stationsWatcher?.start?.();
         ready = true;
         ViccsCore.registry.setReady(RESOURCE_NAME, true);
-        logger.info(`viccs-lifeskills pronto (${allStations.length} estações, ${allNodes.length} nós, ${allRecipes.length} receitas, Alt+F, Cristais proibidos).`);
+        logger.info(`viccs-lifeskills pronto (${allStations.length} estações, ${allNodes.length} nós, ${allRecipes.length} receitas, Alt+F, nós procedurais, Cristais proibidos).`);
     } catch (error) {
         lastError = error instanceof Error ? error.message : String(error);
         ready = false;

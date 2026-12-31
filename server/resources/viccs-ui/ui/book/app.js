@@ -39,6 +39,7 @@ const summaryPillEl = document.getElementById('summary-status-pill');
 const summaryKvEl = document.getElementById('summary-kv-grid');
 const avatarColEl = document.getElementById('book-avatar-col');
 const avatarHostEl = document.getElementById('book-avatar-host');
+const legendAvatarRotateEl = document.getElementById('legend-avatar-rotate');
 const hubProfileColEl = document.getElementById('hub-profile-col');
 const hubCrestEl = document.getElementById('hub-crest');
 const hubHouseYearEl = document.getElementById('hub-house-year');
@@ -59,6 +60,8 @@ const bookLayoutEl = (typeof document.querySelector === 'function' ? document.qu
     || document.getElementById('book-layout');
 const voiceTabViewEl = document.getElementById('voice-tab-view');
 
+const AVATAR_PAGE_IDS = new Set(['character']);
+
 const VITAL_META = Object.freeze([
     { key: 'healthPct', label: 'Vida', icon: 'fw://resources/viccs-ui/ui/assets/hud/vital-health.svg', cls: 'is-health' },
     { key: 'hungerPct', label: 'Fome', icon: 'fw://resources/viccs-ui/ui/assets/hud/vital-hunger.svg', cls: 'is-hunger' },
@@ -69,6 +72,8 @@ const VITAL_META = Object.freeze([
 let currentData = null;
 let currentHubSnapshot = null;
 let activePageId = 'hub';
+let lastRenderedPageId = null;
+let pageTransitionTimer = null;
 let isOpen = false;
 let menuDrawerOpen = false;
 let feedbackTimer = null;
@@ -473,6 +478,7 @@ function buildFallbackDestinations(data) {
         { id: 'emotes', label: 'Animações', icon: `${base}/hl/icons/UI_T_FG_Actions.png`, description: 'Posturas e gestos RP', available: true },
         { id: 'characters', label: 'Trocar de Personagem', icon: `${base}/hl/icons/UI_T_Category_Relationships.png`, description: 'Alternar bruxo', available: true },
         { id: 'classes', label: 'Livro do Aluno', icon: `${base}/hud/action-book.svg`, description: 'Aulas e evolução', available: pages.some((p) => p.id === 'classes'), reason: 'Indisponível no momento' },
+        { id: 'lifeskills', label: 'Ofícios & Artesanato', icon: `${base}/hl/lifeskills/UI_T_HerbologyStationClassroom.png`, description: 'Cadeias de coleta, produção e especialização', available: pages.some((p) => p.id === 'lifeskills'), reason: 'Indisponível no momento' },
         { id: 'map', label: 'Mapa', icon: `${base}/hud/action-map.svg`, shortcut: 'M', description: 'Atlas cartográfico 2D', available: true },
         { id: 'voice', label: 'Voz', icon: `${base}/hud/action-voice.svg`, description: 'Microfone, PTT e calibração', available: true },
         { id: 'keybinds', label: 'Atalhos & Câmera', icon: `${base}/hl/icons/UI_T_TUT_AimMode.png`, description: 'Remapear teclas e câmera', available: true },
@@ -956,19 +962,41 @@ function renderGrimoirePage(page) {
     grimoireEl.classList?.remove?.('hidden');
 }
 
+function playPageTransition(targetEl) {
+    if (!targetEl || !isOpen) return;
+    if (lastRenderedPageId === activePageId) return;
+    lastRenderedPageId = activePageId;
+    try {
+        if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
+    } catch (_) {}
+    if (pageTransitionTimer) {
+        clearTimeout(pageTransitionTimer);
+        pageTransitionTimer = null;
+    }
+    targetEl.classList?.remove?.('is-page-entering');
+    void targetEl.offsetWidth;
+    targetEl.classList?.add?.('is-page-entering');
+    pageTransitionTimer = setTimeout(() => {
+        pageTransitionTimer = null;
+        targetEl.classList?.remove?.('is-page-entering');
+    }, 240);
+}
+
 function renderActivePage() {
     const pages = Array.isArray(currentData?.pages) ? currentData.pages : [];
     const isHub = activePageId === 'hub';
     const isVoiceTab = activePageId === 'voice';
 
-    bookLayoutEl?.classList?.toggle?.('is-hub-view', isHub);
-    bookLayoutEl?.classList?.toggle?.('is-voice-tab', isVoiceTab);
-    hubProfileColEl?.classList?.toggle?.('hidden', !isHub);
-    avatarColEl?.classList?.toggle?.('hidden', isHub || isVoiceTab);
-    summaryWrapEl?.classList?.toggle?.('hidden', isHub);
-    voiceTabViewEl?.classList?.toggle?.('hidden', !isVoiceTab);
-
     if (isVoiceTab) {
+        avatarController?.hide?.();
+        bookLayoutEl?.classList?.toggle?.('is-hub-view', false);
+        bookLayoutEl?.classList?.toggle?.('is-voice-tab', true);
+        bookLayoutEl?.classList?.toggle?.('is-no-avatar', true);
+        hubProfileColEl?.classList?.toggle?.('hidden', true);
+        avatarColEl?.classList?.toggle?.('hidden', true);
+        legendAvatarRotateEl?.classList?.toggle?.('hidden', true);
+        summaryWrapEl?.classList?.toggle?.('hidden', false);
+        voiceTabViewEl?.classList?.toggle?.('hidden', false);
         hubViewEl?.classList.add('hidden');
         detailViewEl?.classList.add('hidden');
         missingEl?.classList.add('hidden');
@@ -979,16 +1007,24 @@ function renderActivePage() {
         badgeEl.textContent = isVoiceCast ? 'Conjuração Ativa' : 'Modo Treino';
         badgeEl.classList.remove('hidden');
         statusEl.textContent = 'Reconhecimento local no seu computador. Calibrar nunca conjura feitiço nem consome mana.';
-        avatarController?.hide?.();
         getVoiceTabController()?.setVisible?.(isOpen);
+        playPageTransition(voiceTabViewEl);
         return;
     }
 
     voiceTabController?.setVisible?.(false);
 
     if (isHub) {
-        // Avatar 3D fica fora da página inicial do hub (mantido nas páginas profundas).
         avatarController?.hide?.();
+        bookLayoutEl?.classList?.toggle?.('is-hub-view', true);
+        bookLayoutEl?.classList?.toggle?.('is-voice-tab', false);
+        bookLayoutEl?.classList?.toggle?.('is-no-avatar', false);
+        hubProfileColEl?.classList?.toggle?.('hidden', false);
+        avatarColEl?.classList?.toggle?.('hidden', true);
+        legendAvatarRotateEl?.classList?.toggle?.('hidden', true);
+        summaryWrapEl?.classList?.toggle?.('hidden', true);
+        voiceTabViewEl?.classList?.toggle?.('hidden', true);
+
         const hub = resolveHubSnapshotForRender();
         renderHubProfile(hub);
         eyebrowEl.textContent = 'MENU DE PAUSA';
@@ -1008,18 +1044,40 @@ function renderActivePage() {
         renderHubDestinations(hub);
         hubViewEl?.classList.remove('hidden');
         detailViewEl?.classList.add('hidden');
+        playPageTransition(hubViewEl);
         return;
     }
 
-    if (isOpen && avatarController) {
-        avatarController.open?.({
-            house: currentData?.house || currentData?.character?.house || 'gryffindor',
-            framing: 'full',
-            settleMs: 90,
-            subText: 'Projeção viva do seu bruxo',
-        });
-    } else if (isOpen && !avatarController) {
-        getAvatarController()?.open?.({
+    const page = pages.find((p) => p.id === activePageId) || pages[0];
+    if (!page) {
+        avatarController?.hide?.();
+        bookLayoutEl?.classList?.toggle?.('is-hub-view', false);
+        bookLayoutEl?.classList?.toggle?.('is-voice-tab', false);
+        bookLayoutEl?.classList?.toggle?.('is-no-avatar', true);
+        avatarColEl?.classList?.toggle?.('hidden', true);
+        legendAvatarRotateEl?.classList?.toggle?.('hidden', true);
+        return;
+    }
+    activePageId = page.id;
+
+    // Whitelist estrita: preview 3D dentro do Livro existe apenas na aba Personagem.
+    const showAvatar = AVATAR_PAGE_IDS.has(activePageId);
+    if (!showAvatar) {
+        avatarController?.hide?.();
+    }
+
+    bookLayoutEl?.classList?.toggle?.('is-hub-view', false);
+    bookLayoutEl?.classList?.toggle?.('is-voice-tab', false);
+    bookLayoutEl?.classList?.toggle?.('is-no-avatar', !showAvatar);
+    hubProfileColEl?.classList?.toggle?.('hidden', true);
+    avatarColEl?.classList?.toggle?.('hidden', !showAvatar);
+    legendAvatarRotateEl?.classList?.toggle?.('hidden', !showAvatar);
+    summaryWrapEl?.classList?.toggle?.('hidden', false);
+    voiceTabViewEl?.classList?.toggle?.('hidden', true);
+
+    if (isOpen && showAvatar) {
+        const ctrl = avatarController || getAvatarController();
+        ctrl?.open?.({
             house: currentData?.house || currentData?.character?.house || 'gryffindor',
             framing: 'full',
             settleMs: 90,
@@ -1027,12 +1085,9 @@ function renderActivePage() {
         });
     }
 
-    const page = pages.find((p) => p.id === activePageId) || pages[0];
-    if (!page) return;
-    activePageId = page.id;
-
     hubViewEl?.classList.add('hidden');
     detailViewEl?.classList.remove('hidden');
+    playPageTransition(detailViewEl);
 
     eyebrowEl.textContent = String(page.eyebrow || 'Livro do Jogador');
     titleEl.textContent = String(page.title || '');
@@ -1341,6 +1396,7 @@ function renderBook(data, preservePage = true) {
 
 function openBook(data) {
     isOpen = true;
+    lastRenderedPageId = null;
     setBookMenuOpen(false);
     setFeedback('');
     reportFormState = { category: 'bug', body: '', status: null, busy: false };
@@ -1351,6 +1407,11 @@ function openBook(data) {
 function closeBook(notifyClient = true) {
     if (!isOpen) return;
     isOpen = false;
+    lastRenderedPageId = null;
+    if (pageTransitionTimer) {
+        clearTimeout(pageTransitionTimer);
+        pageTransitionTimer = null;
+    }
     setBookMenuOpen(false);
     voiceTabController?.onBookClose?.();
     avatarController?.hide?.();
@@ -1435,7 +1496,7 @@ window.addEventListener('keydown', (event) => {
         return;
     }
 
-    if (activePageId !== 'hub' && activePageId !== 'voice') {
+    if (AVATAR_PAGE_IDS.has(activePageId)) {
         if (k === 'a' || k === 'd') {
             event.preventDefault();
             avatarController?.rotateBy?.(k === 'a' ? -24 : 24);

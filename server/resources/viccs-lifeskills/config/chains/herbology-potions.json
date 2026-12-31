@@ -17,7 +17,10 @@
       "toolsIcon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_GardenerTools_Wall_01.png",
       "maxLevel": 50,
       "specializationFromLevel": 31,
-      "professionBonusRoles": ["herbologist", "alchemist"]
+      "professionBonusRoles": [
+        "herbologist",
+        "alchemist"
+      ]
     },
     "potions": {
       "id": "potions",
@@ -27,14 +30,30 @@
       "toolsIcon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_PotioneerTools_Walls_01.png",
       "maxLevel": 50,
       "specializationFromLevel": 31,
-      "professionBonusRoles": ["potioneer", "healer", "alchemist"]
+      "professionBonusRoles": [
+        "potioneer",
+        "healer",
+        "alchemist"
+      ]
     }
   },
   "qualityScaling": {
-    "common": { "multiplier": 1.0, "label": "Comum" },
-    "fine": { "multiplier": 1.15, "label": "Refinada" },
-    "superior": { "multiplier": 1.3, "label": "Superior" },
-    "masterwork": { "multiplier": 1.5, "label": "Obra-Prima" }
+    "common": {
+      "multiplier": 1.0,
+      "label": "Comum"
+    },
+    "fine": {
+      "multiplier": 1.15,
+      "label": "Refinada"
+    },
+    "superior": {
+      "multiplier": 1.3,
+      "label": "Superior"
+    },
+    "masterwork": {
+      "multiplier": 1.5,
+      "label": "Obra-Prima"
+    }
   },
   "tools": [
     {
@@ -47,8 +66,8 @@
       "quality": "common",
       "rarity": "common",
       "kind": "tool",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_GardenerTools_Wall_01.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_GardenerTools_Wall_01.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_sickle.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_sickle.png",
       "w": 1,
       "h": 2,
       "rotatable": true,
@@ -69,7 +88,10 @@
       "toolType": "sickle",
       "gatherSpeedBonus": 0.0,
       "yieldBonus": 0.0,
-      "aliases": ["sickle_t1", "foice_t1"],
+      "aliases": [
+        "sickle_t1",
+        "foice_t1"
+      ],
       "nativePatterns": [],
       "owner": "viccs-items",
       "crystalAllowed": false
@@ -84,8 +106,8 @@
       "quality": "fine",
       "rarity": "uncommon",
       "kind": "tool",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_GardenerTools_Wall_01.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_GardenerTools_Wall_01.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_sickle.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_sickle.png",
       "w": 1,
       "h": 2,
       "rotatable": true,
@@ -106,7 +128,10 @@
       "toolType": "sickle",
       "gatherSpeedBonus": 0.12,
       "yieldBonus": 0.08,
-      "aliases": ["sickle_t2", "foice_t2"],
+      "aliases": [
+        "sickle_t2",
+        "foice_t2"
+      ],
       "nativePatterns": [],
       "owner": "viccs-items",
       "crystalAllowed": false
@@ -121,8 +146,8 @@
       "quality": "superior",
       "rarity": "rare",
       "kind": "tool",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_GardenerTools_Wall_01.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_GardenerTools_Wall_01.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_sickle.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_sickle.png",
       "w": 1,
       "h": 2,
       "rotatable": true,
@@ -143,7 +168,10 @@
       "toolType": "sickle",
       "gatherSpeedBonus": 0.25,
       "yieldBonus": 0.16,
-      "aliases": ["sickle_t3", "foice_t3"],
+      "aliases": [
+        "sickle_t3",
+        "foice_t3"
+      ],
       "nativePatterns": [],
       "owner": "viccs-items",
       "crystalAllowed": false
@@ -158,8 +186,8 @@
       "quality": "masterwork",
       "rarity": "arcane",
       "kind": "tool",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_GardenerTools_Wall_01.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_GardenerTools_Wall_01.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_sickle.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_sickle.png",
       "w": 1,
       "h": 2,
       "rotatable": true,
@@ -180,7 +208,10 @@
       "toolType": "sickle",
       "gatherSpeedBonus": 0.4,
       "yieldBonus": 0.25,
-      "aliases": ["sickle_t4", "foice_t4"],
+      "aliases": [
+        "sickle_t4",
+        "foice_t4"
+      ],
       "nativePatterns": [],
       "owner": "viccs-items",
       "crystalAllowed": false
@@ -197,8 +228,8 @@
       "quality": "common",
       "rarity": "common",
       "kind": "item",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Small_Plant.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Small_Plant.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Dittany.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Dittany.png",
       "w": 1,
       "h": 1,
       "rotatable": false,
@@ -214,7 +245,9 @@
       "recipeMaterial": true,
       "durabilityMax": null,
       "repairMaterial": null,
-      "aliases": ["dittany_raw"],
+      "aliases": [
+        "dittany_raw"
+      ],
       "nativePatterns": [],
       "owner": "viccs-items",
       "crystalAllowed": false
@@ -229,8 +262,8 @@
       "quality": "common",
       "rarity": "common",
       "kind": "item",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Medium_Plant.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Medium_Plant.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Mallowsweet_Plant.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Mallowsweet_Plant.png",
       "w": 1,
       "h": 1,
       "rotatable": false,
@@ -246,7 +279,9 @@
       "recipeMaterial": true,
       "durabilityMax": null,
       "repairMaterial": null,
-      "aliases": ["mallowsweet_raw"],
+      "aliases": [
+        "mallowsweet_raw"
+      ],
       "nativePatterns": [],
       "owner": "viccs-items",
       "crystalAllowed": false
@@ -261,8 +296,8 @@
       "quality": "common",
       "rarity": "uncommon",
       "kind": "item",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Medium_Plant.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Medium_Plant.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Icons_Fluxweed.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Icons_Fluxweed.png",
       "w": 1,
       "h": 1,
       "rotatable": false,
@@ -278,7 +313,9 @@
       "recipeMaterial": true,
       "durabilityMax": null,
       "repairMaterial": null,
-      "aliases": ["fluxweed_raw"],
+      "aliases": [
+        "fluxweed_raw"
+      ],
       "nativePatterns": [],
       "owner": "viccs-items",
       "crystalAllowed": false
@@ -293,8 +330,8 @@
       "quality": "common",
       "rarity": "rare",
       "kind": "item",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Large_Plant.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Large_Plant.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Mandrake_Byproduct.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Mandrake_Byproduct.png",
       "w": 1,
       "h": 2,
       "rotatable": true,
@@ -310,7 +347,9 @@
       "recipeMaterial": true,
       "durabilityMax": null,
       "repairMaterial": null,
-      "aliases": ["mandrake_raw"],
+      "aliases": [
+        "mandrake_raw"
+      ],
       "nativePatterns": [],
       "owner": "viccs-items",
       "crystalAllowed": false
@@ -325,8 +364,8 @@
       "quality": "common",
       "rarity": "arcane",
       "kind": "item",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Large_Plant.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Large_Plant.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Bitterroot_Byproduct.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Bitterroot_Byproduct.png",
       "w": 1,
       "h": 2,
       "rotatable": true,
@@ -342,7 +381,9 @@
       "recipeMaterial": true,
       "durabilityMax": null,
       "repairMaterial": null,
-      "aliases": ["bitterroot_raw"],
+      "aliases": [
+        "bitterroot_raw"
+      ],
       "nativePatterns": [],
       "owner": "viccs-items",
       "crystalAllowed": false
@@ -374,7 +415,9 @@
       "recipeMaterial": true,
       "durabilityMax": null,
       "repairMaterial": null,
-      "aliases": ["dittany_dried"],
+      "aliases": [
+        "dittany_dried"
+      ],
       "nativePatterns": [],
       "owner": "viccs-items",
       "crystalAllowed": false
@@ -389,8 +432,8 @@
       "quality": "common",
       "rarity": "common",
       "kind": "item",
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Collections_Plants.png",
-      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Collections_Plants.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Mallowsweet_Byproduct.png",
+      "image": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Mallowsweet_Byproduct.png",
       "w": 1,
       "h": 1,
       "rotatable": false,
@@ -406,7 +449,9 @@
       "recipeMaterial": true,
       "durabilityMax": null,
       "repairMaterial": null,
-      "aliases": ["mallowsweet_ground"],
+      "aliases": [
+        "mallowsweet_ground"
+      ],
       "nativePatterns": [],
       "owner": "viccs-items",
       "crystalAllowed": false
@@ -438,7 +483,9 @@
       "recipeMaterial": true,
       "durabilityMax": null,
       "repairMaterial": null,
-      "aliases": ["fluxweed_distilled"],
+      "aliases": [
+        "fluxweed_distilled"
+      ],
       "nativePatterns": [],
       "owner": "viccs-items",
       "crystalAllowed": false
@@ -470,7 +517,9 @@
       "recipeMaterial": true,
       "durabilityMax": null,
       "repairMaterial": null,
-      "aliases": ["mandrake_essence"],
+      "aliases": [
+        "mandrake_essence"
+      ],
       "nativePatterns": [],
       "owner": "viccs-items",
       "crystalAllowed": false
@@ -502,7 +551,9 @@
       "recipeMaterial": true,
       "durabilityMax": null,
       "repairMaterial": null,
-      "aliases": ["bitterroot_extract"],
+      "aliases": [
+        "bitterroot_extract"
+      ],
       "nativePatterns": [],
       "owner": "viccs-items",
       "crystalAllowed": false
@@ -540,7 +591,9 @@
       "recipeMaterial": false,
       "durabilityMax": null,
       "repairMaterial": null,
-      "aliases": ["wiggenweld_t2"],
+      "aliases": [
+        "wiggenweld_t2"
+      ],
       "nativePatterns": [],
       "owner": "viccs-items",
       "crystalAllowed": false
@@ -578,7 +631,9 @@
       "recipeMaterial": false,
       "durabilityMax": null,
       "repairMaterial": null,
-      "aliases": ["wiggenweld_t3"],
+      "aliases": [
+        "wiggenweld_t3"
+      ],
       "nativePatterns": [],
       "owner": "viccs-items",
       "crystalAllowed": false
@@ -615,7 +670,9 @@
       "recipeMaterial": false,
       "durabilityMax": null,
       "repairMaterial": null,
-      "aliases": ["edurus_t2"],
+      "aliases": [
+        "edurus_t2"
+      ],
       "nativePatterns": [],
       "owner": "viccs-items",
       "crystalAllowed": false
@@ -653,7 +710,9 @@
       "recipeMaterial": false,
       "durabilityMax": null,
       "repairMaterial": null,
-      "aliases": ["maxima_t3"],
+      "aliases": [
+        "maxima_t3"
+      ],
       "nativePatterns": [],
       "owner": "viccs-items",
       "crystalAllowed": false
@@ -691,7 +750,9 @@
       "recipeMaterial": false,
       "durabilityMax": null,
       "repairMaterial": null,
-      "aliases": ["sun_syrup_t4"],
+      "aliases": [
+        "sun_syrup_t4"
+      ],
       "nativePatterns": [],
       "owner": "viccs-items",
       "crystalAllowed": false
@@ -732,7 +793,10 @@
       "recipeMaterial": false,
       "durabilityMax": null,
       "repairMaterial": null,
-      "aliases": ["phoenix_tonic_t5", "tonico_supremo"],
+      "aliases": [
+        "phoenix_tonic_t5",
+        "tonico_supremo"
+      ],
       "nativePatterns": [],
       "owner": "viccs-items",
       "crystalAllowed": false
@@ -747,7 +811,11 @@
       "location": "Hogwarts — Pátio / Cripta",
       "zone": "hogwarts",
       "mapId": "Overland",
-      "position": { "x": 366880, "y": -461480, "z": -82610 },
+      "position": {
+        "x": 366880,
+        "y": -461480,
+        "z": -82610
+      },
       "minTier": 1,
       "maxTier": 2,
       "feeGalleons": 0,
@@ -756,7 +824,11 @@
       "radiusCm": 280,
       "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_HerbologyStationClassroom.png",
       "mapIcon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Collections_Plants.png",
-      "supportedProcesses": ["dry", "grind", "distill"],
+      "supportedProcesses": [
+        "dry",
+        "grind",
+        "distill"
+      ],
       "publicBlip": true,
       "crystalAllowed": false
     },
@@ -768,7 +840,11 @@
       "location": "Hogwarts — Cripta",
       "zone": "hogwarts",
       "mapId": "Overland",
-      "position": { "x": 352043, "y": -458242, "z": -88652.6 },
+      "position": {
+        "x": 352043,
+        "y": -458242,
+        "z": -88652.6
+      },
       "minTier": 1,
       "maxTier": 2,
       "feeGalleons": 0,
@@ -777,7 +853,9 @@
       "radiusCm": 280,
       "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_PotionStationClassroom.png",
       "mapIcon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_PotionStationSmall.png",
-      "supportedProcesses": ["brew"],
+      "supportedProcesses": [
+        "brew"
+      ],
       "publicBlip": true,
       "crystalAllowed": false
     },
@@ -789,7 +867,11 @@
       "location": "Hogsmeade — Entorno J. Pippin",
       "zone": "hogsmeade",
       "mapId": "Overland",
-      "position": { "x": 387190, "y": -513840, "z": -83219.8 },
+      "position": {
+        "x": 387190,
+        "y": -513840,
+        "z": -83219.8
+      },
       "minTier": 3,
       "maxTier": 5,
       "feeGalleons": 6,
@@ -798,7 +880,11 @@
       "radiusCm": 300,
       "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_PotionStationMedium.png",
       "mapIcon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_PotioneerTools_Walls_01.png",
-      "supportedProcesses": ["dry", "grind", "distill"],
+      "supportedProcesses": [
+        "dry",
+        "grind",
+        "distill"
+      ],
       "publicBlip": true,
       "crystalAllowed": false
     },
@@ -810,7 +896,11 @@
       "location": "Hogsmeade — Entorno J. Pippin",
       "zone": "hogsmeade",
       "mapId": "Overland",
-      "position": { "x": 387240, "y": -513920, "z": -83219.8 },
+      "position": {
+        "x": 387240,
+        "y": -513920,
+        "z": -83219.8
+      },
       "minTier": 3,
       "maxTier": 5,
       "feeGalleons": 12,
@@ -819,7 +909,9 @@
       "radiusCm": 300,
       "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_PotionStationLarge.png",
       "mapIcon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Collections_Potions.png",
-      "supportedProcesses": ["brew"],
+      "supportedProcesses": [
+        "brew"
+      ],
       "publicBlip": true,
       "crystalAllowed": false
     }
@@ -836,16 +928,30 @@
       "minToolTier": 1,
       "zone": "hogwarts",
       "mapId": "Overland",
-      "position": { "x": 366940, "y": -461390, "z": -82610 },
+      "position": {
+        "x": 366940,
+        "y": -461390,
+        "z": -82610
+      },
       "respawnSec": 45,
       "xp": 18,
       "durabilityCost": 1,
       "interactionKey": "alt+f",
       "standalonePrompt": false,
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Small_Plant.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Dittany.png",
       "drops": [
-        { "itemId": "ls_dittany_raw", "min": 2, "max": 3, "chance": 1.0 },
-        { "itemId": "ls_mallowsweet_raw", "min": 1, "max": 2, "chance": 0.65 }
+        {
+          "itemId": "ls_dittany_raw",
+          "min": 2,
+          "max": 3,
+          "chance": 1.0
+        },
+        {
+          "itemId": "ls_mallowsweet_raw",
+          "min": 1,
+          "max": 2,
+          "chance": 0.65
+        }
       ],
       "crystalAllowed": false
     },
@@ -860,16 +966,30 @@
       "minToolTier": 1,
       "zone": "hogwarts",
       "mapId": "Overland",
-      "position": { "x": 352120, "y": -458180, "z": -88652.6 },
+      "position": {
+        "x": 352120,
+        "y": -458180,
+        "z": -88652.6
+      },
       "respawnSec": 60,
       "xp": 28,
       "durabilityCost": 1,
       "interactionKey": "alt+f",
       "standalonePrompt": false,
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Medium_Plant.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Mallowsweet_Plant.png",
       "drops": [
-        { "itemId": "ls_mallowsweet_raw", "min": 2, "max": 3, "chance": 1.0 },
-        { "itemId": "ls_fluxweed_raw", "min": 1, "max": 2, "chance": 0.85 }
+        {
+          "itemId": "ls_mallowsweet_raw",
+          "min": 2,
+          "max": 3,
+          "chance": 1.0
+        },
+        {
+          "itemId": "ls_fluxweed_raw",
+          "min": 1,
+          "max": 2,
+          "chance": 0.85
+        }
       ],
       "crystalAllowed": false
     },
@@ -884,16 +1004,30 @@
       "minToolTier": 2,
       "zone": "forgotten_dungeon",
       "mapId": "ForgottenDungeon",
-      "position": { "x": -7194.08, "y": 871.59, "z": 793.63 },
+      "position": {
+        "x": -7194.08,
+        "y": 871.59,
+        "z": 793.63
+      },
       "respawnSec": 90,
       "xp": 46,
       "durabilityCost": 2,
       "interactionKey": "alt+f",
       "standalonePrompt": false,
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Large_Plant.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Icons_Fluxweed.png",
       "drops": [
-        { "itemId": "ls_fluxweed_raw", "min": 2, "max": 3, "chance": 1.0 },
-        { "itemId": "ls_mandrake_raw", "min": 1, "max": 2, "chance": 0.9 }
+        {
+          "itemId": "ls_fluxweed_raw",
+          "min": 2,
+          "max": 3,
+          "chance": 1.0
+        },
+        {
+          "itemId": "ls_mandrake_raw",
+          "min": 1,
+          "max": 2,
+          "chance": 0.9
+        }
       ],
       "crystalAllowed": false
     },
@@ -908,16 +1042,30 @@
       "minToolTier": 3,
       "zone": "hogsmeade",
       "mapId": "Overland",
-      "position": { "x": 387110, "y": -513790, "z": -83219.8 },
+      "position": {
+        "x": 387110,
+        "y": -513790,
+        "z": -83219.8
+      },
       "respawnSec": 120,
       "xp": 68,
       "durabilityCost": 2,
       "interactionKey": "alt+f",
       "standalonePrompt": false,
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Large_Plant.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Mandrake_Byproduct.png",
       "drops": [
-        { "itemId": "ls_mandrake_raw", "min": 1, "max": 2, "chance": 1.0 },
-        { "itemId": "ls_bitterroot_raw", "min": 1, "max": 2, "chance": 0.85 }
+        {
+          "itemId": "ls_mandrake_raw",
+          "min": 1,
+          "max": 2,
+          "chance": 1.0
+        },
+        {
+          "itemId": "ls_bitterroot_raw",
+          "min": 1,
+          "max": 2,
+          "chance": 0.85
+        }
       ],
       "crystalAllowed": false
     }
@@ -938,9 +1086,15 @@
       "xp": 14,
       "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Toad_Byproduct_Refined.png",
       "inputs": [
-        { "itemId": "ls_dittany_raw", "amount": 2 }
+        {
+          "itemId": "ls_dittany_raw",
+          "amount": 2
+        }
       ],
-      "output": { "itemId": "ls_dittany_dried", "amount": 1 },
+      "output": {
+        "itemId": "ls_dittany_dried",
+        "amount": 1
+      },
       "crystalAllowed": false
     },
     {
@@ -956,11 +1110,17 @@
       "requiresSpecialization": false,
       "craftTimeSec": 5,
       "xp": 16,
-      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Collections_Plants.png",
+      "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Mallowsweet_Byproduct.png",
       "inputs": [
-        { "itemId": "ls_mallowsweet_raw", "amount": 2 }
+        {
+          "itemId": "ls_mallowsweet_raw",
+          "amount": 2
+        }
       ],
-      "output": { "itemId": "ls_mallowsweet_ground", "amount": 1 },
+      "output": {
+        "itemId": "ls_mallowsweet_ground",
+        "amount": 1
+      },
       "crystalAllowed": false
     },
     {
@@ -978,9 +1138,15 @@
       "xp": 26,
       "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Fluxweed_Byproduct_Refined.png",
       "inputs": [
-        { "itemId": "ls_fluxweed_raw", "amount": 2 }
+        {
+          "itemId": "ls_fluxweed_raw",
+          "amount": 2
+        }
       ],
-      "output": { "itemId": "ls_fluxweed_distilled", "amount": 1 },
+      "output": {
+        "itemId": "ls_fluxweed_distilled",
+        "amount": 1
+      },
       "crystalAllowed": false
     },
     {
@@ -998,9 +1164,15 @@
       "xp": 42,
       "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Mandrake_Byproduct_Refined.png",
       "inputs": [
-        { "itemId": "ls_mandrake_raw", "amount": 2 }
+        {
+          "itemId": "ls_mandrake_raw",
+          "amount": 2
+        }
       ],
-      "output": { "itemId": "ls_mandrake_essence", "amount": 1 },
+      "output": {
+        "itemId": "ls_mandrake_essence",
+        "amount": 1
+      },
       "crystalAllowed": false
     },
     {
@@ -1018,9 +1190,15 @@
       "xp": 64,
       "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Bitterroot_Byproduct.png",
       "inputs": [
-        { "itemId": "ls_bitterroot_raw", "amount": 2 }
+        {
+          "itemId": "ls_bitterroot_raw",
+          "amount": 2
+        }
       ],
-      "output": { "itemId": "ls_bitterroot_extract", "amount": 1 },
+      "output": {
+        "itemId": "ls_bitterroot_extract",
+        "amount": 1
+      },
       "crystalAllowed": false
     },
     {
@@ -1038,10 +1216,19 @@
       "xp": 32,
       "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_WoundCleaning.png",
       "inputs": [
-        { "itemId": "ls_dittany_dried", "amount": 2 },
-        { "itemId": "ls_fluxweed_distilled", "amount": 1 }
+        {
+          "itemId": "ls_dittany_dried",
+          "amount": 2
+        },
+        {
+          "itemId": "ls_fluxweed_distilled",
+          "amount": 1
+        }
       ],
-      "output": { "itemId": "ls_wiggenweld_refined_t2", "amount": 1 },
+      "output": {
+        "itemId": "ls_wiggenweld_refined_t2",
+        "amount": 1
+      },
       "crystalAllowed": false
     },
     {
@@ -1059,10 +1246,19 @@
       "xp": 36,
       "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Edurus.png",
       "inputs": [
-        { "itemId": "ls_mallowsweet_ground", "amount": 2 },
-        { "itemId": "ls_fluxweed_distilled", "amount": 1 }
+        {
+          "itemId": "ls_mallowsweet_ground",
+          "amount": 2
+        },
+        {
+          "itemId": "ls_fluxweed_distilled",
+          "amount": 1
+        }
       ],
-      "output": { "itemId": "ls_edurus_elixir_t2", "amount": 1 },
+      "output": {
+        "itemId": "ls_edurus_elixir_t2",
+        "amount": 1
+      },
       "crystalAllowed": false
     },
     {
@@ -1080,11 +1276,23 @@
       "xp": 54,
       "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_EssenceOfDittany.png",
       "inputs": [
-        { "itemId": "ls_dittany_dried", "amount": 2 },
-        { "itemId": "ls_fluxweed_distilled", "amount": 1 },
-        { "itemId": "ls_mandrake_essence", "amount": 1 }
+        {
+          "itemId": "ls_dittany_dried",
+          "amount": 2
+        },
+        {
+          "itemId": "ls_fluxweed_distilled",
+          "amount": 1
+        },
+        {
+          "itemId": "ls_mandrake_essence",
+          "amount": 1
+        }
       ],
-      "output": { "itemId": "ls_wiggenweld_refined_t3", "amount": 1 },
+      "output": {
+        "itemId": "ls_wiggenweld_refined_t3",
+        "amount": 1
+      },
       "crystalAllowed": false
     },
     {
@@ -1102,10 +1310,19 @@
       "xp": 58,
       "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Maxima.png",
       "inputs": [
-        { "itemId": "ls_mallowsweet_ground", "amount": 2 },
-        { "itemId": "ls_mandrake_essence", "amount": 2 }
+        {
+          "itemId": "ls_mallowsweet_ground",
+          "amount": 2
+        },
+        {
+          "itemId": "ls_mandrake_essence",
+          "amount": 2
+        }
       ],
-      "output": { "itemId": "ls_maxima_draught_t3", "amount": 1 },
+      "output": {
+        "itemId": "ls_maxima_draught_t3",
+        "amount": 1
+      },
       "crystalAllowed": false
     },
     {
@@ -1123,11 +1340,23 @@
       "xp": 84,
       "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sun_Syrup.png",
       "inputs": [
-        { "itemId": "ls_mallowsweet_ground", "amount": 2 },
-        { "itemId": "ls_fluxweed_distilled", "amount": 2 },
-        { "itemId": "ls_bitterroot_extract", "amount": 1 }
+        {
+          "itemId": "ls_mallowsweet_ground",
+          "amount": 2
+        },
+        {
+          "itemId": "ls_fluxweed_distilled",
+          "amount": 2
+        },
+        {
+          "itemId": "ls_bitterroot_extract",
+          "amount": 1
+        }
       ],
-      "output": { "itemId": "ls_sun_syrup_t4", "amount": 1 },
+      "output": {
+        "itemId": "ls_sun_syrup_t4",
+        "amount": 1
+      },
       "crystalAllowed": false
     },
     {
@@ -1145,11 +1374,23 @@
       "xp": 120,
       "icon": "fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Girding.png",
       "inputs": [
-        { "itemId": "ls_dittany_dried", "amount": 2 },
-        { "itemId": "ls_mandrake_essence", "amount": 2 },
-        { "itemId": "ls_bitterroot_extract", "amount": 2 }
+        {
+          "itemId": "ls_dittany_dried",
+          "amount": 2
+        },
+        {
+          "itemId": "ls_mandrake_essence",
+          "amount": 2
+        },
+        {
+          "itemId": "ls_bitterroot_extract",
+          "amount": 2
+        }
       ],
-      "output": { "itemId": "ls_phoenix_tonic_t5", "amount": 1 },
+      "output": {
+        "itemId": "ls_phoenix_tonic_t5",
+        "amount": 1
+      },
       "crystalAllowed": false
     }
   ]

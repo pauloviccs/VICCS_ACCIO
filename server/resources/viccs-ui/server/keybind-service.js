@@ -132,6 +132,46 @@ function validateKeyName(raw) {
     return { ok: true, key, code: null, message: null };
 }
 
+function buildEffectiveMap(items) {
+    const map = {};
+    for (const item of Array.isArray(items) ? items : []) {
+        if (!item || !item.id) continue;
+        const raw = item.key || item.defaultKey;
+        const key = normalizeKeyName(raw) || String(raw ?? '').trim().toLowerCase();
+        if (key) map[item.id] = key;
+    }
+    return map;
+}
+
+function mergeExternalVoicePtt(state, pttKey) {
+    if (!state || typeof state !== 'object') return state;
+    const normalized = normalizeKeyName(pttKey);
+    if (!normalized || CRITICAL_RESERVED_KEYS[normalized]) {
+        if (!state.effective && Array.isArray(state.items)) {
+            return { ...state, effective: buildEffectiveMap(state.items) };
+        }
+        return state;
+    }
+    const items = Array.isArray(state.items)
+        ? state.items.map((item) => {
+            if (!item || item.id !== 'voice-ptt') return item ? { ...item } : item;
+            const defaultKey = item.defaultKey || 'v';
+            return {
+                ...item,
+                key: normalized,
+                isCustom: normalized !== defaultKey,
+            };
+        })
+        : [];
+    const effective = buildEffectiveMap(items);
+    effective['voice-ptt'] = normalized;
+    return {
+        ...state,
+        items,
+        effective,
+    };
+}
+
 function createKeybindService({ mysql = null, logger = { info() {}, warn() {}, debug() {} }, nowFn = () => new Date() } = {}) {
     let migrated = false;
     const memoryStore = new Map(); // characterId -> Map(actionId -> { keyName, updatedAt })
@@ -197,17 +237,21 @@ function createKeybindService({ mysql = null, logger = { info() {}, warn() {}, d
         return out;
     }
 
-    async function getEffectiveMap(characterId) {
+    async function getEffectiveMap(characterId, options = {}) {
         const overrides = await readOverrides(characterId);
         const map = {};
         for (const item of DEFAULT_KEYBIND_CATALOG) {
             const ov = overrides.get(item.id);
             map[item.id] = ov ? ov.keyName : item.defaultKey;
         }
+        const voicePttKey = options && typeof options === 'object' ? normalizeKeyName(options.voicePttKey) : '';
+        if (voicePttKey && !CRITICAL_RESERVED_KEYS[voicePttKey]) {
+            map['voice-ptt'] = voicePttKey;
+        }
         return map;
     }
 
-    async function getKeybinds(characterId) {
+    async function getKeybinds(characterId, options = {}) {
         const overrides = await readOverrides(characterId);
         const items = DEFAULT_KEYBIND_CATALOG.map((item) => {
             const ov = overrides.get(item.id);
@@ -222,12 +266,15 @@ function createKeybindService({ mysql = null, logger = { info() {}, warn() {}, d
                 updatedAt: ov?.updatedAt || null,
             };
         });
-        return {
+        const state = {
             ok: true,
             characterId: Number(characterId) || null,
             items,
+            effective: buildEffectiveMap(items),
             reservedCritical: { ...CRITICAL_RESERVED_KEYS },
         };
+        const voicePttKey = options && typeof options === 'object' ? options.voicePttKey : undefined;
+        return voicePttKey ? mergeExternalVoicePtt(state, voicePttKey) : state;
     }
 
     function findConflictFromMap(effectiveMap, actionId, normalizedKey) {
@@ -240,13 +287,13 @@ function createKeybindService({ mysql = null, logger = { info() {}, warn() {}, d
         return null;
     }
 
-    async function checkKey(characterId, actionId, rawKey) {
+    async function checkKey(characterId, actionId, rawKey, options = {}) {
         if (!CATALOG_BY_ID.has(actionId)) {
             return { ok: false, code: 'unknown_action', message: `Ação desconhecida: ${actionId}` };
         }
         const check = validateKeyName(rawKey);
         if (!check.ok) return check;
-        const effective = await getEffectiveMap(characterId);
+        const effective = await getEffectiveMap(characterId, options);
         const conflict = findConflictFromMap(effective, actionId, check.key);
         if (conflict) {
             return {
@@ -261,12 +308,12 @@ function createKeybindService({ mysql = null, logger = { info() {}, warn() {}, d
         return { ok: true, key: check.key, code: null, message: null };
     }
 
-    async function setKeybind(characterId, actionId, rawKey) {
+    async function setKeybind(characterId, actionId, rawKey, options = {}) {
         const cid = Number(characterId);
         if (!Number.isSafeInteger(cid) || cid <= 0) {
             return { ok: false, code: 'invalid_character', message: 'Personagem inválido.' };
         }
-        const check = await checkKey(cid, actionId, rawKey);
+        const check = await checkKey(cid, actionId, rawKey, options);
         if (!check.ok) return check;
 
         await ensureSchema();
@@ -294,11 +341,11 @@ function createKeybindService({ mysql = null, logger = { info() {}, warn() {}, d
             );
         }
 
-        const state = await getKeybinds(cid);
+        const state = await getKeybinds(cid, actionId === 'voice-ptt' ? undefined : options);
         return { ok: true, actionId, key: check.key, state };
     }
 
-    async function resetKeybind(characterId, actionId) {
+    async function resetKeybind(characterId, actionId, options = {}) {
         const cid = Number(characterId);
         if (!Number.isSafeInteger(cid) || cid <= 0) {
             return { ok: false, code: 'invalid_character', message: 'Personagem inválido.' };
@@ -316,11 +363,11 @@ function createKeybindService({ mysql = null, logger = { info() {}, warn() {}, d
             );
         }
         const def = CATALOG_BY_ID.get(actionId);
-        const state = await getKeybinds(cid);
+        const state = await getKeybinds(cid, actionId === 'voice-ptt' ? undefined : options);
         return { ok: true, actionId, key: def.defaultKey, state };
     }
 
-    async function resetAllKeybinds(characterId) {
+    async function resetAllKeybinds(characterId, options = {}) {
         const cid = Number(characterId);
         if (!Number.isSafeInteger(cid) || cid <= 0) {
             return { ok: false, code: 'invalid_character', message: 'Personagem inválido.' };
@@ -331,7 +378,7 @@ function createKeybindService({ mysql = null, logger = { info() {}, warn() {}, d
         } else {
             await mysql.query('DELETE FROM viccs_player_keybinds WHERE character_id = ?', [cid]);
         }
-        const state = await getKeybinds(cid);
+        const state = await getKeybinds(cid, options && options.voicePttKey ? undefined : options);
         return { ok: true, state };
     }
 
@@ -340,6 +387,8 @@ function createKeybindService({ mysql = null, logger = { info() {}, warn() {}, d
         getCatalog: () => DEFAULT_KEYBIND_CATALOG.map((item) => ({ ...item })),
         getKeybinds,
         getEffectiveMap,
+        buildEffectiveMap,
+        mergeExternalVoicePtt,
         checkKey,
         setKeybind,
         resetKeybind,
@@ -355,5 +404,7 @@ module.exports = {
     normalizeKeyName,
     isKeySupported1203,
     validateKeyName,
+    buildEffectiveMap,
+    mergeExternalVoicePtt,
     createKeybindService,
 };

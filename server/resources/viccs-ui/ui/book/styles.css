@@ -20,8 +20,8 @@ body {
 
 .book-shell {
     position: relative;
-    width: min(1340px, 96vw);
-    height: min(850px, 95vh);
+    width: min(1560px, 96vw);
+    height: min(920px, 94vh);
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -361,6 +361,51 @@ body {
     grid-template-columns: 312px minmax(0, 1fr);
     gap: 12px;
     overflow: hidden;
+}
+
+.book-layout.is-no-avatar {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.book-layout.is-no-avatar .book-avatar-col {
+    display: none;
+}
+
+.book-layout.is-no-avatar .book-main-scroll {
+    padding: 16px 22px;
+    gap: 10px;
+}
+
+.book-layout.is-no-avatar .page-status {
+    max-width: 96ch;
+}
+
+.book-layout.is-no-avatar .stats-grid {
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.book-layout.is-no-avatar .grimoire-learned-grid {
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+}
+
+.book-layout.is-no-avatar .summary-kv-grid {
+    grid-template-columns: repeat(4, minmax(110px, 1fr));
+}
+
+@keyframes bookPageEnter {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 8px, 0);
+    }
+    to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+    }
+}
+
+.is-page-entering {
+    animation: bookPageEnter 200ms var(--ease-arcane, cubic-bezier(0.22, 1, 0.36, 1)) both;
+    will-change: transform, opacity;
 }
 
 .book-avatar-col {
@@ -938,7 +983,8 @@ body {
     .hub-footer-btn,
     .hub-voice-btn,
     .book-menu-drawer,
-    .book-menu-chevron {
+    .book-menu-chevron,
+    .is-page-entering {
         transition: none !important;
         animation: none !important;
         transform: none !important;
@@ -2065,6 +2111,22 @@ body {
     .hub-footer-actions .hub-footer-btn {
         padding: 0 11px;
         font-size: 10px;
+    }
+}
+
+@media (max-height: 820px) {
+    .book-layout.is-hub-view .book-main-scroll {
+        padding: 9px 14px;
+        gap: 5px;
+    }
+
+    .book-layout.is-hub-view .diamond-grid.hub-dest-grid {
+        gap: 6px;
+    }
+
+    .book-layout.is-hub-view .hub-dest-card {
+        min-height: 44px;
+        padding: 4px 10px;
     }
 }
 

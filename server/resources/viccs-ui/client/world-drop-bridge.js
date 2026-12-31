@@ -23,10 +23,11 @@
     const DEFAULT_SFX_NAME = 'fgb_magic_item_pickup_Play';
     const DEFAULT_SFX_COOLDOWN_MS = 8000;
     const DEFAULT_Z_OFFSET_CM = 28;
+    const DEFAULT_NODE_Z_OFFSET_CM = 18;
     const DEFAULT_AIM_RADIUS_NORM = 0.085;
     const DEFAULT_NODE_AIM_RADIUS_NORM = 0.13;
     const DEFAULT_CLOSE_AIM_DIST_M = 2.8;
-    const DEFAULT_NODE_CLOSE_AIM_DIST_M = 3.6;
+    const DEFAULT_NODE_CLOSE_AIM_DIST_M = 10.5;
     const MAX_ACTIVE_ITEMS = 12;
 
     const DEFAULT_WORLD_DROP_PREFS = Object.freeze({
@@ -149,7 +150,8 @@
         intervalMs = DEFAULT_INTERVAL_MS,
         sfxName = DEFAULT_SFX_NAME,
         sfxCooldownMs = DEFAULT_SFX_COOLDOWN_MS,
-        zOffsetCm = DEFAULT_Z_OFFSET_CM,
+        zOffsetCm = undefined,
+        nodeZOffsetCm = DEFAULT_NODE_Z_OFFSET_CM,
         aimRadiusNorm = DEFAULT_AIM_RADIUS_NORM,
         nodeAimRadiusNorm = DEFAULT_NODE_AIM_RADIUS_NORM,
         closeAimDistM = DEFAULT_CLOSE_AIM_DIST_M,
@@ -159,7 +161,9 @@
     } = {}) {
         const safeIntervalMs = Math.max(33, Math.trunc(Number(intervalMs) || DEFAULT_INTERVAL_MS));
         const safeCooldownMs = Math.max(500, Math.trunc(Number(sfxCooldownMs) || DEFAULT_SFX_COOLDOWN_MS));
-        const safeZOffsetCm = toFiniteNumber(zOffsetCm) ?? DEFAULT_Z_OFFSET_CM;
+        const hasExplicitZOffset = toFiniteNumber(zOffsetCm) !== null;
+        const safeZOffsetCm = hasExplicitZOffset ? toFiniteNumber(zOffsetCm) : DEFAULT_Z_OFFSET_CM;
+        const safeNodeZOffsetCm = hasExplicitZOffset ? safeZOffsetCm : (toFiniteNumber(nodeZOffsetCm) ?? DEFAULT_NODE_Z_OFFSET_CM);
         const safeAimRadius = Math.max(0.01, Math.min(0.45, toFiniteNumber(aimRadiusNorm) ?? DEFAULT_AIM_RADIUS_NORM));
         const safeNodeAimRadius = Math.max(safeAimRadius, Math.min(0.45, toFiniteNumber(nodeAimRadiusNorm) ?? DEFAULT_NODE_AIM_RADIUS_NORM));
         const safeCloseAimDistM = Math.max(0.5, Math.min(8, toFiniteNumber(closeAimDistM) ?? DEFAULT_CLOSE_AIM_DIST_M));
@@ -256,13 +260,13 @@
             return null;
         }
 
-        function projectScreenPos(pos) {
+        function projectScreenPos(pos, offsetCm = safeZOffsetCm) {
             if (!camera || typeof camera.worldToScreen !== 'function') return null;
             try {
                 const screen = camera.worldToScreen({
                     x: pos.x,
                     y: pos.y,
-                    z: pos.z + safeZOffsetCm,
+                    z: pos.z + offsetCm,
                 });
                 if (!screen || screen.visible === false) return null;
                 const sx = toFiniteNumber(screen.x);
@@ -410,9 +414,9 @@
             const limited = inRange.slice(0, safeMaxItems);
             const projected = [];
             for (const entry of limited) {
-                const screen = projectScreenPos(entry.item.pos);
-                if (!screen) continue;
                 const isNode = isWorldNodeKind(entry.item.kind);
+                const screen = projectScreenPos(entry.item.pos, isNode ? safeNodeZOffsetCm : safeZOffsetCm);
+                if (!screen) continue;
                 const baseCloseAimM = entry.item.promptDistance !== undefined
                     ? Math.max(0.5, Math.min(20, entry.item.promptDistance / 100))
                     : safeCloseAimDistM;

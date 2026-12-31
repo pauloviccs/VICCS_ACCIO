@@ -18,8 +18,9 @@ const DEFAULT_SERVER_CONFIG = Object.freeze({
     respawnSec: 120,
     cooldownMs: 1500,
     dedupCellCm: 200,
-    radiusCm: 260,
-    promptDistanceCm: 220,
+    radiusCm: 1050,
+    promptDistanceCm: 1050,
+    promptOffsetZ: 35,
     progressMs: 2200,
     openWorldMap: 'Overland',
     pruneOrphansOnDisconnect: true,
@@ -296,6 +297,7 @@ function createProceduralNodeRegistry(options = {}) {
         try {
             return wn.registerNode({
                 ...def,
+                promptOffsetZ: Number.isFinite(Number(def.promptOffsetZ)) ? Number(def.promptOffsetZ) : cfg.promptOffsetZ,
                 interactionKey: 'alt+f',
                 standalonePrompt: false,
                 kind: 'node',
@@ -352,6 +354,7 @@ function createProceduralNodeRegistry(options = {}) {
             position: pos,
             radius: cfg.radiusCm,
             promptDistance: cfg.promptDistanceCm,
+            promptOffsetZ: cfg.promptOffsetZ,
             harvestMethod: 'interact',
             progressMs: cfg.progressMs,
             cooldownMs,

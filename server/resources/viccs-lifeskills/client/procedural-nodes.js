@@ -13,9 +13,10 @@
         intervalMs: 2500,
         minScanIntervalMs: 2000,
         nearRadiusCm: 1800,
-        nearLimit: 64,
-        maxDescribePerScan: 12,
+        nearLimit: 192,
+        maxDescribePerScan: 24,
         maxLineTracesPerScan: 6,
+        maxGroundTracesPerScan: 4,
         lineTraceLengthCm: 1400,
         maxCandidatesPerScan: 8,
         dedupCellCm: 200,
@@ -23,22 +24,27 @@
         dedupCacheMax: 256,
         describeCacheTtlMs: 60000,
         describeCacheMax: 128,
+        groundTraceCacheTtlMs: 60000,
+        groundTraceCacheMax: 256,
         diagIntervalMs: 15000,
         emitEvent: 'lifeskill:procedural:candidates',
         openWorldMap: 'Overland',
     });
 
+    // Filtro rápido de atores/volumes de infraestrutura (executado antes de describe() e antes de rejeições barulhentas).
+    const IGNORED_ACTOR_RE = /\b(mercuna|nav\s*octree|nav\s*mesh|nav\s*bounds|nav\s*modifier|level\s*bounds|player\s*start|cull\s*distance|runtime\s*virtual\s*texture|broom\s*spline|lighting\s*identity|light\s*probes?|weather\s*preset|render\s*settings|inside\s*volume|blocking\s*volume|physics\s*volume|audio\s*volume|trigger\s*(?:box|sphere|capsule|volume)|post\s*process|ambient\s*sound|height\s*fog|fog\s*volume|sky\s*atmosphere|reflection\s*capture|sky\s*light|directional\s*light|point\s*light|spot\s*light|rect\s*light|precomputed\s*visibility|kill\s*z|camera(?:\s*actor|\s*component|\s*volume|\s*rig)?|decal(?:\s*actor|\s*component)?|volumes?|splines?)\b/i;
+
     // Tokens de arquitetura/mobília ignorados antes da classificação positiva.
     const IGNORE_TOKEN_RE = /\b(chair|chairs|bench|benches|stool|stools|table|tables|desk|desks|bed|beds|bunk|cot|mattress|sofa|couch|cabinet|wardrobe|shelf|shelves|bookshelf|bookcase|chest|crate|barrel|door|doors|gate|gates|window|windows|wall|walls|floor|floors|ceiling|ceilings|roof|roofs|stair|stairs|staircase|step|steps|ledge|parapet|railing|banister|carpet|rug|curtain|lamp|candle|candles|chandelier|frame|painting|statue|fountain|pillar|column|arch|bridge|fence|road|path|pavement|cobblestone|flagstone|sidewalk|wheel|cart|wagon|sign|banner|flag|pot|potted|vase|plate|cup|mug|book|scroll|brazier|fireplace)\b/i;
     const PATH_PREFIX_ONLY_RE = /\b(road|path|pavement|cobblestone|flagstone|sidewalk)\b/i;
-    const STRONG_POSITIVE_TOKEN_RE = /\b(tree|trees|pine|pines|oak|oaks|birch|birches|spruce|spruces|willow|willows|beech|beeches|boulder|boulders|rock|rocks|ore|ores|stone|stones|vein|veins|crystal|crystals|fern|ferns|herb|herbs|plant|plants|bush|bushes|shrub|shrubs|dittany|mallowsweet|fluxweed|mushroom|mushrooms|toadstool|toadstools)\b/i;
+    const STRONG_POSITIVE_TOKEN_RE = /\b(tree|trees|pine|pines|oak|oaks|birch|birches|beech|beeches|spruce|spruces|willow|willows|fir|firs|yew|yews|alder|alders|maple|maples|cedar|cedars|larch|larches|cypress|cypresses|poplar|poplars|aspen|aspens|chestnut|chestnuts|elm|elms|rowan|rowans|hawthorn|hawthorns|sapling|saplings|boulder|boulders|rock|rocks|ore|ores|stone|stones|vein|veins|cairn|cairns|slab|slabs|crystal|crystals|mineral|minerals|quartz|moonstone|fern|ferns|herb|herbs|flora|plant|plants|bush|bushes|shrub|shrubs|bramble|brambles|dittany|mallowsweet|fluxweed|mandrake|mushroom|mushrooms|toadstool|toadstools)\b/i;
 
     // Tokens positivos reais exigidos para classificar nós coletáveis (singular + plural).
-    const WOOD_TOKEN_RE = /\b(tree|trees|oak|oaks|ash|yew|birch|birches|pine|pines|elm|cypress|spruce|spruces|willow|willows|beech|beeches|log|logs|trunk|trunks|stump|stumps|wood)\b/i;
-    const MINING_TOKEN_RE = /\b(rock|rocks|boulder|boulders|stone|stones|ore|ores|vein|veins|cliff|cliffs|quartz|moonstone|crystal|crystals|mineral|minerals)\b/i;
-    const HERB_TOKEN_RE = /\b(herb|herbs|dittany|mallowsweet|fluxweed|mandrake|fern|ferns|flora|plant|plants|bush|bushes|shrub|shrubs|mushroom|mushrooms|toadstool|toadstools)\b/i;
+    const WOOD_TOKEN_RE = /\b(tree|trees|pine|pines|oak|oaks|birch|birches|beech|beeches|spruce|spruces|willow|willows|fir|firs|yew|yews|alder|alders|maple|maples|cedar|cedars|larch|larches|cypress|cypresses|poplar|poplars|aspen|aspens|chestnut|chestnuts|elm|elms|rowan|rowans|hawthorn|hawthorns|sapling|saplings|ash|log|logs|trunk|trunks|stump|stumps|wood)\b/i;
+    const MINING_TOKEN_RE = /\b(boulder|boulders|rock|rocks|stone|stones|ore|ores|vein|veins|cairn|cairns|slab|slabs|cliff|cliffs|crystal|crystals|mineral|minerals|quartz|moonstone)\b/i;
+    const HERB_TOKEN_RE = /\b(herb|herbs|dittany|mallowsweet|fluxweed|mandrake|fern|ferns|flora|plant|plants|bush|bushes|shrub|shrubs|bramble|brambles|mushroom|mushrooms|toadstool|toadstools)\b/i;
 
-    const OAK_LOG_HINT_RE = /\b(oak|oaks|yew|pine|pines|cypress|spruce|spruces|willow|willows|beech|beeches)\b/i;
+    const OAK_LOG_HINT_RE = /\b(oak|oaks|yew|yews|pine|pines|cypress|cypresses|spruce|spruces|willow|willows|beech|beeches|cedar|cedars|maple|maples|larch|larches|chestnut|chestnuts|rowan|rowans|hawthorn|hawthorns)\b/i;
     const IRON_ORE_HINT_RE = /\b(ore|ores|vein|veins|quartz|moonstone|crystal|crystals|mineral|minerals)\b/i;
     const MALLOW_HINT_RE = /\b(mallowsweet|fluxweed|mandrake|mushroom|mushrooms|toadstool|toadstools)\b/i;
 
@@ -55,12 +61,86 @@
     function normalizeSearchText(raw) {
         if (!raw) return '';
         return String(raw)
+            .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
             .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
             .replace(/([a-zA-Z])([0-9])/g, '$1 $2')
             .replace(/([0-9])([a-zA-Z])/g, '$1 $2')
             .replace(/[^a-zA-Z0-9]+/g, ' ')
             .trim()
             .toLowerCase();
+    }
+
+    function isInfraActor(entry) {
+        if (!entry) return false;
+        const text = typeof entry === 'string' ? normalizeSearchText(entry) : extractCandidateText(entry);
+        if (!text) return false;
+        return IGNORED_ACTOR_RE.test(text);
+    }
+
+    function anchorToGround(world, pos, playerPos, obj, budget) {
+        const basePos = pos && Number.isFinite(Number(pos.z)) ? Number(pos.z) : 0;
+        const playerZ = playerPos && Number.isFinite(Number(playerPos.z)) ? Number(playerPos.z) : basePos;
+        const boundsMinZ = Number(obj?.bounds?.min?.z);
+        const hasBoundsMinZ = Number.isFinite(boundsMinZ) && boundsMinZ < basePos;
+        let candidateZ = hasBoundsMinZ ? boundsMinZ : basePos;
+
+        const cache = budget && budget.cache ? budget.cache : null;
+        const cacheKey = budget && budget.dedupKey ? String(budget.dedupKey) : '';
+        const nowTs = budget && Number.isFinite(budget.nowTs) ? budget.nowTs : Date.now();
+        const cacheTtlMs = budget && Number.isFinite(budget.cacheTtlMs) ? budget.cacheTtlMs : DEFAULT_CONFIG.groundTraceCacheTtlMs;
+
+        if (cache && cacheKey) {
+            const cached = cache.get(cacheKey);
+            if (cached && nowTs < cached.expiresAtMs) {
+                return { z: cached.z, groundAnchored: cached.groundAnchored, source: 'cache' };
+            }
+        }
+
+        const maxGroundTraces = budget && Number.isFinite(budget.max) ? budget.max : DEFAULT_CONFIG.maxGroundTracesPerScan;
+        if (world && typeof world.lineTrace === 'function' && budget && budget.used < maxGroundTraces) {
+            const startZ = Math.min(basePos + 80, playerZ + 350);
+            const endZ = Math.min(basePos, playerZ) - 800;
+            if (startZ > endZ) {
+                budget.used += 1;
+                let hit = null;
+                try {
+                    hit = world.lineTrace(
+                        { x: Number(pos.x), y: Number(pos.y), z: startZ },
+                        { x: Number(pos.x), y: Number(pos.y), z: endZ },
+                        { complex: false, ignoreSelf: true },
+                    );
+                } catch (_) {
+                    hit = null;
+                }
+                const hitZRaw = hit && hit.hit !== false
+                    ? (hit.impactPoint?.z ?? hit.point?.z ?? hit.position?.z ?? hit.location?.z)
+                    : undefined;
+                const hitZ = Number(hitZRaw);
+                if (Number.isFinite(hitZ) && hitZ <= startZ && hitZ >= endZ) {
+                    const out = { z: hitZ, groundAnchored: true, source: 'trace' };
+                    if (cache && cacheKey) {
+                        cache.set(cacheKey, { z: out.z, groundAnchored: true, expiresAtMs: nowTs + cacheTtlMs });
+                    }
+                    return out;
+                }
+            }
+        }
+
+        // Fallback defensivo: evita nós flutuando no topo da árvore se não houve hit de solo.
+        if ((candidateZ - playerZ) > 220) {
+            const out = { z: playerZ, groundAnchored: false, source: 'clamped_player' };
+            if (cache && cacheKey) {
+                cache.set(cacheKey, { z: out.z, groundAnchored: false, expiresAtMs: nowTs + cacheTtlMs });
+            }
+            return out;
+        }
+
+        const anchored = hasBoundsMinZ;
+        const out = { z: candidateZ, groundAnchored: anchored, source: hasBoundsMinZ ? 'bounds_min' : 'raw' };
+        if (cache && cacheKey) {
+            cache.set(cacheKey, { z: out.z, groundAnchored: anchored, expiresAtMs: nowTs + cacheTtlMs });
+        }
+        return out;
     }
 
     function extractCandidateText(entry) {
@@ -216,12 +296,14 @@
             ...(options && typeof options === 'object' ? options : {}),
         };
         const maxTraces = Math.max(0, Math.min(6, Math.trunc(Number(cfg.maxLineTracesPerScan)) || 6));
+        const maxGroundTraces = Math.max(0, Math.min(8, Math.trunc(Number(cfg.maxGroundTracesPerScan)) || 4));
         const maxPerScan = Math.max(1, Math.min(8, Math.trunc(Number(cfg.maxCandidatesPerScan)) || 8));
-        const maxDescribe = Math.max(0, Math.min(24, Math.trunc(Number(cfg.maxDescribePerScan)) || 12));
+        const maxDescribe = Math.max(0, Math.min(24, Math.trunc(Number(cfg.maxDescribePerScan)) || 24));
         const intervalMs = Math.max(1000, Math.trunc(Number(cfg.intervalMs)) || 2500);
         const minScanIntervalMs = Math.max(0, Math.trunc(Number(cfg.minScanIntervalMs)) || 0);
         const dedupTtlMs = Math.max(1000, Math.trunc(Number(cfg.dedupTtlMs)) || 30000);
         const describeTtlMs = Math.max(1000, Math.trunc(Number(cfg.describeCacheTtlMs)) || 60000);
+        const groundTraceTtlMs = Math.max(1000, Math.trunc(Number(cfg.groundTraceCacheTtlMs)) || 60000);
         let diagLogger = resolveDiagLogger({
             resource: cfg.resource,
             logger: options.logger,
@@ -256,6 +338,7 @@
         const openMenuSources = new Set();
         const sentDedupCache = new Map(); // dedupKey -> expiresAtMs
         const describeCache = new Map(); // objKey -> { value, expiresAtMs }
+        const groundTraceCache = new Map(); // dedupKey -> { z, groundAnchored, expiresAtMs }
         const eventDisposers = [];
 
         let lastScanAt = 0;
@@ -384,6 +467,7 @@
             lastDiagArea = area;
             const menuOpen = extra.menuOpen !== undefined ? Boolean(extra.menuOpen) : checkMenuOpen();
             const nearCount = Number(extra.nearCount) || 0;
+            const infraSkipped = Number(extra.infraSkipped) || 0;
             const traceHits = Number(extra.traceHits) || 0;
             const accepted = Number(extra.accepted) || 0;
             const rejected = Number(extra.rejected) || 0;
@@ -392,7 +476,7 @@
             const errPart = ` err=${JSON.stringify(extra.err ? String(extra.err).slice(0, 160) : '')}`;
             try {
                 diagLogger.info(
-                    `[procedural-diag] area=${area} menuOpen=${menuOpen}${reasonPart} nearCount=${nearCount} traceHits=${traceHits} accepted=${accepted} rejected=${rejected} sample=${JSON.stringify(sample)}${errPart}`,
+                    `[procedural-diag] area=${area} menuOpen=${menuOpen}${reasonPart} nearCount=${nearCount} infraSkipped=${infraSkipped} traceHits=${traceHits} accepted=${accepted} rejected=${rejected} sample=${JSON.stringify(sample)}${errPart}`,
                 );
             } catch (_) {}
         }
@@ -429,14 +513,24 @@
             lastScanAt = nowTs;
             pruneMap(sentDedupCache, nowTs, cfg.dedupCacheMax);
             pruneMap(describeCache, nowTs, cfg.describeCacheMax);
+            pruneMap(groundTraceCache, nowTs, cfg.groundTraceCacheMax);
 
             const levelObjects = getLevelObjects();
             const world = getWorld();
             const describeBudget = { used: 0 };
+            const groundBudget = {
+                used: 0,
+                max: maxGroundTraces,
+                cache: groundTraceCache,
+                cacheTtlMs: groundTraceTtlMs,
+                nowTs,
+                dedupKey: '',
+            };
             const seenObjKeys = new Set();
             const batchDedup = new Set();
             const candidates = [];
             let nearCount = 0;
+            let infraSkipped = 0;
             let traceCount = 0;
             let traceHits = 0;
             let acceptedCount = 0;
@@ -463,9 +557,13 @@
                 }
             };
 
-            const tryAccept = (sourceEntry, fallbackPos, objKeyHint) => {
+            const tryAccept = (sourceEntry, fallbackPos, objKeyHint, fromLineTrace = false) => {
                 recordSample(sourceEntry);
                 if (candidates.length >= maxPerScan) return;
+                if (isInfraActor(sourceEntry)) {
+                    infraSkipped += 1;
+                    return;
+                }
                 const pos = extractPosition(sourceEntry) || fallbackPos;
                 if (!pos) {
                     rejectedCount += 1;
@@ -482,6 +580,11 @@
                 if (sentExp !== undefined && nowTs < sentExp) return;
                 batchDedup.add(dedupKey);
                 sentDedupCache.set(dedupKey, nowTs + dedupTtlMs);
+                groundBudget.dedupKey = dedupKey;
+                // Hits de lineTrace horizontal já estão em altura de tronco/base; só gasta trace vertical adicional
+                // quando veio de LevelObjects.near ou se o hit estiver alto demais (> 180cm acima do player).
+                const traceWorldForGround = (!fromLineTrace || (pos.z - playerPos.z) > 180) ? world : null;
+                const grounded = anchorToGround(traceWorldForGround, pos, playerPos, sourceEntry, groundBudget);
                 acceptedCount += 1;
                 candidates.push({
                     dedupKey,
@@ -491,7 +594,8 @@
                     itemId: cls.itemId,
                     x: Math.round(pos.x),
                     y: Math.round(pos.y),
-                    z: Math.round(pos.z),
+                    z: Math.round(grounded.z),
+                    groundAnchored: Boolean(grounded.groundAnchored),
                 });
             };
 
@@ -517,12 +621,24 @@
                     const objKey = String(obj.key || obj.levelObject || obj.levelObjectKey || '').trim();
                     if (objKey) seenObjKeys.add(objKey);
 
+                    // Filtro rápido de infra ANTES de consumir orçamento de describe() e antes de rejeição barulhenta
+                    if (isInfraActor(obj)) {
+                        recordSample(obj);
+                        infraSkipped += 1;
+                        continue;
+                    }
+
                     const directText = extractCandidateText(obj);
                     let enriched = obj;
                     if ((!directText || (!obj.mesh && !obj.staticMesh)) && objKey) {
                         const desc = safeDescribe(levelObjects, objKey, nowTs, describeBudget);
                         if (desc && typeof desc === 'object') {
-                            enriched = { ...obj, ...desc, position: extractPosition(desc) || extractPosition(obj) };
+                            enriched = {
+                                ...obj,
+                                ...desc,
+                                bounds: desc.bounds || obj.bounds,
+                                position: extractPosition(desc) || extractPosition(obj),
+                            };
                         }
                     } else if (objKey && !directText) {
                         rejectedCount += 1;
@@ -536,16 +652,17 @@
             // 2) Leque curto de no máximo 6 World.lineTrace (APIs reais provadas em produção)
             if (world && typeof world.lineTrace === 'function' && maxTraces > 0 && candidates.length < maxPerScan) {
                 const baseYawRad = (readPlayerYawDeg() * Math.PI) / 180;
-                const start = { x: playerPos.x, y: playerPos.y, z: playerPos.z + 90 };
+                const start = { x: playerPos.x, y: playerPos.y, z: playerPos.z + 65 };
                 const len = Number(cfg.lineTraceLengthCm) || 1400;
-                // Leque frontal/lateral com até 6 raios (0°, ±35°, ±70°, 180°).
+                // Leque frontal/lateral com até 6 raios (0°, ±35°, ±70°, 180°), apontando parte para tronco/base.
                 const offsetsDeg = [0, -35, 35, -70, 70, 180];
+                const endOffsetsZ = [-50, -35, -35, -15, -15, -50];
                 for (let i = 0; i < maxTraces && candidates.length < maxPerScan; i += 1) {
                     const rad = baseYawRad + ((offsetsDeg[i] || 0) * Math.PI) / 180;
                     const end = {
                         x: start.x + Math.cos(rad) * len,
                         y: start.y + Math.sin(rad) * len,
-                        z: start.z - 60,
+                        z: start.z + (endOffsetsZ[i] ?? -35),
                     };
                     let hit = null;
                     traceCount += 1;
@@ -560,6 +677,11 @@
                     }
                     if (!hit || hit.hit === false) continue;
                     traceHits += 1;
+                    if (isInfraActor(hit)) {
+                        recordSample(hit);
+                        infraSkipped += 1;
+                        continue;
+                    }
                     const hitKey = String(hit.levelObject || hit.levelObjectKey || hit.key || '').trim();
                     if (hitKey && seenObjKeys.has(hitKey)) continue;
                     if (hitKey) seenObjKeys.add(hitKey);
@@ -568,10 +690,15 @@
                     if (hitKey && (!hit.mesh && !hit.staticMesh && !hit.actorName)) {
                         const desc = safeDescribe(levelObjects, hitKey, nowTs, describeBudget);
                         if (desc && typeof desc === 'object') {
-                            candidateObj = { ...hit, ...desc, position: extractPosition(desc) || extractPosition(hit) };
+                            candidateObj = {
+                                ...hit,
+                                ...desc,
+                                bounds: desc.bounds || hit.bounds,
+                                position: extractPosition(desc) || extractPosition(hit),
+                            };
                         }
                     }
-                    tryAccept(candidateObj, extractPosition(hit), hitKey);
+                    tryAccept(candidateObj, extractPosition(hit), hitKey, true);
                 }
             }
 
@@ -580,6 +707,7 @@
                 nowTs,
                 menuOpen: false,
                 nearCount,
+                infraSkipped,
                 traceHits,
                 accepted: acceptedCount,
                 rejected: rejectedCount,
@@ -618,7 +746,9 @@
                 emitted,
                 candidates,
                 nearCount,
+                infraSkipped,
                 traceCount,
+                groundTraceCount: groundBudget.used,
                 traceHits,
                 accepted: acceptedCount,
                 rejected: rejectedCount,
@@ -702,6 +832,7 @@
             openMenuSources.clear();
             sentDedupCache.clear();
             describeCache.clear();
+            groundTraceCache.clear();
             if (root && typeof root === 'object' && root.__viccsProceduralNodes && root.__viccsProceduralNodes.scanner === instance) {
                 root.__viccsProceduralNodes.scanner = null;
             }
@@ -782,10 +913,14 @@
 
     const exported = {
         DEFAULT_CONFIG,
+        IGNORED_ACTOR_RE,
         IGNORE_TOKEN_RE,
         WOOD_TOKEN_RE,
         MINING_TOKEN_RE,
         HERB_TOKEN_RE,
+        normalizeSearchText,
+        isInfraActor,
+        anchorToGround,
         classifyCandidate,
         spatialDedupKey,
         isOpenWorldArea,

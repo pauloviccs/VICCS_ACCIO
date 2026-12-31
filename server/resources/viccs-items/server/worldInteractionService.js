@@ -20,9 +20,9 @@ const MAX_LABEL_LEN = 64;
 const DEFAULT_INTERACTION_KEY = 'alt+f';
 
 const BASE_DEFAULTS = Object.freeze({
-    radius: 350,
-    promptDistance: 320,
-    promptOffsetZ: 90,
+    radius: 1050,
+    promptDistance: 1050,
+    promptOffsetZ: 35,
     cooldownMs: 1500,
     respawnSec: 60,
     harvestMethod: 'interact',
@@ -122,7 +122,8 @@ function normalizeWorldNode(raw, defaults = BASE_DEFAULTS) {
     const base = normalizeDefaults(defaults);
     const radius = Math.round(clamp(raw.radius, 50, 2000, base.radius));
     const promptDistance = Math.round(clamp(raw.promptDistance, 25, radius, Math.min(base.promptDistance, radius)));
-    const promptOffsetZ = Math.round(clamp(raw.promptOffsetZ, -1000, 5000, base.promptOffsetZ));
+    const defaultPromptOffsetZ = kind === 'node' ? 35 : base.promptOffsetZ;
+    const promptOffsetZ = Math.round(clamp(raw.promptOffsetZ, -1000, 5000, defaultPromptOffsetZ));
     const cooldownMs = Math.round(clamp(raw.cooldownMs, 0, 3_600_000, base.cooldownMs));
     const defaultRespawn = kind === 'station' ? 0 : base.respawnSec;
     const respawnSec = Math.round(clamp(raw.respawnSec, 0, 86_400, defaultRespawn));
@@ -326,8 +327,9 @@ function createWorldInteractionService({
     function registerDiegetic(node) {
         if (!node || !node.diegetic || node.diegetic.enabled === false) return false;
         const dropId = diegeticIdFor(node.id);
-        const distanceM = Math.round(clamp(node.diegetic.distanceM, 3, 30, BASE_DEFAULTS.diegetic.distanceM));
         const promptDistance = Math.round(clamp(node.promptDistance, 25, 2000, BASE_DEFAULTS.promptDistance));
+        const rawDistM = Math.round(clamp(node.diegetic.distanceM, 3, 30, BASE_DEFAULTS.diegetic.distanceM));
+        const distanceM = Math.round(clamp(Math.max(rawDistM, Math.ceil(promptDistance / 100)), 3, 30, BASE_DEFAULTS.diegetic.distanceM));
         const rawTier = toFiniteNumber(node.metadata?.tier);
         const tier = rawTier !== null && rawTier >= 1 ? Math.trunc(rawTier) : 1;
         const skillId = node.metadata?.skillId ? sanitizeText(node.metadata.skillId, 48, node.subtype) : node.subtype;

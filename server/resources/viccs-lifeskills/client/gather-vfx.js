@@ -117,8 +117,8 @@
                 }),
             }),
             baseRadius: 72,
-            targetHeightOffset: 90,
-            trunkRingOffsets: Object.freeze([24, 92, 160]),
+            targetHeightOffset: 42,
+            trunkRingOffsets: Object.freeze([8, 42, 78]),
             trunkRingScaleMultipliers: Object.freeze([1.0, 0.82, 0.64]),
         }),
     });
@@ -421,6 +421,16 @@
 
         function createShape(suffix, spec) {
             if (!shapesApi || typeof shapesApi.create !== 'function') return null;
+            if (spec && spec.type === 'line') {
+                const from = spec.from;
+                const to = spec.to;
+                if (!from || !to) return null;
+                const dx = Number(to.x) - Number(from.x);
+                const dy = Number(to.y) - Number(from.y);
+                const dz = Number(to.z) - Number(from.z);
+                const dist = Math.hypot(dx, dy, dz);
+                if (!Number.isFinite(dist) || dist < 2) return null;
+            }
             const key = `viccs:gather:${sequence}:${suffix}`;
             try {
                 const res = shapesApi.create(key, spec);
@@ -465,8 +475,8 @@
             if (profile.chain === 'herbology') {
                 createShape('herb-line', {
                     type: 'line',
-                    start: points.muzzle,
-                    end: points.target,
+                    from: points.muzzle,
+                    to: points.target,
                     thickness,
                     color: profile.colors.line,
                 });
@@ -480,8 +490,8 @@
             } else if (profile.chain === 'mining') {
                 createShape('mine-line', {
                     type: 'line',
-                    start: points.muzzle,
-                    end: points.target,
+                    from: points.muzzle,
+                    to: points.target,
                     thickness,
                     color: profile.colors.line,
                 });
@@ -493,16 +503,16 @@
                     color: profile.colors.ring,
                 });
             } else if (profile.chain === 'woodcutting') {
-                // 3 rings concêntricos horizontais ao longo do tronco + line guia
+                // 3 rings concêntricos horizontais na base do tronco + line guia
                 createShape('wood-line', {
                     type: 'line',
-                    start: points.muzzle,
-                    end: { x: points.ground.x, y: points.ground.y, z: points.ground.z + profile.trunkRingOffsets[1] },
+                    from: points.muzzle,
+                    to: { x: points.ground.x, y: points.ground.y, z: points.ground.z + profile.trunkRingOffsets[1] },
                     thickness,
                     color: profile.colors.line,
                 });
                 for (let i = 0; i < 3; i++) {
-                    const zOff = profile.trunkRingOffsets[i] ?? (i * 65 + 24);
+                    const zOff = profile.trunkRingOffsets[i] ?? (i * 35 + 8);
                     const mult = profile.trunkRingScaleMultipliers[i] ?? 1;
                     createShape(`wood-ring-${i}`, {
                         type: 'ring',
@@ -646,13 +656,13 @@
             } else if (chain === 'woodcutting') {
                 createShape('wood-complete-line', {
                     type: 'line',
-                    start: points.muzzle,
-                    end: points.target,
+                    from: points.muzzle,
+                    to: points.target,
                     thickness: ritualScale.thickness,
                     color: profile.colors.line,
                 });
                 for (let i = 0; i < 3; i++) {
-                    const zOff = profile.trunkRingOffsets[i] ?? (i * 65 + 24);
+                    const zOff = profile.trunkRingOffsets[i] ?? (i * 35 + 8);
                     createShape(`wood-complete-ring-${i}`, {
                         type: 'ring',
                         center: { x: points.ground.x, y: points.ground.y, z: points.ground.z + zOff },

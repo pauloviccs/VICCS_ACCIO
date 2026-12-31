@@ -15,6 +15,7 @@ const { resolveOverridesDir } = require('./balanceManifest');
 const WORLDSTATE_SYSTEM = 'viccs_calendar';
 const OVERRIDE_FILENAME = 'viccs-calendar.json';
 const OVERRIDE_POLL_MS = 5000;
+const TICK_INTERVAL_MS = 5000;
 
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -512,6 +513,7 @@ function createCalendarService({
     defaults = null,
     now = Date.now,
     pollIntervalMs = OVERRIDE_POLL_MS,
+    tickIntervalMs = TICK_INTERVAL_MS,
 } = {}) {
     const log = logger && typeof logger === 'object' ? {
         debug: typeof logger.debug === 'function' ? logger.debug.bind(logger) : () => {},
@@ -525,11 +527,21 @@ function createCalendarService({
         : resolveOverridesDir();
     const overrideFilePath = path.join(resolvedOverridesDir, OVERRIDE_FILENAME);
 
+    function getNowMs() {
+        const val = Number(now());
+        return Number.isFinite(val) ? val : Date.now();
+    }
+
     let effectiveConfig = normalizeEffectiveConfig(defaults, null, log);
     let overrideRevision = 0;
     let lastOverrideMtimeMs = null;
     let lastOverrideRaw = null;
     let pollTimer = null;
+    let tickTimer = null;
+    let lastTickAtMs = getNowMs();
+    let accumulatedSeconds = 0;
+    let lastObservedWorldClock = null;
+    let lastPushedWorldClock = null;
     let worldStateRegistered = false;
     let started = false;
     let transitionId = 0;
@@ -641,6 +653,9 @@ function createCalendarService({
             y: snap.year,
             m: snap.month,
             d: snap.day,
+            h: snap.hour,
+            mi: snap.minute,
+            dp: snap.dayPhase,
             s: snap.season,
             dc: snap.decor,
             w: snap.weather,
@@ -851,8 +866,50 @@ function createCalendarService({
         if (metaRow && Number.isInteger(Number(metaRow.tid)) && Number(metaRow.tid) >= 0) {
             transitionId = Number(metaRow.tid);
         }
+        resetClockTracking();
         recomputeDerived();
         return true;
+    }
+
+    function resetClockTracking() {
+        accumulatedSeconds = 0;
+        lastTickAtMs = getNowMs();
+        lastObservedWorldClock = null;
+        lastPushedWorldClock = null;
+    }
+
+    function worldClockChanged(prev, next) {
+        if (!prev || !next) return false;
+        if (next.hour !== undefined && next.hour !== prev.hour) return true;
+        if (next.minute !== undefined && next.minute !== prev.minute) return true;
+        if (next.second !== undefined && next.second !== prev.second) return true;
+        return false;
+    }
+
+    function worldClockMatchesClock(wc, ref) {
+        if (!wc || !ref) return false;
+        if (wc.hour !== undefined && wc.hour !== ref.hour) return false;
+        if (wc.minute !== undefined && wc.minute !== ref.minute) return false;
+        if (wc.second !== undefined && wc.second !== ref.second) return false;
+        return true;
+    }
+
+    function advanceClockSeconds(wholeSeconds) {
+        if (!Number.isFinite(wholeSeconds) || wholeSeconds <= 0) {
+            return { minuteChanged: false, dayOverflow: 0 };
+        }
+        const prevTotalMinutes = state.hour * 60 + state.minute;
+        const totalSec = state.hour * 3600 + state.minute * 60 + state.second + wholeSeconds;
+        const dayOverflow = Math.floor(totalSec / 86400);
+        const daySec = totalSec % 86400;
+        state.hour = Math.floor(daySec / 3600);
+        state.minute = Math.floor((daySec % 3600) / 60);
+        state.second = daySec % 60;
+        const nextTotalMinutes = state.hour * 60 + state.minute;
+        return {
+            minuteChanged: dayOverflow > 0 || nextTotalMinutes !== prevTotalMinutes,
+            dayOverflow,
+        };
     }
 
     function emitChanged({ force = false, beforeSig = null } = {}) {
@@ -959,6 +1016,7 @@ function createCalendarService({
         state.second = parsed.second;
         state.seasonNumber = parsed.seasonNumber;
 
+        resetClockTracking();
         recomputeDerived({ clearManual: opts.keepManualOverrides !== true });
         applyToWorld();
         emitChanged({ force: opts.forceEmit === true, beforeSig });
@@ -1057,11 +1115,35 @@ function createCalendarService({
     function tick() {
         const beforeSig = changeSignature(buildSnapshot());
         const prevHour = state.hour;
+        const nowMs = getNowMs();
+        const elapsedSec = Math.max(0, (nowMs - lastTickAtMs) / 1000);
+        lastTickAtMs = nowMs;
+
         const worldClock = readClockFromWorld();
+        let worldAdvanced = false;
         if (worldClock) {
+            const matchesPushed = lastPushedWorldClock !== null && worldClockMatchesClock(worldClock, lastPushedWorldClock);
+            if (matchesPushed) {
+                lastObservedWorldClock = { ...worldClock };
+                lastPushedWorldClock = null;
+                worldAdvanced = false;
+            } else if (lastObservedWorldClock === null) {
+                worldAdvanced = !worldClockMatchesClock(worldClock, state);
+                lastObservedWorldClock = { ...worldClock };
+            } else {
+                worldAdvanced = worldClockChanged(lastObservedWorldClock, worldClock);
+                if (worldAdvanced) {
+                    lastObservedWorldClock = { ...worldClock };
+                    lastPushedWorldClock = null;
+                }
+            }
+        }
+
+        if (worldAdvanced && worldClock) {
             const nextHour = worldClock.hour !== undefined ? worldClock.hour : state.hour;
             const nextMinute = worldClock.minute !== undefined ? worldClock.minute : state.minute;
             const nextSecond = worldClock.second !== undefined ? worldClock.second : state.second;
+            accumulatedSeconds = 0;
 
             // Detecta virada de meia-noite no relógio do mundo (ex.: 23 -> 0)
             if (prevHour >= 20 && nextHour < 5) {
@@ -1074,6 +1156,21 @@ function createCalendarService({
             state.hour = nextHour;
             state.minute = nextMinute;
             state.second = nextSecond;
+        } else if (effectiveConfig.timeScale > 0 && elapsedSec > 0) {
+            accumulatedSeconds += elapsedSec * effectiveConfig.timeScale;
+            const wholeSeconds = Math.floor(accumulatedSeconds);
+            if (wholeSeconds > 0) {
+                accumulatedSeconds -= wholeSeconds;
+                const { minuteChanged, dayOverflow } = advanceClockSeconds(wholeSeconds);
+                if (dayOverflow > 0) {
+                    lastPushedWorldClock = { hour: state.hour, minute: state.minute, second: state.second };
+                    return advanceDays(dayOverflow);
+                }
+                if (minuteChanged) {
+                    lastPushedWorldClock = { hour: state.hour, minute: state.minute, second: state.second };
+                    callWorldSetter('setTime', [state.hour, state.minute, state.second]);
+                }
+            }
         }
 
         recomputeDerived();
@@ -1099,6 +1196,7 @@ function createCalendarService({
         if (!hydrated) {
             persistState();
         }
+        resetClockTracking();
 
         const interval = Math.max(1000, Math.trunc(Number(pollIntervalMs) || OVERRIDE_POLL_MS));
         pollTimer = setInterval(() => {
@@ -1106,6 +1204,14 @@ function createCalendarService({
         }, interval);
         if (pollTimer && typeof pollTimer.unref === 'function') {
             pollTimer.unref();
+        }
+
+        const tickInterval = Math.max(50, Math.trunc(Number(tickIntervalMs) || TICK_INTERVAL_MS));
+        tickTimer = setInterval(() => {
+            tick();
+        }, tickInterval);
+        if (tickTimer && typeof tickTimer.unref === 'function') {
+            tickTimer.unref();
         }
 
         log.info(`[calendar] Iniciado: ${state.year}-${String(state.month).padStart(2, '0')}-${String(state.day).padStart(2, '0')} (${state.season}/${state.decor}, clima=${state.weather}).`);
@@ -1116,6 +1222,10 @@ function createCalendarService({
         if (pollTimer) {
             clearInterval(pollTimer);
             pollTimer = null;
+        }
+        if (tickTimer) {
+            clearInterval(tickTimer);
+            tickTimer = null;
         }
         started = false;
     }

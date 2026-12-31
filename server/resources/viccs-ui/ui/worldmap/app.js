@@ -25,6 +25,7 @@
         'magic',
         'potion',
         'lifeskill',
+        'nodes',
         'player',
         'waypoint',
     ]);
@@ -53,6 +54,8 @@
         gathering: 'lifeskill',
         station: 'lifeskill',
         crafting: 'lifeskill',
+        node: 'nodes',
+        nodes: 'nodes',
     };
 
     const CATEGORY_LABELS = {
@@ -66,8 +69,15 @@
         magic: 'Magia & Segredo',
         potion: 'Poções & Botânica',
         lifeskill: 'Ofícios',
+        nodes: 'Nós Descobertos',
         player: 'Jogador',
         waypoint: 'Seu Waypoint',
+    };
+
+    const NODE_SKILL_LABELS = {
+        woodcutting: 'Lenha',
+        mining: 'Mineração',
+        herbology: 'Herbologia',
     };
 
     const GLYPH_MAP = {
@@ -85,6 +95,7 @@
         scroll: 'S',
         potion: 'P',
         lifeskill: 'O',
+        nodes: 'N',
         broom: '>',
         travel: 'T',
         landmark: 'L',
@@ -102,6 +113,7 @@
         magic: 'blip_magic.png',
         potion: 'blip_potion.png',
         lifeskill: 'blip_potion.png',
+        nodes: 'blip_potion.png',
     };
 
     const state = {
@@ -145,6 +157,7 @@
         renderedPins: [],
         images: {},
         blipImages: {},
+        customIconImages: {},
         tileCache: null,
         cursorWorld: null,
     };
@@ -193,7 +206,44 @@
         return ICON_CATEGORY_MAP[iconKey] || (cat === 'npc' ? 'npc' : 'landmark');
     }
 
+    function isDirectIconUrl(icon) {
+        const raw = String(icon || '').trim();
+        return /^(?:fw|https?):\/\//i.test(raw) || raw.startsWith('data:image/');
+    }
+
+    function getDirectIconImage(url) {
+        const clean = String(url || '').trim();
+        if (!clean || typeof Image !== 'function') return null;
+        if (!state.customIconImages[clean]) {
+            const img = new Image();
+            img.onload = () => { if (state.open) draw(); };
+            img.onerror = () => { img._failed = true; };
+            img.src = clean;
+            state.customIconImages[clean] = img;
+        }
+        return state.customIconImages[clean];
+    }
+
+    function preloadCustomIcons(entries) {
+        if (!Array.isArray(entries)) return;
+        for (const e of entries) {
+            if (isDirectIconUrl(e?.icon)) getDirectIconImage(e.icon);
+        }
+    }
+
+    function formatNodeSkillLabel(blip) {
+        const raw = String(blip?.skillId || blip?.skill || '').trim().toLowerCase();
+        if (NODE_SKILL_LABELS[raw]) return NODE_SKILL_LABELS[raw];
+        if (blip?.skillLabel) return String(blip.skillLabel).trim();
+        const icon = String(blip?.icon || '');
+        if (/WoodResource/i.test(icon)) return 'Lenha';
+        if (/Moonstone/i.test(icon)) return 'Mineração';
+        if (/Dittany|Mallowsweet|Fluxweed/i.test(icon)) return 'Herbologia';
+        return 'Ofício';
+    }
+
     function resolveBlipImageSrc(entry) {
+        if (isDirectIconUrl(entry?.icon)) return String(entry.icon).trim();
         const key = resolveBlipIconKey(entry);
         const file = BLIP_ICON_FILES[key] || 'blip_landmark.png';
         return `fw://resources/viccs-ui/ui/assets/maps/blips/${file}`;
@@ -386,7 +436,7 @@
             if (!matchesCurrentMapView(entry)) return;
             const semanticCat = resolveBlipCategory(entry);
             // Protege nós de ofícios não descobertos contra vazamento no radar global
-            if ((semanticCat === 'lifeskill' || entry?.requiresDiscovery) && (entry?.nodeId || entry?.requiresDiscovery) && !entry?.alwaysVisible) {
+            if ((semanticCat === 'nodes' || semanticCat === 'lifeskill' || entry?.requiresDiscovery) && (entry?.nodeId || entry?.requiresDiscovery) && !entry?.alwaysVisible) {
                 if (!state.discoveredNodeIds) return;
                 const key = String(entry.nodeId || entry.id || '').trim();
                 if (!key || !state.discoveredNodeIds.has(key)) return;
@@ -458,6 +508,7 @@
             magic: 0,
             potion: 0,
             lifeskill: 0,
+            nodes: 0,
             player: 0,
         };
         for (const b of allForMap) {
@@ -504,7 +555,7 @@
 
                     const dot = document.createElement('span');
                     dot.className = 'wm-legend-dot';
-                    if (blip.id === '__waypoint__' || blip.category === 'player' || (blip.category === 'npc' && !BLIP_ICON_FILES[resolveBlipIconKey(blip)])) {
+                    if (blip.id === '__waypoint__' || blip.category === 'player' || (blip.category === 'npc' && !isDirectIconUrl(blip.icon) && !BLIP_ICON_FILES[resolveBlipIconKey(blip)])) {
                         dot.style.background = blip.color || '#7dd3fc';
                         dot.textContent = GLYPH_MAP[blip.icon] || GLYPH_MAP[blip.category] || 'o';
                     } else if (typeof document.createElement === 'function') {
@@ -529,9 +580,14 @@
                     nm.textContent = blip.label || blip.id;
                     const sub = document.createElement('div');
                     sub.className = 'wm-legend-sub';
-                    sub.textContent = blip.category === 'npc'
-                        ? (blip.npcRole || 'NPC do Mundo')
-                        : (CATEGORY_LABELS[blip.category] || 'Marco');
+                    if (blip.category === 'npc') {
+                        sub.textContent = blip.npcRole || 'NPC do Mundo';
+                    } else if (blip.category === 'nodes') {
+                        const skillLabel = formatNodeSkillLabel(blip);
+                        sub.textContent = blip.tierLabel ? `${skillLabel} · ${blip.tierLabel}` : skillLabel;
+                    } else {
+                        sub.textContent = CATEGORY_LABELS[blip.category] || 'Marco';
+                    }
                     info.append(nm, sub);
 
                     const dist = document.createElement('span');
@@ -576,23 +632,42 @@
                 const inspIcon = $('wm-insp-icon');
                 if (inspIcon) {
                     const inspKey = resolveBlipIconKey(selected);
-                    if (selected.id === '__waypoint__' || selected.category === 'player' || !BLIP_ICON_FILES[inspKey]) {
+                    const hasDirect = isDirectIconUrl(selected.icon);
+                    if (selected.id === '__waypoint__' || selected.category === 'player' || (!hasDirect && !BLIP_ICON_FILES[inspKey])) {
                         inspIcon.classList.add('hidden');
                     } else {
+                        inspIcon.onerror = () => inspIcon.classList.add('hidden');
                         inspIcon.src = resolveBlipImageSrc(selected);
                         inspIcon.classList.remove('hidden');
                     }
                 }
                 if ($('wm-insp-cat')) {
-                    $('wm-insp-cat').textContent = selected.category === 'npc'
-                        ? `NPC · ${selected.npcRole || 'Personagem'}`
-                        : (CATEGORY_LABELS[selected.category] || 'Marco');
+                    if (selected.category === 'npc') {
+                        $('wm-insp-cat').textContent = `NPC · ${selected.npcRole || 'Personagem'}`;
+                    } else if (selected.category === 'nodes') {
+                        $('wm-insp-cat').textContent = `Nó Descoberto · ${formatNodeSkillLabel(selected)}`;
+                    } else {
+                        $('wm-insp-cat').textContent = CATEGORY_LABELS[selected.category] || 'Marco';
+                    }
                 }
                 if ($('wm-insp-title')) $('wm-insp-title').textContent = selected.label || selected.id;
-                if ($('wm-insp-desc')) $('wm-insp-desc').textContent = selected.description || 'Localização oficial no mundo bruxo.';
+                if ($('wm-insp-desc')) {
+                    if (selected.description) {
+                        $('wm-insp-desc').textContent = selected.description;
+                    } else if (selected.category === 'nodes') {
+                        const skillLabel = formatNodeSkillLabel(selected);
+                        $('wm-insp-desc').textContent = `Nó de ${skillLabel} descoberto${selected.procedural ? ' (Silvestre)' : ''}.`;
+                    } else {
+                        $('wm-insp-desc').textContent = 'Localização oficial no mundo bruxo.';
+                    }
+                }
                 const dist = formatDist(selected.position);
                 const coords = `X: ${Math.round(selected.position.x)} · Y: ${Math.round(selected.position.y)}`;
-                if ($('wm-insp-meta')) $('wm-insp-meta').textContent = dist ? `${dist} · ${coords}` : coords;
+                const metaParts = [];
+                if (selected.category === 'nodes' && selected.tierLabel) metaParts.push(selected.tierLabel);
+                if (dist) metaParts.push(dist);
+                metaParts.push(coords);
+                if ($('wm-insp-meta')) $('wm-insp-meta').textContent = metaParts.join(' · ');
 
                 const routeBtn = $('wm-insp-route');
                 if (routeBtn) {
@@ -649,8 +724,11 @@
 
     function drawMarkerShape(x, y, blip, isSelected, isHovered) {
         const iconKey = resolveBlipIconKey(blip);
-        const sprite = (blip.id !== '__waypoint__' && blip.category !== 'player') ? state.blipImages[iconKey] : null;
-        const baseRadius = isSelected ? 15 : (isHovered ? 13.5 : (blip.category === 'quest' ? 13 : 11.5));
+        const directSprite = (blip.id !== '__waypoint__' && blip.category !== 'player' && isDirectIconUrl(blip.icon))
+            ? getDirectIconImage(blip.icon)
+            : null;
+        const fallbackSprite = (blip.id !== '__waypoint__' && blip.category !== 'player') ? state.blipImages[iconKey] : null;
+        const baseRadius = isSelected ? 15 : (isHovered ? 13.5 : (blip.category === 'quest' ? 13 : (blip.category === 'nodes' ? 12.5 : 11.5)));
         const fill = blip.color || '#d4af37';
 
         ctx.save();
@@ -674,13 +752,27 @@
             ctx.stroke();
         }
 
-        if (sprite && sprite.complete && sprite.naturalWidth > 0 && typeof ctx.drawImage === 'function') {
+        if (directSprite && !directSprite._failed && directSprite.complete && directSprite.naturalWidth > 0 && typeof ctx.drawImage === 'function') {
+            const drawSz = baseRadius * 1.68;
+            ctx.beginPath();
+            ctx.arc(0, 0, baseRadius, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(10, 8, 8, 0.88)';
+            ctx.fill();
+            ctx.lineWidth = 1.6;
+            ctx.strokeStyle = fill;
+            ctx.stroke();
+            ctx.drawImage(directSprite, -drawSz / 2, -drawSz / 2, drawSz, drawSz);
+            ctx.restore();
+            return baseRadius;
+        }
+
+        if (fallbackSprite && fallbackSprite.complete && fallbackSprite.naturalWidth > 0 && typeof ctx.drawImage === 'function') {
             const drawSz = baseRadius * 2.15;
             ctx.beginPath();
             ctx.arc(0, 0, baseRadius * 0.92, 0, Math.PI * 2);
             ctx.fillStyle = 'rgba(10, 8, 8, 0.78)';
             ctx.fill();
-            ctx.drawImage(sprite, -drawSz / 2, -drawSz / 2, drawSz, drawSz);
+            ctx.drawImage(fallbackSprite, -drawSz / 2, -drawSz / 2, drawSz, drawSz);
             ctx.restore();
             return baseRadius;
         }
@@ -925,23 +1017,31 @@
             const rad = drawMarkerShape(sx, sy, blip, isSel, isHov);
             state.renderedPins.push({ blip, x: sx, y: sy, r: rad + 6 });
 
-            if (isSel || isHov || blip.category === 'quest' || blip.category === 'npc' && state.camera.zoom >= 1.2 || blip.sourceType === 'admin' || blip.id === '__waypoint__' || state.camera.zoom >= 1.65) {
+            const showLabel = isSel
+                || isHov
+                || blip.category === 'quest'
+                || (blip.category === 'nodes' && (state.category === 'nodes' || state.camera.zoom >= 1.35))
+                || (blip.category === 'npc' && state.camera.zoom >= 1.2)
+                || blip.sourceType === 'admin'
+                || blip.id === '__waypoint__'
+                || state.camera.zoom >= 1.65;
+            if (showLabel) {
                 const txt = String(blip.label || '');
                 if (txt) {
                     ctx.save();
                     ctx.font = '600 11px "Cinzel", Georgia, serif';
-                    const tw = Math.min(210, ctx.measureText(txt).width + 14);
-                    const lx = sx - tw / 2;
-                    const ly = sy - rad - 24;
+                    const tw = Math.ceil(ctx.measureText(txt).width) + 16;
+                    const lx = Math.max(8, Math.min(cssW - tw - 8, sx - tw / 2));
+                    const ly = Math.max(8, sy - rad - 24);
                     ctx.fillStyle = 'rgba(10, 8, 8, 0.94)';
                     ctx.strokeStyle = isSel ? '#F5D276' : 'rgba(216, 155, 53, 0.45)';
                     ctx.lineWidth = 1;
-                    ctx.fillRect(lx, ly, tw, 18);
-                    ctx.strokeRect(lx, ly, tw, 18);
+                    ctx.fillRect(lx, ly, tw, 19);
+                    ctx.strokeRect(lx, ly, tw, 19);
                     ctx.fillStyle = '#f3ede2';
                     ctx.textAlign = 'center';
                     ctx.textBaseline = 'middle';
-                    ctx.fillText(txt, sx, ly + 9, 200);
+                    ctx.fillText(txt, lx + tw / 2, ly + 9.5);
                     ctx.restore();
                 }
             }
@@ -1307,7 +1407,10 @@
         if (Number.isFinite(Number(d.playerYaw))) state.playerYaw = Number(d.playerYaw);
         if ('waypoint' in d) state.waypoint = d.waypoint || null;
         if (Array.isArray(d.quests)) state.sources.quests = d.quests;
-        if (Array.isArray(d.custom)) state.sources.custom = d.custom;
+        if (Array.isArray(d.custom)) {
+            state.sources.custom = d.custom;
+            preloadCustomIcons(d.custom);
+        }
         if (Array.isArray(d.locations)) state.sources.locations = d.locations;
         if (Array.isArray(d.npcs)) state.sources.npcs = d.npcs;
         if (Array.isArray(d.native)) state.sources.native = d.native;
@@ -1339,7 +1442,10 @@
         if (Number.isFinite(Number(d.playerYaw))) state.playerYaw = Number(d.playerYaw);
         if ('waypoint' in d) state.waypoint = d.waypoint || null;
         if (Array.isArray(d.quests)) state.sources.quests = d.quests;
-        if (Array.isArray(d.custom)) state.sources.custom = d.custom;
+        if (Array.isArray(d.custom)) {
+            state.sources.custom = d.custom;
+            preloadCustomIcons(d.custom);
+        }
         if (Array.isArray(d.locations)) state.sources.locations = d.locations;
         if (Array.isArray(d.npcs)) state.sources.npcs = d.npcs;
         if (Array.isArray(d.native)) state.sources.native = d.native;

@@ -74,9 +74,38 @@ function createWorldMapBridge({
         gathering: 'lifeskill',
         station: 'lifeskill',
         crafting: 'lifeskill',
+        node: 'nodes',
+        nodes: 'nodes',
         landmark: 'landmark',
         flag: 'landmark',
     };
+
+    const NODE_SKILL_ICONS = Object.freeze({
+        woodcutting: 'fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_WoodResource.png',
+        mining: 'fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Moonstone.png',
+        herbology: 'fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Dittany.png',
+    });
+    const NODE_FALLBACK_ICON = 'fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Forage.png';
+    const NODE_SKILL_LABELS = Object.freeze({
+        woodcutting: 'Lenha',
+        mining: 'Mineração',
+        herbology: 'Herbologia',
+    });
+    const NODE_SKILL_COLORS = Object.freeze({
+        woodcutting: '#d97706',
+        mining: '#94a3b8',
+        herbology: '#4ade80',
+    });
+
+    function resolveNodeSkillId(node) {
+        const raw = String(node?.skillId || node?.skill || '').trim().toLowerCase();
+        if (NODE_SKILL_LABELS[raw]) return raw;
+        return raw || '';
+    }
+
+    function resolveNodeIcon(skillId) {
+        return NODE_SKILL_ICONS[skillId] || NODE_FALLBACK_ICON;
+    }
 
     function normalizeBlipRecord(entry) {
         if (!entry || typeof entry !== 'object') return null;
@@ -119,6 +148,9 @@ function createWorldMapBridge({
             },
             radiusCm: Math.max(0, Number(entry.radiusCm) || 0),
             nodeId: entry.nodeId ? String(entry.nodeId) : null,
+            skillId: entry.skillId ? String(entry.skillId).trim().toLowerCase() : '',
+            skillLabel: entry.skillLabel ? String(entry.skillLabel).trim() : '',
+            procedural: entry.procedural === true,
             requiresDiscovery: entry.requiresDiscovery === true,
             alwaysVisible: entry.alwaysVisible === true,
             audience: String(entry.audience || 'all').trim().toLowerCase() || 'all',
@@ -158,8 +190,37 @@ function createWorldMapBridge({
         return cachedCustomBlips;
     }
 
-    function collectLifeSkillCustomBlips() {
+    async function collectLifeSkillCustomBlips(player = null) {
         const out = [];
+        const proceduralNodeIds = [];
+        const buildNodeBlip = (n, { procedural = false } = {}) => {
+            if (!n || !n.id || !n.position) return null;
+            const skillId = resolveNodeSkillId(n);
+            const skillLabel = NODE_SKILL_LABELS[skillId] || 'Ofício';
+            const tierLabel = formatStationTierLabel(n);
+            const isProc = procedural || n.metadata?.procedural === true;
+            const descParts = [`Nó de ${skillLabel}${isProc ? ' (Silvestre)' : ''}`];
+            if (tierLabel) descParts.push(tierLabel);
+            return normalizeBlipRecord({
+                id: `ls_node_${n.id}`,
+                nodeId: n.id,
+                label: n.label || n.id,
+                description: descParts.join(' · '),
+                category: 'nodes',
+                kind: 'node',
+                skillId,
+                skillLabel,
+                procedural: isProc,
+                tierLabel,
+                color: NODE_SKILL_COLORS[skillId] || '#a3e635',
+                alwaysVisible: false,
+                requiresDiscovery: true,
+                areaId: n.mapId || 'Overland',
+                position: n.position,
+                icon: resolveNodeIcon(skillId),
+                priority: 52,
+            });
+        };
         try {
             const lsApi = getOptApi?.('viccs-lifeskills');
             const stationsList = typeof lsApi?.stations?.list === 'function' ? lsApi.stations.list() : [];
@@ -186,28 +247,30 @@ function createWorldMapBridge({
             const nodesList = typeof lsApi?.stations?.listNodes === 'function' ? lsApi.stations.listNodes() : [];
             if (Array.isArray(nodesList)) {
                 for (const n of nodesList) {
-                    if (!n || !n.id || !n.position) continue;
-                    out.push(normalizeBlipRecord({
-                        id: `ls_node_${n.id}`,
-                        nodeId: n.id,
-                        label: n.label || n.id,
-                        category: 'lifeskill',
-                        kind: 'node',
-                        alwaysVisible: false,
-                        requiresDiscovery: true,
-                        areaId: n.mapId || 'Overland',
-                        position: n.position,
-                        icon: n.icon,
-                    }));
+                    const blip = buildNodeBlip(n, { procedural: false });
+                    if (blip) out.push(blip);
+                }
+            }
+            if (player && typeof lsApi?.stations?.listProceduralNodes === 'function') {
+                const procList = await lsApi.stations.listProceduralNodes(player);
+                if (Array.isArray(procList)) {
+                    for (const pn of procList) {
+                        const blip = buildNodeBlip(pn, { procedural: true });
+                        if (blip) {
+                            out.push(blip);
+                            const pid = String(pn.id || '').trim();
+                            if (pid) proceduralNodeIds.push(pid);
+                        }
+                    }
                 }
             }
         } catch (_) { }
-        return out.filter(Boolean);
+        return { blips: out.filter(Boolean), proceduralNodeIds };
     }
 
-    function getAllCustomBlips() {
+    async function getAllCustomBlips(player = null) {
         const adminBlips = getAdminCustomBlips();
-        const lsBlips = collectLifeSkillCustomBlips();
+        const { blips: lsBlips, proceduralNodeIds } = await collectLifeSkillCustomBlips(player);
         const out = [];
         const seen = new Set();
         for (const item of [...adminBlips, ...lsBlips]) {
@@ -218,7 +281,7 @@ function createWorldMapBridge({
             }
             out.push(item);
         }
-        return out;
+        return { blips: out, proceduralNodeIds };
     }
 
     async function getPlayerVisibilityContext(player) {
@@ -286,7 +349,7 @@ function createWorldMapBridge({
         for (const b of blips || []) {
             if (!b || b.enabled === false) continue;
             // Nós de ofícios não descobertos nunca vazam no radar global
-            if ((b.category === 'lifeskill' || b.requiresDiscovery) && (b.nodeId || b.requiresDiscovery) && !b.alwaysVisible) {
+            if ((b.category === 'nodes' || b.category === 'lifeskill' || b.requiresDiscovery) && (b.nodeId || b.requiresDiscovery) && !b.alwaysVisible) {
                 const key = String(b.nodeId || b.id || '').trim();
                 if (!key || !discoveredNodeIds.has(key)) continue;
             }
@@ -423,7 +486,11 @@ function createWorldMapBridge({
         const wmCfg = buildWorldMapConfigPayload(config, activeWorldMaps);
         const ctx = await getPlayerVisibilityContext(player);
         const discoveredNodeIds = await resolveDiscoveredNodeIds(player, options);
-        const customBlips = filterCustomBlipsForContext(getAllCustomBlips(), ctx, discoveredNodeIds);
+        const { blips: allCustomBlips, proceduralNodeIds } = await getAllCustomBlips(player);
+        for (const pid of proceduralNodeIds) {
+            if (pid) discoveredNodeIds.add(pid);
+        }
+        const customBlips = filterCustomBlipsForContext(allCustomBlips, ctx, discoveredNodeIds);
         const staticLocations = wmCfg.showLocations ? loadStaticLocations() : [];
         const waypoint = playerWaypoints.get(player.id) || null;
         const players = collectVisiblePlayersFor(player, wmCfg, ctx.staff);

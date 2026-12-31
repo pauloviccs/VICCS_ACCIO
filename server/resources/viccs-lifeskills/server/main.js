@@ -203,6 +203,7 @@ const stationsApi = Object.freeze({
     list: () => allStations.map((s) => ({ ...s })),
     get: (id) => stationsById.get(id) || null,
     listNodes: () => allNodes.map((n) => ({ ...n })),
+    listProceduralNodes: (player) => proceduralNodes.getNodesForPlayer(player),
     getNode: (id) => nodesById.get(id) || null,
     discoverNode: (player, nodeId) => {
         const node = nodesById.get(nodeId);
@@ -275,6 +276,9 @@ function registerWorldObjects() {
             tier: node.tier ?? 1,
             requiredTool: node.requiredTool || null,
             icon: node.icon || null,
+            radius: Math.max(Number(node.radius) || 0, 1050),
+            promptDistance: Math.max(Number(node.promptDistance) || 0, 1050),
+            promptOffsetZ: 35,
             interactionKey: 'alt+f',
             standalonePrompt: false,
             kind: 'node',

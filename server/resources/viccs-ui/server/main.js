@@ -1022,7 +1022,7 @@ async function collectWorldEyeCandidates(player, scan = null) {
             actionLabel: entry.actionLabel || 'Interagir',
             controlHint: 'F',
             position: entry.position || null,
-            promptDistance: entry.promptDistance || entry.radius || Number(config.eye?.radiusCm) || 1800,
+            promptDistance: Math.max(Number(entry.promptDistance) || 0, Number(entry.radius) || 0, 0) || Number(config.eye?.radiusCm) || 1800,
             priority: entry.priority || 0,
             levelObjectKey: entry.levelObjectKey || null,
             actorName: entry.actorName || null,
@@ -1242,10 +1242,17 @@ async function handleEyeTrigger(player, rawPayload) {
                 }));
                 return;
             }
+            let failReason = 'Aproxime-se ou conclua o menu atual antes de interagir.';
+            if (evaluated.distanceCm !== null && Number.isFinite(Number(evaluated.distanceCm))) {
+                const distM = (Number(evaluated.distanceCm) / 100).toFixed(1).replace('.', ',');
+                const maxCm = Math.max(120, Number(candidate.promptDistance) || Number(candidate.radius) || Number(config.eye?.radiusCm) || 1800);
+                const maxM = (maxCm / 100).toFixed(1).replace('.', ',');
+                failReason = `Não foi possível interagir (${distM} m / máx. ${maxM} m) — verifique distância ou feche menus abertos.`;
+            }
             player.emit('viccs:ui:eye:feedback', JSON.stringify({
                 ok: false,
                 state: 'unavailable',
-                reason: 'Aproxime-se ou conclua o menu atual antes de interagir.',
+                reason: failReason,
             }));
             audioCue(player, 'denied', 1.5);
             return;

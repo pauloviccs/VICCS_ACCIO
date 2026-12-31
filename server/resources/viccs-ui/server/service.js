@@ -268,7 +268,9 @@ function evaluateEyeTarget(candidate, context = {}) {
         reason = String(candidate.reason || 'Indisponível no momento').slice(0, 140);
     } else if (dist !== null && dist > promptDistance) {
         state = EYE_TARGET_STATES.UNAVAILABLE;
-        reason = 'Aproxime-se para interagir';
+        const distM = (dist / 100).toFixed(1).replace('.', ',');
+        const maxM = (promptDistance / 100).toFixed(1).replace('.', ',');
+        reason = `Fora do alcance (${distM} m / máx. ${maxM} m)`;
     }
 
     const controlHint = String(candidate.controlHint || 'F').trim().slice(0, 16) || 'F';
@@ -395,7 +397,16 @@ function selectMagicEyeTarget({
             const dz = (Number(evaluated.position.z) || 0) - aim.start.z;
             const mag = Math.sqrt((dx * dx) + (dy * dy) + (dz * dz));
             const dot = mag > 1 ? ((dx * aim.forward.x) + (dy * aim.forward.y) + (dz * aim.forward.z)) / mag : 1;
-            if (!matchedByTrace && dot < minDot) {
+            const effectivePromptDist = Math.max(120, Number(rawCandidate.promptDistance) || Number(rawCandidate.radius) || maxRadiusCm);
+            let effectiveMinDot = minDot;
+            if (evaluated.distanceCm !== null && evaluated.distanceCm <= effectivePromptDist) {
+                if (evaluated.distanceCm <= 400) {
+                    effectiveMinDot = Math.min(minDot, 0.55);
+                } else if (evaluated.distanceCm <= 1050) {
+                    effectiveMinDot = Math.min(minDot, 0.72);
+                }
+            }
+            if (!matchedByTrace && dot < effectiveMinDot) {
                 continue;
             }
             score += dot * 500;

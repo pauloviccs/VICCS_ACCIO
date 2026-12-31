@@ -502,8 +502,9 @@ test('12w HUD fade #hud-crest <-> #hud-crest-logo e higiene estática (zero back
     const hudCss = fs.readFileSync(HUD_CSS, 'utf8');
     const hudApp = fs.readFileSync(HUD_APP, 'utf8');
 
-    assert.match(hudHtml, /class="hud-crest-wrap hud-crest-medallion"[\s\S]*?id="hud-crest"[\s\S]*?id="hud-crest-logo"[^>]*accio-roleplay-identidade\.svg[\s\S]*?id="hud-level-badge"/);
-    assert.match(hudCss, /\.hud-crest-logo\s*\{[\s\S]*?position:\s*absolute;[\s\S]*?object-fit:\s*contain;[\s\S]*?animation:\s*hudCrestLogoFade\s+10s/);
+    assert.match(hudHtml, /class="hud-crest-wrap hud-crest-medallion"[\s\S]*?id="hud-crest"[\s\S]*?id="hud-crest-logo"[^>]*ACCIO_4Colors_RBG\.svg[\s\S]*?id="hud-level-badge"/);
+    assert.match(hudCss, /\.hud-crest-logo\s*\{[\s\S]*?width:\s*56px;[\s\S]*?height:\s*56px;[\s\S]*?position:\s*absolute;|position:\s*absolute;[\s\S]*?width:\s*56px;[\s\S]*?height:\s*56px;[\s\S]*?object-fit:\s*contain;[\s\S]*?animation:\s*hudCrestLogoFade\s+10s/);
+    assert.match(hudCss, /\.hud-crest-logo\s*\{[\s\S]*?width:\s*50px;[\s\S]*?height:\s*50px;/);
     assert.match(hudCss, /@keyframes\s+hudCrestEmblemFade/);
     assert.match(hudCss, /@keyframes\s+hudCrestLogoFade/);
     assert.match(hudCss, /\.hud-root\.reduce-motion\s+\.hud-crest-logo/);
@@ -625,4 +626,206 @@ test('12w contrato real servidor -> ui/gringottes e ui/book/gringottes-tab (camp
     } finally {
         global.document = prevDocument;
     }
+});
+
+test('12x ui/gringottes: listener CEF via window.addEventListener (CustomEvent.detail), ícone da chave e aviso hasKey=false / vault_key_required', () => {
+    const { byId, document } = createGringottesDocument();
+    const winListeners = new Map();
+    const callEvents = [];
+    const fakeWindow = {
+        document,
+        addEventListener(ev, fn) {
+            if (!winListeners.has(ev)) winListeners.set(ev, []);
+            winListeners.get(ev).push(fn);
+        },
+        callEvent(ev, payload) {
+            callEvents.push({ ev, payload });
+        },
+    };
+    const sandbox = {
+        window: fakeWindow,
+        document,
+        console,
+        Date,
+        Math,
+        JSON,
+        Object,
+        Array,
+        String,
+        Number,
+        Boolean,
+        Set,
+        RegExp,
+        Error,
+        setTimeout,
+        clearTimeout,
+    };
+    fakeWindow.window = fakeWindow;
+    vm.runInNewContext(fs.readFileSync(GRINGOTTES_JS, 'utf8'), sandbox, { filename: 'ui/gringottes/app.js' });
+
+    // Ready emitido no boot sem precisar de window.Web.on
+    assert.ok(callEvents.some((e) => e.ev === 'gringottes:ready'));
+    for (const ev of [
+        'viccs:gringottes:open',
+        'viccs:gringottes:state',
+        'viccs:gringottes:result',
+        'viccs:gringottes:close',
+        'viccs:ui:theme',
+    ]) {
+        assert.ok(winListeners.has(ev), `faltou listener window.addEventListener para ${ev}`);
+    }
+
+    const emitCustom = (ev, detail) => {
+        for (const fn of (winListeners.get(ev) || [])) {
+            fn({ type: ev, detail });
+        }
+    };
+
+    // Recebe viccs:gringottes:open via CustomEvent.detail (inclusive sem chave)
+    emitCustom('viccs:gringottes:open', JSON.stringify({
+        opened: true,
+        hasKey: false,
+        characterName: 'Harry',
+        backpackItems: [],
+        vaultItems: [],
+    }));
+    assert.equal(byId.get('gringottes-overlay').classList.contains('hidden'), false);
+    assert.equal(byId.get('gr-feedback').classList.contains('hidden'), false);
+    assert.equal(byId.get('gr-feedback').classList.contains('is-warning'), true);
+    assert.match(byId.get('gr-feedback').textContent, /Chave do Cofre/i);
+    assert.match(byId.get('gr-feedback').textContent, /banqueiro de Gringottes/i);
+
+    // Tema via CustomEvent.detail
+    emitCustom('viccs:ui:theme', { house: 'slytherin' });
+    assert.equal(document.documentElement.getAttribute('data-house-theme'), 'slytherin');
+
+    // Estado com chave limpa o aviso e resolve ícone de gringottes_vault_key
+    emitCustom('viccs:gringottes:state', {
+        opened: true,
+        hasKey: true,
+        backpackItems: [
+            { itemId: 'gringottes_vault_key', name: 'Chave do Cofre', quantity: 1 },
+        ],
+        vaultItems: [],
+    });
+    assert.equal(byId.get('gr-feedback').classList.contains('hidden'), true);
+    assert.equal(
+        fakeWindow.ViccsGringottesModal.resolveItemIcon({ itemId: 'gringottes_vault_key' }),
+        'fw://resources/viccs-ui/ui/assets/hl/items/UI_T_Quest_KeyOfAdmittance.png',
+    );
+    assert.equal(
+        fakeWindow.ViccsGringottesModal.resolveItemIcon({ name: 'Chave do Cofre Privativo' }),
+        'fw://resources/viccs-ui/ui/assets/hl/items/UI_T_Quest_KeyOfAdmittance.png',
+    );
+
+    // Result vault_key_required exibe aviso claro
+    emitCustom('viccs:gringottes:result', { ok: false, code: 'vault_key_required' });
+    assert.equal(byId.get('gr-feedback').classList.contains('is-warning'), true);
+    assert.match(byId.get('gr-feedback').textContent, /Chave do Cofre/i);
+
+    // Close via CustomEvent.detail
+    emitCustom('viccs:gringottes:close', {});
+    assert.equal(byId.get('gringottes-overlay').classList.contains('hidden'), true);
+});
+
+test('12x client bridge: watchdog solta lease/HUD/escape se gringottes:ready nunca chegar e faz rollback em erro', () => {
+    const serverListeners = new Map();
+    const webListeners = new Map();
+    const notifications = [];
+    const swallowed = [];
+    const timers = [];
+    let nextTimerId = 1;
+    let leaseActive = false;
+    let viewIdToReturn = 77;
+    let showShouldThrow = false;
+    let hiddenCalls = 0;
+
+    const sandbox = {
+        console,
+        Date,
+        Math,
+        JSON,
+        setTimeout: (fn, ms) => {
+            const id = nextTimerId++;
+            timers.push({ id, fn, ms, cleared: false });
+            return id;
+        },
+        clearTimeout: (id) => {
+            const t = timers.find((item) => item.id === id);
+            if (t) t.cleared = true;
+        },
+        setInterval: () => 1,
+        clearInterval: () => {},
+        Imports: {
+            get: (name) => {
+                if (name === 'hmp-ui') {
+                    return { notify: (msg) => notifications.push(msg) };
+                }
+                return {
+                    input: {
+                        shortcuts: { register: () => () => {} },
+                        controls: {
+                            held: () => false,
+                            acquire: () => {
+                                leaseActive = true;
+                                return { release: () => { leaseActive = false; } };
+                            },
+                        },
+                    },
+                    ui: { notify: (msg) => notifications.push(msg) },
+                };
+            },
+        },
+        Events: {
+            on: (ev, fn) => serverListeners.set(ev, fn),
+            emit: () => {},
+            emitServer: () => {},
+        },
+        Web: {
+            createView: (url) => (url.includes('/gringottes/') ? viewIdToReturn : 1),
+            on: (viewId, ev, fn) => {
+                if (viewId === 77) webListeners.set(ev, fn);
+            },
+            emit: () => {},
+            showView: (viewId) => {
+                if (viewId === 77 && showShouldThrow) throw new Error('CEF crash');
+            },
+            hideView: (viewId) => { if (viewId === 77) hiddenCalls += 1; },
+            focusView: () => {},
+            destroyView: () => {},
+        },
+        Game: {
+            setPauseMenuEnabled: () => {},
+            areControlsLocked: () => false,
+            setKeySwallowed: (key, val) => swallowed.push({ key, val }),
+        },
+    };
+
+    vm.runInNewContext(fs.readFileSync(CLIENT_MAIN, 'utf8'), sandbox, { filename: 'viccs-ui/client/main.js' });
+
+    // 1) Se ensureGringottesView() falhar de imediato, não trava nem esconde nada
+    viewIdToReturn = -1;
+    serverListeners.get('viccs:gringottes:open')(JSON.stringify({ opened: false }));
+    assert.equal(leaseActive, false);
+    assert.equal(notifications.length, 1);
+    assert.match(notifications[0].description, /Não foi possível abrir o cofre de Gringottes/);
+
+    // 2) Se a view é criada mas gringottes:ready nunca chega, watchdog de 3500ms limpa tudo
+    viewIdToReturn = 77;
+    serverListeners.get('viccs:gringottes:open')(JSON.stringify({ opened: false }));
+    const watchdog = timers.find((t) => !t.cleared && t.ms === 3500);
+    assert.ok(watchdog, 'watchdog de 3500ms deveria estar agendado');
+    watchdog.fn();
+    assert.equal(leaseActive, false);
+    assert.ok(hiddenCalls >= 1);
+    assert.equal(swallowed.some((s) => s.key === 'escape' && s.val === true), false);
+    assert.equal(notifications.length, 2);
+
+    // 3) Quando gringottes:ready chega e Web.showView lança exceção, rollback solta lease e escape
+    showShouldThrow = true;
+    serverListeners.get('viccs:gringottes:open')(JSON.stringify({ opened: false }));
+    webListeners.get('gringottes:ready')();
+    assert.equal(leaseActive, false);
+    assert.ok(swallowed.some((s) => s.key === 'escape' && s.val === false));
+    assert.equal(notifications.length, 3);
 });

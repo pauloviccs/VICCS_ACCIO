@@ -23,6 +23,7 @@ let gringottesOpen = false;
 let gringottesLease = null;
 let pendingGringottesOpen = null;
 let pendingGringottesState = null;
+let gringottesReadyWatchdog = null;
 
 let radialView = -1;
 let radialReady = false;
@@ -4818,6 +4819,21 @@ function stopWorldMapPoll() {
     }
 }
 
+function clearGringottesReadyWatchdog() {
+    if (gringottesReadyWatchdog !== null) {
+        try { clearTimeout(gringottesReadyWatchdog); } catch (_) { }
+        gringottesReadyWatchdog = null;
+    }
+}
+
+function releaseGringottesLease() {
+    try {
+        if (typeof gringottesLease === 'function') gringottesLease();
+        else gringottesLease?.release?.();
+    } catch (_) { }
+    gringottesLease = null;
+}
+
 function ensureGringottesView() {
     if (gringottesView >= 0) return true;
     gringottesView = Web.createView(GRINGOTTES_URL, { visible: false, focus: false, zIndex: 218 });
@@ -4826,6 +4842,7 @@ function ensureGringottesView() {
     const toJson = (raw) => (typeof raw === 'string' ? raw : JSON.stringify(raw || {}));
 
     Web.on(gringottesView, 'gringottes:ready', () => {
+        clearGringottesReadyWatchdog();
         gringottesReady = true;
         try { Web.emit(gringottesView, 'viccs:ui:theme', { house: currentHouseTheme }); } catch (_) { }
         if (pendingGringottesOpen !== null) {
@@ -4861,34 +4878,68 @@ function ensureGringottesView() {
 }
 
 function openGringottesOverlay(payload = {}) {
+    if (!ensureGringottesView()) {
+        clearGringottesReadyWatchdog();
+        pendingGringottesOpen = null;
+        notifyClient('Não foi possível abrir o cofre de Gringottes agora. Tente novamente.', 'warning', 'Gringottes');
+        return;
+    }
+    if (!gringottesReady) {
+        pendingGringottesOpen = payload;
+        clearGringottesReadyWatchdog();
+        gringottesReadyWatchdog = setTimeout(() => {
+            gringottesReadyWatchdog = null;
+            if (gringottesReady) return;
+            pendingGringottesOpen = null;
+            gringottesOpen = false;
+            releaseGringottesLease();
+            setBookHudHidden(false);
+            setMenuNametagSuppressed('gringottes', false);
+            setEscapeSwallowed(false);
+            if (gringottesView >= 0) {
+                try { Web.focusView(gringottesView, false); } catch (_) { }
+                try { Web.hideView(gringottesView); } catch (_) { }
+            }
+            notifyClient('Não foi possível abrir o cofre de Gringottes agora. Tente novamente.', 'warning', 'Gringottes');
+        }, 3500);
+        return;
+    }
+    clearGringottesReadyWatchdog();
+    pendingGringottesOpen = null;
     setNativePauseSuppressed(true);
     setEscapeSwallowed(true);
     closeEyeOverlay();
     closeBookOverlay(true);
     closeWorldMapOverlay();
     closeParchment();
-    if (!ensureGringottesView() || !gringottesReady) {
-        pendingGringottesOpen = payload;
-        return;
-    }
-    pendingGringottesOpen = null;
     if (!gringottesOpen) {
         try {
             gringottesLease = Hmp.input.controls.acquire({ resource: 'viccs-ui', id: 'gringottes' });
+            setMenuNametagSuppressed('gringottes', true);
+            setBookHudHidden(true);
+            Web.showView(gringottesView);
+            Web.focusView(gringottesView, true);
+            gringottesOpen = true;
+            try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-ui:gringottes', open: true })); } catch (_) { }
         } catch (_) {
-            gringottesLease = null;
+            releaseGringottesLease();
+            gringottesOpen = false;
+            setMenuNametagSuppressed('gringottes', false);
+            setBookHudHidden(false);
+            setEscapeSwallowed(false);
+            if (gringottesView >= 0) {
+                try { Web.focusView(gringottesView, false); } catch (_) { }
+                try { Web.hideView(gringottesView); } catch (_) { }
+            }
+            notifyClient('Não foi possível abrir o cofre de Gringottes agora. Tente novamente.', 'warning', 'Gringottes');
+            return;
         }
-        setMenuNametagSuppressed('gringottes', true);
-        setBookHudHidden(true);
-        Web.showView(gringottesView);
-        Web.focusView(gringottesView, true);
-        gringottesOpen = true;
-        try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-ui:gringottes', open: true })); } catch (_) { }
     }
     try { Web.emit(gringottesView, 'viccs:gringottes:open', payload || {}); } catch (_) { }
 }
 
 function closeGringottesOverlay(emitServer = false) {
+    clearGringottesReadyWatchdog();
     pendingGringottesOpen = null;
     const wasOpen = gringottesOpen;
     if (gringottesView >= 0) {
@@ -4898,12 +4949,9 @@ function closeGringottesOverlay(emitServer = false) {
     }
     if (wasOpen) {
         gringottesOpen = false;
-        try {
-            if (typeof gringottesLease === 'function') gringottesLease();
-            else gringottesLease?.release?.();
-        } catch (_) { }
-        gringottesLease = null;
+        releaseGringottesLease();
         setMenuNametagSuppressed('gringottes', false);
+        setEscapeSwallowed(false);
         setBookHudHidden(false);
         setNativePauseSuppressed(true);
         try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-ui:gringottes', open: false })); } catch (_) { }
@@ -6913,6 +6961,7 @@ Events.on('resourceStop', (name) => {
         setMapScreenKeySwallowed(false);
         closeEyeOverlay();
         closeWorldMapOverlay();
+        clearGringottesReadyWatchdog();
         closeGringottesOverlay(false);
         closeRadialMenu('resourceStop');
         closeBookOverlay(false);

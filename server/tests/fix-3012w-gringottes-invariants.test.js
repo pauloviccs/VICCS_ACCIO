@@ -59,10 +59,34 @@ function makeHarness(opts = {}) {
             isPinned: Boolean(item.isPinned),
             quest: Boolean(item.quest),
             isQuest: Boolean(item.isQuest),
+            soulbound: Boolean(item.soulbound || item.metadata?.soulbound),
+            ownerCharacterId: Number(item.ownerCharacterId ?? item.metadata?.ownerCharacterId ?? 0) || null,
             metadata: item.metadata ? { ...item.metadata } : {},
         };
         getBag(charId).set(key, entry);
         return entry;
+    }
+
+    function giveVaultKey(charId, ownerCharacterId = charId) {
+        return addBagItem(charId, {
+            key: `c:gringottes_vault_key:owner:${ownerCharacterId}`,
+            source: 'custom',
+            itemId: 'gringottes_vault_key',
+            name: 'gringottes_vault_key',
+            category: 'Missão & Cartas',
+            quantity: 1,
+            soulbound: true,
+            ownerCharacterId,
+            metadata: {
+                soulbound: true,
+                nonDroppable: true,
+                nonDeletable: true,
+                nonTradable: true,
+                nonSellable: true,
+                vaultKey: true,
+                ownerCharacterId,
+            },
+        });
     }
 
     const core = {
@@ -196,6 +220,7 @@ function makeHarness(opts = {}) {
         setConfig: (next) => { cfg = JSON.parse(JSON.stringify(next)); },
         getConfig: () => cfg,
         addBagItem,
+        giveVaultKey,
         makePlayer,
     };
 }
@@ -245,6 +270,7 @@ test('Invariante 1: anti-dupe com desconexão e retry (idempotencyKey + reconcil
     const h = makeHarness();
     const player = h.makePlayer({ charId: 10 });
     await h.vault.openAccount(player, { npcId: 'ragnok_gringottes' });
+    h.giveVaultKey(10);
     h.addBagItem(10, { source: 'native', itemId: 'wiggenweld_potion', quantity: 5 });
 
     // Depósito 1 com retry da mesma idempotencyKey
@@ -318,6 +344,7 @@ test('Invariante 1: anti-dupe com desconexão e retry (idempotencyKey + reconcil
     });
     const pFull = fullHarness.makePlayer({ charId: 11 });
     await fullHarness.vault.openAccount(pFull);
+    fullHarness.giveVaultKey(11);
     await fullHarness.repo.upsertItemAdd({
         characterId: 11,
         itemKey: 'c:cauldron_cake:',
@@ -338,6 +365,7 @@ test('Invariante 2: capacidade nunca negativa e recusa PT-BR ao tentar depositar
     const h = makeHarness();
     const player = h.makePlayer({ charId: 20 });
     await h.vault.openAccount(player);
+    h.giveVaultKey(20);
 
     // Preenche exatamente 300 pilhas distintas
     for (let i = 0; i < 300; i += 1) {
@@ -373,6 +401,7 @@ test('Invariante 3: uma conta por personagem e zero vazamento entre 2 personagen
     const pCharB = h.makePlayer({ id: 1, charId: 1002, name: 'CharB' });
 
     const open1 = await h.vault.openAccount(pCharA);
+    h.giveVaultKey(1001);
     assert.equal(open1.ok, true);
     assert.equal(open1.created, true);
 
@@ -395,6 +424,7 @@ test('Invariante 3: uma conta por personagem e zero vazamento entre 2 personagen
 
     // Tentativa de usar idempotencyKey do CharA pelo CharB é recusada
     await h.vault.openAccount(pCharB);
+    h.giveVaultKey(1002);
     h.addBagItem(1002, { source: 'custom', itemId: 'butterbeer', quantity: 1 });
     const crossKey = await h.vault.deposit(pCharB, { key: 'c:butterbeer:', quantity: 1, idempotencyKey: 'shared-key-test' });
     assert.equal(crossKey.ok, false);
@@ -407,6 +437,7 @@ test('Invariante 4: itens bloqueados (quest, safe pin, galeões, vassoura equipa
     const h = makeHarness();
     const player = h.makePlayer({ charId: 30 });
     await h.vault.openAccount(player);
+    h.giveVaultKey(30);
 
     h.addBagItem(30, { source: 'custom', itemId: 'hogwarts_letter', category: 'quest', quantity: 1 });
     h.addBagItem(30, { source: 'custom', itemId: 'ministry_seal', isQuest: true, quantity: 1 });
@@ -445,8 +476,8 @@ test('Invariante 4: itens bloqueados (quest, safe pin, galeões, vassoura equipa
     assert.equal(rBroomEq.code, 'blocked_equipped_broom');
     assert.match(rBroomEq.message, /Desequipe a vassoura/i);
 
-    // Nada sumiu da mochila
-    assert.equal(h.bags.get(30).size, 7);
+    // Nada sumiu da mochila (7 itens de teste + 1 chave do cofre)
+    assert.equal(h.bags.get(30).size, 8);
     assert.equal(await h.repo.countItems(30), 0);
 
     // Vassoura guardada (não equipada) é aceita
@@ -461,6 +492,8 @@ test('Invariante 5: exclusão do personagem apaga conta, itens e ops sem órfão
     const p2 = h.makePlayer({ charId: 502 });
     await h.vault.openAccount(p1);
     await h.vault.openAccount(p2);
+    h.giveVaultKey(501);
+    h.giveVaultKey(502);
     h.addBagItem(501, { source: 'custom', itemId: 'chocolate_frog', quantity: 5 });
     h.addBagItem(502, { source: 'custom', itemId: 'pumpkin_juice', quantity: 3 });
     await h.vault.deposit(p1, { key: 'c:chocolate_frog:', quantity: 5, idempotencyKey: 'op-501' });
@@ -493,6 +526,7 @@ test('Invariante 6: expansão com Cristais (desativada por padrão, configuráve
     const h = makeHarness({ crystalBalance: 200 });
     const player = h.makePlayer({ charId: 60 });
     await h.vault.openAccount(player);
+    h.giveVaultKey(60);
 
     // Default (priceCrystals = 0, maxPurchases = 0): recusa PT-BR sem debitar
     const unconf = await h.vault.buyExpansion(player, { idempotencyKey: 'exp-0' });
@@ -549,6 +583,7 @@ test('Invariante 7: recálculo de capacidade por nível (20→400, 40→500, 60�
     const player = h.makePlayer({ charId: 70 });
     h.levels.set(70, 1);
     await h.vault.openAccount(player);
+    h.giveVaultKey(70);
     assert.equal((await h.vault.getState(player)).state.total, 300);
 
     h.levels.set(70, 20);

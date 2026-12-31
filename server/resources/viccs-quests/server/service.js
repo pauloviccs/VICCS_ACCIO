@@ -652,6 +652,25 @@ function buildLocationInteractionsCatalog(questConfig = {}) {
             suggestedPrompt: 'Falar com Atendente de Gringotts',
         });
     }
+    const gringottsAreaId = locs.gringottsCounter?.areaId || 'Sil_LondonDungeon_DungeonMap';
+    addEntry({
+        id: 'gringottes_vault',
+        source: 'viccs-economy.gringottes.vault',
+        category: 'Gringotts · Cofre Pessoal',
+        label: 'Gringottes · Abrir Cofre Pessoal (Baú)',
+        description: 'Abre o baú pessoal do personagem vinculado ao banco (exige Chave do Cofre soulbound no inventário).',
+        areaId: gringottsAreaId,
+        suggestedPrompt: 'Acessar meu Cofre em Gringottes',
+    });
+    addEntry({
+        id: 'gringottes_issue_key',
+        source: 'viccs-economy.gringottes.issueKey',
+        category: 'Gringotts · Cofre Pessoal',
+        label: 'Gringottes · Emitir Chave do Cofre (Soulbound)',
+        description: 'Abre a conta em Gringotts (se ainda não aberta) e entrega a Chave do Cofre vinculada ao personagem.',
+        areaId: gringottsAreaId,
+        suggestedPrompt: 'Retirar Chave do Cofre de Gringottes',
+    });
 
     const extraInteractions = questConfig?.centralInteractions && typeof questConfig.centralInteractions === 'object'
         ? questConfig.centralInteractions

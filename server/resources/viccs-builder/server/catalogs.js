@@ -377,6 +377,25 @@ function createCatalogService({
                         suggestedPrompt: 'Falar com Atendente de Gringotts',
                     });
                 }
+                const gringottsAreaId = interactions.gringottsCounter?.areaId || 'Sil_LondonDungeon_DungeonMap';
+                pushEntry({
+                    id: 'gringottes_vault',
+                    source: 'viccs-economy.gringottes.vault',
+                    category: 'Gringotts · Cofre Pessoal',
+                    label: 'Gringottes · Abrir Cofre Pessoal (Baú)',
+                    description: 'Abre o baú pessoal do personagem vinculado ao banco (exige Chave do Cofre soulbound no inventário).',
+                    areaId: gringottsAreaId,
+                    suggestedPrompt: 'Acessar meu Cofre em Gringottes',
+                });
+                pushEntry({
+                    id: 'gringottes_issue_key',
+                    source: 'viccs-economy.gringottes.issueKey',
+                    category: 'Gringotts · Cofre Pessoal',
+                    label: 'Gringottes · Emitir Chave do Cofre (Soulbound)',
+                    description: 'Abre a conta em Gringotts (se ainda não aberta) e entrega a Chave do Cofre vinculada ao personagem.',
+                    areaId: gringottsAreaId,
+                    suggestedPrompt: 'Retirar Chave do Cofre de Gringottes',
+                });
                 for (const [key, def] of Object.entries(interactions)) {
                     if (!key || key === 'ollivandersStage' || key === 'gringottsCounter') continue;
                     if (!def || typeof def !== 'object' || def.enabled === false) continue;

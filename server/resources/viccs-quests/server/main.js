@@ -899,6 +899,11 @@ function listLocationInteractions() {
     return buildLocationInteractionsCatalog(config);
 }
 
+function getGringottesApi() {
+    const eco = ViccsCore?.ecosystem?.getApi?.('viccs-economy') || ViccsEconomy || Imports.get('viccs-economy');
+    return eco?.gringottes || null;
+}
+
 async function triggerLocationInteraction(player, interactionId, opts = {}) {
     if (!player || player.connected === false) return { ok: false, reason: 'Jogador offline.' };
     const cleanId = String(interactionId || '').trim();
@@ -916,6 +921,32 @@ async function triggerLocationInteraction(player, interactionId, opts = {}) {
     }
     if (cleanId === 'gringotts_counter' || cleanId === 'gringotts') {
         return openGringottsCounterForPlayer(player, opts);
+    }
+    if (cleanId === 'gringottes_vault') {
+        const gringottesApi = getGringottesApi();
+        if (typeof gringottesApi?.openVaultForNpc !== 'function') {
+            const reason = 'Serviço de cofres de Gringottes indisponível no momento.';
+            ViccsUi?.notify?.(player, { title: 'Gringottes', message: reason, tone: 'warning' });
+            return { ok: false, reason };
+        }
+        const res = await gringottesApi.openVaultForNpc(player, { npcId: opts?.npcId, fromNpc: true });
+        if (!res?.ok && res?.message && res?.notified !== true) {
+            ViccsUi?.notify?.(player, { title: 'Gringottes', message: res.message, tone: 'warning' });
+        }
+        return res;
+    }
+    if (cleanId === 'gringottes_issue_key' || cleanId === 'gringottes_key') {
+        const gringottesApi = getGringottesApi();
+        if (typeof gringottesApi?.issueKeyForNpc !== 'function') {
+            const reason = 'Serviço de emissão de chaves de Gringottes indisponível no momento.';
+            ViccsUi?.notify?.(player, { title: 'Gringottes', message: reason, tone: 'warning' });
+            return { ok: false, reason };
+        }
+        const res = await gringottesApi.issueKeyForNpc(player, { npcId: opts?.npcId, fromNpc: true });
+        if (!res?.ok && res?.message && res?.notified !== true) {
+            ViccsUi?.notify?.(player, { title: 'Gringottes', message: res.message, tone: 'warning' });
+        }
+        return res;
     }
     if (cleanId === 'portkey_hogsmeade') {
         const res = await handlePortkeyUse(player);

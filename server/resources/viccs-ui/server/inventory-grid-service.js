@@ -558,6 +558,19 @@ function deepMergeConfig(base, override) {
     };
 }
 
+function isSoulboundItem(item, metadata = item?.metadata) {
+    const meta = metadata && typeof metadata === 'object' ? metadata : {};
+    const itemName = String(item?.name || '').trim().toLowerCase();
+    const itemId = String(item?.itemId || '').trim().toLowerCase();
+    return Boolean(
+        item?.soulbound === true
+        || meta.soulbound === true
+        || meta.vaultKey === true
+        || itemName === 'gringottes_vault_key'
+        || itemId === 'gringottes_vault_key',
+    );
+}
+
 function createInventoryGridService({
     resourceName = 'viccs-ui',
     defaultConfig = {},
@@ -1522,6 +1535,9 @@ function createInventoryGridService({
             const catSell = toFiniteOpt(cat.sellPrice);
             if (Number.isFinite(catSell) && catSell >= 0) {
                 base.sellPrice = catSell;
+            }
+            for (const flag of ['soulbound', 'droppable', 'deletable', 'tradable', 'sellable']) {
+                if (typeof cat[flag] === 'boolean') base[flag] = cat[flag];
             }
         } else {
             if (meta.stage !== undefined && meta.stage !== null && meta.stage !== '') base.stage = meta.stage;
@@ -2737,6 +2753,15 @@ function createInventoryGridService({
             return { ok: false, code: 'ITEM_EQUIPPED', error: msg, state: nextState };
         }
 
+        if (isSoulboundItem(matchedItem, matchedItem.metadata)) {
+            const msg = 'Este item está vinculado ao personagem e não pode ser largado, deletado ou negociado.';
+            audioCue?.(player, 'denied', 1.1);
+            const nextState = await emitGridState(player, {
+                lastAction: nextBroomActionResult({ action: 'drop', ok: false, code: 'ITEM_SOULBOUND', message: msg }),
+            });
+            return { ok: false, code: 'ITEM_SOULBOUND', error: msg, state: nextState };
+        }
+
         if (
             matchedItem.droppable === false
             || matchedItem.metadata?.droppable === false
@@ -3094,6 +3119,12 @@ function createInventoryGridService({
         const isPinned = Boolean((safePinSet && safePinSet.has(key)) || metadata.safe === true);
         const equipped = Boolean((isBroomItem(item) && isBroomRowEquipped(item)) || item?.equipped === true);
         const isQuest = isQuestItemEntry(item, category, metadata);
+        const soulbound = isSoulboundItem(item, metadata);
+        const droppable = !soulbound
+            && item?.droppable !== false
+            && metadata.droppable !== false
+            && metadata.nonDroppable !== true;
+        const ownerCharacterId = Number(item?.ownerCharacterId ?? metadata.ownerCharacterId ?? 0) || null;
         return {
             key,
             source,
@@ -3108,6 +3139,9 @@ function createInventoryGridService({
             isPinned,
             equipped,
             isQuest,
+            soulbound,
+            droppable,
+            ownerCharacterId,
         };
     }
 
@@ -3144,6 +3178,15 @@ function createInventoryGridService({
         const safePins = Array.isArray(currentState?.safePins) ? currentState.safePins : [];
         const safePinSet = new Set(safePins);
         const sanitized = sanitizeItemForVault(matchedItem, safePinSet);
+        if (sanitized.soulbound || isSoulboundItem(matchedItem, sanitized.metadata)) {
+            return {
+                ok: false,
+                removed: 0,
+                item: null,
+                code: 'ITEM_SOULBOUND',
+                message: 'Itens vinculados ao personagem (como a Chave do Cofre) não podem ser guardados no cofre.',
+            };
+        }
         if (sanitized.isPinned) {
             return {
                 ok: false,
@@ -3382,6 +3425,7 @@ module.exports = {
     isActiveBroomHolder,
     isStorageBroomHolder,
     isBroomRowEquipped,
+    isSoulboundItem,
     buildBroomSummary,
     isWiggenweldItem,
     readPlayerHealthForPotion,

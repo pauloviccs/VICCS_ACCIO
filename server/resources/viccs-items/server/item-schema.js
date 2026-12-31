@@ -30,7 +30,8 @@ const QUALITIES = Object.freeze(['common', 'fine', 'superior', 'masterwork']);
 const RARITIES = Object.freeze(['common', 'uncommon', 'rare', 'arcane', 'legendary']);
 const KINDS = Object.freeze(['item', 'gear', 'tool', 'mount', 'consumable']);
 const EQUIP_SLOTS = Object.freeze(['Head', 'Face', 'Neck', 'Hand', 'Outfit', 'Back', 'Tool']);
-const OWNERS = Object.freeze(['viccs-items', 'viccs-ui', 'viccs-needs', 'viccs-quests', 'hmp-inventory']);
+const OWNERS = Object.freeze(['viccs-items', 'viccs-ui', 'viccs-needs', 'viccs-quests', 'viccs-economy', 'hmp-inventory']);
+const SOULBOUND_BOOL_FIELDS = Object.freeze(['soulbound', 'droppable', 'deletable', 'tradable', 'sellable']);
 
 const CATEGORY_SET = new Set(CANONICAL_CATEGORIES);
 const STAGE_SET = new Set(STAGES);
@@ -362,6 +363,13 @@ function validateItemInput(raw) {
         errors.push(`owner inválido: use ${OWNERS.join(' | ')}.`);
     }
 
+    // flags opcionais de vínculo / negociação
+    for (const flag of SOULBOUND_BOOL_FIELDS) {
+        if (raw[flag] !== undefined && typeof raw[flag] !== 'boolean') {
+            errors.push(`${flag} deve ser booleano.`);
+        }
+    }
+
     return { ok: errors.length === 0, errors };
 }
 
@@ -515,6 +523,14 @@ function normalizeItemDef(raw, defaults = {}) {
         // REGRA INVIOLÁVEL: sempre false
         crystalAllowed: false,
     };
+
+    for (const flag of SOULBOUND_BOOL_FIELDS) {
+        if (typeof raw[flag] === 'boolean') {
+            normalized[flag] = raw[flag];
+        } else if (typeof defaults[flag] === 'boolean') {
+            normalized[flag] = defaults[flag];
+        }
+    }
 
     const validation = validateItemInput(normalized);
     if (!validation.ok) {

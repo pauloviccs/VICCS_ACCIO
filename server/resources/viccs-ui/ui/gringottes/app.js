@@ -23,6 +23,7 @@
     });
 
     const ICON_RULES = Object.freeze([
+        { test: /gringottes_vault_key|chave.*cofre/, file: 'UI_T_Quest_KeyOfAdmittance.png' },
         { test: /galleon|galeao|galeão|sickle|sicle|knut|nuque|gold|coin|moeda/, file: 'galleons.png' },
         { test: /apprentice.*wand|varinha/, file: 'apprentice-wand.png' },
         { test: /butterbeer|cerveja/, file: 'butterbeer.png' },
@@ -177,8 +178,14 @@
             ? explicitCanExpand
             : (opened && !atCap && priceCrystals > 0 && (maxExpansions === null || maxExpansions > 0));
 
+        let hasKey = true;
+        if (typeof src.hasKey === 'boolean') hasKey = src.hasKey;
+        else if (typeof vault.hasKey === 'boolean') hasKey = vault.hasKey;
+        else if (typeof outer.hasKey === 'boolean') hasKey = outer.hasKey;
+
         return {
             opened,
+            hasKey,
             characterName: String(src.characterName ?? account.characterName ?? '').trim(),
             accountNumber: String(src.accountNumber ?? account.number ?? vault.accountNumber ?? '').trim(),
             used,
@@ -752,10 +759,23 @@
             wireDropzone(els.vaultPanel, 'vault');
         }
 
+        const VAULT_KEY_REQUIRED_MSG = 'Você precisa portar a Chave do Cofre para operar seu baú. Retire a Chave do Cofre com o banqueiro de Gringottes.';
+
+        function extractCode(raw) {
+            if (!raw || typeof raw !== 'object') return '';
+            const inner = raw.state && typeof raw.state === 'object' ? raw.state : raw;
+            return String(raw.code || inner.code || '').trim();
+        }
+
         function open(payload) {
             state.open = true;
             state.data = normalizeState(payload);
-            state.feedback = null;
+            const code = extractCode(payload).toLowerCase();
+            if ((state.data.opened && state.data.hasKey === false) || code === 'vault_key_required') {
+                state.feedback = { tone: 'warning', text: VAULT_KEY_REQUIRED_MSG };
+            } else {
+                state.feedback = null;
+            }
             clearSelection();
             render();
         }
@@ -763,6 +783,12 @@
         function applyState(payload) {
             state.data = normalizeState(payload);
             state.inFlightKey = null;
+            const code = extractCode(payload).toLowerCase();
+            if ((state.data.opened && state.data.hasKey === false) || code === 'vault_key_required') {
+                state.feedback = { tone: 'warning', text: VAULT_KEY_REQUIRED_MSG };
+            } else if (state.feedback && state.feedback.text === VAULT_KEY_REQUIRED_MSG && state.data.hasKey !== false) {
+                state.feedback = null;
+            }
             if (state.selectedItem) {
                 const list = state.selectedItem.source === 'backpack' ? state.data.backpackItems : state.data.vaultItems;
                 const updated = list.find((it) => matchesSameItem(it, state.selectedItem.item));
@@ -781,11 +807,15 @@
             if (res.ok) {
                 setFeedback('success', res.message || 'Operação concluída com segurança em Gringottes.');
             } else {
-                const reason = res.reason || res.message || res.error || 'Operação recusada pelo banco de Gringottes.';
                 const code = String(res.code || '').trim();
-                const fullMsg = code ? `${reason} (${code})` : reason;
-                const isFull = /cheio|full|capac|space|espac/i.test(`${code} ${reason}`);
-                setFeedback(isFull ? 'warning' : 'error', fullMsg);
+                if (code.toLowerCase() === 'vault_key_required') {
+                    setFeedback('warning', res.reason || res.message || VAULT_KEY_REQUIRED_MSG);
+                } else {
+                    const reason = res.reason || res.message || res.error || 'Operação recusada pelo banco de Gringottes.';
+                    const fullMsg = code ? `${reason} (${code})` : reason;
+                    const isFull = /cheio|full|capac|space|espac/i.test(`${code} ${reason}`);
+                    setFeedback(isFull ? 'warning' : 'error', fullMsg);
+                }
             }
             render();
         }
@@ -842,18 +872,40 @@
             try { return JSON.parse(String(raw || '{}')); } catch (_) { return {}; }
         };
 
-        if (root.Web && typeof root.Web.on === 'function') {
-            root.Web.on('viccs:gringottes:open', (raw) => ctrl.open(parseMsg(raw)));
-            root.Web.on('viccs:gringottes:state', (raw) => ctrl.applyState(parseMsg(raw)));
-            root.Web.on('viccs:gringottes:result', (raw) => ctrl.applyResult(parseMsg(raw)));
-            root.Web.on('viccs:gringottes:close', () => ctrl.close());
-            root.Web.on('viccs:ui:theme', (raw) => {
-                const house = String(parseMsg(raw).house || '').trim().toLowerCase();
-                if (['gryffindor', 'slytherin', 'ravenclaw', 'hufflepuff'].includes(house)) {
-                    document.documentElement?.setAttribute?.('data-house-theme', house);
-                }
-            });
-        }
+        const onClientEvent = (eventName, handler) => {
+            if (typeof handler !== 'function') return;
+            if (typeof root.addEventListener === 'function') {
+                try {
+                    root.addEventListener(eventName, (ev) => {
+                        const detail = ev && ev.detail !== undefined ? ev.detail : ev;
+                        handler(detail);
+                    });
+                    return;
+                } catch (_) { }
+            }
+            if (root.hmp && typeof root.hmp.on === 'function') {
+                try {
+                    root.hmp.on(eventName, handler);
+                    return;
+                } catch (_) { }
+            }
+            if (root.Web && typeof root.Web.on === 'function') {
+                try {
+                    root.Web.on(eventName, handler);
+                } catch (_) { }
+            }
+        };
+
+        onClientEvent('viccs:gringottes:open', (raw) => ctrl.open(parseMsg(raw)));
+        onClientEvent('viccs:gringottes:state', (raw) => ctrl.applyState(parseMsg(raw)));
+        onClientEvent('viccs:gringottes:result', (raw) => ctrl.applyResult(parseMsg(raw)));
+        onClientEvent('viccs:gringottes:close', () => ctrl.close());
+        onClientEvent('viccs:ui:theme', (raw) => {
+            const house = String(parseMsg(raw).house || '').trim().toLowerCase();
+            if (['gryffindor', 'slytherin', 'ravenclaw', 'hufflepuff'].includes(house)) {
+                document.documentElement?.setAttribute?.('data-house-theme', house);
+            }
+        });
 
         if (typeof root.addEventListener === 'function') {
             root.addEventListener('keydown', (ev) => {

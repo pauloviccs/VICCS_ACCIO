@@ -36,9 +36,14 @@ const DEFAULT_GRINGOTTES_CONFIG = Object.freeze({
     },
     blockedItemCategories: ['quest'],
     blockedItemIds: ['galleons', 'native:galleons'],
+    requireVaultKey: true,
 });
 
 const EXPANSION_SKU = 'gringottes_vault_expansion';
+const VAULT_KEY_ITEM_ID = 'gringottes_vault_key';
+const VAULT_KEY_LABEL = 'Chave do Cofre de Gringottes';
+const VAULT_KEY_ICON = 'fw://resources/viccs-ui/ui/assets/hl/items/UI_T_Quest_KeyOfAdmittance.png';
+const VAULT_KEY_REQUIRED_MSG = 'Você precisa estar com sua Chave do Cofre de Gringottes na mochila para movimentar o cofre.';
 
 function toCharId(value) {
     const n = Math.trunc(Number(value));
@@ -111,6 +116,7 @@ function extractGringottesConfig(rootOrGringottes) {
         blockedItemIds: Array.isArray(raw.blockedItemIds)
             ? raw.blockedItemIds.map((id) => String(id || '').trim().toLowerCase()).filter(Boolean)
             : [...DEFAULT_GRINGOTTES_CONFIG.blockedItemIds],
+        requireVaultKey: raw.requireVaultKey !== false,
     };
 }
 
@@ -237,6 +243,21 @@ function checkItemAllowed(item, safePins = [], rootOrGringottesCfg = {}) {
     const blockedCats = new Set(cfg.blockedItemCategories);
     const blockedIds = new Set(cfg.blockedItemIds);
 
+    // 0. Itens soulbound / Chave do Cofre
+    if (
+        item.soulbound === true
+        || item.metadata?.soulbound === true
+        || item.metadata?.vaultKey === true
+        || itemId === VAULT_KEY_ITEM_ID
+        || itemName === VAULT_KEY_ITEM_ID
+    ) {
+        return {
+            allowed: false,
+            code: 'blocked_soulbound',
+            message: 'Itens vinculados ao personagem (como a Chave do Cofre) não podem ser guardados no cofre.',
+        };
+    }
+
     // 1. Itens de missão
     const QUEST_CATEGORIES = new Set(['quest', 'quests', 'missão', 'missões', 'missao', 'missoes']);
     if (
@@ -330,6 +351,40 @@ function createGringottesVaultService({
     }
 
     const charLocks = new Map();
+    const npcVaultSessions = new Map();
+    const NPC_SESSION_TTL_MS = 15 * 60 * 1000;
+
+    function recordNpcSession(player, activeChar, npcId) {
+        const cid = toCharId(activeChar?.id);
+        if (!cid) return;
+        const pos = readPlayerPosition(player);
+        const areaId = String(player?.areaId || player?.map || '').trim();
+        npcVaultSessions.set(cid, {
+            npcId: String(npcId || '').trim(),
+            areaId,
+            position: pos ? { x: pos.x, y: pos.y, z: pos.z } : null,
+            expiresAt: Date.now() + NPC_SESSION_TTL_MS,
+        });
+    }
+
+    function getActiveNpcSession(charId) {
+        const cid = toCharId(charId);
+        if (!cid) return null;
+        const sess = npcVaultSessions.get(cid);
+        if (!sess) return null;
+        if (Date.now() > sess.expiresAt) {
+            npcVaultSessions.delete(cid);
+            return null;
+        }
+        return sess;
+    }
+
+    function closeNpcSession(playerOrCharId) {
+        const cid = typeof playerOrCharId === 'number' || typeof playerOrCharId === 'string'
+            ? toCharId(playerOrCharId)
+            : toCharId(resolveActiveCharacter(playerOrCharId)?.id);
+        if (cid) npcVaultSessions.delete(cid);
+    }
 
     function resolveInventoryBridge() {
         if (typeof inventoryBridge === 'function') {
@@ -435,39 +490,53 @@ function createGringottesVaultService({
             return { ok: true, distanceCm: Math.round(d), maxDistanceCm: maxDist };
         }
 
-        const playerArea = String(player?.areaId || player?.map || '').trim();
-        if (playerArea && cfg.access.areaId && playerArea.toLowerCase() !== cfg.access.areaId.toLowerCase()) {
-            return {
-                ok: false,
-                distanceCm: null,
-                maxDistanceCm: maxDist,
-                code: 'wrong_area',
-                message: `Compareça a Gringotts (${cfg.access.areaId}) para movimentar seu cofre com ${cfg.access.npcName}.`,
-            };
-        }
+        const checkAnchor = (anchorArea, anchorPos) => {
+            const playerArea = String(player?.areaId || player?.map || '').trim();
+            if (playerArea && anchorArea && playerArea.toLowerCase() !== anchorArea.toLowerCase()) {
+                return {
+                    ok: false,
+                    distanceCm: null,
+                    maxDistanceCm: maxDist,
+                    code: 'wrong_area',
+                    message: `Compareça a Gringotts (${anchorArea}) para movimentar seu cofre com ${cfg.access.npcName}.`,
+                };
+            }
+            const pos = readPlayerPosition(player);
+            if (!pos) {
+                return {
+                    ok: false,
+                    distanceCm: null,
+                    maxDistanceCm: maxDist,
+                    code: 'position_unavailable',
+                    message: `Não foi possível confirmar sua distância até ${cfg.access.npcName} em Gringotts.`,
+                };
+            }
+            const dist = Math.hypot(pos.x - anchorPos.x, pos.y - anchorPos.y, pos.z - anchorPos.z);
+            if (dist > maxDist) {
+                return {
+                    ok: false,
+                    distanceCm: Math.round(dist),
+                    maxDistanceCm: maxDist,
+                    code: 'npc_too_far',
+                    message: `Você precisa estar diante de ${cfg.access.npcName} no guichê de Gringotts (${Math.round(dist)} cm; máximo ${maxDist} cm).`,
+                };
+            }
+            return { ok: true, distanceCm: Math.round(dist), maxDistanceCm: maxDist };
+        };
 
-        const pos = readPlayerPosition(player);
-        if (!pos) {
-            return {
-                ok: false,
-                distanceCm: null,
-                maxDistanceCm: maxDist,
-                code: 'position_unavailable',
-                message: `Não foi possível confirmar sua distância até ${cfg.access.npcName} em Gringotts.`,
-            };
+        const fixedCheck = checkAnchor(cfg.access.areaId, cfg.access.position);
+        if (fixedCheck.ok) return fixedCheck;
+
+        // Sessão server-side criada exclusivamente por NPC vinculado no Builder (issueKeyForNpc/openVaultForNpc)
+        const activeChar = resolveActiveCharacter(player);
+        const sess = getActiveNpcSession(activeChar?.id);
+        if (sess && sess.position) {
+            const sessCheck = checkAnchor(sess.areaId, sess.position);
+            if (sessCheck.ok) return sessCheck;
+            npcVaultSessions.delete(toCharId(activeChar?.id));
+            return sessCheck;
         }
-        const npcPos = cfg.access.position;
-        const dist = Math.hypot(pos.x - npcPos.x, pos.y - npcPos.y, pos.z - npcPos.z);
-        if (dist > maxDist) {
-            return {
-                ok: false,
-                distanceCm: Math.round(dist),
-                maxDistanceCm: maxDist,
-                code: 'npc_too_far',
-                message: `Você precisa estar diante de ${cfg.access.npcName} no guichê de Gringotts (${Math.round(dist)} cm; máximo ${maxDist} cm).`,
-            };
-        }
-        return { ok: true, distanceCm: Math.round(dist), maxDistanceCm: maxDist };
+        return fixedCheck;
     }
 
     function sendNotify(player, title, description, tone = 'info') {
@@ -619,6 +688,26 @@ function createGringottesVaultService({
         }
     }
 
+    async function findValidVaultKey(bridge, player, activeChar, charId) {
+        const targetCharId = toCharId(charId);
+        if (!targetCharId || !bridge || typeof bridge.listItemsForVault !== 'function' || !player) {
+            return null;
+        }
+        const list = await loadBackpackItemsForVault(bridge, player, activeChar);
+        for (const it of list) {
+            const itemId = String(it?.itemId || '').trim().toLowerCase();
+            const itemName = String(it?.name || '').trim().toLowerCase();
+            if (itemId !== VAULT_KEY_ITEM_ID && itemName !== VAULT_KEY_ITEM_ID) continue;
+            const qty = toNonNegInt(it?.quantity ?? it?.amount ?? it?.count, 0);
+            if (qty < 1) continue;
+            const ownerId = toCharId(it?.ownerCharacterId ?? it?.metadata?.ownerCharacterId);
+            if (ownerId === targetCharId) {
+                return it;
+            }
+        }
+        return null;
+    }
+
     async function buildStateForChar(player, activeChar, opts = {}) {
         const cfg = getCfg();
         const charId = toCharId(activeChar?.id);
@@ -627,22 +716,27 @@ function createGringottesVaultService({
         const opened = Boolean(account);
         const items = opened ? await repo.listItems(charId) : [];
         const cap = computeCapacity(level, opened ? account.expansionsPurchased : 0, cfg);
+        const fromNpc = opts.fromNpc === true;
         const distCheck = checkNpcDistance(player, cfg, opts);
+        const nearNpc = fromNpc || distCheck.ok;
         const requestedReadOnly = opts.readOnly === true;
-        const readOnly = requestedReadOnly || !distCheck.ok || !opened || !cfg.enabled;
+        const readOnly = requestedReadOnly || !nearNpc || !opened || !cfg.enabled;
         const bridge = resolveInventoryBridge();
-        const backpackItems = (opened && !requestedReadOnly)
+        const validKey = await findValidVaultKey(bridge, player, activeChar, charId);
+        const backpackItems = (opened && !requestedReadOnly && nearNpc)
             ? await loadBackpackItemsForVault(bridge, player, activeChar)
             : [];
 
         return {
             enabled: cfg.enabled,
             opened,
+            hasKey: Boolean(validKey),
+            keyRequired: cfg.requireVaultKey !== false,
             characterId: charId,
             characterName: String(activeChar?.name || player?.nickname || 'Bruxo(a)'),
             readOnly,
             escReadOnly: cfg.access.escReadOnly,
-            nearNpc: distCheck.ok,
+            nearNpc,
             npcDistanceCm: distCheck.distanceCm,
             maxNpcDistanceCm: distCheck.maxDistanceCm,
             npcId: cfg.access.npcId,
@@ -769,6 +863,158 @@ function createGringottesVaultService({
         });
     }
 
+    async function issueKeyForNpc(player, opts = {}) {
+        const cfg = getCfg();
+        if (!cfg.enabled) {
+            return { ok: false, code: 'gringottes_disabled', message: 'Os cofres de Gringotts estão temporariamente fechados.' };
+        }
+        const activeChar = resolveActiveCharacter(player);
+        if (!activeChar) {
+            return { ok: false, code: 'no_character', message: 'Selecione um personagem para retirar sua chave do cofre.' };
+        }
+        const fromNpc = opts.fromNpc === true;
+        if (fromNpc) {
+            recordNpcSession(player, activeChar, opts.npcId || cfg.access.npcId);
+        } else {
+            const dist = checkNpcDistance(player, cfg, opts);
+            if (!dist.ok) {
+                return { ok: false, code: dist.code, message: dist.message };
+            }
+        }
+        const charId = toCharId(activeChar.id);
+        const npcId = opts.npcId ? String(opts.npcId).trim() : cfg.access.npcId;
+
+        return withCharLock(charId, async () => {
+            await reconcilePendingOps(charId, player);
+            const { created } = await repo.openAccountIdempotent(charId, npcId || cfg.access.npcId);
+            const bridge = resolveInventoryBridge();
+            if (!bridge || typeof bridge.giveItemForVault !== 'function') {
+                return {
+                    ok: false,
+                    code: 'inventory_bridge_unavailable',
+                    message: 'A ponte de inventário de Gringotts não está disponível neste servidor.',
+                };
+            }
+
+            const existingKey = await findValidVaultKey(bridge, player, activeChar, charId);
+            let keyIssued = false;
+            let message;
+
+            if (existingKey) {
+                message = 'Você já possui sua Chave do Cofre de Gringottes na mochila.';
+                sendNotify(player, 'Gringotts', message, 'info');
+            } else {
+                const giveRes = await Promise.resolve(bridge.giveItemForVault(player, {
+                    source: 'custom',
+                    itemId: VAULT_KEY_ITEM_ID,
+                    name: VAULT_KEY_ITEM_ID,
+                    label: VAULT_KEY_LABEL,
+                    category: 'Missão & Cartas',
+                    icon: VAULT_KEY_ICON,
+                    metadata: {
+                        soulbound: true,
+                        nonDroppable: true,
+                        nonDeletable: true,
+                        nonTradable: true,
+                        nonSellable: true,
+                        ownerCharacterId: charId,
+                        vaultKey: true,
+                        label: VAULT_KEY_LABEL,
+                    },
+                }, 1));
+                if (!giveRes?.ok) {
+                    const errMsg = giveRes?.message || 'Não foi possível entregar sua Chave do Cofre de Gringottes. Libere espaço na mochila e tente novamente.';
+                    sendNotify(player, 'Gringotts', errMsg, 'warning');
+                    return {
+                        ok: false,
+                        code: giveRes?.code || 'inventory_give_failed',
+                        notified: true,
+                        message: errMsg,
+                    };
+                }
+                keyIssued = true;
+                message = created
+                    ? 'Cofre aberto em Gringotts! Sua Chave do Cofre foi entregue na mochila.'
+                    : 'Sua Chave do Cofre de Gringottes foi entregue na mochila.';
+                await callEmitVaultRefresh(bridge, player);
+                sendNotify(player, 'Gringotts', message, 'success');
+            }
+
+            const state = await buildStateForChar(player, activeChar, { ...opts, readOnly: false, fromNpc });
+            if (fromNpc) {
+                recordNpcSession(player, activeChar, npcId || cfg.access.npcId);
+            }
+            if (created) {
+                try {
+                    events?.emit?.('viccs:gringottes:accountOpened', {
+                        characterId: charId,
+                        npcId: npcId || cfg.access.npcId,
+                        capacity: state.total,
+                    });
+                } catch (_) {}
+            }
+            if (opts.openAfter !== false) {
+                emitToPlayer(player, 'viccs:gringottes:open', { ok: true, state });
+            }
+            return {
+                ok: true,
+                created,
+                keyIssued,
+                notified: true,
+                state,
+                message,
+            };
+        });
+    }
+
+    async function openVaultForNpc(player, opts = {}) {
+        const cfg = getCfg();
+        if (!cfg.enabled) {
+            return { ok: false, code: 'gringottes_disabled', message: 'Os cofres de Gringotts estão temporariamente fechados.' };
+        }
+        const activeChar = resolveActiveCharacter(player);
+        if (!activeChar) {
+            return { ok: false, code: 'no_character', message: 'Selecione um personagem para acessar seu cofre.' };
+        }
+        const fromNpc = opts.fromNpc === true;
+        if (fromNpc) {
+            recordNpcSession(player, activeChar, opts.npcId || cfg.access.npcId);
+        } else {
+            const dist = checkNpcDistance(player, cfg, opts);
+            if (!dist.ok) {
+                return { ok: false, code: dist.code, message: dist.message };
+            }
+        }
+        const res = await getState(player, { ...opts, readOnly: false, fromNpc });
+        if (!res.ok) return res;
+        const state = res.state;
+
+        if (!state.opened) {
+            const message = 'Você ainda não possui um cofre aberto. Fale com o banqueiro de Gringottes para abrir sua conta e retirar sua chave.';
+            sendNotify(player, 'Gringotts', message, 'info');
+            emitToPlayer(player, 'viccs:gringottes:open', { ok: true, state });
+            return { ok: true, opened: false, notified: true, message, state };
+        }
+
+        if (cfg.requireVaultKey !== false && !state.hasKey) {
+            sendNotify(player, 'Gringotts', VAULT_KEY_REQUIRED_MSG, 'warning');
+            emitToPlayer(player, 'viccs:gringottes:open', {
+                ok: true,
+                state: { ...state, readOnly: true, backpackItems: [] },
+            });
+            return {
+                ok: false,
+                code: 'vault_key_required',
+                notified: true,
+                message: VAULT_KEY_REQUIRED_MSG,
+                state,
+            };
+        }
+
+        emitToPlayer(player, 'viccs:gringottes:open', { ok: true, state });
+        return { ok: true, notified: false, state };
+    }
+
     async function deposit(player, params = {}) {
         const cfg = getCfg();
         if (!cfg.enabled) {
@@ -785,9 +1031,11 @@ function createGringottesVaultService({
                 message: `Consulta pelo ESC é somente leitura. Fale com ${cfg.access.npcName} em Gringotts para depositar itens.`,
             };
         }
-        const dist = checkNpcDistance(player, cfg, params);
-        if (!dist.ok) {
-            return { ok: false, code: dist.code, message: dist.message };
+        if (params.fromNpc !== true) {
+            const dist = checkNpcDistance(player, cfg, params);
+            if (!dist.ok) {
+                return { ok: false, code: dist.code, message: dist.message };
+            }
         }
 
         const charId = toCharId(activeChar.id);
@@ -843,6 +1091,13 @@ function createGringottesVaultService({
                     code: 'inventory_bridge_unavailable',
                     message: 'A ponte de inventário de Gringotts não está disponível neste servidor.',
                 };
+            }
+
+            if (cfg.requireVaultKey !== false) {
+                const validKey = await findValidVaultKey(bridge, player, activeChar, charId);
+                if (!validKey) {
+                    return { ok: false, code: 'vault_key_required', message: VAULT_KEY_REQUIRED_MSG };
+                }
             }
 
             const { item, safePins } = await inspectBackpackItem(bridge, player, activeChar, charId, requestedKey);
@@ -1023,9 +1278,11 @@ function createGringottesVaultService({
                 message: `Consulta pelo ESC é somente leitura. Fale com ${cfg.access.npcName} em Gringotts para retirar itens.`,
             };
         }
-        const dist = checkNpcDistance(player, cfg, params);
-        if (!dist.ok) {
-            return { ok: false, code: dist.code, message: dist.message };
+        if (params.fromNpc !== true) {
+            const dist = checkNpcDistance(player, cfg, params);
+            if (!dist.ok) {
+                return { ok: false, code: dist.code, message: dist.message };
+            }
         }
 
         const charId = toCharId(activeChar.id);
@@ -1081,6 +1338,13 @@ function createGringottesVaultService({
                     code: 'inventory_bridge_unavailable',
                     message: 'A ponte de inventário de Gringotts não está disponível neste servidor.',
                 };
+            }
+
+            if (cfg.requireVaultKey !== false) {
+                const validKey = await findValidVaultKey(bridge, player, activeChar, charId);
+                if (!validKey) {
+                    return { ok: false, code: 'vault_key_required', message: VAULT_KEY_REQUIRED_MSG };
+                }
             }
 
             const vaultItem = await repo.getItem(charId, itemKey);
@@ -1212,9 +1476,11 @@ function createGringottesVaultService({
                 message: `Consulta pelo ESC é somente leitura. Fale com ${cfg.access.npcName} em Gringotts para expandir o cofre.`,
             };
         }
-        const dist = checkNpcDistance(player, cfg, params);
-        if (!dist.ok) {
-            return { ok: false, code: dist.code, message: dist.message };
+        if (params.fromNpc !== true) {
+            const dist = checkNpcDistance(player, cfg, params);
+            if (!dist.ok) {
+                return { ok: false, code: dist.code, message: dist.message };
+            }
         }
 
         const charId = toCharId(activeChar.id);
@@ -1253,6 +1519,13 @@ function createGringottesVaultService({
                     code: 'account_not_open',
                     message: `Você ainda não possui um cofre aberto. Fale com ${cfg.access.npcName} em Gringotts primeiro.`,
                 };
+            }
+
+            if (cfg.requireVaultKey !== false) {
+                const validKey = await findValidVaultKey(resolveInventoryBridge(), player, activeChar, charId);
+                if (!validKey) {
+                    return { ok: false, code: 'vault_key_required', message: VAULT_KEY_REQUIRED_MSG };
+                }
             }
 
             const priceCrystals = cfg.expansion.priceCrystals;
@@ -1462,12 +1735,14 @@ function createGringottesVaultService({
         return withCharLock(cid, async () => {
             const res = await repo.deleteCharacterVault(cid);
             charLocks.delete(cid);
+            npcVaultSessions.delete(cid);
             return { ok: true, ...res };
         });
     }
 
     return Object.freeze({
         EXPANSION_SKU,
+        VAULT_KEY_ITEM_ID,
         getConfig: getCfg,
         computeCapacity: (level, expansionsPurchased, overrideCfg) => computeCapacity(level, expansionsPurchased, overrideCfg || getCfg()),
         resolveLevelSteps: (overrideCfg) => resolveLevelSteps(overrideCfg || getCfg()),
@@ -1477,6 +1752,9 @@ function createGringottesVaultService({
         getState,
         buildBookSummary,
         openAccount,
+        issueKeyForNpc,
+        openVaultForNpc,
+        closeNpcSession,
         deposit,
         withdraw,
         buyExpansion,
@@ -1489,6 +1767,8 @@ function createGringottesVaultService({
 module.exports = {
     DEFAULT_GRINGOTTES_CONFIG,
     EXPANSION_SKU,
+    VAULT_KEY_ITEM_ID,
+    VAULT_KEY_ICON,
     extractGringottesConfig,
     resolveLevelSteps,
     computeCapacity,

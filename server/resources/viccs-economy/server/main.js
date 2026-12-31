@@ -704,12 +704,13 @@ function registerGringottesHandlers() {
         ).catch(() => {});
     });
 
-    const handleOpen = async (player, raw, forceInteractive = false, openOverlay = forceInteractive) => {
+    const handleOpen = async (player, raw, forceInteractive = false, openOverlay = forceInteractive, opts = {}) => {
         const payload = parseClientPayload(raw);
+        const fromNpc = opts?.fromNpc === true;
         const cfg = gringottesVault.getConfig();
         const dist = gringottesVault.checkNpcDistance(player);
-        const readOnly = forceInteractive ? !dist.ok : (payload.readOnly === true || !dist.ok);
-        const res = await gringottesVault.getState(player, { readOnly });
+        const readOnly = forceInteractive ? (!fromNpc && !dist.ok) : (payload.readOnly === true || (!fromNpc && !dist.ok));
+        const res = await gringottesVault.getState(player, { readOnly, fromNpc });
         if (openOverlay) {
             emitPlayerJson(player, 'viccs:gringottes:open', res);
         } else {
@@ -767,6 +768,10 @@ function registerGringottesHandlers() {
             });
             emitPlayerJson(player, 'viccs:gringottes:result', { action: 'buyExpansion', ...res });
             if (res.state) emitPlayerJson(player, 'viccs:gringottes:state', { ok: true, state: res.state });
+        });
+
+        Events.onClient('viccs:gringottes:close', (player) => {
+            gringottesVault.closeNpcSession?.(player);
         });
     }
 

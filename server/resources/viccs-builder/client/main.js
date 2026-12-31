@@ -1764,7 +1764,6 @@ const CURATED_DEFAULT_CUES = [
     'UI_Region_Discover_Dark',
     'UI_Vendor_Not_Enough_Money',
     'fgb_magic_item_pickup_Play',
-    'COM_38_Chest_Appearing_Stinger',
 ];
 
 setTimeout(() => {

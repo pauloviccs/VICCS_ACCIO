@@ -263,18 +263,34 @@ function getStations(filter = {}) {
     }).map((st) => ({ ...st, position: { ...st.position } }));
 }
 
+const HERB_PROGRESS_MS_BY_TIER = Object.freeze({
+    1: 2000,
+    2: 2400,
+    3: 2800,
+    4: 3200,
+});
+
 function getNodes(filter = {}) {
     const nodes = Array.isArray(HERBOLOGY_POTIONS_DATA.nodes) ? HERBOLOGY_POTIONS_DATA.nodes : [];
-    return nodes.filter((node) => {
+    return nodes.map((node) => {
+        const tier = normalizeTier(node.tier ?? 1);
+        return {
+            ...node,
+            skillId: node.skillId || 'herbology',
+            radius: Number.isFinite(Number(node.radius)) && Number(node.radius) > 0 ? Number(node.radius) : 260,
+            promptDistance: Number.isFinite(Number(node.promptDistance)) && Number(node.promptDistance) > 0 ? Number(node.promptDistance) : 220,
+            progressMs: Number.isFinite(Number(node.progressMs)) && Number(node.progressMs) > 0
+                ? Number(node.progressMs)
+                : (HERB_PROGRESS_MS_BY_TIER[tier] || 2000),
+            position: { ...node.position },
+            drops: node.drops.map((d) => ({ ...d })),
+        };
+    }).filter((node) => {
         if (filter.skillId && node.skillId !== filter.skillId) return false;
         if (filter.zone && node.zone !== filter.zone) return false;
         if (filter.tier !== undefined && node.tier !== Number(filter.tier)) return false;
         return true;
-    }).map((node) => ({
-        ...node,
-        position: { ...node.position },
-        drops: node.drops.map((d) => ({ ...d })),
-    }));
+    });
 }
 
 function getRecipes(filter = {}) {

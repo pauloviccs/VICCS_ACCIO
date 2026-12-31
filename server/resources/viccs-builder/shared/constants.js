@@ -484,7 +484,6 @@ const DEFAULT_AUDIO_CUES = Object.freeze([
     'UI_Menu_Close',
     'UI_OwlMail_Envelope_Open',
     'fgb_magic_item_pickup_Play',
-    'COM_38_Chest_Appearing_Stinger',
     'UI_Location_Discover_Safe',
     'UI_Location_Discover_Danger',
     'UI_Region_Discover_Dark',
@@ -507,8 +506,7 @@ const CURATED_SFX_CUES = Object.freeze([
     { id: 'UI_Region_Discover_Dark', label: 'Tom Misterioso / Sussurro Sombrio', category: 'Saudações & Diálogo HL' },
     { id: 'Dueling_Round_Start_Play', label: 'Desafio / Toque de Duelo HL', category: 'Saudações & Diálogo HL' },
 
-    { id: 'fgb_magic_item_pickup_Play', label: 'Compra Concluída / Item Adquirido', category: 'Comércio & Gringotts HL' },
-    { id: 'COM_38_Chest_Appearing_Stinger', label: 'Venda / Baú / Recompensa Concluída', category: 'Comércio & Gringotts HL' },
+    { id: 'fgb_magic_item_pickup_Play', label: 'Compra / Venda Concluída / Item Adquirido', category: 'Comércio & Gringotts HL' },
     { id: 'UI_Vendor_Not_Enough_Money', label: 'Recusa / Galeões Insuficientes', category: 'Comércio & Gringotts HL' },
 
     { id: 'UI_Menu_Open', label: 'Abertura Arcana (Pergaminho / Loja)', category: 'Interface Arcana HL' },

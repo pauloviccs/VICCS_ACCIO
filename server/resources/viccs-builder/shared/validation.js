@@ -55,6 +55,7 @@ const LOOP_RISK_AUDIO_CUES = new Set([
     'cauldron',
     'accio',
     'accio_cast',
+    'com_38_chest_appearing_stinger',
 ]);
 
 const LEGACY_ANIM_REMAP = new Map([
@@ -86,7 +87,7 @@ function sanitizeAudioCue(rawCue, maxLen = 96) {
     if (!clean) return null;
     const lower = clean.toLowerCase();
     if (LOOP_RISK_AUDIO_CUES.has(lower)) {
-        return lower === 'cauldron' ? 'COM_38_Chest_Appearing_Stinger' : 'fgb_magic_item_pickup_Play';
+        return 'fgb_magic_item_pickup_Play';
     }
     return clean;
 }
@@ -864,7 +865,7 @@ function normalizeShopInput(raw, opts = {}) {
             thanksSellMsg: cleanText(raw.thanksSellMsg || 'Negócio fechado! Aqui estão os seus Galeões.', 180),
             openCue: sanitizeAudioCue(raw.openCue || 'UI_Menu_Open') || 'UI_Menu_Open',
             buyCue: sanitizeAudioCue(raw.buyCue || 'fgb_magic_item_pickup_Play') || 'fgb_magic_item_pickup_Play',
-            sellCue: sanitizeAudioCue(raw.sellCue || 'COM_38_Chest_Appearing_Stinger') || 'COM_38_Chest_Appearing_Stinger',
+            sellCue: sanitizeAudioCue(raw.sellCue || 'fgb_magic_item_pickup_Play') || 'fgb_magic_item_pickup_Play',
             errorCue: sanitizeAudioCue(raw.errorCue || 'UI_Vendor_Not_Enough_Money') || 'UI_Vendor_Not_Enough_Money',
             openVfx: raw.openVfx === undefined
                 ? (opts.config?.shop?.defaultOpenVfx || '/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies')

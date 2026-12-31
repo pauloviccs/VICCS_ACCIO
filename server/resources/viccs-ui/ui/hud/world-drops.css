@@ -73,8 +73,9 @@
     bottom: 22px;
     transform: translate3d(-50%, 0, 0);
     display: inline-flex;
-    align-items: center;
-    gap: 5px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
     white-space: nowrap;
     padding: 2px 7px;
     border-radius: 3px;
@@ -92,9 +93,46 @@
     transition: opacity 0.14s ease-out;
 }
 
+.viccs-drop-main {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+}
+
 .viccs-drop-node.is-aimed .viccs-drop-label {
     opacity: 1;
     visibility: visible;
+}
+
+.viccs-drop-node.is-node.is-aimed .viccs-drop-label {
+    bottom: 26px;
+    padding: 5px 10px 5px 8px;
+    border-radius: 5px;
+    background: linear-gradient(180deg, rgba(64, 18, 28, 0.94) 0%, rgba(34, 10, 16, 0.96) 100%);
+    border: 1px solid rgba(226, 184, 96, 0.72);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 224, 148, 0.22);
+}
+
+.viccs-drop-node.is-node .viccs-drop-main {
+    gap: 6px;
+}
+
+.viccs-drop-icon {
+    display: none;
+    width: 22px;
+    height: 22px;
+    object-fit: contain;
+    flex-shrink: 0;
+    border-radius: 3px;
+    background: rgba(14, 7, 9, 0.55);
+    border: 1px solid rgba(226, 184, 96, 0.35);
+    padding: 1px;
+}
+
+.viccs-drop-node.is-node.has-icon .viccs-drop-icon {
+    display: block;
+    order: 1;
 }
 
 .viccs-drop-key {
@@ -104,8 +142,59 @@
     font-weight: 700;
 }
 
+.viccs-drop-node.is-node .viccs-drop-key {
+    order: 4;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: rgba(243, 196, 107, 0.18);
+    border: 1px solid rgba(243, 196, 107, 0.62);
+    color: #ffe098;
+    font-size: 10px;
+    line-height: 1.25;
+}
+
 .viccs-drop-name {
     color: #f4e6c6;
+}
+
+.viccs-drop-node.is-node .viccs-drop-name {
+    order: 2;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #f8ecd2;
+}
+
+.viccs-drop-tier {
+    display: none;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: rgba(226, 184, 96, 0.16);
+    border: 1px solid rgba(226, 184, 96, 0.5);
+    color: #f6d58b;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    line-height: 1.2;
+}
+
+.viccs-drop-node.is-node.has-tier .viccs-drop-tier {
+    display: inline-block;
+    order: 3;
+}
+
+.viccs-drop-tool {
+    display: none;
+    font-family: "Spectral", "EB Garamond", Georgia, serif;
+    font-size: 10.5px;
+    line-height: 1.15;
+    color: #e2cfa8;
+    opacity: 0.92;
+    white-space: nowrap;
+}
+
+.viccs-drop-node.is-node.has-tool .viccs-drop-tool {
+    display: block;
 }
 
 @keyframes worldDropShimmer {

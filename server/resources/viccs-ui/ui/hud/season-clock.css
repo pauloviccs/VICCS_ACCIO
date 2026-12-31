@@ -40,17 +40,23 @@
     opacity: 0.36;
 }
 
-/* No editor, o rótulo fica abaixo do relógio para não cortar no topo */
+/* No editor, rótulo e botão ficam à esquerda do dial para não sobrepor
+   o relógio (90×90), o botão MOSTRAR de Missões nem o card de Missões (top: 104px),
+   e sem cortar na borda direita em 1360x768. */
 .hud-root.editor-mode .hud-season-clock::after {
-    top: calc(100% + 6px);
+    top: 2px;
+    right: calc(100% + 12px);
     left: auto;
-    right: 0;
+    transform: none;
+    white-space: nowrap;
 }
 
 .hud-root.editor-mode .hud-season-clock .hud-widget-vis-btn {
-    top: calc(100% + 6px);
-    right: auto;
-    left: 0;
+    top: 26px;
+    right: calc(100% + 12px);
+    left: auto;
+    transform: none;
+    white-space: nowrap;
 }
 
 .hud-root.editor-mode .hud-season-clock .sc-tooltip {

@@ -328,6 +328,14 @@ function createWorldInteractionService({
         const dropId = diegeticIdFor(node.id);
         const distanceM = Math.round(clamp(node.diegetic.distanceM, 3, 30, BASE_DEFAULTS.diegetic.distanceM));
         const promptDistance = Math.round(clamp(node.promptDistance, 25, 2000, BASE_DEFAULTS.promptDistance));
+        const rawTier = toFiniteNumber(node.metadata?.tier);
+        const tier = rawTier !== null && rawTier >= 1 ? Math.trunc(rawTier) : 1;
+        const skillId = node.metadata?.skillId ? sanitizeText(node.metadata.skillId, 48, node.subtype) : node.subtype;
+        const icon = (typeof node.metadata?.icon === 'string' && node.metadata.icon.trim())
+            ? node.metadata.icon.trim()
+            : null;
+        const requiredTool = node.requiredTool || null;
+        const requiredToolLabel = formatToolLabel(requiredTool, node);
         emitEvent('viccs:worldDrops:register', {
             id: dropId,
             label: node.label,
@@ -338,6 +346,11 @@ function createWorldInteractionService({
             interactionKey: DEFAULT_INTERACTION_KEY,
             beacon: true,
             intensity: node.diegetic.intensity,
+            skillId,
+            tier,
+            icon,
+            requiredTool,
+            requiredToolLabel,
         });
         diegeticActive.add(node.id);
         return true;
@@ -592,7 +605,7 @@ function createWorldInteractionService({
             ...(node.areaId ? { areaId: node.areaId } : {}),
             ...(node.regionId ? { regionId: node.regionId } : {}),
             ...(node.virtualWorld !== undefined ? { virtualWorld: node.virtualWorld } : {}),
-            ...(node.progressMs > 0 ? { progress: { label: node.label, duration: node.progressMs, canCancel: true } } : {}),
+            ...(node.kind === 'station' && node.progressMs > 0 ? { progress: { label: node.label, duration: node.progressMs, canCancel: true } } : {}),
             ...(node.requiredTool
                 ? {
                     requirements: {

@@ -124,7 +124,7 @@
             thanksSellMsg: 'Negócio fechado! Aqui estão os seus Galeões.',
             openCue: 'UI_Menu_Open',
             buyCue: 'fgb_magic_item_pickup_Play',
-            sellCue: 'COM_38_Chest_Appearing_Stinger',
+            sellCue: 'fgb_magic_item_pickup_Play',
             errorCue: 'UI_Vendor_Not_Enough_Money',
             openVfx: '/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies',
             tradeVfx: '/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE',
@@ -842,8 +842,7 @@
         return [
             { id: 'UI_Menu_Open', label: 'Abertura Arcana (Menu / Loja)' },
             { id: 'UI_Notification_General', label: 'Sino de Notificação' },
-            { id: 'fgb_magic_item_pickup_Play', label: 'Item Mágico Adquirido / Compra' },
-            { id: 'COM_38_Chest_Appearing_Stinger', label: 'Baú / Troca Concluída' },
+            { id: 'fgb_magic_item_pickup_Play', label: 'Item Mágico Adquirido / Compra / Venda' },
         ];
     }
 
@@ -1805,7 +1804,7 @@
         }));
         populateSimpleSelect($('sel-shop-open-cue'), sfxChoices, { currentValue: s.openCue || 'UI_Menu_Open', groupByCategory: true });
         populateSimpleSelect($('sel-shop-buy-cue'), sfxChoices, { currentValue: s.buyCue || 'fgb_magic_item_pickup_Play', groupByCategory: true });
-        populateSimpleSelect($('sel-shop-sell-cue'), sfxChoices, { currentValue: s.sellCue || 'COM_38_Chest_Appearing_Stinger', groupByCategory: true });
+        populateSimpleSelect($('sel-shop-sell-cue'), sfxChoices, { currentValue: s.sellCue || 'fgb_magic_item_pickup_Play', groupByCategory: true });
         const vfxChoices = getKnownVfx().map((v) => ({ value: v.assetPath || '', label: v.label, category: v.category || 'VFX HL' }));
         populateSimpleSelect($('sel-shop-trade-vfx'), vfxChoices, {
             currentValue: s.tradeVfx || '/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE',
@@ -2064,7 +2063,7 @@
             thanksSellMsg: $('inp-shop-thanks-sell').value.trim(),
             openCue: $('sel-shop-open-cue')?.value || 'UI_Menu_Open',
             buyCue: $('sel-shop-buy-cue')?.value || 'fgb_magic_item_pickup_Play',
-            sellCue: $('sel-shop-sell-cue')?.value || 'COM_38_Chest_Appearing_Stinger',
+            sellCue: $('sel-shop-sell-cue')?.value || 'fgb_magic_item_pickup_Play',
             tradeVfx: $('sel-shop-trade-vfx')?.value ?? '',
             thanksAnim: $('sel-shop-thanks-anim')?.value || 'none',
             requiredHouse: $('sel-shop-house')?.value || null,

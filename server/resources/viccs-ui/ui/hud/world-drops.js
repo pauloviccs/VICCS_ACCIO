@@ -43,6 +43,22 @@
         return { width: Math.max(1, w), height: Math.max(1, h) };
     }
 
+    function sanitizeIconUrl(raw) {
+        const clean = String(raw ?? '').trim();
+        if (!clean || clean.length > 256) return '';
+        if (/^(javascript|vbscript|data\s*:\s*text\/html):/i.test(clean)) return '';
+        if (/^(fw:|https?:|\/|\.\.?\/|[a-z0-9_.-]+\/)/i.test(clean)) return clean;
+        return '';
+    }
+
+    function clearIconSrc(iconEl) {
+        if (!iconEl) return;
+        if (typeof iconEl.removeAttribute === 'function') {
+            iconEl.removeAttribute('src');
+        }
+        iconEl.src = '';
+    }
+
     function createWorldDropsController() {
         let layerEl = null;
         let nodes = [];
@@ -72,6 +88,14 @@
             const label = document.createElement('span');
             label.className = 'viccs-drop-label';
 
+            const main = document.createElement('span');
+            main.className = 'viccs-drop-main';
+
+            const icon = document.createElement('img');
+            icon.className = 'viccs-drop-icon';
+            icon.setAttribute('alt', '');
+            icon.setAttribute('aria-hidden', 'true');
+
             const key = document.createElement('span');
             key.className = 'viccs-drop-key';
             key.textContent = '[F]';
@@ -80,13 +104,29 @@
             name.className = 'viccs-drop-name';
             name.textContent = '';
 
-            label.appendChild(key);
-            label.appendChild(name);
+            const tier = document.createElement('span');
+            tier.className = 'viccs-drop-tier';
+            tier.textContent = '';
+
+            const tool = document.createElement('span');
+            tool.className = 'viccs-drop-tool';
+            tool.textContent = '';
+
+            main.appendChild(icon);
+            main.appendChild(key);
+            main.appendChild(name);
+            main.appendChild(tier);
+            label.appendChild(main);
+            label.appendChild(tool);
             el.appendChild(orb);
             el.appendChild(label);
 
+            el._iconEl = icon;
             el._keyEl = key;
             el._nameEl = name;
+            el._tierEl = tier;
+            el._toolEl = tool;
+            el._lastIconSrc = '';
             return el;
         }
 
@@ -120,9 +160,17 @@
                 node.dataset.aimed = '0';
                 node.dataset.kind = '';
                 node.dataset.interactionKey = '';
+                node.dataset.skillId = '';
+                node.dataset.tier = '';
             }
             if (node._keyEl) node._keyEl.textContent = '[F]';
             if (node._nameEl) node._nameEl.textContent = '';
+            if (node._tierEl) node._tierEl.textContent = '';
+            if (node._toolEl) node._toolEl.textContent = '';
+            if (node._iconEl && node._lastIconSrc) {
+                clearIconSrc(node._iconEl);
+                node._lastIconSrc = '';
+            }
         }
 
         function resolveScreenPoint(item, viewport) {
@@ -161,18 +209,31 @@
                 const node = nodes[used];
                 const isAimed = item.aimed === true;
                 const kind = String(item.kind || 'drop').trim().toLowerCase();
-                const isAltF = kind === 'node'
-                    || kind === 'station'
+                const isNode = kind === 'node' || kind === 'station';
+                const isAltF = isNode
                     || String(item.interactionKey || '').trim().toLowerCase() === 'alt+f';
                 const interactionKey = isAltF ? 'alt+f' : 'f';
                 const keyText = isAltF ? '[Alt+F]' : '[F]';
+                const cleanLabel = isAimed ? String(item.label || 'Item').trim().slice(0, 48) : '';
+                const iconSrc = (isAimed && isNode) ? sanitizeIconUrl(item.icon) : '';
+                const tierNum = toFiniteNumber(item.tier);
+                const showTier = Boolean(isAimed && isNode && tierNum !== null && tierNum >= 1 && !/\bT\d+\b/i.test(cleanLabel));
+                const tierText = showTier ? `T${Math.trunc(tierNum)}` : '';
+                const rawToolLabel = (isAimed && isNode) ? String(item.requiredToolLabel || '').trim().slice(0, 64) : '';
+                const toolText = rawToolLabel
+                    ? (/^requer\s*:/i.test(rawToolLabel) ? rawToolLabel : `Requer: ${rawToolLabel}`)
+                    : '';
                 const itemIntensity = item.intensity !== undefined
                     ? clampIntensity(item.intensity, currentIntensity)
                     : currentIntensity;
 
-                const nextClass = isAimed
-                    ? 'viccs-drop-node is-aimed'
-                    : 'viccs-drop-node is-visible';
+                const classParts = ['viccs-drop-node', isAimed ? 'is-aimed' : 'is-visible'];
+                if (isNode) classParts.push('is-node');
+                if (kind === 'station') classParts.push('is-station');
+                if (iconSrc) classParts.push('has-icon');
+                if (tierText) classParts.push('has-tier');
+                if (toolText) classParts.push('has-tool');
+                const nextClass = classParts.join(' ');
                 if (node.className !== nextClass) {
                     node.className = nextClass;
                 }
@@ -181,16 +242,29 @@
                     node.dataset.aimed = isAimed ? '1' : '0';
                     node.dataset.kind = kind;
                     node.dataset.interactionKey = interactionKey;
+                    node.dataset.skillId = isNode ? String(item.skillId || '') : '';
+                    node.dataset.tier = (isNode && tierNum !== null && tierNum >= 1) ? String(Math.trunc(tierNum)) : '';
                 }
                 setStyleVar(node, '--drop-intensity', String(itemIntensity));
+                if (node._iconEl && node._lastIconSrc !== iconSrc) {
+                    if (iconSrc) {
+                        node._iconEl.src = iconSrc;
+                    } else {
+                        clearIconSrc(node._iconEl);
+                    }
+                    node._lastIconSrc = iconSrc;
+                }
                 if (node._keyEl && node._keyEl.textContent !== keyText) {
                     node._keyEl.textContent = keyText;
                 }
-                if (node._nameEl) {
-                    const cleanLabel = isAimed ? String(item.label || 'Item').trim().slice(0, 48) : '';
-                    if (node._nameEl.textContent !== cleanLabel) {
-                        node._nameEl.textContent = cleanLabel;
-                    }
+                if (node._nameEl && node._nameEl.textContent !== cleanLabel) {
+                    node._nameEl.textContent = cleanLabel;
+                }
+                if (node._tierEl && node._tierEl.textContent !== tierText) {
+                    node._tierEl.textContent = tierText;
+                }
+                if (node._toolEl && node._toolEl.textContent !== toolText) {
+                    node._toolEl.textContent = toolText;
                 }
                 const opacity = isAimed
                     ? Math.min(1, itemIntensity * 0.95 + 0.12)

@@ -109,6 +109,11 @@ function copyMetaFields(src, target) {
     if (src.promptDistance !== undefined) target.promptDistance = src.promptDistance;
     if (src.beacon !== undefined) target.beacon = Boolean(src.beacon);
     if (src.intensity !== undefined) target.intensity = src.intensity;
+    if (src.skillId) target.skillId = src.skillId;
+    if (src.tier !== undefined && src.tier !== null) target.tier = src.tier;
+    if (src.icon) target.icon = src.icon;
+    if (src.requiredTool) target.requiredTool = src.requiredTool;
+    if (src.requiredToolLabel) target.requiredToolLabel = src.requiredToolLabel;
     return target;
 }
 
@@ -244,6 +249,12 @@ function createWorldDropService({
         if (input.beacon !== undefined) record.beacon = Boolean(input.beacon);
         const rawIntensity = toFiniteNumber(input.intensity);
         if (rawIntensity !== null) record.intensity = Math.round(clamp(rawIntensity, 0.1, 1.0, 0.7) * 100) / 100;
+        if (typeof input.skillId === 'string' && input.skillId.trim()) record.skillId = sanitizeKind(input.skillId, '');
+        const rawTier = toFiniteNumber(input.tier);
+        if (rawTier !== null && rawTier >= 1) record.tier = Math.round(clamp(rawTier, 1, 10, 1));
+        if (typeof input.icon === 'string' && input.icon.trim().startsWith('fw://')) record.icon = input.icon.trim().slice(0, 200);
+        if (typeof input.requiredTool === 'string' && input.requiredTool.trim()) record.requiredTool = input.requiredTool.trim().slice(0, 64);
+        if (typeof input.requiredToolLabel === 'string' && input.requiredToolLabel.trim()) record.requiredToolLabel = sanitizeLabel(input.requiredToolLabel, '');
 
         dynamicDrops.set(id, record);
         evictDynamicIfNeeded();
@@ -368,7 +379,7 @@ function createWorldDropService({
         let sig = '';
         for (let i = 0; i < items.length; i += 1) {
             const it = items[i];
-            sig += `${it.id}|${it.label}|${it.kind}|${it.interactionKey || ''}|${it.distanceM ?? ''}|${it.promptDistance ?? ''}|${it.beacon ? 1 : 0}|${it.intensity ?? ''}|${Math.round(it.pos.x)},${Math.round(it.pos.y)},${Math.round(it.pos.z)};`;
+            sig += `${it.id}|${it.label}|${it.kind}|${it.interactionKey || ''}|${it.distanceM ?? ''}|${it.promptDistance ?? ''}|${it.beacon ? 1 : 0}|${it.intensity ?? ''}|${it.skillId || ''}|${it.tier ?? ''}|${it.requiredToolLabel || ''}|${Math.round(it.pos.x)},${Math.round(it.pos.y)},${Math.round(it.pos.z)};`;
         }
         return sig;
     }

@@ -144,6 +144,7 @@
             'nurturing_brewing_cauldronspawn_play',
             'brewdone',
             'cauldron',
+            'com_38_chest_appearing_stinger',
         ]);
         const preloadedBanks = new Set();
         let activeSoundHandle = 0;
@@ -164,7 +165,7 @@
             if (!trimmed) return '';
             const lower = trimmed.toLowerCase();
             if (LOOP_RISK_CUES.has(lower)) {
-                return lower === 'cauldron' ? 'COM_38_Chest_Appearing_Stinger' : 'fgb_magic_item_pickup_Play';
+                return 'fgb_magic_item_pickup_Play';
             }
             let resolved = trimmed;
             try {
@@ -411,7 +412,6 @@
                     'UI_Menu_Close',
                     'UI_OwlMail_Envelope_Open',
                     'fgb_magic_item_pickup_Play',
-                    'COM_38_Chest_Appearing_Stinger',
                     'UI_Location_Discover_Safe',
                     'UI_Location_Discover_Danger',
                     'UI_Vendor_Not_Enough_Money',

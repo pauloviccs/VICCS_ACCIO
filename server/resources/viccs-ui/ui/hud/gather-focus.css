@@ -292,6 +292,7 @@
     background: rgba(14, 11, 10, 0.82);
     border: 1px solid color-mix(in srgb, var(--gf-color) 55%, rgba(226, 184, 96, 0.35));
     pointer-events: none;
+    contain: layout paint;
 }
 
 .viccs-gf-badge-mode {
@@ -323,6 +324,7 @@
     border-radius: 2px;
     background: rgba(255, 255, 255, 0.14);
     overflow: hidden;
+    contain: layout paint;
 }
 
 .viccs-gf-bar-fill {

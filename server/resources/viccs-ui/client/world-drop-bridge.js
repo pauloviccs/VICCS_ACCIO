@@ -24,7 +24,9 @@
     const DEFAULT_SFX_COOLDOWN_MS = 8000;
     const DEFAULT_Z_OFFSET_CM = 28;
     const DEFAULT_AIM_RADIUS_NORM = 0.085;
+    const DEFAULT_NODE_AIM_RADIUS_NORM = 0.13;
     const DEFAULT_CLOSE_AIM_DIST_M = 2.8;
+    const DEFAULT_NODE_CLOSE_AIM_DIST_M = 3.6;
     const MAX_ACTIVE_ITEMS = 12;
 
     const DEFAULT_WORLD_DROP_PREFS = Object.freeze({
@@ -81,6 +83,10 @@
         return 'f';
     }
 
+    function isWorldNodeKind(kind) {
+        return kind === 'node' || kind === 'station';
+    }
+
     function normalizeItem(raw) {
         if (!raw || typeof raw !== 'object') return null;
         const id = String(raw.id ?? '').trim();
@@ -103,6 +109,27 @@
         const intensity = toFiniteNumber(raw.intensity);
         if (intensity !== null) item.intensity = Math.round(clamp(intensity, 0.1, 1.0, 0.7) * 100) / 100;
 
+        if (raw.skillId !== undefined && raw.skillId !== null && String(raw.skillId).trim() !== '') {
+            item.skillId = String(raw.skillId).trim().slice(0, 48);
+        }
+
+        const tier = toFiniteNumber(raw.tier);
+        if (tier !== null && tier >= 1) {
+            item.tier = Math.trunc(tier);
+        }
+
+        if (raw.icon !== undefined && raw.icon !== null && String(raw.icon).trim() !== '') {
+            item.icon = String(raw.icon).trim().slice(0, 256);
+        }
+
+        if (raw.requiredTool !== undefined && raw.requiredTool !== null && String(raw.requiredTool).trim() !== '') {
+            item.requiredTool = String(raw.requiredTool).trim().slice(0, 64);
+        }
+
+        if (raw.requiredToolLabel !== undefined && raw.requiredToolLabel !== null && String(raw.requiredToolLabel).trim() !== '') {
+            item.requiredToolLabel = String(raw.requiredToolLabel).trim().slice(0, 64);
+        }
+
         return item;
     }
 
@@ -112,6 +139,8 @@
         localPlayer = typeof LocalPlayer !== 'undefined' ? LocalPlayer : null,
         audio = typeof Audio !== 'undefined' ? Audio : null,
         playSfx = null,
+        isAudioAllowed = () => true,
+        allowNodeProximitySfx = false,
         emitToHud = null,
         isHudReady = () => true,
         now = () => Date.now(),
@@ -122,7 +151,9 @@
         sfxCooldownMs = DEFAULT_SFX_COOLDOWN_MS,
         zOffsetCm = DEFAULT_Z_OFFSET_CM,
         aimRadiusNorm = DEFAULT_AIM_RADIUS_NORM,
+        nodeAimRadiusNorm = DEFAULT_NODE_AIM_RADIUS_NORM,
         closeAimDistM = DEFAULT_CLOSE_AIM_DIST_M,
+        nodeCloseAimDistM = DEFAULT_NODE_CLOSE_AIM_DIST_M,
         maxItems = MAX_ACTIVE_ITEMS,
         initialPrefs = DEFAULT_WORLD_DROP_PREFS,
     } = {}) {
@@ -130,7 +161,9 @@
         const safeCooldownMs = Math.max(500, Math.trunc(Number(sfxCooldownMs) || DEFAULT_SFX_COOLDOWN_MS));
         const safeZOffsetCm = toFiniteNumber(zOffsetCm) ?? DEFAULT_Z_OFFSET_CM;
         const safeAimRadius = Math.max(0.01, Math.min(0.45, toFiniteNumber(aimRadiusNorm) ?? DEFAULT_AIM_RADIUS_NORM));
+        const safeNodeAimRadius = Math.max(safeAimRadius, Math.min(0.45, toFiniteNumber(nodeAimRadiusNorm) ?? DEFAULT_NODE_AIM_RADIUS_NORM));
         const safeCloseAimDistM = Math.max(0.5, Math.min(8, toFiniteNumber(closeAimDistM) ?? DEFAULT_CLOSE_AIM_DIST_M));
+        const safeNodeCloseAimDistM = Math.max(safeCloseAimDistM, Math.min(12, toFiniteNumber(nodeCloseAimDistM) ?? DEFAULT_NODE_CLOSE_AIM_DIST_M));
         const safeMaxItems = Math.max(1, Math.min(MAX_ACTIVE_ITEMS, Math.trunc(Number(maxItems) || MAX_ACTIVE_ITEMS)));
         const safeSfxName = String(sfxName || DEFAULT_SFX_NAME).trim() || DEFAULT_SFX_NAME;
 
@@ -170,6 +203,14 @@
         }
 
         function triggerProximitySfx(item, distM) {
+            if (isWorldNodeKind(item?.kind) && !allowNodeProximitySfx) return false;
+            if (typeof isAudioAllowed === 'function') {
+                try {
+                    if (!isAudioAllowed()) return false;
+                } catch (_) {
+                    return false;
+                }
+            }
             const volume = Math.round(Math.max(0.08, Math.min(0.45, prefs.intensity * 0.45)) * 100) / 100;
             if (typeof playSfx === 'function') {
                 try {
@@ -259,6 +300,7 @@
             for (const entry of currentInRange) {
                 const id = entry.item.id;
                 currentIds.add(id);
+                if (isWorldNodeKind(entry.item.kind) && !allowNodeProximitySfx) continue;
                 if (!inRangeIds.has(id)) {
                     const lastPlayed = sfxLastPlayedAt.get(id) ?? -Infinity;
                     if (ts - lastPlayed >= safeCooldownMs) {
@@ -300,7 +342,8 @@
             for (const entry of projected) {
                 if (!entry.visible) continue;
                 const reticleDist = Math.hypot(entry.normX - 0.5, entry.normY - 0.5);
-                if (reticleDist <= safeAimRadius) {
+                const entryAimRadius = entry.aimRadiusNorm ?? safeAimRadius;
+                if (reticleDist <= entryAimRadius) {
                     if (
                         !bestReticle
                         || reticleDist < bestReticle.reticleDist
@@ -369,9 +412,12 @@
             for (const entry of limited) {
                 const screen = projectScreenPos(entry.item.pos);
                 if (!screen) continue;
-                const closeAimM = entry.item.promptDistance !== undefined
+                const isNode = isWorldNodeKind(entry.item.kind);
+                const baseCloseAimM = entry.item.promptDistance !== undefined
                     ? Math.max(0.5, Math.min(20, entry.item.promptDistance / 100))
                     : safeCloseAimDistM;
+                const closeAimM = isNode ? Math.max(safeNodeCloseAimDistM, baseCloseAimM) : baseCloseAimM;
+                const entryAimRadius = isNode ? safeNodeAimRadius : safeAimRadius;
                 projected.push({
                     id: entry.item.id,
                     label: entry.item.label,
@@ -381,7 +427,13 @@
                     promptDistance: entry.item.promptDistance,
                     beacon: entry.item.beacon,
                     intensity: entry.item.intensity,
+                    skillId: entry.item.skillId,
+                    tier: entry.item.tier,
+                    icon: entry.item.icon,
+                    requiredTool: entry.item.requiredTool,
+                    requiredToolLabel: entry.item.requiredToolLabel,
                     closeAimDistM: closeAimM,
+                    aimRadiusNorm: entryAimRadius,
                     distanceMeters: Math.round(entry.distanceMeters * 100) / 100,
                     screenX: screen.screenX,
                     screenY: screen.screenY,
@@ -411,6 +463,11 @@
                 if (entry.promptDistance !== undefined) out.promptDistance = entry.promptDistance;
                 if (entry.beacon !== undefined) out.beacon = entry.beacon;
                 if (entry.intensity !== undefined) out.intensity = entry.intensity;
+                if (entry.skillId !== undefined) out.skillId = entry.skillId;
+                if (entry.tier !== undefined) out.tier = entry.tier;
+                if (entry.icon !== undefined) out.icon = entry.icon;
+                if (entry.requiredTool !== undefined) out.requiredTool = entry.requiredTool;
+                if (entry.requiredToolLabel !== undefined) out.requiredToolLabel = entry.requiredToolLabel;
                 return out;
             });
 

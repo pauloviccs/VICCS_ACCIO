@@ -7125,6 +7125,8 @@ const worldDropBridge = _dropBridgeMod && typeof _dropBridgeMod.createWorldDropB
         camera: typeof Camera !== 'undefined' ? Camera : null,
         localPlayer: typeof LocalPlayer !== 'undefined' ? LocalPlayer : null,
         audio: typeof Audio !== 'undefined' ? Audio : null,
+        isAudioAllowed: () => clientAudioPrefs.sfxEnabled !== false && clientAudioPrefs.volume > 0,
+        allowNodeProximitySfx: false,
         isHudReady: () => hudView >= 0 && hudReady,
         emitToHud: (evName, payload) => {
             if (hudView >= 0 && hudReady) {

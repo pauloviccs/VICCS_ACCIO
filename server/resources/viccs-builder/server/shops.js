@@ -335,7 +335,7 @@ function createShopService({
             thanksSellMsg: 'Negócio fechado! Aqui estão os seus Galeões.',
             openCue: config?.shop?.defaultOpenCue || 'UI_Menu_Open',
             buyCue: config?.shop?.defaultBuyCue || 'fgb_magic_item_pickup_Play',
-            sellCue: config?.shop?.defaultSellCue || 'COM_38_Chest_Appearing_Stinger',
+            sellCue: config?.shop?.defaultSellCue || 'fgb_magic_item_pickup_Play',
             errorCue: config?.shop?.defaultErrorCue || 'UI_Vendor_Not_Enough_Money',
             openVfx: config?.shop?.defaultOpenVfx || '/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies',
             tradeVfx: config?.shop?.defaultTradeVfx || '/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE',

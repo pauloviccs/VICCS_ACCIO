@@ -97,10 +97,98 @@
         }
     }
 
+    function clamp01(value) {
+        if (!Number.isFinite(value)) return 0;
+        if (value <= 0) return 0;
+        if (value >= 1) return 1;
+        return value;
+    }
+
+    function readNow(isEpoch) {
+        if (isEpoch) return Date.now();
+        if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
+            return performance.now();
+        }
+        return Date.now();
+    }
+
     function createGatherFocusController() {
         let layerEl = null;
         let nodes = [];
         let activeCount = 0;
+        let rafId = null;
+
+        function stopRaf() {
+            if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+                cancelAnimationFrame(rafId);
+            }
+            rafId = null;
+        }
+
+        function ensureRaf() {
+            if (rafId !== null) return;
+            if (typeof requestAnimationFrame !== 'function') return;
+            if (prefersReducedMotion()) return;
+            let hasTimed = false;
+            for (let i = 0; i < nodes.length; i += 1) {
+                const t = nodes[i]?._timing;
+                if (t && t.durationMs > 0 && t.progress < 1) {
+                    hasTimed = true;
+                    break;
+                }
+            }
+            if (!hasTimed) return;
+            rafId = requestAnimationFrame(onAnimationFrame);
+        }
+
+        function applyProgressVisuals(node, progress, skill, mode, reduced) {
+            const p = clamp01(progress);
+            if (node._barFill) {
+                node._barFill.style.transform = `scaleX(${p.toFixed(4)})`;
+            }
+            if (node._progressRing) {
+                const deg = reduced ? 0 : p * 360;
+                node._progressRing.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+            }
+            if (node._toolWrap && mode !== 'wand_only') {
+                const angle = reduced ? -Math.PI / 4 : p * Math.PI * 2 * (mode === 'orbit' ? 2.2 : 0.65);
+                const radius = mode === 'orbit' ? 42 : 14;
+                const tx = Math.cos(angle) * radius;
+                const ty = Math.sin(angle) * (mode === 'orbit' ? 38 : 10);
+                const tilt = mode === 'orbit' ? Math.sin(angle) * 18 : Math.sin(angle * 2) * 10;
+                node._toolWrap.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) rotate(${tilt.toFixed(1)}deg)`;
+
+                if (node._trail) {
+                    const trailAngle = angle - 0.35;
+                    const rx = Math.cos(trailAngle) * radius;
+                    const ry = Math.sin(trailAngle) * (mode === 'orbit' ? 38 : 10);
+                    node._trail.style.opacity = mode === 'orbit' ? '0.85' : '0.32';
+                    node._trail.style.transform = `translate3d(${rx.toFixed(1)}px, ${ry.toFixed(1)}px, 0)`;
+                }
+            }
+            updateMotes(node._motes, skill, p, reduced);
+        }
+
+        function onAnimationFrame() {
+            rafId = null;
+            if (!nodes.length || activeCount <= 0 || prefersReducedMotion()) return;
+            let keepRunning = false;
+            for (let i = 0; i < nodes.length; i += 1) {
+                const node = nodes[i];
+                const t = node?._timing;
+                if (!t || !(t.durationMs > 0)) continue;
+                const nowMs = readNow(t.isEpoch);
+                const p = clamp01((nowMs - t.startedAt) / t.durationMs);
+                t.progress = p;
+                applyProgressVisuals(node, p, t.skill, t.mode, false);
+                if (p < 1) {
+                    keepRunning = true;
+                }
+            }
+            if (keepRunning) {
+                rafId = requestAnimationFrame(onAnimationFrame);
+            }
+        }
 
         function buildNode() {
             if (typeof document === 'undefined') return null;
@@ -201,6 +289,7 @@
 
         function hideNode(node) {
             if (!node) return;
+            node._timing = null;
             node.className = 'viccs-gf-node is-hidden';
             node.style.opacity = '0';
             node.style.transform = 'translate3d(-9999px, -9999px, 0)';
@@ -213,6 +302,17 @@
                 for (let i = 0; i < node._motes.length; i += 1) {
                     node._motes[i].style.opacity = '0';
                 }
+            }
+            if (node._toolWrap) {
+                node._toolWrap.style.opacity = '0';
+                node._toolWrap.style.transform = 'translate3d(0, 0, 0) rotate(0deg)';
+            }
+            if (node._trail) {
+                node._trail.style.opacity = '0';
+                node._trail.style.transform = 'translate3d(0, 0, 0)';
+            }
+            if (node._progressRing) {
+                node._progressRing.style.transform = 'rotate(0deg)';
             }
             if (node._barFill) {
                 node._barFill.style.transform = 'scaleX(0)';
@@ -282,12 +382,44 @@
             }
         }
 
-        function applyNodeVisual(node, item, coords, reduced) {
+        function resolveProgressTiming(node, item, focusKey, skill, mode, options) {
+            const rawDuration = toFiniteNumber(item.progressMs ?? item.durationMs ?? options?.progressMs ?? options?.durationMs);
+            const durationMs = rawDuration !== null && rawDuration > 0
+                ? Math.min(600000, rawDuration)
+                : 0;
+            const rawStartedAt = toFiniteNumber(item.startedAt ?? options?.startedAt);
+            const explicitProgress = toFiniteNumber(item.progress);
+
+            if (durationMs > 0 && rawStartedAt !== null && rawStartedAt > 0) {
+                const isEpoch = rawStartedAt >= 1e11;
+                const nowMs = readNow(isEpoch);
+                const progress = clamp01((nowMs - rawStartedAt) / durationMs);
+                node._timing = { focusKey, skill, mode, durationMs, startedAt: rawStartedAt, isEpoch, progress };
+                return progress;
+            }
+
+            if (durationMs > 0 && explicitProgress !== null) {
+                const nowMs = Date.now();
+                const progress = clamp01(explicitProgress);
+                const startedAt = nowMs - progress * durationMs;
+                node._timing = { focusKey, skill, mode, durationMs, startedAt, isEpoch: true, progress };
+                return progress;
+            }
+
+            node._timing = null;
+            return explicitProgress !== null ? clamp01(explicitProgress) : 0;
+        }
+
+        function applyNodeVisual(node, item, coords, reduced, options) {
             const skill = sanitizeSkill(item.skillId);
             const ritual = item.ritual && typeof item.ritual === 'object' ? item.ritual : {};
             const mode = sanitizeMode(ritual.mode);
             const color = normalizeHexColor(ritual.color, SKILL_COLORS[skill] || SKILL_COLORS.default);
-            const progress = Math.max(0, Math.min(1, toFiniteNumber(item.progress) ?? 0));
+            const focusKey = String(item.nodeId || item.id || '');
+            if (node._timing && node._timing.focusKey !== focusKey) {
+                node._timing = null;
+            }
+            const progress = resolveProgressTiming(node, item, focusKey, skill, mode, options);
             const badgeText = String(ritual.badge || '').trim()
                 || (mode === 'wand_only' && ritual.mastery ? 'Maestria' : MODE_LABELS[mode]);
             const labelText = String(item.label || '').trim().slice(0, 48);
@@ -297,7 +429,7 @@
                 node.className = nextClass;
             }
             if (node.dataset) {
-                node.dataset.focusId = String(item.nodeId || item.id || '');
+                node.dataset.focusId = focusKey;
                 node.dataset.mode = mode;
                 node.dataset.skill = skill;
             }
@@ -305,11 +437,6 @@
 
             node.style.opacity = '1';
             node.style.transform = `translate3d(${coords.x.toFixed(1)}px, ${coords.y.toFixed(1)}px, 0)`;
-
-            if (node._progressRing) {
-                const deg = reduced ? 0 : progress * 360;
-                node._progressRing.style.transform = `rotate(${deg.toFixed(1)}deg)`;
-            }
 
             if (node._toolWrap && node._toolIcon) {
                 if (mode === 'wand_only') {
@@ -321,24 +448,10 @@
                         node._toolIcon.src = iconSrc;
                     }
                     node._toolWrap.style.opacity = '1';
-                    const angle = reduced ? -Math.PI / 4 : progress * Math.PI * 2 * (mode === 'orbit' ? 2.2 : 0.65);
-                    const radius = mode === 'orbit' ? 42 : 14;
-                    const tx = Math.cos(angle) * radius;
-                    const ty = Math.sin(angle) * (mode === 'orbit' ? 38 : 10);
-                    const tilt = mode === 'orbit' ? Math.sin(angle) * 18 : Math.sin(angle * 2) * 10;
-                    node._toolWrap.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) rotate(${tilt.toFixed(1)}deg)`;
-
-                    if (node._trail) {
-                        const trailAngle = angle - 0.35;
-                        const rx = Math.cos(trailAngle) * radius;
-                        const ry = Math.sin(trailAngle) * (mode === 'orbit' ? 38 : 10);
-                        node._trail.style.opacity = mode === 'orbit' ? '0.85' : '0.32';
-                        node._trail.style.transform = `translate3d(${rx.toFixed(1)}px, ${ry.toFixed(1)}px, 0)`;
-                    }
                 }
             }
 
-            updateMotes(node._motes, skill, progress, reduced);
+            applyProgressVisuals(node, progress, skill, mode, reduced);
 
             if (node._badgeMode && node._badgeMode.textContent !== badgeText) {
                 node._badgeMode.textContent = badgeText;
@@ -346,13 +459,23 @@
             if (node._badgeLabel && node._badgeLabel.textContent !== labelText) {
                 node._badgeLabel.textContent = labelText;
             }
-            if (node._barFill) {
-                node._barFill.style.transform = `scaleX(${progress.toFixed(3)})`;
-            }
+        }
+
+        function isCancelledItem(item) {
+            return Boolean(
+                item.cancel === true
+                || item.cancelled === true
+                || item.state === 'cancel'
+                || item.state === 'cancelled',
+            );
         }
 
         function update(items = [], options = {}) {
             if (!nodes.length) return { activeCount: 0, poolSize: POOL_SIZE };
+            if (options?.cancel === true || options?.cancelled === true) {
+                clear();
+                return { activeCount: 0, poolSize: nodes.length };
+            }
             const list = Array.isArray(items) ? items : [];
             const viewport = options?.viewport || null;
             const reduced = prefersReducedMotion();
@@ -360,10 +483,10 @@
 
             for (let i = 0; i < list.length && used < nodes.length; i += 1) {
                 const item = list[i];
-                if (!item || item.visible === false) continue;
+                if (!item || item.visible === false || isCancelledItem(item)) continue;
                 const coords = resolveCoords(item, viewport);
                 if (!coords) continue;
-                applyNodeVisual(nodes[used], item, coords, reduced);
+                applyNodeVisual(nodes[used], item, coords, reduced, options);
                 used += 1;
             }
 
@@ -372,10 +495,49 @@
             }
 
             activeCount = used;
+            if (activeCount > 0 && !reduced) {
+                ensureRaf();
+            } else {
+                stopRaf();
+            }
             return { activeCount: used, poolSize: nodes.length };
         }
 
+        function cancel(target) {
+            if (target === undefined || target === null || target === true) {
+                clear();
+                return { activeCount: 0, poolSize: nodes.length };
+            }
+            const key = typeof target === 'object'
+                ? String(target.nodeId || target.id || '')
+                : String(target);
+            if (!key) {
+                clear();
+                return { activeCount: 0, poolSize: nodes.length };
+            }
+            let remaining = 0;
+            let hasTimed = false;
+            for (let i = 0; i < nodes.length; i += 1) {
+                const node = nodes[i];
+                const nodeKey = node?.dataset?.focusId || node?._timing?.focusKey || '';
+                if (nodeKey === key) {
+                    hideNode(node);
+                } else if (node?.className && node.className.includes('is-visible')) {
+                    remaining += 1;
+                    if (node._timing && node._timing.durationMs > 0 && node._timing.progress < 1) {
+                        hasTimed = true;
+                    }
+                }
+            }
+            activeCount = remaining;
+            if (!hasTimed || remaining === 0) {
+                stopRaf();
+            }
+            return { activeCount: remaining, poolSize: nodes.length };
+        }
+
         function clear() {
+            stopRaf();
             for (let i = 0; i < nodes.length; i += 1) {
                 hideNode(nodes[i]);
             }
@@ -395,6 +557,7 @@
             POOL_SIZE,
             init,
             update,
+            cancel,
             clear,
             destroy,
             getNodes: () => nodes.slice(),
@@ -411,8 +574,21 @@
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
         window.addEventListener('viccs:hud:gatherFocus', (ev) => {
             const detail = ev?.detail || {};
+            if (
+                detail.cancel === true
+                || detail.cancelled === true
+                || detail.action === 'cancel'
+                || detail.state === 'cancel'
+                || detail.state === 'cancelled'
+            ) {
+                defaultInstance.cancel(detail.nodeId || detail.id || null);
+                return;
+            }
             defaultInstance.update(detail.items || [], {
                 viewport: detail.viewport || null,
+                progressMs: detail.progressMs,
+                durationMs: detail.durationMs,
+                startedAt: detail.startedAt,
             });
         });
     }
@@ -422,6 +598,7 @@
         createGatherFocusController,
         init: defaultInstance.init,
         update: defaultInstance.update,
+        cancel: defaultInstance.cancel,
         clear: defaultInstance.clear,
         destroy: defaultInstance.destroy,
         getStats: defaultInstance.getStats,

@@ -60,6 +60,19 @@ function readNumericMana(needsPayload) {
     return Number.isFinite(num) ? num : null;
 }
 
+const BLOCKED_LOCAL_SFX = new Set(['com_38_chest_appearing_stinger']);
+
+function safePlayLocalSfx(name) {
+    const clean = String(name || '').trim();
+    if (!clean || BLOCKED_LOCAL_SFX.has(clean.toLowerCase())) return false;
+    try {
+        if (typeof Audio !== 'undefined' && typeof Audio.playSound === 'function') {
+            return Boolean(Audio.playSound(clean));
+        }
+    } catch (_) { }
+    return false;
+}
+
 const DEFAULT_CAST_FAIL_ABILITY = '/Game/Pawn/Student/Abilities/PartialBody/Wand/ABL_WandCastFail.ABL_WandCastFail';
 const DEFAULT_FIZZLE_VFX = '/Game/VFX/Particles/Magic/BasicCast/VFX_P_BasicCast_Fizzle.VFX_P_BasicCast_Fizzle';
 const missingAssetsThisSession = new Set();
@@ -133,7 +146,7 @@ function playSpellFailAnimationVfxSfx() {
             audioApi.sounds.play({ resource: 'viccs-spells', id: 'spell-sfx' }, 'close');
             fallbackUsed = true;
         } else if (typeof Audio !== 'undefined' && typeof Audio.playSound === 'function') {
-            Audio.playSound('UI_Menu_Close');
+            safePlayLocalSfx('UI_Menu_Close');
             fallbackUsed = true;
         }
     } catch (_) { }
@@ -424,13 +437,8 @@ function playCustomSpellCastVisualsAndAudio(data) {
 
     const sfx = data?.castSfx;
     if (sfx) {
-        let playedSfx = false;
-        try {
-            if (typeof Audio !== 'undefined' && typeof Audio.playSound === 'function') {
-                playedSfx = Boolean(Audio.playSound(sfx));
-            }
-        } catch (_) { }
-        if (!playedSfx) {
+        let playedSfx = safePlayLocalSfx(sfx);
+        if (!playedSfx && !BLOCKED_LOCAL_SFX.has(String(sfx).trim().toLowerCase())) {
             try {
                 const audioApi = Imports.get('hmp-audio');
                 audioApi?.sounds?.play?.({ resource: 'viccs-spells', id: 'spell-sfx' }, sfx);
@@ -629,8 +637,8 @@ Events.on('viccs:spells:targetEffect', (rawJson) => {
     } catch (_) { }
 
     try {
-        if (data.impactSfx && typeof Audio !== 'undefined' && typeof Audio.playSound === 'function') {
-            Audio.playSound(data.impactSfx);
+        if (data.impactSfx) {
+            safePlayLocalSfx(data.impactSfx);
         }
     } catch (_) { }
 

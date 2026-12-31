@@ -268,8 +268,13 @@ function registerWorldObjects() {
     const wn = ViccsItems?.worldNodes || getOptApi('viccs-items')?.worldNodes;
     if (!wn || typeof wn.registerNode !== 'function') return;
     for (const node of allNodes) {
+        const skillId = String(node.skillId || node.skill || '').trim().toLowerCase();
         wn.registerNode({
             ...node,
+            skillId,
+            tier: node.tier ?? 1,
+            requiredTool: node.requiredTool || null,
+            icon: node.icon || null,
             interactionKey: 'alt+f',
             standalonePrompt: false,
             kind: 'node',
@@ -432,6 +437,25 @@ async function buildStationViewPayload(player, station) {
     return { station: stationPayload, recipes: stationRecipes, snapshot: snap };
 }
 
+const GATHER_MOVE_CANCEL_CM = 90;
+const GATHER_MOVE_POLL_MS = 150;
+const DEFAULT_TOOL_TYPE_BY_SKILL = Object.freeze({
+    herbology: 'sickle',
+    mining: 'pickaxe',
+    woodcutting: 'axe',
+});
+const activeGatherSessions = new Map();
+
+function resolvePlayerKey(player) {
+    if (!player || typeof player !== 'object') return null;
+    const charId = Math.trunc(Number(player.characterId ?? player.activeCharacterId ?? player.character?.id));
+    if (Number.isFinite(charId) && charId > 0) return `char:${charId}`;
+    if (player.id !== undefined && player.id !== null && String(player.id).trim() !== '') {
+        return `id:${String(player.id).trim()}`;
+    }
+    return player;
+}
+
 function dist3dNodes(a, b) {
     if (!a || !b) return Infinity;
     const dx = Number(a.x) - Number(b.x);
@@ -439,6 +463,176 @@ function dist3dNodes(a, b) {
     const dz = Number(a.z) - Number(b.z);
     return Math.sqrt((dx * dx) + (dy * dy) + (dz * dz));
 }
+
+function matchesToolRequirementLocal(tool, requiredSpec, def = null) {
+    const req = String(requiredSpec || '').trim().toLowerCase();
+    if (!req) return true;
+    const eqId = String(tool?.itemId || '').trim().toLowerCase();
+    const eqType = String(tool?.toolType || tool?.metadata?.toolType || def?.toolType || '').trim().toLowerCase();
+    if (eqId && eqId === req) return true;
+    if (eqType && eqType === req) return true;
+    if (req.endsWith('*') && eqId && eqId.startsWith(req.slice(0, -1))) return true;
+    const reqTierMatch = req.match(/^([a-z0-9_]+?)_t(\d+)$/);
+    if (reqTierMatch) {
+        const reqPrefix = `${reqTierMatch[1]}_t`;
+        const reqTier = Number(reqTierMatch[2]) || 1;
+        if (eqId.startsWith(reqPrefix)) {
+            const eqTierMatch = eqId.match(/^([a-z0-9_]+?)_t(\d+)$/);
+            if (eqTierMatch && (Number(eqTierMatch[2]) || 1) >= reqTier) return true;
+        }
+        if (eqType && reqTierMatch[1].endsWith(eqType)) {
+            const eqTier = Math.max(1, Math.trunc(Number(tool?.tier ?? def?.tier ?? 1)) || 1);
+            if (eqTier >= reqTier) return true;
+        }
+    }
+    if (eqType && req.includes(eqType)) {
+        const reqTierNum = req.match(/_t(\d+)$/);
+        const eqTier = Math.max(1, Math.trunc(Number(tool?.tier ?? def?.tier ?? 1)) || 1);
+        if (!reqTierNum || eqTier >= (Number(reqTierNum[1]) || 1)) return true;
+    }
+    return false;
+}
+
+function checkCanGather(player, nodeDef, skillId, { equippedTool, toolsApi, catalogApi, snap } = {}) {
+    const skillLevel = snap?.skillsById?.[skillId]?.level ?? 1;
+    const minLevel = Math.max(1, Math.trunc(Number(nodeDef.minLevel ?? nodeDef.requiredLevel ?? 1)) || 1);
+    if (skillLevel < minLevel) {
+        return {
+            ok: false,
+            code: 'level_too_low',
+            reason: `Nível ${minLevel} em ${skillId} necessário (atual: ${skillLevel}).`,
+            tone: 'warning',
+        };
+    }
+
+    if (
+        player?.wandReady === false
+        || player?.wandEquipped === false
+        || player?.hasWand === false
+        || (typeof player?.wand?.isEquipped === 'function' && player.wand.isEquipped() === false)
+    ) {
+        return {
+            ok: false,
+            code: 'missing_wand',
+            reason: 'Equipe sua varinha antes de iniciar a coleta.',
+            tone: 'warning',
+        };
+    }
+
+    const requiresTool = Boolean(nodeDef.requiredTool || nodeDef.toolType || nodeDef.requireTool !== false);
+    if (requiresTool && (nodeDef.requiredTool || nodeDef.toolType || toolsApi)) {
+        const requiredType = String(nodeDef.requiredToolType || nodeDef.toolType || DEFAULT_TOOL_TYPE_BY_SKILL[skillId] || '').trim().toLowerCase();
+        const requiredTier = Math.max(1, Math.trunc(Number(nodeDef.minToolTier ?? nodeDef.tier ?? 1)) || 1);
+        if (!equippedTool) {
+            return {
+                ok: false,
+                code: 'missing_tool',
+                reason: `Equipe uma ferramenta (${requiredType || 'apropriada'}) para realizar esta coleta.`,
+                tone: 'warning',
+            };
+        }
+        if (equippedTool.broken === true || Math.trunc(Number(equippedTool.durability ?? 1)) <= 0) {
+            return {
+                ok: false,
+                code: 'tool_broken',
+                reason: 'Sua ferramenta equipada está quebrada. Repare-a antes de continuar.',
+                tone: 'warning',
+            };
+        }
+        const def = catalogApi?.get?.(equippedTool.itemId) || null;
+        const requiredSpec = nodeDef.requiredTool || nodeDef.requiredToolType || nodeDef.toolType || requiredType;
+        if (requiredSpec && !matchesToolRequirementLocal(equippedTool, requiredSpec, def)) {
+            return {
+                ok: false,
+                code: 'wrong_tool_type',
+                reason: `Ferramenta incompatível. Esperado: ${requiredSpec}.`,
+                tone: 'warning',
+            };
+        }
+        const equippedTier = Math.max(1, Math.trunc(Number(equippedTool.tier ?? def?.tier ?? 1)) || 1);
+        if (equippedTier < requiredTier) {
+            return {
+                ok: false,
+                code: 'tool_tier_too_low',
+                reason: `Ferramenta Tier ${equippedTier} insuficiente (mínimo Tier ${requiredTier}).`,
+                tone: 'warning',
+            };
+        }
+    }
+
+    return { ok: true };
+}
+
+function emitGatherCancelled(player, nodeId, nodeLabel, reason, message = null, tone = 'warning') {
+    const pKey = resolvePlayerKey(player);
+    logger.info(`[gather] cancelled player=${String(pKey || '?')} node=${nodeId} reason=${reason}`);
+    Events.emit('viccs:lifeskill:gatherCancelled', {
+        player,
+        nodeId,
+        reason,
+    });
+    try {
+        player?.emit?.('viccs:lifeskill:gatherCancelled', JSON.stringify({
+            nodeId,
+            reason,
+        }));
+    } catch (_) {}
+    if (message) {
+        Events.emit('viccs:ui:notify', player, {
+            title: nodeLabel || 'Coleta',
+            description: message,
+            tone,
+            duration: 3400,
+        });
+    }
+}
+
+function clearGatherSession(playerKey, expectedSession = null) {
+    if (playerKey === null || playerKey === undefined) return null;
+    const session = activeGatherSessions.get(playerKey);
+    if (!session) return null;
+    if (expectedSession && session !== expectedSession) return null;
+    if (session.timer) {
+        clearTimeout(session.timer);
+        session.timer = null;
+    }
+    if (session.movePoll) {
+        clearInterval(session.movePoll);
+        session.movePoll = null;
+    }
+    activeGatherSessions.delete(playerKey);
+    return session;
+}
+
+function cancelGatherSession(player, reason, message = null) {
+    const playerKey = resolvePlayerKey(player);
+    const session = clearGatherSession(playerKey);
+    if (!session) return false;
+    emitGatherCancelled(session.player || player, session.nodeId, session.nodeLabel, reason, message, 'warning');
+    return true;
+}
+
+function clearAllGatherSessions() {
+    for (const [key] of [...activeGatherSessions.entries()]) {
+        clearGatherSession(key);
+    }
+}
+
+Events.on('playerDamaged', (payload) => {
+    try {
+        const target = payload?.player || payload;
+        if (!target) return;
+        cancelGatherSession(target, 'damaged', 'Coleta interrompida por dano sofrido.');
+    } catch (_) {}
+});
+
+Events.on('playerDisconnect', (payload) => {
+    try {
+        const target = payload?.player || payload;
+        if (!target) return;
+        cancelGatherSession(target, 'disconnect', null);
+    } catch (_) {}
+});
 
 Events.on('viccs:worldInteraction:triggered', async (payload) => {
     try {
@@ -450,25 +644,26 @@ Events.on('viccs:worldInteraction:triggered', async (payload) => {
         const nodeDef = staticNode || procNode;
         const isProcedural = Boolean(!staticNode && procNode);
         if (nodeDef) {
+            const playerKey = resolvePlayerKey(player);
+            if (playerKey !== null && activeGatherSessions.has(playerKey)) {
+                return;
+            }
+
+            const skillId = String(nodeDef.skillId || nodeDef.skill || '').trim().toLowerCase();
             if (isProcedural) {
                 const canRes = proceduralNodes.canHarvest(player, id);
                 if (!canRes?.ok) {
-                    const msg = canRes?.reason === 'respawning'
+                    const reasonCode = String(canRes?.reason || 'unavailable').trim().toLowerCase();
+                    const msg = reasonCode === 'respawning'
                         ? 'Este recurso ainda está se regenerando.'
-                        : (canRes?.reason === 'cooldown'
+                        : (reasonCode === 'cooldown'
                             ? 'Aguarde um instante antes de coletar novamente.'
                             : 'Este recurso não está disponível para você agora.');
-                    Events.emit('viccs:ui:notify', player, {
-                        title: nodeDef.label || 'Coleta',
-                        description: msg,
-                        tone: 'warning',
-                        duration: 3000,
-                    });
+                    emitGatherCancelled(player, nodeDef.id, nodeDef.label, reasonCode, msg, 'warning');
                     return;
                 }
             }
 
-            const skillId = String(nodeDef.skillId || nodeDef.skill || '').trim().toLowerCase();
             const toolsApi = ViccsItems?.tools || getOptApi('viccs-items')?.tools || null;
             const catalogApi = ViccsItems?.catalog || getOptApi('viccs-items')?.catalog || null;
             let equippedTool = null;
@@ -477,6 +672,18 @@ Events.on('viccs:worldInteraction:triggered', async (payload) => {
             }
             let snap = null;
             try { snap = await service.getSnapshot(player); } catch (_) {}
+
+            const precheck = checkCanGather(player, nodeDef, skillId, { equippedTool, toolsApi, catalogApi, snap });
+            if (!precheck.ok) {
+                emitGatherCancelled(player, nodeDef.id, nodeDef.label, precheck.code, precheck.reason, precheck.tone || 'warning');
+                return;
+            }
+
+            // Garante que não iniciou outra sessão enquanto aguardava awaits acima
+            if (playerKey !== null && activeGatherSessions.has(playerKey)) {
+                return;
+            }
+
             const skillLevel = snap?.skillsById?.[skillId]?.level ?? 1;
             const toolTier = equippedTool?.tier ?? equippedTool?.metadata?.tier ?? nodeDef.minToolTier ?? nodeDef.tier ?? 1;
             const ritual = resolveRitualSpec({ skillId, tool: equippedTool, skillLevel, toolTier });
@@ -489,6 +696,23 @@ Events.on('viccs:worldInteraction:triggered', async (payload) => {
                 }
                 : null;
             const durationMs = Math.max(400, Math.round((Number(nodeDef.progressMs) || 1500) * (ritual.progressMult || 1)));
+            const startPos = getPlayerPosition(player);
+
+            const session = {
+                player,
+                playerKey,
+                nodeId: nodeDef.id,
+                nodeLabel: nodeDef.label || nodeDef.id,
+                skillId,
+                startPos,
+                durationMs,
+                startedAt: Date.now(),
+                timer: null,
+                movePoll: null,
+            };
+            if (playerKey !== null) {
+                activeGatherSessions.set(playerKey, session);
+            }
 
             const startEventPayload = {
                 player,
@@ -501,6 +725,7 @@ Events.on('viccs:worldInteraction:triggered', async (payload) => {
                 tool: toolSummary,
                 ritual,
             };
+            logger.info(`[gather] started player=${String(playerKey || '?')} node=${nodeDef.id} skill=${skillId} durationMs=${durationMs}`);
             Events.emit('viccs:lifeskill:gatherStarted', startEventPayload);
             try {
                 player.emit?.('viccs:lifeskill:gatherStarted', JSON.stringify({
@@ -514,82 +739,104 @@ Events.on('viccs:worldInteraction:triggered', async (payload) => {
                 }));
             } catch (_) {}
 
-            const extraNodes = [];
-            const extraProcIds = new Set();
-            if (ritual.maxAreaNodes > 1 && ritual.areaRadiusCm > 0 && nodeDef.position) {
-                const maxExtras = ritual.maxAreaNodes - 1;
-                const candidates = [
-                    ...allNodes.map((n) => ({ node: n, proc: false })),
-                    ...proceduralNodes.getNodesForPlayer(player).map((n) => ({ node: n, proc: true })),
-                ];
-                for (const entry of candidates) {
-                    if (extraNodes.length >= maxExtras) break;
-                    const cand = entry.node;
-                    const candId = String(cand?.id || '').trim();
-                    const candSkill = String(cand?.skillId || cand?.skill || '').trim().toLowerCase();
-                    if (!candId || candId === id || candSkill !== skillId) continue;
-                    if (!cand.position || dist3dNodes(nodeDef.position, cand.position) > ritual.areaRadiusCm) continue;
-                    if (entry.proc) {
-                        const chk = proceduralNodes.canHarvest(player, candId);
-                        if (!chk?.ok) continue;
-                        extraProcIds.add(candId);
+            if (startPos) {
+                session.movePoll = setInterval(() => {
+                    if (playerKey !== null && activeGatherSessions.get(playerKey) !== session) {
+                        if (session.movePoll) {
+                            clearInterval(session.movePoll);
+                            session.movePoll = null;
+                        }
+                        return;
                     }
-                    extraNodes.push(cand);
+                    const curPos = getPlayerPosition(player);
+                    if (curPos && dist3dNodes(startPos, curPos) > GATHER_MOVE_CANCEL_CM) {
+                        cancelGatherSession(player, 'moved', 'Coleta cancelada porque você se moveu.');
+                    }
+                }, GATHER_MOVE_POLL_MS);
+                if (session.movePoll && typeof session.movePoll.unref === 'function') {
+                    session.movePoll.unref();
                 }
             }
 
-            const calendarModifiers = (() => {
-                try { return getOptApi('viccs-core')?.calendar?.getModifiers?.() || null; } catch (_) { return null; }
-            })();
-            const res = await service.gatherFromNode(player, nodeDef, { extraNodes, calendarModifiers });
-            if (res?.ok) {
-                if (isProcedural) {
-                    proceduralNodes.markHarvested(player, id);
-                }
-                if (Array.isArray(res.areaTargets)) {
-                    for (const t of res.areaTargets) {
-                        if (t?.nodeId && extraProcIds.has(t.nodeId)) {
-                            proceduralNodes.markHarvested(player, t.nodeId);
-                        }
+            session.timer = setTimeout(async () => {
+                if (playerKey !== null && activeGatherSessions.get(playerKey) !== session) return;
+                if (startPos) {
+                    const finalPos = getPlayerPosition(player);
+                    if (finalPos && dist3dNodes(startPos, finalPos) > GATHER_MOVE_CANCEL_CM) {
+                        cancelGatherSession(player, 'moved', 'Coleta cancelada porque você se moveu.');
+                        return;
                     }
                 }
+                clearGatherSession(playerKey, session);
+
                 try {
-                    player.emit?.('viccs:lifeskill:gathered', JSON.stringify({
-                        nodeId: nodeDef.id,
-                        nodeLabel: nodeDef.label || nodeDef.id,
-                        skillId,
-                        position: nodeDef.position || null,
-                        tool: res.tool || toolSummary,
-                        ritual: res.ritual || ritual,
-                        items: Array.isArray(res.items) ? res.items : [],
-                        xpResult: res.xpResult || null,
-                        bonusProc: Boolean(res.bonusProc),
-                        areaTargets: Array.isArray(res.areaTargets) ? res.areaTargets : [],
-                    }));
-                } catch (_) {}
-                return;
-            }
-            Events.emit('viccs:lifeskill:gatherCancelled', {
-                player,
-                nodeId: nodeDef.id,
-                reason: res?.code || 'failed',
-            });
-            try {
-                player.emit?.('viccs:lifeskill:gatherCancelled', JSON.stringify({
-                    nodeId: nodeDef.id,
-                    reason: res?.code || 'failed',
-                }));
-            } catch (_) {}
-            const reason = String(res?.reason || 'Não foi possível coletar deste nó agora.').trim();
-            const tone = (res?.code === 'DELIVERY_FAILED' || res?.code === 'INVENTORY_UNAVAILABLE' || res?.code === 'INVALID_NODE')
-                ? 'error'
-                : 'warning';
-            Events.emit('viccs:ui:notify', player, {
-                title: nodeDef.label || 'Coleta',
-                description: reason,
-                tone,
-                duration: 3600,
-            });
+                    const extraNodes = [];
+                    const extraProcIds = new Set();
+                    if (ritual.maxAreaNodes > 1 && ritual.areaRadiusCm > 0 && nodeDef.position) {
+                        const maxExtras = ritual.maxAreaNodes - 1;
+                        const candidates = [
+                            ...allNodes.map((n) => ({ node: n, proc: false })),
+                            ...proceduralNodes.getNodesForPlayer(player).map((n) => ({ node: n, proc: true })),
+                        ];
+                        for (const entry of candidates) {
+                            if (extraNodes.length >= maxExtras) break;
+                            const cand = entry.node;
+                            const candId = String(cand?.id || '').trim();
+                            const candSkill = String(cand?.skillId || cand?.skill || '').trim().toLowerCase();
+                            if (!candId || candId === id || candSkill !== skillId) continue;
+                            if (!cand.position || dist3dNodes(nodeDef.position, cand.position) > ritual.areaRadiusCm) continue;
+                            if (entry.proc) {
+                                const chk = proceduralNodes.canHarvest(player, candId);
+                                if (!chk?.ok) continue;
+                                extraProcIds.add(candId);
+                            }
+                            extraNodes.push(cand);
+                        }
+                    }
+
+                    const calendarModifiers = (() => {
+                        try { return getOptApi('viccs-core')?.calendar?.getModifiers?.() || null; } catch (_) { return null; }
+                    })();
+                    const res = await service.gatherFromNode(player, nodeDef, { extraNodes, calendarModifiers });
+                    if (res?.ok) {
+                        if (isProcedural) {
+                            proceduralNodes.markHarvested(player, id);
+                        }
+                        if (Array.isArray(res.areaTargets)) {
+                            for (const t of res.areaTargets) {
+                                if (t?.nodeId && extraProcIds.has(t.nodeId)) {
+                                    proceduralNodes.markHarvested(player, t.nodeId);
+                                }
+                            }
+                        }
+                        const itemsArr = Array.isArray(res.items) ? res.items : [];
+                        logger.info(`[gather] completed player=${String(playerKey || '?')} node=${nodeDef.id} skill=${skillId} items=${itemsArr.length}`);
+                        try {
+                            player.emit?.('viccs:lifeskill:gathered', JSON.stringify({
+                                nodeId: nodeDef.id,
+                                nodeLabel: nodeDef.label || nodeDef.id,
+                                skillId,
+                                position: nodeDef.position || null,
+                                tool: res.tool || toolSummary,
+                                ritual: res.ritual || ritual,
+                                items: itemsArr,
+                                xpResult: res.xpResult || null,
+                                bonusProc: Boolean(res.bonusProc),
+                                areaTargets: Array.isArray(res.areaTargets) ? res.areaTargets : [],
+                            }));
+                        } catch (_) {}
+                        return;
+                    }
+                    const reason = String(res?.reason || 'Não foi possível coletar deste nó agora.').trim();
+                    const tone = (res?.code === 'DELIVERY_FAILED' || res?.code === 'INVENTORY_UNAVAILABLE' || res?.code === 'INVALID_NODE')
+                        ? 'error'
+                        : 'warning';
+                    emitGatherCancelled(player, nodeDef.id, nodeDef.label, String(res?.code || 'failed').toLowerCase(), reason, tone);
+                } catch (err) {
+                    logger.warn(`Erro ao finalizar coleta '${nodeDef.id}': ${err instanceof Error ? err.message : String(err)}`);
+                    emitGatherCancelled(player, nodeDef.id, nodeDef.label, 'error', 'Não foi possível concluir a coleta agora.', 'error');
+                }
+            }, durationMs);
             return;
         }
         const station = stationsById.get(id);
@@ -681,6 +928,7 @@ ViccsCore.registry.register(RESOURCE_NAME, {
 
 Events.on('resourceStop', (name) => {
     if (!name || name === RESOURCE_NAME) {
+        clearAllGatherSessions();
         balanceWatcher?.stop?.();
         stationsWatcher?.stop?.();
         proceduralNodes?.stop?.();

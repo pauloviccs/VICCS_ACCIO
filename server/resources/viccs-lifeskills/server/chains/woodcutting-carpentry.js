@@ -58,13 +58,18 @@ function getStations(filter = {}) {
 function getNodes(filter = {}) {
     const f = filter && typeof filter === 'object' ? filter : {};
     return WOOD_CARPENTRY_DATA.nodes
+        .map((n) => {
+            const copy = clone(n);
+            copy.skillId = copy.skillId || copy.skill || 'woodcutting';
+            return copy;
+        })
         .filter((n) => {
-            if (f.skill && n.skill !== f.skill) return false;
+            if (f.skill && n.skill !== f.skill && n.skillId !== f.skill) return false;
+            if (f.skillId && n.skillId !== f.skillId && n.skill !== f.skillId) return false;
             if (f.area && n.area !== f.area) return false;
             if (f.tier !== undefined && n.tier !== Number(f.tier)) return false;
             return true;
-        })
-        .map(clone);
+        });
 }
 
 function getRecipes(filter = {}) {

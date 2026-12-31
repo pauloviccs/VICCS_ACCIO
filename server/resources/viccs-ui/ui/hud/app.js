@@ -66,6 +66,7 @@ const WIDGET_LABELS = {
     quests: 'Missões',
     vitals: 'Minimapa & Vitais',
     spells: 'Magias & Atalhos',
+    seasonClock: 'Relógio de Estações',
 };
 
 const compassRibbonEl = document.getElementById('hud-compass-ribbon');
@@ -1726,6 +1727,7 @@ function getWidgetMap() {
         quests: questCardEl,
         vitals: bottomLeftEl,
         spells: bottomRightEl,
+        seasonClock: document.getElementById('hud-season-clock'),
     };
 }
 

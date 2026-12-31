@@ -178,6 +178,40 @@
         return raw && typeof raw === 'object' ? raw : null;
     }
 
+    function resolveDiagLogger(options = {}) {
+        if (options.logger && typeof options.logger.info === 'function') {
+            return options.logger;
+        }
+        if (typeof options.getLogger === 'function') {
+            try {
+                const provided = options.getLogger();
+                if (provided && typeof provided.info === 'function') return provided;
+            } catch (_) {}
+        }
+        try {
+            if (typeof Imports !== 'undefined' && Imports && typeof Imports.get === 'function') {
+                const hmp = Imports.get('hmp-lib');
+                if (hmp && hmp.logger && typeof hmp.logger.create === 'function') {
+                    const created = hmp.logger.create(options.resource || DEFAULT_CONFIG.resource);
+                    if (created && typeof created.info === 'function') return created;
+                }
+            }
+        } catch (_) {}
+        const isOutsideArcaneMp = (typeof module !== 'undefined' && Boolean(module.exports))
+            || (typeof Imports === 'undefined');
+        if (isOutsideArcaneMp && typeof console !== 'undefined' && typeof console.info === 'function') {
+            return {
+                info: (msg) => {
+                    try { console.info(msg); } catch (_) {}
+                },
+                warn: (msg) => {
+                    try { (console.warn || console.info)(msg); } catch (_) {}
+                },
+            };
+        }
+        return null;
+    }
+
     function createProceduralNodeScanner(options = {}) {
         const cfg = {
             ...DEFAULT_CONFIG,
@@ -190,6 +224,11 @@
         const minScanIntervalMs = Math.max(0, Math.trunc(Number(cfg.minScanIntervalMs)) || 0);
         const dedupTtlMs = Math.max(1000, Math.trunc(Number(cfg.dedupTtlMs)) || 30000);
         const describeTtlMs = Math.max(1000, Math.trunc(Number(cfg.describeCacheTtlMs)) || 60000);
+        const diagLogger = resolveDiagLogger({
+            resource: cfg.resource,
+            logger: options.logger,
+            getLogger: options.getLogger,
+        });
 
         const getLevelObjects = typeof options.getLevelObjects === 'function'
             ? options.getLevelObjects
@@ -333,6 +372,30 @@
             return desc;
         }
 
+        function emitDiag(area, extra = {}) {
+            if (!diagLogger || typeof diagLogger.info !== 'function') return;
+            const nowTs = extra.nowTs !== undefined ? extra.nowTs : nowFn();
+            const areaChanged = area !== lastDiagArea;
+            if (!areaChanged && lastDiagAt > 0 && (nowTs - lastDiagAt) < diagIntervalMs) {
+                return;
+            }
+            lastDiagAt = nowTs;
+            lastDiagArea = area;
+            const menuOpen = extra.menuOpen !== undefined ? Boolean(extra.menuOpen) : checkMenuOpen();
+            const nearCount = Number(extra.nearCount) || 0;
+            const traceHits = Number(extra.traceHits) || 0;
+            const accepted = Number(extra.accepted) || 0;
+            const rejected = Number(extra.rejected) || 0;
+            const sample = Array.isArray(extra.sample) ? extra.sample.slice(0, 5) : [];
+            const reasonPart = extra.reason ? ` reason=${extra.reason}` : '';
+            const errPart = extra.err ? ` err=${JSON.stringify(String(extra.err).slice(0, 160))}` : '';
+            try {
+                diagLogger.info(
+                    `[procedural-diag] area=${area} menuOpen=${menuOpen}${reasonPart} nearCount=${nearCount} traceHits=${traceHits} accepted=${accepted} rejected=${rejected} sample=${JSON.stringify(sample)}${errPart}`,
+                );
+            } catch (_) {}
+        }
+
         function runScan(scanOpts = {}) {
             if (stopped) {
                 return { ok: false, reason: 'stopped', emitted: 0, candidates: [], scanMs: 0 };
@@ -344,16 +407,20 @@
             }
 
             const areaId = getActiveAreaId();
+            const menuOpen = checkMenuOpen();
             if (!isOpenWorldArea(areaId, cfg.openWorldMap)) {
+                emitDiag(areaId, { nowTs, menuOpen, reason: 'not_overland' });
                 return { ok: false, reason: 'not_overland', areaId, emitted: 0, candidates: [], scanMs: lastScanMs };
             }
 
-            if (checkMenuOpen()) {
+            if (menuOpen) {
+                emitDiag(areaId, { nowTs, menuOpen: true, reason: 'menu_open' });
                 return { ok: false, reason: 'menu_open', emitted: 0, candidates: [], scanMs: lastScanMs };
             }
 
             const playerPos = scanOpts.position || readPlayerPosition();
             if (!playerPos || !Number.isFinite(Number(playerPos.x))) {
+                emitDiag(areaId, { nowTs, menuOpen: false, reason: 'no_position' });
                 return { ok: false, reason: 'no_position', emitted: 0, candidates: [], scanMs: lastScanMs };
             }
 
@@ -374,6 +441,8 @@
             let acceptedCount = 0;
             let rejectedCount = 0;
             const seenSamples = [];
+            const diagErrors = [];
+            let traceErrRecorded = false;
             const recordSample = (entry) => {
                 if (seenSamples.length >= 5 || !entry || typeof entry !== 'object') return;
                 const sample = String(
@@ -436,8 +505,9 @@
                         instances: true,
                     });
                     if (Array.isArray(res)) nearList = res;
-                } catch (_) {
+                } catch (err) {
                     nearList = [];
+                    diagErrors.push(`near:${err instanceof Error ? err.message : String(err)}`);
                 }
                 nearCount = nearList.length;
                 for (let i = 0; i < nearList.length && candidates.length < maxPerScan; i += 1) {
@@ -480,8 +550,12 @@
                     traceCount += 1;
                     try {
                         hit = world.lineTrace(start, end, { complex: false, ignoreSelf: true });
-                    } catch (_) {
+                    } catch (err) {
                         hit = null;
+                        if (!traceErrRecorded) {
+                            traceErrRecorded = true;
+                            diagErrors.push(`trace:${err instanceof Error ? err.message : String(err)}`);
+                        }
                     }
                     if (!hit || hit.hit === false) continue;
                     traceHits += 1;
@@ -501,16 +575,16 @@
             }
 
             // Telemetria throttled (1x a cada 15s ou quando mudar de área)
-            const areaChanged = areaId !== lastDiagArea;
-            if ((areaChanged || (nowTs - lastDiagAt) >= diagIntervalMs) && typeof console !== 'undefined' && typeof console.info === 'function') {
-                lastDiagAt = nowTs;
-                lastDiagArea = areaId;
-                try {
-                    console.info(
-                        `[viccs-lifeskills][procedural-diag] area=${areaId} nearCount=${nearCount} traceHits=${traceHits} accepted=${acceptedCount} rejected=${rejectedCount} sample=${JSON.stringify(seenSamples)}`,
-                    );
-                } catch (_) {}
-            }
+            emitDiag(areaId, {
+                nowTs,
+                menuOpen: false,
+                nearCount,
+                traceHits,
+                accepted: acceptedCount,
+                rejected: rejectedCount,
+                sample: seenSamples,
+                err: diagErrors.length > 0 ? diagErrors.join(' | ') : '',
+            });
 
             const elapsedMs = Math.max(0, perfFn() - t0);
             lastScanMs = elapsedMs;
@@ -593,6 +667,13 @@
             if (timerHandle !== null) return false;
             stopped = false;
             attachEventListeners();
+            if (diagLogger && typeof diagLogger.info === 'function') {
+                try {
+                    diagLogger.info(
+                        `[procedural-diag] scanner started area=${getActiveAreaId()} intervalMs=${intervalMs} nearRadiusCm=${cfg.nearRadiusCm} maxTraces=${maxTraces} maxCandidates=${maxPerScan}`,
+                    );
+                } catch (_) {}
+            }
             timerHandle = setIntervalFn(() => {
                 if (stopped) return;
                 runScan();

@@ -95,7 +95,9 @@ export function parseLauncherManifestValue(
     releaseTag: asCleanString(launcher.releaseTag, '') || null,
     installerUrl: validUrl,
     installerSha256: validSha,
-    releaseNotes: asCleanString(launcher.releaseNotes, ''),
+    releaseNotes: Array.isArray(launcher.releaseNotes)
+      ? launcher.releaseNotes.map((n) => String(n).trim()).filter(Boolean).join('\n')
+      : asCleanString(launcher.releaseNotes, ''),
     hasValidUrl: validUrl !== null,
     hasValidSha256: validSha !== null,
     source: 'supabase',

@@ -2,7 +2,7 @@ import React, { Suspense, useEffect, useState } from 'react';
 import { 
   X, Shield, Clock, 
   Search, RefreshCw, BookOpen, Check, Ban, UserCheck, Lock, FileDown,
-  Crown, Scale, Wand2, User, Trash2, Newspaper, Loader2
+  Crown, Scale, Wand2, User, Trash2, Newspaper, Loader2, Download
 } from 'lucide-react';
 import { AccioNewsPost, CharacterApplication, UserRole, UserRoleRecord } from '../types';
 import { 
@@ -17,6 +17,7 @@ import {
 } from '../lib/supabase';
 
 const NewsAdminPanel = React.lazy(() => import('./NewsAdminPanel'));
+const LauncherAdminPanel = React.lazy(() => import('./LauncherAdminPanel'));
 import { resolveEffectiveHouse } from '../lib/houseResolution';
 import { formatTicketNumber } from '../lib/ticketFormat';
 import { soundManager, musicPlayer } from '../lib/audio';
@@ -35,7 +36,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   currentUserRole = 'super_admin',
   onOpenTimerModal,
 }) => {
-  const [activeTab, setActiveTab] = useState<'applications' | 'roles' | 'news'>('applications');
+  const [activeTab, setActiveTab] = useState<'applications' | 'roles' | 'news' | 'launcher'>('applications');
   
   // Estado de Inscrições
   const [applications, setApplications] = useState<CharacterApplication[]>([]);
@@ -75,7 +76,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   }, [isOpen, canManageNews]);
 
   useEffect(() => {
-    if (activeTab === 'news' && !canManageNews) {
+    if ((activeTab === 'news' || activeTab === 'launcher') && !canManageNews) {
       setActiveTab('applications');
     }
   }, [activeTab, canManageNews]);
@@ -332,22 +333,53 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           </button>
 
           {canManageNews && (
-            <button
-              onClick={() => {
-                soundManager.playClick();
-                setActiveTab('news');
-              }}
-              className={`px-4 py-2 text-xs font-bold border-b-2 transition flex items-center space-x-1.5 cursor-pointer ${
-                activeTab === 'news'
-                  ? 'border-[#FFC34F] text-[#FFC34F]'
-                  : 'border-transparent text-[#FFF0B2]/60 hover:text-[#FFF0B2]'
-              }`}
-            >
-              <Newspaper className="w-3.5 h-3.5" />
-              <span>Notícias ({newsPosts.length})</span>
-            </button>
+            <>
+              <button
+                onClick={() => {
+                  soundManager.playClick();
+                  setActiveTab('news');
+                }}
+                className={`px-4 py-2 text-xs font-bold border-b-2 transition flex items-center space-x-1.5 cursor-pointer ${
+                  activeTab === 'news'
+                    ? 'border-[#FFC34F] text-[#FFC34F]'
+                    : 'border-transparent text-[#FFF0B2]/60 hover:text-[#FFF0B2]'
+                }`}
+              >
+                <Newspaper className="w-3.5 h-3.5" />
+                <span>Notícias ({newsPosts.length})</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  soundManager.playClick();
+                  setActiveTab('launcher');
+                }}
+                className={`px-4 py-2 text-xs font-bold border-b-2 transition flex items-center space-x-1.5 cursor-pointer ${
+                  activeTab === 'launcher'
+                    ? 'border-[#FFC34F] text-[#FFC34F]'
+                    : 'border-transparent text-[#FFF0B2]/60 hover:text-[#FFF0B2]'
+                }`}
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Launcher</span>
+              </button>
+            </>
           )}
         </div>
+
+        {/* CONTEÚDO DA ABA LAUNCHER (somente admin/super_admin) */}
+        {activeTab === 'launcher' && canManageNews && (
+          <Suspense
+            fallback={
+              <div className="p-8 flex items-center justify-center gap-2 text-xs text-[var(--color-muted)]">
+                <Loader2 className="h-4 w-4 animate-spin text-[var(--house-accent)]" />
+                <span>Carregando gerenciador do launcher...</span>
+              </div>
+            }
+          >
+            <LauncherAdminPanel />
+          </Suspense>
+        )}
 
         {/* CONTEÚDO DA ABA NOTÍCIAS (carregado via lazy load somente para admin/super_admin) */}
         {activeTab === 'news' && canManageNews && (

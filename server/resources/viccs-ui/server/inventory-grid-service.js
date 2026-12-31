@@ -3054,6 +3054,284 @@ function createInventoryGridService({
         }
     }
 
+    function sanitizeVaultMetadata(raw) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+        try {
+            return JSON.parse(JSON.stringify(raw));
+        } catch (_) {
+            return { ...raw };
+        }
+    }
+
+    function isQuestItemEntry(item, category, metadata) {
+        const catLow = String(category || '').trim().toLowerCase();
+        return Boolean(
+            item?.isQuest === true
+            || item?.quest === true
+            || metadata?.isQuest === true
+            || metadata?.quest === true
+            || catLow === 'missão'
+            || catLow === 'missões'
+            || catLow === 'missao'
+            || catLow === 'missoes'
+            || catLow === 'quest'
+            || catLow === 'quests',
+        );
+    }
+
+    function sanitizeItemForVault(item, safePinSet) {
+        const key = GridEngine.itemInstanceKey(item);
+        const source = item?.source === 'native' ? 'native' : 'custom';
+        const itemId = item?.itemId ? String(item.itemId).trim() : null;
+        const name = String(item?.name || item?.itemId || '').trim();
+        const spec = GridEngine.resolveItemSpec(item, config);
+        const label = String(item?.label || spec.label || name || 'Item');
+        const variation = item?.variation ? String(item.variation).trim() : '';
+        const quantity = Math.max(0, Math.trunc(Number(item?.amount ?? item?.count ?? item?.quantity ?? 0) || 0));
+        const category = String(item?.category || spec.category || 'Outros');
+        const icon = String(item?.icon || spec.icon || '');
+        const metadata = sanitizeVaultMetadata(item?.metadata);
+        const isPinned = Boolean((safePinSet && safePinSet.has(key)) || metadata.safe === true);
+        const equipped = Boolean((isBroomItem(item) && isBroomRowEquipped(item)) || item?.equipped === true);
+        const isQuest = isQuestItemEntry(item, category, metadata);
+        return {
+            key,
+            source,
+            itemId,
+            name,
+            label,
+            variation,
+            quantity,
+            category,
+            icon,
+            metadata,
+            isPinned,
+            equipped,
+            isQuest,
+        };
+    }
+
+    async function listItemsForVault(player) {
+        if (!player || player.connected === false) return [];
+        const state = await buildPlayerGridState(player);
+        const safePinSet = new Set(Array.isArray(state?.safePins) ? state.safePins : []);
+        const rawItems = Array.isArray(state?.items) ? state.items : [];
+        return rawItems
+            .filter((it) => it && typeof it === 'object')
+            .map((it) => sanitizeItemForVault(it, safePinSet))
+            .filter((it) => it.quantity > 0);
+    }
+
+    async function removeItemForVault(player, itemOrKey, quantity) {
+        if (!player || player.connected === false) {
+            return { ok: false, removed: 0, item: null, message: 'Jogador desconectado.' };
+        }
+        const rawQty = Number(quantity);
+        if (!Number.isInteger(rawQty) || rawQty < 1) {
+            return { ok: false, removed: 0, item: null, message: 'Quantidade inválida para depositar no cofre.' };
+        }
+        const qty = rawQty;
+        const currentState = await buildPlayerGridState(player);
+        const items = Array.isArray(currentState?.items) ? currentState.items : [];
+        const query = typeof itemOrKey === 'string'
+            ? { key: itemOrKey.trim() }
+            : (itemOrKey && typeof itemOrKey === 'object' ? itemOrKey : {});
+        const matchedItem = findMatchingInventoryRow(items, query);
+        if (!matchedItem) {
+            return { ok: false, removed: 0, item: null, message: 'Item não encontrado na mochila.' };
+        }
+
+        const safePins = Array.isArray(currentState?.safePins) ? currentState.safePins : [];
+        const safePinSet = new Set(safePins);
+        const sanitized = sanitizeItemForVault(matchedItem, safePinSet);
+        if (sanitized.isPinned) {
+            return {
+                ok: false,
+                removed: 0,
+                item: null,
+                message: 'Item fixado no Compartimento Seguro. Solte-o antes de depositar no cofre.',
+            };
+        }
+        if (sanitized.equipped) {
+            return {
+                ok: false,
+                removed: 0,
+                item: null,
+                message: 'Desequipe este item antes de depositá-lo no cofre.',
+            };
+        }
+        if (qty > sanitized.quantity) {
+            return {
+                ok: false,
+                removed: 0,
+                item: null,
+                message: `Quantidade insuficiente na mochila (disponível: ${sanitized.quantity}).`,
+            };
+        }
+
+        try {
+            const removeRes = await removeItemExactForDrop(player, matchedItem, qty);
+            if (!removeRes?.ok) {
+                return {
+                    ok: false,
+                    removed: 0,
+                    item: null,
+                    message: removeRes?.message || 'Não foi possível remover o item da mochila.',
+                };
+            }
+
+            const removedQty = Math.trunc(Number(removeRes.removed ?? qty) || qty);
+            const coreApi = getCoreApi?.();
+            const activeChar = coreApi?.characters?.active?.(player) || null;
+            const charId = Number(activeChar?.id || 0);
+            const db = getDatabase?.();
+            if (removedQty >= sanitized.quantity && charId && db?.saveInventoryLayout) {
+                const nextPlacements = { ...(currentState.placements || {}) };
+                if (Object.prototype.hasOwnProperty.call(nextPlacements, sanitized.key)) {
+                    delete nextPlacements[sanitized.key];
+                }
+                const nextSafePins = safePins.filter((pin) => pin !== sanitized.key);
+                await db.saveInventoryLayout(charId, { placements: nextPlacements, safePins: nextSafePins }).catch(() => { });
+            }
+
+            const invApi = getInventoryApi?.();
+            if (sanitized.source === 'native' && invApi?.native?.save && activeChar?.id) {
+                await Promise.resolve(invApi.native.save(player, activeChar)).catch(() => { });
+            }
+
+            return {
+                ok: true,
+                removed: removedQty,
+                item: { ...sanitized, quantity: removedQty },
+                message: `${removedQty}x ${sanitized.label} removido(s) da mochila.`,
+            };
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            logger?.warn?.(`[viccs-ui] removeItemForVault falhou player=#${player.id} key=${sanitized.key}: ${msg}`);
+            return {
+                ok: false,
+                removed: 0,
+                item: null,
+                message: 'Não foi possível concluir a remoção do item na mochila. Tente novamente.',
+            };
+        }
+    }
+
+    async function giveItemForVault(player, itemEntry, quantity) {
+        if (!player || player.connected === false) {
+            return { ok: false, added: 0, message: 'Jogador desconectado.' };
+        }
+        if (!itemEntry || typeof itemEntry !== 'object') {
+            return { ok: false, added: 0, message: 'Item inválido para retirada do cofre.' };
+        }
+        const rawQty = Number(quantity);
+        if (!Number.isInteger(rawQty) || rawQty < 1) {
+            return { ok: false, added: 0, message: 'Quantidade inválida para retirar do cofre.' };
+        }
+        const qty = rawQty;
+        const source = itemEntry.source === 'native' ? 'native' : 'custom';
+        const itemId = itemEntry.itemId ? String(itemEntry.itemId).trim() : null;
+        const name = String(itemEntry.name || itemEntry.itemId || '').trim();
+        if ((source === 'native' && !itemId && !name) || (source !== 'native' && !name)) {
+            return { ok: false, added: 0, message: 'Item inválido para retirada do cofre.' };
+        }
+
+        const normalizedEntry = {
+            source,
+            itemId,
+            name,
+            variation: itemEntry.variation ? String(itemEntry.variation).trim() : '',
+            metadata: sanitizeVaultMetadata(itemEntry.metadata),
+            label: itemEntry.label ? String(itemEntry.label) : undefined,
+            category: itemEntry.category ? String(itemEntry.category) : undefined,
+            icon: itemEntry.icon ? String(itemEntry.icon) : undefined,
+        };
+        const enrichedEntry = enrichItemWithCatalog(normalizedEntry);
+        const spec = GridEngine.resolveItemSpec(enrichedEntry, config);
+        const label = String(enrichedEntry.label || spec.label || name || itemId || 'Item');
+
+        const currentState = await buildPlayerGridState(player);
+        const coreApi = getCoreApi?.();
+        const activeChar = coreApi?.characters?.active?.(player) || null;
+        const charId = Number(activeChar?.id || 0);
+        const db = getDatabase?.();
+        const stored = charId && db?.getInventoryLayout
+            ? await db.getInventoryLayout(charId).catch(() => ({ bonusWeightKg: 0, bonusRows: 0 }))
+            : { bonusWeightKg: 0, bonusRows: 0 };
+
+        const weightBefore = GridEngine.computeWeightSummary(
+            currentState?.items || [],
+            config,
+            stored?.bonusWeightKg || 0,
+        );
+        const addedWeight = (Number(spec.weightKg) || 0) * qty;
+        if ((weightBefore.usedKg + addedWeight) > (weightBefore.maxKg + 0.001)) {
+            const freeStr = weightBefore.freeKg.toFixed(1).replace('.', ',');
+            return {
+                ok: false,
+                added: 0,
+                message: `Mochila pesada demais: espaço de peso insuficiente para retirar (${freeStr} kg livres).`,
+            };
+        }
+
+        const bounds = getGridBounds(stored?.bonusRows || 0);
+        const cols = Number(currentState?.grid?.cols) || bounds.cols;
+        const rows = Number(currentState?.grid?.rows) || bounds.rows;
+        const existsInInv = (Array.isArray(currentState?.items) ? currentState.items : []).some((it) => {
+            if (source === 'native' && it.source === 'native') {
+                return String(it.itemId || '').toLowerCase() === String(itemId || name).toLowerCase()
+                    && String(it.variation || '').toLowerCase() === String(normalizedEntry.variation || '').toLowerCase();
+            }
+            return source !== 'native'
+                && it.source !== 'native'
+                && String(it.name || '').toLowerCase() === name.toLowerCase();
+        });
+        if (!existsInInv) {
+            const spot = GridEngine.findFirstFreeSpot(currentState?.placements || {}, cols, rows, spec, false);
+            if (!spot) {
+                return {
+                    ok: false,
+                    added: 0,
+                    message: 'Mochila cheia: sem espaço livre na grade para retirar este item.',
+                };
+            }
+        }
+
+        try {
+            const giveRes = await giveItemExact(player, normalizedEntry, qty);
+            if (!giveRes?.ok) {
+                return {
+                    ok: false,
+                    added: 0,
+                    message: giveRes?.message || 'Mochila cheia ou sem espaço para receber este item.',
+                };
+            }
+            const invApi = getInventoryApi?.();
+            if (source === 'native' && invApi?.native?.save && activeChar?.id) {
+                await Promise.resolve(invApi.native.save(player, activeChar)).catch(() => { });
+            }
+            const addedQty = Math.trunc(Number(giveRes.added ?? qty) || qty);
+            return {
+                ok: true,
+                added: addedQty,
+                message: `${addedQty}x ${label} adicionado(s) à mochila.`,
+            };
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            logger?.warn?.(`[viccs-ui] giveItemForVault falhou player=#${player.id} item=${name || itemId}: ${msg}`);
+            return {
+                ok: false,
+                added: 0,
+                message: 'Não foi possível entregar o item na mochila. Tente novamente.',
+            };
+        }
+    }
+
+    async function emitVaultRefresh(player) {
+        if (!player || player.connected === false) return null;
+        return emitGridState(player);
+    }
+
     function reloadConfig(overrideData = undefined) {
         let nextOverride = null;
         if (overrideData !== undefined) {
@@ -3090,6 +3368,10 @@ function createInventoryGridService({
         resolveRadialItem,
         useConsumableForRadial,
         purgeUnsafeItems,
+        listItemsForVault,
+        removeItemForVault,
+        giveItemForVault,
+        emitVaultRefresh,
     });
 }
 

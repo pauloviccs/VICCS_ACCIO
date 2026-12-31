@@ -171,7 +171,7 @@ function buildOnboardingSeed(config = {}, xpConfig = null) {
     const q1Xp = Math.min(xpPolicy.maxQuestXp, Number(config.rewards?.quest1Xp) || xpPolicy.defaultQuestXp);
     const q2Xp = Math.min(xpPolicy.maxQuestXp, Number(config.rewards?.quest2Xp) || xpPolicy.defaultQuestXp);
     const q3Xp = Math.min(xpPolicy.maxQuestXp, Number(config.rewards?.quest3Xp) || xpPolicy.defaultQuestXp);
-    const diagon = config.locations?.londonSpawn?.position || { x: 305.65, y: -1162.27, z: 308.65 };
+    const diagon = config.locations?.londonSpawn?.position || { x: 244.48, y: -561.85, z: 302.82 };
     const gringotts = config.locations?.gringottsCounter?.position || { x: 7465.54, y: 11738.5, z: 186.48 };
 
     return {

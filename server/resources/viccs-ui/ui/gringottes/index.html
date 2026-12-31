@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-house-theme="gryffindor">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VICCS Accio — Baú de Gringottes</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+    <div id="gringottes-overlay" class="gr-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="gr-title">
+        <div class="gr-shell">
+            <header class="gr-header">
+                <div class="gr-brand">
+                    <div class="gr-brand-seal" aria-hidden="true">
+                        <img src="fw://resources/viccs-ui/ui/assets/hl/items/galleons.png" alt="" class="gr-brand-coin" />
+                    </div>
+                    <div class="gr-brand-copy">
+                        <span class="gr-eyebrow">Banco Bruxo · Beco Diagonal</span>
+                        <h1 id="gr-title" class="gr-title">Baú de Gringottes</h1>
+                        <p id="gr-identity" class="gr-identity">Cofre pessoal vinculado ao personagem</p>
+                    </div>
+                </div>
+
+                <div id="gr-header-vault" class="gr-header-vault hidden">
+                    <div class="gr-capacity-box">
+                        <div class="gr-capacity-top">
+                            <span class="gr-capacity-label">Capacidade do Cofre</span>
+                            <strong id="gr-capacity-text" class="gr-capacity-text" data-gr-capacity-text="true">0 / 300 espaços</strong>
+                        </div>
+                        <div class="gr-capacity-track" role="progressbar" id="gr-capacity-bar" aria-label="Uso do Cofre" aria-valuemin="0" aria-valuemax="300" aria-valuenow="0">
+                            <div id="gr-capacity-fill" class="gr-capacity-fill"></div>
+                        </div>
+                        <span id="gr-capacity-breakdown" class="gr-capacity-breakdown" data-gr-capacity-breakdown="true">Base 300 + Nível +0 + Expansões +0</span>
+                    </div>
+
+                    <button type="button" id="gr-expand-btn" class="gr-btn gr-btn-gold" data-gr-action="buyExpansion">
+                        <span id="gr-expand-label" class="gr-btn-main">Expandir Cofre (+100)</span>
+                        <span id="gr-expand-sub" class="gr-btn-sub">Aguardando precificação</span>
+                    </button>
+                </div>
+
+                <div class="gr-header-actions">
+                    <button type="button" id="gr-refresh-btn" class="gr-btn gr-btn-ghost" data-gr-action="refresh">Atualizar</button>
+                    <button type="button" id="gr-close-btn" class="gr-btn gr-btn-ghost" data-gr-action="close">ESC · Fechar</button>
+                </div>
+            </header>
+
+            <div id="gr-feedback" class="gr-feedback hidden" role="status" aria-live="polite" data-gr-feedback="true"></div>
+
+            <!-- Estado 1: Conta não aberta (Ritual com Ragnok) -->
+            <section id="gr-ritual-view" class="gr-ritual-view hidden" aria-label="Abertura de Conta em Gringottes">
+                <div class="gr-ritual-card">
+                    <div class="gr-ritual-visual">
+                        <div class="gr-ritual-medallion">
+                            <img src="fw://resources/viccs-ui/ui/assets/seals/hogwarts-crest.png" alt="Brasão de Gringottes" class="gr-ritual-crest" />
+                        </div>
+                        <div class="gr-ritual-plaque">
+                            <span class="gr-ritual-npc">Ragnok</span>
+                            <span class="gr-ritual-role">Chefe dos Cofres Privativos</span>
+                        </div>
+                        <p class="gr-ritual-quote">"Nenhum bruxo entra nos cofres subterrâneos sem selar o contrato perante o livro-mestre de Gringottes."</p>
+                    </div>
+
+                    <div class="gr-ritual-body">
+                        <span class="gr-eyebrow">Ritual de Abertura</span>
+                        <h2 class="gr-ritual-title">Selo do Cofre Pessoal</h2>
+                        <p class="gr-ritual-lead">
+                            Ao abrir sua conta presencialmente com Ragnok, um cofre blindado é vinculado de forma permanente ao seu personagem.
+                        </p>
+
+                        <ul class="gr-rules-list" aria-label="Regras do Cofre de Gringottes">
+                            <li>
+                                <span class="gr-rule-mark" aria-hidden="true"></span>
+                                <span><strong>300 espaços iniciais</strong> para guardar itens, ingredientes, equipamentos e livros.</span>
+                            </li>
+                            <li>
+                                <span class="gr-rule-mark" aria-hidden="true"></span>
+                                <span><strong>+100 espaços automáticos</strong> ao atingir os níveis <strong>20, 40 e 60</strong>.</span>
+                            </li>
+                            <li>
+                                <span class="gr-rule-mark" aria-hidden="true"></span>
+                                <span><strong>Expansão adicional com Cristais</strong> quando a tabela de precificação estiver configurada.</span>
+                            </li>
+                            <li>
+                                <span class="gr-rule-mark" aria-hidden="true"></span>
+                                <span><strong>Morte não toca</strong> nos bens protegidos dentro do cofre.</span>
+                            </li>
+                            <li>
+                                <span class="gr-rule-mark" aria-hidden="true"></span>
+                                <span><strong>Exclusão apenas junto com o personagem</strong> (armazenamento exclusivo e intransferível).</span>
+                            </li>
+                            <li>
+                                <span class="gr-rule-mark" aria-hidden="true"></span>
+                                <span><strong>Sem juros e sem empréstimos.</strong> Gringottes preserva apenas o que você deposita.</span>
+                            </li>
+                        </ul>
+
+                        <div class="gr-ritual-footer">
+                            <button type="button" id="gr-open-account-btn" class="gr-btn gr-btn-primary" data-gr-action="openAccount">
+                                Abrir Conta em Gringottes
+                            </button>
+                            <span class="gr-ritual-note">Abertura imediata e vinculada ao personagem atual.</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Estado 2: Cofre aberto (Duas colunas: Mochila <-> Cofre de Gringottes) -->
+            <section id="gr-vault-view" class="gr-vault-view hidden" aria-label="Transferência entre Mochila e Cofre">
+                <div class="gr-toolbar">
+                    <div class="gr-search-wrap">
+                        <label for="gr-search-input" class="gr-sr-only">Buscar item</label>
+                        <input id="gr-search-input" type="search" class="gr-input" placeholder="Buscar por nome ou categoria..." autocomplete="off" />
+                    </div>
+
+                    <div id="gr-category-filters" class="gr-filters" role="group" aria-label="Filtrar por categoria"></div>
+
+                    <div class="gr-sort-wrap">
+                        <label for="gr-sort-select" class="gr-sort-label">Ordenar</label>
+                        <select id="gr-sort-select" class="gr-select">
+                            <option value="name">Nome</option>
+                            <option value="quantity">Quantidade</option>
+                            <option value="category">Categoria</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="gr-columns">
+                    <section id="gr-backpack-panel" class="gr-panel" data-gr-dropzone="backpack" aria-label="Mochila do Personagem">
+                        <div class="gr-panel-head">
+                            <div class="gr-panel-title-wrap">
+                                <img src="fw://resources/viccs-ui/ui/assets/hl/items/magic-bag-expander.png" alt="" class="gr-panel-icon" />
+                                <h2 class="gr-panel-title">Mochila</h2>
+                            </div>
+                            <span id="gr-backpack-count" class="gr-panel-count">0 itens</span>
+                        </div>
+                        <p class="gr-panel-hint">Clique em Depositar ou arraste um item para o Cofre.</p>
+                        <div id="gr-full-banner" class="gr-full-banner hidden" role="alert" data-gr-full-banner="true">
+                            Cofre cheio. Retire itens ou expanda a capacidade antes de depositar novos lotes.
+                        </div>
+                        <div id="gr-backpack-list" class="gr-item-grid" data-gr-list="backpack"></div>
+                    </section>
+
+                    <section id="gr-vault-panel" class="gr-panel is-vault" data-gr-dropzone="vault" aria-label="Cofre de Gringottes">
+                        <div class="gr-panel-head">
+                            <div class="gr-panel-title-wrap">
+                                <img src="fw://resources/viccs-ui/ui/assets/hl/items/galleons.png" alt="" class="gr-panel-icon" />
+                                <h2 class="gr-panel-title">Cofre de Gringottes</h2>
+                            </div>
+                            <span id="gr-vault-count" class="gr-panel-count">0 / 300</span>
+                        </div>
+                        <p class="gr-panel-hint">Clique em Retirar ou arraste um item para a Mochila.</p>
+                        <div id="gr-vault-list" class="gr-item-grid" data-gr-list="vault"></div>
+                    </section>
+                </div>
+
+                <!-- Seletor rápido de quantidade para stacks > 1 -->
+                <div id="gr-qty-bar" class="gr-qty-bar hidden" data-gr-qty-bar="true" role="region" aria-label="Seletor de quantidade">
+                    <div class="gr-qty-item">
+                        <img id="gr-qty-icon" src="fw://resources/viccs-ui/ui/assets/hl/items/item-generic.png" alt="" class="gr-qty-icon" />
+                        <div class="gr-qty-meta">
+                            <strong id="gr-qty-name" class="gr-qty-name">Item</strong>
+                            <span id="gr-qty-avail" class="gr-qty-avail">Disponível: 1</span>
+                        </div>
+                    </div>
+
+                    <div class="gr-qty-controls">
+                        <button type="button" id="gr-qty-one" class="gr-qty-chip" data-gr-qty="one">1</button>
+                        <button type="button" id="gr-qty-dec" class="gr-qty-chip" data-gr-qty="dec" aria-label="Diminuir">-</button>
+                        <input id="gr-qty-input" type="number" class="gr-qty-input" min="1" value="1" aria-label="Quantidade" />
+                        <button type="button" id="gr-qty-inc" class="gr-qty-chip" data-gr-qty="inc" aria-label="Aumentar">+</button>
+                        <button type="button" id="gr-qty-all" class="gr-qty-chip" data-gr-qty="all">Tudo</button>
+                    </div>
+
+                    <div class="gr-qty-actions">
+                        <button type="button" id="gr-qty-confirm" class="gr-btn gr-btn-primary gr-btn-sm" data-gr-qty="confirm">Confirmar</button>
+                        <button type="button" id="gr-qty-cancel" class="gr-btn gr-btn-ghost gr-btn-sm" data-gr-qty="cancel">Cancelar</button>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <script src="./app.js"></script>
+</body>
+</html>

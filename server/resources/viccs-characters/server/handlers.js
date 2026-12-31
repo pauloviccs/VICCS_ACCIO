@@ -322,9 +322,10 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
 
         if (isPlayerConnected(onlinePlayer) && typeof core.characters?.delete === 'function') {
             if (notifyPlayer && viccsUi?.notify) {
+                const reasonPreview = deletedReason.slice(0, 90);
                 viccsUi.notify(onlinePlayer, {
                     title: 'Personagem Deletado',
-                    description: deletedReason.slice(0, 140),
+                    description: `${reasonPreview} — A conta e o conteúdo de Gringottes deste personagem também serão removidos permanentemente.`.slice(0, 220),
                     tone: 'warning',
                     duration: 9000,
                 });

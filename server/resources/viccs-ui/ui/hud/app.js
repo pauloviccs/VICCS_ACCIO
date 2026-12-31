@@ -2,6 +2,7 @@
 
 const rootEl = document.getElementById('hud-root');
 const crestEl = document.getElementById('hud-crest');
+const crestLogoEl = document.getElementById('hud-crest-logo');
 const nameEl = document.getElementById('hud-name');
 const levelBadgeEl = document.getElementById('hud-level-badge');
 const houseYearEl = document.getElementById('hud-house-year');
@@ -901,15 +902,21 @@ function send(event, payload = {}) {
 }
 
 function applyTheme(house) {
+    const clean = String(house || '').trim().toLowerCase();
+    const valid = ['gryffindor', 'slytherin', 'ravenclaw', 'hufflepuff'].includes(clean);
     if (window.ViccsOrnaments?.houseEmblemUrl) {
-        crestEl.src = window.ViccsOrnaments.houseEmblemUrl(house);
+        if (crestEl) crestEl.src = window.ViccsOrnaments.houseEmblemUrl(house);
     } else {
-        const clean = String(house || '').trim().toLowerCase();
-        const valid = ['gryffindor', 'slytherin', 'ravenclaw', 'hufflepuff'].includes(clean);
         document.documentElement.setAttribute('data-house-theme', valid ? clean : 'gryffindor');
-        crestEl.src = valid
-            ? `fw://resources/viccs-ui/ui/assets/emblemas/${clean}.png`
-            : 'fw://resources/viccs-ui/ui/assets/seals/hogwarts-crest.png';
+        if (crestEl) {
+            crestEl.src = valid
+                ? `fw://resources/viccs-ui/ui/assets/emblemas/${clean}.png`
+                : 'fw://resources/viccs-ui/ui/assets/seals/hogwarts-crest.png';
+        }
+    }
+    // Logo Accio permanece estável no overlay de cross-fade CSS
+    if (crestLogoEl && !crestLogoEl.getAttribute('src')) {
+        crestLogoEl.src = 'fw://resources/viccs-ui/ui/assets/seals/accio-roleplay-identidade.svg';
     }
 }
 

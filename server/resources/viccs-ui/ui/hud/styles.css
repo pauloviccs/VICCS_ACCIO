@@ -804,10 +804,63 @@ body {
 }
 
 .hud-crest {
+    position: relative;
+    z-index: 2;
     width: 38px;
     height: 38px;
     object-fit: contain;
     filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.85));
+    opacity: 1;
+    animation: hudCrestEmblemFade 10s ease-in-out infinite;
+    will-change: opacity;
+}
+
+.hud-crest-logo {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 42px;
+    height: 42px;
+    transform: translate(-50%, -50%);
+    object-fit: contain;
+    border-radius: 50%;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 3;
+    animation: hudCrestLogoFade 10s ease-in-out infinite;
+    will-change: opacity;
+}
+
+@keyframes hudCrestEmblemFade {
+    0%, 40%, 100% { opacity: 1; }
+    50%, 90% { opacity: 0; }
+}
+
+@keyframes hudCrestLogoFade {
+    0%, 40%, 100% { opacity: 0; }
+    50%, 90% { opacity: 1; }
+}
+
+.hud-root.reduce-motion .hud-crest {
+    animation: none !important;
+    opacity: 1;
+}
+
+.hud-root.reduce-motion .hud-crest-logo {
+    animation: none !important;
+    opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hud-crest {
+        animation: none !important;
+        opacity: 1;
+    }
+
+    .hud-crest-logo {
+        animation: none !important;
+        opacity: 0;
+    }
 }
 
 .hud-stat-label {
@@ -2455,6 +2508,11 @@ body.hud-editor-active {
     .hud-crest {
         width: 34px;
         height: 34px;
+    }
+
+    .hud-crest-logo {
+        width: 36px;
+        height: 36px;
     }
 
     .hud-bottom-right {

@@ -310,6 +310,7 @@ test('5. viccs-ui/client/main.js integra keybinds:open/close, adapta {event,payl
         bookOpen: false,
         hudEditorOpen: false,
         worldMapOpen: false,
+        gringottesOpen: false,
         eyeOpen: false,
         parchmentFocused: false,
         crosshairEditorOpen: false,

@@ -27,6 +27,13 @@ const {
     resolveServerDiscordId,
     createCrystalsService,
 } = require('./crystals');
+const {
+    createMysqlGringottesRepository,
+    createMemoryGringottesRepository,
+} = require('./gringottes-db');
+const {
+    createGringottesVaultService,
+} = require('./gringottes-vault');
 
 const RESOURCE_NAME = 'viccs-economy';
 const RESOURCE_VERSION = '1.0.0';
@@ -107,6 +114,9 @@ function startOverrideWatcher() {
                     timestamp: Date.now(),
                 });
             } catch (_) {}
+            if (typeof gringottesVault?.onConfigReloaded === 'function') {
+                void gringottesVault.onConfigReloaded().catch(() => {});
+            }
         },
     });
     overrideWatcher.start();
@@ -351,6 +361,7 @@ function registerBookProvider() {
             if (!char?.id) return null;
 
             const { balance, accountNumber, summary, gringottes } = await resolveGringottesSnapshot(player);
+            const vaultSummary = await gringottesVault.buildBookSummary(player).catch(() => null);
             const sicklesPerG = gringottes.sicklesPerGalleon;
             const knutsPerS = gringottes.knutsPerSickle;
 
@@ -374,7 +385,10 @@ function registerBookProvider() {
                     { label: 'Bolsa Gringotts (Q3)', value: formatGalleons(summary.q3StudentBag, config.currency) },
                     { label: 'Materiais Beco', value: formatGalleons(summary.starterMaterialsCost, config.currency) },
                 ],
-                gringottes,
+                gringottes: {
+                    ...gringottes,
+                    ...(vaultSummary ? { vault: vaultSummary } : {}),
+                },
                 actions: [],
             };
         },
@@ -610,14 +624,195 @@ const crystalsApi = Object.freeze({
     },
 });
 
+const gringottesRepo = (MySQL && typeof MySQL.query === 'function')
+    ? createMysqlGringottesRepository({ mysql: MySQL, logger })
+    : createMemoryGringottesRepository();
+
+function sendGringottesNotify(player, opts = {}) {
+    try {
+        if (typeof ViccsUi?.notify?.send === 'function') {
+            ViccsUi.notify.send(player, opts);
+        } else if (typeof ViccsUi?.notify === 'function') {
+            ViccsUi.notify(player, opts);
+        }
+    } catch (_) {}
+}
+
+function getAllConnectedPlayers() {
+    try {
+        if (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getAll === 'function') {
+            return PlayerManager.getAll();
+        }
+        if (typeof Core?.players?.all === 'function') {
+            return Core.players.all();
+        }
+    } catch (_) {}
+    return [];
+}
+
+const gringottesVault = createGringottesVaultService({
+    repo: gringottesRepo,
+    getConfig: () => config,
+    core: Core,
+    viccsCore: ViccsCore,
+    viccsUi: ViccsUi,
+    crystals: crystalsApi,
+    inventoryBridge: () => ViccsUi?.inventoryGrid?.vaultBridge || ViccsUi?.inventoryGrid || null,
+    notify: sendGringottesNotify,
+    events: Events,
+    logger,
+    getConnectedPlayers: getAllConnectedPlayers,
+});
+
+function parseClientPayload(raw) {
+    if (!raw) return {};
+    if (typeof raw === 'object') return raw;
+    try {
+        const parsed = JSON.parse(String(raw));
+        return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (_) {
+        return {};
+    }
+}
+
+function emitPlayerJson(player, eventName, payload) {
+    if (!player || player.connected === false || typeof player.emit !== 'function') return;
+    try {
+        player.emit(eventName, JSON.stringify(payload));
+    } catch (_) {}
+}
+
+function registerGringottesHandlers() {
+    Events.on('viccs:characters:deleted', (payload) => {
+        const charId = Number(payload?.characterId || 0);
+        if (charId > 0) {
+            void gringottesVault.handleCharacterDeleted(charId).catch((err) => {
+                logger.warn(`[gringottes] Falha ao remover cofre de char deletado #${charId}: ${err instanceof Error ? err.message : String(err)}`);
+            });
+        }
+    });
+
+    Events.on('viccs:xp:changed', (payload) => {
+        if (!ready) return;
+        const charId = Number(payload?.characterId || 0);
+        if (!charId) return;
+        void gringottesVault.onPlayerLevelChanged(
+            payload?.player || null,
+            charId,
+            payload?.levelBefore,
+            payload?.levelAfter,
+        ).catch(() => {});
+    });
+
+    const handleOpen = async (player, raw, forceInteractive = false, openOverlay = forceInteractive) => {
+        const payload = parseClientPayload(raw);
+        const cfg = gringottesVault.getConfig();
+        const dist = gringottesVault.checkNpcDistance(player);
+        const readOnly = forceInteractive ? !dist.ok : (payload.readOnly === true || !dist.ok);
+        const res = await gringottesVault.getState(player, { readOnly });
+        if (openOverlay) {
+            emitPlayerJson(player, 'viccs:gringottes:open', res);
+        } else {
+            emitPlayerJson(player, 'viccs:gringottes:state', res);
+        }
+        if (forceInteractive && !dist.ok && res.ok) {
+            sendGringottesNotify(player, {
+                title: cfg.access.npcName || 'Ragnok',
+                description: dist.message,
+                tone: 'warning',
+                duration: 4000,
+            });
+        }
+    };
+
+    if (typeof Events.onClient === 'function') {
+        Events.onClient('viccs:gringottes:open', (player, raw) => { void handleOpen(player, raw, false, true); });
+        Events.onClient('viccs:gringottes:interact', (player, raw) => { void handleOpen(player, raw, true, true); });
+        Events.onClient('viccs:gringottes:getState', (player, raw) => { void handleOpen(player, raw, false, false); });
+
+        Events.onClient('viccs:gringottes:openAccount', async (player, raw) => {
+            const payload = parseClientPayload(raw);
+            // Segurança: nunca aceita characterId nem distanceOverride vindos do cliente.
+            const res = await gringottesVault.openAccount(player, { npcId: payload.npcId });
+            emitPlayerJson(player, 'viccs:gringottes:result', { action: 'openAccount', ...res });
+            if (res.state) emitPlayerJson(player, 'viccs:gringottes:state', { ok: true, state: res.state });
+        });
+
+        Events.onClient('viccs:gringottes:deposit', async (player, raw) => {
+            const payload = parseClientPayload(raw);
+            const res = await gringottesVault.deposit(player, {
+                key: payload.key || payload.itemKey,
+                quantity: payload.quantity,
+                idempotencyKey: payload.idempotencyKey,
+            });
+            emitPlayerJson(player, 'viccs:gringottes:result', { action: 'deposit', ...res });
+            if (res.state) emitPlayerJson(player, 'viccs:gringottes:state', { ok: true, state: res.state });
+        });
+
+        Events.onClient('viccs:gringottes:withdraw', async (player, raw) => {
+            const payload = parseClientPayload(raw);
+            const res = await gringottesVault.withdraw(player, {
+                itemKey: payload.itemKey || payload.key,
+                quantity: payload.quantity,
+                idempotencyKey: payload.idempotencyKey,
+            });
+            emitPlayerJson(player, 'viccs:gringottes:result', { action: 'withdraw', ...res });
+            if (res.state) emitPlayerJson(player, 'viccs:gringottes:state', { ok: true, state: res.state });
+        });
+
+        Events.onClient('viccs:gringottes:buyExpansion', async (player, raw) => {
+            const payload = parseClientPayload(raw);
+            const res = await gringottesVault.buyExpansion(player, {
+                idempotencyKey: payload.idempotencyKey,
+            });
+            emitPlayerJson(player, 'viccs:gringottes:result', { action: 'buyExpansion', ...res });
+            if (res.state) emitPlayerJson(player, 'viccs:gringottes:state', { ok: true, state: res.state });
+        });
+    }
+
+    if (typeof ViccsUi?.eye?.registerTargetProvider === 'function') {
+        try {
+            const dispose = ViccsUi.eye.registerTargetProvider({
+                resource: RESOURCE_NAME,
+                id: 'viccs_gringotts_counter',
+                resolveTargets(player) {
+                    const cfg = gringottesVault.getConfig();
+                    if (!cfg.enabled) return [];
+                    const dist = gringottesVault.checkNpcDistance(player);
+                    if (!dist.ok) return [];
+                    return [{
+                        id: cfg.access.npcId,
+                        label: `${cfg.access.npcName} — Cofre de Gringotts`,
+                        subtitle: 'Abrir conta ou acessar seu cofre pessoal',
+                        position: cfg.access.position,
+                        distanceCm: dist.distanceCm,
+                        actions: [
+                            { id: 'open_vault', label: 'Falar com Ragnok' },
+                        ],
+                    }];
+                },
+                async execute(player) {
+                    await handleOpen(player, {}, true);
+                    return { ok: true };
+                },
+            });
+            if (typeof dispose === 'function') disposers.push(dispose);
+        } catch (err) {
+            logger.warn(`[gringottes] Não foi possível registrar interação de Ragnok no Olho Mágico: ${err instanceof Error ? err.message : String(err)}`);
+        }
+    }
+}
+
 Exports.register('catalog', catalogApi);
 Exports.register('policy', policyApi);
 Exports.register('crystals', crystalsApi);
+Exports.register('gringottes', gringottesVault);
 Exports.register('status', status);
 
 Events.on('resourceStart', async (name) => {
     if (name && name !== RESOURCE_NAME) return;
     await dailyMintStore.init();
+    await gringottesRepo.init();
     startOverrideWatcher();
 });
 
@@ -635,6 +830,7 @@ try {
     registerSyncedShopCurrency();
     registerBookProvider();
     registerTelemetryHooks();
+    registerGringottesHandlers();
     ready = true;
     ViccsCore.registry?.register?.(RESOURCE_NAME, { version: RESOURCE_VERSION, priority: 35, status });
     Events.emit('viccs:economy:ready', {

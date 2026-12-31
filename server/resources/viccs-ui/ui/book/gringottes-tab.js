@@ -352,6 +352,28 @@
             withdraw: Boolean(src.actionsEnabled?.withdraw),
             transfer: Boolean(src.actionsEnabled?.transfer),
         };
+        const rawVault = src.vault && typeof src.vault === 'object' ? src.vault : null;
+        const vaultBase = Math.max(0, Math.trunc(Number(rawVault?.baseCapacity ?? rawVault?.base ?? rawVault?.baseSlots ?? 300) || 0));
+        const vaultLevelBonus = Math.max(0, Math.trunc(Number(rawVault?.levelBonus ?? 0) || 0));
+        const vaultExpSize = Math.max(0, Math.trunc(Number(rawVault?.expansionSize ?? 100) || 0));
+        const vaultExpCount = Math.max(0, Math.trunc(Number(rawVault?.expansionsPurchased ?? rawVault?.expansions ?? 0) || 0));
+        const vaultExpBonusRaw = rawVault?.expansionBonus;
+        const vaultExpBonus = vaultExpBonusRaw !== undefined && vaultExpBonusRaw !== null && Number.isFinite(Number(vaultExpBonusRaw))
+            ? Math.max(0, Math.trunc(Number(vaultExpBonusRaw)))
+            : (vaultExpCount * vaultExpSize);
+        const vaultTotalRaw = rawVault?.total ?? rawVault?.capacity ?? rawVault?.maxSlots;
+        const vaultTotal = vaultTotalRaw !== undefined && vaultTotalRaw !== null && Number.isFinite(Number(vaultTotalRaw))
+            ? Math.max(0, Math.trunc(Number(vaultTotalRaw)))
+            : (rawVault?.opened ? (vaultBase + vaultLevelBonus + vaultExpBonus) : 0);
+        const vaultUsed = Math.max(0, Math.trunc(Number(rawVault?.used ?? rawVault?.usedSlots ?? 0) || 0));
+        const vault = {
+            opened: Boolean(rawVault?.opened),
+            used: vaultUsed,
+            total: vaultTotal,
+            base: vaultBase || 300,
+            levelBonus: vaultLevelBonus,
+            expansionBonus: vaultExpBonus,
+        };
         return {
             accountNumber,
             accountStatus: String(src.accountStatus || (verified ? 'active' : 'unavailable')),
@@ -364,6 +386,7 @@
             transactionsNote: String(src.transactionsNote || ''),
             summary: src.summary && typeof src.summary === 'object' ? src.summary : {},
             priceTable: src.priceTable && typeof src.priceTable === 'object' ? src.priceTable : null,
+            vault,
             actionsEnabled,
             branchNotice: String(
                 src.branchNotice
@@ -680,6 +703,62 @@
 
         tray.append(grid, noticeBox);
 
+        // 2b) Card compacto somente leitura: Armazenamento do Cofre
+        const vaultCard = el('section', 'gv-storage-card');
+        vaultCard.setAttribute('aria-label', 'Armazenamento do Cofre (Somente Consulta)');
+        vaultCard.setAttribute('data-gv-vault-storage', 'true');
+
+        const vaultHead = el('div', 'gv-storage-head');
+        vaultHead.append(
+            el('span', 'gv-storage-title', 'Armazenamento do Cofre (Somente Consulta)'),
+            el(
+                'span',
+                `gv-storage-badge${data.vault.opened ? '' : ' is-closed'}`,
+                data.vault.opened ? `${formatInt(data.vault.used)} / ${formatInt(data.vault.total)} espaços` : 'Conta não aberta',
+            ),
+        );
+        vaultCard.appendChild(vaultHead);
+
+        if (!data.vault.opened) {
+            const closedMsg = el(
+                'p',
+                'gv-storage-closed',
+                'Conta não aberta — visite Ragnok em Gringottes (Beco Diagonal).',
+            );
+            closedMsg.setAttribute('data-gv-vault-closed', 'true');
+            vaultCard.appendChild(closedMsg);
+        } else {
+            const pct = data.vault.total > 0
+                ? Math.max(0, Math.min(100, Math.round((data.vault.used / data.vault.total) * 100)))
+                : 0;
+            const capEl = el('div', 'gv-storage-capacity', `${formatInt(data.vault.used)} / ${formatInt(data.vault.total)} espaços`);
+            capEl.setAttribute('data-gv-vault-capacity', 'true');
+
+            const track = el('div', 'gv-storage-track');
+            track.setAttribute('role', 'progressbar');
+            track.setAttribute('aria-label', 'Ocupação do Cofre');
+            track.setAttribute('aria-valuemin', '0');
+            track.setAttribute('aria-valuemax', String(Math.max(1, data.vault.total)));
+            track.setAttribute('aria-valuenow', String(data.vault.used));
+            const fill = el('div', `gv-storage-fill${pct >= 100 ? ' is-full' : ''}`);
+            fill.style.width = `${pct}%`;
+            track.appendChild(fill);
+
+            const breakdown = el(
+                'div',
+                'gv-storage-breakdown',
+                `Base ${formatInt(data.vault.base)} + Nível +${formatInt(data.vault.levelBonus)} + Expansões +${formatInt(data.vault.expansionBonus)}`,
+            );
+            breakdown.setAttribute('data-gv-vault-breakdown', 'true');
+
+            const note = el(
+                'p',
+                'gv-storage-note',
+                'Depósitos, retiradas e expansões do cofre são realizados presencialmente com Ragnok em Gringottes (Beco Diagonal).',
+            );
+            vaultCard.append(capEl, track, breakdown, note);
+        }
+
         // 3) Cartão de Couro: Transações Recentes
         const ledger = el('section', 'gv-ledger-card');
         ledger.setAttribute('aria-label', 'Transações Recentes');
@@ -729,7 +808,7 @@
             ledger.appendChild(emptyEl);
         }
 
-        infoCol.append(balanceCard, tray, ratesDrawer, ledger);
+        infoCol.append(balanceCard, vaultCard, tray, ratesDrawer, ledger);
         rootEl.append(vaultCol, infoCol);
         container.replaceChildren(rootEl);
     }

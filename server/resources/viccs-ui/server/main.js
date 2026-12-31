@@ -2002,7 +2002,16 @@ Events.on('hmp:character:loaded', (payload) => {
     if (p && p.connected !== false) void emitCrosshairState(p).catch(() => {});
 });
 
-Exports.register('inventoryGrid', inventoryGridService);
+const vaultBridge = Object.freeze({
+    listItemsForVault: (player) => inventoryGridService.listItemsForVault(player),
+    removeItemForVault: (player, itemOrKey, quantity) => inventoryGridService.removeItemForVault(player, itemOrKey, quantity),
+    giveItemForVault: (player, itemEntry, quantity) => inventoryGridService.giveItemForVault(player, itemEntry, quantity),
+    emitVaultRefresh: (player) => inventoryGridService.emitVaultRefresh(player),
+});
+Exports.register('inventoryGrid', Object.freeze({
+    ...inventoryGridService,
+    vaultBridge,
+}));
 Exports.register('radial', radialService);
 Exports.register('crosshair', crosshairService);
 Exports.register('keybinds', keybindService);

@@ -66,6 +66,32 @@
     "transferFeeMinAmount": 50,
     "dailySystemMintCapPerChar": 120,
     "suspiciousCreditThreshold": 150
+  },
+  "gringottes": {
+    "enabled": true,
+    "baseCapacity": 300,
+    "levelSteps": [20, 40, 60],
+    "levelStep1": 20,
+    "levelStep2": 40,
+    "levelStep3": 60,
+    "stepBonus": 100,
+    "expansion": {
+      "size": 100,
+      "priceCrystals": 0,
+      "maxPurchases": 0
+    },
+    "access": {
+      "escReadOnly": true,
+      "maxNpcDistanceCm": 500,
+      "npcId": "ragnok_gringottes",
+      "npcName": "Ragnok",
+      "npcModel": "Ragnok",
+      "areaId": "Sil_LondonDungeon_DungeonMap",
+      "position": { "x": 7465.54, "y": 11738.5, "z": 186.48 },
+      "yaw": 78.33
+    },
+    "blockedItemCategories": ["quest"],
+    "blockedItemIds": ["galleons", "native:galleons"]
   }
 }
 

@@ -69,6 +69,30 @@
       "unit": "XP"
     },
     {
+      "path": "xp.fieldGuidePage",
+      "type": "number",
+      "label": "XP por Página do Guia de Campo (1x por personagem)",
+      "category": "XP",
+      "description": "XP concedido na descoberta de uma nova página do Guia de Campo (Revelio ou Accio).",
+      "default": 45,
+      "min": 0,
+      "max": 1000,
+      "step": 5,
+      "unit": "XP"
+    },
+    {
+      "path": "xp.fieldGuideCollection",
+      "type": "number",
+      "label": "XP por Coleção do Guia de Campo (1x por personagem)",
+      "category": "XP",
+      "description": "XP concedido ao registrar uma nova entrada de coleção do Guia de Campo.",
+      "default": 50,
+      "min": 0,
+      "max": 1000,
+      "step": 5,
+      "unit": "XP"
+    },
+    {
       "path": "antiFarm.harvestCooldownMs",
       "type": "number",
       "label": "Cooldown de XP de Coleta",

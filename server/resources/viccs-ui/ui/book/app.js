@@ -25,6 +25,7 @@ const clausesEl = document.getElementById('page-clauses');
 const statsEl = document.getElementById('page-stats');
 const classesBookEl = document.getElementById('page-classes-book');
 const lifeskillsBookEl = document.getElementById('page-lifeskills-book');
+const collectiblesBookEl = document.getElementById('page-collectibles-book');
 const grimoireEl = document.getElementById('page-grimoire');
 const reportFormEl = document.getElementById('page-report-form');
 const systemSettingsEl = document.getElementById('page-system-settings');
@@ -1147,6 +1148,7 @@ function renderActivePage() {
     const statItems = Array.isArray(page.stats) ? page.stats : (Array.isArray(page.highlights) ? page.highlights : []);
     if (page.classesView && classesBookEl && window.ViccsClassesBook?.createClassesBookRenderer) {
         lifeskillsBookEl?.classList?.add?.('hidden');
+        collectiblesBookEl?.classList?.add?.('hidden');
         statsEl.classList?.add?.('hidden');
         statsEl.replaceChildren();
         classesBookEl.classList?.remove?.('hidden');
@@ -1156,6 +1158,7 @@ function renderActivePage() {
         classesBookController.render(page.classesView);
     } else if (page.id === 'lifeskills' || page.lifeskillsView) {
         classesBookEl?.classList?.add?.('hidden');
+        collectiblesBookEl?.classList?.add?.('hidden');
         statsEl.classList?.add?.('hidden');
         statsEl.replaceChildren();
         const renderLifeskillsFallback = (message) => {
@@ -1196,14 +1199,60 @@ function renderActivePage() {
                 renderLifeskillsFallback('Ocorreu um erro ao exibir Ofícios & Artesanato. Tente fechar e reabrir o livro.');
             }
         }
+    } else if (page.id === 'collectibles' || page.collectiblesView) {
+        classesBookEl?.classList?.add?.('hidden');
+        lifeskillsBookEl?.classList?.add?.('hidden');
+        statsEl.classList?.add?.('hidden');
+        statsEl.replaceChildren();
+        const renderCollectiblesFallback = (message) => {
+            if (!collectiblesBookEl) {
+                statsEl.classList?.remove?.('hidden');
+                statsEl.replaceChildren(createStatCard({ label: 'Guia de Colecionáveis', value: message }));
+                return;
+            }
+            const box = document.createElement('div');
+            box.className = 'ct-empty';
+            box.setAttribute('role', 'status');
+            box.textContent = message;
+            collectiblesBookEl.replaceChildren(box);
+            collectiblesBookEl.classList?.remove?.('hidden');
+        };
+        if (!collectiblesBookEl) {
+            console.warn('[viccs-ui][book] contêiner #page-collectibles-book não encontrado.');
+            renderCollectiblesFallback('Não foi possível abrir o Guia de Colecionáveis porque o contêiner da aba não está disponível.');
+        } else if (!page.collectiblesView) {
+            console.warn('[viccs-ui][book] página collectibles recebida sem collectiblesView.');
+            renderCollectiblesFallback('Os dados do Guia de Colecionáveis não foram carregados pelo servidor. Tente reabrir o livro em alguns instantes.');
+        } else if (typeof window.ViccsCollectiblesTab?.render !== 'function') {
+            console.warn('[viccs-ui][book] window.ViccsCollectiblesTab.render indisponível.');
+            renderCollectiblesFallback('O módulo visual do Guia de Colecionáveis não foi carregado. Recarregue a interface para tentar novamente.');
+        } else {
+            collectiblesBookEl.classList?.remove?.('hidden');
+            try {
+                window.ViccsCollectiblesTab.render(collectiblesBookEl, page.collectiblesView, (actionId, payload) => {
+                    if (['select-category', 'select-entry', 'filter', 'clear-filters'].includes(actionId)) return;
+                    send('action', {
+                        action: 'provider-action',
+                        providerId: page.providerId || 'viccs-collectibles:collectibles',
+                        actionId,
+                        payload,
+                    });
+                });
+            } catch (err) {
+                console.warn('[viccs-ui][book] erro ao renderizar aba de Guia de Colecionáveis:', err);
+                renderCollectiblesFallback('Ocorreu um erro ao exibir o Guia de Colecionáveis. Tente fechar e reabrir o livro.');
+            }
+        }
     } else if (page.grimoire && typeof page.grimoire === 'object') {
         classesBookEl?.classList?.add?.('hidden');
         lifeskillsBookEl?.classList?.add?.('hidden');
+        collectiblesBookEl?.classList?.add?.('hidden');
         statsEl.classList?.add?.('hidden');
         statsEl.replaceChildren();
     } else {
         classesBookEl?.classList?.add?.('hidden');
         lifeskillsBookEl?.classList?.add?.('hidden');
+        collectiblesBookEl?.classList?.add?.('hidden');
         statsEl.classList?.remove?.('hidden');
         statsEl.replaceChildren(...statItems.map(createStatCard));
     }

@@ -283,6 +283,10 @@ const LEVELUP_CHIME_VARIATIONS = {
         [659.25, 830.61, 987.77, 1318.51],
         [523.25, 783.99, 987.77, 1318.51],
     ],
+    collectible: [
+        [523.25, 659.25, 783.99, 987.77, 1318.51],
+        [493.88, 622.25, 739.99, 987.77, 1244.51],
+    ],
 };
 const lastLevelUpChimeIdx = new Map();
 const lastLevelUpChimeAt = new Map();
@@ -390,11 +394,14 @@ function clearLevelUpTimers() {
 
 function populateLevelUpBannerDom(banner) {
     if (!levelUpBannerEl || !banner) return;
-    levelUpBannerEl.classList.remove('variant-character', 'variant-lifeskill', 'variant-aptitude');
+    levelUpBannerEl.classList.remove('variant-character', 'variant-lifeskill', 'variant-aptitude', 'variant-collectible');
     levelUpBannerEl.classList.add(`variant-${banner.variant || 'character'}`);
 
     if (levelUpIconEl) {
-        levelUpIconEl.src = String(banner.icon || 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_TalentPointIcon.png');
+        const fallbackIcon = banner.variant === 'collectible'
+            ? 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_FG_Collections.png'
+            : 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_TalentPointIcon.png';
+        levelUpIconEl.src = String(banner.icon || fallbackIcon);
     }
     if (levelUpEyebrowEl) {
         levelUpEyebrowEl.textContent = String(banner.eyebrow || 'Ascensão Bruxa');
@@ -403,21 +410,31 @@ function populateLevelUpBannerDom(banner) {
         levelUpTitleEl.textContent = String(banner.title || 'Nível Alcançado');
     }
 
-    const hasAfter = Number.isFinite(Number(banner.levelAfter)) && Number(banner.levelAfter) > 0;
-    const hasBefore = Number.isFinite(Number(banner.levelBefore)) && Number(banner.levelBefore) >= 0;
+    const beforeText = banner.beforeLabel
+        ? String(banner.beforeLabel)
+        : (Number.isFinite(Number(banner.levelBefore)) && Number(banner.levelBefore) >= 0
+            ? String(Math.round(Number(banner.levelBefore)))
+            : '');
+    const afterText = banner.afterLabel
+        ? String(banner.afterLabel)
+        : (Number.isFinite(Number(banner.levelAfter)) && Number(banner.levelAfter) > 0
+            ? String(Math.round(Number(banner.levelAfter)))
+            : '');
+    const hasAfter = Boolean(afterText);
+    const hasBefore = Boolean(beforeText);
     if (levelUpProgEl) {
         levelUpProgEl.classList.toggle('hidden', !hasAfter);
     }
     if (levelUpBeforeEl) {
         levelUpBeforeEl.classList.toggle('hidden', !hasBefore || !hasAfter);
-        if (hasBefore) levelUpBeforeEl.textContent = String(Math.round(Number(banner.levelBefore)));
+        if (hasBefore) levelUpBeforeEl.textContent = beforeText;
     }
     const arrowEl = levelUpProgEl?.querySelector?.('.hud-levelup-arrow');
     if (arrowEl) {
         arrowEl.classList.toggle('hidden', !hasBefore || !hasAfter);
     }
     if (levelUpAfterEl && hasAfter) {
-        levelUpAfterEl.textContent = String(Math.round(Number(banner.levelAfter)));
+        levelUpAfterEl.textContent = afterText;
     }
 
     if (levelUpGainsEl) {
@@ -490,7 +507,7 @@ function finishLevelUpBanner(skipped = false) {
         levelUpBannerExitTimer = null;
         levelUpBannerActive = null;
         levelUpBannerEl.classList.add('hidden');
-        levelUpBannerEl.classList.remove('is-entering', 'is-exiting', 'variant-character', 'variant-lifeskill', 'variant-aptitude');
+        levelUpBannerEl.classList.remove('is-entering', 'is-exiting', 'variant-character', 'variant-lifeskill', 'variant-aptitude', 'variant-collectible');
 
         if (!editorOpen && !levelUpBannerHiddenByState) {
             const promoted = feedbackQueue?.getActiveLevelUpBanner?.(Date.now());

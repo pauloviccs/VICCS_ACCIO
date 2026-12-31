@@ -2177,6 +2177,31 @@ Events.on('viccs:lifeskill:aptitudeUp', (payload) => {
     });
 });
 
+Events.on('viccs:collectibles:categoryCompleted', (payload) => {
+    const player = resolveLifeSkillPlayer(payload);
+    if (!player || player.connected === false) return;
+    const label = String(payload?.label || payload?.title || payload?.category || 'Categoria').trim();
+    const total = Math.max(0, Math.trunc(Number(payload?.total) || 0));
+    const done = Math.max(0, Math.trunc(Number(payload?.done ?? total) || 0));
+    const before = total > 0 ? `${Math.max(0, done - 1)}/${total}` : '';
+    const after = total > 0 ? `${done}/${total}` : '';
+    const gains = Array.isArray(payload?.gains) && payload.gains.length > 0
+        ? payload.gains
+        : ['Categoria 100% concluída'];
+    const icon = payload?.icon || 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_FG_Collections.png';
+    try {
+        player.emit?.('viccs:ui:hud:levelUp', JSON.stringify({
+            kind: 'collectible',
+            eyebrow: 'GUIA DE COLECIONÁVEIS',
+            title: label,
+            before,
+            after,
+            gains,
+            icon,
+        }));
+    } catch (_) {}
+});
+
 Events.on('viccs:lifeskill:specialized', (payload) => {
     const player = resolveLifeSkillPlayer(payload);
     if (!player || player.connected === false) return;

@@ -229,9 +229,46 @@ function status() {
 
 const collectiblesExport = Object.freeze({
     getProgress: (target) => service.getProgress(target),
+    buildBookPayload: (target) => service.buildBookPayload(target),
     getCatalog: () => getCatalog(),
     status,
 });
+
+function registerBookPage() {
+    const viccsUi = getOptApi('viccs-ui');
+    if (typeof viccsUi?.book?.registerPageProvider !== 'function') return false;
+    viccsUi.book.registerPageProvider({
+        id: 'collectibles',
+        resource: RESOURCE_NAME,
+        title: 'Guia de Colecionáveis',
+        eyebrow: 'GUIA DE CAMPO • ACCIO',
+        order: 34,
+        hubDestination: {
+            id: 'collectibles',
+            label: 'Guia de Colecionáveis',
+            description: 'Páginas de Revelio e Accio, espécies, recursos e progresso',
+            icon: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_FG_Collections.png',
+            group: 'collections',
+            order: 54,
+            action: { type: 'page', target: 'collectibles' },
+        },
+        resolve: async (player) => {
+            const collectiblesView = await service.buildBookPayload(player);
+            const done = collectiblesView?.overall?.done ?? 0;
+            const total = collectiblesView?.overall?.total ?? 0;
+            const pct = collectiblesView?.overall?.pct ?? 0;
+            return {
+                id: 'collectibles',
+                providerId: `${RESOURCE_NAME}:collectibles`,
+                title: 'Guia de Colecionáveis',
+                eyebrow: 'GUIA DE CAMPO • ACCIO',
+                status: `${done}/${total} registros (${pct}%)`,
+                collectiblesView,
+            };
+        },
+    });
+    return true;
+}
 
 Exports.register('collectibles', collectiblesExport);
 Exports.register('status', status);
@@ -278,12 +315,19 @@ Events.on('resourceStop', (name) => {
         try { unsubscribeLootTaken(); } catch (_) {}
         unsubscribeLootTaken = null;
     }
+    try {
+        getOptApi('viccs-ui')?.book?.unregisterPageProvider?.('collectibles', RESOURCE_NAME);
+    } catch (_) {}
     ready = false;
     ViccsCore.registry.setReady(RESOURCE_NAME, false);
     logger.info('viccs-collectibles encerrado');
 });
 
 Events.on('resourceStart', async (name) => {
+    if (name === 'viccs-ui') {
+        registerBookPage();
+        return;
+    }
     if (name && name !== RESOURCE_NAME) return;
     if (config.featureToggles?.enabled === false) {
         logger.warn('viccs-collectibles desabilitado via featureToggles.enabled = false');
@@ -293,6 +337,7 @@ Events.on('resourceStart', async (name) => {
     try {
         await database.init();
         subscribeToHmpLoot();
+        registerBookPage();
         startOverrideWatcher();
         ready = true;
         ViccsCore.registry.setReady(RESOURCE_NAME, true);

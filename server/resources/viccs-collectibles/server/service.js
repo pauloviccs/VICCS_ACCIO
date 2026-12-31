@@ -2,10 +2,19 @@
 // VICCS Accio — Colecionáveis, Desafios e Baús Idempotentes
 // Arquivo: server/service.js
 // Descrição: Cálculo puro 0-100%, anti-farm, concessão idempotente
-//            de descobertas/baús/desafios e bloqueio server-authoritative.
+//            de descobertas/baús/desafios, conclusão de categoria
+//            e bloqueio server-authoritative.
 // ═══════════════════════════════════════════════════════════════
 
 'use strict';
+
+const {
+    inferFieldGuideRegion: defaultInferRegion,
+    inferFieldGuideMethod: defaultInferMethod,
+    inferFieldGuideIcon: defaultInferIcon,
+} = require('./catalog');
+
+const CAT_COMPLETE_PREFIX = 'catcomplete:';
 
 function clampPct(done, total) {
     const t = Math.max(0, Math.trunc(Number(total) || 0));
@@ -48,6 +57,57 @@ function buildFieldGuideEntryKey(prefix, rawId) {
     return `${prefix}:${seg.slice(0, Math.max(1, maxSeg - hashPart.length))}${hashPart}`;
 }
 
+function safeParseJson(raw) {
+    if (!raw) return null;
+    if (typeof raw === 'object') return raw;
+    if (typeof raw !== 'string') return null;
+    try {
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch (_) {
+        return null;
+    }
+}
+
+function toIsoTimestamp(value) {
+    if (!value) return null;
+    if (value instanceof Date) {
+        return Number.isNaN(value.getTime()) ? null : value.toISOString();
+    }
+    if (typeof value === 'number') {
+        const d = new Date(value);
+        return Number.isNaN(d.getTime()) ? null : d.toISOString();
+    }
+    const str = String(value).trim();
+    if (!str) return null;
+    const d = new Date(str);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+function humanizeFieldGuideId(rawId, prefix = 'fgpage') {
+    const clean = String(rawId || '').trim();
+    if (!clean) return prefix === 'fgcol' ? 'Coleção do Guia' : 'Página do Guia';
+    const spaced = clean
+        .replace(/^(hw|hm|ol|fg|col|page)[_-]+/i, '')
+        .replace(/[_.-]+/g, ' ')
+        .replace(/([a-z])([A-Z])/g, '$1 $2')
+        .trim();
+    if (!spaced) return clean;
+    return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+function resolveEntryKind(categoryId, entry) {
+    if (categoryId === 'field_guide') {
+        if (entry?.method === 'revelio' || entry?.method === 'accio') return entry.method;
+        return 'field_guide';
+    }
+    if (categoryId === 'collectibles') return 'collectible';
+    if (categoryId === 'combat') return 'combat';
+    if (categoryId === 'exploration') return 'exploration';
+    if (categoryId === 'beasts') return 'beast';
+    return 'collectible';
+}
+
 /**
  * Cálculo puro 0–100% por categoria, desafio e progresso geral.
  */
@@ -58,16 +118,43 @@ function computeCompletionSnapshot({
     chestClaims = [],
 } = {}) {
     const discoveredByCat = new Map();
-    const countByCatKey = new Map();
+    const rowMetaByCatKey = new Map();
+    const fieldGuideRowsByKey = new Map();
+
+    const inferRegion = catalog?.inferFieldGuideRegion || defaultInferRegion;
+    const inferMethod = catalog?.inferFieldGuideMethod || defaultInferMethod;
+    const inferIcon = catalog?.inferFieldGuideIcon || defaultInferIcon;
 
     for (const row of (Array.isArray(progressRows) ? progressRows : [])) {
         const cat = String(row?.category || '').trim().toLowerCase();
         const key = String(row?.entry_key ?? row?.entryKey ?? '').trim();
         const cnt = Math.max(1, Math.trunc(Number(row?.count) || 1));
         if (!cat || !key) continue;
+
+        const firstDiscoveredAt = toIsoTimestamp(row?.first_discovered_at ?? row?.firstDiscoveredAt);
+        const lastUpdatedAt = toIsoTimestamp(row?.last_updated_at ?? row?.lastUpdatedAt);
+        const source = String(row?.first_source ?? row?.source ?? '').trim() || null;
+        const metadata = safeParseJson(row?.metadata_json ?? row?.metadata);
+
+        const rowInfo = {
+            category: cat,
+            key,
+            count: cnt,
+            firstDiscoveredAt,
+            lastUpdatedAt,
+            source,
+            metadata,
+        };
+
         if (!discoveredByCat.has(cat)) discoveredByCat.set(cat, new Set());
         discoveredByCat.get(cat).add(key);
-        countByCatKey.set(`${cat}:${key}`, cnt);
+        rowMetaByCatKey.set(`${cat}:${key}`, rowInfo);
+
+        if (key.startsWith('fgpage:') || key.startsWith('fgcol:')) {
+            if (!fieldGuideRowsByKey.has(key) || cat === 'field_guide') {
+                fieldGuideRowsByKey.set(key, rowInfo);
+            }
+        }
     }
 
     const claimedSet = new Set();
@@ -77,9 +164,15 @@ function computeCompletionSnapshot({
     }
 
     const chestKeySet = new Set();
+    const chestRowByKey = new Map();
     for (const row of (Array.isArray(chestClaims) ? chestClaims : [])) {
         const k = String(row?.chest_key ?? row?.chestKey ?? '').trim();
-        if (k) chestKeySet.add(k);
+        if (!k) continue;
+        chestKeySet.add(k);
+        chestRowByKey.set(k, {
+            source: String(row?.source_kind ?? row?.sourceKind ?? 'chest').trim() || 'chest',
+            firstDiscoveredAt: toIsoTimestamp(row?.claimed_at ?? row?.claimedAt),
+        });
     }
 
     let overallDone = 0;
@@ -93,32 +186,101 @@ function computeCompletionSnapshot({
         const discoveredSet = discoveredByCat.get(cat.id) || new Set();
 
         const entries = entryList.map((entry) => {
-            const unlocked = discoveredSet.has(entry.key)
-                || (cat.id === 'exploration' && entry.kind === 'chest' && chestKeySet.has(entry.chestKey));
+            const chestRow = (cat.id === 'exploration' && entry.kind === 'chest')
+                ? chestRowByKey.get(entry.chestKey) || null
+                : null;
+            const directRow = rowMetaByCatKey.get(`${cat.id}:${entry.key}`)
+                || (cat.id === 'field_guide' ? fieldGuideRowsByKey.get(entry.key) || null : null);
+
+            const unlocked = Boolean(directRow)
+                || discoveredSet.has(entry.key)
+                || Boolean(chestRow);
             const count = unlocked
-                ? Math.max(1, countByCatKey.get(`${cat.id}:${entry.key}`) || 1)
+                ? Math.max(1, directRow?.count || 1)
                 : 0;
-            return {
+            const method = (entry.method === 'revelio' || entry.method === 'accio')
+                ? entry.method
+                : null;
+            const region = entry.region ? String(entry.region) : null;
+            const hint = entry.hint ? String(entry.hint) : null;
+            const description = entry.description
+                ? String(entry.description)
+                : (directRow?.metadata?.description ? String(directRow.metadata.description) : null);
+
+            const out = {
                 key: entry.key,
                 label: entry.label,
                 icon: entry.icon,
-                ...(entry.kind ? { kind: entry.kind } : {}),
-                ...(entry.rarity ? { rarity: entry.rarity } : {}),
                 unlocked,
                 count,
+                kind: resolveEntryKind(cat.id, entry),
+                method,
+                region,
+                hint,
+                firstDiscoveredAt: unlocked ? (directRow?.firstDiscoveredAt || chestRow?.firstDiscoveredAt || null) : null,
+                source: unlocked ? (directRow?.source || chestRow?.source || null) : null,
             };
+            if (description) out.description = description;
+            if (entry.rarity) out.rarity = entry.rarity;
+            return out;
         });
+
+        // Preserva 100% das páginas/coleções dinâmicas vindas do cliente nativo (sem perda)
+        if (cat.id === 'field_guide') {
+            for (const [fgKey, rowInfo] of fieldGuideRowsByKey.entries()) {
+                if (entryKeySet.has(fgKey)) continue;
+                const isCollection = fgKey.startsWith('fgcol:');
+                const prefix = isCollection ? 'fgcol' : 'fgpage';
+                const rawId = isCollection
+                    ? String(rowInfo.metadata?.colId || fgKey.slice('fgcol:'.length))
+                    : String(rowInfo.metadata?.pageId || fgKey.slice('fgpage:'.length));
+                const region = rowInfo.metadata?.region
+                    ? String(rowInfo.metadata.region)
+                    : inferRegion(rawId);
+                const method = isCollection
+                    ? null
+                    : (rowInfo.metadata?.method === 'accio' || rowInfo.metadata?.method === 'revelio'
+                        ? rowInfo.metadata.method
+                        : inferMethod(rawId));
+                const label = rowInfo.metadata?.label
+                    ? String(rowInfo.metadata.label)
+                    : humanizeFieldGuideId(rawId, prefix);
+                const icon = inferIcon(rawId, prefix, rowInfo.metadata);
+
+                const dynEntry = {
+                    key: fgKey,
+                    label,
+                    icon,
+                    unlocked: true,
+                    count: Math.max(1, rowInfo.count || 1),
+                    kind: isCollection ? 'field_guide' : method,
+                    method,
+                    region,
+                    hint: isCollection
+                        ? 'Coleção registrada diretamente no Guia de Campo.'
+                        : `Descoberta em ${region} com ${method === 'accio' ? 'Accio' : 'Revelio'}.`,
+                    firstDiscoveredAt: rowInfo.firstDiscoveredAt || null,
+                    source: rowInfo.source || (isCollection ? 'field_guide_collection' : 'field_guide_page'),
+                    dynamic: true,
+                };
+                if (rowInfo.metadata?.description) {
+                    dynEntry.description = String(rowInfo.metadata.description);
+                }
+                entries.push(dynEntry);
+                entryKeySet.add(fgKey);
+            }
+        }
 
         const done = entries.filter((e) => e.unlocked).length;
         const total = entries.length;
         const pct = clampPct(done, total);
+        const completed = total > 0 && done >= total;
 
-        // Para desafio de categoria, também preserva chaves conhecidas do conjunto oficial
         const doneKeySet = new Set(entries.filter((e) => e.unlocked).map((e) => e.key));
         for (const key of discoveredSet) {
             if (entryKeySet.has(key)) doneKeySet.add(key);
         }
-        categoryDoneMap.set(cat.id, { done, total, doneKeySet });
+        categoryDoneMap.set(cat.id, { done, total, doneKeySet, completed });
 
         overallDone += done;
         overallTotal += total;
@@ -130,6 +292,7 @@ function computeCompletionSnapshot({
             done,
             total,
             pct,
+            completed,
             entries,
             challenges: [],
         });
@@ -175,9 +338,9 @@ function computeCompletionSnapshot({
 
     let fieldGuidePages = 0;
     let fieldGuideCollections = 0;
-    for (const key of (discoveredByCat.get('collectibles') || new Set())) {
-        if (key.startsWith('fgpage:')) fieldGuidePages += 1;
-        else if (key.startsWith('fgcol:')) fieldGuideCollections += 1;
+    for (const fgKey of fieldGuideRowsByKey.keys()) {
+        if (fgKey.startsWith('fgpage:')) fieldGuidePages += 1;
+        else if (fgKey.startsWith('fgcol:')) fieldGuideCollections += 1;
     }
 
     return {
@@ -239,6 +402,18 @@ function createAntiFarmLimiter(config = {}, nowFn = () => Date.now()) {
     return { checkAndConsume, clearPlayer };
 }
 
+function findCatalogEntryMeta(catalog, categoryId, entryKey) {
+    const cat = catalog?.getCategory?.(categoryId)
+        || (catalog?.categories || []).find((c) => c.id === categoryId)
+        || null;
+    if (!cat) return { label: entryKey, icon: null };
+    const entry = (cat.entries || []).find((e) => e.key === entryKey) || null;
+    return {
+        label: entry?.label || entryKey,
+        icon: entry?.icon || cat.icon || null,
+    };
+}
+
 function createCollectiblesService({
     database,
     catalogProvider,
@@ -278,6 +453,24 @@ function createCollectiblesService({
                 notify(player, toast);
             } catch (_) {}
         }
+    }
+
+    function emitNewEntryToast(player, characterId, catalog, categoryId, entryKey) {
+        const meta = findCatalogEntryMeta(catalog, categoryId, entryKey);
+        emitRewardToast(
+            player,
+            characterId,
+            {
+                tone: 'reward',
+                title: 'Guia de Colecionáveis',
+                description: `Novo registro: ${meta.label}`,
+                kind: 'collectible_new',
+                entryKey,
+                category: categoryId,
+                icon: meta.icon,
+            },
+            { kind: 'collectible_new', entryKey, category: categoryId, icon: meta.icon },
+        );
     }
 
     function setConfig(nextConfig) {
@@ -338,15 +531,29 @@ function createCollectiblesService({
         };
     }
 
+    async function buildBookPayload(target) {
+        const snapshot = await getProgress(target);
+        return {
+            ...snapshot,
+            generatedAt: nowFn(),
+        };
+    }
+
     async function evaluateAndClaimChallenges(characterId, player = null) {
         const catalog = getCatalog();
         const [progressRows, challengeClaims, chestClaims] = await Promise.all([
-            database.listProgress(characterId),
-            database.listChallengeClaims(characterId),
-            database.listChestClaims(characterId),
+            database.listProgress(charIdSafe(characterId)),
+            database.listChallengeClaims(charIdSafe(characterId)),
+            database.listChestClaims(charIdSafe(characterId)),
         ]);
+        const claimedIds = new Set(
+            (Array.isArray(challengeClaims) ? challengeClaims : [])
+                .map((row) => String(row?.challenge_id ?? row?.challengeId ?? '').trim())
+                .filter(Boolean),
+        );
         const snapshot = computeCompletionSnapshot({ catalog, progressRows, challengeClaims, chestClaims });
         const newlyClaimed = [];
+        const categoriesCompleted = [];
 
         for (const ch of snapshot.challenges.items) {
             if (!ch.completed || ch.claimed) continue;
@@ -386,7 +593,53 @@ function createCollectiblesService({
             } catch (_) {}
         }
 
-        return { snapshot, newlyClaimed };
+        // Conclusão 100% de categoria (1x por personagem, idempotente via viccs_challenge_claims)
+        for (const cat of snapshot.categories) {
+            if (!cat.completed || cat.total <= 0) continue;
+            const claimId = `${CAT_COMPLETE_PREFIX}${cat.id}`;
+            if (claimedIds.has(claimId)) continue;
+            const claimRes = await database.claimChallenge({
+                characterId,
+                challengeId: claimId,
+                xpAwarded: 0,
+                xpReference: `${claimId}:${characterId}`,
+            });
+            if (!claimRes.claimed) continue;
+
+            claimedIds.add(claimId);
+            const catEvent = {
+                characterId,
+                playerId: player?.id ?? null,
+                categoryId: cat.id,
+                label: cat.label,
+                icon: cat.icon,
+                done: cat.done,
+                total: cat.total,
+            };
+            categoriesCompleted.push(catEvent);
+            try {
+                events?.emit?.('viccs:collectibles:categoryCompleted', catEvent);
+            } catch (_) {}
+            emitRewardToast(
+                player,
+                characterId,
+                {
+                    tone: 'reward',
+                    title: 'Categoria Completa!',
+                    description: `${cat.label} (${cat.done}/${cat.total}) — Coleção concluída`,
+                    kind: 'category_completed',
+                    categoryId: cat.id,
+                    icon: cat.icon,
+                },
+                { kind: 'category_completed', categoryId: cat.id, icon: cat.icon, done: cat.done, total: cat.total },
+            );
+        }
+
+        return { snapshot, newlyClaimed, categoriesCompleted };
+    }
+
+    function charIdSafe(val) {
+        return normalizeCharId(val);
     }
 
     async function handleResourceHarvest(payload = {}) {
@@ -415,7 +668,12 @@ function createCollectiblesService({
                     source: 'harvest',
                     metadata: { zoneId, nodeId },
                 });
-                if (res.ok) recorded.push(res);
+                if (res.ok) {
+                    recorded.push(res);
+                    if (res.isNew === true) {
+                        emitNewEntryToast(player, charId, catalog, 'collectibles', colKey);
+                    }
+                }
             }
         }
 
@@ -430,7 +688,12 @@ function createCollectiblesService({
                     source: 'harvest',
                     metadata: { zoneId, nodeId },
                 });
-                if (res.ok) recorded.push(res);
+                if (res.ok) {
+                    recorded.push(res);
+                    if (res.isNew === true) {
+                        emitNewEntryToast(player, charId, catalog, 'exploration', veinKey);
+                    }
+                }
             }
         }
 
@@ -454,7 +717,7 @@ function createCollectiblesService({
             });
         }
 
-        const { newlyClaimed } = await evaluateAndClaimChallenges(charId, player);
+        const { newlyClaimed, categoriesCompleted } = await evaluateAndClaimChallenges(charId, player);
         return {
             ok: true,
             characterId: charId,
@@ -463,6 +726,7 @@ function createCollectiblesService({
             xpThrottled: !limitCheck.allowed,
             xpResult,
             challengesCompleted: newlyClaimed,
+            categoriesCompleted,
         };
     }
 
@@ -491,7 +755,12 @@ function createCollectiblesService({
                 source: 'mob_killed',
                 metadata: { zoneId, npcId, archetypeId },
             });
-            if (res.ok) recorded.push(res);
+            if (res.ok) {
+                recorded.push(res);
+                if (res.isNew === true) {
+                    emitNewEntryToast(player, charId, catalog, 'combat', combatKey);
+                }
+            }
         }
 
         if (isEnabled('recordCollectibles') && Array.isArray(payload.drops)) {
@@ -506,7 +775,12 @@ function createCollectiblesService({
                     source: 'mob_drop',
                     metadata: { zoneId, archetypeId },
                 });
-                if (res.ok) recorded.push(res);
+                if (res.ok) {
+                    recorded.push(res);
+                    if (res.isNew === true) {
+                        emitNewEntryToast(player, charId, catalog, 'collectibles', colKey);
+                    }
+                }
             }
         }
 
@@ -530,7 +804,7 @@ function createCollectiblesService({
             });
         }
 
-        const { newlyClaimed } = await evaluateAndClaimChallenges(charId, player);
+        const { newlyClaimed, categoriesCompleted } = await evaluateAndClaimChallenges(charId, player);
         return {
             ok: true,
             characterId: charId,
@@ -539,6 +813,7 @@ function createCollectiblesService({
             xpThrottled: !limitCheck.allowed,
             xpResult,
             challengesCompleted: newlyClaimed,
+            categoriesCompleted,
         };
     }
 
@@ -580,7 +855,12 @@ function createCollectiblesService({
                     source: 'chest',
                     metadata: { chestKey },
                 });
-                if (res.ok) recorded.push(res);
+                if (res.ok) {
+                    recorded.push(res);
+                    if (res.isNew === true) {
+                        emitNewEntryToast(player, charId, catalog, 'collectibles', colKey);
+                    }
+                }
             }
         }
 
@@ -593,19 +873,26 @@ function createCollectiblesService({
                 xpGranted: false,
                 recorded,
                 challengesCompleted: [],
+                categoriesCompleted: [],
             };
         }
 
         if (isEnabled('recordExploration')) {
+            const entryKey = `chest:${chestKey}`.slice(0, 96);
             const res = await database.recordProgress({
                 characterId: charId,
                 category: 'exploration',
-                entryKey: `chest:${chestKey}`.slice(0, 96),
+                entryKey,
                 delta: 1,
                 source: sourceKind,
                 metadata: { chestKey },
             });
-            if (res.ok) recorded.push(res);
+            if (res.ok) {
+                recorded.push(res);
+                if (res.isNew === true) {
+                    emitNewEntryToast(player, charId, catalog, 'exploration', entryKey);
+                }
+            }
         }
 
         let xpResult = null;
@@ -621,7 +908,7 @@ function createCollectiblesService({
             });
         }
 
-        const { newlyClaimed } = await evaluateAndClaimChallenges(charId, player);
+        const { newlyClaimed, categoriesCompleted } = await evaluateAndClaimChallenges(charId, player);
         return {
             ok: true,
             characterId: charId,
@@ -631,6 +918,7 @@ function createCollectiblesService({
             xpResult,
             recorded,
             challengesCompleted: newlyClaimed,
+            categoriesCompleted,
         };
     }
 
@@ -658,7 +946,12 @@ function createCollectiblesService({
             source: 'beast_captured',
             metadata: { species, uid: beast.uid || null },
         });
-        if (res.ok) recorded.push(res);
+        if (res.ok) {
+            recorded.push(res);
+            if (res.isNew === true) {
+                emitNewEntryToast(player, charId, catalog, 'beasts', beastKey);
+            }
+        }
 
         const antiFarm = currentConfig.antiFarm || {};
         const limitCheck = limiter.checkAndConsume(charId, 'beast', {
@@ -682,7 +975,7 @@ function createCollectiblesService({
             });
         }
 
-        const { newlyClaimed } = await evaluateAndClaimChallenges(charId, player);
+        const { newlyClaimed, categoriesCompleted } = await evaluateAndClaimChallenges(charId, player);
         return {
             ok: true,
             characterId: charId,
@@ -692,6 +985,7 @@ function createCollectiblesService({
             xpThrottled: !limitCheck.allowed,
             xpResult,
             challengesCompleted: newlyClaimed,
+            categoriesCompleted,
         };
     }
 
@@ -702,6 +996,10 @@ function createCollectiblesService({
         const player = payload.player || resolveOnlinePlayer?.(payload.playerId);
         const charId = normalizeCharId(payload.characterId || resolveCharacterId(player));
         if (!charId) return { ok: false, reason: 'invalid_character' };
+
+        const catalog = getCatalog();
+        const inferMethod = catalog?.inferFieldGuideMethod || defaultInferMethod;
+        const inferIcon = catalog?.inferFieldGuideIcon || defaultInferIcon;
 
         const newPages = Array.isArray(payload.newPages) ? payload.newPages : [];
         const newCollections = Array.isArray(payload.newCollections) ? payload.newCollections : [];
@@ -724,13 +1022,28 @@ function createCollectiblesService({
                 duplicatesSkipped += 1;
                 continue;
             }
+            const curated = catalog?.resolveFieldGuideEntry?.(entryKey) || catalog?.resolveFieldGuideEntry?.(pageId) || null;
+            const method = curated?.method
+                || (page && typeof page === 'object' && (page.method === 'accio' || page.method === 'revelio') ? page.method : null)
+                || inferMethod(pageId);
+            const icon = curated?.icon || inferIcon(pageId, 'fgpage', typeof page === 'object' ? page : null);
+            const region = curated?.region
+                || (page && typeof page === 'object' && page.region ? String(page.region) : null)
+                || (catalog?.inferFieldGuideRegion || defaultInferRegion)(pageId);
+
             const res = await database.recordProgress({
                 characterId: charId,
                 category: 'collectibles',
                 entryKey,
                 delta: 1,
                 source: 'field_guide_page',
-                metadata: { pageId, count: Math.max(1, Math.trunc(Number(page?.count || 1))) },
+                metadata: {
+                    pageId,
+                    count: Math.max(1, Math.trunc(Number(page?.count || 1))),
+                    method,
+                    region,
+                    label: curated?.label || (typeof page === 'object' && page?.label ? String(page.label) : null),
+                },
             });
             if (res?.ok === false) continue;
             seen.add(entryKey);
@@ -753,13 +1066,13 @@ function createCollectiblesService({
                     amount: pageXp,
                     reason: `Página do Guia descoberta: ${pageId}`,
                     reference,
-                    metadata: { kind: 'field_guide_page', pageId },
+                    metadata: { kind: 'field_guide_page', pageId, method, region },
                 });
             }
 
             if (xpResult?.granted) {
                 xpTotalGranted += pageXp;
-                pagesAwarded.push({ id: pageId, entryKey, reference, xpAwarded: pageXp });
+                pagesAwarded.push({ id: pageId, entryKey, reference, xpAwarded: pageXp, method, icon });
                 emitRewardToast(
                     player,
                     charId,
@@ -767,8 +1080,10 @@ function createCollectiblesService({
                         tone: 'reward',
                         title: 'Guia de Campo',
                         description: `+${pageXp} XP · Nova página descoberta`,
+                        icon,
+                        method,
                     },
-                    { kind: 'field_guide_page', id: pageId, entryKey, reference, xpAwarded: pageXp },
+                    { kind: 'field_guide_page', id: pageId, entryKey, reference, xpAwarded: pageXp, icon, method },
                 );
             } else if (xpResult?.duplicate) {
                 duplicatesSkipped += 1;
@@ -783,13 +1098,20 @@ function createCollectiblesService({
                 duplicatesSkipped += 1;
                 continue;
             }
+            const colMeta = {
+                colId,
+                category: col?.category || null,
+                subcategory: col?.subcategory || null,
+                label: typeof col === 'object' && col?.label ? String(col.label) : null,
+            };
+            const icon = inferIcon(colId, 'fgcol', colMeta);
             const res = await database.recordProgress({
                 characterId: charId,
                 category: 'collectibles',
                 entryKey,
                 delta: 1,
                 source: 'field_guide_collection',
-                metadata: { colId, category: col?.category || null, subcategory: col?.subcategory || null },
+                metadata: colMeta,
             });
             if (res?.ok === false) continue;
             seen.add(entryKey);
@@ -818,7 +1140,7 @@ function createCollectiblesService({
 
             if (xpResult?.granted) {
                 xpTotalGranted += colXp;
-                collectionsAwarded.push({ id: colId, entryKey, reference, xpAwarded: colXp });
+                collectionsAwarded.push({ id: colId, entryKey, reference, xpAwarded: colXp, icon, method: null });
                 emitRewardToast(
                     player,
                     charId,
@@ -826,15 +1148,17 @@ function createCollectiblesService({
                         tone: 'reward',
                         title: 'Guia de Campo',
                         description: `+${colXp} XP · Nova coleção obtida`,
+                        icon,
+                        method: null,
                     },
-                    { kind: 'field_guide_collection', id: colId, entryKey, reference, xpAwarded: colXp },
+                    { kind: 'field_guide_collection', id: colId, entryKey, reference, xpAwarded: colXp, icon, method: null },
                 );
             } else if (xpResult?.duplicate) {
                 duplicatesSkipped += 1;
             }
         }
 
-        const { newlyClaimed } = await evaluateAndClaimChallenges(charId, player);
+        const { newlyClaimed, categoriesCompleted } = await evaluateAndClaimChallenges(charId, player);
         return {
             ok: true,
             characterId: charId,
@@ -844,6 +1168,7 @@ function createCollectiblesService({
             xpTotalGranted,
             recorded,
             challengesCompleted: newlyClaimed,
+            categoriesCompleted,
         };
     }
 
@@ -859,6 +1184,7 @@ function createCollectiblesService({
 
     return Object.freeze({
         getProgress,
+        buildBookPayload,
         getCatalog,
         setConfig,
         getConfig: () => currentConfig,

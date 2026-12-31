@@ -7,7 +7,16 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const { createDatabase } = require('../server/database');
-const { buildCatalog, COMBAT_ENTRIES, EXPLORATION_VEIN_ENTRIES, BEAST_ENTRIES } = require('../server/catalog');
+const {
+    buildCatalog,
+    FIELD_GUIDE_PAGE_ENTRIES,
+    COMBAT_ENTRIES,
+    EXPLORATION_VEIN_ENTRIES,
+    BEAST_ENTRIES,
+    getCollectibleMeta,
+    inferFieldGuideRegion,
+    inferFieldGuideMethod,
+} = require('../server/catalog');
 const {
     clampPct,
     computeCompletionSnapshot,
@@ -151,8 +160,14 @@ test('package.json, config/default.json e balance.manifest.json seguem contrato 
     const paths = new Set(manifest.fields.map((f) => f.path));
     assert.ok(paths.has('xp.chestOpened'));
     assert.ok(paths.has('xp.challengeCompleteBonus'));
+    assert.ok(paths.has('xp.fieldGuidePage'));
+    assert.ok(paths.has('xp.fieldGuideCollection'));
     assert.ok(paths.has('antiFarm.harvestCooldownMs'));
     assert.ok(paths.has('antiFarm.maxHarvestXpPerMinute'));
+    const fgPageField = manifest.fields.find((f) => f.path === 'xp.fieldGuidePage');
+    const fgColField = manifest.fields.find((f) => f.path === 'xp.fieldGuideCollection');
+    assert.equal(fgPageField.default, 45);
+    assert.equal(fgColField.default, 50);
     assert.equal(defaultConfig.xp.chestOpened, 100);
     assert.equal(defaultConfig.xp.challengeCompleteBonus, 150);
 });
@@ -185,6 +200,11 @@ test('catalog.js carrega 46 coletáveis, ícones raw existentes no disco e acrom
     assert.equal(byId.get('combat').entries.length, COMBAT_ENTRIES.length);
     assert.equal(byId.get('exploration').entries.length, EXPLORATION_VEIN_ENTRIES.length + 1);
     assert.equal(byId.get('beasts').entries.length, BEAST_ENTRIES.length);
+    assert.equal(byId.get('field_guide').entries.length, FIELD_GUIDE_PAGE_ENTRIES.length);
+    assert.ok(FIELD_GUIDE_PAGE_ENTRIES.some((e) => e.method === 'revelio'));
+    assert.ok(FIELD_GUIDE_PAGE_ENTRIES.some((e) => e.method === 'accio'));
+    assert.equal(getCollectibleMeta('demiguise_moon').region, 'Hogwarts');
+    assert.ok(getCollectibleMeta('demiguise_moon').hint);
 
     const venom = byId.get('collectibles').entries.find((e) => e.key === 'acromantula_venom');
     const troll = byId.get('collectibles').entries.find((e) => e.key === 'troll_bogeys');
@@ -210,7 +230,8 @@ test('catalog.js carrega 46 coletáveis, ícones raw existentes no disco e acrom
         config: defaultConfig,
     });
     assert.ok(Array.isArray(isolated.categories));
-    assert.equal(isolated.categories.length, 4);
+    // 1.20.3.0.0.12o: 5ª categoria `field_guide` adicionada ao catálogo
+    assert.equal(isolated.categories.length, 5);
 });
 
 test('server/data/hmp-loot.json liga suppressGameLoot.chests e viccs-zones remove listener morto hmp:npcs:death', () => {
@@ -475,4 +496,263 @@ test('server/main.js inicializa, inscreve em hmp-loot.onTaken e rejeita mutaçõ
     serverHandlers.get('resourceStop')('viccs-collectibles');
     assert.equal(readyFlag, false);
     assert.equal(lootTakenCb, null);
+});
+
+test('field_guide: páginas curadas Revelio/Accio, dinâmicas sem perda e metadados propagados', () => {
+    const catalog = buildCatalog({
+        collectiblesLoader: () => [
+            { name: 'demiguise_moon', label: 'Lua de Demiguise', description: 'Estátua lunar.' },
+        ],
+        config: defaultConfig,
+    });
+
+    const firstDiscovered = '2026-12-30T15:30:00.000Z';
+    const snap = computeCompletionSnapshot({
+        catalog,
+        progressRows: [
+            {
+                category: 'collectibles',
+                entry_key: 'demiguise_moon',
+                count: 2,
+                first_source: 'chest',
+                first_discovered_at: firstDiscovered,
+                metadata_json: JSON.stringify({ chestKey: 'hw_01' }),
+            },
+            {
+                category: 'collectibles',
+                entry_key: 'fgpage:HW_GreatHall_Lectern',
+                count: 1,
+                first_source: 'field_guide_page',
+                first_discovered_at: firstDiscovered,
+                metadata_json: JSON.stringify({ pageId: 'HW_GreatHall_Lectern' }),
+            },
+            {
+                category: 'collectibles',
+                entry_key: 'fgpage:HM_Flying_CustomSecret',
+                count: 1,
+                first_source: 'field_guide_page',
+                first_discovered_at: firstDiscovered,
+                metadata_json: JSON.stringify({ pageId: 'HM_Flying_CustomSecret' }),
+            },
+            {
+                category: 'collectibles',
+                entry_key: 'fgcol:Beast_GoldenSnidget',
+                count: 1,
+                first_source: 'field_guide_collection',
+                first_discovered_at: firstDiscovered,
+                metadata_json: '{json-invalido',
+            },
+        ],
+    });
+
+    const colCat = snap.categories.find((c) => c.id === 'collectibles');
+    const demi = colCat.entries.find((e) => e.key === 'demiguise_moon');
+    assert.equal(demi.unlocked, true);
+    assert.equal(demi.kind, 'collectible');
+    assert.equal(demi.method, null);
+    assert.equal(demi.region, 'Hogwarts');
+    assert.ok(demi.hint);
+    assert.equal(demi.firstDiscoveredAt, firstDiscovered);
+    assert.equal(demi.source, 'chest');
+    assert.equal(demi.description, 'Estátua lunar.');
+    assert.equal(colCat.completed, true);
+
+    const fgCat = snap.categories.find((c) => c.id === 'field_guide');
+    assert.ok(fgCat);
+    assert.equal(fgCat.total, FIELD_GUIDE_PAGE_ENTRIES.length + 2);
+    assert.equal(fgCat.done, 3);
+    assert.equal(fgCat.completed, false);
+
+    const lectern = fgCat.entries.find((e) => e.key === 'fgpage:HW_GreatHall_Lectern');
+    assert.equal(lectern.unlocked, true);
+    assert.equal(lectern.kind, 'revelio');
+    assert.equal(lectern.method, 'revelio');
+    assert.equal(lectern.region, 'Hogwarts');
+    assert.equal(lectern.firstDiscoveredAt, firstDiscovered);
+    assert.equal(lectern.source, 'field_guide_page');
+
+    const accioMissing = fgCat.entries.find((e) => e.key === 'fgpage:HW_Flying_ViaductPage');
+    assert.equal(accioMissing.unlocked, false);
+    assert.equal(accioMissing.kind, 'accio');
+    assert.equal(accioMissing.method, 'accio');
+    assert.equal(accioMissing.firstDiscoveredAt, null);
+    assert.equal(accioMissing.source, null);
+    assert.ok(accioMissing.hint);
+
+    const dynPage = fgCat.entries.find((e) => e.key === 'fgpage:HM_Flying_CustomSecret');
+    assert.ok(dynPage, 'Página dinâmica do cliente nativo não pode ser perdida');
+    assert.equal(dynPage.unlocked, true);
+    assert.equal(dynPage.region, 'Hogsmeade');
+    assert.equal(dynPage.method, 'accio');
+    assert.equal(dynPage.kind, 'accio');
+    assert.equal(dynPage.firstDiscoveredAt, firstDiscovered);
+
+    const dynCol = fgCat.entries.find((e) => e.key === 'fgcol:Beast_GoldenSnidget');
+    assert.ok(dynCol, 'Coleção dinâmica com metadata_json inválido deve sobreviver');
+    assert.equal(dynCol.unlocked, true);
+    assert.equal(dynCol.kind, 'field_guide');
+    assert.equal(dynCol.method, null);
+    assert.match(dynCol.icon, /UI_T_Collections_.*\.png$/);
+
+    assert.equal(inferFieldGuideRegion('HW_Clocktower_Bell'), 'Hogwarts');
+    assert.equal(inferFieldGuideRegion('HM_Zonkos_JokeShop'), 'Hogsmeade');
+    assert.equal(inferFieldGuideRegion('OL_Feldcroft_Ruins'), 'Terras Altas');
+    assert.equal(inferFieldGuideMethod('HW_Flying_Bridge'), 'accio');
+    assert.equal(inferFieldGuideMethod('HW_GreatHall_Statues'), 'revelio');
+
+    assert.equal(snap.fieldGuide.pages, 2);
+    assert.equal(snap.fieldGuide.collections, 1);
+    assert.equal(snap.fieldGuide.total, 3);
+});
+
+test('toast isNew (sem spam), toast fgpage/fgcol enriquecido e categoryCompleted idempotente 1x/char', async () => {
+    const fakeDb = createFakeMariaDb();
+    const db = createDatabase({ mysql: fakeDb.mysql });
+    await db.init();
+    const xp = createFakeXpApi();
+    const emitted = [];
+    const toasts = [];
+    let fakeNow = 1_700_000_100_000;
+
+    // Catálogo compacto para testar 100% de categoria com segurança
+    const catalog = buildCatalog({
+        collectiblesLoader: () => [{ name: 'moonstone', label: 'Pedra da Lua' }],
+        config: defaultConfig,
+    });
+
+    const createSvc = () => createCollectiblesService({
+        database: db,
+        catalogProvider: () => catalog,
+        config: defaultConfig,
+        getXpApi: () => xp.api,
+        resolveCharacterId: (p) => Number(p?.characterId || p || 0),
+        events: { emit: (name, payload) => emitted.push({ name, payload }) },
+        notify: (_player, toast) => toasts.push(toast),
+        nowFn: () => fakeNow,
+    });
+
+    const svc = createSvc();
+    const player = { id: 7, characterId: 707 };
+
+    // Primeira coleta: moonstone é nova -> toast collectible_new + categoria collectibles 1/1 completa -> categoryCompleted!
+    await svc.handleResourceHarvest({ player, zoneId: 'z1', nodeId: 'n1', itemId: 'moonstone', amount: 1 });
+    assert.equal(toasts.filter((t) => t.kind === 'collectible_new' && t.entryKey === 'moonstone').length, 1);
+    assert.equal(toasts.filter((t) => t.kind === 'collectible_new' && t.entryKey === 'vein:moonstone').length, 1);
+    assert.equal(emitted.filter((e) => e.name === 'viccs:collectibles:categoryCompleted' && e.payload.categoryId === 'collectibles').length, 1);
+    assert.equal(toasts.filter((t) => t.kind === 'category_completed' && t.categoryId === 'collectibles').length, 1);
+    assert.ok(fakeDb.challengeClaims.has('707|catcomplete:collectibles'));
+
+    // Segunda coleta do mesmo item: NÃO dispara toast collectible_new nem categoryCompleted de novo
+    fakeNow += 5000;
+    await svc.handleResourceHarvest({ player, zoneId: 'z1', nodeId: 'n2', itemId: 'moonstone', amount: 1 });
+    assert.equal(toasts.filter((t) => t.kind === 'collectible_new' && t.entryKey === 'moonstone').length, 1);
+    assert.equal(emitted.filter((e) => e.name === 'viccs:collectibles:categoryCompleted').length, 1);
+
+    // Simula restart criando nova instância do service com o mesmo DB
+    const svcAfterRestart = createSvc();
+    fakeNow += 5000;
+    await svcAfterRestart.handleResourceHarvest({ player, zoneId: 'z1', nodeId: 'n3', itemId: 'moonstone', amount: 1 });
+    assert.equal(emitted.filter((e) => e.name === 'viccs:collectibles:categoryCompleted').length, 1);
+
+    // Toast enriquecido para fgpage/fgcol (com icon e method)
+    await svcAfterRestart.handleFieldGuideUpdated({
+        player,
+        newPages: [{ id: 'HW_Flying_ViaductPage' }],
+        newCollections: [{ id: 'Potion_Wiggenweld', subcategory: 'potions' }],
+    });
+    const fgPageToast = toasts.find((t) => t.title === 'Guia de Campo' && String(t.description).includes('página'));
+    const fgColToast = toasts.find((t) => t.title === 'Guia de Campo' && String(t.description).includes('coleção'));
+    assert.ok(fgPageToast);
+    assert.equal(fgPageToast.method, 'accio');
+    assert.match(fgPageToast.icon, /UI_T_FGC_Pages_Hogwarts\.png$/);
+    assert.ok(fgColToast);
+    assert.equal(fgColToast.method, null);
+    assert.match(fgColToast.icon, /UI_T_Collections_Potions\.png$/);
+
+    // buildBookPayload pronto para UI
+    const bookPayload = await svcAfterRestart.buildBookPayload(player);
+    assert.equal(bookPayload.characterId, 707);
+    assert.ok(bookPayload.generatedAt > 0);
+    assert.equal(bookPayload.categories.length, 5);
+});
+
+test('server/main.js registra book page provider collectibles e reage a restart do viccs-ui', async () => {
+    const fakeDb = createFakeMariaDb();
+    const xp = createFakeXpApi();
+    const serverHandlers = new Map();
+    const registeredPages = [];
+    const unregisteredPages = [];
+
+    const viccsUiMock = {
+        book: {
+            registerPageProvider: (spec) => { registeredPages.push(spec); return () => {}; },
+            unregisterPageProvider: (id, resource) => { unregisteredPages.push({ id, resource }); },
+        },
+        notify: () => {},
+    };
+
+    const importsMap = new Map([
+        ['hmp-lib', {
+            logger: { create: () => ({ info() {}, warn() {}, error() {}, debug() {} }) },
+            rateLimit: { create: () => ({ allow: () => true }) },
+        }],
+        ['hmp-mysql', fakeDb.mysql],
+        ['hmp-core', {
+            characters: { active: (p) => (p?.characterId ? { id: p.characterId } : null) },
+        }],
+        ['viccs-core', {
+            config: { load: (_name, defaults) => defaults },
+            registry: { register: () => {}, setReady: () => {} },
+            ecosystem: { getApi: (name) => (name === 'viccs-ui' ? viccsUiMock : null) },
+            safeImport: () => null,
+            xp: xp.api,
+        }],
+    ]);
+
+    const mainPath = path.join(RESOURCE_ROOT, 'server', 'main.js');
+    const sandbox = {
+        require: (id) => require(id.startsWith('.') ? path.resolve(path.dirname(mainPath), id) : id),
+        console,
+        process,
+        setTimeout,
+        clearTimeout,
+        setInterval,
+        clearInterval,
+        Imports: { get: (n) => importsMap.get(n) },
+        Exports: { register: () => {} },
+        Events: {
+            on: (n, fn) => serverHandlers.set(n, fn),
+            onClient: () => {},
+            emit: () => {},
+        },
+        PlayerManager: { getById: () => null, getAll: () => [] },
+    };
+
+    vm.runInNewContext(fs.readFileSync(mainPath, 'utf8'), sandbox, { filename: mainPath });
+    await serverHandlers.get('resourceStart')('viccs-collectibles');
+
+    assert.equal(registeredPages.length, 1);
+    const spec = registeredPages[0];
+    assert.equal(spec.id, 'collectibles');
+    assert.equal(spec.resource, 'viccs-collectibles');
+    assert.equal(spec.title, 'Guia de Colecionáveis');
+    assert.equal(spec.order, 34);
+    assert.equal(spec.hubDestination.label, 'Guia de Colecionáveis');
+    assert.equal(spec.hubDestination.group, 'collections');
+    assert.equal(spec.hubDestination.order, 54);
+    assert.equal(spec.hubDestination.icon, 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_FG_Collections.png');
+
+    const resolved = await spec.resolve({ id: 9, characterId: 909 });
+    assert.equal(resolved.id, 'collectibles');
+    assert.equal(resolved.providerId, 'viccs-collectibles:collectibles');
+    assert.ok(resolved.collectiblesView);
+    assert.equal(resolved.collectiblesView.categories.length, 5);
+
+    // Simula restart do viccs-ui -> deve re-registrar
+    await serverHandlers.get('resourceStart')('viccs-ui');
+    assert.equal(registeredPages.length, 2);
+
+    // Stop deve chamar unregisterPageProvider
+    serverHandlers.get('resourceStop')('viccs-collectibles');
+    assert.deepEqual(unregisteredPages, [{ id: 'collectibles', resource: 'viccs-collectibles' }]);
 });

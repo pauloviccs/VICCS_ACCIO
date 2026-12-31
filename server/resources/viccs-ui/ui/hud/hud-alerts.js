@@ -31,6 +31,7 @@
         character: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_TalentPointIcon.png',
         lifeskill: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_FG_Collections.png',
         aptitude: 'fw://resources/viccs-ui/ui/assets/hl/icons/ancient-magic.png',
+        collectible: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_FG_Collections.png',
     });
 
     const SEVERITY_RANK = Object.freeze({
@@ -239,6 +240,9 @@
         if (clean === 'aptitude' || clean === 'aptidao' || clean === 'apt') {
             return 'aptitude';
         }
+        if (clean === 'collectible' || clean === 'collectibles' || clean === 'category_completed' || clean === 'colecionavel' || clean === 'colecionaveis') {
+            return 'collectible';
+        }
         return 'character';
     }
 
@@ -274,6 +278,13 @@
             const clean = String(txt || '').trim().slice(0, 72);
             if (clean && !gains.includes(clean) && gains.length < 4) gains.push(clean);
         };
+
+        const beforeLabel = typeof src.before === 'string' && src.before.trim()
+            ? src.before.trim().slice(0, 16)
+            : null;
+        const afterLabel = typeof src.after === 'string' && src.after.trim()
+            ? src.after.trim().slice(0, 16)
+            : null;
 
         let eyebrow = 'Ascensão Bruxa';
         let title = 'Nível Bruxo';
@@ -313,6 +324,15 @@
             subtitle = levelAfter !== null ? `${skillName} Nv. ${levelAfter}` : skillName;
             toastTitle = `${skillName} Nv. ${levelAfter ?? ''}`.trim();
             toastSubtitle = gains[0] || 'Maestria aprimorada';
+        } else if (variant === 'collectible') {
+            const label = String(src.title || src.label || src.name || 'Categoria Completa').trim().slice(0, 48);
+            eyebrow = String(src.eyebrow || 'GUIA DE COLECIONÁVEIS').trim().slice(0, 36);
+            title = label;
+            for (const g of customGains) pushGain(g);
+            if (gains.length === 0) pushGain('Categoria 100% concluída');
+            subtitle = gains[0] || 'Categoria 100% concluída';
+            toastTitle = title;
+            toastSubtitle = gains[0] || 'Categoria 100% concluída';
         } else {
             eyebrow = String(src.eyebrow || 'Evolução Arcana').trim().slice(0, 36);
             title = String(src.title || 'Aptidão Elevada').trim().slice(0, 48);
@@ -342,6 +362,8 @@
             icon,
             levelBefore,
             levelAfter,
+            ...(beforeLabel ? { beforeLabel } : {}),
+            ...(afterLabel ? { afterLabel } : {}),
             gains,
             hint: 'Clique ou Esc para pular',
             toastTitle,

@@ -87,3 +87,4 @@ WHERE slot_5 IS NOT NULL AND TRIM(slot_5) <> '';
 - [ ] **Mana zerada guardando a varinha:** esgotar mana deve parar toggles, bloquear cast com fizzle, guardar a varinha automaticamente (sem lutar em loop com a BT) e recuperar em `>= 10%` sem re-sacar sozinha.
 - [ ] **Preview 3D instrumentada:** conferir logs `[viccs-avatar-hole]` e `avatar:diag` nomeando o estado (`backdrop`, `match`, `rx`, `boundsRetries`) e fallback honesto em `5s` (brasão + `"Tentar novamente"`) sem loading eterno nem duplicata.
 - [ ] **PoC `viccs-voice` em modo sombra:** abrir `F8` (`/voice`) com `cast: false`, confirmar `Speech.isAvailable()`, escuta restrita aos 4 slots aprendidos com PTT + varinha sacada e rodar a matriz de acerto em **português** com a equipe.
+

@@ -52,3 +52,4 @@ Auditoria automática: `BAD_SLASH=0`, `BAD_CRC=None`, **`LEAKED_COUNT=0`**, `ser
 - [ ] **`creator exit`:** sair/cancelar creator e confirmar no log `[PlayerWorld] creator exit ... errors=0 failed=[none]`.
 - [ ] **Altura `Aluno`/`Adulto`:** escolher na etapa pós-criação (e conferir no estúdio que não há seletor de varinha pós-Olivaras); confirmar se `Player.setScale` aplica visualmente no `1.19.3` (colisão, câmera, montaria, cloth) ou permanece apenas salvo em DB `v8`.
 - [ ] **Preview 3D + `ESC`:** confirmar focos `Rosto` (de frente), `Busto` e `Corpo`, preview única sem duplicação/cenário vazando e `ESC` sem `[MenuGate] ESC refused: PauseMenu=true`.
+

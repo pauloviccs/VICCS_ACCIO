@@ -58,3 +58,4 @@ Auditoria automática: `BAD_SLASH=0`, `BAD_CRC=None`, **`LEAKED_COUNT=0`**, `ser
 - [ ] **Fome e sede drenando vida:** zerar fome ou sede, confirmar aviso diegético PT-BR + graça `16s`, dreno de vida gradual (`-5`/`-6`/`-11`) e parada imediata ao comer/beber (e `setHealthRecovery(true)` ao reviver).
 - [ ] **Wiggenweld curando e recusando com vida cheia:** usar poção ferido (sobe vida e consome 1 unidade após relog); com vida cheia recusa em PT-BR sem consumir.
 - [ ] **FSM da varinha nomeando transições no log:** procurar `[viccs-ui][wand-fsm]` mostrando `GUARDADA`, `SACANDO`, `NA_MAO`, `GUARDANDO`, `BLOQUEADA_MANA` com causa (sem spam).
+

@@ -65,3 +65,4 @@ Verificações automáticas: `BAD_SLASH=0`, `BAD_CRC=None`, **`LEAKED_COUNT=0`**
 - [ ] **NPCs (`viccs-builder`):** interagir, abrir diálogo e loja sem gesto `gesture_greet_ronen` não intencional.
 - [ ] **Inventário `1360x768` / `1920x1080`:** nenhuma coluna/célula cortada; aba `Vassoura` exibe vassouras possuídas em modo somente leitura.
 - [ ] **Nameplates, caldeirão & troca de roupa:** 2 clientes sem nome/barra/voz OOC após abrir/fechar menus e Studio; zero loop de caldeirão; trocar roupa não derruba `viccs-ui` (`Core is not defined` ausente).
+

@@ -115,3 +115,4 @@ test('Manifestos: viccs-core exporta calendar e zero ciclos', () => {
     const corePkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'server/resources/viccs-core/package.json'), 'utf8'));
     assert.ok(corePkg.mafiahub.exports.includes('calendar'));
 });
+

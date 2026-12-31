@@ -1,0 +1,50 @@
+{
+  "key": "launcher_manifest",
+  "value": {
+    "schemaVersion": 1,
+    "generatedAt": "2026-12-31T03:13:23.754Z",
+    "launcher": {
+      "displayVersion": "0.0.10.a",
+      "semver": "0.0.10",
+      "channel": "alpha",
+      "githubRepo": "",
+      "releaseTag": "launcher-v0.0.10.a",
+      "installerUrl": "http://45.146.81.41:27080/launcher/Accio_RP_Launcher_0.0.10_x64-setup.exe",
+      "installerSha256": "c25914d0740bc0c16405de788d61ad3dfb00bb6ca600843fda68e15bb348ef25",
+      "releaseNotes": [
+        "[OBRIGATÓRIA] Runtime atualizado para ArcaneMP 1.20.3 (Framework 46.1.0). Clientes antigos não conectam ao servidor.",
+        "Guia de Colecionáveis no Livro (Revelio e Accio, busca, silhuetas com pista, painel de detalhe e celebração de categoria concluída).",
+        "Life Skill gathering real com prompt [Alt+F], ritual imediato, SFX limpo, modal Aguarde estável em GPU e Relógio de Estações (AutoSeason).",
+        "Inclui 47 resources (17 viccs-*), alertas diegéticos/XP no HUD, Mapa Mundial em pirâmide de tiles e viccs-classes."
+      ]
+    },
+    "servers": {
+      "production": { "id": "production", "label": "Accio RP · Oficial", "host": "45.146.81.41", "port": 27016, "filesBaseUrl": "http://45.146.81.41:27016", "staffOnly": false },
+      "local": { "id": "local", "label": "Dev Local (127.0.0.1)", "host": "127.0.0.1", "port": 27016, "filesBaseUrl": "http://127.0.0.1:27016", "staffOnly": true }
+    },
+    "clientRuntime": {
+      "arcanempVersion": "1.20.3",
+      "frameworkVersion": "46.1.0",
+      "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.20.3.zip",
+      "archiveSize": 363806157,
+      "archiveSha256": "33b0e302c15ab512a40eaeba3b1a76c2f76b7a80af429e7ffc4df8f835c5ea3b",
+      "requiredFiles": [
+        { "path": "ArcaneMPLauncher.exe", "size": 6682992, "sha256": "8ad2e7f984bd8d77f56c28591bee375450c24eb47f989f09e8b64b0ae773f4b8" },
+        { "path": "ArcaneMPClient.dll", "size": 49187696, "sha256": "5c2dcb3a355beaf1e622edd0f4f78a270db830e1c388c32444f4f204675817cd" },
+        { "path": "files/paks/RemoteAvatar_P.pak", "size": 339, "sha256": "8132a6734d29cc77b3c5452c14b47afc064761539aea8da1e1ae40f7163341fe" },
+        { "path": "files/paks/RemoteAvatar_P.ucas", "size": 257920, "sha256": "4fb8e872408296c17e267f187797123950497775b93f9705e6e6fea8d8e7661b" },
+        { "path": "files/paks/RemoteAvatar_P.utoc", "size": 1656, "sha256": "d2d8c68f18ef4a115f3a454501ed325c8f388d089ba56570374a1607059bbf41" }
+      ]
+    },
+    "curseforgeMods": [
+      { "name": "Diagon Alley London & Knockturn Alley", "size": 168666547, "slug": "diagon-alley-london", "modId": "1520949", "fileId": "9012969", "sha256": "", "folderName": "1520949_9012969", "pluginName": "Sil_LondonDungeon", "downloadUrl": "http://45.146.81.41:27080/mods/1520949_9012969.zip", "fallbackUrl": "", "requiredFile": "Sil_LondonDungeon.uplugin" }
+    ],
+    "customPaks": [],
+    "resources": {
+      "serverVersion": "1.20.3.0.0.12o",
+      "count": 47
+    }
+  },
+  "updated_at": "2026-12-31 03:49:08.415204+00"
+}
+

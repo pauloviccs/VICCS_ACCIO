@@ -22,9 +22,9 @@ Gerenciadas por `hmp_schema_migrations` sem importação manual de DDL:
 - **Progressão, Mundo & Emotes (`hmp-progression`, `hmp-loot`, `hmp-worldstate`, `hmp-emotes`):** `hmp_progression_profiles`, `hmp_progression_talents`, `hmp_progression_rewards`, `hmp_progression_floo_flames`, `hmp_progression_field_guides`, `hmp_loot_takes`, `hmp_world_state`, `hmp_emote_aliases`
 - **Administração (`hmp-admin`):** `hmp_admin_warnings`, `hmp_admin_bans`, `hmp_admin_audit`
 
-#### Tabelas VICCS Ativas (49 tabelas — total de `86` tabelas e `55` versões de migration no `hogwartsmp`)
+#### Tabelas VICCS Ativas (54 tabelas — total de `91` tabelas e `57` versões `MySQL.migrate` no `hogwartsmp`)
 
-Criadas automaticamente pelos resources autorais no boot do servidor (`38` versões de migrations VICCS em `15` streams `MySQL.migrate` + `viccs_player_downed` via `CREATE TABLE IF NOT EXISTS` em `downedService.js` + `17` migrations HMP = `55` versões; base Fase 2 consolidada em [`viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql) + incrementais [`viccs_accio_hogwartsmp_character_delete_sync_20261201.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_character_delete_sync_20261201.sql) e [`viccs_accio_builder_20261207.sql`](server/.agent/banco-de-dados/viccs_accio_builder_20261207.sql)):
+Criadas automaticamente pelos resources autorais no boot do servidor (`40` versões de migrations VICCS em `16` streams `MySQL.migrate` + `viccs_player_downed` e `viccs_economy_daily_mint` via `CREATE TABLE IF NOT EXISTS` + `17` migrations HMP = `57` versões; base Fase 2 consolidada em [`viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql) + incrementais [`viccs_accio_hogwartsmp_character_delete_sync_20261201.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_character_delete_sync_20261201.sql) e [`viccs_accio_builder_20261207.sql`](server/.agent/banco-de-dados/viccs_accio_builder_20261207.sql)):
 
 - **`viccs-core` (`MySQL.migrate` v2 + `downedService.js`):**
   - `viccs_audit` (`id`, `resource`, `action`, `actor_character_id`, `actor_name`, `target_character_id`, `reason`, `before_json`, `after_json`, `created_at`)
@@ -47,11 +47,15 @@ Criadas automaticamente pelos resources autorais no boot do servidor (`38` vers�
   - `viccs_collectible_progress`, `viccs_challenge_claims`, `viccs_chest_claims`
 - **`viccs-talents` (1 migration):**
   - `viccs_character_talents`, `viccs_talent_ledger`
-- **`viccs-ui` (5 migrations) + `viccs-ui-keybinds` (1 migration):**
+- **`viccs-lifeskills` (1 migration):**
+  - `viccs_lifeskill_progress`, `viccs_lifeskill_discoveries`, `viccs_lifeskill_ledger`, `viccs_lifeskill_furniture`
+- **`viccs-economy` (`CREATE TABLE IF NOT EXISTS` em `server/service.js:418`):**
+  - `viccs_economy_daily_mint` (`character_id`, `day_key` PK composta, `minted`, `updated_at`)
+- **`viccs-ui` (6 migrations) + `viccs-ui-keybinds` (1 migration):**
   - `viccs_hud_layouts` (`id`, `character_id`, `slot_index`, `slot_name`, `is_active`, `layout_json`, `updated_at` — até 5 slots nomeados por personagem)
   - `viccs_inventory_layouts` [v2] (`character_id` PK, `bonus_rows`, `bonus_weight_kg`, `placements_json`, `safe_pins_json`, `updated_at`)
   - `viccs_radial_bindings` [v3] (`character_id`, `slot_index` `4..8`, `item_key`, `item_id`, `item_source`, `variation`, `updated_at` — PK composta)
-  - `viccs_hub_preferences` [v4] (preferências do hub do menu de pausa por personagem)
+  - `viccs_hub_preferences` [v4, v6] (preferências do hub do menu de pausa por personagem + `system_prefs_json` [v6])
   - `viccs_problem_reports` [v4] (relatos de problema enviados pelo hub com rate-limit e auditoria)
   - `viccs_crosshair_presets` [v5] (até 12 presets de crosshair por personagem, código `ACCIO-XH1:...`)
   - `viccs_player_keybinds` [`viccs-ui-keybinds` v1] (atalhos remapeáveis e configurações de câmera por personagem)
@@ -182,7 +186,7 @@ CREATE TABLE public.accio_settings (
 );
 -- Chaves padrão:
 -- • 'countdown_timer' (target_date, days, hours, minutes, seconds)
--- • 'launcher_manifest' (schemaVersion, launcher v0.0.10.a / semver 0.0.10, SHA-256 4f2dc58f…, servers, clientRuntime ArcaneMP 1.20.1 · FW 46.0.0, curseforgeMods #1520949, 42 resources live até virada do pacote servidor 1.20.3.0.0.12e preparado em .agent/vps/updates/1.20.3.0.0.12e/launcher/manifest.v1.20.3.prepared.json)
+-- • 'launcher_manifest' (schemaVersion, launcher v0.0.10.a / semver 0.0.10, virado em 1.20.3.0.0.12o sem BOM com 47 resources, clientRuntime ArcaneMP 1.20.3 · FW 46.1.0, updated_at 2026-12-31 03:49:08.415204+00; pacote 1.20.3.0.0.12p sem BOM preparado em .agent/vps/updates/1.20.3.0.0.12p/launcher/manifest.v1.20.3.prepared.json, rollback pre_12p)
 
 -- 3. Controle de Acesso Baseado em Cargos (RBAC)
 CREATE TABLE public.user_roles (

@@ -1,8 +1,8 @@
 # VICCS Accio HL Server
 
-Ecossistema completo de Roleplay MMO-RPG para **Hogwarts Legacy**, construído sobre **Arcane MP `1.20.3` · FW `46.1.0`** *(local e pacote `12e`; live na VPS/Supabase ainda em `1.20.1` · `46.0.0` · `42` resources até virada da janela `12e`)* + **HMP Foundations (`30` módulos `hmp-*`)**, com servidor autoritativo em Node.js, **painel web de balanceamento (`web_accio_adminDashboard`)**, painéis diegéticos em CEF, desktop launcher Tauri v2 (**`v0.0.10.a` LIVE**) e plataforma web em React 19 + Three.js + Supabase.
+Ecossistema completo de Roleplay MMO-RPG para **Hogwarts Legacy**, construído sobre **Arcane MP `1.20.3` · FW `46.1.0`** + **HMP Foundations (`30` módulos `hmp-*`)**, com servidor autoritativo em Node.js, **painel web de balanceamento e calendário (`web_accio_adminDashboard`)**, painéis diegéticos em CEF, desktop launcher Tauri v2 (**`v0.0.10.a`**) e plataforma web em React 19 + Three.js + Supabase.
 
-> **Estado Atual (`2026-12-30`):** **`45` resources** locais (`30` `hmp-*` com patches mínimos em [`LOCAL_HMP_PATCHES.md`](server/resources/LOCAL_HMP_PATCHES.md) + `hmp-inventory` em [`.agent/context/hmp-inventory-local-patch.md`](.agent/context/hmp-inventory-local-patch.md) + `15` `viccs-*`, incluindo **`viccs-collectibles`** e **`viccs-talents`**) e **`86` tabelas MariaDB** (`37` HMP + `49` VICCS). **Launcher `v0.0.10.a` (`0.0.10`) assinado e LIVE** (VPS `:27080` + Supabase Storage `launcher-updates/latest.json`) com **Enviar log do cliente** via Edge Function **`submit-client-log` v2 (`ACTIVE`, `verify_jwt: true`, Vault `0.3.2`)**. Pacote cumulativo mais recente auditado localmente: **[`1.20.3.0.0.12e`](.agent/vps/updates/1.20.3.0.0.12e/README-DEPLOY.md)** (`2.592` entradas, `225.892.834` B, SHA-256 `b4de151e…`; rollback: `12d`). Verificação verde: **`548/548` servidor** (`63` arquivos), **`14/14` painel**, **`14/14` Shared/Website/Launcher TS** e **`sync-news-content --check` OK**.
+> **Estado Atual (`2026-12-31` · HEAD `1be4336`):** **`47` resources** (`30` `hmp-*` + `17` `viccs-*`, incluindo **`viccs-items`**, **`viccs-lifeskills`**, **`viccs-collectibles`**, **`viccs-talents`** e **`viccs-classes`**) e **`91` tabelas MariaDB** no esquema do código (`37` `hmp_*` + `54` `viccs_*`, incl. `viccs_economy_daily_mint`). **Supabase `launcher_manifest`** virado em **`1.20.3.0.0.12o`** (sem BOM, `47` recursos, `1.20.3` / `46.1.0`). Pacote cumulativo mais recente auditado localmente: **[`1.20.3.0.0.12p`](.agent/vps/updates/1.20.3.0.0.12p/README-DEPLOY.md)** (`2.726` entradas, `231.851.679` B, SHA-256 `ed6de730…`, manifest sem BOM `7b 0a …`; rollback: `pre_12p`). **Suítes alvo `12p`: `234/234` pass** (`29` arquivos), **Dashboard: `18/18` pass** (`4` suítes), `node --check` `10/10`, `sync-news-content` **OK (`7` arq.)**, `QA PASS` (`0 BLOCKER`).
 
 ---
 
@@ -10,47 +10,46 @@ Ecossistema completo de Roleplay MMO-RPG para **Hogwarts Legacy**, construído s
 
 | Diretório | Função | Destaques |
 | --- | --- | --- |
-| [`server/`](server/) | Servidor Arcane MP + HMP Foundations | `45` resources (`30` `hmp-*` + `15` `viccs-*`), `65` JSONs em `server/data/` (`37` `viccs-*` + `28` `hmp-*`), `13` suítes em `server/tests/`, binários **`1.20.3` (`FW 46.1.0`)**, limites explícitos `max-script-*` em `server.example.json`, tuning VPS ([`runtime-tuning.ps1`](server/runtime-tuning.ps1)) |
-| [`web_accio_adminDashboard/`](web_accio_adminDashboard/) | Painel Web da Equipe | React 19 + Vite 6 servido por `node:http` (`server/{auth,index,manifestEngine}.mjs`), login com RBAC, cache JWT SHA-256 `20s`, rate limit, CSP/HSTS, hot-reload `5s`, conflitos 3 vias, órfãos, histórico/undo e restart programado (`/api/server/*`) |
+| [`server/`](server/) | Servidor Arcane MP + HMP Foundations | `47` resources (`30` `hmp-*` + `17` `viccs-*`), `66` JSONs em `server/data/`, `84` arquivos `*.test.js` (`32` em `server/tests/` + `52` em `resources/`), binários **`1.20.3` (`FW 46.1.0`)**, tuning VPS ([`runtime-tuning.ps1`](server/runtime-tuning.ps1)) |
+| [`web_accio_adminDashboard/`](web_accio_adminDashboard/) | Painel Web da Equipe | React 19 + Vite 6 servido por `node:http` (`server/{auth,index,manifestEngine,itemsEngine,stationsEngine,calendarEngine}.mjs`), RBAC, hot-reload `5s`, conflitos 3 vias, histórico/undo, **Itens (`ItemsSection`), Estações (`StationsSection`), Calendário/AutoSeason (`CalendarSection`)** e restart programado (`/api/server/*`) |
 | [`client/`](client/) | Runtime do Cliente Arcane MP | `ArcaneMPLauncher.exe` + `ArcaneMPClient.dll` **`1.20.3` (`FW 46.1.0`)**, `files/paks/` (`RemoteAvatar_P.*`) e `speech/` (`zipformer2` + `whisper/tiny.en` ONNX) |
-| [`launcher/`](launcher/) | **Accio RP Launcher (`v0.0.10.a`)** | Tauri v2 + `tauri-plugin-updater` assinado (**`0.0.10.a` LIVE** em `dist-assets/releases/0.0.10.a/` + Supabase), **Suporte ao Jogador / Enviar log do cliente** (`client_log.rs`, `UI_T_FG_OwlMail.png`, redação `[REDACTED]`, `.zip` `8 MiB`, cooldown `5 min`), Hero de notícias, `<NewsContent>` puro, mod-sync (`#1520949`) e Discord OAuth2 *(manifesto `1.20.3` preparado em `.agent/vps/updates/1.20.3.0.0.12e/launcher/manifest.v1.20.3.prepared.json`)* |
-| [`shared/news-content/`](shared/news-content/) | Fonte Única Notícias (`v2`) | `8` arquivos (`7` espelhados via [`scripts/sync-news-content.mjs`](scripts/sync-news-content.mjs) `--check`): allowlist fechada, validador TS, conversor legado `v1 → v2`, renderer puro `<NewsContent>` e CSS |
-| [`supabase/`](supabase/) | Migrations, Edge Functions & Testes SQL | `4` migrations (`0000_baseline.sql`, `20261217103000_accio_news_rich_body.sql`, `20261229123000_client_log_submissions.sql`, `20261229124600_client_log_vault_secret_rpc.sql`), Edge Function [`submit-client-log`](supabase/functions/submit-client-log/index.ts) (`v2 ACTIVE`, Vault) e `accio_news_rich_body.test.sql` |
-| [`website/`](website/) | Plataforma Web **ACCIO RP** | React 19, Three.js, jsPDF, `AccioIcon` (18 SVGs animados), `O Profeta Diário` (`<NewsContent>`), Editor Rico Tiptap lazy, Cofre de Cristais global, whitelist com pré-cadastro e Staff RBAC (`https://acciorp.vercel.app/`) |
+| [`launcher/`](launcher/) | **Accio RP Launcher (`v0.0.10.a`)** | Tauri v2 + `tauri-plugin-updater` assinado, **Enviar log do cliente** (`submit-client-log` v2 com Vault), mod-sync (`#1520949` Diagon Alley) e Discord OAuth2 *(manifest `12p` sem BOM pronto em `.agent/vps/updates/1.20.3.0.0.12p/launcher/manifest.v1.20.3.prepared.json`)* |
+| [`shared/news-content/`](shared/news-content/) | Fonte Única Notícias (`v2`) | Allowlist fechada, validador TS, conversor legado e renderer puro `<NewsContent>` sincronizados via [`scripts/sync-news-content.mjs`](scripts/sync-news-content.mjs) |
+| [`supabase/`](supabase/) | Migrations, Edge Functions & Testes SQL | `4` migrations SQL, Edge Function [`submit-client-log`](supabase/functions/submit-client-log/index.ts) (`v2 ACTIVE`, `verify_jwt: true`, Vault) e `accio_news_rich_body.test.sql` |
+| [`website/`](website/) | Plataforma Web **ACCIO RP** | React 19, Three.js, jsPDF, `AccioIcon`, `O Profeta Diário` (`<NewsContent>`), Editor Rico Tiptap lazy, Cofre de Cristais, whitelist e Staff RBAC |
 | [`scripts/`](scripts/) | Utilitários VPS, Sync & SQL | [`sync-news-content.mjs`](scripts/sync-news-content.mjs), [`manifest-server.mjs`](scripts/manifest-server.mjs), [`ManifestTray.ps1`](scripts/ManifestTray.ps1) e [`migration_accio_rp.sql`](scripts/migration_accio_rp.sql) |
-| [`.agent/`](.agent/) | Cortex de Contexto & Deploys | Visão geral, arquitetura, schema SQL, memória, **`27` skills**, **`88` pastas VPS** até `1.20.3.0.0.12e` (rollback: `12d`) e `.agent/keys/` (gitignored) |
+| [`.agent/`](.agent/) | Cortex de Contexto & Deploys | Visão geral, arquitetura, schema SQL, memória, **`99` pastas VPS** até `1.20.3.0.0.12p` (rollback: `pre_12p`) e `.agent/keys/` (gitignored) |
 
 ---
 
-## Ecossistema VICCS (`15` Resources em `server/resources/viccs-*`)
+## Ecossistema VICCS (`17` Resources em `server/resources/viccs-*`)
 
-- **`viccs-core`:** Fundação autoritativa, `EraGate`, `roleBridge`, `noclipBridge`, `ticketBridge`, `ecosystemBridge.js`, `nativeAdoptionBridge.js` (`WoundCleaning@HealthPotionStorage` liberado; `BroomDarkWizard1` bloqueado), `xpService.js` (`viccs_xp_ledger`, curva até nv. 60), **`downedService.js`** (desmaio com countdown `90s`, Enfermaria/Hogsmeade, `purgeUnsafeItems`, Wiggenweld/Episkey), **`mobHealthState.js`** (histerese + `npcDied` + `stop()`), `restartControl.js` e `viccs_audit`.
-- **`viccs-ui`:** Design System CEF (zero `backdrop-filter`), Hub `ESC`, Grimório no Livro, **Crosshair (`#xh-anchor`)**, **Menu Radial `TAB`**, **Inventário Grid**, **Atlas 2D 4K com pirâmide de tiles (`M`)**, **Glifo Diegético de Mob** (`mob-glyph-bridge.js` + `mob-state-glyph.{js,css}`, pool `12` nós GPU, `<= 25m`), telas `ui/downed/`, `ui/restart/`, `ui/keybinds/` (`F7` e **Atalhos & Câmera**), `camera-controller.js` e **brasão neutro `seals/hogwarts-crest.png` para `Sem Casa`**.
-- **`viccs-collectibles` & `viccs-talents`:** Desafios 0–100% com baús idempotentes via `hmp-loot` (`suppressGameLoot.chests`) e skill tree de `60` pontos (`T` / hub, validação server-side, guardrail de Cristais).
-- **`viccs-classes` (`priority 52`):** Painel do Aluno, Painel do Professor com CRUD de aulas, minigame gerenciável (cancelar, deletar, expirar, reenviar, fila `pendingMinigamePayload`, reativação automática das `18` lições), export `professions` e migrations `v2`/`v3`.
-- **`viccs-sorting` (`v3`):** Cerimônia do Chapéu Seletor em fila (`ceremony-queue.js`, sem teleporte manual para comunal), `12` dilemas + Hatstall, desempate determinístico e XP `milestone_completed`.
-- **`viccs-quests` (`v2`) & `viccs-builder` (`v3`):** Ordem estrita de passos, Painel de Gestão de Quests (`/questsadmin`), Build Mode 3D, NPC Studio, **Create a Shop** e **recompensas de XP configuráveis** (`viccs-xp.example.json`: etapa máx `200`, quest máx `500`, padrão `80` idempotente; exibido em Carta e Gringotes).
-- **`viccs-admin` (`F4`):** **`ExecutionEnvironment.maxPlayers`**, card **Cargos Escolares & Profissões** (`viccs_class_teachers` + `viccs_character_professions` com auditoria), Gestão de Quests, Blips do Mapa, Gringotes, cargos + re-sync Supabase, modal de feitiços, Build Mode PIN, Polyzone, `F10` Staff e NoClip 3D.
-- **`viccs-spells`, `viccs-voice` (`0.1.0`), `viccs-zones`, `viccs-characters`, `viccs-economy`, `viccs-needs`:** `39` feitiços + **`Nox`** (também por voz), **conjuntos I–IV persistentes** (`loadout-service.js`, `X`/`U`/badge, `active_loadout_index` v3), **PvP global** calibrável em `viccs-zones` (zona segura + loot procedural seguro), perfis RP `v8`, Galeões + Cristais (sem compra de progressão) e necessidades vitais + Escudo Mágico.
+- **`viccs-core`:** Fundação autoritativa (`19` exports), **`calendarService.js` (AutoSeason server-authoritative)**, `EraGate`, `roleBridge`, `noclipBridge`, `ticketBridge`, `ecosystemBridge.js`, `nativeAdoptionBridge.js`, `xpService.js`, `downedService.js` (desmaio `90s`), `mobHealthState.js` e `restartControl.js`.
+- **`viccs-items` & `viccs-lifeskills`:** `3` cadeias (Herbologia/Poções, Mineração/Forja, Lenha/Marcenaria), `13` estações, `12` nós estáticos, `35` receitas, `4` tabelas MariaDB, auto-equip de ferramenta, ritual imediato `[Alt+F]` (`gatherStarted`/cancelamento limpo), barra GPU `scaleX` (`gather-focus`), fly-to-bag, SFX suave, **`procedural-nodes.js` com `ensureStarted({ logger })` idempotente e `[procedural-diag]` imediato** e `hmp-audio` declarado.
+- **`viccs-collectibles`:** **`Guia de Colecionáveis`** no Livro (`id: 'collectibles'`, `order: 54`, zero preview 3D), **5 categorias** (`collectibles`, `combat`, `exploration`, `beasts`, **`field_guide` Revelio/Accio**), `14` desafios, busca anti-spoiler, silhuetas com pista, painel de detalhe animado, celebração `variant-collectible` e `collectiblesView` preservado em `viccs-ui/server/service.js`.
+- **`viccs-ui`:** Design System CEF (`2.092` arquivos em `ui/`, `2.013` assets, `425` HL raw, zero `backdrop-filter`), Hub `ESC` (`v6` `system_prefs_json`), **Relógio de Estações estilo Don't Starve (`seasonClock`)** integrado ao Editor de HUD, **Olho Mágico deduplicado (`ui/eye/app.js`)**, **modal `Aguarde` GPU sem flicker (`hmp-ui/dist/index.html`)**, Grimório, Crosshair, Radial `TAB`, Inventário Grid, Atlas 2D 4K, Glifo Diegético de Mob e Atalhos & Câmera (`F7`).
+- **`viccs-zones`:** Zonas procedurais, PvP global calibrável e **Pedra da Lua em rota única `Alt+F`** (`hmp-loot.json`: `suppressGameLoot.moonstones: true`, `gameLoot.moonstones: "suppressed"`, `handleSpellCastOnNodes` bloqueado para `moonstone`).
+- **`viccs-talents`, `viccs-classes`, `viccs-sorting`, `viccs-quests`, `viccs-builder`, `viccs-admin` (`F4`), `viccs-spells`, `viccs-voice` (`0.1.0`), `viccs-characters`, `viccs-economy`, `viccs-needs`:** skill tree `60` pts, Aluno/Professor/Minigame/Profissões, Chapéu Seletor em fila, quests/XP configurável, Build Mode 3D, loadouts I–IV + `Nox`, voz proximidade (`Mouse 4`), perfis RP, Galeões (Cristais proibidos em progressão/ofícios) e necessidades vitais.
 
 ---
 
 ## Verificação e Operação Local / VPS
 
 ```powershell
-# Suíte completa do servidor (63 arquivos *.test.js)
-$files = @(Get-ChildItem "server/resources" -Recurse -Filter "*.test.js") + @(Get-ChildItem "server/tests" -Filter "*.test.js") | ForEach-Object FullName
-node --test $files
+# Suítes alvo da wave 12p (29 arquivos)
+$uiT = Get-ChildItem "server/resources/viccs-ui/test" -Filter "*.test.js" -File | ForEach-Object FullName
+$zT = Get-ChildItem "server/resources/viccs-zones/test" -Filter "*.test.js" -File | ForEach-Object FullName
+$lsT = Get-ChildItem "server/tests" -Filter "*lifeskill*.test.js" -File | ForEach-Object FullName
+node --test $uiT $zT $lsT server/tests/fix-3012f-procedural-bench.test.js server/resources/viccs-collectibles/test/collectibles.test.js
 
-# Painel da equipe
+# Suíte completa (84 arquivos *.test.js)
+$all = @(Get-ChildItem "server/resources" -Recurse -Filter "*.test.js" | Where-Object { $_.FullName -notmatch "\\node_modules\\" }) + @(Get-ChildItem "server/tests" -Filter "*.test.js") | ForEach-Object FullName
+node --test $all
+
+# Painel da equipe & CheckOnly
 npm --prefix web_accio_adminDashboard test
-
-# Shared + Website + Launcher TS + Sync
-node --experimental-strip-types --test shared/news-content/news-content.test.ts website/tests/newsEditorSchema.test.ts launcher/tests/clientLogValidation.test.ts
-node scripts/sync-news-content.mjs --check
+powershell -ExecutionPolicy Bypass -File server/start-server.ps1 -CheckOnly
 ```
 
-*(Validado em `2026-12-30`: **`548/548` servidor**, **`14/14` painel**, **`14/14` Shared/Website/Launcher TS** e **`sync --check` OK**.)*
-
-- **Operação:** `server/Accio_Server_Manager.bat` (gerenciador completo), `server/Start_Server_VPS_Turbo.bat` (`-AutoRestart`), `server/start-server.ps1 -CheckOnly`.
-- **Documentação interna:** [`.agent/overview/PROJECT_STATUS.md`](.agent/overview/PROJECT_STATUS.md), [`.agent/context/stack.md`](.agent/context/stack.md), [`.agent/context/database_schema.md`](.agent/context/database_schema.md), [`.agent/memory/active_task.md`](.agent/memory/active_task.md) e [`.agent/memory/past_bugs.md`](.agent/memory/past_bugs.md).
+- **Documentação interna:** [`.agent/overview/PROJECT_STATUS.md`](.agent/overview/PROJECT_STATUS.md), [`.agent/context/stack.md`](.agent/context/stack.md), [`.agent/context/database_schema.md`](.agent/context/database_schema.md) e [`.agent/vps/updates/1.20.3.0.0.12p/README-DEPLOY.md`](.agent/vps/updates/1.20.3.0.0.12p/README-DEPLOY.md).
+- **Pendências conhecidas:** deploy/virada `12p` na VPS (copiar `manifest.v1.20.3.prepared.json` **sem BOM** para `:27080/manifest.json` e virar Supabase pós-HTTP 200/SHA-256), log pós-`12p` com `[procedural-diag]` real e `viccs-spells/test/service.test.js:510` pré-existente.

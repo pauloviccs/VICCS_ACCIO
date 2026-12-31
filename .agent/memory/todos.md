@@ -1,6 +1,21 @@
 # TODO List — VICCS Accio HL Server
 
-## Leva Atual — ArcaneMP `1.20.3`, Progressão, Painel Web, Desmaio, PvP, Loadouts, Glifo & Launcher `0.0.10.a` (`2026-12-30`)
+## Leva Atual — Life Skills, AutoSeason, Colecionáveis & `1.20.3.0.0.12p` (`2026-12-31`)
+
+- [x] Combate/loot/notificações IDV/dano flutuante/escala proporcional e desmaio seguro (`1d02275`, `3ee066e`)
+- [x] Catálogo único **`viccs-items`** (`priority 21`), seção Itens no dashboard e proxy `/api/item-assets` para `fw://` (`ed39525`, `ced5c59`)
+- [x] **`viccs-lifeskills`** (`priority 32`, 3 cadeias, 13 estações, 12 nós estáticos, 35 receitas, 4 tabelas `viccs_lifeskill_*`), rework `ESC` sem avatar, levelup animado, anti-flicker, SFX suave e PTT `Mouse 4` (`6933aa6`, `9091f3b`, `6e35c5f`, `f7bd3a6`)
+- [x] **AutoSeason server-authoritative** (`viccs-core/server/calendarService.js`, 19 exports), relógio estilo Don't Starve (`seasonClock`) e `CalendarSection.tsx` no dashboard (`b837ee0`)
+- [x] Gathering real, ritual imediato `Alt+F`, prompts diegéticos, modal `Aguarde` GPU (`hmp-ui/dist/index.html`) e Relógio no Editor de HUD (`0edb22f`)
+- [x] **Guia de Colecionáveis** no Livro (`viccs-collectibles`, `priority 54`, 5 categorias incl. `field_guide` Revelio/Accio, 14 desafios, busca anti-spoiler, silhuetas e celebração `variant-collectible`) (`599562f`)
+- [x] Scanner procedural vivo (`ensureStarted` idempotente + `[procedural-diag]` imediato + `hmp-audio` declarado), `collectiblesView` em `viccs-ui/server/service.js:660`, Pedra da Lua em rota única `Alt+F` e dedup Olho Mágico (`1be4336` — **`1.20.3.0.0.12p`**, `ALL_12P_CHECKS_PASSED`)
+- [x] Virada do Supabase `public.accio_settings.launcher_manifest` para `1.20.3.0.0.12o` (sem BOM, `47` recursos)
+- [ ] Extrair `server_1.20.3.0.0.12p.zip` na VPS (`45.146.81.41`), deixando substituir `hmp-loot.json` e `viccs-zones.json` (preservando `server.json`, `hmp-mysql.json`, `hmp-webhooks.json`, `viccs-admin.json` e `overrides/`), e trocar `:27080/manifest.json` por `manifest.v1.20.3.prepared.json` **sem BOM**
+- [ ] Virar `public.accio_settings.launcher_manifest` para `1.20.3.0.0.12p` após servidor online, HTTP 200 e SHA-256 conferido (rollback `pre_12p` salvo)
+- [ ] Retestar em jogo e coletar log pós-`12p` (`[procedural-diag]`, coleta `Alt+F`, Guia de Colecionáveis, Pedra da Lua rota única e Olho Mágico sem texto duplicado)
+- [ ] Opcional: corrigir a asserção pré-existente `viccs-spells/test/service.test.js:510` (`playedSounds.includes('close')`)
+
+## Leva Anterior — ArcaneMP `1.20.3`, Progressão, Painel Web, Desmaio, PvP, Loadouts, Glifo & Launcher `0.0.10.a` (`2026-12-30`)
 
 - [x] Migração ArcaneMP `v1.20.3` / Framework `46.1.0` com limites explícitos `max-script-*` e `LOCAL_HMP_PATCHES.md` (`30ea10f`)
 - [x] `viccs-collectibles`, `viccs-talents` (60 pontos, `T`), `balance.manifest.json` e `web_accio_adminDashboard/` com hot-reload `5s`, RBAC, rate limit, CSP/HSTS, conflitos 3 vias e restart programado (`c6849f9`, `7325431`)

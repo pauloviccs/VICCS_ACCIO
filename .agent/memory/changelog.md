@@ -1,5 +1,26 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.63] — 2026-12-31
+
+### Waves `12f`–`12p`: `viccs-items`, `viccs-lifeskills`, AutoSeason, Guia de Colecionáveis, Pedra da Lua Rota Única `Alt+F` & Sync Cortex
+- **Entregas consolidadas em `main` (`1d02275` → `1be4336`):**
+  - `1d02275`, `3ee066e` — dano flutuante, notificações IDV, desmaio seguro, XP Guia, `playerDamaged` real, escala/crítico proporcional e toast reward PT-BR.
+  - `ed39525`, `ced5c59` — **`viccs-items`** (`priority 21`), seção Itens no `web_accio_adminDashboard` (`itemsEngine.mjs`, `ItemsSection.tsx`) e proxy seguro `/api/item-assets` (`fw://`).
+  - `6933aa6`, `9091f3b`, `6e35c5f`, `f7bd3a6` (`12i`–`12l`) — **`viccs-lifeskills`** (`priority 32`, 3 cadeias, 13 estações, 12 nós estáticos, 35 receitas, 4 tabelas `viccs_lifeskill_*`), `StationsSection.tsx`, rework `ESC` sem avatar, levelup animado, anti-flicker, coleta com varinha/foco, SFX suave e PTT `Mouse 4`.
+  - `b837ee0` (`12m`) — **AutoSeason server-authoritative** (`viccs-core/server/calendarService.js`, `19` exports), relógio circular estilo Don't Starve (`season-clock.{js,css}`) e `CalendarSection.tsx` (`dashboard_1.20.3.0.0.12m.zip`).
+  - `0edb22f` (`12n`) — gathering real, ritual imediato `Alt+F`, prompts diegéticos, modal `Aguarde` GPU (`hmp-ui/dist/index.html`) e Relógio no Editor de HUD (`seasonClock`).
+  - `599562f` (`12o`) — **Guia de Colecionáveis** no Livro (`viccs-collectibles`, `priority 54`, 5 categorias incl. `field_guide` Revelio/Accio, 14 desafios, busca anti-spoiler, silhuetas e celebração `variant-collectible`). Supabase `launcher_manifest` virado em `1.20.3.0.0.12o` sem BOM.
+  - `1be4336` (`12p`) — scanner procedural vivo (`ensureStarted` idempotente + `[procedural-diag]` imediato + `hmp-audio` declarado), `collectiblesView` na whitelist (`viccs-ui/server/service.js:660`), Pedra da Lua em rota única `Alt+F` (`hmp-loot.json` `suppressGameLoot.moonstones: true`, `handleSpellCastOnNodes` bloqueado para `moonstone`) e dedup no Olho Mágico (`ui/eye/app.js`). Pacote `server_1.20.3.0.0.12p.zip` auditado (`ALL_12P_CHECKS_PASSED`, rollback `pre_12p`).
+- **Sincronização Completa do Cortex (`sync full project overview`):**
+  - Corrigida contagem real de tabelas MariaDB no código de `90` para **`91` tabelas** (`37` `hmp_*` incl. `hmp_schema_migrations` + **`54` `viccs_*`**, incluindo **`viccs_economy_daily_mint`** em `viccs-economy/server/service.js:418`), `16` streams `MySQL.migrate` VICCS (`40` versões) + `17` HMP = **`57` versões** + `2` tabelas via `CREATE TABLE IF NOT EXISTS`, e `viccs-ui` DB `v6` (`system_prefs_json`).
+  - Atualizados `.agent/context/{architecture,stack,database_schema}.md`, `.agent/memory/{active_task,todos,changelog}.md`, `.agent/overview/PROJECT_STATUS.md` e `README.md` (`17` `viccs-*`, `2.092` arquivos em `viccs-ui/ui/` / `2.013` assets / `425` em `hl/`, `web_accio_adminDashboard` com `ItemsSection`/`StationsSection`/`CalendarSection`).
+- **Verificação re-executada (`2026-12-31`):**
+  - `node scripts/sync-news-content.mjs --check`: **OK (`7` arquivos)**.
+  - `npm --prefix web_accio_adminDashboard test`: **`18/18` aprovados** (`4` suítes, `390ms`).
+  - Registros da wave `12p`: `node --check` `10/10`, suítes alvo `234/234` (`29` arq.), `QA PASS` (`0 BLOCKER`), `start-server.ps1 -CheckOnly` OK.
+
+---
+
 ## [0.4.62] — 2026-12-30
 
 ### ArcaneMP `1.20.3`, Progressão, Painel Web, Desmaio/PvP/Loadouts/Glifo (`12a`–`12e`), Launcher `v0.0.10.a` & Sync Completo do Cortex

@@ -1,0 +1,96 @@
+{
+  "project_ref": "siwjyavftankitbdagzo",
+  "table": "public.accio_settings",
+  "key": "launcher_manifest",
+  "exported_at_utc": "2026-12-30T05:27:00Z",
+  "updated_at": "2026-12-29 16:54:48.523889+00",
+  "value": {
+    "servers": {
+      "local": { "id": "local", "host": "127.0.0.1", "port": 27016, "label": "Dev Local (127.0.0.1)", "staffOnly": true, "filesBaseUrl": "http://127.0.0.1:27016" },
+      "production": { "id": "production", "host": "45.146.81.41", "port": 27016, "label": "Accio RP · Oficial", "staffOnly": false, "filesBaseUrl": "http://45.146.81.41:27016" }
+    },
+    "launcher": {
+      "semver": "0.0.10",
+      "channel": "alpha",
+      "githubRepo": "",
+      "releaseTag": "launcher-v0.0.10.a",
+      "installerUrl": "http://45.146.81.41:27080/launcher/Accio_RP_Launcher_0.0.10_x64-setup.exe",
+      "releaseNotes": [
+        "Nova seção Suporte ao Jogador nas Configurações: envie o log mais recente do cliente (ArcaneMP.log) direto para a equipe com título e descrição.",
+        "Segurança e confiabilidade no envio: credenciais e tokens são mascarados como [REDACTED], logs acima de 8 MiB são compactados em .zip (com truncamento declarado se necessário) e há limite de 1 envio a cada 5 minutos por conta.",
+        "Botão Abrir pasta de logs abre diretamente a pasta logs da instalação selecionada do cliente; card Logs do Launcher (.log) preservado.",
+        "Mantém compatibilidade total com ArcaneMP 1.20.1 (Framework 46.0.0) e sincronização de mods."
+      ],
+      "displayVersion": "0.0.10.a",
+      "installerSha256": "4f2dc58fa267f72c6f4538ea6e5d8c12eea9d85af18a70309c1ce9ca5dba5207"
+    },
+    "resources": {
+      "count": 42,
+      "items": [
+        { "kind": "hmp", "name": "hmp-activities", "version": "0.12.0" },
+        { "kind": "hmp", "name": "hmp-admin", "version": "0.12.0" },
+        { "kind": "hmp", "name": "hmp-audio", "version": "0.12.0" },
+        { "kind": "hmp", "name": "hmp-banking", "version": "0.12.0" },
+        { "kind": "hmp", "name": "hmp-beasts", "version": "0.12.0" },
+        { "kind": "hmp", "name": "hmp-blips", "version": "0.12.0" },
+        { "kind": "hmp", "name": "hmp-business", "version": "0.12.0" },
+        { "kind": "hmp", "name": "hmp-characters", "version": "0.12.0" },
+        { "kind": "hmp", "name": "hmp-core", "version": "0.12.0" },
+        { "kind": "hmp", "name": "hmp-doors", "version": "0.12.0" },
+        { "kind": "hmp", "name": "hmp-duels", "version": "0.12.0" },
+        { "kind": "hmp", "name": "hmp-emotes", "version": "0.12.0" },
+        { "kind": "hmp", "name": "hmp-express", "version": "0.12.0" },
+        { "kind": "hmp", "name": "hmp-houses", "version": "0.12.0" },
+        { "kind": "hmp", "name": "hmp-interact", "version": "0.12.0" },
+        { "kind": "hmp", "name": "hmp-inventory", "version": "0.12.0" },
+        { "kind": "hmp", "name": "hmp-jobs", "version": "0.12.0" },
+        { "kind": "hmp", "name": "hmp-lib", "version": "0.12.0" },
+        { "kind": "hmp", "name": "hmp-loot", "version": "0.13.0" },
+        { "kind": "hmp", "name": "hmp-mysql", "version": "0.12.0" },
+        { "kind": "hmp", "name": "hmp-npcs", "version": "0.12.0" },
+        { "kind": "hmp", "name": "hmp-progression", "version": "0.12.0" },
+        { "kind": "hmp", "name": "hmp-pvp", "version": "0.12.0" },
+        { "kind": "hmp", "name": "hmp-shops", "version": "0.12.0" },
+        { "kind": "hmp", "name": "hmp-spawn", "version": "0.12.0" },
+        { "kind": "hmp", "name": "hmp-spells", "version": "0.12.0" },
+        { "kind": "hmp", "name": "hmp-ui", "version": "0.12.0" },
+        { "kind": "hmp", "name": "hmp-webhooks", "version": "0.12.0" },
+        { "kind": "hmp", "name": "hmp-world", "version": "0.12.0" },
+        { "kind": "hmp", "name": "hmp-worldstate", "version": "0.12.0" },
+        { "kind": "viccs", "name": "viccs-admin", "version": "1.0.0" },
+        { "kind": "viccs", "name": "viccs-builder", "version": "1.0.0" },
+        { "kind": "viccs", "name": "viccs-characters", "version": "1.0.0" },
+        { "kind": "viccs", "name": "viccs-core", "version": "1.0.0" },
+        { "kind": "viccs", "name": "viccs-economy", "version": "1.0.0" },
+        { "kind": "viccs", "name": "viccs-needs", "version": "1.0.0" },
+        { "kind": "viccs", "name": "viccs-quests", "version": "1.0.0" },
+        { "kind": "viccs", "name": "viccs-sorting", "version": "1.0.0" },
+        { "kind": "viccs", "name": "viccs-spells", "version": "1.0.0" },
+        { "kind": "viccs", "name": "viccs-ui", "version": "1.0.0" },
+        { "kind": "viccs", "name": "viccs-voice", "version": "0.1.0" },
+        { "kind": "viccs", "name": "viccs-zones", "version": "1.0.0" }
+      ],
+      "serverVersion": "0.5.0"
+    },
+    "customPaks": [],
+    "generatedAt": "2026-12-29T16:05:34.851Z",
+    "clientRuntime": {
+      "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.20.1.zip",
+      "archiveSha256": "4dc1d8280c7ad1cf43a219a7e9e9dfdb113e4d9bce592c65280d9f0cc68492df",
+      "requiredFiles": [
+        { "path": "ArcaneMPLauncher.exe", "size": 6678384, "sha256": "6fc7f3d107762b1b85f9ffa5a18bb19e53c1cab09b2d6744c4e8a08845bbb85f" },
+        { "path": "ArcaneMPClient.dll", "size": 49123184, "sha256": "ed4469a1890d091ca0b0c67a085b1d2c4e9922a0bf6fcc917fc621301994b5e2" },
+        { "path": "files/paks/RemoteAvatar_P.pak", "size": 339, "sha256": "8132a6734d29cc77b3c5452c14b47afc064761539aea8da1e1ae40f7163341fe" },
+        { "path": "files/paks/RemoteAvatar_P.ucas", "size": 257920, "sha256": "4fb8e872408296c17e6e6fea8d8e7661b235c8f39aea8da1e1ae40f7163341fe" },
+        { "path": "files/paks/RemoteAvatar_P.utoc", "size": 1656, "sha256": "d2d8c68f18ef4a115f3a454501ed325c8f388d089ba56570374a1607059bbf41" }
+      ],
+      "arcanempVersion": "1.20.1",
+      "frameworkVersion": "46.0.0"
+    },
+    "schemaVersion": 1,
+    "curseforgeMods": [
+      { "name": "Diagon Alley London & Knockturn Alley", "size": 168666547, "slug": "diagon-alley-london", "modId": 1520949, "fileId": 9012969, "sha256": "", "folderName": "1520949_9012969", "pluginName": "Sil_LondonDungeon", "downloadUrl": "http://45.146.81.41:27080/mods/1520949_9012969.zip", "fallbackUrl": "", "requiredFile": "Sil_LondonDungeon.uplugin" }
+    ]
+  }
+}
+

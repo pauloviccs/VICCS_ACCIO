@@ -538,7 +538,10 @@ Events.on('viccs:worldInteraction:triggered', async (payload) => {
                 }
             }
 
-            const res = await service.gatherFromNode(player, nodeDef, { extraNodes });
+            const calendarModifiers = (() => {
+                try { return getOptApi('viccs-core')?.calendar?.getModifiers?.() || null; } catch (_) { return null; }
+            })();
+            const res = await service.gatherFromNode(player, nodeDef, { extraNodes, calendarModifiers });
             if (res?.ok) {
                 if (isProcedural) {
                     proceduralNodes.markHarvested(player, id);

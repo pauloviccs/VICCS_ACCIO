@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="./world-drops.css" />
     <link rel="stylesheet" href="./gather-focus.css" />
     <link rel="stylesheet" href="./gather-fly.css" />
+    <link rel="stylesheet" href="./season-clock.css" />
 </head>
 <body>
     <!-- Crosshair Personalizável (overlay fixo direto no viewport, fora de #hud-root, sem projeção 3D) -->
@@ -80,6 +81,9 @@
                 <p class="hud-levelup-hint">Clique ou Esc para pular</p>
             </div>
         </div>
+
+        <!-- Relógio Circular de Estações (Canto Superior Direito — estilo Don't Starve) -->
+        <div id="hud-season-clock" class="hud-season-clock" data-hud-widget="seasonClock" data-widget-label="Relógio de Estações" role="region" aria-label="Relógio de Estações" tabindex="0"></div>
 
         <!-- Painel de Quests MMORPG (Lado Direito — estilo WoW / New World / Hogwarts Legacy) -->
         <aside class="hud-quest-card frame hidden" id="hud-quest-card" data-hud-widget="quests" data-widget-label="Missões">
@@ -234,6 +238,7 @@
     <script src="./world-drops.js"></script>
     <script src="./gather-focus.js"></script>
     <script src="./gather-fly.js"></script>
+    <script src="./season-clock.js"></script>
     <script src="./app.js"></script>
     <script>
         (function () {
@@ -249,6 +254,9 @@
             }
             if (root && window.ViccsGatherFly && typeof window.ViccsGatherFly.init === 'function') {
                 window.ViccsGatherFly.init(root);
+            }
+            if (root && window.ViccsSeasonClock && typeof window.ViccsSeasonClock.init === 'function') {
+                window.ViccsSeasonClock.init(root);
             }
         })();
     </script>

@@ -1,0 +1,85 @@
+{
+  "$schema": "viccs-calendar",
+  "$version": "1.0.0",
+  "$description": "Calendário autoritativo do servidor (AutoSeason, decorações sazonais, clima e multiplicadores). Copie para data/overrides/viccs-calendar.json para hot-reload (polling 5s). Cristais são sempre proibidos (crystalAllowed=false).",
+  "start": {
+    "seasonNumber": 1,
+    "year": 2000,
+    "month": 12,
+    "day": 1,
+    "hour": 9,
+    "minute": 0,
+    "second": 0
+  },
+  "daysPerMonth": 30,
+  "timeScale": 1,
+  "crystalAllowed": false,
+  "events": [
+    {
+      "id": "halloween",
+      "name": "Halloween",
+      "label": "Halloween",
+      "month": 10,
+      "startDay": 1,
+      "endDay": 31,
+      "decor": "halloween",
+      "weather": null,
+      "enabled": true
+    },
+    {
+      "id": "christmas",
+      "name": "Natal",
+      "label": "Natal",
+      "month": 12,
+      "startDay": 1,
+      "endDay": 31,
+      "decor": "christmas",
+      "weather": null,
+      "enabled": true
+    }
+  ],
+  "weatherBySeason": {
+    "spring": ["Clear", "PartlyCloudy", "Rainy"],
+    "summer": ["Clear", "Sunny"],
+    "autumn": ["Overcast", "Foggy", "Rainy"],
+    "winter": ["Snowy", "Overcast", "Clear"]
+  },
+  "multipliers": {
+    "spring": {
+      "herbologyYield": 1.2,
+      "miningYield": 1.0,
+      "woodcuttingYield": 1.05,
+      "shopPriceMult": 1.0,
+      "classXpMult": 1.05,
+      "questXpMult": 1.0,
+      "rareDropChanceBonus": 0.02
+    },
+    "summer": {
+      "herbologyYield": 1.1,
+      "miningYield": 1.1,
+      "woodcuttingYield": 1.1,
+      "shopPriceMult": 1.0,
+      "classXpMult": 1.0,
+      "questXpMult": 1.05,
+      "rareDropChanceBonus": 0.02
+    },
+    "autumn": {
+      "herbologyYield": 1.15,
+      "miningYield": 1.0,
+      "woodcuttingYield": 1.05,
+      "shopPriceMult": 0.95,
+      "classXpMult": 1.1,
+      "questXpMult": 1.05,
+      "rareDropChanceBonus": 0.05
+    },
+    "winter": {
+      "herbologyYield": 0.9,
+      "miningYield": 1.15,
+      "woodcuttingYield": 1.0,
+      "shopPriceMult": 1.05,
+      "classXpMult": 1.1,
+      "questXpMult": 1.1,
+      "rareDropChanceBonus": 0.05
+    }
+  }
+}

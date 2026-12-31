@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { AuthError, createAuthenticator, extractBearerToken } from './auth.mjs';
 import { createItemsEngine } from './itemsEngine.mjs';
 import { createStationsEngine } from './stationsEngine.mjs';
+import { createCalendarEngine } from './calendarEngine.mjs';
 import { EngineError, atomicWriteJson, createManifestEngine, isDeniedFile } from './manifestEngine.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -341,6 +342,7 @@ export function createDashboardServer({
   engine,
   itemsEngine = null,
   stationsEngine = null,
+  calendarEngine = null,
   authenticator,
   distDir = path.join(DASHBOARD_ROOT, 'dist'),
   corsOrigin = process.env.ACCIO_ADMIN_CORS_ORIGIN || '',
@@ -361,6 +363,12 @@ export function createDashboardServer({
   const resolvedStationsEngine =
     stationsEngine ||
     createStationsEngine({
+      serverRoot: engine.serverRoot,
+      overridesDir: engine.overridesDir,
+    });
+  const resolvedCalendarEngine =
+    calendarEngine ||
+    createCalendarEngine({
       serverRoot: engine.serverRoot,
       overridesDir: engine.overridesDir,
     });
@@ -794,6 +802,75 @@ export function createDashboardServer({
           return sendJson(res, 200, result, allowOrigin, hdrOpts);
         }
 
+        // GET /api/calendar
+        if (pathname === '/api/calendar' && method === 'GET') {
+          return sendJson(res, 200, resolvedCalendarEngine.getCalendar(), allowOrigin, hdrOpts);
+        }
+
+        // GET /api/calendar/history
+        if (pathname === '/api/calendar/history' && method === 'GET') {
+          const limit = Number(url.searchParams.get('limit') || 100);
+          const history = resolvedCalendarEngine.listHistory(Number.isFinite(limit) ? limit : 100);
+          return sendJson(res, 200, { history }, allowOrigin, hdrOpts);
+        }
+
+        // POST /api/calendar/history/:historyId/undo
+        const calUndoMatch = /^\/api\/calendar\/history\/([^/]+)\/undo$/.exec(pathname);
+        if (calUndoMatch && method === 'POST') {
+          authenticator.requireWrite(actor);
+          const historyId = decodeURIComponent(calUndoMatch[1]);
+          const body = await readJsonBody(req);
+          const result = resolvedCalendarEngine.undoHistory({
+            historyId,
+            reason: typeof body.reason === 'string' ? body.reason : '',
+            actor,
+          });
+          sendAuditWebhook({
+            webhookUrl: auditWebhookUrl,
+            fetchImpl: webhookFetchImpl,
+            event: 'calendar.undo',
+            actor,
+            details: `undo de ${historyId}`,
+          });
+          return sendJson(res, 200, result, allowOrigin, hdrOpts);
+        }
+
+        // POST /api/calendar/reset
+        if (pathname === '/api/calendar/reset' && method === 'POST') {
+          authenticator.requireWrite(actor);
+          const body = await readJsonBody(req);
+          const reason = typeof body.reason === 'string' ? body.reason : '';
+          const result = resolvedCalendarEngine.resetCalendar({ actor, reason });
+          sendAuditWebhook({
+            webhookUrl: auditWebhookUrl,
+            fetchImpl: webhookFetchImpl,
+            event: 'calendar.reset',
+            actor,
+            details: reason ? `Reset calendário | Motivo: ${reason}` : 'Reset calendário',
+          });
+          return sendJson(res, 200, result, allowOrigin, hdrOpts);
+        }
+
+        // PUT /api/calendar
+        if (pathname === '/api/calendar' && method === 'PUT') {
+          authenticator.requireWrite(actor);
+          const body = await readJsonBody(req);
+          const reason = typeof body.reason === 'string' ? body.reason : '';
+          const result = resolvedCalendarEngine.updateCalendar({
+            patch: body.patch && typeof body.patch === 'object' ? body.patch : body,
+            actor,
+            reason,
+          });
+          sendAuditWebhook({
+            webhookUrl: auditWebhookUrl,
+            fetchImpl: webhookFetchImpl,
+            event: 'calendar.update',
+            actor,
+            details: reason ? `Atualização calendário | Motivo: ${reason}` : 'Atualização calendário',
+          });
+          return sendJson(res, 200, result, allowOrigin, hdrOpts);
+        }
+
         // GET /api/resources
         if (pathname === '/api/resources' && method === 'GET') {
           const resources = engine.listResourcesSummary();
@@ -1007,8 +1084,9 @@ if (isMainModule()) {
   const engine = createManifestEngine({ serverRoot, overridesDir });
   const itemsEngine = createItemsEngine({ serverRoot, overridesDir });
   const stationsEngine = createStationsEngine({ serverRoot, overridesDir });
+  const calendarEngine = createCalendarEngine({ serverRoot, overridesDir });
   const authenticator = createAuthenticator();
-  const server = createDashboardServer({ engine, itemsEngine, stationsEngine, authenticator, tlsOptions });
+  const server = createDashboardServer({ engine, itemsEngine, stationsEngine, calendarEngine, authenticator, tlsOptions });
   const proto = tlsOptions ? 'https' : 'http';
 
   server.listen(port, host, () => {

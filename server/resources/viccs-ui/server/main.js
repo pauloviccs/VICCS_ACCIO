@@ -517,10 +517,18 @@ function normalizeSystemPrefs(raw) {
         volume: Number.isFinite(nVol) ? Math.max(0, Math.min(1, Math.round(nVol * 100) / 100)) : 0.7,
     };
     const dropNorm = normalizeWorldDropPrefs(src.worldDrops || DEFAULT_WORLD_DROP_PREFS);
+    const scScale = Number(src.seasonClock?.scale);
+    const scOpacity = Number(src.seasonClock?.opacity);
+    const seasonClockNorm = {
+        enabled: src.seasonClock?.enabled !== false,
+        scale: Number.isFinite(scScale) ? Math.max(0.7, Math.min(1.4, Math.round(scScale * 100) / 100)) : 1.0,
+        opacity: Number.isFinite(scOpacity) ? Math.max(0.35, Math.min(1.0, Math.round(scOpacity * 100) / 100)) : 0.95,
+    };
     return {
         damageNumbers: dmgNorm,
         notifications: notifNorm,
         worldDrops: dropNorm,
+        seasonClock: seasonClockNorm,
     };
 }
 
@@ -540,7 +548,58 @@ function pushSystemPrefsToPlayer(player, prefs) {
     try { player.emit('viccs:ui:damageNumbers:prefs', JSON.stringify(norm.damageNumbers)); } catch (_) {}
     try { player.emit('viccs:ui:notifications:prefs', JSON.stringify(norm.notifications)); } catch (_) {}
     try { player.emit('viccs:ui:worldDrops:prefs', JSON.stringify(norm.worldDrops)); } catch (_) {}
+    try { player.emit('viccs:ui:seasonClock:prefs', JSON.stringify(norm.seasonClock)); } catch (_) {}
 }
+
+function getCalendarStateSafe() {
+    try {
+        const coreApi = ViccsCore || safeImport('viccs-core');
+        return coreApi?.calendar?.getState?.() || null;
+    } catch (_) {
+        return null;
+    }
+}
+
+function pushCalendarStateToPlayer(player, state = null) {
+    if (!player || player.connected === false || typeof player.emit !== 'function') return;
+    const cal = state || getCalendarStateSafe();
+    if (!cal) return;
+    try { player.emit('viccs:ui:calendar:state', JSON.stringify(cal)); } catch (_) {}
+}
+
+Events.on('viccs:calendar:changed', (state) => {
+    const cal = state || getCalendarStateSafe();
+    if (!cal) return;
+    try {
+        const players = (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getAll === 'function')
+            ? PlayerManager.getAll()
+            : [];
+        const payload = JSON.stringify(cal);
+        for (const p of players) {
+            if (p && p.connected !== false && typeof p.emit === 'function') {
+                try { p.emit('viccs:ui:calendar:state', payload); } catch (_) {}
+            }
+        }
+    } catch (_) {}
+});
+
+Events.onClient('viccs:calendar:refresh', (player) => {
+    if (!player || player.connected === false) return;
+    try {
+        const coreApi = ViccsCore || safeImport('viccs-core');
+        const next = coreApi?.calendar?.refresh?.() || getCalendarStateSafe();
+        if (next) {
+            pushCalendarStateToPlayer(player, next);
+            const evLabel = next.activeEvent?.label ? ` • ${next.activeEvent.label}` : '';
+            notify(player, {
+                title: `Temporada ${next.seasonNumber || 1} • ${next.seasonLabel || next.season}${evLabel}`,
+                description: `${String(next.day).padStart(2, '0')} ${next.monthLabel || next.month} ${next.year} • ${String(next.hour).padStart(2, '0')}:${String(next.minute).padStart(2, '0')} • ${next.weather || 'Clear'}`,
+                tone: 'inform',
+                duration: 3200,
+            });
+        }
+    } catch (_) {}
+});
 
 function buildClientSeatingConfig(raw = seatingConfig) {
     const s = raw?.settings || {};
@@ -2478,6 +2537,7 @@ Events.on('hmp:character:loaded', (payload) => {
     if (loadedCharId) {
         void resolveSystemPrefs(loadedCharId).then((prefs) => pushSystemPrefsToPlayer(player, prefs)).catch(() => {});
     }
+    pushCalendarStateToPlayer(player);
     player.emit('viccs:ui:eye:config', JSON.stringify({
         enabled: config.featureToggles?.magicEyeEnabled !== false,
         key: config.eye?.key || 'alt',

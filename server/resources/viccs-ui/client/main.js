@@ -1816,6 +1816,12 @@ function ensureHudView() {
         hudReady = true;
         Web.emit(hudView, 'viccs:ui:hud:layout', hudLayoutState);
         forwardHudLoadout(hudSpells);
+        if (lastSeasonClockPrefs) {
+            try { Web.emit(hudView, 'viccs:hud:seasonClockPrefs', lastSeasonClockPrefs); } catch (_) { }
+        }
+        if (lastCalendarState) {
+            try { Web.emit(hudView, 'viccs:hud:calendar', lastCalendarState); } catch (_) { }
+        }
         pushHudUpdate();
     });
     Web.on(hudView, 'hud:layout:save', (raw) => {
@@ -5286,6 +5292,23 @@ function registerShortcuts() {
             handler: () => closeEyeOverlay(),
         });
         if (typeof escCloseEyeDispose === 'function') shortcutDisposers.push(escCloseEyeDispose);
+
+        // Alt+E (AutoSeason parity): exibe data/estação do servidor e solicita refresh autoritativo
+        const calRefreshDispose = Hmp.input.shortcuts.register({
+            resource: 'viccs-ui',
+            id: 'calendar-alt-e-refresh',
+            key: 'e',
+            state: 'down',
+            priority: 62,
+            when: () => eyeOpen && !bookOpen && !parchmentFocused && !nativeSettingsBypass && !Hmp.input.controls.held(),
+            handler: () => {
+                try { Events.emitServer('viccs:calendar:refresh', '{}'); } catch (_) { }
+                if (lastCalendarState && hudView >= 0 && hudReady) {
+                    try { Web.emit(hudView, 'viccs:hud:calendar', { ...lastCalendarState, forcePulse: true }); } catch (_) { }
+                }
+            },
+        });
+        if (typeof calRefreshDispose === 'function') shortcutDisposers.push(calRefreshDispose);
     }
 
     const mapOpenDispose = Hmp.input.shortcuts.register({
@@ -6069,6 +6092,26 @@ Events.on('viccs:ui:notifications:prefs', (raw) => {
     }
     if (hudView >= 0 && hudReady) {
         try { Web.emit(hudView, 'viccs:ui:notifications:prefs', data); } catch (_) { }
+    }
+});
+
+let lastCalendarState = null;
+let lastSeasonClockPrefs = null;
+Events.on('viccs:ui:calendar:state', (raw) => {
+    const data = parseJsonSafe(raw, null);
+    if (!data) return;
+    lastCalendarState = data;
+    if (hudView >= 0 && hudReady) {
+        try { Web.emit(hudView, 'viccs:hud:calendar', data); } catch (_) { }
+    }
+});
+
+Events.on('viccs:ui:seasonClock:prefs', (raw) => {
+    const data = parseJsonSafe(raw, null);
+    if (!data) return;
+    lastSeasonClockPrefs = data;
+    if (hudView >= 0 && hudReady) {
+        try { Web.emit(hudView, 'viccs:hud:seasonClockPrefs', data); } catch (_) { }
     }
 });
 

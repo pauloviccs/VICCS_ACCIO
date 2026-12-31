@@ -245,11 +245,64 @@ function createProceduralEngine({
         return st;
     }
 
-    function getCurrentWorldHour() {
+    function getCurrentSeasonContext() {
+        try {
+            const coreApi = getOptApi?.('viccs-core');
+            const calState = coreApi?.calendar?.getState?.();
+            if (calState && typeof calState === 'object') {
+                return {
+                    source: 'viccs-core.calendar',
+                    season: typeof calState.season === 'string' && calState.season.trim()
+                        ? calState.season.trim().toLowerCase()
+                        : null,
+                    activeEvent: calState.activeEvent || null,
+                    hour: calState.hour !== null && calState.hour !== undefined && Number.isFinite(Number(calState.hour))
+                        ? Number(calState.hour)
+                        : null,
+                    multipliers: calState.multipliers && typeof calState.multipliers === 'object'
+                        ? { ...calState.multipliers }
+                        : null,
+                };
+            }
+        } catch (_) {}
         try {
             const worldApi = getOptApi?.('hmp-world');
             const st = worldApi?.environment?.state?.();
-            if (st && Number.isFinite(Number(st.hour))) {
+            if (st && typeof st === 'object') {
+                return {
+                    source: 'hmp-world.environment',
+                    season: typeof st.season === 'string' && st.season.trim()
+                        ? st.season.trim().toLowerCase()
+                        : null,
+                    activeEvent: null,
+                    hour: st.hour !== null && st.hour !== undefined && Number.isFinite(Number(st.hour))
+                        ? Number(st.hour)
+                        : null,
+                    multipliers: null,
+                };
+            }
+        } catch (_) {}
+        return {
+            source: 'fallback',
+            season: null,
+            activeEvent: null,
+            hour: 12,
+            multipliers: null,
+        };
+    }
+
+    function getCurrentWorldHour() {
+        try {
+            const coreApi = getOptApi?.('viccs-core');
+            const calState = coreApi?.calendar?.getState?.();
+            if (calState && calState.hour !== null && calState.hour !== undefined && Number.isFinite(Number(calState.hour))) {
+                return Number(calState.hour);
+            }
+        } catch (_) {}
+        try {
+            const worldApi = getOptApi?.('hmp-world');
+            const st = worldApi?.environment?.state?.();
+            if (st && st.hour !== null && st.hour !== undefined && Number.isFinite(Number(st.hour))) {
                 return Number(st.hour);
             }
         } catch (_) {}
@@ -1315,6 +1368,8 @@ function createProceduralEngine({
         handleGroundTraceResult,
         getZoneRuntimeStats,
         getActiveNodesSnapshot,
+        getCurrentWorldHour,
+        getCurrentSeasonContext,
         cleanup,
         pickWeightedVariant,
         rollLootTable,

@@ -36,6 +36,38 @@ const GATHER_SKILL_LABELS_PT = Object.freeze({
     woodcutting: 'Lenha',
 });
 
+const SEASON_YIELD_KEY_BY_SKILL = Object.freeze({
+    herbology: 'herbologyYield',
+    mining: 'miningYield',
+    woodcutting: 'woodcuttingYield',
+});
+
+function resolveCalendarModifiers(raw, skillId) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const yieldKey = SEASON_YIELD_KEY_BY_SKILL[skillId] || null;
+    const rawYield = yieldKey && raw[yieldKey] !== undefined && raw[yieldKey] !== null
+        ? Number(raw[yieldKey])
+        : 1.0;
+    const yieldMult = Number.isFinite(rawYield)
+        ? Math.max(0.5, Math.min(2.5, rawYield))
+        : 1.0;
+    const rawRareBonus = raw.rareDropChanceBonus !== undefined && raw.rareDropChanceBonus !== null
+        ? Number(raw.rareDropChanceBonus)
+        : 0;
+    const rareDropChanceBonus = Number.isFinite(rawRareBonus)
+        ? Math.max(0, Math.min(0.5, rawRareBonus))
+        : 0;
+    return {
+        yieldMult,
+        rareDropChanceBonus,
+        yieldKey,
+        season: typeof raw.season === 'string' && raw.season.trim()
+            ? raw.season.trim().toLowerCase()
+            : null,
+        crystalAllowed: false,
+    };
+}
+
 function resolveGatherSkillLabel(skillId) {
     const clean = String(skillId || '').trim().toLowerCase();
     return GATHER_SKILL_LABELS_PT[clean] || SKILL_META[clean]?.label || clean;
@@ -1006,7 +1038,7 @@ function createLifeSkillService({
     }
 
     async function gatherFromNode(player, nodeDef, opts = {}) {
-        const crystalErr = checkCrystalsForbidden(nodeDef, opts);
+        const crystalErr = checkCrystalsForbidden(nodeDef, opts, opts.calendarModifiers);
         if (crystalErr) return { ok: false, code: 'CRYSTALS_FORBIDDEN', reason: crystalErr };
 
         const charId = getCharId(player);
@@ -1142,6 +1174,8 @@ function createLifeSkillService({
         const bonus = getProfessionBonus(profession, skillId, config);
         const globalYieldMult = Math.max(0.1, toFiniteNumber(config.scale.yieldMultiplier, 1));
         const ritualYieldMult = Math.max(1.0, toFiniteNumber(ritual.yieldMult, 1.0));
+        const seasonModifiers = resolveCalendarModifiers(opts.calendarModifiers, skillId);
+        const seasonYieldMult = seasonModifiers ? seasonModifiers.yieldMult : 1.0;
         const resolveDropsFor = (targetNode) => (
             Array.isArray(targetNode.drops) && targetNode.drops.length > 0
                 ? targetNode.drops
@@ -1151,6 +1185,11 @@ function createLifeSkillService({
         const delivered = [];
         const areaTargets = [];
         let bonusProc = ritualYieldMult > 1;
+        if (!bonusProc && seasonModifiers && seasonModifiers.rareDropChanceBonus > 0) {
+            if (rng() < seasonModifiers.rareDropChanceBonus) {
+                bonusProc = true;
+            }
+        }
         try {
             const deliverFromNode = async (targetNode, targetId, isExtra) => {
                 const dropsInput = resolveDropsFor(targetNode);
@@ -1163,7 +1202,7 @@ function createLifeSkillService({
                     const minQ = Math.max(1, toInt(drop.min ?? drop.qty ?? 1, 1));
                     const maxQ = Math.max(minQ, toInt(drop.max ?? minQ, minQ));
                     const rolled = minQ + Math.floor(rng() * ((maxQ - minQ) + 1));
-                    const finalQty = Math.max(1, Math.round(rolled * globalYieldMult * bonus.yieldMultiplier * ritualYieldMult));
+                    const finalQty = Math.max(1, Math.round(rolled * globalYieldMult * bonus.yieldMultiplier * ritualYieldMult * seasonYieldMult));
                     const itemVis = resolveItemMetaPt(itemId, drop.label || null);
                     const meta = {
                         instanceId: makeInstanceId('itm'),
@@ -1266,6 +1305,7 @@ function createLifeSkillService({
             toolWear: wearResult,
             newlyDiscovered: discovery.newlyDiscovered,
             xpResult,
+            ...(seasonModifiers ? { seasonModifiers } : {}),
             ref,
         };
 
@@ -1288,6 +1328,7 @@ function createLifeSkillService({
             toolWear: wearResult,
             newlyDiscovered: discovery.newlyDiscovered,
             xpResult,
+            ...(seasonModifiers ? { seasonModifiers } : {}),
         };
     }
 

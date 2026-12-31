@@ -663,7 +663,8 @@ test('manifestos: damageNumbers exportado em viccs-core e hmp-loot 0.13.0 declar
 
     assert.ok(Array.isArray(corePkg.mafiahub?.exports));
     assert.ok(corePkg.mafiahub.exports.includes('damageNumbers'));
-    assert.equal(corePkg.mafiahub.exports.length, 18);
+    assert.ok(corePkg.mafiahub.exports.includes('calendar'));
+    assert.equal(corePkg.mafiahub.exports.length, 19);
 
     assert.ok(Array.isArray(uiPkg.mafiahub?.resourceDependencies));
     const hmpLootDep = uiPkg.mafiahub.resourceDependencies.find((d) => d && d.name === 'hmp-loot');

@@ -28,6 +28,7 @@ const { createRestartControl } = require('./restartControl');
 const { createDownedService, createMysqlDownedRepository } = require('./downedService');
 const { createMobHealthStateTracker } = require('./mobHealthState');
 const { createDamageNumberService } = require('./damageNumberService');
+const { createCalendarService } = require('./calendarService');
 
 const RESOURCE_NAME = 'viccs-core';
 const RESOURCE_VERSION = '1.0.0';
@@ -507,6 +508,15 @@ const damageNumberService = createDamageNumberService({
     logger,
 });
 
+const calendarService = createCalendarService({
+    world: safeImport('hmp-world'),
+    nativeWorld: typeof World !== 'undefined' ? World : null,
+    worldState: safeImport('hmp-worldstate'),
+    events: Events,
+    logger,
+    overridesDir: balanceApi.resolveOverridesDir(),
+});
+
 Exports.register('noclip', noclipApi);
 Exports.register('xp', xpApi);
 Exports.register('balance', balanceApi);
@@ -514,6 +524,7 @@ Exports.register('restartControl', restartControl);
 Exports.register('downed', downedService);
 Exports.register('mobHealthState', mobHealthState);
 Exports.register('damageNumbers', damageNumberService);
+Exports.register('calendar', calendarService);
 
 ticketBridge.registerWithCore();
 ecosystem.registerListeners();
@@ -567,6 +578,7 @@ Events.on('resourceStop', (name) => {
         restartControl.stop();
         downedService.stop();
         damageNumberService.stop();
+        calendarService.stop();
         stopMobHealthState();
         noclipBridge.cleanupAll();
         nativeAdoptionBridge.cleanupAll();
@@ -617,6 +629,11 @@ Events.on('resourceStart', async (name) => {
             damageNumberService.attachEvents(Events);
         } catch (err) {
             logger.warn(`damageNumberService iniciou em modo degradado: ${err instanceof Error ? err.message : String(err)}`);
+        }
+        try {
+            calendarService.start();
+        } catch (err) {
+            logger.warn(`calendarService iniciou em modo degradado: ${err instanceof Error ? err.message : String(err)}`);
         }
         ready = true;
         registry.setReady(RESOURCE_NAME, true);

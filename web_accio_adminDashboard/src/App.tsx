@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Archive,
+  Calendar,
   CheckCircle2,
   Coins,
   Filter,
@@ -27,6 +28,7 @@ import { LoginScreen } from './components/LoginScreen';
 import { OrphansModal } from './components/OrphansModal';
 import { RestartModal } from './components/RestartModal';
 import { StationsSection } from './components/StationsSection';
+import { CalendarSection } from './components/CalendarSection';
 import { ApiError, dashboardApi } from './lib/api';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import type {
@@ -71,7 +73,7 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [user, setUser] = useState<StaffUser | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'balance' | 'items' | 'stations'>('balance');
+  const [activeTab, setActiveTab] = useState<'balance' | 'items' | 'stations' | 'calendar'>('balance');
   const [resources, setResources] = useState<ResourceSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<ResourceDetail | null>(null);
@@ -475,6 +477,18 @@ export default function App() {
               <MapPin className="h-3.5 w-3.5" />
               <span>Estações</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('calendar')}
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-[10px] font-display font-bold uppercase tracking-[0.12em] transition-colors cursor-pointer ${
+                activeTab === 'calendar'
+                  ? 'bg-[#2B080A] text-[#F5D276] border border-[#D89B35]/60'
+                  : 'text-[#c2b6aa] hover:text-[#F5D276] border border-transparent'
+              }`}
+            >
+              <Calendar className="h-3.5 w-3.5" />
+              <span>Calendário</span>
+            </button>
           </nav>
         </div>
 
@@ -527,6 +541,10 @@ export default function App() {
       ) : activeTab === 'stations' ? (
         <div className="flex-1 flex flex-col min-w-0">
           <StationsSection token={token} user={user} onNotify={showToast} />
+        </div>
+      ) : activeTab === 'calendar' ? (
+        <div className="flex-1 flex flex-col min-w-0">
+          <CalendarSection token={token} user={user} onNotify={(kind, text) => showToast(kind === 'error' ? 'error' : 'ok', text)} />
         </div>
       ) : (
       <div className="flex-1 flex flex-col lg:flex-row min-w-0">

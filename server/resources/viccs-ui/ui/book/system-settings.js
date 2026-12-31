@@ -24,6 +24,11 @@
             distanceM: 12,
             intensity: 0.7,
         },
+        seasonClock: {
+            enabled: true,
+            scale: 1.0,
+            opacity: 0.95,
+        },
     });
 
     function clampNum(v, min, max, fallback) {
@@ -42,6 +47,7 @@
         const d = src.damageNumbers || {};
         const n = src.notifications || {};
         const w = src.worldDrops || {};
+        const sc = src.seasonClock || {};
         return {
             damageNumbers: {
                 enabled: d.enabled !== false,
@@ -60,6 +66,11 @@
                 enabled: w.enabled !== false,
                 distanceM: Math.round(clampNum(w.distanceM, 3, 30, DEFAULTS.worldDrops.distanceM)),
                 intensity: Math.round(clampNum(w.intensity, 0.1, 1.0, DEFAULTS.worldDrops.intensity) * 100) / 100,
+            },
+            seasonClock: {
+                enabled: sc.enabled !== false,
+                scale: Math.round(clampNum(sc.scale, 0.7, 1.4, DEFAULTS.seasonClock.scale) * 100) / 100,
+                opacity: Math.round(clampNum(sc.opacity, 0.35, 1.0, DEFAULTS.seasonClock.opacity) * 100) / 100,
             },
         };
     }
@@ -173,6 +184,21 @@
         );
         dropCard.append(dropHead, dropGrid);
 
+        // Card 4: Relógio de Estações
+        const clockCard = el('section', 'sys-prefs-card');
+        const clockHead = el('div', 'sys-prefs-head');
+        clockHead.append(
+            el('h3', 'sys-prefs-title', 'Relógio de Estações'),
+            el('span', 'sys-prefs-sub', 'Calendário circular, estações e eventos sazonais'),
+        );
+        const clockGrid = el('div', 'sys-prefs-grid');
+        clockGrid.append(
+            makeCheckbox('Exibir relógio de estações', draft.seasonClock.enabled, (v) => { draft.seasonClock.enabled = v; }),
+            makeRange('Escala', draft.seasonClock.scale, 0.7, 1.4, 0.05, (v) => `${Math.round(v * 100)}%`, (v) => { draft.seasonClock.scale = v; }),
+            makeRange('Opacidade', draft.seasonClock.opacity, 0.35, 1.0, 0.05, (v) => `${Math.round(v * 100)}%`, (v) => { draft.seasonClock.opacity = v; }),
+        );
+        clockCard.append(clockHead, clockGrid);
+
         // Footer Actions
         const actions = el('div', 'sys-prefs-actions');
         const statusEl = el('span', 'sys-prefs-status', statusText);
@@ -192,7 +218,7 @@
         });
         actions.append(statusEl, resetBtn, saveBtn);
 
-        wrap.append(dmgCard, notifCard, dropCard, actions);
+        wrap.append(dmgCard, notifCard, dropCard, clockCard, actions);
         container.replaceChildren(wrap);
         container.classList.remove('hidden');
     }

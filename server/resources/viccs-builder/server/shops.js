@@ -9,6 +9,56 @@
 
 const { normalizeShopInput, cleanText, sanitizeAudioCue, sanitizeVfxPath, sanitizeAnimPath, dispatchWorldAudioFx } = require('../shared/validation');
 
+function isCrystalCurrency(raw) {
+    const cur = String(raw || '').trim().toLowerCase();
+    return cur === 'crystals' || cur === 'crystal' || cur === 'cristais' || cur === 'cristal';
+}
+
+function isOfferAvailableInCalendar(offer, calState) {
+    if (!offer || typeof offer !== 'object') return false;
+    if (offer.crystalAllowed === true || isCrystalCurrency(offer.currency || offer.currencyId)) {
+        return false;
+    }
+    // Fail-open quando calState é null/indefinido para retrocompatibilidade
+    if (!calState || typeof calState !== 'object') return true;
+
+    if (Array.isArray(offer.seasons) && offer.seasons.length > 0) {
+        const curSeason = String(calState.season || '').trim().toLowerCase();
+        const allowedSeasons = offer.seasons.map((s) => String(s || '').trim().toLowerCase()).filter(Boolean);
+        if (allowedSeasons.length > 0 && !allowedSeasons.includes(curSeason)) {
+            return false;
+        }
+    }
+
+    if (Array.isArray(offer.events) && offer.events.length > 0) {
+        const rawActive = calState.activeEvent;
+        const activeEventId = typeof rawActive === 'string'
+            ? rawActive.trim().toLowerCase()
+            : String(rawActive?.id || '').trim().toLowerCase();
+        const allowedEvents = offer.events.map((e) => String(e || '').trim().toLowerCase()).filter(Boolean);
+        if (allowedEvents.length > 0 && (!activeEventId || !allowedEvents.includes(activeEventId))) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+function resolveSeasonalPrice(basePrice, offer, calState) {
+    if (basePrice === null || basePrice === undefined) return basePrice;
+    const numeric = Number(basePrice);
+    if (!Number.isFinite(numeric) || numeric <= 0) return basePrice;
+    if (offer?.priceLocked === true || !calState || typeof calState !== 'object') {
+        return Math.round(numeric);
+    }
+    const rawMult = calState.multipliers?.shopPriceMult;
+    if (rawMult === undefined || rawMult === null || !Number.isFinite(Number(rawMult))) {
+        return Math.round(numeric);
+    }
+    const mult = Math.max(0.5, Math.min(2.5, Number(rawMult)));
+    return Math.max(1, Math.round(numeric * mult));
+}
+
 function createShopService({
     config,
     database,
@@ -17,6 +67,7 @@ function createShopService({
     getCoreApi,
     getAudioApi,
     getViccsUiApi,
+    getCalendarApi = null,
     viccsCore,
     onNpcReaction = null,
     logger,
@@ -26,6 +77,16 @@ function createShopService({
     const pendingSyncIds = new Set();
     const sessions = new Map();
     const inFlightTrades = new Set();
+
+    function readCalendarState() {
+        try {
+            const calApi = typeof getCalendarApi === 'function' ? getCalendarApi() : getCalendarApi;
+            const st = typeof calApi?.getState === 'function' ? calApi.getState() : null;
+            return st && typeof st === 'object' ? st : null;
+        } catch (_) {
+            return null;
+        }
+    }
 
     function findMissingShopItems(shop) {
         const invApi = getInventoryApi?.();
@@ -113,14 +174,24 @@ function createShopService({
         if (!shop.enabled || !Array.isArray(shop.offers) || shop.offers.length === 0) {
             return false;
         }
+        if (isCrystalCurrency(shop.currency) || shop.crystalAllowed === true) {
+            logger?.warn?.(`[viccs-builder] Loja '${shop.shopId}' bloqueada: Cristais não são permitidos.`);
+            return false;
+        }
         const hmpShops = getShopsApi?.();
         if (typeof hmpShops?.shops?.register !== 'function') {
             pendingSyncIds.add(shop.shopId);
             return false;
         }
 
+        const calState = options?.calState !== undefined ? options.calState : readCalendarState();
+        const availableOffers = shop.offers.filter((offer) => isOfferAvailableInCalendar(offer, calState));
+        if (availableOffers.length === 0) {
+            return false;
+        }
+
         if (deferMissingItems) {
-            const missing = findMissingShopItems(shop);
+            const missing = findMissingShopItems({ ...shop, offers: availableOffers });
             if (missing === null || missing.length > 0) {
                 pendingSyncIds.add(shop.shopId);
                 logger?.debug?.(
@@ -142,14 +213,18 @@ function createShopService({
                 description: shop.description || undefined,
                 currency: 'galleons',
                 requirements: reqs,
-                offers: shop.offers.map((offer) => ({
+                offers: availableOffers.map((offer) => ({
                     id: offer.id,
                     item: offer.item,
                     label: offer.label || undefined,
                     description: offer.description || undefined,
                     icon: offer.icon || undefined,
-                    buyPrice: offer.buyPrice !== null && offer.buyPrice !== undefined ? Number(offer.buyPrice) : undefined,
-                    sellPrice: offer.sellPrice !== null && offer.sellPrice !== undefined ? Number(offer.sellPrice) : undefined,
+                    buyPrice: offer.buyPrice !== null && offer.buyPrice !== undefined
+                        ? resolveSeasonalPrice(offer.buyPrice, offer, calState)
+                        : undefined,
+                    sellPrice: offer.sellPrice !== null && offer.sellPrice !== undefined
+                        ? resolveSeasonalPrice(offer.sellPrice, offer, calState)
+                        : undefined,
                     stock: offer.stock !== null && offer.stock !== undefined ? Number(offer.stock) : null,
                     maxQuantity: Math.max(1, Number(offer.maxQuantity) || 20),
                 })),
@@ -353,7 +428,7 @@ function createShopService({
         return 0;
     }
 
-    function enrichOffer(offer, invCounts, liveShop, liveStockMap = null) {
+    function enrichOffer(offer, invCounts, liveShop, liveStockMap = null, calState = null) {
         const invApi = getInventoryApi?.();
         const def = typeof invApi?.items?.get === 'function' ? invApi.items.get(offer.item) : null;
         const canonicalName = String(def?.name || offer.item || '').toLowerCase();
@@ -380,8 +455,8 @@ function createShopService({
             description: offer.description || def?.description || '',
             category: offer.category || def?.category || 'Miscellaneous',
             icon,
-            buyPrice: offer.buyPrice,
-            sellPrice: offer.sellPrice,
+            buyPrice: resolveSeasonalPrice(offer.buyPrice, offer, calState),
+            sellPrice: resolveSeasonalPrice(offer.sellPrice, offer, calState),
             stock: currentStock,
             maxQuantity: Math.max(1, Number(offer.maxQuantity) || 20),
             ownedCount,
@@ -391,11 +466,13 @@ function createShopService({
     async function buildShopClientPayload(player, shop, npc = null, extra = {}) {
         const hmpShops = getShopsApi?.();
         const liveShop = typeof hmpShops?.shops?.get === 'function' ? hmpShops.shops.get(shop.shopId) : null;
+        const calState = extra.calState !== undefined ? extra.calState : readCalendarState();
         const [balance, invCounts, liveStockMap] = await Promise.all([
             readPlayerBalance(player),
             readPlayerInventoryCounts(player),
             readLiveStocks(shop, liveShop),
         ]);
+        const availableOffers = (shop.offers || []).filter((o) => isOfferAvailableInCalendar(o, calState));
 
         return {
             shopId: shop.shopId,
@@ -409,10 +486,11 @@ function createShopService({
             npcPosition: npc?.position || player?.position || null,
             greeting: shop.greeting || 'Bem-vindo(a)!',
             balance,
-            offers: (shop.offers || []).map((o) => enrichOffer(o, invCounts, liveShop, liveStockMap)),
+            offers: availableOffers.map((o) => enrichOffer(o, invCounts, liveShop, liveStockMap, calState)),
             speech: extra.speech || null,
             speechTone: extra.speechTone || 'neutral',
             testMode: Boolean(extra.testMode),
+            ...(calState?.season ? { season: calState.season } : {}),
         };
     }
 
@@ -467,6 +545,9 @@ function createShopService({
         }
         if (!shop.enabled && !options.testMode) {
             return { ok: false, error: 'Esta loja está temporariamente fechada.' };
+        }
+        if (isCrystalCurrency(shop.currency) || shop.crystalAllowed === true) {
+            return { ok: false, error: 'Cristais são estritamente bloqueados em lojas; use apenas Galeões.' };
         }
 
         if (!options.testMode) {
@@ -542,6 +623,11 @@ function createShopService({
                 emitShopError(player, msg, 'HMP_SHOP_CLOSED');
                 return { ok: false, error: msg };
             }
+            if (isCrystalCurrency(shop.currency) || shop.crystalAllowed === true) {
+                const msg = 'Cristais são estritamente bloqueados em lojas; use apenas Galeões.';
+                emitShopError(player, msg, 'HMP_SHOP_CURRENCY');
+                return { ok: false, error: msg };
+            }
             if (!session?.testMode) {
                 const access = await checkShopAccess(player, shop);
                 if (!access.ok) {
@@ -566,7 +652,8 @@ function createShopService({
 
             const cleanOfferId = String(offerId || '').trim();
             const offer = (shop.offers || []).find((o) => String(o.id) === cleanOfferId) || null;
-            if (!offer) {
+            const calState = readCalendarState();
+            if (!offer || !isOfferAvailableInCalendar(offer, calState)) {
                 const msg = 'Esta oferta não está mais disponível nesta loja.';
                 emitShopError(player, msg, 'HMP_SHOP_OFFER');
                 return { ok: false, error: msg };
@@ -708,6 +795,8 @@ function createShopService({
         executeSell: (player, shopId, offerId, qty) => handleTrade(player, 'sell', shopId, offerId, qty),
         closeSession,
         destroyAllRuntime,
+        isOfferAvailableInCalendar,
+        resolveSeasonalPrice,
         stats: () => ({
             totalShops: shops.size,
             pendingShopSync: pendingSyncIds.size,
@@ -718,5 +807,7 @@ function createShopService({
 
 module.exports = {
     createShopService,
+    isOfferAvailableInCalendar,
+    resolveSeasonalPrice,
 };
 

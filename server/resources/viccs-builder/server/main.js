@@ -257,6 +257,7 @@ shopService = createShopService({
     getCoreApi: () => Core,
     getAudioApi: () => safeImport('hmp-audio'),
     getViccsUiApi: () => ViccsUi,
+    getCalendarApi: () => ViccsCore?.calendar || safeImport('viccs-core')?.calendar || null,
     viccsCore: ViccsCore,
     onNpcReaction: (npcId, animIdOrPath) => npcService?.triggerDialogueNodeAnimation(npcId, animIdOrPath),
     logger,

@@ -154,7 +154,7 @@ test('worldmap-bridge: nós estáticos e procedurais em category="nodes" com zer
     // Verifica ícones raw HL por skillId em P1 e P2 + existência em disco
     const byId1 = new Map(n1.map((b) => [b.nodeId, b]));
     assert.equal(byId1.get('node_proc_ash_p1').icon, `${FW_LS_PREFIX}UI_T_WoodResource.png`);
-    assert.equal(byId1.get('node_proc_ash_p1').skillLabel, 'Lenha');
+    assert.equal(byId1.get('node_proc_ash_p1').skillLabel, 'Corte de Madeira');
     assert.equal(byId1.get('node_proc_stone_p1').icon, `${FW_LS_PREFIX}UI_T_Moonstone.png`);
     assert.equal(byId1.get('node_proc_stone_p1').skillLabel, 'Mineração');
 
@@ -388,9 +388,9 @@ test('worldmap app.js: filtra "nodes", protege não descobertos e exibe nome com
                 category: 'nodes',
                 kind: 'node',
                 skillId: 'woodcutting',
-                skillLabel: 'Lenha',
+                skillLabel: 'Corte de Madeira',
                 tierLabel: 'T1',
-                description: 'Nó de Lenha (Silvestre) · T1',
+                description: 'Nó de Corte de Madeira (Silvestre) · T1',
                 alwaysVisible: false,
                 requiresDiscovery: true,
                 areaId: 'Overland',

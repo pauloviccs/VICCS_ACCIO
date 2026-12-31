@@ -13,6 +13,11 @@ const { createLifeSkillService } = require('./service');
 const { createProceduralNodeRegistry } = require('./procedural-nodes');
 const { resolveRitualSpec } = require('./gather-ritual');
 const {
+    formatSkillLabelPt,
+    formatToolLabelPt,
+    computeGatherManaCost,
+} = require('./scale');
+const {
     computeWiggenweldBonus,
     resolvePotionEffect,
     getStations: getHerbStations,
@@ -91,6 +96,8 @@ const service = createLifeSkillService({
     getClassesApi: () => getOptApi('viccs-classes'),
     getToolsApi: () => ViccsItems?.tools || getOptApi('viccs-items')?.tools || null,
     getBlipsApi: () => getOptApi('hmp-blips'),
+    getTalentsApi: () => getOptApi('viccs-talents'),
+    getXpApi: () => ViccsCore?.xp || getOptApi('viccs-core')?.xp || null,
     events: Events,
     logger,
     config,
@@ -124,6 +131,9 @@ const proceduralNodes = createProceduralNodeRegistry({
     getPlayerPosition,
     events: Events,
     logger,
+    ...(config.gather?.respawnSec !== undefined ? { respawnSec: config.gather.respawnSec } : {}),
+    ...(config.gather?.interactRadiusCm !== undefined ? { radiusCm: config.gather.interactRadiusCm, promptDistanceCm: config.gather.interactRadiusCm } : {}),
+    ...(config.gather?.progressMsBase !== undefined ? { progressMs: config.gather.progressMsBase } : {}),
 });
 
 function getPotionBonus(player, itemId, metadata = {}) {
@@ -136,7 +146,7 @@ function registerBookPage() {
         id: 'lifeskills',
         resource: RESOURCE_NAME,
         title: 'Ofícios & Artesanato',
-        eyebrow: 'TRADE SKILLS • ACCIO',
+        eyebrow: 'OFÍCIOS & ARTESANATO • ACCIO',
         order: 32,
         hubDestination: {
             id: 'lifeskills',
@@ -153,7 +163,7 @@ function registerBookPage() {
                 id: 'lifeskills',
                 providerId: `${RESOURCE_NAME}:lifeskills`,
                 title: 'Ofícios & Artesanato',
-                eyebrow: 'TRADE SKILLS • ACCIO',
+                eyebrow: 'OFÍCIOS & ARTESANATO • ACCIO',
                 status: 'Fonte única de nível · 3 cadeias completas · Cristais proibidos',
                 lifeskillsView: payload,
             };
@@ -239,6 +249,8 @@ const furnitureApi = Object.freeze({
         invApi: Inventory || getOptApi('hmp-inventory'),
         builderApi: getOptApi('viccs-builder'),
         database,
+        events: Events,
+        furniturePlaceXp: config?.integration?.furniturePlaceXp ?? 12,
         logger,
     }),
 });
@@ -338,6 +350,14 @@ const balanceWatcher = (overridesDir && ViccsCore.balance?.createOverrideWatcher
             try {
                 config = ViccsCore.config.load(RESOURCE_NAME, defaultConfig);
                 if (typeof service.updateConfig === 'function') service.updateConfig(config);
+                if (typeof proceduralNodes?.updateConfig === 'function') {
+                    proceduralNodes.updateConfig({
+                        respawnSec: config.gather?.respawnSec,
+                        radiusCm: config.gather?.interactRadiusCm,
+                        promptDistanceCm: config.gather?.interactRadiusCm,
+                        progressMs: config.gather?.progressMsBase,
+                    });
+                }
                 logger.info('Hot-reload viccs-lifeskills.json aplicado.');
                 Events.emit('viccs:lifeskill:configReloaded', { config, timestamp: Date.now() });
             } catch (err) {
@@ -504,7 +524,7 @@ function checkCanGather(player, nodeDef, skillId, { equippedTool, toolsApi, cata
         return {
             ok: false,
             code: 'level_too_low',
-            reason: `Nível ${minLevel} em ${skillId} necessário (atual: ${skillLevel}).`,
+            reason: `Nível ${minLevel} em ${formatSkillLabelPt(skillId)} necessário (atual: ${skillLevel}).`,
             tone: 'warning',
         };
     }
@@ -531,7 +551,7 @@ function checkCanGather(player, nodeDef, skillId, { equippedTool, toolsApi, cata
             return {
                 ok: false,
                 code: 'missing_tool',
-                reason: `Equipe uma ferramenta (${requiredType || 'apropriada'}) para realizar esta coleta.`,
+                reason: `Equipe uma ferramenta (${formatToolLabelPt(requiredType)}) para realizar esta coleta.`,
                 tone: 'warning',
             };
         }
@@ -549,7 +569,7 @@ function checkCanGather(player, nodeDef, skillId, { equippedTool, toolsApi, cata
             return {
                 ok: false,
                 code: 'wrong_tool_type',
-                reason: `Ferramenta incompatível. Esperado: ${requiredSpec}.`,
+                reason: `Ferramenta incompatível. Esperado: ${formatToolLabelPt(requiredSpec)}.`,
                 tone: 'warning',
             };
         }
@@ -608,17 +628,44 @@ function clearGatherSession(playerKey, expectedSession = null) {
     return session;
 }
 
+function resumeGatherSessionManaRegen(session) {
+    if (!session || !session.manaRegenPaused) return;
+    session.manaRegenPaused = false;
+    try {
+        session.needsApi?.setManaRegenPaused?.(session.player, false);
+    } catch (_) {}
+}
+
+async function refundGatherSessionMana(session, reason = 'cancelled') {
+    if (!session) return false;
+    resumeGatherSessionManaRegen(session);
+    const amount = Number(session.manaSpent) || 0;
+    if (session.manaRefunded || amount <= 0 || typeof session.needsApi?.refundMana !== 'function') {
+        return false;
+    }
+    session.manaRefunded = true;
+    try {
+        await Promise.resolve(session.needsApi.refundMana(session.player, amount, reason));
+        return true;
+    } catch (err) {
+        logger.warn(`Falha ao estornar ${amount} mana (${reason}): ${err instanceof Error ? err.message : String(err)}`);
+        return false;
+    }
+}
+
 function cancelGatherSession(player, reason, message = null) {
     const playerKey = resolvePlayerKey(player);
     const session = clearGatherSession(playerKey);
     if (!session) return false;
+    void refundGatherSessionMana(session, reason);
     emitGatherCancelled(session.player || player, session.nodeId, session.nodeLabel, reason, message, 'warning');
     return true;
 }
 
 function clearAllGatherSessions() {
     for (const [key] of [...activeGatherSessions.entries()]) {
-        clearGatherSession(key);
+        const session = clearGatherSession(key);
+        if (session) void refundGatherSessionMana(session, 'resource_stop');
     }
 }
 
@@ -688,6 +735,62 @@ Events.on('viccs:worldInteraction:triggered', async (payload) => {
                 return;
             }
 
+            let talentModifiers = null;
+            if (config.integration?.applyTalentModifiers !== false) {
+                try {
+                    const talentsMod = getOptApi('viccs-talents');
+                    const talentsSvc = talentsMod?.talents || talentsMod;
+                    const charIdForTalent = snap?.characterId ?? player?.characterId ?? player?.id ?? 0;
+                    if (typeof talentsSvc?.getPlayerModifiers === 'function' && charIdForTalent) {
+                        talentModifiers = await Promise.resolve(talentsSvc.getPlayerModifiers(charIdForTalent));
+                    } else if (typeof talentsSvc?.getModifiers === 'function') {
+                        talentModifiers = await Promise.resolve(talentsSvc.getModifiers(player));
+                    }
+                } catch (_) {}
+            }
+
+            const manaCost = computeGatherManaCost({
+                skillId,
+                tier: nodeDef.tier ?? 1,
+                config,
+                talentModifiers,
+            });
+            let manaSpent = 0;
+            let needsSvc = null;
+            let manaRegenPaused = false;
+            if (manaCost > 0) {
+                const rawNeeds = getOptApi('viccs-needs');
+                needsSvc = rawNeeds?.needs || rawNeeds || null;
+                if (typeof needsSvc?.consumeMana === 'function') {
+                    const manaRes = await Promise.resolve(needsSvc.consumeMana(player, manaCost));
+                    if (!manaRes?.ok) {
+                        const curMana = Math.floor(Number(manaRes?.remaining ?? manaRes?.mana ?? 0));
+                        emitGatherCancelled(
+                            player,
+                            nodeDef.id,
+                            nodeDef.label,
+                            'insufficient_mana',
+                            `Mana insuficiente (${curMana} / ${manaCost} necessários). Aguarde recuperar mana.`,
+                            'warning',
+                        );
+                        return;
+                    }
+                    manaSpent = Number.isFinite(Number(manaRes?.spent)) ? Math.max(0, Number(manaRes.spent)) : manaCost;
+                    if (config.mana?.pauseRegenWhileGathering !== false && typeof needsSvc.setManaRegenPaused === 'function') {
+                        try {
+                            needsSvc.setManaRegenPaused(player, true);
+                            manaRegenPaused = true;
+                        } catch (_) {}
+                    }
+                }
+            }
+
+            // Revalida após await de consumeMana para evitar corrida e duplo consumo
+            if (playerKey !== null && activeGatherSessions.has(playerKey)) {
+                await refundGatherSessionMana({ player, manaSpent, needsApi: needsSvc, manaRegenPaused, manaRefunded: false }, 'concurrent_session');
+                return;
+            }
+
             const skillLevel = snap?.skillsById?.[skillId]?.level ?? 1;
             const toolTier = equippedTool?.tier ?? equippedTool?.metadata?.tier ?? nodeDef.minToolTier ?? nodeDef.tier ?? 1;
             const ritual = resolveRitualSpec({ skillId, tool: equippedTool, skillLevel, toolTier });
@@ -699,7 +802,7 @@ Events.on('viccs:worldInteraction:triggered', async (payload) => {
                     tier: Number(toolTier) || 1,
                 }
                 : null;
-            const durationMs = Math.max(400, Math.round((Number(nodeDef.progressMs) || 1500) * (ritual.progressMult || 1)));
+            const durationMs = Math.max(400, Math.round((Number(nodeDef.progressMs) || Number(config.gather?.progressMsBase) || 1500) * (ritual.progressMult || 1)));
             const startPos = getPlayerPosition(player);
 
             const session = {
@@ -711,6 +814,10 @@ Events.on('viccs:worldInteraction:triggered', async (payload) => {
                 startPos,
                 durationMs,
                 startedAt: Date.now(),
+                manaSpent,
+                manaRefunded: false,
+                manaRegenPaused,
+                needsApi: needsSvc,
                 timer: null,
                 movePoll: null,
             };
@@ -726,10 +833,11 @@ Events.on('viccs:worldInteraction:triggered', async (payload) => {
                 skillId,
                 position: nodeDef.position || null,
                 durationMs,
+                manaCost,
                 tool: toolSummary,
                 ritual,
             };
-            logger.info(`[gather] started player=${String(playerKey || '?')} node=${nodeDef.id} skill=${skillId} durationMs=${durationMs}`);
+            logger.info(`[gather] started player=${String(playerKey || '?')} node=${nodeDef.id} skill=${skillId} durationMs=${durationMs} manaCost=${manaCost}`);
             Events.emit('viccs:lifeskill:gatherStarted', startEventPayload);
             try {
                 player.emit?.('viccs:lifeskill:gatherStarted', JSON.stringify({
@@ -738,6 +846,7 @@ Events.on('viccs:worldInteraction:triggered', async (payload) => {
                     skillId: startEventPayload.skillId,
                     position: startEventPayload.position,
                     durationMs: startEventPayload.durationMs,
+                    manaCost: startEventPayload.manaCost,
                     tool: startEventPayload.tool,
                     ritual: startEventPayload.ritual,
                 }));
@@ -798,11 +907,19 @@ Events.on('viccs:worldInteraction:triggered', async (payload) => {
                         }
                     }
 
-                    const calendarModifiers = (() => {
-                        try { return getOptApi('viccs-core')?.calendar?.getModifiers?.() || null; } catch (_) { return null; }
-                    })();
-                    const res = await service.gatherFromNode(player, nodeDef, { extraNodes, calendarModifiers });
+                    const calendarModifiers = (config.integration?.applySeasonModifiers !== false)
+                        ? (() => {
+                            try { return getOptApi('viccs-core')?.calendar?.getModifiers?.() || null; } catch (_) { return null; }
+                        })()
+                        : null;
+                    const res = await service.gatherFromNode(player, nodeDef, {
+                        extraNodes,
+                        calendarModifiers,
+                        talentModifiers,
+                        manaSpent: session.manaSpent || 0,
+                    });
                     if (res?.ok) {
+                        resumeGatherSessionManaRegen(session);
                         if (isProcedural) {
                             proceduralNodes.markHarvested(player, id);
                         }
@@ -814,7 +931,7 @@ Events.on('viccs:worldInteraction:triggered', async (payload) => {
                             }
                         }
                         const itemsArr = Array.isArray(res.items) ? res.items : [];
-                        logger.info(`[gather] completed player=${String(playerKey || '?')} node=${nodeDef.id} skill=${skillId} items=${itemsArr.length}`);
+                        logger.info(`[gather] completed player=${String(playerKey || '?')} node=${nodeDef.id} skill=${skillId} items=${itemsArr.length} manaSpent=${session.manaSpent || 0}`);
                         try {
                             player.emit?.('viccs:lifeskill:gathered', JSON.stringify({
                                 nodeId: nodeDef.id,
@@ -825,18 +942,21 @@ Events.on('viccs:worldInteraction:triggered', async (payload) => {
                                 ritual: res.ritual || ritual,
                                 items: itemsArr,
                                 xpResult: res.xpResult || null,
+                                manaSpent: session.manaSpent || 0,
                                 bonusProc: Boolean(res.bonusProc),
                                 areaTargets: Array.isArray(res.areaTargets) ? res.areaTargets : [],
                             }));
                         } catch (_) {}
                         return;
                     }
+                    await refundGatherSessionMana(session, String(res?.code || 'gather_failed').toLowerCase());
                     const reason = String(res?.reason || 'Não foi possível coletar deste nó agora.').trim();
                     const tone = (res?.code === 'DELIVERY_FAILED' || res?.code === 'INVENTORY_UNAVAILABLE' || res?.code === 'INVALID_NODE')
                         ? 'error'
                         : 'warning';
                     emitGatherCancelled(player, nodeDef.id, nodeDef.label, String(res?.code || 'failed').toLowerCase(), reason, tone);
                 } catch (err) {
+                    await refundGatherSessionMana(session, 'gather_error');
                     logger.warn(`Erro ao finalizar coleta '${nodeDef.id}': ${err instanceof Error ? err.message : String(err)}`);
                     emitGatherCancelled(player, nodeDef.id, nodeDef.label, 'error', 'Não foi possível concluir a coleta agora.', 'error');
                 }

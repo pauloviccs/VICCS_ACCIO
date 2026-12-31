@@ -225,6 +225,8 @@ async function placeCraftedFurniture({
     builderApi = null,
     worldObjectApi = null,
     database = null,
+    events = null,
+    furniturePlaceXp = 12,
     logger = null,
 } = {}) {
     const itemDef = findItemById(itemId);
@@ -433,8 +435,28 @@ async function placeCraftedFurniture({
         };
     }
 
+    const placedXp = Math.max(0, Math.trunc(Number(furniturePlaceXp) || 0));
+    const eventRef = `ls:furn:${resolvedCharId}:${spawnedPropId}`;
+    if (events && typeof events.emit === 'function') {
+        try {
+            events.emit('viccs:lifeskill:furniturePlaced', {
+                ref: eventRef,
+                characterId: resolvedCharId,
+                itemId: itemDef.id,
+                propId: spawnedPropId,
+                mapId: normMap,
+                position: normPos,
+                xp: placedXp,
+                player,
+            });
+        } catch (err) {
+            logger?.warn?.(`[viccs-lifeskills] Falha ao emitir viccs:lifeskill:furniturePlaced: ${err?.message || String(err)}`);
+        }
+    }
+
     return {
         ok: true,
+        ref: eventRef,
         characterId: resolvedCharId,
         itemId: itemDef.id,
         propId: spawnedPropId,
@@ -443,6 +465,7 @@ async function placeCraftedFurniture({
         mapId: normMap,
         position: normPos,
         rotation: normRot,
+        xp: placedXp,
         prop: spawnedProp,
         furnitureRecord,
     };

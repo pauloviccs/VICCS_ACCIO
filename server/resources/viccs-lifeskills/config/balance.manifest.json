@@ -203,6 +203,162 @@
       "default": 10,
       "unit": "%",
       "description": "Percentual adicional de rendimento quando a profissão do personagem combina com o ofício."
+    },
+    {
+      "path": "mana.enabled",
+      "type": "boolean",
+      "label": "Consumo de mana na coleta",
+      "category": "Mana",
+      "default": true,
+      "description": "Ativa ou desativa o consumo de mana ao iniciar coletas de ofício."
+    },
+    {
+      "path": "mana.tierStepCost",
+      "type": "integer",
+      "label": "Acréscimo de mana por tier",
+      "category": "Mana",
+      "min": 0,
+      "max": 25,
+      "step": 1,
+      "default": 3,
+      "unit": "mana",
+      "description": "Custo adicional de mana aplicado a cada tier acima do Tier 1."
+    },
+    {
+      "path": "mana.talentDiscountEnabled",
+      "type": "boolean",
+      "label": "Aplicar desconto de talentos na mana",
+      "category": "Mana",
+      "default": true,
+      "description": "Permite que talentos que reduzem custo de mana diminuam o gasto na coleta."
+    },
+    {
+      "path": "mana.pauseRegenWhileGathering",
+      "type": "boolean",
+      "label": "Pausar regeneração de mana na coleta",
+      "category": "Mana",
+      "default": true,
+      "description": "Pausa temporariamente a regeneração natural de mana durante o ritual de coleta."
+    },
+    {
+      "path": "mana.baseCostBySkill.herbology",
+      "type": "integer",
+      "label": "Custo base de mana — Herbologia",
+      "category": "Mana",
+      "min": 0,
+      "max": 50,
+      "step": 1,
+      "default": 6,
+      "unit": "mana",
+      "description": "Custo base de mana para coletar nós de Herbologia (Tier 1)."
+    },
+    {
+      "path": "mana.baseCostBySkill.mining",
+      "type": "integer",
+      "label": "Custo base de mana — Mineração",
+      "category": "Mana",
+      "min": 0,
+      "max": 50,
+      "step": 1,
+      "default": 10,
+      "unit": "mana",
+      "description": "Custo base de mana para extrair veios de Mineração (Tier 1)."
+    },
+    {
+      "path": "mana.baseCostBySkill.woodcutting",
+      "type": "integer",
+      "label": "Custo base de mana — Corte de Madeira",
+      "category": "Mana",
+      "min": 0,
+      "max": 50,
+      "step": 1,
+      "default": 8,
+      "unit": "mana",
+      "description": "Custo base de mana para cortar árvores em Corte de Madeira (Tier 1)."
+    },
+    {
+      "path": "integration.characterXpRatio",
+      "type": "number",
+      "label": "Proporção de XP para o personagem",
+      "category": "Integrações",
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "default": 0.25,
+      "unit": "x",
+      "description": "Fração do XP de ofício concedida também ao nível geral do personagem (viccs-core.xp)."
+    },
+    {
+      "path": "integration.applyTalentModifiers",
+      "type": "boolean",
+      "label": "Aplicar modificadores de talentos",
+      "category": "Integrações",
+      "default": true,
+      "description": "Aplica multiplicadores de XP e custo de mana vindos da Árvore de Talentos."
+    },
+    {
+      "path": "integration.applySeasonModifiers",
+      "type": "boolean",
+      "label": "Aplicar modificadores de estação",
+      "category": "Integrações",
+      "default": true,
+      "description": "Aplica bônus/penalidades sazonais do calendário no rendimento, raridade e XP."
+    },
+    {
+      "path": "integration.applyEconomyModifiers",
+      "type": "boolean",
+      "label": "Aplicar modificadores da economia",
+      "category": "Integrações",
+      "default": true,
+      "description": "Consulta multiplicadores fiscais vivos de viccs-economy nas taxas de estação e reparo."
+    },
+    {
+      "path": "integration.furniturePlaceXp",
+      "type": "integer",
+      "label": "XP ao posicionar mobiliário",
+      "category": "Integrações",
+      "min": 0,
+      "max": 200,
+      "step": 1,
+      "default": 12,
+      "unit": "XP",
+      "description": "Quantidade de XP emitida no evento ao posicionar um móvel fabricado em Marcenaria."
+    },
+    {
+      "path": "gather.progressMsBase",
+      "type": "integer",
+      "label": "Duração base da coleta",
+      "category": "Coleta",
+      "min": 400,
+      "max": 10000,
+      "step": 100,
+      "default": 2200,
+      "unit": "ms",
+      "description": "Tempo base em milissegundos para concluir o ritual de coleta em nós procedurais."
+    },
+    {
+      "path": "gather.respawnSec",
+      "type": "integer",
+      "label": "Tempo de respawn dos nós",
+      "category": "Coleta",
+      "min": 10,
+      "max": 1800,
+      "step": 10,
+      "default": 120,
+      "unit": "s",
+      "description": "Segundos necessários para que um nó procedural esgotado volte a ficar disponível."
+    },
+    {
+      "path": "gather.interactRadiusCm",
+      "type": "integer",
+      "label": "Raio de interação da coleta",
+      "category": "Coleta",
+      "min": 200,
+      "max": 2500,
+      "step": 50,
+      "default": 1050,
+      "unit": "cm",
+      "description": "Distância máxima em centímetros para exibir o prompt e interagir com nós procedurais."
     }
   ]
 }

@@ -20,6 +20,8 @@ const {
     SKILL_IDS,
     SKILL_META,
     normalizeSkillId,
+    formatSkillLabelPt,
+    formatToolLabelPt,
     xpRequiredForLevel,
     getTierForLevel,
     getTierNumber,
@@ -33,7 +35,7 @@ const { resolveRitualSpec } = require('./gather-ritual');
 const GATHER_SKILL_LABELS_PT = Object.freeze({
     herbology: 'Herbologia',
     mining: 'Mineração',
-    woodcutting: 'Lenha',
+    woodcutting: 'Corte de Madeira',
 });
 
 const SEASON_YIELD_KEY_BY_SKILL = Object.freeze({
@@ -101,6 +103,16 @@ function cloneConfig(raw) {
         tools: { ...base.tools, ...(raw.tools || {}) },
         economy: { ...base.economy, ...(raw.economy || {}) },
         professionBonuses: { ...base.professionBonuses, ...(raw.professionBonuses || {}) },
+        mana: {
+            ...base.mana,
+            ...(raw.mana || {}),
+            baseCostBySkill: {
+                ...(base.mana?.baseCostBySkill || {}),
+                ...(raw.mana?.baseCostBySkill || {}),
+            },
+        },
+        integration: { ...base.integration, ...(raw.integration || {}) },
+        gather: { ...base.gather, ...(raw.gather || {}) },
         yearCaps: { ...base.yearCaps, ...(raw.yearCaps || {}) },
         professionSkillMap: { ...base.professionSkillMap, ...(raw.professionSkillMap || {}) },
     };
@@ -290,6 +302,8 @@ function createLifeSkillService({
     getToolsApi = () => null,
     getBlipsApi = () => null,
     getCoreApi = () => null,
+    getTalentsApi = () => null,
+    getXpApi = () => null,
     events = null,
     logger = null,
     config: initialConfig = defaultConfig,
@@ -428,11 +442,112 @@ function createLifeSkillService({
         }
         const base = Math.max(0, toInt(station.feeGalleons ?? station.fee ?? 0, 0));
         if (base <= 0) return 0;
+        let fee = base;
         if (isHogsmeadeStation(station)) {
             const mult = Math.max(0, toFiniteNumber(config.stations.hogsmeadeFeeMultiplier, 1));
-            return Math.max(0, Math.round(base * mult));
+            fee = Math.max(0, Math.round(base * mult));
         }
-        return base;
+        if (fee > 0 && config.integration?.applyEconomyModifiers !== false) {
+            const econ = resolveApi(getEconomyApi);
+            if (typeof econ?.policy?.computeStationFee === 'function') {
+                try {
+                    const adjusted = Number(econ.policy.computeStationFee(fee));
+                    if (Number.isFinite(adjusted) && adjusted >= 0) {
+                        fee = Math.round(adjusted);
+                    }
+                } catch (_) {}
+            }
+        }
+        return fee;
+    }
+
+    function computeRepairCost(missingDurability, maxDurability, basePrice) {
+        const missing = Number(missingDurability);
+        const maxDur = Number(maxDurability);
+        const base = Math.max(0, toFiniteNumber(basePrice, 0));
+        if (!Number.isFinite(missing) || missing <= 0 || !Number.isFinite(maxDur) || maxDur <= 0 || base <= 0) {
+            return 0;
+        }
+        const localMult = Math.max(0, toFiniteNumber(config.tools?.repairMultiplier, 1));
+        if (localMult <= 0) return 0;
+        let cost = null;
+        if (config.integration?.applyEconomyModifiers !== false) {
+            const econ = resolveApi(getEconomyApi);
+            if (typeof econ?.policy?.computeRepairCost === 'function') {
+                try {
+                    const ecoCost = Number(econ.policy.computeRepairCost(missing, maxDur, base));
+                    if (Number.isFinite(ecoCost) && ecoCost >= 0) {
+                        cost = ecoCost * localMult;
+                    }
+                } catch (_) {}
+            }
+        }
+        if (cost === null) {
+            cost = base * Math.min(1, missing / maxDur) * localMult;
+        }
+        return cost <= 0 ? 0 : Math.max(1, Math.round(cost));
+    }
+
+    async function resolveTalentModifiers(charId, player, explicitModifiers = null) {
+        if (config.integration?.applyTalentModifiers === false) return null;
+        if (explicitModifiers && typeof explicitModifiers === 'object') return explicitModifiers;
+        const talentsMod = resolveApi(getTalentsApi);
+        const svc = talentsMod?.talents || talentsMod;
+        if (!svc || typeof svc !== 'object') return null;
+        try {
+            if (typeof svc.getPlayerModifiers === 'function' && charId) {
+                return await Promise.resolve(svc.getPlayerModifiers(charId));
+            }
+            if (typeof svc.getModifiers === 'function') {
+                return await Promise.resolve(svc.getModifiers(player));
+            }
+            if (typeof svc.getCachedModifiers === 'function' && charId) {
+                return svc.getCachedModifiers(charId) || null;
+            }
+        } catch (_) {}
+        return null;
+    }
+
+    function clampMultiplier(value, min = 0.5, max = 2.5, fallback = 1) {
+        const n = Number(value);
+        if (!Number.isFinite(n) || n <= 0) return fallback;
+        return Math.max(min, Math.min(max, n));
+    }
+
+    async function grantCharacterXpIfEnabled({ player, charId, skillXp, source, reference, reason, metadata = {} }) {
+        const ratio = toFiniteNumber(config.integration?.characterXpRatio, 0.25);
+        const baseSkillXp = Math.max(0, toFiniteNumber(skillXp, 0));
+        if (!(ratio > 0) || !(baseSkillXp > 0) || !charId) return null;
+        const xpApi = resolveApi(getXpApi) || resolveApi(getCoreApi)?.xp || null;
+        if (typeof xpApi?.grant !== 'function') return null;
+
+        let effectiveSource = String(source || 'item_collected').trim().toLowerCase();
+        if (effectiveSource === 'crafting') {
+            try {
+                const srcCfg = xpApi.getConfig?.()?.sources;
+                if (!srcCfg || srcCfg.crafting?.enabled !== true) {
+                    effectiveSource = 'item_collected';
+                }
+            } catch (_) {
+                effectiveSource = 'item_collected';
+            }
+        }
+
+        const amount = Math.max(1, Math.round(baseSkillXp * ratio));
+        try {
+            return await Promise.resolve(xpApi.grant({
+                characterId: charId,
+                player,
+                source: effectiveSource,
+                amount,
+                reference,
+                reason,
+                metadata,
+            }));
+        } catch (err) {
+            warn(`Falha ao conceder XP de personagem (${effectiveSource}): ${err?.message || err}`);
+            return null;
+        }
     }
 
     function buildSkillView(skillId, row, { academicYear, profession }) {
@@ -1047,7 +1162,7 @@ function createLifeSkillService({
             return {
                 ok: false,
                 code: 'TOOL_REQUIRED',
-                reason: `Equipe uma ferramenta (${requiredType || 'apropriada'}) para realizar esta ação.`,
+                reason: `Equipe uma ferramenta (${formatToolLabelPt(requiredType)}) para realizar esta ação.`,
             };
         }
         if (tool.broken === true || toInt(tool.durability, 1) <= 0) {
@@ -1066,7 +1181,7 @@ function createLifeSkillService({
             return {
                 ok: false,
                 code: 'WRONG_TOOL_TYPE',
-                reason: `Ferramenta incompatível. Esperado: ${requiredSpec}.`,
+                reason: `Ferramenta incompatível. Esperado: ${formatToolLabelPt(requiredSpec)}.`,
                 tool,
             };
         }
@@ -1083,7 +1198,7 @@ function createLifeSkillService({
     }
 
     async function gatherFromNode(player, nodeDef, opts = {}) {
-        const crystalErr = checkCrystalsForbidden(nodeDef, opts, opts.calendarModifiers);
+        const crystalErr = checkCrystalsForbidden(nodeDef, opts, opts.calendarModifiers, opts.talentModifiers);
         if (crystalErr) return { ok: false, code: 'CRYSTALS_FORBIDDEN', reason: crystalErr };
 
         const charId = getCharId(player);
@@ -1100,9 +1215,10 @@ function createLifeSkillService({
             return { ok: true, idempotent: true, ref, nodeId, skillId };
         }
 
-        const [progress, profession] = await Promise.all([
+        const [progress, profession, talentModifiers] = await Promise.all([
             database.getProgress(charId, skillId),
             getProfession(charId),
+            resolveTalentModifiers(charId, player, opts.talentModifiers),
         ]);
         const skillLevel = progress ? progress.level : 1;
         const minLevel = getDefMinLevel(nodeDef);
@@ -1110,7 +1226,7 @@ function createLifeSkillService({
             return {
                 ok: false,
                 code: 'LEVEL_TOO_LOW',
-                reason: `Nível ${minLevel} em ${SKILL_META[skillId].label} necessário (atual: ${skillLevel}).`,
+                reason: `Nível ${minLevel} em ${formatSkillLabelPt(skillId)} necessário (atual: ${skillLevel}).`,
                 requiredLevel: minLevel,
                 currentLevel: skillLevel,
             };
@@ -1219,7 +1335,8 @@ function createLifeSkillService({
         const bonus = getProfessionBonus(profession, skillId, config);
         const globalYieldMult = Math.max(0.1, toFiniteNumber(config.scale.yieldMultiplier, 1));
         const ritualYieldMult = Math.max(1.0, toFiniteNumber(ritual.yieldMult, 1.0));
-        const seasonModifiers = resolveCalendarModifiers(opts.calendarModifiers, skillId);
+        const applySeason = config.integration?.applySeasonModifiers !== false;
+        const seasonModifiers = applySeason ? resolveCalendarModifiers(opts.calendarModifiers, skillId) : null;
         const seasonYieldMult = seasonModifiers ? seasonModifiers.yieldMult : 1.0;
         const resolveDropsFor = (targetNode) => (
             Array.isArray(targetNode.drops) && targetNode.drops.length > 0
@@ -1302,10 +1419,27 @@ function createLifeSkillService({
         const discovery = await discoverNode(player, nodeDef, opts);
         const xpBase = Math.max(0, toInt(nodeDef.xp ?? nodeDef.xpGain ?? 15, 15));
         const extraXpBase = extraNodes.reduce((acc, en) => acc + Math.max(0, Math.round(toInt(en.xp ?? en.xpGain ?? 10, 10) * 0.5)), 0);
-        const xpResult = await grantSkillXp(player, skillId, xpBase + extraXpBase, { source: `gather:${nodeId}` });
+        const talentXpMult = (config.integration?.applyTalentModifiers !== false && talentModifiers)
+            ? clampMultiplier(talentModifiers?.xp?.sourceMult?.item_collected ?? talentModifiers?.flat?.['xp.sourceMult.item_collected'], 0.5, 2.5, 1)
+            : 1;
+        const seasonXpMult = (seasonModifiers && opts.calendarModifiers?.classXpMult !== undefined)
+            ? clampMultiplier(opts.calendarModifiers.classXpMult, 0.5, 2.5, 1)
+            : 1;
+        const effectiveGatherXpBase = Math.round((xpBase + extraXpBase) * talentXpMult * seasonXpMult);
+        const xpResult = await grantSkillXp(player, skillId, effectiveGatherXpBase, { source: `gather:${nodeId}` });
 
         const nodeLabel = String(nodeDef.label || nodeId);
         const skillLabel = resolveGatherSkillLabel(skillId);
+        const characterXpResult = await grantCharacterXpIfEnabled({
+            player,
+            charId,
+            skillXp: xpResult?.amount || 0,
+            source: 'item_collected',
+            reference: `${ref}:charxp`,
+            reason: `Coleta em ${nodeLabel}`,
+            metadata: { skillId, nodeId, lifeskillAction: 'gather' },
+        });
+        const manaSpent = Math.max(0, toInt(opts.manaSpent, 0));
         const toolSummary = toolResult?.tool
             ? (() => {
                 const tVis = resolveItemMetaPt(toolResult.tool.itemId, toolResult.tool.label || toolResult.tool.itemId);
@@ -1350,6 +1484,8 @@ function createLifeSkillService({
             toolWear: wearResult,
             newlyDiscovered: discovery.newlyDiscovered,
             xpResult,
+            manaSpent,
+            ...(characterXpResult ? { characterXpResult } : {}),
             ...(seasonModifiers ? { seasonModifiers } : {}),
             ref,
         };
@@ -1373,12 +1509,14 @@ function createLifeSkillService({
             toolWear: wearResult,
             newlyDiscovered: discovery.newlyDiscovered,
             xpResult,
+            manaSpent,
+            ...(characterXpResult ? { characterXpResult } : {}),
             ...(seasonModifiers ? { seasonModifiers } : {}),
         };
     }
 
     async function executeRecipe(player, recipe, station, opts = {}) {
-        const crystalErr = checkCrystalsForbidden(recipe, station, opts);
+        const crystalErr = checkCrystalsForbidden(recipe, station, opts, opts.talentModifiers, opts.calendarModifiers);
         if (crystalErr) return { ok: false, code: 'CRYSTALS_FORBIDDEN', reason: crystalErr };
 
         const charId = getCharId(player);
@@ -1410,7 +1548,10 @@ function createLifeSkillService({
             };
         }
 
-        const progress = await database.getProgress(charId, skillId);
+        const [progress, talentModifiers] = await Promise.all([
+            database.getProgress(charId, skillId),
+            resolveTalentModifiers(charId, player, opts.talentModifiers),
+        ]);
         const skillLevel = progress ? progress.level : 1;
         const aptitudeLevel = progress ? progress.aptitude_level : 0;
         const minLevel = getDefMinLevel(recipe);
@@ -1418,7 +1559,7 @@ function createLifeSkillService({
             return {
                 ok: false,
                 code: 'LEVEL_TOO_LOW',
-                reason: `Nível ${minLevel} em ${SKILL_META[skillId].label} necessário (atual: ${skillLevel}).`,
+                reason: `Nível ${minLevel} em ${formatSkillLabelPt(skillId)} necessário (atual: ${skillLevel}).`,
                 requiredLevel: minLevel,
                 currentLevel: skillLevel,
             };
@@ -1622,8 +1763,25 @@ function createLifeSkillService({
         const outputMetadata = primaryOutput.metadata;
 
         const xpBase = Math.max(0, toInt(recipe.xp ?? recipe.xpGain ?? 25, 25));
-        const xpResult = await grantSkillXp(player, skillId, xpBase, { source: `recipe:${recipeId}` });
+        const applySeason = config.integration?.applySeasonModifiers !== false;
+        const seasonXpMult = (applySeason && opts.calendarModifiers?.classXpMult !== undefined)
+            ? clampMultiplier(opts.calendarModifiers.classXpMult, 0.5, 2.5, 1)
+            : 1;
+        const talentXpMult = (config.integration?.applyTalentModifiers !== false && talentModifiers)
+            ? clampMultiplier(talentModifiers?.xp?.sourceMult?.crafting ?? talentModifiers?.xp?.sourceMult?.item_collected ?? talentModifiers?.flat?.['xp.sourceMult.item_collected'], 0.5, 2.5, 1)
+            : 1;
+        const effectiveRecipeXpBase = Math.round(xpBase * seasonXpMult * talentXpMult);
+        const xpResult = await grantSkillXp(player, skillId, effectiveRecipeXpBase, { source: `recipe:${recipeId}` });
         const action = stage === 'refined' ? 'refine' : 'craft';
+        const characterXpResult = await grantCharacterXpIfEnabled({
+            player,
+            charId,
+            skillXp: xpResult?.amount || 0,
+            source: 'crafting',
+            reference: `${ref}:charxp`,
+            reason: `Fabricação: ${recipe.label || recipeId}`,
+            metadata: { skillId, recipeId, lifeskillAction: action },
+        });
 
         await database.appendLedger({
             ref,
@@ -1656,6 +1814,7 @@ function createLifeSkillService({
             quality: qualityResult,
             toolWear: wearResult,
             xpResult,
+            ...(characterXpResult ? { characterXpResult } : {}),
             ref,
         };
         emit(eventName, payload);
@@ -1879,6 +2038,7 @@ function createLifeSkillService({
         removeFurniturePlacement,
         buildBookPayload,
         computeStationFee,
+        computeRepairCost,
     });
 }
 

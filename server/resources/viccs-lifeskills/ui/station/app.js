@@ -10,6 +10,22 @@
 
     const HL_ICON_BASE = 'fw://resources/viccs-ui/ui/assets/hl/lifeskills/';
 
+    const SKILL_LABELS_PT = Object.freeze({
+        herbology: 'Herbologia',
+        potions: 'Poções',
+        mining: 'Mineração',
+        blacksmithing: 'Forja',
+        woodcutting: 'Corte de Madeira',
+        lenha: 'Corte de Madeira',
+        carpentry: 'Marcenaria',
+    });
+
+    function localizeSkillLabel(raw) {
+        const clean = String(raw || '').trim();
+        if (!clean) return 'Ofício';
+        return SKILL_LABELS_PT[clean.toLowerCase()] || clean;
+    }
+
     const $ = (id) => document.getElementById(id);
 
     const state = {
@@ -208,7 +224,7 @@
 
         const eyebrow = $('st-station-eyebrow');
         if (eyebrow) {
-            const skillName = String(st.skillLabel || st.skillName || 'OFÍCIO').toUpperCase();
+            const skillName = localizeSkillLabel(st.skillLabel || st.skillName || st.skillId || 'Ofício').toUpperCase();
             const loc = String(st.locationLabel || st.region || 'ESTAÇÃO DE TRABALHO').toUpperCase();
             setTextIfChanged(eyebrow, `${skillName} • ${loc}`);
         }

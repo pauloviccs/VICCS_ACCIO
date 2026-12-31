@@ -75,7 +75,7 @@
     };
 
     const NODE_SKILL_LABELS = {
-        woodcutting: 'Lenha',
+        woodcutting: 'Corte de Madeira',
         mining: 'Mineração',
         herbology: 'Herbologia',
     };
@@ -236,7 +236,7 @@
         if (NODE_SKILL_LABELS[raw]) return NODE_SKILL_LABELS[raw];
         if (blip?.skillLabel) return String(blip.skillLabel).trim();
         const icon = String(blip?.icon || '');
-        if (/WoodResource/i.test(icon)) return 'Lenha';
+        if (/WoodResource/i.test(icon)) return 'Corte de Madeira';
         if (/Moonstone/i.test(icon)) return 'Mineração';
         if (/Dittany|Mallowsweet|Fluxweed/i.test(icon)) return 'Herbologia';
         return 'Ofício';

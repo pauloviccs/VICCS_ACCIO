@@ -36,7 +36,7 @@
         },
         {
             id: 'woodcutting',
-            label: 'Lenha',
+            label: 'Corte de Madeira',
             icon: 'UI_T_WoodResource.png',
             aliases: ['woodcutting', 'lenha', 'madeira', 'corte', 'corte de madeira', 'forestry', 'wood'],
         },
@@ -263,7 +263,7 @@
         // ── Cabeçalho persistente ──
         const hero = el('header', 'ls-hero');
         const heroCopy = el('div', 'ls-hero-copy');
-        const heroSub = el('p', 'ls-hero-sub', 'Evolua os 6 ofícios do mundo bruxo dentro do teto do seu ano escolar e acumule Aptitude após atingir o limite.');
+        const heroSub = el('p', 'ls-hero-sub', 'Evolua os 6 ofícios do mundo bruxo dentro do teto do seu ano escolar e acumule Aptidão após atingir o limite.');
         heroCopy.append(
             el('span', 'ls-eyebrow', 'Livro de Ofícios • Maestria Artesanal'),
             el('h2', 'ls-hero-title', 'Ofícios & Especializações'),
@@ -283,7 +283,7 @@
 
         const capChip = el('div', 'ls-metric-chip');
         const capVal = el('div', 'ls-metric-val', 'Nv 15');
-        const capSub = el('span', 'ls-metric-sub', '1º Ano • XP extra gera Aptitude');
+        const capSub = el('span', 'ls-metric-sub', '1º Ano • XP extra gera Aptidão');
         capChip.append(el('span', 'ls-metric-label', 'Teto do Ano Escolar'), capVal, capSub);
 
         const bonusChip = el('div', 'ls-metric-chip');
@@ -479,8 +479,8 @@
         badgeSpecs.push({ cls: `ls-badge ${skill.specialized ? 'is-tier-high' : 'is-tier-low'}`, text: skill.tierRange });
         if (skill.aptitude > 0 || skill.atCap || skill.aptitudeXp > 0) {
             const aptText = skill.aptitude > 0
-                ? `Aptitude +${skill.aptitude}`
-                : (skill.aptitudeXp > 0 ? `Aptitude (${skill.aptitudeXp} XP)` : 'Aptitude Ativa');
+                ? `Aptidão +${skill.aptitude}`
+                : (skill.aptitudeXp > 0 ? `Aptidão (${skill.aptitudeXp} XP)` : 'Aptidão Ativa');
             badgeSpecs.push({ cls: 'ls-badge is-aptitude', text: aptText });
         }
         const bonusText = formatBonusLabel(skill.roleBonus);
@@ -590,7 +590,7 @@
         view.specText.textContent = `${activeSpecsCount}/${maxSpecs}`;
         view.specSub.textContent = activeSpecsCount >= maxSpecs ? 'Limite ativo · troque se desejar' : 'Libera receitas T4–T5';
         view.capVal.textContent = `Nv ${yearCap}`;
-        view.capSub.textContent = `${yearLabel} • XP extra gera Aptitude`;
+        view.capSub.textContent = `${yearLabel} • XP extra gera Aptidão`;
         view.bonusVal.textContent = globalRoleBonus || 'Nenhum ativo';
         view.bonusSub.textContent = globalRoleBonus ? 'Aplicado em XP / rendimento' : 'Sem modificador de profissão';
 
@@ -628,7 +628,7 @@
 
             const roundedPct = Math.round(skill.xpPct);
             ref.xpText.textContent = skill.atCap
-                ? `Pós-teto • ${skill.aptitudeXp} XP em Aptitude`
+                ? `Pós-teto • ${skill.aptitudeXp} XP em Aptidão`
                 : `${skill.xp} / ${skill.xpNext} XP`;
             ref.xpPct.textContent = `${roundedPct}%`;
             ref.xpTrack.setAttribute('aria-valuenow', String(roundedPct));

@@ -30,6 +30,29 @@
     "xpBonusPct": 15,
     "yieldBonusPct": 10
   },
+  "mana": {
+    "enabled": true,
+    "tierStepCost": 3,
+    "talentDiscountEnabled": true,
+    "pauseRegenWhileGathering": true,
+    "baseCostBySkill": {
+      "herbology": 6,
+      "mining": 10,
+      "woodcutting": 8
+    }
+  },
+  "integration": {
+    "characterXpRatio": 0.25,
+    "applyTalentModifiers": true,
+    "applySeasonModifiers": true,
+    "applyEconomyModifiers": true,
+    "furniturePlaceXp": 12
+  },
+  "gather": {
+    "progressMsBase": 2200,
+    "respawnSec": 120,
+    "interactRadiusCm": 1050
+  },
   "yearCaps": {
     "1": 15,
     "2": 22,

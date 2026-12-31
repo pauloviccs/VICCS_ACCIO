@@ -87,6 +87,86 @@ const SKILL_META = Object.freeze({
 
 const QUALITIES = Object.freeze(['common', 'fine', 'superior', 'masterwork']);
 
+const TOOL_TYPE_LABELS_PT = Object.freeze({
+    axe: 'Machado',
+    pickaxe: 'Picareta',
+    sickle: 'Foice',
+    cauldron: 'Caldeirão',
+    hammer: 'Martelo',
+    saw: 'Serra',
+});
+
+function formatSkillLabelPt(skillId) {
+    const clean = String(skillId || '').trim().toLowerCase();
+    if (!clean) return 'Ofício';
+    return SKILL_META[clean]?.label || String(skillId).trim();
+}
+
+function formatToolLabelPt(spec) {
+    const raw = String(spec || '').trim();
+    if (!raw) return 'Ferramenta apropriada';
+    const lower = raw.toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(TOOL_TYPE_LABELS_PT, lower)) {
+        return TOOL_TYPE_LABELS_PT[lower];
+    }
+    const match = lower.match(/^(?:ls_)?([a-z_]+?)(?:_t(\d+)|\*)?$/);
+    if (match) {
+        const baseType = match[1].replace(/_$/, '');
+        if (Object.prototype.hasOwnProperty.call(TOOL_TYPE_LABELS_PT, baseType)) {
+            const baseLabel = TOOL_TYPE_LABELS_PT[baseType];
+            return match[2] ? `${baseLabel} (T${match[2]})` : baseLabel;
+        }
+    }
+    for (const [toolKey, label] of Object.entries(TOOL_TYPE_LABELS_PT)) {
+        if (lower.includes(toolKey)) {
+            const tierMatch = lower.match(/_t(\d+)/);
+            return tierMatch ? `${label} (T${tierMatch[1]})` : label;
+        }
+    }
+    return raw;
+}
+
+/**
+ * Calcula o custo de mana para iniciar uma coleta de ofício.
+ * Respeita enable/disable, acréscimo por tier e desconto de talentos com clamp seguro.
+ */
+function computeGatherManaCost({
+    skillId = '',
+    tier = 1,
+    config = {},
+    talentModifiers = null,
+} = {}) {
+    const manaCfg = config?.mana;
+    if (!manaCfg || manaCfg.enabled !== true) return 0;
+
+    const cleanSkill = normalizeSkillId(skillId) || String(skillId || '').trim().toLowerCase();
+    const baseTable = manaCfg.baseCostBySkill && typeof manaCfg.baseCostBySkill === 'object'
+        ? manaCfg.baseCostBySkill
+        : {};
+    const rawBase = baseTable[cleanSkill];
+    const base = Number.isFinite(Number(rawBase)) ? Math.max(0, Number(rawBase)) : 8;
+    const rawStep = manaCfg.tierStepCost;
+    const tierStep = Number.isFinite(Number(rawStep)) ? Math.max(0, Number(rawStep)) : 3;
+    const tierNum = getTierNumber(tier);
+
+    let cost = base + (Math.max(0, tierNum - 1) * tierStep);
+
+    const allowTalentDiscount = manaCfg.talentDiscountEnabled !== false
+        && config?.integration?.applyTalentModifiers !== false;
+    if (allowTalentDiscount && talentModifiers && typeof talentModifiers === 'object') {
+        const rawMult = Number(
+            talentModifiers?.spells?.manaCostMult
+            ?? talentModifiers?.flat?.['spells.manaCostMult'],
+        );
+        if (Number.isFinite(rawMult) && rawMult > 0) {
+            const clampedMult = Math.max(0.55, Math.min(1.6, rawMult));
+            cost *= clampedMult;
+        }
+    }
+
+    return Math.max(1, Math.round(cost));
+}
+
 const DEFAULT_YEAR_CAPS = Object.freeze({
     1: 15,
     2: 22,
@@ -372,11 +452,15 @@ function getProfessionBonus(professionInput, skillId, config = {}) {
 module.exports = {
     SKILL_IDS,
     SKILL_META,
+    TOOL_TYPE_LABELS_PT,
     QUALITIES,
     DEFAULT_YEAR_CAPS,
     DEFAULT_PROFESSION_SKILL_MAP,
     isValidSkillId,
     normalizeSkillId,
+    formatSkillLabelPt,
+    formatToolLabelPt,
+    computeGatherManaCost,
     xpRequiredForLevel,
     getTierForLevel,
     getTierNumber,

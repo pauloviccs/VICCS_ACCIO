@@ -42,6 +42,16 @@
         wand_only: 'Aura de Varinha',
     });
 
+    const SKILL_LABELS_PT = Object.freeze({
+        herbology: 'Herbologia',
+        mining: 'Mineração',
+        woodcutting: 'Corte de Madeira',
+        lenha: 'Corte de Madeira',
+        potions: 'Poções',
+        blacksmithing: 'Forja',
+        carpentry: 'Marcenaria',
+    });
+
     function toFiniteNumber(value) {
         if (value === null || value === undefined || value === '' || typeof value === 'boolean') return null;
         const n = Number(value);
@@ -422,7 +432,8 @@
             const progress = resolveProgressTiming(node, item, focusKey, skill, mode, options);
             const badgeText = String(ritual.badge || '').trim()
                 || (mode === 'wand_only' && ritual.mastery ? 'Maestria' : MODE_LABELS[mode]);
-            const labelText = String(item.label || '').trim().slice(0, 48);
+            const rawLabel = String(item.label || '').trim();
+            const labelText = (SKILL_LABELS_PT[rawLabel.toLowerCase()] || rawLabel).slice(0, 48);
 
             const nextClass = `viccs-gf-node is-visible mode-${mode} skill-${skill}`;
             if (node.className !== nextClass) {

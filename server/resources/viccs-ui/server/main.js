@@ -2039,14 +2039,16 @@ function notifyLifeSkillCraft(payload, isRefined) {
     const qualityLabel = LIFESKILL_QUALITY_LABELS_PT[qualityKey] || qualityKey;
     const xpAmount = Math.max(0, Math.round(Number(payload?.xpResult?.amount) || 0));
     const feeGalleons = Math.max(0, Math.round(Number(payload?.feeGalleons) || 0));
+    const manaSpent = Math.max(0, Math.round(Number(payload?.manaSpent) || 0));
 
     const parts = [`${qty}x ${itemLabel} (${qualityLabel})`];
     if (xpAmount > 0) parts.push(`+${xpAmount} XP`);
     if (feeGalleons > 0) parts.push(`Taxa: ${feeGalleons} G`);
+    const manaSuffix = manaSpent > 0 ? ` · -${manaSpent} Mana` : '';
 
     notify(player, {
         title: isRefined ? 'Refino Concluído' : 'Fabricação Concluída',
-        description: parts.join(' • '),
+        description: `${parts.join(' • ')}${manaSuffix}`,
         tone: 'reward',
         duration: 4000,
     });
@@ -2095,12 +2097,14 @@ Events.on('viccs:lifeskill:gathered', (payload) => {
     if (summaryParts.length === 0) return;
     const xpAmount = Math.max(0, Math.round(Number(payload?.xpResult?.amount) || 0));
     const areaCount = Array.isArray(payload?.areaTargets) ? payload.areaTargets.length : 0;
+    const manaSpent = Math.max(0, Math.round(Number(payload?.manaSpent) || 0));
     const extras = [];
     if (xpAmount > 0) extras.push(`+${xpAmount} XP`);
     if (areaCount > 0) extras.push(`Área +${areaCount}`);
+    const manaSuffix = manaSpent > 0 ? ` · -${manaSpent} Mana` : '';
     const description = extras.length > 0
-        ? `${summaryParts.join(', ')} • ${extras.join(' • ')}`
-        : summaryParts.join(', ');
+        ? `${summaryParts.join(', ')} • ${extras.join(' • ')}${manaSuffix}`
+        : `${summaryParts.join(', ')}${manaSuffix}`;
     notify(player, {
         title: payload?.bonusProc ? 'Coleta Abundante' : 'Coleta Concluída',
         description,
@@ -2195,12 +2199,12 @@ Events.on('viccs:lifeskill:aptitudeUp', (payload) => {
             skillId: payload?.skillId || null,
             skillLabel: skillName,
             aptitudeLevel,
-            rewards: [`+1 Aptitude em ${skillName}`],
+            rewards: [`+1 Aptidão em ${skillName}`],
         }));
     } catch (_) {}
     notify(player, {
         title: 'Aptidão Elevada',
-        description: `Aptitude +1 em ${skillName}!`,
+        description: `Aptidão +1 em ${skillName}!`,
         tone: 'reward',
         duration: 4500,
     });

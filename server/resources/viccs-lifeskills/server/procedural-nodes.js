@@ -170,7 +170,7 @@ function createProceduralNodeRegistry(options = {}) {
     const maxCandidatesPerBatch = Math.max(1, Math.min(24, Math.trunc(Number(cfg.maxCandidatesPerBatch)) || 8));
     const maxDiscoveryDistanceCm = Math.max(100, Number(cfg.maxDiscoveryDistanceCm) || 2200);
     const minReportIntervalMs = Math.max(0, Math.trunc(Number(cfg.minReportIntervalMs)) || 0);
-    const respawnSec = Math.max(1, Math.trunc(Number(cfg.respawnSec)) || 120);
+    let respawnSec = Math.max(1, Math.trunc(Number(cfg.respawnSec)) || 120);
     const cooldownMs = Math.max(0, Math.trunc(Number(cfg.cooldownMs)) || 1500);
     const dedupCellCm = Math.max(50, Number(cfg.dedupCellCm) || 200);
 
@@ -658,6 +658,50 @@ function createProceduralNodeRegistry(options = {}) {
         lastReportByPlayer.clear();
     }
 
+    function updateConfig(next = {}) {
+        if (!next || typeof next !== 'object') {
+            return {
+                ok: false,
+                respawnSec,
+                radiusCm: cfg.radiusCm,
+                promptDistanceCm: cfg.promptDistanceCm,
+                progressMs: cfg.progressMs,
+                updatedNodes: 0,
+            };
+        }
+        if (next.respawnSec !== undefined && Number.isFinite(Number(next.respawnSec))) {
+            respawnSec = Math.max(1, Math.trunc(Number(next.respawnSec)));
+            cfg.respawnSec = respawnSec;
+        }
+        if (next.radiusCm !== undefined && Number.isFinite(Number(next.radiusCm))) {
+            cfg.radiusCm = Math.max(100, Number(next.radiusCm));
+        }
+        if (next.promptDistanceCm !== undefined && Number.isFinite(Number(next.promptDistanceCm))) {
+            cfg.promptDistanceCm = Math.max(100, Number(next.promptDistanceCm));
+        }
+        if (next.progressMs !== undefined && Number.isFinite(Number(next.progressMs))) {
+            cfg.progressMs = Math.max(400, Math.trunc(Number(next.progressMs)));
+        }
+
+        let updatedNodes = 0;
+        for (const rec of nodes.values()) {
+            rec.def.respawnSec = respawnSec;
+            rec.def.radius = cfg.radiusCm;
+            rec.def.promptDistance = cfg.promptDistanceCm;
+            rec.def.progressMs = cfg.progressMs;
+            updatedNodes += 1;
+        }
+
+        return {
+            ok: true,
+            respawnSec,
+            radiusCm: cfg.radiusCm,
+            promptDistanceCm: cfg.promptDistanceCm,
+            progressMs: cfg.progressMs,
+            updatedNodes,
+        };
+    }
+
     function getStats() {
         return {
             activeNodes: nodes.size,
@@ -669,6 +713,10 @@ function createProceduralNodeRegistry(options = {}) {
             totalHarvested,
             totalRespawned,
             trackedPlayers: playerNodes.size,
+            respawnSec,
+            radiusCm: cfg.radiusCm,
+            promptDistanceCm: cfg.promptDistanceCm,
+            progressMs: cfg.progressMs,
         };
     }
 
@@ -680,6 +728,7 @@ function createProceduralNodeRegistry(options = {}) {
         getNode,
         getNodesForPlayer,
         handlePlayerDisconnect,
+        updateConfig,
         attachEvents,
         stop,
         getStats,

@@ -87,7 +87,7 @@ function createWorldMapBridge({
     });
     const NODE_FALLBACK_ICON = 'fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Category_Forage.png';
     const NODE_SKILL_LABELS = Object.freeze({
-        woodcutting: 'Lenha',
+        woodcutting: 'Corte de Madeira',
         mining: 'Mineração',
         herbology: 'Herbologia',
     });

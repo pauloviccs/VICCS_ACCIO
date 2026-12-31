@@ -284,6 +284,7 @@ function createWorldInteractionService({
     checkRequiredTool = null,
     checkWandReady = null,
     resolveToolLabel = null,
+    keepDiegeticOnCooldown = false,
     onNodeInteract = null,
     onStationInteract = null,
 } = {}) {
@@ -324,7 +325,7 @@ function createWorldInteractionService({
         }
     }
 
-    function registerDiegetic(node) {
+    function registerDiegetic(node, stateOpts = {}) {
         if (!node || !node.diegetic || node.diegetic.enabled === false) return false;
         const dropId = diegeticIdFor(node.id);
         const promptDistance = Math.round(clamp(node.promptDistance, 25, 2000, BASE_DEFAULTS.promptDistance));
@@ -338,6 +339,14 @@ function createWorldInteractionService({
             : null;
         const requiredTool = node.requiredTool || null;
         const requiredToolLabel = formatToolLabel(requiredTool, node);
+
+        const opts = stateOpts && typeof stateOpts === 'object' ? stateOpts : {};
+        const cooldown = Boolean(opts.cooldown);
+        const rawRespawnAt = toFiniteNumber(opts.respawnAt);
+        const respawnAt = cooldown && rawRespawnAt !== null && rawRespawnAt > 0 ? rawRespawnAt : null;
+        const rawTotalMs = toFiniteNumber(opts.cooldownTotalMs);
+        const cooldownTotalMs = cooldown && rawTotalMs !== null && rawTotalMs > 0 ? Math.round(rawTotalMs) : 0;
+
         emitEvent('viccs:worldDrops:register', {
             id: dropId,
             label: node.label,
@@ -353,6 +362,10 @@ function createWorldInteractionService({
             icon,
             requiredTool,
             requiredToolLabel,
+            cooldown,
+            depleted: cooldown,
+            respawnAt,
+            cooldownTotalMs,
         });
         diegeticActive.add(node.id);
         return true;
@@ -493,6 +506,8 @@ function createWorldInteractionService({
         }
         if (respawnAt !== undefined && ts >= respawnAt) {
             harvestedUntil.delete(nodeId);
+            clearRespawnTimer(nodeId);
+            registerDiegetic(node, { cooldown: false, respawnAt: null, cooldownTotalMs: 0 });
         }
 
         const pKey = playerKeyOf(ctx.player);
@@ -704,11 +719,18 @@ function createWorldInteractionService({
         const adapter = getInteractAdapter();
         let registered = 0;
         let beacons = 0;
+        const ts = now();
         for (const node of nodes.values()) {
             if (registerInInteract(node, adapter)) registered += 1;
             const respawnAt = harvestedUntil.get(node.id);
-            const isRespawning = respawnAt !== undefined && now() < respawnAt;
-            if (!isRespawning && registerDiegetic(node)) beacons += 1;
+            const isRespawning = respawnAt !== undefined && ts < respawnAt;
+            if (respawnAt !== undefined && !isRespawning) {
+                harvestedUntil.delete(node.id);
+            }
+            const stateOpts = isRespawning
+                ? { cooldown: true, respawnAt, cooldownTotalMs: node.respawnSec * 1000 }
+                : { cooldown: false, respawnAt: null, cooldownTotalMs: 0 };
+            if (registerDiegetic(node, stateOpts)) beacons += 1;
         }
         return { total: nodes.size, registered, beacons };
     }
@@ -736,8 +758,15 @@ function createWorldInteractionService({
         nodes.set(node.id, node);
         const interactRegistered = registerInInteract(node);
         const respawnAt = harvestedUntil.get(node.id);
-        const isRespawning = respawnAt !== undefined && now() < respawnAt;
-        const diegeticRegistered = !isRespawning ? registerDiegetic(node) : false;
+        const ts = now();
+        const isRespawning = respawnAt !== undefined && ts < respawnAt;
+        if (respawnAt !== undefined && !isRespawning) {
+            harvestedUntil.delete(node.id);
+        }
+        const stateOpts = isRespawning
+            ? { cooldown: true, respawnAt, cooldownTotalMs: node.respawnSec * 1000 }
+            : { cooldown: false, respawnAt: null, cooldownTotalMs: 0 };
+        const diegeticRegistered = registerDiegetic(node, stateOpts);
         return {
             ok: true,
             node: cloneNode(node),
@@ -760,7 +789,7 @@ function createWorldInteractionService({
         return nodes.delete(key);
     }
 
-    function markHarvested(id) {
+    function markHarvested(id, opts = {}) {
         const key = String(id ?? '').trim();
         const node = nodes.get(key);
         if (!node) return { ok: false, reason: 'not_found' };
@@ -778,9 +807,28 @@ function createWorldInteractionService({
             return { ok: true, nodeId: node.id, respawnAt: null, diegeticRemoved: false };
         }
 
-        const respawnAt = ts + (node.respawnSec * 1000);
+        const delayMs = node.respawnSec * 1000;
+        const respawnAt = ts + delayMs;
         harvestedUntil.set(key, respawnAt);
-        const diegeticRemoved = removeDiegetic(key);
+
+        // Mantem o brilho em estado de cooldown nos nos procedurais (ou quando solicitado
+        // via keepDiegetic/keepDiegeticOnCooldown), preservando compatibilidade com testes
+        // legados de nos estaticos que verificam diegeticRemoved === true (fix-3012c).
+        const keepDiegetic = opts && typeof opts === 'object' && opts.keepDiegetic !== undefined
+            ? Boolean(opts.keepDiegetic)
+            : (node.kind === 'node' && (keepDiegeticOnCooldown === true || node.metadata?.procedural === true));
+
+        let diegeticRemoved = false;
+        let diegeticUpdated = false;
+        if (node.kind === 'node' && keepDiegetic) {
+            diegeticUpdated = registerDiegetic(node, {
+                cooldown: true,
+                respawnAt,
+                cooldownTotalMs: delayMs,
+            });
+        } else {
+            diegeticRemoved = removeDiegetic(key);
+        }
 
         emitEvent('viccs:worldInteraction:harvested', {
             nodeId: node.id,
@@ -788,17 +836,17 @@ function createWorldInteractionService({
             subtype: node.subtype,
             respawnAt,
             respawnSec: node.respawnSec,
+            cooldownTotalMs: delayMs,
         });
 
         if (!stopped) {
-            const delayMs = node.respawnSec * 1000;
             const handle = setTimeoutFn(() => {
                 respawnTimers.delete(key);
                 if (stopped) return;
                 harvestedUntil.delete(key);
                 const current = nodes.get(key);
                 if (!current) return;
-                registerDiegetic(current);
+                registerDiegetic(current, { cooldown: false, respawnAt: null, cooldownTotalMs: 0 });
                 emitEvent('viccs:worldInteraction:respawned', {
                     nodeId: current.id,
                     kind: current.kind,
@@ -810,7 +858,15 @@ function createWorldInteractionService({
             respawnTimers.set(key, handle);
         }
 
-        return { ok: true, nodeId: node.id, respawnAt, respawnSec: node.respawnSec, diegeticRemoved };
+        return {
+            ok: true,
+            nodeId: node.id,
+            respawnAt,
+            respawnSec: node.respawnSec,
+            cooldownTotalMs: delayMs,
+            diegeticRemoved,
+            diegeticUpdated,
+        };
     }
 
     function reload() {

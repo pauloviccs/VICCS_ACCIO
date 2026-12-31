@@ -18,11 +18,18 @@
             enabled: true,
             sfxEnabled: true,
             volume: 0.7,
+            opacity: 1.0,
+            scale: 1.0,
+            leftPct: null,
+            topPct: null,
         },
         worldDrops: {
             enabled: true,
             distanceM: 12,
             intensity: 0.7,
+            color: '#F5C451',
+            opacity: 0.85,
+            size: 1.0,
         },
         seasonClock: {
             enabled: true,
@@ -61,11 +68,22 @@
                 enabled: n.enabled !== false,
                 sfxEnabled: n.sfxEnabled !== false,
                 volume: Math.round(clampNum(n.volume, 0, 1, DEFAULTS.notifications.volume) * 100) / 100,
+                opacity: Math.round(clampNum(n.opacity, 0.2, 1.0, DEFAULTS.notifications.opacity) * 100) / 100,
+                scale: Math.round(clampNum(n.scale, 0.7, 1.4, DEFAULTS.notifications.scale) * 100) / 100,
+                leftPct: n.leftPct !== null && n.leftPct !== undefined && n.leftPct !== '' && Number.isFinite(Number(n.leftPct))
+                    ? Math.round(clampNum(n.leftPct, 0, 92, 0) * 100) / 100
+                    : null,
+                topPct: n.topPct !== null && n.topPct !== undefined && n.topPct !== '' && Number.isFinite(Number(n.topPct))
+                    ? Math.round(clampNum(n.topPct, 0, 92, 0) * 100) / 100
+                    : null,
             },
             worldDrops: {
                 enabled: w.enabled !== false,
                 distanceM: Math.round(clampNum(w.distanceM, 3, 30, DEFAULTS.worldDrops.distanceM)),
                 intensity: Math.round(clampNum(w.intensity, 0.1, 1.0, DEFAULTS.worldDrops.intensity) * 100) / 100,
+                color: validHex(w.color, DEFAULTS.worldDrops.color),
+                opacity: Math.round(clampNum(w.opacity, 0.15, 1.0, DEFAULTS.worldDrops.opacity) * 100) / 100,
+                size: Math.round(clampNum(w.size, 0.5, 2.0, DEFAULTS.worldDrops.size) * 100) / 100,
             },
             seasonClock: {
                 enabled: sc.enabled !== false,
@@ -181,6 +199,9 @@
             makeCheckbox('Sinalizar itens no chão', draft.worldDrops.enabled, (v) => { draft.worldDrops.enabled = v; }),
             makeRange('Distância', draft.worldDrops.distanceM, 3, 30, 1, (v) => `${Math.round(v)} m`, (v) => { draft.worldDrops.distanceM = Math.round(v); }),
             makeRange('Intensidade', draft.worldDrops.intensity, 0.1, 1.0, 0.05, (v) => `${Math.round(v * 100)}%`, (v) => { draft.worldDrops.intensity = v; }),
+            makeColor('Cor do brilho', draft.worldDrops.color, (v) => { draft.worldDrops.color = v; }),
+            makeRange('Opacidade do brilho', draft.worldDrops.opacity, 0.15, 1.0, 0.05, (v) => `${Math.round(v * 100)}%`, (v) => { draft.worldDrops.opacity = v; }),
+            makeRange('Tamanho do brilho', draft.worldDrops.size, 0.5, 2.0, 0.05, (v) => `${v.toFixed(2)}x`, (v) => { draft.worldDrops.size = v; }),
         );
         dropCard.append(dropHead, dropGrid);
 

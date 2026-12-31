@@ -896,7 +896,7 @@ function buildLogoutConfigPayload(cfg = {}) {
 }
 
 const HUD_LAYOUT_MAX_SLOTS = 5;
-const HUD_LAYOUT_WIDGETS = Object.freeze(['compass', 'quests', 'vitals', 'spells', 'seasonClock']);
+const HUD_LAYOUT_WIDGETS = Object.freeze(['compass', 'quests', 'vitals', 'spells', 'seasonClock', 'notifications']);
 
 function normalizeHudSlotName(rawName, slotIndex = 1) {
     const fallback = `Slot ${Math.max(1, Math.min(HUD_LAYOUT_MAX_SLOTS, Math.trunc(Number(slotIndex) || 1)))}`;

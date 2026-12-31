@@ -198,6 +198,17 @@
             </div>
         </div>
 
+        <!-- Âncora arrastável de Notificações (visível apenas no Editor de HUD) -->
+        <div id="hud-notify-anchor" class="hud-notify-anchor" data-hud-widget="notifications" data-widget-label="Notificações" aria-hidden="true">
+            <div class="hud-notify-preview">
+                <span class="hud-notify-preview-accent" aria-hidden="true"></span>
+                <div class="hud-notify-preview-copy">
+                    <strong class="hud-notify-preview-title">Prévia de Notificação</strong>
+                    <span class="hud-notify-preview-sub">Arraste para definir onde os avisos aparecerão.</span>
+                </div>
+            </div>
+        </div>
+
         <!-- Barra Flutuante do Editor Visual da HUD -->
         <section id="hud-editor-bar" class="hud-editor-bar frame hidden" aria-label="Editor de Posição da HUD">
             <div class="hud-editor-head">
@@ -220,6 +231,46 @@
             <div class="hud-editor-vis-wrap">
                 <span class="hud-editor-vis-label">Elementos Visíveis na HUD</span>
                 <div id="hud-ed-vis-list" class="hud-editor-vis-list"></div>
+            </div>
+            <div class="hud-editor-prefs-grid">
+                <div class="hud-ed-pref-card">
+                    <div class="hud-ed-pref-head">
+                        <span class="hud-editor-vis-label">Brilho dos Nós</span>
+                        <label class="hud-ed-check">
+                            <input type="checkbox" id="hud-ed-glow-enabled" checked />
+                            <span>Ativo</span>
+                        </label>
+                    </div>
+                    <div class="hud-ed-pref-row">
+                        <label class="hud-ed-pref-field is-color">
+                            <span>Cor</span>
+                            <input type="color" id="hud-ed-glow-color" class="hud-ed-color" value="#F5C451" />
+                        </label>
+                        <label class="hud-ed-pref-field grow">
+                            <span>Opacidade <strong id="hud-ed-glow-opacity-val">85%</strong></span>
+                            <input type="range" id="hud-ed-glow-opacity" class="hud-ed-range" min="0.15" max="1" step="0.05" value="0.85" />
+                        </label>
+                        <label class="hud-ed-pref-field grow">
+                            <span>Tamanho <strong id="hud-ed-glow-size-val">1.00x</strong></span>
+                            <input type="range" id="hud-ed-glow-size" class="hud-ed-range" min="0.5" max="2" step="0.05" value="1" />
+                        </label>
+                    </div>
+                </div>
+                <div class="hud-ed-pref-card">
+                    <div class="hud-ed-pref-head">
+                        <span class="hud-editor-vis-label">Notificações</span>
+                        <label class="hud-ed-check">
+                            <input type="checkbox" id="hud-ed-notif-enabled" checked />
+                            <span>Ativo</span>
+                        </label>
+                    </div>
+                    <div class="hud-ed-pref-row">
+                        <label class="hud-ed-pref-field grow">
+                            <span>Opacidade <strong id="hud-ed-notif-opacity-val">100%</strong></span>
+                            <input type="range" id="hud-ed-notif-opacity" class="hud-ed-range" min="0.2" max="1" step="0.05" value="1" />
+                        </label>
+                    </div>
+                </div>
             </div>
             <div class="hud-editor-actions">
                 <button type="button" id="hud-ed-save" class="btn-primary btn-sm">Salvar &amp; Aplicar</button>

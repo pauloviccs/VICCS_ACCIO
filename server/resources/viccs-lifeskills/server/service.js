@@ -106,6 +106,51 @@ function cloneConfig(raw) {
     };
 }
 
+const INVENTORY_ERROR_MESSAGES_PT = Object.freeze({
+    HMP_INVENTORY_OVERWEIGHT: 'Sua mochila está pesada demais para carregar este recurso. Libere peso antes de coletar.',
+    HMP_INVENTORY_FULL: 'Sem espaço livre na mochila para guardar este recurso.',
+    HMP_INVENTORY_NOT_ENOUGH: 'Quantidade insuficiente deste item na mochila.',
+    HMP_INVENTORY_ITEM_UNKNOWN: 'Item desconhecido no inventário.',
+    HMP_INVENTORY_NO_CHARACTER: 'Nenhum personagem ativo encontrado.',
+    HMP_INVENTORY_NATIVE_OFFLINE: 'Itens nativos exigem um jogador conectado.',
+    HMP_INVENTORY_SLOT_EMPTY: 'Este espaço da mochila está vazio.',
+    HMP_INVENTORY_NOT_USABLE: 'Este item não pode ser usado agora.',
+});
+
+function translateInventoryError(err) {
+    const code = String(err?.code || '').trim().toUpperCase();
+    if (code && INVENTORY_ERROR_MESSAGES_PT[code]) {
+        return INVENTORY_ERROR_MESSAGES_PT[code];
+    }
+    const rawMsg = err instanceof Error ? err.message : String(err ?? '');
+    const msg = rawMsg.trim();
+    if (/cannot carry that much weight|overweight/i.test(msg)) {
+        return INVENTORY_ERROR_MESSAGES_PT.HMP_INVENTORY_OVERWEIGHT;
+    }
+    if (/not enough inventory slots|inventory full/i.test(msg)) {
+        return INVENTORY_ERROR_MESSAGES_PT.HMP_INVENTORY_FULL;
+    }
+    if (/not enough/i.test(msg)) {
+        return INVENTORY_ERROR_MESSAGES_PT.HMP_INVENTORY_NOT_ENOUGH;
+    }
+    if (/unknown item/i.test(msg)) {
+        return INVENTORY_ERROR_MESSAGES_PT.HMP_INVENTORY_ITEM_UNKNOWN;
+    }
+    if (/no character is active/i.test(msg)) {
+        return INVENTORY_ERROR_MESSAGES_PT.HMP_INVENTORY_NO_CHARACTER;
+    }
+    if (/native items require an online player/i.test(msg)) {
+        return INVENTORY_ERROR_MESSAGES_PT.HMP_INVENTORY_NATIVE_OFFLINE;
+    }
+    if (/slot is empty/i.test(msg)) {
+        return INVENTORY_ERROR_MESSAGES_PT.HMP_INVENTORY_SLOT_EMPTY;
+    }
+    if (/cannot be used/i.test(msg)) {
+        return INVENTORY_ERROR_MESSAGES_PT.HMP_INVENTORY_NOT_USABLE;
+    }
+    return msg || 'Falha ao atualizar a mochila.';
+}
+
 function checkCrystalsForbidden(...sources) {
     for (const src of sources) {
         if (!src || typeof src !== 'object') continue;
@@ -1250,7 +1295,7 @@ function createLifeSkillService({
             return {
                 ok: false,
                 code: 'DELIVERY_FAILED',
-                reason: err instanceof Error ? err.message : String(err),
+                reason: translateInventoryError(err),
             };
         }
 
@@ -1494,7 +1539,7 @@ function createLifeSkillService({
             return {
                 ok: false,
                 code: 'INGREDIENT_CONSUME_ERROR',
-                reason: err instanceof Error ? err.message : String(err),
+                reason: translateInventoryError(err),
             };
         }
 
@@ -1537,7 +1582,9 @@ function createLifeSkillService({
                 };
                 const addRes = await invApi.inventory.add(player, outItemId, outQty, { metadata: outMeta });
                 if (addRes === false || (addRes && typeof addRes === 'object' && addRes.ok === false)) {
-                    throw new Error(addRes?.reason || `Falha ao entregar item fabricado '${outItemId}'.`);
+                    const deliveryErr = new Error(addRes?.reason || `Falha ao entregar item fabricado '${outItemId}'.`);
+                    if (addRes?.code) deliveryErr.code = addRes.code;
+                    throw deliveryErr;
                 }
                 deliveredOutputs.push({ itemId: outItemId, qty: outQty, metadata: outMeta });
             }
@@ -1550,7 +1597,7 @@ function createLifeSkillService({
             return {
                 ok: false,
                 code: 'OUTPUT_DELIVERY_FAILED',
-                reason: `Falha ao entregar produto (${err instanceof Error ? err.message : String(err)}); ingredientes e taxa estornados.`,
+                reason: `Falha ao entregar produto (${translateInventoryError(err)}); ingredientes e taxa estornados.`,
             };
         }
 
@@ -1838,4 +1885,5 @@ function createLifeSkillService({
 module.exports = {
     createLifeSkillService,
     checkCrystalsForbidden,
+    translateInventoryError,
 };

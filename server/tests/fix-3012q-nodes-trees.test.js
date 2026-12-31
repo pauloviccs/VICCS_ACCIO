@@ -189,18 +189,17 @@ test('client/procedural-nodes: anchorToGround (hit vertical, bounds.min.z, fallb
     assert.equal(r3.groundAnchored, false);
 });
 
-test('client/gather-vfx: Shapes.create usa {from,to}, ignora linha < 2cm e woodcutting fica na base', () => {
+test('client/gather-vfx: 12r usa apenas VFX Niagara na base (zero Shapes.create e zero warning)', () => {
     const wc = gatherVfx.CHAIN_PROFILES.woodcutting;
     assert.equal(wc.targetHeightOffset, 42);
-    assert.deepEqual([...wc.trunkRingOffsets], [8, 42, 78]);
 
     const shapes = [];
+    const fxSpawns = [];
     const warnings = [];
     const ctrl = gatherVfx.createGatherVfxController({
         localPlayer: {
             getPosition: () => ({ x: 0, y: 0, z: 0 }),
             getRotation: () => ({ yaw: 0 }),
-            playAbility: () => true,
         },
         shapes: {
             create(key, spec) {
@@ -209,7 +208,13 @@ test('client/gather-vfx: Shapes.create usa {from,to}, ignora linha < 2cm e woodc
             },
             destroy() {},
         },
-        fx: { spawn: () => 1, destroy() {} },
+        fx: {
+            spawn(asset, opts) {
+                fxSpawns.push({ asset, opts });
+                return fxSpawns.length;
+            },
+            destroy() {},
+        },
         logger: { warn: (m) => warnings.push(m) },
         isAudioAllowed: () => false,
         setTimeoutFn: () => 1,
@@ -217,26 +222,14 @@ test('client/gather-vfx: Shapes.create usa {from,to}, ignora linha < 2cm e woodc
     });
 
     for (const skill of ['herbology', 'mining', 'woodcutting']) {
-        ctrl.startGather({ skillId: skill, position: { x: 250, y: 0, z: 0 } });
-        ctrl.completeGather({ skillId: skill, position: { x: 250, y: 0, z: 0 } });
+        const sRes = ctrl.startGather({ skillId: skill, position: { x: 250, y: 0, z: 0 } });
+        const cRes = ctrl.completeGather({ skillId: skill, position: { x: 250, y: 0, z: 0 } });
+        assert.equal(sRes.shapesCount, 0);
+        assert.equal(cRes.shapesCount, 0);
     }
-    const lineShapes = shapes.filter((s) => s.spec.type === 'line');
-    assert.equal(lineShapes.length, 4, 'deve emitir herb-line, mine-line, wood-line e wood-complete-line');
-    for (const s of lineShapes) {
-        assert.ok(s.spec.from && s.spec.to, `${s.key} deve usar from/to`);
-        assert.equal(s.spec.start, undefined, `${s.key} não deve usar start`);
-        assert.equal(s.spec.end, undefined, `${s.key} não deve usar end`);
-        const d = Math.hypot(s.spec.to.x - s.spec.from.x, s.spec.to.y - s.spec.from.y, s.spec.to.z - s.spec.from.z);
-        assert.ok(d >= 2, `${s.key} deve ter distância >= 2 cm`);
-    }
-
-    // Linha com distância < 2 cm (target exatamente no muzzle) deve ser ignorada sem warning
-    shapes.length = 0;
-    warnings.length = 0;
-    // muzzle = (58, 0, 128); woodcutting target = rawTarget.z + 42 => rawTarget = (58, 0, 86) => dist = 0
-    ctrl.completeGather({ skillId: 'woodcutting', position: { x: 58, y: 0, z: 86 } });
-    assert.equal(shapes.filter((s) => s.spec.type === 'line').length, 0, 'linha com dist < 2cm deve ser ignorada');
-    assert.equal(warnings.length, 0, 'não deve logar warning para linha < 2cm');
+    assert.equal(shapes.length, 0, '12r não deve mais criar formas geométricas via Shapes.create');
+    assert.ok(fxSpawns.length >= 12, 'todas as 3 cadeias devem spawnar camadas Niagara');
+    assert.equal(warnings.length, 0, 'não deve logar warning durante coleta');
     ctrl.stop();
 });
 

@@ -102,7 +102,7 @@ function resolveInteractionKey(kind, rawKey) {
     return 'f';
 }
 
-function copyMetaFields(src, target) {
+function copyMetaFields(src, target, ts = null) {
     if (!src || !target) return target;
     target.interactionKey = resolveInteractionKey(src.kind, src.interactionKey);
     if (src.distanceM !== undefined) target.distanceM = src.distanceM;
@@ -114,6 +114,18 @@ function copyMetaFields(src, target) {
     if (src.icon) target.icon = src.icon;
     if (src.requiredTool) target.requiredTool = src.requiredTool;
     if (src.requiredToolLabel) target.requiredToolLabel = src.requiredToolLabel;
+
+    const rawRespawnAt = toFiniteNumber(src.respawnAt);
+    const respawnAt = rawRespawnAt !== null && rawRespawnAt > 0 ? rawRespawnAt : null;
+    const rawTotalMs = toFiniteNumber(src.cooldownTotalMs);
+    const cooldownTotalMs = rawTotalMs !== null && rawTotalMs > 0 ? Math.round(rawTotalMs) : 0;
+    const expired = respawnAt !== null && ts !== null && respawnAt <= ts;
+    const isCooldown = !expired && Boolean(src.cooldown || src.depleted);
+
+    target.cooldown = isCooldown;
+    target.depleted = isCooldown;
+    target.respawnAt = isCooldown ? respawnAt : null;
+    target.cooldownTotalMs = isCooldown ? cooldownTotalMs : 0;
     return target;
 }
 
@@ -256,9 +268,19 @@ function createWorldDropService({
         if (typeof input.requiredTool === 'string' && input.requiredTool.trim()) record.requiredTool = input.requiredTool.trim().slice(0, 64);
         if (typeof input.requiredToolLabel === 'string' && input.requiredToolLabel.trim()) record.requiredToolLabel = sanitizeLabel(input.requiredToolLabel, '');
 
+        const rawRespawnAt = toFiniteNumber(input.respawnAt);
+        const respawnAt = rawRespawnAt !== null && rawRespawnAt > 0 ? rawRespawnAt : null;
+        const rawTotalMs = toFiniteNumber(input.cooldownTotalMs);
+        const cooldownTotalMs = rawTotalMs !== null && rawTotalMs > 0 ? Math.round(rawTotalMs) : 0;
+        const cooldownActive = Boolean(input.cooldown || input.depleted) && (respawnAt === null || respawnAt > ts);
+        record.cooldown = cooldownActive;
+        record.depleted = cooldownActive;
+        record.respawnAt = cooldownActive ? respawnAt : null;
+        record.cooldownTotalMs = cooldownActive ? cooldownTotalMs : 0;
+
         dynamicDrops.set(id, record);
         evictDynamicIfNeeded();
-        return { ok: true, drop: copyMetaFields(record, { id: record.id, label: record.label, kind: record.kind, pos: { ...record.pos } }) };
+        return { ok: true, drop: copyMetaFields(record, { id: record.id, label: record.label, kind: record.kind, pos: { ...record.pos } }, ts) };
     }
 
     function removeDrop(raw) {
@@ -337,7 +359,7 @@ function createWorldDropService({
                 label: drop.label,
                 kind: drop.kind,
                 pos: { ...drop.pos },
-            }));
+            }, ts));
         }
         for (const item of lootables) {
             combined.push(copyMetaFields(item, {
@@ -345,17 +367,17 @@ function createWorldDropService({
                 label: item.label,
                 kind: item.kind,
                 pos: { ...item.pos },
-            }));
+            }, ts));
         }
         return combined;
     }
 
-    function getNearbyDrops(pos, maxDistCm = safeMaxDistCm, allDrops = null) {
+    function getNearbyDrops(pos, maxDistCm = safeMaxDistCm, allDrops = null, ts = now()) {
         const origin = normalizePos(pos);
         if (!origin) return [];
         const limit = Math.max(100, Math.min(safeMaxDistCm, toFiniteNumber(maxDistCm) ?? safeMaxDistCm));
         const limitSq = limit * limit;
-        const source = Array.isArray(allDrops) ? allDrops : listDrops();
+        const source = Array.isArray(allDrops) ? allDrops : listDrops(ts);
         const ranked = [];
         for (const item of source) {
             const dx = item.pos.x - origin.x;
@@ -371,7 +393,7 @@ function createWorldDropService({
             label: r.item.label,
             kind: r.item.kind,
             pos: { x: r.item.pos.x, y: r.item.pos.y, z: r.item.pos.z },
-        }));
+        }, ts));
     }
 
     function buildSignature(items) {
@@ -379,7 +401,7 @@ function createWorldDropService({
         let sig = '';
         for (let i = 0; i < items.length; i += 1) {
             const it = items[i];
-            sig += `${it.id}|${it.label}|${it.kind}|${it.interactionKey || ''}|${it.distanceM ?? ''}|${it.promptDistance ?? ''}|${it.beacon ? 1 : 0}|${it.intensity ?? ''}|${it.skillId || ''}|${it.tier ?? ''}|${it.requiredToolLabel || ''}|${Math.round(it.pos.x)},${Math.round(it.pos.y)},${Math.round(it.pos.z)};`;
+            sig += `${it.id}|${it.label}|${it.kind}|${it.interactionKey || ''}|${it.distanceM ?? ''}|${it.promptDistance ?? ''}|${it.beacon ? 1 : 0}|${it.intensity ?? ''}|${it.skillId || ''}|${it.tier ?? ''}|${it.requiredToolLabel || ''}|${it.cooldown ? 1 : 0}|${it.respawnAt ?? ''}|${it.cooldownTotalMs ?? ''}|${Math.round(it.pos.x)},${Math.round(it.pos.y)},${Math.round(it.pos.z)};`;
         }
         return sig;
     }
@@ -404,7 +426,7 @@ function createWorldDropService({
         return false;
     }
 
-    function syncPlayer(player, { force = false, allDrops = null } = {}) {
+    function syncPlayer(player, { force = false, allDrops = null, ts = now() } = {}) {
         if (!player || player.connected === false) return { emitted: false, count: 0 };
         const key = getPlayerKey(player);
         const pos = getPlayerPosition(player);
@@ -416,7 +438,7 @@ function createWorldDropService({
             }
             return { emitted: false, count: 0 };
         }
-        const items = getNearbyDrops(pos, safeMaxDistCm, allDrops);
+        const items = getNearbyDrops(pos, safeMaxDistCm, allDrops, ts);
         const sig = buildSignature(items);
         if (!force && key && lastSignatures.get(key) === sig) {
             return { emitted: false, count: items.length };
@@ -446,7 +468,7 @@ function createWorldDropService({
             if (!player || player.connected === false) continue;
             const key = getPlayerKey(player);
             if (key) activeKeys.add(key);
-            const res = syncPlayer(player, { force, allDrops });
+            const res = syncPlayer(player, { force, allDrops, ts });
             if (res.emitted) emittedCount += 1;
         }
 

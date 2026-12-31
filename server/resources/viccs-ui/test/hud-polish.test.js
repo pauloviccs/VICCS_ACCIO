@@ -150,8 +150,8 @@ test('D2: buildHudPayload preserva level autoritativo vindo de viccs-core', () =
     assert.equal(withoutLvl.level, null);
 });
 
-test('D3: contratos de layout intactos (5 widgets incluindo seasonClock, 5 slots) e ancora crosshair fora de hud-root', () => {
-    assert.deepEqual([...HUD_LAYOUT_WIDGETS], ['compass', 'quests', 'vitals', 'spells', 'seasonClock']);
+test('D3: contratos de layout intactos (6 widgets incluindo seasonClock e notifications, 5 slots) e ancora crosshair fora de hud-root', () => {
+    assert.deepEqual([...HUD_LAYOUT_WIDGETS], ['compass', 'quests', 'vitals', 'spells', 'seasonClock', 'notifications']);
     assert.equal(HUD_LAYOUT_MAX_SLOTS, 5);
 
     const normalized = normalizeHudLayout({

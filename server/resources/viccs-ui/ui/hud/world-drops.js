@@ -20,6 +20,9 @@
 
     const FIXED_POOL_SIZE = 12;
     const DEFAULT_INTENSITY = 0.7;
+    const DEFAULT_COLOR = '#F5C451';
+    const DEFAULT_OPACITY = 0.85;
+    const DEFAULT_SIZE = 1.0;
 
     function toFiniteNumber(value) {
         if (value === null || value === undefined || value === '' || typeof value === 'boolean') return null;
@@ -31,6 +34,43 @@
         const n = toFiniteNumber(value);
         if (n === null) return fallback;
         return Math.round(Math.max(0.1, Math.min(1.0, n)) * 100) / 100;
+    }
+
+    function normalizeHexColor(value, fallback = DEFAULT_COLOR) {
+        const s = String(value ?? '').trim();
+        return /^#[0-9a-fA-F]{6}$/.test(s) ? s.toUpperCase() : fallback;
+    }
+
+    function hexToRgbTriplet(hex) {
+        const clean = normalizeHexColor(hex, DEFAULT_COLOR).slice(1);
+        const r = parseInt(clean.slice(0, 2), 16);
+        const g = parseInt(clean.slice(2, 4), 16);
+        const b = parseInt(clean.slice(4, 6), 16);
+        if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) return '245, 196, 81';
+        return `${r}, ${g}, ${b}`;
+    }
+
+    function clampOpacity(value, fallback = DEFAULT_OPACITY) {
+        const n = toFiniteNumber(value);
+        if (n === null) return fallback;
+        return Math.round(Math.max(0.15, Math.min(1.0, n)) * 100) / 100;
+    }
+
+    function clampSize(value, fallback = DEFAULT_SIZE) {
+        const n = toFiniteNumber(value);
+        if (n === null) return fallback;
+        return Math.round(Math.max(0.5, Math.min(2.0, n)) * 100) / 100;
+    }
+
+    function formatCooldownText(seconds) {
+        const s = Math.max(0, Math.ceil(Number(seconds) || 0));
+        if (s <= 0) return 'Recarga ativa';
+        if (s >= 60) {
+            const mins = Math.floor(s / 60);
+            const rem = s % 60;
+            return `Recarga: ${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+        }
+        return `Recarga: ${s}s`;
     }
 
     function resolveViewport(explicit) {
@@ -64,6 +104,10 @@
         let nodes = [];
         let activeCount = 0;
         let currentIntensity = DEFAULT_INTENSITY;
+        let currentColor = DEFAULT_COLOR;
+        let currentOpacity = DEFAULT_OPACITY;
+        let currentSize = DEFAULT_SIZE;
+        let currentEnabled = true;
 
         function setStyleVar(el, name, value) {
             if (!el || !el.style) return;
@@ -72,6 +116,26 @@
             } else {
                 el.style[name] = value;
             }
+        }
+
+        function syncLayerStyleVars() {
+            if (!layerEl) return;
+            setStyleVar(layerEl, '--drop-intensity', String(currentIntensity));
+            setStyleVar(layerEl, '--drop-color', currentColor);
+            setStyleVar(layerEl, '--drop-rgb', hexToRgbTriplet(currentColor));
+            setStyleVar(layerEl, '--drop-opacity', String(currentOpacity));
+            setStyleVar(layerEl, '--drop-size', String(currentSize));
+        }
+
+        function applyPrefs(raw = {}) {
+            if (!raw || typeof raw !== 'object') return;
+            if (raw.enabled !== undefined) currentEnabled = raw.enabled !== false;
+            if (raw.intensity !== undefined) currentIntensity = clampIntensity(raw.intensity, currentIntensity);
+            if (raw.color !== undefined) currentColor = normalizeHexColor(raw.color, currentColor);
+            if (raw.opacity !== undefined) currentOpacity = clampOpacity(raw.opacity, currentOpacity);
+            if (raw.size !== undefined) currentSize = clampSize(raw.size, currentSize);
+            syncLayerStyleVars();
+            if (!currentEnabled) clear();
         }
 
         function buildDropNode() {
@@ -112,12 +176,17 @@
             tool.className = 'viccs-drop-tool';
             tool.textContent = '';
 
+            const cooldownEl = document.createElement('span');
+            cooldownEl.className = 'viccs-drop-cooldown';
+            cooldownEl.textContent = '';
+
             main.appendChild(icon);
             main.appendChild(key);
             main.appendChild(name);
             main.appendChild(tier);
             label.appendChild(main);
             label.appendChild(tool);
+            label.appendChild(cooldownEl);
             el.appendChild(orb);
             el.appendChild(label);
 
@@ -126,6 +195,7 @@
             el._nameEl = name;
             el._tierEl = tier;
             el._toolEl = tool;
+            el._cooldownEl = cooldownEl;
             el._lastIconSrc = '';
             return el;
         }
@@ -136,7 +206,7 @@
             layerEl = document.createElement('div');
             layerEl.className = 'hud-world-drops-layer';
             layerEl.setAttribute('aria-hidden', 'true');
-            setStyleVar(layerEl, '--drop-intensity', String(currentIntensity));
+            syncLayerStyleVars();
 
             nodes = [];
             for (let i = 0; i < FIXED_POOL_SIZE; i += 1) {
@@ -162,11 +232,13 @@
                 node.dataset.interactionKey = '';
                 node.dataset.skillId = '';
                 node.dataset.tier = '';
+                node.dataset.cooldown = '0';
             }
             if (node._keyEl) node._keyEl.textContent = '[F]';
             if (node._nameEl) node._nameEl.textContent = '';
             if (node._tierEl) node._tierEl.textContent = '';
             if (node._toolEl) node._toolEl.textContent = '';
+            if (node._cooldownEl) node._cooldownEl.textContent = '';
             if (node._iconEl && node._lastIconSrc) {
                 clearIconSrc(node._iconEl);
                 node._lastIconSrc = '';
@@ -186,17 +258,20 @@
         }
 
         function update(items = [], options = {}) {
-            if (options && options.intensity !== undefined) {
-                currentIntensity = clampIntensity(options.intensity, currentIntensity);
-                if (layerEl) {
-                    setStyleVar(layerEl, '--drop-intensity', String(currentIntensity));
-                }
+            if (options && typeof options === 'object') {
+                if (options.intensity !== undefined) currentIntensity = clampIntensity(options.intensity, currentIntensity);
+                if (options.color !== undefined) currentColor = normalizeHexColor(options.color, currentColor);
+                if (options.opacity !== undefined) currentOpacity = clampOpacity(options.opacity, currentOpacity);
+                if (options.size !== undefined) currentSize = clampSize(options.size, currentSize);
+                if (options.enabled !== undefined) currentEnabled = options.enabled !== false;
+                syncLayerStyleVars();
             }
-            if (options && options.enabled === false) {
+            if ((options && options.enabled === false) || currentEnabled === false) {
                 clear();
                 return { activeCount: 0, poolSize: nodes.length || FIXED_POOL_SIZE };
             }
 
+            const nowTs = toFiniteNumber(options?.now) ?? Date.now();
             const vp = options?.viewport || null;
             const list = Array.isArray(items) ? items : [];
             let used = 0;
@@ -210,19 +285,31 @@
                 const isAimed = item.aimed === true;
                 const kind = String(item.kind || 'drop').trim().toLowerCase();
                 const isNode = kind === 'node' || kind === 'station';
+                const rawRespawnAt = toFiniteNumber(item.respawnAt);
+                const rawCdSec = toFiniteNumber(item.cooldownSeconds ?? item.cooldownRemainingSec);
+                const remainingSec = rawRespawnAt !== null
+                    ? Math.max(0, Math.ceil((rawRespawnAt - nowTs) / 1000))
+                    : (rawCdSec !== null ? Math.max(0, Math.ceil(rawCdSec)) : 0);
+                const isCooldown = Boolean(
+                    item.cooldown === true
+                    || item.depleted === true
+                    || (rawRespawnAt !== null && rawRespawnAt > nowTs)
+                    || (rawCdSec !== null && rawCdSec > 0),
+                );
                 const isAltF = isNode
                     || String(item.interactionKey || '').trim().toLowerCase() === 'alt+f';
                 const interactionKey = isAltF ? 'alt+f' : 'f';
-                const keyText = isAltF ? '[Alt+F]' : '[F]';
+                const keyText = isCooldown ? '' : (isAltF ? '[Alt+F]' : '[F]');
                 const cleanLabel = isAimed ? String(item.label || 'Item').trim().slice(0, 48) : '';
                 const iconSrc = (isAimed && isNode) ? sanitizeIconUrl(item.icon) : '';
                 const tierNum = toFiniteNumber(item.tier);
                 const showTier = Boolean(isAimed && isNode && tierNum !== null && tierNum >= 1 && !/\bT\d+\b/i.test(cleanLabel));
                 const tierText = showTier ? `T${Math.trunc(tierNum)}` : '';
-                const rawToolLabel = (isAimed && isNode) ? String(item.requiredToolLabel || '').trim().slice(0, 64) : '';
+                const rawToolLabel = (isAimed && isNode && !isCooldown) ? String(item.requiredToolLabel || '').trim().slice(0, 64) : '';
                 const toolText = rawToolLabel
                     ? (/^requer\s*:/i.test(rawToolLabel) ? rawToolLabel : `Requer: ${rawToolLabel}`)
                     : '';
+                const cooldownText = (isAimed && isCooldown) ? formatCooldownText(remainingSec) : '';
                 const itemIntensity = item.intensity !== undefined
                     ? clampIntensity(item.intensity, currentIntensity)
                     : currentIntensity;
@@ -230,9 +317,11 @@
                 const classParts = ['viccs-drop-node', isAimed ? 'is-aimed' : 'is-visible'];
                 if (isNode) classParts.push('is-node');
                 if (kind === 'station') classParts.push('is-station');
+                if (isCooldown) classParts.push('is-cooldown');
                 if (iconSrc) classParts.push('has-icon');
                 if (tierText) classParts.push('has-tier');
                 if (toolText) classParts.push('has-tool');
+                if (cooldownText) classParts.push('has-cooldown');
                 const nextClass = classParts.join(' ');
                 if (node.className !== nextClass) {
                     node.className = nextClass;
@@ -244,6 +333,7 @@
                     node.dataset.interactionKey = interactionKey;
                     node.dataset.skillId = isNode ? String(item.skillId || '') : '';
                     node.dataset.tier = (isNode && tierNum !== null && tierNum >= 1) ? String(Math.trunc(tierNum)) : '';
+                    node.dataset.cooldown = isCooldown ? '1' : '0';
                 }
                 setStyleVar(node, '--drop-intensity', String(itemIntensity));
                 if (node._iconEl && node._lastIconSrc !== iconSrc) {
@@ -266,9 +356,15 @@
                 if (node._toolEl && node._toolEl.textContent !== toolText) {
                     node._toolEl.textContent = toolText;
                 }
-                const opacity = isAimed
+                if (node._cooldownEl && node._cooldownEl.textContent !== cooldownText) {
+                    node._cooldownEl.textContent = cooldownText;
+                }
+                const baseOp = isAimed
                     ? Math.min(1, itemIntensity * 0.95 + 0.12)
                     : Math.min(0.92, itemIntensity * 0.85 + 0.06);
+                const opacity = isCooldown && !isAimed
+                    ? Math.min(0.65, baseOp * 0.62)
+                    : Math.min(1, baseOp);
                 node.style.opacity = opacity.toFixed(2);
                 node.style.transform = `translate3d(${pt.x.toFixed(1)}px, ${pt.y.toFixed(1)}px, 0)`;
                 used += 1;
@@ -303,7 +399,11 @@
                 poolSize: nodes.length || FIXED_POOL_SIZE,
                 nodeCount: nodes.length,
                 activeCount,
+                enabled: currentEnabled,
                 intensity: currentIntensity,
+                color: currentColor,
+                opacity: currentOpacity,
+                size: currentSize,
             };
         }
 
@@ -311,6 +411,7 @@
             POOL_SIZE: FIXED_POOL_SIZE,
             init,
             update,
+            applyPrefs,
             clear,
             destroy,
             getStats,
@@ -326,17 +427,28 @@
             defaultInstance.update(detail.items || [], {
                 enabled: detail.enabled,
                 intensity: detail.intensity,
+                color: detail.color,
+                opacity: detail.opacity,
+                size: detail.size,
                 viewport: detail.viewport,
             });
+        });
+        window.addEventListener('viccs:ui:worldDrops:prefs', (ev) => {
+            defaultInstance.applyPrefs(ev?.detail || {});
         });
     }
 
     return Object.freeze({
         POOL_SIZE: FIXED_POOL_SIZE,
         DEFAULT_INTENSITY,
+        DEFAULT_COLOR,
+        DEFAULT_OPACITY,
+        DEFAULT_SIZE,
+        formatCooldownText,
         createWorldDropsController,
         init: defaultInstance.init,
         update: defaultInstance.update,
+        applyPrefs: defaultInstance.applyPrefs,
         clear: defaultInstance.clear,
         destroy: defaultInstance.destroy,
         getStats: defaultInstance.getStats,

@@ -1822,7 +1822,27 @@ function ensureHudView() {
         if (lastCalendarState) {
             try { Web.emit(hudView, 'viccs:hud:calendar', lastCalendarState); } catch (_) { }
         }
+        if (lastWorldDropsPrefs) {
+            try { Web.emit(hudView, 'viccs:ui:worldDrops:prefs', lastWorldDropsPrefs); } catch (_) { }
+        }
+        if (lastNotificationPrefs) {
+            try { Web.emit(hudView, 'viccs:ui:notifications:prefs', lastNotificationPrefs); } catch (_) { }
+        }
         pushHudUpdate();
+    });
+    Web.on(hudView, 'systemPrefs:save', (raw) => {
+        const d = parseJsonSafe(raw, null);
+        if (!d || typeof d !== 'object') return;
+        const payload = JSON.stringify(d);
+        Events.emitServer('viccs:ui:systemPrefs:save', payload);
+        if (d.worldDrops && typeof d.worldDrops === 'object') {
+            lastWorldDropsPrefs = { ...(lastWorldDropsPrefs || {}), ...d.worldDrops };
+            try { Events.emit('viccs:ui:worldDrops:prefs', JSON.stringify(lastWorldDropsPrefs)); } catch (_) { }
+        }
+        if (d.notifications && typeof d.notifications === 'object') {
+            lastNotificationPrefs = { ...(lastNotificationPrefs || {}), ...d.notifications };
+            try { Events.emit('viccs:ui:notifications:prefs', JSON.stringify(lastNotificationPrefs)); } catch (_) { }
+        }
     });
     Web.on(hudView, 'hud:layout:save', (raw) => {
         const d = parseJsonSafe(raw, {});
@@ -1877,6 +1897,8 @@ function openHudEditor(stateOverride = null) {
     Web.emit(hudView, 'viccs:ui:hud:editor', {
         open: true,
         ...hudLayoutState,
+        worldDropsPrefs: lastWorldDropsPrefs || null,
+        notificationPrefs: lastNotificationPrefs || null,
     });
 }
 
@@ -4688,8 +4710,16 @@ function collectNpcMapBlips() {
 
 function collectRadarBlips() {
     const list = [];
+    const discoveredSet = new Set(Array.isArray(worldMapState.discoveredNodeIds) ? worldMapState.discoveredNodeIds.map((id) => String(id)) : []);
     for (const c of worldMapState.custom || []) {
-        if (c?.position) list.push(c);
+        if (!c?.position) continue;
+        if (c.category === 'nodes' || c.category === 'lifeskill') {
+            if (c.requiresDiscovery && !c.alwaysVisible) {
+                const key = String(c.nodeId || c.id || '').trim();
+                if (!key || !discoveredSet.has(key)) continue;
+            }
+        }
+        list.push(c);
     }
     for (const l of worldMapState.locations || []) {
         if (l?.position && l.category !== 'location') list.push(l);
@@ -4697,6 +4727,16 @@ function collectRadarBlips() {
     }
     for (const n of collectNpcMapBlips()) {
         list.push(n);
+    }
+    if (worldMapState.waypoint?.position) {
+        list.push({
+            id: '__waypoint__',
+            ...worldMapState.waypoint,
+            category: 'waypoint',
+            icon: 'waypoint',
+            color: '#e879f9',
+            label: String(worldMapState.waypoint.label || 'Marcador').trim() || 'Marcador',
+        });
     }
     return list;
 }
@@ -6083,15 +6123,27 @@ Events.on('viccs:ui:hud:levelUp', (raw) => {
     }
 });
 
+let lastNotificationPrefs = null;
+let lastWorldDropsPrefs = null;
 Events.on('viccs:ui:notifications:prefs', (raw) => {
     const data = parseJsonSafe(raw, null);
     if (!data) return;
+    lastNotificationPrefs = { ...(lastNotificationPrefs || {}), ...data };
     if (typeof data.sfxEnabled === 'boolean') clientAudioPrefs.sfxEnabled = data.sfxEnabled;
     if (data.volume !== undefined && data.volume !== null && Number.isFinite(Number(data.volume))) {
         clientAudioPrefs.volume = Math.max(0, Math.min(1, Number(data.volume)));
     }
     if (hudView >= 0 && hudReady) {
-        try { Web.emit(hudView, 'viccs:ui:notifications:prefs', data); } catch (_) { }
+        try { Web.emit(hudView, 'viccs:ui:notifications:prefs', lastNotificationPrefs); } catch (_) { }
+    }
+});
+
+Events.on('viccs:ui:worldDrops:prefs', (raw) => {
+    const data = parseJsonSafe(raw, null);
+    if (!data) return;
+    lastWorldDropsPrefs = { ...(lastWorldDropsPrefs || {}), ...data };
+    if (hudView >= 0 && hudReady) {
+        try { Web.emit(hudView, 'viccs:ui:worldDrops:prefs', lastWorldDropsPrefs); } catch (_) { }
     }
 });
 
@@ -7127,6 +7179,7 @@ const worldDropBridge = _dropBridgeMod && typeof _dropBridgeMod.createWorldDropB
         audio: typeof Audio !== 'undefined' ? Audio : null,
         isAudioAllowed: () => clientAudioPrefs.sfxEnabled !== false && clientAudioPrefs.volume > 0,
         allowNodeProximitySfx: false,
+        isAltHeld: () => eyeHoldPressed || eyeOpen || isEyeHoldKeyPhysicallyDown(),
         isHudReady: () => hudView >= 0 && hudReady,
         emitToHud: (evName, payload) => {
             if (hudView >= 0 && hudReady) {

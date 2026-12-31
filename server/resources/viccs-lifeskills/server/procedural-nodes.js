@@ -203,13 +203,18 @@ function createProceduralNodeRegistry(options = {}) {
 
     function clonePublicNode(rec) {
         if (!rec) return null;
+        const ts = nowFn();
+        const isDepleted = rec.depletedUntil > ts;
         return {
             ...rec.def,
             position: { ...rec.def.position },
             drops: rec.def.drops.map((d) => ({ ...d })),
             metadata: { ...rec.def.metadata },
-            depleted: rec.depletedUntil > nowFn(),
-            depletedUntil: rec.depletedUntil,
+            depleted: isDepleted,
+            cooldown: isDepleted,
+            depletedUntil: isDepleted ? rec.depletedUntil : 0,
+            respawnAt: isDepleted ? rec.depletedUntil : null,
+            cooldownTotalMs: isDepleted ? (rec.def.respawnSec * 1000) : 0,
             lastTouchedAt: rec.lastTouchedAt,
         };
     }
@@ -506,6 +511,9 @@ function createProceduralNodeRegistry(options = {}) {
         if (rec.depletedUntil > nowTs) {
             return { ok: false, reason: 'respawning', respawnAt: rec.depletedUntil };
         }
+        if (rec.depletedUntil > 0 && rec.depletedUntil <= nowTs) {
+            rec.depletedUntil = 0;
+        }
         const lastH = rec.lastHarvestByPlayer.get(pKey) || 0;
         if (cooldownMs > 0 && lastH > 0 && (nowTs - lastH) < cooldownMs) {
             return { ok: false, reason: 'cooldown', retryAfterMs: cooldownMs - (nowTs - lastH) };
@@ -520,22 +528,23 @@ function createProceduralNodeRegistry(options = {}) {
         const rec = nodes.get(key);
         const pKey = resolvePlayerKey(player);
         const nowTs = nowFn();
+        const cooldownTotalMs = rec.def.respawnSec * 1000;
+        const respawnAt = nowTs + cooldownTotalMs;
 
         touchSeq += 1;
         rec.touchSeq = touchSeq;
         rec.lastTouchedAt = nowTs;
         rec.lastHarvestByPlayer.set(pKey, nowTs);
-        rec.depletedUntil = nowTs + (rec.def.respawnSec * 1000);
+        rec.depletedUntil = respawnAt;
         totalHarvested += 1;
 
         const wn = getWorldNodes();
         if (wn && typeof wn.markHarvested === 'function') {
-            try { wn.markHarvested(key); } catch (_) {}
+            try { wn.markHarvested(key, { keepDiegetic: true }); } catch (_) {}
         }
 
         clearRespawnTimer(key);
         if (!stopped) {
-            const delayMs = rec.def.respawnSec * 1000;
             const handle = setTimeoutFn(() => {
                 respawnTimers.delete(key);
                 if (stopped) return;
@@ -543,7 +552,7 @@ function createProceduralNodeRegistry(options = {}) {
                 if (!current) return;
                 current.depletedUntil = 0;
                 totalRespawned += 1;
-            }, delayMs);
+            }, cooldownTotalMs);
             if (handle && typeof handle.unref === 'function') handle.unref();
             respawnTimers.set(key, handle);
         }
@@ -551,8 +560,12 @@ function createProceduralNodeRegistry(options = {}) {
         return {
             ok: true,
             nodeId: key,
-            respawnAt: rec.depletedUntil,
+            depleted: true,
+            cooldown: true,
+            depletedUntil: respawnAt,
+            respawnAt,
             respawnSec: rec.def.respawnSec,
+            cooldownTotalMs,
         };
     }
 

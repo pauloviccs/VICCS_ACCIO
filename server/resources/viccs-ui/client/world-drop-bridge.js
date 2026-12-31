@@ -36,6 +36,15 @@
         intensity: 0.7,
     });
 
+    const DEFAULT_WORLD_DROP_GLOW_PREFS = Object.freeze({
+        enabled: true,
+        distanceM: 12,
+        intensity: 0.7,
+        color: '#F5C451',
+        opacity: 0.85,
+        size: 1.0,
+    });
+
     function toFiniteNumber(value) {
         if (value === null || value === undefined || value === '' || typeof value === 'boolean') return null;
         const n = Number(value);
@@ -48,6 +57,26 @@
         return Math.max(min, Math.min(max, n));
     }
 
+    function normalizeHexColor(value, fallback = '#F5C451') {
+        const s = String(value ?? '').trim();
+        return /^#[0-9a-fA-F]{6}$/.test(s) ? s.toUpperCase() : fallback;
+    }
+
+    function normalizeWorldDropGlowPrefs(raw = {}, base = DEFAULT_WORLD_DROP_GLOW_PREFS) {
+        const src = raw && typeof raw === 'object' ? raw : {};
+        const b = base && typeof base === 'object' ? base : DEFAULT_WORLD_DROP_GLOW_PREFS;
+        const enabled = src.enabled !== undefined ? Boolean(src.enabled) : Boolean(b.enabled);
+        const distanceM = Math.round(clamp(src.distanceM, 3, 30, b.distanceM ?? DEFAULT_WORLD_DROP_GLOW_PREFS.distanceM));
+        const intensityRaw = clamp(src.intensity, 0.1, 1.0, b.intensity ?? DEFAULT_WORLD_DROP_GLOW_PREFS.intensity);
+        const intensity = Math.round(intensityRaw * 100) / 100;
+        const color = normalizeHexColor(src.color, normalizeHexColor(b.color, DEFAULT_WORLD_DROP_GLOW_PREFS.color));
+        const opacityRaw = clamp(src.opacity, 0.15, 1.0, b.opacity ?? DEFAULT_WORLD_DROP_GLOW_PREFS.opacity);
+        const opacity = Math.round(opacityRaw * 100) / 100;
+        const sizeRaw = clamp(src.size, 0.5, 2.0, b.size ?? DEFAULT_WORLD_DROP_GLOW_PREFS.size);
+        const size = Math.round(sizeRaw * 100) / 100;
+        return { enabled, distanceM, intensity, color, opacity, size };
+    }
+
     function normalizeWorldDropPrefs(raw = {}, base = DEFAULT_WORLD_DROP_PREFS) {
         const src = raw && typeof raw === 'object' ? raw : {};
         const b = base && typeof base === 'object' ? base : DEFAULT_WORLD_DROP_PREFS;
@@ -55,7 +84,16 @@
         const distanceM = Math.round(clamp(src.distanceM, 3, 30, b.distanceM ?? DEFAULT_WORLD_DROP_PREFS.distanceM));
         const intensityRaw = clamp(src.intensity, 0.1, 1.0, b.intensity ?? DEFAULT_WORLD_DROP_PREFS.intensity);
         const intensity = Math.round(intensityRaw * 100) / 100;
-        return { enabled, distanceM, intensity };
+        const hasGlowFields = src.color !== undefined
+            || src.opacity !== undefined
+            || src.size !== undefined
+            || b.color !== undefined
+            || b.opacity !== undefined
+            || b.size !== undefined;
+        if (!hasGlowFields) {
+            return { enabled, distanceM, intensity };
+        }
+        return normalizeWorldDropGlowPrefs(src, b);
     }
 
     function normalizePos(raw) {
@@ -131,7 +169,38 @@
             item.requiredToolLabel = String(raw.requiredToolLabel).trim().slice(0, 64);
         }
 
+        if (raw.cooldown !== undefined) {
+            if (typeof raw.cooldown === 'number' && Number.isFinite(raw.cooldown)) {
+                item.cooldown = raw.cooldown > 0;
+                if (raw.cooldown > 0) item.cooldownSeconds = Math.ceil(raw.cooldown);
+            } else {
+                item.cooldown = Boolean(raw.cooldown);
+            }
+        }
+
+        if (raw.depleted !== undefined) {
+            item.depleted = Boolean(raw.depleted);
+        }
+
+        const respawnAt = toFiniteNumber(raw.respawnAt);
+        if (respawnAt !== null && respawnAt > 0) {
+            item.respawnAt = respawnAt;
+        }
+
+        const cdSec = toFiniteNumber(raw.cooldownSeconds ?? raw.cooldownRemainingSec);
+        if (cdSec !== null && cdSec >= 0) {
+            item.cooldownSeconds = Math.ceil(cdSec);
+        }
+
         return item;
+    }
+
+    function isEntryOnCooldown(entry, ts) {
+        if (!entry) return false;
+        if (entry.cooldown === true || entry.depleted === true) return true;
+        if (typeof entry.respawnAt === 'number' && entry.respawnAt > ts) return true;
+        if (typeof entry.cooldownSeconds === 'number' && entry.cooldownSeconds > 0) return true;
+        return false;
     }
 
     function createWorldDropBridge({
@@ -144,6 +213,7 @@
         allowNodeProximitySfx = false,
         emitToHud = null,
         isHudReady = () => true,
+        isAltHeld = () => true,
         now = () => Date.now(),
         setIntervalFn = (fn, ms) => setInterval(fn, ms),
         clearIntervalFn = (id) => clearInterval(id),
@@ -171,16 +241,54 @@
         const safeMaxItems = Math.max(1, Math.min(MAX_ACTIVE_ITEMS, Math.trunc(Number(maxItems) || MAX_ACTIVE_ITEMS)));
         const safeSfxName = String(sfxName || DEFAULT_SFX_NAME).trim() || DEFAULT_SFX_NAME;
 
-        let prefs = normalizeWorldDropPrefs(initialPrefs, DEFAULT_WORLD_DROP_PREFS);
+        let prefs = normalizeWorldDropGlowPrefs(initialPrefs, DEFAULT_WORLD_DROP_GLOW_PREFS);
         let serverItems = [];
         let projectTimer = null;
         let dropsHandler = null;
         let prefsHandler = null;
         let started = false;
         let sfxPlayedCount = 0;
+        let lastAimedNodeKey = null;
 
         const inRangeIds = new Set();
         const sfxLastPlayedAt = new Map();
+
+        function checkAltHeld() {
+            if (typeof isAltHeld !== 'function') return true;
+            try {
+                return Boolean(isAltHeld());
+            } catch (_) {
+                return true;
+            }
+        }
+
+        function emitNodeAimed(nextPayload) {
+            if (!events || typeof events.emit !== 'function') return;
+            try {
+                events.emit('viccs:worldDrops:nodeAimed', nextPayload);
+            } catch (_) {}
+        }
+
+        function syncNodeAimedState(aimedNode, ts) {
+            if (!aimedNode || !isWorldNodeKind(aimedNode.kind)) {
+                if (lastAimedNodeKey !== null) {
+                    lastAimedNodeKey = null;
+                    emitNodeAimed({ active: false });
+                }
+                return;
+            }
+            const cooldown = isEntryOnCooldown(aimedNode, ts);
+            const nextKey = `${aimedNode.id}|${cooldown ? 1 : 0}`;
+            if (nextKey === lastAimedNodeKey) return;
+            lastAimedNodeKey = nextKey;
+            emitNodeAimed({
+                active: true,
+                id: aimedNode.id,
+                skillId: aimedNode.skillId || null,
+                cooldown,
+                pos: aimedNode.pos ? { x: aimedNode.pos.x, y: aimedNode.pos.y, z: aimedNode.pos.z } : null,
+            });
+        }
 
         function stopTimer() {
             if (projectTimer !== null) {
@@ -373,10 +481,14 @@
 
             if (prefs.enabled === false || !serverItems.length) {
                 inRangeIds.clear();
+                syncNodeAimedState(null, now());
                 safeEmit({
                     items: [],
                     enabled: prefs.enabled,
                     intensity: prefs.intensity,
+                    color: prefs.color,
+                    opacity: prefs.opacity,
+                    size: prefs.size,
                     force: true,
                 });
                 stopTimer();
@@ -385,10 +497,14 @@
 
             const playerPos = resolvePlayerPos();
             if (!playerPos) {
+                syncNodeAimedState(null, now());
                 safeEmit({
                     items: [],
                     enabled: prefs.enabled,
                     intensity: prefs.intensity,
+                    color: prefs.color,
+                    opacity: prefs.opacity,
+                    size: prefs.size,
                     force: Boolean(force),
                 });
                 return { emitted: true, count: 0, items: [] };
@@ -436,6 +552,11 @@
                     icon: entry.item.icon,
                     requiredTool: entry.item.requiredTool,
                     requiredToolLabel: entry.item.requiredToolLabel,
+                    cooldown: entry.item.cooldown,
+                    depleted: entry.item.depleted,
+                    respawnAt: entry.item.respawnAt,
+                    cooldownSeconds: entry.item.cooldownSeconds,
+                    pos: entry.item.pos,
                     closeAimDistM: closeAimM,
                     aimRadiusNorm: entryAimRadius,
                     distanceMeters: Math.round(entry.distanceMeters * 100) / 100,
@@ -449,7 +570,11 @@
                 });
             }
 
-            const aimedId = pickAimedId(projected);
+            const altHeld = checkAltHeld();
+            const aimedId = altHeld ? pickAimedId(projected) : null;
+            const aimedEntry = aimedId ? projected.find((entry) => entry.id === aimedId) : null;
+            syncNodeAimedState(altHeld ? aimedEntry : null, ts);
+
             const output = projected.map((entry) => {
                 const out = {
                     id: entry.id,
@@ -461,7 +586,7 @@
                     screenY: entry.screenY,
                     normalized: entry.normalized,
                     visible: entry.visible,
-                    aimed: entry.id === aimedId,
+                    aimed: altHeld && entry.id === aimedId,
                 };
                 if (entry.distanceM !== undefined) out.distanceM = entry.distanceM;
                 if (entry.promptDistance !== undefined) out.promptDistance = entry.promptDistance;
@@ -472,6 +597,10 @@
                 if (entry.icon !== undefined) out.icon = entry.icon;
                 if (entry.requiredTool !== undefined) out.requiredTool = entry.requiredTool;
                 if (entry.requiredToolLabel !== undefined) out.requiredToolLabel = entry.requiredToolLabel;
+                if (entry.cooldown !== undefined) out.cooldown = Boolean(entry.cooldown);
+                if (entry.depleted !== undefined) out.depleted = Boolean(entry.depleted);
+                if (entry.respawnAt !== undefined) out.respawnAt = entry.respawnAt;
+                if (entry.cooldownSeconds !== undefined) out.cooldownSeconds = entry.cooldownSeconds;
                 return out;
             });
 
@@ -479,6 +608,9 @@
                 items: output,
                 enabled: prefs.enabled,
                 intensity: prefs.intensity,
+                color: prefs.color,
+                opacity: prefs.opacity,
+                size: prefs.size,
                 force: Boolean(force),
             });
             return { emitted: true, count: output.length, items: output };
@@ -509,7 +641,7 @@
         }
 
         function setPrefs(rawPrefs, { force = true } = {}) {
-            prefs = normalizeWorldDropPrefs(rawPrefs, prefs);
+            prefs = normalizeWorldDropGlowPrefs(rawPrefs, prefs);
             const res = projectAndEmit(Boolean(force));
             syncTimerState();
             return res;
@@ -550,11 +682,13 @@
             serverItems = [];
             inRangeIds.clear();
             sfxLastPlayedAt.clear();
+            syncNodeAimedState(null, now());
             started = false;
         }
 
         return Object.freeze({
             DEFAULT_WORLD_DROP_PREFS,
+            DEFAULT_WORLD_DROP_GLOW_PREFS,
             DEFAULT_INTERVAL_MS,
             DEFAULT_SFX_NAME,
             DEFAULT_SFX_COOLDOWN_MS,
@@ -580,10 +714,12 @@
 
     return Object.freeze({
         DEFAULT_WORLD_DROP_PREFS,
+        DEFAULT_WORLD_DROP_GLOW_PREFS,
         DEFAULT_INTERVAL_MS,
         DEFAULT_SFX_NAME,
         DEFAULT_SFX_COOLDOWN_MS,
         normalizeWorldDropPrefs,
+        normalizeWorldDropGlowPrefs,
         createWorldDropBridge,
         parseJsonSafe,
     });

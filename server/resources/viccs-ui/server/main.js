@@ -511,12 +511,34 @@ function normalizeSystemPrefs(raw) {
             showIncoming: src.damageNumbers?.showIncoming !== false,
         };
     const nVol = Number(src.notifications?.volume);
+    const nOp = Number(src.notifications?.opacity);
+    const nScale = Number(src.notifications?.scale);
+    const nLeft = src.notifications?.leftPct;
+    const nTop = src.notifications?.topPct;
+    const hasNLeft = nLeft !== null && nLeft !== undefined && nLeft !== '' && Number.isFinite(Number(nLeft));
+    const hasNTop = nTop !== null && nTop !== undefined && nTop !== '' && Number.isFinite(Number(nTop));
     const notifNorm = {
         enabled: src.notifications?.enabled !== false,
         sfxEnabled: src.notifications?.sfxEnabled !== false,
         volume: Number.isFinite(nVol) ? Math.max(0, Math.min(1, Math.round(nVol * 100) / 100)) : 0.7,
+        opacity: Number.isFinite(nOp) ? Math.max(0.2, Math.min(1.0, Math.round(nOp * 100) / 100)) : 1.0,
+        scale: Number.isFinite(nScale) ? Math.max(0.7, Math.min(1.4, Math.round(nScale * 100) / 100)) : 1.0,
+        leftPct: hasNLeft ? Math.max(0, Math.min(92, Math.round(Number(nLeft) * 100) / 100)) : null,
+        topPct: hasNTop ? Math.max(0, Math.min(92, Math.round(Number(nTop) * 100) / 100)) : null,
     };
-    const dropNorm = normalizeWorldDropPrefs(src.worldDrops || DEFAULT_WORLD_DROP_PREFS);
+    const rawDrop = src.worldDrops && typeof src.worldDrops === 'object' ? src.worldDrops : {};
+    const dropBase = normalizeWorldDropPrefs(rawDrop || DEFAULT_WORLD_DROP_PREFS);
+    const dropColorRaw = String(rawDrop.color || '').trim();
+    const dropOpacityRaw = Number(rawDrop.opacity);
+    const dropSizeRaw = Number(rawDrop.size);
+    const dropNorm = {
+        enabled: dropBase.enabled,
+        distanceM: dropBase.distanceM,
+        intensity: dropBase.intensity,
+        color: /^#[0-9a-fA-F]{6}$/.test(dropColorRaw) ? dropColorRaw.toUpperCase() : '#F5C451',
+        opacity: Number.isFinite(dropOpacityRaw) ? Math.max(0.15, Math.min(1.0, Math.round(dropOpacityRaw * 100) / 100)) : 0.85,
+        size: Number.isFinite(dropSizeRaw) ? Math.max(0.5, Math.min(2.0, Math.round(dropSizeRaw * 100) / 100)) : 1.0,
+    };
     const scScale = Number(src.seasonClock?.scale);
     const scOpacity = Number(src.seasonClock?.opacity);
     const seasonClockNorm = {
@@ -2471,14 +2493,30 @@ Events.on('viccs:ui:equipment:refresh', (payload) => {
     })();
 });
 
-Events.onClient('viccs:ui:system:prefs:save', (player, raw) => {
+function handleSaveSystemPrefs(player, raw) {
     if (!player || player.connected === false || !bookRateLimiter.allow(player.id)) return;
     const charId = getActiveCharacterId(player);
     if (!charId) return;
     let body = {};
     try { body = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {}); } catch (_) { return; }
-    const norm = normalizeSystemPrefs(body);
+    if (!body || typeof body !== 'object') return;
     void (async () => {
+        const existing = await resolveSystemPrefs(charId);
+        const merged = {
+            damageNumbers: body.damageNumbers && typeof body.damageNumbers === 'object'
+                ? { ...existing.damageNumbers, ...body.damageNumbers }
+                : existing.damageNumbers,
+            notifications: body.notifications && typeof body.notifications === 'object'
+                ? { ...existing.notifications, ...body.notifications }
+                : existing.notifications,
+            worldDrops: body.worldDrops && typeof body.worldDrops === 'object'
+                ? { ...existing.worldDrops, ...body.worldDrops }
+                : existing.worldDrops,
+            seasonClock: body.seasonClock && typeof body.seasonClock === 'object'
+                ? { ...existing.seasonClock, ...body.seasonClock }
+                : existing.seasonClock,
+        };
+        const norm = normalizeSystemPrefs(merged);
         await getHudDatabase().saveSystemPrefs(charId, norm);
         pushSystemPrefsToPlayer(player, norm);
         audioCue(player, 'uiConfirm', 1.1);
@@ -2486,7 +2524,10 @@ Events.onClient('viccs:ui:system:prefs:save', (player, raw) => {
     })().catch((err) => {
         logger.warn(`Erro ao salvar systemPrefs char #${charId}: ${err instanceof Error ? err.message : String(err)}`);
     });
-});
+}
+
+Events.onClient('viccs:ui:system:prefs:save', handleSaveSystemPrefs);
+Events.onClient('viccs:ui:systemPrefs:save', handleSaveSystemPrefs);
 
 Events.onClient('viccs:ui:hud:layout:save', (player, raw) => {
     if (!player || !bookRateLimiter.allow(player.id)) return;

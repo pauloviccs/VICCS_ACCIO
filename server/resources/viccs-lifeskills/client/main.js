@@ -385,6 +385,16 @@
         gatherVfx.cancel('event');
     });
 
+    trackEvent('viccs:worldDrops:nodeAimed', (raw) => {
+        if (!gatherVfx || typeof gatherVfx.setSelectionGlow !== 'function') return;
+        gatherVfx.setSelectionGlow(parseJsonSafe(raw, {}));
+    });
+
+    trackEvent('viccs:ui:eye:close', () => {
+        if (!gatherVfx || typeof gatherVfx.setSelectionGlow !== 'function') return;
+        gatherVfx.setSelectionGlow({ active: false, reason: 'eye_close' });
+    });
+
     let proceduralScanner = null;
     let proceduralBootTimer = null;
 

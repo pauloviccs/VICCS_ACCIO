@@ -197,27 +197,27 @@ test('viccs-ui client shortcut handlers accept (physicalKey, state) strings for 
         setTimeout,
         clearTimeout,
         setInterval: () => 1,
-        clearInterval: () => {},
+        clearInterval: () => { },
         Imports: {
             get: () => ({
                 input: {
                     shortcuts: {
                         register: (spec) => {
                             registeredShortcuts.push(spec);
-                            return () => {};
+                            return () => { };
                         },
                     },
                     controls: {
                         held: () => false,
-                        acquire: () => ({ release: () => {} }),
+                        acquire: () => ({ release: () => { } }),
                     },
                 },
-                ui: { notify: () => {} },
+                ui: { notify: () => { } },
             }),
         },
         Events: {
             on: (ev, fn) => clientEvents.set(ev, fn),
-            emit: () => {},
+            emit: () => { },
             emitServer: (ev, raw) => emittedServer.push({ ev, raw }),
         },
         Web: {
@@ -225,13 +225,13 @@ test('viccs-ui client shortcut handlers accept (physicalKey, state) strings for 
             on: (viewId, ev, fn) => {
                 viewHandlers.set(`${viewId}:${ev}`, fn);
             },
-            emit: () => {},
-            showView: () => {},
-            hideView: () => {},
-            focusView: () => {},
-            destroyView: () => {},
+            emit: () => { },
+            showView: () => { },
+            hideView: () => { },
+            focusView: () => { },
+            destroyView: () => { },
         },
-        Game: { setPauseMenuEnabled: () => {}, areControlsLocked: () => false },
+        Game: { setPauseMenuEnabled: () => { }, areControlsLocked: () => false },
         Camera: { capture: () => ({ position: { x: 0, y: 0, z: 100 }, rotation: { pitch: 0, yaw: 0 } }) },
         LocalPlayer: { getPosition: () => ({ x: 0, y: 0, z: 100 }) },
         World: { lineTrace: () => null },
@@ -289,11 +289,11 @@ test('viccs-ui book/app.js initializes with ornaments.js cleanly without TypeErr
             append: (...c) => { el.children.push(...c); },
             prepend: (...c) => { el.children.unshift(...c); },
             replaceChildren: () => { el.children.length = 0; },
-            addEventListener: () => {},
+            addEventListener: () => { },
             querySelector: () => null,
             querySelectorAll: () => [],
             closest: () => null,
-            focus: () => {},
+            focus: () => { },
         };
         if (id) elements.set(id, el);
         return el;
@@ -393,7 +393,7 @@ test('viccs-ui/ui/inventory/app.js renders Tarkov grid, Safe pocket, 2.5D inspec
             disabled: false,
             dataset: {},
             children: [],
-            style: { setProperty: () => {} },
+            style: { setProperty: () => { } },
             classList: {
                 add: (...c) => c.forEach((x) => classes.add(x)),
                 remove: (...c) => c.forEach((x) => classes.delete(x)),
@@ -407,10 +407,10 @@ test('viccs-ui/ui/inventory/app.js renders Tarkov grid, Safe pocket, 2.5D inspec
             prepend: (...c) => { el.children.unshift(...c); },
             replaceChildren: (...c) => { el.children.splice(0, el.children.length, ...c); },
             addEventListener: (ev, fn) => listeners.set(ev, fn),
-            click: () => listeners.get('click')?.({ stopPropagation: () => {} }),
+            click: () => listeners.get('click')?.({ stopPropagation: () => { } }),
             querySelector: () => null,
             querySelectorAll: () => [],
-            focus: () => {},
+            focus: () => { },
         };
         if (id) elements.set(id, el);
         return el;
@@ -434,7 +434,7 @@ test('viccs-ui/ui/inventory/app.js renders Tarkov grid, Safe pocket, 2.5D inspec
     };
     sandbox.window = {
         ...sandbox,
-        localStorage: { getItem: () => null, setItem: () => {} },
+        localStorage: { getItem: () => null, setItem: () => { } },
         addEventListener: (ev, fn) => windowListeners.set(ev, fn),
     };
     sandbox.self = sandbox.window;
@@ -507,7 +507,7 @@ test('viccs-ui F10 native menu toggle works even with controls held, frees escap
         setTimeout,
         clearTimeout,
         setInterval: () => 1,
-        clearInterval: () => {},
+        clearInterval: () => { },
         Imports: {
             get: () => ({
                 input: {
@@ -519,25 +519,25 @@ test('viccs-ui F10 native menu toggle works even with controls held, frees escap
                     },
                     controls: {
                         held: () => controlsHeld,
-                        acquire: () => ({ release: () => {} }),
+                        acquire: () => ({ release: () => { } }),
                     },
                 },
-                ui: { notify: () => {} },
+                ui: { notify: () => { } },
             }),
         },
         Events: {
             on: (ev, fn) => clientListeners.set(ev, fn),
             emit: (ev, raw) => clientEmitted.push({ ev, raw }),
-            emitServer: () => {},
+            emitServer: () => { },
         },
         Web: {
             createView: () => 1,
-            on: () => {},
-            emit: () => {},
-            showView: () => {},
-            hideView: () => {},
-            focusView: () => {},
-            destroyView: () => {},
+            on: () => { },
+            emit: () => { },
+            showView: () => { },
+            hideView: () => { },
+            focusView: () => { },
+            destroyView: () => { },
         },
         Game: {
             setPauseMenuEnabled: (enabled) => { pauseEnabled = Boolean(enabled); },
@@ -594,15 +594,15 @@ test('viccs-ui avatar-hole marks stage ready even when ArcaneMP state omits ok f
         alt: '',
         src: '',
         children: [],
-        style: { setProperty: () => {} },
-        classList: { add: () => {}, remove: () => {} },
+        style: { setProperty: () => { } },
+        classList: { add: () => { }, remove: () => { } },
         setAttribute: (k, v) => { attrs[k] = String(v); },
         getAttribute: (k) => attrs[k] ?? null,
-        appendChild: () => {},
-        append: () => {},
-        replaceChildren: () => {},
-        addEventListener: () => {},
-        removeEventListener: () => {},
+        appendChild: () => { },
+        append: () => { },
+        replaceChildren: () => { },
+        addEventListener: () => { },
+        removeEventListener: () => { },
         getBoundingClientRect: () => ({ left: 20, top: 80, width: 280, height: 340 }),
     });
 
@@ -614,15 +614,15 @@ test('viccs-ui avatar-hole marks stage ready even when ArcaneMP state omits ok f
         setTimeout,
         clearTimeout,
         document: {
-            head: { appendChild: () => {} },
+            head: { appendChild: () => { } },
             getElementById: () => null,
             createElement: () => createEl(),
         },
     };
     sandbox.window = {
-        callEvent: () => {},
+        callEvent: () => { },
         addEventListener: (ev, fn) => windowListeners.set(ev, fn),
-        removeEventListener: () => {},
+        removeEventListener: () => { },
         ViccsOrnaments: { getHouseEmblemUrl: (h) => `emblemas/${h}.png` },
     };
     sandbox.globalThis = sandbox.window;
@@ -660,7 +660,7 @@ test('viccs-ui inventory maps _Basic native gear items and sealed_letter to loca
             classList: {
                 add: (...c) => c.forEach((x) => classes.add(x)),
                 remove: (...c) => c.forEach((x) => classes.delete(x)),
-                toggle: () => {},
+                toggle: () => { },
                 contains: (c) => classes.has(c),
             },
             setAttribute: (k, v) => { attrs[k] = String(v); },
@@ -686,9 +686,9 @@ test('viccs-ui inventory maps _Basic native gear items and sealed_letter to loca
             querySelectorAll: () => [],
         },
         window: {
-            localStorage: { getItem: () => '[]', setItem: () => {} },
-            ViccsOrnaments: { injectFrameCorners: () => {}, applyHouseTheme: () => {}, houseEmblemUrl: () => 'x.png' },
-            ViccsAvatarHole: { attach: () => ({ open: () => {}, hide: () => {}, rotateBy: () => {}, setYaw: () => {}, syncBounds: () => {}, updateFallbackHouse: () => {} }) },
+            localStorage: { getItem: () => '[]', setItem: () => { } },
+            ViccsOrnaments: { injectFrameCorners: () => { }, applyHouseTheme: () => { }, houseEmblemUrl: () => 'x.png' },
+            ViccsAvatarHole: { attach: () => ({ open: () => { }, hide: () => { }, rotateBy: () => { }, setYaw: () => { }, syncBounds: () => { }, updateFallbackHouse: () => { } }) },
             callEvent: (ev, raw) => sentEvents.push({ ev, payload: JSON.parse(raw || '{}') }),
             addEventListener: (ev, fn) => windowListeners.set(ev, fn),
         },
@@ -739,12 +739,12 @@ test('ViccsAvatarHole honors string hold="none" from ArcaneMP AvatarPreviewState
         const el = {
             tagName: tag.toUpperCase(),
             children: [],
-            style: { setProperty: () => {} },
+            style: { setProperty: () => { } },
             attrs: {},
             setAttribute(k, v) { this.attrs[k] = String(v); },
             getAttribute(k) { return this.attrs[k]; },
-            addEventListener: () => {},
-            removeEventListener: () => {},
+            addEventListener: () => { },
+            removeEventListener: () => { },
             append(...args) { this.children.push(...args); },
             appendChild(a) { this.children.push(a); },
             replaceChildren(...args) { this.children = [...args]; },
@@ -756,7 +756,7 @@ test('ViccsAvatarHole honors string hold="none" from ArcaneMP AvatarPreviewState
     const windowObj = {
         callEvent: (ev, raw) => sent.push({ ev, payload: JSON.parse(raw || '{}') }),
         addEventListener: (ev, fn) => windowListeners.set(ev, fn),
-        removeEventListener: () => {},
+        removeEventListener: () => { },
         matchMedia: () => ({ matches: false }),
     };
 
@@ -820,13 +820,13 @@ test('ViccsAvatarHole hides framing pills in portrait-only mode and does not cap
         tagName: tag.toUpperCase(),
         children: [],
         listeners: {},
-        style: { setProperty: () => {} },
+        style: { setProperty: () => { } },
         attrs: {},
-        classList: { add: () => {}, remove: () => {} },
+        classList: { add: () => { }, remove: () => { } },
         setAttribute(k, v) { this.attrs[k] = String(v); },
         getAttribute(k) { return this.attrs[k]; },
         addEventListener(ev, fn) { this.listeners[ev] = fn; },
-        removeEventListener: () => {},
+        removeEventListener: () => { },
         setPointerCapture() { throw new Error('must not capture toolbar button click'); },
         append(...args) { this.children.push(...args); },
         appendChild(a) { this.children.push(a); },
@@ -836,8 +836,8 @@ test('ViccsAvatarHole hides framing pills in portrait-only mode and does not cap
 
     const windowObj = {
         callEvent: (ev, raw) => sent.push({ ev, payload: JSON.parse(raw || '{}') }),
-        addEventListener: () => {},
-        removeEventListener: () => {},
+        addEventListener: () => { },
+        removeEventListener: () => { },
         matchMedia: () => ({ matches: false }),
     };
 
@@ -887,8 +887,8 @@ test('ViccsAvatarHole supports allowStageOverflow pane mask and anchorZoom portr
         attrs: {},
         setAttribute(k, v) { this.attrs[k] = String(v); },
         getAttribute(k) { return this.attrs[k]; },
-        addEventListener: () => {},
-        removeEventListener: () => {},
+        addEventListener: () => { },
+        removeEventListener: () => { },
         append(...args) { this.children.push(...args); },
         appendChild(a) { this.children.push(a); },
         replaceChildren(...args) { this.children = [...args]; },
@@ -897,8 +897,8 @@ test('ViccsAvatarHole supports allowStageOverflow pane mask and anchorZoom portr
 
     const windowObj = {
         callEvent: (ev, raw) => sent.push({ ev, payload: JSON.parse(raw || '{}') }),
-        addEventListener: () => {},
-        removeEventListener: () => {},
+        addEventListener: () => { },
+        removeEventListener: () => { },
         matchMedia: () => ({ matches: false }),
     };
 
@@ -1094,25 +1094,25 @@ test('1.62.1.0.0.5f Magic Eye uses hold-ALT, subtle eye glyph HUD, nearby points
         setTimeout,
         clearTimeout,
         setInterval: () => 1,
-        clearInterval: () => {},
+        clearInterval: () => { },
         Imports: {
             get: () => ({
                 input: {
                     shortcuts: {
                         register: (spec) => {
                             registeredShortcuts.push(spec);
-                            return () => {};
+                            return () => { };
                         },
                     },
-                    controls: { held: () => false, acquire: () => ({ release: () => {} }) },
+                    controls: { held: () => false, acquire: () => ({ release: () => { } }) },
                 },
-                ui: { notify: () => {} },
+                ui: { notify: () => { } },
             }),
         },
         Events: {
             on: (ev, fn) => clientEvents.set(ev, fn),
-            emit: () => {},
-            emitServer: () => {},
+            emit: () => { },
+            emitServer: () => { },
         },
         Web: {
             createView: (url) => {
@@ -1124,11 +1124,11 @@ test('1.62.1.0.0.5f Magic Eye uses hold-ALT, subtle eye glyph HUD, nearby points
             emit: (viewId, ev, payload) => emittedWeb.push({ viewId, ev, payload }),
             showView: (viewId) => shownViews.push(viewId),
             hideView: (viewId) => hiddenViews.push(viewId),
-            focusView: () => {},
-            destroyView: () => {},
+            focusView: () => { },
+            destroyView: () => { },
         },
-        Game: { setPauseMenuEnabled: () => {}, areControlsLocked: () => false },
-        Hud: { groups: () => ['minimap', 'status'], hideGroup: () => {}, showGroup: () => {} },
+        Game: { setPauseMenuEnabled: () => { }, areControlsLocked: () => false },
+        Hud: { groups: () => ['minimap', 'status'], hideGroup: () => { }, showGroup: () => { } },
         Camera: { capture: () => ({ position: { x: 0, y: 0, z: 100 }, rotation: { pitch: 0, yaw: 0 } }) },
         LocalPlayer: { getPosition: () => ({ x: 0, y: 0, z: 100 }) },
         World: { lineTrace: () => null },
@@ -1196,18 +1196,18 @@ test('1.62.1.0.0.5g HUD uses SVG icons (no VID/MAN/FOM/SED text), HL assets, acc
         Math,
         JSON,
         setInterval: () => 1,
-        clearInterval: () => {},
+        clearInterval: () => { },
         Imports: {
             get: () => ({
-                input: { shortcuts: { register: () => () => {} } },
+                input: { shortcuts: { register: () => () => { } } },
             }),
         },
-        Exports: { register: () => {} },
+        Exports: { register: () => { } },
         Events: {
             on: (ev, fn) => interactEvents.set(ev, fn),
-            emitServer: () => {},
+            emitServer: () => { },
         },
-        Hud: { showPrompt: () => { promptShown += 1; }, hidePrompt: () => {} },
+        Hud: { showPrompt: () => { promptShown += 1; }, hidePrompt: () => { } },
         LocalPlayer: { getPosition: () => ({ x: 4180, y: 3875, z: 217 }) },
         Game: { areControlsLocked: () => false },
     };
@@ -1239,7 +1239,7 @@ test('1.62.1.0.0.5g HUD uses SVG icons (no VID/MAN/FOM/SED text), HL assets, acc
         Math,
         JSON,
         setTimeout: (fn) => { fn(); return 1; },
-        clearTimeout: () => {},
+        clearTimeout: () => { },
         setInterval: (fn, ms) => {
             const id = nextTimerId++;
             intervals.push({ id, fn, ms });
@@ -1251,18 +1251,18 @@ test('1.62.1.0.0.5g HUD uses SVG icons (no VID/MAN/FOM/SED text), HL assets, acc
         },
         Imports: {
             get: (name) => {
-                if (name === 'hmp-interact') return { setStandalonePrompt: () => {} };
+                if (name === 'hmp-interact') return { setStandalonePrompt: () => { } };
                 return {
                     input: {
                         shortcuts: {
                             register: (spec) => {
                                 registeredShortcuts.push(spec);
-                                return () => {};
+                                return () => { };
                             },
                         },
-                        controls: { held: () => false, acquire: () => ({ release: () => {} }) },
+                        controls: { held: () => false, acquire: () => ({ release: () => { } }) },
                     },
-                    ui: { notify: () => {} },
+                    ui: { notify: () => { } },
                 };
             },
         },
@@ -1274,25 +1274,25 @@ test('1.62.1.0.0.5g HUD uses SVG icons (no VID/MAN/FOM/SED text), HL assets, acc
         Web: {
             createView: (url) => (url.includes('eye') ? 10 : 11),
             on: (id, ev, fn) => { if (ev === 'ready') fn(); },
-            emit: () => {},
-            showView: () => {},
-            hideView: () => {},
-            focusView: () => {},
-            destroyView: () => {},
+            emit: () => { },
+            showView: () => { },
+            hideView: () => { },
+            focusView: () => { },
+            destroyView: () => { },
         },
         Key: {
             isDown: (k) => pressedKeys.has(String(k).toLowerCase()),
         },
         Game: {
-            setPauseMenuEnabled: () => {},
-            setMenuPageEnabled: () => {},
+            setPauseMenuEnabled: () => { },
+            setMenuPageEnabled: () => { },
             setKeySwallowed: (k, s) => swallowed.push({ k, s }),
             menuPageState: () => ({ open: false, hidden: ['map'] }),
             _menuTabToggle: (page, show) => tabToggles.push({ page, show }),
             _menuPageHotkey: (page) => hotkeys.push(page),
             areControlsLocked: () => false,
         },
-        Hud: { groups: () => ['minimap', 'status'], hideGroup: () => {}, showGroup: () => {} },
+        Hud: { groups: () => ['minimap', 'status'], hideGroup: () => { }, showGroup: () => { } },
         Camera: { capture: () => ({ position: { x: 4100, y: 3876, z: 260 }, rotation: { pitch: 0, yaw: 0 } }) },
         LocalPlayer: { getPosition: () => ({ x: 4100, y: 3876, z: 217 }) },
         World: { lineTrace: () => null },
@@ -1369,7 +1369,7 @@ test('1.62.1.0.0.5h Native Map (M) checks _menuPagesState/_mapState, frees ESC, 
         Math,
         JSON,
         setTimeout: (fn) => { fn(); return 1; },
-        clearTimeout: () => {},
+        clearTimeout: () => { },
         setInterval: (fn, ms) => {
             const id = nextTimerId++;
             intervals.push({ id, fn, ms });
@@ -1381,42 +1381,42 @@ test('1.62.1.0.0.5h Native Map (M) checks _menuPagesState/_mapState, frees ESC, 
         },
         Imports: {
             get: (name) => {
-                if (name === 'hmp-interact') return { setStandalonePrompt: () => {} };
+                if (name === 'hmp-interact') return { setStandalonePrompt: () => { } };
                 return {
                     input: {
                         shortcuts: {
                             register: (spec) => {
                                 registeredShortcuts.push(spec);
-                                return () => {};
+                                return () => { };
                             },
                         },
-                        controls: { held: () => false, acquire: () => ({ release: () => {} }) },
+                        controls: { held: () => false, acquire: () => ({ release: () => { } }) },
                     },
-                    ui: { notify: () => {} },
+                    ui: { notify: () => { } },
                 };
             },
         },
         Events: {
             on: (ev, fn) => clientEvents.set(ev, fn),
-            emit: () => {},
-            emitServer: () => {},
+            emit: () => { },
+            emitServer: () => { },
         },
         Web: {
             createView: () => 21,
             on: (_id, ev, fn) => { if (ev === 'ready') fn(); },
-            emit: () => {},
+            emit: () => { },
             showView: (id) => shownViews.push(id),
             hideView: (id) => hiddenViews.push(id),
-            focusView: () => {},
-            destroyView: () => {},
+            focusView: () => { },
+            destroyView: () => { },
         },
         Game: {
-            setPauseMenuEnabled: () => {},
-            setMenuPageEnabled: () => {},
+            setPauseMenuEnabled: () => { },
+            setMenuPageEnabled: () => { },
             setKeySwallowed: (k, s) => swallowed.push({ k, s }),
             _menuPagesState: () => pagesStateObj,
             _mapState: () => mapStateObj,
-            _menuTabToggle: () => {},
+            _menuTabToggle: () => { },
             _openMap: () => {
                 openMapCalls.push(true);
                 pagesStateObj = { ...pagesStateObj, open: true, uiShown: true, activeMenu: 'FieldGuide' };
@@ -1429,7 +1429,7 @@ test('1.62.1.0.0.5h Native Map (M) checks _menuPagesState/_mapState, frees ESC, 
             },
             areControlsLocked: () => false,
         },
-        Hud: { groups: () => ['minimap', 'status'], hideGroup: () => {}, showGroup: () => {} },
+        Hud: { groups: () => ['minimap', 'status'], hideGroup: () => { }, showGroup: () => { } },
         Camera: { capture: () => ({ position: { x: 0, y: 0, z: 0 }, rotation: { pitch: 0, yaw: 0 } }) },
         LocalPlayer: { getPosition: () => ({ x: 0, y: 0, z: 0 }) },
         World: { lineTrace: () => null },
@@ -1541,36 +1541,36 @@ test('1.62.1.0.0.5i Item HL icons, HUD action icons, brighter minimap, Map M HUD
     const uiSandbox = {
         console, Date, Math, JSON,
         setTimeout: (fn) => { fn(); return 1; },
-        clearTimeout: () => {},
+        clearTimeout: () => { },
         setInterval: (fn, ms) => { const id = nextTimerId++; intervals.push({ id, fn, ms }); return id; },
         clearInterval: (id) => { const idx = intervals.findIndex((i) => i.id === id); if (idx >= 0) intervals.splice(idx, 1); },
         Imports: {
             get: (name) => name === 'hmp-interact'
-                ? { setStandalonePrompt: () => {} }
-                : { input: { shortcuts: { register: () => () => {} }, controls: { held: () => false, acquire: () => ({ release: () => {} }) } }, ui: { notify: () => {} } },
+                ? { setStandalonePrompt: () => { } }
+                : { input: { shortcuts: { register: () => () => { } }, controls: { held: () => false, acquire: () => ({ release: () => { } }) } }, ui: { notify: () => { } } },
         },
-        Events: { on: (ev, fn) => clientEvents.set(ev, fn), emit: () => {}, emitServer: () => {} },
+        Events: { on: (ev, fn) => clientEvents.set(ev, fn), emit: () => { }, emitServer: () => { } },
         Web: {
             createView: (url) => (url.includes('hud') ? 40 : 21),
             on: (_id, ev, fn) => { if (ev === 'ready') fn(); },
-            emit: () => {},
+            emit: () => { },
             showView: (id) => shownViews.push(id),
             hideView: (id) => hiddenViews.push(id),
-            focusView: () => {},
-            destroyView: () => {},
+            focusView: () => { },
+            destroyView: () => { },
         },
-        Input: { showCursor: () => {} },
+        Input: { showCursor: () => { } },
         Game: {
-            setPauseMenuEnabled: () => {},
-            setMenuPageEnabled: () => {},
-            setKeySwallowed: () => {},
+            setPauseMenuEnabled: () => { },
+            setMenuPageEnabled: () => { },
+            setKeySwallowed: () => { },
             _menuPagesState: () => pagesStateObj,
             _mapState: () => mapStateObj,
-            _menuTabToggle: () => {},
-            _openMap: () => {},
-            _closeMap: () => {},
+            _menuTabToggle: () => { },
+            _openMap: () => { },
+            _closeMap: () => { },
         },
-        Hud: { groups: () => ['minimap', 'status'], hideGroup: () => {}, showGroup: () => {} },
+        Hud: { groups: () => ['minimap', 'status'], hideGroup: () => { }, showGroup: () => { } },
         Camera: { capture: () => ({ position: { x: 0, y: 0, z: 0 }, rotation: { pitch: 0, yaw: 0 } }) },
         LocalPlayer: { getPosition: () => ({ x: 0, y: 0, z: 0 }) },
         World: { lineTrace: () => null },
@@ -1623,15 +1623,15 @@ test('1.62.1.0.0.5i Item HL icons, HUD action icons, brighter minimap, Map M HUD
         require: (mod) => (mod === 'fs' ? fs : mod === 'path' ? path : {}),
         process: { env: {}, cwd: () => path.join(__dirname, '../../..') },
         setTimeout: () => 1,
-        clearTimeout: () => {},
+        clearTimeout: () => { },
         setInterval: () => 1,
-        clearInterval: () => {},
+        clearInterval: () => { },
         Imports: {
             get: (name) => {
                 if (name === 'hmp-lib') {
                     return {
                         config: { load: () => ({ showSelector: false, allowLastLocation: true, saveLastLocation: true, defaultLocation: 'london_diagon', teleportTimeoutMs: 120000, autoSaveMs: 10000, respawnAtSpawn: false, locations: [{ key: 'london_diagon', label: 'Londres', areaId: 'Sil_LondonDungeon_DungeonMap', x: 305.65, y: -1162.27, z: 308.65, snapToGround: true }] }) },
-                        logger: { create: () => ({ info: () => {}, warn: () => {}, error: () => {} }) },
+                        logger: { create: () => ({ info: () => { }, warn: () => { }, error: () => { } }) },
                         rateLimit: { create: () => ({ allow: () => true }) },
                     };
                 }
@@ -1648,11 +1648,11 @@ test('1.62.1.0.0.5i Item HL icons, HUD action icons, brighter minimap, Map M HUD
                 return {};
             },
         },
-        Exports: { register: () => {} },
+        Exports: { register: () => { } },
         Events: {
             on: (ev, fn) => spawnEvents.set(ev, fn),
-            onClient: () => {},
-            emit: async () => {},
+            onClient: () => { },
+            emit: async () => { },
         },
         PlayerManager: { getAll: () => [] },
         World: undefined,
@@ -1714,11 +1714,11 @@ test('1.62.1.0.0.5j notificacoes sutis fora da HUD, SFX por tipo e config centra
         process: { cwd: () => rootDir },
         Imports: {
             get: () => ({
-                logger: { create: () => ({ info: () => {}, warn: () => {}, debug: () => {} }) },
+                logger: { create: () => ({ info: () => { }, warn: () => { }, debug: () => { } }) },
                 config: { load: (rel) => JSON.parse(fs.readFileSync(path.join(rootDir, rel), 'utf8')) },
             }),
         },
-        Exports: { register: () => {} },
+        Exports: { register: () => { } },
         Events: {
             on: (ev, fn) => serverEvents.set(ev, fn),
             onClient: (ev, fn) => clientHandlers.set(ev, fn),
@@ -1757,24 +1757,24 @@ test('1.62.1.0.0.5j notificacoes sutis fora da HUD, SFX por tipo e config centra
         Imports: {
             get: () => ({
                 input: {
-                    controls: { acquire: () => ({ release: () => {} }) },
+                    controls: { acquire: () => ({ release: () => { } }) },
                 },
             }),
         },
-        Exports: { register: () => {} },
+        Exports: { register: () => { } },
         Events: {
             on: (ev, fn) => cliEvents.set(ev, fn),
-            emit: () => {},
-            emitServer: () => {},
+            emit: () => { },
+            emitServer: () => { },
         },
         Web: {
             createView: () => 55,
             on: (id, ev, fn) => webHandlers.set(`${id}:${ev}`, fn),
             emit: (id, ev, data) => webEmits.push({ id, ev, data }),
-            showView: () => {},
-            hideView: () => {},
-            focusView: () => {},
-            destroyView: () => {},
+            showView: () => { },
+            hideView: () => { },
+            focusView: () => { },
+            destroyView: () => { },
         },
         Audio: {
             playSound: (ev) => {
@@ -1782,7 +1782,7 @@ test('1.62.1.0.0.5j notificacoes sutis fora da HUD, SFX por tipo e config centra
                 return sfxPlayed.length;
             },
         },
-        Game: { notify: () => {} },
+        Game: { notify: () => { } },
     };
     const hmpUiClientSrc = fs.readFileSync(path.join(rootDir, 'resources/hmp-ui/dist/client.js'), 'utf8');
     vm.runInNewContext(hmpUiClientSrc, cliSandbox, { filename: 'hmp-ui/dist/client.js' });
@@ -1804,8 +1804,9 @@ test('1.62.1.0.0.5j notificacoes sutis fora da HUD, SFX por tipo e config centra
     assert.ok(sfxPlayed.includes('UI_Vendor_Not_Enough_Money'));
 
     const indexHtml = fs.readFileSync(path.join(rootDir, 'resources/hmp-ui/dist/index.html'), 'utf8');
-    assert.ok(indexHtml.includes('left:24px'));
+    assert.ok(indexHtml.includes('left:var(--toast-left, 50%)'));
     assert.ok(indexHtml.includes('applyToastConfig'));
+    assert.ok(indexHtml.includes('applyNotifyPrefs'));
     assert.ok(indexHtml.includes('playToastChime'));
 });
 
@@ -1832,14 +1833,14 @@ test('1.62.1.0.0.5k salvar editor de HUD remove focusView(false), solta controle
         Map,
         Set,
         setTimeout: () => 1,
-        clearTimeout: () => {},
+        clearTimeout: () => { },
         setInterval: () => 1,
-        clearInterval: () => {},
+        clearInterval: () => { },
         Imports: {
             get: () => ({
-                logger: { create: () => ({ info: () => {}, warn: () => {}, debug: () => {} }) },
+                logger: { create: () => ({ info: () => { }, warn: () => { }, debug: () => { } }) },
                 input: {
-                    shortcuts: { register: () => () => {} },
+                    shortcuts: { register: () => () => { } },
                     controls: {
                         held: () => controlsHeld,
                         acquire: () => {
@@ -1852,7 +1853,7 @@ test('1.62.1.0.0.5k salvar editor de HUD remove focusView(false), solta controle
         },
         Events: {
             on: (ev, fn) => clientEvents.set(ev, fn),
-            emit: () => {},
+            emit: () => { },
             emitServer: (ev, payload) => serverEmits.push({ ev, payload }),
         },
         Web: {
@@ -1861,13 +1862,13 @@ test('1.62.1.0.0.5k salvar editor de HUD remove focusView(false), solta controle
                 webHandlers.set(`${id}:${ev}`, fn);
                 if (ev === 'ready') fn();
             },
-            emit: () => {},
-            showView: () => {},
-            hideView: () => {},
+            emit: () => { },
+            showView: () => { },
+            hideView: () => { },
             focusView: (id, focus) => focusCalls.push({ id, focus: focus !== false }),
-            destroyView: () => {},
+            destroyView: () => { },
         },
-        Hud: { hideGroup: () => {}, showGroup: () => {} },
+        Hud: { hideGroup: () => { }, showGroup: () => { } },
         Game: {
             _menuPagesState: () => ({}),
             _mapState: () => ({}),
@@ -1933,27 +1934,27 @@ test('viccs-ui client suprime capturas de minimapa durante feiticos e preserva l
         Set,
         Promise,
         setTimeout: () => 0,
-        clearTimeout: () => {},
+        clearTimeout: () => { },
         setInterval: () => 1,
-        clearInterval: () => {},
+        clearInterval: () => { },
         Imports: {
             get: () => ({
-                logger: { create: () => ({ info: () => {}, warn: () => {}, debug: () => {} }) },
+                logger: { create: () => ({ info: () => { }, warn: () => { }, debug: () => { } }) },
                 input: {
                     controls: {
-                        acquire: () => ({ release: () => {} }),
+                        acquire: () => ({ release: () => { } }),
                         held: () => false,
                     },
                     shortcuts: {
-                        register: () => () => {},
+                        register: () => () => { },
                     },
                 },
             }),
         },
         Events: {
             on: (ev, fn) => clientEvents.set(ev, fn),
-            emit: () => {},
-            emitServer: () => {},
+            emit: () => { },
+            emitServer: () => { },
         },
         Web: {
             createView: () => 12,
@@ -1961,13 +1962,13 @@ test('viccs-ui client suprime capturas de minimapa durante feiticos e preserva l
                 if (ev === 'ready') fn();
             },
             emit: (id, ev, payload) => hudEmits.push({ id, ev, payload }),
-            showView: () => {},
-            hideView: () => {},
-            focusView: () => {},
-            destroyView: () => {},
+            showView: () => { },
+            hideView: () => { },
+            focusView: () => { },
+            destroyView: () => { },
         },
         Hud: {
-            hideGroup: () => {},
+            hideGroup: () => { },
             showGroup: (g) => showGroupCalls.push(g),
         },
         Game: { _menuPagesState: () => ({}), _mapState: () => ({}) },
@@ -1975,7 +1976,7 @@ test('viccs-ui client suprime capturas de minimapa durante feiticos e preserva l
         MapCapture: {
             capture: (opts) => mapCaptureCalls.push(opts),
         },
-        LocalPlayer: { restorePlayerInput: () => {} },
+        LocalPlayer: { restorePlayerInput: () => { } },
     };
 
     vm.runInNewContext(clientSrc, sandbox, { filename: 'viccs-ui/client/main.js' });
@@ -2118,21 +2119,21 @@ test('buildLogoutConfigPayload, Sistema quit-game-ritual button, and client sit/
         },
         Imports: {
             get: () => ({
-                logger: { create: () => ({ info: () => {}, warn: () => {}, debug: () => {} }) },
+                logger: { create: () => ({ info: () => { }, warn: () => { }, debug: () => { } }) },
                 input: {
                     controls: {
-                        acquire: () => ({ release: () => {} }),
+                        acquire: () => ({ release: () => { } }),
                         held: () => false,
                     },
                     shortcuts: {
-                        register: () => () => {},
+                        register: () => () => { },
                     },
                 },
             }),
         },
         Events: {
             on: (ev, fn) => clientEvents.set(ev, fn),
-            emit: () => {},
+            emit: () => { },
             emitServer: (ev, payload) => serverEmits.push({ ev, payload }),
         },
         Web: {
@@ -2143,24 +2144,24 @@ test('buildLogoutConfigPayload, Sistema quit-game-ritual button, and client sit/
             emit: (id, ev, payload) => webEmits.push({ id, ev, payload }),
             showView: (id) => showViews.push(id),
             hideView: (id) => hideViews.push(id),
-            focusView: () => {},
-            destroyView: () => {},
+            focusView: () => { },
+            destroyView: () => { },
         },
         Hud: {
             hideGroup: (g) => hideGroups.push(g),
-            showGroup: () => {},
+            showGroup: () => { },
             groups: () => ['minimap', 'status'],
         },
-        Game: { _menuPagesState: () => ({}), _mapState: () => ({}), _settingsMenuSend: () => {} },
+        Game: { _menuPagesState: () => ({}), _mapState: () => ({}), _settingsMenuSend: () => { } },
         Camera: { capture: () => ({ rotation: { yaw: 0 } }) },
         MapCapture: { capture: () => false },
-        Audio: { playSound: (name) => playSounds.push(name), stopSound: () => {} },
-        Fx: { spawn: (asset, pos, opts) => { spawnedFx.push({ asset, pos, opts }); return 71; }, destroy: () => {} },
+        Audio: { playSound: (name) => playSounds.push(name), stopSound: () => { } },
+        Fx: { spawn: (asset, pos, opts) => { spawnedFx.push({ asset, pos, opts }); return 71; }, destroy: () => { } },
         LocalPlayer: {
             getPosition: () => ({ ...currentPos }),
             playClip: (clip, opts) => { playClips.push({ clip, opts }); return true; },
-            stopEmote: () => {},
-            restorePlayerInput: () => {},
+            stopEmote: () => { },
+            restorePlayerInput: () => { },
         },
     };
 
@@ -2266,9 +2267,9 @@ test('1.62.1.0.0.5q HUD renderiza animacoes de dreno de mana, aura ativa, cooldo
             replaceChildren: (...els) => { children.length = 0; children.push(...els); },
             addEventListener: (ev, fn) => listeners.set(ev, fn),
             getContext: () => ({
-                clearRect: () => {}, beginPath: () => {}, arc: () => {}, stroke: () => {},
-                fill: () => {}, moveTo: () => {}, lineTo: () => {}, closePath: () => {},
-                save: () => {}, restore: () => {}, translate: () => {}, rotate: () => {},
+                clearRect: () => { }, beginPath: () => { }, arc: () => { }, stroke: () => { },
+                fill: () => { }, moveTo: () => { }, lineTo: () => { }, closePath: () => { },
+                save: () => { }, restore: () => { }, translate: () => { }, rotate: () => { },
             }),
             querySelector: (sel) => {
                 const cls = sel.replace(/^\./, '').split('[')[0];
@@ -2298,7 +2299,7 @@ test('1.62.1.0.0.5q HUD renderiza animacoes de dreno de mana, aura ativa, cooldo
         JSON, Math, Number, String, Boolean, Error, Date, Map, Set, Array, Object,
         console,
         setTimeout: () => 1,
-        clearTimeout: () => {},
+        clearTimeout: () => { },
         requestAnimationFrame: (fn) => { lastRaf = fn; return 1; },
         window: {
             innerWidth: 1920,
@@ -2313,7 +2314,7 @@ test('1.62.1.0.0.5q HUD renderiza animacoes de dreno de mana, aura ativa, cooldo
         },
         AccioUI: {
             on: (ev, fn) => winListeners.set(ev, fn),
-            send: () => {},
+            send: () => { },
         },
     };
 
@@ -2448,11 +2449,11 @@ test('1.64.1.0.0.6c Lumos cooldown terminates cleanly without infinite restart l
                 toggle: (c, force) => (force === undefined ? (classes.has(c) ? classes.delete(c) : classes.add(c)) : (force ? classes.add(c) : classes.delete(c))),
                 contains: (c) => classes.has(c),
             },
-            setAttribute: () => {},
+            setAttribute: () => { },
             getAttribute: () => null,
             append: (...nodes) => { el.children.push(...nodes); },
             appendChild: (node) => { el.children.push(node); return node; },
-            addEventListener: () => {},
+            addEventListener: () => { },
             querySelector: (sel) => {
                 const cls = sel.replace(/^\./, '').split('[')[0];
                 for (const c of el.children) {
@@ -2472,16 +2473,16 @@ test('1.64.1.0.0.6c Lumos cooldown terminates cleanly without infinite restart l
                 return found;
             },
             getContext: () => ({
-                clearRect: () => {},
-                fillRect: () => {},
-                beginPath: () => {},
-                moveTo: () => {},
-                lineTo: () => {},
-                arc: () => {},
-                stroke: () => {},
-                fill: () => {},
-                closePath: () => {},
-                drawImage: () => {},
+                clearRect: () => { },
+                fillRect: () => { },
+                beginPath: () => { },
+                moveTo: () => { },
+                lineTo: () => { },
+                arc: () => { },
+                stroke: () => { },
+                fill: () => { },
+                closePath: () => { },
+                drawImage: () => { },
             }),
         };
         if (id) elements.set(id, el);
@@ -2502,12 +2503,12 @@ test('1.64.1.0.0.6c Lumos cooldown terminates cleanly without infinite restart l
         Set,
         Float32Array,
         setTimeout: () => 1,
-        clearTimeout: () => {},
+        clearTimeout: () => { },
         requestAnimationFrame: (fn) => {
             rafQueue.push(fn);
             return rafQueue.length;
         },
-        callEvent: () => {},
+        callEvent: () => { },
         document: {
             documentElement: createMockEl('html'),
             getElementById: (id) => getOrCreate(id),
@@ -2667,17 +2668,17 @@ test('1.64.1.0.0.6c hides entire server HUD on M map key across slow Field Guide
         Imports: {
             get: () => ({
                 input: {
-                    shortcuts: { register: (s) => { shortcuts.push(s); return () => {}; } },
-                    controls: { held: () => false, acquire: () => ({ release: () => {} }) },
+                    shortcuts: { register: (s) => { shortcuts.push(s); return () => { }; } },
+                    controls: { held: () => false, acquire: () => ({ release: () => { } }) },
                 },
-                ui: { notify: () => {} },
+                ui: { notify: () => { } },
             }),
         },
         Events: {
             on: (ev, fn) => clientEvents.set(ev, fn),
-            onServer: () => {},
-            emit: () => {},
-            emitServer: () => {},
+            onServer: () => { },
+            emit: () => { },
+            emitServer: () => { },
         },
         Web: {
             createView: (url) => (String(url).includes('/hud/') ? 1 : 2),
@@ -2686,14 +2687,14 @@ test('1.64.1.0.0.6c hides entire server HUD on M map key across slow Field Guide
             showView: (id) => { if (id === 1) hudShown = true; },
             hideView: (id) => { if (id === 1) hudShown = false; },
             isViewVisible: (id) => (id === 1 ? hudShown : false),
-            focusView: () => {},
-            destroyView: () => {},
+            focusView: () => { },
+            destroyView: () => { },
         },
         Game: {
-            setPauseMenuEnabled: () => {},
-            setMenuPageEnabled: () => {},
-            setKeySwallowed: () => {},
-            _menuTabToggle: () => {},
+            setPauseMenuEnabled: () => { },
+            setMenuPageEnabled: () => { },
+            setKeySwallowed: () => { },
+            _menuTabToggle: () => { },
             _openMap: () => {
                 // Simula transicao demorada (~1200ms) no Field Guide antes de marcar mapActive
                 fakeSetTimeout(() => {
@@ -2729,7 +2730,7 @@ test('1.64.1.0.0.6c hides entire server HUD on M map key across slow Field Guide
                 activeMenu: mapActive ? 'Map' : 'none',
             }),
         },
-        Hud: { groups: () => ['minimap', 'status', 'spellbar'], hideGroup: () => {}, showGroup: () => {} },
+        Hud: { groups: () => ['minimap', 'status', 'spellbar'], hideGroup: () => { }, showGroup: () => { } },
         Minimap: { state: () => ({ map: minimapRegion, floor: 0 }) },
         Camera: { capture: () => ({ rotation: { yaw: 270 } }) },
         LocalPlayer: { getPosition: () => ({ x: 0, y: 0, z: 0 }), gameplayStat: () => 100, wand: { isEquipped: () => false } },
@@ -2807,7 +2808,7 @@ test('1.64.1.0.0.6c renders illustrated HL parchment/ink minimap without neon ov
             id,
             width: w,
             height: h,
-            style: { setProperty() {} },
+            style: { setProperty() { } },
             dataset: {},
             children: [],
             textContent: '',
@@ -2819,24 +2820,24 @@ test('1.64.1.0.0.6c renders illustrated HL parchment/ink minimap without neon ov
                 toggle: (c, force) => (force === undefined ? (classes.has(c) ? classes.delete(c) : classes.add(c)) : (force ? classes.add(c) : classes.delete(c))),
                 contains: (c) => classes.has(c),
             },
-            setAttribute: () => {},
+            setAttribute: () => { },
             getAttribute: () => null,
             append: (...n) => el.children.push(...n),
             appendChild: (n) => { el.children.push(n); return n; },
-            addEventListener: () => {},
+            addEventListener: () => { },
             querySelector: () => null,
             querySelectorAll: () => [],
             getContext: () => ({
-                clearRect: () => {},
-                fillRect: () => {},
-                beginPath: () => {},
-                moveTo: () => {},
-                lineTo: () => {},
-                arc: () => {},
-                stroke: () => {},
-                fill: () => {},
-                closePath: () => {},
-                drawImage: () => {},
+                clearRect: () => { },
+                fillRect: () => { },
+                beginPath: () => { },
+                moveTo: () => { },
+                lineTo: () => { },
+                arc: () => { },
+                stroke: () => { },
+                fill: () => { },
+                closePath: () => { },
+                drawImage: () => { },
                 getImageData: () => ({ data: artBuffer }),
                 putImageData: (frame) => {
                     artBuffer.set(frame.data);
@@ -2868,8 +2869,8 @@ test('1.64.1.0.0.6c renders illustrated HL parchment/ink minimap without neon ov
         Float32Array,
         Image: FakeImage,
         setTimeout: () => 1,
-        clearTimeout: () => {},
-        callEvent: () => {},
+        clearTimeout: () => { },
+        callEvent: () => { },
         document: {
             documentElement: mkEl('html'),
             getElementById: (id) => elements.get(id) || mkEl('div', id),
@@ -3086,21 +3087,21 @@ test('viccs-ui client collects LevelObjects.seats on Alt Eye scan, anchors with 
         Imports: {
             get: () => ({
                 input: {
-                    shortcuts: { register: (s) => { shortcuts.push(s); return () => {}; } },
-                    controls: { held: () => false, acquire: () => ({ release: () => {} }) },
+                    shortcuts: { register: (s) => { shortcuts.push(s); return () => { }; } },
+                    controls: { held: () => false, acquire: () => ({ release: () => { } }) },
                 },
-                ui: { notify: () => {} },
+                ui: { notify: () => { } },
             }),
         },
         Events: {
             on: (ev, fn) => clientEvents.set(ev, fn),
-            emit: () => {},
+            emit: () => { },
             emitServer: (ev, raw) => emittedServer.push({ ev, data: raw ? JSON.parse(raw) : {} }),
         },
-        Web: { createView: () => 1, on: () => {}, emit: () => {}, showView: () => {}, hideView: () => {}, isViewVisible: () => false, focusView: () => {}, destroyView: () => {} },
-        Game: { setPauseMenuEnabled: () => {}, setMenuPageEnabled: () => {}, setKeySwallowed: () => {}, areControlsLocked: () => false },
+        Web: { createView: () => 1, on: () => { }, emit: () => { }, showView: () => { }, hideView: () => { }, isViewVisible: () => false, focusView: () => { }, destroyView: () => { } },
+        Game: { setPauseMenuEnabled: () => { }, setMenuPageEnabled: () => { }, setKeySwallowed: () => { }, areControlsLocked: () => false },
         Chat: { isUIVisible: () => false },
-        Hud: { groups: () => [], hideGroup: () => {}, showGroup: () => {} },
+        Hud: { groups: () => [], hideGroup: () => { }, showGroup: () => { } },
         Key: { isDown: (k) => keysDown.has(String(k).toLowerCase()) },
         Camera: { capture: () => ({ position: { x: 100, y: 100, z: 220 }, rotation: { pitch: -10, yaw: 90 } }) },
         World: { lineTrace: () => ({ levelObjectKey: 'HW:Chair_01', position: { x: 100, y: 240, z: 140 } }) },
@@ -3227,10 +3228,10 @@ test('1.64.1.0.0.6e Proximity Voice controller enforces server ranges, dead mute
         },
         events: {
             on: (name, fn) => eventHandlers.set(name, fn),
-            onClient: () => {},
+            onClient: () => { },
             emitAllClients: (ev, raw) => emittedAll.push({ ev, data: JSON.parse(raw) }),
         },
-        logger: { info: () => {}, warn: () => {} },
+        logger: { info: () => { }, warn: () => { } },
     });
 
     controller.start();
@@ -3287,11 +3288,11 @@ test('1.64.1.0.0.6e client Voice shortcut cycles proximity, syncs HUD pill anima
                 if (name === 'hmp-lib') {
                     return {
                         input: {
-                            controls: { held: () => false, acquire: () => ({ release() {} }) },
+                            controls: { held: () => false, acquire: () => ({ release() { } }) },
                             shortcuts: {
                                 register: (def) => {
                                     shortcuts.push(def);
-                                    return () => {};
+                                    return () => { };
                                 },
                             },
                         },
@@ -3305,7 +3306,7 @@ test('1.64.1.0.0.6e client Voice shortcut cycles proximity, syncs HUD pill anima
         },
         Events: {
             on: (ev, fn) => clientEvents.set(ev, fn),
-            emit: () => {},
+            emit: () => { },
             emitServer: (ev, raw) => emittedServer.push({ ev, data: JSON.parse(raw || '{}') }),
         },
         Web: {
@@ -3314,12 +3315,12 @@ test('1.64.1.0.0.6e client Voice shortcut cycles proximity, syncs HUD pill anima
                 if (ev === 'ready' && id === 5) fn();
             },
             emit: (_id, ev, data) => webEmitted.push({ ev, data }),
-            showView: () => {},
-            hideView: () => {},
-            focusView: () => {},
-            destroyView: () => {},
+            showView: () => { },
+            hideView: () => { },
+            focusView: () => { },
+            destroyView: () => { },
         },
-        Game: { notify: () => {} },
+        Game: { notify: () => { } },
         Voice: {
             setEnabled: (v) => voiceCalls.push(['setEnabled', v]),
             setTransmitMode: (m) => voiceCalls.push(['setTransmitMode', m]),
@@ -3435,7 +3436,7 @@ test('1.64.1.0.0.6f Logout ritual renders centered magical countdown overlay and
                 contains(x) { return this._set.has(x); },
             },
             setAttribute(k, v) { this.attrs[k] = String(v); },
-            replaceWith() {},
+            replaceWith() { },
             offsetWidth: 10,
         };
         els[id] = el;
@@ -3444,7 +3445,7 @@ test('1.64.1.0.0.6f Logout ritual renders centered magical countdown overlay and
     const sandbox = {
         callEvent: (ev, raw) => calls.push({ ev, raw }),
         document: {
-            documentElement: { setAttribute() {} },
+            documentElement: { setAttribute() { } },
             getElementById: (id) => els[id] || makeEl(id),
         },
         window: {
@@ -3539,9 +3540,9 @@ test('1.64.1.0.0.6g Seating covers expanded HL furniture catalog, LevelObjects.n
     const releasedAnchors = [];
     let fakeNow = 50000;
     const hmpLib = {
-        logger: { create: () => ({ info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }) },
+        logger: { create: () => ({ info: () => { }, warn: () => { }, error: () => { }, debug: () => { } }) },
         input: {
-            controls: { hold: () => {}, release: () => {}, held: () => true },
+            controls: { hold: () => { }, release: () => { }, held: () => true },
             shortcuts: {
                 register: (def) => {
                     shortcuts.set(def.id, def);
@@ -3571,9 +3572,9 @@ test('1.64.1.0.0.6g Seating covers expanded HL furniture catalog, LevelObjects.n
             onServer: (ev, fn) => serverEvents.set(ev, fn),
             on: (ev, fn) => serverEvents.set(ev, fn),
             emitServer: (ev, raw) => emittedServer.push({ ev, raw }),
-            emit: () => {},
+            emit: () => { },
         },
-        Web: { createView: () => 1, showView: () => {}, hideView: () => {}, focusView: () => {}, emit: () => {} },
+        Web: { createView: () => 1, showView: () => { }, hideView: () => { }, focusView: () => { }, emit: () => { } },
         Game: { isHUDReady: () => true, areControlsLocked: () => true },
         Key: {
             isDown: () => false,
@@ -3590,8 +3591,8 @@ test('1.64.1.0.0.6g Seating covers expanded HL furniture catalog, LevelObjects.n
             playClip: () => true,
             stopEmote: () => { stopEmoteCount += 1; },
         },
-        UI: { playSound: () => {} },
-        Voice: { getState: () => ({}), setTier: () => {} },
+        UI: { playSound: () => { } },
+        Voice: { getState: () => ({}), setTier: () => { } },
         LevelObjects: { near: () => [], seats: () => [] },
     };
     vm.runInNewContext(clientSrc, sandbox, { filename: 'viccs-ui/client/main.js' });
@@ -3640,7 +3641,7 @@ test('1.64.1.0.0.7b Seating Spacebar stands up even when Chat.isUIVisible() is a
 
     const hmpLib = {
         input: {
-            controls: { held: () => false, acquire: () => ({ release: () => {} }) },
+            controls: { held: () => false, acquire: () => ({ release: () => { } }) },
             shortcuts: {
                 register: (def) => { shortcuts.set(def.id, def); return () => shortcuts.delete(def.id); },
                 isDown: () => false,
@@ -3669,13 +3670,13 @@ test('1.64.1.0.0.7b Seating Spacebar stands up even when Chat.isUIVisible() is a
             emitServer: (ev, raw) => emittedServer.push({ ev, raw }),
             emit: (ev, raw) => emittedLocal.push({ ev, raw }),
         },
-        Web: { createView: () => 1, showView: () => {}, hideView: () => {}, focusView: () => {}, emit: () => {} },
+        Web: { createView: () => 1, showView: () => { }, hideView: () => { }, focusView: () => { }, emit: () => { } },
         Game: { isHUDReady: () => true, areControlsLocked: () => true },
         Chat: {
             isUIVisible: () => true,
             isInputActive: () => chatTyping,
         },
-        Key: { isDown: () => false, bind: () => () => {} },
+        Key: { isDown: () => false, bind: () => () => { } },
         Hmp: hmpLib,
         LocalPlayer: {
             getPosition: () => ({ x: 100, y: 200, z: 50 }),
@@ -3687,13 +3688,13 @@ test('1.64.1.0.0.7b Seating Spacebar stands up even when Chat.isUIVisible() is a
             finishActivity: () => { finishActivityCount += 1; },
             stopEmote: () => { stopEmoteCount += 1; },
             emotePreview: () => ({ ok: true }),
-            restorePlayerInput: () => {},
-            stopPlayerInput: () => {},
+            restorePlayerInput: () => { },
+            stopPlayerInput: () => { },
         },
-        UI: { playSound: () => {} },
-        Voice: { getState: () => ({}), setTier: () => {} },
+        UI: { playSound: () => { } },
+        Voice: { getState: () => ({}), setTier: () => { } },
         LevelObjects: { near: () => [], seats: () => [] },
-        Exports: { register: () => {} },
+        Exports: { register: () => { } },
     };
 
     vm.runInNewContext(clientSrc, sandbox, { filename: 'viccs-ui/client/main.js' });
@@ -3742,7 +3743,7 @@ test('1.64.1.0.0.7b Seating Spacebar stands up even when Chat.isUIVisible() is a
         Imports: {
             get: () => ({
                 input: {
-                    controls: { held: () => false, acquire: () => ({ release: () => {} }) },
+                    controls: { held: () => false, acquire: () => ({ release: () => { } }) },
                     shortcuts: {
                         register: (def) => { emoteShortcuts.set(def.id, def); return () => emoteShortcuts.delete(def.id); },
                         isDown: () => false,
@@ -3832,8 +3833,8 @@ test('1.64.1.0.0.6h Seating places beds on top of mattress, fallback chairs at f
     const emittedEye = [];
     let fakeNow = 90000;
     const hmpLib = {
-        logger: { create: () => ({ info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }) },
-        input: { controls: { hold: () => {}, release: () => {}, held: () => false }, shortcuts: { register: () => () => {} } },
+        logger: { create: () => ({ info: () => { }, warn: () => { }, error: () => { }, debug: () => { } }) },
+        input: { controls: { hold: () => { }, release: () => { }, held: () => false }, shortcuts: { register: () => () => { } } },
     };
     const activeIntervals = new Set();
     const activeTimeouts = new Set();
@@ -3850,13 +3851,13 @@ test('1.64.1.0.0.6h Seating places beds on top of mattress, fallback chairs at f
             on: addServerEv,
             onServer: addServerEv,
             emitServer: (ev, raw) => emittedEye.push({ ev, raw }),
-            emit: () => {},
+            emit: () => { },
         },
-        Web: { createView: () => 1, destroyView: () => {}, showView: () => {}, hideView: () => {}, focusView: () => {}, emit: () => {}, on: (_vid, ev, fn) => uiCallbacks.set(ev, fn) },
+        Web: { createView: () => 1, destroyView: () => { }, showView: () => { }, hideView: () => { }, focusView: () => { }, emit: () => { }, on: (_vid, ev, fn) => uiCallbacks.set(ev, fn) },
         Game: { isHUDReady: () => true },
         Key: { isDown: () => false },
         Hmp: hmpLib,
-        LocalPlayer: { getPosition: () => ({ x: 1000, y: 2000, z: 588 }), gameplayStat: () => 100, wand: { isEquipped: () => false }, restorePlayerInput: () => {} },
+        LocalPlayer: { getPosition: () => ({ x: 1000, y: 2000, z: 588 }), gameplayStat: () => 100, wand: { isEquipped: () => false }, restorePlayerInput: () => { } },
         MapCapture: { capture: () => { captureCount += 1; return true; }, lastImage: () => null },
         Minimap: { state: () => ({ visible: true }) },
         LevelObjects: {
@@ -3916,7 +3917,7 @@ test('1.17.4.0.0.7d Pressing ESC while native World Map (M) is open closes the m
         Math,
         JSON,
         setTimeout: (fn) => { fn(); return 1; },
-        clearTimeout: () => {},
+        clearTimeout: () => { },
         setInterval: (fn, ms) => {
             const id = nextTimerId++;
             intervals.push({ id, fn, ms });
@@ -3928,42 +3929,42 @@ test('1.17.4.0.0.7d Pressing ESC while native World Map (M) is open closes the m
         },
         Imports: {
             get: (name) => {
-                if (name === 'hmp-interact') return { setStandalonePrompt: () => {} };
+                if (name === 'hmp-interact') return { setStandalonePrompt: () => { } };
                 return {
                     input: {
                         shortcuts: {
                             register: (spec) => {
                                 registeredShortcuts.push(spec);
-                                return () => {};
+                                return () => { };
                             },
                         },
-                        controls: { held: () => false, acquire: () => ({ release: () => {} }) },
+                        controls: { held: () => false, acquire: () => ({ release: () => { } }) },
                     },
-                    ui: { notify: () => {} },
+                    ui: { notify: () => { } },
                 };
             },
         },
         Events: {
             on: (ev, fn) => clientEvents.set(ev, fn),
-            emit: () => {},
+            emit: () => { },
             emitServer: (ev, raw) => emittedServerEvents.push({ ev, raw }),
         },
         Web: {
             createView: () => 22,
             on: (_id, ev, fn) => { if (ev === 'ready') fn(); },
-            emit: () => {},
-            showView: () => {},
-            hideView: () => {},
-            focusView: () => {},
-            destroyView: () => {},
+            emit: () => { },
+            showView: () => { },
+            hideView: () => { },
+            focusView: () => { },
+            destroyView: () => { },
         },
         Game: {
-            setPauseMenuEnabled: () => {},
-            setMenuPageEnabled: () => {},
-            setKeySwallowed: () => {},
+            setPauseMenuEnabled: () => { },
+            setMenuPageEnabled: () => { },
+            setKeySwallowed: () => { },
             _menuPagesState: () => pagesStateObj,
             _mapState: () => mapStateObj,
-            _menuTabToggle: () => {},
+            _menuTabToggle: () => { },
             _openMap: () => {
                 openMapCalls.push(true);
                 pagesStateObj = { ...pagesStateObj, open: true, uiShown: true, activeMenu: 'FieldGuide' };
@@ -3976,7 +3977,7 @@ test('1.17.4.0.0.7d Pressing ESC while native World Map (M) is open closes the m
             },
             areControlsLocked: () => false,
         },
-        Hud: { groups: () => ['minimap', 'status'], hideGroup: () => {}, showGroup: () => {} },
+        Hud: { groups: () => ['minimap', 'status'], hideGroup: () => { }, showGroup: () => { } },
         Camera: { capture: () => ({ position: { x: 0, y: 0, z: 0 }, rotation: { pitch: 0, yaw: 0 } }) },
         LocalPlayer: { getPosition: () => ({ x: 0, y: 0, z: 0 }) },
         World: { lineTrace: () => null },
@@ -4039,13 +4040,13 @@ test('1.17.4.0.0.7d Book expandable menu drawer toggles, switches pages cleanly,
             children: [],
             listeners: {},
             attrs: {},
-            style: { setProperty: () => {} },
+            style: { setProperty: () => { } },
             classList: makeClassList(),
             textContent: '',
             setAttribute(k, v) { this.attrs[k] = String(v); },
             getAttribute(k) { return this.attrs[k]; },
             addEventListener(ev, fn) { this.listeners[ev] = fn; },
-            removeEventListener: () => {},
+            removeEventListener: () => { },
             append(...args) { this.children.push(...args); },
             appendChild(a) { this.children.push(a); },
             replaceChildren(...args) { this.children = [...args]; },
@@ -4121,7 +4122,7 @@ test('1.17.4.0.0.7d Book expandable menu drawer toggles, switches pages cleanly,
     assert.equal(elements.get('btn-book-menu-toggle').getAttribute('aria-expanded'), 'true');
 
     // Escape closes the drawer first instead of closing the whole Book
-    windowListeners.get('keydown')({ key: 'Escape', preventDefault: () => {} });
+    windowListeners.get('keydown')({ key: 'Escape', preventDefault: () => { } });
     assert.equal(elements.get('book-menu-drawer').classList.contains('hidden'), true);
     assert.equal(elements.get('book-overlay').classList.contains('hidden'), false);
 
@@ -4185,7 +4186,7 @@ test('1.17.4.0.0.7e viccs-ui: Mapa M esconde HUD com fade suave, mantem sessao d
                 toggle: (x, force) => (force === undefined ? (cls.has(x) ? cls.delete(x) : cls.add(x)) : (force ? cls.add(x) : cls.delete(x))),
                 contains: (x) => cls.has(x),
             },
-            setAttribute: () => {},
+            setAttribute: () => { },
             getAttribute: () => null,
             addEventListener: (ev, fn) => { el.listeners[ev] = fn; },
             appendChild: (c) => { el.children.push(c); return c; },
@@ -4194,9 +4195,9 @@ test('1.17.4.0.0.7e viccs-ui: Mapa M esconde HUD com fade suave, mantem sessao d
             querySelector: () => null,
             querySelectorAll: () => [],
             getContext: () => ({
-                clearRect: () => {}, beginPath: () => {}, arc: () => {}, stroke: () => {}, fill: () => {},
-                moveTo: () => {}, lineTo: () => {}, fillRect: () => {}, save: () => {}, restore: () => {},
-                translate: () => {}, rotate: () => {}, closePath: () => {},
+                clearRect: () => { }, beginPath: () => { }, arc: () => { }, stroke: () => { }, fill: () => { },
+                moveTo: () => { }, lineTo: () => { }, fillRect: () => { }, save: () => { }, restore: () => { },
+                translate: () => { }, rotate: () => { }, closePath: () => { },
             }),
             getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
         };
@@ -4220,7 +4221,7 @@ test('1.17.4.0.0.7e viccs-ui: Mapa M esconde HUD com fade suave, mantem sessao d
             createElement: () => mkHudEl(),
             createDocumentFragment: () => ({ children: [], appendChild(c) { this.children.push(c); } }),
         },
-        callEvent: () => {},
+        callEvent: () => { },
     };
     hudScope.window = { ...hudScope, innerWidth: 1920, innerHeight: 1080, addEventListener: (ev, fn) => winListeners.set(ev, fn) };
     hudScope.self = hudScope.window;
@@ -4462,48 +4463,48 @@ test('viccs-ui client consumeFx uses parseJsonSafe without ReferenceError and sw
         setTimeout,
         clearTimeout,
         setInterval: () => 1,
-        clearInterval: () => {},
+        clearInterval: () => { },
         Imports: {
             get: (name) => {
                 if (name === 'hmp-lib') {
                     return {
                         input: {
-                            controls: { acquire: () => ({ release: () => {} }), held: () => false },
-                            shortcuts: { register: (entry) => { registeredShortcuts.push(entry); return () => {}; } },
+                            controls: { acquire: () => ({ release: () => { } }), held: () => false },
+                            shortcuts: { register: (entry) => { registeredShortcuts.push(entry); return () => { }; } },
                         },
                     };
                 }
-                if (name === 'hmp-interact') return { register: () => () => {} };
+                if (name === 'hmp-interact') return { register: () => () => { } };
                 return null;
             },
         },
         Events: {
             on: (ev, fn) => clientEvents.set(ev, fn),
-            emit: () => {},
-            emitServer: () => {},
+            emit: () => { },
+            emitServer: () => { },
         },
         Web: {
             createView: () => 99,
-            on: () => {},
-            emit: () => {},
-            showView: () => {},
-            hideView: () => {},
-            focusView: () => {},
-            destroyView: () => {},
+            on: () => { },
+            emit: () => { },
+            showView: () => { },
+            hideView: () => { },
+            focusView: () => { },
+            destroyView: () => { },
         },
         Key: { isDown: () => false },
         Audio: {
             playSound: (name) => { playedSounds.push(name); return playedSounds.length; },
-            stopSound: () => {},
+            stopSound: () => { },
         },
         Game: {
-            setPauseMenuEnabled: () => {},
-            setMenuPageEnabled: () => {},
+            setPauseMenuEnabled: () => { },
+            setMenuPageEnabled: () => { },
             setKeySwallowed: (k, s) => swallowed.push({ k, s }),
             menuPageState: () => ({ open: false, hidden: ['map'] }),
             areControlsLocked: () => false,
         },
-        Hud: { groups: () => ['minimap', 'status'], hideGroup: () => {}, showGroup: () => {} },
+        Hud: { groups: () => ['minimap', 'status'], hideGroup: () => { }, showGroup: () => { } },
         Camera: { capture: () => ({ position: { x: 0, y: 0, z: 0 }, rotation: { pitch: 0, yaw: 0 } }) },
         LocalPlayer: { getPosition: () => ({ x: 0, y: 0, z: 0 }) },
         World: { lineTrace: () => null },
@@ -4608,46 +4609,46 @@ test('1.17.4.0.0.7k viccs-ui bloqueia tecla T de magias nativas e ajusta altura/
         setTimeout,
         clearTimeout,
         setInterval: (fn, ms) => { intervals.push({ fn, ms }); return intervals.length; },
-        clearInterval: () => {},
+        clearInterval: () => { },
         Imports: {
             get: (name) => {
                 if (name === 'hmp-lib') {
                     return {
                         input: {
-                            controls: { acquire: () => ({ release: () => {} }), held: () => false },
-                            shortcuts: { register: () => () => {} },
+                            controls: { acquire: () => ({ release: () => { } }), held: () => false },
+                            shortcuts: { register: () => () => { } },
                         },
                     };
                 }
-                if (name === 'hmp-interact') return { register: () => () => {} };
+                if (name === 'hmp-interact') return { register: () => () => { } };
                 return null;
             },
         },
         Events: {
             on: (ev, fn) => clientEvents.set(ev, fn),
-            emit: () => {},
-            emitServer: () => {},
+            emit: () => { },
+            emitServer: () => { },
         },
         Web: {
             createView: () => 101,
             on: (viewId, ev, fn) => webListeners.push({ viewId, ev, fn }),
             emit: (viewId, ev, data) => webEmits.push({ viewId, ev, data: typeof data === 'string' ? JSON.parse(data) : data }),
-            showView: () => {},
-            hideView: () => {},
-            focusView: () => {},
-            destroyView: () => {},
+            showView: () => { },
+            hideView: () => { },
+            focusView: () => { },
+            destroyView: () => { },
         },
         Key: { isDown: () => false },
-        Audio: { playSound: () => 1, stopSound: () => {} },
+        Audio: { playSound: () => 1, stopSound: () => { } },
         Game: {
-            setPauseMenuEnabled: () => {},
-            setMenuPageEnabled: () => {},
+            setPauseMenuEnabled: () => { },
+            setMenuPageEnabled: () => { },
             setActionScreenEnabled: (v) => actionScreens.push(v),
             setKeySwallowed: (k, s) => swallowed.push({ k, s }),
             menuPageState: () => ({ open: false, hidden: ['map'] }),
             areControlsLocked: () => false,
         },
-        Hud: { groups: () => ['minimap', 'status'], hideGroup: () => {}, showGroup: () => {} },
+        Hud: { groups: () => ['minimap', 'status'], hideGroup: () => { }, showGroup: () => { } },
         Camera: {
             capture: () => ({ position: { x: 0, y: 0, z: 90 }, rotation: { pitch: 0, yaw: 0 } }),
             worldToScreen: (pt) => ({ x: 0.5, y: 0.6 - Number(pt.z || 0) / 1000 }),
@@ -4755,7 +4756,7 @@ test('1.17.4.0.0.7l Mapa 2D Medieval (M), Radar GTA V, WorldMap Bridge e remocao
             },
         } : (name === 'hmp-houses' ? { members: { get: async () => ({ house: 'gryffindor' }) } } : null)),
         isPlayerStaff: async (p) => Number(p.id) === 1,
-        logger: { warn: () => {} },
+        logger: { warn: () => { } },
         EventsRef: {
             on: (n, fn) => serverEv.set(n, fn),
             onClient: (n, fn) => clientEv.set(n, fn),
@@ -4822,10 +4823,10 @@ test('1.17.4.0.0.7l Mapa 2D Medieval (M), Radar GTA V, WorldMap Bridge e remocao
     const intervals = new Set();
     const timeouts = new Set();
     const hmp = {
-        logger: { create: () => ({ info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }) },
+        logger: { create: () => ({ info: () => { }, warn: () => { }, error: () => { }, debug: () => { } }) },
         input: {
-            controls: { acquire: () => ({ release: () => {} }), held: () => false },
-            shortcuts: { register: (def) => { shortcuts.push(def); return () => {}; } },
+            controls: { acquire: () => ({ release: () => { } }), held: () => false },
+            shortcuts: { register: (def) => { shortcuts.push(def); return () => { }; } },
         },
     };
     vm.runInNewContext(clientSrc, {
@@ -4835,13 +4836,13 @@ test('1.17.4.0.0.7l Mapa 2D Medieval (M), Radar GTA V, WorldMap Bridge e remocao
         setInterval: (fn, ms) => { const i = setInterval(fn, ms); i.unref?.(); intervals.add(i); return i; },
         clearInterval: (i) => { intervals.delete(i); clearInterval(i); },
         Imports: { get: (n) => (n === 'hmp-lib' ? hmp : null), hmpLib: hmp },
-        Events: { on: (n, fn) => cEvents.set(n, fn), onServer: (n, fn) => cEvents.set(n, fn), emit: () => {}, emitServer: () => {} },
+        Events: { on: (n, fn) => cEvents.set(n, fn), onServer: (n, fn) => cEvents.set(n, fn), emit: () => { }, emitServer: () => { } },
         Web: {
             createView: (url) => { const id = ++viewSeq; webCbsByView.set(id, { url, handlers: new Map() }); return id; },
-            destroyView: () => {},
+            destroyView: () => { },
             showView: (id) => shownViews.push(webCbsByView.get(id)?.url),
-            hideView: () => {},
-            focusView: () => {},
+            hideView: () => { },
+            focusView: () => { },
             emit: (id, ev, data) => webEmits.push({ url: webCbsByView.get(id)?.url, ev, data }),
             on: (id, ev, fn) => webCbsByView.get(id)?.handlers.set(ev, fn),
         },
@@ -4851,7 +4852,7 @@ test('1.17.4.0.0.7l Mapa 2D Medieval (M), Radar GTA V, WorldMap Bridge e remocao
             setMenuPageEnabled: (p, e) => disabledPages.push({ p, e }),
         },
         Hmp: hmp,
-        LocalPlayer: { getPosition: () => ({ x: 367955, y: -452212, z: -84000 }), gameplayStat: () => 100, wand: { isEquipped: () => true }, restorePlayerInput: () => {} },
+        LocalPlayer: { getPosition: () => ({ x: 367955, y: -452212, z: -84000 }), gameplayStat: () => 100, wand: { isEquipped: () => true }, restorePlayerInput: () => { } },
         MapCapture: { capture: () => { captureCount++; return true; }, lastImage: () => null },
         Minimap: { state: () => ({ visible: true, areaId: 'Overland' }) },
         MapIcons: { list: () => [{ id: 'floo_1', category: 'FlooFlame', label: 'Chama de Flu · Pátio', position: { x: 368100, y: -452300, z: -84000 }, hidden: false }] },
@@ -4945,7 +4946,7 @@ test('1.17.4.0.0.7m Atlas 1:1 completo (Highlands, Hogwarts Salas/Andares, Hogsm
     // 4) Bridge server não carrega mais hl-world-atlas da internet (apenas locais/lojas ativos do servidor)
     const bridge = createWorldMapBridge({
         config: { featureToggles: { enabled: true }, worldMap: { enabled: true } },
-        logger: { warn: () => {} },
+        logger: { warn: () => { } },
     });
     const catalog = bridge.loadStaticLocations();
     assert.ok(Array.isArray(catalog));
@@ -4967,10 +4968,10 @@ test('1.17.4.0.0.7m Atlas 1:1 completo (Highlands, Hogwarts Salas/Andares, Hogsm
     let viewIdSeq = 0;
 
     const hmp = {
-        logger: { create: () => ({ info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }) },
+        logger: { create: () => ({ info: () => { }, warn: () => { }, error: () => { }, debug: () => { } }) },
         input: {
-            controls: { acquire: () => ({ release: () => {} }), held: () => false },
-            shortcuts: { register: (def) => { shortcuts.push(def); return () => {}; } },
+            controls: { acquire: () => ({ release: () => { } }), held: () => false },
+            shortcuts: { register: (def) => { shortcuts.push(def); return () => { }; } },
         },
     };
     const bodyClasses = new Set(['wm-hidden']);
@@ -5003,34 +5004,34 @@ test('1.17.4.0.0.7m Atlas 1:1 completo (Highlands, Hogwarts Salas/Andares, Hogsm
             height: 600,
             clientWidth: 800,
             clientHeight: 600,
-            addEventListener: () => {},
-            appendChild: () => {},
-            append: () => {},
+            addEventListener: () => { },
+            appendChild: () => { },
+            append: () => { },
             querySelectorAll: () => [],
             getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
             getContext: () => ({
-                setTransform: () => {},
-                fillRect: () => {},
-                strokeRect: () => {},
-                rect: () => {},
-                clip: () => {},
-                clearRect: () => {},
-                beginPath: () => {},
-                moveTo: () => {},
-                lineTo: () => {},
-                arc: () => {},
-                stroke: () => {},
-                fill: () => {},
-                closePath: () => {},
-                save: () => {},
-                restore: () => {},
-                translate: () => {},
-                rotate: () => {},
-                drawImage: () => {},
-                setLineDash: () => {},
+                setTransform: () => { },
+                fillRect: () => { },
+                strokeRect: () => { },
+                rect: () => { },
+                clip: () => { },
+                clearRect: () => { },
+                beginPath: () => { },
+                moveTo: () => { },
+                lineTo: () => { },
+                arc: () => { },
+                stroke: () => { },
+                fill: () => { },
+                closePath: () => { },
+                save: () => { },
+                restore: () => { },
+                translate: () => { },
+                rotate: () => { },
+                drawImage: () => { },
+                setLineDash: () => { },
                 measureText: () => ({ width: 50 }),
-                strokeText: () => {},
-                fillText: () => {},
+                strokeText: () => { },
+                fillText: () => { },
             }),
         };
     };
@@ -5044,7 +5045,7 @@ test('1.17.4.0.0.7m Atlas 1:1 completo (Highlands, Hogwarts Salas/Andares, Hogsm
         },
         querySelectorAll: () => [],
         createElement: (tag) => makeEl(tag),
-        createDocumentFragment: () => ({ appendChild: () => {} }),
+        createDocumentFragment: () => ({ appendChild: () => { } }),
     };
 
     const webEmitToVm = (id, evName, data) => {
@@ -5062,23 +5063,23 @@ test('1.17.4.0.0.7m Atlas 1:1 completo (Highlands, Hogwarts Salas/Andares, Hogsm
         setInterval: (fn, ms) => { const i = setInterval(fn, ms); i.unref?.(); intervals.add(i); return i; },
         clearInterval: (i) => { intervals.delete(i); clearInterval(i); },
         Imports: { get: (n) => (n === 'hmp-lib' ? hmp : null), hmpLib: hmp },
-        Events: { on: (n, fn) => cEvents.set(n, fn), onServer: (n, fn) => cEvents.set(n, fn), emit: () => {}, emitServer: () => {} },
+        Events: { on: (n, fn) => cEvents.set(n, fn), onServer: (n, fn) => cEvents.set(n, fn), emit: () => { }, emitServer: () => { } },
         Web: {
             createView: (url) => {
                 const id = ++viewIdSeq;
                 webViews.set(id, { id, url, isWorldMap: url.includes('/worldmap/'), handlers: new Map() });
                 return id;
             },
-            destroyView: () => {},
+            destroyView: () => { },
             showView: (id) => shownViews.push(webViews.get(id)?.url),
-            hideView: () => {},
-            focusView: () => {},
+            hideView: () => { },
+            focusView: () => { },
             emit: (id, ev, data) => webEmitToVm(id, ev, data),
             on: (id, ev, fn) => webViews.get(id)?.handlers.set(ev, fn),
         },
-        Game: { isHUDReady: () => true, setKeySwallowed: () => {}, setMenuPageEnabled: () => {} },
+        Game: { isHUDReady: () => true, setKeySwallowed: () => { }, setMenuPageEnabled: () => { } },
         Hmp: hmp,
-        LocalPlayer: { getPosition: () => greatHallPos, gameplayStat: () => 100, wand: { isEquipped: () => true }, restorePlayerInput: () => {} },
+        LocalPlayer: { getPosition: () => greatHallPos, gameplayStat: () => 100, wand: { isEquipped: () => true }, restorePlayerInput: () => { } },
         Minimap: { state: () => ({ visible: true, map: 'Overland', region: 'Hogwarts', floor: 1 }) },
         MapIcons: { list: () => [] },
     }, { filename: 'viccs-ui/client/main.js' });
@@ -5308,7 +5309,7 @@ test('1.82.2.0.0.8b Beco Diagonal sem Dungeon/tactical_grid, config viccs-worldm
         worldMapsConfig: worldMapsData,
         getOptApi: (name) => (name === 'viccs-builder' ? { listNpcs: () => builderNpcs } : null),
         isPlayerStaff: async () => false,
-        logger: { warn: () => {} },
+        logger: { warn: () => { } },
         EventsRef: { on: (n, fn) => serverHooks.set(n, fn), onClient: (n, fn) => clientHooks.set(n, fn) },
         PlayerManagerRef: { getAll: () => [viewerPlayer] },
     });
@@ -5349,33 +5350,33 @@ test('1.82.2.0.0.8b Beco Diagonal sem Dungeon/tactical_grid, config viccs-worldm
             append: (...nodes) => children.push(...nodes),
             appendChild: (n) => { children.push(n); return n; },
             replaceChildren: (...nodes) => { children.length = 0; children.push(...nodes); },
-            addEventListener: () => {},
+            addEventListener: () => { },
             querySelectorAll: () => [],
             querySelector: () => null,
             getBoundingClientRect: () => ({ left: 0, top: 0, width: 200, height: 100 }),
             getContext: () => ({
-                setTransform: () => {},
-                clearRect: () => {},
-                fillRect: () => {},
-                strokeRect: () => {},
-                rect: () => {},
-                clip: () => {},
-                setLineDash: () => {},
-                beginPath: () => {},
-                moveTo: () => {},
-                lineTo: () => {},
-                arc: () => {},
-                closePath: () => {},
-                stroke: () => {},
-                fill: () => {},
-                save: () => {},
-                restore: () => {},
-                translate: () => {},
-                rotate: () => {},
+                setTransform: () => { },
+                clearRect: () => { },
+                fillRect: () => { },
+                strokeRect: () => { },
+                rect: () => { },
+                clip: () => { },
+                setLineDash: () => { },
+                beginPath: () => { },
+                moveTo: () => { },
+                lineTo: () => { },
+                arc: () => { },
+                closePath: () => { },
+                stroke: () => { },
+                fill: () => { },
+                save: () => { },
+                restore: () => { },
+                translate: () => { },
+                rotate: () => { },
                 measureText: () => ({ width: 50 }),
-                strokeText: () => {},
-                fillText: () => {},
-                createRadialGradient: () => ({ addColorStop: () => {} }),
+                strokeText: () => { },
+                fillText: () => { },
+                createRadialGradient: () => ({ addColorStop: () => { } }),
                 drawImage: (img, dx, dy, dw, dh) => radarDrawCalls.push({ src: img?.src, dx, dy, dw, dh }),
             }),
         };
@@ -5397,9 +5398,9 @@ test('1.82.2.0.0.8b Beco Diagonal sem Dungeon/tactical_grid, config viccs-worldm
         console, Math, Number, String, Boolean, Array, Object, Set, Map, JSON, Date,
         Float32Array,
         Image: FakeImage,
-        callEvent: () => {},
+        callEvent: () => { },
         document: {
-            documentElement: { setAttribute: () => {} },
+            documentElement: { setAttribute: () => { } },
             body: makeDomNode('body'),
             getElementById: (id) => {
                 if (!hudDom.has(id)) hudDom.set(id, makeDomNode(id));
@@ -5417,7 +5418,7 @@ test('1.82.2.0.0.8b Beco Diagonal sem Dungeon/tactical_grid, config viccs-worldm
             hudListeners.get(ev).push(fn);
         },
         requestAnimationFrame: () => 0,
-        cancelAnimationFrame: () => {},
+        cancelAnimationFrame: () => { },
     };
     hudSandbox.window = hudSandbox;
     vm.runInNewContext(projSrc, hudSandbox, { filename: 'ui/worldmap/projection.js' });
@@ -5463,9 +5464,9 @@ test('1.82.2.0.0.8b Beco Diagonal sem Dungeon/tactical_grid, config viccs-worldm
     const wmSandbox = {
         console, Math, Number, String, Boolean, Array, Object, Set, Map, JSON, Date,
         Image: FakeImage,
-        callEvent: () => {},
+        callEvent: () => { },
         document: {
-            documentElement: { setAttribute: () => {} },
+            documentElement: { setAttribute: () => { } },
             body: { classList: { add: (c) => wmBodyClasses.add(c), remove: (c) => wmBodyClasses.delete(c), contains: (c) => wmBodyClasses.has(c) } },
             getElementById: (id) => {
                 if (!wmDom.has(id)) wmDom.set(id, makeDomNode(id));
@@ -5558,15 +5559,15 @@ test('1.82.2.0.0.8c Hogsmeade afinidade 1:1, Beco Diagonal sem espelhamento (det
             src: '',
             dataset: {},
             children: [],
-            style: { setProperty: () => {} },
+            style: { setProperty: () => { } },
             classList: {
                 add: (...c) => c.forEach((x) => classes.add(x)),
                 remove: (...c) => c.forEach((x) => classes.delete(x)),
                 toggle: (x, f) => { if (f === undefined ? !classes.has(x) : Boolean(f)) classes.add(x); else classes.delete(x); },
                 contains: (x) => classes.has(x),
             },
-            setAttribute: () => {},
-            addEventListener: () => {},
+            setAttribute: () => { },
+            addEventListener: () => { },
             append: (...n) => node.children.push(...n),
             appendChild: (n) => { node.children.push(n); return n; },
             replaceChildren: (...n) => { node.children = [...n]; },
@@ -5575,10 +5576,10 @@ test('1.82.2.0.0.8c Hogsmeade afinidade 1:1, Beco Diagonal sem espelhamento (det
             querySelector: () => null,
             getBoundingClientRect: () => ({ left: 0, top: 0, width: 200, height: 100 }),
             getContext: () => ({
-                setTransform: () => {}, clearRect: () => {}, fillRect: () => {}, strokeRect: () => {},
-                beginPath: () => {}, moveTo: () => {}, lineTo: () => {}, arc: () => {}, closePath: () => {},
-                stroke: () => {}, fill: () => {}, save: () => {}, restore: () => {}, drawImage: () => {},
-                createRadialGradient: () => ({ addColorStop: () => {} }),
+                setTransform: () => { }, clearRect: () => { }, fillRect: () => { }, strokeRect: () => { },
+                beginPath: () => { }, moveTo: () => { }, lineTo: () => { }, arc: () => { }, closePath: () => { },
+                stroke: () => { }, fill: () => { }, save: () => { }, restore: () => { }, drawImage: () => { },
+                createRadialGradient: () => ({ addColorStop: () => { } }),
             }),
         };
         return node;
@@ -5590,9 +5591,9 @@ test('1.82.2.0.0.8c Hogsmeade afinidade 1:1, Beco Diagonal sem espelhamento (det
     const hudSandbox = {
         console, Math, Number, String, Boolean, Array, Object, Set, Map, JSON, Date, Float32Array,
         Image: FakeImage,
-        callEvent: () => {},
+        callEvent: () => { },
         document: {
-            documentElement: { setAttribute: () => {} },
+            documentElement: { setAttribute: () => { } },
             body: makeNode('body'),
             getElementById: (id) => {
                 if (!hudDom.has(id)) hudDom.set(id, makeNode(id));
@@ -5607,7 +5608,7 @@ test('1.82.2.0.0.8c Hogsmeade afinidade 1:1, Beco Diagonal sem espelhamento (det
             hudListeners.get(ev).push(fn);
         },
         requestAnimationFrame: () => 0,
-        cancelAnimationFrame: () => {},
+        cancelAnimationFrame: () => { },
     };
     hudSandbox.window = hudSandbox;
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/worldmap/projection.js'), 'utf8'), hudSandbox, { filename: 'projection.js' });
@@ -5652,15 +5653,15 @@ test('1.82.2.0.0.8c Hogsmeade afinidade 1:1, Beco Diagonal sem espelhamento (det
     const cliHandlers = new Map();
     const srvSandbox = {
         console, Math, Number, String, Boolean, Array, Object, Set, Map, JSON, Date,
-        setTimeout: () => 1, clearTimeout: () => {}, setInterval: () => 1, clearInterval: () => {},
+        setTimeout: () => 1, clearTimeout: () => { }, setInterval: () => 1, clearInterval: () => { },
         require: (id) => require(id.startsWith('.') ? path.resolve(__dirname, '../server', id) : id),
         Imports: {
             get: (name) => name === 'hmp-lib'
-                ? { logger: { create: () => ({ info: () => {}, warn: () => {}, debug: () => {} }) }, rateLimit: { create: () => ({ allow: () => true }) } }
-                : (name === 'hmp-ui' ? {} : { config: { load: () => uiCfg }, registry: { register: () => {}, setReady: () => {} }, ecosystem: { getApi: () => null }, safeImport: () => null }),
+                ? { logger: { create: () => ({ info: () => { }, warn: () => { }, debug: () => { } }) }, rateLimit: { create: () => ({ allow: () => true }) } }
+                : (name === 'hmp-ui' ? {} : { config: { load: () => uiCfg }, registry: { register: () => { }, setReady: () => { } }, ecosystem: { getApi: () => null }, safeImport: () => null }),
         },
-        Exports: { register: () => {} },
-        Events: { on: (e, fn) => srvEvents.set(e, fn), onClient: (e, fn) => cliHandlers.set(e, fn), emit: () => {} },
+        Exports: { register: () => { } },
+        Events: { on: (e, fn) => srvEvents.set(e, fn), onClient: (e, fn) => cliHandlers.set(e, fn), emit: () => { } },
     };
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../server/main.js'), 'utf8'), srvSandbox, { filename: 'viccs-ui/server/main.js' });
 
@@ -5688,24 +5689,24 @@ test('1.82.2.0.0.8c Hogsmeade afinidade 1:1, Beco Diagonal sem espelhamento (det
     class FakeDate extends Date { static now() { return fakeNowMs; } }
     const cliSandbox = {
         console, Math, Number, String, Boolean, Array, Object, Set, Map, JSON, Date: FakeDate,
-        setTimeout: () => 1, clearTimeout: () => {}, setInterval: () => 1, clearInterval: () => {},
+        setTimeout: () => 1, clearTimeout: () => { }, setInterval: () => 1, clearInterval: () => { },
         Imports: {
             get: () => ({
-                logger: { create: () => ({ info: () => {}, warn: () => {}, debug: () => {} }) },
+                logger: { create: () => ({ info: () => { }, warn: () => { }, debug: () => { } }) },
                 input: {
-                    shortcuts: { register: (def) => { shortcuts.set(def.id, def); return () => {}; } },
-                    controls: { held: () => false, acquire: () => ({ release: () => {} }) },
+                    shortcuts: { register: (def) => { shortcuts.set(def.id, def); return () => { }; } },
+                    controls: { held: () => false, acquire: () => ({ release: () => { } }) },
                 },
             }),
         },
         Events: {
             on: (ev, fn) => cliEvents.set(ev, fn),
-            emit: () => {},
+            emit: () => { },
             emitServer: (ev, raw) => serverEmits.push({ ev, raw }),
         },
-        Web: { createView: () => 9, on: () => {}, emit: () => {}, showView: () => {}, hideView: () => {}, focusView: () => {}, isViewVisible: () => true },
-        Game: { setKeySwallowed: (k, v) => swallowed.push({ k, v }), isMenuOpen: () => false, areControlsLocked: () => false, notify: () => {} },
-        Hud: { hideGroup: () => {}, showGroup: () => {} },
+        Web: { createView: () => 9, on: () => { }, emit: () => { }, showView: () => { }, hideView: () => { }, focusView: () => { }, isViewVisible: () => true },
+        Game: { setKeySwallowed: (k, v) => swallowed.push({ k, v }), isMenuOpen: () => false, areControlsLocked: () => false, notify: () => { } },
+        Hud: { hideGroup: () => { }, showGroup: () => { } },
         Minimap: { state: () => ({ areaId: 'Overland', region: 'hogsmeade' }) },
         LocalPlayer: {
             position: { x: 399366.84, y: -486963.25, z: -84962.36 },

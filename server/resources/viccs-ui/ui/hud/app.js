@@ -60,6 +60,16 @@ const editorLoadBtn = document.getElementById('hud-ed-load');
 const editorResetBtn = document.getElementById('hud-ed-reset');
 const editorCloseBtn = document.getElementById('hud-ed-close');
 const editorVisListEl = document.getElementById('hud-ed-vis-list');
+const notifyAnchorEl = document.getElementById('hud-notify-anchor');
+const editorGlowEnabledEl = document.getElementById('hud-ed-glow-enabled');
+const editorGlowColorEl = document.getElementById('hud-ed-glow-color');
+const editorGlowOpacityEl = document.getElementById('hud-ed-glow-opacity');
+const editorGlowOpacityValEl = document.getElementById('hud-ed-glow-opacity-val');
+const editorGlowSizeEl = document.getElementById('hud-ed-glow-size');
+const editorGlowSizeValEl = document.getElementById('hud-ed-glow-size-val');
+const editorNotifEnabledEl = document.getElementById('hud-ed-notif-enabled');
+const editorNotifOpacityEl = document.getElementById('hud-ed-notif-opacity');
+const editorNotifOpacityValEl = document.getElementById('hud-ed-notif-opacity-val');
 
 const WIDGET_LABELS = {
     compass: 'Bússola',
@@ -67,6 +77,7 @@ const WIDGET_LABELS = {
     vitals: 'Minimapa & Vitais',
     spells: 'Magias & Atalhos',
     seasonClock: 'Relógio de Estações',
+    notifications: 'Notificações',
 };
 
 const compassRibbonEl = document.getElementById('hud-compass-ribbon');
@@ -217,7 +228,34 @@ const notificationPrefs = {
     enabled: true,
     sfxEnabled: true,
     volume: 0.7,
+    opacity: 1.0,
+    scale: 1.0,
+    leftPct: null,
+    topPct: null,
 };
+
+const worldDropsPrefs = {
+    enabled: true,
+    distanceM: 12,
+    intensity: 0.7,
+    color: '#F5C451',
+    opacity: 0.85,
+    size: 1.0,
+};
+
+let editorGlowDraft = { ...worldDropsPrefs };
+let editorNotifDraft = { ...notificationPrefs };
+
+function validHexOr(raw, fallback) {
+    const s = String(raw || '').trim();
+    return /^#[0-9a-fA-F]{6}$/.test(s) ? s.toUpperCase() : fallback;
+}
+
+function clampPrefsNum(raw, min, max, fallback) {
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.round(Math.max(min, Math.min(max, n)) * 100) / 100;
+}
 
 function isReducedMotionActive() {
     if (rootEl?.classList?.contains('reduce-motion')) return true;
@@ -243,8 +281,40 @@ function applyNotificationPrefs(raw) {
             notificationPrefs.volume = Math.max(0, Math.min(1, vol));
         }
     }
+    if ('opacity' in src && src.opacity !== '' && src.opacity !== null && src.opacity !== undefined) {
+        notificationPrefs.opacity = clampPrefsNum(src.opacity, 0.2, 1.0, notificationPrefs.opacity);
+    }
+    if ('scale' in src && src.scale !== '' && src.scale !== null && src.scale !== undefined) {
+        notificationPrefs.scale = clampPrefsNum(src.scale, 0.7, 1.4, notificationPrefs.scale);
+    }
+    if ('leftPct' in src) {
+        notificationPrefs.leftPct = (src.leftPct !== null && src.leftPct !== undefined && src.leftPct !== '' && Number.isFinite(Number(src.leftPct)))
+            ? clampPrefsNum(src.leftPct, 0, 92, 0)
+            : null;
+    }
+    if ('topPct' in src) {
+        notificationPrefs.topPct = (src.topPct !== null && src.topPct !== undefined && src.topPct !== '' && Number.isFinite(Number(src.topPct)))
+            ? clampPrefsNum(src.topPct, 0, 92, 0)
+            : null;
+    }
+    if (notifyAnchorEl?.style && !editorOpen) {
+        notifyAnchorEl.style.opacity = String(notificationPrefs.opacity);
+    }
     if (!notificationPrefs.enabled && levelUpBannerActive) {
         skipActiveLevelUpBanner();
+    }
+}
+
+function applyWorldDropsPrefsLocal(raw) {
+    const src = raw && typeof raw === 'object' ? (raw.worldDrops && typeof raw.worldDrops === 'object' ? raw.worldDrops : raw) : {};
+    if ('enabled' in src) worldDropsPrefs.enabled = src.enabled !== false;
+    if ('distanceM' in src) worldDropsPrefs.distanceM = Math.round(clampPrefsNum(src.distanceM, 3, 30, worldDropsPrefs.distanceM));
+    if ('intensity' in src) worldDropsPrefs.intensity = clampPrefsNum(src.intensity, 0.1, 1.0, worldDropsPrefs.intensity);
+    if ('color' in src) worldDropsPrefs.color = validHexOr(src.color, worldDropsPrefs.color);
+    if ('opacity' in src) worldDropsPrefs.opacity = clampPrefsNum(src.opacity, 0.15, 1.0, worldDropsPrefs.opacity);
+    if ('size' in src) worldDropsPrefs.size = clampPrefsNum(src.size, 0.5, 2.0, worldDropsPrefs.size);
+    if (window.ViccsWorldDrops && typeof window.ViccsWorldDrops.applyPrefs === 'function') {
+        window.ViccsWorldDrops.applyPrefs(worldDropsPrefs);
     }
 }
 
@@ -1571,7 +1641,9 @@ function renderCompassSecondaryMarkers(yaw, playerPos, target, context = {}) {
     for (const m of markers) {
         if (!m?.position) continue;
         const isNpc = m.category === 'npc';
-        if (!isNpc && m.category !== 'quest' && m.category !== 'custom') continue;
+        const isNode = m.category === 'nodes' || m.category === 'lifeskill';
+        const isWaypoint = m.category === 'waypoint' || m.id === '__waypoint__';
+        if (!isNpc && !isNode && !isWaypoint && m.category !== 'quest' && m.category !== 'custom') continue;
         const mx = Number(m.position.x);
         const my = Number(m.position.y);
         if (!Number.isFinite(mx) || !Number.isFinite(my)) continue;
@@ -1583,9 +1655,9 @@ function renderCompassSecondaryMarkers(yaw, playerPos, target, context = {}) {
         const dx = mx - Number(playerPos.x || 0);
         const dy = my - Number(playerPos.y || 0);
         const distCm = Math.hypot(dx, dy);
-        if (!Number.isFinite(distCm) || (isNpc && distCm > rangeCm)) continue;
+        if (!Number.isFinite(distCm) || (isNpc && !isWaypoint && distCm > rangeCm)) continue;
 
-        if (target?.position) {
+        if (!isWaypoint && target?.position) {
             const tx = Number(target.position.x || 0);
             const ty = Number(target.position.y || 0);
             if (Math.hypot(mx - tx, my - ty) <= 120) continue;
@@ -1593,18 +1665,23 @@ function renderCompassSecondaryMarkers(yaw, playerPos, target, context = {}) {
 
         const bearing = distCm >= 40 ? (((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360) : yaw;
         const rel = ((bearing - yaw + 540) % 360) - 180;
-        if (Math.abs(rel) > 68) continue;
+        if (!isWaypoint && Math.abs(rel) > 68) continue;
 
         candidates.push({
             m,
             isNpc,
+            isNode,
+            isWaypoint,
             distCm,
             meters: Math.max(1, Math.round(distCm / 100)),
-            rel,
+            rel: isWaypoint ? Math.max(-68, Math.min(68, rel)) : rel,
         });
     }
 
-    candidates.sort((a, b) => a.distCm - b.distCm);
+    candidates.sort((a, b) => {
+        if (a.isWaypoint !== b.isWaypoint) return a.isWaypoint ? -1 : 1;
+        return a.distCm - b.distCm;
+    });
     const picked = candidates.slice(0, maxMarkers);
     if (picked.length === 0) {
         if (compassMarkersEl.childElementCount > 0) compassMarkersEl.innerHTML = '';
@@ -1615,34 +1692,55 @@ function renderCompassSecondaryMarkers(yaw, playerPos, target, context = {}) {
     if (!frag) return;
     let closestAlignedIdx = -1;
     let bestAbsRel = 999;
+    let waypointAlignedIdx = -1;
     picked.forEach((c, idx) => {
         const aRel = Math.abs(c.rel);
+        if (c.isWaypoint && aRel <= 18) {
+            waypointAlignedIdx = idx;
+        }
         if (aRel <= 14 && aRel < bestAbsRel) {
             bestAbsRel = aRel;
             closestAlignedIdx = idx;
         }
     });
+    if (waypointAlignedIdx >= 0) {
+        closestAlignedIdx = waypointAlignedIdx;
+    }
 
     picked.forEach((item, idx) => {
         const el = document.createElement('div');
         const m = item.m;
-        const roleClass = m.shopId || m.icon === 'shop'
-            ? 'is-shop'
-            : (m.dialogueId || m.icon === 'quest' || m.category === 'quest' ? 'is-dialogue' : 'is-npc');
+        const skillId = String(m.skillId || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+        let roleClass = 'is-npc';
+        if (item.isWaypoint) {
+            roleClass = 'is-waypoint';
+        } else if (item.isNode) {
+            roleClass = skillId ? `is-node is-skill-${skillId}` : 'is-node';
+        } else if (m.shopId || m.icon === 'shop') {
+            roleClass = 'is-shop';
+        } else if (m.dialogueId || m.icon === 'quest' || m.category === 'quest') {
+            roleClass = 'is-dialogue';
+        }
         el.className = `hud-compass-marker ${roleClass}`;
+        if (item.isNode && m.color && /^#[0-9a-fA-F]{6}$/.test(String(m.color).trim())) {
+            el.style.setProperty?.('--marker-color', String(m.color).trim());
+        }
         const pxOffset = (item.rel * PX_PER_DEG).toFixed(1);
         el.style.left = `calc(50% + ${pxOffset}px)`;
-        const alpha = Math.max(0.42, Math.min(0.98, 1 - (Math.abs(item.rel) / 85) * 0.45));
+        const alpha = item.isWaypoint
+            ? 1
+            : Math.max(0.42, Math.min(0.98, 1 - (Math.abs(item.rel) / 85) * 0.45));
         el.style.opacity = String(alpha.toFixed(2));
 
         const dot = document.createElement('span');
         dot.className = 'hud-compass-marker-dot';
         el.appendChild(dot);
 
-        if (idx === closestAlignedIdx && m.label) {
+        const labelText = item.isWaypoint ? (m.label || 'Marcador') : m.label;
+        if (idx === closestAlignedIdx && labelText) {
             const lbl = document.createElement('span');
             lbl.className = 'hud-compass-marker-label';
-            lbl.textContent = `${m.label} ${item.meters}m`;
+            lbl.textContent = `${labelText} ${item.meters}m`;
             el.appendChild(lbl);
         }
         frag.appendChild(el);
@@ -1662,7 +1760,22 @@ function updateCompass(cameraYaw, playerPos, target, context = {}) {
         compassRibbonEl.style.transform = `translateX(${Math.round(offsetPx)}px)`;
     }
     compassHeadingEl.textContent = cardinalFromYaw(compassYaw);
-    renderCompassSecondaryMarkers(rawYaw, playerPos, target, context);
+    const baseMarkers = Array.isArray(context.markers) ? context.markers : [];
+    const hasWaypointInMarkers = baseMarkers.some((m) => m && (m.category === 'waypoint' || m.id === '__waypoint__'));
+    const effectiveMarkers = (context.waypoint?.position && !hasWaypointInMarkers)
+        ? [
+            ...baseMarkers,
+            {
+                id: '__waypoint__',
+                ...context.waypoint,
+                category: 'waypoint',
+                icon: 'waypoint',
+                color: '#e879f9',
+                label: String(context.waypoint.label || 'Marcador').trim() || 'Marcador',
+            },
+        ]
+        : baseMarkers;
+    renderCompassSecondaryMarkers(rawYaw, playerPos, target, { ...context, markers: effectiveMarkers });
 
     if (target?.position && playerPos) {
         const dx = Number(target.position.x || 0) - Number(playerPos.x || 0);
@@ -1745,6 +1858,7 @@ function getWidgetMap() {
         vitals: bottomLeftEl,
         spells: bottomRightEl,
         seasonClock: document.getElementById('hud-season-clock'),
+        notifications: notifyAnchorEl,
     };
 }
 
@@ -1842,6 +1956,21 @@ function refreshEditorSlotControls(selectedSlotIndex = 1) {
     }
 }
 
+function syncEditorPrefsInputs() {
+    if (editorGlowEnabledEl) editorGlowEnabledEl.checked = editorGlowDraft.enabled !== false;
+    if (editorGlowColorEl) editorGlowColorEl.value = validHexOr(editorGlowDraft.color, '#F5C451');
+    if (editorGlowOpacityEl) editorGlowOpacityEl.value = String(editorGlowDraft.opacity);
+    if (editorGlowOpacityValEl) editorGlowOpacityValEl.textContent = `${Math.round(editorGlowDraft.opacity * 100)}%`;
+    if (editorGlowSizeEl) editorGlowSizeEl.value = String(editorGlowDraft.size);
+    if (editorGlowSizeValEl) editorGlowSizeValEl.textContent = `${Number(editorGlowDraft.size).toFixed(2)}x`;
+    if (editorNotifEnabledEl) editorNotifEnabledEl.checked = editorNotifDraft.enabled !== false;
+    if (editorNotifOpacityEl) editorNotifOpacityEl.value = String(editorNotifDraft.opacity);
+    if (editorNotifOpacityValEl) editorNotifOpacityValEl.textContent = `${Math.round(editorNotifDraft.opacity * 100)}%`;
+    if (notifyAnchorEl?.style) {
+        notifyAnchorEl.style.opacity = editorNotifDraft.enabled === false ? '0.32' : String(editorNotifDraft.opacity);
+    }
+}
+
 function setHudEditorOpen(open, state = {}) {
     editorOpen = Boolean(open);
     if (Number.isFinite(Number(state.maxSlots)) && Number(state.maxSlots) > 0) {
@@ -1853,6 +1982,14 @@ function setHudEditorOpen(open, state = {}) {
     if ('layout' in state) {
         applyHudLayout(state.layout || null);
     }
+    if (state.worldDropsPrefs && typeof state.worldDropsPrefs === 'object') {
+        applyWorldDropsPrefsLocal(state.worldDropsPrefs);
+    }
+    if (state.notificationPrefs && typeof state.notificationPrefs === 'object') {
+        applyNotificationPrefs(state.notificationPrefs);
+    }
+    editorGlowDraft = { ...worldDropsPrefs };
+    editorNotifDraft = { ...notificationPrefs };
     editorDraftLayout = JSON.parse(JSON.stringify(currentLayout || {}));
 
     document.body?.classList?.toggle('hud-editor-active', editorOpen);
@@ -1875,6 +2012,7 @@ function setHudEditorOpen(open, state = {}) {
         questCardEl?.classList?.remove('hidden');
         refreshEditorSlotControls(Number(state.activeSlotIndex) || 1);
         renderEditorVisibilityControls();
+        syncEditorPrefsInputs();
         applyHudLayout(editorDraftLayout);
     } else if (hasPendingOrActiveLevelUpBanner() && notificationPrefs.enabled) {
         tryShowNextLevelUpBanner();
@@ -1945,14 +2083,80 @@ editorSlotEl?.addEventListener('change', () => {
     if (editorNameEl) editorNameEl.value = slot?.slotName || `Minha HUD ${idx}`;
 });
 
+editorGlowEnabledEl?.addEventListener('change', () => {
+    editorGlowDraft.enabled = Boolean(editorGlowEnabledEl.checked);
+    window.ViccsWorldDrops?.applyPrefs?.(editorGlowDraft);
+});
+editorGlowColorEl?.addEventListener('input', () => {
+    editorGlowDraft.color = validHexOr(editorGlowColorEl.value, editorGlowDraft.color);
+    window.ViccsWorldDrops?.applyPrefs?.(editorGlowDraft);
+});
+editorGlowOpacityEl?.addEventListener('input', () => {
+    editorGlowDraft.opacity = clampPrefsNum(editorGlowOpacityEl.value, 0.15, 1.0, editorGlowDraft.opacity);
+    if (editorGlowOpacityValEl) editorGlowOpacityValEl.textContent = `${Math.round(editorGlowDraft.opacity * 100)}%`;
+    window.ViccsWorldDrops?.applyPrefs?.(editorGlowDraft);
+});
+editorGlowSizeEl?.addEventListener('input', () => {
+    editorGlowDraft.size = clampPrefsNum(editorGlowSizeEl.value, 0.5, 2.0, editorGlowDraft.size);
+    if (editorGlowSizeValEl) editorGlowSizeValEl.textContent = `${Number(editorGlowDraft.size).toFixed(2)}x`;
+    window.ViccsWorldDrops?.applyPrefs?.(editorGlowDraft);
+});
+editorNotifEnabledEl?.addEventListener('change', () => {
+    editorNotifDraft.enabled = Boolean(editorNotifEnabledEl.checked);
+    const prev = editorDraftLayout.notifications && typeof editorDraftLayout.notifications === 'object'
+        ? { ...editorDraftLayout.notifications }
+        : {};
+    if (!editorNotifDraft.enabled) {
+        prev.hidden = true;
+        editorDraftLayout.notifications = prev;
+    } else {
+        delete prev.hidden;
+        if (Number.isFinite(Number(prev.leftPct)) && Number.isFinite(Number(prev.topPct))) editorDraftLayout.notifications = prev;
+        else delete editorDraftLayout.notifications;
+    }
+    applyHudLayout(editorDraftLayout);
+    renderEditorVisibilityControls();
+    syncEditorPrefsInputs();
+});
+editorNotifOpacityEl?.addEventListener('input', () => {
+    editorNotifDraft.opacity = clampPrefsNum(editorNotifOpacityEl.value, 0.2, 1.0, editorNotifDraft.opacity);
+    if (editorNotifOpacityValEl) editorNotifOpacityValEl.textContent = `${Math.round(editorNotifDraft.opacity * 100)}%`;
+    if (notifyAnchorEl?.style) {
+        notifyAnchorEl.style.opacity = editorNotifDraft.enabled === false ? '0.32' : String(editorNotifDraft.opacity);
+    }
+});
+
 editorSaveBtn?.addEventListener('click', () => {
     const slotIndex = Math.max(1, Math.min(editorMaxSlots, Number(editorSlotEl?.value) || 1));
     const slotName = String(editorNameEl?.value || `Minha HUD ${slotIndex}`).trim() || `Minha HUD ${slotIndex}`;
+    const notifLayout = editorDraftLayout.notifications || null;
+    const notifEnabled = editorNotifDraft.enabled !== false && !notifLayout?.hidden;
+    const notifPayload = {
+        enabled: notifEnabled,
+        opacity: clampPrefsNum(editorNotifDraft.opacity, 0.2, 1.0, notificationPrefs.opacity),
+        scale: clampPrefsNum(editorNotifDraft.scale, 0.7, 1.4, notificationPrefs.scale),
+        leftPct: (notifLayout && Number.isFinite(Number(notifLayout.leftPct))) ? Number(notifLayout.leftPct) : null,
+        topPct: (notifLayout && Number.isFinite(Number(notifLayout.topPct))) ? Number(notifLayout.topPct) : null,
+    };
+    const glowPayload = {
+        enabled: editorGlowDraft.enabled !== false,
+        distanceM: worldDropsPrefs.distanceM,
+        intensity: worldDropsPrefs.intensity,
+        color: validHexOr(editorGlowDraft.color, worldDropsPrefs.color),
+        opacity: clampPrefsNum(editorGlowDraft.opacity, 0.15, 1.0, worldDropsPrefs.opacity),
+        size: clampPrefsNum(editorGlowDraft.size, 0.5, 2.0, worldDropsPrefs.size),
+    };
+    applyWorldDropsPrefsLocal(glowPayload);
+    applyNotificationPrefs(notifPayload);
     send('hud:layout:save', {
         slotIndex,
         slotName,
         layout: editorDraftLayout,
         activate: true,
+    });
+    send('systemPrefs:save', {
+        worldDrops: glowPayload,
+        notifications: notifPayload,
     });
     setHudEditorOpen(false);
     send('hud:editor:close');
@@ -1971,6 +2175,7 @@ editorResetBtn?.addEventListener('click', () => {
 });
 
 editorCloseBtn?.addEventListener('click', () => {
+    window.ViccsWorldDrops?.applyPrefs?.(worldDropsPrefs);
     setHudEditorOpen(false);
     send('hud:editor:close');
 });
@@ -1985,6 +2190,7 @@ window.addEventListener('keydown', (ev) => {
     if (!editorOpen) return;
     if (ev.key === 'Escape') {
         ev.preventDefault();
+        window.ViccsWorldDrops?.applyPrefs?.(worldDropsPrefs);
         setHudEditorOpen(false);
         send('hud:editor:close');
     }
@@ -2136,9 +2342,13 @@ function renderHud(data = {}) {
     }
 
     renderSpells(data.spells || null, lastKnownMana);
-    const compassTargetData = data.quests || (data.waypoint?.position ? { activeTarget: data.waypoint } : null);
+    const hasQuestTarget = Boolean(data.quests?.activeTarget?.position || data.quests?.activeQuest?.title);
+    const compassTargetData = hasQuestTarget
+        ? data.quests
+        : (data.waypoint?.position ? { activeTarget: data.waypoint } : data.quests);
     renderQuestTracker(compassTargetData, data.playerPos || null, yaw, data.radarSpanCm || data.minimapSpanCm, {
         markers: data.radarBlips || [],
+        waypoint: data.waypoint || null,
         playerAreaId: radarArea,
         playerMapPath: data.playerMapPath || '',
         minimapState: data.minimapState || null,
@@ -2314,6 +2524,9 @@ window.addEventListener('viccs:ui:hud:levelUp', (ev) => {
 window.addEventListener('viccs:ui:notifications:prefs', (ev) => {
     applyNotificationPrefs(ev.detail || {});
 });
+window.addEventListener('viccs:ui:worldDrops:prefs', (ev) => {
+    applyWorldDropsPrefsLocal(ev.detail || {});
+});
 window.addEventListener('viccs:ui:hud:spellLearned', (ev) => {
     const d = ev.detail || {};
     if (feedbackQueue) {
@@ -2437,6 +2650,7 @@ window.addEventListener('viccs:ui:hud:loadout', (ev) => updateLoadoutIndicator(e
 if (typeof Web !== 'undefined' && typeof Web.on === 'function') {
     Web.on('viccs:ui:crosshair:hud', (d) => renderHudCrosshair(d || {}));
     Web.on('viccs:ui:notifications:prefs', (d) => applyNotificationPrefs(d || {}));
+    Web.on('viccs:ui:worldDrops:prefs', (d) => applyWorldDropsPrefsLocal(d || {}));
     Web.on('viccs:ui:hud:levelUp', (d) => {
         try {
             window.dispatchEvent(new CustomEvent('viccs:ui:hud:levelUp', { detail: d || {} }));

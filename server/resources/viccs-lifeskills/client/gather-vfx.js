@@ -1,12 +1,14 @@
 // ═══════════════════════════════════════════════════════════════
-// VICCS Accio — Orquestrador Client-Side de VFX/SFX de Coleta (Degrau 2)
+// VICCS Accio — Orquestrador Client-Side de VFX/SFX de Coleta (Niagara Real)
 // Arquivo: server/resources/viccs-lifeskills/client/gather-vfx.js
 // Regras:
-//  - Shapes.create client-local (line, ring, sphere) + Fx.spawn + playAbility
-//  - Auto-equipa varinha via localPlayer.wand.equip() + ABL_WandEquip_C
+//  - ZERO geometria amadora no gathering (somente Fx.spawn Niagara real)
+//  - ZERO paths de ability quebrados (evita Asset load failed)
+//  - Auto-equipa varinha silenciosamente via localPlayer.wand.equip()
+//  - Magia na ponta da varinha ao mirar nó (setSelectionGlow): Lumos sutil, throttle >= 220ms, zero fala/Spells.castRecord
 //  - Gate rígido de áudio: só toca Wwise se isAudioAllowed() e volume > 0
 //  - Sempre passa owner válido em hmpAudio.sounds.play; NUNCA passa volume
-//  - NUNCA usa COM_38_Chest_Appearing_Stinger
+//  - Bloqueio explícito contra stinger proibido de baú (ver FORBIDDEN_SFX)
 //  - Cleanup completo em stop() / cancel() (zero vazamento de handle)
 //  - Gancho futuro Degrau 1: tryEquipFocusProp(ritual)
 // ═══════════════════════════════════════════════════════════════
@@ -18,60 +20,50 @@
     const AUDIO_OWNER = Object.freeze({ resource: RESOURCE_NAME, id: 'gather-vfx' });
     const FORBIDDEN_SFX = new Set(['com_38_chest_appearing_stinger']);
 
-    const ABILITY_WAND_EQUIP = '/Game/Pawn/Student/Abilities/Interactions/PartialBody/ABL_WandEquip.ABL_WandEquip_C';
-    const ABILITY_WAND_TWIRL = '/Game/Pawn/Student/Abilities/Interactions/PartialBody/ABL_WandTwirl.ABL_WandTwirl';
-    const ABILITY_DIFFINDO = '/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast_Diffindo.ABL_WandCast_Diffindo';
-    const ABILITY_ACCIO = '/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast.ABL_WandCast';
-
     const VFX_LUMOS_MUZZLE = '/Game/VFX/Particles/Magic/Lumos/VFX_NS_Lumos_LensFlare_Muzzle.VFX_NS_Lumos_LensFlare_Muzzle';
     const VFX_FIREFLIES = '/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies';
     const VFX_INCENDO_IMPACT = '/Game/VFX/Particles/Magic/Incendo/VFX_NS_Incendo_Impact_AOE.VFX_NS_Incendo_Impact_AOE';
     const VFX_ACCIO_AOE = '/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE';
     const VFX_DUST_MOTES = '/Game/VFX/Niagara/AmbientFX/Dust/VFX_NS_DustMotes_Local.VFX_NS_DustMotes_Local';
 
+    const SELECTION_GLOW_SCALE = 0.42;
+    const SELECTION_THROTTLE_MS = 220;
+
     const CHAIN_PROFILES = Object.freeze({
         herbology: Object.freeze({
             chain: 'herbology',
-            abilities: Object.freeze({
-                channel: ABILITY_WAND_TWIRL,
-                complete: ABILITY_DIFFINDO,
-            }),
-            colors: Object.freeze({
-                line: '#3ecf8e',
-                ring: '#e8c468',
-                accent: '#7fe3b2',
-            }),
             fx: Object.freeze({
                 channel: Object.freeze([
-                    Object.freeze({ path: VFX_LUMOS_MUZZLE, scale: 0.72, at: 'muzzle' }),
-                    Object.freeze({ path: VFX_FIREFLIES, scale: 0.85, at: 'target' }),
+                    Object.freeze({ path: VFX_LUMOS_MUZZLE, scale: 0.55, at: 'muzzle' }),
+                    Object.freeze({ path: VFX_FIREFLIES, scale: 0.65, at: 'lerp', t: 0.45 }),
+                    Object.freeze({ path: VFX_FIREFLIES, scale: 0.82, at: 'ground' }),
                 ]),
                 complete: Object.freeze([
-                    Object.freeze({ path: VFX_LUMOS_MUZZLE, scale: 0.9, at: 'target' }),
-                    Object.freeze({ path: VFX_FIREFLIES, scale: 1.0, at: 'target' }),
+                    Object.freeze({ path: VFX_FIREFLIES, scale: 0.95, at: 'target' }),
+                    Object.freeze({ path: VFX_FIREFLIES, scale: 0.72, at: 'lerp', t: 0.65 }),
+                    Object.freeze({ path: VFX_LUMOS_MUZZLE, scale: 0.55, at: 'target' }),
                 ]),
+                extra: Object.freeze({ path: VFX_FIREFLIES, scale: 0.68 }),
             }),
             sfx: Object.freeze({
                 channel: Object.freeze({ event: 'lumos_cast', duration: 0.9 }),
                 complete: Object.freeze({ event: 'diffindo_whoosh', duration: 1.2 }),
             }),
-            baseRadius: 58,
             targetHeightOffset: 38,
         }),
         mining: Object.freeze({
             chain: 'mining',
-            abilities: Object.freeze({
-                channel: ABILITY_DIFFINDO,
-                complete: ABILITY_DIFFINDO,
-            }),
-            colors: Object.freeze({
-                line: '#f0a43b',
-                ring: '#f0a43b',
-                sphere: '#ffbe66',
-                accent: '#ffd38a',
-            }),
             fx: Object.freeze({
-                channel: Object.freeze([]),
+                channel: Object.freeze([
+                    Object.freeze({ path: VFX_LUMOS_MUZZLE, scale: 0.6, at: 'muzzle' }),
+                    Object.freeze({ path: VFX_DUST_MOTES, scale: 0.72, at: 'lerp', t: 0.55 }),
+                    Object.freeze({
+                        path: VFX_INCENDO_IMPACT,
+                        fallbackPath: VFX_ACCIO_AOE,
+                        scale: 0.35,
+                        at: 'target',
+                    }),
+                ]),
                 complete: Object.freeze([
                     Object.freeze({
                         path: VFX_INCENDO_IMPACT,
@@ -79,34 +71,31 @@
                         scale: 0.55,
                         at: 'target',
                     }),
+                    Object.freeze({ path: VFX_DUST_MOTES, scale: 0.88, at: 'ground' }),
+                    Object.freeze({ path: VFX_LUMOS_MUZZLE, scale: 0.6, at: 'muzzle' }),
                 ]),
+                extra: Object.freeze({ path: VFX_DUST_MOTES, scale: 0.65 }),
             }),
             sfx: Object.freeze({
                 channel: Object.freeze({ event: 'diffindo_cast', duration: 1.1 }),
                 complete: Object.freeze({ event: 'diffindo_impact', duration: 1.3 }),
             }),
-            baseRadius: 68,
             targetHeightOffset: 64,
         }),
         woodcutting: Object.freeze({
             chain: 'woodcutting',
-            abilities: Object.freeze({
-                channel: ABILITY_DIFFINDO,
-                complete: ABILITY_ACCIO,
-            }),
-            colors: Object.freeze({
-                line: '#d9b15f',
-                rings: Object.freeze(['#d9b15f', '#82d4a6', '#d9b15f']),
-                accent: '#a7e6c2',
-            }),
             fx: Object.freeze({
                 channel: Object.freeze([
-                    Object.freeze({ path: VFX_DUST_MOTES, scale: 0.85, at: 'target' }),
+                    Object.freeze({ path: VFX_LUMOS_MUZZLE, scale: 0.58, at: 'muzzle' }),
+                    Object.freeze({ path: VFX_DUST_MOTES, scale: 0.78, at: 'ground' }),
+                    Object.freeze({ path: VFX_ACCIO_AOE, scale: 0.55, at: 'lerp', t: 0.6 }),
                 ]),
                 complete: Object.freeze([
-                    Object.freeze({ path: VFX_ACCIO_AOE, scale: 0.85, at: 'target' }),
-                    Object.freeze({ path: VFX_DUST_MOTES, scale: 1.0, at: 'target' }),
+                    Object.freeze({ path: VFX_ACCIO_AOE, scale: 0.82, at: 'target' }),
+                    Object.freeze({ path: VFX_ACCIO_AOE, scale: 0.62, at: 'lerp', t: 0.5 }),
+                    Object.freeze({ path: VFX_DUST_MOTES, scale: 0.9, at: 'ground' }),
                 ]),
+                extra: Object.freeze({ path: VFX_ACCIO_AOE, scale: 0.58 }),
             }),
             sfx: Object.freeze({
                 channel: Object.freeze({ event: 'diffindo_pulse', duration: 1.0 }),
@@ -116,34 +105,25 @@
                     stopEvent: 'accio_loop_stop_motion',
                 }),
             }),
-            baseRadius: 72,
             targetHeightOffset: 42,
-            trunkRingOffsets: Object.freeze([8, 42, 78]),
-            trunkRingScaleMultipliers: Object.freeze([1.0, 0.82, 0.64]),
         }),
     });
 
     const RITUAL_SCALES = Object.freeze({
         hand: Object.freeze({
             mode: 'hand',
-            radiusScale: 1.0,
-            thickness: 4,
-            fxScale: 0.9,
-            extraRings: 0,
+            fxScale: 1.0,
+            extraPulses: 0,
         }),
         orbit: Object.freeze({
             mode: 'orbit',
-            radiusScale: 1.22,
-            thickness: 5,
-            fxScale: 1.12,
-            extraRings: 1,
+            fxScale: 1.08,
+            extraPulses: 1,
         }),
         wand_only: Object.freeze({
             mode: 'wand_only',
-            radiusScale: 1.45,
-            thickness: 7,
-            fxScale: 1.32,
-            extraRings: 2,
+            fxScale: 1.18,
+            extraPulses: 2,
         }),
     });
 
@@ -180,6 +160,15 @@
         return { x, y, z };
     }
 
+    function lerpVec3(a, b, t) {
+        const k = Math.max(0, Math.min(1, Number(t) || 0));
+        return {
+            x: a.x + (b.x - a.x) * k,
+            y: a.y + (b.y - a.y) * k,
+            z: a.z + (b.z - a.z) * k,
+        };
+    }
+
     function parseJsonSafe(raw, fallback = {}) {
         if (typeof raw === 'string') {
             try {
@@ -196,9 +185,6 @@
         const lp = options.localPlayer !== undefined
             ? options.localPlayer
             : (typeof LocalPlayer !== 'undefined' ? LocalPlayer : null);
-        const shapesApi = options.shapes !== undefined
-            ? options.shapes
-            : (typeof Shapes !== 'undefined' ? Shapes : null);
         const fxApi = options.fx !== undefined
             ? options.fx
             : (typeof Fx !== 'undefined' ? Fx : null);
@@ -215,13 +201,17 @@
             : null;
         const setTimeoutFn = typeof options.setTimeoutFn === 'function' ? options.setTimeoutFn : setTimeout;
         const clearTimeoutFn = typeof options.clearTimeoutFn === 'function' ? options.clearTimeoutFn : clearTimeout;
+        const nowFn = typeof options.nowFn === 'function' ? options.nowFn : () => Date.now();
 
-        const activeShapes = new Set();
         const activeFx = new Set();
         const activeSounds = new Set();
         const activeTimers = new Set();
         let sequence = 0;
         let currentSession = null;
+
+        let selectionFxHandle = null;
+        let selectionState = null;
+        let lastSelectionSpawnAt = -Infinity;
 
         function logWarn(msg) {
             try {
@@ -245,26 +235,25 @@
             activeTimers.clear();
         }
 
-        function destroyShapes() {
-            if (!shapesApi || typeof shapesApi.destroy !== 'function') {
-                activeShapes.clear();
-                return;
-            }
-            for (const key of activeShapes) {
-                try { shapesApi.destroy(key); } catch (_) {}
-            }
-            activeShapes.clear();
+        function destroyHandle(handle) {
+            if (handle === null || handle === undefined || handle === false) return;
+            if (!fxApi || typeof fxApi.destroy !== 'function') return;
+            try { fxApi.destroy(handle); } catch (_) {}
         }
 
         function destroyFx() {
-            if (!fxApi || typeof fxApi.destroy !== 'function') {
-                activeFx.clear();
-                return;
-            }
             for (const handle of activeFx) {
-                try { fxApi.destroy(handle); } catch (_) {}
+                destroyHandle(handle);
             }
             activeFx.clear();
+        }
+
+        function destroySelectionGlow() {
+            if (selectionFxHandle !== null && selectionFxHandle !== undefined) {
+                destroyHandle(selectionFxHandle);
+                selectionFxHandle = null;
+            }
+            selectionState = null;
         }
 
         function stopSounds() {
@@ -328,16 +317,6 @@
             return null;
         }
 
-        function playAbilitySafe(abilityPath, slot = 'PartialBody') {
-            if (!abilityPath || !lp || typeof lp.playAbility !== 'function') return false;
-            try {
-                return lp.playAbility(abilityPath, slot) !== false;
-            } catch (err) {
-                logWarn(`gather-vfx playAbility falhou (${abilityPath}): ${err instanceof Error ? err.message : String(err)}`);
-                return false;
-            }
-        }
-
         function ensureWandEquipped() {
             let equipped = false;
             try {
@@ -346,7 +325,6 @@
                         lp.wand.equip();
                         equipped = true;
                     }
-                    playAbilitySafe(ABILITY_WAND_EQUIP, 'PartialBody');
                 }
             } catch (err) {
                 logWarn(`gather-vfx ensureWandEquipped falhou: ${err instanceof Error ? err.message : String(err)}`);
@@ -363,7 +341,6 @@
                     reason: 'no_3d_tool_mesh',
                 };
             }
-            // Gancho Degrau 1 pronto para quando /Game/... existir no cliente.
             return {
                 used: false,
                 fallbackStep: 2,
@@ -394,13 +371,21 @@
             };
         }
 
-        function resolvePoints(payload, profile) {
+        function computeMuzzlePoint() {
             const { origin, forward } = getPlayerOriginAndForward();
-            const muzzle = {
-                x: origin.x + forward.x * 58,
-                y: origin.y + forward.y * 58,
-                z: origin.z + 128,
+            return {
+                origin,
+                forward,
+                muzzle: {
+                    x: origin.x + forward.x * 58,
+                    y: origin.y + forward.y * 58,
+                    z: origin.z + 128,
+                },
             };
+        }
+
+        function resolvePoints(payload, profile) {
+            const { origin, forward, muzzle } = computeMuzzlePoint();
             const rawTarget = toVec3(payload?.position || payload?.nodePosition || payload?.targetPosition || payload?.pos);
             const target = rawTarget
                 ? { x: rawTarget.x, y: rawTarget.y, z: rawTarget.z + (profile.targetHeightOffset || 0) }
@@ -419,34 +404,17 @@
             return { origin, muzzle, target, ground };
         }
 
-        function createShape(suffix, spec) {
-            if (!shapesApi || typeof shapesApi.create !== 'function') return null;
-            if (spec && spec.type === 'line') {
-                const from = spec.from;
-                const to = spec.to;
-                if (!from || !to) return null;
-                const dx = Number(to.x) - Number(from.x);
-                const dy = Number(to.y) - Number(from.y);
-                const dz = Number(to.z) - Number(from.z);
-                const dist = Math.hypot(dx, dy, dz);
-                if (!Number.isFinite(dist) || dist < 2) return null;
-            }
-            const key = `viccs:gather:${sequence}:${suffix}`;
-            try {
-                const res = shapesApi.create(key, spec);
-                if (res === false) return null;
-                activeShapes.add(key);
-                return key;
-            } catch (err) {
-                logWarn(`gather-vfx Shapes.create falhou (${suffix}): ${err instanceof Error ? err.message : String(err)}`);
-                return null;
-            }
+        function resolveFxPos(entry, points) {
+            if (entry.at === 'muzzle') return points.muzzle;
+            if (entry.at === 'ground') return points.ground;
+            if (entry.at === 'lerp') return lerpVec3(points.muzzle, points.target, entry.t ?? 0.5);
+            return points.target;
         }
 
         function spawnFxAt(entry, points, ritualScale) {
             if (!fxApi || typeof fxApi.spawn !== 'function' || !entry?.path) return null;
-            const pos = entry.at === 'muzzle' ? points.muzzle : points.target;
-            const scale = (Number(entry.scale) || 1) * (ritualScale.fxScale || 1);
+            const pos = entry.pos || resolveFxPos(entry, points);
+            const scale = (Number(entry.scale) || 1) * (ritualScale?.fxScale || 1);
             const tryPath = (assetPath) => {
                 try {
                     const handle = fxApi.spawn(assetPath, {
@@ -468,88 +436,120 @@
             return null;
         }
 
-        function buildChannelShapes(profile, points, ritualScale) {
-            const radius = profile.baseRadius * ritualScale.radiusScale;
-            const thickness = ritualScale.thickness;
+        function spawnExtraTierPulses(profile, points, ritualScale) {
+            const extraSpec = profile.fx?.extra;
+            const extraCount = Number(ritualScale?.extraPulses) || 0;
+            if (!extraSpec || extraCount <= 0) return;
+            for (let i = 0; i < extraCount; i++) {
+                const t = extraCount === 1 ? 0.35 : (i === 0 ? 0.28 : 0.78);
+                spawnFxAt(
+                    { path: extraSpec.path, fallbackPath: extraSpec.fallbackPath, scale: extraSpec.scale, at: 'lerp', t },
+                    points,
+                    ritualScale,
+                );
+            }
+        }
 
-            if (profile.chain === 'herbology') {
-                createShape('herb-line', {
-                    type: 'line',
-                    from: points.muzzle,
-                    to: points.target,
-                    thickness,
-                    color: profile.colors.line,
+        function setSelectionGlow(rawPayload) {
+            const payload = parseJsonSafe(rawPayload, {});
+            const active = Boolean(payload.active);
+            const onCooldown = payload.cooldown === true;
+
+            if (!active || onCooldown) {
+                destroySelectionGlow();
+                return {
+                    active: false,
+                    cooldown: onCooldown,
+                    handle: null,
+                    throttled: false,
+                };
+            }
+
+            // Equipa varinha silenciosamente (ZERO Spells.castRecord, ZERO fala/áudio, ZERO playAbility)
+            const wandAutoEquipped = ensureWandEquipped();
+            const now = Number(nowFn());
+
+            if (selectionFxHandle !== null && Number.isFinite(now) && (now - lastSelectionSpawnAt) < SELECTION_THROTTLE_MS) {
+                return {
+                    active: true,
+                    cooldown: false,
+                    handle: selectionFxHandle,
+                    throttled: true,
+                    wandAutoEquipped,
+                };
+            }
+
+            if (Number.isFinite(now) && Number.isFinite(lastSelectionSpawnAt) && (now - lastSelectionSpawnAt) < SELECTION_THROTTLE_MS) {
+                return {
+                    active: selectionFxHandle !== null,
+                    cooldown: false,
+                    handle: selectionFxHandle,
+                    throttled: true,
+                    wandAutoEquipped,
+                };
+            }
+
+            destroySelectionGlow();
+
+            if (!fxApi || typeof fxApi.spawn !== 'function') {
+                return {
+                    active: false,
+                    cooldown: false,
+                    handle: null,
+                    throttled: false,
+                    wandAutoEquipped,
+                };
+            }
+
+            const { muzzle } = computeMuzzlePoint();
+            let handle = null;
+            try {
+                const spawned = fxApi.spawn(VFX_LUMOS_MUZZLE, {
+                    x: muzzle.x,
+                    y: muzzle.y,
+                    z: muzzle.z,
+                    scale: SELECTION_GLOW_SCALE,
                 });
-                createShape('herb-ring-main', {
-                    type: 'ring',
-                    center: points.ground,
-                    radius,
-                    thickness,
-                    color: profile.colors.ring,
-                });
-            } else if (profile.chain === 'mining') {
-                createShape('mine-line', {
-                    type: 'line',
-                    from: points.muzzle,
-                    to: points.target,
-                    thickness,
-                    color: profile.colors.line,
-                });
-                createShape('mine-ring-main', {
-                    type: 'ring',
-                    center: points.ground,
-                    radius,
-                    thickness,
-                    color: profile.colors.ring,
-                });
-            } else if (profile.chain === 'woodcutting') {
-                // 3 rings concêntricos horizontais na base do tronco + line guia
-                createShape('wood-line', {
-                    type: 'line',
-                    from: points.muzzle,
-                    to: { x: points.ground.x, y: points.ground.y, z: points.ground.z + profile.trunkRingOffsets[1] },
-                    thickness,
-                    color: profile.colors.line,
-                });
-                for (let i = 0; i < 3; i++) {
-                    const zOff = profile.trunkRingOffsets[i] ?? (i * 35 + 8);
-                    const mult = profile.trunkRingScaleMultipliers[i] ?? 1;
-                    createShape(`wood-ring-${i}`, {
-                        type: 'ring',
-                        center: { x: points.ground.x, y: points.ground.y, z: points.ground.z + zOff },
-                        radius: radius * mult,
-                        thickness,
-                        color: profile.colors.rings[i] || profile.colors.line,
-                    });
+                if (spawned !== false && spawned !== null && spawned !== undefined) {
+                    handle = spawned;
                 }
+            } catch (err) {
+                logWarn(`gather-vfx selectionGlow spawn falhou: ${err instanceof Error ? err.message : String(err)}`);
             }
 
-            // Anéis extras para orbit (T3-T4) e wand_only (T5/Mestre)
-            for (let extra = 0; extra < ritualScale.extraRings; extra++) {
-                createShape(`tier-ring-${extra}`, {
-                    type: 'ring',
-                    center: {
-                        x: points.ground.x,
-                        y: points.ground.y,
-                        z: points.ground.z + 16 + (extra * 38),
-                    },
-                    radius: radius * (1.28 + extra * 0.24),
-                    thickness: Math.max(2, thickness - 1),
-                    color: profile.colors.accent,
-                });
+            if (handle !== null) {
+                selectionFxHandle = handle;
+                lastSelectionSpawnAt = Number.isFinite(now) ? now : Date.now();
+                selectionState = {
+                    active: true,
+                    pos: toVec3(payload.pos || payload.position || payload.nodePosition),
+                    skillId: payload.skillId || null,
+                    cooldown: false,
+                };
             }
+
+            return {
+                active: handle !== null,
+                cooldown: false,
+                handle,
+                throttled: false,
+                wandAutoEquipped,
+            };
         }
 
         function stop() {
             clearAllTimers();
-            destroyShapes();
+            destroySelectionGlow();
             destroyFx();
             stopSounds();
             currentSession = null;
         }
 
         function cancel(reason = 'cancelled') {
-            const hadSession = currentSession !== null || activeShapes.size > 0 || activeFx.size > 0 || activeSounds.size > 0;
+            const hadSession = currentSession !== null
+                || selectionFxHandle !== null
+                || activeFx.size > 0
+                || activeSounds.size > 0;
             stop();
             return { cancelled: hadSession, reason };
         }
@@ -561,7 +561,7 @@
             const profile = CHAIN_PROFILES[chain];
             const ritualScale = resolveRitualScale(payload);
 
-            // Limpa qualquer sessão anterior antes de iniciar nova
+            // Limpa qualquer sessão anterior (e glow de mira) antes de iniciar nova
             stop();
             sequence += 1;
 
@@ -575,17 +575,15 @@
                 nodeId: payload.nodeId || null,
                 ritualMode: ritualScale.mode,
                 points,
-                startedAt: Date.now(),
+                startedAt: nowFn(),
             };
 
-            playAbilitySafe(profile.abilities.channel, 'PartialBody');
-            buildChannelShapes(profile, points, ritualScale);
             for (const entry of profile.fx.channel) {
                 spawnFxAt(entry, points, ritualScale);
             }
+            spawnExtraTierPulses(profile, points, ritualScale);
             const sfxHandle = playSfx(profile.sfx.channel);
 
-            // Safety timeout: evita handles presos caso gathered/cancel nunca chegue
             const maxChannelMs = Math.max(1200, Math.min(12000, Number(payload.durationMs) || 6000));
             const sessionId = sequence;
             scheduleTimer(() => {
@@ -601,7 +599,7 @@
                 wandAutoEquipped,
                 focusProp: focusResult,
                 sfxHandle,
-                shapesCount: activeShapes.size,
+                shapesCount: 0,
                 fxCount: activeFx.size,
             };
         }
@@ -615,11 +613,11 @@
             }
             const profile = CHAIN_PROFILES[chain];
             const ritualScale = resolveRitualScale(payload);
-            const points = (payload.position || payload.nodePosition || payload.targetPosition)
+            const points = (payload.position || payload.nodePosition || payload.targetPosition || payload.pos)
                 ? resolvePoints(payload, profile)
                 : (currentSession?.points || resolvePoints(payload, profile));
 
-            // Encerra canalização anterior (shapes, fx e som de loop)
+            // Encerra canalização anterior (fx, glow e som de loop)
             stop();
             sequence += 1;
 
@@ -634,66 +632,11 @@
             };
 
             ensureWandEquipped();
-            playAbilitySafe(profile.abilities.complete, 'PartialBody');
-
-            // Pulso de conclusão (sphere no mining, ring/line nos outros + extras em wand_only)
-            const radius = profile.baseRadius * ritualScale.radiusScale;
-            if (chain === 'mining') {
-                createShape('mine-pulse-sphere', {
-                    type: 'sphere',
-                    center: points.target,
-                    radius: radius * 0.85,
-                    thickness: ritualScale.thickness,
-                    color: profile.colors.sphere,
-                });
-                createShape('mine-pulse-ring', {
-                    type: 'ring',
-                    center: points.ground,
-                    radius: radius * 1.15,
-                    thickness: ritualScale.thickness,
-                    color: profile.colors.ring,
-                });
-            } else if (chain === 'woodcutting') {
-                createShape('wood-complete-line', {
-                    type: 'line',
-                    from: points.muzzle,
-                    to: points.target,
-                    thickness: ritualScale.thickness,
-                    color: profile.colors.line,
-                });
-                for (let i = 0; i < 3; i++) {
-                    const zOff = profile.trunkRingOffsets[i] ?? (i * 35 + 8);
-                    createShape(`wood-complete-ring-${i}`, {
-                        type: 'ring',
-                        center: { x: points.ground.x, y: points.ground.y, z: points.ground.z + zOff },
-                        radius: radius * (profile.trunkRingScaleMultipliers[i] ?? 1) * 1.12,
-                        thickness: ritualScale.thickness,
-                        color: profile.colors.rings[i] || profile.colors.line,
-                    });
-                }
-            } else {
-                createShape('herb-complete-ring', {
-                    type: 'ring',
-                    center: points.ground,
-                    radius: radius * 1.18,
-                    thickness: ritualScale.thickness,
-                    color: profile.colors.ring,
-                });
-            }
-
-            for (let extra = 0; extra < ritualScale.extraRings; extra++) {
-                createShape(`complete-tier-ring-${extra}`, {
-                    type: 'ring',
-                    center: { x: points.ground.x, y: points.ground.y, z: points.ground.z + 20 + (extra * 36) },
-                    radius: radius * (1.35 + extra * 0.25),
-                    thickness: Math.max(2, ritualScale.thickness - 1),
-                    color: profile.colors.accent,
-                });
-            }
 
             for (const entry of profile.fx.complete) {
                 spawnFxAt(entry, points, ritualScale);
             }
+            spawnExtraTierPulses(profile, points, ritualScale);
             const sfxHandle = playSfx(profile.sfx.complete);
 
             const cleanupMs = Math.max(600, Math.min(4000, Number(payload.cleanupMs) || 1600));
@@ -708,7 +651,7 @@
                 chain,
                 ritualMode: ritualScale.mode,
                 sfxHandle,
-                shapesCount: activeShapes.size,
+                shapesCount: 0,
                 fxCount: activeFx.size,
             };
         }
@@ -722,7 +665,9 @@
             return {
                 active: currentSession !== null,
                 session: currentSession ? { ...currentSession } : null,
-                shapesCount: activeShapes.size,
+                selectionGlowActive: selectionFxHandle !== null,
+                selectionState: selectionState ? { ...selectionState } : null,
+                shapesCount: 0,
                 fxCount: activeFx.size,
                 soundsCount: activeSounds.size,
                 timersCount: activeTimers.size,
@@ -734,6 +679,7 @@
             completeGather,
             cancel,
             stop,
+            setSelectionGlow,
             ensureWandEquipped,
             tryEquipFocusProp,
             getProfile,
@@ -746,10 +692,13 @@
         AUDIO_OWNER,
         CHAIN_PROFILES,
         RITUAL_SCALES,
-        ABILITY_WAND_EQUIP,
-        ABILITY_WAND_TWIRL,
-        ABILITY_DIFFINDO,
-        ABILITY_ACCIO,
+        VFX_LUMOS_MUZZLE,
+        VFX_FIREFLIES,
+        VFX_INCENDO_IMPACT,
+        VFX_ACCIO_AOE,
+        VFX_DUST_MOTES,
+        SELECTION_GLOW_SCALE,
+        SELECTION_THROTTLE_MS,
         normalizeChain,
         resolveRitualScale,
         createGatherVfxController,

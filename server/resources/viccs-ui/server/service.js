@@ -657,6 +657,7 @@ function buildPlayerBookPayload({
             ...(custom.grimoire && typeof custom.grimoire === 'object' ? { grimoire: custom.grimoire } : {}),
             ...(custom.classesView && typeof custom.classesView === 'object' ? { classesView: custom.classesView } : {}),
             ...(custom.lifeskillsView && typeof custom.lifeskillsView === 'object' ? { lifeskillsView: custom.lifeskillsView } : {}),
+            ...(custom.collectiblesView && typeof custom.collectiblesView === 'object' ? { collectiblesView: custom.collectiblesView } : {}),
         };
         const existingIdx = pages.findIndex((p) => p.id === pageId);
         if (existingIdx >= 0) {

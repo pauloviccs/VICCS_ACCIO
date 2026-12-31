@@ -46,6 +46,10 @@
         "version": "0.12.0"
       },
       {
+        "name": "hmp-audio",
+        "version": "0.12.0"
+      },
+      {
         "name": "viccs-core",
         "version": "1.0.0"
       },

@@ -385,8 +385,61 @@
         gatherVfx.cancel('event');
     });
 
+    let proceduralScanner = null;
+    let proceduralBootTimer = null;
+
+    function bootProceduralScanner(isDeferred = false) {
+        if (proceduralScanner) return proceduralScanner;
+        let mod = null;
+        try {
+            if (typeof globalThis !== 'undefined' && globalThis.__viccsProceduralNodes) {
+                mod = globalThis.__viccsProceduralNodes;
+            } else if (typeof require === 'function') {
+                mod = require('./procedural-nodes');
+            }
+        } catch (err) {
+            logger.warn(`[procedural-diag] boot hook falhou ao carregar modulo: ${err instanceof Error ? err.message : String(err)}`);
+            return null;
+        }
+        if (!mod || typeof mod.ensureStarted !== 'function') {
+            if (!isDeferred) {
+                logger.warn('[procedural-diag] boot hook adiado: globalThis.__viccsProceduralNodes indisponivel no load de client/main.js');
+                if (typeof setTimeout === 'function' && proceduralBootTimer === null) {
+                    proceduralBootTimer = setTimeout(() => {
+                        proceduralBootTimer = null;
+                        bootProceduralScanner(true);
+                    }, 0);
+                    if (proceduralBootTimer && typeof proceduralBootTimer.unref === 'function') {
+                        proceduralBootTimer.unref();
+                    }
+                }
+            } else {
+                logger.warn('[procedural-diag] boot hook indisponivel: globalThis.__viccsProceduralNodes.ensureStarted ausente');
+            }
+            return null;
+        }
+        try {
+            proceduralScanner = mod.ensureStarted({ logger });
+            logger.info('[procedural-diag] boot hook ok');
+            return proceduralScanner;
+        } catch (err) {
+            logger.warn(`[procedural-diag] boot hook falhou ao iniciar scanner: ${err instanceof Error ? err.message : String(err)}`);
+            return null;
+        }
+    }
+
     Events.on('resourceStop', (name) => {
         if (name && name !== RESOURCE_NAME) return;
+        if (proceduralBootTimer !== null) {
+            try { clearTimeout(proceduralBootTimer); } catch (_) {}
+            proceduralBootTimer = null;
+        }
+        if (proceduralScanner && typeof proceduralScanner.stop === 'function') {
+            try { proceduralScanner.stop(); } catch (_) {}
+            proceduralScanner = null;
+        } else if (typeof globalThis !== 'undefined' && globalThis.__viccsProceduralNodes?.scanner?.stop) {
+            try { globalThis.__viccsProceduralNodes.scanner.stop(); } catch (_) {}
+        }
         if (gatherVfx) {
             try { gatherVfx.stop(); } catch (_) {}
         }
@@ -400,5 +453,6 @@
         logger.info('client stopped');
     });
 
+    bootProceduralScanner(false);
     logger.info('client ready');
 })();

@@ -197,9 +197,7 @@
                 }
             }
         } catch (_) {}
-        const isOutsideArcaneMp = (typeof module !== 'undefined' && Boolean(module.exports))
-            || (typeof Imports === 'undefined');
-        if (isOutsideArcaneMp && typeof console !== 'undefined' && typeof console.info === 'function') {
+        if (typeof console !== 'undefined' && typeof console.info === 'function') {
             return {
                 info: (msg) => {
                     try { console.info(msg); } catch (_) {}
@@ -224,7 +222,7 @@
         const minScanIntervalMs = Math.max(0, Math.trunc(Number(cfg.minScanIntervalMs)) || 0);
         const dedupTtlMs = Math.max(1000, Math.trunc(Number(cfg.dedupTtlMs)) || 30000);
         const describeTtlMs = Math.max(1000, Math.trunc(Number(cfg.describeCacheTtlMs)) || 60000);
-        const diagLogger = resolveDiagLogger({
+        let diagLogger = resolveDiagLogger({
             resource: cfg.resource,
             logger: options.logger,
             getLogger: options.getLogger,
@@ -268,6 +266,7 @@
         let lineTracesLastScan = 0;
         let lastDiagAt = 0;
         let lastDiagArea = '';
+        let firstScanDiagEmitted = false;
         const diagIntervalMs = Math.max(1000, Math.trunc(Number(cfg.diagIntervalMs)) || 15000);
 
         function pruneMap(map, nowTs, maxSize) {
@@ -376,9 +375,11 @@
             if (!diagLogger || typeof diagLogger.info !== 'function') return;
             const nowTs = extra.nowTs !== undefined ? extra.nowTs : nowFn();
             const areaChanged = area !== lastDiagArea;
-            if (!areaChanged && lastDiagAt > 0 && (nowTs - lastDiagAt) < diagIntervalMs) {
+            const isFirst = !firstScanDiagEmitted;
+            if (!isFirst && !areaChanged && lastDiagAt > 0 && (nowTs - lastDiagAt) < diagIntervalMs) {
                 return;
             }
+            firstScanDiagEmitted = true;
             lastDiagAt = nowTs;
             lastDiagArea = area;
             const menuOpen = extra.menuOpen !== undefined ? Boolean(extra.menuOpen) : checkMenuOpen();
@@ -388,7 +389,7 @@
             const rejected = Number(extra.rejected) || 0;
             const sample = Array.isArray(extra.sample) ? extra.sample.slice(0, 5) : [];
             const reasonPart = extra.reason ? ` reason=${extra.reason}` : '';
-            const errPart = extra.err ? ` err=${JSON.stringify(String(extra.err).slice(0, 160))}` : '';
+            const errPart = ` err=${JSON.stringify(extra.err ? String(extra.err).slice(0, 160) : '')}`;
             try {
                 diagLogger.info(
                     `[procedural-diag] area=${area} menuOpen=${menuOpen}${reasonPart} nearCount=${nearCount} traceHits=${traceHits} accepted=${accepted} rejected=${rejected} sample=${JSON.stringify(sample)}${errPart}`,
@@ -701,6 +702,15 @@
             openMenuSources.clear();
             sentDedupCache.clear();
             describeCache.clear();
+            if (root && typeof root === 'object' && root.__viccsProceduralNodes && root.__viccsProceduralNodes.scanner === instance) {
+                root.__viccsProceduralNodes.scanner = null;
+            }
+        }
+
+        function setLogger(nextLogger) {
+            if (nextLogger && typeof nextLogger.info === 'function') {
+                diagLogger = nextLogger;
+            }
         }
 
         function setMenuOpen(source, isOpen) {
@@ -733,14 +743,41 @@
             };
         }
 
-        return Object.freeze({
+        const instance = Object.freeze({
             start,
             stop,
             scan: runScan,
             setMenuOpen,
             setAreaId,
+            setLogger,
             getStats,
         });
+        return instance;
+    }
+
+    function ensureStarted(opts = {}) {
+        const holder = root && typeof root === 'object'
+            ? (root.__viccsProceduralNodes && typeof root.__viccsProceduralNodes === 'object'
+                ? root.__viccsProceduralNodes
+                : (root.__viccsProceduralNodes = { ...exported, scanner: null }))
+            : null;
+        if (holder && holder.scanner) {
+            if (opts && opts.logger && typeof holder.scanner.setLogger === 'function') {
+                holder.scanner.setLogger(opts.logger);
+            }
+            const stats = typeof holder.scanner.getStats === 'function' ? holder.scanner.getStats() : null;
+            if (!stats || !stats.running) {
+                holder.scanner.start();
+            }
+            return holder.scanner;
+        }
+        const scannerOpts = opts && typeof opts === 'object' ? { ...opts } : {};
+        const scanner = createProceduralNodeScanner(scannerOpts);
+        if (holder) {
+            holder.scanner = scanner;
+        }
+        scanner.start();
+        return scanner;
     }
 
     const exported = {
@@ -753,16 +790,26 @@
         spatialDedupKey,
         isOpenWorldArea,
         createProceduralNodeScanner,
+        ensureStarted,
     };
+
+    const existingScanner = root && typeof root === 'object' && root.__viccsProceduralNodes
+        ? root.__viccsProceduralNodes.scanner || null
+        : null;
+
+    if (root && typeof root === 'object') {
+        root.__viccsProceduralNodes = { ...exported, scanner: existingScanner };
+    }
 
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = exported;
-    } else {
-        // Ambiente ArcaneMP V8: inicializa scanner único em background.
-        const scanner = createProceduralNodeScanner();
-        scanner.start();
-        if (root && typeof root === 'object') {
-            root.__viccsProceduralNodes = { ...exported, scanner };
-        }
+    }
+
+    const shouldAutoStart = typeof module === 'undefined'
+        || !module.exports
+        || typeof LocalPlayer !== 'undefined';
+
+    if (shouldAutoStart && !existingScanner) {
+        ensureStarted();
     }
 })(typeof globalThis !== 'undefined' ? globalThis : this);

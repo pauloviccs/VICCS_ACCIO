@@ -103,9 +103,9 @@
                     "maxNodes": 6,
                     "minSpacingUnits": 450.0,
                     "respawnSec": 120,
-                    "harvestMethod": "spell_or_interact",
-                    "requiredSpells": ["diffindo", "confringo", "depulso"],
-                    "hitsRequired": 2,
+                    "harvestMethod": "interact",
+                    "requiredSpells": [],
+                    "hitsRequired": 1,
                     "variants": [
                         {
                             "weight": 70,

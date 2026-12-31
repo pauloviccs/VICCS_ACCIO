@@ -971,15 +971,16 @@ function createProceduralEngine({
         const cleanZone = String(zone.zoneId || 'z').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 18) || 'z';
         const cleanPool = String(pool.nodePoolId || 'p').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 18) || 'p';
         const nodeId = `vz_${cleanZone}_${cleanPool}_${nodeSeq++}`.slice(0, 64);
+        const isMoonstone = normalizeLootKey(variant.itemId) === 'moonstone';
         const node = {
             nodeId,
             zoneId: zone.zoneId,
             nodePoolId: pool.nodePoolId,
             label: pool.label || 'Recurso Arcano',
-            harvestMethod: pool.harvestMethod || 'spell_or_interact',
-            requiredSpells: pool.requiredSpells || [],
-            hitsRequired: Math.max(1, Number(pool.hitsRequired) || 1),
-            hitsRemaining: Math.max(1, Number(pool.hitsRequired) || 1),
+            harvestMethod: isMoonstone ? 'interact' : (pool.harvestMethod || 'spell_or_interact'),
+            requiredSpells: isMoonstone ? [] : (pool.requiredSpells || []),
+            hitsRequired: isMoonstone ? 1 : Math.max(1, Number(pool.hitsRequired) || 1),
+            hitsRemaining: isMoonstone ? 1 : Math.max(1, Number(pool.hitsRequired) || 1),
             harvestInFlight: false,
             respawnSec: pool.respawnSec || 120,
             variant,
@@ -1002,7 +1003,7 @@ function createProceduralEngine({
                     resource: resourceName,
                     label: node.label,
                     description: allowsManual
-                        ? 'Segure Alt+F (Olho Mágico) para coletar ou use magia'
+                        ? 'Pressione Alt+F (Olho Mágico) para coletar'
                         : `Extração por feitiço (${spellHint})`,
                     position: pos,
                     radius: 240,
@@ -1052,15 +1053,17 @@ function createProceduralEngine({
         }
         poolMap.set(nodeId, node);
         nodeRegistry.set(nodeId, node);
-        try {
-            events?.emit?.('viccs:worldDrops:register', {
-                id: `node:${nodeId}`,
-                label: node.label,
-                kind: 'node',
-                itemId: variant.itemId || null,
-                pos: { x: pos.x, y: pos.y, z: pos.z },
-            });
-        } catch (_) {}
+        if (!node.unregisterInteract) {
+            try {
+                events?.emit?.('viccs:worldDrops:register', {
+                    id: `node:${nodeId}`,
+                    label: node.label,
+                    kind: 'node',
+                    itemId: variant.itemId || null,
+                    pos: { x: pos.x, y: pos.y, z: pos.z },
+                });
+            } catch (_) {}
+        }
         return node;
     }
 
@@ -1087,6 +1090,7 @@ function createProceduralEngine({
             if (node.harvestInFlight) continue;
             if (node.virtualWorld !== vw) continue;
             if (node.harvestMethod !== 'spell' && node.harvestMethod !== 'spell_or_interact') continue;
+            if (normalizeLootKey(node.variant?.itemId) === 'moonstone') continue;
             if (node.requiredSpells.length > 0 && !node.requiredSpells.includes(spellName)) continue;
 
             const dist = distance3D(origin, node.position);

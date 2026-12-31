@@ -26,25 +26,53 @@ function applyHouseTheme(house) {
     document.documentElement.setAttribute('data-house-theme', String(house).toLowerCase());
 }
 
+function normalizePromptText(value) {
+    return String(value ?? '').trim().toLowerCase();
+}
+
+function clearFeedback() {
+    if (feedbackTimer) {
+        clearTimeout(feedbackTimer);
+        feedbackTimer = null;
+    }
+    if (feedbackEl) {
+        feedbackEl.textContent = '';
+        feedbackEl.classList.add('hidden');
+    }
+}
+
 function renderNearbyPoints(points) {
     if (!nearbyLayer) return;
     nearbyLayer.textContent = '';
     if (!Array.isArray(points) || !points.length) return;
 
+    const placed = [];
     for (const point of points) {
         if (!point || !Number.isFinite(Number(point.xPct)) || !Number.isFinite(Number(point.yPct))) continue;
+        const xPct = Math.max(8, Math.min(92, Number(point.xPct)));
+        const yPct = Math.max(8, Math.min(92, Number(point.yPct)));
+        const rawLabel = point.label || 'Ponto';
+        const normLabel = normalizePromptText(rawLabel);
+        const isDuplicate = placed.some((prev) => (
+            prev.normLabel === normLabel
+            && Math.abs(prev.xPct - xPct) <= 4
+            && Math.abs(prev.yPct - yPct) <= 4
+        ));
+        if (isDuplicate) continue;
+        placed.push({ normLabel, xPct, yPct });
+
         const state = ['available', 'unavailable', 'blocked'].includes(point.state) ? point.state : 'unavailable';
         const glint = document.createElement('div');
         glint.className = `nearby-glint is-${state}`;
-        glint.style.left = `${Math.max(8, Math.min(92, Number(point.xPct)))}%`;
-        glint.style.top = `${Math.max(8, Math.min(92, Number(point.yPct)))}%`;
+        glint.style.left = `${xPct}%`;
+        glint.style.top = `${yPct}%`;
 
         const dot = document.createElement('span');
         dot.className = 'nearby-glint-dot';
 
         const lbl = document.createElement('span');
         lbl.className = 'nearby-glint-label';
-        lbl.textContent = point.distanceLabel ? `${point.label} · ${point.distanceLabel}` : (point.label || 'Ponto');
+        lbl.textContent = point.distanceLabel ? `${rawLabel} · ${point.distanceLabel}` : rawLabel;
 
         glint.append(dot, lbl);
         nearbyLayer.appendChild(glint);
@@ -60,6 +88,8 @@ function renderTarget(target, nearbyPoints = []) {
         reticle.classList.add('is-idle');
         callout.classList.add('is-idle', 'hidden');
         targetBox.classList.add('hidden');
+        targetReason.textContent = '';
+        targetReason.classList.add('hidden');
         return;
     }
 
@@ -80,6 +110,15 @@ function renderTarget(target, nearbyPoints = []) {
     if (target.reason && state !== 'available') {
         targetReason.textContent = target.reason;
         targetReason.classList.remove('hidden');
+        const normalizedReason = normalizePromptText(target.reason);
+        if (
+            normalizedReason
+            && feedbackEl
+            && !feedbackEl.classList.contains('hidden')
+            && normalizePromptText(feedbackEl.textContent) === normalizedReason
+        ) {
+            clearFeedback();
+        }
     } else {
         targetReason.textContent = '';
         targetReason.classList.add('hidden');
@@ -87,15 +126,17 @@ function renderTarget(target, nearbyPoints = []) {
 }
 
 function showFeedback(data = {}) {
-    if (feedbackTimer) {
-        clearTimeout(feedbackTimer);
-        feedbackTimer = null;
-    }
-    if (!data?.reason && !data?.message) {
-        feedbackEl.classList.add('hidden');
+    clearFeedback();
+    const text = data?.reason || data?.message;
+    if (!text) return;
+    if (
+        targetReason
+        && !targetReason.classList.contains('hidden')
+        && normalizePromptText(targetReason.textContent) === normalizePromptText(text)
+    ) {
         return;
     }
-    feedbackEl.textContent = data.reason || data.message;
+    feedbackEl.textContent = text;
     feedbackEl.classList.remove('hidden');
     feedbackTimer = setTimeout(() => {
         feedbackEl.classList.add('hidden');

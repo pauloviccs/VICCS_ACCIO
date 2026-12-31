@@ -7,6 +7,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
 const { performance } = require('node:perf_hooks');
 
 const {
@@ -408,4 +411,130 @@ test('benchmark medido: 1.000 ciclos de scan + registro (avgMs e p99Ms)', () => 
 
     scanner.stop();
     registry.stop();
+});
+
+test('boot idempotente com module.exports + LocalPlayer e 1o scan emite diagnostico imediato', () => {
+    const scriptPath = path.resolve(__dirname, '../resources/viccs-lifeskills/client/procedural-nodes.js');
+    const source = fs.readFileSync(scriptPath, 'utf8');
+    const logs = [];
+    const customLogs = [];
+    const fakeLogger = {
+        info: (msg) => logs.push(msg),
+        warn: (msg) => logs.push(`WARN:${msg}`),
+    };
+    const customLogger = {
+        info: (msg) => customLogs.push(msg),
+        warn: (msg) => customLogs.push(`WARN:${msg}`),
+    };
+
+    const sandbox = {
+        module: { exports: {} },
+        exports: {},
+        LocalPlayer: { getPosition: () => ({ x: 10, y: 20, z: 30 }), getControlRotation: () => ({ yaw: 0 }) },
+        LevelObjects: { near: () => [] },
+        World: { lineTrace: () => ({ hit: false }) },
+        Events: { on() {}, off() {}, emitServer() {} },
+        Imports: {
+            get(name) {
+                if (name === 'hmp-lib') {
+                    return { logger: { create: () => fakeLogger } };
+                }
+                return null;
+            },
+        },
+        setInterval: () => ({ unref() {} }),
+        clearInterval: () => {},
+        Date,
+        Math,
+        Number,
+        String,
+        Boolean,
+        Array,
+        Object,
+        Map,
+        Set,
+        JSON,
+        Error,
+        RegExp,
+        console: { info() {}, warn() {} },
+    };
+    sandbox.globalThis = sandbox;
+    vm.runInNewContext(source, sandbox, { filename: scriptPath });
+
+    // Auto-start ocorreu mesmo com module.exports definido + LocalPlayer presente
+    assert.ok(sandbox.__viccsProceduralNodes, 'deve expor __viccsProceduralNodes');
+    assert.ok(sandbox.__viccsProceduralNodes.scanner, 'deve iniciar scanner único no load');
+    assert.equal(typeof sandbox.module.exports.ensureStarted, 'function');
+    assert.equal(logs.filter((l) => l.includes('[procedural-diag] scanner started')).length, 1);
+
+    // Chamar ensureStarted({ logger }) não duplica o scanner
+    const same = sandbox.__viccsProceduralNodes.ensureStarted({ logger: customLogger });
+    assert.equal(same, sandbox.__viccsProceduralNodes.scanner);
+    assert.equal(logs.filter((l) => l.includes('[procedural-diag] scanner started')).length, 1);
+    assert.equal(customLogs.filter((l) => l.includes('[procedural-diag] scanner started')).length, 0);
+
+    // 1º scan emite diagnóstico imediato mesmo com nearCount === 0 e contém todos os campos
+    const scan1 = same.scan({ force: true });
+    assert.equal(scan1.ok, true);
+    assert.equal(scan1.nearCount, 0);
+    const diagLine = customLogs.find((l) => l.includes('[procedural-diag] area='));
+    assert.ok(diagLine, '1o scan deve emitir [procedural-diag] imediato');
+    for (const field of ['nearCount=', 'traceHits=', 'accepted=', 'rejected=', 'sample=', 'err=']) {
+        assert.ok(diagLine.includes(field), `faltou campo ${field} em: ${diagLine}`);
+    }
+
+    // stop() limpa __viccsProceduralNodes.scanner para restart limpo
+    same.stop();
+    assert.equal(sandbox.__viccsProceduralNodes.scanner, null);
+
+    // Restart limpo via ensureStarted({ logger }) cria nova instância e emite scanner started 1 vez
+    const restarted = sandbox.__viccsProceduralNodes.ensureStarted({ logger: customLogger });
+    assert.notEqual(restarted, same);
+    assert.equal(sandbox.__viccsProceduralNodes.scanner, restarted);
+    assert.equal(customLogs.filter((l) => l.includes('[procedural-diag] scanner started')).length, 1);
+    // Nova chamada continua idempotente
+    assert.equal(sandbox.__viccsProceduralNodes.ensureStarted({ logger: customLogger }), restarted);
+    assert.equal(customLogs.filter((l) => l.includes('[procedural-diag] scanner started')).length, 1);
+
+    // 1º scan com not_overland também emite diagnóstico imediato
+    restarted.setAreaId('Gringotts_Interior');
+    const rArea = restarted.scan({ force: true });
+    assert.equal(rArea.ok, false);
+    assert.equal(rArea.reason, 'not_overland');
+    const diagArea = customLogs.find((l) => l.includes('reason=not_overland'));
+    assert.ok(diagArea, '1o scan not_overland deve emitir [procedural-diag] imediato');
+    restarted.stop();
+    assert.equal(sandbox.__viccsProceduralNodes.scanner, null);
+
+    // 1º scan com no_position + err quando LevelObjects.near falha em scan separado
+    const errLogs = [];
+    const noPosScanner = sandbox.module.exports.createProceduralNodeScanner({
+        logger: { info: (m) => errLogs.push(m), warn: (m) => errLogs.push(m) },
+        getLocalPlayer: () => null,
+        getLevelObjects: () => ({ near: () => [] }),
+        getWorld: () => ({ lineTrace: () => ({ hit: false }) }),
+        getEvents: () => ({ on() {}, off() {}, emitServer() {} }),
+    });
+    const rNoPos = noPosScanner.scan({ force: true });
+    assert.equal(rNoPos.reason, 'no_position');
+    assert.ok(errLogs.some((l) => l.includes('reason=no_position') && l.includes('err=')));
+
+    // 2º scan dentro da janela de throttle (15s) NÃO reemite; após mudar erro/área ou tempo sim
+    const countBeforeThrottle = errLogs.length;
+    noPosScanner.scan({ force: true });
+    assert.equal(errLogs.length, countBeforeThrottle, '2o scan deve respeitar throttle de 15s');
+    noPosScanner.stop();
+
+    // Verifica campo err populado quando LevelObjects.near lança exceção
+    const throwLogs = [];
+    const throwScanner = sandbox.module.exports.createProceduralNodeScanner({
+        logger: { info: (m) => throwLogs.push(m), warn: (m) => throwLogs.push(m) },
+        getLocalPlayer: () => ({ getPosition: () => ({ x: 0, y: 0, z: 0 }) }),
+        getLevelObjects: () => ({ near() { throw new Error('near_boom'); } }),
+        getWorld: () => ({ lineTrace: () => ({ hit: false }) }),
+        getEvents: () => ({ on() {}, off() {}, emitServer() {} }),
+    });
+    throwScanner.scan({ force: true });
+    assert.ok(throwLogs.some((l) => l.includes('err="near:near_boom"')));
+    throwScanner.stop();
 });

@@ -383,8 +383,9 @@ test('ProceduralEngine spawns grounded mobs and harvestable spell resource nodes
     assert.ok(snapBeforeHarvest.nodes.some((n) => n.kind === 'resource'));
     assert.ok(snapBeforeHarvest.nodes.some((n) => n.kind === 'mob'));
     player.position = { ...firstNode.position };
-    assert.equal(engine.handleSpellCastOnNodes({ player, spell: 'Diffindo' }), true);
-    assert.equal(engine.handleSpellCastOnNodes({ player, spell: 'Diffindo' }), true);
+    assert.equal(engine.handleSpellCastOnNodes({ player, spell: 'Diffindo' }), false);
+    assert.equal(emitted.some((e) => e.n === 'viccs:zones:resourceHarvested'), false);
+    firstNode.handler({ player });
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(emitted.some((e) => e.n === 'viccs:zones:resourceHarvested'), true);
 

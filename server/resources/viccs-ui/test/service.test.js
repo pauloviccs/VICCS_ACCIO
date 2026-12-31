@@ -49,8 +49,8 @@ test('resolveAudioCue blocks sustain loop events and resolves one-shot cues', ()
     const map = { uiOpen: 'open', sortingComplete: 'stinger', accioLoop: 'accio_cast' };
     assert.equal(resolveAudioCue('uiOpen', map), 'open');
     assert.equal(resolveAudioCue('sortingComplete', map), 'stinger');
-    assert.equal(resolveAudioCue('accioLoop', map), 'stinger');
-    assert.equal(resolveAudioCue('accio_cast', map), 'stinger');
+    assert.equal(resolveAudioCue('accioLoop', map), '');
+    assert.equal(resolveAudioCue('accio_cast', map), '');
 });
 
 test('collectNearbyInteractions filters by areaId and radius in cm', () => {
@@ -1699,7 +1699,8 @@ test('1.62.1.0.0.5j notificacoes sutis fora da HUD, SFX por tipo e config centra
     assert.equal(cfg.notifications.position, 'top-left');
     assert.equal(cfg.notifications.compact, true);
     assert.equal(cfg.notifications.sounds.enabled, true);
-    assert.equal(cfg.notifications.sounds.success.wwise, 'fgb_magic_item_pickup_Play');
+    assert.equal(cfg.notifications.sounds.success.wwise, '');
+    assert.equal(cfg.notifications.sounds.reward.wwise, '');
     assert.equal(cfg.notifications.sounds.warning.wwise, 'UI_Vendor_Not_Enough_Money');
 
     // Servidor envia viccs-notifications.json ao conectar/carregar personagem
@@ -1795,8 +1796,8 @@ test('1.62.1.0.0.5j notificacoes sutis fora da HUD, SFX por tipo e config centra
 
     const notifyEmits = webEmits.filter((e) => e.ev === 'notify');
     assert.equal(notifyEmits.length, 1);
-    assert.equal(notifyEmits[0].data.playWebFallback, false);
-    assert.ok(sfxPlayed.includes('fgb_magic_item_pickup_Play'));
+    assert.equal(notifyEmits[0].data.playWebFallback, true);
+    assert.equal(sfxPlayed.includes('COM_38_Chest_Appearing_Stinger'), false);
 
     nowMs += 3000;
     cliEvents.get('hmp-ui:notify')?.(JSON.stringify({ title: 'Saldo insuficiente', description: 'Você precisa de mais Galeões.', tone: 'warning' }));
@@ -4430,8 +4431,8 @@ test('1.17.4.0.0.7f Inventario Grid Tarkov/DayZ: dimensoes, rotacao, colisao, au
     assert.notEqual(audioJson.aliases.brewdone, 'Nurturing_Brewing_CompleteBrewing_Play');
     assert.ok(!/Nurturing_Brewing_CompleteBrewing_Play/.test(hmpUiClient));
     assert.ok(!/Nurturing_Brewing_CompleteBrewing_Play/.test(hmpUiServer));
-    assert.equal(resolveAudioCue('Nurturing_Brewing_CompleteBrewing_Play', {}), 'stinger');
-    assert.equal(resolveAudioCue('Nurturing_Brewing_CauldronSpawn_Play', {}), 'stinger');
+    assert.equal(resolveAudioCue('Nurturing_Brewing_CompleteBrewing_Play', {}), '');
+    assert.equal(resolveAudioCue('Nurturing_Brewing_CauldronSpawn_Play', {}), '');
 });
 
 test('viccs-ui client consumeFx uses parseJsonSafe without ReferenceError and swallows key i outside staff mode', () => {

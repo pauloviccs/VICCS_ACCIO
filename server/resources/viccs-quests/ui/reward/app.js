@@ -30,28 +30,79 @@
         } catch (_) { }
     }
 
-    function playCelebrationChime() {
+    const rewardAudioPrefs = { sfxEnabled: true, volume: 0.7 };
+    let rewardAudioCtx = null;
+    let lastCelebrationIdx = -1;
+    let lastCelebrationAt = 0;
+    const CELEBRATION_VARIATIONS = [
+        [523.25, 659.25, 783.99, 1046.5],
+        [587.33, 739.99, 880.0, 1174.66],
+        [493.88, 659.25, 783.99, 987.77],
+    ];
+
+    function applyRewardAudioPrefs(raw) {
+        const src = raw && typeof raw === 'object' ? (raw.notifications && typeof raw.notifications === 'object' ? raw.notifications : raw) : {};
+        if ('sfxEnabled' in src) rewardAudioPrefs.sfxEnabled = src.sfxEnabled !== false;
+        if ('volume' in src && src.volume !== '' && src.volume !== null && src.volume !== undefined) {
+            const v = Number(src.volume);
+            if (Number.isFinite(v)) rewardAudioPrefs.volume = Math.max(0, Math.min(1, v));
+        }
+    }
+
+    function playCelebrationChime(data = {}) {
+        const sfxOn = data.sfxEnabled !== undefined ? data.sfxEnabled !== false : rewardAudioPrefs.sfxEnabled;
+        const volRaw = data.volume !== undefined ? Number(data.volume) : rewardAudioPrefs.volume;
+        const vol = Number.isFinite(volRaw) ? Math.max(0, Math.min(1, volRaw)) : rewardAudioPrefs.volume;
+        if (!sfxOn || vol <= 0) return false;
+        const nowMs = Date.now();
+        if ((nowMs - lastCelebrationAt) < 400) return false;
+        lastCelebrationAt = nowMs;
         try {
             const Ctx = window.AudioContext || window.webkitAudioContext;
-            if (!Ctx) return;
-            const ctx = new Ctx();
-            const notes = [523.25, 659.25, 783.99, 1046.5];
-            const base = ctx.currentTime + 0.02;
-            notes.forEach((freq, idx) => {
+            if (!Ctx) return false;
+            if (!rewardAudioCtx) {
+                rewardAudioCtx = new Ctx();
+            } else if (rewardAudioCtx.state === 'suspended' && typeof rewardAudioCtx.resume === 'function') {
+                rewardAudioCtx.resume().catch(() => {});
+            }
+            const ctx = rewardAudioCtx;
+            const base = ctx.currentTime + 0.015;
+            let idx = Math.floor(Math.random() * CELEBRATION_VARIATIONS.length);
+            if (idx === lastCelebrationIdx) idx = (idx + 1) % CELEBRATION_VARIATIONS.length;
+            lastCelebrationIdx = idx;
+            const notes = CELEBRATION_VARIATIONS[idx];
+            const peak = Math.min(0.12, 0.115 * vol);
+
+            let dest = ctx.destination;
+            if (typeof ctx.createBiquadFilter === 'function') {
+                const filter = ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(2800, base);
+                if (filter.Q) filter.Q.setValueAtTime(0.65, base);
+                filter.connect(ctx.destination);
+                dest = filter;
+            }
+
+            notes.forEach((freq, i) => {
+                const start = base + i * 0.075;
+                const dur = i === notes.length - 1 ? 0.66 : 0.44;
+                const cents = (Math.random() * 10) - 5;
                 const osc = ctx.createOscillator();
                 const gain = ctx.createGain();
-                osc.type = 'triangle';
-                osc.frequency.setValueAtTime(freq, base + idx * 0.075);
-                gain.gain.setValueAtTime(0.0001, base + idx * 0.075);
-                gain.gain.exponentialRampToValueAtTime(0.075, base + idx * 0.075 + 0.02);
-                gain.gain.exponentialRampToValueAtTime(0.0001, base + idx * 0.075 + 0.42);
+                osc.type = i % 2 === 0 ? 'sine' : 'triangle';
+                osc.frequency.setValueAtTime(freq * Math.pow(2, cents / 1200), start);
+                gain.gain.setValueAtTime(0.0001, start);
+                gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak * (i % 2 === 0 ? 1 : 0.55)), start + 0.024);
+                gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
                 osc.connect(gain);
-                gain.connect(ctx.destination);
-                osc.start(base + idx * 0.075);
-                osc.stop(base + idx * 0.075 + 0.44);
+                gain.connect(dest);
+                osc.start(start);
+                osc.stop(start + dur + 0.03);
             });
-            setTimeout(() => { try { ctx.close(); } catch (_) { } }, 1200);
-        } catch (_) { }
+            return true;
+        } catch (_) {
+            return false;
+        }
     }
 
     function stopParticles() {
@@ -180,7 +231,7 @@
 
         stageEl?.classList.remove('hidden');
         startParticles();
-        playCelebrationChime();
+        playCelebrationChime(data);
 
         autoCloseTimer = setTimeout(() => hideReward(true), durationMs);
     }
@@ -195,6 +246,7 @@
     });
     window.addEventListener('viccs:quests:reward:render', (ev) => showReward(ev.detail || {}));
     window.addEventListener('viccs:quests:reward:close', () => hideReward(false));
+    window.addEventListener('viccs:ui:notifications:prefs', (ev) => applyRewardAudioPrefs(ev.detail || {}));
 
     send('ready');
 })();

@@ -355,7 +355,7 @@
         { id: 'UI_Location_Discover_Caution', label: 'Descoberta Tensa (Cautela)' },
         { id: 'UI_Location_Discover_Danger', label: 'Descoberta Hostil (Perigo)' },
         { id: 'UI_Location_Discover_Dark', label: 'Descoberta Sombria (Letal)' },
-        { id: 'COM_38_Chest_Appearing_Stinger', label: 'Acorde Místico (Stinger)' },
+        { id: 'UI_Location_Discover_Safe', label: 'Acorde Místico Suave' },
         { id: 'UI_Menu_Open', label: 'Sino Suave de Pergaminho' },
     ]);
 

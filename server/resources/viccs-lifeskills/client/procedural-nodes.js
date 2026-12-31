@@ -13,7 +13,7 @@
         intervalMs: 2500,
         minScanIntervalMs: 2000,
         nearRadiusCm: 1800,
-        nearLimit: 24,
+        nearLimit: 64,
         maxDescribePerScan: 12,
         maxLineTracesPerScan: 6,
         lineTraceLengthCm: 1400,
@@ -23,23 +23,27 @@
         dedupCacheMax: 256,
         describeCacheTtlMs: 60000,
         describeCacheMax: 128,
+        diagIntervalMs: 15000,
         emitEvent: 'lifeskill:procedural:candidates',
         openWorldMap: 'Overland',
     });
 
     // Tokens de arquitetura/mobília ignorados antes da classificação positiva.
     const IGNORE_TOKEN_RE = /\b(chair|chairs|bench|benches|stool|stools|table|tables|desk|desks|bed|beds|bunk|cot|mattress|sofa|couch|cabinet|wardrobe|shelf|shelves|bookshelf|bookcase|chest|crate|barrel|door|doors|gate|gates|window|windows|wall|walls|floor|floors|ceiling|ceilings|roof|roofs|stair|stairs|staircase|step|steps|ledge|parapet|railing|banister|carpet|rug|curtain|lamp|candle|candles|chandelier|frame|painting|statue|fountain|pillar|column|arch|bridge|fence|road|path|pavement|cobblestone|flagstone|sidewalk|wheel|cart|wagon|sign|banner|flag|pot|potted|vase|plate|cup|mug|book|scroll|brazier|fireplace)\b/i;
+    const PATH_PREFIX_ONLY_RE = /\b(road|path|pavement|cobblestone|flagstone|sidewalk)\b/i;
+    const STRONG_POSITIVE_TOKEN_RE = /\b(tree|trees|pine|pines|oak|oaks|birch|birches|spruce|spruces|willow|willows|beech|beeches|boulder|boulders|rock|rocks|ore|ores|stone|stones|vein|veins|crystal|crystals|fern|ferns|herb|herbs|plant|plants|bush|bushes|shrub|shrubs|dittany|mallowsweet|fluxweed|mushroom|mushrooms|toadstool|toadstools)\b/i;
 
-    // Tokens positivos reais exigidos para classificar nós coletáveis.
-    const WOOD_TOKEN_RE = /\b(tree|oak|ash|yew|birch|pine|elm|cypress|spruce|log|trunk|stump|wood)\b/i;
-    const MINING_TOKEN_RE = /\b(rock|boulder|stone|ore|vein|cliff|quartz|moonstone|crystal|mineral)\b/i;
-    const HERB_TOKEN_RE = /\b(herb|dittany|mallowsweet|fluxweed|mandrake|fern|flora|plant|bush|shrub)\b/i;
+    // Tokens positivos reais exigidos para classificar nós coletáveis (singular + plural).
+    const WOOD_TOKEN_RE = /\b(tree|trees|oak|oaks|ash|yew|birch|birches|pine|pines|elm|cypress|spruce|spruces|willow|willows|beech|beeches|log|logs|trunk|trunks|stump|stumps|wood)\b/i;
+    const MINING_TOKEN_RE = /\b(rock|rocks|boulder|boulders|stone|stones|ore|ores|vein|veins|cliff|cliffs|quartz|moonstone|crystal|crystals|mineral|minerals)\b/i;
+    const HERB_TOKEN_RE = /\b(herb|herbs|dittany|mallowsweet|fluxweed|mandrake|fern|ferns|flora|plant|plants|bush|bushes|shrub|shrubs|mushroom|mushrooms|toadstool|toadstools)\b/i;
 
-    const OAK_LOG_HINT_RE = /\b(oak|yew|pine|cypress|spruce)\b/i;
-    const IRON_ORE_HINT_RE = /\b(ore|vein|quartz|moonstone|crystal|mineral)\b/i;
-    const MALLOW_HINT_RE = /\b(mallowsweet|fluxweed|mandrake)\b/i;
+    const OAK_LOG_HINT_RE = /\b(oak|oaks|yew|pine|pines|cypress|spruce|spruces|willow|willows|beech|beeches)\b/i;
+    const IRON_ORE_HINT_RE = /\b(ore|ores|vein|veins|quartz|moonstone|crystal|crystals|mineral|minerals)\b/i;
+    const MALLOW_HINT_RE = /\b(mallowsweet|fluxweed|mandrake|mushroom|mushrooms|toadstool|toadstools)\b/i;
 
     const INTERMEDIATE_SUB_AREA_RE = /\b(interior|indoor|dungeon|instance|sanctuary|gringotts|azkaban|chamber|vault|crypt|dorm|commonroom)\b/i;
+    const OPEN_WORLD_AREA_RE = /\b(overland|hogwarts|hogsmeade|forbiddenforest|forest|highlands|valley|bog|coast)\b/i;
 
     function nowPerf() {
         if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
@@ -52,6 +56,8 @@
         if (!raw) return '';
         return String(raw)
             .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+            .replace(/([a-zA-Z])([0-9])/g, '$1 $2')
+            .replace(/([0-9])([a-zA-Z])/g, '$1 $2')
             .replace(/[^a-zA-Z0-9]+/g, ' ')
             .trim()
             .toLowerCase();
@@ -59,9 +65,15 @@
 
     function extractCandidateText(entry) {
         if (!entry || typeof entry !== 'object') return '';
+        const comp = entry.component;
         const parts = [
             entry.actor && typeof entry.actor === 'object' ? entry.actor.name : entry.actor,
             entry.actorName,
+            entry.class,
+            comp && typeof comp === 'object' ? comp.name : comp,
+            comp && typeof comp === 'object' ? comp.class : null,
+            entry.key,
+            entry.levelObject,
             entry.mesh,
             entry.staticMesh,
             entry.model,
@@ -84,7 +96,13 @@
         if (!text) return null;
 
         if (IGNORE_TOKEN_RE.test(text)) {
-            return null;
+            // Não descartar árvore/rocha/erva só por conter 'path'/'road' no prefixo
+            // quando houver um token positivo forte no mesmo nome.
+            const strippedPathRoad = text.replace(/\b(road|path|pavement|cobblestone|flagstone|sidewalk)\b/gi, ' ');
+            const hasOnlyPathRoadIgnore = PATH_PREFIX_ONLY_RE.test(text) && !IGNORE_TOKEN_RE.test(strippedPathRoad);
+            if (!(hasOnlyPathRoadIgnore && STRONG_POSITIVE_TOKEN_RE.test(text))) {
+                return null;
+            }
         }
 
         if (HERB_TOKEN_RE.test(text)) {
@@ -142,8 +160,10 @@
         const clean = String(areaId || '').trim();
         if (!clean) return true;
         if (clean.toLowerCase() === String(openWorldMap).toLowerCase()) return true;
-        if (INTERMEDIATE_SUB_AREA_RE.test(clean)) return false;
-        return clean.toLowerCase().includes('overland');
+        const normalized = normalizeSearchText(clean);
+        if (INTERMEDIATE_SUB_AREA_RE.test(normalized)) return false;
+        if (OPEN_WORLD_AREA_RE.test(normalized)) return true;
+        return true;
     }
 
     function parseJsonSafe(raw) {
@@ -207,6 +227,9 @@
         let totalEmitted = 0;
         let nearObjectsLastScan = 0;
         let lineTracesLastScan = 0;
+        let lastDiagAt = 0;
+        let lastDiagArea = '';
+        const diagIntervalMs = Math.max(1000, Math.trunc(Number(cfg.diagIntervalMs)) || 15000);
 
         function pruneMap(map, nowTs, maxSize) {
             if (map.size === 0) return;
@@ -347,22 +370,52 @@
             const candidates = [];
             let nearCount = 0;
             let traceCount = 0;
+            let traceHits = 0;
+            let acceptedCount = 0;
+            let rejectedCount = 0;
+            const seenSamples = [];
+            const recordSample = (entry) => {
+                if (seenSamples.length >= 5 || !entry || typeof entry !== 'object') return;
+                const sample = String(
+                    entry.class
+                    || (entry.component && typeof entry.component === 'object' ? (entry.component.class || entry.component.name) : entry.component)
+                    || (entry.actor && typeof entry.actor === 'object' ? entry.actor.name : entry.actor)
+                    || entry.actorName
+                    || entry.staticMesh
+                    || entry.mesh
+                    || entry.key
+                    || entry.levelObject
+                    || entry.label
+                    || '',
+                ).trim();
+                if (sample && !seenSamples.includes(sample)) {
+                    seenSamples.push(sample.slice(0, 80));
+                }
+            };
 
             const tryAccept = (sourceEntry, fallbackPos, objKeyHint) => {
+                recordSample(sourceEntry);
                 if (candidates.length >= maxPerScan) return;
                 const pos = extractPosition(sourceEntry) || fallbackPos;
-                if (!pos) return;
+                if (!pos) {
+                    rejectedCount += 1;
+                    return;
+                }
                 const cls = classifyCandidate(sourceEntry);
-                if (!cls) return;
+                if (!cls) {
+                    rejectedCount += 1;
+                    return;
+                }
                 const dedupKey = spatialDedupKey(pos, cls.skillId, cfg.dedupCellCm);
                 if (batchDedup.has(dedupKey)) return;
                 const sentExp = sentDedupCache.get(dedupKey);
                 if (sentExp !== undefined && nowTs < sentExp) return;
                 batchDedup.add(dedupKey);
                 sentDedupCache.set(dedupKey, nowTs + dedupTtlMs);
+                acceptedCount += 1;
                 candidates.push({
                     dedupKey,
-                    sourceKey: String(objKeyHint || sourceEntry?.key || sourceEntry?.levelObjectKey || '').slice(0, 96),
+                    sourceKey: String(objKeyHint || sourceEntry?.levelObject || sourceEntry?.key || sourceEntry?.levelObjectKey || '').slice(0, 96),
                     skillId: cls.skillId,
                     subtype: cls.subtype,
                     itemId: cls.itemId,
@@ -380,7 +433,7 @@
                         center: playerPos,
                         radius: cfg.nearRadiusCm,
                         limit: cfg.nearLimit,
-                        visible: true,
+                        instances: true,
                     });
                     if (Array.isArray(res)) nearList = res;
                 } catch (_) {
@@ -390,7 +443,7 @@
                 for (let i = 0; i < nearList.length && candidates.length < maxPerScan; i += 1) {
                     const obj = nearList[i];
                     if (!obj || typeof obj !== 'object') continue;
-                    const objKey = String(obj.key || obj.levelObjectKey || '').trim();
+                    const objKey = String(obj.key || obj.levelObject || obj.levelObjectKey || '').trim();
                     if (objKey) seenObjKeys.add(objKey);
 
                     const directText = extractCandidateText(obj);
@@ -401,6 +454,7 @@
                             enriched = { ...obj, ...desc, position: extractPosition(desc) || extractPosition(obj) };
                         }
                     } else if (objKey && !directText) {
+                        rejectedCount += 1;
                         continue;
                     }
 
@@ -425,12 +479,13 @@
                     let hit = null;
                     traceCount += 1;
                     try {
-                        hit = world.lineTrace(start, end, { traceComplex: false, ignoreLocalPlayer: true });
+                        hit = world.lineTrace(start, end, { complex: false, ignoreSelf: true });
                     } catch (_) {
                         hit = null;
                     }
                     if (!hit || hit.hit === false) continue;
-                    const hitKey = String(hit.levelObjectKey || hit.key || '').trim();
+                    traceHits += 1;
+                    const hitKey = String(hit.levelObject || hit.levelObjectKey || hit.key || '').trim();
                     if (hitKey && seenObjKeys.has(hitKey)) continue;
                     if (hitKey) seenObjKeys.add(hitKey);
 
@@ -443,6 +498,18 @@
                     }
                     tryAccept(candidateObj, extractPosition(hit), hitKey);
                 }
+            }
+
+            // Telemetria throttled (1x a cada 15s ou quando mudar de área)
+            const areaChanged = areaId !== lastDiagArea;
+            if ((areaChanged || (nowTs - lastDiagAt) >= diagIntervalMs) && typeof console !== 'undefined' && typeof console.info === 'function') {
+                lastDiagAt = nowTs;
+                lastDiagArea = areaId;
+                try {
+                    console.info(
+                        `[viccs-lifeskills][procedural-diag] area=${areaId} nearCount=${nearCount} traceHits=${traceHits} accepted=${acceptedCount} rejected=${rejectedCount} sample=${JSON.stringify(seenSamples)}`,
+                    );
+                } catch (_) {}
             }
 
             const elapsedMs = Math.max(0, perfFn() - t0);
@@ -477,6 +544,9 @@
                 candidates,
                 nearCount,
                 traceCount,
+                traceHits,
+                accepted: acceptedCount,
+                rejected: rejectedCount,
                 describeCount: describeBudget.used,
                 scanMs: elapsedMs,
             };

@@ -1,0 +1,379 @@
+/* ═══════════════════════════════════════════════════════════════
+   VICCS Accio — Diegetic Gather Focus (Fixed Pool: 4 Nodes)
+   Pure GPU compositing (transform + opacity only).
+   No glass blur, no emojis, prefers-reduced-motion.
+   ═══════════════════════════════════════════════════════════════ */
+
+.hud-gather-focus-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 22;
+}
+
+.hud-root.editor-mode .hud-gather-focus-layer {
+    display: none;
+}
+
+.viccs-gf-node {
+    --gf-color: #3ECF8E;
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 112px;
+    height: 112px;
+    margin-left: -56px;
+    margin-top: -56px;
+    pointer-events: none;
+    user-select: none;
+    will-change: transform, opacity;
+    transform: translate3d(-9999px, -9999px, 0);
+    opacity: 0;
+    transition: opacity 0.16s ease-out;
+}
+
+.viccs-gf-node.is-hidden {
+    opacity: 0 !important;
+    visibility: hidden;
+}
+
+.viccs-gf-stage {
+    position: relative;
+    width: 112px;
+    height: 112px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.viccs-gf-glow {
+    position: absolute;
+    inset: -18px;
+    width: 148px;
+    height: 148px;
+    object-fit: contain;
+    opacity: 0.52;
+    mix-blend-mode: screen;
+    border-radius: 50%;
+    pointer-events: none;
+    will-change: transform, opacity;
+    animation: gfGlowPulse 2.2s ease-in-out infinite;
+    z-index: 0;
+}
+
+.viccs-gf-tint {
+    position: absolute;
+    inset: 6px;
+    border-radius: 50%;
+    background: radial-gradient(
+        circle,
+        color-mix(in srgb, var(--gf-color) 36%, transparent) 0%,
+        color-mix(in srgb, var(--gf-color) 14%, transparent) 48%,
+        transparent 74%
+    );
+    pointer-events: none;
+    will-change: transform, opacity;
+    z-index: 1;
+}
+
+.viccs-gf-outer-ring {
+    position: absolute;
+    inset: 2px;
+    width: 108px;
+    height: 108px;
+    object-fit: contain;
+    opacity: 0.88;
+    mix-blend-mode: screen;
+    border-radius: 50%;
+    pointer-events: none;
+    will-change: transform, opacity;
+    animation: gfRingSpin 9s linear infinite;
+    z-index: 2;
+}
+
+.viccs-gf-inner-ring {
+    position: absolute;
+    inset: 14px;
+    width: 84px;
+    height: 84px;
+    object-fit: contain;
+    opacity: 0;
+    mix-blend-mode: screen;
+    border-radius: 50%;
+    pointer-events: none;
+    will-change: transform, opacity;
+    animation: gfRingSpinRev 5.5s linear infinite;
+    z-index: 2;
+}
+
+.viccs-gf-progress-ring {
+    position: absolute;
+    inset: 12px;
+    width: 88px;
+    height: 88px;
+    object-fit: contain;
+    opacity: 0.18;
+    mix-blend-mode: screen;
+    border-radius: 50%;
+    pointer-events: none;
+    will-change: transform, opacity;
+    z-index: 1;
+}
+
+/* Tool anchor (hand / orbit) */
+.viccs-gf-tool-wrap {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 48px;
+    height: 48px;
+    margin-left: -24px;
+    margin-top: -24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    overflow: hidden;
+    background: rgba(14, 11, 10, 0.92);
+    border: 1.5px solid var(--gf-color);
+    box-shadow: 0 0 12px color-mix(in srgb, var(--gf-color) 60%, transparent), inset 0 0 8px rgba(0, 0, 0, 0.72);
+    pointer-events: none;
+    will-change: transform, opacity;
+    z-index: 4;
+}
+
+.viccs-gf-tool-icon {
+    width: 42px;
+    height: 42px;
+    object-fit: cover;
+    border-radius: 50%;
+    opacity: 0.98;
+}
+
+.viccs-gf-trail {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 10px;
+    height: 10px;
+    margin-left: -5px;
+    margin-top: -5px;
+    border-radius: 50%;
+    background: var(--gf-color);
+    box-shadow: 0 0 10px var(--gf-color), 0 0 18px var(--gf-color);
+    opacity: 0;
+    pointer-events: none;
+    will-change: transform, opacity;
+}
+
+/* Mode: T1-T2 (hand) */
+.viccs-gf-node.mode-hand .viccs-gf-tool-icon {
+    width: 40px;
+    height: 40px;
+}
+
+.viccs-gf-node.mode-hand .viccs-gf-trail {
+    opacity: 0.35;
+}
+
+/* Mode: T3-T4 (orbit) */
+.viccs-gf-node.mode-orbit .viccs-gf-trail {
+    opacity: 0.85;
+}
+
+.viccs-gf-node.mode-orbit .viccs-gf-outer-ring {
+    opacity: 0.95;
+}
+
+/* Mode: T5 / Master (wand_only) — NO tool icon, double rotating halo */
+.viccs-gf-node.mode-wand_only .viccs-gf-tool-wrap {
+    opacity: 0 !important;
+    visibility: hidden;
+}
+
+.viccs-gf-node.mode-wand_only .viccs-gf-inner-ring {
+    opacity: 0.9;
+}
+
+.viccs-gf-node.mode-wand_only .viccs-gf-glow {
+    opacity: 0.68;
+}
+
+.viccs-gf-node.mode-wand_only .viccs-gf-outer-ring {
+    animation-duration: 5.2s;
+    opacity: 1;
+}
+
+/* Diegetic 2D Motes (fixed 4 spans per node) */
+.viccs-gf-motes {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.viccs-gf-mote {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    margin-left: -3px;
+    margin-top: -3px;
+    border-radius: 50%;
+    background: var(--gf-color);
+    box-shadow: 0 0 6px var(--gf-color);
+    opacity: 0;
+    pointer-events: none;
+    will-change: transform, opacity;
+}
+
+/* Herbologia: elongated leaf mote */
+.viccs-gf-node.skill-herbology .viccs-gf-mote {
+    width: 7px;
+    height: 4px;
+    border-radius: 70% 10% 70% 10%;
+    background: #3ECF8E;
+    box-shadow: 0 0 6px rgba(62, 207, 142, 0.72);
+}
+
+/* Mineracao: sharp spark fragment */
+.viccs-gf-node.skill-mining .viccs-gf-mote {
+    width: 5px;
+    height: 5px;
+    border-radius: 1px;
+    background: #F0A43B;
+    box-shadow: 0 0 8px rgba(240, 164, 59, 0.85);
+}
+
+/* Lenha: warm sawdust motes + subtle cut ring */
+.viccs-gf-cut-ring {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 78px;
+    height: 16px;
+    margin-left: -39px;
+    margin-top: -8px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(217, 177, 95, 0.72);
+    opacity: 0;
+    pointer-events: none;
+    will-change: transform, opacity;
+}
+
+.viccs-gf-node.skill-woodcutting .viccs-gf-cut-ring {
+    opacity: 0.65;
+    animation: gfCutRingPulse 1.15s ease-in-out infinite;
+}
+
+.viccs-gf-node.skill-woodcutting .viccs-gf-mote {
+    width: 6px;
+    height: 3px;
+    border-radius: 2px;
+    background: #D9B15F;
+    box-shadow: 0 0 6px rgba(217, 177, 95, 0.7);
+}
+
+/* Compact Diegetic Badge + GPU Progress Bar */
+.viccs-gf-badge {
+    position: absolute;
+    left: 50%;
+    top: 104px;
+    transform: translate3d(-50%, 0, 0);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-width: 112px;
+    max-width: 180px;
+    padding: 3px 8px 4px;
+    border-radius: 4px;
+    background: rgba(14, 11, 10, 0.82);
+    border: 1px solid color-mix(in srgb, var(--gf-color) 55%, rgba(226, 184, 96, 0.35));
+    pointer-events: none;
+}
+
+.viccs-gf-badge-mode {
+    font-family: "Cinzel", Georgia, serif;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--gf-color);
+    white-space: nowrap;
+}
+
+.viccs-gf-badge-label {
+    font-family: "Spectral", Georgia, serif;
+    font-size: 11px;
+    line-height: 1.1;
+    color: #F4E6C6;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 164px;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+
+.viccs-gf-bar-track {
+    width: 100%;
+    height: 3px;
+    margin-top: 2px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.14);
+    overflow: hidden;
+}
+
+.viccs-gf-bar-fill {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: var(--gf-color);
+    transform-origin: 0% 50%;
+    transform: scaleX(0);
+    will-change: transform;
+}
+
+@keyframes gfRingSpin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+
+@keyframes gfRingSpinRev {
+    from { transform: rotate(360deg); }
+    to { transform: rotate(0deg); }
+}
+
+@keyframes gfGlowPulse {
+    0%, 100% {
+        transform: scale(0.94);
+        opacity: 0.34;
+    }
+    50% {
+        transform: scale(1.06);
+        opacity: 0.54;
+    }
+}
+
+@keyframes gfCutRingPulse {
+    0%, 100% {
+        transform: scaleX(0.92) scaleY(0.82);
+        opacity: 0.38;
+    }
+    50% {
+        transform: scaleX(1.08) scaleY(1.1);
+        opacity: 0.85;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .viccs-gf-node,
+    .viccs-gf-glow,
+    .viccs-gf-outer-ring,
+    .viccs-gf-inner-ring,
+    .viccs-gf-cut-ring {
+        animation: none !important;
+        transition: none !important;
+    }
+}

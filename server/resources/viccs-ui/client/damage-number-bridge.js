@@ -34,7 +34,24 @@
     ]);
     const MIN_SIZE = 0.6;
     const MAX_SIZE = 1.8;
+    const MAX_LABEL_LEN = 36;
     const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
+
+    function normalizeKind(rawKind, incomingFlag) {
+        if (rawKind === 'loot' || rawKind === 'xp') return rawKind;
+        if (rawKind === 'incoming' || incomingFlag === true) return 'incoming';
+        return 'dealt';
+    }
+
+    function sanitizeLabel(raw) {
+        if (typeof raw !== 'string') return '';
+        return raw
+            .replace(/<[^>]*>/g, '')
+            .replace(/[\x00-\x1F\x7F]+/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, MAX_LABEL_LEN);
+    }
 
     const DEFAULT_PREFS = Object.freeze({
         enabled: true,
@@ -221,6 +238,8 @@
                 normalized: true,
                 visible: false,
             };
+            if (item.label) out.label = item.label;
+            if (item.color) out.color = item.color;
 
             if (item.pos && camera && typeof camera.worldToScreen === 'function') {
                 try {
@@ -291,13 +310,20 @@
             if (!payload || typeof payload !== 'object') return { accepted: false, reason: 'invalid_payload' };
             if (!prefs.enabled) return { accepted: false, reason: 'disabled' };
 
-            const amount = toFiniteNumber(payload.amount);
-            if (amount === null || amount <= 0) return { accepted: false, reason: 'invalid_amount' };
+            const label = sanitizeLabel(payload.label);
+            const hasLabel = label.length > 0;
+            const rawAmount = toFiniteNumber(payload.amount);
+            const amount = hasLabel ? (rawAmount ?? 0) : rawAmount;
+            if (amount === null || (hasLabel ? amount < 0 : amount <= 0)) {
+                return { accepted: false, reason: 'invalid_amount' };
+            }
 
-            const kind = payload.kind === 'incoming' || payload.incoming === true ? 'incoming' : 'dealt';
+            const kind = normalizeKind(payload.kind, payload.incoming);
             if (kind === 'incoming' && !prefs.showIncoming) {
                 return { accepted: false, reason: 'incoming_hidden' };
             }
+
+            const color = normalizeHexColor(payload.color, '');
 
             const ts = now();
             pruneExpired(ts);
@@ -317,7 +343,9 @@
                 targetId,
                 targetKey,
                 amount,
-                crit: Boolean(payload.crit),
+                crit: kind === 'loot' || kind === 'xp' ? false : Boolean(payload.crit),
+                label: hasLabel ? label : '',
+                color,
                 pos,
                 createdAt: ts,
                 ttlMs: itemTtl,

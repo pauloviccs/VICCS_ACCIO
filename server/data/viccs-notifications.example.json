@@ -22,9 +22,9 @@
         "fallbackFreqHz": 587.33
       },
       "success": {
-        "wwise": "fgb_magic_item_pickup_Play",
+        "wwise": "",
         "cooldownMs": 350,
-        "fallbackFreqHz": 783.99
+        "fallbackFreqHz": 587.33
       },
       "warning": {
         "wwise": "UI_Vendor_Not_Enough_Money",
@@ -37,9 +37,9 @@
         "fallbackFreqHz": 293.66
       },
       "reward": {
-        "wwise": "COM_38_Chest_Appearing_Stinger",
+        "wwise": "",
         "cooldownMs": 500,
-        "fallbackFreqHz": 659.25
+        "fallbackFreqHz": 523.25
       }
     }
   },
@@ -47,8 +47,8 @@
     "enabled": true,
     "questAccepted": "UI_OwlMail_Envelope_Open",
     "questStep": "fgb_magic_item_pickup_Play",
-    "questCompleted": "COM_38_Chest_Appearing_Stinger",
-    "wandAcquired": "COM_38_Chest_Appearing_Stinger",
+    "questCompleted": "fgb_magic_item_pickup_Play",
+    "wandAcquired": "fgb_magic_item_pickup_Play",
     "wandPickup": "fgb_magic_item_pickup_Play",
     "portkeyActivated": "accio_cast"
   },

@@ -20,6 +20,7 @@
     const POOL_SIZE = 24;
     const MIN_SIZE = 0.6;
     const MAX_SIZE = 1.8;
+    const MAX_LABEL_LEN = 36;
     const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
 
     const DEFAULT_PREFS = Object.freeze({
@@ -30,6 +31,27 @@
         incomingColor: '#E06C75',
         showIncoming: true,
     });
+
+    const KIND_DEFAULT_COLORS = Object.freeze({
+        loot: '#3ECF8E',
+        xp: '#7DD3FC',
+    });
+
+    function normalizeKind(rawKind, incomingFlag) {
+        if (rawKind === 'loot' || rawKind === 'xp') return rawKind;
+        if (rawKind === 'incoming' || incomingFlag === true) return 'incoming';
+        return 'dealt';
+    }
+
+    function sanitizeLabel(raw) {
+        if (typeof raw !== 'string') return '';
+        return raw
+            .replace(/<[^>]*>/g, '')
+            .replace(/[\x00-\x1F\x7F]+/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, MAX_LABEL_LEN);
+    }
 
     function toFiniteNumber(value) {
         if (value === null || value === undefined || value === '' || typeof value === 'boolean') return null;
@@ -164,8 +186,10 @@
         }
 
         function applyNodeVisual(node, item, coords, viewport) {
-            const kind = item.kind === 'incoming' || item.incoming === true ? 'incoming' : 'dealt';
-            const crit = Boolean(item.crit);
+            const kind = normalizeKind(item.kind, item.incoming);
+            const isMetaKind = kind === 'loot' || kind === 'xp';
+            const customLabel = sanitizeLabel(item.label);
+            const crit = !isMetaKind && Boolean(item.crit);
             const progress = Math.max(0, Math.min(1, toFiniteNumber(item.progress) ?? 0));
             const eased = easeOutCubic(progress);
             const seedX = toFiniteNumber(item.seedX) ?? 0;
@@ -173,7 +197,7 @@
             const stackOffsetY = toFiniteNumber(item.stackOffsetY) ?? 0;
 
             const vp = resolveViewport(viewport);
-            const risePx = kind === 'incoming' ? 42 * eased : 68 * eased;
+            const risePx = kind === 'incoming' ? 42 * eased : (isMetaKind ? 52 * eased : 68 * eased);
             const driftX = seedX * (0.35 + 0.65 * eased);
             const posX = Math.max(32, Math.min(vp.width - 32, coords.x + stackOffsetX + driftX));
             const posY = Math.max(28, Math.min(vp.height - 28, coords.y + stackOffsetY - risePx));
@@ -187,7 +211,7 @@
                 const t = (progress - 0.14) / 0.14;
                 popScale = crit ? (1.43 - 0.11 * t) : (1.10 - 0.10 * t);
             } else {
-                popScale = crit ? 1.32 : 1.0;
+                popScale = crit ? 1.32 : (isMetaKind ? 0.94 : 1.0);
             }
             const finalScale = Math.max(0.4, Math.min(2.8, prefs.size * popScale));
 
@@ -196,9 +220,13 @@
                 opacity = Math.max(0, 1 - (progress - 0.62) / 0.38);
             }
 
-            const chosenColor = crit
-                ? prefs.critColor
-                : (kind === 'incoming' ? prefs.incomingColor : prefs.color);
+            const explicitColor = normalizeHexColor(item.color, '');
+            const chosenColor = explicitColor
+                || (crit
+                    ? prefs.critColor
+                    : (kind === 'incoming'
+                        ? prefs.incomingColor
+                        : (KIND_DEFAULT_COLORS[kind] || prefs.color)));
 
             const nextClass = crit
                 ? `viccs-dmg-node is-${kind} is-crit`
@@ -207,7 +235,7 @@
                 node.className = nextClass;
             }
 
-            const label = formatAmount(item.amount, kind);
+            const label = customLabel || formatAmount(item.amount, kind);
             if (node.textContent !== label) {
                 node.textContent = label;
             }
@@ -224,6 +252,10 @@
                 const glow = hexToRgba(chosenColor, 0.78);
                 setStyleVar(node.style, '--dmg-glow', glow);
                 node.style.textShadow = `0 2px 4px rgba(0, 0, 0, 0.9), 0 0 12px ${glow}, 0 0 22px ${hexToRgba(chosenColor, 0.45)}`;
+            } else if (isMetaKind) {
+                const glow = hexToRgba(chosenColor, 0.52);
+                setStyleVar(node.style, '--dmg-glow', glow);
+                node.style.textShadow = `0 2px 4px rgba(0, 0, 0, 0.9), 0 0 9px ${glow}`;
             } else {
                 setStyleVar(node.style, '--dmg-glow', 'rgba(0, 0, 0, 0)');
                 node.style.textShadow = '0 2px 4px rgba(0, 0, 0, 0.88), 0 0 8px rgba(0, 0, 0, 0.55)';
@@ -263,7 +295,7 @@
                 const item = list[i];
                 if (!item || typeof item !== 'object') continue;
                 if (item.visible === false) continue;
-                const kind = item.kind === 'incoming' || item.incoming === true ? 'incoming' : 'dealt';
+                const kind = normalizeKind(item.kind, item.incoming);
                 if (kind === 'incoming' && !prefs.showIncoming) continue;
 
                 const coords = resolveCoords(item, viewport);

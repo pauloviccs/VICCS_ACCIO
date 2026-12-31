@@ -1278,9 +1278,6 @@ async function openBook(player, options = {}) {
     openBookPlayers.set(player.id, { activePage: payload.activePage });
     audioCue(player, 'bookOpen', 1.5);
     player.emit('viccs:ui:book:open', JSON.stringify(payload));
-    if (payload.hub) {
-        player.emit('viccs:ui:hub:snapshot', JSON.stringify(payload.hub));
-    }
     return true;
 }
 
@@ -1289,9 +1286,6 @@ async function refreshBook(player) {
     const prev = openBookPlayers.get(player.id);
     const payload = await resolveBookData(player, prev?.activePage || null);
     player.emit('viccs:ui:book:update', JSON.stringify(payload));
-    if (payload.hub) {
-        player.emit('viccs:ui:hub:snapshot', JSON.stringify(payload.hub));
-    }
     return true;
 }
 
@@ -1970,28 +1964,107 @@ function notifyLifeSkillCraft(payload, isRefined) {
     });
 }
 
+Events.on('viccs:lifeskill:gatherStarted', (payload) => {
+    const player = resolveLifeSkillPlayer(payload);
+    if (!player || player.connected === false) return;
+    try {
+        player.emit?.('viccs:ui:hud:gatherStart', JSON.stringify({
+            nodeId: payload?.nodeId || null,
+            nodeLabel: payload?.nodeLabel || '',
+            skillId: payload?.skillId || 'herbology',
+            pos: payload?.position || null,
+            durationMs: Math.max(400, Number(payload?.durationMs) || 1800),
+            tool: payload?.tool || null,
+            ritual: payload?.ritual || null,
+        }));
+    } catch (_) {}
+});
+
+Events.on('viccs:lifeskill:gatherCancelled', (payload) => {
+    const player = resolveLifeSkillPlayer(payload);
+    if (!player || player.connected === false) return;
+    try {
+        player.emit?.('viccs:ui:hud:gatherCancel', JSON.stringify({
+            nodeId: payload?.nodeId || null,
+        }));
+    } catch (_) {}
+});
+
 Events.on('viccs:lifeskill:gathered', (payload) => {
     const player = resolveLifeSkillPlayer(payload);
     if (!player || player.connected === false) return;
     const items = Array.isArray(payload?.items) ? payload.items : [];
     const summaryParts = [];
+    const flyItems = [];
     for (const entry of items) {
         const itemId = entry?.itemId || entry?.item || '';
         const qty = Math.max(1, Math.trunc(Number(entry?.qty ?? entry?.amount ?? entry?.count) || 1));
         if (!itemId) continue;
-        summaryParts.push(`${qty}x ${resolveLifeSkillItemLabel(itemId)}`);
+        const label = String(entry?.label || '').trim() || resolveLifeSkillItemLabel(itemId);
+        summaryParts.push(`${qty}x ${label}`);
+        flyItems.push({ itemId, label, qty, icon: entry?.icon || null });
     }
     if (summaryParts.length === 0) return;
     const xpAmount = Math.max(0, Math.round(Number(payload?.xpResult?.amount) || 0));
-    const description = xpAmount > 0
-        ? `${summaryParts.join(', ')} • +${xpAmount} XP`
+    const areaCount = Array.isArray(payload?.areaTargets) ? payload.areaTargets.length : 0;
+    const extras = [];
+    if (xpAmount > 0) extras.push(`+${xpAmount} XP`);
+    if (areaCount > 0) extras.push(`Área +${areaCount}`);
+    const description = extras.length > 0
+        ? `${summaryParts.join(', ')} • ${extras.join(' • ')}`
         : summaryParts.join(', ');
     notify(player, {
-        title: 'Coleta Concluída',
+        title: payload?.bonusProc ? 'Coleta Abundante' : 'Coleta Concluída',
         description,
         tone: 'reward',
         duration: 3600,
     });
+    const nodePos = payload?.position || null;
+    try {
+        player.emit?.('viccs:ui:hud:gatherFeedback', JSON.stringify({
+            nodeId: payload?.nodeId || null,
+            skillId: payload?.skillId || 'herbology',
+            pos: nodePos,
+            items: flyItems,
+            xp: xpAmount,
+            tool: payload?.tool || null,
+            ritual: payload?.ritual || null,
+            bonusProc: Boolean(payload?.bonusProc),
+            areaTargets: areaCount,
+        }));
+    } catch (_) {}
+    if (nodePos && typeof nodePos === 'object') {
+        const lootColor = payload?.ritual?.color || '#3ecf8e';
+        const first = flyItems[0];
+        if (first) {
+            try {
+                player.emit?.('viccs:ui:hud:damageNumber', JSON.stringify({
+                    id: `ls-loot-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+                    kind: 'loot',
+                    targetType: 'npc',
+                    amount: first.qty,
+                    label: `+${first.qty}x ${first.label}`.slice(0, 36),
+                    color: lootColor,
+                    pos: nodePos,
+                    ttlMs: 1350,
+                }));
+            } catch (_) {}
+        }
+        if (xpAmount > 0) {
+            try {
+                player.emit?.('viccs:ui:hud:damageNumber', JSON.stringify({
+                    id: `ls-xp-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+                    kind: 'xp',
+                    targetType: 'npc',
+                    amount: xpAmount,
+                    label: `+${xpAmount} XP`,
+                    color: '#e8c468',
+                    pos: { x: Number(nodePos.x) || 0, y: Number(nodePos.y) || 0, z: (Number(nodePos.z) || 0) + 28 },
+                    ttlMs: 1450,
+                }));
+            } catch (_) {}
+        }
+    }
 });
 
 Events.on('viccs:lifeskill:refined', (payload) => notifyLifeSkillCraft(payload, true));
@@ -2111,9 +2184,12 @@ Events.on('viccs:worldInteraction:denied', (payload) => {
     if (nowMs - lastMs < WORLD_INTERACTION_DENIED_THROTTLE_MS) return;
     worldInteractionDeniedLastAt.set(throttleKey, nowMs);
 
-    const requiredTool = payload?.requiredTool ? resolveLifeSkillItemLabel(payload.requiredTool) : '';
+    const requiredTool = String(payload?.requiredToolLabel || '').trim()
+        || (payload?.requiredTool ? resolveLifeSkillItemLabel(payload.requiredTool) : '');
     let description;
-    if (reasonKey === 'tool_broken') {
+    if (reasonKey === 'missing_wand') {
+        description = 'Equipe sua varinha para coletar este recurso.';
+    } else if (reasonKey === 'tool_broken') {
         description = 'Sua ferramenta equipada está quebrada. Repare-a antes de continuar.';
     } else if (reasonKey === 'missing_tool' || reasonKey === 'wrong_tool_type' || reasonKey === 'tool_tier_too_low') {
         description = requiredTool
@@ -2887,8 +2963,12 @@ Events.onClient('viccs:ui:keybinds:action', async (player, raw) => {
         const act = String(msg.action || '');
         const voicePttKey = await readAuthoritativeVoicePtt(player);
         if (act === 'keybinds:ready') {
+            if (!cid) {
+                player.emit('viccs:ui:keybinds:state', JSON.stringify({ voicePttKey: voicePttKey || 'v' }));
+                return;
+            }
             const state = await keybindService.getKeybinds(cid, { voicePttKey });
-            player.emit('viccs:ui:keybinds:state', JSON.stringify(state));
+            player.emit('viccs:ui:keybinds:state', JSON.stringify({ ...state, voicePttKey: voicePttKey || state?.voicePttKey || 'v' }));
             return;
         }
         if (act === 'keybinds:set') {
@@ -2925,6 +3005,12 @@ Events.onClient('viccs:ui:keybinds:action', async (player, raw) => {
         }
     } catch (err) {
         logger.debug(`Erro em keybinds:action: ${err instanceof Error ? err.message : String(err)}`);
+        try {
+            const fallbackPtt = await readAuthoritativeVoicePtt(player);
+            if (fallbackPtt) {
+                player.emit('viccs:ui:keybinds:state', JSON.stringify({ voicePttKey: fallbackPtt }));
+            }
+        } catch (_) {}
     }
 });
 

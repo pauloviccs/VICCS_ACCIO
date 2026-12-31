@@ -94,16 +94,9 @@
         if (listEl) listEl.classList.remove('is-entering');
     }
 
-    function triggerListEntering(count) {
-        const listEl = $('st-recipe-list');
-        if (!listEl) return;
+    function triggerListEntering() {
+        // Render estável e imediato (sem wipe de opacity: 0 ao trocar receita/reabrir)
         clearEntering();
-        if (count <= 0) return;
-        enterExpected = count;
-        enterDone = 0;
-        listEl.classList.add('is-entering');
-        const maxIdx = Math.min(Math.max(0, count - 1), 12);
-        enterTimer = setTimeout(clearEntering, maxIdx * 35 + 360);
     }
 
     function el(tag, className, text) {

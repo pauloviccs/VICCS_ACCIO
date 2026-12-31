@@ -348,7 +348,7 @@ test('1.62.1.0.0.5h Ollivanders first wand purchase triggers fade + native wand 
     assert.ok(fxCalls.length >= 2);
     assert.ok(fxDestroyed.length >= 2);
     assert.ok(soundsPlayed.includes('fgb_magic_item_pickup_Play'));
-    assert.ok(soundsPlayed.includes('COM_38_Chest_Appearing_Stinger'));
+    assert.ok(soundsPlayed.includes('fgb_magic_item_pickup_Play'));
     assert.ok(restoredInputCount >= 1);
     assert.equal(controlsHeld, false);
     assert.equal(released, 1);
@@ -456,7 +456,7 @@ test('1.62.1.0.0.5j banner epico centralizado, VFX/SFX oficiais do HL e integrac
     assert.equal(cfg.questsAudio.enabled, true);
     assert.equal(cfg.questsAudio.questAccepted, 'UI_OwlMail_Envelope_Open');
     assert.equal(cfg.questsAudio.questStep, 'fgb_magic_item_pickup_Play');
-    assert.equal(cfg.questsAudio.questCompleted, 'COM_38_Chest_Appearing_Stinger');
+    assert.equal(cfg.questsAudio.questCompleted, 'fgb_magic_item_pickup_Play');
     assert.ok(cfg.questsVfx.questCompleteVfx.includes('/Game/VFX/'));
     assert.ok(cfg.questsVfx.wandAcquireVfx.includes('/Game/VFX/'));
 
@@ -539,12 +539,12 @@ test('1.62.1.0.0.5j banner epico centralizado, VFX/SFX oficiais do HL e integrac
         subtitle: 'Todos os suprimentos adquiridos.',
         durationMs: 4200,
     }));
-    clientEvents.get('viccs:quests:sfx')?.(JSON.stringify({ event: 'COM_38_Chest_Appearing_Stinger' }));
+    clientEvents.get('viccs:quests:sfx')?.(JSON.stringify({ event: 'fgb_magic_item_pickup_Play' }));
     clientEvents.get('viccs:quests:vfx')?.(JSON.stringify({ assetPath: cfg.questsVfx.questCompleteVfx, durationMs: 2600 }));
 
     assert.ok(shownViews.includes(777));
     assert.ok(emittedViews.some((e) => e.id === 777 && e.ev === 'viccs:quests:banner:render' && e.payload.variant === 'complete'));
-    assert.ok(soundsPlayed.includes('COM_38_Chest_Appearing_Stinger'));
+    assert.ok(soundsPlayed.includes('fgb_magic_item_pickup_Play'));
     assert.ok(fxCalls.some((f) => f.assetPath === cfg.questsVfx.questCompleteVfx));
 
     const serverSrc = fs.readFileSync(path.join(__dirname, '../server/main.js'), 'utf8');
@@ -813,7 +813,7 @@ test('Ollivanders client camera frames chest height (never forehead), avoids wal
         },
         audio: {
             wandPickup: 'fgb_magic_item_pickup_Play',
-            wandAcquired: 'COM_38_Chest_Appearing_Stinger',
+            wandAcquired: 'fgb_magic_item_pickup_Play',
         },
     }));
 
@@ -832,7 +832,7 @@ test('Ollivanders client camera frames chest height (never forehead), avoids wal
     assert.ok(moment2Cam.position.z < playerPos.z + 20, 'Momento 2 deve usar angulo heroico baixo (camZOffset ~10)');
     assert.equal(moment2Cam.lens.fov, 55);
     assert.ok(emittedViews.some((e) => e.ev === 'viccs:quests:wandCutscene:subtitle' && e.payload?.text?.includes('varinha escolheu o bruxo')));
-    assert.ok(soundsPlayed.includes('COM_38_Chest_Appearing_Stinger'));
+    assert.ok(soundsPlayed.includes('fgb_magic_item_pickup_Play'));
     assert.ok(fxCalls.some((f) => f.assetPath.includes('Lumos_LensFlare_Muzzle')));
     assert.ok(fxCalls.some((f) => f.assetPath.includes('VFX_NS_Accio_AOE')));
     assert.ok(clientEmitsToServer.some((e) => e.ev === 'viccs:quests:wandCutscene:finished'));

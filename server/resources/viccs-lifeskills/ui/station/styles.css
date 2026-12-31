@@ -29,8 +29,8 @@
 
 @keyframes stShellIn {
     from {
-        opacity: 0;
-        transform: scale(0.965) translateY(12px);
+        opacity: 1;
+        transform: scale(0.985) translateY(8px);
     }
     to {
         opacity: 1;
@@ -40,8 +40,8 @@
 
 @keyframes stRecipeIn {
     from {
-        opacity: 0;
-        transform: translateX(-8px);
+        opacity: 1;
+        transform: translateX(-4px);
     }
     to {
         opacity: 1;
@@ -388,9 +388,7 @@ body.st-hidden {
 }
 
 .st-recipe-list.is-entering .st-recipe-card {
-    opacity: 0;
-    animation: stRecipeIn 260ms var(--st-ease) both;
-    animation-delay: calc(var(--st-idx, 0) * 35ms);
+    opacity: 1;
 }
 
 .st-recipe-card:hover {
@@ -1070,7 +1068,7 @@ body.st-hidden {
     text-transform: uppercase;
     cursor: pointer;
     box-shadow: 0 6px 20px rgba(216, 155, 53, 0.3);
-    transition: transform 160ms var(--st-ease), box-shadow 160ms ease, filter 160ms ease;
+    transition: transform 160ms var(--st-ease), box-shadow 160ms ease, background 160ms ease, opacity 160ms ease;
 }
 
 .st-craft-btn::after {
@@ -1084,7 +1082,7 @@ body.st-hidden {
 }
 
 .st-craft-btn:hover:not(:disabled) {
-    filter: brightness(1.07);
+    background: linear-gradient(180deg, #fbe29a 0%, #e5ab48 55%, #b35c24 100%);
     box-shadow: 0 8px 26px rgba(245, 210, 118, 0.44);
     transform: translateY(-1px);
 }
@@ -1098,9 +1096,12 @@ body.st-hidden {
 }
 
 .st-craft-btn:disabled {
-    opacity: 0.45;
+    opacity: 0.55;
     cursor: not-allowed;
-    filter: grayscale(0.3);
+    border-color: rgba(216, 155, 53, 0.32);
+    background: linear-gradient(180deg, #8b7d62 0%, #6d5f47 55%, #4a3b2e 100%);
+    color: #cfc5b8;
+    box-shadow: none;
 }
 
 .st-empty-list {

@@ -177,7 +177,7 @@ let logoutConfig = {
     sfxStart: 'UI_Menu_Open',
     sfxTick: 'UI_Menu_Select',
     sfxCancel: 'UI_Menu_Close',
-    sfxComplete: 'COM_38_Chest_Appearing_Stinger',
+    sfxComplete: 'fgb_magic_item_pickup_Play',
     sfxWake: 'fgb_magic_item_pickup_Play',
     sitMaleEnterClip: '/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_RelaxOnFloor_Enter_ANM.HUM_STN_SIT_RelaxOnFloor_Enter_ANM',
     sitMaleLoopClip: '/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_RelaxOnFloor_Loop_ANM.HUM_STN_SIT_RelaxOnFloor_Loop_ANM',
@@ -2047,9 +2047,12 @@ function playConsumableCategorySfx(category, fallbackSfx = '') {
     return playClientSfx(chosen, CONSUME_SFX_MAX_DURATION_MS);
 }
 
+let clientAudioPrefs = { sfxEnabled: true, volume: 0.7 };
 function playClientSfx(name, maxDurationMs = 2800) {
     const raw = String(name || '').trim();
     if (!raw || clientAudioStopped) return false;
+    if (clientAudioPrefs.sfxEnabled === false || clientAudioPrefs.volume <= 0) return false;
+    if (raw.toLowerCase() === 'com_38_chest_appearing_stinger') return false;
     const loopRisk = isLoopRiskAudioCue(raw);
     const clean = loopRisk ? 'fgb_magic_item_pickup_Play' : raw;
     try {
@@ -4991,6 +4994,7 @@ function openBookOverlay(data) {
         try {
             acquired = Hmp.input.controls.acquire({ resource: 'viccs-ui', id: 'player-book' });
             bookLease = acquired;
+            Web.emit(bookView, 'viccs:ui:book:open', data || {});
             setBookHudHidden(true);
             Web.showView(bookView);
             Web.focusView(bookView);
@@ -5006,6 +5010,7 @@ function openBookOverlay(data) {
             setBookHudHidden(false);
             throw err;
         }
+        return;
     }
     Web.emit(bookView, 'viccs:ui:book:open', data || {});
 }
@@ -5871,6 +5876,9 @@ Events.on('viccs:voice:pttChanged', (raw) => {
     if (typeof Voice !== 'undefined' && typeof Voice.setPushToTalkKey === 'function') {
         try { Voice.setPushToTalkKey(nextKey); } catch (_) { }
     }
+    if (keybindsView >= 0 && keybindsReady) {
+        try { Web.emit(keybindsView, 'viccs:keybinds:voicePtt', { key: nextKey, pttKey: nextKey }); } catch (_) { }
+    }
     pushHudUpdate();
 });
 
@@ -6055,6 +6063,10 @@ Events.on('viccs:ui:hud:levelUp', (raw) => {
 Events.on('viccs:ui:notifications:prefs', (raw) => {
     const data = parseJsonSafe(raw, null);
     if (!data) return;
+    if (typeof data.sfxEnabled === 'boolean') clientAudioPrefs.sfxEnabled = data.sfxEnabled;
+    if (data.volume !== undefined && data.volume !== null && Number.isFinite(Number(data.volume))) {
+        clientAudioPrefs.volume = Math.max(0, Math.min(1, Number(data.volume)));
+    }
     if (hudView >= 0 && hudReady) {
         try { Web.emit(hudView, 'viccs:ui:notifications:prefs', data); } catch (_) { }
     }
@@ -6567,6 +6579,7 @@ Events.on('resourceStop', (name) => {
         mobGlyphBridge.stop();
         damageNumberBridge.stop();
         worldDropBridge.stop();
+        gatherBridge.stop();
         publicNpcNametags = [];
         npcOcclusionCache.clear();
         lastAppliedNametagsVisible = null;
@@ -7079,6 +7092,23 @@ const worldDropBridge = _dropBridgeMod && typeof _dropBridgeMod.createWorldDropB
     : { start: () => {}, stop: () => {} };
 worldDropBridge.start();
 
+const _gatherBridgeMod = (typeof globalThis !== 'undefined' && globalThis.ViccsGatherBridge)
+    ? globalThis.ViccsGatherBridge
+    : (typeof require === 'function' ? (() => { try { return require('./gather-bridge'); } catch (_) { return null; } })() : null);
+const gatherBridge = _gatherBridgeMod && typeof _gatherBridgeMod.createGatherBridge === 'function'
+    ? _gatherBridgeMod.createGatherBridge({
+        events: typeof Events !== 'undefined' ? Events : null,
+        camera: typeof Camera !== 'undefined' ? Camera : null,
+        isHudReady: () => hudView >= 0 && hudReady,
+        emitToHud: (evName, payload) => {
+            if (hudView >= 0 && hudReady) {
+                try { Web.emit(hudView, evName, payload); } catch (_) {}
+            }
+        },
+    })
+    : { start: () => {}, stop: () => {} };
+gatherBridge.start();
+
 // ── Camera 1ª/3ª pessoa + Keybinds remapeáveis (Frente E) ──
 const _camMod = (typeof globalThis !== 'undefined' && globalThis.ViccsCameraController)
     ? globalThis.ViccsCameraController
@@ -7321,6 +7351,10 @@ function openKeybindsPanel() {
         Web.focusView(keybindsView, true);
     } catch (_) {}
     bindKeybindsEscape();
+    const currentVoicePtt = String((typeof userVoicePttOverride !== 'undefined' ? userVoicePttOverride : '') || (typeof voiceConfig !== 'undefined' ? voiceConfig?.pushToTalkKey : '') || '').trim().toLowerCase();
+    if (currentVoicePtt && keybindsReady) {
+        try { Web.emit(keybindsView, 'viccs:keybinds:voicePtt', { key: currentVoicePtt, pttKey: currentVoicePtt }); } catch (_) {}
+    }
     Events.emitServer('viccs:ui:keybinds:action', JSON.stringify({ action: 'keybinds:ready' }));
 }
 
@@ -7330,9 +7364,19 @@ function ensureKeybindsView() {
     if (keybindsView < 0) return false;
     Web.on(keybindsView, 'ready', () => {
         keybindsReady = true;
+        const currentVoicePtt = String((typeof userVoicePttOverride !== 'undefined' ? userVoicePttOverride : '') || (typeof voiceConfig !== 'undefined' ? voiceConfig?.pushToTalkKey : '') || '').trim().toLowerCase();
+        if (currentVoicePtt) {
+            try { Web.emit(keybindsView, 'viccs:keybinds:voicePtt', { key: currentVoicePtt, pttKey: currentVoicePtt }); } catch (_) {}
+        }
         Events.emitServer('viccs:ui:keybinds:action', JSON.stringify({ action: 'keybinds:ready' }));
         if (pendingKeybindsState) {
-            try { Web.emit(keybindsView, 'viccs:ui:keybinds:state', { ...pendingKeybindsState, camera: cameraController.getState() }); } catch (_) {}
+            try {
+                Web.emit(keybindsView, 'viccs:ui:keybinds:state', {
+                    ...pendingKeybindsState,
+                    voicePttKey: pendingKeybindsState.voicePttKey || currentVoicePtt || undefined,
+                    camera: cameraController.getState(),
+                });
+            } catch (_) {}
             pendingKeybindsState = null;
         }
     });
@@ -7375,7 +7419,12 @@ Events.on('viccs:ui:keybinds:state', (raw) => {
     if (effective && typeof effective === 'object') {
         applyEffectiveKeybinds(effective);
     }
-    const enriched = { ...state, camera: cameraController.getState() };
+    const currentVoicePtt = String((typeof userVoicePttOverride !== 'undefined' ? userVoicePttOverride : '') || (typeof voiceConfig !== 'undefined' ? voiceConfig?.pushToTalkKey : '') || '').trim().toLowerCase();
+    const enriched = {
+        ...state,
+        voicePttKey: state?.voicePttKey || currentVoicePtt || undefined,
+        camera: cameraController.getState(),
+    };
     if (keybindsView >= 0 && keybindsReady) {
         try { Web.emit(keybindsView, 'viccs:ui:keybinds:state', enriched); } catch (_) {}
     } else {

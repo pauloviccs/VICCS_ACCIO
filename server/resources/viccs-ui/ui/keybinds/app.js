@@ -24,7 +24,7 @@
   const CRITICAL_RESERVED = new Set(['escape', 'f9', 'mouse1', 'mouse2']);
 
   let items = [
-    { id: 'voice-ptt', category: 'Voz', label: 'Falar (Push-to-Talk)', description: 'Ativa o microfone de proximidade e encantamentos por voz.', defaultKey: 'v', key: '', isCustom: false },
+    { id: 'voice-ptt', category: 'Voz', label: 'Falar (Push-to-Talk)', description: 'Ativa o microfone de proximidade e encantamentos por voz.', defaultKey: 'v', key: 'v', isCustom: false },
     { id: 'voice-tier-cycle', category: 'Voz', label: 'Alternar alcance de voz', description: 'Cicla entre Sussurro, Normal e Grito.', defaultKey: 'f3', key: 'f3', isCustom: false },
     { id: 'voice-self-mute', category: 'Voz', label: 'Silenciar microfone (Mute)', description: 'Liga/desliga seu próprio microfone.', defaultKey: 'f8', key: 'f8', isCustom: false },
     { id: 'voice-diagnostic', category: 'Voz', label: 'Diagnóstico de voz', description: 'Abre o painel de Sintonia Vocal e calibração.', defaultKey: 'f11', key: 'f11', isCustom: false },
@@ -45,6 +45,29 @@
   let searchQuery = '';
   let listeningActionId = null;
   let conflictActionId = null;
+  let hasHydratedState = false;
+  let readyRetryTimer = null;
+
+  function clearReadyRetry() {
+    if (readyRetryTimer) {
+      clearTimeout(readyRetryTimer);
+      readyRetryTimer = null;
+    }
+  }
+
+  function normalizeVoicePttKey(raw) {
+    return String(raw ?? '').trim().toLowerCase().replace(/\s+/g, '');
+  }
+
+  function applyVoicePttValue(rawKey) {
+    const normalized = normalizeVoicePttKey(rawKey);
+    if (!normalized || normalized === '—') return false;
+    const pttItem = items.find((it) => it.id === 'voice-ptt');
+    if (!pttItem) return false;
+    pttItem.key = normalized;
+    pttItem.isCustom = normalized !== normalizeVoicePttKey(pttItem.defaultKey || 'v');
+    return true;
+  }
 
   function emitServer(event, payload = {}) {
     try {
@@ -240,7 +263,7 @@
       const bindBtn = document.createElement('button');
       bindBtn.type = 'button';
       bindBtn.className = 'kb-bind-btn';
-      const displayKey = item.id === 'voice-ptt' ? item.key : (item.key || item.defaultKey);
+      const displayKey = item.key || item.defaultKey;
       bindBtn.textContent = listeningActionId === item.id ? 'Pressione...' : formatKeyLabel(displayKey);
       bindBtn.title = 'Clique e pressione a nova tecla (Esc cancela)';
       bindBtn.addEventListener('click', () => {
@@ -280,8 +303,29 @@
   function applyStatePayload(raw) {
     const data = typeof raw === 'string' ? (() => { try { return JSON.parse(raw); } catch (_) { return {}; } })() : (raw || {});
     const stateData = (data.state && typeof data.state === 'object') ? data.state : data;
+    const topVoicePtt = normalizeVoicePttKey(
+      stateData.voicePttKey ?? data.voicePttKey ?? stateData.pushToTalkKey ?? data.pushToTalkKey ?? '',
+    );
     if (Array.isArray(stateData.items)) {
-      items = stateData.items.map((it) => ({ ...it }));
+      hasHydratedState = true;
+      clearReadyRetry();
+      items = stateData.items.map((it) => {
+        const next = { ...it };
+        if (next.id === 'voice-ptt') {
+          const itemKey = normalizeVoicePttKey(next.key);
+          const resolved = itemKey || topVoicePtt || normalizeVoicePttKey(next.defaultKey || 'v');
+          next.key = resolved;
+          next.isCustom = resolved !== normalizeVoicePttKey(next.defaultKey || 'v');
+        }
+        return next;
+      });
+    } else if (topVoicePtt) {
+      hasHydratedState = true;
+      clearReadyRetry();
+      applyVoicePttValue(topVoicePtt);
+    }
+    if (topVoicePtt) {
+      applyVoicePttValue(topVoicePtt);
     }
     if (stateData.camera && typeof stateData.camera === 'object') {
       cameraState = { ...cameraState, ...stateData.camera };
@@ -293,6 +337,18 @@
     }
     renderList();
     renderCamera();
+  }
+
+  function applyVoicePttPayload(raw) {
+    const data = typeof raw === 'string' ? (() => { try { return JSON.parse(raw); } catch (_) { return {}; } })() : (raw || {});
+    const candidate = typeof raw === 'string' && !data.key && !data.voicePttKey && !data.pushToTalkKey
+      ? raw
+      : (data.voicePttKey ?? data.pushToTalkKey ?? data.key ?? '');
+    if (applyVoicePttValue(candidate)) {
+      hasHydratedState = true;
+      clearReadyRetry();
+      renderList();
+    }
   }
 
   searchEl?.addEventListener('input', () => {
@@ -390,11 +446,18 @@
   }, { passive: true });
 
   window.addEventListener('viccs:ui:keybinds:state', (ev) => applyStatePayload(ev.detail));
+  window.addEventListener('viccs:keybinds:voicePtt', (ev) => applyVoicePttPayload(ev.detail));
   if (typeof Web !== 'undefined' && typeof Web.on === 'function') {
     Web.on('viccs:ui:keybinds:state', (payload) => applyStatePayload(payload));
+    Web.on('viccs:keybinds:voicePtt', (payload) => applyVoicePttPayload(payload));
   }
+  window.addEventListener('beforeunload', clearReadyRetry);
 
   renderList();
   renderCamera();
   emitServer('keybinds:ready', {});
+  readyRetryTimer = setTimeout(() => {
+    readyRetryTimer = null;
+    if (!hasHydratedState) emitServer('keybinds:ready', {});
+  }, 350);
 })();

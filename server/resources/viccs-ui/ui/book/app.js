@@ -239,12 +239,18 @@ function resolveHubSnapshotForRender() {
     };
 }
 
+let lastHubProfileSig = '';
+let lastHubDestinationsSig = '';
+
 function renderHubProfile(hub) {
     const ch = hub?.character || {};
     const prog = hub?.progression || {};
     const vitals = hub?.vitals || {};
     const wallet = hub?.wallet || {};
     const voice = hub?.voice || {};
+    const sig = JSON.stringify({ ch, prog, vitals, wallet, voice });
+    if (sig === lastHubProfileSig) return;
+    lastHubProfileSig = sig;
 
     if (hubHouseYearEl) {
         hubHouseYearEl.textContent = [ch.houseLabel || 'Hogwarts', ch.academicYearLabel || '1º Ano', ch.professionLabel || null].filter(Boolean).join(' • ');
@@ -394,6 +400,9 @@ function renderHubDestinations(hub) {
     const list = Array.isArray(hub?.destinations) && hub.destinations.length > 0
         ? hub.destinations
         : buildFallbackDestinations(currentData);
+    const sig = JSON.stringify(list);
+    if (sig === lastHubDestinationsSig) return;
+    lastHubDestinationsSig = sig;
 
     const nodes = list.map((dest) => {
         const isAvailable = dest.available !== false;
@@ -974,12 +983,18 @@ function playPageTransition(targetEl) {
         pageTransitionTimer = null;
     }
     targetEl.classList?.remove?.('is-page-entering');
-    void targetEl.offsetWidth;
-    targetEl.classList?.add?.('is-page-entering');
-    pageTransitionTimer = setTimeout(() => {
-        pageTransitionTimer = null;
-        targetEl.classList?.remove?.('is-page-entering');
-    }, 240);
+    const applyEnter = () => {
+        targetEl.classList?.add?.('is-page-entering');
+        pageTransitionTimer = setTimeout(() => {
+            pageTransitionTimer = null;
+            targetEl.classList?.remove?.('is-page-entering');
+        }, 140);
+    };
+    if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(applyEnter);
+    } else {
+        applyEnter();
+    }
 }
 
 function renderActivePage() {
@@ -1397,6 +1412,8 @@ function renderBook(data, preservePage = true) {
 function openBook(data) {
     isOpen = true;
     lastRenderedPageId = null;
+    lastHubProfileSig = '';
+    lastHubDestinationsSig = '';
     setBookMenuOpen(false);
     setFeedback('');
     reportFormState = { category: 'bug', body: '', status: null, busy: false };

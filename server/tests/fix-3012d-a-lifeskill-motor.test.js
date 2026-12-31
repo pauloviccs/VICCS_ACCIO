@@ -215,8 +215,8 @@ test('package.json e manifesto de balanceamento seguem o contrato viccs-core', (
     assert.equal(pkg.version, '1.0.0');
     assert.equal(pkg.mafiahub.priority, 32);
     assert.deepEqual(pkg.mafiahub.serverScripts, ['server/main.js']);
-    assert.deepEqual(pkg.mafiahub.clientScripts, ['client/main.js', 'client/procedural-nodes.js']);
-    assert.deepEqual(pkg.mafiahub.files, ['client/main.js', 'client/procedural-nodes.js', 'ui/**/*']);
+    assert.deepEqual(pkg.mafiahub.clientScripts, ['client/gather-vfx.js', 'client/main.js', 'client/procedural-nodes.js']);
+    assert.deepEqual(pkg.mafiahub.files, ['client/gather-vfx.js', 'client/main.js', 'client/procedural-nodes.js', 'ui/**/*']);
     assert.deepEqual(pkg.mafiahub.exports, ['skills', 'stations', 'recipes', 'potions', 'furniture', 'getDiscoveredNodeIds', 'status']);
 
     const deps = new Map(pkg.mafiahub.resourceDependencies.map((d) => [d.name, d.version]));

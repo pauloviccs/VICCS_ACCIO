@@ -73,6 +73,17 @@ const worldNodes = createWorldInteractionService({
     getInteractApi: () => getOptApi('hmp-interact'),
     events: Events,
     logger,
+    resolveToolLabel: (requiredTool) => {
+        const toolId = String(requiredTool || '').trim();
+        if (!toolId) return null;
+        const def = catalogApi.get(toolId);
+        const baseLabel = String(def?.label || catalogApi.label(toolId, toolId) || toolId).trim();
+        const tierNum = Number(def?.tier);
+        if (Number.isFinite(tierNum) && tierNum >= 1 && !/\(T\d+\)/i.test(baseLabel)) {
+            return `${baseLabel} (T${Math.trunc(tierNum)})`;
+        }
+        return baseLabel;
+    },
     // Mantém Alt+F consistente com o Olho Mágico (nunca F direto)
     checkRequiredTool: async ({ player, requiredTool }) => {
         const eq = await tools.getEquippedTool(player, 'main');

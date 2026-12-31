@@ -81,13 +81,13 @@
     "uiClick": "click",
     "uiConfirm": "click",
     "parchmentOpen": "owl",
-    "sortingComplete": "stinger",
+    "sortingComplete": "click",
     "eyeOpen": "open",
     "eyeClose": "close",
     "bookOpen": "open",
     "bookClose": "close",
     "denied": "close",
-    "levelUp": "COM_38_Chest_Appearing_Stinger"
+    "levelUp": ""
   },
   "logout": {
     "enabled": true,
@@ -103,7 +103,7 @@
     "sfxStart": "UI_Menu_Open",
     "sfxTick": "UI_Menu_Select",
     "sfxCancel": "UI_Menu_Close",
-    "sfxComplete": "COM_38_Chest_Appearing_Stinger",
+    "sfxComplete": "fgb_magic_item_pickup_Play",
     "sfxWake": "fgb_magic_item_pickup_Play",
     "sitMaleEnterClip": "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_RelaxOnFloor_Enter_ANM.HUM_STN_SIT_RelaxOnFloor_Enter_ANM",
     "sitMaleLoopClip": "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_RelaxOnFloor_Loop_ANM.HUM_STN_SIT_RelaxOnFloor_Loop_ANM",

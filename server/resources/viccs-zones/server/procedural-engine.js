@@ -862,7 +862,6 @@ function createProceduralEngine({
 
         if (player.connected !== false) {
             const harvestSummary = formatDropEntryPt({ itemId: harvestedItemId, amount }, true);
-            viccsUi?.audioCue?.(player, 'uiConfirm', 1.2);
             viccsUi?.notify?.(player, {
                 title: node.label || 'Recurso Extraído',
                 description: `Você coletou ${harvestSummary}.`,

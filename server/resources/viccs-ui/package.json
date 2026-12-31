@@ -14,6 +14,7 @@
       "client/mob-glyph-bridge.js",
       "client/damage-number-bridge.js",
       "client/world-drop-bridge.js",
+      "client/gather-bridge.js",
       "client/main.js"
     ],
     "files": [
@@ -22,6 +23,7 @@
       "client/mob-glyph-bridge.js",
       "client/damage-number-bridge.js",
       "client/world-drop-bridge.js",
+      "client/gather-bridge.js",
       "client/main.js",
       "ui/**/*"
     ],

@@ -130,7 +130,7 @@ function playSpellFailAnimationVfxSfx() {
     try {
         const audioApi = Imports.get('hmp-audio');
         if (audioApi?.sounds?.play) {
-            audioApi.sounds.play('close', { volume: 0.9 });
+            audioApi.sounds.play({ resource: 'viccs-spells', id: 'spell-sfx' }, 'close');
             fallbackUsed = true;
         } else if (typeof Audio !== 'undefined' && typeof Audio.playSound === 'function') {
             Audio.playSound('UI_Menu_Close');
@@ -433,7 +433,7 @@ function playCustomSpellCastVisualsAndAudio(data) {
         if (!playedSfx) {
             try {
                 const audioApi = Imports.get('hmp-audio');
-                audioApi?.sounds?.play?.(sfx, { volume: 0.95 });
+                audioApi?.sounds?.play?.({ resource: 'viccs-spells', id: 'spell-sfx' }, sfx);
             } catch (_) { }
         }
     }

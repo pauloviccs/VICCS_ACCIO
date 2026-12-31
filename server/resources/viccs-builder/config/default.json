@@ -94,7 +94,7 @@
     "defaultCurrency": "galleons",
     "defaultOpenCue": "UI_Menu_Open",
     "defaultBuyCue": "fgb_magic_item_pickup_Play",
-    "defaultSellCue": "COM_38_Chest_Appearing_Stinger",
+    "defaultSellCue": "fgb_magic_item_pickup_Play",
     "defaultErrorCue": "UI_Vendor_Not_Enough_Money",
     "defaultOpenVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies",
     "defaultTradeVfx": "/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE",

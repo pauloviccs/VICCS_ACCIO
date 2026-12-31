@@ -60,7 +60,7 @@ function resolveAudioCue(cueOrEvent, cueMap = {}) {
 
     if (!resolved) return null;
     if (SUSTAIN_LOOP_BLACKLIST.has(resolved.toLowerCase())) {
-        return 'stinger';
+        return '';
     }
     return resolved;
 }
@@ -870,7 +870,7 @@ function buildLogoutConfigPayload(cfg = {}) {
         sfxStart: String(logout.sfxStart || 'UI_Menu_Open'),
         sfxTick: String(logout.sfxTick || 'UI_Menu_Select'),
         sfxCancel: String(logout.sfxCancel || 'UI_Menu_Close'),
-        sfxComplete: String(logout.sfxComplete || 'COM_38_Chest_Appearing_Stinger'),
+        sfxComplete: String(logout.sfxComplete || 'fgb_magic_item_pickup_Play'),
         sfxWake: String(logout.sfxWake || 'fgb_magic_item_pickup_Play'),
         sitMaleEnterClip: String(logout.sitMaleEnterClip || '/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_RelaxOnFloor_Enter_ANM.HUM_STN_SIT_RelaxOnFloor_Enter_ANM'),
         sitMaleLoopClip: String(logout.sitMaleLoopClip || '/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_RelaxOnFloor_Loop_ANM.HUM_STN_SIT_RelaxOnFloor_Loop_ANM'),

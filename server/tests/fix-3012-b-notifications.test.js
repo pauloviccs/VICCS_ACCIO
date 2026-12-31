@@ -340,7 +340,10 @@ test("all 5 semantic tones including reward exist in config, HTML, client and se
   assert.equal(cfg.notifications.volume, 0.7);
   for (const tone of tones) {
     assert.equal(indexHtml.includes(`.toast.${tone}`), true, `missing .toast.${tone} CSS`);
-    assert.ok(cfg.notifications.sounds[tone]?.wwise, `missing wwise entry for ${tone}`);
+    assert.equal(typeof cfg.notifications.sounds[tone]?.wwise, "string", `missing wwise entry for ${tone}`);
+    if (tone !== "success" && tone !== "reward") {
+      assert.ok(cfg.notifications.sounds[tone]?.wwise, `missing wwise entry for ${tone}`);
+    }
     assert.equal(typeof cfg.notifications.sounds[tone]?.fallbackFreqHz, "number", `missing fallbackFreqHz for ${tone}`);
   }
 });
@@ -477,10 +480,13 @@ test("viccs:ui:notifications:prefs clamps volume and respects enabled/sfxEnabled
   const sfxOffNotify = cli.webEmits.filter((e) => e.name === "notify").pop();
   assert.equal(sfxOffNotify.payload.playWebFallback, false);
 
-  // Re-enable SFX and confirm reward plays COM_38_Chest_Appearing_Stinger
+  // Re-enable SFX and confirm reward uses soft WebAudio chime (no COM_38_Chest_Appearing_Stinger)
   cli.triggerEvent("viccs:ui:notifications:prefs", { sfxEnabled: true, volume: 0.65 });
   cli.registeredExports.notify({ description: "Conquista desbloqueada", tone: "reward" });
-  assert.deepEqual([...cli.nativeAudioCalls], ["COM_38_Chest_Appearing_Stinger"]);
+  assert.deepEqual([...cli.nativeAudioCalls], []);
+  const rewardNotify = cli.webEmits.filter((e) => e.name === "notify").pop();
+  assert.equal(rewardNotify.payload.playWebFallback, true);
+  assert.equal(rewardNotify.payload.volume, 0.65);
 
   // Player prefs persist across server hmp-ui:config pushes
   cli.triggerEvent("hmp-ui:config", { enabled: true, volume: 0.9, sounds: { enabled: true } });

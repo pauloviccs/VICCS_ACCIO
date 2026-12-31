@@ -85,6 +85,7 @@
             el.appendChild(orb);
             el.appendChild(label);
 
+            el._keyEl = key;
             el._nameEl = name;
             return el;
         }
@@ -117,7 +118,10 @@
             if (node.dataset) {
                 node.dataset.dropId = '';
                 node.dataset.aimed = '0';
+                node.dataset.kind = '';
+                node.dataset.interactionKey = '';
             }
+            if (node._keyEl) node._keyEl.textContent = '[F]';
             if (node._nameEl) node._nameEl.textContent = '';
         }
 
@@ -156,6 +160,16 @@
 
                 const node = nodes[used];
                 const isAimed = item.aimed === true;
+                const kind = String(item.kind || 'drop').trim().toLowerCase();
+                const isAltF = kind === 'node'
+                    || kind === 'station'
+                    || String(item.interactionKey || '').trim().toLowerCase() === 'alt+f';
+                const interactionKey = isAltF ? 'alt+f' : 'f';
+                const keyText = isAltF ? '[Alt+F]' : '[F]';
+                const itemIntensity = item.intensity !== undefined
+                    ? clampIntensity(item.intensity, currentIntensity)
+                    : currentIntensity;
+
                 const nextClass = isAimed
                     ? 'viccs-drop-node is-aimed'
                     : 'viccs-drop-node is-visible';
@@ -165,6 +179,12 @@
                 if (node.dataset) {
                     node.dataset.dropId = String(item.id || '');
                     node.dataset.aimed = isAimed ? '1' : '0';
+                    node.dataset.kind = kind;
+                    node.dataset.interactionKey = interactionKey;
+                }
+                setStyleVar(node, '--drop-intensity', String(itemIntensity));
+                if (node._keyEl && node._keyEl.textContent !== keyText) {
+                    node._keyEl.textContent = keyText;
                 }
                 if (node._nameEl) {
                     const cleanLabel = isAimed ? String(item.label || 'Item').trim().slice(0, 48) : '';
@@ -173,8 +193,8 @@
                     }
                 }
                 const opacity = isAimed
-                    ? Math.min(1, currentIntensity * 0.95 + 0.12)
-                    : Math.min(0.92, currentIntensity * 0.85 + 0.06);
+                    ? Math.min(1, itemIntensity * 0.95 + 0.12)
+                    : Math.min(0.92, itemIntensity * 0.85 + 0.06);
                 node.style.opacity = opacity.toFixed(2);
                 node.style.transform = `translate3d(${pt.x.toFixed(1)}px, ${pt.y.toFixed(1)}px, 0)`;
                 used += 1;

@@ -11,6 +11,7 @@ const defaultConfig = require('../config/default.json');
 const { createLifeSkillsDatabase } = require('./database');
 const { createLifeSkillService } = require('./service');
 const { createProceduralNodeRegistry } = require('./procedural-nodes');
+const { resolveRitualSpec } = require('./gather-ritual');
 const {
     computeWiggenweldBonus,
     resolvePotionEffect,
@@ -101,8 +102,26 @@ const stationsById = new Map(allStations.map((s) => [s.id, s]));
 const nodesById = new Map(allNodes.map((n) => [n.id, n]));
 const recipesById = new Map(allRecipes.map((r) => [r.id, r]));
 
+function getPlayerPosition(player) {
+    if (!player || typeof player !== 'object') return null;
+    try {
+        if (typeof player.getPosition === 'function') {
+            const p = player.getPosition();
+            if (p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y)) && Number.isFinite(Number(p.z))) {
+                return { x: Number(p.x), y: Number(p.y), z: Number(p.z) };
+            }
+        }
+    } catch (_) {}
+    const pos = player.position || player.pos || null;
+    if (pos && Number.isFinite(Number(pos.x)) && Number.isFinite(Number(pos.y)) && Number.isFinite(Number(pos.z))) {
+        return { x: Number(pos.x), y: Number(pos.y), z: Number(pos.z) };
+    }
+    return null;
+}
+
 const proceduralNodes = createProceduralNodeRegistry({
     getWorldNodes: () => ViccsItems?.worldNodes || getOptApi('viccs-items')?.worldNodes || null,
+    getPlayerPosition,
     events: Events,
     logger,
 });
@@ -413,26 +432,161 @@ async function buildStationViewPayload(player, station) {
     return { station: stationPayload, recipes: stationRecipes, snapshot: snap };
 }
 
+function dist3dNodes(a, b) {
+    if (!a || !b) return Infinity;
+    const dx = Number(a.x) - Number(b.x);
+    const dy = Number(a.y) - Number(b.y);
+    const dz = Number(a.z) - Number(b.z);
+    return Math.sqrt((dx * dx) + (dy * dy) + (dz * dz));
+}
+
 Events.on('viccs:worldInteraction:triggered', async (payload) => {
     try {
         const player = payload?.player;
         const id = String(payload?.id || payload?.nodeId || '').trim();
         if (!player || !id) return;
-        const node = nodesById.get(id);
-        if (node) {
-            const res = await service.gatherFromNode(player, node);
-            if (!res?.ok) {
-                const reason = String(res?.reason || 'Não foi possível coletar deste nó agora.').trim();
-                const tone = (res?.code === 'DELIVERY_FAILED' || res?.code === 'INVENTORY_UNAVAILABLE' || res?.code === 'INVALID_NODE')
-                    ? 'error'
-                    : 'warning';
-                Events.emit('viccs:ui:notify', player, {
-                    title: node.label || 'Coleta',
-                    description: reason,
-                    tone,
-                    duration: 3600,
-                });
+        const staticNode = nodesById.get(id) || null;
+        const procNode = staticNode ? null : proceduralNodes.getNode(id);
+        const nodeDef = staticNode || procNode;
+        const isProcedural = Boolean(!staticNode && procNode);
+        if (nodeDef) {
+            if (isProcedural) {
+                const canRes = proceduralNodes.canHarvest(player, id);
+                if (!canRes?.ok) {
+                    const msg = canRes?.reason === 'respawning'
+                        ? 'Este recurso ainda está se regenerando.'
+                        : (canRes?.reason === 'cooldown'
+                            ? 'Aguarde um instante antes de coletar novamente.'
+                            : 'Este recurso não está disponível para você agora.');
+                    Events.emit('viccs:ui:notify', player, {
+                        title: nodeDef.label || 'Coleta',
+                        description: msg,
+                        tone: 'warning',
+                        duration: 3000,
+                    });
+                    return;
+                }
             }
+
+            const skillId = String(nodeDef.skillId || nodeDef.skill || '').trim().toLowerCase();
+            const toolsApi = ViccsItems?.tools || getOptApi('viccs-items')?.tools || null;
+            const catalogApi = ViccsItems?.catalog || getOptApi('viccs-items')?.catalog || null;
+            let equippedTool = null;
+            if (typeof toolsApi?.getEquippedTool === 'function') {
+                try { equippedTool = await toolsApi.getEquippedTool(player, 'main'); } catch (_) {}
+            }
+            let snap = null;
+            try { snap = await service.getSnapshot(player); } catch (_) {}
+            const skillLevel = snap?.skillsById?.[skillId]?.level ?? 1;
+            const toolTier = equippedTool?.tier ?? equippedTool?.metadata?.tier ?? nodeDef.minToolTier ?? nodeDef.tier ?? 1;
+            const ritual = resolveRitualSpec({ skillId, tool: equippedTool, skillLevel, toolTier });
+            const toolSummary = equippedTool
+                ? {
+                    itemId: equippedTool.itemId,
+                    label: equippedTool.label || catalogApi?.label?.(equippedTool.itemId, equippedTool.itemId) || equippedTool.itemId,
+                    toolType: equippedTool.toolType || equippedTool.metadata?.toolType || null,
+                    tier: Number(toolTier) || 1,
+                }
+                : null;
+            const durationMs = Math.max(400, Math.round((Number(nodeDef.progressMs) || 1500) * (ritual.progressMult || 1)));
+
+            const startEventPayload = {
+                player,
+                characterId: snap?.characterId ?? player?.characterId ?? player?.id ?? 0,
+                nodeId: nodeDef.id,
+                nodeLabel: nodeDef.label || nodeDef.id,
+                skillId,
+                position: nodeDef.position || null,
+                durationMs,
+                tool: toolSummary,
+                ritual,
+            };
+            Events.emit('viccs:lifeskill:gatherStarted', startEventPayload);
+            try {
+                player.emit?.('viccs:lifeskill:gatherStarted', JSON.stringify({
+                    nodeId: startEventPayload.nodeId,
+                    nodeLabel: startEventPayload.nodeLabel,
+                    skillId: startEventPayload.skillId,
+                    position: startEventPayload.position,
+                    durationMs: startEventPayload.durationMs,
+                    tool: startEventPayload.tool,
+                    ritual: startEventPayload.ritual,
+                }));
+            } catch (_) {}
+
+            const extraNodes = [];
+            const extraProcIds = new Set();
+            if (ritual.maxAreaNodes > 1 && ritual.areaRadiusCm > 0 && nodeDef.position) {
+                const maxExtras = ritual.maxAreaNodes - 1;
+                const candidates = [
+                    ...allNodes.map((n) => ({ node: n, proc: false })),
+                    ...proceduralNodes.getNodesForPlayer(player).map((n) => ({ node: n, proc: true })),
+                ];
+                for (const entry of candidates) {
+                    if (extraNodes.length >= maxExtras) break;
+                    const cand = entry.node;
+                    const candId = String(cand?.id || '').trim();
+                    const candSkill = String(cand?.skillId || cand?.skill || '').trim().toLowerCase();
+                    if (!candId || candId === id || candSkill !== skillId) continue;
+                    if (!cand.position || dist3dNodes(nodeDef.position, cand.position) > ritual.areaRadiusCm) continue;
+                    if (entry.proc) {
+                        const chk = proceduralNodes.canHarvest(player, candId);
+                        if (!chk?.ok) continue;
+                        extraProcIds.add(candId);
+                    }
+                    extraNodes.push(cand);
+                }
+            }
+
+            const res = await service.gatherFromNode(player, nodeDef, { extraNodes });
+            if (res?.ok) {
+                if (isProcedural) {
+                    proceduralNodes.markHarvested(player, id);
+                }
+                if (Array.isArray(res.areaTargets)) {
+                    for (const t of res.areaTargets) {
+                        if (t?.nodeId && extraProcIds.has(t.nodeId)) {
+                            proceduralNodes.markHarvested(player, t.nodeId);
+                        }
+                    }
+                }
+                try {
+                    player.emit?.('viccs:lifeskill:gathered', JSON.stringify({
+                        nodeId: nodeDef.id,
+                        nodeLabel: nodeDef.label || nodeDef.id,
+                        skillId,
+                        position: nodeDef.position || null,
+                        tool: res.tool || toolSummary,
+                        ritual: res.ritual || ritual,
+                        items: Array.isArray(res.items) ? res.items : [],
+                        xpResult: res.xpResult || null,
+                        bonusProc: Boolean(res.bonusProc),
+                        areaTargets: Array.isArray(res.areaTargets) ? res.areaTargets : [],
+                    }));
+                } catch (_) {}
+                return;
+            }
+            Events.emit('viccs:lifeskill:gatherCancelled', {
+                player,
+                nodeId: nodeDef.id,
+                reason: res?.code || 'failed',
+            });
+            try {
+                player.emit?.('viccs:lifeskill:gatherCancelled', JSON.stringify({
+                    nodeId: nodeDef.id,
+                    reason: res?.code || 'failed',
+                }));
+            } catch (_) {}
+            const reason = String(res?.reason || 'Não foi possível coletar deste nó agora.').trim();
+            const tone = (res?.code === 'DELIVERY_FAILED' || res?.code === 'INVENTORY_UNAVAILABLE' || res?.code === 'INVALID_NODE')
+                ? 'error'
+                : 'warning';
+            Events.emit('viccs:ui:notify', player, {
+                title: nodeDef.label || 'Coleta',
+                description: reason,
+                tone,
+                duration: 3600,
+            });
             return;
         }
         const station = stationsById.get(id);

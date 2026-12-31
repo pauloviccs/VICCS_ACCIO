@@ -266,48 +266,85 @@ function getLevelUpAudioContext() {
     }
 }
 
+const LEVELUP_CHIME_VARIATIONS = {
+    character: [
+        [523.25, 659.25, 783.99, 1046.5],
+        [587.33, 739.99, 880.0, 1174.66],
+        [493.88, 659.25, 739.99, 987.77],
+    ],
+    lifeskill: [
+        [440.0, 554.37, 659.25, 880.0],
+        [523.25, 659.25, 783.99, 1046.5],
+        [493.88, 587.33, 739.99, 987.77],
+    ],
+    aptitude: [
+        [587.33, 739.99, 880.0, 1174.66],
+        [659.25, 830.61, 987.77, 1318.51],
+        [523.25, 783.99, 987.77, 1318.51],
+    ],
+};
+const lastLevelUpChimeIdx = new Map();
+const lastLevelUpChimeAt = new Map();
+
 function playLevelUpChime(variant = 'character') {
     if (!notificationPrefs.enabled || notificationPrefs.sfxEnabled === false) return false;
     const vol = Number(notificationPrefs.volume);
     if (!Number.isFinite(vol) || vol <= 0) return false;
+    const key = LEVELUP_CHIME_VARIATIONS[variant] ? variant : 'character';
+    const nowMs = Date.now();
+    if ((nowMs - (lastLevelUpChimeAt.get(key) || 0)) < 350) return false;
+    lastLevelUpChimeAt.set(key, nowMs);
     const ctx = getLevelUpAudioContext();
     if (!ctx) return false;
 
     try {
         const now = ctx.currentTime + 0.01;
-        const notes = variant === 'aptitude'
-            ? [659.25, 830.61, 987.77, 1318.51] // E5 G#5 B5 E6
-            : (variant === 'lifeskill'
-                ? [523.25, 659.25, 783.99, 1046.5] // C5 E5 G5 C6
-                : [587.33, 739.99, 880.0, 1174.66]); // D5 F#5 A5 D6
-        const basePeak = Math.min(0.16, 0.16 * vol);
+        const bank = LEVELUP_CHIME_VARIATIONS[key];
+        const prevIdx = lastLevelUpChimeIdx.get(key);
+        let idx = Math.floor(Math.random() * bank.length);
+        if (bank.length > 1 && idx === prevIdx) idx = (idx + 1) % bank.length;
+        lastLevelUpChimeIdx.set(key, idx);
+        const notes = bank[idx];
+        const basePeak = Math.min(0.14, 0.13 * vol);
 
-        notes.forEach((freq, idx) => {
-            const start = now + idx * 0.085;
-            const dur = idx === notes.length - 1 ? 0.52 : 0.28;
+        let dest = ctx.destination;
+        if (typeof ctx.createBiquadFilter === 'function') {
+            const filter = ctx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(3000, now);
+            if (filter.Q) filter.Q.setValueAtTime(0.7, now);
+            filter.connect(ctx.destination);
+            dest = filter;
+        }
+
+        notes.forEach((freq, i) => {
+            const start = now + i * 0.082;
+            const dur = i === notes.length - 1 ? 0.64 : 0.38;
+            const cents = (Math.random() * 12) - 6;
+            const detuned = freq * Math.pow(2, cents / 1200);
 
             const osc = ctx.createOscillator();
             const harm = ctx.createOscillator();
             const gain = ctx.createGain();
             const harmGain = ctx.createGain();
 
-            osc.type = 'triangle';
-            osc.frequency.setValueAtTime(freq, start);
-            harm.type = 'sine';
-            harm.frequency.setValueAtTime(freq * 2, start);
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(detuned, start);
+            harm.type = 'triangle';
+            harm.frequency.setValueAtTime(detuned * 1.5, start);
 
             gain.gain.setValueAtTime(0.0001, start);
-            gain.gain.linearRampToValueAtTime(basePeak * (idx === notes.length - 1 ? 1.0 : 0.78), start + 0.022);
+            gain.gain.linearRampToValueAtTime(basePeak * (i === notes.length - 1 ? 0.96 : 0.74), start + 0.024);
             gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
 
             harmGain.gain.setValueAtTime(0.0001, start);
-            harmGain.gain.linearRampToValueAtTime(basePeak * 0.24, start + 0.02);
-            harmGain.gain.exponentialRampToValueAtTime(0.0001, start + dur * 0.7);
+            harmGain.gain.linearRampToValueAtTime(basePeak * 0.18, start + 0.022);
+            harmGain.gain.exponentialRampToValueAtTime(0.0001, start + dur * 0.68);
 
             osc.connect(gain);
             harm.connect(harmGain);
-            gain.connect(ctx.destination);
-            harmGain.connect(ctx.destination);
+            gain.connect(dest);
+            harmGain.connect(dest);
 
             osc.start(start);
             harm.start(start);

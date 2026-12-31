@@ -36,7 +36,7 @@
         },
         {
             id: 'woodcutting',
-            label: 'Woodcutting',
+            label: 'Lenha',
             icon: 'UI_T_WoodResource.png',
             aliases: ['woodcutting', 'lenha', 'madeira', 'corte', 'corte de madeira', 'forestry', 'wood'],
         },
@@ -61,6 +61,8 @@
         selectedSkillId: null,
         feedback: '',
     };
+
+    const mountedViews = new WeakMap();
 
     function el(tag, className, text) {
         const node = document.createElement(tag);
@@ -243,24 +245,303 @@
         return img;
     }
 
+    function setImgSrcSafe(img, src) {
+        if (!img || img.dataset?.rawSrc === src) return;
+        img.dataset.rawSrc = src;
+        img.src = src;
+    }
+
+    function ensureMountedView(container) {
+        const existing = mountedViews.get(container);
+        if (existing && existing.rootEl.parentNode === container) {
+            return existing;
+        }
+
+        const rootEl = el('section', 'ls-root');
+        rootEl.setAttribute('aria-label', 'Ofícios e Mestrias');
+
+        // ── Cabeçalho persistente ──
+        const hero = el('header', 'ls-hero');
+        const heroCopy = el('div', 'ls-hero-copy');
+        const heroSub = el('p', 'ls-hero-sub', 'Evolua os 6 ofícios do mundo bruxo dentro do teto do seu ano escolar e acumule Aptitude após atingir o limite.');
+        heroCopy.append(
+            el('span', 'ls-eyebrow', 'Livro de Ofícios • Maestria Artesanal'),
+            el('h2', 'ls-hero-title', 'Ofícios & Especializações'),
+            heroSub,
+        );
+
+        const metrics = el('div', 'ls-hero-metrics');
+
+        const specChip = el('div', 'ls-metric-chip is-spec');
+        specChip.appendChild(el('span', 'ls-metric-label', 'Especialização de Topo'));
+        const specVal = el('div', 'ls-metric-val');
+        const specPips = el('span', 'ls-spec-pips');
+        const specText = el('span', '', '0/2');
+        specVal.append(specPips, specText);
+        const specSub = el('span', 'ls-metric-sub', 'Libera receitas T4–T5');
+        specChip.append(specVal, specSub);
+
+        const capChip = el('div', 'ls-metric-chip');
+        const capVal = el('div', 'ls-metric-val', 'Nv 15');
+        const capSub = el('span', 'ls-metric-sub', '1º Ano • XP extra gera Aptitude');
+        capChip.append(el('span', 'ls-metric-label', 'Teto do Ano Escolar'), capVal, capSub);
+
+        const bonusChip = el('div', 'ls-metric-chip');
+        const bonusVal = el('div', 'ls-metric-val', 'Nenhum ativo');
+        const bonusSub = el('span', 'ls-metric-sub', 'Sem modificador de profissão');
+        bonusChip.append(el('span', 'ls-metric-label', 'Bônus de Cargo'), bonusVal, bonusSub);
+
+        metrics.append(specChip, capChip, bonusChip);
+        hero.append(heroCopy, metrics);
+
+        const emptyBox = el('div', 'ls-empty');
+        emptyBox.setAttribute('role', 'status');
+        emptyBox.hidden = true;
+
+        const feedbackBar = el('div', 'ls-feedback-bar');
+        feedbackBar.hidden = true;
+
+        const skillsGrid = el('div', 'ls-skills-grid');
+
+        const discSection = el('section', 'ls-discovered');
+        const discHead = el('div', 'ls-disc-header');
+        const discTitleWrap = el('div', 'ls-disc-title-wrap');
+        const discTitle = el('h3', 'ls-disc-title', 'Estações & Nós Descobertos (0)');
+        discTitleWrap.append(el('span', 'ls-eyebrow', 'Cartografia de Campo'), discTitle);
+
+        const filterRow = el('div', 'ls-disc-filters');
+        const filterChips = new Map();
+        const filterDefs = [
+            { id: 'all', label: 'Todos', icon: FILTER_ICONS.all },
+            { id: 'station', label: 'Estações', icon: FILTER_ICONS.station },
+            { id: 'node', label: 'Nós', icon: FILTER_ICONS.node },
+        ];
+        const view = {
+            rootEl,
+            heroSub,
+            metrics,
+            specPips,
+            specText,
+            specSub,
+            capVal,
+            capSub,
+            bonusVal,
+            bonusSub,
+            emptyBox,
+            feedbackBar,
+            skillsGrid,
+            skillCards: new Map(),
+            discSection,
+            discTitle,
+            filterChips,
+            discEmpty: el('div', 'ls-empty'),
+            discGrid: el('div', 'ls-disc-grid'),
+            discRows: new Map(),
+            latestPayload: null,
+            latestOnAction: null,
+            latestSkills: [],
+            latestMaxSpecs: MAX_SPECIALIZATIONS,
+            latestActiveSpecsCount: 0,
+            rerender: () => render(container, view.latestPayload, view.latestOnAction),
+            triggerAction: (actionId, data) => {
+                if (typeof view.latestOnAction === 'function') {
+                    view.latestOnAction(actionId, data);
+                }
+            },
+        };
+
+        for (const f of filterDefs) {
+            const chip = el('button', 'ls-filter-chip');
+            chip.type = 'button';
+            chip.append(createIcon(resolveIconUrl(f.icon), '', ''), el('span', '', f.label));
+            chip.addEventListener('click', () => {
+                if (uiState.discoveredFilter === f.id) return;
+                uiState.discoveredFilter = f.id;
+                view.rerender();
+            });
+            filterRow.appendChild(chip);
+            filterChips.set(f.id, chip);
+        }
+
+        discHead.append(discTitleWrap, filterRow);
+        discSection.append(discHead, view.discEmpty, view.discGrid);
+
+        rootEl.append(hero, emptyBox, feedbackBar, skillsGrid, discSection);
+
+        if (container.firstChild) container.replaceChildren(rootEl);
+        else container.appendChild(rootEl);
+
+        mountedViews.set(container, view);
+        return view;
+    }
+
+    function createSkillCardNode(view, key) {
+        const card = el('article', 'ls-skill-card');
+        card.dataset.skillKey = key;
+
+        const top = el('div', 'ls-skill-top');
+        const iconFrame = el('div', 'ls-icon-frame');
+        const iconImg = createIcon(`${HL_ICON_BASE}UI_T_Category_Resources.png`, 'ls-skill-icon', '');
+        iconImg.dataset.rawSrc = '';
+        iconFrame.appendChild(iconImg);
+
+        const headCopy = el('div', 'ls-skill-head-copy');
+        const nameRow = el('div', 'ls-skill-name-row');
+        const nameEl = el('h3', 'ls-skill-name', '');
+        const levelPill = el('span', 'ls-level-pill', '');
+        nameRow.append(nameEl, levelPill);
+        const capLine = el('div', 'ls-skill-cap-line', '');
+        headCopy.append(nameRow, capLine);
+        top.append(iconFrame, headCopy);
+
+        const badgesRow = el('div', 'ls-badges-row');
+
+        const xpBlock = el('div', 'ls-xp-block');
+        const xpMeta = el('div', 'ls-xp-meta');
+        const xpText = el('span', '', '');
+        const xpPct = el('span', 'ls-xp-pct', '0%');
+        xpMeta.append(xpText, xpPct);
+        const xpTrack = el('div', 'ls-xp-track');
+        xpTrack.setAttribute('role', 'progressbar');
+        xpTrack.setAttribute('aria-valuemin', '0');
+        xpTrack.setAttribute('aria-valuemax', '100');
+        const xpFill = el('div', 'ls-xp-fill');
+        xpTrack.appendChild(xpFill);
+        xpBlock.append(xpMeta, xpTrack);
+
+        const footer = el('div', 'ls-card-footer');
+        const specBtn = el('button', 'ls-btn', '');
+        specBtn.type = 'button';
+        const filterBtn = el('button', 'ls-btn is-subtle', 'Estações');
+        filterBtn.type = 'button';
+        footer.append(specBtn, filterBtn);
+
+        card.append(top, badgesRow, xpBlock, footer);
+
+        const ref = {
+            card,
+            iconImg,
+            nameEl,
+            levelPill,
+            capLine,
+            badgesRow,
+            badgesSig: '',
+            xpText,
+            xpPct,
+            xpTrack,
+            xpFill,
+            specBtn,
+            filterBtn,
+            skill: null,
+        };
+
+        specBtn.addEventListener('click', () => {
+            const skill = ref.skill;
+            if (!skill) return;
+            const maxSpecs = view.latestMaxSpecs;
+            const activeSpecsCount = view.latestActiveSpecsCount;
+            const nextEnable = !skill.specialized;
+            if (!nextEnable) {
+                uiState.feedback = `Solicitada remoção de Especialização em ${skill.label}.`;
+                view.triggerAction('respec', { fromSkillId: skill.id, toSkillId: null, label: skill.label });
+            } else if (activeSpecsCount >= maxSpecs) {
+                const firstActive = view.latestSkills.find((s) => s.specialized && s.id !== skill.id);
+                uiState.feedback = `Solicitada troca de Especialização de Topo para ${skill.label} (máx. ${maxSpecs}).`;
+                view.triggerAction('respec', {
+                    fromSkillId: firstActive?.id || null,
+                    toSkillId: skill.id,
+                    skillId: skill.id,
+                    label: skill.label,
+                });
+            } else {
+                uiState.feedback = `Solicitada ativação de Especialização em ${skill.label}.`;
+                view.triggerAction('specialize', {
+                    skillId: skill.id,
+                    label: skill.label,
+                });
+            }
+            view.rerender();
+        });
+
+        filterBtn.addEventListener('click', () => {
+            const skill = ref.skill;
+            if (!skill) return;
+            uiState.selectedSkillId = uiState.selectedSkillId === skill.canonId ? null : skill.canonId;
+            view.rerender();
+        });
+
+        return ref;
+    }
+
+    function updateSkillBadges(ref, skill) {
+        const badgeSpecs = [];
+        if (skill.specialized) badgeSpecs.push({ cls: 'ls-badge is-spec', text: 'Especialização de Topo', dot: true });
+        badgeSpecs.push({ cls: `ls-badge ${skill.specialized ? 'is-tier-high' : 'is-tier-low'}`, text: skill.tierRange });
+        if (skill.aptitude > 0 || skill.atCap || skill.aptitudeXp > 0) {
+            const aptText = skill.aptitude > 0
+                ? `Aptitude +${skill.aptitude}`
+                : (skill.aptitudeXp > 0 ? `Aptitude (${skill.aptitudeXp} XP)` : 'Aptitude Ativa');
+            badgeSpecs.push({ cls: 'ls-badge is-aptitude', text: aptText });
+        }
+        const bonusText = formatBonusLabel(skill.roleBonus);
+        if (bonusText) badgeSpecs.push({ cls: 'ls-badge is-bonus', text: bonusText });
+
+        const sig = badgeSpecs.map((b) => `${b.cls}:${b.text}:${b.dot ? 1 : 0}`).join('|');
+        if (sig === ref.badgesSig) return;
+        ref.badgesSig = sig;
+        const nodes = badgeSpecs.map((spec) => {
+            const badge = el('span', spec.cls, spec.dot ? '' : spec.text);
+            if (spec.dot) badge.append(el('span', 'ls-badge-dot'), el('span', '', spec.text));
+            return badge;
+        });
+        ref.badgesRow.replaceChildren(...nodes);
+    }
+
+    function createDiscRowNode(view, key) {
+        const row = el('div', 'ls-disc-card');
+        row.dataset.discKey = key;
+        const iconImg = createIcon(`${HL_ICON_BASE}UI_T_Category_Resources.png`, 'ls-disc-icon', '');
+        iconImg.dataset.rawSrc = '';
+
+        const info = el('div', 'ls-disc-info');
+        const nameEl = el('div', 'ls-disc-name', '');
+        const metaEl = el('div', 'ls-disc-meta', '');
+        info.append(nameEl, metaEl);
+
+        const actions = el('div', 'ls-disc-actions');
+        const tierBadge = el('span', 'ls-badge is-tier-low', 'T1–T2');
+        const wpBtn = el('button', 'ls-btn is-subtle', 'Marcar Rota');
+        wpBtn.type = 'button';
+        actions.append(tierBadge, wpBtn);
+
+        row.append(iconImg, info, actions);
+
+        const ref = { row, iconImg, nameEl, metaEl, tierBadge, wpBtn, item: null };
+        wpBtn.addEventListener('click', () => {
+            const item = ref.item;
+            if (!item?.position) return;
+            view.triggerAction('mark-route', {
+                id: item.id,
+                kind: item.kind,
+                label: item.label,
+                areaId: item.areaId,
+                position: item.position,
+            });
+        });
+        return ref;
+    }
+
     function render(container, payload = {}, onAction = null) {
         if (!container) return;
+        const view = ensureMountedView(container);
+        view.latestPayload = payload;
+        view.latestOnAction = onAction;
+
         const isObject = Boolean(payload && typeof payload === 'object');
         const isEmpty = !isObject || Object.keys(payload).length === 0;
         const isFailed = isObject && payload.ok === false;
 
         if (isEmpty || isFailed) {
-            const rootEl = el('section', 'ls-root');
-            rootEl.setAttribute('aria-label', 'Ofícios e Mestrias');
-            const hero = el('header', 'ls-hero');
-            const heroCopy = el('div', 'ls-hero-copy');
-            heroCopy.append(
-                el('span', 'ls-eyebrow', 'Livro de Ofícios • Maestria Artesanal'),
-                el('h2', 'ls-hero-title', 'Ofícios & Especializações'),
-            );
-            hero.appendChild(heroCopy);
-            rootEl.appendChild(hero);
-
             const message = isFailed
                 ? String(payload.reason || payload.message || 'Não foi possível carregar os dados de Ofícios no momento.')
                 : 'Os dados de Ofícios ainda não foram recebidos. Feche e reabra o livro ou tente novamente em instantes.';
@@ -269,14 +550,21 @@
             } else {
                 console.warn('[lifeskills-tab] payload vazio ou inválido recebido em render().');
             }
-            const emptyBox = el('div', 'ls-empty', message);
-            emptyBox.setAttribute('role', 'status');
-            rootEl.appendChild(emptyBox);
-
-            container.innerHTML = '';
-            container.appendChild(rootEl);
+            view.heroSub.hidden = true;
+            view.metrics.hidden = true;
+            view.feedbackBar.hidden = true;
+            view.skillsGrid.hidden = true;
+            view.discSection.hidden = true;
+            view.emptyBox.textContent = message;
+            view.emptyBox.hidden = false;
             return;
         }
+
+        view.heroSub.hidden = false;
+        view.metrics.hidden = false;
+        view.emptyBox.hidden = true;
+        view.skillsGrid.hidden = false;
+        view.discSection.hidden = false;
 
         const safePayload = payload;
         const skills = normalizeSkills(safePayload);
@@ -286,269 +574,136 @@
         const globalRoleBonus = formatBonusLabel(safePayload.profession || safePayload.roleBonus || safePayload.professionBonus);
         const { academicYearLabel: yearLabel, yearCap } = resolveYearMeta(safePayload);
 
-        const triggerAction = (actionId, data) => {
-            if (typeof onAction === 'function') {
-                onAction(actionId, data);
-            }
-        };
+        view.latestSkills = skills;
+        view.latestMaxSpecs = maxSpecs;
+        view.latestActiveSpecsCount = activeSpecsCount;
 
-        const rerender = () => render(container, safePayload, onAction);
-
-        const rootEl = el('section', 'ls-root');
-        rootEl.setAttribute('aria-label', 'Ofícios e Mestrias');
-
-        // ── Cabeçalho ──
-        const hero = el('header', 'ls-hero');
-        const heroCopy = el('div', 'ls-hero-copy');
-        heroCopy.append(
-            el('span', 'ls-eyebrow', 'Livro de Ofícios • Maestria Artesanal'),
-            el('h2', 'ls-hero-title', 'Ofícios & Especializações'),
-            el('p', 'ls-hero-sub', 'Evolua os 6 ofícios do mundo bruxo dentro do teto do seu ano escolar e acumule Aptitude após atingir o limite.'),
-        );
-
-        const metrics = el('div', 'ls-hero-metrics');
-
-        // Chip: Especializações de Topo (X/2)
-        const specChip = el('div', 'ls-metric-chip is-spec');
-        specChip.appendChild(el('span', 'ls-metric-label', 'Especialização de Topo'));
-        const specVal = el('div', 'ls-metric-val');
-        const pips = el('span', 'ls-spec-pips');
-        for (let i = 0; i < maxSpecs; i++) {
-            const pip = el('span', `ls-spec-pip${i < activeSpecsCount ? ' is-filled' : ''}`);
-            pips.appendChild(pip);
+        // ── Métricas do cabeçalho in-place ──
+        if (view.specPips.childElementCount !== maxSpecs) {
+            const pips = [];
+            for (let i = 0; i < maxSpecs; i++) pips.push(el('span', 'ls-spec-pip'));
+            view.specPips.replaceChildren(...pips);
         }
-        specVal.append(pips, el('span', '', `${activeSpecsCount}/${maxSpecs}`));
-        specChip.append(
-            specVal,
-            el('span', 'ls-metric-sub', activeSpecsCount >= maxSpecs ? 'Limite ativo · troque se desejar' : 'Libera receitas T4–T5'),
-        );
-
-        // Chip: Teto do Ano Escolar
-        const capChip = el('div', 'ls-metric-chip');
-        capChip.append(
-            el('span', 'ls-metric-label', 'Teto do Ano Escolar'),
-            el('div', 'ls-metric-val', `Nv ${yearCap}`),
-            el('span', 'ls-metric-sub', `${yearLabel} • XP extra gera Aptitude`),
-        );
-
-        // Chip: Bônus de Cargo / Profissão
-        const bonusChip = el('div', 'ls-metric-chip');
-        bonusChip.append(
-            el('span', 'ls-metric-label', 'Bônus de Cargo'),
-            el('div', 'ls-metric-val', globalRoleBonus || 'Nenhum ativo'),
-            el('span', 'ls-metric-sub', globalRoleBonus ? 'Aplicado em XP / rendimento' : 'Sem modificador de profissão'),
-        );
-
-        metrics.append(specChip, capChip, bonusChip);
-        hero.append(heroCopy, metrics);
-        rootEl.appendChild(hero);
+        [...view.specPips.children].forEach((pip, i) => {
+            pip.classList.toggle('is-filled', i < activeSpecsCount);
+        });
+        view.specText.textContent = `${activeSpecsCount}/${maxSpecs}`;
+        view.specSub.textContent = activeSpecsCount >= maxSpecs ? 'Limite ativo · troque se desejar' : 'Libera receitas T4–T5';
+        view.capVal.textContent = `Nv ${yearCap}`;
+        view.capSub.textContent = `${yearLabel} • XP extra gera Aptitude`;
+        view.bonusVal.textContent = globalRoleBonus || 'Nenhum ativo';
+        view.bonusSub.textContent = globalRoleBonus ? 'Aplicado em XP / rendimento' : 'Sem modificador de profissão';
 
         if (uiState.feedback) {
-            rootEl.appendChild(el('div', 'ls-feedback-bar', uiState.feedback));
+            view.feedbackBar.textContent = uiState.feedback;
+            view.feedbackBar.hidden = false;
+        } else {
+            view.feedbackBar.hidden = true;
         }
 
-        // ── Grid dos 6 Cards de Ofício ──
-        const grid = el('div', 'ls-skills-grid');
+        // ── Reconciliação in-place dos 6 Cards de Ofício (sem destruir <img>) ──
+        const liveSkillKeys = new Set();
         skills.forEach((skill, idx) => {
-            const card = el(
-                'article',
-                `ls-skill-card${skill.specialized ? ' is-specialized' : ''}${uiState.selectedSkillId === skill.canonId ? ' is-filtered' : ''}`,
-            );
-            card.style.setProperty('--ls-idx', String(idx));
+            const key = skill.canonId;
+            liveSkillKeys.add(key);
+            let ref = view.skillCards.get(key);
+            if (!ref) {
+                ref = createSkillCardNode(view, key);
+                view.skillCards.set(key, ref);
+            }
+            ref.skill = skill;
+            ref.card.style.setProperty('--ls-idx', String(idx));
+            ref.card.classList.toggle('is-specialized', skill.specialized);
+            ref.card.classList.toggle('is-filtered', uiState.selectedSkillId === skill.canonId);
 
-            const top = el('div', 'ls-skill-top');
-            const iconFrame = el('div', 'ls-icon-frame');
-            iconFrame.appendChild(createIcon(skill.icon, 'ls-skill-icon', skill.label));
-
-            const headCopy = el('div', 'ls-skill-head-copy');
-            const nameRow = el('div', 'ls-skill-name-row');
-            nameRow.append(
-                el('h3', 'ls-skill-name', skill.label),
-                el('span', 'ls-level-pill', `Nv ${skill.level}/${skill.levelCap}`),
-            );
-            const capNote = skill.atCap
+            setImgSrcSafe(ref.iconImg, skill.icon);
+            if (ref.iconImg.alt !== skill.label) ref.iconImg.alt = skill.label;
+            ref.nameEl.textContent = skill.label;
+            ref.levelPill.textContent = `Nv ${skill.level}/${skill.levelCap}`;
+            ref.capLine.textContent = skill.atCap
                 ? `Teto do ${skill.yearLabel} atingido`
                 : `Teto do ${skill.yearLabel}: Nv ${skill.levelCap}`;
-            headCopy.append(nameRow, el('div', 'ls-skill-cap-line', capNote));
-            top.append(iconFrame, headCopy);
-            card.appendChild(top);
 
-            // Badges: Especialização, Aptitude, Tier, Bônus de cargo
-            const badges = el('div', 'ls-badges-row');
-            if (skill.specialized) {
-                const b = el('span', 'ls-badge is-spec');
-                b.append(el('span', 'ls-badge-dot'), el('span', '', 'Especialização de Topo'));
-                badges.appendChild(b);
-            }
-            const tierBadge = el('span', `ls-badge ${skill.specialized ? 'is-tier-high' : 'is-tier-low'}`, skill.tierRange);
-            badges.appendChild(tierBadge);
-            if (skill.aptitude > 0 || skill.atCap || skill.aptitudeXp > 0) {
-                const aptText = skill.aptitude > 0
-                    ? `Aptitude +${skill.aptitude}`
-                    : (skill.aptitudeXp > 0 ? `Aptitude (${skill.aptitudeXp} XP)` : 'Aptitude Ativa');
-                badges.appendChild(el('span', 'ls-badge is-aptitude', aptText));
-            }
-            const bonusText = formatBonusLabel(skill.roleBonus);
-            if (bonusText) {
-                badges.appendChild(el('span', 'ls-badge is-bonus', bonusText));
-            }
-            card.appendChild(badges);
+            updateSkillBadges(ref, skill);
 
-            // Barra de XP com shimmer dourado (GPU transform scaleX)
-            const xpBlock = el('div', 'ls-xp-block');
-            const xpMeta = el('div', 'ls-xp-meta');
-            const xpLabel = skill.atCap
+            const roundedPct = Math.round(skill.xpPct);
+            ref.xpText.textContent = skill.atCap
                 ? `Pós-teto • ${skill.aptitudeXp} XP em Aptitude`
                 : `${skill.xp} / ${skill.xpNext} XP`;
-            xpMeta.append(
-                el('span', '', xpLabel),
-                el('span', 'ls-xp-pct', `${Math.round(skill.xpPct)}%`),
-            );
-            const xpTrack = el('div', 'ls-xp-track');
-            xpTrack.setAttribute('role', 'progressbar');
-            xpTrack.setAttribute('aria-valuemin', '0');
-            xpTrack.setAttribute('aria-valuemax', '100');
-            xpTrack.setAttribute('aria-valuenow', String(Math.round(skill.xpPct)));
-            const xpFill = el('div', `ls-xp-fill${skill.atCap ? ' is-capped' : ''}`);
-            xpFill.style.transform = `scaleX(${Math.max(0.02, Math.min(1, skill.xpPct / 100)).toFixed(4)})`;
-            xpTrack.appendChild(xpFill);
-            xpBlock.append(xpMeta, xpTrack);
-            card.appendChild(xpBlock);
+            ref.xpPct.textContent = `${roundedPct}%`;
+            ref.xpTrack.setAttribute('aria-valuenow', String(roundedPct));
+            ref.xpFill.classList.toggle('is-capped', skill.atCap);
+            ref.xpFill.style.transform = `scaleX(${Math.max(0.02, Math.min(1, skill.xpPct / 100)).toFixed(4)})`;
 
-            // Rodapé com ações
-            const footer = el('div', 'ls-card-footer');
-            const specBtn = el(
-                'button',
-                `ls-btn ${skill.specialized ? 'is-active' : (activeSpecsCount < maxSpecs ? 'is-primary' : '')}`,
-                skill.specialized
-                    ? 'Trocar / Desativar'
-                    : (activeSpecsCount >= maxSpecs ? 'Trocar Selo' : 'Ativar Especialização'),
-            );
-            specBtn.type = 'button';
-            specBtn.addEventListener('click', () => {
-                const nextEnable = !skill.specialized;
-                if (!nextEnable) {
-                    uiState.feedback = `Solicitada remoção de Especialização em ${skill.label}.`;
-                    triggerAction('respec', { fromSkillId: skill.id, toSkillId: null, label: skill.label });
-                } else if (activeSpecsCount >= maxSpecs) {
-                    const firstActive = skills.find((s) => s.specialized && s.id !== skill.id);
-                    uiState.feedback = `Solicitada troca de Especialização de Topo para ${skill.label} (máx. ${maxSpecs}).`;
-                    triggerAction('respec', {
-                        fromSkillId: firstActive?.id || null,
-                        toSkillId: skill.id,
-                        skillId: skill.id,
-                        label: skill.label,
-                    });
-                } else {
-                    uiState.feedback = `Solicitada ativação de Especialização em ${skill.label}.`;
-                    triggerAction('specialize', {
-                        skillId: skill.id,
-                        label: skill.label,
-                    });
-                }
-                rerender();
-            });
+            ref.specBtn.className = `ls-btn ${skill.specialized ? 'is-active' : (activeSpecsCount < maxSpecs ? 'is-primary' : '')}`.trim();
+            ref.specBtn.textContent = skill.specialized
+                ? 'Trocar / Desativar'
+                : (activeSpecsCount >= maxSpecs ? 'Trocar Selo' : 'Ativar Especialização');
 
-            const filterBtn = el(
-                'button',
-                `ls-btn is-subtle${uiState.selectedSkillId === skill.canonId ? ' is-active' : ''}`,
-                uiState.selectedSkillId === skill.canonId ? 'Mostrar Todos' : 'Estações',
-            );
-            filterBtn.type = 'button';
-            filterBtn.addEventListener('click', () => {
-                uiState.selectedSkillId = uiState.selectedSkillId === skill.canonId ? null : skill.canonId;
-                rerender();
-            });
+            const isSelected = uiState.selectedSkillId === skill.canonId;
+            ref.filterBtn.className = `ls-btn is-subtle${isSelected ? ' is-active' : ''}`;
+            ref.filterBtn.textContent = isSelected ? 'Mostrar Todos' : 'Estações';
 
-            footer.append(specBtn, filterBtn);
-            card.appendChild(footer);
-            grid.appendChild(card);
-        });
-        rootEl.appendChild(grid);
-
-        // ── Lista Compacta de Estações & Nós Descobertos ──
-        const discSection = el('section', 'ls-discovered');
-        const discHead = el('div', 'ls-disc-header');
-        const discTitleWrap = el('div', 'ls-disc-title-wrap');
-        const filteredDiscovered = discovered.filter((item) => {
-            if (uiState.discoveredFilter !== 'all' && item.kind !== uiState.discoveredFilter) return false;
-            if (uiState.selectedSkillId && item.skillId && item.skillId !== uiState.selectedSkillId) return false;
-            return true;
-        });
-
-        discTitleWrap.append(
-            el('span', 'ls-eyebrow', 'Cartografia de Campo'),
-            el('h3', 'ls-disc-title', `Estações & Nós Descobertos (${filteredDiscovered.length})`),
-        );
-
-        const filterRow = el('div', 'ls-disc-filters');
-        const filterDefs = [
-            { id: 'all', label: 'Todos', icon: FILTER_ICONS.all },
-            { id: 'station', label: 'Estações', icon: FILTER_ICONS.station },
-            { id: 'node', label: 'Nós', icon: FILTER_ICONS.node },
-        ];
-        for (const f of filterDefs) {
-            const chip = el('button', `ls-filter-chip${uiState.discoveredFilter === f.id ? ' is-active' : ''}`);
-            chip.type = 'button';
-            chip.append(createIcon(resolveIconUrl(f.icon), '', ''), el('span', '', f.label));
-            chip.addEventListener('click', () => {
-                uiState.discoveredFilter = f.id;
-                rerender();
-            });
-            filterRow.appendChild(chip);
-        }
-        discHead.append(discTitleWrap, filterRow);
-        discSection.appendChild(discHead);
-
-        if (filteredDiscovered.length === 0) {
-            discSection.appendChild(
-                el(
-                    'div',
-                    'ls-empty',
-                    uiState.selectedSkillId
-                        ? 'Nenhuma estação ou nó descoberto para este filtro. Explore o castelo e as Terras Altas.'
-                        : 'Nenhum ponto de coleta ou estação descoberto ainda. Interaja com mesas e recursos no mundo para registrá-los aqui.',
-                ),
-            );
-        } else {
-            const discGrid = el('div', 'ls-disc-grid');
-            for (const item of filteredDiscovered) {
-                const row = el('div', 'ls-disc-card');
-                row.appendChild(createIcon(item.icon, 'ls-disc-icon', item.label));
-
-                const info = el('div', 'ls-disc-info');
-                const feeLabel = item.feeGalleons > 0 ? `${item.feeGalleons} G` : 'Livre (0 G)';
-                info.append(
-                    el('div', 'ls-disc-name', item.label),
-                    el('div', 'ls-disc-meta', `${item.kind === 'station' ? 'Estação' : 'Nó'} · ${item.region} · ${feeLabel}`),
-                );
-
-                const actions = el('div', 'ls-disc-actions');
-                actions.appendChild(el('span', `ls-badge ${item.tierHigh ? 'is-tier-high' : 'is-tier-low'}`, item.tierLabel));
-                if (item.position) {
-                    const wpBtn = el('button', 'ls-btn is-subtle', 'Marcar Rota');
-                    wpBtn.type = 'button';
-                    wpBtn.addEventListener('click', () => {
-                        triggerAction('mark-route', {
-                            id: item.id,
-                            kind: item.kind,
-                            label: item.label,
-                            areaId: item.areaId,
-                            position: item.position,
-                        });
-                    });
-                    actions.appendChild(wpBtn);
-                }
-                row.append(info, actions);
-                discGrid.appendChild(row);
+            if (view.skillsGrid.children[idx] !== ref.card) {
+                view.skillsGrid.insertBefore(ref.card, view.skillsGrid.children[idx] || null);
             }
-            discSection.appendChild(discGrid);
+        });
+        for (const [key, ref] of view.skillCards.entries()) {
+            if (!liveSkillKeys.has(key)) {
+                ref.card.remove();
+                view.skillCards.delete(key);
+            }
         }
 
-        rootEl.appendChild(discSection);
+        // ── Reconciliação in-place de Estações & Nós Descobertos ──
+        for (const [fId, chip] of view.filterChips.entries()) {
+            chip.classList.toggle('is-active', uiState.discoveredFilter === fId);
+        }
 
-        container.innerHTML = '';
-        container.appendChild(rootEl);
+        let visibleCount = 0;
+        const liveDiscKeys = new Set();
+        discovered.forEach((item) => {
+            const key = `${item.kind}:${item.id}`;
+            liveDiscKeys.add(key);
+            const matchesFilter = (uiState.discoveredFilter === 'all' || item.kind === uiState.discoveredFilter)
+                && (!uiState.selectedSkillId || !item.skillId || item.skillId === uiState.selectedSkillId);
+            if (matchesFilter) visibleCount++;
+
+            let ref = view.discRows.get(key);
+            if (!ref) {
+                ref = createDiscRowNode(view, key);
+                view.discRows.set(key, ref);
+                view.discGrid.appendChild(ref.row);
+            }
+            ref.item = item;
+            ref.row.hidden = !matchesFilter;
+            setImgSrcSafe(ref.iconImg, item.icon);
+            if (ref.iconImg.alt !== item.label) ref.iconImg.alt = item.label;
+            ref.nameEl.textContent = item.label;
+            const feeLabel = item.feeGalleons > 0 ? `${item.feeGalleons} G` : 'Livre (0 G)';
+            ref.metaEl.textContent = `${item.kind === 'station' ? 'Estação' : 'Nó'} · ${item.region} · ${feeLabel}`;
+            ref.tierBadge.className = `ls-badge ${item.tierHigh ? 'is-tier-high' : 'is-tier-low'}`;
+            ref.tierBadge.textContent = item.tierLabel;
+            ref.wpBtn.hidden = !item.position;
+        });
+        for (const [key, ref] of view.discRows.entries()) {
+            if (!liveDiscKeys.has(key)) {
+                ref.row.remove();
+                view.discRows.delete(key);
+            }
+        }
+
+        view.discTitle.textContent = `Estações & Nós Descobertos (${visibleCount})`;
+        if (visibleCount === 0) {
+            view.discEmpty.textContent = uiState.selectedSkillId
+                ? 'Nenhuma estação ou nó descoberto para este filtro. Explore o castelo e as Terras Altas.'
+                : 'Nenhum ponto de coleta ou estação descoberto ainda. Interaja com mesas e recursos no mundo para registrá-los aqui.';
+            view.discEmpty.hidden = false;
+            view.discGrid.hidden = true;
+        } else {
+            view.discEmpty.hidden = true;
+            view.discGrid.hidden = false;
+        }
     }
 
     root.ViccsLifeSkillsTab = {

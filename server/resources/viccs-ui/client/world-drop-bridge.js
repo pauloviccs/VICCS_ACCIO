@@ -74,6 +74,13 @@
         }
     }
 
+    function resolveInteractionKey(kind, rawKey) {
+        if (kind === 'node' || kind === 'station') return 'alt+f';
+        const clean = String(rawKey ?? '').trim().toLowerCase();
+        if (clean === 'alt+f') return 'alt+f';
+        return 'f';
+    }
+
     function normalizeItem(raw) {
         if (!raw || typeof raw !== 'object') return null;
         const id = String(raw.id ?? '').trim();
@@ -82,7 +89,21 @@
         if (!pos) return null;
         const label = String(raw.label ?? '').trim().slice(0, 48) || 'Item';
         const kind = String(raw.kind ?? 'drop').trim().toLowerCase().slice(0, 24) || 'drop';
-        return { id, label, kind, pos };
+        const interactionKey = resolveInteractionKey(kind, raw.interactionKey);
+        const item = { id, label, kind, interactionKey, pos };
+
+        const distM = toFiniteNumber(raw.distanceM);
+        if (distM !== null) item.distanceM = Math.round(clamp(distM, 3, 30, 12));
+
+        const promptDist = toFiniteNumber(raw.promptDistance);
+        if (promptDist !== null) item.promptDistance = Math.round(clamp(promptDist, 25, 2000, 280));
+
+        if (raw.beacon !== undefined) item.beacon = Boolean(raw.beacon);
+
+        const intensity = toFiniteNumber(raw.intensity);
+        if (intensity !== null) item.intensity = Math.round(clamp(intensity, 0.1, 1.0, 0.7) * 100) / 100;
+
+        return item;
     }
 
     function createWorldDropBridge({
@@ -288,7 +309,7 @@
                         bestReticle = { id: entry.id, reticleDist, distanceMeters: entry.distanceMeters };
                     }
                 }
-                if (entry.distanceMeters <= safeCloseAimDistM) {
+                if (entry.distanceMeters <= (entry.closeAimDistM ?? safeCloseAimDistM)) {
                     if (!bestClose || entry.distanceMeters < bestClose.distanceMeters) {
                         bestClose = { id: entry.id, distanceMeters: entry.distanceMeters };
                     }
@@ -335,7 +356,8 @@
                     item.pos.z - playerPos.z,
                 );
                 const distanceMeters = distCm / 100;
-                if (!Number.isFinite(distanceMeters) || distanceMeters > prefs.distanceM) continue;
+                const itemMaxDistM = item.distanceM !== undefined ? item.distanceM : prefs.distanceM;
+                if (!Number.isFinite(distanceMeters) || distanceMeters > itemMaxDistM) continue;
                 inRange.push({ item, distanceMeters });
             }
 
@@ -347,10 +369,19 @@
             for (const entry of limited) {
                 const screen = projectScreenPos(entry.item.pos);
                 if (!screen) continue;
+                const closeAimM = entry.item.promptDistance !== undefined
+                    ? Math.max(0.5, Math.min(20, entry.item.promptDistance / 100))
+                    : safeCloseAimDistM;
                 projected.push({
                     id: entry.item.id,
                     label: entry.item.label,
                     kind: entry.item.kind,
+                    interactionKey: entry.item.interactionKey,
+                    distanceM: entry.item.distanceM,
+                    promptDistance: entry.item.promptDistance,
+                    beacon: entry.item.beacon,
+                    intensity: entry.item.intensity,
+                    closeAimDistM: closeAimM,
                     distanceMeters: Math.round(entry.distanceMeters * 100) / 100,
                     screenX: screen.screenX,
                     screenY: screen.screenY,
@@ -363,17 +394,25 @@
             }
 
             const aimedId = pickAimedId(projected);
-            const output = projected.map((entry) => ({
-                id: entry.id,
-                label: entry.label,
-                kind: entry.kind,
-                distanceMeters: entry.distanceMeters,
-                screenX: entry.screenX,
-                screenY: entry.screenY,
-                normalized: entry.normalized,
-                visible: entry.visible,
-                aimed: entry.id === aimedId,
-            }));
+            const output = projected.map((entry) => {
+                const out = {
+                    id: entry.id,
+                    label: entry.label,
+                    kind: entry.kind,
+                    interactionKey: entry.interactionKey,
+                    distanceMeters: entry.distanceMeters,
+                    screenX: entry.screenX,
+                    screenY: entry.screenY,
+                    normalized: entry.normalized,
+                    visible: entry.visible,
+                    aimed: entry.id === aimedId,
+                };
+                if (entry.distanceM !== undefined) out.distanceM = entry.distanceM;
+                if (entry.promptDistance !== undefined) out.promptDistance = entry.promptDistance;
+                if (entry.beacon !== undefined) out.beacon = entry.beacon;
+                if (entry.intensity !== undefined) out.intensity = entry.intensity;
+                return out;
+            });
 
             safeEmit({
                 items: output,

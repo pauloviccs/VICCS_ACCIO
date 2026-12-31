@@ -281,6 +281,8 @@ function createWorldInteractionService({
     setTimeoutFn = (fn, ms) => setTimeout(fn, ms),
     clearTimeoutFn = (id) => clearTimeout(id),
     checkRequiredTool = null,
+    checkWandReady = null,
+    resolveToolLabel = null,
     onNodeInteract = null,
     onStationInteract = null,
 } = {}) {
@@ -293,6 +295,7 @@ function createWorldInteractionService({
 
     let nodeHandler = typeof onNodeInteract === 'function' ? onNodeInteract : null;
     let stationHandler = typeof onStationInteract === 'function' ? onStationInteract : null;
+    let wandCheckHandler = typeof checkWandReady === 'function' ? checkWandReady : null;
     let currentDefaults = normalizeDefaults(defaultNodesConfig?.defaults);
     let stopped = false;
     let forcedAltFCount = 0;
@@ -332,6 +335,7 @@ function createWorldInteractionService({
             pos: { ...node.position },
             distanceM,
             promptDistance,
+            interactionKey: DEFAULT_INTERACTION_KEY,
             beacon: true,
             intensity: node.diegetic.intensity,
         });
@@ -397,6 +401,40 @@ function createWorldInteractionService({
         return '__global__';
     }
 
+    function formatToolLabel(requiredTool, node) {
+        if (!requiredTool) return null;
+        if (typeof resolveToolLabel === 'function') {
+            try {
+                const resolved = resolveToolLabel(requiredTool, node);
+                if (typeof resolved === 'string' && resolved.trim()) return resolved.trim();
+            } catch (_) {}
+        }
+        if (node?.metadata?.requiredToolLabel) {
+            return String(node.metadata.requiredToolLabel).trim();
+        }
+        return requiredTool;
+    }
+
+    async function verifyWand(node, ctx) {
+        if (typeof wandCheckHandler !== 'function') return { ok: true };
+        if (node.kind !== 'node' && node.metadata?.requireWand !== true) return { ok: true };
+        try {
+            const res = await Promise.resolve(wandCheckHandler({
+                player: ctx?.player || null,
+                node: cloneNode(node),
+                ctx,
+            }));
+            if (res === true || (res && typeof res === 'object' && res.ok === true)) return { ok: true };
+            if (typeof res === 'string') return { ok: false, reason: res || 'missing_wand' };
+            if (res && typeof res === 'object' && res.ok === false) {
+                return { ok: false, reason: res.reason || 'missing_wand' };
+            }
+            return { ok: false, reason: 'missing_wand' };
+        } catch (_) {
+            return { ok: false, reason: 'missing_wand' };
+        }
+    }
+
     async function verifyTool(node, ctx) {
         if (!node.requiredTool) return { ok: true };
         if (typeof checkRequiredTool === 'function') {
@@ -460,15 +498,39 @@ function createWorldInteractionService({
             }
         }
 
+        const wandVerdict = await verifyWand(node, ctx);
+        if (!wandVerdict.ok) {
+            deniedCount += 1;
+            const reqLabel = formatToolLabel(node.requiredTool, node);
+            emitEvent('viccs:worldInteraction:denied', {
+                player: ctx.player || null,
+                nodeId,
+                label: node.label,
+                reason: wandVerdict.reason || 'missing_wand',
+                requiredTool: node.requiredTool,
+                requiredToolLabel: reqLabel,
+            });
+            return {
+                ok: false,
+                reason: wandVerdict.reason || 'missing_wand',
+                nodeId,
+                label: node.label,
+                requiredTool: node.requiredTool,
+                requiredToolLabel: reqLabel,
+            };
+        }
+
         const toolVerdict = await verifyTool(node, ctx);
         if (!toolVerdict.ok) {
             deniedCount += 1;
+            const reqLabel = formatToolLabel(node.requiredTool, node);
             emitEvent('viccs:worldInteraction:denied', {
                 player: ctx.player || null,
                 nodeId,
                 label: node.label,
                 reason: toolVerdict.reason || 'missing_tool',
                 requiredTool: node.requiredTool,
+                requiredToolLabel: reqLabel,
             });
             return {
                 ok: false,
@@ -476,6 +538,7 @@ function createWorldInteractionService({
                 nodeId,
                 label: node.label,
                 requiredTool: node.requiredTool,
+                requiredToolLabel: reqLabel,
             };
         }
 
@@ -535,9 +598,24 @@ function createWorldInteractionService({
                     requirements: {
                         character: true,
                         allow: async (ctx) => {
+                            const w = await verifyWand(node, ctx);
+                            if (!w.ok) {
+                                deniedCount += 1;
+                                const reqLabel = formatToolLabel(node.requiredTool, node);
+                                emitEvent('viccs:worldInteraction:denied', {
+                                    player: ctx?.player || null,
+                                    nodeId: node.id,
+                                    label: node.label,
+                                    reason: w.reason || 'missing_wand',
+                                    requiredTool: node.requiredTool,
+                                    requiredToolLabel: reqLabel,
+                                });
+                                return 'Equipe sua varinha para interagir.';
+                            }
                             const v = await verifyTool(node, ctx);
                             if (v.ok) return true;
                             const reason = v.reason || 'missing_tool';
+                            const reqLabel = formatToolLabel(node.requiredTool, node);
                             deniedCount += 1;
                             emitEvent('viccs:worldInteraction:denied', {
                                 player: ctx?.player || null,
@@ -545,10 +623,11 @@ function createWorldInteractionService({
                                 label: node.label,
                                 reason,
                                 requiredTool: node.requiredTool,
+                                requiredToolLabel: reqLabel,
                             });
                             return reason === 'tool_broken'
-                                ? `Ferramenta quebrada (${node.requiredTool}).`
-                                : `Requer ferramenta: ${node.requiredTool}.`;
+                                ? `Ferramenta quebrada (${reqLabel}).`
+                                : `Requer ferramenta: ${reqLabel}.`;
                         },
                     },
                 }
@@ -793,6 +872,7 @@ function createWorldInteractionService({
         markHarvested,
         setNodeInteractHandler(fn) { nodeHandler = typeof fn === 'function' ? fn : null; },
         setStationInteractHandler(fn) { stationHandler = typeof fn === 'function' ? fn : null; },
+        setWandCheckHandler(fn) { wandCheckHandler = typeof fn === 'function' ? fn : null; },
         getStats,
     });
 }

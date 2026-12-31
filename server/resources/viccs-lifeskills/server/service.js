@@ -28,6 +28,18 @@ const {
     computeCraftQuality,
     getProfessionBonus,
 } = require('./scale');
+const { resolveRitualSpec } = require('./gather-ritual');
+
+const GATHER_SKILL_LABELS_PT = Object.freeze({
+    herbology: 'Herbologia',
+    mining: 'Mineração',
+    woodcutting: 'Lenha',
+});
+
+function resolveGatherSkillLabel(skillId) {
+    const clean = String(skillId || '').trim().toLowerCase();
+    return GATHER_SKILL_LABELS_PT[clean] || SKILL_META[clean]?.label || clean;
+}
 
 const QUALITY_POTION_BONUS = Object.freeze({
     common: 1.0,
@@ -1031,6 +1043,24 @@ function createLifeSkillService({
         let wearResult = null;
         const requiresTool = Boolean(nodeDef.requiredTool || nodeDef.toolType || nodeDef.requireTool !== false);
         const toolsApi = resolveApi(getToolsApi);
+        if (opts.requireWand === true) {
+            let wandOk = opts.wandReady !== false;
+            let wandReason = 'Você precisa estar com a varinha equipada para realizar esta coleta.';
+            if (typeof opts.checkWandReady === 'function') {
+                try {
+                    const wandVerdict = await Promise.resolve(opts.checkWandReady({ player, node: nodeDef, skillId }));
+                    wandOk = wandVerdict === true || wandVerdict?.ok === true;
+                    if (!wandOk && typeof wandVerdict?.reason === 'string' && wandVerdict.reason.trim()) {
+                        wandReason = wandVerdict.reason.trim();
+                    }
+                } catch (_) {
+                    wandOk = false;
+                }
+            }
+            if (!wandOk) {
+                return { ok: false, code: 'MISSING_WAND', reason: wandReason };
+            }
+        }
         if (requiresTool && (nodeDef.requiredTool || nodeDef.toolType || toolsApi)) {
             toolResult = await ensureToolReady(player, {
                 toolType: nodeDef.requiredToolType || nodeDef.toolType || SKILL_META[skillId].toolType,
@@ -1046,10 +1076,60 @@ function createLifeSkillService({
             return { ok: false, code: 'INVENTORY_UNAVAILABLE', reason: 'Inventário indisponível.' };
         }
 
-        // Desgasta ferramenta antes da entrega de itens
+        const catalog = resolveApi(getCatalogApi);
+        const resolveItemMetaPt = (itemId, fallbackLabel = null) => {
+            const def = itemId && (catalog?.get?.(itemId) || catalog?.resolve?.(itemId)) || null;
+            const label = String(
+                (typeof catalog?.label === 'function' ? catalog.label(itemId, '') : '')
+                || def?.label
+                || fallbackLabel
+                || itemId,
+            ).trim();
+            const icon = def?.icon || def?.image || null;
+            return { label, icon };
+        };
+
+        const toolTierResolved = toolResult?.equippedTier ?? getTierNumber(nodeDef.minToolTier ?? nodeDef.tier ?? 1);
+        const ritual = resolveRitualSpec({
+            skillId,
+            tool: toolResult?.tool || null,
+            skillLevel,
+            toolTier: toolTierResolved,
+        });
+
+        // Resolve nós extras de área (apenas T5 / Mestre com maxAreaNodes > 1)
+        const extraNodes = [];
+        const maxExtras = Math.max(0, (ritual.maxAreaNodes || 1) - 1);
+        if (maxExtras > 0) {
+            const seenExtraIds = new Set([nodeId]);
+            const candidates = [];
+            if (Array.isArray(opts.extraNodes)) {
+                candidates.push(...opts.extraNodes);
+            }
+            if (Array.isArray(opts.extraNodeIds) && typeof opts.resolveNodeById === 'function') {
+                for (const eid of opts.extraNodeIds) {
+                    const resolved = opts.resolveNodeById(String(eid || '').trim());
+                    if (resolved) candidates.push(resolved);
+                }
+            }
+            for (const cand of candidates) {
+                if (extraNodes.length >= maxExtras) break;
+                const candId = String(cand?.id || '').trim();
+                const candSkill = getDefSkillId(cand);
+                if (!candId || seenExtraIds.has(candId)) continue;
+                if (candSkill !== skillId) continue;
+                if (checkCrystalsForbidden(cand)) continue;
+                seenExtraIds.add(candId);
+                extraNodes.push(cand);
+            }
+        }
+
+        // Desgasta ferramenta antes da entrega de itens (wear controlado em extras de área)
         const wearAmount = Math.max(0, toInt(opts.wearAmount ?? nodeDef.wearPerAction ?? config.tools.wearPerAction, 1));
-        if (toolResult?.ok && wearAmount > 0 && toolsApi?.wearTool) {
-            wearResult = await toolsApi.wearTool(player, toolResult.tool.instanceId || toolResult.toolSlot, wearAmount);
+        const extraWearPerNode = extraNodes.length > 0 ? Math.max(0, Math.round(wearAmount * 0.5)) : 0;
+        const totalWearAmount = wearAmount + (extraNodes.length * extraWearPerNode);
+        if (toolResult?.ok && totalWearAmount > 0 && toolsApi?.wearTool) {
+            wearResult = await toolsApi.wearTool(player, toolResult.tool.instanceId || toolResult.toolSlot, totalWearAmount);
             if (!wearResult?.ok) {
                 return {
                     ok: false,
@@ -1061,31 +1141,66 @@ function createLifeSkillService({
 
         const bonus = getProfessionBonus(profession, skillId, config);
         const globalYieldMult = Math.max(0.1, toFiniteNumber(config.scale.yieldMultiplier, 1));
-        const dropsInput = Array.isArray(nodeDef.drops) && nodeDef.drops.length > 0
-            ? nodeDef.drops
-            : (nodeDef.itemId ? [{ itemId: nodeDef.itemId, min: nodeDef.minQty ?? 1, max: nodeDef.maxQty ?? nodeDef.qty ?? 1 }] : []);
+        const ritualYieldMult = Math.max(1.0, toFiniteNumber(ritual.yieldMult, 1.0));
+        const resolveDropsFor = (targetNode) => (
+            Array.isArray(targetNode.drops) && targetNode.drops.length > 0
+                ? targetNode.drops
+                : (targetNode.itemId ? [{ itemId: targetNode.itemId, min: targetNode.minQty ?? 1, max: targetNode.maxQty ?? targetNode.qty ?? 1 }] : [])
+        );
 
         const delivered = [];
+        const areaTargets = [];
+        let bonusProc = ritualYieldMult > 1;
         try {
-            for (const drop of dropsInput) {
-                const itemId = String(drop.itemId || drop.item || '').trim();
-                if (!itemId) continue;
-                const chance = drop.chance !== undefined ? Math.max(0, Math.min(1, Number(drop.chance))) : 1;
-                if (chance < 1 && rng() > chance) continue;
-                const minQ = Math.max(1, toInt(drop.min ?? drop.qty ?? 1, 1));
-                const maxQ = Math.max(minQ, toInt(drop.max ?? minQ, minQ));
-                const rolled = minQ + Math.floor(rng() * ((maxQ - minQ) + 1));
-                const finalQty = Math.max(1, Math.round(rolled * globalYieldMult * bonus.yieldMultiplier));
-                const meta = {
-                    instanceId: makeInstanceId('itm'),
-                    tier: getTierNumber(drop.tier ?? nodeDef.tier ?? 1),
-                    stage: drop.stage || 'raw',
-                    nodeId,
-                    skillId,
-                    gatheredAt: now(),
-                };
-                await invApi.inventory.add(player, itemId, finalQty, { metadata: meta });
-                delivered.push({ itemId, qty: finalQty, metadata: meta });
+            const deliverFromNode = async (targetNode, targetId, isExtra) => {
+                const dropsInput = resolveDropsFor(targetNode);
+                const targetDelivered = [];
+                for (const drop of dropsInput) {
+                    const itemId = String(drop.itemId || drop.item || '').trim();
+                    if (!itemId) continue;
+                    const chance = drop.chance !== undefined ? Math.max(0, Math.min(1, Number(drop.chance))) : 1;
+                    if (chance < 1 && rng() > chance) continue;
+                    const minQ = Math.max(1, toInt(drop.min ?? drop.qty ?? 1, 1));
+                    const maxQ = Math.max(minQ, toInt(drop.max ?? minQ, minQ));
+                    const rolled = minQ + Math.floor(rng() * ((maxQ - minQ) + 1));
+                    const finalQty = Math.max(1, Math.round(rolled * globalYieldMult * bonus.yieldMultiplier * ritualYieldMult));
+                    const itemVis = resolveItemMetaPt(itemId, drop.label || null);
+                    const meta = {
+                        instanceId: makeInstanceId('itm'),
+                        tier: getTierNumber(drop.tier ?? targetNode.tier ?? 1),
+                        stage: drop.stage || 'raw',
+                        nodeId: targetId,
+                        skillId,
+                        gatheredAt: now(),
+                        ...(isExtra ? { areaGather: true, primaryNodeId: nodeId } : {}),
+                    };
+                    await invApi.inventory.add(player, itemId, finalQty, { metadata: meta });
+                    const entry = {
+                        itemId,
+                        label: itemVis.label,
+                        icon: itemVis.icon,
+                        qty: finalQty,
+                        metadata: meta,
+                    };
+                    delivered.push(entry);
+                    targetDelivered.push({ itemId, label: itemVis.label, icon: itemVis.icon, qty: finalQty });
+                }
+                if (isExtra && targetDelivered.length > 0) {
+                    bonusProc = true;
+                    areaTargets.push({
+                        nodeId: targetId,
+                        nodeLabel: String(targetNode.label || targetId),
+                        position: targetNode.position ? { ...targetNode.position } : null,
+                        items: targetDelivered,
+                    });
+                }
+            };
+
+            await deliverFromNode(nodeDef, nodeId, false);
+            for (const extraNode of extraNodes) {
+                const extraId = String(extraNode.id || '').trim();
+                if (!extraId) continue;
+                await deliverFromNode(extraNode, extraId, true);
             }
         } catch (err) {
             if (invApi.inventory.remove) {
@@ -1102,7 +1217,26 @@ function createLifeSkillService({
 
         const discovery = await discoverNode(player, nodeDef, opts);
         const xpBase = Math.max(0, toInt(nodeDef.xp ?? nodeDef.xpGain ?? 15, 15));
-        const xpResult = await grantSkillXp(player, skillId, xpBase, { source: `gather:${nodeId}` });
+        const extraXpBase = extraNodes.reduce((acc, en) => acc + Math.max(0, Math.round(toInt(en.xp ?? en.xpGain ?? 10, 10) * 0.5)), 0);
+        const xpResult = await grantSkillXp(player, skillId, xpBase + extraXpBase, { source: `gather:${nodeId}` });
+
+        const nodeLabel = String(nodeDef.label || nodeId);
+        const skillLabel = resolveGatherSkillLabel(skillId);
+        const toolSummary = toolResult?.tool
+            ? (() => {
+                const tVis = resolveItemMetaPt(toolResult.tool.itemId, toolResult.tool.label || toolResult.tool.itemId);
+                return {
+                    itemId: toolResult.tool.itemId,
+                    label: toolResult.tool.label || tVis.label,
+                    toolType: toolResult.tool.toolType || SKILL_META[skillId]?.toolType || null,
+                    tier: toolResult.equippedTier ?? getTierNumber(toolResult.tool.tier ?? 1),
+                };
+            })()
+            : null;
+        const primaryIcon = nodeDef.icon || delivered[0]?.icon || SKILL_META[skillId]?.icon || null;
+        const nodePosition = nodeDef.position && typeof nodeDef.position === 'object'
+            ? { ...nodeDef.position }
+            : null;
 
         await database.appendLedger({
             ref,
@@ -1115,23 +1249,41 @@ function createLifeSkillService({
             xp_delta: xpResult?.amount || 0,
         });
 
-        emit('viccs:lifeskill:gathered', {
+        const gatherPayload = {
             player,
             characterId: charId,
             nodeId,
+            nodeLabel,
             skillId,
+            skillLabel,
+            position: nodePosition,
+            tool: toolSummary,
+            icon: primaryIcon,
+            ritual,
+            bonusProc,
+            areaTargets,
             items: delivered,
             toolWear: wearResult,
             newlyDiscovered: discovery.newlyDiscovered,
             xpResult,
             ref,
-        });
+        };
+
+        emit('viccs:lifeskill:gathered', gatherPayload);
 
         return {
             ok: true,
             ref,
             nodeId,
+            nodeLabel,
             skillId,
+            skillLabel,
+            position: nodePosition,
+            tool: toolSummary,
+            icon: primaryIcon,
+            ritual,
+            bonusProc,
+            areaTargets,
             items: delivered,
             toolWear: wearResult,
             newlyDiscovered: discovery.newlyDiscovered,

@@ -95,6 +95,23 @@ function sanitizeKind(raw, fallback = 'drop') {
     return clean || fallback;
 }
 
+function resolveInteractionKey(kind, rawKey) {
+    if (kind === 'node' || kind === 'station') return 'alt+f';
+    const clean = String(rawKey ?? '').trim().toLowerCase();
+    if (clean === 'alt+f') return 'alt+f';
+    return 'f';
+}
+
+function copyMetaFields(src, target) {
+    if (!src || !target) return target;
+    target.interactionKey = resolveInteractionKey(src.kind, src.interactionKey);
+    if (src.distanceM !== undefined) target.distanceM = src.distanceM;
+    if (src.promptDistance !== undefined) target.promptDistance = src.promptDistance;
+    if (src.beacon !== undefined) target.beacon = Boolean(src.beacon);
+    if (src.intensity !== undefined) target.intensity = src.intensity;
+    return target;
+}
+
 function resolveLootableLabel(entry) {
     if (!entry || typeof entry !== 'object') return 'Item';
     if (entry.label) return sanitizeLabel(entry.label);
@@ -204,6 +221,7 @@ function createWorldDropService({
 
         const itemId = input.itemId ? String(input.itemId).trim().slice(0, 64) : null;
         const kind = sanitizeKind(input.kind, 'drop');
+        const interactionKey = resolveInteractionKey(kind, input.interactionKey);
         const label = input.label
             ? sanitizeLabel(input.label)
             : (itemId ? humanizeId(itemId) : humanizeId(id));
@@ -212,15 +230,24 @@ function createWorldDropService({
             id,
             label,
             kind,
+            interactionKey,
             itemId,
             pos,
             expiresAt,
             createdAt: ts,
             source: 'dynamic',
         };
+        const rawDistM = toFiniteNumber(input.distanceM);
+        if (rawDistM !== null) record.distanceM = Math.round(clamp(rawDistM, 3, 30, 12));
+        const rawPrompt = toFiniteNumber(input.promptDistance);
+        if (rawPrompt !== null) record.promptDistance = Math.round(clamp(rawPrompt, 25, 2000, 280));
+        if (input.beacon !== undefined) record.beacon = Boolean(input.beacon);
+        const rawIntensity = toFiniteNumber(input.intensity);
+        if (rawIntensity !== null) record.intensity = Math.round(clamp(rawIntensity, 0.1, 1.0, 0.7) * 100) / 100;
+
         dynamicDrops.set(id, record);
         evictDynamicIfNeeded();
-        return { ok: true, drop: { id: record.id, label: record.label, kind: record.kind, pos: { ...record.pos } } };
+        return { ok: true, drop: copyMetaFields(record, { id: record.id, label: record.label, kind: record.kind, pos: { ...record.pos } }) };
     }
 
     function removeDrop(raw) {
@@ -275,10 +302,12 @@ function createWorldDropService({
             const id = `loot:${key}`;
             // Se houver drop dinamico com mesmo id, dinamico tem precedencia.
             if (dynamicDrops.has(id)) continue;
+            const lootKind = sanitizeKind(entry.kind, 'loot');
             out.push({
                 id,
                 label: resolveLootableLabel(entry),
-                kind: sanitizeKind(entry.kind, 'loot'),
+                kind: lootKind,
+                interactionKey: resolveInteractionKey(lootKind, entry.interactionKey),
                 pos,
                 source: 'hmp-loot',
             });
@@ -292,20 +321,20 @@ function createWorldDropService({
         const lootables = collectLootables();
         const combined = [];
         for (const drop of dynamicDrops.values()) {
-            combined.push({
+            combined.push(copyMetaFields(drop, {
                 id: drop.id,
                 label: drop.label,
                 kind: drop.kind,
                 pos: { ...drop.pos },
-            });
+            }));
         }
         for (const item of lootables) {
-            combined.push({
+            combined.push(copyMetaFields(item, {
                 id: item.id,
                 label: item.label,
                 kind: item.kind,
                 pos: { ...item.pos },
-            });
+            }));
         }
         return combined;
     }
@@ -326,7 +355,7 @@ function createWorldDropService({
             ranked.push({ item, distSq });
         }
         ranked.sort((a, b) => a.distSq - b.distSq);
-        return ranked.slice(0, safeMaxPerPlayer).map((r) => ({
+        return ranked.slice(0, safeMaxPerPlayer).map((r) => copyMetaFields(r.item, {
             id: r.item.id,
             label: r.item.label,
             kind: r.item.kind,
@@ -339,7 +368,7 @@ function createWorldDropService({
         let sig = '';
         for (let i = 0; i < items.length; i += 1) {
             const it = items[i];
-            sig += `${it.id}|${it.label}|${it.kind}|${Math.round(it.pos.x)},${Math.round(it.pos.y)},${Math.round(it.pos.z)};`;
+            sig += `${it.id}|${it.label}|${it.kind}|${it.interactionKey || ''}|${it.distanceM ?? ''}|${it.promptDistance ?? ''}|${it.beacon ? 1 : 0}|${it.intensity ?? ''}|${Math.round(it.pos.x)},${Math.round(it.pos.y)},${Math.round(it.pos.z)};`;
         }
         return sig;
     }

@@ -37,9 +37,9 @@ const REQUIRED_ICONS = [
     'UI_T_Maxima.png',
     'UI_T_Sun_Syrup.png',
     'UI_T_Girding.png',
-    'UI_T_Small_Plant.png',
-    'UI_T_Medium_Plant.png',
-    'UI_T_Large_Plant.png',
+    'UI_T_Dittany.png',
+    'UI_T_Mallowsweet_Plant.png',
+    'UI_T_Icons_Fluxweed.png',
     'UI_T_Collections_Plants.png',
     'UI_T_Collections_Potions.png',
 ];

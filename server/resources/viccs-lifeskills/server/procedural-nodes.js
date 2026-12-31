@@ -306,6 +306,14 @@ function createProceduralNodeRegistry(options = {}) {
         }
     }
 
+    function normalizeMapId(rawMap) {
+        const clean = String(rawMap || cfg.openWorldMap || 'Overland').trim();
+        if (!clean) return String(cfg.openWorldMap || 'Overland');
+        const sanitized = clean.replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 64);
+        if (!sanitized || sanitized.includes('..')) return String(cfg.openWorldMap || 'Overland');
+        return sanitized;
+    }
+
     function buildAuthoritativeDef(candidate, mapId) {
         if (!candidate || typeof candidate !== 'object') return null;
         const skillId = String(candidate.skillId || '').trim().toLowerCase();
@@ -317,8 +325,7 @@ function createProceduralNodeRegistry(options = {}) {
         const z = Number(candidate.z ?? candidate.position?.z);
         if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return null;
 
-        const cleanMap = String(mapId || candidate.mapId || cfg.openWorldMap).trim() || cfg.openWorldMap;
-        if (cleanMap.toLowerCase() !== String(cfg.openWorldMap).toLowerCase()) return null;
+        const cleanMap = normalizeMapId(mapId || candidate.mapId);
 
         const rawItem = String(candidate.itemId || '').trim().toLowerCase();
         const itemId = meta.allowedItems.has(rawItem) ? rawItem : meta.defaultItemId;
@@ -336,7 +343,7 @@ function createProceduralNodeRegistry(options = {}) {
             skillId,
             skill: skillId,
             label,
-            mapId: cfg.openWorldMap,
+            mapId: cleanMap,
             tier: 1,
             requiredLevel: 1,
             requiredTool: meta.requiredTool,

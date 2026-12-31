@@ -1017,7 +1017,7 @@ function playOllivandersWandCutscene(payload = {}) {
         for (const h of [hWave, hSparks, hMotes]) {
             if (h > 0) wandCutsceneVfxHandles.push(h);
         }
-        playLocalSfx(audioCfg.wandAcquired || 'COM_38_Chest_Appearing_Stinger');
+        playLocalSfx(audioCfg.wandAcquired || 'fgb_magic_item_pickup_Play');
         emitCutsceneSubtitle(true, 'Gerbold Olivaras', 'Extraordinário... Uma combinação poderosa. A varinha escolheu o bruxo!');
     }, 3100));
 

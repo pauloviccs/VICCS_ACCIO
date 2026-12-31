@@ -1,0 +1,99 @@
+/* ═══════════════════════════════════════════════════════════════
+   VICCS Accio — Gather Loot Fly Arc (Fixed Pool: 10 Nodes)
+   Quadratic Bezier arc from node screen point to #hud-inv-hint.
+   Pure GPU compositing (translate3d + scale + opacity).
+   No glass blur, no emojis, prefers-reduced-motion.
+   ═══════════════════════════════════════════════════════════════ */
+
+.hud-gather-fly-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 28;
+}
+
+.hud-root.editor-mode .hud-gather-fly-layer {
+    display: none;
+}
+
+.viccs-gfly-node {
+    --gfly-color: #E8C56B;
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 44px;
+    height: 44px;
+    margin-left: -22px;
+    margin-top: -22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    user-select: none;
+    will-change: transform, opacity;
+    transform: translate3d(-9999px, -9999px, 0) scale(0.5);
+    opacity: 0;
+}
+
+.viccs-gfly-node.is-hidden {
+    opacity: 0 !important;
+    visibility: hidden;
+}
+
+.viccs-gfly-glow {
+    position: absolute;
+    inset: -6px;
+    border-radius: 50%;
+    background: radial-gradient(
+        circle,
+        color-mix(in srgb, var(--gfly-color) 52%, transparent) 0%,
+        color-mix(in srgb, var(--gfly-color) 18%, transparent) 52%,
+        transparent 75%
+    );
+    pointer-events: none;
+}
+
+.viccs-gfly-icon {
+    position: relative;
+    width: 34px;
+    height: 34px;
+    object-fit: contain;
+    pointer-events: none;
+    filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.85));
+}
+
+.viccs-gfly-qty {
+    position: absolute;
+    right: -4px;
+    bottom: -3px;
+    padding: 1px 5px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #5A1A26 0%, #3A0E16 100%);
+    border: 1px solid #D9B15F;
+    color: #F7E8C2;
+    font-family: "JetBrains Mono", "Cinzel", monospace;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+
+/* Pulse on #hud-inv-hint when an item arrives */
+#hud-inv-hint.viccs-inv-pulse {
+    animation: viccsInvArrivePulse 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes viccsInvArrivePulse {
+    0% { transform: scale(1); }
+    42% { transform: scale(1.22); }
+    100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #hud-inv-hint.viccs-inv-pulse {
+        animation: none !important;
+    }
+}

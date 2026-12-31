@@ -9,10 +9,12 @@
       "server/main.js"
     ],
     "clientScripts": [
+      "client/gather-vfx.js",
       "client/main.js",
       "client/procedural-nodes.js"
     ],
     "files": [
+      "client/gather-vfx.js",
       "client/main.js",
       "client/procedural-nodes.js",
       "ui/**/*"

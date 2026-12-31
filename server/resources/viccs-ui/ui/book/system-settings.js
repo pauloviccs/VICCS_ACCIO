@@ -199,3 +199,4 @@
 
     return Object.freeze({ DEFAULTS, normalizePrefs, render });
 });
+

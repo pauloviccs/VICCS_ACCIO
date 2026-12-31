@@ -167,8 +167,8 @@ const DEFAULT_QUEST_MEDIA_CONFIG = Object.freeze({
         enabled: true,
         questAccepted: 'UI_OwlMail_Envelope_Open',
         questStep: 'fgb_magic_item_pickup_Play',
-        questCompleted: 'COM_38_Chest_Appearing_Stinger',
-        wandAcquired: 'COM_38_Chest_Appearing_Stinger',
+        questCompleted: 'fgb_magic_item_pickup_Play',
+        wandAcquired: 'fgb_magic_item_pickup_Play',
         wandPickup: 'fgb_magic_item_pickup_Play',
         portkeyActivated: 'accio_cast',
     },
@@ -253,7 +253,10 @@ function emitQuestAudio(player, audioKey) {
     if (!player || player.connected === false) return false;
     const cfg = questMediaConfig.questsAudio || {};
     if (cfg.enabled === false) return false;
-    const wwiseEvent = String(cfg[audioKey] || audioKey || '').trim();
+    const rawEvent = String(cfg[audioKey] || audioKey || '').trim();
+    const wwiseEvent = rawEvent.toLowerCase() === 'com_38_chest_appearing_stinger'
+        ? 'fgb_magic_item_pickup_Play'
+        : rawEvent;
     if (!wwiseEvent) return false;
     try {
         ViccsUi?.audioCue?.(player, wwiseEvent, 3);
@@ -626,8 +629,12 @@ async function emitQuestRewardNotification(player, payload = {}) {
     if (!player || player.connected === false || typeof player.emit !== 'function') return false;
     const house = payload.house || await resolvePlayerHouseTheme(player);
     const body = buildQuestRewardPayload({ ...payload, house });
+    const rawSound = String(payload.sound || 'fgb_magic_item_pickup_Play').trim();
+    const safeSound = rawSound.toLowerCase() === 'com_38_chest_appearing_stinger'
+        ? 'fgb_magic_item_pickup_Play'
+        : rawSound;
     try {
-        ViccsUi?.audioCue?.(player, payload.sound || 'stinger', 3);
+        ViccsUi?.audioCue?.(player, safeSound, 3);
     } catch (_) { }
     try {
         player.emit('viccs:quests:reward:show', JSON.stringify(body));

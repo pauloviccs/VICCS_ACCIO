@@ -228,3 +228,4 @@ test('Contrato estático: viccs-lifeskills/server/main.js usa exports reais e re
     assert.doesNotMatch(tabSrc, /id:\s*'woodcraft'/, 'não pode restar woodcraft');
     assert.doesNotMatch(tabSrc, /id:\s*'processing'/, 'não pode restar processing');
 });
+

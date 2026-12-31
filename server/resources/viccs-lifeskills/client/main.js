@@ -16,10 +16,61 @@
     let stationOpen = false;
     let pendingPayload = null;
     let pendingResult = null;
+    let pendingReveal = false;
     let pendingTimer = null;
+    let showTimer = null;
     let controlLease = null;
     let escapeDisposer = null;
     const eventDisposers = [];
+
+    const audioPrefs = {
+        sfxEnabled: true,
+        volume: 0.7,
+    };
+
+    const gatherVfxModule = (() => {
+        if (globalThis.ViccsGatherVfx && typeof globalThis.ViccsGatherVfx.createGatherVfxController === 'function') {
+            return globalThis.ViccsGatherVfx;
+        }
+        try {
+            if (typeof require === 'function') return require('./gather-vfx');
+        } catch (_) {}
+        return null;
+    })();
+
+    const hmpAudio = (() => {
+        try { return Imports.get('hmp-audio'); } catch (_) { return null; }
+    })();
+
+    const gatherVfx = gatherVfxModule && typeof gatherVfxModule.createGatherVfxController === 'function'
+        ? gatherVfxModule.createGatherVfxController({
+            localPlayer: typeof LocalPlayer !== 'undefined' ? LocalPlayer : null,
+            shapes: typeof Shapes !== 'undefined' ? Shapes : null,
+            fx: typeof Fx !== 'undefined' ? Fx : null,
+            audio: typeof Audio !== 'undefined' ? Audio : null,
+            hmpAudio,
+            camera: typeof Camera !== 'undefined' ? Camera : null,
+            events: typeof Events !== 'undefined' ? Events : null,
+            isAudioAllowed: () => audioPrefs.sfxEnabled !== false && audioPrefs.volume > 0,
+            getAudioVolume: () => audioPrefs.volume,
+            logger,
+        })
+        : null;
+
+    function applyAudioPrefs(raw) {
+        const src = raw && typeof raw === 'object'
+            ? (raw.notifications && typeof raw.notifications === 'object' ? raw.notifications : raw)
+            : {};
+        if ('sfxEnabled' in src) {
+            audioPrefs.sfxEnabled = src.sfxEnabled !== false;
+        }
+        if ('volume' in src && src.volume !== '' && src.volume !== null && src.volume !== undefined) {
+            const vol = Number(src.volume);
+            if (Number.isFinite(vol)) {
+                audioPrefs.volume = Math.max(0, Math.min(1, vol));
+            }
+        }
+    }
 
     function parseJsonSafe(raw, fallback = {}) {
         if (typeof raw === 'string') {
@@ -43,6 +94,24 @@
         if (pendingTimer) {
             clearTimeout(pendingTimer);
             pendingTimer = null;
+        }
+    }
+
+    function clearShowTimer() {
+        if (showTimer) {
+            clearTimeout(showTimer);
+            showTimer = null;
+        }
+    }
+
+    function revealStationView() {
+        clearShowTimer();
+        if (!stationOpen || stationView < 0) return;
+        try {
+            Web.showView(stationView);
+            Web.focusView(stationView, true);
+        } catch (err) {
+            logger.warn(`Erro ao exibir/focar WebView da estação: ${err instanceof Error ? err.message : String(err)}`);
         }
     }
 
@@ -118,9 +187,10 @@
         }
     }
 
-    function flushPending() {
+    function flushPending(opts = {}) {
         if (stationView < 0) return;
         clearPendingTimer();
+        const shouldReveal = Boolean(opts.reveal || pendingReveal);
         if (pendingPayload !== null) {
             const payload = pendingPayload;
             pendingPayload = null;
@@ -139,6 +209,14 @@
                 logger.warn(`Erro ao enviar resultado à WebView da estação: ${err instanceof Error ? err.message : String(err)}`);
             }
         }
+        if (shouldReveal && stationOpen) {
+            pendingReveal = false;
+            clearShowTimer();
+            showTimer = setTimeout(() => {
+                showTimer = null;
+                revealStationView();
+            }, 16);
+        }
     }
 
     function schedulePendingFlush() {
@@ -146,8 +224,8 @@
         pendingTimer = setTimeout(() => {
             pendingTimer = null;
             if (!stationOpen || stationView < 0) return;
-            if (pendingPayload !== null || pendingResult !== null) {
-                flushPending();
+            if (pendingPayload !== null || pendingResult !== null || pendingReveal) {
+                flushPending({ reveal: pendingReveal });
             }
         }, 350);
     }
@@ -176,7 +254,7 @@
 
         Web.on(stationView, 'ready', () => {
             stationReady = true;
-            if (stationOpen) flushPending();
+            if (stationOpen) flushPending({ reveal: pendingReveal });
         });
 
         Web.on(stationView, 'lifeskill:station:craft', (raw) => {
@@ -204,16 +282,11 @@
         emitMenuState(true);
         bindEscapeKey();
 
-        try {
-            Web.showView(stationView);
-            Web.focusView(stationView, true);
-        } catch (err) {
-            logger.warn(`Erro ao exibir/focar WebView da estação: ${err instanceof Error ? err.message : String(err)}`);
-        }
-
+        // Emite novo payload ANTES de exibir a WebView para eliminar flicker de frame antigo/vazio
         pendingPayload = data;
+        pendingReveal = true;
         if (stationReady) {
-            flushPending();
+            flushPending({ reveal: true });
         } else {
             schedulePendingFlush();
         }
@@ -221,8 +294,10 @@
 
     function closeStation() {
         clearPendingTimer();
+        clearShowTimer();
         pendingPayload = null;
         pendingResult = null;
+        pendingReveal = false;
         const wasOpen = stationOpen;
         stationOpen = false;
         unbindEscapeKey();
@@ -291,8 +366,30 @@
         }
     });
 
+    trackEvent('viccs:ui:notifications:prefs', (raw) => {
+        applyAudioPrefs(parseJsonSafe(raw, {}));
+    });
+
+    trackEvent('viccs:lifeskill:gatherStarted', (raw) => {
+        if (!gatherVfx) return;
+        gatherVfx.startGather(parseJsonSafe(raw, {}));
+    });
+
+    trackEvent('viccs:lifeskill:gathered', (raw) => {
+        if (!gatherVfx) return;
+        gatherVfx.completeGather(parseJsonSafe(raw, {}));
+    });
+
+    trackEvent('viccs:lifeskill:gatherCancelled', () => {
+        if (!gatherVfx) return;
+        gatherVfx.cancel('event');
+    });
+
     Events.on('resourceStop', (name) => {
         if (name && name !== RESOURCE_NAME) return;
+        if (gatherVfx) {
+            try { gatherVfx.stop(); } catch (_) {}
+        }
         destroyView();
         if (typeof Events !== 'undefined' && typeof Events.off === 'function') {
             for (const entry of eventDisposers) {

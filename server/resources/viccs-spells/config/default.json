@@ -714,7 +714,7 @@
       "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast_Revelio.ABL_WandCast_Revelio",
       "muzzleVfx": "/Game/VFX/Particles/Magic/Lumos/VFX_NS_Lumos_LensFlare_Muzzle.VFX_NS_Lumos_LensFlare_Muzzle",
       "impactVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies",
-      "castSfx": "COM_38_Chest_Appearing_Stinger"
+      "castSfx": "fgb_magic_item_pickup_Play"
     },
     {
       "id": "Expulso",

@@ -47,18 +47,24 @@ test('3013b: viccs-characters/client/main.js ancora jogador no criador e impede 
     listeners.get('viccs:characters:creator:backdrop')(JSON.stringify({
         enabled: true, x: 587189.69, y: -632313.69, z: -74909.13,
     }));
-    assert.equal(collision, false, 'Deve desligar colisao durante criador');
+    assert.equal(collision, true, 'Deve manter colisao LIGADA durante criador para evitar MOVE_Falling');
     assert.ok(velCleared >= 1 && fallReset >= 1, 'Deve limpar velocidade e resetar queda');
-    assert.equal(intervals.size, 1, 'Deve manter ancora ativa');
+    assert.equal(intervals.size, 1, 'Deve manter guarda de limbo ativa');
 
-    // Simula engine descongelando queda (-5000 cm abaixo)
+    // Enquanto esta no chao normal (pequeno ajuste de ground-snap), NAO reposiciona
+    pos = { x: 587189.69, y: -632313.69, z: -74930.0 };
+    for (const fn of intervals.values()) fn();
+    assert.equal(pos.z, -74930.0, 'Nao deve interromper personagem apoiado no chao');
+
+    // Simula queda real abaixo do piso (-5000 cm) -> resgata acima do piso mantendo colisao
     pos = { x: 587189.69, y: -632313.69, z: -79909.13 };
     for (const fn of intervals.values()) fn();
-    assert.equal(pos.z, -74909.13, 'Deve repuxar jogador de volta ao anchor sem cair no limbo');
+    assert.equal(pos.z, -74909.13 + 25, 'Deve repuxar jogador acima do piso ao cair no limbo');
+    assert.equal(collision, true, 'Deve manter colisao ligada apos resgate');
 
     // Sai do criador -> restaura colisao e limpa timer
     listeners.get('viccs:characters:creator:backdrop')(JSON.stringify({ enabled: false }));
-    assert.equal(collision, true, 'Deve restaurar colisao ao sair');
+    assert.equal(collision, true, 'Deve manter colisao ativa ao sair');
     assert.equal(intervals.size, 0, 'Deve encerrar timer da ancora');
 });
 
@@ -160,3 +166,4 @@ test('3013b: mods-registry.default.json possui 15 mods verificados sem BOM (incl
         assert.ok(ids.has(id), `Mod verificado ausente: ${id}`);
     }
 });
+

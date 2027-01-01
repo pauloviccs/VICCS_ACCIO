@@ -433,11 +433,20 @@ Events.on('viccs:characters:creator:heightConfig', (raw) => {
     Events.emit('viccs:creator:heightConfig', parseJsonSafe(raw, {}));
 });
 
-// ── Anti-limbo no Criador de Personagem (impede queda enquanto o mapa carrega) ──
+// ── Anti-limbo no Criador de Personagem (mantém colisão ativa para evitar pose de queda) ──
+const CREATOR_LIMBO_DROP_CM = 250;
 let creatorAnchor = null;
 let creatorAnchorTimer = null;
+let creatorSettleTimers = [];
+
+function clearCreatorSettleTimers() {
+    while (creatorSettleTimers.length > 0) {
+        try { clearTimeout(creatorSettleTimers.pop()); } catch (_) {}
+    }
+}
 
 function stopCreatorBackdropAnchor({ restoreCollision = true } = {}) {
+    clearCreatorSettleTimers();
     if (creatorAnchorTimer) {
         clearInterval(creatorAnchorTimer);
         creatorAnchorTimer = null;
@@ -450,20 +459,35 @@ function stopCreatorBackdropAnchor({ restoreCollision = true } = {}) {
     }
 }
 
-function applyCreatorAnchorTick() {
+function settleCreatorStandingPose() {
     if (!creatorAnchor) return;
-    try { LocalPlayer?.setCollision?.(false); } catch (_) {}
+    try { LocalPlayer?.setCollision?.(true); } catch (_) {}
     try { LocalPlayer?.clearVelocity?.(); } catch (_) {}
     try { LocalPlayer?.resetFall?.(); } catch (_) {}
     try {
+        if (typeof CreatorPreview !== 'undefined' && typeof CreatorPreview?.freeze === 'function') {
+            CreatorPreview.freeze(false);
+        }
+    } catch (_) {}
+}
+
+function applyCreatorAnchorTick() {
+    if (!creatorAnchor) return;
+    // Mantém colisão SEMPRE ligada: desligar colisão coloca a capsule do UE em MOVE_Falling eterno!
+    try { LocalPlayer?.setCollision?.(true); } catch (_) {}
+    try {
         const pos = LocalPlayer?.getPosition?.();
         if (!pos) return;
+        const dz = Number(pos.z) - creatorAnchor.z;
         const dx = Number(pos.x) - creatorAnchor.x;
         const dy = Number(pos.y) - creatorAnchor.y;
-        const dz = Number(pos.z) - creatorAnchor.z;
         const distSq = (dx * dx) + (dy * dy);
-        if (Math.abs(dz) > 60 || distSq > 90000) {
-            LocalPlayer?.setPosition?.(creatorAnchor.x, creatorAnchor.y, creatorAnchor.z);
+        // Só resgata se realmente cair abaixo do piso ou sair muito da área do criador.
+        if (dz < -CREATOR_LIMBO_DROP_CM || distSq > 250000) {
+            try { LocalPlayer?.clearVelocity?.(); } catch (_) {}
+            try { LocalPlayer?.resetFall?.(); } catch (_) {}
+            try { LocalPlayer?.setPosition?.(creatorAnchor.x, creatorAnchor.y, creatorAnchor.z + 25); } catch (_) {}
+            try { LocalPlayer?.setCollision?.(true); } catch (_) {}
         }
     } catch (_) {}
 }
@@ -481,9 +505,13 @@ Events.on('viccs:characters:creator:backdrop', (raw) => {
         return;
     }
     creatorAnchor = { x, y, z };
-    applyCreatorAnchorTick();
+    clearCreatorSettleTimers();
+    settleCreatorStandingPose();
+    // Após streaming/ground-snap do teleporte, libera eventuais poses MOVE_Falling residuais.
+    creatorSettleTimers.push(setTimeout(settleCreatorStandingPose, 900));
+    creatorSettleTimers.push(setTimeout(settleCreatorStandingPose, 2400));
     if (creatorAnchorTimer) clearInterval(creatorAnchorTimer);
-    creatorAnchorTimer = setInterval(applyCreatorAnchorTick, 120);
+    creatorAnchorTimer = setInterval(applyCreatorAnchorTick, 200);
 });
 
 Events.on('worldReady', () => {

@@ -84,3 +84,21 @@ test('5. smoke-1210 testa status, squid, broom, frames e rejeita ação inválid
     assert.equal(fr.ok, true);
     assert.equal(fr.stats.fps, 60);
 });
+
+test('6. manifest.v1.21.0.prepared.json: requiredFiles SHA-256 batem 100% com client/ e lista 48 resources (incl. viccs-housing)', () => {
+    const crypto = require('node:crypto');
+    const mPath = path.join(REPO_ROOT, '.agent/vps/updates/1.21.0.0.0.14e/launcher/manifest.v1.21.0.prepared.json');
+    if (!fs.existsSync(mPath)) return;
+    const raw = fs.readFileSync(mPath);
+    assert.equal(raw[0] === 0xEF && raw[1] === 0xBB && raw[2] === 0xBF, false, 'manifest.v1.21.0.prepared.json deve estar sem BOM');
+    const m = JSON.parse(raw.toString('utf8'));
+    assert.equal(m.clientRuntime.arcanempVersion, '1.21.0');
+    assert.equal(m.resources.count, 48);
+    assert.ok(m.resources.items.some((r) => r.name === 'viccs-housing'));
+    for (const rf of m.clientRuntime.requiredFiles || []) {
+        const fp = path.join(REPO_ROOT, 'client', rf.path);
+        const h = crypto.createHash('sha256').update(fs.readFileSync(fp)).digest('hex');
+        assert.equal(String(rf.sha256 || '').toLowerCase(), h.toLowerCase(), `SHA-256 divergente em requiredFiles: ${rf.path}`);
+    }
+});
+

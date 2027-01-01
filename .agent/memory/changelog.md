@@ -1,5 +1,16 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.66] — 2027-01-01
+
+### Migração ArcaneMP `v1.21.1` (`1.21.1.0.0.14f`): Epic Games, Wand Look (`v9`), Fix `isEquipped` & Housing no Dashboard
+- **OBRIGATÓRIO PARA JOGADORES E SERVIDOR:** atualização conjunta para **`ArcaneMP v1.21.1`** (corrige boot na Epic Games, troca de estilo visível para terceiros e Elder Wand/varinha padrão invisíveis).
+- **Wand Look (server-authoritative appearance):** migration **`v9`** (`viccs_character_wands.wand_look_json`), helper `viccs-characters/server/wand-look.js` (cor/textura `shaft`/`handle`, `scale`/`length` `0.5..2.0`, guarda Elder Wand), reapply no spawn/relog e fix `player.wand.isEquipped()` → `equipped()` em `viccs-lifeskills/server/main.js:536`.
+- **Smoke Test Staff (`/testwand1211`):** `viccs-admin/server/smoke-wand-1211.js` (`status`, `color`, `scale`, `length`, `texture`, `reset`, `elder`, `transmog`).
+- **Housing no Dashboard de Balanceamento:** criado `viccs-housing/config/balance.manifest.json` (`13º` manifesto descoberto automaticamente por `manifestEngine.mjs`: tiers, tetos `60/120/220`, preços, vantagens com teto, baú `40/70/100`, score/anti-spam, ranking sazonal, RBAC, histórico e undo) + **hot-reload `5s`** em `viccs-housing/server/main.js`.
+- **Pacotes & Manifest sem BOM:** `arcanemp-client-1.21.1.zip` (`9c50a860…`, `325.728.215` B, `CRC=OK`), `server_1.21.1.0.0.14f.zip` (`ff6ee9c4…`, `240.430.724` B, `CRC=OK LEAKS=0 BOM=0 MANIFEST_NO_BOM=True RES_COUNT=48 CF_MODS=16`), rollback `pre_14f_14e`.
+
+---
+
 ## [0.4.65] — 2027-01-01
 
 ### Migração ArcaneMP `v1.21.0` (`1.21.0.0.0.14e`) & Sistema de Housing Instanciado (`1.20.3.0.0.14d`)

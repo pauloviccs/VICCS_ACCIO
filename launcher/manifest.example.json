@@ -10,10 +10,10 @@
     "installerUrl": "http://45.146.81.41:27080/launcher/Accio_RP_Launcher_0.0.10_x64-setup.exe",
     "installerSha256": "",
     "releaseNotes": [
-      "[OBRIGATORIA] Runtime atualizado para ArcaneMP v1.21.0 — players e servidor devem atualizar juntos.",
-      "Voice normalization: microfones baixos e altos nivelados (grito continua mais alto; mic muito baixo pode levar alguns segundos de fala para ajustar).",
-      "CEF/AMD: paginas desenhadas na CPU em drivers AMD anteriores ao Adrenalin 26.1.1 (ou apos 2 crashes de GPU seguidos); 1 processo por resource e limite de 32 paginas de billboard (Accio usa 0/32).",
-      "Correcao nativa de Error_ModStageFailed (arquivos travados/read-only) e sincronizacao de roupas/alturas."
+      "[OBRIGATORIA] Runtime atualizado para ArcaneMP v1.21.1 — players e servidor devem atualizar juntos.",
+      "Compatibilidade Epic Games corrigida (v1.21.0 recusava iniciar na versao Epic Games).",
+      "Varinhas (Wand Look): correcao da Elder Wand/varinha padrao invisiveis para outros jogadores e da troca de estilo; suporte server-authoritative a cor, textura, escala e comprimento (persistidos no servidor).",
+      "Inclui Housing instanciado (viccs-housing, 48 resources), voice normalization e billboard budget 0/32."
     ]
   },
   "servers": {
@@ -35,9 +35,9 @@
     }
   },
   "clientRuntime": {
-    "arcanempVersion": "1.21.0",
+    "arcanempVersion": "1.21.1",
     "frameworkVersion": "46.1.0",
-    "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.21.0.zip",
+    "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.21.1.zip",
     "archiveSha256": "",
     "requiredFiles": []
   },

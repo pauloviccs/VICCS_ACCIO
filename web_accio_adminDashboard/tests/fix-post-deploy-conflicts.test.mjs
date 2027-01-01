@@ -120,7 +120,7 @@ describe('manifestEngine — Prevenção de falsos conflitos pós-deploy fb07b9b
       overridesDir: emptyOverrides,
     });
     const list = realEngine.listResourcesSummary();
-    assert.equal(list.length, 12);
+    assert.equal(list.length, 13);
     for (const res of list) {
       assert.equal(res.stats.conflictCount, 0, `${res.resource} não deve ter conflitos em servidor limpo`);
     }

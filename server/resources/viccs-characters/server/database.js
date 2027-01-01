@@ -131,6 +131,14 @@ function createDatabase({ mysql, logger }) {
                         ADD COLUMN IF NOT EXISTS height_scale DECIMAL(4,2) NOT NULL DEFAULT 1.00 AFTER height_preset`,
                 ],
             },
+            {
+                version: 9,
+                name: 'add wand_look_json column for ArcaneMP v1.21.1 wand customization persistence',
+                statements: [
+                    `ALTER TABLE viccs_character_wands
+                        ADD COLUMN IF NOT EXISTS wand_look_json LONGTEXT NULL AFTER ollivanders_completed_at`,
+                ],
+            },
         ]);
 
         migrated = true;
@@ -462,6 +470,19 @@ function createDatabase({ mysql, logger }) {
         return await getProfile(characterId);
     }
 
+    async function saveWandLook(characterId, rawLook) {
+        const cid = Number(characterId);
+        if (!Number.isSafeInteger(cid) || cid <= 0) return null;
+        const { normalizeWandLook } = require('./wand-look');
+        const normalized = normalizeWandLook(rawLook);
+        const json = normalized ? JSON.stringify(normalized) : null;
+        await mysql.update(
+            'UPDATE viccs_character_wands SET wand_look_json = ? WHERE character_id = ?',
+            [json, cid],
+        );
+        return await getWand(cid);
+    }
+
     return {
         isMigrated: () => migrated,
         init,
@@ -475,6 +496,7 @@ function createDatabase({ mysql, logger }) {
         upsertProfile,
         upsertWand,
         saveIngameWandModel,
+        saveWandLook,
         updateSortingResult,
         markIntroCompleted,
         updateRobesState,

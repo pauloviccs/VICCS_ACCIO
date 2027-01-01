@@ -533,7 +533,7 @@ function checkCanGather(player, nodeDef, skillId, { equippedTool, toolsApi, cata
         player?.wandReady === false
         || player?.wandEquipped === false
         || player?.hasWand === false
-        || (typeof player?.wand?.isEquipped === 'function' && player.wand.isEquipped() === false)
+        || (typeof player?.wand?.equipped === 'function' && player.wand.equipped() === false)
     ) {
         return {
             ok: false,

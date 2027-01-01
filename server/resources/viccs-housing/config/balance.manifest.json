@@ -1,0 +1,285 @@
+{
+  "$schema": "viccs-balance-manifest",
+  "$version": "1.0.0",
+  "resource": "viccs-housing",
+  "label": "Housing — Moradias & Decoração",
+  "overrideFile": "viccs-housing.json",
+  "defaultFile": "default.json",
+  "hotReload": true,
+  "restartRequired": false,
+  "fields": [
+    {
+      "path": "featureToggles.enabled",
+      "type": "boolean",
+      "label": "Ativar sistema Housing",
+      "category": "Sistema",
+      "default": true
+    },
+    {
+      "path": "featureToggles.shopEnabled",
+      "type": "boolean",
+      "label": "Ativar loja NPC em Hogsmeade",
+      "category": "Sistema",
+      "default": true
+    },
+    {
+      "path": "featureToggles.carpentryHookEnabled",
+      "type": "boolean",
+      "label": "Ativar hook de Marcenaria",
+      "category": "Sistema",
+      "default": true
+    },
+    {
+      "path": "featureToggles.cosmeticsEnabled",
+      "type": "boolean",
+      "label": "Ativar móveis cosméticos (Cristais)",
+      "category": "Sistema",
+      "default": true
+    },
+    {
+      "path": "featureToggles.rankingEnabled",
+      "type": "boolean",
+      "label": "Ativar Ranking de Prestígio",
+      "category": "Ranking",
+      "default": true
+    },
+    {
+      "path": "season.activeSeasonKey",
+      "type": "string",
+      "label": "Chave da temporada ativa",
+      "category": "Ranking",
+      "default": "2027-S1"
+    },
+    {
+      "path": "tiers.cottage_entry.maxProps",
+      "type": "number",
+      "label": "Casa de Entrada — Teto de peças",
+      "category": "Tiers & Tetos",
+      "min": 10,
+      "max": 200,
+      "step": 5,
+      "default": 60,
+      "unit": "peças"
+    },
+    {
+      "path": "tiers.cottage_entry.rentGalleons",
+      "type": "number",
+      "label": "Casa de Entrada — Aluguel",
+      "category": "Preços (Galeões)",
+      "min": 50,
+      "max": 10000,
+      "step": 50,
+      "default": 250,
+      "unit": "G"
+    },
+    {
+      "path": "tiers.cottage_entry.buyGalleons",
+      "type": "number",
+      "label": "Casa de Entrada — Compra",
+      "category": "Preços (Galeões)",
+      "min": 200,
+      "max": 50000,
+      "step": 100,
+      "default": 1800,
+      "unit": "G"
+    },
+    {
+      "path": "tiers.cottage_entry.maxStorageSlots",
+      "type": "number",
+      "label": "Casa de Entrada — Slots do baú",
+      "category": "Baú Doméstico",
+      "min": 10,
+      "max": 150,
+      "step": 5,
+      "default": 40,
+      "unit": "slots"
+    },
+    {
+      "path": "tiers.hogsmeade_home.maxProps",
+      "type": "number",
+      "label": "Casa em Hogsmeade — Teto de peças",
+      "category": "Tiers & Tetos",
+      "min": 20,
+      "max": 300,
+      "step": 5,
+      "default": 120,
+      "unit": "peças"
+    },
+    {
+      "path": "tiers.hogsmeade_home.rentGalleons",
+      "type": "number",
+      "label": "Casa em Hogsmeade — Aluguel",
+      "category": "Preços (Galeões)",
+      "min": 100,
+      "max": 20000,
+      "step": 50,
+      "default": 650,
+      "unit": "G"
+    },
+    {
+      "path": "tiers.hogsmeade_home.buyGalleons",
+      "type": "number",
+      "label": "Casa em Hogsmeade — Compra",
+      "category": "Preços (Galeões)",
+      "min": 500,
+      "max": 100000,
+      "step": 100,
+      "default": 5500,
+      "unit": "G"
+    },
+    {
+      "path": "tiers.hogsmeade_home.maxStorageSlots",
+      "type": "number",
+      "label": "Casa em Hogsmeade — Slots do baú",
+      "category": "Baú Doméstico",
+      "min": 20,
+      "max": 200,
+      "step": 5,
+      "default": 70,
+      "unit": "slots"
+    },
+    {
+      "path": "tiers.manor_prestige.maxProps",
+      "type": "number",
+      "label": "Mansão de Prestígio — Teto de peças",
+      "category": "Tiers & Tetos",
+      "min": 60,
+      "max": 400,
+      "step": 10,
+      "default": 220,
+      "unit": "peças"
+    },
+    {
+      "path": "tiers.manor_prestige.rentGalleons",
+      "type": "number",
+      "label": "Mansão de Prestígio — Aluguel",
+      "category": "Preços (Galeões)",
+      "min": 250,
+      "max": 50000,
+      "step": 100,
+      "default": 1600,
+      "unit": "G"
+    },
+    {
+      "path": "tiers.manor_prestige.buyGalleons",
+      "type": "number",
+      "label": "Mansão de Prestígio — Compra",
+      "category": "Preços (Galeões)",
+      "min": 1000,
+      "max": 250000,
+      "step": 500,
+      "default": 15000,
+      "unit": "G"
+    },
+    {
+      "path": "tiers.manor_prestige.maxStorageSlots",
+      "type": "number",
+      "label": "Mansão de Prestígio — Slots do baú",
+      "category": "Baú Doméstico",
+      "min": 40,
+      "max": 250,
+      "step": 10,
+      "default": 100,
+      "unit": "slots"
+    },
+    {
+      "path": "advantageCaps.bedManaRegenBonusPct",
+      "type": "number",
+      "label": "Teto bônus Cama (Descanso)",
+      "category": "Vantagens Funcionais",
+      "min": 0,
+      "max": 30,
+      "step": 1,
+      "default": 15,
+      "unit": "%"
+    },
+    {
+      "path": "advantageCaps.studyXpBonusPct",
+      "type": "number",
+      "label": "Teto bônus Mesa de Estudos (XP)",
+      "category": "Vantagens Funcionais",
+      "min": 0,
+      "max": 20,
+      "step": 1,
+      "default": 8,
+      "unit": "%"
+    },
+    {
+      "path": "advantageCaps.craftingSpeedBonusPct",
+      "type": "number",
+      "label": "Teto bônus Bancada/Caldeirão",
+      "category": "Vantagens Funcionais",
+      "min": 0,
+      "max": 25,
+      "step": 1,
+      "default": 10,
+      "unit": "%"
+    },
+    {
+      "path": "advantageCaps.storageBonusSlots",
+      "type": "number",
+      "label": "Teto slots extras por Baús colocados",
+      "category": "Baú Doméstico",
+      "min": 0,
+      "max": 80,
+      "step": 5,
+      "default": 40,
+      "unit": "slots"
+    },
+    {
+      "path": "advantageCaps.socialNeedsDecayReductionPct",
+      "type": "number",
+      "label": "Teto bônus Social (Lareira/Chá)",
+      "category": "Vantagens Funcionais",
+      "min": 0,
+      "max": 25,
+      "step": 1,
+      "default": 12,
+      "unit": "%"
+    },
+    {
+      "path": "economy.sellBackRatio",
+      "type": "number",
+      "label": "Taxa de venda de volta (Galeões)",
+      "category": "Economia",
+      "min": 0.1,
+      "max": 0.9,
+      "step": 0.05,
+      "default": 0.5,
+      "unit": "ratio"
+    },
+    {
+      "path": "economy.rentDurationDays",
+      "type": "number",
+      "label": "Duração do ciclo de aluguel",
+      "category": "Economia",
+      "min": 1,
+      "max": 30,
+      "step": 1,
+      "default": 7,
+      "unit": "dias"
+    },
+    {
+      "path": "score.maxFreeDuplicates",
+      "type": "number",
+      "label": "Cópias livres antes de anti-spam",
+      "category": "Score & Anti-Spam",
+      "min": 1,
+      "max": 10,
+      "step": 1,
+      "default": 2,
+      "unit": "un"
+    },
+    {
+      "path": "score.harmonyTargetCategories",
+      "type": "number",
+      "label": "Categorias alvo para harmonia máxima",
+      "category": "Score & Anti-Spam",
+      "min": 2,
+      "max": 15,
+      "step": 1,
+      "default": 5,
+      "unit": "cat"
+    }
+  ]
+}

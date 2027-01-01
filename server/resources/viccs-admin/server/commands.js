@@ -6,12 +6,14 @@
 'use strict';
 
 const { createSmoke1210Runner } = require('./smoke-1210');
+const { createSmokeWand1211Runner } = require('./smoke-wand-1211');
 
 function registerCommands({ hmp, handlers, resolveOnlinePlayer, config, events, logger }) {
     if (config.featureToggles?.enableCommands === false) return null;
 
     const router = hmp.command.createRouter({ prefix: '[viccs-admin]', logger });
     const smoke1210 = createSmoke1210Runner({ logger });
+    const smokeWand1211 = createSmokeWand1211Runner({ logger });
 
     async function staffGuard({ player }) {
         const access = await handlers.getAccess(player);
@@ -203,6 +205,16 @@ function registerCommands({ hmp, handlers, resolveOnlinePlayer, config, events, 
         guard: staffGuard,
     }, async ({ player, args, reply }) => {
         const res = await smoke1210.run(player, args[0] || 'status', args[1] || '');
+        reply(res.message);
+    });
+
+    router.register('testwand1211', {
+        aliases: ['smokewand'],
+        description: 'Smoke test staff do Wand Look ArcaneMP v1.21.1 (status, color, scale, length, texture, reset, elder, transmog)',
+        usage: '/testwand1211 [status|color|scale|length|texture|reset|elder|transmog] [arg1] [arg2]',
+        guard: staffGuard,
+    }, async ({ player, args, reply }) => {
+        const res = await smokeWand1211.run(player, args[0] || 'status', args[1] || '', args[2] || '');
         reply(res.message);
     });
 

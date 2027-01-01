@@ -1659,6 +1659,12 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                 if (ret && typeof ret.then === 'function') await ret;
             } catch (_) {}
         }
+        if (ensured?.wand?.wand_look_json) {
+            try {
+                const { applyWandLookToPlayer } = require('./wand-look');
+                applyWandLookToPlayer(player, ensured.wand.wand_look_json, savedIngameStyle);
+            } catch (_) {}
+        }
 
         let deferSortingForQuests = false;
         let travellingToLondon = false;

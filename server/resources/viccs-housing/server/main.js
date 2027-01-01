@@ -256,6 +256,42 @@ Exports.register('status', status);
         logger,
     });
 
+    // Hot-reload (5s) para overrides vindos do web_accio_adminDashboard (balance.manifest.json)
+    const dashboardOverridePath = path.resolve(process.cwd(), 'data', 'overrides', 'viccs-housing.json');
+    let lastOverrideMtime = 0;
+    function applyDashboardOverrides(force = false) {
+        try {
+            if (!fs.existsSync(dashboardOverridePath)) return;
+            const st = fs.statSync(dashboardOverridePath);
+            if (!force && st.mtimeMs <= lastOverrideMtime) return;
+            lastOverrideMtime = st.mtimeMs;
+            const ov = JSON.parse(fs.readFileSync(dashboardOverridePath, 'utf8'));
+            if (!ov || typeof ov !== 'object') return;
+            if (ov.featureToggles) Object.assign(config.featureToggles, ov.featureToggles);
+            if (ov.economy) Object.assign(config.economy, ov.economy);
+            if (ov.season) Object.assign(config.season, ov.season);
+            if (ov.advantageCaps && scoreEngine.ADVANTAGE_CAPS) {
+                config.advantageCaps = { ...(config.advantageCaps || {}), ...ov.advantageCaps };
+            }
+            if (ov.score) config.score = { ...(config.score || {}), ...ov.score };
+            if (ov.tiers && typeof ov.tiers === 'object') {
+                for (const [tid, patch] of Object.entries(ov.tiers)) {
+                    if (tiers[tid] && patch && typeof patch === 'object') {
+                        Object.assign(tiers[tid], patch);
+                        if (patch.rentGalleons !== undefined) tiers[tid].rentPrice = patch.rentGalleons;
+                        if (patch.buyGalleons !== undefined) tiers[tid].buyPrice = patch.buyGalleons;
+                    }
+                }
+            }
+            logger.log('[viccs-housing] Hot-reload aplicado de data/overrides/viccs-housing.json');
+        } catch (err) {
+            logger.warn(`[viccs-housing] Falha no hot-reload de overrides: ${err?.message || String(err)}`);
+        }
+    }
+    applyDashboardOverrides(true);
+    const hotReloadTimer = setInterval(() => applyDashboardOverrides(false), 5000);
+    if (typeof hotReloadTimer.unref === 'function') hotReloadTimer.unref();
+
     ready = true;
     const catSummary = catalog.summary();
     logger.log(`[viccs-housing] ✓ Pronto (${catSummary.total} props curados, ${catSummary.shopEnabledCount} na loja, repo=${repository.kind}, score=somente prestigio)`);

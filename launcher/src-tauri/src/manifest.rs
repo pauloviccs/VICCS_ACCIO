@@ -79,6 +79,14 @@ pub struct ClientRuntimeSpec {
     pub required_files: Vec<RuntimeFileSpec>,
 }
 
+fn default_mod_priority() -> u32 {
+    100
+}
+
+fn default_conflict_policy() -> String {
+    "last_wins".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CurseforgeModSpec {
@@ -98,6 +106,12 @@ pub struct CurseforgeModSpec {
     pub sha256: String,
     #[serde(default)]
     pub size: u64,
+    #[serde(default = "default_mod_priority")]
+    pub priority: u32,
+    #[serde(default)]
+    pub group: String,
+    #[serde(default = "default_conflict_policy")]
+    pub conflict_policy: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -109,6 +123,34 @@ pub struct CustomPakSpec {
     pub sha256: String,
     #[serde(default)]
     pub size: u64,
+    #[serde(default = "default_mod_priority")]
+    pub priority: u32,
+    #[serde(default)]
+    pub group: String,
+    #[serde(default = "default_conflict_policy")]
+    pub conflict_policy: String,
+}
+
+pub fn sort_curseforge_by_priority(mods: &[CurseforgeModSpec]) -> Vec<CurseforgeModSpec> {
+    let mut sorted = mods.to_vec();
+    sorted.sort_by(|a, b| {
+        a.priority
+            .cmp(&b.priority)
+            .then_with(|| a.mod_id.cmp(&b.mod_id))
+            .then_with(|| a.file_id.cmp(&b.file_id))
+    });
+    sorted
+}
+
+pub fn sort_custom_paks_by_priority(paks: &[CustomPakSpec]) -> Vec<CustomPakSpec> {
+    let mut sorted = paks.to_vec();
+    sorted.sort_by(|a, b| {
+        a.priority
+            .cmp(&b.priority)
+            .then_with(|| a.filename.to_ascii_lowercase().cmp(&b.filename.to_ascii_lowercase()))
+            .then_with(|| a.filename.cmp(&b.filename))
+    });
+    sorted
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -365,5 +407,74 @@ mod tests {
             .expect("supabase settings wrapper array should parse");
         assert_eq!(parsed.launcher.display_version, LAUNCHER_DISPLAY_VERSION);
         assert!(parsed.curseforge_mods.iter().any(|m| m.mod_id == "1520949"));
+    }
+
+    #[test]
+    fn legacy_mod_specs_deserialize_with_default_load_order_fields() {
+        let legacy_cf = r#"{
+            "modId": "1001",
+            "fileId": "2002",
+            "name": "Legacy Mod",
+            "pluginName": "LegacyPlugin",
+            "folderName": "1001_2002",
+            "requiredFile": "LegacyPlugin.uplugin"
+        }"#;
+        let cf: CurseforgeModSpec = serde_json::from_str(legacy_cf).expect("legacy cf mod should parse");
+        assert_eq!(cf.priority, 100);
+        assert_eq!(cf.group, "");
+        assert_eq!(cf.conflict_policy, "last_wins");
+
+        let legacy_pak = r#"{
+            "filename": "z_legacy_P.pak",
+            "downloadUrl": "https://example.invalid/z_legacy_P.pak"
+        }"#;
+        let pak: CustomPakSpec = serde_json::from_str(legacy_pak).expect("legacy pak should parse");
+        assert_eq!(pak.priority, 100);
+        assert_eq!(pak.group, "");
+        assert_eq!(pak.conflict_policy, "last_wins");
+    }
+
+    #[test]
+    fn sort_helpers_order_by_priority_with_deterministic_tiebreak() {
+        let make_cf = |mod_id: &str, priority: u32| CurseforgeModSpec {
+            mod_id: mod_id.to_string(),
+            file_id: "1".to_string(),
+            name: format!("Mod {mod_id}"),
+            slug: String::new(),
+            plugin_name: format!("P_{mod_id}"),
+            folder_name: format!("{mod_id}_1"),
+            required_file: format!("P_{mod_id}.uplugin"),
+            download_url: String::new(),
+            fallback_url: String::new(),
+            sha256: String::new(),
+            size: 0,
+            priority,
+            group: String::new(),
+            conflict_policy: "last_wins".to_string(),
+        };
+        let cf_sorted = sort_curseforge_by_priority(&[
+            make_cf("300", 50),
+            make_cf("100", 50),
+            make_cf("200", 10),
+        ]);
+        let cf_ids: Vec<&str> = cf_sorted.iter().map(|m| m.mod_id.as_str()).collect();
+        assert_eq!(cf_ids, vec!["200", "100", "300"]);
+
+        let make_pak = |filename: &str, priority: u32| CustomPakSpec {
+            filename: filename.to_string(),
+            download_url: String::new(),
+            sha256: String::new(),
+            size: 0,
+            priority,
+            group: String::new(),
+            conflict_policy: "last_wins".to_string(),
+        };
+        let pak_sorted = sort_custom_paks_by_priority(&[
+            make_pak("zeta.pak", 40),
+            make_pak("Alpha.pak", 40),
+            make_pak("core.pak", 5),
+        ]);
+        let pak_names: Vec<&str> = pak_sorted.iter().map(|p| p.filename.as_str()).collect();
+        assert_eq!(pak_names, vec!["core.pak", "Alpha.pak", "zeta.pak"]);
     }
 }

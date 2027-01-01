@@ -58,6 +58,28 @@ let noclipLastTick = 0;
 let landingTimer = null;
 let hiddenLocally = false;
 
+const DEFAULT_DIRECTOR_CFG = {
+    fov: 65,
+    speed: 2200,
+    smoothing: 45,
+    hideHud: false,
+    invisible: true,
+    lockTarget: false,
+    targetId: null,
+    presetId: null,
+};
+let directorActive = false;
+let directorCfg = { ...DEFAULT_DIRECTOR_CFG };
+let directorPos = null;
+let directorRot = { pitch: 0, yaw: 0, roll: 0 };
+let directorVel = { x: 0, y: 0, z: 0 };
+let directorTimer = null;
+let directorLastTick = 0;
+let directorPrevState = null;
+let directorHudSuppressed = false;
+let directorTargetPos = null;
+let directorPoseOwned = false;
+
 let coordsTimer = null;
 let staffState = {
     allowed: false,
@@ -301,7 +323,368 @@ function noclipTick() {
     }
 }
 
+function clampNum(raw, min, max, fallback) {
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(min, Math.min(max, n));
+}
+
+function normalizeAngleDeg(deg) {
+    let a = Number(deg) || 0;
+    while (a > 180) a -= 360;
+    while (a < -180) a += 360;
+    return a;
+}
+
+function lerpAngleDeg(current, target, alpha) {
+    const diff = normalizeAngleDeg(target - current);
+    return normalizeAngleDeg(current + (diff * alpha));
+}
+
+function getDirectorRuntimeInfo() {
+    const cam = typeof Camera !== 'undefined' && Camera ? Camera : null;
+    const directFovApi = Boolean(cam && typeof cam.setFov === 'function');
+    const cameraPoseApi = Boolean(cam && typeof cam.activate === 'function' && typeof cam.setPose === 'function');
+    const fovSupported = directFovApi || cameraPoseApi;
+    return {
+        fovSupported,
+        directFovApi,
+        cameraPoseApi,
+        warning: fovSupported
+            ? null
+            : 'Aviso: a API nativa Camera deste cliente não expõe controle direto de FOV em tempo de execução. O restante da Director Cam continua funcionando em modo compatível.',
+    };
+}
+
+function emitDirectorStatusToPanel() {
+    if (panelOpen && panelView >= 0 && panelReady) {
+        try {
+            Web.emit(panelView, 'viccs:admin:directorStatus', getDirectorRuntimeInfo());
+        } catch (_) {}
+    }
+}
+
+function setDirectorHudHidden(hidden) {
+    const next = Boolean(hidden);
+    if (directorHudSuppressed === next) return;
+    directorHudSuppressed = next;
+    try {
+        Events.emit('viccs:ui:menuState', JSON.stringify({
+            source: 'viccs-admin:director-hud',
+            open: next,
+        }));
+    } catch (_) {}
+    try {
+        if (typeof Game !== 'undefined' && typeof Game?.setHudVisible === 'function') {
+            Game.setHudVisible(!next);
+        }
+    } catch (_) {}
+}
+
+function applyDirectorFovSafe(fovDeg) {
+    const clamped = clampNum(fovDeg, 30, 120, 65);
+    const cam = typeof Camera !== 'undefined' && Camera ? Camera : null;
+    if (cam && typeof cam.setFov === 'function') {
+        try {
+            cam.setFov(clamped);
+            return true;
+        } catch (_) {}
+    }
+    return false;
+}
+
+function applyDirectorPoseSafe() {
+    if (!directorPoseOwned || !directorPos) return;
+    const cam = typeof Camera !== 'undefined' && Camera ? Camera : null;
+    if (!cam || typeof cam.setPose !== 'function') return;
+    try {
+        cam.setPose({
+            position: { x: directorPos.x, y: directorPos.y, z: directorPos.z },
+            rotation: { pitch: directorRot.pitch, yaw: directorRot.yaw, roll: directorRot.roll },
+            lens: { fov: directorCfg.fov },
+        });
+    } catch (_) {}
+}
+
+function directorTick() {
+    if (!directorActive || !directorPos) return;
+    try {
+        const now = Date.now();
+        const dt = directorLastTick ? Math.min(0.05, Math.max(0.004, (now - directorLastTick) / 1000)) : 0.016;
+        directorLastTick = now;
+
+        const smoothNorm = clampNum(directorCfg.smoothing, 0, 100, 45) / 100;
+        const responseRate = smoothNorm <= 0.01 ? 60 : Math.max(2.2, 24 * (1 - (smoothNorm * 0.88)));
+        const blend = 1 - Math.exp(-responseRate * dt);
+
+        if (!panelOpen && !Game?.areControlsLocked?.()) {
+            const cam = typeof Camera !== 'undefined' && Camera ? Camera : null;
+            if (cam && typeof cam.getLookInput === 'function' && !directorCfg.lockTarget) {
+                const look = cam.getLookInput();
+                if (look) {
+                    const dy = Number(look.yaw ?? look.x ?? 0);
+                    const dp = Number(look.pitch ?? look.y ?? 0);
+                    if (Number.isFinite(dy)) directorRot.yaw = normalizeAngleDeg(directorRot.yaw + dy);
+                    if (Number.isFinite(dp)) directorRot.pitch = clampNum(directorRot.pitch + dp, -89, 89, directorRot.pitch);
+                }
+            }
+
+            const yaw = (directorRot.yaw * Math.PI) / 180;
+            const pitch = (directorRot.pitch * Math.PI) / 180;
+            const cosP = Math.cos(pitch);
+            const forward = { x: cosP * Math.cos(yaw), y: cosP * Math.sin(yaw), z: Math.sin(pitch) };
+            const right = { x: -Math.sin(yaw), y: Math.cos(yaw), z: 0 };
+
+            let mx = 0;
+            let my = 0;
+            let mz = 0;
+            if (keyDown('w')) { mx += forward.x; my += forward.y; mz += forward.z; }
+            if (keyDown('s')) { mx -= forward.x; my -= forward.y; mz -= forward.z; }
+            if (keyDown('d')) { mx += right.x; my += right.y; }
+            if (keyDown('a')) { mx -= right.x; my -= right.y; }
+            if (keyDown('space')) mz += 1;
+            if (keyDown('ctrl')) mz -= 1;
+
+            const mag = Math.sqrt((mx * mx) + (my * my) + (mz * mz));
+            const speedMult = keyDown('alt') ? 0.35 : (keyDown('shift') ? 2.4 : 1);
+            const targetSpeed = clampNum(directorCfg.speed, 250, 10000, 2200) * speedMult;
+            const targetVx = mag > 0 ? (mx / mag) * targetSpeed : 0;
+            const targetVy = mag > 0 ? (my / mag) * targetSpeed : 0;
+            const targetVz = mag > 0 ? (mz / mag) * targetSpeed : 0;
+
+            directorVel.x += (targetVx - directorVel.x) * blend;
+            directorVel.y += (targetVy - directorVel.y) * blend;
+            directorVel.z += (targetVz - directorVel.z) * blend;
+
+            directorPos.x += directorVel.x * dt;
+            directorPos.y += directorVel.y * dt;
+            directorPos.z += directorVel.z * dt;
+        } else {
+            directorVel.x = 0;
+            directorVel.y = 0;
+            directorVel.z = 0;
+        }
+
+        if (directorCfg.lockTarget && directorTargetPos) {
+            const dx = Number(directorTargetPos.x) - directorPos.x;
+            const dy = Number(directorTargetPos.y) - directorPos.y;
+            const dz = (Number(directorTargetPos.z) + 120) - directorPos.z;
+            const horiz = Math.sqrt((dx * dx) + (dy * dy));
+            if (horiz > 1 || Math.abs(dz) > 1) {
+                const desiredYaw = (Math.atan2(dy, dx) * 180) / Math.PI;
+                const desiredPitch = clampNum((Math.atan2(dz, Math.max(1, horiz)) * 180) / Math.PI, -85, 85, 0);
+                directorRot.yaw = lerpAngleDeg(directorRot.yaw, desiredYaw, blend);
+                directorRot.pitch = directorRot.pitch + ((desiredPitch - directorRot.pitch) * blend);
+            }
+        }
+
+        if (directorPoseOwned) {
+            applyDirectorPoseSafe();
+        } else {
+            applyDirectorFovSafe(directorCfg.fov);
+        }
+    } catch (err) {
+        console.error(`[viccs-admin] Erro no tick Director Cam: ${err instanceof Error ? err.message : String(err)}`);
+        disableDirectorCam({ notifyServer: true, reason: 'tick_error' });
+    }
+}
+
+function updateDirectorSettingsLocal(settings) {
+    if (!settings || typeof settings !== 'object') return;
+    directorCfg = {
+        fov: clampNum(settings.fov ?? directorCfg.fov, 30, 120, 65),
+        speed: clampNum(settings.speed ?? directorCfg.speed, 250, 10000, 2200),
+        smoothing: clampNum(settings.smoothing ?? directorCfg.smoothing, 0, 100, 45),
+        hideHud: settings.hideHud !== undefined ? Boolean(settings.hideHud) : directorCfg.hideHud,
+        invisible: settings.invisible !== undefined ? Boolean(settings.invisible) : directorCfg.invisible,
+        lockTarget: settings.lockTarget !== undefined ? Boolean(settings.lockTarget) : directorCfg.lockTarget,
+        targetId: settings.targetId !== undefined
+            ? (Number(settings.targetId) > 0 ? Math.trunc(Number(settings.targetId)) : null)
+            : directorCfg.targetId,
+        presetId: settings.presetId !== undefined ? (settings.presetId || null) : directorCfg.presetId,
+    };
+
+    if (!directorCfg.lockTarget || !directorCfg.targetId) {
+        directorTargetPos = null;
+    }
+
+    if (directorActive) {
+        setDirectorHudHidden(directorCfg.hideHud);
+        setLocallyHidden(directorCfg.invisible);
+        applyDirectorFovSafe(directorCfg.fov);
+        applyDirectorPoseSafe();
+        emitDirectorStatusToPanel();
+    }
+}
+
+function enableDirectorCam(cmd = {}) {
+    try {
+        if (noclipActive) {
+            disableNoClip();
+        }
+
+        const cam = typeof Camera !== 'undefined' && Camera ? Camera : null;
+        if (!directorActive) {
+            let cap = null;
+            let prevFirstPerson = false;
+            let prevFov = null;
+            try { cap = cam?.capture?.() || null; } catch (_) {}
+            try {
+                if (cam && typeof cam.getFirstPerson === 'function') {
+                    prevFirstPerson = Boolean(cam.getFirstPerson());
+                }
+            } catch (_) {}
+            try {
+                if (cam && typeof cam.getFov === 'function') {
+                    const f = Number(cam.getFov());
+                    if (Number.isFinite(f)) prevFov = f;
+                } else if (Number.isFinite(Number(cap?.lens?.fov || cap?.fov))) {
+                    prevFov = Number(cap?.lens?.fov || cap?.fov);
+                }
+            } catch (_) {}
+
+            directorPrevState = {
+                firstPerson: prevFirstPerson,
+                fov: prevFov,
+                wasHiddenLocally: hiddenLocally,
+            };
+
+            let lpPos = null;
+            try { lpPos = LocalPlayer?.getPosition?.() || null; } catch (_) {}
+            const startPos = cap?.position || lpPos;
+            const startRot = cap?.rotation || (() => {
+                try { return LocalPlayer?.getControlRotation?.() || LocalPlayer?.getRotation?.() || null; } catch (_) { return null; }
+            })();
+            if (!startPos) {
+                directorPrevState = null;
+                notifyClient('Não foi possível ativar Director Cam: posição indisponível.', 'error', 'Director Cam');
+                try { Events.emitServer('viccs:admin:panelAction', JSON.stringify({ action: 'toggle-director', enabled: false, reason: 'no_start_pos' })); } catch (_) {}
+                emitDirectorStatusToPanel();
+                return;
+            }
+            const hasPoseApi = Boolean(cam && typeof cam.activate === 'function' && typeof cam.setPose === 'function');
+            if (!hasPoseApi) {
+                directorPrevState = null;
+                notifyClient('Director Cam indisponível neste runtime: Camera.activate/setPose ausente.', 'warning', 'Director Cam');
+                try { Events.emitServer('viccs:admin:panelAction', JSON.stringify({ action: 'toggle-director', enabled: false, reason: 'pose_api_unsupported' })); } catch (_) {}
+                emitDirectorStatusToPanel();
+                return;
+            }
+            directorPos = {
+                x: Number(startPos.x) || 0,
+                y: Number(startPos.y) || 0,
+                z: Number(startPos.z) + (cap?.position ? 0 : 160),
+            };
+            directorRot = {
+                pitch: clampNum(startRot?.pitch, -89, 89, 0),
+                yaw: normalizeAngleDeg(startRot?.yaw),
+                roll: 0,
+            };
+            directorVel = { x: 0, y: 0, z: 0 };
+
+            if (prevFirstPerson && cam && typeof cam.setFirstPerson === 'function') {
+                try { cam.setFirstPerson(false); } catch (_) {}
+            }
+        }
+
+        updateDirectorSettingsLocal(cmd);
+        directorActive = true;
+        directorLastTick = 0;
+
+        try { Events.emit('viccs:admin:directorState', JSON.stringify({ active: true })); } catch (_) {}
+
+        if (cam && typeof cam.activate === 'function' && typeof cam.setPose === 'function') {
+            try {
+                cam.activate(
+                    {
+                        position: { x: directorPos.x, y: directorPos.y, z: directorPos.z },
+                        rotation: { pitch: directorRot.pitch, yaw: directorRot.yaw, roll: 0 },
+                        lens: { fov: directorCfg.fov },
+                    },
+                    { duration: 0.15, curve: 'easeInOut' },
+                );
+                try { cam.getLookInput?.(); } catch (_) {}
+                directorPoseOwned = true;
+            } catch (_) {
+                directorPoseOwned = false;
+            }
+        } else {
+            directorPoseOwned = false;
+        }
+
+        applyDirectorFovSafe(directorCfg.fov);
+        setDirectorHudHidden(directorCfg.hideHud);
+        setLocallyHidden(directorCfg.invisible);
+
+        if (directorTimer) clearInterval(directorTimer);
+        directorTimer = setInterval(directorTick, 16);
+        emitDirectorStatusToPanel();
+    } catch (err) {
+        console.error(`[viccs-admin] Falha ao ativar Director Cam: ${err instanceof Error ? err.message : String(err)}`);
+        disableDirectorCam({ notifyServer: true, reason: 'enable_error' });
+    }
+}
+
+function disableDirectorCam(options = {}) {
+    const { notifyServer = false, reason = 'local' } = options && typeof options === 'object' ? options : {};
+    const wasActive = directorActive || directorPoseOwned || directorHudSuppressed || directorPrevState !== null;
+    directorActive = false;
+    directorTargetPos = null;
+    directorVel = { x: 0, y: 0, z: 0 };
+    if (directorTimer) {
+        clearInterval(directorTimer);
+        directorTimer = null;
+    }
+
+    const prev = directorPrevState;
+    directorPrevState = null;
+
+    if (directorPoseOwned) {
+        directorPoseOwned = false;
+        const cam = typeof Camera !== 'undefined' && Camera ? Camera : null;
+        if (cam) {
+            try { cam.clearLookAt?.(); } catch (_) {}
+            try {
+                if (typeof cam.restore === 'function') {
+                    cam.restore({ duration: 0.25, curve: 'easeInOut' });
+                }
+            } catch (_) {
+                try { cam.restore?.(); } catch (_2) {}
+            }
+        }
+    }
+
+    if (prev && Number.isFinite(Number(prev.fov))) {
+        applyDirectorFovSafe(prev.fov);
+    }
+
+    if (prev && prev.firstPerson) {
+        const cam = typeof Camera !== 'undefined' && Camera ? Camera : null;
+        if (cam && typeof cam.setFirstPerson === 'function') {
+            try { cam.setFirstPerson(true); } catch (_) {}
+        }
+    }
+
+    setDirectorHudHidden(false);
+    if (prev) {
+        setLocallyHidden(Boolean(prev.wasHiddenLocally));
+    } else if (!noclipActive) {
+        setLocallyHidden(false);
+    }
+
+    if (wasActive) {
+        try { Events.emit('viccs:admin:directorState', JSON.stringify({ active: false })); } catch (_) {}
+    }
+    if (notifyServer) {
+        try { Events.emitServer('viccs:admin:panelAction', JSON.stringify({ action: 'toggle-director', enabled: false, reason })); } catch (_) {}
+    }
+    emitDirectorStatusToPanel();
+}
+
 function enableNoClip(cmd) {
+    if (directorActive) {
+        disableDirectorCam();
+    }
     let current = null;
     try {
         current = LocalPlayer?.getPosition?.();
@@ -526,7 +909,10 @@ function openPanel(data) {
         panelOpen = true;
         startCoordsLoop();
     }
-    Web.emit(panelView, 'viccs:admin:open', data || {});
+    Web.emit(panelView, 'viccs:admin:open', {
+        ...(data || {}),
+        directorRuntime: getDirectorRuntimeInfo(),
+    });
 }
 
 function closePanel(notifyServer = false) {
@@ -595,6 +981,7 @@ Events.on('viccs:admin:permissions', (raw) => {
     if (!staffState.allowed) {
         setGodMode(false);
         disableNoClip();
+        disableDirectorCam();
         setWallLinesState({ enabled: false });
         closePanel(false);
     }
@@ -695,6 +1082,26 @@ Events.on('viccs:admin:noclip', (raw) => {
     else disableNoClip();
 });
 
+Events.on('viccs:admin:director', (raw) => {
+    const cmd = parseJsonSafe(raw, { enabled: false });
+    if (cmd.enabled) enableDirectorCam(cmd);
+    else disableDirectorCam();
+});
+
+Events.on('viccs:admin:director:update', (raw) => {
+    const settings = parseJsonSafe(raw, {});
+    updateDirectorSettingsLocal(settings);
+});
+
+Events.on('viccs:admin:director:target', (raw) => {
+    const data = parseJsonSafe(raw, null);
+    if (data && Number.isFinite(Number(data.x)) && Number.isFinite(Number(data.y)) && Number.isFinite(Number(data.z))) {
+        directorTargetPos = { x: Number(data.x), y: Number(data.y), z: Number(data.z) };
+    } else {
+        directorTargetPos = null;
+    }
+});
+
 Events.on('viccs:admin:noclip:syncPosition', (raw) => {
     const pos = parseJsonSafe(raw, null);
     if (noclipActive && pos && Number.isFinite(Number(pos.x)) && Number.isFinite(Number(pos.y)) && Number.isFinite(Number(pos.z))) {
@@ -719,6 +1126,9 @@ Events.on('viccs:theme:changed', (raw) => {
 });
 
 Events.on('worldReady', () => {
+    if (directorActive) {
+        disableDirectorCam({ notifyServer: true, reason: 'world_ready' });
+    }
     if (noclipActive) {
         disableNoClip();
     } else {
@@ -740,6 +1150,7 @@ Events.on('resourceStop', (name) => {
     }
     setGodMode(false);
     disableNoClip();
+    disableDirectorCam();
     stopLandingProtection();
     setWallLinesState({ enabled: false });
     closePanel(false);

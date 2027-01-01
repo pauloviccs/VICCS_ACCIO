@@ -1,0 +1,55 @@
+{
+  "$schema": "viccs-vfx-packs",
+  "$resource": "viccs-spells",
+  "$version": "1.0.0",
+  "$description": "Configuração declarativa de pacotes VFX e densidade de partículas para viccs-spells.",
+  "priorityOrder": "lower-number-first",
+  "defaultDensity": "alta",
+  "densityMultipliers": {
+    "alta": 1.0,
+    "media": 0.7,
+    "baixa": 0.4
+  },
+  "scaleBounds": {
+    "min": 0.15,
+    "max": 3.0
+  },
+  "packs": [
+    {
+      "id": "native",
+      "name": "Native Hogwarts Legacy VFX Fallback",
+      "modId": null,
+      "enabled": true,
+      "priority": 100,
+      "notes": "Fallback nativo garantido do jogo base, alinhado ao resolveCatalogVfxFallback de client/main.js.",
+      "effectFallbacks": {
+        "fire_bolt": "/Game/VFX/Niagara/Basic/Fire/TorchFires/VFX_NS_Fire_Uni_Campfire_Low.VFX_NS_Fire_Uni_Campfire_Low",
+        "fire_burst": "/Game/VFX/Niagara/Basic/Fire/TorchFires/VFX_NS_Fire_Uni_Campfire_Low.VFX_NS_Fire_Uni_Campfire_Low",
+        "cursed_flame": "/Game/VFX/Niagara/Basic/Fire/TorchFires/VFX_NS_Fire_Uni_Campfire_Low.VFX_NS_Fire_Uni_Campfire_Low",
+        "explosive_blast": "/Game/VFX/Particles/Magic/Apparition/P_Disapparate.P_Disapparate",
+        "heal": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies",
+        "water_jet": "/Game/VFX/Particles/Magic/Lumos/VFX_NS_Lumos_LensFlare_Muzzle.VFX_NS_Lumos_LensFlare_Muzzle",
+        "default": "/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE"
+      },
+      "overrides": {}
+    },
+    {
+      "id": "imperio_core_1892481",
+      "name": "Imperio-RP Core Assets",
+      "modId": 1892481,
+      "enabled": false,
+      "priority": 20,
+      "notes": "Preencher 'overrides' por effectType ou spellId SOMENTE APÓS extrair e validar os paths reais /Game/... do .zip baixado do mod 1892481. Não inventar paths externos.",
+      "overrides": {}
+    },
+    {
+      "id": "forge_spells_1833904",
+      "name": "Forge Spell Effects",
+      "modId": 1833904,
+      "enabled": false,
+      "priority": 10,
+      "notes": "Preencher 'overrides' por effectType ou spellId SOMENTE APÓS extrair e validar os paths reais /Game/... do .zip baixado do mod 1833904. Não inventar paths externos.",
+      "overrides": {}
+    }
+  ]
+}

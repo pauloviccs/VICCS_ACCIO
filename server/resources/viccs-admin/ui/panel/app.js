@@ -24,14 +24,29 @@
         inspect: document.getElementById('tab-inspect'),
         gringotts: document.getElementById('tab-gringotts'),
         blips: document.getElementById('tab-blips'),
+        director: document.getElementById('tab-director'),
     };
 
     const badgeGod = document.getElementById('badge-god');
     const badgeNoclip = document.getElementById('badge-noclip');
     const badgeWall = document.getElementById('badge-wall');
+    const badgeDirector = document.getElementById('badge-director');
     const btnToggleGod = document.getElementById('btn-toggle-god');
     const btnToggleNoclip = document.getElementById('btn-toggle-noclip');
     const btnToggleWall = document.getElementById('btn-toggle-wall');
+    const btnToggleDirector = document.getElementById('btn-toggle-director');
+    const directorFovWarning = document.getElementById('director-fov-warning');
+    const inpDirectorFov = document.getElementById('inp-director-fov');
+    const lblDirectorFov = document.getElementById('lbl-director-fov');
+    const inpDirectorSpeed = document.getElementById('inp-director-speed');
+    const lblDirectorSpeed = document.getElementById('lbl-director-speed');
+    const inpDirectorSmoothing = document.getElementById('inp-director-smoothing');
+    const lblDirectorSmoothing = document.getElementById('lbl-director-smoothing');
+    const chkDirectorHideHud = document.getElementById('chk-director-hide-hud');
+    const chkDirectorInvisible = document.getElementById('chk-director-invisible');
+    const chkDirectorLockTarget = document.getElementById('chk-director-lock-target');
+    const selDirectorTarget = document.getElementById('sel-director-target');
+    const directorPresetBtns = [...document.querySelectorAll('[data-director-preset]')];
 
     const inpNoclipSpeed = document.getElementById('inp-noclip-speed');
     const lblNoclipSpeed = document.getElementById('lbl-noclip-speed');
@@ -142,7 +157,29 @@
         { key: 'admin', label: 'Administrador', isStaff: true, rank: 3 },
         { key: 'super_admin', label: 'Super Admin', isStaff: true, rank: 4 },
     ];
-    let states = { godMode: false, noclip: false, wallLines: false };
+    let states = { godMode: false, noclip: false, wallLines: false, directorCam: false };
+    const DIRECTOR_PRESETS = {
+        portrait: { id: 'portrait', label: 'Retrato', fov: 45, speed: 1200, smoothing: 75 },
+        medium: { id: 'medium', label: 'Plano Médio', fov: 60, speed: 2200, smoothing: 55 },
+        aerial: { id: 'aerial', label: 'Aérea', fov: 85, speed: 6000, smoothing: 40 },
+        duel: { id: 'duel', label: 'Duelo', fov: 72, speed: 3200, smoothing: 30 },
+    };
+    let directorSettings = {
+        fov: 65,
+        speed: 2200,
+        smoothing: 45,
+        hideHud: false,
+        invisible: true,
+        lockTarget: false,
+        targetId: null,
+        presetId: null,
+    };
+    let directorRuntime = {
+        fovSupported: true,
+        directFovApi: false,
+        cameraPoseApi: false,
+        warning: null,
+    };
     let players = [];
     let maxPlayers = null;
     let coordsData = null;
@@ -294,6 +331,10 @@
             renderBlips();
             send('action', { action: 'blips-list' });
             send('action', { action: 'refresh-coords' });
+        }
+        if (activeTab === 'director') {
+            send('action', { action: 'refresh-players' });
+            renderDirector();
         }
     }
 
@@ -513,8 +554,76 @@
         }
     }
 
+    function renderDirector() {
+        const canDirector = capabilities.has('admin.director_cam');
+        const active = Boolean(states.directorCam);
+
+        if (badgeDirector) {
+            badgeDirector.textContent = active ? 'Ativo' : 'Desligado';
+            badgeDirector.classList.toggle('active', active);
+        }
+        if (btnToggleDirector) {
+            btnToggleDirector.textContent = active ? 'Desativar Director Cam' : 'Ativar Director Cam';
+            btnToggleDirector.classList.toggle('is-active', active);
+            btnToggleDirector.disabled = !canDirector;
+        }
+        if (inpDirectorFov) inpDirectorFov.value = String(directorSettings.fov);
+        if (lblDirectorFov) lblDirectorFov.textContent = `${Math.round(Number(directorSettings.fov) || 65)}°`;
+        if (inpDirectorSpeed) inpDirectorSpeed.value = String(directorSettings.speed);
+        if (lblDirectorSpeed) lblDirectorSpeed.textContent = `${Math.round(Number(directorSettings.speed) || 2200)} cm/s`;
+        if (inpDirectorSmoothing) inpDirectorSmoothing.value = String(directorSettings.smoothing);
+        if (lblDirectorSmoothing) lblDirectorSmoothing.textContent = `${Math.round(Number(directorSettings.smoothing) || 0)}%`;
+        if (chkDirectorHideHud) {
+            chkDirectorHideHud.checked = Boolean(directorSettings.hideHud);
+            chkDirectorHideHud.disabled = !canDirector;
+        }
+        if (chkDirectorInvisible) {
+            chkDirectorInvisible.checked = Boolean(directorSettings.invisible);
+            chkDirectorInvisible.disabled = !canDirector;
+        }
+        if (chkDirectorLockTarget) {
+            chkDirectorLockTarget.checked = Boolean(directorSettings.lockTarget);
+            chkDirectorLockTarget.disabled = !canDirector;
+        }
+        if (selDirectorTarget) {
+            selDirectorTarget.disabled = !canDirector;
+        }
+        if (inpDirectorFov) inpDirectorFov.disabled = !canDirector;
+        if (inpDirectorSpeed) inpDirectorSpeed.disabled = !canDirector;
+        if (inpDirectorSmoothing) inpDirectorSmoothing.disabled = !canDirector;
+
+        for (const btn of directorPresetBtns) {
+            btn.disabled = !canDirector;
+            btn.classList.toggle('is-active', btn.dataset.directorPreset === directorSettings.presetId);
+        }
+
+        if (directorFovWarning) {
+            const showWarn = directorRuntime.fovSupported === false || Boolean(directorRuntime.warning);
+            directorFovWarning.classList.toggle('hidden', !showWarn);
+            if (showWarn && directorRuntime.warning) {
+                const span = directorFovWarning.querySelector('span');
+                if (span) span.textContent = directorRuntime.warning;
+            }
+        }
+    }
+
+    function readDirectorSettingsFromInputs() {
+        const targetRaw = selDirectorTarget ? Number(selDirectorTarget.value) : NaN;
+        return {
+            fov: Math.max(30, Math.min(120, Math.round(Number(inpDirectorFov?.value ?? directorSettings.fov) || 65))),
+            speed: Math.max(250, Math.min(10000, Math.round(Number(inpDirectorSpeed?.value ?? directorSettings.speed) || 2200))),
+            smoothing: Math.max(0, Math.min(100, Math.round(Number(inpDirectorSmoothing?.value ?? directorSettings.smoothing) || 0))),
+            hideHud: Boolean(chkDirectorHideHud?.checked),
+            invisible: Boolean(chkDirectorInvisible?.checked),
+            lockTarget: Boolean(chkDirectorLockTarget?.checked),
+            targetId: Number.isFinite(targetRaw) && targetRaw > 0 ? targetRaw : null,
+            presetId: directorSettings.presetId || null,
+        };
+    }
+
     function renderStates() {
         const setBadge = (el, active) => {
+            if (!el) return;
             el.textContent = active ? 'Ativo' : 'Desligado';
             el.classList.toggle('active', Boolean(active));
         };
@@ -529,6 +638,11 @@
         btnToggleGod.disabled = !capabilities.has('admin.god');
         btnToggleNoclip.disabled = !capabilities.has('admin.noclip');
         btnToggleWall.disabled = !capabilities.has('admin.walllines');
+        const directorTabBtn = tabButtons.find((b) => b?.dataset?.tab === 'director');
+        if (directorTabBtn) {
+            directorTabBtn.classList.toggle('hidden', !capabilities.has('admin.director_cam'));
+        }
+        renderDirector();
         if (btnTestWandCeremony) {
             btnTestWandCeremony.disabled = !capabilities.has('admin.quests.testWand');
         }
@@ -575,6 +689,7 @@
             { label: 'God', on: states.godMode },
             { label: 'NoClip', on: states.noclip },
             { label: 'Wall', on: states.wallLines },
+            { label: 'Director', on: states.directorCam },
         ];
         for (const it of items) {
             const span = document.createElement('span');
@@ -603,11 +718,19 @@
         const prevPresetTarget = selTpPresetTarget ? selTpPresetTarget.value : '';
         const prevWandTarget = selTestWandTarget ? selTestWandTarget.value : '';
         const prevSpellsTarget = selSpellsTarget ? selSpellsTarget.value : '';
+        const prevDirectorTarget = selDirectorTarget ? selDirectorTarget.value : String(directorSettings.targetId || '');
         selInspectPlayer.textContent = '';
         if (selTpCoordsTarget) selTpCoordsTarget.textContent = '';
         if (selTpPresetTarget) selTpPresetTarget.textContent = '';
         if (selTestWandTarget) selTestWandTarget.textContent = '';
         if (selSpellsTarget) selSpellsTarget.textContent = '';
+        if (selDirectorTarget) {
+            selDirectorTarget.textContent = '';
+            const noneOpt = document.createElement('option');
+            noneOpt.value = '';
+            noneOpt.textContent = 'Nenhum alvo selecionado';
+            selDirectorTarget.appendChild(noneOpt);
+        }
         for (const p of players) {
             const opt = document.createElement('option');
             opt.value = String(p.playerId);
@@ -637,6 +760,19 @@
                 spOpt.value = String(p.playerId);
                 spOpt.textContent = `${p.isSelf ? 'Você · ' : ''}${p.characterName || p.nickname} (#${p.playerId})`;
                 selSpellsTarget.appendChild(spOpt);
+            }
+            if (selDirectorTarget) {
+                const dirOpt = document.createElement('option');
+                dirOpt.value = String(p.playerId);
+                dirOpt.textContent = `${p.isSelf ? 'Você · ' : ''}${p.characterName || p.nickname} (#${p.playerId})`;
+                selDirectorTarget.appendChild(dirOpt);
+            }
+        }
+        if (selDirectorTarget) {
+            if (prevDirectorTarget && players.some((p) => String(p.playerId) === prevDirectorTarget)) {
+                selDirectorTarget.value = prevDirectorTarget;
+            } else {
+                selDirectorTarget.value = '';
             }
         }
         if (prevSelected && players.some((p) => String(p.playerId) === prevSelected)) {
@@ -1354,6 +1490,12 @@
             roleOptions = payload.roleOptions;
         }
         states = { ...states, ...(payload.states || {}) };
+        if (payload.director && typeof payload.director === 'object') {
+            directorSettings = { ...directorSettings, ...payload.director };
+        }
+        if (payload.directorRuntime && typeof payload.directorRuntime === 'object') {
+            directorRuntime = { ...directorRuntime, ...payload.directorRuntime };
+        }
         players = Array.isArray(payload.players) ? payload.players : [];
         maxPlayers = Number.isFinite(Number(payload.maxPlayers)) && Number(payload.maxPlayers) > 0
             ? Math.floor(Number(payload.maxPlayers))
@@ -1747,6 +1889,69 @@
     inpWallRange.addEventListener('input', syncWallVisuals);
     inpWallFov.addEventListener('input', syncWallVisuals);
     chkWallLabels.addEventListener('change', syncWallVisuals);
+
+    let directorUpdateTimer = null;
+    const flushDirectorUpdate = () => {
+        if (directorUpdateTimer) {
+            clearTimeout(directorUpdateTimer);
+            directorUpdateTimer = null;
+        }
+        send('action', { action: 'update-director', settings: directorSettings });
+    };
+    const pushDirectorUpdate = (clearPreset = false, immediate = false) => {
+        if (clearPreset) directorSettings.presetId = null;
+        directorSettings = readDirectorSettingsFromInputs();
+        renderDirector();
+        if (immediate) {
+            flushDirectorUpdate();
+            return;
+        }
+        if (directorUpdateTimer) clearTimeout(directorUpdateTimer);
+        directorUpdateTimer = setTimeout(flushDirectorUpdate, 80);
+    };
+
+    if (btnToggleDirector) {
+        btnToggleDirector.addEventListener('click', () => {
+            directorSettings = readDirectorSettingsFromInputs();
+            send('action', {
+                action: 'toggle-director',
+                enabled: !states.directorCam,
+                settings: directorSettings,
+            });
+        });
+    }
+    if (inpDirectorFov) {
+        inpDirectorFov.addEventListener('input', () => pushDirectorUpdate(true, false));
+        inpDirectorFov.addEventListener('change', () => pushDirectorUpdate(true, true));
+    }
+    if (inpDirectorSpeed) {
+        inpDirectorSpeed.addEventListener('input', () => pushDirectorUpdate(true, false));
+        inpDirectorSpeed.addEventListener('change', () => pushDirectorUpdate(true, true));
+    }
+    if (inpDirectorSmoothing) {
+        inpDirectorSmoothing.addEventListener('input', () => pushDirectorUpdate(true, false));
+        inpDirectorSmoothing.addEventListener('change', () => pushDirectorUpdate(true, true));
+    }
+    if (chkDirectorHideHud) chkDirectorHideHud.addEventListener('change', () => pushDirectorUpdate(false, true));
+    if (chkDirectorInvisible) chkDirectorInvisible.addEventListener('change', () => pushDirectorUpdate(false, true));
+    if (chkDirectorLockTarget) chkDirectorLockTarget.addEventListener('change', () => pushDirectorUpdate(false, true));
+    if (selDirectorTarget) selDirectorTarget.addEventListener('change', () => pushDirectorUpdate(false, true));
+    for (const btn of directorPresetBtns) {
+        btn.addEventListener('click', () => {
+            const preset = DIRECTOR_PRESETS[btn.dataset.directorPreset];
+            if (!preset) return;
+            directorSettings = {
+                ...readDirectorSettingsFromInputs(),
+                fov: preset.fov,
+                speed: preset.speed,
+                smoothing: preset.smoothing,
+                presetId: preset.id,
+            };
+            renderDirector();
+            send('action', { action: 'update-director', settings: directorSettings });
+            showFeedback(`Preset cinematográfico "${preset.label}" aplicado (FOV ${preset.fov}°).`);
+        });
+    }
 
     inpPlayerSearch.addEventListener('input', renderPlayers);
     if (btnReviveAll) {
@@ -2236,11 +2441,20 @@
             renderSpellsModal();
         }
     });
+    window.addEventListener('viccs:admin:directorStatus', (e) => {
+        if (e.detail && typeof e.detail === 'object') {
+            directorRuntime = { ...directorRuntime, ...e.detail };
+            renderDirector();
+        }
+    });
     window.addEventListener('viccs:admin:feedback', (e) => {
         const d = e.detail || {};
         if (!d.pending && isTraveling) {
             isTraveling = false;
             renderTeleports();
+        }
+        if (d.director && typeof d.director === 'object') {
+            directorSettings = { ...directorSettings, ...d.director };
         }
         if (d.states) {
             states = { ...states, ...d.states };

@@ -1,0 +1,316 @@
+{
+  "schemaVersion": 1,
+  "slotBudget": {
+    "hair": 120,
+    "face": 40,
+    "body": 20,
+    "anim": 200,
+    "vfx": 60
+  },
+  "groups": {
+    "posture": {
+      "label": "Postura",
+      "conflictPolicy": "exclusive",
+      "budgetKey": "anim",
+      "description": "Overrides de postura ereta/padrao aplicados ao personagem."
+    },
+    "anim": {
+      "label": "Animacoes & Emotes",
+      "conflictPolicy": "last_wins",
+      "budgetKey": "anim",
+      "description": "Pacotes de animacoes, emotes e idles adicionais."
+    },
+    "body": {
+      "label": "Corpo",
+      "conflictPolicy": "exclusive",
+      "budgetKey": "body",
+      "description": "Malhas e ajustes estruturais de corpo."
+    },
+    "face": {
+      "label": "Rosto",
+      "conflictPolicy": "exclusive",
+      "budgetKey": "face",
+      "description": "Presets e ajustes faciais."
+    },
+    "face_hair": {
+      "label": "Rosto & Cabelo",
+      "conflictPolicy": "last_wins",
+      "budgetKey": "face",
+      "description": "Pacotes combinados de rosto e cabelo."
+    },
+    "hair": {
+      "label": "Cabelo",
+      "conflictPolicy": "last_wins",
+      "budgetKey": "hair",
+      "description": "Estilos de cabelo adicionais."
+    },
+    "hair_color": {
+      "label": "Cor de Cabelo",
+      "conflictPolicy": "last_wins",
+      "budgetKey": "hair",
+      "description": "Paletas e variacoes de cor para cabelos."
+    },
+    "vfx_core": {
+      "label": "VFX Base",
+      "conflictPolicy": "pinned",
+      "budgetKey": "vfx",
+      "description": "Efeitos visuais nucleares carregados antes de overrides de feiticos."
+    },
+    "vfx_spell": {
+      "label": "VFX de Feiticos",
+      "conflictPolicy": "last_wins",
+      "budgetKey": "vfx",
+      "description": "Efeitos visuais especificos de feiticos e conjuracoes."
+    }
+  },
+  "loadOrder": [
+    {
+      "n": 1,
+      "modId": "1197646",
+      "fileId": "6178729",
+      "name": "Stand Up Straight",
+      "slug": "ifonly-standupstraight",
+      "group": "posture",
+      "priority": 100,
+      "conflictPolicy": "exclusive",
+      "pluginName": "IFONLY-StandUpStraight",
+      "folderName": "1197646_6178729",
+      "requiredFile": "IFONLY-StandUpStraight.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/6178/729/stand%20up%20straight-windows.zip",
+      "sha256": "4a2896c5c79c4a11b1bb71b1f4090e768efaf5a8e46c2a27228d737162401cbc",
+      "size": 50807900,
+      "pakCount": 6,
+      "verified": true
+    },
+    {
+      "n": 13,
+      "modId": "1840142",
+      "fileId": "10335919",
+      "name": "Animazioni",
+      "slug": "animazioni",
+      "group": "anim",
+      "priority": 110,
+      "conflictPolicy": "last_wins",
+      "pluginName": "Animazioni",
+      "folderName": "1840142_10335919",
+      "requiredFile": "Animazioni.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/10335/919/animazioni-windows.zip",
+      "sha256": "ff6b056228d4269b8c7c72611b8dd315676d0dca628ef5567bb1514055de41b7",
+      "size": 9734772,
+      "pakCount": 3,
+      "verified": true
+    },
+    {
+      "n": 8,
+      "modId": "1859739",
+      "fileId": "10121863",
+      "name": "LeyArcana Animations",
+      "slug": "leyarcana-animations",
+      "group": "anim",
+      "priority": 120,
+      "conflictPolicy": "last_wins",
+      "pluginName": "LeyArcanaAnims",
+      "folderName": "1859739_10121863",
+      "requiredFile": "LeyArcanaAnims.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/10121/863/leyarcana-animations-windows.zip",
+      "sha256": "c0dea37685bdea3bfadddff05d9dd6eabcf579934d0c5f2e132c7312fa7e1d78",
+      "size": 12422832,
+      "pakCount": 3,
+      "verified": true
+    },
+    {
+      "n": 4,
+      "modId": "1891638",
+      "fileId": "10743354",
+      "name": "Universal Body | Full body for FMC",
+      "slug": "universal-body-full-body-for-fmc",
+      "group": "body",
+      "priority": 150,
+      "conflictPolicy": "exclusive",
+      "pluginName": "Ahri_Body001_HLUniversalBody",
+      "folderName": "1891638_10743354",
+      "requiredFile": "Ahri_Body001_HLUniversalBody.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/10743/354/universal-body-full-body-for-fmc-windows.zip",
+      "sha256": "15e28ad7c775cf4c19c73e9fe9893634bd668d91633dce0040f4ed211722f2eb",
+      "size": 28504666,
+      "pakCount": 6,
+      "verified": true
+    },
+    {
+      "n": 7,
+      "modId": "1889372",
+      "fileId": "10474408",
+      "name": "Milena - Face",
+      "slug": "milena-face",
+      "group": "face",
+      "priority": 190,
+      "conflictPolicy": "last_wins",
+      "pluginName": "MinisteriumCaras",
+      "folderName": "1889372_10474408",
+      "requiredFile": "MinisteriumCaras.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/10474/408/milena-face-windows.zip",
+      "sha256": "f0192425e81c39baacd1c02efafb80c1687194a8add8c226fdcfaefbd9e703a9",
+      "size": 26716858,
+      "pakCount": 3,
+      "verified": true
+    },
+    {
+      "n": 15,
+      "modId": "1867833",
+      "fileId": "10233483",
+      "name": "Beauty Legacy",
+      "slug": "beauty-legacy",
+      "group": "hair_color",
+      "priority": 200,
+      "conflictPolicy": "last_wins",
+      "pluginName": "hair",
+      "folderName": "1867833_10233483",
+      "requiredFile": "hair.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/10233/483/beauty-legacy-windows.zip",
+      "sha256": "454e8b93e7ea9d8ae1791ee7e53db7a88c35e69ecd82beb81cf31839da9485e1",
+      "size": 9135257,
+      "pakCount": 3,
+      "verified": true
+    },
+    {
+      "n": 2,
+      "modId": "1897641",
+      "fileId": "10623003",
+      "name": "Wolf's Idle 076 Face and Hair",
+      "slug": "hl076head",
+      "group": "face_hair",
+      "priority": 210,
+      "conflictPolicy": "last_wins",
+      "pluginName": "HL076Head",
+      "folderName": "1897641_10623003",
+      "requiredFile": "HL076Head.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/10623/3/hl076head-windows.zip",
+      "sha256": "7b7f7dfc8aa99ca51aa94b93bef7537b810e39950fbf465ba6a5c9b3a1e3c320",
+      "size": 142570602,
+      "pakCount": 6,
+      "verified": true
+    },
+    {
+      "n": 11,
+      "modId": "1494999",
+      "fileId": "10423191",
+      "name": "Kedavra's Mixed Hairstyles 2",
+      "slug": "kedavras-mixed-hairstyles-2",
+      "group": "hair",
+      "priority": 220,
+      "conflictPolicy": "last_wins",
+      "pluginName": "KedavraMixedHairstyles2",
+      "folderName": "1494999_10423191",
+      "requiredFile": "KedavraMixedHairstyles2.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/10423/191/kedavras-mixed-hairstyles-2-windows.zip",
+      "sha256": "8422dd7f798eb23b38584590d113c7580144416a074ba05bae9c1c9bd153d33d",
+      "size": 34366025,
+      "pakCount": 3,
+      "verified": true
+    },
+    {
+      "n": 6,
+      "modId": "1901829",
+      "fileId": "10594879",
+      "name": "Nocturne",
+      "slug": "nocturne",
+      "group": "hair",
+      "priority": 230,
+      "conflictPolicy": "last_wins",
+      "pluginName": "NocturneV12",
+      "folderName": "1901829_10594879",
+      "requiredFile": "NocturneV12.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/10594/879/nocturne-windows.zip",
+      "sha256": "af214f211c36ac038fb7d90a6370f437291535f60e5abbbc8a99e523b8c1afa0",
+      "size": 38198786,
+      "pakCount": 3,
+      "verified": true
+    },
+    {
+      "n": 5,
+      "modId": "1400730",
+      "fileId": "8514846",
+      "name": "Sil Hair Pack for female MC",
+      "slug": "sil-hair-pack-for-female-mc",
+      "group": "hair",
+      "priority": 240,
+      "conflictPolicy": "last_wins",
+      "pluginName": "SilFemHair",
+      "folderName": "1400730_8514846",
+      "requiredFile": "SilFemHair.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/8514/846/sil%20hair%20pack%20for%20female%20mc-windows.zip",
+      "sha256": "6cf6868518f1bab8370c3296ad6140ac6c63b8b47a13daaafdb38a2dacf81594",
+      "size": 91717157,
+      "pakCount": 3,
+      "verified": true
+    },
+    {
+      "n": 18,
+      "modId": "1892481",
+      "fileId": "10506715",
+      "name": "Imperio-RP Core Assets",
+      "slug": "imperiorp-core-assets",
+      "group": "vfx_core",
+      "priority": 300,
+      "conflictPolicy": "last_wins",
+      "pluginName": "ImperioCurseColors",
+      "folderName": "1892481_10506715",
+      "requiredFile": "ImperioCurseColors.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/10506/715/imperiorp-core-assets-windows.zip",
+      "sha256": "51a504fbff006ac79fefdf45e508acb27d315b63f19aa0e3648b7b66930af30a",
+      "size": 8489518,
+      "pakCount": 3,
+      "verified": true
+    },
+    {
+      "n": 19,
+      "modId": "1833904",
+      "fileId": "9948385",
+      "name": "Forge Spell Effects",
+      "slug": "forge-spell-effects",
+      "group": "vfx_spell",
+      "priority": 310,
+      "conflictPolicy": "last_wins",
+      "pluginName": "ForgeFx",
+      "folderName": "1833904_9948385",
+      "requiredFile": "ForgeFx.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/9948/385/forge-spell-effects-windows.zip",
+      "sha256": "411e7b4839a0fdfbb01e543ef176234c24a9a0c8cb9023dccfbfeab6de5ab7db",
+      "size": 18283069,
+      "pakCount": 3,
+      "verified": true
+    }
+  ],
+  "unresolved": [
+    {
+      "n": 3,
+      "name": "WCRP Character Expansion",
+      "reason": "projectId_not_exposed_in_public_snippet"
+    },
+    {
+      "n": 10,
+      "name": "MM Hogwarts Hairstyle CAP",
+      "reason": "exact_title_not_matched_on_curseforge"
+    },
+    {
+      "n": 12,
+      "name": "Character",
+      "reason": "ambiguous_title_requires_exact_url"
+    },
+    {
+      "n": 14,
+      "name": "More Hair Colors",
+      "reason": "covered_by_native_HEX_MODE_CONFIG_or_alt_mods_1130295_1140702"
+    },
+    {
+      "n": 16,
+      "name": "First Person",
+      "reason": "replaced_by_native_arcanemp_camera_controller_f7"
+    },
+    {
+      "n": 17,
+      "name": "Director Cam",
+      "reason": "replaced_by_native_viccs_admin_director_cam_f4"
+    }
+  ]
+}

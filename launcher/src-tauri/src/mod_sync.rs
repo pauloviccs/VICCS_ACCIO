@@ -3,10 +3,13 @@ use crate::game_detect::{
     documents_hl_mods_dir, is_game_or_arcanemp_running, local_hl_library_json_path,
     mafia_hub_server_cache_dir,
 };
-use crate::manifest::{CurseforgeModSpec, LauncherManifest};
+use crate::manifest::{
+    sort_curseforge_by_priority, sort_custom_paks_by_priority, CurseforgeModSpec, LauncherManifest,
+};
 use futures_util::StreamExt;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -37,6 +40,84 @@ pub struct SyncInspectionReport {
     pub runtime_files: Vec<ModSyncItemStatus>,
     pub resource_count: usize,
     pub server_version: String,
+    pub conflicts: Vec<String>,
+}
+
+/// Detecta sobreposicoes de grupo exclusivo ou multiplas entradas no mesmo grupo
+/// (ex.: hair, body, face, idle, posture) sem interromper a sincronizacao.
+pub fn detect_mod_group_conflicts(manifest: &LauncherManifest) -> Vec<String> {
+    struct GroupEntry {
+        id: String,
+        name: String,
+        priority: u32,
+        policy: String,
+    }
+
+    let mut groups: BTreeMap<String, Vec<GroupEntry>> = BTreeMap::new();
+
+    for cf in sort_curseforge_by_priority(&manifest.curseforge_mods) {
+        let group = cf.group.trim().to_ascii_lowercase();
+        if group.is_empty() {
+            continue;
+        }
+        let policy = if cf.conflict_policy.trim().is_empty() {
+            "last_wins".to_string()
+        } else {
+            cf.conflict_policy.trim().to_ascii_lowercase()
+        };
+        groups.entry(group).or_default().push(GroupEntry {
+            id: format!("cf:{}", cf.mod_id),
+            name: cf.name,
+            priority: cf.priority,
+            policy,
+        });
+    }
+
+    for pak in sort_custom_paks_by_priority(&manifest.custom_paks) {
+        let group = pak.group.trim().to_ascii_lowercase();
+        if group.is_empty() {
+            continue;
+        }
+        let policy = if pak.conflict_policy.trim().is_empty() {
+            "last_wins".to_string()
+        } else {
+            pak.conflict_policy.trim().to_ascii_lowercase()
+        };
+        groups.entry(group).or_default().push(GroupEntry {
+            id: format!("pak:{}", pak.filename),
+            name: pak.filename,
+            priority: pak.priority,
+            policy,
+        });
+    }
+
+    let mut warnings = Vec::new();
+    for (group, mut entries) in groups {
+        if entries.len() <= 1 {
+            continue;
+        }
+        entries.sort_by(|a, b| a.priority.cmp(&b.priority).then_with(|| a.id.cmp(&b.id)));
+        let has_exclusive = entries.iter().any(|e| e.policy == "exclusive");
+        let pinned_count = entries.iter().filter(|e| e.policy == "pinned").count();
+        let kind = if has_exclusive {
+            "exclusive"
+        } else if pinned_count > 1 {
+            "pinned"
+        } else {
+            "overlap"
+        };
+        let detail = entries
+            .iter()
+            .map(|e| format!("{} (p={}, {}, {})", e.id, e.priority, e.policy, e.name))
+            .collect::<Vec<_>>()
+            .join(", ");
+        warnings.push(format!(
+            "[CONFLICT][{kind}] group={group} count={} items=[{detail}]",
+            entries.len()
+        ));
+    }
+
+    warnings
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -180,10 +261,33 @@ pub fn inspect_sync_state(manifest: &LauncherManifest, settings: &LauncherSettin
     let library = read_library_json(&library_path);
     let client_dir = PathBuf::from(&settings.arcanemp_client_dir);
 
+    let ordered_cf = sort_curseforge_by_priority(&manifest.curseforge_mods);
+    let ordered_paks = sort_custom_paks_by_priority(&manifest.custom_paks);
+    let conflicts = detect_mod_group_conflicts(manifest);
+    if !conflicts.is_empty() {
+        use std::sync::{Mutex, OnceLock};
+        static LAST_CONFLICTS: OnceLock<Mutex<String>> = OnceLock::new();
+        let sig = conflicts.join("|");
+        let lock = LAST_CONFLICTS.get_or_init(|| Mutex::new(String::new()));
+        let mut should_log = true;
+        if let Ok(mut guard) = lock.lock() {
+            if *guard == sig {
+                should_log = false;
+            } else {
+                *guard = sig;
+            }
+        }
+        if should_log {
+            for warning in &conflicts {
+                crate::logger::warn("SYNC", warning);
+            }
+        }
+    }
+
     let mut mods = Vec::new();
     let mut needs_sync_count = 0usize;
 
-    for cf in &manifest.curseforge_mods {
+    for cf in &ordered_cf {
         let mod_folder = docs_mods.join(&cf.folder_name);
         let required_file = mod_folder.join(&cf.required_file);
         let on_disk = required_file.exists();
@@ -219,7 +323,7 @@ pub fn inspect_sync_state(manifest: &LauncherManifest, settings: &LauncherSettin
         });
     }
 
-    for pak in &manifest.custom_paks {
+    for pak in &ordered_paks {
         let pak_path = client_dir.join("files").join("paks").join(&pak.filename);
         let exists = pak_path.exists();
         let hash_ok = if !exists {
@@ -311,6 +415,7 @@ pub fn inspect_sync_state(manifest: &LauncherManifest, settings: &LauncherSettin
         runtime_files,
         resource_count: manifest.resources.count.max(manifest.resources.items.len()),
         server_version: manifest.resources.server_version.clone(),
+        conflicts,
     }
 }
 
@@ -559,7 +664,8 @@ pub async fn sync_all_required(
 
     // 2. Sincronizar mods CurseForge (Documents/Hogwarts Legacy/Mods/87986 + library.json)
     let docs_mods = documents_hl_mods_dir();
-    for cf in &manifest.curseforge_mods {
+    let ordered_cf = sort_curseforge_by_priority(&manifest.curseforge_mods);
+    for cf in &ordered_cf {
         let item_id = format!("cf:{}", cf.mod_id);
         let mod_dir = docs_mods.join(&cf.folder_name);
         let required_file = mod_dir.join(&cf.required_file);
@@ -634,7 +740,8 @@ pub async fn sync_all_required(
     }
 
     // 3. Sincronizar custom .pak/.ucas/.utoc em client/files/paks
-    for pak in &manifest.custom_paks {
+    let ordered_paks = sort_custom_paks_by_priority(&manifest.custom_paks);
+    for pak in &ordered_paks {
         let item_id = format!("pak:{}", pak.filename);
         let target_path = client_dir.join("files").join("paks").join(&pak.filename);
         let up_to_date = target_path.exists()
@@ -717,6 +824,105 @@ mod tests {
         assert!(!is_mod_registered_in_library(&parsed, "9999999", "9999999_1"));
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn detect_mod_group_conflicts_reports_exclusive_and_overlap_without_panicking() {
+        let mut manifest = crate::manifest::parse_fallback_manifest().expect("embedded manifest");
+        manifest.curseforge_mods = vec![
+            CurseforgeModSpec {
+                mod_id: "10".to_string(),
+                file_id: "1".to_string(),
+                name: "Hair Pack A".to_string(),
+                slug: String::new(),
+                plugin_name: "HairA".to_string(),
+                folder_name: "10_1".to_string(),
+                required_file: "HairA.uplugin".to_string(),
+                download_url: String::new(),
+                fallback_url: String::new(),
+                sha256: String::new(),
+                size: 0,
+                priority: 50,
+                group: "hair".to_string(),
+                conflict_policy: "last_wins".to_string(),
+            },
+            CurseforgeModSpec {
+                mod_id: "20".to_string(),
+                file_id: "1".to_string(),
+                name: "Hair Pack B".to_string(),
+                slug: String::new(),
+                plugin_name: "HairB".to_string(),
+                folder_name: "20_1".to_string(),
+                required_file: "HairB.uplugin".to_string(),
+                download_url: String::new(),
+                fallback_url: String::new(),
+                sha256: String::new(),
+                size: 0,
+                priority: 40,
+                group: "HAIR".to_string(),
+                conflict_policy: "last_wins".to_string(),
+            },
+            CurseforgeModSpec {
+                mod_id: "30".to_string(),
+                file_id: "1".to_string(),
+                name: "Body Base".to_string(),
+                slug: String::new(),
+                plugin_name: "BodyBase".to_string(),
+                folder_name: "30_1".to_string(),
+                required_file: "BodyBase.uplugin".to_string(),
+                download_url: String::new(),
+                fallback_url: String::new(),
+                sha256: String::new(),
+                size: 0,
+                priority: 20,
+                group: "body".to_string(),
+                conflict_policy: "exclusive".to_string(),
+            },
+            CurseforgeModSpec {
+                mod_id: "40".to_string(),
+                file_id: "1".to_string(),
+                name: "Unique Face".to_string(),
+                slug: String::new(),
+                plugin_name: "FaceA".to_string(),
+                folder_name: "40_1".to_string(),
+                required_file: "FaceA.uplugin".to_string(),
+                download_url: String::new(),
+                fallback_url: String::new(),
+                sha256: String::new(),
+                size: 0,
+                priority: 30,
+                group: "face".to_string(),
+                conflict_policy: "exclusive".to_string(),
+            },
+        ];
+        manifest.custom_paks = vec![crate::manifest::CustomPakSpec {
+            filename: "z_body_alt_P.pak".to_string(),
+            download_url: String::new(),
+            sha256: String::new(),
+            size: 0,
+            priority: 25,
+            group: "body".to_string(),
+            conflict_policy: "last_wins".to_string(),
+        }];
+
+        let warnings = detect_mod_group_conflicts(&manifest);
+        assert_eq!(warnings.len(), 2);
+        assert!(warnings[0].contains("[CONFLICT][exclusive] group=body"));
+        assert!(warnings[0].contains("cf:30"));
+        assert!(warnings[0].contains("pak:z_body_alt_P.pak"));
+        assert!(warnings[1].contains("[CONFLICT][overlap] group=hair"));
+        assert!(warnings[1].contains("cf:20"));
+        assert!(warnings[1].contains("cf:10"));
+    }
+
+    #[test]
+    fn detect_mod_group_conflicts_returns_empty_for_distinct_or_blank_groups() {
+        let mut manifest = crate::manifest::parse_fallback_manifest().expect("embedded manifest");
+        manifest.custom_paks.clear();
+        for m in &mut manifest.curseforge_mods {
+            m.group = String::new();
+        }
+        assert!(detect_mod_group_conflicts(&manifest).is_empty());
     }
 }
 

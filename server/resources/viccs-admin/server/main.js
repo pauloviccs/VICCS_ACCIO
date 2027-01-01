@@ -72,14 +72,28 @@ const builderGate = createBuilderGateStore({ mysql: getOptApi('hmp-mysql'), logg
 const activeGod = new Set();
 const activeNoClip = new Set();
 const activeWallLines = new Set();
+const activeDirectorCam = new Set();
+const directorCamSettings = new Map();
 const openPanels = new Map();
 const pendingTeleports = new Map();
 const pendingMapTravels = new Map();
 const pendingFastTravels = new Map();
 const clientTelemetry = new Map();
 
+const DEFAULT_DIRECTOR_SETTINGS = Object.freeze({
+    fov: 65,
+    speed: 2200,
+    smoothing: 45,
+    hideHud: false,
+    invisible: true,
+    lockTarget: false,
+    targetId: null,
+    presetId: null,
+});
+
 let ready = false;
 let wallTimer = null;
+let directorTargetTimer = null;
 let pvpUnregister = null;
 let bookUnregister = null;
 
@@ -149,6 +163,54 @@ function safePosition(player) {
     }
 }
 
+function withDirectorCapability(access) {
+    if (!access || !access.allowed) return access;
+    const caps = Array.isArray(access.capabilities) ? [...access.capabilities] : [];
+    const hasStaffChain = Boolean(
+        access.isBootstrapped
+        || access.roleKey === 'super_admin'
+        || access.roleKey === 'admin'
+        || caps.includes('admin.director_cam')
+        || caps.includes('admin.noclip'),
+    );
+    if (hasStaffChain && !caps.includes('admin.director_cam')) {
+        caps.push('admin.director_cam');
+    }
+    return {
+        ...access,
+        capabilities: caps,
+    };
+}
+
+function normalizeDirectorSettings(raw = {}, prev = DEFAULT_DIRECTOR_SETTINGS) {
+    const numInRange = (val, min, max, fallback) => {
+        const n = Number(val);
+        if (!Number.isFinite(n)) return fallback;
+        return Math.round(Math.max(min, Math.min(max, n)));
+    };
+    const base = { ...DEFAULT_DIRECTOR_SETTINGS, ...(prev || {}) };
+    const targetRaw = raw.targetId !== undefined ? Number(raw.targetId) : Number(base.targetId);
+    return {
+        fov: numInRange(raw.fov ?? base.fov, 30, 120, DEFAULT_DIRECTOR_SETTINGS.fov),
+        speed: numInRange(raw.speed ?? base.speed, 250, 10000, DEFAULT_DIRECTOR_SETTINGS.speed),
+        smoothing: numInRange(raw.smoothing ?? base.smoothing, 0, 100, DEFAULT_DIRECTOR_SETTINGS.smoothing),
+        hideHud: raw.hideHud !== undefined ? Boolean(raw.hideHud) : Boolean(base.hideHud),
+        invisible: raw.invisible !== undefined ? Boolean(raw.invisible) : Boolean(base.invisible),
+        lockTarget: raw.lockTarget !== undefined ? Boolean(raw.lockTarget) : Boolean(base.lockTarget),
+        targetId: Number.isSafeInteger(targetRaw) && targetRaw > 0 ? targetRaw : null,
+        presetId: raw.presetId !== undefined ? (raw.presetId ? String(raw.presetId).slice(0, 32) : null) : base.presetId,
+    };
+}
+
+function buildAdminStates(playerId) {
+    return {
+        godMode: activeGod.has(playerId),
+        noclip: activeNoClip.has(playerId),
+        wallLines: activeWallLines.has(playerId),
+        directorCam: activeDirectorCam.has(playerId),
+    };
+}
+
 async function getAccess(player, { syncRemote = false } = {}) {
     if (!player || config.featureToggles?.enabled === false) {
         return { allowed: false, roleKey: 'user', isBootstrapped: false, roleLabel: null, capabilities: [] };
@@ -205,7 +267,7 @@ async function getAccess(player, { syncRemote = false } = {}) {
         }
     }
 
-    return resolved;
+    return withDirectorCapability(resolved);
 }
 
 async function hasCapability(player, capability) {
@@ -636,6 +698,9 @@ async function setNoClip(player, enabled, options = {}) {
     if (!perm.ok) return { ok: false, reason: 'Sem permissão para NoClip.' };
 
     const next = Boolean(enabled);
+    if (next && activeDirectorCam.has(player.id)) {
+        await setDirectorCam(player, false, { reason: 'Alternado para NoClip' });
+    }
     if (next) activeNoClip.add(player.id);
     else activeNoClip.delete(player.id);
 
@@ -644,6 +709,162 @@ async function setNoClip(player, enabled, options = {}) {
     Events.emit('viccs:admin:noclipChanged', { playerId: player.id, enabled: next });
     ViccsUi.audioCue?.(player, next ? 'uiConfirm' : 'uiClick', 1.5);
     return { ok: true, enabled: next };
+}
+
+function ensureDirectorTargetTicker() {
+    let needsTicker = false;
+    for (const id of activeDirectorCam) {
+        const s = directorCamSettings.get(id);
+        if (s && s.lockTarget && s.targetId) {
+            needsTicker = true;
+            break;
+        }
+    }
+    if (!needsTicker) {
+        if (directorTargetTimer) {
+            clearInterval(directorTargetTimer);
+            directorTargetTimer = null;
+        }
+        return;
+    }
+    if (directorTargetTimer) return;
+    directorTargetTimer = setInterval(() => {
+        let stillNeeded = false;
+        for (const staffId of [...activeDirectorCam]) {
+            const staff = resolveOnlinePlayer(staffId);
+            if (!staff || staff.connected === false) {
+                activeDirectorCam.delete(staffId);
+                directorCamSettings.delete(staffId);
+                continue;
+            }
+            const s = directorCamSettings.get(staffId);
+            if (!s || !s.lockTarget || !s.targetId) continue;
+            stillNeeded = true;
+            const target = resolveOnlinePlayer(s.targetId);
+            const pos = target ? safePosition(target) : null;
+            staff.emit('viccs:admin:director:target', JSON.stringify(pos || null));
+        }
+        if (!stillNeeded) {
+            clearInterval(directorTargetTimer);
+            directorTargetTimer = null;
+        }
+    }, 60);
+}
+
+function applyDirectorCamToPlayer(player, enabled, settings) {
+    if (!player) return;
+    const hideFromPlayers = Boolean(enabled && settings?.invisible);
+    if (!activeNoClip.has(player.id)) {
+        if (ViccsCore?.noclip?.enter && ViccsCore?.noclip?.exit) {
+            try {
+                if (hideFromPlayers) {
+                    ViccsCore.noclip.enter(player, `${RESOURCE_NAME}:director`, {
+                        hideFromPlayers: true,
+                        hideLocal: true,
+                    });
+                } else {
+                    ViccsCore.noclip.exit(player, `${RESOURCE_NAME}:director`, {
+                        immediate: true,
+                        keepInvulnerable: activeGod.has(player.id),
+                    });
+                }
+            } catch (_) {}
+        } else {
+            try {
+                if (hideFromPlayers && typeof player.setVisible === 'function') {
+                    player.setVisible(false);
+                } else if (!hideFromPlayers && typeof player.setVisible === 'function') {
+                    try { player.setVisible(null); } catch (_) { player.setVisible(true); }
+                }
+            } catch (_) {}
+        }
+    }
+
+    player.emit('viccs:admin:director', JSON.stringify({
+        enabled: Boolean(enabled),
+        ...settings,
+    }));
+}
+
+async function setDirectorCam(player, enabled, rawSettings = {}, options = {}) {
+    const perm = await hasCapability(player, 'admin.director_cam');
+    if (!perm.ok) {
+        return { ok: false, reason: 'Sem permissão para utilizar a Director Cam.' };
+    }
+
+    const next = Boolean(enabled);
+    const merged = normalizeDirectorSettings(rawSettings, directorCamSettings.get(player.id));
+    directorCamSettings.set(player.id, merged);
+
+    if (next && activeNoClip.has(player.id)) {
+        await setNoClip(player, false, { immediate: true, reason: 'Alternado para Director Cam' });
+    }
+
+    if (next) activeDirectorCam.add(player.id);
+    else activeDirectorCam.delete(player.id);
+
+    applyDirectorCamToPlayer(player, next, merged);
+    ensureDirectorTargetTicker();
+
+    await recordAudit(
+        player,
+        `admin.director_cam.${next ? 'enable' : 'disable'}`,
+        player,
+        options.reason || 'Painel Admin (Director Cam)',
+        {
+            enabled: next,
+            fov: merged.fov,
+            speed: merged.speed,
+            smoothing: merged.smoothing,
+            hideHud: merged.hideHud,
+            invisible: merged.invisible,
+            lockTarget: merged.lockTarget,
+            targetId: merged.targetId,
+            presetId: merged.presetId,
+        },
+    );
+    Events.emit('viccs:admin:directorChanged', { playerId: player.id, enabled: next });
+    ViccsUi.audioCue?.(player, next ? 'uiConfirm' : 'uiClick', 1.5);
+    return { ok: true, enabled: next, settings: merged };
+}
+
+async function updateDirectorCam(player, rawSettings = {}) {
+    const perm = await hasCapability(player, 'admin.director_cam');
+    if (!perm.ok) {
+        return { ok: false, reason: 'Sem permissão para configurar a Director Cam.' };
+    }
+    const merged = normalizeDirectorSettings(rawSettings, directorCamSettings.get(player.id));
+    directorCamSettings.set(player.id, merged);
+
+    if (activeDirectorCam.has(player.id)) {
+        if (!activeNoClip.has(player.id)) {
+            if (ViccsCore?.noclip?.enter && ViccsCore?.noclip?.exit) {
+                try {
+                    if (merged.invisible) {
+                        ViccsCore.noclip.enter(player, `${RESOURCE_NAME}:director`, {
+                            hideFromPlayers: true,
+                            hideLocal: true,
+                        });
+                    } else {
+                        ViccsCore.noclip.exit(player, `${RESOURCE_NAME}:director`, {
+                            immediate: true,
+                            keepInvulnerable: activeGod.has(player.id),
+                        });
+                    }
+                } catch (_) {}
+            } else if (typeof player.setVisible === 'function') {
+                try {
+                    if (merged.invisible) player.setVisible(false);
+                    else {
+                        try { player.setVisible(null); } catch (_) { player.setVisible(true); }
+                    }
+                } catch (_) {}
+            }
+        }
+        player.emit('viccs:admin:director:update', JSON.stringify(merged));
+    }
+    ensureDirectorTargetTicker();
+    return { ok: true, settings: merged };
 }
 
 function ensureWallLinesTicker() {
@@ -1903,11 +2124,8 @@ async function buildPanelPayload(player, access, options = {}) {
         roleOptions: ROLE_OPTIONS,
         capabilities: access.capabilities || [],
         initialTab: options.initialTab || (inspection ? 'inspect' : 'powers'),
-        states: {
-            godMode: activeGod.has(player.id),
-            noclip: activeNoClip.has(player.id),
-            wallLines: activeWallLines.has(player.id),
-        },
+        states: buildAdminStates(player.id),
+        director: directorCamSettings.get(player.id) || { ...DEFAULT_DIRECTOR_SETTINGS },
         settings: {
             noclipSpeed: Number(config.noclip?.speed) || 4500,
             noclipHide: config.noclip?.hideFromPlayers !== false,
@@ -1995,11 +2213,7 @@ async function handlePanelAction(player, raw) {
         player.emit('viccs:admin:feedback', JSON.stringify({
             ok: res.ok,
             message: res.ok ? `God Powers ${res.enabled ? 'ativado' : 'desativado'}.` : res.reason,
-            states: {
-                godMode: activeGod.has(player.id),
-                noclip: activeNoClip.has(player.id),
-                wallLines: activeWallLines.has(player.id),
-            },
+            states: buildAdminStates(player.id),
         }));
         return;
     }
@@ -2016,11 +2230,7 @@ async function handlePanelAction(player, raw) {
         player.emit('viccs:admin:feedback', JSON.stringify({
             ok: res.ok,
             message: res.ok ? `NoClip ${res.enabled ? 'ativado' : 'desativado'}.` : res.reason,
-            states: {
-                godMode: activeGod.has(player.id),
-                noclip: activeNoClip.has(player.id),
-                wallLines: activeWallLines.has(player.id),
-            },
+            states: buildAdminStates(player.id),
         }));
         return;
     }
@@ -2038,12 +2248,30 @@ async function handlePanelAction(player, raw) {
         player.emit('viccs:admin:feedback', JSON.stringify({
             ok: res.ok,
             message: res.ok ? `Wall Lines ${res.enabled ? 'ativado' : 'desativado'}.` : res.reason,
-            states: {
-                godMode: activeGod.has(player.id),
-                noclip: activeNoClip.has(player.id),
-                wallLines: activeWallLines.has(player.id),
-            },
+            states: buildAdminStates(player.id),
         }));
+        return;
+    }
+
+    if (action === 'toggle-director') {
+        const nextEnabled = payload.enabled !== undefined
+            ? Boolean(payload.enabled)
+            : !activeDirectorCam.has(player.id);
+        const res = await setDirectorCam(player, nextEnabled, payload.settings || payload);
+        player.emit('viccs:admin:feedback', JSON.stringify({
+            ok: res.ok,
+            message: res.ok ? `Director Cam ${res.enabled ? 'ativada' : 'desativada'}.` : res.reason,
+            states: buildAdminStates(player.id),
+            director: res.settings || directorCamSettings.get(player.id) || DEFAULT_DIRECTOR_SETTINGS,
+        }));
+        return;
+    }
+
+    if (action === 'update-director') {
+        const res = await updateDirectorCam(player, payload.settings || payload);
+        if (!res.ok) {
+            player.emit('viccs:admin:feedback', JSON.stringify({ ok: false, message: res.reason }));
+        }
         return;
     }
 
@@ -2573,6 +2801,10 @@ async function revalidateStaffSessions() {
         if (!access.allowed) {
             if (activeGod.delete(player.id)) applyGodToPlayer(player, false);
             if (activeNoClip.delete(player.id)) applyNoClipToPlayer(player, false);
+            if (activeDirectorCam.delete(player.id)) {
+                applyDirectorCamToPlayer(player, false, DEFAULT_DIRECTOR_SETTINGS);
+                directorCamSettings.delete(player.id);
+            }
             if (activeWallLines.delete(player.id)) {
                 player.emit('viccs:admin:wall:state', JSON.stringify({ enabled: false }));
             }
@@ -2580,6 +2812,7 @@ async function revalidateStaffSessions() {
         }
     }
     ensureWallLinesTicker();
+    ensureDirectorTargetTicker();
 }
 
 function registerBookIntegration() {
@@ -2661,6 +2894,13 @@ function clearPlayerState(player) {
             ViccsCore?.noclip?.exit?.(player, RESOURCE_NAME, { immediate: true, keepInvulnerable: false });
         } catch (_) {}
     }
+    const hadDirector = activeDirectorCam.delete(id);
+    directorCamSettings.delete(id);
+    if (hadDirector) {
+        try {
+            ViccsCore?.noclip?.exit?.(player, `${RESOURCE_NAME}:director`, { immediate: true, keepInvulnerable: false });
+        } catch (_) {}
+    }
     activeGod.delete(id);
     activeWallLines.delete(id);
     openPanels.delete(id);
@@ -2687,6 +2927,7 @@ function clearPlayerState(player) {
         }
     }
     ensureWallLinesTicker();
+    ensureDirectorTargetTicker();
 }
 
 function status() {
@@ -2697,6 +2938,7 @@ function status() {
         ready,
         activeGod: activeGod.size,
         activeNoClip: activeNoClip.size,
+        activeDirectorCam: activeDirectorCam.size,
         activeWallLines: activeWallLines.size,
         openPanels: openPanels.size,
         uptimeMs: Date.now() - startedAt,
@@ -2733,6 +2975,11 @@ Exports.register('god', {
 Exports.register('noclip', {
     isActive: (playerOrId) => activeNoClip.has(typeof playerOrId === 'object' ? Number(playerOrId?.id) : Number(playerOrId)),
     set: setNoClip,
+});
+Exports.register('directorCam', {
+    isActive: (playerOrId) => activeDirectorCam.has(typeof playerOrId === 'object' ? Number(playerOrId?.id) : Number(playerOrId)),
+    set: setDirectorCam,
+    update: updateDirectorCam,
 });
 Exports.register('wallLines', {
     isActive: (playerOrId) => activeWallLines.has(typeof playerOrId === 'object' ? Number(playerOrId?.id) : Number(playerOrId)),
@@ -2887,14 +3134,21 @@ Events.on('resourceStop', (name) => {
         clearInterval(wallTimer);
         wallTimer = null;
     }
+    if (directorTargetTimer) {
+        clearInterval(directorTargetTimer);
+        directorTargetTimer = null;
+    }
     for (const p of listOnlinePlayers()) {
         if (activeGod.has(p.id)) applyGodToPlayer(p, false);
         if (activeNoClip.has(p.id)) applyNoClipToPlayer(p, false, { immediate: true });
+        if (activeDirectorCam.has(p.id)) applyDirectorCamToPlayer(p, false, DEFAULT_DIRECTOR_SETTINGS);
         if (activeWallLines.has(p.id)) p.emit('viccs:admin:wall:state', JSON.stringify({ enabled: false }));
         if (openPanels.has(p.id)) closePanel(p);
     }
     activeGod.clear();
     activeNoClip.clear();
+    activeDirectorCam.clear();
+    directorCamSettings.clear();
     activeWallLines.clear();
     openPanels.clear();
     clientTelemetry.clear();

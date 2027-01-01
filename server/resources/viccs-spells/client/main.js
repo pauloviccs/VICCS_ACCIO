@@ -547,6 +547,47 @@ function requestSlotCast(slotIndex) {
     emitSlotCastToServer(idx);
 }
 
+const VFX_DENSITY_MODES = Object.freeze(['alta', 'media', 'baixa']);
+const VFX_DENSITY_MULTIPLIERS = Object.freeze({
+    alta: 1.0,
+    media: 0.7,
+    baixa: 0.4,
+});
+const VFX_SCALE_MIN = 0.15;
+const VFX_SCALE_MAX = 3.0;
+let currentVfxDensity = 'alta';
+
+function normalizeVfxDensity(mode) {
+    if (typeof mode !== 'string') return null;
+    const clean = mode.trim().toLowerCase();
+    return Object.prototype.hasOwnProperty.call(VFX_DENSITY_MULTIPLIERS, clean) ? clean : null;
+}
+
+function scaleForVfxDensity(baseScale, densityMode = currentVfxDensity) {
+    const numeric = Number(baseScale);
+    const safeBase = Number.isFinite(numeric) && numeric >= 0 ? numeric : 1.0;
+    const normalized = normalizeVfxDensity(densityMode) || 'alta';
+    const multiplier = VFX_DENSITY_MULTIPLIERS[normalized];
+    const clamped = Math.min(VFX_SCALE_MAX, Math.max(VFX_SCALE_MIN, safeBase * multiplier));
+    return Math.round(clamped * 1000) / 1000;
+}
+
+function normalizeVfxCandidateList(candidates) {
+    const raw = Array.isArray(candidates)
+        ? candidates
+        : (candidates ? [candidates] : []);
+    const out = [];
+    const seen = new Set();
+    for (const item of raw) {
+        if (typeof item !== 'string') continue;
+        const clean = item.trim();
+        if (!clean || seen.has(clean)) continue;
+        seen.add(clean);
+        out.push(clean);
+    }
+    return out;
+}
+
 function resolveCatalogVfxFallback(effectType) {
     const fallbackByType = {
         fire_bolt: '/Game/VFX/Niagara/Basic/Fire/TorchFires/VFX_NS_Fire_Uni_Campfire_Low.VFX_NS_Fire_Uni_Campfire_Low',
@@ -557,6 +598,97 @@ function resolveCatalogVfxFallback(effectType) {
         water_jet: '/Game/VFX/Particles/Magic/Lumos/VFX_NS_Lumos_LensFlare_Muzzle.VFX_NS_Lumos_LensFlare_Muzzle',
     };
     return fallbackByType[String(effectType || '')] || '/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE';
+}
+
+function resolveSpellVfxWithFallback(effectType, candidates, missingSet, fallbackFn) {
+    const activeMissing = missingSet instanceof Set ? missingSet : missingAssetsThisSession;
+    const ordered = normalizeVfxCandidateList(candidates);
+
+    for (const candidate of ordered) {
+        if (!activeMissing.has(candidate)) {
+            return candidate;
+        }
+    }
+
+    const safeFallbackFn = typeof fallbackFn === 'function' ? fallbackFn : resolveCatalogVfxFallback;
+    let fallbackPath = '';
+    try {
+        const rawFallback = safeFallbackFn(effectType);
+        if (typeof rawFallback === 'string') fallbackPath = rawFallback.trim();
+    } catch (_) {
+        fallbackPath = '';
+    }
+    if (fallbackPath && !activeMissing.has(fallbackPath)) {
+        return fallbackPath;
+    }
+
+    const nativeFallback = resolveCatalogVfxFallback(effectType);
+    if (nativeFallback && !activeMissing.has(nativeFallback)) {
+        return nativeFallback;
+    }
+    return null;
+}
+
+function spawnSpellVfxWithFallback(effectType, candidates, spawnOptions, deps = {}) {
+    const fxApi = deps.fx !== undefined ? deps.fx : (typeof Fx !== 'undefined' ? Fx : null);
+    if (!fxApi || typeof fxApi.spawn !== 'function') {
+        return { ok: false, path: null, handle: null, usedFallback: false, attempts: 0, reason: 'fx_unavailable' };
+    }
+    const activeMissing = deps.missingSet instanceof Set ? deps.missingSet : missingAssetsThisSession;
+    const warnFn = typeof deps.warnFn === 'function'
+        ? deps.warnFn
+        : (activeMissing === missingAssetsThisSession ? warnMissingAssetOnce : () => {});
+    const fallbackFn = typeof deps.fallbackFn === 'function' ? deps.fallbackFn : resolveCatalogVfxFallback;
+
+    const initialCandidates = normalizeVfxCandidateList(candidates);
+    const maxAttempts = Math.max(1, initialCandidates.length + 2);
+    let attempts = 0;
+
+    while (attempts < maxAttempts) {
+        const candidatePath = resolveSpellVfxWithFallback(effectType, initialCandidates, activeMissing, fallbackFn);
+        if (!candidatePath) {
+            return { ok: false, path: null, handle: null, usedFallback: attempts > 0, attempts, reason: 'all_candidates_unavailable' };
+        }
+        attempts++;
+        let handle = null;
+        let failed = false;
+        try {
+            handle = fxApi.spawn(candidatePath, spawnOptions);
+            if (handle === false || handle === null || handle === undefined) {
+                failed = true;
+            }
+        } catch (_) {
+            failed = true;
+        }
+        if (!failed) {
+            const usedFallback = initialCandidates.length === 0 || candidatePath !== initialCandidates[0];
+            return { ok: true, path: candidatePath, handle, usedFallback, attempts };
+        }
+        if (!activeMissing.has(candidatePath)) {
+            activeMissing.add(candidatePath);
+            try { warnFn(candidatePath); } catch (_) { }
+        }
+    }
+    return { ok: false, path: null, handle: null, usedFallback: true, attempts, reason: 'max_attempts_reached' };
+}
+
+function applyVfxDensityMode(raw, source = 'event') {
+    const parsed = parseJsonSafe(raw, null);
+    let rawMode = raw;
+    if (typeof parsed === 'string') {
+        rawMode = parsed;
+    } else if (parsed && typeof parsed === 'object') {
+        rawMode = parsed.density ?? parsed.mode ?? parsed.vfxDensity ?? parsed.value;
+    }
+    const normalized = normalizeVfxDensity(rawMode);
+    if (!normalized) {
+        logger?.warn?.(`[viccs-spells] Densidade VFX inválida ignorada (${source}): ${String(rawMode)}`);
+        return { ok: false, density: currentVfxDensity, multiplier: VFX_DENSITY_MULTIPLIERS[currentVfxDensity] };
+    }
+    currentVfxDensity = normalized;
+    const multiplier = VFX_DENSITY_MULTIPLIERS[normalized];
+    logger?.info?.(`[viccs-spells] Densidade VFX atualizada (${source}): ${normalized} (x${multiplier})`);
+    return { ok: true, density: normalized, multiplier };
 }
 
 const DEFAULT_CAST_ABILITY = '/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast.ABL_WandCast';
@@ -588,23 +720,33 @@ function playCustomSpellCastVisualsAndAudio(data) {
             const snap = readClientAimSnapshot();
             const pos = snap.origin;
             const yawRad = (Number(snap.aimYaw) || 0) * (Math.PI / 180);
+            const effectType = data?.effectType;
             if (pos && Number.isFinite(Number(pos.x))) {
-                const muzzlePath = data?.muzzleVfx || resolveCatalogVfxFallback(data?.effectType);
-                Fx.spawn(muzzlePath, {
+                const muzzleCandidates = [
+                    data?.modMuzzleVfx,
+                    data?.vfxOverride,
+                    data?.muzzleVfx,
+                ];
+                spawnSpellVfxWithFallback(effectType, muzzleCandidates, {
                     x: Number(pos.x) + Math.cos(yawRad) * 65,
                     y: Number(pos.y) + Math.sin(yawRad) * 65,
                     z: Number(pos.z) + 130,
-                    scale: 0.9,
+                    scale: scaleForVfxDensity(0.9, currentVfxDensity),
                 });
             }
             const impactPos = data?.targetPoint || snap.hitPosition;
             if (impactPos && Number.isFinite(Number(impactPos.x))) {
-                const impactPath = data?.impactVfx || data?.muzzleVfx || resolveCatalogVfxFallback(data?.effectType);
-                Fx.spawn(impactPath, {
+                const impactCandidates = [
+                    data?.modImpactVfx,
+                    data?.impactVfxOverride,
+                    data?.impactVfx,
+                    data?.muzzleVfx,
+                ];
+                spawnSpellVfxWithFallback(effectType, impactCandidates, {
                     x: Number(impactPos.x),
                     y: Number(impactPos.y),
                     z: Number(impactPos.z),
-                    scale: 1.0,
+                    scale: scaleForVfxDensity(1.0, currentVfxDensity),
                 });
             }
         }
@@ -824,12 +966,16 @@ Events.on('viccs:spells:targetEffect', (rawJson) => {
         if (typeof Fx !== 'undefined' && typeof Fx.spawn === 'function' && typeof LocalPlayer?.getPosition === 'function') {
             const pos = LocalPlayer.getPosition();
             if (pos && Number.isFinite(Number(pos.x))) {
-                Fx.spawn(data.impactVfx || resolveCatalogVfxFallback(data.effectType), {
-                    x: Number(pos.x),
-                    y: Number(pos.y),
-                    z: Number(pos.z) + 100,
-                    scale: 0.95,
-                });
+                spawnSpellVfxWithFallback(
+                    data.effectType,
+                    [data.modImpactVfx, data.impactVfxOverride, data.impactVfx],
+                    {
+                        x: Number(pos.x),
+                        y: Number(pos.y),
+                        z: Number(pos.z) + 100,
+                        scale: scaleForVfxDensity(0.95, currentVfxDensity),
+                    },
+                );
             }
         }
     } catch (_) { }
@@ -986,6 +1132,18 @@ Events.on('viccs:spells:panel:openRequest', () => {
     openPanel();
 });
 
+Events.on('viccs:spells:vfxDensity:set', (raw) => {
+    const result = applyVfxDensityMode(raw, 'event:viccs:spells:vfxDensity:set');
+    if (result.ok) {
+        try {
+            Events.emit('viccs:spells:vfxDensity:changed', {
+                density: result.density,
+                multiplier: result.multiplier,
+            });
+        } catch (_) { }
+    }
+});
+
 Events.on('viccs:ui:nativeMenu:closeCustom', () => {
     closePanel();
 });
@@ -1018,6 +1176,27 @@ Events.on('resourceStop', (name) => {
     }
     panelReady = false;
 });
+
+const vfxFallbackApi = Object.freeze({
+    VFX_DENSITY_MODES,
+    VFX_DENSITY_MULTIPLIERS,
+    VFX_SCALE_MIN,
+    VFX_SCALE_MAX,
+    normalizeVfxDensity,
+    scaleForVfxDensity,
+    resolveCatalogVfxFallback,
+    resolveSpellVfxWithFallback,
+    spawnSpellVfxWithFallback,
+    getVfxDensity: () => currentVfxDensity,
+    setVfxDensity: (mode) => applyVfxDensityMode(mode, 'api'),
+    missingAssetsThisSession,
+});
+if (typeof globalThis !== 'undefined') {
+    globalThis.ViccsSpellVfxFallback = vfxFallbackApi;
+}
+if (typeof module !== 'undefined' && module && module.exports) {
+    module.exports = vfxFallbackApi;
+}
 
 ensureWebView();
 registerShortcut(currentState.shortcutKey);

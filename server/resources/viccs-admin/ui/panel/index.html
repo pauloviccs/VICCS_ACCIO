@@ -38,6 +38,7 @@
                 <button type="button" class="tab-btn" role="tab" data-tab="inspect" aria-selected="false">Inspecionar Inventário</button>
                 <button type="button" class="tab-btn" role="tab" data-tab="gringotts" aria-selected="false">Gringottes</button>
                 <button type="button" class="tab-btn" role="tab" data-tab="blips" aria-selected="false">Blips do Mapa</button>
+                <button type="button" class="tab-btn" role="tab" data-tab="director" data-cap="admin.director_cam" aria-selected="false">Director Cam</button>
             </nav>
 
             <main class="admin-body">
@@ -567,6 +568,110 @@
                             <div id="blips-list" class="gringotts-characters-list blips-list" role="list">
                                 <div class="empty-box">Nenhum blip personalizado cadastrado.</div>
                             </div>
+                        </article>
+                    </div>
+                </section>
+
+                <!-- TAB 8: DIRECTOR CAM -->
+                <section id="tab-director" class="tab-panel hidden" role="tabpanel" data-cap="admin.director_cam">
+                    <div class="director-cam-layout">
+                        <article class="director-cam-hero">
+                            <div class="director-cam-hero-info">
+                                <div class="director-cam-hero-meta">
+                                    <span class="state-pill active">Estúdio Cinematográfico</span>
+                                    <span id="badge-director" class="state-pill">Desligado</span>
+                                </div>
+                                <h2 class="power-title">Director Cam</h2>
+                                <p class="power-desc">
+                                    Câmera livre de gravação e direção com controle de FOV, velocidade, suavização e trava de foco em alvo. Feche o painel (<kbd class="kbd-inline">F4</kbd> ou <kbd class="kbd-inline">ESC</kbd>) para voar com <kbd class="kbd-inline">WASD</kbd>, <kbd class="kbd-inline">Espaço/Ctrl</kbd>, <kbd class="kbd-inline">Shift</kbd> turbo e <kbd class="kbd-inline">Alt</kbd> preciso.
+                                </p>
+                            </div>
+                            <div class="director-cam-hero-actions">
+                                <button type="button" id="btn-toggle-director" class="director-cam-toggle-btn">Ativar Director Cam</button>
+                            </div>
+                        </article>
+
+                        <div id="director-fov-warning" class="director-cam-warning hidden" role="status" aria-live="polite">
+                            <span>Aviso: a API nativa <code>Camera</code> deste cliente não expõe controle direto de FOV em tempo de execução. O restante da Director Cam continua funcionando normalmente em modo compatível.</span>
+                        </div>
+
+                        <div class="director-cam-grid">
+                            <article class="director-cam-card">
+                                <h3 class="director-cam-card-title">Controles de Câmera</h3>
+                                <div class="director-cam-sliders">
+                                    <label class="director-cam-slider-row" for="inp-director-fov">
+                                        <div class="director-cam-slider-head">
+                                            <span>Campo de Visão (FOV)</span>
+                                            <strong id="lbl-director-fov" class="director-cam-slider-val">65°</strong>
+                                        </div>
+                                        <input type="range" id="inp-director-fov" min="30" max="120" step="1" value="65" />
+                                    </label>
+
+                                    <label class="director-cam-slider-row" for="inp-director-speed">
+                                        <div class="director-cam-slider-head">
+                                            <span>Velocidade de Voo</span>
+                                            <strong id="lbl-director-speed" class="director-cam-slider-val">2200 cm/s</strong>
+                                        </div>
+                                        <input type="range" id="inp-director-speed" min="250" max="10000" step="50" value="2200" />
+                                    </label>
+
+                                    <label class="director-cam-slider-row" for="inp-director-smoothing">
+                                        <div class="director-cam-slider-head">
+                                            <span>Suavização</span>
+                                            <strong id="lbl-director-smoothing" class="director-cam-slider-val">45%</strong>
+                                        </div>
+                                        <input type="range" id="inp-director-smoothing" min="0" max="100" step="1" value="45" />
+                                    </label>
+                                </div>
+                            </article>
+
+                            <article class="director-cam-card">
+                                <h3 class="director-cam-card-title">Cena &amp; Foco no Alvo</h3>
+                                <div class="director-cam-toggles">
+                                    <label class="director-cam-check">
+                                        <input type="checkbox" id="chk-director-hide-hud" />
+                                        <span>Ocultar HUD durante a gravação</span>
+                                    </label>
+                                    <label class="director-cam-check">
+                                        <input type="checkbox" id="chk-director-invisible" checked />
+                                        <span>Ficar invisível para jogadores enquanto grava</span>
+                                    </label>
+                                    <label class="director-cam-check">
+                                        <input type="checkbox" id="chk-director-lock-target" />
+                                        <span>Travar foco no alvo selecionado</span>
+                                    </label>
+                                </div>
+
+                                <label class="director-cam-target-field" for="sel-director-target">
+                                    <span>Alvo de Foco (Jogadores Conectados)</span>
+                                    <select id="sel-director-target" class="arcane-select director-cam-target-select" aria-label="Jogador alvo para travar foco na Director Cam"></select>
+                                </label>
+                            </article>
+                        </div>
+
+                        <article class="director-cam-card">
+                            <h3 class="director-cam-card-title">Presets Cinematográficos</h3>
+                            <div class="director-cam-presets-grid" role="group" aria-label="Presets cinematográficos da Director Cam">
+                                <button type="button" class="director-cam-preset-btn" data-director-preset="portrait">
+                                    <span class="director-cam-preset-name">Retrato</span>
+                                    <span class="director-cam-preset-meta">FOV 45° · Vel. 1200 · Suav. 75%</span>
+                                </button>
+                                <button type="button" class="director-cam-preset-btn" data-director-preset="medium">
+                                    <span class="director-cam-preset-name">Plano Médio</span>
+                                    <span class="director-cam-preset-meta">FOV 60° · Vel. 2200 · Suav. 55%</span>
+                                </button>
+                                <button type="button" class="director-cam-preset-btn" data-director-preset="aerial">
+                                    <span class="director-cam-preset-name">Aérea</span>
+                                    <span class="director-cam-preset-meta">FOV 85° · Vel. 6000 · Suav. 40%</span>
+                                </button>
+                                <button type="button" class="director-cam-preset-btn" data-director-preset="duel">
+                                    <span class="director-cam-preset-name">Duelo</span>
+                                    <span class="director-cam-preset-meta">FOV 72° · Vel. 3200 · Suav. 30%</span>
+                                </button>
+                            </div>
+                            <p class="director-cam-hint">
+                                Ao ativar a Director Cam, o NoClip e a 1ª pessoa são pausados automaticamente para evitar conflito. Ao desativar ou em caso de erro, o estado anterior de câmera, HUD e visibilidade é restaurado.
+                            </p>
                         </article>
                     </div>
                 </section>

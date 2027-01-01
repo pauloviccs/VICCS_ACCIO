@@ -7830,6 +7830,22 @@ function registerCameraShortcut(keyName) {
     } catch (_) {}
 }
 
+// Sincroniza trava anti-conflito com Director Cam (Painel Admin F4)
+try {
+    if (typeof Events !== 'undefined' && typeof Events.on === 'function') {
+        Events.on('viccs:admin:directorState', (raw) => {
+            let parsed = null;
+            if (raw && typeof raw === 'object') parsed = raw;
+            else if (typeof raw === 'string') {
+                try { parsed = JSON.parse(raw); } catch (_) { parsed = null; }
+            }
+            if (typeof cameraController.setDirectorActive === 'function') {
+                cameraController.setDirectorActive(Boolean(parsed?.active));
+            }
+        });
+    }
+} catch (_) {}
+
 function applyEffectiveKeybinds(effective) {
     if (!effective || typeof effective !== 'object') return;
     if (effective['camera-toggle-fp']) {

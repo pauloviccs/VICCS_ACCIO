@@ -1540,3 +1540,275 @@ html, body {
     min-width: 160px;
 }
 
+/* ── ABA DIRECTOR CAM (CÂMERA CINEMATOGRÁFICA BORDÔ & OURO) ── */
+.director-cam-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+}
+
+.director-cam-hero {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 18px 20px;
+    border: 1px solid rgba(212, 175, 55, 0.58);
+    background:
+        radial-gradient(circle at 90% 18%, rgba(212, 175, 55, 0.16), transparent 52%),
+        linear-gradient(135deg, rgba(77, 20, 28, 0.92) 0%, rgba(42, 11, 16, 0.96) 100%);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+}
+
+.director-cam-hero-info {
+    flex: 1 1 320px;
+    min-width: 240px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.director-cam-hero-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.director-cam-hero-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.director-cam-toggle-btn {
+    min-width: 210px;
+    min-height: 44px;
+    padding: 0 20px;
+    border: 1px solid rgba(230, 198, 117, 0.78);
+    background: linear-gradient(180deg, #8b2635 0%, #5c1822 100%);
+    color: #fdf6e3;
+    font-family: var(--font-display);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: normal;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.director-cam-toggle-btn:hover:not(:disabled) {
+    background: linear-gradient(180deg, #a12d3e 0%, #6e1d28 100%);
+    border-color: #f5d487;
+    box-shadow: 0 0 18px rgba(212, 175, 55, 0.28);
+}
+
+.director-cam-toggle-btn.is-active {
+    background: linear-gradient(180deg, #c9a24b 0%, #9b7424 100%);
+    border-color: #f8e3a8;
+    color: #1f0d10;
+}
+
+.director-cam-toggle-btn:disabled {
+    opacity: 0.48;
+    cursor: not-allowed;
+}
+
+.director-cam-warning {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 14px;
+    border: 1px solid rgba(240, 179, 86, 0.62);
+    background: rgba(77, 20, 28, 0.72);
+    color: #f6d598;
+    font-size: 13px;
+    line-height: 1.45;
+    white-space: normal;
+}
+
+.director-cam-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    min-width: 0;
+}
+
+.director-cam-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px 18px;
+    border: 1px solid rgba(212, 175, 55, 0.34);
+    background: linear-gradient(160deg, rgba(46, 13, 19, 0.88) 0%, rgba(22, 12, 15, 0.94) 100%);
+    min-width: 0;
+}
+
+.director-cam-card-title {
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 500;
+    color: #e8c776;
+    line-height: 1.3;
+    white-space: normal;
+}
+
+.director-cam-sliders {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.director-cam-slider-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--color-ink);
+}
+
+.director-cam-slider-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.director-cam-slider-val {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #f0d080;
+}
+
+.director-cam-slider-row input[type="range"] {
+    width: 100%;
+    height: 28px;
+    accent-color: #d4af37;
+    cursor: pointer;
+}
+
+.director-cam-toggles {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.director-cam-check {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 36px;
+    padding: 6px 10px;
+    border: 1px solid rgba(212, 175, 55, 0.22);
+    background: rgba(18, 9, 12, 0.56);
+    color: var(--color-ink);
+    font-size: 13px;
+    line-height: 1.35;
+    cursor: pointer;
+    white-space: normal;
+}
+
+.director-cam-check input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    accent-color: #d4af37;
+    cursor: pointer;
+}
+
+.director-cam-target-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12.5px;
+    color: var(--color-muted);
+    min-width: 0;
+}
+
+.director-cam-target-select {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 44px;
+}
+
+.director-cam-presets-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    min-width: 0;
+}
+
+.director-cam-preset-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 4px;
+    min-height: 62px;
+    padding: 10px 14px;
+    border: 1px solid rgba(212, 175, 55, 0.34);
+    background: rgba(34, 11, 15, 0.85);
+    color: var(--color-ink);
+    text-align: left;
+    white-space: normal;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.director-cam-preset-btn:hover:not(:disabled) {
+    border-color: #e6c675;
+    background: rgba(92, 24, 34, 0.85);
+}
+
+.director-cam-preset-btn.is-active {
+    border-color: #f5d487;
+    background: linear-gradient(160deg, rgba(139, 38, 53, 0.92) 0%, rgba(77, 20, 28, 0.96) 100%);
+    box-shadow: 0 0 16px rgba(212, 175, 55, 0.24);
+}
+
+.director-cam-preset-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.director-cam-preset-name {
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 600;
+    color: #f0d080;
+    line-height: 1.25;
+}
+
+.director-cam-preset-meta {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--color-muted);
+    line-height: 1.25;
+}
+
+.director-cam-hint {
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--color-muted);
+    white-space: normal;
+}
+
+@media (max-width: 1180px) {
+    .director-cam-presets-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 900px) {
+    .director-cam-grid {
+        grid-template-columns: 1fr;
+    }
+}
+

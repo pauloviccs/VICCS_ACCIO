@@ -2,7 +2,7 @@
 
 Ecossistema completo de Roleplay MMO-RPG para **Hogwarts Legacy**, construído sobre **Arcane MP `1.21.1` · FW `46.1.0`** + **HMP Foundations (`30` módulos `hmp-*`)**, com servidor autoritativo em Node.js, **painel web de balanceamento e calendário (`web_accio_adminDashboard`)**, painéis diegéticos em CEF, desktop launcher Tauri v2 (**`v0.0.10.a`**) e plataforma web em React 19 + Three.js + Supabase.
 
-> **Estado Atual (`2027-01-01` · ArcaneMP `v1.21.1`):** **`48` resources** (`30` `hmp-*` + **`18` `viccs-*`** incl. `viccs-housing`), **`105` tabelas MariaDB** (`37` `hmp-*` + **`68` `viccs-*`**), **`13` manifests** no Dashboard, **`16` mods CurseForge**. Pacote cumulativo mais recente auditado localmente: **[`1.21.1.0.0.14h`](.agent/vps/updates/1.21.1.0.0.14h/README-DEPLOY.md)** (`3.017` entradas, `240.830.600` B, SHA-256 `3317b2a3…`, `CRC=OK LEAKS=0 BOM=0 MANIFEST_NO_BOM=True RES_COUNT=48 CF_MODS=16`; rollback: `pre_14h_14g`; client ZIP: `arcanemp-client-1.21.1.zip` `9c50a860…`). **Suítes `14h` + Housing + UI + Combate: `141/141` pass** | **Dashboard: `18/18` pass** | **CheckOnly: `START_SERVER_OK`**.
+> **Estado Atual (`2027-01-01` · ArcaneMP `v1.21.1`):** **`48` resources** (`30` `hmp-*` + **`18` `viccs-*`** incl. `viccs-housing`), **`105` tabelas MariaDB** (`37` `hmp-*` + **`68` `viccs-*`**), **`13` manifests** no Dashboard, **`16` mods CurseForge**. Pacotes mais recentes auditados localmente: **[`server_1.21.1.0.0.14i.zip`](.agent/vps/updates/1.21.1.0.0.14i/README-DEPLOY.md)** (`3.019` entradas, `240.838.740` B, SHA-256 `62ddae58…`) + **`dashboard_1.21.1.0.0.14i.zip`** (`69` entradas, `1.208.809` B, SHA-256 `6b41ef40…`, aba `Moradias`); rollback: `pre_14i_14h`. **Housing: `49/49` pass** | **Dashboard: `23/23` pass + build OK**.
 
 ---
 

@@ -9,6 +9,7 @@ import {
   Filter,
   HeartPulse,
   History,
+  Home,
   LogOut,
   MapPin,
   Package,
@@ -29,6 +30,7 @@ import { LoginScreen } from './components/LoginScreen';
 import { OrphansModal } from './components/OrphansModal';
 import { RestartModal } from './components/RestartModal';
 import { StationsSection } from './components/StationsSection';
+import { HousingCoordsSection } from './components/HousingCoordsSection';
 import { CalendarSection } from './components/CalendarSection';
 import { LauncherSection } from './components/LauncherSection';
 import { ApiError, dashboardApi } from './lib/api';
@@ -75,7 +77,7 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [user, setUser] = useState<StaffUser | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'balance' | 'items' | 'stations' | 'calendar' | 'launcher'>('balance');
+  const [activeTab, setActiveTab] = useState<'balance' | 'items' | 'stations' | 'housing' | 'calendar' | 'launcher'>('balance');
   const [resources, setResources] = useState<ResourceSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<ResourceDetail | null>(null);
@@ -470,7 +472,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setActiveTab('stations')}
-              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-[10px] font-display font-bold uppercase tracking-[0.12em] transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-[10px] font-display font-bold uppercase tracking-[0.12em] transition-colors cursor-pointer whitespace-nowrap ${
                 activeTab === 'stations'
                   ? 'bg-[#2B080A] text-[#F5D276] border border-[#D89B35]/60'
                   : 'text-[#c2b6aa] hover:text-[#F5D276] border border-transparent'
@@ -478,6 +480,18 @@ export default function App() {
             >
               <MapPin className="h-3.5 w-3.5" />
               <span>Estações</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('housing')}
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-[10px] font-display font-bold uppercase tracking-[0.12em] transition-colors cursor-pointer whitespace-nowrap ${
+                activeTab === 'housing'
+                  ? 'bg-[#2B080A] text-[#F5D276] border border-[#D89B35]/60'
+                  : 'text-[#c2b6aa] hover:text-[#F5D276] border border-transparent'
+              }`}
+            >
+              <Home className="h-3.5 w-3.5" />
+              <span>Moradias</span>
             </button>
             <button
               type="button"
@@ -555,6 +569,10 @@ export default function App() {
       ) : activeTab === 'stations' ? (
         <div className="flex-1 flex flex-col min-w-0">
           <StationsSection token={token} user={user} onNotify={showToast} />
+        </div>
+      ) : activeTab === 'housing' ? (
+        <div className="flex-1 flex flex-col min-w-0">
+          <HousingCoordsSection token={token} user={user} onNotify={showToast} />
         </div>
       ) : activeTab === 'calendar' ? (
         <div className="flex-1 flex flex-col min-w-0">

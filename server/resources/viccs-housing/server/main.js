@@ -388,6 +388,8 @@ function createGalleonsCurrencyAdapter({ viccsEconomy, banking, inventory, curre
         logger,
     });
 
+    // Hot-reload (5s) para overrides vindos do web_accio_adminDashboard (balance.manifest.json + aba Moradias)
+    const dashboardOverridePath = path.resolve(process.cwd(), 'data', 'overrides', 'viccs-housing.json');
     registerHousingCommands({
         config,
         openHub,
@@ -395,14 +397,15 @@ function createGalleonsCurrencyAdapter({ viccsEconomy, banking, inventory, curre
         openDecorate,
         villagesCatalog,
         mapBlips,
+        instanceManager,
+        dashboardOverridePath,
+        tiers,
         viccsCore,
         logger,
     });
 
     try { await mapBlips.syncAll(); } catch (_) {}
 
-    // Hot-reload (5s) para overrides vindos do web_accio_adminDashboard (balance.manifest.json)
-    const dashboardOverridePath = path.resolve(process.cwd(), 'data', 'overrides', 'viccs-housing.json');
     let lastOverrideMtime = 0;
     function applyDashboardOverrides(force = false) {
         try {
@@ -416,6 +419,15 @@ function createGalleonsCurrencyAdapter({ viccsEconomy, banking, inventory, curre
             if (ov.economy) Object.assign(config.economy, ov.economy);
             if (ov.season) Object.assign(config.season, ov.season);
             if (ov.map) config.map = { ...(config.map || {}), ...ov.map };
+            if (ov.instancing && typeof ov.instancing === 'object') {
+                config.instancing = { ...(config.instancing || {}), ...ov.instancing };
+                if (ov.instancing.interiorAnchor) {
+                    config.instancing.interiorAnchor = { ...(config.instancing.interiorAnchor || {}), ...ov.instancing.interiorAnchor };
+                }
+                if (ov.instancing.exteriorDefault) {
+                    config.instancing.exteriorDefault = { ...(config.instancing.exteriorDefault || {}), ...ov.instancing.exteriorDefault };
+                }
+            }
             if (ov.advantageCaps && scoreEngine.ADVANTAGE_CAPS) {
                 config.advantageCaps = { ...(config.advantageCaps || {}), ...ov.advantageCaps };
             }
@@ -426,8 +438,18 @@ function createGalleonsCurrencyAdapter({ viccsEconomy, banking, inventory, curre
                         Object.assign(tiers[tid], patch);
                         if (patch.rentGalleons !== undefined) tiers[tid].rentPrice = patch.rentGalleons;
                         if (patch.buyGalleons !== undefined) tiers[tid].buyPrice = patch.buyGalleons;
+                        if (patch.interiorAnchor && typeof patch.interiorAnchor === 'object') {
+                            tiers[tid].interiorAnchor = { ...(tiers[tid].interiorAnchor || {}), ...patch.interiorAnchor };
+                        }
                     }
                 }
+            }
+            if (instanceManager && typeof instanceManager.updateAnchors === 'function') {
+                instanceManager.updateAnchors({
+                    interiorAnchor: config.instancing?.interiorAnchor || null,
+                    exteriorDefault: config.instancing?.exteriorDefault || null,
+                    tiers,
+                });
             }
             if (mapBlips) void Promise.resolve(mapBlips.syncAll()).catch(() => {});
             logger.log('[viccs-housing] Hot-reload aplicado de data/overrides/viccs-housing.json');

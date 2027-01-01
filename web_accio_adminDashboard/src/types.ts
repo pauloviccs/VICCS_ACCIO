@@ -326,3 +326,86 @@ export interface LauncherPublishPayload {
   releaseNotes?: string;
   reason?: string;
 }
+
+export type HousingAnchorKey =
+  | 'default'
+  | 'exterior'
+  | 'cottage_entry'
+  | 'hogsmeade_home'
+  | 'manor_prestige';
+
+export interface HousingOverlandBounds {
+  xMin: number;
+  xMax: number;
+  yMin: number;
+  yMax: number;
+}
+
+export interface HousingAnchorRecord {
+  key: HousingAnchorKey;
+  label: string;
+  description: string;
+  command: string;
+  configPath: string;
+  configured: boolean;
+  status: 'configured' | 'pending';
+  map: string;
+  areaId: string;
+  regionId: string;
+  x: number | null;
+  y: number | null;
+  z: number | null;
+  yaw: number;
+  warnings: string[];
+}
+
+export interface HousingVillageRecord {
+  id: string;
+  pdfNumber: number | null;
+  label: string;
+  candidateHlHamlet: string;
+  regionLabel: string;
+  description: string;
+  commonArea: string;
+  areaId: string;
+  regionId: string;
+  coordsStatus: string;
+  configured: boolean;
+  status: 'configured' | 'pending';
+  x: number | null;
+  y: number | null;
+  z: number | null;
+  yaw: number;
+  lotsCount: number;
+  lotsConfiguredCount: number;
+  warnings: string[];
+}
+
+export interface HousingCoordsResponse {
+  anchors: HousingAnchorRecord[];
+  villages: HousingVillageRecord[];
+  villagesAvailable: boolean;
+  housingConfigExists: boolean;
+  overrideFile: string;
+  villagesFile: string;
+  hotReloadSeconds: number;
+  overlandBounds: HousingOverlandBounds;
+  summary: {
+    anchorsTotal: number;
+    anchorsConfigured: number;
+    villagesTotal: number;
+    villagesConfigured: number;
+  };
+  warnings: string[];
+}
+
+export interface HousingCoordsUpdatePayload {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  areaId: string;
+  regionId: string;
+  map?: string;
+  reason?: string;
+}

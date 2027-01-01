@@ -1,5 +1,16 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.69] — 2027-01-01
+
+### Wave `1.21.1.0.0.14i` (`logs/91`): Fix TP `(0,0,0)`, Fix `Vector3/Quaternion` & Aba `Moradias` (Coordenadas) no Dashboard
+- **Causa raiz comprovada em `logs/91`:** `Casa #1` em `VW=30001` teleportava para `interiorAnchor: (0,0,0)` (`ground snapped: false`) e no disconnect lançava `rotation must be a Vector3 (euler degrees) or Quaternion` (`hogwarts-mp.log:L88801–88803, L88903`; `ArcaneMP.log:L68782–68786`).
+- **Guarda server-authoritative (`viccs-housing/server/instances.js`):** `isValidHousingAnchor()` bloqueia origem `< 10 cm`, `NaN`, piso fora de `[-150000, 150000]` e áreas de Hogwarts/dormitórios; `enter()` retorna `interior_not_configured` sem teleportar; `applyPlayerTransform()` usa `player.teleport(x, y, z, { yaw, snapToGround: true, groundSnapDistance: 2000 })`; adicionado `updateAnchors()` para hot-reload.
+- **Captura in-game & hot-reload (`commands.js` + `main.js`):** novo comando staff `/housinganchor <default|exterior|cottage_entry|hogsmeade_home|manor_prestige>` e hot-reload `5s` atualizando âncoras ao vivo de `data/overrides/viccs-housing.json`.
+- **Dashboard — Nova aba `Moradias` (`web_accio_adminDashboard`):** `server/housingCoordsEngine.mjs` + `src/components/HousingCoordsSection.tsx` (5 âncoras + 7 vilas, parser **Colar `/coords`**, validação server-side, aviso Overland, histórico e undo), `23/23` testes pass e `vite build` verde (`4.37s`).
+- **Pacotes auditados:** `server_1.21.1.0.0.14i.zip` (`240.838.740` B, `3.019` entradas, SHA-256 `62ddae58…`), `dashboard_1.21.1.0.0.14i.zip` (`1.208.809` B, `69` entradas, SHA-256 `6b41ef40…`), rollback `pre_14i_14h`, manifest sem BOM.
+
+---
+
 ## [0.4.68] — 2027-01-01
 
 ### Wave `1.21.1.0.0.14h` (`logs/90`): 9 Correções Críticas (Andar Padrão, Floresta Proibida, Whitelist Fail-Closed, Revive, Housing Real, PvP Skillshot, Blip IDV & HUD Overlay)

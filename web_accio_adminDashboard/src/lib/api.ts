@@ -1,6 +1,10 @@
 import type {
   CatalogItem,
   HistoryEntry,
+  HousingAnchorRecord,
+  HousingCoordsResponse,
+  HousingCoordsUpdatePayload,
+  HousingVillageRecord,
   ItemsCatalogResponse,
   ItemsFilterParams,
   LauncherHistoryEntry,
@@ -278,5 +282,64 @@ export const dashboardApi = {
       method: 'POST',
       body: JSON.stringify({ reason }),
     });
+  },
+
+  getHousingCoords(token: string) {
+    return apiRequest<HousingCoordsResponse>('/api/housing/coords', token);
+  },
+
+  updateHousingAnchor(
+    token: string,
+    key: string,
+    payload: HousingCoordsUpdatePayload,
+  ) {
+    return apiRequest<{
+      anchor: HousingAnchorRecord;
+      warnings: string[];
+      historyEntry: HistoryEntry | null;
+      unchanged?: boolean;
+    }>(`/api/housing/coords/anchor/${encodeURIComponent(key)}`, token, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateHousingVillage(
+    token: string,
+    villageId: string,
+    payload: HousingCoordsUpdatePayload,
+  ) {
+    return apiRequest<{
+      village: HousingVillageRecord;
+      warnings: string[];
+      historyEntry: HistoryEntry | null;
+      unchanged?: boolean;
+    }>(`/api/housing/coords/village/${encodeURIComponent(villageId)}`, token, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  listHousingCoordsHistory(token: string, limit = 80) {
+    return apiRequest<{ history: HistoryEntry[] }>(
+      `/api/housing/coords/history?limit=${limit}`,
+      token,
+    );
+  },
+
+  undoHousingCoordsHistory(token: string, historyId: string, reason = '') {
+    return apiRequest<{
+      anchor?: HousingAnchorRecord;
+      village?: HousingVillageRecord;
+      historyEntry: HistoryEntry;
+      data: HousingCoordsResponse;
+    }>(
+      `/api/housing/coords/history/${encodeURIComponent(historyId)}/undo`,
+      token,
+      {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      },
+    );
   },
 };

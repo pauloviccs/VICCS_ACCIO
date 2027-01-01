@@ -9,6 +9,25 @@
 
 const HOUSING_VW_BASE = 30000;
 const EPHEMERAL_VW_MIN = 10000;
+const COORD_ABS_MAX = 2_000_000;
+const FLOOR_Z_MIN = -150_000;
+const FLOOR_Z_MAX = 150_000;
+const FORBIDDEN_HOGWARTS_RE = /(hogwarts|hw_|dorm|common[_\s-]?room|hospital[_\s-]?wing|great[_\s-]?hall|sanctuary_hw|grifin[oó]ria|sonserina|corvinal|lufa|gryffindor|slytherin|ravenclaw|hufflepuff)/i;
+
+function isValidHousingAnchor(anchor) {
+    if (!anchor || typeof anchor !== 'object') return false;
+    const x = Number(anchor.x);
+    const y = Number(anchor.y);
+    const z = Number(anchor.z);
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return false;
+    // Bloqueia origem vazia (0,0,0) que causou TP para o meio do nada em logs/91
+    if (Math.hypot(x, y, z) < 10) return false;
+    if (Math.abs(x) > COORD_ABS_MAX || Math.abs(y) > COORD_ABS_MAX) return false;
+    if (z < FLOOR_Z_MIN || z > FLOOR_Z_MAX) return false;
+    const meta = `${anchor.areaId || ''} ${anchor.regionId || ''}`;
+    if (FORBIDDEN_HOGWARTS_RE.test(meta)) return false;
+    return true;
+}
 
 function getHouseVirtualWorld(houseId) {
     const hid = Math.trunc(Number(houseId));
@@ -66,17 +85,40 @@ function applyPlayerVirtualWorld(player, vw) {
 
 function applyPlayerTransform(player, pos, rot = null) {
     if (!player || !pos) return;
+    const x = Number(pos.x);
+    const y = Number(pos.y);
+    const z = Number(pos.z);
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
+    const yaw = Number.isFinite(Number(rot?.yaw ?? pos?.yaw))
+        ? Number(rot?.yaw ?? pos?.yaw)
+        : 0;
+    const teleportOpts = {
+        yaw,
+        snapToGround: true,
+        groundSnapDistance: 2000,
+    };
     if (typeof player.teleport === 'function') {
-        player.teleport(pos, rot || undefined);
-    } else if (typeof player.setPosition === 'function') {
-        player.setPosition(pos.x, pos.y, pos.z);
-    } else {
-        player.position = { x: pos.x, y: pos.y, z: pos.z };
+        try {
+            // ArcaneMP 1.21.1: player.teleport(x, y, z, opts) — evita erro "rotation must be a Vector3 or Quaternion" (logs/91:L88903)
+            player.teleport(x, y, z, teleportOpts);
+            return;
+        } catch (_) {
+            try {
+                player.teleport({ x, y, z });
+                if (typeof player.setHeading === 'function') player.setHeading(yaw);
+                return;
+            } catch (_) { }
+        }
     }
-    if (rot && typeof player.setRotation === 'function') {
-        player.setRotation(rot.pitch || 0, rot.yaw || 0, rot.roll || 0);
-    } else if (rot && player.rotation !== undefined) {
-        player.rotation = { pitch: rot.pitch || 0, yaw: rot.yaw || 0, roll: rot.roll || 0 };
+    if (typeof player.setPosition === 'function') {
+        player.setPosition(x, y, z);
+    } else {
+        player.position = { x, y, z };
+    }
+    if (typeof player.setHeading === 'function') {
+        try { player.setHeading(yaw); } catch (_) { }
+    } else if (typeof player.setRotation === 'function' && rot) {
+        try { player.setRotation(rot.pitch || 0, yaw, rot.roll || 0); } catch (_) { }
     }
 }
 
@@ -152,7 +194,7 @@ function createInstanceManager({
                 };
                 handle = await worldObjectApi.create(key, payload.model, flatOpts);
                 if (handle && typeof handle.setVirtualWorld === 'function') {
-                    try { handle.setVirtualWorld(payload.virtualWorld); } catch (_) {}
+                    try { handle.setVirtualWorld(payload.virtualWorld); } catch (_) { }
                 }
             } else {
                 handle = await worldObjectApi.create(payload);
@@ -179,9 +221,35 @@ function createInstanceManager({
         }
     }
 
+    let liveInteriorAnchor = interiorAnchor || null;
+    let liveExteriorDefault = exteriorDefault || null;
+
     function resolveAnchorForTier(tierId) {
         const tier = tiers && tierId ? tiers[tierId] : null;
-        return tier?.interiorAnchor || interiorAnchor || { x: 0, y: 0, z: 100 };
+        if (isValidHousingAnchor(tier?.interiorAnchor)) return tier.interiorAnchor;
+        if (isValidHousingAnchor(liveInteriorAnchor)) return liveInteriorAnchor;
+        return null;
+    }
+
+    function updateAnchors({ interiorAnchor: nextInterior, exteriorDefault: nextExterior, tiers: nextTiers } = {}) {
+        if (nextInterior && typeof nextInterior === 'object') {
+            liveInteriorAnchor = { ...(liveInteriorAnchor || {}), ...nextInterior };
+        }
+        if (nextExterior && typeof nextExterior === 'object') {
+            liveExteriorDefault = { ...(liveExteriorDefault || {}), ...nextExterior };
+        }
+        if (nextTiers && tiers && typeof nextTiers === 'object') {
+            for (const [tid, patch] of Object.entries(nextTiers)) {
+                if (tiers[tid] && patch?.interiorAnchor && typeof patch.interiorAnchor === 'object') {
+                    tiers[tid].interiorAnchor = { ...(tiers[tid].interiorAnchor || {}), ...patch.interiorAnchor };
+                }
+            }
+        }
+        return {
+            interiorAnchor: liveInteriorAnchor ? { ...liveInteriorAnchor } : null,
+            exteriorDefault: liveExteriorDefault ? { ...liveExteriorDefault } : null,
+            interiorConfigured: isValidHousingAnchor(liveInteriorAnchor),
+        };
     }
 
     async function enter(player, house, layoutItems = [], catalog = null) {
@@ -189,6 +257,16 @@ function createInstanceManager({
         const hid = Math.trunc(Number(house?.id));
         if (!pid || !Number.isSafeInteger(hid) || hid <= 0) {
             return { ok: false, code: 'invalid_enter_args' };
+        }
+
+        const targetAnchor = resolveAnchorForTier(String(house?.tierId || 'cottage_entry'));
+        if (!targetAnchor) {
+            logger?.warn?.(`[viccs-housing][instances] Entrada bloqueada na casa #${hid} (tier=${house?.tierId || '-'}): interiorAnchor não configurado ou inválido (0,0,0).`);
+            return {
+                ok: false,
+                code: 'interior_not_configured',
+                message: 'Coordenadas do interior desta moradia ainda não foram configuradas pela equipe (Dashboard → Moradias ou /housinganchor).',
+            };
         }
 
         const currentState = playerState.get(pid);
@@ -207,7 +285,7 @@ function createInstanceManager({
             await leave(player);
         }
 
-        const returnPos = readPlayerPosition(player, exteriorDefault);
+        const returnPos = readPlayerPosition(player, liveExteriorDefault || exteriorDefault);
         const returnRot = readPlayerRotation(player);
         const returnVirtualWorld = readPlayerVirtualWorld(player);
 
@@ -247,7 +325,7 @@ function createInstanceManager({
         });
 
         applyPlayerVirtualWorld(player, instance.virtualWorld);
-        applyPlayerTransform(player, resolveAnchorForTier(instance.tierId));
+        applyPlayerTransform(player, targetAnchor);
 
         return {
             ok: true,
@@ -271,7 +349,12 @@ function createInstanceManager({
             ? state.returnVirtualWorld
             : 0;
         applyPlayerVirtualWorld(targetPlayer, restoreVw);
-        applyPlayerTransform(targetPlayer, state.returnPos || exteriorDefault, state.returnRot || null);
+        const restorePos = isValidHousingAnchor(state.returnPos)
+            ? state.returnPos
+            : (isValidHousingAnchor(liveExteriorDefault) ? liveExteriorDefault : (exteriorDefault || null));
+        if (restorePos) {
+            applyPlayerTransform(targetPlayer, restorePos, state.returnRot || null);
+        }
         playerState.delete(pid);
 
         const instance = activeInstances.get(state.houseId);
@@ -385,6 +468,8 @@ function createInstanceManager({
     return Object.freeze({
         HOUSING_VW_BASE,
         getHouseVirtualWorld,
+        isValidHousingAnchor,
+        updateAnchors,
         enter,
         leave,
         syncPiece,
@@ -398,5 +483,6 @@ function createInstanceManager({
 module.exports = {
     HOUSING_VW_BASE,
     getHouseVirtualWorld,
+    isValidHousingAnchor,
     createInstanceManager,
 };

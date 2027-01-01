@@ -5,7 +5,12 @@
 
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
+const { isValidHousingAnchor } = require('./instances');
+
 const STAFF_GROUPS = new Set(['mod', 'moderator', 'admin', 'super_admin', 'owner', 'staff']);
+const VALID_ANCHOR_KEYS = new Set(['default', 'exterior', 'cottage_entry', 'hogsmeade_home', 'manor_prestige']);
 
 function safeImportOpt(name) {
     try {
@@ -52,7 +57,7 @@ function createStaffChecker({ viccsCore, getOptApi = safeImportOpt } = {}) {
     };
 }
 
-function registerHousingCommands({ config, openHub, openShop, openDecorate, villagesCatalog, mapBlips, viccsCore, hmpLib, events, getOptApi = safeImportOpt, logger }) {
+function registerHousingCommands({ config, openHub, openShop, openDecorate, villagesCatalog, mapBlips, instanceManager, dashboardOverridePath, tiers, viccsCore, hmpLib, events, getOptApi = safeImportOpt, logger }) {
     const resolvedHmp = hmpLib || getOptApi('hmp-lib');
     const resolvedEvents = events || (typeof Events !== 'undefined' ? Events : null);
     const router = resolvedHmp?.command?.createRouter
@@ -146,6 +151,74 @@ function registerHousingCommands({ config, openHub, openShop, openDecorate, vill
             }
         },
         '/housingpin <villageId> [lotId]'
+    );
+
+    reg(
+        'housinganchor',
+        '[Staff] Captura coordenadas ao vivo para interior/saída de Housing (default|exterior|cottage_entry|hogsmeade_home|manor_prestige).',
+        async (player, args = [], reply = null) => {
+            if (!player || !(await isStaff(player))) {
+                replySafe(reply, player, 'Acesso restrito a equipe administrativa.');
+                return { ok: false, code: 'forbidden' };
+            }
+            const key = String(args[0] || '').trim().toLowerCase();
+            if (!VALID_ANCHOR_KEYS.has(key)) {
+                replySafe(reply, player, 'Uso: /housinganchor <default|exterior|cottage_entry|hogsmeade_home|manor_prestige>');
+                return { ok: false, code: 'usage' };
+            }
+            const pos = typeof player.getPosition === 'function' ? player.getPosition() : player.position;
+            const rot = typeof player.getRotation === 'function' ? player.getRotation() : player.rotation;
+            const loc = typeof player.location === 'function' ? player.location() : {};
+            const anchor = {
+                map: String(loc?.map || '/Game/Levels/Overland/Overland'),
+                areaId: String(loc?.areaId || player.areaId || 'Overland'),
+                regionId: String(loc?.regionId || player.regionId || ''),
+                x: Math.round(Number(pos?.x) * 100) / 100,
+                y: Math.round(Number(pos?.y) * 100) / 100,
+                z: Math.round(Number(pos?.z) * 100) / 100,
+                yaw: Math.round(Number(rot?.yaw || 0) * 100) / 100,
+            };
+            if (!isValidHousingAnchor(anchor)) {
+                replySafe(reply, player, `[Housing] Coordenada recusada (origem 0,0,0, piso inválido ou área de Hogwarts/dormitório): ${anchor.x}, ${anchor.y}, ${anchor.z}`);
+                return { ok: false, code: 'invalid_anchor', anchor };
+            }
+            try {
+                if (dashboardOverridePath) {
+                    const dir = path.dirname(dashboardOverridePath);
+                    fs.mkdirSync(dir, { recursive: true });
+                    let current = {};
+                    if (fs.existsSync(dashboardOverridePath)) {
+                        try { current = JSON.parse(fs.readFileSync(dashboardOverridePath, 'utf8')) || {}; } catch (_) { current = {}; }
+                    }
+                    if (key === 'default') {
+                        current.instancing = { ...(current.instancing || {}), interiorAnchor: anchor };
+                    } else if (key === 'exterior') {
+                        current.instancing = { ...(current.instancing || {}), exteriorDefault: anchor };
+                    } else {
+                        current.tiers = { ...(current.tiers || {}), [key]: { ...(current.tiers?.[key] || {}), interiorAnchor: anchor } };
+                    }
+                    const tmp = `${dashboardOverridePath}.tmp.${Date.now()}`;
+                    fs.writeFileSync(tmp, JSON.stringify(current, null, 2) + '\n', 'utf8');
+                    fs.renameSync(tmp, dashboardOverridePath);
+                }
+                if (key === 'default') {
+                    config.instancing = { ...(config.instancing || {}), interiorAnchor: anchor };
+                    instanceManager?.updateAnchors?.({ interiorAnchor: anchor });
+                } else if (key === 'exterior') {
+                    config.instancing = { ...(config.instancing || {}), exteriorDefault: anchor };
+                    instanceManager?.updateAnchors?.({ exteriorDefault: anchor });
+                } else {
+                    if (tiers?.[key]) tiers[key].interiorAnchor = anchor;
+                    instanceManager?.updateAnchors?.({ tiers: { [key]: { interiorAnchor: anchor } } });
+                }
+                replySafe(reply, player, `[Housing] Âncora '${key}' salva: ${anchor.x}, ${anchor.y}, ${anchor.z} (yaw ${anchor.yaw}) — ativa em todas as instâncias.`);
+                return { ok: true, key, anchor };
+            } catch (err) {
+                replySafe(reply, player, `[Housing] Erro ao salvar âncora '${key}': ${err?.message || String(err)}`);
+                return { ok: false, code: 'save_failed', message: err?.message };
+            }
+        },
+        '/housinganchor <default|exterior|cottage_entry|hogsmeade_home|manor_prestige>'
     );
 
     if (router && resolvedEvents && typeof resolvedEvents.on === 'function') {

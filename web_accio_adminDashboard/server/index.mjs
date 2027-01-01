@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { AuthError, createAuthenticator, extractBearerToken } from './auth.mjs';
 import { createItemsEngine } from './itemsEngine.mjs';
 import { createStationsEngine } from './stationsEngine.mjs';
+import { createHousingCoordsEngine } from './housingCoordsEngine.mjs';
 import { createCalendarEngine } from './calendarEngine.mjs';
 import { createLauncherEngine } from './launcherEngine.mjs';
 import { EngineError, atomicWriteJson, createManifestEngine, isDeniedFile } from './manifestEngine.mjs';
@@ -343,6 +344,7 @@ export function createDashboardServer({
   engine,
   itemsEngine = null,
   stationsEngine = null,
+  housingCoordsEngine = null,
   calendarEngine = null,
   launcherEngine = null,
   authenticator,
@@ -365,6 +367,12 @@ export function createDashboardServer({
   const resolvedStationsEngine =
     stationsEngine ||
     createStationsEngine({
+      serverRoot: engine.serverRoot,
+      overridesDir: engine.overridesDir,
+    });
+  const resolvedHousingCoordsEngine =
+    housingCoordsEngine ||
+    createHousingCoordsEngine({
       serverRoot: engine.serverRoot,
       overridesDir: engine.overridesDir,
     });
@@ -809,6 +817,89 @@ export function createDashboardServer({
           return sendJson(res, 200, result, allowOrigin, hdrOpts);
         }
 
+        // GET /api/housing/coords
+        if (pathname === '/api/housing/coords' && method === 'GET') {
+          return sendJson(res, 200, resolvedHousingCoordsEngine.getCoords(), allowOrigin, hdrOpts);
+        }
+
+        // GET /api/housing/coords/history (DEVE vir antes de :key)
+        if (pathname === '/api/housing/coords/history' && method === 'GET') {
+          const limit = Number(url.searchParams.get('limit') || 100);
+          const history = resolvedHousingCoordsEngine.listHistory(Number.isFinite(limit) ? limit : 100);
+          return sendJson(res, 200, { history }, allowOrigin, hdrOpts);
+        }
+
+        // POST /api/housing/coords/history/:historyId/undo
+        const housingUndoMatch = /^\/api\/housing\/coords\/history\/([^/]+)\/undo$/.exec(pathname);
+        if (housingUndoMatch && method === 'POST') {
+          authenticator.requireWrite(actor);
+          const historyId = decodeURIComponent(housingUndoMatch[1]);
+          const body = await readJsonBody(req);
+          const result = resolvedHousingCoordsEngine.undoHistory({
+            historyId,
+            reason: typeof body.reason === 'string' ? body.reason : '',
+            actor,
+          });
+          sendAuditWebhook({
+            webhookUrl: auditWebhookUrl,
+            fetchImpl: webhookFetchImpl,
+            event: 'housing.coords.undo',
+            actor,
+            details: `${result.historyEntry?.path || historyId} (undo de ${historyId})`,
+          });
+          return sendJson(res, 200, result, allowOrigin, hdrOpts);
+        }
+
+        // PUT /api/housing/coords/anchor/:key
+        const housingAnchorMatch = /^\/api\/housing\/coords\/anchor\/([^/]+)$/.exec(pathname);
+        if (housingAnchorMatch && method === 'PUT') {
+          authenticator.requireWrite(actor);
+          const anchorKey = decodeURIComponent(housingAnchorMatch[1]);
+          const body = await readJsonBody(req);
+          const reason = typeof body.reason === 'string' ? body.reason : '';
+          const result = resolvedHousingCoordsEngine.updateAnchor({
+            key: anchorKey,
+            payload: body,
+            reason,
+            actor,
+          });
+          if (!result.unchanged && result.historyEntry) {
+            sendAuditWebhook({
+              webhookUrl: auditWebhookUrl,
+              fetchImpl: webhookFetchImpl,
+              event: 'housing.coords.update',
+              actor,
+              details: `anchor:${anchorKey}: ${result.historyEntry.diff?.from} → ${result.historyEntry.diff?.to}${reason ? ` | Motivo: ${reason}` : ''}`,
+            });
+          }
+          return sendJson(res, 200, result, allowOrigin, hdrOpts);
+        }
+
+        // PUT /api/housing/coords/village/:villageId
+        const housingVillageMatch = /^\/api\/housing\/coords\/village\/([^/]+)$/.exec(pathname);
+        if (housingVillageMatch && method === 'PUT') {
+          authenticator.requireWrite(actor);
+          const villageId = decodeURIComponent(housingVillageMatch[1]);
+          const body = await readJsonBody(req);
+          const reason = typeof body.reason === 'string' ? body.reason : '';
+          const result = resolvedHousingCoordsEngine.updateVillage({
+            villageId,
+            payload: body,
+            reason,
+            actor,
+          });
+          if (!result.unchanged && result.historyEntry) {
+            sendAuditWebhook({
+              webhookUrl: auditWebhookUrl,
+              fetchImpl: webhookFetchImpl,
+              event: 'housing.coords.update',
+              actor,
+              details: `village:${villageId}: ${result.historyEntry.diff?.from} → ${result.historyEntry.diff?.to}${reason ? ` | Motivo: ${reason}` : ''}`,
+            });
+          }
+          return sendJson(res, 200, result, allowOrigin, hdrOpts);
+        }
+
         // GET /api/calendar
         if (pathname === '/api/calendar' && method === 'GET') {
           return sendJson(res, 200, resolvedCalendarEngine.getCalendar(), allowOrigin, hdrOpts);
@@ -1180,10 +1271,11 @@ if (isMainModule()) {
   const engine = createManifestEngine({ serverRoot, overridesDir });
   const itemsEngine = createItemsEngine({ serverRoot, overridesDir });
   const stationsEngine = createStationsEngine({ serverRoot, overridesDir });
+  const housingCoordsEngine = createHousingCoordsEngine({ serverRoot, overridesDir });
   const calendarEngine = createCalendarEngine({ serverRoot, overridesDir });
   const launcherEngine = createLauncherEngine({ overridesDir });
   const authenticator = createAuthenticator();
-  const server = createDashboardServer({ engine, itemsEngine, stationsEngine, calendarEngine, launcherEngine, authenticator, tlsOptions });
+  const server = createDashboardServer({ engine, itemsEngine, stationsEngine, housingCoordsEngine, calendarEngine, launcherEngine, authenticator, tlsOptions });
   const proto = tlsOptions ? 'https' : 'http';
 
   server.listen(port, host, () => {

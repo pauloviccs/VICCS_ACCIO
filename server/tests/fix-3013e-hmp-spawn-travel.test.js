@@ -22,3 +22,4 @@ test('3013e: client/logs/ArcaneMP.log evidencia 16 mods montados (sem falso erro
     assert.match(text, /allow=16/);
     assert.match(text, /request 6 settled in 'Sil_LondonDungeon_DungeonMap'/);
 });
+

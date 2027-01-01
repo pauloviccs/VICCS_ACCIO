@@ -20,11 +20,11 @@
         "enabled": true,
         "map": "",
         "areaId": "Overland",
-        "regionId": "RegionNameHogsmeade",
-        "x": 587189.69,
-        "y": -632313.69,
-        "z": -74909.13,
-        "yaw": 105.66,
+        "regionId": "FT_HW_HospitalWing",
+        "x": 357217.12,
+        "y": -449001.59,
+        "z": -77697,
+        "yaw": -2.65,
         "virtualWorld": 0,
         "sharedVirtualWorld": 0,
         "snapToGround": true,
@@ -33,14 +33,14 @@
         "ephemeralWorldMax": 20000,
         "camera": {
             "position": {
-                "x": 587102.56,
-                "y": -632003.5,
-                "z": -74887.65
+                "x": 357526.79,
+                "y": -449015.92,
+                "z": -77582
             },
             "rotation": {
-                "pitch": 0.19,
-                "yaw": -59.99,
-                "roll": 0.02
+                "pitch": -1.5,
+                "yaw": 177.35,
+                "roll": 0
             }
         }
     },

@@ -41,8 +41,8 @@
       "label": "Região (regionId)",
       "category": "Spawn",
       "maxLength": 120,
-      "default": "RegionNameHogsmeade",
-      "description": "Identificador da região onde fica o cenário do criador (ex.: RegionNameHogsmeade)."
+      "default": "FT_HW_HospitalWing",
+      "description": "Identificador da região onde fica o cenário do criador (padrão: interior iluminado FT_HW_HospitalWing)."
     },
     {
       "path": "creatorBackdrop.x",
@@ -52,7 +52,7 @@
       "min": -2000000,
       "max": 2000000,
       "step": 0.01,
-      "default": 587189.69,
+      "default": 357217.12,
       "unit": "cm",
       "description": "Coordenada X onde o personagem é posicionado no criador."
     },
@@ -64,7 +64,7 @@
       "min": -2000000,
       "max": 2000000,
       "step": 0.01,
-      "default": -632313.69,
+      "default": -449001.59,
       "unit": "cm",
       "description": "Coordenada Y onde o personagem é posicionado no criador."
     },
@@ -76,7 +76,7 @@
       "min": -500000,
       "max": 500000,
       "step": 0.01,
-      "default": -74909.13,
+      "default": -77697,
       "unit": "cm",
       "description": "Coordenada Z (altitude) onde o personagem é posicionado no criador."
     },
@@ -88,7 +88,7 @@
       "min": -360,
       "max": 360,
       "step": 0.01,
-      "default": 105.66,
+      "default": -2.65,
       "unit": "°",
       "description": "Ângulo horizontal (yaw) para onde o personagem aponta no cenário do criador."
     },
@@ -164,7 +164,7 @@
       "min": -2000000,
       "max": 2000000,
       "step": 0.01,
-      "default": 587102.56,
+      "default": 357526.79,
       "unit": "cm",
       "description": "Coordenada X da câmera do criador."
     },
@@ -176,7 +176,7 @@
       "min": -2000000,
       "max": 2000000,
       "step": 0.01,
-      "default": -632003.5,
+      "default": -449015.92,
       "unit": "cm",
       "description": "Coordenada Y da câmera do criador."
     },
@@ -188,7 +188,7 @@
       "min": -500000,
       "max": 500000,
       "step": 0.01,
-      "default": -74887.65,
+      "default": -77582,
       "unit": "cm",
       "description": "Coordenada Z da câmera do criador."
     },
@@ -200,7 +200,7 @@
       "min": -90,
       "max": 90,
       "step": 0.01,
-      "default": 0.19,
+      "default": -1.5,
       "unit": "°",
       "description": "Inclinação vertical (pitch) da câmera do criador."
     },
@@ -212,7 +212,7 @@
       "min": -360,
       "max": 360,
       "step": 0.01,
-      "default": -59.99,
+      "default": 177.35,
       "unit": "°",
       "description": "Rotação horizontal (yaw) da câmera do criador."
     },
@@ -224,7 +224,7 @@
       "min": -180,
       "max": 180,
       "step": 0.01,
-      "default": 0.02,
+      "default": 0,
       "unit": "°",
       "description": "Inclinação lateral (roll) da câmera do criador."
     }

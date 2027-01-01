@@ -34,11 +34,11 @@ const EXPECTED_SPAWN = {
     enabled: true,
     map: '',
     areaId: 'Overland',
-    regionId: 'RegionNameHogsmeade',
-    x: 587189.69,
-    y: -632313.69,
-    z: -74909.13,
-    yaw: 105.66,
+    regionId: 'FT_HW_HospitalWing',
+    x: 357217.12,
+    y: -449001.59,
+    z: -77697,
+    yaw: -2.65,
     virtualWorld: 0,
     sharedVirtualWorld: 0,
     snapToGround: true,
@@ -46,16 +46,16 @@ const EXPECTED_SPAWN = {
     virtualWorldBase: 10000,
     ephemeralWorldMax: 20000,
     camera: {
-        position: { x: 587102.56, y: -632003.5, z: -74887.65 },
-        rotation: { pitch: 0.19, yaw: -59.99, roll: 0.02 },
+        position: { x: 357526.79, y: -449015.92, z: -77582 },
+        rotation: { pitch: -1.5, yaw: 177.35, roll: 0 },
     },
 };
 
-test('fix-3012t: default.json define spawn Overland/Hogsmeade, yaw 105.66 e camera exata', () => {
+test('fix-3012t: default.json define spawn interior iluminado FT_HW_HospitalWing e camera exata', () => {
     assert.deepEqual(defaultConfig.creatorBackdrop, EXPECTED_SPAWN);
 });
 
-test('fix-3012t: planCreatorBackdropMove usa Overland/Hogsmeade, yaw 105.66, camera e nunca forca viagem para masmorra', () => {
+test('fix-3012t: planCreatorBackdropMove usa FT_HW_HospitalWing, yaw -2.65, camera e nunca forca viagem para masmorra', () => {
     const planFromOverland = planCreatorBackdropMove({
         currentPosition: { x: 1000, y: 2000, z: 300 },
         currentLocation: { areaId: 'Overland', yaw: 12 },
@@ -71,11 +71,11 @@ test('fix-3012t: planCreatorBackdropMove usa Overland/Hogsmeade, yaw 105.66, cam
     assert.equal(planFromOverland.creatorVirtualWorld, 10007);
     assert.equal(planFromOverland.destination.map, null);
     assert.equal(planFromOverland.destination.areaId, 'Overland');
-    assert.equal(planFromOverland.destination.regionId, 'RegionNameHogsmeade');
-    assert.equal(planFromOverland.destination.x, 587189.69);
-    assert.equal(planFromOverland.destination.y, -632313.69);
-    assert.equal(planFromOverland.destination.z, -74909.13);
-    assert.equal(planFromOverland.destination.yaw, 105.66);
+    assert.equal(planFromOverland.destination.regionId, 'FT_HW_HospitalWing');
+    assert.equal(planFromOverland.destination.x, 357217.12);
+    assert.equal(planFromOverland.destination.y, -449001.59);
+    assert.equal(planFromOverland.destination.z, -77697);
+    assert.equal(planFromOverland.destination.yaw, -2.65);
     assert.equal(planFromOverland.destination.virtualWorld, 0);
     assert.deepEqual(planFromOverland.destination.camera, EXPECTED_SPAWN.camera);
 
@@ -161,18 +161,18 @@ test('fix-3012t: enterCreatorBackdrop teleporta com yaw 105.66 sem travelToMap e
 
         assert.equal(travels.length, 0, 'nao deve viajar para masmorra quando destino for Overland');
         assert.equal(teleports.length, 1);
-        assert.equal(teleports[0].x, 587189.69);
-        assert.equal(teleports[0].y, -632313.69);
-        assert.equal(teleports[0].z, -74909.13);
-        assert.equal(teleports[0].opts.yaw, 105.66);
+        assert.equal(teleports[0].x, 357217.12);
+        assert.equal(teleports[0].y, -449001.59);
+        assert.equal(teleports[0].z, -77697);
+        assert.equal(teleports[0].opts.yaw, -2.65);
 
         const backdropEvt = emits.find((e) => e.ev === 'viccs:characters:creator:backdrop');
         assert.ok(backdropEvt, 'deve emitir payload viccs:characters:creator:backdrop para o cliente');
         assert.equal(backdropEvt.payload.areaId, 'Overland');
-        assert.equal(backdropEvt.payload.regionId, 'RegionNameHogsmeade');
+        assert.equal(backdropEvt.payload.regionId, 'FT_HW_HospitalWing');
         assert.equal(backdropEvt.payload.virtualWorld, 0);
         assert.equal(backdropEvt.payload.creatorVirtualWorld, 10019);
-        assert.equal(backdropEvt.payload.yaw, 105.66);
+        assert.equal(backdropEvt.payload.yaw, -2.65);
         assert.deepEqual(backdropEvt.payload.camera, EXPECTED_SPAWN.camera);
     } finally {
         global.PlayerManager = prevPM;
@@ -243,7 +243,7 @@ test('fix-3012t: hot-reload seguro de viccs-characters-balance.json altera SOMEN
         assert.equal(runtimeConfig.creatorBackdrop.x, 590000.5);
         assert.equal(runtimeConfig.creatorBackdrop.yaw, 90.25);
         assert.equal(runtimeConfig.creatorBackdrop.camera.rotation.yaw, -45);
-        assert.equal(runtimeConfig.creatorBackdrop.regionId, 'RegionNameHogsmeade');
+        assert.equal(runtimeConfig.creatorBackdrop.regionId, 'FT_HW_HospitalWing');
         assert.deepEqual(runtimeConfig.supabase, {
             url: 'https://fake-secret.local',
             serviceRoleKey: 'FAKE_KEY_NEVER_TOUCH',

@@ -43,7 +43,7 @@ test('fix-3013a: constantes canonicas de taxonomia, presets e MAX_LOOK_BYTES', (
     assert.deepEqual(creator.TAXONOMY_CATEGORIES, ['hairStyle', 'faceShape', 'preset']);
     assert.deepEqual(
         creator.TAXONOMY_CHIPS.map((c) => c.label),
-        ['Todos', 'Feminino', 'Masculino', 'Vanilla', 'Mod'],
+        ['Todos', 'Feminino', 'Masculino'],
     );
     assert.deepEqual(Object.keys(creator.HEX_MODE_CONFIG).sort(), ['beard', 'brow', 'eye', 'hair']);
     assert.equal(creator.SLOT_BUDGET_LIMITS.hairStyle, 120);
@@ -306,13 +306,9 @@ test('fix-3013a: invariantes de UI e preservacao de codigo em creator.html e cre
         'data-tax-chip="all"',
         'data-tax-chip="female"',
         'data-tax-chip="male"',
-        'data-tax-chip="vanilla"',
-        'data-tax-chip="mod"',
         'Todos',
         'Feminino',
         'Masculino',
-        'Vanilla',
-        'Mod',
         'id="presets-disclosure"',
         'id="btn-preset-save"',
         'Salvar Atual',

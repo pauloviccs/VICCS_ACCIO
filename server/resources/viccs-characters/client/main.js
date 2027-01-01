@@ -433,12 +433,67 @@ Events.on('viccs:characters:creator:heightConfig', (raw) => {
     Events.emit('viccs:creator:heightConfig', parseJsonSafe(raw, {}));
 });
 
+// ── Anti-limbo no Criador de Personagem (impede queda enquanto o mapa carrega) ──
+let creatorAnchor = null;
+let creatorAnchorTimer = null;
+
+function stopCreatorBackdropAnchor({ restoreCollision = true } = {}) {
+    if (creatorAnchorTimer) {
+        clearInterval(creatorAnchorTimer);
+        creatorAnchorTimer = null;
+    }
+    creatorAnchor = null;
+    if (restoreCollision) {
+        try { LocalPlayer?.setCollision?.(true); } catch (_) {}
+        try { LocalPlayer?.clearVelocity?.(); } catch (_) {}
+        try { LocalPlayer?.resetFall?.(); } catch (_) {}
+    }
+}
+
+function applyCreatorAnchorTick() {
+    if (!creatorAnchor) return;
+    try { LocalPlayer?.setCollision?.(false); } catch (_) {}
+    try { LocalPlayer?.clearVelocity?.(); } catch (_) {}
+    try { LocalPlayer?.resetFall?.(); } catch (_) {}
+    try {
+        const pos = LocalPlayer?.getPosition?.();
+        if (!pos) return;
+        const dx = Number(pos.x) - creatorAnchor.x;
+        const dy = Number(pos.y) - creatorAnchor.y;
+        const dz = Number(pos.z) - creatorAnchor.z;
+        const distSq = (dx * dx) + (dy * dy);
+        if (Math.abs(dz) > 60 || distSq > 90000) {
+            LocalPlayer?.setPosition?.(creatorAnchor.x, creatorAnchor.y, creatorAnchor.z);
+        }
+    } catch (_) {}
+}
+
+Events.on('viccs:characters:creator:backdrop', (raw) => {
+    const data = parseJsonSafe(raw, {});
+    if (data?.enabled === false) {
+        stopCreatorBackdropAnchor({ restoreCollision: true });
+        return;
+    }
+    const x = Number(data?.x);
+    const y = Number(data?.y);
+    const z = Number(data?.z);
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
+        return;
+    }
+    creatorAnchor = { x, y, z };
+    applyCreatorAnchorTick();
+    if (creatorAnchorTimer) clearInterval(creatorAnchorTimer);
+    creatorAnchorTimer = setInterval(applyCreatorAnchorTick, 120);
+});
+
 Events.on('worldReady', () => {
+    stopCreatorBackdropAnchor({ restoreCollision: true });
     ensureSheetView();
 });
 
 Events.on('resourceStop', (name) => {
     if (!name || name === 'viccs-characters') {
+        stopCreatorBackdropAnchor({ restoreCollision: true });
         closeSheet();
         closeLinkModal();
         closeHeightPicker();

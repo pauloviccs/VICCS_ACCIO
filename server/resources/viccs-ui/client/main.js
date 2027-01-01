@@ -1949,9 +1949,11 @@ function closeHudEditor() {
     }
 }
 
+let directorHudHidden = false;
+
 function shouldShowHud() {
     if (!hudConfig.enabled || !hudMeta.hasCharacter) return false;
-    if (logoutWakeInProgress) return false;
+    if (logoutWakeInProgress || directorHudHidden) return false;
     if (hudEditorOpen) return true;
     if (bookOpen || parchmentFocused || nativeSettingsBypass || isNativeMapOpen() || Date.now() < nativeMapOpenGraceUntil) {
         return false;
@@ -7830,7 +7832,7 @@ function registerCameraShortcut(keyName) {
     } catch (_) {}
 }
 
-// Sincroniza trava anti-conflito com Director Cam (Painel Admin F4)
+// Sincroniza trava anti-conflito + ocultação completa da HUD com Director Cam (Painel Admin F4)
 try {
     if (typeof Events !== 'undefined' && typeof Events.on === 'function') {
         Events.on('viccs:admin:directorState', (raw) => {
@@ -7839,8 +7841,17 @@ try {
             else if (typeof raw === 'string') {
                 try { parsed = JSON.parse(raw); } catch (_) { parsed = null; }
             }
+            const active = Boolean(parsed?.active);
+            const hideHud = Boolean(active && parsed?.hideHud);
             if (typeof cameraController.setDirectorActive === 'function') {
-                cameraController.setDirectorActive(Boolean(parsed?.active));
+                cameraController.setDirectorActive(active);
+            }
+            directorHudHidden = hideHud;
+            setBookHudHidden(hideHud);
+            if (hideHud) {
+                hideHudViewNow(true);
+            } else if (hudView >= 0 && hudReady) {
+                pushHudUpdate();
             }
         });
     }

@@ -137,6 +137,24 @@
       "verified": true
     },
     {
+      "n": 3,
+      "modId": "1894554",
+      "fileId": "10527051",
+      "name": "WCRP Character Expansion",
+      "slug": "wcrpcharacterexpansion",
+      "group": "face",
+      "priority": 180,
+      "conflictPolicy": "last_wins",
+      "pluginName": "WCRPCharacterExpansion",
+      "folderName": "1894554_10527051",
+      "requiredFile": "WCRPCharacterExpansion.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/10527/51/wcrpcharacterexpansion-windows.zip",
+      "sha256": "9ae6830fce10f4ed6644fecc36cc702024874d33b9fd8efc785f4bdf557efd19",
+      "size": 8476763,
+      "pakCount": 3,
+      "verified": true
+    },
+    {
       "n": 7,
       "modId": "1889372",
       "fileId": "10474408",
@@ -173,6 +191,24 @@
       "verified": true
     },
     {
+      "n": 14,
+      "modId": "1130295",
+      "fileId": "6064618",
+      "name": "More Hair Colors",
+      "slug": "morehaircolorsr",
+      "group": "hair_color",
+      "priority": 205,
+      "conflictPolicy": "last_wins",
+      "pluginName": "MoreHairColors",
+      "folderName": "1130295_6064618",
+      "requiredFile": "MoreHairColors.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/6064/618/deathlysallows%20hair%20colors-windows.zip",
+      "sha256": "ff6b3455199c6916bc2011353e61fa8b9847923add2cd1d114744606720302dd",
+      "size": 50852383,
+      "pakCount": 3,
+      "verified": true
+    },
+    {
       "n": 2,
       "modId": "1897641",
       "fileId": "10623003",
@@ -188,6 +224,24 @@
       "sha256": "7b7f7dfc8aa99ca51aa94b93bef7537b810e39950fbf465ba6a5c9b3a1e3c320",
       "size": 142570602,
       "pakCount": 6,
+      "verified": true
+    },
+    {
+      "n": 10,
+      "modId": "1116261",
+      "fileId": "6087429",
+      "name": "Hogwarts Hairstyles (MM)",
+      "slug": "mmhogwartshairstyle",
+      "group": "hair",
+      "priority": 215,
+      "conflictPolicy": "last_wins",
+      "pluginName": "LongHairstyleTest",
+      "folderName": "1116261_6087429",
+      "requiredFile": "LongHairstyleTest.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/6087/429/hogwarts%20hairstyles-windows.zip",
+      "sha256": "3a133ada816acc76e626724efb593e4bb6e9857905f8ebb2f9b2c90cb932d308",
+      "size": 62013153,
+      "pakCount": 3,
       "verified": true
     },
     {
@@ -283,24 +337,10 @@
   ],
   "unresolved": [
     {
-      "n": 3,
-      "name": "WCRP Character Expansion",
-      "reason": "projectId_not_exposed_in_public_snippet"
-    },
-    {
-      "n": 10,
-      "name": "MM Hogwarts Hairstyle CAP",
-      "reason": "exact_title_not_matched_on_curseforge"
-    },
-    {
       "n": 12,
       "name": "Character",
-      "reason": "ambiguous_title_requires_exact_url"
-    },
-    {
-      "n": 14,
-      "name": "More Hair Colors",
-      "reason": "covered_by_native_HEX_MODE_CONFIG_or_alt_mods_1130295_1140702"
+      "slug": "character",
+      "reason": "projectId_not_exposed_in_public_api_403"
     },
     {
       "n": 16,

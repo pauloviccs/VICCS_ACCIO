@@ -113,10 +113,10 @@ function notifyClient(message, tone = 'inform', title = null) {
             });
             return;
         }
-    } catch (_) {}
+    } catch (_) { }
     try {
         Game?.notify?.(text);
-    } catch (_) {}
+    } catch (_) { }
 }
 
 function keyDown(key) {
@@ -133,13 +133,13 @@ function applyProtectionState() {
         const si = LocalPlayer?.stateInfo;
         si?.setInvulnerableToDamage?.(protectedNow);
         si?.setGodMode?.(protectedNow);
-    } catch (_) {}
+    } catch (_) { }
 }
 
 function restoreAllVitalsLocal() {
     try {
         LocalPlayer?.resetFall?.();
-    } catch (_) {}
+    } catch (_) { }
     try {
         const lp = typeof LocalPlayer !== 'undefined' ? LocalPlayer : null;
         const si = lp?.stateInfo || null;
@@ -167,7 +167,7 @@ function restoreAllVitalsLocal() {
             if (typeof si.setThirst === 'function') si.setThirst(100);
         }
         lp?.restoreVitals?.();
-    } catch (_) {}
+    } catch (_) { }
 }
 
 function maintainGodVitals() {
@@ -177,7 +177,7 @@ function maintainGodVitals() {
         const si = typeof LocalPlayer !== 'undefined' ? LocalPlayer?.stateInfo : null;
         si?.setInfiniteStamina?.(true);
         si?.setInfiniteMana?.(true);
-    } catch (_) {}
+    } catch (_) { }
     restoreAllVitalsLocal();
 }
 
@@ -199,7 +199,7 @@ function setLocallyHidden(hidden) {
     if (hiddenLocally === hidden) return;
     try {
         LocalPlayer?.setVisibility?.(!hidden);
-    } catch (_) {}
+    } catch (_) { }
     hiddenLocally = hidden;
 }
 
@@ -211,7 +211,7 @@ function stopLandingProtection() {
     }
     applyProtectionState();
     if (hadLanding && !noclipActive) {
-        try { Events.emitServer('viccs:core:noclipLanded', '{}'); } catch (_) {}
+        try { Events.emitServer('viccs:core:noclipLanded', '{}'); } catch (_) { }
     }
 }
 
@@ -228,7 +228,7 @@ function watchForLanding() {
                 stableTicks = lastZ !== null && Math.abs(current.z - lastZ) < 2 ? stableTicks + 1 : 0;
                 lastZ = current.z;
             }
-        } catch (_) {}
+        } catch (_) { }
         if (stableTicks >= 5 || elapsed >= 10000) {
             stopLandingProtection();
         }
@@ -245,14 +245,14 @@ function getCameraAngles() {
                 pitch: Number(cap.rotation.pitch) || 0,
             };
         }
-    } catch (_) {}
+    } catch (_) { }
     try {
         const ctrl = LocalPlayer?.getControlRotation?.();
         return {
             yaw: Number(ctrl?.yaw) || 0,
             pitch: Number(ctrl?.pitch) || 0,
         };
-    } catch (_) {}
+    } catch (_) { }
     return { yaw: 0, pitch: 0 };
 }
 
@@ -360,7 +360,7 @@ function emitDirectorStatusToPanel() {
     if (panelOpen && panelView >= 0 && panelReady) {
         try {
             Web.emit(panelView, 'viccs:admin:directorStatus', getDirectorRuntimeInfo());
-        } catch (_) {}
+        } catch (_) { }
     }
 }
 
@@ -373,12 +373,12 @@ function setDirectorHudHidden(hidden) {
             source: 'viccs-admin:director-hud',
             open: next,
         }));
-    } catch (_) {}
+    } catch (_) { }
     try {
         if (typeof Game !== 'undefined' && typeof Game?.setHudVisible === 'function') {
             Game.setHudVisible(!next);
         }
-    } catch (_) {}
+    } catch (_) { }
 }
 
 function applyDirectorFovSafe(fovDeg) {
@@ -388,7 +388,7 @@ function applyDirectorFovSafe(fovDeg) {
         try {
             cam.setFov(clamped);
             return true;
-        } catch (_) {}
+        } catch (_) { }
     }
     return false;
 }
@@ -403,7 +403,7 @@ function applyDirectorPoseSafe() {
             rotation: { pitch: directorRot.pitch, yaw: directorRot.yaw, roll: directorRot.roll },
             lens: { fov: directorCfg.fov },
         });
-    } catch (_) {}
+    } catch (_) { }
 }
 
 function directorTick() {
@@ -417,7 +417,7 @@ function directorTick() {
         const responseRate = smoothNorm <= 0.01 ? 60 : Math.max(2.2, 24 * (1 - (smoothNorm * 0.88)));
         const blend = 1 - Math.exp(-responseRate * dt);
 
-        if (!panelOpen && !Game?.areControlsLocked?.()) {
+        if (!panelOpen) {
             const cam = typeof Camera !== 'undefined' && Camera ? Camera : null;
             if (cam && typeof cam.getLookInput === 'function' && !directorCfg.lockTarget) {
                 const look = cam.getLookInput();
@@ -513,6 +513,7 @@ function updateDirectorSettingsLocal(settings) {
         setLocallyHidden(directorCfg.invisible);
         applyDirectorFovSafe(directorCfg.fov);
         applyDirectorPoseSafe();
+        try { Events.emit('viccs:admin:directorState', JSON.stringify({ active: true, hideHud: Boolean(directorCfg.hideHud) })); } catch (_) {}
         emitDirectorStatusToPanel();
     }
 }
@@ -528,12 +529,12 @@ function enableDirectorCam(cmd = {}) {
             let cap = null;
             let prevFirstPerson = false;
             let prevFov = null;
-            try { cap = cam?.capture?.() || null; } catch (_) {}
+            try { cap = cam?.capture?.() || null; } catch (_) { }
             try {
                 if (cam && typeof cam.getFirstPerson === 'function') {
                     prevFirstPerson = Boolean(cam.getFirstPerson());
                 }
-            } catch (_) {}
+            } catch (_) { }
             try {
                 if (cam && typeof cam.getFov === 'function') {
                     const f = Number(cam.getFov());
@@ -541,7 +542,7 @@ function enableDirectorCam(cmd = {}) {
                 } else if (Number.isFinite(Number(cap?.lens?.fov || cap?.fov))) {
                     prevFov = Number(cap?.lens?.fov || cap?.fov);
                 }
-            } catch (_) {}
+            } catch (_) { }
 
             directorPrevState = {
                 firstPerson: prevFirstPerson,
@@ -550,7 +551,7 @@ function enableDirectorCam(cmd = {}) {
             };
 
             let lpPos = null;
-            try { lpPos = LocalPlayer?.getPosition?.() || null; } catch (_) {}
+            try { lpPos = LocalPlayer?.getPosition?.() || null; } catch (_) { }
             const startPos = cap?.position || lpPos;
             const startRot = cap?.rotation || (() => {
                 try { return LocalPlayer?.getControlRotation?.() || LocalPlayer?.getRotation?.() || null; } catch (_) { return null; }
@@ -558,7 +559,7 @@ function enableDirectorCam(cmd = {}) {
             if (!startPos) {
                 directorPrevState = null;
                 notifyClient('Não foi possível ativar Director Cam: posição indisponível.', 'error', 'Director Cam');
-                try { Events.emitServer('viccs:admin:panelAction', JSON.stringify({ action: 'toggle-director', enabled: false, reason: 'no_start_pos' })); } catch (_) {}
+                try { Events.emitServer('viccs:admin:panelAction', JSON.stringify({ action: 'toggle-director', enabled: false, reason: 'no_start_pos' })); } catch (_) { }
                 emitDirectorStatusToPanel();
                 return;
             }
@@ -566,7 +567,7 @@ function enableDirectorCam(cmd = {}) {
             if (!hasPoseApi) {
                 directorPrevState = null;
                 notifyClient('Director Cam indisponível neste runtime: Camera.activate/setPose ausente.', 'warning', 'Director Cam');
-                try { Events.emitServer('viccs:admin:panelAction', JSON.stringify({ action: 'toggle-director', enabled: false, reason: 'pose_api_unsupported' })); } catch (_) {}
+                try { Events.emitServer('viccs:admin:panelAction', JSON.stringify({ action: 'toggle-director', enabled: false, reason: 'pose_api_unsupported' })); } catch (_) { }
                 emitDirectorStatusToPanel();
                 return;
             }
@@ -583,7 +584,7 @@ function enableDirectorCam(cmd = {}) {
             directorVel = { x: 0, y: 0, z: 0 };
 
             if (prevFirstPerson && cam && typeof cam.setFirstPerson === 'function') {
-                try { cam.setFirstPerson(false); } catch (_) {}
+                try { cam.setFirstPerson(false); } catch (_) { }
             }
         }
 
@@ -591,7 +592,7 @@ function enableDirectorCam(cmd = {}) {
         directorActive = true;
         directorLastTick = 0;
 
-        try { Events.emit('viccs:admin:directorState', JSON.stringify({ active: true })); } catch (_) {}
+        try { Events.emit('viccs:admin:directorState', JSON.stringify({ active: true, hideHud: Boolean(directorCfg.hideHud) })); } catch (_) { }
 
         if (cam && typeof cam.activate === 'function' && typeof cam.setPose === 'function') {
             try {
@@ -603,7 +604,7 @@ function enableDirectorCam(cmd = {}) {
                     },
                     { duration: 0.15, curve: 'easeInOut' },
                 );
-                try { cam.getLookInput?.(); } catch (_) {}
+                try { cam.getLookInput?.(); } catch (_) { }
                 directorPoseOwned = true;
             } catch (_) {
                 directorPoseOwned = false;
@@ -643,13 +644,13 @@ function disableDirectorCam(options = {}) {
         directorPoseOwned = false;
         const cam = typeof Camera !== 'undefined' && Camera ? Camera : null;
         if (cam) {
-            try { cam.clearLookAt?.(); } catch (_) {}
+            try { cam.clearLookAt?.(); } catch (_) { }
             try {
                 if (typeof cam.restore === 'function') {
                     cam.restore({ duration: 0.25, curve: 'easeInOut' });
                 }
             } catch (_) {
-                try { cam.restore?.(); } catch (_2) {}
+                try { cam.restore?.(); } catch (_2) { }
             }
         }
     }
@@ -661,7 +662,7 @@ function disableDirectorCam(options = {}) {
     if (prev && prev.firstPerson) {
         const cam = typeof Camera !== 'undefined' && Camera ? Camera : null;
         if (cam && typeof cam.setFirstPerson === 'function') {
-            try { cam.setFirstPerson(true); } catch (_) {}
+            try { cam.setFirstPerson(true); } catch (_) { }
         }
     }
 
@@ -673,10 +674,10 @@ function disableDirectorCam(options = {}) {
     }
 
     if (wasActive) {
-        try { Events.emit('viccs:admin:directorState', JSON.stringify({ active: false })); } catch (_) {}
+        try { Events.emit('viccs:admin:directorState', JSON.stringify({ active: false, hideHud: false })); } catch (_) { }
     }
     if (notifyServer) {
-        try { Events.emitServer('viccs:admin:panelAction', JSON.stringify({ action: 'toggle-director', enabled: false, reason })); } catch (_) {}
+        try { Events.emitServer('viccs:admin:panelAction', JSON.stringify({ action: 'toggle-director', enabled: false, reason })); } catch (_) { }
     }
     emitDirectorStatusToPanel();
 }
@@ -688,7 +689,7 @@ function enableNoClip(cmd) {
     let current = null;
     try {
         current = LocalPlayer?.getPosition?.();
-    } catch (_) {}
+    } catch (_) { }
     if (!current) {
         notifyClient('Não foi possível ativar NoClip: personagem local indisponível.', 'error', 'Painel Admin');
         return;
@@ -707,7 +708,7 @@ function enableNoClip(cmd) {
     noclipLastTick = 0;
     noclipActive = true;
 
-    try { LocalPlayer?.setCollision?.(false); } catch (_) {}
+    try { LocalPlayer?.setCollision?.(false); } catch (_) { }
     setLocallyHidden(noclipCfg.hideLocal);
     applyProtectionState();
 
@@ -724,9 +725,9 @@ function disableNoClip() {
         noclipTimer = null;
     }
     if (wasActive) {
-        try { LocalPlayer?.resetFall?.(); } catch (_) {}
+        try { LocalPlayer?.resetFall?.(); } catch (_) { }
     }
-    try { LocalPlayer?.setCollision?.(true); } catch (_) {}
+    try { LocalPlayer?.setCollision?.(true); } catch (_) { }
     setLocallyHidden(false);
     if (wasActive) watchForLanding();
     else applyProtectionState();
@@ -758,10 +759,10 @@ function renderWallFrame() {
                 camera = { position: cap.position, rotation: cap.rotation };
             }
         }
-    } catch (_) {}
+    } catch (_) { }
     try {
         localPos = LocalPlayer?.getPosition?.() || null;
-    } catch (_) {}
+    } catch (_) { }
 
     Web.emit(wallView, 'viccs:admin:wall:render', {
         camera,
@@ -810,19 +811,19 @@ function captureCoordsTelemetry() {
     let traceHit = null;
     let waypoint = null;
 
-    try { playerPos = LocalPlayer?.getPosition?.() || null; } catch (_) {}
-    try { playerRot = LocalPlayer?.getRotation?.() || LocalPlayer?.getControlRotation?.() || null; } catch (_) {}
+    try { playerPos = LocalPlayer?.getPosition?.() || null; } catch (_) { }
+    try { playerRot = LocalPlayer?.getRotation?.() || LocalPlayer?.getControlRotation?.() || null; } catch (_) { }
     try {
         if (typeof Blips !== 'undefined' && typeof Blips.waypoint === 'function') {
             waypoint = Blips.waypoint() || null;
         }
-    } catch (_) {}
+    } catch (_) { }
     try {
         const cap = Camera?.capture?.();
         if (cap?.position && cap?.rotation) {
             camera = { position: cap.position, rotation: cap.rotation };
         }
-    } catch (_) {}
+    } catch (_) { }
     try {
         if (camera && typeof World !== 'undefined' && typeof World.lineTrace === 'function') {
             const pitch = (Number(camera.rotation.pitch) || 0) * (Math.PI / 180);
@@ -844,7 +845,7 @@ function captureCoordsTelemetry() {
                 };
             }
         }
-    } catch (_) {}
+    } catch (_) { }
 
     return { playerPos, playerRot, camera, traceHit, waypoint };
 }
@@ -885,7 +886,7 @@ function ensurePanelView() {
 
     Web.on(panelView, 'nativeSettings', () => {
         closePanel(true);
-        try { Events.emit('viccs:ui:nativeMenu:toggle', '{}'); } catch (_) {}
+        try { Events.emit('viccs:ui:nativeMenu:toggle', '{}'); } catch (_) { }
     });
 
     Web.on(panelView, 'action', (raw) => {
@@ -903,7 +904,7 @@ function openPanel(data) {
     }
     if (!panelOpen) {
         panelLease = Hmp.input.controls.acquire(LEASE_OWNER);
-        try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-admin:panel', open: true })); } catch (_) {}
+        try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-admin:panel', open: true })); } catch (_) { }
         Web.showView(panelView);
         Web.focusView(panelView);
         panelOpen = true;
@@ -919,7 +920,7 @@ function closePanel(notifyServer = false) {
     stopCoordsLoop();
     pendingPanelData = null;
     if (panelView >= 0) {
-        try { Web.focusView(panelView, false); } catch (_) {}
+        try { Web.focusView(panelView, false); } catch (_) { }
         if (panelReady) Web.emit(panelView, 'viccs:admin:close', {});
         Web.hideView(panelView);
     }
@@ -927,8 +928,8 @@ function closePanel(notifyServer = false) {
         panelOpen = false;
         panelLease?.release();
         panelLease = null;
-        try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-admin:panel', open: false })); } catch (_) {}
-        try { Events.emit('viccs:ui:overlayClosed', JSON.stringify({ source: 'viccs-admin:panel' })); } catch (_) {}
+        try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-admin:panel', open: false })); } catch (_) { }
+        try { Events.emit('viccs:ui:overlayClosed', JSON.stringify({ source: 'viccs-admin:panel' })); } catch (_) { }
         if (notifyServer) {
             Events.emitServer('viccs:admin:closed', '{}');
         }
@@ -940,7 +941,7 @@ function registerShortcuts() {
         const dispose = shortcutDisposers.pop();
         try {
             if (typeof dispose === 'function') dispose();
-        } catch (_) {}
+        } catch (_) { }
     }
 
     if (staffState.allowed && staffState.shortcut?.enabled !== false) {
@@ -969,6 +970,17 @@ function registerShortcuts() {
         handler: () => closePanel(true),
     });
     if (typeof escCloseDispose === 'function') shortcutDisposers.push(escCloseDispose);
+
+    const escDirectorDispose = Hmp.input.shortcuts.register({
+        resource: 'viccs-admin',
+        id: 'director-cam-esc-exit',
+        key: 'escape',
+        state: 'down',
+        priority: 72,
+        when: () => directorActive && !panelOpen,
+        handler: () => disableDirectorCam({ notifyServer: true, reason: 'esc_key' }),
+    });
+    if (typeof escDirectorDispose === 'function') shortcutDisposers.push(escDirectorDispose);
 }
 
 Events.on('viccs:admin:permissions', (raw) => {
@@ -1146,7 +1158,7 @@ Events.on('resourceStop', (name) => {
         const dispose = shortcutDisposers.pop();
         try {
             if (typeof dispose === 'function') dispose();
-        } catch (_) {}
+        } catch (_) { }
     }
     setGodMode(false);
     disableNoClip();

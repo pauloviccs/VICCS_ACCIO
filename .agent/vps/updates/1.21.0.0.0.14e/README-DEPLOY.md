@@ -22,3 +22,4 @@
 3. Trocar `:27080/manifest.json` por `launcher/manifest.v1.21.0.prepared.json` **sem BOM**.
 4. **Somente após HTTP `200` e SHA-256 conferidos** (`ea708240…` server, `03704ea9…` client): virar `public.accio_settings.launcher_manifest` no Supabase (mantido em `1.20.3.0.0.12o`).
 5. Executar `/test1210` em jogo (voz normalizada, `squid`, `broom`, `frames`, `region`, `nightwear`, `blink`, `eyes`) + aceite Housing (`1360x768` e `1920x1080`).
+

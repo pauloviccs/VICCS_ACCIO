@@ -1,6 +1,16 @@
 # TODO List — VICCS Accio HL Server
 
-## Leva Atual — Waves `12q` → `14c` (Gringottes, Mercado Global, Criador, Radial `F6`, `412` Props & HUD — `2027-01-01`)
+## Leva Atual — Waves `14d` → `14g` (Housing, ArcaneMP `1.21.0`/`1.21.1`, 7 Vilas, NPC Creator & Blips — `2027-01-01`)
+
+- [x] **Housing Instanciado (`14d`, `3ba9621d`):** `viccs-housing` (`VW = 30000 + houseId`, 3 tiers `60/120/220`, `388` props + `4` Marcenaria `ls_*`, `16` PNGs raw HL, loja NPC Hogsmeade, anti-P2W, `7` tabelas `viccs_house*`, `4` referências Nano Banana)
+- [x] **ArcaneMP `v1.21.0` (`14e`, `0a38e71` + `7fe7a77`):** `download-origin-secret`, `viccs-voice` `1.21.0`, `0/32` billboards, `/test1210`, fix `requiredFiles[].sha256` & `48` resources no manifest do launcher
+- [x] **ArcaneMP `v1.21.1` (`14f`, `563b88e`):** compatibilidade Epic Games, migration **`v9`** (`wand_look_json`), `wand-look.js` (guarda Elder Wand), fix `player.wand.equipped()` em `viccs-lifeskills`, `/testwand1211`, e `viccs-housing/config/balance.manifest.json` (`13º` manifesto no Dashboard, hot-reload `5s`)
+- [x] **7 Vilas, NPC Creator & Blips Mapa/Minimapa (`14g`, `1c71512`):** `villages.default.json` + `data/viccs-housing-villages.json` (`hogsmeade_hub` verificado, `7` vilas/`27` lotes `pending_capture`), fix merge por `id` de `housing_shop`/`housing_broker`, `map-blips.js` + `worldmap-bridge.js` + `8` chaves `map.*` no Dashboard, correções críticas de QA (`readHubNpcs`, `normalizeHub`, `behaviorId`, `commands.js` em `hmp-lib.command.createRouter` + `isStaff` assíncrono), **`54/54`** testes + **`18/18`** Dashboard + `START_SERVER_OK`
+- [ ] Subir `arcanemp-client-1.21.1.zip` e `server_1.21.1.0.0.14g.zip` na VPS (`45.146.81.41`), preservando `server/server.json` (`16` IDs CurseForge, `server-token`), segredos, `overrides/` e eventuais capturas de `viccs-housing-villages.json`
+- [ ] Trocar `:27080/manifest.json` por `manifest.v1.21.1.prepared.json` **sem BOM** e virar `public.accio_settings.launcher_manifest` no Supabase somente após HTTP `200` + SHA-256 (`90150bfb…` / `9c50a860…`)
+- [ ] Aceite em jogo (`1360x768` e `1920x1080`): Epic Games, `/test1210`, `/testwand1211`, Housing (comprar/decorar/salvar/relogar/visita), `2` blips do Hub Hogsmeade (`0` vilas falsas), `housing_shop`/`housing_broker` no Criador de NPC, `/moradia`/`/decorar`/`/lojamoveis`, hot-reload `map.*` e captura das `7` vilas + `27` lotes via **`/housingpin <villageId> [lotId]`**
+
+## Leva Anterior — Waves `12q` → `14c` (Gringottes, Mercado Global, Criador, Radial `F6`, `412` Props & HUD — `2027-01-01`)
 
 - [x] Life Skills & HUD (`12q`–`12t`): árvores na base `Alt+F` até `10,5 m`, `Shapes from/to`, relógio vivo, mana na coleta com estorno, PT-BR `Corte de Madeira`, sinergia talentos/XP/economia, spawn Overland no criador, drops atômicos e guarda de Transformation (`bfc04c7`, `9c07cd0`, `097af9f`, `834a0fb`)
 - [x] Chronix-Accio HUD (`12u`–`12v`): barra de XP, remoção do `F10` nativo, mapa medieval + blips em papel, ícones HL no Builder, `ESC` Gringottes/HUD, aba Launcher no admin do site + `LauncherSection.tsx` / `launcherEngine.mjs` no dashboard (`bfcf239`, `2500ae3`, `fe86555`)

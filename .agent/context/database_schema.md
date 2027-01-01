@@ -22,7 +22,7 @@ Gerenciadas por `hmp_schema_migrations` sem importação manual de DDL:
 - **Progressão, Mundo & Emotes (`hmp-progression`, `hmp-loot`, `hmp-worldstate`, `hmp-emotes`):** `hmp_progression_profiles`, `hmp_progression_talents`, `hmp_progression_rewards`, `hmp_progression_floo_flames`, `hmp_progression_field_guides`, `hmp_loot_takes`, `hmp_world_state`, `hmp_emote_aliases`
 - **Administração (`hmp-admin`):** `hmp_admin_warnings`, `hmp_admin_bans`, `hmp_admin_audit`
 
-#### Tabelas VICCS Ativas (61 tabelas — total de `98` tabelas, `57` versões `MySQL.migrate` e `9` `CREATE TABLE IF NOT EXISTS` no `hogwartsmp`)
+#### Tabelas VICCS Ativas (68 tabelas — total de `105` tabelas no `hogwartsmp`)
 
 Criadas automaticamente pelos resources autorais no boot do servidor (`40` versões de migrations VICCS em `16` streams `MySQL.migrate` + `viccs_player_downed`, `viccs_economy_daily_mint`, `viccs_gringottes_{accounts,items,ops}` e `viccs_market_{listings,deliveries,trades,ops}` via `CREATE TABLE IF NOT EXISTS` + `17` migrations HMP = `57` versões; base Fase 2 consolidada em [`viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql) + incrementais [`viccs_accio_hogwartsmp_character_delete_sync_20261201.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_character_delete_sync_20261201.sql) e [`viccs_accio_builder_20261207.sql`](server/.agent/banco-de-dados/viccs_accio_builder_20261207.sql)):
 
@@ -32,10 +32,10 @@ Criadas automaticamente pelos resources autorais no boot do servidor (`40` vers�
   - `viccs_character_xp` [v2] (`character_id` PK, `xp`, `level`, `updated_at`)
   - `viccs_xp_ledger` [v2] (`id` PK, `character_id`, `source`, `reference_id`, `amount`, `reason`, `created_at` — idempotente por `character_id + source + reference_id`)
   - `viccs_player_downed` (`downedService.js`, estado persistido de desmaio com countdown `90s` e resolução automática ao expirar/desconectar)
-- **`viccs-characters` (8 migrations):**
+- **`viccs-characters` (9 migrations):**
   - `viccs_character_profiles` (`character_id` PK, `supabase_application_id` UNIQUE via `idx_viccs_profiles_app_unique`, `deleted_application_id` [v6], `discord_id`, `full_name`, `birth_date`, `birth_place`, `blood_status`, `dormitory` [v4], `preferred_house` [v4], `academic_year`, `patronus`, `character_backstory` [LONGTEXT v2], `word_count` [v4], `house`, `secondary_house`, `hatstall`, `sorted_at`, `application_status` [v5], `application_reviewed_by` [v5], `application_reviewer_notes` [v5], `application_status_updated_at` [v5], `intro_completed`, `robes_house` [v3], `robes_applied` [v3], `deleted_at` [v6], `deleted_by` [v6], `deleted_reason` [v6], `created_at`, `updated_at`)
-  - `viccs_character_wands` (`character_id` PK, `wood`, `core`, `length`, `flexibility`, `handle_id`, `ingame_style_id` [v7], `ingame_wood` [v7], `ingame_core` [v7], `ingame_length` [v7], `ingame_flexibility` [v7], `ollivanders_completed_at` [v7], `chosen_at`, `updated_at`)
-  - *(v8: colunas de preset/escala pós-criação de altura `Aluno 0.85x` / `Adulto 1.00x`.)*
+  - `viccs_character_wands` (`character_id` PK, `wood`, `core`, `length`, `flexibility`, `handle_id`, `ingame_style_id` [v7], `ingame_wood` [v7], `ingame_core` [v7], `ingame_length` [v7], `ingame_flexibility` [v7], `ollivanders_completed_at` [v7], `wand_look_json` [v9 — cor/textura `shaft`/`handle`, `scale`/`length` `0.5..2.0`], `chosen_at`, `updated_at`)
+  - *(v8: colunas de preset/escala pós-criação de altura `Aluno 0.85x` / `Adulto 1.00x`; v9: `wand_look_json` server-authoritative para ArcaneMP `v1.21.1`.)*
 - **`viccs-sorting` (3 migrations):**
   - `viccs_sorting_sessions` (`character_id` PK, `status`, `question_ids_json`, `option_tokens_json`, `current_index`, `scores_json`, `is_hatstall`, `primary_house`, `secondary_house`, `score_diff`, `preferred_house` [v2], `suggested_house` [v2], `player_choice` [v2], `started_at`, `completed_at`, `updated_at`)
   - `viccs_sorting_ceremonies` [v3] (cerimônias coletivas conduzidas pelo corpo docente no Salão Principal)
@@ -89,6 +89,8 @@ Criadas automaticamente pelos resources autorais no boot do servidor (`40` vers�
   - `viccs_map_blips` (`id` PK, `label`, `description`, `category` [v2], `icon`, `color`, `area_id`, `x`, `y`, `z`, `radius_cm`, `audience`, `enabled`, `created_by`, `updated_at`)
 - **`viccs-zones` (1 migration):**
   - `viccs_zones` (`zone_id` PK, `label`, `type`, `enabled`, `virtual_world`, `floor_id`, `min_z`, `max_z`, `definition_json`, `updated_by`, `created_at`, `updated_at`)
+- **`viccs-housing` (`CREATE TABLE IF NOT EXISTS` em `server/database.js` — `7` tabelas):**
+  - `viccs_houses`, `viccs_house_members`, `viccs_house_layouts`, `viccs_house_inventory`, `viccs_house_storage_items`, `viccs_house_ops`, `viccs_house_seasons`
 
 #### Tabelas VICCS Custom (Fases 3–4 — A criar)
 

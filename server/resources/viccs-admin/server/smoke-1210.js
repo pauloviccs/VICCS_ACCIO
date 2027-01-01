@@ -98,7 +98,7 @@ function createSmoke1210Runner({
         // Emite diagnóstico ao client para APIs client-side (nightwear, blink, eyes, region)
         try {
             player?.emit?.('viccs:admin:smoke1210', JSON.stringify({ action, extra }));
-        } catch (_) {}
+        } catch (_) { }
         return {
             ok: true,
             action,

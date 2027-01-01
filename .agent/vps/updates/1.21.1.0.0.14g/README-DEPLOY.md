@@ -25,3 +25,4 @@
    - No Criador de NPC (`/builder`): confirmar `housing_shop` e `housing_broker` disponíveis.
    - Testar comandos `/moradia`, `/decorar`, `/lojamoveis` e capturar as `7` vilas + `27` lotes in-game com **`/housingpin <villageId> [lotId]`** (staff).
    - Alternar chaves `map.*` no Dashboard de Balanceamento e confirmar hot-reload em até `5s`.
+

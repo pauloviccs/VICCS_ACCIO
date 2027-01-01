@@ -21,3 +21,4 @@
 3. Trocar `:27080/manifest.json` por `launcher/manifest.v1.21.1.prepared.json` **sem BOM**.
 4. **Somente após HTTP `200` e SHA-256 conferidos** (`ff6ee9c4…` server, `9c50a860…` client): virar `public.accio_settings.launcher_manifest` no Supabase.
 5. **Aceite em jogo:** Epic Games abre normalmente, Elder/varinha padrão visível para outros, `/testwand1211`, persistência de cor/tamanho após relog, `setTransmog`, e hot-reload Housing no Dashboard.
+

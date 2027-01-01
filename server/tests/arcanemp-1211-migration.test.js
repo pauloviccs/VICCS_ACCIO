@@ -126,3 +126,4 @@ test('6. manifest.v1.21.1.prepared.json sem BOM, hashes batendo com client/ e 48
         assert.equal(String(rf.sha256 || '').toLowerCase(), h.toLowerCase(), `SHA-256 divergente: ${rf.path}`);
     }
 });
+

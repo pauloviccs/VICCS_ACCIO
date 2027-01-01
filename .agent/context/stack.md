@@ -4,7 +4,7 @@
 
 | Camada | Tecnologia | Versão | Notas |
 | -------- | ----------- | -------- | ------- |
-| Framework Core | Arcane MP (MafiaHub) | `1.20.3` (FW `46.1.0`) local & Supabase `12o` / pacote `14c` auditado | Binários locais em `v1.20.3` (`max-script-ms: 10000`, `max-script-heap-mb: 1024`, `max-script-workers: 64`, **`16` mods CurseForge** em `server/server.json`); Supabase `public.accio_settings.launcher_manifest` mantido em **`1.20.3.0.0.12o`** (sem BOM, `47` resources); pacote cumulativo mais recente auditado localmente: **`1.20.3.0.0.14c`** (`rollback: pre_14c`, `manifest.v1.20.3.prepared.json` sem BOM) |
+| Framework Core | Arcane MP (MafiaHub) | `1.21.1` (FW `46.1.0`) local / pacote `14g` auditado | Binários locais em `v1.21.1` (Epic Games compatibility, `wand look`, `voice normalization`, `billboard budget 0/32`, `download-origin-secret`, **`16` mods CurseForge** em `server/server.json`); pacote cumulativo mais recente auditado localmente: **`1.21.1.0.0.14g`** (`rollback: pre_14g_14f`, `manifest.v1.21.1.prepared.json` sem BOM) |
 | HMP Foundations | Base Resources (`hmp-*`) | `0.12.0` (`29`) + `hmp-loot 0.13.0` | `30` resources em `server/resources/` (patches locais mínimos documentados em `server/resources/LOCAL_HMP_PATCHES.md`, `hmp-inventory-local-patch.md`, `hmp-spawn/dist/server.js` cross-map `13e` e `hmp-ui/dist/index.html` GPU modal `Aguarde`) |
 | Server Runtime | Node.js | 18+ LTS | Runtime dos serverScripts |
 | Client Runtime | V8 (Sandboxed) | Embarcado | Execução isolada no cliente |
@@ -55,7 +55,7 @@ Resources padrão do Arcane MP que utilizamos como fundação:
 | `hmp-audio` | Playback de áudio via Wwise |
 | `hmp-webhooks` | Envio de Rich Embeds e notificações para webhooks Discord |
 
-## Ecossistema VICCS (17 Resources Autorais em `server/resources/`)
+## Ecossistema VICCS (18 Resources Autorais em `server/resources/`)
 
 | Resource | Categoria | Função |
 | ---------- | ----------- | -------- |
@@ -75,14 +75,15 @@ Resources padrão do Arcane MP que utilizamos como fundação:
 | `viccs-spells` | Gameplay Inicial | Catálogo dos `39` feitiços + **`Nox`**, Grimório `K` e Livro, **conjuntos I–IV persistentes** (`loadout-service.js`, `viccs_character_spell_loadouts` v2 + `active_loadout_index` v3, troca `X`/`U`/badge), fizzle sem mana, política `nonverbal` e dreno contínuo (`Lumos`) |
 | `viccs-zones` | Mundo Espacial | PolyZone Studio (`/poly`, `/polynodes`), **PvP global calibrável**, **Pedra da Lua em rota única `Alt+F`** (`hmp-loot.json`: `suppressGameLoot.moonstones: true`, `handleSpellCastOnNodes` bloqueado para `moonstone`), `SpatialHashGrid`, Voo Noclip 3D invisível, Preview 3D near-plane e Banner cinematográfico |
 | `viccs-builder` | Construção & NPCs | Build Mode 3D (`/builder`), **catálogo completo de `412` props HL** (`15` categorias PT-BR, `visualCost`, `145` ícones raw HL, `379/410` mapeados) + Mira Universal, Gizmo 3D (`FreeCam` `RMB`, `Collider.create`), NPC Studio (`interactAnim`, `viccs:map:npcsUpdated`, ações `gringottes_vault`, `gringottes_issue_key`, `market_open`), **diálogos com XP configurável** (`viccs-xp.example.json`), **Create a Shop** (`viccs_npc_shops` v3 + `ui/shop/`) e streaming espacial |
-| `viccs-voice` | Voz (`0.1.0`) | Conjuração por voz **server-authoritative** (`speechCastEnabled: true`, `cast: true`) via API nativa local `Speech` (`sherpa-onnx` + `zipformer2` + `whisper/tiny.en`), `18` feitiços aprendidos + **`Nox`**, PTT único configurável (`Mouse 4` protegido), `unwrapSpellsApi()` + mana real via `viccs-spells`/`viccs-needs.refundMana` |
+| `viccs-voice` | Voz (`1.21.0`) | Conjuração por voz **server-authoritative** (`speechCastEnabled: true`, `cast: true`) via API nativa local `Speech` (`sherpa-onnx` + `zipformer2` + `whisper/tiny.en`), `18` feitiços aprendidos + **`Nox`**, PTT único configurável (`Mouse 4` protegido), zero `getUserMedia` em CEF, `unwrapSpellsApi()` + mana real via `viccs-spells`/`viccs-needs.refundMana` |
+| `viccs-housing` | Moradias (`14d`–`14g`) | Housing instanciado (`virtualWorld = 30000 + houseId`, fora de Hogwarts), 3 tiers (`60/120/220`), `388` props reais + `4` Marcenaria `ls_*`, `16` PNGs raw HL, modo decorar isométrico, loja Hogsmeade, anti-P2W (Cristais só cosmético, score só prestígio), `7` tabelas `viccs_house*`, `13º` `balance.manifest.json` (hot-reload `5s`, categoria `Mapa & Minimapa`), `7` vilas + `27` lotes `pending_capture` (`hogsmeade_hub` verificado), `/housingpin` (`command.createRouter` + RBAC assíncrono) e blips `viccs_housing_*` |
 
 ## Ferramentas de Desenvolvimento
 
 | Ferramenta | Uso |
 | ----------- | ----- |
 | Git | Versionamento (monorepo `VICCS_ACCIO.git` + subtree `accio_rp_website.git`) |
-| `node --test` / `node --check` | Suíte unitária/DOM/VM (**`123` arquivos `*.test.js`** no servidor: `52` em `resources/` + `71` em `server/tests/`; **`14b`: `76/76`**, **`14c`: `73/73`**; **`18/18` no `npm test` do painel** — `4` de `6` arquivos em `tests/`; `7/7` `sync-news-content.mjs --check`) e validação sintática JS |
+| `node --test` / `node --check` | Suíte unitária/DOM/VM (**`133` arquivos `*.test.js`** no servidor: `58` em `resources/` + `75` em `server/tests/`; **`14g`+Housing+`1.21.1`: `54/54`**; **`18/18` no `npm test` do painel** — `13` manifests) e validação sintática JS |
 | `cargo test` / `tauri build` | Testes unitários Rust (`16/16` aprovados) + validação TS (`4/4` em `clientLogValidation.test.ts`) e empacotamento NSIS assinado (`Accio_RP_Launcher_0.0.10_x64-setup.exe`, `.sig` `keynum=DED6972351D99D15` e `latest.json` **LIVE** em `launcher-updates` e VPS `:27080`) |
 | `Accio_Server_Manager.bat` / `Start_Server_VPS_Turbo.bat` | Painel Windows + iniciador VPS com [`server/runtime-tuning.ps1`](../../server/runtime-tuning.ps1) (`NODE_OPTIONS` V8 heap, `UV_THREADPOOL_SIZE`, prioridade `High`/`AboveNormal`, `[T]` MariaDB `my.ini`) |
 | `scripts/manifest-server.mjs` | Servidor HTTP leve na VPS (`45.146.81.41:27080`) para `/manifest.json`, `/launcher/*.exe`, `/mods/*.zip` e `/client/*.zip` (com bandeja Windows em `scripts/ManifestTray.ps1` + `scripts/IniciarTray.vbs`) |

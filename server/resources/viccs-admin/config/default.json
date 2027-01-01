@@ -94,11 +94,8 @@
     "radialMode": "toggle"
   },
   "builderAccess": {
-    "passcodes": [
-      "8827",
-      "4913",
-      "7364"
-    ],
+    "passcodes": [],
+    "passcodeHashes": [],
     "pinLength": 4,
     "maxAttemptsPerMinute": 8
   },

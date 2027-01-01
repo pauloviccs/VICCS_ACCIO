@@ -246,6 +246,10 @@
     let itemCatalog = [];
     let states = { god: false, noclip: false, directorCam: false };
     let radialKey = 'F6';
+    let selfPlayerId = null;
+    let selfCharacterId = null;
+    let currentFavStorageKey = FAV_STORAGE_KEY;
+    let lastEscAt = 0;
 
     let favoriteIds = loadFavorites();
     let hoveredIndex = -1;
@@ -306,9 +310,18 @@
         return allowed.includes(slug) ? slug : 'gryffindor';
     }
 
+    function getFavStorageKey() {
+        const cid = Number(selfCharacterId || 0);
+        if (Number.isSafeInteger(cid) && cid > 0) return `${FAV_STORAGE_KEY}:char:${cid}`;
+        const pid = Number(selfPlayerId || 0);
+        if (Number.isSafeInteger(pid) && pid > 0) return `${FAV_STORAGE_KEY}:player:${pid}`;
+        return FAV_STORAGE_KEY;
+    }
+
     function loadFavorites() {
         try {
-            const raw = window.localStorage.getItem(FAV_STORAGE_KEY);
+            currentFavStorageKey = getFavStorageKey();
+            const raw = window.localStorage.getItem(currentFavStorageKey);
             if (!raw) return [...DEFAULT_FAVS];
             const parsed = JSON.parse(raw);
             if (!Array.isArray(parsed)) return [...DEFAULT_FAVS];
@@ -327,7 +340,8 @@
 
     function saveFavorites() {
         try {
-            window.localStorage.setItem(FAV_STORAGE_KEY, JSON.stringify(favoriteIds.slice(0, MAX_RING_FAVS)));
+            currentFavStorageKey = getFavStorageKey();
+            window.localStorage.setItem(currentFavStorageKey, JSON.stringify(favoriteIds.slice(0, MAX_RING_FAVS)));
         } catch (_) {}
     }
 
@@ -1685,10 +1699,29 @@
         if ('roleKey' in data) roleKey = String(data.roleKey || 'user');
         if ('roleLabel' in data) roleLabel = String(data.roleLabel || 'Equipe VICCS');
         if ('isBootstrapped' in data) isBootstrapped = Boolean(data.isBootstrapped);
+        if ('selfPlayerId' in data) {
+            const pid = Number(data.selfPlayerId || 0);
+            selfPlayerId = Number.isSafeInteger(pid) && pid > 0 ? pid : null;
+        }
+        if ('selfCharacterId' in data) {
+            const cid = Number(data.selfCharacterId || 0);
+            selfCharacterId = Number.isSafeInteger(cid) && cid > 0 ? cid : null;
+        }
+        if (Array.isArray(data.players)) {
+            players = data.players;
+            if (!selfCharacterId) {
+                const selfRow = players.find((p) => p && p.isSelf);
+                const rowCid = Number(selfRow?.characterId || 0);
+                if (Number.isSafeInteger(rowCid) && rowCid > 0) selfCharacterId = rowCid;
+            }
+        }
+        const nextFavKey = getFavStorageKey();
+        if (nextFavKey !== currentFavStorageKey) {
+            favoriteIds = loadFavorites();
+        }
         if (Array.isArray(data.capabilities)) {
             capabilities = new Set(data.capabilities.map((c) => String(c)));
         }
-        if (Array.isArray(data.players)) players = data.players;
         if (Array.isArray(data.teleportCatalog)) teleportCatalog = data.teleportCatalog;
         if (Array.isArray(data.itemCatalog)) itemCatalog = data.itemCatalog;
         if (data.states) normalizeStates(data.states);
@@ -1782,6 +1815,20 @@
         }
     });
 
+    function handleEscapeStep() {
+        if (!isOpen) return;
+        const now = Date.now();
+        if (now - lastEscAt < 120) return;
+        lastEscAt = now;
+        if (catalogOpen) {
+            setCatalogOpen(false);
+        } else if (activeSubpanelId) {
+            closeSubpanel();
+        } else {
+            closeRadial(true);
+        }
+    }
+
     window.addEventListener('keydown', (e) => {
         if (!isOpen) return;
 
@@ -1790,13 +1837,7 @@
 
         if (e.key === 'Escape') {
             e.preventDefault();
-            if (catalogOpen) {
-                setCatalogOpen(false);
-            } else if (activeSubpanelId) {
-                closeSubpanel();
-            } else {
-                closeRadial(true);
-            }
+            handleEscapeStep();
             return;
         }
 
@@ -1842,6 +1883,9 @@
             renderRing();
         }
         if (d.message) showFeedback(d.message, d.ok === false);
+    });
+    window.addEventListener('viccs:admin:radial:esc', () => {
+        handleEscapeStep();
     });
     window.addEventListener('viccs:admin:radial:close', () => {
         closeRadial(false);

@@ -9,8 +9,8 @@
       "areaId": "Sil_LondonDungeon_DungeonMap",
       "regionId": "Hogwarts",
       "virtualWorld": 0,
-      "position": { "x": 305.65, "y": -1162.27, "z": 308.65 },
-      "yaw": 109.96
+      "position": { "x": 244.48, "y": -561.85, "z": 302.82 },
+      "yaw": 99.42
     },
     "hogsmeadeStation": {
       "label": "Estação de Trem de Hogsmeade",
@@ -18,8 +18,9 @@
       "areaId": "Overland",
       "regionId": "RegionNameMouthOfForbiddenForest",
       "virtualWorld": 0,
-      "position": { "x": 399893.84, "y": -486100.69, "z": -84959.85 },
-      "yaw": -73.38
+      "position": { "x": 399893.84, "y": -486100.69, "z": -84839.85 },
+      "yaw": -73.38,
+      "notes": "Z elevado +120 cm acima do piso verificado em log (-84960 cm, hogwarts-mp.log:56663) para evitar spawn rente/abaixo da malha durante streaming."
     }
   },
   "interactions": {
@@ -125,8 +126,8 @@
       "areaId": "Sil_LondonDungeon_DungeonMap",
       "map": "/Sil_LondonDungeon/Maps/Sil_LondonDungeon_DungeonMap",
       "usePlayerStart": false,
-      "position": { "x": 305.65, "y": -1162.27, "z": 308.65 },
-      "yaw": 109.96,
+      "position": { "x": 244.48, "y": -561.85, "z": 302.82 },
+      "yaw": 99.42,
       "tags": ["beco diagonal", "diagon alley", "londres", "spawn"]
     },
     "diagon-banco-gringotts": {
@@ -211,13 +212,14 @@
       "name": "Hogsmeade · Estação de Trem",
       "category": "hogwarts",
       "categoryLabel": "Hogwarts & Mundo Aberto",
-      "subtitle": "Chegada da Chave de Portal e Expresso de Hogwarts em Overland.",
+      "subtitle": "Chegada da Chave de Portal e Expresso de Hogwarts em Overland (+120 cm de folga vertical).",
       "method": "map",
       "areaId": "Overland",
       "map": "/Game/Levels/Overland/Overland",
       "usePlayerStart": false,
-      "position": { "x": 399893.84, "y": -486100.69, "z": -84959.85 },
+      "position": { "x": 399893.84, "y": -486100.69, "z": -84839.85 },
       "yaw": -73.38,
+      "notes": "Piso verificado em log: 399893.75, -486100.75, -84960 (ground snapped: true em hogwarts-mp.log:56663). Fallback rápido garantido em hogsmeade-three-broomsticks (388944.63, -514514.63, -83260.55).",
       "tags": ["hogsmeade", "estacao", "trem", "chave de portal", "overland"]
     }
   }

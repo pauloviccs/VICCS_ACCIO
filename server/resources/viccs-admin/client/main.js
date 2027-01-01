@@ -923,6 +923,7 @@ function ensurePanelView() {
 function resetCachedPanelData() {
     lastPanelData = {
         house: null,
+        selfCharacterId: null,
         players: [],
         maxPlayers: null,
         teleportCatalog: [],
@@ -960,6 +961,17 @@ function resolveSelfPlayerId() {
     return null;
 }
 
+function resolveSelfCharacterId() {
+    const direct = Number(lastPanelData.selfCharacterId ?? 0);
+    if (Number.isSafeInteger(direct) && direct > 0) return direct;
+    if (Array.isArray(lastPanelData.players)) {
+        const selfRow = lastPanelData.players.find((p) => p && p.isSelf);
+        const rowCharId = Number(selfRow?.characterId ?? 0);
+        if (Number.isSafeInteger(rowCharId) && rowCharId > 0) return rowCharId;
+    }
+    return null;
+}
+
 function buildRadialStatePayload() {
     const caps = Array.isArray(staffState.capabilities) ? staffState.capabilities : [];
     const canGiveItems = caps.includes('*') || caps.includes('admin.items.give');
@@ -971,6 +983,7 @@ function buildRadialStatePayload() {
         roleLabel: staffState.roleLabel || null,
         isBootstrapped: Boolean(staffState.isBootstrapped),
         selfPlayerId: resolveSelfPlayerId(),
+        selfCharacterId: resolveSelfCharacterId(),
         capabilities: caps,
         radialActions: Array.isArray(staffState.radialActions) ? staffState.radialActions : [],
         radialShortcut,
@@ -1242,7 +1255,15 @@ function registerShortcuts() {
             state: 'down',
             priority: 74,
             when: () => radialOpen,
-            handler: () => closeRadial(),
+            handler: () => {
+                if (radialView >= 0 && radialReady) {
+                    try {
+                        Web.emit(radialView, 'viccs:admin:radial:esc', {});
+                        return;
+                    } catch (_) { }
+                }
+                closeRadial();
+            },
         });
         if (typeof radialEscDispose === 'function') shortcutDisposers.push(radialEscDispose);
 
@@ -1381,6 +1402,7 @@ Events.on('viccs:admin:radial:sync', (raw) => {
         lastPanelData.itemCatalog = [];
     }
     if ('isBootstrapped' in data) staffState.isBootstrapped = Boolean(data.isBootstrapped);
+    if ('selfCharacterId' in data) lastPanelData.selfCharacterId = Number(data.selfCharacterId || 0) || null;
     if (data.states && typeof data.states === 'object') {
         lastPanelData.states = { ...lastPanelData.states, ...data.states };
     }

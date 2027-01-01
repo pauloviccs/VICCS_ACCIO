@@ -672,32 +672,52 @@ test('1.64.1.0.0.6j Polyzone button in F4 is restricted strictly to super_admin 
     assert.match(serverMain, /action === 'open-polyzone'/);
 });
 
-test('1.64.1.0.0.6p Builder F4 PIN gate validates 4-digit configured passcodes (including 8827), personal request approval and Super Admin list', async () => {
+test('1.64.1.0.0.6p Builder F4 PIN gate usa hashes scrypt sem segredo em texto plano, valida pedidos pessoais e lista Super Admin', async () => {
     const os = require('node:os');
     const fs = require('node:fs');
     const path = require('node:path');
     const cfg = require('../config/default.json');
     const {
         normalizeBuilderPin,
+        hashBuilderPasscode,
+        verifyHashedBuilderPasscode,
         verifyBuilderPasscode,
         buildBuilderAccessRequestRecord,
     } = require('../server/service');
     const { createBuilderGateStore } = require('../server/builder-gate');
 
     assert.ok(Array.isArray(cfg.builderAccess?.passcodes));
-    assert.equal(cfg.builderAccess.passcodes.length >= 3, true);
-    assert.ok(cfg.builderAccess.passcodes.includes('8827'));
-    for (const code of cfg.builderAccess.passcodes) {
-        assert.match(String(code), /^\d{4}$/);
+    assert.equal(cfg.builderAccess.passcodes.length, 0, 'default.json nao deve conter passcodes em texto plano');
+    assert.ok(Array.isArray(cfg.builderAccess?.passcodeHashes));
+
+    const serverMainSrc = fs.readFileSync(path.join(__dirname, '../server/main.js'), 'utf8');
+    const defaultCfgRaw = fs.readFileSync(path.join(__dirname, '../config/default.json'), 'utf8');
+    for (const leaked of ['8827', '4913', '7364']) {
+        assert.equal(defaultCfgRaw.includes(leaked), false, `default.json vazou PIN ${leaked}`);
+        assert.equal(serverMainSrc.includes(leaked), false, `server/main.js vazou PIN ${leaked}`);
     }
 
     assert.equal(normalizeBuilderPin('8827', 4), '8827');
     assert.equal(normalizeBuilderPin('12a4', 4), '');
     assert.equal(normalizeBuilderPin('12345', 4), '');
 
+    const hashedPin = hashBuilderPasscode('8827', null, 4);
+    assert.match(hashedPin, /^scrypt:[a-f0-9]{32}:[a-f0-9]{64}$/);
+    assert.equal(verifyHashedBuilderPasscode('8827', hashedPin), true);
+    assert.equal(verifyHashedBuilderPasscode('0000', hashedPin), false);
+
+    const okHash = verifyBuilderPasscode({
+        pin: '8827',
+        configuredPasscodes: [],
+        configuredPasscodeHashes: [hashedPin],
+        approvedPersonalPins: [],
+    });
+    assert.equal(okHash.ok, true);
+    assert.equal(okHash.source, 'config_hash');
+
     const okMaster = verifyBuilderPasscode({
         pin: '8827',
-        configuredPasscodes: cfg.builderAccess.passcodes,
+        configuredPasscodes: ['8827'],
         approvedPersonalPins: [],
     });
     assert.equal(okMaster.ok, true);
@@ -706,6 +726,7 @@ test('1.64.1.0.0.6p Builder F4 PIN gate validates 4-digit configured passcodes (
     const denied = verifyBuilderPasscode({
         pin: '0000',
         configuredPasscodes: cfg.builderAccess.passcodes,
+        configuredPasscodeHashes: [hashedPin],
         approvedPersonalPins: [],
     });
     assert.equal(denied.ok, false);

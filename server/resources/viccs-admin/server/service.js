@@ -5,6 +5,8 @@
 
 'use strict';
 
+const crypto = require('crypto');
+
 const ALL_CAPABILITIES = Object.freeze([
     'admin.panel',
     'admin.god',
@@ -959,9 +961,44 @@ function normalizeBuilderPin(rawPin, pinLength = 4) {
     return clean;
 }
 
+function safeEqualText(a, b) {
+    const bufA = Buffer.from(String(a ?? ''), 'utf8');
+    const bufB = Buffer.from(String(b ?? ''), 'utf8');
+    if (bufA.length !== bufB.length) return false;
+    return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function hashBuilderPasscode(rawPin, saltHex = null, pinLength = 4) {
+    const normalized = normalizeBuilderPin(rawPin, pinLength);
+    if (!normalized) {
+        throw new Error(`PIN inválido: esperado ${pinLength} dígitos numéricos.`);
+    }
+    const salt = saltHex ? String(saltHex).trim().toLowerCase() : crypto.randomBytes(16).toString('hex');
+    if (!/^[a-f0-9]{16,64}$/.test(salt)) {
+        throw new Error('Salt inválido para hash de PIN.');
+    }
+    const derived = crypto.scryptSync(normalized, Buffer.from(salt, 'hex'), 32).toString('hex');
+    return `scrypt:${salt}:${derived}`;
+}
+
+function verifyHashedBuilderPasscode(normalizedPin, encodedHash) {
+    const raw = String(encodedHash ?? '').trim();
+    const match = /^scrypt:([a-f0-9]{16,64}):([a-f0-9]{64})$/i.exec(raw);
+    if (!match) return false;
+    try {
+        const saltBuf = Buffer.from(match[1], 'hex');
+        const expectedBuf = Buffer.from(match[2], 'hex');
+        const actualBuf = crypto.scryptSync(normalizedPin, saltBuf, expectedBuf.length);
+        return actualBuf.length === expectedBuf.length && crypto.timingSafeEqual(actualBuf, expectedBuf);
+    } catch (_) {
+        return false;
+    }
+}
+
 function verifyBuilderPasscode({
     pin,
     configuredPasscodes = [],
+    configuredPasscodeHashes = [],
     approvedPersonalPins = [],
     pinLength = 4,
 } = {}) {
@@ -970,22 +1007,29 @@ function verifyBuilderPasscode({
         return { ok: false, reason: `A senha deve conter exatamente ${pinLength} dígitos numéricos.` };
     }
 
-    const globalSet = new Set(
-        (Array.isArray(configuredPasscodes) ? configuredPasscodes : [])
-            .map((c) => normalizeBuilderPin(c, pinLength))
-            .filter(Boolean),
-    );
-    if (globalSet.has(normalizedPin)) {
-        return { ok: true, source: 'config_passcode' };
+    const hashList = Array.isArray(configuredPasscodeHashes) ? configuredPasscodeHashes : [];
+    for (const encoded of hashList) {
+        if (verifyHashedBuilderPasscode(normalizedPin, encoded)) {
+            return { ok: true, source: 'config_hash' };
+        }
     }
 
-    const personalSet = new Set(
-        (Array.isArray(approvedPersonalPins) ? approvedPersonalPins : [])
-            .map((c) => normalizeBuilderPin(c, pinLength))
-            .filter(Boolean),
-    );
-    if (personalSet.has(normalizedPin)) {
-        return { ok: true, source: 'approved_request' };
+    const globalList = (Array.isArray(configuredPasscodes) ? configuredPasscodes : [])
+        .map((c) => normalizeBuilderPin(c, pinLength))
+        .filter(Boolean);
+    for (const candidate of globalList) {
+        if (safeEqualText(normalizedPin, candidate)) {
+            return { ok: true, source: 'config_passcode' };
+        }
+    }
+
+    const personalList = (Array.isArray(approvedPersonalPins) ? approvedPersonalPins : [])
+        .map((c) => normalizeBuilderPin(c, pinLength))
+        .filter(Boolean);
+    for (const candidate of personalList) {
+        if (safeEqualText(normalizedPin, candidate)) {
+            return { ok: true, source: 'approved_request' };
+        }
     }
 
     return { ok: false, reason: 'Senha incorreta. Solicite acesso ou peça confirmação ao Super Admin.' };
@@ -1091,20 +1135,19 @@ function resolveServerMaxPlayers(env = typeof ExecutionEnvironment !== 'undefine
 }
 
 const RADIAL_ACTION_DEFS = Object.freeze([
-    Object.freeze({ id: 'heal-player', action: 'heal-player', label: 'Curar Jogador', capability: 'admin.heal', group: 'vitals', requiresTarget: true }),
-    Object.freeze({ id: 'heal-all', action: 'heal-all', label: 'Curar Todos', capability: 'admin.heal.all', group: 'vitals', requiresTarget: false }),
-    Object.freeze({ id: 'revive-player', action: 'revive-player', label: 'Reviver Jogador', capability: 'admin.revive', group: 'vitals', requiresTarget: true }),
-    Object.freeze({ id: 'revive-all', action: 'revive-all', label: 'Reviver Todos', capability: 'admin.revive.all', group: 'vitals', requiresTarget: false }),
-    Object.freeze({ id: 'toggle-god', action: 'toggle-god', label: 'God Mode', capability: 'admin.god', group: 'powers', requiresTarget: false }),
-    Object.freeze({ id: 'toggle-noclip', action: 'toggle-noclip', label: 'NoClip', capability: 'admin.noclip', group: 'powers', requiresTarget: false }),
-    Object.freeze({ id: 'toggle-wall', action: 'toggle-wall', label: 'Wall Lines', capability: 'admin.walllines', group: 'powers', requiresTarget: false }),
-    Object.freeze({ id: 'toggle-director', action: 'toggle-director', label: 'Director Cam', capability: 'admin.director_cam', group: 'powers', requiresTarget: false }),
-    Object.freeze({ id: 'teleport-waypoint', action: 'teleport-waypoint', label: 'TP Waypoint', capability: 'admin.teleport.waypoint', group: 'teleport', requiresTarget: false }),
-    Object.freeze({ id: 'teleport-to', action: 'teleport-to', label: 'Ir até Jogador', capability: 'admin.teleport.to', group: 'teleport', requiresTarget: true }),
-    Object.freeze({ id: 'teleport-me', action: 'teleport-me', label: 'Puxar Jogador', capability: 'admin.teleport.me', group: 'teleport', requiresTarget: true }),
-    Object.freeze({ id: 'inspect-inventory', action: 'inspect-inventory', label: 'Inspecionar Inventário', capability: 'admin.inspect.inventory', group: 'moderation', requiresTarget: true }),
-    Object.freeze({ id: 'give-item', action: 'give-item', label: 'Entregar Item', capability: 'admin.items.give', group: 'moderation', requiresTarget: true }),
-    Object.freeze({ id: 'open-panel', action: 'open-panel', label: 'Painel Admin (F4)', capability: 'admin.panel', group: 'panel', requiresTarget: false }),
+    Object.freeze({ id: 'noclip', action: 'toggle-noclip', label: 'NoClip', capability: 'admin.noclip', group: 'powers', requiresTarget: false }),
+    Object.freeze({ id: 'teleport-me', action: 'teleport-me', label: 'Teleportar alguém', capability: 'admin.teleport.me', group: 'teleport', requiresTarget: true }),
+    Object.freeze({ id: 'teleport-to', action: 'teleport-to', label: 'Teleportar para alguém', capability: 'admin.teleport.to', group: 'teleport', requiresTarget: true }),
+    Object.freeze({ id: 'teleport-preset', action: 'teleport-preset', label: 'Teleports rápidos', capability: 'admin.teleport.maps', group: 'teleport', requiresTarget: false }),
+    Object.freeze({ id: 'gringotts-give', action: 'gringotts-give', label: 'Dar Galeões', capability: 'admin.gringotts.manage', group: 'economy', requiresTarget: true }),
+    Object.freeze({ id: 'give-item', action: 'give-item', label: 'Dar itens', capability: 'admin.items.give', group: 'moderation', requiresTarget: true }),
+    Object.freeze({ id: 'revive-player', action: 'revive-player', label: 'Reviver alguém', capability: 'admin.revive', group: 'vitals', requiresTarget: true }),
+    Object.freeze({ id: 'heal-self', action: 'heal-player', label: 'Curar a si', capability: 'admin.heal', group: 'vitals', requiresTarget: false }),
+    Object.freeze({ id: 'heal-player', action: 'heal-player', label: 'Curar alguém', capability: 'admin.heal', group: 'vitals', requiresTarget: true }),
+    Object.freeze({ id: 'heal-all', action: 'heal-all', label: 'Curar todos', capability: 'admin.heal.all', group: 'vitals', requiresTarget: false }),
+    Object.freeze({ id: 'open-builder', action: 'open-builder', label: 'Build Mode', capability: 'admin.panel', group: 'tools', requiresTarget: false }),
+    Object.freeze({ id: 'open-quests-editor', action: 'open-quests-editor', label: 'Quest Editor', capability: 'admin.quests.manage', group: 'tools', requiresTarget: false }),
+    Object.freeze({ id: 'open-polyzone', action: 'open-polyzone', label: 'PolyZone Studio', capability: 'admin.zones.manage', group: 'tools', requiresTarget: false, requireSuperAdmin: true }),
 ]);
 
 function validateGiveItemRequest({
@@ -1172,8 +1215,9 @@ function filterRadialActionsForAccess(access) {
     const caps = Array.isArray(access.capabilities) ? access.capabilities : [];
     const capSet = new Set(caps);
     const hasWildcard = capSet.has('*');
+    const isSuper = Boolean(access.isBootstrapped || access.roleKey === 'super_admin');
     return RADIAL_ACTION_DEFS
-        .filter((def) => hasWildcard || capSet.has(def.capability))
+        .filter((def) => (hasWildcard || capSet.has(def.capability)) && (!def.requireSuperAdmin || isSuper))
         .map((def) => ({ ...def }));
 }
 
@@ -1205,6 +1249,8 @@ module.exports = {
     describeFastTravelFailure,
     mergeTeleportPresetsWithLocations,
     normalizeBuilderPin,
+    hashBuilderPasscode,
+    verifyHashedBuilderPasscode,
     verifyBuilderPasscode,
     buildBuilderAccessRequestRecord,
     normalizeGringottsAmount,

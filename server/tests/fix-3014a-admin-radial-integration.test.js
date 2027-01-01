@@ -399,9 +399,15 @@ test('4. Exclusão mútua F4 <-> F6 e ESC fecha somente o Radial', () => {
     assert.equal(h.activeLeases.has('viccs-admin:radial'), true);
 
     // ESC com Radial aberto + Director Cam ativa: apenas staff-radial-esc-close deve ser elegível
+    // Com radialReady, ESC delega 1 nível (subpainel -> anel -> fechar) via viccs:admin:radial:esc
     assert.equal(h.registeredShortcuts.get('staff-radial-esc-close').when(), true);
     assert.equal(h.registeredShortcuts.get('director-cam-esc-exit').when(), false);
     assert.equal(h.pressShortcut('staff-radial-esc-close'), true);
+    assert.ok(rv.emitted.some((e) => e.name === 'viccs:admin:radial:esc'), 'Deve delegar ESC 1 nível para a UI');
+    assert.equal(rv.visible, true, 'Deve aguardar a UI fechar o subpainel ou emitir close');
+
+    // Quando a UI está no anel raiz, emite 'close' e o client fecha o radial e libera a lease
+    h.emitView(rv.id, 'close');
     assert.equal(rv.visible, false);
     assert.equal(h.activeLeases.has('viccs-admin:radial'), false);
 

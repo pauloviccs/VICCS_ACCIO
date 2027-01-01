@@ -69,6 +69,9 @@ const panelLimiter = Hmp.rateLimit.create({ limit: 12, windowMs: 1000 });
 const actionLimiter = Hmp.rateLimit.create({ limit: 15, windowMs: 1000 });
 const coordsLimiter = Hmp.rateLimit.create({ limit: 10, windowMs: 1000 });
 const builderPinLimiter = Hmp.rateLimit.create({ limit: Number(config.builderAccess?.maxAttemptsPerMinute) || 8, windowMs: 60000 });
+if (Array.isArray(config.builderAccess?.passcodes) && config.builderAccess.passcodes.length > 0) {
+    logger.warn(`[${RESOURCE_NAME}] builderAccess.passcodes em texto plano detectado; prefira builderAccess.passcodeHashes (scrypt) ou VICCS_BUILDER_PASSCODES.`);
+}
 const builderGate = createBuilderGateStore({ mysql: getOptApi('hmp-mysql'), logger });
 
 const activeGod = new Set();
@@ -2129,11 +2132,14 @@ async function giveItemToPlayer(actor, { targetId, itemId, quantity, reason } = 
 
 async function buildRadialPayload(player, accessOverride = null) {
     const access = accessOverride || await getAccess(player);
+    const activeChar = Core.characters?.active ? Core.characters.active(player) : null;
+    const selfCharacterId = Number(activeChar?.id || 0) || null;
     if (!access.allowed) {
         return {
             ...buildPermissionPayload(access),
             isBootstrapped: false,
             selfPlayerId: Number(player?.id || 0) || null,
+            selfCharacterId,
             states: buildAdminStates(player.id),
             players: [],
             teleportCatalog: [],
@@ -2149,6 +2155,7 @@ async function buildRadialPayload(player, accessOverride = null) {
         ...permPayload,
         isBootstrapped: Boolean(access.isBootstrapped),
         selfPlayerId: Number(player?.id || 0) || null,
+        selfCharacterId,
         states: buildAdminStates(player.id),
         players,
         teleportCatalog,
@@ -2935,9 +2942,18 @@ async function handlePanelAction(player, raw) {
         }
         const identity = await getActorGateIdentity(player, access);
         const personalPins = await builderGate.listApprovedPinsForActor(identity);
+        const envPasscodesRaw = (typeof process !== 'undefined' && process?.env?.VICCS_BUILDER_PASSCODES)
+            ? String(process.env.VICCS_BUILDER_PASSCODES)
+            : '';
+        const envPasscodes = envPasscodesRaw
+            ? envPasscodesRaw.split(',').map((s) => s.trim()).filter(Boolean)
+            : [];
+        const cfgPasscodes = Array.isArray(config.builderAccess?.passcodes) ? config.builderAccess.passcodes : [];
+        const cfgPasscodeHashes = Array.isArray(config.builderAccess?.passcodeHashes) ? config.builderAccess.passcodeHashes : [];
         const pinCheck = verifyBuilderPasscode({
             pin: payload.pin,
-            configuredPasscodes: config.builderAccess?.passcodes || ['8827', '4913', '7364'],
+            configuredPasscodes: [...cfgPasscodes, ...envPasscodes],
+            configuredPasscodeHashes: cfgPasscodeHashes,
             approvedPersonalPins: personalPins,
             pinLength: Number(config.builderAccess?.pinLength) || 4,
         });

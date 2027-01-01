@@ -338,9 +338,19 @@
   "unresolved": [
     {
       "n": 12,
+      "modId": "1868403",
+      "fileId": null,
+      "verified": false,
       "name": "Character",
       "slug": "character",
-      "reason": "projectId_not_exposed_in_public_api_403"
+      "author": "user_lgzjnoz5mkannswy",
+      "url": "https://www.curseforge.com/hogwarts-legacy/mods/character",
+      "expectedFiles": [
+        "character-windows.zip",
+        "character-studio-windows.zip"
+      ],
+      "sha256": null,
+      "reason": "projectId_resolved_1868403_fileId_pending_api_403"
     },
     {
       "n": 16,

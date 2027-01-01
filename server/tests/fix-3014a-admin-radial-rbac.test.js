@@ -260,6 +260,27 @@ test('3014a: filterRadialActionsForAccess aplica RBAC por cargo', () => {
     assert.ok(adminIds.includes('heal-player'));
     assert.ok(adminIds.includes('heal-all'));
     assert.ok(adminIds.includes('give-item'));
+    assert.ok(!adminIds.includes('open-polyzone'), 'admin comum nao deve ver PolyZone Studio');
+
+    const superAccess = service.resolveStaffAccess({
+        groups: [{ key: 'super_admin', grade: 1 }],
+        roleRules: defaultConfig.access.roleRules,
+    });
+    const superIds = service.filterRadialActionsForAccess(superAccess).map((a) => a.id);
+    assert.ok(superIds.includes('open-polyzone'));
+
+    // Alinhamento estrito entre RADIAL_ACTION_DEFS (servidor) e ACTIONS_DEF (UI)
+    const radialUiSrc = fs.readFileSync(path.join(ADMIN_DIR, 'ui/radial/app.js'), 'utf8');
+    const uiBlockMatch = /const ACTIONS_DEF = \[([\s\S]*?)\n    \];/.exec(radialUiSrc);
+    assert.ok(uiBlockMatch, 'ACTIONS_DEF deve existir em ui/radial/app.js');
+    const uiIds = [...uiBlockMatch[1].matchAll(/^\s*id:\s*'([^']+)'/gm)].map((m) => m[1]);
+    const srvIds = service.RADIAL_ACTION_DEFS.map((a) => a.id);
+    assert.equal(service.RADIAL_ACTION_DEFS.length, 13);
+    assert.deepEqual(srvIds, uiIds);
+
+    // FAV_STORAGE_KEY escopado por personagem + ESC 1 nivel
+    assert.match(radialUiSrc, /\$\{FAV_STORAGE_KEY\}:char:\$\{cid\}/);
+    assert.match(radialUiSrc, /viccs:admin:radial:esc/);
 });
 
 test('3014a: server/main.js recusa e audita jogador comum (admin.radial.denied) e respeita RBAC', async () => {
@@ -365,6 +386,7 @@ test('3014a: server/main.js recusa e audita jogador comum (admin.radial.denied) 
     assert.ok(syncPayload);
     assert.equal(syncPayload.radialShortcut.key, 'f6');
     assert.ok(syncPayload.radialActions.some((a) => a.id === 'give-item'));
+    assert.equal(syncPayload.selfCharacterId, 30);
     assert.equal(syncPayload.players.length, 5);
 
     // Fallback limpo vazio quando hmp-inventory estiver indisponível

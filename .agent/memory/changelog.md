@@ -1,5 +1,16 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.67] — 2027-01-01
+
+### Housing Wave `1.21.1.0.0.14g`: Catálogo de 7 Vilas (`pending_capture`), Fix NPC Creator & Blips Mapa/Minimapa
+- **Catálogo de vilas honesto (zero coordenadas inventadas):** criados `viccs-housing/config/villages.default.json`, `server/data/viccs-housing-villages.json` (incluído no ZIP apesar do `.gitignore`) e `viccs-housing/server/villages.js` (`1` Hub verificado em `FT_CentralHogsmeade` `385297, -521734, -81896.8` com `2` NPCs; `7` vilas e `27` lotes `pending_capture` com `position: null`).
+- **Fix NPC Creator (`housing_shop` / `housing_broker`):** adicionados em `viccs-quests/server/service.js` (`buildLocationInteractionsCatalog`) e corrigido merge por `id` em `viccs-builder/server/catalogs.js` (`mergeLocationInteractionsById`) para impedir que a lista remota oculte ações locais.
+- **Blips no mapa mundial e minimapa configuráveis:** criado `viccs-housing/server/map-blips.js` (`viccs_housing_*`, nunca sobrescreve `admin_blip_*`, ignora não verificados, emite `viccs:map:housingBlipsUpdated`), integrado a `viccs-ui/server/worldmap-bridge.js`, mais categoria **`Mapa & Minimapa`** (`8` chaves `map.*`, hot-reload `5s`) em `viccs-housing/config/balance.manifest.json`.
+- **Correções críticas do QA somente leitura:** `readHubNpcs()` agora lê `getHub()?.npcs`, `normalizeHub()` preserva `areaId`/`regionId`/`coordsStatus`, classificação de NPCs aceita `behaviorId`, `viccs-housing/server/commands.js` migrado para `hmp-lib.command.createRouter` + `events.on('chatCommand')` com `isStaff()` assíncrono (`viccsAdmin` / `viccsCore.roles.getPlayerRoleInfo` / `hmpAdmin` / `hmpCore`), e `worldmap-bridge.js` prioriza `housingApi?.mapBlips?.get?.()?.getBlips`.
+- **Verificação & Pacote:** `54/54` pass (`node --test`), `18/18` pass (`web_accio_adminDashboard`), `START_SERVER_OK` (`-CheckOnly`), pacote `server_1.21.1.0.0.14g.zip` (`240.483.419` B, `2.986` entradas, SHA-256 `90150bfb35ffac5227d45c6bead0b29c410764299539e98e5bf511a376c8ba24`, `CRC=OK LEAKS=0 BOM=0 MANIFEST_NO_BOM=True HAS_GITIGNORED_VILLAGES=True CF_MODS=16 RES_COUNT=48`), rollback `pre_14g_14f`.
+
+---
+
 ## [0.4.66] — 2027-01-01
 
 ### Migração ArcaneMP `v1.21.1` (`1.21.1.0.0.14f`): Epic Games, Wand Look (`v9`), Fix `isEquipped` & Housing no Dashboard

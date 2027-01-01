@@ -1,0 +1,439 @@
+{
+  "$schema": "viccs-housing-villages",
+  "$version": "1.0.0",
+  "$description": "Catalogo canonico de vilas externas e lotes do sistema viccs-housing. Apenas o Hub de Hogsmeade (FT_CentralHogsmeade) possui coordenadas UE4 verificadas em disco; as 7 vilas do Accio_RP_Catalogo_de_Moradias.pdf permanecem honestamente como pending_capture ate captura in-game. Dormitorios e interiores de Hogwarts sao estritamente proibidos.",
+  "hub": {
+    "id": "hogsmeade_hub",
+    "label": "Praça Central de Hogsmeade (Hub Housing)",
+    "areaId": "Overland",
+    "regionId": "FT_CentralHogsmeade",
+    "coordsStatus": "verified",
+    "position": {
+      "x": 385297,
+      "y": -521734,
+      "z": -81896.8,
+      "yaw": 0
+    },
+    "npcs": [
+      {
+        "id": "housing_shop_hogsmeade",
+        "label": "Mercado de Mobílias · Hogsmeade",
+        "behaviorId": "housing_shop",
+        "position": {
+          "x": 385297,
+          "y": -521734,
+          "z": -81896.8,
+          "yaw": 0
+        }
+      },
+      {
+        "id": "housing_broker_hogsmeade",
+        "label": "Corretor de Moradias · Hogsmeade",
+        "behaviorId": "housing_broker",
+        "position": {
+          "x": 385647,
+          "y": -521734,
+          "z": -81896.8,
+          "yaw": 180
+        }
+      }
+    ]
+  },
+  "villages": [
+    {
+      "id": "vila_ribeirinha",
+      "pdfNumber": 1,
+      "label": "Vila Ribeirinha",
+      "candidateHlHamlet": "Lower Hogsfield / Keenbridge",
+      "regionLabel": "Vale de Hogsmeade · Margem do rio (candidata a captura)",
+      "description": "Pequeno agrupamento de casas rústicas próximas à ponte e à margem do rio, ideal como primeira moradia fora de Hogsmeade.",
+      "commonArea": "Ponte e margem do rio",
+      "areaId": "Overland",
+      "coordsStatus": "pending_capture",
+      "position": null,
+      "lots": [
+        {
+          "id": "vila_ribeirinha_lote_01",
+          "label": "Vila Ribeirinha · Lote 01",
+          "tierId": "cottage_entry",
+          "maxProps": 60,
+          "rentGalleons": 250,
+          "buyGalleons": 1800,
+          "coordsStatus": "pending_capture",
+          "position": null,
+          "status": "available"
+        },
+        {
+          "id": "vila_ribeirinha_lote_02",
+          "label": "Vila Ribeirinha · Lote 02",
+          "tierId": "cottage_entry",
+          "maxProps": 60,
+          "rentGalleons": 250,
+          "buyGalleons": 1800,
+          "coordsStatus": "pending_capture",
+          "position": null,
+          "status": "available"
+        },
+        {
+          "id": "vila_ribeirinha_lote_03",
+          "label": "Vila Ribeirinha · Lote 03",
+          "tierId": "cottage_entry",
+          "maxProps": 60,
+          "rentGalleons": 250,
+          "buyGalleons": 1800,
+          "coordsStatus": "pending_capture",
+          "position": null,
+          "status": "available"
+        },
+        {
+          "id": "vila_ribeirinha_lote_04",
+          "label": "Vila Ribeirinha · Lote 04",
+          "tierId": "cottage_entry",
+          "maxProps": 60,
+          "rentGalleons": 250,
+          "buyGalleons": 1800,
+          "coordsStatus": "pending_capture",
+          "position": null,
+          "status": "available"
+        }
+      ]
+    },
+    {
+      "id": "casa_campo_isolada",
+      "pdfNumber": 2,
+      "label": "Casa de Campo Isolada",
+      "candidateHlHamlet": "Cabana rural isolada (Overland)",
+      "regionLabel": "Zona rural · Overland (candidata a captura)",
+      "description": "Residência única em terreno reservado, voltada para quem busca privacidade, jardim amplo e rotina rural.",
+      "commonArea": "Jardim e atividades rurais",
+      "areaId": "Overland",
+      "coordsStatus": "pending_capture",
+      "position": null,
+      "lots": [
+        {
+          "id": "casa_campo_isolada_lote_01",
+          "label": "Casa de Campo Isolada · Lote 01",
+          "tierId": "hogsmeade_home",
+          "maxProps": 120,
+          "rentGalleons": 650,
+          "buyGalleons": 5500,
+          "coordsStatus": "pending_capture",
+          "position": null,
+          "status": "available"
+        }
+      ]
+    },
+    {
+      "id": "vila_do_moinho",
+      "pdfNumber": 3,
+      "label": "Vila do Moinho",
+      "candidateHlHamlet": "Irondale / Aranshire",
+      "regionLabel": "Região de moinhos · Overland (candidata a captura)",
+      "description": "Povoado acolhedor organizado ao redor do pátio do moinho, combinando chalés de entrada e casas intermediárias.",
+      "commonArea": "Pátio do moinho",
+      "areaId": "Overland",
+      "coordsStatus": "pending_capture",
+      "position": null,
+      "lots": [
+        {
+          "id": "vila_do_moinho_lote_01",
+          "label": "Vila do Moinho · Lote 01",
+          "tierId": "cottage_entry",
+          "maxProps": 60,
+          "rentGalleons": 250,
+          "buyGalleons": 1800,
+          "coordsStatus": "pending_capture",
+          "position": null,
+          "status": "available"
+        },
+        {
+          "id": "vila_do_moinho_lote_02",
+          "label": "Vila do Moinho · Lote 02",
+          "tierId": "cottage_entry",
+          "maxProps": 60,
+          "rentGalleons": 250,
+          "buyGalleons": 1800,
+          "coordsStatus": "pending_capture",
+          "position": null,
+          "status": "available"
+        },
+        {
+          "id": "vila_do_moinho_lote_03",
+          "label": "Vila do Moinho · Lote 03",
+          "tierId": "hogsmeade_home",
+          "maxProps": 120,
+          "rentGalleons": 650,
+          "buyGalleons": 5500,
+          "coordsStatus": "pending_capture",
+          "position": null,
+          "status": "available"
+        },
+        {
+          "id": "vila_do_moinho_lote_04",
+          "label": "Vila do Moinho · Lote 04",
+          "tierId": "hogsmeade_home",
+          "maxProps": 120,
+          "rentGalleons": 650,
+          "buyGalleons": 5500,
+          "coordsStatus": "pending_capture",
+          "position": null,
+          "status": "available"
+        }
+      ]
+    },
+    {
+      "id": "vila_junto_ruinas",
+      "pdfNumber": 4,
+      "label": "Vila Junto às Ruínas",
+      "candidateHlHamlet": "Feldcroft",
+      "regionLabel": "Região de Feldcroft (candidata a captura)",
+      "description": "Conjunto de casas de pedra dispostas em volta de um largo histórico marcado por ruínas antigas.",
+      "commonArea": "Largo das ruínas",
+      "areaId": "Overland",
+      "coordsStatus": "pending_capture",
+      "position": null,
+      "lots": [
+        {
+          "id": "vila_junto_ruinas_lote_01",
+          "label": "Vila Junto às Ruínas · Lote 01",
+          "tierId": "hogsmeade_home",
+          "maxProps": 120,
+          "rentGalleons": 650,
+          "buyGalleons": 5500,
+          "coordsStatus": "pending_capture",
+          "position": null,
+          "status": "available"
+        },
+        {
+          "id": "vila_junto_ruinas_lote_02",
+          "label": "Vila Junto às Ruínas · Lote 02",
+          "tierId": "hogsmeade_home",
+          "maxProps": 120,
+          "rentGalleons": 650,
+          "buyGalleons": 5500,
+          "coordsStatus": "pending_capture",
+          "position": null,
+          "status": "available"
+        },
+        {
+          "id": "vila_junto_ruinas_lote_03",
+          "label": "Vila Junto às Ruínas · Lote 03",
+          "tierId": "hogsmeade_home",
+          "maxProps": 120,
+          "rentGalleons": 650,
+          "buyGalleons": 5500,
+          "coordsStatus": "pending_capture",
+          "position": null,
+          "status": "available"
+        },
+        {
+          "id": "vila_junto_ruinas_lote_04",
+          "label": "Vila Junto às Ruínas · Lote 04",
+          "tierId": "hogsmeade_home",
+          "maxProps": 120,
+          "rentGalleons": 650,
+          "buyGalleons": 5500,
+          "coordsStatus": "pending_capture",
+          "position": null,
+          "status": "available"
+        },
+        {
+          "id": "vila_junto_ruinas_lote_05",
+          "label": "Vila Junto às Ruínas · Lote 05",
+          "tierId": "hogsmeade_home",
+          "maxProps": 120,
+          "rentGalleons": 650,
+          "buyGalleons": 5500,
+          "coordsStatus": "pending_capture",
+          "position": null,
+          "status": "available"
+        }
+      ]
+    },
+    {
+      "id": "vilarejo_floresta",
+      "pdfNumber": 5,
+      "label": "Vilarejo da Floresta",
+      "candidateHlHamlet": "Upper Hogsfield",
+      "regionLabel": "Orla da floresta · Norte de Hogsmeade (candidata a captura)",
+      "description": "Vilarejo tranquilo abrigado entre árvores e conectado por uma clareira comunitária de encontro.",
+      "commonArea": "Clareira comunitária",
+      "areaId": "Overland",
+      "coordsStatus": "pending_capture",
+      "position": null,
+      "lots": [
+        {
+          "id": "vilarejo_floresta_lote_01",
+          "label": "Vilarejo da Floresta · Lote 01",
+          "tierId": "cottage_entry",
+          "maxProps": 60,
+          "rentGalleons": 250,
+          "buyGalleons": 1800,
+          "coordsStatus": "pending_capture",
+          "position": null,
+          "status": "available"
+        },
+        {
+          "id": "vilarejo_floresta_lote_02",
+          "label": "Vilarejo da Floresta · Lote 02",
+          "tierId": "cottage_entry",
+          "maxProps": 60,
+          "rentGalleons": 250,
+          "buyGalleons": 1800,
+          "coordsStatus": "pending_capture",
+          "position": null,
+          "status": "available"
+        },
+        {
+          "id": "vilarejo_floresta_lote_03",
+          "label": "Vilarejo da Floresta · Lote 03",
+          "tierId": "cottage_entry",
+          "maxProps": 60,
+          "rentGalleons": 250,
+          "buyGalleons": 1800,
+          "coordsStatus": "pending_capture",
+          "position": null,
+          "status": "available"
+        },
+        {
+          "id": "vilarejo_floresta_lote_04",
+          "label": "Vilarejo da Floresta · Lote 04",
+          "tierId": "cottage_entry",
+          "maxProps": 60,
+          "rentGalleons": 250,
+          "buyGalleons": 1800,
+          "coordsStatus": "pending_capture",
+          "position": null,
+          "status": "available"
+        }
+      ]
+    },
+    {
+      "id": "vilarejo_lago",
+      "pdfNumber": 6,
+      "label": "Vilarejo do Lago",
+      "candidateHlHamlet": "Pitt-Upon-Ford (North Ford Bog — confirmado no print)",
+      "regionLabel": "North Ford Bog · Pitt-Upon-Ford (confirmado no print)",
+      "description": "Vilarejo à beira-d'água com ponte curva e vista para o lago, reunindo residências intermediárias e um lote nobre de prestígio.",
+      "commonArea": "Ponte curva e lago",
+      "areaId": "Overland",
+      "coordsStatus": "pending_capture",
+      "position": null,
+      "lots": [
+        {
+          "id": "vilarejo_lago_lote_01",
+          "label": "Vilarejo do Lago · Lote 01",
+          "tierId": "hogsmeade_home",
+          "maxProps": 120,
+          "rentGalleons": 650,
+          "buyGalleons": 5500,
+          "coordsStatus": "pending_capture",
+          "position": null,
+          "status": "available"
+        },
+        {
+          "id": "vilarejo_lago_lote_02",
+          "label": "Vilarejo do Lago · Lote 02",
+          "tierId": "hogsmeade_home",
+          "maxProps": 120,
+          "rentGalleons": 650,
+          "buyGalleons": 5500,
+          "coordsStatus": "pending_capture",
+          "position": null,
+          "status": "available"
+        },
+        {
+          "id": "vilarejo_lago_lote_03",
+          "label": "Vilarejo do Lago · Lote 03",
+          "tierId": "hogsmeade_home",
+          "maxProps": 120,
+          "rentGalleons": 650,
+          "buyGalleons": 5500,
+          "coordsStatus": "pending_capture",
+          "position": null,
+          "status": "available"
+        },
+        {
+          "id": "vilarejo_lago_lote_04",
+          "label": "Vilarejo do Lago · Lote 04",
+          "tierId": "hogsmeade_home",
+          "maxProps": 120,
+          "rentGalleons": 650,
+          "buyGalleons": 5500,
+          "coordsStatus": "pending_capture",
+          "position": null,
+          "status": "available"
+        },
+        {
+          "id": "vilarejo_lago_lote_05",
+          "label": "Vilarejo do Lago · Lote 05 (Mansão)",
+          "tierId": "manor_prestige",
+          "maxProps": 220,
+          "rentGalleons": 1600,
+          "buyGalleons": 15000,
+          "coordsStatus": "pending_capture",
+          "position": null,
+          "status": "available"
+        }
+      ]
+    },
+    {
+      "id": "vila_da_torre",
+      "pdfNumber": 7,
+      "label": "Vila da Torre",
+      "candidateHlHamlet": "Brocburrow / Upper Hogsfield",
+      "regionLabel": "Vale de Hogsmeade · Leste (candidata a captura)",
+      "description": "Comunidade campestre ao redor do pátio da torre e áreas de cultivo, com residências espaçosas de padrão intermediário.",
+      "commonArea": "Pátio da torre e cultivo",
+      "areaId": "Overland",
+      "coordsStatus": "pending_capture",
+      "position": null,
+      "lots": [
+        {
+          "id": "vila_da_torre_lote_01",
+          "label": "Vila da Torre · Lote 01",
+          "tierId": "hogsmeade_home",
+          "maxProps": 120,
+          "rentGalleons": 650,
+          "buyGalleons": 5500,
+          "coordsStatus": "pending_capture",
+          "position": null,
+          "status": "available"
+        },
+        {
+          "id": "vila_da_torre_lote_02",
+          "label": "Vila da Torre · Lote 02",
+          "tierId": "hogsmeade_home",
+          "maxProps": 120,
+          "rentGalleons": 650,
+          "buyGalleons": 5500,
+          "coordsStatus": "pending_capture",
+          "position": null,
+          "status": "available"
+        },
+        {
+          "id": "vila_da_torre_lote_03",
+          "label": "Vila da Torre · Lote 03",
+          "tierId": "hogsmeade_home",
+          "maxProps": 120,
+          "rentGalleons": 650,
+          "buyGalleons": 5500,
+          "coordsStatus": "pending_capture",
+          "position": null,
+          "status": "available"
+        },
+        {
+          "id": "vila_da_torre_lote_04",
+          "label": "Vila da Torre · Lote 04",
+          "tierId": "hogsmeade_home",
+          "maxProps": 120,
+          "rentGalleons": 650,
+          "buyGalleons": 5500,
+          "coordsStatus": "pending_capture",
+          "position": null,
+          "status": "available"
+        }
+      ]
+    }
+  ]
+}

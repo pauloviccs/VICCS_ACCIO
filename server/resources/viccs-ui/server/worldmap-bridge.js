@@ -27,6 +27,7 @@ function createWorldMapBridge({
 } = {}) {
     const playerWaypoints = new Map();
     let cachedCustomBlips = null;
+    let cachedHousingBlips = null;
     let cachedStaticLocations = null;
 
     function resolveDataFile(fileName) {
@@ -273,12 +274,31 @@ function createWorldMapBridge({
         return { blips: out.filter(Boolean), proceduralNodeIds };
     }
 
+    function getHousingCustomBlips() {
+        if (Array.isArray(cachedHousingBlips)) return cachedHousingBlips;
+        try {
+            const housingApi = getOptApi?.('viccs-housing');
+            const fn = housingApi?.mapBlips?.get?.()?.getBlips
+                || housingApi?.housing?.mapBlips?.getBlips
+                || housingApi?.mapBlips?.getBlips;
+            if (typeof fn === 'function') {
+                const list = fn();
+                if (Array.isArray(list)) {
+                    cachedHousingBlips = list.map(normalizeBlipRecord).filter(Boolean);
+                    return cachedHousingBlips;
+                }
+            }
+        } catch (_) { }
+        return [];
+    }
+
     async function getAllCustomBlips(player = null) {
         const adminBlips = getAdminCustomBlips();
+        const housingBlips = getHousingCustomBlips();
         const { blips: lsBlips, proceduralNodeIds } = await collectLifeSkillCustomBlips(player);
         const out = [];
         const seen = new Set();
-        for (const item of [...adminBlips, ...lsBlips]) {
+        for (const item of [...adminBlips, ...housingBlips, ...lsBlips]) {
             if (!item) continue;
             if (item.id) {
                 if (seen.has(item.id)) continue;
@@ -808,6 +828,16 @@ function createWorldMapBridge({
         EventsRef.on('viccs:map:customBlipsUpdated', (payload) => {
             const blips = Array.isArray(payload?.blips) ? payload.blips : (Array.isArray(payload) ? payload : null);
             void broadcastCustomBlipsUpdate(blips);
+        });
+
+        EventsRef.on('viccs:map:housingBlipsUpdated', (payload) => {
+            const blips = Array.isArray(payload?.blips) ? payload.blips : (Array.isArray(payload) ? payload : null);
+            cachedHousingBlips = Array.isArray(blips) ? blips.map(normalizeBlipRecord).filter(Boolean) : null;
+            if (!PlayerManagerRef || typeof PlayerManagerRef.getAll !== 'function') return;
+            for (const p of PlayerManagerRef.getAll() || []) {
+                if (!p || p.connected === false) continue;
+                void syncPlayer(p).catch(() => {});
+            }
         });
 
         EventsRef.on('viccs:map:npcsUpdated', () => {

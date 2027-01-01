@@ -338,6 +338,71 @@ function createCatalogService({
         return out;
     }
 
+    function buildLocalBuiltinLocationInteractions(gringottsAreaId = 'Sil_LondonDungeon_DungeonMap') {
+        const bankAreaId = gringottsAreaId || 'Sil_LondonDungeon_DungeonMap';
+        return [
+            {
+                id: 'gringottes_vault',
+                source: 'viccs-economy.gringottes.vault',
+                category: 'Gringotts · Cofre Pessoal',
+                label: 'Gringottes · Abrir Cofre Pessoal (Baú)',
+                description: 'Abre o baú pessoal do personagem vinculado ao banco (exige Chave do Cofre soulbound no inventário).',
+                areaId: bankAreaId,
+                suggestedPrompt: 'Acessar meu Cofre em Gringottes',
+            },
+            {
+                id: 'gringottes_issue_key',
+                source: 'viccs-economy.gringottes.issueKey',
+                category: 'Gringotts · Cofre Pessoal',
+                label: 'Gringottes · Emitir Chave do Cofre (Soulbound)',
+                description: 'Abre a conta em Gringotts (se ainda não aberta) e entrega a Chave do Cofre vinculada ao personagem.',
+                areaId: bankAreaId,
+                suggestedPrompt: 'Retirar Chave do Cofre de Gringottes',
+            },
+            {
+                id: 'market_open',
+                source: 'viccs-economy.market.open',
+                category: 'Comércio & Mercado Global',
+                label: 'Mercado Global · Abrir Balcão de Comércio',
+                description: 'Abre o Mercado Global entre jogadores (escrow, order book, compra atômica e entregas em Galeões).',
+                areaId: bankAreaId,
+                suggestedPrompt: 'Acessar o Mercado Global',
+            },
+            {
+                id: 'housing_shop',
+                source: 'viccs-housing.shop.open',
+                category: 'Housing & Moradias',
+                label: 'Housing · Mercado de Mobílias (Hogsmeade)',
+                description: 'Abre a loja NPC de mobília em Galeões, venda de volta e hook de Marcenaria (Cristais só cosméticos).',
+                areaId: 'Overland',
+                suggestedPrompt: 'Comprar mobília para minha casa',
+            },
+            {
+                id: 'housing_broker',
+                source: 'viccs-housing.hub.open',
+                category: 'Housing & Moradias',
+                label: 'Housing · Corretor de Moradias (Painel)',
+                description: 'Abre o painel de moradia (tiers 60/120/220 fora de Hogwarts, ACL e ranking de prestígio).',
+                areaId: 'Overland',
+                suggestedPrompt: 'Gerenciar minha moradia',
+            },
+        ];
+    }
+
+    function mergeLocationInteractionsById(primary = [], secondary = []) {
+        const merged = [];
+        const seen = new Set();
+        const pushUnique = (entry) => {
+            const id = String(entry?.id || '').trim();
+            if (!id || seen.has(id)) return;
+            seen.add(id);
+            merged.push(entry);
+        };
+        for (const entry of Array.isArray(primary) ? primary : []) pushUnique(entry);
+        for (const entry of Array.isArray(secondary) ? secondary : []) pushUnique(entry);
+        return merged;
+    }
+
     function readLocationInteractionsFallback() {
         const candidates = [
             locationsFilePath,
@@ -378,51 +443,9 @@ function createCatalogService({
                     });
                 }
                 const gringottsAreaId = interactions.gringottsCounter?.areaId || 'Sil_LondonDungeon_DungeonMap';
-                pushEntry({
-                    id: 'gringottes_vault',
-                    source: 'viccs-economy.gringottes.vault',
-                    category: 'Gringotts · Cofre Pessoal',
-                    label: 'Gringottes · Abrir Cofre Pessoal (Baú)',
-                    description: 'Abre o baú pessoal do personagem vinculado ao banco (exige Chave do Cofre soulbound no inventário).',
-                    areaId: gringottsAreaId,
-                    suggestedPrompt: 'Acessar meu Cofre em Gringottes',
-                });
-                pushEntry({
-                    id: 'gringottes_issue_key',
-                    source: 'viccs-economy.gringottes.issueKey',
-                    category: 'Gringotts · Cofre Pessoal',
-                    label: 'Gringottes · Emitir Chave do Cofre (Soulbound)',
-                    description: 'Abre a conta em Gringotts (se ainda não aberta) e entrega a Chave do Cofre vinculada ao personagem.',
-                    areaId: gringottsAreaId,
-                    suggestedPrompt: 'Retirar Chave do Cofre de Gringottes',
-                });
-                pushEntry({
-                    id: 'market_open',
-                    source: 'viccs-economy.market.open',
-                    category: 'Comércio & Mercado Global',
-                    label: 'Mercado Global · Abrir Balcão de Comércio',
-                    description: 'Abre o Mercado Global entre jogadores (escrow, order book, compra atômica e entregas em Galeões).',
-                    areaId: gringottsAreaId,
-                    suggestedPrompt: 'Acessar o Mercado Global',
-                });
-                pushEntry({
-                    id: 'housing_shop',
-                    source: 'viccs-housing.shop.open',
-                    category: 'Housing & Moradias',
-                    label: 'Housing · Mercado de Mobílias (Hogsmeade)',
-                    description: 'Abre a loja NPC de mobília em Galeões, venda de volta e hook de Marcenaria (Cristais só cosméticos).',
-                    areaId: 'Overland',
-                    suggestedPrompt: 'Comprar mobília para minha casa',
-                });
-                pushEntry({
-                    id: 'housing_broker',
-                    source: 'viccs-housing.hub.open',
-                    category: 'Housing & Moradias',
-                    label: 'Housing · Corretor de Moradias (Painel)',
-                    description: 'Abre o painel de moradia (tiers 60/120/220 fora de Hogwarts, ACL e ranking de prestígio).',
-                    areaId: 'Overland',
-                    suggestedPrompt: 'Gerenciar minha moradia',
-                });
+                for (const entry of buildLocalBuiltinLocationInteractions(gringottsAreaId)) {
+                    pushEntry(entry);
+                }
                 for (const [key, def] of Object.entries(interactions)) {
                     if (!key || key === 'ollivandersStage' || key === 'gringottsCounter') continue;
                     if (!def || typeof def !== 'object' || def.enabled === false) continue;
@@ -504,17 +527,22 @@ function createCatalogService({
     }
 
     function getLocationInteractionsCatalog() {
+        let live = null;
         try {
             const questsApi = getQuestsApi?.();
             const fn = typeof questsApi?.listLocationInteractions === 'function'
                 ? questsApi.listLocationInteractions
                 : questsApi?.quests?.listLocationInteractions;
             if (typeof fn === 'function') {
-                const live = fn();
-                if (Array.isArray(live) && live.length > 0) return live;
+                const result = fn();
+                if (Array.isArray(result) && result.length > 0) live = result;
             }
         } catch (_) { }
-        return readLocationInteractionsFallback();
+        const base = live || readLocationInteractionsFallback();
+        const gringottsAreaId = base.find((e) => e?.id === 'gringotts_counter')?.areaId
+            || base.find((e) => e?.id === 'gringottes_vault')?.areaId
+            || 'Sil_LondonDungeon_DungeonMap';
+        return mergeLocationInteractionsById(base, buildLocalBuiltinLocationInteractions(gringottsAreaId));
     }
 
     function buildStudioCatalogs({ dialogues = [], shops = [], locationInteractions = null } = {}) {

@@ -19,6 +19,8 @@ const { createInstanceManager } = require('./instances');
 const scoreEngine = require('./score');
 const { createHousingService } = require('./service');
 const { createHousingEconomy } = require('./economy');
+const { createVillagesCatalog } = require('./villages');
+const { createHousingMapBlips } = require('./map-blips');
 const { registerHousingEvents } = require('./events');
 const { registerHousingCommands } = require('./commands');
 
@@ -63,6 +65,8 @@ let repository = null;
 let instanceManager = null;
 let housingService = null;
 let housingEconomy = null;
+let villagesCatalog = null;
+let mapBlips = null;
 let ready = false;
 
 function buildNormalizedTiers() {
@@ -158,6 +162,8 @@ function status() {
         shopItems: catSummary.shopEnabledCount,
         cosmeticItems: catSummary.byOrigin?.cosmetic || 0,
         activeInstances: instanceManager?.getActiveStats?.() || { activeHouses: 0, activeProps: 0, totalOccupants: 0 },
+        villages: villagesCatalog?.summary?.() || null,
+        mapBlipsCount: mapBlips?.getBlips?.()?.length || 0,
         houseCupIntegration: false,
     };
 }
@@ -167,6 +173,8 @@ const housingApi = {
     get economy() { return housingEconomy; },
     get catalog() { return catalog; },
     get instances() { return instanceManager; },
+    get villages() { return villagesCatalog; },
+    get mapBlips() { return mapBlips; },
     openHub,
     openShop,
     openDecorate,
@@ -178,6 +186,8 @@ Exports.register('housing', housingApi);
 Exports.register('catalog', catalog);
 Exports.register('economy', { get: () => housingEconomy });
 Exports.register('instances', { get: () => instanceManager });
+Exports.register('villages', { get: () => villagesCatalog });
+Exports.register('mapBlips', { get: () => mapBlips });
 Exports.register('openHub', openHub);
 Exports.register('openShop', openShop);
 Exports.register('openDecorate', openDecorate);
@@ -248,13 +258,33 @@ Exports.register('status', status);
         logger,
     });
 
+    villagesCatalog = createVillagesCatalog({
+        defaultPath: path.resolve(__dirname, '../config/villages.default.json'),
+        overridePath: path.resolve(process.cwd(), 'data', 'viccs-housing-villages.json'),
+        logger,
+    });
+    villagesCatalog.load();
+
+    mapBlips = createHousingMapBlips({
+        getConfig: () => config,
+        villagesCatalog,
+        getBlipsApi: () => safeImport('hmp-blips'),
+        events: typeof Events !== 'undefined' ? Events : null,
+        logger,
+    });
+
     registerHousingCommands({
         config,
         openHub,
         openShop,
         openDecorate,
+        villagesCatalog,
+        mapBlips,
+        viccsCore,
         logger,
     });
+
+    try { await mapBlips.syncAll(); } catch (_) {}
 
     // Hot-reload (5s) para overrides vindos do web_accio_adminDashboard (balance.manifest.json)
     const dashboardOverridePath = path.resolve(process.cwd(), 'data', 'overrides', 'viccs-housing.json');
@@ -270,6 +300,7 @@ Exports.register('status', status);
             if (ov.featureToggles) Object.assign(config.featureToggles, ov.featureToggles);
             if (ov.economy) Object.assign(config.economy, ov.economy);
             if (ov.season) Object.assign(config.season, ov.season);
+            if (ov.map) config.map = { ...(config.map || {}), ...ov.map };
             if (ov.advantageCaps && scoreEngine.ADVANTAGE_CAPS) {
                 config.advantageCaps = { ...(config.advantageCaps || {}), ...ov.advantageCaps };
             }
@@ -283,6 +314,7 @@ Exports.register('status', status);
                     }
                 }
             }
+            if (mapBlips) void Promise.resolve(mapBlips.syncAll()).catch(() => {});
             logger.log('[viccs-housing] Hot-reload aplicado de data/overrides/viccs-housing.json');
         } catch (err) {
             logger.warn(`[viccs-housing] Falha no hot-reload de overrides: ${err?.message || String(err)}`);

@@ -680,6 +680,24 @@ function buildLocationInteractionsCatalog(questConfig = {}) {
         areaId: gringottsAreaId,
         suggestedPrompt: 'Acessar o Mercado Global',
     });
+    addEntry({
+        id: 'housing_shop',
+        source: 'viccs-housing.shop.open',
+        category: 'Housing & Moradias',
+        label: 'Housing · Mercado de Mobílias (Hogsmeade)',
+        description: 'Abre a loja NPC de mobília em Galeões, venda de volta e hook de Marcenaria (Cristais só cosméticos).',
+        areaId: 'Overland',
+        suggestedPrompt: 'Comprar mobília para minha casa',
+    });
+    addEntry({
+        id: 'housing_broker',
+        source: 'viccs-housing.hub.open',
+        category: 'Housing & Moradias',
+        label: 'Housing · Corretor de Moradias (Painel)',
+        description: 'Abre o painel de moradia (tiers 60/120/220 fora de Hogwarts, ACL e ranking de prestígio).',
+        areaId: 'Overland',
+        suggestedPrompt: 'Gerenciar minha moradia',
+    });
 
     const extraInteractions = questConfig?.centralInteractions && typeof questConfig.centralInteractions === 'object'
         ? questConfig.centralInteractions

@@ -280,6 +280,67 @@
       "step": 1,
       "default": 5,
       "unit": "cat"
+    },
+    {
+      "path": "map.enabled",
+      "type": "boolean",
+      "label": "Ativar blips de Housing no mapa/minimapa",
+      "category": "Mapa & Minimapa",
+      "default": true
+    },
+    {
+      "path": "map.showVillages",
+      "type": "boolean",
+      "label": "Exibir vilas confirmadas no mapa",
+      "category": "Mapa & Minimapa",
+      "default": true
+    },
+    {
+      "path": "map.showAvailableLots",
+      "type": "boolean",
+      "label": "Exibir lotes disponíveis no mapa",
+      "category": "Mapa & Minimapa",
+      "default": true
+    },
+    {
+      "path": "map.showShopNpc",
+      "type": "boolean",
+      "label": "Exibir NPC da Loja de Mobílias",
+      "category": "Mapa & Minimapa",
+      "default": true
+    },
+    {
+      "path": "map.showBrokerNpc",
+      "type": "boolean",
+      "label": "Exibir NPC Corretor de Moradias",
+      "category": "Mapa & Minimapa",
+      "default": true
+    },
+    {
+      "path": "map.blipRadiusCm",
+      "type": "number",
+      "label": "Raio do blip de Housing",
+      "category": "Mapa & Minimapa",
+      "min": 100,
+      "max": 5000,
+      "step": 100,
+      "default": 800,
+      "unit": "cm"
+    },
+    {
+      "path": "map.houseIcon",
+      "type": "string",
+      "label": "Ícone de moradia/vila/corretor",
+      "category": "Mapa & Minimapa",
+      "default": "house"
+    },
+    {
+      "path": "map.shopIcon",
+      "type": "string",
+      "label": "Ícone da loja de mobílias",
+      "category": "Mapa & Minimapa",
+      "default": "shop"
     }
   ]
 }
+

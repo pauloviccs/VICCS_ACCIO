@@ -69,6 +69,68 @@
         "globalDamageMultiplier": 1.0
     },
     "zones": {
+        "forbidden_forest_danger": {
+            "label": "Floresta Proibida",
+            "type": "poly",
+            "enabled": true,
+            "virtualWorld": 0,
+            "floorId": null,
+            "minZ": -92000.0,
+            "maxZ": -72000.0,
+            "points": [
+                {
+                    "x": 338000.0,
+                    "y": -486000.0
+                },
+                {
+                    "x": 374000.0,
+                    "y": -494000.0
+                },
+                {
+                    "x": 376000.0,
+                    "y": -542000.0
+                },
+                {
+                    "x": 373000.0,
+                    "y": -586000.0
+                },
+                {
+                    "x": 340000.0,
+                    "y": -592000.0
+                },
+                {
+                    "x": 318000.0,
+                    "y": -572000.0
+                },
+                {
+                    "x": 318000.0,
+                    "y": -524000.0
+                },
+                {
+                    "x": 326000.0,
+                    "y": -494000.0
+                }
+            ],
+            "banner": {
+                "enabled": true,
+                "title": "Floresta Proibida",
+                "subtitle": "Área de Perigo • Território Sombrio",
+                "dangerLevel": "dangerous",
+                "theme": "dark-arcane",
+                "durationMs": 4800,
+                "soundEvent": "UI_Location_Discover_Danger",
+                "screenVfx": "crimson_vignette_subtle"
+            },
+            "rules": {
+                "pvpAllowed": true,
+                "allowBroomFlight": true,
+                "blockedSpellCategories": [],
+                "manaRegenMultiplier": 1.0,
+                "allowedHouses": []
+            },
+            "proceduralMobs": [],
+            "proceduralResources": []
+        },
         "forbidden_forest_spider_hollow": {
             "label": "Clareira das Acromântulas",
             "type": "poly",

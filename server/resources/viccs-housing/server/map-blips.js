@@ -18,6 +18,17 @@ const BLIP_META_BY_CATEGORY = Object.freeze({
     shop: Object.freeze({ category: 'shop', icon: 'shop', image: 'blip_shop.png', color: '#5eead4' }),
 });
 
+const DEFAULT_MAP_SETTINGS = Object.freeze({
+    enabled: false,
+    showVillages: true,
+    showAvailableLots: true,
+    showShopNpc: false,
+    showBrokerNpc: false,
+    blipRadiusCm: DEFAULT_BLIP_RADIUS_CM,
+    houseIcon: BLIP_META_BY_CATEGORY.house.icon,
+    shopIcon: BLIP_META_BY_CATEGORY.shop.icon,
+});
+
 function cleanString(value, maxLen = 120) {
     return String(value ?? '')
         .replace(/[\u0000-\u001F\u007F]/g, ' ')
@@ -69,11 +80,11 @@ function resolveMapSettings(rawConfig) {
 
     return {
         featureEnabled: cfg.featureToggles?.enabled !== false,
-        enabled: mapCfg.enabled !== false,
-        showVillages: mapCfg.showVillages !== false,
-        showAvailableLots: mapCfg.showAvailableLots !== false,
-        showShopNpc: mapCfg.showShopNpc !== false,
-        showBrokerNpc: mapCfg.showBrokerNpc !== false,
+        enabled: mapCfg.enabled === true,
+        showVillages: mapCfg.showVillages !== undefined ? mapCfg.showVillages !== false : DEFAULT_MAP_SETTINGS.showVillages,
+        showAvailableLots: mapCfg.showAvailableLots !== undefined ? mapCfg.showAvailableLots !== false : DEFAULT_MAP_SETTINGS.showAvailableLots,
+        showShopNpc: mapCfg.showShopNpc === true,
+        showBrokerNpc: mapCfg.showBrokerNpc === true,
         blipRadiusCm,
         houseIcon,
         shopIcon,
@@ -347,7 +358,7 @@ function createHousingMapBlips({ getConfig, villagesCatalog, getBlipsApi, events
         lastBlips = nextBlips.map((b) => ({ ...b }));
         hasSynced = true;
 
-        if (typeof events?.emit === 'function') {
+        if ((nextBlips.length > 0 || staleIds.length > 0) && typeof events?.emit === 'function') {
             try {
                 events.emit('viccs:map:housingBlipsUpdated', {
                     blips: nextBlips.map((b) => ({ ...b })),
@@ -378,6 +389,7 @@ function createHousingMapBlips({ getConfig, villagesCatalog, getBlipsApi, events
 module.exports = {
     HOUSING_BLIP_PREFIX,
     BLIP_META_BY_CATEGORY,
+    DEFAULT_MAP_SETTINGS,
     hasVerifiedCoords,
     createHousingMapBlips,
 };

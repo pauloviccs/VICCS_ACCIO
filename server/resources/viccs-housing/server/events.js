@@ -96,18 +96,27 @@ function registerHousingEvents({
             ? housingEconomy.listCarpentryHooks()
             : [];
         const resolvedHouseId = Number(houseId || hub?.house?.id || 0) || null;
-        const balance = typeof housingEconomy?.getPlayerGalleonsBalance === 'function'
-            ? await housingEconomy.getPlayerGalleonsBalance(player)
-            : 0;
-        const houseInventory = resolvedHouseId && typeof housingEconomy?.listHouseInventory === 'function'
-            ? await housingEconomy.listHouseInventory(resolvedHouseId)
-            : [];
+        const [balanceGalleons, balanceCrystals, rawInventory] = await Promise.all([
+            typeof housingEconomy?.getPlayerGalleonsBalance === 'function'
+                ? housingEconomy.getPlayerGalleonsBalance(player)
+                : 0,
+            typeof housingEconomy?.getPlayerCrystalsBalance === 'function'
+                ? housingEconomy.getPlayerCrystalsBalance(player)
+                : 0,
+            resolvedHouseId && typeof housingEconomy?.listHouseInventory === 'function'
+                ? housingEconomy.listHouseInventory(resolvedHouseId)
+                : [],
+        ]);
+        const houseInventory = typeof housingEconomy?.enrichHouseInventory === 'function'
+            ? await housingEconomy.enrichHouseInventory(rawInventory)
+            : rawInventory;
 
         const payload = {
             ok: true,
             shopLabel: 'Mercado de Mobílias · Hogsmeade',
             houseId: resolvedHouseId,
-            balanceGalleons: balance,
+            balanceGalleons,
+            balanceCrystals,
             items: Array.isArray(shopItems) ? shopItems : (shopItems?.items || []),
             cosmetics: Array.isArray(cosmeticItems) ? cosmeticItems : (cosmeticItems?.items || []),
             houseInventory,
@@ -212,14 +221,14 @@ function registerHousingEvents({
         if (!allowWrite(player.id, 'tier')) return;
         const p = safeParsePayload(raw);
         const res = await housingEconomy.purchaseOrRentTier(player, {
-            houseId: p.houseId,
+            houseId: p.houseId || null,
             tierId: p.tierId,
             mode: p.mode === 'buy' ? 'buy' : 'rent',
             currency: p.currency,
             idempotencyKey: p.idempotencyKey,
         });
         emitJson(player, 'viccs:housing:tier:result', res);
-        await sendHubState(player, res?.house?.id || p.houseId || null);
+        await sendHubState(player, res?.house?.id || res?.houseId || p.houseId || null);
     });
 
     onClientSafe('viccs:housing:guest:set', async (player, raw) => {
@@ -242,7 +251,7 @@ function registerHousingEvents({
     onClientSafe('viccs:housing:guest:remove', async (player, raw) => {
         if (!allowWrite(player.id, 'guest_rm')) return;
         const p = safeParsePayload(raw);
-        const res = await housingService.removeGuest(player, Number(p.houseId || 0), Number(p.targetCharacterId || 0));
+        const res = await housingService.removeGuest(player, Number(p.houseId || 0), Number(p.targetCharacterId || p.characterId || 0));
         emitJson(player, 'viccs:housing:guest:result', res);
         await sendHubState(player, Number(p.houseId || 0) || null);
     });
@@ -280,6 +289,21 @@ function registerHousingEvents({
             quantity: p.quantity,
             idempotencyKey: p.idempotencyKey,
         });
+        emitJson(player, 'viccs:housing:shop:result', res);
+        await sendShopData(player, p.houseId || null);
+    });
+
+    onClientSafe('viccs:housing:shop:importCraft', async (player, raw) => {
+        if (!allowWrite(player.id, 'shop_craft')) return;
+        const p = safeParsePayload(raw);
+        const res = typeof housingEconomy?.importCraftedFurniture === 'function'
+            ? await housingEconomy.importCraftedFurniture(player, {
+                houseId: p.houseId,
+                itemId: p.itemId,
+                quantity: p.quantity,
+                idempotencyKey: p.idempotencyKey,
+            })
+            : { ok: false, code: 'lifeskills_unavailable', message: 'Em breve / Craft na oficina: integração direta indisponível.' };
         emitJson(player, 'viccs:housing:shop:result', res);
         await sendShopData(player, p.houseId || null);
     });

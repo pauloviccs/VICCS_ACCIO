@@ -123,9 +123,9 @@ const FALLBACK_CARPENTRY_FURNITURE = Object.freeze([
 ]);
 
 const DEFAULT_TIER_POLICIES = Object.freeze({
-    starter: { id: 'cottage_entry', order: 1, label: 'Casa de Entrada', maxStorageSlots: 40, maxStorageBonus: 20, rentPrice: 250, buyPrice: 1800, rentDurationDays: 7 },
-    mid: { id: 'hogsmeade_home', order: 2, label: 'Casa em Hogsmeade', maxStorageSlots: 70, maxStorageBonus: 40, rentPrice: 650, buyPrice: 5500, rentDurationDays: 7 },
-    estate: { id: 'manor_prestige', order: 3, label: 'Mansão de Prestígio', maxStorageSlots: 100, maxStorageBonus: 60, rentPrice: 1600, buyPrice: 15000, rentDurationDays: 7 },
+    starter: { id: 'cottage_entry', order: 1, label: 'Casa de Entrada', maxProps: 60, maxStorageSlots: 40, maxStorageBonus: 20, rentPrice: 250, buyPrice: 1800, rentDurationDays: 7 },
+    mid: { id: 'hogsmeade_home', order: 2, label: 'Casa em Hogsmeade', maxProps: 120, maxStorageSlots: 70, maxStorageBonus: 40, rentPrice: 650, buyPrice: 5500, rentDurationDays: 7 },
+    estate: { id: 'manor_prestige', order: 3, label: 'Mansão de Prestígio', maxProps: 220, maxStorageSlots: 100, maxStorageBonus: 60, rentPrice: 1600, buyPrice: 15000, rentDurationDays: 7 },
 });
 
 const TIER_ALIASES = Object.freeze({
@@ -183,6 +183,19 @@ function toNonNegInt(value, fallback = 0) {
     const n = Math.floor(Number(value));
     if (!Number.isFinite(n) || n < 0) return fallback;
     return n;
+}
+
+function parseTimestampMs(val) {
+    if (val === null || val === undefined || val === '') return 0;
+    if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+    if (val instanceof Date) return Number.isNaN(val.getTime()) ? 0 : val.getTime();
+    const s = String(val).trim();
+    if (/^\d+$/.test(s)) return Number(s);
+    const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s)
+        ? `${s.replace(' ', 'T')}Z`
+        : s;
+    const parsed = Date.parse(normalized);
+    return Number.isFinite(parsed) ? parsed : 0;
 }
 
 function makeError(code, message) {
@@ -634,7 +647,7 @@ function createHousingEconomy({
         let rawBonus = 0;
         if (Array.isArray(placed)) {
             for (const entry of placed) {
-                const def = lookupCatalogItem(entry?.itemId || entry?.catalogId);
+                const def = lookupCatalogItem(entry?.propId || entry?.itemId || entry?.catalogId);
                 const bonus = toNonNegInt(
                     entry?.storageBonus ?? entry?.metadata?.storageBonus ?? def?.storageBonus ?? 0,
                     0,
@@ -752,7 +765,9 @@ function createHousingEconomy({
                     return { ok: false, code: deb.code, message: deb.message };
                 }
             } else {
-                if (!crystalsApi || typeof crystalsApi.spendAuthoritative !== 'function') {
+                const hasSpendForPlayer = typeof crystalsApi?.spendForPlayer === 'function';
+                const hasSpendAuth = typeof crystalsApi?.spendAuthoritative === 'function';
+                if (!crystalsApi || (!hasSpendForPlayer && !hasSpendAuth)) {
                     await updateOpStatus(idempotencyKey, {
                         status: 'rolled_back',
                         errorCode: 'crystals_service_unavailable',
@@ -760,9 +775,8 @@ function createHousingEconomy({
                     });
                     return { ok: false, code: 'crystals_service_unavailable', message: 'Serviço de Cristais indisponível.' };
                 }
-                const discordId = resolveDiscordId(player);
-                const spendRes = await Promise.resolve(crystalsApi.spendAuthoritative({
-                    discordId,
+                const spendParams = {
+                    discordId: resolveDiscordId(player),
                     characterId: charId,
                     amount: total,
                     idempotencyKey,
@@ -777,7 +791,10 @@ function createHousingEconomy({
                         itemId: item.id || itemId,
                         quantity: qty,
                     },
-                }));
+                };
+                const spendRes = hasSpendForPlayer
+                    ? await Promise.resolve(crystalsApi.spendForPlayer(player, spendParams))
+                    : await Promise.resolve(crystalsApi.spendAuthoritative(spendParams));
                 if (!spendRes || spendRes.ok !== true) {
                     const code = spendRes?.code || 'crystals_spend_failed';
                     const message = spendRes?.reason || spendRes?.message || 'Não foi possível debitar Cristais.';
@@ -829,6 +846,19 @@ function createHousingEconomy({
                         offer: { id: item.id || itemId },
                     });
                     refunded = rf.ok;
+                } else if (typeof crystalsApi?.creditIdempotent === 'function') {
+                    const resolvedDiscordId = (typeof crystalsApi.resolvePlayerDiscordId === 'function'
+                        ? crystalsApi.resolvePlayerDiscordId(player)
+                        : '') || resolveDiscordId(player);
+                    const rf = await Promise.resolve(crystalsApi.creditIdempotent({
+                        discordId: resolvedDiscordId,
+                        amount: total,
+                        idempotencyKey: `${idempotencyKey}:rf`,
+                        entryType: 'refund',
+                        reason: `Estorno falha entrega cosmético Housing: ${item.id || itemId}`,
+                        metadata: { houseId, itemId: item.id || itemId, quantity: qty },
+                    })).catch(() => ({ ok: false }));
+                    refunded = Boolean(rf?.ok);
                 } else if (typeof crystalsApi?.refundAuthoritative === 'function') {
                     const rf = await Promise.resolve(crystalsApi.refundAuthoritative({
                         discordId: resolveDiscordId(player),
@@ -887,7 +917,22 @@ function createHousingEconomy({
             await updateOpStatus(idempotencyKey, { status: 'committed', errorCode: null, payload: committedPayload });
             await recordAudit('housing.shop_buy', charId, player, `Compra Hogsmeade ${item.id || itemId}`, committedPayload);
 
-            return { ok: true, idempotent: false, opType: 'shop_buy', ...committedPayload, inventoryResult: invResult };
+            const [balanceGalleons, balanceCrystals, houseInventory] = await Promise.all([
+                getPlayerGalleonsBalance(player),
+                getPlayerCrystalsBalance(player),
+                listHouseInventory(houseId),
+            ]);
+
+            return {
+                ok: true,
+                idempotent: false,
+                opType: 'shop_buy',
+                ...committedPayload,
+                inventoryResult: invResult,
+                balanceGalleons,
+                balanceCrystals,
+                houseInventory,
+            };
         });
     }
 
@@ -1008,7 +1053,21 @@ function createHousingEconomy({
             await updateOpStatus(idempotencyKey, { status: 'committed', errorCode: null, payload: committedPayload });
             await recordAudit('housing.shop_sell', charId, player, `Venda Hogsmeade ${item.id || itemId}`, committedPayload);
 
-            return { ok: true, idempotent: false, opType: 'shop_sell', ...committedPayload };
+            const [balanceGalleons, balanceCrystals, houseInventory] = await Promise.all([
+                getPlayerGalleonsBalance(player),
+                getPlayerCrystalsBalance(player),
+                listHouseInventory(houseId),
+            ]);
+
+            return {
+                ok: true,
+                idempotent: false,
+                opType: 'shop_sell',
+                ...committedPayload,
+                balanceGalleons,
+                balanceCrystals,
+                houseInventory,
+            };
         });
     }
 
@@ -1017,7 +1076,8 @@ function createHousingEconomy({
         const charId = resolveCharacterId(player);
         if (!charId) return { ok: false, code: 'no_character', message: 'Personagem inválido.' };
 
-        const houseId = String(params.houseId || '').trim();
+        const rawHouseId = params.houseId !== null && params.houseId !== undefined ? String(params.houseId).trim() : '';
+        let houseId = (rawHouseId && rawHouseId !== '0' && rawHouseId !== 'null') ? rawHouseId : '';
         const mode = String(params.mode || 'rent').trim().toLowerCase();
         const currency = normalizeCurrency(params.currency || 'galleons');
 
@@ -1034,7 +1094,6 @@ function createHousingEconomy({
         if (mode !== 'rent' && mode !== 'buy') {
             return { ok: false, code: 'invalid_mode', message: "Modo inválido. Utilize 'rent' ou 'buy'." };
         }
-        if (!houseId) return { ok: false, code: 'invalid_house', message: 'Residência inválida.' };
 
         const targetTier = resolveTierPolicy(params.tierId);
         if (!targetTier) return { ok: false, code: 'tier_not_found', message: 'Tier de residência não encontrado.' };
@@ -1046,13 +1105,20 @@ function createHousingEconomy({
             const replay = replayExistingOp(existing, charId, `tier_${mode}`);
             if (replay) return replay;
 
-            const house = await readHouse(houseId);
-            if (!isOwner(house, charId)) {
+            let house = houseId ? await readHouse(houseId) : null;
+            if (!house && !houseId && typeof repository.getHouseByOwner === 'function') {
+                house = await Promise.resolve(repository.getHouseByOwner(charId));
+                if (house?.id) houseId = String(house.id);
+            }
+            if (houseId && !house) {
+                return { ok: false, code: 'house_not_found', message: 'Residência não encontrada.' };
+            }
+            if (house && !isOwner(house, charId)) {
                 return { ok: false, code: 'forbidden', message: 'Você não é o proprietário desta residência.' };
             }
 
             const currentTier = house ? resolveTierPolicy(house.tierId || house.tier || 'starter') : null;
-            const currentOwned = house?.ownershipType === 'owned';
+            const currentOwned = Boolean(house && (house.mode === 'buy' || house.ownershipType === 'owned'));
 
             if (currentTier && targetTier.order < currentTier.order) {
                 return { ok: false, code: 'downgrade_forbidden', message: 'Não é permitido fazer downgrade de tier da residência.' };
@@ -1080,10 +1146,10 @@ function createHousingEconomy({
             await createOpIntent({
                 idempotencyKey,
                 characterId: charId,
-                houseId,
+                houseId: houseId || 0,
                 opType: `tier_${mode}`,
                 status: 'pending',
-                payload: { step: 'init', houseId, tierId: targetTier.id, mode, total },
+                payload: { step: 'init', houseId: houseId || null, tierId: targetTier.id, mode, total },
             });
 
             // Fase 1: Débito em Galeões
@@ -1103,16 +1169,40 @@ function createHousingEconomy({
 
             const nowMs = nowFn();
             const durationMs = targetTier.rentDurationDays * 86400000;
-            const prevExpiry = Number(house?.rentExpiresAt || 0);
+            const prevExpiry = parseTimestampMs(house?.rentExpiresAt);
             const rentBase = (mode === 'rent' && currentTier?.id === targetTier.id && prevExpiry > nowMs)
                 ? prevExpiry
                 : nowMs;
             const rentExpiresAt = mode === 'rent' ? rentBase + durationMs : null;
             const ownershipType = mode === 'rent' ? 'rented' : 'owned';
 
-            // Fase 2: Atualiza tier/aluguel com estorno garantido se falhar
+            // Fase 2: Cria primeira casa se necessário OU atualiza tier/aluguel com estorno garantido se falhar
+            let savedHouse = house;
             try {
-                if (typeof repository.updateHouseTier === 'function') {
+                if (!savedHouse) {
+                    const createData = {
+                        ownerCharacterId: charId,
+                        ownerHouse: String(player?.house || player?.hogwartsHouse || '').trim().toLowerCase(),
+                        tierId: targetTier.id,
+                        mode,
+                        rentExpiresAt: rentExpiresAt ? new Date(rentExpiresAt) : null,
+                        title: `${targetTier.label} de ${String(player?.characterName || player?.name || `Bruxo #${charId}`).trim().slice(0, 64)}`,
+                        locked: false,
+                        seasonKey: String(cfg.seasonKey || '2027-S1'),
+                    };
+                    if (typeof repository.ensureHouse === 'function') {
+                        const ensured = await Promise.resolve(repository.ensureHouse(createData));
+                        savedHouse = ensured?.house || ensured;
+                    } else if (typeof repository.createHouse === 'function') {
+                        savedHouse = await Promise.resolve(repository.createHouse(createData));
+                    } else {
+                        throw makeError('repo_missing_create', 'Não foi possível criar a primeira moradia.');
+                    }
+                    if (!savedHouse?.id) {
+                        throw makeError('house_create_failed', 'Falha ao registrar a primeira moradia.');
+                    }
+                    houseId = String(savedHouse.id);
+                } else if (typeof repository.updateHouseTier === 'function') {
                     const updRes = await Promise.resolve(repository.updateHouseTier({
                         houseId,
                         characterId: charId,
@@ -1126,6 +1216,7 @@ function createHousingEconomy({
                     if (updRes && updRes.ok === false) {
                         throw makeError(updRes.code || 'tier_update_failed', updRes.message || 'Falha ao atualizar residência.');
                     }
+                    savedHouse = updRes?.house || await readHouse(houseId) || savedHouse;
                 } else if (typeof repository.updateHouse === 'function') {
                     const updRes = await Promise.resolve(repository.updateHouse(houseId, {
                         tierId: targetTier.id,
@@ -1135,6 +1226,7 @@ function createHousingEconomy({
                     if (updRes && updRes.ok === false) {
                         throw makeError(updRes.code || 'tier_update_failed', updRes.message || 'Falha ao atualizar residência.');
                     }
+                    savedHouse = updRes?.house || updRes || await readHouse(houseId) || savedHouse;
                 }
             } catch (err) {
                 const rf = await creditGalleons(player, total, {
@@ -1159,7 +1251,8 @@ function createHousingEconomy({
             }
 
             const committedPayload = {
-                houseId,
+                houseId: savedHouse?.id ?? houseId,
+                house: savedHouse || null,
                 tierId: targetTier.id,
                 tierLabel: targetTier.label,
                 mode,
@@ -1173,7 +1266,19 @@ function createHousingEconomy({
             await updateOpStatus(idempotencyKey, { status: 'committed', errorCode: null, payload: committedPayload });
             await recordAudit(`housing.tier_${mode}`, charId, player, `${mode} tier ${targetTier.id}`, committedPayload);
 
-            return { ok: true, idempotent: false, opType: `tier_${mode}`, ...committedPayload };
+            const [balanceGalleons, balanceCrystals] = await Promise.all([
+                getPlayerGalleonsBalance(player),
+                getPlayerCrystalsBalance(player),
+            ]);
+
+            return {
+                ok: true,
+                idempotent: false,
+                opType: `tier_${mode}`,
+                ...committedPayload,
+                balanceGalleons,
+                balanceCrystals,
+            };
         });
     }
 
@@ -1458,7 +1563,7 @@ function createHousingEconomy({
             requiresSpecialization: def.requiresSpecialization,
             sellPrice: def.sellPrice,
             priceGalleons: def.buyPrice,
-            origin: 'lifeskill',
+            origin: 'crafting',
             currency: 'galleons',
             functionalTag: 'decor',
             advantageValue: 0,
@@ -1530,7 +1635,7 @@ function createHousingEconomy({
                     ownerCharacterId: charId,
                     itemId: def.id,
                     quantity: qty,
-                    origin: 'lifeskill',
+                    origin: 'crafting',
                     currency: 'galleons',
                     metadata: {
                         label: def.label,
@@ -1575,7 +1680,7 @@ function createHousingEconomy({
                 itemId: def.id,
                 label: def.label,
                 quantity: qty,
-                origin: 'lifeskill',
+                origin: 'crafting',
                 housingCatalogId: def.housingCatalogId,
                 idempotencyKey,
             };
@@ -1596,11 +1701,64 @@ function createHousingEconomy({
         }
     }
 
+    async function getPlayerCrystalsBalance(player) {
+        if (!player || !crystalsApi) return 0;
+        try {
+            if (typeof crystalsApi.getPlayerWallet === 'function') {
+                const res = await Promise.resolve(crystalsApi.getPlayerWallet(player));
+                const raw = res?.wallet?.balance
+                    ?? res?.wallet?.crystal_balance
+                    ?? res?.wallet?.availableBalance
+                    ?? res?.wallet?.available
+                    ?? res?.balance
+                    ?? 0;
+                return Math.max(0, Math.trunc(Number(raw) || 0));
+            }
+            if (Number.isFinite(Number(crystalsApi.balance))) {
+                return Math.max(0, Math.trunc(Number(crystalsApi.balance) || 0));
+            }
+        } catch (_) {
+            // Best-effort
+        }
+        return 0;
+    }
+
+    function enrichInventoryRow(row) {
+        if (!row || typeof row !== 'object') return null;
+        const itemId = String(row.itemId || row.item_id || row.id || '').trim();
+        if (!itemId) return null;
+        const def = lookupCatalogItem(itemId) || carpentryMap.get(itemId) || null;
+        const origin = String(def?.origin || row.origin || (carpentryMap.has(itemId) ? 'crafting' : 'shop')).toLowerCase();
+        const isCosmetic = origin === 'cosmetic';
+        const sellBackPrice = isCosmetic ? 0 : (def ? getSellBackPrice(def) : 0);
+        return {
+            ...row,
+            id: itemId,
+            itemId,
+            quantity: Math.max(0, Math.trunc(Number(row.quantity) || 0)),
+            label: String(def?.label || def?.name || row.label || itemId),
+            description: String(def?.description || row.description || ''),
+            icon: String(def?.icon || row.icon || ''),
+            origin,
+            rarity: String(def?.rarity || row.rarity || 'common'),
+            functionalTag: String(def?.functionalTag || row.functionalTag || 'decor'),
+            advantageLabel: String(def?.advantageLabel || row.advantageLabel || ''),
+            priceGalleons: toNonNegInt(def?.priceGalleons ?? def?.buyPrice ?? row.priceGalleons, 0),
+            priceCrystals: toNonNegInt(def?.priceCrystals ?? row.priceCrystals, 0),
+            sellBackPrice,
+        };
+    }
+
+    async function enrichHouseInventory(rows) {
+        if (!Array.isArray(rows)) return [];
+        return rows.map(enrichInventoryRow).filter(Boolean);
+    }
+
     async function listHouseInventory(houseId) {
         if (!houseId || !repository || typeof repository.listHouseInventory !== 'function') return [];
         try {
             const rows = await Promise.resolve(repository.listHouseInventory(houseId));
-            return Array.isArray(rows) ? rows : [];
+            return Array.isArray(rows) ? rows.map(enrichInventoryRow).filter(Boolean) : [];
         } catch (_) {
             return [];
         }
@@ -1614,6 +1772,8 @@ function createHousingEconomy({
         resolveTierPolicy,
         getSellBackPrice,
         getPlayerGalleonsBalance,
+        getPlayerCrystalsBalance,
+        enrichHouseInventory,
         listHouseInventory,
         buyShopItem,
         sellBackItem,

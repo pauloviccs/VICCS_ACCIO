@@ -22,7 +22,7 @@ function makeTempOverridePath(t) {
     return path.join(tmpDir, 'viccs-housing-villages.json');
 }
 
-test('default catalog matches closed contract: hub verified, 7 villages, 27 lots pending_capture', (t) => {
+test('default catalog matches closed contract: hub disabled with 0 NPCs, 7 villages, 27 lots pending_capture', (t) => {
     const overridePath = makeTempOverridePath(t);
     const catalog = createVillagesCatalog({
         defaultPath: DEFAULT_VILLAGES_PATH,
@@ -32,7 +32,7 @@ test('default catalog matches closed contract: hub verified, 7 villages, 27 lots
     const sum = catalog.summary();
     assert.equal(sum.schema, SCHEMA_ID);
     assert.equal(sum.source, 'default');
-    assert.equal(sum.hubVerified, true);
+    assert.equal(sum.hubVerified, false);
     assert.equal(sum.hubRegionId, 'FT_CentralHogsmeade');
     assert.equal(sum.villagesTotal, 7);
     assert.equal(sum.villagesVerified, 0);
@@ -41,20 +41,14 @@ test('default catalog matches closed contract: hub verified, 7 villages, 27 lots
     assert.equal(sum.lotsVerified, 0);
     assert.equal(sum.lotsPendingCapture, 27);
 
-    // Hub exact coordinates and NPCs
+    // Hub disabled without pre-created NPCs (access only via NPC Creator)
     const hub = catalog.getHub();
     assert.equal(hub.id, 'hogsmeade_hub');
     assert.equal(hub.areaId, 'Overland');
     assert.equal(hub.regionId, 'FT_CentralHogsmeade');
-    assert.equal(hub.coordsStatus, 'verified');
-    assert.deepEqual(hub.position, { x: 385297, y: -521734, z: -81896.8, yaw: 0 });
-    assert.equal(hub.npcs.length, 2);
-    assert.deepEqual(
-        hub.npcs.map((n) => n.behaviorId),
-        ['housing_shop', 'housing_broker'],
-    );
-    assert.deepEqual(hub.npcs[0].position, { x: 385297, y: -521734, z: -81896.8, yaw: 0 });
-    assert.deepEqual(hub.npcs[1].position, { x: 385647, y: -521734, z: -81896.8, yaw: 180 });
+    assert.equal(hub.coordsStatus, 'disabled');
+    assert.equal(hub.position, null);
+    assert.deepEqual(hub.npcs, []);
 
     // Villages exact structure and lot counts
     const expectedVillages = [
@@ -117,11 +111,15 @@ test('local override file server/data/viccs-housing-villages.json loads cleanly 
     const sum = catalog.summary();
     assert.equal(sum.schema, SCHEMA_ID);
     assert.equal(sum.source, 'override');
-    assert.equal(sum.hubVerified, true);
+    assert.equal(sum.hubVerified, false);
     assert.equal(sum.villagesTotal, 7);
     assert.equal(sum.lotsTotal, 27);
     assert.equal(sum.villagesPendingCapture, 7);
     assert.equal(sum.lotsPendingCapture, 27);
+    const hub = catalog.getHub();
+    assert.equal(hub.coordsStatus, 'disabled');
+    assert.equal(hub.position, null);
+    assert.deepEqual(hub.npcs, []);
 });
 
 test('pinPosition verifies finite coords, blocks Hogwarts/dormitories, and persists atomically', (t) => {
@@ -267,8 +265,8 @@ test('returned objects are defensive copies and cannot mutate internal state', (
     });
 
     const hub = catalog.getHub();
-    hub.position.x = 999999;
-    assert.equal(catalog.getHub().position.x, 385297);
+    hub.npcs.push({ id: 'mutated' });
+    assert.equal(catalog.getHub().npcs.length, 0);
 
     const v = catalog.getVillage('vila_ribeirinha');
     v.coordsStatus = 'verified';

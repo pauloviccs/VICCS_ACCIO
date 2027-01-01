@@ -49,6 +49,7 @@ function loadMergedConfig() {
                     economy: { ...(defaultConfig.economy || {}), ...(raw.economy || {}) },
                     season: { ...(defaultConfig.season || {}), ...(raw.season || {}) },
                     commands: { ...(defaultConfig.commands || {}), ...(raw.commands || {}) },
+                    map: { ...(defaultConfig.map || {}), ...(raw.map || {}) },
                 };
             }
         }
@@ -99,17 +100,26 @@ async function openShop(player, opts = {}) {
     const shopItems = catalog.query({ shopOnly: true, limit: 250 });
     const cosmeticItems = catalog.query({ origin: 'cosmetic', limit: 100 });
     const resolvedHouseId = Number(opts?.houseId || hub?.house?.id || 0) || null;
-    const balanceGalleons = typeof housingEconomy.getPlayerGalleonsBalance === 'function'
-        ? await housingEconomy.getPlayerGalleonsBalance(player)
-        : 0;
-    const houseInventory = resolvedHouseId && typeof housingEconomy.listHouseInventory === 'function'
-        ? await housingEconomy.listHouseInventory(resolvedHouseId)
-        : [];
+    const [balanceGalleons, balanceCrystals, rawInventory] = await Promise.all([
+        typeof housingEconomy.getPlayerGalleonsBalance === 'function'
+            ? housingEconomy.getPlayerGalleonsBalance(player)
+            : 0,
+        typeof housingEconomy.getPlayerCrystalsBalance === 'function'
+            ? housingEconomy.getPlayerCrystalsBalance(player)
+            : 0,
+        resolvedHouseId && typeof housingEconomy.listHouseInventory === 'function'
+            ? housingEconomy.listHouseInventory(resolvedHouseId)
+            : [],
+    ]);
+    const houseInventory = typeof housingEconomy.enrichHouseInventory === 'function'
+        ? await housingEconomy.enrichHouseInventory(rawInventory)
+        : rawInventory;
     const payload = {
         ok: true,
         shopLabel: 'Mercado de Mobílias · Hogsmeade',
         houseId: resolvedHouseId,
         balanceGalleons,
+        balanceCrystals,
         items: Array.isArray(shopItems) ? shopItems : (shopItems?.items || []),
         cosmetics: Array.isArray(cosmeticItems) ? cosmeticItems : (cosmeticItems?.items || []),
         houseInventory,
@@ -194,11 +204,105 @@ Exports.register('openDecorate', openDecorate);
 Exports.register('openCatalog', openCatalog);
 Exports.register('status', status);
 
+function createGalleonsCurrencyAdapter({ viccsEconomy, banking, inventory, currencyId = 'galleons' } = {}) {
+    return {
+        async balance(player) {
+            if (!player) return 0;
+            if (typeof viccsEconomy?.policy?.getSummary === 'function') {
+                try {
+                    const s = await viccsEconomy.policy.getSummary(player);
+                    if (s && s.balance !== null && s.balance !== undefined && Number.isFinite(Number(s.balance))) {
+                        return Math.max(0, Math.trunc(Number(s.balance)));
+                    }
+                } catch (_) {}
+            }
+            let bankBalance = 0;
+            try {
+                if (banking?.accounts?.personal) {
+                    const acc = await banking.accounts.personal(player, currencyId);
+                    if (acc) bankBalance = Math.max(0, Math.trunc(Number(acc.balance ?? 0)));
+                }
+            } catch (_) {}
+            let cashBalance = 0;
+            try {
+                if (inventory?.inventory?.count) {
+                    cashBalance = Math.max(0, Math.trunc(Number(await inventory.inventory.count(player, `native:${currencyId}`)) || 0));
+                }
+            } catch (_) {}
+            return bankBalance + cashBalance;
+        },
+        async debit(player, amount, context = {}) {
+            const needed = Math.max(0, Math.trunc(Number(amount) || 0));
+            if (!player || needed <= 0) {
+                return { ok: false, code: 'invalid_amount', message: 'Valor de débito inválido.' };
+            }
+            if (typeof viccsEconomy?.policy?.debitWithGuardrail === 'function') {
+                const res = await viccsEconomy.policy.debitWithGuardrail(player, needed, {
+                    currency: currencyId,
+                    reference: context.reference,
+                    memo: context.reason || 'Pagamento Housing',
+                    resource: constants.RESOURCE_NAME,
+                });
+                if (res?.ok) return { ok: true, amount: needed, transaction: res.transaction || null };
+                return {
+                    ok: false,
+                    code: res?.reason || 'insufficient_funds',
+                    message: res?.error || res?.reason || 'Saldo insuficiente em Galeões.',
+                };
+            }
+            if (banking?.accounts?.personal && banking?.transactions?.debit) {
+                const acc = await banking.accounts.personal(player, currencyId);
+                if (!acc || Number(acc.balance ?? 0) < needed) {
+                    return { ok: false, code: 'insufficient_funds', message: 'Saldo insuficiente em Galeões.' };
+                }
+                await banking.transactions.debit(acc, needed, {
+                    resource: constants.RESOURCE_NAME,
+                    reference: context.reference,
+                    memo: context.reason || 'Pagamento Housing',
+                    actor: player,
+                });
+                return { ok: true, amount: needed };
+            }
+            return { ok: false, code: 'currency_provider_unavailable', message: 'Serviço bancário de Galeões indisponível.' };
+        },
+        async credit(player, amount, context = {}) {
+            const cleanAmount = Math.max(0, Math.trunc(Number(amount) || 0));
+            if (!player || cleanAmount <= 0) {
+                return { ok: false, code: 'invalid_amount', message: 'Valor de crédito inválido.' };
+            }
+            if (typeof viccsEconomy?.policy?.creditWithGuardrail === 'function') {
+                const res = await viccsEconomy.policy.creditWithGuardrail(player, cleanAmount, {
+                    reference: context.reference,
+                    memo: context.reason || 'Crédito Housing',
+                    resource: constants.RESOURCE_NAME,
+                    bypassCap: true,
+                });
+                if (res?.ok) return { ok: true, amount: cleanAmount, transaction: res.transaction || null };
+                return { ok: false, code: res?.code || 'credit_failed', message: res?.reason || 'Falha ao creditar Galeões.' };
+            }
+            if (banking?.accounts?.personal && banking?.transactions?.credit) {
+                const acc = await banking.accounts.personal(player, currencyId);
+                if (!acc) return { ok: false, code: 'banking_unavailable', message: 'Conta bancária indisponível.' };
+                await banking.transactions.credit(acc, cleanAmount, {
+                    resource: constants.RESOURCE_NAME,
+                    reference: context.reference,
+                    memo: context.reason || 'Crédito Housing',
+                    actor: player,
+                });
+                return { ok: true, amount: cleanAmount };
+            }
+            return { ok: false, code: 'currency_provider_unavailable', message: 'Serviço bancário de Galeões indisponível.' };
+        },
+    };
+}
+
 (async function init() {
     logger.log(`[viccs-housing] Inicializando v${constants.RESOURCE_VERSION} (VW base ${config?.instancing?.virtualWorldBase || 30000})...`);
 
     const hmpMysql = safeImport('hmp-mysql');
     const mysql = hmpMysql?.mysql || hmpMysql?.db || hmpMysql || null;
+    const hmpBanking = safeImport('hmp-banking');
+    const hmpInventory = safeImport('hmp-inventory');
     const viccsEconomy = safeImport('viccs-economy');
     const viccsCore = safeImport('viccs-core');
     const viccsUi = safeImport('viccs-ui');
@@ -236,17 +340,28 @@ Exports.register('status', status);
             activeSeasonKey: config?.season?.activeSeasonKey || '2027-S1',
         },
         tiers,
+        mysql,
         logger,
+    });
+
+    const galleonsCurrencyAdapter = createGalleonsCurrencyAdapter({
+        viccsEconomy,
+        banking: hmpBanking,
+        inventory: hmpInventory,
+        currencyId: 'galleons',
     });
 
     housingEconomy = createHousingEconomy({
         catalog,
         repository,
-        currencyProvider: viccsEconomy?.policy?.currencyProvider || null,
+        currencyProvider: galleonsCurrencyAdapter,
         crystalsApi: viccsEconomy?.crystals || null,
         lifeskillsApi: viccsLifeskills || null,
         audit: viccsCore?.audit || null,
-        config: config?.economy || {},
+        config: {
+            ...(config?.economy || {}),
+            seasonKey: config?.season?.activeSeasonKey || '2027-S1',
+        },
     });
 
     registerHousingEvents({

@@ -1,5 +1,21 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.68] — 2027-01-01
+
+### Wave `1.21.1.0.0.14h` (`logs/90`): 9 Correções Críticas (Andar Padrão, Floresta Proibida, Whitelist Fail-Closed, Revive, Housing Real, PvP Skillshot, Blip IDV & HUD Overlay)
+- **Movimento RP (`1`):** `LocalPlayerGait.setWalkDefault(true)` em `viccs-ui/client/main.js` — andar padrão, `C` alterna corrida leve, `Shift` corrida rápida.
+- **Mapa `M` — Floresta Proibida (`2`):** `viccs-ui/client/main.js` repassa `zones` e escuta `viccs:ui:worldmap:zones`; polígono `forbidden_forest_danger` (`#A62626`) cobrindo toda a Floresta Proibida em `viccs-zones/config/default.json` e `server/data/viccs-zones.json`.
+- **Segurança — Cadastro aprovado obrigatório (`3`):** causa de `jefersonmoraes4248` e `cruz1527` entrando sem cadastro: curto-circuito de `ViccsCore.config.load()` quando existe `balance.manifest.json` ignorava `server/data/viccs-characters.json`. Corrigido com merge explícito, `ticketBridge.js` validando `status === 'approved'`, `hmp-characters/dist/server.js` fail-closed em `beginCreate`/`confirmCreate` e `creator.js` com `requireCode: true`.
+- **Revive vs Ala Hospitalar (`4`):** `downedService.js` agora tem `clearDownedState()` e escuta `viccs:admin:playerRevived`, `viccs:admin:playerHealed` e `playerDownedEnd`; `viccs-admin` e `hmp-admin` limpam `downed` imediatamente ao reviver/curar.
+- **Housing real front ↔ back (`5`):** removidos 100% dos mocks em `ui/hub` e `ui/shop`, corrigido protocolo CEF (`CustomEvent` / objeto), conectados Galeões (`viccs-economy.policy` + `hmp-banking`) e Cristais (`spendForPlayer` / `creditIdempotent`), tiers canônicos, 1ª casa sem `houseId`, botões Alugar/Comprar, `rentExpiresAt` SQL, `mode === 'buy'`, `propId`, `origin: 'crafting'` e `houseInventory` enriquecido.
+- **PvP ON sem auto-target (`6`):** `aim: 'skillshot'` e `curses: 'crosshair'` em `downedService.js` e `viccs-zones/server/modifiers.js`.
+- **Sem pontos pré-criados do Housing (`7`):** `hub.npcs: []` em `villages.default.json` e `data/viccs-housing-villages.json`, `map.enabled: false`; acesso exclusivo via NPC Creator.
+- **Blip de NPC na IDV (`8`):** PNG raw HL `UI_T_MiniMap_RelationshipConversation.png` copiado de FModel; NPCs de `#7dd3fc`/`#7cc4ff` → bordô `#6D1B2A` e ouro `#D89B35` no mapa, minimapa e bússola.
+- **HUD sob Housing (`9`):** `zIndex: 218` (`210` decorate), `Hmp.input.controls.acquire/release`, `viccs:ui:menuState` e `activeExternalOverlays.size > 0` em `shouldShowHud()`.
+- **Verificação & Pacote:** `141/141` pass (`node --test`), `18/18` pass (`web_accio_adminDashboard`), `START_SERVER_OK`, pacote `server_1.21.1.0.0.14h.zip` (`240.830.600` B, `3.017` entradas, `40` arquivos, SHA-256 `3317b2a3b732c55f21a098d4bbf4bdf18d7c0bcd906bb0bb85ce0599cef121dc`, `CRC=OK LEAKS=0 BOM=0 MANIFEST_NO_BOM=True`), rollback `pre_14h_14g`.
+
+---
+
 ## [0.4.67] — 2027-01-01
 
 ### Housing Wave `1.21.1.0.0.14g`: Catálogo de 7 Vilas (`pending_capture`), Fix NPC Creator & Blips Mapa/Minimapa

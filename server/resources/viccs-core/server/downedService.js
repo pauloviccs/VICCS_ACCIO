@@ -33,6 +33,8 @@ const DEFAULT_PVP_CONFIG = Object.freeze({
     defeat: 'kneel',
     kneelHp: 1,
     kneelSeconds: 0,
+    aim: 'skillshot',
+    curses: 'crosshair',
 });
 
 const FALLBACK_DESTINATIONS = Object.freeze({
@@ -680,8 +682,98 @@ function createDownedService({
         return { ok: true, alreadyDowned: false, state: cloneState(state), canUseHospital: eligible };
     }
 
+    function isPlayerLike(obj) {
+        return Boolean(
+            obj
+            && typeof obj === 'object'
+            && (typeof obj.emit === 'function'
+                || typeof obj.revive === 'function'
+                || typeof obj.getPosition === 'function'
+                || typeof obj.setHealthRecovery === 'function'),
+        );
+    }
+
+    async function clearDownedState(payload, { source = 'external', forceUiHide = false } = {}) {
+        let player = null;
+        let explicitCharId = 0;
+
+        if (payload && typeof payload === 'object') {
+            if (isPlayerLike(payload.player)) {
+                player = payload.player;
+            } else if (isPlayerLike(payload)) {
+                player = payload;
+            }
+            const rawCid = Number(payload.characterId || payload.charId || 0);
+            if (Number.isSafeInteger(rawCid) && rawCid > 0) explicitCharId = rawCid;
+            if (!player && payload.playerId !== undefined && payload.playerId !== null) {
+                player = resolveOnlinePlayer(payload.playerId);
+            }
+        } else if (typeof payload === 'number' && Number.isSafeInteger(payload) && payload > 0) {
+            player = resolveOnlinePlayer(payload) || findPlayerByCharId(payload);
+        }
+
+        const charId = explicitCharId || resolveCharId(player || (typeof payload === 'number' ? payload : 0));
+        if (!player && charId) {
+            player = findPlayerByCharId(charId);
+        }
+
+        let wasDowned = false;
+        if (charId) {
+            const existing = activeByChar.get(charId) || await repo.get(charId);
+            wasDowned = Boolean(existing);
+            activeByChar.delete(charId);
+            await repo.remove(charId);
+        }
+
+        if (player && typeof player.setHealthRecovery === 'function') {
+            try {
+                player.setHealthRecovery(true);
+            } catch (err) {
+                logger?.warn?.(`[downedService] setHealthRecovery(true) falhou em clearDowned (${source}): ${err instanceof Error ? err.message : String(err)}`);
+            }
+        }
+
+        if (player && (wasDowned || forceUiHide)) {
+            emitUiState(player, { visible: false, status: 'cleared', reason: String(source || 'external') });
+        }
+
+        if (wasDowned) {
+            const clearedPayload = {
+                characterId: charId || null,
+                targetPlayerId: player?.id ?? (payload?.playerId ?? null),
+                method: String(source || 'external'),
+                timestamp: now(),
+            };
+            events?.emit?.('viccs:downed:revived', clearedPayload);
+            logger?.info?.(`[downedService] Estado de desmaio limpo char=#${charId} origem=${source}`);
+        }
+
+        return { ok: true, cleared: wasDowned, characterId: charId || null, playerId: player?.id ?? null, source };
+    }
+
     async function reviveByHelper(targetPlayer, helperPlayer = null, method = 'episkey', options = {}) {
-        const charId = resolveCharId(targetPlayer || options.characterId);
+        let resolvedTarget = null;
+        if (isPlayerLike(targetPlayer)) {
+            resolvedTarget = targetPlayer;
+        } else if (targetPlayer && typeof targetPlayer === 'object' && isPlayerLike(targetPlayer.player)) {
+            resolvedTarget = targetPlayer.player;
+        } else if (isPlayerLike(options.player)) {
+            resolvedTarget = options.player;
+        } else if (options.playerId !== undefined && options.playerId !== null) {
+            resolvedTarget = resolveOnlinePlayer(options.playerId);
+        } else if (typeof targetPlayer === 'number') {
+            resolvedTarget = resolveOnlinePlayer(targetPlayer) || findPlayerByCharId(targetPlayer);
+        }
+
+        const charId = resolveCharId(
+            options.characterId
+            || (targetPlayer && typeof targetPlayer === 'object' ? (targetPlayer.characterId || targetPlayer.charId) : 0)
+            || resolvedTarget
+            || (typeof targetPlayer === 'number' ? targetPlayer : 0),
+        );
+        if (!resolvedTarget && charId) {
+            resolvedTarget = findPlayerByCharId(charId);
+        }
         if (!charId) return { ok: false, reason: 'missing_character' };
         const state = activeByChar.get(charId) || await repo.get(charId);
         if (!state) return { ok: false, reason: 'not_downed' };
@@ -690,28 +782,30 @@ function createDownedService({
         activeByChar.delete(charId);
         await repo.remove(charId);
 
-        endPlayerKneelAndRevive(targetPlayer, hp);
-        emitUiState(targetPlayer, { visible: false, status: 'revived', method });
+        endPlayerKneelAndRevive(resolvedTarget, hp);
+        emitUiState(resolvedTarget, { visible: false, status: 'revived', method });
 
         const payload = {
             characterId: charId,
-            targetPlayerId: targetPlayer?.id ?? null,
+            targetPlayerId: resolvedTarget?.id ?? (options.playerId ?? null),
             helperPlayerId: helperPlayer?.id ?? null,
             method: String(method || 'episkey'),
             health: hp,
             timestamp: now(),
         };
         events?.emit?.('viccs:downed:revived', payload);
-        notify?.(targetPlayer, {
-            title: 'Reanimado!',
-            description: `Você foi reanimado em campo (${payload.method}).`,
-            tone: 'success',
-            duration: 3800,
-        });
-        if (helperPlayer && helperPlayer !== targetPlayer) {
+        if (resolvedTarget) {
+            notify?.(resolvedTarget, {
+                title: 'Reanimado!',
+                description: `Você foi reanimado em campo (${payload.method}).`,
+                tone: 'success',
+                duration: 3800,
+            });
+        }
+        if (helperPlayer && helperPlayer !== resolvedTarget) {
             notify?.(helperPlayer, {
                 title: 'Atendimento Concluído',
-                description: `Você reanimou ${targetPlayer?.nickname || 'um bruxo aliado'} (${payload.method}).`,
+                description: `Você reanimou ${resolvedTarget?.nickname || 'um bruxo aliado'} (${payload.method}).`,
                 tone: 'success',
                 duration: 3200,
             });
@@ -1029,6 +1123,15 @@ function createDownedService({
             if (!p) return;
             void handleDisconnect(p);
         };
+        const onAdminPlayerRevived = (payload) => {
+            void clearDownedState(payload, { source: payload?.source || 'viccs:admin:playerRevived', forceUiHide: true });
+        };
+        const onAdminPlayerHealed = (payload) => {
+            void clearDownedState(payload, { source: payload?.source || 'viccs:admin:playerHealed', forceUiHide: true });
+        };
+        const onPlayerDownedEnd = (playerOrPayload) => {
+            void clearDownedState(playerOrPayload, { source: 'playerDownedEnd', forceUiHide: true });
+        };
 
         events.on('pvpDefeat', onPvpDefeat);
         events.on('playerDowned', onPlayerDowned);
@@ -1036,6 +1139,9 @@ function createDownedService({
         events.on('playerJoin', onJoin);
         events.on('playerSpawn', onJoin);
         events.on('playerDisconnect', onDisconnect);
+        events.on('viccs:admin:playerRevived', onAdminPlayerRevived);
+        events.on('viccs:admin:playerHealed', onAdminPlayerHealed);
+        events.on('playerDownedEnd', onPlayerDownedEnd);
 
         const dispose = () => {
             events.off?.('pvpDefeat', onPvpDefeat);
@@ -1044,6 +1150,9 @@ function createDownedService({
             events.off?.('playerJoin', onJoin);
             events.off?.('playerSpawn', onJoin);
             events.off?.('playerDisconnect', onDisconnect);
+            events.off?.('viccs:admin:playerRevived', onAdminPlayerRevived);
+            events.off?.('viccs:admin:playerHealed', onAdminPlayerHealed);
+            events.off?.('playerDownedEnd', onPlayerDownedEnd);
         };
         disposers.push(dispose);
         return dispose;
@@ -1094,6 +1203,7 @@ function createDownedService({
         getPlayerByCharId: findPlayerByCharId,
         enterDowned,
         selectDestination,
+        clearDowned: clearDownedState,
         reviveByHelper,
         giveUp,
         resolveTimeout,

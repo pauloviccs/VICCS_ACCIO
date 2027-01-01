@@ -362,6 +362,9 @@
         }
     });
 
+    window.addEventListener('housing:decorate:state', (ev) => handleIncoming('housing:decorate:state', ev.detail));
+    window.addEventListener('housing:decorate:open', (ev) => handleIncoming('housing:decorate:open', ev.detail));
+    window.addEventListener('housing:decorate:toast', (ev) => handleIncoming('housing:decorate:toast', ev.detail));
     window.addEventListener('viccs:housing:decorate:state', (ev) => handleIncoming('housing:decorate:state', ev.detail));
     window.addEventListener('viccs:housing:decorate:open', (ev) => handleIncoming('housing:decorate:open', ev.detail));
 

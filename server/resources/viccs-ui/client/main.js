@@ -371,6 +371,7 @@ let worldMapState = {
     custom: [],
     npcs: [],
     players: [],
+    zones: [],
     waypoint: null,
     discoveredNodeIds: [],
 };
@@ -1951,9 +1952,26 @@ function closeHudEditor() {
 
 let directorHudHidden = false;
 
+function applyRpWalkDefault() {
+    try {
+        if (typeof LocalPlayerGait !== 'undefined' && typeof LocalPlayerGait?.setWalkDefault === 'function') {
+            LocalPlayerGait.setWalkDefault(true);
+            return true;
+        }
+    } catch (_) { }
+    try {
+        if (typeof LocalPlayer !== 'undefined' && typeof LocalPlayer?.gait?.setWalkDefault === 'function') {
+            LocalPlayer.gait.setWalkDefault(true);
+            return true;
+        }
+    } catch (_) { }
+    return false;
+}
+
 function shouldShowHud() {
     if (!hudConfig.enabled || !hudMeta.hasCharacter) return false;
     if (logoutWakeInProgress || directorHudHidden) return false;
+    if (activeExternalOverlays.size > 0) return false;
     if (hudEditorOpen) return true;
     if (bookOpen || parchmentFocused || nativeSettingsBypass || isNativeMapOpen() || Date.now() < nativeMapOpenGraceUntil) {
         return false;
@@ -4820,6 +4838,7 @@ function buildWorldMapSnapshot() {
         npcs: collectNpcMapBlips(),
         native: collectNativeMapIcons(playerAreaId),
         players: worldMapState.players || [],
+        zones: worldMapState.zones || [],
         waypoint: worldMapState.waypoint || null,
         discoveredNodeIds: worldMapState.discoveredNodeIds || [],
     };
@@ -6657,6 +6676,7 @@ Events.on('viccs:ui:worldmap:data', (raw) => {
     if (Array.isArray(d.custom)) worldMapState.custom = d.custom;
     if (Array.isArray(d.npcs)) worldMapState.npcs = d.npcs;
     if (Array.isArray(d.players)) worldMapState.players = d.players;
+    if (Array.isArray(d.zones)) worldMapState.zones = d.zones;
     if ('waypoint' in d) worldMapState.waypoint = d.waypoint || null;
     worldMapState.discoveredNodeIds = Array.isArray(d.discoveredNodeIds) ? d.discoveredNodeIds : [];
     pushHudUpdate();
@@ -6672,6 +6692,15 @@ Events.on('viccs:ui:worldmap:npcs', (raw) => {
     pushHudUpdate();
     if (worldMapOpen && worldMapView >= 0) {
         Web.emit(worldMapView, 'viccs:ui:worldmap:update', buildWorldMapSnapshot());
+    }
+});
+
+Events.on('viccs:ui:worldmap:zones', (raw) => {
+    const d = parseJsonSafe(raw, null);
+    if (!d) return;
+    if (Array.isArray(d.zones)) worldMapState.zones = d.zones;
+    if (worldMapOpen && worldMapView >= 0) {
+        Web.emit(worldMapView, 'viccs:ui:worldmap:zones', { zones: worldMapState.zones });
     }
 });
 
@@ -6900,7 +6929,13 @@ Events.on('viccs:ui:menuState', (raw) => {
         activeExternalOverlays.clear();
         syncMenuNametags(false);
     }
-    if (hudView >= 0 && hudReady) pushHudUpdate();
+    const extOpen = activeExternalOverlays.size > 0;
+    try { setBookHudHidden(extOpen || bookOpen || directorHudHidden); } catch (_) { }
+    if (extOpen) {
+        hideHudViewNow(true);
+    } else if (hudView >= 0 && hudReady) {
+        pushHudUpdate();
+    }
 });
 
 Events.on('viccs:ui:overlayClosed', (raw) => {
@@ -6911,8 +6946,17 @@ Events.on('viccs:ui:overlayClosed', (raw) => {
         setMenuNametagSuppressed(src, false);
     }
     externalOverlayGraceUntil = Math.max(externalOverlayGraceUntil, Date.now() + 450);
-    if (hudView >= 0 && hudReady) pushHudUpdate();
+    const extOpen = activeExternalOverlays.size > 0;
+    try { setBookHudHidden(extOpen || bookOpen || directorHudHidden); } catch (_) { }
+    if (!extOpen && hudView >= 0 && hudReady) pushHudUpdate();
 });
+
+// Locomoção RP padrão (ArcaneMP 1.21.1): andar padrão, 'C' corrida leve, 'Shift' correr rápido
+applyRpWalkDefault();
+try {
+    Events.on('playerSpawn', () => applyRpWalkDefault());
+    Events.on('hmp:character:loaded', () => applyRpWalkDefault());
+} catch (_) { }
 
 Events.on('viccs:npcs:nametags:sync', (raw) => {
     const d = parseJsonSafe(raw, {});

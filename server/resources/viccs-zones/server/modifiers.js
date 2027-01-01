@@ -117,14 +117,16 @@ function createModifiersController({
             //  - lethalMode === false: garante PvP global não-letal (kneel) e NÃO chama setLethal(false).
             //  - lethalMode === true: habilita modo letal em hmp-pvp e defeat:'death'.
             const desired = pvpCfg.lethalMode
-                ? { who: 'everyone', defeat: 'death' }
-                : { who: 'everyone', defeat: 'kneel', kneelHp: 1, kneelSeconds: 0 };
+                ? { who: 'everyone', defeat: 'death', aim: 'skillshot', curses: 'crosshair' }
+                : { who: 'everyone', defeat: 'kneel', kneelHp: 1, kneelSeconds: 0, aim: 'skillshot', curses: 'crosshair' };
 
             if (typeof hostPvp?.configure === 'function') {
                 const current = typeof hostPvp.getRules === 'function' ? hostPvp.getRules() : null;
                 const matches = current
                     && current.who === desired.who
                     && current.defeat === desired.defeat
+                    && current.aim === desired.aim
+                    && current.curses === desired.curses
                     && (desired.kneelHp === undefined || current.kneelHp === desired.kneelHp)
                     && (desired.kneelSeconds === undefined || current.kneelSeconds === desired.kneelSeconds);
                 if (!matches) {

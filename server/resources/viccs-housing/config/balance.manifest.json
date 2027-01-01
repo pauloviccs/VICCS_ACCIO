@@ -286,7 +286,7 @@
       "type": "boolean",
       "label": "Ativar blips de Housing no mapa/minimapa",
       "category": "Mapa & Minimapa",
-      "default": true
+      "default": false
     },
     {
       "path": "map.showVillages",
@@ -307,14 +307,14 @@
       "type": "boolean",
       "label": "Exibir NPC da Loja de Mobílias",
       "category": "Mapa & Minimapa",
-      "default": true
+      "default": false
     },
     {
       "path": "map.showBrokerNpc",
       "type": "boolean",
       "label": "Exibir NPC Corretor de Moradias",
       "category": "Mapa & Minimapa",
-      "default": true
+      "default": false
     },
     {
       "path": "map.blipRadiusCm",

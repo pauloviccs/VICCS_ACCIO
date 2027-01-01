@@ -5,6 +5,8 @@
 
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
 const defaultConfig = require('../config/default.json');
 const balanceManifest = require('../config/balance.manifest.json');
 const { resolveWandHandle, normalizeIngameWandModel, resolveHeightPreset } = require('./service');
@@ -37,6 +39,90 @@ try {
     logger.warn(`Fallback de config em ${RESOURCE_NAME}: ${error instanceof Error ? error.message : String(error)}`);
     config = defaultConfig;
 }
+
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function safeAssignPlain(target, source) {
+    const out = target && typeof target === 'object' && !Array.isArray(target) ? { ...target } : {};
+    if (!source || typeof source !== 'object' || Array.isArray(source)) return out;
+    for (const [key, value] of Object.entries(source)) {
+        if (UNSAFE_KEYS.has(key)) continue;
+        if (
+            value
+            && typeof value === 'object'
+            && !Array.isArray(value)
+            && out[key]
+            && typeof out[key] === 'object'
+            && !Array.isArray(out[key])
+        ) {
+            out[key] = safeAssignPlain(out[key], value);
+        } else if (Array.isArray(value)) {
+            out[key] = value.slice();
+        } else {
+            out[key] = value;
+        }
+    }
+    return out;
+}
+
+function loadRuntimeDataOverride() {
+    const candidates = [
+        path.resolve(process.cwd(), 'data', `${RESOURCE_NAME}.json`),
+        path.resolve(__dirname, '..', '..', '..', 'data', `${RESOURCE_NAME}.json`),
+    ];
+    let loadedFile = null;
+    let parsed = null;
+    for (const candidate of candidates) {
+        try {
+            if (!fs.existsSync(candidate)) continue;
+            const raw = fs.readFileSync(candidate, 'utf8');
+            const obj = JSON.parse(raw);
+            if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+                loadedFile = candidate;
+                parsed = obj;
+                break;
+            }
+        } catch (error) {
+            logger.warn(`Falha ao ler override ${candidate}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+    }
+
+    const nextConfig = { ...(config || {}) };
+    if (parsed) {
+        if (parsed.featureToggles && typeof parsed.featureToggles === 'object' && !Array.isArray(parsed.featureToggles)) {
+            nextConfig.featureToggles = safeAssignPlain(nextConfig.featureToggles, parsed.featureToggles);
+        }
+        if (parsed.supabase && typeof parsed.supabase === 'object' && !Array.isArray(parsed.supabase)) {
+            nextConfig.supabase = safeAssignPlain(nextConfig.supabase, parsed.supabase);
+        }
+        if (parsed.whitelist && typeof parsed.whitelist === 'object' && !Array.isArray(parsed.whitelist)) {
+            nextConfig.whitelist = safeAssignPlain(nextConfig.whitelist, parsed.whitelist);
+        }
+    }
+
+    const envUrl = String(process.env.VICCS_SUPABASE_URL || '').trim();
+    const envKey = String(process.env.VICCS_SUPABASE_SERVICE_KEY || '').trim();
+    if (envUrl || envKey) {
+        nextConfig.supabase = safeAssignPlain(nextConfig.supabase, {
+            ...(envUrl ? { url: envUrl } : {}),
+            ...(envKey ? { serviceRoleKey: envKey } : {}),
+        });
+    }
+
+    config = nextConfig;
+    const toggles = config.featureToggles || {};
+    const supa = config.supabase || {};
+    logger.info(
+        `Config de segurança carregada (override=${loadedFile ? path.basename(loadedFile) : 'none'}, `
+        + `supabaseSync=${Boolean(toggles.supabaseSync)}, `
+        + `requireCreationCode=${toggles.requireCreationCode !== false}, `
+        + `requireWhitelistVerification=${toggles.requireWhitelistVerification === true}, `
+        + `allowAssertedDiscordInDev=${Boolean(toggles.allowAssertedDiscordInDev)}, `
+        + `hasUrl=${Boolean(supa.url)}, hasKey=${Boolean(supa.serviceRoleKey)})`,
+    );
+}
+
+loadRuntimeDataOverride();
 
 let balanceWatcher = null;
 
@@ -174,6 +260,7 @@ const wandsApi = Object.freeze({
 const syncApi = Object.freeze({
     isConfigured: () => supabaseBridge.isConfigured(),
     isCreationCodeRequired: () => handlers.isCreationCodeRequired(),
+    checkCanCreate: (player) => handlers.checkCanCreate(player),
     prepareCreate: (player) => handlers.prepareCreationForPlayer(player),
     verifyCreatorCode: (player, code) => handlers.verifyCreatorCodeForPlayer(player, code),
     syncPlayer: async (player) => {

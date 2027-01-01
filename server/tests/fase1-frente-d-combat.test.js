@@ -134,6 +134,8 @@ test('downedService: configurePvp, entrada em desmaio e reanimação em campo (E
     assert.equal(configuredCalls.length, 1);
     assert.deepEqual(configuredCalls[0], {
         who: 'everyone',
+        aim: 'skillshot',
+        curses: 'crosshair',
         defeat: 'kneel',
         kneelHp: 1,
         kneelSeconds: 0,

@@ -505,5 +505,112 @@ test('Marcenaria (hook): lista os 4 móveis ls_* e integra quando lifeskillsApi 
         idempotencyKey: 'k_carp_on',
     });
     assert.equal(imp.ok, true);
+    assert.equal(imp.origin, 'crafting');
+    assert.equal(econLive.listCarpentryHooks()[0].origin, 'crafting');
     assert.equal(repo.inventory.get('house_1:ls_study_chair_t2'), 1);
+});
+
+test('Item 5: primeira casa sem houseId, crystalsApi real (spendForPlayer/creditIdempotent/getPlayerWallet), SQL rentExpiresAt e propId storage', async () => {
+    const { createMemoryHousingRepository } = require('../server/database.js');
+    const repo = createMemoryHousingRepository();
+    let wallet = 500;
+    const realCrystals = {
+        resolvePlayerDiscordId: () => '999888777',
+        async getPlayerWallet() { return { ok: true, wallet: { balance: wallet } }; },
+        async spendForPlayer(_p, params) {
+            if (wallet < params.amount) return { ok: false, code: 'insufficient_crystals' };
+            wallet -= params.amount;
+            return { ok: true, balance: wallet };
+        },
+        async creditIdempotent(params) {
+            wallet += params.amount;
+            return { ok: true, balance: wallet };
+        },
+    };
+    const currency = {
+        _bal: 10000,
+        async balance() { return this._bal; },
+        async debit(_p, amount) {
+            if (this._bal < amount) return false;
+            this._bal -= amount;
+            return true;
+        },
+        async credit(_p, amount) {
+            this._bal += amount;
+            return true;
+        },
+    };
+    const realCatalogLike = createFakeCatalog();
+    const econ = createHousingEconomy({
+        catalog: {
+            getById: realCatalogLike.getItem,
+            getSellBackPrice: realCatalogLike.getSellBackPrice,
+        },
+        repository: repo,
+        currencyProvider: currency,
+        crystalsApi: realCrystals,
+    });
+
+    // 1. Primeira casa criada automaticamente quando houseId não é informado
+    const first = await econ.purchaseOrRentTier(player, {
+        houseId: null,
+        tierId: 'cottage_entry',
+        mode: 'rent',
+        currency: 'galleons',
+        idempotencyKey: 'first_house_rent_1',
+    });
+    assert.equal(first.ok, true);
+    assert.equal(first.house.tierId, 'cottage_entry');
+    assert.equal(first.balanceGalleons, 9750);
+    assert.equal(first.balanceCrystals, 500);
+
+    // 2. Renovação lê rentExpiresAt string SQL (sem NaN)
+    const beforeExpiry = Date.parse(`${first.house.rentExpiresAt.replace(' ', 'T')}Z`);
+    const renewed = await econ.purchaseOrRentTier(player, {
+        houseId: first.house.id,
+        tierId: 'cottage_entry',
+        mode: 'rent',
+        currency: 'galleons',
+        idempotencyKey: 'first_house_rent_2',
+    });
+    assert.equal(renewed.ok, true);
+    assert.ok(Number.isFinite(renewed.rentExpiresAt));
+    assert.ok(renewed.rentExpiresAt > beforeExpiry);
+
+    // 3. Compra definitiva marca mode='buy' e impede recompra duplicada
+    const bought = await econ.purchaseOrRentTier(player, {
+        houseId: first.house.id,
+        tierId: 'cottage_entry',
+        mode: 'buy',
+        currency: 'galleons',
+        idempotencyKey: 'first_house_buy_1',
+    });
+    assert.equal(bought.ok, true);
+    const rebuy = await econ.purchaseOrRentTier(player, {
+        houseId: first.house.id,
+        tierId: 'cottage_entry',
+        mode: 'buy',
+        currency: 'galleons',
+        idempotencyKey: 'first_house_buy_2',
+    });
+    assert.equal(rebuy.ok, false);
+    assert.equal(rebuy.code, 'already_owned');
+
+    // 4. Compra de cosmético via spendForPlayer retorna saldos e houseInventory enriquecido
+    const cos = await econ.buyShopItem(player, {
+        houseId: first.house.id,
+        itemId: 'cosmetic_aurora_tapestry',
+        quantity: 1,
+        currency: 'crystals',
+        idempotencyKey: 'real_cos_buy_1',
+    });
+    assert.equal(cos.ok, true);
+    assert.equal(cos.balanceCrystals, 320);
+    assert.equal(cos.houseInventory.length, 1);
+    assert.equal(cos.houseInventory[0].label, 'Tapeçaria da Aurora');
+
+    // 5. computeHouseStorageLimit lê propId
+    const storageLimit = await econ.computeHouseStorageLimit(bought.house, [{ propId: 'chest_cedar' }]);
+    assert.equal(storageLimit.chestBonus, 20);
+    assert.equal(storageLimit.totalSlots, 60);
 });

@@ -483,7 +483,8 @@ function createWorldMapBridge({
                 ? 'Comerciante'
                 : (hasDialogue ? 'Diálogo & Missão' : (isBeast ? 'Criatura' : 'Personagem'));
             const icon = hasShop ? 'shop' : (hasDialogue ? 'quest' : 'npc');
-            const color = hasShop ? '#5eead4' : (hasDialogue ? '#fbbf24' : (isBeast ? '#a3e635' : '#7dd3fc'));
+            const color = hasShop ? '#D89B35' : (hasDialogue ? '#F5D276' : (isBeast ? '#A3E635' : '#6D1B2A'));
+            const borderColor = hasShop ? '#F5D276' : (hasDialogue ? '#0A0808' : (isBeast ? '#0A0808' : '#D89B35'));
 
             out.push({
                 id: `npc:${npc.npcId}`,
@@ -494,6 +495,7 @@ function createWorldMapBridge({
                 shopId: npc.links?.shopId || null,
                 dialogueId: npc.links?.dialogueId || null,
                 color,
+                borderColor,
                 label: String(npc.name),
                 description: npc.title ? `${npc.title} · ${roleLabel}` : roleLabel,
                 areaId,

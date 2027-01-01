@@ -53,6 +53,40 @@ function createTicketBridge({ core, config, logger }) {
         }
     }
 
+    async function verifyApplicationApproved({ applicationId = null, discordId = null } = {}) {
+        const cleanAppId = String(applicationId || '').trim();
+        if (cleanAppId) {
+            const rows = await supabaseFetch(
+                `character_applications?id=eq.${encodeURIComponent(cleanAppId)}&select=id,status,deleted_at&limit=1`,
+            );
+            const app = Array.isArray(rows) ? rows[0] : null;
+            if (!app) {
+                return { ok: false, reason: 'Ficha vinculada não encontrada ou verificação Supabase indisponível.' };
+            }
+            const status = String(app.status || '').trim().toLowerCase();
+            if (app.deleted_at || status === 'deleted') {
+                return { ok: false, reason: 'A ficha vinculada a este acesso foi removida.' };
+            }
+            if (status !== 'approved') {
+                return { ok: false, reason: 'Esta ficha ainda não foi aprovada pela moderação no site.' };
+            }
+            return { ok: true, applicationId: String(app.id || cleanAppId) };
+        }
+
+        const cleanDiscordId = String(discordId || '').trim();
+        if (!cleanDiscordId) {
+            return { ok: false, reason: 'Nenhuma ficha aprovada vinculada a este acesso.' };
+        }
+        const rows = await supabaseFetch(
+            `character_applications?discord_id=eq.${encodeURIComponent(cleanDiscordId)}&status=eq.approved&deleted_at=is.null&select=id,status,deleted_at&order=created_at.desc&limit=1`,
+        );
+        const app = Array.isArray(rows) ? rows[0] : null;
+        if (!app || app.deleted_at || String(app.status || '').trim().toLowerCase() !== 'approved') {
+            return { ok: false, reason: 'Nenhuma ficha aprovada encontrada para esta conta Discord no site.' };
+        }
+        return { ok: true, applicationId: app.id ? String(app.id) : null };
+    }
+
     async function redeemJoinTicket({ ticket }) {
         if (!isConfigured() || !ticket) return null;
         const tokenHash = sha256Hex(ticket);
@@ -64,6 +98,15 @@ function createTicketBridge({ core, config, logger }) {
         const row = Array.isArray(rows) ? rows[0] : null;
         if (!row) return null;
 
+        const approval = await verifyApplicationApproved({
+            applicationId: row.application_id || null,
+            discordId: row.discord_id || null,
+        });
+        if (!approval.ok) {
+            logger.warn?.(`Ticket de entrada bloqueado (ficha não aprovada): ${approval.reason}`);
+            return null;
+        }
+
         const patched = await supabaseFetch(
             `server_join_tickets?id=eq.${encodeURIComponent(row.id)}&used_at=is.null`,
             { method: 'PATCH', body: { used_at: nowIso } },
@@ -73,7 +116,7 @@ function createTicketBridge({ core, config, logger }) {
 
         return {
             discordId: String(consumed.discord_id),
-            applicationId: consumed.application_id ? String(consumed.application_id) : null,
+            applicationId: consumed.application_id ? String(consumed.application_id) : (approval.applicationId || null),
         };
     }
 
@@ -111,13 +154,21 @@ function createTicketBridge({ core, config, logger }) {
             return { ok: false, reason: 'Este código expirou (validade de 30 min). Gere um novo Código do Personagem no site.' };
         }
 
+        const approval = await verifyApplicationApproved({
+            applicationId: row.application_id || null,
+            discordId: row.discord_id || null,
+        });
+        if (!approval.ok) {
+            return { ok: false, reason: approval.reason };
+        }
+
         return {
             ok: true,
             code,
             session,
             row,
             discordId: String(row.discord_id),
-            applicationId: row.application_id ? String(row.application_id) : null,
+            applicationId: row.application_id ? String(row.application_id) : (approval.applicationId || null),
             expiresAt: row.expires_at || null,
         };
     }

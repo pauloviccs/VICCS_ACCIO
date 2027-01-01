@@ -132,9 +132,33 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
     function isCreationCodeRequired() {
         return Boolean(
             config.featureToggles?.requireCreationCode !== false
-            && supabaseBridge.isConfigured()
-            && viccsCore.auth.isTicketBridgeConfigured?.(),
+            || config.featureToggles?.requireWhitelistVerification === true,
         );
+    }
+
+    function isVerificationBackendReady() {
+        return Boolean(
+            supabaseBridge.isConfigured()
+            && viccsCore.auth?.isTicketBridgeConfigured?.(),
+        );
+    }
+
+    function checkCanCreate(player) {
+        if (!player) return { ok: false, reason: 'Sessão inválida.' };
+        const codeRequired = isCreationCodeRequired();
+        const whitelistRequired = config.featureToggles?.requireWhitelistVerification === true;
+        if ((codeRequired || whitelistRequired) && !isVerificationBackendReady()) {
+            return {
+                ok: false,
+                reason: 'Sistema de verificação de cadastro indisponível no momento. Criação temporariamente bloqueada.',
+            };
+        }
+        return {
+            ok: true,
+            requireCode: codeRequired,
+            requireApproved: config.featureToggles?.requireApprovedApplication !== false,
+            hasClaim: pendingCreatorClaims.has(player.id),
+        };
     }
 
     function sendCreatorPolicy(player) {
@@ -1863,15 +1887,33 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
 
     function prepareCreationForPlayer(player) {
         if (!player) return { ok: false, reason: 'Sessão inválida.' };
+        const codeRequired = isCreationCodeRequired();
+        const whitelistRequired = config.featureToggles?.requireWhitelistVerification === true;
+        if ((codeRequired || whitelistRequired) && !isVerificationBackendReady()) {
+            return {
+                ok: false,
+                reason: 'Sistema de verificação de cadastro indisponível no momento. Criação bloqueada.',
+            };
+        }
         const claim = pendingCreatorClaims.get(player.id) || null;
         if (!claim) {
-            if (isCreationCodeRequired()) {
+            if (codeRequired || whitelistRequired) {
                 return {
                     ok: false,
                     reason: 'Gere seu Código do Personagem no site e valide-o aqui antes de confirmar.',
                 };
             }
             return { ok: true, claim: null };
+        }
+        const requireApproved = config.featureToggles?.requireApprovedApplication !== false;
+        if (requireApproved && claim.application) {
+            const appStatus = String(claim.application.status || '').trim().toLowerCase();
+            if (appStatus !== 'approved') {
+                return {
+                    ok: false,
+                    reason: 'A ficha vinculada não está aprovada. Aguarde a aprovação ministerial no site.',
+                };
+            }
         }
         return {
             ok: true,
@@ -3565,6 +3607,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         openSheetForPlayer,
         openLinkModal,
         isCreationCodeRequired,
+        checkCanCreate,
         verifyCreatorCodeForPlayer,
         prepareCreationForPlayer,
         commitCreatorClaimForCharacter,

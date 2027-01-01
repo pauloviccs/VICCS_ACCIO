@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-01T19:19:29Z",
+  "generatedAt": "2027-01-01T21:00:41Z",
   "launcher": {
     "displayVersion": "0.0.10.a",
     "semver": "0.0.10",
@@ -329,7 +329,7 @@
   ],
   "customPaks": [],
   "resources": {
-    "serverVersion": "1.21.1.0.0.14g",
+    "serverVersion": "1.21.1.0.0.14h",
     "count": 48,
     "items": [
       {

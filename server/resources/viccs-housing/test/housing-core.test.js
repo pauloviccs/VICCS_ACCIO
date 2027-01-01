@@ -364,3 +364,34 @@ test('service aplica fluxo completo server-authoritative com estoque, limites, A
     await service.leaveHouse(owner);
     assert.deepEqual(instanceManager.getActiveStats(), { activeHouses: 0, activeProps: 0, totalOccupants: 0 });
 });
+
+test('service.setGuestPermission resolve characterName via lookup e getHubPayload respeita opts.houseId', async () => {
+    const repo = db.createMemoryHousingRepository();
+    const service = createHousingService({
+        repository: repo,
+        catalog: MOCK_CATALOG,
+        instanceManager: createInstanceManager(),
+        resolveCharacterByName: async (name) => (
+            name.toLowerCase() === 'hermione granger'
+                ? { characterId: 777, characterName: 'Hermione Granger' }
+                : null
+        ),
+    });
+
+    const owner = makePlayer(10, 'Helena Vance', 'gryffindor');
+    const created = await service.ensureEntryHouse(owner, { areaId: 'hogsmeade_lane' });
+    assert.equal(created.ok, true);
+
+    const added = await service.setGuestPermission(owner, created.house.id, { characterName: 'Hermione Granger' }, { canEnter: true });
+    assert.equal(added.ok, true);
+    assert.equal(added.member.characterId, 777);
+    assert.equal(added.member.characterName, 'Hermione Granger');
+
+    const missing = await service.setGuestPermission(owner, created.house.id, { characterName: 'Inexistente' }, { canEnter: true });
+    assert.equal(missing.ok, false);
+    assert.equal(missing.code, 'character_not_found');
+
+    const guest = makePlayer(777, 'Hermione Granger', 'gryffindor');
+    const guestHub = await service.getHubPayload(guest, { houseId: created.house.id });
+    assert.equal(guestHub.house.id, created.house.id);
+});

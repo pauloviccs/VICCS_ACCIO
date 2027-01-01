@@ -121,6 +121,7 @@
         travel: 'blip_travel.png',
         danger: 'blip_danger.png',
         landmark: 'blip_landmark.png',
+        npc: 'UI_T_MiniMap_RelationshipConversation.png',
         house: 'blip_house.png',
         magic: 'blip_magic.png',
         potion: 'blip_potion.png',
@@ -131,7 +132,8 @@
     const ZONE_DEFAULT_COLORS = {
         safe: '#D89B35',
         caution: '#C98A2B',
-        dangerous: '#8E2428',
+        danger: '#A62626',
+        dangerous: '#A62626',
         lethal: '#6B1F4E',
     };
 
@@ -610,7 +612,9 @@
                     const dot = document.createElement('span');
                     dot.className = 'wm-legend-dot';
                     if (blip.id === '__waypoint__' || blip.category === 'player' || (blip.category === 'npc' && !isDirectIconUrl(blip.icon) && !BLIP_ICON_FILES[resolveBlipIconKey(blip)])) {
-                        dot.style.background = blip.color || '#7dd3fc';
+                        dot.style.background = blip.color || '#6D1B2A';
+                        dot.style.border = `1.5px solid ${blip.borderColor || '#D89B35'}`;
+                        dot.style.color = '#F5D276';
                         dot.textContent = GLYPH_MAP[blip.icon] || GLYPH_MAP[blip.category] || 'o';
                     } else if (typeof document.createElement === 'function') {
                         const img = document.createElement('img');
@@ -867,8 +871,8 @@
             ctx.arc(0, 0, radius, 0, Math.PI * 2);
             ctx.fillStyle = fill;
             ctx.fill();
-            ctx.lineWidth = 1.8;
-            ctx.strokeStyle = '#0A0808';
+            ctx.lineWidth = 1.9;
+            ctx.strokeStyle = blip.borderColor || (blip.category === 'npc' ? '#D89B35' : '#0A0808');
             ctx.stroke();
         }
 
@@ -963,7 +967,7 @@
                 ? 'circle'
                 : (rawShape === 'box' || rawShape === 'rect' || rawShape === 'rectangle' ? 'box' : 'polygon');
             const color = resolveZoneStrokeColor(zone);
-            const isDanger = zone.category === 'dangerous' || zone.category === 'lethal';
+            const isDanger = zone.category === 'danger' || zone.category === 'dangerous' || zone.category === 'lethal';
             let labelX = 0;
             let labelY = 0;
             let maxDim = 0;
@@ -1029,11 +1033,11 @@
                 }
                 ctx.closePath();
                 ctx.fillStyle = color;
-                ctx.globalAlpha = isDanger ? 0.14 : 0.10;
+                ctx.globalAlpha = isDanger ? 0.22 : 0.10;
                 ctx.fill();
-                ctx.globalAlpha = isDanger ? 0.88 : 0.72;
-                ctx.lineWidth = isDanger ? 2.1 : 1.7;
-                ctx.setLineDash([7, 5]);
+                ctx.globalAlpha = isDanger ? 0.92 : 0.72;
+                ctx.lineWidth = isDanger ? 2.5 : 1.7;
+                ctx.setLineDash([8, 5]);
                 ctx.strokeStyle = color;
                 ctx.stroke();
                 labelX = sumX / screenPts.length;

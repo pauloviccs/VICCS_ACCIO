@@ -10,174 +10,16 @@
     const CRYSTAL_ICON = 'fw://resources/viccs-ui/ui/assets/hl/items/moonstone.png';
     const FALLBACK_FURNITURE_ICON = '../assets/hl/UI_T_SancFurniture.png';
 
-    const DEFAULT_SHOP_ITEMS = Object.freeze([
-        {
-            id: 'bed_oak_canopy',
-            label: 'Cama Dosel de Carvalho',
-            description: 'Luxuosa cama de carvalho maciço com cortinas encantadas.',
-            rarity: 'legendary',
-            origin: 'shop',
-            priceGalleons: 1200,
-            sellBackPrice: 600,
-            functionalTag: 'rest',
-            advantageValue: 15,
-            advantageLabel: 'Descanso +Mana máx. 15%',
-            advantageTone: 'study',
-            icon: '../assets/hl/UI_T_SancFurniture.png',
-        },
-        {
-            id: 'bench_alchemy',
-            label: 'Bancada de Alquimia',
-            description: 'Estação de preparo em madeira tratada com frascos e balança de latão.',
-            rarity: 'uncommon',
-            origin: 'shop',
-            priceGalleons: 2450,
-            sellBackPrice: 1225,
-            functionalTag: 'alchemy',
-            advantageValue: 10,
-            advantageLabel: 'Poções +Velocidade 10%',
-            advantageTone: 'potion',
-            icon: '../assets/hl/UI_T_PotionsCategory.png',
-        },
-        {
-            id: 'armchair_burgundy_velvet',
-            label: 'Poltrona Veludo Bordô',
-            description: 'Poltrona estofada em veludo bordô de Hogsmeade para descanso rápido.',
-            rarity: 'rare',
-            origin: 'shop',
-            priceGalleons: 680,
-            sellBackPrice: 340,
-            functionalTag: 'comfort',
-            advantageValue: 12,
-            advantageLabel: 'Conforto +Vigor 12%',
-            advantageTone: 'comfort',
-            icon: '../assets/hl/UI_T_SancFurnitureChairs.png',
-        },
-        {
-            id: 'bookshelf_arcane',
-            label: 'Estante Arcana',
-            description: 'Estante alta de livros raros e artefatos de estudo silencioso.',
-            rarity: 'common',
-            origin: 'shop',
-            priceGalleons: 1800,
-            sellBackPrice: 900,
-            functionalTag: 'study',
-            advantageValue: 8,
-            advantageLabel: 'Estudo +XP 8%',
-            advantageTone: 'study',
-            icon: '../assets/hl/UI_T_SancWallHangings.png',
-        },
-        {
-            id: 'chandelier_gold',
-            label: 'Lustre Dourado',
-            description: 'Lustre de velas flutuantes em bronze dourado para iluminar salões.',
-            rarity: 'arcane',
-            origin: 'shop',
-            priceGalleons: 950,
-            sellBackPrice: 475,
-            functionalTag: 'ambient',
-            advantageValue: 10,
-            advantageLabel: 'Ambiente +10%',
-            advantageTone: 'ambient',
-            icon: '../assets/hl/UI_T_SancLights.png',
-        },
-        {
-            id: 'chest_cedar',
-            label: 'Baú de Cedro',
-            description: 'Baú reforçado com dobradiças rúnicas para expandir o armazenamento da casa.',
-            rarity: 'uncommon',
-            origin: 'shop',
-            priceGalleons: 1100,
-            sellBackPrice: 550,
-            functionalTag: 'storage',
-            storageBonus: 20,
-            advantageValue: 20,
-            advantageLabel: 'Armazém +20 Slots',
-            advantageTone: 'storage',
-            icon: '../assets/hl/UI_T_Chests.png',
-        },
-    ]);
-
-    const DEFAULT_CARPENTRY_HOOKS = Object.freeze([
-        {
-            id: 'ls_wooden_bench_t1',
-            itemId: 'ls_wooden_bench_t1',
-            label: 'Banco de Madeira',
-            description: 'Banco rústico de freixo para dois lugares. Fabricado na Marcenaria de Hogwarts (T1).',
-            tier: 1,
-            rarity: 'common',
-            origin: 'lifeskill',
-            priceGalleons: 55,
-            sellBackPrice: 22,
-            advantageLabel: 'Craft na Oficina · Tier 1',
-            advantageTone: 'craft',
-            status: 'coming_soon',
-            statusLabel: 'Em breve / Craft na oficina',
-            integrationAvailable: false,
-            icon: 'fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Biome_Bench_01.png',
-        },
-        {
-            id: 'ls_study_chair_t2',
-            itemId: 'ls_study_chair_t2',
-            label: 'Poltrona de Estudo',
-            description: 'Poltrona confortável de carvalho com acabamento de couro (T2).',
-            tier: 2,
-            rarity: 'uncommon',
-            origin: 'lifeskill',
-            priceGalleons: 120,
-            sellBackPrice: 48,
-            advantageLabel: 'Craft na Oficina · Tier 2',
-            advantageTone: 'craft',
-            status: 'coming_soon',
-            statusLabel: 'Em breve / Craft na oficina',
-            integrationAvailable: false,
-            icon: 'fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_ArmChair_01_Potnr.png',
-        },
-        {
-            id: 'ls_herb_shelf_t3',
-            itemId: 'ls_herb_shelf_t3',
-            label: 'Estante de Ervas e Caldeirões',
-            description: 'Prateleira de parede em madeira de teixo ideal para ingredientes e frascos (T3).',
-            tier: 3,
-            rarity: 'rare',
-            origin: 'lifeskill',
-            priceGalleons: 280,
-            sellBackPrice: 112,
-            advantageLabel: 'Craft na Oficina · Tier 3',
-            advantageTone: 'craft',
-            status: 'coming_soon',
-            statusLabel: 'Em breve / Craft na oficina',
-            integrationAvailable: false,
-            icon: 'fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_BooksAndCauldronsShelve_Wall.png',
-        },
-        {
-            id: 'ls_master_workbench_t4',
-            itemId: 'ls_master_workbench_t4',
-            label: 'Bancada Nobre de Artesão',
-            description: 'Bancada esculpida em sabugueiro antigo e teixo. Especialização T4 de Marcenaria.',
-            tier: 4,
-            rarity: 'arcane',
-            origin: 'lifeskill',
-            priceGalleons: 620,
-            sellBackPrice: 248,
-            advantageLabel: 'Craft na Oficina · Tier 4',
-            advantageTone: 'craft',
-            status: 'coming_soon',
-            statusLabel: 'Em breve / Craft na oficina',
-            integrationAvailable: false,
-            icon: 'fw://resources/viccs-ui/ui/assets/hl/lifeskills/UI_T_Sanc_MaterialRefiner.png',
-        },
-    ]);
-
     const state = {
         tab: 'buy',
+        loading: true,
         houseId: '',
-        galleons: 14850,
-        crystals: 0,
-        shopItems: [...DEFAULT_SHOP_ITEMS],
+        galleons: null,
+        crystals: null,
+        shopItems: [],
         ownedItems: [],
-        carpentryItems: [...DEFAULT_CARPENTRY_HOOKS],
-        selectedId: DEFAULT_SHOP_ITEMS[0].id,
+        carpentryItems: [],
+        selectedId: '',
         quantity: 1,
         busy: false,
     };
@@ -203,9 +45,25 @@
         return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
     }
 
+    function parsePayload(raw) {
+        if (!raw) return null;
+        if (typeof raw === 'object') return raw;
+        try {
+            const parsed = JSON.parse(String(raw));
+            return parsed && typeof parsed === 'object' ? parsed : null;
+        } catch (_) {
+            return null;
+        }
+    }
+
     function emitToServer(eventName, payload) {
+        const serialized = JSON.stringify(payload || {});
+        if (root.mafiahub && typeof root.mafiahub.callEvent === 'function') {
+            root.mafiahub.callEvent(eventName, serialized);
+            return true;
+        }
         if (typeof root.callEvent === 'function') {
-            root.callEvent(eventName, JSON.stringify(payload || {}));
+            root.callEvent(eventName, serialized);
             return true;
         }
         return false;
@@ -244,14 +102,15 @@
         if (tag.includes('study') || tag.includes('rest')) return 'study';
         if (tag.includes('ambient') || tag.includes('light')) return 'ambient';
         if (tag.includes('storage') || tag.includes('chest')) return 'storage';
-        if (tag.includes('lifeskill') || tag.includes('craft')) return 'craft';
+        if (tag.includes('crafting') || tag.includes('lifeskill') || tag.includes('craft')) return 'craft';
         return 'decor';
     }
 
     function getAdvantageText(item) {
         if (item.advantageLabel) return item.advantageLabel;
-        if (String(item.origin || '').toLowerCase() === 'cosmetic') return 'Cosmético · Sem bônus';
-        if (String(item.origin || '').toLowerCase() === 'lifeskill') return item.statusLabel || 'Em breve / Craft na oficina';
+        const orig = String(item.origin || '').toLowerCase();
+        if (orig === 'cosmetic') return 'Cosmético · Sem bônus';
+        if (orig === 'crafting' || orig === 'lifeskill') return item.statusLabel || 'Em breve / Craft na oficina';
         return 'Decoração da Residência';
     }
 
@@ -278,7 +137,11 @@
 
     function renderHeader() {
         const galEl = document.getElementById('hshop-galleons-value');
-        if (galEl) galEl.textContent = formatGalleons(state.galleons).toUpperCase();
+        if (galEl) {
+            galEl.textContent = state.galleons === null
+                ? '— GALEÕES'
+                : formatGalleons(state.galleons).toUpperCase();
+        }
     }
 
     function renderTabs() {
@@ -303,9 +166,11 @@
             grid.hidden = true;
             empty.hidden = false;
             if (emptyText) {
-                emptyText.textContent = state.tab === 'sell'
-                    ? 'Nenhum móvel elegível no armazém da residência para venda. (Cosméticos nunca podem ser vendidos por Galeões.)'
-                    : 'Nenhum móvel disponível nesta aba no momento.';
+                emptyText.textContent = state.loading
+                    ? 'Carregando catálogo do Mercado de Mobílias...'
+                    : (state.tab === 'sell'
+                        ? 'Nenhum móvel elegível no armazém da residência para venda. (Cosméticos nunca podem ser vendidos por Galeões.)'
+                        : 'Nenhum móvel disponível nesta aba no momento.');
             }
             return;
         }
@@ -537,8 +402,9 @@
                 confirmBtn.disabled = !item.integrationAvailable || state.busy;
             } else {
                 confirmLabel.textContent = cosmetic ? 'CONFIRMAR (CRISTAIS)' : 'CONFIRMAR COMPRA';
-                const canAfford = cosmetic ? state.crystals >= total : state.galleons >= total;
-                confirmBtn.disabled = state.busy || !canAfford;
+                const hasBalance = cosmetic ? state.crystals !== null : state.galleons !== null;
+                const canAfford = hasBalance && (cosmetic ? state.crystals >= total : state.galleons >= total);
+                confirmBtn.disabled = state.busy || !state.houseId || !canAfford;
             }
         }
     }
@@ -554,15 +420,19 @@
         const item = getSelectedItem();
         if (!item || state.busy) return;
         const itemId = String(item.id || item.itemId);
+        if (!state.houseId) {
+            showToast('Você ainda não possui uma moradia ativa para receber móveis.', 'error');
+            return;
+        }
 
         if (state.tab === 'buy') {
             const currency = isCosmetic(item) ? 'crystals' : 'galleons';
             const total = getUnitPrice(item) * state.quantity;
-            if (currency === 'galleons' && state.galleons < total) {
+            if (currency === 'galleons' && (state.galleons ?? 0) < total) {
                 showToast('Saldo insuficiente em Galeões.', 'error');
                 return;
             }
-            if (currency === 'crystals' && state.crystals < total) {
+            if (currency === 'crystals' && (state.crystals ?? 0) < total) {
                 showToast('Saldo insuficiente em Cristais.', 'error');
                 return;
             }
@@ -575,8 +445,8 @@
             };
             const sent = emitToServer('housing:shop:buy', payload);
             showToast(
-                sent ? `Solicitando compra de ${item.label} x${state.quantity}...` : `Prévia: ${item.label} x${state.quantity} (${formatGalleons(total)})`,
-                sent ? 'info' : 'success',
+                sent ? `Solicitando compra de ${item.label || itemId} x${state.quantity}...` : 'Conexão com o servidor indisponível.',
+                sent ? 'info' : 'error',
             );
             return;
         }
@@ -593,7 +463,7 @@
                 idempotencyKey: buildIdempotencyKey('hsell'),
             };
             const sent = emitToServer('housing:shop:sell', payload);
-            showToast(sent ? `Vendendo ${item.label} x${state.quantity}...` : 'Venda simulada na prévia.', 'info');
+            showToast(sent ? `Vendendo ${item.label || itemId} x${state.quantity}...` : 'Conexão com o servidor indisponível.', sent ? 'info' : 'error');
             return;
         }
 
@@ -609,21 +479,81 @@
                 idempotencyKey: buildIdempotencyKey('hcarp'),
             };
             emitToServer('housing:shop:importCraft', payload);
-            showToast(`Importando ${item.label} da oficina...`, 'info');
+            showToast(`Importando ${item.label || itemId} da oficina...`, 'info');
         }
     }
 
-    function applyState(next) {
+    function mergeShopAndCosmetics(items, cosmetics) {
+        const out = [];
+        const seen = new Set();
+        for (const list of [items, cosmetics]) {
+            if (!Array.isArray(list)) continue;
+            for (const entry of list) {
+                const id = String(entry?.id || entry?.itemId || '').trim();
+                if (!id || seen.has(id)) continue;
+                seen.add(id);
+                out.push(entry);
+            }
+        }
+        return out;
+    }
+
+    function applyState(raw) {
+        const next = parsePayload(raw);
         if (!next || typeof next !== 'object') return;
+        state.loading = false;
         if (next.houseId !== undefined) state.houseId = String(next.houseId || '');
-        if (next.galleons !== undefined) state.galleons = Math.max(0, Math.trunc(Number(next.galleons) || 0));
-        if (next.crystals !== undefined) state.crystals = Math.max(0, Math.trunc(Number(next.crystals) || 0));
-        if (Array.isArray(next.shopItems)) state.shopItems = next.shopItems;
-        if (Array.isArray(next.ownedItems)) state.ownedItems = next.ownedItems;
-        if (Array.isArray(next.carpentryItems)) state.carpentryItems = next.carpentryItems;
+        if (next.balanceGalleons !== undefined) {
+            state.galleons = Math.max(0, Math.trunc(Number(next.balanceGalleons) || 0));
+        } else if (next.galleons !== undefined) {
+            state.galleons = Math.max(0, Math.trunc(Number(next.galleons) || 0));
+        }
+        if (next.balanceCrystals !== undefined) {
+            state.crystals = Math.max(0, Math.trunc(Number(next.balanceCrystals) || 0));
+        } else if (next.crystals !== undefined) {
+            state.crystals = Math.max(0, Math.trunc(Number(next.crystals) || 0));
+        }
+        if (Array.isArray(next.items) || Array.isArray(next.cosmetics)) {
+            state.shopItems = mergeShopAndCosmetics(next.items || [], next.cosmetics || []);
+        } else if (Array.isArray(next.shopItems)) {
+            state.shopItems = next.shopItems;
+        }
+        if (Array.isArray(next.houseInventory)) {
+            state.ownedItems = next.houseInventory;
+        } else if (Array.isArray(next.ownedItems)) {
+            state.ownedItems = next.ownedItems;
+        }
+        if (Array.isArray(next.carpentryHooks)) {
+            state.carpentryItems = next.carpentryHooks;
+        } else if (Array.isArray(next.carpentryItems)) {
+            state.carpentryItems = next.carpentryItems;
+        }
         if (next.tab && ['buy', 'sell', 'craft'].includes(next.tab)) state.tab = next.tab;
         if (next.busy !== undefined) state.busy = Boolean(next.busy);
         if (next.toast?.message) showToast(next.toast.message, next.toast.tone || 'info');
+        renderAll();
+    }
+
+    function applyResult(raw) {
+        const r = parsePayload(raw);
+        if (!r || typeof r !== 'object') return;
+        state.busy = false;
+        if (r.balanceGalleons !== undefined) {
+            state.galleons = Math.max(0, Math.trunc(Number(r.balanceGalleons) || 0));
+        } else if (r.galleons !== undefined) {
+            state.galleons = Math.max(0, Math.trunc(Number(r.galleons) || 0));
+        }
+        if (r.balanceCrystals !== undefined) {
+            state.crystals = Math.max(0, Math.trunc(Number(r.balanceCrystals) || 0));
+        } else if (r.crystals !== undefined) {
+            state.crystals = Math.max(0, Math.trunc(Number(r.crystals) || 0));
+        }
+        if (Array.isArray(r.houseInventory)) {
+            state.ownedItems = r.houseInventory;
+        } else if (Array.isArray(r.ownedItems)) {
+            state.ownedItems = r.ownedItems;
+        }
+        showToast(r.message || (r.ok ? 'Operação concluída.' : 'Operação recusada.'), r.ok ? 'success' : 'error');
         renderAll();
     }
 
@@ -666,20 +596,27 @@
             }
         });
 
+        // CEF real (CustomEvent via Web.emit(view, eventName, object))
+        root.addEventListener?.('housing:shop:open', (ev) => applyState(ev?.detail));
+        root.addEventListener?.('housing:shop:data', (ev) => applyState(ev?.detail));
+        root.addEventListener?.('housing:shop:result', (ev) => applyResult(ev?.detail));
+
+        // Fallback legado mafiahub.onEvent
+        if (root.mafiahub && typeof root.mafiahub.onEvent === 'function') {
+            root.mafiahub.onEvent('housing:shop:open', applyState);
+            root.mafiahub.onEvent('housing:shop:data', applyState);
+            root.mafiahub.onEvent('housing:shop:result', applyResult);
+        }
+
+        // Fallback postMessage (testes unitários / iframes)
         root.addEventListener?.('message', (ev) => {
-            const data = typeof ev.data === 'string'
-                ? (() => { try { return JSON.parse(ev.data); } catch (_) { return null; } })()
-                : ev.data;
+            const data = parsePayload(ev.data);
             if (!data || typeof data !== 'object') return;
-            if (data.type === 'housing:shop:state') applyState(data.payload || data);
+            if (data.type === 'housing:shop:state' || data.type === 'housing:shop:open' || data.type === 'housing:shop:data') {
+                applyState(data.payload || data);
+            }
             if (data.type === 'housing:shop:result') {
-                state.busy = false;
-                const r = data.payload || data;
-                if (r.galleons !== undefined) state.galleons = Math.max(0, Math.trunc(Number(r.galleons) || 0));
-                if (r.crystals !== undefined) state.crystals = Math.max(0, Math.trunc(Number(r.crystals) || 0));
-                if (Array.isArray(r.ownedItems)) state.ownedItems = r.ownedItems;
-                showToast(r.message || (r.ok ? 'Operação concluída.' : 'Operação recusada.'), r.ok ? 'success' : 'error');
-                renderAll();
+                applyResult(data.payload || data);
             }
         });
     }

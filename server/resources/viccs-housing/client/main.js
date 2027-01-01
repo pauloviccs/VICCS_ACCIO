@@ -13,6 +13,13 @@
         catalog: 'fw://resources/viccs-housing/ui/catalog/index.html',
     };
 
+    const VIEW_Z_INDEX = {
+        hub: 218,
+        shop: 218,
+        catalog: 218,
+        decorate: 210,
+    };
+
     const views = {
         hub: null,
         shop: null,
@@ -21,8 +28,51 @@
     };
 
     let activePanel = null;
+    let controlsLease = null;
     let cameraCtrl = null;
     let decorateCtrl = null;
+
+    function getHmpLib() {
+        try {
+            if (typeof Imports !== 'undefined' && typeof Imports.get === 'function') {
+                return Imports.get('hmp-lib') || null;
+            }
+        } catch (_) {}
+        return typeof Hmp !== 'undefined' ? Hmp : null;
+    }
+
+    function acquireControlsLease() {
+        if (controlsLease) return;
+        try {
+            const hmp = getHmpLib();
+            if (hmp?.input?.controls && typeof hmp.input.controls.acquire === 'function') {
+                controlsLease = hmp.input.controls.acquire('viccs-housing');
+            }
+        } catch (_) {
+            controlsLease = null;
+        }
+    }
+
+    function releaseControlsLease() {
+        if (!controlsLease) return;
+        try {
+            if (typeof controlsLease === 'function') controlsLease();
+            else if (typeof controlsLease.release === 'function') controlsLease.release();
+        } catch (_) {}
+        controlsLease = null;
+    }
+
+    function emitMenuState(open, panel = null) {
+        try {
+            if (typeof Events !== 'undefined' && typeof Events.emit === 'function') {
+                Events.emit('viccs:ui:menuState', JSON.stringify({
+                    source: 'viccs-housing',
+                    open: Boolean(open),
+                    panel: open ? (panel || null) : null,
+                }));
+            }
+        } catch (_) {}
+    }
 
     function emitServer(eventName, payload) {
         try {
@@ -39,7 +89,7 @@
         if (!view || typeof Web === 'undefined') return;
         try {
             if (typeof Web.emit === 'function') {
-                Web.emit(view, eventName, JSON.stringify(payload || {}));
+                Web.emit(view, eventName, payload || {});
             }
         } catch (_) {
             // Silencioso
@@ -50,7 +100,10 @@
         if (views[name]) return views[name];
         if (typeof Web === 'undefined' || typeof Web.createView !== 'function') return null;
         try {
-            const view = Web.createView(VIEW_URLS[name], { visible: false });
+            const view = Web.createView(VIEW_URLS[name], {
+                visible: false,
+                zIndex: VIEW_Z_INDEX[name] || 218,
+            });
             views[name] = view;
             if (typeof Web.on === 'function') {
                 Web.on(view, 'close', () => closePanel(name));
@@ -80,11 +133,14 @@
                     ['housing:removeGuest', 'viccs:housing:guest:remove'],
                     ['housing:selectTier', 'viccs:housing:tier:transact'],
                     ['housing:openDecorate', 'viccs:housing:decorate:request'],
+                    ['housing:openCatalog', '__open_catalog__'],
                     ['housing:closeHub', '__close__'],
                     ['housing:shop:buy', 'viccs:housing:shop:buy'],
                     ['housing:shop:sell', 'viccs:housing:shop:sell'],
+                    ['housing:shop:importCraft', 'viccs:housing:shop:importCraft'],
                     ['housing:shop:close', '__close__'],
                     ['housing:decorate:commit', 'viccs:housing:layout:op'],
+                    ['housing:decorate:exit', '__close__'],
                     ['housing:decorate:close', '__close__'],
                     ['housing:catalog:close', '__close__'],
                 ];
@@ -95,6 +151,7 @@
                             try { p = JSON.parse(raw); } catch (_) { p = {}; }
                         }
                         if (srvEv === '__close__') return closePanel(name);
+                        if (srvEv === '__open_catalog__') return showPanel('catalog', p || {});
                         emitServer(srvEv, p || {});
                     });
                 }
@@ -113,12 +170,13 @@
         if (ev === 'housing:selectTier') return 'viccs:housing:tier:transact';
         if (ev === 'housing:openDecorate') return '__open_decorate__';
         if (ev === 'housing:openCatalog') return '__open_catalog__';
-        if (ev === 'housing:closeHub' || ev === 'housing:decorate:close' || ev === 'housing:catalog:close' || ev === 'housing:shop:close') return '__close__';
+        if (ev === 'housing:shop:importCraft') return 'viccs:housing:shop:importCraft';
+        if (ev === 'housing:closeHub' || ev === 'housing:decorate:close' || ev === 'housing:decorate:exit' || ev === 'housing:catalog:close' || ev === 'housing:shop:close') return '__close__';
         return ev.startsWith('viccs:') ? ev : `viccs:${ev}`;
     }
 
     function showPanel(name, payload = null) {
-        if (activePanel && activePanel !== name) closePanel(activePanel);
+        if (activePanel && activePanel !== name) closePanel(activePanel, { switching: true });
         const view = ensureView(name);
         if (!view || typeof Web === 'undefined') return;
         try {
@@ -128,6 +186,8 @@
             // Best-effort
         }
         activePanel = name;
+        acquireControlsLease();
+        emitMenuState(true, name);
         if (name === 'decorate' && payload) {
             if (!cameraCtrl && typeof globalThis.ViccsHousingCamera?.createIsometricCameraController === 'function') {
                 cameraCtrl = globalThis.ViccsHousingCamera.createIsometricCameraController({});
@@ -145,7 +205,7 @@
         }
     }
 
-    function closePanel(name = activePanel) {
+    function closePanel(name = activePanel, opts = {}) {
         if (!name) return;
         if (name === 'decorate') {
             try { decorateCtrl?.exit?.(); } catch (_) {}
@@ -159,6 +219,19 @@
             } catch (_) {}
         }
         if (activePanel === name) activePanel = null;
+        if (!opts.switching) {
+            releaseControlsLease();
+            emitMenuState(false, null);
+        }
+    }
+
+    function forceShutdownCleanup() {
+        if (activePanel) {
+            closePanel(activePanel, { switching: false });
+        } else {
+            releaseControlsLease();
+            emitMenuState(false, null);
+        }
     }
 
     if (typeof Events !== 'undefined' && typeof Events.on === 'function') {
@@ -170,12 +243,23 @@
 
         Events.on('viccs:housing:hub:open', (raw) => showPanel('hub', parse(raw)));
         Events.on('viccs:housing:hub:data', (raw) => sendToView('hub', 'housing:hub:data', parse(raw)));
+        Events.on('viccs:housing:tier:result', (raw) => sendToView('hub', 'housing:tier:result', parse(raw)));
+        Events.on('viccs:housing:guest:result', (raw) => sendToView('hub', 'housing:guest:result', parse(raw)));
+        Events.on('viccs:housing:house:entered', (raw) => sendToView('hub', 'housing:house:entered', parse(raw)));
+        Events.on('viccs:housing:house:left', (raw) => sendToView('hub', 'housing:house:left', parse(raw)));
         Events.on('viccs:housing:shop:open', (raw) => showPanel('shop', parse(raw)));
         Events.on('viccs:housing:shop:data', (raw) => sendToView('shop', 'housing:shop:data', parse(raw)));
         Events.on('viccs:housing:shop:result', (raw) => sendToView('shop', 'housing:shop:result', parse(raw)));
         Events.on('viccs:housing:decorate:open', (raw) => showPanel('decorate', parse(raw)));
         Events.on('viccs:housing:decorate:state', (raw) => sendToView('decorate', 'housing:decorate:state', parse(raw)));
+        Events.on('viccs:housing:layout:result', (raw) => sendToView('decorate', 'housing:layout:result', parse(raw)));
         Events.on('viccs:housing:catalog:open', (raw) => showPanel('catalog', parse(raw)));
         Events.on('viccs:housing:catalog:data', (raw) => sendToView('catalog', 'housing:catalog:data', parse(raw)));
+        Events.on('viccs:housing:error', (raw) => {
+            const payload = parse(raw);
+            if (activePanel) sendToView(activePanel, 'housing:error', payload);
+        });
+        Events.on('disconnect', forceShutdownCleanup);
+        Events.on('resourceStop', forceShutdownCleanup);
     }
 })();

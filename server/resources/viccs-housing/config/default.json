@@ -58,6 +58,13 @@
     "activeSeasonKey": "2027-S1",
     "rankingLabel": "Ranking de Prestigio · Sem Taca das Casas"
   },
+  "map": {
+    "enabled": false,
+    "showVillages": true,
+    "showAvailableLots": true,
+    "showShopNpc": false,
+    "showBrokerNpc": false
+  },
   "commands": {
     "hub": "moradia",
     "decorate": "decorar",

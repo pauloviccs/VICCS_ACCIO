@@ -273,17 +273,44 @@ body.housing-hub-body {
     position: relative;
     width: 100%;
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
+    flex-direction: column;
+    gap: 10px;
     text-align: left;
     padding: 13px 14px;
     background: #2C0E11;
     border: 1px solid rgba(216, 155, 53, 0.28);
     border-radius: 6px;
     color: var(--hh-ink);
-    cursor: pointer;
     transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.tier-top-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+}
+
+.tier-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    width: 100%;
+}
+
+.tier-action-btn {
+    min-height: 30px;
+    padding: 0 10px;
+    font-size: 10.5px;
+    letter-spacing: 0.05em;
+}
+
+.tier-empty {
+    padding: 18px 10px;
+    text-align: center;
+    color: var(--hh-subtle);
+    font-size: 12.5px;
 }
 
 .tier-item:hover {

@@ -12,28 +12,37 @@ const defaultPermissions = require('./permissions');
 const defaultScore = require('./score');
 
 const DEFAULT_TIERS = Object.freeze({
-    entry: Object.freeze({
-        id: 'entry',
+    cottage_entry: Object.freeze({
+        id: 'cottage_entry',
         name: 'Casa de Entrada',
+        label: 'Casa de Entrada',
         maxProps: 60,
-        rentPrice: 450,
+        rentPrice: 250,
         buyPrice: 1800,
+        rentGalleons: 250,
+        buyGalleons: 1800,
         description: 'Residência inicial fora do castelo.',
     }),
-    hogsmeade: Object.freeze({
-        id: 'hogsmeade',
+    hogsmeade_home: Object.freeze({
+        id: 'hogsmeade_home',
         name: 'Casa em Hogsmeade',
+        label: 'Casa em Hogsmeade',
         maxProps: 120,
-        rentPrice: 1200,
+        rentPrice: 650,
         buyPrice: 5500,
+        rentGalleons: 650,
+        buyGalleons: 5500,
         description: 'Moradia acolhedora na vila bruxa.',
     }),
-    mansion: Object.freeze({
-        id: 'mansion',
+    manor_prestige: Object.freeze({
+        id: 'manor_prestige',
         name: 'Mansão de Prestígio',
+        label: 'Mansão de Prestígio',
         maxProps: 220,
-        rentPrice: 3000,
+        rentPrice: 1600,
         buyPrice: 15000,
+        rentGalleons: 1600,
+        buyGalleons: 15000,
         description: 'Propriedade ampla para colecionadores.',
     }),
 });
@@ -119,6 +128,8 @@ function createHousingService({
     scoreEngine = defaultScore,
     config = {},
     tiers = DEFAULT_TIERS,
+    mysql = null,
+    resolveCharacterByName = null,
     logger = null,
 } = {}) {
     if (!repository) {
@@ -129,6 +140,43 @@ function createHousingService({
     const rentDurationMs = Math.max(60_000, Number(config?.rentDurationMs) || (30 * 24 * 60 * 60 * 1000));
     const bounds = { ...DEFAULT_BOUNDS, ...(config?.bounds || {}) };
     const functionalCooldowns = new Map(); // `${charId}:${funcType}` -> expiresAtMs
+
+    async function lookupCharacterByName(rawName) {
+        const cleanName = String(rawName || '').trim();
+        if (!cleanName) return null;
+        if (typeof resolveCharacterByName === 'function') {
+            return Promise.resolve(resolveCharacterByName(cleanName)).catch(() => null);
+        }
+        if (!mysql || typeof mysql.query !== 'function') return null;
+        const rowsOf = (res) => {
+            if (!res) return [];
+            if (Array.isArray(res)) {
+                if (res.length === 2 && Array.isArray(res[0]) && !Array.isArray(res[1])) return res[0];
+                return res;
+            }
+            if (Array.isArray(res.rows)) return res.rows;
+            return [];
+        };
+        try {
+            const rows = rowsOf(await mysql.query(
+                `SELECT id, name FROM hmp_characters WHERE deleted_at IS NULL AND LOWER(TRIM(name)) = LOWER(?) LIMIT 1`,
+                [cleanName],
+            ));
+            if (rows.length && Number(rows[0].id) > 0) {
+                return { characterId: Number(rows[0].id), characterName: String(rows[0].name || cleanName) };
+            }
+        } catch (_) {}
+        try {
+            const rows = rowsOf(await mysql.query(
+                `SELECT character_id AS id, full_name AS name FROM viccs_character_profiles WHERE full_name IS NOT NULL AND LOWER(TRIM(full_name)) = LOWER(?) LIMIT 1`,
+                [cleanName],
+            ));
+            if (rows.length && Number(rows[0].id) > 0) {
+                return { characterId: Number(rows[0].id), characterName: String(rows[0].name || cleanName) };
+            }
+        } catch (_) {}
+        return null;
+    }
 
     function normalizeTierId(raw) {
         const key = String(raw || '').trim().toLowerCase();
@@ -408,8 +456,24 @@ function createHousingService({
             return { ok: false, code: 'owner_only' };
         }
 
-        const targetId = toCharId(target);
-        if (!targetId) return { ok: false, code: 'invalid_target' };
+        const targetIdInitial = toCharId(target);
+        const requestedName = String(perms.characterName || target?.characterName || target?.name || '').trim();
+        let targetId = targetIdInitial;
+        let resolvedName = requestedName;
+        if (!targetId && requestedName) {
+            const found = await lookupCharacterByName(requestedName);
+            if (found?.characterId) {
+                targetId = toCharId(found.characterId);
+                resolvedName = String(found.characterName || requestedName).trim();
+            }
+        }
+        if (!targetId) {
+            return {
+                ok: false,
+                code: requestedName ? 'character_not_found' : 'invalid_target',
+                message: requestedName ? `Personagem "${requestedName}" não encontrado.` : 'Alvo inválido.',
+            };
+        }
         if (targetId === house.ownerCharacterId) {
             return { ok: false, code: 'cannot_modify_owner' };
         }
@@ -421,7 +485,7 @@ function createHousingService({
         const canEnter = perms.canEnter !== undefined ? Boolean(perms.canEnter) : (existing ? existing.canEnter : true);
         const canDecorate = perms.canDecorate !== undefined ? Boolean(perms.canDecorate) : (role === 'decorator');
         const canUseChest = perms.canUseChest !== undefined ? Boolean(perms.canUseChest) : (existing ? existing.canUseChest : false);
-        const characterName = String(perms.characterName || target?.characterName || target?.name || existing?.characterName || `Bruxo #${targetId}`).trim().slice(0, 128);
+        const characterName = String(resolvedName || existing?.characterName || `Bruxo #${targetId}`).trim().slice(0, 128);
 
         const member = await repository.upsertMember({
             houseId: house.id,
@@ -522,11 +586,26 @@ function createHousingService({
         return scoreEngine.computeHouseRanking(all);
     }
 
-    async function getHubPayload(player) {
+    async function getHubPayload(player, opts = {}) {
         const cid = toCharId(player);
         const ownHouse = cid ? await repository.getHouseByOwner(cid) : null;
         const invites = cid ? (await repository.listHousesByMember(cid)).filter((h) => !ownHouse || h.id !== ownHouse.id) : [];
-        const activeHouse = ownHouse || invites[0] || null;
+        let activeHouse = ownHouse || invites[0] || null;
+
+        const requestedHouseId = Math.trunc(Number(opts?.houseId || 0));
+        if (requestedHouseId > 0) {
+            const requested = await repository.getHouseById(requestedHouseId);
+            if (requested) {
+                const reqMembers = await repository.listMembers(requested.id);
+                if (
+                    requested.ownerCharacterId === cid
+                    || reqMembers.some((m) => Number(m.characterId) === cid)
+                    || isStaffPlayer(player, opts?.isStaff)
+                ) {
+                    activeHouse = requested;
+                }
+            }
+        }
 
         let members = [];
         let layout = [];

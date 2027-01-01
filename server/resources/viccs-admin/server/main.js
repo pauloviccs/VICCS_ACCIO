@@ -1764,6 +1764,22 @@ function applyReviveAndNeeds(targetPlayer, actorPlayer = null) {
     } catch (_) {}
 
     const char = Core.characters?.active ? Core.characters.active(targetPlayer) : null;
+    try {
+        if (typeof ViccsCore?.downed?.clearDowned === 'function') {
+            void Promise.resolve(ViccsCore.downed.clearDowned({
+                player: targetPlayer,
+                playerId: targetPlayer.id,
+                characterId: char?.id || null,
+                source: 'viccs-admin-revive',
+                forceUiHide: true,
+            })).catch(() => {});
+        } else if (typeof ViccsCore?.downed?.reviveByHelper === 'function') {
+            void Promise.resolve(ViccsCore.downed.reviveByHelper(targetPlayer, actorPlayer, 'admin', {
+                playerId: targetPlayer.id,
+                characterId: char?.id || null,
+            })).catch(() => {});
+        }
+    } catch (_) {}
     targetPlayer.emit('viccs:admin:revive', JSON.stringify({ restoreNeeds: true }));
     Events.emit('viccs:needs:restoreAll', {
         playerId: targetPlayer.id,
@@ -1872,6 +1888,22 @@ function applyHealAndNeeds(targetPlayer, actorPlayer = null) {
     } catch (_) {}
 
     const char = Core.characters?.active ? Core.characters.active(targetPlayer) : null;
+    try {
+        if (typeof ViccsCore?.downed?.clearDowned === 'function') {
+            void Promise.resolve(ViccsCore.downed.clearDowned({
+                player: targetPlayer,
+                playerId: targetPlayer.id,
+                characterId: char?.id || null,
+                source: 'viccs-admin-heal',
+                forceUiHide: true,
+            })).catch(() => {});
+        } else if (typeof ViccsCore?.downed?.reviveByHelper === 'function') {
+            void Promise.resolve(ViccsCore.downed.reviveByHelper(targetPlayer, actorPlayer, 'admin-heal', {
+                playerId: targetPlayer.id,
+                characterId: char?.id || null,
+            })).catch(() => {});
+        }
+    } catch (_) {}
     targetPlayer.emit('viccs:admin:revive', JSON.stringify({ restoreNeeds: true, healOnly: true }));
     Events.emit('viccs:needs:restoreAll', {
         playerId: targetPlayer.id,

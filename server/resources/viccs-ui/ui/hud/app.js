@@ -126,7 +126,7 @@ const radarFallbackImages = {};
 const radarBlipIcons = {};
 let lastHudData = null;
 let lastWorldMapsSig = '';
-const BLIP_ICON_CATEGORIES = ['quest', 'shop', 'travel', 'danger', 'landmark', 'house', 'magic', 'potion'];
+const BLIP_ICON_CATEGORIES = ['quest', 'shop', 'travel', 'danger', 'landmark', 'house', 'magic', 'potion', 'npc'];
 const BLIP_ICON_BY_KEY = {
     quest: 'quest',
     star: 'quest',
@@ -139,6 +139,7 @@ const BLIP_ICON_BY_KEY = {
     landmark: 'landmark',
     flag: 'landmark',
     location: 'landmark',
+    npc: 'npc',
     house: 'house',
     magic: 'magic',
     wand: 'magic',
@@ -194,7 +195,9 @@ function preloadRadarMaps() {
         if (radarBlipIcons[cat]) continue;
         const bImg = new Image();
         bImg.onload = requestRadarRedraw;
-        bImg.src = `fw://resources/viccs-ui/ui/assets/maps/blips/blip_${cat}.png`;
+        bImg.src = cat === 'npc'
+            ? 'fw://resources/viccs-ui/ui/assets/maps/blips/UI_T_MiniMap_RelationshipConversation.png'
+            : `fw://resources/viccs-ui/ui/assets/maps/blips/blip_${cat}.png`;
         radarBlipIcons[cat] = bImg;
     }
 }
@@ -1173,10 +1176,10 @@ function drawArcaneRadar(playerYaw, activeTarget, hudData = null) {
                 } else {
                     ctx.arc(px, py, isNpc ? 4.4 : (outOfBox ? 4.2 : 4.8), 0, Math.PI * 2);
                 }
-                ctx.fillStyle = blip.color || (isNpc ? '#7dd3fc' : '#D89B35');
+                ctx.fillStyle = blip.color || (isNpc ? '#6D1B2A' : '#D89B35');
                 ctx.fill();
-                ctx.lineWidth = 1.6;
-                ctx.strokeStyle = '#0A0808';
+                ctx.lineWidth = 1.7;
+                ctx.strokeStyle = blip.borderColor || (isNpc ? '#D89B35' : '#0A0808');
                 ctx.stroke();
                 ctx.restore();
             }

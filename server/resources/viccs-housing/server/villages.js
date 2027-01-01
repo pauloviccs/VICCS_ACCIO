@@ -159,7 +159,7 @@ function normalizeHub(rawHub) {
         label: String(rawHub.label || '').trim(),
         areaId,
         regionId,
-        coordsStatus: position ? 'verified' : 'pending_capture',
+        coordsStatus: position ? 'verified' : 'disabled',
         position,
         npcs,
     };

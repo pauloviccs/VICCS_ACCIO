@@ -293,7 +293,15 @@ test('syncAll safely falls back when blipsApi is missing and supports method-bas
     };
 
     const publisher = createHousingMapBlips({
-        getConfig: () => ({}),
+        getConfig: () => ({
+            map: {
+                enabled: true,
+                showVillages: true,
+                showAvailableLots: true,
+                showShopNpc: true,
+                showBrokerNpc: true,
+            },
+        }),
         villagesCatalog: methodCatalog,
         getBlipsApi: () => null,
         events: { emit: (name, payload) => emitted.push({ name, payload }) },
@@ -317,13 +325,13 @@ test('balance.manifest.json preserves all original fields and adds Mapa & Minima
     assert.ok(byPath.has('tiers.cottage_entry.maxProps'));
     assert.ok(byPath.has('score.harmonyTargetCategories'));
 
-    // Required new Mapa & Minimapa fields
+    // Required Mapa & Minimapa fields (defaults disabled to avoid pre-created NPC blips)
     const expected = [
-        ['map.enabled', 'boolean', true],
+        ['map.enabled', 'boolean', false],
         ['map.showVillages', 'boolean', true],
         ['map.showAvailableLots', 'boolean', true],
-        ['map.showShopNpc', 'boolean', true],
-        ['map.showBrokerNpc', 'boolean', true],
+        ['map.showShopNpc', 'boolean', false],
+        ['map.showBrokerNpc', 'boolean', false],
         ['map.blipRadiusCm', 'number', 800],
         ['map.houseIcon', 'string', 'house'],
         ['map.shopIcon', 'string', 'shop'],
@@ -344,7 +352,7 @@ test('balance.manifest.json preserves all original fields and adds Mapa & Minima
     assert.equal(radius.unit, 'cm');
 });
 
-test('integration: real createVillagesCatalog emits exactly 2 Hogsmeade Hub NPC blips and 0 pending villages', () => {
+test('integration: real createVillagesCatalog emits 0 blips and does not publish pre-created NPCs', async () => {
     const { createVillagesCatalog } = require('../server/villages.js');
     const os = require('node:os');
     const tmpOverride = path.join(os.tmpdir(), `viccs-housing-villages-test-${Date.now()}.json`);
@@ -355,7 +363,32 @@ test('integration: real createVillagesCatalog emits exactly 2 Hogsmeade Hub NPC 
     });
     villagesCatalog.load();
 
+    const emitted = [];
+    const upserted = [];
     const publisher = createHousingMapBlips({
+        getConfig: () => ({
+            featureToggles: { enabled: true },
+        }),
+        villagesCatalog,
+        getBlipsApi: () => ({
+            markers: {
+                async list() { return []; },
+                async upsert(m) { upserted.push(m); },
+                async remove() {},
+            },
+        }),
+        events: { emit: (name, payload) => emitted.push({ name, payload }) },
+        logger: { log() {}, warn() {}, error() {} },
+    });
+
+    assert.deepEqual(publisher.buildBlipsList(), []);
+    const res = await publisher.syncAll();
+    assert.equal(res.count, 0);
+    assert.equal(upserted.length, 0);
+    assert.equal(emitted.length, 0);
+
+    // Even if map flags are turned on, empty hub.npcs yields 0 NPC blips
+    const enabledPublisher = createHousingMapBlips({
         getConfig: () => ({
             featureToggles: { enabled: true },
             map: {
@@ -374,17 +407,7 @@ test('integration: real createVillagesCatalog emits exactly 2 Hogsmeade Hub NPC 
         events: null,
         logger: { log() {}, warn() {}, error() {} },
     });
-
-    const blips = publisher.buildBlipsList();
-    assert.equal(blips.length, 2);
-    const ids = blips.map((b) => b.id).sort();
-    assert.deepEqual(ids, [
-        'viccs_housing_npc_housing_broker_hogsmeade',
-        'viccs_housing_npc_housing_shop_hogsmeade',
-    ]);
-    assert.equal(blips.find((b) => b.id.includes('shop')).icon, 'shop');
-    assert.equal(blips.find((b) => b.id.includes('broker')).icon, 'house');
-    assert.equal(blips.every((b) => b.areaId === 'Overland'), true);
+    assert.deepEqual(enabledPublisher.buildBlipsList(), []);
 });
 
 test('integration: registerHousingCommands uses command.createRouter + chatCommand + async getPlayerRoleInfo', async () => {

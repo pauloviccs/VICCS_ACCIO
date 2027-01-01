@@ -1,43 +1,15 @@
 {
   "$schema": "viccs-housing-villages",
   "$version": "1.0.0",
-  "$description": "Catalogo canonico de vilas externas e lotes do sistema viccs-housing. Apenas o Hub de Hogsmeade (FT_CentralHogsmeade) possui coordenadas UE4 verificadas em disco; as 7 vilas do Accio_RP_Catalogo_de_Moradias.pdf permanecem honestamente como pending_capture ate captura in-game. Dormitorios e interiores de Hogwarts sao estritamente proibidos.",
+  "$description": "Catalogo canonico de vilas externas e lotes do sistema viccs-housing. Nenhum NPC/blip pre-criado e publicado automaticamente; acesso ocorre exclusivamente via NPCs criados no NPC Creator. As 7 vilas do Accio_RP_Catalogo_de_Moradias.pdf permanecem honestamente como pending_capture ate captura in-game. Dormitorios e interiores de Hogwarts sao estritamente proibidos.",
   "hub": {
     "id": "hogsmeade_hub",
     "label": "Praça Central de Hogsmeade (Hub Housing)",
     "areaId": "Overland",
     "regionId": "FT_CentralHogsmeade",
-    "coordsStatus": "verified",
-    "position": {
-      "x": 385297,
-      "y": -521734,
-      "z": -81896.8,
-      "yaw": 0
-    },
-    "npcs": [
-      {
-        "id": "housing_shop_hogsmeade",
-        "label": "Mercado de Mobílias · Hogsmeade",
-        "behaviorId": "housing_shop",
-        "position": {
-          "x": 385297,
-          "y": -521734,
-          "z": -81896.8,
-          "yaw": 0
-        }
-      },
-      {
-        "id": "housing_broker_hogsmeade",
-        "label": "Corretor de Moradias · Hogsmeade",
-        "behaviorId": "housing_broker",
-        "position": {
-          "x": 385647,
-          "y": -521734,
-          "z": -81896.8,
-          "yaw": 180
-        }
-      }
-    ]
+    "coordsStatus": "disabled",
+    "position": null,
+    "npcs": []
   },
   "villages": [
     {

@@ -604,6 +604,8 @@
         }
     });
 
+    window.addEventListener('housing:catalog:data', (ev) => handleIncoming('housing:catalog:data', ev.detail));
+    window.addEventListener('housing:catalog:open', (ev) => handleIncoming('housing:catalog:open', ev.detail));
     window.addEventListener('viccs:housing:catalog:data', (ev) => handleIncoming('housing:catalog:data', ev.detail));
     window.addEventListener('viccs:housing:catalog:open', (ev) => handleIncoming('housing:catalog:open', ev.detail));
 

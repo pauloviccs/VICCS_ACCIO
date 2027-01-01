@@ -13,6 +13,8 @@ const {
     buildAdminSpellCatalog,
     resolveStaffAccess,
     resolveServerMaxPlayers,
+    validateGiveItemRequest,
+    filterRadialActionsForAccess,
     buildCoordinatesPayload,
     buildWallLineTargets,
     formatAdminPlayerRow,
@@ -593,21 +595,80 @@ function buildCoordsSnapshot(player) {
     });
 }
 
-function emitStaffState(player, access) {
-    if (!player || player.connected === false) return;
-    player.emit('viccs:admin:permissions', JSON.stringify({
-        allowed: Boolean(access?.allowed),
+function readRealItemCatalogSafe() {
+    const inventoryApi = getOptApi('hmp-inventory');
+    if (!inventoryApi?.items?.list || typeof inventoryApi.items.list !== 'function') {
+        return { available: false, items: [] };
+    }
+    try {
+        const rawList = inventoryApi.items.list();
+        if (!Array.isArray(rawList)) {
+            return { available: false, items: [] };
+        }
+        const seen = new Set();
+        const items = [];
+        for (const def of rawList) {
+            const id = String(def?.name || '').trim();
+            if (!id) continue;
+            const lower = id.toLowerCase();
+            if (seen.has(lower)) continue;
+            seen.add(lower);
+            items.push({
+                id,
+                name: id,
+                label: String(def?.label || id),
+                description: String(def?.description || ''),
+                category: String(def?.category || 'Geral'),
+                kind: String(def?.kind || 'item'),
+                maxStack: Math.max(1, Math.min(999, Math.trunc(Number(def?.maxStack ?? def?.stack) || 1))),
+                native: Boolean(def?.native || def?.nativeId),
+                nativeId: def?.nativeId ? String(def.nativeId) : null,
+                holder: def?.holder ? String(def.holder) : null,
+                icon: def?.icon ? String(def.icon) : '',
+            });
+        }
+        items.sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'));
+        return { available: true, items };
+    } catch (_) {
+        return { available: false, items: [] };
+    }
+}
+
+function buildPermissionPayload(access, itemCatalogOverride = null) {
+    const allowed = Boolean(access?.allowed);
+    const caps = allowed && Array.isArray(access?.capabilities) ? [...access.capabilities] : [];
+    const payload = {
+        allowed,
         roleKey: access?.roleKey || 'user',
         roleLabel: access?.roleLabel || null,
-        capabilities: access?.capabilities || [],
+        capabilities: caps,
         shortcut: {
             enabled: config.featureToggles?.enableShortcut !== false,
             key: config.shortcut?.key || 'f4',
             priority: Number(config.shortcut?.priority) || 45,
         },
+        radialShortcut: {
+            enabled: config.featureToggles?.enableShortcut !== false,
+            key: config.shortcut?.radialKey || 'f6',
+            mode: config.shortcut?.radialMode || 'toggle',
+        },
+        radialActions: filterRadialActionsForAccess(access),
         coordsRefreshMs: Number(config.coords?.refreshIntervalMs) || 250,
         raycastRangeCm: Number(config.coords?.raycastRangeCm) || 15000,
-    }));
+    };
+    if (allowed && caps.includes('admin.items.give')) {
+        if (Array.isArray(itemCatalogOverride)) {
+            payload.itemCatalog = itemCatalogOverride;
+        } else {
+            payload.itemCatalog = readRealItemCatalogSafe().items;
+        }
+    }
+    return payload;
+}
+
+function emitStaffState(player, access) {
+    if (!player || player.connected === false) return;
+    player.emit('viccs:admin:permissions', JSON.stringify(buildPermissionPayload(access)));
 }
 
 function applyGodToPlayer(player, enabled) {
@@ -1788,6 +1849,313 @@ async function reviveAllPlayers(actor) {
     };
 }
 
+function applyHealAndNeeds(targetPlayer, actorPlayer = null) {
+    if (!targetPlayer) return { dead: false, healed: false };
+    if (isPlayerDead(targetPlayer)) {
+        return { dead: true, healed: false };
+    }
+    try {
+        if (typeof targetPlayer.endKneel === 'function') {
+            targetPlayer.endKneel();
+        }
+    } catch (_) {}
+    try {
+        if (typeof targetPlayer.setHealthRecovery === 'function') {
+            targetPlayer.setHealthRecovery(true);
+        }
+    } catch (_) {}
+    try {
+        targetPlayer.restoreVitals?.();
+    } catch (_) {}
+
+    const char = Core.characters?.active ? Core.characters.active(targetPlayer) : null;
+    targetPlayer.emit('viccs:admin:revive', JSON.stringify({ restoreNeeds: true, healOnly: true }));
+    Events.emit('viccs:needs:restoreAll', {
+        playerId: targetPlayer.id,
+        characterId: char?.id || null,
+        source: RESOURCE_NAME,
+    });
+    Events.emit('viccs:admin:playerHealed', {
+        playerId: targetPlayer.id,
+        characterId: char?.id || null,
+        actorPlayerId: actorPlayer?.id || null,
+        restoreNeeds: true,
+    });
+    return { dead: false, healed: true };
+}
+
+async function healPlayer(actor, targetId, reason = '') {
+    if (config.featureToggles?.allowHeal === false) {
+        return { ok: false, reason: 'Função de cura está desabilitada na configuração.' };
+    }
+    const perm = await hasCapability(actor, 'admin.heal');
+    if (!perm.ok) {
+        return { ok: false, reason: 'Sem permissão para curar jogadores.' };
+    }
+    const target = resolveOnlinePlayer(targetId);
+    if (!target) {
+        return { ok: false, reason: 'Jogador selecionado não está mais conectado.' };
+    }
+    const targetName = Core.characters?.active?.(target)?.name || target.nickname || `#${target.id}`;
+    if (isPlayerDead(target)) {
+        return {
+            ok: false,
+            reason: `${targetName} (#${target.id}) está morto/abatido. Use a ação Reviver.`,
+        };
+    }
+
+    applyHealAndNeeds(target, actor);
+    const cleanReason = String(reason || '').replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 180)
+        || 'Painel Admin (Curar + Necessidades)';
+    await recordAudit(actor, 'admin.heal.player', target, cleanReason, {
+        targetPlayerId: target.id,
+        restoredNeeds: true,
+    });
+
+    if (Number(target.id) !== Number(actor.id)) {
+        ViccsUi.notify?.(target, {
+            title: 'Cura Ministerial',
+            description: 'Sua vida e suas necessidades foram restauradas pela equipe administrativa.',
+            tone: 'success',
+        });
+    }
+    ViccsUi.audioCue?.(actor, 'uiConfirm', 1.5);
+    return {
+        ok: true,
+        message: `${targetName} (#${target.id}) curado com vida, estamina, mana e necessidades restauradas.`,
+    };
+}
+
+async function healAllPlayers(actor, reason = '') {
+    if (config.featureToggles?.allowHeal === false) {
+        return { ok: false, reason: 'Função de cura está desabilitada na configuração.' };
+    }
+    const perm = await hasCapability(actor, 'admin.heal.all');
+    if (!perm.ok) {
+        return { ok: false, reason: 'Sem permissão para curar todos os jogadores.' };
+    }
+
+    const online = listOnlinePlayers();
+    let count = 0;
+    let skippedDead = 0;
+    for (const p of online) {
+        const res = applyHealAndNeeds(p, actor);
+        if (res.dead) {
+            skippedDead += 1;
+            continue;
+        }
+        if (res.healed) {
+            count += 1;
+            if (Number(p.id) !== Number(actor.id)) {
+                ViccsUi.notify?.(p, {
+                    title: 'Cura Geral',
+                    description: 'A equipe administrativa curou todos os bruxos vivos e restaurou suas necessidades.',
+                    tone: 'success',
+                });
+            }
+        }
+    }
+
+    const cleanReason = String(reason || '').replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 180)
+        || 'Painel Admin (Curar Todos)';
+    await recordAudit(actor, 'admin.heal.all', null, cleanReason, {
+        totalHealed: count,
+        skippedDead,
+    });
+    ViccsUi.audioCue?.(actor, 'uiConfirm', 1.5);
+    const deadNote = skippedDead > 0 ? ` (${skippedDead} morto(s) ignorado(s) — use Reviver)` : '';
+    return {
+        ok: true,
+        count,
+        skippedDead,
+        message: `${count} jogador(es) vivo(s) curado(s) com sucesso${deadNote}.`,
+    };
+}
+
+async function listAdminItemCatalog(actor) {
+    if (config.featureToggles?.allowGiveItems === false) {
+        return { ok: false, reason: 'Entrega de itens está desabilitada na configuração.' };
+    }
+    const perm = await hasCapability(actor, 'admin.items.give');
+    if (!perm.ok) {
+        return { ok: false, reason: 'Sem permissão para consultar o catálogo de itens administrativos.' };
+    }
+    const catalog = readRealItemCatalogSafe();
+    if (!catalog.available) {
+        return {
+            ok: true,
+            available: false,
+            items: [],
+            message: 'Catálogo de hmp-inventory indisponível no momento.',
+        };
+    }
+    return {
+        ok: true,
+        available: true,
+        items: catalog.items,
+    };
+}
+
+function deliverNativeGiveCallback(target, nativeId, quantity) {
+    return new Promise((resolve, reject) => {
+        if (!target?.inventory || typeof target.inventory.give !== 'function') {
+            reject(new Error('API nativa player.inventory.give indisponível.'));
+            return;
+        }
+        try {
+            let settled = false;
+            const ret = target.inventory.give(nativeId, quantity, {}, (err) => {
+                if (settled) return;
+                settled = true;
+                if (err) reject(new Error(err.message || String(err)));
+                else resolve(quantity);
+            });
+            if (ret && typeof ret.then === 'function') {
+                ret.then((v) => {
+                    if (settled) return;
+                    settled = true;
+                    resolve(Number(v) || quantity);
+                }).catch((e) => {
+                    if (settled) return;
+                    settled = true;
+                    reject(e);
+                });
+            } else if (target.inventory.give.length < 4 && !settled) {
+                settled = true;
+                resolve(quantity);
+            }
+        } catch (err) {
+            reject(err);
+        }
+    });
+}
+
+async function giveItemToPlayer(actor, { targetId, itemId, quantity, reason } = {}) {
+    if (config.featureToggles?.allowGiveItems === false) {
+        return { ok: false, reason: 'Entrega de itens está desabilitada na configuração.' };
+    }
+    const perm = await hasCapability(actor, 'admin.items.give');
+    if (!perm.ok) {
+        return { ok: false, reason: 'Sem permissão para entregar itens.' };
+    }
+
+    const inventoryApi = getOptApi('hmp-inventory');
+    const catalog = readRealItemCatalogSafe();
+    if (!inventoryApi || !catalog.available) {
+        return { ok: false, reason: 'O módulo hmp-inventory não está disponível no momento.' };
+    }
+
+    const check = validateGiveItemRequest({
+        targetId,
+        itemId,
+        quantity,
+        reason,
+        catalogIds: catalog.items.map((item) => item.id),
+    });
+    if (!check.ok) {
+        return check;
+    }
+
+    const target = resolveOnlinePlayer(check.targetId);
+    if (!target) {
+        return { ok: false, reason: 'Jogador selecionado não está mais conectado.' };
+    }
+    const char = Core.characters?.active ? Core.characters.active(target) : null;
+    if (Core.characters?.active && !char) {
+        return { ok: false, reason: 'Este jogador ainda não selecionou um personagem ativo.' };
+    }
+
+    const canonicalItem = catalog.items.find((item) => item.id.toLowerCase() === check.itemId.toLowerCase());
+    if (!canonicalItem) {
+        return { ok: false, reason: `Item "${check.itemId}" não encontrado no catálogo real de hmp-inventory.` };
+    }
+
+    let deliveryMethod = '';
+    try {
+        if (typeof inventoryApi.inventory?.add === 'function') {
+            const added = await inventoryApi.inventory.add(target, canonicalItem.id, check.quantity);
+            if (typeof added === 'number' && added <= 0) {
+                return { ok: false, reason: `Não foi possível adicionar "${canonicalItem.label}" ao inventário do jogador (cheio ou rejeitado).` };
+            }
+            deliveryMethod = 'hmp-inventory.inventory.add';
+        } else if (canonicalItem.nativeId && typeof inventoryApi.native?.give === 'function') {
+            const given = await inventoryApi.native.give(target, canonicalItem.nativeId, check.quantity);
+            if (typeof given === 'number' && given <= 0) {
+                return { ok: false, reason: `Não foi possível entregar o item nativo "${canonicalItem.label}".` };
+            }
+            deliveryMethod = 'hmp-inventory.native.give';
+        } else if (typeof target.inventory?.add === 'function') {
+            await target.inventory.add(canonicalItem.id, check.quantity);
+            deliveryMethod = 'target.inventory.add';
+        } else if (canonicalItem.nativeId && typeof target.inventory?.give === 'function') {
+            await deliverNativeGiveCallback(target, canonicalItem.nativeId, check.quantity);
+            deliveryMethod = 'target.inventory.give';
+        } else {
+            return { ok: false, reason: 'Nenhuma API de entrega de itens disponível em hmp-inventory.' };
+        }
+    } catch (err) {
+        return {
+            ok: false,
+            reason: err instanceof Error ? err.message : 'Falha ao entregar o item ao jogador.',
+        };
+    }
+
+    const targetName = char?.name || target.nickname || `#${target.id}`;
+    await recordAudit(actor, 'admin.items.give', target, check.reason, {
+        targetPlayerId: target.id,
+        itemId: canonicalItem.id,
+        itemLabel: canonicalItem.label,
+        quantity: check.quantity,
+        reason: check.reason,
+        deliveryMethod,
+    });
+
+    if (Number(target.id) !== Number(actor.id)) {
+        ViccsUi.notify?.(target, {
+            title: 'Entrega Ministerial',
+            description: `Você recebeu ${check.quantity}x ${canonicalItem.label} (${check.reason}).`,
+            tone: 'success',
+        });
+    }
+    ViccsUi.audioCue?.(actor, 'uiConfirm', 1.5);
+    return {
+        ok: true,
+        itemId: canonicalItem.id,
+        itemLabel: canonicalItem.label,
+        quantity: check.quantity,
+        message: `Entregue ${check.quantity}x ${canonicalItem.label} para ${targetName} (#${target.id}).`,
+    };
+}
+
+async function buildRadialPayload(player, accessOverride = null) {
+    const access = accessOverride || await getAccess(player);
+    if (!access.allowed) {
+        return {
+            ...buildPermissionPayload(access),
+            isBootstrapped: false,
+            selfPlayerId: Number(player?.id || 0) || null,
+            states: buildAdminStates(player.id),
+            players: [],
+            teleportCatalog: [],
+            maxPlayers: resolveServerMaxPlayers(),
+        };
+    }
+    const permPayload = buildPermissionPayload(access);
+    const players = await buildPlayersList(player);
+    const teleportCatalog = access.capabilities.includes('admin.teleport.maps') || access.capabilities.includes('*')
+        ? (Array.isArray(config.teleportCatalog) ? config.teleportCatalog : [])
+        : [];
+    return {
+        ...permPayload,
+        isBootstrapped: Boolean(access.isBootstrapped),
+        selfPlayerId: Number(player?.id || 0) || null,
+        states: buildAdminStates(player.id),
+        players,
+        teleportCatalog,
+        maxPlayers: resolveServerMaxPlayers(),
+    };
+}
+
 async function resetPlayerCharacterCreation(actor, targetId) {
     if (config.featureToggles?.allowCharacterReset === false) {
         return { ok: false, reason: 'Reinício de criação está desabilitado na configuração.' };
@@ -2193,14 +2561,25 @@ async function togglePanel(player) {
 
 async function handlePanelAction(player, raw) {
     if (!player || !actionLimiter.allow(player.id)) return;
+    const payload = parseJsonSafe(raw, {});
+    const action = String(payload.action || '').trim();
     const access = await getAccess(player);
     if (!access.allowed) {
         closePanel(player);
+        await recordAudit(
+            player,
+            'admin.radial.denied',
+            player,
+            `Tentativa não autorizada de ação admin (${action || 'desconhecida'})`,
+            { action: action || 'unknown', playerId: player.id },
+        );
+        player.emit('viccs:admin:feedback', JSON.stringify({
+            ok: false,
+            denied: true,
+            message: 'Acesso negado: esta ação é exclusiva para moderadores e administradores.',
+        }));
         return;
     }
-
-    const payload = parseJsonSafe(raw, {});
-    const action = String(payload.action || '').trim();
 
     if (action === 'refresh-players') {
         const players = await buildPlayersList(player);
@@ -2383,6 +2762,62 @@ async function handlePanelAction(player, raw) {
                 message: res.ok ? res.message : res.reason,
             }));
         }
+        return;
+    }
+
+    if (action === 'heal-player') {
+        const res = await healPlayer(player, Number(payload.targetId), payload.reason || '');
+        const players = await buildPlayersList(player);
+        player.emit('viccs:admin:players', JSON.stringify({ players, maxPlayers: resolveServerMaxPlayers() }));
+        player.emit('viccs:admin:feedback', JSON.stringify({
+            ok: res.ok,
+            message: res.ok ? res.message : res.reason,
+        }));
+        return;
+    }
+
+    if (action === 'heal-all') {
+        const res = await healAllPlayers(player, payload.reason || '');
+        const players = await buildPlayersList(player);
+        player.emit('viccs:admin:players', JSON.stringify({ players, maxPlayers: resolveServerMaxPlayers() }));
+        player.emit('viccs:admin:feedback', JSON.stringify({
+            ok: res.ok,
+            message: res.ok ? res.message : res.reason,
+        }));
+        return;
+    }
+
+    if (action === 'list-items') {
+        const res = await listAdminItemCatalog(player);
+        if (!res.ok) {
+            player.emit('viccs:admin:feedback', JSON.stringify({ ok: false, message: res.reason }));
+            return;
+        }
+        player.emit('viccs:admin:itemCatalog', JSON.stringify({
+            available: res.available,
+            items: res.items,
+            message: res.message || null,
+        }));
+        return;
+    }
+
+    if (action === 'give-item') {
+        const res = await giveItemToPlayer(player, {
+            targetId: payload.targetId,
+            itemId: payload.itemId,
+            quantity: payload.quantity ?? payload.amount,
+            reason: payload.reason,
+        });
+        player.emit('viccs:admin:feedback', JSON.stringify({
+            ok: res.ok,
+            message: res.ok ? res.message : res.reason,
+        }));
+        return;
+    }
+
+    if (action === 'open-radial' || action === 'radial-sync') {
+        const radialPayload = await buildRadialPayload(player, access);
+        player.emit('viccs:admin:radial:sync', JSON.stringify(radialPayload));
         return;
     }
 
@@ -2961,6 +3396,10 @@ const handlers = {
     inspectInventory: inspectPlayerInventory,
     revivePlayer,
     reviveAllPlayers,
+    healPlayer,
+    healAllPlayers,
+    listAdminItemCatalog,
+    giveItemToPlayer,
     testOllivandersWand: triggerOllivandersWandTest,
 };
 
@@ -2993,6 +3432,14 @@ Exports.register('panel', {
 Exports.register('revive', {
     player: revivePlayer,
     all: reviveAllPlayers,
+});
+Exports.register('radial', {
+    getActions: async (player) => filterRadialActionsForAccess(await getAccess(player)),
+    buildPayload: (player) => buildRadialPayload(player),
+    healPlayer,
+    healAllPlayers,
+    listItems: listAdminItemCatalog,
+    giveItem: giveItemToPlayer,
 });
 Exports.register('blips', {
     list: () => blipsStore.list(),
@@ -3028,6 +3475,10 @@ Events.onClient('viccs:admin:closed', (player) => {
 });
 
 Events.onClient('viccs:admin:action', (player, raw) => {
+    void handlePanelAction(player, raw);
+});
+
+Events.onClient('viccs:admin:panelAction', (player, raw) => {
     void handlePanelAction(player, raw);
 });
 

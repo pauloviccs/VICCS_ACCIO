@@ -8,8 +8,10 @@
 const Hmp = Imports.get('hmp-lib');
 
 const PANEL_URL = 'fw://resources/viccs-admin/ui/panel/index.html';
+const RADIAL_VIEW_URL = 'fw://resources/viccs-admin/ui/radial/index.html';
 const WALL_URL = 'fw://resources/viccs-admin/ui/wall/index.html';
 const LEASE_OWNER = { resource: 'viccs-admin', id: 'panel' };
+const RADIAL_LEASE_OWNER = { resource: 'viccs-admin', id: 'radial' };
 
 const DEFAULT_MOVEMENT = {
     forward: 'w',
@@ -27,6 +29,26 @@ let panelReady = false;
 let panelOpen = false;
 let panelLease = null;
 let pendingPanelData = null;
+
+let radialView = -1;
+let radialReady = false;
+let radialOpen = false;
+let radialLease = null;
+let pendingRadialOpen = false;
+
+let lastPanelData = {
+    house: null,
+    players: [],
+    maxPlayers: null,
+    teleportCatalog: [],
+    itemCatalog: [],
+    states: {
+        godMode: false,
+        noclip: false,
+        wallLines: false,
+        directorCam: false,
+    },
+};
 
 let wallView = -1;
 let wallReady = false;
@@ -86,6 +108,7 @@ let staffState = {
     coordsRefreshMs: 250,
     raycastRangeCm: 15000,
     shortcut: { enabled: true, key: 'f4', priority: 45 },
+    radialShortcut: { enabled: true, key: 'f6', mode: 'toggle', priority: 46 },
 };
 const shortcutDisposers = [];
 
@@ -897,7 +920,230 @@ function ensurePanelView() {
     return true;
 }
 
+function resetCachedPanelData() {
+    lastPanelData = {
+        house: null,
+        players: [],
+        maxPlayers: null,
+        teleportCatalog: [],
+        itemCatalog: [],
+        states: {
+            godMode: false,
+            noclip: false,
+            wallLines: false,
+            directorCam: false,
+        },
+    };
+}
+
+function getCurrentStates() {
+    return {
+        godMode: godActive,
+        noclip: noclipActive,
+        wallLines: wallActive,
+        directorCam: directorActive,
+    };
+}
+
+function resolveSelfPlayerId() {
+    const direct = Number(staffState.playerId ?? lastPanelData.selfPlayerId ?? 0);
+    if (Number.isSafeInteger(direct) && direct > 0) return direct;
+    if (Array.isArray(lastPanelData.players)) {
+        const selfRow = lastPanelData.players.find((p) => p && p.isSelf);
+        const rowId = Number(selfRow?.playerId);
+        if (Number.isSafeInteger(rowId) && rowId > 0) return rowId;
+    }
+    try {
+        const localId = Number(typeof LocalPlayer !== 'undefined' ? LocalPlayer?.id : 0);
+        if (Number.isSafeInteger(localId) && localId > 0) return localId;
+    } catch (_) { }
+    return null;
+}
+
+function buildRadialStatePayload() {
+    const caps = Array.isArray(staffState.capabilities) ? staffState.capabilities : [];
+    const canGiveItems = caps.includes('*') || caps.includes('admin.items.give');
+    const radialShortcut = staffState.radialShortcut || { enabled: true, key: 'f6', mode: 'toggle', priority: 46 };
+    const house = lastPanelData.house || null;
+    return {
+        allowed: Boolean(staffState.allowed),
+        roleKey: staffState.roleKey || 'user',
+        roleLabel: staffState.roleLabel || null,
+        isBootstrapped: Boolean(staffState.isBootstrapped),
+        selfPlayerId: resolveSelfPlayerId(),
+        capabilities: caps,
+        radialActions: Array.isArray(staffState.radialActions) ? staffState.radialActions : [],
+        radialShortcut,
+        radialKey: String(radialShortcut.key || 'f6').toUpperCase(),
+        shortcut: staffState.shortcut || { enabled: true, key: 'f4', priority: 45 },
+        house,
+        theme: house,
+        states: getCurrentStates(),
+        players: Array.isArray(lastPanelData.players) ? lastPanelData.players : [],
+        maxPlayers: lastPanelData.maxPlayers ?? null,
+        teleportCatalog: Array.isArray(lastPanelData.teleportCatalog) ? lastPanelData.teleportCatalog : [],
+        itemCatalog: canGiveItems && Array.isArray(lastPanelData.itemCatalog) ? lastPanelData.itemCatalog : [],
+    };
+}
+
+function emitRadialSnapshotIfOpen() {
+    if (radialOpen && radialView >= 0 && radialReady) {
+        const snap = buildRadialStatePayload();
+        Web.emit(radialView, 'viccs:admin:radial:state', snap);
+    }
+}
+
+function releaseRadialLease() {
+    if (radialLease) {
+        try { radialLease.release(); } catch (_) { }
+        radialLease = null;
+    }
+}
+
+function handleRadialAction(raw) {
+    const payload = parseJsonSafe(raw, {});
+    if (!staffState.allowed) {
+        destroyRadialView();
+        return;
+    }
+    const action = String(payload?.action || '').trim();
+    if (!action) return;
+
+    if (action === 'open-panel-f4' || action === 'open-panel') {
+        closeRadial();
+        Events.emitServer('viccs:admin:toggle', '{}');
+        return;
+    }
+
+    if (action === 'open-builder' && !String(payload?.pin || '').trim()) {
+        closeRadial();
+        Events.emitServer('viccs:admin:toggle', '{}');
+        notifyClient('Digite o PIN do Build Mode no painel F4.', 'inform', 'Radial Admin');
+        return;
+    }
+
+    if (action === 'open-polyzone' || action === 'open-quests-editor' || action === 'open-builder') {
+        closeRadial();
+    }
+
+    const forward = { ...payload, action };
+    if (forward.self === true && !(Number(forward.targetId) > 0)) {
+        const selfId = resolveSelfPlayerId();
+        if (selfId) forward.targetId = selfId;
+    }
+    Events.emitServer('viccs:admin:panelAction', JSON.stringify(forward));
+}
+
+function ensureRadialView() {
+    if (!staffState.allowed) return false;
+    if (radialView >= 0) return true;
+    radialView = Web.createView(RADIAL_VIEW_URL, { visible: false, focus: false, zIndex: 230 });
+    if (radialView < 0) return false;
+
+    Web.on(radialView, 'ready', () => {
+        radialReady = true;
+        if (!staffState.allowed) {
+            destroyRadialView();
+            return;
+        }
+        if (pendingRadialOpen) {
+            pendingRadialOpen = false;
+            openRadial();
+        }
+    });
+
+    Web.on(radialView, 'close', () => {
+        closeRadial();
+    });
+
+    Web.on(radialView, 'refresh', () => {
+        if (!staffState.allowed) {
+            destroyRadialView();
+            return;
+        }
+        Events.emitServer('viccs:admin:panelAction', JSON.stringify({ action: 'radial-sync' }));
+    });
+
+    Web.on(radialView, 'action', (raw) => {
+        handleRadialAction(raw);
+    });
+
+    return true;
+}
+
+function openRadial() {
+    if (!staffState.allowed) {
+        destroyRadialView();
+        return false;
+    }
+    if (panelOpen) {
+        closePanel(true);
+    }
+    if (!ensureRadialView() || !radialReady) {
+        pendingRadialOpen = true;
+        return false;
+    }
+    pendingRadialOpen = false;
+    if (!radialOpen) {
+        radialLease = Hmp.input.controls.acquire(RADIAL_LEASE_OWNER);
+        try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-admin:radial', open: true })); } catch (_) { }
+        Web.showView(radialView);
+        Web.focusView(radialView);
+        radialOpen = true;
+    }
+    const payload = buildRadialStatePayload();
+    Web.emit(radialView, 'viccs:admin:radial:open', payload);
+    if (payload.house) {
+        Web.emit(radialView, 'viccs:admin:theme', { house: payload.house });
+    }
+    Events.emitServer('viccs:admin:panelAction', JSON.stringify({ action: 'radial-sync' }));
+    return true;
+}
+
+function closeRadial() {
+    pendingRadialOpen = false;
+    if (radialView >= 0) {
+        try { Web.focusView(radialView, false); } catch (_) { }
+        if (radialReady) {
+            try { Web.emit(radialView, 'viccs:admin:radial:close', {}); } catch (_) { }
+        }
+        try { Web.hideView(radialView); } catch (_) { }
+    }
+    const wasOpen = radialOpen;
+    radialOpen = false;
+    releaseRadialLease();
+    if (wasOpen) {
+        try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-admin:radial', open: false })); } catch (_) { }
+        try { Events.emit('viccs:ui:overlayClosed', JSON.stringify({ source: 'viccs-admin:radial' })); } catch (_) { }
+    }
+}
+
+function destroyRadialView() {
+    closeRadial();
+    if (radialView >= 0) {
+        const viewId = radialView;
+        radialView = -1;
+        radialReady = false;
+        try { Web.destroyView(viewId); } catch (_) { }
+    } else {
+        radialReady = false;
+    }
+}
+
 function openPanel(data) {
+    if (radialOpen) {
+        closeRadial();
+    }
+    if (data && typeof data === 'object') {
+        if (data.house) lastPanelData.house = data.house;
+        if (Array.isArray(data.players)) lastPanelData.players = data.players;
+        if (data.maxPlayers !== undefined) lastPanelData.maxPlayers = data.maxPlayers;
+        if (Array.isArray(data.teleportCatalog)) lastPanelData.teleportCatalog = data.teleportCatalog;
+        if (Array.isArray(data.itemCatalog)) lastPanelData.itemCatalog = data.itemCatalog;
+        if (data.states && typeof data.states === 'object') {
+            lastPanelData.states = { ...lastPanelData.states, ...data.states };
+        }
+    }
     if (!ensurePanelView() || !panelReady) {
         pendingPanelData = data;
         return;
@@ -936,6 +1182,11 @@ function closePanel(notifyServer = false) {
     }
 }
 
+function resolveRadialShortcutKey() {
+    const raw = staffState.radialShortcut?.key || staffState.shortcut?.radialKey || 'f6';
+    return String(raw).trim().toLowerCase() || 'f6';
+}
+
 function registerShortcuts() {
     while (shortcutDisposers.length > 0) {
         const dispose = shortcutDisposers.pop();
@@ -952,61 +1203,202 @@ function registerShortcuts() {
             key,
             state: 'down',
             priority: Number(staffState.shortcut?.priority) || 45,
-            when: () => staffState.allowed && (!Hmp.input.controls.held() || panelOpen),
+            when: () => staffState.allowed && (!Hmp.input.controls.held() || panelOpen || radialOpen),
             handler: () => {
+                if (radialOpen) closeRadial();
                 Events.emitServer('viccs:admin:toggle', '{}');
             },
         });
         if (typeof toggleDispose === 'function') shortcutDisposers.push(toggleDispose);
     }
 
-    const escCloseDispose = Hmp.input.shortcuts.register({
-        resource: 'viccs-admin',
-        id: 'staff-panel-esc-close',
-        key: 'escape',
-        state: 'down',
-        priority: 68,
-        when: () => panelOpen,
-        handler: () => closePanel(true),
-    });
-    if (typeof escCloseDispose === 'function') shortcutDisposers.push(escCloseDispose);
+    if (staffState.allowed && staffState.radialShortcut?.enabled !== false) {
+        const radialKey = resolveRadialShortcutKey();
+        const radialToggleDispose = Hmp.input.shortcuts.register({
+            resource: 'viccs-admin',
+            id: 'staff-radial-toggle',
+            key: radialKey,
+            state: 'down',
+            priority: Number(staffState.radialShortcut?.priority) || 46,
+            when: () => staffState.allowed && (!Hmp.input.controls.held() || radialOpen || panelOpen),
+            handler: () => {
+                if (!staffState.allowed) return;
+                if (radialOpen) {
+                    closeRadial();
+                    return;
+                }
+                if (panelOpen) {
+                    closePanel(true);
+                }
+                openRadial();
+            },
+        });
+        if (typeof radialToggleDispose === 'function') shortcutDisposers.push(radialToggleDispose);
 
-    const escDirectorDispose = Hmp.input.shortcuts.register({
-        resource: 'viccs-admin',
-        id: 'director-cam-esc-exit',
-        key: 'escape',
-        state: 'down',
-        priority: 72,
-        when: () => directorActive && !panelOpen,
-        handler: () => disableDirectorCam({ notifyServer: true, reason: 'esc_key' }),
-    });
-    if (typeof escDirectorDispose === 'function') shortcutDisposers.push(escDirectorDispose);
+        const radialEscDispose = Hmp.input.shortcuts.register({
+            resource: 'viccs-admin',
+            id: 'staff-radial-esc-close',
+            key: 'escape',
+            state: 'down',
+            priority: 74,
+            when: () => radialOpen,
+            handler: () => closeRadial(),
+        });
+        if (typeof radialEscDispose === 'function') shortcutDisposers.push(radialEscDispose);
+
+        const escCloseDispose = Hmp.input.shortcuts.register({
+            resource: 'viccs-admin',
+            id: 'staff-panel-esc-close',
+            key: 'escape',
+            state: 'down',
+            priority: 68,
+            when: () => panelOpen,
+            handler: () => closePanel(true),
+        });
+        if (typeof escCloseDispose === 'function') shortcutDisposers.push(escCloseDispose);
+
+        const escDirectorDispose = Hmp.input.shortcuts.register({
+            resource: 'viccs-admin',
+            id: 'director-cam-esc-exit',
+            key: 'escape',
+            state: 'down',
+            priority: 72,
+            when: () => directorActive && !panelOpen && !radialOpen,
+            handler: () => disableDirectorCam({ notifyServer: true, reason: 'esc_key' }),
+        });
+        if (typeof escDirectorDispose === 'function') shortcutDisposers.push(escDirectorDispose);
+    }
 }
 
 Events.on('viccs:admin:permissions', (raw) => {
     const next = parseJsonSafe(raw, {});
-    staffState = {
-        ...staffState,
-        ...next,
-        allowed: Boolean(next.allowed),
-    };
-    if (!staffState.allowed) {
+    const allowed = Boolean(next.allowed);
+    if (allowed) {
+        const nextCaps = Array.isArray(next.capabilities)
+            ? next.capabilities
+            : (Array.isArray(staffState.capabilities) ? staffState.capabilities : []);
+        const canGiveItems = nextCaps.includes('*') || nextCaps.includes('admin.items.give');
+        const nextRadialShortcut = next.radialShortcut
+            ? { ...next.radialShortcut }
+            : (next.shortcut?.radialKey
+                ? {
+                    enabled: next.shortcut.enabled !== false,
+                    key: next.shortcut.radialKey,
+                    mode: next.shortcut.radialMode || 'toggle',
+                    priority: Number(staffState.radialShortcut?.priority) || 46,
+                }
+                : (staffState.radialShortcut || { enabled: true, key: 'f6', mode: 'toggle', priority: 46 }));
+        staffState = {
+            ...staffState,
+            ...next,
+            allowed: true,
+            capabilities: nextCaps,
+            radialShortcut: nextRadialShortcut,
+        };
+        if (canGiveItems && Array.isArray(next.itemCatalog)) {
+            lastPanelData.itemCatalog = next.itemCatalog;
+        } else if (!canGiveItems) {
+            lastPanelData.itemCatalog = [];
+        }
+        emitRadialSnapshotIfOpen();
+    } else {
+        staffState = {
+            allowed: false,
+            roleKey: 'user',
+            roleLabel: null,
+            capabilities: [],
+            radialActions: [],
+            coordsRefreshMs: Number(next.coordsRefreshMs ?? staffState.coordsRefreshMs) || 250,
+            raycastRangeCm: Number(next.raycastRangeCm ?? staffState.raycastRangeCm) || 15000,
+            shortcut: next.shortcut || staffState.shortcut,
+            radialShortcut: next.radialShortcut || staffState.radialShortcut,
+        };
+        resetCachedPanelData();
         setGodMode(false);
         disableNoClip();
         disableDirectorCam();
         setWallLinesState({ enabled: false });
         closePanel(false);
+        destroyRadialView();
     }
     registerShortcuts();
 });
 
 Events.on('viccs:admin:open', (raw) => openPanel(parseJsonSafe(raw, {})));
 Events.on('viccs:admin:close', () => closePanel(false));
-Events.on('viccs:ui:nativeMenu:closeCustom', () => closePanel(true));
+Events.on('viccs:ui:nativeMenu:closeCustom', () => {
+    closePanel(true);
+    closeRadial();
+});
 
 Events.on('viccs:admin:players', (raw) => {
+    const data = parseJsonSafe(raw, {});
+    if (Array.isArray(data.players)) lastPanelData.players = data.players;
+    if (data.maxPlayers !== undefined) lastPanelData.maxPlayers = data.maxPlayers;
     if (panelOpen && panelView >= 0 && panelReady) {
-        Web.emit(panelView, 'viccs:admin:players', parseJsonSafe(raw, {}));
+        Web.emit(panelView, 'viccs:admin:players', data);
+    }
+    emitRadialSnapshotIfOpen();
+});
+
+Events.on('viccs:admin:radial:sync', (raw) => {
+    const data = parseJsonSafe(raw, {});
+    if (data && data.allowed === false) {
+        staffState = {
+            ...staffState,
+            allowed: false,
+            roleKey: 'user',
+            roleLabel: null,
+            capabilities: [],
+            radialActions: [],
+        };
+        resetCachedPanelData();
+        destroyRadialView();
+        registerShortcuts();
+        return;
+    }
+    if (!data || typeof data !== 'object') return;
+    if (data.allowed !== undefined) {
+        staffState = {
+            ...staffState,
+            allowed: Boolean(data.allowed),
+            roleKey: data.roleKey ?? staffState.roleKey,
+            roleLabel: data.roleLabel ?? staffState.roleLabel,
+            capabilities: Array.isArray(data.capabilities) ? data.capabilities : (staffState.capabilities || []),
+            radialActions: Array.isArray(data.radialActions) ? data.radialActions : (staffState.radialActions || []),
+            shortcut: data.shortcut || staffState.shortcut,
+            radialShortcut: data.radialShortcut || staffState.radialShortcut,
+        };
+    }
+    const syncCaps = Array.isArray(staffState.capabilities) ? staffState.capabilities : [];
+    const canGiveItemsSync = syncCaps.includes('*') || syncCaps.includes('admin.items.give');
+    if (Array.isArray(data.players)) lastPanelData.players = data.players;
+    if (data.maxPlayers !== undefined) lastPanelData.maxPlayers = data.maxPlayers;
+    if (Array.isArray(data.teleportCatalog)) lastPanelData.teleportCatalog = data.teleportCatalog;
+    if (Array.isArray(data.itemCatalog)) {
+        lastPanelData.itemCatalog = canGiveItemsSync ? data.itemCatalog : [];
+    } else if (!canGiveItemsSync) {
+        lastPanelData.itemCatalog = [];
+    }
+    if ('isBootstrapped' in data) staffState.isBootstrapped = Boolean(data.isBootstrapped);
+    if (data.states && typeof data.states === 'object') {
+        lastPanelData.states = { ...lastPanelData.states, ...data.states };
+    }
+    if (data.house) lastPanelData.house = data.house;
+    emitRadialSnapshotIfOpen();
+    if (panelOpen && panelView >= 0 && panelReady && Array.isArray(data.players)) {
+        Web.emit(panelView, 'viccs:admin:players', { players: data.players, maxPlayers: lastPanelData.maxPlayers });
+    }
+});
+
+Events.on('viccs:admin:itemCatalog', (raw) => {
+    const data = parseJsonSafe(raw, {});
+    if (Array.isArray(data.items)) {
+        lastPanelData.itemCatalog = data.items;
+    }
+    emitRadialSnapshotIfOpen();
+    if (panelOpen && panelView >= 0 && panelReady) {
+        Web.emit(panelView, 'viccs:admin:itemCatalog', data);
     }
 });
 
@@ -1072,9 +1464,16 @@ Events.on('viccs:admin:schoolData', (raw) => {
 
 Events.on('viccs:admin:feedback', (raw) => {
     const data = parseJsonSafe(raw, {});
+    let delivered = false;
     if (panelOpen && panelView >= 0 && panelReady) {
         Web.emit(panelView, 'viccs:admin:feedback', data);
-    } else if (data?.message) {
+        delivered = true;
+    }
+    if (radialOpen && radialView >= 0 && radialReady) {
+        Web.emit(radialView, 'viccs:admin:radial:feedback', data);
+        delivered = true;
+    }
+    if (!delivered && data?.message) {
         notifyClient(data.message, data.ok === false ? 'error' : 'inform', 'Painel Admin');
     }
 });
@@ -1082,6 +1481,8 @@ Events.on('viccs:admin:feedback', (raw) => {
 Events.on('viccs:admin:god', (raw) => {
     const cmd = parseJsonSafe(raw, { enabled: false });
     setGodMode(cmd.enabled === true, cmd.maintainMs);
+    lastPanelData.states.godMode = godActive;
+    emitRadialSnapshotIfOpen();
 });
 
 Events.on('viccs:admin:revive', () => {
@@ -1092,12 +1493,16 @@ Events.on('viccs:admin:noclip', (raw) => {
     const cmd = parseJsonSafe(raw, { enabled: false });
     if (cmd.enabled) enableNoClip(cmd);
     else disableNoClip();
+    lastPanelData.states.noclip = noclipActive;
+    emitRadialSnapshotIfOpen();
 });
 
 Events.on('viccs:admin:director', (raw) => {
     const cmd = parseJsonSafe(raw, { enabled: false });
     if (cmd.enabled) enableDirectorCam(cmd);
     else disableDirectorCam();
+    lastPanelData.states.directorCam = directorActive;
+    emitRadialSnapshotIfOpen();
 });
 
 Events.on('viccs:admin:director:update', (raw) => {
@@ -1123,6 +1528,8 @@ Events.on('viccs:admin:noclip:syncPosition', (raw) => {
 
 Events.on('viccs:admin:wall:state', (raw) => {
     setWallLinesState(parseJsonSafe(raw, { enabled: false }));
+    lastPanelData.states.wallLines = wallActive;
+    emitRadialSnapshotIfOpen();
 });
 
 Events.on('viccs:admin:wall:data', (raw) => {
@@ -1132,8 +1539,14 @@ Events.on('viccs:admin:wall:data', (raw) => {
 
 Events.on('viccs:theme:changed', (raw) => {
     const data = parseJsonSafe(raw, {});
-    if (panelView >= 0 && panelReady && data?.house) {
-        Web.emit(panelView, 'viccs:admin:theme', { house: data.house });
+    if (data?.house) {
+        lastPanelData.house = data.house;
+        if (panelView >= 0 && panelReady) {
+            Web.emit(panelView, 'viccs:admin:theme', { house: data.house });
+        }
+        if (radialOpen && radialView >= 0 && radialReady) {
+            Web.emit(radialView, 'viccs:admin:theme', { house: data.house });
+        }
     }
 });
 
@@ -1147,6 +1560,7 @@ Events.on('worldReady', () => {
         setLocallyHidden(false);
     }
     closePanel(false);
+    closeRadial();
     ensurePanelView();
     ensureWallView();
     registerShortcuts();
@@ -1166,6 +1580,7 @@ Events.on('resourceStop', (name) => {
     stopLandingProtection();
     setWallLinesState({ enabled: false });
     closePanel(false);
+    destroyRadialView();
     if (panelView >= 0) Web.destroyView(panelView);
     if (wallView >= 0) Web.destroyView(wallView);
     panelView = -1;

@@ -12,7 +12,7 @@
         <section id="studio-panel" class="frame admin-shell">
             <header class="admin-header">
                 <div class="admin-identity">
-                    <div class="admin-seal" aria-hidden="true">❖</div>
+                    <div class="admin-seal" aria-hidden="true">A</div>
                     <div>
                         <p class="eyebrow">Build Mode · Mundo, NPCs &amp; Diálogos · VICCS Accio</p>
                         <h1 id="studio-title" class="title admin-title">Arcane Builder Studio <span class="title-cmd">/builder</span></h1>
@@ -22,7 +22,7 @@
                 <div class="header-actions">
                     <div id="quick-pills" class="quick-pills"></div>
                     <button type="button" id="btn-mode-aim" class="btn-secondary btn-compact" title="Ir para o mundo com retículo de mira">Mira no Mundo</button>
-                    <button type="button" id="btn-fly-mode" class="btn-secondary btn-compact" title="Voar em Noclip pelo mapa">✈ Voar (Noclip)</button>
+                    <button type="button" id="btn-fly-mode" class="btn-secondary btn-compact" title="Voar em Noclip pelo mapa">Voar (Noclip)</button>
                     <button type="button" id="btn-mode-gizmo" class="btn-primary btn-compact" title="Manipular prop selecionado com Gizmo 3D">Gizmo 3D</button>
                     <button type="button" id="btn-close-studio" class="btn-secondary btn-close" aria-label="Fechar">
                         <span>Fechar</span>
@@ -50,7 +50,7 @@
                             <div class="card-head">
                                 <div>
                                     <h2 class="power-title">Catálogo Visual Hogwarts Legacy</h2>
-                                    <p class="section-meta" id="catalog-count">Carregando catálogo...</p>
+                                    <p class="section-meta" id="catalog-count">exibindo 0 de 0 props</p>
                                 </div>
                                 <div class="btn-group">
                                     <span id="armed-asset-pill" class="state-pill">Nenhum selecionado</span>
@@ -58,8 +58,15 @@
                                 </div>
                             </div>
                             <div class="toolbar">
-                                <input type="search" id="inp-cat-search" class="arcane-input" placeholder="Buscar baú, mesa, cama, livro, tocha, poção..." autocomplete="off" />
+                                <input type="search" id="inp-cat-search" class="arcane-input" placeholder="Buscar por nome, categoria, id ou tag..." autocomplete="off" />
                                 <select id="sel-cat-filter" class="arcane-select compact-select" aria-label="Filtrar por categoria"></select>
+                            </div>
+                            <div id="cat-cost-bar" class="cost-filter-bar" role="group" aria-label="Filtrar por custo visual">
+                                <span class="cost-filter-label">Custo visual:</span>
+                                <button type="button" class="cost-pill active" data-cost="" aria-pressed="true">Todos</button>
+                                <button type="button" class="cost-pill cost-leve" data-cost="leve" aria-pressed="false">Leve</button>
+                                <button type="button" class="cost-pill cost-medio" data-cost="medio" aria-pressed="false">Médio</button>
+                                <button type="button" class="cost-pill cost-alto" data-cost="alto" aria-pressed="false">Alto</button>
                             </div>
                             <div id="cat-chips-bar" class="chips-strip" role="region" aria-label="Categorias rápidas"></div>
                             <div id="catalog-list" class="catalog-grid"></div>
@@ -366,7 +373,7 @@
                                         </div>
                                     </div>
                                     <div class="row-checks">
-                                        <button type="button" id="btn-preview-npc-fx" class="btn-secondary btn-compact">✦ Testar SFX + VFX do NPC</button>
+                                        <button type="button" id="btn-preview-npc-fx" class="btn-secondary btn-compact">Testar SFX + VFX do NPC</button>
                                         <span class="section-meta" id="npc-function-hint">Dica: Escolha "Comerciante" ou vincule uma loja da lista para ativar compra e venda com Galeões.</span>
                                     </div>
                                 </div>
@@ -453,7 +460,7 @@
                                         <div class="field-row"><label>Efeito Visual Mágico (VFX HL)</label><select id="sel-node-vfx" class="arcane-select"></select></div>
                                         <div class="field-row" style="justify-content:flex-end;">
                                             <label>Prévia Mágica</label>
-                                            <button type="button" id="btn-preview-node-fx" class="btn-secondary btn-compact">✦ Testar SFX/VFX/Anim</button>
+                                            <button type="button" id="btn-preview-node-fx" class="btn-secondary btn-compact">Testar SFX/VFX/Anim</button>
                                         </div>
                                     </div>
                                     <div class="field-row">
@@ -491,7 +498,7 @@
                                     <p class="section-meta" id="shop-offers-counter">0 / 24 ofertas configuradas (moeda: Galeões)</p>
                                 </div>
                                 <div class="btn-group">
-                                    <button type="button" id="btn-preview-shop-fx" class="btn-secondary btn-compact">✦ Testar Reação HL</button>
+                                    <button type="button" id="btn-preview-shop-fx" class="btn-secondary btn-compact">Testar Reação HL</button>
                                     <button type="button" id="btn-test-shop" class="btn-secondary btn-compact">Testar Loja (NUI)</button>
                                     <button type="button" id="btn-save-shop" class="btn-primary btn-compact">Salvar Loja</button>
                                     <button type="button" id="btn-delete-shop" class="btn-secondary btn-compact btn-danger">Excluir</button>
@@ -593,6 +600,7 @@
     </main>
 
     <script src="fw://resources/viccs-ui/ui/ornaments.js"></script>
+    <script src="fw://resources/viccs-builder/shared/constants.js"></script>
     <script src="catalog-art.js"></script>
     <script src="app.js"></script>
 </body>

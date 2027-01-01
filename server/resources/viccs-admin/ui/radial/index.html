@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="pt-BR" data-house-theme="gryffindor">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ACCIO — Menu Radial Administrativo</title>
+    <link rel="stylesheet" href="fw://resources/viccs-ui/ui/tokens.css" />
+    <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+    <div id="radial-overlay" class="radial-overlay hidden" role="dialog" aria-modal="true" aria-label="Menu Radial Administrativo">
+        <div class="radial-vignette" aria-hidden="true"></div>
+
+        <!-- TOPO: Identidade, Estados, Busca Instantânea -->
+        <header class="radial-topbar">
+            <div class="radial-identity">
+                <span class="radial-kicker">Ministério da Magia</span>
+                <div class="radial-role-line">
+                    <span id="radial-role-badge" class="radial-role-badge">Equipe VICCS</span>
+                    <div id="radial-state-pills" class="radial-state-pills" aria-label="Estados ativos"></div>
+                </div>
+            </div>
+
+            <div class="radial-search-wrap">
+                <div class="radial-search-bar">
+                    <span class="icon-css-search" aria-hidden="true"></span>
+                    <input
+                        type="text"
+                        id="radial-search-input"
+                        class="radial-search-input"
+                        placeholder="Buscar ação rápida..."
+                        aria-label="Buscar ação administrativa rápida"
+                        autocomplete="off"
+                        spellcheck="false"
+                    />
+                    <button type="button" id="btn-search-clear" class="radial-icon-btn hidden" aria-label="Limpar busca">
+                        <span class="icon-css-close" aria-hidden="true"></span>
+                    </button>
+                    <kbd class="radial-kbd">/</kbd>
+                </div>
+                <button type="button" id="btn-toggle-all" class="radial-pill-btn" aria-expanded="false" aria-controls="radial-catalog-drawer">
+                    <span class="css-star is-active" aria-hidden="true"></span>
+                    <span id="lbl-toggle-all">Todas</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- DRAWER DE BUSCA / FAVORITOS (TODAS AS AÇÕES PERMITIDAS) -->
+        <section id="radial-catalog-drawer" class="catalog-drawer hidden" aria-label="Catálogo de ações rápidas e favoritos">
+            <div class="catalog-drawer-head">
+                <div>
+                    <h2 id="catalog-drawer-title" class="catalog-drawer-title">Ações Rápidas Permitidas</h2>
+                    <p id="catalog-drawer-hint" class="catalog-drawer-hint">Clique na estrela para fixar até 8 ações no anel principal.</p>
+                </div>
+                <div class="catalog-drawer-meta">
+                    <span id="catalog-fav-counter" class="radial-counter-pill">0 / 8 no anel</span>
+                    <button type="button" id="btn-close-catalog" class="radial-mini-btn">Fechar</button>
+                </div>
+            </div>
+            <div id="catalog-drawer-list" class="catalog-drawer-list"></div>
+        </section>
+
+        <!-- PALCO PRINCIPAL: ANEL RADIAL + SUB-PAINEL COMPACTO -->
+        <main id="radial-stage" class="radial-stage">
+            <section class="radial-wheel-area" aria-label="Anel de comandos rápidos">
+                <div id="radial-wheel" class="radial-wheel">
+                    <svg id="radial-svg" class="radial-svg" viewBox="0 0 560 560" aria-hidden="true">
+                        <defs>
+                            <radialGradient id="gradRingBg" cx="50%" cy="50%" r="50%">
+                                <stop offset="0%" stop-color="#19080A" stop-opacity="0.96" />
+                                <stop offset="68%" stop-color="#2B080A" stop-opacity="0.94" />
+                                <stop offset="100%" stop-color="#140607" stop-opacity="0.98" />
+                            </radialGradient>
+                            <radialGradient id="gradSectorActive" cx="50%" cy="50%" r="55%">
+                                <stop offset="30%" stop-color="#5B1418" stop-opacity="0.96" />
+                                <stop offset="100%" stop-color="#8A2429" stop-opacity="0.98" />
+                            </radialGradient>
+                            <radialGradient id="gradSectorOn" cx="50%" cy="50%" r="55%">
+                                <stop offset="35%" stop-color="#3A1D0D" stop-opacity="0.96" />
+                                <stop offset="100%" stop-color="#6B3A14" stop-opacity="0.96" />
+                            </radialGradient>
+                            <linearGradient id="gradGoldRing" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" stop-color="#F5D276" />
+                                <stop offset="50%" stop-color="#D89B35" />
+                                <stop offset="100%" stop-color="#9E4F1C" />
+                            </linearGradient>
+                        </defs>
+                        <circle cx="280" cy="280" r="270" fill="none" stroke="rgba(216,155,53,0.28)" stroke-width="1" />
+                        <circle cx="280" cy="280" r="262" fill="none" stroke="url(#gradGoldRing)" stroke-width="1.6" stroke-opacity="0.65" />
+                        <g id="radial-ticks-layer"></g>
+                        <circle cx="280" cy="280" r="248" fill="url(#gradRingBg)" stroke="rgba(216,155,53,0.4)" stroke-width="1.2" />
+                        <g id="radial-sectors-layer"></g>
+                        <circle cx="280" cy="280" r="106" fill="none" stroke="rgba(216,155,53,0.45)" stroke-width="1.4" />
+                        <circle cx="280" cy="280" r="98" fill="#120607" stroke="url(#gradGoldRing)" stroke-width="1.8" stroke-opacity="0.72" />
+                    </svg>
+
+                    <div id="radial-nodes-layer" class="radial-nodes-layer" role="menu" aria-label="Ações favoritas do anel radial"></div>
+
+                    <!-- NÚCLEO CENTRAL (DEADZONE) -->
+                    <div id="radial-center" class="radial-center">
+                        <div id="radial-center-idle" class="radial-center-idle">
+                            <img
+                                id="radial-crest"
+                                class="radial-crest"
+                                src="fw://resources/viccs-ui/ui/assets/seals/hogwarts-crest.png"
+                                alt=""
+                            />
+                            <span class="radial-center-title">ACCIO</span>
+                            <span id="radial-center-count" class="radial-center-sub">Admin</span>
+                        </div>
+                        <div id="radial-center-preview" class="radial-center-preview hidden">
+                            <span id="preview-mode" class="preview-mode">Ação Direta</span>
+                            <h3 id="preview-title" class="preview-title">NoClip</h3>
+                            <p id="preview-desc" class="preview-desc">Alternar voo livre administrativo.</p>
+                            <span class="preview-cta">Clique para executar</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="radial-empty-ring" class="radial-empty-ring hidden">
+                    <p>Nenhuma ação rápida permitida para o seu cargo atual.</p>
+                </div>
+            </section>
+
+            <!-- SUB-PAINEL COMPACTO LATERAL -->
+            <aside id="radial-subpanel" class="radial-subpanel hidden" aria-label="Configuração da ação selecionada">
+                <div class="subpanel-corner sc-tl" aria-hidden="true"></div>
+                <div class="subpanel-corner sc-tr" aria-hidden="true"></div>
+                <div class="subpanel-corner sc-bl" aria-hidden="true"></div>
+                <div class="subpanel-corner sc-br" aria-hidden="true"></div>
+
+                <header class="subpanel-head">
+                    <div class="subpanel-title-wrap">
+                        <div class="subpanel-icon-frame">
+                            <img id="subpanel-icon" class="subpanel-icon" src="" alt="" />
+                        </div>
+                        <div>
+                            <p id="subpanel-eyebrow" class="subpanel-eyebrow">Ação Rápida</p>
+                            <h2 id="subpanel-title" class="subpanel-title">Selecionar Alvo</h2>
+                        </div>
+                    </div>
+                    <button type="button" id="btn-subpanel-close" class="radial-icon-btn" aria-label="Fechar sub-painel">
+                        <span class="icon-css-close" aria-hidden="true"></span>
+                    </button>
+                </header>
+
+                <div class="subpanel-divider" aria-hidden="true">
+                    <span class="subpanel-divider-diamond"></span>
+                </div>
+
+                <div id="subpanel-body" class="subpanel-body"></div>
+            </aside>
+        </main>
+
+        <!-- FEEDBACK -->
+        <div id="radial-feedback" class="radial-feedback hidden" role="status" aria-live="polite"></div>
+
+        <!-- RODAPÉ DISCRETO -->
+        <footer class="radial-footer">
+            <div class="radial-footer-left">
+                <span class="radial-hint-chip">
+                    <span>Atalho</span>
+                    <kbd id="radial-key-hint" class="radial-kbd">F6</kbd>
+                </span>
+                <span class="radial-hint-chip">
+                    <span>Teclas</span>
+                    <kbd class="radial-kbd">1-8</kbd>
+                </span>
+                <span id="radial-footer-favs" class="radial-footer-meta">0 favoritos no anel</span>
+            </div>
+
+            <div class="radial-footer-right">
+                <button type="button" id="btn-radial-refresh" class="radial-footer-btn">
+                    <span class="icon-css-refresh" aria-hidden="true"></span>
+                    <span>Atualizar</span>
+                </button>
+                <button type="button" id="btn-open-f4" class="radial-footer-btn radial-footer-btn-f4">
+                    <span>Abrir Painel F4</span>
+                    <kbd class="radial-kbd">F4</kbd>
+                </button>
+                <button type="button" id="btn-radial-close" class="radial-footer-btn">
+                    <span>Fechar</span>
+                    <kbd class="radial-kbd">ESC</kbd>
+                </button>
+            </div>
+        </footer>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

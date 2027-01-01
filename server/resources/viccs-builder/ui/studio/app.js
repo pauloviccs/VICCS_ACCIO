@@ -10,6 +10,67 @@
 
     const $ = (id) => document.getElementById(id);
     const Art = global.ViccsBuilderCatalogArt || {};
+    const Constants = global.ViccsBuilderConstants || {};
+
+    const CATEGORY_TO_LEGACY_SVG = Object.freeze({
+        'Artes das Trevas': 'Artes das Trevas & Curiosidades',
+        'Baús & Recipientes': 'Baús & Recipientes',
+        'Estantes & Livros': 'Biblioteca & Estudo',
+        'Decoração': 'Decoração Geral',
+        'Iluminação': 'Iluminação & Braseiros',
+        'Cadeiras': 'Mobília · Cadeiras & Bancos',
+        'Camas': 'Mobília · Camas',
+        'Mesas': 'Mobília · Mesas & Armários',
+        'Mobília': 'Mobília · Mesas & Armários',
+        'Plantas & Herbologia': 'Plantas & Vasos',
+        'Poções & Alquimia': 'Poções & Ingredientes',
+        'Quadribol & Troféus': 'Quadribol & Troféus',
+        'Natureza / Pedras / Árvores': 'Recursos & Colheita',
+        'Tapetes & Brasões': 'Tapetes, Tapeçarias & Brasões',
+        'Estruturas / Arquitetura': 'Decoração Geral',
+    });
+
+    const COST_META = Constants.PROP_VISUAL_COSTS || {
+        leve: { id: 'leve', label: 'Leve' },
+        medio: { id: 'medio', label: 'Médio' },
+        alto: { id: 'alto', label: 'Alto' },
+    };
+
+    function normalizeSearchText(raw) {
+        return String(raw || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    }
+
+    function enrichCatalogItem(raw) {
+        if (!raw || !raw.id || !raw.model) return null;
+        const legacyCategory = String(raw.legacyCategory || raw.category || 'Decoração Geral');
+        const category = raw.legacyCategory
+            ? String(raw.category || 'Decoração')
+            : (Constants.classifyPropCategory ? Constants.classifyPropCategory({ ...raw, legacyCategory }) : String(raw.category || 'Decoração'));
+        const computed = (raw.visualCost && Number.isFinite(Number(raw.costScore)))
+            ? { visualCost: String(raw.visualCost), costScore: Number(raw.costScore) }
+            : (Constants.computePropVisualCost ? Constants.computePropVisualCost(raw) : { visualCost: 'medio', costScore: 50 });
+        const tags = Array.isArray(raw.tags)
+            ? raw.tags.map((t) => String(t).toLowerCase())
+            : [];
+        return {
+            ...raw,
+            id: String(raw.id),
+            label: String(raw.label || raw.id),
+            category,
+            legacyCategory,
+            tags,
+            model: String(raw.model),
+            visualCost: computed.visualCost,
+            costScore: computed.costScore,
+        };
+    }
+
+    const baseLocalCatalog = Array.isArray(Constants.PROP_CATALOG)
+        ? Constants.PROP_CATALOG.map(enrichCatalogItem).filter(Boolean)
+        : [];
+    const baseLocalCategories = Array.isArray(Constants.PROP_CATEGORIES) && Constants.PROP_CATEGORIES.length > 0
+        ? [...Constants.PROP_CATEGORIES]
+        : [...new Set(baseLocalCatalog.map((it) => it.category))];
 
     const state = {
         activeTab: 'props',
@@ -18,7 +79,9 @@
         gizmoMode: 'translate',
         gizmoSpace: 'world',
         flyMode: false,
-        catalog: { total: 0, categories: [], items: [] },
+        allPropsCatalog: baseLocalCatalog,
+        catalogCostFilter: '',
+        catalog: { total: baseLocalCatalog.length, categories: baseLocalCategories, items: baseLocalCatalog },
         selectedCatalog: null,
         props: [],
         levelOverrides: [],
@@ -197,6 +260,92 @@
     }
 
     // ═══ ABA 1: PROPS & CATÁLOGO VISUAL ═════════════════════════════════════
+    function mergeServerCatalogItems(serverItems) {
+        if (!Array.isArray(serverItems) || serverItems.length === 0) return;
+        const byId = new Map((state.allPropsCatalog || []).map((it) => [it.id.toLowerCase(), it]));
+        const byModel = new Set((state.allPropsCatalog || []).map((it) => it.model.toLowerCase()));
+        for (const raw of serverItems) {
+            const enriched = enrichCatalogItem(raw);
+            if (!enriched) continue;
+            const idKey = enriched.id.toLowerCase();
+            const modelKey = enriched.model.toLowerCase();
+            if (byId.has(idKey)) {
+                const existing = byId.get(idKey);
+                if (enriched.renderRisk && !existing.renderRisk) existing.renderRisk = enriched.renderRisk;
+                if (raw.validated === false) existing.validated = false;
+                continue;
+            }
+            if (byModel.has(modelKey)) continue;
+            byId.set(idKey, enriched);
+            byModel.add(modelKey);
+        }
+        state.allPropsCatalog = [...byId.values()];
+        state.catalog.total = state.allPropsCatalog.length;
+        state.catalog.categories = Array.isArray(Constants.PROP_CATEGORIES) && Constants.PROP_CATEGORIES.length > 0
+            ? Constants.PROP_CATEGORIES.filter((c) => state.allPropsCatalog.some((x) => x.category === c))
+            : [...new Set(state.allPropsCatalog.map((x) => x.category))].sort();
+        for (const item of state.allPropsCatalog) {
+            if (!state.catalog.categories.includes(item.category)) {
+                state.catalog.categories.push(item.category);
+            }
+        }
+    }
+
+    function resolveArtForProp(item) {
+        const mappedCat = CATEGORY_TO_LEGACY_SVG[item?.category] || item?.legacyCategory || item?.category;
+        const probeItem = item?.iconHint
+            ? { ...item, id: item.iconHint, category: mappedCat }
+            : { ...item, category: mappedCat };
+        const fallback = Art.categoryFallback ? Art.categoryFallback(mappedCat) : '';
+        const resolved = Art.resolvePropArt ? Art.resolvePropArt(probeItem) : { src: fallback, fallback, isNativeIcon: false, isHlPropIcon: false };
+        if (!resolved.isHlPropIcon && item?.iconHint && Art.resolvePropArt) {
+            const retry = Art.resolvePropArt({ id: item.iconHint, label: item.label, category: mappedCat, model: item.model });
+            if (retry?.isHlPropIcon) return retry;
+        }
+        return resolved.src ? resolved : { ...resolved, src: fallback, fallback };
+    }
+
+    function getFilteredCatalog(ignoreCost = false) {
+        const all = state.allPropsCatalog.length > 0 ? state.allPropsCatalog : (state.catalog.items || []);
+        const q = normalizeSearchText($('inp-cat-search')?.value || '').trim();
+        const catFilter = String($('sel-cat-filter')?.value || '').trim();
+        const costFilter = ignoreCost ? '' : String(state.catalogCostFilter || '').trim();
+
+        return all.filter((item) => {
+            if (catFilter && item.category !== catFilter && item.legacyCategory !== catFilter) return false;
+            if (costFilter && item.visualCost !== costFilter) return false;
+            if (!q) return true;
+            const tagsText = Array.isArray(item.tags) ? item.tags.join(' ') : '';
+            const hay = normalizeSearchText(`${item.label || ''} ${item.id || ''} ${item.category || ''} ${item.legacyCategory || ''} ${item.model || ''} ${tagsText}`);
+            return hay.includes(q);
+        });
+    }
+
+    function updateCostFilterPills(scopeItems) {
+        const bar = $('cat-cost-bar');
+        if (!bar) return;
+        const counts = { all: scopeItems.length, leve: 0, medio: 0, alto: 0 };
+        for (const it of scopeItems) {
+            if (it.visualCost === 'leve') counts.leve += 1;
+            else if (it.visualCost === 'alto') counts.alto += 1;
+            else counts.medio += 1;
+        }
+        const labels = {
+            '': `Todos (${counts.all})`,
+            leve: `Leve (${counts.leve})`,
+            medio: `Médio (${counts.medio})`,
+            alto: `Alto (${counts.alto})`,
+        };
+        const btns = bar.querySelectorAll ? [...bar.querySelectorAll('.cost-pill')] : [];
+        for (const btn of btns) {
+            const key = String(btn.dataset?.cost || '');
+            const isActive = key === String(state.catalogCostFilter || '');
+            btn.classList.toggle('active', isActive);
+            btn.setAttribute('aria-pressed', String(isActive));
+            if (labels[key] !== undefined) btn.textContent = labels[key];
+        }
+    }
+
     function renderCategoryChips() {
         const bar = $('cat-chips-bar');
         const catSel = $('sel-cat-filter');
@@ -222,19 +371,16 @@
                 if (catSel) catSel.value = val;
                 enhanceSelectsSafe();
                 renderCategoryChips();
-                emitToClient('viccs:builder:catalog:query', {
-                    query: $('inp-cat-search')?.value.trim() || '',
-                    category: val,
-                    limit: 60,
-                });
+                renderCatalog();
             });
             return chip;
         };
 
         bar.appendChild(makeChip('', 'Todas', null));
         for (const cat of categories) {
-            const short = cat.replace(/^Mobília ·\s*/i, '').replace(/&.*/, '').trim();
-            const thumb = Art.categoryFallback ? Art.categoryFallback(cat) : null;
+            const short = cat.replace(/^Mobília ·\s*/i, '').replace(/\s*\/.*/, '').trim();
+            const legacyCat = CATEGORY_TO_LEGACY_SVG[cat] || cat;
+            const thumb = Art.categoryFallback ? Art.categoryFallback(legacyCat) : null;
             bar.appendChild(makeChip(cat, short || cat, thumb));
         }
     }
@@ -273,10 +419,40 @@
         }
         renderCategoryChips();
 
+        const allTotal = state.allPropsCatalog.length > 0 ? state.allPropsCatalog.length : (state.catalog.total || (state.catalog.items || []).length);
+        const scopeNoCost = getFilteredCatalog(true);
+        updateCostFilterPills(scopeNoCost);
+
         const riskRank = (item) => (item?.renderRisk === 'blueprint' ? 2 : (item?.renderRisk ? 1 : 0));
-        const items = [...(state.catalog.items || [])].sort((a, b) => riskRank(a) - riskRank(b));
-        countEl.textContent = `${items.length} exibido(s) de ${state.catalog.total || items.length} assets HL verificados`;
+        const items = getFilteredCatalog(false).sort((a, b) => {
+            const r = riskRank(a) - riskRank(b);
+            if (r !== 0) return r;
+            return String(a.label || '').localeCompare(String(b.label || ''), 'pt-BR');
+        });
+        if (countEl) countEl.textContent = `exibindo ${items.length} de ${allTotal} props`;
         listEl.textContent = '';
+
+        if (items.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'catalog-empty';
+            const msg = document.createElement('p');
+            msg.textContent = 'Nenhum prop encontrado com os filtros atuais.';
+            const resetBtn = document.createElement('button');
+            resetBtn.type = 'button';
+            resetBtn.className = 'btn-secondary btn-compact';
+            resetBtn.textContent = 'Limpar filtros';
+            resetBtn.addEventListener('click', () => {
+                if ($('inp-cat-search')) $('inp-cat-search').value = '';
+                if ($('sel-cat-filter')) $('sel-cat-filter').value = '';
+                state.catalogCostFilter = '';
+                enhanceSelectsSafe();
+                renderCatalog();
+            });
+            empty.appendChild(msg);
+            empty.appendChild(resetBtn);
+            listEl.appendChild(empty);
+            return;
+        }
 
         for (const item of items) {
             const card = document.createElement('div');
@@ -285,7 +461,7 @@
             card.tabIndex = 0;
 
             const thumbWrap = document.createElement('div');
-            const art = Art.resolvePropArt ? Art.resolvePropArt(item) : { src: '', fallback: '', isNativeIcon: false, isHlPropIcon: false };
+            const art = resolveArtForProp(item);
             const isSvgFallback = !art.isNativeIcon || /\.svg(?:[?#].*)?$/i.test(String(art.src || ''));
             thumbWrap.className = `asset-thumb-wrap${art.isHlPropIcon ? ' is-hl-prop' : (isSvgFallback ? ' is-fallback' : '')}`;
             const img = document.createElement('img');
@@ -319,6 +495,15 @@
                 badge.textContent = art.isNativeIcon ? 'HL Asset' : (item.validated === false ? 'Testar' : 'Categoria');
             }
             thumbWrap.appendChild(badge);
+
+            const costKey = item.visualCost === 'leve' || item.visualCost === 'alto' ? item.visualCost : 'medio';
+            const costInfo = COST_META[costKey] || { label: costKey === 'leve' ? 'Leve' : (costKey === 'alto' ? 'Alto' : 'Médio') };
+            const costBadge = document.createElement('span');
+            costBadge.className = `cost-badge cost-${costKey}`;
+            costBadge.textContent = costInfo.label;
+            costBadge.title = `Custo visual: ${costInfo.label} (score ${item.costScore ?? 50}/100)`;
+            thumbWrap.appendChild(costBadge);
+
             card.appendChild(thumbWrap);
 
             const body = document.createElement('div');
@@ -2113,21 +2298,21 @@
         emitToClient('viccs:builder:ui:setMode', { mode: 'gizmo' });
     });
 
-    // Catálogo & Props
-    let catSearchTimer = null;
-    const triggerCatQuery = () => emitToClient('viccs:builder:catalog:query', {
-        query: $('inp-cat-search').value.trim(),
-        category: $('sel-cat-filter').value,
-        limit: 60,
-    });
-    $('inp-cat-search').addEventListener('input', () => {
-        clearTimeout(catSearchTimer);
-        catSearchTimer = setTimeout(triggerCatQuery, 180);
-    });
+    // Catálogo & Props (busca instantânea local sobre todo o catálogo real + merge com servidor)
+    $('inp-cat-search').addEventListener('input', () => renderCatalog());
     $('sel-cat-filter').addEventListener('change', () => {
         renderCategoryChips();
-        triggerCatQuery();
+        renderCatalog();
     });
+    const costBarEl = $('cat-cost-bar');
+    if (costBarEl && typeof costBarEl.querySelectorAll === 'function') {
+        for (const btn of [...costBarEl.querySelectorAll('.cost-pill')]) {
+            btn.addEventListener('click', () => {
+                state.catalogCostFilter = String(btn.dataset?.cost || '');
+                renderCatalog();
+            });
+        }
+    }
     $('inp-nearby-search').addEventListener('input', renderNearbyProps);
     $('btn-refresh-world').addEventListener('click', () => emitToClient('viccs:builder:studio:refresh', {}));
 
@@ -2443,7 +2628,10 @@
     // Mensagens do Client V8
     window.addEventListener('viccs:builder:studio:data', (ev) => {
         const d = ev?.detail || {};
-        if (d.catalog) state.catalog = d.catalog;
+        if (d.catalog) {
+            if (Array.isArray(d.catalog.items)) mergeServerCatalogItems(d.catalog.items);
+            if (state.allPropsCatalog.length === 0) state.catalog = d.catalog;
+        }
         if (d.catalogs) {
             state.catalogs = d.catalogs;
             if (d.catalogs.items) {
@@ -2515,7 +2703,9 @@
     });
 
     window.addEventListener('viccs:builder:ui:catalogResult', (ev) => {
-        state.catalog = ev?.detail || state.catalog;
+        const res = ev?.detail || {};
+        if (Array.isArray(res.items)) mergeServerCatalogItems(res.items);
+        if (state.allPropsCatalog.length === 0) state.catalog = res || state.catalog;
         renderCatalog();
     });
     window.addEventListener('viccs:builder:ui:animResult', (ev) => {
@@ -2669,9 +2859,10 @@
     });
 
     enhanceSelectsSafe();
+    if (state.allPropsCatalog.length > 0) renderCatalog();
     if (Art.loadPropIconMap) {
         Art.loadPropIconMap().then(() => {
-            if ((state.catalog?.items || []).length > 0) renderCatalog();
+            if (state.allPropsCatalog.length > 0 || (state.catalog?.items || []).length > 0) renderCatalog();
             if ((state.props || []).length > 0 || (state.levelOverrides || []).length > 0) renderNearbyProps();
         });
     }

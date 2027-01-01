@@ -14,6 +14,8 @@
     "allowInventoryInspect": true,
     "allowGringotts": true,
     "allowRevive": true,
+    "allowHeal": true,
+    "allowGiveItems": true,
     "allowCharacterReset": true,
     "registerBookPage": true,
     "enableShortcut": true,
@@ -41,7 +43,8 @@
           "admin.inspect.inventory",
           "admin.gringotts.manage",
           "admin.revive",
-          "admin.revive.all"
+          "admin.revive.all",
+          "admin.heal"
         ]
       },
       {
@@ -62,7 +65,8 @@
           "admin.inspect.inventory",
           "admin.gringotts.manage",
           "admin.revive",
-          "admin.revive.all"
+          "admin.revive.all",
+          "admin.heal"
         ]
       },
       {
@@ -85,7 +89,9 @@
   },
   "shortcut": {
     "key": "f4",
-    "priority": 45
+    "priority": 45,
+    "radialKey": "f6",
+    "radialMode": "toggle"
   },
   "builderAccess": {
     "passcodes": [

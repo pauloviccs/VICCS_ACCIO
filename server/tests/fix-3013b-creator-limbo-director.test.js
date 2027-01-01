@@ -118,6 +118,7 @@ test('3013b: Director Cam emite hideHud em directorState e sai ao pressionar ESC
     };
 
     vm.runInNewContext(src, sandbox, { filename: 'viccs-admin/client/main.js' });
+    listeners.get('viccs:admin:permissions')(JSON.stringify({ allowed: true, roleKey: 'super_admin', capabilities: ['*'] }));
     listeners.get('viccs:admin:director')(JSON.stringify({ enabled: true, hideHud: true }));
     assert.ok(
         emittedLocal.some((e) => e.name === 'viccs:admin:directorState' && JSON.parse(e.data).active === true && JSON.parse(e.data).hideHud === true),

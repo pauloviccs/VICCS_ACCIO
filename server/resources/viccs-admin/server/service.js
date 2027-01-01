@@ -22,6 +22,9 @@ const ALL_CAPABILITIES = Object.freeze([
     'admin.quests.manage',
     'admin.revive',
     'admin.revive.all',
+    'admin.heal',
+    'admin.heal.all',
+    'admin.items.give',
     'admin.characters.resetCreation',
     'admin.quests.testWand',
     'admin.roles.manage',
@@ -1087,8 +1090,96 @@ function resolveServerMaxPlayers(env = typeof ExecutionEnvironment !== 'undefine
     return Math.floor(raw);
 }
 
+const RADIAL_ACTION_DEFS = Object.freeze([
+    Object.freeze({ id: 'heal-player', action: 'heal-player', label: 'Curar Jogador', capability: 'admin.heal', group: 'vitals', requiresTarget: true }),
+    Object.freeze({ id: 'heal-all', action: 'heal-all', label: 'Curar Todos', capability: 'admin.heal.all', group: 'vitals', requiresTarget: false }),
+    Object.freeze({ id: 'revive-player', action: 'revive-player', label: 'Reviver Jogador', capability: 'admin.revive', group: 'vitals', requiresTarget: true }),
+    Object.freeze({ id: 'revive-all', action: 'revive-all', label: 'Reviver Todos', capability: 'admin.revive.all', group: 'vitals', requiresTarget: false }),
+    Object.freeze({ id: 'toggle-god', action: 'toggle-god', label: 'God Mode', capability: 'admin.god', group: 'powers', requiresTarget: false }),
+    Object.freeze({ id: 'toggle-noclip', action: 'toggle-noclip', label: 'NoClip', capability: 'admin.noclip', group: 'powers', requiresTarget: false }),
+    Object.freeze({ id: 'toggle-wall', action: 'toggle-wall', label: 'Wall Lines', capability: 'admin.walllines', group: 'powers', requiresTarget: false }),
+    Object.freeze({ id: 'toggle-director', action: 'toggle-director', label: 'Director Cam', capability: 'admin.director_cam', group: 'powers', requiresTarget: false }),
+    Object.freeze({ id: 'teleport-waypoint', action: 'teleport-waypoint', label: 'TP Waypoint', capability: 'admin.teleport.waypoint', group: 'teleport', requiresTarget: false }),
+    Object.freeze({ id: 'teleport-to', action: 'teleport-to', label: 'Ir até Jogador', capability: 'admin.teleport.to', group: 'teleport', requiresTarget: true }),
+    Object.freeze({ id: 'teleport-me', action: 'teleport-me', label: 'Puxar Jogador', capability: 'admin.teleport.me', group: 'teleport', requiresTarget: true }),
+    Object.freeze({ id: 'inspect-inventory', action: 'inspect-inventory', label: 'Inspecionar Inventário', capability: 'admin.inspect.inventory', group: 'moderation', requiresTarget: true }),
+    Object.freeze({ id: 'give-item', action: 'give-item', label: 'Entregar Item', capability: 'admin.items.give', group: 'moderation', requiresTarget: true }),
+    Object.freeze({ id: 'open-panel', action: 'open-panel', label: 'Painel Admin (F4)', capability: 'admin.panel', group: 'panel', requiresTarget: false }),
+]);
+
+function validateGiveItemRequest({
+    targetId,
+    itemId,
+    quantity,
+    reason,
+    catalogIds,
+} = {}) {
+    const parsedTarget = typeof targetId === 'number'
+        ? targetId
+        : (typeof targetId === 'string' && /^\d+$/.test(targetId.trim()) ? Number(targetId.trim()) : NaN);
+    if (!Number.isSafeInteger(parsedTarget) || parsedTarget <= 0) {
+        return { ok: false, reason: 'Selecione um jogador alvo válido.' };
+    }
+
+    const cleanItemId = String(itemId ?? '').replace(/[\x00-\x1f\x7f]/g, '').trim();
+    if (!cleanItemId) {
+        return { ok: false, reason: 'Selecione um item válido do catálogo.' };
+    }
+
+    const parsedQty = typeof quantity === 'number'
+        ? quantity
+        : (typeof quantity === 'string' && /^\d+$/.test(quantity.trim()) ? Number(quantity.trim()) : NaN);
+    if (!Number.isInteger(parsedQty) || parsedQty < 1 || parsedQty > 99) {
+        return { ok: false, reason: 'A quantidade deve ser um número inteiro entre 1 e 99.' };
+    }
+
+    const cleanReason = String(reason ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 180);
+    if (cleanReason.length < 3) {
+        return { ok: false, reason: 'Informe um motivo válido com pelo menos 3 caracteres.' };
+    }
+
+    let resolvedItemId = cleanItemId;
+    if (catalogIds !== undefined && catalogIds !== null) {
+        const rawList = catalogIds instanceof Set
+            ? [...catalogIds]
+            : (Array.isArray(catalogIds) ? catalogIds : []);
+        if (rawList.length === 0) {
+            return { ok: false, reason: 'Catálogo real de itens indisponível ou vazio no momento.' };
+        }
+        const byLower = new Map();
+        for (const entry of rawList) {
+            const idStr = String(entry ?? '').trim();
+            if (idStr) byLower.set(idStr.toLowerCase(), idStr);
+        }
+        const canonical = byLower.get(cleanItemId.toLowerCase());
+        if (!canonical) {
+            return { ok: false, reason: `Item "${cleanItemId}" não existe no catálogo real de hmp-inventory.` };
+        }
+        resolvedItemId = canonical;
+    }
+
+    return {
+        ok: true,
+        targetId: parsedTarget,
+        itemId: resolvedItemId,
+        quantity: parsedQty,
+        reason: cleanReason,
+    };
+}
+
+function filterRadialActionsForAccess(access) {
+    if (!access || !access.allowed) return [];
+    const caps = Array.isArray(access.capabilities) ? access.capabilities : [];
+    const capSet = new Set(caps);
+    const hasWildcard = capSet.has('*');
+    return RADIAL_ACTION_DEFS
+        .filter((def) => hasWildcard || capSet.has(def.capability))
+        .map((def) => ({ ...def }));
+}
+
 module.exports = {
     ALL_CAPABILITIES,
+    RADIAL_ACTION_DEFS,
     ROLE_OPTIONS,
     HOUSE_LABELS_PT,
     normalizeRoleKey,
@@ -1096,6 +1187,8 @@ module.exports = {
     buildAdminSpellCatalog,
     resolveStaffAccess,
     resolveServerMaxPlayers,
+    validateGiveItemRequest,
+    filterRadialActionsForAccess,
     buildCoordinatesPayload,
     distanceCm,
     buildWallLineTargets,

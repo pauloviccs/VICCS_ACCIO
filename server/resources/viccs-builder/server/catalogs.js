@@ -405,6 +405,24 @@ function createCatalogService({
                     areaId: gringottsAreaId,
                     suggestedPrompt: 'Acessar o Mercado Global',
                 });
+                pushEntry({
+                    id: 'housing_shop',
+                    source: 'viccs-housing.shop.open',
+                    category: 'Housing & Moradias',
+                    label: 'Housing · Mercado de Mobílias (Hogsmeade)',
+                    description: 'Abre a loja NPC de mobília em Galeões, venda de volta e hook de Marcenaria (Cristais só cosméticos).',
+                    areaId: 'Overland',
+                    suggestedPrompt: 'Comprar mobília para minha casa',
+                });
+                pushEntry({
+                    id: 'housing_broker',
+                    source: 'viccs-housing.hub.open',
+                    category: 'Housing & Moradias',
+                    label: 'Housing · Corretor de Moradias (Painel)',
+                    description: 'Abre o painel de moradia (tiers 60/120/220 fora de Hogwarts, ACL e ranking de prestígio).',
+                    areaId: 'Overland',
+                    suggestedPrompt: 'Gerenciar minha moradia',
+                });
                 for (const [key, def] of Object.entries(interactions)) {
                     if (!key || key === 'ollivandersStage' || key === 'gringottsCounter') continue;
                     if (!def || typeof def !== 'object' || def.enabled === false) continue;

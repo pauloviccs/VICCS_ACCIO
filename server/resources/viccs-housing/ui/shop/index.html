@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mercado de Mobílias · Hogsmeade</title>
+    <link rel="stylesheet" href="fw://resources/viccs-ui/ui/tokens.css">
+    <link rel="stylesheet" href="../shared/housing-theme.css">
+    <link rel="stylesheet" href="./styles.css">
+</head>
+<body class="hshop-body" data-house-theme="gryffindor">
+    <div id="hshop-root" class="hshop-overlay" role="dialog" aria-modal="true" aria-labelledby="hshop-title">
+        <div class="hshop-shell">
+            <!-- Header -->
+            <header class="hshop-header">
+                <div class="hshop-title-wrap">
+                    <span class="hshop-ornament hshop-ornament-left" aria-hidden="true"></span>
+                    <h1 id="hshop-title" class="hshop-title">MERCADO DE MOBÍLIAS · HOGSMEADE</h1>
+                    <span class="hshop-ornament hshop-ornament-right" aria-hidden="true"></span>
+                </div>
+
+                <div class="hshop-balances">
+                    <div class="hshop-wallet-pill" id="hshop-galleons-pill" title="Saldo disponível em Galeões">
+                        <img class="hshop-coin-icon" src="fw://resources/viccs-ui/ui/assets/hl/items/galleons.png" alt="Galeões">
+                        <span id="hshop-galleons-value" class="hshop-wallet-value">14.850 GALEÕES</span>
+                    </div>
+                    <div class="hshop-crystal-tag" title="Cristais são permitidos exclusivamente para cosméticos sem bônus">
+                        <img class="hshop-crystal-icon" src="fw://resources/viccs-ui/ui/assets/hl/items/moonstone.png" alt="Cristais">
+                        <span class="hshop-crystal-text">CRISTAIS: APENAS COSMÉTICOS</span>
+                    </div>
+                    <button type="button" id="hshop-close-btn" class="hshop-close-btn" aria-label="Fechar mercado" title="Fechar (ESC)">✕</button>
+                </div>
+            </header>
+
+            <!-- Tabs -->
+            <nav class="hshop-tabs" role="tablist" aria-label="Seções do Mercado de Mobílias">
+                <button type="button" role="tab" id="tab-buy" class="hshop-tab is-active" aria-selected="true" data-tab="buy">
+                    <span class="hshop-tab-label">COMPRAR MÓVEIS (GALEÕES)</span>
+                </button>
+                <button type="button" role="tab" id="tab-sell" class="hshop-tab" aria-selected="false" data-tab="sell">
+                    <span class="hshop-tab-label">VENDER DE VOLTA</span>
+                </button>
+                <button type="button" role="tab" id="tab-craft" class="hshop-tab" aria-selected="false" data-tab="craft">
+                    <span class="hshop-tab-label">MARCENARIA (CRAFT)</span>
+                </button>
+            </nav>
+
+            <!-- Main Workspace -->
+            <main class="hshop-workspace">
+                <!-- Left: Catalog Grid -->
+                <section class="hshop-catalog-panel" aria-live="polite">
+                    <div id="hshop-grid" class="hshop-grid"></div>
+                    <div id="hshop-empty" class="hshop-empty" hidden>
+                        <img src="../assets/hl/UI_T_SancFurniture.png" alt="" class="hshop-empty-icon">
+                        <p id="hshop-empty-text" class="hshop-empty-text">Nenhum item disponível nesta aba.</p>
+                    </div>
+                </section>
+
+                <!-- Right: Summary Drawer -->
+                <aside class="hshop-summary" aria-label="Resumo da operação">
+                    <div class="hshop-summary-frame">
+                        <span class="hshop-corner hshop-corner-tl" aria-hidden="true"></span>
+                        <span class="hshop-corner hshop-corner-tr" aria-hidden="true"></span>
+                        <span class="hshop-corner hshop-corner-bl" aria-hidden="true"></span>
+                        <span class="hshop-corner hshop-corner-br" aria-hidden="true"></span>
+
+                        <header class="hshop-summary-head">
+                            <h2 id="hshop-summary-title" class="hshop-summary-title">RESUMO DA COMPRA</h2>
+                            <span class="hshop-summary-rule" aria-hidden="true"></span>
+                        </header>
+
+                        <div class="hshop-preview-stage" id="hshop-preview-stage">
+                            <div class="hshop-preview-pedestal" aria-hidden="true"></div>
+                            <img id="hshop-preview-img" class="hshop-preview-img" src="../assets/hl/UI_T_SancFurniture.png" alt="Preview do móvel">
+                        </div>
+
+                        <div class="hshop-summary-desc">
+                            <p id="hshop-selected-desc" class="hshop-desc-text">
+                                <strong id="hshop-selected-name">Selecione um móvel</strong>
+                                <span id="hshop-selected-copy"> — Escolha um item ao lado para ver detalhes e confirmar.</span>
+                            </p>
+                            <div id="hshop-selected-meta" class="hshop-meta-row" hidden></div>
+                        </div>
+
+                        <div class="hshop-qty-row" id="hshop-qty-row">
+                            <span class="hshop-qty-label">Quantidade: <strong id="hshop-qty-value">1</strong></span>
+                            <div class="hshop-qty-controls">
+                                <button type="button" id="hshop-qty-minus" class="hshop-qty-btn" aria-label="Diminuir quantidade">−</button>
+                                <button type="button" id="hshop-qty-plus" class="hshop-qty-btn" aria-label="Aumentar quantidade">+</button>
+                            </div>
+                        </div>
+
+                        <div class="hshop-total-row">
+                            <span id="hshop-total-label" class="hshop-total-label">Total:</span>
+                            <div class="hshop-total-value-wrap">
+                                <img id="hshop-total-icon" class="hshop-coin-icon" src="fw://resources/viccs-ui/ui/assets/hl/items/galleons.png" alt="">
+                                <span id="hshop-total-value" class="hshop-total-value">0 Galeões</span>
+                            </div>
+                        </div>
+
+                        <div class="hshop-delivery-note">
+                            <img class="hshop-delivery-icon" src="../assets/hl/UI_T_Chests.png" alt="">
+                            <span id="hshop-delivery-text">Entrega direta no Armazém da Residência</span>
+                        </div>
+
+                        <button type="button" id="hshop-confirm-btn" class="hshop-confirm-btn">
+                            <span id="hshop-confirm-label">CONFIRMAR COMPRA</span>
+                        </button>
+                    </div>
+                </aside>
+            </main>
+
+            <!-- Status Toast -->
+            <div id="hshop-toast" class="hshop-toast" role="status" aria-live="polite" hidden></div>
+        </div>
+    </div>
+
+    <script src="./app.js"></script>
+</body>
+</html>

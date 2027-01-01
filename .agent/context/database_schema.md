@@ -22,9 +22,9 @@ Gerenciadas por `hmp_schema_migrations` sem importação manual de DDL:
 - **Progressão, Mundo & Emotes (`hmp-progression`, `hmp-loot`, `hmp-worldstate`, `hmp-emotes`):** `hmp_progression_profiles`, `hmp_progression_talents`, `hmp_progression_rewards`, `hmp_progression_floo_flames`, `hmp_progression_field_guides`, `hmp_loot_takes`, `hmp_world_state`, `hmp_emote_aliases`
 - **Administração (`hmp-admin`):** `hmp_admin_warnings`, `hmp_admin_bans`, `hmp_admin_audit`
 
-#### Tabelas VICCS Ativas (54 tabelas — total de `91` tabelas e `57` versões `MySQL.migrate` no `hogwartsmp`)
+#### Tabelas VICCS Ativas (61 tabelas — total de `98` tabelas, `57` versões `MySQL.migrate` e `9` `CREATE TABLE IF NOT EXISTS` no `hogwartsmp`)
 
-Criadas automaticamente pelos resources autorais no boot do servidor (`40` versões de migrations VICCS em `16` streams `MySQL.migrate` + `viccs_player_downed` e `viccs_economy_daily_mint` via `CREATE TABLE IF NOT EXISTS` + `17` migrations HMP = `57` versões; base Fase 2 consolidada em [`viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql) + incrementais [`viccs_accio_hogwartsmp_character_delete_sync_20261201.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_character_delete_sync_20261201.sql) e [`viccs_accio_builder_20261207.sql`](server/.agent/banco-de-dados/viccs_accio_builder_20261207.sql)):
+Criadas automaticamente pelos resources autorais no boot do servidor (`40` versões de migrations VICCS em `16` streams `MySQL.migrate` + `viccs_player_downed`, `viccs_economy_daily_mint`, `viccs_gringottes_{accounts,items,ops}` e `viccs_market_{listings,deliveries,trades,ops}` via `CREATE TABLE IF NOT EXISTS` + `17` migrations HMP = `57` versões; base Fase 2 consolidada em [`viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql) + incrementais [`viccs_accio_hogwartsmp_character_delete_sync_20261201.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_character_delete_sync_20261201.sql) e [`viccs_accio_builder_20261207.sql`](server/.agent/banco-de-dados/viccs_accio_builder_20261207.sql)):
 
 - **`viccs-core` (`MySQL.migrate` v2 + `downedService.js`):**
   - `viccs_audit` (`id`, `resource`, `action`, `actor_character_id`, `actor_name`, `target_character_id`, `reason`, `before_json`, `after_json`, `created_at`)
@@ -49,8 +49,15 @@ Criadas automaticamente pelos resources autorais no boot do servidor (`40` vers�
   - `viccs_character_talents`, `viccs_talent_ledger`
 - **`viccs-lifeskills` (1 migration):**
   - `viccs_lifeskill_progress`, `viccs_lifeskill_discoveries`, `viccs_lifeskill_ledger`, `viccs_lifeskill_furniture`
-- **`viccs-economy` (`CREATE TABLE IF NOT EXISTS` em `server/service.js:418`):**
+- **`viccs-economy` (`CREATE TABLE IF NOT EXISTS` em `server/service.js:418`, `server/gringottes-db.js` e `server/market-db.js`):**
   - `viccs_economy_daily_mint` (`character_id`, `day_key` PK composta, `minted`, `updated_at`)
+  - `viccs_gringottes_accounts` (`character_id` PK, `opened_at`, `expansions_purchased`, `opened_by_npc_id`, `updated_at`)
+  - `viccs_gringottes_items` (`id` PK, `character_id`, `item_key`, `source`, `item_id`, `variation`, `quantity`, `metadata_json`, `slot_index`, `created_at`, `updated_at` — UNIQUE `(character_id, item_key)`)
+  - `viccs_gringottes_ops` (`idempotency_key` PK, `character_id`, `op_type`, `status`, `payload_json`, `error_code`, `created_at`, `updated_at` — idempotência/transferência atômica 2 fases)
+  - `viccs_market_listings` (`id` PK, `seller_char_id`, `seller_name`, `item_key`, `source`, `item_id`, `variation`, `quantity`, `unit_price`, `total_price`, `currency`, `metadata`, `status`, `created_at`, `expires_at`, `closed_at` — escrow e order book)
+  - `viccs_market_deliveries` (`id` PK, `recipient_char_id`, `kind`, `source`, `item_id`, `item_key`, `variation`, `quantity`, `galleons`, `reason`, `ref_listing_id`, `metadata`, `status`, `created_at`, `claimed_at`)
+  - `viccs_market_trades` (`id` PK, `listing_id`, `seller_char_id`, `buyer_char_id`, `item_id`, `item_key`, `variation`, `quantity`, `unit_price`, `gross_total`, `fee_galleons`, `net_seller`, `currency`, `metadata`, `traded_at` — histórico e price discovery)
+  - `viccs_market_ops` (`idempotency_key` PK, `character_id`, `op_type`, `status`, `error_code`, `payload`, `created_at`, `updated_at`)
 - **`viccs-ui` (6 migrations) + `viccs-ui-keybinds` (1 migration):**
   - `viccs_hud_layouts` (`id`, `character_id`, `slot_index`, `slot_name`, `is_active`, `layout_json`, `updated_at` — até 5 slots nomeados por personagem)
   - `viccs_inventory_layouts` [v2] (`character_id` PK, `bonus_rows`, `bonus_weight_kg`, `placements_json`, `safe_pins_json`, `updated_at`)
@@ -186,7 +193,7 @@ CREATE TABLE public.accio_settings (
 );
 -- Chaves padrão:
 -- • 'countdown_timer' (target_date, days, hours, minutes, seconds)
--- • 'launcher_manifest' (schemaVersion, launcher v0.0.10.a / semver 0.0.10, virado em 1.20.3.0.0.12o sem BOM com 47 resources, clientRuntime ArcaneMP 1.20.3 · FW 46.1.0, updated_at 2026-12-31 03:49:08.415204+00; pacote 1.20.3.0.0.12p sem BOM preparado em .agent/vps/updates/1.20.3.0.0.12p/launcher/manifest.v1.20.3.prepared.json, rollback pre_12p)
+-- • 'launcher_manifest' (schemaVersion, launcher v0.0.10.a / semver 0.0.10, mantido em 1.20.3.0.0.12o sem BOM com 47 resources, clientRuntime ArcaneMP 1.20.3 · FW 46.1.0, updated_at 2026-12-31 03:49:08.415204+00; pacote cumulativo 1.20.3.0.0.14c sem BOM preparado em .agent/vps/updates/1.20.3.0.0.14c/launcher/manifest.v1.20.3.prepared.json com 16 mods CurseForge, rollback pre_14c)
 
 -- 3. Controle de Acesso Baseado em Cargos (RBAC)
 CREATE TABLE public.user_roles (

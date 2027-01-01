@@ -1,0 +1,610 @@
+// ═══════════════════════════════════════════════════════════════
+// VICCS Accio — Housing Domain Service
+// Arquivo: server/service.js
+// Server-authoritative: ACL, tier limits, bounds, estoque, buffs
+// capped, instâncias sob demanda e score de prestígio (sem Taça).
+// ═══════════════════════════════════════════════════════════════
+
+'use strict';
+
+const crypto = require('crypto');
+const defaultPermissions = require('./permissions');
+const defaultScore = require('./score');
+
+const DEFAULT_TIERS = Object.freeze({
+    entry: Object.freeze({
+        id: 'entry',
+        name: 'Casa de Entrada',
+        maxProps: 60,
+        rentPrice: 450,
+        buyPrice: 1800,
+        description: 'Residência inicial fora do castelo.',
+    }),
+    hogsmeade: Object.freeze({
+        id: 'hogsmeade',
+        name: 'Casa em Hogsmeade',
+        maxProps: 120,
+        rentPrice: 1200,
+        buyPrice: 5500,
+        description: 'Moradia acolhedora na vila bruxa.',
+    }),
+    mansion: Object.freeze({
+        id: 'mansion',
+        name: 'Mansão de Prestígio',
+        maxProps: 220,
+        rentPrice: 3000,
+        buyPrice: 15000,
+        description: 'Propriedade ampla para colecionadores.',
+    }),
+});
+
+const DEFAULT_BOUNDS = Object.freeze({
+    minX: -1800,
+    maxX: 1800,
+    minY: -1800,
+    maxY: 1800,
+    minZ: -100,
+    maxZ: 600,
+    minScale: 0.4,
+    maxScale: 2.5,
+});
+
+function toCharId(playerOrId) {
+    if (typeof playerOrId === 'number' || typeof playerOrId === 'string') {
+        const n = Math.trunc(Number(playerOrId));
+        return Number.isSafeInteger(n) && n > 0 ? n : 0;
+    }
+    const raw = playerOrId?.characterId ?? playerOrId?.character_id ?? playerOrId?.id;
+    const n = Math.trunc(Number(raw));
+    return Number.isSafeInteger(n) && n > 0 ? n : 0;
+}
+
+function getCharacterName(player) {
+    return String(player?.characterName || player?.name || `Bruxo #${toCharId(player)}`).trim().slice(0, 128);
+}
+
+function getCharacterHouse(player) {
+    return String(player?.house || player?.hogwartsHouse || 'gryffindor').trim().toLowerCase();
+}
+
+function isStaffPlayer(player, explicit) {
+    if (explicit !== undefined) return Boolean(explicit);
+    return Boolean(player?.isStaff || player?.isAdmin);
+}
+
+function resolveCatalogEntry(catalog, propId) {
+    if (!catalog || !propId) return null;
+    if (typeof catalog.getById === 'function') return catalog.getById(propId) || null;
+    if (typeof catalog.get === 'function') return catalog.get(propId) || null;
+    if (catalog instanceof Map) return catalog.get(propId) || null;
+    if (Array.isArray(catalog)) return catalog.find((e) => (e?.id || e?.propId) === propId) || null;
+    if (catalog.byId && typeof catalog.byId === 'object') return catalog.byId[propId] || null;
+    return catalog[propId] || null;
+}
+
+function makeUid() {
+    if (typeof crypto.randomUUID === 'function') {
+        return `hp_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
+    }
+    return `hp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function validateBounds(op, bounds) {
+    const b = bounds || DEFAULT_BOUNDS;
+    const posX = Number(op.posX ?? op.pos?.x ?? 0);
+    const posY = Number(op.posY ?? op.pos?.y ?? 0);
+    const posZ = Number(op.posZ ?? op.pos?.z ?? 0);
+    const rotPitch = Number(op.rotPitch ?? op.rot?.pitch ?? 0);
+    const rotYaw = Number(op.rotYaw ?? op.rot?.yaw ?? 0);
+    const rotRoll = Number(op.rotRoll ?? op.rot?.roll ?? 0);
+    const scale = op.scale !== undefined ? Number(op.scale) : 1;
+
+    if (![posX, posY, posZ, rotPitch, rotYaw, rotRoll, scale].every(Number.isFinite)) {
+        return { ok: false, code: 'invalid_transform' };
+    }
+    if (posX < b.minX || posX > b.maxX || posY < b.minY || posY > b.maxY || posZ < b.minZ || posZ > b.maxZ) {
+        return { ok: false, code: 'out_of_bounds' };
+    }
+    if (scale < b.minScale || scale > b.maxScale) {
+        return { ok: false, code: 'invalid_scale' };
+    }
+    return { ok: true, posX, posY, posZ, rotPitch, rotYaw, rotRoll, scale };
+}
+
+function createHousingService({
+    repository,
+    catalog = null,
+    instanceManager = null,
+    permissions = defaultPermissions,
+    scoreEngine = defaultScore,
+    config = {},
+    tiers = DEFAULT_TIERS,
+    logger = null,
+} = {}) {
+    if (!repository) {
+        throw new Error('createHousingService exige repository.');
+    }
+
+    const activeSeasonKey = String(config?.seasonKey || 'S1');
+    const rentDurationMs = Math.max(60_000, Number(config?.rentDurationMs) || (30 * 24 * 60 * 60 * 1000));
+    const bounds = { ...DEFAULT_BOUNDS, ...(config?.bounds || {}) };
+    const functionalCooldowns = new Map(); // `${charId}:${funcType}` -> expiresAtMs
+
+    function normalizeTierId(raw) {
+        const key = String(raw || '').trim().toLowerCase();
+        if (tiers[key]) return key;
+        if (key === 'entry' || key === 'starter' || key === 'cottage_entry') return tiers.cottage_entry ? 'cottage_entry' : (tiers.entry ? 'entry' : Object.keys(tiers)[0]);
+        if (key === 'hogsmeade' || key === 'mid' || key === 'hogsmeade_home') return tiers.hogsmeade_home ? 'hogsmeade_home' : (tiers.hogsmeade ? 'hogsmeade' : Object.keys(tiers)[0]);
+        if (key === 'mansion' || key === 'estate' || key === 'manor_prestige') return tiers.manor_prestige ? 'manor_prestige' : (tiers.mansion ? 'mansion' : Object.keys(tiers)[0]);
+        return '';
+    }
+
+    function getTier(tierId) {
+        const resolved = normalizeTierId(tierId);
+        return (resolved && tiers[resolved]) || tiers.cottage_entry || tiers.entry || DEFAULT_TIERS.entry;
+    }
+
+    async function recomputeAndPersistScore(houseId) {
+        const items = await repository.listLayoutItems(houseId);
+        const computed = scoreEngine.computeHouseScore(items, catalog, config?.scoreRules);
+        await repository.updateHouse(houseId, {
+            scoreTotal: computed.total,
+            scoreBreakdown: computed.breakdown,
+        });
+        return computed;
+    }
+
+    async function ensureEntryHouse(player, { areaId, regionId, title } = {}) {
+        const cid = toCharId(player);
+        if (!cid) return { ok: false, code: 'invalid_character' };
+
+        if (areaId || regionId) {
+            permissions.assertOutsideHogwarts(areaId, regionId);
+        }
+
+        const existing = await repository.getHouseByOwner(cid);
+        if (existing) {
+            return { ok: true, created: false, house: existing };
+        }
+
+        const expiresAt = new Date(Date.now() + rentDurationMs);
+        const defaultEntryId = tiers.cottage_entry ? 'cottage_entry' : 'entry';
+        const house = await repository.createHouse({
+            ownerCharacterId: cid,
+            ownerHouse: getCharacterHouse(player),
+            tierId: defaultEntryId,
+            mode: 'rent',
+            rentExpiresAt: expiresAt,
+            title: title || `Casa de ${getCharacterName(player)}`,
+            locked: false,
+            scoreTotal: 0,
+            scoreBreakdown: {},
+            seasonKey: activeSeasonKey,
+        });
+        return { ok: true, created: true, house };
+    }
+
+    async function createOrUpdateHouse(player, { tierId = 'entry', mode = 'rent', title, areaId, regionId } = {}) {
+        const cid = toCharId(player);
+        if (!cid) return { ok: false, code: 'invalid_character' };
+        if (areaId || regionId) {
+            permissions.assertOutsideHogwarts(areaId, regionId);
+        }
+        const resolvedTierId = normalizeTierId(tierId);
+        const tier = resolvedTierId ? tiers[resolvedTierId] : null;
+        if (!tier) return { ok: false, code: 'invalid_tier' };
+        tierId = tier.id || resolvedTierId;
+        const cleanMode = mode === 'buy' ? 'buy' : 'rent';
+        const rentExpiresAt = cleanMode === 'rent' ? new Date(Date.now() + rentDurationMs) : null;
+
+        const existing = await repository.getHouseByOwner(cid);
+        if (!existing) {
+            const created = await repository.createHouse({
+                ownerCharacterId: cid,
+                ownerHouse: getCharacterHouse(player),
+                tierId: tier.id,
+                mode: cleanMode,
+                rentExpiresAt,
+                title: title || `${tier.name} de ${getCharacterName(player)}`,
+                locked: false,
+                seasonKey: activeSeasonKey,
+            });
+            return { ok: true, created: true, house: created, tier };
+        }
+
+        const updated = await repository.updateHouse(existing.id, {
+            tierId: tier.id,
+            mode: cleanMode,
+            rentExpiresAt,
+            ...(title ? { title } : {}),
+        });
+        return { ok: true, created: false, house: updated, tier };
+    }
+
+    async function listMyHousesAndInvites(player) {
+        const cid = toCharId(player);
+        if (!cid) return { ok: false, code: 'invalid_character', ownHouse: null, invites: [] };
+        const ownHouse = await repository.getHouseByOwner(cid);
+        const invites = await repository.listHousesByMember(cid);
+        return {
+            ok: true,
+            ownHouse,
+            invites: invites.filter((h) => !ownHouse || h.id !== ownHouse.id),
+            tiers: Object.values(tiers),
+        };
+    }
+
+    async function enterHouse(player, houseId, { isStaff, areaId, regionId } = {}) {
+        if (areaId || regionId) {
+            permissions.assertOutsideHogwarts(areaId, regionId);
+        }
+        const cid = toCharId(player);
+        const house = await repository.getHouseById(houseId);
+        if (!house) return { ok: false, code: 'house_not_found' };
+
+        const members = await repository.listMembers(house.id);
+        if (!permissions.canEnter(house, members, cid, { isStaff: isStaffPlayer(player, isStaff) })) {
+            return { ok: false, code: 'enter_forbidden' };
+        }
+
+        const layoutItems = await repository.listLayoutItems(house.id);
+        if (!instanceManager) {
+            return { ok: true, house, layoutCount: layoutItems.length, virtualWorld: 30000 + house.id };
+        }
+        const entered = await instanceManager.enter(player, house, layoutItems, catalog);
+        return { ...entered, house };
+    }
+
+    async function leaveHouse(player) {
+        if (!instanceManager) return { ok: true, restoredVirtualWorld: 0 };
+        return instanceManager.leave(player);
+    }
+
+    async function validateAndApplyLayoutOp(player, houseId, op = {}, { isStaff } = {}) {
+        const cid = toCharId(player);
+        if (!cid) return { ok: false, code: 'invalid_character' };
+
+        const house = await repository.getHouseById(houseId);
+        if (!house) return { ok: false, code: 'house_not_found' };
+
+        const members = await repository.listMembers(house.id);
+        if (!permissions.canDecorate(house, members, cid, { isStaff: isStaffPlayer(player, isStaff) })) {
+            return { ok: false, code: 'decorate_forbidden' };
+        }
+
+        const opType = String(op.type || op.action || '').trim().toLowerCase();
+        const tier = getTier(house.tierId);
+
+        if (opType === 'place' || opType === 'add') {
+            const propId = String(op.propId || op.itemId || '').trim();
+            if (!propId) return { ok: false, code: 'missing_prop_id' };
+
+            if (catalog && !resolveCatalogEntry(catalog, propId)) {
+                return { ok: false, code: 'unknown_prop' };
+            }
+
+            const existingLayout = await repository.listLayoutItems(house.id);
+            if (existingLayout.length >= tier.maxProps) {
+                return { ok: false, code: 'tier_prop_limit_reached', maxProps: tier.maxProps };
+            }
+
+            const tr = validateBounds(op, bounds);
+            if (!tr.ok) return tr;
+
+            const debit = await repository.removeHouseInventoryItem(house.id, propId, 1);
+            if (!debit.ok) {
+                return { ok: false, code: 'insufficient_house_inventory', propId };
+            }
+
+            const uid = String(op.instanceUid || makeUid()).trim().slice(0, 64);
+            const saved = await repository.upsertLayoutItem({
+                houseId: house.id,
+                instanceUid: uid,
+                propId,
+                posX: tr.posX,
+                posY: tr.posY,
+                posZ: tr.posZ,
+                rotPitch: tr.rotPitch,
+                rotYaw: tr.rotYaw,
+                rotRoll: tr.rotRoll,
+                scale: tr.scale,
+                placedByCharId: cid,
+            });
+
+            if (instanceManager) {
+                await instanceManager.syncPiece(house.id, 'place', saved, catalog);
+            }
+            const score = await recomputeAndPersistScore(house.id);
+
+            return {
+                ok: true,
+                op: 'place',
+                item: { ...saved, physics: false, hasScript: false },
+                inventoryRemaining: debit.remaining,
+                score,
+                houseCupSent: false,
+            };
+        }
+
+        if (opType === 'move' || opType === 'rotate' || opType === 'update') {
+            const uid = String(op.instanceUid || '').trim();
+            if (!uid) return { ok: false, code: 'missing_instance_uid' };
+            const existing = await repository.getLayoutItemByUid(house.id, uid);
+            if (!existing) return { ok: false, code: 'piece_not_found' };
+
+            const merged = {
+                posX: op.posX ?? op.pos?.x ?? existing.posX,
+                posY: op.posY ?? op.pos?.y ?? existing.posY,
+                posZ: op.posZ ?? op.pos?.z ?? existing.posZ,
+                rotPitch: op.rotPitch ?? op.rot?.pitch ?? existing.rotPitch,
+                rotYaw: op.rotYaw ?? op.rot?.yaw ?? existing.rotYaw,
+                rotRoll: op.rotRoll ?? op.rot?.roll ?? existing.rotRoll,
+                scale: op.scale ?? existing.scale,
+            };
+            const tr = validateBounds(merged, bounds);
+            if (!tr.ok) return tr;
+
+            const saved = await repository.upsertLayoutItem({
+                houseId: house.id,
+                instanceUid: existing.instanceUid,
+                propId: existing.propId,
+                posX: tr.posX,
+                posY: tr.posY,
+                posZ: tr.posZ,
+                rotPitch: tr.rotPitch,
+                rotYaw: tr.rotYaw,
+                rotRoll: tr.rotRoll,
+                scale: tr.scale,
+                placedByCharId: cid,
+            });
+
+            if (instanceManager) {
+                await instanceManager.syncPiece(house.id, 'move', saved, catalog);
+            }
+            const score = await recomputeAndPersistScore(house.id);
+
+            return {
+                ok: true,
+                op: opType,
+                item: { ...saved, physics: false, hasScript: false },
+                score,
+                houseCupSent: false,
+            };
+        }
+
+        if (opType === 'remove' || opType === 'store' || opType === 'sell') {
+            const uid = String(op.instanceUid || '').trim();
+            if (!uid) return { ok: false, code: 'missing_instance_uid' };
+            const existing = await repository.getLayoutItemByUid(house.id, uid);
+            if (!existing) return { ok: false, code: 'piece_not_found' };
+
+            await repository.removeLayoutItem(house.id, uid);
+            const restored = await repository.addHouseInventoryItem(house.id, existing.propId, 1);
+
+            if (instanceManager) {
+                await instanceManager.syncPiece(house.id, 'remove', existing, catalog);
+            }
+            const score = await recomputeAndPersistScore(house.id);
+
+            return {
+                ok: true,
+                op: opType,
+                removedUid: uid,
+                propId: existing.propId,
+                inventoryQuantity: restored?.quantity || 1,
+                score,
+                houseCupSent: false,
+            };
+        }
+
+        return { ok: false, code: 'invalid_layout_op' };
+    }
+
+    async function setGuestPermission(actor, houseId, target, perms = {}, { isStaff } = {}) {
+        const actorId = toCharId(actor);
+        const house = await repository.getHouseById(houseId);
+        if (!house) return { ok: false, code: 'house_not_found' };
+        if (house.ownerCharacterId !== actorId && !isStaffPlayer(actor, isStaff)) {
+            return { ok: false, code: 'owner_only' };
+        }
+
+        const targetId = toCharId(target);
+        if (!targetId) return { ok: false, code: 'invalid_target' };
+        if (targetId === house.ownerCharacterId) {
+            return { ok: false, code: 'cannot_modify_owner' };
+        }
+
+        const existing = await repository.getMember(house.id, targetId);
+        const role = String(perms.role ?? existing?.role ?? (perms.canDecorate ? 'decorator' : 'visitor')).toLowerCase() === 'decorator'
+            ? 'decorator'
+            : 'visitor';
+        const canEnter = perms.canEnter !== undefined ? Boolean(perms.canEnter) : (existing ? existing.canEnter : true);
+        const canDecorate = perms.canDecorate !== undefined ? Boolean(perms.canDecorate) : (role === 'decorator');
+        const canUseChest = perms.canUseChest !== undefined ? Boolean(perms.canUseChest) : (existing ? existing.canUseChest : false);
+        const characterName = String(perms.characterName || target?.characterName || target?.name || existing?.characterName || `Bruxo #${targetId}`).trim().slice(0, 128);
+
+        const member = await repository.upsertMember({
+            houseId: house.id,
+            characterId: targetId,
+            characterName,
+            role,
+            canEnter,
+            canDecorate,
+            canUseChest,
+        });
+        return { ok: true, member };
+    }
+
+    async function removeGuest(actor, houseId, targetCharacterId, { isStaff } = {}) {
+        const actorId = toCharId(actor);
+        const house = await repository.getHouseById(houseId);
+        if (!house) return { ok: false, code: 'house_not_found' };
+        if (house.ownerCharacterId !== actorId && !isStaffPlayer(actor, isStaff)) {
+            return { ok: false, code: 'owner_only' };
+        }
+        const targetId = toCharId(targetCharacterId);
+        if (!targetId || targetId === house.ownerCharacterId) {
+            return { ok: false, code: 'invalid_target' };
+        }
+        const removed = await repository.removeMember(house.id, targetId);
+        return { ok: removed, code: removed ? 'removed' : 'member_not_found' };
+    }
+
+    async function useFunctionalFurniture(player, houseId, instanceUid, { isStaff, nowMs = Date.now() } = {}) {
+        const cid = toCharId(player);
+        const house = await repository.getHouseById(houseId);
+        if (!house) return { ok: false, code: 'house_not_found' };
+
+        const members = await repository.listMembers(house.id);
+        const staff = isStaffPlayer(player, isStaff);
+        if (!permissions.canEnter(house, members, cid, { isStaff: staff })) {
+            return { ok: false, code: 'enter_forbidden' };
+        }
+
+        const piece = await repository.getLayoutItemByUid(house.id, instanceUid);
+        if (!piece) return { ok: false, code: 'piece_not_found' };
+
+        const entry = resolveCatalogEntry(catalog, piece.propId);
+        const funcType = String(entry?.functionalTag ?? entry?.functionalType ?? entry?.functionType ?? entry?.funcType ?? '').trim().toLowerCase();
+        const cap = scoreEngine.ADVANTAGE_CAPS?.[funcType];
+        if (!funcType || !cap) {
+            return { ok: false, code: 'not_functional' };
+        }
+
+        if (funcType === 'storage' && !permissions.canUseChest(house, members, cid, { isStaff: staff })) {
+            return { ok: false, code: 'chest_forbidden' };
+        }
+
+        if (cap.cooldownMinutes > 0) {
+            const cdKey = `${cid}:${funcType}`;
+            const expiresAt = functionalCooldowns.get(cdKey) || 0;
+            if (expiresAt > nowMs) {
+                return {
+                    ok: false,
+                    code: 'cooldown_active',
+                    functionType: funcType,
+                    cooldownRemainingMs: expiresAt - nowMs,
+                };
+            }
+            functionalCooldowns.set(cdKey, nowMs + cap.cooldownMinutes * 60_000);
+        }
+
+        return {
+            ok: true,
+            houseId: house.id,
+            instanceUid: piece.instanceUid,
+            propId: piece.propId,
+            functionType: funcType,
+            capped: true,
+            effect: {
+                label: cap.label,
+                stat: cap.stat,
+                value: cap.maxPct ?? cap.maxSlots ?? 0,
+                maxCap: cap.maxPct ?? cap.maxSlots ?? 0,
+                durationMinutes: cap.durationMinutes || 0,
+            },
+        };
+    }
+
+    async function setLocked(actor, houseId, locked, { isStaff } = {}) {
+        const actorId = toCharId(actor);
+        const house = await repository.getHouseById(houseId);
+        if (!house) return { ok: false, code: 'house_not_found' };
+        if (house.ownerCharacterId !== actorId && !isStaffPlayer(actor, isStaff)) {
+            return { ok: false, code: 'owner_only' };
+        }
+        const updated = await repository.updateHouse(house.id, { locked: Boolean(locked) });
+        return { ok: true, house: updated };
+    }
+
+    async function getRanking() {
+        const all = await repository.listAllHouses();
+        return scoreEngine.computeHouseRanking(all);
+    }
+
+    async function getHubPayload(player) {
+        const cid = toCharId(player);
+        const ownHouse = cid ? await repository.getHouseByOwner(cid) : null;
+        const invites = cid ? (await repository.listHousesByMember(cid)).filter((h) => !ownHouse || h.id !== ownHouse.id) : [];
+        const activeHouse = ownHouse || invites[0] || null;
+
+        let members = [];
+        let layout = [];
+        let inventory = [];
+        let score = scoreEngine.computeHouseScore([], catalog, config?.scoreRules);
+        let ownerEntry = null;
+
+        if (activeHouse) {
+            members = await repository.listMembers(activeHouse.id);
+            layout = await repository.listLayoutItems(activeHouse.id);
+            inventory = await repository.listHouseInventory(activeHouse.id);
+            score = scoreEngine.computeHouseScore(layout, catalog, config?.scoreRules);
+            ownerEntry = {
+                houseId: activeHouse.id,
+                characterId: activeHouse.ownerCharacterId,
+                characterName: ownHouse ? getCharacterName(player) : `Proprietário #${activeHouse.ownerCharacterId}`,
+                role: 'owner',
+                canEnter: true,
+                canDecorate: true,
+                canUseChest: true,
+            };
+        }
+
+        const ranking = await getRanking();
+        const instanceStats = instanceManager ? instanceManager.getActiveStats() : { activeHouses: 0, activeProps: 0, totalOccupants: 0 };
+        const playerInstance = instanceManager ? instanceManager.getPlayerInstance(cid) : null;
+
+        return {
+            ok: true,
+            house: activeHouse,
+            ownHouse,
+            invites,
+            tiers: Object.values(tiers),
+            members: ownerEntry ? [ownerEntry, ...members] : members,
+            layout,
+            layoutCount: layout.length,
+            inventory,
+            score,
+            ranking,
+            inInstance: Boolean(playerInstance && activeHouse && playerInstance.houseId === activeHouse.id),
+            virtualWorld: playerInstance?.virtualWorld || null,
+            instanceStats,
+            permissions: {
+                isOwner: Boolean(activeHouse && activeHouse.ownerCharacterId === cid),
+                canEnter: activeHouse ? permissions.canEnter(activeHouse, members, cid, { isStaff: isStaffPlayer(player) }) : false,
+                canDecorate: activeHouse ? permissions.canDecorate(activeHouse, members, cid, { isStaff: isStaffPlayer(player) }) : false,
+                canUseChest: activeHouse ? permissions.canUseChest(activeHouse, members, cid, { isStaff: isStaffPlayer(player) }) : false,
+            },
+        };
+    }
+
+    async function getLayout(houseId) {
+        if (!houseId || !repository || typeof repository.listLayoutItems !== 'function') return [];
+        const rows = await repository.listLayoutItems(houseId);
+        return Array.isArray(rows) ? rows : [];
+    }
+
+    return Object.freeze({
+        DEFAULT_TIERS,
+        DEFAULT_BOUNDS,
+        ensureEntryHouse,
+        createOrUpdateHouse,
+        listMyHousesAndInvites,
+        enterHouse,
+        leaveHouse,
+        getLayout,
+        validateAndApplyLayoutOp,
+        setGuestPermission,
+        removeGuest,
+        useFunctionalFurniture,
+        setLocked,
+        getRanking,
+        getHubPayload,
+    });
+}
+
+module.exports = {
+    DEFAULT_TIERS,
+    DEFAULT_BOUNDS,
+    createHousingService,
+};

@@ -1,5 +1,26 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.64] — 2027-01-01
+
+### Waves `12q`–`14c`: Gringottes, Mercado Global, Criador (`FT_HW_HospitalWing`), Radial Admin `F6`, `412` Props, HUD Overlap & Sync Completo do Cortex
+- **Entregas consolidadas em `main` (`bfc04c7` → `1740e0d`):**
+  - `bfc04c7`, `9c07cd0`, `097af9f`, `834a0fb` (`12q`–`12t`) — árvores na base (`Alt+F` até `10,5 m`), `Shapes from/to`, relógio vivo, tooltip `Alt`, VFX Niagara/varinha, mana na coleta com estorno, PT-BR `Corte de Madeira`, sinergia talentos/XP/economia, spawn Overland no criador, drops atômicos, notificações à esquerda e guarda de Transformation.
+  - `bfcf239`, `2500ae3`, `fe86555` (`12u`–`12v`) — HUD Chronix-Accio + barra de XP, remoção do `F10` nativo, mapa medieval de zonas + blips em papel, ícones reais HL no Builder, `ESC` Gringottes/HUD, aba Launcher no admin do site, `launcherEngine.mjs`/`LauncherSection.tsx` no dashboard, clip circular de blip e filtro de sentinela stuck `500ms` de Transformation.
+  - `6e00fe6`, `7b7eef2`, `5773b49` (`12w`–`12y`) — **Cofre/Baú de Gringottes** vinculado ao personagem (Ragnok, `viccs_gringottes_{accounts,items,ops}`, transferência atômica 2 fases, degraus `20`/`40`/`60` + expansão por Cristais, listener CEF + watchdog, chave `soulbound` `gringottes_vault_key` com `UI_T_Quest_KeyOfAdmittance.png`, ações `gringottes_vault`/`gringottes_issue_key`, `backpackItems` reais), spawn pós-criação no Beco Diagonal e brasão `ACCIO_4Colors_RBG.svg` em cross-fade.
+  - `5b0908e` (`12z`) — **Mercado Global** (`viccs_market_{listings,deliveries,trades,ops}`, escrow, order book, price discovery, taxa `5%` em Galeões, Cristais bloqueados, entregas atômicas, ação NPC `market_open`) e enriquecimento visual de itens no cofre de Gringottes.
+  - `29fa499`, `60bb239`, `f5e7449`, `28c3e82`, `e699ab5`, `2d356bb` (`13a`–`13f`) — `mods-registry.default.json` determinístico (`16` mods ativos em `server/server.json`), taxonomia nativa no criador, Director Cam `F4` (`ESC` + `hideHud`), swatches honestos (`.is-indexed` sem reciclagem módulo 32), interior iluminado `FT_HW_HospitalWing`, colisão sempre ativa (fim `MOVE_Falling`) e normalização cross-map em `hmp-spawn`.
+  - `a222d79`, `d439c5e` (`14a`–`14b`) — **Menu Radial Admin `F6`** (`mod`+, invisível a jogadores, auditoria `admin.radial.denied`, `13` ações alinhadas servidor⇄UI, RBAC `open-polyzone` só `super_admin`, `ESC` 1 nível por vez, favoritos por `characterId`, `13` ícones raw HL), **catálogo completo de `412` props reais** no Build Editor (`15` categorias, `145` ícones raw HL), hardening de `builderAccess.passcodes` (`scrypt` + `timingSafeEqual` + `VICCS_BUILDER_PASSCODES`), mod `#12` (`1868403` `unresolved`), `diagon-alley` alinhado e `hogsmeade-station` `z: -84839.85`.
+  - `85a126b`, `1740e0d` (`14c` + docs) — `exitCreatorBackdrop()` sempre emitindo `enabled: false` (elimina rubberband), `#hud-compass-marker-pill` fora dos graus, `.hud-minimap-region` sem overflow, pacote `server_1.20.3.0.0.14c.zip` auditado (`2.913` entradas, `239.921.912` B, SHA-256 `088fb9aa…`, rollback `pre_14c`), notas de deploy `12v`–`14c`, specs Gringottes e atualização de `PROJECT_STATUS.md`/`README.md`.
+- **Sincronização Completa do Cortex & Memória (`2027-01-01`):**
+  - Corrigida contagem real de tabelas MariaDB no código de `91` (`54` `viccs_*`) para **`98` tabelas** (`37` `hmp_*` + **`61` `viccs_*`**, sendo `+7` novas em `viccs-economy`: `viccs_gringottes_{accounts,items,ops}` e `viccs_market_{listings,deliveries,trades,ops}`).
+  - Atualizados `.agent/context/{architecture,stack,database_schema}.md`, `.agent/memory/{active_task,todos,changelog}.md`, `.agent/overview/PROJECT_STATUS.md` e `README.md` para HEAD `1740e0d` (código `14c`: `85a126b`), `123` arquivos `*.test.js`, `2.107` arquivos em `viccs-ui/ui/` (`2.020` assets, `427` em `hl/`), `145` ícones em `viccs-builder/ui/assets/hl-props/`, `13` em `viccs-admin/ui/assets/hl/` e `118` pastas em `.agent/vps/updates/`.
+- **Verificação re-executada (`2027-01-01`):**
+  - `node scripts/sync-news-content.mjs --check`: **OK (`7` arquivos sincronizados)**.
+  - `npm --prefix web_accio_adminDashboard test`: **`18/18` aprovados** (`4` de `6` arquivos em `tests/`, `446ms`).
+  - Registros `14b`/`14c`: `76/76` (`14b`), `73/73` (`14c`), `CRC=OK LEAKS=0 MISSING=0 BOM=0 HASH_MISMATCH=0 MANIFEST_NO_BOM=True CF_MODS=16`.
+
+---
+
 ## [0.4.63] — 2026-12-31
 
 ### Waves `12f`–`12p`: `viccs-items`, `viccs-lifeskills`, AutoSeason, Guia de Colecionáveis, Pedra da Lua Rota Única `Alt+F` & Sync Cortex

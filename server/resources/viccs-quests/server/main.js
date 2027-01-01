@@ -966,6 +966,26 @@ async function triggerLocationInteraction(player, interactionId, opts = {}) {
         }
         return res;
     }
+    if (cleanId === 'housing_shop') {
+        let housingApi = null;
+        try { housingApi = Imports.get('viccs-housing'); } catch (_) { housingApi = null; }
+        if (typeof housingApi?.openShop !== 'function') {
+            const reason = 'Mercado de Mobílias de Hogsmeade indisponível no momento.';
+            ViccsUi?.notify?.(player, { title: 'Housing', message: reason, tone: 'warning' });
+            return { ok: false, reason };
+        }
+        return housingApi.openShop(player, { npcId: opts?.npcId, fromNpc: true });
+    }
+    if (cleanId === 'housing_broker') {
+        let housingApi = null;
+        try { housingApi = Imports.get('viccs-housing'); } catch (_) { housingApi = null; }
+        if (typeof housingApi?.openHub !== 'function') {
+            const reason = 'Corretor de Moradias indisponível no momento.';
+            ViccsUi?.notify?.(player, { title: 'Housing', message: reason, tone: 'warning' });
+            return { ok: false, reason };
+        }
+        return housingApi.openHub(player, { npcId: opts?.npcId, fromNpc: true });
+    }
     if (cleanId === 'portkey_hogsmeade') {
         const res = await handlePortkeyUse(player);
         if (!res?.ok && res?.reason) {

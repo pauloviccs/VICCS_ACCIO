@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ACCIO Housing — Catálogo de Mobília</title>
+    <link rel="stylesheet" href="../shared/housing-theme.css">
+    <link rel="stylesheet" href="./styles.css">
+</head>
+<body data-mode="catalog">
+    <div class="catalog-backdrop" aria-hidden="true"></div>
+
+    <main class="catalog-modal h-frame" role="dialog" aria-modal="true" aria-labelledby="catalogTitle">
+        <!-- Cantoneiras ornamentais ACCIO -->
+        <svg class="h-corner h-corner-tl" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <path d="M2 28V2H28M6 18V6H18M2 10H6M10 2V6" stroke="currentColor" stroke-width="1.4"/>
+        </svg>
+        <svg class="h-corner h-corner-tr" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <path d="M2 28V2H28M6 18V6H18M2 10H6M10 2V6" stroke="currentColor" stroke-width="1.4"/>
+        </svg>
+        <svg class="h-corner h-corner-bl" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <path d="M2 28V2H28M6 18V6H18M2 10H6M10 2V6" stroke="currentColor" stroke-width="1.4"/>
+        </svg>
+        <svg class="h-corner h-corner-br" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <path d="M2 28V2H28M6 18V6H18M2 10H6M10 2V6" stroke="currentColor" stroke-width="1.4"/>
+        </svg>
+
+        <!-- Header -->
+        <header class="catalog-header">
+            <div class="header-title-wrap">
+                <svg class="header-flourish" viewBox="0 0 34 12" fill="none" aria-hidden="true">
+                    <path d="M2 6H24M24 6L28 2L32 6L28 10L24 6Z" stroke="#D89B35" stroke-width="1.2"/>
+                </svg>
+                <h1 class="h-title catalog-title" id="catalogTitle">CATÁLOGO DE MOBÍLIA</h1>
+                <svg class="header-flourish is-mirrored" viewBox="0 0 34 12" fill="none" aria-hidden="true">
+                    <path d="M2 6H24M24 6L28 2L32 6L28 10L24 6Z" stroke="#D89B35" stroke-width="1.2"/>
+                </svg>
+            </div>
+
+            <div class="header-actions">
+                <label class="h-search-box catalog-search">
+                    <svg class="search-ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                        <circle cx="9" cy="9" r="5.8" stroke="currentColor" stroke-width="1.6"/>
+                        <path d="M13.5 13.5L17 17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                    </svg>
+                    <input type="search" id="searchInput" placeholder="Buscar mobília..." autocomplete="off" aria-label="Buscar mobília">
+                </label>
+
+                <button type="button" class="close-btn" id="btnClose" aria-label="Fechar catálogo (ESC)" title="Fechar (ESC)">
+                    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                        <path d="M5 5L15 15M15 5L5 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- Barra de categorias + filtros de origem -->
+        <section class="catalog-filters" aria-label="Filtros do catálogo">
+            <div class="category-strip" id="categoryStrip" role="tablist" aria-label="Categorias de mobília">
+                <!-- Preenchido via JS -->
+            </div>
+
+            <div class="origin-row">
+                <div class="origin-pills" id="originFilters" role="group" aria-label="Filtrar por origem">
+                    <button type="button" class="origin-chip is-active" data-origin="all" aria-pressed="true">Todos</button>
+                    <button type="button" class="origin-chip" data-origin="shop" aria-pressed="false">Comum · Loja</button>
+                    <button type="button" class="origin-chip is-rare" data-origin="crafting" aria-pressed="false">Raro · Marcenaria</button>
+                    <button type="button" class="origin-chip is-cosmetic" data-origin="cosmetic" aria-pressed="false">Cosmético · Cristais</button>
+                </div>
+
+                <div class="results-counter" id="resultsCounter">0 peças</div>
+            </div>
+        </section>
+
+        <!-- Corpo: Grid à esquerda + Detalhe à direita -->
+        <section class="catalog-body">
+            <div class="catalog-grid-scroll" id="catalogGridScroll">
+                <div class="catalog-grid" id="catalogGrid" role="listbox" aria-label="Lista de mobília">
+                    <!-- Cards renderizados via JS -->
+                </div>
+                <div class="catalog-empty" id="catalogEmpty" hidden>
+                    <p class="empty-title">Nenhuma peça encontrada</p>
+                    <p class="empty-sub">Tente ajustar a busca ou limpar os filtros de categoria e origem.</p>
+                </div>
+            </div>
+
+            <aside class="detail-pane" id="detailPane" aria-label="Detalhes da mobília selecionada">
+                <div class="detail-preview-stage">
+                    <div class="detail-pedestal" aria-hidden="true"></div>
+                    <div class="detail-image-wrap" id="detailImageWrap">
+                        <img id="detailImage" src="" alt="">
+                    </div>
+                </div>
+
+                <h2 class="h-title detail-title" id="detailTitle">Selecione uma peça</h2>
+
+                <div class="detail-origin-wrap">
+                    <span class="h-pill h-pill-common" id="detailRarityPill">Comum · Loja</span>
+                </div>
+
+                <div class="detail-meta-pills">
+                    <span class="h-pill h-pill-tag" id="detailTagPill">Decor</span>
+                    <span class="h-pill h-pill-prestige" id="detailPrestigePill">+0 Prestígio</span>
+                    <span class="h-pill h-pill-weight" id="detailWeightPill" data-weight="leve">Leve</span>
+                </div>
+
+                <p class="detail-description" id="detailDescription">
+                    Escolha uma peça no catálogo para visualizar descrição, origem, prestígio e função dentro da sua moradia.
+                </p>
+
+                <p class="detail-cosmetic-note" id="detailCosmeticNote" hidden>
+                    Item exclusivamente visual. Não concede vantagem competitiva.
+                </p>
+
+                <div class="detail-footer">
+                    <div class="detail-price-row" id="detailPriceRow">
+                        <span class="price-icon" id="detailPriceIcon" aria-hidden="true"></span>
+                        <span class="detail-price-value" id="detailPriceValue">0</span>
+                        <span class="detail-price-currency" id="detailPriceCurrency">Galeões</span>
+                    </div>
+
+                    <div class="place-btn-wrap">
+                        <svg class="btn-orn" viewBox="0 0 22 14" fill="none" aria-hidden="true">
+                            <path d="M2 7H14M14 7L18 3L21 7L18 11L14 7Z" stroke="#D89B35" stroke-width="1.2"/>
+                        </svg>
+                        <button type="button" class="h-btn-gold place-btn" id="btnPlace">COLOCAR NO CHÃO</button>
+                        <svg class="btn-orn is-mirrored" viewBox="0 0 22 14" fill="none" aria-hidden="true">
+                            <path d="M2 7H14M14 7L18 3L21 7L18 11L14 7Z" stroke="#D89B35" stroke-width="1.2"/>
+                        </svg>
+                    </div>
+                </div>
+            </aside>
+        </section>
+    </main>
+
+    <script src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ACCIO Housing — Modo Decoração</title>
+    <link rel="stylesheet" href="../shared/housing-theme.css">
+    <link rel="stylesheet" href="./styles.css">
+</head>
+<body data-mode="decorate">
+    <!-- Fundo de demonstração apenas quando ?preview=1 (transparente no CEF do jogo) -->
+    <div class="preview-backdrop" aria-hidden="true"></div>
+
+    <!-- Gizmo isométrico opcional (visível apenas em preview ou quando há item/preview ativo) -->
+    <div class="gizmo-stage" id="gizmoStage" hidden aria-hidden="true">
+        <svg class="gizmo-grid-svg" viewBox="0 0 800 420" fill="none">
+            <g stroke="#F5D276" stroke-opacity="0.34" stroke-width="1.2">
+                <line x1="120" y1="300" x2="400" y2="120"/>
+                <line x1="210" y1="330" x2="490" y2="150"/>
+                <line x1="300" y1="360" x2="580" y2="180"/>
+                <line x1="390" y1="390" x2="670" y2="210"/>
+                <line x1="160" y1="220" x2="520" y2="395"/>
+                <line x1="240" y1="175" x2="600" y2="350"/>
+                <line x1="320" y1="130" x2="680" y2="305"/>
+            </g>
+            <!-- Anel orbital dourado -->
+            <ellipse cx="400" cy="245" rx="92" ry="44" stroke="#F5D276" stroke-width="2" stroke-opacity="0.88"/>
+            <ellipse cx="400" cy="245" rx="92" ry="44" stroke="#F5D276" stroke-width="6" stroke-opacity="0.14"/>
+            <!-- Setas de rotação / movimento -->
+            <path d="M308 245 L286 245 M294 238 L285 245 L294 252" stroke="#F5D276" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M492 245 L514 245 M506 238 L515 245 L506 252" stroke="#F5D276" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <!-- Seta vertical de elevação -->
+            <path d="M400 185 L400 138 M392 148 L400 136 L408 148" stroke="#F5D276" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <div class="gizmo-label" id="gizmoLabel">Mover · Grade 50 cm</div>
+    </div>
+
+    <!-- Atalho ESC VOLTAR no canto superior esquerdo -->
+    <button type="button" class="esc-back-btn" id="btnBack" aria-label="Voltar e sair do Modo Decoração">
+        <span class="h-keycap">ESC</span>
+        <span class="esc-back-label">VOLTAR</span>
+    </button>
+
+    <!-- Barra Superior Compacta -->
+    <header class="topbar-shell" aria-label="Controles do Modo Decoração">
+        <div class="topbar-badge-row" aria-hidden="true">
+            <svg class="topbar-crest-line" viewBox="0 0 64 12" fill="none">
+                <path d="M2 6H52" stroke="#D89B35" stroke-width="1.2"/>
+                <path d="M52 6L58 2L62 6L58 10L52 6Z" stroke="#F5D276" stroke-width="1.1"/>
+            </svg>
+            <span class="topbar-mode-title">MODO DECORAÇÃO</span>
+            <svg class="topbar-crest-line is-mirrored" viewBox="0 0 64 12" fill="none">
+                <path d="M2 6H52" stroke="#D89B35" stroke-width="1.2"/>
+                <path d="M52 6L58 2L62 6L58 10L52 6Z" stroke="#F5D276" stroke-width="1.1"/>
+            </svg>
+        </div>
+
+        <div class="topbar-panel h-frame">
+            <svg class="ornament-diamond ornament-left" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M4 12L12 4L20 12L12 20L4 12Z" stroke="#D89B35" stroke-width="1.2"/>
+                <circle cx="12" cy="12" r="2" fill="#F5D276"/>
+            </svg>
+
+            <div class="topbar-tier-group">
+                <span class="tier-label" id="tierLabel">CASA DE ENTRADA</span>
+                <span class="tier-dot" aria-hidden="true">·</span>
+                <span class="tier-count" id="propCount">14/60 PEÇAS</span>
+            </div>
+
+            <span class="h-divider-v" aria-hidden="true"></span>
+
+            <button type="button" class="topbar-action-btn is-active" id="btnGrid" aria-pressed="true" title="Alternar grade (Snap)">
+                <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path d="M3 6.5H17M3 10H17M3 13.5H17M6.5 3V17M10 3V17M13.5 3V17" stroke="currentColor" stroke-width="1.35"/>
+                </svg>
+                <span>GRADE</span>
+            </button>
+
+            <span class="h-divider-v" aria-hidden="true"></span>
+
+            <div class="undo-redo-group">
+                <button type="button" class="topbar-icon-btn" id="btnUndo" disabled aria-label="Desfazer última ação" title="Desfazer (Ctrl+Z)">
+                    <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                        <path d="M6.5 7H12.5C14.7 7 16.5 8.8 16.5 11C16.5 13.2 14.7 15 12.5 15H8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                        <path d="M8.8 4.5L5.8 7L8.8 9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </button>
+                <button type="button" class="topbar-icon-btn" id="btnRedo" disabled aria-label="Refazer ação desfeita" title="Refazer (Ctrl+Y)">
+                    <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                        <path d="M13.5 7H7.5C5.3 7 3.5 8.8 3.5 11C3.5 13.2 5.3 15 7.5 15H12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                        <path d="M11.2 4.5L14.2 7L11.2 9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </button>
+            </div>
+
+            <span class="h-divider-v" aria-hidden="true"></span>
+
+            <div class="prestige-group" aria-label="Pontuação de prestígio da moradia">
+                <svg class="ico ico-prestige" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M12 2.5L14.4 5.2L18 4.6L18.4 8.2L21.5 10L19.8 13.2L20.8 16.7L17.3 17.8L15.6 21L12 19.6L8.4 21L6.7 17.8L3.2 16.7L4.2 13.2L2.5 10L5.6 8.2L6 4.6L9.6 5.2L12 2.5Z" stroke="#D89B35" stroke-width="1.35"/>
+                    <path d="M9 14L10.3 9.5L12 11.4L13.7 9.5L15 14H9Z" fill="#F5D276"/>
+                </svg>
+                <span class="prestige-label">PRESTÍGIO</span>
+                <span class="prestige-value" id="prestigeScore">420</span>
+            </div>
+
+            <svg class="ornament-diamond ornament-right" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M4 12L12 4L20 12L12 20L4 12Z" stroke="#D89B35" stroke-width="1.2"/>
+                <circle cx="12" cy="12" r="2" fill="#F5D276"/>
+            </svg>
+        </div>
+    </header>
+
+    <!-- Gaveta Lateral Direita Retrátil -->
+    <aside class="quick-drawer" id="quickDrawer" aria-label="Atalhos rápidos de mobília">
+        <button type="button" class="drawer-toggle" id="btnToggleDrawer" aria-expanded="true" aria-controls="drawerBody" title="Recolher ou expandir painel rápido">
+            <svg class="ico drawer-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M10.5 3.5L6 8L10.5 12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+        </button>
+
+        <div class="drawer-body h-frame" id="drawerBody">
+            <svg class="h-corner h-corner-tl" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+                <path d="M2 24V2H24M6 16V6H16" stroke="currentColor" stroke-width="1.3"/>
+            </svg>
+            <svg class="h-corner h-corner-bl" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+                <path d="M2 24V2H24M6 16V6H16" stroke="currentColor" stroke-width="1.3"/>
+            </svg>
+
+            <div class="drawer-items" id="drawerItems" role="list">
+                <!-- Preenchido via JS -->
+            </div>
+
+            <button type="button" class="drawer-catalog-btn" id="btnOpenCatalog" title="Abrir Catálogo Completo de Mobília">
+                <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path d="M3 4.5H9V15.5H3V4.5ZM11 4.5H17V15.5H11V4.5Z" stroke="currentColor" stroke-width="1.4"/>
+                    <path d="M5 8H7M13 8H15M5 11H7M13 11H15" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+                </svg>
+                <span>Catálogo</span>
+            </button>
+        </div>
+    </aside>
+
+    <!-- Dica sutil de câmera isométrica (oculta quando viewport muito baixa) -->
+    <div class="camera-hint" aria-hidden="true">
+        <span><kbd>WASD</kbd> Mover câmera</span>
+        <span><kbd>Q</kbd>/<kbd>E</kbd> Girar</span>
+        <span><kbd>Scroll</kbd> Zoom</span>
+        <span><kbd>R</kbd> Reset</span>
+    </div>
+
+    <!-- Dock Inferior Compacto -->
+    <nav class="dock-wrap" aria-label="Ferramentas e categorias rápidas">
+        <div class="dock-panel h-frame">
+            <svg class="ornament-diamond dock-orn-left" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M3 10L10 3L17 10L10 17L3 10Z" stroke="#D89B35" stroke-width="1.2"/>
+                <circle cx="10" cy="10" r="1.8" fill="#F5D276"/>
+            </svg>
+
+            <div class="dock-group" id="toolButtons" role="toolbar" aria-label="Ferramentas de edição">
+                <button type="button" class="dock-btn is-active" data-tool="move" aria-pressed="true">
+                    <svg class="dock-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M12 3V21M3 12H21M12 3L9 6M12 3L15 6M12 21L9 18M12 21L15 18M3 12L6 9M3 12L6 15M21 12L18 9M21 12L18 15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    <span>Mover</span>
+                </button>
+                <button type="button" class="dock-btn" data-tool="rotate" aria-pressed="false">
+                    <svg class="dock-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M20 12A8 8 0 1 1 17.6 6.3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                        <path d="M17.8 2.8V6.8H13.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    <span>Girar</span>
+                </button>
+                <button type="button" class="dock-btn" data-tool="elevate" aria-pressed="false">
+                    <svg class="dock-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M12 19V5M7 10L12 5L17 10M6 19H18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    <span>Elevar</span>
+                </button>
+                <button type="button" class="dock-btn" data-tool="copy" aria-pressed="false">
+                    <svg class="dock-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <rect x="8" y="8" width="11" height="12" rx="1.5" stroke="currentColor" stroke-width="1.6"/>
+                        <path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4H6.5A1.5 1.5 0 0 0 5 5.5V15.5A1.5 1.5 0 0 0 6.5 17H8" stroke="currentColor" stroke-width="1.6"/>
+                    </svg>
+                    <span>Copiar</span>
+                </button>
+                <button type="button" class="dock-btn is-danger" data-tool="sell" aria-pressed="false">
+                    <svg class="dock-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M4 7H20M9 7V4.5H15V7M6.5 7L7.5 19.5H16.5L17.5 7M10 11L12 15L14 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    <span>Vender</span>
+                </button>
+            </div>
+
+            <span class="h-divider-v dock-divider" aria-hidden="true"></span>
+
+            <div class="dock-group" id="categoryTabs" role="tablist" aria-label="Categorias rápidas">
+                <button type="button" class="dock-btn dock-cat is-active" data-category="mobilia" role="tab" aria-selected="true">
+                    <svg class="dock-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <rect x="4" y="5" width="16" height="13" rx="1.2" stroke="currentColor" stroke-width="1.6"/>
+                        <path d="M12 5V18M4 11H20M6 18V20M18 18V20" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                    </svg>
+                    <span>Móveis</span>
+                </button>
+                <button type="button" class="dock-btn dock-cat" data-category="iluminacao" role="tab" aria-selected="false">
+                    <svg class="dock-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M12 3C9.2 6.2 7.5 8.8 7.5 11.5A4.5 4.5 0 0 0 16.5 11.5C16.5 8.8 14.8 6.2 12 3Z" stroke="currentColor" stroke-width="1.6"/>
+                        <path d="M9.5 19H14.5M10.5 16H13.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                    </svg>
+                    <span>Iluminação</span>
+                </button>
+                <button type="button" class="dock-btn dock-cat" data-category="decoracao" role="tab" aria-selected="false">
+                    <svg class="dock-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <circle cx="12" cy="10" r="5" stroke="currentColor" stroke-width="1.6"/>
+                        <path d="M7 18.5C7 16.5 9.2 15 12 15C14.8 15 17 16.5 17 18.5M8 20H16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                    </svg>
+                    <span>Decoração</span>
+                </button>
+                <button type="button" class="dock-btn dock-cat" data-category="pocoes_alquimia" role="tab" aria-selected="false">
+                    <svg class="dock-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M9.5 4H14.5M10.5 4V9L5.5 17.5A2 2 0 0 0 7.2 20H16.8A2 2 0 0 0 18.5 17.5L13.5 9V4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M8 14.5H16" stroke="currentColor" stroke-width="1.3"/>
+                    </svg>
+                    <span>Alquimia</span>
+                </button>
+            </div>
+
+            <svg class="ornament-diamond dock-orn-right" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M3 10L10 3L17 10L10 17L3 10Z" stroke="#D89B35" stroke-width="1.2"/>
+                <circle cx="10" cy="10" r="1.8" fill="#F5D276"/>
+            </svg>
+        </div>
+    </nav>
+
+    <div class="toast-msg" id="toastMsg" role="status" aria-live="polite" hidden></div>
+
+    <script src="./app.js"></script>
+</body>
+</html>

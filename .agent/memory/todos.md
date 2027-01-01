@@ -1,6 +1,22 @@
 # TODO List — VICCS Accio HL Server
 
-## Leva Atual — Life Skills, AutoSeason, Colecionáveis & `1.20.3.0.0.12p` (`2026-12-31`)
+## Leva Atual — Waves `12q` → `14c` (Gringottes, Mercado Global, Criador, Radial `F6`, `412` Props & HUD — `2027-01-01`)
+
+- [x] Life Skills & HUD (`12q`–`12t`): árvores na base `Alt+F` até `10,5 m`, `Shapes from/to`, relógio vivo, mana na coleta com estorno, PT-BR `Corte de Madeira`, sinergia talentos/XP/economia, spawn Overland no criador, drops atômicos e guarda de Transformation (`bfc04c7`, `9c07cd0`, `097af9f`, `834a0fb`)
+- [x] Chronix-Accio HUD (`12u`–`12v`): barra de XP, remoção do `F10` nativo, mapa medieval + blips em papel, ícones HL no Builder, `ESC` Gringottes/HUD, aba Launcher no admin do site + `LauncherSection.tsx` / `launcherEngine.mjs` no dashboard (`bfcf239`, `2500ae3`, `fe86555`)
+- [x] **Gringottes (`12w`–`12y`):** cofre vinculado ao personagem (Ragnok, `viccs_gringottes_{accounts,items,ops}`), transferência atômica 2 fases, degraus `20`/`40`/`60` + expansão por Cristais, listener CEF + watchdog, chave `soulbound` `gringottes_vault_key` (`UI_T_Quest_KeyOfAdmittance.png`), ações `gringottes_vault`/`gringottes_issue_key`, `backpackItems` reais e brasão `ACCIO_4Colors_RBG.svg` (`6e00fe6`, `7b7eef2`, `5773b49`)
+- [x] **Mercado Global (`12z`):** escrow, order book, price discovery, taxa `5%` em Galeões, Cristais bloqueados, `viccs_market_{listings,deliveries,trades,ops}`, ação NPC `market_open` e enriquecimento visual no cofre (`5b0908e`)
+- [x] **Criador, Mods & Director Cam (`13a`–`13f`):** `mods-registry.default.json` (`16` mods ativos no `server.json`), taxonomia nativa, swatches honestos (`.is-indexed`), interior iluminado `FT_HW_HospitalWing`, colisão sempre ativa (fim `MOVE_Falling`), Director Cam `F4` (`ESC` + `hideHud`) e normalização cross-map em `hmp-spawn` (`29fa499` → `2d356bb`)
+- [x] **Menu Radial Admin `F6` & `412` Props (`14a`–`14b`):** `13` ações alinhadas servidor⇄UI, RBAC (`open-polyzone` só `super_admin`), invisível a jogadores (`admin.radial.denied`), `ESC` 1 nível por vez, favoritos por `characterId`, `13` ícones raw HL, catálogo completo `412` props (`145` ícones), hardening `builderAccess` (`scrypt` + `timingSafeEqual` + `VICCS_BUILDER_PASSCODES`), mod `#12` (`1868403` `unresolved`), `diagon-alley` alinhado e `hogsmeade-station` `z: -84839.85` (`a222d79`, `d439c5e`)
+- [x] **Anchor `enabled: false` & HUD Overlap (`14c` + `1740e0d`):** `exitCreatorBackdrop()` desligando `creatorAnchorTimer` (zero rubberband), `#hud-compass-marker-pill` fora dos graus, `.hud-minimap-region` sem overflow, pacote `server_1.20.3.0.0.14c.zip` auditado (`CRC=OK LEAKS=0 MISSING=0 BOM=0 HASH_MISMATCH=0 MANIFEST_NO_BOM=True CF_MODS=16`), rollback `pre_14c` e docs Gringottes (`85a126b`, `1740e0d`)
+- [x] Sincronização completa do Cortex/memória (`98` tabelas MariaDB, `123` `*.test.js`, `2.107` arquivos `viccs-ui/ui/`, `18/18` dashboard `npm test`, `7/7` `sync-news-content.mjs --check`)
+- [ ] Subir `server_1.20.3.0.0.14c.zip` na VPS (`45.146.81.41`), preservando `server/server.json` (`16` IDs CurseForge), `hmp-mysql.json`, `hmp-webhooks.json`, `viccs-admin.json`, `viccs-characters.json` e `overrides/`, e trocar `:27080/manifest.json` por `manifest.v1.20.3.prepared.json` **sem BOM**
+- [ ] Configurar `builderAccess.passcodeHashes` (`scrypt`) ou `VICCS_BUILDER_PASSCODES` na VPS se desejar PIN global do Build Mode
+- [ ] Virar `public.accio_settings.launcher_manifest` no Supabase para `1.20.3.0.0.14c` somente após boot limpo, tabelas `viccs_gringottes_*`/`viccs_market_*` criadas, HTTP `200` e SHA-256 (`088fb9aa…`) conferido
+- [ ] Aceite em jogo (`1360x768` e `1920x1080`): sair do criador sem rubberband, bússola/minimapa sem overlap, radial `F6`, `412` props no Build Editor, Gringottes + Mercado Global (`market_open`), `diagon-alley` e `hogsmeade-station` (streaming timeout `20005 ms`)
+- [ ] Opcional: obter `fileId`/`sha256` do mod `#12` (`1868403`), revisar potencial conflito `F6` vs `viccs-quests.reopenTermsKey`, incluir `launcher-upload.test.mjs` / `lifeskills-12s-balance.test.mjs` no `npm test` do dashboard e avaliar novo zip do `web_accio_adminDashboard` pós-`12m`
+
+## Leva Anterior — Life Skills, AutoSeason, Colecionáveis & `1.20.3.0.0.12p` (`2026-12-31`)
 
 - [x] Combate/loot/notificações IDV/dano flutuante/escala proporcional e desmaio seguro (`1d02275`, `3ee066e`)
 - [x] Catálogo único **`viccs-items`** (`priority 21`), seção Itens no dashboard e proxy `/api/item-assets` para `fw://` (`ed39525`, `ced5c59`)

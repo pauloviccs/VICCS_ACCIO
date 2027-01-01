@@ -48,7 +48,7 @@ c:/Games/VICCS_Accio_HL_Server
 
 ## Key Files
 
-- **HEAD Git:** `85a126b49f59220bc77929f18a260da1b2be9916` (`1.20.3.0.0.14c`, `origin/main` sem `--force`).
+- **HEAD Git:** `1740e0dfb989963bd175225545a620444314d47d` (docs/deploy notes pós-`14c`; código da wave `1.20.3.0.0.14c`: `85a126b49f59220bc77929f18a260da1b2be9916`, `origin/main` sem `--force`).
 - **Pacote Servidor Mais Recente (`1.20.3.0.0.14c`):** `.agent/vps/updates/1.20.3.0.0.14c/server_1.20.3.0.0.14c.zip` (`239.921.912` B, `2.913` entradas, SHA-256 `088fb9aaa2ec51c89a29796902335e883ee1363e37a62a2cf67520665cf228a4`, `CRC=OK LEAKS=0 MISSING=0 BOM=0 HASH_MISMATCH=0 MANIFEST_NO_BOM=True CF_MODS=16`), rollback `rollback/manifest.json.pre_14c_14b`, manifesto preparado `launcher/manifest.v1.20.3.prepared.json` e `README-DEPLOY.md`.
 - **Pacote Dashboard Mais Recente:** `.agent/vps/updates/1.20.3.0.0.12m/dashboard_1.20.3.0.0.12m.zip` *(engines mais recentes em `web_accio_adminDashboard/server/` incluem `launcherEngine.mjs` e testes `launcher-upload.test.mjs`, `lifeskills-12s-balance.test.mjs` ainda sem novo zip dedicado)*.
 - **Admin Radial (`F6`) & Segurança Builder (`14a`–`14b`):**
@@ -91,11 +91,15 @@ c:/Games/VICCS_Accio_HL_Server
 - **Dashboard (`web_accio_adminDashboard`):** último zip em `.agent/vps/updates/` é `dashboard_1.20.3.0.0.12m.zip`; avaliar novo pacote/deploy caso alterações pós-`12m` (`launcherEngine.mjs`, `lifeskills-12s-balance`) ainda não tenham sido publicadas na VPS.
 - **Conflito de tecla a observar em jogo:** `viccs-quests` define `reopenTermsKey: "f6"` vs `staff-radial-toggle` (`f6`, `priority: 46`, registrado apenas para `mod`+).
 - **Streaming `hogsmeade-station`:** piso confirmado em `(399893.75, -486100.75, -84960)`; `z` ajustado para `-84839.85` (`+120 cm`), mas ArcaneMP `1.20.3` pode sofrer timeout de streaming em `20005 ms` vindo de longe (fallback rápido: `hogsmeade-three-broomsticks`).
-- **Working tree local:** apenas `server/tests/fix-3013d-creator-daylight-swatches.test.js` e `server/tests/fix-3013e-hmp-spawn-travel.test.js` possuem linha em branco extra (não incluídos no commit `14c`), além de artefatos locais/gitignored (`overrides/`, `.agent/vps/updates/`, `server/.agent/scripting/gringottes/`).
+- **Working tree local:** apenas artefatos locais/untracked (`.agent/assets/mp4/`, `.agent/assets/pottermore-assets/assets-images/`, `.agent/assets/screenshots/{1,2,3}/`, `.agent/mods_staging/`, `server/.agent/scripting/gringottes.zip`, `server/data/overrides/`, `server/resources/viccs-ui/scripts/__pycache__/`).
 
 ## Verification Status (`2027-01-01`)
 
-- **Escala atual:** `47` resources (`30` `hmp-*` + `17` `viccs-*`), `66` JSONs em `server/data/`, `123` arquivos `*.test.js` (`52` em `resources/` + `71` em `server/tests/`), `6` testes em `web_accio_adminDashboard/tests/`, `2.107` arquivos em `viccs-ui/ui/`, `118` pastas em `.agent/vps/updates/`, `90` pastas em `server/.agent/logs/`, `4` migrations em `supabase/migrations/` e `16` CurseForge IDs ativos em `server/server.json`.
+- **Escala atual:** `47` resources (`30` `hmp-*` + `17` `viccs-*`), **`98` tabelas MariaDB** (`37` `hmp-*` + **`61` `viccs-*`**), `66` JSONs em `server/data/`, `123` arquivos `*.test.js` (`52` em `resources/` + `71` em `server/tests/`), `6` arquivos de teste em `web_accio_adminDashboard/tests/`, `2.107` arquivos em `viccs-ui/ui/` (`2.020` assets, `427` em `hl/`), `145` ícones em `viccs-builder/ui/assets/hl-props/`, `13` em `viccs-admin/ui/assets/hl/`, `118` pastas em `.agent/vps/updates/`, `90` pastas em `server/.agent/logs/`, `4` migrations em `supabase/migrations/` e `16` CurseForge IDs ativos em `server/server.json`.
+- **Sincronização Cortex (`2027-01-01`):**
+  - `node scripts/sync-news-content.mjs --check`: **OK (`7` arquivos sincronizados)**.
+  - `npm --prefix web_accio_adminDashboard test`: **`18/18` aprovados** (`4` suítes incluídas no script `test` de `6` arquivos em `tests/`, `446ms`).
+  - Banco MariaDB auditado no código: **`61` tabelas `viccs_*`** (`+7` de `viccs-economy`: `viccs_gringottes_*` e `viccs_market_*`) + `37` `hmp_*` = **`98` tabelas totais** (`57` versões `MySQL.migrate` + `9` `CREATE TABLE IF NOT EXISTS`).
 - **Wave `1.20.3.0.0.14c` (`85a126b`):**
   - `node --check`: **OK** (`handlers.js`, `ui/hud/app.js`).
   - `node --test` (foco `14c`: `fix-3014c-anchor-hud-overlap`, `fix-3013b-creator-limbo-director`, `fix-3012t-creator-spawn`, `fix-3012u-hud-rework-xp-nof10`, `viccs-ui/test/service.test.js`): **`73/73 pass, 0 fail` (`2.75s`)**.

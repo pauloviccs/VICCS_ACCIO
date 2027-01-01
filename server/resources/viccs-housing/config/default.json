@@ -1,0 +1,67 @@
+{
+  "$schema": "viccs-config",
+  "$resource": "viccs-housing",
+  "$version": "1.0.0",
+  "$description": "Configuracao central do sistema de Housing instanciado (sempre fora de Hogwarts; dormitorios excluidos; Galeoes para itens funcionais e Cristais apenas para cosmeticos).",
+  "featureToggles": {
+    "enabled": true,
+    "shopEnabled": true,
+    "carpentryHookEnabled": true,
+    "cosmeticsEnabled": true,
+    "rankingEnabled": true,
+    "debugMode": false
+  },
+  "instancing": {
+    "// virtualWorldBase": "Faixa exclusiva 30000 + houseId (nao colide com 0 mundo aberto, 10000+ criador, 20000+ Olivaras)",
+    "virtualWorldBase": 30000,
+    "interiorAnchor": {
+      "map": "/Game/Levels/Overland/Overland",
+      "areaId": "Overland",
+      "regionId": "FT_CentralHogsmeade",
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "yaw": 0
+    },
+    "exteriorDefault": {
+      "map": "/Game/Levels/Overland/Overland",
+      "areaId": "Overland",
+      "regionId": "FT_CentralHogsmeade",
+      "x": 385297,
+      "y": -521734,
+      "z": -81896.8,
+      "yaw": 0
+    }
+  },
+  "hogsmeadeShop": {
+    "npcId": "hogsmeade_furniture_broker",
+    "npcLabel": "Mercado de Mobilias · Hogsmeade",
+    "areaId": "Overland",
+    "regionId": "FT_CentralHogsmeade",
+    "position": {
+      "x": 385297,
+      "y": -521734,
+      "z": -81896.8
+    },
+    "maxNpcDistanceCm": 800
+  },
+  "economy": {
+    "maxBuyQuantity": 20,
+    "maxSellQuantity": 20,
+    "sellBackRatio": 0.5,
+    "rentDurationDays": 7,
+    "cosmeticsRequireCrystals": true,
+    "allowCrystalToGalleonConversion": false,
+    "allowHouseCupPoints": false
+  },
+  "season": {
+    "activeSeasonKey": "2027-S1",
+    "rankingLabel": "Ranking de Prestigio · Sem Taca das Casas"
+  },
+  "commands": {
+    "hub": "moradia",
+    "decorate": "decorar",
+    "shop": "lojamoveis"
+  }
+}
+

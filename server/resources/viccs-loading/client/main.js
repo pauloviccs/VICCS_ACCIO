@@ -1,0 +1,341 @@
+// ═══════════════════════════════════════════════════════════════
+// VICCS Accio — Loading Screen Client Bridge
+// Arquivo: client/main.js
+// ═══════════════════════════════════════════════════════════════
+
+'use strict';
+
+const RESOURCE_NAME = 'viccs-loading';
+const VIEW_URL = 'fw://resources/viccs-loading/ui/index.html';
+const VIEW_Z_INDEX = 250; // Acima de fadeView (240)
+const CONFIG_EVENT = 'viccs:loading:config';
+const CONFIG_REQUEST_EVENT = 'viccs:loading:config:request';
+const UI_COPY_EVENT = 'viccs:loading:ui:copy';
+const UI_COPY_RESULT_EVENT = 'viccs:loading:ui:copyResult';
+const UI_PROGRESS_EVENT = 'viccs:loading:progress';
+const UI_CLOSE_EVENT = 'viccs:loading:close';
+const UI_OPEN_EVENT = 'viccs:loading:open';
+
+const Hmp = (typeof Imports !== 'undefined' && typeof Imports.get === 'function')
+    ? Imports.get('hmp-lib')
+    : null;
+
+const DEFAULT_CONFIG = {
+    enabled: true,
+    title: 'ACCIO RP',
+    subtitle: 'Sincronizando Hogwarts...',
+    videoUrl: '',
+    audioUrl: '',
+    posterUrl: '',
+    audioVolume: 0.45,
+    loop: true,
+    muted: false,
+    autoPlay: true,
+    tipText: 'Dica: Pressione C para alternar andar e corrida leve, Shift para correr rápido.',
+    websiteNoticeTitle: 'Acesso Exclusivo',
+    websiteNoticeBody: 'Para entrar e criar personagem, sua ficha precisa estar aprovada no website.',
+    btn1Label: 'Site Oficial',
+    btn1Url: 'https://acciorp.com.br',
+    btn2Label: 'Discord',
+    btn2Url: 'https://discord.gg/acciorp',
+    btn3Label: 'Regras',
+    btn3Url: 'https://acciorp.com.br/regras',
+    minDisplayMs: 1200,
+    fadeOutMs: 550,
+};
+
+let loadingView = -1;
+let viewReady = false;
+let viewVisible = false;
+let viewFocused = false;
+let controlsLease = null;
+let loadingFinishedSeen = false;
+let isClosing = false;
+let shownAt = 0;
+let closeDelayTimer = null;
+let fadeHideTimer = null;
+let currentConfig = { ...DEFAULT_CONFIG };
+let currentProgress = 12;
+let currentStatus = DEFAULT_CONFIG.subtitle;
+
+function parsePayload(raw) {
+    if (raw && typeof raw === 'object') return raw;
+    if (typeof raw !== 'string' || !raw.trim()) return {};
+    try {
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (_) {
+        return {};
+    }
+}
+
+function clamp(value, min, max, fallback) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return fallback;
+    if (n < min) return min;
+    if (n > max) return max;
+    return n;
+}
+
+function safeEmitView(eventName, payload) {
+    if (loadingView < 0 || !viewReady) return;
+    try {
+        Web.emit(loadingView, eventName, payload || {});
+    } catch (_) {}
+}
+
+function acquireControls() {
+    if (controlsLease) return;
+    try {
+        if (Hmp?.input?.controls?.acquire) {
+            controlsLease = Hmp.input.controls.acquire({ resource: RESOURCE_NAME, id: 'loading-screen' });
+        }
+    } catch (_) {
+        controlsLease = null;
+    }
+    try {
+        if (typeof Input !== 'undefined' && typeof Input.showCursor === 'function') {
+            Input.showCursor(true);
+        }
+    } catch (_) {}
+}
+
+function releaseControls() {
+    if (controlsLease) {
+        try { controlsLease.release(); } catch (_) {}
+        controlsLease = null;
+    }
+    try {
+        if (typeof Input !== 'undefined' && typeof Input.showCursor === 'function') {
+            Input.showCursor(false);
+        }
+    } catch (_) {}
+}
+
+function clearTimers() {
+    if (closeDelayTimer !== null) {
+        clearTimeout(closeDelayTimer);
+        closeDelayTimer = null;
+    }
+    if (fadeHideTimer !== null) {
+        clearTimeout(fadeHideTimer);
+        fadeHideTimer = null;
+    }
+}
+
+function finalizeHide() {
+    fadeHideTimer = null;
+    isClosing = false;
+    viewVisible = false;
+    if (loadingView >= 0) {
+        try {
+            if (viewFocused && typeof Web.focusView === 'function') {
+                Web.focusView(loadingView, false);
+            }
+        } catch (_) {}
+        try { Web.hideView(loadingView); } catch (_) {}
+    }
+    viewFocused = false;
+    releaseControls();
+}
+
+function showLoadingScreen() {
+    if (currentConfig.enabled === false) return;
+    if (loadingFinishedSeen) return;
+    clearTimers();
+    isClosing = false;
+    if (!shownAt) shownAt = Date.now();
+    if (loadingView < 0 || !viewReady) return;
+
+    try { Web.showView(loadingView); } catch (_) {}
+    viewVisible = true;
+    acquireControls();
+    try {
+        if (typeof Web.focusView === 'function') {
+            Web.focusView(loadingView, true);
+            viewFocused = true;
+        }
+    } catch (_) {}
+
+    safeEmitView(UI_OPEN_EVENT, { fadeOutMs: currentConfig.fadeOutMs });
+    safeEmitView(CONFIG_EVENT, currentConfig);
+    safeEmitView(UI_PROGRESS_EVENT, {
+        percent: currentProgress,
+        status: currentStatus,
+    });
+}
+
+function beginCloseSequence() {
+    if (isClosing) return;
+    if (!viewVisible && loadingView < 0) return;
+
+    const minDisplayMs = clamp(currentConfig.minDisplayMs, 0, 15000, DEFAULT_CONFIG.minDisplayMs);
+    const fadeOutMs = clamp(currentConfig.fadeOutMs, 150, 2000, DEFAULT_CONFIG.fadeOutMs);
+    const elapsed = shownAt > 0 ? Math.max(0, Date.now() - shownAt) : minDisplayMs;
+    const waitMs = Math.max(0, minDisplayMs - elapsed);
+
+    isClosing = true;
+    clearTimers();
+
+    const triggerFade = () => {
+        closeDelayTimer = null;
+        if (!viewVisible || loadingView < 0) {
+            finalizeHide();
+            return;
+        }
+        safeEmitView(UI_CLOSE_EVENT, { fadeOutMs });
+        fadeHideTimer = setTimeout(finalizeHide, fadeOutMs + 40);
+    };
+
+    if (waitMs > 0) {
+        closeDelayTimer = setTimeout(triggerFade, waitMs);
+    } else {
+        triggerFade();
+    }
+}
+
+function updateProgress(percent, statusText) {
+    currentProgress = Math.max(currentProgress, clamp(percent, 0, 100, currentProgress));
+    if (typeof statusText === 'string' && statusText.trim()) {
+        currentStatus = statusText.trim();
+    }
+    safeEmitView(UI_PROGRESS_EVENT, {
+        percent: currentProgress,
+        status: currentStatus,
+    });
+}
+
+function copyToClipboard(url) {
+    const text = typeof url === 'string' ? url.trim() : '';
+    if (!text) return { ok: false, url: '' };
+    const lower = text.toLowerCase();
+    if (!lower.startsWith('https://') && !lower.startsWith('http://')) {
+        return { ok: false, url: text };
+    }
+
+    let ok = false;
+    try {
+        if (typeof setClipboard === 'function') {
+            const res = setClipboard(text);
+            ok = res !== false;
+        } else if (typeof Clipboard !== 'undefined' && typeof Clipboard.setText === 'function') {
+            const res = Clipboard.setText(text);
+            ok = res !== false;
+        } else if (typeof Game !== 'undefined' && typeof Game.setClipboard === 'function') {
+            const res = Game.setClipboard(text);
+            ok = res !== false;
+        }
+    } catch (_) {
+        ok = false;
+    }
+
+    return { ok, url: text };
+}
+
+function handleCopyRequest(raw) {
+    const payload = parsePayload(raw);
+    const result = copyToClipboard(payload.url);
+    safeEmitView(UI_COPY_RESULT_EVENT, result);
+    return result;
+}
+
+function applyConfig(raw) {
+    const incoming = parsePayload(raw);
+    currentConfig = {
+        ...currentConfig,
+        ...incoming,
+    };
+    if (typeof incoming.subtitle === 'string' && incoming.subtitle.trim() && currentProgress < 85) {
+        currentStatus = incoming.subtitle.trim();
+    }
+    if (currentConfig.enabled === false) {
+        clearTimers();
+        finalizeHide();
+        return;
+    }
+    safeEmitView(CONFIG_EVENT, currentConfig);
+    if (!loadingFinishedSeen && !viewVisible && viewReady) {
+        showLoadingScreen();
+    }
+}
+
+function ensureLoadingView() {
+    if (loadingView >= 0) return true;
+    if (typeof Web === 'undefined' || typeof Web.createView !== 'function') return false;
+
+    loadingView = Web.createView(VIEW_URL, {
+        visible: currentConfig.enabled !== false,
+        focus: currentConfig.enabled !== false,
+        zIndex: VIEW_Z_INDEX,
+    });
+    if (loadingView < 0) return false;
+
+    Web.on(loadingView, 'ready', () => {
+        viewReady = true;
+        if (currentConfig.enabled !== false && !loadingFinishedSeen) {
+            showLoadingScreen();
+        } else {
+            finalizeHide();
+        }
+        try {
+            if (typeof Events.emitServer === 'function') {
+                Events.emitServer(CONFIG_REQUEST_EVENT, '{}');
+            }
+        } catch (_) {}
+    });
+
+    Web.on(loadingView, UI_COPY_EVENT, (raw) => handleCopyRequest(raw));
+
+    return true;
+}
+
+Events.on(CONFIG_EVENT, (raw) => {
+    applyConfig(raw);
+});
+
+Events.on(UI_COPY_EVENT, (raw) => {
+    handleCopyRequest(raw);
+});
+
+Events.on('worldReady', () => {
+    if (currentConfig.enabled === false || loadingFinishedSeen) return;
+    if (!viewVisible && viewReady) {
+        showLoadingScreen();
+    }
+    updateProgress(85, 'Preparando o castelo...');
+});
+
+Events.on('loadingFinished', () => {
+    loadingFinishedSeen = true;
+    if (currentConfig.enabled === false) {
+        clearTimers();
+        finalizeHide();
+        return;
+    }
+    updateProgress(100, 'Bem-vindo a Hogwarts');
+    beginCloseSequence();
+});
+
+Events.on('resourceStop', (resourceName) => {
+    if (resourceName && resourceName !== RESOURCE_NAME) return;
+    clearTimers();
+    releaseControls();
+    if (loadingView >= 0) {
+        try {
+            if (viewFocused && typeof Web.focusView === 'function') {
+                Web.focusView(loadingView, false);
+            }
+        } catch (_) {}
+        try { Web.hideView(loadingView); } catch (_) {}
+        try { Web.destroyView(loadingView); } catch (_) {}
+        loadingView = -1;
+    }
+    viewReady = false;
+    viewVisible = false;
+    viewFocused = false;
+});
+
+if (currentConfig.enabled !== false) {
+    shownAt = Date.now();
+    ensureLoadingView();
+}

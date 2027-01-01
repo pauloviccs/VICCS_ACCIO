@@ -314,7 +314,7 @@ test('2. Troca I->II->III->IV projeta grid[activeIdx] no diamante nativo 0 sem p
 
     const player = { id: 10, connected: true };
     await svc.setLoadout(35, 0, ['Lumos', 'Bombarda', 'Episkey', 'Accio'], { player });
-    await svc.setLoadout(35, 1, ['Levioso', 'Depulso', 'Revelio', 'Descendo'], { player });
+    await svc.setLoadout(35, 1, ['Levioso', 'Depulso', 'Reparo', 'Descendo'], { player });
     await svc.setLoadout(35, 2, ['Incendio', 'Confringo', 'Glacius', 'Diffindo'], { player });
     await svc.setLoadout(35, 3, ['AvadaKedavra', 'Crucio', 'Imperius', 'Expelliarmus'], { player });
 
@@ -324,7 +324,7 @@ test('2. Troca I->II->III->IV projeta grid[activeIdx] no diamante nativo 0 sem p
 
     // I (0) -> II (1) -> III (2) -> IV (3) -> I (0)
     const expectedRows = [
-        ['Levioso', 'Depulso', null, 'Descendo'],
+        ['Levioso', 'Depulso', 'Reparo', 'Descendo'],
         ['Incendio', 'Confringo', 'Glacius', 'Diffindo'],
         ['AvadaKedavra', 'Crucio', 'Imperius', 'Expelliarmus'],
         ['Lumos', 'Expulso', null, 'Accio'],
@@ -345,7 +345,7 @@ test('2. Troca I->II->III->IV projeta grid[activeIdx] no diamante nativo 0 sem p
     // Confirma que os 4 conjuntos reais continuam intactos no DB
     const all = await svc.getLoadouts(35);
     assert.deepEqual(all.loadouts[0], ['Lumos', 'Bombarda', 'Episkey', 'Accio']);
-    assert.deepEqual(all.loadouts[1], ['Levioso', 'Depulso', 'Revelio', 'Descendo']);
+    assert.deepEqual(all.loadouts[1], ['Levioso', 'Depulso', 'Reparo', 'Descendo']);
     assert.deepEqual(all.loadouts[2], ['Incendio', 'Confringo', 'Glacius', 'Diffindo']);
     assert.deepEqual(all.loadouts[3], ['AvadaKedavra', 'Crucio', 'Imperius', 'Expelliarmus']);
 
@@ -528,9 +528,9 @@ test('6. Book provider e UI (K + Livro) removem "(sem conjuntos)", expõem selet
     const bookJs = fs.readFileSync(path.resolve(__dirname, '../resources/viccs-ui/ui/book/app.js'), 'utf8');
 
     assert.match(spellsHtml, /id="loadoutSelector"/);
-    assert.match(spellsJs, /Equipar no Conjunto \$\{activeLoadoutRoman\} · Espaço \$\{selectedSlotIndex \+ 1\}/);
+    assert.match(spellsJs, /quick-slot-btn/);
     assert.match(spellsJs, /viccs:spells:ui:loadout:set/);
     assert.equal(bookJs.includes('sem conjuntos'), false);
     assert.match(bookJs, /actionId:\s*'set-loadout'/);
-    assert.match(bookJs, /Equipar no Conjunto \$\{activeLoadoutRoman\} · Espaço \$\{grimoireSelectedSlotIndex \+ 1\}/);
+    assert.match(bookJs, /grimoire-quick-pill/);
 });

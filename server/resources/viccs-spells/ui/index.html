@@ -35,9 +35,9 @@
         <div class="slots-section">
           <div class="section-head">
             <h2 id="slotsSectionTitle">4 Espaços Ativos da Barra (Teclas 1–4)</h2>
-            <span class="hint-pill">1–4 sincronizam com o diamante nativo • X / U alternam conjuntos I–IV • aprendido = usável fora dos 4 slots</span>
+            <span class="hint-pill">1–4 sincronizam com o diamante nativo • Clique ou arraste para equipar</span>
           </div>
-          <div id="loadoutSelector" class="loadout-selector" role="tablist" aria-label="Conjuntos de feitiços" style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;"></div>
+          <div id="loadoutSelector" class="loadout-selector" role="tablist" aria-label="Conjuntos de feitiços"></div>
           <div id="slotsRow" class="slots-row"></div>
         </div>
 
@@ -47,6 +47,15 @@
             <span id="learnedCountBadge" class="viccs-badge">1 aprendido</span>
           </div>
           <div id="learnedGrid" class="learned-grid"></div>
+        </div>
+
+        <div id="nativeFixedSection" class="native-fixed-section hidden">
+          <div class="learned-head">
+            <h2>Feitiços Nativos · Atalhos Fixos</h2>
+            <span id="nativeFixedBadge" class="viccs-badge">0 fixos</span>
+          </div>
+          <p class="native-fixed-note">Estes feitiços já possuem tecla fixa no jogo e não ocupam os 4 espaços rápidos.</p>
+          <div id="nativeFixedGrid" class="native-fixed-grid"></div>
         </div>
       </div>
     </section>

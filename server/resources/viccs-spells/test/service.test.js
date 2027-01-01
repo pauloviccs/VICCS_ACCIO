@@ -30,7 +30,7 @@ test('Starter configuration grants ONLY Lumos and puts Lumos in slot 1 with slot
 });
 
 test('assignSpellSlot rejects unlearned spells and duplicate slots when allowDuplicateSlots is false', () => {
-    const learned = ['Lumos', 'Revelio'];
+    const learned = ['Lumos', 'Accio', 'Revelio'];
     const currentSlots = ['Lumos', null, null, null];
 
     const unlearnedRes = assignSpellSlot({
@@ -53,7 +53,7 @@ test('assignSpellSlot rejects unlearned spells and duplicate slots when allowDup
     });
     assert.equal(dupRes.ok, false);
 
-    const validRes = assignSpellSlot({
+    const fixedRes = assignSpellSlot({
         slots: currentSlots,
         learned,
         slotIndex: 1,
@@ -61,8 +61,19 @@ test('assignSpellSlot rejects unlearned spells and duplicate slots when allowDup
         allowDuplicateSlots: false,
         catalog: defaultConfig.catalog,
     });
+    assert.equal(fixedRes.ok, false);
+    assert.equal(fixedRes.code, 'spell_not_equippable_in_slot');
+
+    const validRes = assignSpellSlot({
+        slots: currentSlots,
+        learned,
+        slotIndex: 1,
+        spellId: 'accio',
+        allowDuplicateSlots: false,
+        catalog: defaultConfig.catalog,
+    });
     assert.equal(validRes.ok, true);
-    assert.deepEqual(validRes.slots, ['Lumos', 'Revelio', null, null]);
+    assert.deepEqual(validRes.slots, ['Lumos', 'Accio', null, null]);
 });
 
 test('assignSpellSlot rejects invalid slot indices (including legacy slot 5 / index 4) and supports clearing slots', () => {
@@ -391,6 +402,7 @@ test('1.64.1.0.0.6b normalizeSpellId extrai slug de caminhos Unreal e notificaca
             if (id === './pvp-gate') return require('../server/pvp-gate');
             if (id === './heal-revive') return require('../server/heal-revive');
             if (id === './accio-protego-repro') return require('../server/accio-protego-repro');
+            if (id === './spell-effects') return require('../server/spell-effects');
             throw new Error(`Unexpected require: ${id}`);
         },
         Buffer, JSON, Promise, Math, Number, String, Boolean, Error, Date, Map, Set, Array, Object,
@@ -546,7 +558,7 @@ test('1.64.1.0.0.6f triggers Spells.fizzle VFX/SFX on insufficient mana / cooldo
         Imports: {
             get: (name) => {
                 if (name === 'hmp-audio') {
-                    return { sounds: { play: (cue) => { playedSounds.push(cue); return true; } } };
+                    return { sounds: { play: (_src, cue) => { playedSounds.push(cue); return true; } } };
                 }
                 return {
                     logger: { create: () => ({ info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }) },
@@ -616,7 +628,7 @@ test('1.64.1.0.0.6g All 39 spells have valid metadata, FX/SFX, and existing PNG 
     assert.equal(defaultCfg.catalog.find((s) => s.id === 'Firestorm')?.icon, 'fw://resources/viccs-ui/ui/assets/hl/spells/firestorm.png');
     assert.equal(hmpSpells.definitions.find((s) => s.id === 'Firestorm')?.icon, 'viccs-ui/ui/assets/hl/spells/firestorm.png');
     assert.ok(balanceCfg.spells.Stupefy.cooldownSeconds > 0);
-    assert.equal(dataBalance.spells.Stupefy.cooldownSeconds, 0.2);
+    assert.equal(dataBalance.spells.Stupefy.cooldownSeconds, 2.5);
 
     for (const s of defaultCfg.catalog) {
         assert.ok(s.name && s.name.length >= 3, `missing name for ${s.id}`);
@@ -859,6 +871,7 @@ test('frente-a: Bombarda->Expulso alias, sem policy.sync duplicado, e metadados 
             if (id === './pvp-gate') return require('../server/pvp-gate');
             if (id === './heal-revive') return require('../server/heal-revive');
             if (id === './accio-protego-repro') return require('../server/accio-protego-repro');
+            if (id === './spell-effects') return require('../server/spell-effects');
             throw new Error(`Unexpected require: ${id}`);
         },
         Buffer, JSON, Promise, Math, Number, String, Boolean, Error, Date, Map, Set, Array, Object,
@@ -1384,11 +1397,11 @@ test('1.19.3 viccs-spells usa Pvp.getVitals/hmp-pvp.vitals nos 3 caminhos (heal,
     const clientEvents = new Map();
     const spellCatalog = [
         { id: 'Episkey', name: 'Episkey', nativeCastable: false, effectType: 'heal', healAmount: 30, manaCost: 0, cooldownSeconds: 0, rangeMeters: 18 },
-        { id: 'Stupefy', name: 'Estupefaça', nativeCastable: false, effectType: 'stun', damage: 40, pvpDamageMultiplier: 1, manaCost: 0, cooldownSeconds: 0, rangeMeters: 18 },
+        { id: 'Incendio', name: 'Incendio', nativeCastable: false, effectType: 'fire_burst', damage: 40, pvpDamageMultiplier: 1, manaCost: 0, cooldownSeconds: 0, rangeMeters: 18 },
         { id: 'ExpectoPatronum', name: 'Patronus', nativeCastable: false, effectType: 'patronus_ward', damage: 10, healAmount: 25, pvpDamageMultiplier: 1, manaCost: 0, cooldownSeconds: 0, rangeMeters: 18 },
     ];
     const slotsByChar = new Map([
-        [910, { slot_1: 'Episkey', slot_2: 'Stupefy', slot_3: 'ExpectoPatronum', slot_4: null, slot_5: null }],
+        [910, { slot_1: 'Episkey', slot_2: 'Incendio', slot_3: 'ExpectoPatronum', slot_4: null, slot_5: null }],
     ]);
 
     const sb = {
@@ -1413,6 +1426,7 @@ test('1.19.3 viccs-spells usa Pvp.getVitals/hmp-pvp.vitals nos 3 caminhos (heal,
             if (id === './pvp-gate') return require('../server/pvp-gate');
             if (id === './heal-revive') return require('../server/heal-revive');
             if (id === './accio-protego-repro') return require('../server/accio-protego-repro');
+            if (id === './spell-effects') return require('../server/spell-effects');
             throw new Error(`Unexpected require: ${id}`);
         },
         Buffer, JSON, Promise, Math, Number, String, Boolean, Error, Date, Map, Set, Array, Object,
@@ -1478,9 +1492,10 @@ test('1.19.3 viccs-spells usa Pvp.getVitals/hmp-pvp.vitals nos 3 caminhos (heal,
 
     // Remove a variável não usada e verifica que apenas o helper readServerHealthSnapshot tem fallback legado
     void balanceLive;
-    const legacyHits = serverSrc.match(/player\?\.(?:health\s*\?\?|getHealth\?\.)/g) || [];
+    const spellEffectsSrc = fs.readFileSync(path.join(__dirname, '../server/spell-effects.js'), 'utf8');
+    const legacyHits = (serverSrc + spellEffectsSrc).match(/player\?\.(?:health\s*\?\?|getHealth\?\.)/g) || [];
     assert.equal(legacyHits.length, 2, 'Somente o fallback dentro de readServerHealthSnapshot pode citar player?.health/getHealth');
-    assert.equal((serverSrc.match(/readServerHealthSnapshot\(/g) || []).length >= 4, true, 'Os 3 caminhos + definição devem usar readServerHealthSnapshot');
+    assert.equal((spellEffectsSrc.match(/readHealth\(/g) || []).length >= 3, true, 'Os 3 caminhos em spell-effects.js devem usar readHealth (readServerHealthSnapshot)');
 });
 
 

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-01T21:29:53Z",
+  "generatedAt": "2027-01-01T22:50:12Z",
   "launcher": {
     "displayVersion": "0.0.10.a",
     "semver": "0.0.10",
@@ -329,8 +329,8 @@
   ],
   "customPaks": [],
   "resources": {
-    "serverVersion": "1.21.1.0.0.14i",
-    "count": 48,
+    "serverVersion": "1.21.1.0.0.14j",
+    "count": 49,
     "items": [
       {
         "name": "hmp-activities",
@@ -529,6 +529,11 @@
       },
       {
         "name": "viccs-lifeskills",
+        "version": "1.0.0",
+        "kind": "viccs"
+      },
+      {
+        "name": "viccs-loading",
         "version": "1.0.0",
         "kind": "viccs"
       },

@@ -1,0 +1,180 @@
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.debuff-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease, box-shadow 0.25s ease;
+  box-shadow: inset 0 0 110px rgba(0, 0, 0, 0);
+}
+
+.debuff-vignette.theme-crimson {
+  opacity: 1;
+  box-shadow: inset 0 0 120px rgba(190, 28, 42, 0.58), inset 0 0 42px rgba(255, 72, 86, 0.26);
+}
+
+.debuff-vignette.theme-violet-gold {
+  opacity: 1;
+  box-shadow: inset 0 0 120px rgba(126, 74, 196, 0.5), inset 0 0 48px rgba(232, 189, 86, 0.24);
+}
+
+.debuff-vignette.theme-silver-ice {
+  opacity: 1;
+  box-shadow: inset 0 0 120px rgba(164, 206, 232, 0.44), inset 0 0 42px rgba(232, 245, 255, 0.22);
+}
+
+.debuff-vignette.theme-slate {
+  opacity: 1;
+  box-shadow: inset 0 0 120px rgba(72, 86, 108, 0.56), inset 0 0 40px rgba(152, 168, 192, 0.2);
+}
+
+.debuff-vignette.theme-ember {
+  opacity: 1;
+  box-shadow: inset 0 0 120px rgba(214, 84, 20, 0.56), inset 0 0 46px rgba(255, 164, 62, 0.28);
+}
+
+.debuff-strip {
+  position: fixed;
+  top: 22px;
+  right: 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+  max-width: 280px;
+}
+
+.debuff-chip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 190px;
+  padding: 8px 12px 11px;
+  border-radius: 6px;
+  background: rgba(14, 13, 18, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+  color: #f4efe6;
+}
+
+.debuff-chip.theme-crimson { border-color: rgba(235, 68, 82, 0.72); }
+.debuff-chip.theme-violet-gold { border-color: rgba(196, 148, 240, 0.68); }
+.debuff-chip.theme-silver-ice { border-color: rgba(182, 220, 245, 0.68); }
+.debuff-chip.theme-slate { border-color: rgba(154, 170, 194, 0.62); }
+.debuff-chip.theme-ember { border-color: rgba(255, 132, 48, 0.72); }
+
+.debuff-chip-icon {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.debuff-chip-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.debuff-chip-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.2;
+  color: #fff6e6;
+}
+
+.debuff-chip-time {
+  font-size: 11px;
+  color: #cfc8be;
+  line-height: 1.2;
+}
+
+.debuff-chip-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.debuff-chip-bar-fill {
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  background: #e2b85c;
+  transition: width 0.08s linear;
+}
+
+.debuff-chip.theme-crimson .debuff-chip-bar-fill { background: #ef4b5b; }
+.debuff-chip.theme-violet-gold .debuff-chip-bar-fill { background: linear-gradient(90deg, #b57cf0, #f0c969); }
+.debuff-chip.theme-silver-ice .debuff-chip-bar-fill { background: #b8ddf7; }
+.debuff-chip.theme-slate .debuff-chip-bar-fill { background: #9db0ca; }
+.debuff-chip.theme-ember .debuff-chip-bar-fill { background: #ff8e3a; }
+
+.spell-notice {
+  position: fixed;
+  bottom: 138px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(16, 12, 18, 0.9);
+  border: 1px solid rgba(236, 178, 72, 0.62);
+  color: #fdf2da;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.52);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.spell-notice.tone-danger {
+  border-color: rgba(238, 76, 88, 0.78);
+  color: #ffe2e5;
+}
+
+.spell-notice-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f0be59;
+  flex-shrink: 0;
+}
+
+.spell-notice.tone-danger .spell-notice-dot {
+  background: #ef4b5b;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .debuff-vignette,
+  .debuff-chip-bar-fill {
+    transition: none !important;
+  }
+}

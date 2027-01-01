@@ -154,11 +154,11 @@
       "manaDrainPerSecond": 0,
       "cooldownSeconds": 7,
       "cooldownOnDeactivate": false,
-      "damage": 12,
+      "damage": 22,
       "objectDamage": 25,
       "rangeMeters": 20,
       "durationSeconds": 1.5,
-      "pvpDamageMultiplier": 0.8
+      "pvpDamageMultiplier": 0.9
     },
     "Descendo": {
       "enabled": true,
@@ -167,11 +167,11 @@
       "manaDrainPerSecond": 0,
       "cooldownSeconds": 8,
       "cooldownOnDeactivate": false,
-      "damage": 22,
+      "damage": 30,
       "objectDamage": 25,
       "rangeMeters": 20,
       "durationSeconds": 1.5,
-      "pvpDamageMultiplier": 0.9
+      "pvpDamageMultiplier": 1.0
     },
     "Flipendo": {
       "enabled": true,
@@ -271,11 +271,11 @@
       "manaDrainPerSecond": 0,
       "cooldownSeconds": 14,
       "cooldownOnDeactivate": false,
-      "damage": 16,
+      "damage": 22,
       "objectDamage": 20,
       "rangeMeters": 24,
       "durationSeconds": 4,
-      "pvpDamageMultiplier": 0.75
+      "pvpDamageMultiplier": 0.9
     },
     "Wingardium": {
       "enabled": true,
@@ -297,11 +297,11 @@
       "manaDrainPerSecond": 0,
       "cooldownSeconds": 12,
       "cooldownOnDeactivate": false,
-      "damage": 15,
+      "damage": 24,
       "objectDamage": 0,
       "rangeMeters": 14,
       "durationSeconds": 3.5,
-      "pvpDamageMultiplier": 0.65
+      "pvpDamageMultiplier": 0.85
     },
     "AvadaKedavra": {
       "enabled": true,
@@ -310,7 +310,7 @@
       "manaDrainPerSecond": 0,
       "cooldownSeconds": 45,
       "cooldownOnDeactivate": false,
-      "damage": 150,
+      "damage": 9999,
       "objectDamage": 0,
       "rangeMeters": 30,
       "durationSeconds": 0,
@@ -323,7 +323,7 @@
       "manaDrainPerSecond": 0,
       "cooldownSeconds": 20,
       "cooldownOnDeactivate": false,
-      "damage": 35,
+      "damage": 75,
       "objectDamage": 0,
       "rangeMeters": 26,
       "durationSeconds": 4,
@@ -336,11 +336,11 @@
       "manaDrainPerSecond": 0,
       "cooldownSeconds": 25,
       "cooldownOnDeactivate": false,
-      "damage": 5,
+      "damage": 45,
       "objectDamage": 0,
       "rangeMeters": 24,
       "durationSeconds": 5,
-      "pvpDamageMultiplier": 0.5
+      "pvpDamageMultiplier": 1.0
     },
     "Aguamenti": {
       "enabled": true,
@@ -349,11 +349,11 @@
       "manaDrainPerSecond": 0,
       "cooldownSeconds": 5,
       "cooldownOnDeactivate": false,
-      "damage": 10,
+      "damage": 20,
       "objectDamage": 15,
       "rangeMeters": 18,
       "durationSeconds": 2,
-      "pvpDamageMultiplier": 0.7
+      "pvpDamageMultiplier": 0.85
     },
     "Confundo": {
       "enabled": true,
@@ -362,11 +362,11 @@
       "manaDrainPerSecond": 0,
       "cooldownSeconds": 10,
       "cooldownOnDeactivate": false,
-      "damage": 6,
+      "damage": 14,
       "objectDamage": 0,
       "rangeMeters": 20,
-      "durationSeconds": 3,
-      "pvpDamageMultiplier": 0.6
+      "durationSeconds": 4,
+      "pvpDamageMultiplier": 0.85
     },
     "Engorgio": {
       "enabled": true,
@@ -390,7 +390,7 @@
       "cooldownOnDeactivate": false,
       "damage": 0,
       "objectDamage": 0,
-      "healAmount": 28,
+      "healAmount": 35,
       "rangeMeters": 8,
       "durationSeconds": 2,
       "pvpDamageMultiplier": 0
@@ -404,7 +404,7 @@
       "cooldownOnDeactivate": false,
       "damage": 18,
       "objectDamage": 0,
-      "healAmount": 10,
+      "healAmount": 25,
       "rangeMeters": 16,
       "durationSeconds": 5,
       "pvpDamageMultiplier": 0.6
@@ -429,7 +429,7 @@
       "manaDrainPerSecond": 0,
       "cooldownSeconds": 22,
       "cooldownOnDeactivate": false,
-      "damage": 48,
+      "damage": 65,
       "objectDamage": 65,
       "rangeMeters": 22,
       "durationSeconds": 4,
@@ -468,11 +468,11 @@
       "manaDrainPerSecond": 0,
       "cooldownSeconds": 11,
       "cooldownOnDeactivate": false,
-      "damage": 8,
+      "damage": 18,
       "objectDamage": 0,
       "rangeMeters": 20,
       "durationSeconds": 3.5,
-      "pvpDamageMultiplier": 0.5
+      "pvpDamageMultiplier": 0.85
     },
     "Obliviate": {
       "enabled": true,
@@ -484,7 +484,7 @@
       "damage": 0,
       "objectDamage": 0,
       "rangeMeters": 14,
-      "durationSeconds": 4,
+      "durationSeconds": 4.5,
       "pvpDamageMultiplier": 0
     },
     "Oppugno": {
@@ -494,11 +494,11 @@
       "manaDrainPerSecond": 0,
       "cooldownSeconds": 8,
       "cooldownOnDeactivate": false,
-      "damage": 26,
+      "damage": 38,
       "objectDamage": 30,
       "rangeMeters": 24,
-      "durationSeconds": 1,
-      "pvpDamageMultiplier": 0.9
+      "durationSeconds": 1.5,
+      "pvpDamageMultiplier": 1.0
     },
     "Reducio": {
       "enabled": true,

@@ -8,6 +8,13 @@
 const LOADOUT_COUNT = 4;
 const SLOTS_PER_LOADOUT = 4;
 const LOADOUT_ROMAN = Object.freeze(['I', 'II', 'III', 'IV']);
+const NON_EQUIPPABLE_SLOT_SPELLS = new Set(['Expulso', 'Protego', 'Stupefy', 'Revelio']);
+const NON_EQUIPPABLE_SLOT_SPELLS_LOWER = new Set([...NON_EQUIPPABLE_SLOT_SPELLS].map((s) => s.toLowerCase()));
+
+function isNonEquippableSlotSpell(spellId) {
+    const clean = String(spellId || '').trim().toLowerCase();
+    return Boolean(clean && NON_EQUIPPABLE_SLOT_SPELLS_LOWER.has(clean));
+}
 
 function createEmptyGrid() {
     return Array.from({ length: LOADOUT_COUNT }, () => [null, null, null, null]);
@@ -18,7 +25,8 @@ function normalizeSlotArray(raw = []) {
     const out = [null, null, null, null];
     for (let i = 0; i < SLOTS_PER_LOADOUT; i++) {
         const v = arr[i];
-        out[i] = (v && typeof v === 'string' && v.trim()) ? v.trim() : null;
+        const clean = (v && typeof v === 'string' && v.trim()) ? v.trim() : null;
+        out[i] = clean && !isNonEquippableSlotSpell(clean) ? clean : null;
     }
     return out;
 }
@@ -162,6 +170,17 @@ function createLoadoutService({
         if (!Number.isInteger(idx) || idx < 0 || idx >= LOADOUT_COUNT) {
             return { ok: false, code: 'invalid_loadout', message: 'Conjunto inválido (use 0..3).' };
         }
+        const rawArr = Array.isArray(slots) ? slots : [];
+        for (let i = 0; i < SLOTS_PER_LOADOUT; i++) {
+            const rawCell = (rawArr[i] && typeof rawArr[i] === 'string' && rawArr[i].trim()) ? rawArr[i].trim() : null;
+            if (rawCell && isNonEquippableSlotSpell(normalizeSpell(rawCell) || rawCell)) {
+                return {
+                    ok: false,
+                    code: 'spell_not_equippable_in_slot',
+                    message: `${rawCell} é um feitiço nativo de atalho fixo e não pode ser equipado nos espaços 1–4.`,
+                };
+            }
+        }
         const normalized = normalizeSlotArray(slots);
         if (Array.isArray(learned)) {
             const learnedLower = new Set(learned.map((s) => String(s || '').trim().toLowerCase()).filter(Boolean));
@@ -205,6 +224,13 @@ function createLoadoutService({
             return { ok: false, code: 'invalid_slot', message: 'Slot inválido (use 0..3).' };
         }
         const cleanSpell = (spellId && typeof spellId === 'string' && spellId.trim()) ? spellId.trim() : null;
+        if (cleanSpell && isNonEquippableSlotSpell(normalizeSpell(cleanSpell) || cleanSpell)) {
+            return {
+                ok: false,
+                code: 'spell_not_equippable_in_slot',
+                message: `${cleanSpell} é um feitiço nativo de atalho fixo e não pode ser equipado nos espaços 1–4.`,
+            };
+        }
         if (cleanSpell && Array.isArray(learned)) {
             const known = learned.find((s) => String(s || '').toLowerCase() === cleanSpell.toLowerCase());
             if (!known) {
@@ -338,5 +364,7 @@ module.exports = {
     LOADOUT_COUNT,
     SLOTS_PER_LOADOUT,
     LOADOUT_ROMAN,
+    NON_EQUIPPABLE_SLOT_SPELLS,
+    isNonEquippableSlotSpell,
     createLoadoutService,
 };

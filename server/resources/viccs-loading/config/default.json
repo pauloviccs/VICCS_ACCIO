@@ -1,0 +1,23 @@
+{
+  "enabled": true,
+  "title": "ACCIO RP",
+  "subtitle": "Sincronizando Hogwarts...",
+  "videoUrl": "",
+  "audioUrl": "",
+  "posterUrl": "",
+  "audioVolume": 0.45,
+  "loop": true,
+  "muted": false,
+  "autoPlay": true,
+  "tipText": "Dica: Pressione C para alternar andar e corrida leve, Shift para correr rápido.",
+  "websiteNoticeTitle": "Acesso Exclusivo",
+  "websiteNoticeBody": "Para entrar e criar personagem, sua ficha precisa estar aprovada no website.",
+  "btn1Label": "Site Oficial",
+  "btn1Url": "https://acciorp.com.br",
+  "btn2Label": "Discord",
+  "btn2Url": "https://discord.gg/acciorp",
+  "btn3Label": "Regras",
+  "btn3Url": "https://acciorp.com.br/regras",
+  "minDisplayMs": 1200,
+  "fadeOutMs": 550
+}

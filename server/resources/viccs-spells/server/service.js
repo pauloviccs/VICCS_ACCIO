@@ -8,6 +8,25 @@
 const MAX_SPELL_SLOTS = 4;
 const DEFAULT_SLOT_COUNT = MAX_SPELL_SLOTS;
 
+const NON_EQUIPPABLE_SLOT_SPELLS = new Set(['Expulso', 'Protego', 'Stupefy', 'Revelio']);
+const NON_EQUIPPABLE_SLOT_SPELLS_LOWER = new Set([...NON_EQUIPPABLE_SLOT_SPELLS].map((s) => s.toLowerCase()));
+const NATIVE_SPELL_SHORTCUTS = Object.freeze({
+    revelio: 'R',
+    protego: 'Q',
+    stupefy: 'LMB',
+    expulso: 'Fixo',
+});
+
+function isNonEquippableSlotSpell(spellId) {
+    const clean = extractSpellSlug(spellId).toLowerCase();
+    return Boolean(clean && NON_EQUIPPABLE_SLOT_SPELLS_LOWER.has(clean));
+}
+
+function getNativeShortcutForSpell(spellId) {
+    const clean = extractSpellSlug(spellId).toLowerCase();
+    return clean ? (NATIVE_SPELL_SHORTCUTS[clean] || null) : null;
+}
+
 function clampSlotCount(slotCount = DEFAULT_SLOT_COUNT) {
     return Math.max(1, Math.min(MAX_SPELL_SLOTS, Number(slotCount) || MAX_SPELL_SLOTS));
 }
@@ -200,7 +219,7 @@ function normalizeSlotsRow(row = null, learnedList = [], starterConfig = {}, slo
     for (let i = 1; i <= count; i++) {
         const raw = row[`slot_${i}`] ?? (Array.isArray(row.slots) ? row.slots[i - 1] : null);
         const clean = normalizeSpellId(raw, catalog);
-        slots.push(clean && learnedSet.has(clean.toLowerCase()) ? clean : null);
+        slots.push(clean && learnedSet.has(clean.toLowerCase()) && !isNonEquippableSlotSpell(clean) ? clean : null);
     }
     return slots;
 }
@@ -239,6 +258,18 @@ function migrateLegacySlot5(slotRow = null, learnedList = [], starterConfig = {}
     }
 
     const spell5 = normalizeSpellId(rawSlot5, catalog);
+    if (spell5 && isNonEquippableSlotSpell(spell5)) {
+        return {
+            slots: baseSlots,
+            migrated: true,
+            action: 'dropped_non_equippable',
+            spellId: spell5,
+            targetSlot: null,
+            reason: 'non_equippable',
+            shouldNotify: false,
+            logMessage: `slot_5 '${spell5}' é feitiço nativo de atalho fixo; limpo (slot_5 = NULL).`,
+        };
+    }
     const learnedSet = new Set((Array.isArray(learnedList) ? learnedList : []).map((s) => String(s || '').toLowerCase()));
     if (!spell5 || !learnedSet.has(spell5.toLowerCase())) {
         return {
@@ -320,6 +351,14 @@ function assignSpellSlot({
     }
 
     const cleanSpell = normalizeSpellId(spellId, catalog);
+    if (cleanSpell && isNonEquippableSlotSpell(cleanSpell)) {
+        const shortcut = getNativeShortcutForSpell(cleanSpell) || 'Fixo';
+        return {
+            ok: false,
+            code: 'spell_not_equippable_in_slot',
+            reason: `${cleanSpell} é um feitiço nativo de atalho fixo (${shortcut}) e não pode ser equipado nos espaços 1–4.`,
+        };
+    }
     const learnedSet = new Set((Array.isArray(learned) ? learned : []).map((s) => String(s || '').toLowerCase()));
     if (!cleanSpell || !learnedSet.has(cleanSpell.toLowerCase())) {
         return {
@@ -360,7 +399,10 @@ function buildSpellsPayload({
         for (const k of activeSpells) activeSet.add(String(k).toLowerCase());
     }
 
-    const cappedSlots = Array.from({ length: MAX_SPELL_SLOTS }, (_, idx) => (Array.isArray(slots) ? slots[idx] : null) || null);
+    const cappedSlots = Array.from({ length: MAX_SPELL_SLOTS }, (_, idx) => {
+        const raw = (Array.isArray(slots) ? slots[idx] : null) || null;
+        return raw && !isNonEquippableSlotSpell(raw) ? raw : null;
+    });
     const detailedSlots = cappedSlots.map((id, idx) => {
         if (!id) {
             return { slot: idx + 1, spellId: null, empty: true };
@@ -385,6 +427,8 @@ function buildSpellsPayload({
             healAmount: Number(meta.healAmount) || 0,
             nativeCastable: isNative,
             slotExecutionMode,
+            equippable: !isNonEquippableSlotSpell(meta.id),
+            nativeShortcut: getNativeShortcutForSpell(meta.id),
             effectType: meta.effectType || null,
             icon: meta.icon,
             isToggle: Boolean(meta.isToggle),
@@ -396,10 +440,14 @@ function buildSpellsPayload({
 
     const learnedDetailed = learned.map((id) => {
         const meta = getSpellMeta(id, catalog, balanceConfig);
+        const equippable = !isNonEquippableSlotSpell(meta.id);
+        const nativeShortcut = getNativeShortcutForSpell(meta.id);
         const equippedSlotIdx = detailedSlots.findIndex((s) => s.spellId && s.spellId.toLowerCase() === meta.id.toLowerCase());
         return {
             ...meta,
-            equippedSlot: equippedSlotIdx >= 0 ? equippedSlotIdx + 1 : null,
+            equippable,
+            nativeShortcut,
+            equippedSlot: equippable && equippedSlotIdx >= 0 ? equippedSlotIdx + 1 : null,
         };
     });
 
@@ -417,6 +465,10 @@ function buildSpellsPayload({
 module.exports = {
     MAX_SPELL_SLOTS,
     DEFAULT_SLOT_COUNT,
+    NON_EQUIPPABLE_SLOT_SPELLS,
+    NATIVE_SPELL_SHORTCUTS,
+    isNonEquippableSlotSpell,
+    getNativeShortcutForSpell,
     clampSlotCount,
     NATIVE_SPELL_SLOT_ALIASES,
     round2,

@@ -1,0 +1,35 @@
+{
+  "name": "viccs-loading",
+  "version": "1.0.0",
+  "author": "VICCS Team",
+  "description": "Tela de carregamento cinematográfica e configurável do ACCIO RP (vídeo/áudio personalizáveis, barra de mídia, cartão de acesso e hot-reload via Admin Dashboard).",
+  "license": "MIT",
+  "mafiahub": {
+    "serverScripts": [
+      "server/main.js"
+    ],
+    "clientScripts": [
+      "client/main.js"
+    ],
+    "files": [
+      "client/main.js",
+      "ui/**/*"
+    ],
+    "exports": [
+      "getConfig",
+      "status"
+    ],
+    "resourceDependencies": [
+      {
+        "name": "hmp-lib",
+        "version": "0.12.0"
+      },
+      {
+        "name": "viccs-core",
+        "version": "1.0.0"
+      }
+    ],
+    "errorBehavior": "stop",
+    "priority": 5
+  }
+}

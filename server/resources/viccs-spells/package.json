@@ -13,7 +13,8 @@
     ],
     "files": [
       "client/main.js",
-      "ui/**/*"
+      "ui/**/*",
+      "ui/debuffs/**/*"
     ],
     "exports": [
       "spells",

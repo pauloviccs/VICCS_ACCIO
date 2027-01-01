@@ -756,8 +756,23 @@ function renderGrimoirePage(page) {
         return;
     }
 
+    const NON_EQUIPPABLE_BOOK_SPELLS = new Set(['expulso', 'protego', 'stupefy', 'revelio']);
+    const NATIVE_SHORTCUT_LABELS = {
+        revelio: 'R',
+        protego: 'Q',
+        stupefy: 'LMB (Segurar Q)',
+        expulso: 'Fixo',
+    };
+    const isSpellEquippable = (spell) => {
+        if (!spell) return false;
+        if (spell.equippable === false) return false;
+        return !NON_EQUIPPABLE_BOOK_SPELLS.has(String(spell.id || '').trim().toLowerCase());
+    };
+
     const slots = Array.isArray(grimoire.slots) ? grimoire.slots.slice(0, 4) : [];
     const learned = Array.isArray(grimoire.learned) ? grimoire.learned : [];
+    const equippableLearned = learned.filter((s) => isSpellEquippable(s));
+    const fixedNativeLearned = learned.filter((s) => !isSpellEquippable(s));
     const providerId = page.providerId || 'viccs-spells:spells';
     const loadoutRomans = ['I', 'II', 'III', 'IV'];
     const rawLoadoutIdx = Math.trunc(Number(grimoire.activeLoadoutIndex ?? 0));
@@ -770,6 +785,27 @@ function renderGrimoirePage(page) {
         grimoireSelectedSlotIndex = 0;
     }
 
+    const assignSpellToSlot = (slotIdx, spellId) => {
+        const safeIdx = Math.max(0, Math.min(3, Math.trunc(Number(slotIdx) || 0)));
+        send('action', {
+            action: 'provider-action',
+            providerId,
+            actionId: 'assign-slot',
+            slotIndex: safeIdx,
+            spellId,
+        });
+    };
+
+    const getQuickTargetSlot = () => {
+        const emptyIdx = slots.findIndex((s) => !s || s.empty || !s.spellId);
+        return emptyIdx >= 0 ? emptyIdx : grimoireSelectedSlotIndex;
+    };
+
+    const slotBySpellId = new Map();
+    slots.forEach((s, idx) => {
+        if (s && !s.empty && s.spellId) slotBySpellId.set(String(s.spellId).toLowerCase(), idx);
+    });
+
     const wrap = document.createElement('div');
     wrap.className = 'grimoire-content';
 
@@ -780,7 +816,7 @@ function renderGrimoirePage(page) {
     slotsTitle.textContent = `4 Espaços Rápidos — Conjunto ${activeLoadoutRoman} (Teclas 1–4)`;
     const slotsNote = document.createElement('span');
     slotsNote.className = 'grimoire-note';
-    slotsNote.textContent = 'Aprendido = usável fora dos 4 espaços rápidos • X / U alternam conjuntos I–IV.';
+    slotsNote.textContent = 'Clique no feitiço, use os botões 1–4 ou arraste direto para um espaço • X / U alternam I–IV.';
     slotsHead.append(slotsTitle, slotsNote);
 
     const loadoutBar = document.createElement('div');
@@ -813,6 +849,8 @@ function renderGrimoirePage(page) {
         loadoutBar.appendChild(tabBtn);
     }
 
+    let draggedSpellId = null;
+
     const slotsGrid = document.createElement('div');
     slotsGrid.className = 'grimoire-slots-grid';
     slots.forEach((slot, idx) => {
@@ -822,6 +860,7 @@ function renderGrimoirePage(page) {
         card.tabIndex = 0;
         card.setAttribute('role', 'button');
         card.setAttribute('aria-pressed', idx === grimoireSelectedSlotIndex ? 'true' : 'false');
+        card.setAttribute('data-slot-drop', String(idx));
         const selectSlot = () => {
             grimoireSelectedSlotIndex = idx;
             renderGrimoirePage(page);
@@ -833,6 +872,23 @@ function renderGrimoirePage(page) {
                 selectSlot();
             }
         });
+        card.addEventListener('dragover', (ev) => {
+            ev.preventDefault?.();
+            card.classList?.add?.('is-drop-target');
+        });
+        card.addEventListener('dragleave', () => {
+            card.classList?.remove?.('is-drop-target');
+        });
+        card.addEventListener('drop', (ev) => {
+            ev.preventDefault?.();
+            card.classList?.remove?.('is-drop-target');
+            const droppedId = ev.dataTransfer?.getData?.('text/plain') || draggedSpellId;
+            draggedSpellId = null;
+            if (droppedId) {
+                grimoireSelectedSlotIndex = idx;
+                assignSpellToSlot(idx, droppedId);
+            }
+        });
 
         const num = document.createElement('span');
         num.className = 'grimoire-slot-num';
@@ -841,8 +897,8 @@ function renderGrimoirePage(page) {
 
         if (slot.empty || !slot.spellId) {
             const emptyLbl = document.createElement('span');
-            emptyLbl.className = 'grimoire-slot-name';
-            emptyLbl.textContent = 'Vazio';
+            emptyLbl.className = 'grimoire-slot-name grimoire-slot-empty';
+            emptyLbl.textContent = 'Solte ou clique em um feitiço';
             card.appendChild(emptyLbl);
         } else {
             const img = document.createElement('img');
@@ -888,18 +944,37 @@ function renderGrimoirePage(page) {
     learnedHead.className = 'grimoire-head-row';
     const learnedTitle = document.createElement('span');
     learnedTitle.className = 'grimoire-section-title';
-    learnedTitle.textContent = 'Feitiços Aprendidos';
+    learnedTitle.textContent = 'Feitiços Equipáveis';
     const learnedCount = document.createElement('span');
     learnedCount.className = 'grimoire-note';
-    learnedCount.textContent = `${Number(grimoire.learnedCount ?? learned.length)} aprendido(s)`;
+    learnedCount.textContent = `${equippableLearned.length} equipável(eis) • Clique rápido ou arraste`;
     learnedHead.append(learnedTitle, learnedCount);
 
     const learnedGrid = document.createElement('div');
     learnedGrid.className = 'grimoire-learned-grid';
-    learned.forEach((spell) => {
+    equippableLearned.forEach((spell) => {
         const isNative = spell.nativeCastable !== false;
+        const equippedIdx = slotBySpellId.has(String(spell.id || '').toLowerCase())
+            ? slotBySpellId.get(String(spell.id || '').toLowerCase())
+            : -1;
         const card = document.createElement('div');
-        card.className = 'grimoire-learned-card';
+        card.className = `grimoire-learned-card is-quick-equip${equippedIdx >= 0 ? ' is-equipped' : ''}`;
+        card.draggable = true;
+        card.addEventListener('dragstart', (ev) => {
+            draggedSpellId = spell.id;
+            ev.dataTransfer?.setData?.('text/plain', String(spell.id || ''));
+            card.classList?.add?.('is-dragging');
+        });
+        card.addEventListener('dragend', () => {
+            draggedSpellId = null;
+            card.classList?.remove?.('is-dragging');
+        });
+        card.addEventListener('click', (ev) => {
+            if (ev.target?.closest?.('button')) return;
+            const targetIdx = getQuickTargetSlot();
+            grimoireSelectedSlotIndex = targetIdx;
+            assignSpellToSlot(targetIdx, spell.id);
+        });
 
         const img = document.createElement('img');
         img.className = 'grimoire-learned-icon';
@@ -922,6 +997,12 @@ function renderGrimoirePage(page) {
         badge.className = `grimoire-mode-badge ${isNative ? 'mode-native' : 'mode-custom'}`;
         badge.textContent = isNative ? 'Nativo' : 'Custom';
         titleRow.append(nameSpan, badge);
+        if (equippedIdx >= 0) {
+            const eqBadge = document.createElement('span');
+            eqBadge.className = 'grimoire-mode-badge mode-equipped';
+            eqBadge.textContent = `Slot ${equippedIdx + 1}`;
+            titleRow.appendChild(eqBadge);
+        }
         body.appendChild(titleRow);
 
         const meta = document.createElement('div');
@@ -943,33 +1024,86 @@ function renderGrimoirePage(page) {
             body.appendChild(desc);
         }
 
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'btn-secondary grimoire-equip-btn';
-        btn.textContent = `Equipar no Conjunto ${activeLoadoutRoman} · Espaço ${grimoireSelectedSlotIndex + 1}`;
-        btn.addEventListener('click', () => {
-            send('action', {
-                action: 'provider-action',
-                providerId,
-                actionId: 'assign-slot',
-                slotIndex: grimoireSelectedSlotIndex,
-                spellId: spell.id,
+        const quickBar = document.createElement('div');
+        quickBar.className = 'grimoire-quick-slots';
+        for (let sIdx = 0; sIdx < 4; sIdx += 1) {
+            const pill = document.createElement('button');
+            pill.type = 'button';
+            pill.className = `grimoire-quick-pill${equippedIdx === sIdx ? ' is-active' : ''}${sIdx === grimoireSelectedSlotIndex ? ' is-selected' : ''}`;
+            pill.textContent = `${sIdx + 1}`;
+            pill.title = `Equipar direto no Conjunto ${activeLoadoutRoman} · Espaço ${sIdx + 1}`;
+            pill.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                grimoireSelectedSlotIndex = sIdx;
+                assignSpellToSlot(sIdx, spell.id);
             });
-        });
-        body.appendChild(btn);
+            quickBar.appendChild(pill);
+        }
+        body.appendChild(quickBar);
 
         card.appendChild(body);
         learnedGrid.appendChild(card);
     });
 
-    if (learned.length === 0) {
+    if (equippableLearned.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'grimoire-note';
-        empty.textContent = 'Nenhum feitiço aprendido ainda.';
+        empty.textContent = 'Nenhum feitiço equipável aprendido ainda.';
         learnedGrid.appendChild(empty);
     }
 
     wrap.append(slotsHead, loadoutBar, slotsGrid, learnedHead, learnedGrid);
+
+    if (fixedNativeLearned.length > 0) {
+        const nativeHead = document.createElement('div');
+        nativeHead.className = 'grimoire-head-row grimoire-native-head';
+        const nativeTitle = document.createElement('span');
+        nativeTitle.className = 'grimoire-section-title';
+        nativeTitle.textContent = 'Feitiços Nativos · Atalhos Fixos';
+        const nativeNote = document.createElement('span');
+        nativeNote.className = 'grimoire-note';
+        nativeNote.textContent = 'Usados pelos atalhos nativos (não ocupam os 4 espaços rápidos).';
+        nativeHead.append(nativeTitle, nativeNote);
+
+        const nativeGrid = document.createElement('div');
+        nativeGrid.className = 'grimoire-learned-grid grimoire-native-grid';
+        fixedNativeLearned.forEach((spell) => {
+            const card = document.createElement('div');
+            card.className = 'grimoire-learned-card is-native-fixed';
+            const img = document.createElement('img');
+            img.className = 'grimoire-learned-icon';
+            img.src = spell.icon || 'fw://resources/viccs-ui/ui/assets/hl/icons/ancient-magic.png';
+            img.alt = '';
+            img.onerror = () => {
+                img.onerror = null;
+                img.src = 'fw://resources/viccs-ui/ui/assets/hl/icons/ancient-magic.png';
+            };
+            card.appendChild(img);
+
+            const body = document.createElement('div');
+            body.className = 'grimoire-learned-body';
+            const titleRow = document.createElement('div');
+            titleRow.className = 'grimoire-learned-title';
+            const nameSpan = document.createElement('span');
+            nameSpan.textContent = String(spell.name || spell.id);
+            const keyBadge = document.createElement('span');
+            keyBadge.className = 'grimoire-keycap-badge';
+            const sid = String(spell.id || '').toLowerCase();
+            keyBadge.textContent = String(spell.nativeShortcut || NATIVE_SHORTCUT_LABELS[sid] || 'Fixo');
+            titleRow.append(nameSpan, keyBadge);
+            body.appendChild(titleRow);
+
+            const meta = document.createElement('div');
+            meta.className = 'grimoire-learned-meta';
+            meta.textContent = `Mana ${spell.manaCost || 0} • Recarga ${spell.cooldownSeconds || 0}s`;
+            body.appendChild(meta);
+
+            card.appendChild(body);
+            nativeGrid.appendChild(card);
+        });
+        wrap.append(nativeHead, nativeGrid);
+    }
+
     grimoireEl.replaceChildren(wrap);
     grimoireEl.classList?.remove?.('hidden');
 }

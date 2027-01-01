@@ -1,0 +1,199 @@
+{
+  "$schema": "viccs-balance-manifest",
+  "$version": "1.0.0",
+  "resource": "viccs-loading",
+  "label": "Tela de Carregamento",
+  "overrideFile": "viccs-loading.json",
+  "defaultFile": "config/default.json",
+  "hotReload": true,
+  "restartRequired": false,
+  "fields": [
+    {
+      "path": "enabled",
+      "type": "boolean",
+      "label": "Tela de carregamento ativa",
+      "category": "Geral",
+      "default": true,
+      "description": "Exibe a tela de carregamento ao conectar ao servidor."
+    },
+    {
+      "path": "title",
+      "type": "string",
+      "label": "Título principal",
+      "category": "Geral",
+      "default": "ACCIO RP",
+      "maxLength": 64,
+      "description": "Nome exibido abaixo do brasão animado."
+    },
+    {
+      "path": "subtitle",
+      "type": "string",
+      "label": "Subtítulo inicial",
+      "category": "Geral",
+      "default": "Sincronizando Hogwarts...",
+      "maxLength": 120,
+      "description": "Texto inicial exibido sobre a barra de progresso."
+    },
+    {
+      "path": "tipText",
+      "type": "string",
+      "label": "Dica no topo direito",
+      "category": "Geral",
+      "default": "Dica: Pressione C para alternar andar e corrida leve, Shift para correr rápido.",
+      "maxLength": 180,
+      "description": "Dica discreta exibida no canto superior direito."
+    },
+    {
+      "path": "videoUrl",
+      "type": "string",
+      "label": "URL do vídeo de fundo",
+      "category": "Mídia",
+      "default": "",
+      "maxLength": 512,
+      "description": "Aceita fw://resources/viccs-loading/ui/assets/*.mp4|.webm ou URL HTTPS."
+    },
+    {
+      "path": "audioUrl",
+      "type": "string",
+      "label": "URL do áudio ambiente",
+      "category": "Mídia",
+      "default": "",
+      "maxLength": 512,
+      "description": "Opcional (.mp3, .ogg ou .wav). Reproduzido em elemento de áudio dedicado."
+    },
+    {
+      "path": "posterUrl",
+      "type": "string",
+      "label": "URL da imagem de fallback",
+      "category": "Mídia",
+      "default": "",
+      "maxLength": 512,
+      "description": "Imagem estática exibida quando não há vídeo configurado ou antes do primeiro quadro."
+    },
+    {
+      "path": "audioVolume",
+      "type": "number",
+      "label": "Volume padrão",
+      "category": "Mídia",
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "default": 0.45,
+      "description": "Volume inicial da mídia (0.00 a 1.00) antes da preferência local do jogador."
+    },
+    {
+      "path": "loop",
+      "type": "boolean",
+      "label": "Repetir mídia (loop)",
+      "category": "Mídia",
+      "default": true,
+      "description": "Reinicia automaticamente o vídeo e o áudio ao terminar."
+    },
+    {
+      "path": "muted",
+      "type": "boolean",
+      "label": "Iniciar silenciado",
+      "category": "Mídia",
+      "default": false,
+      "description": "Inicia a reprodução sem som até que o jogador ative o áudio."
+    },
+    {
+      "path": "autoPlay",
+      "type": "boolean",
+      "label": "Reprodução automática",
+      "category": "Mídia",
+      "default": true,
+      "description": "Inicia automaticamente o vídeo e o áudio ao abrir a tela."
+    },
+    {
+      "path": "websiteNoticeTitle",
+      "type": "string",
+      "label": "Título do aviso de acesso",
+      "category": "Acesso & Links",
+      "default": "Acesso Exclusivo",
+      "maxLength": 80,
+      "description": "Cabeçalho do cartão de acesso e do painel lateral expandido."
+    },
+    {
+      "path": "websiteNoticeBody",
+      "type": "string",
+      "label": "Texto do aviso de acesso",
+      "category": "Acesso & Links",
+      "default": "Para entrar e criar personagem, sua ficha precisa estar aprovada no website.",
+      "maxLength": 240,
+      "description": "Mensagem explicativa exibida no cartão de informações."
+    },
+    {
+      "path": "btn1Label",
+      "type": "string",
+      "label": "Botão 1 — Rótulo",
+      "category": "Acesso & Links",
+      "default": "Site Oficial",
+      "maxLength": 40
+    },
+    {
+      "path": "btn1Url",
+      "type": "string",
+      "label": "Botão 1 — URL",
+      "category": "Acesso & Links",
+      "default": "https://acciorp.com.br",
+      "maxLength": 512
+    },
+    {
+      "path": "btn2Label",
+      "type": "string",
+      "label": "Botão 2 — Rótulo",
+      "category": "Acesso & Links",
+      "default": "Discord",
+      "maxLength": 40
+    },
+    {
+      "path": "btn2Url",
+      "type": "string",
+      "label": "Botão 2 — URL",
+      "category": "Acesso & Links",
+      "default": "https://discord.gg/acciorp",
+      "maxLength": 512
+    },
+    {
+      "path": "btn3Label",
+      "type": "string",
+      "label": "Botão 3 — Rótulo",
+      "category": "Acesso & Links",
+      "default": "Regras",
+      "maxLength": 40
+    },
+    {
+      "path": "btn3Url",
+      "type": "string",
+      "label": "Botão 3 — URL",
+      "category": "Acesso & Links",
+      "default": "https://acciorp.com.br/regras",
+      "maxLength": 512
+    },
+    {
+      "path": "minDisplayMs",
+      "type": "number",
+      "label": "Tempo mínimo de exibição",
+      "category": "Transição",
+      "min": 0,
+      "max": 15000,
+      "step": 100,
+      "default": 1200,
+      "unit": "ms",
+      "description": "Duração mínima da tela antes de iniciar o fade-out no loadingFinished."
+    },
+    {
+      "path": "fadeOutMs",
+      "type": "number",
+      "label": "Duração do fade-out",
+      "category": "Transição",
+      "min": 150,
+      "max": 2000,
+      "step": 50,
+      "default": 550,
+      "unit": "ms",
+      "description": "Tempo da transição suave de saída ao finalizar o carregamento."
+    }
+  ]
+}

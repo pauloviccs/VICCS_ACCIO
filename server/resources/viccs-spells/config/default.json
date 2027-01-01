@@ -60,7 +60,7 @@
       "durationSeconds": 0,
       "pvpDamageMultiplier": 0,
       "effectType": "light_toggle",
-      "castAbility": "/Game/Pawn/Student/Abilities/Interactions/PartialBody/ABL_WandTwirl.ABL_WandTwirl",
+      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast.ABL_WandCast",
       "muzzleVfx": "/Game/VFX/Particles/Magic/Lumos/VFX_NS_Lumos_LensFlare_Muzzle.VFX_NS_Lumos_LensFlare_Muzzle",
       "castSfx": "UI_Menu_Select"
     },
@@ -82,7 +82,7 @@
       "durationSeconds": 5,
       "pvpDamageMultiplier": 0,
       "effectType": "reveal_pulse",
-      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast_Revelio.ABL_WandCast_Revelio",
+      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast.ABL_WandCast",
       "muzzleVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies",
       "impactVfx": "/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE",
       "castSfx": "accio_cast"
@@ -149,7 +149,7 @@
       "durationSeconds": 3,
       "pvpDamageMultiplier": 1.0,
       "effectType": "fire_burst",
-      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast_HeavyCombo1.ABL_WandCast_HeavyCombo1",
+      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast.ABL_WandCast",
       "muzzleVfx": "/Game/VFX/Niagara/Basic/Fire/TorchFires/VFX_NS_Fire_Uni_Campfire_Low.VFX_NS_Fire_Uni_Campfire_Low",
       "castSfx": "cabbage_explosion"
     },
@@ -193,7 +193,7 @@
       "durationSeconds": 2,
       "pvpDamageMultiplier": 0.85,
       "effectType": "stun",
-      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast_LightCombo1.ABL_WandCast_LightCombo1",
+      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast.ABL_WandCast",
       "muzzleVfx": "/Game/VFX/Particles/Magic/Lumos/VFX_NS_Lumos_LensFlare_Muzzle.VFX_NS_Lumos_LensFlare_Muzzle",
       "impactVfx": "/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE",
       "castSfx": "cabbage_explosion"
@@ -392,7 +392,7 @@
       "durationSeconds": 0,
       "pvpDamageMultiplier": 1.0,
       "effectType": "explosion",
-      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast_HeavyCombo3.ABL_WandCast_HeavyCombo3",
+      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast.ABL_WandCast",
       "muzzleVfx": "/Game/VFX/Niagara/Basic/Fire/TorchFires/VFX_NS_Fire_Uni_Campfire_Low.VFX_NS_Fire_Uni_Campfire_Low",
       "castSfx": "cabbage_explosion"
     },
@@ -414,7 +414,7 @@
       "durationSeconds": 2,
       "pvpDamageMultiplier": 0,
       "effectType": "repair",
-      "castAbility": "/Game/Pawn/Student/Abilities/Interactions/PartialBody/ABL_WandTwirl.ABL_WandTwirl",
+      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast.ABL_WandCast",
       "muzzleVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies",
       "castSfx": "accio_cast"
     },
@@ -459,7 +459,7 @@
       "durationSeconds": 1,
       "pvpDamageMultiplier": 0,
       "effectType": "unlock",
-      "castAbility": "/Game/Pawn/Student/Abilities/Interactions/PartialBody/ABL_QuickSpell_v1.ABL_QuickSpell_v1",
+      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast.ABL_WandCast",
       "muzzleVfx": "/Game/VFX/Particles/Magic/Lumos/VFX_NS_Lumos_LensFlare_Muzzle.VFX_NS_Lumos_LensFlare_Muzzle",
       "impactVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies",
       "castSfx": "UI_Menu_Select"
@@ -550,7 +550,7 @@
       "durationSeconds": 0,
       "pvpDamageMultiplier": 1.0,
       "effectType": "unforgivable_curse",
-      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast_HeavyCombo3.ABL_WandCast_HeavyCombo3",
+      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast.ABL_WandCast",
       "muzzleVfx": "/Game/VFX/Particles/Magic/Apparition/P_Disapparate.P_Disapparate",
       "castSfx": "CrucioCin_Braam"
     },
@@ -616,7 +616,7 @@
       "durationSeconds": 2,
       "pvpDamageMultiplier": 0.7,
       "effectType": "water_jet",
-      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast_LightCombo1.ABL_WandCast_LightCombo1",
+      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast.ABL_WandCast",
       "muzzleVfx": "/Game/VFX/Particles/Magic/Lumos/VFX_NS_Lumos_LensFlare_Muzzle.VFX_NS_Lumos_LensFlare_Muzzle",
       "impactVfx": "/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE",
       "castSfx": "accio_cast",
@@ -640,7 +640,7 @@
       "durationSeconds": 3,
       "pvpDamageMultiplier": 0.6,
       "effectType": "confuse",
-      "castAbility": "/Game/Pawn/Student/Abilities/Interactions/PartialBody/ABL_WandTwirl.ABL_WandTwirl",
+      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast.ABL_WandCast",
       "muzzleVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies",
       "impactVfx": "/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE",
       "castSfx": "finite_cast2"
@@ -663,7 +663,7 @@
       "durationSeconds": 6,
       "pvpDamageMultiplier": 0,
       "effectType": "enlarge",
-      "castAbility": "/Game/Pawn/Student/Abilities/Interactions/PartialBody/ABL_QuickSpell_v1.ABL_QuickSpell_v1",
+      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast.ABL_WandCast",
       "muzzleVfx": "/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE",
       "impactVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies",
       "castSfx": "accio_cast"
@@ -687,7 +687,7 @@
       "durationSeconds": 2,
       "pvpDamageMultiplier": 0,
       "effectType": "heal",
-      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast_Episky.ABL_WandCast_Episky",
+      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast.ABL_WandCast",
       "muzzleVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies",
       "impactVfx": "/Game/VFX/Particles/Magic/Lumos/VFX_NS_Lumos_LensFlare_Muzzle.VFX_NS_Lumos_LensFlare_Muzzle",
       "castSfx": "fgb_magic_item_pickup_Play"
@@ -711,7 +711,7 @@
       "durationSeconds": 5,
       "pvpDamageMultiplier": 0.6,
       "effectType": "patronus_ward",
-      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast_Revelio.ABL_WandCast_Revelio",
+      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast.ABL_WandCast",
       "muzzleVfx": "/Game/VFX/Particles/Magic/Lumos/VFX_NS_Lumos_LensFlare_Muzzle.VFX_NS_Lumos_LensFlare_Muzzle",
       "impactVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies",
       "castSfx": "fgb_magic_item_pickup_Play"
@@ -734,7 +734,7 @@
       "durationSeconds": 0,
       "pvpDamageMultiplier": 1.0,
       "effectType": "explosive_blast",
-      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast_HeavyCombo1.ABL_WandCast_HeavyCombo1",
+      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast.ABL_WandCast",
       "muzzleVfx": "/Game/VFX/Niagara/Basic/Fire/TorchFires/VFX_NS_Fire_Uni_Campfire_Low.VFX_NS_Fire_Uni_Campfire_Low",
       "impactVfx": "/Game/VFX/Particles/Magic/Apparition/P_Disapparate.P_Disapparate",
       "castSfx": "cabbage_explosion"
@@ -757,7 +757,7 @@
       "durationSeconds": 4,
       "pvpDamageMultiplier": 1.0,
       "effectType": "cursed_flame",
-      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast_HeavyCombo3.ABL_WandCast_HeavyCombo3",
+      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast.ABL_WandCast",
       "muzzleVfx": "/Game/VFX/Niagara/Basic/Fire/TorchFires/VFX_NS_Fire_Uni_Campfire_Low.VFX_NS_Fire_Uni_Campfire_Low",
       "impactVfx": "/Game/VFX/Niagara/Basic/Fire/TorchFires/VFX_NS_Fire_Uni_Campfire_Low.VFX_NS_Fire_Uni_Campfire_Low",
       "castSfx": "CrucioCin_Braam"
@@ -780,7 +780,7 @@
       "durationSeconds": 0,
       "pvpDamageMultiplier": 0,
       "effectType": "dispel_cleanse",
-      "castAbility": "/Game/Pawn/Student/Abilities/Interactions/PartialBody/ABL_WandTwirl.ABL_WandTwirl",
+      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast.ABL_WandCast",
       "muzzleVfx": "/Game/VFX/Particles/Magic/Lumos/VFX_NS_Lumos_LensFlare_Muzzle.VFX_NS_Lumos_LensFlare_Muzzle",
       "impactVfx": "/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE",
       "castSfx": "finite_cast2"
@@ -825,7 +825,7 @@
       "durationSeconds": 3.5,
       "pvpDamageMultiplier": 0.5,
       "effectType": "bind_root",
-      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast_LightCombo2.ABL_WandCast_LightCombo2",
+      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast.ABL_WandCast",
       "muzzleVfx": "/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE",
       "impactVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies",
       "castSfx": "accio_cast"
@@ -848,7 +848,7 @@
       "durationSeconds": 4,
       "pvpDamageMultiplier": 0,
       "effectType": "memory_wipe",
-      "castAbility": "/Game/Pawn/Student/Abilities/Interactions/PartialBody/ABL_WandTwirl.ABL_WandTwirl",
+      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast.ABL_WandCast",
       "muzzleVfx": "/Game/VFX/Particles/Magic/Apparition/P_Disapparate.P_Disapparate",
       "impactVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies",
       "castSfx": "finite_cast2"
@@ -871,7 +871,7 @@
       "durationSeconds": 1,
       "pvpDamageMultiplier": 0.9,
       "effectType": "projectile_strike",
-      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast_Oppugno.ABL_WandCast_Oppugno",
+      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast.ABL_WandCast",
       "muzzleVfx": "/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE",
       "impactVfx": "/Game/VFX/Particles/Magic/Apparition/P_Disapparate.P_Disapparate",
       "castSfx": "accio_cast",
@@ -895,7 +895,7 @@
       "durationSeconds": 5,
       "pvpDamageMultiplier": 0,
       "effectType": "shrink",
-      "castAbility": "/Game/Pawn/Student/Abilities/Interactions/PartialBody/ABL_QuickSpell_v1.ABL_QuickSpell_v1",
+      "castAbility": "/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast.ABL_WandCast",
       "muzzleVfx": "/Game/VFX/Particles/Magic/Lumos/VFX_NS_Lumos_LensFlare_Muzzle.VFX_NS_Lumos_LensFlare_Muzzle",
       "impactVfx": "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies",
       "castSfx": "finite_cast2"

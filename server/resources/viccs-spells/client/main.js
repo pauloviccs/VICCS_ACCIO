@@ -12,6 +12,12 @@ const logger = Hmp.logger.create(RESOURCE_NAME);
 let panelView = -1;
 let panelReady = false;
 let panelOpen = false;
+let debuffView = -1;
+let debuffViewReady = false;
+let pendingDebuffState = null;
+let castingLockTimer = null;
+let manaLocked = false;
+const spellMetaById = new Map();
 let currentState = {
     learnedCount: 1,
     learned: [],
@@ -403,6 +409,80 @@ function pushPanelState() {
             ...currentState,
         });
     } catch (_) { }
+}
+
+function rebuildSpellMetaMap(stateObj) {
+    spellMetaById.clear();
+    const learned = Array.isArray(stateObj?.learned) ? stateObj.learned : [];
+    for (const s of learned) {
+        const id = String(s?.id || s?.spellId || '').trim().toLowerCase();
+        if (id) spellMetaById.set(id, s);
+    }
+    const slots = Array.isArray(stateObj?.slots) ? stateObj.slots : [];
+    for (const s of slots) {
+        const id = String(s?.spellId || s?.id || '').trim().toLowerCase();
+        if (!id) continue;
+        const prev = spellMetaById.get(id) || {};
+        spellMetaById.set(id, { ...prev, ...s });
+    }
+}
+
+function ensureDebuffView() {
+    if (debuffView >= 0) return true;
+    try {
+        debuffView = Web.createView('fw://resources/viccs-spells/ui/debuffs/index.html', {
+            visible: true,
+            focus: false,
+            zIndex: 185,
+        });
+        if (debuffView < 0) return false;
+        Web.on(debuffView, 'viccs:spells:debuffs:ready', () => {
+            debuffViewReady = true;
+            if (pendingDebuffState) {
+                try { Web.emit(debuffView, 'viccs:spells:debuffs:update', pendingDebuffState); } catch (_) { }
+            }
+        });
+        return true;
+    } catch (_) {
+        debuffView = -1;
+        return false;
+    }
+}
+
+function emitDebuffNotice(text, tone = 'warning', durationMs = 1800) {
+    ensureDebuffView();
+    if (debuffView < 0 || !debuffViewReady) return;
+    try {
+        Web.emit(debuffView, 'viccs:spells:debuffs:notice', { text, tone, durationMs });
+    } catch (_) { }
+}
+
+function setLocalCastingEnabledSafe(enabled) {
+    try {
+        if (typeof LocalPlayer !== 'undefined' && typeof LocalPlayer.setCastingEnabled === 'function') {
+            LocalPlayer.setCastingEnabled(Boolean(enabled));
+            return true;
+        }
+    } catch (_) { }
+    return false;
+}
+
+function applyTemporaryCastLock(durationMs = 650, reasonText = '') {
+    const waitMs = Math.min(1200, Math.max(450, Math.round(Number(durationMs) || 650)));
+    setLocalCastingEnabledSafe(false);
+    if (castingLockTimer) {
+        clearTimeout(castingLockTimer);
+        castingLockTimer = null;
+    }
+    castingLockTimer = setTimeout(() => {
+        castingLockTimer = null;
+        if (!manaLocked) {
+            setLocalCastingEnabledSafe(true);
+        }
+    }, waitMs);
+    if (reasonText) {
+        emitDebuffNotice(reasonText, 'danger', Math.max(1200, waitMs + 400));
+    }
 }
 
 function ensureWebView() {
@@ -864,6 +944,14 @@ Events.on('viccs:spells:state', (rawJson) => {
         }
         lastLoadoutSignature = nextSignature;
         currentState = { ...parsed, slots: cappedSlots };
+        rebuildSpellMetaMap(currentState);
+        if (parsed.manaDepleted === true) {
+            manaLocked = true;
+            setLocalCastingEnabledSafe(false);
+        } else if (parsed.manaDepleted === false && manaLocked) {
+            manaLocked = false;
+            if (!castingLockTimer) setLocalCastingEnabledSafe(true);
+        }
         if (bufferedSlotCast) {
             const nextSlot = Array.isArray(parsed.slots) ? parsed.slots[bufferedSlotCast.slotIndex] : null;
             if (!nextSlot || nextSlot.empty || (bufferedSlotCast.spellId && String(nextSlot.spellId || '').toLowerCase() !== String(bufferedSlotCast.spellId).toLowerCase())) {
@@ -1028,8 +1116,55 @@ Events.on('viccs:spells:forceStop', (rawJson) => {
 
 Events.on('viccs:spells:castFailed', (rawJson) => {
     const data = parseJsonSafe(rawJson, {});
-    if (data?.code === 'insufficient_mana' || data?.code === 'cooldown') {
+    if (data?.code === 'insufficient_mana' || data?.code === 'cooldown' || data?.code === 'silenced') {
         playSpellFailAnimationVfxSfx();
+        if (data?.code === 'silenced') {
+            applyTemporaryCastLock(data.remainingMs || 900, data.reason || 'Silenciado!');
+        }
+    }
+});
+
+Events.on('viccs:spells:nativeBlock', (rawJson) => {
+    const data = parseJsonSafe(rawJson, {});
+    const reason = String(data?.reason || 'blocked');
+    const spellName = String(data?.spellName || data?.spellId || 'Feitiço');
+    const remainingMs = Math.max(0, Number(data?.remainingMs) || 0);
+    const lockMs = remainingMs > 0 ? Math.min(1200, Math.max(450, remainingMs)) : 650;
+    let notice = `${spellName} bloqueado.`;
+    if (reason === 'cooldown') {
+        const secs = Math.max(1, Math.ceil(remainingMs / 1000));
+        notice = `${spellName} em recarga (${secs}s).`;
+    } else if (reason === 'insufficient_mana') {
+        notice = `Mana insuficiente para ${spellName} (${Number(data?.manaCost) || 0}).`;
+    } else if (reason === 'silenced') {
+        notice = 'Você está silenciado!';
+    }
+    playSpellFailAnimationVfxSfx();
+    applyTemporaryCastLock(lockMs, notice);
+});
+
+Events.on('viccs:spells:manaLock', (rawJson) => {
+    const data = parseJsonSafe(rawJson, {});
+    manaLocked = Boolean(data?.locked);
+    if (manaLocked) {
+        setLocalCastingEnabledSafe(false);
+        emitDebuffNotice('Mana esgotada — conjurações bloqueadas até recuperar.', 'danger', 2400);
+    } else {
+        if (castingLockTimer) {
+            clearTimeout(castingLockTimer);
+            castingLockTimer = null;
+        }
+        setLocalCastingEnabledSafe(true);
+        emitDebuffNotice('Mana recuperada!', 'warning', 1200);
+    }
+});
+
+Events.on('viccs:spells:debuffState', (rawJson) => {
+    const data = parseJsonSafe(rawJson, {});
+    pendingDebuffState = data;
+    ensureDebuffView();
+    if (debuffView >= 0 && debuffViewReady) {
+        try { Web.emit(debuffView, 'viccs:spells:debuffs:update', data); } catch (_) { }
     }
 });
 
@@ -1071,14 +1206,34 @@ Events.on('localSpellCast', (spellPath) => {
     const slotInfo = Array.isArray(currentState?.slots)
         ? currentState.slots.find((s) => s?.spellId && s.spellId.toLowerCase() === key)
         : null;
-    const isToggle = Boolean(slotInfo?.isToggle || key === 'lumos' || key === 'disillusionment');
+    const spellMeta = spellMetaById.get(key) || slotInfo || null;
+    const isToggle = Boolean(spellMeta?.isToggle || key === 'lumos' || key === 'disillusionment');
     const wasActive = activeNativeToggles.has(key);
-    const manaCost = Number(slotInfo?.manaCost) || 0;
+    const manaCost = Number(spellMeta?.manaCost) || 0;
+    const cdEndsAt = Number(spellMeta?.cooldownEndsAt) || 0;
     const gathering = isClientGatheringActive(now);
     nativeCooldownObs.delete(key);
     const loadout = getActiveLoadoutIndexForDiag();
 
-    if (!wasActive && manaCost > 0 && lastKnownManaExact < manaCost) {
+    if (!wasActive && cdEndsAt > now) {
+        const remMs = cdEndsAt - now;
+        logCastDiag({
+            source: 'local_spell_cast',
+            spellId: name,
+            slot: slotInfo?.slot ?? null,
+            loadout,
+            gathering,
+            suppressed: true,
+            reason: 'cooldown',
+            nativeCooldownMs: remMs,
+            mana: lastKnownManaExact,
+        });
+        playSpellFailAnimationVfxSfx();
+        applyTemporaryCastLock(Math.min(1200, Math.max(450, remMs)), `${spellMeta?.name || name} em recarga (${Math.max(1, Math.ceil(remMs / 1000))}s).`);
+        return;
+    }
+
+    if (!wasActive && (manaLocked || (manaCost > 0 && lastKnownManaExact < manaCost))) {
         logCastDiag({
             source: 'local_spell_cast',
             spellId: name,
@@ -1091,6 +1246,7 @@ Events.on('localSpellCast', (spellPath) => {
             mana: lastKnownManaExact,
         });
         playSpellFailAnimationVfxSfx();
+        applyTemporaryCastLock(650, manaLocked ? 'Mana esgotada!' : `Mana insuficiente para ${spellMeta?.name || name}.`);
         return;
     }
     recentClientSpellCasts.set(key, now);
@@ -1156,6 +1312,11 @@ Events.on('resourceStop', (name) => {
         clearTimeout(targetEffectTimer);
         targetEffectTimer = null;
     }
+    if (castingLockTimer) {
+        clearTimeout(castingLockTimer);
+        castingLockTimer = null;
+    }
+    setLocalCastingEnabledSafe(true);
     if (targetEffectLease) {
         targetEffectLease = false;
         try { LocalPlayer?.restorePlayerInput?.(); } catch (_) { }
@@ -1170,6 +1331,11 @@ Events.on('resourceStop', (name) => {
         try { shortcutHandle(); } catch (_) { }
     }
     shortcutHandle = null;
+    if (debuffView >= 0) {
+        try { Web.destroyView(debuffView); } catch (_) { }
+        debuffView = -1;
+    }
+    debuffViewReady = false;
     if (panelView >= 0) {
         try { Web.destroyView(panelView); } catch (_) { }
         panelView = -1;
@@ -1199,6 +1365,7 @@ if (typeof module !== 'undefined' && module && module.exports) {
 }
 
 ensureWebView();
+ensureDebuffView();
 registerShortcut(currentState.shortcutKey);
 registerSlotHotkeys();
 Events.emitServer('viccs:spells:panel:request');

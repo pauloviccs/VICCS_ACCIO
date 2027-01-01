@@ -518,6 +518,45 @@ function createDownedService({
         };
     }
 
+    function setPlayerRagdoll(player, enabled) {
+        if (!player || typeof player !== 'object') return false;
+        try {
+            if (typeof player.setRagdoll === 'function') {
+                player.setRagdoll(Boolean(enabled));
+                return true;
+            }
+        } catch (err) {
+            logger?.warn?.(`[downedService] player.setRagdoll(${Boolean(enabled)}) falhou: ${err instanceof Error ? err.message : String(err)}`);
+        }
+        return false;
+    }
+
+    function setPlayerCrouching(player, crouching) {
+        if (!player || typeof player !== 'object') return false;
+        try {
+            if (typeof player.setCrouching === 'function') {
+                player.setCrouching(Boolean(crouching));
+                return true;
+            }
+        } catch (err) {
+            logger?.warn?.(`[downedService] player.setCrouching(${Boolean(crouching)}) falhou: ${err instanceof Error ? err.message : String(err)}`);
+        }
+        return false;
+    }
+
+    function applyDownedPosture(player, { fallbackCrouch = false } = {}) {
+        const ragdolled = setPlayerRagdoll(player, true);
+        if (!ragdolled && fallbackCrouch) {
+            setPlayerCrouching(player, true);
+        }
+        return ragdolled;
+    }
+
+    function clearDownedPosture(player) {
+        setPlayerRagdoll(player, false);
+        setPlayerCrouching(player, false);
+    }
+
     function endPlayerKneelAndRevive(player, health) {
         if (!player || typeof player !== 'object') return false;
         let touched = false;
@@ -538,6 +577,7 @@ function createDownedService({
                 logger?.warn?.(`[downedService] player.endKneel() falhou: ${err instanceof Error ? err.message : String(err)}`);
             }
         }
+        clearDownedPosture(player);
         if (typeof player.setHealthRecovery === 'function') {
             try {
                 player.setHealthRecovery(true);
@@ -665,6 +705,8 @@ function createDownedService({
         activeByChar.set(charId, state);
         await repo.save(state);
 
+        applyDownedPosture(player, { fallbackCrouch: Boolean(options.fallbackCrouch) });
+
         const eligible = await canUseHospital(player, options.role);
         emitUiState(player, buildUiPayload(state, eligible, { house: player?.house }));
         events?.emit?.('viccs:downed:entered', {
@@ -723,6 +765,10 @@ function createDownedService({
             wasDowned = Boolean(existing);
             activeByChar.delete(charId);
             await repo.remove(charId);
+        }
+
+        if (player && (wasDowned || forceUiHide)) {
+            clearDownedPosture(player);
         }
 
         if (player && typeof player.setHealthRecovery === 'function') {
@@ -1108,9 +1154,11 @@ function createDownedService({
             const p = resolveOnlinePlayer(player);
             if (!p) return;
             applyPlayerDefaults(p);
+            applyDownedPosture(p, { fallbackCrouch: true });
             void enterDowned(p, {
                 reason: info?.reason || 'death_fallback',
                 attackerId: info?.attackerId ?? null,
+                fallbackCrouch: true,
             });
         };
         const onJoin = (player) => {
@@ -1129,6 +1177,9 @@ function createDownedService({
         const onAdminPlayerHealed = (payload) => {
             void clearDownedState(payload, { source: payload?.source || 'viccs:admin:playerHealed', forceUiHide: true });
         };
+        const onPlayerDownedEnded = (playerOrPayload) => {
+            void clearDownedState(playerOrPayload, { source: 'playerDownedEnded', forceUiHide: true });
+        };
         const onPlayerDownedEnd = (playerOrPayload) => {
             void clearDownedState(playerOrPayload, { source: 'playerDownedEnd', forceUiHide: true });
         };
@@ -1141,6 +1192,7 @@ function createDownedService({
         events.on('playerDisconnect', onDisconnect);
         events.on('viccs:admin:playerRevived', onAdminPlayerRevived);
         events.on('viccs:admin:playerHealed', onAdminPlayerHealed);
+        events.on('playerDownedEnded', onPlayerDownedEnded);
         events.on('playerDownedEnd', onPlayerDownedEnd);
 
         const dispose = () => {
@@ -1152,6 +1204,7 @@ function createDownedService({
             events.off?.('playerDisconnect', onDisconnect);
             events.off?.('viccs:admin:playerRevived', onAdminPlayerRevived);
             events.off?.('viccs:admin:playerHealed', onAdminPlayerHealed);
+            events.off?.('playerDownedEnded', onPlayerDownedEnded);
             events.off?.('playerDownedEnd', onPlayerDownedEnd);
         };
         disposers.push(dispose);

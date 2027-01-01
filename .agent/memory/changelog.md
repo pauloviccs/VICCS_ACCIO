@@ -1,5 +1,17 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.70] — 2027-01-01
+
+### Wave `1.21.1.0.0.14j` (`logs/92`): Morte no Chão, 20 Feitiços + Debuffs, Slots Rápidos, Tela de Carregamento (`viccs-loading`) & Grimório Gamificado
+- **Morte/desmaio derruba no chão (`downedService.js`):** `player.setRagdoll(true)` ao cair em desmaio/`playerDied` (fallback `setCrouching(true)`), `setRagdoll(false)` ao reviver/limpar, listener em `playerDownedEnded`.
+- **20 feitiços + Avada letal + Debuffs diegéticos (`viccs-spells/server/spell-effects.js` + `ui/debuffs/`):** eliminados `pvp²` e double shield; efeitos server-side ativos também para nativos (`AvadaKedavra` `9999` letal instantâneo, `Crucio` `75`+`3×25` DoT, `Imperius` `45`, `ExpectoPatronum` auto-cura+escudo sem alvo, `Episkey`, `Incarcerous`, `FiendFyre` AoE, `Oppugno`, `Obliviate`, `Petrificus` ragdoll `3.5s`, `Silencio` `silencedUntil`, `Reducio`/`Engorgio`/`Transformation` `setScale`, `Descendo` ragdoll `1.2s`, `Aguamenti`, `Confundo`, `Depulso` knockback `+420 cm`, `ArrestoMomentum`); `20` `castAbility` quebrados substituídos; overlay `ui/debuffs/` (`zIndex: 185`).
+- **Slots rápidos & Cooldown/Mana server-authoritative:** `Expulso`, `Protego`, `Stupefy` e `Revelio` removidos dos 4 slots rápidos e sanitizados no load; cooldown/mana/`silencedUntil`/`manaDepleted` validados no servidor para todos os casts (incl. nativos) com `nativeBlock`/`manaLock`; `Stupefy` CD `0.2s` → `2.5s`.
+- **Nova Tela de Carregamento (`viccs-loading`, `49º` resource / `14º` manifesto):** fiel às 2 referências Nano Banana (vídeo/áudio personalizáveis, Play/Pause, Loop, Mute/Volume, logo animada, dica, aviso de cadastro, 3 botões clicáveis, painel `Info`, `zIndex: 250`, hot-reload `5s` no Dashboard).
+- **Front-end de feitiços gamificado (`K` + Livro `Grimório`):** 1-clique rápido, micro-botões `1` `2` `3` `4`, drag-and-drop e seção **"Feitiços Nativos · Atalhos Fixos"**.
+- **Verificação & Pacote:** `105/105` pass (`node --test`), `23/23` pass (`web_accio_adminDashboard`, `14` manifests), `START_SERVER_OK`, pacote `server_1.21.1.0.0.14j.zip` (`240.995.380` B, `3.056` entradas, `49` resources, SHA-256 `94a1659a…`, `CRC=OK LEAKS=0 BOM=0 MANIFEST_NO_BOM=True`), rollback `pre_14j_14i`.
+
+---
+
 ## [0.4.69] — 2027-01-01
 
 ### Wave `1.21.1.0.0.14i` (`logs/91`): Fix TP `(0,0,0)`, Fix `Vector3/Quaternion` & Aba `Moradias` (Coordenadas) no Dashboard

@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ACCIO RP — Carregando</title>
+    <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+    <main id="loading-root" class="loading-root" data-mode="compact" aria-live="polite">
+        <!-- Camada 1: Fundo cinematográfico (fallback bordô/obsidiana + poster + vídeo + brasas) -->
+        <div class="bg-stage" aria-hidden="true">
+            <div class="bg-fallback"></div>
+            <div class="bg-arch bg-arch--left"></div>
+            <div class="bg-arch bg-arch--right"></div>
+            <img id="poster-bg" class="bg-media bg-poster" alt="" hidden />
+            <video id="bg-video" class="bg-media bg-video" playsinline preload="auto" hidden></video>
+            <audio id="bg-audio" preload="auto"></audio>
+            <canvas id="embers-canvas" class="bg-embers"></canvas>
+            <div class="bg-vignette"></div>
+        </div>
+
+        <!-- Camada 2: Topo Direito — Dica discreta + Toggle Info -->
+        <header class="top-bar">
+            <div class="top-actions">
+                <div id="tip-pill" class="tip-pill">
+                    <svg class="ui-icon ui-icon--tip" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.8 10.65c.62.5 1.02 1.24 1.12 2.04l.06.31h5.24l.06-.31c.1-.8.5-1.54 1.12-2.04A6 6 0 0 0 12 3Z" />
+                    </svg>
+                    <span id="tip-text">Dica: Pressione C para alternar andar e corrida leve, Shift para correr rápido.</span>
+                </div>
+                <button
+                    id="info-toggle"
+                    type="button"
+                    class="info-toggle"
+                    aria-expanded="false"
+                    aria-controls="info-panel"
+                    title="Expandir ou recolher informações do servidor"
+                >
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="M12 10.5v5.5M12 7.5h.01" />
+                    </svg>
+                    <span id="info-toggle-label">Info</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Camada 3: Palco Principal (Brasão Animado + Painel Lateral Expandido) -->
+        <section class="center-stage">
+            <div class="emblem-block">
+                <div class="astrolabe" aria-hidden="true">
+                    <svg class="astrolabe-ring astrolabe-ring--outer" viewBox="0 0 420 420">
+                        <circle cx="210" cy="210" r="201" stroke="rgba(216,155,53,0.42)" stroke-width="1.2" fill="none" />
+                        <circle cx="210" cy="210" r="189" stroke="rgba(245,210,118,0.22)" stroke-width="1" stroke-dasharray="4 8" fill="none" />
+                        <path d="M210 2 L210 22 M210 398 L210 418 M2 210 L22 210 M398 210 L418 210" stroke="rgba(245,210,118,0.75)" stroke-width="1.4" stroke-linecap="round" />
+                        <path d="M62 62 L76 76 M344 344 L358 358 M358 62 L344 76 M76 344 L62 358" stroke="rgba(216,155,53,0.48)" stroke-width="1.1" stroke-linecap="round" />
+                        <circle cx="210" cy="12" r="3" fill="#f5d276" />
+                        <circle cx="210" cy="408" r="3" fill="#f5d276" />
+                        <circle cx="12" cy="210" r="2.5" fill="#d89b35" />
+                        <circle cx="408" cy="210" r="2.5" fill="#d89b35" />
+                    </svg>
+                    <svg class="astrolabe-ring astrolabe-ring--mid" viewBox="0 0 420 420">
+                        <circle cx="210" cy="210" r="168" stroke="rgba(216,155,53,0.5)" stroke-width="1.5" stroke-dasharray="28 16 6 16" fill="none" />
+                        <circle cx="210" cy="210" r="154" stroke="rgba(245,210,118,0.3)" stroke-width="1" fill="none" />
+                        <path d="M210 42 L214 52 L210 62 L206 52 Z" fill="rgba(245,210,118,0.85)" />
+                        <path d="M210 358 L214 368 L210 378 L206 368 Z" fill="rgba(216,155,53,0.75)" />
+                    </svg>
+                    <svg class="astrolabe-ring astrolabe-ring--inner" viewBox="0 0 420 420">
+                        <circle cx="210" cy="210" r="134" stroke="rgba(245,210,118,0.34)" stroke-width="1" stroke-dasharray="2 7" fill="none" />
+                    </svg>
+                    <div class="emblem-halo"></div>
+                    <img
+                        class="emblem-crest"
+                        src="assets/ACCIO_4Colors_RBG.svg"
+                        alt="Brasão ACCIO RP"
+                    />
+                </div>
+                <h1 id="loading-title" class="brand-title">ACCIO RP</h1>
+                <p id="expanded-status" class="expanded-status">
+                    <span id="expanded-status-text">Sincronizando Hogwarts...</span>
+                    <span id="expanded-status-pct" class="tabular-num">12%</span>
+                </p>
+            </div>
+
+            <!-- Painel Lateral Expandido (Referência 2) -->
+            <aside id="info-panel" class="info-panel" aria-hidden="true">
+                <span class="corner corner--tl" aria-hidden="true"></span>
+                <span class="corner corner--tr" aria-hidden="true"></span>
+                <span class="corner corner--bl" aria-hidden="true"></span>
+                <span class="corner corner--br" aria-hidden="true"></span>
+
+                <div class="panel-heading">
+                    <span class="panel-rule"></span>
+                    <h2>Informações do Servidor</h2>
+                    <span class="panel-rule"></span>
+                </div>
+
+                <div class="panel-notice">
+                    <strong id="panel-notice-title" class="panel-notice-title">Acesso Exclusivo</strong>
+                    <p id="panel-notice-body" class="panel-notice-body">
+                        Para entrar e criar personagem, sua ficha precisa estar aprovada no website.
+                    </p>
+                </div>
+
+                <div class="panel-buttons">
+                    <button type="button" class="link-btn link-btn--panel link-btn--primary" data-btn-index="1">
+                        <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M7 4h8l4 4v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z" />
+                            <path d="M14 4v5h5M9.5 13h5M9.5 17h3.5" />
+                        </svg>
+                        <span class="btn-label" data-btn-label="1">Site Oficial</span>
+                    </button>
+                    <button type="button" class="link-btn link-btn--panel" data-btn-index="2">
+                        <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M5 7.5A3.5 3.5 0 0 1 8.5 4h7A3.5 3.5 0 0 1 19 7.5v5a3.5 3.5 0 0 1-3.5 3.5H11l-4.5 3v-3H8.5A3.5 3.5 0 0 1 5 12.5Z" />
+                            <path d="M9.5 10h.01M14.5 10h.01" />
+                        </svg>
+                        <span class="btn-label" data-btn-label="2">Discord</span>
+                    </button>
+                    <button type="button" class="link-btn link-btn--panel" data-btn-index="3">
+                        <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v17H6.5A2.5 2.5 0 0 0 4 22V5.5ZM20 5.5A2.5 2.5 0 0 0 17.5 3H12v17h5.5a2.5 2.5 0 0 1 2.5 2V5.5Z" />
+                        </svg>
+                        <span class="btn-label" data-btn-label="3">Regras</span>
+                    </button>
+                </div>
+
+                <div class="panel-footer">
+                    <span class="panel-tip-label" id="panel-tip-text"></span>
+                    <button type="button" id="info-collapse-btn" class="panel-collapse-btn">
+                        Recolher painel
+                    </button>
+                </div>
+            </aside>
+        </section>
+
+        <!-- Camada 4: Rodapé (Mídia + Barra de Progresso Dourada + Cartão de Acesso Compacto) -->
+        <footer class="bottom-dock">
+            <!-- Barra de Progresso Full-Width no modo expandido / Central no modo compacto -->
+            <div class="progress-zone">
+                <div class="progress-meta">
+                    <span id="status-text" class="progress-status">Sincronizando Hogwarts...</span>
+                    <span id="progress-percent" class="progress-percent tabular-num">12%</span>
+                </div>
+                <div class="progress-track-wrap">
+                    <span class="flourish flourish--left" aria-hidden="true">◆</span>
+                    <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="12" id="progress-bar-wrap">
+                        <div id="progress-fill" class="progress-fill">
+                            <span class="progress-spark" aria-hidden="true"></span>
+                        </div>
+                    </div>
+                    <span class="flourish flourish--right" aria-hidden="true">◆</span>
+                </div>
+            </div>
+
+            <!-- Barra de Mídia (Inferior Esquerda) -->
+            <div class="media-bar" aria-label="Controles de mídia">
+                <button id="btn-play" type="button" class="icon-btn" aria-label="Pausar mídia" title="Play / Pause">
+                    <svg id="icon-play" class="ui-icon" viewBox="0 0 24 24" hidden>
+                        <polygon points="7,5 19,12 7,19" fill="currentColor" stroke="none" />
+                    </svg>
+                    <svg id="icon-pause" class="ui-icon" viewBox="0 0 24 24">
+                        <rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none" />
+                        <rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none" />
+                    </svg>
+                </button>
+
+                <button id="btn-loop" type="button" class="icon-btn is-active" aria-pressed="true" aria-label="Alternar repetição" title="Loop">
+                    <svg class="ui-icon" viewBox="0 0 24 24">
+                        <path d="M17 4l3 3-3 3" />
+                        <path d="M4 11V9a2 2 0 0 1 2-2h14" />
+                        <path d="M7 20l-3-3 3-3" />
+                        <path d="M20 13v2a2 2 0 0 1-2 2H4" />
+                    </svg>
+                </button>
+
+                <button id="btn-mute" type="button" class="icon-btn" aria-pressed="false" aria-label="Silenciar áudio" title="Mute / Unmute">
+                    <svg id="icon-vol-on" class="ui-icon" viewBox="0 0 24 24">
+                        <polygon points="5,9 9,9 14,5 14,19 9,15 5,15" fill="currentColor" stroke="none" />
+                        <path d="M17 8.5a5 5 0 0 1 0 7M19.5 6a8.5 8.5 0 0 1 0 12" />
+                    </svg>
+                    <svg id="icon-vol-off" class="ui-icon" viewBox="0 0 24 24" hidden>
+                        <polygon points="5,9 9,9 14,5 14,19 9,15 5,15" fill="currentColor" stroke="none" />
+                        <path d="M17 9.5l5 5M22 9.5l-5 5" />
+                    </svg>
+                </button>
+
+                <input
+                    id="volume-slider"
+                    class="volume-slider"
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                    value="0.45"
+                    aria-label="Volume do áudio"
+                />
+
+                <span id="media-label" class="media-label">Tema — Salão Principal</span>
+            </div>
+
+            <!-- Cartão de Acesso & 3 Botões (Inferior Direita — Referência 1) -->
+            <div class="access-card" id="access-card">
+                <p id="card-notice" class="access-notice">
+                    <strong id="card-notice-title">Acesso Exclusivo</strong> — Cadastro Aprovado no Site
+                </p>
+                <div class="access-buttons">
+                    <button type="button" class="link-btn link-btn--compact" data-btn-index="1">
+                        <span class="btn-label" data-btn-label="1">Site Oficial</span>
+                    </button>
+                    <button type="button" class="link-btn link-btn--compact" data-btn-index="2">
+                        <span class="btn-label" data-btn-label="2">Discord</span>
+                    </button>
+                    <button type="button" class="link-btn link-btn--compact" data-btn-index="3">
+                        <span class="btn-label" data-btn-label="3">Regras</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="dock-status-right" id="dock-status-right">
+                <span class="status-dot" aria-hidden="true"></span>
+                <span>ACCIO RP · SERVIDOR ONLINE</span>
+            </div>
+        </footer>
+
+        <!-- Toast de link copiado -->
+        <div id="toast" class="toast" role="status" aria-live="polite" aria-hidden="true">
+            <svg class="ui-icon ui-icon--toast" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 12.5l4.5 4.5L19 7.5" />
+            </svg>
+            <span id="toast-text">Link copiado!</span>
+        </div>
+    </main>
+
+    <script src="app.js"></script>
+</body>
+</html>

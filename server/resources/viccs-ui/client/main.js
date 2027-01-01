@@ -15,6 +15,7 @@ const HUD_URL = 'fw://resources/viccs-ui/ui/hud/index.html';
 const LOGOUT_URL = 'fw://resources/viccs-ui/ui/logout/index.html';
 const WORLDMAP_URL = 'fw://resources/viccs-ui/ui/worldmap/index.html';
 const GRINGOTTES_URL = 'fw://resources/viccs-ui/ui/gringottes/index.html';
+const MARKET_URL = 'fw://resources/viccs-ui/ui/market/index.html';
 const RADIAL_URL = 'fw://resources/viccs-ui/ui/radial/index.html';
 
 let gringottesView = -1;
@@ -24,6 +25,14 @@ let gringottesLease = null;
 let pendingGringottesOpen = null;
 let pendingGringottesState = null;
 let gringottesReadyWatchdog = null;
+
+let marketView = -1;
+let marketReady = false;
+let marketOpen = false;
+let marketLease = null;
+let pendingMarketOpen = null;
+let pendingMarketState = null;
+let marketReadyWatchdog = null;
 
 let radialView = -1;
 let radialReady = false;
@@ -3064,6 +3073,7 @@ function publishLocalTheme(house) {
     if (hudView >= 0 && hudReady) Web.emit(hudView, 'viccs:ui:theme', { house: currentHouseTheme });
     if (worldMapView >= 0 && worldMapReady) Web.emit(worldMapView, 'viccs:ui:theme', { house: currentHouseTheme });
     if (gringottesView >= 0 && gringottesReady) Web.emit(gringottesView, 'viccs:ui:theme', { house: currentHouseTheme });
+    if (marketView >= 0 && marketReady) Web.emit(marketView, 'viccs:ui:theme', { house: currentHouseTheme });
 }
 
 function isInactiveMenuName(name) {
@@ -3529,6 +3539,7 @@ function closeAllCustomOverlaysForNativeMenu() {
     closeBookOverlay(true);
     closeWorldMapOverlay();
     closeGringottesOverlay(false);
+    closeMarketOverlay(false);
     try {
         Events.emit('viccs:ui:nativeMenu:closeCustom', JSON.stringify({ reason: 'f10', active: true }));
     } catch (_) { }
@@ -4912,6 +4923,7 @@ function openGringottesOverlay(payload = {}) {
     closeBookOverlay(true);
     closeWorldMapOverlay();
     closeParchment();
+    closeMarketOverlay(false);
     if (!gringottesOpen) {
         try {
             gringottesLease = Hmp.input.controls.acquire({ resource: 'viccs-ui', id: 'gringottes' });
@@ -4985,6 +4997,185 @@ Events.on('viccs:gringottes:result', (raw) => {
 
 Events.on('viccs:gringottes:close', () => {
     closeGringottesOverlay(false);
+});
+
+function clearMarketReadyWatchdog() {
+    if (marketReadyWatchdog !== null) {
+        try { clearTimeout(marketReadyWatchdog); } catch (_) { }
+        marketReadyWatchdog = null;
+    }
+}
+
+function releaseMarketLease() {
+    try {
+        if (typeof marketLease === 'function') marketLease();
+        else marketLease?.release?.();
+    } catch (_) { }
+    marketLease = null;
+}
+
+function ensureMarketView() {
+    if (marketView >= 0) return true;
+    marketView = Web.createView(MARKET_URL, { visible: false, focus: false, zIndex: 219 });
+    if (marketView < 0) return false;
+
+    const toJson = (raw) => (typeof raw === 'string' ? raw : JSON.stringify(raw || {}));
+
+    Web.on(marketView, 'market:ready', () => {
+        clearMarketReadyWatchdog();
+        marketReady = true;
+        try { Web.emit(marketView, 'viccs:ui:theme', { house: currentHouseTheme }); } catch (_) { }
+        if (pendingMarketOpen !== null) {
+            const openPayload = pendingMarketOpen;
+            pendingMarketOpen = null;
+            openMarketOverlay(openPayload);
+        } else if (pendingMarketState !== null) {
+            const st = pendingMarketState;
+            pendingMarketState = null;
+            try { Web.emit(marketView, 'viccs:market:state', st); } catch (_) { }
+        }
+    });
+    Web.on(marketView, 'market:close', () => {
+        closeMarketOverlay(true);
+    });
+    Web.on(marketView, 'market:getState', (raw) => {
+        Events.emitServer('viccs:market:getState', toJson(raw));
+    });
+    Web.on(marketView, 'market:createListing', (raw) => {
+        Events.emitServer('viccs:market:createListing', toJson(raw));
+    });
+    Web.on(marketView, 'market:buyListing', (raw) => {
+        Events.emitServer('viccs:market:buyListing', toJson(raw));
+    });
+    Web.on(marketView, 'market:cancelListing', (raw) => {
+        Events.emitServer('viccs:market:cancelListing', toJson(raw));
+    });
+    Web.on(marketView, 'market:claimDelivery', (raw) => {
+        Events.emitServer('viccs:market:claimDelivery', toJson(raw));
+    });
+    Web.on(marketView, 'market:priceDiscovery', (raw) => {
+        Events.emitServer('viccs:market:priceDiscovery', toJson(raw));
+    });
+
+    return true;
+}
+
+function openMarketOverlay(payload = {}) {
+    if (!ensureMarketView()) {
+        clearMarketReadyWatchdog();
+        pendingMarketOpen = null;
+        notifyClient('Não foi possível abrir o Mercado Bruxo agora. Tente novamente.', 'warning', 'Mercado');
+        return;
+    }
+    if (!marketReady) {
+        pendingMarketOpen = payload;
+        clearMarketReadyWatchdog();
+        marketReadyWatchdog = setTimeout(() => {
+            marketReadyWatchdog = null;
+            if (marketReady) return;
+            pendingMarketOpen = null;
+            marketOpen = false;
+            releaseMarketLease();
+            setBookHudHidden(false);
+            setMenuNametagSuppressed('market', false);
+            setEscapeSwallowed(false);
+            if (marketView >= 0) {
+                try { Web.focusView(marketView, false); } catch (_) { }
+                try { Web.hideView(marketView); } catch (_) { }
+            }
+            notifyClient('Não foi possível abrir o Mercado Bruxo agora. Tente novamente.', 'warning', 'Mercado');
+        }, 3500);
+        return;
+    }
+    clearMarketReadyWatchdog();
+    pendingMarketOpen = null;
+    setNativePauseSuppressed(true);
+    setEscapeSwallowed(true);
+    closeEyeOverlay();
+    closeBookOverlay(true);
+    closeWorldMapOverlay();
+    closeParchment();
+    closeGringottesOverlay(false);
+    if (!marketOpen) {
+        try {
+            marketLease = Hmp.input.controls.acquire({ resource: 'viccs-ui', id: 'market' });
+            setMenuNametagSuppressed('market', true);
+            setBookHudHidden(true);
+            Web.showView(marketView);
+            Web.focusView(marketView, true);
+            marketOpen = true;
+            try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-ui:market', open: true })); } catch (_) { }
+        } catch (_) {
+            releaseMarketLease();
+            marketOpen = false;
+            setMenuNametagSuppressed('market', false);
+            setBookHudHidden(false);
+            setEscapeSwallowed(false);
+            if (marketView >= 0) {
+                try { Web.focusView(marketView, false); } catch (_) { }
+                try { Web.hideView(marketView); } catch (_) { }
+            }
+            notifyClient('Não foi possível abrir o Mercado Bruxo agora. Tente novamente.', 'warning', 'Mercado');
+            return;
+        }
+    }
+    try { Web.emit(marketView, 'viccs:market:open', payload || {}); } catch (_) { }
+}
+
+function closeMarketOverlay(emitServer = false) {
+    clearMarketReadyWatchdog();
+    pendingMarketOpen = null;
+    const wasOpen = marketOpen;
+    if (marketView >= 0) {
+        try { Web.focusView(marketView, false); } catch (_) { }
+        try { Web.emit(marketView, 'viccs:market:close', {}); } catch (_) { }
+        try { Web.hideView(marketView); } catch (_) { }
+    }
+    if (wasOpen) {
+        marketOpen = false;
+        releaseMarketLease();
+        setMenuNametagSuppressed('market', false);
+        setEscapeSwallowed(false);
+        setBookHudHidden(false);
+        setNativePauseSuppressed(true);
+        try { Events.emit('viccs:ui:menuState', JSON.stringify({ source: 'viccs-ui:market', open: false })); } catch (_) { }
+        try { Events.emit('viccs:ui:overlayClosed', JSON.stringify({ source: 'viccs-ui:market' })); } catch (_) { }
+        pushHudUpdate();
+    }
+    if (emitServer && wasOpen) {
+        try { Events.emitServer('viccs:market:close', '{}'); } catch (_) { }
+    }
+}
+
+Events.on('viccs:market:open', (raw) => {
+    openMarketOverlay(parseJsonSafe(raw, {}));
+});
+
+Events.on('viccs:market:state', (raw) => {
+    const payload = parseJsonSafe(raw, {});
+    if (marketView >= 0 && marketReady) {
+        try { Web.emit(marketView, 'viccs:market:state', payload); } catch (_) { }
+    } else {
+        pendingMarketState = payload;
+    }
+});
+
+Events.on('viccs:market:result', (raw) => {
+    const payload = parseJsonSafe(raw, {});
+    if (marketView >= 0 && marketReady) {
+        try { Web.emit(marketView, 'viccs:market:result', payload); } catch (_) { }
+    }
+});
+
+Events.on('viccs:market:priceDiscovery', (raw) => {
+    const payload = parseJsonSafe(raw, {});
+    if (marketView >= 0 && marketReady) {
+        try { Web.emit(marketView, 'viccs:market:priceDiscovery', payload); } catch (_) { }
+    }
+});
+
+Events.on('viccs:market:close', () => {
+    closeMarketOverlay(false);
 });
 
 function ensureWorldMapView() {
@@ -5547,6 +5738,7 @@ function registerShortcuts() {
             && !parchmentFocused
             && !worldMapOpen
             && !gringottesOpen
+            && !marketOpen
             && !keybindsOpen
             && !hudEditorOpen
             && !nativeSettingsBypass
@@ -5593,6 +5785,7 @@ function registerShortcuts() {
                     && !eyeOpen
                     && !worldMapOpen
                     && !gringottesOpen
+                    && !marketOpen
                     && !parchmentFocused
                     && !nativeSettingsBypass
                     && !isNativeMapOpenOrPending()
@@ -5642,6 +5835,17 @@ function registerShortcuts() {
             });
             if (typeof escCloseGringottesDispose === 'function') shortcutDisposers.push(escCloseGringottesDispose);
 
+            const escCloseMarketDispose = Hmp.input.shortcuts.register({
+                resource: 'viccs-ui',
+                id: 'market-close-esc',
+                key: bookConfig.key || 'escape',
+                state: 'down',
+                priority: 75,
+                when: () => marketOpen,
+                handler: () => closeMarketOverlay(true),
+            });
+            if (typeof escCloseMarketDispose === 'function') shortcutDisposers.push(escCloseMarketDispose);
+
             const escCloseWorldMapDispose = Hmp.input.shortcuts.register({
                 resource: 'viccs-ui',
                 id: 'worldmap-close-esc',
@@ -5670,6 +5874,7 @@ function registerShortcuts() {
                             && !eyeOpen
                             && !bookOpen
                             && !gringottesOpen
+                            && !marketOpen
                             && !parchmentFocused
                             && !hudEditorOpen
                             && !Hmp.input.controls.held();
@@ -6963,6 +7168,8 @@ Events.on('resourceStop', (name) => {
         closeWorldMapOverlay();
         clearGringottesReadyWatchdog();
         closeGringottesOverlay(false);
+        clearMarketReadyWatchdog();
+        closeMarketOverlay(false);
         closeRadialMenu('resourceStop');
         closeBookOverlay(false);
         setBookHudHidden(false);
@@ -6977,6 +7184,7 @@ Events.on('resourceStop', (name) => {
         if (bookView >= 0) Web.destroyView(bookView);
         if (worldMapView >= 0) Web.destroyView(worldMapView);
         if (gringottesView >= 0) Web.destroyView(gringottesView);
+        if (marketView >= 0) Web.destroyView(marketView);
         if (hudView >= 0) Web.destroyView(hudView);
         if (logoutView >= 0) Web.destroyView(logoutView);
         if (radialView >= 0) Web.destroyView(radialView);
@@ -6987,6 +7195,7 @@ Events.on('resourceStop', (name) => {
         bookView = -1;
         worldMapView = -1;
         gringottesView = -1;
+        marketView = -1;
         hudView = -1;
         logoutView = -1;
         radialView = -1;
@@ -6997,6 +7206,8 @@ Events.on('resourceStop', (name) => {
         worldMapReady = false;
         gringottesReady = false;
         gringottesOpen = false;
+        marketReady = false;
+        marketOpen = false;
         hudReady = false;
         hudVisible = false;
         logoutReady = false;
@@ -7536,6 +7747,7 @@ function canCycleSpellLoadout() {
         && !hudEditorOpen
         && !worldMapOpen
         && !gringottesOpen
+        && !marketOpen
         && !eyeOpen
         && !parchmentFocused
         && !crosshairEditorOpen

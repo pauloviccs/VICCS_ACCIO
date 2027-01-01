@@ -92,6 +92,18 @@
     },
     "blockedItemCategories": ["quest"],
     "blockedItemIds": ["galleons", "native:galleons"]
+  },
+  "market": {
+    "enabled": true,
+    "feePercent": 5,
+    "minFeeGalleons": 0,
+    "maxActiveListingsPerChar": 20,
+    "listingDurationHours": 72,
+    "minUnitPrice": 1,
+    "maxUnitPrice": 100000,
+    "priceHistoryDays": 7,
+    "escReadOnly": true,
+    "maxNpcDistanceCm": 500
   }
 }
 

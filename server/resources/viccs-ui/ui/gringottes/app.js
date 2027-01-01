@@ -19,10 +19,14 @@
         book: 'Livros',
         material: 'Materiais',
         quest: 'Missão',
+        tool: 'Ferramentas',
         other: 'Outros',
     });
 
     const ICON_RULES = Object.freeze([
+        { test: /ls_axe|machad/, url: 'fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_axe.png' },
+        { test: /ls_pickaxe|picaret/, url: 'fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_pickaxe.png' },
+        { test: /ls_sickle|foic/, url: 'fw://resources/viccs-ui/ui/assets/hl/lifeskills/ls_gen_sickle.png' },
         { test: /gringottes_vault_key|chave.*cofre/, file: 'UI_T_Quest_KeyOfAdmittance.png' },
         { test: /galleon|galeao|galeão|sickle|sicle|knut|nuque|gold|coin|moeda/, file: 'galleons.png' },
         { test: /apprentice.*wand|varinha/, file: 'apprentice-wand.png' },
@@ -71,6 +75,7 @@
         if (clean.includes('book') || clean.includes('scroll') || clean.includes('livro') || clean.includes('spell')) return 'book';
         if (clean.includes('mat') || clean.includes('ore') || clean.includes('wood') || clean.includes('recurso')) return 'material';
         if (clean.includes('quest') || clean.includes('miss')) return 'quest';
+        if (clean.includes('ferrament') || clean.includes('tool') || clean.includes('machad') || clean.includes('picaret') || clean.includes('foic')) return 'tool';
         return CATEGORY_LABELS[clean] ? clean : 'other';
     }
 
@@ -81,7 +86,7 @@
         }
         const hay = `${item?.itemCode || ''} ${item?.code || ''} ${item?.itemId || ''} ${item?.id || ''} ${item?.name || ''} ${item?.label || ''} ${rawIcon}`.toLowerCase();
         for (const rule of ICON_RULES) {
-            if (rule.test.test(hay)) return `${ITEMS_BASE_URL}${rule.file}`;
+            if (rule.test.test(hay)) return rule.url || `${ITEMS_BASE_URL}${rule.file}`;
         }
         return FALLBACK_ITEM_ICON;
     }
@@ -460,7 +465,7 @@
             const present = new Set(['all']);
             for (const item of state.data.backpackItems) present.add(item.category);
             for (const item of state.data.vaultItems) present.add(item.category);
-            const ordered = ['all', 'currency', 'consumable', 'ingredient', 'equipment', 'book', 'material', 'quest', 'other']
+            const ordered = ['all', 'currency', 'consumable', 'ingredient', 'equipment', 'book', 'material', 'quest', 'tool', 'other']
                 .filter((cat) => present.has(cat));
 
             const nodes = ordered.map((cat) => {

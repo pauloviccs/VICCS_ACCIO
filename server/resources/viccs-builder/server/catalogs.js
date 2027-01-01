@@ -396,6 +396,15 @@ function createCatalogService({
                     areaId: gringottsAreaId,
                     suggestedPrompt: 'Retirar Chave do Cofre de Gringottes',
                 });
+                pushEntry({
+                    id: 'market_open',
+                    source: 'viccs-economy.market.open',
+                    category: 'Comércio & Mercado Global',
+                    label: 'Mercado Global · Abrir Balcão de Comércio',
+                    description: 'Abre o Mercado Global entre jogadores (escrow, order book, compra atômica e entregas em Galeões).',
+                    areaId: gringottsAreaId,
+                    suggestedPrompt: 'Acessar o Mercado Global',
+                });
                 for (const [key, def] of Object.entries(interactions)) {
                     if (!key || key === 'ollivandersStage' || key === 'gringottsCounter') continue;
                     if (!def || typeof def !== 'object' || def.enabled === false) continue;

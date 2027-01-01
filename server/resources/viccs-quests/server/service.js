@@ -671,6 +671,15 @@ function buildLocationInteractionsCatalog(questConfig = {}) {
         areaId: gringottsAreaId,
         suggestedPrompt: 'Retirar Chave do Cofre de Gringottes',
     });
+    addEntry({
+        id: 'market_open',
+        source: 'viccs-economy.market.open',
+        category: 'Comércio & Mercado Global',
+        label: 'Mercado Global · Abrir Balcão de Comércio',
+        description: 'Abre o Mercado Global entre jogadores (escrow, order book, compra atômica e entregas em Galeões).',
+        areaId: gringottsAreaId,
+        suggestedPrompt: 'Acessar o Mercado Global',
+    });
 
     const extraInteractions = questConfig?.centralInteractions && typeof questConfig.centralInteractions === 'object'
         ? questConfig.centralInteractions

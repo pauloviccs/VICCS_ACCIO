@@ -33,7 +33,15 @@ const {
 } = require('./gringottes-db');
 const {
     createGringottesVaultService,
+    defaultResolveItemMeta,
 } = require('./gringottes-vault');
+const {
+    createMysqlMarketRepository,
+    createMemoryMarketRepository,
+} = require('./market-db');
+const {
+    createMarketService,
+} = require('./market-service');
 
 const RESOURCE_NAME = 'viccs-economy';
 const RESOURCE_VERSION = '1.0.0';
@@ -650,6 +658,71 @@ function getAllConnectedPlayers() {
     return [];
 }
 
+function resolveItemMeta(itemId, source = 'custom') {
+    const rawId = String(itemId || '').trim();
+    if (!rawId) return null;
+    const stripped = rawId.replace(/^native:/i, '').trim();
+    const candidates = source === 'native' || /^native:/i.test(rawId)
+        ? [rawId, `native:${stripped}`, stripped]
+        : [rawId, stripped];
+
+    // 1. Catálogo vivo de viccs-items (fonte única da verdade)
+    try {
+        const itemsApi = ViccsCore?.ecosystem?.getApi?.('viccs-items')
+            || (ViccsCore?.safeImport ? ViccsCore.safeImport('viccs-items') : null)
+            || Imports.get('viccs-items');
+        const getter = typeof itemsApi?.catalog?.get === 'function'
+            ? (k) => itemsApi.catalog.get(k)
+            : (typeof itemsApi?.catalog?.resolve === 'function' ? (k) => itemsApi.catalog.resolve(k) : null);
+        if (getter) {
+            for (const cand of candidates) {
+                const entry = getter(cand);
+                if (entry && typeof entry === 'object') {
+                    const label = String(entry.label || entry.title || '').trim() || null;
+                    const name = String(entry.name || entry.label || cand).trim() || null;
+                    const category = String(entry.category || '').trim() || null;
+                    const icon = String(entry.icon || entry.image || '').trim() || null;
+                    if (label || category || icon) {
+                        return { label, name, category, icon };
+                    }
+                }
+            }
+        }
+    } catch (_) {}
+
+    // 2. Registro de itens do hmp-inventory
+    try {
+        const inv = Inventory || (ViccsCore?.safeImport ? ViccsCore.safeImport('hmp-inventory') : null);
+        if (typeof inv?.items?.get === 'function') {
+            for (const cand of candidates) {
+                const def = inv.items.get(cand);
+                if (def && typeof def === 'object') {
+                    const label = String(def.label || '').trim() || null;
+                    const name = String(def.name || def.label || cand).trim() || null;
+                    const category = String(def.category || '').trim() || null;
+                    const icon = String(def.icon || def.image || '').trim() || null;
+                    if (label || category || icon) {
+                        return { label, name, category, icon };
+                    }
+                }
+            }
+        }
+    } catch (_) {}
+
+    // 3. Fallback seguro do catálogo em disco (viccs-items/config/catalog.default.json)
+    const fallbackCatalog = defaultResolveItemMeta(rawId, source, ViccsCore);
+    if (fallbackCatalog) return fallbackCatalog;
+
+    // 4. Fallback local de labels da economia (GRINGOTTES_ITEM_LABELS)
+    for (const cand of candidates) {
+        const label = GRINGOTTES_ITEM_LABELS[cand] || GRINGOTTES_ITEM_LABELS[cand.toLowerCase()];
+        if (label) {
+            return { label, name: cand, category: null, icon: null };
+        }
+    }
+    return null;
+}
+
 const gringottesVault = createGringottesVaultService({
     repo: gringottesRepo,
     getConfig: () => config,
@@ -658,6 +731,38 @@ const gringottesVault = createGringottesVaultService({
     viccsUi: ViccsUi,
     crystals: crystalsApi,
     inventoryBridge: () => ViccsUi?.inventoryGrid?.vaultBridge || ViccsUi?.inventoryGrid || null,
+    resolveItemMeta,
+    notify: sendGringottesNotify,
+    events: Events,
+    logger,
+    getConnectedPlayers: getAllConnectedPlayers,
+});
+
+const marketRepo = (MySQL && typeof MySQL.query === 'function')
+    ? createMysqlMarketRepository({ mysql: MySQL, logger })
+    : createMemoryMarketRepository();
+
+const marketBankingAdapter = createSyncedShopCurrencyProvider({
+    resource: RESOURCE_NAME,
+    currencyId: String(config.currency?.id || 'galleons'),
+    label: String(config.currency?.pluralLabel || 'Galeões'),
+    symbol: String(config.currency?.symbol || 'G '),
+    banking: Banking,
+    inventory: Inventory,
+    events: Events,
+    logger,
+});
+
+const marketService = createMarketService({
+    repo: marketRepo,
+    getConfig: () => config,
+    getNpcPrice: (itemId) => getItemPriceEntry(config, itemId),
+    core: Core,
+    viccsCore: ViccsCore,
+    viccsUi: ViccsUi,
+    banking: marketBankingAdapter,
+    inventoryBridge: () => ViccsUi?.inventoryGrid?.vaultBridge || ViccsUi?.inventoryGrid || null,
+    resolveItemMeta,
     notify: sendGringottesNotify,
     events: Events,
     logger,
@@ -728,6 +833,9 @@ function registerGringottesHandlers() {
         if (charId > 0) {
             void gringottesVault.handleCharacterDeleted(charId).catch((err) => {
                 logger.warn(`[gringottes] Falha ao remover cofre de char deletado #${charId}: ${err instanceof Error ? err.message : String(err)}`);
+            });
+            void marketService.handleCharacterDeleted(charId).catch((err) => {
+                logger.warn(`[market] Falha ao limpar dados de mercado de char deletado #${charId}: ${err instanceof Error ? err.message : String(err)}`);
             });
         }
     });
@@ -886,10 +994,100 @@ function registerGringottesHandlers() {
     }
 }
 
+function registerMarketHandlers() {
+    if (typeof Events.onClient !== 'function') return;
+
+    const resolveReadOnlyForClient = (player, payload) => {
+        const hasNpcSess = marketService.checkNpcSessionAccess(player).ok;
+        if (!hasNpcSess) return true;
+        return payload?.readOnly === true || payload?.fromEsc === true;
+    };
+
+    // Segurança: nunca aceita characterId, fromNpc ou distanceOverride vindos do cliente.
+    Events.onClient('viccs:market:open', async (player, raw) => {
+        const payload = parseClientPayload(raw);
+        const readOnly = resolveReadOnlyForClient(player, payload);
+        const res = await marketService.getState(player, {
+            readOnly,
+            search: payload.search,
+            category: payload.category,
+            sort: payload.sort,
+        });
+        emitPlayerJson(player, 'viccs:market:open', res);
+    });
+
+    Events.onClient('viccs:market:getState', async (player, raw) => {
+        const payload = parseClientPayload(raw);
+        const readOnly = resolveReadOnlyForClient(player, payload);
+        const res = await marketService.getState(player, {
+            readOnly,
+            search: payload.search,
+            category: payload.category,
+            sort: payload.sort,
+        });
+        emitPlayerJson(player, 'viccs:market:state', res);
+    });
+
+    Events.onClient('viccs:market:createListing', async (player, raw) => {
+        const payload = parseClientPayload(raw);
+        const res = await marketService.createListing(player, {
+            key: payload.key || payload.itemKey,
+            quantity: payload.quantity,
+            unitPrice: payload.unitPrice,
+            currency: payload.currency,
+            idempotencyKey: payload.idempotencyKey,
+        });
+        emitPlayerJson(player, 'viccs:market:result', { action: 'createListing', ...res });
+        if (res.state) emitPlayerJson(player, 'viccs:market:state', { ok: true, state: res.state });
+    });
+
+    Events.onClient('viccs:market:buyListing', async (player, raw) => {
+        const payload = parseClientPayload(raw);
+        const res = await marketService.buyListing(player, {
+            listingId: payload.listingId,
+            quantity: payload.quantity,
+            expectedUnitPrice: payload.expectedUnitPrice,
+            currency: payload.currency,
+            idempotencyKey: payload.idempotencyKey,
+        });
+        emitPlayerJson(player, 'viccs:market:result', { action: 'buyListing', ...res });
+        if (res.state) emitPlayerJson(player, 'viccs:market:state', { ok: true, state: res.state });
+    });
+
+    Events.onClient('viccs:market:cancelListing', async (player, raw) => {
+        const payload = parseClientPayload(raw);
+        const res = await marketService.cancelListing(player, {
+            listingId: payload.listingId,
+        });
+        emitPlayerJson(player, 'viccs:market:result', { action: 'cancelListing', ...res });
+        if (res.state) emitPlayerJson(player, 'viccs:market:state', { ok: true, state: res.state });
+    });
+
+    Events.onClient('viccs:market:claimDelivery', async (player, raw) => {
+        const payload = parseClientPayload(raw);
+        const res = await marketService.claimDelivery(player, {
+            deliveryId: payload.deliveryId,
+        });
+        emitPlayerJson(player, 'viccs:market:result', { action: 'claimDelivery', ...res });
+        if (res.state) emitPlayerJson(player, 'viccs:market:state', { ok: true, state: res.state });
+    });
+
+    Events.onClient('viccs:market:priceDiscovery', async (player, raw) => {
+        const payload = parseClientPayload(raw);
+        const res = await marketService.getPriceDiscovery(payload.itemId);
+        emitPlayerJson(player, 'viccs:market:priceDiscovery', res);
+    });
+
+    Events.onClient('viccs:market:close', (player) => {
+        marketService.closeNpcSession?.(player);
+    });
+}
+
 Exports.register('catalog', catalogApi);
 Exports.register('policy', policyApi);
 Exports.register('crystals', crystalsApi);
 Exports.register('gringottes', gringottesVault);
+Exports.register('market', marketService);
 Exports.register('status', status);
 
 Events.on('resourceStart', async (name) => {
@@ -897,6 +1095,7 @@ Events.on('resourceStart', async (name) => {
     registerGringottesVaultKeyItem();
     await dailyMintStore.init();
     await gringottesRepo.init();
+    await marketRepo.init();
     startOverrideWatcher();
 });
 
@@ -916,6 +1115,7 @@ try {
     registerTelemetryHooks();
     registerGringottesVaultKeyItem();
     registerGringottesHandlers();
+    registerMarketHandlers();
     ready = true;
     ViccsCore.registry?.register?.(RESOURCE_NAME, { version: RESOURCE_VERSION, priority: 35, status });
     Events.emit('viccs:economy:ready', {

@@ -904,6 +904,11 @@ function getGringottesApi() {
     return eco?.gringottes || null;
 }
 
+function getMarketApi() {
+    const eco = ViccsCore?.ecosystem?.getApi?.('viccs-economy') || ViccsEconomy || Imports.get('viccs-economy');
+    return eco?.market || null;
+}
+
 async function triggerLocationInteraction(player, interactionId, opts = {}) {
     if (!player || player.connected === false) return { ok: false, reason: 'Jogador offline.' };
     const cleanId = String(interactionId || '').trim();
@@ -945,6 +950,19 @@ async function triggerLocationInteraction(player, interactionId, opts = {}) {
         const res = await gringottesApi.issueKeyForNpc(player, { npcId: opts?.npcId, fromNpc: true });
         if (!res?.ok && res?.message && res?.notified !== true) {
             ViccsUi?.notify?.(player, { title: 'Gringottes', message: res.message, tone: 'warning' });
+        }
+        return res;
+    }
+    if (cleanId === 'market_open' || cleanId === 'market') {
+        const marketApi = getMarketApi();
+        if (typeof marketApi?.openMarketForNpc !== 'function') {
+            const reason = 'Serviço do Mercado Global indisponível no momento.';
+            ViccsUi?.notify?.(player, { title: 'Mercado Global', message: reason, tone: 'warning' });
+            return { ok: false, reason };
+        }
+        const res = await marketApi.openMarketForNpc(player, { npcId: opts?.npcId, fromNpc: true });
+        if (!res?.ok && res?.message && res?.notified !== true) {
+            ViccsUi?.notify?.(player, { title: 'Mercado Global', message: res.message, tone: 'warning' });
         }
         return res;
     }

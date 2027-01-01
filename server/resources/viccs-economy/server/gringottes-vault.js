@@ -8,6 +8,133 @@
 'use strict';
 
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+
+let _fallbackCatalogMap = null;
+function getFallbackCatalogMap() {
+    if (_fallbackCatalogMap) return _fallbackCatalogMap;
+    const map = new Map();
+    try {
+        const candidates = [
+            typeof __dirname === 'string' && __dirname
+                ? path.resolve(__dirname, '../../viccs-items/config/catalog.default.json')
+                : null,
+            path.resolve(process.cwd(), 'server/resources/viccs-items/config/catalog.default.json'),
+            path.resolve(process.cwd(), 'resources/viccs-items/config/catalog.default.json'),
+        ].filter(Boolean);
+        for (const filePath of candidates) {
+            if (!fs.existsSync(filePath)) continue;
+            const raw = fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, '');
+            const parsed = JSON.parse(raw);
+            const items = Array.isArray(parsed?.items) ? parsed.items : [];
+            for (const entry of items) {
+                if (!entry || typeof entry !== 'object') continue;
+                const id = String(entry.id || '').trim().toLowerCase();
+                if (!id) continue;
+                const meta = {
+                    label: String(entry.label || entry.name || entry.id || '').trim() || null,
+                    name: String(entry.name || entry.label || entry.id || '').trim() || null,
+                    category: String(entry.category || '').trim() || null,
+                    icon: String(entry.icon || entry.image || '').trim() || null,
+                };
+                map.set(id, meta);
+                if (Array.isArray(entry.aliases)) {
+                    for (const alias of entry.aliases) {
+                        const a = String(alias || '').trim().toLowerCase();
+                        if (a && !map.has(a)) map.set(a, meta);
+                    }
+                }
+            }
+            break;
+        }
+    } catch (_) {
+        // Fallback silencioso: catálogo opcional quando rodado isolado.
+    }
+    _fallbackCatalogMap = map;
+    return map;
+}
+
+function defaultResolveItemMeta(itemId, source = 'custom', viccsCore = null) {
+    const rawId = String(itemId || '').trim();
+    if (!rawId) return null;
+    const stripped = rawId.replace(/^native:/i, '').trim();
+    const candidates = source === 'native' || /^native:/i.test(rawId)
+        ? [rawId, `native:${stripped}`, stripped]
+        : [rawId, stripped];
+
+    // 1. Tenta API viva de viccs-items via viccsCore.ecosystem ou Imports
+    try {
+        let itemsApi = viccsCore?.ecosystem?.getApi?.('viccs-items') || null;
+        if (!itemsApi && typeof globalThis !== 'undefined' && typeof globalThis.Imports?.get === 'function') {
+            try { itemsApi = globalThis.Imports.get('viccs-items'); } catch (_) { itemsApi = null; }
+        }
+        const getter = typeof itemsApi?.catalog?.get === 'function'
+            ? (k) => itemsApi.catalog.get(k)
+            : (typeof itemsApi?.catalog?.resolve === 'function' ? (k) => itemsApi.catalog.resolve(k) : null);
+        if (getter) {
+            for (const cand of candidates) {
+                const entry = getter(cand);
+                if (entry && typeof entry === 'object') {
+                    const label = String(entry.label || entry.title || '').trim() || null;
+                    const name = String(entry.name || entry.label || cand).trim() || null;
+                    const category = String(entry.category || '').trim() || null;
+                    const icon = String(entry.icon || entry.image || '').trim() || null;
+                    if (label || category || icon) {
+                        return { label, name, category, icon };
+                    }
+                }
+            }
+        }
+    } catch (_) {}
+
+    // 2. Fallback seguro: catalog.default.json em memória
+    const fallbackMap = getFallbackCatalogMap();
+    for (const cand of candidates) {
+        const hit = fallbackMap.get(cand.toLowerCase());
+        if (hit) return { ...hit };
+    }
+    return null;
+}
+
+function mergeDisplayMeta(item, metaObj, resolved) {
+    const meta = (metaObj && typeof metaObj === 'object') ? metaObj : {};
+    const rawId = String(item?.itemId || item?.name || '').trim();
+    const pick = (...vals) => {
+        for (const v of vals) {
+            if (typeof v === 'string') {
+                const s = v.trim();
+                if (s) return s;
+            }
+        }
+        return '';
+    };
+    const isRealLabel = (val) => {
+        const s = typeof val === 'string' ? val.trim() : '';
+        if (!s) return '';
+        if (rawId && s.toLowerCase() === rawId.toLowerCase()) return '';
+        return s;
+    };
+    const label = pick(
+        isRealLabel(meta.label),
+        isRealLabel(item?.label),
+        resolved?.label,
+        meta.label,
+        item?.label,
+        resolved?.name,
+        rawId,
+    );
+    const name = pick(
+        meta.name,
+        item?.name,
+        resolved?.name,
+        resolved?.label,
+        rawId,
+    );
+    const category = pick(meta.category, item?.category, resolved?.category);
+    const icon = pick(meta.icon, item?.icon, resolved?.icon);
+    return { label, name, category, icon };
+}
 
 const BROOM_ID_PATTERN = /^(?:native:)?(?:mount_)?broom[a-z0-9_]*$/i;
 const DEFAULT_LEVEL_STEPS = Object.freeze([20, 40, 60]);
@@ -341,6 +468,7 @@ function createGringottesVaultService({
     viccsUi = null,
     crystals = null,
     inventoryBridge = null,
+    resolveItemMeta = null,
     notify = null,
     events = null,
     logger = null,
@@ -348,6 +476,38 @@ function createGringottesVaultService({
 } = {}) {
     if (!repo) {
         throw new Error('createGringottesVaultService requer um repositório (repo).');
+    }
+
+    function lookupItemMeta(itemId, source) {
+        if (typeof resolveItemMeta === 'function') {
+            try {
+                const custom = resolveItemMeta(itemId, source);
+                if (custom && typeof custom === 'object') return custom;
+            } catch (_) {}
+        }
+        return defaultResolveItemMeta(itemId, source, viccsCore);
+    }
+
+    function enrichVaultItem(row) {
+        if (!row || typeof row !== 'object') return row;
+        const baseMeta = (row.metadata && typeof row.metadata === 'object') ? row.metadata : {};
+        const resolved = lookupItemMeta(row.itemId, row.source);
+        const display = mergeDisplayMeta(row, baseMeta, resolved);
+        const nextMeta = { ...baseMeta };
+        if (display.label && (!nextMeta.label || String(nextMeta.label).trim().toLowerCase() === String(row.itemId || '').trim().toLowerCase())) {
+            nextMeta.label = display.label;
+        }
+        if (display.name && !nextMeta.name) nextMeta.name = display.name;
+        if (display.category && !nextMeta.category) nextMeta.category = display.category;
+        if (display.icon && !nextMeta.icon) nextMeta.icon = display.icon;
+        return {
+            ...row,
+            label: display.label || row.label || row.itemId,
+            name: display.name || row.name || row.itemId,
+            category: display.category || row.category || '',
+            icon: display.icon || row.icon || '',
+            metadata: nextMeta,
+        };
     }
 
     const charLocks = new Map();
@@ -714,7 +874,7 @@ function createGringottesVaultService({
         const level = await resolvePlayerLevel(player, charId, activeChar);
         const account = charId ? await repo.getAccount(charId) : null;
         const opened = Boolean(account);
-        const items = opened ? await repo.listItems(charId) : [];
+        const items = opened ? (await repo.listItems(charId)).map(enrichVaultItem) : [];
         const cap = computeCapacity(level, opened ? account.expansionsPurchased : 0, cfg);
         const fromNpc = opts.fromNpc === true;
         const distCheck = checkNpcDistance(player, cfg, opts);
@@ -1123,7 +1283,16 @@ function createGringottesVaultService({
             const source = String(item.source || 'custom').trim().toLowerCase() === 'native' ? 'native' : 'custom';
             const itemId = String(item.itemId || item.name || '').trim();
             const variation = String(item.variation || '').trim();
-            const metadata = item.metadata && typeof item.metadata === 'object' ? item.metadata : {};
+            const rawMeta = item.metadata && typeof item.metadata === 'object' ? item.metadata : {};
+            const resolvedMeta = lookupItemMeta(itemId, source);
+            const displaySnap = mergeDisplayMeta({ ...item, itemId }, rawMeta, resolvedMeta);
+            const metadata = { ...rawMeta };
+            if (displaySnap.label && (!metadata.label || String(metadata.label).trim().toLowerCase() === itemId.toLowerCase())) {
+                metadata.label = displaySnap.label;
+            }
+            if (displaySnap.name && !metadata.name) metadata.name = displaySnap.name;
+            if (displaySnap.category && !metadata.category) metadata.category = displaySnap.category;
+            if (displaySnap.icon && !metadata.icon) metadata.icon = displaySnap.icon;
 
             const level = await resolvePlayerLevel(player, charId, activeChar);
             const cap = computeCapacity(level, account.expansionsPurchased, cfg);
@@ -1780,5 +1949,7 @@ module.exports = {
     buildWelcomeDialog,
     deriveItemKey,
     checkItemAllowed,
+    defaultResolveItemMeta,
+    mergeDisplayMeta,
     createGringottesVaultService,
 };

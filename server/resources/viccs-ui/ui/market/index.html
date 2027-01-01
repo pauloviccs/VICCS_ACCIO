@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-house-theme="gryffindor">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VICCS Accio — Mercado Bruxo</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+    <div id="market-overlay" class="mk-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="mk-title">
+        <div class="mk-shell">
+            <header class="mk-header">
+                <div class="mk-brand">
+                    <div class="mk-brand-seal" aria-hidden="true">
+                        <img src="fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_Map_Vendor.png" alt="" class="mk-brand-icon" />
+                    </div>
+                    <div class="mk-brand-copy">
+                        <span class="mk-eyebrow">Mercado de Hogsmeade</span>
+                        <h1 id="mk-title" class="mk-title">Mercado Bruxo</h1>
+                        <p id="mk-identity" class="mk-identity">Livro de ordens global com custódia em escrow</p>
+                    </div>
+                </div>
+
+                <div class="mk-header-stats">
+                    <div class="mk-stat-box" aria-label="Saldo em Galeões">
+                        <img src="fw://resources/viccs-ui/ui/assets/hl/items/galleons.png" alt="" class="mk-stat-icon" />
+                        <div class="mk-stat-meta">
+                            <span class="mk-stat-label">Saldo</span>
+                            <strong id="mk-balance-text" class="mk-stat-value" data-mk-balance="true">0 Galeões</strong>
+                        </div>
+                    </div>
+
+                    <div class="mk-fee-badge" data-mk-fee-badge="true">
+                        <span class="mk-fee-label" id="mk-fee-text">Taxa: 5%</span>
+                    </div>
+                </div>
+
+                <div class="mk-header-actions">
+                    <button type="button" id="mk-refresh-btn" class="mk-btn mk-btn-ghost" data-mk-action="refresh">Atualizar</button>
+                    <button type="button" id="mk-close-btn" class="mk-btn mk-btn-ghost" data-mk-action="close">ESC · Fechar</button>
+                </div>
+            </header>
+
+            <nav class="mk-tabs" role="tablist" aria-label="Seções do Mercado Bruxo">
+                <button type="button" id="mk-tab-orderbook" class="mk-tab is-active" role="tab" aria-selected="true" aria-controls="mk-panel-orderbook" data-mk-tab="orderbook">
+                    Order Book
+                </button>
+                <button type="button" id="mk-tab-sell" class="mk-tab" role="tab" aria-selected="false" aria-controls="mk-panel-sell" data-mk-tab="sell">
+                    Anunciar (Escrow)
+                </button>
+                <button type="button" id="mk-tab-my" class="mk-tab" role="tab" aria-selected="false" aria-controls="mk-panel-my" data-mk-tab="my">
+                    Meus Anúncios &amp; Entregas
+                    <span id="mk-my-badge" class="mk-tab-badge hidden">0</span>
+                </button>
+                <button type="button" id="mk-tab-history" class="mk-tab" role="tab" aria-selected="false" aria-controls="mk-panel-history" data-mk-tab="history">
+                    Histórico
+                </button>
+            </nav>
+
+            <div id="mk-feedback" class="mk-feedback hidden" role="status" aria-live="polite" data-mk-feedback="true"></div>
+
+            <!-- Aba 1: Order Book (Comprar) + Price Discovery -->
+            <section id="mk-panel-orderbook" class="mk-view" role="tabpanel" aria-labelledby="mk-tab-orderbook">
+                <div class="mk-toolbar">
+                    <div class="mk-search-wrap">
+                        <label for="mk-search-input" class="mk-sr-only">Buscar anúncio por nome ou ID</label>
+                        <input id="mk-search-input" type="search" class="mk-input" placeholder="Buscar por nome ou ID do item..." autocomplete="off" />
+                    </div>
+
+                    <div id="mk-category-filters" class="mk-filters" role="group" aria-label="Filtrar anúncios por categoria"></div>
+
+                    <div class="mk-sort-wrap">
+                        <label for="mk-sort-select" class="mk-sort-label">Ordenar</label>
+                        <select id="mk-sort-select" class="mk-select">
+                            <option value="price_asc">Menor preço</option>
+                            <option value="price_desc">Maior preço</option>
+                            <option value="newest">Mais recente</option>
+                            <option value="volume">Volume</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="mk-orderbook-layout">
+                    <div class="mk-panel mk-listings-panel">
+                        <div class="mk-panel-head">
+                            <h2 class="mk-panel-title">Ofertas Ativas</h2>
+                            <span id="mk-listings-count" class="mk-panel-count">0 ofertas</span>
+                        </div>
+                        <div id="mk-listings-grid" class="mk-listings-grid" data-mk-list="listings"></div>
+                    </div>
+
+                    <aside id="mk-discovery-panel" class="mk-panel mk-discovery-panel" aria-label="Descoberta de Preço" data-mk-discovery="true">
+                        <div class="mk-panel-head">
+                            <h2 class="mk-panel-title">Price Discovery</h2>
+                            <span id="mk-pd-window" class="mk-panel-count">Janela 24h</span>
+                        </div>
+
+                        <div id="mk-pd-empty" class="mk-empty-state">
+                            Selecione uma oferta para consultar média, mínima, máxima, volume negociado e referência NPC.
+                        </div>
+
+                        <div id="mk-pd-body" class="mk-pd-body hidden">
+                            <div class="mk-pd-item">
+                                <div class="mk-item-icon-frame">
+                                    <img id="mk-pd-icon" src="fw://resources/viccs-ui/ui/assets/hl/items/item-generic.png" alt="" class="mk-item-icon" />
+                                </div>
+                                <div class="mk-pd-item-meta">
+                                    <strong id="mk-pd-name" class="mk-pd-name">Item</strong>
+                                    <span id="mk-pd-code" class="mk-pd-code">—</span>
+                                </div>
+                            </div>
+
+                            <div class="mk-pd-metrics">
+                                <div class="mk-metric-card">
+                                    <span class="mk-metric-label">Média</span>
+                                    <strong id="mk-pd-avg" class="mk-metric-value">—</strong>
+                                </div>
+                                <div class="mk-metric-card">
+                                    <span class="mk-metric-label">Mínima</span>
+                                    <strong id="mk-pd-min" class="mk-metric-value">—</strong>
+                                </div>
+                                <div class="mk-metric-card">
+                                    <span class="mk-metric-label">Máxima</span>
+                                    <strong id="mk-pd-max" class="mk-metric-value">—</strong>
+                                </div>
+                                <div class="mk-metric-card">
+                                    <span class="mk-metric-label">Volume</span>
+                                    <strong id="mk-pd-volume" class="mk-metric-value">0</strong>
+                                </div>
+                                <div class="mk-metric-card">
+                                    <span class="mk-metric-label">Vendas na janela</span>
+                                    <strong id="mk-pd-sales" class="mk-metric-value">0</strong>
+                                </div>
+                                <div class="mk-metric-card">
+                                    <span class="mk-metric-label">Menor oferta ativa</span>
+                                    <strong id="mk-pd-lowest" class="mk-metric-value">—</strong>
+                                </div>
+                            </div>
+
+                            <div class="mk-pd-npc">
+                                <span class="mk-metric-label">Preço de referência NPC</span>
+                                <strong id="mk-pd-npc" class="mk-pd-npc-value">—</strong>
+                            </div>
+                        </div>
+                    </aside>
+                </div>
+
+                <!-- Barra de confirmação de compra para stacks > 1 -->
+                <div id="mk-buy-bar" class="mk-qty-bar hidden" role="region" aria-label="Confirmar compra" data-mk-buy-bar="true">
+                    <div class="mk-qty-item">
+                        <img id="mk-buy-icon" src="fw://resources/viccs-ui/ui/assets/hl/items/item-generic.png" alt="" class="mk-qty-icon" />
+                        <div class="mk-qty-meta">
+                            <strong id="mk-buy-name" class="mk-qty-name">Item</strong>
+                            <span id="mk-buy-avail" class="mk-qty-avail">Disponível: 1</span>
+                        </div>
+                    </div>
+
+                    <div class="mk-qty-controls">
+                        <button type="button" id="mk-buy-one" class="mk-qty-chip">1</button>
+                        <button type="button" id="mk-buy-dec" class="mk-qty-chip" aria-label="Diminuir">-</button>
+                        <input id="mk-buy-input" type="number" class="mk-qty-input" min="1" value="1" aria-label="Quantidade a comprar" />
+                        <button type="button" id="mk-buy-inc" class="mk-qty-chip" aria-label="Aumentar">+</button>
+                        <button type="button" id="mk-buy-all" class="mk-qty-chip">Tudo</button>
+                    </div>
+
+                    <div class="mk-qty-summary">
+                        <span class="mk-qty-total-label">Total:</span>
+                        <strong id="mk-buy-total" class="mk-qty-total-value">0 Galeões</strong>
+                    </div>
+
+                    <div class="mk-qty-actions">
+                        <button type="button" id="mk-buy-confirm" class="mk-btn mk-btn-primary mk-btn-sm">Confirmar Compra</button>
+                        <button type="button" id="mk-buy-cancel" class="mk-btn mk-btn-ghost mk-btn-sm">Cancelar</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Aba 2: Anunciar (Escrow) -->
+            <section id="mk-panel-sell" class="mk-view hidden" role="tabpanel" aria-labelledby="mk-tab-sell">
+                <div class="mk-sell-layout">
+                    <div class="mk-panel mk-backpack-panel">
+                        <div class="mk-panel-head">
+                            <div class="mk-panel-title-wrap">
+                                <img src="fw://resources/viccs-ui/ui/assets/hl/items/magic-bag-expander.png" alt="" class="mk-panel-icon" />
+                                <h2 class="mk-panel-title">Sua Mochila</h2>
+                            </div>
+                            <span id="mk-sell-count" class="mk-panel-count">0 itens</span>
+                        </div>
+                        <div class="mk-sell-toolbar">
+                            <label for="mk-sell-search" class="mk-sr-only">Buscar na mochila</label>
+                            <input id="mk-sell-search" type="search" class="mk-input" placeholder="Filtrar itens da mochila..." autocomplete="off" />
+                        </div>
+                        <div id="mk-sell-backpack-grid" class="mk-backpack-grid" data-mk-list="backpack"></div>
+                    </div>
+
+                    <aside class="mk-panel mk-escrow-panel" aria-label="Publicar anúncio em escrow">
+                        <div class="mk-panel-head">
+                            <h2 class="mk-panel-title">Publicar em Escrow</h2>
+                        </div>
+
+                        <div id="mk-sell-empty" class="mk-empty-state">
+                            Clique em um item da sua mochila para definir quantidade, preço unitário e conferir a taxa antes de publicar.
+                        </div>
+
+                        <form id="mk-sell-form" class="mk-sell-form hidden" autocomplete="off">
+                            <div class="mk-sell-selected">
+                                <div class="mk-item-icon-frame">
+                                    <img id="mk-sell-icon" src="fw://resources/viccs-ui/ui/assets/hl/items/item-generic.png" alt="" class="mk-item-icon" />
+                                </div>
+                                <div class="mk-sell-selected-meta">
+                                    <strong id="mk-sell-name" class="mk-sell-item-name">Item</strong>
+                                    <span id="mk-sell-avail" class="mk-sell-item-avail">Disponível: 1</span>
+                                </div>
+                            </div>
+
+                            <div class="mk-form-group">
+                                <label for="mk-sell-qty" class="mk-form-label">Quantidade</label>
+                                <div class="mk-qty-controls">
+                                    <button type="button" id="mk-sell-qty-one" class="mk-qty-chip">1</button>
+                                    <button type="button" id="mk-sell-qty-dec" class="mk-qty-chip" aria-label="Diminuir">-</button>
+                                    <input id="mk-sell-qty" type="number" class="mk-qty-input" min="1" value="1" />
+                                    <button type="button" id="mk-sell-qty-inc" class="mk-qty-chip" aria-label="Aumentar">+</button>
+                                    <button type="button" id="mk-sell-qty-all" class="mk-qty-chip">Tudo</button>
+                                </div>
+                            </div>
+
+                            <div class="mk-form-group">
+                                <label for="mk-sell-unit-price" class="mk-form-label">Preço unitário (Galeões)</label>
+                                <input id="mk-sell-unit-price" type="number" class="mk-input mk-input-mono" min="1" step="1" placeholder="Ex.: 25" />
+                            </div>
+
+                            <div class="mk-preview-box" data-mk-sell-preview="true">
+                                <div class="mk-preview-row">
+                                    <span>Total bruto</span>
+                                    <strong id="mk-preview-gross">0 Galeões</strong>
+                                </div>
+                                <div class="mk-preview-row">
+                                    <span id="mk-preview-fee-label">Taxa (5%)</span>
+                                    <strong id="mk-preview-fee" class="is-fee">-0 Galeões</strong>
+                                </div>
+                                <div class="mk-preview-row is-net">
+                                    <span>Você recebe</span>
+                                    <strong id="mk-preview-net">0 Galeões</strong>
+                                </div>
+                            </div>
+
+                            <p class="mk-escrow-note">
+                                Ao publicar, o item fica retido em custódia (escrow) até a venda, cancelamento ou expiração.
+                            </p>
+
+                            <div class="mk-sell-actions">
+                                <button type="submit" id="mk-sell-submit" class="mk-btn mk-btn-primary" data-mk-action="createListing">
+                                    Publicar em Escrow
+                                </button>
+                                <button type="button" id="mk-sell-clear" class="mk-btn mk-btn-ghost">Limpar</button>
+                            </div>
+                        </form>
+                    </aside>
+                </div>
+            </section>
+
+            <!-- Aba 3: Meus Anúncios & Entregas -->
+            <section id="mk-panel-my" class="mk-view hidden" role="tabpanel" aria-labelledby="mk-tab-my">
+                <div class="mk-my-layout">
+                    <div class="mk-panel mk-deliveries-panel">
+                        <div class="mk-panel-head">
+                            <h2 class="mk-panel-title">Entregas Pendentes</h2>
+                            <span id="mk-deliveries-count" class="mk-panel-count">0 entregas</span>
+                        </div>
+                        <p class="mk-panel-hint">Itens comprados, devolvidos e Galeões de vendas realizadas enquanto você estava offline.</p>
+                        <div id="mk-deliveries-list" class="mk-card-list" data-mk-list="deliveries"></div>
+                    </div>
+
+                    <div class="mk-panel mk-my-listings-panel">
+                        <div class="mk-panel-head">
+                            <h2 class="mk-panel-title">Meus Anúncios Ativos</h2>
+                            <span id="mk-my-listings-count" class="mk-panel-count">0 ativos</span>
+                        </div>
+                        <p class="mk-panel-hint">Cancele a qualquer momento para receber o estorno imediato nas entregas pendentes ou mochila.</p>
+                        <div id="mk-my-listings-list" class="mk-card-list" data-mk-list="myListings"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Aba 4: Histórico -->
+            <section id="mk-panel-history" class="mk-view hidden" role="tabpanel" aria-labelledby="mk-tab-history">
+                <div class="mk-panel mk-history-panel">
+                    <div class="mk-panel-head">
+                        <h2 class="mk-panel-title">Histórico de Negociações</h2>
+                        <span id="mk-history-count" class="mk-panel-count">0 registros</span>
+                    </div>
+                    <div id="mk-history-list" class="mk-history-list" data-mk-list="history"></div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <script src="./app.js"></script>
+</body>
+</html>

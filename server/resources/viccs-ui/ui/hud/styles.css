@@ -207,7 +207,7 @@ body {
 
 .hud-compass-marker {
     position: absolute;
-    top: 52%;
+    top: 5px;
     transform: translate(-50%, -50%);
     display: inline-flex;
     flex-direction: column;
@@ -284,9 +284,6 @@ body {
     color: var(--color-ink);
     text-shadow: 0 1px 3px #000, 0 0 5px #000;
     white-space: nowrap;
-    max-width: 92px;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
 
 .hud-compass-marker.is-node .hud-compass-marker-label,
@@ -323,21 +320,26 @@ body {
 
 .hud-compass-meta {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     align-items: center;
-    gap: 10px;
+    gap: 4px 8px;
+    max-width: min(560px, 52vw);
 }
 
 .compass-heading-pill,
-.compass-target-pill {
+.compass-target-pill,
+.compass-marker-pill {
     padding: 1px 9px;
-    background: rgba(10, 8, 8, 0.52);
+    background: rgba(10, 8, 8, 0.56);
     border: 1px solid rgba(216, 155, 53, 0.28);
     border-radius: 999px;
     font-family: var(--font-display);
     font-size: 9.5px;
-    letter-spacing: 0.09em;
+    letter-spacing: 0.07em;
     color: #F5D276;
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+    white-space: nowrap;
 }
 
 .compass-target-pill {
@@ -345,7 +347,23 @@ body {
     border-color: rgba(126, 227, 255, 0.38);
 }
 
-.compass-target-pill.hidden {
+.compass-marker-pill {
+    color: var(--color-ink);
+    border-color: rgba(216, 155, 53, 0.34);
+}
+
+.compass-marker-pill.is-waypoint {
+    color: #fae8ff;
+    border-color: rgba(232, 121, 249, 0.55);
+}
+
+.compass-marker-pill.is-node {
+    color: #ecfccb;
+    border-color: rgba(163, 230, 53, 0.45);
+}
+
+.compass-target-pill.hidden,
+.compass-marker-pill.hidden {
     display: none;
 }
 
@@ -587,18 +605,21 @@ body {
 }
 
 .hud-minimap-region {
-    max-width: 158px;
-    padding: 2px 10px;
-    background: rgba(10, 8, 8, 0.62);
+    box-sizing: border-box;
+    max-width: 156px;
+    padding: 3px 10px;
+    background: rgba(10, 8, 8, 0.68);
     border: 1px solid rgba(216, 155, 53, 0.34);
-    border-radius: 999px;
+    border-radius: 10px;
     font-family: var(--font-display);
     font-size: 9.5px;
-    letter-spacing: 0.06em;
+    line-height: 1.25;
+    letter-spacing: 0.05em;
     text-align: center;
     color: #F5D276;
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: break-word;
 }
 
 /* ── Núcleo Alado de Vitais, Ação & Barra de XP (Inferior Central) ── */
@@ -2491,6 +2512,12 @@ body.hud-editor-active {
     .hud-minimap-frame {
         width: 114px;
         height: 114px;
+    }
+
+    .hud-minimap-region {
+        max-width: 132px;
+        font-size: 8.5px;
+        padding: 3px 8px;
     }
 
     .hud-vitals,

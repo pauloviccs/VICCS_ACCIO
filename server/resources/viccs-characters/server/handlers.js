@@ -2626,6 +2626,16 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         if (!player) return false;
         const backdropConfig = config.creatorBackdrop || {};
         const state = creatorBackdropStates.get(player.id);
+        // SEMPRE avisa o cliente para desligar a ancora anti-limbo (creatorAnchorTimer)
+        // ao sair/cancelar o criador ou entrar em um personagem — mesmo sem reload de mapa (worldReady).
+        if (reason !== 'disconnect' && player.connected !== false && typeof player.emit === 'function') {
+            try {
+                player.emit('viccs:characters:creator:backdrop', JSON.stringify({
+                    enabled: false,
+                    reason,
+                }));
+            } catch (_) {}
+        }
         if (!state) {
             if (reason !== 'disconnect') {
                 ensureSharedLondonWorld(player, { reason: `exit_no_state:${reason}` });

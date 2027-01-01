@@ -94,6 +94,7 @@ const compassMarkersEl = document.getElementById('hud-compass-markers');
 const compassPinEl = document.getElementById('hud-compass-pin');
 const compassHeadingEl = document.getElementById('compass-heading-text');
 const compassTargetEl = document.getElementById('hud-compass-target');
+const compassMarkerPillEl = document.getElementById('hud-compass-marker-pill');
 
 const questCardEl = document.getElementById('hud-quest-card');
 const questDividerEl = document.getElementById('hud-quest-divider');
@@ -1757,11 +1758,18 @@ function renderSpells(spellsData, currentMana = lastKnownMana) {
     }
 }
 
+function clearCompassMarkerPill() {
+    if (!compassMarkerPillEl) return;
+    compassMarkerPillEl.textContent = '';
+    compassMarkerPillEl.className = 'compass-marker-pill hidden';
+}
+
 function renderCompassSecondaryMarkers(yaw, playerPos, target, context = {}) {
     if (!compassMarkersEl) return;
     const markers = Array.isArray(context.markers) ? context.markers : [];
     if (!playerPos || markers.length === 0) {
         if (compassMarkersEl.childElementCount > 0) compassMarkersEl.innerHTML = '';
+        clearCompassMarkerPill();
         return;
     }
 
@@ -1825,6 +1833,7 @@ function renderCompassSecondaryMarkers(yaw, playerPos, target, context = {}) {
     const picked = candidates.slice(0, maxMarkers);
     if (picked.length === 0) {
         if (compassMarkersEl.childElementCount > 0) compassMarkersEl.innerHTML = '';
+        clearCompassMarkerPill();
         return;
     }
 
@@ -1876,16 +1885,21 @@ function renderCompassSecondaryMarkers(yaw, playerPos, target, context = {}) {
         dot.className = 'hud-compass-marker-dot';
         el.appendChild(dot);
 
-        const labelText = item.isWaypoint ? (m.label || 'Marcador') : m.label;
-        if (idx === closestAlignedIdx && labelText) {
-            const lbl = document.createElement('span');
-            lbl.className = 'hud-compass-marker-label';
-            lbl.textContent = `${labelText} ${item.meters}m`;
-            el.appendChild(lbl);
-        }
         frag.appendChild(el);
     });
     compassMarkersEl.replaceChildren(frag);
+
+    if (compassMarkerPillEl) {
+        const aligned = closestAlignedIdx >= 0 ? picked[closestAlignedIdx] : null;
+        const labelText = aligned ? (aligned.isWaypoint ? (aligned.m.label || 'Marcador') : aligned.m.label) : '';
+        if (aligned && labelText) {
+            const kindClass = aligned.isWaypoint ? ' is-waypoint' : (aligned.isNode ? ' is-node' : '');
+            compassMarkerPillEl.textContent = `${labelText} · ${aligned.meters}m`;
+            compassMarkerPillEl.className = `compass-marker-pill${kindClass}`;
+        } else {
+            clearCompassMarkerPill();
+        }
+    }
 }
 
 function updateCompass(cameraYaw, playerPos, target, context = {}) {

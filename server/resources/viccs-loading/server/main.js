@@ -56,6 +56,29 @@ function sanitizeUrl(value, fallback = '') {
     return '';
 }
 
+function extractYoutubeVideoId(rawUrl) {
+    const clean = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+    if (!clean) return '';
+    const match = clean.match(/(?:youtube\.com\/watch\?(?:.*&)?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/|music\.youtube\.com\/watch\?(?:.*&)?v=)([A-Za-z0-9_-]{11})/i);
+    if (match && match[1]) return match[1];
+    if (/^[A-Za-z0-9_-]{11}$/.test(clean)) return clean;
+    return '';
+}
+
+function sanitizeAudioUrl(value, fallback = '') {
+    const raw = asString(value, fallback, 512);
+    if (!raw) return '';
+    const ytId = extractYoutubeVideoId(raw);
+    if (ytId) {
+        const lower = raw.toLowerCase();
+        if (lower.startsWith('https://') || lower.startsWith('http://')) {
+            return raw;
+        }
+        return `https://www.youtube.com/watch?v=${ytId}`;
+    }
+    return sanitizeUrl(raw, '');
+}
+
 function sanitizeConfig(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
     return {
@@ -63,7 +86,7 @@ function sanitizeConfig(raw) {
         title: asString(src.title, defaultConfig.title, 64) || defaultConfig.title,
         subtitle: asString(src.subtitle, defaultConfig.subtitle, 120),
         videoUrl: sanitizeUrl(src.videoUrl, defaultConfig.videoUrl),
-        audioUrl: sanitizeUrl(src.audioUrl, defaultConfig.audioUrl),
+        audioUrl: sanitizeAudioUrl(src.audioUrl, defaultConfig.audioUrl),
         posterUrl: sanitizeUrl(src.posterUrl, defaultConfig.posterUrl),
         audioVolume: Math.round(clampNumber(src.audioVolume, 0, 1, defaultConfig.audioVolume) * 100) / 100,
         loop: asBoolean(src.loop, defaultConfig.loop),

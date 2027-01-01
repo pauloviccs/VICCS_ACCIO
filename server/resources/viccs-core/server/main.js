@@ -39,6 +39,9 @@ const MySQL = Imports.get('hmp-mysql');
 const Core = Imports.get('hmp-core');
 const logger = Hmp.logger.create(RESOURCE_NAME);
 
+const fs = require('fs');
+const path = require('path');
+
 let config;
 try {
     config = loadLayeredConfig(RESOURCE_NAME, defaultConfig);
@@ -46,6 +49,40 @@ try {
     logger.error(`Erro ao carregar configuração, usando defaults: ${error instanceof Error ? error.message : String(error)}`);
     config = defaultConfig;
 }
+
+// loadLayeredConfig() retorna antes de ler data/viccs-core.json quando existe balance.manifest.json.
+// Mescla explicitamente identity (ticketBridge) e featureToggles de data/viccs-core.json (sem expor no Dashboard).
+(function mergeRuntimeCoreSecrets() {
+    const candidates = [
+        path.resolve(process.cwd(), 'data', `${RESOURCE_NAME}.json`),
+        path.resolve(__dirname, '..', '..', '..', 'data', `${RESOURCE_NAME}.json`),
+    ];
+    let loadedFile = null;
+    for (const candidate of candidates) {
+        try {
+            if (!fs.existsSync(candidate)) continue;
+            const parsed = JSON.parse(fs.readFileSync(candidate, 'utf8'));
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
+            if (parsed.identity && typeof parsed.identity === 'object' && !Array.isArray(parsed.identity)) {
+                config = { ...config, identity: { ...(config.identity || {}), ...parsed.identity } };
+            }
+            if (parsed.featureToggles && typeof parsed.featureToggles === 'object' && !Array.isArray(parsed.featureToggles)) {
+                config = { ...config, featureToggles: { ...(config.featureToggles || {}), ...parsed.featureToggles } };
+            }
+            loadedFile = candidate;
+            break;
+        } catch (err) {
+            logger.warn(`Falha ao ler override ${candidate}: ${err instanceof Error ? err.message : String(err)}`);
+        }
+    }
+    const id = config.identity || {};
+    const hasUrl = Boolean(String(process.env.VICCS_SUPABASE_URL || id.supabaseUrl || '').trim());
+    const hasKey = Boolean(String(process.env.VICCS_SUPABASE_SERVICE_KEY || id.supabaseServiceKey || '').trim());
+    logger.info(
+        `Identity carregada (override=${loadedFile ? path.basename(loadedFile) : 'none'}, `
+        + `ticketValidation=${Boolean(id.supabaseTicketValidation)}, hasUrl=${hasUrl}, hasKey=${hasKey})`,
+    );
+})();
 
 const registry = createRegistry();
 const eraGate = createEraGate(config.canonEra, config.featureToggles?.enforceEraGate !== false);

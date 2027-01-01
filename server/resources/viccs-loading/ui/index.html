@@ -14,8 +14,9 @@
             <div class="bg-arch bg-arch--left"></div>
             <div class="bg-arch bg-arch--right"></div>
             <img id="poster-bg" class="bg-media bg-poster" alt="" hidden />
-            <video id="bg-video" class="bg-media bg-video" playsinline preload="auto" hidden></video>
-            <audio id="bg-audio" preload="auto"></audio>
+            <video id="bg-video" class="bg-media bg-video" autoplay playsinline preload="auto" hidden></video>
+            <audio id="bg-audio" autoplay preload="auto"></audio>
+            <div id="yt-audio-host" style="position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden;pointer-events:none" aria-hidden="true"></div>
             <canvas id="embers-canvas" class="bg-embers"></canvas>
             <div class="bg-vignette"></div>
         </div>

@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Coins,
   Download,
+  Film,
   Filter,
   HeartPulse,
   History,
@@ -33,6 +34,7 @@ import { StationsSection } from './components/StationsSection';
 import { HousingCoordsSection } from './components/HousingCoordsSection';
 import { CalendarSection } from './components/CalendarSection';
 import { LauncherSection } from './components/LauncherSection';
+import { LoadingScreenSection } from './components/LoadingScreenSection';
 import { ApiError, dashboardApi } from './lib/api';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import type {
@@ -77,7 +79,7 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [user, setUser] = useState<StaffUser | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'balance' | 'items' | 'stations' | 'housing' | 'calendar' | 'launcher'>('balance');
+  const [activeTab, setActiveTab] = useState<'balance' | 'items' | 'stations' | 'housing' | 'calendar' | 'launcher' | 'loading'>('balance');
   const [resources, setResources] = useState<ResourceSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<ResourceDetail | null>(null);
@@ -435,16 +437,16 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col overflow-x-hidden">
       {/* Topbar */}
-      <header className="sticky top-0 z-30 border-b border-[#D89B35]/30 bg-[#141010]/95 px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3 min-w-0">
+      <header className="sticky top-0 z-30 border-b border-[#D89B35]/30 bg-[#141010]/95 px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
           <AccioEmblem className="h-8 w-8 shrink-0" />
-          <div className="min-w-0">
-            <p className="eyebrow text-[9px] leading-none mb-0.5 truncate">ACCIO Roleplay</p>
-            <h1 className="font-display text-sm sm:text-base font-bold tracking-[0.1em] text-[#F5D276] uppercase truncate">
+          <div className="min-w-0 hidden xl:block">
+            <p className="eyebrow text-[9px] leading-none mb-0.5 whitespace-nowrap">ACCIO Roleplay</p>
+            <h1 className="font-display text-sm sm:text-base font-bold tracking-[0.08em] text-[#F5D276] uppercase whitespace-nowrap">
               Painel Administrativo
             </h1>
           </div>
-          <nav className="flex items-center gap-1 ml-2 sm:ml-4 border border-[#D89B35]/25 bg-[#0A0808] p-0.5 shrink-0" aria-label="Navegação principal">
+          <nav className="flex items-center gap-1 ml-1 sm:ml-2 border border-[#D89B35]/25 bg-[#0A0808] p-0.5 min-w-0 overflow-x-auto custom-scrollbar" aria-label="Navegação principal">
             <button
               type="button"
               onClick={() => setActiveTab('balance')}
@@ -508,7 +510,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setActiveTab('launcher')}
-              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-[10px] font-display font-bold uppercase tracking-[0.12em] transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-[10px] font-display font-bold uppercase tracking-[0.12em] transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === 'launcher'
                   ? 'bg-[#2B080A] text-[#F5D276] border border-[#D89B35]/60'
                   : 'text-[#c2b6aa] hover:text-[#F5D276] border border-transparent'
@@ -516,6 +518,18 @@ export default function App() {
             >
               <Download className="h-3.5 w-3.5" />
               <span>Launcher</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('loading')}
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-[10px] font-display font-bold uppercase tracking-[0.12em] transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                activeTab === 'loading'
+                  ? 'bg-[#2B080A] text-[#F5D276] border border-[#D89B35]/60'
+                  : 'text-[#c2b6aa] hover:text-[#F5D276] border border-transparent'
+              }`}
+            >
+              <Film className="h-3.5 w-3.5" />
+              <span>Carregamento</span>
             </button>
           </nav>
         </div>
@@ -581,6 +595,10 @@ export default function App() {
       ) : activeTab === 'launcher' ? (
         <div className="flex-1 flex flex-col min-w-0">
           <LauncherSection token={token} user={user} onNotify={showToast} />
+        </div>
+      ) : activeTab === 'loading' ? (
+        <div className="flex-1 flex flex-col min-w-0">
+          <LoadingScreenSection token={token} user={user} onNotify={showToast} />
         </div>
       ) : (
       <div className="flex-1 flex flex-col lg:flex-row min-w-0">

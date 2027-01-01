@@ -46,20 +46,20 @@
     {
       "path": "videoUrl",
       "type": "string",
-      "label": "URL do vídeo de fundo",
+      "label": "Vídeo de fundo (.mp4/.webm)",
       "category": "Mídia",
       "default": "",
       "maxLength": 512,
-      "description": "Aceita fw://resources/viccs-loading/ui/assets/*.mp4|.webm ou URL HTTPS."
+      "description": "Selecione um arquivo .mp4/.webm no painel Carregamento (fw://resources/viccs-loading/ui/assets/videos/*.mp4) ou informe URL HTTPS. Autoplay automático."
     },
     {
       "path": "audioUrl",
       "type": "string",
-      "label": "URL do áudio ambiente",
+      "label": "Áudio (link do YouTube ou .mp3/.ogg/.wav)",
       "category": "Mídia",
       "default": "",
       "maxLength": 512,
-      "description": "Opcional (.mp3, .ogg ou .wav). Reproduzido em elemento de áudio dedicado."
+      "description": "Aceita qualquer link do YouTube (tocado apenas como áudio com autoplay automático) ou arquivo .mp3/.ogg/.wav."
     },
     {
       "path": "posterUrl",

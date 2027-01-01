@@ -12,6 +12,9 @@ import type {
   LauncherPublishPayload,
   LauncherSignedUploadResponse,
   LauncherStatusResponse,
+  LoadingConfigResponse,
+  LoadingScreenConfig,
+  LoadingVideoItem,
   ResourceDetail,
   ResourceSummary,
   ServerStatus,
@@ -340,6 +343,82 @@ export const dashboardApi = {
         method: 'POST',
         body: JSON.stringify({ reason }),
       },
+    );
+  },
+
+  getLoadingConfig(token: string) {
+    return apiRequest<LoadingConfigResponse>('/api/loading/config', token);
+  },
+
+  updateLoadingConfig(token: string, config: Partial<LoadingScreenConfig>) {
+    return apiRequest<LoadingConfigResponse>('/api/loading/config', token, {
+      method: 'PUT',
+      body: JSON.stringify(config),
+    });
+  },
+
+  listLoadingVideos(token: string) {
+    return apiRequest<{ videos: LoadingVideoItem[] }>('/api/loading/videos', token);
+  },
+
+  uploadLoadingVideo(
+    token: string,
+    file: File,
+    onProgress?: (percent: number) => void,
+  ): Promise<{ video: { filename: string; sizeBytes: number; url: string }; videos: LoadingVideoItem[] }> {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/loading/videos', true);
+      xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+      xhr.setRequestHeader('X-Video-Filename', encodeURIComponent(file.name));
+
+      if (onProgress && xhr.upload) {
+        xhr.upload.onprogress = (evt) => {
+          if (evt.lengthComputable && evt.total > 0) {
+            onProgress(Math.min(100, Math.round((evt.loaded / evt.total) * 100)));
+          }
+        };
+      }
+
+      xhr.onload = () => {
+        let data: Record<string, unknown> = {};
+        try {
+          data = JSON.parse(xhr.responseText || '{}') as Record<string, unknown>;
+        } catch {
+          data = {};
+        }
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(
+            data as {
+              video: { filename: string; sizeBytes: number; url: string };
+              videos: LoadingVideoItem[];
+            },
+          );
+          return;
+        }
+        reject(
+          new ApiError(
+            xhr.status,
+            String(data.code || 'UPLOAD_ERROR'),
+            String(data.error || `Falha no upload (HTTP ${xhr.status}).`),
+          ),
+        );
+      };
+
+      xhr.onerror = () => {
+        reject(new ApiError(0, 'NETWORK_ERROR', 'Falha de rede durante o envio do vídeo.'));
+      };
+
+      xhr.send(file);
+    });
+  },
+
+  deleteLoadingVideo(token: string, filename: string) {
+    return apiRequest<{ deleted: boolean; filename: string; videos: LoadingVideoItem[] }>(
+      `/api/loading/videos/${encodeURIComponent(filename)}`,
+      token,
+      { method: 'DELETE' },
     );
   },
 };

@@ -36,6 +36,7 @@
     const posterBg = document.getElementById('poster-bg');
     const bgVideo = document.getElementById('bg-video');
     const bgAudio = document.getElementById('bg-audio');
+    const ytAudioHost = document.getElementById('yt-audio-host');
     const embersCanvas = document.getElementById('embers-canvas');
 
     const titleEl = document.getElementById('loading-title');
@@ -77,9 +78,76 @@
     let hasCustomProgress = false;
     let currentVideoSrc = '';
     let currentAudioSrc = '';
+    let currentYoutubeId = '';
+    let ytIframe = null;
     let currentPosterSrc = '';
     let embersRaf = null;
     let embersActive = true;
+
+    function extractYoutubeVideoId(rawUrl) {
+        const clean = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+        if (!clean) return '';
+        let match = clean.match(/(?:youtube\.com\/watch\?(?:.*&)?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/|music\.youtube\.com\/watch\?(?:.*&)?v=)([A-Za-z0-9_-]{11})/i);
+        if (match && match[1]) return match[1];
+        if (/^[A-Za-z0-9_-]{11}$/.test(clean)) return clean;
+        return '';
+    }
+
+    function sendYoutubeCommand(func, args = []) {
+        if (!ytIframe || !ytIframe.contentWindow) return;
+        try {
+            ytIframe.contentWindow.postMessage(
+                JSON.stringify({ event: 'command', func, args }),
+                '*'
+            );
+        } catch (_) {}
+    }
+
+    function destroyYoutubeAudio() {
+        if (ytIframe) {
+            try { sendYoutubeCommand('stopVideo'); } catch (_) {}
+            try { ytIframe.src = 'about:blank'; } catch (_) {}
+            try { ytIframe.remove(); } catch (_) {}
+            ytIframe = null;
+        }
+        currentYoutubeId = '';
+        if (ytAudioHost) {
+            try { ytAudioHost.innerHTML = ''; } catch (_) {}
+        }
+    }
+
+    function mountYoutubeAudio(videoId) {
+        if (!ytAudioHost || !videoId) return;
+        if (currentYoutubeId === videoId && ytIframe) return;
+        destroyYoutubeAudio();
+        currentYoutubeId = videoId;
+        const loopParam = mediaState.loop ? `1&playlist=${encodeURIComponent(videoId)}` : '0';
+        const autoParam = mediaState.playing ? '1' : '0';
+        const muteParam = (mediaState.muted || mediaState.volume <= 0) ? '1' : '0';
+        const iframe = document.createElement('iframe');
+        iframe.id = 'yt-audio-iframe';
+        iframe.width = '1';
+        iframe.height = '1';
+        iframe.setAttribute('allow', 'autoplay; encrypted-media');
+        iframe.setAttribute('frameborder', '0');
+        iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+        iframe.src = `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?autoplay=${autoParam}&loop=${loopParam}&controls=0&disablekb=1&fs=0&modestbranding=1&rel=0&enablejsapi=1&playsinline=1&mute=${muteParam}`;
+        iframe.addEventListener('load', () => {
+            setTimeout(() => syncYoutubePlayback(), 350);
+            setTimeout(() => syncYoutubePlayback(), 1100);
+        });
+        ytAudioHost.appendChild(iframe);
+        ytIframe = iframe;
+    }
+
+    function syncYoutubePlayback() {
+        if (!currentYoutubeId || !ytIframe) return;
+        const volPct = Math.round(Math.max(0, Math.min(1, mediaState.volume)) * 100);
+        const effectiveMuted = mediaState.muted || volPct <= 0;
+        sendYoutubeCommand('setVolume', [volPct]);
+        sendYoutubeCommand(effectiveMuted ? 'mute' : 'unMute');
+        sendYoutubeCommand(mediaState.playing ? 'playVideo' : 'pauseVideo');
+    }
 
     const buttonUrls = {
         1: DEFAULT_CONFIG.btn1Url,
@@ -106,7 +174,7 @@
 
     const storedPrefs = loadPrefs();
     const mediaState = {
-        playing: typeof storedPrefs.playing === 'boolean' ? storedPrefs.playing : DEFAULT_CONFIG.autoPlay,
+        playing: DEFAULT_CONFIG.autoPlay,
         loop: typeof storedPrefs.loop === 'boolean' ? storedPrefs.loop : DEFAULT_CONFIG.loop,
         muted: typeof storedPrefs.muted === 'boolean' ? storedPrefs.muted : DEFAULT_CONFIG.muted,
         volume: typeof storedPrefs.volume === 'number' && Number.isFinite(storedPrefs.volume)
@@ -116,7 +184,6 @@
 
     function persistMediaState() {
         savePrefs({
-            playing: mediaState.playing,
             loop: mediaState.loop,
             muted: mediaState.muted,
             volume: mediaState.volume,
@@ -177,12 +244,15 @@
 
     function syncMediaPlayback() {
         const hasVideo = Boolean(currentVideoSrc);
-        const hasAudio = Boolean(currentAudioSrc);
+        const hasYoutube = Boolean(currentYoutubeId);
+        const hasDirectAudio = Boolean(currentAudioSrc && !hasYoutube);
+        const hasAudio = hasYoutube || hasDirectAudio;
 
         if (hasVideo && bgVideo) {
+            bgVideo.autoplay = true;
             bgVideo.loop = mediaState.loop;
             bgVideo.volume = mediaState.volume;
-            // Se houver faixa de áudio dedicada, muta o vídeo para evitar sobreposição
+            // Se houver faixa de áudio dedicada (direta ou YouTube), muta o vídeo para evitar sobreposição
             bgVideo.muted = hasAudio ? true : (mediaState.muted || mediaState.volume <= 0);
             if (mediaState.playing) {
                 const p = bgVideo.play();
@@ -192,7 +262,10 @@
             }
         }
 
-        if (hasAudio && bgAudio) {
+        if (hasYoutube) {
+            syncYoutubePlayback();
+        } else if (hasDirectAudio && bgAudio) {
+            bgAudio.autoplay = true;
             bgAudio.loop = mediaState.loop;
             bgAudio.volume = mediaState.volume;
             bgAudio.muted = mediaState.muted || mediaState.volume <= 0;
@@ -205,7 +278,9 @@
         }
 
         if (mediaLabelEl) {
-            if (hasAudio) {
+            if (hasYoutube) {
+                mediaLabelEl.textContent = mediaState.playing ? 'YouTube — Trilha Ativa' : 'YouTube — Pausado';
+            } else if (hasDirectAudio) {
                 mediaLabelEl.textContent = mediaState.playing ? 'Tema — Ambiência Ativa' : 'Tema — Pausado';
             } else if (hasVideo) {
                 mediaLabelEl.textContent = mediaState.playing ? 'Vídeo — Em Execução' : 'Vídeo — Pausado';
@@ -299,16 +374,28 @@
             }
         }
 
-        // Áudio separado
-        const nextAudio = isSafeMediaUrl(config.audioUrl) ? config.audioUrl.trim() : '';
-        if (nextAudio !== currentAudioSrc && bgAudio) {
-            currentAudioSrc = nextAudio;
-            if (currentAudioSrc) {
-                bgAudio.src = currentAudioSrc;
-                try { bgAudio.load(); } catch (_) {}
-            } else {
+        // Áudio separado (YouTube OU arquivo direto .mp3/.ogg/.wav)
+        const rawAudio = typeof config.audioUrl === 'string' ? config.audioUrl.trim() : '';
+        const ytId = extractYoutubeVideoId(rawAudio);
+        if (ytId) {
+            if (bgAudio && currentAudioSrc) {
                 try { bgAudio.pause(); } catch (_) {}
                 bgAudio.removeAttribute('src');
+                currentAudioSrc = '';
+            }
+            mountYoutubeAudio(ytId);
+        } else {
+            if (currentYoutubeId) destroyYoutubeAudio();
+            const nextAudio = isSafeMediaUrl(rawAudio) ? rawAudio : '';
+            if (nextAudio !== currentAudioSrc && bgAudio) {
+                currentAudioSrc = nextAudio;
+                if (currentAudioSrc) {
+                    bgAudio.src = currentAudioSrc;
+                    try { bgAudio.load(); } catch (_) {}
+                } else {
+                    try { bgAudio.pause(); } catch (_) {}
+                    bgAudio.removeAttribute('src');
+                }
             }
         }
 
@@ -323,7 +410,7 @@
         if (typeof saved.muted !== 'boolean' && typeof config.muted === 'boolean') {
             mediaState.muted = config.muted;
         }
-        if (typeof saved.playing !== 'boolean' && typeof config.autoPlay === 'boolean') {
+        if (typeof config.autoPlay === 'boolean') {
             mediaState.playing = config.autoPlay;
         }
 
@@ -555,6 +642,9 @@
             progressTimer = null;
         }
         if (root) root.classList.add('is-closing');
+        try { if (bgVideo) bgVideo.pause(); } catch (_) {}
+        try { if (bgAudio) bgAudio.pause(); } catch (_) {}
+        destroyYoutubeAudio();
         stopEmbers();
     });
 

@@ -37,15 +37,19 @@ test('sincronia cruzada A <-> B: descoberta, denylist e round-trip de escrita ->
 
         assert.deepEqual(dashIds, coreIds, 'Painel e viccs-core devem descobrir exatamente os mesmos recursos');
         assert.deepEqual(coreIds, [
+            'viccs-characters',
             'viccs-classes',
             'viccs-collectibles',
             'viccs-core',
             'viccs-economy',
+            'viccs-housing',
             'viccs-items',
             'viccs-lifeskills',
+            'viccs-loading',
             'viccs-needs',
             'viccs-spells',
             'viccs-talents',
+            'viccs-ui',
             'viccs-zones',
         ]);
 
@@ -101,8 +105,9 @@ test('sincronia cruzada A <-> B: descoberta, denylist e round-trip de escrita ->
         });
         assert.equal(loadXpConfig().sources.mob_defeated.defaultAmount, 25);
 
-        // Denylist ainda bloqueia recursos sem overrideFile seguro
-        assert.throws(() => engine.getResource('viccs-characters'), /bloqueado/);
+        // Denylist ainda bloqueia arquivos sensíveis e recursos sem overrideFile seguro
+        assert.equal(isDeniedFile('viccs-characters.json'), true);
+        assert.throws(() => engine.getResource('hmp-webhooks'), /bloqueado/);
         assert.throws(() => engine.getResource('hmp-mysql'), /bloqueado/);
     } finally {
         if (prevEnv === undefined) delete process.env.ACCIO_OVERRIDES_DIR;

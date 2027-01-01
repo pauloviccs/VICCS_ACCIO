@@ -1,5 +1,17 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.71] — 2027-01-01
+
+### Wave `1.21.1.0.0.14k` (`logs/93`): Fix Entrada/Personagens (`viccs-core`), Destravamento `78%` (`viccs-loading`), YouTube Audio & Upload `.mp4` no Dashboard
+- **Causa raiz do bloqueio de entrada (`logs/93`):** `viccs-core/server/main.js` chamava `loadLayeredConfig('viccs-core', defaultConfig)`, que retornava cedo por existir `balance.manifest.json` sem ler `server/data/viccs-core.json` (`isTicketBridgeConfigured() === false` → `hmp-characters` bloqueava entrada/criação com `Sistema de verificação de cadastro indisponível no momento`). Corrigido com `mergeRuntimeCoreSecrets()` (sem mutar `defaultConfig`, log apenas de booleanos, zero segredos).
+- **Destravamento da tela de carregamento em `78%` (`viccs-loading/client/main.js`):** adicionado `safetyCloseTimer` (sempre fecha no `loadingFinished` mesmo se `viewReady` nunca disparar), fallback de `25s` no `worldReady`, listener duplo `ready` + `viccs:loading:ui:ready` e reenvio do progresso ao ficar pronto.
+- **Áudio do YouTube + vídeo `.mp4`/`.webm` com autoplay automático (`viccs-loading`):** `extractYoutubeVideoId` + `sanitizeAudioUrl` em `server/main.js` (normaliza ID nu de 11 chars e rejeita esquemas inseguros); `autoplay` em `<video>`/`<audio>`, `#yt-audio-host` oculto com `referrerpolicy="strict-origin-when-cross-origin"`, controle via `postMessage`, vídeo mutado quando há áudio YouTube/direto, `autoPlay` aplicado a cada abertura e `destroyYoutubeAudio()` no `viccs:loading:close`.
+- **Dashboard — Nova aba `Carregamento` (`web_accio_adminDashboard`):** `server/loadingEngine.mjs`, rotas `/api/loading/{config,videos}` (upload `.mp4`/`.webm` até `250 MB` com magic bytes e escrita atômica, delete seguro, RBAC e auditoria), `src/components/LoadingScreenSection.tsx` (badge `YouTube ID`, barra de progresso XHR, toggles, 3 botões e aviso `.fwpak`), aba em `src/App.tsx` e `tests/loading-section.test.mjs`.
+- **Testes alinhados & verificação:** adicionada suíte `server/tests/fix-14k-core-override-loading.test.js`; atualizados `dashboard-sync.test.js` (`14` manifests) e `service.test.js` (mock `character_applications` `approved`); **`52/52` pass** (`node --test`), **`29/29` pass** (`web_accio_adminDashboard`), `vite build` OK (`3.98s`), `START_SERVER_OK`.
+- **Pacotes auditados:** `server_1.21.1.0.0.14k.zip` (`241.016.750` B, `3.060` entradas, SHA-256 `963f9079c102deb4ab97852c3781b0eaecbf69fd61f2bc05b5183a7c665f1c9d`, `CRC=OK LEAKS=0 BOM=0 MANIFEST_NO_BOM=True RES_COUNT=49 CF_MODS=16`), `dashboard_1.21.1.0.0.14k.zip` (`1.236.388` B, `72` entradas, SHA-256 `85cbf7df00ba7f48397bebdc570504257f3e285ce4e2fedada221ded046b77c2`, `DASH_CRC=OK DASH_LEAKS=0`), rollback `pre_14k_14j`.
+
+---
+
 ## [0.4.70] — 2027-01-01
 
 ### Wave `1.21.1.0.0.14j` (`logs/92`): Morte no Chão, 20 Feitiços + Debuffs, Slots Rápidos, Tela de Carregamento (`viccs-loading`) & Grimório Gamificado

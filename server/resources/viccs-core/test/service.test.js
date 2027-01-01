@@ -270,6 +270,16 @@ test('ticketBridge previewLinkCode checks without consuming, while consumeLinkCo
                 }],
             };
         }
+        if (method === 'GET' && url.includes('character_applications?id=eq.app-uuid-9')) {
+            return {
+                ok: true,
+                json: async () => [{
+                    id: 'app-uuid-9',
+                    status: 'approved',
+                    deleted_at: null,
+                }],
+            };
+        }
         if (method === 'PATCH' && url.includes('server_link_codes?code=eq.VICCS-AST-777')) {
             return {
                 ok: true,

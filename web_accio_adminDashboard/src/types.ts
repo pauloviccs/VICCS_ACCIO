@@ -409,3 +409,47 @@ export interface HousingCoordsUpdatePayload {
   map?: string;
   reason?: string;
 }
+
+export interface LoadingScreenConfig {
+  enabled: boolean;
+  title: string;
+  subtitle: string;
+  videoUrl: string;
+  audioUrl: string;
+  posterUrl: string;
+  audioVolume: number;
+  loop: boolean;
+  muted: boolean;
+  autoPlay: boolean;
+  tipText: string;
+  websiteNoticeTitle: string;
+  websiteNoticeBody: string;
+  btn1Label: string;
+  btn1Url: string;
+  btn2Label: string;
+  btn2Url: string;
+  btn3Label: string;
+  btn3Url: string;
+  minDisplayMs: number;
+  fadeOutMs: number;
+  [key: string]: unknown;
+}
+
+export interface LoadingVideoItem {
+  filename: string;
+  sizeBytes: number;
+  modifiedAt: string;
+  url: string;
+  isActive: boolean;
+}
+
+export interface LoadingConfigResponse {
+  config: LoadingScreenConfig;
+  defaults?: LoadingScreenConfig;
+  overrideExists: boolean;
+  overrideFile: string;
+  hotReloadSeconds: number;
+  youtubeVideoId: string | null;
+  updatedAt: string | null;
+  videos: LoadingVideoItem[];
+}

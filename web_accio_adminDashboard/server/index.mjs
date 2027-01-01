@@ -12,6 +12,7 @@ import { createStationsEngine } from './stationsEngine.mjs';
 import { createHousingCoordsEngine } from './housingCoordsEngine.mjs';
 import { createCalendarEngine } from './calendarEngine.mjs';
 import { createLauncherEngine } from './launcherEngine.mjs';
+import { MAX_BASE64_VIDEO_BYTES, createLoadingEngine } from './loadingEngine.mjs';
 import { EngineError, atomicWriteJson, createManifestEngine, isDeniedFile } from './manifestEngine.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -189,7 +190,7 @@ function setCommonHeaders(res, corsOrigin, { isHttps = false } = {}) {
   res.setHeader('Cache-Control', 'no-store');
   if (corsOrigin) {
     res.setHeader('Access-Control-Allow-Origin', corsOrigin);
-    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Video-Filename');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
     res.setHeader('Vary', 'Origin');
   }
@@ -205,13 +206,13 @@ function sendJson(res, status, payload, corsOrigin, opts = {}) {
   res.end(body);
 }
 
-function readJsonBody(req) {
+function readJsonBody(req, maxBytes = MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
     let total = 0;
     const chunks = [];
     req.on('data', (chunk) => {
       total += chunk.length;
-      if (total > MAX_BODY_BYTES) {
+      if (total > maxBytes) {
         reject(new EngineError(413, 'PAYLOAD_TOO_LARGE', 'Corpo da requisição excede o limite permitido.'));
         req.destroy();
         return;
@@ -347,6 +348,7 @@ export function createDashboardServer({
   housingCoordsEngine = null,
   calendarEngine = null,
   launcherEngine = null,
+  loadingEngine = null,
   authenticator,
   distDir = path.join(DASHBOARD_ROOT, 'dist'),
   corsOrigin = process.env.ACCIO_ADMIN_CORS_ORIGIN || '',
@@ -385,6 +387,12 @@ export function createDashboardServer({
   const resolvedLauncherEngine =
     launcherEngine ||
     createLauncherEngine({
+      overridesDir: engine.overridesDir,
+    });
+  const resolvedLoadingEngine =
+    loadingEngine ||
+    createLoadingEngine({
+      serverRoot: engine.serverRoot,
       overridesDir: engine.overridesDir,
     });
   const rateLimiter = createRateLimiter({
@@ -969,6 +977,104 @@ export function createDashboardServer({
           return sendJson(res, 200, result, allowOrigin, hdrOpts);
         }
 
+        // GET /api/loading/config (mod+)
+        if (pathname === '/api/loading/config' && method === 'GET') {
+          return sendJson(res, 200, resolvedLoadingEngine.getConfig(), allowOrigin, hdrOpts);
+        }
+
+        // PUT /api/loading/config (requireWrite)
+        if (pathname === '/api/loading/config' && method === 'PUT') {
+          authenticator.requireWrite(actor);
+          const body = await readJsonBody(req);
+          const payload = body.config && typeof body.config === 'object' && !Array.isArray(body.config)
+            ? body.config
+            : body;
+          const result = resolvedLoadingEngine.updateConfig(payload);
+          sendAuditWebhook({
+            webhookUrl: auditWebhookUrl,
+            fetchImpl: webhookFetchImpl,
+            event: 'loading.config.update',
+            actor,
+            details: `enabled=${result.config.enabled} | video=${result.config.videoUrl || '(nenhum)'} | audio=${result.youtubeVideoId ? `yt:${result.youtubeVideoId}` : (result.config.audioUrl || '(nenhum)')}`,
+          });
+          return sendJson(res, 200, result, allowOrigin, hdrOpts);
+        }
+
+        // GET /api/loading/videos (mod+)
+        if (pathname === '/api/loading/videos' && method === 'GET') {
+          const videos = resolvedLoadingEngine.listVideos();
+          return sendJson(res, 200, { videos }, allowOrigin, hdrOpts);
+        }
+
+        // POST /api/loading/videos (requireWrite — raw binary streaming ou JSON base64 pequeno)
+        if (pathname === '/api/loading/videos' && method === 'POST') {
+          authenticator.requireWrite(actor);
+          const contentType = String(req.headers['content-type'] || '').toLowerCase();
+          let uploaded;
+
+          if (contentType.includes('application/json')) {
+            // Limite de ~20 MB de JSON para comportar até 15 MB em base64
+            const body = await readJsonBody(req, Math.ceil(MAX_BASE64_VIDEO_BYTES * 1.4) + 8192);
+            const rawName = String(body.filename || body.fileName || req.headers['x-video-filename'] || '').trim();
+            const rawB64 = String(body.base64 || body.dataBase64 || body.contentBase64 || '').trim();
+            if (!rawName || !rawB64) {
+              throw new EngineError(400, 'INVALID_UPLOAD_PAYLOAD', 'Informe "filename" e "base64" no upload JSON.');
+            }
+            const cleanB64 = rawB64.replace(/^data:[^;]+;base64,/i, '');
+            const buffer = Buffer.from(cleanB64, 'base64');
+            if (buffer.length > MAX_BASE64_VIDEO_BYTES) {
+              throw new EngineError(
+                413,
+                'VIDEO_TOO_LARGE',
+                `Upload JSON base64 limitado a ${Math.round(MAX_BASE64_VIDEO_BYTES / (1024 * 1024))} MB. Use envio binário raw com header X-Video-Filename.`,
+              );
+            }
+            uploaded = await resolvedLoadingEngine.saveUploadedVideo(buffer, rawName, actor);
+          } else {
+            const rawHeaderName = String(req.headers['x-video-filename'] || '').trim();
+            let decodedName = rawHeaderName;
+            try {
+              decodedName = decodeURIComponent(rawHeaderName);
+            } catch {
+              // mantém valor bruto para que sanitizeVideoFilename reporte erro claro
+            }
+            if (!decodedName) {
+              throw new EngineError(400, 'MISSING_VIDEO_FILENAME', 'Informe o nome do arquivo no header X-Video-Filename.');
+            }
+            uploaded = await resolvedLoadingEngine.saveUploadedVideo(req, decodedName, actor);
+          }
+
+          sendAuditWebhook({
+            webhookUrl: auditWebhookUrl,
+            fetchImpl: webhookFetchImpl,
+            event: 'loading.video.upload',
+            actor,
+            details: `Arquivo: ${uploaded.filename} | Tamanho: ${uploaded.sizeBytes} bytes`,
+          });
+          return sendJson(res, 201, { video: uploaded, videos: resolvedLoadingEngine.listVideos() }, allowOrigin, hdrOpts);
+        }
+
+        // DELETE /api/loading/videos/:filename (requireWrite)
+        const loadingVideoDeleteMatch = /^\/api\/loading\/videos\/([^/]+)$/.exec(pathname);
+        if (loadingVideoDeleteMatch && method === 'DELETE') {
+          authenticator.requireWrite(actor);
+          let filename = loadingVideoDeleteMatch[1];
+          try {
+            filename = decodeURIComponent(filename);
+          } catch {
+            throw new EngineError(400, 'INVALID_FILENAME', 'Nome de arquivo inválido na URL.');
+          }
+          const deleted = resolvedLoadingEngine.deleteVideo(filename);
+          sendAuditWebhook({
+            webhookUrl: auditWebhookUrl,
+            fetchImpl: webhookFetchImpl,
+            event: 'loading.video.delete',
+            actor,
+            details: `Removido: ${deleted.filename}`,
+          });
+          return sendJson(res, 200, { ...deleted, videos: resolvedLoadingEngine.listVideos() }, allowOrigin, hdrOpts);
+        }
+
         // GET /api/launcher (mod / admin / super_admin)
         if (pathname === '/api/launcher' && method === 'GET') {
           const limit = Number(url.searchParams.get('limit') || 30);
@@ -1274,8 +1380,9 @@ if (isMainModule()) {
   const housingCoordsEngine = createHousingCoordsEngine({ serverRoot, overridesDir });
   const calendarEngine = createCalendarEngine({ serverRoot, overridesDir });
   const launcherEngine = createLauncherEngine({ overridesDir });
+  const loadingEngine = createLoadingEngine({ serverRoot, overridesDir });
   const authenticator = createAuthenticator();
-  const server = createDashboardServer({ engine, itemsEngine, stationsEngine, housingCoordsEngine, calendarEngine, launcherEngine, authenticator, tlsOptions });
+  const server = createDashboardServer({ engine, itemsEngine, stationsEngine, housingCoordsEngine, calendarEngine, launcherEngine, loadingEngine, authenticator, tlsOptions });
   const proto = tlsOptions ? 'https' : 'http';
 
   server.listen(port, host, () => {

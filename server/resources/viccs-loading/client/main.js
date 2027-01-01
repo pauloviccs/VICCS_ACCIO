@@ -54,6 +54,7 @@ let isClosing = false;
 let shownAt = 0;
 let closeDelayTimer = null;
 let fadeHideTimer = null;
+let safetyCloseTimer = null;
 let currentConfig = { ...DEFAULT_CONFIG };
 let currentProgress = 12;
 let currentStatus = DEFAULT_CONFIG.subtitle;
@@ -121,6 +122,10 @@ function clearTimers() {
         clearTimeout(fadeHideTimer);
         fadeHideTimer = null;
     }
+    if (safetyCloseTimer !== null) {
+        clearTimeout(safetyCloseTimer);
+        safetyCloseTimer = null;
+    }
 }
 
 function finalizeHide() {
@@ -186,6 +191,9 @@ function beginCloseSequence() {
         safeEmitView(UI_CLOSE_EVENT, { fadeOutMs });
         fadeHideTimer = setTimeout(finalizeHide, fadeOutMs + 40);
     };
+
+    // Segurança absoluta: mesmo se viewReady nunca disparar no CEF, fecha no prazo
+    safetyCloseTimer = setTimeout(finalizeHide, waitMs + fadeOutMs + 250);
 
     if (waitMs > 0) {
         closeDelayTimer = setTimeout(triggerFade, waitMs);
@@ -270,10 +278,14 @@ function ensureLoadingView() {
     });
     if (loadingView < 0) return false;
 
-    Web.on(loadingView, 'ready', () => {
+    const markReady = () => {
+        if (viewReady) return;
         viewReady = true;
         if (currentConfig.enabled !== false && !loadingFinishedSeen) {
             showLoadingScreen();
+            if (currentProgress > 12) {
+                safeEmitView(UI_PROGRESS_EVENT, { percent: currentProgress, status: currentStatus });
+            }
         } else {
             finalizeHide();
         }
@@ -282,7 +294,10 @@ function ensureLoadingView() {
                 Events.emitServer(CONFIG_REQUEST_EVENT, '{}');
             }
         } catch (_) {}
-    });
+    };
+
+    Web.on(loadingView, 'ready', markReady);
+    Web.on(loadingView, 'viccs:loading:ui:ready', markReady);
 
     Web.on(loadingView, UI_COPY_EVENT, (raw) => handleCopyRequest(raw));
 
@@ -303,6 +318,15 @@ Events.on('worldReady', () => {
         showLoadingScreen();
     }
     updateProgress(85, 'Preparando o castelo...');
+    if (safetyCloseTimer === null) {
+        safetyCloseTimer = setTimeout(() => {
+            if (!loadingFinishedSeen) {
+                loadingFinishedSeen = true;
+                updateProgress(100, 'Entrando em Hogwarts...');
+                beginCloseSequence();
+            }
+        }, 25000);
+    }
 });
 
 Events.on('loadingFinished', () => {

@@ -1,16 +1,17 @@
 # Tarefa Ativa — VICCS Accio HL Server
 
-**Estado:** `2027-01-01 — Wave 1.21.1.0.0.14j (morte no chão, 20 feitiços+debuffs, viccs-loading 49º resource, Grimório gamificado) pronta e auditada`
+**Estado:** `2027-01-01 — Wave 1.21.1.0.0.14k (fix entrada viccs-core, destravamento 78%, YouTube audio autoplay & upload .mp4 no Dashboard) pronta e auditada`
 
 ## Artefatos Prontos
 
-- **Pacote Servidor `1.21.1.0.0.14j`:** [README-DEPLOY.md](../vps/updates/1.21.1.0.0.14j/README-DEPLOY.md) (`240.995.380` B, `3.056` entradas, `49` resources incl. `viccs-loading`, SHA-256 `94a1659ae5cd9f7d0f04ed2aacf1aa2054677505f49dc4423c81f013ba7d750e`, `CRC=OK LEAKS=0 BOM=0 MANIFEST_NO_BOM=True`), rollback `rollback/manifest.json.pre_14j_14i`.
-- **Dashboard `14i` (mantido, lê `14` manifests automaticamente):** `dashboard_1.21.1.0.0.14i.zip` (`6b41ef40…`, `23/23` pass).
-- **Cliente ZIP `1.21.1`:** `arcanemp-client-1.21.1.zip` (`9c50a8608ddaa45e90aa5994e8e5bbefc107f65554510563ae88a0e65359f704`).
-- **Manifesto sem BOM:** `launcher/manifest.json` (`serverVersion = 1.21.1.0.0.14j`, **`49` resources**).
+- **Pacote Servidor `1.21.1.0.0.14k`:** [README-DEPLOY.md](../vps/updates/1.21.1.0.0.14k/README-DEPLOY.md) (`241.016.750` B, `3.060` entradas, `49` resources, SHA-256 `963f9079c102deb4ab97852c3781b0eaecbf69fd61f2bc05b5183a7c665f1c9d`, `CRC=OK LEAKS=0 BOM=0 MANIFEST_NO_BOM=True`), rollback `rollback/manifest.json.pre_14k_14j`.
+- **Pacote Dashboard `1.21.1.0.0.14k`:** `dashboard_1.21.1.0.0.14k.zip` (`1.236.388` B, `72` entradas, SHA-256 `85cbf7df00ba7f48397bebdc570504257f3e285ce4e2fedada221ded046b77c2`, `DASH_CRC=OK DASH_LEAKS=0`).
+- **Cliente ZIP `1.21.1` (mantido):** `arcanemp-client-1.21.1.zip` (`9c50a8608ddaa45e90aa5994e8e5bbefc107f65554510563ae88a0e65359f704`).
+- **Manifesto sem BOM:** `launcher/manifest.json` (`serverVersion = 1.21.1.0.0.14k`, **`49` resources**, **`16` mods**).
 
 ## Próximos Passos (Janela VPS + Aceite em Jogo)
 
-1. Preservar `server.json`, `viccs-characters.json` (**não** vai no ZIP), segredos e `overrides/`; subir `server_1.21.1.0.0.14j.zip` (confirmar boot **`49/49`** e **`14` manifests** no Dashboard).
-2. Trocar `:27080/manifest.json` sem BOM e virar Supabase só após HTTP `200` + SHA-256 (`94a1659a…` / `9c50a860…`).
-3. Aceite em jogo (`1360x768` e `1920x1080`): `viccs-loading`, morte no chão (`setRagdoll`), `AvadaKedavra` letal, `Crucio` + debuffs visuais, `Expulso`/`Protego`/`Stupefy`/`Revelio` fora dos 4 slots e barrados em CD/mana, Grimório gamificado.
+1. Preservar `server.json`, **`viccs-core.json`**, **`viccs-characters.json`** (**não** vão no ZIP), demais segredos e `overrides/`; subir `server_1.21.1.0.0.14k.zip` e `dashboard_1.21.1.0.0.14k.zip`.
+2. Confirmar no boot: `Identity carregada (override=viccs-core.json, ticketValidation=true, hasUrl=true, hasKey=true)` e **`49/49` resources**.
+3. Publicar `:27080/manifest.json` sem BOM e virar Supabase só após HTTP `200` + SHA-256 (`963f9079…` / `85cbf7df…` / `9c50a860…`).
+4. Aceite em jogo (`1360x768` e `1920x1080`): entrada liberada até tela de personagens, carregamento fecha normalmente, upload `.mp4` + link YouTube com autoplay e sem vazamento de áudio ao entrar no mundo.

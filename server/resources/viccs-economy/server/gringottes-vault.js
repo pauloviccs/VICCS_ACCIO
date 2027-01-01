@@ -953,7 +953,7 @@ function createGringottesVaultService({
                     });
                 } catch (_) {}
             }
-            if (opts.openAfter !== false) {
+            if (opts.openAfter !== false && state.opened && state.hasKey) {
                 emitToPlayer(player, 'viccs:gringottes:open', { ok: true, state });
             }
             return {
@@ -990,18 +990,22 @@ function createGringottesVaultService({
         const state = res.state;
 
         if (!state.opened) {
-            const message = 'Você ainda não possui um cofre aberto. Fale com o banqueiro de Gringottes para abrir sua conta e retirar sua chave.';
-            sendNotify(player, 'Gringotts', message, 'info');
-            emitToPlayer(player, 'viccs:gringottes:open', { ok: true, state });
-            return { ok: true, opened: false, notified: true, message, state };
+            const message = 'Você ainda não possui um cofre aberto nem uma Chave do Cofre. Fale com o banqueiro de Gringottes para emitir sua chave.';
+            sendNotify(player, 'Gringotts', message, 'warning');
+            logger?.info?.(`[gringottes-diag] openVaultForNpc denied_no_account char=#${state.characterId || 0} hasKey=${Boolean(state.hasKey)} nearNpc=${Boolean(state.nearNpc)}`);
+            return {
+                ok: false,
+                code: 'vault_key_required',
+                opened: false,
+                notified: true,
+                message,
+                state,
+            };
         }
 
         if (cfg.requireVaultKey !== false && !state.hasKey) {
             sendNotify(player, 'Gringotts', VAULT_KEY_REQUIRED_MSG, 'warning');
-            emitToPlayer(player, 'viccs:gringottes:open', {
-                ok: true,
-                state: { ...state, readOnly: true, backpackItems: [] },
-            });
+            logger?.info?.(`[gringottes-diag] openVaultForNpc denied_no_key char=#${state.characterId || 0} opened=true hasKey=false nearNpc=${Boolean(state.nearNpc)} backpackCount=${state.backpackItems.length}`);
             return {
                 ok: false,
                 code: 'vault_key_required',
@@ -1011,6 +1015,7 @@ function createGringottesVaultService({
             };
         }
 
+        logger?.info?.(`[gringottes-diag] openVaultForNpc ok char=#${state.characterId || 0} opened=true hasKey=${Boolean(state.hasKey)} nearNpc=${Boolean(state.nearNpc)} backpackCount=${state.backpackItems.length} vaultCount=${state.items.length}`);
         emitToPlayer(player, 'viccs:gringottes:open', { ok: true, state });
         return { ok: true, notified: false, state };
     }

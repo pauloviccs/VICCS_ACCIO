@@ -356,9 +356,17 @@ test('sem chave: deposit, withdraw, buyExpansion e openVaultForNpc recusam com v
     assert.equal(openNpc.notified, true);
     assert.equal(openNpc.state.hasKey, false);
     assert.equal(openNpc.state.keyRequired, true);
-    const openEvt = h.emits.filter((e) => e.ev === 'viccs:gringottes:open').at(-1);
-    assert.equal(openEvt.payload.state.readOnly, true);
-    assert.deepEqual(openEvt.payload.state.backpackItems, []);
+    // 12y: sem chave NÃO pode emitir viccs:gringottes:open (zero modal aberto!)
+    const openEvts = h.emits.filter((e) => e.ev === 'viccs:gringottes:open');
+    assert.equal(openEvts.length, 0);
+
+    // 12y: personagem sem conta também NÃO abre modal ao tentar openVaultForNpc
+    const pNoAcc = h.makePlayer({ charId: 302 });
+    const openNoAcc = await h.vault.openVaultForNpc(pNoAcc, { fromNpc: true });
+    assert.equal(openNoAcc.ok, false);
+    assert.equal(openNoAcc.code, 'vault_key_required');
+    assert.equal(openNoAcc.notified, true);
+    assert.equal(h.emits.filter((e) => e.ev === 'viccs:gringottes:open').length, 0);
 });
 
 test('chave pertencente ao charId A NÃO abre nem movimenta o cofre do charId B', async () => {
@@ -393,13 +401,25 @@ test('chave pertencente ao charId A NÃO abre nem movimenta o cofre do charId B'
     assert.equal(depB.ok, false);
     assert.equal(depB.code, 'vault_key_required');
 
-    // Mas o charA consegue usar normalmente sua própria chave
+    // Mas o charA consegue usar normalmente sua própria chave e recebe backpackItems reais
     h.addBagItem(401, { source: 'custom', itemId: 'butterbeer', quantity: 2 });
     const openA = await h.vault.openVaultForNpc(pA, { fromNpc: true });
     assert.equal(openA.ok, true);
     assert.equal(openA.state.hasKey, true);
+    assert.ok(openA.state.backpackItems.some((it) => it.itemId === 'butterbeer'));
     const depA = await h.vault.deposit(pA, { key: 'c:butterbeer:', quantity: 1 });
     assert.equal(depA.ok, true);
+
+    // 12y: registro de gringottes_vault_key em hmp-inventory + recusa handleOpen sem chave + builder sem toast duplo
+    const econMain = fs.readFileSync(path.resolve(__dirname, '../resources/viccs-economy/server/main.js'), 'utf8');
+    assert.match(econMain, /function registerGringottesVaultKeyItem\(\)/);
+    assert.match(econMain, /name:\s*'gringottes_vault_key'/);
+    assert.match(econMain, /registerGringottesVaultKeyItem\(\);/);
+    assert.match(econMain, /open_denied/);
+
+    const builderMain = fs.readFileSync(path.resolve(__dirname, '../resources/viccs-builder/server/main.js'), 'utf8');
+    assert.match(builderMain, /!res\?\.ok && res\?\.notified !== true && ViccsUi\?\.notify/);
+    assert.match(builderMain, /res\?\.message \|\| res\?\.reason \|\| res\?\.error/);
 });
 
 test('inventory-grid-service: dropItem recusa ITEM_SOULBOUND, removeItemForVault e checkItemAllowed recusam guardar a chave no cofre', async () => {

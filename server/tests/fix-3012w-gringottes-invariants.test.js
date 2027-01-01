@@ -684,7 +684,7 @@ test('Contrato E2E 12w: buildStateForChar inclui backpackItems e main.js emite v
     assert.deepEqual(resReadOnly.state.backpackItems, []);
 
     const economyMain = fs.readFileSync(path.resolve(__dirname, '../resources/viccs-economy/server/main.js'), 'utf8');
-    assert.match(economyMain, /if \(openOverlay\)\s*\{\s*emitPlayerJson\(player,\s*'viccs:gringottes:open',\s*res\);/);
+    assert.match(economyMain, /if \(openOverlay\)\s*\{[\s\S]*?emitPlayerJson\(player,\s*'viccs:gringottes:open',\s*res\);/);
     assert.match(economyMain, /Events\.onClient\('viccs:gringottes:open',\s*\(player,\s*raw\)\s*=>\s*\{\s*void handleOpen\(player,\s*raw,\s*false,\s*true\);/);
     assert.match(economyMain, /Events\.onClient\('viccs:gringottes:interact',\s*\(player,\s*raw\)\s*=>\s*\{\s*void handleOpen\(player,\s*raw,\s*true,\s*true\);/);
     assert.match(economyMain, /Events\.onClient\('viccs:gringottes:getState',\s*\(player,\s*raw\)\s*=>\s*\{\s*void handleOpen\(player,\s*raw,\s*false,\s*false\);/);

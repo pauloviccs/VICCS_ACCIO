@@ -3362,10 +3362,14 @@ function createInventoryGridService({
         } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
             logger?.warn?.(`[viccs-ui] giveItemForVault falhou player=#${player.id} item=${name || itemId}: ${msg}`);
+            const isUnknown = /item desconhecido|unknown item/i.test(msg);
             return {
                 ok: false,
                 added: 0,
-                message: 'Não foi possível entregar o item na mochila. Tente novamente.',
+                code: isUnknown ? 'UNKNOWN_ITEM' : 'INVENTORY_GIVE_ERROR',
+                message: isUnknown
+                    ? `Item não registrado no servidor: ${name || itemId}.`
+                    : 'Não foi possível entregar o item na mochila. Tente novamente.',
             };
         }
     }

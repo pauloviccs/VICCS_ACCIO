@@ -682,6 +682,46 @@ function emitPlayerJson(player, eventName, payload) {
     } catch (_) {}
 }
 
+function registerGringottesVaultKeyItem() {
+    const inv = Inventory || (ViccsCore.safeImport ? ViccsCore.safeImport('hmp-inventory') : null) || Imports.get('hmp-inventory');
+    const registerFn = inv?.items?.register;
+    if (typeof registerFn !== 'function') {
+        logger.warn('[gringottes] hmp-inventory items.register indisponível; chave gringottes_vault_key não registrada.');
+        return false;
+    }
+    try {
+        registerFn.call(inv.items, {
+            name: 'gringottes_vault_key',
+            aliases: ['chave_cofre_gringottes'],
+            label: 'Chave do Cofre de Gringottes',
+            description: 'Chave pessoal vinculada ao seu personagem. Exigida para abrir e movimentar seu cofre em Gringottes.',
+            icon: 'fw://resources/viccs-ui/ui/assets/hl/items/UI_T_Quest_KeyOfAdmittance.png',
+            category: 'Missão & Cartas',
+            kind: 'item',
+            weight: 0.05,
+            maxStack: 1,
+            unique: true,
+            usable: false,
+            consumable: false,
+            soulbound: true,
+            droppable: false,
+            deletable: false,
+            tradable: false,
+            sellable: false,
+            resource: RESOURCE_NAME,
+        });
+        logger.info('[gringottes] Item soulbound gringottes_vault_key registrado em hmp-inventory.');
+        return true;
+    } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/already owned|já existe|already registered|already exists|duplicate/i.test(msg)) {
+            return true;
+        }
+        logger.warn(`[gringottes] Falha ao registrar gringottes_vault_key em hmp-inventory: ${msg}`);
+        return false;
+    }
+}
+
 function registerGringottesHandlers() {
     Events.on('viccs:characters:deleted', (payload) => {
         const charId = Number(payload?.characterId || 0);
@@ -711,9 +751,47 @@ function registerGringottesHandlers() {
         const dist = gringottesVault.checkNpcDistance(player);
         const readOnly = forceInteractive ? (!fromNpc && !dist.ok) : (payload.readOnly === true || (!fromNpc && !dist.ok));
         const res = await gringottesVault.getState(player, { readOnly, fromNpc });
+        const requireKey = cfg.requireVaultKey !== false;
+
         if (openOverlay) {
+            if (!res.ok) {
+                if (res.message) {
+                    sendGringottesNotify(player, {
+                        title: cfg.access.npcName || 'Gringotts',
+                        description: res.message,
+                        tone: 'warning',
+                        duration: 4500,
+                    });
+                }
+                return;
+            }
+            if (requireKey && (!res.state?.opened || !res.state?.hasKey)) {
+                const msg = !res.state?.opened
+                    ? 'Você ainda não possui um cofre aberto nem uma Chave do Cofre. Fale com o banqueiro de Gringottes para emitir sua chave.'
+                    : 'Você precisa portar sua Chave do Cofre de Gringottes na mochila para abrir o armazenamento.';
+                sendGringottesNotify(player, {
+                    title: 'Gringotts',
+                    description: msg,
+                    tone: 'warning',
+                    duration: 4500,
+                });
+                logger.info(`[gringottes-diag] open_denied char=#${res.state?.characterId || 0} opened=${Boolean(res.state?.opened)} hasKey=${Boolean(res.state?.hasKey)} nearNpc=${Boolean(res.state?.nearNpc)}`);
+                return;
+            }
             emitPlayerJson(player, 'viccs:gringottes:open', res);
         } else {
+            if (res.ok && requireKey && res.state?.opened && !res.state?.hasKey) {
+                const msg = 'Você precisa portar sua Chave do Cofre de Gringottes na mochila para acessar o armazenamento.';
+                emitPlayerJson(player, 'viccs:gringottes:result', {
+                    action: 'getState',
+                    ok: false,
+                    code: 'vault_key_required',
+                    message: msg,
+                });
+                emitPlayerJson(player, 'viccs:gringottes:close', {});
+                sendGringottesNotify(player, { title: 'Gringotts', description: msg, tone: 'warning', duration: 4500 });
+                return;
+            }
             emitPlayerJson(player, 'viccs:gringottes:state', res);
         }
         if (forceInteractive && !dist.ok && res.ok) {
@@ -816,6 +894,7 @@ Exports.register('status', status);
 
 Events.on('resourceStart', async (name) => {
     if (name && name !== RESOURCE_NAME) return;
+    registerGringottesVaultKeyItem();
     await dailyMintStore.init();
     await gringottesRepo.init();
     startOverrideWatcher();
@@ -835,6 +914,7 @@ try {
     registerSyncedShopCurrency();
     registerBookProvider();
     registerTelemetryHooks();
+    registerGringottesVaultKeyItem();
     registerGringottesHandlers();
     ready = true;
     ViccsCore.registry?.register?.(RESOURCE_NAME, { version: RESOURCE_VERSION, priority: 35, status });

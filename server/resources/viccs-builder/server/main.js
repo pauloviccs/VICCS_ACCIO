@@ -176,10 +176,10 @@ async function triggerNpcLocationBehavior(player, npc, behaviorId, extraOpts = {
             npcId: npc?.npcId || null,
             testMode: Boolean(extraOpts?.testMode),
         });
-        if (!res?.ok && ViccsUi?.notify) {
+        if (!res?.ok && res?.notified !== true && ViccsUi?.notify) {
             ViccsUi.notify(player, {
                 title: npc?.name || 'Interação',
-                message: res?.reason || res?.error || 'Comportamento indisponível no momento.',
+                message: res?.message || res?.reason || res?.error || 'Comportamento indisponível no momento.',
                 tone: 'warning',
             });
         }

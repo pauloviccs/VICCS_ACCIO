@@ -5,10 +5,13 @@
 
 'use strict';
 
+const { createSmoke1210Runner } = require('./smoke-1210');
+
 function registerCommands({ hmp, handlers, resolveOnlinePlayer, config, events, logger }) {
     if (config.featureToggles?.enableCommands === false) return null;
 
     const router = hmp.command.createRouter({ prefix: '[viccs-admin]', logger });
+    const smoke1210 = createSmoke1210Runner({ logger });
 
     async function staffGuard({ player }) {
         const access = await handlers.getAccess(player);
@@ -191,6 +194,16 @@ function registerCommands({ hmp, handlers, resolveOnlinePlayer, config, events, 
         }
         const res = await handlers.teleportToPreset(player, query);
         reply(res.ok ? res.message : res.reason);
+    });
+
+    router.register('test1210', {
+        aliases: ['smoke1210'],
+        description: 'Smoke test staff das APIs ArcaneMP v1.21.0 (status, squid, broom, frames, region, nightwear, blink, eyes)',
+        usage: '/test1210 [status|squid|broom|frames|region|nightwear|blink|eyes] [arg]',
+        guard: staffGuard,
+    }, async ({ player, args, reply }) => {
+        const res = await smoke1210.run(player, args[0] || 'status', args[1] || '');
+        reply(res.message);
     });
 
     events.on('chatCommand', router.handle);

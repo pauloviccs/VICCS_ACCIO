@@ -10,10 +10,10 @@
     "installerUrl": "http://45.146.81.41:27080/launcher/Accio_RP_Launcher_0.0.10_x64-setup.exe",
     "installerSha256": "",
     "releaseNotes": [
-      "Nova seção Suporte ao Jogador nas Configurações: envie o log mais recente do cliente (ArcaneMP.log) direto para a equipe com título e descrição.",
-      "Segurança e confiabilidade no envio: credenciais e tokens são mascarados como [REDACTED], logs acima de 8 MiB são compactados em .zip (com truncamento declarado se necessário) e há limite de 1 envio a cada 5 minutos por conta.",
-      "Botão Abrir pasta de logs abre diretamente a pasta logs da instalação selecionada do cliente; card Logs do Launcher (.log) preservado.",
-      "Mantém compatibilidade total com ArcaneMP 1.20.3 (Framework 46.1.0) e sincronização de mods."
+      "[OBRIGATORIA] Runtime atualizado para ArcaneMP v1.21.0 — players e servidor devem atualizar juntos.",
+      "Voice normalization: microfones baixos e altos nivelados (grito continua mais alto; mic muito baixo pode levar alguns segundos de fala para ajustar).",
+      "CEF/AMD: paginas desenhadas na CPU em drivers AMD anteriores ao Adrenalin 26.1.1 (ou apos 2 crashes de GPU seguidos); 1 processo por resource e limite de 32 paginas de billboard (Accio usa 0/32).",
+      "Correcao nativa de Error_ModStageFailed (arquivos travados/read-only) e sincronizacao de roupas/alturas."
     ]
   },
   "servers": {
@@ -35,9 +35,9 @@
     }
   },
   "clientRuntime": {
-    "arcanempVersion": "1.20.3",
+    "arcanempVersion": "1.21.0",
     "frameworkVersion": "46.1.0",
-    "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.20.3.zip",
+    "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.21.0.zip",
     "archiveSha256": "",
     "requiredFiles": []
   },

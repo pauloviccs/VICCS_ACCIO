@@ -1,5 +1,23 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.65] — 2027-01-01
+
+### Migração ArcaneMP `v1.21.0` (`1.21.0.0.0.14e`) & Sistema de Housing Instanciado (`1.20.3.0.0.14d`)
+- **OBRIGATÓRIO PARA JOGADORES E SERVIDOR:** ArcaneMP atualizado para **`v1.21.0`**. Players e servidor devem atualizar juntos!
+  - **Voice normalization:** microfones baixos e altos nivelados (grito continua mais alto; mic muito baixo pode levar alguns segundos de fala para estabilizar). `viccs-voice` continua usando APIs nativas V8 (`Speech.*`/`Voice.*`), zero `getUserMedia` em CEF.
+  - **CEF & Billboards:** páginas desenhadas na CPU em drivers AMD anteriores ao Adrenalin `26.1.1` (ou após 2 crashes de GPU); 1 processo por resource (`viccs-ui`: `14` views — atenção a recuperação/estabilidade); **billboard budget `0/32`** (zero uso de billboards no Accio).
+  - **Mods:** correção nativa de `Error_ModStageFailed` (arquivos travados/read-only).
+  - **Pacotes & CDN:** nomes `.fwpak` passam a incluir hash; adicionado `"download-origin-secret": ""` em `server/server.example.json`.
+  - **Telemetria MafiaHub:** servidores com `server-token` ativo (`<SET>` em `server.json`) enviam performance, contagem de players e crashes 1×/min para a MafiaHub.
+  - **Smoke Test Staff (`/test1210`):** criado `server/resources/viccs-admin/server/smoke-1210.js` cobrindo `status`, `squid` (`World.startEvent`), `broom` (`Broom.setDismountEnabled`), `frames` (`Frames.getStats`), `region`, `nightwear`, `blink`, `eyes`.
+  - **Cliente empacotado:** `launcher/dist-assets/client/arcanemp-client-1.21.0.zip` e `launcher/manifest.example.json` atualizados para `v1.21.0` (sem BOM).
+- **Sistema de Housing Instanciado (`viccs-housing`, wave `1.20.3.0.0.14d`, commit `3ba9621d`):**
+  - `4` referências visuais Nano Banana estilo *The Sims 4* + bordô/ouro.
+  - `48` resources (`30` `hmp-*` + `18` `viccs-*`), **`105` tabelas MariaDB** (`37` `hmp-*` + `68` `viccs-*`, `+7` `viccs_house*`).
+  - `virtualWorld = 30000 + houseId`, 3 tiers fora de Hogwarts (`60/120/220`), `388` props reais + `4` Marcenaria `ls_*` + `16` PNGs raw HL, loja NPC Hogsmeade, anti-P2W (Cristais só cosméticos), score só prestígio (sem Taça das Casas), QA somente leitura com 5 bugs críticos corrigidos (`31/31` + `21/21`).
+
+---
+
 ## [0.4.64] — 2027-01-01
 
 ### Waves `12q`–`14c`: Gringottes, Mercado Global, Criador (`FT_HW_HospitalWing`), Radial Admin `F6`, `412` Props, HUD Overlap & Sync Completo do Cortex

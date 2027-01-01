@@ -9,6 +9,7 @@
   "server-token": "",
   "password": "",
   "package-secret": "",
+  "download-origin-secret": "",
   "download-url": "",
   "mod": {
     "curseforge": {

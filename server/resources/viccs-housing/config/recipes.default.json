@@ -1,0 +1,139 @@
+{
+  "$schema": "viccs-housing-sanctuary-recipes",
+  "$resource": "viccs-housing",
+  "$version": "1.0.0",
+  "$description": "Catalogo padrao de locks de conjuracao do Santuario/Housing, desbloqueios via loja em Galeoes, mapeamento da Marcenaria e politica de Moonstone. Progressao funcional usa exclusivamente Galeoes ou oficio; Cristais sao proibidos.",
+  "$note": "A lista completa de 307 locks do cliente segue os padroes Transfiguration_Category_* e Transfiguration_Item_*. Os itens abaixo representam os locks iniciais e exemplos curados; o servidor sincroniza via viccs:housing:syncRecipeLocks a cada login (sem persistencia no cliente).",
+  "allowCrystalToGalleonConversion": false,
+  "starterLocks": [
+    "Transfiguration_Category_Rugs",
+    "Transfiguration_Category_Seating",
+    "Transfiguration_Category_Lighting",
+    "Transfiguration_Category_Decorations",
+    "Transfiguration_Item_Rug_Small_01",
+    "Transfiguration_Item_Chair_Wooden_01",
+    "Transfiguration_Item_Candle_Stand_01",
+    "Transfiguration_Item_Vase_Simple_01"
+  ],
+  "shopUnlocks": [
+    {
+      "id": "recipe_cat_tables",
+      "lockId": "Transfiguration_Category_Tables",
+      "label": "Conjuração: Categoria Mesas",
+      "category": "mesas",
+      "functionalTag": "study",
+      "origin": "shop",
+      "currency": "galleons",
+      "priceGalleons": 450,
+      "crystalsAllowed": false
+    },
+    {
+      "id": "recipe_cat_wall_decor",
+      "lockId": "Transfiguration_Category_WallDecor",
+      "label": "Conjuração: Decoração de Parede",
+      "category": "decoracao",
+      "functionalTag": "decor",
+      "origin": "shop",
+      "currency": "galleons",
+      "priceGalleons": 320,
+      "crystalsAllowed": false
+    },
+    {
+      "id": "recipe_cat_planters",
+      "lockId": "Transfiguration_Category_Planters",
+      "label": "Conjuração: Vasos e Herbologia",
+      "category": "plantas_herbologia",
+      "functionalTag": "crafting",
+      "origin": "shop",
+      "currency": "galleons",
+      "priceGalleons": 600,
+      "crystalsAllowed": false
+    },
+    {
+      "id": "recipe_item_bookcase_classic_01",
+      "lockId": "Transfiguration_Item_Bookcase_Classic_01",
+      "label": "Conjuração: Estante Clássica",
+      "category": "estantes_livros",
+      "functionalTag": "study",
+      "origin": "shop",
+      "currency": "galleons",
+      "priceGalleons": 280,
+      "crystalsAllowed": false
+    },
+    {
+      "id": "recipe_item_brewing_station_t1",
+      "lockId": "Transfiguration_Item_BrewingStation_T1",
+      "label": "Conjuração: Estação de Poções Simples",
+      "category": "pocoes_alquimia",
+      "functionalTag": "crafting",
+      "origin": "shop",
+      "currency": "galleons",
+      "priceGalleons": 950,
+      "crystalsAllowed": false
+    },
+    {
+      "id": "recipe_item_potting_table_small_01",
+      "lockId": "Transfiguration_Item_PottingTable_Small_01",
+      "label": "Conjuração: Mesa de Cultivo Pequena",
+      "category": "plantas_herbologia",
+      "functionalTag": "crafting",
+      "origin": "shop",
+      "currency": "galleons",
+      "priceGalleons": 780,
+      "crystalsAllowed": false
+    }
+  ],
+  "carpentryUnlocks": {
+    "rec_carp_wooden_bench_t1": {
+      "recipeId": "rec_carp_wooden_bench_t1",
+      "itemId": "ls_wooden_bench_t1",
+      "lockId": "Transfiguration_Item_WoodenBench_A_2P",
+      "label": "Banco de Madeira (Marcenaria T1)",
+      "requiredLevel": 1,
+      "requiresSpecialization": false,
+      "origin": "carpentry",
+      "crystalsAllowed": false
+    },
+    "rec_carp_study_chair_t2": {
+      "recipeId": "rec_carp_study_chair_t2",
+      "itemId": "ls_study_chair_t2",
+      "lockId": "Transfiguration_Item_ArmChair_Leather",
+      "label": "Poltrona de Estudo (Marcenaria T2)",
+      "requiredLevel": 12,
+      "requiresSpecialization": false,
+      "origin": "carpentry",
+      "crystalsAllowed": false
+    },
+    "rec_carp_herb_shelf_t3": {
+      "recipeId": "rec_carp_herb_shelf_t3",
+      "itemId": "ls_herb_shelf_t3",
+      "lockId": "Transfiguration_Item_WallPieceShelves_01",
+      "label": "Estante de Ervas e Caldeirões (Marcenaria T3)",
+      "requiredLevel": 22,
+      "requiresSpecialization": false,
+      "origin": "carpentry",
+      "crystalsAllowed": false
+    },
+    "rec_carp_master_workbench_t4": {
+      "recipeId": "rec_carp_master_workbench_t4",
+      "itemId": "ls_master_workbench_t4",
+      "lockId": "Transfiguration_Item_PCTable_PlayersStation",
+      "label": "Bancada Nobre de Artesão (Marcenaria T4)",
+      "requiredLevel": 31,
+      "requiresSpecialization": true,
+      "origin": "carpentry",
+      "crystalsAllowed": false
+    }
+  },
+  "moonstone": {
+    "itemId": "moonstone",
+    "altIds": [
+      "ls_moonstone_ore",
+      "native:moonstone"
+    ],
+    "maxStack": 999,
+    "priceGalleons": 15,
+    "dailyCap": 200,
+    "crystalsAllowed": false
+  }
+}

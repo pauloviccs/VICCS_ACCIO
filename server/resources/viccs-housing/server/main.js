@@ -23,6 +23,13 @@ const { createVillagesCatalog } = require('./villages');
 const { createHousingMapBlips } = require('./map-blips');
 const { registerHousingEvents } = require('./events');
 const { registerHousingCommands } = require('./commands');
+const { loadSanctuaryDefaults, resolveSanctuaryConfig, getTierQuota } = require('./sanctuaryConfig');
+const { createSanctuaryDb, createMemorySanctuaryDb, SANCTUARY_LOCK_IDS } = require('./sanctuaryDb');
+const { createSanctuaryService } = require('./sanctuaryService');
+const { createSanctuaryAccess } = require('./sanctuaryAccess');
+const { createSanctuaryRecipes } = require('./sanctuaryRecipes');
+const sanctuaryScore = require('./sanctuaryScore');
+const sanctuaryExpansions = require('./sanctuaryExpansions');
 
 const logger = console;
 
@@ -159,6 +166,12 @@ async function openCatalog(player, opts = {}) {
     return { ok: true };
 }
 
+let sanctuaryConfig = resolveSanctuaryConfig(loadSanctuaryDefaults(), null);
+let sanctuaryDb = null;
+let sanctuaryService = null;
+let sanctuaryAccess = null;
+let sanctuaryRecipes = null;
+
 function status() {
     const catSummary = catalog.summary();
     return {
@@ -166,17 +179,34 @@ function status() {
         version: constants.RESOURCE_VERSION,
         enabled: config?.featureToggles?.enabled !== false,
         ready,
+        interiorMode: sanctuaryConfig?.interiorMode || 'legacy',
+        sanctuaryAvailable: Boolean(sanctuaryService?.isAvailable?.()),
+        sanctuaryLocksCount: SANCTUARY_LOCK_IDS.length,
+        wallpaperFloorPromised: Boolean(sanctuaryConfig?.wallpaperFloorPromised),
         virtualWorldBase: Number(config?.instancing?.virtualWorldBase || constants.VIRTUAL_WORLD_BASE),
         storageKind: repository?.kind || 'none',
         catalogTotal: catSummary.total,
         shopItems: catSummary.shopEnabledCount,
         cosmeticItems: catSummary.byOrigin?.cosmetic || 0,
+        expansionsCount: sanctuaryExpansions?.listCatalog?.()?.length || 0,
         activeInstances: instanceManager?.getActiveStats?.() || { activeHouses: 0, activeProps: 0, totalOccupants: 0 },
         villages: villagesCatalog?.summary?.() || null,
         mapBlipsCount: mapBlips?.getBlips?.()?.length || 0,
         houseCupIntegration: false,
     };
 }
+
+const sanctuaryApiBundle = {
+    get config() { return sanctuaryConfig; },
+    get db() { return sanctuaryDb; },
+    get service() { return sanctuaryService; },
+    get access() { return sanctuaryAccess; },
+    get recipes() { return sanctuaryRecipes; },
+    get score() { return sanctuaryScore; },
+    get expansions() { return sanctuaryExpansions; },
+    getTierQuota: (tierId) => getTierQuota(sanctuaryConfig, tierId),
+    SANCTUARY_LOCK_IDS,
+};
 
 const housingApi = {
     get service() { return housingService; },
@@ -185,6 +215,7 @@ const housingApi = {
     get instances() { return instanceManager; },
     get villages() { return villagesCatalog; },
     get mapBlips() { return mapBlips; },
+    get sanctuary() { return sanctuaryApiBundle; },
     openHub,
     openShop,
     openDecorate,
@@ -198,6 +229,7 @@ Exports.register('economy', { get: () => housingEconomy });
 Exports.register('instances', { get: () => instanceManager });
 Exports.register('villages', { get: () => villagesCatalog });
 Exports.register('mapBlips', { get: () => mapBlips });
+Exports.register('sanctuary', sanctuaryApiBundle);
 Exports.register('openHub', openHub);
 Exports.register('openShop', openShop);
 Exports.register('openDecorate', openDecorate);
@@ -315,9 +347,30 @@ function createGalleonsCurrencyAdapter({ viccsEconomy, banking, inventory, curre
         if (!ok) {
             logger.warn('[viccs-housing] Fallback para repositório em memória (MySQL indisponível).');
         }
+        try {
+            const sDb = createSanctuaryDb({ mysql, logger });
+            const sOk = await sDb.initSchema();
+            sanctuaryDb = sOk ? sDb : createMemorySanctuaryDb();
+        } catch (err) {
+            logger.warn(`[viccs-housing] Fallback de sanctuaryDb em memória: ${err?.message || String(err)}`);
+            sanctuaryDb = createMemorySanctuaryDb();
+        }
     } else {
         repository = createMemoryHousingRepository();
+        sanctuaryDb = createMemorySanctuaryDb();
         logger.warn('[viccs-housing] hmp-mysql indisponível — usando repositório em memória.');
+    }
+
+    const sanctuaryDefaults = loadSanctuaryDefaults();
+    sanctuaryConfig = resolveSanctuaryConfig(sanctuaryDefaults, config?.sanctuary || null);
+    sanctuaryService = createSanctuaryService({
+        db: sanctuaryDb,
+        events: typeof Events !== 'undefined' ? Events : null,
+        config: sanctuaryConfig,
+        logger,
+    });
+    if (typeof sanctuaryService.attachEvents === 'function') {
+        sanctuaryService.attachEvents();
     }
 
     const tiers = buildNormalizedTiers();
@@ -328,6 +381,51 @@ function createGalleonsCurrencyAdapter({ viccsEconomy, banking, inventory, curre
         exteriorDefault: config?.instancing?.exteriorDefault || null,
         interiorAnchor: config?.instancing?.interiorAnchor || null,
     });
+
+    const galleonsCurrencyAdapter = createGalleonsCurrencyAdapter({
+        viccsEconomy,
+        banking: hmpBanking,
+        inventory: hmpInventory,
+        currencyId: 'galleons',
+    });
+
+    sanctuaryAccess = createSanctuaryAccess({
+        sanctuaryService,
+        instanceManager,
+        repository,
+        config: sanctuaryConfig,
+        logger,
+    });
+    sanctuaryRecipes = createSanctuaryRecipes({
+        repository,
+        economy: {
+            debitGalleons: (player, amount, ctx) => galleonsCurrencyAdapter.debit(player, amount, ctx),
+            refundGalleons: (player, amount, ctx) => galleonsCurrencyAdapter.credit(player, amount, ctx),
+            getBalanceGalleons: (player) => galleonsCurrencyAdapter.balance(player),
+        },
+        logger,
+    });
+
+    if (typeof Events !== 'undefined' && typeof Events.on === 'function') {
+        Events.on('playerJoin', async (player) => {
+            try {
+                const charId = Number(player?.characterId ?? player?.character_id ?? 0);
+                if (sanctuaryRecipes && charId > 0) {
+                    const unlocked = await sanctuaryRecipes.getPlayerUnlockedLocks(charId);
+                    sanctuaryRecipes.syncPlayerLocks(player, unlocked);
+                }
+            } catch (_) {}
+        });
+        Events.on('playerDisconnect', async (player) => {
+            try {
+                if (sanctuaryAccess) await sanctuaryAccess.handleDisconnect(player);
+            } catch (_) {}
+        });
+        Events.on('resourceStop', (resName) => {
+            if (resName && resName !== constants.RESOURCE_NAME) return;
+            try { sanctuaryService?.stop?.(); } catch (_) {}
+        });
+    }
 
     housingService = createHousingService({
         repository,
@@ -342,13 +440,6 @@ function createGalleonsCurrencyAdapter({ viccsEconomy, banking, inventory, curre
         tiers,
         mysql,
         logger,
-    });
-
-    const galleonsCurrencyAdapter = createGalleonsCurrencyAdapter({
-        viccsEconomy,
-        banking: hmpBanking,
-        inventory: hmpInventory,
-        currencyId: 'galleons',
     });
 
     housingEconomy = createHousingEconomy({
@@ -432,6 +523,13 @@ function createGalleonsCurrencyAdapter({ viccsEconomy, banking, inventory, curre
                 config.advantageCaps = { ...(config.advantageCaps || {}), ...ov.advantageCaps };
             }
             if (ov.score) config.score = { ...(config.score || {}), ...ov.score };
+            if (ov.sanctuary && typeof ov.sanctuary === 'object') {
+                config.sanctuary = { ...(config.sanctuary || {}), ...ov.sanctuary };
+                sanctuaryConfig = resolveSanctuaryConfig(sanctuaryDefaults, config.sanctuary);
+                if (sanctuaryService && typeof sanctuaryService.updateConfig === 'function') {
+                    sanctuaryService.updateConfig(sanctuaryConfig);
+                }
+            }
             if (ov.tiers && typeof ov.tiers === 'object') {
                 for (const [tid, patch] of Object.entries(ov.tiers)) {
                     if (tiers[tid] && patch && typeof patch === 'object') {

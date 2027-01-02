@@ -1,0 +1,56 @@
+{
+  "$schema": "viccs-housing-sanctuary",
+  "$resource": "viccs-housing",
+  "$version": "1.0.0",
+  "$description": "Configuracao padrao do modo Sala Precisa (Sanctuary) no viccs-housing. Rollback imediato para o interior legado via interiorMode: 'legacy'. Papel de parede/chao permanece desabilitado ate prova em jogo.",
+  "interiorMode": "sanctuary",
+  "saveDebounceMs": 2000,
+  "minScale": 0.5,
+  "maxScale": 2.0,
+  "expansionsFollowHouseOnSale": false,
+  "wallpaperFloorPromised": false,
+  "tiers": {
+    "cottage_entry": {
+      "maxObjects": 120,
+      "maxWings": 1,
+      "maxVivariums": 1
+    },
+    "hogsmeade_home": {
+      "maxObjects": 300,
+      "maxWings": 2,
+      "maxVivariums": 2
+    },
+    "manor_prestige": {
+      "maxObjects": 600,
+      "maxWings": 3,
+      "maxVivariums": 4
+    }
+  },
+  "market": {
+    "feePercent": 5,
+    "allowDirectTradeBeforeApply": true,
+    "allowMarketAfterApply": false
+  },
+  "moonstone": {
+    "priceGalleons": 15,
+    "dailyCap": 200,
+    "maxStack": 999
+  },
+  "expansionPrices": {
+    "ala_1": 4000,
+    "ala_2": 12000,
+    "ala_3": 28000,
+    "vivarium_forest": 9000,
+    "vivarium_grasslands": 11000,
+    "vivarium_coastal": 15000,
+    "vivarium_swamp": 18000,
+    "dressing_01": 1500,
+    "dressing_02": 2000,
+    "dressing_03": 2500,
+    "dressing_04": 3000,
+    "lighting_unlock": 3500,
+    "preset_study": 6500,
+    "preset_herbology": 14500,
+    "preset_creatures": 22000
+  }
+}

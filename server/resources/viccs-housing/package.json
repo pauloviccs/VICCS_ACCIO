@@ -13,6 +13,7 @@
       "shared/grid-math.js",
       "client/camera.js",
       "client/decorate-mode.js",
+      "client/sanctuary-locks.js",
       "client/main.js"
     ],
     "files": [
@@ -28,6 +29,7 @@
       "instances",
       "villages",
       "mapBlips",
+      "sanctuary",
       "openHub",
       "openShop",
       "openDecorate",

@@ -1,5 +1,19 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.75] — 2027-01-01
+
+### Wave `1.21.1.0.0.14o`: Housing — Sala Precisa (`Sanctuary`) — Frentes A–F, QA Read-Only & Pacote Auditado
+- **Frente A (`sanctuaryDb.js`, `sanctuaryService.js`):** 13 locks nativos explícitos (`normalizeAllLocks`), `roomId = "house:" + houseId`, tabelas próprias (`viccs_house_sanctuary_layouts`, `viccs_house_sanctuary_history`, `viccs_house_expansion_ops`), debounce `2000 ms`, rollback versionado, `backupLegacyLayout` read-only (`viccs_house_layouts` preservado), `getRoomId`, `updateConfig` e `deleteExpansionOp`.
+- **Frente B (`sanctuaryAccess.js`):** ACL `owner`/`decorator`/`visitor`, `returnDoor` real obrigatório, desconexão do dono apenas revoga editor (visitante permanece read-only), `unloadIfEmpty` ao sair o último.
+- **Frente C (`config/recipes.default.json`, `sanctuaryRecipes.js`, `client/sanctuary-locks.js`):** starter locks + loja/Marcenaria sincronizados no login via `Doors.setLock`, Moonstone (`maxStack: 999`, `dailyCap: 200`, `15 G`, Galeões), `guardNoCrystalProgression`.
+- **Frente D (`config/sanctuary.default.json`, `sanctuaryConfig.js`, `config/balance.manifest.json`):** `interiorMode: 'legacy'|'sanctuary'`, `wallpaperFloorPromised: false`, quotas `120/300/600` (`1/2/3` alas, `1/2/4` viveiros), `25` novos campos (`Sala Precisa` + `Expansões`) com hot-reload `5s`.
+- **Frente E (`sanctuaryScore.js`):** prestígio puro (`allowHouseCupPoints: false`), anti-spam (`1..3`=100%, `4..6`=40%, `7+`=0%), validação de escala/bounds e `enforceAntiAbuse`.
+- **Frente F (`config/expansions.default.json`, `sanctuaryExpansions.js`):** escrituras sobre os 13 locks (`Ala I→II→III`, `4` viveiros com zero criaturas de brinde, `dressing_01..04`, `lighting_unlock`, `3` presets `6500/14500/22000`), Galeões apenas em progressão, Mercado Global `5%` escrow antes de aplicar, aplicação atômica/idempotente com `refundItem`.
+- **Fixes QA Read-Only (`server/main.js`, `sanctuaryExpansions.js`, `sanctuaryDb.js`, `sanctuaryService.js`):** corrigido blocker de boot (`createSanctuaryExpansions` -> import direto do módulo), contrato único `db.recordExpansionOp(opPayload)` + `deleteExpansionOp`, `sanctuaryService.{getRoomId,updateConfig}`, `galleonsCurrencyAdapter` criado antes de `createSanctuaryRecipes` e preços de presets alinhados.
+- **Verificação & Pacote:** **`97/97` pass** (`viccs-housing` + `fix-14o-sanctuary-housing.test.js` + `housing-integration.test.js`), **`34/34` pass** (`web_accio_adminDashboard`), `START_SERVER_OK`. `server_1.21.1.0.0.14o.zip` (`242.929.296` B, `3.136` entradas, `82` overrides, SHA-256 `688a368da6df6aa33aa44e9993d2b10845b6bd0ab3868faeabd1e5957f45513b`, `CRC=OK LEAKS=0 BOM=0 MANIFEST_NO_BOM=True RES_COUNT=49 CF_MODS=16`), rollback `pre_14o_14n`.
+
+---
+
 ## [0.4.74] — 2027-01-01
 
 ### Wave `1.21.1.0.0.14n`: PvP HUD Igual aos Mobs, Debuffs Pesados + `Imperius` (`Mente Controlada`), VFX no Alvo para Todos & Layout Ajustável

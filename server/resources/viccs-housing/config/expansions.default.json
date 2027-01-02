@@ -1,0 +1,367 @@
+{
+  "$schema": "viccs-housing-expansions",
+  "$version": "1.0.0",
+  "$description": "Catalogo de escrituras de expansao sobre os 13 locks nativos do Santuario. Alas e viveiros sao exclusivamente em Galeoes via housing_broker; cosmeticos ficam em housing_shop; presets combinam os mesmos locks com a mesma validacao de dono, tier e pre-requisito.",
+  "market": {
+    "escrowFeePercent": 5,
+    "tradableBeforeApply": true,
+    "boundAfterApply": true
+  },
+  "defaults": {
+    "vivariumLimits": {
+      "maxBeastsPerVivarium": 12,
+      "maxSpeciesPerVivarium": 4,
+      "starterBeastsCount": 0,
+      "grantsBeasts": false
+    },
+    "tierQuotas": {
+      "cottage_entry": {
+        "maxWings": 1,
+        "maxVivariums": 1
+      },
+      "hogsmeade_home": {
+        "maxWings": 2,
+        "maxVivariums": 2
+      },
+      "manor_prestige": {
+        "maxWings": 3,
+        "maxVivariums": 4
+      }
+    }
+  },
+  "nativeLocks": [
+    "Nurture_SancExpansion01",
+    "Nurture_SancExpansion02",
+    "Nurture_SancExpansion03",
+    "DEV_Nurture_SancExpansion03Available",
+    "Nurture_BiomeUnlock_Forest",
+    "Nurture_BiomeUnlock_Grasslands",
+    "Nurture_BiomeUnlock_Coastal",
+    "Nurture_BiomeUnlock_Swamp",
+    "Nurture_SancInitialDressing01",
+    "Nurture_SancInitialDressing02",
+    "Nurture_SancInitialDressing03",
+    "Nurture_SancInitialDressing04",
+    "SanctuaryLightingAvailable"
+  ],
+  "expansions": [
+    {
+      "id": "ala_1",
+      "itemId": "housing_deed:ala_1",
+      "label": "Escritura — Ala I do Santuário",
+      "description": "Expande o espaço interno principal com a primeira ala adicional do Santuário.",
+      "category": "wing",
+      "sellerAction": "housing_broker",
+      "currency": "galleons",
+      "crystalsAllowed": false,
+      "priceGalleons": 4000,
+      "locks": [
+        "Nurture_SancExpansion01"
+      ],
+      "requires": [],
+      "wingRank": 1,
+      "tradableBeforeApply": true,
+      "boundAfterApply": true,
+      "icon": "fw://resources/viccs-housing/ui/assets/hl/UI_T_ChallengeCardFront_Sanctuary.png"
+    },
+    {
+      "id": "ala_2",
+      "itemId": "housing_deed:ala_2",
+      "label": "Escritura — Ala II do Santuário",
+      "description": "Desbloqueia a segunda ala em cadeia. Exige Ala I já aplicada na residência.",
+      "category": "wing",
+      "sellerAction": "housing_broker",
+      "currency": "galleons",
+      "crystalsAllowed": false,
+      "priceGalleons": 12000,
+      "locks": [
+        "Nurture_SancExpansion02"
+      ],
+      "requires": [
+        "Nurture_SancExpansion01"
+      ],
+      "wingRank": 2,
+      "tradableBeforeApply": true,
+      "boundAfterApply": true,
+      "icon": "fw://resources/viccs-housing/ui/assets/hl/UI_T_ChallengeCardFront_Sanctuary.png"
+    },
+    {
+      "id": "ala_3",
+      "itemId": "housing_deed:ala_3",
+      "label": "Escritura — Ala III do Santuário",
+      "description": "Desbloqueia a terceira ala em cadeia e habilita sua disponibilidade nativa. Exige Ala II aplicada.",
+      "category": "wing",
+      "sellerAction": "housing_broker",
+      "currency": "galleons",
+      "crystalsAllowed": false,
+      "priceGalleons": 28000,
+      "locks": [
+        "Nurture_SancExpansion03",
+        "DEV_Nurture_SancExpansion03Available"
+      ],
+      "requires": [
+        "Nurture_SancExpansion02"
+      ],
+      "wingRank": 3,
+      "tradableBeforeApply": true,
+      "boundAfterApply": true,
+      "icon": "fw://resources/viccs-housing/ui/assets/hl/UI_T_ChallengeCardFront_Sanctuary.png"
+    },
+    {
+      "id": "vivarium_forest",
+      "itemId": "housing_deed:vivarium_forest",
+      "label": "Escritura — Viveiro da Floresta",
+      "description": "Abre o bioma Floresta (até 12 criaturas e 4 espécies). Nenhuma criatura de brinde.",
+      "category": "vivarium",
+      "biome": "forest",
+      "sellerAction": "housing_broker",
+      "currency": "galleons",
+      "crystalsAllowed": false,
+      "priceGalleons": 9000,
+      "locks": [
+        "Nurture_BiomeUnlock_Forest"
+      ],
+      "requires": [],
+      "maxBeastsPerVivarium": 12,
+      "maxSpeciesPerVivarium": 4,
+      "starterBeastsCount": 0,
+      "grantsBeasts": false,
+      "tradableBeforeApply": true,
+      "boundAfterApply": true,
+      "icon": "fw://resources/viccs-housing/ui/assets/hl/UI_T_MapMini_SanctuaryForest_D.png"
+    },
+    {
+      "id": "vivarium_grasslands",
+      "itemId": "housing_deed:vivarium_grasslands",
+      "label": "Escritura — Viveiro dos Campos",
+      "description": "Abre o bioma Campos/Pradaria (até 12 criaturas e 4 espécies). Nenhuma criatura de brinde.",
+      "category": "vivarium",
+      "biome": "grasslands",
+      "sellerAction": "housing_broker",
+      "currency": "galleons",
+      "crystalsAllowed": false,
+      "priceGalleons": 11000,
+      "locks": [
+        "Nurture_BiomeUnlock_Grasslands"
+      ],
+      "requires": [],
+      "maxBeastsPerVivarium": 12,
+      "maxSpeciesPerVivarium": 4,
+      "starterBeastsCount": 0,
+      "grantsBeasts": false,
+      "tradableBeforeApply": true,
+      "boundAfterApply": true,
+      "icon": "fw://resources/viccs-housing/ui/assets/hl/UI_T_MapMini_SanctuaryGrassland_D.png"
+    },
+    {
+      "id": "vivarium_coastal",
+      "itemId": "housing_deed:vivarium_coastal",
+      "label": "Escritura — Viveiro Costeiro",
+      "description": "Abre o bioma Costeiro (até 12 criaturas e 4 espécies). Nenhuma criatura de brinde.",
+      "category": "vivarium",
+      "biome": "coastal",
+      "sellerAction": "housing_broker",
+      "currency": "galleons",
+      "crystalsAllowed": false,
+      "priceGalleons": 15000,
+      "locks": [
+        "Nurture_BiomeUnlock_Coastal"
+      ],
+      "requires": [],
+      "maxBeastsPerVivarium": 12,
+      "maxSpeciesPerVivarium": 4,
+      "starterBeastsCount": 0,
+      "grantsBeasts": false,
+      "tradableBeforeApply": true,
+      "boundAfterApply": true,
+      "icon": "fw://resources/viccs-housing/ui/assets/hl/UI_T_MapMini_SanctuaryCoast_D.png"
+    },
+    {
+      "id": "vivarium_swamp",
+      "itemId": "housing_deed:vivarium_swamp",
+      "label": "Escritura — Viveiro do Pântano",
+      "description": "Abre o bioma Pântano (até 12 criaturas e 4 espécies). Nenhuma criatura de brinde.",
+      "category": "vivarium",
+      "biome": "swamp",
+      "sellerAction": "housing_broker",
+      "currency": "galleons",
+      "crystalsAllowed": false,
+      "priceGalleons": 18000,
+      "locks": [
+        "Nurture_BiomeUnlock_Swamp"
+      ],
+      "requires": [],
+      "maxBeastsPerVivarium": 12,
+      "maxSpeciesPerVivarium": 4,
+      "starterBeastsCount": 0,
+      "grantsBeasts": false,
+      "tradableBeforeApply": true,
+      "boundAfterApply": true,
+      "icon": "fw://resources/viccs-housing/ui/assets/hl/UI_T_MapMini_SanctuarySwamp_D.png"
+    },
+    {
+      "id": "dressing_01",
+      "itemId": "housing_deed:dressing_01",
+      "label": "Pacote Cosmético — Decoração Inicial I",
+      "description": "Libera o conjunto arquitetônico e decorativo inicial I do Santuário.",
+      "category": "cosmetic",
+      "sellerAction": "housing_shop",
+      "currency": "galleons",
+      "crystalsAllowed": true,
+      "priceGalleons": 1500,
+      "priceCrystals": 150,
+      "locks": [
+        "Nurture_SancInitialDressing01"
+      ],
+      "requires": [],
+      "tradableBeforeApply": true,
+      "boundAfterApply": true,
+      "icon": "fw://resources/viccs-housing/ui/assets/hl/UI_T_SancDecorations.png"
+    },
+    {
+      "id": "dressing_02",
+      "itemId": "housing_deed:dressing_02",
+      "label": "Pacote Cosmético — Decoração Inicial II",
+      "description": "Libera o conjunto arquitetônico e decorativo inicial II do Santuário.",
+      "category": "cosmetic",
+      "sellerAction": "housing_shop",
+      "currency": "galleons",
+      "crystalsAllowed": true,
+      "priceGalleons": 2000,
+      "priceCrystals": 200,
+      "locks": [
+        "Nurture_SancInitialDressing02"
+      ],
+      "requires": [],
+      "tradableBeforeApply": true,
+      "boundAfterApply": true,
+      "icon": "fw://resources/viccs-housing/ui/assets/hl/UI_T_SancDecorations.png"
+    },
+    {
+      "id": "dressing_03",
+      "itemId": "housing_deed:dressing_03",
+      "label": "Pacote Cosmético — Decoração Inicial III",
+      "description": "Libera o conjunto arquitetônico e decorativo inicial III do Santuário.",
+      "category": "cosmetic",
+      "sellerAction": "housing_shop",
+      "currency": "galleons",
+      "crystalsAllowed": true,
+      "priceGalleons": 2500,
+      "priceCrystals": 250,
+      "locks": [
+        "Nurture_SancInitialDressing03"
+      ],
+      "requires": [],
+      "tradableBeforeApply": true,
+      "boundAfterApply": true,
+      "icon": "fw://resources/viccs-housing/ui/assets/hl/UI_T_SancDecorations.png"
+    },
+    {
+      "id": "dressing_04",
+      "itemId": "housing_deed:dressing_04",
+      "label": "Pacote Cosmético — Decoração Inicial IV",
+      "description": "Libera o conjunto arquitetônico e decorativo inicial IV do Santuário.",
+      "category": "cosmetic",
+      "sellerAction": "housing_shop",
+      "currency": "galleons",
+      "crystalsAllowed": true,
+      "priceGalleons": 3000,
+      "priceCrystals": 300,
+      "locks": [
+        "Nurture_SancInitialDressing04"
+      ],
+      "requires": [],
+      "tradableBeforeApply": true,
+      "boundAfterApply": true,
+      "icon": "fw://resources/viccs-housing/ui/assets/hl/UI_T_SancDecorations.png"
+    },
+    {
+      "id": "lighting_unlock",
+      "itemId": "housing_deed:lighting_unlock",
+      "label": "Pacote Cosmético — Iluminação do Santuário",
+      "description": "Habilita os controles nativos de iluminação ambiente no Santuário.",
+      "category": "cosmetic",
+      "sellerAction": "housing_shop",
+      "currency": "galleons",
+      "crystalsAllowed": true,
+      "priceGalleons": 3500,
+      "priceCrystals": 350,
+      "locks": [
+        "SanctuaryLightingAvailable"
+      ],
+      "requires": [],
+      "tradableBeforeApply": true,
+      "boundAfterApply": true,
+      "icon": "fw://resources/viccs-housing/ui/assets/hl/UI_T_SancLights.png"
+    },
+    {
+      "id": "preset_study",
+      "itemId": "housing_deed:preset_study",
+      "label": "Preset — Sala de Estudo",
+      "description": "Combina Ala I, Decoração Inicial I e Iluminação do Santuário. Sujeito à mesma validação de dono, tier e pré-requisitos.",
+      "category": "preset",
+      "sellerAction": "housing_shop",
+      "currency": "galleons",
+      "crystalsAllowed": false,
+      "priceGalleons": 6500,
+      "locks": [
+        "Nurture_SancExpansion01",
+        "Nurture_SancInitialDressing01",
+        "SanctuaryLightingAvailable"
+      ],
+      "requires": [],
+      "wingRank": 1,
+      "tradableBeforeApply": true,
+      "boundAfterApply": true,
+      "icon": "fw://resources/viccs-housing/ui/assets/hl/UI_T_MapMini_SanctuaryStudy_D.png"
+    },
+    {
+      "id": "preset_herbology",
+      "itemId": "housing_deed:preset_herbology",
+      "label": "Preset — Ala de Herbologia",
+      "description": "Combina Ala I, Decorações Iniciais II e III e Iluminação do Santuário. Sujeito à mesma validação de dono, tier e pré-requisitos.",
+      "category": "preset",
+      "sellerAction": "housing_shop",
+      "currency": "galleons",
+      "crystalsAllowed": false,
+      "priceGalleons": 14500,
+      "locks": [
+        "Nurture_SancExpansion01",
+        "Nurture_SancInitialDressing02",
+        "Nurture_SancInitialDressing03",
+        "SanctuaryLightingAvailable"
+      ],
+      "requires": [],
+      "wingRank": 1,
+      "tradableBeforeApply": true,
+      "boundAfterApply": true,
+      "icon": "fw://resources/viccs-housing/ui/assets/hl/UI_T_HerbologyCategory.png"
+    },
+    {
+      "id": "preset_creatures",
+      "itemId": "housing_deed:preset_creatures",
+      "label": "Preset — Ala de Criaturas (Floresta)",
+      "description": "Combina Ala I, Viveiro da Floresta e Decoração Inicial IV. Zero criaturas de brinde. Sujeito à mesma validação de dono, tier e pré-requisitos.",
+      "category": "preset",
+      "sellerAction": "housing_shop",
+      "currency": "galleons",
+      "crystalsAllowed": false,
+      "priceGalleons": 22000,
+      "locks": [
+        "Nurture_SancExpansion01",
+        "Nurture_BiomeUnlock_Forest",
+        "Nurture_SancInitialDressing04"
+      ],
+      "requires": [],
+      "wingRank": 1,
+      "biome": "forest",
+      "maxBeastsPerVivarium": 12,
+      "maxSpeciesPerVivarium": 4,
+      "starterBeastsCount": 0,
+      "grantsBeasts": false,
+      "tradableBeforeApply": true,
+      "boundAfterApply": true,
+      "icon": "fw://resources/viccs-housing/ui/assets/hl/UI_T_SanctuaryUtility.png"
+    }
+  ]
+}

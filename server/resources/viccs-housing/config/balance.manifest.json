@@ -69,7 +69,7 @@
       "min": 50,
       "max": 10000,
       "step": 50,
-      "default": 250,
+      "default": 1500,
       "unit": "G"
     },
     {
@@ -80,7 +80,7 @@
       "min": 200,
       "max": 50000,
       "step": 100,
-      "default": 1800,
+      "default": 18000,
       "unit": "G"
     },
     {
@@ -113,7 +113,7 @@
       "min": 100,
       "max": 20000,
       "step": 50,
-      "default": 650,
+      "default": 4500,
       "unit": "G"
     },
     {
@@ -124,7 +124,7 @@
       "min": 500,
       "max": 100000,
       "step": 100,
-      "default": 5500,
+      "default": 55000,
       "unit": "G"
     },
     {
@@ -157,7 +157,7 @@
       "min": 250,
       "max": 50000,
       "step": 100,
-      "default": 1600,
+      "default": 12000,
       "unit": "G"
     },
     {
@@ -168,7 +168,7 @@
       "min": 1000,
       "max": 250000,
       "step": 500,
-      "default": 15000,
+      "default": 150000,
       "unit": "G"
     },
     {

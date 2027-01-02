@@ -1991,6 +1991,146 @@ function closeHudEditor() {
 }
 
 let directorHudHidden = false;
+let housingModeState = { inHouse: false, houseId: null, houseName: '' };
+let weightMobilityState = {
+    usedKg: 0,
+    maxKg: 35,
+    ratio: 0,
+    overloaded: false,
+    mobilityTier: 'normal',
+    speedMultiplier: 1.0,
+    canJog: true,
+    canSprint: true,
+};
+let lastWeightNotifyAt = 0;
+
+function applyWeightMobility(state) {
+    if (state && typeof state === 'object') {
+        weightMobilityState = {
+            ...weightMobilityState,
+            ...state,
+        };
+    }
+    const canJog = weightMobilityState.canJog !== false;
+    const canSprint = weightMobilityState.canSprint !== false;
+    const mult = Number.isFinite(Number(weightMobilityState.speedMultiplier))
+        ? Math.max(0.35, Math.min(1.0, Number(weightMobilityState.speedMultiplier)))
+        : 1.0;
+
+    try {
+        if (typeof LocalPlayerGait !== 'undefined' && LocalPlayerGait) {
+            if (typeof LocalPlayerGait.setWalkDefault === 'function') LocalPlayerGait.setWalkDefault(true);
+            if (typeof LocalPlayerGait.setSprintEnabled === 'function') LocalPlayerGait.setSprintEnabled(canSprint);
+            if (typeof LocalPlayerGait.setJogEnabled === 'function') LocalPlayerGait.setJogEnabled(canJog);
+            if (typeof LocalPlayerGait.setSpeedMultiplier === 'function') LocalPlayerGait.setSpeedMultiplier(mult);
+        }
+    } catch (_) { }
+    try {
+        const gait = typeof LocalPlayer !== 'undefined' ? LocalPlayer?.gait : null;
+        if (gait) {
+            if (typeof gait.setWalkDefault === 'function') gait.setWalkDefault(true);
+            if (typeof gait.setSprintEnabled === 'function') gait.setSprintEnabled(canSprint);
+            if (typeof gait.setJogEnabled === 'function') gait.setJogEnabled(canJog);
+            if (typeof gait.setSpeedMultiplier === 'function') gait.setSpeedMultiplier(mult);
+        }
+    } catch (_) { }
+    try {
+        if (typeof LocalPlayer !== 'undefined' && typeof LocalPlayer?.setSpeedMultiplier === 'function') {
+            LocalPlayer.setSpeedMultiplier(mult);
+        }
+    } catch (_) { }
+    try {
+        if (!canSprint && typeof LocalPlayer?.setSprinting === 'function') LocalPlayer.setSprinting(false);
+        if (!canJog && typeof LocalPlayer?.setJogging === 'function') LocalPlayer.setJogging(false);
+    } catch (_) { }
+
+    const now = Date.now();
+    if (weightMobilityState.overloaded && (now - lastWeightNotifyAt) > 6500) {
+        lastWeightNotifyAt = now;
+        notifyClient('Sua mochila está cheia! Você não consegue correr enquanto estiver sobrecarregado.', 'warn');
+    }
+}
+
+function resolveClientHousingMode(location) {
+    if (housingModeState.inHouse) return true;
+    if (hudMeta?.housingMode || hudMeta?.inHouse) return true;
+    const mmMap = typeof minimapState !== 'undefined' && minimapState ? minimapState.map : '';
+    const mapPath = String(location?.map || location?.level || mmMap || '').toLowerCase();
+    if (mapPath.includes('sanctuary')) return true;
+    return false;
+}
+
+const VOICE_RING_SHAPE_KEY = 'viccs:voice:range_ring';
+let voiceRingTimer = null;
+let voiceRingUpdateTimer = null;
+
+function clearVoiceRangeRing() {
+    if (voiceRingTimer) {
+        clearTimeout(voiceRingTimer);
+        voiceRingTimer = null;
+    }
+    if (voiceRingUpdateTimer) {
+        clearInterval(voiceRingUpdateTimer);
+        voiceRingUpdateTimer = null;
+    }
+    try {
+        if (typeof Shapes !== 'undefined' && typeof Shapes.destroy === 'function') {
+            Shapes.destroy(VOICE_RING_SHAPE_KEY);
+        }
+    } catch (_) { }
+}
+
+function showVoiceRangeRing(tier) {
+    clearVoiceRangeRing();
+    if (typeof Shapes === 'undefined' || typeof Shapes.create !== 'function') return false;
+    const meta = getVoiceTierInfo(tier);
+    const radiusCm = Math.max(150, Math.round((Number(meta.rangeMeters) || 7) * 100));
+    const color = Number(tier) === 0
+        ? '#E6C37A'
+        : (Number(tier) === 2 ? '#A62626' : '#D89B35');
+
+    const getCenter = () => {
+        try {
+            const p = typeof LocalPlayer?.getPosition === 'function' ? LocalPlayer.getPosition() : LocalPlayer?.position;
+            if (p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y))) {
+                return { x: Number(p.x), y: Number(p.y), z: (Number(p.z) || 0) + 18 };
+            }
+        } catch (_) { }
+        return null;
+    };
+
+    const initialCenter = getCenter();
+    if (!initialCenter) return false;
+
+    try {
+        Shapes.create(VOICE_RING_SHAPE_KEY, {
+            type: 'ring',
+            center: initialCenter,
+            radius: radiusCm,
+            thickness: 8,
+            color,
+            fill: false,
+            ground: true,
+        });
+    } catch (_) {
+        return false;
+    }
+
+    voiceRingUpdateTimer = setInterval(() => {
+        const c = getCenter();
+        if (!c) return;
+        try {
+            if (typeof Shapes !== 'undefined' && typeof Shapes.update === 'function') {
+                Shapes.update(VOICE_RING_SHAPE_KEY, { center: c, radius: radiusCm, color });
+            }
+        } catch (_) { }
+    }, 80);
+
+    voiceRingTimer = setTimeout(() => {
+        clearVoiceRangeRing();
+    }, 2500);
+    return true;
+}
 
 function applyRpWalkDefault() {
     try {
@@ -2906,6 +3046,10 @@ function pushHudUpdate() {
         editorOpen: hudEditorOpen,
         allowNativeMenuToggle: false,
         npcTags: collectVisibleNpcNametags(),
+        inHouse: resolveClientHousingMode(location),
+        housingMode: resolveClientHousingMode(location),
+        houseName: housingModeState.houseName || hudMeta.houseName || '',
+        weightMobility: weightMobilityState,
     });
 }
 
@@ -3067,6 +3211,7 @@ function cycleVoiceProximityTier() {
         Events.emitServer('viccs:ui:voice:tierRequest', JSON.stringify({ tier: nextTier }));
     } catch (_) { }
     playLocalVoiceUiCue();
+    showVoiceRangeRing(nextTier);
     pushHudUpdate();
     const meta = getVoiceTierInfo(nextTier);
     notifyClient(`Alcance de voz: ${meta.label} (${meta.rangeMeters} m).`, 'inform');
@@ -7002,8 +7147,41 @@ Events.on('viccs:ui:overlayClosed', (raw) => {
 // Locomoção RP padrão (ArcaneMP 1.21.1): andar padrão, 'C' corrida leve, 'Shift' correr rápido
 applyRpWalkDefault();
 try {
-    Events.on('playerSpawn', () => applyRpWalkDefault());
-    Events.on('hmp:character:loaded', () => applyRpWalkDefault());
+    Events.on('playerSpawn', () => {
+        applyRpWalkDefault();
+        applyWeightMobility();
+    });
+    Events.on('hmp:character:loaded', () => {
+        applyRpWalkDefault();
+        applyWeightMobility();
+    });
+    Events.on('viccs:ui:weightState', (raw) => {
+        const d = parseJsonSafe(raw, null);
+        if (d && typeof d === 'object') {
+            applyWeightMobility(d);
+            if (hudView >= 0 && hudReady) pushHudUpdate();
+        }
+    });
+    Events.on('viccs:housing:house:entered', (raw) => {
+        const d = parseJsonSafe(raw, {});
+        housingModeState = {
+            inHouse: true,
+            houseId: Number(d?.houseId || 0) || null,
+            houseName: String(d?.houseName || d?.label || 'Sua Moradia').trim(),
+        };
+        if (hudView >= 0 && hudReady) pushHudUpdate();
+    });
+    Events.on('viccs:housing:house:left', () => {
+        housingModeState = { inHouse: false, houseId: null, houseName: '' };
+        if (hudMeta) {
+            hudMeta.inHouse = false;
+            hudMeta.housingMode = false;
+        }
+        if (hudView >= 0 && hudReady) pushHudUpdate();
+    });
+    Events.on('resourceStop', (name) => {
+        if (!name || name === 'viccs-ui') clearVoiceRangeRing();
+    });
 } catch (_) { }
 
 Events.on('viccs:npcs:nametags:sync', (raw) => {

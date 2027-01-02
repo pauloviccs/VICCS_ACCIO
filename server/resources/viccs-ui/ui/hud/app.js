@@ -2583,6 +2583,11 @@ function renderHud(data = {}) {
     }
 
     rootEl.classList.toggle('reduce-motion', Boolean(data.reduceMotion));
+    const inHousingMode = Boolean(data.housingMode || data.inHouse);
+    rootEl.classList.toggle('is-housing-mode', inHousingMode);
+    if (inHousingMode && minimapRegionEl) {
+        minimapRegionEl.textContent = data.houseName || 'Sua Moradia';
+    }
     if (!editorOpen && 'layout' in data) {
         applyHudLayout(data.layout || null);
     }
@@ -2696,12 +2701,14 @@ function renderHud(data = {}) {
         drawArcaneRadar(yaw, data.quests?.activeTarget || null, data);
     }
     if (minimapRegionEl) {
-        minimapRegionEl.textContent = formatRegionLabel(
-            data.minimapState || null,
-            data.playerAreaId || data.quests?.activeTarget?.areaId || null,
-            data.playerPos || null,
-            data.playerMapPath || '',
-        );
+        minimapRegionEl.textContent = inHousingMode
+            ? (data.houseName || 'Sua Moradia')
+            : formatRegionLabel(
+                data.minimapState || null,
+                data.playerAreaId || data.quests?.activeTarget?.areaId || null,
+                data.playerPos || null,
+                data.playerMapPath || '',
+            );
     }
 
     if (wandTextEl) {

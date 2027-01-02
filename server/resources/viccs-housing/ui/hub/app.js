@@ -147,8 +147,8 @@
             const empty = document.createElement('p');
             empty.className = 'tier-empty';
             empty.textContent = state.loading
-                ? 'Carregando tiers de moradia do servidor...'
-                : 'Nenhum tier de moradia disponível no momento.';
+                ? 'Carregando moradias...'
+                : 'Nenhuma moradia disponível no momento.';
             els.tierList.appendChild(empty);
             return;
         }
@@ -360,7 +360,7 @@
             { label: 'Conjuntos', pct: Number(bd.setBonus) || 0, verified: false },
             { label: 'Harmonia', pct: Number(bd.harmony) || 0, verified: false },
             { label: 'Uso Funcional', pct: Number(bd.functional) || 0, verified: false },
-            { label: 'Anti-spam', pct: Number(bd.antiSpamPct ?? 100), verified: Boolean(bd.antiSpamVerified ?? true), isSpam: true },
+            { label: 'Harmonia do conjunto', pct: Number(bd.antiSpamPct ?? 100), verified: Boolean(bd.antiSpamVerified ?? true), isSpam: true },
         ];
 
         for (const row of rows) {
@@ -472,16 +472,16 @@
         const inside = Boolean(state.inInstance && hasHouse);
         els.statusBar.classList.toggle('is-inside', inside);
         if (inside) {
-            els.statusText.textContent = `Dentro da instância · VW ${state.virtualWorld || (30000 + (state.house?.id || 0))}`;
-            els.btnEnter.textContent = 'SAIR DA INSTÂNCIA';
+            els.statusText.textContent = 'Dentro da sua moradia';
+            els.btnEnter.textContent = 'SAIR DA MORADIA';
             els.btnEnter.disabled = false;
         } else if (hasHouse) {
-            els.statusText.textContent = 'Fora do castelo · Instância sob demanda';
-            els.btnEnter.textContent = 'ENTRAR NA INSTÂNCIA';
+            els.statusText.textContent = 'Fora do castelo · Refúgio reservado';
+            els.btnEnter.textContent = 'ENTRAR NA MORADIA';
             els.btnEnter.disabled = !Boolean(state.permissions?.canEnter);
         } else {
             els.statusText.textContent = state.loading ? 'Sincronizando dados da moradia...' : 'Nenhuma moradia ativa · Alugue ou compre acima';
-            els.btnEnter.textContent = 'ENTRAR NA INSTÂNCIA';
+            els.btnEnter.textContent = 'ENTRAR NA MORADIA';
             els.btnEnter.disabled = true;
         }
         if (els.btnDecorate) {
@@ -567,6 +567,15 @@
         const r = parseIncomingDetail(ev?.detail);
         if (r?.house) {
             state.house = r.house;
+            if (r.ok) {
+                state.permissions = {
+                    ...state.permissions,
+                    isOwner: true,
+                    canEnter: true,
+                    canDecorate: true,
+                    canUseChest: true,
+                };
+            }
             renderAll();
         }
         handleResultToast(r, 'Operação de moradia concluída!', 'Não foi possível concluir a operação.');
@@ -580,7 +589,7 @@
             state.inInstance = true;
             state.virtualWorld = r.virtualWorld || state.virtualWorld;
             renderInstanceBar();
-            showToast('Você entrou na instância da moradia.');
+            showToast('Você entrou na sua moradia.');
         } else if (r) {
             showToast(r.message || 'Não foi possível entrar na moradia.');
         }
@@ -591,7 +600,7 @@
             state.inInstance = false;
             state.virtualWorld = null;
             renderInstanceBar();
-            showToast('Você saiu da instância da moradia.');
+            showToast('Você saiu da sua moradia.');
         }
     });
     window.addEventListener('housing:error', (ev) => {

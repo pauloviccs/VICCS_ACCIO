@@ -109,6 +109,20 @@ const CAST_DIAG_THROTTLE_MS = 600;
 const LOADOUT_SYNC_SUPPRESS_MS = 700;
 const NATIVE_DUPLICATE_ECHO_MS = 450;
 const GATHERING_SAFETY_TTL_MS = 15000;
+const NATIVE_DAMAGE_ATTRIBUTION_TTL_MS = 2500;
+const NATIVE_DAMAGE_ATTRIBUTION_SPELLS = Object.freeze(new Set([
+    'accio',
+    'levioso',
+    'incendio',
+    'expelliarmus',
+    'confringo',
+    'diffindo',
+    'flipendo',
+    'glacius',
+    'bombarda',
+    'firestorm',
+]));
+const pendingNativeDamageCasts = [];
 const castDiagLastAt = new Map();
 let ready = false;
 let manaDrainTimer = null;
@@ -1288,6 +1302,173 @@ Events.onClient('viccs:spells:slot:cast', (player, rawPayload) => {
     void castFromSlotForPlayer(player, slotIndex, castContext);
 });
 
+function toFiniteVec3(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const x = Number(raw.x);
+    const y = Number(raw.y);
+    const z = Number(raw.z);
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return null;
+    return { x, y, z };
+}
+
+function buildNativeCastContext(payload) {
+    const rawOrigin = payload?.origin ?? payload?.cast?.origin ?? payload?.cast?.wand ?? null;
+    const rawHitPosition = payload?.hitPosition ?? payload?.cast?.hitPosition ?? null;
+    const rawAimYaw = payload?.aimYaw ?? payload?.cast?.aimYaw;
+    const origin = toFiniteVec3(rawOrigin);
+    const hitPosition = toFiniteVec3(rawHitPosition);
+    const aimYawNum = Number(rawAimYaw);
+    const ctx = { isNativeTrigger: true };
+    if (origin) ctx.origin = origin;
+    if (rawAimYaw !== null && rawAimYaw !== undefined && rawAimYaw !== '' && Number.isFinite(aimYawNum)) {
+        ctx.aimYaw = aimYawNum;
+    }
+    if (hitPosition) ctx.hitPosition = hitPosition;
+    return ctx;
+}
+
+function prunePendingNativeDamageCasts(now = Date.now()) {
+    for (let i = pendingNativeDamageCasts.length - 1; i >= 0; i -= 1) {
+        if (now > pendingNativeDamageCasts[i].expiresAt) {
+            pendingNativeDamageCasts.splice(i, 1);
+        }
+    }
+}
+
+function recordNativeDamageCastAttribution(caster, meta, castContext = {}, now = Date.now()) {
+    if (!caster || !meta?.id) return false;
+    const lowerId = String(meta.id).trim().toLowerCase();
+    if (!NATIVE_DAMAGE_ATTRIBUTION_SPELLS.has(lowerId)) return false;
+    if (!((Number(meta.damage) || 0) > 0)) return false;
+    prunePendingNativeDamageCasts(now);
+    const cInfo = readPlayerPositionAndLocation(caster);
+    const origin = toFiniteVec3(castContext.origin) || cInfo.pos;
+    const aimYaw = Number.isFinite(Number(castContext.aimYaw)) ? Number(castContext.aimYaw) : cInfo.yaw;
+    const hitPosition = toFiniteVec3(castContext.hitPosition);
+    const rangeMeters = Math.max(4, Number(meta.rangeMeters) || 18);
+    pendingNativeDamageCasts.push({
+        attacker: caster,
+        attackerId: caster.id ?? null,
+        spellId: meta.id,
+        lowerId,
+        damage: Number(meta.damage) || 0,
+        origin,
+        aimYaw,
+        hitPosition,
+        rangeCm: rangeMeters * 100,
+        virtualWorld: cInfo.virtualWorld,
+        areaId: cInfo.areaId,
+        castAt: now,
+        expiresAt: now + NATIVE_DAMAGE_ATTRIBUTION_TTL_MS,
+        attributedVictims: new Set(),
+    });
+    if (pendingNativeDamageCasts.length > 64) {
+        pendingNativeDamageCasts.splice(0, pendingNativeDamageCasts.length - 64);
+    }
+    return true;
+}
+
+function emitNativeAttributedPvpDamage(victim, amount, sourceNpcId, enemyIdOrMeta) {
+    try {
+        if (!victim || typeof victim !== 'object') return false;
+        const dmg = Number(amount);
+        if (!Number.isFinite(dmg) || dmg <= 0) return false;
+        const npcNum = Number(sourceNpcId);
+        if (sourceNpcId !== null && sourceNpcId !== undefined && sourceNpcId !== '' && Number.isFinite(npcNum) && npcNum > 0) {
+            return false;
+        }
+        const metaObj = enemyIdOrMeta && typeof enemyIdOrMeta === 'object' ? enemyIdOrMeta : null;
+        if (metaObj && ((metaObj.attackerPlayerId !== undefined && metaObj.attackerPlayerId !== null) || metaObj.sourcePlayer || metaObj.attacker)) {
+            return false;
+        }
+        const now = Date.now();
+        prunePendingNativeDamageCasts(now);
+        if (!pendingNativeDamageCasts.length) return false;
+
+        const victimId = victim.id ?? null;
+        const victimKey = victimId !== null && victimId !== undefined ? String(victimId) : '';
+        const vInfo = readPlayerPositionAndLocation(victim);
+        const enemyHint = String(
+            typeof enemyIdOrMeta === 'string'
+                ? enemyIdOrMeta
+                : (metaObj?.spellId || metaObj?.enemyId || ''),
+        ).trim().toLowerCase();
+
+        let best = null;
+        let bestScore = Infinity;
+        for (let i = pendingNativeDamageCasts.length - 1; i >= 0; i -= 1) {
+            const item = pendingNativeDamageCasts[i];
+            if (!item.attacker || item.attacker.connected === false) continue;
+            if (victimKey && item.attackerId !== null && String(item.attackerId) === victimKey) continue;
+            if (victimKey && item.attributedVictims.has(victimKey)) continue;
+            if (item.virtualWorld !== vInfo.virtualWorld) continue;
+            if (item.areaId && vInfo.areaId && String(item.areaId) !== String(vInfo.areaId)) continue;
+
+            let spellExact = false;
+            if (enemyHint) {
+                if (enemyHint === item.lowerId || enemyHint.includes(item.lowerId)) {
+                    spellExact = true;
+                } else {
+                    continue;
+                }
+            }
+
+            let distScore = 500;
+            if (item.hitPosition && vInfo.pos) {
+                const hitDist = Math.hypot(
+                    vInfo.pos.x - item.hitPosition.x,
+                    vInfo.pos.y - item.hitPosition.y,
+                    vInfo.pos.z - item.hitPosition.z,
+                );
+                if (hitDist > 350) continue;
+                distScore = hitDist;
+            } else if (item.origin && vInfo.pos) {
+                const dx = vInfo.pos.x - item.origin.x;
+                const dy = vInfo.pos.y - item.origin.y;
+                const dz = vInfo.pos.z - item.origin.z;
+                const dist = Math.hypot(dx, dy, dz);
+                if (dist > item.rangeCm + 250) continue;
+                if (Number.isFinite(item.aimYaw) && dist > 250) {
+                    const rad = item.aimYaw * (Math.PI / 180);
+                    const horiz = Math.hypot(dx, dy) || 1;
+                    const dot = (dx * Math.cos(rad) + dy * Math.sin(rad)) / horiz;
+                    if (dot < 0.70) continue;
+                    distScore = dist * (1.25 - dot);
+                } else {
+                    distScore = dist;
+                }
+            }
+
+            const ageMs = Math.max(0, now - item.castAt);
+            const score = (spellExact ? 0 : 1000) + distScore + ageMs * 0.25;
+            if (score < bestScore) {
+                bestScore = score;
+                best = item;
+            }
+        }
+        if (!best) return false;
+        if (victimKey) best.attributedVictims.add(victimKey);
+        const pos = vInfo.pos || best.hitPosition || null;
+        Events.emit('viccs:combat:pvpDamage', {
+            attacker: best.attacker,
+            victim,
+            attackerPlayer: best.attacker,
+            victimPlayer: victim,
+            attackerId: best.attackerId,
+            victimId,
+            amount: dmg,
+            damage: dmg,
+            spellId: best.spellId,
+            pos,
+            hitPosition: best.hitPosition || pos,
+            source: 'viccs-spells:native-attribution',
+        });
+        return true;
+    } catch (_) {
+        return false;
+    }
+}
+
 Events.on('hmp:spells:cast', (payload) => {
     const player = payload?.player;
     const charId = Number(payload?.character?.id || Core.characters?.active?.(player)?.id || 0);
@@ -1379,11 +1560,19 @@ Events.on('hmp:spells:cast', (payload) => {
         playerId: player.id,
         characterId: charId,
     });
+    const nativeCastContext = buildNativeCastContext(payload);
     void executeSpellActivation(player, entry, meta, { source: 'native' }).then((outcome) => {
-        if (outcome?.ok && outcome.active !== false && isNativeServerEffectSpell(meta.id)) {
-            void applyCustomSpellWorldEffects(player, meta, { isNativeTrigger: true });
+        if (!outcome?.ok || outcome.active === false) return;
+        if (isNativeServerEffectSpell(meta.id)) {
+            void applyCustomSpellWorldEffects(player, meta, nativeCastContext);
+        } else {
+            recordNativeDamageCastAttribution(player, meta, nativeCastContext);
         }
     });
+});
+
+Events.on('playerDamaged', (victim, amount, sourceNpcId, enemyIdOrMeta) => {
+    emitNativeAttributedPvpDamage(victim, amount, sourceNpcId, enemyIdOrMeta);
 });
 
 Events.on('viccs:needs:manaDepleted', (payload) => {
@@ -1466,6 +1655,11 @@ Events.on('hmp:character:unloading', (payload) => {
 
 Events.on('playerDisconnect', (player) => {
     if (!player) return;
+    for (let i = pendingNativeDamageCasts.length - 1; i >= 0; i -= 1) {
+        if (pendingNativeDamageCasts[i].attackerId === player.id) {
+            pendingNativeDamageCasts.splice(i, 1);
+        }
+    }
     const needsApi = getNeedsApi();
     for (const [cid, pid] of playerByChar.entries()) {
         if (pid === player.id) {

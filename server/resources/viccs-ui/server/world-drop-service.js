@@ -284,6 +284,7 @@ function cloneDynamicDropRecord(record, ts = 0) {
             metadata: it.metadata && typeof it.metadata === 'object' ? { ...it.metadata } : {},
         }));
     }
+    if (Number.isFinite(Number(record.virtualWorld))) copy.virtualWorld = Math.trunc(Number(record.virtualWorld));
     if (record.droppedBy) copy.droppedBy = { ...record.droppedBy };
     return copy;
 }
@@ -324,8 +325,11 @@ function registerDrop(raw) {
             pos,
             expiresAt,
             createdAt: ts,
-            source: 'dynamic',
+            source: input.source === 'death_drop' ? 'death_drop' : 'dynamic',
         };
+        if (Number.isFinite(Number(input.virtualWorld))) {
+            record.virtualWorld = Math.trunc(Number(input.virtualWorld));
+        }
         if (items.length > 0) record.items = items;
         const droppedBy = sanitizeDroppedBy(input.droppedBy);
         if (droppedBy) record.droppedBy = droppedBy;

@@ -87,7 +87,7 @@ test('Housing E2E: comprar -> decorar -> salvar -> relogar -> visita -> ACL -> u
         scoreEngine,
         tiers,
     });
-    const currency = createMockCurrencyProvider({ 101: 10000, 202: 1000 });
+    const currency = createMockCurrencyProvider({ 101: 100000, 202: 5000 });
     const economy = createHousingEconomy({
         catalog,
         repository: repo,
@@ -147,7 +147,7 @@ test('Housing E2E: comprar -> decorar -> salvar -> relogar -> visita -> ACL -> u
         idempotencyKey: 'good_buy_1',
     });
     assert.equal(goodBuy.ok, true);
-    assert.equal((await currency.balance(owner)) < 10000, true);
+    assert.equal((await currency.balance(owner)) < 100000, true);
 
     // 4. Cosmético não pode ser vendido de volta por Galeões
     const cosmeticItem = catalog.query({ origin: 'cosmetic', limit: 1 }).items[0];

@@ -1,5 +1,17 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.76] — 2027-01-02
+
+### Wave `1.21.1.0.0.14p`: Housing Entrada Real/Imersão/Preços, Peso→Mobilidade, Pilar de Luz `190s`, Morte Drop, Polyzone Cor + Hogwarts, Anel de Voz & PvP HUD Real
+- **Housing (`viccs-housing` + `viccs-housing-villages.json`):** `sanctuaryAccess` conectado ao fluxo real (`main.js` → `service.js` → `events.js`); fallback legado real (`Três Vassouras`, `M_FT_OLI_3Broomsticks`); remoção de termos técnicos (`instância`, `VW`, `ACL`, `Dashboard → Moradias`, `/housinganchor`); preços balanceados (`1.500/18.000`, `4.500/55.000`, `12.000/150.000`).
+- **Peso, Drops & Morte (`viccs-ui` + `viccs-core`):** `computeMobilityFromWeight` + `viccs:ui:weightState` bloqueando corrida/sprint com mochila cheia; drops em **pilar de luz vertical** (zero `backdrop-filter`) com TTL **`190 s`**; `dropUnsafeItemsToGround` conectado em `viccs-core/server/main.js` e `downedService.js` preservando `safePins` e `virtualWorld`.
+- **HUD minimalista & Anel de Voz (`viccs-ui`):** `.hud-root.is-housing-mode` oculta minimapa, bússola, missões e relógio dentro da moradia (layout salvo preservado); `Shapes.create('viccs:voice:range_ring', ...)` mostra anel 3D por `2,5 s` ao trocar alcance (`F3`).
+- **Polyzone & Hogwarts (`viccs-zones` + `viccs-zones.json`):** seletor `<input type="color">` + hex + swatches em `/poly` propagado ao mapa (M); adicionada `hogwarts_castle_area` (`#D89B35`, geofence real `332000..380500, -482500..-433000`).
+- **PvP HUD real (`hmp-pvp` + `viccs-spells` + `viccs-core` + `viccs-ui`):** `hmp-pvp/dist/server.js` emite `viccs:combat:pvpDamage` em hits permitidos; `viccs-spells` atribui os `10` feitiços nativos de dano; `mobHealthState` recebe `listPlayers`; `mobGlyphs` emitido por viewer (`excludeSelf: true`).
+- **Verificação & Pacote:** **`162/162` pass** (servidor), **`34/34` pass** (dashboard), `START_SERVER_OK`. `server_1.21.1.0.0.14p.zip` (`243.154.217` B, `3.170` entradas, `127` overrides, SHA-256 `a8f185852434d83038a22ebf4aa05f2a1793be6828336394d3edd07de3df6579`, `CRC=OK LEAKS=0 BOM=0 MANIFEST_NO_BOM=True RES_COUNT=49 CF_MODS=16`), rollback `pre_14p_14o`.
+
+---
+
 ## [0.4.75] — 2027-01-01
 
 ### Wave `1.21.1.0.0.14o`: Housing — Sala Precisa (`Sanctuary`) — Frentes A–F, QA Read-Only & Pacote Auditado

@@ -13,6 +13,16 @@ const COORD_ABS_MAX = 2_000_000;
 const FLOOR_Z_MIN = -150_000;
 const FLOOR_Z_MAX = 150_000;
 const FORBIDDEN_HOGWARTS_RE = /(hogwarts|hw_|dorm|common[_\s-]?room|hospital[_\s-]?wing|great[_\s-]?hall|sanctuary_hw|grifin[oó]ria|sonserina|corvinal|lufa|gryffindor|slytherin|ravenclaw|hufflepuff)/i;
+// Fallback legado verificado em server/data/viccs-locations.json (hogsmeade-three-broomsticks)
+const VERIFIED_LEGACY_INTERIOR_ANCHOR = Object.freeze({
+    map: '/Game/Levels/Overland/Overland',
+    areaId: 'Overland',
+    regionId: 'M_FT_OLI_3Broomsticks',
+    x: 388944.63,
+    y: -514514.63,
+    z: -83260.55,
+    yaw: 0,
+});
 
 function isValidHousingAnchor(anchor) {
     if (!anchor || typeof anchor !== 'object') return false;
@@ -165,7 +175,8 @@ function createInstanceManager({
     logger = null,
     tiers = {},
     exteriorDefault = { x: 0, y: 0, z: 0 },
-    interiorAnchor = { x: 0, y: 0, z: 100 },
+    interiorAnchor = VERIFIED_LEGACY_INTERIOR_ANCHOR,
+    allowLegacyFallback = false,
 } = {}) {
     const activeInstances = new Map(); // houseId -> { houseId, virtualWorld, tierId, occupants: Set, handles: Map, createdAt }
     const playerState = new Map(); // playerId -> { player, houseId, virtualWorld, returnPos, returnRot, returnVirtualWorld }
@@ -228,6 +239,9 @@ function createInstanceManager({
         const tier = tiers && tierId ? tiers[tierId] : null;
         if (isValidHousingAnchor(tier?.interiorAnchor)) return tier.interiorAnchor;
         if (isValidHousingAnchor(liveInteriorAnchor)) return liveInteriorAnchor;
+        if (allowLegacyFallback && isValidHousingAnchor(VERIFIED_LEGACY_INTERIOR_ANCHOR)) {
+            return VERIFIED_LEGACY_INTERIOR_ANCHOR;
+        }
         return null;
     }
 
@@ -248,7 +262,7 @@ function createInstanceManager({
         return {
             interiorAnchor: liveInteriorAnchor ? { ...liveInteriorAnchor } : null,
             exteriorDefault: liveExteriorDefault ? { ...liveExteriorDefault } : null,
-            interiorConfigured: isValidHousingAnchor(liveInteriorAnchor),
+            interiorConfigured: isValidHousingAnchor(liveInteriorAnchor) || (allowLegacyFallback && isValidHousingAnchor(VERIFIED_LEGACY_INTERIOR_ANCHOR)),
         };
     }
 
@@ -261,11 +275,11 @@ function createInstanceManager({
 
         const targetAnchor = resolveAnchorForTier(String(house?.tierId || 'cottage_entry'));
         if (!targetAnchor) {
-            logger?.warn?.(`[viccs-housing][instances] Entrada bloqueada na casa #${hid} (tier=${house?.tierId || '-'}): interiorAnchor não configurado ou inválido (0,0,0).`);
+            logger?.warn?.(`[viccs-housing][instances] Entrada bloqueada na casa #${hid} (tier=${house?.tierId || '-'}): interiorAnchor não configurado ou inválido (0,0,0). Ajuste em Dashboard → Moradias ou /housinganchor.`);
             return {
                 ok: false,
                 code: 'interior_not_configured',
-                message: 'Coordenadas do interior desta moradia ainda não foram configuradas pela equipe (Dashboard → Moradias ou /housinganchor).',
+                message: 'As portas desta moradia ainda estão sendo preparadas pelo Ministério. Tente novamente em breve.',
             };
         }
 
@@ -482,6 +496,7 @@ function createInstanceManager({
 
 module.exports = {
     HOUSING_VW_BASE,
+    VERIFIED_LEGACY_INTERIOR_ANCHOR,
     getHouseVirtualWorld,
     isValidHousingAnchor,
     createInstanceManager,

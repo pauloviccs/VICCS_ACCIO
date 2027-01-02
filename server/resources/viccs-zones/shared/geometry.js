@@ -42,6 +42,22 @@
         return clean;
     }
 
+    function normalizeHexColor(raw) {
+        if (typeof raw !== 'string') return null;
+        const trimmed = raw.trim();
+        if (!trimmed) return null;
+        const m3 = /^#([0-9a-fA-F]{3})$/.exec(trimmed);
+        if (m3) {
+            const [r, g, b] = m3[1].split('');
+            return `#${r}${r}${g}${g}${b}${b}`.toUpperCase();
+        }
+        const m6 = /^#([0-9a-fA-F]{6})$/.exec(trimmed);
+        if (m6) {
+            return `#${m6[1]}`.toUpperCase();
+        }
+        return null;
+    }
+
     function normalizePoint2D(raw) {
         if (!raw || typeof raw !== 'object') return null;
         const x = Number(raw.x);
@@ -702,6 +718,13 @@
         }
 
         normalized.banner = normalizeBanner(rawZone.banner, label);
+        const effectiveDangerLevel = DANGER_PRESETS[rawZone.banner?.dangerLevel]
+            ? rawZone.banner.dangerLevel
+            : (DANGER_PRESETS[rawZone.dangerLevel] ? rawZone.dangerLevel : normalized.banner.dangerLevel);
+        const presetFallbackColor = normalizeHexColor(DANGER_PRESETS[effectiveDangerLevel]?.accentColor) || '#7EB87A';
+        normalized.color = normalizeHexColor(rawZone.color)
+            || normalizeHexColor(rawZone.borderColor)
+            || presetFallbackColor;
         normalized.rules = normalizeRules(rawZone.rules);
         normalized.proceduralMobs = Array.isArray(rawZone.proceduralMobs)
             ? rawZone.proceduralMobs.map((m, idx) => normalizeMobSpawner(m, idx)).filter(Boolean)
@@ -735,6 +758,7 @@
         round2,
         clampNumber,
         sanitizeZoneId,
+        normalizeHexColor,
         normalizePoint2D,
         normalizePoint3D,
         normalizeZoneType,

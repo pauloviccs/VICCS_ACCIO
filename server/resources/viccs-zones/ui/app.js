@@ -68,12 +68,46 @@
         } catch (_) { }
     }
 
+    function normalizeHexColor(raw) {
+        if (typeof raw !== 'string') return null;
+        const trimmed = raw.trim();
+        const m3 = /^#([0-9a-fA-F]{3})$/.exec(trimmed);
+        if (m3) {
+            const [r, g, b] = m3[1].split('');
+            return `#${r}${r}${g}${g}${b}${b}`.toUpperCase();
+        }
+        const m6 = /^#([0-9a-fA-F]{6})$/.exec(trimmed);
+        if (m6) return `#${m6[1]}`.toUpperCase();
+        return null;
+    }
+
+    function resolveZoneColor(zone) {
+        const direct = normalizeHexColor(zone?.color) || normalizeHexColor(zone?.borderColor);
+        if (direct) return direct;
+        const danger = zone?.banner?.dangerLevel || zone?.dangerLevel || 'safe';
+        const presetColor = state.presets.dangerLevels?.[danger]?.accentColor || DANGER_FALLBACK[danger]?.accentColor;
+        return normalizeHexColor(presetColor) || '#D89B35';
+    }
+
+    function applyZoneColorToControls(hexColor) {
+        const normalized = normalizeHexColor(hexColor) || '#D89B35';
+        const picker = $('inp-zone-color-picker');
+        const input = $('inp-zone-color');
+        if (picker) picker.value = normalized;
+        if (input) input.value = normalized;
+        document.querySelectorAll?.('.color-swatch')?.forEach?.((btn) => {
+            const btnHex = normalizeHexColor(btn.dataset?.color);
+            btn.classList?.toggle?.('is-active', btnHex === normalized);
+        });
+    }
+
     function createBlankZone() {
         return {
             zoneId: `zona_${String(Date.now()).slice(-5)}`,
             label: 'Nova Zona',
             type: 'poly',
             enabled: true,
+            color: '#D89B35',
             virtualWorld: 0,
             floorId: null,
             minZ: -1800,
@@ -515,6 +549,7 @@
         $('inp-zone-floor').value = d.floorId !== null && d.floorId !== undefined ? String(d.floorId) : '';
         $('inp-zone-minz').value = Number(d.minZ ?? -1800);
         $('inp-zone-maxz').value = Number(d.maxZ ?? 400);
+        applyZoneColorToControls(resolveZoneColor(d));
         $('chk-debug-preview').checked = state.debugPreview;
 
         $('geo-poly-box').classList.toggle('hidden', d.type !== 'poly');
@@ -872,6 +907,9 @@
         d.floorId = floorRaw === '' ? null : Math.trunc(Number(floorRaw));
         d.minZ = Number($('inp-zone-minz').value);
         d.maxZ = Number($('inp-zone-maxz').value);
+        d.color = normalizeHexColor($('inp-zone-color')?.value)
+            || normalizeHexColor($('inp-zone-color-picker')?.value)
+            || resolveZoneColor(d);
 
         if (d.type === 'box') {
             d.center = { x: Number($('inp-box-x').value) || 0, y: Number($('inp-box-y').value) || 0, z: (d.minZ + d.maxZ) * 0.5 };
@@ -984,6 +1022,39 @@
             syncDraftFromInputs();
             renderGeometryTab();
             pushPreviewToClient();
+        });
+        $('inp-zone-color-picker')?.addEventListener('input', (e) => {
+            const hex = normalizeHexColor(e.target.value);
+            if (!hex) return;
+            state.draft.color = hex;
+            applyZoneColorToControls(hex);
+            pushPreviewToClient();
+        });
+        $('inp-zone-color')?.addEventListener('input', (e) => {
+            const hex = normalizeHexColor(e.target.value);
+            if (!hex) return;
+            state.draft.color = hex;
+            const picker = $('inp-zone-color-picker');
+            if (picker) picker.value = hex;
+            document.querySelectorAll?.('.color-swatch')?.forEach?.((btn) => {
+                btn.classList?.toggle?.('is-active', normalizeHexColor(btn.dataset?.color) === hex);
+            });
+            pushPreviewToClient();
+        });
+        $('inp-zone-color')?.addEventListener('change', (e) => {
+            const hex = normalizeHexColor(e.target.value) || resolveZoneColor(state.draft);
+            state.draft.color = hex;
+            applyZoneColorToControls(hex);
+            pushPreviewToClient();
+        });
+        document.querySelectorAll?.('.color-swatch')?.forEach?.((btn) => {
+            btn.addEventListener('click', () => {
+                const hex = normalizeHexColor(btn.dataset?.color);
+                if (!hex) return;
+                state.draft.color = hex;
+                applyZoneColorToControls(hex);
+                pushPreviewToClient();
+            });
         });
         $('chk-debug-preview')?.addEventListener('change', (e) => {
             state.debugPreview = e.target.checked;

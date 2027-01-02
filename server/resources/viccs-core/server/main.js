@@ -356,6 +356,7 @@ const downedService = createDownedService({
     repository: createMysqlDownedRepository({ mysql: MySQL, logger }),
     inventoryService: {
         purgeUnsafeItems: (...args) => ecosystem.getApi('viccs-ui')?.inventoryGrid?.purgeUnsafeItems?.(...args),
+        dropUnsafeItemsToGround: (...args) => ecosystem.getApi('viccs-ui')?.inventoryGrid?.dropUnsafeItemsToGround?.(...args),
     },
     getRoleInfo: (player) => roleBridge.getPlayerRoleInfo(player),
     getCharacterId: (player) => Number(Core?.characters?.active?.(player)?.id || 0),
@@ -524,6 +525,7 @@ const mobHealthState = createMobHealthStateTracker({
     resolvePlayerPos: resolvePlayerPosForCore,
     resolvePlayerMaxHp,
     resolvePlayerHealth: resolvePlayerHealthForCore,
+    listPlayers: () => (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getAll === 'function' ? PlayerManager.getAll() : []),
     logger,
 });
 

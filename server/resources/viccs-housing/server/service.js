@@ -17,10 +17,10 @@ const DEFAULT_TIERS = Object.freeze({
         name: 'Casa de Entrada',
         label: 'Casa de Entrada',
         maxProps: 60,
-        rentPrice: 250,
-        buyPrice: 1800,
-        rentGalleons: 250,
-        buyGalleons: 1800,
+        rentPrice: 1500,
+        buyPrice: 18000,
+        rentGalleons: 1500,
+        buyGalleons: 18000,
         description: 'Residência inicial fora do castelo.',
     }),
     hogsmeade_home: Object.freeze({
@@ -28,10 +28,10 @@ const DEFAULT_TIERS = Object.freeze({
         name: 'Casa em Hogsmeade',
         label: 'Casa em Hogsmeade',
         maxProps: 120,
-        rentPrice: 650,
-        buyPrice: 5500,
-        rentGalleons: 650,
-        buyGalleons: 5500,
+        rentPrice: 4500,
+        buyPrice: 55000,
+        rentGalleons: 4500,
+        buyGalleons: 55000,
         description: 'Moradia acolhedora na vila bruxa.',
     }),
     manor_prestige: Object.freeze({
@@ -39,10 +39,10 @@ const DEFAULT_TIERS = Object.freeze({
         name: 'Mansão de Prestígio',
         label: 'Mansão de Prestígio',
         maxProps: 220,
-        rentPrice: 1600,
-        buyPrice: 15000,
-        rentGalleons: 1600,
-        buyGalleons: 15000,
+        rentPrice: 12000,
+        buyPrice: 150000,
+        rentGalleons: 12000,
+        buyGalleons: 150000,
         description: 'Propriedade ampla para colecionadores.',
     }),
 });
@@ -124,6 +124,10 @@ function createHousingService({
     repository,
     catalog = null,
     instanceManager = null,
+    sanctuaryAccess = null,
+    sanctuaryService = null,
+    getSanctuaryConfig = null,
+    events = undefined,
     permissions = defaultPermissions,
     scoreEngine = defaultScore,
     config = {},
@@ -134,6 +138,66 @@ function createHousingService({
 } = {}) {
     if (!repository) {
         throw new Error('createHousingService exige repository.');
+    }
+
+    const eventBus = events !== undefined ? events : (typeof Events !== 'undefined' ? Events : null);
+
+    function emitHousingEvent(eventName, payload) {
+        try {
+            if (eventBus && typeof eventBus.emit === 'function') {
+                eventBus.emit(eventName, payload);
+            }
+        } catch (err) {
+            logger?.warn?.(`[viccs-housing] Falha ao emitir ${eventName}: ${err?.message || String(err)}`);
+        }
+    }
+
+    function resolvePlayerIdForEvent(player) {
+        const raw = player?.id ?? player?.playerId ?? player?.characterId ?? player?.character_id;
+        return raw !== undefined && raw !== null ? raw : null;
+    }
+
+    function shouldUseSanctuary() {
+        const sancCfg = typeof getSanctuaryConfig === 'function' ? getSanctuaryConfig() : null;
+        if (sancCfg?.interiorMode !== 'sanctuary') return false;
+        if (!sanctuaryAccess || typeof sanctuaryAccess.enterHouse !== 'function') return false;
+        if (sanctuaryService && typeof sanctuaryService.isAvailable === 'function') {
+            return Boolean(sanctuaryService.isAvailable());
+        }
+        if (typeof sanctuaryAccess.isAvailable === 'function') {
+            return Boolean(sanctuaryAccess.isAvailable());
+        }
+        const api = globalThis.Sanctuary;
+        return Boolean(api && typeof api.load === 'function' && typeof api.get === 'function');
+    }
+
+    function resolveHouseExteriorDoor(house) {
+        const candidate = house?.returnDoor || house?.exteriorPos || house?.doorPos || null;
+        if (!candidate || typeof candidate !== 'object') return undefined;
+        const x = Number(candidate.x);
+        const y = Number(candidate.y);
+        const z = Number(candidate.z);
+        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return undefined;
+        return {
+            x,
+            y,
+            z,
+            yaw: Number.isFinite(Number(candidate.yaw)) ? Number(candidate.yaw) : 0,
+            virtualWorld: Number.isSafeInteger(Number(candidate.virtualWorld)) && Number(candidate.virtualWorld) >= 0
+                ? Number(candidate.virtualWorld)
+                : 0,
+            areaId: String(candidate.areaId ?? house?.areaId ?? ''),
+            regionId: String(candidate.regionId ?? house?.regionId ?? ''),
+        };
+    }
+
+    function hasPlayerValidPosition(player) {
+        if (!player || typeof player !== 'object') return false;
+        const pos = typeof player.getPosition === 'function' ? player.getPosition() : player.position;
+        const x = Number(pos?.x ?? player.x);
+        const y = Number(pos?.y ?? player.y);
+        const z = Number(pos?.z ?? player.z);
+        return Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z) && Math.hypot(x, y, z) >= 10;
     }
 
     const activeSeasonKey = String(config?.seasonKey || 'S1');
@@ -282,12 +346,15 @@ function createHousingService({
         };
     }
 
-    async function enterHouse(player, houseId, { isStaff, areaId, regionId } = {}) {
+    async function enterHouse(player, houseId, { isStaff, areaId, regionId, returnDoor } = {}) {
         if (areaId || regionId) {
             permissions.assertOutsideHogwarts(areaId, regionId);
         }
         const cid = toCharId(player);
-        const house = await repository.getHouseById(houseId);
+        let house = Number(houseId) > 0 ? await repository.getHouseById(houseId) : null;
+        if (!house && !(Number(houseId) > 0) && cid > 0) {
+            house = await repository.getHouseByOwner(cid);
+        }
         if (!house) return { ok: false, code: 'house_not_found' };
 
         const members = await repository.listMembers(house.id);
@@ -295,17 +362,74 @@ function createHousingService({
             return { ok: false, code: 'enter_forbidden' };
         }
 
+        if (shouldUseSanctuary()) {
+            const resolvedDoor = returnDoor !== undefined
+                ? returnDoor
+                : (hasPlayerValidPosition(player) ? undefined : resolveHouseExteriorDoor(house));
+            const sancRes = await sanctuaryAccess.enterHouse({
+                player,
+                house,
+                returnDoor: resolvedDoor,
+                allowExpiredOwner: isStaffPlayer(player, isStaff),
+            });
+            if (sancRes?.ok) {
+                emitHousingEvent('viccs:housing:playerEnteredHouse', {
+                    playerId: resolvePlayerIdForEvent(player),
+                    houseId: house.id,
+                    roomId: sancRes.roomId || null,
+                    houseName: house.title || house.name || '',
+                    tierId: house.tierId || '',
+                });
+            }
+            return { ...sancRes, mode: 'sanctuary', house };
+        }
+
         const layoutItems = await repository.listLayoutItems(house.id);
         if (!instanceManager) {
-            return { ok: true, house, layoutCount: layoutItems.length, virtualWorld: 30000 + house.id };
+            const payload = { ok: true, mode: 'legacy', house, layoutCount: layoutItems.length, virtualWorld: 30000 + house.id };
+            emitHousingEvent('viccs:housing:playerEnteredHouse', {
+                playerId: resolvePlayerIdForEvent(player),
+                houseId: house.id,
+                roomId: null,
+                houseName: house.title || house.name || '',
+                tierId: house.tierId || '',
+            });
+            return payload;
         }
         const entered = await instanceManager.enter(player, house, layoutItems, catalog);
-        return { ...entered, house };
+        if (entered?.ok) {
+            emitHousingEvent('viccs:housing:playerEnteredHouse', {
+                playerId: resolvePlayerIdForEvent(player),
+                houseId: house.id,
+                roomId: null,
+                houseName: house.title || house.name || '',
+                tierId: house.tierId || '',
+            });
+        }
+        return { ...entered, mode: 'legacy', house };
     }
 
     async function leaveHouse(player) {
+        const sancSession = sanctuaryAccess?.getSession ? sanctuaryAccess.getSession(player) : null;
+        if (sancSession && typeof sanctuaryAccess.exitHouse === 'function') {
+            const exited = await sanctuaryAccess.exitHouse(player);
+            if (exited?.ok) {
+                emitHousingEvent('viccs:housing:playerLeftHouse', {
+                    playerId: resolvePlayerIdForEvent(player),
+                    houseId: exited.houseId ?? sancSession.houseId ?? null,
+                });
+            }
+            return exited;
+        }
         if (!instanceManager) return { ok: true, restoredVirtualWorld: 0 };
-        return instanceManager.leave(player);
+        const left = await instanceManager.leave(player);
+        if (left?.ok) {
+            emitHousingEvent('viccs:housing:playerLeftHouse', {
+                playerId: resolvePlayerIdForEvent(player),
+                houseId: left.houseId ?? null,
+            });
+        }
+        return left;
     }
 
     async function validateAndApplyLayoutOp(player, houseId, op = {}, { isStaff } = {}) {
@@ -632,6 +756,9 @@ function createHousingService({
         const ranking = await getRanking();
         const instanceStats = instanceManager ? instanceManager.getActiveStats() : { activeHouses: 0, activeProps: 0, totalOccupants: 0 };
         const playerInstance = instanceManager ? instanceManager.getPlayerInstance(cid) : null;
+        const sanctuarySession = sanctuaryAccess?.getSession ? sanctuaryAccess.getSession(player) : null;
+        const insideSanctuary = Boolean(sanctuarySession && activeHouse && Number(sanctuarySession.houseId) === Number(activeHouse.id));
+        const insideLegacy = Boolean(playerInstance && activeHouse && Number(playerInstance.houseId) === Number(activeHouse.id));
 
         return {
             ok: true,
@@ -645,8 +772,9 @@ function createHousingService({
             inventory,
             score,
             ranking,
-            inInstance: Boolean(playerInstance && activeHouse && playerInstance.houseId === activeHouse.id),
-            virtualWorld: playerInstance?.virtualWorld || null,
+            inInstance: insideSanctuary || insideLegacy,
+            roomId: insideSanctuary ? sanctuarySession.roomId : null,
+            virtualWorld: insideLegacy ? (playerInstance?.virtualWorld || null) : null,
             instanceStats,
             permissions: {
                 isOwner: Boolean(activeHouse && activeHouse.ownerCharacterId === cid),

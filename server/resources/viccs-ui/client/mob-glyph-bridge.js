@@ -242,8 +242,20 @@
             return 'normal';
         }
 
+        function resolveLocalPlayerRef() {
+            if (localPlayer && typeof localPlayer === 'object') return localPlayer;
+            try {
+                if (typeof LocalPlayer !== 'undefined' && LocalPlayer && typeof LocalPlayer === 'object') {
+                    return LocalPlayer;
+                }
+            } catch (_) {}
+            return null;
+        }
+
         function getLocalPlayerId() {
-            return extractEntityId(localPlayer);
+            const lp = resolveLocalPlayerRef();
+            if (!lp) return null;
+            return extractEntityId(lp);
         }
 
         function isSelfEntry(entry) {
@@ -293,7 +305,8 @@
             } catch (_) {}
             let refPos = null;
             try {
-                refPos = (localPlayer && typeof localPlayer.getPosition === 'function' ? localPlayer.getPosition() : null)
+                const lp = resolveLocalPlayerRef();
+                refPos = (lp && (typeof lp.getPosition === 'function' ? lp.getPosition() : lp.position))
                     || captured?.position
                     || null;
             } catch (_) {

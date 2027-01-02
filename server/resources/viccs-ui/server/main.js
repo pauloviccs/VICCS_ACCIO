@@ -484,6 +484,7 @@ const inventoryGridService = createInventoryGridService({
     getItemsCatalog: () => getOptApi('viccs-items')?.catalog || null,
     getLifeskillsApi: () => getOptApi('viccs-lifeskills')?.potions || null,
     getWorldDropService: () => worldDropService,
+    dropExpireMs: 190000,
     notify,
     audioCue,
     logger,
@@ -2451,6 +2452,24 @@ async function emitHudMeta(playerOrId) {
         }
     } catch (_) { }
 
+    let inHouse = false;
+    let houseName = '';
+    try {
+        const vw = Number(typeof player.getVirtualWorld === 'function' ? player.getVirtualWorld() : (player.virtualWorld ?? 0)) || 0;
+        if (vw >= 30000) inHouse = true;
+        const housingApi = getOptApi('viccs-housing');
+        const inst = typeof housingApi?.instances?.getPlayerInstance === 'function'
+            ? housingApi.instances.getPlayerInstance(player.id)
+            : null;
+        const sancSession = typeof housingApi?.sanctuary?.access?.getSession === 'function'
+            ? housingApi.sanctuary.access.getSession(player)
+            : null;
+        if (inst || sancSession) {
+            inHouse = true;
+            houseName = String(inst?.houseName || sancSession?.houseName || '').trim();
+        }
+    } catch (_) { }
+
     const payload = buildHudPayload({
         hasCharacter: Boolean(onb.hasCharacter),
         house: char.house || snapshot?.house || config.theme?.defaultHouse,
@@ -2460,6 +2479,9 @@ async function emitHudMeta(playerOrId) {
         galleons: res.galleons ?? null,
         level,
     });
+    payload.inHouse = inHouse;
+    payload.housingMode = inHouse;
+    payload.houseName = houseName || (inHouse ? 'Sua Moradia' : '');
     if (xpCurrent !== null) payload.xpCurrent = xpCurrent;
     if (xpNextLevel !== null) payload.xpNextLevel = xpNextLevel;
     if (xpPercent !== null) payload.xpPercent = xpPercent;
@@ -3120,12 +3142,25 @@ Events.on('viccs:server:restart:saving', (p) => {
 // ── Desmaio 90s + Glifo de Mob Morrendo (Frente D) ──
 let mobGlyphSyncTimer = null;
 
+function broadcastMobGlyphsPerViewer(tracker) {
+    if (!tracker || typeof tracker.getVisibleGlyphs !== 'function') return;
+    const players = (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getAll === 'function')
+        ? PlayerManager.getAll()
+        : [];
+    if (!Array.isArray(players) || players.length === 0) return;
+    for (const viewer of players) {
+        if (!viewer || viewer.connected === false || typeof viewer.emit !== 'function') continue;
+        try {
+            const entries = tracker.getVisibleGlyphs({ viewerId: viewer.id, excludeSelf: true });
+            viewer.emit('viccs:ui:hud:mobGlyphs', JSON.stringify({ entries: Array.isArray(entries) ? entries : [] }));
+        } catch (_) { }
+    }
+}
+
 Events.on('viccs:mob:stateChanged', () => {
     try {
         const tracker = ViccsCore?.mobHealthState;
-        if (typeof tracker?.getVisibleGlyphs === 'function') {
-            broadcastUiEventAll('viccs:ui:hud:mobGlyphs', { entries: tracker.getVisibleGlyphs() });
-        }
+        broadcastMobGlyphsPerViewer(tracker);
     } catch (_) { }
 });
 
@@ -3138,7 +3173,7 @@ function startMobGlyphSyncTimer() {
             const res = typeof tracker.syncActiveMobs === 'function' ? tracker.syncActiveMobs() : null;
             const visible = typeof tracker.getVisibleGlyphs === 'function' ? tracker.getVisibleGlyphs() : [];
             if ((res && (res.transitioned > 0 || res.removed > 0)) || visible.length > 0) {
-                broadcastUiEventAll('viccs:ui:hud:mobGlyphs', { entries: visible });
+                broadcastMobGlyphsPerViewer(tracker);
             }
         } catch (_) { }
     }, 500);

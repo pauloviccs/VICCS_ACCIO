@@ -528,7 +528,7 @@ test('Item 5: primeira casa sem houseId, crystalsApi real (spendForPlayer/credit
         },
     };
     const currency = {
-        _bal: 10000,
+        _bal: 25000,
         async balance() { return this._bal; },
         async debit(_p, amount) {
             if (this._bal < amount) return false;
@@ -561,7 +561,7 @@ test('Item 5: primeira casa sem houseId, crystalsApi real (spendForPlayer/credit
     });
     assert.equal(first.ok, true);
     assert.equal(first.house.tierId, 'cottage_entry');
-    assert.equal(first.balanceGalleons, 9750);
+    assert.equal(first.balanceGalleons, 23500);
     assert.equal(first.balanceCrystals, 500);
 
     // 2. Renovação lê rentExpiresAt string SQL (sem NaN)

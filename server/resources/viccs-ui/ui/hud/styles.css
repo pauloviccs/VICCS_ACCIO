@@ -1912,6 +1912,25 @@ body.hud-editor-active {
     display: none !important;
 }
 
+/* Modo imersivo ultra-minimalista dentro da moradia (preserva hud-layout salvo ao sair) */
+.hud-root.is-housing-mode:not(.editor-mode) #hud-compass-wrap,
+.hud-root.is-housing-mode:not(.editor-mode) #hud-bottom-left,
+.hud-root.is-housing-mode:not(.editor-mode) #hud-minimap,
+.hud-root.is-housing-mode:not(.editor-mode) #hud-quest-card,
+.hud-root.is-housing-mode:not(.editor-mode) #hud-season-clock {
+    display: none !important;
+}
+
+.hud-root.is-housing-mode:not(.editor-mode) #hud-bottom-right {
+    opacity: 0.72;
+    transition: opacity 0.2s ease;
+}
+
+.hud-root.is-housing-mode:not(.editor-mode) #hud-vitals {
+    opacity: 0.85;
+    transition: opacity 0.2s ease;
+}
+
 .hud-root.editor-mode [data-hud-widget].hud-widget-hidden {
     display: block !important;
     opacity: 0.36;

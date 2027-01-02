@@ -650,7 +650,25 @@ function createDownedService({
         return dest;
     }
 
-    async function runPurge(charId, player, { keepSafeSlots, reason }) {
+    async function runPurge(charId, player, { keepSafeSlots, reason, statePos = null }) {
+        const dropFn = inventoryService?.dropUnsafeItemsToGround;
+        if (typeof dropFn === 'function') {
+            try {
+                const pos = readPlayerPos(player) || statePos || null;
+                const rawVw = player?.virtualWorld ?? player?.dimension ?? 0;
+                const virtualWorld = Number.isFinite(Number(rawVw)) ? Math.trunc(Number(rawVw)) : 0;
+                return await Promise.resolve(dropFn(player, {
+                    characterId: charId,
+                    keepSafeSlots: Boolean(keepSafeSlots),
+                    maxSafeSlots: safeSlotLimit,
+                    reason,
+                    pos: pos || undefined,
+                    virtualWorld,
+                }));
+            } catch (err) {
+                logger?.error?.(`[downedService] Falha em dropUnsafeItemsToGround char=#${charId}: ${err instanceof Error ? err.message : String(err)}`);
+            }
+        }
         const purgeFn = inventoryService?.purgeUnsafeItems;
         if (typeof purgeFn !== 'function') {
             return {
@@ -892,7 +910,11 @@ function createDownedService({
         const effectiveKeepSafeSlots = keepSafeSlots === false ? false : true;
         let purgeResult = null;
         if (loseAll === true || reason === 'disconnect_while_downed') {
-            purgeResult = await runPurge(charId, player, { keepSafeSlots: effectiveKeepSafeSlots, reason });
+            purgeResult = await runPurge(charId, player, {
+                keepSafeSlots: effectiveKeepSafeSlots,
+                reason,
+                statePos: state?.pos || null,
+            });
         }
 
         activeByChar.delete(charId);
@@ -1031,6 +1053,7 @@ function createDownedService({
             const purgeResult = await runPurge(charId, player, {
                 keepSafeSlots: true,
                 reason: 'disconnect_while_downed',
+                statePos: persisted?.pos || null,
             });
             activeByChar.delete(charId);
             await repo.remove(charId);

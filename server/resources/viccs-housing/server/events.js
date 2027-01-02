@@ -204,7 +204,15 @@ function registerHousingEvents({
     onClientSafe('viccs:housing:house:enter', async (player, raw) => {
         if (!allowWrite(player.id, 'enter')) return;
         const p = safeParsePayload(raw);
-        const res = await housingService.enterHouse(player, Number(p.houseId || 0), { isStaff: Boolean(player.isStaff || player.isAdmin) });
+        let houseId = Number(p.houseId || 0);
+        if (!houseId && typeof housingService.listMyHousesAndInvites === 'function') {
+            const mine = await housingService.listMyHousesAndInvites(player);
+            houseId = Number(mine?.ownHouse?.id || 0);
+        }
+        const res = await housingService.enterHouse(player, houseId, {
+            isStaff: Boolean(player.isStaff || player.isAdmin),
+            returnDoor: p.returnDoor,
+        });
         if (!res?.ok) {
             notify?.(player, { title: 'Moradia', message: res?.message || `Não foi possível entrar (${res?.code || 'erro'}).`, tone: 'warning' });
         }

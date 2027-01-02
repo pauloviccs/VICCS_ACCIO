@@ -380,6 +380,7 @@ function createGalleonsCurrencyAdapter({ viccsEconomy, banking, inventory, curre
         tiers,
         exteriorDefault: config?.instancing?.exteriorDefault || null,
         interiorAnchor: config?.instancing?.interiorAnchor || null,
+        allowLegacyFallback: true,
     });
 
     const galleonsCurrencyAdapter = createGalleonsCurrencyAdapter({
@@ -431,6 +432,10 @@ function createGalleonsCurrencyAdapter({ viccsEconomy, banking, inventory, curre
         repository,
         catalog,
         instanceManager,
+        sanctuaryAccess,
+        sanctuaryService,
+        getSanctuaryConfig: () => sanctuaryConfig,
+        events: typeof Events !== 'undefined' ? Events : null,
         permissions,
         scoreEngine,
         config: {
@@ -460,6 +465,7 @@ function createGalleonsCurrencyAdapter({ viccsEconomy, banking, inventory, curre
         housingEconomy,
         catalog,
         instanceManager,
+        sanctuaryAccess,
         notify: viccsUi?.notify || null,
         logger,
     });

@@ -27,6 +27,58 @@ const WIGGENWELD_REFINED_IDS = new Set([
 const WIGGENWELD_DEFAULT_HEAL_PERCENT = 0.5;
 const WIGGENWELD_ACTION_TIMEOUT_MS = 8000;
 const WIGGENWELD_REVISION_TIMEOUT_MS = 5000;
+const DEFAULT_DROP_EXPIRE_MS = 190000;
+const DEATH_DROP_MIN_SCATTER_CM = 35;
+const DEATH_DROP_MAX_SCATTER_CM = 90;
+
+function computeMobilityFromWeight(weightSummary) {
+    const src = weightSummary && typeof weightSummary === 'object' ? weightSummary : {};
+    const maxKgRaw = Number(src.maxKg);
+    const maxKg = Number.isFinite(maxKgRaw) && maxKgRaw > 0 ? Math.round(maxKgRaw * 100) / 100 : 0;
+    const usedKgRaw = Number(src.usedKg);
+    const usedKg = Number.isFinite(usedKgRaw) && usedKgRaw > 0 ? Math.round(usedKgRaw * 100) / 100 : 0;
+
+    let ratio = 0;
+    if (maxKg > 0) {
+        ratio = Math.round((usedKg / maxKg) * 10000) / 10000;
+    } else if (Number.isFinite(Number(src.ratio)) && Number(src.ratio) >= 0) {
+        ratio = Math.round(Number(src.ratio) * 10000) / 10000;
+    }
+
+    const overloaded = Boolean(src.overloaded === true || (maxKg > 0 && usedKg > maxKg + 0.001) || ratio >= 1.0);
+    let mobilityTier = 'normal';
+    let speedMultiplier = 1.0;
+    let canJog = true;
+    let canSprint = true;
+
+    if (overloaded || ratio >= 1.0) {
+        mobilityTier = 'overloaded';
+        speedMultiplier = 0.50;
+        canJog = false;
+        canSprint = false;
+    } else if (ratio >= 0.90) {
+        mobilityTier = 'burdened';
+        speedMultiplier = 0.68;
+        canJog = false;
+        canSprint = false;
+    } else if (ratio >= 0.70) {
+        mobilityTier = 'heavy';
+        speedMultiplier = 0.85;
+        canJog = true;
+        canSprint = false;
+    }
+
+    return {
+        usedKg,
+        maxKg,
+        ratio,
+        overloaded,
+        mobilityTier,
+        speedMultiplier,
+        canJog,
+        canSprint,
+    };
+}
 
 function isWiggenweldItem(item) {
     if (!item || typeof item !== 'object') return false;
@@ -590,7 +642,7 @@ function createInventoryGridService({
     audioCue,
     logger,
     now = () => Date.now(),
-    dropExpireMs = 600000,
+    dropExpireMs = DEFAULT_DROP_EXPIRE_MS,
     dropCooldownMs = 350,
     pickupMaxDistanceCm = 450,
     dropForwardOffsetCm = 75,
@@ -1602,7 +1654,9 @@ function createInventoryGridService({
             await db.saveInventoryLayout(charId, { placements: reconciled.placements }).catch(() => { });
         }
 
-        const weight = GridEngine.computeWeightSummary(items, config, stored?.bonusWeightKg || 0);
+        const baseWeight = GridEngine.computeWeightSummary(items, config, stored?.bonusWeightKg || 0);
+        const mobility = computeMobilityFromWeight(baseWeight);
+        const weight = { ...baseWeight, mobility };
         const itemSpecs = buildItemSpecsMap(items);
         const brooms = buildBroomSummary(items, { canEquipServerSide: canMoveBrooms(player) });
         const totalCells = bounds.cols * bounds.rows;
@@ -1653,12 +1707,24 @@ function createInventoryGridService({
         };
     }
 
+    function emitWeightState(player, weightOrMobility) {
+        if (!player || player.connected === false || typeof player.emit !== 'function') return null;
+        const mobility = weightOrMobility && typeof weightOrMobility.mobilityTier === 'string'
+            ? weightOrMobility
+            : computeMobilityFromWeight(weightOrMobility);
+        try {
+            player.emit('viccs:ui:weightState', JSON.stringify(mobility));
+        } catch (_) { }
+        return mobility;
+    }
+
     async function emitGridState(player, options = {}) {
         if (!player || player.connected === false) return null;
         const state = await buildPlayerGridState(player, options);
         try {
             player.emit('viccs:inventory:grid:state', JSON.stringify(state));
         } catch (_) { }
+        emitWeightState(player, state?.weight?.mobility || state?.weight);
         return state;
     }
 
@@ -2540,6 +2606,11 @@ function createInventoryGridService({
             await Promise.resolve(invApi.native.save(player, activeChar)).catch(() => { });
         }
 
+        if (player && player.connected !== false) {
+            const nextWeight = GridEngine.computeWeightSummary(kept, config, storedLayout?.bonusWeightKg || 0);
+            emitWeightState(player, nextWeight);
+        }
+
         logger?.info?.(
             `[viccs-ui] purgeUnsafeItems char=#${cid} reason=${options.reason || 'unspecified'} keepSafe=${keepSafeSlots} kept=${kept.length} removed=${removed.length} unequipped=${unequippedSlots.length} keptEquipped=${keptEquippedSlots.length} errors=${errors.length}`,
         );
@@ -2557,6 +2628,438 @@ function createInventoryGridService({
             unequippedSlots,
             keptEquippedSlots,
             errors,
+        };
+    }
+
+    function normalizeDropPosition(raw) {
+        if (!raw || typeof raw !== 'object') return null;
+        const x = Number(raw.x);
+        const y = Number(raw.y);
+        const z = Number(raw.z);
+        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return null;
+        return { x, y, z };
+    }
+
+    function scatterDeathDropPosition(basePos, index, randomFn = Math.random) {
+        const minCm = DEATH_DROP_MIN_SCATTER_CM;
+        const maxCm = DEATH_DROP_MAX_SCATTER_CM;
+        const r = Math.max(0, Math.min(1, Number(randomFn()) || 0));
+        const rAngle = Math.max(0, Math.min(1, Number(randomFn()) || 0));
+        const dist = minCm + r * (maxCm - minCm);
+        const goldenAngle = 2.399963229728653;
+        const angle = (index * goldenAngle) + (rAngle * 0.45);
+        return {
+            x: Math.round((basePos.x + Math.cos(angle) * dist) * 100) / 100,
+            y: Math.round((basePos.y + Math.sin(angle) * dist) * 100) / 100,
+            z: Math.round(basePos.z * 100) / 100,
+        };
+    }
+
+    function registerDeathDropRecord(registerPayload, eventsBus = null) {
+        const wds = resolveWorldDropService();
+        if (wds && typeof wds.registerDrop === 'function') {
+            try {
+                const res = wds.registerDrop(registerPayload);
+                if (res && res.ok) {
+                    return { ok: true, via: 'worldDropService', drop: res.drop || registerPayload };
+                }
+            } catch (err) {
+                logger?.warn?.(`[viccs-ui] worldDropService.registerDrop falhou no death_drop: ${err instanceof Error ? err.message : String(err)}`);
+            }
+        }
+        const ev = eventsBus || (typeof Events !== 'undefined' ? Events : null);
+        if (ev && typeof ev.emit === 'function') {
+            try {
+                ev.emit('viccs:worldDrops:register', registerPayload);
+                return { ok: true, via: 'events', drop: registerPayload };
+            } catch (err) {
+                logger?.warn?.(`[viccs-ui] Events.emit(viccs:worldDrops:register) falhou no death_drop: ${err instanceof Error ? err.message : String(err)}`);
+            }
+        }
+        return { ok: false, via: 'none', drop: null };
+    }
+
+    async function dropUnsafeItemsToGround(playerOrCharId, playerOrOpts = {}, maybeOpts = {}) {
+        let cid = 0;
+        let player = null;
+        let options = {};
+        if (playerOrCharId && typeof playerOrCharId === 'object') {
+            player = playerOrCharId;
+            options = (playerOrOpts && typeof playerOrOpts === 'object') ? playerOrOpts : {};
+            cid = Number(options.characterId || getCoreApi?.()?.characters?.active?.(player)?.id || 0);
+        } else {
+            cid = Number(playerOrCharId || 0);
+            player = (playerOrOpts && typeof playerOrOpts === 'object') ? playerOrOpts : null;
+            options = (maybeOpts && typeof maybeOpts === 'object') ? maybeOpts : {};
+            if (!cid && player) {
+                cid = Number(options.characterId || getCoreApi?.()?.characters?.active?.(player)?.id || 0);
+            }
+        }
+
+        if (!Number.isSafeInteger(cid) || cid <= 0) {
+            return {
+                ok: false,
+                reason: 'invalid_character',
+                characterId: cid,
+                keepSafeSlots: options.keepSafeSlots !== false,
+                maxSafeSlots: 0,
+                keptCount: 0,
+                removedCount: 0,
+                droppedCount: 0,
+                kept: [],
+                removed: [],
+                dropped: [],
+                unequippedSlots: [],
+                keptEquippedSlots: [],
+                errors: [],
+                fallbackToPurge: false,
+            };
+        }
+
+        if (options.dropToGround === false) {
+            const purgeRes = await purgeUnsafeItems(cid, player, options);
+            return { ...purgeRes, droppedCount: 0, dropped: [], fallbackToPurge: true };
+        }
+
+        const basePos = normalizeDropPosition(options.pos || options.position) || readPlayerPosForDrop(player);
+        if (!basePos) {
+            const purgeRes = await purgeUnsafeItems(cid, player, options);
+            return { ...purgeRes, droppedCount: 0, dropped: [], fallbackToPurge: true };
+        }
+
+        const keepSafeSlots = options.keepSafeSlots !== false;
+        const maxSafeSlots = Math.max(0, Math.trunc(Number(options.maxSafeSlots ?? 4) || 0));
+        const db = getDatabase?.();
+        const invApi = getInventoryApi?.();
+        const coreApi = getCoreApi?.();
+        const activeChar = coreApi?.characters?.active?.(player) || (cid ? { id: cid } : null);
+        const ts = now();
+        const ttlMs = Math.max(10000, Number(options.dropExpireMs ?? dropExpireMs) || DEFAULT_DROP_EXPIRE_MS);
+        const expiresAt = ts + ttlMs;
+        const rawVw = options.virtualWorld ?? player?.virtualWorld ?? player?.dimension ?? 0;
+        const virtualWorld = Number.isFinite(Number(rawVw)) ? Math.trunc(Number(rawVw)) : 0;
+        const randomFn = typeof options.randomFn === 'function' ? options.randomFn : Math.random;
+        const eventsBus = options.events || null;
+
+        let storedLayout = { placements: {}, safePins: [], bonusWeightKg: 0 };
+        if (db?.getInventoryLayout) {
+            try {
+                const fetched = await db.getInventoryLayout(cid);
+                if (fetched && typeof fetched === 'object') storedLayout = fetched;
+            } catch (_) { }
+        }
+
+        const rawSafePins = Array.isArray(options.safePins)
+            ? options.safePins
+            : (Array.isArray(storedLayout.safePins) ? storedLayout.safePins : []);
+        const effectiveSafePins = keepSafeSlots
+            ? [...new Set(rawSafePins.map((k) => String(k || '').trim()).filter(Boolean))].slice(0, maxSafeSlots)
+            : [];
+        const safeSet = new Set(effectiveSafePins);
+        const safeMatchers = buildSafeSetMatchers(effectiveSafePins);
+
+        const equippedEntries = readEquippedGearEntries(player);
+        const unequipPatch = {};
+        const unequippedSlots = [];
+        const unequippedEntries = [];
+        const keptEquippedSlots = [];
+        const keptEquippedMap = {};
+        for (const entry of equippedEntries) {
+            const entryKey = GridEngine.itemInstanceKey({ source: 'native', itemId: entry.itemId, variation: entry.variation });
+            if (keepSafeSlots && isItemProtectedBySafeSet(entry, entryKey, safeMatchers)) {
+                keptEquippedSlots.push(entry.slot);
+                keptEquippedMap[entry.slot] = entry.variation
+                    ? { itemId: entry.itemId, variation: entry.variation }
+                    : { itemId: entry.itemId };
+            } else {
+                unequipPatch[entry.slot] = null;
+                unequippedSlots.push(entry.slot);
+                unequippedEntries.push({ ...entry, key: entryKey });
+            }
+        }
+
+        let items = [];
+        if (Array.isArray(options.items)) {
+            items = options.items;
+        } else if (invApi?.inventory?.get && player) {
+            try {
+                const invData = await invApi.inventory.get(player);
+                if (Array.isArray(invData?.items)) items = invData.items;
+            } catch (_) { }
+        }
+        if (!items.length && typeof player?.inventory?.list === 'function') {
+            try {
+                const nativeList = player.inventory.list();
+                if (Array.isArray(nativeList)) {
+                    items = nativeList.map((row) => ({ ...row, source: row.source || 'native' }));
+                }
+            } catch (_) { }
+        }
+
+        const kept = [];
+        const toRemove = [];
+        const removed = [];
+        const dropped = [];
+        const errors = [];
+
+        for (const raw of items) {
+            if (!raw || typeof raw !== 'object') continue;
+            const normalized = raw.source
+                ? raw
+                : (raw.itemId ? { ...raw, source: 'native' } : { ...raw, source: 'custom' });
+            const key = GridEngine.itemInstanceKey(normalized);
+            if (keepSafeSlots && (safeSet.has(key) || isItemProtectedBySafeSet(normalized, key, safeMatchers))) {
+                kept.push({ ...normalized, key });
+            } else {
+                toRemove.push({ ...normalized, key });
+            }
+        }
+
+        // Constrói lista de drops (inventário + gear equipado não protegido que não duplique item já listado).
+        const seenDropKeys = new Set(toRemove.map((it) => String(it.key || '').toLowerCase()).filter(Boolean));
+        const dropCandidates = [...toRemove];
+        for (const gEntry of unequippedEntries) {
+            const gKey = String(gEntry.key || '').toLowerCase();
+            if (gKey && seenDropKeys.has(gKey)) continue;
+            if (gKey) seenDropKeys.add(gKey);
+            dropCandidates.push({
+                source: 'native',
+                itemId: gEntry.itemId,
+                name: gEntry.itemId,
+                variation: gEntry.variation || '',
+                count: 1,
+                key: gEntry.key,
+                gearSlot: gEntry.slot,
+            });
+        }
+
+        // 1) Registrar todos os drops no chão ANTES de remover do inventário.
+        const ownerNickname = String(activeChar?.name || player?.nickname || '');
+        const promptDistance = Math.max(100, Math.trunc(Number(pickupMaxDistanceCm) || 450));
+        for (let i = 0; i < dropCandidates.length; i += 1) {
+            const candidate = dropCandidates[i];
+            const enriched = enrichItemWithCatalog(candidate);
+            const spec = GridEngine.resolveItemSpec(enriched, config);
+            const qty = Math.max(1, Math.trunc(Number(candidate.count ?? candidate.amount ?? candidate.quantity ?? 1) || 1));
+            const label = String(enriched.label || spec.label || candidate.name || candidate.itemId || 'Item');
+            const dropPos = scatterDeathDropPosition(basePos, i, randomFn);
+            dropSeq += 1;
+            const dropId = `death:${cid}:${ts}:${dropSeq}:${Math.floor(randomFn() * 10000)}`;
+
+            const itemEntry = {
+                source: candidate.source === 'native' ? 'native' : 'custom',
+                itemId: candidate.itemId ? String(candidate.itemId).trim() : null,
+                name: String(candidate.name || candidate.itemId || '').trim(),
+                label,
+                quantity: qty,
+                metadata: candidate.metadata && typeof candidate.metadata === 'object' ? { ...candidate.metadata } : {},
+            };
+            if (candidate.variation) itemEntry.variation = String(candidate.variation).trim();
+            if (candidate.holder) itemEntry.holder = String(candidate.holder).trim();
+            if (enriched.icon) itemEntry.icon = String(enriched.icon).trim();
+
+            const registerPayload = {
+                id: dropId,
+                dropId,
+                kind: 'drop',
+                source: 'death_drop',
+                interactionKey: 'f',
+                label: qty > 1 ? `${qty}x ${label}` : label,
+                itemId: itemEntry.itemId || itemEntry.name,
+                pos: dropPos,
+                position: dropPos,
+                virtualWorld,
+                items: [itemEntry],
+                droppedBy: {
+                    id: player?.id ?? '',
+                    characterId: cid,
+                    nickname: ownerNickname,
+                },
+                expiresAt,
+                promptDistance,
+                beacon: true,
+            };
+            if (itemEntry.icon && itemEntry.icon.startsWith('fw://')) {
+                registerPayload.icon = itemEntry.icon;
+            }
+
+            const reg = registerDeathDropRecord(registerPayload, eventsBus);
+            if (reg.ok) {
+                dropped.push({ dropId, pos: dropPos, virtualWorld, expiresAt, via: reg.via, source: 'death_drop', item: itemEntry });
+            } else {
+                errors.push({ scope: 'death_drop_register', key: candidate.key, message: 'Não foi possível registrar drop de morte no chão.' });
+            }
+        }
+
+        // 2) Remover itens não protegidos do inventário (native + custom).
+        const nativeOps = [];
+        const nativeItems = [];
+        const customItems = [];
+        for (const item of toRemove) {
+            const count = Math.max(1, Math.trunc(Number(item.count ?? item.amount ?? 1) || 1));
+            if (item.source === 'native' && item.itemId) {
+                const op = { op: 'remove', itemId: String(item.itemId).trim(), count };
+                if (item.variation) op.variation = String(item.variation).trim();
+                nativeOps.push(op);
+                nativeItems.push({ item, count });
+            } else {
+                customItems.push({ item, count });
+            }
+        }
+
+        if (nativeOps.length > 0 && player?.inventory) {
+            if (typeof player.inventory.patch === 'function') {
+                try {
+                    const patchRes = await new Promise((resolve, reject) => {
+                        let done = false;
+                        const finish = (err, res) => {
+                            if (done) return;
+                            done = true;
+                            if (err) reject(err);
+                            else resolve(res || {});
+                        };
+                        const ret = player.inventory.patch(nativeOps, {}, (err, res) => finish(err, res));
+                        if (ret && typeof ret.then === 'function') {
+                            Promise.resolve(ret).then((res) => finish(null, res), (err) => finish(err, null));
+                        }
+                    });
+                    await waitForInventoryRevisionSafe(player, patchRes?.revision);
+                    for (const { item } of nativeItems) removed.push(item);
+                } catch (err) {
+                    errors.push({ scope: 'native_patch', message: err instanceof Error ? err.message : String(err) });
+                }
+            } else if (typeof player.inventory.remove === 'function') {
+                for (const { item, count } of nativeItems) {
+                    try {
+                        const opts = item.variation ? { variation: String(item.variation).trim() } : {};
+                        await Promise.resolve(player.inventory.remove(String(item.itemId).trim(), count, opts));
+                        removed.push(item);
+                    } catch (err) {
+                        errors.push({ scope: 'native_remove', key: item.key, message: err instanceof Error ? err.message : String(err) });
+                    }
+                }
+            } else {
+                for (const { item } of nativeItems) removed.push(item);
+            }
+        }
+
+        if (customItems.length > 0) {
+            for (const { item, count } of customItems) {
+                try {
+                    if (typeof invApi?.inventory?.remove === 'function') {
+                        const itemName = String(item.name || item.itemId || '').trim();
+                        const itemOptions = item.metadata && typeof item.metadata === 'object'
+                            ? { metadata: item.metadata }
+                            : {};
+                        await Promise.resolve(invApi.inventory.remove(player, itemName, count, itemOptions));
+                        removed.push(item);
+                    } else {
+                        errors.push({ scope: 'custom_remove_unavailable', key: item.key, message: 'invApi.inventory.remove indisponível' });
+                    }
+                } catch (err) {
+                    errors.push({ scope: 'custom_remove', key: item.key, message: err instanceof Error ? err.message : String(err) });
+                }
+            }
+        }
+
+        // 3) Desequipar gear não protegido.
+        if (unequippedSlots.length > 0 && player) {
+            try {
+                await invokePlayerGearApply(player, unequipPatch);
+            } catch (err) {
+                errors.push({ scope: 'gear_unequip', slots: [...unequippedSlots], message: err instanceof Error ? err.message : String(err) });
+            }
+            const charsApi = resolveCharactersApiForPurge();
+            if (typeof charsApi?.wardrobe?.syncGearSnapshot === 'function') {
+                await Promise.resolve(charsApi.wardrobe.syncGearSnapshot(player, activeChar, { allowAllEmpty: true })).catch((err) => {
+                    errors.push({ scope: 'gear_snapshot_sync', message: err instanceof Error ? err.message : String(err) });
+                });
+            }
+            if (typeof player.emit === 'function') {
+                try {
+                    player.emit('viccs:ui:equipment:snapshot', JSON.stringify({
+                        equipped: keptEquippedMap,
+                        unequippedSlots,
+                        keptEquippedSlots,
+                        reason: String(options.reason || 'death_drop'),
+                    }));
+                } catch (_) { }
+                try {
+                    player.emit('viccs:ui:equipment:result', JSON.stringify({
+                        ok: errors.length === 0,
+                        kind: 'gear',
+                        action: 'death_drop_unequip',
+                        unequippedSlots,
+                        keptEquippedSlots,
+                        reason: String(options.reason || 'death_drop'),
+                    }));
+                } catch (_) { }
+            }
+        }
+
+        // 4) Persistir layout mantendo somente itens protegidos (safePins intactos).
+        if (db?.saveInventoryLayout) {
+            const keptKeySet = new Set(kept.map((it) => it.key));
+            const nextPlacements = {};
+            const oldPlacements = storedLayout.placements && typeof storedLayout.placements === 'object'
+                ? storedLayout.placements
+                : {};
+            for (const [pk, pv] of Object.entries(oldPlacements)) {
+                if (keptKeySet.has(pk)) nextPlacements[pk] = pv;
+            }
+            const nextSafePins = keepSafeSlots
+                ? effectiveSafePins.filter((pin) => {
+                    if (keptKeySet.has(pin)) return true;
+                    const lowerPin = pin.toLowerCase();
+                    return kept.some((it) => {
+                        const id = String(it.itemId || '').trim().toLowerCase();
+                        const v = String(it.variation || '').trim().toLowerCase();
+                        return id && (lowerPin === id || lowerPin === `n:${id}:` || lowerPin === `n:${id}:${v}`);
+                    });
+                })
+                : [];
+            await db.saveInventoryLayout(cid, {
+                placements: nextPlacements,
+                safePins: nextSafePins,
+            }).catch((err) => {
+                errors.push({ scope: 'layout_save', message: err instanceof Error ? err.message : String(err) });
+            });
+        }
+
+        if (invApi?.native?.save && activeChar?.id && player) {
+            await Promise.resolve(invApi.native.save(player, activeChar)).catch(() => { });
+        }
+
+        const wds = resolveWorldDropService();
+        if (dropped.length > 0 && typeof wds?.broadcast === 'function') {
+            wds.broadcast({ force: true });
+        }
+
+        if (player && player.connected !== false) {
+            const nextWeight = GridEngine.computeWeightSummary(kept, config, storedLayout?.bonusWeightKg || 0);
+            emitWeightState(player, nextWeight);
+        }
+
+        logger?.info?.(
+            `[viccs-ui] dropUnsafeItemsToGround char=#${cid} reason=${options.reason || 'death_drop'} keepSafe=${keepSafeSlots} kept=${kept.length} dropped=${dropped.length} removed=${removed.length} unequipped=${unequippedSlots.length} keptEquipped=${keptEquippedSlots.length} errors=${errors.length}`,
+        );
+
+        return {
+            ok: errors.length === 0,
+            characterId: cid,
+            reason: String(options.reason || 'death_drop'),
+            keepSafeSlots,
+            maxSafeSlots,
+            keptCount: kept.length,
+            removedCount: removed.length,
+            droppedCount: dropped.length,
+            kept,
+            removed,
+            dropped,
+            unequippedSlots,
+            keptEquippedSlots,
+            errors,
+            fallbackToPurge: false,
         };
     }
 
@@ -2841,7 +3344,7 @@ function createInventoryGridService({
                     characterId: charId,
                     nickname: String(activeChar?.name || player.nickname || ''),
                 },
-                expiresAt: ts + Math.max(10000, Number(dropExpireMs) || 600000),
+                expiresAt: ts + Math.max(10000, Number(dropExpireMs) || DEFAULT_DROP_EXPIRE_MS),
                 promptDistance: Math.max(100, Math.trunc(Number(pickupMaxDistanceCm) || 450)),
                 beacon: true,
             };
@@ -3242,6 +3745,20 @@ function createInventoryGridService({
                 await Promise.resolve(invApi.native.save(player, activeChar)).catch(() => { });
             }
 
+            if (player && player.connected !== false) {
+                const storedAfter = charId && db?.getInventoryLayout
+                    ? await db.getInventoryLayout(charId).catch(() => ({ bonusWeightKg: 0 }))
+                    : { bonusWeightKg: 0 };
+                const remainingItems = items
+                    .map((it) => {
+                        if (GridEngine.itemInstanceKey(it) !== sanitized.key) return it;
+                        const nextAmt = Math.max(0, Math.trunc(Number(it.amount ?? it.count ?? 0) || 0) - removedQty);
+                        return nextAmt > 0 ? { ...it, amount: nextAmt, count: nextAmt } : null;
+                    })
+                    .filter(Boolean);
+                emitWeightState(player, GridEngine.computeWeightSummary(remainingItems, config, storedAfter?.bonusWeightKg || 0));
+            }
+
             return {
                 ok: true,
                 removed: removedQty,
@@ -3354,6 +3871,10 @@ function createInventoryGridService({
                 await Promise.resolve(invApi.native.save(player, activeChar)).catch(() => { });
             }
             const addedQty = Math.trunc(Number(giveRes.added ?? qty) || qty);
+            if (player && player.connected !== false) {
+                const nextItems = [...(Array.isArray(currentState?.items) ? currentState.items : []), { ...enrichedEntry, amount: addedQty, count: addedQty }];
+                emitWeightState(player, GridEngine.computeWeightSummary(nextItems, config, stored?.bonusWeightKg || 0));
+            }
             return {
                 ok: true,
                 added: addedQty,
@@ -3415,6 +3936,8 @@ function createInventoryGridService({
         resolveRadialItem,
         useConsumableForRadial,
         purgeUnsafeItems,
+        dropUnsafeItemsToGround,
+        computeMobilityFromWeight,
         listItemsForVault,
         removeItemForVault,
         giveItemForVault,
@@ -3434,6 +3957,8 @@ module.exports = {
     isWiggenweldItem,
     readPlayerHealthForPotion,
     mapWiggenweldError,
+    computeMobilityFromWeight,
+    DEFAULT_DROP_EXPIRE_MS,
     BROOM_STORAGE_HOLDER,
     BROOM_ACTIVE_HOLDER,
     WIGGENWELD_ITEM_ID,

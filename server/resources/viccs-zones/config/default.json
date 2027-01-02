@@ -69,6 +69,57 @@
         "globalDamageMultiplier": 1.0
     },
     "zones": {
+        "hogwarts_castle_area": {
+            "id": "hogwarts_castle_area",
+            "label": "Castelo de Hogwarts",
+            "type": "poly",
+            "enabled": true,
+            "virtualWorld": 0,
+            "floorId": null,
+            "dangerLevel": "safe",
+            "color": "#D89B35",
+            "minZ": -86000.0,
+            "maxZ": -55000.0,
+            "pvpAllowed": false,
+            "allowBroomFlight": false,
+            "points": [
+                {
+                    "x": 332000,
+                    "y": -482500
+                },
+                {
+                    "x": 380500,
+                    "y": -482500
+                },
+                {
+                    "x": 380500,
+                    "y": -433000
+                },
+                {
+                    "x": 332000,
+                    "y": -433000
+                }
+            ],
+            "banner": {
+                "enabled": true,
+                "title": "Castelo de Hogwarts",
+                "subtitle": "Santuário Seguro • Escola de Magia e Bruxaria",
+                "dangerLevel": "safe",
+                "theme": "dark-arcane",
+                "durationMs": 4500,
+                "soundEvent": "UI_Location_Discover_Safe",
+                "screenVfx": "gold_vignette_subtle"
+            },
+            "rules": {
+                "pvpAllowed": false,
+                "allowBroomFlight": false,
+                "blockedSpellCategories": [],
+                "manaRegenMultiplier": 1.0,
+                "allowedHouses": []
+            },
+            "proceduralMobs": [],
+            "proceduralResources": []
+        },
         "forbidden_forest_danger": {
             "label": "Floresta Proibida",
             "type": "poly",

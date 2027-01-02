@@ -149,6 +149,19 @@
             const orb = document.createElement('span');
             orb.className = 'viccs-drop-orb';
 
+            const beam = document.createElement('span');
+            beam.className = 'viccs-drop-beam';
+
+            const core = document.createElement('span');
+            core.className = 'viccs-drop-core';
+
+            const base = document.createElement('span');
+            base.className = 'viccs-drop-base';
+
+            orb.appendChild(beam);
+            orb.appendChild(core);
+            orb.appendChild(base);
+
             const label = document.createElement('span');
             label.className = 'viccs-drop-label';
 

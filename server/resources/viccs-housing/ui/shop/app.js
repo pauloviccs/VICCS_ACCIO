@@ -389,7 +389,7 @@
             deliveryText.textContent = state.tab === 'sell'
                 ? 'Valor creditado diretamente na sua conta em Galeões'
                 : state.tab === 'craft'
-                    ? 'Hook pronto para importar peças ls_* de viccs-lifeskills'
+                    ? 'Peças artesanais criadas em Marcenaria'
                     : 'Entrega direta no Armazém da Residência';
         }
 

@@ -98,7 +98,7 @@ function registerHousingCommands({ config, openHub, openShop, openDecorate, vill
     reg(hubCmd, 'Abre o painel de moradia, permissoes e ranking de prestigio.', async (player) => {
         if (player) await openHub(player);
     });
-    reg(decCmd, 'Ativa o modo decorar isometrico na sua instancia de moradia.', async (player) => {
+    reg(decCmd, 'Ativa o modo decorar isométrico na sua moradia.', async (player) => {
         if (player) await openDecorate(player);
     });
     reg(shopCmd, 'Abre o Mercado de Mobilias de Hogsmeade.', async (player) => {

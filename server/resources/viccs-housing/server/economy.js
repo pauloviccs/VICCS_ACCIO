@@ -123,9 +123,9 @@ const FALLBACK_CARPENTRY_FURNITURE = Object.freeze([
 ]);
 
 const DEFAULT_TIER_POLICIES = Object.freeze({
-    starter: { id: 'cottage_entry', order: 1, label: 'Casa de Entrada', maxProps: 60, maxStorageSlots: 40, maxStorageBonus: 20, rentPrice: 250, buyPrice: 1800, rentDurationDays: 7 },
-    mid: { id: 'hogsmeade_home', order: 2, label: 'Casa em Hogsmeade', maxProps: 120, maxStorageSlots: 70, maxStorageBonus: 40, rentPrice: 650, buyPrice: 5500, rentDurationDays: 7 },
-    estate: { id: 'manor_prestige', order: 3, label: 'Mansão de Prestígio', maxProps: 220, maxStorageSlots: 100, maxStorageBonus: 60, rentPrice: 1600, buyPrice: 15000, rentDurationDays: 7 },
+    starter: { id: 'cottage_entry', order: 1, label: 'Casa de Entrada', maxProps: 60, maxStorageSlots: 40, maxStorageBonus: 20, rentPrice: 1500, buyPrice: 18000, rentDurationDays: 7 },
+    mid: { id: 'hogsmeade_home', order: 2, label: 'Casa em Hogsmeade', maxProps: 120, maxStorageSlots: 70, maxStorageBonus: 40, rentPrice: 4500, buyPrice: 55000, rentDurationDays: 7 },
+    estate: { id: 'manor_prestige', order: 3, label: 'Mansão de Prestígio', maxProps: 220, maxStorageSlots: 100, maxStorageBonus: 60, rentPrice: 12000, buyPrice: 150000, rentDurationDays: 7 },
 });
 
 const TIER_ALIASES = Object.freeze({
@@ -1085,7 +1085,7 @@ function createHousingEconomy({
             return {
                 ok: false,
                 code: 'crystals_forbidden',
-                message: 'Residências, aluguéis e upgrades de tier são exclusivos em Galeões.',
+                message: 'Residências, aluguéis e ampliações são exclusivos em Galeões.',
             };
         }
         if (currency !== 'galleons') {
@@ -1096,7 +1096,7 @@ function createHousingEconomy({
         }
 
         const targetTier = resolveTierPolicy(params.tierId);
-        if (!targetTier) return { ok: false, code: 'tier_not_found', message: 'Tier de residência não encontrado.' };
+        if (!targetTier) return { ok: false, code: 'tier_not_found', message: 'Tipo de moradia não encontrado.' };
 
         const idempotencyKey = sanitizeIdempotencyKey(params.idempotencyKey, `htier_${mode}`, charId);
 
@@ -1121,10 +1121,10 @@ function createHousingEconomy({
             const currentOwned = Boolean(house && (house.mode === 'buy' || house.ownershipType === 'owned'));
 
             if (currentTier && targetTier.order < currentTier.order) {
-                return { ok: false, code: 'downgrade_forbidden', message: 'Não é permitido fazer downgrade de tier da residência.' };
+                return { ok: false, code: 'downgrade_forbidden', message: 'Não é permitido reduzir o porte da moradia.' };
             }
             if (currentTier && mode === 'buy' && currentOwned && targetTier.order === currentTier.order) {
-                return { ok: false, code: 'already_owned', message: 'Você já é proprietário deste tier de residência.' };
+                return { ok: false, code: 'already_owned', message: 'Você já é proprietário deste tipo de moradia.' };
             }
             if (currentTier && mode === 'rent' && currentOwned && targetTier.order === currentTier.order) {
                 return { ok: false, code: 'already_owned', message: 'Esta residência já é sua; não há aluguel a renovar.' };
@@ -1140,7 +1140,7 @@ function createHousingEconomy({
             }
 
             if (total <= 0) {
-                return { ok: false, code: 'invalid_tier_price', message: 'Preço de tier inválido.' };
+                return { ok: false, code: 'invalid_tier_price', message: 'Preço da moradia inválido.' };
             }
 
             await createOpIntent({

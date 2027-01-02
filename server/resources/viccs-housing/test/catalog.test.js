@@ -24,9 +24,12 @@ test('shared constants satisfy closed contracts', () => {
     assert.equal(constants.HOUSING_TIERS.cottage_entry.maxProps, 60);
     assert.equal(constants.HOUSING_TIERS.hogsmeade_home.maxProps, 120);
     assert.equal(constants.HOUSING_TIERS.manor_prestige.maxProps, 220);
-    assert.equal(constants.HOUSING_TIERS.cottage_entry.rentGalleons, 250);
-    assert.equal(constants.HOUSING_TIERS.cottage_entry.buyGalleons, 1800);
-    assert.equal(constants.HOUSING_TIERS.manor_prestige.buyGalleons, 15000);
+    assert.equal(constants.HOUSING_TIERS.cottage_entry.rentGalleons, 1500);
+    assert.equal(constants.HOUSING_TIERS.cottage_entry.buyGalleons, 18000);
+    assert.equal(constants.HOUSING_TIERS.hogsmeade_home.rentGalleons, 4500);
+    assert.equal(constants.HOUSING_TIERS.hogsmeade_home.buyGalleons, 55000);
+    assert.equal(constants.HOUSING_TIERS.manor_prestige.rentGalleons, 12000);
+    assert.equal(constants.HOUSING_TIERS.manor_prestige.buyGalleons, 150000);
 
     // Categories, tags, rarities, ACL, score rules
     assert.equal(constants.HOUSING_CATEGORIES.length, 15);

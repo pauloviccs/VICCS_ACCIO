@@ -65,6 +65,9 @@ function createMobHealthStateTracker({
     dedupeWindowMs = 40,
     now = () => Date.now(),
     onTransition = null,
+    onPositionRefresh = null,
+    listPlayers = null,
+    playerPosSyncIntervalMs = 250,
     resolveNpcPos = null,
     resolveNpcMaxHp = null,
     resolveNpcHealth = null,
@@ -80,6 +83,7 @@ function createMobHealthStateTracker({
     const safeMaxEntries = Math.max(16, Math.trunc(Number(maxEntries) || 512));
     const safeDefaultMaxHp = Math.max(1, Number(defaultMaxHp) || 100);
     const safeDedupeWindowMs = Math.max(0, Math.trunc(Number(dedupeWindowMs) || 40));
+    const safePlayerPosSyncIntervalMs = Math.max(100, Math.trunc(Number(playerPosSyncIntervalMs) || 250));
     let posResolver = typeof resolveNpcPos === 'function' ? resolveNpcPos : null;
     let maxHpResolver = typeof resolveNpcMaxHp === 'function' ? resolveNpcMaxHp : null;
     let healthResolver = typeof resolveNpcHealth === 'function' ? resolveNpcHealth : null;
@@ -87,6 +91,7 @@ function createMobHealthStateTracker({
     let playerMaxHpResolver = typeof resolvePlayerMaxHp === 'function' ? resolvePlayerMaxHp : null;
     let playerHealthResolver = typeof resolvePlayerHealth === 'function' ? resolvePlayerHealth : null;
     let pruneTimer = null;
+    let playerPosSyncTimer = null;
 
     function normalizePos(raw) {
         if (!raw || typeof raw !== 'object') return null;
@@ -261,7 +266,7 @@ function createMobHealthStateTracker({
         return payload;
     }
 
-    function emitPlayerTransition(entry, prevState, attackerId, sourceNpcId) {
+    function emitPlayerTransition(entry, prevState, attackerId, sourceNpcId, viewerId = null) {
         const livePos = safeResolvePlayerPos(entry.targetId);
         if (livePos) entry.pos = livePos;
         const payload = {
@@ -279,11 +284,123 @@ function createMobHealthStateTracker({
             sourceNpcId: sourceNpcId ?? null,
             timestamp: entry.updatedAt,
         };
+        if (viewerId !== null && viewerId !== undefined && viewerId !== '') {
+            payload.isSelf = normalizePlayerId(viewerId) === entry.targetId;
+        }
         if (typeof onTransition === 'function') {
             try { onTransition(payload); } catch (_) {}
         }
         events?.emit?.('viccs:mob:stateChanged', payload);
         return payload;
+    }
+
+    function hasActivePlayerGlyphs() {
+        for (const entry of playerRecords.values()) {
+            if (entry.state === MOB_STATES.WOUNDED || entry.state === MOB_STATES.CRITICAL) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function buildGlyphForEntry(entry, { isPlayer = false, viewerId = null } = {}) {
+        const glyph = {
+            npcId: isPlayer ? `player:${entry.targetId}` : entry.npcId,
+            targetType: isPlayer ? 'player' : 'npc',
+            targetId: isPlayer ? entry.targetId : entry.npcId,
+            state: entry.state,
+            hp: entry.hp,
+            maxHp: entry.maxHp,
+            ratio: entry.maxHp > 0 ? Math.max(0, Math.min(1, entry.hp / entry.maxHp)) : 0,
+            pos: entry.pos ? { ...entry.pos } : null,
+            updatedAt: entry.updatedAt,
+        };
+        if (isPlayer && viewerId !== null && viewerId !== undefined && viewerId !== '') {
+            glyph.isSelf = normalizePlayerId(viewerId) === entry.targetId;
+        }
+        return glyph;
+    }
+
+    function buildVisibleGlyphs(options = {}) {
+        const viewerId = options?.viewerId ?? null;
+        const excludeSelf = options?.excludeSelf === true;
+        const hasViewer = viewerId !== null && viewerId !== undefined && viewerId !== '';
+        const viewerKey = hasViewer ? normalizePlayerId(viewerId) : '';
+        const out = [];
+        for (const entry of records.values()) {
+            if (entry.state === MOB_STATES.WOUNDED || entry.state === MOB_STATES.CRITICAL) {
+                const livePos = safeResolvePos(entry.npcId);
+                if (livePos) entry.pos = livePos;
+                out.push(buildGlyphForEntry(entry, { isPlayer: false }));
+            }
+        }
+        for (const entry of playerRecords.values()) {
+            if (entry.state === MOB_STATES.WOUNDED || entry.state === MOB_STATES.CRITICAL) {
+                const livePos = safeResolvePlayerPos(entry.targetId);
+                if (livePos) entry.pos = livePos;
+                if (excludeSelf && hasViewer && viewerKey === entry.targetId) continue;
+                out.push(buildGlyphForEntry(entry, { isPlayer: true, viewerId: hasViewer ? viewerId : null }));
+            }
+        }
+        return out;
+    }
+
+    function refreshPlayerPositions({ emit = true, viewers = null } = {}) {
+        let active = 0;
+        let updated = 0;
+        let moved = 0;
+        const refreshed = [];
+
+        for (const entry of playerRecords.values()) {
+            if (entry.state !== MOB_STATES.WOUNDED && entry.state !== MOB_STATES.CRITICAL) continue;
+            active += 1;
+            const prevPos = entry.pos;
+            const livePos = safeResolvePlayerPos(entry.targetId);
+            if (livePos) {
+                const didMove = !prevPos
+                    || prevPos.x !== livePos.x
+                    || prevPos.y !== livePos.y
+                    || prevPos.z !== livePos.z;
+                entry.pos = livePos;
+                updated += 1;
+                if (didMove) moved += 1;
+            }
+            refreshed.push(buildGlyphForEntry(entry, { isPlayer: true }));
+        }
+
+        if (active === 0) {
+            return { active: 0, updated: 0, moved: 0, entries: [] };
+        }
+
+        if (emit && moved > 0) {
+            const ts = now();
+            if (typeof onPositionRefresh === 'function') {
+                try { onPositionRefresh(refreshed); } catch (_) {}
+            }
+            events?.emit?.('viccs:mob:positionsUpdated', { entries: refreshed, timestamp: ts });
+            events?.emit?.('viccs:mob:stateChanged', {
+                reason: 'position_refresh',
+                targetType: 'player',
+                entries: refreshed,
+                timestamp: ts,
+            });
+            const targets = Array.isArray(viewers)
+                ? viewers
+                : (typeof listPlayers === 'function' ? (() => { try { return listPlayers(); } catch (_) { return null; } })() : null);
+            if (Array.isArray(targets)) {
+                for (const viewer of targets) {
+                    if (!viewer || viewer.connected === false || typeof viewer.emit !== 'function') continue;
+                    const vid = normalizePlayerId(viewer);
+                    if (!vid) continue;
+                    const viewerEntries = buildVisibleGlyphs({ viewerId: vid, excludeSelf: true });
+                    try {
+                        viewer.emit('viccs:ui:hud:mobGlyphs', JSON.stringify({ entries: viewerEntries }));
+                    } catch (_) {}
+                }
+            }
+        }
+
+        return { active, updated, moved, entries: refreshed };
     }
 
     function normalizeNpcId(rawId) {
@@ -766,6 +883,12 @@ function createMobHealthStateTracker({
                 removed += 1;
             }
         }
+        if (playerDedupeBuckets.size > 0 && safeDedupeWindowMs > 0) {
+            const dedupeCutoff = now() - safeDedupeWindowMs;
+            for (const [key, bucket] of playerDedupeBuckets.entries()) {
+                if (bucket.ts < dedupeCutoff) playerDedupeBuckets.delete(key);
+            }
+        }
         return removed;
     }
 
@@ -861,11 +984,31 @@ function createMobHealthStateTracker({
         return dispose;
     }
 
+    function startPlayerPosSyncTimer(intervalMs = safePlayerPosSyncIntervalMs) {
+        if (playerPosSyncTimer) return;
+        const safeInterval = Math.max(100, Math.trunc(Number(intervalMs) || safePlayerPosSyncIntervalMs));
+        playerPosSyncTimer = setInterval(() => {
+            if (hasActivePlayerGlyphs()) {
+                refreshPlayerPositions({ emit: true });
+            }
+        }, safeInterval);
+        if (typeof playerPosSyncTimer.unref === 'function') playerPosSyncTimer.unref();
+    }
+
+    function stopPlayerPosSyncTimer() {
+        if (playerPosSyncTimer) {
+            clearInterval(playerPosSyncTimer);
+            playerPosSyncTimer = null;
+        }
+    }
+
     function startPruneTimer(intervalMs = 30_000) {
-        if (pruneTimer) return;
-        const safeInterval = Math.max(5_000, Math.trunc(Number(intervalMs) || 30_000));
-        pruneTimer = setInterval(pruneExpired, safeInterval);
-        if (typeof pruneTimer.unref === 'function') pruneTimer.unref();
+        if (!pruneTimer) {
+            const safeInterval = Math.max(5_000, Math.trunc(Number(intervalMs) || 30_000));
+            pruneTimer = setInterval(pruneExpired, safeInterval);
+            if (typeof pruneTimer.unref === 'function') pruneTimer.unref();
+        }
+        startPlayerPosSyncTimer();
     }
 
     function stopPruneTimer() {
@@ -873,6 +1016,7 @@ function createMobHealthStateTracker({
             clearInterval(pruneTimer);
             pruneTimer = null;
         }
+        stopPlayerPosSyncTimer();
     }
 
     function stop() {
@@ -923,9 +1067,13 @@ function createMobHealthStateTracker({
         setPlayerHealth,
         markPlayerDead,
         revivePlayer,
+        emitPlayerTransition,
+        refreshPlayerPositions,
         syncActiveMobs,
         pruneExpired,
         attachEvents,
+        startPlayerPosSyncTimer,
+        stopPlayerPosSyncTimer,
         startPruneTimer,
         stopPruneTimer,
         stop,
@@ -955,44 +1103,7 @@ function createMobHealthStateTracker({
             const entry = playerRecords.get(normalizePlayerId(playerOrId));
             return entry ? { ...entry, pos: entry.pos ? { ...entry.pos } : null } : null;
         },
-        getVisibleGlyphs: () => {
-            const out = [];
-            for (const entry of records.values()) {
-                if (entry.state === MOB_STATES.WOUNDED || entry.state === MOB_STATES.CRITICAL) {
-                    const livePos = safeResolvePos(entry.npcId);
-                    if (livePos) entry.pos = livePos;
-                    out.push({
-                        npcId: entry.npcId,
-                        targetType: 'npc',
-                        targetId: entry.npcId,
-                        state: entry.state,
-                        hp: entry.hp,
-                        maxHp: entry.maxHp,
-                        ratio: entry.maxHp > 0 ? Math.max(0, Math.min(1, entry.hp / entry.maxHp)) : 0,
-                        pos: entry.pos ? { ...entry.pos } : null,
-                        updatedAt: entry.updatedAt,
-                    });
-                }
-            }
-            for (const entry of playerRecords.values()) {
-                if (entry.state === MOB_STATES.WOUNDED || entry.state === MOB_STATES.CRITICAL) {
-                    const livePos = safeResolvePlayerPos(entry.targetId);
-                    if (livePos) entry.pos = livePos;
-                    out.push({
-                        npcId: `player:${entry.targetId}`,
-                        targetType: 'player',
-                        targetId: entry.targetId,
-                        state: entry.state,
-                        hp: entry.hp,
-                        maxHp: entry.maxHp,
-                        ratio: entry.maxHp > 0 ? Math.max(0, Math.min(1, entry.hp / entry.maxHp)) : 0,
-                        pos: entry.pos ? { ...entry.pos } : null,
-                        updatedAt: entry.updatedAt,
-                    });
-                }
-            }
-            return out;
-        },
+        getVisibleGlyphs: (options) => buildVisibleGlyphs(options),
     });
 }
 

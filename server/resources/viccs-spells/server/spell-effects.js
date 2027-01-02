@@ -23,84 +23,230 @@ const DEBUFF_CATALOG = Object.freeze({
     torture_curse: Object.freeze({
         label: 'Dor Atroz',
         theme: 'crimson',
-        defaultDurationMs: 4000,
+        defaultDurationMs: 7500,
+        damagePerTick: 28,
+        tickIntervalMs: 1250,
+        moveSpeedMultiplier: 1,
+        scaleMultiplier: 1,
+        silenceCast: false,
+        ragdoll: true,
+        vfxPreset: 'crimson_curse',
+        vfxColor: '#E63946',
+        screenIntensity: 0.95,
     }),
     control_curse: Object.freeze({
-        label: 'Sob Imperius',
+        label: 'Mente Controlada',
         theme: 'violet-gold',
-        defaultDurationMs: 5000,
+        defaultDurationMs: 9000,
+        damagePerTick: 12,
+        tickIntervalMs: 1500,
+        moveSpeedMultiplier: 0.55,
+        scaleMultiplier: 1,
+        silenceCast: false,
+        ragdoll: false,
+        vfxPreset: 'violet_mind',
+        vfxColor: '#9B5DE5',
+        screenIntensity: 0.9,
     }),
     bind_root: Object.freeze({
         label: 'Amarrado',
         theme: 'slate',
-        defaultDurationMs: 3500,
+        defaultDurationMs: 6500,
+        damagePerTick: 0,
+        tickIntervalMs: 0,
+        moveSpeedMultiplier: 0.15,
+        scaleMultiplier: 1,
+        silenceCast: false,
+        ragdoll: false,
+        vfxPreset: 'rope_bind',
+        vfxColor: '#D89B35',
+        screenIntensity: 0.7,
     }),
     cursed_flame: Object.freeze({
         label: 'Chamas Malditas',
         theme: 'ember',
-        defaultDurationMs: 4000,
+        defaultDurationMs: 7000,
+        damagePerTick: 18,
+        tickIntervalMs: 1000,
+        moveSpeedMultiplier: 1,
+        scaleMultiplier: 1,
+        silenceCast: false,
+        ragdoll: false,
+        vfxPreset: 'ember_burn',
+        vfxColor: '#FF6B35',
+        screenIntensity: 0.85,
     }),
     projectile_strike: Object.freeze({
         label: 'Impacto Arcano',
         theme: 'ember',
-        defaultDurationMs: 1500,
+        defaultDurationMs: 2500,
+        damagePerTick: 0,
+        tickIntervalMs: 0,
+        moveSpeedMultiplier: 1,
+        scaleMultiplier: 1,
+        silenceCast: false,
+        ragdoll: false,
+        vfxPreset: 'ember_burn',
+        vfxColor: '#FB923C',
+        screenIntensity: 0.5,
     }),
     memory_wipe: Object.freeze({
         label: 'Memória Apagada',
         theme: 'silver-ice',
-        defaultDurationMs: 4500,
+        defaultDurationMs: 8500,
+        damagePerTick: 0,
+        tickIntervalMs: 0,
+        moveSpeedMultiplier: 1,
+        scaleMultiplier: 1,
+        silenceCast: true,
+        ragdoll: false,
+        vfxPreset: 'silver_fog',
+        vfxColor: '#A8DADC',
+        screenIntensity: 0.85,
     }),
     petrified: Object.freeze({
         label: 'Petrificado',
         theme: 'slate',
-        defaultDurationMs: 3500,
+        defaultDurationMs: 6500,
+        damagePerTick: 0,
+        tickIntervalMs: 0,
+        moveSpeedMultiplier: 1,
+        scaleMultiplier: 1,
+        silenceCast: true,
+        ragdoll: true,
+        vfxPreset: 'stone_lock',
+        vfxColor: '#CBD5E1',
+        screenIntensity: 0.85,
     }),
     silence: Object.freeze({
         label: 'Silenciado',
         theme: 'slate',
-        defaultDurationMs: 4500,
+        defaultDurationMs: 8000,
+        damagePerTick: 0,
+        tickIntervalMs: 0,
+        moveSpeedMultiplier: 1,
+        scaleMultiplier: 1,
+        silenceCast: true,
+        ragdoll: false,
+        vfxPreset: 'slate_mute',
+        vfxColor: '#94A3B8',
+        screenIntensity: 0.75,
     }),
     shrink: Object.freeze({
         label: 'Encolhido',
         theme: 'silver-ice',
-        defaultDurationMs: 6000,
+        defaultDurationMs: 12000,
+        damagePerTick: 0,
+        tickIntervalMs: 0,
+        moveSpeedMultiplier: 1,
+        scaleMultiplier: 0.55,
+        silenceCast: false,
+        ragdoll: false,
+        vfxPreset: 'silver_fog',
+        vfxColor: '#93C5FD',
+        screenIntensity: 0.5,
     }),
     enlarge: Object.freeze({
         label: 'Aumentado',
         theme: 'violet-gold',
-        defaultDurationMs: 6000,
+        defaultDurationMs: 12000,
+        damagePerTick: 0,
+        tickIntervalMs: 0,
+        moveSpeedMultiplier: 1,
+        scaleMultiplier: 1.55,
+        silenceCast: false,
+        ragdoll: false,
+        vfxPreset: 'violet_swirl',
+        vfxColor: '#F5D276',
+        screenIntensity: 0.5,
     }),
     transform: Object.freeze({
         label: 'Transfigurado',
         theme: 'violet-gold',
-        defaultDurationMs: 4000,
+        defaultDurationMs: 8000,
+        damagePerTick: 0,
+        tickIntervalMs: 0,
+        moveSpeedMultiplier: 1,
+        scaleMultiplier: 0.6,
+        silenceCast: true,
+        ragdoll: false,
+        vfxPreset: 'violet_mind',
+        vfxColor: '#C084FC',
+        screenIntensity: 0.8,
     }),
     slam_force: Object.freeze({
         label: 'Derrubado',
         theme: 'ember',
-        defaultDurationMs: 1200,
+        defaultDurationMs: 2500,
+        damagePerTick: 0,
+        tickIntervalMs: 0,
+        moveSpeedMultiplier: 1,
+        scaleMultiplier: 1,
+        silenceCast: false,
+        ragdoll: true,
+        vfxPreset: 'ember_burn',
+        vfxColor: '#F97316',
+        screenIntensity: 0.75,
     }),
     water_jet: Object.freeze({
         label: 'Encharcado',
         theme: 'silver-ice',
-        defaultDurationMs: 2500,
+        defaultDurationMs: 5000,
+        damagePerTick: 0,
+        tickIntervalMs: 0,
+        moveSpeedMultiplier: 0.7,
+        scaleMultiplier: 1,
+        silenceCast: false,
+        ragdoll: false,
+        vfxPreset: 'silver_fog',
+        vfxColor: '#38BDF8',
+        screenIntensity: 0.6,
     }),
     confuse: Object.freeze({
         label: 'Confuso',
         theme: 'violet-gold',
-        defaultDurationMs: 4000,
+        defaultDurationMs: 8000,
+        damagePerTick: 0,
+        tickIntervalMs: 0,
+        moveSpeedMultiplier: 0.65,
+        scaleMultiplier: 1,
+        silenceCast: false,
+        ragdoll: false,
+        vfxPreset: 'violet_swirl',
+        vfxColor: '#B565F2',
+        screenIntensity: 0.85,
     }),
     push_force: Object.freeze({
         label: 'Repelido',
         theme: 'silver-ice',
-        defaultDurationMs: 1500,
+        defaultDurationMs: 2500,
+        damagePerTick: 0,
+        tickIntervalMs: 0,
+        moveSpeedMultiplier: 1,
+        scaleMultiplier: 1,
+        silenceCast: false,
+        ragdoll: false,
+        vfxPreset: 'silver_fog',
+        vfxColor: '#E2E8F0',
+        screenIntensity: 0.45,
     }),
     slow_freeze: Object.freeze({
         label: 'Desacelerado',
         theme: 'silver-ice',
-        defaultDurationMs: 4500,
+        defaultDurationMs: 8000,
+        damagePerTick: 0,
+        tickIntervalMs: 0,
+        moveSpeedMultiplier: 0.35,
+        scaleMultiplier: 1,
+        silenceCast: false,
+        ragdoll: false,
+        vfxPreset: 'silver_fog',
+        vfxColor: '#7DD3FC',
+        screenIntensity: 0.7,
     }),
 });
+
+const TARGET_DEBUFF_VFX_RANGE_CM = 4500;
 
 function isNativeServerEffectSpell(spellId) {
     const clean = String(spellId || '').trim().toLowerCase();
@@ -191,6 +337,8 @@ function createSpellEffects({
     getZonesApi = () => null,
     getNeedsApi = () => null,
     getDownedService = () => null,
+    getBalanceConfig = () => null,
+    balanceConfig = null,
     canApplyDamage = () => ({ allowed: true, damageMultiplier: 1 }),
     tryRevive = null,
     spawnFx = () => {},
@@ -215,6 +363,129 @@ function createSpellEffects({
     const debuffsByKey = new Map(); // charOrPlayerKey -> Map<debuffId, debuffRecord>
     const restoreTimersByKey = new Map(); // charOrPlayerKey -> Map<timerTag, timerHandle>
     const dotTimersByKey = new Map(); // charOrPlayerKey -> Map<dotTag, intervalHandle>
+    let latestBalanceConfig = balanceConfig;
+
+    function resolveBalanceConfig() {
+        try {
+            const live = typeof getBalanceConfig === 'function' ? getBalanceConfig() : null;
+            if (live && typeof live === 'object') return live;
+        } catch (_) {}
+        return latestBalanceConfig && typeof latestBalanceConfig === 'object' ? latestBalanceConfig : null;
+    }
+
+    function setBalanceConfig(nextConfig) {
+        latestBalanceConfig = nextConfig && typeof nextConfig === 'object' ? nextConfig : null;
+        return latestBalanceConfig;
+    }
+
+    function getDebuffConfig(debuffId) {
+        const base = DEBUFF_CATALOG[debuffId] || {
+            label: debuffId,
+            theme: 'slate',
+            defaultDurationMs: 3000,
+            damagePerTick: 0,
+            tickIntervalMs: 0,
+            moveSpeedMultiplier: 1,
+            scaleMultiplier: 1,
+            silenceCast: false,
+            ragdoll: false,
+            vfxPreset: 'silver_fog',
+            vfxColor: '#E2E8F0',
+            screenIntensity: 0.7,
+        };
+        const bal = resolveBalanceConfig();
+        const override = bal?.debuffs && typeof bal.debuffs === 'object' && bal.debuffs[debuffId] && typeof bal.debuffs[debuffId] === 'object'
+            ? bal.debuffs[debuffId]
+            : {};
+        const hasDurationOverride = override.durationMs !== undefined && Number.isFinite(Number(override.durationMs));
+        const rawDur = hasDurationOverride ? Number(override.durationMs) : Number(base.defaultDurationMs || 3000);
+        const durationMs = Math.max(250, Math.min(60000, Math.round(rawDur)));
+        const rawTickDmg = override.damagePerTick !== undefined ? Number(override.damagePerTick) : Number(base.damagePerTick || 0);
+        const damagePerTick = Number.isFinite(rawTickDmg) ? Math.max(0, rawTickDmg) : 0;
+        const rawTickInt = override.tickIntervalMs !== undefined ? Number(override.tickIntervalMs) : Number(base.tickIntervalMs || 0);
+        const tickIntervalMs = Number.isFinite(rawTickInt) ? Math.max(0, Math.round(rawTickInt)) : 0;
+        const rawMoveMult = override.moveSpeedMultiplier !== undefined ? Number(override.moveSpeedMultiplier) : Number(base.moveSpeedMultiplier ?? 1);
+        const moveSpeedMultiplier = Number.isFinite(rawMoveMult) ? Math.max(0.1, Math.min(2, rawMoveMult)) : 1;
+        const rawScaleMult = override.scaleMultiplier !== undefined ? Number(override.scaleMultiplier) : Number(base.scaleMultiplier ?? 1);
+        const scaleMultiplier = Number.isFinite(rawScaleMult) ? Math.max(0.3, Math.min(2.5, rawScaleMult)) : 1;
+        const rawIntensity = override.screenIntensity !== undefined ? Number(override.screenIntensity) : Number(base.screenIntensity ?? 0.7);
+        const screenIntensity = Number.isFinite(rawIntensity) ? Math.max(0, Math.min(1, rawIntensity)) : 0.7;
+        const label = (typeof override.label === 'string' && override.label.trim())
+            ? override.label.trim()
+            : String(base.label || debuffId);
+        const vfxPreset = (typeof override.vfxPreset === 'string' && override.vfxPreset.trim())
+            ? override.vfxPreset.trim()
+            : String(base.vfxPreset || 'silver_fog');
+        const vfxColor = (typeof override.vfxColor === 'string' && override.vfxColor.trim())
+            ? override.vfxColor.trim()
+            : String(base.vfxColor || '#E2E8F0');
+        const theme = (typeof override.theme === 'string' && override.theme.trim())
+            ? override.theme.trim()
+            : String(base.theme || 'slate');
+
+        return {
+            id: debuffId,
+            enabled: override.enabled !== undefined ? Boolean(override.enabled) : true,
+            hasDurationOverride,
+            label,
+            theme,
+            durationMs,
+            damagePerTick,
+            tickIntervalMs,
+            moveSpeedMultiplier,
+            scaleMultiplier,
+            silenceCast: override.silenceCast !== undefined ? Boolean(override.silenceCast) : Boolean(base.silenceCast),
+            ragdoll: override.ragdoll !== undefined ? Boolean(override.ragdoll) : Boolean(base.ragdoll),
+            vfxPreset,
+            vfxColor,
+            screenIntensity,
+        };
+    }
+
+    function broadcastTargetDebuffVfx(target, payload, { rangeCm = TARGET_DEBUFF_VFX_RANGE_CM } = {}) {
+        const serialized = JSON.stringify(payload);
+        const targetId = target?.id ?? payload?.targetId ?? null;
+        const tInfo = target ? readPos(target) : null;
+        const targetVw = Number(tInfo?.virtualWorld ?? target?.virtualWorld ?? 0);
+        const targetPos = tInfo?.pos || null;
+        const recipients = new Set();
+
+        for (const candidate of getAllPlayers() || []) {
+            if (!candidate || candidate.connected === false) continue;
+            const isTarget = target && (candidate === target || (targetId !== null && String(candidate.id) === String(targetId)));
+            if (isTarget) {
+                recipients.add(candidate);
+                continue;
+            }
+            const cInfo = readPos(candidate);
+            const cVw = Number(cInfo?.virtualWorld ?? candidate?.virtualWorld ?? 0);
+            if (cVw !== targetVw) continue;
+            if (targetPos && cInfo?.pos) {
+                const dist = Math.hypot(
+                    cInfo.pos.x - targetPos.x,
+                    cInfo.pos.y - targetPos.y,
+                    cInfo.pos.z - targetPos.z,
+                );
+                if (dist > rangeCm) continue;
+            } else if (payload?.action !== 'clear' && !targetPos) {
+                continue;
+            }
+            recipients.add(candidate);
+        }
+
+        if (target && target.connected !== false) {
+            recipients.add(target);
+        }
+
+        let sent = 0;
+        for (const recipient of recipients) {
+            try {
+                recipient.emit?.('viccs:spells:targetDebuffVfx', serialized);
+                sent += 1;
+            } catch (_) {}
+        }
+        return sent;
+    }
 
     function keyForPlayer(player) {
         const cid = Number(getCharId(player) || 0);
@@ -244,6 +515,13 @@ function createSpellEffects({
                 effectType: rec.effectType,
                 icon: rec.icon,
                 theme: rec.theme,
+                vfxPreset: rec.vfxPreset,
+                vfxColor: rec.vfxColor,
+                screenIntensity: rec.screenIntensity,
+                moveSpeedMultiplier: rec.moveSpeedMultiplier,
+                scaleMultiplier: rec.scaleMultiplier,
+                silenceCast: rec.silenceCast,
+                ragdoll: rec.ragdoll,
                 durationMs: rec.durationMs,
                 remainingMs,
                 expiresAt: rec.expiresAt,
@@ -308,8 +586,14 @@ function createSpellEffects({
         const map = debuffsByKey.get(playerKey);
         if (map && map.delete(debuffId)) {
             clearRestoreTimer(playerKey, `debuff:${debuffId}`);
+            clearDot(player, debuffId);
             if (debuffId === 'cursed_flame') clearDot(player, 'cursed_flame');
             if (debuffId === 'torture_curse') clearDot(player, 'torture_curse');
+            broadcastTargetDebuffVfx(player, {
+                action: 'clear',
+                targetId: Number(player?.id ?? 0),
+                debuffId,
+            });
             return emitDebuffState(player);
         }
         return getDebuffList(playerKey);
@@ -318,9 +602,17 @@ function createSpellEffects({
     function applyDebuff(player, debuffId, { spellId, effectType, icon, durationMs, label, theme } = {}) {
         const playerKey = keyForPlayer(player);
         if (!playerKey) return [];
-        const def = DEBUFF_CATALOG[debuffId] || { label: spellId || debuffId, theme: 'slate', defaultDurationMs: 3000 };
-        const finalDurMs = Math.max(250, Math.round(Number(durationMs) || def.defaultDurationMs || 3000));
+        const cfg = getDebuffConfig(debuffId);
+        if (!cfg.enabled) {
+            return getDebuffList(playerKey);
+        }
+        const finalDurMs = cfg.hasDurationOverride
+            ? cfg.durationMs
+            : Math.max(250, Math.round(Number(durationMs) || cfg.durationMs || 3000));
+        const finalLabel = cfg.hasDurationOverride || label === undefined ? cfg.label : String(label || cfg.label);
+        const finalTheme = String(theme || cfg.theme || 'slate');
         const now = nowFn();
+        const expiresAt = now + finalDurMs;
         let map = debuffsByKey.get(playerKey);
         if (!map) {
             map = new Map();
@@ -328,13 +620,21 @@ function createSpellEffects({
         }
         map.set(debuffId, {
             id: debuffId,
+            targetId: Number(player?.id ?? 0),
             spellId: String(spellId || debuffId),
-            label: String(label || def.label || debuffId),
+            label: finalLabel,
             effectType: String(effectType || debuffId),
             icon: icon || defaultIconForSpell(spellId || debuffId),
-            theme: String(theme || def.theme || 'slate'),
+            theme: finalTheme,
+            vfxPreset: cfg.vfxPreset,
+            vfxColor: cfg.vfxColor,
+            screenIntensity: cfg.screenIntensity,
+            moveSpeedMultiplier: cfg.moveSpeedMultiplier,
+            scaleMultiplier: cfg.scaleMultiplier,
+            silenceCast: cfg.silenceCast,
+            ragdoll: cfg.ragdoll,
             durationMs: finalDurMs,
-            expiresAt: now + finalDurMs,
+            expiresAt,
         });
         scheduleRestore(player, `debuff:${debuffId}`, finalDurMs, () => {
             const currentMap = debuffsByKey.get(playerKey);
@@ -343,7 +643,26 @@ function createSpellEffects({
             if (current && current.expiresAt <= nowFn()) {
                 currentMap.delete(debuffId);
                 emitDebuffState(player);
+                broadcastTargetDebuffVfx(player, {
+                    action: 'clear',
+                    targetId: Number(player?.id ?? current.targetId ?? 0),
+                    debuffId,
+                });
             }
+        });
+        broadcastTargetDebuffVfx(player, {
+            action: 'apply',
+            targetId: Number(player?.id ?? 0),
+            targetName: String(player?.nickname || 'Bruxo'),
+            debuffId,
+            spellId: String(spellId || debuffId),
+            label: finalLabel,
+            theme: finalTheme,
+            vfxPreset: cfg.vfxPreset,
+            vfxColor: cfg.vfxColor,
+            screenIntensity: cfg.screenIntensity,
+            durationMs: finalDurMs,
+            expiresAt,
         });
         return emitDebuffState(player);
     }
@@ -461,6 +780,8 @@ function createSpellEffects({
     function clearAllDebuffs(player) {
         const playerKey = keyForPlayer(player);
         if (!playerKey) return [];
+        const existingMap = debuffsByKey.get(playerKey);
+        const clearedIds = existingMap ? [...existingMap.keys()] : [];
         const rMap = restoreTimersByKey.get(playerKey);
         if (rMap) {
             for (const handle of rMap.values()) clearTimeoutFn(handle);
@@ -477,6 +798,13 @@ function createSpellEffects({
         applySafeRagdoll(player, false);
         applySafeScale(player, 1.0);
         applySafeCrouch(player, false);
+        for (const debuffId of clearedIds) {
+            broadcastTargetDebuffVfx(player, {
+                action: 'clear',
+                targetId: Number(player?.id ?? 0),
+                debuffId,
+            });
+        }
         return emitDebuffState(player, { clearAll: true });
     }
 
@@ -484,6 +812,16 @@ function createSpellEffects({
         const cid = Number(characterId);
         if (!cid) return;
         const key = `char:${cid}`;
+        const existingMap = debuffsByKey.get(key);
+        if (existingMap) {
+            for (const [debuffId, rec] of existingMap.entries()) {
+                broadcastTargetDebuffVfx(null, {
+                    action: 'clear',
+                    targetId: Number(rec?.targetId ?? 0),
+                    debuffId,
+                });
+            }
+        }
         const rMap = restoreTimersByKey.get(key);
         if (rMap) {
             for (const handle of rMap.values()) clearTimeoutFn(handle);
@@ -769,6 +1107,55 @@ function createSpellEffects({
             return { applied: true, clearedDebuffs: true, targetPoint: dPos };
         }
 
+        function applyConfiguredDebuff({ target, caster, meta, debuffId, gate, useCrouch = false }) {
+            const cfg = getDebuffConfig(debuffId);
+            if (!cfg.enabled) {
+                return { debuffState: getDebuffList(target), dotTotal: 0, cfg };
+            }
+            let dotTotal = 0;
+            if (gate?.allowed && cfg.damagePerTick > 0 && cfg.tickIntervalMs > 0) {
+                const tickCount = Math.max(1, Math.floor(cfg.durationMs / cfg.tickIntervalMs));
+                startDotTicks({
+                    caster,
+                    target,
+                    meta,
+                    dotTag: debuffId,
+                    tickDamage: cfg.damagePerTick,
+                    tickCount,
+                    intervalMs: cfg.tickIntervalMs,
+                    gate,
+                });
+                dotTotal = Math.round(cfg.damagePerTick * tickCount);
+            }
+            if (cfg.silenceCast) {
+                const targetEntry = getEntryForPlayer(target);
+                if (targetEntry) {
+                    targetEntry.silencedUntil = Math.max(Number(targetEntry.silencedUntil) || 0, nowFn() + cfg.durationMs);
+                }
+            }
+            if (cfg.ragdoll) {
+                applySafeRagdoll(target, true);
+                scheduleRestore(target, `ragdoll:${debuffId}`, cfg.durationMs, () => applySafeRagdoll(target, false));
+            }
+            if (Number.isFinite(cfg.scaleMultiplier) && Math.abs(cfg.scaleMultiplier - 1) > 0.001) {
+                applySafeScale(target, cfg.scaleMultiplier);
+                scheduleRestore(target, `scale:${debuffId}`, cfg.durationMs, () => applySafeScale(target, 1.0));
+            }
+            if (useCrouch) {
+                applySafeCrouch(target, true);
+                scheduleRestore(target, `crouch:${debuffId}`, cfg.durationMs, () => applySafeCrouch(target, false));
+            }
+            const debuffState = applyDebuff(target, debuffId, {
+                spellId: meta.id,
+                effectType: debuffId,
+                icon: meta.icon,
+                durationMs: cfg.durationMs,
+                label: cfg.label,
+                theme: cfg.theme,
+            });
+            return { debuffState, dotTotal, cfg };
+        }
+
         // ─── FiendFyre: AoE 1200 cm atingindo múltiplos jogadores ───
         if (effectType === 'cursed_flame' || lowerId === 'fiendfyre') {
             const center = aimed?.pos || hitPos || origin;
@@ -782,6 +1169,7 @@ function createSpellEffects({
             if (!isNativeTrigger && center && meta.impactSfx) {
                 playSound(caster, center, meta.impactSfx);
             }
+            const flameCfg = getDebuffConfig('cursed_flame');
             const affected = [];
             for (const v of victims) {
                 const { gate, dmg } = evaluateTargetDamage(caster, v.player, { ...meta, damage: Number(meta.damage) || 65 });
@@ -795,29 +1183,21 @@ function createSpellEffects({
                         spellId: meta.id,
                         pos: v.pos,
                     });
-                    startDotTicks({
-                        caster,
-                        target: v.player,
-                        meta,
-                        dotTag: 'cursed_flame',
-                        tickDamage: 18,
-                        tickCount: 3,
-                        intervalMs: 1000,
-                        gate,
-                    });
                 }
-                const debuffState = applyDebuff(v.player, 'cursed_flame', {
-                    spellId: meta.id,
-                    effectType: 'cursed_flame',
-                    icon: meta.icon,
-                    durationMs: 4000,
+                const appliedDebuff = applyConfiguredDebuff({
+                    target: v.player,
+                    caster,
+                    meta,
+                    debuffId: 'cursed_flame',
+                    gate,
                 });
                 emitTargetEffect(v.player, meta, {
                     damage: dmg,
-                    durationSeconds: 4,
+                    durationSeconds: Math.round((flameCfg.durationMs / 1000) * 10) / 10,
                     casterName: caster.nickname || 'Bruxo',
+                    debuffs: appliedDebuff.debuffState,
                 });
-                affected.push({ playerId: v.player.id, damage: dmg, debuffState });
+                affected.push({ playerId: v.player.id, damage: dmg, debuffState: appliedDebuff.debuffState });
             }
             return { applied: true, aoeCount: affected.length, affected, targetPoint: center };
         }
@@ -905,159 +1285,56 @@ function createSpellEffects({
             }
         }
 
-        // ─── Efeitos específicos por feitiço / effectType ───
+        // ─── Efeitos específicos por feitiço / effectType (dirigidos por balanceConfig.debuffs) ───
+        let appliedDebuffId = null;
+        let useCrouchForDebuff = false;
         if (lowerId === 'crucio' || effectType === 'torture_curse') {
-            if (gate.allowed) {
-                startDotTicks({
-                    caster,
-                    target,
-                    meta,
-                    dotTag: 'torture_curse',
-                    tickDamage: 25,
-                    tickCount: 3,
-                    intervalMs: 1000,
-                    gate,
-                });
-                dotTotal = 75;
-            }
-            debuffState = applyDebuff(target, 'torture_curse', {
-                spellId: meta.id,
-                effectType: 'torture_curse',
-                icon: meta.icon,
-                durationMs: 4000,
-                label: 'Dor Atroz',
-            });
+            appliedDebuffId = 'torture_curse';
         } else if (lowerId === 'imperius' || effectType === 'control_curse') {
-            debuffState = applyDebuff(target, 'control_curse', {
-                spellId: meta.id,
-                effectType: 'control_curse',
-                icon: meta.icon,
-                durationMs: 5000,
-                label: 'Sob Imperius',
-            });
+            appliedDebuffId = 'control_curse';
         } else if (lowerId === 'incarcerous' || (effectType === 'bind_root' && lowerId !== 'petrificus')) {
-            debuffState = applyDebuff(target, 'bind_root', {
-                spellId: meta.id,
-                effectType: 'bind_root',
-                icon: meta.icon,
-                durationMs: 3500,
-                label: 'Amarrado',
-            });
+            appliedDebuffId = 'bind_root';
         } else if (lowerId === 'oppugno' || effectType === 'projectile_strike') {
-            debuffState = applyDebuff(target, 'projectile_strike', {
-                spellId: meta.id,
-                effectType: 'projectile_strike',
-                icon: meta.icon,
-                durationMs: 1500,
-                label: 'Impacto Arcano',
-            });
+            appliedDebuffId = 'projectile_strike';
         } else if (lowerId === 'obliviate' || effectType === 'memory_wipe') {
-            debuffState = applyDebuff(target, 'memory_wipe', {
-                spellId: meta.id,
-                effectType: 'memory_wipe',
-                icon: meta.icon,
-                durationMs: 4500,
-                label: 'Memória Apagada',
-            });
+            appliedDebuffId = 'memory_wipe';
         } else if (lowerId === 'petrificus') {
-            applySafeRagdoll(target, true);
-            scheduleRestore(target, 'ragdoll', 3500, () => applySafeRagdoll(target, false));
-            debuffState = applyDebuff(target, 'petrified', {
-                spellId: meta.id,
-                effectType: 'petrified',
-                icon: meta.icon,
-                durationMs: 3500,
-                label: 'Petrificado',
-            });
+            appliedDebuffId = 'petrified';
         } else if (lowerId === 'silencio' || effectType === 'silence') {
-            const targetEntry = getEntryForPlayer(target);
-            if (targetEntry) {
-                targetEntry.silencedUntil = Math.max(Number(targetEntry.silencedUntil) || 0, nowFn() + 4500);
-            }
-            debuffState = applyDebuff(target, 'silence', {
-                spellId: meta.id,
-                effectType: 'silence',
-                icon: meta.icon,
-                durationMs: 4500,
-                label: 'Silenciado',
-            });
+            appliedDebuffId = 'silence';
         } else if (lowerId === 'reducio' || effectType === 'shrink') {
-            applySafeScale(target, 0.65);
-            scheduleRestore(target, 'scale', 6000, () => applySafeScale(target, 1.0));
-            debuffState = applyDebuff(target, 'shrink', {
-                spellId: meta.id,
-                effectType: 'shrink',
-                icon: meta.icon,
-                durationMs: 6000,
-                label: 'Encolhido',
-            });
+            appliedDebuffId = 'shrink';
         } else if (lowerId === 'engorgio' || effectType === 'enlarge') {
-            applySafeScale(target, 1.35);
-            scheduleRestore(target, 'scale', 6000, () => applySafeScale(target, 1.0));
-            debuffState = applyDebuff(target, 'enlarge', {
-                spellId: meta.id,
-                effectType: 'enlarge',
-                icon: meta.icon,
-                durationMs: 6000,
-                label: 'Aumentado',
-            });
+            appliedDebuffId = 'enlarge';
         } else if (lowerId === 'transformation' || effectType === 'transform') {
-            applySafeScale(target, 0.55);
-            scheduleRestore(target, 'scale', 4000, () => applySafeScale(target, 1.0));
-            debuffState = applyDebuff(target, 'transform', {
-                spellId: meta.id,
-                effectType: 'transform',
-                icon: meta.icon,
-                durationMs: 4000,
-                label: 'Transfigurado',
-            });
+            appliedDebuffId = 'transform';
         } else if (lowerId === 'descendo' || effectType === 'slam_force') {
-            applySafeRagdoll(target, true);
-            scheduleRestore(target, 'ragdoll', 1200, () => applySafeRagdoll(target, false));
-            debuffState = applyDebuff(target, 'slam_force', {
-                spellId: meta.id,
-                effectType: 'slam_force',
-                icon: meta.icon,
-                durationMs: 1200,
-                label: 'Derrubado',
-            });
+            appliedDebuffId = 'slam_force';
         } else if (lowerId === 'aguamenti' || effectType === 'water_jet') {
             clearDot(target, 'cursed_flame');
             removeDebuff(target, 'cursed_flame');
-            debuffState = applyDebuff(target, 'water_jet', {
-                spellId: meta.id,
-                effectType: 'water_jet',
-                icon: meta.icon,
-                durationMs: 2500,
-                label: 'Encharcado',
-            });
+            appliedDebuffId = 'water_jet';
         } else if (lowerId === 'confundo' || effectType === 'confuse') {
-            debuffState = applyDebuff(target, 'confuse', {
-                spellId: meta.id,
-                effectType: 'confuse',
-                icon: meta.icon,
-                durationMs: 4000,
-                label: 'Confuso',
-            });
+            appliedDebuffId = 'confuse';
         } else if (lowerId === 'depulso' || effectType === 'push_force') {
             knockback = await applyKnockback(target, aimYaw, 420);
-            debuffState = applyDebuff(target, 'push_force', {
-                spellId: meta.id,
-                effectType: 'push_force',
-                icon: meta.icon,
-                durationMs: 1500,
-                label: 'Repelido',
-            });
+            appliedDebuffId = 'push_force';
         } else if (lowerId === 'arrestomomentum' || effectType === 'slow_freeze') {
-            applySafeCrouch(target, true);
-            scheduleRestore(target, 'crouch', 4500, () => applySafeCrouch(target, false));
-            debuffState = applyDebuff(target, 'slow_freeze', {
-                spellId: meta.id,
-                effectType: 'slow_freeze',
-                icon: meta.icon,
-                durationMs: 4500,
-                label: 'Desacelerado',
+            appliedDebuffId = 'slow_freeze';
+            useCrouchForDebuff = true;
+        }
+
+        if (appliedDebuffId) {
+            const res = applyConfiguredDebuff({
+                target,
+                caster,
+                meta,
+                debuffId: appliedDebuffId,
+                gate,
+                useCrouch: useCrouchForDebuff,
             });
+            debuffState = res.debuffState;
+            dotTotal = res.dotTotal;
         }
 
         const effectiveDurationSec = debuffState.length > 0
@@ -1090,6 +1367,8 @@ function createSpellEffects({
         removeDebuff,
         clearAllDebuffs,
         getDebuffList,
+        getDebuffConfig,
+        setBalanceConfig,
         clearCharacter,
         dispose,
         findAimedTarget,
@@ -1101,6 +1380,7 @@ function createSpellEffects({
 module.exports = {
     NATIVE_SERVER_EFFECT_SPELLS,
     DEBUFF_CATALOG,
+    TARGET_DEBUFF_VFX_RANGE_CM,
     isNativeServerEffectSpell,
     computeSpellDamage,
     applyShieldIfNeeded,

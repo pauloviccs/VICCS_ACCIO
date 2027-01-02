@@ -6,7 +6,7 @@ VICCS Accio HL Server
 
 ## Description
 
-Ecossistema completo de Roleplay MMO-RPG ambientado no universo de Hogwarts Legacy, construído sobre **Arcane MP `1.21.1` · FW `46.1.0`** *(pacote mais recente auditado localmente: **`1.21.1.0.0.14m`** — fila invisível `8s` + cargos, fix `CF Error 25`, PvP HUD, Lifeskills `ALT` & paredes, `ABL_WandCast`)* + **HMP Foundations (`30` módulos `hmp-*`)** + **`19` recursos `viccs-*`** (**`49` resources ativos**, **`105` tabelas MariaDB**, **`14` manifests de balanceamento**), integrado ao **Painel de Balanceamento e Calendário (`web_accio_adminDashboard`)**, website React 19 / Three.js + Tiptap (`website/`), Supabase PostgreSQL (`ACCIO_Rp`) e desktop launcher Windows em Tauri v2 + Rust (**`v0.0.10.a`**).
+Ecossistema completo de Roleplay MMO-RPG ambientado no universo de Hogwarts Legacy, construído sobre **Arcane MP `1.21.1` · FW `46.1.0`** *(pacote mais recente auditado localmente: **`1.21.1.0.0.14n`** — PvP HUD igual aos mobs, debuffs pesados balanceáveis, `Imperius` `Mente Controlada`, VFX no alvo para todos & UI ajustável)* + **HMP Foundations (`30` módulos `hmp-*`)** + **`19` recursos `viccs-*`** (**`49` resources ativos**, **`105` tabelas MariaDB**, **`14` manifests de balanceamento**), integrado ao **Painel de Balanceamento e Calendário (`web_accio_adminDashboard`)**, website React 19 / Three.js + Tiptap (`website/`), Supabase PostgreSQL (`ACCIO_Rp`) e desktop launcher Windows em Tauri v2 + Rust (**`v0.0.10.a`**).
 
 ## Tech Stack
 

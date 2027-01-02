@@ -15,6 +15,11 @@ let panelOpen = false;
 let debuffView = -1;
 let debuffViewReady = false;
 let pendingDebuffState = null;
+let pendingDebuffLayout = null;
+const activeTargetDebuffVfx = new Map(); // targetId -> Map<debuffId, entry>
+let targetDebuffVfxTimer = null;
+let targetDebuffVfxTickCount = 0;
+const TARGET_DEBUFF_VFX_TICK_MS = 450;
 let castingLockTimer = null;
 let manaLocked = false;
 const spellMetaById = new Map();
@@ -441,11 +446,206 @@ function ensureDebuffView() {
             if (pendingDebuffState) {
                 try { Web.emit(debuffView, 'viccs:spells:debuffs:update', pendingDebuffState); } catch (_) { }
             }
+            if (pendingDebuffLayout) {
+                try { Web.emit(debuffView, 'viccs:spells:debuffLayout', pendingDebuffLayout); } catch (_) { }
+            }
         });
         return true;
     } catch (_) {
         debuffView = -1;
         return false;
+    }
+}
+
+const DEBUFF_VFX_PRESETS = Object.freeze({
+    violet_mind: {
+        path: '/Game/VFX/Particles/Magic/Apparition/P_Disapparate.P_Disapparate',
+        effectType: 'control_curse',
+        zOffset: 145,
+        orbitRadius: 38,
+        scale: 0.72,
+    },
+    violet_swirl: {
+        path: '/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies',
+        effectType: 'confuse',
+        zOffset: 140,
+        orbitRadius: 42,
+        scale: 0.78,
+    },
+    crimson_curse: {
+        path: '/Game/VFX/Niagara/Basic/Fire/TorchFires/VFX_NS_Fire_Uni_Campfire_Low.VFX_NS_Fire_Uni_Campfire_Low',
+        effectType: 'torture_curse',
+        zOffset: 95,
+        orbitRadius: 30,
+        scale: 0.75,
+    },
+    ember_burn: {
+        path: '/Game/VFX/Niagara/Basic/Fire/TorchFires/VFX_NS_Fire_Uni_Campfire_Low.VFX_NS_Fire_Uni_Campfire_Low',
+        effectType: 'cursed_flame',
+        zOffset: 85,
+        orbitRadius: 28,
+        scale: 0.85,
+    },
+    silver_fog: {
+        path: '/Game/VFX/Particles/Magic/Lumos/VFX_NS_Lumos_LensFlare_Muzzle.VFX_NS_Lumos_LensFlare_Muzzle',
+        effectType: 'memory_wipe',
+        zOffset: 130,
+        orbitRadius: 32,
+        scale: 0.7,
+    },
+    slate_mute: {
+        path: '/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE',
+        effectType: 'silence',
+        zOffset: 145,
+        orbitRadius: 26,
+        scale: 0.65,
+    },
+    stone_lock: {
+        path: '/Game/VFX/Particles/Magic/Accio/VFX_NS_Accio_AOE.VFX_NS_Accio_AOE',
+        effectType: 'bind_root',
+        zOffset: 70,
+        orbitRadius: 24,
+        scale: 0.8,
+    },
+    rope_bind: {
+        path: '/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies',
+        effectType: 'bind_root',
+        zOffset: 80,
+        orbitRadius: 34,
+        scale: 0.72,
+    },
+});
+
+function resolveTargetLivePosition(targetId) {
+    const tid = Number(targetId);
+    if (!Number.isFinite(tid)) return null;
+    try {
+        if (typeof LocalPlayer !== 'undefined') {
+            const localId = Number(
+                (typeof LocalPlayer.getId === 'function' ? LocalPlayer.getId() : null)
+                ?? LocalPlayer.id
+                ?? LocalPlayer.playerId
+                ?? NaN,
+            );
+            if (Number.isFinite(localId) && localId === tid && typeof LocalPlayer.getPosition === 'function') {
+                const p = LocalPlayer.getPosition();
+                if (p && Number.isFinite(Number(p.x))) {
+                    return { x: Number(p.x), y: Number(p.y), z: Number(p.z) };
+                }
+            }
+        }
+    } catch (_) { }
+
+    const remoteSources = [
+        typeof PlayerManager !== 'undefined' ? PlayerManager : null,
+        typeof Players !== 'undefined' ? Players : null,
+    ];
+    for (const src of remoteSources) {
+        if (!src || typeof src.getById !== 'function') continue;
+        try {
+            const remote = src.getById(tid);
+            if (!remote) continue;
+            const pos = (typeof remote.getPosition === 'function' ? remote.getPosition() : null)
+                || remote.position
+                || (typeof remote.location === 'function' ? remote.location() : null);
+            if (pos && Number.isFinite(Number(pos.x))) {
+                return { x: Number(pos.x), y: Number(pos.y), z: Number(pos.z) };
+            }
+        } catch (_) { }
+    }
+    return null;
+}
+
+function stopTargetDebuffVfxTimerIfIdle() {
+    if (activeTargetDebuffVfx.size === 0 && targetDebuffVfxTimer) {
+        clearInterval(targetDebuffVfxTimer);
+        targetDebuffVfxTimer = null;
+    }
+}
+
+function tickTargetDebuffVfx() {
+    const now = Date.now();
+    targetDebuffVfxTickCount += 1;
+    const angle = (targetDebuffVfxTickCount * 1.15) % (Math.PI * 2);
+
+    for (const [targetId, debuffMap] of [...activeTargetDebuffVfx.entries()]) {
+        for (const [debuffId, entry] of [...debuffMap.entries()]) {
+            if (!entry || Number(entry.expiresAt) <= now) {
+                debuffMap.delete(debuffId);
+            }
+        }
+        if (debuffMap.size === 0) {
+            activeTargetDebuffVfx.delete(targetId);
+            continue;
+        }
+        const pos = resolveTargetLivePosition(targetId);
+        if (!pos) continue;
+        let idx = 0;
+        for (const entry of debuffMap.values()) {
+            const preset = DEBUFF_VFX_PRESETS[String(entry.vfxPreset || '').toLowerCase()]
+                || DEBUFF_VFX_PRESETS.silver_fog;
+            const theta = angle + idx * 1.6;
+            const r = Number(preset.orbitRadius) || 0;
+            spawnSpellVfxWithFallback(preset.effectType, [preset.path], {
+                x: pos.x + Math.cos(theta) * r,
+                y: pos.y + Math.sin(theta) * r,
+                z: pos.z + (Number(preset.zOffset) || 120),
+                scale: scaleForVfxDensity(preset.scale || 0.75, currentVfxDensity),
+            });
+            idx += 1;
+        }
+    }
+
+    stopTargetDebuffVfxTimerIfIdle();
+}
+
+function ensureTargetDebuffVfxTimer() {
+    if (targetDebuffVfxTimer || activeTargetDebuffVfx.size === 0) return;
+    targetDebuffVfxTimer = setInterval(tickTargetDebuffVfx, TARGET_DEBUFF_VFX_TICK_MS);
+    targetDebuffVfxTimer?.unref?.();
+}
+
+function handleTargetDebuffVfx(rawJson) {
+    const data = parseJsonSafe(rawJson, null);
+    if (!data || typeof data !== 'object') return;
+    const action = String(data.action || '').toLowerCase();
+    const targetId = Number(data.targetId);
+    if (!Number.isFinite(targetId)) return;
+    const debuffId = String(data.debuffId || '').trim();
+
+    if (action === 'clear') {
+        const debuffMap = activeTargetDebuffVfx.get(targetId);
+        if (debuffMap) {
+            if (debuffId) debuffMap.delete(debuffId);
+            else debuffMap.clear();
+            if (debuffMap.size === 0) activeTargetDebuffVfx.delete(targetId);
+        }
+        stopTargetDebuffVfxTimerIfIdle();
+        return;
+    }
+
+    if (action === 'apply' && debuffId) {
+        const now = Date.now();
+        const durMs = Math.max(250, Number(data.durationMs) || 3000);
+        const expiresAt = Number(data.expiresAt) > now ? Number(data.expiresAt) : (now + durMs);
+        let debuffMap = activeTargetDebuffVfx.get(targetId);
+        if (!debuffMap) {
+            debuffMap = new Map();
+            activeTargetDebuffVfx.set(targetId, debuffMap);
+        }
+        debuffMap.set(debuffId, {
+            targetId,
+            targetName: data.targetName || '',
+            debuffId,
+            spellId: data.spellId || debuffId,
+            label: data.label || debuffId,
+            theme: data.theme || 'slate',
+            vfxPreset: data.vfxPreset || 'silver_fog',
+            vfxColor: data.vfxColor || '#E2E8F0',
+            durationMs: durMs,
+            expiresAt,
+        });
+        ensureTargetDebuffVfxTimer();
     }
 }
 
@@ -1184,6 +1384,20 @@ Events.on('viccs:spells:debuffState', (rawJson) => {
     }
 });
 
+Events.on('viccs:spells:targetDebuffVfx', (rawJson) => {
+    handleTargetDebuffVfx(rawJson);
+});
+
+Events.on('viccs:ui:debuffLayout', (rawJson) => {
+    const data = parseJsonSafe(rawJson, null);
+    if (!data || typeof data !== 'object') return;
+    pendingDebuffLayout = data;
+    ensureDebuffView();
+    if (debuffView >= 0 && debuffViewReady) {
+        try { Web.emit(debuffView, 'viccs:spells:debuffLayout', data); } catch (_) { }
+    }
+});
+
 Events.on('viccs:needs:state', (rawJson) => {
     const m = readNumericMana(parseJsonSafe(rawJson, null));
     if (m !== null) lastKnownManaExact = m;
@@ -1328,6 +1542,11 @@ Events.on('resourceStop', (name) => {
         clearTimeout(targetEffectTimer);
         targetEffectTimer = null;
     }
+    if (targetDebuffVfxTimer) {
+        clearInterval(targetDebuffVfxTimer);
+        targetDebuffVfxTimer = null;
+    }
+    activeTargetDebuffVfx.clear();
     if (castingLockTimer) {
         clearTimeout(castingLockTimer);
         castingLockTimer = null;

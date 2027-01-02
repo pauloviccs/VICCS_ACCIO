@@ -59,6 +59,17 @@ body {
   gap: 8px;
   pointer-events: none;
   max-width: 280px;
+  transform-origin: top right;
+}
+
+.debuff-strip.layout-positioned {
+  right: auto;
+  align-items: flex-start;
+  transform-origin: top left;
+}
+
+.debuff-strip.layout-hidden {
+  display: none !important;
 }
 
 .debuff-chip {

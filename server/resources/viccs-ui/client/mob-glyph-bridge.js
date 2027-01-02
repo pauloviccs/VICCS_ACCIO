@@ -23,6 +23,7 @@
     const DEFAULT_COSMETIC_TTL_MS = 20_000; // 20s
     const DEFAULT_COSMETIC_MAX_ENTRIES = 32;
     const DEFAULT_COSMETIC_MAX_HP = 150;
+    const DEFAULT_PLAYER_Z_OFFSET_CM = 20;
     const WOUNDED_RATIO = 0.35;
     const CRITICAL_RATIO = 0.15;
 
@@ -51,22 +52,110 @@
         }
     }
 
-    function defaultResolveActorPos(targetNpcId) {
+    function isPlayerTarget(targetNpcId, targetType) {
+        if (targetType === 'player') return true;
+        return String(targetNpcId ?? '').trim().startsWith('player:');
+    }
+
+    function extractPlayerId(targetNpcId, explicitTargetId = null) {
+        if (explicitTargetId !== null && explicitTargetId !== undefined && explicitTargetId !== '') {
+            const direct = String(explicitTargetId).trim();
+            if (direct) return direct.startsWith('player:') ? direct.slice(7).trim() : direct;
+        }
+        const raw = String(targetNpcId ?? '').trim();
+        return raw.startsWith('player:') ? raw.slice(7).trim() : raw;
+    }
+
+    function extractEntityId(entity) {
+        if (!entity || typeof entity !== 'object') return null;
+        try {
+            if (typeof entity.getId === 'function') {
+                const id = entity.getId();
+                if (id !== null && id !== undefined && id !== '') return String(id).trim();
+            }
+        } catch (_) {}
+        const raw = entity.id ?? entity.playerId ?? null;
+        return raw !== null && raw !== undefined && raw !== '' ? String(raw).trim() : null;
+    }
+
+    function readEntityPos(entity) {
+        if (!entity || typeof entity !== 'object') return null;
+        try {
+            const pos = typeof entity.getPosition === 'function' ? entity.getPosition() : entity.position;
+            return normalizePos(pos);
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function findPlayerInCollection(list, pidStr) {
+        if (!Array.isArray(list)) return null;
+        for (const candidate of list) {
+            if (!candidate || typeof candidate !== 'object') continue;
+            const cid = extractEntityId(candidate);
+            if (cid !== null && cid === pidStr) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    function resolvePlayerLivePos(playerId) {
+        const pidStr = String(playerId ?? '').trim();
+        if (!pidStr) return null;
+        const pidNum = toFiniteNumber(pidStr);
+        const lookupKey = pidNum !== null ? pidNum : pidStr;
+
+        try {
+            if (typeof Players !== 'undefined' && typeof Players.getById === 'function') {
+                const norm = readEntityPos(Players.getById(lookupKey));
+                if (norm) return norm;
+            }
+        } catch (_) {}
+        try {
+            if (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getById === 'function') {
+                const norm = readEntityPos(PlayerManager.getById(lookupKey));
+                if (norm) return norm;
+            }
+        } catch (_) {}
+        try {
+            if (typeof World !== 'undefined' && typeof World.getPlayerById === 'function') {
+                const norm = readEntityPos(World.getPlayerById(lookupKey));
+                if (norm) return norm;
+            }
+        } catch (_) {}
+        try {
+            if (typeof Players !== 'undefined' && typeof Players.getAll === 'function') {
+                const found = findPlayerInCollection(Players.getAll(), pidStr);
+                const norm = readEntityPos(found);
+                if (norm) return norm;
+            }
+        } catch (_) {}
+        try {
+            if (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getAll === 'function') {
+                const found = findPlayerInCollection(PlayerManager.getAll(), pidStr);
+                const norm = readEntityPos(found);
+                if (norm) return norm;
+            }
+        } catch (_) {}
+        return null;
+    }
+
+    function defaultResolveActorPos(targetNpcId, _targetClass, targetType) {
+        if (isPlayerTarget(targetNpcId, targetType)) {
+            return resolvePlayerLivePos(extractPlayerId(targetNpcId));
+        }
         const idNum = Number(targetNpcId);
         if (!Number.isFinite(idNum) || idNum <= 0) return null;
         try {
             if (typeof NPC !== 'undefined' && typeof NPC.getById === 'function') {
-                const npc = NPC.getById(idNum);
-                const pos = npc && (typeof npc.getPosition === 'function' ? npc.getPosition() : npc.position);
-                const norm = normalizePos(pos);
+                const norm = readEntityPos(NPC.getById(idNum));
                 if (norm) return norm;
             }
         } catch (_) {}
         try {
             if (typeof World !== 'undefined' && typeof World.getEntity === 'function') {
-                const ent = World.getEntity(idNum);
-                const pos = ent && (typeof ent.getPosition === 'function' ? ent.getPosition() : ent.position);
-                const norm = normalizePos(pos);
+                const norm = readEntityPos(World.getEntity(idNum));
                 if (norm) return norm;
             }
         } catch (_) {}
@@ -87,11 +176,14 @@
         cosmeticTtlMs = DEFAULT_COSMETIC_TTL_MS,
         cosmeticMaxEntries = DEFAULT_COSMETIC_MAX_ENTRIES,
         cosmeticDefaultMaxHp = DEFAULT_COSMETIC_MAX_HP,
+        playerZOffsetCm = DEFAULT_PLAYER_Z_OFFSET_CM,
     } = {}) {
         const safeIntervalMs = Math.max(33, Math.trunc(Number(intervalMs) || DEFAULT_INTERVAL_MS));
         const safeTtlMs = Math.max(1_000, Math.trunc(Number(cosmeticTtlMs) || DEFAULT_COSMETIC_TTL_MS));
         const safeMaxEntries = Math.max(1, Math.trunc(Number(cosmeticMaxEntries) || DEFAULT_COSMETIC_MAX_ENTRIES));
         const safeCosmeticMaxHp = Math.max(1, Number(cosmeticDefaultMaxHp) || DEFAULT_COSMETIC_MAX_HP);
+        const rawPlayerZOffset = toFiniteNumber(playerZOffsetCm);
+        const safePlayerZOffsetCm = rawPlayerZOffset !== null ? rawPlayerZOffset : DEFAULT_PLAYER_Z_OFFSET_CM;
 
         let serverEntries = [];
         const cosmeticEntries = new Map();
@@ -150,9 +242,28 @@
             return 'normal';
         }
 
+        function getLocalPlayerId() {
+            return extractEntityId(localPlayer);
+        }
+
+        function isSelfEntry(entry) {
+            if (!entry || typeof entry !== 'object') return false;
+            if (entry.isSelf === true) return true;
+            if (entry.isSelf === false) return false;
+            if (!isPlayerTarget(entry.npcId, entry.targetType)) return false;
+            const localId = getLocalPlayerId();
+            if (localId === null) return false;
+            const pid = extractPlayerId(entry.npcId, entry.targetId);
+            return Boolean(pid && pid === localId);
+        }
+
         function hasAnyActiveSource(ts = now()) {
             pruneCosmetic(ts);
-            if (serverEntries.length > 0) return true;
+            for (const entry of serverEntries) {
+                if (entry && typeof entry === 'object' && !isSelfEntry(entry)) {
+                    return true;
+                }
+            }
             const serverIds = buildServerIdSet();
             for (const [key, entry] of cosmeticEntries.entries()) {
                 if (serverIds.has(key)) continue;
@@ -193,7 +304,23 @@
 
         function projectEntry(entry, refPos) {
             if (!entry || typeof entry !== 'object') return null;
-            const pos = normalizePos(entry.pos);
+            if (isSelfEntry(entry)) return null;
+            const isPlayer = isPlayerTarget(entry.npcId, entry.targetType);
+            const targetType = isPlayer ? 'player' : (entry.targetType || 'npc');
+            let livePos = null;
+            if (typeof resolveActorPos === 'function') {
+                try {
+                    livePos = normalizePos(resolveActorPos(entry.npcId, entry.targetClass, targetType));
+                } catch (_) {
+                    livePos = null;
+                }
+            }
+            const basePos = livePos || normalizePos(entry.pos);
+            const pos = basePos
+                ? (isPlayer && safePlayerZOffsetCm !== 0
+                    ? { x: basePos.x, y: basePos.y, z: basePos.z + safePlayerZOffsetCm }
+                    : basePos)
+                : null;
             const next = { ...entry, pos };
             if (!pos) {
                 next.visible = false;
@@ -334,7 +461,7 @@
             let livePos = null;
             if (typeof resolveActorPos === 'function') {
                 try {
-                    livePos = normalizePos(resolveActorPos(hasNpcId ? Math.trunc(npcIdNum) : 0, cleanClass));
+                    livePos = normalizePos(resolveActorPos(hasNpcId ? Math.trunc(npcIdNum) : 0, cleanClass, 'npc'));
                 } catch (_) {
                     livePos = null;
                 }
@@ -438,6 +565,8 @@
         DEFAULT_COSMETIC_TTL_MS,
         DEFAULT_COSMETIC_MAX_ENTRIES,
         DEFAULT_COSMETIC_MAX_HP,
+        DEFAULT_PLAYER_Z_OFFSET_CM,
+        defaultResolveActorPos,
         createMobGlyphBridge,
         parseJsonSafe,
     });

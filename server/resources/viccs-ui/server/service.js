@@ -897,7 +897,7 @@ function buildLogoutConfigPayload(cfg = {}) {
 }
 
 const HUD_LAYOUT_MAX_SLOTS = 5;
-const HUD_LAYOUT_WIDGETS = Object.freeze(['compass', 'quests', 'vitals', 'spells', 'seasonClock', 'notifications']);
+const HUD_LAYOUT_WIDGETS = Object.freeze(['compass', 'quests', 'vitals', 'spells', 'seasonClock', 'notifications', 'debuffs']);
 
 function normalizeHudSlotName(rawName, slotIndex = 1) {
     const fallback = `Slot ${Math.max(1, Math.min(HUD_LAYOUT_MAX_SLOTS, Math.trunc(Number(slotIndex) || 1)))}`;
@@ -924,8 +924,12 @@ function normalizeHudLayout(rawLayout = {}) {
         const hasCoords = rawLeft !== null && rawLeft !== undefined && rawLeft !== ''
             && rawTop !== null && rawTop !== undefined && rawTop !== ''
             && Number.isFinite(Number(rawLeft)) && Number.isFinite(Number(rawTop));
+        const hasOpacity = entry.opacity !== null && entry.opacity !== undefined && entry.opacity !== ''
+            && Number.isFinite(Number(entry.opacity));
+        const hasScale = entry.scale !== null && entry.scale !== undefined && entry.scale !== ''
+            && Number.isFinite(Number(entry.scale));
 
-        if (!hasCoords && !hidden) {
+        if (!hasCoords && !hidden && !hasOpacity && !hasScale) {
             out[widget] = null;
             continue;
         }
@@ -933,6 +937,12 @@ function normalizeHudLayout(rawLayout = {}) {
         if (hasCoords) {
             item.leftPct = Math.round(Math.max(0, Math.min(92, Number(rawLeft))) * 100) / 100;
             item.topPct = Math.round(Math.max(0, Math.min(92, Number(rawTop))) * 100) / 100;
+        }
+        if (hasOpacity) {
+            item.opacity = Math.round(Math.max(0.2, Math.min(1, Number(entry.opacity))) * 100) / 100;
+        }
+        if (hasScale) {
+            item.scale = Math.round(Math.max(0.7, Math.min(1.4, Number(entry.scale))) * 100) / 100;
         }
         if (hidden) {
             item.hidden = true;

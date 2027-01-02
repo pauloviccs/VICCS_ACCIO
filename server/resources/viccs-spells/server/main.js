@@ -1057,6 +1057,7 @@ const spellEffects = createSpellEffects
         getZonesApi: () => ViccsCore.ecosystem?.getApi?.('viccs-zones') || null,
         getNeedsApi,
         getDownedService: () => ViccsCore?.downed || null,
+        getBalanceConfig: () => balanceConfig,
         canApplyDamage: canApplySpellDamage,
         tryRevive: tryReviveDownedTarget,
         spawnFx: spawnServerSpellFx,
@@ -1734,7 +1735,6 @@ function restartManaDrainTimer() {
         clearInterval(manaDrainTimer);
         manaDrainTimer = null;
     }
-    spellEffects?.dispose?.();
     const drainTickMs = Math.max(200, Math.min(5000, Number(balanceConfig?.global?.manaDrainTickMs) || 500));
     manaDrainTimer = setInterval(() => void runActiveSpellManaDrainTick(), drainTickMs);
     return drainTickMs;
@@ -1773,8 +1773,9 @@ Events.on('resourceStop', (name) => {
                     try {
                         balanceConfig = loadBalanceEffective();
                         config = { ...config, catalog: mergeSpellBalanceConfig(baseCatalog, balanceConfig) };
+                        spellEffects?.setBalanceConfig?.(balanceConfig);
                         const nextTick = restartManaDrainTimer();
-                        logger.info(`Hot-reload viccs-spells-balance.json aplicado (tick mana ${nextTick}ms)`);
+                        logger.info(`Hot-reload viccs-spells-balance.json aplicado (tick mana ${nextTick}ms, debuffs=${Object.keys(balanceConfig?.debuffs || {}).length})`);
                     } catch (err) {
                         logger.warn(`Erro no hot-reload viccs-spells: ${err instanceof Error ? err.message : String(err)}`);
                     }

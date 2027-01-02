@@ -1,17 +1,14 @@
 # Tarefa Ativa — VICCS Accio HL Server
 
-**Estado:** `2027-01-01 — Wave 1.21.1.0.0.14m (fila invisível 8s + cargos, fix CF Error 25, PvP HUD, Lifeskills ALT + paredes, ABL_WandCast) pronta e auditada`
+**Estado:** `2027-01-01 — Wave 1.21.1.0.0.14n (PvP HUD igual aos mobs, debuffs pesados + Imperius Mente Controlada, VFX no alvo para todos, UI ajustável) pronta e auditada; Housing Sala Precisa parado na Fase 0 aguardando aprovação`
 
-## Artefatos Prontos
+## Artefatos Prontos (`14n`)
 
-- **Pacote Servidor `1.21.1.0.0.14m`:** [README-DEPLOY.md](../vps/updates/1.21.1.0.0.14m/README-DEPLOY.md) (`241.085.587` B, `3.072` entradas, `49` resources, SHA-256 `95d54f2d8c4d2e0024ec17be84398f41e564bf80ddb1bb67d89941eeea8401af`, `CRC=OK LEAKS=0 BOM=0 MANIFEST_NO_BOM=True`), rollback `rollback/manifest.json.pre_14m_14l`.
-- **Pacote Dashboard `1.21.1.0.0.14m`:** `dashboard_1.21.1.0.0.14m.zip` (`1.271.141` B, `76` entradas, SHA-256 `2b9a25f89d82dd7002838639a48e2a629f04c4b2b5e4ed9ec8cf6d6c74464f37`, `DASH_CRC=OK DASH_LEAKS=0`).
-- **Cliente ZIP `1.21.1` (mantido):** `arcanemp-client-1.21.1.zip` (`9c50a8608ddaa45e90aa5994e8e5bbefc107f65554510563ae88a0e65359f704`).
-- **Manifesto sem BOM:** `launcher/manifest.json` (`serverVersion = 1.21.1.0.0.14m`, **`49` resources**, **`16` mods**).
-- **Launcher Rust (`mod_sync.rs`):** fix `CF Error 25` validado (`4/4` testes Rust pass); rebuild de release do Launcher pendente para entrega aos jogadores.
+- **Pacote Servidor `1.21.1.0.0.14n`:** [README-DEPLOY.md](../vps/updates/1.21.1.0.0.14n/README-DEPLOY.md) (`241.127.635` B, `3.078` entradas, `49` resources, SHA-256 `8edaf4160e59483eb0d11bd3a9b8258e4ae37e6033c66445bf08f3c6224db715`, `CRC=OK LEAKS=0 BOM=0 MANIFEST_NO_BOM=True`), rollback `rollback/manifest.json.pre_14n_14m`.
+- **Dashboard `14m` (mantido — descobre coleção `debuffs` automaticamente):** `dashboard_1.21.1.0.0.14m.zip` (`2b9a25f89d82dd7002838639a48e2a629f04c4b2b5e4ed9ec8cf6d6c74464f37`, `34/34` pass).
+- **Manifesto sem BOM:** `launcher/manifest.json` (`serverVersion = 1.21.1.0.0.14n`, **`49` resources**, **`16` mods**).
 
-## Próximos Passos (Janela VPS + Aceite em Jogo)
+## Próximos Passos
 
-1. Preservar `server.json`, `viccs-core.json`, `viccs-characters.json`, demais segredos, `data/overrides/` e `.env` do Dashboard; subir `server_1.21.1.0.0.14m.zip` e `dashboard_1.21.1.0.0.14m.zip`.
-2. Publicar `:27080/manifest.json` sem BOM e virar Supabase só após HTTP `200` + SHA-256 (`95d54f2d…` / `2b9a25f8…` / `9c50a860…`).
-3. Aceite em jogo (`1360x768` e `1920x1080`): tela mínima `8s` + fila invisível por cargo (`Fundador > Staff > VIP > Padrão`), aba `Fila & Cargos` no Dashboard, indicador de vida + números de dano em PvP, coleta `ALT` por outro jogador e ausência de nodes em paredes de Hogwarts/Hogsmeade.
+1. Aprovação do usuário na **Fase 0 — Housing Sala Precisa** (zero código em `viccs-housing` até aprovação).
+2. Janela VPS `14n`: preservar segredos/`overrides/`, extrair `server_1.21.1.0.0.14n.zip`, reiniciar (`49/49`), publicar `:27080/manifest.json` sem BOM, conferir HTTP `200` + SHA-256 antes de virar Supabase.

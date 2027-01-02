@@ -34,16 +34,26 @@
 
   function applyVignette(list) {
     vignetteEl.className = 'debuff-vignette';
-    if (!list.length) return;
+    if (!list.length) {
+      vignetteEl.style.opacity = '';
+      return;
+    }
     let best = null;
+    let maxIntensity = null;
     for (const d of list) {
       const th = resolveTheme(d);
       const rank = THEME_PRIORITY.indexOf(th);
       if (best === null || (rank >= 0 && rank < THEME_PRIORITY.indexOf(best))) {
         best = th;
       }
+      const rawInt = Number(d?.screenIntensity);
+      if (Number.isFinite(rawInt)) {
+        const clamped = Math.max(0, Math.min(1, rawInt));
+        if (maxIntensity === null || clamped > maxIntensity) maxIntensity = clamped;
+      }
     }
     if (best) vignetteEl.classList.add(`theme-${best}`);
+    vignetteEl.style.opacity = maxIntensity !== null ? String(maxIntensity) : '';
   }
 
   function render() {
@@ -145,12 +155,66 @@
     render();
   }
 
-  window.addEventListener('viccs:spells:debuffs:update', (ev) => onDebuffPayload(ev?.detail));
-  window.addEventListener('viccs:spells:debuffs:notice', (ev) => showNotice(ev?.detail));
+  function parsePayloadSafe(raw) {
+    if (typeof raw === 'string') {
+      try { return JSON.parse(raw); } catch (_) { return null; }
+    }
+    return raw && typeof raw === 'object' ? raw : null;
+  }
+
+  function applyDebuffLayout(raw) {
+    const payload = parsePayloadSafe(raw);
+    if (!payload || !stripEl) return;
+
+    if (payload.hidden === true) {
+      stripEl.classList.add('layout-hidden');
+    } else if (payload.hidden === false) {
+      stripEl.classList.remove('layout-hidden');
+    }
+
+    const leftPct = payload.leftPct !== undefined && payload.leftPct !== null ? Number(payload.leftPct) : NaN;
+    const topPct = payload.topPct !== undefined && payload.topPct !== null ? Number(payload.topPct) : NaN;
+    const hasLeft = Number.isFinite(leftPct);
+    const hasTop = Number.isFinite(topPct);
+
+    if (hasLeft || hasTop) {
+      stripEl.classList.add('layout-positioned');
+    }
+    if (hasLeft) {
+      const clampedLeft = Math.max(0, Math.min(100, leftPct));
+      stripEl.style.left = `${clampedLeft}%`;
+      stripEl.style.right = 'auto';
+    }
+    if (hasTop) {
+      const clampedTop = Math.max(0, Math.min(100, topPct));
+      stripEl.style.top = `${clampedTop}%`;
+    }
+
+    if (payload.scale !== undefined && payload.scale !== null) {
+      const scale = Number(payload.scale);
+      if (Number.isFinite(scale)) {
+        const clampedScale = Math.max(0.4, Math.min(2.5, scale));
+        stripEl.style.transform = `scale(${clampedScale})`;
+      }
+    }
+
+    if (payload.opacity !== undefined && payload.opacity !== null) {
+      const opacity = Number(payload.opacity);
+      if (Number.isFinite(opacity)) {
+        const clampedOpacity = Math.max(0, Math.min(1, opacity));
+        stripEl.style.opacity = `${clampedOpacity}`;
+      }
+    }
+  }
+
+  window.addEventListener('viccs:spells:debuffs:update', (ev) => onDebuffPayload(parsePayloadSafe(ev?.detail)));
+  window.addEventListener('viccs:spells:debuffs:notice', (ev) => showNotice(parsePayloadSafe(ev?.detail)));
+  window.addEventListener('viccs:spells:debuffLayout', (ev) => applyDebuffLayout(ev?.detail));
 
   if (typeof Web !== 'undefined' && typeof Web.on === 'function') {
-    Web.on('viccs:spells:debuffs:update', onDebuffPayload);
-    Web.on('viccs:spells:debuffs:notice', showNotice);
+    Web.on('viccs:spells:debuffs:update', (raw) => onDebuffPayload(parsePayloadSafe(raw)));
+    Web.on('viccs:spells:debuffs:notice', (raw) => showNotice(parsePayloadSafe(raw)));
+    Web.on('viccs:spells:debuffLayout', applyDebuffLayout);
   }
 
   try {

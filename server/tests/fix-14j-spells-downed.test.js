@@ -314,13 +314,13 @@ test('14j-C: zero pvp², zero double shield, efeitos reais dos feiticos e debuff
         clearIntervalFn: clock.clearIntervalFn,
     });
 
-    // Crucio: 75 burst + 3x25 DoT = 150 total (200 -> 50)
+    // Crucio (14n): 75 burst + DoT 28 a cada 1250ms (2 ticks em 3.1s = 56 -> HP 69)
     const crucioRes = await effects.applyEffect(caster, { id: 'Crucio', name: 'Crucio', effectType: 'torture_curse', damage: 75, pvpDamageMultiplier: 1, rangeMeters: 26 }, { isNativeTrigger: true });
     assert.equal(crucioRes.appliedDamage, 75);
     assert.equal(target.getCurrentHp(), 125);
     assert.equal(crucioRes.debuffState[0].label, 'Dor Atroz');
     clock.advance(3100);
-    assert.equal(target.getCurrentHp(), 50, 'Crucio deve totalizar 150 (75 burst + 3x25 DoT)');
+    assert.equal(target.getCurrentHp(), 69, 'Crucio (14n) deve aplicar 75 burst + 2x28 DoT em 3.1s');
 
     // ExpectoPatronum: cura propria (25) + escudo (30) SEM alvo
     caster.setHealth(100);
@@ -345,7 +345,7 @@ test('14j-C: zero pvp², zero double shield, efeitos reais dos feiticos e debuff
     const obRes = await effects.applyEffect(caster, { id: 'Obliviate', name: 'Obliviate', effectType: 'memory_wipe', rangeMeters: 14 });
     assert.ok(obRes.debuffState.some((d) => d.id === 'memory_wipe' && d.label === 'Memória Apagada'));
     const impRes = await effects.applyEffect(caster, { id: 'Imperius', name: 'Imperio', effectType: 'control_curse', damage: 45, pvpDamageMultiplier: 1, rangeMeters: 24 }, { isNativeTrigger: true });
-    assert.ok(impRes.debuffState.some((d) => d.id === 'control_curse' && d.label === 'Sob Imperius'));
+    assert.ok(impRes.debuffState.some((d) => d.id === 'control_curse' && d.label === 'Mente Controlada'));
     const confRes = await effects.applyEffect(caster, { id: 'Confundo', name: 'Confundo', effectType: 'confuse', damage: 14, pvpDamageMultiplier: 0.85, rangeMeters: 20 });
     assert.ok(confRes.debuffState.some((d) => d.id === 'confuse' && d.label === 'Confuso'));
 

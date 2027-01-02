@@ -1,5 +1,15 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.74] — 2027-01-01
+
+### Wave `1.21.1.0.0.14n`: PvP HUD Igual aos Mobs, Debuffs Pesados + `Imperius` (`Mente Controlada`), VFX no Alvo para Todos & Layout Ajustável
+- **PvP HUD (`mob-glyph-bridge.js` + `mobHealthState.js` + `damageNumberService.js`):** causa raiz — `defaultResolveActorPos()` só consultava NPCs (`player:<id>` virava `NaN`). Corrigido para resolver jogadores remotos ao vivo (+`Z+20`, ocultando `isSelf`), refresh periódico de posição de players `wounded`/`critical` e `damageNumberService` priorizando posição viva da vítima + `sourcePlayer` emitindo `dealt` igual aos mobs (`25/25` pass).
+- **Debuffs pesados + Balanceáveis (`viccs-spells`):** coleção `debuffs` (`16` entradas) adicionada em `config/balance.{default,manifest}.json` com hot-reload `5s`; `Imperius` (`control_curse`) → **`Mente Controlada`** (`9000ms`, `12/1500ms`); broadcast `viccs:spells:targetDebuffVfx` (`apply`/`clear`, mesmo VW até `4500 cm`) renderizando VFX periódico (`450ms`) sobre o alvo para todos os observadores.
+- **Notificação de debuff ajustável (`viccs-ui` + `viccs-spells/ui/debuffs`):** widget **`Alertas de Debuff`** (`debuffs`) arrastável/escalável/opacidade/ocultável no Editor de Layout da HUD, persistido em `viccs-ui/server/service.js` (`HUD_LAYOUT_WIDGETS` + `opacity`/`scale`) e encaminhado via `viccs:ui:debuffLayout`.
+- **Verificação & Pacote:** **`71/71` pass** (servidor `14n` + `14j` + `viccs-spells` + `viccs-core`), **`34/34` pass** (`web_accio_adminDashboard`), `START_SERVER_OK`. `server_1.21.1.0.0.14n.zip` (`241.127.635` B, `3.078` entradas, SHA-256 `8edaf4160e59483eb0d11bd3a9b8258e4ae37e6033c66445bf08f3c6224db715`, `CRC=OK LEAKS=0 BOM=0 MANIFEST_NO_BOM=True RES_COUNT=49 CF_MODS=16`), rollback `pre_14n_14m`. *(Housing Sala Precisa: somente Fase 0 lida e provada no disco; zero alteração em `viccs-housing`.)*
+
+---
+
 ## [0.4.73] — 2027-01-01
 
 ### Wave `1.21.1.0.0.14m` (`logs/94` + `logs/95`): Fila Invisível (`8s`) + Cargos, Fix `CF Error 25`, PvP HUD, Lifeskills `ALT` & Paredes, `ABL_WandCast`

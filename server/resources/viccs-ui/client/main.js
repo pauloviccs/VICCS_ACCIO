@@ -1830,6 +1830,33 @@ function bindAvatarViewHandlers(viewId, defaultOwner) {
     });
 }
 
+let lastDebuffLayout = null;
+
+function emitDebuffLayoutFromPayload(raw) {
+    const src = raw && typeof raw === 'object' ? raw : null;
+    if (!src) return null;
+    const clampNum = (val, min, max, fallback) => {
+        const n = Number(val);
+        if (!Number.isFinite(n)) return fallback;
+        return Math.round(Math.max(min, Math.min(max, n)) * 100) / 100;
+    };
+    const hidden = Boolean(src.hidden) || src.enabled === false;
+    const enabled = !hidden;
+    const hasLeft = src.leftPct !== null && src.leftPct !== undefined && src.leftPct !== '' && Number.isFinite(Number(src.leftPct));
+    const hasTop = src.topPct !== null && src.topPct !== undefined && src.topPct !== '' && Number.isFinite(Number(src.topPct));
+    const payload = {
+        enabled,
+        hidden: !enabled,
+        opacity: clampNum(src.opacity, 0.2, 1.0, 1.0),
+        scale: clampNum(src.scale, 0.7, 1.4, 1.0),
+        leftPct: hasLeft ? clampNum(src.leftPct, 0, 92, 0) : null,
+        topPct: hasTop ? clampNum(src.topPct, 0, 92, 0) : null,
+    };
+    lastDebuffLayout = payload;
+    try { Events.emit('viccs:ui:debuffLayout', JSON.stringify(payload)); } catch (_) { }
+    return payload;
+}
+
 function ensureHudView() {
     if (hudView >= 0) return true;
     hudView = Web.createView(HUD_URL, { visible: false, focus: false, zIndex: 40 });
@@ -1850,7 +1877,17 @@ function ensureHudView() {
         if (lastNotificationPrefs) {
             try { Web.emit(hudView, 'viccs:ui:notifications:prefs', lastNotificationPrefs); } catch (_) { }
         }
+        if (hudLayoutState?.layout?.debuffs && typeof hudLayoutState.layout.debuffs === 'object') {
+            emitDebuffLayoutFromPayload(hudLayoutState.layout.debuffs);
+        } else if (lastDebuffLayout) {
+            emitDebuffLayoutFromPayload(lastDebuffLayout);
+        }
         pushHudUpdate();
+    });
+    Web.on(hudView, 'debuffs:layout', (raw) => {
+        const d = parseJsonSafe(raw, null);
+        if (!d || typeof d !== 'object') return;
+        emitDebuffLayoutFromPayload(d);
     });
     Web.on(hudView, 'systemPrefs:save', (raw) => {
         const d = parseJsonSafe(raw, null);
@@ -1868,6 +1905,9 @@ function ensureHudView() {
     });
     Web.on(hudView, 'hud:layout:save', (raw) => {
         const d = parseJsonSafe(raw, {});
+        if (d?.layout?.debuffs && typeof d.layout.debuffs === 'object') {
+            emitDebuffLayoutFromPayload(d.layout.debuffs);
+        }
         Events.emitServer('viccs:ui:hud:layout:save', JSON.stringify(d));
         closeHudEditor();
     });
@@ -6729,6 +6769,14 @@ Events.on('viccs:ui:hud:layout', (raw) => {
     hudLayoutState = { ...hudLayoutState, ...data };
     if (hudView >= 0 && hudReady) {
         Web.emit(hudView, 'viccs:ui:hud:layout', hudLayoutState);
+    }
+    if ('layout' in data) {
+        const debuffsEntry = data.layout && typeof data.layout === 'object' ? data.layout.debuffs : null;
+        if (debuffsEntry && typeof debuffsEntry === 'object') {
+            emitDebuffLayoutFromPayload(debuffsEntry);
+        } else {
+            emitDebuffLayoutFromPayload({ enabled: true, hidden: false, opacity: 1.0, scale: 1.0, leftPct: null, topPct: null });
+        }
     }
     pushHudUpdate();
 });

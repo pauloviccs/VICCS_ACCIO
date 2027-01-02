@@ -125,6 +125,25 @@
         { "key": "durationSeconds", "type": "number", "label": "Duração", "min": 0, "max": 60, "step": 0.5, "unit": "s" },
         { "key": "pvpDamageMultiplier", "type": "number", "label": "Multiplicador PvP", "min": 0, "max": 3, "step": 0.05, "unit": "x" }
       ]
+    },
+    {
+      "mapPath": "debuffs",
+      "label": "Debuffs e Maldições",
+      "category": "Debuffs",
+      "itemFields": [
+        { "key": "enabled", "type": "boolean", "label": "Ativo" },
+        { "key": "label", "type": "string", "label": "Rótulo" },
+        { "key": "durationMs", "type": "number", "label": "Duração", "min": 500, "max": 60000, "step": 100, "unit": "ms" },
+        { "key": "damagePerTick", "type": "number", "label": "Dano por tick", "min": 0, "max": 200, "step": 1, "unit": "HP" },
+        { "key": "tickIntervalMs", "type": "number", "label": "Intervalo do tick", "min": 0, "max": 10000, "step": 50, "unit": "ms" },
+        { "key": "moveSpeedMultiplier", "type": "number", "label": "Multiplicador de velocidade", "min": 0.1, "max": 2, "step": 0.05, "unit": "x" },
+        { "key": "scaleMultiplier", "type": "number", "label": "Multiplicador de escala", "min": 0.3, "max": 2.5, "step": 0.05, "unit": "x" },
+        { "key": "silenceCast", "type": "boolean", "label": "Silenciar conjuração" },
+        { "key": "ragdoll", "type": "boolean", "label": "Aplicar ragdoll" },
+        { "key": "vfxPreset", "type": "string", "label": "Preset VFX" },
+        { "key": "vfxColor", "type": "string", "label": "Cor VFX" },
+        { "key": "screenIntensity", "type": "number", "label": "Intensidade na tela", "min": 0, "max": 1, "step": 0.05 }
+      ]
     }
   ]
 }

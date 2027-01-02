@@ -70,6 +70,7 @@ const editorResetBtn = document.getElementById('hud-ed-reset');
 const editorCloseBtn = document.getElementById('hud-ed-close');
 const editorVisListEl = document.getElementById('hud-ed-vis-list');
 const notifyAnchorEl = document.getElementById('hud-notify-anchor');
+const debuffsAnchorEl = document.getElementById('debuffsAnchor');
 const editorGlowEnabledEl = document.getElementById('hud-ed-glow-enabled');
 const editorGlowColorEl = document.getElementById('hud-ed-glow-color');
 const editorGlowOpacityEl = document.getElementById('hud-ed-glow-opacity');
@@ -79,6 +80,11 @@ const editorGlowSizeValEl = document.getElementById('hud-ed-glow-size-val');
 const editorNotifEnabledEl = document.getElementById('hud-ed-notif-enabled');
 const editorNotifOpacityEl = document.getElementById('hud-ed-notif-opacity');
 const editorNotifOpacityValEl = document.getElementById('hud-ed-notif-opacity-val');
+const editorDebuffsEnabledEl = document.getElementById('hud-ed-debuffs-enabled');
+const editorDebuffsOpacityEl = document.getElementById('hud-ed-debuffs-opacity');
+const editorDebuffsOpacityValEl = document.getElementById('hud-ed-debuffs-opacity-val');
+const editorDebuffsScaleEl = document.getElementById('hud-ed-debuffs-scale');
+const editorDebuffsScaleValEl = document.getElementById('hud-ed-debuffs-scale-val');
 
 const WIDGET_LABELS = {
     compass: 'Bússola',
@@ -87,6 +93,7 @@ const WIDGET_LABELS = {
     spells: 'Magias & Atalhos',
     seasonClock: 'Relógio de Estações',
     notifications: 'Notificações',
+    debuffs: 'Alertas de Debuff',
 };
 
 const compassRibbonEl = document.getElementById('hud-compass-ribbon');
@@ -258,8 +265,18 @@ const worldDropsPrefs = {
     size: 1.0,
 };
 
+const debuffsPrefs = {
+    enabled: true,
+    opacity: 1.0,
+    scale: 1.0,
+    leftPct: null,
+    topPct: null,
+};
+
 let editorGlowDraft = { ...worldDropsPrefs };
 let editorNotifDraft = { ...notificationPrefs };
+let editorDebuffsDraft = { ...debuffsPrefs };
+let lastSentDebuffsLayoutSig = '';
 
 function validHexOr(raw, fallback) {
     const s = String(raw || '').trim();
@@ -318,6 +335,82 @@ function applyNotificationPrefs(raw) {
     if (!notificationPrefs.enabled && levelUpBannerActive) {
         skipActiveLevelUpBanner();
     }
+}
+
+function buildDebuffsLayoutPayload(layoutObj = currentLayout, prefsObj = debuffsPrefs) {
+    const srcLayout = layoutObj && typeof layoutObj === 'object' ? layoutObj.debuffs : null;
+    const src = srcLayout && typeof srcLayout === 'object' ? srcLayout : {};
+    const p = prefsObj && typeof prefsObj === 'object' ? prefsObj : debuffsPrefs;
+    const hasExplicitHidden = srcLayout != null && ('hidden' in src);
+    const hasExplicitEnabled = srcLayout != null && ('enabled' in src);
+    const hidden = hasExplicitHidden
+        ? Boolean(src.hidden)
+        : (hasExplicitEnabled ? src.enabled === false : p.enabled === false);
+    const enabled = !hidden;
+    const opacity = clampPrefsNum(
+        src.opacity !== undefined ? src.opacity : p.opacity,
+        0.2,
+        1.0,
+        1.0,
+    );
+    const scale = clampPrefsNum(
+        src.scale !== undefined ? src.scale : p.scale,
+        0.7,
+        1.4,
+        1.0,
+    );
+    const leftRaw = src.leftPct !== undefined ? src.leftPct : p.leftPct;
+    const topRaw = src.topPct !== undefined ? src.topPct : p.topPct;
+    const leftPct = (leftRaw !== null && leftRaw !== undefined && leftRaw !== '' && Number.isFinite(Number(leftRaw)))
+        ? clampPrefsNum(leftRaw, 0, 92, 0)
+        : null;
+    const topPct = (topRaw !== null && topRaw !== undefined && topRaw !== '' && Number.isFinite(Number(topRaw)))
+        ? clampPrefsNum(topRaw, 0, 92, 0)
+        : null;
+    return {
+        enabled,
+        hidden: !enabled,
+        opacity,
+        scale,
+        leftPct,
+        topPct,
+    };
+}
+
+function applyDebuffsPrefs(raw) {
+    const src = raw && typeof raw === 'object' ? (raw.debuffs && typeof raw.debuffs === 'object' ? raw.debuffs : raw) : {};
+    if ('hidden' in src) {
+        debuffsPrefs.enabled = !src.hidden && src.enabled !== false;
+    } else if ('enabled' in src) {
+        debuffsPrefs.enabled = src.enabled !== false;
+    }
+    if ('opacity' in src && src.opacity !== '' && src.opacity !== null && src.opacity !== undefined) {
+        debuffsPrefs.opacity = clampPrefsNum(src.opacity, 0.2, 1.0, debuffsPrefs.opacity);
+    }
+    if ('scale' in src && src.scale !== '' && src.scale !== null && src.scale !== undefined) {
+        debuffsPrefs.scale = clampPrefsNum(src.scale, 0.7, 1.4, debuffsPrefs.scale);
+    }
+    if ('leftPct' in src) {
+        debuffsPrefs.leftPct = (src.leftPct !== null && src.leftPct !== undefined && src.leftPct !== '' && Number.isFinite(Number(src.leftPct)))
+            ? clampPrefsNum(src.leftPct, 0, 92, 0)
+            : null;
+    }
+    if ('topPct' in src) {
+        debuffsPrefs.topPct = (src.topPct !== null && src.topPct !== undefined && src.topPct !== '' && Number.isFinite(Number(src.topPct)))
+            ? clampPrefsNum(src.topPct, 0, 92, 0)
+            : null;
+    }
+    if (debuffsAnchorEl?.style && !editorOpen) {
+        debuffsAnchorEl.style.opacity = String(debuffsPrefs.opacity);
+        debuffsAnchorEl.style.transform = debuffsPrefs.scale !== 1 ? `scale(${debuffsPrefs.scale})` : '';
+    }
+}
+
+function emitDebuffsLayout(payload, force = false) {
+    const sig = JSON.stringify(payload);
+    if (!force && sig === lastSentDebuffsLayoutSig) return;
+    lastSentDebuffsLayoutSig = sig;
+    send('debuffs:layout', payload);
 }
 
 function applyWorldDropsPrefsLocal(raw) {
@@ -2016,6 +2109,7 @@ function getWidgetMap() {
         spells: bottomRightEl,
         seasonClock: document.getElementById('hud-season-clock'),
         notifications: notifyAnchorEl,
+        debuffs: debuffsAnchorEl,
     };
 }
 
@@ -2049,6 +2143,43 @@ function applyHudLayout(layout = null) {
             cornerBtn.textContent = isHidden ? 'Mostrar' : 'Ocultar';
         }
     }
+    if (currentLayout && currentLayout.debuffs && typeof currentLayout.debuffs === 'object') {
+        const dPos = currentLayout.debuffs;
+        if (!editorOpen) {
+            applyDebuffsPrefs(dPos);
+        } else if (debuffsAnchorEl?.style) {
+            const previewScale = clampPrefsNum(
+                dPos.scale !== undefined ? dPos.scale : editorDebuffsDraft.scale,
+                0.7,
+                1.4,
+                1.0,
+            );
+            const previewOpacity = clampPrefsNum(
+                dPos.opacity !== undefined ? dPos.opacity : editorDebuffsDraft.opacity,
+                0.2,
+                1.0,
+                1.0,
+            );
+            debuffsAnchorEl.style.opacity = dPos.hidden || editorDebuffsDraft.enabled === false ? '0.32' : String(previewOpacity);
+            debuffsAnchorEl.style.transform = previewScale !== 1 ? `scale(${previewScale})` : '';
+        }
+    } else if (debuffsAnchorEl?.style) {
+        if (!editorOpen) {
+            debuffsPrefs.enabled = true;
+            debuffsPrefs.opacity = 1.0;
+            debuffsPrefs.scale = 1.0;
+            debuffsPrefs.leftPct = null;
+            debuffsPrefs.topPct = null;
+            debuffsAnchorEl.style.opacity = '1';
+            debuffsAnchorEl.style.transform = '';
+        } else {
+            debuffsAnchorEl.style.opacity = editorDebuffsDraft.enabled === false ? '0.32' : String(editorDebuffsDraft.opacity);
+            debuffsAnchorEl.style.transform = editorDebuffsDraft.scale !== 1 ? `scale(${editorDebuffsDraft.scale})` : '';
+        }
+    }
+    if (!editorOpen) {
+        emitDebuffsLayout(buildDebuffsLayoutPayload(currentLayout, debuffsPrefs));
+    }
 }
 
 function toggleWidgetDraftVisibility(key) {
@@ -2062,11 +2193,15 @@ function toggleWidgetDraftVisibility(key) {
         editorDraftLayout[key] = prev;
     } else {
         delete prev.hidden;
-        if (Number.isFinite(Number(prev.leftPct)) && Number.isFinite(Number(prev.topPct))) {
+        if (Object.keys(prev).length > 0) {
             editorDraftLayout[key] = prev;
         } else {
             delete editorDraftLayout[key];
         }
+    }
+    if (key === 'debuffs') {
+        editorDebuffsDraft.enabled = !nextHidden;
+        syncEditorPrefsInputs();
     }
     applyHudLayout(editorDraftLayout);
     renderEditorVisibilityControls();
@@ -2126,6 +2261,15 @@ function syncEditorPrefsInputs() {
     if (notifyAnchorEl?.style) {
         notifyAnchorEl.style.opacity = editorNotifDraft.enabled === false ? '0.32' : String(editorNotifDraft.opacity);
     }
+    if (editorDebuffsEnabledEl) editorDebuffsEnabledEl.checked = editorDebuffsDraft.enabled !== false;
+    if (editorDebuffsOpacityEl) editorDebuffsOpacityEl.value = String(editorDebuffsDraft.opacity);
+    if (editorDebuffsOpacityValEl) editorDebuffsOpacityValEl.textContent = `${Math.round(editorDebuffsDraft.opacity * 100)}%`;
+    if (editorDebuffsScaleEl) editorDebuffsScaleEl.value = String(editorDebuffsDraft.scale);
+    if (editorDebuffsScaleValEl) editorDebuffsScaleValEl.textContent = `${Number(editorDebuffsDraft.scale).toFixed(2)}x`;
+    if (debuffsAnchorEl?.style) {
+        debuffsAnchorEl.style.opacity = editorDebuffsDraft.enabled === false ? '0.32' : String(editorDebuffsDraft.opacity);
+        debuffsAnchorEl.style.transform = editorDebuffsDraft.scale !== 1 ? `scale(${editorDebuffsDraft.scale})` : '';
+    }
 }
 
 function setHudEditorOpen(open, state = {}) {
@@ -2147,6 +2291,10 @@ function setHudEditorOpen(open, state = {}) {
     }
     editorGlowDraft = { ...worldDropsPrefs };
     editorNotifDraft = { ...notificationPrefs };
+    editorDebuffsDraft = {
+        ...debuffsPrefs,
+        enabled: currentLayout?.debuffs?.hidden ? false : debuffsPrefs.enabled,
+    };
     editorDraftLayout = JSON.parse(JSON.stringify(currentLayout || {}));
 
     document.body?.classList?.toggle('hud-editor-active', editorOpen);
@@ -2220,8 +2368,10 @@ function setupHudWidgetDrag() {
         const nextTopPx = Math.max(0, Math.min(maxTopPx, ev.clientY - dragState.offsetY));
         const leftPct = Math.round((nextLeftPx / vw) * 10000) / 100;
         const topPct = Math.round((nextTopPx / vh) * 10000) / 100;
-        const existingHidden = Boolean(editorDraftLayout[dragState.key]?.hidden);
-        editorDraftLayout[dragState.key] = existingHidden ? { leftPct, topPct, hidden: true } : { leftPct, topPct };
+        const existing = editorDraftLayout[dragState.key] && typeof editorDraftLayout[dragState.key] === 'object'
+            ? { ...editorDraftLayout[dragState.key] }
+            : {};
+        editorDraftLayout[dragState.key] = { ...existing, leftPct, topPct };
         applyHudLayout(editorDraftLayout);
     });
 
@@ -2282,6 +2432,47 @@ editorNotifOpacityEl?.addEventListener('input', () => {
         notifyAnchorEl.style.opacity = editorNotifDraft.enabled === false ? '0.32' : String(editorNotifDraft.opacity);
     }
 });
+editorDebuffsEnabledEl?.addEventListener('change', () => {
+    editorDebuffsDraft.enabled = Boolean(editorDebuffsEnabledEl.checked);
+    const prev = editorDraftLayout.debuffs && typeof editorDraftLayout.debuffs === 'object'
+        ? { ...editorDraftLayout.debuffs }
+        : {};
+    if (!editorDebuffsDraft.enabled) {
+        prev.hidden = true;
+        editorDraftLayout.debuffs = prev;
+    } else {
+        delete prev.hidden;
+        if (Object.keys(prev).length > 0) editorDraftLayout.debuffs = prev;
+        else delete editorDraftLayout.debuffs;
+    }
+    applyHudLayout(editorDraftLayout);
+    renderEditorVisibilityControls();
+    syncEditorPrefsInputs();
+});
+editorDebuffsOpacityEl?.addEventListener('input', () => {
+    editorDebuffsDraft.opacity = clampPrefsNum(editorDebuffsOpacityEl.value, 0.2, 1.0, editorDebuffsDraft.opacity);
+    if (editorDebuffsOpacityValEl) editorDebuffsOpacityValEl.textContent = `${Math.round(editorDebuffsDraft.opacity * 100)}%`;
+    const prev = editorDraftLayout.debuffs && typeof editorDraftLayout.debuffs === 'object'
+        ? { ...editorDraftLayout.debuffs }
+        : {};
+    prev.opacity = editorDebuffsDraft.opacity;
+    editorDraftLayout.debuffs = prev;
+    if (debuffsAnchorEl?.style) {
+        debuffsAnchorEl.style.opacity = editorDebuffsDraft.enabled === false ? '0.32' : String(editorDebuffsDraft.opacity);
+    }
+});
+editorDebuffsScaleEl?.addEventListener('input', () => {
+    editorDebuffsDraft.scale = clampPrefsNum(editorDebuffsScaleEl.value, 0.7, 1.4, editorDebuffsDraft.scale);
+    if (editorDebuffsScaleValEl) editorDebuffsScaleValEl.textContent = `${Number(editorDebuffsDraft.scale).toFixed(2)}x`;
+    const prev = editorDraftLayout.debuffs && typeof editorDraftLayout.debuffs === 'object'
+        ? { ...editorDraftLayout.debuffs }
+        : {};
+    prev.scale = editorDebuffsDraft.scale;
+    editorDraftLayout.debuffs = prev;
+    if (debuffsAnchorEl?.style) {
+        debuffsAnchorEl.style.transform = editorDebuffsDraft.scale !== 1 ? `scale(${editorDebuffsDraft.scale})` : '';
+    }
+});
 
 editorSaveBtn?.addEventListener('click', () => {
     const slotIndex = Math.max(1, Math.min(editorMaxSlots, Number(editorSlotEl?.value) || 1));
@@ -2295,6 +2486,26 @@ editorSaveBtn?.addEventListener('click', () => {
         leftPct: (notifLayout && Number.isFinite(Number(notifLayout.leftPct))) ? Number(notifLayout.leftPct) : null,
         topPct: (notifLayout && Number.isFinite(Number(notifLayout.topPct))) ? Number(notifLayout.topPct) : null,
     };
+    const debuffsLayout = editorDraftLayout.debuffs && typeof editorDraftLayout.debuffs === 'object'
+        ? editorDraftLayout.debuffs
+        : {};
+    const debuffsEnabled = editorDebuffsDraft.enabled !== false && !debuffsLayout.hidden;
+    const debuffsPayload = {
+        enabled: debuffsEnabled,
+        hidden: !debuffsEnabled,
+        opacity: clampPrefsNum(editorDebuffsDraft.opacity, 0.2, 1.0, debuffsPrefs.opacity),
+        scale: clampPrefsNum(editorDebuffsDraft.scale, 0.7, 1.4, debuffsPrefs.scale),
+        leftPct: (Number.isFinite(Number(debuffsLayout.leftPct))) ? clampPrefsNum(debuffsLayout.leftPct, 0, 92, 0) : null,
+        topPct: (Number.isFinite(Number(debuffsLayout.topPct))) ? clampPrefsNum(debuffsLayout.topPct, 0, 92, 0) : null,
+    };
+    editorDraftLayout.debuffs = {
+        ...(debuffsPayload.leftPct !== null && debuffsPayload.topPct !== null
+            ? { leftPct: debuffsPayload.leftPct, topPct: debuffsPayload.topPct }
+            : {}),
+        opacity: debuffsPayload.opacity,
+        scale: debuffsPayload.scale,
+        ...(debuffsEnabled ? {} : { hidden: true }),
+    };
     const glowPayload = {
         enabled: editorGlowDraft.enabled !== false,
         distanceM: worldDropsPrefs.distanceM,
@@ -2305,6 +2516,8 @@ editorSaveBtn?.addEventListener('click', () => {
     };
     applyWorldDropsPrefsLocal(glowPayload);
     applyNotificationPrefs(notifPayload);
+    applyDebuffsPrefs(debuffsPayload);
+    emitDebuffsLayout(debuffsPayload, true);
     send('hud:layout:save', {
         slotIndex,
         slotName,
@@ -2326,8 +2539,18 @@ editorLoadBtn?.addEventListener('click', () => {
 
 editorResetBtn?.addEventListener('click', () => {
     editorDraftLayout = {};
+    editorDebuffsDraft = {
+        enabled: true,
+        opacity: 1.0,
+        scale: 1.0,
+        leftPct: null,
+        topPct: null,
+    };
+    applyDebuffsPrefs(editorDebuffsDraft);
     applyHudLayout(null);
     renderEditorVisibilityControls();
+    syncEditorPrefsInputs();
+    emitDebuffsLayout(buildDebuffsLayoutPayload(null, editorDebuffsDraft), true);
     send('hud:layout:load', { slotIndex: 0 });
 });
 
@@ -2730,11 +2953,22 @@ window.addEventListener('viccs:ui:hud:layout', (ev) => {
     const d = ev.detail || {};
     if (Array.isArray(d.slots)) editorSlots = d.slots;
     if (Number.isFinite(Number(d.maxSlots)) && Number(d.maxSlots) > 0) editorMaxSlots = Number(d.maxSlots);
+    const nextDebuffs = d.layout?.debuffs && typeof d.layout.debuffs === 'object'
+        ? d.layout.debuffs
+        : { enabled: true, hidden: false, opacity: 1.0, scale: 1.0, leftPct: null, topPct: null };
+    applyDebuffsPrefs(nextDebuffs);
     applyHudLayout(d.layout || null);
+    const debuffsPayload = buildDebuffsLayoutPayload(d.layout || null, debuffsPrefs);
+    emitDebuffsLayout(debuffsPayload, true);
     if (editorOpen) {
+        editorDebuffsDraft = {
+            ...debuffsPrefs,
+            enabled: !debuffsPayload.hidden,
+        };
         editorDraftLayout = JSON.parse(JSON.stringify(d.layout || {}));
         refreshEditorSlotControls(Number(d.activeSlotIndex) || Number(editorSlotEl?.value) || 1);
         renderEditorVisibilityControls();
+        syncEditorPrefsInputs();
     }
 });
 window.addEventListener('viccs:ui:hud:fadeIn', () => {

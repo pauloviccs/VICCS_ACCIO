@@ -263,9 +263,9 @@ function createDamageNumberService({
     }
 
     function safeResolvePlayerPos(playerOrId) {
-        if (playerOrId && typeof playerOrId === 'object') {
-            const direct = readEntityPos(playerOrId);
-            if (direct) return direct;
+        if (playerOrId && typeof playerOrId === 'object' && typeof playerOrId.getPosition === 'function') {
+            const directLive = readEntityPos(playerOrId);
+            if (directLive) return directLive;
         }
         const id = extractEntityId(playerOrId);
         if (typeof resolvePlayerPos === 'function') {
@@ -278,6 +278,10 @@ function createDamageNumberService({
         if (resolved) {
             const pos = readEntityPos(resolved);
             if (pos) return pos;
+        }
+        if (playerOrId && typeof playerOrId === 'object') {
+            const direct = readEntityPos(playerOrId);
+            if (direct) return direct;
         }
         return null;
     }
@@ -589,9 +593,9 @@ function createDamageNumberService({
         if (victimId === null && !victimPlayer) return { emitted: 0, reason: 'missing_victim' };
 
         const meta = enemyIdOrMeta && typeof enemyIdOrMeta === 'object' ? enemyIdOrMeta : null;
-        const rawAttacker = meta ? (meta.attackerPlayerId ?? meta.sourcePlayer ?? meta.attacker ?? null) : null;
+        const rawAttacker = meta ? (meta.sourcePlayer ?? meta.attacker ?? meta.attackerPlayerId ?? null) : null;
         const attackerPlayer = rawAttacker !== null && rawAttacker !== undefined ? findPlayer(rawAttacker) : null;
-        const rawAttackerId = extractEntityId(attackerPlayer) ?? extractEntityId(rawAttacker);
+        const rawAttackerId = extractEntityId(attackerPlayer) ?? extractEntityId(rawAttacker) ?? extractEntityId(meta?.attackerPlayerId);
         const isValidPvpAttacker = rawAttackerId !== null && !isSameId(rawAttackerId, victimId);
         const attackerId = isValidPvpAttacker ? rawAttackerId : null;
         const isPvpHit = Boolean(isValidPvpAttacker || meta?._viaPvpEvent);
@@ -639,9 +643,9 @@ function createDamageNumberService({
         }
 
         const crit = detectCrit(dmg, meta, { targetType: 'player', maxHp });
-        const pos = normalizePos(meta?.pos)
-            || normalizePos(meta?.targetPos)
-            || safeResolvePlayerPos(victimPlayer || victimId);
+        const pos = safeResolvePlayerPos(victimPlayer || victimId)
+            || normalizePos(meta?.pos)
+            || normalizePos(meta?.targetPos);
 
         let sent = 0;
         if (victimPlayer && !cross.skipIncoming) {
@@ -692,6 +696,25 @@ function createDamageNumberService({
         };
     }
 
+    function handlePvpDamage(payload) {
+        if (!payload || typeof payload !== 'object') return { emitted: 0, reason: 'invalid_payload' };
+        const victim = payload.victim ?? payload.target ?? payload.victimId;
+        const amount = payload.amount ?? payload.damage;
+        const attacker = payload.attacker ?? payload.attackerPlayerId ?? payload.sourcePlayer ?? null;
+        return handlePlayerDamaged(victim, amount, null, {
+            attackerPlayerId: extractEntityId(attacker),
+            sourcePlayer: attacker,
+            crit: payload.crit,
+            isCrit: payload.isCrit,
+            critical: payload.critical,
+            spellId: payload.spellId ?? null,
+            enemyId: payload.enemyId ?? payload.spellId ?? null,
+            pos: payload.pos ?? null,
+            maxHp: payload.maxHp ?? null,
+            _viaPvpEvent: true,
+        });
+    }
+
     function attachEvents(targetEvents = events) {
         if (!targetEvents || typeof targetEvents.on !== 'function') return () => {};
         const prevDispose = attachedDisposers.get(targetEvents);
@@ -706,21 +729,7 @@ function createDamageNumberService({
             handlePlayerDamaged(victim, amount, sourceNpcId, enemyId);
         };
         const onPvpDamage = (payload) => {
-            if (!payload || typeof payload !== 'object') return;
-            const victim = payload.victim ?? payload.target ?? payload.victimId;
-            const amount = payload.amount ?? payload.damage;
-            const attacker = payload.attacker ?? payload.attackerPlayerId ?? payload.sourcePlayer ?? null;
-            handlePlayerDamaged(victim, amount, null, {
-                attackerPlayerId: extractEntityId(attacker),
-                sourcePlayer: attacker,
-                crit: payload.crit,
-                isCrit: payload.isCrit,
-                spellId: payload.spellId ?? null,
-                enemyId: payload.enemyId ?? payload.spellId ?? null,
-                pos: payload.pos ?? null,
-                maxHp: payload.maxHp ?? null,
-                _viaPvpEvent: true,
-            });
+            handlePvpDamage(payload);
         };
 
         targetEvents.on('npcDamaged', onNpcDamaged);
@@ -797,6 +806,7 @@ function createDamageNumberService({
         stop,
         handleNpcDamaged,
         handlePlayerDamaged,
+        handlePvpDamage,
         normalizePrefs: normalizeDamageNumberPrefs,
         getStats,
     });

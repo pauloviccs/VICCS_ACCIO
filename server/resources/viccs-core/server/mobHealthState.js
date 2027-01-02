@@ -1,8 +1,10 @@
 // ═══════════════════════════════════════════════════════════════
-// VICCS Accio — Mob Health State Transitions (Opção A, no HP bar)
+// VICCS Accio — Mob & Player Health State Transitions (Opção A, no HP bar)
 // Arquivo: server/mobHealthState.js
-// Descrição: Rastreia HP de NPCs/mobs via `npcDamaged` com
-//            histerese para evitar flicker e emissão APENAS em
+// Descrição: Rastreia HP de NPCs/mobs (`npcDamaged`) e jogadores
+//            em PvP (`playerDamaged`, `viccs:combat:pvpDamage`,
+//            `playerDied`, `viccs:admin:playerRevived`/`playerHealed`)
+//            com histerese para evitar flicker e emissão APENAS em
 //            transições de estado (`normal`/`wounded`/`critical`/`dead`).
 // ═══════════════════════════════════════════════════════════════
 
@@ -60,20 +62,30 @@ function createMobHealthStateTracker({
     maxEntries = 512,
     defaultMaxHp = 100,
     thresholds = DEFAULT_THRESHOLDS,
+    dedupeWindowMs = 40,
     now = () => Date.now(),
     onTransition = null,
     resolveNpcPos = null,
     resolveNpcMaxHp = null,
     resolveNpcHealth = null,
+    resolvePlayerPos = null,
+    resolvePlayerMaxHp = null,
+    resolvePlayerHealth = null,
 } = {}) {
     const records = new Map();
+    const playerRecords = new Map();
+    const playerDedupeBuckets = new Map();
     const attachedDisposers = new Map();
     const safeTtlMs = Math.max(5_000, Math.trunc(Number(ttlMs) || 120_000));
     const safeMaxEntries = Math.max(16, Math.trunc(Number(maxEntries) || 512));
     const safeDefaultMaxHp = Math.max(1, Number(defaultMaxHp) || 100);
+    const safeDedupeWindowMs = Math.max(0, Math.trunc(Number(dedupeWindowMs) || 40));
     let posResolver = typeof resolveNpcPos === 'function' ? resolveNpcPos : null;
     let maxHpResolver = typeof resolveNpcMaxHp === 'function' ? resolveNpcMaxHp : null;
     let healthResolver = typeof resolveNpcHealth === 'function' ? resolveNpcHealth : null;
+    let playerPosResolver = typeof resolvePlayerPos === 'function' ? resolvePlayerPos : null;
+    let playerMaxHpResolver = typeof resolvePlayerMaxHp === 'function' ? resolvePlayerMaxHp : null;
+    let playerHealthResolver = typeof resolvePlayerHealth === 'function' ? resolvePlayerHealth : null;
     let pruneTimer = null;
 
     function normalizePos(raw) {
@@ -104,44 +116,124 @@ function createMobHealthStateTracker({
         }
     }
 
+    function parseHealthSnapshot(raw) {
+        if (raw === null || raw === undefined) return null;
+        if (typeof raw === 'number' || typeof raw === 'string') {
+            const hp = Number(raw);
+            return Number.isFinite(hp) && hp >= 0 ? { hp, maxHp: null } : null;
+        }
+        if (typeof raw === 'object') {
+            const hpRaw = raw.hp ?? raw.health ?? raw.current;
+            const maxRaw = raw.maxHp ?? raw.maxHealth ?? raw.max;
+            const hp = Number(hpRaw);
+            const maxHp = Number(maxRaw);
+            const hasHp = hpRaw !== null && hpRaw !== undefined && hpRaw !== '' && typeof hpRaw !== 'boolean' && Number.isFinite(hp) && hp >= 0;
+            const hasMax = maxRaw !== null && maxRaw !== undefined && maxRaw !== '' && typeof maxRaw !== 'boolean' && Number.isFinite(maxHp) && maxHp > 0;
+            if (!hasHp && !hasMax) return null;
+            return { hp: hasHp ? hp : null, maxHp: hasMax ? maxHp : null };
+        }
+        return null;
+    }
+
     function safeResolveHealth(npcId) {
         if (typeof healthResolver !== 'function') return null;
         try {
-            const raw = healthResolver(npcId);
-            if (raw === null || raw === undefined) return null;
-            if (typeof raw === 'number' || typeof raw === 'string') {
-                const hp = Number(raw);
-                return Number.isFinite(hp) && hp >= 0 ? { hp, maxHp: null } : null;
-            }
-            if (typeof raw === 'object') {
-                const hpRaw = raw.hp ?? raw.health ?? raw.current;
-                const maxRaw = raw.maxHp ?? raw.maxHealth ?? raw.max;
-                const hp = Number(hpRaw);
-                const maxHp = Number(maxRaw);
-                const hasHp = hpRaw !== null && hpRaw !== undefined && hpRaw !== '' && typeof hpRaw !== 'boolean' && Number.isFinite(hp) && hp >= 0;
-                const hasMax = maxRaw !== null && maxRaw !== undefined && maxRaw !== '' && typeof maxRaw !== 'boolean' && Number.isFinite(maxHp) && maxHp > 0;
-                if (!hasHp && !hasMax) return null;
-                return { hp: hasHp ? hp : null, maxHp: hasMax ? maxHp : null };
-            }
-            return null;
+            return parseHealthSnapshot(healthResolver(npcId));
         } catch (_) {
             return null;
         }
     }
 
-    function evictIfNeeded() {
-        while (records.size > safeMaxEntries) {
+    function normalizePlayerId(rawId) {
+        if (rawId === null || rawId === undefined) return '';
+        if (typeof rawId === 'object') {
+            if (typeof rawId.getId === 'function') {
+                try {
+                    const id = String(rawId.getId() ?? '').trim();
+                    if (id) return id;
+                } catch (_) {}
+            }
+            const direct = rawId.playerId ?? rawId.id ?? null;
+            return direct !== null && direct !== undefined ? String(direct).trim() : '';
+        }
+        return String(rawId).trim();
+    }
+
+    function readInlinePlayerPos(playerObj) {
+        if (!playerObj || typeof playerObj !== 'object') return null;
+        try {
+            const raw = typeof playerObj.getPosition === 'function' ? playerObj.getPosition() : playerObj.position;
+            return normalizePos(raw);
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function readInlinePlayerHealth(playerObj) {
+        if (!playerObj || typeof playerObj !== 'object') return null;
+        try {
+            const hpRaw = typeof playerObj.getHealth === 'function'
+                ? playerObj.getHealth()
+                : (playerObj.health ?? playerObj.hp ?? null);
+            const maxRaw = typeof playerObj.getMaxHealth === 'function'
+                ? playerObj.getMaxHealth()
+                : (playerObj.maxHealth ?? playerObj.maxHp ?? null);
+            return parseHealthSnapshot({ hp: hpRaw, maxHp: maxRaw });
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function safeResolvePlayerPos(playerId, playerObj = null) {
+        const inline = readInlinePlayerPos(playerObj);
+        if (inline) return inline;
+        if (typeof playerPosResolver !== 'function') return null;
+        try {
+            return normalizePos(playerPosResolver(playerId));
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function safeResolvePlayerMaxHp(playerId, playerObj = null) {
+        const inline = readInlinePlayerHealth(playerObj);
+        if (inline?.maxHp) return inline.maxHp;
+        if (typeof playerMaxHpResolver !== 'function') return null;
+        try {
+            const val = Number(playerMaxHpResolver(playerId));
+            return Number.isFinite(val) && val > 0 ? val : null;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function safeResolvePlayerHealth(playerId, playerObj = null) {
+        if (typeof playerHealthResolver === 'function') {
+            try {
+                const resolved = parseHealthSnapshot(playerHealthResolver(playerId));
+                if (resolved) return resolved;
+            } catch (_) {}
+        }
+        return readInlinePlayerHealth(playerObj);
+    }
+
+    function evictMapIfNeeded(map) {
+        while (map.size > safeMaxEntries) {
             let oldestKey = null;
             let oldestTs = Infinity;
-            for (const [key, entry] of records.entries()) {
+            for (const [key, entry] of map.entries()) {
                 if (entry.updatedAt < oldestTs) {
                     oldestTs = entry.updatedAt;
                     oldestKey = key;
                 }
             }
             if (oldestKey === null) break;
-            records.delete(oldestKey);
+            map.delete(oldestKey);
         }
+    }
+
+    function evictIfNeeded() {
+        evictMapIfNeeded(records);
     }
 
     function emitTransition(entry, prevState, attackerId, sourceNpcId) {
@@ -149,6 +241,8 @@ function createMobHealthStateTracker({
         if (livePos) entry.pos = livePos;
         const payload = {
             npcId: entry.npcId,
+            targetType: 'npc',
+            targetId: entry.npcId,
             prevState,
             state: entry.state,
             ratio: entry.maxHp > 0 ? Math.max(0, Math.min(1, entry.hp / entry.maxHp)) : 0,
@@ -156,6 +250,31 @@ function createMobHealthStateTracker({
             maxHp: entry.maxHp,
             pos: entry.pos ? { ...entry.pos } : null,
             templateName: entry.templateName || null,
+            attackerId: attackerId ?? null,
+            sourceNpcId: sourceNpcId ?? null,
+            timestamp: entry.updatedAt,
+        };
+        if (typeof onTransition === 'function') {
+            try { onTransition(payload); } catch (_) {}
+        }
+        events?.emit?.('viccs:mob:stateChanged', payload);
+        return payload;
+    }
+
+    function emitPlayerTransition(entry, prevState, attackerId, sourceNpcId) {
+        const livePos = safeResolvePlayerPos(entry.targetId);
+        if (livePos) entry.pos = livePos;
+        const payload = {
+            npcId: `player:${entry.targetId}`,
+            targetType: 'player',
+            targetId: entry.targetId,
+            prevState,
+            state: entry.state,
+            ratio: entry.maxHp > 0 ? Math.max(0, Math.min(1, entry.hp / entry.maxHp)) : 0,
+            hp: entry.hp,
+            maxHp: entry.maxHp,
+            pos: entry.pos ? { ...entry.pos } : null,
+            templateName: null,
             attackerId: attackerId ?? null,
             sourceNpcId: sourceNpcId ?? null,
             timestamp: entry.updatedAt,
@@ -353,6 +472,229 @@ function createMobHealthStateTracker({
         };
     }
 
+    function isCrossSourceDuplicatePlayerHit(playerKey, roundedAmount, source, ts) {
+        if (!source || safeDedupeWindowMs <= 0) return false;
+        const bucketKey = `${playerKey}|${roundedAmount}`;
+        const prev = playerDedupeBuckets.get(bucketKey);
+        if (prev && prev.source !== source && ts >= prev.ts && ts - prev.ts <= safeDedupeWindowMs) {
+            return true;
+        }
+        playerDedupeBuckets.set(bucketKey, { source, ts });
+        if (playerDedupeBuckets.size > 256) {
+            const cutoff = ts - safeDedupeWindowMs;
+            for (const [k, v] of playerDedupeBuckets.entries()) {
+                if (v.ts < cutoff) playerDedupeBuckets.delete(k);
+            }
+        }
+        return false;
+    }
+
+    function applyPlayerDamage(playerOrId, amount, meta = {}) {
+        const key = normalizePlayerId(playerOrId);
+        if (!key) return { tracked: false, transitioned: false };
+        const playerObj = playerOrId && typeof playerOrId === 'object' ? playerOrId : null;
+        const dmg = Math.max(0, Number(amount) || 0);
+        const ts = now();
+        const roundedDmg = Math.round(dmg * 10) / 10;
+
+        if (meta.source && isCrossSourceDuplicatePlayerHit(key, roundedDmg, String(meta.source), ts)) {
+            const existing = playerRecords.get(key);
+            return {
+                tracked: Boolean(existing),
+                transitioned: false,
+                duplicate: true,
+                targetType: 'player',
+                targetId: key,
+                state: existing?.state ?? MOB_STATES.NORMAL,
+                ratio: existing && existing.maxHp > 0 ? existing.hp / existing.maxHp : 1,
+            };
+        }
+
+        let entry = playerRecords.get(key);
+        const metaMax = Number.isFinite(Number(meta.maxHp)) && Number(meta.maxHp) > 0 ? Number(meta.maxHp) : null;
+        const metaHp = Number.isFinite(Number(meta.hp)) && Number(meta.hp) >= 0 ? Number(meta.hp) : null;
+        const resolvedHealth = safeResolvePlayerHealth(key, playerObj);
+        const resolvedMax = metaMax === null ? (resolvedHealth?.maxHp ?? safeResolvePlayerMaxHp(key, playerObj)) : null;
+        const metaPos = normalizePos(meta.pos);
+
+        if (!entry) {
+            const initMax = Math.max(1, metaMax || resolvedMax || safeDefaultMaxHp);
+            const initHp = metaHp !== null
+                ? Math.min(initMax, metaHp)
+                : (resolvedHealth?.hp !== null && resolvedHealth?.hp !== undefined
+                    ? Math.min(initMax, Math.max(0, resolvedHealth.hp + dmg))
+                    : initMax);
+            entry = {
+                targetType: 'player',
+                targetId: key,
+                hp: initHp,
+                maxHp: initMax,
+                maxHpFromDefault: metaMax === null && resolvedMax === null,
+                state: MOB_STATES.NORMAL,
+                pos: metaPos || safeResolvePlayerPos(key, playerObj) || null,
+                updatedAt: ts,
+            };
+            playerRecords.set(key, entry);
+            evictMapIfNeeded(playerRecords);
+        } else if (metaMax !== null) {
+            entry.maxHp = metaMax;
+            entry.maxHpFromDefault = false;
+        } else if (entry.maxHpFromDefault && resolvedMax !== null) {
+            const dmgTaken = Math.max(0, entry.maxHp - entry.hp);
+            entry.maxHp = resolvedMax;
+            entry.hp = Math.max(0, resolvedMax - dmgTaken);
+            entry.maxHpFromDefault = false;
+        } else if (resolvedHealth?.maxHp && resolvedHealth.maxHp !== entry.maxHp) {
+            entry.maxHp = resolvedHealth.maxHp;
+            entry.maxHpFromDefault = false;
+        }
+
+        if (metaPos) {
+            entry.pos = metaPos;
+        } else {
+            const livePos = safeResolvePlayerPos(key, playerObj);
+            if (livePos) entry.pos = livePos;
+        }
+
+        const prevState = entry.state;
+        const afterDmg = Math.max(0, entry.hp - dmg);
+        if (metaHp !== null) {
+            entry.hp = Math.max(0, Math.min(entry.maxHp, metaHp));
+        } else if (resolvedHealth && resolvedHealth.hp !== null && resolvedHealth.hp <= entry.maxHp && resolvedHealth.hp < afterDmg) {
+            entry.hp = Math.max(0, resolvedHealth.hp);
+        } else {
+            entry.hp = afterDmg;
+        }
+        entry.updatedAt = ts;
+
+        const ratio = entry.maxHp > 0 ? entry.hp / entry.maxHp : 0;
+        const nextState = computeNextMobState(prevState, ratio, thresholds);
+        entry.state = nextState;
+
+        if (nextState !== prevState) {
+            const transition = emitPlayerTransition(entry, prevState, meta.attackerId ?? null, meta.sourceNpcId ?? null);
+            return { tracked: true, transitioned: true, transition, targetType: 'player', targetId: key, state: nextState, ratio };
+        }
+        return { tracked: true, transitioned: false, targetType: 'player', targetId: key, state: nextState, ratio };
+    }
+
+    function setPlayerHealth(playerOrId, hp, maxHp = undefined, meta = {}) {
+        const key = normalizePlayerId(playerOrId);
+        if (!key) return { tracked: false, transitioned: false };
+        const playerObj = playerOrId && typeof playerOrId === 'object' ? playerOrId : null;
+        const ts = now();
+
+        let entry = playerRecords.get(key);
+        const explicitMax = Number.isFinite(Number(maxHp)) && Number(maxHp) > 0 ? Number(maxHp) : null;
+        if (!entry) {
+            const resolvedMax = explicitMax === null ? safeResolvePlayerMaxHp(key, playerObj) : null;
+            const initMax = Math.max(1, explicitMax || resolvedMax || Number(hp) || safeDefaultMaxHp);
+            entry = {
+                targetType: 'player',
+                targetId: key,
+                hp: initMax,
+                maxHp: initMax,
+                maxHpFromDefault: explicitMax === null && resolvedMax === null,
+                state: MOB_STATES.NORMAL,
+                pos: null,
+                updatedAt: ts,
+            };
+            playerRecords.set(key, entry);
+            evictMapIfNeeded(playerRecords);
+        } else if (explicitMax !== null) {
+            entry.maxHp = explicitMax;
+            entry.maxHpFromDefault = false;
+        }
+
+        const prevState = entry.state;
+        entry.hp = Math.max(0, Math.min(entry.maxHp, Number(hp) || 0));
+        entry.updatedAt = ts;
+        const metaPos = normalizePos(meta.pos);
+        if (metaPos) {
+            entry.pos = metaPos;
+        } else {
+            const livePos = safeResolvePlayerPos(key, playerObj);
+            if (livePos) entry.pos = livePos;
+        }
+
+        const ratio = entry.maxHp > 0 ? entry.hp / entry.maxHp : 0;
+        const nextState = meta.allowRevive && prevState === MOB_STATES.DEAD && ratio > 0
+            ? computeNextMobState(MOB_STATES.NORMAL, ratio, thresholds)
+            : computeNextMobState(prevState, ratio, thresholds);
+        entry.state = nextState;
+
+        if (nextState !== prevState) {
+            const transition = emitPlayerTransition(entry, prevState, meta.attackerId ?? null, meta.sourceNpcId ?? null);
+            return { tracked: true, transitioned: true, transition, targetType: 'player', targetId: key, state: nextState, ratio };
+        }
+        return { tracked: true, transitioned: false, targetType: 'player', targetId: key, state: nextState, ratio };
+    }
+
+    function markPlayerDead(playerOrId, meta = {}) {
+        const key = normalizePlayerId(playerOrId);
+        if (!key) return { tracked: false, transitioned: false };
+        const playerObj = playerOrId && typeof playerOrId === 'object' ? playerOrId : null;
+        const ts = now();
+
+        let entry = playerRecords.get(key);
+        if (!entry) {
+            const resolvedMax = safeResolvePlayerMaxHp(key, playerObj);
+            entry = {
+                targetType: 'player',
+                targetId: key,
+                hp: 0,
+                maxHp: Math.max(1, resolvedMax || safeDefaultMaxHp),
+                maxHpFromDefault: resolvedMax === null,
+                state: MOB_STATES.NORMAL,
+                pos: normalizePos(meta.pos) || safeResolvePlayerPos(key, playerObj) || null,
+                updatedAt: ts,
+            };
+            playerRecords.set(key, entry);
+            evictMapIfNeeded(playerRecords);
+        }
+
+        const prevState = entry.state;
+        entry.hp = 0;
+        entry.state = MOB_STATES.DEAD;
+        entry.updatedAt = ts;
+        const metaPos = normalizePos(meta.pos);
+        if (metaPos) {
+            entry.pos = metaPos;
+        } else {
+            const livePos = safeResolvePlayerPos(key, playerObj);
+            if (livePos) entry.pos = livePos;
+        }
+
+        let transition = null;
+        const transitioned = prevState !== MOB_STATES.DEAD;
+        if (transitioned) {
+            transition = emitPlayerTransition(entry, prevState, meta.attackerId ?? null, meta.sourceNpcId ?? null);
+        }
+        return {
+            tracked: true,
+            transitioned,
+            transition,
+            targetType: 'player',
+            targetId: key,
+            state: MOB_STATES.DEAD,
+            ratio: 0,
+        };
+    }
+
+    function revivePlayer(playerOrId, meta = {}) {
+        const key = normalizePlayerId(playerOrId);
+        if (!key) return { tracked: false, transitioned: false };
+        const playerObj = playerOrId && typeof playerOrId === 'object' ? playerOrId : null;
+        const existing = playerRecords.get(key);
+        const resolvedMax = Number.isFinite(Number(meta.maxHp)) && Number(meta.maxHp) > 0
+            ? Number(meta.maxHp)
+            : (safeResolvePlayerMaxHp(key, playerObj) ?? existing?.maxHp ?? safeDefaultMaxHp);
+        const nextHp = Number.isFinite(Number(meta.hp)) && Number(meta.hp) > 0
+            ? Math.min(resolvedMax, Number(meta.hp))
+            : resolvedMax;
+        return setPlayerHealth(key, nextHp, resolvedMax, { ...meta, allowRevive: true });
+    }
+
     function syncActiveMobs() {
         let synced = 0;
         let transitioned = 0;
@@ -382,6 +724,30 @@ function createMobHealthStateTracker({
                 if (res.transitioned) transitioned += 1;
             }
         }
+        for (const key of [...playerRecords.keys()]) {
+            const entry = playerRecords.get(key);
+            if (!entry) continue;
+            const livePos = safeResolvePlayerPos(key);
+            if (livePos) entry.pos = livePos;
+            const resolvedHealth = safeResolvePlayerHealth(key);
+            if (!resolvedHealth) continue;
+
+            const nextMax = resolvedHealth.maxHp ?? safeResolvePlayerMaxHp(key) ?? undefined;
+            if (resolvedHealth.hp !== null) {
+                synced += 1;
+                if (resolvedHealth.hp <= 0) {
+                    const res = markPlayerDead(key);
+                    if (res.transitioned) transitioned += 1;
+                    continue;
+                }
+                const res = setPlayerHealth(key, resolvedHealth.hp, nextMax, { allowRevive: true });
+                if (res.transitioned) transitioned += 1;
+            } else if (nextMax !== undefined && entry.maxHp !== nextMax) {
+                const res = setPlayerHealth(key, entry.hp, nextMax);
+                synced += 1;
+                if (res.transitioned) transitioned += 1;
+            }
+        }
         return { synced, transitioned, removed };
     }
 
@@ -391,6 +757,12 @@ function createMobHealthStateTracker({
         for (const [key, entry] of records.entries()) {
             if (entry.updatedAt <= cutoff) {
                 records.delete(key);
+                removed += 1;
+            }
+        }
+        for (const [key, entry] of playerRecords.entries()) {
+            if (entry.updatedAt <= cutoff) {
+                playerRecords.delete(key);
                 removed += 1;
             }
         }
@@ -410,8 +782,63 @@ function createMobHealthStateTracker({
             const attackerId = killer && typeof killer === 'object' ? (killer.id ?? null) : (killer ?? null);
             markDead(npcId, { attackerId, sourceNpcId: sourceNpcId ?? null });
         };
+        const playerDamageHandler = (victim, amount, sourceNpcId, enemyIdOrMeta) => {
+            const meta = enemyIdOrMeta && typeof enemyIdOrMeta === 'object' ? enemyIdOrMeta : null;
+            const attackerId = meta
+                ? (normalizePlayerId(meta.attackerPlayerId ?? meta.sourcePlayer ?? meta.attacker) || null)
+                : null;
+            applyPlayerDamage(victim, amount, {
+                source: 'playerDamaged',
+                attackerId,
+                sourceNpcId: sourceNpcId ?? null,
+                maxHp: meta?.maxHp,
+                hp: meta?.hp,
+                pos: meta?.pos,
+            });
+        };
+        const pvpDamageHandler = (payload) => {
+            if (!payload || typeof payload !== 'object') return;
+            const victim = payload.victim ?? payload.target ?? payload.victimId;
+            const amount = payload.amount ?? payload.damage;
+            const attacker = payload.attacker ?? payload.attackerPlayerId ?? payload.sourcePlayer ?? null;
+            applyPlayerDamage(victim, amount, {
+                source: 'pvpDamage',
+                attackerId: normalizePlayerId(attacker) || null,
+                sourceNpcId: null,
+                maxHp: payload.maxHp,
+                hp: payload.hp,
+                pos: payload.pos,
+            });
+        };
+        const playerDiedHandler = (player, killer) => {
+            const attackerId = normalizePlayerId(killer) || null;
+            markPlayerDead(player, { attackerId });
+        };
+        const playerRevivedHandler = (payload) => {
+            const target = payload?.player ?? payload?.playerId ?? payload;
+            revivePlayer(target, {
+                hp: payload?.hp,
+                maxHp: payload?.maxHp,
+                pos: payload?.pos,
+            });
+        };
+        const playerHealedHandler = (payload) => {
+            const target = payload?.player ?? payload?.playerId ?? payload;
+            revivePlayer(target, {
+                hp: payload?.hp,
+                maxHp: payload?.maxHp,
+                pos: payload?.pos,
+            });
+        };
+
         targetEvents.on('npcDamaged', damageHandler);
         targetEvents.on('npcDied', diedHandler);
+        targetEvents.on('playerDamaged', playerDamageHandler);
+        targetEvents.on('viccs:combat:pvpDamage', pvpDamageHandler);
+        targetEvents.on('playerDied', playerDiedHandler);
+        targetEvents.on('viccs:admin:playerRevived', playerRevivedHandler);
+        targetEvents.on('viccs:admin:playerHealed', playerHealedHandler);
+
         let disposed = false;
         const dispose = () => {
             if (disposed) return;
@@ -419,6 +846,11 @@ function createMobHealthStateTracker({
             try {
                 targetEvents.off?.('npcDamaged', damageHandler);
                 targetEvents.off?.('npcDied', diedHandler);
+                targetEvents.off?.('playerDamaged', playerDamageHandler);
+                targetEvents.off?.('viccs:combat:pvpDamage', pvpDamageHandler);
+                targetEvents.off?.('playerDied', playerDiedHandler);
+                targetEvents.off?.('viccs:admin:playerRevived', playerRevivedHandler);
+                targetEvents.off?.('viccs:admin:playerHealed', playerHealedHandler);
             } finally {
                 if (attachedDisposers.get(targetEvents) === dispose) {
                     attachedDisposers.delete(targetEvents);
@@ -452,7 +884,14 @@ function createMobHealthStateTracker({
         }
     }
 
-    function setResolvers({ resolveNpcPos: nextPos, resolveNpcMaxHp: nextMaxHp, resolveNpcHealth: nextHealth } = {}) {
+    function setResolvers({
+        resolveNpcPos: nextPos,
+        resolveNpcMaxHp: nextMaxHp,
+        resolveNpcHealth: nextHealth,
+        resolvePlayerPos: nextPlayerPos,
+        resolvePlayerMaxHp: nextPlayerMaxHp,
+        resolvePlayerHealth: nextPlayerHealth,
+    } = {}) {
         if (nextPos !== undefined) {
             posResolver = typeof nextPos === 'function' ? nextPos : null;
         }
@@ -461,6 +900,15 @@ function createMobHealthStateTracker({
         }
         if (nextHealth !== undefined) {
             healthResolver = typeof nextHealth === 'function' ? nextHealth : null;
+        }
+        if (nextPlayerPos !== undefined) {
+            playerPosResolver = typeof nextPlayerPos === 'function' ? nextPlayerPos : null;
+        }
+        if (nextPlayerMaxHp !== undefined) {
+            playerMaxHpResolver = typeof nextPlayerMaxHp === 'function' ? nextPlayerMaxHp : null;
+        }
+        if (nextPlayerHealth !== undefined) {
+            playerHealthResolver = typeof nextPlayerHealth === 'function' ? nextPlayerHealth : null;
         }
     }
 
@@ -471,6 +919,10 @@ function createMobHealthStateTracker({
         applyDamage,
         setHealth,
         markDead,
+        applyPlayerDamage,
+        setPlayerHealth,
+        markPlayerDead,
+        revivePlayer,
         syncActiveMobs,
         pruneExpired,
         attachEvents,
@@ -479,14 +931,28 @@ function createMobHealthStateTracker({
         stop,
         setResolvers,
         remove: (npcId) => records.delete(normalizeNpcId(npcId)),
-        clear: () => records.clear(),
+        removePlayer: (playerOrId) => playerRecords.delete(normalizePlayerId(playerOrId)),
+        clear: () => {
+            records.clear();
+            playerRecords.clear();
+            playerDedupeBuckets.clear();
+        },
         size: () => records.size,
+        playerSize: () => playerRecords.size,
         getState: (npcId) => {
             const entry = records.get(normalizeNpcId(npcId));
             return entry ? entry.state : null;
         },
         getEntry: (npcId) => {
             const entry = records.get(normalizeNpcId(npcId));
+            return entry ? { ...entry, pos: entry.pos ? { ...entry.pos } : null } : null;
+        },
+        getPlayerState: (playerOrId) => {
+            const entry = playerRecords.get(normalizePlayerId(playerOrId));
+            return entry ? entry.state : null;
+        },
+        getPlayerEntry: (playerOrId) => {
+            const entry = playerRecords.get(normalizePlayerId(playerOrId));
             return entry ? { ...entry, pos: entry.pos ? { ...entry.pos } : null } : null;
         },
         getVisibleGlyphs: () => {
@@ -497,7 +963,29 @@ function createMobHealthStateTracker({
                     if (livePos) entry.pos = livePos;
                     out.push({
                         npcId: entry.npcId,
+                        targetType: 'npc',
+                        targetId: entry.npcId,
                         state: entry.state,
+                        hp: entry.hp,
+                        maxHp: entry.maxHp,
+                        ratio: entry.maxHp > 0 ? Math.max(0, Math.min(1, entry.hp / entry.maxHp)) : 0,
+                        pos: entry.pos ? { ...entry.pos } : null,
+                        updatedAt: entry.updatedAt,
+                    });
+                }
+            }
+            for (const entry of playerRecords.values()) {
+                if (entry.state === MOB_STATES.WOUNDED || entry.state === MOB_STATES.CRITICAL) {
+                    const livePos = safeResolvePlayerPos(entry.targetId);
+                    if (livePos) entry.pos = livePos;
+                    out.push({
+                        npcId: `player:${entry.targetId}`,
+                        targetType: 'player',
+                        targetId: entry.targetId,
+                        state: entry.state,
+                        hp: entry.hp,
+                        maxHp: entry.maxHp,
+                        ratio: entry.maxHp > 0 ? Math.max(0, Math.min(1, entry.hp / entry.maxHp)) : 0,
                         pos: entry.pos ? { ...entry.pos } : null,
                         updatedAt: entry.updatedAt,
                     });

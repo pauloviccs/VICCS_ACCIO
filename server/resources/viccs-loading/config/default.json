@@ -18,6 +18,6 @@
   "btn2Url": "https://discord.gg/acciorp",
   "btn3Label": "Regras",
   "btn3Url": "https://acciorp.com.br/regras",
-  "minDisplayMs": 1200,
+  "minDisplayMs": 8000,
   "fadeOutMs": 550
 }

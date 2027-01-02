@@ -46,7 +46,7 @@ describe('viccs-loading — Estrutura, contratos e manifesto', () => {
         assert.equal(cfg.btn2Url, 'https://discord.gg/acciorp');
         assert.equal(cfg.btn3Label, 'Regras');
         assert.equal(cfg.btn3Url, 'https://acciorp.com.br/regras');
-        assert.equal(cfg.minDisplayMs, 1200);
+        assert.equal(cfg.minDisplayMs, 8000);
         assert.equal(cfg.fadeOutMs, 550);
     });
 

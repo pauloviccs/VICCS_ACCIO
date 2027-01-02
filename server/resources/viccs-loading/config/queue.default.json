@@ -1,0 +1,37 @@
+{
+  "enabled": true,
+  "minLoadScreenMs": 8000,
+  "entryIntervalMs": 1500,
+  "maxWaitMs": 45000,
+  "roles": [
+    {
+      "id": "founder",
+      "name": "Fundador",
+      "priority": 100,
+      "color": "#F5D276",
+      "enabled": true
+    },
+    {
+      "id": "staff",
+      "name": "Staff",
+      "priority": 80,
+      "color": "#D89B35",
+      "enabled": true
+    },
+    {
+      "id": "vip",
+      "name": "VIP",
+      "priority": 50,
+      "color": "#7C3AED",
+      "enabled": true
+    },
+    {
+      "id": "default",
+      "name": "Padrão",
+      "priority": 0,
+      "color": "#8C7F73",
+      "enabled": true
+    }
+  ],
+  "assignments": []
+}

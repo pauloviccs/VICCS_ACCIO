@@ -179,7 +179,11 @@
             node.className = 'mob-glyph is-hidden';
             node.style.opacity = '0';
             node.style.transform = 'translate3d(-9999px, -9999px, 0)';
-            node.dataset.npcId = '';
+            if (node.dataset) {
+                node.dataset.npcId = '';
+                node.dataset.targetType = '';
+                node.dataset.targetId = '';
+            }
         }
 
         function scaleScreenPoint(point, isNormalized, viewport) {
@@ -230,7 +234,7 @@
             const visible = [];
             for (const entry of Array.isArray(entries) ? entries : []) {
                 if (!entry || typeof entry !== 'object') continue;
-                if (entry.visible === false) continue;
+                if (entry.visible === false || entry.isSelf === true) continue;
                 const state = String(entry.state || '').toLowerCase();
                 if (state !== 'wounded' && state !== 'critical') continue;
                 const distM = resolveDistanceMeters(entry, camera);
@@ -273,7 +277,12 @@
                 if (node.className !== nextClass) {
                     node.className = nextClass;
                 }
-                node.dataset.npcId = String(entry.npcId || '');
+                if (node.dataset) {
+                    const resolvedId = entry.npcId ?? entry.targetId ?? '';
+                    node.dataset.npcId = String(resolvedId);
+                    node.dataset.targetType = String(entry.targetType || 'npc');
+                    node.dataset.targetId = String(entry.targetId ?? resolvedId);
+                }
                 node.style.opacity = entry.state === 'critical' ? '0.96' : '0.84';
                 node.style.transform = `translate3d(${screen.x.toFixed(1)}px, ${screen.y.toFixed(1)}px, 0) scale(${distScale.toFixed(2)})`;
                 used += 1;

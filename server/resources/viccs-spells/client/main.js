@@ -772,17 +772,33 @@ function applyVfxDensityMode(raw, source = 'event') {
 }
 
 const DEFAULT_CAST_ABILITY = '/Game/Pawn/Student/Abilities/Attacks/ABL_WandCast.ABL_WandCast';
+const failedCastAbilities = new Set();
 
 function playCustomSpellCastVisualsAndAudio(data) {
     const ability = data?.castAbility || DEFAULT_CAST_ABILITY;
     try {
         if (typeof LocalPlayer !== 'undefined' && typeof LocalPlayer.playAbility === 'function') {
-            const played = LocalPlayer.playAbility(ability, 'PartialBody');
-            if (played === false && ability !== DEFAULT_CAST_ABILITY) {
-                LocalPlayer.playAbility(DEFAULT_CAST_ABILITY, 'PartialBody');
+            if (!failedCastAbilities.has(ability)) {
+                const played = LocalPlayer.playAbility(ability, 'PartialBody');
+                if (played === false) {
+                    failedCastAbilities.add(ability);
+                    if (ability !== DEFAULT_CAST_ABILITY && !failedCastAbilities.has(DEFAULT_CAST_ABILITY)) {
+                        const fallbackPlayed = LocalPlayer.playAbility(DEFAULT_CAST_ABILITY, 'PartialBody');
+                        if (fallbackPlayed === false) {
+                            failedCastAbilities.add(DEFAULT_CAST_ABILITY);
+                        }
+                    }
+                }
+            } else if (ability !== DEFAULT_CAST_ABILITY && !failedCastAbilities.has(DEFAULT_CAST_ABILITY)) {
+                const fallbackPlayed = LocalPlayer.playAbility(DEFAULT_CAST_ABILITY, 'PartialBody');
+                if (fallbackPlayed === false) {
+                    failedCastAbilities.add(DEFAULT_CAST_ABILITY);
+                }
             }
         }
-    } catch (_) { }
+    } catch (_) {
+        failedCastAbilities.add(ability);
+    }
 
     const sfx = data?.castSfx;
     if (sfx) {

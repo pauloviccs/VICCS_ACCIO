@@ -13,6 +13,7 @@ import { createHousingCoordsEngine } from './housingCoordsEngine.mjs';
 import { createCalendarEngine } from './calendarEngine.mjs';
 import { createLauncherEngine } from './launcherEngine.mjs';
 import { MAX_BASE64_VIDEO_BYTES, createLoadingEngine } from './loadingEngine.mjs';
+import { createQueueEngine } from './queueEngine.mjs';
 import { EngineError, atomicWriteJson, createManifestEngine, isDeniedFile } from './manifestEngine.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -349,6 +350,7 @@ export function createDashboardServer({
   calendarEngine = null,
   launcherEngine = null,
   loadingEngine = null,
+  queueEngine = null,
   authenticator,
   distDir = path.join(DASHBOARD_ROOT, 'dist'),
   corsOrigin = process.env.ACCIO_ADMIN_CORS_ORIGIN || '',
@@ -393,6 +395,11 @@ export function createDashboardServer({
     loadingEngine ||
     createLoadingEngine({
       serverRoot: engine.serverRoot,
+      overridesDir: engine.overridesDir,
+    });
+  const resolvedQueueEngine =
+    queueEngine ||
+    createQueueEngine({
       overridesDir: engine.overridesDir,
     });
   const rateLimiter = createRateLimiter({
@@ -1134,6 +1141,153 @@ export function createDashboardServer({
           return sendJson(res, 200, { ...deleted, videos: resolvedLoadingEngine.listVideos() }, allowOrigin, hdrOpts);
         }
 
+        // GET /api/queue/config (mod+)
+        if (pathname === '/api/queue/config' && method === 'GET') {
+          return sendJson(res, 200, resolvedQueueEngine.getConfig(), allowOrigin, hdrOpts);
+        }
+
+        // PUT /api/queue/config (requireWrite)
+        if (pathname === '/api/queue/config' && method === 'PUT') {
+          authenticator.requireWrite(actor);
+          const body = await readJsonBody(req);
+          const payload = body.config && typeof body.config === 'object' && !Array.isArray(body.config)
+            ? body.config
+            : body;
+          const result = resolvedQueueEngine.updateConfig(payload, actor);
+          sendAuditWebhook({
+            webhookUrl: auditWebhookUrl,
+            fetchImpl: webhookFetchImpl,
+            event: 'queue.config.update',
+            actor,
+            details: `enabled=${result.config.enabled} | min=${result.config.minLoadScreenMs}ms | interval=${result.config.entryIntervalMs}ms | max=${result.config.maxWaitMs}ms`,
+          });
+          return sendJson(res, 200, result, allowOrigin, hdrOpts);
+        }
+
+        // POST /api/queue/roles (requireWrite)
+        if (pathname === '/api/queue/roles' && method === 'POST') {
+          authenticator.requireWrite(actor);
+          const body = await readJsonBody(req);
+          const payload = body.role && typeof body.role === 'object' && !Array.isArray(body.role)
+            ? body.role
+            : body;
+          const result = resolvedQueueEngine.createRole(payload, actor);
+          sendAuditWebhook({
+            webhookUrl: auditWebhookUrl,
+            fetchImpl: webhookFetchImpl,
+            event: 'queue.role.create',
+            actor,
+            details: `${result.role.id} (${result.role.name}) | prioridade=${result.role.priority} | cor=${result.role.color}`,
+          });
+          return sendJson(res, 201, result, allowOrigin, hdrOpts);
+        }
+
+        // PUT / DELETE /api/queue/roles/:id (requireWrite)
+        const queueRoleMatch = /^\/api\/queue\/roles\/([^/]+)$/.exec(pathname);
+        if (queueRoleMatch) {
+          let roleId = queueRoleMatch[1];
+          try {
+            roleId = decodeURIComponent(roleId);
+          } catch {
+            throw new EngineError(400, 'INVALID_ROLE_ID', 'ID de cargo inválido na URL.');
+          }
+          if (method === 'PUT') {
+            authenticator.requireWrite(actor);
+            const body = await readJsonBody(req);
+            const payload = body.role && typeof body.role === 'object' && !Array.isArray(body.role)
+              ? body.role
+              : body;
+            const result = resolvedQueueEngine.updateRole(roleId, payload, actor);
+            sendAuditWebhook({
+              webhookUrl: auditWebhookUrl,
+              fetchImpl: webhookFetchImpl,
+              event: 'queue.role.update',
+              actor,
+              details: `${result.role.id} (${result.role.name}) | prioridade=${result.role.priority} | cor=${result.role.color} | ativo=${result.role.enabled}`,
+            });
+            return sendJson(res, 200, result, allowOrigin, hdrOpts);
+          }
+          if (method === 'DELETE') {
+            authenticator.requireWrite(actor);
+            const result = resolvedQueueEngine.deleteRole(roleId, actor);
+            sendAuditWebhook({
+              webhookUrl: auditWebhookUrl,
+              fetchImpl: webhookFetchImpl,
+              event: 'queue.role.delete',
+              actor,
+              details: `Removido: ${result.deletedRole.id} (${result.deletedRole.name})${result.reassignedCount ? ` | reatribuídos=${result.reassignedCount}` : ''}`,
+            });
+            return sendJson(res, 200, result, allowOrigin, hdrOpts);
+          }
+        }
+
+        // POST /api/queue/assignments (requireWrite)
+        if (pathname === '/api/queue/assignments' && method === 'POST') {
+          authenticator.requireWrite(actor);
+          const body = await readJsonBody(req);
+          const payload = body.assignment && typeof body.assignment === 'object' && !Array.isArray(body.assignment)
+            ? body.assignment
+            : body;
+          const result = resolvedQueueEngine.upsertAssignment(payload, actor);
+          sendAuditWebhook({
+            webhookUrl: auditWebhookUrl,
+            fetchImpl: webhookFetchImpl,
+            event: 'queue.assignment.upsert',
+            actor,
+            details: `${result.assignment.playerKey}${result.assignment.label ? ` (${result.assignment.label})` : ''} -> ${result.assignment.roleId} (${result.updatedExisting ? 'update' : 'create'})`,
+          });
+          return sendJson(res, result.updatedExisting ? 200 : 201, result, allowOrigin, hdrOpts);
+        }
+
+        // DELETE /api/queue/assignments/:playerKey (requireWrite)
+        const queueAssignDeleteMatch = /^\/api\/queue\/assignments\/([^/]+)$/.exec(pathname);
+        if (queueAssignDeleteMatch && method === 'DELETE') {
+          authenticator.requireWrite(actor);
+          let playerKey = queueAssignDeleteMatch[1];
+          try {
+            playerKey = decodeURIComponent(playerKey);
+          } catch {
+            throw new EngineError(400, 'INVALID_PLAYER_KEY', 'Chave do jogador inválida na URL.');
+          }
+          const result = resolvedQueueEngine.deleteAssignment(playerKey, actor);
+          sendAuditWebhook({
+            webhookUrl: auditWebhookUrl,
+            fetchImpl: webhookFetchImpl,
+            event: 'queue.assignment.delete',
+            actor,
+            details: `Removido: ${result.deletedAssignment.playerKey} (${result.deletedAssignment.roleId})`,
+          });
+          return sendJson(res, 200, result, allowOrigin, hdrOpts);
+        }
+
+        // GET /api/queue/history (mod+)
+        if (pathname === '/api/queue/history' && method === 'GET') {
+          const limit = Number(url.searchParams.get('limit') || 50);
+          const history = resolvedQueueEngine.listHistory(Number.isFinite(limit) ? limit : 50);
+          return sendJson(res, 200, { history }, allowOrigin, hdrOpts);
+        }
+
+        // POST /api/queue/history/:id/undo (requireWrite)
+        const queueUndoMatch = /^\/api\/queue\/history\/([^/]+)\/undo$/.exec(pathname);
+        if (queueUndoMatch && method === 'POST') {
+          authenticator.requireWrite(actor);
+          let historyId = queueUndoMatch[1];
+          try {
+            historyId = decodeURIComponent(historyId);
+          } catch {
+            throw new EngineError(400, 'INVALID_HISTORY_ID', 'ID de histórico inválido na URL.');
+          }
+          const result = resolvedQueueEngine.undoHistory(historyId, actor);
+          sendAuditWebhook({
+            webhookUrl: auditWebhookUrl,
+            fetchImpl: webhookFetchImpl,
+            event: 'queue.undo',
+            actor,
+            details: `Undo de ${historyId}: ${result.undoneEntry?.summary || ''}`,
+          });
+          return sendJson(res, 200, result, allowOrigin, hdrOpts);
+        }
+
         // GET /api/launcher (mod / admin / super_admin)
         if (pathname === '/api/launcher' && method === 'GET') {
           const limit = Number(url.searchParams.get('limit') || 30);
@@ -1440,8 +1594,9 @@ if (isMainModule()) {
   const calendarEngine = createCalendarEngine({ serverRoot, overridesDir });
   const launcherEngine = createLauncherEngine({ overridesDir });
   const loadingEngine = createLoadingEngine({ serverRoot, overridesDir });
+  const queueEngine = createQueueEngine({ overridesDir });
   const authenticator = createAuthenticator();
-  const server = createDashboardServer({ engine, itemsEngine, stationsEngine, housingCoordsEngine, calendarEngine, launcherEngine, loadingEngine, authenticator, tlsOptions });
+  const server = createDashboardServer({ engine, itemsEngine, stationsEngine, housingCoordsEngine, calendarEngine, launcherEngine, loadingEngine, queueEngine, authenticator, tlsOptions });
   const proto = tlsOptions ? 'https' : 'http';
 
   server.listen(port, host, () => {

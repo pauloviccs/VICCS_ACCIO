@@ -1,5 +1,18 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.73] — 2027-01-01
+
+### Wave `1.21.1.0.0.14m` (`logs/94` + `logs/95`): Fila Invisível (`8s`) + Cargos, Fix `CF Error 25`, PvP HUD, Lifeskills `ALT` & Paredes, `ABL_WandCast`
+- **Fila indiana invisível pós-loading (`viccs-loading`):** `minDisplayMs: 8000`, `queue.default.json` (`Fundador 100 / Staff 80 / VIP 50 / Padrão 0`, `entryIntervalMs: 1500`, `maxWaitMs: 45000`), `queueService.js` com hot-reload `5s`, FIFO por cargo e zero exposição ao jogador (`23/23` pass).
+- **Dashboard — Aba `Fila & Cargos` (`web_accio_adminDashboard`):** `queueEngine.mjs` + `QueueSection.tsx` + `/api/queue/{config,roles,assignments,history}` (CRUD de cargos, player assign, histórico cap 50 e undo) (`34/34` pass, `vite build` OK `3.12s`).
+- **Fix `CF Error 25` (`launcher/src-tauri/src/mod_sync.rs`):** causa raiz em `register_mod_in_library()` (atualizava `pathOnDisk` sem sincronizar `installedFile` e `details.mainFileId`). Corrigido + `cleanup_stale_mod_dirs()` para remover pastas órfãs `<modId>_<oldFileId>` (`4/4` testes Rust pass).
+- **PvP HUD (`viccs-core` + `viccs-ui` + `viccs-spells`):** `mobHealthState.js` rastreia jogadores (`targetType: 'player'`, `playerDamaged`/`pvpDamage`/`playerDied`/`playerRevived`, dedupe cross-source); `damageNumberService.js` emite `incoming` e `dealt` em PvP; `spell-effects.js` emite `viccs:combat:pvpDamage`; `mob-state-glyph.js` renderiza players ignorando `isSelf` (`5/5` novos pass; `38/39` no conjunto, 1 pré-existente `14h` em `fix-post-deploy-c-combat.test.js`).
+- **Lifeskills `ALT` & Paredes (`viccs-lifeskills`):** coleta procedural compartilhada por proximidade (fim do `node_not_discovered`), mensagens PT-BR específicas e bloqueio de superfícies verticais (`normal.z < 0.65`), fachadas/áreas de Hogwarts/Hogsmeade e desnível de telhado (`> 220 cm`) (`20/20` pass).
+- **`ABL_WandCast` (`viccs-spells/client/main.js`):** cache `failedCastAbilities` evita spam de warning `UE4Reflection` preservando compatibilidade (`wand-f5` + `viccs-core`: `40/40` pass, `START_SERVER_OK`).
+- **Pacotes auditados:** `server_1.21.1.0.0.14m.zip` (`241.085.587` B, `3.072` entradas, SHA-256 `95d54f2d…`, `CRC=OK LEAKS=0 BOM=0 MANIFEST_NO_BOM=True RES_COUNT=49 CF_MODS=16`), `dashboard_1.21.1.0.0.14m.zip` (`1.271.141` B, `76` entradas, SHA-256 `2b9a25f8…`, `DASH_CRC=OK DASH_LEAKS=0`), rollback `pre_14m_14l`.
+
+---
+
 ## [0.4.72] — 2027-01-01
 
 ### Wave `1.21.1.0.0.14l` (`logs/94`): Destravamento Geral `78%` (`server push` + `destroyView`), UI Minimalista & Seletor de Arquivo 1-Clique

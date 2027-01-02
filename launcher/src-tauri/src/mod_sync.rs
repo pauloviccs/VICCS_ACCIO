@@ -242,6 +242,27 @@ pub fn register_mod_in_library(mod_spec: &CurseforgeModSpec) -> Result<(), Strin
             existing["enabled"] = serde_json::json!(true);
             existing["status"] = serde_json::json!("Normal");
             existing["pathOnDisk"] = serde_json::json!(disk_rel);
+            // Fix CF Error 25 (14m): manter details.mainFileId e installedFile sincronizados com pathOnDisk
+            if let Some(details) = existing.get_mut("details").and_then(|v| v.as_object_mut()) {
+                details.insert("mainFileId".to_string(), serde_json::json!(file_id_num));
+            }
+            if let Some(installed) = existing.get_mut("installedFile").and_then(|v| v.as_object_mut()) {
+                installed.insert("iD".to_string(), serde_json::json!(file_id_num));
+                installed.insert("gameId".to_string(), serde_json::json!(87986));
+                installed.insert("modId".to_string(), serde_json::json!(mod_id_num));
+                installed.insert("isAvailable".to_string(), serde_json::json!(true));
+                installed.insert("displayName".to_string(), serde_json::json!(format!("{}.zip", mod_spec.folder_name)));
+                installed.insert("filename".to_string(), serde_json::json!(format!("{}.zip", mod_spec.folder_name)));
+            } else {
+                existing["installedFile"] = serde_json::json!({
+                    "iD": file_id_num,
+                    "gameId": 87986,
+                    "modId": mod_id_num,
+                    "isAvailable": true,
+                    "displayName": format!("{}.zip", mod_spec.folder_name),
+                    "filename": format!("{}.zip", mod_spec.folder_name)
+                });
+            }
         } else {
             arr.push(new_entry);
         }
@@ -585,6 +606,52 @@ fn extract_zip_safely(zip_path: &Path, dest_dir: &Path, required_file: Option<&s
     Ok(())
 }
 
+/// Remove pastas antigas/órfãs `<modId>_<oldFileId>` que divergem do `folder_name`
+/// exigido pelo manifesto (evita CF Error 25 / FailedDeletingOutputDirectory).
+pub fn cleanup_stale_mod_dirs(
+    docs_mods: &Path,
+    curseforge_mods: &[CurseforgeModSpec],
+) -> Result<Vec<String>, String> {
+    if !docs_mods.exists() {
+        return Ok(Vec::new());
+    }
+    let mut removed = Vec::new();
+    let entries = fs::read_dir(docs_mods)
+        .map_err(|e| format!("Falha ao listar pasta de mods {}: {e}", docs_mods.display()))?;
+
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let dir_name = match entry.file_name().into_string() {
+            Ok(s) => s,
+            Err(_) => continue,
+        };
+        for cf in curseforge_mods {
+            let prefix = format!("{}_", cf.mod_id.trim());
+            if !cf.mod_id.trim().is_empty()
+                && dir_name.starts_with(&prefix)
+                && dir_name != cf.folder_name
+            {
+                let suffix = &dir_name[prefix.len()..];
+                if !suffix.is_empty() && suffix.chars().all(|c| c.is_ascii_digit()) {
+                    fs::remove_dir_all(&path).map_err(|e| {
+                        format!(
+                            "Falha ao remover pasta antiga de mod {} ({}): {e}",
+                            dir_name,
+                            cf.name
+                        )
+                    })?;
+                    removed.push(dir_name);
+                    break;
+                }
+            }
+        }
+    }
+    Ok(removed)
+}
+
 pub async fn sync_all_required(
     app: &AppHandle,
     manifest: &LauncherManifest,
@@ -664,6 +731,9 @@ pub async fn sync_all_required(
 
     // 2. Sincronizar mods CurseForge (Documents/Hogwarts Legacy/Mods/87986 + library.json)
     let docs_mods = documents_hl_mods_dir();
+    if let Err(clean_err) = cleanup_stale_mod_dirs(&docs_mods, &manifest.curseforge_mods) {
+        return Err(format!("Limpeza de mods antigos falhou (feche o jogo e tente novamente): {clean_err}"));
+    }
     let ordered_cf = sort_curseforge_by_priority(&manifest.curseforge_mods);
     for cf in &ordered_cf {
         let item_id = format!("cf:{}", cf.mod_id);
@@ -822,6 +892,43 @@ mod tests {
         let parsed = read_library_json(&lib_file);
         assert!(is_mod_registered_in_library(&parsed, "1520949", "1520949_9012969"));
         assert!(!is_mod_registered_in_library(&parsed, "9999999", "9999999_1"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cleanup_stale_mod_dirs_removes_only_mismatched_version_folders() {
+        let dir = std::env::temp_dir().join(format!("accio_stale_mods_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let old_dir = dir.join("1494999_7844329");
+        let current_dir = dir.join("1494999_10423191");
+        let other_dir = dir.join("1520949_9012969");
+        fs::create_dir_all(&old_dir).unwrap();
+        fs::create_dir_all(&current_dir).unwrap();
+        fs::create_dir_all(&other_dir).unwrap();
+
+        let mods = vec![CurseforgeModSpec {
+            mod_id: "1494999".to_string(),
+            file_id: "10423191".to_string(),
+            name: "Kedavra's Mixed Hairstyles 2".to_string(),
+            slug: String::new(),
+            plugin_name: "KedavraMixedHairstyles2".to_string(),
+            folder_name: "1494999_10423191".to_string(),
+            required_file: "KedavraMixedHairstyles2.uplugin".to_string(),
+            download_url: String::new(),
+            fallback_url: String::new(),
+            sha256: String::new(),
+            size: 0,
+            priority: 10,
+            group: String::new(),
+            conflict_policy: String::new(),
+        }];
+
+        let removed = cleanup_stale_mod_dirs(&dir, &mods).unwrap();
+        assert_eq!(removed, vec!["1494999_7844329".to_string()]);
+        assert!(!old_dir.exists());
+        assert!(current_dir.exists());
+        assert!(other_dir.exists());
 
         let _ = fs::remove_dir_all(&dir);
     }

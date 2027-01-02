@@ -175,6 +175,7 @@ function createDamageNumberService({
     const attachedDisposers = new Map();
     const rateBuckets = new Map();
     const dedupeBuckets = new Map();
+    const pvpCrossDedupeBuckets = new Map();
     const anomalyLogTimes = new Map();
     let seq = 0;
     let emittedCount = 0;
@@ -536,8 +537,51 @@ function createDamageNumberService({
         return { emitted: sent, crit, targetType: 'npc', targetId: cleanNpcId, maxHp };
     }
 
+    function checkCrossPvpDedupe(victimId, roundedAmount, { isPvpEvent, attackerId, ts }) {
+        if (safeDedupeWindowMs <= 0 || victimId === null || victimId === undefined) {
+            return { skipIncoming: false, skipDealt: false, duplicate: false };
+        }
+        const key = `${victimId}|${roundedAmount}`;
+        const prev = pvpCrossDedupeBuckets.get(key);
+        const withinWindow = prev && ts >= prev.ts && ts - prev.ts <= safeDedupeWindowMs;
+
+        if (withinWindow) {
+            // Caso 1: pvpDamage chegou antes, playerDamaged nativo (sem atacante) chega depois -> descarta duplicata
+            if (!isPvpEvent && attackerId === null && prev.emittedIncoming) {
+                droppedDuplicates += 1;
+                return { skipIncoming: true, skipDealt: true, duplicate: true };
+            }
+            // Caso 2: playerDamaged nativo chegou antes, pvpDamage chega depois -> não duplica incoming, emite só dealt
+            if (isPvpEvent && !prev.emittedDealt && prev.emittedIncoming) {
+                prev.emittedDealt = true;
+                prev.ts = ts;
+                return { skipIncoming: true, skipDealt: false, duplicate: false };
+            }
+            // Caso 3: mesmo hit pvp duplicado dentro da janela
+            if (isPvpEvent && prev.emittedDealt && prev.attackerId !== null && isSameId(prev.attackerId, attackerId)) {
+                droppedDuplicates += 1;
+                return { skipIncoming: true, skipDealt: true, duplicate: true };
+            }
+        }
+
+        pvpCrossDedupeBuckets.set(key, {
+            ts,
+            attackerId: attackerId ?? null,
+            emittedIncoming: true,
+            emittedDealt: Boolean(isPvpEvent && attackerId !== null),
+        });
+        if (pvpCrossDedupeBuckets.size > 256) {
+            const cutoff = ts - safeDedupeWindowMs;
+            for (const [k, v] of pvpCrossDedupeBuckets) {
+                if (v.ts < cutoff) pvpCrossDedupeBuckets.delete(k);
+            }
+        }
+        return { skipIncoming: false, skipDealt: false, duplicate: false };
+    }
+
     // Official ArcaneMPServer.exe signature:
     // playerDamaged(victim: Player, amount: number, sourceNpcId: number, enemyId: string)
+    // Also accepts optional meta object with attackerPlayerId / sourcePlayer for PvP.
     function handlePlayerDamaged(victim, amount, sourceNpcId, enemyIdOrMeta) {
         const ts = now();
         const victimPlayer = findPlayer(victim);
@@ -545,11 +589,23 @@ function createDamageNumberService({
         if (victimId === null && !victimPlayer) return { emitted: 0, reason: 'missing_victim' };
 
         const meta = enemyIdOrMeta && typeof enemyIdOrMeta === 'object' ? enemyIdOrMeta : null;
+        const rawAttacker = meta ? (meta.attackerPlayerId ?? meta.sourcePlayer ?? meta.attacker ?? null) : null;
+        const attackerPlayer = rawAttacker !== null && rawAttacker !== undefined ? findPlayer(rawAttacker) : null;
+        const rawAttackerId = extractEntityId(attackerPlayer) ?? extractEntityId(rawAttacker);
+        const isValidPvpAttacker = rawAttackerId !== null && !isSameId(rawAttackerId, victimId);
+        const attackerId = isValidPvpAttacker ? rawAttackerId : null;
+        const isPvpHit = Boolean(isValidPvpAttacker || meta?._viaPvpEvent);
+
         const enemyId = typeof enemyIdOrMeta === 'string' && enemyIdOrMeta.length > 0
             ? enemyIdOrMeta
-            : (typeof meta?.enemyId === 'string' && meta.enemyId.length > 0 ? meta.enemyId : null);
+            : (typeof meta?.enemyId === 'string' && meta.enemyId.length > 0
+                ? meta.enemyId
+                : (typeof meta?.spellId === 'string' && meta.spellId.length > 0 ? meta.spellId : null));
         const cleanSourceNpcId = extractEntityId(sourceNpcId);
-        const sourceType = cleanSourceNpcId !== null ? 'npc' : 'unknown';
+        const sourceType = attackerId !== null
+            ? 'player'
+            : (cleanSourceNpcId !== null ? 'npc' : 'unknown');
+        const resolvedSourceId = attackerId !== null ? attackerId : cleanSourceNpcId;
 
         const dmg = toFiniteNumber(amount);
         const maxHp = safeResolvePlayerMaxHp(victimPlayer || victimId, meta);
@@ -558,15 +614,28 @@ function createDamageNumberService({
             targetType: 'player',
             targetId: victimId,
             maxHp,
-            idCandidates: [cleanSourceNpcId, victimId],
+            idCandidates: [cleanSourceNpcId, victimId, attackerId],
             ts,
         });
         if (anomalyReason) return { emitted: 0, reason: anomalyReason };
 
         const roundedDmg = roundAmount(dmg);
-        const dedupeAttacker = cleanSourceNpcId !== null ? cleanSourceNpcId : (enemyId || 'unknown');
-        if (isDuplicateHit('player', victimId, dedupeAttacker, roundedDmg, ts)) {
+        const cross = (isPvpHit || cleanSourceNpcId === null)
+            ? checkCrossPvpDedupe(victimId, roundedDmg, {
+                isPvpEvent: isPvpHit,
+                attackerId,
+                ts,
+            })
+            : { skipIncoming: false, skipDealt: false, duplicate: false };
+        if (cross.duplicate) {
             return { emitted: 0, reason: 'duplicate', targetType: 'player', targetId: victimId };
+        }
+
+        if (!isPvpHit) {
+            const dedupeAttacker = cleanSourceNpcId !== null ? cleanSourceNpcId : (enemyId || 'unknown');
+            if (isDuplicateHit('player', victimId, dedupeAttacker, roundedDmg, ts)) {
+                return { emitted: 0, reason: 'duplicate', targetType: 'player', targetId: victimId };
+            }
         }
 
         const crit = detectCrit(dmg, meta, { targetType: 'player', maxHp });
@@ -575,7 +644,7 @@ function createDamageNumberService({
             || safeResolvePlayerPos(victimPlayer || victimId);
 
         let sent = 0;
-        if (victimPlayer) {
+        if (victimPlayer && !cross.skipIncoming) {
             const incomingPayload = buildPayload({
                 kind: 'incoming',
                 targetType: 'player',
@@ -586,10 +655,26 @@ function createDamageNumberService({
                 ts,
                 maxHp,
                 sourceType,
-                sourceId: cleanSourceNpcId,
+                sourceId: resolvedSourceId,
                 enemyId,
             });
             if (sendToPlayer(victimPlayer, incomingPayload, ts)) {
+                sent += 1;
+            }
+        }
+
+        if (attackerPlayer && isValidPvpAttacker && !cross.skipDealt) {
+            const dealtPayload = buildPayload({
+                kind: 'dealt',
+                targetType: 'player',
+                targetId: victimId,
+                amount: dmg,
+                crit,
+                pos,
+                ts,
+                maxHp,
+            });
+            if (sendToPlayer(attackerPlayer, dealtPayload, ts)) {
                 sent += 1;
             }
         }
@@ -599,8 +684,9 @@ function createDamageNumberService({
             crit,
             targetType: 'player',
             targetId: victimId,
+            attackerId,
             sourceType,
-            sourceId: cleanSourceNpcId,
+            sourceId: resolvedSourceId,
             enemyId,
             maxHp,
         };
@@ -619,9 +705,27 @@ function createDamageNumberService({
         const onPlayerDamaged = (victim, amount, sourceNpcId, enemyId) => {
             handlePlayerDamaged(victim, amount, sourceNpcId, enemyId);
         };
+        const onPvpDamage = (payload) => {
+            if (!payload || typeof payload !== 'object') return;
+            const victim = payload.victim ?? payload.target ?? payload.victimId;
+            const amount = payload.amount ?? payload.damage;
+            const attacker = payload.attacker ?? payload.attackerPlayerId ?? payload.sourcePlayer ?? null;
+            handlePlayerDamaged(victim, amount, null, {
+                attackerPlayerId: extractEntityId(attacker),
+                sourcePlayer: attacker,
+                crit: payload.crit,
+                isCrit: payload.isCrit,
+                spellId: payload.spellId ?? null,
+                enemyId: payload.enemyId ?? payload.spellId ?? null,
+                pos: payload.pos ?? null,
+                maxHp: payload.maxHp ?? null,
+                _viaPvpEvent: true,
+            });
+        };
 
         targetEvents.on('npcDamaged', onNpcDamaged);
         targetEvents.on('playerDamaged', onPlayerDamaged);
+        targetEvents.on('viccs:combat:pvpDamage', onPvpDamage);
 
         let disposed = false;
         const dispose = () => {
@@ -631,6 +735,7 @@ function createDamageNumberService({
                 if (typeof targetEvents.off === 'function') {
                     targetEvents.off('npcDamaged', onNpcDamaged);
                     targetEvents.off('playerDamaged', onPlayerDamaged);
+                    targetEvents.off('viccs:combat:pvpDamage', onPvpDamage);
                 }
             } finally {
                 if (attachedDisposers.get(targetEvents) === dispose) {
@@ -659,6 +764,7 @@ function createDamageNumberService({
         detach();
         rateBuckets.clear();
         dedupeBuckets.clear();
+        pvpCrossDedupeBuckets.clear();
         anomalyLogTimes.clear();
     }
 

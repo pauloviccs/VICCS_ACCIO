@@ -179,7 +179,7 @@
       "min": 0,
       "max": 15000,
       "step": 100,
-      "default": 1200,
+      "default": 8000,
       "unit": "ms",
       "description": "Duração mínima da tela antes de iniciar o fade-out no loadingFinished."
     },

@@ -453,3 +453,77 @@ export interface LoadingConfigResponse {
   updatedAt: string | null;
   videos: LoadingVideoItem[];
 }
+
+export interface QueueRole {
+  id: string;
+  name: string;
+  priority: number;
+  color: string;
+  enabled: boolean;
+}
+
+export interface QueueAssignment {
+  playerKey: string;
+  label: string;
+  roleId: string;
+  assignedAt: string;
+  assignedBy: string;
+}
+
+export interface QueueConfig {
+  enabled: boolean;
+  minLoadScreenMs: number;
+  entryIntervalMs: number;
+  maxWaitMs: number;
+  roles: QueueRole[];
+  assignments: QueueAssignment[];
+}
+
+export interface QueueHistoryEntry {
+  id: string;
+  timestamp: string;
+  action:
+    | 'config.update'
+    | 'role.create'
+    | 'role.update'
+    | 'role.delete'
+    | 'assignment.upsert'
+    | 'assignment.delete'
+    | 'undo'
+    | string;
+  summary: string;
+  actor: ActorInfo;
+  before: QueueConfig;
+  after: QueueConfig;
+  undoneHistoryId?: string;
+}
+
+export interface QueueLimits {
+  minLoadScreenMs: { min: number; max: number };
+  entryIntervalMs: { min: number; max: number };
+  maxWaitMs: { min: number; max: number };
+  rolePriority: { min: number; max: number };
+  roleNameMaxLen: number;
+  roleIdMaxLen: number;
+  playerKeyMaxLen: number;
+  labelMaxLen: number;
+}
+
+export interface QueueConfigResponse {
+  config: QueueConfig;
+  defaults?: QueueConfig;
+  overrideExists: boolean;
+  overrideFile: string;
+  hotReloadSeconds: number;
+  updatedAt: string | null;
+  limits: QueueLimits;
+  history: QueueHistoryEntry[];
+  role?: QueueRole;
+  deletedRole?: QueueRole;
+  reassignedCount?: number;
+  assignment?: QueueAssignment;
+  updatedExisting?: boolean;
+  deletedAssignment?: QueueAssignment;
+  historyEntry?: QueueHistoryEntry;
+  undoneEntry?: QueueHistoryEntry;
+}

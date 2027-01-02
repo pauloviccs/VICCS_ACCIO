@@ -197,6 +197,7 @@ function createSpellEffects({
     playSound = () => {},
     notify = () => {},
     onDispelToggles = () => {},
+    events = (typeof Events !== 'undefined' ? Events : null),
     nowFn = () => Date.now(),
     setTimeoutFn = (fn, ms) => {
         const t = setTimeout(fn, ms);
@@ -389,6 +390,29 @@ function createSpellEffects({
         return 0;
     }
 
+    function emitPvpDamage({ attacker, victim, amount, crit = false, spellId = null, pos = null }) {
+        const dmg = Number(amount);
+        if (!Number.isFinite(dmg) || dmg <= 0 || !attacker || !victim) return false;
+        const attackerId = attacker.id ?? null;
+        const victimId = victim.id ?? null;
+        if (attackerId !== null && victimId !== null && String(attackerId) === String(victimId)) return false;
+        if (attacker === victim) return false;
+        const resolvedPos = pos || readPos(victim)?.pos || null;
+        try {
+            events?.emit?.('viccs:combat:pvpDamage', {
+                attacker,
+                victim,
+                amount: dmg,
+                crit: Boolean(crit),
+                spellId: spellId || null,
+                pos: resolvedPos ? { x: resolvedPos.x, y: resolvedPos.y, z: resolvedPos.z } : null,
+            });
+            return true;
+        } catch (_) {
+            return false;
+        }
+    }
+
     function startDotTicks({ caster, target, meta, dotTag, tickDamage, tickCount, intervalMs, gate }) {
         const playerKey = keyForPlayer(target);
         if (!playerKey || tickDamage <= 0 || tickCount <= 0) return;
@@ -406,7 +430,17 @@ function createSpellEffects({
                 return;
             }
             ticksDone += 1;
-            applyDirectHpDamage(target, tickDamage, floorHp);
+            const appliedTick = applyDirectHpDamage(target, tickDamage, floorHp);
+            if (appliedTick > 0) {
+                emitPvpDamage({
+                    attacker: caster,
+                    victim: target,
+                    amount: appliedTick,
+                    crit: false,
+                    spellId: meta.id,
+                    pos: readPos(target)?.pos || null,
+                });
+            }
             try {
                 target.emit?.('viccs:spells:targetEffect', JSON.stringify({
                     spellId: meta.id,
@@ -663,6 +697,14 @@ function createSpellEffects({
                 targetDamage = dmg;
                 if (gate.allowed && dmg > 0) {
                     applyDirectHpDamage(aimed.player, dmg, gate.minHp !== undefined ? Number(gate.minHp) : 5);
+                    emitPvpDamage({
+                        attacker: caster,
+                        victim: aimed.player,
+                        amount: dmg,
+                        crit: false,
+                        spellId: meta.id,
+                        pos: aimed.pos,
+                    });
                 }
                 await applyKnockback(aimed.player, aimYaw, 260);
                 emitTargetEffect(aimed.player, meta, { damage: dmg, casterName: caster.nickname || 'Bruxo' });
@@ -745,6 +787,14 @@ function createSpellEffects({
                 const { gate, dmg } = evaluateTargetDamage(caster, v.player, { ...meta, damage: Number(meta.damage) || 65 });
                 if (gate.allowed && dmg > 0) {
                     applyDirectHpDamage(v.player, dmg, gate.minHp !== undefined ? Number(gate.minHp) : 5);
+                    emitPvpDamage({
+                        attacker: caster,
+                        victim: v.player,
+                        amount: dmg,
+                        crit: false,
+                        spellId: meta.id,
+                        pos: v.pos,
+                    });
                     startDotTicks({
                         caster,
                         target: v.player,
@@ -800,6 +850,14 @@ function createSpellEffects({
             try {
                 if (typeof target.setHealth === 'function') target.setHealth(0);
             } catch (_) {}
+            emitPvpDamage({
+                attacker: caster,
+                victim: target,
+                amount: 9999,
+                crit: true,
+                spellId: meta.id,
+                pos: aimed?.pos || impactPoint,
+            });
             const pvpGlobal = getPvpGlobal();
             const pvpApi = getPvpApi();
             try {
@@ -835,6 +893,16 @@ function createSpellEffects({
         if (dmg > 0) {
             const floorHp = gate.minHp !== undefined ? Number(gate.minHp) : 5;
             appliedDamage = applyDirectHpDamage(target, dmg, floorHp);
+            if (gate.allowed) {
+                emitPvpDamage({
+                    attacker: caster,
+                    victim: target,
+                    amount: appliedDamage > 0 ? appliedDamage : dmg,
+                    crit: false,
+                    spellId: meta.id,
+                    pos: aimed?.pos || impactPoint,
+                });
+            }
         }
 
         // ─── Efeitos específicos por feitiço / effectType ───

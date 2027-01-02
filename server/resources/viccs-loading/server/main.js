@@ -6,6 +6,14 @@
 'use strict';
 
 const defaultConfig = require('../config/default.json');
+let queueDefaultConfig = null;
+let createQueueService = null;
+try {
+    queueDefaultConfig = require('../config/queue.default.json');
+} catch (_) {}
+try {
+    ({ createQueueService } = require('./queueService'));
+} catch (_) {}
 
 const RESOURCE_NAME = 'viccs-loading';
 const RESOURCE_VERSION = '1.0.0';
@@ -150,6 +158,26 @@ const PROGRESS_EVENT = 'viccs:loading:progress';
 const CLOSE_EVENT = 'viccs:loading:close';
 const WORLD_READY_FALLBACK_CLOSE_MS = 12000;
 const playerCloseTimers = new Map();
+const playerJoinTimes = new Map();
+
+const overridesDirResolved = typeof ViccsCore?.balance?.resolveOverridesDir === 'function'
+    ? ViccsCore.balance.resolveOverridesDir()
+    : undefined;
+
+const queueService = typeof createQueueService === 'function'
+    ? createQueueService({
+        defaultConfig: queueDefaultConfig || undefined,
+        overridesDir: overridesDirResolved,
+        watchIntervalMs: WATCH_INTERVAL_MS,
+        logger,
+        now: () => Date.now(),
+        ...(typeof setInterval === 'function' ? { setIntervalFn: setInterval } : {}),
+        ...(typeof clearInterval === 'function' ? { clearIntervalFn: clearInterval } : {}),
+        onRelease: (player, meta) => {
+            releasePlayerToWorld(player, meta?.reason || 'loadingFinished');
+        },
+    })
+    : null;
 
 function getPlayerKey(player) {
     if (!player) return null;
@@ -244,8 +272,45 @@ function stopOverrideWatcher() {
     overrideWatcher = null;
 }
 
+function releasePlayerToWorld(player, reason) {
+    if (!player || player.connected === false) return;
+    emitEventToPlayer(player, PROGRESS_EVENT, {
+        percent: 100,
+        status: 'Bem-vindo a Hogwarts',
+    });
+    emitEventToPlayer(player, CLOSE_EVENT, {
+        fadeOutMs: currentConfig.fadeOutMs,
+        reason: reason || 'loadingFinished',
+    });
+}
+
+function recordPlayerJoin(player) {
+    const key = getPlayerKey(player);
+    const ts = Date.now();
+    if (key) playerJoinTimes.set(key, ts);
+    if (queueService) queueService.recordJoin(player, ts);
+}
+
+function ensurePlayerJoin(player) {
+    const key = getPlayerKey(player);
+    const ts = Date.now();
+    if (key && !playerJoinTimes.has(key)) playerJoinTimes.set(key, ts);
+    if (queueService) queueService.ensureJoin(player, key ? playerJoinTimes.get(key) : ts);
+}
+
+function enqueuePlayerRelease(player, reason) {
+    if (!player || player.connected === false) return;
+    ensurePlayerJoin(player);
+    if (queueService) {
+        queueService.enqueue(player, { reason });
+        return;
+    }
+    releasePlayerToWorld(player, reason);
+}
+
 Events.on('playerJoin', (player) => {
     clearPlayerCloseTimer(player);
+    recordPlayerJoin(player);
     emitConfigToPlayer(player);
 });
 
@@ -255,6 +320,7 @@ Events.on(CONFIG_REQUEST_EVENT, (player) => {
 
 Events.on('worldReady', (player) => {
     if (!player) return;
+    ensurePlayerJoin(player);
     emitEventToPlayer(player, PROGRESS_EVENT, {
         percent: 85,
         status: 'Preparando o castelo...',
@@ -264,14 +330,7 @@ Events.on('worldReady', (player) => {
         clearPlayerCloseTimer(player);
         const timer = setTimeout(() => {
             playerCloseTimers.delete(key);
-            emitEventToPlayer(player, PROGRESS_EVENT, {
-                percent: 100,
-                status: 'Entrando em Hogwarts...',
-            });
-            emitEventToPlayer(player, CLOSE_EVENT, {
-                fadeOutMs: currentConfig.fadeOutMs,
-                reason: 'worldReady_fallback',
-            });
+            enqueuePlayerRelease(player, 'worldReady_fallback');
         }, WORLD_READY_FALLBACK_CLOSE_MS);
         playerCloseTimers.set(key, timer);
     }
@@ -280,30 +339,42 @@ Events.on('worldReady', (player) => {
 Events.on('loadingFinished', (player) => {
     if (!player) return;
     clearPlayerCloseTimer(player);
-    emitEventToPlayer(player, PROGRESS_EVENT, {
-        percent: 100,
-        status: 'Bem-vindo a Hogwarts',
-    });
-    emitEventToPlayer(player, CLOSE_EVENT, {
-        fadeOutMs: currentConfig.fadeOutMs,
-        reason: 'loadingFinished',
-    });
+    enqueuePlayerRelease(player, 'loadingFinished');
 });
 
 Events.on('playerDisconnect', (player) => {
     clearPlayerCloseTimer(player);
+    const key = getPlayerKey(player);
+    if (key) playerJoinTimes.delete(key);
+    if (queueService) queueService.remove(player);
 });
 
 Events.on('resourceStop', (resourceName) => {
     if (resourceName && resourceName !== RESOURCE_NAME) return;
     clearAllPlayerCloseTimers();
+    playerJoinTimes.clear();
+    if (queueService) queueService.stop();
     stopOverrideWatcher();
 });
 
 startOverrideWatcher();
+if (queueService) queueService.start();
 
 function getConfig() {
     return getPublicConfig();
+}
+
+function getQueueStatus() {
+    if (!queueService) {
+        return {
+            enabled: false,
+            size: 0,
+            reloadCount: 0,
+            lastReloadAt: null,
+            entries: [],
+        };
+    }
+    return queueService.getStatus();
 }
 
 function status() {
@@ -323,6 +394,7 @@ function status() {
 if (typeof Exports !== 'undefined' && typeof Exports.register === 'function') {
     Exports.register('getConfig', getConfig);
     Exports.register('status', status);
+    Exports.register('getQueueStatus', getQueueStatus);
 }
 
 logger.info?.(`${RESOURCE_NAME} v${RESOURCE_VERSION} pronto (hot-reload ${OVERRIDE_FILE} a cada ${WATCH_INTERVAL_MS}ms).`);

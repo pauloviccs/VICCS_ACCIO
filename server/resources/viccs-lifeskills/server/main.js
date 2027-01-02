@@ -705,11 +705,28 @@ Events.on('viccs:worldInteraction:triggered', async (payload) => {
                 const canRes = proceduralNodes.canHarvest(player, id);
                 if (!canRes?.ok) {
                     const reasonCode = String(canRes?.reason || 'unavailable').trim().toLowerCase();
-                    const msg = reasonCode === 'respawning'
-                        ? 'Este recurso ainda está se regenerando.'
-                        : (reasonCode === 'cooldown'
-                            ? 'Aguarde um instante antes de coletar novamente.'
-                            : 'Este recurso não está disponível para você agora.');
+                    let msg;
+                    if (reasonCode === 'respawning') {
+                        const remSec = canRes?.respawnAt ? Math.max(1, Math.ceil((Number(canRes.respawnAt) - Date.now()) / 1000)) : 0;
+                        msg = remSec > 0
+                            ? `Este recurso ainda está se regenerando (aguarde ${remSec}s).`
+                            : 'Este recurso ainda está se regenerando.';
+                    } else if (reasonCode === 'cooldown') {
+                        const remSec = canRes?.retryAfterMs ? Math.max(1, Math.ceil(Number(canRes.retryAfterMs) / 1000)) : 0;
+                        msg = remSec > 0
+                            ? `Aguarde ${remSec}s antes de coletar novamente.`
+                            : 'Aguarde um instante antes de coletar novamente.';
+                    } else if (reasonCode === 'too_far') {
+                        msg = 'Você está longe demais deste recurso. Aproxime-se para coletar.';
+                    } else if (reasonCode === 'node_not_found') {
+                        msg = 'Este recurso não foi encontrado ou já foi removido.';
+                    } else if (reasonCode === 'node_not_discovered') {
+                        msg = 'Não foi possível confirmar sua posição perto deste recurso.';
+                    } else if (reasonCode === 'missing_player') {
+                        msg = 'Não foi possível identificar seu personagem para a coleta.';
+                    } else {
+                        msg = `Não foi possível coletar este recurso (${reasonCode}).`;
+                    }
                     emitGatherCancelled(player, nodeDef.id, nodeDef.label, reasonCode, msg, 'warning');
                     return;
                 }

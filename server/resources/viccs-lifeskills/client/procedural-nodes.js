@@ -17,6 +17,8 @@
         maxDescribePerScan: 24,
         maxLineTracesPerScan: 6,
         maxGroundTracesPerScan: 4,
+        minGroundNormalZ: 0.65,
+        maxElevationDeltaCm: 220,
         lineTraceLengthCm: 1400,
         maxCandidatesPerScan: 8,
         dedupCellCm: 200,
@@ -35,7 +37,8 @@
     const IGNORED_ACTOR_RE = /\b(mercuna|nav\s*octree|nav\s*mesh|nav\s*bounds|nav\s*modifier|level\s*bounds|player\s*start|cull\s*distance|runtime\s*virtual\s*texture|broom\s*spline|lighting\s*identity|light\s*probes?|weather\s*preset|render\s*settings|inside\s*volume|blocking\s*volume|physics\s*volume|audio\s*volume|trigger\s*(?:box|sphere|capsule|volume)|post\s*process|ambient\s*sound|height\s*fog|fog\s*volume|sky\s*atmosphere|reflection\s*capture|sky\s*light|directional\s*light|point\s*light|spot\s*light|rect\s*light|precomputed\s*visibility|kill\s*z|camera(?:\s*actor|\s*component|\s*volume|\s*rig)?|decal(?:\s*actor|\s*component)?|volumes?|splines?)\b/i;
 
     // Tokens de arquitetura/mobília ignorados antes da classificação positiva.
-    const IGNORE_TOKEN_RE = /\b(chair|chairs|bench|benches|stool|stools|table|tables|desk|desks|bed|beds|bunk|cot|mattress|sofa|couch|cabinet|wardrobe|shelf|shelves|bookshelf|bookcase|chest|crate|barrel|door|doors|gate|gates|window|windows|wall|walls|floor|floors|ceiling|ceilings|roof|roofs|stair|stairs|staircase|step|steps|ledge|parapet|railing|banister|carpet|rug|curtain|lamp|candle|candles|chandelier|frame|painting|statue|fountain|pillar|column|arch|bridge|fence|road|path|pavement|cobblestone|flagstone|sidewalk|wheel|cart|wagon|sign|banner|flag|pot|potted|vase|plate|cup|mug|book|scroll|brazier|fireplace)\b/i;
+    const IGNORE_TOKEN_RE = /\b(chair|chairs|bench|benches|stool|stools|table|tables|desk|desks|bed|beds|bunk|cot|mattress|sofa|couch|cabinet|wardrobe|shelf|shelves|bookshelf|bookcase|chest|crate|barrel|door|doors|gate|gates|window|windows|wall|walls|floor|floors|ceiling|ceilings|roof|roofs|stair|stairs|staircase|step|steps|ledge|parapet|railing|banister|carpet|rug|curtain|lamp|candle|candles|chandelier|frame|painting|statue|fountain|pillar|column|arch|archway|bridge|fence|road|path|pavement|cobblestone|flagstone|sidewalk|wheel|cart|wagon|sign|banner|flag|pot|potted|vase|plate|cup|mug|book|scroll|brazier|fireplace|facade|masonry|brick|chimney|balcony|gable|dormer|beam|plaster|stucco|cornice|battlement|turret|tower|castle|house|cottage|shop|inn|tavern|manor|courtyardwall|courtyard\s*wall|buttress)\b/i;
+    const ARCHITECTURAL_TOKEN_RE = /\b(wall|walls|facade|masonry|brick|chimney|balcony|gable|dormer|beam|plaster|stucco|cornice|arch|archway|battlement|turret|tower|castle|house|cottage|shop|inn|tavern|manor|courtyardwall|courtyard\s*wall|buttress|roof|roofs|ceiling|ceilings|stair|stairs|staircase|parapet|railing|banister|pillar|column|door|doors|window|windows|floor|floors|building)\b/i;
     const PATH_PREFIX_ONLY_RE = /\b(road|path|pavement|cobblestone|flagstone|sidewalk)\b/i;
     const STRONG_POSITIVE_TOKEN_RE = /\b(tree|trees|pine|pines|oak|oaks|birch|birches|beech|beeches|spruce|spruces|willow|willows|fir|firs|yew|yews|alder|alders|maple|maples|cedar|cedars|larch|larches|cypress|cypresses|poplar|poplars|aspen|aspens|chestnut|chestnuts|elm|elms|rowan|rowans|hawthorn|hawthorns|sapling|saplings|boulder|boulders|rock|rocks|ore|ores|stone|stones|vein|veins|cairn|cairns|slab|slabs|crystal|crystals|mineral|minerals|quartz|moonstone|fern|ferns|herb|herbs|flora|plant|plants|bush|bushes|shrub|shrubs|bramble|brambles|dittany|mallowsweet|fluxweed|mandrake|mushroom|mushrooms|toadstool|toadstools)\b/i;
 
@@ -48,7 +51,8 @@
     const IRON_ORE_HINT_RE = /\b(ore|ores|vein|veins|quartz|moonstone|crystal|crystals|mineral|minerals)\b/i;
     const MALLOW_HINT_RE = /\b(mallowsweet|fluxweed|mandrake|mushroom|mushrooms|toadstool|toadstools)\b/i;
 
-    const INTERMEDIATE_SUB_AREA_RE = /\b(interior|indoor|dungeon|instance|sanctuary|gringotts|azkaban|chamber|vault|crypt|dorm|commonroom)\b/i;
+    const INTERMEDIATE_SUB_AREA_RE = /\b(interior|indoor|dungeon|instance|sanctuary|gringotts|azkaban|chamber|vault|crypt|dorm|commonroom|common\s*room)\b/i;
+    const URBAN_BUILDING_AREA_RE = /\b(castle|hogwarts\s*castle|hogwartscastle|great\s*hall|library|classroom|corridor|clock\s*tower|astronomy\s*tower|bell\s*tower|owlery|hospital\s*wing|three\s*broomsticks|hogs\s*head|honeydukes|ollivanders|zonkos|gladrags|spintwitches|hogsmeade\s*(?:inn|shop|tavern|house|cottage|manor|building|pub)|(?:inn|tavern|shop|cottage|house|manor|tower|turret|building))\b/i;
     const OPEN_WORLD_AREA_RE = /\b(overland|hogwarts|hogsmeade|forbiddenforest|forest|highlands|valley|bog|coast)\b/i;
 
     function nowPerf() {
@@ -77,12 +81,39 @@
         return IGNORED_ACTOR_RE.test(text);
     }
 
+    function isVerticalNormal(entry, minNormalZ = DEFAULT_CONFIG.minGroundNormalZ) {
+        if (!entry || typeof entry !== 'object') return false;
+        const n = entry.normal || entry.impactNormal || null;
+        if (!n || typeof n !== 'object') return false;
+        const nz = Number(n.z);
+        if (!Number.isFinite(nz)) return false;
+        const threshold = Number.isFinite(Number(minNormalZ)) ? Number(minNormalZ) : DEFAULT_CONFIG.minGroundNormalZ;
+        return nz < threshold;
+    }
+
+    function isArchitecturalHit(entry) {
+        if (!entry || typeof entry !== 'object') return false;
+        const text = extractCandidateText(entry);
+        if (!text) return false;
+        return ARCHITECTURAL_TOKEN_RE.test(text);
+    }
+
     function anchorToGround(world, pos, playerPos, obj, budget) {
         const basePos = pos && Number.isFinite(Number(pos.z)) ? Number(pos.z) : 0;
         const playerZ = playerPos && Number.isFinite(Number(playerPos.z)) ? Number(playerPos.z) : basePos;
         const boundsMinZ = Number(obj?.bounds?.min?.z);
         const hasBoundsMinZ = Number.isFinite(boundsMinZ) && boundsMinZ < basePos;
         let candidateZ = hasBoundsMinZ ? boundsMinZ : basePos;
+        const minNormalZ = budget && Number.isFinite(Number(budget.minGroundNormalZ))
+            ? Number(budget.minGroundNormalZ)
+            : DEFAULT_CONFIG.minGroundNormalZ;
+        const maxElevationDeltaCm = budget && Number.isFinite(Number(budget.maxElevationDeltaCm))
+            ? Number(budget.maxElevationDeltaCm)
+            : DEFAULT_CONFIG.maxElevationDeltaCm;
+
+        if (isVerticalNormal(obj, minNormalZ)) {
+            return { z: candidateZ, groundAnchored: false, rejected: true, reason: 'vertical_surface', source: 'rejected_vertical' };
+        }
 
         const cache = budget && budget.cache ? budget.cache : null;
         const cacheKey = budget && budget.dedupKey ? String(budget.dedupKey) : '';
@@ -92,7 +123,13 @@
         if (cache && cacheKey) {
             const cached = cache.get(cacheKey);
             if (cached && nowTs < cached.expiresAtMs) {
-                return { z: cached.z, groundAnchored: cached.groundAnchored, source: 'cache' };
+                return {
+                    z: cached.z,
+                    groundAnchored: cached.groundAnchored,
+                    rejected: Boolean(cached.rejected),
+                    reason: cached.reason || undefined,
+                    source: 'cache',
+                };
             }
         }
 
@@ -112,22 +149,43 @@
                 } catch (_) {
                     hit = null;
                 }
-                const hitZRaw = hit && hit.hit !== false
-                    ? (hit.impactPoint?.z ?? hit.point?.z ?? hit.position?.z ?? hit.location?.z)
-                    : undefined;
-                const hitZ = Number(hitZRaw);
-                if (Number.isFinite(hitZ) && hitZ <= startZ && hitZ >= endZ) {
-                    const out = { z: hitZ, groundAnchored: true, source: 'trace' };
-                    if (cache && cacheKey) {
-                        cache.set(cacheKey, { z: out.z, groundAnchored: true, expiresAtMs: nowTs + cacheTtlMs });
+                if (hit && hit.hit !== false) {
+                    if (isVerticalNormal(hit, minNormalZ)) {
+                        const out = { z: candidateZ, groundAnchored: false, rejected: true, reason: 'vertical_surface', source: 'rejected_vertical' };
+                        if (cache && cacheKey) {
+                            cache.set(cacheKey, { ...out, expiresAtMs: nowTs + cacheTtlMs });
+                        }
+                        return out;
                     }
-                    return out;
+                    if (isArchitecturalHit(hit)) {
+                        const out = { z: candidateZ, groundAnchored: false, rejected: true, reason: 'architectural_hit', source: 'rejected_architecture' };
+                        if (cache && cacheKey) {
+                            cache.set(cacheKey, { ...out, expiresAtMs: nowTs + cacheTtlMs });
+                        }
+                        return out;
+                    }
+                    const hitZRaw = hit.impactPoint?.z ?? hit.point?.z ?? hit.position?.z ?? hit.location?.z;
+                    const hitZ = Number(hitZRaw);
+                    if (Number.isFinite(hitZ) && hitZ <= startZ && hitZ >= endZ) {
+                        if (Math.abs(hitZ - playerZ) > maxElevationDeltaCm) {
+                            const out = { z: hitZ, groundAnchored: false, rejected: true, reason: 'elevation_delta', source: 'rejected_elevation' };
+                            if (cache && cacheKey) {
+                                cache.set(cacheKey, { ...out, expiresAtMs: nowTs + cacheTtlMs });
+                            }
+                            return out;
+                        }
+                        const out = { z: hitZ, groundAnchored: true, source: 'trace' };
+                        if (cache && cacheKey) {
+                            cache.set(cacheKey, { z: out.z, groundAnchored: true, expiresAtMs: nowTs + cacheTtlMs });
+                        }
+                        return out;
+                    }
                 }
             }
         }
 
         // Fallback defensivo: evita nós flutuando no topo da árvore se não houve hit de solo.
-        if ((candidateZ - playerZ) > 220) {
+        if ((candidateZ - playerZ) > maxElevationDeltaCm) {
             const out = { z: playerZ, groundAnchored: false, source: 'clamped_player' };
             if (cache && cacheKey) {
                 cache.set(cacheKey, { z: out.z, groundAnchored: false, expiresAtMs: nowTs + cacheTtlMs });
@@ -242,6 +300,7 @@
         if (clean.toLowerCase() === String(openWorldMap).toLowerCase()) return true;
         const normalized = normalizeSearchText(clean);
         if (INTERMEDIATE_SUB_AREA_RE.test(normalized)) return false;
+        if (URBAN_BUILDING_AREA_RE.test(normalized)) return false;
         if (OPEN_WORLD_AREA_RE.test(normalized)) return true;
         return true;
     }
@@ -569,6 +628,15 @@
                     rejectedCount += 1;
                     return;
                 }
+                const entryArea = sourceEntry?.region || sourceEntry?.area || sourceEntry?.areaId || '';
+                if (entryArea && !isOpenWorldArea(entryArea, cfg.openWorldMap)) {
+                    rejectedCount += 1;
+                    return;
+                }
+                if (isVerticalNormal(sourceEntry, cfg.minGroundNormalZ)) {
+                    rejectedCount += 1;
+                    return;
+                }
                 const cls = classifyCandidate(sourceEntry);
                 if (!cls) {
                     rejectedCount += 1;
@@ -581,10 +649,16 @@
                 batchDedup.add(dedupKey);
                 sentDedupCache.set(dedupKey, nowTs + dedupTtlMs);
                 groundBudget.dedupKey = dedupKey;
+                groundBudget.minGroundNormalZ = cfg.minGroundNormalZ;
+                groundBudget.maxElevationDeltaCm = cfg.maxElevationDeltaCm;
                 // Hits de lineTrace horizontal já estão em altura de tronco/base; só gasta trace vertical adicional
                 // quando veio de LevelObjects.near ou se o hit estiver alto demais (> 180cm acima do player).
                 const traceWorldForGround = (!fromLineTrace || (pos.z - playerPos.z) > 180) ? world : null;
                 const grounded = anchorToGround(traceWorldForGround, pos, playerPos, sourceEntry, groundBudget);
+                if (grounded.rejected || Math.abs(grounded.z - playerPos.z) > cfg.maxElevationDeltaCm) {
+                    rejectedCount += 1;
+                    return;
+                }
                 acceptedCount += 1;
                 candidates.push({
                     dedupKey,
@@ -680,6 +754,11 @@
                     if (isInfraActor(hit)) {
                         recordSample(hit);
                         infraSkipped += 1;
+                        continue;
+                    }
+                    if (isArchitecturalHit(hit) || isVerticalNormal(hit, cfg.minGroundNormalZ)) {
+                        recordSample(hit);
+                        rejectedCount += 1;
                         continue;
                     }
                     const hitKey = String(hit.levelObject || hit.levelObjectKey || hit.key || '').trim();
@@ -915,11 +994,15 @@
         DEFAULT_CONFIG,
         IGNORED_ACTOR_RE,
         IGNORE_TOKEN_RE,
+        ARCHITECTURAL_TOKEN_RE,
+        URBAN_BUILDING_AREA_RE,
         WOOD_TOKEN_RE,
         MINING_TOKEN_RE,
         HERB_TOKEN_RE,
         normalizeSearchText,
         isInfraActor,
+        isVerticalNormal,
+        isArchitecturalHit,
         anchorToGround,
         classifyCandidate,
         spatialDedupKey,

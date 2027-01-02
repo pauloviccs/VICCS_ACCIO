@@ -20,6 +20,7 @@ const DEFAULT_SERVER_CONFIG = Object.freeze({
     dedupCellCm: 200,
     radiusCm: 1050,
     promptDistanceCm: 1050,
+    maxInteractDistCm: 0,
     promptOffsetZ: 35,
     progressMs: 2200,
     openWorldMap: 'Overland',
@@ -499,13 +500,21 @@ function createProceduralNodeRegistry(options = {}) {
         return { ok: true, registered, deduped, rejected, ids, activeNodes: nodes.size };
     }
 
+    function getMaxInteractDistCm() {
+        if (Number(cfg.maxInteractDistCm) > 0) return Number(cfg.maxInteractDistCm);
+        if (Number(cfg.maxDistanceCm) > 0) return Number(cfg.maxDistanceCm);
+        const promptDist = Number(cfg.promptDistanceCm) || 0;
+        if (promptDist > 0) return promptDist + 450;
+        return 1200;
+    }
+
     function canHarvest(player, nodeId) {
         const key = String(nodeId || '').trim();
         const rec = nodes.get(key);
         if (!rec) return { ok: false, reason: 'node_not_found' };
         const pKey = resolvePlayerKey(player);
-        if (!pKey || !rec.discoveredBy.has(pKey)) {
-            return { ok: false, reason: 'node_not_discovered' };
+        if (!pKey) {
+            return { ok: false, reason: 'missing_player' };
         }
         const nowTs = nowFn();
         if (rec.depletedUntil > nowTs) {
@@ -517,6 +526,30 @@ function createProceduralNodeRegistry(options = {}) {
         const lastH = rec.lastHarvestByPlayer.get(pKey) || 0;
         if (cooldownMs > 0 && lastH > 0 && (nowTs - lastH) < cooldownMs) {
             return { ok: false, reason: 'cooldown', retryAfterMs: cooldownMs - (nowTs - lastH) };
+        }
+        if (!rec.discoveredBy.has(pKey)) {
+            const playerPos = resolvePlayerPosition(player, getPlayerPosition);
+            if (!playerPos) {
+                return { ok: false, reason: 'node_not_discovered' };
+            }
+            const maxDist = getMaxInteractDistCm();
+            const d = dist3d(rec.def.position, playerPos);
+            if (d > maxDist) {
+                return {
+                    ok: false,
+                    reason: 'too_far',
+                    distanceCm: Math.round(d),
+                    maxDistanceCm: Math.round(maxDist),
+                };
+            }
+            // Registra o jogador on-demand para que o nó global (ALT) possa ser coletado por outros jogadores próximos.
+            rec.discoveredBy.add(pKey);
+            let pSet = playerNodes.get(pKey);
+            if (!pSet) {
+                pSet = new Set();
+                playerNodes.set(pKey, pSet);
+            }
+            pSet.add(key);
         }
         return { ok: true, node: clonePublicNode(rec) };
     }
@@ -678,6 +711,9 @@ function createProceduralNodeRegistry(options = {}) {
         }
         if (next.promptDistanceCm !== undefined && Number.isFinite(Number(next.promptDistanceCm))) {
             cfg.promptDistanceCm = Math.max(100, Number(next.promptDistanceCm));
+        }
+        if (next.maxInteractDistCm !== undefined && Number.isFinite(Number(next.maxInteractDistCm))) {
+            cfg.maxInteractDistCm = Math.max(0, Number(next.maxInteractDistCm));
         }
         if (next.progressMs !== undefined && Number.isFinite(Number(next.progressMs))) {
             cfg.progressMs = Math.max(400, Math.trunc(Number(next.progressMs)));

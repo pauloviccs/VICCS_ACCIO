@@ -480,11 +480,50 @@ function resolveNpcHealth(npcId) {
     }
 }
 
+function resolvePlayerPosForCore(playerOrId) {
+    try {
+        const p = typeof playerOrId === 'object'
+            ? playerOrId
+            : (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getById === 'function'
+                ? PlayerManager.getById(Number(playerOrId))
+                : null);
+        const raw = p && (typeof p.getPosition === 'function' ? p.getPosition() : p.position);
+        if (!raw) return null;
+        const x = Number(raw.x), y = Number(raw.y), z = Number(raw.z);
+        return (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) ? { x, y, z } : null;
+    } catch (_) {
+        return null;
+    }
+}
+
+function resolvePlayerHealthForCore(playerOrId) {
+    try {
+        const p = typeof playerOrId === 'object'
+            ? playerOrId
+            : (typeof PlayerManager !== 'undefined' && typeof PlayerManager.getById === 'function'
+                ? PlayerManager.getById(Number(playerOrId))
+                : null);
+        if (!p) return null;
+        const hpRaw = typeof p.getHealth === 'function' ? p.getHealth() : (p.health ?? p.hp ?? null);
+        const maxRaw = typeof p.getMaxHealth === 'function' ? p.getMaxHealth() : (p.maxHealth ?? p.maxHp ?? null);
+        const hp = Number(hpRaw);
+        const maxHp = Number(maxRaw);
+        const hasHp = hpRaw !== null && hpRaw !== undefined && Number.isFinite(hp) && hp >= 0;
+        const hasMax = maxRaw !== null && maxRaw !== undefined && Number.isFinite(maxHp) && maxHp > 0;
+        return (hasHp || hasMax) ? { hp: hasHp ? hp : null, maxHp: hasMax ? maxHp : null } : null;
+    } catch (_) {
+        return null;
+    }
+}
+
 const mobHealthState = createMobHealthStateTracker({
     events: Events,
     resolveNpcPos,
     resolveNpcMaxHp,
     resolveNpcHealth,
+    resolvePlayerPos: resolvePlayerPosForCore,
+    resolvePlayerMaxHp,
+    resolvePlayerHealth: resolvePlayerHealthForCore,
     logger,
 });
 
@@ -587,6 +626,7 @@ Events.on('playerDisconnect', (player) => {
     roleBridge.clearPlayer(player);
     nativeAdoptionBridge.clearPlayer(player);
     damageNumberService.clearPlayer(player);
+    mobHealthState.removePlayer?.(player);
 });
 
 registry.register(RESOURCE_NAME, {

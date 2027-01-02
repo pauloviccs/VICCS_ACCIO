@@ -15,6 +15,10 @@ import type {
   LoadingConfigResponse,
   LoadingScreenConfig,
   LoadingVideoItem,
+  QueueConfig,
+  QueueConfigResponse,
+  QueueHistoryEntry,
+  QueueRole,
   ResourceDetail,
   ResourceSummary,
   ServerStatus,
@@ -480,6 +484,86 @@ export const dashboardApi = {
       `/api/loading/videos/${encodeURIComponent(filename)}`,
       token,
       { method: 'DELETE' },
+    );
+  },
+
+  getQueueConfig(token: string) {
+    return apiRequest<QueueConfigResponse>('/api/queue/config', token);
+  },
+
+  updateQueueConfig(
+    token: string,
+    payload: Partial<Pick<QueueConfig, 'enabled' | 'minLoadScreenMs' | 'entryIntervalMs' | 'maxWaitMs'>>,
+  ) {
+    return apiRequest<QueueConfigResponse>('/api/queue/config', token, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  createQueueRole(token: string, payload: QueueRole) {
+    return apiRequest<QueueConfigResponse>('/api/queue/roles', token, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateQueueRole(
+    token: string,
+    roleId: string,
+    payload: Partial<Omit<QueueRole, 'id'>>,
+  ) {
+    return apiRequest<QueueConfigResponse>(
+      `/api/queue/roles/${encodeURIComponent(roleId)}`,
+      token,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      },
+    );
+  },
+
+  deleteQueueRole(token: string, roleId: string) {
+    return apiRequest<QueueConfigResponse>(
+      `/api/queue/roles/${encodeURIComponent(roleId)}`,
+      token,
+      { method: 'DELETE' },
+    );
+  },
+
+  upsertQueueAssignment(
+    token: string,
+    payload: { playerKey: string; label?: string; roleId: string },
+  ) {
+    return apiRequest<QueueConfigResponse>('/api/queue/assignments', token, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteQueueAssignment(token: string, playerKey: string) {
+    return apiRequest<QueueConfigResponse>(
+      `/api/queue/assignments/${encodeURIComponent(playerKey)}`,
+      token,
+      { method: 'DELETE' },
+    );
+  },
+
+  listQueueHistory(token: string, limit = 50) {
+    return apiRequest<{ history: QueueHistoryEntry[] }>(
+      `/api/queue/history?limit=${limit}`,
+      token,
+    );
+  },
+
+  undoQueueHistory(token: string, historyId: string) {
+    return apiRequest<QueueConfigResponse>(
+      `/api/queue/history/${encodeURIComponent(historyId)}/undo`,
+      token,
+      {
+        method: 'POST',
+        body: JSON.stringify({}),
+      },
     );
   },
 };

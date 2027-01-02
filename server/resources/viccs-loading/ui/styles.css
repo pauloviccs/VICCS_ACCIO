@@ -75,6 +75,12 @@
     padding: 0;
 }
 
+[hidden],
+.ui-icon[hidden],
+svg[hidden] {
+    display: none !important;
+}
+
 html,
 body {
     width: 100%;
@@ -191,8 +197,8 @@ body {
 
 /* ── Ícones SVG ────────────────────────────────────────────── */
 .ui-icon {
-    width: 17px;
-    height: 17px;
+    width: 14px;
+    height: 14px;
     flex-shrink: 0;
     fill: none;
     stroke: currentColor;
@@ -203,14 +209,14 @@ body {
 
 .ui-icon--tip {
     color: var(--gold-bright);
-    width: 18px;
-    height: 18px;
+    width: 14px;
+    height: 14px;
 }
 
 .ui-icon--toast {
     color: var(--gold-bright);
-    width: 16px;
-    height: 16px;
+    width: 14px;
+    height: 14px;
 }
 
 /* ── Camada 2: Topo Direito (Dica + Info Toggle) ───────────── */
@@ -545,9 +551,13 @@ body {
 }
 
 .link-btn--compact {
-    padding: 8px 13px;
-    font-size: clamp(11px, 0.85vw, 12.5px);
+    padding: 4px 10px;
+    font-size: clamp(9.5px, 0.72vw, 10.5px);
+    letter-spacing: 0.08em;
     white-space: nowrap;
+    border-color: rgba(216, 155, 53, 0.38);
+    background: linear-gradient(180deg, rgba(67, 16, 21, 0.78) 0%, rgba(30, 8, 10, 0.86) 100%);
+    box-shadow: none;
 }
 
 .link-btn--panel {
@@ -569,16 +579,16 @@ body {
     background: linear-gradient(180deg, rgba(124, 82, 24, 0.82) 0%, rgba(58, 32, 13, 0.98) 100%);
 }
 
-/* ── Camada 4: Rodapé (Grid Compacto / Expandido) ──────────── */
+/* ── Camada 4: Rodapé Minimalista (Compacto / Expandido) ───── */
 .bottom-dock {
     position: relative;
     z-index: 10;
     width: 100%;
     display: grid;
-    grid-template-columns: minmax(260px, auto) minmax(240px, 1fr) minmax(300px, auto);
+    grid-template-columns: auto minmax(200px, 1fr) auto;
     grid-template-areas: "media progress access";
-    align-items: end;
-    gap: clamp(14px, 1.8vw, 28px);
+    align-items: center;
+    gap: clamp(12px, 1.4vw, 20px);
 }
 
 .loading-root[data-mode="expanded"] .bottom-dock {
@@ -586,33 +596,34 @@ body {
     grid-template-areas:
         "progress progress"
         "media status";
-    gap: 12px 24px;
+    gap: 8px 18px;
     align-items: center;
 }
 
-/* Barra de Mídia (Inferior Esquerda) */
+/* Barra de Mídia Minimalista (Inferior Esquerda) */
 .media-bar {
     grid-area: media;
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    gap: 9px;
-    padding: 9px 15px;
+    gap: 3px;
+    padding: 4px 9px;
     border-radius: 999px;
-    background: linear-gradient(180deg, rgba(22, 16, 16, 0.92) 0%, rgba(11, 8, 9, 0.94) 100%);
-    border: 1px solid var(--gold-soft);
-    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(245, 210, 118, 0.14);
+    background: rgba(12, 9, 10, 0.68);
+    border: 1px solid rgba(216, 155, 53, 0.26);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
     min-width: 0;
 }
 
 .icon-btn {
-    width: 30px;
-    height: 30px;
+    width: 24px;
+    height: 24px;
     border-radius: 50%;
     border: 1px solid transparent;
     background: transparent;
     color: var(--ink-muted);
-    display: grid;
-    place-items: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     cursor: pointer;
     flex-shrink: 0;
     transition: color 160ms, background-color 160ms, border-color 160ms;
@@ -621,8 +632,8 @@ body {
 .icon-btn:hover,
 .icon-btn:focus-visible {
     color: var(--gold-bright);
-    background: rgba(216, 155, 53, 0.12);
-    border-color: rgba(216, 155, 53, 0.35);
+    background: rgba(216, 155, 53, 0.14);
+    border-color: rgba(216, 155, 53, 0.32);
     outline: none;
 }
 
@@ -633,51 +644,53 @@ body {
 .volume-slider {
     -webkit-appearance: none;
     appearance: none;
-    width: clamp(68px, 6.2vw, 102px);
-    height: 4px;
+    width: clamp(48px, 4.4vw, 68px);
+    height: 3px;
     border-radius: 999px;
     background: rgba(216, 155, 53, 0.28);
     outline: none;
     cursor: pointer;
     flex-shrink: 0;
+    margin: 0 2px;
 }
 
 .volume-slider::-webkit-slider-thumb {
     -webkit-appearance: none;
     appearance: none;
-    width: 13px;
-    height: 13px;
+    width: 9px;
+    height: 9px;
     border-radius: 50%;
     background: var(--gold-bright);
-    border: 1.5px solid var(--obsidian);
-    box-shadow: 0 0 8px rgba(245, 210, 118, 0.55);
+    border: 1px solid var(--obsidian);
+    box-shadow: 0 0 6px rgba(245, 210, 118, 0.48);
     cursor: pointer;
 }
 
 .volume-slider::-moz-range-thumb {
-    width: 13px;
-    height: 13px;
+    width: 9px;
+    height: 9px;
     border-radius: 50%;
     background: var(--gold-bright);
-    border: 1.5px solid var(--obsidian);
+    border: 1px solid var(--obsidian);
     cursor: pointer;
 }
 
 .media-label {
-    font-size: 12px;
-    color: var(--ink-muted);
+    font-size: 10px;
+    color: var(--ink-dim);
     white-space: nowrap;
-    padding-left: 4px;
-    border-left: 1px solid rgba(216, 155, 53, 0.24);
+    padding-left: 6px;
+    margin-left: 3px;
+    border-left: 1px solid rgba(216, 155, 53, 0.2);
 }
 
-/* Barra de Progresso Dourada */
+/* Barra de Progresso Dourada Sutil */
 .progress-zone {
     grid-area: progress;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding-bottom: 6px;
+    gap: 5px;
+    padding-bottom: 0;
     min-width: 0;
 }
 
@@ -685,21 +698,21 @@ body {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    gap: 12px;
-    padding: 0 14px;
+    gap: 10px;
+    padding: 0 10px;
 }
 
 .progress-status {
     font-family: var(--font-serif);
-    font-size: clamp(14px, 1.12vw, 17px);
-    color: var(--ink);
+    font-size: clamp(12px, 0.92vw, 13.5px);
+    color: var(--ink-muted);
     letter-spacing: 0.02em;
     white-space: nowrap;
 }
 
 .progress-percent {
     font-family: var(--font-display);
-    font-size: clamp(12.5px, 1vw, 15px);
+    font-size: clamp(10.5px, 0.8vw, 12px);
     font-weight: 600;
     color: var(--gold-bright);
     letter-spacing: 0.08em;
@@ -708,13 +721,13 @@ body {
 .progress-track-wrap {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
 }
 
 .flourish {
-    font-size: 9px;
+    font-size: 7px;
     color: var(--gold);
-    opacity: 0.85;
+    opacity: 0.7;
     line-height: 1;
     flex-shrink: 0;
 }
@@ -722,10 +735,10 @@ body {
 .progress-track {
     position: relative;
     flex: 1;
-    height: 5px;
+    height: 3px;
     border-radius: 999px;
     background: rgba(255, 244, 224, 0.12);
-    border: 1px solid rgba(216, 155, 53, 0.34);
+    border: 1px solid rgba(216, 155, 53, 0.26);
     overflow: visible;
 }
 
@@ -735,32 +748,32 @@ body {
     width: 12%;
     border-radius: 999px;
     background: linear-gradient(90deg, #9e4f1c 0%, var(--gold) 58%, var(--gold-bright) 100%);
-    box-shadow: 0 0 14px rgba(245, 210, 118, 0.55);
+    box-shadow: 0 0 10px rgba(245, 210, 118, 0.45);
     transition: width 360ms var(--ease-arcane);
 }
 
 .progress-spark {
     position: absolute;
-    right: -4px;
+    right: -3px;
     top: 50%;
-    width: 9px;
-    height: 9px;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
     background: #fff2c2;
     transform: translateY(-50%);
-    box-shadow: 0 0 12px 3px rgba(245, 210, 118, 0.85);
+    box-shadow: 0 0 9px 2px rgba(245, 210, 118, 0.75);
 }
 
-/* Cartão de Acesso Compacto (Inferior Direita — Referência 1) */
+/* Cartão de Acesso Compacto e Discreto (Inferior Direita) */
 .access-card {
     grid-area: access;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 13px 16px;
-    background: linear-gradient(170deg, rgba(28, 12, 14, 0.94) 0%, rgba(14, 9, 10, 0.95) 100%);
-    border: 1px solid var(--gold-line);
-    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.56), inset 0 0 0 1px rgba(216, 155, 53, 0.14);
+    gap: 5px;
+    padding: 7px 10px;
+    background: rgba(18, 10, 12, 0.76);
+    border: 1px solid rgba(216, 155, 53, 0.34);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.36);
 }
 
 .loading-root[data-mode="expanded"] .access-card {
@@ -768,10 +781,10 @@ body {
 }
 
 .access-notice {
-    font-size: clamp(11.5px, 0.88vw, 13px);
-    color: var(--ink-muted);
+    font-size: clamp(9.5px, 0.72vw, 10.5px);
+    color: var(--ink-dim);
     text-align: center;
-    line-height: 1.3;
+    line-height: 1.25;
     white-space: nowrap;
 }
 
@@ -779,14 +792,14 @@ body {
     font-family: var(--font-display);
     color: var(--gold-bright);
     font-weight: 600;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.05em;
 }
 
 .access-buttons {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 5px;
 }
 
 .dock-status-right {

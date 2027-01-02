@@ -146,21 +146,53 @@ let currentConfig = loadEffectiveConfig();
 let reloadCount = 0;
 let lastReloadAt = null;
 let overrideWatcher = null;
+const PROGRESS_EVENT = 'viccs:loading:progress';
+const CLOSE_EVENT = 'viccs:loading:close';
+const WORLD_READY_FALLBACK_CLOSE_MS = 12000;
+const playerCloseTimers = new Map();
+
+function getPlayerKey(player) {
+    if (!player) return null;
+    if (player.id !== undefined && player.id !== null) return String(player.id);
+    if (player.guid !== undefined && player.guid !== null) return String(player.guid);
+    return null;
+}
+
+function clearPlayerCloseTimer(player) {
+    const key = getPlayerKey(player);
+    if (!key) return;
+    const timer = playerCloseTimers.get(key);
+    if (timer) {
+        clearTimeout(timer);
+        playerCloseTimers.delete(key);
+    }
+}
+
+function clearAllPlayerCloseTimers() {
+    for (const timer of playerCloseTimers.values()) {
+        clearTimeout(timer);
+    }
+    playerCloseTimers.clear();
+}
+
+function emitEventToPlayer(player, eventName, payload) {
+    if (!player || player.connected === false) return;
+    const raw = JSON.stringify(payload || {});
+    try {
+        if (typeof player.emit === 'function') {
+            player.emit(eventName, raw);
+        }
+    } catch (error) {
+        logger.warn?.(`Falha ao enviar ${eventName}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+}
 
 function getPublicConfig() {
     return { ...currentConfig };
 }
 
 function emitConfigToPlayer(player) {
-    if (!player || player.connected === false) return;
-    const raw = JSON.stringify(getPublicConfig());
-    try {
-        if (typeof player.emit === 'function') {
-            player.emit(CONFIG_EVENT, raw);
-        }
-    } catch (error) {
-        logger.warn?.(`Falha ao enviar ${CONFIG_EVENT}: ${error instanceof Error ? error.message : String(error)}`);
-    }
+    emitEventToPlayer(player, CONFIG_EVENT, getPublicConfig());
 }
 
 function broadcastConfig() {
@@ -213,6 +245,7 @@ function stopOverrideWatcher() {
 }
 
 Events.on('playerJoin', (player) => {
+    clearPlayerCloseTimer(player);
     emitConfigToPlayer(player);
 });
 
@@ -220,8 +253,50 @@ Events.on(CONFIG_REQUEST_EVENT, (player) => {
     emitConfigToPlayer(player);
 });
 
+Events.on('worldReady', (player) => {
+    if (!player) return;
+    emitEventToPlayer(player, PROGRESS_EVENT, {
+        percent: 85,
+        status: 'Preparando o castelo...',
+    });
+    const key = getPlayerKey(player);
+    if (key && typeof setTimeout === 'function') {
+        clearPlayerCloseTimer(player);
+        const timer = setTimeout(() => {
+            playerCloseTimers.delete(key);
+            emitEventToPlayer(player, PROGRESS_EVENT, {
+                percent: 100,
+                status: 'Entrando em Hogwarts...',
+            });
+            emitEventToPlayer(player, CLOSE_EVENT, {
+                fadeOutMs: currentConfig.fadeOutMs,
+                reason: 'worldReady_fallback',
+            });
+        }, WORLD_READY_FALLBACK_CLOSE_MS);
+        playerCloseTimers.set(key, timer);
+    }
+});
+
+Events.on('loadingFinished', (player) => {
+    if (!player) return;
+    clearPlayerCloseTimer(player);
+    emitEventToPlayer(player, PROGRESS_EVENT, {
+        percent: 100,
+        status: 'Bem-vindo a Hogwarts',
+    });
+    emitEventToPlayer(player, CLOSE_EVENT, {
+        fadeOutMs: currentConfig.fadeOutMs,
+        reason: 'loadingFinished',
+    });
+});
+
+Events.on('playerDisconnect', (player) => {
+    clearPlayerCloseTimer(player);
+});
+
 Events.on('resourceStop', (resourceName) => {
     if (resourceName && resourceName !== RESOURCE_NAME) return;
+    clearAllPlayerCloseTimers();
     stopOverrideWatcher();
 });
 

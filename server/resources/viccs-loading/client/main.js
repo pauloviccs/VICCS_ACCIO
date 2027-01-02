@@ -128,18 +128,35 @@ function clearTimers() {
     }
 }
 
+function logInfo(msg) {
+    try {
+        if (typeof console !== 'undefined' && typeof console.info === 'function') {
+            console.info(`[viccs-loading] ${msg}`);
+        }
+    } catch (_) {}
+}
+
 function finalizeHide() {
-    fadeHideTimer = null;
+    clearTimers();
     isClosing = false;
     viewVisible = false;
     if (loadingView >= 0) {
+        const vid = loadingView;
+        loadingView = -1;
         try {
-            if (viewFocused && typeof Web.focusView === 'function') {
-                Web.focusView(loadingView, false);
+            if (typeof Web.focusView === 'function') {
+                Web.focusView(vid, false);
             }
         } catch (_) {}
-        try { Web.hideView(loadingView); } catch (_) {}
+        try { Web.hideView(vid); } catch (_) {}
+        try {
+            if (typeof Web.destroyView === 'function') {
+                Web.destroyView(vid);
+            }
+        } catch (_) {}
+        logInfo(`view ${vid} ocultada e destruída`);
     }
+    viewReady = false;
     viewFocused = false;
     releaseControls();
 }
@@ -281,6 +298,7 @@ function ensureLoadingView() {
     const markReady = () => {
         if (viewReady) return;
         viewReady = true;
+        logInfo(`view ${loadingView} pronta`);
         if (currentConfig.enabled !== false && !loadingFinishedSeen) {
             showLoadingScreen();
             if (currentProgress > 12) {
@@ -304,8 +322,42 @@ function ensureLoadingView() {
     return true;
 }
 
+function handleFinishSignal(source, raw) {
+    const incoming = parsePayload(raw);
+    if (Number.isFinite(Number(incoming.fadeOutMs))) {
+        currentConfig.fadeOutMs = clamp(incoming.fadeOutMs, 150, 2000, currentConfig.fadeOutMs);
+    }
+    if (loadingFinishedSeen && loadingView < 0) return;
+    loadingFinishedSeen = true;
+    logInfo(`fechamento solicitado por ${source}`);
+    if (currentConfig.enabled === false) {
+        clearTimers();
+        finalizeHide();
+        return;
+    }
+    updateProgress(100, 'Bem-vindo a Hogwarts');
+    beginCloseSequence();
+}
+
 Events.on(CONFIG_EVENT, (raw) => {
     applyConfig(raw);
+});
+
+Events.on(UI_PROGRESS_EVENT, (raw) => {
+    if (currentConfig.enabled === false || loadingFinishedSeen) return;
+    const d = parsePayload(raw);
+    if (!viewVisible && viewReady) {
+        showLoadingScreen();
+    }
+    updateProgress(d.percent, d.status);
+});
+
+Events.on(UI_CLOSE_EVENT, (raw) => {
+    handleFinishSignal('server:close', raw);
+});
+
+Events.on('viccs:characters:sheet:open', () => {
+    handleFinishSignal('characters:sheet:open', {});
 });
 
 Events.on(UI_COPY_EVENT, (raw) => {
@@ -314,6 +366,7 @@ Events.on(UI_COPY_EVENT, (raw) => {
 
 Events.on('worldReady', () => {
     if (currentConfig.enabled === false || loadingFinishedSeen) return;
+    logInfo('worldReady local recebido');
     if (!viewVisible && viewReady) {
         showLoadingScreen();
     }
@@ -321,23 +374,14 @@ Events.on('worldReady', () => {
     if (safetyCloseTimer === null) {
         safetyCloseTimer = setTimeout(() => {
             if (!loadingFinishedSeen) {
-                loadingFinishedSeen = true;
-                updateProgress(100, 'Entrando em Hogwarts...');
-                beginCloseSequence();
+                handleFinishSignal('worldReady:timeout', {});
             }
-        }, 25000);
+        }, 12000);
     }
 });
 
 Events.on('loadingFinished', () => {
-    loadingFinishedSeen = true;
-    if (currentConfig.enabled === false) {
-        clearTimers();
-        finalizeHide();
-        return;
-    }
-    updateProgress(100, 'Bem-vindo a Hogwarts');
-    beginCloseSequence();
+    handleFinishSignal('client:loadingFinished', {});
 });
 
 Events.on('resourceStop', (resourceName) => {

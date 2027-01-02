@@ -414,6 +414,67 @@ export const dashboardApi = {
     });
   },
 
+  uploadLoadingAsset(
+    token: string,
+    file: File,
+    options?: { targetField?: string; onProgress?: (percent: number) => void },
+  ): Promise<{
+    asset: { filename: string; sizeBytes: number; url: string; kind: 'video' | 'audio' | 'image'; autoApplied: boolean };
+    videos: LoadingVideoItem[];
+    configState?: LoadingConfigResponse;
+  }> {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/loading/assets', true);
+      xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+      xhr.setRequestHeader('X-Asset-Filename', encodeURIComponent(file.name));
+      if (options?.targetField) {
+        xhr.setRequestHeader('X-Target-Field', options.targetField);
+      }
+
+      if (options?.onProgress && xhr.upload) {
+        xhr.upload.onprogress = (evt) => {
+          if (evt.lengthComputable && evt.total > 0) {
+            options.onProgress!(Math.min(100, Math.round((evt.loaded / evt.total) * 100)));
+          }
+        };
+      }
+
+      xhr.onload = () => {
+        let data: Record<string, unknown> = {};
+        try {
+          data = JSON.parse(xhr.responseText || '{}') as Record<string, unknown>;
+        } catch {
+          data = {};
+        }
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(
+            data as {
+              asset: { filename: string; sizeBytes: number; url: string; kind: 'video' | 'audio' | 'image'; autoApplied: boolean };
+              videos: LoadingVideoItem[];
+              configState?: LoadingConfigResponse;
+            },
+          );
+          return;
+        }
+        reject(
+          new ApiError(
+            xhr.status,
+            String(data.code || 'UPLOAD_ERROR'),
+            String(data.error || `Falha no upload (HTTP ${xhr.status}).`),
+          ),
+        );
+      };
+
+      xhr.onerror = () => {
+        reject(new ApiError(0, 'NETWORK_ERROR', 'Falha de rede durante o envio do arquivo.'));
+      };
+
+      xhr.send(file);
+    });
+  },
+
   deleteLoadingVideo(token: string, filename: string) {
     return apiRequest<{ deleted: boolean; filename: string; videos: LoadingVideoItem[] }>(
       `/api/loading/videos/${encodeURIComponent(filename)}`,

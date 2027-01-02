@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -10,13 +10,13 @@ import {
   RefreshCw,
   Save,
   Trash2,
-  Upload,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import { ArcaneFrame } from './ArcaneOrnaments';
+import { FilePickerField } from './FilePickerField';
 import { dashboardApi } from '../lib/api';
-import type { LoadingScreenConfig, LoadingVideoItem, StaffUser } from '../types';
+import type { LoadingConfigResponse, LoadingScreenConfig, LoadingVideoItem, StaffUser } from '../types';
 
 interface LoadingScreenSectionProps {
   token: string;
@@ -24,7 +24,6 @@ interface LoadingScreenSectionProps {
   onNotify: (type: 'ok' | 'error', message: string) => void;
 }
 
-const MAX_VIDEO_BYTES = 250 * 1024 * 1024;
 const YOUTUBE_HOSTS = new Set([
   'youtube.com',
   'www.youtube.com',
@@ -168,13 +167,9 @@ const EMPTY_CONFIG: LoadingScreenConfig = {
 
 export function LoadingScreenSection({ token, user, onNotify }: LoadingScreenSectionProps) {
   const canWrite = Boolean(user.canWrite);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState<number>(0);
-  const [uploadError, setUploadError] = useState<string | null>(null);
   const [deletingFile, setDeletingFile] = useState<string | null>(null);
 
   const [savedConfig, setSavedConfig] = useState<LoadingScreenConfig>(EMPTY_CONFIG);
@@ -292,39 +287,33 @@ export function LoadingScreenSection({ token, user, onNotify }: LoadingScreenSec
     }
   };
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file || !canWrite) return;
-
-    setUploadError(null);
-    const lowerName = file.name.toLowerCase();
-    if (!lowerName.endsWith('.mp4') && !lowerName.endsWith('.webm')) {
-      setUploadError('Formato inválido. Envie apenas arquivos .mp4 ou .webm.');
-      return;
-    }
-    if (file.size > MAX_VIDEO_BYTES) {
-      setUploadError('Arquivo excede o limite máximo de 250 MB.');
-      return;
-    }
-
-    setUploading(true);
-    setUploadProgress(0);
-    try {
-      const res = await dashboardApi.uploadLoadingVideo(token, file, (pct) => {
-        setUploadProgress(pct);
-      });
+  const applyUploadedAsset = useCallback(
+    (
+      fieldLabel: string,
+      res: {
+        url: string;
+        filename: string;
+        sizeBytes: number;
+        kind: 'video' | 'audio' | 'image';
+        autoApplied: boolean;
+        videos: LoadingVideoItem[];
+        configState?: LoadingConfigResponse;
+      },
+    ) => {
       setVideos(res.videos || []);
-      setUploadProgress(100);
-      onNotify('ok', `Vídeo enviado: ${res.video.filename} (${formatBytes(res.video.sizeBytes)}).`);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Falha ao enviar vídeo.';
-      setUploadError(msg);
-      onNotify('error', msg);
-    } finally {
-      setUploading(false);
-    }
-  };
+      if (res.configState) {
+        setSavedConfig(res.configState.config);
+        setDraft(res.configState.config);
+        setOverrideExists(Boolean(res.configState.overrideExists));
+        setUpdatedAt(res.configState.updatedAt || null);
+      }
+      onNotify(
+        'ok',
+        `${fieldLabel} aplicado automaticamente: ${res.filename} (${formatBytes(res.sizeBytes)}).`,
+      );
+    },
+    [onNotify],
+  );
 
   const handleUseVideo = (video: LoadingVideoItem) => {
     if (!canWrite) return;
@@ -441,28 +430,8 @@ export function LoadingScreenSection({ token, user, onNotify }: LoadingScreenSec
                     Vídeo de Fundo (.mp4 / .webm)
                   </h3>
                   <p className="text-xs text-[#96877a] mt-0.5">
-                    Envie um vídeo local (máx. 250 MB) ou informe uma URL <code className="font-mono-num text-[#c2b6aa]">fw://</code> ou HTTPS.
+                    Clique abaixo para selecionar o arquivo e aplicar automaticamente (máx. 250 MB).
                   </p>
-                </div>
-
-                <div>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept=".mp4,.webm,video/mp4,video/webm"
-                    onChange={(e) => void handleFileChange(e)}
-                    className="hidden"
-                    disabled={!canWrite || uploading}
-                  />
-                  <button
-                    type="button"
-                    disabled={!canWrite || uploading}
-                    onClick={() => fileInputRef.current?.click()}
-                    className="btn-secondary text-[10px] py-2 px-3 border-[#D89B35]/60 text-[#F5D276]"
-                  >
-                    <Upload className="h-3.5 w-3.5" />
-                    {uploading ? `Enviando ${uploadProgress}%…` : 'Enviar vídeo'}
-                  </button>
                 </div>
               </div>
 
@@ -470,40 +439,29 @@ export function LoadingScreenSection({ token, user, onNotify }: LoadingScreenSec
               <div className="border border-amber-400/45 bg-[#2B080A]/75 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-amber-100">
                 <Info className="h-4 w-4 text-[#F5D276] shrink-0 mt-0.5" />
                 <p className="leading-relaxed">
-                  <strong>Aviso importante:</strong> novos arquivos <code className="font-mono-num text-[#F5D276]">.mp4</code> /{' '}
-                  <code className="font-mono-num text-[#F5D276]">.webm</code> enviados para{' '}
-                  <code className="font-mono-num text-[#F5D276]">ui/assets/videos/</code> exigem{' '}
+                  <strong>Aviso importante:</strong> novos arquivos enviados para{' '}
+                  <code className="font-mono-num text-[#F5D276]">ui/assets/videos/</code> ou{' '}
+                  <code className="font-mono-num text-[#F5D276]">ui/assets/media/</code> exigem{' '}
                   <strong>restart do servidor</strong> para entrar no pacote <code className="font-mono-num text-[#F5D276]">.fwpak</code>{' '}
                   enviado aos jogadores.
                 </p>
               </div>
 
-              {uploading && (
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px] font-mono-num text-[#F5D276]">
-                    <span>Enviando vídeo via streaming…</span>
-                    <span>{uploadProgress}%</span>
-                  </div>
-                  <div className="h-2 w-full bg-[#0A0808] border border-[#D89B35]/30 overflow-hidden">
-                    <div
-                      className="h-full bg-gradient-to-r from-[#9E4F1C] via-[#D89B35] to-[#F5D276] transition-all duration-150"
-                      style={{ width: `${uploadProgress}%` }}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {uploadError && (
-                <div className="border border-red-400/50 bg-red-950/45 px-3 py-2 text-xs text-red-200 flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 shrink-0" />
-                  <span>{uploadError}</span>
-                </div>
-              )}
-
-              <div>
+              <div className="space-y-2">
                 <label htmlFor="loading-video-url" className={labelClass}>
-                  URL do vídeo ativo
+                  Vídeo de fundo (.mp4 / .webm) — clique para selecionar e aplicar
                 </label>
+                <FilePickerField
+                  token={token}
+                  accept=".mp4,.webm,video/mp4,video/webm"
+                  label="Selecionar vídeo (.mp4 / .webm)"
+                  hint="Clique para abrir a pasta — aplica imediatamente ao selecionar"
+                  value={draft.videoUrl}
+                  disabled={!canWrite}
+                  targetField="videoUrl"
+                  onUploaded={(res) => applyUploadedAsset('Vídeo', res)}
+                  onError={(msg) => onNotify('error', msg)}
+                />
                 <input
                   id="loading-video-url"
                   type="text"
@@ -515,17 +473,28 @@ export function LoadingScreenSection({ token, user, onNotify }: LoadingScreenSec
                 />
               </div>
 
-              <div>
+              <div className="space-y-2">
                 <label htmlFor="loading-poster-url" className={labelClass}>
                   Imagem de fallback (posterUrl — opcional)
                 </label>
+                <FilePickerField
+                  token={token}
+                  accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+                  label="Selecionar imagem (.png / .jpg / .webp)"
+                  hint="Clique para escolher a imagem de fallback — aplica imediatamente"
+                  value={draft.posterUrl}
+                  disabled={!canWrite}
+                  targetField="posterUrl"
+                  onUploaded={(res) => applyUploadedAsset('Imagem', res)}
+                  onError={(msg) => onNotify('error', msg)}
+                />
                 <input
                   id="loading-poster-url"
                   type="text"
                   value={draft.posterUrl}
                   disabled={!canWrite}
                   onChange={(e) => updateField('posterUrl', e.target.value)}
-                  placeholder="fw://resources/viccs-loading/ui/assets/poster.jpg ou https://..."
+                  placeholder="fw://resources/viccs-loading/ui/assets/media/poster.jpg ou https://..."
                   className={`${inputClass} font-mono-num`}
                 />
               </div>
@@ -617,17 +586,28 @@ export function LoadingScreenSection({ token, user, onNotify }: LoadingScreenSec
                 </p>
               </div>
 
-              <div>
+              <div className="space-y-2">
                 <label htmlFor="loading-audio-url" className={labelClass}>
-                  Áudio do YouTube / URL de áudio
+                  Áudio do YouTube / Arquivo (.mp3 / .ogg / .wav)
                 </label>
+                <FilePickerField
+                  token={token}
+                  accept=".mp3,.ogg,.wav,audio/mpeg,audio/ogg,audio/wav"
+                  label="Selecionar áudio (.mp3 / .ogg / .wav)"
+                  hint="Ou cole um link do YouTube no campo abaixo"
+                  value={draft.audioUrl}
+                  disabled={!canWrite}
+                  targetField="audioUrl"
+                  onUploaded={(res) => applyUploadedAsset('Áudio', res)}
+                  onError={(msg) => onNotify('error', msg)}
+                />
                 <input
                   id="loading-audio-url"
                   type="text"
                   value={draft.audioUrl}
                   disabled={!canWrite}
                   onChange={(e) => updateField('audioUrl', e.target.value)}
-                  placeholder="https://www.youtube.com/watch?v=... ou fw://resources/viccs-loading/ui/assets/tema.mp3"
+                  placeholder="https://www.youtube.com/watch?v=... ou fw://resources/viccs-loading/ui/assets/media/tema.mp3"
                   className={`${inputClass} font-mono-num ${
                     audioAnalysis.status === 'error' ? 'border-red-400/70 focus:border-red-300' : ''
                   }`}

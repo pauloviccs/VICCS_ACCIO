@@ -190,7 +190,7 @@ function setCommonHeaders(res, corsOrigin, { isHttps = false } = {}) {
   res.setHeader('Cache-Control', 'no-store');
   if (corsOrigin) {
     res.setHeader('Access-Control-Allow-Origin', corsOrigin);
-    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Video-Filename');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Video-Filename, X-Asset-Filename, X-Target-Field');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
     res.setHeader('Vary', 'Origin');
   }
@@ -1004,6 +1004,65 @@ export function createDashboardServer({
         if (pathname === '/api/loading/videos' && method === 'GET') {
           const videos = resolvedLoadingEngine.listVideos();
           return sendJson(res, 200, { videos }, allowOrigin, hdrOpts);
+        }
+
+        // POST /api/loading/assets (requireWrite — upload universal: vídeo, áudio ou imagem + auto-apply opcional)
+        if (pathname === '/api/loading/assets' && method === 'POST') {
+          authenticator.requireWrite(actor);
+          const contentType = String(req.headers['content-type'] || '').toLowerCase();
+          const targetFieldHeader = String(req.headers['x-target-field'] || '').trim();
+          let uploaded;
+
+          if (contentType.includes('application/json')) {
+            const body = await readJsonBody(req, Math.ceil(MAX_BASE64_VIDEO_BYTES * 1.4) + 8192);
+            const rawName = String(body.filename || body.fileName || req.headers['x-asset-filename'] || req.headers['x-video-filename'] || '').trim();
+            const rawB64 = String(body.base64 || body.dataBase64 || body.contentBase64 || '').trim();
+            const targetField = String(body.targetField || targetFieldHeader || '').trim();
+            if (!rawName || !rawB64) {
+              throw new EngineError(400, 'INVALID_UPLOAD_PAYLOAD', 'Informe "filename" e "base64" no upload JSON.');
+            }
+            const cleanB64 = rawB64.replace(/^data:[^;]+;base64,/i, '');
+            const buffer = Buffer.from(cleanB64, 'base64');
+            if (buffer.length > MAX_BASE64_VIDEO_BYTES) {
+              throw new EngineError(
+                413,
+                'ASSET_TOO_LARGE',
+                `Upload JSON base64 limitado a ${Math.round(MAX_BASE64_VIDEO_BYTES / (1024 * 1024))} MB. Use envio binário raw.`,
+              );
+            }
+            uploaded = await resolvedLoadingEngine.saveUploadedAsset(buffer, rawName, { actor, targetField });
+          } else {
+            const rawHeaderName = String(req.headers['x-asset-filename'] || req.headers['x-video-filename'] || '').trim();
+            let decodedName = rawHeaderName;
+            try {
+              decodedName = decodeURIComponent(rawHeaderName);
+            } catch {
+              decodedName = rawHeaderName;
+            }
+            if (!decodedName) {
+              throw new EngineError(400, 'MISSING_ASSET_FILENAME', 'Informe o nome do arquivo no header X-Asset-Filename.');
+            }
+            uploaded = await resolvedLoadingEngine.saveUploadedAsset(req, decodedName, { actor, targetField: targetFieldHeader });
+          }
+
+          sendAuditWebhook({
+            webhookUrl: auditWebhookUrl,
+            fetchImpl: webhookFetchImpl,
+            event: 'loading.asset.upload',
+            actor,
+            details: `${uploaded.kind}: ${uploaded.filename} (${uploaded.sizeBytes} B) autoApplied=${uploaded.autoApplied}`,
+          });
+          return sendJson(res, 201, {
+            asset: {
+              filename: uploaded.filename,
+              sizeBytes: uploaded.sizeBytes,
+              url: uploaded.url,
+              kind: uploaded.kind,
+              autoApplied: uploaded.autoApplied,
+            },
+            videos: resolvedLoadingEngine.listVideos(),
+            ...(uploaded.configState ? { configState: uploaded.configState } : {}),
+          }, allowOrigin, hdrOpts);
         }
 
         // POST /api/loading/videos (requireWrite — raw binary streaming ou JSON base64 pequeno)

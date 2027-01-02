@@ -8,6 +8,7 @@ import {
   Save,
 } from 'lucide-react';
 import type { BalanceField } from '../types';
+import { FilePickerField, detectFileAcceptForField } from './FilePickerField';
 
 interface FieldControlProps {
   field: BalanceField;
@@ -22,6 +23,7 @@ interface FieldControlProps {
     reason: string,
   ) => Promise<void>;
   compact?: boolean;
+  token?: string;
 }
 
 function formatVal(val: unknown, unit?: string): string {
@@ -69,6 +71,7 @@ export const FieldControl: React.FC<FieldControlProps> = ({
   onReset,
   onResolveConflict,
   compact = false,
+  token,
 }) => {
   const [draft, setDraft] = useState<unknown>(field.effectiveValue);
   const [reason, setReason] = useState('');
@@ -84,6 +87,10 @@ export const FieldControl: React.FC<FieldControlProps> = ({
   const isNumeric = field.type === 'number' || field.type === 'integer';
   const hasRange = isNumeric && typeof field.min === 'number' && typeof field.max === 'number';
   const numericVal = typeof draft === 'number' ? draft : Number(field.defaultValue ?? 0);
+  const fileAccept =
+    !isNumeric && field.type !== 'boolean' && field.type !== 'enum'
+      ? detectFileAcceptForField(field.path, field.label)
+      : null;
 
   const handleSave = async () => {
     setError(null);
@@ -308,13 +315,31 @@ export const FieldControl: React.FC<FieldControlProps> = ({
             </div>
           </div>
         ) : (
-          <input
-            type="text"
-            value={String(draft ?? '')}
-            disabled={lockedByRole || saving}
-            onChange={(e) => setDraft(e.target.value)}
-            className="flex-1 bg-[#0A0808] border border-[#D89B35]/35 text-[#f3ede2] text-sm px-3 py-2 focus:border-[#F5D276]"
-          />
+          <div className="flex-1 min-w-0 space-y-2">
+            {fileAccept && token && !lockedByRole && (
+              <FilePickerField
+                token={token}
+                accept={fileAccept}
+                label="Selecionar arquivo e aplicar"
+                hint="Clique para abrir a pasta — salva e aplica automaticamente"
+                value={String(draft ?? '')}
+                disabled={saving}
+                onUploaded={async (res) => {
+                  setDraft(res.url);
+                  setError(null);
+                  await onSave(field.path, res.url, `Arquivo selecionado: ${res.filename}`);
+                }}
+                onError={(msg) => setError(msg)}
+              />
+            )}
+            <input
+              type="text"
+              value={String(draft ?? '')}
+              disabled={lockedByRole || saving}
+              onChange={(e) => setDraft(e.target.value)}
+              className="w-full bg-[#0A0808] border border-[#D89B35]/35 text-[#f3ede2] text-sm px-3 py-2 focus:border-[#F5D276]"
+            />
+          </div>
         )}
 
         {/* Save / Reset controls */}

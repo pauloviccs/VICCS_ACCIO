@@ -870,6 +870,7 @@ export default function App() {
                         onSave={handleSaveField}
                         onReset={handleResetField}
                         onResolveConflict={handleResolveConflict}
+                        token={token}
                       />
                     ))}
                   </div>

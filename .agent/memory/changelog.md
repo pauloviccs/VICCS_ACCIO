@@ -1,5 +1,16 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.72] — 2027-01-01
+
+### Wave `1.21.1.0.0.14l` (`logs/94`): Destravamento Geral `78%` (`server push` + `destroyView`), UI Minimalista & Seletor de Arquivo 1-Clique
+- **Causa raiz comprovada em `logs/94`:** `Identity carregada` (`14k`) funcionou (`hogwarts-mp.log:L94257`); todos os jogadores recebiam `WorldReady` e `LoadingFinished` no servidor (`L94671–94693`) e `Teste H` chegou a entrar no mapa (`ArcaneMP3.log:L81733`), mas ficavam presos com `webFocus=true controlsLocked=true` (`L81750`) porque `viccs-loading/server/main.js` não emitia `viccs:loading:close` para o cliente e `client/main.js` não destruía a `WebView 5`.
+- **Fix `78%` (`viccs-loading/{server,client}/main.js`):** servidor agora escuta `worldReady` (`85%` + fallback `12s`), `loadingFinished` (`100%` + `viccs:loading:close`) e limpa timers em `playerDisconnect`/`resourceStop`; cliente escuta `viccs:loading:progress`, `viccs:loading:close`, `viccs:characters:sheet:open` e no `finalizeHide()` faz `focusView(false)` + `hideView` + **`destroyView`** + `releaseControls()` com logs `[viccs-loading]`.
+- **Barra de mídia minimalista + ícones duplicados (`viccs-loading/ui/styles.css`):** adicionada regra `[hidden] { display: none !important; }` (corrigindo Play+Pause e VolOn+VolOff simultâneos) e rodapé redesenhado para visual sutil/compacto (`.icon-btn` `24px`, `.progress-track` `3px`, `.access-card` enxuta).
+- **Seletor universal 1-clique com auto-apply (`web_accio_adminDashboard`):** novo `FilePickerField.tsx` (clique/arraste, progresso XHR e aplicação automática), `POST /api/loading/assets` (`saveUploadedAsset` com magic bytes `.mp4/.webm/.mp3/.ogg/.wav/.png/.jpg/.jpeg/.webp` e `targetField`), aplicado em `LoadingScreenSection.tsx` (`videoUrl`, `posterUrl`, `audioUrl`) e em qualquer campo de arquivo no `FieldControl.tsx`.
+- **Verificação & Pacotes:** `15/15` pass (`viccs-loading` + `14k` + `14l`), `29/29` pass (`web_accio_adminDashboard`), `vite build` OK (`4.11s`), `START_SERVER_OK`. `server_1.21.1.0.0.14l.zip` (`241.020.745` B, `3.061` entradas, SHA-256 `cf7b4d81…`, `CRC=OK LEAKS=0 BOM=0 MANIFEST_NO_BOM=True RES_COUNT=49 CF_MODS=16`), `dashboard_1.21.1.0.0.14l.zip` (`1.241.530` B, `73` entradas, SHA-256 `b8dce239…`, `DASH_CRC=OK DASH_LEAKS=0`), rollback `pre_14l_14k`.
+
+---
+
 ## [0.4.71] — 2027-01-01
 
 ### Wave `1.21.1.0.0.14k` (`logs/93`): Fix Entrada/Personagens (`viccs-core`), Destravamento `78%` (`viccs-loading`), YouTube Audio & Upload `.mp4` no Dashboard

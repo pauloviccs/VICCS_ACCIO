@@ -198,8 +198,8 @@ describe('Wave 14k — viccs-loading destravamento sem viewReady (logs/93)', () 
         vm.runInNewContext(fs.readFileSync(LOADING_CLIENT, 'utf8'), sandbox, { filename: 'client/main.js' });
         for (const fn of events.get('worldReady') || []) fn();
 
-        const fallback = timers.find((t) => !t.cleared && t.ms === 25000);
-        assert.ok(fallback, 'Timer de segurança de 25s deve ser criado no worldReady');
+        const fallback = timers.find((t) => !t.cleared && t.ms === 12000);
+        assert.ok(fallback, 'Timer de segurança de 12s deve ser criado no worldReady');
         fallback.fn();
 
         const closeTimers = timers.filter((t) => !t.cleared);

@@ -11,10 +11,27 @@ export const MAX_VIDEO_BYTES = 250 * 1024 * 1024; // 250 MB
 export const MAX_BASE64_VIDEO_BYTES = 15 * 1024 * 1024; // 15 MB para fallback JSON base64
 export const ALLOWED_VIDEO_EXTS = Object.freeze(['.mp4', '.webm']);
 export const ALLOWED_AUDIO_EXTS = Object.freeze(['.mp3', '.ogg', '.wav']);
+export const ALLOWED_IMAGE_EXTS = Object.freeze(['.png', '.jpg', '.jpeg', '.webp']);
+export const ALLOWED_ASSET_EXTS = Object.freeze([
+  ...ALLOWED_VIDEO_EXTS,
+  ...ALLOWED_AUDIO_EXTS,
+  ...ALLOWED_IMAGE_EXTS,
+]);
 export const VIDEO_FW_PREFIX = 'fw://resources/viccs-loading/ui/assets/videos/';
+export const MEDIA_FW_PREFIX = 'fw://resources/viccs-loading/ui/assets/media/';
 
 const VIDEO_EXT_SET = new Set(ALLOWED_VIDEO_EXTS);
 const AUDIO_EXT_SET = new Set(ALLOWED_AUDIO_EXTS);
+const IMAGE_EXT_SET = new Set(ALLOWED_IMAGE_EXTS);
+const ASSET_EXT_SET = new Set(ALLOWED_ASSET_EXTS);
+const TARGET_AUTO_APPLY_FIELDS = new Set(['videoUrl', 'posterUrl', 'audioUrl']);
+const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const JPEG_MAGIC = Buffer.from([0xff, 0xd8, 0xff]);
+const RIFF_MAGIC = Buffer.from('RIFF', 'ascii');
+const WEBP_MAGIC = Buffer.from('WEBP', 'ascii');
+const WAVE_MAGIC = Buffer.from('WAVE', 'ascii');
+const OGG_MAGIC = Buffer.from('OggS', 'ascii');
+const ID3_MAGIC = Buffer.from('ID3', 'ascii');
 const SAFE_BASENAME_RE = /^[a-zA-Z0-9._-]+$/;
 const CONTROL_CHAR_RE = /[\u0000-\u001F\u007F]/;
 const HTML_ANGLE_RE = /[<>]/;
@@ -299,6 +316,86 @@ export function validateVideoMagicBytes(headerBuf, ext) {
     return headerBuf.subarray(0, 4).equals(WEBM_MAGIC);
   }
   return false;
+}
+
+export function validateAssetMagicBytes(headerBuf, ext) {
+  if (!Buffer.isBuffer(headerBuf) || headerBuf.length < 3) return false;
+  const normalizedExt = String(ext || '').toLowerCase();
+  if (VIDEO_EXT_SET.has(normalizedExt)) {
+    return validateVideoMagicBytes(headerBuf, normalizedExt);
+  }
+  if (normalizedExt === '.png') {
+    return headerBuf.length >= 8 && headerBuf.subarray(0, 8).equals(PNG_MAGIC);
+  }
+  if (normalizedExt === '.jpg' || normalizedExt === '.jpeg') {
+    return headerBuf.subarray(0, 3).equals(JPEG_MAGIC);
+  }
+  if (normalizedExt === '.webp') {
+    return (
+      headerBuf.length >= 12 &&
+      headerBuf.subarray(0, 4).equals(RIFF_MAGIC) &&
+      headerBuf.subarray(8, 12).equals(WEBP_MAGIC)
+    );
+  }
+  if (normalizedExt === '.wav') {
+    return (
+      headerBuf.length >= 12 &&
+      headerBuf.subarray(0, 4).equals(RIFF_MAGIC) &&
+      headerBuf.subarray(8, 12).equals(WAVE_MAGIC)
+    );
+  }
+  if (normalizedExt === '.ogg') {
+    return headerBuf.length >= 4 && headerBuf.subarray(0, 4).equals(OGG_MAGIC);
+  }
+  if (normalizedExt === '.mp3') {
+    if (headerBuf.length >= 3 && headerBuf.subarray(0, 3).equals(ID3_MAGIC)) return true;
+    // MPEG audio frame sync (11 bits set: 0xFF followed by 0xE0..0xFF)
+    return headerBuf.length >= 2 && headerBuf[0] === 0xff && (headerBuf[1] & 0xe0) === 0xe0;
+  }
+  return false;
+}
+
+export function sanitizeAssetFilename(rawName) {
+  if (typeof rawName !== 'string') {
+    throw new EngineError(400, 'INVALID_FILENAME', 'Nome do arquivo inválido.');
+  }
+  const trimmed = rawName.trim();
+  if (!trimmed || trimmed.length > 160) {
+    throw new EngineError(400, 'INVALID_FILENAME', 'Nome do arquivo deve ter entre 1 e 160 caracteres.');
+  }
+  if (
+    trimmed.includes('..') ||
+    trimmed.includes('/') ||
+    trimmed.includes('\\') ||
+    CONTROL_CHAR_RE.test(trimmed)
+  ) {
+    throw new EngineError(400, 'INVALID_FILENAME', 'Nome do arquivo não pode conter caminhos ou "..".');
+  }
+  const ext = path.posix.extname(trimmed).toLowerCase();
+  if (!ASSET_EXT_SET.has(ext)) {
+    throw new EngineError(
+      400,
+      'INVALID_ASSET_EXTENSION',
+      `Extensão não permitida (${ext || 'nenhuma'}). Envie .mp4, .webm, .mp3, .ogg, .wav, .png, .jpg ou .webp.`,
+    );
+  }
+  const baseRaw = trimmed.slice(0, trimmed.length - ext.length);
+  const cleanedBase = baseRaw
+    .replace(/\s+/g, '-')
+    .replace(/[^a-zA-Z0-9._-]/g, '')
+    .replace(/-{2,}/g, '-')
+    .replace(/\.{2,}/g, '.')
+    .replace(/^[._-]+|[._-]+$/g, '')
+    .slice(0, 96);
+  if (!cleanedBase) {
+    throw new EngineError(400, 'INVALID_FILENAME', 'Nome do arquivo ficou vazio após sanitização.');
+  }
+  const safeName = `${cleanedBase}${ext}`;
+  if (!SAFE_BASENAME_RE.test(safeName) || safeName.includes('..')) {
+    throw new EngineError(400, 'INVALID_FILENAME', 'Nome sanitizado contém caracteres inválidos.');
+  }
+  const kind = VIDEO_EXT_SET.has(ext) ? 'video' : AUDIO_EXT_SET.has(ext) ? 'audio' : 'image';
+  return { filename: safeName, ext, kind };
 }
 
 function safeUnlink(filePath) {
@@ -672,11 +769,154 @@ export function createLoadingEngine({ serverRoot, overridesDir, maxVideoBytes = 
     return { deleted: true, filename: trimmed };
   }
 
+  async function saveUploadedAsset(streamOrBuffer, originalName, options = {}) {
+    const { filename, ext, kind } = sanitizeAssetFilename(originalName);
+    const isVideo = kind === 'video';
+    const targetDir = isVideo
+      ? ensureVideosDir()
+      : path.join(resolvedServerRoot, 'resources', 'viccs-loading', 'ui', 'assets', 'media');
+    fs.mkdirSync(targetDir, { recursive: true });
+
+    const fwPrefix = isVideo ? VIDEO_FW_PREFIX : MEDIA_FW_PREFIX;
+    const resolvedDir = path.resolve(targetDir);
+    const targetPath = path.resolve(resolvedDir, filename);
+    if (!targetPath.startsWith(`${resolvedDir}${path.sep}`)) {
+      throw new EngineError(400, 'INVALID_PATH', 'Caminho de destino inválido.');
+    }
+
+    const tmpPath = path.join(
+      resolvedDir,
+      `.${filename}.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}.tmp`,
+    );
+
+    let totalBytes = 0;
+
+    if (Buffer.isBuffer(streamOrBuffer)) {
+      if (streamOrBuffer.length === 0) {
+        throw new EngineError(400, 'EMPTY_FILE', 'O arquivo está vazio.');
+      }
+      if (streamOrBuffer.length > maxVideoBytes) {
+        throw new EngineError(
+          413,
+          'ASSET_TOO_LARGE',
+          `Arquivo excede o limite máximo de ${Math.round(maxVideoBytes / (1024 * 1024))} MB.`,
+        );
+      }
+      if (!validateAssetMagicBytes(streamOrBuffer.subarray(0, 16), ext)) {
+        throw new EngineError(
+          400,
+          'INVALID_ASSET_SIGNATURE',
+          `Assinatura binária inválida para arquivo ${ext}.`,
+        );
+      }
+      let fd;
+      try {
+        fd = fs.openSync(tmpPath, 'w', 0o644);
+        fs.writeFileSync(fd, streamOrBuffer);
+        fs.fsyncSync(fd);
+        fs.closeSync(fd);
+        fd = undefined;
+        fs.renameSync(tmpPath, targetPath);
+      } catch (err) {
+        if (fd !== undefined) {
+          try { fs.closeSync(fd); } catch { /* ignore */ }
+        }
+        safeUnlink(tmpPath);
+        throw err;
+      }
+      totalBytes = streamOrBuffer.length;
+    } else if (streamOrBuffer && typeof streamOrBuffer[Symbol.asyncIterator] === 'function') {
+      const source = streamOrBuffer instanceof Readable ? streamOrBuffer : streamOrBuffer;
+      const headerChunks = [];
+      let headerBytes = 0;
+      let headerChecked = false;
+      let writeStream = null;
+      try {
+        for await (const rawChunk of source) {
+          const chunk = Buffer.isBuffer(rawChunk) ? rawChunk : Buffer.from(rawChunk);
+          if (chunk.length === 0) continue;
+          totalBytes += chunk.length;
+          if (totalBytes > maxVideoBytes) {
+            throw new EngineError(
+              413,
+              'ASSET_TOO_LARGE',
+              `Arquivo excede o limite máximo de ${Math.round(maxVideoBytes / (1024 * 1024))} MB.`,
+            );
+          }
+          if (!headerChecked) {
+            headerChunks.push(chunk);
+            headerBytes += chunk.length;
+            if (headerBytes >= 16) {
+              const headerBuf = Buffer.concat(headerChunks);
+              if (!validateAssetMagicBytes(headerBuf.subarray(0, 16), ext)) {
+                throw new EngineError(400, 'INVALID_ASSET_SIGNATURE', `Assinatura binária inválida para arquivo ${ext}.`);
+              }
+              headerChecked = true;
+              writeStream = fs.createWriteStream(tmpPath, { mode: 0o644 });
+              await writeChunk(writeStream, headerBuf);
+              headerChunks.length = 0;
+            }
+          } else {
+            await writeChunk(writeStream, chunk);
+          }
+        }
+        if (totalBytes === 0) {
+          throw new EngineError(400, 'EMPTY_FILE', 'O arquivo está vazio.');
+        }
+        if (!headerChecked) {
+          const headerBuf = Buffer.concat(headerChunks);
+          if (!validateAssetMagicBytes(headerBuf, ext)) {
+            throw new EngineError(400, 'INVALID_ASSET_SIGNATURE', `Assinatura binária inválida para arquivo ${ext}.`);
+          }
+          writeStream = fs.createWriteStream(tmpPath, { mode: 0o644 });
+          await writeChunk(writeStream, headerBuf);
+        }
+        await finishWriteStream(writeStream);
+        writeStream = null;
+        const fd = fs.openSync(tmpPath, 'r+');
+        try {
+          fs.fsyncSync(fd);
+        } finally {
+          fs.closeSync(fd);
+        }
+        fs.renameSync(tmpPath, targetPath);
+      } catch (err) {
+        if (writeStream) {
+          try { writeStream.destroy(); } catch { /* ignore */ }
+        }
+        safeUnlink(tmpPath);
+        throw err;
+      }
+    } else {
+      throw new EngineError(400, 'INVALID_STREAM', 'Stream ou Buffer de arquivo inválido.');
+    }
+
+    const url = `${fwPrefix}${filename}`;
+    const targetField = typeof options?.targetField === 'string' ? options.targetField.trim() : '';
+    let autoApplied = false;
+    let updatedState = null;
+
+    if (targetField && TARGET_AUTO_APPLY_FIELDS.has(targetField)) {
+      updatedState = updateConfig({ [targetField]: url });
+      autoApplied = true;
+    }
+
+    return {
+      filename,
+      sizeBytes: totalBytes,
+      url,
+      kind,
+      autoApplied,
+      ...(updatedState ? { configState: updatedState } : {}),
+    };
+  }
+
   return {
     getConfig,
     updateConfig,
     listVideos,
     saveUploadedVideo,
+    saveUploadedAsset,
     deleteVideo,
     extractYoutubeVideoId,
     videosDir: path.resolve(videosDir),

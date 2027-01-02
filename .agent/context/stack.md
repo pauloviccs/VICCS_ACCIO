@@ -20,10 +20,10 @@
 | Shared Scripts | JavaScript (ES2022+) | Lógica compartilhada client/server |
 | Config Files | JSON | Configurações parametrizadas |
 | Website | TypeScript + React 19 + Vite 6 | Tailwind CSS v4, Three.js, `AccioIcon` (18 SVGs animados), Tiptap v3 (lazy-loaded só em `NewsAdminPanel`), aba Launcher (`LauncherAdminPanel`, `LauncherDownloadButton`), jsPDF, html2canvas |
-| Desktop Launcher (`launcher/`) | Tauri v2 (`~2.12.0`) + Rust + React 19 + TypeScript (`v0.0.10.a` LIVE) | Vite 6, Tailwind CSS v4, **Enviar log do cliente** (`client_log.rs`, `SendClientLogModal.tsx`, `UI_T_FG_OwlMail.png`, Edge Function `submit-client-log` v2 + Vault), `NewsHeroCarousel`, `FloatingUpdateToast`, `<NewsContent>` puro, `tauri-plugin-updater`, `tauri-plugin-process`, `reqwest` (`multipart`), `tokio`, `sha2`, `zip`, mod-sync (`16` mods), NSIS x64 assinado (`latest.json` `0.0.10`) |
+| Desktop Launcher (`launcher/`) | Tauri v2 (`~2.12.0`) + Rust + React 19 + TypeScript (**`v0.0.12.a` LIVE**) | Rework wireframe (trilho `64px`, hero bordô/ouro, abas segmentadas, `AccountDrawer`), logos SVG oficiais (`launcher/public/assets/logo/`), `LAUNCHER_DISPLAY_VERSION` via `env!("CARGO_PKG_VERSION")`, fix `os error 32` (`sync_all` + `drop`), `mod_sync.rs` (`CF Error 25` + `latestUpdatedFile` + prioridade), **Enviar log do cliente** (`submit-client-log` v2 + Vault), `tauri-plugin-updater` assinado (**`latest.json` `0.0.12` LIVE**) |
 | Fonte Compartilhada (`shared/news-content/`) | TypeScript + CSS + Node ESM | Allowlist fechada, validador, extração/fallback legado, `<NewsContent>` e `scripts/sync-news-content.mjs` (`--check`) espelhados em `website/` e `launcher/` |
 | Edge Functions | TypeScript (Deno) | `supabase/functions/submit-client-log/index.ts` (**v2 ACTIVE**, `verify_jwt: true`, Vault `0.3.2`) |
-| Admin Dashboard (`web_accio_adminDashboard/`) | React 19 + Vite 6 + `node:http` (`server/*.mjs`) | Balanceamento dinâmico via `balance.manifest.json`, **Itens (`itemsEngine`/`ItemsSection`), Estações (`stationsEngine`/`StationsSection`), Calendário/AutoSeason (`calendarEngine`/`CalendarSection`), Launcher (`launcherEngine`/`LauncherSection`)**, proxy `/api/item-assets`, hot-reload `5s`, RBAC, cache JWT SHA-256 `20s`, rate limit, CSP/HSTS, conflitos 3 vias, órfãos e `/api/server/*` restart programado |
+| Admin Dashboard (`web_accio_adminDashboard/`) | React 19 + Vite 6 + `node:http` (`11` engines `server/*.mjs`) | **`14` manifests** `balance.manifest.json`, **Atualizar ArcaneMP (`arcanempEngine`), Moradias Sala Precisa (`housingCoordsEngine`), Tela de Carregamento (`loadingEngine`), Fila & Cargos (`queueEngine`), Itens (`itemsEngine`), Estações (`stationsEngine`), Calendário (`calendarEngine`), Launcher (`launcherEngine`)**, proxy `/api/item-assets`, hot-reload `5s`, RBAC, conflitos 3 vias, histórico/undo e restart programado |
 
 ## Banco de Dados & Backend
 
@@ -55,7 +55,7 @@ Resources padrão do Arcane MP que utilizamos como fundação:
 | `hmp-audio` | Playback de áudio via Wwise |
 | `hmp-webhooks` | Envio de Rich Embeds e notificações para webhooks Discord |
 
-## Ecossistema VICCS (18 Resources Autorais em `server/resources/`)
+## Ecossistema VICCS (19 Resources Autorais em `server/resources/`)
 
 | Resource | Categoria | Função |
 | ---------- | ----------- | -------- |
@@ -76,15 +76,16 @@ Resources padrão do Arcane MP que utilizamos como fundação:
 | `viccs-zones` | Mundo Espacial | PolyZone Studio (`/poly`, `/polynodes`), **PvP global calibrável**, **Pedra da Lua em rota única `Alt+F`** (`hmp-loot.json`: `suppressGameLoot.moonstones: true`, `handleSpellCastOnNodes` bloqueado para `moonstone`), `SpatialHashGrid`, Voo Noclip 3D invisível, Preview 3D near-plane e Banner cinematográfico |
 | `viccs-builder` | Construção & NPCs | Build Mode 3D (`/builder`), **catálogo completo de `412` props HL** (`15` categorias PT-BR, `visualCost`, `145` ícones raw HL, `379/410` mapeados) + Mira Universal, Gizmo 3D (`FreeCam` `RMB`, `Collider.create`), NPC Studio (`interactAnim`, `viccs:map:npcsUpdated`, ações `gringottes_vault`, `gringottes_issue_key`, `market_open`), **diálogos com XP configurável** (`viccs-xp.example.json`), **Create a Shop** (`viccs_npc_shops` v3 + `ui/shop/`) e streaming espacial |
 | `viccs-voice` | Voz (`1.21.0`) | Conjuração por voz **server-authoritative** (`speechCastEnabled: true`, `cast: true`) via API nativa local `Speech` (`sherpa-onnx` + `zipformer2` + `whisper/tiny.en`), `18` feitiços aprendidos + **`Nox`**, PTT único configurável (`Mouse 4` protegido), zero `getUserMedia` em CEF, `unwrapSpellsApi()` + mana real via `viccs-spells`/`viccs-needs.refundMana` |
-| `viccs-housing` | Moradias (`14d`–`14g`) | Housing instanciado (`virtualWorld = 30000 + houseId`, fora de Hogwarts), 3 tiers (`60/120/220`), `388` props reais + `4` Marcenaria `ls_*`, `16` PNGs raw HL, modo decorar isométrico, loja Hogsmeade, anti-P2W (Cristais só cosmético, score só prestígio), `7` tabelas `viccs_house*`, `13º` `balance.manifest.json` (hot-reload `5s`, categoria `Mapa & Minimapa`), `7` vilas + `27` lotes `pending_capture` (`hogsmeade_hub` verificado), `/housingpin` (`command.createRouter` + RBAC assíncrono) e blips `viccs_housing_*` |
+| `viccs-housing` | Moradias (`14d`–`14r`) | Modo **Sala Precisa (`Sanctuary`, `13` locks nativos)** + fallback legado `Três Vassouras`, expansões negociáveis em Galeões (Ala I–III, 4 viveiros, `dressing_01..04`, `3` presets), 3 tiers (`60/120/220`), `388` props + `4` Marcenaria, `22` assets UI, portas opcionais configuráveis, HUD minimalista, `10` tabelas `viccs_house*`, `14º` `balance.manifest.json` (hot-reload `5s`), `/housingpin` e blips `viccs_housing_*` |
+| `viccs-loading` | Entrada (`14l`–`14m`) | Tela de carregamento configurável (vídeo `.mp4` + áudio YouTube autoplay, botões, controles minimalistas) e fila invisível por prioridade de cargo (`Fundador 100`, `Staff 80`, `VIP 50`, `Padrão 0`, mínimo `8s`) |
 
 ## Ferramentas de Desenvolvimento
 
 | Ferramenta | Uso |
 | ----------- | ----- |
 | Git | Versionamento (monorepo `VICCS_ACCIO.git` + subtree `accio_rp_website.git`) |
-| `node --test` / `node --check` | Suíte unitária/DOM/VM (**`133` arquivos `*.test.js`** no servidor: `58` em `resources/` + `75` em `server/tests/`; **`14g`+Housing+`1.21.1`: `54/54`**; **`18/18` no `npm test` do painel** — `13` manifests) e validação sintática JS |
-| `cargo test` / `tauri build` | Testes unitários Rust (`16/16` aprovados) + validação TS (`4/4` em `clientLogValidation.test.ts`) e empacotamento NSIS assinado (`Accio_RP_Launcher_0.0.10_x64-setup.exe`, `.sig` `keynum=DED6972351D99D15` e `latest.json` **LIVE** em `launcher-updates` e VPS `:27080`) |
+| `node --test` / `node --check` | Suíte unitária/DOM/VM (**`156` arquivos `*.test.js`** no servidor: `68` em `resources/` + `88` em `server/tests/`; **`10` arquivos de teste** no painel — **`44/44` pass** na `14s`) e validação sintática JS |
+| `cargo test` / `tauri build` | Testes unitários Rust (**`23/23` pass** com `-j 1`) + validação TS (`4/4` em `clientLogValidation.test.ts`) e empacotamento NSIS assinado (`Accio_RP_Launcher_0.0.12_x64-setup.exe`, `.sig` `DED6972351D99D15` e `latest.json` **`0.0.12` LIVE** em `launcher-updates` e VPS `:27080`) |
 | `Accio_Server_Manager.bat` / `Start_Server_VPS_Turbo.bat` | Painel Windows + iniciador VPS com [`server/runtime-tuning.ps1`](../../server/runtime-tuning.ps1) (`NODE_OPTIONS` V8 heap, `UV_THREADPOOL_SIZE`, prioridade `High`/`AboveNormal`, `[T]` MariaDB `my.ini`) |
 | `scripts/manifest-server.mjs` | Servidor HTTP leve na VPS (`45.146.81.41:27080`) para `/manifest.json`, `/launcher/*.exe`, `/mods/*.zip` e `/client/*.zip` (com bandeja Windows em `scripts/ManifestTray.ps1` + `scripts/IniciarTray.vbs`) |
 | Vite 6 + TypeScript | Build, `tsc --noEmit` e bundling de `website/` e `launcher/` |

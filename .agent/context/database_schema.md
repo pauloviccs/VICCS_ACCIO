@@ -22,7 +22,9 @@ Gerenciadas por `hmp_schema_migrations` sem importação manual de DDL:
 - **Progressão, Mundo & Emotes (`hmp-progression`, `hmp-loot`, `hmp-worldstate`, `hmp-emotes`):** `hmp_progression_profiles`, `hmp_progression_talents`, `hmp_progression_rewards`, `hmp_progression_floo_flames`, `hmp_progression_field_guides`, `hmp_loot_takes`, `hmp_world_state`, `hmp_emote_aliases`
 - **Administração (`hmp-admin`):** `hmp_admin_warnings`, `hmp_admin_bans`, `hmp_admin_audit`
 
-#### Tabelas VICCS Ativas (68 tabelas — total de `105` tabelas no `hogwartsmp`)
+#### Tabelas VICCS Ativas (71 tabelas — total de `108` tabelas no `hogwartsmp`)
+
+*(Inclui na wave `14o`–`14r` as 3 tabelas de Sala Precisa em `viccs-housing`: `viccs_house_sanctuary_layouts`, `viccs_house_sanctuary_history`, `viccs_house_expansion_ops`, além das colunas opcionais `village_id`, `lot_id` e `door_*` via `ALTER TABLE` seguro em `viccs_houses`.)*
 
 Criadas automaticamente pelos resources autorais no boot do servidor (`40` versões de migrations VICCS em `16` streams `MySQL.migrate` + `viccs_player_downed`, `viccs_economy_daily_mint`, `viccs_gringottes_{accounts,items,ops}` e `viccs_market_{listings,deliveries,trades,ops}` via `CREATE TABLE IF NOT EXISTS` + `17` migrations HMP = `57` versões; base Fase 2 consolidada em [`viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_fase2_v0.4.0_20261128.sql) + incrementais [`viccs_accio_hogwartsmp_character_delete_sync_20261201.sql`](server/.agent/banco-de-dados/viccs_accio_hogwartsmp_character_delete_sync_20261201.sql) e [`viccs_accio_builder_20261207.sql`](server/.agent/banco-de-dados/viccs_accio_builder_20261207.sql)):
 

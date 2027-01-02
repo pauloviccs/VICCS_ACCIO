@@ -1,6 +1,19 @@
 # TODO List — VICCS Accio HL Server
 
-## Leva Atual — Waves `14d` → `14g` (Housing, ArcaneMP `1.21.0`/`1.21.1`, 7 Vilas, NPC Creator & Blips — `2027-01-01`)
+## Leva Atual — Waves `14h` → `14s` & Launcher `v0.0.11.a`/`v0.0.12.a` (`2027-01-02`)
+
+- [x] **Housing Sala Precisa (`14o`, `9d06313`):** `Sanctuary` (`13` locks nativos, `viccs_house_sanctuary_{layouts,history}`, `viccs_house_expansion_ops`, debounce `2s`), expansões/viveiros negociáveis em Galeões e `97/97` + `34/34` pass
+- [x] **Peso, Drops `190s`, Morte Drop, HUD Casa, Polyzone Cor/Hogwarts, Anel de Voz & PvP HUD (`14p`, `323b50c`):** `162/162` + `34/34` pass
+- [x] **Inventário & Equipamentos Server-Authoritative + UI/UX Premium (`14q`, `02b3833`):** pós-condição obrigatória `GEAR_APPLY_NOT_CONFIRMED`, cancelamento de checkpoints `restoringGeneration`, `8` PNGs raw `UI_T_Empty_*.png`, DnD/comparação/chimes/60fps (`75/75` pass)
+- [x] **Pilar Visível, Anel `F3`, Lock Polyzone, Retorno/Portas/Blips Housing & Dashboard `Moradias` (`14r`, `daa3099`):** `158/158` + `36/36` pass
+- [x] **Aba `Atualizar ArcaneMP` + 6 Mods & `mod_sync.rs` (`14s`, `58cf4cd`):** `arcanempEngine.mjs`, `mods-registry` `16/16`, `Stand Up Straight`, `ForgeFx` (`15` VFX) + `ImperioCurseColors`, `Director Cam`, `First Person`, chips `Vanilla`/`Mods`, `latestUpdatedFile` + prioridade (`44/44` Dashboard, `54/54` Core/Spells, `5/5` Rust)
+- [x] **Launcher `v0.0.11.a` Rework Visual (`d7c4c2f`):** Frentes A–D, QA fixes, verificação visual `1360×768` e `1920×1080`, `22/22` Rust + `4/4` TS
+- [x] **Launcher `v0.0.12.a` (`bcdefa1`, LIVE):** `LAUNCHER_DISPLAY_VERSION` derivado de `Cargo.toml`, fix `os error 32` (`sync_all` + `drop(out)` + retry), logos SVG oficiais (`Manual de Marca e Logos`), toast bordô/ouro (`23/23` Rust + `4/4` TS, LIVE em Supabase `latest.json` e VPS `:27080`)
+- [ ] Confirmar cliente `0.0.11 → 0.0.12.a` sem novo prompt de atualização após reiniciar
+- [ ] Aceite em jogo (`1360×768` e `1920×1080`) da wave `14s` (`ArcaneMP` tab, `Director Cam`, `First Person`, `Vanilla`/`Mods`, `ForgeFx`, `ImperioCurseColors`)
+- [ ] Capturar portas/lotes reais das `7` vilas em `viccs-housing-villages.json` via `/housingpin` ou Dashboard `Moradias`
+
+## Leva Anterior — Waves `14d` → `14g` (Housing, ArcaneMP `1.21.0`/`1.21.1`, 7 Vilas, NPC Creator & Blips — `2027-01-01`)
 
 - [x] **Housing Instanciado (`14d`, `3ba9621d`):** `viccs-housing` (`VW = 30000 + houseId`, 3 tiers `60/120/220`, `388` props + `4` Marcenaria `ls_*`, `16` PNGs raw HL, loja NPC Hogsmeade, anti-P2W, `7` tabelas `viccs_house*`, `4` referências Nano Banana)
 - [x] **ArcaneMP `v1.21.0` (`14e`, `0a38e71` + `7fe7a77`):** `download-origin-secret`, `viccs-voice` `1.21.0`, `0/32` billboards, `/test1210`, fix `requiredFiles[].sha256` & `48` resources no manifest do launcher

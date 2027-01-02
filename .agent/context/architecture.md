@@ -96,7 +96,8 @@ server/resources/
 ├── viccs-voice/          # [ATIVO 0.1.0] Conjuração por voz server-authoritative (speechCastEnabled: true, cast: true) via Speech nativo local (sherpa-onnx + whisper/tiny.en), 18 feitiços aprendidos + Nox, PTT único configurável (Mouse 4 protegido), unwrapSpellsApi() + mana real via viccs-spells/viccs-needs.refundMana
 ├── viccs-zones/          # [ATIVO] PolyZone Studio (/poly, /polynodes), zonas espaciais, PvP global calibrável (zona segura + setLethal(false)), Pedra da Lua em rota única Alt+F (hmp-loot.json suppressGameLoot.moonstones: true, handleSpellCastOnNodes bloqueado), Voo Noclip 3D, Nodes procedurais e Banner cinematográfico
 ├── viccs-builder/        # [ATIVO] Build Mode 3D (/builder), catálogo completo 412 props HL (15 categorias PT-BR, visualCost, 145 ícones raw HL) + Mira Universal, Gizmo 3D (FreeCam RMB + Collider.create), NPC Studio (interactAnim + transições + locationBehaviorId + blips + ações gringottes_vault/gringottes_issue_key/market_open), Diálogos com XP configurável e Create a Shop (viccs_npc_shops v3)
-├── viccs-housing/        # [ATIVO] Housing instanciado (VW 30000+houseId, fora de Hogwarts), 3 tiers (60/120/220), 388 props + 4 Marcenaria ls_*, 16 PNGs raw HL, modo decorar isométrico, loja Hogsmeade, anti-P2W (Cristais só cosmético), 7 tabelas viccs_house*, 13º balance.manifest.json (hot-reload 5s, Mapa & Minimapa), 7 vilas/27 lotes pending_capture + /housingpin (command.createRouter) e blips viccs_housing_*
+├── viccs-housing/        # [ATIVO] Housing Sala Precisa (Sanctuary 13 locks, viccs_house_sanctuary_*, expansões/viveiros) + fallback legado Três Vassouras, 3 tiers (60/120/220), 388 props + 4 Marcenaria, 22 assets UI, portas configuráveis, HUD minimalista, 14º balance.manifest.json (hot-reload 5s) e blips viccs_housing_*
+├── viccs-loading/        # [ATIVO] Tela de carregamento com vídeo .mp4 + áudio YouTube autoplay, botões configuráveis e fila invisível por prioridade de cargo (Fundador 100 / Staff 80 / VIP 50 / Padrão 0, mínimo 8s)
 ├── viccs-combat/         # [FASE 4] Duelos formais / arena expandidos (base atual em hmp-duels + viccs-zones PvP)
 ├── viccs-world/          # [FASE 4] Gestão do mundo, clima, tempo
 ├── viccs-npc/            # [FASE 4] NPCs customizados com IA
@@ -108,9 +109,9 @@ server/resources/
 
 ## Painel Web da Equipe (`web_accio_adminDashboard/`)
 
-- React 19 + Vite 6 servido por `node:http` (`server/{auth,index,manifestEngine,itemsEngine,stationsEngine,calendarEngine,launcherEngine}.mjs`), completamente fora dos pacotes do jogo.
-- Lê os `balance.manifest.json` dos recursos e grava overrides fora do ZIP (`ACCIO_OVERRIDES_DIR`), com hot-reload `5s` nos recursos prontos (`viccs-core`, `viccs-collectibles`, `viccs-spells`).
-- Seções dedicadas: **Itens (`ItemsSection.tsx`)**, **Estações (`StationsSection.tsx`)**, **Calendário/AutoSeason (`CalendarSection.tsx`)** e **Launcher (`LauncherSection.tsx`)**, com proxy seguro `/api/item-assets` para thumbnails `fw://`.
+- React 19 + Vite 6 servido por `node:http` (`server/{arcanempEngine,auth,calendarEngine,housingCoordsEngine,index,itemsEngine,launcherEngine,loadingEngine,manifestEngine,queueEngine,stationsEngine}.mjs` — **`11` engines**), completamente fora dos pacotes do jogo.
+- Lê os **`14`** `balance.manifest.json` dos recursos e grava overrides fora do ZIP (`ACCIO_OVERRIDES_DIR`), com hot-reload `5s`.
+- Seções dedicadas: **Atualizar ArcaneMP (`ArcaneMPSection.tsx`)**, **Moradias — Âncoras & Vilas (Sala Precisa + portas de lotes)**, **Tela de Carregamento (`loadingEngine`)**, **Fila & Cargos (`queueEngine`)**, **Itens (`ItemsSection.tsx`)**, **Estações (`StationsSection.tsx`)**, **Calendário/AutoSeason (`CalendarSection.tsx`)** e **Launcher (`LauncherSection.tsx`)**, com proxy seguro `/api/item-assets` para thumbnails `fw://`.
 - RBAC validado no servidor (cache JWT SHA-256 `20s`), rate limit, CSP/HSTS, detecção de conflitos 3 vias e órfãos, histórico/desfazer e endpoints `/api/server/*` para restart programado com countdown in-game (`ui/restart/`).
 
 ## Princípios Arquiteturais

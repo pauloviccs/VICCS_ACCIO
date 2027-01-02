@@ -1,5 +1,13 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.82] — 2027-01-02
+
+### Sincronização Completa de Overview, Memória e Documentação (`bcdefa1` / `14s` / `v0.0.12.a` LIVE)
+- **Live confirmado:** Supabase `launcher-updates/latest.json` em **`0.0.12`** e VPS `:27080/manifest.json` em **`launcher=0.0.12.a`**, **`server=1.21.1.0.0.14s`**, **`49` resources**, **`16` mods** (`launcher/manifest.json` local sincronizado, sem BOM).
+- **Documentação atualizada com métricas reais em disco:** [PROJECT_STATUS.md](../overview/PROJECT_STATUS.md), [README.md](../../README.md), [active_task.md](active_task.md), [todos.md](todos.md), [architecture.md](../context/architecture.md), [stack.md](../context/stack.md) e [database_schema.md](../context/database_schema.md) (`49` resources = `30` `hmp-*` + `19` `viccs-*`, `108` tabelas MariaDB, `14` manifests, `11` engines no Dashboard, `156` `*.test.js`, `10` arquivos de teste do Dashboard, `136` pastas em `.agent/vps/updates/` e `97` em `server/.agent/logs/`).
+
+---
+
 ## [0.4.81] — 2027-01-02
 
 ### Accio RP Launcher `v0.0.12` (`0.0.12.a`): Fix Loop Falso de Update, `os error 32` & Logos SVG Oficiais

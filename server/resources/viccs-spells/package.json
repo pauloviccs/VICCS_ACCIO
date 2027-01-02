@@ -13,6 +13,7 @@
     ],
     "files": [
       "client/main.js",
+      "config/vfx-packs.default.json",
       "ui/**/*",
       "ui/debuffs/**/*"
     ],

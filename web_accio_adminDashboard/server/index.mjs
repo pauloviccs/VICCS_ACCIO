@@ -12,6 +12,7 @@ import { createStationsEngine } from './stationsEngine.mjs';
 import { createHousingCoordsEngine } from './housingCoordsEngine.mjs';
 import { createCalendarEngine } from './calendarEngine.mjs';
 import { createLauncherEngine } from './launcherEngine.mjs';
+import { MAX_ARCANEMP_BASE64_BYTES, createArcaneMpEngine } from './arcanempEngine.mjs';
 import { MAX_BASE64_VIDEO_BYTES, createLoadingEngine } from './loadingEngine.mjs';
 import { createQueueEngine } from './queueEngine.mjs';
 import { EngineError, atomicWriteJson, createManifestEngine, isDeniedFile } from './manifestEngine.mjs';
@@ -191,7 +192,7 @@ function setCommonHeaders(res, corsOrigin, { isHttps = false } = {}) {
   res.setHeader('Cache-Control', 'no-store');
   if (corsOrigin) {
     res.setHeader('Access-Control-Allow-Origin', corsOrigin);
-    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Video-Filename, X-Asset-Filename, X-Target-Field');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Video-Filename, X-Asset-Filename, X-Archive-Filename, X-Target-Field');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
     res.setHeader('Vary', 'Origin');
   }
@@ -349,6 +350,7 @@ export function createDashboardServer({
   housingCoordsEngine = null,
   calendarEngine = null,
   launcherEngine = null,
+  arcanempEngine = null,
   loadingEngine = null,
   queueEngine = null,
   authenticator,
@@ -390,6 +392,13 @@ export function createDashboardServer({
     launcherEngine ||
     createLauncherEngine({
       overridesDir: engine.overridesDir,
+    });
+  const resolvedArcaneMpEngine =
+    arcanempEngine ||
+    createArcaneMpEngine({
+      serverRoot: engine.serverRoot,
+      overridesDir: engine.overridesDir,
+      repoRoot: REPO_ROOT,
     });
   const resolvedLoadingEngine =
     loadingEngine ||
@@ -1412,6 +1421,179 @@ export function createDashboardServer({
           return sendJson(res, 200, result, allowOrigin, hdrOpts);
         }
 
+        // GET /api/arcanemp (mod / admin / super_admin)
+        if (pathname === '/api/arcanemp' && method === 'GET') {
+          const limit = Number(url.searchParams.get('limit') || 50);
+          const status = await resolvedArcaneMpEngine.getArcaneMpStatus({
+            historyLimit: Number.isFinite(limit) ? limit : 50,
+          });
+          return sendJson(res, 200, status, allowOrigin, hdrOpts);
+        }
+
+        // POST /api/arcanemp/upload-url (super_admin ONLY — signed URL ou staging .zip)
+        if (pathname === '/api/arcanemp/upload-url' && method === 'POST') {
+          if (actor.role !== 'super_admin') {
+            throw new AuthError(
+              403,
+              'ARCANEMP_REQUIRES_SUPER_ADMIN',
+              'Apenas super_admin pode enviar pacotes ou gerar URL de upload do ArcaneMP.',
+            );
+          }
+          const contentType = String(req.headers['content-type'] || '').toLowerCase();
+          if (contentType.includes('application/json')) {
+            const body = await readJsonBody(req, Math.ceil(MAX_ARCANEMP_BASE64_BYTES * 1.4) + 16384);
+            const rawB64 = typeof body.base64 === 'string'
+              ? body.base64.trim()
+              : typeof body.dataBase64 === 'string'
+                ? body.dataBase64.trim()
+                : '';
+            const rawName = String(
+              body.fileName || body.filename || req.headers['x-archive-filename'] || req.headers['x-asset-filename'] || '',
+            ).trim();
+            if (rawB64) {
+              const cleanB64 = rawB64.replace(/^data:[^;]+;base64,/i, '');
+              const buffer = Buffer.from(cleanB64, 'base64');
+              if (buffer.length > MAX_ARCANEMP_BASE64_BYTES) {
+                throw new EngineError(
+                  413,
+                  'ARCHIVE_TOO_LARGE',
+                  `Upload JSON base64 limitado a ${Math.round(MAX_ARCANEMP_BASE64_BYTES / (1024 * 1024))} MB. Use envio binário raw.`,
+                );
+              }
+              const staged = await resolvedArcaneMpEngine.saveUploadedArchive(buffer, rawName);
+              sendAuditWebhook({
+                webhookUrl: auditWebhookUrl,
+                fetchImpl: webhookFetchImpl,
+                event: 'arcanemp.upload_archive',
+                actor,
+                details: `Staging: ${staged.safeFileName} | Size: ${staged.sizeBytes} bytes | SHA-256: ${staged.archiveSha256}`,
+              });
+              return sendJson(res, 201, staged, allowOrigin, hdrOpts);
+            }
+            const target = await resolvedArcaneMpEngine.createUploadTarget({
+              fileName: rawName,
+              contentType: body.contentType || 'application/zip',
+              sizeBytes: body.sizeBytes,
+            });
+            sendAuditWebhook({
+              webhookUrl: auditWebhookUrl,
+              fetchImpl: webhookFetchImpl,
+              event: 'arcanemp.upload_url',
+              actor,
+              details: `Modo: ${target.mode} | Arquivo: ${target.safeFileName} | Size: ${target.sizeBytes} bytes`,
+            });
+            return sendJson(res, 200, target, allowOrigin, hdrOpts);
+          }
+
+          const rawHeaderName = String(
+            req.headers['x-archive-filename'] || req.headers['x-asset-filename'] || '',
+          ).trim();
+          let decodedName = rawHeaderName;
+          try {
+            decodedName = decodeURIComponent(rawHeaderName);
+          } catch {
+            decodedName = rawHeaderName;
+          }
+          if (!decodedName) {
+            throw new EngineError(
+              400,
+              'MISSING_ARCHIVE_FILENAME',
+              'Informe o nome do arquivo .zip no header X-Archive-Filename.',
+            );
+          }
+          const staged = await resolvedArcaneMpEngine.saveUploadedArchive(req, decodedName);
+          sendAuditWebhook({
+            webhookUrl: auditWebhookUrl,
+            fetchImpl: webhookFetchImpl,
+            event: 'arcanemp.upload_archive',
+            actor,
+            details: `Staging: ${staged.safeFileName} | Size: ${staged.sizeBytes} bytes | SHA-256: ${staged.archiveSha256}`,
+          });
+          return sendJson(res, 201, staged, allowOrigin, hdrOpts);
+        }
+
+        // POST /api/arcanemp/verify-url (admin / super_admin)
+        if (pathname === '/api/arcanemp/verify-url' && method === 'POST') {
+          authenticator.requireWrite(actor);
+          const body = await readJsonBody(req);
+          const result = await resolvedArcaneMpEngine.verifyArchiveUrl(
+            body.url,
+            body.expectedSha256 ?? body.archiveSha256 ?? '',
+          );
+          return sendJson(res, 200, result, allowOrigin, hdrOpts);
+        }
+
+        // PUT /api/arcanemp (super_admin ONLY)
+        if (pathname === '/api/arcanemp' && method === 'PUT') {
+          if (actor.role !== 'super_admin') {
+            throw new AuthError(
+              403,
+              'ARCANEMP_REQUIRES_SUPER_ADMIN',
+              'Apenas super_admin pode publicar nova versão do ArcaneMP.',
+            );
+          }
+          const body = await readJsonBody(req);
+          const reason = typeof body.reason === 'string' ? body.reason : '';
+          const expectedUpdatedAt =
+            typeof body.expectedUpdatedAt === 'string' ? body.expectedUpdatedAt : null;
+          const syncLocalManifest = body.syncLocalManifest === true;
+          const patch =
+            body.clientRuntime && typeof body.clientRuntime === 'object' && !Array.isArray(body.clientRuntime)
+              ? body.clientRuntime
+              : body;
+          const result = await resolvedArcaneMpEngine.publishClientRuntime(patch, {
+            expectedUpdatedAt,
+            actor,
+            reason,
+            syncLocalManifest,
+          });
+          sendAuditWebhook({
+            webhookUrl: auditWebhookUrl,
+            fetchImpl: webhookFetchImpl,
+            event: 'arcanemp.publish',
+            actor,
+            details: `ArcaneMP: ${result.clientRuntime.arcanempVersion} | Framework: ${result.clientRuntime.frameworkVersion} | SHA-256: ${result.clientRuntime.archiveSha256}${reason ? ` | Motivo: ${reason}` : ''}`,
+          });
+          return sendJson(res, 200, result, allowOrigin, hdrOpts);
+        }
+
+        // POST /api/arcanemp/history/:id/undo (super_admin ONLY)
+        const arcanempUndoMatch = /^\/api\/arcanemp\/history\/([^/]+)\/undo$/.exec(pathname);
+        if (arcanempUndoMatch && method === 'POST') {
+          if (actor.role !== 'super_admin') {
+            throw new AuthError(
+              403,
+              'ARCANEMP_REQUIRES_SUPER_ADMIN',
+              'Apenas super_admin pode desfazer publicações do ArcaneMP.',
+            );
+          }
+          let historyId = arcanempUndoMatch[1];
+          try {
+            historyId = decodeURIComponent(historyId);
+          } catch {
+            throw new EngineError(400, 'INVALID_HISTORY_ID', 'ID de histórico inválido na URL.');
+          }
+          const body = await readJsonBody(req);
+          const reason = typeof body.reason === 'string' ? body.reason : '';
+          const expectedUpdatedAt =
+            typeof body.expectedUpdatedAt === 'string' ? body.expectedUpdatedAt : null;
+          const syncLocalManifest = body.syncLocalManifest === true;
+          const result = await resolvedArcaneMpEngine.undoClientRuntime(historyId, {
+            expectedUpdatedAt,
+            actor,
+            reason,
+            syncLocalManifest,
+          });
+          sendAuditWebhook({
+            webhookUrl: auditWebhookUrl,
+            fetchImpl: webhookFetchImpl,
+            event: 'arcanemp.undo',
+            actor,
+            details: `Rollback de ${historyId} -> ArcaneMP ${result.clientRuntime.arcanempVersion || '—'}${reason ? ` | Motivo: ${reason}` : ''}`,
+          });
+          return sendJson(res, 200, result, allowOrigin, hdrOpts);
+        }
+
         // GET /api/resources
         if (pathname === '/api/resources' && method === 'GET') {
           const resources = engine.listResourcesSummary();
@@ -1628,10 +1810,11 @@ if (isMainModule()) {
   const housingCoordsEngine = createHousingCoordsEngine({ serverRoot, overridesDir });
   const calendarEngine = createCalendarEngine({ serverRoot, overridesDir });
   const launcherEngine = createLauncherEngine({ overridesDir });
+  const arcanempEngine = createArcaneMpEngine({ serverRoot, overridesDir, repoRoot: REPO_ROOT });
   const loadingEngine = createLoadingEngine({ serverRoot, overridesDir });
   const queueEngine = createQueueEngine({ overridesDir });
   const authenticator = createAuthenticator();
-  const server = createDashboardServer({ engine, itemsEngine, stationsEngine, housingCoordsEngine, calendarEngine, launcherEngine, loadingEngine, queueEngine, authenticator, tlsOptions });
+  const server = createDashboardServer({ engine, itemsEngine, stationsEngine, housingCoordsEngine, calendarEngine, launcherEngine, arcanempEngine, loadingEngine, queueEngine, authenticator, tlsOptions });
   const proto = tlsOptions ? 'https' : 'http';
 
   server.listen(port, host, () => {

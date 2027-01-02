@@ -7965,9 +7965,21 @@ const cameraController = _camMod && typeof _camMod.createCameraController === 'f
     ? _camMod.createCameraController({ logger: typeof console !== 'undefined' ? console : undefined })
     : {
         getState: () => ({ supported: false, distanceSupported: false, firstPerson: false, distanceScale: 1 }),
-        toggleFirstPerson: () => ({ ok: false, supported: false, firstPerson: false }),
+        toggleFirstPerson: () => ({ ok: false, reason: 'first_person_unsupported', supported: false, firstPerson: false }),
         setDistanceScale: () => ({ ok: false, distanceSupported: false, distanceScale: 1 }),
     };
+function describeFirstPersonFailure(reason) {
+    if (reason === 'director_cam_active') {
+        return 'Saia da Director Cam (ESC) para usar Primeira Pessoa.';
+    }
+    if (reason === 'first_person_unsupported') {
+        return 'Primeira Pessoa indisponível nesta versão do cliente.';
+    }
+    if (reason === 'set_first_person_failed') {
+        return 'Falha ao alternar Primeira Pessoa neste cliente.';
+    }
+    return 'Não foi possível alternar Primeira Pessoa.';
+}
 const KEYBINDS_URL = 'fw://resources/viccs-ui/ui/keybinds/index.html';
 const LOADOUT_ROMAN = ['I', 'II', 'III', 'IV'];
 let keybindsView = -1;
@@ -8107,7 +8119,10 @@ function registerCameraShortcut(keyName) {
                 priority: 40,
                 handler: () => {
                     if (keybindsOpen) return;
-                    cameraController.toggleFirstPerson();
+                    const res = cameraController.toggleFirstPerson();
+                    if (!res || res.ok === false) {
+                        notifyClient(describeFirstPersonFailure(res?.reason), 'warning', 'Câmera');
+                    }
                 },
             });
             if (typeof ret === 'function') cameraShortcutDispose = ret;
@@ -8275,7 +8290,12 @@ function ensureKeybindsView() {
         }
         if (evt === 'camera:toggleFirstPerson') {
             const cam = cameraController.toggleFirstPerson();
-            try { Web.emit(keybindsView, 'viccs:ui:keybinds:state', { camera: cam }); } catch (_) {}
+            const failed = !cam || cam.ok === false;
+            try {
+                Web.emit(keybindsView, 'viccs:ui:keybinds:state', failed
+                    ? { ok: false, error: describeFirstPersonFailure(cam?.reason), camera: cam }
+                    : { ok: true, camera: cam });
+            } catch (_) {}
             return;
         }
         if (evt === 'camera:setDistanceScale') {

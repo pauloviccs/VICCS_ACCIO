@@ -7,6 +7,12 @@
 
 const defaultConfig = require('../config/default.json');
 const balanceDefaultConfig = require('../config/balance.default.json');
+let vfxPacksConfig = null;
+try {
+    vfxPacksConfig = require('../config/vfx-packs.default.json');
+} catch (err) {
+    if (!err || !/Unexpected require/i.test(String(err.message || ''))) throw err;
+}
 const {
     MAX_SPELL_SLOTS,
     round2,
@@ -34,6 +40,53 @@ const createSpellEffects = spellEffectsModule?.createSpellEffects || null;
 const isNativeServerEffectSpell = spellEffectsModule?.isNativeServerEffectSpell
     || ((id) => ['avadakedavra', 'crucio', 'imperius', 'descendo', 'depulso', 'arrestomomentum', 'transformation']
         .includes(String(id || '').trim().toLowerCase()));
+
+function resolveModVfxForSpell(spellId) {
+    const cleanId = String(spellId || '').trim().toLowerCase();
+    if (!cleanId || !vfxPacksConfig || !Array.isArray(vfxPacksConfig.packs)) {
+        return { modMuzzleVfx: null, modImpactVfx: null, packId: null };
+    }
+    const orderedPacks = [...vfxPacksConfig.packs]
+        .filter((pack) => pack && pack.enabled === true && pack.overrides && typeof pack.overrides === 'object')
+        .sort((a, b) => (Number(a.priority) || 100) - (Number(b.priority) || 100));
+
+    let modMuzzleVfx = null;
+    let modImpactVfx = null;
+    let packId = null;
+
+    for (const pack of orderedPacks) {
+        const matchKey = Object.keys(pack.overrides).find((k) => String(k || '').trim().toLowerCase() === cleanId);
+        if (!matchKey) continue;
+        const override = pack.overrides[matchKey];
+        if (!override) continue;
+        if (typeof override === 'string') {
+            const path = override.trim();
+            if (path) {
+                if (!modMuzzleVfx) modMuzzleVfx = path;
+                if (!modImpactVfx) modImpactVfx = path;
+                if (!packId) packId = pack.id || null;
+            }
+        } else if (typeof override === 'object') {
+            const muzzle = typeof override.modMuzzleVfx === 'string' && override.modMuzzleVfx.trim()
+                ? override.modMuzzleVfx.trim()
+                : (typeof override.muzzleVfx === 'string' ? override.muzzleVfx.trim() : '');
+            const impact = typeof override.modImpactVfx === 'string' && override.modImpactVfx.trim()
+                ? override.modImpactVfx.trim()
+                : (typeof override.impactVfx === 'string' ? override.impactVfx.trim() : '');
+            if (!modMuzzleVfx && muzzle) {
+                modMuzzleVfx = muzzle;
+                if (!packId) packId = pack.id || null;
+            }
+            if (!modImpactVfx && impact) {
+                modImpactVfx = impact;
+                if (!packId) packId = pack.id || null;
+            }
+        }
+        if (modMuzzleVfx && modImpactVfx) break;
+    }
+
+    return { modMuzzleVfx, modImpactVfx, packId };
+}
 
 const RESOURCE_NAME = 'viccs-spells';
 const RESOURCE_VERSION = '1.0.0';
@@ -1144,6 +1197,7 @@ async function castFromSlotForPlayer(player, slotIndex, castContext = {}) {
         targetPoint = fxOutcome?.targetPoint || null;
     }
 
+    const modVfx = resolveModVfxForSpell(meta.id);
     player.emit('viccs:spells:castApproved', JSON.stringify({
         slot: idx + 1,
         spellId: meta.id,
@@ -1154,6 +1208,8 @@ async function castFromSlotForPlayer(player, slotIndex, castContext = {}) {
         castAbility: meta.castAbility || null,
         muzzleVfx: meta.muzzleVfx || null,
         impactVfx: meta.impactVfx || meta.muzzleVfx || null,
+        modMuzzleVfx: modVfx.modMuzzleVfx || null,
+        modImpactVfx: modVfx.modImpactVfx || null,
         castSfx: meta.castSfx || null,
         impactSfx: meta.impactSfx || null,
         effectType: meta.effectType || null,

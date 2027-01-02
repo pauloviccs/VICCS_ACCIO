@@ -8,6 +8,12 @@
     "serverScripts": [
       "server/main.js"
     ],
+    "clientScripts": [
+      "client/posture.js"
+    ],
+    "files": [
+      "client/posture.js"
+    ],
     "exports": [
       "status",
       "registry",
@@ -27,7 +33,8 @@
       "downed",
       "mobHealthState",
       "damageNumbers",
-      "calendar"
+      "calendar",
+      "posture"
     ],
     "resourceDependencies": [
       {

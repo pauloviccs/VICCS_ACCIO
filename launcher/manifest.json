@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-02T03:56:17Z",
+  "generatedAt": "2027-01-02T04:16:04Z",
   "launcher": {
     "displayVersion": "0.0.10.a",
     "semver": "0.0.10",
@@ -24,7 +24,7 @@
       "port": 27016,
       "filesBaseUrl": "http://45.146.81.41:27016",
       "staffOnly": false,
-      "serverVersion": "1.21.0.0.0.14e"
+      "serverVersion": "1.21.1.0.0.14s"
     },
     "local": {
       "id": "local",
@@ -329,7 +329,7 @@
   ],
   "customPaks": [],
   "resources": {
-    "serverVersion": "1.21.1.0.0.14r",
+    "serverVersion": "1.21.1.0.0.14s",
     "count": 49,
     "items": [
       {

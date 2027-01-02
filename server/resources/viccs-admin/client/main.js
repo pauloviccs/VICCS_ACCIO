@@ -96,6 +96,7 @@ let directorPos = null;
 let directorRot = { pitch: 0, yaw: 0, roll: 0 };
 let directorVel = { x: 0, y: 0, z: 0 };
 let directorTimer = null;
+let directorStartTimer = null;
 let directorLastTick = 0;
 let directorPrevState = null;
 let directorHudSuppressed = false;
@@ -612,11 +613,24 @@ function enableDirectorCam(cmd = {}) {
         }
 
         updateDirectorSettingsLocal(cmd);
+        if (panelOpen) {
+            closePanel(true);
+        }
         directorActive = true;
         directorLastTick = 0;
 
+        if (directorStartTimer) {
+            clearTimeout(directorStartTimer);
+            directorStartTimer = null;
+        }
+        if (directorTimer) {
+            clearInterval(directorTimer);
+            directorTimer = null;
+        }
+
         try { Events.emit('viccs:admin:directorState', JSON.stringify({ active: true, hideHud: Boolean(directorCfg.hideHud) })); } catch (_) { }
 
+        let activatedWithTransition = false;
         if (cam && typeof cam.activate === 'function' && typeof cam.setPose === 'function') {
             try {
                 cam.activate(
@@ -629,19 +643,35 @@ function enableDirectorCam(cmd = {}) {
                 );
                 try { cam.getLookInput?.(); } catch (_) { }
                 directorPoseOwned = true;
-            } catch (_) {
+                activatedWithTransition = true;
+            } catch (activateErr) {
+                console.error(`[viccs-admin] Falha em Camera.activate: ${activateErr instanceof Error ? activateErr.message : String(activateErr)}`);
                 directorPoseOwned = false;
+                disableDirectorCam({ notifyServer: true, reason: 'activate_failed' });
+                notifyClient('Não foi possível ativar a Director Cam.', 'error', 'Director Cam');
+                return;
             }
         } else {
             directorPoseOwned = false;
+            disableDirectorCam({ notifyServer: true, reason: 'pose_api_unsupported' });
+            return;
         }
 
         applyDirectorFovSafe(directorCfg.fov);
         setDirectorHudHidden(directorCfg.hideHud);
         setLocallyHidden(directorCfg.invisible);
 
-        if (directorTimer) clearInterval(directorTimer);
-        directorTimer = setInterval(directorTick, 16);
+        if (activatedWithTransition) {
+            directorStartTimer = setTimeout(() => {
+                directorStartTimer = null;
+                if (!directorActive) return;
+                directorLastTick = 0;
+                if (directorTimer) clearInterval(directorTimer);
+                directorTimer = setInterval(directorTick, 16);
+            }, 180);
+        } else {
+            directorTimer = setInterval(directorTick, 16);
+        }
         emitDirectorStatusToPanel();
     } catch (err) {
         console.error(`[viccs-admin] Falha ao ativar Director Cam: ${err instanceof Error ? err.message : String(err)}`);
@@ -655,6 +685,10 @@ function disableDirectorCam(options = {}) {
     directorActive = false;
     directorTargetPos = null;
     directorVel = { x: 0, y: 0, z: 0 };
+    if (directorStartTimer) {
+        clearTimeout(directorStartTimer);
+        directorStartTimer = null;
+    }
     if (directorTimer) {
         clearInterval(directorTimer);
         directorTimer = null;

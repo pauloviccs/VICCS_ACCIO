@@ -29,6 +29,7 @@ const { createDownedService, createMysqlDownedRepository } = require('./downedSe
 const { createMobHealthStateTracker } = require('./mobHealthState');
 const { createDamageNumberService } = require('./damageNumberService');
 const { createCalendarService } = require('./calendarService');
+const { createPostureService } = require('./posture-service');
 
 const RESOURCE_NAME = 'viccs-core';
 const RESOURCE_VERSION = '1.0.0';
@@ -595,6 +596,10 @@ const calendarService = createCalendarService({
     overridesDir: balanceApi.resolveOverridesDir(),
 });
 
+const postureService = createPostureService({
+    logger,
+});
+
 Exports.register('noclip', noclipApi);
 Exports.register('xp', xpApi);
 Exports.register('balance', balanceApi);
@@ -603,6 +608,7 @@ Exports.register('downed', downedService);
 Exports.register('mobHealthState', mobHealthState);
 Exports.register('damageNumbers', damageNumberService);
 Exports.register('calendar', calendarService);
+Exports.register('posture', postureService);
 
 ticketBridge.registerWithCore();
 ecosystem.registerListeners();

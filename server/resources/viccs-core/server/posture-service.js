@@ -32,6 +32,9 @@ const DEFAULT_ANIMATION_PACKS = Object.freeze([
         label: 'Stand Up Straight',
         group: 'posture',
         priority: 50,
+        modId: '1197646',
+        slug: 'ifonly-standupstraight',
+        pluginName: 'IFONLY-StandUpStraight',
         supportsPosture: true,
         modes: Object.freeze(['ereta']),
         status: 'pending_asset',
@@ -41,6 +44,9 @@ const DEFAULT_ANIMATION_PACKS = Object.freeze([
         label: 'Animazioni',
         group: 'anim',
         priority: 60,
+        modId: '1840142',
+        slug: 'animazioni',
+        pluginName: 'Animazioni',
         supportsPosture: false,
         modes: Object.freeze([]),
         status: 'pending_asset',
@@ -50,6 +56,9 @@ const DEFAULT_ANIMATION_PACKS = Object.freeze([
         label: 'LeyArcana Animations',
         group: 'anim',
         priority: 70,
+        modId: '1859739',
+        slug: 'leyarcana-animations',
+        pluginName: 'LeyArcanaAnims',
         supportsPosture: false,
         modes: Object.freeze([]),
         status: 'pending_asset',
@@ -144,8 +153,11 @@ function buildAnimationPacks(registry, installedPackIds) {
     );
 
     const byId = new Map();
+    const byModId = new Map();
+    const bySlug = new Map();
+    const byPluginName = new Map();
     for (const def of DEFAULT_ANIMATION_PACKS) {
-        byId.set(def.id, {
+        const pack = {
             id: def.id,
             label: def.label,
             group: def.group,
@@ -154,28 +166,49 @@ function buildAnimationPacks(registry, installedPackIds) {
             modes: [...def.modes],
             pluginName: null,
             modId: null,
+            slug: null,
             fileId: null,
             sha256: null,
-            installed: installedSet.has(def.id.toLowerCase()) || installedSet.has(def.label.toLowerCase()),
+            installed: [def.id, def.label, def.modId, def.slug, def.pluginName]
+                .filter(Boolean)
+                .some((key) => installedSet.has(String(key).trim().toLowerCase())),
             status: 'pending_asset',
-        });
+        };
+        byId.set(def.id, pack);
+        if (def.modId) byModId.set(String(def.modId).trim().toLowerCase(), pack);
+        if (def.slug) bySlug.set(String(def.slug).trim().toLowerCase(), pack);
+        if (def.pluginName) byPluginName.set(String(def.pluginName).trim().toLowerCase(), pack);
     }
 
     for (const entry of registry.loadOrder || []) {
         const entryId = typeof entry.id === 'string' ? entry.id.trim() : '';
-        if (!entryId || !byId.has(entryId)) continue;
-        const target = byId.get(entryId);
+        const entryModId = typeof entry.modId === 'string' || typeof entry.modId === 'number'
+            ? String(entry.modId).trim().toLowerCase()
+            : '';
+        const entrySlug = typeof entry.slug === 'string' ? entry.slug.trim().toLowerCase() : '';
+        const entryPlugin = typeof entry.pluginName === 'string' ? entry.pluginName.trim().toLowerCase() : '';
+        const target = (entryId && byId.get(entryId))
+            || (entryModId && byModId.get(entryModId))
+            || (entrySlug && bySlug.get(entrySlug))
+            || (entryPlugin && byPluginName.get(entryPlugin))
+            || null;
+        if (!target) continue;
         if (typeof entry.priority === 'number' && Number.isFinite(entry.priority)) {
             target.priority = entry.priority;
         }
         if (typeof entry.pluginName === 'string' && entry.pluginName.trim()) {
             target.pluginName = entry.pluginName.trim();
         }
-        if (typeof entry.modId === 'string' && entry.modId.trim()) {
-            target.modId = entry.modId.trim();
+        if (entryModId) {
+            target.modId = String(entry.modId).trim();
+        }
+        if (typeof entry.slug === 'string' && entry.slug.trim()) {
+            target.slug = entry.slug.trim();
         }
         if (typeof entry.fileId === 'string' && entry.fileId.trim()) {
             target.fileId = entry.fileId.trim();
+        } else if (typeof entry.fileId === 'number' && Number.isFinite(entry.fileId)) {
+            target.fileId = String(entry.fileId);
         }
         if (typeof entry.sha256 === 'string' && entry.sha256.trim()) {
             target.sha256 = entry.sha256.trim();

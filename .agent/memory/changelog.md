@@ -1,5 +1,17 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.79] — 2027-01-02
+
+### Wave `1.21.1.0.0.14s`: Aba `Atualizar ArcaneMP` no Dashboard + 6 Mods (`Stand Up Straight`, `ForgeFx`, `ImperioCurseColors`, `First Person`, `Director Cam`, `Character` Taxonomy) & `mod_sync.rs`
+- **Dashboard — Aba `Atualizar ArcaneMP` (`web_accio_adminDashboard`):** `server/arcanempEngine.mjs`, 5 rotas `/api/arcanemp*` (RBAC `super_admin`/`admin+`/`mod+`, upload `.zip` com magic bytes + SHA-256, probe HTTP `200` anti-SSRF, concorrência otimista `409`, histórico cap `50` + undo, zero exposição de `server.json`, JSON sem BOM), `ArcaneMPSection.tsx` (fluxo em 3 passos) e aba em `App.tsx` (`44/44` pass, `tsc + vite build` OK).
+- **`mods-registry.default.json` & `manifest.json`:** adicionado `1520949` (`Diagon Alley`, **16** mods), `groups` alinhados, notas de `WCRP` (`1` preset: `DA_WCRPFaceAdultMale001`) e `#1868403` (API 403); `servers.production.serverVersion` alinhado para `1.21.1.0.0.14s`.
+- **`Stand Up Straight` (`viccs-core`):** `posture-service.js` resolve `modId`/`slug`/`pluginName`, conectado em `server/main.js` e `client/posture.js` incluído em `package.json`.
+- **`ForgeFx` (`#1833904`) & `ImperioCurseColors` (`#1892481`):** `15` Niagara VFX reais do `ForgeFx` + `NS_Imperio_Curse_Color` (confirmados nos `.utoc` IoStore) ativados em `viccs-spells/config/vfx-packs.default.json` e injetados em `server/main.js` com fallback nativo.
+- **`Director Cam`, `First Person`, `Character` Taxonomy & `mod_sync.rs`:** F4 fecha ao ativar Director Cam + espera `180 ms` + rollback no `catch`; fim do toggle otimista em `keybinds/app.js` + avisos claros no `F7`; chips `Vanilla`/`Mods` renderizados em `hmp-characters/dist/creator.js`; `mod_sync.rs` preenche `latestUpdatedFile` e reordena por `priority` (`5/5` testes Rust pass).
+- **Verificação & Pacotes:** **`44/44` dashboard**, **`54/54` (`viccs-core` + `viccs-spells`)**, **`5/5` Rust `mod_sync`**, `START_SERVER_OK`. `server_1.21.1.0.0.14s.zip` (`243.469.212` B, `3.195` entradas, `12` overrides, SHA-256 `6432c81db016124d539785ded70531db121dab23b11e34b5f2da1dbb861856cd`, `CRC=OK LEAKS=0 BOM=0 MANIFEST_NO_BOM=True RES_COUNT=49 CF_MODS=16`), `dashboard_1.21.1.0.0.14s.zip` (`1.320.172` B, `78` entradas, SHA-256 `9b2659854add194a05b2c4da2185543d5a795d5683c23bd5f713607ad2047c28`, `DASH_CRC=OK DASH_LEAKS=0`), rollback `pre_14s_14r`.
+
+---
+
 ## [0.4.78] — 2027-01-02
 
 ### Wave `1.21.1.0.0.14r`: Pilar Visível, Anel `F3`, Lock Polyzone, Housing Retorno/Portas/Blips, Dashboard `Moradias` Sala Precisa & Spec `ArcaneMP`

@@ -183,20 +183,71 @@ fn is_mod_registered_in_library(library: &serde_json::Value, mod_id: &str, folde
     })
 }
 
-pub fn register_mod_in_library(mod_spec: &CurseforgeModSpec) -> Result<(), String> {
-    let library_path = local_hl_library_json_path();
-    if let Some(parent) = library_path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("Falha ao criar pasta UserData/87986: {e}"))?;
+fn entry_mod_id(entry: &serde_json::Value) -> Option<String> {
+    entry
+        .get("details")
+        .and_then(|d| d.get("iD"))
+        .and_then(|v| {
+            v.as_i64()
+                .map(|n| n.to_string())
+                .or_else(|| v.as_str().map(|s| s.trim().to_string()))
+        })
+}
+
+fn entry_is_invalid(entry: &serde_json::Value) -> bool {
+    entry
+        .get("status")
+        .and_then(|v| v.as_str())
+        .map(|s| s.eq_ignore_ascii_case("Invalid"))
+        .unwrap_or(false)
+}
+
+fn reorder_installed_mods(
+    arr: &mut Vec<serde_json::Value>,
+    required_mods_in_priority_order: &[CurseforgeModSpec],
+) {
+    if required_mods_in_priority_order.is_empty() {
+        return;
+    }
+    let mut rank_by_mod_id: BTreeMap<String, usize> = BTreeMap::new();
+    for (idx, m) in required_mods_in_priority_order.iter().enumerate() {
+        let id = m.mod_id.trim();
+        if !id.is_empty() {
+            rank_by_mod_id.entry(id.to_string()).or_insert(idx);
+        }
     }
 
-    if library_path.exists() {
-        let backup = library_path.with_extension("json.accio.bak");
-        let _ = fs::copy(&library_path, &backup);
+    let mut ranked: Vec<(usize, usize, serde_json::Value)> = Vec::new();
+    let mut others: Vec<serde_json::Value> = Vec::new();
+    let mut invalid: Vec<serde_json::Value> = Vec::new();
+
+    for (orig_idx, entry) in arr.drain(..).enumerate() {
+        if entry_is_invalid(&entry) {
+            invalid.push(entry);
+            continue;
+        }
+        if let Some(mod_id) = entry_mod_id(&entry) {
+            if let Some(&rank) = rank_by_mod_id.get(&mod_id) {
+                ranked.push((rank, orig_idx, entry));
+                continue;
+            }
+        }
+        others.push(entry);
     }
 
-    let mut root = read_library_json(&library_path);
+    ranked.sort_by_key(|(rank, orig_idx, _)| (*rank, *orig_idx));
+    arr.extend(ranked.into_iter().map(|(_, _, entry)| entry));
+    arr.extend(others);
+    arr.extend(invalid);
+}
+
+fn apply_mod_registration_to_library(
+    root: &mut serde_json::Value,
+    mod_spec: &CurseforgeModSpec,
+    required_mods: &[CurseforgeModSpec],
+) {
     if !root.is_object() {
-        root = serde_json::json!({ "installedMods": [] });
+        *root = serde_json::json!({ "installedMods": [] });
     }
     if root.get("installedMods").and_then(|v| v.as_array()).is_none() {
         root["installedMods"] = serde_json::json!([]);
@@ -212,6 +263,7 @@ pub fn register_mod_in_library(mod_spec: &CurseforgeModSpec) -> Result<(), Strin
         "status": "Normal",
         "pathOnDisk": disk_rel,
         "enabled": true,
+        "latestUpdatedFile": file_id_num,
         "details": {
             "iD": mod_id_num,
             "gameId": 87986,
@@ -242,6 +294,7 @@ pub fn register_mod_in_library(mod_spec: &CurseforgeModSpec) -> Result<(), Strin
             existing["enabled"] = serde_json::json!(true);
             existing["status"] = serde_json::json!("Normal");
             existing["pathOnDisk"] = serde_json::json!(disk_rel);
+            existing["latestUpdatedFile"] = serde_json::json!(file_id_num);
             // Fix CF Error 25 (14m): manter details.mainFileId e installedFile sincronizados com pathOnDisk
             if let Some(details) = existing.get_mut("details").and_then(|v| v.as_object_mut()) {
                 details.insert("mainFileId".to_string(), serde_json::json!(file_id_num));
@@ -266,7 +319,30 @@ pub fn register_mod_in_library(mod_spec: &CurseforgeModSpec) -> Result<(), Strin
         } else {
             arr.push(new_entry);
         }
+
+        if !required_mods.is_empty() {
+            let ordered = sort_curseforge_by_priority(required_mods);
+            reorder_installed_mods(arr, &ordered);
+        }
     }
+}
+
+pub fn register_mod_in_library_ordered(
+    mod_spec: &CurseforgeModSpec,
+    required_mods: &[CurseforgeModSpec],
+) -> Result<(), String> {
+    let library_path = local_hl_library_json_path();
+    if let Some(parent) = library_path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("Falha ao criar pasta UserData/87986: {e}"))?;
+    }
+
+    if library_path.exists() {
+        let backup = library_path.with_extension("json.accio.bak");
+        let _ = fs::copy(&library_path, &backup);
+    }
+
+    let mut root = read_library_json(&library_path);
+    apply_mod_registration_to_library(&mut root, mod_spec, required_mods);
 
     let json_text = serde_json::to_string(&root).map_err(|e| format!("Falha ao serializar library.json: {e}"))?;
     // Preserva BOM UTF-8 esperado pela Unreal Engine / CurseForge SDK no Windows
@@ -274,6 +350,14 @@ pub fn register_mod_in_library(mod_spec: &CurseforgeModSpec) -> Result<(), Strin
     bytes.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
     bytes.extend_from_slice(json_text.as_bytes());
     fs::write(&library_path, bytes).map_err(|e| format!("Falha ao gravar library.json: {e}"))
+}
+
+#[allow(dead_code)]
+pub fn register_mod_in_library(mod_spec: &CurseforgeModSpec) -> Result<(), String> {
+    let fallback_mods = crate::manifest::parse_fallback_manifest()
+        .map(|m| m.curseforge_mods)
+        .unwrap_or_default();
+    register_mod_in_library_ordered(mod_spec, &fallback_mods)
 }
 
 pub fn inspect_sync_state(manifest: &LauncherManifest, settings: &LauncherSettings) -> SyncInspectionReport {
@@ -806,7 +890,7 @@ pub async fn sync_all_required(
                 message: format!("Registrando {} em library.json...", cf.name),
             },
         );
-        register_mod_in_library(cf)?;
+        register_mod_in_library_ordered(cf, &ordered_cf)?;
     }
 
     // 3. Sincronizar custom .pak/.ucas/.utoc em client/files/paks
@@ -1030,6 +1114,80 @@ mod tests {
             m.group = String::new();
         }
         assert!(detect_mod_group_conflicts(&manifest).is_empty());
+    }
+
+    #[test]
+    fn register_mod_sets_latest_updated_file_and_reorders_by_priority() {
+        let mod_low_prio = CurseforgeModSpec {
+            mod_id: "200".to_string(),
+            file_id: "2001".to_string(),
+            name: "Low Priority Mod".to_string(),
+            slug: "low-prio".to_string(),
+            plugin_name: "LowPrio".to_string(),
+            folder_name: "200_2001".to_string(),
+            required_file: "LowPrio.uplugin".to_string(),
+            download_url: String::new(),
+            fallback_url: String::new(),
+            sha256: String::new(),
+            size: 0,
+            priority: 50,
+            group: String::new(),
+            conflict_policy: String::new(),
+        };
+        let mod_high_prio = CurseforgeModSpec {
+            mod_id: "100".to_string(),
+            file_id: "1002".to_string(),
+            name: "High Priority Mod".to_string(),
+            slug: "high-prio".to_string(),
+            plugin_name: "HighPrio".to_string(),
+            folder_name: "100_1002".to_string(),
+            required_file: "HighPrio.uplugin".to_string(),
+            download_url: String::new(),
+            fallback_url: String::new(),
+            sha256: String::new(),
+            size: 0,
+            priority: 10,
+            group: String::new(),
+            conflict_policy: String::new(),
+        };
+
+        let mut root = serde_json::json!({
+            "installedMods": [
+                {
+                    "status": "Invalid",
+                    "pathOnDisk": "87986/999_1",
+                    "enabled": false,
+                    "details": { "iD": 999 }
+                },
+                {
+                    "status": "Normal",
+                    "pathOnDisk": "87986/777_1",
+                    "enabled": true,
+                    "details": { "iD": 777 }
+                },
+                {
+                    "status": "Normal",
+                    "pathOnDisk": "87986/200_1999",
+                    "enabled": true,
+                    "latestUpdatedFile": 0,
+                    "details": { "iD": 200, "mainFileId": 1999 }
+                }
+            ]
+        });
+
+        let required = vec![mod_low_prio.clone(), mod_high_prio.clone()];
+        apply_mod_registration_to_library(&mut root, &mod_low_prio, &required);
+        apply_mod_registration_to_library(&mut root, &mod_high_prio, &required);
+
+        let arr = root["installedMods"].as_array().expect("installedMods array");
+        assert_eq!(arr.len(), 4);
+        assert_eq!(arr[0]["details"]["iD"], 100);
+        assert_eq!(arr[0]["latestUpdatedFile"], 1002);
+        assert_eq!(arr[1]["details"]["iD"], 200);
+        assert_eq!(arr[1]["latestUpdatedFile"], 2001);
+        assert_eq!(arr[2]["details"]["iD"], 777);
+        assert_eq!(arr[3]["details"]["iD"], 999);
+        assert_eq!(arr[3]["status"], "Invalid");
     }
 }
 

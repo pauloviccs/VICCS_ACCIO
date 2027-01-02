@@ -8,6 +8,12 @@
     "vfx": 60
   },
   "groups": {
+    "world": {
+      "label": "Mundo & Mapas",
+      "conflictPolicy": "pinned",
+      "budgetKey": "world",
+      "description": "Mapas, regioes e dungeons adicionais fixados com alta prioridade."
+    },
     "posture": {
       "label": "Postura",
       "conflictPolicy": "exclusive",
@@ -28,7 +34,7 @@
     },
     "face": {
       "label": "Rosto",
-      "conflictPolicy": "exclusive",
+      "conflictPolicy": "last_wins",
       "budgetKey": "face",
       "description": "Presets e ajustes faciais."
     },
@@ -52,7 +58,7 @@
     },
     "vfx_core": {
       "label": "VFX Base",
-      "conflictPolicy": "pinned",
+      "conflictPolicy": "last_wins",
       "budgetKey": "vfx",
       "description": "Efeitos visuais nucleares carregados antes de overrides de feiticos."
     },
@@ -64,6 +70,24 @@
     }
   },
   "loadOrder": [
+    {
+      "n": 20,
+      "modId": "1520949",
+      "fileId": "9012969",
+      "name": "Diagon Alley London & Knockturn Alley",
+      "slug": "diagon-alley-london",
+      "group": "world",
+      "priority": 50,
+      "conflictPolicy": "pinned",
+      "pluginName": "Sil_LondonDungeon",
+      "folderName": "1520949_9012969",
+      "requiredFile": "Sil_LondonDungeon.uplugin",
+      "downloadUrl": "http://45.146.81.41:27080/mods/1520949_9012969.zip",
+      "sha256": "",
+      "size": 168666547,
+      "pakCount": 6,
+      "verified": true
+    },
     {
       "n": 1,
       "modId": "1197646",
@@ -152,7 +176,11 @@
       "sha256": "9ae6830fce10f4ed6644fecc36cc702024874d33b9fd8efc785f4bdf557efd19",
       "size": 8476763,
       "pakCount": 3,
-      "verified": true
+      "verified": true,
+      "presets": [
+        "DA_WCRPFaceAdultMale001"
+      ],
+      "note": "Pacote possui 1 preset confirmado no .utoc: DA_WCRPFaceAdultMale001."
     },
     {
       "n": 7,
@@ -350,7 +378,8 @@
         "character-studio-windows.zip"
       ],
       "sha256": null,
-      "reason": "projectId_resolved_1868403_fileId_pending_api_403"
+      "reason": "projectId_resolved_1868403_fileId_pending_api_403",
+      "note": "Substituicao/complemento facial ainda pendente de fileId (API CurseForge retornou 403). Enquanto isso, WCRPCharacterExpansion (1894554) possui apenas 1 preset confirmado: DA_WCRPFaceAdultMale001."
     },
     {
       "n": 16,

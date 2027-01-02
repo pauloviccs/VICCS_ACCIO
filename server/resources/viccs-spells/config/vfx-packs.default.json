@@ -37,19 +37,85 @@
       "id": "imperio_core_1892481",
       "name": "Imperio-RP Core Assets",
       "modId": 1892481,
-      "enabled": false,
+      "enabled": true,
       "priority": 20,
-      "notes": "Preencher 'overrides' por effectType ou spellId SOMENTE APÓS extrair e validar os paths reais /Game/... do .zip baixado do mod 1892481. Não inventar paths externos.",
-      "overrides": {}
+      "notes": "Path confirmado no .utoc (Mods/ImperioCurseColors/Content/VFX/NS_Imperio_Curse_Color.uasset). Fallback nativo automatico ativo no cliente caso o mod nao esteja montado.",
+      "overrides": {
+        "Imperius": {
+          "modImpactVfx": "/ImperioCurseColors/VFX/NS_Imperio_Curse_Color.NS_Imperio_Curse_Color",
+          "modMuzzleVfx": "/ImperioCurseColors/VFX/NS_Imperio_Curse_Color.NS_Imperio_Curse_Color"
+        }
+      }
     },
     {
       "id": "forge_spells_1833904",
       "name": "Forge Spell Effects",
       "modId": 1833904,
-      "enabled": false,
+      "enabled": true,
       "priority": 10,
-      "notes": "Preencher 'overrides' por effectType ou spellId SOMENTE APÓS extrair e validar os paths reais /Game/... do .zip baixado do mod 1833904. Não inventar paths externos.",
-      "overrides": {}
+      "notes": "Paths confirmados no .utoc (Mods/ForgeFx/Content/P/NS_P_<Nome>.uasset). Fallback nativo automatico ativo no cliente caso o mod nao esteja montado.",
+      "overrides": {
+        "Aguamenti": {
+          "modImpactVfx": "/ForgeFx/P/NS_P_Aguamenti.NS_P_Aguamenti",
+          "modMuzzleVfx": "/ForgeFx/P/NS_P_Aguamenti.NS_P_Aguamenti"
+        },
+        "Confundo": {
+          "modImpactVfx": "/ForgeFx/P/NS_P_Confundo.NS_P_Confundo",
+          "modMuzzleVfx": "/ForgeFx/P/NS_P_Confundo.NS_P_Confundo"
+        },
+        "Incarceramus": {
+          "modImpactVfx": "/ForgeFx/P/NS_P_Incarceramus.NS_P_Incarceramus",
+          "modMuzzleVfx": "/ForgeFx/P/NS_P_Incarceramus.NS_P_Incarceramus"
+        },
+        "Transfiguro": {
+          "modImpactVfx": "/ForgeFx/P/NS_P_Transfiguro.NS_P_Transfiguro",
+          "modMuzzleVfx": "/ForgeFx/P/NS_P_Transfiguro.NS_P_Transfiguro"
+        },
+        "ProtegoMaxima": {
+          "modImpactVfx": "/ForgeFx/P/NS_P_ProtegoMaxima.NS_P_ProtegoMaxima",
+          "modMuzzleVfx": "/ForgeFx/P/NS_P_ProtegoMaxima.NS_P_ProtegoMaxima"
+        },
+        "AraniaExumai": {
+          "modImpactVfx": "/ForgeFx/P/NS_P_AraniaExumai.NS_P_AraniaExumai",
+          "modMuzzleVfx": "/ForgeFx/P/NS_P_AraniaExumai.NS_P_AraniaExumai"
+        },
+        "Levicorpus": {
+          "modImpactVfx": "/ForgeFx/P/NS_P_Levicorpus.NS_P_Levicorpus",
+          "modMuzzleVfx": "/ForgeFx/P/NS_P_Levicorpus.NS_P_Levicorpus"
+        },
+        "Immobilus": {
+          "modImpactVfx": "/ForgeFx/P/NS_P_Immobilus.NS_P_Immobilus",
+          "modMuzzleVfx": "/ForgeFx/P/NS_P_Immobilus.NS_P_Immobilus"
+        },
+        "Obscuro": {
+          "modImpactVfx": "/ForgeFx/P/NS_P_Obscuro.NS_P_Obscuro",
+          "modMuzzleVfx": "/ForgeFx/P/NS_P_Obscuro.NS_P_Obscuro"
+        },
+        "Glisseo": {
+          "modImpactVfx": "/ForgeFx/P/NS_P_Glisseo.NS_P_Glisseo",
+          "modMuzzleVfx": "/ForgeFx/P/NS_P_Glisseo.NS_P_Glisseo"
+        },
+        "Fumos": {
+          "modImpactVfx": "/ForgeFx/P/NS_P_Fumos.NS_P_Fumos",
+          "modMuzzleVfx": "/ForgeFx/P/NS_P_Fumos.NS_P_Fumos"
+        },
+        "Duro": {
+          "modImpactVfx": "/ForgeFx/P/NS_P_Duro.NS_P_Duro",
+          "modMuzzleVfx": "/ForgeFx/P/NS_P_Duro.NS_P_Duro"
+        },
+        "Riddikulus": {
+          "modImpactVfx": "/ForgeFx/P/NS_P_Riddikulus.NS_P_Riddikulus",
+          "modMuzzleVfx": "/ForgeFx/P/NS_P_Riddikulus.NS_P_Riddikulus"
+        },
+        "Serpensortia": {
+          "modImpactVfx": "/ForgeFx/P/NS_P_Serpensortia.NS_P_Serpensortia",
+          "modMuzzleVfx": "/ForgeFx/P/NS_P_Serpensortia.NS_P_Serpensortia"
+        },
+        "VeraVerto": {
+          "modImpactVfx": "/ForgeFx/P/NS_P_VeraVerto.NS_P_VeraVerto",
+          "modMuzzleVfx": "/ForgeFx/P/NS_P_VeraVerto.NS_P_VeraVerto"
+        }
+      }
     }
   ]
 }

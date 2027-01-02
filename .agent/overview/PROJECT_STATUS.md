@@ -6,7 +6,7 @@ VICCS Accio HL Server
 
 ## Description
 
-Ecossistema completo de Roleplay MMO-RPG ambientado no universo de Hogwarts Legacy, construído sobre **Arcane MP `1.21.1` · FW `46.1.0`** *(pacotes mais recentes auditados localmente: **`1.21.1.0.0.14r`** — Pilar visível, anel 3D `F3`, lock `/poly`, Housing retorno/portas/blips/`/saircasa`, Dashboard `Moradias` Sala Precisa e spec da aba `Atualizar ArcaneMP`)* + **HMP Foundations (`30` módulos `hmp-*`)** + **`19` recursos `viccs-*`** (**`49` resources ativos**, **`108` tabelas MariaDB**, **`14` manifests de balanceamento**), integrado ao **Painel de Balanceamento e Calendário (`web_accio_adminDashboard`)**, website React 19 / Three.js + Tiptap (`website/`), Supabase PostgreSQL (`ACCIO_Rp`) e desktop launcher Windows em Tauri v2 + Rust (**`v0.0.10.a`**).
+Ecossistema completo de Roleplay MMO-RPG ambientado no universo de Hogwarts Legacy, construído sobre **Arcane MP `1.21.1` · FW `46.1.0`** *(pacotes mais recentes auditados localmente: **`1.21.1.0.0.14s`** — aba `Atualizar ArcaneMP` no Dashboard, `mods-registry` 16/16, `Stand Up Straight`, `ForgeFx` 15 VFX + `ImperioCurseColors`, `Director Cam`, `First Person`, chips `Vanilla`/`Mods` e `mod_sync.rs`)* + **HMP Foundations (`30` módulos `hmp-*`)** + **`19` recursos `viccs-*`** (**`49` resources ativos**, **`108` tabelas MariaDB**, **`14` manifests de balanceamento**), integrado ao **Painel de Balanceamento e Calendário (`web_accio_adminDashboard`)**, website React 19 / Three.js + Tiptap (`website/`), Supabase PostgreSQL (`ACCIO_Rp`) e desktop launcher Windows em Tauri v2 + Rust (**`v0.0.10.a`**).
 
 ## Tech Stack
 

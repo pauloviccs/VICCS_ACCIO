@@ -330,10 +330,22 @@
     if (stateData.camera && typeof stateData.camera === 'object') {
       cameraState = { ...cameraState, ...stateData.camera };
     }
+    const camReason = stateData.camera?.reason || data.reason || '';
+    const camErrorMsg = camReason === 'director_cam_active'
+      ? 'Saia da Director Cam (ESC) para usar Primeira Pessoa.'
+      : (camReason === 'first_person_unsupported'
+        ? 'Primeira Pessoa indisponível nesta versão do cliente.'
+        : (camReason === 'set_first_person_failed'
+          ? 'Falha ao alternar Primeira Pessoa neste cliente.'
+          : ''));
     if (data.error || (data.ok === false && data.message)) {
       showAlert(data.error || data.message, 'error');
+    } else if ((data.ok === false || stateData.camera?.ok === false) && camErrorMsg) {
+      showAlert(camErrorMsg, 'error');
     } else if (data.message) {
       showAlert(data.message, 'ok');
+    } else if (stateData.camera?.ok === true) {
+      showAlert('');
     }
     renderList();
     renderCamera();
@@ -370,10 +382,6 @@
 
   btnToggleCam?.addEventListener('click', () => {
     emitServer('camera:toggleFirstPerson', {});
-    if (cameraState.supported !== false) {
-      cameraState.firstPerson = !cameraState.firstPerson;
-      renderCamera();
-    }
   });
 
   camPresetsEl?.addEventListener('click', (ev) => {

@@ -5,6 +5,7 @@ import {
   Calendar,
   CheckCircle2,
   Coins,
+  Cpu,
   Download,
   Film,
   Filter,
@@ -35,6 +36,7 @@ import { StationsSection } from './components/StationsSection';
 import { HousingCoordsSection } from './components/HousingCoordsSection';
 import { CalendarSection } from './components/CalendarSection';
 import { LauncherSection } from './components/LauncherSection';
+import { ArcaneMPSection } from './components/ArcaneMPSection';
 import { LoadingScreenSection } from './components/LoadingScreenSection';
 import { QueueSection } from './components/QueueSection';
 import { ApiError, dashboardApi } from './lib/api';
@@ -81,7 +83,7 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [user, setUser] = useState<StaffUser | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'balance' | 'items' | 'stations' | 'housing' | 'calendar' | 'launcher' | 'loading' | 'queue'>('balance');
+  const [activeTab, setActiveTab] = useState<'balance' | 'items' | 'stations' | 'housing' | 'calendar' | 'launcher' | 'arcanemp' | 'loading' | 'queue'>('balance');
   const [resources, setResources] = useState<ResourceSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<ResourceDetail | null>(null);
@@ -523,6 +525,18 @@ export default function App() {
             </button>
             <button
               type="button"
+              onClick={() => setActiveTab('arcanemp')}
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-[10px] font-display font-bold uppercase tracking-[0.12em] transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                activeTab === 'arcanemp'
+                  ? 'bg-[#2B080A] text-[#F5D276] border border-[#D89B35]/60'
+                  : 'text-[#c2b6aa] hover:text-[#F5D276] border border-transparent'
+              }`}
+            >
+              <Cpu className="h-3.5 w-3.5" />
+              <span>ArcaneMP</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setActiveTab('loading')}
               className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-[10px] font-display font-bold uppercase tracking-[0.12em] transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === 'loading'
@@ -609,6 +623,10 @@ export default function App() {
       ) : activeTab === 'launcher' ? (
         <div className="flex-1 flex flex-col min-w-0">
           <LauncherSection token={token} user={user} onNotify={showToast} />
+        </div>
+      ) : activeTab === 'arcanemp' ? (
+        <div className="flex-1 flex flex-col min-w-0">
+          <ArcaneMPSection token={token} user={user} onNotify={showToast} />
         </div>
       ) : activeTab === 'loading' ? (
         <div className="flex-1 flex flex-col min-w-0">

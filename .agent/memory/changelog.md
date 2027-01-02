@@ -1,5 +1,15 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.77] — 2027-01-02
+
+### Wave `1.21.1.0.0.14q`: Inventário & Equipamentos Server-Authoritative + UI/UX Premium
+- **Causas raízes corrigidas (`gear-link-service.js` + `viccs-ui/server/{service,main}.js`):** removido hack `player.gear.apply.length < 2` (bindings C++/V8 têm `length === 0`); removidos 2 `timer.unref()` que deixavam timeout pendente; verificação pós-condição obrigatória (`readEquippedGear` → `GEAR_APPLY_NOT_CONFIRMED`); fallbacks `gear.equip`/`gear.unequip`; `ensureNativeGearGranted` para custom wearables; `sourceKey` preservado; `equippedCustomByPlayer` sempre enviado em `buildMergedEquipmentSnapshot`; logs `[viccs-ui][equip]` e cues `'equip'`/`'unequip'`/`'equipError'`.
+- **Persistência & sync (`viccs-characters/server/{handlers,service}.js` + `hmp-inventory/dist/client.js`):** `allowUnverified: true` em `buildGearSnapshotFromState`; `{ force: true }` cancela checkpoints `[1200, 3200, 6500] ms` via `restoringGeneration` + proteção de `30 s` para slots recém-equipados; merge defensivo de `availableBySlot` e ressincronização em `260 ms` + `800 ms`.
+- **UI/UX premium (`ui/inventory/{index.html,styles.css,app.js,equipment-assets.js}` + 8 PNGs raw `UI_T_Empty_*.png` do FModel):** normalização string/objeto, match de `variation`, spinner `is-applying` (`3,5 s`), toast diegético `#inv-toast`, chimes Web Audio distintos, animações 60fps (`eqSlotEquipFlash`, `eqSlotUnequipFade`, `eqErrorShake`), drag-and-drop com highlight de slot compatível, duplo clique, comparação rápida `#eq-compare-bar`, botão **"Equipar"** na aba Inventário (Grade), `#eq-load-more` reativado, `1360x768` ampliado (`192 px`) e **zero `backdrop-filter`**.
+- **Verificação & Pacote:** **`75/75` pass** (`fix-14q` + `service` + `inventory-broom` + `14p`), `START_SERVER_OK`. `server_1.21.1.0.0.14q.zip` (`243.415.213` B, `3.187` entradas, `20` overrides, SHA-256 `d711521652c6f83d2a189f9edd71b1d501fb4f89d21f165c464ef6620cb53ec7`, `CRC=OK LEAKS=0 BOM=0 MANIFEST_NO_BOM=True RES_COUNT=49 CF_MODS=16`), rollback `pre_14q_14p`.
+
+---
+
 ## [0.4.76] — 2027-01-02
 
 ### Wave `1.21.1.0.0.14p`: Housing Entrada Real/Imersão/Preços, Peso→Mobilidade, Pilar de Luz `190s`, Morte Drop, Polyzone Cor + Hogwarts, Anel de Voz & PvP HUD Real

@@ -124,6 +124,16 @@
         'Face_034': 'UI_T_GA_Face_034.png',
     });
     const EQUIPMENT_WAND_STYLES = Object.freeze(['T000_M00', 'T000_M01', 'T000_M02', 'T001_M00', 'T001_M01', 'T001_M02', 'T002_M00', 'T002_M01', 'T002_M02', 'T003_M00', 'T003_M01', 'T003_M02', 'T004_M00', 'T004_M01', 'T004_M02', 'T005_M00', 'T005_M01', 'T005_M02', 'T006_M00', 'T006_M01', 'T006_M02', 'T007_M00', 'T007_M01', 'T007_M02']);
+    const EQUIPMENT_EMPTY_SLOT_ICONS = Object.freeze({
+        Head: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_Empty_Headwear.png',
+        Face: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_Empty_Face.png',
+        Neck: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_Empty_Neck.png',
+        Hand: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_Empty_Jewelry.png',
+        Outfit: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_Empty_Outfit.png',
+        Back: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_Empty_Back.png',
+        Wand: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_Empty_Wand.png',
+        Broom: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_Empty_Broom.png',
+    });
     const EQUIPMENT_CATEGORY_ICONS = Object.freeze({
         Outfit: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_FG_Gear.png',
         Back: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_FG_Gear_Back.png',
@@ -134,6 +144,9 @@
         Wand: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_Category_WandStyle.png',
         Broom: 'fw://resources/viccs-ui/ui/assets/hl/brooms/moontrimmer.jpg',
     });
+    function resolveEmptySlotIcon(slot) {
+        return EQUIPMENT_EMPTY_SLOT_ICONS[slot] || EQUIPMENT_EMPTY_SLOT_ICONS.Outfit;
+    }
     const SLOT_FRIENDLY_LABELS = Object.freeze({
         Head: 'Chapéu / Cabeça',
         Face: 'Óculos / Rosto',
@@ -231,12 +244,14 @@
     const api = Object.freeze({
         EQUIPMENT_GEAR_ICONS,
         EQUIPMENT_WAND_STYLES,
+        EQUIPMENT_EMPTY_SLOT_ICONS,
         EQUIPMENT_CATEGORY_ICONS,
         SLOT_FRIENDLY_LABELS,
         isHashLike,
         parseWandStyleCode,
         formatWandStyleLabel,
         resolveWandStyleIcon,
+        resolveEmptySlotIcon,
         formatGearLabel,
         resolveGearIcon,
     });

@@ -1,0 +1,582 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2027-01-02T03:07:53Z",
+  "launcher": {
+    "displayVersion": "0.0.10.a",
+    "semver": "0.0.10",
+    "channel": "alpha",
+    "githubRepo": "",
+    "releaseTag": "launcher-v0.0.10.a",
+    "installerUrl": "https://siwjyavftankitbdagzo.supabase.co/storage/v1/object/public/launcher-updates/Accio_RP_Launcher_0.0.10_x64-setup.exe",
+    "installerSha256": "4f2dc58fa267f72c6f4538ea6e5d8c12eea9d85af18a70309c1ce9ca5dba5207",
+    "releaseNotes": [
+      "[OBRIGATORIA] Runtime atualizado para ArcaneMP v1.21.1 — players e servidor devem atualizar juntos.",
+      "Compatibilidade Epic Games corrigida (v1.21.0 recusava iniciar na versao Epic Games).",
+      "Varinhas (Wand Look): correcao da Elder Wand/varinha padrao invisiveis para terceiros e troca de estilo; suporte server-authoritative a cor, textura, escala e comprimento persistidos (migration v9).",
+      "Housing (48 resources) com painel de balanceamento no Dashboard (tiers, tetos 60/120/220, precos, vantagens, bau, score, ranking, hot-reload 5s, historico e undo)."
+    ]
+  },
+  "servers": {
+    "production": {
+      "id": "production",
+      "label": "Accio RP · Oficial",
+      "host": "45.146.81.41",
+      "port": 27016,
+      "filesBaseUrl": "http://45.146.81.41:27016",
+      "staffOnly": false,
+      "serverVersion": "1.21.0.0.0.14e"
+    },
+    "local": {
+      "id": "local",
+      "label": "Dev Local (127.0.0.1)",
+      "host": "127.0.0.1",
+      "port": 27016,
+      "filesBaseUrl": "http://127.0.0.1:27016",
+      "staffOnly": true
+    }
+  },
+  "clientRuntime": {
+    "arcanempVersion": "1.21.1",
+    "frameworkVersion": "46.1.0",
+    "archiveUrl": "http://45.146.81.41:27080/client/arcanemp-client-1.21.1.zip",
+    "archiveSha256": "9c50a8608ddaa45e90aa5994e8e5bbefc107f65554510563ae88a0e65359f704",
+    "requiredFiles": [
+      {
+        "path": "ArcaneMPLauncher.exe",
+        "sha256": "acecfdb9df33953038c0858d5055d729bd257317fcd05bb6ac06693bce398536",
+        "size": 6684016
+      },
+      {
+        "path": "ArcaneMPClient.dll",
+        "sha256": "a293f7d55ce5e9b23903cbec1bcb859e99e04dd6f0ddc79f867db273a26a255f",
+        "size": 49462128
+      },
+      {
+        "path": "files/paks/RemoteAvatar_P.pak",
+        "sha256": "8132a6734d29cc77b3c5452c14b47afc064761539aea8da1e1ae40f7163341fe",
+        "size": 339
+      },
+      {
+        "path": "files/paks/RemoteAvatar_P.ucas",
+        "sha256": "4fb8e872408296c17e267f187797123950497775b93f9705e6e6fea8d8e7661b",
+        "size": 257920
+      },
+      {
+        "path": "files/paks/RemoteAvatar_P.utoc",
+        "sha256": "d2d8c68f18ef4a115f3a454501ed325c8f388d089ba56570374a1607059bbf41",
+        "size": 1656
+      }
+    ],
+    "archiveSize": 363806157
+  },
+  "curseforgeMods": [
+    {
+      "modId": "1520949",
+      "fileId": "9012969",
+      "name": "Diagon Alley London & Knockturn Alley",
+      "slug": "diagon-alley-london",
+      "pluginName": "Sil_LondonDungeon",
+      "folderName": "1520949_9012969",
+      "requiredFile": "Sil_LondonDungeon.uplugin",
+      "downloadUrl": "http://45.146.81.41:27080/mods/1520949_9012969.zip",
+      "fallbackUrl": "",
+      "sha256": "",
+      "size": 168666547,
+      "priority": 50,
+      "group": "world",
+      "conflictPolicy": "pinned"
+    },
+    {
+      "modId": "1197646",
+      "fileId": "6178729",
+      "name": "Stand Up Straight",
+      "slug": "ifonly-standupstraight",
+      "pluginName": "IFONLY-StandUpStraight",
+      "folderName": "1197646_6178729",
+      "requiredFile": "IFONLY-StandUpStraight.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/6178/729/stand%20up%20straight-windows.zip",
+      "fallbackUrl": "",
+      "sha256": "4a2896c5c79c4a11b1bb71b1f4090e768efaf5a8e46c2a27228d737162401cbc",
+      "size": 50807900,
+      "priority": 100,
+      "group": "posture",
+      "conflictPolicy": "exclusive"
+    },
+    {
+      "modId": "1840142",
+      "fileId": "10335919",
+      "name": "Animazioni",
+      "slug": "animazioni",
+      "pluginName": "Animazioni",
+      "folderName": "1840142_10335919",
+      "requiredFile": "Animazioni.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/10335/919/animazioni-windows.zip",
+      "fallbackUrl": "",
+      "sha256": "ff6b056228d4269b8c7c72611b8dd315676d0dca628ef5567bb1514055de41b7",
+      "size": 9734772,
+      "priority": 110,
+      "group": "anim",
+      "conflictPolicy": "last_wins"
+    },
+    {
+      "modId": "1859739",
+      "fileId": "10121863",
+      "name": "LeyArcana Animations",
+      "slug": "leyarcana-animations",
+      "pluginName": "LeyArcanaAnims",
+      "folderName": "1859739_10121863",
+      "requiredFile": "LeyArcanaAnims.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/10121/863/leyarcana-animations-windows.zip",
+      "fallbackUrl": "",
+      "sha256": "c0dea37685bdea3bfadddff05d9dd6eabcf579934d0c5f2e132c7312fa7e1d78",
+      "size": 12422832,
+      "priority": 120,
+      "group": "anim",
+      "conflictPolicy": "last_wins"
+    },
+    {
+      "modId": "1891638",
+      "fileId": "10743354",
+      "name": "Universal Body | Full body for FMC",
+      "slug": "universal-body-full-body-for-fmc",
+      "pluginName": "Ahri_Body001_HLUniversalBody",
+      "folderName": "1891638_10743354",
+      "requiredFile": "Ahri_Body001_HLUniversalBody.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/10743/354/universal-body-full-body-for-fmc-windows.zip",
+      "fallbackUrl": "",
+      "sha256": "15e28ad7c775cf4c19c73e9fe9893634bd668d91633dce0040f4ed211722f2eb",
+      "size": 28504666,
+      "priority": 150,
+      "group": "body",
+      "conflictPolicy": "exclusive"
+    },
+    {
+      "modId": "1894554",
+      "fileId": "10527051",
+      "name": "WCRP Character Expansion",
+      "slug": "wcrpcharacterexpansion",
+      "pluginName": "WCRPCharacterExpansion",
+      "folderName": "1894554_10527051",
+      "requiredFile": "WCRPCharacterExpansion.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/10527/51/wcrpcharacterexpansion-windows.zip",
+      "fallbackUrl": "",
+      "sha256": "9ae6830fce10f4ed6644fecc36cc702024874d33b9fd8efc785f4bdf557efd19",
+      "size": 8476763,
+      "priority": 180,
+      "group": "face",
+      "conflictPolicy": "last_wins"
+    },
+    {
+      "modId": "1889372",
+      "fileId": "10474408",
+      "name": "Milena - Face",
+      "slug": "milena-face",
+      "pluginName": "MinisteriumCaras",
+      "folderName": "1889372_10474408",
+      "requiredFile": "MinisteriumCaras.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/10474/408/milena-face-windows.zip",
+      "fallbackUrl": "",
+      "sha256": "f0192425e81c39baacd1c02efafb80c1687194a8add8c226fdcfaefbd9e703a9",
+      "size": 26716858,
+      "priority": 190,
+      "group": "face",
+      "conflictPolicy": "last_wins"
+    },
+    {
+      "modId": "1867833",
+      "fileId": "10233483",
+      "name": "Beauty Legacy",
+      "slug": "beauty-legacy",
+      "pluginName": "hair",
+      "folderName": "1867833_10233483",
+      "requiredFile": "hair.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/10233/483/beauty-legacy-windows.zip",
+      "fallbackUrl": "",
+      "sha256": "454e8b93e7ea9d8ae1791ee7e53db7a88c35e69ecd82beb81cf31839da9485e1",
+      "size": 9135257,
+      "priority": 200,
+      "group": "hair_color",
+      "conflictPolicy": "last_wins"
+    },
+    {
+      "modId": "1130295",
+      "fileId": "6064618",
+      "name": "More Hair Colors",
+      "slug": "morehaircolorsr",
+      "pluginName": "MoreHairColors",
+      "folderName": "1130295_6064618",
+      "requiredFile": "MoreHairColors.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/6064/618/deathlysallows%20hair%20colors-windows.zip",
+      "fallbackUrl": "",
+      "sha256": "ff6b3455199c6916bc2011353e61fa8b9847923add2cd1d114744606720302dd",
+      "size": 50852383,
+      "priority": 205,
+      "group": "hair_color",
+      "conflictPolicy": "last_wins"
+    },
+    {
+      "modId": "1897641",
+      "fileId": "10623003",
+      "name": "Wolf's Idle 076 Face and Hair",
+      "slug": "hl076head",
+      "pluginName": "HL076Head",
+      "folderName": "1897641_10623003",
+      "requiredFile": "HL076Head.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/10623/3/hl076head-windows.zip",
+      "fallbackUrl": "",
+      "sha256": "7b7f7dfc8aa99ca51aa94b93bef7537b810e39950fbf465ba6a5c9b3a1e3c320",
+      "size": 142570602,
+      "priority": 210,
+      "group": "face_hair",
+      "conflictPolicy": "last_wins"
+    },
+    {
+      "modId": "1116261",
+      "fileId": "6087429",
+      "name": "Hogwarts Hairstyles (MM)",
+      "slug": "mmhogwartshairstyle",
+      "pluginName": "LongHairstyleTest",
+      "folderName": "1116261_6087429",
+      "requiredFile": "LongHairstyleTest.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/6087/429/hogwarts%20hairstyles-windows.zip",
+      "fallbackUrl": "",
+      "sha256": "3a133ada816acc76e626724efb593e4bb6e9857905f8ebb2f9b2c90cb932d308",
+      "size": 62013153,
+      "priority": 215,
+      "group": "hair",
+      "conflictPolicy": "last_wins"
+    },
+    {
+      "modId": "1494999",
+      "fileId": "10423191",
+      "name": "Kedavra's Mixed Hairstyles 2",
+      "slug": "kedavras-mixed-hairstyles-2",
+      "pluginName": "KedavraMixedHairstyles2",
+      "folderName": "1494999_10423191",
+      "requiredFile": "KedavraMixedHairstyles2.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/10423/191/kedavras-mixed-hairstyles-2-windows.zip",
+      "fallbackUrl": "",
+      "sha256": "8422dd7f798eb23b38584590d113c7580144416a074ba05bae9c1c9bd153d33d",
+      "size": 34366025,
+      "priority": 220,
+      "group": "hair",
+      "conflictPolicy": "last_wins"
+    },
+    {
+      "modId": "1901829",
+      "fileId": "10594879",
+      "name": "Nocturne",
+      "slug": "nocturne",
+      "pluginName": "NocturneV12",
+      "folderName": "1901829_10594879",
+      "requiredFile": "NocturneV12.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/10594/879/nocturne-windows.zip",
+      "fallbackUrl": "",
+      "sha256": "af214f211c36ac038fb7d90a6370f437291535f60e5abbbc8a99e523b8c1afa0",
+      "size": 38198786,
+      "priority": 230,
+      "group": "hair",
+      "conflictPolicy": "last_wins"
+    },
+    {
+      "modId": "1400730",
+      "fileId": "8514846",
+      "name": "Sil Hair Pack for female MC",
+      "slug": "sil-hair-pack-for-female-mc",
+      "pluginName": "SilFemHair",
+      "folderName": "1400730_8514846",
+      "requiredFile": "SilFemHair.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/8514/846/sil%20hair%20pack%20for%20female%20mc-windows.zip",
+      "fallbackUrl": "",
+      "sha256": "6cf6868518f1bab8370c3296ad6140ac6c63b8b47a13daaafdb38a2dacf81594",
+      "size": 91717157,
+      "priority": 240,
+      "group": "hair",
+      "conflictPolicy": "last_wins"
+    },
+    {
+      "modId": "1892481",
+      "fileId": "10506715",
+      "name": "Imperio-RP Core Assets",
+      "slug": "imperiorp-core-assets",
+      "pluginName": "ImperioCurseColors",
+      "folderName": "1892481_10506715",
+      "requiredFile": "ImperioCurseColors.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/10506/715/imperiorp-core-assets-windows.zip",
+      "fallbackUrl": "",
+      "sha256": "51a504fbff006ac79fefdf45e508acb27d315b63f19aa0e3648b7b66930af30a",
+      "size": 8489518,
+      "priority": 300,
+      "group": "vfx_core",
+      "conflictPolicy": "last_wins"
+    },
+    {
+      "modId": "1833904",
+      "fileId": "9948385",
+      "name": "Forge Spell Effects",
+      "slug": "forge-spell-effects",
+      "pluginName": "ForgeFx",
+      "folderName": "1833904_9948385",
+      "requiredFile": "ForgeFx.uplugin",
+      "downloadUrl": "https://mediafilez.forgecdn.net/files/9948/385/forge-spell-effects-windows.zip",
+      "fallbackUrl": "",
+      "sha256": "411e7b4839a0fdfbb01e543ef176234c24a9a0c8cb9023dccfbfeab6de5ab7db",
+      "size": 18283069,
+      "priority": 310,
+      "group": "vfx_spell",
+      "conflictPolicy": "last_wins"
+    }
+  ],
+  "customPaks": [],
+  "resources": {
+    "serverVersion": "1.21.1.0.0.14p",
+    "count": 49,
+    "items": [
+      {
+        "name": "hmp-activities",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-admin",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-audio",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-banking",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-beasts",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-blips",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-business",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-characters",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-core",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-doors",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-duels",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-emotes",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-express",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-houses",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-interact",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-inventory",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-jobs",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-lib",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-loot",
+        "version": "0.13.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-mysql",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-npcs",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-progression",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-pvp",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-shops",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-spawn",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-spells",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-ui",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-webhooks",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-world",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "hmp-worldstate",
+        "version": "0.12.0",
+        "kind": "hmp"
+      },
+      {
+        "name": "viccs-admin",
+        "version": "1.0.0",
+        "kind": "viccs"
+      },
+      {
+        "name": "viccs-builder",
+        "version": "1.0.0",
+        "kind": "viccs"
+      },
+      {
+        "name": "viccs-characters",
+        "version": "1.0.0",
+        "kind": "viccs"
+      },
+      {
+        "name": "viccs-classes",
+        "version": "1.0.0",
+        "kind": "viccs"
+      },
+      {
+        "name": "viccs-collectibles",
+        "version": "1.0.0",
+        "kind": "viccs"
+      },
+      {
+        "name": "viccs-core",
+        "version": "1.0.0",
+        "kind": "viccs"
+      },
+      {
+        "name": "viccs-economy",
+        "version": "1.0.0",
+        "kind": "viccs"
+      },
+      {
+        "name": "viccs-housing",
+        "version": "1.0.0",
+        "kind": "viccs"
+      },
+      {
+        "kind": "viccs",
+        "name": "viccs-items",
+        "version": "1.0.0"
+      },
+      {
+        "name": "viccs-lifeskills",
+        "version": "1.0.0",
+        "kind": "viccs"
+      },
+      {
+        "name": "viccs-loading",
+        "version": "1.0.0",
+        "kind": "viccs"
+      },
+      {
+        "name": "viccs-needs",
+        "version": "1.0.0",
+        "kind": "viccs"
+      },
+      {
+        "name": "viccs-quests",
+        "version": "1.0.0",
+        "kind": "viccs"
+      },
+      {
+        "name": "viccs-sorting",
+        "version": "1.0.0",
+        "kind": "viccs"
+      },
+      {
+        "name": "viccs-spells",
+        "version": "1.0.0",
+        "kind": "viccs"
+      },
+      {
+        "name": "viccs-talents",
+        "version": "1.0.0",
+        "kind": "viccs"
+      },
+      {
+        "name": "viccs-ui",
+        "version": "1.0.0",
+        "kind": "viccs"
+      },
+      {
+        "name": "viccs-voice",
+        "version": "0.1.0",
+        "kind": "viccs"
+      },
+      {
+        "name": "viccs-zones",
+        "version": "1.0.0",
+        "kind": "viccs"
+      }
+    ]
+  }
+}

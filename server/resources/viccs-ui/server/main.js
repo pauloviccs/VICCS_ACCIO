@@ -2489,13 +2489,50 @@ async function emitHudMeta(playerOrId) {
     player.emit('viccs:ui:hud:meta', JSON.stringify(payload));
 }
 
+const equippedCustomByPlayer = new Map();
+
+function getEquippedCustomMap(playerId) {
+    const existing = equippedCustomByPlayer.get(playerId);
+    return existing && typeof existing === 'object' ? { ...existing } : {};
+}
+
+function updateEquippedCustomMap(playerId, wearRes) {
+    if (!wearRes || !wearRes.slot) return;
+    const current = getEquippedCustomMap(playerId);
+    if (wearRes.unequipped || !wearRes.sourceKey) {
+        delete current[wearRes.slot];
+    } else {
+        current[wearRes.slot] = {
+            itemId: wearRes.nativeGearId || wearRes.itemId,
+            nativeGearId: wearRes.nativeGearId || wearRes.itemId,
+            sourceKey: wearRes.sourceKey,
+            ...(wearRes.label ? { label: wearRes.label } : {}),
+            ...(wearRes.variation ? { variation: wearRes.variation } : {}),
+        };
+    }
+    if (Object.keys(current).length > 0) equippedCustomByPlayer.set(playerId, current);
+    else equippedCustomByPlayer.delete(playerId);
+}
+
 async function handleEquipmentApply(player, rawPayload) {
     if (!player || player.connected === false) return;
     if (!equipmentRateLimiter.allow(player.id)) {
-        audioCue(player, 'denied', 1.2);
+        const message = 'Aguarde um instante antes de trocar outro equipamento.';
+        logger.warn(`[viccs-ui][equip] player #${player.id} code=RATE_LIMITED message=${message}`);
+        audioCue(player, 'equipError', 1.2);
         player.emit('viccs:ui:equipment:result', JSON.stringify({
             ok: false,
-            reason: 'Aguarde um instante antes de trocar outro equipamento.',
+            unequipped: false,
+            slot: null,
+            itemId: null,
+            nativeGearId: null,
+            sourceKey: null,
+            label: null,
+            variation: null,
+            equipped: null,
+            code: 'RATE_LIMITED',
+            message,
+            reason: message,
         }));
         return;
     }
@@ -2509,18 +2546,58 @@ async function handleEquipmentApply(player, rawPayload) {
 
     const req = normalizeEquipmentRequest(parsed);
     if (!req) {
-        audioCue(player, 'denied', 1.2);
+        const message = 'Solicitação de equipamento inválida.';
+        logger.warn(`[viccs-ui][equip] player #${player.id} code=INVALID_REQUEST message=${message}`);
+        audioCue(player, 'equipError', 1.2);
         player.emit('viccs:ui:equipment:result', JSON.stringify({
             ok: false,
-            reason: 'Solicitação de equipamento inválida.',
+            unequipped: false,
+            slot: null,
+            itemId: null,
+            nativeGearId: null,
+            sourceKey: null,
+            label: null,
+            variation: null,
+            equipped: null,
+            code: 'INVALID_REQUEST',
+            message,
+            reason: message,
         }));
         return;
     }
 
     const done = (ok, extra = {}) => {
-        audioCue(player, ok ? 'uiConfirm' : 'denied', 1.2);
-        player.emit('viccs:ui:equipment:result', JSON.stringify({ ok, ...req, ...extra }));
-        if (ok) refreshBookForPlayerOrId(player);
+        const isUnequip = Boolean(extra.unequipped ?? (req.kind === 'gear' && !req.itemId));
+        const cue = ok ? (isUnequip ? 'unequip' : 'equip') : 'equipError';
+        const message = extra.message || extra.reason || (
+            ok
+                ? (isUnequip ? 'Equipamento removido.' : 'Equipamento atualizado no personagem.')
+                : 'Falha ao atualizar aparência.'
+        );
+        const resultPayload = {
+            ...req,
+            ...extra,
+            ok: Boolean(ok),
+            unequipped: isUnequip,
+            slot: Object.prototype.hasOwnProperty.call(extra, 'slot') ? extra.slot : (req.slot ?? null),
+            itemId: Object.prototype.hasOwnProperty.call(extra, 'itemId') ? extra.itemId : (req.itemId ?? null),
+            nativeGearId: extra.nativeGearId ?? null,
+            sourceKey: Object.prototype.hasOwnProperty.call(extra, 'sourceKey') ? extra.sourceKey : (req.sourceKey ?? null),
+            label: extra.label ?? null,
+            variation: Object.prototype.hasOwnProperty.call(extra, 'variation') ? extra.variation : (req.variation ?? null),
+            equipped: extra.equipped ?? null,
+            code: extra.code ?? null,
+            message,
+            reason: extra.reason || message,
+        };
+        if (!resultPayload.ok) {
+            logger.warn(
+                `[viccs-ui][equip] player #${player.id} slot=${resultPayload.slot || '-'} itemId=${resultPayload.itemId || '-'} sourceKey=${resultPayload.sourceKey || '-'} unequipped=${resultPayload.unequipped} code=${resultPayload.code || 'UNKNOWN'} message=${resultPayload.message}`
+            );
+        }
+        audioCue(player, cue, 1.2);
+        player.emit('viccs:ui:equipment:result', JSON.stringify(resultPayload));
+        if (resultPayload.ok) refreshBookForPlayerOrId(player);
     };
 
     try {
@@ -2531,12 +2608,25 @@ async function handleEquipmentApply(player, rawPayload) {
             return done(false, {
                 blocked: true,
                 code: 'WAND_APPEARANCE_LOCKED',
+                message: 'A aparência da varinha é escolhida no Olivaras e não pode ser alterada depois.',
                 reason: 'A aparência da varinha é escolhida no Olivaras e não pode ser alterada depois.',
             });
         }
 
-        if (!player.gear || typeof player.gear.apply !== 'function') {
-            return done(false, { reason: 'API de vestimentas indisponível.' });
+        const hasGearApi = Boolean(
+            player.gear
+            && (
+                typeof player.gear.apply === 'function'
+                || typeof player.gear.equip === 'function'
+                || typeof player.gear.unequip === 'function'
+            )
+        );
+        if (!hasGearApi) {
+            return done(false, {
+                code: 'GEAR_API_UNAVAILABLE',
+                message: 'API de vestimentas indisponível.',
+                reason: 'API de vestimentas indisponível.',
+            });
         }
 
         const coreApi = getOptApi('hmp-core');
@@ -2548,28 +2638,42 @@ async function handleEquipmentApply(player, rawPayload) {
         }
         const invApi = getOptApi('hmp-inventory');
         const charsApi = getOptApi('viccs-characters');
-        const wearRes = await applyWearableItem(player, { ...req, sourceKey: parsed?.sourceKey || null }, {
+        const wearRes = await applyWearableItem(player, req, {
             invApi,
             charsApi,
             logger,
             activeChar,
         });
         if (wearRes?.ok) {
+            updateEquippedCustomMap(player.id, wearRes);
             try {
                 const invData = invApi?.inventory?.get ? await invApi.inventory.get(player) : null;
                 const baseSnap = {
                     equipped: typeof player.gear?.equipped === 'function' ? player.gear.equipped() : {},
                     availableBySlot: {},
                 };
-                const merged = buildMergedEquipmentSnapshot(baseSnap, invData?.items || []);
+                const merged = buildMergedEquipmentSnapshot(baseSnap, invData?.items || [], getEquippedCustomMap(player.id));
                 player.emit('viccs:ui:equipment:snapshot', JSON.stringify(merged));
             } catch (_) {}
             done(true, wearRes);
         } else {
-            done(false, { code: wearRes?.code, reason: wearRes?.reason || 'Falha ao atualizar aparência.' });
+            done(false, {
+                unequipped: Boolean(wearRes?.unequipped ?? !req.itemId),
+                slot: wearRes?.slot ?? req.slot ?? null,
+                itemId: Object.prototype.hasOwnProperty.call(wearRes || {}, 'itemId') ? wearRes.itemId : (req.itemId ?? null),
+                nativeGearId: wearRes?.nativeGearId ?? null,
+                sourceKey: wearRes?.sourceKey ?? req.sourceKey ?? null,
+                label: wearRes?.label ?? null,
+                variation: Object.prototype.hasOwnProperty.call(wearRes || {}, 'variation') ? wearRes.variation : (req.variation ?? null),
+                equipped: wearRes?.equipped ?? null,
+                code: wearRes?.code || 'GEAR_APPLY_FAILED',
+                message: wearRes?.message || wearRes?.reason || 'Falha ao atualizar aparência.',
+                reason: wearRes?.reason || wearRes?.message || 'Falha ao atualizar aparência.',
+            });
         }
     } catch (error) {
-        done(false, { reason: error instanceof Error ? error.message : 'Falha ao atualizar aparência.' });
+        const msg = error instanceof Error ? error.message : 'Falha ao atualizar aparência.';
+        done(false, { code: 'GEAR_APPLY_EXCEPTION', message: msg, reason: msg });
     }
 }
 
@@ -2587,7 +2691,7 @@ Events.on('viccs:ui:equipment:refresh', (payload) => {
                 equipped: typeof player.gear?.equipped === 'function' ? player.gear.equipped() : {},
                 availableBySlot: {},
             };
-            const merged = buildMergedEquipmentSnapshot(baseSnap, invData?.items || []);
+            const merged = buildMergedEquipmentSnapshot(baseSnap, invData?.items || [], getEquippedCustomMap(player.id));
             player.emit('viccs:ui:equipment:snapshot', JSON.stringify(merged));
         } catch (err) {
             logger.debug(`Erro em viccs:ui:equipment:refresh: ${err instanceof Error ? err.message : String(err)}`);
@@ -3420,6 +3524,7 @@ Events.on('playerDisconnect', (player) => {
     clearWandToggleState(player.id);
     seatingTracker.releasePlayer(player.id);
     openBookPlayers.delete(player.id);
+    equippedCustomByPlayer.delete(player.id);
     for (const key of worldInteractionDeniedLastAt.keys()) {
         if (key.startsWith(`${player.id}:`)) worldInteractionDeniedLastAt.delete(key);
     }
@@ -3450,6 +3555,7 @@ Events.on('resourceStop', (name) => {
         voiceController.stop();
         seatingTracker.clear();
         openBookPlayers.clear();
+        equippedCustomByPlayer.clear();
         worldInteractionDeniedLastAt.clear();
         eyeTargetProviders.clear();
         bookPageProviders.clear();

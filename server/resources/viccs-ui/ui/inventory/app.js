@@ -202,6 +202,7 @@
     const insDropQtyAllBtn = document.getElementById('ins-drop-qty-all');
     const insBtnDrop = document.getElementById('ins-btn-drop');
     const insDropHintEl = document.getElementById('ins-drop-hint');
+    const insBtnEquip = document.getElementById('ins-btn-equip');
     const insBtnUse = document.getElementById('ins-btn-use');
     const insBroomNoteEl = document.getElementById('ins-broom-note');
 
@@ -209,10 +210,49 @@
     const eqSearchEl = document.getElementById('eq-search');
     const eqCatalogListEl = document.getElementById('eq-catalog-list');
     const eqLoadMoreBtn = document.getElementById('eq-load-more');
+    const eqCompareBarEl = document.getElementById('eq-compare-bar');
+    const eqCompareHintEl = document.getElementById('eq-compare-hint');
+    const eqCmpCurIconEl = document.getElementById('eq-cmp-cur-icon');
+    const eqCmpCurNameEl = document.getElementById('eq-cmp-cur-name');
+    const eqCmpCurMetaEl = document.getElementById('eq-cmp-cur-meta');
+    const eqCmpSelIconEl = document.getElementById('eq-cmp-sel-icon');
+    const eqCmpSelNameEl = document.getElementById('eq-cmp-sel-name');
+    const eqCmpSelMetaEl = document.getElementById('eq-cmp-sel-meta');
     const eqSlotsLeftEl = document.getElementById('eq-slots-left');
     const eqSlotsRightEl = document.getElementById('eq-slots-right');
     const avatarHostEl = document.getElementById('inv-avatar-host');
     const statusMsgEl = document.getElementById('inv-status-msg');
+    const invToastEl = document.getElementById('inv-toast');
+    const invToastTextEl = document.getElementById('inv-toast-text');
+
+    const EQ_SLOT_ALIASES = Object.freeze({
+        head: 'Head',
+        face: 'Face',
+        neck: 'Neck',
+        hand: 'Hand',
+        outfit: 'Outfit',
+        back: 'Back',
+    });
+    const KNOWN_WEARABLES = Object.freeze({
+        diagon_school_robes: {
+            slot: 'Back',
+            nativeGearId: 'Back_001_Basic',
+            label: 'Túnica Escolar Simples',
+            icon: `${HL_ICON_BASE}/school-robe.png`,
+            category: 'Equipamentos',
+        },
+    });
+    const EMPTY_SLOT_ICON_FALLBACKS = Object.freeze({
+        Head: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_Empty_Headwear.png',
+        Face: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_Empty_Face.png',
+        Neck: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_Empty_Neck.png',
+        Hand: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_Empty_Jewelry.png',
+        Outfit: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_Empty_Outfit.png',
+        Back: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_Empty_Back.png',
+        Wand: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_Empty_Wand.png',
+        Broom: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_Empty_Broom.png',
+    });
+    const EQ_APPLY_TIMEOUT_MS = 3500;
 
     for (const frame of document.querySelectorAll?.('[data-frame]') || []) {
         window.ViccsOrnaments?.injectFrameCorners?.(frame);
@@ -473,6 +513,154 @@
         } catch (_) { }
     }
 
+    function playEquipChime(kind = 'equip') {
+        try {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            if (!consumeChimeCtx) consumeChimeCtx = new Ctx();
+            if (consumeChimeCtx.state === 'suspended') {
+                void consumeChimeCtx.resume().catch(() => {});
+            }
+            const now = consumeChimeCtx.currentTime;
+            const presets = {
+                equip: { freqs: [523.25, 659.25, 783.99], type: 'triangle', step: 0.05, dur: 0.2, peak: 0.048 },
+                unequip: { freqs: [587.33, 440.0], type: 'sine', step: 0.055, dur: 0.19, peak: 0.04 },
+                error: { freqs: [196.0, 155.56], type: 'sawtooth', step: 0.075, dur: 0.14, peak: 0.03 },
+            };
+            const p = presets[kind] || presets.equip;
+            p.freqs.forEach((hz, idx) => {
+                const start = now + idx * p.step;
+                const osc = consumeChimeCtx.createOscillator();
+                const gain = consumeChimeCtx.createGain();
+                osc.type = p.type;
+                osc.frequency.setValueAtTime(hz, start);
+                gain.gain.setValueAtTime(0.0001, start);
+                gain.gain.exponentialRampToValueAtTime(p.peak, start + 0.015);
+                gain.gain.exponentialRampToValueAtTime(0.0001, start + p.dur);
+                osc.connect(gain);
+                gain.connect(consumeChimeCtx.destination);
+                osc.start(start);
+                osc.stop(start + p.dur + 0.02);
+            });
+        } catch (_) { }
+    }
+
+    function normEqKey(v) {
+        return String(v || '').trim().toLowerCase();
+    }
+
+    function getEmptySlotIcon(slotId) {
+        if (EquipmentAssets?.resolveEmptySlotIcon) {
+            return EquipmentAssets.resolveEmptySlotIcon(slotId);
+        }
+        return EMPTY_SLOT_ICON_FALLBACKS[slotId] || EMPTY_SLOT_ICON_FALLBACKS.Outfit;
+    }
+
+    function normalizeEquippedSlot(raw, slotId = '') {
+        if (raw === null || raw === undefined || raw === false) return null;
+        if (typeof raw === 'string') {
+            const trimmed = raw.trim();
+            if (!trimmed) return null;
+            return {
+                slot: slotId || null,
+                itemId: trimmed,
+                nativeGearId: trimmed,
+                sourceKey: null,
+                name: null,
+                variation: null,
+                label: null,
+                icon: '',
+            };
+        }
+        if (typeof raw === 'object') {
+            const id = String(raw.itemId || raw.nativeGearId || '').trim();
+            const srcKey = String(raw.sourceKey || raw.name || '').trim();
+            const label = raw.label ? String(raw.label).trim() : null;
+            const variation = raw.variation ? String(raw.variation).trim() : null;
+            if (!id && !srcKey && !label) return null;
+            return {
+                ...raw,
+                slot: slotId || raw.slot || null,
+                itemId: id || srcKey || null,
+                nativeGearId: String(raw.nativeGearId || id || '').trim() || null,
+                sourceKey: srcKey || null,
+                name: raw.name ? String(raw.name).trim() : (srcKey || null),
+                variation: variation || null,
+                label,
+                icon: String(raw.icon || '').trim(),
+            };
+        }
+        return null;
+    }
+
+    function normalizeEquippedMap(rawMap) {
+        const out = {};
+        if (!rawMap || typeof rawMap !== 'object') return out;
+        for (const [k, v] of Object.entries(rawMap)) {
+            const normSlot = EQ_SLOT_ALIASES[normEqKey(k)] || k;
+            const entry = normalizeEquippedSlot(v, normSlot);
+            if (entry) out[normSlot] = entry;
+        }
+        return out;
+    }
+
+    function getNormalizedEquipped(slotId) {
+        const raw = state.equipment?.equipped?.[slotId];
+        return normalizeEquippedSlot(raw, slotId);
+    }
+
+    function isGearEntryEquipped(entry, equippedSlot) {
+        const eq = normalizeEquippedSlot(equippedSlot);
+        if (!entry || !eq) return false;
+        const gSrc = normEqKey(entry.sourceKey || entry.name);
+        const eqSrc = normEqKey(eq.sourceKey || eq.name);
+        if (gSrc && eqSrc && gSrc === eqSrc) return true;
+        const gId = normEqKey(entry.nativeGearId || entry.itemId);
+        const eqId = normEqKey(eq.nativeGearId || eq.itemId);
+        if (!gId || !eqId || gId !== eqId) return false;
+        const gVar = normEqKey(entry.variation);
+        const eqVar = normEqKey(eq.variation);
+        // Se g.variation existir e equippedSlot.variation estiver vazio/ausente, ainda dá match pelo itemId normalizado
+        if (!gVar || !eqVar) return true;
+        return gVar === eqVar;
+    }
+
+    function resolveWearableMeta(invItem) {
+        if (!invItem || typeof invItem !== 'object') return null;
+        if (isBroomItemClient(invItem)) return null;
+        const rawName = normEqKey(invItem.name || invItem.item || invItem.sourceKey);
+        const known = KNOWN_WEARABLES[rawName] || KNOWN_WEARABLES[normEqKey(invItem.itemId)];
+        const rawSlot = invItem.metadata?.equipSlot || invItem.equipSlot || known?.slot || '';
+        const targetSlot = EQ_SLOT_ALIASES[normEqKey(rawSlot)] || null;
+        const hasNativeGearId = Boolean(invItem.metadata?.nativeGearId || invItem.nativeGearId);
+        const isWearable = Boolean(
+            known
+            || normEqKey(invItem.kind) === 'gear'
+            || invItem.metadata?.wearable === true
+            || (rawSlot && targetSlot)
+            || (hasNativeGearId && targetSlot)
+        );
+        if (!isWearable || !targetSlot) return null;
+        const nativeGearId = String(invItem.metadata?.nativeGearId || invItem.nativeGearId || known?.nativeGearId || invItem.itemId || invItem.name || '').trim();
+        const sourceKey = String(invItem.sourceKey || invItem.name || invItem.item || known?.nativeGearId || nativeGearId).trim();
+        return {
+            slot: targetSlot,
+            itemId: nativeGearId,
+            nativeGearId,
+            sourceKey,
+            name: sourceKey,
+            label: String(invItem.metadata?.gearLabel || invItem.gearLabel || invItem.label || known?.label || nativeGearId).trim(),
+            icon: invItem.icon || known?.icon || '',
+            category: invItem.category || known?.category || 'Equipamentos',
+            variation: invItem.variation || null,
+            isCustomWearable: true,
+        };
+    }
+
+    function rowKeyForGear(slot, itemId, variation, sourceKey) {
+        return `${slot}|${normEqKey(sourceKey || itemId)}|${normEqKey(variation)}`;
+    }
+
     const state = {
         mode: 'inventory',
         house: 'gryffindor',
@@ -514,7 +702,15 @@
         eqFilter: 'Outfit',
         eqSearch: '',
         eqLimit: 60,
+        pendingEquip: null,
+        eqDrag: null,
+        eqCompareItem: null,
+        eqSlotAnim: {},
+        eqErrorRowKey: '',
+        eqErrorRowTimer: null,
         statusTimer: null,
+        toastTimer: null,
+        toastHideTimer: null,
         avatarCtrl: null,
     };
 
@@ -568,6 +764,182 @@
             state.statusTimer = null;
             statusMsgEl.classList.add('hidden');
         }, 4200);
+    }
+
+    function showToast(msg, kind = 'info', durationMs = 2800) {
+        if (!invToastEl || !invToastTextEl) return;
+        if (state.toastTimer) {
+            clearTimeout(state.toastTimer);
+            state.toastTimer = null;
+        }
+        if (state.toastHideTimer) {
+            clearTimeout(state.toastHideTimer);
+            state.toastHideTimer = null;
+        }
+        if (!msg) {
+            invToastEl.classList?.add('hidden');
+            invToastEl.classList?.remove('is-leaving', 'is-equip', 'is-unequip', 'is-error', 'is-info');
+            invToastTextEl.textContent = '';
+            return;
+        }
+        invToastTextEl.textContent = String(msg);
+        invToastEl.classList?.remove('hidden', 'is-leaving', 'is-equip', 'is-unequip', 'is-error', 'is-info');
+        invToastEl.classList?.add(`is-${kind}`);
+        state.toastTimer = setTimeout(() => {
+            state.toastTimer = null;
+            invToastEl.classList?.add('is-leaving');
+            state.toastHideTimer = setTimeout(() => {
+                state.toastHideTimer = null;
+                invToastEl.classList?.add('hidden');
+                invToastEl.classList?.remove('is-leaving');
+            }, 240);
+        }, durationMs);
+    }
+
+    function clearPendingEquipState() {
+        if (state.pendingEquip?.timer) {
+            clearTimeout(state.pendingEquip.timer);
+        }
+        state.pendingEquip = null;
+    }
+
+    function triggerSlotAnim(slot, cls, durationMs = 640) {
+        if (!slot || !cls) return;
+        const prev = state.eqSlotAnim[slot];
+        if (prev?.timer) clearTimeout(prev.timer);
+        const timer = setTimeout(() => {
+            if (state.eqSlotAnim[slot]?.cls === cls) {
+                delete state.eqSlotAnim[slot];
+                if (state.mode === 'equipment') renderEquipmentView();
+            }
+        }, durationMs);
+        state.eqSlotAnim[slot] = { cls, timer };
+    }
+
+    function triggerRowErrorShake(rowKey) {
+        if (state.eqErrorRowTimer) {
+            clearTimeout(state.eqErrorRowTimer);
+            state.eqErrorRowTimer = null;
+        }
+        state.eqErrorRowKey = rowKey || '';
+        if (!rowKey) return;
+        state.eqErrorRowTimer = setTimeout(() => {
+            state.eqErrorRowTimer = null;
+            state.eqErrorRowKey = '';
+            if (state.mode === 'equipment') renderEquipmentView();
+        }, 480);
+    }
+
+    function clearEqDragState() {
+        state.eqDrag = null;
+        for (const el of eqCatalogListEl?.querySelectorAll?.('.is-drag-source') || []) {
+            el.classList?.remove('is-drag-source');
+        }
+        for (const el of document.querySelectorAll?.('.eq-slot-box') || []) {
+            el.classList?.remove('is-drop-compatible', 'is-drop-over', 'is-drop-dimmed');
+        }
+    }
+
+    function applyGearEquipment({ slot, itemId, nativeGearId, sourceKey, variation, label, unequip = false }) {
+        if (!slot) return;
+        if (state.pendingEquip) {
+            showStatus('Aguarde a confirmação do equipamento anterior...');
+            return;
+        }
+        const effId = unequip ? null : (nativeGearId || itemId || null);
+        const friendlyLabel = label || (effId
+            ? (EquipmentAssets?.formatGearLabel ? EquipmentAssets.formatGearLabel(slot, effId, variation, null) : effId)
+            : (EquipmentAssets?.SLOT_FRIENDLY_LABELS?.[slot] || slot));
+        const rowKey = rowKeyForGear(slot, effId || itemId, variation, sourceKey);
+
+        const timer = setTimeout(() => {
+            clearPendingEquipState();
+            const msg = 'Tempo esgotado ao aguardar o servidor para atualizar o equipamento.';
+            showStatus(msg);
+            showToast(msg, 'error', 3200);
+            playEquipChime('error');
+            triggerSlotAnim(slot, 'is-error-shake', 460);
+            if (state.mode === 'equipment') renderEquipmentView();
+            else renderInspectPane();
+        }, EQ_APPLY_TIMEOUT_MS);
+
+        state.pendingEquip = {
+            slot,
+            itemId: effId,
+            origItemId: nativeGearId || itemId || null,
+            sourceKey: unequip ? null : (sourceKey || null),
+            variation: unequip ? null : (variation || null),
+            label: friendlyLabel,
+            rowKey,
+            action: unequip ? 'unequip' : 'equip',
+            timer,
+        };
+
+        showStatus(unequip ? `Removendo ${friendlyLabel}...` : `Equipando ${friendlyLabel}...`);
+        send('equipment:apply', {
+            kind: 'gear',
+            slot,
+            itemId: effId,
+            sourceKey: unequip ? null : (sourceKey || null),
+            variation: unequip ? null : (variation || null),
+        });
+        if (state.mode === 'equipment') renderEquipmentView();
+        else renderInspectPane();
+    }
+
+    function updateEqComparePanel(selInfo) {
+        if (!eqCompareBarEl) return;
+        if (!selInfo || state.eqFilter === 'Wand' || state.eqFilter === 'Broom') {
+            eqCompareBarEl.classList?.add('hidden');
+            return;
+        }
+        const slot = selInfo.slot || state.eqFilter;
+        const eqGear = getNormalizedEquipped(slot);
+        eqCompareBarEl.classList?.remove('hidden');
+
+        if (eqCompareHintEl) {
+            eqCompareHintEl.textContent = selInfo.isEquipped
+                ? 'Já equipado neste slot'
+                : (eqGear ? 'Substitui o item atual' : 'Ocupa slot vazio');
+        }
+
+        if (eqGear) {
+            const curLabel = EquipmentAssets?.formatGearLabel
+                ? EquipmentAssets.formatGearLabel(slot, eqGear.nativeGearId || eqGear.itemId, eqGear.variation, eqGear.label)
+                : (eqGear.label || eqGear.nativeGearId || eqGear.itemId || slot);
+            const curCustom = eqGear.icon ? safeIcon(eqGear.icon, eqGear) : '';
+            const curIcon = (curCustom && curCustom !== DEFAULT_ICON)
+                ? curCustom
+                : (EquipmentAssets?.resolveGearIcon
+                    ? EquipmentAssets.resolveGearIcon(slot, eqGear.nativeGearId || eqGear.itemId).src
+                    : getEmptySlotIcon(slot));
+            if (eqCmpCurIconEl) {
+                eqCmpCurIconEl.src = curIcon;
+                eqCmpCurIconEl.classList?.remove('is-empty-slot');
+                eqCmpCurIconEl.onerror = () => warnAndFallbackIcon(eqCmpCurIconEl, curLabel, getEmptySlotIcon(slot));
+            }
+            if (eqCmpCurNameEl) eqCmpCurNameEl.textContent = curLabel;
+            if (eqCmpCurMetaEl) eqCmpCurMetaEl.textContent = 'Equipado';
+        } else {
+            if (eqCmpCurIconEl) {
+                eqCmpCurIconEl.src = getEmptySlotIcon(slot);
+                eqCmpCurIconEl.classList?.add('is-empty-slot');
+            }
+            if (eqCmpCurNameEl) eqCmpCurNameEl.textContent = 'Vazio';
+            if (eqCmpCurMetaEl) eqCmpCurMetaEl.textContent = 'Slot livre';
+        }
+
+        if (eqCmpSelIconEl) {
+            eqCmpSelIconEl.src = selInfo.icon || getEmptySlotIcon(slot);
+            eqCmpSelIconEl.classList?.remove('is-empty-slot');
+            eqCmpSelIconEl.onerror = () => warnAndFallbackIcon(eqCmpSelIconEl, selInfo.title, getEmptySlotIcon(slot));
+        }
+        if (eqCmpSelNameEl) eqCmpSelNameEl.textContent = selInfo.title || '—';
+        if (eqCmpSelMetaEl) {
+            const origin = selInfo.isCustomWearable ? 'Mochila' : 'Armário';
+            const statusText = selInfo.isEquipped ? 'Em Uso' : 'Pronto p/ equipar';
+            eqCmpSelMetaEl.textContent = `${origin} • ${statusText}`;
+        }
     }
 
     function applyTheme(house) {
@@ -1623,6 +1995,41 @@
             insBroomNoteEl.textContent = '';
         }
 
+        if (insBtnEquip) {
+            const wearable = resolveWearableMeta(selected);
+            if (wearable) {
+                const eqSlot = getNormalizedEquipped(wearable.slot);
+                const isEquippedNow = isGearEntryEquipped(wearable, eqSlot);
+                const isApplyingThis = state.pendingEquip && state.pendingEquip.slot === wearable.slot;
+                insBtnEquip.classList?.remove('hidden');
+                insBtnEquip.classList?.toggle('is-equipped-action', isEquippedNow);
+                insBtnEquip.classList?.toggle('is-applying', Boolean(isApplyingThis));
+                insBtnEquip.disabled = Boolean(state.pendingEquip);
+                insBtnEquip.textContent = isApplyingThis
+                    ? (state.pendingEquip.action === 'unequip' ? 'Removendo...' : 'Equipando...')
+                    : (isEquippedNow ? 'Equipado (Remover)' : 'Equipar');
+                insBtnEquip.title = isEquippedNow
+                    ? `Remover ${wearable.label} do espaço ${EquipmentAssets?.SLOT_FRIENDLY_LABELS?.[wearable.slot] || wearable.slot}`
+                    : `Equipar ${wearable.label} em ${EquipmentAssets?.SLOT_FRIENDLY_LABELS?.[wearable.slot] || wearable.slot}`;
+                insBtnEquip.onclick = () => {
+                    applyGearEquipment({
+                        slot: wearable.slot,
+                        itemId: wearable.itemId,
+                        nativeGearId: wearable.nativeGearId,
+                        sourceKey: wearable.sourceKey,
+                        variation: wearable.variation,
+                        label: wearable.label,
+                        unequip: isEquippedNow,
+                    });
+                };
+            } else {
+                insBtnEquip.classList?.add('hidden');
+                insBtnEquip.classList?.remove('is-equipped-action', 'is-applying');
+                insBtnEquip.disabled = false;
+                insBtnEquip.onclick = null;
+            }
+        }
+
         if (insBtnUse) {
             insBtnUse.disabled = false;
             if (isBroom) {
@@ -1714,6 +2121,8 @@
             btn.addEventListener('click', () => {
                 state.eqFilter = t.id;
                 state.eqLimit = 60;
+                state.eqCompareItem = null;
+                clearEqDragState();
                 renderEquipmentView();
             });
             return btn;
@@ -1724,8 +2133,11 @@
         const broomSummary = resolveBroomSummary();
         let rows = [];
         let broomBanner = null;
+        let hasMoreGear = false;
+        let remainingGearCount = 0;
         if (state.eqFilter === 'Broom') {
             eqLoadMoreBtn?.classList.add('hidden');
+            updateEqComparePanel(null);
             const cap = broomSummary.capability || {};
             const canEquip = cap.canEquipServerSide === true;
             const note = document.createElement('div');
@@ -1784,6 +2196,7 @@
             });
         } else if (state.eqFilter === 'Wand') {
             eqLoadMoreBtn?.classList.add('hidden');
+            updateEqComparePanel(null);
             const note = document.createElement('div');
             note.className = 'eq-broom-note';
             const headline = document.createElement('strong');
@@ -1815,26 +2228,18 @@
                 }]
                 : [];
         } else {
-            eqLoadMoreBtn?.classList.add('hidden');
-            const normKey = (v) => String(v || '').trim().toLowerCase();
-            const SLOT_ALIASES = { head: 'Head', face: 'Face', neck: 'Neck', hand: 'Hand', outfit: 'Outfit', back: 'Back' };
-            const KNOWN_WEARABLES = {
-                diagon_school_robes: {
-                    slot: 'Back',
-                    nativeGearId: 'Back_001_Basic',
-                    label: 'Túnica Escolar Simples',
-                    icon: `${HL_ICON_BASE}/school-robe.png`,
-                    category: 'Equipamentos',
-                },
-            };
             const mergedMap = [];
             const matchesGearEntry = (a, b) => {
-                const aSrc = normKey(a.sourceKey || a.name);
-                const bSrc = normKey(b.sourceKey || b.name);
+                const aSrc = normEqKey(a.sourceKey || a.name);
+                const bSrc = normEqKey(b.sourceKey || b.name);
                 if (aSrc && bSrc && aSrc === bSrc) return true;
-                const aId = normKey(a.nativeGearId || a.itemId);
-                const bId = normKey(b.nativeGearId || b.itemId);
-                return Boolean(aId && bId && aId === bId && normKey(a.variation) === normKey(b.variation));
+                const aId = normEqKey(a.nativeGearId || a.itemId);
+                const bId = normEqKey(b.nativeGearId || b.itemId);
+                if (!aId || !bId || aId !== bId) return false;
+                const aVar = normEqKey(a.variation);
+                const bVar = normEqKey(b.variation);
+                if (!aVar || !bVar) return true;
+                return aVar === bVar;
             };
             const pushDeduped = (entry) => {
                 if (!entry || typeof entry !== 'object') return;
@@ -1864,33 +2269,12 @@
             for (const invItem of Array.isArray(state.data.items) ? state.data.items : []) {
                 if (!invItem || typeof invItem !== 'object') continue;
                 if (Number(invItem.amount ?? 1) <= 0) continue;
-                const rawName = normKey(invItem.name || invItem.item || invItem.sourceKey);
-                const known = KNOWN_WEARABLES[rawName] || KNOWN_WEARABLES[normKey(invItem.itemId)];
-                const rawSlot = invItem.metadata?.equipSlot || invItem.equipSlot || known?.slot || '';
-                const targetSlot = SLOT_ALIASES[normKey(rawSlot)] || null;
-                const isWearable = Boolean(
-                    known
-                    || normKey(invItem.kind) === 'gear'
-                    || invItem.metadata?.wearable === true
-                    || (invItem.metadata?.equipSlot && targetSlot)
-                );
-                if (!isWearable || targetSlot !== state.eqFilter) continue;
-                const nativeGearId = String(invItem.metadata?.nativeGearId || invItem.nativeGearId || known?.nativeGearId || invItem.itemId || invItem.name || '').trim();
-                const sourceKey = String(invItem.sourceKey || invItem.name || invItem.item || known?.nativeGearId || nativeGearId).trim();
-                pushDeduped({
-                    itemId: nativeGearId,
-                    nativeGearId,
-                    sourceKey,
-                    name: sourceKey,
-                    label: String(invItem.metadata?.gearLabel || invItem.gearLabel || invItem.label || known?.label || nativeGearId).trim(),
-                    icon: invItem.icon || known?.icon || '',
-                    category: invItem.category || known?.category || 'Equipamentos',
-                    variation: invItem.variation || null,
-                    isCustomWearable: true,
-                });
+                const wearable = resolveWearableMeta(invItem);
+                if (!wearable || wearable.slot !== state.eqFilter) continue;
+                pushDeduped(wearable);
             }
 
-            const equippedSlot = eq.equipped?.[state.eqFilter] || null;
+            const equippedSlot = getNormalizedEquipped(state.eqFilter);
             const filtered = state.eqSearch
                 ? mergedMap.filter((g) => {
                     const label = EquipmentAssets?.formatGearLabel
@@ -1900,16 +2284,18 @@
                 })
                 : mergedMap;
 
+            remainingGearCount = Math.max(0, filtered.length - state.eqLimit);
+            hasMoreGear = remainingGearCount > 0;
+            if (eqLoadMoreBtn) {
+                eqLoadMoreBtn.classList?.toggle('hidden', !hasMoreGear);
+                if (hasMoreGear) {
+                    eqLoadMoreBtn.textContent = `Carregar mais estilos (${remainingGearCount} restante${remainingGearCount === 1 ? '' : 's'})`;
+                }
+            }
+
             rows = filtered.slice(0, state.eqLimit).map((g) => {
                 const effId = g.nativeGearId || g.itemId;
-                const gSrc = normKey(g.sourceKey || g.name);
-                const eqSrc = normKey(equippedSlot?.sourceKey || equippedSlot?.name);
-                const isEquipped = Boolean(
-                    equippedSlot && (
-                        (eqSrc && gSrc && eqSrc === gSrc)
-                        || ((equippedSlot.itemId === effId || equippedSlot.nativeGearId === effId) && (!g.variation || equippedSlot.variation === g.variation))
-                    )
-                );
+                const isEquipped = isGearEntryEquipped(g, equippedSlot);
                 const gearLabel = (g.isCustomWearable && g.label)
                     ? g.label
                     : (EquipmentAssets?.formatGearLabel
@@ -1922,34 +2308,134 @@
                         ? EquipmentAssets.resolveGearIcon(state.eqFilter, effId)
                         : { src: customIcon || DEFAULT_ICON, isFallback: !customIcon });
                 const friendlyCat = EquipmentAssets?.SLOT_FRIENDLY_LABELS?.[state.eqFilter] || state.eqFilter;
+                const rk = rowKeyForGear(state.eqFilter, effId, g.variation, g.sourceKey || g.name);
+                const isApplyingRow = Boolean(
+                    state.pendingEquip
+                    && state.pendingEquip.slot === state.eqFilter
+                    && (
+                        state.pendingEquip.rowKey === rk
+                        || (state.pendingEquip.action === 'unequip' && isEquipped)
+                    )
+                );
+                const isErrorRow = Boolean(state.eqErrorRowKey && state.eqErrorRowKey === rk);
                 return {
+                    rowKey: rk,
+                    slot: state.eqFilter,
+                    itemId: effId,
+                    nativeGearId: g.nativeGearId || effId,
+                    sourceKey: g.sourceKey || g.name || null,
+                    variation: g.variation || null,
+                    isCustomWearable: Boolean(g.isCustomWearable),
                     title: gearLabel,
                     sub: friendlyCat,
                     icon: gearIcon.src,
                     isEquipped,
+                    isApplying: isApplyingRow,
+                    isErrorShake: isErrorRow,
+                    isDraggable: true,
+                    badgeText: isApplyingRow
+                        ? (state.pendingEquip?.action === 'unequip' ? 'Removendo' : 'Aplicando')
+                        : (isEquipped ? 'Em Uso' : 'Equipar'),
                     onClick: () => {
-                        showStatus(`Equipando ${gearLabel}...`);
-                        send('equipment:apply', {
-                            kind: 'gear',
+                        state.eqCompareItem = {
+                            slot: state.eqFilter,
+                            title: gearLabel,
+                            icon: gearIcon.src,
+                            isEquipped,
+                            isCustomWearable: Boolean(g.isCustomWearable),
+                        };
+                        updateEqComparePanel(state.eqCompareItem);
+                        if (isEquipped) {
+                            showStatus(`${gearLabel} já está equipado. Duplo clique para remover.`);
+                            return;
+                        }
+                        applyGearEquipment({
                             slot: state.eqFilter,
                             itemId: effId,
+                            nativeGearId: g.nativeGearId || effId,
                             sourceKey: g.sourceKey || g.name || null,
                             variation: g.variation || null,
+                            label: gearLabel,
+                            unequip: false,
+                        });
+                    },
+                    onDblClick: () => {
+                        applyGearEquipment({
+                            slot: state.eqFilter,
+                            itemId: effId,
+                            nativeGearId: g.nativeGearId || effId,
+                            sourceKey: g.sourceKey || g.name || null,
+                            variation: g.variation || null,
+                            label: gearLabel,
+                            unequip: isEquipped,
                         });
                     },
                 };
             });
+
+            if (state.eqCompareItem && state.eqCompareItem.slot === state.eqFilter) {
+                const match = rows.find((r) => r.title === state.eqCompareItem.title);
+                if (match) {
+                    state.eqCompareItem = {
+                        ...state.eqCompareItem,
+                        isEquipped: match.isEquipped,
+                    };
+                }
+                updateEqComparePanel(state.eqCompareItem);
+            } else if (!state.eqCompareItem) {
+                updateEqComparePanel(null);
+            }
         }
 
         const catNodes = rows.length
             ? rows.map((row) => {
                 const btn = document.createElement('button');
                 btn.type = 'button';
-                btn.className = `eq-item-row ${row.isEquipped ? 'is-equipped' : ''}`.trim();
-                if (row.disabled) btn.disabled = true;
+                btn.className = [
+                    'eq-item-row',
+                    row.isEquipped ? 'is-equipped' : '',
+                    row.isApplying ? 'is-applying' : '',
+                    row.isErrorShake ? 'is-error-shake' : '',
+                ].filter(Boolean).join(' ');
+                if (btn.dataset && row.rowKey) btn.dataset.rowKey = row.rowKey;
+                if (btn.dataset && row.slot) btn.dataset.slot = row.slot;
+                if (row.disabled || row.isApplying) btn.disabled = true;
                 if (row.isReadOnly) {
                     btn.setAttribute?.('aria-description', row.readOnlyDescription || 'Somente leitura — troque pelo menu nativo do jogo');
                 }
+                if (row.isDraggable && !row.disabled && !row.isApplying) {
+                    btn.draggable = true;
+                    btn.setAttribute?.('draggable', 'true');
+                    btn.addEventListener?.('dragstart', (ev) => {
+                        state.eqDrag = {
+                            slot: row.slot,
+                            itemId: row.itemId,
+                            nativeGearId: row.nativeGearId,
+                            sourceKey: row.sourceKey,
+                            variation: row.variation,
+                            label: row.title,
+                        };
+                        btn.classList?.add('is-drag-source');
+                        try {
+                            ev.dataTransfer?.setData?.('text/plain', `${row.slot}:${row.itemId || ''}`);
+                            if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'move';
+                        } catch (_) { }
+                        for (const slotEl of document.querySelectorAll?.('.eq-slot-box') || []) {
+                            const slotName = slotEl.dataset?.slot || '';
+                            if (slotName === row.slot) {
+                                slotEl.classList?.add('is-drop-compatible');
+                                slotEl.classList?.remove('is-drop-dimmed');
+                            } else {
+                                slotEl.classList?.add('is-drop-dimmed');
+                                slotEl.classList?.remove('is-drop-compatible');
+                            }
+                        }
+                    });
+                    btn.addEventListener?.('dragend', () => {
+                        clearEqDragState();
+                    });
+                }
+
                 const meta = document.createElement('div');
                 meta.className = 'eq-item-meta';
                 if (row.icon) {
@@ -1957,7 +2443,7 @@
                     icon.className = 'eq-row-icon';
                     icon.src = row.icon;
                     icon.alt = '';
-                    icon.onerror = () => warnAndFallbackIcon(icon, row.title);
+                    icon.onerror = () => warnAndFallbackIcon(icon, row.title, row.slot ? getEmptySlotIcon(row.slot) : DEFAULT_ICON);
                     meta.appendChild(icon);
                 }
                 const textWrap = document.createElement('div');
@@ -1974,7 +2460,28 @@
                 tag.className = 'viccs-badge';
                 tag.textContent = row.badgeText || (row.isEquipped ? 'Em Uso' : 'Equipar');
                 btn.append(meta, tag);
+                if (row.slot && !row.isReadOnly) {
+                    const previewCompare = () => {
+                        const info = {
+                            slot: row.slot,
+                            title: row.title,
+                            icon: row.icon,
+                            isEquipped: row.isEquipped,
+                            isCustomWearable: row.isCustomWearable,
+                        };
+                        state.eqCompareItem = info;
+                        updateEqComparePanel(info);
+                    };
+                    btn.addEventListener?.('mouseenter', previewCompare);
+                    btn.addEventListener?.('focus', previewCompare);
+                }
                 btn.addEventListener('click', row.onClick);
+                if (row.onDblClick) {
+                    btn.addEventListener('dblclick', (ev) => {
+                        ev.preventDefault?.();
+                        row.onDblClick();
+                    });
+                }
                 return btn;
             })
             : [(() => {
@@ -1995,60 +2502,90 @@
         const rightNodes = [];
         const broomCanEquip = broomSummary.capability?.canEquipServerSide === true;
         for (const def of SLOT_DEFS) {
+            let current = 'Vazio';
+            let thumbInfo = null;
+            let isFilled = false;
+            let badgeText = '';
+            let badgeReadOnly = false;
+            const eqGear = (!def.isBroom && !def.isWand) ? getNormalizedEquipped(def.id) : null;
+
+            if (def.isBroom) {
+                isFilled = Boolean(broomSummary.equippedItem);
+                current = broomSummary.equippedItem?.label
+                    || (broomSummary.count > 0 ? `${broomSummary.count} vassoura(s) guardada(s)` : 'Vazio');
+                thumbInfo = broomSummary.equippedItem
+                    ? { src: safeIcon(broomSummary.equippedItem.icon, broomSummary.equippedItem), isFallback: false, isEmpty: false }
+                    : { src: getEmptySlotIcon('Broom'), isFallback: false, isEmpty: true };
+                if (isFilled) {
+                    badgeText = 'Em Uso';
+                    badgeReadOnly = !broomCanEquip;
+                }
+            } else if (def.isWand) {
+                isFilled = Boolean(eq.wandStyle);
+                current = eq.wandStyle
+                    ? (EquipmentAssets?.formatWandStyleLabel
+                        ? EquipmentAssets.formatWandStyleLabel(eq.wandStyle)
+                        : eq.wandStyle)
+                    : 'Padrão de Hogwarts';
+                thumbInfo = eq.wandStyle
+                    ? (EquipmentAssets?.resolveWandStyleIcon
+                        ? { ...EquipmentAssets.resolveWandStyleIcon(eq.wandStyle), isEmpty: false }
+                        : { src: getEmptySlotIcon('Wand'), isFallback: true, isEmpty: false })
+                    : { src: getEmptySlotIcon('Wand'), isFallback: false, isEmpty: true };
+                if (isFilled) {
+                    badgeText = 'Definida';
+                    badgeReadOnly = true;
+                }
+            } else if (eqGear) {
+                isFilled = true;
+                current = EquipmentAssets?.formatGearLabel
+                    ? EquipmentAssets.formatGearLabel(def.id, eqGear.nativeGearId || eqGear.itemId, eqGear.variation, eqGear.label)
+                    : (eqGear.label || eqGear.nativeGearId || eqGear.itemId || def.label);
+                const eqCustomIcon = eqGear.icon ? safeIcon(eqGear.icon, eqGear) : '';
+                thumbInfo = (eqCustomIcon && eqCustomIcon !== DEFAULT_ICON)
+                    ? { src: eqCustomIcon, isFallback: false, isEmpty: false }
+                    : (EquipmentAssets?.resolveGearIcon
+                        ? { ...EquipmentAssets.resolveGearIcon(def.id, eqGear.nativeGearId || eqGear.itemId), isEmpty: false }
+                        : { src: getEmptySlotIcon(def.id), isFallback: true, isEmpty: false });
+                badgeText = 'Equipado';
+            } else {
+                thumbInfo = { src: getEmptySlotIcon(def.id), isFallback: false, isEmpty: true };
+            }
+
+            const isApplyingSlot = Boolean(state.pendingEquip && state.pendingEquip.slot === def.id);
+            const animCls = state.eqSlotAnim[def.id]?.cls || '';
+            const isReadOnlySlot = Boolean(def.isWand || (def.isBroom && !broomCanEquip));
+
             const box = document.createElement('div');
+            if (box.dataset) box.dataset.slot = def.id;
+            box.tabIndex = 0;
+            box.setAttribute?.('role', 'button');
+            box.setAttribute?.('aria-label', `${def.label}: ${current}${badgeText ? ` (${badgeText})` : ''}`);
             box.className = [
                 'eq-slot-box',
+                isFilled ? 'is-filled' : 'is-empty',
                 state.eqFilter === def.id ? 'is-active' : '',
-                (def.isWand || (def.isBroom && !broomCanEquip)) ? 'is-readonly' : '',
+                isReadOnlySlot ? 'is-readonly' : '',
+                isApplyingSlot ? 'is-applying' : '',
+                animCls,
             ].filter(Boolean).join(' ');
 
             const kicker = document.createElement('span');
             kicker.className = 'eq-slot-kicker';
             kicker.textContent = def.label;
 
-            let current = 'Vazio';
-            let thumbInfo = null;
-            if (def.isBroom) {
-                current = broomSummary.equippedItem?.label
-                    || (broomSummary.count > 0 ? `${broomSummary.count} vassoura(s) guardada(s)` : 'Nenhuma vassoura');
-                thumbInfo = broomSummary.equippedItem
-                    ? { src: safeIcon(broomSummary.equippedItem.icon, broomSummary.equippedItem), isFallback: false }
-                    : {
-                        src: EquipmentAssets?.EQUIPMENT_CATEGORY_ICONS?.Broom || `${BROOM_ICON_BASE}/moontrimmer.jpg`,
-                        isFallback: true,
-                    };
-            } else if (def.isWand) {
-                current = eq.wandStyle
-                    ? (EquipmentAssets?.formatWandStyleLabel
-                        ? EquipmentAssets.formatWandStyleLabel(eq.wandStyle)
-                        : eq.wandStyle)
-                    : 'Padrão de Hogwarts';
-                thumbInfo = EquipmentAssets?.resolveWandStyleIcon
-                    ? EquipmentAssets.resolveWandStyleIcon(eq.wandStyle)
-                    : { src: 'fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_Category_WandStyle.png', isFallback: true };
-            } else {
-                const eqGear = eq.equipped?.[def.id] || null;
-                if (eqGear) {
-                    current = EquipmentAssets?.formatGearLabel
-                        ? EquipmentAssets.formatGearLabel(def.id, eqGear.nativeGearId || eqGear.itemId, eqGear.variation, eqGear.label)
-                        : (eqGear.label || eqGear.nativeGearId || eqGear.itemId || def.label);
-                    const eqCustomIcon = eqGear.icon ? safeIcon(eqGear.icon, eqGear) : '';
-                    thumbInfo = (eqCustomIcon && eqCustomIcon !== DEFAULT_ICON)
-                        ? { src: eqCustomIcon, isFallback: false }
-                        : (EquipmentAssets?.resolveGearIcon
-                            ? EquipmentAssets.resolveGearIcon(def.id, eqGear.nativeGearId || eqGear.itemId)
-                            : { src: DEFAULT_ICON, isFallback: true });
-                }
-            }
-
             const mainWrap = document.createElement('div');
             mainWrap.className = 'eq-slot-main';
             if (thumbInfo?.src) {
                 const thumb = document.createElement('img');
-                thumb.className = `eq-slot-thumb${thumbInfo.isFallback ? ' is-fallback' : ''}`;
+                thumb.className = [
+                    'eq-slot-thumb',
+                    thumbInfo.isEmpty ? 'is-empty-slot' : '',
+                    thumbInfo.isFallback && !thumbInfo.isEmpty ? 'is-fallback' : '',
+                ].filter(Boolean).join(' ');
                 thumb.src = thumbInfo.src;
                 thumb.alt = '';
-                thumb.onerror = () => warnAndFallbackIcon(thumb, def.id, EquipmentAssets?.EQUIPMENT_CATEGORY_ICONS?.[def.id] || DEFAULT_ICON);
+                thumb.onerror = () => warnAndFallbackIcon(thumb, def.id, getEmptySlotIcon(def.id));
                 mainWrap.appendChild(thumb);
             }
 
@@ -2077,29 +2614,90 @@
                         ? `Menu do jogo • ${broomSummary.count} poss.`
                         : 'Somente leitura • Menu do jogo');
                 copyWrap.appendChild(sub);
+            } else if (badgeText) {
+                const badge = document.createElement('span');
+                badge.className = `eq-slot-badge${badgeReadOnly ? ' is-readonly' : ''}`;
+                badge.textContent = badgeText;
+                copyWrap.appendChild(badge);
+            }
+
+            if ((def.isWand || def.isBroom) && badgeText) {
+                const badge = document.createElement('span');
+                badge.className = `eq-slot-badge${badgeReadOnly ? ' is-readonly' : ''}`;
+                badge.textContent = badgeText;
+                copyWrap.appendChild(badge);
             }
 
             mainWrap.appendChild(copyWrap);
             box.appendChild(mainWrap);
 
-            if (!def.isWand && !def.isBroom && eq.equipped?.[def.id]) {
+            if (!def.isWand && !def.isBroom && eqGear) {
                 const clr = document.createElement('button');
                 clr.type = 'button';
                 clr.className = 'eq-unequip-btn';
                 clr.title = `Desequipar ${def.label}`;
+                clr.setAttribute?.('aria-label', `Desequipar ${def.label}`);
                 clr.textContent = '×';
                 clr.addEventListener('click', (ev) => {
                     ev.stopPropagation();
-                    showStatus(`Removendo ${def.label}...`);
-                    send('equipment:apply', { kind: 'gear', slot: def.id, itemId: null });
+                    applyGearEquipment({
+                        slot: def.id,
+                        itemId: eqGear.itemId,
+                        nativeGearId: eqGear.nativeGearId,
+                        sourceKey: eqGear.sourceKey,
+                        variation: eqGear.variation,
+                        label: current,
+                        unequip: true,
+                    });
                 });
                 box.appendChild(clr);
+            }
+
+            // Drag & drop target handlers for gear slots
+            if (!def.isWand && !def.isBroom) {
+                box.addEventListener?.('dragover', (ev) => {
+                    if (!state.eqDrag || state.eqDrag.slot !== def.id) return;
+                    ev.preventDefault?.();
+                    try {
+                        if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+                    } catch (_) { }
+                    box.classList?.add('is-drop-over');
+                });
+                box.addEventListener?.('dragleave', () => {
+                    box.classList?.remove('is-drop-over');
+                });
+                box.addEventListener?.('drop', (ev) => {
+                    ev.preventDefault?.();
+                    box.classList?.remove('is-drop-over');
+                    const payload = state.eqDrag;
+                    clearEqDragState();
+                    if (!payload || payload.slot !== def.id) return;
+                    applyGearEquipment({
+                        slot: payload.slot,
+                        itemId: payload.itemId,
+                        nativeGearId: payload.nativeGearId,
+                        sourceKey: payload.sourceKey,
+                        variation: payload.variation,
+                        label: payload.label,
+                        unequip: false,
+                    });
+                });
             }
 
             box.addEventListener('click', () => {
                 state.eqFilter = def.id;
                 state.eqLimit = 60;
+                state.eqCompareItem = null;
                 renderEquipmentView();
+            });
+            box.addEventListener?.('keydown', (ev) => {
+                if (ev.key === 'Enter' || ev.key === ' ') {
+                    ev.preventDefault?.();
+                    state.eqFilter = def.id;
+                    state.eqLimit = 60;
+                    state.eqCompareItem = null;
+                    renderEquipmentView();
+                }
             });
 
             if (def.col === 'left') leftNodes.push(box);
@@ -2218,6 +2816,10 @@
     eqSearchEl?.addEventListener('input', (ev) => {
         state.eqSearch = String(ev.target.value || '').trim().toLowerCase();
         state.eqLimit = 60;
+        renderEquipmentView();
+    });
+    eqLoadMoreBtn?.addEventListener('click', () => {
+        state.eqLimit += 60;
         renderEquipmentView();
     });
 
@@ -2350,16 +2952,90 @@
         if (state.mode === 'inventory') renderInventoryView();
     });
     window.addEventListener('viccs:equipment:snapshot', (ev) => {
-        state.equipment = { ...state.equipment, ...(ev.detail || {}) };
+        const detail = ev.detail || {};
+        const nextEquipped = detail.equipped !== undefined
+            ? normalizeEquippedMap(detail.equipped)
+            : normalizeEquippedMap(state.equipment.equipped);
+        state.equipment = {
+            ...state.equipment,
+            ...detail,
+            equipped: nextEquipped,
+        };
         if (state.mode === 'equipment') renderEquipmentView();
+        else renderInspectPane();
     });
     window.addEventListener('viccs:equipment:result', (ev) => {
         const res = ev.detail || {};
-        if (!res.ok) {
-            showStatus(res.reason || 'Falha ao atualizar aparência.');
-        } else {
-            showStatus(res.kind === 'wand' ? `Varinha alterada: ${res.style}` : 'Equipamento atualizado no personagem.');
+        const pending = state.pendingEquip;
+        clearPendingEquipState();
+        const slot = EQ_SLOT_ALIASES[normEqKey(res.slot)] || res.slot || pending?.slot || null;
+        const itemLabel = String(
+            res.label
+            || res.gearLabel
+            || (res.itemId && EquipmentAssets?.formatGearLabel
+                ? EquipmentAssets.formatGearLabel(slot, res.itemId, res.variation, null)
+                : '')
+            || pending?.label
+            || (slot ? (EquipmentAssets?.SLOT_FRIENDLY_LABELS?.[slot] || slot) : 'item')
+        ).trim();
+
+        if (res.ok !== true) {
+            const errMsg = res.message || res.reason || 'Não foi possível equipar este item.';
+            showStatus(errMsg);
+            showToast(errMsg, 'error', 3400);
+            playEquipChime('error');
+            if (slot) triggerSlotAnim(slot, 'is-error-shake', 480);
+            const errKey = pending?.rowKey || (slot ? rowKeyForGear(slot, res.itemId, res.variation, res.sourceKey) : '');
+            if (errKey) triggerRowErrorShake(errKey);
+            if (state.mode === 'equipment') renderEquipmentView();
+            else renderInspectPane();
+            return;
         }
+
+        if (res.kind === 'wand') {
+            const wandMsg = `Varinha alterada: ${res.style}`;
+            showStatus(wandMsg);
+            showToast(wandMsg, 'equip', 2800);
+            playEquipChime('equip');
+            if (state.mode === 'equipment') renderEquipmentView();
+            return;
+        }
+
+        const isUnequip = res.unequipped === true;
+        if (slot) {
+            const nextEquipped = { ...(state.equipment.equipped || {}) };
+            if (isUnequip) {
+                delete nextEquipped[slot];
+            } else {
+                const normItem = normalizeEquippedSlot({
+                    itemId: res.itemId || pending?.origItemId || res.nativeGearId || null,
+                    nativeGearId: res.nativeGearId || res.itemId || pending?.origItemId || null,
+                    sourceKey: res.sourceKey || pending?.sourceKey || null,
+                    variation: res.variation ?? pending?.variation ?? null,
+                    label: res.label || res.gearLabel || pending?.label || null,
+                    icon: res.icon || '',
+                }, slot);
+                if (normItem) nextEquipped[slot] = normItem;
+            }
+            state.equipment = { ...state.equipment, equipped: nextEquipped };
+        }
+
+        if (isUnequip) {
+            const msg = `Removido: ${itemLabel}`;
+            showStatus(msg);
+            showToast(msg, 'unequip', 2600);
+            playEquipChime('unequip');
+            if (slot) triggerSlotAnim(slot, 'is-unequip-fade', 540);
+        } else {
+            const msg = `Equipado: ${itemLabel}`;
+            showStatus(msg);
+            showToast(msg, 'equip', 2800);
+            playEquipChime('equip');
+            if (slot) triggerSlotAnim(slot, 'is-equip-flash', 640);
+        }
+
+        if (state.mode === 'equipment') renderEquipmentView();
+        else renderInspectPane();
     });
 
     send('ready');

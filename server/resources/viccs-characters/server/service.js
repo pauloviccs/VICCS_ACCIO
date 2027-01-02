@@ -613,7 +613,7 @@ function inferGearSlotFromRow(row = {}) {
 /**
  * Monta snapshot autoritativo de todos os slots de roupa equipados no personagem.
  */
-function buildGearSnapshotFromState({ equipped = null, nativeRows = [] } = {}) {
+function buildGearSnapshotFromState({ equipped = null, nativeRows = [], allowUnverified = false } = {}) {
     const rows = Array.isArray(nativeRows) ? nativeRows : [];
     const rowBySlotAndId = new Map();
     const fallbackBySlot = {};
@@ -644,8 +644,9 @@ function buildGearSnapshotFromState({ equipped = null, nativeRows = [] } = {}) {
         if (hasEquippedObj) {
             const parsed = extractSlotItemEntry(equipped[slot]);
             const matched = parsed.itemId ? rowBySlotAndId.get(`${slot}:${parsed.itemId}`) : null;
-            // Nunca persiste gear fantasma do pawn padrao (ex.: coat sem posse real no inventario)
-            const isOwnedOrUnverified = Boolean(parsed.itemId && (!hasOwnedGearRows || matched));
+            // Nunca persiste gear fantasma do pawn padrao (ex.: coat sem posse real no inventario),
+            // salvo quando allowUnverified=true (troca explicita via UI antes do host atualizar list())
+            const isOwnedOrUnverified = Boolean(parsed.itemId && (allowUnverified || !hasOwnedGearRows || matched));
             slots[slot] = isOwnedOrUnverified ? parsed.itemId : null;
             if (isOwnedOrUnverified) {
                 const variation = parsed.variation || (matched?.variation ? String(matched.variation).trim() : null);

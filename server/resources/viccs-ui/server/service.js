@@ -816,12 +816,15 @@ function normalizeEquipmentRequest(raw = {}) {
     if (!GEAR_SLOT_SET.has(slot)) return null;
     const itemId = raw.itemId ? String(raw.itemId).trim().slice(0, 96) : null;
     const variation = raw.variation ? String(raw.variation).trim().slice(0, 96) : null;
-    return {
+    const sourceKeyRaw = raw.sourceKey ? String(raw.sourceKey).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 96) : '';
+    const normalized = {
         kind: 'gear',
         slot,
         itemId,
         variation,
     };
+    if (sourceKeyRaw) normalized.sourceKey = sourceKeyRaw;
+    return normalized;
 }
 
 /**

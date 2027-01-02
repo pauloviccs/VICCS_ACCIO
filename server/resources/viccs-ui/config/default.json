@@ -87,6 +87,9 @@
     "bookOpen": "open",
     "bookClose": "close",
     "denied": "close",
+    "equip": "cauldron",
+    "unequip": "close",
+    "equipError": "close",
     "levelUp": ""
   },
   "logout": {

@@ -1161,11 +1161,68 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
     const HMP_LOOK_KEY = 'look';
     const hydratedPlayers = new Set();
     const restoringGearPlayers = new Set();
+    const restoringGeneration = new Map();
+    let restoreGenerationSeq = 0;
+    const EQUIPMENT_APPLY_GRACE_MS = 30000;
+    const appliedEquipmentSlotsByPlayer = new Map();
     const stealthPlayers = new Set();
     const stealthSnapshots = new Map();
     const stealthRestoreTimers = new Map();
     const gearSettleTimers = new Map();
     const gearSaveTimers = new Map();
+
+    function bumpRestoreGeneration(playerId) {
+        const pid = Number(playerId);
+        const nextGen = ++restoreGenerationSeq;
+        restoringGeneration.set(pid, nextGen);
+        return nextGen;
+    }
+
+    function cancelPendingGearRestore(playerId) {
+        bumpRestoreGeneration(playerId);
+        const timer = gearSettleTimers.get(playerId);
+        if (timer) {
+            if (Array.isArray(timer)) {
+                for (const t of timer) clearTimeout(t);
+            } else {
+                clearTimeout(timer);
+            }
+            gearSettleTimers.delete(playerId);
+        }
+        restoringGearPlayers.delete(playerId);
+    }
+
+    function recordAppliedEquipmentSnapshot(playerId, charId, equippedObj, snapshotSlots) {
+        if (!playerId || !charId || !snapshotSlots || typeof snapshotSlots !== 'object') return;
+        const now = Date.now();
+        let entry = appliedEquipmentSlotsByPlayer.get(playerId);
+        if (!entry || Number(entry.characterId) !== Number(charId)) {
+            entry = { characterId: Number(charId), slots: new Map() };
+            appliedEquipmentSlotsByPlayer.set(playerId, entry);
+        }
+        for (const slot of GEAR_SLOTS) {
+            const val = snapshotSlots[slot] ? String(snapshotSlots[slot]).trim() : null;
+            if (val) {
+                entry.slots.set(slot, { itemId: val, at: now });
+            } else if (equippedObj && typeof equippedObj === 'object' && slot in equippedObj) {
+                entry.slots.delete(slot);
+            }
+        }
+        if (entry.slots.size === 0) appliedEquipmentSlotsByPlayer.delete(playerId);
+    }
+
+    function getProtectedAppliedEquipmentItem(playerId, charId, slot) {
+        const entry = appliedEquipmentSlotsByPlayer.get(playerId);
+        if (!entry || Number(entry.characterId) !== Number(charId)) return null;
+        const rec = entry.slots.get(slot);
+        if (!rec) return null;
+        if (Date.now() - rec.at > EQUIPMENT_APPLY_GRACE_MS) {
+            entry.slots.delete(slot);
+            if (entry.slots.size === 0) appliedEquipmentSlotsByPlayer.delete(playerId);
+            return null;
+        }
+        return rec.itemId;
+    }
 
     function clearStealthRestoreTimers(playerId) {
         const list = stealthRestoreTimers.get(playerId);
@@ -1342,7 +1399,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         if (options.immediate) {
             if (touched) {
                 const ch = core.characters?.active ? core.characters.active(player) : null;
-                await syncPlayerGearAndLookSnapshot(player, ch, { force: true, allowAllEmpty: true });
+                await syncPlayerGearAndLookSnapshot(player, ch, { force: true, allowAllEmpty: true, allowUnverified: false });
             }
             return touched;
         }
@@ -1363,7 +1420,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                                 const invApi = getOptApi('hmp-inventory');
                                 await invApi?.native?.save?.(player, ch).catch?.(() => {});
                             }
-                            await syncPlayerGearAndLookSnapshot(player, ch, { force: true, allowAllEmpty: true });
+                            await syncPlayerGearAndLookSnapshot(player, ch, { force: true, allowAllEmpty: true, allowUnverified: false });
                         }
                     } catch (_) {
                         if (idx === delays.length - 1) stealthRestoreTimers.delete(pid);
@@ -1378,6 +1435,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
     }
 
     function clearGearSettleTimer(playerId) {
+        bumpRestoreGeneration(playerId);
         const timer = gearSettleTimers.get(playerId);
         if (timer) {
             if (Array.isArray(timer)) {
@@ -1415,17 +1473,70 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         }
     }
 
-    async function syncPlayerGearAndLookSnapshot(player, explicitCharacter = null, { force = false, allowAllEmpty = false } = {}) {
+    async function syncPlayerGearAndLookSnapshot(player, explicitCharacter = null, options = {}) {
+        const isTwoArgOpts = Boolean(
+            explicitCharacter
+            && typeof explicitCharacter === 'object'
+            && !('id' in explicitCharacter)
+            && (
+                'force' in explicitCharacter
+                || 'allowAllEmpty' in explicitCharacter
+                || 'allowUnverified' in explicitCharacter
+                || 'cancelRestore' in explicitCharacter
+                || 'fromEquipmentApply' in explicitCharacter
+            ),
+        );
+        const resolvedCharacter = isTwoArgOpts ? null : explicitCharacter;
+        const resolvedOpts = isTwoArgOpts ? explicitCharacter : (options && typeof options === 'object' ? options : {});
+        const {
+            force = false,
+            allowAllEmpty = false,
+            cancelRestore = undefined,
+            fromEquipmentApply = false,
+        } = resolvedOpts;
+
         if (!player || creatorBackdropStates.has(player.id) || pendingCreatorClaims.has(player.id)) return false;
         if (!force && (restoringGearPlayers.has(player.id) || stealthPlayers.has(player.id))) return false;
-        const character = explicitCharacter || (core.characters?.active ? core.characters.active(player) : null);
+        if (force && cancelRestore !== false) {
+            cancelPendingGearRestore(player.id);
+        }
+        const character = resolvedCharacter || (core.characters?.active ? core.characters.active(player) : null);
         const charId = Number(character?.id || 0);
         if (!charId || !core.metadata?.setCharacter) return false;
+
+        const shouldAllowUnverified = resolvedOpts.allowUnverified === true
+            || fromEquipmentApply === true
+            || (force === true && resolvedOpts.allowUnverified === undefined && cancelRestore !== false);
 
         try {
             const equipped = readPlayerEquippedGear(player);
             const nativeRows = typeof player.inventory?.list === 'function' ? player.inventory.list() : [];
-            const snapshot = buildGearSnapshotFromState({ equipped, nativeRows });
+            const snapshot = buildGearSnapshotFromState({ equipped, nativeRows, allowUnverified: shouldAllowUnverified });
+
+            // Preserva roupas aplicadas via equipment:apply caso inventory.list() ainda nao reflita o item
+            if (!shouldAllowUnverified && equipped && typeof equipped === 'object') {
+                for (const slot of GEAR_SLOTS) {
+                    if (snapshot.slots[slot]) continue;
+                    const protectedId = getProtectedAppliedEquipmentItem(player.id, charId, slot);
+                    if (!protectedId) continue;
+                    const rawSlot = equipped[slot];
+                    const liveId = rawSlot && typeof rawSlot === 'object'
+                        ? String(rawSlot.itemId || rawSlot.id || '').trim()
+                        : (typeof rawSlot === 'string' ? rawSlot.trim() : '');
+                    if (liveId === protectedId) {
+                        snapshot.slots[slot] = protectedId;
+                        const liveVar = rawSlot && typeof rawSlot === 'object' && rawSlot.variation
+                            ? String(rawSlot.variation).trim()
+                            : null;
+                        if (liveVar) snapshot.variations[slot] = liveVar;
+                    }
+                }
+            }
+
+            if (shouldAllowUnverified) {
+                recordAppliedEquipmentSnapshot(player.id, charId, equipped, snapshot.slots);
+            }
+
             const hasAnySlot = Object.values(snapshot.slots).some(Boolean);
             if (hasAnySlot || (allowAllEmpty && snapshot.hasExplicitState)) {
                 await core.metadata.setCharacter(charId, GEAR_SNAPSHOT_KEY, snapshot);
@@ -1492,6 +1603,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
     async function restoreSavedCharacterGearOnSpawn(player, character) {
         const charId = Number(character?.id || 0);
         if (!player || !charId) return { hasSavedGear: false, restored: false };
+        const startGen = restoringGeneration.get(player.id) || 0;
 
         let savedSnapshot = null;
         try {
@@ -1501,6 +1613,9 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             }
         } catch (_) {
             savedSnapshot = null;
+        }
+        if ((restoringGeneration.get(player.id) || 0) !== startGen) {
+            return { hasSavedGear: false, restored: false, cancelled: true };
         }
 
         const nativeRows = typeof player.inventory?.list === 'function' ? player.inventory.list() : [];
@@ -1513,6 +1628,9 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                 }
             } catch (_) {
                 starter = null;
+            }
+            if ((restoringGeneration.get(player.id) || 0) !== startGen) {
+                return { hasSavedGear: false, restored: false, cancelled: true };
             }
             if (starter?.outfit) {
                 savedSnapshot = {
@@ -1545,6 +1663,9 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             for (const slotName of GEAR_SLOTS) {
                 const val = sanitizedSlots[slotName] ? String(sanitizedSlots[slotName]).trim() : null;
                 if (val && !ownedSet.has(val)) {
+                    // Nao remove slot recem-equipado via equipment:apply se inventory.list() ainda nao refletiu
+                    const protectedId = getProtectedAppliedEquipmentItem(player.id, charId, slotName);
+                    if (protectedId && protectedId === val) continue;
                     sanitizedSlots[slotName] = null;
                     sanitized = true;
                 }
@@ -1556,30 +1677,50 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
         const plan = planGearRestorePatch({ savedSnapshot, currentEquipped, nativeRows, currentLook });
         if (!plan.hasSavedGear) return { hasSavedGear: false, restored: false };
 
+        for (const slotName of Object.keys(plan.diff)) {
+            if (plan.diff[slotName] === null && getProtectedAppliedEquipmentItem(player.id, charId, slotName)) {
+                delete plan.diff[slotName];
+            }
+        }
+        plan.shouldApply = Object.keys(plan.diff).length > 0;
+
+        clearGearSettleTimer(player.id);
+        const myGen = restoringGeneration.get(player.id) || bumpRestoreGeneration(player.id);
         restoringGearPlayers.add(player.id);
         let appliedNow = false;
         if (plan.shouldApply && player.gear) {
             appliedNow = await applyGearDiffSafely(player, plan.diff);
         }
+        if (restoringGeneration.get(player.id) !== myGen) {
+            return { hasSavedGear: true, restored: Boolean(appliedNow), cancelled: true };
+        }
 
-        if (!savedSnapshot?.slots?.Back && player?.gear?.unequip) {
+        if (!savedSnapshot?.slots?.Back && !getProtectedAppliedEquipmentItem(player.id, charId, 'Back') && player?.gear?.unequip) {
             const unequippedBack = await runGearUnequipSlot(player, 'Back');
             if (unequippedBack) appliedNow = true;
+        }
+        if (restoringGeneration.get(player.id) !== myGen) {
+            return { hasSavedGear: true, restored: Boolean(appliedNow), cancelled: true };
         }
 
         // Garante que HMP_LOOK_KEY (hmp-characters:look) nao mantenha entradas fantasma Back_*/Outfit_* em relogs futuros
         if (core.metadata?.getCharacter && core.metadata?.setCharacter) {
             try {
                 const storedLook = await core.metadata.getCharacter(charId, HMP_LOOK_KEY);
+                if (restoringGeneration.get(player.id) !== myGen) {
+                    return { hasSavedGear: true, restored: Boolean(appliedNow), cancelled: true };
+                }
                 const cleanedStored = sanitizeLookGearWithSnapshot(storedLook, savedSnapshot.slots);
                 if (cleanedStored.changed) {
                     await core.metadata.setCharacter(charId, HMP_LOOK_KEY, cleanedStored.look);
                 }
             } catch (_) {}
         }
+        if (restoringGeneration.get(player.id) !== myGen) {
+            return { hasSavedGear: true, restored: Boolean(appliedNow), cancelled: true };
+        }
 
         // Revalidacao em ondas apos WorldReady / CcdWire / Inventory revision 3-4 para evitar reequipamento tardio do Sobretudo
-        clearGearSettleTimer(player.id);
         const timers = [];
         const checkpoints = [1200, 3200, 6500];
         checkpoints.forEach((delayMs, idx) => {
@@ -1587,6 +1728,7 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                 void (async () => {
                     try {
                         if (!isPlayerConnected(player)) return;
+                        if (restoringGeneration.get(player.id) !== myGen) return;
                         const activeNow = core.characters?.active ? core.characters.active(player) : null;
                         if (Number(activeNow?.id || 0) !== charId) return;
                         const liveEq = readPlayerEquippedGear(player);
@@ -1598,23 +1740,36 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                             nativeRows: liveRows,
                             currentLook: liveLook,
                         });
+                        for (const slotName of Object.keys(latePlan.diff)) {
+                            if (getProtectedAppliedEquipmentItem(player.id, charId, slotName)) {
+                                delete latePlan.diff[slotName];
+                            }
+                        }
+                        latePlan.shouldApply = Object.keys(latePlan.diff).length > 0;
+                        if (restoringGeneration.get(player.id) !== myGen) return;
                         if (latePlan.shouldApply && player.gear) {
                             await applyGearDiffSafely(player, latePlan.diff);
-                            if (!savedSnapshot?.slots?.Back) {
+                            if (restoringGeneration.get(player.id) !== myGen) return;
+                            if (!savedSnapshot?.slots?.Back && !getProtectedAppliedEquipmentItem(player.id, charId, 'Back')) {
                                 await runGearUnequipSlot(player, 'Back');
                             }
+                            if (restoringGeneration.get(player.id) !== myGen) return;
                             if (latePlan.hoodUp && typeof player.gear?.setHood === 'function') {
                                 try { player.gear.setHood(true); } catch (_) {}
                             }
                             const invApi = getOptApi('hmp-inventory');
                             await invApi?.native?.save?.(player, character).catch?.(() => {});
                         }
-                        if (idx === checkpoints.length - 1) {
+                        if (idx === checkpoints.length - 1 && restoringGeneration.get(player.id) === myGen) {
+                            gearSettleTimers.delete(player.id);
                             restoringGearPlayers.delete(player.id);
-                            await syncPlayerGearAndLookSnapshot(player, character, { force: true });
+                            await syncPlayerGearAndLookSnapshot(player, character, { force: true, cancelRestore: false, allowUnverified: false });
                         }
                     } catch (_) {
-                        if (idx === checkpoints.length - 1) restoringGearPlayers.delete(player.id);
+                        if (idx === checkpoints.length - 1 && restoringGeneration.get(player.id) === myGen) {
+                            gearSettleTimers.delete(player.id);
+                            restoringGearPlayers.delete(player.id);
+                        }
                     }
                 })();
             }, delayMs);
@@ -1633,7 +1788,9 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
             } catch (_) {}
         }
 
-        void syncPlayerGearAndLookSnapshot(player, character, { force: true });
+        if (restoringGeneration.get(player.id) === myGen) {
+            void syncPlayerGearAndLookSnapshot(player, character, { force: true, cancelRestore: false, allowUnverified: false });
+        }
         return { hasSavedGear: true, restored: Boolean(appliedNow || plan.shouldApply) };
     }
 
@@ -3329,9 +3486,12 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                 clearGearSettleTimer(p.id);
             }
             if (p && ch && hydratedPlayers.has(p.id)) {
-                void syncPlayerGearAndLookSnapshot(p, ch, { force: true });
+                void syncPlayerGearAndLookSnapshot(p, ch, { force: true, allowUnverified: false });
             }
-            if (p) hydratedPlayers.delete(p.id);
+            if (p) {
+                appliedEquipmentSlotsByPlayer.delete(p.id);
+                hydratedPlayers.delete(p.id);
+            }
         });
 
         const scheduleLiveGearPersist = (player) => {
@@ -3380,8 +3540,9 @@ function createHandlers({ hmp, core, houses, viccsCore, viccsUi, database, supab
                 clearStealthRestoreTimers(player.id);
                 clearGearSettleTimer(player.id);
                 if (hydratedPlayers.has(player.id)) {
-                    void syncPlayerGearAndLookSnapshot(player, null, { force: true });
+                    void syncPlayerGearAndLookSnapshot(player, null, { force: true, allowUnverified: false });
                 }
+                appliedEquipmentSlotsByPlayer.delete(player.id);
                 hydratedPlayers.delete(player.id);
                 pendingIntroTriggers.delete(player.id);
                 pendingCreatorClaims.delete(player.id);

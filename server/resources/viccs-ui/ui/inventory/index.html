@@ -10,6 +10,11 @@
 <body>
     <main id="inv-overlay" class="inv-overlay" role="dialog" aria-modal="true" aria-labelledby="inv-title">
         <div class="inv-shell" id="inv-shell">
+            <div id="inv-toast" class="inv-toast hidden" role="status" aria-live="polite" aria-atomic="true">
+                <span id="inv-toast-dot" class="inv-toast-dot" aria-hidden="true"></span>
+                <span id="inv-toast-text" class="inv-toast-text"></span>
+            </div>
+
             <header class="inv-header frame" data-frame>
                 <div class="inv-brand">
                     <img id="inv-crest" class="inv-crest" src="fw://resources/viccs-ui/ui/assets/seals/hogwarts-crest.png" alt="Brasão" />
@@ -167,6 +172,7 @@
                                 <button type="button" id="ins-btn-drop" class="btn-secondary btn-drop-danger btn-full">Largar</button>
                             </div>
                             <div id="ins-drop-hint" class="ins-drop-hint hidden"></div>
+                            <button type="button" id="ins-btn-equip" class="btn-primary btn-full ins-btn-equip hidden">Equipar</button>
                             <button type="button" id="ins-btn-use" class="btn-primary btn-full hidden">Usar / Consumir</button>
                             <div id="ins-radial-box" class="ins-radial-box hidden">
                                 <span class="ins-radial-label">Equipar no Radial (TAB)</span>
@@ -186,6 +192,35 @@
                     <input id="eq-search" class="viccs-field" type="search" placeholder="Filtrar roupa ou estilo de varinha..." aria-label="Filtrar equipamento" />
                     <div id="eq-catalog-list" class="eq-catalog-list"></div>
                     <button type="button" id="eq-load-more" class="btn-secondary hidden">Carregar mais estilos</button>
+                    <section id="eq-compare-bar" class="eq-compare-bar hidden" aria-label="Comparação rápida de equipamento" aria-live="polite">
+                        <div class="eq-compare-header">
+                            <span class="panel-label">COMPARAÇÃO RÁPIDA</span>
+                            <span id="eq-compare-hint" class="eq-compare-hint">Atual vs Selecionado</span>
+                        </div>
+                        <div class="eq-compare-grid">
+                            <div class="eq-compare-col is-current">
+                                <span class="eq-compare-kicker">Atual no slot</span>
+                                <div class="eq-compare-item">
+                                    <img id="eq-cmp-cur-icon" class="eq-compare-icon" src="fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_Empty_Outfit.png" alt="" />
+                                    <div class="eq-compare-copy">
+                                        <strong id="eq-cmp-cur-name" class="eq-compare-name">Vazio</strong>
+                                        <span id="eq-cmp-cur-meta" class="eq-compare-meta">Slot livre</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <span class="eq-compare-arrow" aria-hidden="true">→</span>
+                            <div class="eq-compare-col is-selected">
+                                <span class="eq-compare-kicker">Selecionado</span>
+                                <div class="eq-compare-item">
+                                    <img id="eq-cmp-sel-icon" class="eq-compare-icon" src="fw://resources/viccs-ui/ui/assets/hl/icons/UI_T_Empty_Outfit.png" alt="" />
+                                    <div class="eq-compare-copy">
+                                        <strong id="eq-cmp-sel-name" class="eq-compare-name">—</strong>
+                                        <span id="eq-cmp-sel-meta" class="eq-compare-meta"></span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
                 </aside>
 
                 <div class="eq-center-stage">

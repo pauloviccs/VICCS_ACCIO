@@ -1,5 +1,20 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.80] — 2027-01-02
+
+### Accio RP Launcher `v0.0.11` (`0.0.11.a`): Rework Visual do Wireframe (Frentes A–D + QA + Release Assinada)
+- **Frente A (`IconRail.tsx`, `TitleBar.tsx`):** trilho esquerdo estreito (`64px`) só com ícones, indicador dourado ativo e `aria-current="page"`; cabeçalho limpo (`h-14`, `overflow-hidden`, zero `backdrop-blur-md`) com slots para abas segmentadas, botão compacto `Jogar`/`Verificar` e pílula de conta.
+- **Frente B (`OpeningSplash.tsx`, `HomeSkeleton.tsx`, `HomeStage.tsx`):** abertura minimalista (`850ms`/`180ms`, `duration-0` com `reducedMotion`); skeleton no formato final; hero full-bleed bordô e ouro com máscara suave à esquerda (**costura vertical eliminada**), 2 cards de apoio com chip sem truncamento, grade de novidades e Registro Bruxo compacto.
+- **Frente C (`PlayActionPill.tsx`, `SegmentedTabs.tsx`, `PatchNotesView.tsx`):** botão `Jogar` em pílula (cheio e compacto com barra dourada de progresso), abas segmentadas WAI-ARIA (`Visão geral` / `Notas de atualização`, `motion-reduce:transition-none`) e leitura editorial (`max-w-[760px]`) com `fallbackVersion={displayVersion}`.
+- **Frente D (`AccountPill.tsx`, `AccountDrawer.tsx`, `App.tsx`):** pílula de conta no topo direito e gaveta lateral direita (`340px`, `trap` de foco `Tab`, `Esc`, `reducedMotion` no spinner) preservando login Discord, seletor de personagem aprovado, Cristais, integridade `mods`/`ArcaneMP`/`servidor`, seletor **Destino Staff**, Ajustes, Enviar Log e Logout; `FloatingUpdateToast` oculto quando a gaveta/modal está aberto (`modalOpen={newsCrystalsOpen || accountDrawerOpen || sendLogModalOpen}`); `handleRailSelect('news')` reseta `selectedNewsPostId`.
+- **QA, Testes & Release Assinada (`0.0.11`):**
+  - Verificação visual em `1360×768` e `1920×1080` (`Overview`, `Notas de atualização`, `AccountDrawer`): zero rolagem horizontal visual, zero imagens quebradas, zero erros de console da app, zero marcas Riot, zero emojis e zero texto truncado.
+  - **`22/22` testes Rust (`cargo test -j 1 --lib`)**, **`4/4` testes TS (`clientLogValidation.test.ts`)** e `tsc -b && vite build` (`3,35 s`).
+  - **Instalador NSIS assinado (Minisign `DED6972351D99D15`):** `Accio_RP_Launcher_0.0.11_x64-setup.exe` (`9.265.758` B, SHA-256 `b68330868b78619ae25a686a304ff799daa8afc1797595016b45172191430a5f`) + `.sig` (`452` B, SHA-256 `5885587073a5b936e43c1683b7397ffe97b6af45593fe62b3d3cc7cdf6718beb`) pré-publicados no bucket `launcher-updates` do Supabase Storage (**`HTTP 200` + hash conferido**).
+  - **Virada preservada para a janela:** `staged/latest.json` (`1.611` B, sem BOM) e `staged/manifest.json` (`34.520` B, sem BOM) prontos em [.agent/vps/updates/launcher-0.0.11/](../vps/updates/launcher-0.0.11/README-DEPLOY.md); rollback `0.0.10` preservado em `rollback/`.
+
+---
+
 ## [0.4.79] — 2027-01-02
 
 ### Wave `1.21.1.0.0.14s`: Aba `Atualizar ArcaneMP` no Dashboard + 6 Mods (`Stand Up Straight`, `ForgeFx`, `ImperioCurseColors`, `First Person`, `Director Cam`, `Character` Taxonomy) & `mod_sync.rs`

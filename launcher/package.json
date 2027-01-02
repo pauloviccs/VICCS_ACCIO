@@ -1,8 +1,8 @@
 {
   "name": "accio-rp-launcher",
   "private": true,
-  "version": "0.0.10",
-  "displayVersion": "0.0.10.a",
+  "version": "0.0.11",
+  "displayVersion": "0.0.11.a",
   "description": "Accio RP Launcher — Cliente oficial com sincronizacao automatica de mods, resources e conexao 1-clique para VICCS Accio (ArcaneMP).",
   "type": "module",
   "scripts": {

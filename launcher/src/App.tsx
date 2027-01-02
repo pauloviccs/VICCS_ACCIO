@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Gem, Home, Layers, Newspaper, Settings } from 'lucide-react';
 import {
   AccioNewsPost,
   CharacterApplication,
@@ -28,7 +27,6 @@ import {
   completeOAuthCallback,
   extractDiscordUser,
   fetchUserRole,
-  formatCrystalBalance,
   getMyCrystalWallet,
   getPublishedNews,
   getUserApplications,
@@ -44,7 +42,12 @@ import { resolveApplicationHouse } from './lib/theme';
 import { soundFx } from './lib/sound';
 import { OpeningSplash } from './components/OpeningSplash';
 import { TitleBar } from './components/TitleBar';
-import { SidebarAuthPanel } from './components/SidebarAuthPanel';
+import { IconRail, RailSectionId } from './components/IconRail';
+import { SegmentedTabs, LauncherPrimaryTab } from './components/SegmentedTabs';
+import { PlayActionPill, PlayActionTone } from './components/PlayActionPill';
+import { PatchNotesView } from './components/PatchNotesView';
+import { AccountPill } from './components/AccountPill';
+import { AccountDrawer } from './components/AccountDrawer';
 import { HomeStage } from './components/HomeStage';
 import { ModsSyncStage } from './components/ModsSyncStage';
 import { SettingsStage } from './components/SettingsStage';
@@ -67,6 +70,8 @@ function formatAppError(err: unknown, fallback: string): string {
 export const App: React.FC = () => {
   const [showSplash, setShowSplash] = useState(true);
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
+  const [overviewMode, setOverviewMode] = useState<LauncherPrimaryTab>('overview');
+  const [accountDrawerOpen, setAccountDrawerOpen] = useState(false);
 
   const [settings, setSettings] = useState<LauncherSettings | null>(null);
   const [diagnostics, setDiagnostics] = useState<EnvironmentDiagnostics | null>(null);
@@ -922,209 +927,407 @@ export const App: React.FC = () => {
     }
   };
 
+  const modsPendingCount = useMemo(
+    () =>
+      (syncReport?.mods?.filter((m) => m.status !== 'synced').length || 0) +
+      (syncReport?.missingRuntimeCount || 0),
+    [syncReport]
+  );
+
+  const primaryAction = useMemo<{
+    tone: PlayActionTone;
+    label: string;
+    sublabel: string;
+    disabled: boolean;
+    busy: boolean;
+    progressPercent: number | null;
+    onClick: () => void;
+  }>(() => {
+    const arcanempVer = manifest?.clientRuntime?.arcanempVersion || '1.21.1';
+    const modsTotal = syncReport?.mods?.length || 0;
+    const modsReady = syncReport?.mods?.filter((m) => m.status === 'synced').length || 0;
+
+    if (isLaunching) {
+      return {
+        tone: 'launching',
+        label: 'ENTRANDO...',
+        sublabel: 'Abrindo Hogwarts Legacy · ArcaneMP',
+        disabled: true,
+        busy: true,
+        progressPercent: null,
+        onClick: () => {},
+      };
+    }
+    if (isSyncing) {
+      const pct = typeof syncProgress?.percent === 'number' ? Math.max(0, Math.min(100, syncProgress.percent)) : null;
+      return {
+        tone: 'sync',
+        label: pct !== null ? `SINCRONIZANDO ${Math.round(pct)}%` : 'SINCRONIZANDO...',
+        sublabel: syncProgress?.message || 'Preparando mods e arquivos do jogo',
+        disabled: true,
+        busy: true,
+        progressPercent: pct,
+        onClick: () => {},
+      };
+    }
+    if (systemReadiness.booting || isRefreshingEnv) {
+      return {
+        tone: 'sync',
+        label: 'VERIFICANDO...',
+        sublabel: 'Conferindo servidor, mods e versão',
+        disabled: true,
+        busy: true,
+        progressPercent: null,
+        onClick: () => {},
+      };
+    }
+    if (serverProbe && !serverProbe.online) {
+      return {
+        tone: 'offline',
+        label: 'SERVIDOR OFFLINE',
+        sublabel: `${activeServer?.label || 'Accio RP'} indisponível no momento`,
+        disabled: false,
+        busy: false,
+        progressPercent: null,
+        onClick: () => void refreshLauncherEnvironment(settings?.manifestUrl),
+      };
+    }
+    if (!systemReadiness.allSystemsOnline) {
+      return {
+        tone: 'error',
+        label: 'VERIFICAR',
+        sublabel: systemReadiness.pendingReasons[0] || 'Sistema pendente de verificação',
+        disabled: false,
+        busy: false,
+        progressPercent: null,
+        onClick: () => void refreshLauncherEnvironment(settings?.manifestUrl),
+      };
+    }
+    if (!user) {
+      return {
+        tone: 'login',
+        label: 'ENTRAR',
+        sublabel: 'Conecte sua conta Discord para jogar',
+        disabled: authLoading,
+        busy: authLoading,
+        progressPercent: null,
+        onClick: () => void handleLoginDiscord(),
+      };
+    }
+    if (!activeApp) {
+      return {
+        tone: 'login',
+        label: 'CADASTRAR',
+        sublabel: 'Aprovação do Ministério necessária no site',
+        disabled: false,
+        busy: false,
+        progressPercent: null,
+        onClick: () => setAccountDrawerOpen(true),
+      };
+    }
+    if (!syncReport?.readyToPlay) {
+      return {
+        tone: 'update',
+        label: 'SINCRONIZAR',
+        sublabel: `${modsPendingCount} pendência(s) · v${arcanempVer}`,
+        disabled: false,
+        busy: false,
+        progressPercent: null,
+        onClick: () => void handleSyncNow(),
+      };
+    }
+    return {
+      tone: 'play',
+      label: 'JOGAR',
+      sublabel: `Pronto para jogar · ${modsReady}/${modsTotal} mods · v${arcanempVer}`,
+      disabled: false,
+      busy: false,
+      progressPercent: null,
+      onClick: () => void handlePlayNow(),
+    };
+  }, [
+    activeApp,
+    activeServer?.label,
+    authLoading,
+    handleLoginDiscord,
+    handlePlayNow,
+    handleSyncNow,
+    isLaunching,
+    isRefreshingEnv,
+    isSyncing,
+    manifest?.clientRuntime?.arcanempVersion,
+    modsPendingCount,
+    refreshLauncherEnvironment,
+    serverProbe,
+    settings?.manifestUrl,
+    syncProgress,
+    syncReport,
+    systemReadiness.allSystemsOnline,
+    systemReadiness.booting,
+    systemReadiness.pendingReasons,
+    user,
+  ]);
+
+  const activeRailId: RailSectionId = newsCrystalsOpen
+    ? (newsCrystalsTab === 'crystals' ? 'crystals' : 'news')
+    : sendLogModalOpen
+      ? 'logs'
+      : activeTab;
+
+  const pageTitle = activeTab === 'mods'
+    ? 'Mods & Sincronia'
+    : activeTab === 'settings'
+      ? 'Configurações'
+      : 'Início';
+
+  const handleRailSelect = (id: RailSectionId) => {
+    if (id === 'home') {
+      setNewsCrystalsOpen(false);
+      setSendLogModalOpen(false);
+      setActiveTab('home');
+      return;
+    }
+    if (id === 'news') {
+      setSendLogModalOpen(false);
+      setSelectedNewsPostId(null);
+      setNewsCrystalsTab('news');
+      setNewsCrystalsOpen(true);
+      return;
+    }
+    if (id === 'crystals') {
+      setSendLogModalOpen(false);
+      setNewsCrystalsTab('crystals');
+      setNewsCrystalsOpen(true);
+      return;
+    }
+    if (id === 'logs') {
+      setNewsCrystalsOpen(false);
+      void handleOpenSendClientLog();
+      return;
+    }
+    setNewsCrystalsOpen(false);
+    setSendLogModalOpen(false);
+    setActiveTab(id);
+  };
+
+  const hasAccountNotification = Boolean(updateInfo?.updateAvailable || modsPendingCount > 0);
+  const displayVersion = updateInfo?.currentVersion || '0.0.11.a';
+
   return (
     <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[#0A0808] text-[#F3EDE2]">
       {showSplash && (
         <OpeningSplash
-          displayVersion={updateInfo?.currentVersion || '0.0.10.a'}
+          displayVersion={displayVersion}
           reducedMotion={Boolean(settings?.reducedMotion)}
           onComplete={() => setShowSplash(false)}
         />
       )}
 
-      <TitleBar
-        displayVersion={updateInfo?.currentVersion || '0.0.10.a'}
-        serverProbe={serverProbe}
-        serverLabel={activeServer?.label || 'Accio RP'}
-        updateInfo={updateInfo}
-        onApplyUpdate={handleApplyUpdate}
-        updatingApp={updatingApp}
-        updateProgress={updateProgress}
-        allSystemsOnline={systemReadiness.allSystemsOnline}
-      />
-
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <SidebarAuthPanel
-          user={user}
-          userRole={userRole}
-          authLoading={authLoading}
-          authError={authError}
-          applications={approvedApplications}
-          deletedApplicationsCount={deletedApplications.length}
-          pendingApplicationsCount={nonApprovedApplications.length}
-          selectedApplicationId={selectedAppId}
-          onSelectApplication={setSelectedAppId}
-          onLoginDiscord={handleLoginDiscord}
-          onLogout={handleLogout}
-          onOpenPortal={(url) => void tauriBridge.openExternalUrl(url)}
-          syncReport={syncReport}
-          syncProgress={syncProgress}
-          isSyncing={isSyncing}
-          isLaunching={isLaunching}
-          diagnostics={diagnostics}
-          servers={serverList}
-          selectedServerId={activeServer?.id || 'production'}
-          onSelectServer={(id) => void handleSelectServer(id)}
-          serverProbe={serverProbe}
-          readiness={systemReadiness}
-          soundEnabled={settings?.soundEnabled !== false}
-          onToggleSound={() => {
-            if (settings) {
-              void handleSaveSettings({ ...settings, soundEnabled: !settings.soundEnabled });
-            }
+        <IconRail
+          activeId={activeRailId}
+          onSelect={handleRailSelect}
+          onGoHome={() => {
+            setNewsCrystalsOpen(false);
+            setSendLogModalOpen(false);
+            setActiveTab('home');
+            setOverviewMode('overview');
           }}
-          onSyncNow={() => void handleSyncNow()}
-          onPlayNow={() => void handlePlayNow()}
-          crystalBalance={crystalWallet?.balance ?? null}
-          onOpenCrystals={() => {
-            setNewsCrystalsTab('crystals');
-            setNewsCrystalsOpen(true);
-          }}
+          modsPendingCount={modsPendingCount}
+          hasUnreadNews={newsPosts.length > 0}
+          hasUpdate={Boolean(updateInfo?.updateAvailable)}
         />
 
-        {/* Palco Direito: Navegacao Superior + Conteudo */}
-        <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
-          <nav className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--hair-soft)] bg-[#141010]/85 px-5 py-2.5">
-            <div className="flex items-center gap-1.5 min-w-0">
-              {[
-                { id: 'home' as const, label: 'Início', icon: Home },
-                { id: 'mods' as const, label: 'Mods & Resources', icon: Layers },
-                { id: 'settings' as const, label: 'Ajustes', icon: Settings },
-              ].map((tab) => {
-                const Icon = tab.icon;
-                const active = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onMouseEnter={() => soundFx.playHover()}
-                    onClick={() => {
-                      soundFx.playClick();
-                      setActiveTab(tab.id);
-                    }}
-                    className={`relative flex items-center gap-1.5 border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] whitespace-nowrap transition-all duration-250 cursor-pointer ${active
-                        ? 'border-[var(--house-border-strong)] bg-[#1D1515] text-[var(--house-accent)] shadow-[0_0_16px_var(--house-glow)]'
-                        : 'border-transparent text-[#C2B6AA] hover:border-[var(--hair-soft)] hover:bg-[#1D1515]/60 hover:text-[#F3EDE2]'
-                      }`}
-                  >
-                    <Icon className="h-3.5 w-3.5 shrink-0" />
-                    <span>{tab.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onMouseEnter={() => soundFx.playHover()}
-                onClick={() => {
-                  soundFx.playClick();
-                  setNewsCrystalsTab('news');
-                  setNewsCrystalsOpen(true);
-                }}
-                className="inline-flex items-center gap-1.5 border border-[var(--hair)] bg-[#1D1515] px-2.5 py-1.5 text-[11px] font-semibold text-[#F3EDE2] hover:border-[var(--house-border-strong)] hover:text-[var(--house-accent)] transition cursor-pointer whitespace-nowrap"
-              >
-                <Newspaper className="h-3.5 w-3.5 text-[var(--house-accent)]" />
-                <span>Notícias</span>
-                {newsPosts.length > 0 && (
-                  <span className="font-mono text-[10px] text-[#D89B35]">({newsPosts.length})</span>
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#110607]">
+          <TitleBar
+            pageTitle={pageTitle}
+            displayVersion={displayVersion}
+            serverProbe={serverProbe}
+            serverLabel={activeServer?.label || 'Accio RP'}
+            updateInfo={updateInfo}
+            onApplyUpdate={handleApplyUpdate}
+            updatingApp={updatingApp}
+            updateProgress={updateProgress}
+            allSystemsOnline={systemReadiness.allSystemsOnline}
+            headerCenter={
+              activeTab === 'home' ? (
+                <SegmentedTabs active={overviewMode} onChange={setOverviewMode} />
+              ) : null
+            }
+            headerRight={
+              <div className="flex items-center gap-2">
+                {(activeTab !== 'home' || overviewMode === 'notes') && (
+                  <PlayActionPill
+                    compact
+                    tone={primaryAction.tone}
+                    label={primaryAction.label}
+                    disabled={primaryAction.disabled}
+                    busy={primaryAction.busy}
+                    progressPercent={primaryAction.progressPercent}
+                    onClick={primaryAction.onClick}
+                    reducedMotion={Boolean(settings?.reducedMotion)}
+                  />
                 )}
-              </button>
-
-              <button
-                type="button"
-                onMouseEnter={() => soundFx.playHover()}
-                onClick={() => {
-                  soundFx.playClick();
-                  setNewsCrystalsTab('crystals');
-                  setNewsCrystalsOpen(true);
-                }}
-                className="inline-flex items-center gap-1.5 border border-[#D89B35]/50 bg-[#2B080A]/65 px-2.5 py-1.5 text-[11px] font-semibold text-[#F5D276] hover:border-[#F5D276] transition cursor-pointer whitespace-nowrap"
-                title="Abrir Cofre de Cristais da Conta"
-              >
-                <Gem className="h-3.5 w-3.5 text-[#D89B35]" />
-                <span>{user ? formatCrystalBalance(crystalWallet?.balance) : 'Cristais'}</span>
-              </button>
-            </div>
-          </nav>
-
-          {bannerNotice && (
-            <div className="shrink-0 px-6 pt-3">
-              <div
-                className={`border px-3 py-1.5 text-xs animate-stagger-in ${bannerNotice.tone === 'error'
-                    ? 'border-[#b5675e]/70 bg-[#5b1009]/50 text-[#f2b8b1]'
-                    : bannerNotice.tone === 'success'
-                      ? 'border-[#6e9e81]/70 bg-[#123524]/50 text-[#d7efe0]'
-                      : 'border-[var(--hair)] bg-[#1D1515] text-[#F5D276]'
-                  }`}
-              >
-                {bannerNotice.text}
+                <AccountPill
+                  user={user}
+                  serverOnline={Boolean(serverProbe?.online)}
+                  hasNotification={hasAccountNotification}
+                  isOpen={accountDrawerOpen}
+                  onClick={() => setAccountDrawerOpen((prev) => !prev)}
+                />
               </div>
+            }
+          />
+
+          <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+            {bannerNotice && (
+              <div className="shrink-0 px-6 pt-3">
+                <div
+                  className={`rounded-lg border px-3.5 py-2 text-xs ${bannerNotice.tone === 'error'
+                      ? 'border-[#b5675e]/70 bg-[#5b1009]/50 text-[#f2b8b1]'
+                      : bannerNotice.tone === 'success'
+                        ? 'border-[#6e9e81]/70 bg-[#123524]/50 text-[#d7efe0]'
+                        : 'border-[var(--hair)] bg-[#1D1515] text-[#F5D276]'
+                    }`}
+                >
+                  {bannerNotice.text}
+                </div>
+              </div>
+            )}
+
+            <div className="flex-1 overflow-y-auto overflow-x-hidden">
+              {activeTab === 'home' && (
+                <HomeStage
+                  manifest={manifest}
+                  manifestWarning={manifestWarning}
+                  activeApp={activeApp}
+                  syncReport={syncReport}
+                  loadingSkeleton={isBooting}
+                  overviewMode={overviewMode}
+                  playActionSlot={
+                    <PlayActionPill
+                      tone={primaryAction.tone}
+                      label={primaryAction.label}
+                      sublabel={primaryAction.sublabel}
+                      disabled={primaryAction.disabled}
+                      busy={primaryAction.busy}
+                      progressPercent={primaryAction.progressPercent}
+                      onClick={primaryAction.onClick}
+                      reducedMotion={Boolean(settings?.reducedMotion)}
+                    />
+                  }
+                  notesSlot={
+                    <PatchNotesView
+                      manifest={manifest}
+                      fallbackVersion={displayVersion}
+                      newsPosts={newsPosts}
+                      newsLoading={newsLoading}
+                      reducedMotion={Boolean(settings?.reducedMotion)}
+                      onOpenNews={(postId) => {
+                        setSelectedNewsPostId(postId ?? null);
+                        setNewsCrystalsTab('news');
+                        setNewsCrystalsOpen(true);
+                      }}
+                    />
+                  }
+                  onOpenPortal={(url) => void tauriBridge.openExternalUrl(url)}
+                  onOpenModsTab={() => setActiveTab('mods')}
+                  newsPosts={newsPosts}
+                  newsLoading={newsLoading}
+                  reducedMotion={Boolean(settings?.reducedMotion)}
+                  newsModalOpen={newsCrystalsOpen}
+                  onOpenNews={(postId) => {
+                    setSelectedNewsPostId(postId ?? null);
+                    setNewsCrystalsTab('news');
+                    setNewsCrystalsOpen(true);
+                  }}
+                />
+              )}
+
+              {activeTab === 'mods' && (
+                <div className="px-6 pt-5">
+                  <ModsSyncStage
+                    manifest={manifest}
+                    syncReport={syncReport}
+                    diagnostics={diagnostics}
+                    isSyncing={isSyncing}
+                    isRefreshing={isRefreshingEnv}
+                    allSystemsOnline={systemReadiness.allSystemsOnline}
+                    onSyncNow={() => void handleSyncNow()}
+                    onRefreshCheck={() => void refreshLauncherEnvironment(settings?.manifestUrl)}
+                    onClearCache={() => void handleClearCache()}
+                    onOpenFolder={(p) => void tauriBridge.openFolder(p)}
+                  />
+                </div>
+              )}
+
+              {activeTab === 'settings' && (
+                <div className="px-6 pt-5">
+                  <SettingsStage
+                    settings={settings}
+                    diagnostics={diagnostics}
+                    updateInfo={updateInfo}
+                    logsOverview={logsOverview}
+                    clientLogInspection={clientLogInspection}
+                    clientLogCooldown={clientLogCooldown}
+                    user={user}
+                    allSystemsOnline={systemReadiness.allSystemsOnline}
+                    isRefreshing={isRefreshingEnv}
+                    updatingApp={updatingApp}
+                    updateProgress={updateProgress}
+                    onSaveSettings={handleSaveSettings}
+                    onCheckUpdate={() => void refreshLauncherEnvironment(settings?.manifestUrl, true)}
+                    onInstallUpdate={() => void handleApplyUpdate()}
+                    onExportLog={handleExportLog}
+                    onOpenSendClientLog={() => void handleOpenSendClientLog()}
+                    onOpenClientLogsFolder={() => void handleOpenClientLogsFolder()}
+                    onOpenFolder={(p) => void tauriBridge.openFolder(p)}
+                  />
+                </div>
+              )}
             </div>
-          )}
-
-          <div className="flex-1 overflow-y-auto px-6 pt-5">
-            {activeTab === 'home' && (
-              <HomeStage
-                manifest={manifest}
-                manifestWarning={manifestWarning}
-                activeApp={activeApp}
-                syncReport={syncReport}
-                onOpenPortal={(url) => void tauriBridge.openExternalUrl(url)}
-                onOpenModsTab={() => setActiveTab('mods')}
-                newsPosts={newsPosts}
-                newsLoading={newsLoading}
-                reducedMotion={Boolean(settings?.reducedMotion)}
-                newsModalOpen={newsCrystalsOpen}
-                onOpenNews={(postId) => {
-                  setSelectedNewsPostId(postId ?? null);
-                  setNewsCrystalsTab('news');
-                  setNewsCrystalsOpen(true);
-                }}
-              />
-            )}
-
-            {activeTab === 'mods' && (
-              <ModsSyncStage
-                manifest={manifest}
-                syncReport={syncReport}
-                diagnostics={diagnostics}
-                isSyncing={isSyncing}
-                isRefreshing={isRefreshingEnv}
-                allSystemsOnline={systemReadiness.allSystemsOnline}
-                onSyncNow={() => void handleSyncNow()}
-                onRefreshCheck={() => void refreshLauncherEnvironment(settings?.manifestUrl)}
-                onClearCache={() => void handleClearCache()}
-                onOpenFolder={(p) => void tauriBridge.openFolder(p)}
-              />
-            )}
-
-            {activeTab === 'settings' && (
-              <SettingsStage
-                settings={settings}
-                diagnostics={diagnostics}
-                updateInfo={updateInfo}
-                logsOverview={logsOverview}
-                clientLogInspection={clientLogInspection}
-                clientLogCooldown={clientLogCooldown}
-                user={user}
-                allSystemsOnline={systemReadiness.allSystemsOnline}
-                isRefreshing={isRefreshingEnv}
-                updatingApp={updatingApp}
-                updateProgress={updateProgress}
-                onSaveSettings={handleSaveSettings}
-                onCheckUpdate={() => void refreshLauncherEnvironment(settings?.manifestUrl, true)}
-                onInstallUpdate={() => void handleApplyUpdate()}
-                onExportLog={handleExportLog}
-                onOpenSendClientLog={() => void handleOpenSendClientLog()}
-                onOpenClientLogsFolder={() => void handleOpenClientLogsFolder()}
-                onOpenFolder={(p) => void tauriBridge.openFolder(p)}
-              />
-            )}
-          </div>
-        </main>
+          </main>
+        </div>
       </div>
+
+      <AccountDrawer
+        isOpen={accountDrawerOpen}
+        onClose={() => setAccountDrawerOpen(false)}
+        reducedMotion={Boolean(settings?.reducedMotion)}
+        user={user}
+        userRole={userRole}
+        authLoading={authLoading}
+        authError={authError}
+        onLoginDiscord={() => void handleLoginDiscord()}
+        onLogout={() => void handleLogout()}
+        readinessOnline={systemReadiness.allSystemsOnline}
+        approvedApplications={approvedApplications}
+        selectedApplicationId={selectedAppId}
+        onSelectApplication={setSelectedAppId}
+        pendingApplicationsCount={nonApprovedApplications.length}
+        deletedApplicationsCount={deletedApplications.length}
+        crystalBalance={crystalWallet?.balance ?? null}
+        onOpenCrystals={() => {
+          setAccountDrawerOpen(false);
+          setNewsCrystalsTab('crystals');
+          setNewsCrystalsOpen(true);
+        }}
+        syncReport={syncReport}
+        arcanempVersion={manifest?.clientRuntime?.arcanempVersion ?? null}
+        serverProbe={serverProbe}
+        servers={serverList}
+        selectedServerId={settings?.selectedServer || activeServer?.id}
+        onSelectServer={(id) => void handleSelectServer(id)}
+        onOpenPortal={(url) => void tauriBridge.openExternalUrl(url)}
+        onOpenSettings={() => {
+          setAccountDrawerOpen(false);
+          setActiveTab('settings');
+        }}
+        onOpenSendLog={() => {
+          setAccountDrawerOpen(false);
+          void handleOpenSendClientLog();
+        }}
+      />
 
       <SendClientLogModal
         isOpen={sendLogModalOpen}
@@ -1180,7 +1383,7 @@ export const App: React.FC = () => {
         errorContext={updateError?.context ?? null}
         canInstall={Boolean(updateInfo?.officialUpdate || systemReadiness.allSystemsOnline)}
         reducedMotion={Boolean(settings?.reducedMotion)}
-        modalOpen={newsCrystalsOpen}
+        modalOpen={newsCrystalsOpen || accountDrawerOpen || sendLogModalOpen}
         onInstall={() => void handleApplyUpdate()}
         onRetryCheck={() => void refreshLauncherEnvironment(settings?.manifestUrl, true)}
         onDismiss={handleDismissUpdateToast}

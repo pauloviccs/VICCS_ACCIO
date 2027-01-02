@@ -1,0 +1,11 @@
+{
+  "version": "0.0.10",
+  "notes": "Nova seÃ§Ã£o Suporte ao Jogador nas ConfiguraÃ§Ãµes: envie o log mais recente do cliente (ArcaneMP.log) direto para a equipe com tÃ­tulo e descriÃ§Ã£o.\nSeguranÃ§a e confiabilidade no envio: credenciais e tokens sÃ£o mascarados como [REDACTED], logs acima de 8 MiB sÃ£o compactados em .zip (com truncamento declarado se necessÃ¡rio) e hÃ¡ limite de 1 envio a cada 5 minutos por conta.\nBotÃ£o Abrir pasta de logs abre diretamente a pasta logs da instalaÃ§Ã£o selecionada do cliente; card Logs do Launcher (.log) preservado.\nMantÃ©m compatibilidade total com ArcaneMP 1.20.1 (Framework 46.0.0) e sincronizaÃ§Ã£o de mods.",
+  "pub_date": "2026-12-29T16:05:34.851Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUZTFwY2pVZG1kRmFlNWJ5eUY0SlNicit4c3BOSkJqcmlld09VYWxzRmVRazFYamtEMVpJbXBZYzdFbURqbEswRmdEdjJqR0ZJNDVQblpzOHJwelYwS21pdEdCNlJBTVFRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NTYwMjcxCWZpbGU6QWNjaW8gUlAgTGF1bmNoZXJfMC4wLjEwX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjAuMTAKQ0Vmd3M3cUtEbGNKTENNTkR4TUFzSGQ5b293NXBJUTk3ZmZkbkdHbHczTnZuMUhkY1F2dHp0NStLdnMzYWFTYXRDaWVmT3dSV242RnFVN1lOWnBSQnc9PQo=",
+      "url": "https://siwjyavftankitbdagzo.supabase.co/storage/v1/object/public/launcher-updates/Accio_RP_Launcher_0.0.10_x64-setup.exe"
+    }
+  }
+}

@@ -1,4 +1,4 @@
-# Accio RP Launcher (`v0.0.11.a` / `0.0.11`)
+# Accio RP Launcher (`v0.0.12.a` / `0.0.12`)
 
 Launcher desktop instalável para Windows (Tauri v2 + React 19 + TypeScript + Tailwind CSS v4) do servidor **VICCS Accio — Hogwarts Legacy Roleplay (ArcaneMP)**.
 
@@ -14,7 +14,7 @@ Launcher desktop instalável para Windows (Tauri v2 + React 19 + TypeScript + Ta
    - Manifesto live (`VPS :27080` e `accio_settings.launcher_manifest`) em **`0.0.10.a` / `1.20.1` / `42` resources** (`viccs-classes` entra na virada do pacote servidor `1.20.1.0.0.11i`).
 6. **Auto-Update Nativo Tauri 2 (`tauri-plugin-updater`), CDN VPS (`27080`) & Logs Diagnósticos (`logger.rs`):** usa `tauri-plugin-updater` + `tauri-plugin-process` (`relaunch`) assinados via Minisign consumindo `latest.json` (`0.0.10` **LIVE**) no bucket público `launcher-updates` do Supabase Storage (rollback `0.0.9`/`0.0.8` preservado; SHA-256 `4f2dc58fa267f72c6f4538ea6e5d8c12eea9d85af18a70309c1ce9ca5dba5207` confirmado em ambos), além de logs datados/numerados na aba **Ajustes**.
 
-*(Validação `2027-01-02` na `0.0.11.a`: **`22/22` testes Rust (`cargo test -j 1 --lib`)** e **`4/4` testes TS (`node --experimental-strip-types --test tests/clientLogValidation.test.ts`)** aprovados; instalador NSIS `0.0.11` assinado em [.agent/vps/updates/launcher-0.0.11/](../.agent/vps/updates/launcher-0.0.11/README-DEPLOY.md).)*
+*(Validação `2027-01-02` na `0.0.12.a`: **`23/23` testes Rust (`cargo test -j 1 --lib`)** e **`4/4` testes TS (`node --experimental-strip-types --test tests/clientLogValidation.test.ts`)** aprovados; instalador NSIS `0.0.12` assinado em [.agent/vps/updates/launcher-0.0.12/](../.agent/vps/updates/launcher-0.0.12/README-DEPLOY.md).)*
 
 ## Comandos
 

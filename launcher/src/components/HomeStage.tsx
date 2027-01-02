@@ -31,7 +31,7 @@ interface HomeStageProps {
   notesSlot?: React.ReactNode;
 }
 
-const FALLBACK_ART = '/assets/logohigh_4x.jpg';
+const FALLBACK_ART = '/assets/logo/accio-roleplay-icon-solid-4.svg';
 
 const CATEGORY_CHIP_LABELS: Record<NewsCategory, string> = {
   atualizacao: 'ATUALIZAÇÃO',
@@ -297,9 +297,13 @@ export const HomeStage: React.FC<HomeStageProps> = ({
                 }
                 setHeroLoadedSrc(FALLBACK_ART);
               }}
-              className={`absolute inset-0 h-full w-full object-cover object-[70%_center] ${
-                motionOff ? '' : 'transition-opacity duration-[280ms] ease-out'
-              } ${heroImageReady ? 'opacity-95' : 'opacity-0'}`}
+              className={`absolute inset-0 h-full w-full ${
+                heroRawUrl === FALLBACK_ART
+                  ? 'object-contain object-[76%_center] p-10 opacity-45'
+                  : 'object-cover object-[70%_center]'
+              } ${motionOff ? '' : 'transition-opacity duration-[280ms] ease-out'} ${
+                heroImageReady ? (heroRawUrl === FALLBACK_ART ? 'opacity-45' : 'opacity-95') : 'opacity-0'
+              }`}
               draggable={false}
             />
           </div>
@@ -369,7 +373,11 @@ export const HomeStage: React.FC<HomeStageProps> = ({
                     onError={(e) => {
                       e.currentTarget.src = FALLBACK_ART;
                     }}
-                    className={`h-full w-full object-cover object-center opacity-85 ${
+                    className={`h-full w-full ${
+                      card.imageUrl === FALLBACK_ART
+                        ? 'object-contain p-2 opacity-65'
+                        : 'object-cover object-center opacity-85'
+                    } ${
                       motionOff
                         ? ''
                         : 'transition-transform duration-300 ease-out group-hover:scale-[1.03]'

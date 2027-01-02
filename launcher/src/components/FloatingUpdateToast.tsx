@@ -282,7 +282,7 @@ export const FloatingUpdateToast: React.FC<FloatingUpdateToastProps> = ({
                         ? 'Aguardando todos os sistemas ficarem online para atualizar.'
                         : 'Baixar, instalar e reiniciar pelo fluxo oficial do updater.'
                     }
-                    className="btn-bevel-primary flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-[11px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--house-accent)] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full border border-[#D89B35]/65 bg-gradient-to-b from-[#6B1319] via-[#4A0D12] to-[#2B080A] px-3.5 py-2 text-[11px] font-bold uppercase tracking-[0.08em] text-[#F5D276] shadow-[0_6px_18px_rgba(0,0,0,0.45)] transition-colors hover:border-[#F5D276] hover:from-[#7A181F] hover:to-[#3A0B0E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5D276] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Download className="h-3.5 w-3.5" />
                     <span>{isError ? 'Tentar novamente' : 'Atualizar agora'}</span>

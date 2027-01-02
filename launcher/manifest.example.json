@@ -2,12 +2,12 @@
   "schemaVersion": 1,
   "generatedAt": "2026-12-25T13:01:00.000Z",
   "launcher": {
-    "displayVersion": "0.0.10.a",
-    "semver": "0.0.10",
+    "displayVersion": "0.0.12.a",
+    "semver": "0.0.12",
     "channel": "alpha",
     "githubRepo": "",
-    "releaseTag": "launcher-v0.0.10.a",
-    "installerUrl": "http://45.146.81.41:27080/launcher/Accio_RP_Launcher_0.0.10_x64-setup.exe",
+    "releaseTag": "launcher-v0.0.12.a",
+    "installerUrl": "http://45.146.81.41:27080/launcher/Accio_RP_Launcher_0.0.12_x64-setup.exe",
     "installerSha256": "",
     "releaseNotes": [
       "[OBRIGATORIA] Runtime atualizado para ArcaneMP v1.21.1 — players e servidor devem atualizar juntos.",

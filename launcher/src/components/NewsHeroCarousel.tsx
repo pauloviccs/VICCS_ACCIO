@@ -171,15 +171,15 @@ export const NewsHeroCarousel: React.FC<NewsHeroCarouselProps> = ({
           className="absolute inset-0 overflow-hidden bg-gradient-to-br from-[#2B080A] via-[#141010] to-[#0A0808]"
         >
           <img
-            src="/assets/logohigh_4x.jpg"
-            alt="Castelo de Hogwarts — ACCIO RP"
+            src="/assets/logo/accio-roleplay-icon-solid-4.svg"
+            alt="ACCIO Roleplay"
             decoding="async"
             style={{
               transform: motionOff
-                ? 'scale(1.04)'
-                : `scale(1.08) translate3d(${parallax.x}px, ${parallax.y}px, 0)`,
+                ? 'scale(1.0)'
+                : `scale(1.04) translate3d(${parallax.x}px, ${parallax.y}px, 0)`,
             }}
-            className="h-full w-full object-cover opacity-35 transition-transform duration-500 ease-[var(--ease-arcane)]"
+            className="h-full w-full object-contain p-8 opacity-35 transition-transform duration-500 ease-[var(--ease-arcane)]"
             draggable={false}
           />
           <div className="absolute inset-0 bg-gradient-to-r from-[#0A0808] via-[#0A0808]/80 to-transparent" />
@@ -285,11 +285,11 @@ export const NewsHeroCarousel: React.FC<NewsHeroCarouselProps> = ({
         >
           {/* Textura atmosférica de fallback (sempre por baixo, sem area quebrada) */}
           <img
-            src="/assets/logohigh_4x.jpg"
+            src="/assets/logo/accio-roleplay-icon-solid-4.svg"
             alt=""
             aria-hidden="true"
             decoding="async"
-            className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ${
+            className={`absolute inset-0 h-full w-full object-contain p-8 transition-opacity duration-500 ${
               validImageUrl && imageLoaded ? 'opacity-0' : 'opacity-20'
             }`}
             draggable={false}

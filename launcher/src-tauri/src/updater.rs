@@ -151,16 +151,39 @@ pub async fn download_and_run_installer(download_url: &str, expected_sha256: &st
         out.write_all(&bytes).map_err(|e| format!("Erro escrevendo disco: {e}"))?;
     }
     out.flush().map_err(|e| format!("Erro ao finalizar instalador: {e}"))?;
+    out.sync_all().map_err(|e| format!("Erro ao sincronizar instalador em disco: {e}"))?;
+    // Fecha explicitamente o handle de escrita antes de verificar SHA-256 e executar no Windows (evita os error 32).
+    drop(out);
 
     if !expected_sha256.trim().is_empty() {
         verify_file_sha256(&installer_path, expected_sha256)?;
     }
 
-    Command::new(&installer_path)
-        .spawn()
-        .map_err(|e| format!("Nao foi possivel abrir o instalador de atualizacao: {e}"))?;
+    spawn_installer_with_retry(&installer_path)?;
 
     Ok(())
+}
+
+fn spawn_installer_with_retry(installer_path: &std::path::Path) -> Result<(), String> {
+    let mut last_err: Option<std::io::Error> = None;
+    for attempt in 0..6 {
+        match Command::new(installer_path).spawn() {
+            Ok(_) => return Ok(()),
+            Err(e) => {
+                // ERROR_SHARING_VIOLATION (32) pode ocorrer brevemente enquanto o antivírus inspeciona o .exe recém-gravado.
+                if e.raw_os_error() == Some(32) && attempt < 5 {
+                    std::thread::sleep(std::time::Duration::from_millis(250 * (attempt as u64 + 1)));
+                    last_err = Some(e);
+                    continue;
+                }
+                return Err(format!("Nao foi possivel abrir o instalador de atualizacao: {e}"));
+            }
+        }
+    }
+    Err(format!(
+        "Nao foi possivel abrir o instalador de atualizacao: {}",
+        last_err.map(|e| e.to_string()).unwrap_or_else(|| "arquivo em uso".to_string())
+    ))
 }
 
 pub fn verify_file_sha256(path: &std::path::Path, expected_sha256: &str) -> Result<(), String> {
@@ -181,9 +204,20 @@ mod tests {
         assert!(!is_newer_version("0.0.1.a", "0.0.1.a"));
         assert!(is_newer_version("0.0.1.a", "0.0.2.a"));
         assert!(is_newer_version("0.0.8.a", "0.0.9.a"));
+        assert!(!is_newer_version("0.0.11.a", "0.0.11.a"));
+        assert!(!is_newer_version("0.0.12.a", "0.0.11.a"));
+        assert!(is_newer_version("0.0.11.a", "0.0.12.a"));
         assert!(is_newer_version("0.0.1.a", "0.0.1.b"));
         assert!(is_newer_version("0.0.1.a", "0.1.0"));
         assert!(!is_newer_version("0.1.0", "0.0.9.a"));
+    }
+
+    #[test]
+    fn display_version_tracks_cargo_pkg_version() {
+        assert_eq!(
+            LAUNCHER_DISPLAY_VERSION,
+            format!("{}.a", env!("CARGO_PKG_VERSION"))
+        );
     }
 
     #[test]

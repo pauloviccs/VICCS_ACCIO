@@ -1,0 +1,11 @@
+{
+    "version":  "0.0.12",
+    "notes":  "Corrige loop falso de atualização (v0.0.10.a -\u003e v0.0.11.a): LAUNCHER_DISPLAY_VERSION e LAUNCHER_SEMVER agora derivam automaticamente de Cargo.toml (env!(\"CARGO_PKG_VERSION\")).\nCorrige erro ao abrir o instalador no Windows (os error 32): fechamento explícito do handle de escrita (sync_all + drop) e retry curto contra bloqueio de antivírus.\nLogos vetoriais oficiais (SVG) do Manual de Marca aplicados no trilho esquerdo, abertura, fallback do hero e favicon.\nBotão do aviso flutuante de atualização alinhado à identidade bordô e ouro.",
+    "pub_date":  "2027-01-02T05:12:10.014Z",
+    "platforms":  {
+                      "windows-x86_64":  {
+                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUZTFwY2pVZG1kRlVRUFpBRlQwRE1waC83TWpkL0VBRWJUVG1WMzloSno2VXpxSkxpcStPYllhcGV1WkNjY2pNa3JzUC9wSzVCTEE3d0EyanZCQ0lPWWhnajNEZHpxTFFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODY2NzA2CWZpbGU6QWNjaW8gUlAgTGF1bmNoZXJfMC4wLjEyX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjAuMTIKcU9hQnovK1ZUditmV1RZSU1rZnpLMFZlaVJnKzhIMG5vNlM1Mlh1V0w1UVN4eXE1bXNoc21yQjdwYzlIRXlwK3VOV1JCa1JsZGd1SE1ESi96dmZJQWc9PQo=",
+                                             "url":  "https://siwjyavftankitbdagzo.supabase.co/storage/v1/object/public/launcher-updates/Accio_RP_Launcher_0.0.12_x64-setup.exe"
+                                         }
+                  }
+}

@@ -369,8 +369,8 @@ export const App: React.FC = () => {
       return;
     }
     const baseSim: LauncherUpdateCheck = {
-      currentVersion: '0.0.10.a',
-      latestVersion: '0.0.10.a',
+      currentVersion: '0.0.12.a',
+      latestVersion: '0.0.12.a',
       updateAvailable: true,
       downloadUrl: 'tauri-updater://signed',
       sha256: '',
@@ -1111,7 +1111,7 @@ export const App: React.FC = () => {
   };
 
   const hasAccountNotification = Boolean(updateInfo?.updateAvailable || modsPendingCount > 0);
-  const displayVersion = updateInfo?.currentVersion || '0.0.11.a';
+  const displayVersion = updateInfo?.currentVersion || '0.0.12.a';
 
   return (
     <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[#0A0808] text-[#F3EDE2]">

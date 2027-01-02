@@ -1,5 +1,16 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.81] — 2027-01-02
+
+### Accio RP Launcher `v0.0.12` (`0.0.12.a`): Fix Loop Falso de Update, `os error 32` & Logos SVG Oficiais
+- **Loop falso de update (`manifest.rs` + `SettingsStage.tsx` + `App.tsx`):** `LAUNCHER_DISPLAY_VERSION` estava hardcoded em `"0.0.10.a"` mesmo após bump `0.0.11` no `Cargo.toml`; agora `LAUNCHER_SEMVER = env!("CARGO_PKG_VERSION")` e `LAUNCHER_DISPLAY_VERSION = concat!(env!("CARGO_PKG_VERSION"), ".a")` (com teste `display_version_tracks_cargo_pkg_version`).
+- **`os error 32` (`updater.rs`):** `out.flush()`, `out.sync_all()` e `drop(out)` explícito antes de SHA-256 e `Command::spawn`, mais retry curto (6×) contra `ERROR_SHARING_VIOLATION` (`32`).
+- **Logos SVG oficiais (`Manual de Marca e Logos`):** `ACCIO_4Colors_RBG.svg`, `accio-roleplay-icon-solid-4.svg` e `accio-roleplay-horizontal-solid-4.svg` copiados para `launcher/public/assets/logo/`; `accio-roleplay-icon-solid-4.svg` aplicado em `IconRail.tsx`, `OpeningSplash.tsx`, `HomeStage.tsx`, `NewsHeroCarousel.tsx` e `index.html`.
+- **Toast (`FloatingUpdateToast.tsx`):** botão primário alterado de `.btn-bevel-primary` (verde no tema Sonserina) para bordô e ouro.
+- **Verificação & Release Assinada (`0.0.12`):** **`23/23` Rust**, **`4/4` TS**, `tsc -b && vite build` (`3,40 s`), `Accio_RP_Launcher_0.0.12_x64-setup.exe` (`9.275.691` B, SHA-256 `5f72f8d8f0ae868b975e4a4f255b1965a6e0b4bedb7cd3b127c03e11a6ff1c92`) + `.sig` (`452` B, SHA-256 `4b968c4c9a803ecab0757f87c46d773ef245184610eec35d92b247aad293c013`) pré-publicados no Supabase (`HTTP 200` + hash conferido); rollback `0.0.11` em [.agent/vps/updates/launcher-0.0.12/](../vps/updates/launcher-0.0.12/README-DEPLOY.md).
+
+---
+
 ## [0.4.80] — 2027-01-02
 
 ### Accio RP Launcher `v0.0.11` (`0.0.11.a`): Rework Visual do Wireframe (Frentes A–D + QA + Release Assinada)

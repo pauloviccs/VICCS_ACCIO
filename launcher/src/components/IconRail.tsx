@@ -151,13 +151,13 @@ export const IconRail: React.FC<IconRailProps> = ({
           aria-label="Accio RP — Ir para Início"
           onMouseEnter={() => soundFx.playHover()}
           onClick={handleHomeClick}
-          className="relative h-9 w-9 cursor-pointer overflow-hidden rounded-lg border border-[#D89B35]/40 bg-[#1A0507] shadow-[0_0_14px_rgba(216,155,53,0.16)] transition-all duration-200 hover:border-[#F5D276]/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D89B35]/75 focus-visible:ring-offset-1 focus-visible:ring-offset-[#110708] motion-reduce:transition-none"
+          className="relative flex h-9 w-9 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-[#D89B35]/35 bg-[#1A0507] p-0.5 shadow-[0_0_14px_rgba(216,155,53,0.16)] transition-all duration-200 hover:border-[#F5D276]/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D89B35]/75 focus-visible:ring-offset-1 focus-visible:ring-offset-[#110708] motion-reduce:transition-none"
         >
           <img
-            src="/favicon.png"
+            src="/assets/logo/accio-roleplay-icon-solid-4.svg"
             alt="Accio RP"
             draggable={false}
-            className="h-full w-full object-cover"
+            className="h-full w-full object-contain"
           />
         </button>
 

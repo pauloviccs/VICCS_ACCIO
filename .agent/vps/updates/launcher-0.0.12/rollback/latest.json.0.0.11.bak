@@ -1,0 +1,11 @@
+{
+    "version":  "0.0.11",
+    "notes":  "Rework visual do Launcher Accio (v0.0.11.a): trilho esquerdo compacto, hero bordÃ´ e ouro sem costura, abas segmentadas (VisÃ£o geral / Notas de atualizaÃ§Ã£o), botÃ£o Jogar em pÃ­lula e gaveta direita da conta.\nCorreÃ§Ãµes de sincronia de mods (mod_sync.rs): soluÃ§Ã£o para CF Error 25 (FailedDeletingOutputDirectory), preenchimento de latestUpdatedFile e ordenaÃ§Ã£o determinÃ­stica por prioridade.\nAcessibilidade e responsividade: zero rolagem horizontal em 1360x768 e 1920x1080, zero emojis, foco visÃ­vel em teclado, trap de foco na gaveta da conta e respeito Ã  reduÃ§Ã£o de movimento.\nCompatibilidade total com ArcaneMP v1.21.1 (Epic e Steam), 49 resources e 16 mods obrigatÃ³rios.",
+    "pub_date":  "2027-01-02T04:49:48.149Z",
+    "platforms":  {
+                      "windows-x86_64":  {
+                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUZTFwY2pVZG1kRmRHc0xBL1ZzdE1HbkNMS0NVL1RQUWUrMmhMZmNsNHZXdDZ3ZFMwVVVkbWZiSkw1VE5RMzF1cXlMc1hkYk5zQ2lUNzlzSi8vTHdoZzRXUDU4ajBMU1EwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODY1MzY3CWZpbGU6QWNjaW8gUlAgTGF1bmNoZXJfMC4wLjExX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjAuMTEKMFRJTUN0bUEzUm9zVWtkTGdHcHNlZ1IyMXNCSUFCUEwvSmlyOUY0NzR2Y053Mjc0Y2RYZEN4eUwrSFpHcTJybUpsVkcxc0NPaFF0NFF2RE5JWlJURGc9PQo=",
+                                             "url":  "https://siwjyavftankitbdagzo.supabase.co/storage/v1/object/public/launcher-updates/Accio_RP_Launcher_0.0.11_x64-setup.exe"
+                                         }
+                  }
+}

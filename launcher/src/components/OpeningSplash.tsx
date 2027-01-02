@@ -77,16 +77,16 @@ export const OpeningSplash: React.FC<OpeningSplashProps> = ({
         />
       </div>
 
-      {/* Marca Accio isolada */}
+      {/* Marca Accio vetorial oficial (SVG) */}
       <div
-        className={`relative h-28 w-28 overflow-hidden rounded-3xl border border-[#D89B35]/60 bg-[#14090A] shadow-[0_0_52px_rgba(216,155,53,0.28),0_20px_60px_rgba(0,0,0,0.75)] sm:h-32 sm:w-32 ${
+        className={`relative flex h-32 w-32 items-center justify-center sm:h-36 sm:w-36 ${
           reducedMotion ? '' : 'transition-transform duration-[250ms] ease-out'
         } ${exiting && !reducedMotion ? 'scale-[1.03]' : 'scale-100'}`}
       >
         <img
-          src="/assets/logohigh_4x.jpg"
+          src="/assets/logo/accio-roleplay-icon-solid-4.svg"
           alt="Accio Roleplay"
-          className="h-full w-full object-cover"
+          className="h-full w-full object-contain drop-shadow-[0_0_32px_rgba(216,155,53,0.32)]"
           draggable={false}
         />
       </div>

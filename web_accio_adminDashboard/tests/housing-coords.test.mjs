@@ -191,6 +191,7 @@ describe('web_accio_adminDashboard — Aba Moradias (Coordenadas de Housing)', (
         overridesDir: path.join(emptyTmp, 'overrides'),
       });
       const res = eng.getCoords();
+      assert.equal(res.interiorMode, 'sanctuary');
       assert.equal(res.villagesAvailable, false);
       assert.deepEqual(res.villages, []);
       assert.equal(res.anchors.length, 5);
@@ -380,11 +381,12 @@ describe('web_accio_adminDashboard — Aba Moradias (Coordenadas de Housing)', (
     });
     assert.equal(put.status, 200);
     assert.equal(put.data.village.configured, true);
-    assert.equal(put.data.village.coordsStatus, 'captured');
+    assert.equal(put.data.village.coordsStatus, 'verified');
 
     const disk = readJson(villagesPath);
     assert.equal(disk.hub.id, 'hogsmeade_hub');
     const v1 = disk.villages.find((v) => v.id === 'vila_ribeirinha');
+    assert.equal(v1.coordsStatus, 'verified');
     assert.equal(v1.lots.length, 1);
     assert.equal(v1.lots[0].id, 'vila_ribeirinha_lote_01');
     assert.deepEqual(v1.position, { x: 390100, y: -510200, z: -80500, yaw: -45 });
@@ -401,5 +403,158 @@ describe('web_accio_adminDashboard — Aba Moradias (Coordenadas de Housing)', (
     const v1After = diskAfterUndo.villages.find((v) => v.id === 'vila_ribeirinha');
     assert.equal(v1After.position, null);
     assert.equal(v1After.lots.length, 1);
+  });
+
+  it('6. interiorMode reflete sanctuary.default.json e override em viccs-housing.json', async () => {
+    const modGetDefault = await api('/api/housing/coords', { token: 'jwt-mod' });
+    assert.equal(modGetDefault.status, 200);
+    assert.equal(modGetDefault.data.interiorMode, 'sanctuary');
+
+    const localTmp = makeTempDir('accio-housing-mode-');
+    try {
+      const localServer = path.join(localTmp, 'server');
+      const localOverrides = path.join(localTmp, 'overrides');
+      writeJson(
+        path.join(localServer, 'resources', 'viccs-housing', 'config', 'sanctuary.default.json'),
+        { interiorMode: 'legacy' },
+      );
+      const eng = createHousingCoordsEngine({
+        serverRoot: localServer,
+        overridesDir: localOverrides,
+      });
+      assert.equal(eng.getCoords().interiorMode, 'legacy');
+
+      writeJson(path.join(localOverrides, HOUSING_OVERRIDE_FILENAME), {
+        interiorMode: 'sanctuary',
+      });
+      assert.equal(eng.getCoords().interiorMode, 'sanctuary');
+
+      writeJson(path.join(localOverrides, HOUSING_OVERRIDE_FILENAME), {
+        interiorMode: 'legacy',
+      });
+      assert.equal(eng.getCoords().interiorMode, 'legacy');
+    } finally {
+      fs.rmSync(localTmp, { recursive: true, force: true });
+    }
+  });
+
+  it('7. Porta de lote: salvar (verified), RBAC, validação, limpar e undo completo', async () => {
+    // RBAC: mod não pode escrever nem limpar porta
+    const modPut = await api('/api/housing/coords/village/vila_ribeirinha/lot/vila_ribeirinha_lote_01', {
+      method: 'PUT',
+      token: 'jwt-mod',
+      body: { x: 391000, y: -511000, z: -80400, yaw: 15, areaId: 'Overland', regionId: 'FT_LowerHogsfield' },
+    });
+    assert.equal(modPut.status, 403);
+
+    const modDel = await api('/api/housing/coords/village/vila_ribeirinha/lot/vila_ribeirinha_lote_01', {
+      method: 'DELETE',
+      token: 'jwt-mod',
+    });
+    assert.equal(modDel.status, 403);
+
+    // 404 para lote inexistente
+    const notFound = await api('/api/housing/coords/village/vila_ribeirinha/lot/lote_inexistente', {
+      method: 'PUT',
+      token: 'jwt-admin',
+      body: { x: 391000, y: -511000, z: -80400, yaw: 0, areaId: 'Overland', regionId: '' },
+    });
+    assert.equal(notFound.status, 404);
+    assert.equal(notFound.data.code, 'LOT_NOT_FOUND');
+
+    // Origem proibida
+    const badOrigin = await api('/api/housing/coords/village/vila_ribeirinha/lot/vila_ribeirinha_lote_01', {
+      method: 'PUT',
+      token: 'jwt-admin',
+      body: { x: 0, y: 0, z: 0, yaw: 0, areaId: 'Overland', regionId: '' },
+    });
+    assert.equal(badOrigin.status, 400);
+    assert.equal(badOrigin.data.code, 'ORIGIN_FORBIDDEN');
+
+    // Salvar porta real
+    webhookEvents = [];
+    const put = await api('/api/housing/coords/village/vila_ribeirinha/lot/vila_ribeirinha_lote_01', {
+      method: 'PUT',
+      token: 'jwt-admin',
+      body: {
+        x: 391234.5,
+        y: -511234.25,
+        z: -80412,
+        yaw: 120,
+        areaId: 'Overland',
+        regionId: 'FT_LowerHogsfield',
+        reason: 'Porta principal do lote 01',
+      },
+    });
+    assert.equal(put.status, 200);
+    assert.equal(put.data.lot.doorConfigured, true);
+    assert.equal(put.data.lot.coordsStatus, 'verified');
+    assert.deepEqual(put.data.lot.door, {
+      x: 391234.5,
+      y: -511234.25,
+      z: -80412,
+      yaw: 120,
+      areaId: 'Overland',
+      regionId: 'FT_LowerHogsfield',
+    });
+    assert.ok(webhookEvents.some((e) => e.embeds?.[0]?.title?.includes('housing.coords.update')));
+
+    const diskAfterPut = readJson(villagesPath);
+    const savedLot = diskAfterPut.villages
+      .find((v) => v.id === 'vila_ribeirinha')
+      .lots.find((l) => l.id === 'vila_ribeirinha_lote_01');
+    assert.equal(savedLot.tierId, 'cottage_entry');
+    assert.equal(savedLot.maxProps, 60);
+    assert.equal(savedLot.coordsStatus, 'verified');
+    assert.deepEqual(savedLot.position, { x: 391234.5, y: -511234.25, z: -80412, yaw: 120 });
+    assert.deepEqual(savedLot.door, {
+      x: 391234.5,
+      y: -511234.25,
+      z: -80412,
+      yaw: 120,
+      areaId: 'Overland',
+      regionId: 'FT_LowerHogsfield',
+    });
+
+    // GET reflete lot doors e summary
+    const getAfter = await api('/api/housing/coords', { token: 'jwt-mod' });
+    assert.equal(getAfter.status, 200);
+    assert.equal(getAfter.data.summary.lotsTotal, 1);
+    assert.equal(getAfter.data.summary.lotsDoorsConfigured, 1);
+
+    // Limpar porta via DELETE
+    webhookEvents = [];
+    const del = await api('/api/housing/coords/village/vila_ribeirinha/lot/vila_ribeirinha_lote_01', {
+      method: 'DELETE',
+      token: 'jwt-admin',
+      body: { reason: 'Recapturar porta' },
+    });
+    assert.equal(del.status, 200);
+    assert.equal(del.data.lot.doorConfigured, false);
+    assert.equal(del.data.lot.door, null);
+    assert.equal(del.data.lot.position, null);
+    assert.equal(del.data.lot.coordsStatus, 'pending_capture');
+    assert.ok(webhookEvents.some((e) => e.embeds?.[0]?.title?.includes('housing.coords.clear')));
+
+    // Undo da limpeza restaura porta verified
+    const undoClear = await api(`/api/housing/coords/history/${del.data.historyEntry.id}/undo`, {
+      method: 'POST',
+      token: 'jwt-admin',
+    });
+    assert.equal(undoClear.status, 200);
+    assert.equal(undoClear.data.lot.doorConfigured, true);
+    assert.equal(undoClear.data.lot.coordsStatus, 'verified');
+    assert.equal(undoClear.data.lot.door.x, 391234.5);
+
+    // Undo do PUT original volta para pending_capture / null
+    const undoPut = await api(`/api/housing/coords/history/${put.data.historyEntry.id}/undo`, {
+      method: 'POST',
+      token: 'jwt-super',
+    });
+    assert.equal(undoPut.status, 200);
+    assert.equal(undoPut.data.lot.doorConfigured, false);
+    assert.equal(undoPut.data.lot.door, null);
+    assert.equal(undoPut.data.lot.position, null);
+    assert.equal(undoPut.data.lot.coordsStatus, 'pending_capture');
   });
 });

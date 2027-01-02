@@ -161,34 +161,65 @@ function createHousingService({
         const sancCfg = typeof getSanctuaryConfig === 'function' ? getSanctuaryConfig() : null;
         if (sancCfg?.interiorMode !== 'sanctuary') return false;
         if (!sanctuaryAccess || typeof sanctuaryAccess.enterHouse !== 'function') return false;
+        const api = globalThis.Sanctuary;
+        const hasFullApi = Boolean(
+            api
+            && typeof api.load === 'function'
+            && typeof api.get === 'function'
+            && typeof api.setDestination === 'function'
+        );
         if (sanctuaryService && typeof sanctuaryService.isAvailable === 'function') {
-            return Boolean(sanctuaryService.isAvailable());
+            if (!sanctuaryService.isAvailable()) return false;
+            return hasFullApi;
         }
         if (typeof sanctuaryAccess.isAvailable === 'function') {
-            return Boolean(sanctuaryAccess.isAvailable());
+            if (!sanctuaryAccess.isAvailable()) return false;
+            return hasFullApi;
         }
-        const api = globalThis.Sanctuary;
-        return Boolean(api && typeof api.load === 'function' && typeof api.get === 'function');
+        return hasFullApi;
     }
 
     function resolveHouseExteriorDoor(house) {
-        const candidate = house?.returnDoor || house?.exteriorPos || house?.doorPos || null;
-        if (!candidate || typeof candidate !== 'object') return undefined;
-        const x = Number(candidate.x);
-        const y = Number(candidate.y);
-        const z = Number(candidate.z);
-        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return undefined;
-        return {
-            x,
-            y,
-            z,
-            yaw: Number.isFinite(Number(candidate.yaw)) ? Number(candidate.yaw) : 0,
-            virtualWorld: Number.isSafeInteger(Number(candidate.virtualWorld)) && Number(candidate.virtualWorld) >= 0
-                ? Number(candidate.virtualWorld)
-                : 0,
-            areaId: String(candidate.areaId ?? house?.areaId ?? ''),
-            regionId: String(candidate.regionId ?? house?.regionId ?? ''),
-        };
+        if (!house || typeof house !== 'object') return undefined;
+        const explicit = house.returnDoor || house.exteriorPos || house.doorPos || null;
+        if (explicit && typeof explicit === 'object') {
+            const x = Number(explicit.x);
+            const y = Number(explicit.y);
+            const z = Number(explicit.z);
+            if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
+                return {
+                    x,
+                    y,
+                    z,
+                    yaw: Number.isFinite(Number(explicit.yaw)) ? Number(explicit.yaw) : 0,
+                    virtualWorld: Number.isSafeInteger(Number(explicit.virtualWorld)) && Number(explicit.virtualWorld) >= 0
+                        ? Number(explicit.virtualWorld)
+                        : 0,
+                    areaId: String(explicit.areaId ?? house.doorAreaId ?? house.areaId ?? ''),
+                    regionId: String(explicit.regionId ?? house.doorRegionId ?? house.regionId ?? ''),
+                };
+            }
+        }
+        const rawX = house.doorX ?? house.door_x;
+        const rawY = house.doorY ?? house.door_y;
+        const rawZ = house.doorZ ?? house.door_z;
+        if (rawX !== null && rawX !== undefined && rawY !== null && rawY !== undefined && rawZ !== null && rawZ !== undefined) {
+            const x = Number(rawX);
+            const y = Number(rawY);
+            const z = Number(rawZ);
+            if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z) && Math.hypot(x, y, z) >= 10) {
+                return {
+                    x,
+                    y,
+                    z,
+                    yaw: Number.isFinite(Number(house.doorYaw ?? house.door_yaw)) ? Number(house.doorYaw ?? house.door_yaw) : 0,
+                    virtualWorld: 0,
+                    areaId: String(house.doorAreaId ?? house.door_area_id ?? house.areaId ?? 'Overland'),
+                    regionId: String(house.doorRegionId ?? house.door_region_id ?? house.regionId ?? ''),
+                };
+            }
+        }
+        return undefined;
     }
 
     function hasPlayerValidPosition(player) {
@@ -409,14 +440,39 @@ function createHousingService({
         return { ...entered, mode: 'legacy', house };
     }
 
-    async function leaveHouse(player) {
+    async function leaveHouse(player, { returnDoor = null } = {}) {
         const sancSession = sanctuaryAccess?.getSession ? sanctuaryAccess.getSession(player) : null;
         if (sancSession && typeof sanctuaryAccess.exitHouse === 'function') {
-            const exited = await sanctuaryAccess.exitHouse(player);
+            const exited = await sanctuaryAccess.exitHouse(player, { reason: 'leave', returnDoor });
             if (exited?.ok) {
                 emitHousingEvent('viccs:housing:playerLeftHouse', {
                     playerId: resolvePlayerIdForEvent(player),
                     houseId: exited.houseId ?? sancSession.houseId ?? null,
+                });
+            }
+            return exited;
+        }
+        const cid = toCharId(player);
+        const pid = player?.id ?? player?.playerId ?? cid;
+        const legacySession = instanceManager?.getPlayerInstance
+            ? (instanceManager.getPlayerInstance(pid) || instanceManager.getPlayerInstance(cid))
+            : null;
+        if (instanceManager && legacySession) {
+            const left = await instanceManager.leave(player);
+            if (left?.ok) {
+                emitHousingEvent('viccs:housing:playerLeftHouse', {
+                    playerId: resolvePlayerIdForEvent(player),
+                    houseId: left.houseId ?? null,
+                });
+            }
+            return left;
+        }
+        if (sanctuaryAccess && typeof sanctuaryAccess.exitHouse === 'function') {
+            const exited = await sanctuaryAccess.exitHouse(player, { reason: 'leave_fallback', returnDoor });
+            if (exited?.ok) {
+                emitHousingEvent('viccs:housing:playerLeftHouse', {
+                    playerId: resolvePlayerIdForEvent(player),
+                    houseId: exited.houseId ?? null,
                 });
             }
             return exited;

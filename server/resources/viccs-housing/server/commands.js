@@ -57,7 +57,14 @@ function createStaffChecker({ viccsCore, getOptApi = safeImportOpt } = {}) {
     };
 }
 
-function registerHousingCommands({ config, openHub, openShop, openDecorate, villagesCatalog, mapBlips, instanceManager, dashboardOverridePath, tiers, viccsCore, hmpLib, events, getOptApi = safeImportOpt, logger }) {
+const DEFAULT_SAFE_EXTERIOR = Object.freeze({
+    x: 385297,
+    y: -521734,
+    z: -81896.8,
+    yaw: 0,
+});
+
+function registerHousingCommands({ config, openHub, openShop, openDecorate, housingService = null, sanctuaryAccess = null, villagesCatalog, mapBlips, instanceManager, dashboardOverridePath, tiers, viccsCore, hmpLib, events, getOptApi = safeImportOpt, logger }) {
     const resolvedHmp = hmpLib || getOptApi('hmp-lib');
     const resolvedEvents = events || (typeof Events !== 'undefined' ? Events : null);
     const router = resolvedHmp?.command?.createRouter
@@ -104,6 +111,49 @@ function registerHousingCommands({ config, openHub, openShop, openDecorate, vill
     reg(shopCmd, 'Abre o Mercado de Mobilias de Hogsmeade.', async (player) => {
         if (player) await openShop(player);
     });
+    reg(
+        'saircasa',
+        'Sai da moradia atual e retorna com segurança para o mundo aberto.',
+        async (player, _args = [], reply = null) => {
+            if (!player) return { ok: false, code: 'invalid_player' };
+            let res = null;
+            try {
+                if (typeof housingService?.leaveHouse === 'function') {
+                    res = await housingService.leaveHouse(player);
+                } else if (typeof sanctuaryAccess?.exitHouse === 'function') {
+                    res = await sanctuaryAccess.exitHouse(player, { reason: 'command_saircasa' });
+                } else if (typeof instanceManager?.leave === 'function') {
+                    res = await instanceManager.leave(player);
+                }
+            } catch (err) {
+                logger?.warn?.(`[viccs-housing] Erro ao executar /saircasa: ${err?.message || String(err)}`);
+                res = null;
+            }
+            if (!res?.ok) {
+                const ext = isValidHousingAnchor(config?.instancing?.exteriorDefault)
+                    ? config.instancing.exteriorDefault
+                    : DEFAULT_SAFE_EXTERIOR;
+                if (typeof player.setVirtualWorld === 'function') player.setVirtualWorld(0);
+                else player.virtualWorld = 0;
+                const yaw = Number.isFinite(Number(ext.yaw)) ? Number(ext.yaw) : 0;
+                if (typeof player.teleport === 'function') {
+                    try {
+                        player.teleport(Number(ext.x), Number(ext.y), Number(ext.z), { yaw, snapToGround: true, groundSnapDistance: 2000 });
+                    } catch (_) {
+                        try { player.teleport({ x: Number(ext.x), y: Number(ext.y), z: Number(ext.z) }); } catch (_) {}
+                    }
+                } else if (typeof player.setPosition === 'function') {
+                    player.setPosition(Number(ext.x), Number(ext.y), Number(ext.z));
+                } else {
+                    player.position = { x: Number(ext.x), y: Number(ext.y), z: Number(ext.z) };
+                }
+                res = { ok: true, fallback: true, restoredVirtualWorld: 0 };
+            }
+            replySafe(reply, player, 'Você retornou ao mundo aberto.');
+            return res;
+        },
+        '/saircasa'
+    );
     reg(
         'housingpin',
         '[Staff] Captura coordenadas atuais para vila/lote de Housing e atualiza o mapa/minimapa.',

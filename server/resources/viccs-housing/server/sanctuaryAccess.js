@@ -14,6 +14,15 @@ const { assertOutsideHogwarts, canDecorate: checkCanDecorate } = require('./perm
 
 const EPHEMERAL_VW_MIN = 10000;
 const GROUND_SNAP_DISTANCE = 2000;
+const DEFAULT_EXTERIOR_DOOR = Object.freeze({
+    x: 385297,
+    y: -521734,
+    z: -81896.8,
+    yaw: 0,
+    virtualWorld: 0,
+    areaId: 'Overland',
+    regionId: 'FT_CentralHogsmeade',
+});
 
 function toPositiveId(value) {
     const n = Math.trunc(Number(value));
@@ -205,12 +214,43 @@ function createSanctuaryAccess({
     instanceManager = null,
     repository = null,
     config = {},
+    exteriorDefault = null,
     sanctuaryApi = undefined,
     logger = null,
 } = {}) {
     const isValidAnchor = typeof instanceManager?.isValidHousingAnchor === 'function'
         ? instanceManager.isValidHousingAnchor
         : defaultIsValidHousingAnchor;
+
+    function resolveFallbackExteriorDoor(explicitDoor = null) {
+        const candidates = [
+            explicitDoor,
+            exteriorDefault,
+            config?.instancing?.exteriorDefault,
+            config?.exteriorDefault,
+            DEFAULT_EXTERIOR_DOOR,
+        ];
+        for (const c of candidates) {
+            if (!c || typeof c !== 'object') continue;
+            const x = Number(c.x);
+            const y = Number(c.y);
+            const z = Number(c.z);
+            if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
+            const normalized = {
+                x,
+                y,
+                z,
+                yaw: Number.isFinite(Number(c.yaw)) ? Number(c.yaw) : 0,
+                virtualWorld: Number.isSafeInteger(Number(c.virtualWorld)) && Number(c.virtualWorld) >= 0
+                    ? Number(c.virtualWorld)
+                    : 0,
+                areaId: String(c.areaId ?? c.area_id ?? 'Overland').trim(),
+                regionId: String(c.regionId ?? c.region_id ?? '').trim(),
+            };
+            if (isValidAnchor(normalized)) return normalized;
+        }
+        return { ...DEFAULT_EXTERIOR_DOOR };
+    }
 
     const occupantsByHouse = new Map(); // houseId (number) -> Set<playerId (string)>
     const sessionByPlayer = new Map(); // playerId (string) -> { houseId, roomId, role, canEdit, returnDoor, enteredAt }
@@ -397,7 +437,15 @@ function createSanctuaryAccess({
             return { ok: false, code: 'missing_room_id', message: 'Santuário carregado sem roomId válido.' };
         }
 
-        await callSetDestination(player, roomId);
+        const teleported = await callSetDestination(player, roomId);
+        if (!teleported) {
+            logger?.warn?.(`[viccs-housing][sanctuary-access] Falha ao teleportar jogador ${pid} para santuário house=#${houseId} room=${roomId} (setDestination retornou false).`);
+            return {
+                ok: false,
+                code: 'sanctuary_teleport_failed',
+                message: 'Não foi possível abrir as portas da moradia no momento.',
+            };
+        }
         await callSetEditor(roomId, player, canEdit);
 
         const occupants = ensureHouseOccupants(houseId);
@@ -424,18 +472,34 @@ function createSanctuaryAccess({
         };
     }
 
-    async function exitHouse(player, { reason = 'leave' } = {}) {
+    async function exitHouse(player, { reason = 'leave', returnDoor = null } = {}) {
         const pid = getPlayerId(player);
         if (!pid) {
             return { ok: false, code: 'invalid_player' };
         }
 
         const session = sessionByPlayer.get(pid);
-        if (!session) {
-            return { ok: false, code: 'not_in_sanctuary' };
-        }
-
         const targetPlayer = (player && typeof player === 'object') ? player : playerById.get(pid);
+
+        if (!session) {
+            const fallbackDoor = resolveFallbackExteriorDoor(returnDoor);
+            if (targetPlayer) {
+                applyPlayerVirtualWorld(targetPlayer, fallbackDoor.virtualWorld ?? 0);
+                applyPlayerTeleport(targetPlayer, fallbackDoor);
+            }
+            logger?.info?.(`[viccs-housing][sanctuary-access] Saída fallback de ${pid} para VW=${fallbackDoor.virtualWorld ?? 0} (${fallbackDoor.x}, ${fallbackDoor.y}, ${fallbackDoor.z}) reason=${reason}.`);
+            return {
+                ok: true,
+                houseId: null,
+                roomId: null,
+                reason,
+                fallback: true,
+                restoredVirtualWorld: fallbackDoor.virtualWorld ?? 0,
+                returnDoor: cloneReturnDoor(fallbackDoor),
+                remainingOccupants: 0,
+                unloaded: false,
+            };
+        }
 
         try {
             await callSetEditor(session.roomId, targetPlayer, false);
@@ -447,9 +511,14 @@ function createSanctuaryAccess({
         playerById.delete(pid);
         const remainingOccupants = removeOccupant(session.houseId, pid);
 
-        if (targetPlayer && session.returnDoor) {
-            applyPlayerVirtualWorld(targetPlayer, session.returnDoor.virtualWorld ?? 0);
-            applyPlayerTeleport(targetPlayer, session.returnDoor);
+        const exitDoor = (returnDoor && typeof returnDoor === 'object' && isValidAnchor(returnDoor))
+            ? cloneReturnDoor(returnDoor)
+            : (session.returnDoor || resolveFallbackExteriorDoor());
+        const restoredVw = exitDoor?.virtualWorld ?? 0;
+
+        if (targetPlayer && exitDoor) {
+            applyPlayerVirtualWorld(targetPlayer, restoredVw);
+            applyPlayerTeleport(targetPlayer, exitDoor);
         }
 
         let unloaded = false;
@@ -465,7 +534,8 @@ function createSanctuaryAccess({
             houseId: session.houseId,
             roomId: session.roomId,
             reason,
-            returnDoor: cloneReturnDoor(session.returnDoor),
+            restoredVirtualWorld: restoredVw,
+            returnDoor: cloneReturnDoor(exitDoor),
             remainingOccupants,
             unloaded,
         };

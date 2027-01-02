@@ -27,6 +27,8 @@ const ORIGIN_MIN_DIST_CM = 10;
 const DEFAULT_MAP_PATH = '/Game/Levels/Overland/Overland';
 const HISTORY_ID_RE = /^[A-Za-z0-9_-]{1,120}$/;
 const VILLAGE_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+const LOT_ID_RE = /^[a-z0-9][a-z0-9_-]{0,95}$/;
+const VALID_INTERIOR_MODES = new Set(['sanctuary', 'legacy']);
 const HTML_TAG_OR_ANGLE_RE = /[<>]/;
 const CONTROL_CHAR_RE = /[\u0000-\u001F\u007F]/;
 
@@ -175,6 +177,17 @@ export function validateVillageId(rawId) {
   const id = rawId.trim().toLowerCase();
   if (!VILLAGE_ID_RE.test(id) || id.includes('..')) {
     throw new EngineError(400, 'INVALID_VILLAGE_ID', `ID de vila inválido: "${id}".`);
+  }
+  return id;
+}
+
+export function validateLotId(rawId) {
+  if (typeof rawId !== 'string') {
+    throw new EngineError(400, 'INVALID_LOT_ID', 'ID do lote deve ser texto.');
+  }
+  const id = rawId.trim().toLowerCase();
+  if (!LOT_ID_RE.test(id) || id.includes('..')) {
+    throw new EngineError(400, 'INVALID_LOT_ID', `ID de lote inválido: "${id}".`);
   }
   return id;
 }
@@ -345,7 +358,11 @@ function writeAnchorToDoc(doc, spec, anchorValue) {
 
 function formatCoordsSummary(entry) {
   if (!entry || typeof entry !== 'object') return 'pendente (não configurado)';
-  const pos = isPlainObject(entry.position) ? entry.position : entry;
+  const pos = isPlainObject(entry.door)
+    ? entry.door
+    : isPlainObject(entry.position)
+      ? entry.position
+      : entry;
   if (pos.x === undefined || pos.y === undefined || pos.z === undefined || pos.x === null) {
     return 'pendente (não configurado)';
   }
@@ -380,6 +397,84 @@ function buildAnchorView(spec, rawAnchor) {
   };
 }
 
+function buildLotView(rawLot, parentVillage) {
+  const pos = isPlainObject(rawLot?.position) ? rawLot.position : null;
+  const doorRaw = isPlainObject(rawLot?.door) ? rawLot.door : null;
+  const fallbackAreaId =
+    typeof rawLot?.areaId === 'string' && rawLot.areaId.trim()
+      ? rawLot.areaId.trim()
+      : typeof parentVillage?.areaId === 'string' && parentVillage.areaId.trim()
+        ? parentVillage.areaId.trim()
+        : 'Overland';
+  const fallbackRegionId =
+    typeof rawLot?.regionId === 'string' && rawLot.regionId.trim()
+      ? rawLot.regionId.trim()
+      : typeof parentVillage?.regionId === 'string'
+        ? parentVillage.regionId.trim()
+        : '';
+
+  const doorAreaId =
+    typeof doorRaw?.areaId === 'string' && doorRaw.areaId.trim() ? doorRaw.areaId.trim() : fallbackAreaId;
+  const doorRegionId =
+    typeof doorRaw?.regionId === 'string' ? doorRaw.regionId.trim() : fallbackRegionId;
+
+  const doorConfigured = isAnchorConfigured(
+    doorRaw ? { ...doorRaw, areaId: doorAreaId, regionId: doorRegionId } : null,
+  );
+  const posConfigured = isAnchorConfigured(
+    pos ? { ...pos, areaId: fallbackAreaId, regionId: fallbackRegionId } : null,
+  );
+
+  const door = doorConfigured
+    ? {
+        x: roundCoord(Number(doorRaw.x)),
+        y: roundCoord(Number(doorRaw.y)),
+        z: roundCoord(Number(doorRaw.z)),
+        yaw: typeof doorRaw.yaw === 'number' && Number.isFinite(doorRaw.yaw) ? roundCoord(doorRaw.yaw) : 0,
+        areaId: doorAreaId,
+        regionId: doorRegionId,
+      }
+    : null;
+
+  const position = posConfigured
+    ? {
+        x: roundCoord(Number(pos.x)),
+        y: roundCoord(Number(pos.y)),
+        z: roundCoord(Number(pos.z)),
+        yaw: typeof pos.yaw === 'number' && Number.isFinite(pos.yaw) ? roundCoord(pos.yaw) : 0,
+      }
+    : null;
+
+  const warnings = doorConfigured
+    ? computeOverlandWarnings(Number(doorRaw.x), Number(doorRaw.y))
+    : posConfigured
+      ? computeOverlandWarnings(Number(pos.x), Number(pos.y))
+      : [];
+
+  return {
+    id: String(rawLot?.id || ''),
+    label: String(rawLot?.label || rawLot?.id || ''),
+    tierId: typeof rawLot?.tierId === 'string' ? rawLot.tierId : '',
+    maxProps: Number.isFinite(Number(rawLot?.maxProps)) ? Number(rawLot.maxProps) : null,
+    rentGalleons: Number.isFinite(Number(rawLot?.rentGalleons)) ? Number(rawLot.rentGalleons) : null,
+    buyGalleons: Number.isFinite(Number(rawLot?.buyGalleons)) ? Number(rawLot.buyGalleons) : null,
+    status: typeof rawLot?.status === 'string' ? rawLot.status : 'available',
+    areaId: doorConfigured ? doorAreaId : fallbackAreaId,
+    regionId: doorConfigured ? doorRegionId : fallbackRegionId,
+    coordsStatus:
+      typeof rawLot?.coordsStatus === 'string' && rawLot.coordsStatus.trim()
+        ? rawLot.coordsStatus.trim()
+        : doorConfigured || posConfigured
+          ? 'verified'
+          : 'pending_capture',
+    position,
+    door,
+    doorConfigured,
+    configured: doorConfigured || posConfigured,
+    warnings,
+  };
+}
+
 function buildVillageView(rawVillage) {
   const pos = isPlainObject(rawVillage?.position) ? rawVillage.position : null;
   const configured = isAnchorConfigured(
@@ -392,7 +487,8 @@ function buildVillageView(rawVillage) {
       : null,
   );
   const warnings = configured ? computeOverlandWarnings(Number(pos.x), Number(pos.y)) : [];
-  const lots = Array.isArray(rawVillage?.lots) ? rawVillage.lots : [];
+  const rawLots = Array.isArray(rawVillage?.lots) ? rawVillage.lots : [];
+  const lots = rawLots.map((l) => buildLotView(l, rawVillage));
 
   return {
     id: String(rawVillage?.id || ''),
@@ -404,19 +500,22 @@ function buildVillageView(rawVillage) {
     commonArea: typeof rawVillage?.commonArea === 'string' ? rawVillage.commonArea : '',
     areaId: typeof rawVillage?.areaId === 'string' ? rawVillage.areaId : 'Overland',
     regionId: typeof rawVillage?.regionId === 'string' ? rawVillage.regionId : '',
-    coordsStatus: configured
-      ? 'captured'
-      : typeof rawVillage?.coordsStatus === 'string'
-        ? rawVillage.coordsStatus
-        : 'pending_capture',
+    coordsStatus:
+      typeof rawVillage?.coordsStatus === 'string' && rawVillage.coordsStatus.trim()
+        ? rawVillage.coordsStatus.trim()
+        : configured
+          ? 'verified'
+          : 'pending_capture',
     configured,
     status: configured ? 'configured' : 'pending',
     x: configured ? roundCoord(Number(pos.x)) : (typeof pos?.x === 'number' && Number.isFinite(pos.x) ? roundCoord(pos.x) : null),
     y: configured ? roundCoord(Number(pos.y)) : (typeof pos?.y === 'number' && Number.isFinite(pos.y) ? roundCoord(pos.y) : null),
     z: configured ? roundCoord(Number(pos.z)) : (typeof pos?.z === 'number' && Number.isFinite(pos.z) ? roundCoord(pos.z) : null),
     yaw: typeof pos?.yaw === 'number' && Number.isFinite(pos.yaw) ? roundCoord(pos.yaw) : 0,
+    lots,
     lotsCount: lots.length,
-    lotsConfiguredCount: lots.filter((l) => isAnchorConfigured(isPlainObject(l?.position) ? l.position : null)).length,
+    lotsConfiguredCount: lots.filter((l) => l.configured).length,
+    lotsDoorsConfiguredCount: lots.filter((l) => l.doorConfigured).length,
     warnings,
   };
 }
@@ -428,7 +527,31 @@ export function createHousingCoordsEngine({ serverRoot, overridesDir } = {}) {
   );
   const housingConfigPath = path.join(resolvedOverridesDir, HOUSING_OVERRIDE_FILENAME);
   const villagesPath = path.join(resolvedServerRoot, 'data', HOUSING_VILLAGES_FILENAME);
+  const sanctuaryDefaultPath = path.join(
+    resolvedServerRoot,
+    'resources',
+    'viccs-housing',
+    'config',
+    'sanctuary.default.json',
+  );
   const historyDir = path.join(resolvedOverridesDir, 'history', HOUSING_HISTORY_NAMESPACE);
+
+  function resolveInteriorMode(housingDoc) {
+    const fromOverride = housingDoc?.interiorMode;
+    if (typeof fromOverride === 'string' && VALID_INTERIOR_MODES.has(fromOverride)) {
+      return fromOverride;
+    }
+    try {
+      const sanctuaryDefault = readJsonObject(sanctuaryDefaultPath);
+      const fromDefault = sanctuaryDefault?.interiorMode;
+      if (typeof fromDefault === 'string' && VALID_INTERIOR_MODES.has(fromDefault)) {
+        return fromDefault;
+      }
+    } catch {
+      // ignore missing or invalid sanctuary default
+    }
+    return 'sanctuary';
+  }
 
   function loadHousingDoc() {
     try {
@@ -502,13 +625,22 @@ export function createHousingCoordsEngine({ serverRoot, overridesDir } = {}) {
     );
     const rawVillages = Array.isArray(villagesDoc?.villages) ? villagesDoc.villages : [];
     const villages = rawVillages.map((v) => buildVillageView(v));
+    const interiorMode = resolveInteriorMode(housingDoc);
 
     const warnings = [
       ...anchors.flatMap((a) => a.warnings.map((w) => `[${a.label}] ${w}`)),
       ...villages.flatMap((v) => v.warnings.map((w) => `[${v.label}] ${w}`)),
+      ...villages.flatMap((v) =>
+        v.lots.flatMap((l) => l.warnings.map((w) => `[${v.label} · ${l.label}] ${w}`)),
+      ),
     ];
 
+    const lotsTotal = villages.reduce((acc, v) => acc + v.lotsCount, 0);
+    const lotsConfigured = villages.reduce((acc, v) => acc + v.lotsConfiguredCount, 0);
+    const lotsDoorsConfigured = villages.reduce((acc, v) => acc + v.lotsDoorsConfiguredCount, 0);
+
     return {
+      interiorMode,
       anchors,
       villages,
       villagesAvailable: Boolean(villagesDoc),
@@ -522,6 +654,9 @@ export function createHousingCoordsEngine({ serverRoot, overridesDir } = {}) {
         anchorsConfigured: anchors.filter((a) => a.configured).length,
         villagesTotal: villages.length,
         villagesConfigured: villages.filter((v) => v.configured).length,
+        lotsTotal,
+        lotsConfigured,
+        lotsDoorsConfigured,
       },
       warnings,
     };
@@ -610,7 +745,7 @@ export function createHousingCoordsEngine({ serverRoot, overridesDir } = {}) {
     const afterSnapshot = {
       areaId: coords.areaId,
       regionId: coords.regionId,
-      coordsStatus: 'captured',
+      coordsStatus: 'verified',
       position: nextPos,
     };
 
@@ -628,7 +763,7 @@ export function createHousingCoordsEngine({ serverRoot, overridesDir } = {}) {
       ...target,
       areaId: coords.areaId,
       regionId: coords.regionId,
-      coordsStatus: 'captured',
+      coordsStatus: 'verified',
       position: nextPos,
     };
     atomicWriteJson(villagesPath, updatedDoc);
@@ -647,6 +782,194 @@ export function createHousingCoordsEngine({ serverRoot, overridesDir } = {}) {
     return {
       village: buildVillageView(updatedDoc.villages[idx]),
       warnings,
+      historyEntry,
+      unchanged: false,
+    };
+  }
+
+  function locateLot(currentDoc, rawVillageId, rawLotId) {
+    const villageId = validateVillageId(rawVillageId);
+    const lotId = validateLotId(rawLotId);
+    if (!currentDoc || !Array.isArray(currentDoc.villages)) {
+      throw new EngineError(
+        404,
+        'VILLAGES_FILE_MISSING',
+        `Arquivo ${HOUSING_VILLAGES_FILENAME} não encontrado no servidor.`,
+      );
+    }
+    const vIdx = currentDoc.villages.findIndex(
+      (v) => v && typeof v.id === 'string' && v.id.toLowerCase() === villageId,
+    );
+    if (vIdx === -1) {
+      throw new EngineError(404, 'VILLAGE_NOT_FOUND', `Vila "${villageId}" não encontrada.`);
+    }
+    const village = currentDoc.villages[vIdx];
+    const lots = Array.isArray(village.lots) ? village.lots : [];
+    const lIdx = lots.findIndex(
+      (l) => l && typeof l.id === 'string' && l.id.toLowerCase() === lotId,
+    );
+    if (lIdx === -1) {
+      throw new EngineError(
+        404,
+        'LOT_NOT_FOUND',
+        `Lote "${lotId}" não encontrado na vila "${villageId}".`,
+      );
+    }
+    return { villageId, lotId, vIdx, lIdx, village, lot: lots[lIdx] };
+  }
+
+  function snapshotLot(lot, village) {
+    return {
+      areaId:
+        typeof lot.areaId === 'string' && lot.areaId.trim()
+          ? lot.areaId.trim()
+          : typeof village?.areaId === 'string' && village.areaId.trim()
+            ? village.areaId.trim()
+            : 'Overland',
+      regionId:
+        typeof lot.regionId === 'string'
+          ? lot.regionId.trim()
+          : typeof village?.regionId === 'string'
+            ? village.regionId.trim()
+            : '',
+      coordsStatus:
+        typeof lot.coordsStatus === 'string' && lot.coordsStatus.trim()
+          ? lot.coordsStatus.trim()
+          : 'pending_capture',
+      position: isPlainObject(lot.position) ? cloneJson(lot.position) : null,
+      door: isPlainObject(lot.door) ? cloneJson(lot.door) : null,
+    };
+  }
+
+  function updateLotDoor({ villageId: rawVillageId, lotId: rawLotId, payload, reason = '', actor }) {
+    const cleanReason = validateSafeText(reason, 'reason', { maxLength: 240, fallback: '' });
+    const currentDoc = loadVillagesDoc();
+    const { villageId, lotId, vIdx, lIdx, village, lot } = locateLot(currentDoc, rawVillageId, rawLotId);
+    const beforeSnapshot = snapshotLot(lot, village);
+
+    const existingDoor = isPlainObject(lot.door) ? lot.door : null;
+    const existingPos = isPlainObject(lot.position) ? lot.position : null;
+    const { coords, warnings } = validateHousingCoordsPayload(payload, {
+      existing: {
+        areaId: beforeSnapshot.areaId,
+        regionId: beforeSnapshot.regionId,
+        yaw: existingDoor?.yaw ?? existingPos?.yaw ?? 0,
+      },
+      requireMap: false,
+    });
+
+    const nextPos = { x: coords.x, y: coords.y, z: coords.z, yaw: coords.yaw };
+    const nextDoor = {
+      x: coords.x,
+      y: coords.y,
+      z: coords.z,
+      yaw: coords.yaw,
+      areaId: coords.areaId,
+      regionId: coords.regionId,
+    };
+    const afterSnapshot = {
+      areaId: coords.areaId,
+      regionId: coords.regionId,
+      coordsStatus: 'verified',
+      position: nextPos,
+      door: nextDoor,
+    };
+
+    if (sameCoords(beforeSnapshot, afterSnapshot)) {
+      return {
+        village: buildVillageView(village),
+        lot: buildLotView(lot, village),
+        warnings,
+        historyEntry: null,
+        unchanged: true,
+      };
+    }
+
+    const updatedDoc = cloneJson(currentDoc);
+    updatedDoc.villages[vIdx].lots[lIdx] = {
+      ...lot,
+      areaId: coords.areaId,
+      regionId: coords.regionId,
+      coordsStatus: 'verified',
+      position: nextPos,
+      door: nextDoor,
+    };
+    atomicWriteJson(villagesPath, updatedDoc);
+
+    const updatedVillage = updatedDoc.villages[vIdx];
+    const updatedLot = updatedVillage.lots[lIdx];
+    const historyEntry = appendHistory({
+      targetType: 'lot',
+      targetKey: `${villageId}/${lotId}`,
+      label: lot.label || `${village.label || villageId} · ${lotId}`,
+      action: 'update',
+      actor,
+      reason: cleanReason || `Porta do lote atualizada: ${lot.label || lotId}`,
+      before: beforeSnapshot,
+      after: afterSnapshot,
+    });
+
+    return {
+      village: buildVillageView(updatedVillage),
+      lot: buildLotView(updatedLot, updatedVillage),
+      warnings,
+      historyEntry,
+      unchanged: false,
+    };
+  }
+
+  function clearLotDoor({ villageId: rawVillageId, lotId: rawLotId, reason = '', actor }) {
+    const cleanReason = validateSafeText(reason, 'reason', { maxLength: 240, fallback: '' });
+    const currentDoc = loadVillagesDoc();
+    const { villageId, lotId, vIdx, lIdx, village, lot } = locateLot(currentDoc, rawVillageId, rawLotId);
+    const beforeSnapshot = snapshotLot(lot, village);
+
+    const afterSnapshot = {
+      areaId: beforeSnapshot.areaId,
+      regionId: beforeSnapshot.regionId,
+      coordsStatus: 'pending_capture',
+      position: null,
+      door: null,
+    };
+
+    if (sameCoords(beforeSnapshot, afterSnapshot)) {
+      return {
+        village: buildVillageView(village),
+        lot: buildLotView(lot, village),
+        warnings: [],
+        historyEntry: null,
+        unchanged: true,
+      };
+    }
+
+    const updatedDoc = cloneJson(currentDoc);
+    updatedDoc.villages[vIdx].lots[lIdx] = {
+      ...lot,
+      areaId: afterSnapshot.areaId,
+      regionId: afterSnapshot.regionId,
+      coordsStatus: 'pending_capture',
+      position: null,
+      door: null,
+    };
+    atomicWriteJson(villagesPath, updatedDoc);
+
+    const updatedVillage = updatedDoc.villages[vIdx];
+    const updatedLot = updatedVillage.lots[lIdx];
+    const historyEntry = appendHistory({
+      targetType: 'lot',
+      targetKey: `${villageId}/${lotId}`,
+      label: lot.label || `${village.label || villageId} · ${lotId}`,
+      action: 'clear',
+      actor,
+      reason: cleanReason || `Porta do lote limpa: ${lot.label || lotId}`,
+      before: beforeSnapshot,
+      after: afterSnapshot,
+    });
+
+    return {
+      village: buildVillageView(updatedVillage),
+      lot: buildLotView(updatedLot, updatedVillage),
+      warnings: [],
       historyEntry,
       unchanged: false,
     };
@@ -787,6 +1110,75 @@ export function createHousingCoordsEngine({ serverRoot, overridesDir } = {}) {
       };
     }
 
+    if (targetType === 'lot') {
+      const sepIdx = typeof targetKey === 'string' ? targetKey.indexOf('/') : -1;
+      if (sepIdx <= 0) {
+        throw new EngineError(400, 'INVALID_HISTORY_ENTRY', 'Chave de lote inválida no histórico.');
+      }
+      const rawVillageId = targetKey.slice(0, sepIdx);
+      const rawLotId = targetKey.slice(sepIdx + 1);
+      const currentDoc = loadVillagesDoc();
+      const { villageId, lotId, vIdx, lIdx, village, lot } = locateLot(currentDoc, rawVillageId, rawLotId);
+      const currentSnapshot = snapshotLot(lot, village);
+      const restoredSnapshot = isPlainObject(targetEntry.before)
+        ? {
+            areaId:
+              typeof targetEntry.before.areaId === 'string' && targetEntry.before.areaId.trim()
+                ? targetEntry.before.areaId.trim()
+                : currentSnapshot.areaId,
+            regionId:
+              typeof targetEntry.before.regionId === 'string' ? targetEntry.before.regionId.trim() : '',
+            coordsStatus:
+              typeof targetEntry.before.coordsStatus === 'string' && targetEntry.before.coordsStatus.trim()
+                ? targetEntry.before.coordsStatus.trim()
+                : 'pending_capture',
+            position: isPlainObject(targetEntry.before.position)
+              ? cloneJson(targetEntry.before.position)
+              : null,
+            door: isPlainObject(targetEntry.before.door)
+              ? cloneJson(targetEntry.before.door)
+              : null,
+          }
+        : {
+            areaId: currentSnapshot.areaId,
+            regionId: '',
+            coordsStatus: 'pending_capture',
+            position: null,
+            door: null,
+          };
+
+      const updatedDoc = cloneJson(currentDoc);
+      updatedDoc.villages[vIdx].lots[lIdx] = {
+        ...lot,
+        areaId: restoredSnapshot.areaId,
+        regionId: restoredSnapshot.regionId,
+        coordsStatus: restoredSnapshot.coordsStatus,
+        position: restoredSnapshot.position,
+        door: restoredSnapshot.door,
+      };
+      atomicWriteJson(villagesPath, updatedDoc);
+
+      const undoEntry = appendHistory({
+        targetType: 'lot',
+        targetKey: `${villageId}/${lotId}`,
+        label: targetEntry.label || lot.label || lotId,
+        action: 'undo',
+        actor,
+        reason: cleanReason || `Desfeito snapshot ${historyId}`,
+        before: currentSnapshot,
+        after: restoredSnapshot,
+        undoneHistoryId: historyId,
+      });
+
+      const updatedVillage = updatedDoc.villages[vIdx];
+      return {
+        village: buildVillageView(updatedVillage),
+        lot: buildLotView(updatedVillage.lots[lIdx], updatedVillage),
+        historyEntry: undoEntry,
+        data: getCoords(),
+      };
+    }
+
     throw new EngineError(400, 'INVALID_HISTORY_ENTRY', 'Tipo de entrada de histórico inválido.');
   }
 
@@ -799,6 +1191,8 @@ export function createHousingCoordsEngine({ serverRoot, overridesDir } = {}) {
     getCoords,
     updateAnchor,
     updateVillage,
+    updateLotDoor,
+    clearLotDoor,
     listHistory,
     undoHistory,
   };

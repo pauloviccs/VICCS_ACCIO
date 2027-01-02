@@ -54,12 +54,13 @@
     }
 
     function releaseControlsLease() {
-        if (!controlsLease) return;
-        try {
-            if (typeof controlsLease === 'function') controlsLease();
-            else if (typeof controlsLease.release === 'function') controlsLease.release();
-        } catch (_) {}
+        const lease = controlsLease;
         controlsLease = null;
+        if (!lease) return;
+        try {
+            if (typeof lease === 'function') lease();
+            else if (typeof lease.release === 'function') lease.release();
+        } catch (_) {}
     }
 
     function emitMenuState(open, panel = null) {
@@ -206,19 +207,21 @@
     }
 
     function closePanel(name = activePanel, opts = {}) {
-        if (!name) return;
-        if (name === 'decorate') {
-            try { decorateCtrl?.exit?.(); } catch (_) {}
-            try { cameraCtrl?.stop?.(); } catch (_) {}
+        const target = name || activePanel;
+        if (target) {
+            if (target === 'decorate') {
+                try { decorateCtrl?.exit?.(); } catch (_) {}
+                try { cameraCtrl?.stop?.(); } catch (_) {}
+            }
+            const view = views[target];
+            if (view && typeof Web !== 'undefined') {
+                try {
+                    if (typeof Web.focusView === 'function') Web.focusView(view, false);
+                    if (typeof Web.hideView === 'function') Web.hideView(view);
+                } catch (_) {}
+            }
+            if (activePanel === target) activePanel = null;
         }
-        const view = views[name];
-        if (view && typeof Web !== 'undefined') {
-            try {
-                if (typeof Web.focusView === 'function') Web.focusView(view, false);
-                if (typeof Web.hideView === 'function') Web.hideView(view);
-            } catch (_) {}
-        }
-        if (activePanel === name) activePanel = null;
         if (!opts.switching) {
             releaseControlsLease();
             emitMenuState(false, null);
@@ -245,7 +248,17 @@
         Events.on('viccs:housing:hub:data', (raw) => sendToView('hub', 'housing:hub:data', parse(raw)));
         Events.on('viccs:housing:tier:result', (raw) => sendToView('hub', 'housing:tier:result', parse(raw)));
         Events.on('viccs:housing:guest:result', (raw) => sendToView('hub', 'housing:guest:result', parse(raw)));
-        Events.on('viccs:housing:house:entered', (raw) => sendToView('hub', 'housing:house:entered', parse(raw)));
+        Events.on('viccs:housing:house:entered', (raw) => {
+            const d = parse(raw);
+            sendToView('hub', 'housing:house:entered', d);
+            if (d?.ok !== false) {
+                closePanel('hub');
+            }
+        });
+        Events.on('viccs:housing:house:error', (raw) => {
+            const d = parse(raw);
+            sendToView('hub', 'housing:error', d);
+        });
         Events.on('viccs:housing:house:left', (raw) => sendToView('hub', 'housing:house:left', parse(raw)));
         Events.on('viccs:housing:shop:open', (raw) => showPanel('shop', parse(raw)));
         Events.on('viccs:housing:shop:data', (raw) => sendToView('shop', 'housing:shop:data', parse(raw)));

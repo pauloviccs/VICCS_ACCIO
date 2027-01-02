@@ -543,6 +543,7 @@
         if (state.inInstance) {
             sendAction('housing:leaveInstance', { houseId: state.house.id });
         } else {
+            if (els.statusText) els.statusText.textContent = 'Abrindo as portas da sua moradia...';
             sendAction('housing:enterInstance', { houseId: state.house.id });
         }
     });
@@ -585,13 +586,17 @@
     });
     window.addEventListener('housing:house:entered', (ev) => {
         const r = parseIncomingDetail(ev?.detail);
-        if (r?.ok) {
+        if (r?.ok !== false && r) {
             state.inInstance = true;
             state.virtualWorld = r.virtualWorld || state.virtualWorld;
             renderInstanceBar();
             showToast('Você entrou na sua moradia.');
         } else if (r) {
-            showToast(r.message || 'Não foi possível entrar na moradia.');
+            const msg = r.message || 'Não foi possível entrar na moradia.';
+            renderInstanceBar();
+            if (els.statusText) els.statusText.textContent = msg;
+            if (els.btnEnter) els.btnEnter.disabled = !Boolean(state.house?.id && state.permissions?.canEnter);
+            showToast(msg);
         }
     });
     window.addEventListener('housing:house:left', (ev) => {
@@ -601,11 +606,17 @@
             state.virtualWorld = null;
             renderInstanceBar();
             showToast('Você saiu da sua moradia.');
+        } else if (r) {
+            showToast(r.message || 'Não foi possível sair da moradia.');
         }
     });
     window.addEventListener('housing:error', (ev) => {
         const r = parseIncomingDetail(ev?.detail);
-        if (r?.message) showToast(r.message);
+        const msg = r?.message || 'Não foi possível concluir a ação na moradia.';
+        renderInstanceBar();
+        if (els.statusText && state.house?.id) els.statusText.textContent = msg;
+        if (els.btnEnter) els.btnEnter.disabled = !Boolean(state.house?.id && (state.inInstance || state.permissions?.canEnter));
+        showToast(msg);
     });
 
     // Fallback postMessage (testes unitários / iframes)

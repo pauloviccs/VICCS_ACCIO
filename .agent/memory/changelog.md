@@ -1,5 +1,17 @@
 # Changelog — VICCS Accio HL Server
 
+## [0.4.78] — 2027-01-02
+
+### Wave `1.21.1.0.0.14r`: Pilar Visível, Anel `F3`, Lock Polyzone, Housing Retorno/Portas/Blips, Dashboard `Moradias` Sala Precisa & Spec `ArcaneMP`
+- **Pilar de luz (`world-drops.css`):** ampliado para `22–32×180–290 px` (mira `28–40×210–330 px`), núcleo `5–6 px`, base `42–62×16–24 px` e halo forte.
+- **Anel 3D `F3` (`viccs-ui/client/main.js`):** corrigido `color` para `{ r, g, b, a }` (0..1, igual ao `hmp-interact`), espessura `12` e duração `3,5 s`; guarda `if (d?.ok === false) return;` em `house:entered`.
+- **Lock de zona (`viccs-zones`):** campo `locked` em `geometry.js`, bloqueio `ZONE_LOCKED` em `zone-manager.js`, ação `lock-zone` em `events.js`, UI `/poly` com checkbox + botão Trancar/Destrancar.
+- **Housing (`viccs-housing` + `viccs-quests`):** hub fecha ao entrar e libera `controlsLease`/`viccs:ui:menuState`; `shouldUseSanctuary()` exige `Sanctuary.setDestination`; `enterHouse()` aborta em `setDestination === false`; `exitHouse()` + `/saircasa` garantem retorno a `VW 0`; colunas opcionais `village_id`, `lot_id`, `door_*` (`ALTER TABLE` não-destrutivo); `map-blips.js` aceita `'verified'`/`'captured'` + `buildPlayerHouseBlips`; hot-reload `5s` também relê `viccs-housing-villages.json`; `housing_broker` abre com `brokerOnly: true`.
+- **Dashboard `Moradias` (`web_accio_adminDashboard`):** banner **Modo Sala Precisa ativo**, gravação `coordsStatus: 'verified'`, rotas `PUT/DELETE /api/housing/coords/village/:villageId/lot/:lotId` e editor de portas de lotes com histórico/undo (`36/36` pass, `tsc + vite build` OK). Aba **Atualizar ArcaneMP** elaborada em spec antes do código.
+- **Verificação & Pacotes:** **`158/158` pass** (servidor), **`36/36` pass** (dashboard), `START_SERVER_OK`. `server_1.21.1.0.0.14r.zip` (`243.442.014` B, `3.189` entradas, `91` overrides, SHA-256 `fd04e35dcba039310c5bab7c94d28c0095b8abbdcc90ca54b578aa204278d70a`, `CRC=OK LEAKS=0 BOM=0 MANIFEST_NO_BOM=True RES_COUNT=49 CF_MODS=16`), `dashboard_1.21.1.0.0.14r.zip` (`1.283.080` B, `75` entradas, SHA-256 `314e4cf4320e8c06917011411331b0443b0d62780ce0786e046fecb3d21f3c05`, `DASH_CRC=OK DASH_LEAKS=0`), rollback `pre_14r_14q`.
+
+---
+
 ## [0.4.77] — 2027-01-02
 
 ### Wave `1.21.1.0.0.14q`: Inventário & Equipamentos Server-Authoritative + UI/UX Premium

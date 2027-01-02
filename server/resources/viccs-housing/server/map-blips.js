@@ -15,6 +15,7 @@ const MAX_BLIP_RADIUS_CM = 5000;
 
 const BLIP_META_BY_CATEGORY = Object.freeze({
     house: Object.freeze({ category: 'house', icon: 'house', image: 'blip_house.png', color: '#60a5fa' }),
+    ownerHouse: Object.freeze({ category: 'house', icon: 'house', image: 'blip_house.png', color: '#f0c05a' }),
     shop: Object.freeze({ category: 'shop', icon: 'shop', image: 'blip_shop.png', color: '#5eead4' }),
 });
 
@@ -58,7 +59,66 @@ function isNumericPosition(pos) {
 }
 
 function hasVerifiedCoords(entry) {
-    return Boolean(entry && entry.coordsStatus === 'verified' && isNumericPosition(entry.position));
+    if (!entry || typeof entry !== 'object') return false;
+    const status = entry.coordsStatus;
+    if (status !== 'verified' && status !== 'captured') return false;
+    return isNumericPosition(entry.position);
+}
+
+function buildPlayerHouseBlips(houses, { radiusCm = DEFAULT_BLIP_RADIUS_CM } = {}) {
+    if (!Array.isArray(houses) || houses.length === 0) return [];
+    const safeRadius = Number.isFinite(Number(radiusCm))
+        ? Math.max(MIN_BLIP_RADIUS_CM, Math.min(MAX_BLIP_RADIUS_CM, Math.round(Number(radiusCm))))
+        : DEFAULT_BLIP_RADIUS_CM;
+    const out = [];
+    const seen = new Set();
+
+    for (const house of houses) {
+        if (!house || typeof house !== 'object') continue;
+        const hid = Math.trunc(Number(house.id ?? house.houseId ?? 0));
+        if (!Number.isSafeInteger(hid) || hid <= 0) continue;
+
+        const rawX = house.doorX ?? house.door_x ?? house.doorPos?.x;
+        const rawY = house.doorY ?? house.door_y ?? house.doorPos?.y;
+        const rawZ = house.doorZ ?? house.door_z ?? house.doorPos?.z;
+        if (rawX === null || rawX === undefined || rawX === '') continue;
+        if (rawY === null || rawY === undefined || rawY === '') continue;
+        if (rawZ === null || rawZ === undefined || rawZ === '') continue;
+        const x = Number(rawX);
+        const y = Number(rawY);
+        const z = Number(rawZ);
+        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
+        if (Math.hypot(x, y, z) < 10) continue;
+
+        const blipId = `${HOUSING_BLIP_PREFIX}player_house_${hid}`;
+        if (seen.has(blipId)) continue;
+        seen.add(blipId);
+
+        const modeLabel = String(house.mode || '').toLowerCase() === 'buy' ? 'Proprietário' : 'Alugada';
+        out.push({
+            id: blipId,
+            houseId: hid,
+            ownerCharacterId: Math.trunc(Number(house.ownerCharacterId ?? house.owner_character_id ?? 0)) || null,
+            label: cleanString(house.title || house.name || 'Minha Moradia', 64) || 'Minha Moradia',
+            description: cleanString(`Sua moradia · ${modeLabel}`, 220),
+            category: BLIP_META_BY_CATEGORY.ownerHouse.category,
+            icon: BLIP_META_BY_CATEGORY.ownerHouse.icon,
+            color: BLIP_META_BY_CATEGORY.ownerHouse.color,
+            areaId: cleanString(house.doorAreaId ?? house.door_area_id ?? house.areaId ?? 'Overland', 80) || 'Overland',
+            regionId: cleanString(house.doorRegionId ?? house.door_region_id ?? house.regionId ?? '', 128),
+            villageId: cleanString(house.villageId ?? house.village_id ?? '', 64) || null,
+            lotId: cleanString(house.lotId ?? house.lot_id ?? '', 64) || null,
+            x: roundCoord(x),
+            y: roundCoord(y),
+            z: roundCoord(z),
+            radiusCm: safeRadius,
+            audience: 'owner',
+            enabled: true,
+            sourceType: 'housing',
+        });
+    }
+
+    return out;
 }
 
 function toArray(value) {
@@ -379,6 +439,7 @@ function createHousingMapBlips({ getConfig, villagesCatalog, getBlipsApi, events
 
     return {
         buildBlipsList,
+        buildPlayerHouseBlips,
         getBlips,
         syncAll,
         HOUSING_BLIP_PREFIX,
@@ -391,5 +452,6 @@ module.exports = {
     BLIP_META_BY_CATEGORY,
     DEFAULT_MAP_SETTINGS,
     hasVerifiedCoords,
+    buildPlayerHouseBlips,
     createHousingMapBlips,
 };

@@ -545,6 +545,8 @@
         $('inp-zone-label').value = d.label || '';
         $('inp-zone-type').value = d.type || 'poly';
         $('inp-zone-enabled').checked = d.enabled !== false;
+        const lockChk = $('chk-zone-locked');
+        if (lockChk) lockChk.checked = d.locked === true;
         $('inp-zone-vw').value = Number(d.virtualWorld) || 0;
         $('inp-zone-floor').value = d.floorId !== null && d.floorId !== undefined ? String(d.floorId) : '';
         $('inp-zone-minz').value = Number(d.minZ ?? -1800);
@@ -837,7 +839,7 @@
             const st = z.stats || {};
             const isConfirmDel = state.pendingDeleteId === z.zoneId;
             tr.innerHTML = `
-                <td><strong>${z.label}</strong><br/><span class="mono">${z.zoneId}</span></td>
+                <td><strong>${z.locked ? '🔒 ' : ''}${z.label}</strong><br/><span class="mono">${z.zoneId}</span></td>
                 <td>${z.banner?.dangerLevel || 'safe'}</td>
                 <td class="mono">${Math.round(c.x)}, ${Math.round(c.y)}, ${Math.round(c.z)}</td>
                 <td class="mono">${z.areaM2 || 0} m²</td>
@@ -847,15 +849,19 @@
                 <td>
                     <div class="btn-row-tight">
                         <button type="button" class="btn-primary btn-mini act-tp">Teleportar</button>
-                        <button type="button" class="btn-secondary btn-mini act-edit">Editar</button>
+                        <button type="button" class="btn-secondary btn-mini act-lock">${z.locked ? '🔓 Destrancar' : '🔒 Trancar'}</button>
+                        <button type="button" class="btn-secondary btn-mini act-edit" ${z.locked ? 'disabled title="Destranque para editar"' : ''}>Editar</button>
                         <button type="button" class="btn-secondary btn-mini act-dup">Duplicar</button>
-                        <button type="button" class="btn-secondary btn-mini act-toggle">${z.enabled === false ? 'Ativar' : 'Desativar'}</button>
-                        <button type="button" class="btn-secondary btn-mini act-del">${isConfirmDel ? 'Confirmar?' : 'Excluir'}</button>
+                        <button type="button" class="btn-secondary btn-mini act-toggle" ${z.locked ? 'disabled title="Destranque para alterar"' : ''}>${z.enabled === false ? 'Ativar' : 'Desativar'}</button>
+                        <button type="button" class="btn-secondary btn-mini act-del" ${z.locked ? 'disabled title="Destranque para excluir"' : ''}>${isConfirmDel ? 'Confirmar?' : 'Excluir'}</button>
                     </div>
                 </td>
             `;
             tr.querySelector('.act-tp').addEventListener('click', () => {
                 emitToClient('action', { action: 'teleport-zone', zoneId: z.zoneId });
+            });
+            tr.querySelector('.act-lock').addEventListener('click', () => {
+                emitToClient('action', { action: 'lock-zone', zoneId: z.zoneId, locked: z.locked !== true });
             });
             tr.querySelector('.act-edit').addEventListener('click', () => {
                 state.draft = cloneZone(z);
@@ -902,6 +908,7 @@
         d.label = $('inp-zone-label').value.trim() || d.zoneId;
         d.type = $('inp-zone-type').value;
         d.enabled = $('inp-zone-enabled').checked;
+        if ($('chk-zone-locked')) d.locked = Boolean($('chk-zone-locked').checked);
         d.virtualWorld = Number($('inp-zone-vw').value) || 0;
         const floorRaw = $('inp-zone-floor').value.trim();
         d.floorId = floorRaw === '' ? null : Math.trunc(Number(floorRaw));

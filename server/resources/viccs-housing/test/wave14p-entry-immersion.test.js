@@ -38,75 +38,86 @@ function makePlayer(id, charId = id, overrides = {}) {
 }
 
 test('sanctuaryAccess delegation + events + getHubPayload when interiorMode=sanctuary and available', async () => {
-    const repo = db.createMemoryHousingRepository();
-    const emitted = [];
-    const events = { emit(name, payload) { emitted.push({ name, payload }); } };
-
-    let activeSession = null;
-    const enterCalls = [];
-    const exitCalls = [];
-    const sanctuaryAccess = {
-        async enterHouse(args) {
-            enterCalls.push(args);
-            activeSession = { houseId: args.house.id, roomId: `sanc_house_${args.house.id}`, role: 'owner', canEdit: true };
-            return { ok: true, roomId: activeSession.roomId, houseId: args.house.id, role: 'owner', canEdit: true, occupantCount: 1 };
-        },
-        async exitHouse(player) {
-            exitCalls.push(player);
-            const hid = activeSession?.houseId || null;
-            activeSession = null;
-            return { ok: true, houseId: hid, roomId: hid ? `sanc_house_${hid}` : null, remainingOccupants: 0, unloaded: true };
-        },
-        getSession() { return activeSession; },
+    const prevSanctuary = globalThis.Sanctuary;
+    globalThis.Sanctuary = {
+        load() {},
+        get() {},
+        setDestination() {},
     };
+    try {
+        const repo = db.createMemoryHousingRepository();
+        const emitted = [];
+        const events = { emit(name, payload) { emitted.push({ name, payload }); } };
 
-    const instanceManager = createInstanceManager({
-        interiorAnchor: { x: 0, y: 0, z: 0, areaId: 'Overland' },
-        allowLegacyFallback: true,
-    });
-    const svc = createHousingService({
-        repository: repo,
-        instanceManager,
-        sanctuaryAccess,
-        sanctuaryService: { isAvailable: () => true },
-        getSanctuaryConfig: () => ({ interiorMode: 'sanctuary' }),
-        events,
-    });
+        let activeSession = null;
+        const enterCalls = [];
+        const exitCalls = [];
+        const sanctuaryAccess = {
+            async enterHouse(args) {
+                enterCalls.push(args);
+                activeSession = { houseId: args.house.id, roomId: `sanc_house_${args.house.id}`, role: 'owner', canEdit: true };
+                return { ok: true, roomId: activeSession.roomId, houseId: args.house.id, role: 'owner', canEdit: true, occupantCount: 1 };
+            },
+            async exitHouse(player) {
+                exitCalls.push(player);
+                const hid = activeSession?.houseId || null;
+                activeSession = null;
+                return { ok: true, houseId: hid, roomId: hid ? `sanc_house_${hid}` : null, remainingOccupants: 0, unloaded: true };
+            },
+            getSession() { return activeSession; },
+        };
 
-    const owner = makePlayer(1, 10);
-    const { house } = await svc.createOrUpdateHouse(owner, { tierId: 'cottage_entry', mode: 'buy', title: 'Chalé da Colina' });
+        const instanceManager = createInstanceManager({
+            interiorAnchor: { x: 0, y: 0, z: 0, areaId: 'Overland' },
+            allowLegacyFallback: true,
+        });
+        const svc = createHousingService({
+            repository: repo,
+            instanceManager,
+            sanctuaryAccess,
+            sanctuaryService: { isAvailable: () => true },
+            getSanctuaryConfig: () => ({ interiorMode: 'sanctuary' }),
+            events,
+        });
 
-    // Even with houseId=0, buyer enters their own house immediately
-    const entered = await svc.enterHouse(owner, 0);
-    assert.equal(entered.ok, true);
-    assert.equal(entered.mode, 'sanctuary');
-    assert.equal(entered.roomId, `sanc_house_${house.id}`);
-    assert.equal(enterCalls.length, 1);
-    assert.equal(enterCalls[0].returnDoor, undefined); // reads real live player position inside sanctuaryAccess
+        const owner = makePlayer(1, 10);
+        const { house } = await svc.createOrUpdateHouse(owner, { tierId: 'cottage_entry', mode: 'buy', title: 'Chalé da Colina' });
 
-    // Hub reflects inside sanctuary
-    const hub = await svc.getHubPayload(owner);
-    assert.equal(hub.inInstance, true);
-    assert.equal(hub.roomId, `sanc_house_${house.id}`);
+        // Even with houseId=0, buyer enters their own house immediately
+        const entered = await svc.enterHouse(owner, 0);
+        assert.equal(entered.ok, true);
+        assert.equal(entered.mode, 'sanctuary');
+        assert.equal(entered.roomId, `sanc_house_${house.id}`);
+        assert.equal(enterCalls.length, 1);
+        assert.equal(enterCalls[0].returnDoor, undefined); // reads real live player position inside sanctuaryAccess
 
-    // Emitted server-side event for viccs-ui HUD
-    assert.equal(emitted.length, 1);
-    assert.equal(emitted[0].name, 'viccs:housing:playerEnteredHouse');
-    assert.deepEqual(emitted[0].payload, {
-        playerId: 1,
-        houseId: house.id,
-        roomId: `sanc_house_${house.id}`,
-        houseName: 'Chalé da Colina',
-        tierId: 'cottage_entry',
-    });
+        // Hub reflects inside sanctuary
+        const hub = await svc.getHubPayload(owner);
+        assert.equal(hub.inInstance, true);
+        assert.equal(hub.roomId, `sanc_house_${house.id}`);
 
-    // Leave delegates to sanctuaryAccess and emits playerLeftHouse
-    const left = await svc.leaveHouse(owner);
-    assert.equal(left.ok, true);
-    assert.equal(exitCalls.length, 1);
-    assert.equal(emitted.length, 2);
-    assert.equal(emitted[1].name, 'viccs:housing:playerLeftHouse');
-    assert.deepEqual(emitted[1].payload, { playerId: 1, houseId: house.id });
+        // Emitted server-side event for viccs-ui HUD
+        assert.equal(emitted.length, 1);
+        assert.equal(emitted[0].name, 'viccs:housing:playerEnteredHouse');
+        assert.deepEqual(emitted[0].payload, {
+            playerId: 1,
+            houseId: house.id,
+            roomId: `sanc_house_${house.id}`,
+            houseName: 'Chalé da Colina',
+            tierId: 'cottage_entry',
+        });
+
+        // Leave delegates to sanctuaryAccess and emits playerLeftHouse
+        const left = await svc.leaveHouse(owner);
+        assert.equal(left.ok, true);
+        assert.equal(exitCalls.length, 1);
+        assert.equal(emitted.length, 2);
+        assert.equal(emitted[1].name, 'viccs:housing:playerLeftHouse');
+        assert.deepEqual(emitted[1].payload, { playerId: 1, houseId: house.id });
+    } finally {
+        if (prevSanctuary === undefined) delete globalThis.Sanctuary;
+        else globalThis.Sanctuary = prevSanctuary;
+    }
 });
 
 test('fallback to legacy instanceManager with verified Três Vassouras anchor when Sanctuary unavailable or legacy mode', async () => {

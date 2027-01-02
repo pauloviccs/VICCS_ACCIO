@@ -56,101 +56,100 @@
     will-change: opacity, transform;
 }
 
-/* Base circular dourada/âmbar deitada no chão */
+/* Base circular dourada/âmbar deitada no chão — alta visibilidade */
 .viccs-drop-base {
     position: absolute;
     left: 50%;
-    bottom: 0;
-    width: clamp(18px, 1.4vw, 26px);
-    height: clamp(8px, 0.65vw, 11px);
+    bottom: -2px;
+    width: clamp(42px, 3.2vw, 62px);
+    height: clamp(16px, 1.25vw, 24px);
     border-radius: 50%;
     transform: translate3d(-50%, 0, 0);
-    background: radial-gradient(
-        ellipse at center,
-        rgba(255, 246, 214, 0.92) 0%,
-        rgba(var(--drop-rgb), 0.62) 42%,
-        rgba(var(--drop-rgb), 0.22) 72%,
-        rgba(var(--drop-rgb), 0) 100%
-    );
-    box-shadow: 0 0 8px rgba(var(--drop-rgb), 0.35);
-    animation: worldDropBasePulse 3.1s ease-in-out infinite;
+    border: 1px solid rgba(255, 242, 194, 0.78);
+    background: radial-gradient(ellipse at center,
+            rgba(255, 250, 224, 0.98) 0%,
+            rgba(var(--drop-rgb), 0.85) 38%,
+            rgba(var(--drop-rgb), 0.38) 70%,
+            rgba(var(--drop-rgb), 0) 100%);
+    box-shadow:
+        0 0 18px rgba(var(--drop-rgb), 0.8),
+        0 0 34px rgba(var(--drop-rgb), 0.48);
+    animation: worldDropBasePulse 2.6s ease-in-out infinite;
     will-change: opacity, transform;
 }
 
-/* Feixe fino vertical subindo do chão com gradiente que desvanece no topo */
+/* Feixe vertical luminoso de alta visibilidade */
 .viccs-drop-beam {
     position: absolute;
     left: 50%;
     bottom: 4px;
-    width: clamp(8px, 0.72vw, 13px);
-    height: clamp(54px, 7.6vh, 88px);
-    border-radius: 999px 999px 2px 2px;
+    width: clamp(22px, 1.8vw, 32px);
+    height: clamp(180px, 24vh, 290px);
+    border-radius: 999px 999px 6px 6px;
     transform: translate3d(-50%, 0, 0);
     transform-origin: 50% 100%;
-    background: linear-gradient(
-        to top,
-        rgba(255, 244, 206, 0.85) 0%,
-        rgba(var(--drop-rgb), 0.56) 22%,
-        rgba(var(--drop-rgb), 0.24) 58%,
-        rgba(var(--drop-rgb), 0.06) 84%,
-        rgba(var(--drop-rgb), 0) 100%
-    );
-    opacity: calc(0.55 + (var(--drop-intensity) * 0.45));
-    animation: worldDropPillarShimmer 2.9s ease-in-out infinite;
+    background: linear-gradient(to top,
+            rgba(255, 248, 214, 0.96) 0%,
+            rgba(var(--drop-rgb), 0.82) 18%,
+            rgba(var(--drop-rgb), 0.52) 48%,
+            rgba(var(--drop-rgb), 0.22) 78%,
+            rgba(var(--drop-rgb), 0) 100%);
+    box-shadow:
+        0 0 22px rgba(var(--drop-rgb), 0.65),
+        0 0 42px rgba(var(--drop-rgb), 0.32);
+    opacity: calc(0.78 + (var(--drop-intensity) * 0.22));
+    animation: worldDropPillarShimmer 2.5s ease-in-out infinite;
     will-change: opacity, transform;
 }
 
-/* Núcleo luminoso interno fino do pilar */
+/* Núcleo branco-ouro interno bem definido */
 .viccs-drop-core {
     position: absolute;
     left: 50%;
     bottom: 4px;
-    width: 2px;
-    height: clamp(44px, 6.2vh, 72px);
+    width: 5px;
+    height: clamp(150px, 20vh, 240px);
     border-radius: 999px;
     transform: translate3d(-50%, 0, 0);
     transform-origin: 50% 100%;
-    background: linear-gradient(
-        to top,
-        rgba(255, 252, 238, 0.96) 0%,
-        rgba(255, 236, 178, 0.74) 32%,
-        rgba(var(--drop-rgb), 0.22) 72%,
-        rgba(var(--drop-rgb), 0) 100%
-    );
-    animation: worldDropCoreShimmer 2.4s ease-in-out infinite;
+    background: linear-gradient(to top,
+            rgba(255, 255, 246, 1) 0%,
+            rgba(255, 240, 186, 0.92) 34%,
+            rgba(var(--drop-rgb), 0.45) 74%,
+            rgba(var(--drop-rgb), 0) 100%);
+    box-shadow: 0 0 12px rgba(255, 245, 200, 0.9);
+    animation: worldDropCoreShimmer 2.1s ease-in-out infinite;
     will-change: opacity, transform;
 }
 
-/* Drop sob mira: pilar mais alto e base mais evidente */
+/* Drop sob mira: pilar ainda mais alto e intenso */
 .viccs-drop-node.is-aimed .viccs-drop-base {
-    width: clamp(22px, 1.75vw, 32px);
-    height: clamp(9px, 0.75vw, 13px);
-    background: radial-gradient(
-        ellipse at center,
-        rgba(255, 250, 232, 0.98) 0%,
-        rgba(var(--drop-rgb), 0.76) 44%,
-        rgba(var(--drop-rgb), 0.28) 76%,
-        rgba(var(--drop-rgb), 0) 100%
-    );
-    box-shadow: 0 0 12px rgba(var(--drop-rgb), 0.5);
+    width: clamp(50px, 3.8vw, 72px);
+    height: clamp(18px, 1.4vw, 26px);
+    background: radial-gradient(ellipse at center,
+            rgba(255, 253, 238, 1) 0%,
+            rgba(var(--drop-rgb), 0.92) 42%,
+            rgba(var(--drop-rgb), 0.44) 74%,
+            rgba(var(--drop-rgb), 0) 100%);
+    box-shadow:
+        0 0 24px rgba(var(--drop-rgb), 0.92),
+        0 0 46px rgba(var(--drop-rgb), 0.58);
 }
 
 .viccs-drop-node.is-aimed .viccs-drop-beam {
-    width: clamp(10px, 0.9vw, 16px);
-    height: clamp(68px, 9.5vh, 110px);
-    background: linear-gradient(
-        to top,
-        rgba(255, 249, 224, 0.94) 0%,
-        rgba(var(--drop-rgb), 0.68) 24%,
-        rgba(var(--drop-rgb), 0.3) 62%,
-        rgba(var(--drop-rgb), 0.08) 86%,
-        rgba(var(--drop-rgb), 0) 100%
-    );
+    width: clamp(28px, 2.2vw, 40px);
+    height: clamp(210px, 28vh, 330px);
+    background: linear-gradient(to top,
+            rgba(255, 252, 232, 1) 0%,
+            rgba(var(--drop-rgb), 0.9) 22%,
+            rgba(var(--drop-rgb), 0.58) 54%,
+            rgba(var(--drop-rgb), 0.26) 82%,
+            rgba(var(--drop-rgb), 0) 100%);
 }
 
 .viccs-drop-node.is-aimed .viccs-drop-core {
-    width: 3px;
-    height: clamp(56px, 7.8vh, 90px);
+    width: 6px;
+    height: clamp(175px, 23vh, 275px);
 }
 
 /* Nós de coleta / estações: marcador discreto no chão sem pilar alto */
@@ -167,13 +166,11 @@
     width: 14px;
     height: 14px;
     transform: translate3d(-50%, 50%, 0);
-    background: radial-gradient(
-        circle,
-        rgba(255, 244, 210, 0.85) 0%,
-        rgba(var(--drop-rgb), 0.48) 40%,
-        rgba(var(--drop-rgb), 0.14) 70%,
-        rgba(var(--drop-rgb), 0) 100%
-    );
+    background: radial-gradient(circle,
+            rgba(255, 244, 210, 0.85) 0%,
+            rgba(var(--drop-rgb), 0.48) 40%,
+            rgba(var(--drop-rgb), 0.14) 70%,
+            rgba(var(--drop-rgb), 0) 100%);
     box-shadow: none;
     animation: worldDropNodePulse 3.4s ease-in-out infinite;
 }
@@ -186,13 +183,11 @@
 
 /* Estado de recarga (cooldown) */
 .viccs-drop-node.is-cooldown .viccs-drop-base {
-    background: radial-gradient(
-        circle,
-        rgba(176, 206, 232, 0.68) 0%,
-        rgba(122, 162, 196, 0.42) 40%,
-        rgba(74, 100, 125, 0.16) 72%,
-        rgba(74, 100, 125, 0) 100%
-    );
+    background: radial-gradient(circle,
+            rgba(176, 206, 232, 0.68) 0%,
+            rgba(122, 162, 196, 0.42) 40%,
+            rgba(74, 100, 125, 0.16) 72%,
+            rgba(74, 100, 125, 0) 100%);
     box-shadow: none;
     opacity: calc(var(--drop-opacity, 0.85) * 0.52);
     animation: worldDropCooldownPulse 4.6s ease-in-out infinite;
@@ -200,25 +195,21 @@
 
 .viccs-drop-node.is-cooldown .viccs-drop-beam,
 .viccs-drop-node.is-cooldown .viccs-drop-core {
-    background: linear-gradient(
-        to top,
-        rgba(176, 206, 232, 0.55) 0%,
-        rgba(122, 162, 196, 0.28) 42%,
-        rgba(74, 100, 125, 0.08) 78%,
-        rgba(74, 100, 125, 0) 100%
-    );
+    background: linear-gradient(to top,
+            rgba(176, 206, 232, 0.55) 0%,
+            rgba(122, 162, 196, 0.28) 42%,
+            rgba(74, 100, 125, 0.08) 78%,
+            rgba(74, 100, 125, 0) 100%);
 }
 
 .viccs-drop-node.is-cooldown.is-aimed .viccs-drop-base {
     width: 20px;
     height: 20px;
-    background: radial-gradient(
-        circle,
-        rgba(194, 219, 240, 0.8) 0%,
-        rgba(122, 162, 196, 0.5) 42%,
-        rgba(74, 100, 125, 0.18) 74%,
-        rgba(74, 100, 125, 0) 100%
-    );
+    background: radial-gradient(circle,
+            rgba(194, 219, 240, 0.8) 0%,
+            rgba(122, 162, 196, 0.5) 42%,
+            rgba(74, 100, 125, 0.18) 74%,
+            rgba(74, 100, 125, 0) 100%);
 }
 
 .viccs-drop-label {
@@ -377,10 +368,13 @@
 }
 
 @keyframes worldDropPillarShimmer {
-    0%, 100% {
+
+    0%,
+    100% {
         opacity: calc(0.46 + (var(--drop-intensity) * 0.34));
         transform: translate3d(-50%, 0, 0) scaleX(0.94) scaleY(0.94);
     }
+
     50% {
         opacity: calc(0.68 + (var(--drop-intensity) * 0.32));
         transform: translate3d(-50%, 0, 0) scaleX(1.06) scaleY(1.05);
@@ -388,10 +382,13 @@
 }
 
 @keyframes worldDropCoreShimmer {
-    0%, 100% {
+
+    0%,
+    100% {
         opacity: calc(0.5 + (var(--drop-intensity) * 0.32));
         transform: translate3d(-50%, 0, 0) scaleY(0.9);
     }
+
     50% {
         opacity: calc(0.82 + (var(--drop-intensity) * 0.18));
         transform: translate3d(-50%, 0, 0) scaleY(1.06);
@@ -399,10 +396,13 @@
 }
 
 @keyframes worldDropBasePulse {
-    0%, 100% {
+
+    0%,
+    100% {
         opacity: calc(var(--drop-opacity, 0.85) * (0.58 + (var(--drop-intensity) * 0.28)));
         transform: translate3d(-50%, 0, 0) scale(0.92);
     }
+
     50% {
         opacity: calc(var(--drop-opacity, 0.85) * (0.78 + (var(--drop-intensity) * 0.22)));
         transform: translate3d(-50%, 0, 0) scale(1.08);
@@ -410,10 +410,13 @@
 }
 
 @keyframes worldDropNodePulse {
-    0%, 100% {
+
+    0%,
+    100% {
         opacity: calc(var(--drop-opacity, 0.85) * (0.3 + (var(--drop-intensity) * 0.36)));
         transform: translate3d(-50%, 50%, 0) scale(0.9);
     }
+
     50% {
         opacity: calc(var(--drop-opacity, 0.85) * (0.48 + (var(--drop-intensity) * 0.45)));
         transform: translate3d(-50%, 50%, 0) scale(1.06);
@@ -421,10 +424,13 @@
 }
 
 @keyframes worldDropCooldownPulse {
-    0%, 100% {
+
+    0%,
+    100% {
         opacity: calc(var(--drop-opacity, 0.85) * 0.3);
         transform: translate3d(-50%, 0, 0) scale(0.88);
     }
+
     50% {
         opacity: calc(var(--drop-opacity, 0.85) * 0.58);
         transform: translate3d(-50%, 0, 0) scale(0.98);
@@ -437,10 +443,13 @@
 }
 
 @keyframes worldDropNodeCooldownPulse {
-    0%, 100% {
+
+    0%,
+    100% {
         opacity: calc(var(--drop-opacity, 0.85) * 0.3);
         transform: translate3d(-50%, 50%, 0) scale(0.88);
     }
+
     50% {
         opacity: calc(var(--drop-opacity, 0.85) * 0.58);
         transform: translate3d(-50%, 50%, 0) scale(0.98);
@@ -448,6 +457,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+
     .viccs-drop-orb,
     .viccs-drop-beam,
     .viccs-drop-core,

@@ -20,11 +20,30 @@ const HOUSES_SQL = `CREATE TABLE IF NOT EXISTS viccs_houses (
     score_total INT NOT NULL DEFAULT 0,
     score_breakdown_json LONGTEXT NULL,
     season_key VARCHAR(32) NOT NULL DEFAULT 'S1',
+    village_id VARCHAR(64) NULL,
+    lot_id VARCHAR(64) NULL,
+    door_x DOUBLE NULL,
+    door_y DOUBLE NULL,
+    door_z DOUBLE NULL,
+    door_yaw DOUBLE NULL,
+    door_area_id VARCHAR(80) NULL,
+    door_region_id VARCHAR(128) NULL,
     created_at DATETIME NOT NULL,
     updated_at DATETIME NOT NULL,
     KEY idx_houses_owner_house (owner_house),
     KEY idx_houses_season (season_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`;
+
+const HOUSE_EXTRA_COLUMNS_SQL = Object.freeze([
+    'ALTER TABLE viccs_houses ADD COLUMN village_id VARCHAR(64) NULL',
+    'ALTER TABLE viccs_houses ADD COLUMN lot_id VARCHAR(64) NULL',
+    'ALTER TABLE viccs_houses ADD COLUMN door_x DOUBLE NULL',
+    'ALTER TABLE viccs_houses ADD COLUMN door_y DOUBLE NULL',
+    'ALTER TABLE viccs_houses ADD COLUMN door_z DOUBLE NULL',
+    'ALTER TABLE viccs_houses ADD COLUMN door_yaw DOUBLE NULL',
+    'ALTER TABLE viccs_houses ADD COLUMN door_area_id VARCHAR(80) NULL',
+    'ALTER TABLE viccs_houses ADD COLUMN door_region_id VARCHAR(128) NULL',
+]);
 
 const HOUSE_MEMBERS_SQL = `CREATE TABLE IF NOT EXISTS viccs_house_members (
     house_id BIGINT NOT NULL,
@@ -125,6 +144,18 @@ function toFiniteNumber(value, fallback = 0) {
     return Number.isFinite(n) ? n : fallback;
 }
 
+function toNullableFiniteNumber(value) {
+    if (value === null || value === undefined || value === '') return null;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+}
+
+function toNullableText(value, maxLen = 128) {
+    if (value === null || value === undefined) return null;
+    const clean = String(value).trim().slice(0, maxLen);
+    return clean || null;
+}
+
 function toSqlDateTime(value = Date.now()) {
     if (value === null || value === undefined || value === '') return null;
     const d = value instanceof Date ? value : new Date(value);
@@ -215,6 +246,14 @@ function mapHouseRow(row) {
         scoreTotal: toNonNegInt(row.score_total, 0),
         scoreBreakdown: safeJsonParse(row.score_breakdown_json, {}),
         seasonKey: normalizeText(row.season_key || 'S1', 32) || 'S1',
+        villageId: toNullableText(row.village_id, 64),
+        lotId: toNullableText(row.lot_id, 64),
+        doorX: toNullableFiniteNumber(row.door_x),
+        doorY: toNullableFiniteNumber(row.door_y),
+        doorZ: toNullableFiniteNumber(row.door_z),
+        doorYaw: toNullableFiniteNumber(row.door_yaw),
+        doorAreaId: toNullableText(row.door_area_id, 80),
+        doorRegionId: toNullableText(row.door_region_id, 128),
         createdAt: row.created_at ? String(row.created_at) : null,
         updatedAt: row.updated_at ? String(row.updated_at) : null,
     };
@@ -353,6 +392,13 @@ function createMysqlHousingRepository({ mysql = null, logger = null } = {}) {
                 for (const ddl of ALL_TABLE_SQL) {
                     await mysql.query(ddl);
                 }
+                for (const alterSql of HOUSE_EXTRA_COLUMNS_SQL) {
+                    try {
+                        await mysql.query(alterSql);
+                    } catch (_) {
+                        // Coluna já existe em bases migradas — ignora de forma não-destrutiva.
+                    }
+                }
                 ready = true;
                 return true;
             } catch (error) {
@@ -369,7 +415,9 @@ function createMysqlHousingRepository({ mysql = null, logger = null } = {}) {
         if (!hid || !canQuery()) return null;
         const rows = rowsOf(await mysql.query(
             `SELECT id, owner_character_id, owner_house, tier_id, mode, rent_expires_at,
-                    title, locked, score_total, score_breakdown_json, season_key, created_at, updated_at
+                    title, locked, score_total, score_breakdown_json, season_key,
+                    village_id, lot_id, door_x, door_y, door_z, door_yaw, door_area_id, door_region_id,
+                    created_at, updated_at
              FROM viccs_houses WHERE id = ? LIMIT 1`,
             [hid],
         ));
@@ -381,7 +429,9 @@ function createMysqlHousingRepository({ mysql = null, logger = null } = {}) {
         if (!cid || !canQuery()) return null;
         const rows = rowsOf(await mysql.query(
             `SELECT id, owner_character_id, owner_house, tier_id, mode, rent_expires_at,
-                    title, locked, score_total, score_breakdown_json, season_key, created_at, updated_at
+                    title, locked, score_total, score_breakdown_json, season_key,
+                    village_id, lot_id, door_x, door_y, door_z, door_yaw, door_area_id, door_region_id,
+                    created_at, updated_at
              FROM viccs_houses WHERE owner_character_id = ? LIMIT 1`,
             [cid],
         ));
@@ -399,6 +449,14 @@ function createMysqlHousingRepository({ mysql = null, logger = null } = {}) {
         scoreTotal = 0,
         scoreBreakdown = {},
         seasonKey = 'S1',
+        villageId = null,
+        lotId = null,
+        doorX = null,
+        doorY = null,
+        doorZ = null,
+        doorYaw = null,
+        doorAreaId = null,
+        doorRegionId = null,
     }) {
         const cid = toPositiveId(ownerCharacterId);
         if (!cid) throw new Error('ownerCharacterId inválido para criar moradia.');
@@ -406,8 +464,10 @@ function createMysqlHousingRepository({ mysql = null, logger = null } = {}) {
         const res = await mysql.query(
             `INSERT INTO viccs_houses
                 (owner_character_id, owner_house, tier_id, mode, rent_expires_at, title, locked,
-                 score_total, score_breakdown_json, season_key, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                 score_total, score_breakdown_json, season_key,
+                 village_id, lot_id, door_x, door_y, door_z, door_yaw, door_area_id, door_region_id,
+                 created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
                 cid,
                 normalizeHogwartsHouse(ownerHouse),
@@ -419,6 +479,14 @@ function createMysqlHousingRepository({ mysql = null, logger = null } = {}) {
                 toNonNegInt(scoreTotal, 0),
                 safeJsonStringify(scoreBreakdown),
                 normalizeText(seasonKey || 'S1', 32) || 'S1',
+                toNullableText(villageId, 64),
+                toNullableText(lotId, 64),
+                toNullableFiniteNumber(doorX),
+                toNullableFiniteNumber(doorY),
+                toNullableFiniteNumber(doorZ),
+                toNullableFiniteNumber(doorYaw),
+                toNullableText(doorAreaId, 80),
+                toNullableText(doorRegionId, 128),
                 now,
                 now,
             ],
@@ -469,6 +537,38 @@ function createMysqlHousingRepository({ mysql = null, logger = null } = {}) {
             fields.push('season_key = ?');
             params.push(normalizeText(patch.seasonKey || 'S1', 32) || 'S1');
         }
+        if (patch.villageId !== undefined) {
+            fields.push('village_id = ?');
+            params.push(toNullableText(patch.villageId, 64));
+        }
+        if (patch.lotId !== undefined) {
+            fields.push('lot_id = ?');
+            params.push(toNullableText(patch.lotId, 64));
+        }
+        if (patch.doorX !== undefined) {
+            fields.push('door_x = ?');
+            params.push(toNullableFiniteNumber(patch.doorX));
+        }
+        if (patch.doorY !== undefined) {
+            fields.push('door_y = ?');
+            params.push(toNullableFiniteNumber(patch.doorY));
+        }
+        if (patch.doorZ !== undefined) {
+            fields.push('door_z = ?');
+            params.push(toNullableFiniteNumber(patch.doorZ));
+        }
+        if (patch.doorYaw !== undefined) {
+            fields.push('door_yaw = ?');
+            params.push(toNullableFiniteNumber(patch.doorYaw));
+        }
+        if (patch.doorAreaId !== undefined) {
+            fields.push('door_area_id = ?');
+            params.push(toNullableText(patch.doorAreaId, 80));
+        }
+        if (patch.doorRegionId !== undefined) {
+            fields.push('door_region_id = ?');
+            params.push(toNullableText(patch.doorRegionId, 128));
+        }
         params.push(hid);
         await mysql.query(`UPDATE viccs_houses SET ${fields.join(', ')} WHERE id = ?`, params);
         return getHouseById(hid);
@@ -478,7 +578,9 @@ function createMysqlHousingRepository({ mysql = null, logger = null } = {}) {
         if (!canQuery()) return [];
         const rows = rowsOf(await mysql.query(
             `SELECT id, owner_character_id, owner_house, tier_id, mode, rent_expires_at,
-                    title, locked, score_total, score_breakdown_json, season_key, created_at, updated_at
+                    title, locked, score_total, score_breakdown_json, season_key,
+                    village_id, lot_id, door_x, door_y, door_z, door_yaw, door_area_id, door_region_id,
+                    created_at, updated_at
              FROM viccs_houses ORDER BY score_total DESC, id ASC`,
         ));
         return rows.map(mapHouseRow).filter(Boolean);
@@ -489,7 +591,9 @@ function createMysqlHousingRepository({ mysql = null, logger = null } = {}) {
         if (!cid || !canQuery()) return [];
         const rows = rowsOf(await mysql.query(
             `SELECT h.id, h.owner_character_id, h.owner_house, h.tier_id, h.mode, h.rent_expires_at,
-                    h.title, h.locked, h.score_total, h.score_breakdown_json, h.season_key, h.created_at, h.updated_at
+                    h.title, h.locked, h.score_total, h.score_breakdown_json, h.season_key,
+                    h.village_id, h.lot_id, h.door_x, h.door_y, h.door_z, h.door_yaw, h.door_area_id, h.door_region_id,
+                    h.created_at, h.updated_at
              FROM viccs_house_members m
              INNER JOIN viccs_houses h ON h.id = m.house_id
              WHERE m.character_id = ?
@@ -1091,6 +1195,14 @@ function createMemoryHousingRepository() {
             scoreTotal = 0,
             scoreBreakdown = {},
             seasonKey = 'S1',
+            villageId = null,
+            lotId = null,
+            doorX = null,
+            doorY = null,
+            doorZ = null,
+            doorYaw = null,
+            doorAreaId = null,
+            doorRegionId = null,
         }) {
             const cid = toPositiveId(ownerCharacterId);
             if (!cid) throw new Error('ownerCharacterId inválido para criar moradia.');
@@ -1113,6 +1225,14 @@ function createMemoryHousingRepository() {
                 scoreTotal: toNonNegInt(scoreTotal, 0),
                 scoreBreakdown: clone(scoreBreakdown && typeof scoreBreakdown === 'object' ? scoreBreakdown : {}),
                 seasonKey: normalizeText(seasonKey || 'S1', 32) || 'S1',
+                villageId: toNullableText(villageId, 64),
+                lotId: toNullableText(lotId, 64),
+                doorX: toNullableFiniteNumber(doorX),
+                doorY: toNullableFiniteNumber(doorY),
+                doorZ: toNullableFiniteNumber(doorZ),
+                doorYaw: toNullableFiniteNumber(doorYaw),
+                doorAreaId: toNullableText(doorAreaId, 80),
+                doorRegionId: toNullableText(doorRegionId, 128),
                 createdAt: now,
                 updatedAt: now,
             };
@@ -1134,6 +1254,14 @@ function createMemoryHousingRepository() {
             if (patch.scoreTotal !== undefined) row.scoreTotal = toNonNegInt(patch.scoreTotal, 0);
             if (patch.scoreBreakdown !== undefined) row.scoreBreakdown = clone(patch.scoreBreakdown && typeof patch.scoreBreakdown === 'object' ? patch.scoreBreakdown : {});
             if (patch.seasonKey !== undefined) row.seasonKey = normalizeText(patch.seasonKey || 'S1', 32) || 'S1';
+            if (patch.villageId !== undefined) row.villageId = toNullableText(patch.villageId, 64);
+            if (patch.lotId !== undefined) row.lotId = toNullableText(patch.lotId, 64);
+            if (patch.doorX !== undefined) row.doorX = toNullableFiniteNumber(patch.doorX);
+            if (patch.doorY !== undefined) row.doorY = toNullableFiniteNumber(patch.doorY);
+            if (patch.doorZ !== undefined) row.doorZ = toNullableFiniteNumber(patch.doorZ);
+            if (patch.doorYaw !== undefined) row.doorYaw = toNullableFiniteNumber(patch.doorYaw);
+            if (patch.doorAreaId !== undefined) row.doorAreaId = toNullableText(patch.doorAreaId, 80);
+            if (patch.doorRegionId !== undefined) row.doorRegionId = toNullableText(patch.doorRegionId, 128);
             row.updatedAt = nowSqlDateTime();
             return clone(row);
         },
@@ -1508,6 +1636,7 @@ module.exports = {
     HOUSE_STORAGE_ITEMS_SQL,
     HOUSE_OPS_SQL,
     HOUSE_SEASONS_SQL,
+    HOUSE_EXTRA_COLUMNS_SQL,
     ALL_TABLE_SQL,
     createMysqlHousingRepository,
     createMemoryHousingRepository,

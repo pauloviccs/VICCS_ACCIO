@@ -49,6 +49,7 @@ function registerHousingEvents({
     housingEconomy,
     catalog,
     instanceManager,
+    sanctuaryAccess = null,
     notify,
     logger,
 }) {
@@ -214,15 +215,24 @@ function registerHousingEvents({
             returnDoor: p.returnDoor,
         });
         if (!res?.ok) {
-            notify?.(player, { title: 'Moradia', message: res?.message || `Não foi possível entrar (${res?.code || 'erro'}).`, tone: 'warning' });
+            const msg = res?.message || `Não foi possível entrar (${res?.code || 'erro'}).`;
+            notify?.(player, { title: 'Moradia', message: msg, tone: 'warning' });
+            emitJson(player, 'viccs:housing:house:error', {
+                ok: false,
+                code: res?.code || 'enter_failed',
+                message: msg,
+                houseId,
+            });
+            return;
         }
-        emitJson(player, 'viccs:housing:house:entered', res);
+        emitJson(player, 'viccs:housing:house:entered', { ...res, ok: true });
     });
 
-    onClientSafe('viccs:housing:house:leave', async (player) => {
+    onClientSafe('viccs:housing:house:leave', async (player, raw) => {
         if (!allowWrite(player.id, 'leave')) return;
-        const res = await housingService.leaveHouse(player);
-        emitJson(player, 'viccs:housing:house:left', res);
+        const p = safeParsePayload(raw);
+        const res = await housingService.leaveHouse(player, { returnDoor: p.returnDoor || null });
+        emitJson(player, 'viccs:housing:house:left', { ...res, ok: Boolean(res?.ok) });
     });
 
     onClientSafe('viccs:housing:tier:transact', async (player, raw) => {
@@ -324,6 +334,11 @@ function registerHousingEvents({
     });
 
     events.on('playerDisconnect', (player) => {
+        if (player && sanctuaryAccess && typeof sanctuaryAccess.handleDisconnect === 'function') {
+            Promise.resolve(sanctuaryAccess.handleDisconnect(player)).catch((err) => {
+                logger?.warn?.(`[viccs-housing] Falha ao liberar santuário no disconnect: ${err?.message || String(err)}`);
+            });
+        }
         if (player && instanceManager && typeof instanceManager.leave === 'function') {
             Promise.resolve(instanceManager.leave(player)).catch((err) => {
                 logger?.warn?.(`[viccs-housing] Falha ao liberar instância no disconnect: ${err?.message || String(err)}`);

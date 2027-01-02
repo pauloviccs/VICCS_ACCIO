@@ -890,6 +890,41 @@ export function createDashboardServer({
           return sendJson(res, 200, result, allowOrigin, hdrOpts);
         }
 
+        // PUT/DELETE /api/housing/coords/village/:villageId/lot/:lotId
+        const housingLotMatch = /^\/api\/housing\/coords\/village\/([^/]+)\/lot\/([^/]+)$/.exec(pathname);
+        if (housingLotMatch && (method === 'PUT' || method === 'DELETE')) {
+          authenticator.requireWrite(actor);
+          const villageId = decodeURIComponent(housingLotMatch[1]);
+          const lotId = decodeURIComponent(housingLotMatch[2]);
+          const body = await readJsonBody(req);
+          const reason = typeof body.reason === 'string' ? body.reason : '';
+          const shouldClear = method === 'DELETE' || body.clear === true;
+          const result = shouldClear
+            ? resolvedHousingCoordsEngine.clearLotDoor({
+                villageId,
+                lotId,
+                reason,
+                actor,
+              })
+            : resolvedHousingCoordsEngine.updateLotDoor({
+                villageId,
+                lotId,
+                payload: body,
+                reason,
+                actor,
+              });
+          if (!result.unchanged && result.historyEntry) {
+            sendAuditWebhook({
+              webhookUrl: auditWebhookUrl,
+              fetchImpl: webhookFetchImpl,
+              event: shouldClear ? 'housing.coords.clear' : 'housing.coords.update',
+              actor,
+              details: `lot:${villageId}/${lotId}: ${result.historyEntry.diff?.from} → ${result.historyEntry.diff?.to}${reason ? ` | Motivo: ${reason}` : ''}`,
+            });
+          }
+          return sendJson(res, 200, result, allowOrigin, hdrOpts);
+        }
+
         // PUT /api/housing/coords/village/:villageId
         const housingVillageMatch = /^\/api\/housing\/coords\/village\/([^/]+)$/.exec(pathname);
         if (housingVillageMatch && method === 'PUT') {

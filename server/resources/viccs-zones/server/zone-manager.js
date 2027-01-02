@@ -93,6 +93,15 @@ function createZoneManager({ config, events, database, logger, coreApi = null })
             return { ok: false, reason: `Zona '${cleanId}' não encontrada.` };
         }
 
+        // Trava autoritativa: zona com locked=true não aceita edições até ser destrancada explicitamente.
+        if (existing && existing.locked === true) {
+            const patchKeys = patch && typeof patch === 'object' ? Object.keys(patch) : [];
+            const isUnlockOnly = patchKeys.length === 1 && patchKeys[0] === 'locked' && patch.locked === false;
+            if (!isUnlockOnly) {
+                return { ok: false, code: 'ZONE_LOCKED', reason: `A zona '${existing.label || cleanId}' está trancada (Lock). Destranque antes de editar.` };
+            }
+        }
+
         const merged = existing
             ? {
                 ...existing,
@@ -123,6 +132,9 @@ function createZoneManager({ config, events, database, logger, coreApi = null })
         const cleanId = sanitizeZoneId(zoneIdInput);
         const existing = zones.get(cleanId);
         if (!existing) return { ok: false, reason: `Zona '${cleanId}' não encontrada.` };
+        if (existing.locked === true) {
+            return { ok: false, code: 'ZONE_LOCKED', reason: `A zona '${existing.label || cleanId}' está trancada (Lock). Destranque antes de excluir.` };
+        }
 
         zones.delete(cleanId);
         grid.removeZone(cleanId);

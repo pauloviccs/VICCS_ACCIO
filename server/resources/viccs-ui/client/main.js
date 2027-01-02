@@ -2082,18 +2082,24 @@ function clearVoiceRangeRing() {
 
 function showVoiceRangeRing(tier) {
     clearVoiceRangeRing();
-    if (typeof Shapes === 'undefined' || typeof Shapes.create !== 'function') return false;
+    if (typeof Shapes === 'undefined' || typeof Shapes.create !== 'function') {
+        try { logger?.warn?.('[viccs-ui][voice-ring] Shapes API indisponível no cliente.'); } catch (_) { }
+        return false;
+    }
     const meta = getVoiceTierInfo(tier);
     const radiusCm = Math.max(150, Math.round((Number(meta.rangeMeters) || 7) * 100));
+    // ArcaneMP Shapes espera objeto RGBA normalizado (0..1), igual ao hmp-interact.
     const color = Number(tier) === 0
-        ? '#E6C37A'
-        : (Number(tier) === 2 ? '#A62626' : '#D89B35');
+        ? { r: 0.90, g: 0.76, b: 0.48, a: 0.95 }
+        : (Number(tier) === 2
+            ? { r: 0.85, g: 0.18, b: 0.18, a: 0.95 }
+            : { r: 0.85, g: 0.61, b: 0.21, a: 0.95 });
 
     const getCenter = () => {
         try {
             const p = typeof LocalPlayer?.getPosition === 'function' ? LocalPlayer.getPosition() : LocalPlayer?.position;
             if (p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y))) {
-                return { x: Number(p.x), y: Number(p.y), z: (Number(p.z) || 0) + 18 };
+                return { x: Number(p.x), y: Number(p.y), z: (Number(p.z) || 0) + 12 };
             }
         } catch (_) { }
         return null;
@@ -2102,17 +2108,18 @@ function showVoiceRangeRing(tier) {
     const initialCenter = getCenter();
     if (!initialCenter) return false;
 
+    const createRing = (center) => Shapes.create(VOICE_RING_SHAPE_KEY, {
+        type: 'ring',
+        center,
+        radius: radiusCm,
+        thickness: 12,
+        color,
+    });
+
     try {
-        Shapes.create(VOICE_RING_SHAPE_KEY, {
-            type: 'ring',
-            center: initialCenter,
-            radius: radiusCm,
-            thickness: 8,
-            color,
-            fill: false,
-            ground: true,
-        });
-    } catch (_) {
+        createRing(initialCenter);
+    } catch (err) {
+        try { logger?.warn?.(`[viccs-ui][voice-ring] Falha em Shapes.create: ${err?.message || err}`); } catch (_) { }
         return false;
     }
 
@@ -2121,14 +2128,18 @@ function showVoiceRangeRing(tier) {
         if (!c) return;
         try {
             if (typeof Shapes !== 'undefined' && typeof Shapes.update === 'function') {
-                Shapes.update(VOICE_RING_SHAPE_KEY, { center: c, radius: radiusCm, color });
+                Shapes.update(VOICE_RING_SHAPE_KEY, { center: c, radius: radiusCm, thickness: 12, color });
+            } else if (typeof Shapes !== 'undefined' && typeof Shapes.create === 'function') {
+                createRing(c);
             }
-        } catch (_) { }
+        } catch (_) {
+            try { createRing(c); } catch (_) { }
+        }
     }, 80);
 
     voiceRingTimer = setTimeout(() => {
         clearVoiceRangeRing();
-    }, 2500);
+    }, 3500);
     return true;
 }
 
@@ -7164,11 +7175,14 @@ try {
     });
     Events.on('viccs:housing:house:entered', (raw) => {
         const d = parseJsonSafe(raw, {});
+        if (d?.ok === false) return;
         housingModeState = {
             inHouse: true,
             houseId: Number(d?.houseId || 0) || null,
             houseName: String(d?.houseName || d?.label || 'Sua Moradia').trim(),
         };
+        activeExternalOverlays.delete('viccs-housing');
+        try { setBookHudHidden(activeExternalOverlays.size > 0 || bookOpen || directorHudHidden); } catch (_) { }
         if (hudView >= 0 && hudReady) pushHudUpdate();
     });
     Events.on('viccs:housing:house:left', () => {

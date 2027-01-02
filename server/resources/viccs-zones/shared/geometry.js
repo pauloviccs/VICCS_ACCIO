@@ -685,6 +685,7 @@
             label,
             type,
             enabled: rawZone.enabled !== false,
+            locked: rawZone.locked === true,
             virtualWorld,
             floorId: Number.isFinite(floorId) ? floorId : null,
             areaId,

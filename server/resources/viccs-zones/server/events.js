@@ -558,6 +558,27 @@ function registerServerEvents({
                 return;
             }
 
+            if (action === 'lock-zone') {
+                const existing = zoneManager.getZone(payload.zoneId);
+                if (!existing) {
+                    player.emit('viccs:zones:dashboard:feedback', JSON.stringify({ ok: false, message: 'Zona não encontrada.' }));
+                    return;
+                }
+                const nextLocked = payload.locked !== undefined ? Boolean(payload.locked) : !existing.locked;
+                const res = await zoneManager.updateZone(existing.zoneId, { locked: nextLocked }, actorName);
+                player.emit('viccs:zones:dashboard:sync', JSON.stringify({
+                    ...buildDashboardSnapshot(),
+                    selectedZoneId: existing.zoneId,
+                }));
+                player.emit('viccs:zones:dashboard:feedback', JSON.stringify({
+                    ok: res.ok,
+                    message: res.ok
+                        ? `Zona '${existing.label}' ${nextLocked ? 'trancada (Lock ativo)' : 'destrancada'}.`
+                        : res.reason,
+                }));
+                return;
+            }
+
             if (action === 'toggle-zone') {
                 const existing = zoneManager.getZone(payload.zoneId);
                 if (!existing) {
@@ -566,14 +587,14 @@ function registerServerEvents({
                 }
                 const nextEnabled = payload.enabled !== undefined ? Boolean(payload.enabled) : !existing.enabled;
                 const res = await zoneManager.updateZone(existing.zoneId, { enabled: nextEnabled }, actorName);
-                if (!nextEnabled) proceduralEngine.hibernateZone(existing.zoneId);
+                if (!nextEnabled && res.ok) proceduralEngine.hibernateZone(existing.zoneId);
                 player.emit('viccs:zones:dashboard:sync', JSON.stringify({
                     ...buildDashboardSnapshot(),
                     selectedZoneId: existing.zoneId,
                 }));
                 player.emit('viccs:zones:dashboard:feedback', JSON.stringify({
                     ok: res.ok,
-                    message: `Zona '${existing.label}' ${nextEnabled ? 'ativada' : 'desativada'}.`,
+                    message: res.ok ? `Zona '${existing.label}' ${nextEnabled ? 'ativada' : 'desativada'}.` : res.reason,
                 }));
                 return;
             }

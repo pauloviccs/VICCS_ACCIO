@@ -395,6 +395,7 @@ function createGalleonsCurrencyAdapter({ viccsEconomy, banking, inventory, curre
         instanceManager,
         repository,
         config: sanctuaryConfig,
+        exteriorDefault: config?.instancing?.exteriorDefault || null,
         logger,
     });
     sanctuaryRecipes = createSanctuaryRecipes({
@@ -470,9 +471,10 @@ function createGalleonsCurrencyAdapter({ viccsEconomy, banking, inventory, curre
         logger,
     });
 
+    const villagesOverridePath = path.resolve(process.cwd(), 'data', 'viccs-housing-villages.json');
     villagesCatalog = createVillagesCatalog({
         defaultPath: path.resolve(__dirname, '../config/villages.default.json'),
-        overridePath: path.resolve(process.cwd(), 'data', 'viccs-housing-villages.json'),
+        overridePath: villagesOverridePath,
         logger,
     });
     villagesCatalog.load();
@@ -492,6 +494,8 @@ function createGalleonsCurrencyAdapter({ viccsEconomy, banking, inventory, curre
         openHub,
         openShop,
         openDecorate,
+        housingService,
+        sanctuaryAccess,
         villagesCatalog,
         mapBlips,
         instanceManager,
@@ -504,6 +508,20 @@ function createGalleonsCurrencyAdapter({ viccsEconomy, banking, inventory, curre
     try { await mapBlips.syncAll(); } catch (_) {}
 
     let lastOverrideMtime = 0;
+    let lastVillagesMtime = 0;
+    function applyVillagesHotReload(force = false) {
+        try {
+            if (!fs.existsSync(villagesOverridePath)) return;
+            const st = fs.statSync(villagesOverridePath);
+            if (!force && st.mtimeMs <= lastVillagesMtime) return;
+            lastVillagesMtime = st.mtimeMs;
+            villagesCatalog?.load?.();
+            if (mapBlips) void Promise.resolve(mapBlips.syncAll()).catch(() => {});
+            logger.log('[viccs-housing] Hot-reload aplicado de data/viccs-housing-villages.json');
+        } catch (err) {
+            logger.warn(`[viccs-housing] Falha no hot-reload de vilarejos: ${err?.message || String(err)}`);
+        }
+    }
     function applyDashboardOverrides(force = false) {
         try {
             if (!fs.existsSync(dashboardOverridePath)) return;
@@ -562,7 +580,11 @@ function createGalleonsCurrencyAdapter({ viccsEconomy, banking, inventory, curre
         }
     }
     applyDashboardOverrides(true);
-    const hotReloadTimer = setInterval(() => applyDashboardOverrides(false), 5000);
+    applyVillagesHotReload(true);
+    const hotReloadTimer = setInterval(() => {
+        applyDashboardOverrides(false);
+        applyVillagesHotReload(false);
+    }, 5000);
     if (typeof hotReloadTimer.unref === 'function') hotReloadTimer.unref();
 
     ready = true;

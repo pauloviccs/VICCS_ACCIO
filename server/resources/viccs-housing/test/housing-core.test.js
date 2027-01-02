@@ -219,7 +219,11 @@ test('database MySQL cria todas as 7 tabelas com utf8mb4 e memory expõe helpers
     const mysqlRepo = db.createMysqlHousingRepository({ mysql: mockMysql });
     const ok = await mysqlRepo.init();
     assert.equal(ok, true);
-    assert.equal(queries.length, 7);
+    const createQueries = queries.filter((q) => q.trim().startsWith('CREATE TABLE IF NOT EXISTS'));
+    const alterQueries = queries.filter((q) => q.trim().startsWith('ALTER TABLE viccs_houses ADD COLUMN'));
+    assert.equal(createQueries.length, 7);
+    assert.equal(alterQueries.length, 8);
+    assert.equal(queries.length, 15);
     const joined = queries.join('\n');
     for (const table of [
         'viccs_houses',

@@ -984,7 +984,7 @@ async function triggerLocationInteraction(player, interactionId, opts = {}) {
             ViccsUi?.notify?.(player, { title: 'Housing', message: reason, tone: 'warning' });
             return { ok: false, reason };
         }
-        return housingApi.openHub(player, { npcId: opts?.npcId, fromNpc: true });
+        return housingApi.openHub(player, { npcId: opts?.npcId, fromNpc: true, brokerOnly: true });
     }
     if (cleanId === 'portkey_hogsmeade') {
         const res = await handlePortkeyUse(player);
